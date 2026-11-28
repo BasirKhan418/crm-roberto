@@ -12,4 +12,4 @@
 | M00 | Gate | ✅ | – | lint ok, tsc ok, build ok; unit 41 passed; int 6 passed; security 188 passed; e2e 50 passed / 4 skipped (3 desktop/mobile projects); __test__ routes 404 on prod start | 2026-11-29 |
 | M00 | Handoff | ✅ | – | HANDOFF-M00.md written; README §5 updated; tag m00-done | 2026-11-29 |
 | M01 | B1 | ✅ | b97e541 | unit money 36 + int counter 6 passed; tsc ok; lint ok | 2026-11-29 |
-| M01 | B2 | ✅ | (see git) | int 24 passed (write-path 12); unit 77; e2e 50 passed / 4 skipped (3 browsers); tsc ok; lint ok | 2026-11-29 |
+| M01 | B2 | ✅ | 8aebbaf | int 24 passed (write-path 12); unit 77; e2e 50 passed / 4 skipped (3 browsers); tsc ok; lint ok | 2026-11-29 |
