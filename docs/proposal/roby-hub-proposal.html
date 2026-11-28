@@ -1,0 +1,367 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>ROBY HUB Development Plan</title>
+<style>
+  @page { size: A4; margin: 0; }
+  :root {
+    --ink: #1f3d42; --teal: #2f5d62; --teal2: #5e8b7e; --mint: #eaf2ef; --mint2: #d9e8e2;
+    --sand: #faf3e6; --amber: #d9a24a; --lav: #eeecf7; --lav-ink: #5b4f9a; --sky: #e4ecf6; --sky-ink: #3f5f8f;
+    --muted: #5f7375; --line: #dbe5e2;
+  }
+  * { box-sizing: border-box; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  html, body { margin: 0; padding: 0; background: #fff; color: var(--ink);
+    font-family: "Helvetica Neue", Helvetica, Arial, sans-serif; font-size: 10.4pt; line-height: 1.5; }
+  .page { width: 210mm; height: 297mm; padding: 18mm 18mm 16mm; position: relative; overflow: hidden; page-break-after: always; }
+  .page:last-child { page-break-after: auto; }
+  .foot { position: absolute; left: 18mm; right: 18mm; bottom: 9mm; border-top: 1px solid var(--line);
+    padding-top: 6px; font-size: 8pt; color: var(--muted); display: flex; justify-content: space-between; }
+  .eyebrow { font-size: 8.2pt; letter-spacing: .22em; font-weight: 700; color: var(--teal2); text-transform: uppercase; margin: 0 0 4px; }
+  h1 { font-size: 22pt; line-height: 1.15; margin: 0 0 6px; color: var(--teal); letter-spacing: -.01em; }
+  h2 { font-size: 12.5pt; margin: 18px 0 8px; color: var(--teal); }
+  h3 { font-size: 10.6pt; margin: 0 0 4px; color: var(--teal); }
+  p { margin: 0 0 8px; }
+  .lead { font-size: 11.4pt; color: var(--muted); margin-bottom: 14px; }
+  .muted { color: var(--muted); }
+  .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .grid3 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 10px; }
+  .card { background: var(--mint); border-radius: 10px; padding: 12px 14px; }
+  .card.sand { background: var(--sand); } .card.lav { background: var(--lav); } .card.sky { background: var(--sky); }
+  .card p:last-child, .card ul:last-child { margin-bottom: 0; }
+  .callout { border-left: 4px solid var(--teal2); background: var(--mint); border-radius: 0 10px 10px 0; padding: 11px 14px; margin: 12px 0; }
+  .callout.amber { border-color: var(--amber); background: var(--sand); }
+  ul.dots { margin: 4px 0 0; padding-left: 16px; } ul.dots li { margin: 2px 0; }
+  table { width: 100%; border-collapse: separate; border-spacing: 0; font-size: 9pt; }
+  th { background: var(--teal); color: #fff; text-align: left; padding: 7px 9px; font-weight: 600; }
+  th:first-child { border-top-left-radius: 8px; } th:last-child { border-top-right-radius: 8px; }
+  td { padding: 6.5px 9px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  tr:nth-child(even) td { background: #f6faf8; }
+  .tag { display: inline-block; font-size: 7.6pt; font-weight: 700; padding: 2px 8px; border-radius: 20px; white-space: nowrap; }
+  .t-reuse { background: var(--mint2); color: #2c5a4e; } .t-new { background: var(--lav); color: var(--lav-ink); }
+  .t-ext { background: var(--sky); color: var(--sky-ink); } .t-assess { background: #f6e6c6; color: #7a5410; }
+  .num { font-weight: 800; color: var(--teal2); width: 26px; }
+
+  /* cover */
+  .cover { background: linear-gradient(160deg, #f1f6f4 0%, #e3eeea 55%, #cfe1da 100%); }
+  .blob { position: absolute; border-radius: 50%; }
+  .logo { display: flex; align-items: center; gap: 10px; font-weight: 800; color: var(--teal); font-size: 13pt; }
+  .logo b { background: var(--teal); color: #fff; width: 34px; height: 34px; border-radius: 9px; display: grid; place-items: center; font-size: 13pt; }
+  .cover h1 { font-size: 33pt; color: var(--ink); margin-top: 52mm; }
+  .cover .lead { font-size: 12.5pt; max-width: 150mm; }
+  .meta { display: flex; gap: 34px; margin-top: 20px; font-size: 9.5pt; } .meta b { display: block; color: var(--ink); }
+  .pillars { position: absolute; left: 18mm; right: 18mm; bottom: 34mm; display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+  .pillar { background: rgba(255,255,255,.72); border-radius: 12px; padding: 14px; }
+  .pillar .big { font-size: 19pt; font-weight: 800; color: var(--teal); line-height: 1.1; }
+
+  /* answers */
+  .answer { display: grid; grid-template-columns: 34px 1fr; gap: 12px; background: var(--mint); border-radius: 12px; padding: 14px 16px; margin-bottom: 10px; }
+  .answer .q { width: 34px; height: 34px; border-radius: 50%; background: var(--teal); color: #fff; display: grid; place-items: center; font-weight: 800; }
+  .answer .qq { font-size: 9pt; color: var(--muted); margin-bottom: 2px; }
+  .answer .aa { font-size: 12.5pt; font-weight: 700; color: var(--ink); margin-bottom: 4px; }
+  .kpis { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin: 14px 0; }
+  .kpi { border: 1px solid var(--line); border-radius: 10px; padding: 11px 12px; }
+  .kpi .v { font-size: 17pt; font-weight: 800; color: var(--teal); line-height: 1.1; } .kpi .l { font-size: 8.5pt; color: var(--muted); }
+
+  /* workflow */
+  .flow { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin: 8px 0 4px; counter-reset: s; }
+  .step { position: relative; background: #fff; border: 1.5px solid var(--mint2); border-radius: 10px; padding: 8px 10px 8px 34px; font-size: 9pt; min-height: 46px; }
+  .step::before { counter-increment: s; content: counter(s); position: absolute; left: 8px; top: 9px; width: 19px; height: 19px; border-radius: 50%;
+    background: var(--teal); color: #fff; font-size: 8pt; font-weight: 700; display: grid; place-items: center; }
+  .step b { display: block; font-size: 9.4pt; } .step span { color: var(--muted); font-size: 8.2pt; }
+
+  /* timeline */
+  .tl { display: grid; grid-template-columns: 34mm 1fr; gap: 0; margin-top: 6px; }
+  .tl .when { padding: 7px 10px 7px 0; font-weight: 700; color: var(--teal); font-size: 9.4pt; border-right: 3px solid var(--mint2); position: relative; }
+  .tl .when::after { content: ""; position: absolute; right: -8px; top: 13px; width: 13px; height: 13px; border-radius: 50%; background: var(--teal2); border: 2px solid #fff; }
+  .tl .when.final::after { background: var(--teal); width: 15px; height: 15px; right: -9px; }
+  .tl .when small { display: block; font-weight: 400; color: var(--muted); font-size: 8.2pt; }
+  .tl .what { padding: 6px 0 6px 18px; }
+  .tl .what h3 { margin-bottom: 2px; }
+  .tl .what p { font-size: 9.2pt; margin: 0; color: #34494c; }
+  .demo { display: inline-block; margin-top: 4px; font-size: 8pt; font-weight: 700; color: var(--teal); background: var(--mint); border-radius: 20px; padding: 1px 9px; }
+
+  /* close */
+  .cta { background: linear-gradient(135deg, var(--teal) 0%, #5e8b7e 100%); color: #fff; border-radius: 14px; padding: 18px 20px; margin-top: 14px; }
+  .cta h2 { color: #fff; margin: 0 0 6px; font-size: 14pt; } .cta p { color: #e6f0ec; }
+  .sign { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-top: 16px; }
+  .sign div { border-top: 1.5px solid var(--ink); padding-top: 5px; font-size: 8.8pt; color: var(--muted); height: 44px; }
+</style>
+</head>
+<body>
+
+<!-- ============ COVER ============ -->
+<section class="page cover">
+  <div class="blob" style="width:120mm;height:120mm;right:-30mm;top:-40mm;background:#d6e6e0"></div>
+  <div class="blob" style="width:85mm;height:85mm;right:-6mm;bottom:-22mm;background:#cfd5e4"></div>
+  <div class="logo"><b>R</b> ROBY HUB</div>
+  <h1>Your complete<br>construction &amp; field service<br>platform, confirmed.</h1>
+  <p class="lead">Our answer to the 28 November addendum. It covers every requirement, what we reuse from ROBY, a fixed price and a firm delivery date, so the January 2027 pilot companies can start on time.</p>
+  <div class="meta">
+    <div><b>Prepared for</b>APPLUX · ROBY HUB</div>
+    <div><b>Prepared by</b>Aniket</div>
+    <div><b>Date</b>28 November 2026</div>
+    <div><b>Reference</b>Addendum v2 · 15 sections</div>
+  </div>
+  <div class="pillars">
+    <div class="pillar"><div class="big">15 / 15</div>Every addendum section covered, on top of everything already agreed.</div>
+    <div class="pillar"><div class="big">$600</div>Fixed total price. Unchanged, with no hidden extras.</div>
+    <div class="pillar"><div class="big">1 week</div>Everything delivered in 7 days. Full demo on Monday 7 December.</div>
+  </div>
+</section>
+
+<!-- ============ 1. ANSWERS ============ -->
+<section class="page">
+  <p class="eyebrow">01 · Your two questions</p>
+  <h1>Clear answers</h1>
+  <p class="lead">You asked for two confirmations. Here they are, in writing.</p>
+
+  <div class="answer">
+    <div class="q">1</div>
+    <div>
+      <div class="qq">Will all additional requirements in the PDF be integrated, in addition to everything already agreed?</div>
+      <div class="aa">Yes. Everything is included, and nothing previously agreed is removed.</div>
+      <p class="muted" style="margin:0">Sections 01–11 and 13–15 are built and delivered. Section 12 (email integration) is handled exactly as your document specifies: "assess separately". You get the architecture and a precise estimate so you can decide on it. Everything agreed earlier stays: the PWA and push notifications, the secure multi-company foundation, custom fields, workflows, the Business Center, module plans and industry templates.</p>
+    </div>
+  </div>
+  <div class="answer">
+    <div class="q">2</div>
+    <div>
+      <div class="qq">What is the expected delivery date?</div>
+      <div class="aa">Everything is delivered within one week, with the full demo on Monday 7 December 2026.</div>
+      <p class="muted" style="margin:0"><b style="color:var(--ink)">The schedule stays exactly as promised: one week.</b> I work full-time from Monday 30 November to Sunday 6 December (Days 1–7), and you get the full demo of everything on Monday 7 December. The pilot companies can be set up straight after.</p>
+    </div>
+  </div>
+
+  <div class="kpis">
+    <div class="kpi"><div class="v">$600</div><div class="l">fixed total, unchanged</div></div>
+    <div class="kpi"><div class="v">7</div><div class="l">days, one full demo at the end</div></div>
+    <div class="kpi"><div class="v">12</div><div class="l">existing ROBY capabilities reused</div></div>
+    <div class="kpi"><div class="v">0</div><div class="l">impact on existing data</div></div>
+  </div>
+
+  <h2>Why the price stays the same</h2>
+  <div class="grid3">
+    <div class="card"><h3>We build on ROBY</h3><p>Quotes, e-signature, online payment, OCR, attachments, reminders, roles and audit logs are already built in ROBY. We extend them instead of starting again.</p></div>
+    <div class="card sand"><h3>One engine, many trades</h3><p>Construction is built as a configurable module, so garages, maintenance and other trades reuse the same workflow.</p></div>
+    <div class="card lav"><h3>Focused scope</h3><p>As your document asks, <i>advanced</i> time tracking, <i>advanced</i> profitability and offline mode stay outside. The basic profitability already agreed is still included.</p></div>
+  </div>
+
+  <div class="callout">
+    <b>Commercial readiness first.</b> You said reliability matters more than speed. That's why the last day is reserved for end-to-end testing, security checks across companies and a full workflow demo before anything goes live.
+  </div>
+  <div class="foot"><span>ROBY HUB · Development plan &amp; confirmation</span><span>2</span></div>
+</section>
+
+<!-- ============ 2. WORKFLOW + REUSE ============ -->
+<section class="page">
+  <p class="eyebrow">02 · The complete workflow</p>
+  <h1>From tender to archive, in one platform</h1>
+  <p class="lead">This is the end-to-end flow from your delivery confirmation. Every step is covered and connected, with no duplicate data entry.</p>
+
+  <div class="flow">
+    <div class="step"><b>Tender</b><span>PDF, Word, Excel, scans, photos</span></div>
+    <div class="step"><b>Quotation</b><span>AI and OCR draft, review, prices, VAT</span></div>
+    <div class="step"><b>Signature</b><span>online acceptance and e-signature</span></div>
+    <div class="step"><b>Project</b><span>created from the quote in one click</span></div>
+    <div class="step"><b>Planning</b><span>day, week, month · teams · absences</span></div>
+    <div class="step"><b>Materials</b><span>stock, reservations, supplier orders</span></div>
+    <div class="step"><b>Execution</b><span>checklists, reminders, PWA</span></div>
+    <div class="step"><b>Photos &amp; chat</b><span>before, during, after · shared threads</span></div>
+    <div class="step"><b>Amendments</b><span>extra work, priced and signed</span></div>
+    <div class="step"><b>Invoicing</b><span>deposits, interim and final invoices</span></div>
+    <div class="step"><b>Acceptance</b><span>completion report, signed on phone</span></div>
+    <div class="step"><b>Archive</b><span>signed PDFs in project and customer records</span></div>
+  </div>
+
+  <h2>Already in ROBY today, reused rather than rebuilt</h2>
+  <table>
+    <tr><th style="width:34%">Existing capability</th><th>Reused for</th></tr>
+    <tr><td><b>Quotes, catalogue &amp; numbering</b></td><td>Draft quotations from tenders, amendments, project work items</td></tr>
+    <tr><td><b>Online quote signing</b></td><td>Quote acceptance, amendment acceptance, completion sign-off</td></tr>
+    <tr><td><b>Stripe payments &amp; deposits</b></td><td>Advance payments and online settlement of interim and final invoices</td></tr>
+    <tr><td><b>OCR engine (English &amp; French)</b></td><td>Reading scanned tenders and photographed documents</td></tr>
+    <tr><td><b>Attachments &amp; message threads</b></td><td>Project photos, documents and discussion history</td></tr>
+    <tr><td><b>Reminder scheduler &amp; notifications</b></td><td>Preparation reminders, delivery alerts, request approvals</td></tr>
+    <tr><td><b>Roles, permission matrix &amp; audit log</b></td><td>Hiding prices from field staff, project-level access, full history</td></tr>
+    <tr><td><b>Super Admin &amp; module switches</b></td><td>Paid Construction module, plans, trials and quotas</td></tr>
+    <tr><td><b>Accountant portal</b></td><td>Model for limited, secure access for customers, suppliers and subcontractors</td></tr>
+    <tr><td><b>Suppliers</b></td><td>Purchase orders and delivery tracking</td></tr>
+    <tr><td><b>EU file storage (Paris)</b></td><td>Photos and documents stored per company in the EU</td></tr>
+    <tr><td><b>Recurring invoices</b></td><td>Scheduled advance and interim invoices</td></tr>
+  </table>
+  <p class="muted" style="margin-top:8px;font-size:9pt">We'll also check ANCORA (inventory) and MEDIVOICE (voice and voice-to-text) on Day 1 and reuse them wherever they fit, as your document asks.</p>
+  <div class="foot"><span>ROBY HUB · Development plan &amp; confirmation</span><span>3</span></div>
+</section>
+
+<!-- ============ 3. REQUIREMENTS 1–8 ============ -->
+<section class="page">
+  <p class="eyebrow">03 · Requirement by requirement</p>
+  <h1>Every section, accounted for</h1>
+  <p class="lead">Each requirement from the addendum, what you get and the day it is built.</p>
+  <p style="font-size:8.6pt;margin-bottom:8px">
+    <span class="tag t-reuse">Reuse</span> built mainly on ROBY &nbsp;
+    <span class="tag t-ext">Extend</span> existing feature extended &nbsp;
+    <span class="tag t-new">New</span> new development &nbsp;
+    <span class="tag t-assess">Assess</span> architecture and estimate, as requested
+  </p>
+  <table>
+    <tr><th>#</th><th style="width:27%">Requirement</th><th>What you get</th><th style="width:14%">Type · Day</th></tr>
+    <tr><td class="num">01</td><td><b>Tender-to-quotation conversion</b></td><td>Import PDF, Word, Excel, scans and photos. Native parsing, OCR and AI extract references, descriptions, quantities and units into a draft quote. The original is kept alongside, so you review and correct before validating. Then add prices, VAT and totals, send to one or more recipients, print, download, or get an online e-signature. Goal: turn your prospect's 4-hour manual preparation into minutes where document quality allows, validated with their real tender documents.</td><td><span class="tag t-ext">Extend</span><br>Days 3–4</td></tr>
+    <tr><td class="num">02</td><td><b>Accepted quote to project</b></td><td>One click turns an accepted quote into a project with customer, site address, dates, supervisor, teams, work items, quantities, materials, equipment, plans, tasks, deadlines and status. Field staff see work instructions <b>without prices</b> unless authorised.</td><td><span class="tag t-new">New</span><br>Days 3–4</td></tr>
+    <tr><td class="num">03</td><td><b>Planning dashboard</b></td><td>Day, week and month views of active and upcoming sites, supervisors, team sizes, availability, absences, progress and status. Open any project from the plan. Works on desktop and smartphone.</td><td><span class="tag t-new">New</span><br>Days 3–4</td></tr>
+    <tr><td class="num">04</td><td><b>Materials, stock &amp; supplier orders</b></td><td>Material requirements kept separate from quoted work items. Stock check, reservations and shortage detection. Purchase orders sent after approval, partial and full deliveries tracked, consumption recorded. Supervisors are told when materials arrive, and managers are alerted to delivery risks. Built on ROBY suppliers.</td><td><span class="tag t-new">New</span><br>Days 5–6</td></tr>
+    <tr><td class="num">05</td><td><b>Checklists &amp; reminders</b></td><td>Mobile checklists for materials, tools, machinery, safety equipment, documents and instructions, confirmed item by item by the supervisor. Configurable reminders (for example 1 or 2 hours before) via PWA push and email, with SMS as an option. Built on ROBY's reminder scheduler.</td><td><span class="tag t-new">New</span><br>Days 3–4</td></tr>
+    <tr><td class="num">06</td><td><b>Photos &amp; project history</b></td><td>Before, during and after photos, defects, incidents, documents and comments, each linked to the project, work item, user, date and time. Originals are preserved. Managers follow progress from their phone.</td><td><span class="tag t-reuse">Reuse</span><br>Days 5–6</td></tr>
+    <tr><td class="num">07</td><td><b>Additional work &amp; amendments</b></td><td>Supervisors report extra work with photos. Managers price it and send it for e-acceptance or refusal. The original quote and full history are kept, contractual totals are recalculated, and issued invoices are never changed, with simple credit notes where needed. The same flow works for garages and maintenance.</td><td><span class="tag t-ext">Extend</span><br>Days 5–6</td></tr>
+    <tr><td class="num">08</td><td><b>Flexible invoicing &amp; advances</b></td><td>Percentage or fixed advance invoices, several interim invoices, final balance or full invoices, all scheduled when you choose. A clear view of contract total, accepted amendments, invoiced, paid, outstanding and remaining to invoice. Built on ROBY's existing invoicing, with no duplicates.</td><td><span class="tag t-ext">Extend</span><br>Days 5–6</td></tr>
+  </table>
+  <div class="foot"><span>ROBY HUB · Development plan &amp; confirmation</span><span>4</span></div>
+</section>
+
+<!-- ============ 4. REQUIREMENTS 9–15 ============ -->
+<section class="page">
+  <p class="eyebrow">03 · Requirement by requirement (continued)</p>
+  <table style="margin-top:6px">
+    <tr><th>#</th><th style="width:27%">Requirement</th><th>What you get</th><th style="width:14%">Type · Day</th></tr>
+    <tr><td class="num">09</td><td><b>Project communication</b></td><td>Internal and external discussion threads per project, with text, photos, documents, voice messages and videos. Customers, suppliers, architects and subcontractors see only what is explicitly shared with them. Voice, video, extra storage and AI voice-to-text are paid options with quotas and prices set in Super Admin.</td><td><span class="tag t-reuse">Reuse</span><br>Days 5–6</td></tr>
+    <tr><td class="num">10</td><td><b>Employee management</b></td><td>Personal accounts showing assigned projects, schedules, instructions and notifications. Holiday, sickness and absence requests with status tracking. Managers approve requests, and availability appears in the planning view.</td><td><span class="tag t-new">New</span><br>Days 3–4</td></tr>
+    <tr><td class="num">11</td><td><b>Completion &amp; acceptance</b></td><td>Completion report with the work done, photos, accepted extra work, completion date, customer comments and reservations. Signed on the supervisor's phone or remotely through a secure customer link, the same way quotes are signed today. The signed PDF is archived in both project and customer records.</td><td><span class="tag t-ext">Extend</span><br>Days 5–6</td></tr>
+    <tr><td class="num">12</td><td><b>Universal email integration</b></td><td>As your document asks, this is <b>assessed separately</b>. You receive the architecture (Microsoft 365, Gmail, Yahoo, IMAP/SMTP with secure sign-in), provider permission requirements and a precise estimate, so you can decide with full information.</td><td><span class="tag t-assess">Assess</span><br>Day 7</td></tr>
+    <tr><td class="num">13</td><td><b>Multi-industry configuration</b></td><td>The same engine serves construction, renovation, electricians, plumbers, painters, garages, IT, carpentry, gardening, cleaning and maintenance. Choosing a profession at sign-up proposes modules, fields, terminology and workflows, which companies can customise later.</td><td><span class="tag t-ext">Extend</span><br>Days 5–6</td></tr>
+    <tr><td class="num">14</td><td><b>Modular commercial architecture</b></td><td>One common CRM foundation, with Construction &amp; Field Service as a separately activated paid module. Super Admin sets prices, availability, trials, storage quotas and premium features. Companies discover, try and activate modules themselves. Hiding a module is kept separate from disabling it, and historical data is always kept.</td><td><span class="tag t-ext">Extend</span><br>Days 5–6</td></tr>
+    <tr><td class="num">15</td><td><b>Mobile access &amp; data security</b></td><td>All field operations through the agreed PWA, including camera, uploads and push. Per-company storage quotas, strict tenant isolation with automatic security tests, automated backups, full import and export, and a tested recovery procedure. Backup copies to a customer-owned server or NAS are built into the design. Setting one up for a specific customer is separate infrastructure work, as your document distinguishes.</td><td><span class="tag t-ext">Extend</span><br>Days 1–2 &amp; 7</td></tr>
+  </table>
+  <div class="foot"><span>ROBY HUB · Development plan &amp; confirmation</span><span>5</span></div>
+</section>
+
+<!-- ============ 5. TIMELINE ============ -->
+<section class="page">
+  <p class="eyebrow">04 · Delivery</p>
+  <h1>One week, one full demo</h1>
+  <p class="lead" style="margin-bottom:8px">Full-time from Monday 30 November. The security foundation comes first, and everything else is built on top of it.</p>
+  <div class="tl">
+    <div class="when">Days 1–2<small>30 Nov – 1 Dec</small></div>
+    <div class="what"><h3>Secure multi-company foundation</h3>
+      <p>Every record belongs to its company, with a safe migration (backup first, verified, reversible). Per-company files with permission checks and automatic cross-company security tests. Custom fields, numbering, custom workflows and company settings. Storage quotas, backups and import and export (15).</p></div>
+
+    <div class="when">Days 3–4<small>2 – 3 Dec</small></div>
+    <div class="what"><h3>Business Center &amp; tender to job site</h3>
+      <p>Projects, tasks, calendar, documents, sharing and profitability. Tender-to-quotation conversion (01), accepted quote to project (02), planning dashboard (03), preparation checklists and reminders (05), and employee accounts and absences (10).</p></div>
+
+    <div class="when">Days 5–6<small>4 – 5 Dec</small></div>
+    <div class="what"><h3>Modules, templates &amp; field work</h3>
+      <p>Modules and subscriptions with the paid Construction module (14), and industry templates with profession selection (13). Materials and supplier orders (04), photos (06), amendments (07), flexible invoicing (08), project communication (09), completion and signature (11), and the PWA with push.</p></div>
+
+    <div class="when final">Day 7<small>6 Dec</small></div>
+    <div class="what"><h3>Final check &amp; handover</h3>
+      <p>Security and stability check across all companies, a backup and restore test, the email integration assessment (12), updated documentation and a short training session.</p>
+      <span class="demo" style="background:var(--teal);color:#fff">Full demo · Monday 7 December 2026</span></div>
+  </div>
+
+  <div class="callout" style="margin-top:10px">
+    <b>Right after delivery:</b> the four pilot companies (APPLUX, ZENITH, Faya Meubles Marques and AC Création) are set up and trained, and ROBY HUB is ready to demonstrate to the new construction prospects.
+  </div>
+
+  <h2 style="margin-top:12px">Everything previously agreed is still included</h2>
+  <div class="grid2" style="font-size:9.2pt">
+    <div class="card">
+      <ul class="dots">
+        <li>Secure multi-company foundation: every record belongs to its company</li>
+        <li>Custom fields on clients, suppliers, products, quotes, invoices, projects and tasks</li>
+        <li>Numbering per company, with legally continuous invoice numbers</li>
+        <li>Custom workflows with simple automatic actions</li>
+      </ul>
+    </div>
+    <div class="card">
+      <ul class="dots">
+        <li>Business Center: projects, tasks, calendar (viewable in Google or Outlook), document versions and secure sharing by email or WhatsApp</li>
+        <li>Profitability: hours, cost rates and margins per project, client and period</li>
+        <li>Every module switchable per company, with Starter, Pro and Business plans</li>
+        <li>Industry templates managed from Super Admin, no developer needed</li>
+        <li><b>PWA and push notifications</b></li>
+      </ul>
+    </div>
+  </div>
+  <div class="foot"><span>ROBY HUB · Development plan &amp; confirmation</span><span>6</span></div>
+</section>
+
+<!-- ============ 6. SCOPE + QUALITY ============ -->
+<section class="page">
+  <p class="eyebrow">05 · Clarity &amp; quality</p>
+  <h1>No surprises, now or later</h1>
+  <p class="lead">A clear boundary protects both of us and keeps the January date safe.</p>
+
+  <div class="grid2">
+    <div class="card">
+      <h3>Included for $600</h3>
+      <ul class="dots">
+        <li>All 15 addendum sections as described on pages 4–5</li>
+        <li>Everything previously agreed, including the PWA and push</li>
+        <li>A full end-to-end demo at the end of the week</li>
+        <li>Documentation and team training</li>
+        <li>Setup support for the pilot companies</li>
+      </ul>
+    </div>
+    <div class="card sand">
+      <h3>Outside this delivery (per your document or already agreed)</h3>
+      <ul class="dots">
+        <li>Advanced time tracking and advanced project profitability (the basic version agreed earlier is included)</li>
+        <li>Offline operation</li>
+        <li>Building email integration (assessed on Day 7, quoted separately)</li>
+        <li>Third-party running costs: hosting and storage growth, AI and OCR usage, SMS, Stripe and email-sending fees</li>
+        <li>Already agreed: card payment of subscriptions, automatic WhatsApp Business sending, two-way calendar sync, moving pilots' data from old software, and new requests beyond this list</li>
+      </ul>
+    </div>
+  </div>
+
+  <h2>How quality and your data are protected</h2>
+  <div class="grid2">
+    <div class="card"><h3>Tested before it goes live</h3><p>Everything is built and demonstrated on a separate test version. Nothing reaches production until you approve it.</p></div>
+    <div class="card"><h3>Backup before every change</h3><p>A fresh backup is taken before every data migration, with a verified way back.</p></div>
+    <div class="card"><h3>Automatic security tests</h3><p>Before each update, tests try to reach another company's data through every screen and action.</p></div>
+    <div class="card"><h3>No regressions</h3><p>Existing ROBY features are reused and re-tested, so what works today keeps working.</p></div>
+  </div>
+
+  <h2>What I need from you</h2>
+  <table>
+    <tr><th style="width:30%">When</th><th>What</th></tr>
+    <tr><td><b>Before Monday 30 Nov</b></td><td>2–3 <b>real tender documents</b> from the waterproofing prospect, plus sample quotes and invoices from the pilot companies</td></tr>
+    <tr><td><b>During the work</b></td><td>Quick answers to questions, and a review of the demo on Monday 7 December</td></tr>
+    <tr><td><b>From the start</b></td><td>Khaled's help to keep a separate test version of ROBY, and to put each approved update live</td></tr>
+  </table>
+  <div class="foot"><span>ROBY HUB · Development plan &amp; confirmation</span><span>7</span></div>
+</section>
+
+<!-- ============ 7. CONFIRM ============ -->
+<section class="page">
+  <p class="eyebrow">06 · Next step</p>
+  <h1>Ready to start Monday</h1>
+  <p class="lead">Everything you asked for, one fixed price and a firm date, delivered in one week.</p>
+
+  <table>
+    <tr><th>Summary</th><th></th></tr>
+    <tr><td style="width:38%"><b>Scope</b></td><td>Everything previously agreed (incl. PWA &amp; push), plus all 15 addendum sections (section 12 assessed, as requested)</td></tr>
+    <tr><td><b>Duration</b></td><td><b>One week</b> (Days 1–7, 30 Nov – 6 Dec 2026)</td></tr>
+    <tr><td><b>Total price</b></td><td><b>$600 fixed</b>, unchanged</td></tr>
+    <tr><td><b>Start</b></td><td>Monday 30 November 2026</td></tr>
+    
+    <tr><td><b>Final delivery</b></td><td><b>Full demo on Monday 7 December 2026</b></td></tr>
+    <tr><td><b>Pilot onboarding</b></td><td>Straight after delivery</td></tr>
+  </table>
+
+  <div class="cta">
+    <h2>One reply is all it takes</h2>
+    <p>Reply <b>"Approved"</b> and send the tender documents. I'll start on Monday 30 November, and you'll see the full demo on Monday 7 December.</p>
+    <p style="margin:0">Thank you for your trust. I'm looking forward to making ROBY HUB the platform your pilot customers rely on every day.<br><br>Best regards,<br><b>Aniket</b></p>
+  </div>
+
+  <div class="sign">
+    <div>Approved for APPLUX · name, signature &amp; date</div>
+    <div>Aniket · developer · date</div>
+  </div>
+  <div class="foot"><span>ROBY HUB · Development plan &amp; confirmation</span><span>8</span></div>
+</section>
+
+</body>
+</html>
