@@ -1,0 +1,65 @@
+{
+  "app/api/admin/_shared.ts": {
+    "findById": 1
+  },
+  "app/api/cprofile/route.ts": {
+    "findByIdAndUpdate": 1
+  },
+  "app/api/expenses/[id]/route.ts": {
+    "findById": 1
+  },
+  "app/api/expenses/email-ingest/route.ts": {
+    "findById": 1
+  },
+  "app/api/me/events/route.ts": {
+    "findById": 2
+  },
+  "app/api/me/route.ts": {
+    "findByIdAndUpdate": 1
+  },
+  "app/api/onboarding/guide/route.ts": {
+    "findById": 1,
+    "findByIdAndUpdate": 2
+  },
+  "app/api/pay/[token]/confirm/route.ts": {
+    "findById": 1
+  },
+  "app/api/sign/[token]/reply/route.ts": {
+    "findByIdAndUpdate": 1,
+    "findById": 1
+  },
+  "app/api/sign/[token]/route.ts": {
+    "findById": 2
+  },
+  "db/repository/accountant-exports.ts": {
+    "findById": 1
+  },
+  "db/repository/accountant-portal.ts": {
+    "findById": 1
+  },
+  "db/repository/admin.ts": {
+    "findById": 1
+  },
+  "db/repository/company-owner.ts": {
+    "findById": 3
+  },
+  "db/repository/company.ts": {
+    "findById": 3
+  },
+  "db/repository/cprofile.ts": {
+    "findByIdAndUpdate": 1
+  },
+  "db/repository/expense.ts": {
+    "findById": 2
+  },
+  "db/repository/note.ts": {
+    "findById": 1
+  },
+  "db/repository/super-admin.ts": {
+    "findById": 1
+  },
+  "db/repository/ticket.ts": {
+    "findById": 3,
+    "findByIdAndUpdate": 1
+  }
+}

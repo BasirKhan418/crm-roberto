@@ -1,0 +1,245 @@
+/**
+ * Every API route MUST be classified here. tests/unit/security/route-classification.test.ts fails
+ * when a route is missing or when a classified URL no longer exists, which forces every new
+ * route to be consciously classified (01-TESTING-STRATEGY.md §4.4).
+ *
+ * Classes:
+ *  company       authenticated CRM route on company data (must use authorizeCompanyRoute from M01 on)
+ *  company-self  the caller's own data (profile, own session, own preferences): authorizeSelfRoute (M05)
+ *  admin         Super Admin (admin-token cookie, app/api/admin/*)
+ *  accountant    external accountant portal (accountant-token cookie)
+ *  public-token  public, authorised by a token in the URL/body (sign, pay, invitation)
+ *  public        no auth (login, password reset, health)
+ *  cron          CRON_SECRET protected
+ *  webhook       signature or shared-secret protected machine-to-machine endpoint
+ *  test-only     /api/__test__/*: 404 unless NODE_ENV=test or ENABLE_TEST_ROUTES=1
+ */
+import type { HttpMethod } from "./route-manifest";
+
+export type RouteClass =
+  | "company"
+  | "company-self"
+  | "admin"
+  | "accountant"
+  | "public-token"
+  | "public"
+  | "cron"
+  | "webhook"
+  | "test-only";
+
+export const ROUTE_CLASSIFICATION: Record<string, RouteClass> = {
+  // ── test-only ───────────────────────────────────────────────────────────
+  "/api/__test__/outbox": "test-only",
+  "/api/__test__/storage/[...key]": "test-only",
+
+  // ── public: CRM auth (app/api/(auth)) ──────────────────────────────────
+  "/api/login": "public",
+  "/api/signup": "public",
+  "/api/forgot": "public",
+  "/api/reset": "public",
+  "/api/verify-otp": "public",
+  "/api/workspace-setup": "public",
+  "/api/hello": "public",
+  // Stub that returns 501 without touching data or auth (app/api/stripe/deposit/route.ts).
+  "/api/stripe/deposit": "public",
+
+  // ── company-self: the caller's own session / profile ───────────────────
+  "/api/me": "company-self",
+  "/api/me/events": "company-self",
+  "/api/change-password": "company-self",
+  "/api/logout": "company-self",
+  "/api/onboarding/guide": "company-self",
+
+  // ── public-token ───────────────────────────────────────────────────────
+  "/api/sign/[token]": "public-token",
+  "/api/sign/[token]/reply": "public-token",
+  "/api/pay/[token]": "public-token",
+  "/api/pay/[token]/confirm": "public-token",
+  "/api/invitations/accept": "public-token",
+  "/api/invitations/lookup": "public-token",
+
+  // ── cron / webhook ─────────────────────────────────────────────────────
+  "/api/cron/reminders": "cron",
+  "/api/stripe/webhook": "webhook",
+  "/api/expenses/email-ingest": "webhook",
+
+  // ── admin ──────────────────────────────────────────────────────────────
+  "/api/admin/login": "public",
+  "/api/admin/forgot": "public",
+  "/api/admin/reset": "public",
+  "/api/admin/logout": "admin",
+  "/api/admin/me": "admin",
+  "/api/admin/audit-logs": "admin",
+  "/api/admin/companies": "admin",
+  "/api/admin/companies/[id]": "admin",
+  "/api/admin/connection-logs": "admin",
+  "/api/admin/sidebar/badges": "admin",
+  "/api/admin/stats": "admin",
+  "/api/admin/users": "admin",
+
+  // ── accountant portal ──────────────────────────────────────────────────
+  "/api/accountant/auth/login": "public",
+  "/api/accountant/auth/forgot": "public",
+  "/api/accountant/auth/reset": "public",
+  "/api/accountant/auth/logout": "accountant",
+  "/api/accountant/auth/me": "accountant",
+  "/api/accountant/dashboard": "accountant",
+  "/api/accountant/exports/accounting-rows": "accountant",
+  "/api/accountant/exports/general-ledger": "accountant",
+  "/api/accountant/exports/vat-summary": "accountant",
+  "/api/accountant/lookups": "accountant",
+  "/api/accountant/purchase-invoices": "accountant",
+  "/api/accountant/purchase-invoices/[id]/processed": "accountant",
+  "/api/accountant/purchase-invoices/attachments-zip": "accountant",
+  "/api/accountant/purchase-invoices/attachments/[attachmentId]/file": "accountant",
+  "/api/accountant/sales-invoices": "accountant",
+  "/api/accountant/sales-invoices/[id]/pdf": "accountant",
+  "/api/accountant/sales-invoices/[id]/processed": "accountant",
+  "/api/accountant/sidebar/badges": "accountant",
+  "/api/accountant/tickets": "accountant",
+  "/api/accountant/tickets/[id]": "accountant",
+  "/api/accountant/tickets/[id]/messages": "accountant",
+  "/api/accountant/tickets/[id]/status": "accountant",
+  "/api/accountant/tickets/attachments/[attachmentId]/file": "accountant",
+  "/api/accountant/tickets/upload-presign": "accountant",
+
+  // ── company ────────────────────────────────────────────────────────────
+  "/api/activity": "company",
+  "/api/activity/[id]": "company",
+  "/api/activity/events": "company",
+  "/api/activity/read-all": "company",
+  "/api/catalogue": "company",
+  "/api/catalogue/[id]": "company",
+  "/api/clients": "company",
+  "/api/clients/[id]": "company",
+  "/api/clients/[id]/attachments": "company",
+  "/api/clients/[id]/attachments/[attachmentId]": "company",
+  "/api/clients/[id]/interactions": "company",
+  "/api/clients/[id]/interactions/[interactionId]": "company",
+  "/api/clients/[id]/notes": "company",
+  "/api/cprofile": "company",
+  "/api/cprofile/logo": "company",
+  "/api/dashboard/activity": "company",
+  "/api/dashboard/financial": "company",
+  "/api/dashboard/followups": "company",
+  "/api/dashboard/reminders": "company",
+  "/api/dashboard/smart-actions": "company",
+  "/api/dashboard/smart-alerts": "company",
+  "/api/dashboard/stats": "company",
+  "/api/dashboard/tickets/summary": "company",
+  "/api/expenses": "company",
+  "/api/expenses/[id]": "company",
+  "/api/expenses/[id]/actions": "company",
+  "/api/expenses/[id]/attachments": "company",
+  "/api/expenses/attachments/[attachmentId]/file": "company",
+  "/api/expenses/categories": "company",
+  "/api/expenses/drafts": "company",
+  "/api/expenses/lookups": "company",
+  "/api/expenses/upload-presign": "company",
+  "/api/exports/accounting-rows": "company",
+  "/api/exports/general-ledger": "company",
+  "/api/exports/lookups": "company",
+  "/api/exports/vat-summary": "company",
+  "/api/invoices": "company",
+  "/api/invoices/[id]": "company",
+  "/api/invoices/[id]/payments": "company",
+  "/api/invoices/[id]/paymentsDone": "company",
+  "/api/invoices/[id]/pdf": "company",
+  "/api/invoices/[id]/recurrence": "company",
+  "/api/invoices/[id]/recurrence/generate": "company",
+  "/api/invoices/[id]/reminders/legal-notice/pdf": "company",
+  "/api/invoices/[id]/reminders/legal-recovery/eligibility": "company",
+  "/api/invoices/[id]/reminders/legal-recovery/payment-order/pdf": "company",
+  "/api/invoices/[id]/reminders/legal-recovery/recovery-file": "company",
+  "/api/invoices/[id]/reminders/legal-recovery/sent-to-court": "company",
+  "/api/invoices/[id]/reminders/logs": "company",
+  "/api/invoices/[id]/reminders/pause": "company",
+  "/api/invoices/[id]/reminders/resume": "company",
+  "/api/invoices/[id]/reminders/send": "company",
+  "/api/invoices/[id]/reminders/skip": "company",
+  "/api/invoices/[id]/send": "company",
+  "/api/invoices/kpis": "company",
+  "/api/invoices/next-number": "company",
+  "/api/notes": "company",
+  "/api/notes/[id]": "company",
+  "/api/notifications": "company",
+  "/api/notifications/[id]/read": "company",
+  "/api/notifications/read-all": "company",
+  "/api/quotes": "company",
+  "/api/quotes/[id]": "company",
+  "/api/quotes/[id]/acknowledge": "company",
+  "/api/quotes/[id]/duplicate": "company",
+  "/api/quotes/[id]/pdf": "company",
+  "/api/quotes/[id]/reject-reply": "company",
+  "/api/quotes/[id]/send": "company",
+  "/api/quotes/[id]/status": "company",
+  "/api/quotes/action-counts": "company",
+  "/api/quotes/kpis": "company",
+  "/api/quotes/next-number": "company",
+  "/api/reminders/settings": "company",
+  "/api/reminders/settings/reset": "company",
+  "/api/settings/role-matrix": "company",
+  "/api/settings/users": "company",
+  "/api/sidebar/badges": "company",
+  "/api/sidebar/mark-read": "company",
+  "/api/stripe/checkout": "company",
+  "/api/stripe/checkoutDone": "company",
+  "/api/stripe/connect": "company",
+  "/api/stripe/connect/callback": "company",
+  "/api/stripe/connect/status": "company",
+  "/api/suppliers": "company",
+  "/api/suppliers/[id]": "company",
+  "/api/suppliers/[id]/notes": "company",
+  "/api/tickets": "company",
+  "/api/tickets/[id]": "company",
+  "/api/tickets/[id]/messages": "company",
+  "/api/tickets/[id]/read": "company",
+  "/api/tickets/[id]/status": "company",
+  "/api/tickets/attachments/[attachmentId]/file": "company",
+  "/api/tickets/lookups": "company",
+  "/api/tickets/upload-presign": "company",
+  "/api/upload": "company",
+};
+
+/**
+ * Explicit, reasoned exceptions to the unauthenticated-request baseline (auth-baseline.spec.ts).
+ * Key: "<METHOD> <url>". Only add an entry after reading the route and writing the reason.
+ */
+export type AuthBaselineException = {
+  expectedStatuses: number[];
+  /** For redirects: the Location path must start with this (e.g. a login page). */
+  redirectTo?: string;
+  reason: string;
+};
+
+const BROWSER_DOWNLOAD =
+  "Opened by browser navigation (download link); unauthenticated callers are redirected to the login page instead of receiving JSON 401. No file data is returned.";
+const STRIPE_CONNECT_FLOW =
+  "Stripe Connect onboarding is a browser redirect flow; unauthenticated callers are redirected to /login. No data is returned.";
+const LOGOUT =
+  "Logout is idempotent: it only clears the session cookie and returns 200 whether or not a session exists. It reads and returns no data.";
+
+export const AUTH_BASELINE_EXCEPTIONS: Record<string, AuthBaselineException> = {
+  "GET /api/expenses/attachments/[attachmentId]/file": { expectedStatuses: [307], redirectTo: "/login", reason: BROWSER_DOWNLOAD },
+  "GET /api/tickets/attachments/[attachmentId]/file": { expectedStatuses: [307], redirectTo: "/login", reason: BROWSER_DOWNLOAD },
+  "GET /api/accountant/purchase-invoices/attachments/[attachmentId]/file": {
+    expectedStatuses: [307],
+    redirectTo: "/accountant-portal/login",
+    reason: BROWSER_DOWNLOAD,
+  },
+  "GET /api/accountant/tickets/attachments/[attachmentId]/file": {
+    expectedStatuses: [307],
+    redirectTo: "/accountant-portal/login",
+    reason: BROWSER_DOWNLOAD,
+  },
+  "GET /api/stripe/connect": { expectedStatuses: [307], redirectTo: "/login", reason: STRIPE_CONNECT_FLOW },
+  "POST /api/stripe/connect": { expectedStatuses: [307], redirectTo: "/login", reason: STRIPE_CONNECT_FLOW },
+  "GET /api/stripe/connect/callback": { expectedStatuses: [307], redirectTo: "/login", reason: STRIPE_CONNECT_FLOW },
+  "POST /api/logout": { expectedStatuses: [200], reason: LOGOUT },
+  "POST /api/admin/logout": { expectedStatuses: [200], reason: LOGOUT },
+  "POST /api/accountant/auth/logout": { expectedStatuses: [200], reason: LOGOUT },
+};
+
+export function exceptionFor(method: HttpMethod, url: string): AuthBaselineException | undefined {
+  return AUTH_BASELINE_EXCEPTIONS[`${method} ${url}`];
+}
