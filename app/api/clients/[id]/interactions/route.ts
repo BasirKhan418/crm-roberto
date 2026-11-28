@@ -68,7 +68,7 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
       return NextResponse.json(buildValidationError(parsed.error, i18nKey('validation.validationError')), { status: 400 });
     }
 
-    const interaction = await createInteraction(user.id, companyUserIds, id, parsed.data);
+    const interaction = await createInteraction(user.id, companyUserIds, id, parsed.data, user.companyId);
 
     return NextResponse.json({ success: true, data: interaction }, { status: 201 });
   } catch (error) {

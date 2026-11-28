@@ -15,6 +15,7 @@ import { createInvoiceWithUniqueNumber as createInvoiceWithCompanyUniqueNumber }
 import { normalizeInvoiceNumberSearchTerm } from '@/lib/i18n/messages';
 import { requireModulePermission } from '@/lib/role-matrix';
 import { computeQuoteLine, computeQuoteTotalsFromComputedLines } from '@/lib/quote-calculations';
+import { toObjectId as toCompanyObjectIdOrNull } from '@/lib/tenant';
 import { buildValidationError } from '@/utils/api/validation';
 import getMe from '@/utils/middlewares/useMe';
 
@@ -412,6 +413,7 @@ export async function POST(request: NextRequest) {
     }
 
     const userId = me.user.id;
+    const sessionCompanyId = toCompanyObjectIdOrNull(me.user.companyId);
     // Quotes, clients and invoice numbers are shared across the whole company.
     const scopedUserObjectIds = await getCompanyUserObjectIds({ companyId: me.user.companyId, fallbackUserId: me.user.id });
     const companyScope = (field: string) => buildUserScopeQuery(field, scopedUserObjectIds);
@@ -458,6 +460,7 @@ export async function POST(request: NextRequest) {
       const currentYear = new Date().getFullYear();
       const invoice = await createInvoiceWithUniqueNumber(scopedUserObjectIds, currentYear, (invoiceNumber) => ({
             userId,
+            companyId: sessionCompanyId,
             invoiceNumber,
             quoteId: quote._id,
             quoteNumber: quote.quoteNumber,
@@ -591,6 +594,7 @@ export async function POST(request: NextRequest) {
     const currentYear = new Date().getFullYear();
     const invoice = await createInvoiceWithUniqueNumber(scopedUserObjectIds, currentYear, (invoiceNumber) => ({
           userId,
+          companyId: sessionCompanyId,
           invoiceNumber,
           date: parsed.data.date ?? new Date(),
           dueDate: parsed.data.dueDate ?? null,

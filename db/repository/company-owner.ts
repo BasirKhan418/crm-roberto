@@ -70,3 +70,29 @@ export async function resolveCompanyMemberUserIds(params: {
   const members = ids.map((id) => new mongoose.Types.ObjectId(String(id)));
   return members.length > 0 ? members : fallback;
 }
+
+/**
+ * M01: companyId to stamp on a legacy record. Prefers an explicit companyId (from the session
+ * or the parent record); otherwise resolves it from the owner user. Returns null when the user
+ * has no company (the record stays an orphan for the backfill migration to report).
+ */
+export async function resolveRecordCompanyId(params: {
+  companyId?: IdLike | null;
+  userId?: IdLike | null;
+}): Promise<mongoose.Types.ObjectId | null> {
+  const explicit = params.companyId ? String(params.companyId) : "";
+  if (explicit && mongoose.Types.ObjectId.isValid(explicit)) {
+    return new mongoose.Types.ObjectId(explicit);
+  }
+
+  const userId = params.userId ? String(params.userId) : "";
+  if (!userId || !mongoose.Types.ObjectId.isValid(userId)) {
+    return null;
+  }
+
+  await ConnectDb();
+  const user = await User.findOne({ _id: new mongoose.Types.ObjectId(userId) })
+    .select("companyId")
+    .lean<{ companyId?: mongoose.Types.ObjectId | null } | null>();
+  return user?.companyId ? new mongoose.Types.ObjectId(String(user.companyId)) : null;
+}

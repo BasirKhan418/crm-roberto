@@ -1,7 +1,17 @@
 import mongoose from "mongoose";
 
+import { companyIdFromOwnerPlugin } from "./plugins/company-id-from-owner";
+
 const QuoteSequenceSchema = new mongoose.Schema(
   {
+    // M01: the company this record belongs to (owner field below stays "created by").
+    // Not required during the transition; M10 makes it required after production verification.
+    companyId: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: "Company",
+      default: null,
+      index: true,
+    },
     user: {
       type: mongoose.Schema.Types.ObjectId,
       ref: "User",
@@ -23,6 +33,8 @@ const QuoteSequenceSchema = new mongoose.Schema(
   },
   { timestamps: true }
 );
+
+QuoteSequenceSchema.plugin(companyIdFromOwnerPlugin, { ownerField: "user" });
 
 QuoteSequenceSchema.index(
   { user: 1, year: 1 },

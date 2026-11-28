@@ -1,22 +1,33 @@
 import mongoose, { type InferSchemaType, type Model } from "mongoose";
 
+import { companyIdFromOwnerPlugin } from "./plugins/company-id-from-owner";
+
 export const PAYMENT_TYPE = ["deposit", "full", "remaining_balance"] as const;
 export const PAYMENT_STATUS = ["pending", "succeeded", "failed"] as const;
 export const PAYMENT_SOURCE = ["stripe", "manual"] as const;
 
 const PaymentSchema = new mongoose.Schema(
   {
+    // M01: the company this record belongs to (owner field below stays "created by").
+    // Not required during the transition; M10 makes it required after production verification.
+    companyId: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: "Company",
+      default: null,
+      index: true,
+    },
     userId: {
       type: mongoose.Schema.Types.ObjectId,
       ref: "User",
       required: true,
       index: true,
     },
+    // KI-001: indexed only by the named "payment_invoice_lookup" index below (a field-level
+    // index: true duplicated it under another name and broke the index build on fresh DBs).
     invoiceId: {
       type: mongoose.Schema.Types.ObjectId,
       ref: "Invoice",
       required: true,
-      index: true,
     },
     stripePaymentId: {
       type: String,
@@ -84,13 +95,16 @@ const PaymentSchema = new mongoose.Schema(
   { timestamps: true }
 );
 
+PaymentSchema.plugin(companyIdFromOwnerPlugin, { ownerField: "userId" });
+
 PaymentSchema.index({ invoiceId: 1 }, { name: "payment_invoice_lookup" });
 PaymentSchema.index({ stripePaymentId: 1 }, { unique: true, name: "unique_stripe_payment_id" });
 PaymentSchema.index({ userId: 1, createdAt: -1 });
+PaymentSchema.index({ companyId: 1, createdAt: -1 });
 
 export type PaymentDocument = InferSchemaType<typeof PaymentSchema>;
 
-const PAYMENT_MODEL_VERSION = 3;
+const PAYMENT_MODEL_VERSION = 4;
 
 type VersionedPaymentModel = Model<PaymentDocument> & { __schemaVersion?: number };
 

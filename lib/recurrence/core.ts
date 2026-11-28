@@ -59,6 +59,7 @@ export interface RecurrenceInput {
 export interface RecurrenceInvoiceLike {
   _id: mongoose.Types.ObjectId;
   userId: mongoose.Types.ObjectId;
+  companyId?: mongoose.Types.ObjectId | null;
   invoiceNumber: string;
   quoteNumber?: string | null;
   date?: Date | null;
@@ -366,6 +367,7 @@ export async function duplicateInvoiceForRecurrence({
 
   const newInvoice = await createInvoiceWithUniqueNumber(userId, invoiceDate.getFullYear(), (invoiceNumber) => ({
     userId: sourceInvoice.userId,
+    companyId: sourceInvoice.companyId ?? null,
     invoiceNumber,
     quoteId: null,
     quoteNumber: null,

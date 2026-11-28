@@ -52,3 +52,6 @@ tests/.auth/
 .local-storage/
 coverage/
 tests/perf/results-*.json
+
+# M01: migration reports (may list record ids; never commit)
+exports/migrations/

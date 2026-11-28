@@ -1,6 +1,7 @@
 import mongoose from 'mongoose';
 
 import ConnectDb from '@/db/connectDb';
+import { resolveRecordCompanyId } from '@/db/repository/company-owner';
 import Note from '@/db/models/Note';
 import Supplier from '@/db/models/Supplier';
 import type { CreateSupplierDTO, UpdateSupplierDTO } from '@/validators/supplier.schema';
@@ -58,12 +59,18 @@ function isValidObjectId(value: string): boolean {
   return mongoose.Types.ObjectId.isValid(value);
 }
 
-export const createSupplier = async (userId: string, payload: CreateSupplierDTO): Promise<SupplierRecord> => {
+export const createSupplier = async (
+  userId: string,
+  payload: CreateSupplierDTO,
+  /** M01: the session's companyId (falls back to the creator's company). */
+  companyId?: string | null
+): Promise<SupplierRecord> => {
   await ConnectDb();
 
   const created = await Supplier.create({
     ...payload,
     user: userId,
+    companyId: await resolveRecordCompanyId({ companyId, userId }),
   });
 
   return created.toObject() as SupplierRecord;

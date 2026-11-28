@@ -1,6 +1,7 @@
 import type mongoose from 'mongoose';
 
 import Invoice from '@/db/models/Invoice';
+import { resolveRecordCompanyId } from '@/db/repository/company-owner';
 
 type IdLike = string | mongoose.Types.ObjectId;
 
@@ -141,13 +142,21 @@ export async function createInvoiceWithUniqueNumber(params: {
   payloadFactory: (invoiceNumber: string) => Record<string, unknown>;
 }) {
   const maxAttempts = 5;
+  let companyIdCache: unknown;
 
   for (let attempt = 0; attempt < maxAttempts; attempt += 1) {
     const invoiceNumber = await getNextInvoiceNumberForYear(params.numberScope, params.year);
 
     let created;
     try {
-      created = await Invoice.create(params.payloadFactory(invoiceNumber));
+      const payload = params.payloadFactory(invoiceNumber);
+      // M01: every invoice belongs to a company. Callers pass the session's / source invoice's
+      // companyId; otherwise it is resolved from the creating user.
+      if (!payload.companyId) {
+        companyIdCache ??= await resolveRecordCompanyId({ userId: payload.userId as string | undefined });
+        payload.companyId = companyIdCache;
+      }
+      created = await Invoice.create(payload);
     } catch (creationError) {
       if (!isInvoiceNumberDuplicateError(creationError) || attempt === maxAttempts - 1) {
         throw creationError;

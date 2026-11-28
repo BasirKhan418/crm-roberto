@@ -397,6 +397,7 @@ async function createInvoiceFromQuote(userId: string, quoteId: string, companyUs
     totalVat: number;
     totalIncludingTax: number;
     notes?: string | null;
+    companyId?: mongoose.Types.ObjectId | null;
   };
 
   if (quoteDoc.status !== 'accepted') {
@@ -444,6 +445,7 @@ async function createInvoiceFromQuote(userId: string, quoteId: string, companyUs
       depositPercentage: 100,
       notes: quoteDoc.notes ?? null,
       userId: toObjectId(userId),
+      companyId: quoteDoc.companyId ?? null,
     }),
   });
 

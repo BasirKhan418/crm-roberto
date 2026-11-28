@@ -251,6 +251,8 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
     await QuoteSignature.create({
       quoteId: quote._id,
       userId: quote.user,
+      // M01: public flow: the company comes from the signed quote, never from the request.
+      companyId: quote.companyId ?? null,
       token,
       tokenExpiry: quote.signatureTokenExpiry,
       signatureDataUrl,

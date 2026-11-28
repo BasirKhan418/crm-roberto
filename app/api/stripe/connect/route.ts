@@ -6,6 +6,7 @@ import StripeConnect from '@/db/models/StripeConnect';
 import { getCompanyOwnerAccess } from '@/lib/company-owner-access';
 import { stripe } from '@/lib/stripe';
 import getMe from '@/utils/middlewares/useMe';
+import { toObjectId } from '@/lib/tenant';
 
 export const runtime = 'nodejs';
 
@@ -48,6 +49,7 @@ async function startConnectOnboarding(request: NextRequest) {
     const account = await createConnectedAccountWithFallback();
     connect = await StripeConnect.create({
       userId: ownerUserId,
+      companyId: toObjectId(me.user.companyId),
       stripeAccountId: account.id,
     });
   }

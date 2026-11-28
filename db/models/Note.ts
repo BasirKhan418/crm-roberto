@@ -1,7 +1,17 @@
 import mongoose from "mongoose";
 
+import { companyIdFromOwnerPlugin } from "./plugins/company-id-from-owner";
+
 const NoteSchema = new mongoose.Schema(
   {
+    // M01: the company this record belongs to (owner field below stays "created by").
+    // Not required during the transition; M10 makes it required after production verification.
+    companyId: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: "Company",
+      default: null,
+      index: true,
+    },
     user: {
       type: mongoose.Schema.Types.ObjectId,
       ref: "User",
@@ -43,11 +53,14 @@ const NoteSchema = new mongoose.Schema(
   { timestamps: true }
 );
 
+NoteSchema.plugin(companyIdFromOwnerPlugin, { ownerField: "user" });
+
 NoteSchema.index({ user: 1, createdAt: -1 });
 
 NoteSchema.index({ followUpDate: 1 });
 
 NoteSchema.index({ title: "text", description: "text" });
+NoteSchema.index({ companyId: 1, createdAt: -1 });
 
 export default mongoose.models.Note ||
   mongoose.model("Note", NoteSchema);

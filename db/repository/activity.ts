@@ -1,6 +1,7 @@
 import mongoose from 'mongoose';
 
 import ConnectDb from '@/db/connectDb';
+import { resolveRecordCompanyId } from '@/db/repository/company-owner';
 import ActivityLog from '@/db/models/Activity';
 import Invoice from '@/db/models/Invoice';
 import Quote from '@/db/models/Quote';
@@ -36,7 +37,12 @@ function isValidObjectId(value: string): boolean {
   return mongoose.Types.ObjectId.isValid(value);
 }
 
-export const createActivityLog = async (userId: string, payload: CreateActivityDTO): Promise<ActivityRecord> => {
+export const createActivityLog = async (
+  userId: string,
+  payload: CreateActivityDTO,
+  /** M01: companyId when the caller knows it; otherwise resolved from the user (activity stays per user). */
+  companyId?: string | null
+): Promise<ActivityRecord> => {
   await ConnectDb();
 
   if (!payload?.action) {
@@ -46,6 +52,7 @@ export const createActivityLog = async (userId: string, payload: CreateActivityD
   const created = await ActivityLog.create({
     ...payload,
     user: userId,
+    companyId: await resolveRecordCompanyId({ companyId, userId }),
   });
 
   emitActivityChanged({

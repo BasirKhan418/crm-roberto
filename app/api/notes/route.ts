@@ -70,7 +70,7 @@ export async function POST(request: NextRequest) {
     }
 
     const scopedUserIds = await getCompanyUserIdStrings({ companyId: me.user.companyId, fallbackUserId: me.user.id });
-    const created = await createNote(me.user.id, parsed.data, scopedUserIds);
+    const created = await createNote(me.user.id, parsed.data, scopedUserIds, me.user.companyId);
 
     if (!created) {
       return NextResponse.json(

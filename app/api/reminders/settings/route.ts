@@ -6,6 +6,7 @@ import { normalizeReminderTemplates } from '@/lib/reminders/templates';
 import { buildValidationError } from '@/utils/api/validation';
 import { COMPANY_ADMIN_ONLY_MESSAGE, getCompanyOwnerAccess } from '@/lib/company-owner-access';
 import getMe from '@/utils/middlewares/useMe';
+import { toObjectId } from '@/lib/tenant';
 import {
   reminderOffsetsSchema,
   updateReminderSettingsSchema,
@@ -129,7 +130,7 @@ export const PATCH = async (request: NextRequest) => {
 
     const updated = await ReminderSettings.findOneAndUpdate(
       { userId: ownerUserId },
-      { $set: setDoc, $setOnInsert: { userId: ownerUserId } },
+      { $set: setDoc, $setOnInsert: { userId: ownerUserId, companyId: toObjectId(me.user.companyId) } },
       {
         returnDocument: 'after',
         upsert: true,

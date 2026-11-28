@@ -1,6 +1,7 @@
 import mongoose from 'mongoose';
 
 import ConnectDb from '@/db/connectDb';
+import { resolveRecordCompanyId } from '@/db/repository/company-owner';
 import Client from '@/db/models/Client';
 import Invoice from '@/db/models/Invoice';
 import Note from '@/db/models/Note';
@@ -147,7 +148,12 @@ function normalizeClientPayload(
   return next;
 }
 
-export const createClient = async (userId: string, payload: CreateClientDTO): Promise<ClientRecord> => {
+export const createClient = async (
+  userId: string,
+  payload: CreateClientDTO,
+  /** M01: the session's companyId (falls back to the creator's company). */
+  companyId?: string | null
+): Promise<ClientRecord> => {
   await ConnectDb();
 
   const normalizedPayload = normalizeClientPayload(payload, 'create');
@@ -155,6 +161,7 @@ export const createClient = async (userId: string, payload: CreateClientDTO): Pr
   const created = await Client.create({
     ...normalizedPayload,
     user: userId,
+    companyId: await resolveRecordCompanyId({ companyId, userId }),
   });
 
   return created.toObject() as ClientRecord;

@@ -2,6 +2,7 @@ import mongoose from 'mongoose';
 
 import Client from '@/db/models/Client';
 import ConnectDb from '@/db/connectDb';
+import { resolveRecordCompanyId } from '@/db/repository/company-owner';
 import Note from '@/db/models/Note';
 import Supplier from '@/db/models/Supplier';
 import type { CreateNoteDTO, UpdateNoteDTO } from '@/validators/note.schema';
@@ -116,7 +117,9 @@ export const createNote = async (
   userId: string,
   payload: CreateNoteDTO,
   /** Company-wide scope for the linked client/supplier; defaults to the creator only. */
-  linkedScope: UserScope = userId
+  linkedScope: UserScope = userId,
+  /** M01: the session's companyId (falls back to the creator's company). */
+  companyId?: string | null
 ): Promise<NoteRecord | null> => {
   await ConnectDb();
 
@@ -128,6 +131,7 @@ export const createNote = async (
   const created = await Note.create({
     ...payload,
     user: userId,
+    companyId: await resolveRecordCompanyId({ companyId, userId }),
   });
 
   const raw = (await Note.findById(created._id).lean()) as RawNoteRecord | null;

@@ -10,6 +10,9 @@ export async function startMongo(): Promise<string> {
   if (!replSet) {
     replSet = await MongoMemoryReplSet.create({
       replSet: { count: 1, storageEngine: "wiredTiger" },
+      // Several integration files start their own replica set in parallel; the 10 s default
+      // launch timeout is too short on a loaded machine.
+      instanceOpts: [{ launchTimeout: 60_000 }],
     });
   }
   const uri = replSet.getUri();

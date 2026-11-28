@@ -1,6 +1,7 @@
 import mongoose from 'mongoose';
 
 import ConnectDb from '@/db/connectDb';
+import { resolveRecordCompanyId } from '@/db/repository/company-owner';
 import CatalogueItem from '@/db/models/Catelogue';
 import type { CreateCatalogueItemDTO, UpdateCatalogueItemDTO } from '@/validators/catalogue.schema';
 import type { ListQueryOptions, PaginationMeta } from '@/utils/api/query';
@@ -47,7 +48,9 @@ function toPriceIncludingTax(priceExcludingTax: number, vatRate: number): number
 
 export const createCatalogueItem = async (
   userId: string,
-  payload: CreateCatalogueItemDTO
+  payload: CreateCatalogueItemDTO,
+  /** M01: the session's companyId (falls back to the creator's company). */
+  companyId?: string | null
 ): Promise<CatalogueRecord> => {
   await ConnectDb();
 
@@ -58,6 +61,7 @@ export const createCatalogueItem = async (
     currency: payload.currency ?? 'EUR',
     priceIncludingTax,
     user: userId,
+    companyId: await resolveRecordCompanyId({ companyId, userId }),
   });
 
   return created.toObject() as CatalogueRecord;

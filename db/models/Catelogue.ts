@@ -1,9 +1,19 @@
 import mongoose from "mongoose";
 
+import { companyIdFromOwnerPlugin } from "./plugins/company-id-from-owner";
+
 export type CatalogueItemType = "product" | "service";
 
 const CatalogueItemSchema = new mongoose.Schema(
   {
+    // M01: the company this record belongs to (owner field below stays "created by").
+    // Not required during the transition; M10 makes it required after production verification.
+    companyId: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: "Company",
+      default: null,
+      index: true,
+    },
     user: {
       type: mongoose.Schema.Types.ObjectId,
       ref: "User",
@@ -80,6 +90,8 @@ const CatalogueItemSchema = new mongoose.Schema(
   },
   { timestamps: true }
 );
+CatalogueItemSchema.plugin(companyIdFromOwnerPlugin, { ownerField: "user" });
+
 CatalogueItemSchema.index({ user: 1, createdAt: -1 });
 
 CatalogueItemSchema.index({ user: 1, type: 1 });
@@ -88,6 +100,7 @@ CatalogueItemSchema.index(
   { name: "text", description: "text" },
   { name: "catalogue_search_index" }
 );
+CatalogueItemSchema.index({ companyId: 1, createdAt: -1 });
 
 export default mongoose.models.Catalogue ||
   mongoose.model("Catalogue", CatalogueItemSchema);

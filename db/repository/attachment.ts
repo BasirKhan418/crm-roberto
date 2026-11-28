@@ -1,6 +1,7 @@
 import mongoose from 'mongoose';
 
 import ConnectDb from '@/db/connectDb';
+import { resolveRecordCompanyId } from '@/db/repository/company-owner';
 import ClientAttachment from '@/db/models/ClientAttachment';
 import Client from '@/db/models/Client';
 
@@ -40,6 +41,8 @@ export async function createAttachment(
   userScope: UserScope,
   clientId: string,
   payload: CreateAttachmentDTO,
+  /** M01: the session's companyId (falls back to the creator's company). */
+  companyId?: string | null,
 ): Promise<AttachmentRecord> {
   await ConnectDb();
 
@@ -54,6 +57,7 @@ export async function createAttachment(
 
   const created = await ClientAttachment.create({
     user: userId,
+    companyId: await resolveRecordCompanyId({ companyId, userId }),
     clientId,
     fileName: payload.fileName,
     fileUrl: payload.fileUrl,

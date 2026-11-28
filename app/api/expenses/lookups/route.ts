@@ -218,7 +218,7 @@ export async function POST(request: NextRequest) {
       phone: parsed.data.phone || undefined,
       category: "other",
       tags: undefined,
-    });
+    }, auth.context.user.companyId);
 
     return NextResponse.json(
       {

@@ -1,4 +1,6 @@
 import mongoose, { type InferSchemaType, type Model } from "mongoose";
+
+import { companyIdFromOwnerPlugin } from "./plugins/company-id-from-owner";
 import { formatCanonicalInvoiceNumber, parseInvoiceNumber } from '@/lib/invoice-number';
 
 export const INVOICE_STATUS = ["unpaid", "partial_paid", "paid", "overdue"] as const;
@@ -375,6 +377,14 @@ const InvoiceSchema = new mongoose.Schema(
       default: null,
       maxlength: [2000, "Notes cannot exceed 2000 characters"],
     },
+    // M01: the company this record belongs to (owner field below stays "created by").
+    // Not required during the transition; M10 makes it required after production verification.
+    companyId: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: "Company",
+      default: null,
+      index: true,
+    },
     userId: {
       type: mongoose.Schema.Types.ObjectId,
       ref: "User",
@@ -422,6 +432,8 @@ const InvoiceSchema = new mongoose.Schema(
   },
   { timestamps: true }
 );
+
+InvoiceSchema.plugin(companyIdFromOwnerPlugin, { ownerField: "userId" });
 
 InvoiceSchema.pre("validate", function computeDepositAmount() {
   const parsedInvoiceNumber = parseInvoiceNumber(this.invoiceNumber);
@@ -486,6 +498,15 @@ InvoiceSchema.index(
 InvoiceSchema.index({ userId: 1, createdAt: -1 });
 InvoiceSchema.index({ userId: 1, status: 1 });
 InvoiceSchema.index({ userId: 1, quoteId: 1 });
+
+// M01: per-company numbering (legal: unique per company). Partial so legacy docs without
+// companyId don't collide until the backfill migration sets it.
+InvoiceSchema.index(
+  { companyId: 1, invoiceNumber: 1 },
+  { unique: true, name: "unique_company_invoice_number", partialFilterExpression: { companyId: { $type: "objectId" } } }
+);
+InvoiceSchema.index({ companyId: 1, status: 1, createdAt: -1 });
+InvoiceSchema.index({ companyId: 1, createdAt: -1 });
 InvoiceSchema.index({ "reminderState.nextScheduledAt": 1 }, { sparse: true });
 InvoiceSchema.index({ "recurrence.nextOccurrenceAt": 1 }, { sparse: true });
 InvoiceSchema.index(
@@ -499,7 +520,7 @@ InvoiceSchema.index(
 
 export type InvoiceDocument = InferSchemaType<typeof InvoiceSchema>;
 
-const INVOICE_MODEL_VERSION = 4;
+const INVOICE_MODEL_VERSION = 5;
 
 type VersionedInvoiceModel = Model<InvoiceDocument> & { __ownerUnreadVersion?: number };
 

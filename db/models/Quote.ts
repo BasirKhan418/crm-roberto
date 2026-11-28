@@ -1,4 +1,6 @@
 import mongoose, { type InferSchemaType, type Model } from "mongoose";
+
+import { companyIdFromOwnerPlugin } from "./plugins/company-id-from-owner";
 export type QuoteStatus = "draft" | "sent" | "accepted" | "refused" | "rejected";
 export type QuoteSignedStatus = "not_signed" | "signed";
 
@@ -154,6 +156,14 @@ const StatusHistorySchema = new mongoose.Schema(
 
 const QuoteSchema = new mongoose.Schema(
   {
+    // M01: the company this record belongs to (owner field below stays "created by").
+    // Not required during the transition; M10 makes it required after production verification.
+    companyId: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: "Company",
+      default: null,
+      index: true,
+    },
     user: {
       type: mongoose.Schema.Types.ObjectId,
       ref: "User",
@@ -389,6 +399,8 @@ const QuoteSchema = new mongoose.Schema(
   { timestamps: true }
 );
 
+QuoteSchema.plugin(companyIdFromOwnerPlugin, { ownerField: "user" });
+
 QuoteSchema.pre('validate', function normalizeQuoteNumber() {
   const parsed = parseQuoteNumber(this.quoteNumber);
   if (!parsed) {
@@ -422,6 +434,14 @@ QuoteSchema.index(
 QuoteSchema.index({ user: 1, status: 1 });
 
 QuoteSchema.index({ user: 1, date: -1 });
+
+// M01: per-company numbering. Partial so legacy docs without companyId don't collide.
+QuoteSchema.index(
+  { companyId: 1, quoteNumber: 1 },
+  { unique: true, name: "unique_company_quote_number", partialFilterExpression: { companyId: { $type: "objectId" } } }
+);
+QuoteSchema.index({ companyId: 1, status: 1, createdAt: -1 });
+QuoteSchema.index({ companyId: 1, createdAt: -1 });
 
 QuoteSchema.index(
   { quoteNumber: "text", "clientSnapshot.fullName": "text" },
@@ -464,7 +484,7 @@ preHook(["updateOne", "findOneAndUpdate", "updateMany"], function () {
 
 export type QuoteDocument = InferSchemaType<typeof QuoteSchema>;
 
-const QUOTE_MODEL_VERSION = 4;
+const QUOTE_MODEL_VERSION = 5;
 
 type VersionedQuoteModel = Model<QuoteDocument> & { __ownerUnreadVersion?: number };
 

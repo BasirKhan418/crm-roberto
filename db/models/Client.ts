@@ -1,5 +1,7 @@
 import mongoose from "mongoose";
 
+import { companyIdFromOwnerPlugin } from "./plugins/company-id-from-owner";
+
 const AddressDetailsSchema = new mongoose.Schema(
   {
     streetNumber: { type: String, trim: true, default: null },
@@ -13,6 +15,14 @@ const AddressDetailsSchema = new mongoose.Schema(
 
 const ClientSchema = new mongoose.Schema(
   {
+    // M01: the company this record belongs to (owner field below stays "created by").
+    // Not required during the transition; M10 makes it required after production verification.
+    companyId: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: "Company",
+      default: null,
+      index: true,
+    },
     user: {
       type: mongoose.Schema.Types.ObjectId,
       ref: "User",
@@ -165,6 +175,8 @@ const ClientSchema = new mongoose.Schema(
   { timestamps: true }
 );
 
+ClientSchema.plugin(companyIdFromOwnerPlugin, { ownerField: "user" });
+
 ClientSchema.index({
   fullName: "text",
   email: "text",
@@ -175,6 +187,7 @@ ClientSchema.index({
 });
 
 ClientSchema.index({ user: 1, createdAt: -1 });
+ClientSchema.index({ companyId: 1, createdAt: -1 });
 
 
 ClientSchema.virtual("notes", {

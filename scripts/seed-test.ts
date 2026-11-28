@@ -143,6 +143,7 @@ async function seedCompany(def: (typeof COMPANY_DEFS)[number]): Promise<SeedComp
   await makeCompanyProfile({
     _id: seedObjectId(`cprofile:${def.key}`),
     ownerUserId: ownerId,
+    companyId,
     companyName: def.name,
     ownerName: users.administrator?.name,
     businessEmail: `contact@${def.domain}`,
@@ -173,6 +174,7 @@ async function seedCompany(def: (typeof COMPANY_DEFS)[number]): Promise<SeedComp
     const client = await makeClient({
       _id: seedObjectId(`client:${def.key}:${i}`),
       userId: ownerId,
+      companyId,
       fullName: `${def.name} Client ${i}`,
       email: `client${i}@${def.key}-clients.test`,
     });
@@ -181,7 +183,7 @@ async function seedCompany(def: (typeof COMPANY_DEFS)[number]): Promise<SeedComp
   }
 
   for (let i = 1; i <= 3; i += 1) {
-    const supplier = await makeSupplier({ _id: seedObjectId(`supplier:${def.key}:${i}`), userId: ownerId, fullName: `${def.name} Supplier ${i}` });
+    const supplier = await makeSupplier({ _id: seedObjectId(`supplier:${def.key}:${i}`), userId: ownerId, companyId, fullName: `${def.name} Supplier ${i}` });
     result.suppliers.push(String(supplier._id));
   }
 
@@ -189,6 +191,7 @@ async function seedCompany(def: (typeof COMPANY_DEFS)[number]): Promise<SeedComp
     const item = await makeCatalogueItem({
       _id: seedObjectId(`catalogue:${def.key}:${i}`),
       userId: ownerId,
+      companyId,
       name: `${def.name} Item ${i}`,
       priceExcludingTax: i * 1000,
     });
@@ -200,6 +203,7 @@ async function seedCompany(def: (typeof COMPANY_DEFS)[number]): Promise<SeedComp
     const quote = await makeQuote({
       _id: seedObjectId(`quote:${def.key}:${status}`),
       userId: ownerId,
+      companyId,
       client: clients[index % clients.length],
       status,
       sequence: index + 1,
@@ -212,6 +216,7 @@ async function seedCompany(def: (typeof COMPANY_DEFS)[number]): Promise<SeedComp
     const invoice = await makeInvoice({
       _id: seedObjectId(`invoice:${def.key}:${status}`),
       userId: ownerId,
+      companyId,
       client: clients[index % clients.length],
       status,
       sequence: index + 1,

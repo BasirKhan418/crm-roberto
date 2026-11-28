@@ -1,11 +1,21 @@
 import mongoose, { type InferSchemaType, type Model } from "mongoose";
 
+import { companyIdFromOwnerPlugin } from "./plugins/company-id-from-owner";
+
 const QuoteSignatureSchema = new mongoose.Schema(
   {
     quoteId: {
       type: mongoose.Schema.Types.ObjectId,
       ref: "Quote",
       required: true,
+      index: true,
+    },
+    // M01: the company this record belongs to (owner field below stays "created by").
+    // Not required during the transition; M10 makes it required after production verification.
+    companyId: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: "Company",
+      default: null,
       index: true,
     },
     userId: {
@@ -50,6 +60,8 @@ const QuoteSignatureSchema = new mongoose.Schema(
   },
   { timestamps: true }
 );
+
+QuoteSignatureSchema.plugin(companyIdFromOwnerPlugin, { ownerField: "userId" });
 
 QuoteSignatureSchema.index({ token: 1 }, { unique: true, name: "unique_quote_signature_token" });
 QuoteSignatureSchema.index({ quoteId: 1, userId: 1, createdAt: -1 });

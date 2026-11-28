@@ -73,7 +73,7 @@ export async function POST(request: NextRequest) {
       return NextResponse.json(buildValidationError(parsed.error), { status: 400 });
     }
 
-    const created = await createClient(me.user.id, parsed.data);
+    const created = await createClient(me.user.id, parsed.data, me.user.companyId);
 
     await createActivityLog(me.user.id, {
       action: 'client_created',

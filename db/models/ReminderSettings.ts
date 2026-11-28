@@ -1,4 +1,6 @@
 import mongoose, { type InferSchemaType } from "mongoose";
+
+import { companyIdFromOwnerPlugin } from "./plugins/company-id-from-owner";
 import {
   DEFAULT_REMINDER_TEMPLATES,
   cloneReminderLocaleTemplates,
@@ -52,6 +54,14 @@ const ReminderLegalRecoveryCourtSchema = new mongoose.Schema(
 
 const ReminderSettingsSchema = new mongoose.Schema(
   {
+    // M01: the company this record belongs to (owner field below stays "created by").
+    // Not required during the transition; M10 makes it required after production verification.
+    companyId: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: "Company",
+      default: null,
+      index: true,
+    },
     userId: {
       type: mongoose.Schema.Types.ObjectId,
       ref: "User",
@@ -257,9 +267,11 @@ const ReminderSettingsSchema = new mongoose.Schema(
   { timestamps: true }
 );
 
+ReminderSettingsSchema.plugin(companyIdFromOwnerPlugin, { ownerField: "userId" });
+
 export type IReminderSettings = InferSchemaType<typeof ReminderSettingsSchema>;
 
-const REMINDER_SETTINGS_MODEL_VERSION = 2;
+const REMINDER_SETTINGS_MODEL_VERSION = 3;
 
 type VersionedReminderSettingsModel = mongoose.Model<IReminderSettings> & {
   __schemaVersion?: number;

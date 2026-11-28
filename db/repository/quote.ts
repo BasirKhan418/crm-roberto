@@ -2,7 +2,7 @@ import ConnectDb from '@/db/connectDb';
 import Client from '@/db/models/Client';
 import Quote from '@/db/models/Quote';
 import QuoteSequence from '../models/QuoteSequence';
-import { resolveCompanyMemberUserIds, resolveCompanyOwnerUserId } from '@/db/repository/company-owner';
+import { resolveCompanyMemberUserIds, resolveCompanyOwnerUserId, resolveRecordCompanyId } from '@/db/repository/company-owner';
 import mongoose from 'mongoose';
 import { computeQuoteLine, computeQuoteTotalsFromComputedLines } from '@/lib/quote-calculations';
 import type { AddressDetails } from '@/lib/address';
@@ -526,6 +526,7 @@ async function ensureQuoteSequenceSeeded(
 ): Promise<void> {
   const maxExistingCounter = await getMaxExistingQuoteCounter(companyUserIds, year);
 
+  const sequenceCompanyId = await resolveRecordCompanyId({ userId: sequenceOwnerId });
   const existing = await QuoteSequence.findOne({ user: sequenceOwnerId, year }).select('_id').lean();
   if (existing) {
     // Raise the floor so the company sequence never re-issues a number a teammate already used
@@ -535,7 +536,7 @@ async function ensureQuoteSequenceSeeded(
   }
 
   try {
-    await QuoteSequence.create({ user: sequenceOwnerId, year, lastCounter: maxExistingCounter });
+    await QuoteSequence.create({ user: sequenceOwnerId, companyId: sequenceCompanyId, year, lastCounter: maxExistingCounter });
   } catch (error) {
     if (!isDuplicateKeyError(error)) {
       throw error;
@@ -560,7 +561,7 @@ async function allocateNextQuoteNumber(userId: string): Promise<string> {
     { user: sequenceOwnerId, year },
     {
       $inc: { lastCounter: 1 },
-      $setOnInsert: { user: sequenceOwnerId, year },
+      $setOnInsert: { user: sequenceOwnerId, year, companyId: await resolveRecordCompanyId({ userId: sequenceOwnerId }) },
     },
     { returnDocument: 'after', upsert: true }
   )
@@ -762,7 +763,9 @@ export const createQuote = async (
   userId: string,
   payload: CreateQuoteDTO,
   /** Company-wide scope for the client lookup; defaults to the creator only. */
-  clientScope: UserScope = userId
+  clientScope: UserScope = userId,
+  /** M01: the session's companyId (falls back to the creator's company). */
+  companyId?: string | null
 ): Promise<CreateQuoteResult> => {
   await ConnectDb();
   await ensureTenantScopedQuoteNumberIndex();
@@ -790,6 +793,7 @@ export const createQuote = async (
   }));
 
   const totals = computeQuoteTotalsFromComputedLines(computedLines);
+  const quoteCompanyId = await resolveRecordCompanyId({ companyId, userId });
 
   for (let attempt = 0; attempt < MAX_QUOTE_NUMBER_RETRIES; attempt += 1) {
     const quoteNumber = await allocateNextQuoteNumber(userId);
@@ -797,6 +801,7 @@ export const createQuote = async (
     try {
       const created = await Quote.create({
         user: userId,
+        companyId: quoteCompanyId,
         quoteNumber,
         date: payload.date ?? new Date(),
         status: 'draft',
@@ -949,7 +954,13 @@ export const updateQuoteStatusById = async (
   };
 };
 
-export const duplicateQuoteById = async (userId: UserScope, quoteId: string, ownerUserId?: string): Promise<DuplicateQuoteResult> => {
+export const duplicateQuoteById = async (
+  userId: UserScope,
+  quoteId: string,
+  ownerUserId?: string,
+  /** M01: the session's companyId (falls back to the new owner's company). */
+  companyId?: string | null
+): Promise<DuplicateQuoteResult> => {
   await ConnectDb();
   await ensureTenantScopedQuoteNumberIndex();
 
@@ -985,6 +996,7 @@ export const duplicateQuoteById = async (userId: UserScope, quoteId: string, own
 
   // lineItems already contain freshly computed values from above
   const totals = computeQuoteTotalsFromComputedLines(lineItems);
+  const duplicateCompanyId = await resolveRecordCompanyId({ companyId, userId: nextOwnerId });
 
   for (let attempt = 0; attempt < MAX_QUOTE_NUMBER_RETRIES; attempt += 1) {
     const quoteNumber = await allocateNextQuoteNumber(nextOwnerId);
@@ -992,6 +1004,7 @@ export const duplicateQuoteById = async (userId: UserScope, quoteId: string, own
     try {
       const created = await Quote.create({
         user: nextOwnerId,
+        companyId: duplicateCompanyId,
         quoteNumber,
         date: new Date(),
         status: 'draft',

@@ -69,7 +69,7 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
       return NextResponse.json(buildValidationError(parsed.error), { status: 400 });
     }
 
-    const created = await createNote(user.id, parsed.data, companyUserIds);
+    const created = await createNote(user.id, parsed.data, companyUserIds, user.companyId);
     if (!created) {
       return NextResponse.json({ success: false, message: 'Unable to create note for this supplier' }, { status: 400 });
     }

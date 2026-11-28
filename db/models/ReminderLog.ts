@@ -1,7 +1,17 @@
 import mongoose, { type InferSchemaType } from "mongoose";
 
+import { companyIdFromOwnerPlugin } from "./plugins/company-id-from-owner";
+
 const ReminderLogSchema = new mongoose.Schema(
   {
+    // M01: the company this record belongs to (owner field below stays "created by").
+    // Not required during the transition; M10 makes it required after production verification.
+    companyId: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: "Company",
+      default: null,
+      index: true,
+    },
     userId: {
       type: mongoose.Schema.Types.ObjectId,
       ref: "User",
@@ -72,6 +82,8 @@ const ReminderLogSchema = new mongoose.Schema(
   },
   { timestamps: true }
 );
+
+ReminderLogSchema.plugin(companyIdFromOwnerPlugin, { ownerField: "userId" });
 
 ReminderLogSchema.index({ userId: 1, invoiceId: 1, sentAt: -1 });
 

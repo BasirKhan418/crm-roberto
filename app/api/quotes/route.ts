@@ -89,7 +89,7 @@ export async function POST(request: NextRequest) {
     }
 
     const scopedUserIds = await getCompanyUserIdStrings({ companyId: me.user.companyId, fallbackUserId: me.user.id });
-    const result = await createQuote(me.user.id, parsed.data, scopedUserIds);
+    const result = await createQuote(me.user.id, parsed.data, scopedUserIds, me.user.companyId);
     if (result.kind === 'client-not-found') {
       return NextResponse.json({ success: false, message: 'Client not found' }, { status: 404 });
     }

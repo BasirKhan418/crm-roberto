@@ -1,6 +1,7 @@
 import mongoose from 'mongoose';
 
 import ConnectDb from '@/db/connectDb';
+import { resolveRecordCompanyId } from '@/db/repository/company-owner';
 import Interaction from '@/db/models/Interaction';
 import Client from '@/db/models/Client';
 
@@ -50,6 +51,8 @@ export async function createInteraction(
   userScope: UserScope,
   clientId: string,
   payload: CreateInteractionDTO,
+  /** M01: the session's companyId (falls back to the creator's company). */
+  companyId?: string | null,
 ): Promise<InteractionRecord> {
   await ConnectDb();
 
@@ -64,6 +67,7 @@ export async function createInteraction(
 
   const created = await Interaction.create({
     user: userId,
+    companyId: await resolveRecordCompanyId({ companyId, userId }),
     clientId,
     type: payload.type,
     title: payload.title,

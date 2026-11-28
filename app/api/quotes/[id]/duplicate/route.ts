@@ -24,7 +24,7 @@ export async function POST(_request: NextRequest, { params }: RouteParams) {
 
     const { id } = await params;
     const scopedUserIds = await getCompanyUserIdStrings({ companyId: me.user.companyId, fallbackUserId: me.user.id });
-    const result = await duplicateQuoteById(scopedUserIds, id, me.user.id);
+    const result = await duplicateQuoteById(scopedUserIds, id, me.user.id, me.user.companyId);
 
     if (result.kind === 'not-found') {
       return NextResponse.json({ success: false, message: 'Quote not found' }, { status: 404 });

@@ -91,12 +91,8 @@ type AnyModel = mongoose.Model<any>; // eslint-disable-line @typescript-eslint/n
 
 /** Validates through the model, then upserts by _id. Keeps createdAt stable on re-runs. */
 async function persist<T extends Record<string, unknown>>(model: AnyModel, data: T): Promise<T & { _id: mongoose.Types.ObjectId }> {
-  await model.init().catch((error: { code?: number; codeName?: string }) => {
-    // KI-001 (docs/milestones/known-issues.md): Payment declares the invoiceId index twice with
-    // different names. Mongo rejects the duplicate (IndexOptionsConflict, code 85); the app only
-    // logs it. Tolerate exactly that error so seeding a fresh DB works; anything else is fatal.
-    if (error?.code !== 85 && error?.codeName !== "IndexOptionsConflict") throw error;
-  });
+  // KI-001 was fixed in M01 (Payment.invoiceId indexed once), so index builds must succeed.
+  await model.init();
   const doc = new model(data);
   await doc.validate();
   const plain = doc.toObject({ depopulate: true, virtuals: false }) as Record<string, unknown>;
@@ -182,6 +178,8 @@ export async function makeAdmin(params: { email: string; password?: string; name
 
 export async function makeCompanyProfile(params: {
   ownerUserId: ObjectIdLike;
+  /** M01: company of the profile (omit to let the model resolve it from the owner user). */
+  companyId?: ObjectIdLike | null;
   companyName: string;
   ownerName?: string;
   businessEmail?: string;
@@ -190,6 +188,7 @@ export async function makeCompanyProfile(params: {
   return persist(CompanyProfile, {
     _id: params._id ? toObjectId(params._id) : new mongoose.Types.ObjectId(),
     user: toObjectId(params.ownerUserId),
+    ...companyIdField(params.companyId),
     companyName: params.companyName,
     ownerName: params.ownerName ?? faker.person.fullName(),
     phone: "+352 621 000 000",
@@ -205,13 +204,30 @@ export async function makeCompanyProfile(params: {
   });
 }
 
-// ── CRM records (legacy models are scoped by the creating user) ───────────────
+// ── CRM records (legacy models: owner user field + companyId since M01) ───────
 
-export async function makeClient(params: { userId: ObjectIdLike; _id?: ObjectIdLike; fullName?: string; email?: string }) {
+/**
+ * companyId for legacy records. Omitted/null → the model's owner plugin (companyIdFromOwnerPlugin)
+ * resolves it from the owner user on validate. To simulate a pre-M01 record (migration tests),
+ * $unset companyId on the raw collection after creating it.
+ */
+function companyIdField(companyId: ObjectIdLike | null | undefined) {
+  if (companyId === undefined) return {};
+  return { companyId: companyId === null ? null : toObjectId(companyId) };
+}
+
+export async function makeClient(params: {
+  userId: ObjectIdLike;
+  companyId?: ObjectIdLike | null;
+  _id?: ObjectIdLike;
+  fullName?: string;
+  email?: string;
+}) {
   const fullName = params.fullName ?? faker.company.name();
   return persist(Client, {
     _id: params._id ? toObjectId(params._id) : new mongoose.Types.ObjectId(),
     user: toObjectId(params.userId),
+    ...companyIdField(params.companyId),
     clientType: "company",
     fullName,
     companyName: fullName,
@@ -228,10 +244,11 @@ export async function makeClient(params: { userId: ObjectIdLike; _id?: ObjectIdL
   });
 }
 
-export async function makeSupplier(params: { userId: ObjectIdLike; _id?: ObjectIdLike; fullName?: string }) {
+export async function makeSupplier(params: { userId: ObjectIdLike; companyId?: ObjectIdLike | null; _id?: ObjectIdLike; fullName?: string }) {
   return persist(Supplier, {
     _id: params._id ? toObjectId(params._id) : new mongoose.Types.ObjectId(),
     user: toObjectId(params.userId),
+    ...companyIdField(params.companyId),
     fullName: params.fullName ?? faker.company.name(),
     contactName: faker.person.fullName(),
     category: faker.helpers.arrayElement(["materials", "logistics", "services", "technology", "other"] as const),
@@ -241,12 +258,19 @@ export async function makeSupplier(params: { userId: ObjectIdLike; _id?: ObjectI
   });
 }
 
-export async function makeCatalogueItem(params: { userId: ObjectIdLike; _id?: ObjectIdLike; name?: string; priceExcludingTax?: number }) {
+export async function makeCatalogueItem(params: {
+  userId: ObjectIdLike;
+  companyId?: ObjectIdLike | null;
+  _id?: ObjectIdLike;
+  name?: string;
+  priceExcludingTax?: number;
+}) {
   const priceExcludingTax = params.priceExcludingTax ?? faker.number.int({ min: 1000, max: 500000 });
   const vatRate = 17;
   return persist(CatalogueItem, {
     _id: params._id ? toObjectId(params._id) : new mongoose.Types.ObjectId(),
     user: toObjectId(params.userId),
+    ...companyIdField(params.companyId),
     name: params.name ?? faker.commerce.productName(),
     priceExcludingTax,
     priceIncludingTax: Math.round(priceExcludingTax * (1 + vatRate / 100)),
@@ -288,6 +312,7 @@ export type QuoteStatus = "draft" | "sent" | "accepted" | "refused";
 
 export async function makeQuote(params: {
   userId: ObjectIdLike;
+  companyId?: ObjectIdLike | null;
   client: ClientLike;
   status?: QuoteStatus;
   sequence: number;
@@ -301,6 +326,7 @@ export async function makeQuote(params: {
   return persist(Quote, {
     _id: params._id ? toObjectId(params._id) : new mongoose.Types.ObjectId(),
     user: toObjectId(params.userId),
+    ...companyIdField(params.companyId),
     quoteNumber: `DEV-${year}-${String(params.sequence).padStart(3, "0")}`,
     quoteNumberYear: year,
     quoteNumberSequence: params.sequence,
@@ -324,6 +350,7 @@ export type InvoiceSeedStatus = "issued" | "partial_paid" | "paid";
 
 export async function makeInvoice(params: {
   userId: ObjectIdLike;
+  companyId?: ObjectIdLike | null;
   client: ClientLike;
   status?: InvoiceSeedStatus;
   sequence: number;
@@ -352,6 +379,7 @@ export async function makeInvoice(params: {
     totalVat: totals.totalVat,
     totalIncludingTax: totals.totalIncludingTax,
     userId: toObjectId(params.userId),
+    ...companyIdField(params.companyId),
     paymentToken: params.paymentToken ?? null,
     paymentTokenExpiry: params.paymentToken ? new Date("2099-12-31T00:00:00.000Z") : null,
     ownerHasUnread: false,
@@ -362,6 +390,7 @@ export async function makeInvoice(params: {
     await persist(Payment, {
       _id: seedObjectId(`payment:${String(invoiceId)}`),
       userId: toObjectId(params.userId),
+      ...companyIdField(params.companyId),
       invoiceId,
       stripePaymentId: `manual_${String(invoiceId)}`,
       amount,

@@ -6,6 +6,7 @@ import { buildValidationError } from '@/utils/api/validation';
 import { COMPANY_ADMIN_ONLY_MESSAGE, getCompanyOwnerAccess } from '@/lib/company-owner-access';
 import getMe from '@/utils/middlewares/useMe';
 import { resetReminderSettingsSchema } from '@/validators/reminder-settings.schema';
+import { toObjectId } from '@/lib/tenant';
 
 type ResetSection = 'offsets' | 'templates' | 'lateFee' | 'legalNotice' | 'legalRecovery';
 
@@ -36,7 +37,7 @@ export const POST = async (request: NextRequest) => {
 
     const updated = await ReminderSettings.findOneAndUpdate(
       { userId: ownerUserId },
-      { $set: { [section]: sectionDefaults }, $setOnInsert: { userId: ownerUserId } },
+      { $set: { [section]: sectionDefaults }, $setOnInsert: { userId: ownerUserId, companyId: toObjectId(me.user.companyId) } },
       { returnDocument: 'after', upsert: true, setDefaultsOnInsert: true, runValidators: true }
     ).lean();
 

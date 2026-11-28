@@ -4,6 +4,7 @@ import ConnectDb from '@/db/connectDb';
 import Invoice from '@/db/models/Invoice';
 import Payment from '@/db/models/Payment';
 import { createActivityLog } from '@/db/repository/activity';
+import { resolveRecordCompanyId } from '@/db/repository/company-owner';
 import { sendPaymentReceiptForSucceededPayment } from '@/lib/payments/sendPaymentReceiptForSucceededPayment';
 
 function isDuplicateKeyError(error: unknown): boolean {
@@ -63,6 +64,8 @@ export async function finalizeStripeInvoiceCheckoutSession(
     try {
       const created = await Payment.create({
         userId: invoice.userId,
+        // M01: public/webhook flow: the company comes from the invoice, never from the request.
+        companyId: invoice.companyId ?? (await resolveRecordCompanyId({ userId: invoice.userId })),
         invoiceId: invoice._id,
         stripePaymentId,
         amount: session.amount_total ?? 0,

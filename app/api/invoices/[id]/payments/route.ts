@@ -2,6 +2,7 @@ import mongoose from 'mongoose';
 import { NextRequest, NextResponse } from 'next/server';
 
 import ConnectDb from '@/db/connectDb';
+import { resolveRecordCompanyId } from '@/db/repository/company-owner';
 import Invoice from '@/db/models/Invoice';
 import Payment from '@/db/models/Payment';
 import { createActivityLog } from '@/db/repository/activity';
@@ -187,7 +188,7 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
     await ConnectDb();
 
     const scopedUserObjectIds = await getCompanyUserObjectIds({ companyId: me.user.companyId, fallbackUserId: me.user.id });
-    const invoice = await Invoice.findOne({ _id: id, ...buildUserScopeQuery('userId', scopedUserObjectIds) }).select('_id userId invoiceNumber totalIncludingTax depositAmount status paymentToken paymentTokenExpiry');
+    const invoice = await Invoice.findOne({ _id: id, ...buildUserScopeQuery('userId', scopedUserObjectIds) }).select('_id userId companyId invoiceNumber totalIncludingTax depositAmount status paymentToken paymentTokenExpiry');
     if (!invoice) {
       return NextResponse.json({ success: false, message: 'Invoice not found' }, { status: 404 });
     }
@@ -237,6 +238,8 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
 
     const payment = await Payment.create({
       userId: invoiceOwnerId,
+      // M01: a payment belongs to its invoice's company.
+      companyId: invoice.companyId ?? (await resolveRecordCompanyId({ userId: invoiceOwnerId })),
       invoiceId: invoice._id,
       stripePaymentId: `manual_${invoice._id}_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`,
       amount: normalizedAmount,
