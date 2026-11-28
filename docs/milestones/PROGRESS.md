@@ -4,3 +4,9 @@
 |---|---|---|---|---|---|
 | M00 | B1 | ✅ | 447397b | unit 3 passed (1 file); tsc ok; lint ok | 2026-11-29 |
 | M00 | B2 | ✅ | b2b15b5 | unit 28 passed (5 files); tsc ok; lint ok | 2026-11-29 |
+| M00 | B3 | ✅ | fb4f972 | int 6 passed (seed.test.ts); unit 28 passed; tsc ok; lint ok | 2026-11-29 |
+| M00 | B4 | ✅ | ac7e3ea | unit 41 passed (7 files); security 188 passed; tsc ok; lint ok | 2026-11-29 |
+| M00 | B5 | ✅ | 6461be8 | e2e 50 passed, 4 skipped (3× fixme KI-003, 1 mobile-only check on desktop), green twice in a row; security 188 passed; int 6; unit 41 | 2026-11-29 |
+| M00 | B6 | ✅ | b3cc9ce | perf baseline (report-only): 6/7 PASS, dashboard/financial p95 761ms > 300 (KI-002) | 2026-11-29 |
+| M00 | B7 | ✅ | 52e808c | ci.yml parses (3 jobs); not executed (no remote run in this session) | 2026-11-29 |
+| M00 | Gate | ✅ | – | lint ok, tsc ok, build ok; unit 41 passed; int 6 passed; security 188 passed; e2e 50 passed / 4 skipped (3 desktop/mobile projects); __test__ routes 404 on prod start | 2026-11-29 |
