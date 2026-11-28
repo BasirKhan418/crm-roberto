@@ -1,0 +1,256 @@
+# 00: Ground Rules, Code Patterns & Contracts
+
+Every agent reads this file before every milestone. It describes **how this codebase really works** and fixes the **names** of everything new, so different sessions build compatible pieces.
+
+> Rule of precedence: **The real code decides HOW (patterns); the milestone file decides WHAT (behaviour).** If they contradict on WHAT, stop and ask the human.
+
+---
+
+## 1. Stack (do not change)
+
+- Next.js **16** App Router + Route Handlers (`app/api/**/route.ts`), React 19, TypeScript **strict**.
+- MongoDB via **Mongoose 9** (`db/models/*`, `db/repository/*`, `db/connectDb.ts`).
+- Validation: **Zod 4** (`validators/*.schema.ts`), errors returned through `buildValidationError()` from `utils/api/validation.ts`.
+- UI: Tailwind 4, shadcn-style components in `components/ui/*`, Radix, `lucide-react`, `recharts`, `sonner` toasts, `vaul` drawers, `@dnd-kit` drag & drop, `@tanstack/react-table`.
+- Data fetching on the client: **SWR** hooks in `hooks/use*.ts`.
+- Forms: `react-hook-form` + `@hookform/resolvers/zod`.
+- PDFs: `@react-pdf/renderer` templates in `lib/pdf/*`. `pdf-lib` for manipulating PDFs.
+- Files: AWS S3 (`utils/s3/s3Client.ts`), presigned uploads, private file URLs (`lib/storage/private-file-urls.ts`). Bucket region eu-west-3 (Paris) in production.
+- Email: Nodemailer (`lib/email.ts`, `emails/*`).
+- Queues: BullMQ + Redis (`lib/expenses/ocr-queue.ts`, `workers/*`). Redis locks: `lib/cron/redis-lock.ts`.
+- Cron: `vercel.json` → `/api/cron/*` protected by `CRON_SECRET`. Local: `cron/reminders-scheduler.js`.
+- AI: the project already calls **OpenAI** through `fetch` in `workers/expense-draft-ocr-worker.ts` (`OPENAI_API_KEY`, model from env). **Reuse this provider and pattern** for AI features; do not add another AI SDK.
+- OCR: `tesseract.js` with `eng.traineddata` and `fra.traineddata` at repo root.
+- Payments: Stripe (`lib/stripe.ts`, `app/api/stripe/*`). Today it is **Stripe Connect + Checkout for one-off invoice payments only**. Platform subscriptions (M11) are a **different flow on the platform account**. Never mix them.
+- i18n: `lib/i18n/messages.ts` (EN + FR), `createI18nKey()` for server messages, locale in `lib/i18n/locale.ts`.
+
+**Do not add** new frameworks (no Prisma, no tRPC, no Redux, no other UI kit, no other ORM). New npm packages are allowed **only** where a milestone step names them. Approved list: M00 test tooling (see 01-TESTING-STRATEGY §1); M04 `mammoth`, `pdfjs-dist`; M05 `web-push`, `@types/web-push`; M06 `sharp`, `exifr`.
+
+## 2. Auth & request context (real pattern)
+
+- Session = JWT in HTTP-only cookie `token`, verified server-side by `utils/middlewares/checkMe.ts` → `getMe(true)` from `utils/middlewares/useMe.ts` returns `{ success, user: { id, role, companyId, ... } }`. It also checks suspension, revocation, lock and forced logout.
+- Accountant portal uses a **separate** cookie `accountant-token` (`utils/middlewares/accountantSession.ts`). External accountants never enter normal CRM APIs.
+- Super Admin uses `app/admin/*` and `app/api/admin/*` with its own login (`db/models/Admin.ts`).
+- **Every new company API route must start with the shared authorizer** (created in M01): `authorizeCompanyRoute({ moduleKey, action, feature? })` in `lib/company-route-access.ts`. It does auth → company active → module entitlement → role-matrix permission, and returns `{ user, companyId, ... }`.
+  - Never read `companyId` from the request body, query or params. **Always** use `auth.companyId` from the session.
+  - Never trust client-sent `createdBy`, `companyId`, `status` transitions, totals or prices computed on the client; recompute on the server.
+- **Self routes** (the user's own data that every role may access, e.g. `/api/push/*` subscriptions, `/api/me/*` preferences, own absence requests): use `authorizeSelfRoute()` (added in M05, same file). It does auth, an active-company check and returns `{ user, companyId }` without a module permission. Route class `company-self` in the security suite.
+- **Billing while suspended** (M11): `authorizeCompanyRoute({ …, allowBillingWhenSuspended: true })` is used **only** by `/api/billing/*`, so a suspended company can still pay and reactivate. Nothing else may pass that option.
+
+### Route handler template (copy this shape)
+
+```ts
+// app/api/<resource>/route.ts
+import { NextRequest, NextResponse } from "next/server";
+import { authorizeCompanyRoute } from "@/lib/company-route-access";
+import { buildValidationError } from "@/utils/api/validation";
+import { createThingSchema, thingListQuerySchema } from "@/validators/thing.schema";
+import { createThing, listThings } from "@/db/repository/thing";
+
+export async function GET(request: NextRequest) {
+  try {
+    const auth = await authorizeCompanyRoute({ moduleKey: "things", action: "view", feature: "businessCenter" });
+    if (!auth.success) return auth.response;
+
+    const parsed = thingListQuerySchema.safeParse(Object.fromEntries(request.nextUrl.searchParams));
+    if (!parsed.success) return NextResponse.json(buildValidationError(parsed.error), { status: 400 });
+
+    const result = await listThings({ companyId: auth.companyId, userId: auth.user.id, query: parsed.data });
+    return NextResponse.json({ success: true, items: result.items, pagination: result.pagination });
+  } catch (error) {
+    console.error("[GET /api/things]", error);
+    return NextResponse.json({ success: false, message: "Internal error" }, { status: 500 });
+  }
+}
+```
+
+Response conventions (keep consistent with existing routes):
+- Success: `{ success: true, ...payload }` with 200/201.
+- Validation: 400 with `buildValidationError()` shape.
+- Unauthenticated 401, forbidden or feature disabled 403, **resource of another company → 404** (never reveal existence), conflict 409, rate limited 429.
+- Lists: `{ success: true, items, pagination: { page, limit, total, totalPages } }`. Default `limit` 20, max 100.
+- Never put stack traces or `String(error)` into responses for new routes (log them server-side).
+
+## 3. Tenant isolation rules (non-negotiable)
+
+1. Every new collection has `companyId: { type: ObjectId, ref: "Company", required: true, index: true }`.
+2. Every query on a tenant collection includes `companyId` **inside the repository function**, not in the route. Repository function signatures always take `companyId` as their first named param.
+3. `findById` is **forbidden** on tenant collections. Use `findOne({ _id, companyId })`.
+4. Updates use `updateOne({ _id, companyId }, …)`/`findOneAndUpdate({ _id, companyId }, …)`. Never `$set` `companyId`.
+5. Cross-references (e.g. `projectId`, `clientId`, `supplierId`) are validated to belong to the **same company** before saving.
+6. Files: S3 keys are prefixed `companies/<companyId>/<area>/<uuid>-<safeName>`. Downloads go through an authorized route that checks the DB record's `companyId`, then returns a short-lived presigned URL (≤ 5 min).
+7. Soft delete: `deletedAt: Date | null`. Lists exclude `deletedAt != null` by default.
+8. Aggregations: the **first** `$match` stage contains `companyId`.
+9. Public/tokenized endpoints (signing, share links, external chat, customer completion signature) resolve the company **from the token record**, never from the request.
+10. Super Admin routes may cross companies, but only under `app/api/admin/*` with the admin session.
+
+After M01, legacy models (Client, Quote, Invoice, Supplier, Note, CatalogueItem, Payment, ReminderLog/Settings, CompanyProfile, StripeConnect, QuoteSequence, Interaction, ClientAttachment) also carry `companyId` and must follow the same rules.
+
+## 4. Permissions & modules
+
+Two independent gates, both enforced **server-side** in `authorizeCompanyRoute`:
+
+1. **Entitlement (company level):** is the module switched on for this company (plan + overrides)? Disabled → 403 `"Feature disabled"`. Resolver: `getCompanyEntitlements(companyId)` (introduced in M09; until then `requireCompanyFeature` from `lib/company-features.ts`).
+2. **Role-matrix permission (user level):** `requireModulePermission({ companyId, role, moduleKey, action })` from `lib/role-matrix.ts`, actions `view | create | edit | delete | export | manage`.
+
+### 4.1 Canonical module keys (role matrix `ROLE_MATRIX_MODULES` + `PermissionModuleKey`)
+
+Existing: `users, expenses, tickets, invoices, clients, suppliers, catalogue, quotes, notes, financialDashboard, settings, auditTrail`.
+
+New, add exactly these names when the milestone introduces them (update `ROLE_MATRIX_MODULES`, `PermissionModuleKey` and `getDefaultModulePermissions`):
+
+| moduleKey | Introduced | Default: admin / manager / standard / secretary / technician / read_only / accountant |
+|---|---|---|
+| `customFields` | M02 | manage / view / – / – / – / view / – |
+| `workflows` | M02 | manage / view / – / – / – / view / – |
+| `projects` | M03 | full / full / edit / view / view / view / – |
+| `tasks` | M03 | full / full / edit / edit / edit / view / – |
+| `calendar` | M03 | full / full / edit / edit / edit / view / – |
+| `documents` | M03 | full / full / edit / edit / view / view / – |
+| `projectFinancials` | M03 | view / view / – / – / – / view / – |
+| `tenders` | M04 | full / full / – / view / – / view / – |
+| `planning` | M05 | full / full / view / view / view / view / – |
+| `absences` | M05 | manage / manage / create(own) / create(own) / create(own) / view / – |
+| `checklists` | M05 | full / full / edit / view / edit / view / – |
+| `materials` | M06 | full / full / view / view / view / view / – |
+| `purchaseOrders` | M06 | full / full / – / view / – / view / – |
+| `projectMedia` | M06 | full / full / edit / view / edit / view / – |
+| `projectChat` | M06 | full / full / edit / edit / edit / view / – |
+| `progress` | M07 | full / full / edit / view / edit / view / – |
+| `amendments` | M07 | full / full / – / view / create(report only) / view / – |
+| `completion` | M07 | full / full / edit / view / edit / view / – |
+| `constructionDashboard` | M08 | view / view / – / – / – / view / – |
+
+"full" = view, create, edit, delete, export, manage. "edit" = view, create, edit. "–" = nothing.
+**`projectFinancials`** is the single switch that controls whether a user sees prices/amounts on project, work item, material cost, amendment price and dashboard money fields (client: *"operational staff see work instructions without prices unless explicitly authorised"*). Server responses must **strip** money fields when `projectFinancials.canView` is false; hiding in the UI alone is a failure.
+
+### 4.2 Canonical entitlement (feature) keys
+
+Existing `COMPANY_FEATURE_KEYS`: `expenses, tickets, financialDashboard, accountantPortal, exports, advancedRoles`.
+New keys (added to `Company.featureFlags`, `COMPANY_FEATURE_KEYS`, `DEFAULT_COMPANY_FEATURE_FLAGS`; default **true** for existing companies so nothing disappears, except where noted):
+
+| feature key | Covers moduleKeys | Default |
+|---|---|---|
+| `customFields` | customFields | true |
+| `workflows` | workflows | true |
+| `businessCenter` | projects, tasks, calendar, documents, projectFinancials | true |
+| `construction` | tenders, planning, absences, checklists, materials, purchaseOrders, projectMedia, projectChat, progress, amendments, completion, constructionDashboard | **false** (paid module, switched on per company by Super Admin; on for pilots) |
+| `voiceMessages` | voice notes in project chat | false |
+| `videoMessages` | video in project chat | false |
+| `aiTranscription` | voice-to-text | false |
+| `aiTenderImport` | AI step of tender extraction | true when `construction` is on |
+
+From M09 these keys become the **module catalogue** managed by Super Admin; keep the key strings identical. M09 also registers the core modules (clients, quotes, invoices, suppliers, catalogue, notes…) in the catalogue with category `core` (always included in every plan, cannot be sold separately).
+
+## 5. Canonical names for new things
+
+### 5.1 Models (file `db/models/<Name>.ts`, collection = Mongoose default plural)
+
+| Milestone | Models |
+|---|---|
+| M01 | `Counter` (atomic sequences), `SecurityEvent` (optional), plus `companyId` on legacy models |
+| M02 | `CustomFieldDefinition`, `CompanySettings`, `WorkflowDefinition` |
+| M03 | `Project`, `Task`, `CalendarEvent`, `Document` (with embedded versions), `DecisionLog`, `ShareLink`, `TimeEntry` |
+| M04 | `TenderDocument`, `WorkItem` |
+| M05 | `ProjectAssignment`, `AbsenceRequest`, `ChecklistTemplate`, `ProjectChecklist`, `ReminderRule`, `PushSubscription`, `ScheduledNotification` |
+| M06 | `Material`, `StockMovement`, `MaterialRequirement`, `PurchaseOrder`, `ProjectMedia`, `ProjectThread`, `ProjectMessage`, `ExternalParticipant`, `CompanyUsage` |
+| M07 | `ProgressEntry`, `Amendment`, `InvoiceSchedule`, `CompletionReport` (+ fields added to `Invoice`, `Quote`) |
+| M09 | `ModuleDefinition`, `Plan`, `CompanySubscription`, `IndustryTemplate` |
+| M10 | `CompanyExport` |
+| M11 | `BillingCustomer`, `BillingSettings`, `StripeEvent`, `SignupIntent` (+ Stripe ids on `Plan`, `ModuleDefinition`, `CompanySubscription`) |
+
+Additive fields on existing models (declared by the milestones that need them): `User.phone`, `User.jobTitle`, `User.notificationPrefs`, `User.hourlyCostRate`, `User` calendar-feed token (M03/M05); `Quote.tenderDocumentId`, `Quote.projectId`, quote/invoice line `kind`, `number`, `level`, `unit`, `sourceRowId` (M04); invoice kind/progress fields (M07); `Company.quotas` (M06); `CompanySettings.media`, `CompanySettings.billing`, project numbering (M03/M06/M07); `Project.sourceQuoteId` unique per company (M03/M04). Project lead field is **`supervisorId`** everywhere.
+
+### 5.2 API route prefixes
+
+`/api/custom-fields`, `/api/settings/company-defaults`, `/api/settings/numbering`, `/api/workflows`,
+`/api/projects`, `/api/projects/[id]/…`, `/api/tasks`, `/api/calendar`, `/api/calendar/ics/[token]`, `/api/documents`, `/api/share/[token]` (public), `/api/time-entries`,
+`/api/tenders`, `/api/work-items`,
+`/api/planning`, `/api/absences`, `/api/checklists`, `/api/push`,
+`/api/materials`, `/api/purchase-orders`, `/api/projects/[id]/media`, `/api/projects/[id]/threads`, `/api/external/[token]` (public),
+`/api/progress`, `/api/amendments`, `/api/invoice-schedules`, `/api/completion-reports`, `/api/public/completion/[token]` (public),
+`/api/construction/dashboard`,
+`/api/admin/modules`, `/api/admin/plans`, `/api/admin/templates`, `/api/admin/subscriptions`,
+`/api/public/plans` (public), `/api/billing/*`, `/api/stripe/billing-webhook` (M11, **separate** from existing `/api/stripe/webhook`).
+
+Additional routes defined by milestones: M03 `/api/share-links`, `/api/profitability`, `/api/settings/users/[id]/cost-rate`, `/api/dashboard/today-tasks`, `/api/dashboard/upcoming`; M05 `/api/me/*`; M06 purchase-order close-short action under `/api/purchase-orders/[id]/…`; M07 `/api/public/amendment/[token]` (public-token); M09 `/api/settings/modules`, `/api/settings/templates/*`, `/api/public/templates` (public, rate limited); M10 `/api/admin/companies/[id]/export`; M11 `/api/admin/billing/*`, `/api/public/signup/*` (public, rate limited).
+Cron routes (all `cron` class, protected by `CRON_SECRET`, Redis-locked): `/api/cron/calendar-reminders` (M03), `/api/cron/construction-reminders` (M05), `/api/cron/delivery-risks`, `/api/cron/invoice-schedule` (M06/M07), `/api/cron/licences` (M09), `/api/cron/billing-grace` (M11).
+
+### 5.3 Pages
+
+`/projects`, `/projects/[id]` (tabs), `/tasks`, `/calendar`, `/documents`, `/tenders`, `/tenders/[id]/review`, `/planning`, `/team/absences`, `/field` (mobile home for supervisors/technicians), `/materials`, `/purchase-orders`, `/construction` (global dashboard), `/settings/custom-fields`, `/settings/numbering`, `/settings/workflows`, `/settings/company-defaults`, `/settings/modules`, `/settings/billing` (M11), `/admin/modules`, `/admin/plans`, `/admin/templates`, `/admin/subscriptions`, `/register` (public, M11), `/share/[token]`, `/external/[token]`, `/completion/[token]`, `/amendment/[token]` (public), `/profitability` (M03).
+
+## 6. Money, quantities and numbers
+
+- Read `lib/quote-calculations.ts` and `lib/price.ts` before any money code. Reuse `computeQuoteLine` / `computeQuoteTotals` for quote-like lines.
+- **Rounding:** round money to 2 decimals **once per line** then sum (same as existing). Use a shared helper `roundMoney(n) = Math.round((n + Number.EPSILON) * 100) / 100` in `lib/money.ts` (create it in M01 if missing). Never use `toFixed` for maths.
+- **Quantities:** up to **3 decimals** (`roundQty`). BOQ quantities like `12.5 m²` are valid. Existing `Quote.lineItems.quantity` has `min: 1`, which **must be relaxed** in M04 to `> 0` for items, and section/heading rows carry no quantity.
+- **Percentages:** stored 0–100 with up to 2 decimals.
+- Currency: EUR. Format with `Intl.NumberFormat(locale, { style: "currency", currency: "EUR" })`.
+- Invoice numbers: **unique and continuous per company** (legal). Allocation uses the atomic `Counter` (M01) with `findOneAndUpdate({ companyId, key }, { $inc: { seq: 1 } }, { upsert: true, new: true })`. Never compute "max + 1" in application code. Issued invoices are **immutable**; corrections are credit notes.
+
+## 7. Frontend rules
+
+- Pages follow the existing shell: `components/crm-shell.tsx`, `components/app-sidebar.tsx`, `components/site-header.tsx`. Admin pages use `components/admin-sidebar.tsx`.
+- Use components from `components/ui/*` (button, card, dialog, drawer, sheet, table, tabs, select, input, badge, skeleton, tooltip, switch…) and existing shared ones (`EmptyState`, `ErrorMessage`, `KpiCards`, `StatusBadge`, `PriceDisplay`, `FinancialTotalsBar`, `data-table.tsx`).
+- Every page has: loading skeleton, empty state, error state with retry, and works at **360px width** with no horizontal page scroll. Tables collapse to cards on mobile.
+- Data: one SWR hook per resource in `hooks/use<Resource>.ts`, keyed by URL with query params. Mutations call `mutate()` afterwards. Optimistic UI only where the step says so.
+- Forms: react-hook-form + the **same Zod schema** as the API (import from `validators/*`). Show field errors inline. Disable submit while pending. Toast on success/failure with `sonner`.
+- Navigation: add sidebar entries only when the user has `view` permission **and** the feature is enabled (use the existing sidebar permission pattern in `components/app-sidebar.tsx` and `/api/sidebar`).
+- Never render money when the API omitted it (`projectFinancials` off). Don't show "€0.00" in that case; hide the column.
+- Accessibility: every input has a label; buttons have accessible names; focus visible; dialogs trap focus (Radix does this); colour is never the only signal (status badges have text).
+- Dates: `dayjs`, display in the user locale, store UTC.
+- Add `data-testid` attributes on key interactive elements named `<area>-<element>` (e.g. `project-create-submit`). E2E tests rely on them.
+
+## 8. i18n
+
+- Every user-facing string in **EN and FR**. Add keys to `lib/i18n/messages.ts` under a namespace per module (`projects.*`, `tenders.*`, …). If the file becomes unwieldy, create `lib/i18n/messages/<module>.ts` exporting `{ en, fr }` and merge it into the main `messages` object. Don't change existing keys.
+- Server error messages returned to the UI use `createI18nKey("namespace.key")`, the same as `checkMe.ts`.
+- Terminology overrides from industry templates (M09, e.g. "Job site" for "Project") go through a `useTerm()` hook. Until M09 exists, write UI labels so they can later be wrapped (use a single `t("projects.entityName")` key for the entity name).
+
+## 9. Data migrations (safety protocol)
+
+Every migration script lives in `scripts/migrations/<yyyymmdd>-<name>.ts` and must:
+
+1. Print the target DB host and **refuse to run** if `MONGO_URI` contains the production host, unless `--i-know-this-is-production` is passed (only Khaled/human runs that).
+2. Default to **dry run**. `--apply` writes.
+3. Be **idempotent** (safe to run twice).
+4. Write a JSON report to `exports/migrations/<name>-<timestamp>.json` (counts, conflicts, ids changed).
+5. Have a matching **rollback** script or `--rollback` flag that undoes exactly what the report lists.
+6. Before `--apply`, run `npm run export:mongodb-json` (existing backup script) or a `mongodump`, and record the backup path in the report.
+7. Have an integration test that runs dry-run, apply, verify and rollback on the in-memory DB.
+
+## 10. Audit & activity
+
+- Mutations on business records write an audit entry (reuse `AuditLog` + `buildFieldDiff` from `lib/audit.ts`, the same as expenses/tickets) with old → new values for changed fields, actor, companyId and IP (`getClientIp` from `utils/api/request.ts`).
+- Emit `emitActivityChanged()` (`lib/activity-events.ts`) where existing modules do, so dashboards and badges refresh.
+- In-app notifications use `db/models/Notification.ts` (extend `NOTIFICATION_TYPES` with new types; don't create a second notification system).
+
+## 11. Performance rules
+
+- Every list/filter query has a supporting compound index starting with `companyId` (e.g. `{ companyId: 1, status: 1, updatedAt: -1 }`). Declare indexes in the schema.
+- Use `.lean()` for reads, projections (`.select`) for lists, and pagination always.
+- No N+1: batch-load related docs with `$in`, or use `$lookup` only in aggregations that start with `$match: { companyId }`.
+- Heavy work (OCR, AI extraction, PDF generation of large docs, image thumbnails, push fan-out) goes to **BullMQ** jobs, following `lib/expenses/ocr-queue.ts` and `workers/expense-draft-ocr-worker.ts`. API returns 202 with a status the UI polls.
+- Latency budgets: see 01-TESTING-STRATEGY.md §7.
+
+## 12. Things an AI agent must never do
+
+- ❌ Read `companyId` from client input. ❌ `findById` on tenant data. ❌ Skip `authorizeCompanyRoute`.
+- ❌ Change existing API response shapes, existing model field names, or existing enum values (only **add**).
+- ❌ Edit or delete existing tests to make them pass. Fix the code instead, or ask.
+- ❌ Modify issued invoices, signed quotes or signed completion reports.
+- ❌ Hard-delete business data (soft delete only), except GDPR deletion tools built for that purpose.
+- ❌ Put secrets in code or commit `.env*` files. New env vars go to `.env.example` with a placeholder and a comment.
+- ❌ Run migrations or seeds against production.
+- ❌ Introduce a new UI library, ORM, state manager or AI SDK.
+- ❌ Build out-of-scope features (see README §2).
+- ❌ Mark a step done with failing, skipped or deleted tests.
+- ❌ Mix Stripe Connect (company → its customers) with Stripe Billing (platform → companies).
+
+## 13. Git
+
+- Branch per milestone: `milestone/mXX-short-name` from `main`.
+- Small commits per step: `MXX/B2: work item model and repository`.
+- Never force-push `main`. PR into `main` after the gate passes; tag `mXX-done`.
+- End commit messages with the attribution lines required by the repo/session instructions.

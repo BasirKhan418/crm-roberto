@@ -1,0 +1,123 @@
+# ROBY HUB: Milestone Build Pack
+
+This folder is the **single source of truth for building ROBY HUB**, milestone by milestone, with an AI coding agent (Claude Opus 5.5 in Claude Code).
+Every milestone file has the context, the data model, the backend prompts, the frontend prompts, the tests and the acceptance checks an agent needs to build it without guessing.
+
+> Client-approved scope: [`../proposal/AGREED-SCOPE.md`](../proposal/AGREED-SCOPE.md).
+> Proposal PDF sent to the client: [`../proposal/ROBY-HUB-Development-Plan.pdf`](../proposal/ROBY-HUB-Development-Plan.pdf).
+
+---
+
+## 1. Read these first (every session, every agent)
+
+| File | Why |
+|---|---|
+| [00-GROUND-RULES.md](00-GROUND-RULES.md) | Architecture rules, real code patterns, naming contracts (models, routes, module keys, permissions). **Breaking these is the #1 cause of AI mistakes.** |
+| [01-TESTING-STRATEGY.md](01-TESTING-STRATEGY.md) | Test stack, test layers (unit, integration, API, security, UI/E2E, mobile, accessibility, latency, regression) and the gates every milestone must pass. |
+| [02-SESSION-PROMPTS.md](02-SESSION-PROMPTS.md) | **Start here.** First-session prompt, one-milestone-per-session protocol, handoff files (`handoffs/`), next-session prompt template, emergency commands. |
+
+## 2. Milestones (build strictly in this order)
+
+| # | Milestone | Client day | Addendum § | Depends on |
+|---|---|---|---|---|
+| M00 | [Test harness & regression baseline](M00-test-harness-and-baseline.md) | Day 1 (first hours) | quality | – |
+| M01 | [Secure multi-company foundation](M01-secure-multi-company-foundation.md) | Days 1–2 | 15 (isolation) | M00 |
+| M02 | [Custom fields, numbering, workflows, company settings](M02-custom-fields-numbering-workflows.md) | Days 1–2 | 13 (fields) | M01 |
+| M03 | [Business Center: projects, tasks, calendar, documents, sharing, profitability](M03-business-center.md) | Days 3–4 | – | M02 |
+| M04 | [Tender (BOQ) → quotation → project](M04-tender-to-quote-to-project.md) | Days 3–4 | 01, 02 | M03 |
+| M05 | [Planning, employees & absences, checklists, reminders, PWA & push](M05-planning-employees-checklists-pwa.md) | Days 3–4 | 03, 05, 10, 15 (PWA) | M04 |
+| M06 | [Materials & supplier orders, photos, project communication](M06-materials-photos-communication.md) | Days 5–6 | 04, 06, 09 | M05 |
+| M07 | [Progress, amendments, flexible invoicing, completion & acceptance](M07-progress-amendments-invoicing-completion.md) | Days 5–6 | 07, 08, 11 + clarification 2 | M06 |
+| M08 | [Global construction dashboard](M08-global-construction-dashboard.md) | Days 5–6 | 03 + clarification 3 | M07 |
+| M09 | [Modules, plans, licences, industry templates](M09-modules-plans-industry-templates.md) | Days 5–6 | 13, 14 | M08 |
+| M10 | [Release hardening, full regression, demo & handover](M10-release-hardening-and-demo.md) | Day 7 → demo Mon 7 Dec | 15 (backup/restore) | M09 |
+| M11 | [Stripe subscriptions & self-service sign-up on roby.lu (LAST)](M11-stripe-subscriptions-self-service.md) | After demo (+$180) | client message 5 | M10 |
+
+**Out of scope (do not build):** universal email integration (§12, postponed), promo codes/discounts/referrals (architecture-ready only, in M11), advanced time tracking, advanced profitability, offline mode, WhatsApp Business API, two-way calendar sync, data migration from pilots' old software.
+
+## 3. How to run a milestone with an AI agent (the loop)
+
+> **Use [02-SESSION-PROMPTS.md](02-SESSION-PROMPTS.md).** It contains the exact first prompt and the handoff protocol: one milestone per session, each session ends by writing `handoffs/HANDOFF-MXX.md` and printing the prompt for the next session. The loop below is what happens inside each session.
+
+For each milestone, open a **fresh Claude Code session** in the repo root and work through the steps in the milestone file, in order:
+
+1. **Kick-off prompt.** Paste the *Session kick-off prompt* below, filled with the milestone file name. The agent reads the rules, the milestone file and the listed source files, then writes a short plan. Read the plan and correct it before any code is written.
+2. **Backend steps (B1, B2, …).** Paste each backend prompt one at a time. After each one, the agent runs the tests named in that step. Don't move on while they're red.
+3. **Frontend steps (F1, F2, …).** Same loop.
+4. **Test steps (T1, T2, …).** These add the security, E2E, mobile, accessibility and latency tests for the milestone.
+5. **Gate.** Run the *Milestone gate* commands. All must pass.
+6. **Manual QA.** Click through the milestone's manual QA checklist yourself (10–20 min).
+7. **Commit.** One commit per step is ideal; at minimum one per milestone (`M03: business center – projects, tasks…`). Tag the end of each milestone: `git tag m03-done`.
+8. **Update the status table** in §5 below.
+
+### Session kick-off prompt (copy/paste, change `MXX`)
+
+```
+You are a senior full-stack engineer on ROBY HUB (Next.js 16 App Router, TypeScript strict, MongoDB/Mongoose, Tailwind 4 + shadcn/Radix, Zod, SWR).
+
+Before writing ANY code:
+1. Read docs/milestones/README.md, docs/milestones/00-GROUND-RULES.md and docs/milestones/01-TESTING-STRATEGY.md completely.
+2. Read docs/milestones/MXX-*.md completely.
+3. Read every file listed in its "Read before coding" section. Do not skip any.
+4. Run `git status` and `npm run test:unit` and `npm run test:int` to confirm the baseline is green (if the test harness exists yet).
+
+Then reply with:
+- a 10–20 line implementation plan for this milestone, listing the files you will create/modify,
+- any conflict you found between the milestone file and the real code (the real code wins on HOW, the milestone file wins on WHAT; ask me if they contradict on WHAT),
+- open questions (only blocking ones).
+
+Do not write code until I answer "go".
+Rules: never weaken tenant isolation, never change existing API response shapes unless the step says so, every user-facing string in EN + FR, every new API route goes through the shared authorizer, every step ends with its tests green.
+```
+
+### Step prompt wrapper (optional, paste before any B/F/T prompt)
+
+```
+Implement step <ID> from docs/milestones/MXX-*.md exactly as written. Follow 00-GROUND-RULES.md.
+When done: run the tests listed in the step, run `npm run lint` and `npx tsc --noEmit`, then summarise: files changed, tests added, test results (paste the summary line), anything you could not do.
+```
+
+### If the agent gets stuck or drifts
+
+```
+Stop. Re-read docs/milestones/00-GROUND-RULES.md section "<section>" and the step <ID> acceptance criteria. List what your change does that violates them, then fix only that. Do not refactor anything else.
+```
+
+## 4. Definition of Done for EVERY milestone
+
+A milestone is done only when **all** of the following are true:
+
+- [ ] All B/F/T steps implemented; no TODOs left in new code.
+- [ ] `npm run lint` and `npx tsc --noEmit` and `npm run build` pass.
+- [ ] `npm run test:unit`, `test:int`, `test:api`, `test:security` pass (0 failures, 0 skipped without reason).
+- [ ] `npm run test:e2e` passes on **desktop Chrome, mobile Chrome (Pixel 7) and mobile Safari (iPhone 14)**.
+- [ ] `npm run test:perf` meets the latency budgets in 01-TESTING-STRATEGY.md §7.
+- [ ] Accessibility: no `serious`/`critical` axe violations on new pages.
+- [ ] Cross-tenant security suite covers every new route (auto-discovery test passes).
+- [ ] Regression baseline (M00) still green: existing modules unchanged.
+- [ ] New strings exist in EN and FR.
+- [ ] Manual QA checklist ticked.
+- [ ] Milestone status updated below and git tag created.
+
+## 5. Status
+
+| # | Status | Tag | Notes |
+|---|---|---|---|
+| M00 | ⬜ not started | | |
+| M01 | ⬜ not started | | |
+| M02 | ⬜ not started | | |
+| M03 | ⬜ not started | | |
+| M04 | ⬜ not started | | |
+| M05 | ⬜ not started | | |
+| M06 | ⬜ not started | | |
+| M07 | ⬜ not started | | |
+| M08 | ⬜ not started | | |
+| M09 | ⬜ not started | | |
+| M10 | ⬜ not started | | |
+| M11 | ⬜ not started | | |
+
+## 6. Environments & safety
+
+- **Never** run migrations or seeds against production from a coding session. Use the staging copy (Khaled maintains it).
+- Every data migration: backup → dry run → apply → verify → keep rollback script. See 00-GROUND-RULES.md §9.
+- Production deploy happens only after the client approves the staging demo.
