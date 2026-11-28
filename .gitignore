@@ -42,3 +42,12 @@ yarn-error.log*
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+
+# test harness (M00)
+.env.test.local
+test-results/
+playwright-report/
+tests/.seed-ids.json
+tests/.auth/
+.local-storage/
+coverage/

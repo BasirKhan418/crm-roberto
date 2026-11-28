@@ -1,0 +1,12 @@
+// Test environment for Vitest. Never load .env.local here: tests use the in-memory MongoDB only.
+const env = process.env as Record<string, string | undefined>;
+
+env.NODE_ENV = "test";
+env.JWT_SECRET = "test-secret";
+env.PASSWORD_PEPPER = "test-pepper";
+env.EMAIL_TRANSPORT = "memory";
+env.STORAGE_DRIVER = "local";
+env.AI_MOCK = "1";
+// lib/stripe.ts throws without a key; this dummy key never reaches Stripe in tests.
+env.STRIPE_SECRET_KEY = env.STRIPE_SECRET_KEY?.startsWith("sk_test_") ? env.STRIPE_SECRET_KEY : "sk_test_dummy_key_for_tests";
+env.STRIPE_WEBHOOK_SECRET = "whsec_test_secret";

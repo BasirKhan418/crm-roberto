@@ -10,7 +10,17 @@
     "cron:reminders": "node cron/reminders-scheduler.js",
     "worker:expenses-ocr": "tsx workers/expense-draft-ocr-worker.ts",
     "export:mongodb-json": "tsx scripts/export-mongodb-json.ts",
-    "migrate:company-owner-records": "tsx scripts/migrate-company-owner-records.ts"
+    "migrate:company-owner-records": "tsx scripts/migrate-company-owner-records.ts",
+    "test": "npm run test:unit && npm run test:int",
+    "test:unit": "vitest run tests/unit",
+    "test:int": "vitest run tests/integration",
+    "test:api": "playwright test --project=api",
+    "test:security": "playwright test --project=security",
+    "test:e2e": "playwright test --project=desktop-chrome --project=mobile-chrome --project=mobile-safari",
+    "test:a11y": "playwright test --project=a11y",
+    "test:perf": "tsx tests/perf/run-latency.ts",
+    "test:all": "npm run lint && tsc --noEmit && npm run test && npm run test:api && npm run test:security && npm run test:e2e && npm run test:a11y",
+    "seed:test": "tsx scripts/seed-test.ts"
   },
   "dependencies": {
     "@aws-sdk/client-s3": "^3.1019.0",
@@ -62,6 +72,9 @@
     "zod": "^4.3.6"
   },
   "devDependencies": {
+    "@axe-core/playwright": "^4.14.1",
+    "@faker-js/faker": "^10.6.0",
+    "@playwright/test": "^1.65.1",
     "@tailwindcss/postcss": "^4",
     "@types/js-cookie": "^3.0.6",
     "@types/jsonwebtoken": "^9.0.10",
@@ -69,10 +82,15 @@
     "@types/nodemailer": "^7.0.11",
     "@types/react": "^19",
     "@types/react-dom": "^19",
+    "@vitest/coverage-v8": "^4.1.12",
+    "autocannon": "^9.0.0",
     "eslint": "^9",
     "eslint-config-next": "^16.2.7",
+    "mongodb-memory-server": "^11.4.0",
     "tailwindcss": "^4",
     "tsx": "^4.22.3",
-    "typescript": "^5"
+    "typescript": "^5",
+    "vite-tsconfig-paths": "^6.1.1",
+    "vitest": "^4.1.12"
   }
 }
