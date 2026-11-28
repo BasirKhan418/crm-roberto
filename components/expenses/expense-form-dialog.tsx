@@ -1962,6 +1962,7 @@ export function ExpenseFormDialog({
             <div className="space-y-1.5 sm:col-span-2">
               <Label>{t.amountInclVat}</Label>
               <Input
+                data-testid="expense-amount-incl-vat"
                 inputMode="decimal"
                 autoComplete="off"
                 value={values.amountInclVat}

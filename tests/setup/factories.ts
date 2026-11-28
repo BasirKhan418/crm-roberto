@@ -45,6 +45,32 @@ export const SEED_ROLES: SeedRole[] = [
 ];
 
 export const TEST_PASSWORD = "Test1234!";
+
+/**
+ * Page keys of the first-visit driver.js tour (components/onboarding/first-visit-guide.tsx,
+ * TOUR_BY_ROUTE + TOUR_STORAGE_KEY_BY_ROUTE). Seeded users have "seen" them so the tour overlay
+ * does not cover the UI in E2E tests.
+ */
+export const ONBOARDING_GUIDE_PAGE_KEYS = [
+  "/onboarding",
+  "/dashboard",
+  "/clients",
+  "/clients/[id]",
+  "/suppliers",
+  "/suppliers/[id]",
+  "/catalogue:v2",
+  "/quotes:v2",
+  "/quotes/new",
+  "/quotes/[id]",
+  "/invoices:v2",
+  "/invoices/new",
+  "/invoices/[id]",
+  "/profile",
+  "/notes:v2",
+  "/expenses:v1",
+  "/tickets:v1",
+  "/settings:v1",
+];
 export const TEST_ADMIN_PASSWORD = "Admin1234!";
 
 /** Deterministic ObjectId derived from a label (stable across seed runs). */
@@ -124,6 +150,7 @@ export async function makeUser(params: {
   _id?: ObjectIdLike;
   locale?: "en" | "fr";
   accountStatus?: "active" | "suspended";
+  onboardingGuideSeenPages?: string[];
 }) {
   const name = params.name ?? faker.person.fullName();
   return persist(User, {
@@ -133,6 +160,7 @@ export async function makeUser(params: {
     password: await hashPassword(params.password ?? TEST_PASSWORD),
     locale: params.locale ?? "en",
     isOnboardingComplete: true,
+    onboardingGuideSeenPages: params.onboardingGuideSeenPages ?? [],
     isEmailVerified: true,
     account_status: params.accountStatus ?? "active",
     companyId: params.companyId ? toObjectId(params.companyId) : null,
@@ -302,6 +330,8 @@ export async function makeInvoice(params: {
   year?: number;
   _id?: ObjectIdLike;
   lines?: QuoteLineComputationInput[];
+  /** Public /pay/<token> link (normally created by "Send with online payment"). */
+  paymentToken?: string;
 }) {
   const year = params.year ?? 2026;
   const status = params.status ?? "issued";
@@ -322,6 +352,8 @@ export async function makeInvoice(params: {
     totalVat: totals.totalVat,
     totalIncludingTax: totals.totalIncludingTax,
     userId: toObjectId(params.userId),
+    paymentToken: params.paymentToken ?? null,
+    paymentTokenExpiry: params.paymentToken ? new Date("2099-12-31T00:00:00.000Z") : null,
     ownerHasUnread: false,
   });
 

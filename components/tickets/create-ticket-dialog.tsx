@@ -407,7 +407,7 @@ export function CreateTicketDialog({
           <div className="grid gap-3 sm:grid-cols-2">
             <div className="space-y-1.5 sm:col-span-2">
               <Label>{t.ticketTitle}</Label>
-              <Input value={title} onChange={(event) => setTitle(event.target.value)} maxLength={180} />
+              <Input data-testid="ticket-create-title" value={title} onChange={(event) => setTitle(event.target.value)} maxLength={180} />
             </div>
 
             <div className="space-y-1.5">

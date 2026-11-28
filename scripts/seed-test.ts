@@ -15,6 +15,7 @@ import { faker } from "@faker-js/faker";
 import mongoose from "mongoose";
 
 import ConnectDb from "@/db/connectDb";
+import { ensureDefaultExpenseCategories } from "@/db/repository/expenseCategory";
 import {
   makeAdmin,
   makeCatalogueItem,
@@ -27,6 +28,7 @@ import {
   makeSupplier,
   makeTicket,
   makeUser,
+  ONBOARDING_GUIDE_PAGE_KEYS,
   SEED_ROLES,
   seedObjectId,
   TEST_ADMIN_PASSWORD,
@@ -37,6 +39,8 @@ import {
 } from "@/tests/setup/factories";
 
 export const SEED_FAKER_SEED = 20261130;
+/** Public payment link of Alpha's issued invoice (GET /pay/<token>). */
+export const ALPHA_PAY_TOKEN = "5e5d0000-0000-4000-8000-00000000a001";
 export const SEED_IDS_PATH = path.join(process.cwd(), "tests", ".seed-ids.json");
 
 type SeedUser = { id: string; email: string; name: string; role: SeedRole };
@@ -57,6 +61,7 @@ export type SeedCompany = {
 };
 export type SeedIds = {
   password: string;
+  alphaPayToken: string;
   admin: { id: string; email: string; password: string };
   companies: { alpha: SeedCompany; beta: SeedCompany; gamma: SeedCompany };
 };
@@ -100,7 +105,22 @@ async function seedCompany(def: (typeof COMPANY_DEFS)[number]): Promise<SeedComp
 
   // NOTE: the seed contract says Alpha has feature "construction" on. That feature key does not
   // exist yet (introduced with M03/M05/M09); it is added to the seed when the key is created.
-  await makeCompany({ _id: companyId, name: def.name, slug: def.slug, status: def.status, ownerUserId: ownerId });
+  // Alpha also enables the existing "advancedRoles" flag so the role-matrix page is reachable.
+  await makeCompany({
+    _id: companyId,
+    name: def.name,
+    slug: def.slug,
+    status: def.status,
+    ownerUserId: ownerId,
+    featureFlags: {
+      expenses: true,
+      tickets: true,
+      financialDashboard: true,
+      accountantPortal: true,
+      exports: true,
+      advancedRoles: def.key === "alpha",
+    },
+  });
 
   const roles: SeedRole[] = def.full ? SEED_ROLES : ["administrator"];
   const users: SeedCompany["users"] = {};
@@ -115,6 +135,7 @@ async function seedCompany(def: (typeof COMPANY_DEFS)[number]): Promise<SeedComp
       name,
       password: TEST_PASSWORD,
       locale: "en",
+      onboardingGuideSeenPages: ONBOARDING_GUIDE_PAGE_KEYS,
     });
     users[role] = { id: String(user._id), email, name, role };
   }
@@ -194,9 +215,13 @@ async function seedCompany(def: (typeof COMPANY_DEFS)[number]): Promise<SeedComp
       client: clients[index % clients.length],
       status,
       sequence: index + 1,
+      paymentToken: def.key === "alpha" && status === "issued" ? ALPHA_PAY_TOKEN : undefined,
     });
     result.invoices[status] = String(invoice._id);
   }
+
+  // Default expense categories, exactly as GET /api/expenses/categories creates them for a company.
+  await ensureDefaultExpenseCategories(String(companyId));
 
   for (let i = 1; i <= 2; i += 1) {
     const expense = await makeExpense({
@@ -238,6 +263,7 @@ export async function runSeed(options: { writeIdsFile?: boolean } = {}): Promise
 
   const seedIds: SeedIds = {
     password: TEST_PASSWORD,
+    alphaPayToken: ALPHA_PAY_TOKEN,
     admin: { id: String(admin._id), email: "admin@roby.test", password: TEST_ADMIN_PASSWORD },
     companies,
   };

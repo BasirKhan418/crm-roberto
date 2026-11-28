@@ -274,6 +274,7 @@ export default function LineItemRow({ row, index, products, onChange, onDelete }
               />
             ) : null}
             <Input
+              data-testid="quote-line-name"
               value={search || row.name}
               onFocus={() => setIsOpen(isCatalogRow)}
               onChange={(event) => {
@@ -335,6 +336,7 @@ export default function LineItemRow({ row, index, products, onChange, onDelete }
         <div>
           <p className="mb-1 text-[11px] font-medium uppercase tracking-wide text-muted-foreground md:hidden">{t.qty}</p>
           <Input
+            data-testid="quote-line-qty"
             type="number"
             min={1}
             value={row.quantity}
@@ -345,6 +347,7 @@ export default function LineItemRow({ row, index, products, onChange, onDelete }
         <div>
           <p className="mb-1 text-[11px] font-medium uppercase tracking-wide text-muted-foreground md:hidden">{t.unitPrice}</p>
           <Input
+            data-testid="quote-line-unit-price"
             type="number"
             min={0}
             step="0.01"
@@ -365,6 +368,7 @@ export default function LineItemRow({ row, index, products, onChange, onDelete }
         <div>
           <p className="mb-1 text-[11px] font-medium uppercase tracking-wide text-muted-foreground md:hidden">{t.discount}</p>
           <Input
+            data-testid="quote-line-discount-pct"
             type="number"
             min={0}
             max={100}
@@ -406,6 +410,7 @@ export default function LineItemRow({ row, index, products, onChange, onDelete }
         <div>
           <p className="mb-1 text-[11px] font-medium uppercase tracking-wide text-muted-foreground md:hidden">{t.vatRate}</p>
           <Input
+            data-testid="quote-line-vat"
             type="number"
             min={0}
             max={100}
