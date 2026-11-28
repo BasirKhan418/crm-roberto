@@ -2,7 +2,7 @@
  * Playwright webServer entry point (see playwright.config.ts).
  *  1. starts a dedicated in-memory MongoDB replica set (kept alive while this process lives),
  *  2. writes MONGO_URI + the full test env to .env.test.local,
- *  3. runs the deterministic seed,
+ *  3. runs the deterministic seed (plus tests/perf/seed-perf.ts when PERF_SEED=1),
  *  4. runs `next dev -p 3100` (PW_DEV=1) or `next build && next start -p 3100`,
  *     with the test env overriding anything from .env.local.
  * Stops Mongo when Next exits or when Playwright terminates the process.
@@ -52,6 +52,10 @@ async function main() {
   Object.assign(process.env, testEnv);
   const { runSeed } = await import("../../scripts/seed-test");
   await runSeed();
+  if (process.env.PERF_SEED === "1") {
+    const { runPerfSeed } = await import("../perf/seed-perf");
+    await runPerfSeed();
+  }
   await mongoose.disconnect();
   console.log(`[test-server] in-memory MongoDB ready and seeded (${new URL(mongoUri.replace("mongodb://", "http://")).host})`);
 

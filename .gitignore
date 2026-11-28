@@ -51,3 +51,4 @@ tests/.seed-ids.json
 tests/.auth/
 .local-storage/
 coverage/
+tests/perf/results-*.json

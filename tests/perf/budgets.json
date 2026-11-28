@@ -1,0 +1,13 @@
+{
+  "connections": 20,
+  "durationSeconds": 15,
+  "routes": [
+    { "name": "clients list", "method": "GET", "path": "/api/clients?page=1&limit=20", "class": "list", "p95": 300, "p99": 600 },
+    { "name": "quotes list", "method": "GET", "path": "/api/quotes?page=1&limit=20", "class": "list", "p95": 300, "p99": 600 },
+    { "name": "invoices list", "method": "GET", "path": "/api/invoices?page=1&limit=20", "class": "list", "p95": 300, "p99": 600 },
+    { "name": "expenses list", "method": "GET", "path": "/api/expenses?page=1&limit=20", "class": "list", "p95": 300, "p99": 600 },
+    { "name": "tickets list", "method": "GET", "path": "/api/tickets?page=1&limit=20", "class": "list", "p95": 300, "p99": 600 },
+    { "name": "dashboard stats", "method": "GET", "path": "/api/dashboard/stats", "class": "list", "p95": 300, "p99": 600 },
+    { "name": "dashboard financial", "method": "GET", "path": "/api/dashboard/financial", "class": "list", "p95": 300, "p99": 600 }
+  ]
+}
