@@ -13,3 +13,4 @@
 | M00 | Handoff | ✅ | – | HANDOFF-M00.md written; README §5 updated; tag m00-done | 2026-11-29 |
 | M01 | B1 | ✅ | b97e541 | unit money 36 + int counter 6 passed; tsc ok; lint ok | 2026-11-29 |
 | M01 | B2 | ✅ | 8aebbaf | int 24 passed (write-path 12); unit 77; e2e 50 passed / 4 skipped (3 browsers); tsc ok; lint ok | 2026-11-29 |
+| M01 | B3 | ✅ | 0f9cc55 | int 35 passed (migration 11: dry run, apply, idempotent, counters, exact rollback, prod guard); unit 77; tsc ok; lint ok | 2026-11-29 |

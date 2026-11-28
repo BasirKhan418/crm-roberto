@@ -1,58 +1,157 @@
-import type mongoose from "mongoose";
+import mongoose from "mongoose";
 import { NextResponse } from "next/server";
+import { cache } from "react";
 
+import ConnectDb from "@/db/connectDb";
+import Company from "@/db/models/Company";
 import type { RoleMatrixModuleKey } from "@/db/repository/role-matrix";
 import { buildUserScopeQuery, getCompanyUserObjectIds } from "@/lib/company-scope";
-import type { PermissionModuleAction } from "@/lib/permissions";
+import { normalizeCompanyFeatureFlags, type CompanyFeatureFlags, type CompanyFeatureKey } from "@/lib/company-features";
+import type { ModulePermissionSet, PermissionModuleAction } from "@/lib/permissions";
 import { requireModulePermission } from "@/lib/role-matrix";
 import getMe, { type AuthorizedUser } from "@/utils/middlewares/useMe";
 
-type CompanyRouteAccess =
-  | { success: false; response: NextResponse }
-  | {
+/** The caller's company as loaded once by the authorizer. */
+export type AuthorizedCompany = {
+  id: string;
+  name: string;
+  status: "active" | "suspended";
+  featureFlags: CompanyFeatureFlags;
+};
+
+type Denied = { success: false; response: NextResponse };
+
+type CompanyContext = {
+  user: AuthorizedUser;
+  /** The session's company (never from request input). */
+  companyId: string;
+  companyObjectId: mongoose.Types.ObjectId;
+  company: AuthorizedCompany;
+};
+
+export type CompanyRouteAccess =
+  | Denied
+  | (CompanyContext & {
       success: true;
-      user: AuthorizedUser;
-      /** IDs of every user in the caller's company. */
+      /** Effective role-matrix permissions of the caller for `moduleKey`. */
+      permissions: ModulePermissionSet;
+      /**
+       * IDs of every user in the caller's company.
+       * @deprecated Legacy user-owned scoping. Use `companyId` (records carry companyId since M01).
+       */
       companyUserIds: mongoose.Types.ObjectId[];
-      /** Builds a filter matching records created by any member of the caller's company. */
+      /**
+       * Builds a filter matching records created by any member of the caller's company.
+       * @deprecated Use companyScopeFilter() from lib/tenant.ts with `companyId`.
+       */
       scope: (field: string) => Record<string, unknown>;
-    };
+    });
+
+export type SelfRouteAccess = Denied | (CompanyContext & { success: true });
+
+function deny(status: number, message: string): Denied {
+  return { success: false, response: NextResponse.json({ success: false, message }, { status }) };
+}
+
+type CompanyRow = {
+  _id: mongoose.Types.ObjectId;
+  name?: string;
+  status?: string;
+  deletedAt?: Date | null;
+  featureFlags?: Partial<CompanyFeatureFlags>;
+};
 
 /**
- * Authenticates the caller, enforces the role-matrix permission for `moduleKey`/`action`,
- * and returns a company-wide record scope so team members can act on each other's records.
+ * Loads the company once per request: React cache() memoizes per server request in Next.js,
+ * so several authorizations in the same request share one query. Outside a request scope
+ * (scripts, tests) it simply calls through.
  */
-export async function authorizeCompanyRoute(params: {
-  moduleKey: RoleMatrixModuleKey;
-  action: PermissionModuleAction;
-}): Promise<CompanyRouteAccess> {
+const loadCompanyForRequest = cache(async (companyId: string): Promise<CompanyRow | null> => {
+  await ConnectDb();
+  return Company.findOne({ _id: new mongoose.Types.ObjectId(companyId) })
+    .select("name status deletedAt featureFlags")
+    .lean<CompanyRow | null>();
+});
+
+/** Shared steps: session → company context → company exists → company active. */
+async function resolveCompanyContext(): Promise<Denied | ({ success: true } & CompanyContext)> {
   const me = await getMe(true);
   if (!me.success || !me.user) {
-    return {
-      success: false,
-      response: NextResponse.json({ success: false, message: me.message || "Unauthorized" }, { status: 401 }),
-    };
+    return deny(401, me.message || "Unauthorized");
   }
 
-  const permission = await requireModulePermission({
-    companyId: me.user.companyId,
-    role: me.user.role,
-    moduleKey: params.moduleKey,
-    action: params.action,
-  });
-  if (!permission.success) {
-    return {
-      success: false,
-      response: NextResponse.json({ success: false, message: permission.message }, { status: permission.status }),
-    };
+  const companyId = me.user.companyId ? String(me.user.companyId) : "";
+  if (!companyId || !/^[a-f0-9]{24}$/i.test(companyId)) {
+    return deny(400, "Company context missing");
   }
 
-  const companyUserIds = await getCompanyUserObjectIds({ companyId: me.user.companyId, fallbackUserId: me.user.id });
+  const company = await loadCompanyForRequest(companyId);
+  if (!company || company.deletedAt) {
+    return deny(404, "Company not found");
+  }
+
+  if ((company.status ?? "active") !== "active") {
+    return deny(403, "Company suspended");
+  }
 
   return {
     success: true,
     user: me.user,
+    companyId,
+    companyObjectId: new mongoose.Types.ObjectId(companyId),
+    company: {
+      id: companyId,
+      name: company.name ?? "",
+      status: "active",
+      featureFlags: normalizeCompanyFeatureFlags(company.featureFlags),
+    },
+  };
+}
+
+/**
+ * Shared authorizer for every company API route (00-GROUND-RULES.md §2):
+ * auth (401) → company context (400) → company exists (404) → company active (403 "Company suspended")
+ * → feature entitlement when `feature` is given (403 "Feature disabled") → role-matrix permission (403).
+ * The company is loaded once. Always use the returned `companyId`; never read it from the request.
+ */
+export async function authorizeCompanyRoute(params: {
+  moduleKey: RoleMatrixModuleKey;
+  action: PermissionModuleAction;
+  feature?: CompanyFeatureKey;
+}): Promise<CompanyRouteAccess> {
+  const context = await resolveCompanyContext();
+  if (!context.success) return context;
+
+  if (params.feature && !context.company.featureFlags[params.feature]) {
+    return deny(403, "Feature disabled");
+  }
+
+  const permission = await requireModulePermission({
+    companyId: context.companyId,
+    role: context.user.role,
+    moduleKey: params.moduleKey,
+    action: params.action,
+    featureFlags: context.company.featureFlags,
+  });
+  if (!permission.success) {
+    return deny(permission.status, permission.message);
+  }
+
+  const companyUserIds = await getCompanyUserObjectIds({ companyId: context.companyId, fallbackUserId: context.user.id });
+
+  return {
+    ...context,
+    permissions: permission.permissions,
     companyUserIds,
     scope: (field: string) => buildUserScopeQuery(field, companyUserIds),
   };
+}
+
+/**
+ * Authorizer for "self" routes: the caller's own data every role may access (own notifications,
+ * own activity feed, own preferences). Auth (401) → company context (400) → company exists (404)
+ * → company active (403). No module permission. Route class stays as classified (company / company-self).
+ */
+export async function authorizeSelfRoute(): Promise<SelfRouteAccess> {
+  return resolveCompanyContext();
 }

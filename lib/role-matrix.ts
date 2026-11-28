@@ -1,11 +1,13 @@
 import { getRoleMatrixOverride, type RoleMatrixModuleKey } from "@/db/repository/role-matrix";
-import { getCompanyFeatureFlags } from "@/lib/company-features";
+import { getCompanyFeatureFlags, type CompanyFeatureFlags } from "@/lib/company-features";
 import { getDefaultModulePermissions, normalizeRole, type AppRole, type PermissionModuleAction } from "@/lib/permissions";
 
 export async function getEffectiveModulePermissions(params: {
   companyId?: string | null;
   role?: string | null;
   moduleKey: RoleMatrixModuleKey;
+  /** M01: the company's flags when the caller already loaded the company (avoids a second load). */
+  featureFlags?: CompanyFeatureFlags;
 }) {
   const normalizedRole = normalizeRole(params.role);
   const defaults = getDefaultModulePermissions(normalizedRole, params.moduleKey);
@@ -14,8 +16,10 @@ export async function getEffectiveModulePermissions(params: {
     return defaults;
   }
 
-  const featureResult = await getCompanyFeatureFlags(params.companyId);
-  if (!featureResult.success || !featureResult.featureFlags.advancedRoles) {
+  const advancedRoles = params.featureFlags
+    ? params.featureFlags.advancedRoles
+    : await getCompanyFeatureFlags(params.companyId).then((result) => result.success && result.featureFlags.advancedRoles);
+  if (!advancedRoles) {
     return defaults;
   }
 
@@ -37,6 +41,8 @@ export async function requireModulePermission(params: {
   role?: string | null;
   moduleKey: RoleMatrixModuleKey;
   action: PermissionModuleAction;
+  /** M01: see getEffectiveModulePermissions. */
+  featureFlags?: CompanyFeatureFlags;
 }) {
   const permissions = await getEffectiveModulePermissions(params);
 
