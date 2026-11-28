@@ -1,0 +1,385 @@
+/**
+ * Test data factories. Every factory builds a document through the real Mongoose model,
+ * runs the model's validation (and pre-validate hooks), then upserts it by _id so the same
+ * factory can be used by integration tests (random ids) and by the idempotent seed
+ * (deterministic ids from seedObjectId()).
+ */
+import { createHash } from "crypto";
+
+import { faker } from "@faker-js/faker";
+import argon2 from "argon2";
+import mongoose from "mongoose";
+
+import Admin from "@/db/models/Admin";
+import CatalogueItem from "@/db/models/Catelogue";
+import Client from "@/db/models/Client";
+import Company from "@/db/models/Company";
+import CompanyProfile from "@/db/models/CompanyProfile";
+import Expense from "@/db/models/Expense";
+import Invoice from "@/db/models/Invoice";
+import Payment from "@/db/models/Payment";
+import Quote from "@/db/models/Quote";
+import Supplier from "@/db/models/Supplier";
+import Ticket from "@/db/models/Ticket";
+import User from "@/db/models/User";
+import { computeQuoteLine, computeQuoteTotalsFromComputedLines, type QuoteLineComputationInput } from "@/lib/quote-calculations";
+
+export type ObjectIdLike = mongoose.Types.ObjectId | string;
+export type SeedRole =
+  | "administrator"
+  | "manager"
+  | "standard_user"
+  | "secretary"
+  | "technician"
+  | "read_only"
+  | "external_accountant";
+
+export const SEED_ROLES: SeedRole[] = [
+  "administrator",
+  "manager",
+  "standard_user",
+  "secretary",
+  "technician",
+  "read_only",
+  "external_accountant",
+];
+
+export const TEST_PASSWORD = "Test1234!";
+export const TEST_ADMIN_PASSWORD = "Admin1234!";
+
+/** Deterministic ObjectId derived from a label (stable across seed runs). */
+export function seedObjectId(label: string): mongoose.Types.ObjectId {
+  return new mongoose.Types.ObjectId(createHash("sha1").update(label).digest("hex").slice(0, 24));
+}
+
+function toObjectId(value: ObjectIdLike): mongoose.Types.ObjectId {
+  return typeof value === "string" ? new mongoose.Types.ObjectId(value) : value;
+}
+
+/** Same hashing as db/repository/auth.ts: argon2(password + PASSWORD_PEPPER). */
+export async function hashPassword(password: string): Promise<string> {
+  return argon2.hash(password + (process.env.PASSWORD_PEPPER || ""));
+}
+
+type AnyModel = mongoose.Model<any>; // eslint-disable-line @typescript-eslint/no-explicit-any
+
+/** Validates through the model, then upserts by _id. Keeps createdAt stable on re-runs. */
+async function persist<T extends Record<string, unknown>>(model: AnyModel, data: T): Promise<T & { _id: mongoose.Types.ObjectId }> {
+  await model.init().catch((error: { code?: number; codeName?: string }) => {
+    // KI-001 (docs/milestones/known-issues.md): Payment declares the invoiceId index twice with
+    // different names. Mongo rejects the duplicate (IndexOptionsConflict, code 85); the app only
+    // logs it. Tolerate exactly that error so seeding a fresh DB works; anything else is fatal.
+    if (error?.code !== 85 && error?.codeName !== "IndexOptionsConflict") throw error;
+  });
+  const doc = new model(data);
+  await doc.validate();
+  const plain = doc.toObject({ depopulate: true, virtuals: false }) as Record<string, unknown>;
+  const now = new Date();
+  const { createdAt, _id: _ignoredId, ...rest } = plain;
+  void _ignoredId;
+  await model.collection.updateOne(
+    { _id: doc._id },
+    {
+      $set: { ...rest, updatedAt: (plain.updatedAt as Date | undefined) ?? now },
+      $setOnInsert: { createdAt: (createdAt as Date | undefined) ?? now },
+    },
+    { upsert: true }
+  );
+  return { ...(plain as T), _id: doc._id as mongoose.Types.ObjectId };
+}
+
+// ── Company & users ─────────────────────────────────────────────────────────
+
+export async function makeCompany(overrides: {
+  _id?: ObjectIdLike;
+  name?: string;
+  slug?: string;
+  status?: "active" | "suspended";
+  ownerUserId?: ObjectIdLike;
+  featureFlags?: Record<string, boolean>;
+} = {}) {
+  const name = overrides.name ?? faker.company.name();
+  const status = overrides.status ?? "active";
+  return persist(Company, {
+    _id: overrides._id ? toObjectId(overrides._id) : new mongoose.Types.ObjectId(),
+    name,
+    slug: overrides.slug ?? `${faker.helpers.slugify(name).toLowerCase()}-${faker.string.alphanumeric(6).toLowerCase()}`,
+    status,
+    suspendedAt: status === "suspended" ? new Date("2026-11-01T00:00:00.000Z") : null,
+    ownerUserId: overrides.ownerUserId ? toObjectId(overrides.ownerUserId) : new mongoose.Types.ObjectId(),
+    ...(overrides.featureFlags ? { featureFlags: overrides.featureFlags } : {}),
+  });
+}
+
+export async function setCompanyOwner(companyId: ObjectIdLike, ownerUserId: ObjectIdLike) {
+  await Company.updateOne({ _id: toObjectId(companyId) }, { $set: { ownerUserId: toObjectId(ownerUserId) } });
+}
+
+export async function makeUser(params: {
+  companyId: ObjectIdLike | null;
+  role: SeedRole | "super_admin";
+  email?: string;
+  name?: string;
+  password?: string;
+  _id?: ObjectIdLike;
+  locale?: "en" | "fr";
+  accountStatus?: "active" | "suspended";
+}) {
+  const name = params.name ?? faker.person.fullName();
+  return persist(User, {
+    _id: params._id ? toObjectId(params._id) : new mongoose.Types.ObjectId(),
+    name,
+    email: (params.email ?? faker.internet.email({ provider: "example.test" })).toLowerCase(),
+    password: await hashPassword(params.password ?? TEST_PASSWORD),
+    locale: params.locale ?? "en",
+    isOnboardingComplete: true,
+    isEmailVerified: true,
+    account_status: params.accountStatus ?? "active",
+    companyId: params.companyId ? toObjectId(params.companyId) : null,
+    role: params.role,
+    invitationStatus: "accepted",
+    failedLoginCount: 0,
+    lockedUntil: null,
+  });
+}
+
+export async function makeAdmin(params: { email: string; password?: string; name?: string; _id?: ObjectIdLike }) {
+  return persist(Admin, {
+    _id: params._id ? toObjectId(params._id) : new mongoose.Types.ObjectId(),
+    name: params.name ?? "Super Admin",
+    email: params.email.toLowerCase(),
+    password: await hashPassword(params.password ?? TEST_ADMIN_PASSWORD),
+  });
+}
+
+export async function makeCompanyProfile(params: {
+  ownerUserId: ObjectIdLike;
+  companyName: string;
+  ownerName?: string;
+  businessEmail?: string;
+  _id?: ObjectIdLike;
+}) {
+  return persist(CompanyProfile, {
+    _id: params._id ? toObjectId(params._id) : new mongoose.Types.ObjectId(),
+    user: toObjectId(params.ownerUserId),
+    companyName: params.companyName,
+    ownerName: params.ownerName ?? faker.person.fullName(),
+    phone: "+352 621 000 000",
+    businessEmail: (params.businessEmail ?? faker.internet.email({ provider: "company.test" })).toLowerCase(),
+    streetNumber: "12",
+    streetName: "Rue du Test",
+    postalCode: "L-1234",
+    city: "Luxembourg",
+    country: "Luxembourg",
+    vatNumber: "LU12345678",
+    iban: "LU280019400644750000",
+    bankName: "Banque Test",
+  });
+}
+
+// ── CRM records (legacy models are scoped by the creating user) ───────────────
+
+export async function makeClient(params: { userId: ObjectIdLike; _id?: ObjectIdLike; fullName?: string; email?: string }) {
+  const fullName = params.fullName ?? faker.company.name();
+  return persist(Client, {
+    _id: params._id ? toObjectId(params._id) : new mongoose.Types.ObjectId(),
+    user: toObjectId(params.userId),
+    clientType: "company",
+    fullName,
+    companyName: fullName,
+    email: (params.email ?? faker.internet.email({ provider: "client.test" })).toLowerCase(),
+    phone: faker.phone.number({ style: "international" }),
+    address: faker.location.streetAddress(),
+    addressDetails: {
+      streetNumber: faker.location.buildingNumber(),
+      streetName: faker.location.street(),
+      postalCode: faker.location.zipCode("L-####"),
+      city: faker.location.city(),
+      country: "Luxembourg",
+    },
+  });
+}
+
+export async function makeSupplier(params: { userId: ObjectIdLike; _id?: ObjectIdLike; fullName?: string }) {
+  return persist(Supplier, {
+    _id: params._id ? toObjectId(params._id) : new mongoose.Types.ObjectId(),
+    user: toObjectId(params.userId),
+    fullName: params.fullName ?? faker.company.name(),
+    contactName: faker.person.fullName(),
+    category: faker.helpers.arrayElement(["materials", "logistics", "services", "technology", "other"] as const),
+    email: faker.internet.email({ provider: "supplier.test" }).toLowerCase(),
+    city: faker.location.city(),
+    country: "Luxembourg",
+  });
+}
+
+export async function makeCatalogueItem(params: { userId: ObjectIdLike; _id?: ObjectIdLike; name?: string; priceExcludingTax?: number }) {
+  const priceExcludingTax = params.priceExcludingTax ?? faker.number.int({ min: 1000, max: 500000 });
+  const vatRate = 17;
+  return persist(CatalogueItem, {
+    _id: params._id ? toObjectId(params._id) : new mongoose.Types.ObjectId(),
+    user: toObjectId(params.userId),
+    name: params.name ?? faker.commerce.productName(),
+    priceExcludingTax,
+    priceIncludingTax: Math.round(priceExcludingTax * (1 + vatRate / 100)),
+    vatRate,
+    currency: "EUR",
+    type: faker.helpers.arrayElement(["product", "service"] as const),
+    description: faker.commerce.productDescription().slice(0, 900),
+  });
+}
+
+type ClientLike = { _id: mongoose.Types.ObjectId; fullName: string; email?: string | null; phone?: string | null; companyName?: string | null };
+
+function clientSnapshot(client: ClientLike) {
+  return {
+    fullName: client.fullName,
+    email: client.email ?? null,
+    phone: client.phone ?? null,
+    companyName: client.companyName ?? null,
+  };
+}
+
+function defaultLines(): QuoteLineComputationInput[] {
+  return [
+    { quantity: 2, unitPriceExcludingTax: 15000, vatRate: 17 },
+    { quantity: 1, unitPriceExcludingTax: 45000, vatRate: 17, discountPercentage: 10 },
+  ];
+}
+
+function buildLineItems(lines: QuoteLineComputationInput[]) {
+  const computed = lines.map((line) => computeQuoteLine(line));
+  return {
+    computed,
+    totals: computeQuoteTotalsFromComputedLines(computed),
+    lineItems: computed.map((line, index) => ({ ...line, name: `Prestation ${index + 1}` })),
+  };
+}
+
+export type QuoteStatus = "draft" | "sent" | "accepted" | "refused";
+
+export async function makeQuote(params: {
+  userId: ObjectIdLike;
+  client: ClientLike;
+  status?: QuoteStatus;
+  sequence: number;
+  year?: number;
+  _id?: ObjectIdLike;
+  lines?: QuoteLineComputationInput[];
+}) {
+  const year = params.year ?? 2026;
+  const status = params.status ?? "draft";
+  const { lineItems, totals } = buildLineItems(params.lines ?? defaultLines());
+  return persist(Quote, {
+    _id: params._id ? toObjectId(params._id) : new mongoose.Types.ObjectId(),
+    user: toObjectId(params.userId),
+    quoteNumber: `DEV-${year}-${String(params.sequence).padStart(3, "0")}`,
+    quoteNumberYear: year,
+    quoteNumberSequence: params.sequence,
+    date: new Date(`${year}-11-${String(Math.min(28, params.sequence + 1)).padStart(2, "0")}T09:00:00.000Z`),
+    status,
+    signedStatus: status === "accepted" ? "signed" : "not_signed",
+    clientId: params.client._id,
+    clientSnapshot: clientSnapshot(params.client),
+    lineItems,
+    totalExcludingTax: totals.totalExcludingTax,
+    totalExcludingTaxBeforeDiscount: totals.totalExcludingTaxBeforeDiscount,
+    totalDiscountExcludingTax: totals.totalDiscountExcludingTax,
+    totalVat: totals.totalVat,
+    totalIncludingTax: totals.totalIncludingTax,
+    ownerHasUnread: false,
+  });
+}
+
+/** "issued" = sent and unpaid; partial_paid and paid also create matching manual Payment records. */
+export type InvoiceSeedStatus = "issued" | "partial_paid" | "paid";
+
+export async function makeInvoice(params: {
+  userId: ObjectIdLike;
+  client: ClientLike;
+  status?: InvoiceSeedStatus;
+  sequence: number;
+  year?: number;
+  _id?: ObjectIdLike;
+  lines?: QuoteLineComputationInput[];
+}) {
+  const year = params.year ?? 2026;
+  const status = params.status ?? "issued";
+  const { lineItems, totals } = buildLineItems(params.lines ?? defaultLines());
+  const invoiceId = params._id ? toObjectId(params._id) : new mongoose.Types.ObjectId();
+  const date = new Date(`${year}-11-${String(Math.min(28, params.sequence + 1)).padStart(2, "0")}T09:00:00.000Z`);
+  const invoice = await persist(Invoice, {
+    _id: invoiceId,
+    invoiceNumber: `FAC-${year}-${String(params.sequence).padStart(3, "0")}`,
+    date,
+    dueDate: new Date(date.getTime() + 30 * 24 * 60 * 60 * 1000),
+    sentAt: date,
+    status: status === "issued" ? "unpaid" : status,
+    clientId: params.client._id,
+    clientSnapshot: clientSnapshot(params.client),
+    lineItems: lineItems.map((line) => ({ ...line, lineType: "custom" })),
+    totalExcludingTax: totals.totalExcludingTax,
+    totalVat: totals.totalVat,
+    totalIncludingTax: totals.totalIncludingTax,
+    userId: toObjectId(params.userId),
+    ownerHasUnread: false,
+  });
+
+  if (status !== "issued") {
+    const amount = status === "paid" ? totals.totalIncludingTax : Math.round(totals.totalIncludingTax / 2);
+    await persist(Payment, {
+      _id: seedObjectId(`payment:${String(invoiceId)}`),
+      userId: toObjectId(params.userId),
+      invoiceId,
+      stripePaymentId: `manual_${String(invoiceId)}`,
+      amount,
+      currency: "eur",
+      type: status === "paid" ? "full" : "deposit",
+      status: "succeeded",
+      method: "bank_transfer",
+      source: "manual",
+      paidAt: date,
+    });
+  }
+
+  return invoice;
+}
+
+export async function makeExpense(params: { companyId: ObjectIdLike; userId: ObjectIdLike; _id?: ObjectIdLike; amountExclVatCents?: number; notes?: string }) {
+  const amountExclVatCents = params.amountExclVatCents ?? faker.number.int({ min: 1000, max: 200000 });
+  const vatRate = 17;
+  const vatAmountCents = Math.round(amountExclVatCents * (vatRate / 100));
+  return persist(Expense, {
+    _id: params._id ? toObjectId(params._id) : new mongoose.Types.ObjectId(),
+    companyId: toObjectId(params.companyId),
+    status: "active",
+    paymentStatus: "unpaid",
+    amountExclVatCents,
+    vatRate,
+    vatAmountCents,
+    amountInclVatCents: amountExclVatCents + vatAmountCents,
+    expenseDate: new Date("2026-11-15T00:00:00.000Z"),
+    notes: params.notes ?? faker.commerce.productName(),
+    createdBy: toObjectId(params.userId),
+    updatedBy: toObjectId(params.userId),
+  });
+}
+
+export async function makeTicket(params: {
+  companyId: ObjectIdLike;
+  createdBy: ObjectIdLike;
+  assignedTo?: ObjectIdLike[];
+  _id?: ObjectIdLike;
+  title?: string;
+}) {
+  return persist(Ticket, {
+    _id: params._id ? toObjectId(params._id) : new mongoose.Types.ObjectId(),
+    companyId: toObjectId(params.companyId),
+    title: params.title ?? faker.lorem.sentence({ min: 3, max: 6 }),
+    type: "document",
+    status: "open",
+    createdBy: toObjectId(params.createdBy),
+    assignedTo: (params.assignedTo ?? []).map(toObjectId),
+    unreadBy: [],
+  });
+}

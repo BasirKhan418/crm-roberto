@@ -1,7 +1,12 @@
 import { defineConfig, devices } from "@playwright/test";
 
-const PORT = 3100;
-const baseURL = `http://localhost:${PORT}`;
+import { TEST_BASE_URL, TEST_JWT_SECRET, TEST_PASSWORD_PEPPER } from "./tests/setup/test-env";
+
+// Test workers mint cookies with the same secret as the test server (tests/setup/auth.ts).
+process.env.JWT_SECRET = TEST_JWT_SECRET;
+process.env.PASSWORD_PEPPER = TEST_PASSWORD_PEPPER;
+
+const baseURL = TEST_BASE_URL;
 
 /**
  * The web server is started through tests/setup/test-server.ts, which:

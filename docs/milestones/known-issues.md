@@ -1,0 +1,5 @@
+# Known Issues (found by the test harness, not fixed in the milestone that found them)
+
+| ID | Found in | Area | Description | Steps to reproduce | Test impact | Status |
+|---|---|---|---|---|---|---|
+| KI-001 | M00/B3 | `db/models/Payment.ts` | `invoiceId` is indexed twice: `index: true` on the field (auto-named `invoiceId_1`) and `PaymentSchema.index({ invoiceId: 1 }, { name: "payment_invoice_lookup" })`. On a fresh database Mongoose's index build fails with `IndexOptionsConflict` ("Index already exists with a different name"), so the remaining Payment indexes declared after it (including the unique `stripePaymentId` index) may not be created. The app does not crash (Mongoose only emits the error). | Start an empty MongoDB, `await Payment.init()` → `MongoServerError: Index already exists with a different name: invoiceId_1`. | `tests/setup/factories.ts` tolerates exactly this error code (85). No test is marked fixme. | Open, suggest fixing in M01 (drop `index: true` on `invoiceId`, verify `unique_stripe_payment_id` exists in production). |

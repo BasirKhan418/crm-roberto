@@ -1,0 +1,277 @@
+/**
+ * Deterministic test seed (01-TESTING-STRATEGY.md §5). NEVER run against a real database.
+ *
+ *   MONGO_URI=mongodb://127.0.0.1:27017/roby-test npx tsx scripts/seed-test.ts
+ *
+ * - Refuses to run unless MONGO_URI points to localhost/127.0.0.1 or contains "memory".
+ * - Idempotent: every record has a deterministic _id and is upserted, so running it twice
+ *   leaves the same counts. It never deletes anything.
+ * - Writes tests/.seed-ids.json (SEED_IDS) for tests.
+ */
+import { promises as fs } from "fs";
+import path from "path";
+
+import { faker } from "@faker-js/faker";
+import mongoose from "mongoose";
+
+import ConnectDb from "@/db/connectDb";
+import {
+  makeAdmin,
+  makeCatalogueItem,
+  makeClient,
+  makeCompany,
+  makeCompanyProfile,
+  makeExpense,
+  makeInvoice,
+  makeQuote,
+  makeSupplier,
+  makeTicket,
+  makeUser,
+  SEED_ROLES,
+  seedObjectId,
+  TEST_ADMIN_PASSWORD,
+  TEST_PASSWORD,
+  type InvoiceSeedStatus,
+  type QuoteStatus,
+  type SeedRole,
+} from "@/tests/setup/factories";
+
+export const SEED_FAKER_SEED = 20261130;
+export const SEED_IDS_PATH = path.join(process.cwd(), "tests", ".seed-ids.json");
+
+type SeedUser = { id: string; email: string; name: string; role: SeedRole };
+export type SeedCompany = {
+  id: string;
+  key: "alpha" | "beta" | "gamma";
+  name: string;
+  status: "active" | "suspended";
+  ownerUserId: string;
+  users: Partial<Record<SeedRole, SeedUser>>;
+  clients: string[];
+  suppliers: string[];
+  catalogueItems: string[];
+  quotes: Record<QuoteStatus, string>;
+  invoices: Record<InvoiceSeedStatus, string>;
+  expenses: string[];
+  tickets: string[];
+};
+export type SeedIds = {
+  password: string;
+  admin: { id: string; email: string; password: string };
+  companies: { alpha: SeedCompany; beta: SeedCompany; gamma: SeedCompany };
+};
+
+export function assertSafeSeedUri(uri: string | undefined): string {
+  if (!uri) {
+    throw new Error("MONGO_URI is not set");
+  }
+  let host = "";
+  try {
+    host = new URL(uri.replace(/^mongodb(\+srv)?:\/\//, "http://")).hostname;
+  } catch {
+    host = "";
+  }
+  const isLocal = host === "localhost" || host === "127.0.0.1" || uri.includes("memory");
+  if (!isLocal || uri.startsWith("mongodb+srv://")) {
+    throw new Error(`Refusing to seed a non-local database (host: ${host || "unknown"})`);
+  }
+  return uri;
+}
+
+const COMPANY_DEFS = [
+  { key: "alpha", name: "Alpha Bâtiment", slug: "alpha-batiment", status: "active", domain: "alpha.test", full: true },
+  { key: "beta", name: "Beta Services", slug: "beta-services", status: "active", domain: "beta.test", full: true },
+  { key: "gamma", name: "Gamma", slug: "gamma", status: "suspended", domain: "gamma.test", full: false },
+] as const;
+
+const ROLE_LABELS: Record<SeedRole, string> = {
+  administrator: "Administrator",
+  manager: "Manager",
+  standard_user: "Standard User",
+  secretary: "Secretary",
+  technician: "Technician",
+  read_only: "Read Only",
+  external_accountant: "External Accountant",
+};
+
+async function seedCompany(def: (typeof COMPANY_DEFS)[number]): Promise<SeedCompany> {
+  const companyId = seedObjectId(`company:${def.key}`);
+  const ownerId = seedObjectId(`user:${def.key}:administrator`);
+
+  // NOTE: the seed contract says Alpha has feature "construction" on. That feature key does not
+  // exist yet (introduced with M03/M05/M09); it is added to the seed when the key is created.
+  await makeCompany({ _id: companyId, name: def.name, slug: def.slug, status: def.status, ownerUserId: ownerId });
+
+  const roles: SeedRole[] = def.full ? SEED_ROLES : ["administrator"];
+  const users: SeedCompany["users"] = {};
+  for (const role of roles) {
+    const email = `${role}@${def.domain}`;
+    const name = `${def.name} ${ROLE_LABELS[role]}`;
+    const user = await makeUser({
+      _id: seedObjectId(`user:${def.key}:${role}`),
+      companyId,
+      role,
+      email,
+      name,
+      password: TEST_PASSWORD,
+      locale: "en",
+    });
+    users[role] = { id: String(user._id), email, name, role };
+  }
+
+  await makeCompanyProfile({
+    _id: seedObjectId(`cprofile:${def.key}`),
+    ownerUserId: ownerId,
+    companyName: def.name,
+    ownerName: users.administrator?.name,
+    businessEmail: `contact@${def.domain}`,
+  });
+
+  const result: SeedCompany = {
+    id: String(companyId),
+    key: def.key,
+    name: def.name,
+    status: def.status,
+    ownerUserId: String(ownerId),
+    users,
+    clients: [],
+    suppliers: [],
+    catalogueItems: [],
+    quotes: {} as SeedCompany["quotes"],
+    invoices: {} as SeedCompany["invoices"],
+    expenses: [],
+    tickets: [],
+  };
+
+  if (!def.full) {
+    return result;
+  }
+
+  const clients = [];
+  for (let i = 1; i <= 5; i += 1) {
+    const client = await makeClient({
+      _id: seedObjectId(`client:${def.key}:${i}`),
+      userId: ownerId,
+      fullName: `${def.name} Client ${i}`,
+      email: `client${i}@${def.key}-clients.test`,
+    });
+    clients.push(client);
+    result.clients.push(String(client._id));
+  }
+
+  for (let i = 1; i <= 3; i += 1) {
+    const supplier = await makeSupplier({ _id: seedObjectId(`supplier:${def.key}:${i}`), userId: ownerId, fullName: `${def.name} Supplier ${i}` });
+    result.suppliers.push(String(supplier._id));
+  }
+
+  for (let i = 1; i <= 10; i += 1) {
+    const item = await makeCatalogueItem({
+      _id: seedObjectId(`catalogue:${def.key}:${i}`),
+      userId: ownerId,
+      name: `${def.name} Item ${i}`,
+      priceExcludingTax: i * 1000,
+    });
+    result.catalogueItems.push(String(item._id));
+  }
+
+  const quoteStatuses: QuoteStatus[] = ["draft", "sent", "accepted", "refused"];
+  for (const [index, status] of quoteStatuses.entries()) {
+    const quote = await makeQuote({
+      _id: seedObjectId(`quote:${def.key}:${status}`),
+      userId: ownerId,
+      client: clients[index % clients.length],
+      status,
+      sequence: index + 1,
+    });
+    result.quotes[status] = String(quote._id);
+  }
+
+  const invoiceStatuses: InvoiceSeedStatus[] = ["issued", "partial_paid", "paid"];
+  for (const [index, status] of invoiceStatuses.entries()) {
+    const invoice = await makeInvoice({
+      _id: seedObjectId(`invoice:${def.key}:${status}`),
+      userId: ownerId,
+      client: clients[index % clients.length],
+      status,
+      sequence: index + 1,
+    });
+    result.invoices[status] = String(invoice._id);
+  }
+
+  for (let i = 1; i <= 2; i += 1) {
+    const expense = await makeExpense({
+      _id: seedObjectId(`expense:${def.key}:${i}`),
+      companyId,
+      userId: ownerId,
+      amountExclVatCents: i * 10000,
+      notes: `${def.name} Expense ${i}`,
+    });
+    result.expenses.push(String(expense._id));
+  }
+
+  const assignees = [users.manager?.id, users.standard_user?.id];
+  for (let i = 1; i <= 2; i += 1) {
+    const ticket = await makeTicket({
+      _id: seedObjectId(`ticket:${def.key}:${i}`),
+      companyId,
+      createdBy: ownerId,
+      assignedTo: assignees[i - 1] ? [assignees[i - 1] as string] : [],
+      title: `${def.name} Ticket ${i}`,
+    });
+    result.tickets.push(String(ticket._id));
+  }
+
+  return result;
+}
+
+export async function runSeed(options: { writeIdsFile?: boolean } = {}): Promise<SeedIds> {
+  assertSafeSeedUri(process.env.MONGO_URI);
+  faker.seed(SEED_FAKER_SEED);
+  await ConnectDb();
+
+  const admin = await makeAdmin({ _id: seedObjectId("admin:super"), email: "admin@roby.test", password: TEST_ADMIN_PASSWORD, name: "Roby Super Admin" });
+
+  const companies = {} as SeedIds["companies"];
+  for (const def of COMPANY_DEFS) {
+    companies[def.key] = await seedCompany(def);
+  }
+
+  const seedIds: SeedIds = {
+    password: TEST_PASSWORD,
+    admin: { id: String(admin._id), email: "admin@roby.test", password: TEST_ADMIN_PASSWORD },
+    companies,
+  };
+
+  if (options.writeIdsFile !== false) {
+    await fs.mkdir(path.dirname(SEED_IDS_PATH), { recursive: true });
+    await fs.writeFile(SEED_IDS_PATH, `${JSON.stringify(seedIds, null, 2)}\n`);
+  }
+
+  return seedIds;
+}
+
+async function main() {
+  try {
+    const host = (() => {
+      try {
+        return new URL((process.env.MONGO_URI || "").replace(/^mongodb(\+srv)?:\/\//, "http://")).host;
+      } catch {
+        return "unknown";
+      }
+    })();
+    console.log(`[seed-test] target ${host}`);
+    await runSeed();
+    console.log(`[seed-test] done → ${path.relative(process.cwd(), SEED_IDS_PATH)}`);
+    await mongoose.disconnect();
+    process.exit(0);
+  } catch (error) {
+    console.error("[seed-test] failed:", error instanceof Error ? error.message : error);
+    await mongoose.disconnect().catch(() => undefined);
+    process.exit(1);
+  }
+}
+
+const invokedDirectly = process.argv[1] && /seed-test\.ts$/.test(process.argv[1]);
+if (invokedDirectly) {
+  void main();
+}
