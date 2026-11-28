@@ -10,3 +10,4 @@
 | M00 | B6 | ✅ | b3cc9ce | perf baseline (report-only): 6/7 PASS, dashboard/financial p95 761ms > 300 (KI-002) | 2026-11-29 |
 | M00 | B7 | ✅ | 52e808c | ci.yml parses (3 jobs); not executed (no remote run in this session) | 2026-11-29 |
 | M00 | Gate | ✅ | – | lint ok, tsc ok, build ok; unit 41 passed; int 6 passed; security 188 passed; e2e 50 passed / 4 skipped (3 desktop/mobile projects); __test__ routes 404 on prod start | 2026-11-29 |
+| M00 | Handoff | ✅ | – | HANDOFF-M00.md written; README §5 updated; tag m00-done | 2026-11-29 |

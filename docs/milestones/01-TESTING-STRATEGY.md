@@ -62,7 +62,9 @@ scripts/seed-test.ts         # deterministic seed for E2E/API (2 companies × al
 "seed:test": "tsx scripts/seed-test.ts"
 ```
 
-Playwright `webServer`: starts a dedicated in-memory Mongo (global setup writes `MONGO_URI` to `.env.test.local`), runs `npm run seed:test`, then `next build && next start -p 3100` (CI) or `next dev -p 3100` (local, `PW_DEV=1`). Tests **never** touch a real database. External services are mocked: SMTP → capture to an in-memory/outbox collection (`EMAIL_TRANSPORT=memory`); S3 → local filesystem adapter when `STORAGE_DRIVER=local`; OpenAI → fixture responder when `AI_MOCK=1`; Stripe → `stripe-mock`-style fixtures + signed webhooks. M00 adds these switches behind env vars **without changing production behaviour**.
+Playwright `webServer`: starts a dedicated in-memory Mongo (global setup writes `MONGO_URI` to `.env.test.local`), runs `npm run seed:test`, then `next build && next start -p 3100` (CI) or `next dev -p 3100` (local, `PW_DEV=1`).
+
+> **As built in M00:** Playwright starts `webServer` *before* `globalSetup`, so the web server command is `npx tsx tests/setup/test-server.ts`, which starts the in-memory MongoDB, writes `.env.test.local`, runs the seed in-process (plus `tests/perf/seed-perf.ts` when `PERF_SEED=1`) and then starts Next with the full test env from `tests/setup/test-env.ts` (every variable explicitly overridden so nothing from `.env.local` leaks in). `globalSetup` only verifies the server is the test server and logs each role in. Vitest is pinned to v4 (v5 requires `@types/node` ≥ 22; the project uses 20). Tests **never** touch a real database. External services are mocked: SMTP → capture to an in-memory/outbox collection (`EMAIL_TRANSPORT=memory`); S3 → local filesystem adapter when `STORAGE_DRIVER=local`; OpenAI → fixture responder when `AI_MOCK=1`; Stripe → `stripe-mock`-style fixtures + signed webhooks. M00 adds these switches behind env vars **without changing production behaviour**.
 
 ## 4. Test layers & what each milestone must add
 

@@ -18,6 +18,8 @@
 
 ## 2. Current reality (verified in code)
 
+> **From M00:** see `docs/milestones/known-issues.md` **KI-001**: `Payment` declares the `invoiceId` index twice (field `index: true` + named `payment_invoice_lookup`), so on a fresh DB the later Payment indexes (incl. unique `stripePaymentId`) may not be created. Since M01 touches `Payment.ts` (adds `companyId`), fix it here: drop the field-level `index: true`, add a migration/verify step that the unique index exists, then remove the tolerance in `tests/setup/factories.ts` `persist()`.
+
 - New-style models already have `companyId`: Expense, ExpenseAttachment, ExpenseCategory, ExpensePaymentLine, Ticket, TicketAttachment, TicketMessage, RoleMatrix, AuditLog, ConnectionLog, User.
 - **Legacy models have NO `companyId`** and are owned by a user field:
 
