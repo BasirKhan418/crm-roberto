@@ -1,0 +1,14 @@
+{
+  "supplierName": "Fournitures Test SARL",
+  "supplierRef": "FT-2026-001",
+  "categoryName": "Office supplies",
+  "notes": null,
+  "amountInclVat": 117,
+  "amountExclVat": 100,
+  "vatAmount": 17,
+  "vatRate": 17,
+  "expenseDate": "2026-11-30",
+  "dueDate": null,
+  "expenseType": "supplier_expense",
+  "confidence": 0.9
+}
