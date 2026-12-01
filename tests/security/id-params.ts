@@ -19,6 +19,7 @@ export const ID_PARAMS: Record<string, Record<string, Picker>> = {
   "/api/clients/[id]/interactions": { id: (c) => c.clients[0] },
   "/api/clients/[id]/interactions/[interactionId]": { id: (c) => c.clients[0], interactionId: (c) => c.records.interaction },
   "/api/clients/[id]/notes": { id: (c) => c.clients[0] },
+  "/api/clients/[id]/projects": { id: (c) => c.clients[2] },
   "/api/custom-fields/[id]": { id: (c) => c.customFields.siteCode },
   "/api/custom-fields/[id]/archive": { id: (c) => c.customFields.siteCode },
   "/api/custom-fields/[id]/restore": { id: (c) => c.customFields.siteCode },

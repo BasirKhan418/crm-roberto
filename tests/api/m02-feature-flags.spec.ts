@@ -116,6 +116,9 @@ const BUSINESS_CENTER_CALLS: Array<[method: "GET" | "POST" | "PATCH" | "DELETE",
   ["GET", `/api/projects/${beta.projects.inProgress}/profitability`],
   ["GET", "/api/profitability?groupBy=client"],
   ["PATCH", `/api/settings/users/${beta.users.technician!.id}/cost-rate`],
+  ["GET", "/api/dashboard/today-tasks"],
+  ["GET", "/api/dashboard/upcoming"],
+  ["GET", `/api/clients/${beta.clients[2]}/projects`],
 ];
 
 test.describe("businessCenter feature off", () => {
@@ -133,6 +136,14 @@ test.describe("businessCenter feature off", () => {
       expect((await response.json()).message).toBe("Feature disabled");
     });
   }
+
+  test("GET /api/sidebar lists no Business Center entry", async ({ request }) => {
+    for (const role of ["administrator", "technician"] as const) {
+      const response = await send(request, "GET", "/api/sidebar", as(beta, role));
+      expect(response.status()).toBe(200);
+      expect(await response.json()).toEqual({ success: true, items: [] });
+    }
+  });
 
   test("project workflow transition/history → 403 Feature disabled (workflows stay on)", async ({ request }) => {
     const transition = await send(request, "POST", "/api/workflows/transition", as(beta), { entity: "project", recordId: beta.projects.draft, to: "x" });

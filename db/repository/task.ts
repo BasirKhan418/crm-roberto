@@ -930,3 +930,30 @@ export async function getTaskSupervision(params: { companyId: IdLike; from?: Dat
 export async function countOpenProjectTasks(companyId: ObjectIdT, projectId: ObjectIdT): Promise<number> {
   return Task.countDocuments({ companyId, projectId, deletedAt: null, status: { $in: OPEN } });
 }
+
+/**
+ * M03/B7: the caller's open tasks due today or overdue (Europe/Luxembourg day), oldest due date first.
+ * Tasks assigned to the caller are always visible to them (D16), so no extra visibility filter is needed.
+ */
+export async function listMyDueTasks(params: { companyId: IdLike; userId: string; limit?: number; now?: Date }): Promise<{ items: TaskView[]; total: number }> {
+  await ConnectDb();
+  const companyId = oid(params.companyId);
+  const now = params.now ?? new Date();
+  const { end } = dayBounds(now);
+  const filter = { companyId, assigneeId: oid(params.userId), status: { $in: OPEN }, dueDate: { $lt: end }, deletedAt: null };
+  const [rows, total] = await Promise.all([
+    Task.find(filter).sort({ dueDate: 1, _id: 1 }).limit(params.limit ?? 10).lean<TaskRow[]>(),
+    Task.countDocuments(filter),
+  ]);
+  return { items: await enrich(companyId, rows, now), total };
+}
+
+/** M03/B7: sidebar badge of the caller: open tasks assigned to them, and how many of those are overdue. */
+export async function countMyOpenTasks(params: { companyId: IdLike; userId: string; now?: Date }): Promise<{ open: number; overdue: number }> {
+  await ConnectDb();
+  const companyId = oid(params.companyId);
+  const { start } = dayBounds(params.now ?? new Date());
+  const base = { companyId, assigneeId: oid(params.userId), status: { $in: OPEN }, deletedAt: null };
+  const [open, overdue] = await Promise.all([Task.countDocuments(base), Task.countDocuments({ ...base, dueDate: { $lt: start } })]);
+  return { open, overdue };
+}

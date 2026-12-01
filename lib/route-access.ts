@@ -15,6 +15,19 @@ function isFeatureEnabled(
   return featureFlags?.[feature] !== false;
 }
 
+/** M03/B7: Business Center page prefix → the module whose `view` opens it (/profitability needs projectFinancials). */
+const BUSINESS_CENTER_PATHS = [
+  ["/projects", "projects"],
+  ["/tasks", "tasks"],
+  ["/calendar", "calendar"],
+  ["/documents", "documents"],
+  ["/profitability", "projectFinancials"],
+] as const;
+
+export function businessCenterModuleForPath(pathname: string) {
+  return BUSINESS_CENTER_PATHS.find(([prefix]) => matchesRoutePrefix(pathname, prefix))?.[1] ?? null;
+}
+
 export function canAccessCrmPath(
   pathname: string,
   role: string | null | undefined,
@@ -72,6 +85,12 @@ export function canAccessCrmPath(
     matchesRoutePrefix(pathname, "/settings/stripe")
   ) {
     return hasModuleActionAccess({ role, modulePermissions, moduleKey: "settings", action: "view" });
+  }
+
+  // M03/B7: Business Center pages (feature businessCenter AND view on their module).
+  const businessCenterModule = businessCenterModuleForPath(pathname);
+  if (businessCenterModule) {
+    return isFeatureEnabled(featureFlags, "businessCenter") && hasModuleActionAccess({ role, modulePermissions, moduleKey: businessCenterModule, action: "view" });
   }
 
   if (matchesRoutePrefix(pathname, "/clients")) {
