@@ -75,6 +75,17 @@ const BUSINESS_CENTER_CALLS: Array<[method: "GET" | "POST" | "PATCH" | "DELETE",
   ["GET", `/api/projects/${beta.projects.inProgress}/summary`],
   ["POST", `/api/projects/${beta.projects.inProgress}/links`],
   ["DELETE", `/api/projects/${beta.projects.inProgress}/links`],
+  ["GET", "/api/tasks"],
+  ["POST", "/api/tasks"],
+  ["GET", "/api/tasks/supervision"],
+  ["GET", `/api/tasks/${beta.tasks.overdue}`],
+  ["PATCH", `/api/tasks/${beta.tasks.overdue}`],
+  ["DELETE", `/api/tasks/${beta.tasks.overdue}`],
+  ["POST", `/api/tasks/${beta.tasks.overdue}/status`],
+  ["POST", `/api/tasks/${beta.tasks.overdue}/delegate`],
+  ["POST", `/api/tasks/${beta.tasks.overdue}/comments`],
+  ["PATCH", `/api/tasks/${beta.tasks.overdue}/comments/${beta.tasks.comment}`],
+  ["DELETE", `/api/tasks/${beta.tasks.overdue}/comments/${beta.tasks.comment}`],
 ];
 
 test.describe("businessCenter feature off", () => {
@@ -97,6 +108,13 @@ test.describe("businessCenter feature off", () => {
     const transition = await send(request, "POST", "/api/workflows/transition", as(beta), { entity: "project", recordId: beta.projects.draft, to: "x" });
     expect(transition.status()).toBe(403);
     const history = await send(request, "GET", `/api/workflows/history?entity=project&recordId=${beta.projects.draft}`, as(beta));
+    expect(history.status()).toBe(403);
+  });
+
+  test("task workflow transition/history → 403 Feature disabled (M03/B2)", async ({ request }) => {
+    const transition = await send(request, "POST", "/api/workflows/transition", as(beta), { entity: "task", recordId: beta.tasks.overdue, to: "x" });
+    expect(transition.status()).toBe(403);
+    const history = await send(request, "GET", `/api/workflows/history?entity=task&recordId=${beta.tasks.overdue}`, as(beta));
     expect(history.status()).toBe(403);
   });
 });

@@ -15,6 +15,7 @@ import { faker } from "@faker-js/faker";
 import mongoose from "mongoose";
 
 import ConnectDb from "@/db/connectDb";
+import { dayStartOffset } from "@/lib/tasks/dates";
 import { ensureSequenceAtLeast } from "@/db/repository/counter";
 import { ensureDefaultExpenseCategories } from "@/db/repository/expenseCategory";
 import {
@@ -35,6 +36,7 @@ import {
   makeProject,
   makeQuote,
   makeSupplier,
+  makeTask,
   makeTicket,
   makeTicketAttachment,
   makeUser,
@@ -87,6 +89,13 @@ export type SeedCompany = {
    * draft: client 4, no team. completed: client 2, supervisor manager. Empty for Gamma.
    */
   projects: { draft: string; inProgress: string; completed: string };
+  /**
+   * M03/B2: tasks, dates relative to the seed time (Europe/Luxembourg days, 12:00 UTC). overdue: due 2 days ago,
+   * technician, in-progress project, high, one manager comment (`comment`). dueToday: technician, in_progress,
+   * same project. done: standard user, completed yesterday. upcoming: manager, due in 7 days, related to client 1.
+   * Empty for Gamma.
+   */
+  tasks: { overdue: string; dueToday: string; done: string; upcoming: string; comment: string };
 };
 export type SeedIds = {
   password: string;
@@ -197,6 +206,7 @@ async function seedCompany(def: (typeof COMPANY_DEFS)[number]): Promise<SeedComp
     customFields: { siteCode: "", segment: "", surface: "" },
     workflows: { quote: "", supplier: "" },
     projects: { draft: "", inProgress: "", completed: "" },
+    tasks: { overdue: "", dueToday: "", done: "", upcoming: "", comment: "" },
   };
 
   if (!def.full) {
@@ -439,6 +449,64 @@ async function seedCompany(def: (typeof COMPANY_DEFS)[number]): Promise<SeedComp
   await mongoose.model("Invoice").updateOne({ _id: result.invoices.paid }, { $set: { projectId: inProgress._id } });
   await mongoose.model("Expense").updateOne({ _id: result.expenses[0] }, { $set: { projectId: String(inProgress._id) } });
   result.projects = { draft: String(draftProject._id), inProgress: String(inProgress._id), completed: String(completedProject._id) };
+
+  // M03/B2: four tasks (overdue / due today / done / upcoming), dates relative to now so "overdue" stays true.
+  const now = new Date();
+  const noonOf = (days: number) => new Date(dayStartOffset(now, days).getTime() + 12 * 60 * 60 * 1000);
+  const commentId = seedObjectId(`task-comment:${def.key}:overdue`);
+  const overdueTask = await makeTask({
+    _id: seedObjectId(`task:${def.key}:overdue`),
+    companyId,
+    createdBy: users.manager?.id ?? ownerId,
+    title: "Order site materials",
+    status: "todo",
+    priority: "high",
+    assigneeId: users.technician?.id ?? null,
+    projectId: inProgress._id,
+    dueDate: noonOf(-2),
+    comments: [{ _id: commentId, authorId: users.manager?.id ?? ownerId, body: "Please confirm the delivery date.", createdAt: noonOf(-3) }],
+  });
+  const dueTodayTask = await makeTask({
+    _id: seedObjectId(`task:${def.key}:due_today`),
+    companyId,
+    createdBy: ownerId,
+    title: "Check scaffolding",
+    status: "in_progress",
+    assigneeId: users.technician?.id ?? null,
+    projectId: inProgress._id,
+    dueDate: noonOf(0),
+    checklist: [{ label: "Anchors", done: true }, { label: "Guard rails" }],
+  });
+  const doneTask = await makeTask({
+    _id: seedObjectId(`task:${def.key}:done`),
+    companyId,
+    createdBy: users.manager?.id ?? ownerId,
+    title: "Send site photos",
+    status: "done",
+    assigneeId: users.standard_user?.id ?? null,
+    projectId: inProgress._id,
+    dueDate: noonOf(-1),
+    completedAt: noonOf(-1),
+  });
+  const upcomingTask = await makeTask({
+    _id: seedObjectId(`task:${def.key}:upcoming`),
+    companyId,
+    createdBy: ownerId,
+    title: "Call client about the schedule",
+    status: "todo",
+    priority: "normal",
+    assigneeId: users.manager?.id ?? null,
+    relatedType: "client",
+    relatedId: result.clients[0],
+    dueDate: noonOf(7),
+  });
+  result.tasks = {
+    overdue: String(overdueTask._id),
+    dueToday: String(dueTodayTask._id),
+    done: String(doneTask._id),
+    upcoming: String(upcomingTask._id),
+    comment: String(commentId),
+  };
 
   return result;
 }

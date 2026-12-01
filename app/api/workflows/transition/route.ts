@@ -8,6 +8,8 @@ import { internalError, readJson, repositoryFailure } from "@/lib/custom-fields/
 import { createI18nKey } from "@/lib/i18n/messages";
 import { isRoleMatrixModule } from "@/lib/route-access-fallback";
 import { WORKFLOW_ENTITIES, WORKFLOW_ENTITY_MODULE } from "@/lib/workflows/constants";
+// M03-D2: registers the Task module for the create_task automation (side effect).
+import "@/lib/tasks/register-workflow-task-creator";
 import { getClientIp } from "@/utils/api/request";
 import { buildValidationError } from "@/utils/api/validation";
 import { transitionRecordSchema } from "@/validators/workflow.schema";

@@ -114,11 +114,17 @@ function buildActivityPath(item: ActivityItem): string | null {
     return '/notes';
   }
 
+  // M03/B2: tasks open in the /tasks page (detail sheet selected by ?task=<id>).
+  if (item.entityType === 'task') {
+    return item.entityId ? `/tasks?task=${encodeURIComponent(item.entityId)}` : '/tasks';
+  }
+
   const basePathByEntity: Record<string, string> = {
     quote: 'quotes',
     invoice: 'invoices',
     client: 'clients',
     supplier: 'suppliers',
+    project: 'projects',
   };
 
   const basePath = basePathByEntity[item.entityType];

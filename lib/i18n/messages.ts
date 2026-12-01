@@ -236,6 +236,14 @@ const messages = {
         ticket_resolved: 'Resolved',
       },
       headlines: {
+        // M03: Business Center bell entries.
+        project_assigned: 'Added to a project',
+        task_assigned: 'Task assigned to you',
+        task_delegated: 'Task delegated to you',
+        task_comment: 'New comment on a task',
+        task_due_soon: 'Task due soon',
+        task_overdue: 'Task overdue',
+        calendar_reminder: 'Calendar reminder',
         client_created: 'Client added',
         client_updated: 'Client updated',
         client_deleted: 'Client removed',
@@ -1009,6 +1017,14 @@ const messages = {
         ticket_resolved: 'Résolu',
       },
       headlines: {
+        // M03 : entrées Business Center de la cloche.
+        project_assigned: 'Ajouté(e) à un projet',
+        task_assigned: 'Tâche qui vous est assignée',
+        task_delegated: 'Tâche qui vous est déléguée',
+        task_comment: 'Nouveau commentaire sur une tâche',
+        task_due_soon: 'Tâche bientôt à échéance',
+        task_overdue: 'Tâche en retard',
+        calendar_reminder: 'Rappel d’agenda',
         client_created: 'Client ajouté',
         client_updated: 'Client mis à jour',
         client_deleted: 'Client supprimé',

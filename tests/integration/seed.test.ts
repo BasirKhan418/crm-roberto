@@ -15,10 +15,12 @@ import Payment from "@/db/models/Payment";
 import Project from "@/db/models/Project";
 import Quote from "@/db/models/Quote";
 import Supplier from "@/db/models/Supplier";
+import Task from "@/db/models/Task";
 import Ticket from "@/db/models/Ticket";
 import TicketAttachment from "@/db/models/TicketAttachment";
 import User from "@/db/models/User";
 import WorkflowDefinition from "@/db/models/WorkflowDefinition";
+import { dayBounds } from "@/lib/tasks/dates";
 import { assertSafeSeedUri, runSeed, type SeedIds } from "@/scripts/seed-test";
 import { SEED_ROLES } from "@/tests/setup/factories";
 import { clearDb, startMongo, stopMongo } from "@/tests/setup/mongo";
@@ -191,6 +193,26 @@ describe("scripts/seed-test.ts", () => {
     }
     expect(first.companies.gamma.projects).toEqual({ draft: "", inProgress: "", completed: "" });
     expect(await Project.countDocuments({})).toBe(6);
+  });
+
+  it("seeds four tasks per full company: overdue, due today, done, upcoming (M03/B2)", async () => {
+    const { start, end } = dayBounds(new Date());
+    for (const company of [first.companies.alpha, first.companies.beta]) {
+      const byId = new Map((await Task.find({ companyId: company.id }).lean()).map((row) => [String(row._id), row]));
+      expect(byId.size).toBe(4);
+      const overdue = byId.get(company.tasks.overdue)!;
+      expect(overdue.status).toBe("todo");
+      expect(String(overdue.assigneeId)).toBe(company.users.technician!.id);
+      expect(String(overdue.projectId)).toBe(company.projects.inProgress);
+      expect(new Date(overdue.dueDate).getTime()).toBeLessThan(start.getTime());
+      expect(overdue.comments.map((comment: { _id: unknown }) => String(comment._id))).toEqual([company.tasks.comment]);
+      const dueToday = byId.get(company.tasks.dueToday)!;
+      expect(new Date(dueToday.dueDate).getTime()).toBeGreaterThanOrEqual(start.getTime());
+      expect(new Date(dueToday.dueDate).getTime()).toBeLessThan(end.getTime());
+      expect(byId.get(company.tasks.done)!.completedAt).toBeInstanceOf(Date);
+      expect(byId.get(company.tasks.upcoming)!.relatedType).toBe("client");
+    }
+    expect(first.companies.gamma.tasks).toEqual({ overdue: "", dueToday: "", done: "", upcoming: "", comment: "" });
   });
 
   it("refuses non-local databases", () => {

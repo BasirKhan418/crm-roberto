@@ -49,7 +49,8 @@ export function registerWorkflowTaskCreator(creator: WorkflowTaskCreator | null)
   taskCreator = creator;
 }
 
-const ACTIVITY_ENTITY_TYPES = new Set(["client", "supplier", "quote", "invoice"]);
+/** Entities whose notifications also appear in the bell (ActivityLog.entityType). M03/B2 adds project and task. */
+const ACTIVITY_ENTITY_TYPES = new Set(["client", "supplier", "quote", "invoice", "project", "task"]);
 const DAY_MS = 24 * 60 * 60 * 1000;
 
 type RecipientRow = { _id: mongoose.Types.ObjectId; locale?: string | null };
@@ -98,7 +99,7 @@ async function notify(params: {
         userId,
         {
           action: "workflow_automation",
-          entityType: params.entity as "client" | "supplier" | "quote" | "invoice",
+          entityType: params.entity as "client" | "supplier" | "quote" | "invoice" | "project" | "task",
           entityName: params.record.name || "-",
           entityId: String(params.record._id),
           metadata,

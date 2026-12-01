@@ -28,6 +28,7 @@ import Payment from "@/db/models/Payment";
 import Project from "@/db/models/Project";
 import Quote from "@/db/models/Quote";
 import Supplier from "@/db/models/Supplier";
+import Task from "@/db/models/Task";
 import Ticket from "@/db/models/Ticket";
 import TicketAttachment from "@/db/models/TicketAttachment";
 import User from "@/db/models/User";
@@ -740,6 +741,59 @@ export async function makeProject(params: {
     createdBy: toObjectId(params.createdBy),
     updatedBy: null,
     completedAt: status === "completed" ? new Date("2026-11-20T00:00:00.000Z") : null,
+    deletedAt: null,
+  });
+}
+
+/** M03/B2: a task (raw insert, no workflow step). Dates are passed explicitly (seed: relative to the seed time). */
+export async function makeTask(params: {
+  companyId: ObjectIdLike;
+  createdBy: ObjectIdLike;
+  title?: string;
+  status?: "todo" | "in_progress" | "blocked" | "done" | "cancelled";
+  priority?: "low" | "normal" | "high" | "urgent";
+  assigneeId?: ObjectIdLike | null;
+  projectId?: ObjectIdLike | null;
+  relatedType?: "client" | "supplier" | "quote" | "invoice" | "project" | "expense" | "task" | null;
+  relatedId?: ObjectIdLike | null;
+  dueDate?: Date | null;
+  startDate?: Date | null;
+  completedAt?: Date | null;
+  comments?: Array<{ _id?: ObjectIdLike; authorId: ObjectIdLike; body: string; createdAt?: Date }>;
+  checklist?: Array<{ label: string; done?: boolean }>;
+  _id?: ObjectIdLike;
+}) {
+  const status = params.status ?? "todo";
+  return persist(Task, {
+    _id: params._id ? toObjectId(params._id) : new mongoose.Types.ObjectId(),
+    companyId: toObjectId(params.companyId),
+    projectId: params.projectId ? toObjectId(params.projectId) : null,
+    relatedType: params.relatedType ?? null,
+    relatedId: params.relatedId ? toObjectId(params.relatedId) : null,
+    title: params.title ?? faker.company.buzzPhrase().slice(0, 120),
+    description: null,
+    status,
+    priority: params.priority ?? "normal",
+    assigneeId: params.assigneeId ? toObjectId(params.assigneeId) : null,
+    delegation: [],
+    dueDate: params.dueDate ?? null,
+    startDate: params.startDate ?? null,
+    completedAt: params.completedAt ?? (status === "done" ? new Date() : null),
+    comments: (params.comments ?? []).map((comment) => ({
+      _id: comment._id ? toObjectId(comment._id) : new mongoose.Types.ObjectId(),
+      authorId: toObjectId(comment.authorId),
+      body: comment.body,
+      createdAt: comment.createdAt ?? new Date(),
+      editedAt: null,
+      deletedAt: null,
+    })),
+    checklist: (params.checklist ?? []).map((item) => ({ label: item.label, done: Boolean(item.done) })),
+    workflowStep: null,
+    workflowHistory: [],
+    customFields: {},
+    source: "manual",
+    createdBy: toObjectId(params.createdBy),
+    updatedBy: null,
     deletedAt: null,
   });
 }

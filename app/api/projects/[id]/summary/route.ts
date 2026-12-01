@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 
 import { getProjectSummary } from "@/db/repository/project";
+import "@/lib/business-center/summary-counts";
 import { authorizeCompanyRoute } from "@/lib/company-route-access";
 import { canViewProjectFinancials } from "@/lib/financials/access";
 import { stripFinancials } from "@/lib/financials/strip";

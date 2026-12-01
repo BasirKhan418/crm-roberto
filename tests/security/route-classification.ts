@@ -226,6 +226,14 @@ export const ROUTE_CLASSIFICATION: Record<string, RouteClass> = {
   "/api/projects/[id]/status": "company",
   "/api/projects/[id]/summary": "company",
   "/api/projects/[id]/links": "company",
+  // M03/B2: tasks
+  "/api/tasks": "company",
+  "/api/tasks/supervision": "company",
+  "/api/tasks/[id]": "company",
+  "/api/tasks/[id]/status": "company",
+  "/api/tasks/[id]/delegate": "company",
+  "/api/tasks/[id]/comments": "company",
+  "/api/tasks/[id]/comments/[commentId]": "company",
 };
 
 /**

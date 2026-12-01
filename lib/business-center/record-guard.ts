@@ -7,18 +7,25 @@
 import { NextResponse } from "next/server";
 
 import { findVisibleProject } from "@/db/repository/project";
+import { findVisibleTask } from "@/db/repository/task";
 import type { CompanyRouteAccess } from "@/lib/company-route-access";
 import { createI18nKey } from "@/lib/i18n/messages";
 import { projectAccessOf } from "@/lib/projects/http";
+import { taskAccessOf } from "@/lib/tasks/http";
 import type { WorkflowEntity } from "@/lib/workflows/constants";
 
 type Granted = Extract<CompanyRouteAccess, { success: true }>;
 
-/** Visibility checks per Business Center entity (task registers itself in B2). */
+/**
+ * Visibility checks per Business Center entity. `auth` comes from the ENTITY's module authorization
+ * (projects:edit / tasks:edit for a transition, view for the history), so permissions.canManage is that module's.
+ */
 type VisibilityCheck = (auth: Granted, recordId: string) => Promise<boolean>;
 const checks: Partial<Record<WorkflowEntity, VisibilityCheck>> = {
   project: async (auth, recordId) =>
     Boolean(await findVisibleProject({ companyId: auth.companyObjectId, access: projectAccessOf(auth), id: recordId })),
+  task: async (auth, recordId) =>
+    Boolean(await findVisibleTask({ companyId: auth.companyObjectId, access: taskAccessOf(auth), id: recordId })),
 };
 
 export function registerBusinessCenterVisibility(entity: WorkflowEntity, check: VisibilityCheck) {
