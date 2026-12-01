@@ -10,6 +10,8 @@ export const COMPANY_FEATURE_KEYS = [
   "accountantPortal",
   "exports",
   "advancedRoles",
+  "customFields",
+  "workflows",
 ] as const;
 
 export type CompanyFeatureKey = (typeof COMPANY_FEATURE_KEYS)[number];
@@ -23,6 +25,8 @@ export const DEFAULT_COMPANY_FEATURE_FLAGS: CompanyFeatureFlags = {
   accountantPortal: true,
   exports: true,
   advancedRoles: false,
+  customFields: true,
+  workflows: true,
 };
 
 export function normalizeCompanyFeatureFlags(
@@ -35,6 +39,8 @@ export function normalizeCompanyFeatureFlags(
     accountantPortal: flags?.accountantPortal ?? DEFAULT_COMPANY_FEATURE_FLAGS.accountantPortal,
     exports: flags?.exports ?? DEFAULT_COMPANY_FEATURE_FLAGS.exports,
     advancedRoles: flags?.advancedRoles ?? DEFAULT_COMPANY_FEATURE_FLAGS.advancedRoles,
+    customFields: flags?.customFields ?? DEFAULT_COMPANY_FEATURE_FLAGS.customFields,
+    workflows: flags?.workflows ?? DEFAULT_COMPANY_FEATURE_FLAGS.workflows,
   };
 }
 

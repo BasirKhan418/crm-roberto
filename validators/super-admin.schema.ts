@@ -9,6 +9,10 @@ export const companyFeatureFlagsSchema = z.object({
   accountantPortal: z.boolean(),
   exports: z.boolean(),
   advancedRoles: z.boolean(),
+  // M02: optional so older admin clients that only send the first six keys keep validating;
+  // a missing key resolves to the default (true) in normalizeFeatureFlags.
+  customFields: z.boolean().optional(),
+  workflows: z.boolean().optional(),
 });
 
 export const listCompaniesQuerySchema = z.object({

@@ -44,6 +44,8 @@ const FEATURE_LABELS: Record<AdminPresenterLocale, Record<CompanyFeatureKey, str
     accountantPortal: 'Accountant portal',
     exports: 'Exports',
     advancedRoles: 'Advanced roles',
+    customFields: 'Custom fields',
+    workflows: 'Workflows',
   },
   fr: {
     expenses: 'Depenses',
@@ -52,6 +54,8 @@ const FEATURE_LABELS: Record<AdminPresenterLocale, Record<CompanyFeatureKey, str
     accountantPortal: 'Portail comptable',
     exports: 'Exports',
     advancedRoles: 'Roles avances',
+    customFields: 'Champs personnalisés',
+    workflows: 'Flux de validation',
   },
 };
 

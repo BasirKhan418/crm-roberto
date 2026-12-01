@@ -17,6 +17,8 @@ export const ROLE_MATRIX_MODULES = [
   "financialDashboard",
   "settings",
   "auditTrail",
+  "customFields",
+  "workflows",
 ] as const;
 export type RoleMatrixModuleKey = (typeof ROLE_MATRIX_MODULES)[number];
 

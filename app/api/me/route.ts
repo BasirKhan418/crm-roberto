@@ -78,6 +78,8 @@ export async function GET(request: NextRequest) {
             "financialDashboard",
             "settings",
             "auditTrail",
+            "customFields",
+            "workflows",
         ];
 
         const modulePermissions = Object.fromEntries(

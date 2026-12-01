@@ -8,6 +8,9 @@ const CompanyFeatureFlagsSchema = new mongoose.Schema(
     accountantPortal: { type: Boolean, default: true },
     exports: { type: Boolean, default: true },
     advancedRoles: { type: Boolean, default: false },
+    // M02: default true so existing companies keep every module (00-GROUND-RULES §4.2).
+    customFields: { type: Boolean, default: true },
+    workflows: { type: Boolean, default: true },
   },
   { _id: false }
 );
@@ -49,6 +52,8 @@ const CompanySchema = new mongoose.Schema(
         accountantPortal: true,
         exports: true,
         advancedRoles: false,
+        customFields: true,
+        workflows: true,
       }),
     },
     suspendedAt: {

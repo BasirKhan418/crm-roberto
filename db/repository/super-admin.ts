@@ -27,6 +27,8 @@ function normalizeFeatureFlags(flags?: Partial<CompanyFeatureFlagsDTO> | null) {
     accountantPortal: flags?.accountantPortal ?? true,
     exports: flags?.exports ?? true,
     advancedRoles: flags?.advancedRoles ?? false,
+    customFields: flags?.customFields ?? true,
+    workflows: flags?.workflows ?? true,
   };
 }
 

@@ -48,7 +48,9 @@ export type PermissionModuleKey =
   | "notes"
   | "financialDashboard"
   | "settings"
-  | "auditTrail";
+  | "auditTrail"
+  | "customFields"
+  | "workflows";
 
 export type ModulePermissionSet = {
   canView: boolean;
@@ -218,6 +220,20 @@ export function getDefaultModulePermissions(
       canEdit: false,
       canDelete: false,
       canExport: canManageOperations,
+      canManage: canAdministerCompany,
+    });
+  }
+
+  // M02: company configuration modules (00-GROUND-RULES §4.1): administrator manage-all,
+  // manager and read_only view, every other role nothing.
+  if (moduleKey === "customFields" || moduleKey === "workflows") {
+    const canView = canAdministerCompany || normalizedRole === "manager" || normalizedRole === "read_only";
+    return normalizeModulePermissionSet({
+      canView,
+      canCreate: canAdministerCompany,
+      canEdit: canAdministerCompany,
+      canDelete: canAdministerCompany,
+      canExport: canAdministerCompany,
       canManage: canAdministerCompany,
     });
   }

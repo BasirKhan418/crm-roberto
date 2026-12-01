@@ -7,6 +7,8 @@ export const NOTIFICATION_TYPES = [
   'formal_notice_sent',
   'recurrence_due',
   'recurrence_generated',
+  'workflow_step_changed',
+  'workflow_automation',
 ] as const;
 
 const NotificationSchema = new mongoose.Schema(
