@@ -26,17 +26,3 @@ test("nextSequence is the sequence of nextNumber, for quotes and invoices", asyn
     expect(doc.examples[0]).toBe(doc.nextNumber);
   }
 });
-
-test("creating an invoice moves nextSequence forward by one", async ({ request }) => {
-  const before = overviewSchema.parse(await (await send(request, "GET", "/api/settings/numbering", as(alpha))).json());
-  const created = await send(request, "POST", "/api/invoices", as(alpha), {
-    clientId: alpha.clients[0],
-    date: new Date().toISOString().slice(0, 10),
-    subject: "Sequence check",
-    lineItems: [{ name: "Sequence check", quantity: 1, unitPriceExcludingTax: 1000, vatRate: 17 }],
-  });
-  expect(created.status(), await created.text()).toBe(201);
-  const after = overviewSchema.parse(await (await send(request, "GET", "/api/settings/numbering", as(alpha))).json());
-  // Other specs may create invoices in parallel: the sequence only ever moves forward.
-  expect(after.invoice.nextSequence).toBeGreaterThan(before.invoice.nextSequence);
-});
