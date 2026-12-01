@@ -9,6 +9,7 @@
     "lint": "eslint",
     "cron:reminders": "node cron/reminders-scheduler.js",
     "worker:expenses-ocr": "tsx workers/expense-draft-ocr-worker.ts",
+    "worker:tenders": "tsx workers/tender-extraction-worker.ts",
     "export:mongodb-json": "tsx scripts/export-mongodb-json.ts",
     "migrate:company-owner-records": "tsx scripts/migrate-company-owner-records.ts",
     "test": "npm run test:unit && npm run test:int",

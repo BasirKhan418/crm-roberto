@@ -1,0 +1,879 @@
+{
+  "rows": [
+    {
+      "kind": "note",
+      "number": null,
+      "description": "DPGF - Lot 02 Gros œuvre - Résidence Les Tilleuls",
+      "unit": null,
+      "quantity": null
+    },
+    {
+      "kind": "section",
+      "number": "1",
+      "description": "TERRASSEMENTS",
+      "unit": null,
+      "quantity": null
+    },
+    {
+      "kind": "section",
+      "number": "1.1",
+      "description": "Préparation terrassements",
+      "unit": null,
+      "quantity": null
+    },
+    {
+      "kind": "item",
+      "number": "1.1.1",
+      "description": "Décapage de la terre végétale sur 20 cm",
+      "unit": "m²",
+      "quantity": 9.5
+    },
+    {
+      "kind": "item",
+      "number": "1.1.2",
+      "description": "Fouilles en rigole pour semelles filantes",
+      "unit": "m3",
+      "quantity": 18.76
+    },
+    {
+      "kind": "item",
+      "number": "1.1.3",
+      "description": "Remblai compacté par couches de 30 cm",
+      "unit": "m3",
+      "quantity": 16.4
+    },
+    {
+      "kind": "item",
+      "number": "1.1.4",
+      "description": "Béton de propreté dosé à 150 kg/m³",
+      "unit": "m²",
+      "quantity": 266.21
+    },
+    {
+      "kind": "item",
+      "number": "1.1.5",
+      "description": "Armatures HA pour semelles",
+      "unit": "kg",
+      "quantity": 258.89
+    },
+    {
+      "kind": "item",
+      "number": "1.1.6",
+      "description": "Regard de visite 40x40 avec tampon fonte",
+      "unit": "U",
+      "quantity": 195
+    },
+    {
+      "kind": "section",
+      "number": "1.2",
+      "description": "Ouvrages courants terrassements",
+      "unit": null,
+      "quantity": null
+    },
+    {
+      "kind": "item",
+      "number": "1.2.1",
+      "description": "Bordures béton T2 posées sur lit de mortier",
+      "unit": "ml",
+      "quantity": 250.9
+    },
+    {
+      "kind": "item",
+      "number": "1.2.2",
+      "description": "Installation et repli de chantier",
+      "unit": "ens",
+      "quantity": 307
+    },
+    {
+      "kind": "item",
+      "number": "1.2.3",
+      "description": "Évacuation des déblais en décharge agréée",
+      "unit": "m3",
+      "quantity": 66.86
+    },
+    {
+      "kind": "item",
+      "number": "1.2.4",
+      "description": "Mur en blocs béton creux de 20 cm",
+      "unit": "m²",
+      "quantity": 389.98
+    },
+    {
+      "kind": "item",
+      "number": "1.2.5",
+      "description": "Chaînage horizontal en béton armé",
+      "unit": "ml",
+      "quantity": 18.96
+    },
+    {
+      "kind": "item",
+      "number": "1.2.6",
+      "description": "Prestation forfaitaire de nettoyage",
+      "unit": "ft",
+      "quantity": 68
+    },
+    {
+      "kind": "section",
+      "number": "1.3",
+      "description": "Ouvrages spéciaux terrassements",
+      "unit": null,
+      "quantity": null
+    },
+    {
+      "kind": "item",
+      "number": "1.3.1",
+      "description": "Décapage de la terre végétale sur 20 cm",
+      "unit": "m²",
+      "quantity": 294.88
+    },
+    {
+      "kind": "item",
+      "number": "1.3.2",
+      "description": "Fouilles en rigole pour semelles filantes",
+      "unit": "m3",
+      "quantity": 108.05
+    },
+    {
+      "kind": "item",
+      "number": "1.3.3",
+      "description": "Remblai compacté par couches de 30 cm",
+      "unit": "m3",
+      "quantity": 239.64
+    },
+    {
+      "kind": "item",
+      "number": "1.3.4",
+      "description": "Béton de propreté dosé à 150 kg/m³",
+      "unit": "m²",
+      "quantity": 330.47
+    },
+    {
+      "kind": "item",
+      "number": "1.3.5",
+      "description": "Armatures HA pour semelles",
+      "unit": "kg",
+      "quantity": 400.27
+    },
+    {
+      "kind": "item",
+      "number": "1.3.6",
+      "description": "Regard de visite 40x40 avec tampon fonte",
+      "unit": "U",
+      "quantity": 44
+    },
+    {
+      "kind": "section",
+      "number": "1.4",
+      "description": "Finitions terrassements",
+      "unit": null,
+      "quantity": null
+    },
+    {
+      "kind": "item",
+      "number": "1.4.1",
+      "description": "Bordures béton T2 posées sur lit de mortier",
+      "unit": "ml",
+      "quantity": 127.25
+    },
+    {
+      "kind": "item",
+      "number": "1.4.2",
+      "description": "Installation et repli de chantier",
+      "unit": "ens",
+      "quantity": 106
+    },
+    {
+      "kind": "item",
+      "number": "1.4.3",
+      "description": "Évacuation des déblais en décharge agréée",
+      "unit": "m3",
+      "quantity": 267.83
+    },
+    {
+      "kind": "item",
+      "number": "1.4.4",
+      "description": "Mur en blocs béton creux de 20 cm",
+      "unit": "m²",
+      "quantity": 334.17
+    },
+    {
+      "kind": "item",
+      "number": "1.4.5",
+      "description": "Chaînage horizontal en béton armé",
+      "unit": "ml",
+      "quantity": 117.7
+    },
+    {
+      "kind": "item",
+      "number": "1.4.6",
+      "description": "Prestation forfaitaire de nettoyage",
+      "unit": "ft",
+      "quantity": 213
+    },
+    {
+      "kind": "subtotal",
+      "number": null,
+      "description": "Sous-total 1",
+      "unit": null,
+      "quantity": null
+    },
+    {
+      "kind": "note",
+      "number": null,
+      "description": "Les ouvrages du chapitre 1 comprennent toutes sujétions de mise en œuvre.",
+      "unit": null,
+      "quantity": null
+    },
+    {
+      "kind": "section",
+      "number": "2",
+      "description": "FONDATIONS",
+      "unit": null,
+      "quantity": null
+    },
+    {
+      "kind": "section",
+      "number": "2.1",
+      "description": "Préparation fondations",
+      "unit": null,
+      "quantity": null
+    },
+    {
+      "kind": "item",
+      "number": "2.1.1",
+      "description": "Décapage de la terre végétale sur 20 cm",
+      "unit": "m²",
+      "quantity": 345.08
+    },
+    {
+      "kind": "item",
+      "number": "2.1.2",
+      "description": "Fouilles en rigole pour semelles filantes",
+      "unit": "m3",
+      "quantity": 150.88
+    },
+    {
+      "kind": "item",
+      "number": "2.1.3",
+      "description": "Remblai compacté par couches de 30 cm",
+      "unit": "m3",
+      "quantity": 89.02
+    },
+    {
+      "kind": "item",
+      "number": "2.1.4",
+      "description": "Béton de propreté dosé à 150 kg/m³",
+      "unit": "m²",
+      "quantity": 283.62
+    },
+    {
+      "kind": "item",
+      "number": "2.1.5",
+      "description": "Armatures HA pour semelles",
+      "unit": "kg",
+      "quantity": 87.13
+    },
+    {
+      "kind": "item",
+      "number": "2.1.6",
+      "description": "Regard de visite 40x40 avec tampon fonte",
+      "unit": "U",
+      "quantity": 324
+    },
+    {
+      "kind": "section",
+      "number": "2.2",
+      "description": "Ouvrages courants fondations",
+      "unit": null,
+      "quantity": null
+    },
+    {
+      "kind": "item",
+      "number": "2.2.1",
+      "description": "Bordures béton T2 posées sur lit de mortier",
+      "unit": "ml",
+      "quantity": 332.33
+    },
+    {
+      "kind": "item",
+      "number": "2.2.2",
+      "description": "Installation et repli de chantier",
+      "unit": "ens",
+      "quantity": 121
+    },
+    {
+      "kind": "item",
+      "number": "2.2.3",
+      "description": "Évacuation des déblais en décharge agréée",
+      "unit": "m3",
+      "quantity": 17.72
+    },
+    {
+      "kind": "item",
+      "number": "2.2.4",
+      "description": "Mur en blocs béton creux de 20 cm",
+      "unit": "m²",
+      "quantity": 372.18
+    },
+    {
+      "kind": "item",
+      "number": "2.2.5",
+      "description": "Chaînage horizontal en béton armé",
+      "unit": "ml",
+      "quantity": 29.36
+    },
+    {
+      "kind": "item",
+      "number": "2.2.6",
+      "description": "Prestation forfaitaire de nettoyage",
+      "unit": "ft",
+      "quantity": 47
+    },
+    {
+      "kind": "section",
+      "number": "2.3",
+      "description": "Ouvrages spéciaux fondations",
+      "unit": null,
+      "quantity": null
+    },
+    {
+      "kind": "item",
+      "number": "2.3.1",
+      "description": "Décapage de la terre végétale sur 20 cm",
+      "unit": "m²",
+      "quantity": 12.38
+    },
+    {
+      "kind": "item",
+      "number": "2.3.2",
+      "description": "Fouilles en rigole pour semelles filantes",
+      "unit": "m3",
+      "quantity": 219.88
+    },
+    {
+      "kind": "item",
+      "number": "2.3.3",
+      "description": "Remblai compacté par couches de 30 cm",
+      "unit": "m3",
+      "quantity": 92.92
+    },
+    {
+      "kind": "item",
+      "number": "2.3.4",
+      "description": "Béton de propreté dosé à 150 kg/m³",
+      "unit": "m²",
+      "quantity": 164.59
+    },
+    {
+      "kind": "item",
+      "number": "2.3.5",
+      "description": "Armatures HA pour semelles",
+      "unit": "kg",
+      "quantity": 110.22
+    },
+    {
+      "kind": "item",
+      "number": "2.3.6",
+      "description": "Regard de visite 40x40 avec tampon fonte",
+      "unit": "U",
+      "quantity": 190
+    },
+    {
+      "kind": "section",
+      "number": "2.4",
+      "description": "Finitions fondations",
+      "unit": null,
+      "quantity": null
+    },
+    {
+      "kind": "item",
+      "number": "2.4.1",
+      "description": "Bordures béton T2 posées sur lit de mortier",
+      "unit": "ml",
+      "quantity": 126.51
+    },
+    {
+      "kind": "item",
+      "number": "2.4.2",
+      "description": "Installation et repli de chantier",
+      "unit": "ens",
+      "quantity": 171
+    },
+    {
+      "kind": "item",
+      "number": "2.4.3",
+      "description": "Évacuation des déblais en décharge agréée",
+      "unit": "m3",
+      "quantity": 260.43
+    },
+    {
+      "kind": "item",
+      "number": "2.4.4",
+      "description": "Mur en blocs béton creux de 20 cm",
+      "unit": "m²",
+      "quantity": 144.46
+    },
+    {
+      "kind": "item",
+      "number": "2.4.5",
+      "description": "Chaînage horizontal en béton armé",
+      "unit": "ml",
+      "quantity": 159.28
+    },
+    {
+      "kind": "item",
+      "number": "2.4.6",
+      "description": "Prestation forfaitaire de nettoyage",
+      "unit": "ft",
+      "quantity": 248
+    },
+    {
+      "kind": "subtotal",
+      "number": null,
+      "description": "Sous-total 2",
+      "unit": null,
+      "quantity": null
+    },
+    {
+      "kind": "note",
+      "number": null,
+      "description": "Les ouvrages du chapitre 2 comprennent toutes sujétions de mise en œuvre.",
+      "unit": null,
+      "quantity": null
+    },
+    {
+      "kind": "section",
+      "number": "3",
+      "description": "MAÇONNERIE",
+      "unit": null,
+      "quantity": null
+    },
+    {
+      "kind": "section",
+      "number": "3.1",
+      "description": "Préparation maçonnerie",
+      "unit": null,
+      "quantity": null
+    },
+    {
+      "kind": "item",
+      "number": "3.1.1",
+      "description": "Décapage de la terre végétale sur 20 cm",
+      "unit": "m²",
+      "quantity": 309.77
+    },
+    {
+      "kind": "item",
+      "number": "3.1.2",
+      "description": "Fouilles en rigole pour semelles filantes",
+      "unit": "m3",
+      "quantity": 360.46
+    },
+    {
+      "kind": "item",
+      "number": "3.1.3",
+      "description": "Remblai compacté par couches de 30 cm",
+      "unit": "m3",
+      "quantity": 312.66
+    },
+    {
+      "kind": "item",
+      "number": "3.1.4",
+      "description": "Béton de propreté dosé à 150 kg/m³",
+      "unit": "m²",
+      "quantity": 67.82
+    },
+    {
+      "kind": "item",
+      "number": "3.1.5",
+      "description": "Armatures HA pour semelles",
+      "unit": "kg",
+      "quantity": 37.41
+    },
+    {
+      "kind": "item",
+      "number": "3.1.6",
+      "description": "Regard de visite 40x40 avec tampon fonte",
+      "unit": "U",
+      "quantity": 20
+    },
+    {
+      "kind": "section",
+      "number": "3.2",
+      "description": "Ouvrages courants maçonnerie",
+      "unit": null,
+      "quantity": null
+    },
+    {
+      "kind": "item",
+      "number": "3.2.1",
+      "description": "Bordures béton T2 posées sur lit de mortier",
+      "unit": "ml",
+      "quantity": 54.89
+    },
+    {
+      "kind": "item",
+      "number": "3.2.2",
+      "description": "Installation et repli de chantier",
+      "unit": "ens",
+      "quantity": 239
+    },
+    {
+      "kind": "item",
+      "number": "3.2.3",
+      "description": "Évacuation des déblais en décharge agréée",
+      "unit": "m3",
+      "quantity": 343.2
+    },
+    {
+      "kind": "item",
+      "number": "3.2.4",
+      "description": "Mur en blocs béton creux de 20 cm",
+      "unit": "m²",
+      "quantity": 93.38
+    },
+    {
+      "kind": "item",
+      "number": "3.2.5",
+      "description": "Chaînage horizontal en béton armé",
+      "unit": "ml",
+      "quantity": 399.69
+    },
+    {
+      "kind": "item",
+      "number": "3.2.6",
+      "description": "Prestation forfaitaire de nettoyage",
+      "unit": "ft",
+      "quantity": 226
+    },
+    {
+      "kind": "section",
+      "number": "3.3",
+      "description": "Ouvrages spéciaux maçonnerie",
+      "unit": null,
+      "quantity": null
+    },
+    {
+      "kind": "item",
+      "number": "3.3.1",
+      "description": "Décapage de la terre végétale sur 20 cm",
+      "unit": "m²",
+      "quantity": 395.77
+    },
+    {
+      "kind": "item",
+      "number": "3.3.2",
+      "description": "Fouilles en rigole pour semelles filantes",
+      "unit": "m3",
+      "quantity": 306.23
+    },
+    {
+      "kind": "item",
+      "number": "3.3.3",
+      "description": "Remblai compacté par couches de 30 cm",
+      "unit": "m3",
+      "quantity": 105.25
+    },
+    {
+      "kind": "item",
+      "number": "3.3.4",
+      "description": "Béton de propreté dosé à 150 kg/m³",
+      "unit": "m²",
+      "quantity": 71.77
+    },
+    {
+      "kind": "item",
+      "number": "3.3.5",
+      "description": "Armatures HA pour semelles",
+      "unit": "kg",
+      "quantity": 46.58
+    },
+    {
+      "kind": "item",
+      "number": "3.3.6",
+      "description": "Regard de visite 40x40 avec tampon fonte",
+      "unit": "U",
+      "quantity": 355
+    },
+    {
+      "kind": "section",
+      "number": "3.4",
+      "description": "Finitions maçonnerie",
+      "unit": null,
+      "quantity": null
+    },
+    {
+      "kind": "item",
+      "number": "3.4.1",
+      "description": "Bordures béton T2 posées sur lit de mortier",
+      "unit": "ml",
+      "quantity": 229.99
+    },
+    {
+      "kind": "item",
+      "number": "3.4.2",
+      "description": "Installation et repli de chantier",
+      "unit": "ens",
+      "quantity": 165
+    },
+    {
+      "kind": "item",
+      "number": "3.4.3",
+      "description": "Évacuation des déblais en décharge agréée",
+      "unit": "m3",
+      "quantity": 116.31
+    },
+    {
+      "kind": "item",
+      "number": "3.4.4",
+      "description": "Mur en blocs béton creux de 20 cm",
+      "unit": "m²",
+      "quantity": 71.64
+    },
+    {
+      "kind": "item",
+      "number": "3.4.5",
+      "description": "Chaînage horizontal en béton armé",
+      "unit": "ml",
+      "quantity": 301.08
+    },
+    {
+      "kind": "item",
+      "number": "3.4.6",
+      "description": "Prestation forfaitaire de nettoyage",
+      "unit": "ft",
+      "quantity": 164
+    },
+    {
+      "kind": "subtotal",
+      "number": null,
+      "description": "Sous-total 3",
+      "unit": null,
+      "quantity": null
+    },
+    {
+      "kind": "note",
+      "number": null,
+      "description": "Les ouvrages du chapitre 3 comprennent toutes sujétions de mise en œuvre.",
+      "unit": null,
+      "quantity": null
+    },
+    {
+      "kind": "section",
+      "number": "4",
+      "description": "BÉTON ARMÉ",
+      "unit": null,
+      "quantity": null
+    },
+    {
+      "kind": "section",
+      "number": "4.1",
+      "description": "Préparation béton armé",
+      "unit": null,
+      "quantity": null
+    },
+    {
+      "kind": "item",
+      "number": "4.1.1",
+      "description": "Décapage de la terre végétale sur 20 cm",
+      "unit": "m²",
+      "quantity": 59.69
+    },
+    {
+      "kind": "item",
+      "number": "4.1.2",
+      "description": "Fouilles en rigole pour semelles filantes",
+      "unit": "m3",
+      "quantity": 99.46
+    },
+    {
+      "kind": "item",
+      "number": "4.1.3",
+      "description": "Remblai compacté par couches de 30 cm",
+      "unit": "m3",
+      "quantity": 252.22
+    },
+    {
+      "kind": "item",
+      "number": "4.1.4",
+      "description": "Béton de propreté dosé à 150 kg/m³",
+      "unit": "m²",
+      "quantity": 325.58
+    },
+    {
+      "kind": "item",
+      "number": "4.1.5",
+      "description": "Armatures HA pour semelles",
+      "unit": "kg",
+      "quantity": 215.19
+    },
+    {
+      "kind": "item",
+      "number": "4.1.6",
+      "description": "Regard de visite 40x40 avec tampon fonte",
+      "unit": "U",
+      "quantity": 380
+    },
+    {
+      "kind": "section",
+      "number": "4.2",
+      "description": "Ouvrages courants béton armé",
+      "unit": null,
+      "quantity": null
+    },
+    {
+      "kind": "item",
+      "number": "4.2.1",
+      "description": "Bordures béton T2 posées sur lit de mortier",
+      "unit": "ml",
+      "quantity": 386.67
+    },
+    {
+      "kind": "item",
+      "number": "4.2.2",
+      "description": "Installation et repli de chantier",
+      "unit": "ens",
+      "quantity": 166
+    },
+    {
+      "kind": "item",
+      "number": "4.2.3",
+      "description": "Évacuation des déblais en décharge agréée",
+      "unit": "m3",
+      "quantity": 345.6
+    },
+    {
+      "kind": "item",
+      "number": "4.2.4",
+      "description": "Mur en blocs béton creux de 20 cm",
+      "unit": "m²",
+      "quantity": 218.2
+    },
+    {
+      "kind": "item",
+      "number": "4.2.5",
+      "description": "Chaînage horizontal en béton armé",
+      "unit": "ml",
+      "quantity": 122.08
+    },
+    {
+      "kind": "item",
+      "number": "4.2.6",
+      "description": "Prestation forfaitaire de nettoyage",
+      "unit": "ft",
+      "quantity": 277
+    },
+    {
+      "kind": "section",
+      "number": "4.3",
+      "description": "Ouvrages spéciaux béton armé",
+      "unit": null,
+      "quantity": null
+    },
+    {
+      "kind": "item",
+      "number": "4.3.1",
+      "description": "Décapage de la terre végétale sur 20 cm",
+      "unit": "m²",
+      "quantity": 275.99
+    },
+    {
+      "kind": "item",
+      "number": "4.3.2",
+      "description": "Fouilles en rigole pour semelles filantes",
+      "unit": "m3",
+      "quantity": 210.42
+    },
+    {
+      "kind": "item",
+      "number": "4.3.3",
+      "description": "Remblai compacté par couches de 30 cm",
+      "unit": "m3",
+      "quantity": 373.1
+    },
+    {
+      "kind": "item",
+      "number": "4.3.4",
+      "description": "Béton de propreté dosé à 150 kg/m³",
+      "unit": "m²",
+      "quantity": 37.75
+    },
+    {
+      "kind": "item",
+      "number": "4.3.5",
+      "description": "Armatures HA pour semelles",
+      "unit": "kg",
+      "quantity": 135.15
+    },
+    {
+      "kind": "item",
+      "number": "4.3.6",
+      "description": "Regard de visite 40x40 avec tampon fonte",
+      "unit": "U",
+      "quantity": 23
+    },
+    {
+      "kind": "section",
+      "number": "4.4",
+      "description": "Finitions béton armé",
+      "unit": null,
+      "quantity": null
+    },
+    {
+      "kind": "item",
+      "number": "4.4.1",
+      "description": "Bordures béton T2 posées sur lit de mortier",
+      "unit": "ml",
+      "quantity": 128.14
+    },
+    {
+      "kind": "item",
+      "number": "4.4.2",
+      "description": "Installation et repli de chantier",
+      "unit": "ens",
+      "quantity": 53
+    },
+    {
+      "kind": "item",
+      "number": "4.4.3",
+      "description": "Évacuation des déblais en décharge agréée",
+      "unit": "m3",
+      "quantity": 206.73
+    },
+    {
+      "kind": "item",
+      "number": "4.4.4",
+      "description": "Mur en blocs béton creux de 20 cm",
+      "unit": "m²",
+      "quantity": 95.56
+    },
+    {
+      "kind": "item",
+      "number": "4.4.5",
+      "description": "Chaînage horizontal en béton armé",
+      "unit": "ml",
+      "quantity": 276.58
+    },
+    {
+      "kind": "item",
+      "number": "4.4.6",
+      "description": "Prestation forfaitaire de nettoyage",
+      "unit": "ft",
+      "quantity": 240
+    },
+    {
+      "kind": "subtotal",
+      "number": null,
+      "description": "Sous-total 4",
+      "unit": null,
+      "quantity": null
+    },
+    {
+      "kind": "note",
+      "number": null,
+      "description": "Les ouvrages du chapitre 4 comprennent toutes sujétions de mise en œuvre.",
+      "unit": null,
+      "quantity": null
+    }
+  ]
+}

@@ -107,7 +107,59 @@ export function splitTrailingUnitQuantity(text: string): { description: string; 
   return { description: tokens.slice(0, end - 1).join(" "), unit: tokens[end - 1], quantityText: chosen[0], ...(ambiguous ? { ambiguous: true as const } : {}) };
 }
 
+const OCR_NOISE_TOKEN = /^[,;:'‘’`"|.…°_\-–—]+$/;
+const OCR_EDGE_NOISE = /^[,;:'‘’`"|.…°_\-–—\s]+|[,;:'‘’`"|.…°_\-–—\s]+$/g;
+
+/**
+ * OCR sources only (M04-D12): scanners and phone photos add punctuation specks around cells (", m3", "38,20 i",
+ * "96.", "Le 412,00", "‘ 1.4"). Numbers / units lose their edge punctuation, quantity cells keep only their numeric
+ * tokens, descriptions lose standalone punctuation tokens. Letters inside words are never changed.
+ */
+export function cleanOcrNumber(text: string | null): string | null {
+  if (!text) return text;
+  const cleaned = text.replace(OCR_EDGE_NOISE, "").replace(/°$/, "");
+  return cleaned || null;
+}
+
+export function cleanOcrUnit(text: string | null): string | null {
+  if (!text) return text;
+  const tokens = normalizeSpaces(text).split(" ").map((token) => token.replace(OCR_EDGE_NOISE, "")).filter(Boolean);
+  return tokens.length ? tokens.join(" ") : null;
+}
+
+export function cleanOcrQuantity(text: string | null): string | null {
+  if (!text) return text;
+  const tokens = normalizeSpaces(text)
+    .split(" ")
+    .map((token) => token.replace(/^[^\d]+|[^\d]+$/g, ""))
+    .filter((token) => /^\d[\d.,]*$/.test(token));
+  return tokens.length ? tokens.join(" ") : null;
+}
+
+export function cleanOcrDescription(text: string): string {
+  return normalizeSpaces(
+    normalizeSpaces(text)
+      .split(" ")
+      .filter((token) => !OCR_NOISE_TOKEN.test(token))
+      .join(" ")
+  );
+}
+
 function readFields(line: RawLine, hasNumberColumn: boolean): Fields {
+  const fields = readRawFields(line, hasNumberColumn);
+  if (typeof line.ocrConfidence !== "number") return fields;
+  const quantityText = cleanOcrQuantity(fields.quantityText);
+  return {
+    ...fields,
+    number: cleanOcrNumber(fields.number),
+    unit: cleanOcrUnit(fields.unit),
+    description: cleanOcrDescription(fields.description),
+    quantityText,
+    quantity: fields.quantity ?? parseQuantity(quantityText),
+  };
+}
+
+function readRawFields(line: RawLine, hasNumberColumn: boolean): Fields {
   if (line.columns) {
     const columns = line.columns;
     let number = columns.number ? normalizeSpaces(columns.number) : null;
