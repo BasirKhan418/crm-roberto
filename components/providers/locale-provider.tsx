@@ -38,12 +38,14 @@ export function LocaleProvider({ children }: { children: React.ReactNode }) {
   React.useEffect(() => {
     let cancelled = false
 
+    // The initial sync is a transition: an urgent update here reaches the
+    // streamed Suspense boundary of app/loading.tsx before it has hydrated, so
+    // React would client-render it while the hidden server copy is still in the
+    // DOM (duplicate ids for a moment). A transition lets React hydrate first.
     const savedLocale = window.localStorage.getItem(LOCALE_STORAGE_KEY)
-    if (savedLocale === "en" || savedLocale === "fr") {
-      applyLocale(savedLocale)
-    } else {
-      applyLocale("fr")
-    }
+    React.startTransition(() => {
+      applyLocale(savedLocale === "en" || savedLocale === "fr" ? savedLocale : "fr")
+    })
 
     async function loadPersistedLocale() {
       try {
@@ -55,7 +57,7 @@ export function LocaleProvider({ children }: { children: React.ReactNode }) {
         const payload = await response.json() as { user?: { locale?: string | null } }
         const serverLocale = payload.user?.locale
         if (!cancelled && (serverLocale === 'en' || serverLocale === 'fr')) {
-          applyLocale(serverLocale)
+          React.startTransition(() => applyLocale(serverLocale))
         }
       } catch {
         // Ignore and keep the last known local locale.

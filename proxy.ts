@@ -36,6 +36,12 @@ const protectedRoutePrefixes = [
   '/tickets',
   '/catalogue',
   '/settings',
+  // M03: Business Center pages (/share/[token] stays public).
+  '/projects',
+  '/tasks',
+  '/calendar',
+  '/documents',
+  '/profitability',
 ];
 const adminProtectedPrefixes = ['/admin'];
 const adminPublicRoutes = ['/admin/login', '/admin/forgot-password'];

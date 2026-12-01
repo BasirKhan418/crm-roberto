@@ -10,12 +10,21 @@ import { useLocale } from '@/components/providers/locale-provider';
 import { useClients, type ClientOption } from '@/hooks/useClients';
 import { Input } from '@/components/ui/input';
 
+const INLINE_DROPDOWN_STYLE: CSSProperties = { position: 'absolute', top: 'calc(100% + 4px)', left: 0, right: 0, maxHeight: 288 };
+
 interface ClientPickerProps {
   value: string;
   onChange: (clientId: string) => void;
   onClientSelected: (client: ClientOption | null) => void;
   compact?: boolean;
   emailDisplayMode?: 'default' | 'billing-first';
+  /**
+   * M03/F2: render the dropdown inside the picker (no portal, no "new client" modal). Needed inside a Radix
+   * Sheet/Drawer, which blocks pointer events outside its content and closes on outside clicks.
+   */
+  inline?: boolean;
+  /** M03/F2: id of the search input, so a <Label htmlFor> can name it. */
+  inputId?: string;
 }
 
 export default function ClientPicker({
@@ -24,6 +33,8 @@ export default function ClientPicker({
   onClientSelected,
   compact = false,
   emailDisplayMode = 'default',
+  inline = false,
+  inputId,
 }: ClientPickerProps) {
   const { locale } = useLocale();
   const t = {
@@ -255,37 +266,11 @@ export default function ClientPicker({
     setIsOpen(false);
   }
 
-  return (
-    <div ref={rootRef} className="space-y-2">
-      <div ref={dropdownAnchorRef} className="relative">
-        <SearchIcon className="pointer-events-none absolute left-3 top-1/2 z-10 size-4 -translate-y-1/2 text-muted-foreground" />
-        <Input
-          value={inputValue}
-          onFocus={() => {
-            if (selectedClient) {
-              setSearch(selectedClient.fullName);
-            }
-            openDropdown({ adjustViewport: true });
-          }}
-          onChange={(event) => {
-            setSearch(event.target.value);
-            if (value) {
-              onChange('');
-            }
-            openDropdown();
-          }}
-          placeholder={t.searchPlaceholder}
-          className="pl-9"
-        />
-
-      </div>
-
-      {isOpen && dropdownStyle
-        ? createPortal(
+  const dropdown = (
             <div
               ref={dropdownRef}
               className="z-70 flex flex-col overflow-hidden rounded-lg border border-border bg-background p-1.5 shadow-lg"
-              style={dropdownStyle}
+              style={inline ? INLINE_DROPDOWN_STYLE : dropdownStyle ?? undefined}
             >
               <div className="min-h-0 overflow-auto overscroll-contain">
                 {loading ? (
@@ -310,7 +295,7 @@ export default function ClientPicker({
                 )}
               </div>
 
-              <button
+              {inline ? null : <button
                 type="button"
                 className="mt-1 inline-flex w-full items-center gap-1 rounded-md border border-dashed border-border px-2 py-1.5 text-sm text-(--color-text-info) hover:bg-muted"
                 onMouseDown={(event) => {
@@ -323,11 +308,37 @@ export default function ClientPicker({
               >
                 <PlusIcon className="size-3.5" />
                 {t.newClient}
-              </button>
-            </div>,
-            document.body
-          )
-        : null}
+              </button>}
+            </div>
+  );
+
+  return (
+    <div ref={rootRef} className="space-y-2">
+      <div ref={dropdownAnchorRef} className="relative">
+        <SearchIcon className="pointer-events-none absolute left-3 top-1/2 z-10 size-4 -translate-y-1/2 text-muted-foreground" />
+        <Input
+          id={inputId}
+          value={inputValue}
+          onFocus={() => {
+            if (selectedClient) {
+              setSearch(selectedClient.fullName);
+            }
+            openDropdown({ adjustViewport: true });
+          }}
+          onChange={(event) => {
+            setSearch(event.target.value);
+            if (value) {
+              onChange('');
+            }
+            openDropdown();
+          }}
+          placeholder={t.searchPlaceholder}
+          className="pl-9"
+        />
+        {isOpen && inline ? dropdown : null}
+      </div>
+
+      {isOpen && !inline && dropdownStyle ? createPortal(dropdown, document.body) : null}
 
       {selectedClient && !compact ? (
         <div className="rounded-xl border border-border/70 bg-muted/30">

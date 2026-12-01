@@ -1,0 +1,210 @@
+'use client';
+
+import Link from 'next/link';
+import { useParams, useRouter, useSearchParams } from 'next/navigation';
+import { useEffect, useState } from 'react';
+
+import { ArrowLeftIcon, PencilIcon, Trash2Icon } from 'lucide-react';
+import { toast } from 'sonner';
+
+import CrmShell from '@/components/crm-shell';
+import { ProjectForm } from '@/components/projects/ProjectForm';
+import { ProjectLinksTab, type LinkType } from '@/components/projects/ProjectLinksTab';
+import { ProjectOverviewTab } from '@/components/projects/ProjectOverviewTab';
+import { ProjectStatusBadge } from '@/components/projects/ProjectStatusBadge';
+import { useLocale } from '@/components/providers/locale-provider';
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from '@/components/ui/alert-dialog';
+import { Button } from '@/components/ui/button';
+import EmptyState from '@/components/ui/EmptyState';
+import ErrorMessage from '@/components/ui/ErrorMessage';
+import { Skeleton } from '@/components/ui/skeleton';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { apiMessageText, sendBusinessRequest } from '@/hooks/business-query';
+import { useAuthMe } from '@/hooks/useAuthMe';
+import { useProject } from '@/hooks/useProject';
+import { translate } from '@/lib/i18n/messages';
+import type { PermissionModuleKey } from '@/lib/permissions';
+import { canDeleteProject } from '@/lib/projects/status';
+import { getDefaultCrmLandingPath, hasModuleActionAccess } from '@/lib/route-access';
+
+/** Tab order of M03 §6 F2. Tabs whose module the user cannot use are not rendered. */
+const PROJECT_TABS = ['overview', 'tasks', 'calendar', 'documents', 'decisions', 'time', 'finance', 'links'] as const;
+type ProjectTab = (typeof PROJECT_TABS)[number];
+
+export default function ProjectDetailPage() {
+  const params = useParams<{ id: string }>();
+  const id = params?.id ?? null;
+  const router = useRouter();
+  const searchParams = useSearchParams();
+  const { locale } = useLocale();
+  const t = (key: string, vars?: Record<string, string | number>) => translate(locale, `projects.ui.${key}`, vars);
+  const { user, loading: authLoading } = useAuthMe();
+  const access = (moduleKey: PermissionModuleKey, action: 'view' | 'edit' | 'delete') =>
+    hasModuleActionAccess({ role: user?.role, modulePermissions: user?.modulePermissions, moduleKey, action });
+  const canView = access('projects', 'view');
+  const canEdit = access('projects', 'edit');
+  const canDelete = access('projects', 'delete');
+  const canViewFinancials = access('projectFinancials', 'view');
+  const { project, summary, isLoading, error, mutate } = useProject(!authLoading && canView ? id : null);
+  const [formOpen, setFormOpen] = useState(false);
+  const [confirmDelete, setConfirmDelete] = useState(false);
+
+  useEffect(() => {
+    if (!authLoading && !canView) router.replace(getDefaultCrmLandingPath(user?.role, user?.modulePermissions, user?.featureFlags));
+  }, [authLoading, canView, router, user?.featureFlags, user?.modulePermissions, user?.role]);
+
+  const available: Record<ProjectTab, boolean> = {
+    overview: true,
+    tasks: false,
+    calendar: false,
+    documents: false,
+    decisions: false,
+    time: false,
+    finance: false,
+    links: true,
+  };
+  const tabs = PROJECT_TABS.filter((tab) => available[tab]);
+  const requested = searchParams?.get('tab') as ProjectTab | null;
+  const tab: ProjectTab = requested && tabs.includes(requested) ? requested : 'overview';
+
+  function selectTab(next: string) {
+    const url = new URL(window.location.href);
+    if (next === 'overview') url.searchParams.delete('tab');
+    else url.searchParams.set('tab', next);
+    router.replace(`${url.pathname}${url.search}`, { scroll: false });
+  }
+
+  const linkableTypes: LinkType[] = (
+    [
+      ['quote', 'quotes'],
+      ['invoice', 'invoices'],
+      ['expense', 'expenses'],
+    ] as const
+  )
+    .filter(([, moduleKey]) => access(moduleKey, 'view'))
+    .map(([type]) => type);
+
+  async function remove() {
+    if (!project) return;
+    const result = await sendBusinessRequest(`/api/projects/${project._id}`, 'DELETE');
+    if (!result.ok) {
+      toast.error(apiMessageText(locale, result.message));
+      return;
+    }
+    toast.success(t('deleted'));
+    router.push('/projects');
+  }
+
+  const title = project ? `${project.number} · ${project.name}` : translate(locale, 'projects.entityName');
+
+  if (authLoading || (isLoading && !project)) {
+    return (
+      <CrmShell title={translate(locale, 'projects.entityName')}>
+        <div className="space-y-4">
+          <Skeleton className="h-10 w-64" />
+          <Skeleton className="h-72 w-full rounded-2xl" />
+        </div>
+      </CrmShell>
+    );
+  }
+  if (!canView) return null;
+
+  if (!project) {
+    return (
+      <CrmShell title={translate(locale, 'projects.entityName')}>
+        <div className="space-y-3">
+          <Link href="/projects" className="inline-flex min-h-9 items-center gap-1 text-sm text-muted-foreground hover:text-foreground">
+            <ArrowLeftIcon className="size-4" aria-hidden />
+            {t('backToList')}
+          </Link>
+          {error?.status === 404 ? <EmptyState message={translate(locale, 'projects.notFound')} /> : <ErrorMessage message={error?.message} />}
+        </div>
+      </CrmShell>
+    );
+  }
+
+  return (
+    <CrmShell title={title}>
+      <div className="space-y-4">
+        <div className="flex flex-col gap-3 md:flex-row md:items-start md:justify-between">
+          <div className="min-w-0 space-y-1">
+            <Link href="/projects" className="inline-flex min-h-9 items-center gap-1 text-sm text-muted-foreground hover:text-foreground">
+              <ArrowLeftIcon className="size-4" aria-hidden />
+              {t('backToList')}
+            </Link>
+            <div className="flex flex-wrap items-center gap-2">
+              <h1 className="font-heading text-2xl font-bold tracking-tight break-words" data-testid="project-title">
+                {project.name}
+              </h1>
+              <ProjectStatusBadge status={project.status} />
+            </div>
+            <p className="text-sm text-muted-foreground">
+              <span className="font-mono">{project.number}</span>
+              {project.client?.name ? ` · ${project.client.name}` : ''}
+            </p>
+          </div>
+          <div className="flex gap-2">
+            {canEdit ? (
+              <Button type="button" variant="outline" onClick={() => setFormOpen(true)} data-testid="project-edit">
+                <PencilIcon className="size-4" aria-hidden />
+                {t('edit')}
+              </Button>
+            ) : null}
+            {canDelete && canDeleteProject(project.status) ? (
+              <Button type="button" variant="outline" className="text-destructive" onClick={() => setConfirmDelete(true)} data-testid="project-delete">
+                <Trash2Icon className="size-4" aria-hidden />
+                {t('delete')}
+              </Button>
+            ) : null}
+          </div>
+        </div>
+
+        <Tabs value={tab} onValueChange={selectTab} className="gap-4">
+          <div className="sticky top-0 z-10 -mx-1 overflow-x-auto bg-background/95 px-1 py-1 backdrop-blur supports-backdrop-filter:bg-background/80">
+            <TabsList className="w-max">
+              {tabs.map((value) => (
+                <TabsTrigger key={value} value={value} data-testid={`project-tab-${value}`} className="min-h-9 px-3">
+                  {t(`tabs.${value}`)}
+                </TabsTrigger>
+              ))}
+            </TabsList>
+          </div>
+          <TabsContent value="overview">
+            <ProjectOverviewTab project={project} summary={summary} role={user?.role} canEdit={canEdit} onChanged={mutate} />
+          </TabsContent>
+          <TabsContent value="links">
+            <ProjectLinksTab project={project} summary={summary} canEdit={canEdit} linkableTypes={linkableTypes} onChanged={mutate} />
+          </TabsContent>
+        </Tabs>
+      </div>
+
+      {formOpen ? (
+        <ProjectForm open={formOpen} onOpenChange={setFormOpen} project={project} canViewFinancials={canViewFinancials} onSaved={() => mutate()} />
+      ) : null}
+
+      <AlertDialog open={confirmDelete} onOpenChange={setConfirmDelete}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>{t('deleteTitle')}</AlertDialogTitle>
+            <AlertDialogDescription>{t('deleteDescription')}</AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>{t('cancel')}</AlertDialogCancel>
+            <AlertDialogAction onClick={() => void remove()} data-testid="project-delete-confirm">
+              {t('delete')}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+    </CrmShell>
+  );
+}

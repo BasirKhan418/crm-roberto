@@ -22,7 +22,7 @@ import { cn } from '@/lib/utils';
 
 import { localizedName, resolveWorkflowMessage, workflowText, WorkflowStepBadge, type Locale } from './workflow-ui';
 
-type RecordEntity = Extract<WorkflowEntity, 'client' | 'supplier' | 'quote' | 'invoice'>;
+type RecordEntity = WorkflowEntity;
 
 function stepLabel(workflow: WorkflowItem, key: string | null, locale: Locale): string {
   if (!key) return '';

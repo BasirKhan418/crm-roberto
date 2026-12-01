@@ -1,5 +1,7 @@
 'use client';
 
+import { resolveTranslatedText, translate, type TranslationLocale } from '@/lib/i18n/messages';
+
 /**
  * M03/F1: shared helpers of the Business Center SWR hooks (keys = URL with sorted query params, so identical
  * filters share one cache entry). Mutations go through sendBusinessRequest and then mutate() the key.
@@ -37,4 +39,25 @@ export async function sendBusinessRequest<T = Record<string, unknown>>(url: stri
   } catch {
     return { ok: false, status: 0, message: 'common.genericErrorRefresh' };
   }
+}
+
+const BARE_KEY = /^[a-zA-Z][a-zA-Z0-9]*(\.[a-zA-Z0-9_]+)+$/;
+
+/**
+ * M03/F2: text of an API message. Server messages are "__i18n__:"-prefixed keys; Zod field messages are bare
+ * keys ("projects.validation.nameRequired"); anything else is shown as is.
+ */
+export function apiMessageText(locale: TranslationLocale, message: string | null | undefined, fallbackKey = 'common.genericErrorRefresh'): string {
+  if (!message) return translate(locale, fallbackKey);
+  if (BARE_KEY.test(message)) return translate(locale, message);
+  return resolveTranslatedText(locale, message, translate(locale, fallbackKey));
+}
+
+/** Field errors of a 400 (buildValidationError shape) keyed by path, translated; first message per field. */
+export function apiFieldErrors(locale: TranslationLocale, errors: Array<{ field: string; message: string }> | undefined): Record<string, string> {
+  const out: Record<string, string> = {};
+  for (const error of errors ?? []) {
+    if (!out[error.field]) out[error.field] = apiMessageText(locale, error.message);
+  }
+  return out;
 }
