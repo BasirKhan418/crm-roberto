@@ -2,15 +2,14 @@ import { NextResponse } from "next/server";
 
 import { getMyTicketSummary } from "@/db/repository/ticket";
 import { checkTicketPermission } from "@/lib/tickets/access";
-import getMe from "@/utils/middlewares/useMe";
+import { authorizeSelfRoute } from "@/lib/company-route-access";
 
 export async function GET() {
   try {
-    const me = await getMe(true);
-
-    if (!me.success || !me.user) {
-      return NextResponse.json({ success: false, message: me.message || "Unauthorized" }, { status: 401 });
-    }
+    // M01: company must be active (403 when suspended); the ticket permission below is unchanged.
+    const auth = await authorizeSelfRoute();
+    if (!auth.success) return auth.response;
+    const me = { user: auth.user };
 
     const permission = checkTicketPermission(me.user.role, "view");
     if (!permission.success) {

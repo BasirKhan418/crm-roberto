@@ -5,8 +5,8 @@ import ReminderSettings from '@/db/models/ReminderSettings';
 import { normalizeReminderTemplates } from '@/lib/reminders/templates';
 import { buildValidationError } from '@/utils/api/validation';
 import { COMPANY_ADMIN_ONLY_MESSAGE, getCompanyOwnerAccess } from '@/lib/company-owner-access';
-import getMe from '@/utils/middlewares/useMe';
-import { toObjectId } from '@/lib/tenant';
+import { authorizeSelfRoute } from '@/lib/company-route-access';
+import { scopedFilter } from '@/lib/tenant';
 import {
   reminderOffsetsSchema,
   updateReminderSettingsSchema,
@@ -42,20 +42,18 @@ function flattenForMongoSet(input: Record<string, unknown>, prefix = ''): Record
 
 export const GET = async () => {
   try {
-    const me = await getMe(true);
-    if (!me.success || !me.user) {
-      return NextResponse.json({ message: me.message || 'Unauthorized', success: false }, { status: 401 });
-    }
+    const auth = await authorizeSelfRoute();
+    if (!auth.success) return auth.response;
 
     // Reminder settings are company-wide, stored against the company owner.
-    const { ownerUserId } = await getCompanyOwnerAccess(me.user);
+    const { ownerUserId } = await getCompanyOwnerAccess(auth.user);
 
     await ConnectDb();
 
-    let settings = await ReminderSettings.findOne({ userId: ownerUserId }).lean<Record<string, unknown> | null>();
+    let settings = await ReminderSettings.findOne(scopedFilter(auth.tenant, 'userId', { userId: ownerUserId })).lean<Record<string, unknown> | null>();
 
     if (!settings) {
-      const created = await ReminderSettings.create({ userId: ownerUserId });
+      const created = await ReminderSettings.create({ userId: ownerUserId, companyId: auth.companyObjectId });
       settings = created.toObject();
     }
 
@@ -66,7 +64,7 @@ export const GET = async () => {
     );
 
     if (changed) {
-      await ReminderSettings.updateOne({ userId: ownerUserId }, { $set: { templates } });
+      await ReminderSettings.updateOne(scopedFilter(auth.tenant, 'userId', { userId: ownerUserId }), { $set: { templates } });
       settings = { ...ensuredSettings, templates };
     }
 
@@ -78,12 +76,10 @@ export const GET = async () => {
 
 export const PATCH = async (request: NextRequest) => {
   try {
-    const me = await getMe(true);
-    if (!me.success || !me.user) {
-      return NextResponse.json({ message: me.message || 'Unauthorized', success: false }, { status: 401 });
-    }
+    const auth = await authorizeSelfRoute();
+    if (!auth.success) return auth.response;
 
-    const { ownerUserId, canManageCompany } = await getCompanyOwnerAccess(me.user);
+    const { ownerUserId, canManageCompany } = await getCompanyOwnerAccess(auth.user);
     if (!canManageCompany) {
       return NextResponse.json({ message: COMPANY_ADMIN_ONLY_MESSAGE, success: false }, { status: 403 });
     }
@@ -98,7 +94,7 @@ export const PATCH = async (request: NextRequest) => {
     await ConnectDb();
 
     if (parsed.data.offsets) {
-      const current = await ReminderSettings.findOne({ userId: ownerUserId })
+      const current = await ReminderSettings.findOne(scopedFilter(auth.tenant, 'userId', { userId: ownerUserId }))
         .select('offsets')
         .lean<{ offsets?: { soft?: number; medium?: number; firm?: number; formalNotice?: number } } | null>();
 
@@ -129,8 +125,8 @@ export const PATCH = async (request: NextRequest) => {
     }
 
     const updated = await ReminderSettings.findOneAndUpdate(
-      { userId: ownerUserId },
-      { $set: setDoc, $setOnInsert: { userId: ownerUserId, companyId: toObjectId(me.user.companyId) } },
+      scopedFilter(auth.tenant, 'userId', { userId: ownerUserId }),
+      { $set: setDoc, $setOnInsert: { userId: ownerUserId, companyId: auth.companyObjectId } },
       {
         returnDocument: 'after',
         upsert: true,

@@ -2,7 +2,7 @@ import { NextResponse,NextRequest } from "next/server";
 import { createCompanyProfileInputSchema, createCompanyProfileSchema, updateCompanyProfileSchema } from "@/validators/cprofile.schema";
 import { createCompanyProfile, getCompanyProfileByUserId, updateCompanyProfileByUserId } from "@/db/repository/cprofile";
 import { buildValidationError } from "@/utils/api/validation";
-import getMe from "@/utils/middlewares/useMe";
+import { authorizeSelfRoute } from "@/lib/company-route-access";
 import User from "@/db/models/User";
 import ConnectDb from "@/db/connectDb";
 import { sendWelcomeEmail } from "@/emails/auth/sendWelcomeEmail";
@@ -21,10 +21,9 @@ export const POST = async (request: NextRequest) => {
             rawLocale: typeof data.locale === "string" ? data.locale : null,
         });
 
-        const me = await getMe(true);
-        if(!me.success || !me.user){
-            return NextResponse.json({ message: me.message || "Unauthorized", success: false }, { status: 401 });
-        }
+        const auth = await authorizeSelfRoute();
+        if (!auth.success) return auth.response;
+        const me = { user: auth.user };
 
         const { ownerUserId: profileUserId, canManageCompany: canEdit } = await getCompanyOwnerAccess(me.user);
         if (!canEdit) {
@@ -42,7 +41,7 @@ export const POST = async (request: NextRequest) => {
             return NextResponse.json(buildValidationError(validatedData.error), { status: 400 });
         }
 
-        const existing = await getCompanyProfileByUserId(profileUserId);
+        const existing = await getCompanyProfileByUserId(auth.tenant, profileUserId);
         const profileExists = existing.success && !!existing.profile;
         const isNotFound = !existing.success && existing.message === "Company profile not found";
 
@@ -52,7 +51,7 @@ export const POST = async (request: NextRequest) => {
 
         let result;
         if (profileExists) {
-            result = await updateCompanyProfileByUserId(profileUserId, parsedInput.data);
+            result = await updateCompanyProfileByUserId(auth.tenant, profileUserId, parsedInput.data);
         } else {
             result = await createCompanyProfile(validatedData.data);
         }
@@ -95,13 +94,12 @@ export const POST = async (request: NextRequest) => {
 
 export const GET = async () => {
     try {
-        const me = await getMe(true);
-        if (!me.success || !me.user) {
-            return NextResponse.json({ message: me.message || "Unauthorized", success: false }, { status: 401 });
-        }
+        const auth = await authorizeSelfRoute();
+        if (!auth.success) return auth.response;
+        const me = { user: auth.user };
 
         const { ownerUserId: profileUserId, canManageCompany: canEdit } = await getCompanyOwnerAccess(me.user);
-        const result = await getCompanyProfileByUserId(profileUserId);
+        const result = await getCompanyProfileByUserId(auth.tenant, profileUserId);
         if (!result.success) {
             return NextResponse.json({ ...result, canEdit }, { status: 404 });
         }
@@ -115,10 +113,9 @@ export const GET = async () => {
 
 export const PATCH = async (request: NextRequest) => {
     try {
-        const me = await getMe(true);
-        if (!me.success || !me.user) {
-            return NextResponse.json({ message: me.message || "Unauthorized", success: false }, { status: 401 });
-        }
+        const auth = await authorizeSelfRoute();
+        if (!auth.success) return auth.response;
+        const me = { user: auth.user };
 
         const { ownerUserId: profileUserId, canManageCompany: canEdit } = await getCompanyOwnerAccess(me.user);
         if (!canEdit) {
@@ -136,7 +133,7 @@ export const PATCH = async (request: NextRequest) => {
             return NextResponse.json(buildValidationError(parsedUpdate.error), { status: 400 });
         }
 
-        const result = await updateCompanyProfileByUserId(profileUserId, parsedUpdate.data);
+        const result = await updateCompanyProfileByUserId(auth.tenant, profileUserId, parsedUpdate.data);
         if (!result.success) {
             return NextResponse.json(result, { status: 404 });
         }

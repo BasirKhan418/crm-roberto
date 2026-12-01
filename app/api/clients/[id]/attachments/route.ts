@@ -25,16 +25,16 @@ export async function GET(_request: NextRequest, { params }: RouteParams) {
     if (!access.success) {
       return access.response;
     }
-    const companyUserIds = access.companyUserIds.map(String);
+    const scope = access.tenant;
 
     const { id } = await params;
 
-    const client = await getClientById(companyUserIds, id);
+    const client = await getClientById(scope, id);
     if (!client) {
       return NextResponse.json({ success: false, message: 'Client not found' }, { status: 404 });
     }
 
-    const attachments = await listClientAttachments(companyUserIds, id);
+    const attachments = await listClientAttachments(scope, id);
 
     return NextResponse.json({ success: true, data: attachments });
   } catch (error) {
@@ -52,11 +52,11 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
       return access.response;
     }
     const { user } = access;
-    const companyUserIds = access.companyUserIds.map(String);
+    const scope = access.tenant;
 
     const { id } = await params;
 
-    const client = await getClientById(companyUserIds, id);
+    const client = await getClientById(scope, id);
     if (!client) {
       return NextResponse.json({ success: false, message: 'Client not found' }, { status: 404 });
     }
@@ -68,7 +68,7 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
       return NextResponse.json(buildValidationError(parsed.error, i18nKey('validation.validationError')), { status: 400 });
     }
 
-    const attachment = await createAttachment(user.id, companyUserIds, id, parsed.data, user.companyId);
+    const attachment = await createAttachment(user.id, scope, id, parsed.data, access.companyId);
 
     return NextResponse.json({ success: true, data: attachment }, { status: 201 });
   } catch (error) {

@@ -2,24 +2,15 @@ import { NextRequest, NextResponse } from 'next/server';
 
 import { createActivityLog } from '@/db/repository/activity';
 import { createCatalogueItem, listCatalogueItems, type CatalogueType } from '@/db/repository/catalogue';
-import { getCompanyUserIdStrings } from '@/lib/company-scope';
-import { requireModulePermission } from '@/lib/role-matrix';
+import { authorizeCompanyRoute } from '@/lib/company-route-access';
 import { parseListQuery } from '@/utils/api/query';
 import { buildValidationError } from '@/utils/api/validation';
-import getMe from '@/utils/middlewares/useMe';
 import { createCatalogueItemSchema } from '@/validators/catalogue.schema';
 
 export async function GET(request: NextRequest) {
   try {
-    const me = await getMe(true);
-    if (!me.success || !me.user) {
-      return NextResponse.json({ success: false, message: me.message || 'Unauthorized' }, { status: 401 });
-    }
-
-    const permission = await requireModulePermission({ companyId: me.user.companyId, role: me.user.role, moduleKey: 'catalogue', action: 'view' });
-    if (!permission.success) {
-      return NextResponse.json({ success: false, message: permission.message }, { status: permission.status });
-    }
+    const auth = await authorizeCompanyRoute({ moduleKey: 'catalogue', action: 'view' });
+    if (!auth.success) return auth.response;
 
     const options = parseListQuery(request.nextUrl.searchParams, {
       defaultSortBy: 'createdAt',
@@ -42,8 +33,8 @@ export async function GET(request: NextRequest) {
     const maxPriceExcludingTax =
       typeof maxPriceRaw === 'number' && Number.isFinite(maxPriceRaw) && maxPriceRaw >= 0 ? Math.round(maxPriceRaw) : undefined;
 
-    const scopedUserIds = await getCompanyUserIdStrings({ companyId: me.user.companyId, fallbackUserId: me.user.id });
-    const result = await listCatalogueItems(scopedUserIds, options, {
+    const scope = auth.tenant;
+    const result = await listCatalogueItems(scope, options, {
       type,
       minPriceExcludingTax,
       maxPriceExcludingTax,
@@ -64,15 +55,8 @@ export async function GET(request: NextRequest) {
 
 export async function POST(request: NextRequest) {
   try {
-    const me = await getMe(true);
-    if (!me.success || !me.user) {
-      return NextResponse.json({ success: false, message: me.message || 'Unauthorized' }, { status: 401 });
-    }
-
-    const permission = await requireModulePermission({ companyId: me.user.companyId, role: me.user.role, moduleKey: 'catalogue', action: 'create' });
-    if (!permission.success) {
-      return NextResponse.json({ success: false, message: permission.message }, { status: permission.status });
-    }
+    const auth = await authorizeCompanyRoute({ moduleKey: 'catalogue', action: 'create' });
+    if (!auth.success) return auth.response;
 
     const body = await request.json();
     const parsed = createCatalogueItemSchema.safeParse(body);
@@ -81,9 +65,9 @@ export async function POST(request: NextRequest) {
       return NextResponse.json(buildValidationError(parsed.error), { status: 400 });
     }
 
-    const created = await createCatalogueItem(me.user.id, parsed.data, me.user.companyId);
+    const created = await createCatalogueItem(auth.user.id, parsed.data, auth.companyId);
 
-    await createActivityLog(me.user.id, {
+    await createActivityLog(auth.user.id, {
       action: 'product_created',
       entityType: 'product',
       entityName: created.name,

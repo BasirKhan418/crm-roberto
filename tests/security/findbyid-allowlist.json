@@ -21,15 +21,11 @@
     "findById": 1,
     "findByIdAndUpdate": 2
   },
-  "app/api/pay/[token]/confirm/route.ts": {
-    "findById": 1
-  },
   "app/api/sign/[token]/reply/route.ts": {
-    "findByIdAndUpdate": 1,
     "findById": 1
   },
   "app/api/sign/[token]/route.ts": {
-    "findById": 2
+    "findById": 1
   },
   "db/repository/accountant-exports.ts": {
     "findById": 1
@@ -49,17 +45,7 @@
   "db/repository/cprofile.ts": {
     "findByIdAndUpdate": 1
   },
-  "db/repository/expense.ts": {
-    "findById": 2
-  },
-  "db/repository/note.ts": {
-    "findById": 1
-  },
   "db/repository/super-admin.ts": {
     "findById": 1
-  },
-  "db/repository/ticket.ts": {
-    "findById": 3,
-    "findByIdAndUpdate": 1
   }
 }

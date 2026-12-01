@@ -11,13 +11,12 @@ import StripeConnect from '@/db/models/StripeConnect';
 import { resolveCompanyOwnerUserId } from '@/db/repository/company-owner';
 import { getCompanyProfileByUserId } from '@/db/repository/cprofile';
 import { extractClientSnapshot } from '@/lib/address';
-import { buildUserScopeQuery, getCompanyUserObjectIds } from '@/lib/company-scope';
 import { sendInvoice } from '@/lib/email';
 import { resolveLocaleFromValue } from '@/lib/i18n/locale';
 import { InvoicePdfTemplate } from '@/lib/pdf/InvoicePdfTemplate';
-import { requireModulePermission } from '@/lib/role-matrix';
 import { buildInvoicePayUrl, generatePaymentToken, generateTokenExpiry, isTokenExpired } from '@/lib/tokens';
-import getMe from '@/utils/middlewares/useMe';
+import { authorizeCompanyRoute } from '@/lib/company-route-access';
+import { scopedFilter } from '@/lib/tenant';
 
 export const runtime = 'nodejs';
 
@@ -29,15 +28,8 @@ type InvoiceSendMode = 'normal' | 'online';
 
 export async function POST(request: NextRequest, { params }: RouteParams) {
   try {
-    const me = await getMe(true);
-    if (!me.success || !me.user) {
-      return NextResponse.json({ success: false, message: me.message || 'Unauthorized' }, { status: 401 });
-    }
-
-    const permission = await requireModulePermission({ companyId: me.user.companyId, role: me.user.role, moduleKey: 'invoices', action: 'manage' });
-    if (!permission.success) {
-      return NextResponse.json({ success: false, message: permission.message }, { status: permission.status });
-    }
+    const auth = await authorizeCompanyRoute({ moduleKey: 'invoices', action: 'manage' });
+    if (!auth.success) return auth.response;
 
     const body = await request.json();
     const { email, subject, message, locale: rawLocale, sendMode: rawSendMode } = body as {
@@ -47,7 +39,7 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
       locale?: string;
       sendMode?: string;
     };
-    const locale = resolveLocaleFromValue(rawLocale, resolveLocaleFromValue(me.user.locale, 'fr'));
+    const locale = resolveLocaleFromValue(rawLocale, resolveLocaleFromValue(auth.user.locale, 'fr'));
     const sendMode: InvoiceSendMode = rawSendMode === 'online' ? 'online' : 'normal';
     const customSubject = typeof subject === 'string' && subject.trim() ? subject.trim() : undefined;
     const customMessageBody = typeof message === 'string' && message.trim() ? message.trim() : undefined;
@@ -56,8 +48,7 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
 
     await ConnectDb();
 
-    const scopedUserObjectIds = await getCompanyUserObjectIds({ companyId: me.user.companyId, fallbackUserId: me.user.id });
-    const invoice = await Invoice.findOne({ _id: id, ...buildUserScopeQuery('userId', scopedUserObjectIds) })
+    const invoice = await Invoice.findOne(scopedFilter(auth.tenant, 'userId', { _id: id }))
       .select(
         '_id userId clientId invoiceNumber quoteNumber date dueDate status lineItems totalExcludingTax totalVat totalIncludingTax depositPercentage notes paymentToken paymentTokenExpiry clientSnapshot'
       )
@@ -74,7 +65,7 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
     const invoiceOwnerId = String(invoice.userId);
 
     if (sendMode === 'online') {
-      const stripeConnect = await StripeConnect.findOne({ userId: await resolveCompanyOwnerUserId({ userId: invoiceOwnerId, companyId: me.user.companyId }) })
+      const stripeConnect = await StripeConnect.findOne(scopedFilter(auth.tenant, 'userId', { userId: await resolveCompanyOwnerUserId({ userId: invoiceOwnerId, companyId: auth.companyId }) }))
         .select('onboardingComplete chargesEnabled payoutsEnabled')
         .lean<{ onboardingComplete?: boolean; chargesEnabled?: boolean; payoutsEnabled?: boolean } | null>();
 
@@ -86,7 +77,7 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
       }
     }
 
-    const clientDoc = await Client.findOne({ _id: invoice.clientId, user: invoiceOwnerId })
+    const clientDoc = await Client.findOne(scopedFilter(auth.tenant, 'user', { _id: invoice.clientId }))
       .select('billingEmail')
       .lean<{ billingEmail?: string | null } | null>();
 
@@ -125,7 +116,7 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
         paymentToken = generatePaymentToken();
         paymentTokenExpiry = generateTokenExpiry(30);
         await Invoice.updateOne(
-          { _id: invoice._id, userId: invoiceOwnerId },
+          scopedFilter(auth.tenant, 'userId', { _id: invoice._id }),
           { $set: { paymentToken, paymentTokenExpiry } }
         );
       }
@@ -133,7 +124,7 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
       paymentUrl = buildInvoicePayUrl(paymentToken, appUrl);
     }
 
-    const companyResult = await getCompanyProfileByUserId(await resolveCompanyOwnerUserId({ userId: invoiceOwnerId, companyId: me.user.companyId }));
+    const companyResult = await getCompanyProfileByUserId(auth.tenant, await resolveCompanyOwnerUserId({ userId: invoiceOwnerId, companyId: auth.companyId }));
     const profile = companyResult.success
       ? (companyResult.profile as {
           companyName?: string | null;
@@ -179,11 +170,12 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
       0
     );
 
-    const payments = await Payment.find({
-      invoiceId: invoice._id,
-      userId: invoiceOwnerId,
-      status: 'succeeded',
-    })
+    const payments = await Payment.find(
+      scopedFilter(auth.tenant, 'userId', {
+        invoiceId: invoice._id,
+        status: 'succeeded',
+      })
+    )
       .sort({ paidAt: -1, createdAt: -1 })
       .select('amount method type paidAt createdAt')
       .lean();
@@ -265,7 +257,7 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
     });
 
     await Invoice.updateOne(
-      { _id: invoice._id, userId: invoiceOwnerId },
+      scopedFilter(auth.tenant, 'userId', { _id: invoice._id }),
       { $set: { sentAt: new Date() } }
     );
 

@@ -16,7 +16,7 @@ export async function DELETE(_request: NextRequest, { params }: RouteParams) {
 
     const { id, attachmentId } = await params;
 
-    const deleted = await deleteAttachment(access.companyUserIds.map(String), id, attachmentId);
+    const deleted = await deleteAttachment(access.tenant, id, attachmentId);
     if (!deleted) {
       return NextResponse.json({ success: false, message: 'Attachment not found' }, { status: 404 });
     }

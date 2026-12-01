@@ -8,12 +8,11 @@ import { resolveCompanyOwnerUserId } from '@/db/repository/company-owner';
 import { getCompanyProfileByUserId } from '@/db/repository/cprofile';
 import { getQuoteById } from '@/db/repository/quote';
 import { extractClientSnapshot } from '@/lib/address';
-import { getCompanyUserIdStrings } from '@/lib/company-scope';
+import { authorizeCompanyRoute } from '@/lib/company-route-access';
+import { scopedFilter } from '@/lib/tenant';
 import { computeQuoteLine } from '@/lib/quote-calculations';
 import { QuotePdfTemplate } from '@/lib/pdf/QuotePdfTemplate';
 import { resolveLocaleFromRequest } from '@/lib/i18n/locale';
-import { requireModulePermission } from '@/lib/role-matrix';
-import getMe from '@/utils/middlewares/useMe';
 
 export const runtime = 'nodejs';
 
@@ -23,31 +22,23 @@ interface RouteParams {
 
 export async function GET(request: NextRequest, { params }: RouteParams) {
   try {
-    const me = await getMe(true);
-    if (!me.success || !me.user) {
-      return NextResponse.json({ success: false, message: me.message || 'Unauthorized' }, { status: 401 });
-    }
-
-    const permission = await requireModulePermission({ companyId: me.user.companyId, role: me.user.role, moduleKey: 'quotes', action: 'view' });
-    if (!permission.success) {
-      return NextResponse.json({ success: false, message: permission.message }, { status: permission.status });
-    }
+    const auth = await authorizeCompanyRoute({ moduleKey: 'quotes', action: 'view' });
+    if (!auth.success) return auth.response;
 
     const rawLocale = request.nextUrl.searchParams.get('locale');
     const locale = resolveLocaleFromRequest(request, { rawLocale });
 
     const { id } = await params;
-    const scopedUserIds = await getCompanyUserIdStrings({ companyId: me.user.companyId, fallbackUserId: me.user.id });
-    const quote = await getQuoteById(scopedUserIds, id);
+    const quote = await getQuoteById(auth.tenant, id);
     if (!quote) {
       return NextResponse.json({ success: false, message: 'Quote not found' }, { status: 404 });
     }
 
-    const companyResult = await getCompanyProfileByUserId(await resolveCompanyOwnerUserId({ userId: me.user.id, companyId: me.user.companyId }));
+    const companyResult = await getCompanyProfileByUserId(auth.tenant, await resolveCompanyOwnerUserId({ userId: auth.user.id, companyId: auth.companyId }));
     const company = companyResult.success ? (companyResult.profile as Record<string, unknown>) : null;
 
     const latestSignature = quote.signedStatus === 'signed'
-      ? await QuoteSignature.findOne({ quoteId: quote._id, isUsed: true })
+      ? await QuoteSignature.findOne(scopedFilter(auth.tenant, 'userId', { quoteId: quote._id, isUsed: true }))
           .sort({ signedAt: -1, createdAt: -1 })
           .select({ signatureDataUrl: 1, signedAt: 1 })
           .lean()

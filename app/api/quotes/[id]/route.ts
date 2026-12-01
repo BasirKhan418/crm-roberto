@@ -5,11 +5,10 @@ import Invoice from '@/db/models/Invoice';
 import Quote from '@/db/models/Quote';
 import { createActivityLog } from '@/db/repository/activity';
 import { deleteQuoteById, getQuoteById, updateQuoteById } from '@/db/repository/quote';
-import { getCompanyUserIdStrings } from '@/lib/company-scope';
+import { authorizeCompanyRoute } from '@/lib/company-route-access';
+import { scopedFilter } from '@/lib/tenant';
 import { buildQuoteConversation } from '@/lib/quote-conversation';
-import { requireModulePermission } from '@/lib/role-matrix';
 import { buildValidationError } from '@/utils/api/validation';
-import getMe from '@/utils/middlewares/useMe';
 import { updateQuoteSchema } from '@/validators/quote.schema';
 
 interface RouteParams {
@@ -18,19 +17,12 @@ interface RouteParams {
 
 export async function GET(_request: NextRequest, { params }: RouteParams) {
   try {
-    const me = await getMe(true);
-    if (!me.success || !me.user) {
-      return NextResponse.json({ success: false, message: me.message || 'Unauthorized' }, { status: 401 });
-    }
+    const auth = await authorizeCompanyRoute({ moduleKey: 'quotes', action: 'view' });
+    if (!auth.success) return auth.response;
 
     const { id } = await params;
-    const permission = await requireModulePermission({ companyId: me.user.companyId, role: me.user.role, moduleKey: 'quotes', action: 'view' });
-    if (!permission.success) {
-      return NextResponse.json({ success: false, message: permission.message }, { status: permission.status });
-    }
 
-    const scopedUserIds = await getCompanyUserIdStrings({ companyId: me.user.companyId, fallbackUserId: me.user.id });
-    const quote = await getQuoteById(scopedUserIds, id);
+    const quote = await getQuoteById(auth.tenant, id);
 
     if (!quote) {
       return NextResponse.json({ success: false, message: 'Quote not found' }, { status: 404 });
@@ -40,7 +32,7 @@ export async function GET(_request: NextRequest, { params }: RouteParams) {
     // to block the detail page on this. Explicitly setting `ownerHasUnread`
     // tells the schema hook not to auto-flip it back to `true`.
     Quote.updateOne(
-      { _id: quote._id, user: { $in: scopedUserIds } },
+      scopedFilter(auth.tenant, 'user', { _id: quote._id }),
       { $set: { ownerHasUnread: false } },
       { timestamps: false, strict: false }
     ).catch(() => {
@@ -52,7 +44,7 @@ export async function GET(_request: NextRequest, { params }: RouteParams) {
 
     if (quote.convertedToInvoice && quote.invoiceId) {
       await ConnectDb();
-      const linkedInvoice = await Invoice.findOne({ _id: quote.invoiceId, userId: { $in: scopedUserIds } })
+      const linkedInvoice = await Invoice.findOne(scopedFilter(auth.tenant, 'userId', { _id: quote.invoiceId }))
         .select('invoiceNumber date createdAt')
         .lean<{ invoiceNumber?: string; date?: Date | null; createdAt?: Date | null } | null>();
 
@@ -84,10 +76,8 @@ export async function GET(_request: NextRequest, { params }: RouteParams) {
 
 export async function PATCH(request: NextRequest, { params }: RouteParams) {
   try {
-    const me = await getMe(true);
-    if (!me.success || !me.user) {
-      return NextResponse.json({ success: false, message: me.message || 'Unauthorized' }, { status: 401 });
-    }
+    const auth = await authorizeCompanyRoute({ moduleKey: 'quotes', action: 'edit' });
+    if (!auth.success) return auth.response;
 
     const body = await request.json();
     const parsed = updateQuoteSchema.safeParse(body);
@@ -97,13 +87,8 @@ export async function PATCH(request: NextRequest, { params }: RouteParams) {
 
     const { id } = await params;
 
-    const permission = await requireModulePermission({ companyId: me.user.companyId, role: me.user.role, moduleKey: 'quotes', action: 'edit' });
-    if (!permission.success) {
-      return NextResponse.json({ success: false, message: permission.message }, { status: permission.status });
-    }
 
-    const scopedUserIds = await getCompanyUserIdStrings({ companyId: me.user.companyId, fallbackUserId: me.user.id });
-    const result = await updateQuoteById(scopedUserIds, id, parsed.data);
+    const result = await updateQuoteById(auth.tenant, id, parsed.data);
 
     if (result.kind === 'not-found') {
       return NextResponse.json({ success: false, message: 'Quote not found' }, { status: 404 });
@@ -123,7 +108,7 @@ export async function PATCH(request: NextRequest, { params }: RouteParams) {
       return NextResponse.json({ success: false, message: 'Client not found' }, { status: 404 });
     }
 
-    await createActivityLog(me.user.id, {
+    await createActivityLog(auth.user.id, {
       action: 'quote_updated',
       entityType: 'quote',
       entityName: result.quote.quoteNumber,
@@ -138,25 +123,18 @@ export async function PATCH(request: NextRequest, { params }: RouteParams) {
 
 export async function DELETE(_request: NextRequest, { params }: RouteParams) {
   try {
-    const me = await getMe(true);
-    if (!me.success || !me.user) {
-      return NextResponse.json({ success: false, message: me.message || 'Unauthorized' }, { status: 401 });
-    }
+    const auth = await authorizeCompanyRoute({ moduleKey: 'quotes', action: 'delete' });
+    if (!auth.success) return auth.response;
 
     const { id } = await params;
 
-    const permission = await requireModulePermission({ companyId: me.user.companyId, role: me.user.role, moduleKey: 'quotes', action: 'delete' });
-    if (!permission.success) {
-      return NextResponse.json({ success: false, message: permission.message }, { status: permission.status });
-    }
 
-    const scopedUserIds = await getCompanyUserIdStrings({ companyId: me.user.companyId, fallbackUserId: me.user.id });
-    const deleted = await deleteQuoteById(scopedUserIds, id);
+    const deleted = await deleteQuoteById(auth.tenant, id);
     if (!deleted) {
       return NextResponse.json({ success: false, message: 'Quote not found' }, { status: 404 });
     }
 
-    await createActivityLog(me.user.id, {
+    await createActivityLog(auth.user.id, {
       action: 'quote_deleted',
       entityType: 'quote',
       entityName: deleted.quoteNumber,

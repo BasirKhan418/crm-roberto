@@ -2,24 +2,15 @@ import { NextRequest, NextResponse } from 'next/server';
 
 import { createActivityLog } from '@/db/repository/activity';
 import { createSupplier, listSuppliers } from '@/db/repository/supplier';
-import { getCompanyUserIdStrings } from '@/lib/company-scope';
-import { requireModulePermission } from '@/lib/role-matrix';
+import { authorizeCompanyRoute } from '@/lib/company-route-access';
 import { parseListQuery } from '@/utils/api/query';
 import { buildValidationError } from '@/utils/api/validation';
-import getMe from '@/utils/middlewares/useMe';
 import { createSupplierSchema } from '@/validators/supplier.schema';
 
 export async function GET(request: NextRequest) {
   try {
-    const me = await getMe(true);
-    if (!me.success || !me.user) {
-      return NextResponse.json({ success: false, message: me.message || 'Unauthorized' }, { status: 401 });
-    }
-
-    const permission = await requireModulePermission({ companyId: me.user.companyId, role: me.user.role, moduleKey: 'suppliers', action: 'view' });
-    if (!permission.success) {
-      return NextResponse.json({ success: false, message: permission.message }, { status: permission.status });
-    }
+    const auth = await authorizeCompanyRoute({ moduleKey: 'suppliers', action: 'view' });
+    if (!auth.success) return auth.response;
 
     const options = parseListQuery(request.nextUrl.searchParams, {
       defaultSortBy: 'createdAt',
@@ -38,8 +29,8 @@ export async function GET(request: NextRequest) {
         ? rawCategory
         : undefined;
 
-    const scopedUserIds = await getCompanyUserIdStrings({ companyId: me.user.companyId, fallbackUserId: me.user.id });
-    const result = await listSuppliers(scopedUserIds, options, { category });
+    const scope = auth.tenant;
+    const result = await listSuppliers(scope, options, { category });
 
     return NextResponse.json({
       success: true,
@@ -53,15 +44,8 @@ export async function GET(request: NextRequest) {
 
 export async function POST(request: NextRequest) {
   try {
-    const me = await getMe(true);
-    if (!me.success || !me.user) {
-      return NextResponse.json({ success: false, message: me.message || 'Unauthorized' }, { status: 401 });
-    }
-
-    const permission = await requireModulePermission({ companyId: me.user.companyId, role: me.user.role, moduleKey: 'suppliers', action: 'create' });
-    if (!permission.success) {
-      return NextResponse.json({ success: false, message: permission.message }, { status: permission.status });
-    }
+    const auth = await authorizeCompanyRoute({ moduleKey: 'suppliers', action: 'create' });
+    if (!auth.success) return auth.response;
 
     const body = await request.json();
     const parsed = createSupplierSchema.safeParse(body);
@@ -70,9 +54,9 @@ export async function POST(request: NextRequest) {
       return NextResponse.json(buildValidationError(parsed.error), { status: 400 });
     }
 
-    const created = await createSupplier(me.user.id, parsed.data, me.user.companyId);
+    const created = await createSupplier(auth.user.id, parsed.data, auth.companyId);
 
-    await createActivityLog(me.user.id, {
+    await createActivityLog(auth.user.id, {
       action: 'supplier_created',
       entityType: 'supplier',
       entityName: created.fullName,

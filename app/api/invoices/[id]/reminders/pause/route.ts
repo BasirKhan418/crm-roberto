@@ -6,6 +6,7 @@ import Invoice from '@/db/models/Invoice';
 import ReminderLog from '@/db/models/ReminderLog';
 import { createActivityLog } from '@/db/repository/activity';
 import { authorizeCompanyRoute } from '@/lib/company-route-access';
+import { companyScopeFilter, scopedFilter } from '@/lib/tenant';
 
 interface RouteParams {
   params: Promise<{ id: string }>;
@@ -28,7 +29,7 @@ export async function POST(_request: NextRequest, { params }: RouteParams) {
       return access.response;
     }
     const { user } = access;
-    const invoiceScope = access.scope('userId');
+    const invoiceScope = companyScopeFilter({ ...access.tenant, ownerField: 'userId' });
 
     const { id } = await params;
     if (!mongoose.Types.ObjectId.isValid(id)) {
@@ -38,11 +39,10 @@ export async function POST(_request: NextRequest, { params }: RouteParams) {
     await ConnectDb();
 
     await Invoice.updateOne(
-      {
+      scopedFilter(access.tenant, 'userId', {
         _id: id,
-        ...invoiceScope,
         $or: [{ reminderState: null }, { reminderState: { $exists: false } }],
-      },
+      }),
       { $set: { reminderState: DEFAULT_REMINDER_STATE } }
     );
 

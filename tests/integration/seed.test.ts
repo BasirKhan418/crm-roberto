@@ -5,6 +5,7 @@ import Admin from "@/db/models/Admin";
 import CatalogueItem from "@/db/models/Catelogue";
 import Client from "@/db/models/Client";
 import Company from "@/db/models/Company";
+import Counter from "@/db/models/Counter";
 import Expense from "@/db/models/Expense";
 import Invoice from "@/db/models/Invoice";
 import Payment from "@/db/models/Payment";
@@ -93,6 +94,14 @@ describe("scripts/seed-test.ts", () => {
     expect(quoteStatuses.sort()).toEqual(["accepted", "draft", "refused", "sent"]);
     const invoiceStatuses = await Invoice.find({ userId: alphaOwner }).distinct("status");
     expect(invoiceStatuses.sort()).toEqual(["paid", "partial_paid", "unpaid"]);
+  });
+
+  it("seeds the per-company numbering counters after the seeded numbers (M01/B5)", async () => {
+    for (const company of [first.companies.alpha, first.companies.beta]) {
+      const rows = await Counter.find({ companyId: company.id }).select("key seq").lean<{ key: string; seq: number }[]>();
+      const byKey = Object.fromEntries(rows.map((row) => [row.key, row.seq]));
+      expect(byKey).toMatchObject({ "quote:2026": 4, "invoice:2026": 3 });
+    }
   });
 
   it("refuses non-local databases", () => {

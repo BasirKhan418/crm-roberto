@@ -2,16 +2,14 @@ import mongoose from 'mongoose';
 import { NextRequest, NextResponse } from 'next/server';
 
 import ConnectDb from '@/db/connectDb';
-import { resolveRecordCompanyId } from '@/db/repository/company-owner';
 import Invoice from '@/db/models/Invoice';
 import Payment from '@/db/models/Payment';
 import { createActivityLog } from '@/db/repository/activity';
-import { buildUserScopeQuery, getCompanyUserObjectIds } from '@/lib/company-scope';
+import { authorizeCompanyRoute } from '@/lib/company-route-access';
 import { isInvoiceDueOnOrBeforeToday } from '@/lib/invoices/overdue';
 import { sendPaymentReceiptForSucceededPayment } from '@/lib/payments/sendPaymentReceiptForSucceededPayment';
 import { resolveStoredPaymentMethod } from '@/lib/payments';
-import { requireModulePermission } from '@/lib/role-matrix';
-import getMe from '@/utils/middlewares/useMe';
+import { type TenantScope, scopedFilter } from '@/lib/tenant';
 
 interface RouteParams {
   params: Promise<{ id: string }>;
@@ -77,7 +75,7 @@ function serializePayment(payment: Record<string, unknown>) {
   };
 }
 
-async function recomputeInvoiceState(userId: string, invoice: {
+async function recomputeInvoiceState(tenant: TenantScope, invoice: {
   _id: mongoose.Types.ObjectId;
   totalIncludingTax?: number;
   dueDate?: Date | null;
@@ -86,15 +84,12 @@ async function recomputeInvoiceState(userId: string, invoice: {
   paymentTokenExpiry?: Date | null;
   save: () => Promise<unknown>;
 }) {
-  const userObjectId = new mongoose.Types.ObjectId(userId);
-
   const totals = await Payment.aggregate<{ _id: null; paidTotal: number }>([
     {
-      $match: {
-        userId: userObjectId,
+      $match: scopedFilter(tenant, 'userId', {
         invoiceId: invoice._id,
         status: 'succeeded',
-      },
+      }),
     },
     { $group: { _id: null, paidTotal: { $sum: '$amount' } } },
   ]);
@@ -118,15 +113,8 @@ async function recomputeInvoiceState(userId: string, invoice: {
 
 export async function GET(_request: NextRequest, { params }: RouteParams) {
   try {
-    const me = await getMe(true);
-    if (!me.success || !me.user) {
-      return NextResponse.json({ success: false, message: me.message || 'Unauthorized' }, { status: 401 });
-    }
-
-    const permission = await requireModulePermission({ companyId: me.user.companyId, role: me.user.role, moduleKey: 'invoices', action: 'view' });
-    if (!permission.success) {
-      return NextResponse.json({ success: false, message: permission.message }, { status: permission.status });
-    }
+    const auth = await authorizeCompanyRoute({ moduleKey: 'invoices', action: 'view' });
+    if (!auth.success) return auth.response;
 
     const { id } = await params;
     if (!mongoose.Types.ObjectId.isValid(id)) {
@@ -135,8 +123,7 @@ export async function GET(_request: NextRequest, { params }: RouteParams) {
 
     await ConnectDb();
 
-    const scopedUserObjectIds = await getCompanyUserObjectIds({ companyId: me.user.companyId, fallbackUserId: me.user.id });
-    const invoice = await Invoice.findOne({ _id: id, ...buildUserScopeQuery('userId', scopedUserObjectIds) }).select('_id userId').lean<{
+    const invoice = await Invoice.findOne(scopedFilter(auth.tenant, 'userId', { _id: id })).select('_id userId').lean<{
       _id: mongoose.Types.ObjectId;
       userId: mongoose.Types.ObjectId;
     }>();
@@ -144,11 +131,12 @@ export async function GET(_request: NextRequest, { params }: RouteParams) {
       return NextResponse.json({ success: false, message: 'Invoice not found' }, { status: 404 });
     }
 
-    const payments = await Payment.find({
-      invoiceId: invoice._id,
-      userId: invoice.userId,
-      status: 'succeeded',
-    })
+    const payments = await Payment.find(
+      scopedFilter(auth.tenant, 'userId', {
+        invoiceId: invoice._id,
+        status: 'succeeded',
+      })
+    )
       .sort({ paidAt: -1, createdAt: -1 })
       .lean();
 
@@ -163,15 +151,8 @@ export async function GET(_request: NextRequest, { params }: RouteParams) {
 
 export async function POST(request: NextRequest, { params }: RouteParams) {
   try {
-    const me = await getMe(true);
-    if (!me.success || !me.user) {
-      return NextResponse.json({ success: false, message: me.message || 'Unauthorized' }, { status: 401 });
-    }
-
-    const permission = await requireModulePermission({ companyId: me.user.companyId, role: me.user.role, moduleKey: 'invoices', action: 'manage' });
-    if (!permission.success) {
-      return NextResponse.json({ success: false, message: permission.message }, { status: permission.status });
-    }
+    const auth = await authorizeCompanyRoute({ moduleKey: 'invoices', action: 'manage' });
+    if (!auth.success) return auth.response;
 
     const { id } = await params;
     if (!mongoose.Types.ObjectId.isValid(id)) {
@@ -187,8 +168,7 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
 
     await ConnectDb();
 
-    const scopedUserObjectIds = await getCompanyUserObjectIds({ companyId: me.user.companyId, fallbackUserId: me.user.id });
-    const invoice = await Invoice.findOne({ _id: id, ...buildUserScopeQuery('userId', scopedUserObjectIds) }).select('_id userId companyId invoiceNumber totalIncludingTax depositAmount status paymentToken paymentTokenExpiry');
+    const invoice = await Invoice.findOne(scopedFilter(auth.tenant, 'userId', { _id: id })).select('_id userId companyId invoiceNumber totalIncludingTax depositAmount status paymentToken paymentTokenExpiry');
     if (!invoice) {
       return NextResponse.json({ success: false, message: 'Invoice not found' }, { status: 404 });
     }
@@ -208,15 +188,13 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
 
     const method = resolvedMethod.value;
     const invoiceOwnerId = String(invoice.userId);
-    const invoiceOwnerObjectId = new mongoose.Types.ObjectId(invoiceOwnerId);
 
     const existingTotals = await Payment.aggregate<{ _id: null; paidTotal: number }>([
       {
-        $match: {
-          userId: invoiceOwnerObjectId,
+        $match: scopedFilter(auth.tenant, 'userId', {
           invoiceId: invoice._id,
           status: 'succeeded',
-        },
+        }),
       },
       { $group: { _id: null, paidTotal: { $sum: '$amount' } } },
     ]);
@@ -239,7 +217,7 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
     const payment = await Payment.create({
       userId: invoiceOwnerId,
       // M01: a payment belongs to its invoice's company.
-      companyId: invoice.companyId ?? (await resolveRecordCompanyId({ userId: invoiceOwnerId })),
+      companyId: invoice.companyId ?? auth.companyObjectId,
       invoiceId: invoice._id,
       stripePaymentId: `manual_${invoice._id}_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`,
       amount: normalizedAmount,
@@ -251,9 +229,9 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
       paidAt: new Date(),
     });
 
-    const invoiceSnapshot = await recomputeInvoiceState(invoiceOwnerId, invoice);
+    const invoiceSnapshot = await recomputeInvoiceState(auth.tenant, invoice);
 
-    await createActivityLog(me.user.id, {
+    await createActivityLog(auth.user.id, {
       action: 'invoice_payment_received',
       entityType: 'invoice',
       entityName: invoice.invoiceNumber,
@@ -272,7 +250,7 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
 
     let receiptEmailResult: { sent: boolean; reason?: string } = { sent: false };
     try {
-      receiptEmailResult = await sendPaymentReceiptForSucceededPayment({ paymentId: String(payment._id) });
+      receiptEmailResult = await sendPaymentReceiptForSucceededPayment({ paymentId: String(payment._id), companyId: auth.companyObjectId });
     } catch (receiptError) {
       console.error('Failed to send payment receipt:', receiptError);
     }
@@ -293,15 +271,8 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
 
 export async function PATCH(request: NextRequest, { params }: RouteParams) {
   try {
-    const me = await getMe(true);
-    if (!me.success || !me.user) {
-      return NextResponse.json({ success: false, message: me.message || 'Unauthorized' }, { status: 401 });
-    }
-
-    const permission = await requireModulePermission({ companyId: me.user.companyId, role: me.user.role, moduleKey: 'invoices', action: 'manage' });
-    if (!permission.success) {
-      return NextResponse.json({ success: false, message: permission.message }, { status: permission.status });
-    }
+    const auth = await authorizeCompanyRoute({ moduleKey: 'invoices', action: 'manage' });
+    if (!auth.success) return auth.response;
 
     const { id } = await params;
     if (!mongoose.Types.ObjectId.isValid(id)) {
@@ -337,19 +308,18 @@ export async function PATCH(request: NextRequest, { params }: RouteParams) {
 
     await ConnectDb();
 
-    const scopedUserObjectIds = await getCompanyUserObjectIds({ companyId: me.user.companyId, fallbackUserId: me.user.id });
-    const invoice = await Invoice.findOne({ _id: id, ...buildUserScopeQuery('userId', scopedUserObjectIds) }).select('_id userId invoiceNumber totalIncludingTax dueDate status paymentToken paymentTokenExpiry');
+    const invoice = await Invoice.findOne(scopedFilter(auth.tenant, 'userId', { _id: id })).select('_id userId invoiceNumber totalIncludingTax dueDate status paymentToken paymentTokenExpiry');
     if (!invoice) {
       return NextResponse.json({ success: false, message: 'Invoice not found' }, { status: 404 });
     }
-    const invoiceOwnerId = String(invoice.userId);
 
-    const payment = await Payment.findOne({
-      _id: body.paymentId,
-      invoiceId: invoice._id,
-      userId: invoiceOwnerId,
-      status: 'succeeded',
-    });
+    const payment = await Payment.findOne(
+      scopedFilter(auth.tenant, 'userId', {
+        _id: body.paymentId,
+        invoiceId: invoice._id,
+        status: 'succeeded',
+      })
+    );
 
     if (!payment) {
       return NextResponse.json({ success: false, message: 'Payment not found' }, { status: 404 });
@@ -371,9 +341,9 @@ export async function PATCH(request: NextRequest, { params }: RouteParams) {
     payment.source = 'manual';
     await payment.save();
 
-    const invoiceSnapshot = await recomputeInvoiceState(invoiceOwnerId, invoice);
+    const invoiceSnapshot = await recomputeInvoiceState(auth.tenant, invoice);
 
-    await createActivityLog(me.user.id, {
+    await createActivityLog(auth.user.id, {
       action: 'invoice_payment_updated',
       entityType: 'invoice',
       entityName: invoice.invoiceNumber,
@@ -409,15 +379,8 @@ export async function PATCH(request: NextRequest, { params }: RouteParams) {
 
 export async function DELETE(request: NextRequest, { params }: RouteParams) {
   try {
-    const me = await getMe(true);
-    if (!me.success || !me.user) {
-      return NextResponse.json({ success: false, message: me.message || 'Unauthorized' }, { status: 401 });
-    }
-
-    const permission = await requireModulePermission({ companyId: me.user.companyId, role: me.user.role, moduleKey: 'invoices', action: 'manage' });
-    if (!permission.success) {
-      return NextResponse.json({ success: false, message: permission.message }, { status: permission.status });
-    }
+    const auth = await authorizeCompanyRoute({ moduleKey: 'invoices', action: 'manage' });
+    if (!auth.success) return auth.response;
 
     const { id } = await params;
     if (!mongoose.Types.ObjectId.isValid(id)) {
@@ -431,19 +394,18 @@ export async function DELETE(request: NextRequest, { params }: RouteParams) {
 
     await ConnectDb();
 
-    const scopedUserObjectIds = await getCompanyUserObjectIds({ companyId: me.user.companyId, fallbackUserId: me.user.id });
-    const invoice = await Invoice.findOne({ _id: id, ...buildUserScopeQuery('userId', scopedUserObjectIds) }).select('_id userId invoiceNumber totalIncludingTax dueDate status paymentToken paymentTokenExpiry');
+    const invoice = await Invoice.findOne(scopedFilter(auth.tenant, 'userId', { _id: id })).select('_id userId invoiceNumber totalIncludingTax dueDate status paymentToken paymentTokenExpiry');
     if (!invoice) {
       return NextResponse.json({ success: false, message: 'Invoice not found' }, { status: 404 });
     }
-    const invoiceOwnerId = String(invoice.userId);
 
-    const payment = await Payment.findOne({
-      _id: body.paymentId,
-      invoiceId: invoice._id,
-      userId: invoiceOwnerId,
-      status: 'succeeded',
-    });
+    const payment = await Payment.findOne(
+      scopedFilter(auth.tenant, 'userId', {
+        _id: body.paymentId,
+        invoiceId: invoice._id,
+        status: 'succeeded',
+      })
+    );
 
     if (!payment) {
       return NextResponse.json({ success: false, message: 'Payment not found' }, { status: 404 });
@@ -462,9 +424,9 @@ export async function DELETE(request: NextRequest, { params }: RouteParams) {
     };
 
     await payment.deleteOne();
-    const invoiceSnapshot = await recomputeInvoiceState(invoiceOwnerId, invoice);
+    const invoiceSnapshot = await recomputeInvoiceState(auth.tenant, invoice);
 
-    await createActivityLog(me.user.id, {
+    await createActivityLog(auth.user.id, {
       action: 'invoice_payment_deleted',
       entityType: 'invoice',
       entityName: invoice.invoiceNumber,

@@ -9,15 +9,13 @@ import Payment from '@/db/models/Payment';
 import Quote from '@/db/models/Quote';
 import { createActivityLog } from '@/db/repository/activity';
 import { ensureInvoiceIndexes } from '@/db/repository/ensureInvoiceIndexes';
-import { buildUserScopeQuery, getCompanyUserObjectIds } from '@/lib/company-scope';
+import { authorizeCompanyRoute } from '@/lib/company-route-access';
 import { getStartOfTomorrow, isInvoiceDueOnOrBeforeToday } from '@/lib/invoices/overdue';
 import { createInvoiceWithUniqueNumber as createInvoiceWithCompanyUniqueNumber } from '@/lib/invoice-number';
 import { normalizeInvoiceNumberSearchTerm } from '@/lib/i18n/messages';
-import { requireModulePermission } from '@/lib/role-matrix';
 import { computeQuoteLine, computeQuoteTotalsFromComputedLines } from '@/lib/quote-calculations';
-import { toObjectId as toCompanyObjectIdOrNull } from '@/lib/tenant';
+import { type TenantScope, scopedFilter } from '@/lib/tenant';
 import { buildValidationError } from '@/utils/api/validation';
-import getMe from '@/utils/middlewares/useMe';
 
 const objectIdSchema = z.string().regex(/^[0-9a-fA-F]{24}$/, 'Invalid id');
 
@@ -136,11 +134,11 @@ function getInvoiceDepositTarget(invoice: {
 }
 
 async function createInvoiceWithUniqueNumber(
-  numberScope: mongoose.Types.ObjectId[],
+  tenant: TenantScope,
   year: number,
   payloadFactory: (invoiceNumber: string) => Record<string, unknown>
 ): Promise<CreatedInvoiceLike> {
-  const created = await createInvoiceWithCompanyUniqueNumber({ numberScope, year, payloadFactory });
+  const created = await createInvoiceWithCompanyUniqueNumber({ companyId: tenant.companyId, year, payloadFactory });
   return created as unknown as CreatedInvoiceLike;
 }
 
@@ -164,20 +162,8 @@ function withComputedInvoiceStatus<T extends { status: string; dueDate?: Date | 
 
 export async function GET(request: NextRequest) {
   try {
-    const me = await getMe(true);
-    if (!me.success || !me.user) {
-      return NextResponse.json({ success: false, message: me.message || 'Unauthorized' }, { status: 401 });
-    }
-
-    const permission = await requireModulePermission({
-      companyId: me.user.companyId,
-      role: me.user.role,
-      moduleKey: 'invoices',
-      action: 'view',
-    });
-    if (!permission.success) {
-      return NextResponse.json({ success: false, message: permission.message }, { status: permission.status });
-    }
+    const auth = await authorizeCompanyRoute({ moduleKey: 'invoices', action: 'view' });
+    if (!auth.success) return auth.response;
 
     await ConnectDb();
     await ensureInvoiceIndexes();
@@ -216,8 +202,7 @@ export async function GET(request: NextRequest) {
     }
 
     const tomorrowStart = getStartOfTomorrow();
-    const scopedUserObjectIds = await getCompanyUserObjectIds({ companyId: me.user.companyId, fallbackUserId: me.user.id });
-    const query: Record<string, unknown> = buildUserScopeQuery('userId', scopedUserObjectIds);
+    const query: Record<string, unknown> = {};
 
     if (clientIdParam) {
       query.clientId = new mongoose.Types.ObjectId(clientIdParam);
@@ -285,8 +270,10 @@ export async function GET(request: NextRequest) {
             ? { date: -1, createdAt: -1 }
             : { invoiceNumberYear: -1, invoiceNumberSequence: -1, createdAt: -1 };
 
+    const scopedQuery = scopedFilter(auth.tenant, 'userId', query);
+
     const [items, total] = await Promise.all([
-      Invoice.find(query)
+      Invoice.find(scopedQuery)
         .select(
           '_id invoiceNumber quoteId quoteNumber sentAt date dueDate status totalExcludingTax totalVat totalIncludingTax depositPercentage depositAmount recurrence.isActive reminderState clientId clientSnapshot.fullName clientSnapshot.email'
         )
@@ -294,7 +281,7 @@ export async function GET(request: NextRequest) {
         .skip(skip)
         .limit(limit)
         .lean<InvoiceListQueryResult[]>(),
-      Invoice.countDocuments(query),
+      Invoice.countDocuments(scopedQuery),
     ]);
 
     const depositTargetByInvoiceId = new Map<string, number>();
@@ -315,11 +302,12 @@ export async function GET(request: NextRequest) {
     const totalPaidByInvoiceId = new Map<string, number>();
 
     if (paymentInvoiceIds.length > 0) {
-      const paymentTimeline = await Payment.find({
-        ...buildUserScopeQuery('userId', scopedUserObjectIds),
-        invoiceId: { $in: paymentInvoiceIds },
-        status: 'succeeded',
-      })
+      const paymentTimeline = await Payment.find(
+        scopedFilter(auth.tenant, 'userId', {
+          invoiceId: { $in: paymentInvoiceIds },
+          status: 'succeeded',
+        })
+      )
         .select('invoiceId amount paidAt createdAt')
         .sort({ paidAt: 1, createdAt: 1, _id: 1 })
         .lean<PaymentTimelineItem[]>();
@@ -397,26 +385,12 @@ export async function GET(request: NextRequest) {
 
 export async function POST(request: NextRequest) {
   try {
-    const me = await getMe(true);
-    if (!me.success || !me.user) {
-      return NextResponse.json({ message: me.message || 'Unauthorized' }, { status: 401 });
-    }
+    const auth = await authorizeCompanyRoute({ moduleKey: 'invoices', action: 'create' });
+    if (!auth.success) return auth.response;
 
-    const permission = await requireModulePermission({
-      companyId: me.user.companyId,
-      role: me.user.role,
-      moduleKey: 'invoices',
-      action: 'create',
-    });
-    if (!permission.success) {
-      return NextResponse.json({ success: false, message: permission.message }, { status: permission.status });
-    }
-
-    const userId = me.user.id;
-    const sessionCompanyId = toCompanyObjectIdOrNull(me.user.companyId);
+    const userId = auth.user.id;
+    const sessionCompanyId = auth.companyObjectId;
     // Quotes, clients and invoice numbers are shared across the whole company.
-    const scopedUserObjectIds = await getCompanyUserObjectIds({ companyId: me.user.companyId, fallbackUserId: me.user.id });
-    const companyScope = (field: string) => buildUserScopeQuery(field, scopedUserObjectIds);
 
     const body = await request.json();
     const shouldConvertFromQuote = typeof body?.quoteId === 'string' && body.quoteId.trim().length > 0;
@@ -430,7 +404,7 @@ export async function POST(request: NextRequest) {
       await ConnectDb();
       await ensureInvoiceIndexes();
 
-      const quote = await Quote.findOne({ _id: parsed.data.quoteId, ...companyScope('user') });
+      const quote = await Quote.findOne(scopedFilter(auth.tenant, 'user', { _id: parsed.data.quoteId }));
       if (!quote) {
         return NextResponse.json({ message: 'Quote not found' }, { status: 404 });
       }
@@ -443,7 +417,7 @@ export async function POST(request: NextRequest) {
         return NextResponse.json({ message: 'This quote has already been converted to an invoice' }, { status: 409 });
       }
 
-      const existingInvoice = await Invoice.findOne({ ...companyScope('userId'), quoteId: quote._id }).select('_id');
+      const existingInvoice = await Invoice.findOne(scopedFilter(auth.tenant, 'userId', { quoteId: quote._id })).select('_id');
       if (existingInvoice) {
         quote.convertedToInvoice = true;
         quote.invoiceId = existingInvoice._id;
@@ -451,14 +425,14 @@ export async function POST(request: NextRequest) {
         return NextResponse.json({ message: 'This quote has already been converted to an invoice' }, { status: 409 });
       }
 
-      const sourceClient = await Client.findOne({ _id: quote.clientId, ...companyScope('user') })
+      const sourceClient = await Client.findOne(scopedFilter(auth.tenant, 'user', { _id: quote.clientId }))
         .select('billingEmail email')
         .lean<{ billingEmail?: string | null; email?: string | null } | null>();
 
       const preferredInvoiceEmail = sourceClient?.billingEmail ?? sourceClient?.email ?? quote.clientSnapshot.email ?? null;
 
       const currentYear = new Date().getFullYear();
-      const invoice = await createInvoiceWithUniqueNumber(scopedUserObjectIds, currentYear, (invoiceNumber) => ({
+      const invoice = await createInvoiceWithUniqueNumber(auth.tenant, currentYear, (invoiceNumber) => ({
             userId,
             companyId: sessionCompanyId,
             invoiceNumber,
@@ -520,7 +494,7 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ message: 'Client not found' }, { status: 404 });
     }
 
-    const client = await Client.findOne({ _id: parsed.data.clientId, ...companyScope('user') })
+    const client = await Client.findOne(scopedFilter(auth.tenant, 'user', { _id: parsed.data.clientId }))
       .select('fullName email billingEmail phone address addressDetails companyName vatNumber')
       .lean<{
         _id: mongoose.Types.ObjectId;
@@ -592,7 +566,7 @@ export async function POST(request: NextRequest) {
 
     const totals = computeQuoteTotalsFromComputedLines(computedLineItems);
     const currentYear = new Date().getFullYear();
-    const invoice = await createInvoiceWithUniqueNumber(scopedUserObjectIds, currentYear, (invoiceNumber) => ({
+    const invoice = await createInvoiceWithUniqueNumber(auth.tenant, currentYear, (invoiceNumber) => ({
           userId,
           companyId: sessionCompanyId,
           invoiceNumber,

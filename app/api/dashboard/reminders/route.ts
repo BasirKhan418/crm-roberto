@@ -4,9 +4,8 @@ import ConnectDb from '@/db/connectDb';
 import ActivityLog from '@/db/models/Activity';
 import Invoice from '@/db/models/Invoice';
 import ReminderLog from '@/db/models/ReminderLog';
-import { getCompanyUserObjectIds } from '@/lib/company-scope';
-import { requireModulePermission } from '@/lib/role-matrix';
-import getMe from '@/utils/middlewares/useMe';
+import { authorizeCompanyRoute } from '@/lib/company-route-access';
+import { scopedFilter } from '@/lib/tenant';
 
 type LevelBucket = {
   _id: number | null;
@@ -24,22 +23,13 @@ const COLLECTION_STATUSES = ['unpaid', 'partial_paid', 'overdue', 'deposit_paid'
 
 export async function GET() {
   try {
-    const me = await getMe(true);
-
-    if (!me.success || !me.user) {
-      return NextResponse.json({ message: me.message || 'Unauthorized', success: false }, { status: 401 });
-    }
-
-    const permission = await requireModulePermission({ companyId: me.user.companyId, role: me.user.role, moduleKey: 'financialDashboard', action: 'view' });
-    if (!permission.success) {
-      return NextResponse.json({ message: permission.message, success: false }, { status: permission.status });
-    }
+    const auth = await authorizeCompanyRoute({ moduleKey: 'financialDashboard', action: 'view' });
+    if (!auth.success) return auth.response;
 
     await ConnectDb();
 
     // Collection stats are company-wide, like the rest of the financial dashboard.
-    const companyUserIds = await getCompanyUserObjectIds({ companyId: me.user.companyId, fallbackUserId: me.user.id });
-    const scope = { $in: companyUserIds };
+    const tenant = auth.tenant;
 
     const now = new Date();
     const thirtyDaysAgo = new Date(now.getTime() - 30 * 24 * 60 * 60 * 1000);
@@ -60,10 +50,7 @@ export async function GET() {
     ] = await Promise.all([
       Invoice.aggregate<LevelBucket>([
         {
-          $match: {
-            userId: scope,
-            status: { $in: COLLECTION_STATUSES },
-          },
+          $match: scopedFilter(tenant, 'userId', { status: { $in: COLLECTION_STATUSES } }),
         },
         {
           $group: {
@@ -72,24 +59,21 @@ export async function GET() {
           },
         },
       ]),
-      Invoice.countDocuments({
-        userId: scope,
+      Invoice.countDocuments(scopedFilter(tenant, 'userId', {
         status: { $in: COLLECTION_STATUSES },
         'reminderState.isPaused': true,
-      }),
-      Invoice.countDocuments({
-        userId: scope,
+      })),
+      Invoice.countDocuments(scopedFilter(tenant, 'userId', {
         status: { $in: ['unpaid', 'partial_paid', 'deposit_paid', 'initial_paid'] },
         'reminderState.formalNoticeDeadline': { $lt: now },
-      }),
-      Invoice.find({
-        userId: scope,
+      })),
+      Invoice.find(scopedFilter(tenant, 'userId', {
         'recurrence.isActive': true,
         'recurrence.nextOccurrenceAt': {
           $gte: now,
           $lte: inFourteenDays,
         },
-      })
+      }))
         .sort({ 'recurrence.nextOccurrenceAt': 1 })
         .limit(5)
         .select('_id invoiceNumber clientSnapshot.fullName recurrence.nextOccurrenceAt')
@@ -99,21 +83,16 @@ export async function GET() {
           clientSnapshot?: { fullName?: string | null } | null;
           recurrence?: { nextOccurrenceAt?: Date | null } | null;
         }>>(),
-      ReminderLog.countDocuments({
-        userId: scope,
+      ReminderLog.countDocuments(scopedFilter(tenant, 'userId', {
         status: 'sent',
         sentAt: { $gte: thirtyDaysAgo },
-      }),
-      ReminderLog.countDocuments({
-        userId: scope,
+      })),
+      ReminderLog.countDocuments(scopedFilter(tenant, 'userId', {
         status: 'sent',
-      }),
+      })),
       ReminderLog.aggregate<SentLevelBucket>([
         {
-          $match: {
-            userId: scope,
-            status: 'sent',
-          },
+          $match: scopedFilter(tenant, 'userId', { status: 'sent' }),
         },
         {
           $group: {
@@ -122,25 +101,21 @@ export async function GET() {
           },
         },
       ]),
-      ActivityLog.countDocuments({
-        user: scope,
+      ActivityLog.countDocuments(scopedFilter(tenant, 'user', {
         action: 'invoice_reminder_sent',
         'metadata.level': { $in: [1, '1'] },
-      }),
-      ActivityLog.countDocuments({
-        user: scope,
+      })),
+      ActivityLog.countDocuments(scopedFilter(tenant, 'user', {
         action: 'invoice_reminder_sent',
         'metadata.level': { $in: [2, '2'] },
-      }),
-      ActivityLog.countDocuments({
-        user: scope,
+      })),
+      ActivityLog.countDocuments(scopedFilter(tenant, 'user', {
         action: 'invoice_reminder_sent',
         'metadata.level': { $in: [3, '3'] },
-      }),
-      ActivityLog.countDocuments({
-        user: scope,
+      })),
+      ActivityLog.countDocuments(scopedFilter(tenant, 'user', {
         action: 'invoice_formal_notice_sent',
-      }),
+      })),
     ]);
 
     const counts = {

@@ -6,6 +6,7 @@ import CatalogueItem from '@/db/models/Catelogue';
 import type { CreateCatalogueItemDTO, UpdateCatalogueItemDTO } from '@/validators/catalogue.schema';
 import type { ListQueryOptions, PaginationMeta } from '@/utils/api/query';
 import { buildPagination } from '@/utils/api/query';
+import { scopedFilter, type TenantScope } from '@/lib/tenant';
 
 export type CatalogueType = 'product' | 'service';
 
@@ -32,11 +33,6 @@ export interface CatalogueListResult {
   pagination: PaginationMeta;
 }
 
-type UserScope = string | string[];
-
-function userScopeQuery(userScope: UserScope) {
-  return Array.isArray(userScope) ? { user: { $in: userScope } } : { user: userScope };
-}
 
 function isValidObjectId(value: string): boolean {
   return mongoose.Types.ObjectId.isValid(value);
@@ -68,16 +64,16 @@ export const createCatalogueItem = async (
 };
 
 export const listCatalogueItems = async (
-  userId: UserScope,
+  scope: TenantScope,
   options: ListQueryOptions,
   filters?: { type?: CatalogueType; minPriceExcludingTax?: number; maxPriceExcludingTax?: number }
 ): Promise<CatalogueListResult> => {
   await ConnectDb();
 
-  const query: Record<string, unknown> = userScopeQuery(userId);
+  const conditions: Record<string, unknown> = {};
 
   if (filters?.type) {
-    query.type = filters.type;
+    conditions.type = filters.type;
   }
 
   if (typeof filters?.minPriceExcludingTax === 'number' || typeof filters?.maxPriceExcludingTax === 'number') {
@@ -91,16 +87,18 @@ export const listCatalogueItems = async (
       priceFilter.$lte = Math.max(0, Math.round(filters.maxPriceExcludingTax));
     }
 
-    query.priceExcludingTax = priceFilter;
+    conditions.priceExcludingTax = priceFilter;
   }
 
   if (options.search) {
-    query.$or = [
+    conditions.$or = [
       { name: { $regex: options.search, $options: 'i' } },
       { description: { $regex: options.search, $options: 'i' } },
       { type: { $regex: options.search, $options: 'i' } },
     ];
   }
+
+  const query = scopedFilter(scope, 'user', conditions);
 
   const sortDirection = options.sortOrder === 'asc' ? 1 : -1;
   const skip = (options.page - 1) * options.limit;
@@ -120,19 +118,19 @@ export const listCatalogueItems = async (
   };
 };
 
-export const getCatalogueItemById = async (userId: UserScope, itemId: string): Promise<CatalogueRecord | null> => {
+export const getCatalogueItemById = async (scope: TenantScope, itemId: string): Promise<CatalogueRecord | null> => {
   await ConnectDb();
 
   if (!isValidObjectId(itemId)) {
     return null;
   }
 
-  const item = await CatalogueItem.findOne({ _id: itemId, ...userScopeQuery(userId) }).lean();
+  const item = await CatalogueItem.findOne(scopedFilter(scope, 'user', { _id: itemId })).lean();
   return (item as CatalogueRecord | null) || null;
 };
 
 export const updateCatalogueItemById = async (
-  userId: UserScope,
+  scope: TenantScope,
   itemId: string,
   payload: UpdateCatalogueItemDTO
 ): Promise<CatalogueRecord | null> => {
@@ -142,7 +140,7 @@ export const updateCatalogueItemById = async (
     return null;
   }
 
-  const existing = await CatalogueItem.findOne({ _id: itemId, ...userScopeQuery(userId) })
+  const existing = await CatalogueItem.findOne(scopedFilter(scope, 'user', { _id: itemId }))
     .select('priceExcludingTax vatRate')
     .lean();
 
@@ -159,7 +157,7 @@ export const updateCatalogueItemById = async (
     priceIncludingTax: toPriceIncludingTax(nextPriceExcludingTax, nextVatRate),
   };
 
-  const updated = await CatalogueItem.findOneAndUpdate({ _id: itemId, ...userScopeQuery(userId) }, nextPayload, {
+  const updated = await CatalogueItem.findOneAndUpdate(scopedFilter(scope, 'user', { _id: itemId }), nextPayload, {
     returnDocument: 'after',
     runValidators: true,
   }).lean();
@@ -167,7 +165,7 @@ export const updateCatalogueItemById = async (
   return (updated as CatalogueRecord | null) || null;
 };
 
-export const deleteCatalogueItemById = async (userId: UserScope, itemId: string): Promise<CatalogueRecord | null> => {
+export const deleteCatalogueItemById = async (scope: TenantScope, itemId: string): Promise<CatalogueRecord | null> => {
   await ConnectDb();
 
   if (!isValidObjectId(itemId)) {
@@ -175,6 +173,6 @@ export const deleteCatalogueItemById = async (userId: UserScope, itemId: string)
   }
 
   // Quotes keep item snapshots, so removing a catalogue item does not alter historical quotes.
-  const deleted = await CatalogueItem.findOneAndDelete({ _id: itemId, ...userScopeQuery(userId) }).lean();
+  const deleted = await CatalogueItem.findOneAndDelete(scopedFilter(scope, 'user', { _id: itemId })).lean();
   return (deleted as CatalogueRecord | null) || null;
 };

@@ -4,6 +4,8 @@ import ConnectDb from '@/db/connectDb';
 import CompanyProfile from '@/db/models/CompanyProfile';
 import { resolveCompanyOwnerUserId } from '@/db/repository/company-owner';
 import Quote from '@/db/models/Quote';
+import { resolveQuoteTenantScope } from '@/db/repository/quote';
+import { scopedFilter } from '@/lib/tenant';
 import User from '@/db/models/User';
 import { createActivityLog } from '@/db/repository/activity';
 import { sendClientReplyNotificationToAdmin } from '@/lib/email';
@@ -43,11 +45,17 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
       return NextResponse.json({ success: false, error: 'link_no_longer_valid' }, { status: 410 });
     }
 
+    // M01: the company comes from the quote found by its token (public link, no session).
+    const tenant = await resolveQuoteTenantScope(quote);
+    if (!tenant) {
+      return NextResponse.json({ success: false, error: 'not_found' }, { status: 404 });
+    }
+
     const sentAt = new Date();
 
     // Append client message to the conversation thread
-    const updatedQuote = await Quote.findByIdAndUpdate(
-      quote._id,
+    const updatedQuote = await Quote.findOneAndUpdate(
+      scopedFilter(tenant, 'user', { _id: quote._id }),
       {
         $push: {
           conversationMessages: { role: 'client', text: message, sentAt },
@@ -80,7 +88,8 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
       if (adminEmail) {
         const adminName = (adminUser as { name?: string } | null)?.name ?? 'Admin';
 
-        const companyProfile = await CompanyProfile.findOne({ user: await resolveCompanyOwnerUserId({ userId: quote.user }) })
+        const ownerUserId = await resolveCompanyOwnerUserId({ userId: quote.user, companyId: tenant.companyId });
+        const companyProfile = await CompanyProfile.findOne(scopedFilter(tenant, 'user', { user: ownerUserId }))
           .select('companyName ownerName')
           .lean();
         const companyName =

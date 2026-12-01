@@ -14,11 +14,10 @@ import { listTicketsWithoutReplyForReminder } from '@/db/repository/ticket';
 import { extractClientSnapshot } from '@/lib/address';
 import { sendInvoice } from '@/lib/email';
 import { resolveLocaleFromRequest } from '@/lib/i18n/locale';
-import { getCompanyUserObjectIds } from '@/lib/company-scope';
+import { authorizeCompanyRoute, authorizeSelfRoute } from '@/lib/company-route-access';
 import { createInvoiceWithUniqueNumber } from '@/lib/invoice-number';
 import { InvoicePdfTemplate } from '@/lib/pdf/InvoicePdfTemplate';
-import { requireModulePermission } from '@/lib/role-matrix';
-import getMe from '@/utils/middlewares/useMe';
+import { scopedFilter, type TenantScope } from '@/lib/tenant';
 
 export const runtime = 'nodejs';
 
@@ -132,50 +131,51 @@ function getLastDateMapFromAggregation(rows: Array<{ _id: mongoose.Types.ObjectI
 
 async function buildSmartActions(
   companyId: string | null | undefined,
-  companyUserIds: mongoose.Types.ObjectId[]
+  tenant: TenantScope
 ): Promise<SmartActionsResponse> {
   await ConnectDb();
 
   // Suggestions cover the whole company's quotes, invoices and clients.
-  const scope = { $in: companyUserIds };
   const now = Date.now();
   const sevenDaysAgo = now - 7 * DAY_IN_MS;
   const thirtyDaysAgo = now - 30 * DAY_IN_MS;
 
   const [sentQuotesRaw, acceptedQuotesRaw, overdueInvoicesRaw, clientsRaw, quoteActivityRaw, invoiceActivityRaw, noteActivityRaw] = await Promise.all([
-    Quote.find({ user: scope, status: 'sent' })
+    Quote.find(scopedFilter(tenant, 'user', { status: 'sent' }))
       .select('_id quoteNumber clientSnapshot statusHistory.to statusHistory.changedAt updatedAt date')
       .lean(),
-    Quote.find({
-      user: scope,
-      status: 'accepted',
-      $or: [
-        { invoiceId: null },
-        { invoiceId: { $exists: false } },
-      ],
-    })
+    Quote.find(
+      scopedFilter(tenant, 'user', {
+        status: 'accepted',
+        $or: [
+          { invoiceId: null },
+          { invoiceId: { $exists: false } },
+        ],
+      })
+    )
       .select('_id quoteNumber clientId date')
       .lean(),
-    Invoice.find({
-      userId: scope,
-      status: { $in: ['unpaid', 'overdue'] },
-    })
+    Invoice.find(
+      scopedFilter(tenant, 'userId', {
+        status: { $in: ['unpaid', 'overdue'] },
+      })
+    )
       .sort({ dueDate: 1, createdAt: -1 })
       .select('_id invoiceNumber clientSnapshot.fullName clientSnapshot.email dueDate status recurrence.isActive reminderState.level')
       .lean(),
-    Client.find({ user: scope })
+    Client.find(scopedFilter(tenant, 'user'))
       .select('_id fullName email createdAt updatedAt')
       .lean(),
     Quote.aggregate<{ _id: mongoose.Types.ObjectId; lastDate: Date }>([
-      { $match: { user: scope } },
+      { $match: scopedFilter(tenant, 'user') },
       { $group: { _id: '$clientId', lastDate: { $max: '$createdAt' } } },
     ]),
     Invoice.aggregate<{ _id: mongoose.Types.ObjectId; lastDate: Date }>([
-      { $match: { userId: scope } },
+      { $match: scopedFilter(tenant, 'userId') },
       { $group: { _id: '$clientId', lastDate: { $max: '$createdAt' } } },
     ]),
     Note.aggregate<{ _id: mongoose.Types.ObjectId; lastDate: Date }>([
-      { $match: { user: scope, linkedType: 'client' } },
+      { $match: scopedFilter(tenant, 'user', { linkedType: 'client' }) },
       { $group: { _id: '$linkedId', lastDate: { $max: '$createdAt' } } },
     ]),
   ]);
@@ -350,15 +350,14 @@ async function buildSmartActions(
   };
 }
 
-async function createInvoiceFromQuote(userId: string, quoteId: string, companyUserIds: mongoose.Types.ObjectId[]) {
-  const scope = { $in: companyUserIds };
+async function createInvoiceFromQuote(userId: string, quoteId: string, tenant: TenantScope) {
   await ConnectDb();
 
   if (!mongoose.Types.ObjectId.isValid(quoteId)) {
     return { ok: false, status: 400, message: 'Invalid quote id' };
   }
 
-  const quote = await Quote.findOne({ _id: quoteId, user: scope }).lean();
+  const quote = await Quote.findOne(scopedFilter(tenant, 'user', { _id: quoteId })).lean();
   if (!quote) {
     return { ok: false, status: 404, message: 'Quote not found' };
   }
@@ -408,10 +407,10 @@ async function createInvoiceFromQuote(userId: string, quoteId: string, companyUs
     return { ok: false, status: 409, message: 'Quote already linked to an invoice' };
   }
 
-  const existing = await Invoice.findOne({ userId: scope, quoteId: quoteDoc._id }).select('_id').lean();
+  const existing = await Invoice.findOne(scopedFilter(tenant, 'userId', { quoteId: quoteDoc._id })).select('_id').lean();
   if (existing) {
     await Quote.updateOne(
-      { _id: quoteDoc._id, user: scope },
+      scopedFilter(tenant, 'user', { _id: quoteDoc._id }),
       { $set: { convertedToInvoice: true, invoiceId: (existing as { _id: mongoose.Types.ObjectId })._id } }
     );
     return {
@@ -427,7 +426,7 @@ async function createInvoiceFromQuote(userId: string, quoteId: string, companyUs
   const dueDate = new Date(date.getTime() + 30 * DAY_IN_MS);
 
   const created = await createInvoiceWithUniqueNumber({
-    numberScope: companyUserIds,
+    companyId: tenant.companyId,
     year: date.getFullYear(),
     payloadFactory: (invoiceNumber) => ({
       invoiceNumber,
@@ -445,12 +444,12 @@ async function createInvoiceFromQuote(userId: string, quoteId: string, companyUs
       depositPercentage: 100,
       notes: quoteDoc.notes ?? null,
       userId: toObjectId(userId),
-      companyId: quoteDoc.companyId ?? null,
+      companyId: tenant.companyId,
     }),
   });
 
   await Quote.updateOne(
-    { _id: quoteDoc._id, user: scope },
+    scopedFilter(tenant, 'user', { _id: quoteDoc._id }),
     { $set: { convertedToInvoice: true, invoiceId: created._id } }
   );
 
@@ -463,15 +462,14 @@ async function createInvoiceFromQuote(userId: string, quoteId: string, companyUs
   };
 }
 
-async function sendInvoiceReminder(userId: string, invoiceId: string, locale: Locale, companyUserIds: mongoose.Types.ObjectId[]) {
-  const scope = { $in: companyUserIds };
+async function sendInvoiceReminder(userId: string, invoiceId: string, locale: Locale, tenant: TenantScope) {
   await ConnectDb();
 
   if (!mongoose.Types.ObjectId.isValid(invoiceId)) {
     return { ok: false, status: 400, message: 'Invalid invoice id' };
   }
 
-  const invoice = await Invoice.findOne({ _id: invoiceId, userId: scope })
+  const invoice = await Invoice.findOne(scopedFilter(tenant, 'userId', { _id: invoiceId }))
     .select(
       '_id invoiceNumber quoteNumber date dueDate status lineItems totalExcludingTax totalVat totalIncludingTax depositPercentage notes stripePaymentLinkId stripeDepositLinkId clientId clientSnapshot'
     )
@@ -519,7 +517,7 @@ async function sendInvoiceReminder(userId: string, invoiceId: string, locale: Lo
     return { ok: false, status: 400, message: 'Invoice is already paid' };
   }
 
-  const clientDoc = await Client.findOne({ _id: invoiceDoc.clientId, user: scope })
+  const clientDoc = await Client.findOne(scopedFilter(tenant, 'user', { _id: invoiceDoc.clientId }))
     .select('billingEmail')
     .lean<{ billingEmail?: string | null } | null>();
 
@@ -542,7 +540,11 @@ async function sendInvoiceReminder(userId: string, invoiceId: string, locale: Lo
     currency: 'EUR',
   }).format(invoiceDoc.totalIncludingTax / 100);
 
-  const companyResult = await getCompanyProfileByUserId(await resolveCompanyOwnerUserId({ userId }));
+  // M01: company profile reads are company-scoped.
+  const companyResult = await getCompanyProfileByUserId(
+    tenant,
+    await resolveCompanyOwnerUserId({ userId, companyId: tenant.companyId })
+  );
   const profile = companyResult.success
     ? (companyResult.profile as {
         companyName?: string | null;
@@ -624,18 +626,10 @@ async function sendInvoiceReminder(userId: string, invoiceId: string, locale: Lo
 
 export async function GET() {
   try {
-    const me = await getMe(true);
-    if (!me.success || !me.user) {
-      return NextResponse.json({ success: false, message: me.message || 'Unauthorized' }, { status: 401 });
-    }
+    const auth = await authorizeCompanyRoute({ moduleKey: 'financialDashboard', action: 'view' });
+    if (!auth.success) return auth.response;
 
-    const permission = await requireModulePermission({ companyId: me.user.companyId, role: me.user.role, moduleKey: 'financialDashboard', action: 'view' });
-    if (!permission.success) {
-      return NextResponse.json({ success: false, message: permission.message }, { status: permission.status });
-    }
-
-    const companyUserIds = await getCompanyUserObjectIds({ companyId: me.user.companyId, fallbackUserId: me.user.id });
-    const data = await buildSmartActions(me.user.companyId ?? null, companyUserIds);
+    const data = await buildSmartActions(auth.companyId, auth.tenant);
     return NextResponse.json({ success: true, data });
   } catch (error) {
     return NextResponse.json({ success: false, message: `Error loading smart actions: ${String(error)}` }, { status: 500 });
@@ -644,10 +638,9 @@ export async function GET() {
 
 export async function POST(request: NextRequest) {
   try {
-    const me = await getMe(true);
-    if (!me.success || !me.user) {
-      return NextResponse.json({ success: false, message: me.message || 'Unauthorized' }, { status: 401 });
-    }
+    // Company context first (401 / 400 / 404 / 403 suspended); each action then checks its own permission.
+    const self = await authorizeSelfRoute();
+    if (!self.success) return self.response;
 
     const body = (await request.json()) as {
       action?: string;
@@ -662,13 +655,10 @@ export async function POST(request: NextRequest) {
         return NextResponse.json({ success: false, message: 'quoteId is required' }, { status: 400 });
       }
 
-      const permission = await requireModulePermission({ companyId: me.user.companyId, role: me.user.role, moduleKey: 'invoices', action: 'create' });
-      if (!permission.success) {
-        return NextResponse.json({ success: false, message: permission.message }, { status: permission.status });
-      }
+      const auth = await authorizeCompanyRoute({ moduleKey: 'invoices', action: 'create' });
+      if (!auth.success) return auth.response;
 
-      const companyUserIds = await getCompanyUserObjectIds({ companyId: me.user.companyId, fallbackUserId: me.user.id });
-      const result = await createInvoiceFromQuote(me.user.id, quoteId, companyUserIds);
+      const result = await createInvoiceFromQuote(auth.user.id, quoteId, auth.tenant);
       return NextResponse.json(
         { success: result.ok, message: result.message, invoiceId: result.invoiceId, created: result.created },
         { status: result.status }
@@ -682,13 +672,10 @@ export async function POST(request: NextRequest) {
       }
 
       const locale = resolveLocaleFromRequest(request, { rawLocale: body.locale }) as Locale;
-      const permission = await requireModulePermission({ companyId: me.user.companyId, role: me.user.role, moduleKey: 'invoices', action: 'manage' });
-      if (!permission.success) {
-        return NextResponse.json({ success: false, message: permission.message }, { status: permission.status });
-      }
+      const auth = await authorizeCompanyRoute({ moduleKey: 'invoices', action: 'manage' });
+      if (!auth.success) return auth.response;
 
-      const companyUserIds = await getCompanyUserObjectIds({ companyId: me.user.companyId, fallbackUserId: me.user.id });
-      const result = await sendInvoiceReminder(me.user.id, invoiceId, locale, companyUserIds);
+      const result = await sendInvoiceReminder(auth.user.id, invoiceId, locale, auth.tenant);
       return NextResponse.json({ success: result.ok, message: result.message }, { status: result.status });
     }
 

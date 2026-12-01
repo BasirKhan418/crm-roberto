@@ -4,20 +4,18 @@ import ConnectDb from '@/db/connectDb';
 import ReminderSettings from '@/db/models/ReminderSettings';
 import { buildValidationError } from '@/utils/api/validation';
 import { COMPANY_ADMIN_ONLY_MESSAGE, getCompanyOwnerAccess } from '@/lib/company-owner-access';
-import getMe from '@/utils/middlewares/useMe';
+import { authorizeSelfRoute } from '@/lib/company-route-access';
 import { resetReminderSettingsSchema } from '@/validators/reminder-settings.schema';
-import { toObjectId } from '@/lib/tenant';
+import { scopedFilter } from '@/lib/tenant';
 
 type ResetSection = 'offsets' | 'templates' | 'lateFee' | 'legalNotice' | 'legalRecovery';
 
 export const POST = async (request: NextRequest) => {
   try {
-    const me = await getMe(true);
-    if (!me.success || !me.user) {
-      return NextResponse.json({ message: me.message || 'Unauthorized', success: false }, { status: 401 });
-    }
+    const auth = await authorizeSelfRoute();
+    if (!auth.success) return auth.response;
 
-    const { ownerUserId, canManageCompany } = await getCompanyOwnerAccess(me.user);
+    const { ownerUserId, canManageCompany } = await getCompanyOwnerAccess(auth.user);
     if (!canManageCompany) {
       return NextResponse.json({ message: COMPANY_ADMIN_ONLY_MESSAGE, success: false }, { status: 403 });
     }
@@ -36,8 +34,8 @@ export const POST = async (request: NextRequest) => {
     const sectionDefaults = defaultDoc[section];
 
     const updated = await ReminderSettings.findOneAndUpdate(
-      { userId: ownerUserId },
-      { $set: { [section]: sectionDefaults }, $setOnInsert: { userId: ownerUserId, companyId: toObjectId(me.user.companyId) } },
+      scopedFilter(auth.tenant, 'userId', { userId: ownerUserId }),
+      { $set: { [section]: sectionDefaults }, $setOnInsert: { userId: ownerUserId, companyId: auth.companyObjectId } },
       { returnDocument: 'after', upsert: true, setDefaultsOnInsert: true, runValidators: true }
     ).lean();
 

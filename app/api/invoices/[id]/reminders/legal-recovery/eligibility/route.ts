@@ -16,6 +16,7 @@ import {
 } from '@/lib/reminders/legal-recovery';
 import { resolveCompanyOwnerUserId } from '@/db/repository/company-owner';
 import { authorizeCompanyRoute } from '@/lib/company-route-access';
+import { scopedFilter } from '@/lib/tenant';
 
 interface RouteParams {
   params: Promise<{ id: string }>;
@@ -54,7 +55,7 @@ export async function GET(_request: NextRequest, { params }: RouteParams) {
 
     await ConnectDb();
 
-    const invoice = await Invoice.findOne({ _id: id, ...access.scope('userId') })
+    const invoice = await Invoice.findOne(scopedFilter(access.tenant, 'userId', { _id: id }))
       .select('_id userId status totalIncludingTax legalRecoveryCourtLocation reminderState')
       .lean<InvoiceDoc | null>();
 
@@ -63,11 +64,11 @@ export async function GET(_request: NextRequest, { params }: RouteParams) {
     }
 
     const [settingsDoc, totals] = await Promise.all([
-      ReminderSettings.findOne({ userId: await resolveCompanyOwnerUserId({ userId: user.id, companyId: user.companyId }) }).lean<{
+      ReminderSettings.findOne(scopedFilter(access.tenant, 'userId', { userId: await resolveCompanyOwnerUserId({ userId: user.id, companyId: user.companyId }) })).lean<{
         legalRecovery?: LegalRecoverySettings | null;
       } | null>(),
       Payment.aggregate<{ _id: null; totalPaid: number }>([
-        { $match: { invoiceId: invoice._id, userId: invoice.userId, status: 'succeeded' } },
+        { $match: scopedFilter(access.tenant, 'userId', { invoiceId: invoice._id, status: 'succeeded' }) },
         { $group: { _id: null, totalPaid: { $sum: '$amount' } } },
       ]),
     ]);

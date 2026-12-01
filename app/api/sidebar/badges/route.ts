@@ -6,8 +6,9 @@ import Invoice from '@/db/models/Invoice';
 import Quote from '@/db/models/Quote';
 import Ticket from '@/db/models/Ticket';
 import { getFinancialSmartAlertsData } from '@/db/repository/financial-dashboard';
-import { getCompanyUserObjectIds } from '@/lib/company-scope';
-import getMe from '@/utils/middlewares/useMe';
+import { authorizeSelfRoute } from '@/lib/company-route-access';
+import { loadTenantScope } from '@/lib/company-scope';
+import { scopedFilter } from '@/lib/tenant';
 
 interface QuoteSidebarItem {
   id: string;
@@ -32,35 +33,32 @@ interface ExpenseSidebarMeta {
 
 export async function GET() {
   try {
-    const me = await getMe(true);
-    if (!me.success || !me.user) {
-      return NextResponse.json({ success: false, message: me.message || 'Unauthorized' }, { status: 401 });
-    }
+    const auth = await authorizeSelfRoute();
+    if (!auth.success) return auth.response;
 
     await ConnectDb();
 
-    const userObjectId = new mongoose.Types.ObjectId(me.user.id);
-    const scopedUserObjectIds = await getCompanyUserObjectIds({ companyId: me.user.companyId, fallbackUserId: me.user.id });
+    const userObjectId = new mongoose.Types.ObjectId(auth.user.id);
+    // Sidebar badges are company-wide: scope by the company (members only matter for the legacy fallback).
+    const tenant = await loadTenantScope(auth.companyId);
     const now = new Date();
 
     const [quoteDocs, invoiceDocs, unreadTicketCount, smartAlertsResult] = await Promise.all([
-      Quote.find({ user: { $in: scopedUserObjectIds } })
+      Quote.find(scopedFilter(tenant, 'user'))
         .select('_id status createdAt updatedAt')
         .lean<Array<{ _id: mongoose.Types.ObjectId; status?: string; createdAt?: Date | null; updatedAt?: Date | null }>>(),
-      Invoice.find({ userId: { $in: scopedUserObjectIds } })
+      Invoice.find(scopedFilter(tenant, 'userId'))
         .select('_id status dueDate createdAt updatedAt')
         .lean<Array<{ _id: mongoose.Types.ObjectId; status?: string; dueDate?: Date | null; createdAt?: Date | null; updatedAt?: Date | null }>>(),
-      me.user.companyId && mongoose.Types.ObjectId.isValid(me.user.companyId)
-        ? Ticket.countDocuments({
-            companyId: new mongoose.Types.ObjectId(me.user.companyId),
-            archivedAt: null,
-            unreadBy: userObjectId,
-          })
-        : Promise.resolve(0),
+      Ticket.countDocuments({
+        companyId: auth.companyObjectId,
+        archivedAt: null,
+        unreadBy: userObjectId,
+      }),
       getFinancialSmartAlertsData({
-        companyId: me.user.companyId,
-        userId: me.user.id,
-        role: me.user.role,
+        companyId: auth.companyId,
+        userId: auth.user.id,
+        role: auth.user.role,
       }),
     ]);
 

@@ -6,10 +6,11 @@ import Company from "@/db/models/Company";
 import Expense from "@/db/models/Expense";
 import ExpenseAttachment from "@/db/models/ExpenseAttachment";
 import Invoice from "@/db/models/Invoice";
-import User from "@/db/models/User";
 import { recordAuditLog } from "@/db/repository/audit";
 import { resolveFinancialPeriod, type FinancialPeriodSelection } from "@/lib/financial-periods";
+import { loadTenantScope } from "@/lib/company-scope";
 import { centsToEuros } from "@/lib/price";
+import { scopedFilter } from "@/lib/tenant";
 
 type ExportType = "all" | "purchase" | "sale";
 type ExportFormat = "csv" | "xlsx";
@@ -503,14 +504,6 @@ function buildRange(period?: FinancialPeriodSelection | null) {
   };
 }
 
-async function getCompanyUserIds(companyId: string) {
-  const users = await User.find({ companyId: toObjectId(companyId) })
-    .select("_id")
-    .lean<Array<{ _id: mongoose.Types.ObjectId }>>();
-
-  return users.map((user) => user._id);
-}
-
 function localizeCategoryName(category: {
   name?: string | null;
   nameEn?: string | null;
@@ -618,10 +611,8 @@ async function loadRawAccountingRows(params: {
 
   if (params.type !== "purchase") {
     const salesStatus = statusMatchesType("sale", params.status);
-    const companyUserIds = await getCompanyUserIds(params.companyId);
-    const invoiceQuery: Record<string, unknown> = {
-      userId: { $in: companyUserIds },
-    };
+    const tenant = await loadTenantScope(params.companyId);
+    const invoiceQuery: Record<string, unknown> = {};
 
     if (range) {
       invoiceQuery.date = {
@@ -644,7 +635,7 @@ async function loadRawAccountingRows(params: {
       }
     }
 
-    const invoices = await Invoice.find(invoiceQuery)
+    const invoices = await Invoice.find(scopedFilter(tenant, "userId", invoiceQuery))
       .select("_id invoiceNumber date dueDate status totalExcludingTax totalVat totalIncludingTax clientSnapshot")
       .sort({ date: 1, createdAt: 1 })
       .limit(MAX_EXPORT_ROWS)

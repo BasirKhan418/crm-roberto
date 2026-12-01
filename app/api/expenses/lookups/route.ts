@@ -5,7 +5,6 @@ import { authorizeExpenseRoute } from "@/app/api/expenses/_shared";
 import Client from "@/db/models/Client";
 import Invoice from "@/db/models/Invoice";
 import Supplier from "@/db/models/Supplier";
-import User from "@/db/models/User";
 import { createSupplier } from "@/db/repository/supplier";
 import { listExpenseCategories } from "@/db/repository/expenseCategory";
 import {
@@ -13,16 +12,8 @@ import {
   expenseLookupQuerySchema,
 } from "@/validators/expense.schema";
 import { buildValidationError } from "@/utils/api/validation";
-
-type LookupUser = { _id: mongoose.Types.ObjectId };
-
-async function getCompanyUserIds(companyId: string) {
-  const users = await User.find({ companyId })
-    .select("_id")
-    .lean<LookupUser[]>();
-
-  return users.map((user) => user._id);
-}
+import { loadTenantScope } from "@/lib/company-scope";
+import { scopedFilter } from "@/lib/tenant";
 
 function escapeRegexForQuery(value: string) {
   return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
@@ -77,12 +68,16 @@ export async function GET(request: NextRequest) {
     const search = parsedQuery.data.search || "";
     const limit = parsedQuery.data.limit || 20;
 
-    const companyUserIds = await getCompanyUserIds(auth.context.user.companyId || "");
+    // M01: lookups are company-scoped (companyId from the session).
+    const companyId = auth.context.user.companyId || "";
+    if (!mongoose.Types.ObjectId.isValid(companyId)) {
+      return NextResponse.json({ success: false, message: "Company context missing" }, { status: 400 });
+    }
+    const tenant = await loadTenantScope(companyId);
 
     const categoriesPromise = listExpenseCategories(auth.context.user.companyId || "", false);
 
-    const suppliersPromise = Supplier.find({
-      user: { $in: companyUserIds },
+    const suppliersPromise = Supplier.find(scopedFilter(tenant, "user", {
       ...(search
         ? {
             $or: [
@@ -92,14 +87,13 @@ export async function GET(request: NextRequest) {
             ],
           }
         : {}),
-    })
+    }))
       .select("_id fullName companyName email")
       .sort({ fullName: 1 })
       .limit(limit)
       .lean();
 
-    const clientsPromise = Client.find({
-      user: { $in: companyUserIds },
+    const clientsPromise = Client.find(scopedFilter(tenant, "user", {
       ...(search
         ? {
             $or: [
@@ -109,15 +103,13 @@ export async function GET(request: NextRequest) {
             ],
           }
         : {}),
-    })
+    }))
       .select("_id fullName companyName email")
       .sort({ fullName: 1 })
       .limit(limit)
       .lean();
 
-    const invoiceQuery: Record<string, unknown> = {
-      userId: { $in: companyUserIds },
-    };
+    const invoiceQuery: Record<string, unknown> = {};
 
     if (search) {
       const escapedSearch = escapeRegexForQuery(search);
@@ -159,7 +151,7 @@ export async function GET(request: NextRequest) {
       invoiceQuery.$or = invoiceSearchConditions;
     }
 
-    const invoicesPromise = Invoice.find(invoiceQuery)
+    const invoicesPromise = Invoice.find(scopedFilter(tenant, "userId", invoiceQuery))
       .select("_id invoiceNumber date totalIncludingTax status clientSnapshot.fullName clientSnapshot.companyName")
       .sort({ createdAt: -1 })
       .limit(limit)

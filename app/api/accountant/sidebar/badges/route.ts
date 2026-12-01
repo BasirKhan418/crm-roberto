@@ -5,7 +5,8 @@ import ConnectDb from '@/db/connectDb';
 import Expense from '@/db/models/Expense';
 import Invoice from '@/db/models/Invoice';
 import Ticket from '@/db/models/Ticket';
-import { getCompanyUserObjectIds } from '@/lib/company-scope';
+import { loadTenantScope } from '@/lib/company-scope';
+import { scopedFilter } from '@/lib/tenant';
 import getAccountantSession from '@/utils/middlewares/accountantSession';
 
 export async function GET() {
@@ -19,10 +20,7 @@ export async function GET() {
 
     const companyObjectId = new mongoose.Types.ObjectId(session.user.companyId);
     const userObjectId = new mongoose.Types.ObjectId(session.user.id);
-    const scopedUserObjectIds = await getCompanyUserObjectIds({
-      companyId: session.user.companyId,
-      fallbackUserId: session.user.id,
-    });
+    const tenant = await loadTenantScope(companyObjectId);
 
     const [purchaseToProcessCount, salesToProcessCount, unreadTicketCount, assignedOpenCount] = await Promise.all([
       Expense.countDocuments({
@@ -32,10 +30,7 @@ export async function GET() {
         status: 'active',
         accountantProcessed: { $ne: true },
       }),
-      Invoice.countDocuments({
-        userId: { $in: scopedUserObjectIds },
-        accountantProcessed: { $ne: true },
-      }),
+      Invoice.countDocuments(scopedFilter(tenant, 'userId', { accountantProcessed: { $ne: true } })),
       Ticket.countDocuments({
         companyId: companyObjectId,
         archivedAt: null,

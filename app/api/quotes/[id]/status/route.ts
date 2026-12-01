@@ -2,10 +2,8 @@ import { NextRequest, NextResponse } from 'next/server';
 
 import { createActivityLog } from '@/db/repository/activity';
 import { updateQuoteStatusById } from '@/db/repository/quote';
-import { getCompanyUserIdStrings } from '@/lib/company-scope';
-import { requireModulePermission } from '@/lib/role-matrix';
+import { authorizeCompanyRoute } from '@/lib/company-route-access';
 import { buildValidationError } from '@/utils/api/validation';
-import getMe from '@/utils/middlewares/useMe';
 import { updateQuoteStatusSchema } from '@/validators/quote.schema';
 
 interface RouteParams {
@@ -14,15 +12,9 @@ interface RouteParams {
 
 export async function PATCH(request: NextRequest, { params }: RouteParams) {
   try {
-    const me = await getMe(true);
-    if (!me.success || !me.user) {
-      return NextResponse.json({ success: false, message: me.message || 'Unauthorized' }, { status: 401 });
-    }
+    const auth = await authorizeCompanyRoute({ moduleKey: 'quotes', action: 'manage' });
+    if (!auth.success) return auth.response;
 
-    const permission = await requireModulePermission({ companyId: me.user.companyId, role: me.user.role, moduleKey: 'quotes', action: 'manage' });
-    if (!permission.success) {
-      return NextResponse.json({ success: false, message: permission.message }, { status: permission.status });
-    }
 
     const body = await request.json();
     const parsed = updateQuoteStatusSchema.safeParse(body);
@@ -31,8 +23,7 @@ export async function PATCH(request: NextRequest, { params }: RouteParams) {
     }
 
     const { id } = await params;
-    const scopedUserIds = await getCompanyUserIdStrings({ companyId: me.user.companyId, fallbackUserId: me.user.id });
-    const result = await updateQuoteStatusById(scopedUserIds, id, parsed.data);
+    const result = await updateQuoteStatusById(auth.tenant, id, parsed.data);
 
     if (result.kind === 'not-found') {
       return NextResponse.json({ success: false, message: 'Quote not found' }, { status: 404 });
@@ -48,7 +39,7 @@ export async function PATCH(request: NextRequest, { params }: RouteParams) {
       );
     }
 
-    await createActivityLog(me.user.id, {
+    await createActivityLog(auth.user.id, {
       action: 'quote_status_changed',
       entityType: 'quote',
       entityName: result.quote.quoteNumber,

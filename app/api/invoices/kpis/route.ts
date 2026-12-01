@@ -2,32 +2,18 @@ import { NextResponse } from 'next/server';
 
 import ConnectDb from '@/db/connectDb';
 import Invoice from '@/db/models/Invoice';
-import { getCompanyUserObjectIds } from '@/lib/company-scope';
+import { authorizeCompanyRoute } from '@/lib/company-route-access';
 import { getStartOfTomorrow } from '@/lib/invoices/overdue';
-import { requireModulePermission } from '@/lib/role-matrix';
-import getMe from '@/utils/middlewares/useMe';
+import { scopedFilter } from '@/lib/tenant';
 
 
 export async function GET() {
   try {
-    const me = await getMe(true);
-    if (!me.success || !me.user) {
-      return NextResponse.json({ success: false, message: me.message || 'Unauthorized' }, { status: 401 });
-    }
-
-    const permission = await requireModulePermission({
-      companyId: me.user.companyId,
-      role: me.user.role,
-      moduleKey: 'invoices',
-      action: 'view',
-    });
-    if (!permission.success) {
-      return NextResponse.json({ success: false, message: permission.message }, { status: permission.status });
-    }
+    const auth = await authorizeCompanyRoute({ moduleKey: 'invoices', action: 'view' });
+    if (!auth.success) return auth.response;
 
     await ConnectDb();
 
-    const userObjectIds = await getCompanyUserObjectIds({ companyId: me.user.companyId, fallbackUserId: me.user.id });
     const tomorrowStart = getStartOfTomorrow();
 
     const [result] = await Invoice.aggregate<{
@@ -37,7 +23,7 @@ export async function GET() {
       overdue: Array<{ count: number; totalTTC: number }>;
       totals: Array<{ totalHT: number; totalVat: number; totalTTC: number }>;
     }>([
-      { $match: { userId: { $in: userObjectIds } } },
+      { $match: scopedFilter(auth.tenant, 'userId') },
       {
         $facet: {
           all: [

@@ -2,24 +2,15 @@ import { NextRequest, NextResponse } from 'next/server';
 
 import { createActivityLog } from '@/db/repository/activity';
 import { createNote, listNotes } from '@/db/repository/note';
-import { getCompanyUserIdStrings } from '@/lib/company-scope';
-import { requireModulePermission } from '@/lib/role-matrix';
+import { authorizeCompanyRoute } from '@/lib/company-route-access';
 import { parseListQuery } from '@/utils/api/query';
 import { buildValidationError } from '@/utils/api/validation';
-import getMe from '@/utils/middlewares/useMe';
 import { createNoteSchema } from '@/validators/note.schema';
 
 export async function GET(request: NextRequest) {
   try {
-    const me = await getMe(true);
-    if (!me.success || !me.user) {
-      return NextResponse.json({ success: false, message: me.message || 'Unauthorized' }, { status: 401 });
-    }
-
-    const permission = await requireModulePermission({ companyId: me.user.companyId, role: me.user.role, moduleKey: 'notes', action: 'view' });
-    if (!permission.success) {
-      return NextResponse.json({ success: false, message: permission.message }, { status: permission.status });
-    }
+    const auth = await authorizeCompanyRoute({ moduleKey: 'notes', action: 'view' });
+    if (!auth.success) return auth.response;
 
     const params = request.nextUrl.searchParams;
     const linkedTypeRaw = params.get('linkedType');
@@ -33,8 +24,8 @@ export async function GET(request: NextRequest) {
       maxLimit: 100,
     });
 
-    const scopedUserIds = await getCompanyUserIdStrings({ companyId: me.user.companyId, fallbackUserId: me.user.id });
-    const result = await listNotes(scopedUserIds, {
+    const scope = auth.tenant;
+    const result = await listNotes(scope, {
       ...options,
       linkedType,
       linkedId,
@@ -52,15 +43,8 @@ export async function GET(request: NextRequest) {
 
 export async function POST(request: NextRequest) {
   try {
-    const me = await getMe(true);
-    if (!me.success || !me.user) {
-      return NextResponse.json({ success: false, message: me.message || 'Unauthorized' }, { status: 401 });
-    }
-
-    const permission = await requireModulePermission({ companyId: me.user.companyId, role: me.user.role, moduleKey: 'notes', action: 'create' });
-    if (!permission.success) {
-      return NextResponse.json({ success: false, message: permission.message }, { status: permission.status });
-    }
+    const auth = await authorizeCompanyRoute({ moduleKey: 'notes', action: 'create' });
+    if (!auth.success) return auth.response;
 
     const body = await request.json();
     const parsed = createNoteSchema.safeParse(body);
@@ -69,8 +53,8 @@ export async function POST(request: NextRequest) {
       return NextResponse.json(buildValidationError(parsed.error), { status: 400 });
     }
 
-    const scopedUserIds = await getCompanyUserIdStrings({ companyId: me.user.companyId, fallbackUserId: me.user.id });
-    const created = await createNote(me.user.id, parsed.data, scopedUserIds, me.user.companyId);
+    const scope = auth.tenant;
+    const created = await createNote(auth.user.id, parsed.data, scope, auth.companyId);
 
     if (!created) {
       return NextResponse.json(
@@ -79,7 +63,7 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    await createActivityLog(me.user.id, {
+    await createActivityLog(auth.user.id, {
       action: 'note_created',
       entityType: 'note',
       entityName: created.title,

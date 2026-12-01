@@ -1,30 +1,19 @@
 import { NextResponse } from 'next/server';
 
 import ConnectDb from '@/db/connectDb';
-import { ensureInvoiceIndexes } from '@/db/repository/ensureInvoiceIndexes';
-import { getCompanyUserObjectIds } from '@/lib/company-scope';
-import { getNextInvoiceNumberForYear } from '@/lib/invoice-number';
-import { requireModulePermission } from '@/lib/role-matrix';
-import getMe from '@/utils/middlewares/useMe';
+import { authorizeCompanyRoute } from '@/lib/company-route-access';
+import { previewNextInvoiceNumber } from '@/lib/invoice-number';
 
+/** Preview of the company's next invoice number (does not consume a number). */
 export async function GET() {
   try {
-    const me = await getMe(true);
-    if (!me.success || !me.user) {
-      return NextResponse.json({ message: me.message || 'Unauthorized' }, { status: 401 });
-    }
-
-    const permission = await requireModulePermission({ companyId: me.user.companyId, role: me.user.role, moduleKey: 'invoices', action: 'create' });
-    if (!permission.success) {
-      return NextResponse.json({ message: permission.message }, { status: permission.status });
-    }
+    const auth = await authorizeCompanyRoute({ moduleKey: 'invoices', action: 'create' });
+    if (!auth.success) return auth.response;
 
     await ConnectDb();
-    await ensureInvoiceIndexes();
 
     const year = new Date().getFullYear();
-    const scopedUserObjectIds = await getCompanyUserObjectIds({ companyId: me.user.companyId, fallbackUserId: me.user.id });
-    const invoiceNumber = await getNextInvoiceNumberForYear(scopedUserObjectIds, year);
+    const invoiceNumber = await previewNextInvoiceNumber(auth.companyObjectId, year);
 
     return NextResponse.json({ invoiceNumber });
   } catch (error) {

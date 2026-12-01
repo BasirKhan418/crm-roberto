@@ -25,7 +25,9 @@ import {
   TICKET_ALLOWED_MIME_TYPES,
   isTicketMimeTypeAllowed,
 } from "@/lib/tickets/constants";
+import { loadTenantScope } from "@/lib/company-scope";
 import { buildAccountantPurchaseAttachmentFileUrl } from "@/lib/storage/private-file-urls";
+import { scopedFilter, type TenantScope } from "@/lib/tenant";
 import type { AccountantPurchaseTicketReason } from "@/lib/tickets/accountant-purchase-ticket";
 import type { AccountantSalesTicketReason } from "@/lib/tickets/accountant-sales-ticket";
 import type { TicketAttachmentMetadataDTO } from "@/validators/ticket.schema";
@@ -224,15 +226,7 @@ function normalizeInvoiceStatus(status: unknown, dueDate: unknown) {
   return "unpaid";
 }
 
-async function getCompanyUserObjectIds(companyId: string) {
-  const users = await User.find({ companyId: toObjectId(companyId) })
-    .select("_id")
-    .lean<Array<{ _id: mongoose.Types.ObjectId }>>();
-
-  return users.map((user) => user._id);
-}
-
-async function resolveCompanyProfileByCompanyId(companyId: string) {
+async function resolveCompanyProfileByCompanyId(companyId: string, tenant: TenantScope) {
   const company = await Company.findById(companyId)
     .select("ownerUserId")
     .lean<{ ownerUserId?: mongoose.Types.ObjectId | null } | null>();
@@ -241,7 +235,8 @@ async function resolveCompanyProfileByCompanyId(companyId: string) {
     return null;
   }
 
-  return CompanyProfile.findOne({ user: company.ownerUserId }).lean<AccountantCompanyProfile | null>();
+  // Owner-keyed company record (M01): keep the owner key and add the company scope.
+  return CompanyProfile.findOne(scopedFilter(tenant, "user", { user: company.ownerUserId })).lean<AccountantCompanyProfile | null>();
 }
 
 function buildPeriodRange(selection?: FinancialPeriodSelection | null) {
@@ -300,10 +295,10 @@ export async function listAccountantPortalLookups(params: {
     return { success: false, status: 400, message: "Missing company context" };
   }
 
-  const companyUserIds = await getCompanyUserObjectIds(params.companyId);
+  const tenant = await loadTenantScope(params.companyId);
   const [categoriesResult, suppliers] = await Promise.all([
     listExpenseCategories(params.companyId, false),
-    Supplier.find({ user: { $in: companyUserIds } })
+    Supplier.find(scopedFilter(tenant, "user"))
       .select("_id fullName companyName email")
       .sort({ fullName: 1 })
       .lean<Array<{ _id: mongoose.Types.ObjectId; fullName?: string; companyName?: string | null; email?: string | null }>>(),
@@ -501,7 +496,7 @@ export async function listAccountantSalesInvoices(params: {
     return { success: false, status: 400, message: "Missing company context" };
   }
 
-  const companyUserIds = await getCompanyUserObjectIds(params.companyId);
+  const tenant = await loadTenantScope(params.companyId);
   const direction: 1 | -1 = params.sortOrder === "asc" ? 1 : -1;
   const sortBy = params.sortBy || "date";
   const page = Math.max(1, params.page);
@@ -509,9 +504,7 @@ export async function listAccountantSalesInvoices(params: {
   const skip = (page - 1) * limit;
   const periodRange = params.period ? resolveFinancialPeriod(params.period) : null;
 
-  const query: Record<string, unknown> = {
-    userId: { $in: companyUserIds },
-  };
+  const query: Record<string, unknown> = {};
 
   if (periodRange) {
     query.date = {
@@ -548,8 +541,10 @@ export async function listAccountantSalesInvoices(params: {
     ];
   }
 
+  const scopedQuery = scopedFilter(tenant, "userId", query);
+
   const [items, total] = await Promise.all([
-    Invoice.find(query)
+    Invoice.find(scopedQuery)
       .select("_id invoiceNumber date dueDate status accountantProcessed totalExcludingTax totalVat totalIncludingTax clientSnapshot")
       .sort({ [sortBy]: direction })
       .skip(skip)
@@ -566,17 +561,17 @@ export async function listAccountantSalesInvoices(params: {
         totalIncludingTax?: number;
         clientSnapshot?: { fullName?: string; companyName?: string | null };
       }>>(),
-    Invoice.countDocuments(query),
+    Invoice.countDocuments(scopedQuery),
   ]);
 
   const invoiceIds = items.map((invoice) => invoice._id);
   const payments = invoiceIds.length > 0
     ? await Payment.aggregate<{ _id: mongoose.Types.ObjectId; totalPaidCents: number }>([
         {
-          $match: {
+          $match: scopedFilter(tenant, "userId", {
             invoiceId: { $in: invoiceIds },
             status: "succeeded",
-          },
+          }),
         },
         {
           $group: {
@@ -693,13 +688,10 @@ export async function updateAccountantSalesInvoiceProcessed(params: {
     return { success: false, status: 400, message: "Invalid sales invoice context" };
   }
 
-  const companyUserIds = await getCompanyUserObjectIds(params.companyId);
+  const tenant = await loadTenantScope(params.companyId);
 
   const updated = await Invoice.findOneAndUpdate(
-    {
-      _id: toObjectId(params.invoiceId),
-      userId: { $in: companyUserIds },
-    },
+    scopedFilter(tenant, "userId", { _id: toObjectId(params.invoiceId) }),
     {
       $set: {
         accountantProcessed: params.processed,
@@ -769,11 +761,8 @@ export async function getAccountantSalesInvoicePdfData(params: {
     return { success: false, status: 400, message: "Invalid invoice context" };
   }
 
-  const companyUserIds = await getCompanyUserObjectIds(params.companyId);
-  const invoice = await Invoice.findOne({
-    _id: toObjectId(params.invoiceId),
-    userId: { $in: companyUserIds },
-  })
+  const tenant = await loadTenantScope(params.companyId);
+  const invoice = await Invoice.findOne(scopedFilter(tenant, "userId", { _id: toObjectId(params.invoiceId) }))
     .select(
       "_id invoiceNumber quoteNumber date dueDate status lineItems totalExcludingTax totalVat totalIncludingTax depositPercentage notes paymentToken paymentTokenExpiry clientSnapshot"
     )
@@ -809,10 +798,7 @@ export async function getAccountantSalesInvoicePdfData(params: {
   }
 
   const [payments, profile] = await Promise.all([
-    Payment.find({
-      invoiceId: invoice._id,
-      status: "succeeded",
-    })
+    Payment.find(scopedFilter(tenant, "userId", { invoiceId: invoice._id, status: "succeeded" }))
       .sort({ paidAt: -1, createdAt: -1 })
       .select("amount method type paidAt createdAt")
       .lean<Array<{
@@ -822,7 +808,7 @@ export async function getAccountantSalesInvoicePdfData(params: {
         paidAt?: Date | null;
         createdAt?: Date | null;
       }>>(),
-    resolveCompanyProfileByCompanyId(params.companyId),
+    resolveCompanyProfileByCompanyId(params.companyId, tenant),
   ]);
 
   return {
@@ -1219,11 +1205,8 @@ export async function createAccountantSalesTicket(params: {
 
   await ConnectDb();
 
-  const companyUserIds = await getCompanyUserObjectIds(params.companyId);
-  const invoice = await Invoice.findOne({
-    _id: toObjectId(params.invoiceId),
-    userId: { $in: companyUserIds },
-  })
+  const tenant = await loadTenantScope(params.companyId);
+  const invoice = await Invoice.findOne(scopedFilter(tenant, "userId", { _id: toObjectId(params.invoiceId) }))
     .select(
       "_id invoiceNumber date dueDate status totalExcludingTax totalVat totalIncludingTax notes userId clientSnapshot"
     )
@@ -1249,10 +1232,7 @@ export async function createAccountantSalesTicket(params: {
     return { success: false, status: 404, message: "Invoice not found" };
   }
 
-  const succeededPayments = await Payment.find({
-    invoiceId: invoice._id,
-    status: "succeeded",
-  })
+  const succeededPayments = await Payment.find(scopedFilter(tenant, "userId", { invoiceId: invoice._id, status: "succeeded" }))
     .sort({ paidAt: -1, createdAt: -1 })
     .select("amount method type paidAt createdAt")
     .lean<Array<{

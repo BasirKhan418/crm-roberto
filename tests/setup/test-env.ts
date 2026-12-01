@@ -25,6 +25,9 @@ export function buildTestServerEnv(mongoUri: string): Record<string, string> {
     EMAIL_PASSWORD: "test-email-password",
     EMAIL_USER_V2: "noreply@roby.test",
 
+    // Same as production during the M01 transition (the weaker filter is the one the security suite must prove).
+    LEGACY_SCOPE_FALLBACK: "true",
+
     STORAGE_DRIVER: "local",
     LOCAL_STORAGE_BASE_URL: TEST_BASE_URL,
     AWS_REGION: "eu-west-3",

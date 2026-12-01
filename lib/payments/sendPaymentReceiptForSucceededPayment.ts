@@ -3,11 +3,13 @@ import mongoose from 'mongoose';
 import ConnectDb from '@/db/connectDb';
 import Client from '@/db/models/Client';
 import CompanyProfile from '@/db/models/CompanyProfile';
-import { resolveCompanyMemberUserIds, resolveCompanyOwnerUserId } from '@/db/repository/company-owner';
+import { resolveCompanyOwnerUserId } from '@/db/repository/company-owner';
 import Invoice from '@/db/models/Invoice';
 import Payment from '@/db/models/Payment';
 import User from '@/db/models/User';
+import { loadTenantScope } from '@/lib/company-scope';
 import { sendPaymentReceipt } from '@/lib/email';
+import { scopedFilter } from '@/lib/tenant';
 import {
   formatEurFromCents,
   renderInvoicePdfForReminder,
@@ -112,23 +114,30 @@ function resolveRecipientEmail(billingEmail?: string | null, snapshotEmail?: str
   return snapshotEmail?.trim() ?? '';
 }
 
+/**
+ * Sends the receipt of a succeeded payment. M01: `companyId` is the payment's company (from the
+ * session or the invoice of a Stripe session); every query is scoped to it.
+ */
 export async function sendPaymentReceiptForSucceededPayment({
   paymentId,
+  companyId,
 }: {
   paymentId: string;
+  companyId: string | mongoose.Types.ObjectId;
 }): Promise<PaymentReceiptSendResult> {
   await ConnectDb();
+  const tenant = await loadTenantScope(companyId);
 
   const dispatchClaimedAt = new Date();
   const staleDispatchThreshold = new Date(dispatchClaimedAt.getTime() - 5 * 60 * 1000);
 
   const payment = await Payment.findOneAndUpdate(
-    {
+    scopedFilter(tenant, 'userId', {
       _id: paymentId,
       status: 'succeeded',
       receiptSentAt: null,
       $or: [{ receiptDispatchingAt: null }, { receiptDispatchingAt: { $lt: staleDispatchThreshold } }],
-    },
+    }),
     {
       $set: { receiptDispatchingAt: dispatchClaimedAt },
     },
@@ -138,7 +147,7 @@ export async function sendPaymentReceiptForSucceededPayment({
     .lean<SucceededPaymentRecord | null>();
 
   if (!payment) {
-    const existingPayment = await Payment.findById(paymentId)
+    const existingPayment = await Payment.findOne(scopedFilter(tenant, 'userId', { _id: paymentId }))
       .select('_id receiptSentAt receiptDispatchingAt status')
       .lean<{ _id: mongoose.Types.ObjectId; receiptSentAt?: Date | null; receiptDispatchingAt?: Date | null; status?: string } | null>();
 
@@ -153,13 +162,13 @@ export async function sendPaymentReceiptForSucceededPayment({
 
   async function releaseDispatchLock() {
     await Payment.updateOne(
-      { _id: claimedPayment._id, receiptDispatchingAt: dispatchClaimedAt, receiptSentAt: null },
+      scopedFilter(tenant, 'userId', { _id: claimedPayment._id, receiptDispatchingAt: dispatchClaimedAt, receiptSentAt: null }),
       { $set: { receiptDispatchingAt: null } }
     );
   }
 
   try {
-    const invoice = await Invoice.findOne({ _id: claimedPayment.invoiceId, userId: claimedPayment.userId })
+    const invoice = await Invoice.findOne(scopedFilter(tenant, 'userId', { _id: claimedPayment.invoiceId }))
       .select(
         '_id userId clientId invoiceNumber quoteNumber date dueDate status lineItems totalExcludingTax totalVat totalIncludingTax depositPercentage notes clientSnapshot'
       )
@@ -171,14 +180,18 @@ export async function sendPaymentReceiptForSucceededPayment({
     }
 
     const [clientDoc, companyProfile, user, payments] = await Promise.all([
-      Client.findOne({ _id: invoice.clientId, user: { $in: await resolveCompanyMemberUserIds({ userId: claimedPayment.userId }) } })
+      Client.findOne(scopedFilter(tenant, 'user', { _id: invoice.clientId }))
         .select('billingEmail')
         .lean<{ billingEmail?: string | null } | null>(),
-      CompanyProfile.findOne({ user: await resolveCompanyOwnerUserId({ userId: claimedPayment.userId }) })
+      CompanyProfile.findOne(
+        scopedFilter(tenant, 'user', {
+          user: await resolveCompanyOwnerUserId({ userId: claimedPayment.userId, companyId: tenant.companyId }),
+        })
+      )
         .select('companyName ownerName locale address streetNumber streetName postalCode city country phone businessEmail vatNumber rcsNumber businessAuthorizationNumber matriculeNumber iban bankName legalIdentifier logoUrl')
         .lean<CompanyProfileForReminder | null>(),
       User.findById(claimedPayment.userId).select('locale').lean<{ locale?: string | null } | null>(),
-      Payment.find({ invoiceId: invoice._id, userId: claimedPayment.userId, status: 'succeeded' })
+      Payment.find(scopedFilter(tenant, 'userId', { invoiceId: invoice._id, status: 'succeeded' }))
         .sort({ paidAt: -1, createdAt: -1 })
         .select('amount method type paidAt createdAt')
         .lean<Array<{ amount: number; method: string; type: 'deposit' | 'full' | 'remaining_balance'; paidAt?: Date | null; createdAt?: Date | null }>>(),
@@ -229,7 +242,7 @@ export async function sendPaymentReceiptForSucceededPayment({
     });
 
     await Payment.updateOne(
-      { _id: claimedPayment._id, receiptDispatchingAt: dispatchClaimedAt, receiptSentAt: null },
+      scopedFilter(tenant, 'userId', { _id: claimedPayment._id, receiptDispatchingAt: dispatchClaimedAt, receiptSentAt: null }),
       {
         $set: { receiptSentAt: new Date(), receiptDispatchingAt: null },
       }

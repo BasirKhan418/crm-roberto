@@ -5,8 +5,8 @@ import ConnectDb from '@/db/connectDb';
 import StripeConnect from '@/db/models/StripeConnect';
 import { getCompanyOwnerAccess } from '@/lib/company-owner-access';
 import { stripe } from '@/lib/stripe';
-import getMe from '@/utils/middlewares/useMe';
-import { toObjectId } from '@/lib/tenant';
+import { authorizeSelfRoute } from '@/lib/company-route-access';
+import { scopedFilter } from '@/lib/tenant';
 
 export const runtime = 'nodejs';
 
@@ -29,12 +29,13 @@ async function createConnectedAccountWithFallback() {
 }
 
 async function startConnectOnboarding(request: NextRequest) {
-  const me = await getMe(true);
-  if (!me.success || !me.user) {
-    return NextResponse.redirect(new URL('/login', request.url));
+  const auth = await authorizeSelfRoute();
+  if (!auth.success) {
+    // Unauthenticated keeps the historical redirect to login; suspended/missing company → JSON 4xx.
+    return auth.response.status === 401 ? NextResponse.redirect(new URL('/login', request.url)) : auth.response;
   }
 
-  const { ownerUserId, canManageCompany } = await getCompanyOwnerAccess(me.user);
+  const { ownerUserId, canManageCompany } = await getCompanyOwnerAccess(auth.user);
   if (!canManageCompany) {
     const appUrl = process.env.NEXT_PUBLIC_APP_URL || request.nextUrl.origin;
     return NextResponse.redirect(new URL('/settings/stripe?status=forbidden', appUrl));
@@ -43,13 +44,13 @@ async function startConnectOnboarding(request: NextRequest) {
   await ConnectDb();
 
   // One Stripe account per company, held against the company owner.
-  let connect = await StripeConnect.findOne({ userId: ownerUserId });
+  let connect = await StripeConnect.findOne(scopedFilter(auth.tenant, 'userId', { userId: ownerUserId }));
 
   if (!connect) {
     const account = await createConnectedAccountWithFallback();
     connect = await StripeConnect.create({
       userId: ownerUserId,
-      companyId: toObjectId(me.user.companyId),
+      companyId: auth.companyObjectId,
       stripeAccountId: account.id,
     });
   }
@@ -93,18 +94,16 @@ export async function POST(request: NextRequest) {
 
 export async function DELETE() {
   try {
-    const me = await getMe(true);
-    if (!me.success || !me.user) {
-      return NextResponse.json({ success: false, message: 'Unauthorized' }, { status: 401 });
-    }
+    const auth = await authorizeSelfRoute();
+    if (!auth.success) return auth.response;
 
-    const { ownerUserId, canManageCompany } = await getCompanyOwnerAccess(me.user);
+    const { ownerUserId, canManageCompany } = await getCompanyOwnerAccess(auth.user);
     if (!canManageCompany) {
       return NextResponse.json({ success: false, message: 'Only company administrators can change company settings' }, { status: 403 });
     }
 
     await ConnectDb();
-    await StripeConnect.deleteOne({ userId: ownerUserId });
+    await StripeConnect.deleteOne(scopedFilter(auth.tenant, 'userId', { userId: ownerUserId }));
 
     return NextResponse.json({ success: true, message: 'Stripe disconnected' });
   } catch {

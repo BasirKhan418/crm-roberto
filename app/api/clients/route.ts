@@ -2,29 +2,15 @@ import { NextRequest, NextResponse } from 'next/server';
 
 import { createActivityLog } from '@/db/repository/activity';
 import { createClient, listClients } from '@/db/repository/client';
-import { getCompanyUserIdStrings } from '@/lib/company-scope';
-import { requireModulePermission } from '@/lib/role-matrix';
+import { authorizeCompanyRoute } from '@/lib/company-route-access';
 import { buildValidationError } from '@/utils/api/validation';
-import getMe from '@/utils/middlewares/useMe';
 import { createClientSchema } from '@/validators/client.schema';
 import { parseListQuery } from '@/utils/api/query';
 
 export async function GET(request: NextRequest) {
   try {
-    const me = await getMe(true);
-    if (!me.success || !me.user) {
-      return NextResponse.json({ success: false, message: me.message || 'Unauthorized' }, { status: 401 });
-    }
-
-    const permission = await requireModulePermission({
-      companyId: me.user.companyId,
-      role: me.user.role,
-      moduleKey: 'clients',
-      action: 'view',
-    });
-    if (!permission.success) {
-      return NextResponse.json({ success: false, message: permission.message }, { status: permission.status });
-    }
+    const auth = await authorizeCompanyRoute({ moduleKey: 'clients', action: 'view' });
+    if (!auth.success) return auth.response;
 
     const options = parseListQuery(request.nextUrl.searchParams, {
       defaultSortBy: 'createdAt',
@@ -36,8 +22,7 @@ export async function GET(request: NextRequest) {
     const clientTypeRaw = request.nextUrl.searchParams.get('clientType');
     const clientType = (clientTypeRaw === 'company' || clientTypeRaw === 'individual') ? clientTypeRaw : undefined;
 
-    const scopedUserIds = await getCompanyUserIdStrings({ companyId: me.user.companyId, fallbackUserId: me.user.id });
-    const result = await listClients(scopedUserIds, options, clientType);
+    const result = await listClients(auth.tenant, options, clientType);
 
     return NextResponse.json({
       success: true,
@@ -51,20 +36,8 @@ export async function GET(request: NextRequest) {
 
 export async function POST(request: NextRequest) {
   try {
-    const me = await getMe(true);
-    if (!me.success || !me.user) {
-      return NextResponse.json({ success: false, message: me.message || 'Unauthorized' }, { status: 401 });
-    }
-
-    const permission = await requireModulePermission({
-      companyId: me.user.companyId,
-      role: me.user.role,
-      moduleKey: 'clients',
-      action: 'create',
-    });
-    if (!permission.success) {
-      return NextResponse.json({ success: false, message: permission.message }, { status: permission.status });
-    }
+    const auth = await authorizeCompanyRoute({ moduleKey: 'clients', action: 'create' });
+    if (!auth.success) return auth.response;
 
     const body = await request.json();
     const parsed = createClientSchema.safeParse(body);
@@ -73,9 +46,9 @@ export async function POST(request: NextRequest) {
       return NextResponse.json(buildValidationError(parsed.error), { status: 400 });
     }
 
-    const created = await createClient(me.user.id, parsed.data, me.user.companyId);
+    const created = await createClient(auth.user.id, parsed.data, auth.companyId);
 
-    await createActivityLog(me.user.id, {
+    await createActivityLog(auth.user.id, {
       action: 'client_created',
       entityType: 'client',
       entityName: created.fullName,

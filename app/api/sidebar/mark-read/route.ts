@@ -4,17 +4,16 @@ import { NextRequest, NextResponse } from 'next/server';
 import ConnectDb from '@/db/connectDb';
 import Invoice from '@/db/models/Invoice';
 import Quote from '@/db/models/Quote';
-import { buildUserScopeQuery, getCompanyUserObjectIds } from '@/lib/company-scope';
-import getMe from '@/utils/middlewares/useMe';
+import { authorizeSelfRoute } from '@/lib/company-route-access';
+import { loadTenantScope } from '@/lib/company-scope';
+import { scopedFilter } from '@/lib/tenant';
 
 type EntityType = 'quote' | 'invoice';
 
 export async function POST(request: NextRequest) {
   try {
-    const me = await getMe(true);
-    if (!me.success || !me.user) {
-      return NextResponse.json({ success: false, message: me.message || 'Unauthorized' }, { status: 401 });
-    }
+    const auth = await authorizeSelfRoute();
+    if (!auth.success) return auth.response;
 
     const body = (await request.json().catch(() => null)) as { entityType?: EntityType; id?: string } | null;
     const entityType = body?.entityType;
@@ -27,17 +26,17 @@ export async function POST(request: NextRequest) {
     await ConnectDb();
 
     // Sidebar badges are company-wide, so any member can clear them.
-    const scopedUserObjectIds = await getCompanyUserObjectIds({ companyId: me.user.companyId, fallbackUserId: me.user.id });
+    const tenant = await loadTenantScope(auth.companyId);
 
     if (entityType === 'quote') {
       await Quote.updateOne(
-        { _id: id, ...buildUserScopeQuery('user', scopedUserObjectIds) },
+        scopedFilter(tenant, 'user', { _id: id }),
         { $set: { ownerHasUnread: false } },
         { timestamps: false, strict: false }
       );
     } else {
       await Invoice.updateOne(
-        { _id: id, ...buildUserScopeQuery('userId', scopedUserObjectIds) },
+        scopedFilter(tenant, 'userId', { _id: id }),
         { $set: { ownerHasUnread: false } },
         { timestamps: false, strict: false }
       );

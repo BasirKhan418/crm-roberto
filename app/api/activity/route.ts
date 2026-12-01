@@ -3,15 +3,13 @@ import { NextRequest, NextResponse } from 'next/server';
 import { createActivityLog, listActivities } from '@/db/repository/activity';
 import { parseListQuery } from '@/utils/api/query';
 import { buildValidationError } from '@/utils/api/validation';
-import getMe from '@/utils/middlewares/useMe';
+import { authorizeSelfRoute } from '@/lib/company-route-access';
 import { createActivitySchema } from '@/validators/activity.schema';
 
 export async function GET(request: NextRequest) {
   try {
-    const me = await getMe(true);
-    if (!me.success || !me.user) {
-      return NextResponse.json({ success: false, message: me.message || 'Unauthorized' }, { status: 401 });
-    }
+    const auth = await authorizeSelfRoute();
+    if (!auth.success) return auth.response;
 
     const options = parseListQuery(request.nextUrl.searchParams, {
       defaultSortBy: 'createdAt',
@@ -23,7 +21,7 @@ export async function GET(request: NextRequest) {
     const isReadParam = request.nextUrl.searchParams.get('isRead');
     const isRead = isReadParam === 'true' ? true : isReadParam === 'false' ? false : undefined;
 
-    const result = await listActivities(me.user.id, {
+    const result = await listActivities(auth.tenant, auth.user.id, {
       ...options,
       isRead,
     });
@@ -41,10 +39,8 @@ export async function GET(request: NextRequest) {
 
 export async function POST(request: NextRequest) {
   try {
-    const me = await getMe(true);
-    if (!me.success || !me.user) {
-      return NextResponse.json({ success: false, message: me.message || 'Unauthorized' }, { status: 401 });
-    }
+    const auth = await authorizeSelfRoute();
+    if (!auth.success) return auth.response;
 
     const body = await request.json();
     const parsed = createActivitySchema.safeParse(body);
@@ -53,7 +49,7 @@ export async function POST(request: NextRequest) {
       return NextResponse.json(buildValidationError(parsed.error), { status: 400 });
     }
 
-    const created = await createActivityLog(me.user.id, parsed.data);
+    const created = await createActivityLog(auth.user.id, parsed.data, auth.companyId);
 
     return NextResponse.json({ success: true, message: 'Activity log created', data: created }, { status: 201 });
   } catch (error) {

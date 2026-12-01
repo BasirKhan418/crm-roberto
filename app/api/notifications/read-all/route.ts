@@ -2,19 +2,18 @@ import { NextResponse } from 'next/server';
 
 import ConnectDb from '@/db/connectDb';
 import Notification from '@/db/models/Notification';
-import getMe from '@/utils/middlewares/useMe';
+import { authorizeSelfRoute } from '@/lib/company-route-access';
+import { scopedFilter } from '@/lib/tenant';
 
 export async function POST() {
   try {
-    const me = await getMe(true);
-    if (!me.success || !me.user) {
-      return NextResponse.json({ success: false, message: me.message || 'Unauthorized' }, { status: 401 });
-    }
+    const auth = await authorizeSelfRoute();
+    if (!auth.success) return auth.response;
 
     await ConnectDb();
 
     const result = await Notification.updateMany(
-      { userId: me.user.id, isRead: false },
+      scopedFilter(auth.tenant, 'userId', { userId: auth.user.id, isRead: false }),
       { $set: { isRead: true } }
     );
 

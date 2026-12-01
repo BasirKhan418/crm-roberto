@@ -16,7 +16,9 @@ import {
   EXPENSE_PAYMENT_METHODS,
   type ExpenseAttachmentDeleteReason,
 } from "@/lib/expenses/constants";
+import { loadTenantScope } from "@/lib/company-scope";
 import { buildExpenseAttachmentFileUrl } from "@/lib/storage/private-file-urls";
+import { scopedFilter } from "@/lib/tenant";
 import { normalizeRole } from "@/lib/permissions";
 import { isExpenseReadyForPayment } from "@/lib/expenses/payment-readiness";
 import type { ListQueryOptions, PaginationMeta } from "@/utils/api/query";
@@ -342,7 +344,8 @@ function extractSupplierId(value: unknown): string | null {
   return null;
 }
 
-async function resolveSupplierName(value: unknown): Promise<string | null> {
+/** M01: suppliers are resolved only inside the expense's company (was an unscoped findById). */
+async function resolveSupplierName(companyId: string, value: unknown): Promise<string | null> {
   if (!value) return null;
 
   if (typeof value === "object") {
@@ -355,7 +358,11 @@ async function resolveSupplierName(value: unknown): Promise<string | null> {
   const supplierId = extractSupplierId(value);
   if (!supplierId) return null;
 
-  const supplier = await Supplier.findById(supplierId).select("fullName").lean<{ fullName?: string } | null>();
+  if (!isValidObjectId(companyId) || !isValidObjectId(supplierId)) return null;
+  const tenant = await loadTenantScope(companyId);
+  const supplier = await Supplier.findOne(scopedFilter(tenant, "user", { _id: toObjectId(supplierId) }))
+    .select("fullName")
+    .lean<{ fullName?: string } | null>();
   return supplier?.fullName?.trim() || null;
 }
 
@@ -369,11 +376,12 @@ function hasCanonicalAttachmentNamingData(expense: AttachmentNamingExpense, supp
 }
 
 async function buildAttachmentDisplayName(params: {
+  companyId: string;
   expense: AttachmentNamingExpense;
   extension?: string;
   fallbackName: string;
 }) {
-  const supplierName = await resolveSupplierName(params.expense.supplierId);
+  const supplierName = await resolveSupplierName(params.companyId, params.expense.supplierId);
   if (!hasCanonicalAttachmentNamingData(params.expense, supplierName)) {
     return params.fallbackName;
   }
@@ -391,7 +399,7 @@ async function syncAttachmentDisplayNames(params: {
   expenseId: string;
   expense: AttachmentNamingExpense;
 }) {
-  const supplierName = await resolveSupplierName(params.expense.supplierId);
+  const supplierName = await resolveSupplierName(params.companyId, params.expense.supplierId);
   if (!hasCanonicalAttachmentNamingData(params.expense, supplierName)) {
     return;
   }
@@ -540,6 +548,7 @@ export async function createDraftFromAttachment(params: {
   const dueDate = addDays(expenseDate, DEFAULT_DUE_DATE_DELAY_DAYS);
 
   const displayName = await buildAttachmentDisplayName({
+    companyId: params.companyId,
     expense: {
       supplierId: params.payload.supplierId ?? null,
       supplierRef: params.payload.supplierRef ?? null,
@@ -781,10 +790,15 @@ export async function listExpenses(params: {
 
   if (params.options.search) {
     const searchRegex = new RegExp(escapeRegex(params.options.search), "i");
-    const supplierMatches = await Supplier.find({ fullName: { $regex: searchRegex } })
-      .select("_id")
-      .limit(200)
-      .lean<{ _id: mongoose.Types.ObjectId }[]>();
+    // M01: supplier search is restricted to the expense's company (was unscoped: cross-company leak).
+    const supplierMatches = isValidObjectId(params.companyId)
+      ? await Supplier.find(
+          scopedFilter(await loadTenantScope(params.companyId), "user", { fullName: { $regex: searchRegex } })
+        )
+          .select("_id")
+          .limit(200)
+          .lean<{ _id: mongoose.Types.ObjectId }[]>()
+      : [];
 
     const supplierIds = supplierMatches.map((supplier) => supplier._id);
 
@@ -2001,6 +2015,7 @@ export async function createExpenseAttachment(params: {
   }
 
   const displayName = await buildAttachmentDisplayName({
+    companyId: params.companyId,
     expense,
     extension: params.payload.extension,
     fallbackName: params.payload.displayName,
@@ -2026,7 +2041,7 @@ export async function createExpenseAttachment(params: {
     expense,
   });
 
-  const refreshed = await ExpenseAttachment.findById(attachment._id).lean();
+  const refreshed = await ExpenseAttachment.findOne({ _id: attachment._id, companyId: params.companyId }).lean();
 
   await recordAuditLog({
     entityType: "expense",

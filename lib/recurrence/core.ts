@@ -6,7 +6,9 @@ import React from 'react';
 
 import ConnectDb from '@/db/connectDb';
 import CompanyProfile from '@/db/models/CompanyProfile';
-import { resolveCompanyMemberUserIds, resolveCompanyOwnerUserId } from '@/db/repository/company-owner';
+import { resolveCompanyOwnerUserId } from '@/db/repository/company-owner';
+import { resolveInvoiceTenantScope } from '@/lib/payments/invoice-tenant';
+import { scopedFilter } from '@/lib/tenant';
 import Invoice from '@/db/models/Invoice';
 import StripeConnect from '@/db/models/StripeConnect';
 import User from '@/db/models/User';
@@ -279,13 +281,17 @@ export function normalizeRecurrencePayload(input: RecurrenceInput, invoiceDueDat
 }
 
 async function createInvoiceWithUniqueNumber(
-  userId: string,
+  source: { companyId?: mongoose.Types.ObjectId | null; userId: string },
   year: number,
   payloadFactory: (invoiceNumber: string) => Record<string, unknown>
 ): Promise<RecurrenceInvoiceLike> {
-  // Numbering is sequential across the whole company, not per invoice creator.
-  const numberScope = await resolveCompanyMemberUserIds({ userId });
-  const created = await createInvoiceWithCompanyUniqueNumber({ numberScope, year, payloadFactory });
+  // Numbering is sequential per company (Counter "invoice:<year>"); the company is the source invoice's.
+  const created = await createInvoiceWithCompanyUniqueNumber({
+    companyId: source.companyId ?? null,
+    userId: source.userId,
+    year,
+    payloadFactory,
+  });
   return created.toObject() as RecurrenceInvoiceLike;
 }
 
@@ -365,7 +371,7 @@ export async function duplicateInvoiceForRecurrence({
         : 100;
   const notes = hasTemplateLineItems && template?.notes !== undefined ? template.notes ?? null : sourceInvoice.notes ?? null;
 
-  const newInvoice = await createInvoiceWithUniqueNumber(userId, invoiceDate.getFullYear(), (invoiceNumber) => ({
+  const newInvoice = await createInvoiceWithUniqueNumber({ companyId: sourceInvoice.companyId ?? null, userId }, invoiceDate.getFullYear(), (invoiceNumber) => ({
     userId: sourceInvoice.userId,
     companyId: sourceInvoice.companyId ?? null,
     invoiceNumber,
@@ -495,13 +501,20 @@ export async function autoSendRecurringInvoiceToClient({
     throw new Error('Client email is required for auto-send');
   }
 
+  // M01: every read is scoped to the invoice's company.
+  const tenant = await resolveInvoiceTenantScope({ companyId: invoice.companyId ?? null, userId: invoice.userId ?? userId });
+  if (!tenant) {
+    throw new Error('Company context missing for recurring invoice');
+  }
+  const ownerUserId = await resolveCompanyOwnerUserId({ userId, companyId: tenant.companyId });
+
   const [companyProfile, user] = await Promise.all([
-    CompanyProfile.findOne({ user: await resolveCompanyOwnerUserId({ userId }) }).lean<Record<string, unknown> | null>(),
+    CompanyProfile.findOne(scopedFilter(tenant, 'user', { user: ownerUserId })).lean<Record<string, unknown> | null>(),
     User.findById(userId).select('locale').lean<{ locale?: string | null } | null>(),
   ]);
   const locale = resolveReminderLocalePreference(user?.locale, companyProfile?.locale);
   const appUrl = process.env.NEXT_PUBLIC_APP_URL || '';
-  const stripeConnect = await StripeConnect.findOne({ userId: await resolveCompanyOwnerUserId({ userId }) })
+  const stripeConnect = await StripeConnect.findOne(scopedFilter(tenant, 'userId', { userId: ownerUserId }))
     .select('onboardingComplete chargesEnabled')
     .lean<{ onboardingComplete?: boolean; chargesEnabled?: boolean } | null>();
   const stripeConnected = Boolean(stripeConnect?.onboardingComplete && stripeConnect?.chargesEnabled);
@@ -515,7 +528,7 @@ export async function autoSendRecurringInvoiceToClient({
       paymentToken = generatePaymentToken();
       paymentTokenExpiry = generateTokenExpiry(30);
       await Invoice.updateOne(
-        { _id: invoice._id, userId },
+        scopedFilter(tenant, 'userId', { _id: invoice._id }),
         { $set: { paymentToken, paymentTokenExpiry } }
       );
     }

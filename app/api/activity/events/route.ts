@@ -1,15 +1,14 @@
 import { NextRequest } from "next/server";
 
 import { onActivityChanged } from "@/lib/activity-events";
-import getMe from "@/utils/middlewares/useMe";
+import { authorizeSelfRoute } from "@/lib/company-route-access";
 
 export const dynamic = "force-dynamic";
 
 export async function GET(request: NextRequest) {
-  const me = await getMe(true);
-  if (!me.success || !me.user) {
-    return new Response("Unauthorized", { status: 401 });
-  }
+  const auth = await authorizeSelfRoute();
+  if (!auth.success) return auth.response;
+  const userId = auth.user.id;
 
   const encoder = new TextEncoder();
 
@@ -33,7 +32,7 @@ export async function GET(request: NextRequest) {
       };
 
       const unsubscribe = onActivityChanged((event) => {
-        if (event.userId !== me.user!.id) {
+        if (event.userId !== userId) {
           return;
         }
 

@@ -7,14 +7,13 @@ import { resolveCompanyOwnerUserId } from '@/db/repository/company-owner';
 import { getCompanyProfileByUserId } from '@/db/repository/cprofile';
 import { getQuoteById, updateQuoteStatusById } from '@/db/repository/quote';
 import { createActivityLog } from '@/db/repository/activity';
-import { buildUserScopeQuery, getCompanyUserIdStrings } from '@/lib/company-scope';
+import { authorizeCompanyRoute } from '@/lib/company-route-access';
+import { scopedFilter } from '@/lib/tenant';
 import { sendQuoteEmail } from '@/lib/email';
 import { extractClientSnapshot } from '@/lib/address';
 import { computeQuoteLine } from '@/lib/quote-calculations';
 import { QuotePdfTemplate } from '@/lib/pdf/QuotePdfTemplate';
 import { buildSignUrl, generateSignToken, generateTokenExpiry } from '@/lib/tokens';
-import { requireModulePermission } from '@/lib/role-matrix';
-import getMe from '@/utils/middlewares/useMe';
 
 export const runtime = 'nodejs';
 
@@ -24,15 +23,8 @@ interface RouteParams {
 
 export async function POST(request: NextRequest, { params }: RouteParams) {
   try {
-    const me = await getMe(true);
-    if (!me.success || !me.user) {
-      return NextResponse.json({ success: false, message: me.message || 'Unauthorized' }, { status: 401 });
-    }
-
-    const permission = await requireModulePermission({ companyId: me.user.companyId, role: me.user.role, moduleKey: 'quotes', action: 'manage' });
-    if (!permission.success) {
-      return NextResponse.json({ success: false, message: permission.message }, { status: permission.status });
-    }
+    const auth = await authorizeCompanyRoute({ moduleKey: 'quotes', action: 'manage' });
+    if (!auth.success) return auth.response;
 
     const body = await request.json();
     const { email, subject, message, locale: rawLocale } = body as {
@@ -44,9 +36,7 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
 
     const locale: 'en' | 'fr' = rawLocale === 'fr' ? 'fr' : 'en';
     const { id } = await params;
-    const scopedUserIds = await getCompanyUserIdStrings({ companyId: me.user.companyId, fallbackUserId: me.user.id });
-
-    const quote = await getQuoteById(scopedUserIds, id);
+    const quote = await getQuoteById(auth.tenant, id);
     if (!quote) {
       return NextResponse.json({ success: false, message: 'Quote not found' }, { status: 404 });
     }
@@ -72,7 +62,7 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
       return NextResponse.json({ success: false, message: 'Invalid email address' }, { status: 400 });
     }
 
-    const companyResult = await getCompanyProfileByUserId(await resolveCompanyOwnerUserId({ userId: me.user.id, companyId: me.user.companyId }));
+    const companyResult = await getCompanyProfileByUserId(auth.tenant, await resolveCompanyOwnerUserId({ userId: auth.user.id, companyId: auth.companyId }));
     const company = companyResult.success ? (companyResult.profile as Record<string, unknown>) : null;
 
  // gen pdf
@@ -182,7 +172,7 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
     const signUrl = buildSignUrl(signatureToken, baseUrl);
 
     const tokenUpdateResult = await Quote.updateOne(
-      { _id: id, ...buildUserScopeQuery('user', scopedUserIds) },
+      scopedFilter(auth.tenant, 'user', { _id: id }),
       {
         $set: {
           signatureToken,
@@ -229,11 +219,11 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
 
 
     if (quote.status === 'draft' || quote.status === 'rejected') {
-      await updateQuoteStatusById(scopedUserIds, id, { to: 'sent' });
+      await updateQuoteStatusById(auth.tenant, id, { to: 'sent' });
     }
 
 
-    await createActivityLog(me.user.id, {
+    await createActivityLog(auth.user.id, {
       action: 'quote_sent',
       entityType: 'quote',
       entityName: quote.quoteNumber,

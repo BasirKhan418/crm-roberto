@@ -3,6 +3,8 @@ import { NextRequest, NextResponse } from "next/server";
 import ConnectDb from "@/db/connectDb";
 import CompanyProfile from "@/db/models/CompanyProfile";
 import { resolveCompanyOwnerUserId } from "@/db/repository/company-owner";
+import { resolveQuoteTenantScope } from "@/db/repository/quote";
+import { scopedFilter } from "@/lib/tenant";
 import Quote from "@/db/models/Quote";
 import QuoteSignature from "@/db/models/QuoteSignature";
 import { createActivityLog } from '@/db/repository/activity';
@@ -35,10 +37,22 @@ async function findRejectedQuoteByToken(token: string) {
 
 type QuoteDocument = NonNullable<Awaited<ReturnType<typeof findQuoteByToken>>>;
 
+/**
+ * Company profile of the quote's company (owner-keyed record + company scope). The company comes
+ * from the quote found by its token, never from the request. Null when it cannot be resolved.
+ */
+async function findQuoteCompanyProfile(
+  quote: { companyId?: unknown; user?: unknown },
+  projection: Record<string, 1>
+) {
+  const scope = await resolveQuoteTenantScope(quote as Parameters<typeof resolveQuoteTenantScope>[0]);
+  if (!scope) return null;
+  const ownerUserId = await resolveCompanyOwnerUserId({ userId: String(quote.user), companyId: scope.companyId });
+  return CompanyProfile.findOne(scopedFilter(scope, "user", { user: ownerUserId })).select(projection).lean();
+}
+
 async function buildQuotePayload(quote: QuoteDocument) {
-  const companyProfile = await CompanyProfile.findOne({ user: await resolveCompanyOwnerUserId({ userId: quote.user }) })
-    .select({ companyName: 1, ownerName: 1, logoUrl: 1, address: 1, streetNumber: 1, streetName: 1, postalCode: 1, city: 1, country: 1, phone: 1, businessEmail: 1, vatNumber: 1 })
-    .lean();
+  const companyProfile = await findQuoteCompanyProfile(quote, { companyName: 1, ownerName: 1, logoUrl: 1, address: 1, streetNumber: 1, streetName: 1, postalCode: 1, city: 1, country: 1, phone: 1, businessEmail: 1, vatNumber: 1 });
 
   const companyName =
     (companyProfile?.companyName as string | undefined) ||
@@ -93,14 +107,21 @@ async function buildAlreadySignedPayload(quote: QuoteDocument, fallbackSignedAt?
 
 async function buildAlreadySignedPayloadByToken(token: string) {
   const existingSignature = await QuoteSignature.findOne({ token, isUsed: true })
-    .select({ quoteId: 1, signedAt: 1 })
+    .select({ quoteId: 1, signedAt: 1, companyId: 1, userId: 1 })
     .lean();
 
   if (!existingSignature) {
     return null;
   }
 
-  const signedQuote = await Quote.findById(existingSignature.quoteId);
+  // M01: the signed quote is looked up inside the signature's company (id + company filter).
+  const signatureScope = await resolveQuoteTenantScope({
+    companyId: existingSignature.companyId ?? null,
+    user: existingSignature.userId ?? null,
+  });
+  const signedQuote = signatureScope
+    ? await Quote.findOne(scopedFilter(signatureScope, "user", { _id: existingSignature.quoteId }))
+    : null;
   if (!signedQuote) {
     return {
       error: "already_signed" as const,
@@ -112,9 +133,7 @@ async function buildAlreadySignedPayloadByToken(token: string) {
 }
 
 async function buildRejectedPayload(quote: QuoteDocument) {
-  const companyProfile = await CompanyProfile.findOne({ user: await resolveCompanyOwnerUserId({ userId: quote.user }) })
-    .select({ companyName: 1, ownerName: 1, logoUrl: 1, address: 1, phone: 1, businessEmail: 1, vatNumber: 1 })
-    .lean();
+  const companyProfile = await findQuoteCompanyProfile(quote, { companyName: 1, ownerName: 1, logoUrl: 1, address: 1, phone: 1, businessEmail: 1, vatNumber: 1 });
 
   const companyName =
     (companyProfile?.companyName as string | undefined) ||
@@ -169,9 +188,7 @@ export async function GET(_request: NextRequest, { params }: RouteParams) {
     if (rejectedQuote) {
       // Quote was resent (or otherwise moved out of rejected state) — old link is stale
       if (rejectedQuote.status !== "rejected") {
-        const cpDoc = await CompanyProfile.findOne({ user: await resolveCompanyOwnerUserId({ userId: rejectedQuote.user }) })
-          .select({ companyName: 1, ownerName: 1 })
-          .lean();
+        const cpDoc = await findQuoteCompanyProfile(rejectedQuote, { companyName: 1, ownerName: 1 });
         const companyName =
           (cpDoc?.companyName as string | undefined) ||
           (cpDoc?.ownerName as string | undefined) ||
@@ -382,9 +399,7 @@ export async function PATCH(request: NextRequest, { params }: RouteParams) {
       const adminName = (adminUser as { name?: string } | null)?.name ?? "Admin";
       if (!adminEmail) return;
 
-      const companyProfile = await CompanyProfile.findOne({ user: await resolveCompanyOwnerUserId({ userId: quote.user }) })
-        .select("companyName ownerName")
-        .lean();
+      const companyProfile = await findQuoteCompanyProfile(quote, { companyName: 1, ownerName: 1 });
       const companyName =
         (companyProfile?.companyName as string | undefined) ||
         (companyProfile?.ownerName as string | undefined) ||

@@ -12,6 +12,7 @@ import {
   type RecurrenceInvoiceLike,
 } from '@/lib/recurrence/core';
 import { authorizeCompanyRoute } from '@/lib/company-route-access';
+import { scopedFilter } from '@/lib/tenant';
 
 interface RouteParams {
   params: Promise<{ id: string }>;
@@ -32,9 +33,9 @@ export async function POST(_request: NextRequest, { params }: RouteParams) {
 
     await ConnectDb();
 
-    const sourceInvoice = await Invoice.findOne({ _id: id, ...access.scope('userId') })
+    const sourceInvoice = await Invoice.findOne(scopedFilter(access.tenant, 'userId', { _id: id }))
       .select(
-        '_id userId invoiceNumber quoteNumber date dueDate status clientId clientSnapshot lineItems totalExcludingTax totalVat totalIncludingTax depositPercentage notes recurrence'
+        '_id userId companyId invoiceNumber quoteNumber date dueDate status clientId clientSnapshot lineItems totalExcludingTax totalVat totalIncludingTax depositPercentage notes recurrence'
       )
       .lean<RecurrenceInvoiceLike | null>();
 
@@ -49,7 +50,7 @@ export async function POST(_request: NextRequest, { params }: RouteParams) {
       const stoppedAt = new Date();
 
       await Invoice.updateOne(
-        { _id: sourceInvoice._id, userId: sourceInvoice.userId },
+        scopedFilter(access.tenant, 'userId', { _id: sourceInvoice._id }),
         {
           $set: {
             'recurrence.isActive': false,
@@ -114,7 +115,7 @@ export async function POST(_request: NextRequest, { params }: RouteParams) {
           };
 
       await Invoice.updateOne(
-        { _id: sourceInvoice._id, userId: sourceInvoice.userId },
+        scopedFilter(access.tenant, 'userId', { _id: sourceInvoice._id }),
         {
           $set: {
             'recurrence.lastGeneratedAt': generatedAt,

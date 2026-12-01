@@ -1,3 +1,4 @@
+import mongoose from 'mongoose';
 import { NextRequest, NextResponse } from 'next/server';
 
 import ConnectDb from '@/db/connectDb';
@@ -9,6 +10,7 @@ import { getCheckoutLineItemLabel } from '@/lib/payments';
 import { stripe } from '@/lib/stripe';
 import { resolveCompanyOwnerUserId } from '@/db/repository/company-owner';
 import { authorizeCompanyRoute } from '@/lib/company-route-access';
+import { scopedFilter } from '@/lib/tenant';
 
 export const runtime = 'nodejs';
 
@@ -49,7 +51,7 @@ export async function POST(req: NextRequest) {
 
     await ConnectDb();
 
-    const invoice = await Invoice.findOne({ _id: invoiceId, ...access.scope('userId') })
+    const invoice = await Invoice.findOne(scopedFilter(access.tenant, 'userId', { _id: invoiceId }))
       .select('_id userId invoiceNumber totalIncludingTax depositAmount status')
       .lean<{
         _id: string;
@@ -64,7 +66,7 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ message: 'Invoice not found' }, { status: 404 });
     }
 
-    const connect = await StripeConnect.findOne({ userId: await resolveCompanyOwnerUserId({ userId: user.id, companyId: user.companyId }) })
+    const connect = await StripeConnect.findOne(scopedFilter(access.tenant, 'userId', { userId: await resolveCompanyOwnerUserId({ userId: user.id, companyId: access.companyId }) }))
       .select('stripeAccountId chargesEnabled')
       .lean<{ stripeAccountId?: string; chargesEnabled?: boolean } | null>();
 
@@ -74,11 +76,10 @@ export async function POST(req: NextRequest) {
 
     const totals = await Payment.aggregate<{ _id: null; paidTotal: number }>([
       {
-        $match: {
-          userId: invoice.userId,
-          invoiceId: invoice._id,
+        $match: scopedFilter(access.tenant, 'userId', {
+          invoiceId: new mongoose.Types.ObjectId(String(invoice._id)),
           status: 'succeeded',
-        },
+        }),
       },
       { $group: { _id: null, paidTotal: { $sum: '$amount' } } },
     ]);
@@ -130,6 +131,7 @@ export async function POST(req: NextRequest) {
         invoiceId: String(invoice._id),
         paymentType: recordedPaymentType,
         paymentSource: 'owner_portal',
+        companyId: access.companyId,
       },
       success_url: `${appUrl}/payment/success?session_id={CHECKOUT_SESSION_ID}`,
       cancel_url: `${appUrl}/invoices/${invoice._id}`,

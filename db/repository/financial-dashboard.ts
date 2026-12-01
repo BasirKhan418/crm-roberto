@@ -15,6 +15,7 @@ import {
   type FinancialPeriodSelection,
 } from "@/lib/financial-periods";
 import { hasPermission, normalizeRole } from "@/lib/permissions";
+import { isLegacyScopeFallbackEnabled, scopedFilter, type TenantScope } from "@/lib/tenant";
 
 type RepositoryErrorResult = {
   success: false;
@@ -38,8 +39,11 @@ type FinancialAccessContext = {
   userObjectId: mongoose.Types.ObjectId;
   role: string;
   scope: FinancialAccessScope;
-  scopedUserIds: string[];
-  scopedUserObjectIds: mongoose.Types.ObjectId[];
+  /**
+   * M01: company-wide tenant scope (members are only loaded for the legacy fallback).
+   * The "own" restriction is applied separately as an explicit owner filter.
+   */
+  tenant: TenantScope;
 };
 
 type FinancialMetrics = {
@@ -299,15 +303,14 @@ async function resolveFinancialAccessContext(params: {
   const companyId = String(params.companyId);
   const userId = String(params.userId);
 
-  let scopedUserIds = [userId];
-
-  if (scope === "company") {
+  // Company members are only needed to match legacy records without companyId (LEGACY_SCOPE_FALLBACK).
+  let companyUserObjectIds: mongoose.Types.ObjectId[] = [];
+  if (isLegacyScopeFallbackEnabled()) {
     const companyUsers = await User.find({ companyId: toObjectId(companyId) }).distinct("_id");
-    scopedUserIds = companyUsers.map((value) => String(value)).filter((value) => isValidObjectId(value));
-
-    if (scopedUserIds.length === 0) {
-      scopedUserIds = [userId];
-    }
+    companyUserObjectIds = companyUsers
+      .map((value) => String(value))
+      .filter((value) => isValidObjectId(value))
+      .map((value) => toObjectId(value));
   }
 
   return {
@@ -319,8 +322,7 @@ async function resolveFinancialAccessContext(params: {
       userObjectId: toObjectId(userId),
       role: normalizedRole,
       scope,
-      scopedUserIds,
-      scopedUserObjectIds: scopedUserIds.map((value) => toObjectId(value)),
+      tenant: { companyId: toObjectId(companyId), companyUserIds: companyUserObjectIds },
     },
   };
 }
@@ -355,24 +357,24 @@ function buildActiveExpenseQuery(context: FinancialAccessContext, range?: { star
   return query;
 }
 
-function buildInvoiceBaseQuery(context: FinancialAccessContext) {
+function buildInvoiceConditions(context: FinancialAccessContext): Record<string, unknown> {
   return {
-    userId: { $in: context.scopedUserObjectIds },
+    ...(context.scope === "own" ? { userId: context.userObjectId } : {}),
     status: { $in: ISSUED_INVOICE_STATUSES },
   };
 }
 
 function buildInvoiceRangeQuery(context: FinancialAccessContext, range: { startDate: Date; endDateExclusive: Date }) {
-  return {
-    ...buildInvoiceBaseQuery(context),
+  return scopedFilter(context.tenant, "userId", {
+    ...buildInvoiceConditions(context),
     date: {
       $gte: range.startDate,
       $lt: range.endDateExclusive,
     },
-  };
+  });
 }
 
-async function getInvoicePaymentTotals(invoiceIds: mongoose.Types.ObjectId[]) {
+async function getInvoicePaymentTotals(context: FinancialAccessContext, invoiceIds: mongoose.Types.ObjectId[]) {
   if (invoiceIds.length === 0) {
     return new Map<string, number>();
   }
@@ -382,10 +384,10 @@ async function getInvoicePaymentTotals(invoiceIds: mongoose.Types.ObjectId[]) {
     totalPaidCents: number;
   }>([
     {
-      $match: {
+      $match: scopedFilter(context.tenant, "userId", {
         invoiceId: { $in: invoiceIds },
         status: "succeeded",
-      },
+      }),
     },
     {
       $group: {
@@ -458,7 +460,7 @@ async function buildPeriodMetrics(
   );
 
   const unpaidInvoices = invoiceRows.filter((row) => UNPAID_INVOICE_STATUSES.includes(String(row.status || "")));
-  const paymentTotals = await getInvoicePaymentTotals(unpaidInvoices.map((row) => row._id));
+  const paymentTotals = await getInvoicePaymentTotals(context, unpaidInvoices.map((row) => row._id));
   const unpaidSalesTotalCents = unpaidInvoices.reduce((sum, row) => {
     const totalInvoiceCents = toCents(row.totalIncludingTax);
     const paidCents = paymentTotals.get(String(row._id)) ?? 0;
@@ -517,15 +519,14 @@ async function buildCategoryLabelMap(categoryIds: string[], companyId: mongoose.
   );
 }
 
-async function buildSupplierLabelMap(supplierIds: string[], scopedUserObjectIds: mongoose.Types.ObjectId[]) {
+async function buildSupplierLabelMap(supplierIds: string[], tenant: TenantScope) {
   if (supplierIds.length === 0) {
     return new Map<string, string>();
   }
 
-  const rows = await Supplier.find({
-    _id: { $in: supplierIds.map((value) => toObjectId(value)) },
-    user: { $in: scopedUserObjectIds },
-  })
+  const rows = await Supplier.find(
+    scopedFilter(tenant, "user", { _id: { $in: supplierIds.map((value) => toObjectId(value)) } })
+  )
     .select("_id fullName companyName")
     .lean<Array<{ _id: mongoose.Types.ObjectId; fullName?: string; companyName?: string | null }>>();
 
@@ -595,7 +596,7 @@ async function buildTopSuppliersBySpend(
   ]);
 
   const supplierIds = rows.map((row) => String(row._id)).filter((value) => isValidObjectId(value));
-  const labelMap = await buildSupplierLabelMap(supplierIds, context.scopedUserObjectIds);
+  const labelMap = await buildSupplierLabelMap(supplierIds, context.tenant);
 
   return rows.map((row) => ({
     supplierId: String(row._id),
@@ -764,7 +765,7 @@ async function buildPotentialDuplicateExpenses(context: FinancialAccessContext) 
   }
 
   const allExpenseIds = groupedRows.flatMap((row) => row.expenseIds);
-  const expenseRows = await Expense.find({ _id: { $in: allExpenseIds } })
+  const expenseRows = await Expense.find({ _id: { $in: allExpenseIds }, companyId: context.companyObjectId })
     .select("_id supplierId expenseDate amountInclVatCents")
     .lean<Array<{
       _id: mongoose.Types.ObjectId;
@@ -777,7 +778,7 @@ async function buildPotentialDuplicateExpenses(context: FinancialAccessContext) 
     expenseRows.map((row) => [String(row._id), row])
   );
   const supplierIds = groupedRows.map((row) => String(row._id.supplierId));
-  const supplierLabelMap = await buildSupplierLabelMap(supplierIds, context.scopedUserObjectIds);
+  const supplierLabelMap = await buildSupplierLabelMap(supplierIds, context.tenant);
 
   const duplicates: PotentialDuplicateItem[] = [];
 
@@ -895,7 +896,7 @@ async function buildSmartAlerts(context: FinancialAccessContext) {
   const overdueSupplierIds = overdueRows
     .map((row) => (row.supplierId ? String(row.supplierId) : null))
     .filter((value): value is string => Boolean(value));
-  const supplierLabelMap = await buildSupplierLabelMap(overdueSupplierIds, context.scopedUserObjectIds);
+  const supplierLabelMap = await buildSupplierLabelMap(overdueSupplierIds, context.tenant);
   const overdueSupplierItems = overdueRows.map((row) => ({
     expenseId: String(row._id),
     supplierId: row.supplierId ? String(row.supplierId) : null,

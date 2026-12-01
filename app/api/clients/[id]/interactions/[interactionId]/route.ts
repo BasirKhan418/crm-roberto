@@ -16,7 +16,7 @@ export async function DELETE(_request: NextRequest, { params }: RouteParams) {
 
     const { id, interactionId } = await params;
 
-    const deleted = await deleteInteraction(access.companyUserIds.map(String), id, interactionId);
+    const deleted = await deleteInteraction(access.tenant, id, interactionId);
     if (!deleted) {
       return NextResponse.json({ success: false, message: 'Interaction not found' }, { status: 404 });
     }

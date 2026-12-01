@@ -9,13 +9,12 @@ import Payment from '@/db/models/Payment';
 import { resolveCompanyOwnerUserId } from '@/db/repository/company-owner';
 import { getCompanyProfileByUserId } from '@/db/repository/cprofile';
 import { extractClientSnapshot } from '@/lib/address';
-import { buildUserScopeQuery, getCompanyUserObjectIds } from '@/lib/company-scope';
 import { formatInvoiceDisplayNumber } from '@/lib/i18n/messages';
 import { resolveLocaleFromValue } from '@/lib/i18n/locale';
 import { InvoicePdfTemplate } from '@/lib/pdf/InvoicePdfTemplate';
-import { requireModulePermission } from '@/lib/role-matrix';
 import { buildInvoicePayUrl, isTokenExpired } from '@/lib/tokens';
-import getMe from '@/utils/middlewares/useMe';
+import { authorizeCompanyRoute } from '@/lib/company-route-access';
+import { scopedFilter } from '@/lib/tenant';
 
 export const runtime = 'nodejs';
 
@@ -25,25 +24,17 @@ interface RouteParams {
 
 export async function GET(request: NextRequest, { params }: RouteParams) {
   try {
-    const me = await getMe(true);
-    if (!me.success || !me.user) {
-      return NextResponse.json({ success: false, message: me.message || 'Unauthorized' }, { status: 401 });
-    }
-
-    const permission = await requireModulePermission({ companyId: me.user.companyId, role: me.user.role, moduleKey: 'invoices', action: 'view' });
-    if (!permission.success) {
-      return NextResponse.json({ success: false, message: permission.message }, { status: permission.status });
-    }
+    const auth = await authorizeCompanyRoute({ moduleKey: 'invoices', action: 'view' });
+    if (!auth.success) return auth.response;
 
     const rawLocale = request.nextUrl.searchParams.get('locale');
-    const locale = resolveLocaleFromValue(rawLocale, resolveLocaleFromValue(me.user.locale, 'fr'));
+    const locale = resolveLocaleFromValue(rawLocale, resolveLocaleFromValue(auth.user.locale, 'fr'));
 
     const { id } = await params;
 
     await ConnectDb();
 
-    const scopedUserObjectIds = await getCompanyUserObjectIds({ companyId: me.user.companyId, fallbackUserId: me.user.id });
-    const invoice = await Invoice.findOne({ _id: id, ...buildUserScopeQuery('userId', scopedUserObjectIds) })
+    const invoice = await Invoice.findOne(scopedFilter(auth.tenant, 'userId', { _id: id }))
       .select(
         '_id userId invoiceNumber quoteNumber date dueDate status lineItems totalExcludingTax totalVat totalIncludingTax depositPercentage notes paymentToken paymentTokenExpiry clientSnapshot'
       )
@@ -54,7 +45,7 @@ export async function GET(request: NextRequest, { params }: RouteParams) {
     }
 
     const invoiceOwnerId = String(invoice.userId);
-    const companyResult = await getCompanyProfileByUserId(await resolveCompanyOwnerUserId({ userId: invoiceOwnerId, companyId: me.user.companyId }));
+    const companyResult = await getCompanyProfileByUserId(auth.tenant, await resolveCompanyOwnerUserId({ userId: invoiceOwnerId, companyId: auth.companyId }));
     const profile = companyResult.success
       ? (companyResult.profile as {
           companyName?: string | null;
@@ -105,11 +96,12 @@ export async function GET(request: NextRequest, { params }: RouteParams) {
       0
     );
 
-    const payments = await Payment.find({
-      invoiceId: invoice._id,
-      userId: invoiceOwnerId,
-      status: 'succeeded',
-    })
+    const payments = await Payment.find(
+      scopedFilter(auth.tenant, 'userId', {
+        invoiceId: invoice._id,
+        status: 'succeeded',
+      })
+    )
       .sort({ paidAt: -1, createdAt: -1 })
       .select('amount method type paidAt createdAt')
       .lean();

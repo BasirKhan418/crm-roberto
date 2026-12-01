@@ -38,6 +38,7 @@ import { buildInvoicePayUrl, generatePaymentToken, generateTokenExpiry, isTokenE
 import { buildValidationError } from '@/utils/api/validation';
 import { sendReminderBodySchema } from '@/validators/reminder-actions.schema';
 import { authorizeCompanyRoute } from '@/lib/company-route-access';
+import { scopedFilter } from '@/lib/tenant';
 
 interface RouteParams {
   params: Promise<{ id: string }>;
@@ -158,7 +159,7 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
 
     await ConnectDb();
 
-    const invoice = await Invoice.findOne({ _id: id, ...access.scope('userId') })
+    const invoice = await Invoice.findOne(scopedFilter(access.tenant, 'userId', { _id: id }))
       .select('_id userId invoiceNumber quoteNumber date dueDate status lineItems totalExcludingTax totalVat totalIncludingTax depositPercentage notes clientSnapshot paymentToken paymentTokenExpiry reminderState')
       .lean<InvoiceForReminder | null>();
 
@@ -179,7 +180,7 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
       return NextResponse.json({ success: false, message: 'Invoice is already paid' }, { status: 400 });
     }
 
-    const settingsDoc = await ReminderSettings.findOne({ userId: ownerUserId }).lean<Record<string, unknown> | null>();
+    const settingsDoc = await ReminderSettings.findOne(scopedFilter(access.tenant, 'userId', { userId: ownerUserId })).lean<Record<string, unknown> | null>();
     const rawSettings = settingsDoc ?? (new ReminderSettings({ userId: ownerUserId }).toObject() as Record<string, unknown>);
     const settings = {
       ...rawSettings,
@@ -188,7 +189,7 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
       ).templates,
     };
 
-    const companyProfile = await CompanyProfile.findOne({ user: ownerUserId })
+    const companyProfile = await CompanyProfile.findOne(scopedFilter(access.tenant, 'user', { user: ownerUserId }))
       .select('companyName ownerName locale address streetNumber streetName postalCode city country phone businessEmail vatNumber rcsNumber businessAuthorizationNumber matriculeNumber iban bankName legalIdentifier logoUrl')
       .lean<CompanyProfileForReminder | null>();
 
@@ -212,7 +213,7 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
       (settings as { lateFee?: LateFeeConfig }).lateFee
     );
 
-    const stripeConnect = await StripeConnect.findOne({ userId: ownerUserId })
+    const stripeConnect = await StripeConnect.findOne(scopedFilter(access.tenant, 'userId', { userId: ownerUserId }))
       .select('onboardingComplete chargesEnabled')
       .lean<{ onboardingComplete?: boolean; chargesEnabled?: boolean } | null>();
     const stripeConnected = Boolean(stripeConnect?.onboardingComplete && stripeConnect?.chargesEnabled);
@@ -227,7 +228,7 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
         paymentToken = generatePaymentToken();
         paymentTokenExpiry = generateTokenExpiry(30);
         await Invoice.updateOne(
-          { _id: invoice._id, userId: invoice.userId },
+          scopedFilter(access.tenant, 'userId', { _id: invoice._id }),
           { $set: { paymentToken, paymentTokenExpiry } }
         );
       }
@@ -357,7 +358,7 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
       }
 
       await Invoice.updateOne(
-        { _id: invoice._id, userId: invoice.userId },
+        scopedFilter(access.tenant, 'userId', { _id: invoice._id }),
         {
           $set: {
             'reminderState.level': 4,
@@ -447,7 +448,7 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
       const nextScheduledAt = computeNextScheduledAt(invoice.dueDate, level, offsets);
 
       await Invoice.updateOne(
-        { _id: invoice._id, userId: invoice.userId },
+        scopedFilter(access.tenant, 'userId', { _id: invoice._id }),
         {
           $set: {
             'reminderState.level': level,

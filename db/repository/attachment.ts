@@ -4,6 +4,7 @@ import ConnectDb from '@/db/connectDb';
 import { resolveRecordCompanyId } from '@/db/repository/company-owner';
 import ClientAttachment from '@/db/models/ClientAttachment';
 import Client from '@/db/models/Client';
+import { scopedFilter, type TenantScope } from '@/lib/tenant';
 
 export interface AttachmentRecord {
   _id: string;
@@ -28,8 +29,14 @@ export interface CreateAttachmentDTO {
 
 type UserScope = string | string[];
 
-function userScopeQuery(userScope: UserScope) {
-  return Array.isArray(userScope) ? { $in: userScope } : userScope;
+/** Parent-client check scope: the session's TenantScope (routes) or a legacy user id (array). */
+type ParentScope = TenantScope | UserScope;
+
+function parentScopeFilter(scope: ParentScope, extra: Record<string, unknown>): Record<string, unknown> {
+  if (typeof scope === 'object' && !Array.isArray(scope)) {
+    return scopedFilter(scope, 'user', extra);
+  }
+  return { ...extra, user: Array.isArray(scope) ? { $in: scope } : scope };
 }
 
 function isValidObjectId(value: string): boolean {
@@ -38,7 +45,7 @@ function isValidObjectId(value: string): boolean {
 
 export async function createAttachment(
   userId: string,
-  userScope: UserScope,
+  userScope: ParentScope,
   clientId: string,
   payload: CreateAttachmentDTO,
   /** M01: the session's companyId (falls back to the creator's company). */
@@ -50,7 +57,7 @@ export async function createAttachment(
     throw new Error('Invalid client ID');
   }
 
-  const client = await Client.exists({ _id: clientId, user: userScopeQuery(userScope) });
+  const client = await Client.exists(parentScopeFilter(userScope, { _id: clientId }));
   if (!client) {
     throw new Error('Client not found');
   }
@@ -70,7 +77,7 @@ export async function createAttachment(
 }
 
 export async function listClientAttachments(
-  userScope: UserScope,
+  scope: TenantScope,
   clientId: string,
 ): Promise<AttachmentRecord[]> {
   await ConnectDb();
@@ -79,7 +86,7 @@ export async function listClientAttachments(
     return [];
   }
 
-  const items = await ClientAttachment.find({ user: userScopeQuery(userScope), clientId })
+  const items = await ClientAttachment.find(scopedFilter(scope, 'user', { clientId }))
     .sort({ createdAt: -1 })
     .lean();
 
@@ -87,7 +94,7 @@ export async function listClientAttachments(
 }
 
 export async function deleteAttachment(
-  userScope: UserScope,
+  scope: TenantScope,
   clientId: string,
   attachmentId: string,
 ): Promise<boolean> {
@@ -97,12 +104,12 @@ export async function deleteAttachment(
     return false;
   }
 
-  const result = await ClientAttachment.deleteOne({ _id: attachmentId, clientId, user: userScopeQuery(userScope) });
+  const result = await ClientAttachment.deleteOne(scopedFilter(scope, 'user', { _id: attachmentId, clientId }));
   return result.deletedCount > 0;
 }
 
 export async function getAttachmentById(
-  userScope: UserScope,
+  scope: TenantScope,
   attachmentId: string,
 ): Promise<AttachmentRecord | null> {
   await ConnectDb();
@@ -111,6 +118,6 @@ export async function getAttachmentById(
     return null;
   }
 
-  const item = await ClientAttachment.findOne({ _id: attachmentId, user: userScopeQuery(userScope) }).lean();
+  const item = await ClientAttachment.findOne(scopedFilter(scope, 'user', { _id: attachmentId })).lean();
   return item ? (item as AttachmentRecord) : null;
 }

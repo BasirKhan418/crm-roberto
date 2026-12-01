@@ -2,23 +2,15 @@ import { NextRequest, NextResponse } from 'next/server';
 
 import { createActivityLog } from '@/db/repository/activity';
 import { createQuote, listQuotes, type QuoteStatus } from '@/db/repository/quote';
-import { getCompanyUserIdStrings } from '@/lib/company-scope';
-import { requireModulePermission } from '@/lib/role-matrix';
+import { authorizeCompanyRoute } from '@/lib/company-route-access';
 import { buildValidationError } from '@/utils/api/validation';
-import getMe from '@/utils/middlewares/useMe';
 import { createQuoteSchema } from '@/validators/quote.schema';
 
 export async function GET(request: NextRequest) {
   try {
-    const me = await getMe(true);
-    if (!me.success || !me.user) {
-      return NextResponse.json({ success: false, message: me.message || 'Unauthorized' }, { status: 401 });
-    }
+    const auth = await authorizeCompanyRoute({ moduleKey: 'quotes', action: 'view' });
+    if (!auth.success) return auth.response;
 
-    const permission = await requireModulePermission({ companyId: me.user.companyId, role: me.user.role, moduleKey: 'quotes', action: 'view' });
-    if (!permission.success) {
-      return NextResponse.json({ success: false, message: permission.message }, { status: permission.status });
-    }
 
     const statusParam = request.nextUrl.searchParams.get('status');
     const searchParam = request.nextUrl.searchParams.get('search')?.trim();
@@ -45,8 +37,7 @@ export async function GET(request: NextRequest) {
     const page = Number.isFinite(pageParam) ? Math.max(1, pageParam) : 1;
     const limit = Number.isFinite(limitParam) ? Math.max(1, Math.min(100, limitParam)) : 10;
 
-    const scopedUserIds = await getCompanyUserIdStrings({ companyId: me.user.companyId, fallbackUserId: me.user.id });
-    const result = await listQuotes(scopedUserIds, {
+    const result = await listQuotes(auth.tenant, {
       status: statusParam === 'pending' ? 'pending' : status,
       search: searchParam,
       sort,
@@ -72,15 +63,9 @@ export async function GET(request: NextRequest) {
 
 export async function POST(request: NextRequest) {
   try {
-    const me = await getMe(true);
-    if (!me.success || !me.user) {
-      return NextResponse.json({ success: false, message: me.message || 'Unauthorized' }, { status: 401 });
-    }
+    const auth = await authorizeCompanyRoute({ moduleKey: 'quotes', action: 'create' });
+    if (!auth.success) return auth.response;
 
-    const permission = await requireModulePermission({ companyId: me.user.companyId, role: me.user.role, moduleKey: 'quotes', action: 'create' });
-    if (!permission.success) {
-      return NextResponse.json({ success: false, message: permission.message }, { status: permission.status });
-    }
 
     const body = await request.json();
     const parsed = createQuoteSchema.safeParse(body);
@@ -88,13 +73,12 @@ export async function POST(request: NextRequest) {
       return NextResponse.json(buildValidationError(parsed.error), { status: 400 });
     }
 
-    const scopedUserIds = await getCompanyUserIdStrings({ companyId: me.user.companyId, fallbackUserId: me.user.id });
-    const result = await createQuote(me.user.id, parsed.data, scopedUserIds, me.user.companyId);
+    const result = await createQuote(auth.user.id, parsed.data, auth.tenant, auth.companyId);
     if (result.kind === 'client-not-found') {
       return NextResponse.json({ success: false, message: 'Client not found' }, { status: 404 });
     }
 
-    await createActivityLog(me.user.id, {
+    await createActivityLog(auth.user.id, {
       action: 'quote_created',
       entityType: 'quote',
       entityName: result.quote.quoteNumber,

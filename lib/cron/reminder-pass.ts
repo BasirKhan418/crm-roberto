@@ -4,6 +4,8 @@ import mongoose from 'mongoose';
 import ConnectDb from '@/db/connectDb';
 import CompanyProfile from '@/db/models/CompanyProfile';
 import { resolveCompanyOwnerUserId } from '@/db/repository/company-owner';
+import { resolveInvoiceTenantScope } from '@/lib/payments/invoice-tenant';
+import { isLegacyScopeFallbackEnabled, scopedFilter, type TenantScope } from '@/lib/tenant';
 import Invoice from '@/db/models/Invoice';
 import Notification from '@/db/models/Notification';
 import Payment from '@/db/models/Payment';
@@ -50,6 +52,7 @@ export interface ReminderPassTotals {
 type InvoiceReminderCandidate = {
   _id: mongoose.Types.ObjectId;
   userId: mongoose.Types.ObjectId;
+  companyId?: mongoose.Types.ObjectId | null;
   invoiceNumber: string;
   date?: Date | null;
   dueDate?: Date | null;
@@ -138,12 +141,13 @@ function buildSkipLog(args: {
   });
 }
 
-async function loadPaymentHistory(invoiceId: mongoose.Types.ObjectId, userId: mongoose.Types.ObjectId): Promise<PaymentHistoryItem[]> {
-  const payments = await Payment.find({
-    invoiceId,
-    userId,
-    status: 'succeeded',
-  })
+async function loadPaymentHistory(tenant: TenantScope, invoiceId: mongoose.Types.ObjectId): Promise<PaymentHistoryItem[]> {
+  const payments = await Payment.find(
+    scopedFilter(tenant, 'userId', {
+      invoiceId,
+      status: 'succeeded',
+    })
+  )
     .sort({ paidAt: -1, createdAt: -1 })
     .select('amount method type paidAt createdAt')
     .lean<Array<{
@@ -188,31 +192,47 @@ function toInvoicePdfInput(invoice: InvoiceReminderCandidate): InvoiceForPdf {
   };
 }
 
+/**
+ * Paid totals per invoice for one batch (invoices of several companies). M01: grouped by
+ * invoice AND payment company, so a payment only counts for an invoice of the same company
+ * (see paidTotalFor). Keys: `<invoiceId>|<companyId or "null">`.
+ */
 async function loadPaidTotals(invoiceIds: mongoose.Types.ObjectId[]): Promise<Map<string, number>> {
   if (invoiceIds.length === 0) {
     return new Map();
   }
 
-  const totals = await Payment.aggregate<{ _id: mongoose.Types.ObjectId; totalPaid: number }>([
+  const totals = await Payment.aggregate<{
+    _id: { invoiceId: mongoose.Types.ObjectId; companyId?: mongoose.Types.ObjectId | null };
+    totalPaid: number;
+  }>([
     {
       $match: {
         invoiceId: { $in: invoiceIds },
         status: 'succeeded',
       },
     },
-    { $group: { _id: '$invoiceId', totalPaid: { $sum: '$amount' } } },
+    { $group: { _id: { invoiceId: '$invoiceId', companyId: '$companyId' }, totalPaid: { $sum: '$amount' } } },
   ]);
 
   const map = new Map<string, number>();
   for (const row of totals) {
-    map.set(String(row._id), Math.max(0, Math.round(row.totalPaid ?? 0)));
+    const key = `${String(row._id.invoiceId)}|${row._id.companyId ? String(row._id.companyId) : 'null'}`;
+    map.set(key, Math.max(0, Math.round(row.totalPaid ?? 0)));
   }
 
   return map;
 }
 
-async function checkConsecutiveFailuresAndPause(invoice: InvoiceReminderCandidate): Promise<void> {
-  const recentLogs = await ReminderLog.find({ userId: invoice.userId, invoiceId: invoice._id })
+/** Paid total of an invoice counting only payments of its own company (plus legacy ones in fallback mode). */
+function paidTotalFor(paidMap: Map<string, number>, invoiceId: mongoose.Types.ObjectId, tenant: TenantScope): number {
+  const own = paidMap.get(`${String(invoiceId)}|${String(tenant.companyId)}`) ?? 0;
+  const legacy = isLegacyScopeFallbackEnabled() ? paidMap.get(`${String(invoiceId)}|null`) ?? 0 : 0;
+  return own + legacy;
+}
+
+async function checkConsecutiveFailuresAndPause(invoice: InvoiceReminderCandidate, tenant: TenantScope): Promise<void> {
+  const recentLogs = await ReminderLog.find(scopedFilter(tenant, 'userId', { invoiceId: invoice._id }))
     .sort({ sentAt: -1 })
     .limit(3)
     .select('status')
@@ -271,6 +291,15 @@ export async function runReminderPass(): Promise<ReminderPassTotals> {
     }
     return ownerUserId;
   };
+  // M01: the company of each invoice (from the invoice, or its owner for legacy records).
+  const tenantCache = new Map<string, TenantScope | null>();
+  const getTenant = async (invoice: InvoiceReminderCandidate) => {
+    const key = invoice.companyId ? `c:${String(invoice.companyId)}` : `u:${String(invoice.userId)}`;
+    if (!tenantCache.has(key)) {
+      tenantCache.set(key, await resolveInvoiceTenantScope(invoice));
+    }
+    return tenantCache.get(key) ?? null;
+  };
   const appUrl = process.env.NEXT_PUBLIC_APP_URL || '';
 
   let lastId: mongoose.Types.ObjectId | null = null;
@@ -293,7 +322,7 @@ export async function runReminderPass(): Promise<ReminderPassTotals> {
       .sort({ _id: 1 })
       .limit(100)
       .select(
-        '_id userId invoiceNumber quoteNumber date dueDate status lineItems totalExcludingTax totalVat totalIncludingTax depositPercentage notes paymentToken paymentTokenExpiry clientSnapshot reminderState'
+        '_id userId companyId invoiceNumber quoteNumber date dueDate status lineItems totalExcludingTax totalVat totalIncludingTax depositPercentage notes paymentToken paymentTokenExpiry clientSnapshot reminderState'
       )
       .lean<InvoiceReminderCandidate[]>();
 
@@ -306,6 +335,13 @@ export async function runReminderPass(): Promise<ReminderPassTotals> {
 
     for (const invoice of invoices) {
       totals.processed += 1;
+
+      const tenant = await getTenant(invoice);
+      if (!tenant) {
+        // Orphan invoice (no company resolvable): never processed across tenants.
+        totals.skipped += 1;
+        continue;
+      }
 
       if (invoice.status === 'paid') {
         const existingLevel = Math.max(
@@ -332,7 +368,9 @@ export async function runReminderPass(): Promise<ReminderPassTotals> {
 
       let settings = settingsCache.get(userId);
       if (!settings) {
-        const loadedSettings = await ReminderSettings.findOne({ userId: await getOwnerUserId(invoice.userId) }).lean<SettingsLike | null>();
+        const loadedSettings = await ReminderSettings.findOne(
+          scopedFilter(tenant, 'userId', { userId: await getOwnerUserId(invoice.userId) })
+        ).lean<SettingsLike | null>();
         const rawSettings = loadedSettings ?? (new ReminderSettings({ userId: await getOwnerUserId(invoice.userId) }).toObject() as SettingsLike);
         settings = {
           ...rawSettings,
@@ -366,7 +404,7 @@ export async function runReminderPass(): Promise<ReminderPassTotals> {
       try {
         let companyProfile = profileCache.get(userId);
         if (companyProfile === undefined) {
-          const loadedProfile = await CompanyProfile.findOne({ user: await getOwnerUserId(invoice.userId) })
+          const loadedProfile = await CompanyProfile.findOne(scopedFilter(tenant, 'user', { user: await getOwnerUserId(invoice.userId) }))
             .select('companyName ownerName locale address streetNumber streetName postalCode city country phone businessEmail vatNumber rcsNumber businessAuthorizationNumber matriculeNumber iban bankName legalIdentifier logoUrl')
             .lean<CompanyProfileForReminder | null>();
           companyProfile = loadedProfile;
@@ -389,12 +427,12 @@ export async function runReminderPass(): Promise<ReminderPassTotals> {
         const levelKey = getReminderLevelKey(targetLevel);
         const template = settings.templates?.[locale]?.[levelKey] ?? settings.templates?.fr?.[levelKey] ?? settings.templates?.en?.[levelKey];
 
-        const remainingAmount = Math.max(0, Math.round(invoice.totalIncludingTax ?? 0) - (paidMap.get(String(invoice._id)) ?? 0));
+        const remainingAmount = Math.max(0, Math.round(invoice.totalIncludingTax ?? 0) - paidTotalFor(paidMap, invoice._id, tenant));
         const lateFeeAmount = computeLateFeeAmountCents(remainingAmount, targetLevel, settings.lateFee);
 
         let stripeConnected = stripeConnectedCache.get(userId);
         if (stripeConnected === undefined) {
-          const stripeConnect = await StripeConnect.findOne({ userId: await getOwnerUserId(invoice.userId) })
+          const stripeConnect = await StripeConnect.findOne(scopedFilter(tenant, 'userId', { userId: await getOwnerUserId(invoice.userId) }))
             .select('onboardingComplete chargesEnabled')
             .lean<{ onboardingComplete?: boolean; chargesEnabled?: boolean } | null>();
           stripeConnected = Boolean(stripeConnect?.onboardingComplete && stripeConnect?.chargesEnabled);
@@ -458,7 +496,7 @@ export async function runReminderPass(): Promise<ReminderPassTotals> {
           locale,
           paymentUrl: vars.paymentLink || null,
           lateFeeAmountCents: lateFeeAmount,
-          payments: await loadPaymentHistory(invoice._id, invoice.userId),
+          payments: await loadPaymentHistory(tenant, invoice._id),
         });
 
         if (targetLevel === 4) {
@@ -640,7 +678,7 @@ export async function runReminderPass(): Promise<ReminderPassTotals> {
           pdfAttached: false,
         });
 
-        await checkConsecutiveFailuresAndPause(invoice);
+        await checkConsecutiveFailuresAndPause(invoice, tenant);
         totals.failed += 1;
       } finally {
         await releaseLock(lockKey);

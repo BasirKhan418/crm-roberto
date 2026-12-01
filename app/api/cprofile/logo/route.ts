@@ -3,19 +3,17 @@ import { NextRequest, NextResponse } from 'next/server';
 
 import { getCompanyProfileByUserId, updateCompanyLogoByUserId } from '@/db/repository/cprofile';
 import { getCompanyOwnerAccess } from '@/lib/company-owner-access';
+import { authorizeSelfRoute } from '@/lib/company-route-access';
 import { getS3Client } from '@/utils/s3/s3Client';
-import getMe from '@/utils/middlewares/useMe';
 
 const BUCKET = process.env.AWS_S3_BUCKET || '';
 
 export async function POST(request: NextRequest) {
   try {
-    const me = await getMe(true);
-    if (!me.success || !me.user) {
-      return NextResponse.json({ success: false, message: me.message || 'Unauthorized' }, { status: 401 });
-    }
+    const auth = await authorizeSelfRoute();
+    if (!auth.success) return auth.response;
 
-    const { ownerUserId: profileUserId, canManageCompany: canEdit } = await getCompanyOwnerAccess(me.user);
+    const { ownerUserId: profileUserId, canManageCompany: canEdit } = await getCompanyOwnerAccess(auth.user);
     if (!canEdit) {
       return NextResponse.json(
         { success: false, message: 'Only company administrators can modify the company profile' },
@@ -34,7 +32,7 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    const existing = await getCompanyProfileByUserId(profileUserId);
+    const existing = await getCompanyProfileByUserId(auth.tenant, profileUserId);
     if (
       existing.success &&
       existing.profile &&
@@ -50,7 +48,7 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    const result = await updateCompanyLogoByUserId(profileUserId, logoUrl, logoKey);
+    const result = await updateCompanyLogoByUserId(auth.tenant, profileUserId, logoUrl, logoKey);
     if (!result.success) {
       return NextResponse.json(result, { status: 500 });
     }
@@ -66,12 +64,10 @@ export async function POST(request: NextRequest) {
 
 export async function DELETE() {
   try {
-    const me = await getMe(true);
-    if (!me.success || !me.user) {
-      return NextResponse.json({ success: false, message: me.message || 'Unauthorized' }, { status: 401 });
-    }
+    const auth = await authorizeSelfRoute();
+    if (!auth.success) return auth.response;
 
-    const { ownerUserId: profileUserId, canManageCompany: canEdit } = await getCompanyOwnerAccess(me.user);
+    const { ownerUserId: profileUserId, canManageCompany: canEdit } = await getCompanyOwnerAccess(auth.user);
     if (!canEdit) {
       return NextResponse.json(
         { success: false, message: 'Only company administrators can modify the company profile' },
@@ -79,7 +75,7 @@ export async function DELETE() {
       );
     }
 
-    const existing = await getCompanyProfileByUserId(profileUserId);
+    const existing = await getCompanyProfileByUserId(auth.tenant, profileUserId);
     if (!existing.success || !existing.profile) {
       return NextResponse.json({ success: false, message: 'Company profile not found' }, { status: 404 });
     }
@@ -92,7 +88,7 @@ export async function DELETE() {
 
     await getS3Client().send(new DeleteObjectCommand({ Bucket: BUCKET, Key: logoKey }));
 
-    const result = await updateCompanyLogoByUserId(profileUserId, null, null);
+    const result = await updateCompanyLogoByUserId(auth.tenant, profileUserId, null, null);
     if (!result.success) {
       return NextResponse.json(result, { status: 500 });
     }

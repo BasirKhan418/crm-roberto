@@ -4,6 +4,7 @@ import ConnectDb from '@/db/connectDb';
 import Quote from '@/db/models/Quote';
 import mongoose from 'mongoose';
 import { authorizeCompanyRoute } from '@/lib/company-route-access';
+import { scopedFilter } from '@/lib/tenant';
 
 interface RouteParams {
   params: Promise<{ id: string }>;
@@ -35,12 +36,11 @@ export async function POST(_request: NextRequest, { params }: RouteParams) {
     await ConnectDb();
 
     const updated = await Quote.findOneAndUpdate(
-      {
+      scopedFilter(access.tenant, 'user', {
         _id: id,
-        ...access.scope('user'),
         status: { $in: ['rejected', 'refused'] },
         rejectionAcknowledgedAt: null, // Only acknowledge if not already done
-      },
+      }),
       { $set: { rejectionAcknowledgedAt: new Date() } },
       { returnDocument: 'after' }
     )

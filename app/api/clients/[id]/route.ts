@@ -9,11 +9,9 @@ import {
 } from '@/db/repository/client';
 import { listClientInteractions } from '@/db/repository/interaction';
 import { listClientAttachments } from '@/db/repository/attachment';
-import { getCompanyUserIdStrings } from '@/lib/company-scope';
-import { requireModulePermission } from '@/lib/role-matrix';
+import { authorizeCompanyRoute } from '@/lib/company-route-access';
 import { parseListQuery } from '@/utils/api/query';
 import { buildValidationError } from '@/utils/api/validation';
-import getMe from '@/utils/middlewares/useMe';
 import { updateClientSchema } from '@/validators/client.schema';
 
 interface RouteParams {
@@ -22,20 +20,12 @@ interface RouteParams {
 
 export async function GET(request: NextRequest, { params }: RouteParams) {
   try {
-    const me = await getMe(true);
-    if (!me.success || !me.user) {
-      return NextResponse.json({ success: false, message: me.message || 'Unauthorized' }, { status: 401 });
-    }
+    const auth = await authorizeCompanyRoute({ moduleKey: 'clients', action: 'view' });
+    if (!auth.success) return auth.response;
 
     const { id } = await params;
-
-    const permission = await requireModulePermission({ companyId: me.user.companyId, role: me.user.role, moduleKey: 'clients', action: 'view' });
-    if (!permission.success) {
-      return NextResponse.json({ success: false, message: permission.message }, { status: permission.status });
-    }
-
-    const scopedUserIds = await getCompanyUserIdStrings({ companyId: me.user.companyId, fallbackUserId: me.user.id });
-    const client = await getClientById(scopedUserIds, id);
+    const scope = auth.tenant;
+    const client = await getClientById(scope, id);
     if (!client) {
       return NextResponse.json({ success: false, message: 'Client not found' }, { status: 404 });
     }
@@ -48,14 +38,14 @@ export async function GET(request: NextRequest, { params }: RouteParams) {
     });
 
     const [timeline, interactions, attachments, activities] = await Promise.all([
-      listClientTimelineNotes(scopedUserIds, id, {
+      listClientTimelineNotes(scope, id, {
         page: timelineOptions.page,
         limit: timelineOptions.limit,
         search: timelineOptions.search,
       }),
-      listClientInteractions(scopedUserIds, id),
-      listClientAttachments(scopedUserIds, id),
-      listClientActivities(scopedUserIds, id),
+      listClientInteractions(scope, id),
+      listClientAttachments(scope, id),
+      listClientActivities(scope, id),
     ]);
 
     return NextResponse.json({
@@ -76,10 +66,8 @@ export async function GET(request: NextRequest, { params }: RouteParams) {
 
 export async function PATCH(request: NextRequest, { params }: RouteParams) {
   try {
-    const me = await getMe(true);
-    if (!me.success || !me.user) {
-      return NextResponse.json({ success: false, message: me.message || 'Unauthorized' }, { status: 401 });
-    }
+    const auth = await authorizeCompanyRoute({ moduleKey: 'clients', action: 'edit' });
+    if (!auth.success) return auth.response;
 
     const { id } = await params;
     const body = await request.json();
@@ -89,18 +77,13 @@ export async function PATCH(request: NextRequest, { params }: RouteParams) {
       return NextResponse.json(buildValidationError(parsed.error), { status: 400 });
     }
 
-    const permission = await requireModulePermission({ companyId: me.user.companyId, role: me.user.role, moduleKey: 'clients', action: 'edit' });
-    if (!permission.success) {
-      return NextResponse.json({ success: false, message: permission.message }, { status: permission.status });
-    }
-
-    const scopedUserIds = await getCompanyUserIdStrings({ companyId: me.user.companyId, fallbackUserId: me.user.id });
-    const updated = await updateClientById(scopedUserIds, id, parsed.data);
+    const scope = auth.tenant;
+    const updated = await updateClientById(scope, id, parsed.data);
     if (!updated) {
       return NextResponse.json({ success: false, message: 'Client not found' }, { status: 404 });
     }
 
-    await createActivityLog(me.user.id, {
+    await createActivityLog(auth.user.id, {
       action: 'client_updated',
       entityType: 'client',
       entityName: updated.fullName,
@@ -115,30 +98,23 @@ export async function PATCH(request: NextRequest, { params }: RouteParams) {
 
 export async function DELETE(_request: NextRequest, { params }: RouteParams) {
   try {
-    const me = await getMe(true);
-    if (!me.success || !me.user) {
-      return NextResponse.json({ success: false, message: me.message || 'Unauthorized' }, { status: 401 });
-    }
+    const auth = await authorizeCompanyRoute({ moduleKey: 'clients', action: 'delete' });
+    if (!auth.success) return auth.response;
 
     const { id } = await params;
-    const permission = await requireModulePermission({ companyId: me.user.companyId, role: me.user.role, moduleKey: 'clients', action: 'delete' });
-    if (!permission.success) {
-      return NextResponse.json({ success: false, message: permission.message }, { status: permission.status });
-    }
-
-    const scopedUserIds = await getCompanyUserIdStrings({ companyId: me.user.companyId, fallbackUserId: me.user.id });
-    const existing = await getClientById(scopedUserIds, id);
+    const scope = auth.tenant;
+    const existing = await getClientById(scope, id);
 
     if (!existing) {
       return NextResponse.json({ success: false, message: 'Client not found' }, { status: 404 });
     }
 
-    const removed = await deleteClientById(scopedUserIds, id);
+    const removed = await deleteClientById(scope, id);
     if (!removed) {
       return NextResponse.json({ success: false, message: 'Client not found' }, { status: 404 });
     }
 
-    await createActivityLog(me.user.id, {
+    await createActivityLog(auth.user.id, {
       action: 'client_deleted',
       entityType: 'client',
       entityName: existing.fullName,

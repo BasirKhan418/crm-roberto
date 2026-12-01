@@ -15,6 +15,7 @@ import { faker } from "@faker-js/faker";
 import mongoose from "mongoose";
 
 import ConnectDb from "@/db/connectDb";
+import { ensureSequenceAtLeast } from "@/db/repository/counter";
 import { ensureDefaultExpenseCategories } from "@/db/repository/expenseCategory";
 import {
   makeAdmin,
@@ -224,6 +225,11 @@ async function seedCompany(def: (typeof COMPANY_DEFS)[number]): Promise<SeedComp
     });
     result.invoices[status] = String(invoice._id);
   }
+
+  // M01/B5: numbering comes from the per-company Counter, so it must start after the seeded numbers
+  // (DEV-2026-001..004, FAC-2026-001..003). $max keeps this idempotent and never moves a counter back.
+  await ensureSequenceAtLeast({ companyId, key: "quote:2026", value: quoteStatuses.length });
+  await ensureSequenceAtLeast({ companyId, key: "invoice:2026", value: invoiceStatuses.length });
 
   // Default expense categories, exactly as GET /api/expenses/categories creates them for a company.
   await ensureDefaultExpenseCategories(String(companyId));

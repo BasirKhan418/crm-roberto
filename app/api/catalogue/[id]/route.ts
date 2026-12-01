@@ -2,10 +2,8 @@ import { NextRequest, NextResponse } from 'next/server';
 
 import { createActivityLog } from '@/db/repository/activity';
 import { deleteCatalogueItemById, getCatalogueItemById, updateCatalogueItemById } from '@/db/repository/catalogue';
-import { getCompanyUserIdStrings } from '@/lib/company-scope';
-import { requireModulePermission } from '@/lib/role-matrix';
+import { authorizeCompanyRoute } from '@/lib/company-route-access';
 import { buildValidationError } from '@/utils/api/validation';
-import getMe from '@/utils/middlewares/useMe';
 import { updateCatalogueItemSchema } from '@/validators/catalogue.schema';
 
 interface RouteParams {
@@ -14,19 +12,12 @@ interface RouteParams {
 
 export async function GET(_request: NextRequest, { params }: RouteParams) {
   try {
-    const me = await getMe(true);
-    if (!me.success || !me.user) {
-      return NextResponse.json({ success: false, message: me.message || 'Unauthorized' }, { status: 401 });
-    }
-
-    const permission = await requireModulePermission({ companyId: me.user.companyId, role: me.user.role, moduleKey: 'catalogue', action: 'view' });
-    if (!permission.success) {
-      return NextResponse.json({ success: false, message: permission.message }, { status: permission.status });
-    }
+    const auth = await authorizeCompanyRoute({ moduleKey: 'catalogue', action: 'view' });
+    if (!auth.success) return auth.response;
 
     const { id } = await params;
-    const scopedUserIds = await getCompanyUserIdStrings({ companyId: me.user.companyId, fallbackUserId: me.user.id });
-    const item = await getCatalogueItemById(scopedUserIds, id);
+    const scope = auth.tenant;
+    const item = await getCatalogueItemById(scope, id);
     if (!item) {
       return NextResponse.json({ success: false, message: 'Catalogue item not found' }, { status: 404 });
     }
@@ -42,15 +33,8 @@ export async function GET(_request: NextRequest, { params }: RouteParams) {
 
 export async function PATCH(request: NextRequest, { params }: RouteParams) {
   try {
-    const me = await getMe(true);
-    if (!me.success || !me.user) {
-      return NextResponse.json({ success: false, message: me.message || 'Unauthorized' }, { status: 401 });
-    }
-
-    const permission = await requireModulePermission({ companyId: me.user.companyId, role: me.user.role, moduleKey: 'catalogue', action: 'edit' });
-    if (!permission.success) {
-      return NextResponse.json({ success: false, message: permission.message }, { status: permission.status });
-    }
+    const auth = await authorizeCompanyRoute({ moduleKey: 'catalogue', action: 'edit' });
+    if (!auth.success) return auth.response;
 
     const body = await request.json();
     const parsed = updateCatalogueItemSchema.safeParse(body);
@@ -59,13 +43,13 @@ export async function PATCH(request: NextRequest, { params }: RouteParams) {
     }
 
     const { id } = await params;
-    const scopedUserIds = await getCompanyUserIdStrings({ companyId: me.user.companyId, fallbackUserId: me.user.id });
-    const updated = await updateCatalogueItemById(scopedUserIds, id, parsed.data);
+    const scope = auth.tenant;
+    const updated = await updateCatalogueItemById(scope, id, parsed.data);
     if (!updated) {
       return NextResponse.json({ success: false, message: 'Catalogue item not found' }, { status: 404 });
     }
 
-    await createActivityLog(me.user.id, {
+    await createActivityLog(auth.user.id, {
       action: 'product_updated',
       entityType: 'product',
       entityName: updated.name,
@@ -83,24 +67,17 @@ export async function PATCH(request: NextRequest, { params }: RouteParams) {
 
 export async function DELETE(_request: NextRequest, { params }: RouteParams) {
   try {
-    const me = await getMe(true);
-    if (!me.success || !me.user) {
-      return NextResponse.json({ success: false, message: me.message || 'Unauthorized' }, { status: 401 });
-    }
-
-    const permission = await requireModulePermission({ companyId: me.user.companyId, role: me.user.role, moduleKey: 'catalogue', action: 'delete' });
-    if (!permission.success) {
-      return NextResponse.json({ success: false, message: permission.message }, { status: permission.status });
-    }
+    const auth = await authorizeCompanyRoute({ moduleKey: 'catalogue', action: 'delete' });
+    if (!auth.success) return auth.response;
 
     const { id } = await params;
-    const scopedUserIds = await getCompanyUserIdStrings({ companyId: me.user.companyId, fallbackUserId: me.user.id });
-    const deleted = await deleteCatalogueItemById(scopedUserIds, id);
+    const scope = auth.tenant;
+    const deleted = await deleteCatalogueItemById(scope, id);
     if (!deleted) {
       return NextResponse.json({ success: false, message: 'Catalogue item not found' }, { status: 404 });
     }
 
-    await createActivityLog(me.user.id, {
+    await createActivityLog(auth.user.id, {
       action: 'product_deleted',
       entityType: 'product',
       entityName: deleted.name,

@@ -7,6 +7,7 @@ import Supplier from '@/db/models/Supplier';
 import type { CreateSupplierDTO, UpdateSupplierDTO } from '@/validators/supplier.schema';
 import type { ListQueryOptions, PaginationMeta } from '@/utils/api/query';
 import { buildPagination } from '@/utils/api/query';
+import { scopedFilter, type TenantScope } from '@/lib/tenant';
 
 export interface SupplierRecord {
   _id: string;
@@ -49,11 +50,6 @@ export interface SupplierTimelineResult {
   pagination: PaginationMeta;
 }
 
-type UserScope = string | string[];
-
-function userScopeQuery(userScope: UserScope) {
-  return Array.isArray(userScope) ? { user: { $in: userScope } } : { user: userScope };
-}
 
 function isValidObjectId(value: string): boolean {
   return mongoose.Types.ObjectId.isValid(value);
@@ -77,20 +73,20 @@ export const createSupplier = async (
 };
 
 export const listSuppliers = async (
-  userId: UserScope,
+  scope: TenantScope,
   options: ListQueryOptions,
   filters?: { category?: 'materials' | 'logistics' | 'services' | 'technology' | 'other' }
 ): Promise<SupplierListResult> => {
   await ConnectDb();
 
-  const query: Record<string, unknown> = userScopeQuery(userId);
+  const conditions: Record<string, unknown> = {};
 
   if (filters?.category) {
-    query.category = filters.category;
+    conditions.category = filters.category;
   }
 
   if (options.search) {
-    query.$or = [
+    conditions.$or = [
       { fullName: { $regex: options.search, $options: 'i' } },
       { email: { $regex: options.search, $options: 'i' } },
       { phone: { $regex: options.search, $options: 'i' } },
@@ -105,6 +101,8 @@ export const listSuppliers = async (
       { notes: { $regex: options.search, $options: 'i' } },
     ];
   }
+
+  const query = scopedFilter(scope, 'user', conditions);
 
   const sortDirection = options.sortOrder === 'asc' ? 1 : -1;
   const skip = (options.page - 1) * options.limit;
@@ -124,19 +122,19 @@ export const listSuppliers = async (
   };
 };
 
-export const getSupplierById = async (userId: UserScope, supplierId: string): Promise<SupplierRecord | null> => {
+export const getSupplierById = async (scope: TenantScope, supplierId: string): Promise<SupplierRecord | null> => {
   await ConnectDb();
 
   if (!isValidObjectId(supplierId)) {
     return null;
   }
 
-  const supplier = await Supplier.findOne({ _id: supplierId, ...userScopeQuery(userId) }).lean();
+  const supplier = await Supplier.findOne(scopedFilter(scope, 'user', { _id: supplierId })).lean();
   return (supplier as SupplierRecord | null) || null;
 };
 
 export const updateSupplierById = async (
-  userId: UserScope,
+  scope: TenantScope,
   supplierId: string,
   payload: UpdateSupplierDTO
 ): Promise<SupplierRecord | null> => {
@@ -146,7 +144,7 @@ export const updateSupplierById = async (
     return null;
   }
 
-  const updated = await Supplier.findOneAndUpdate({ _id: supplierId, ...userScopeQuery(userId) }, payload, {
+  const updated = await Supplier.findOneAndUpdate(scopedFilter(scope, 'user', { _id: supplierId }), payload, {
     returnDocument: 'after',
     runValidators: true,
   }).lean();
@@ -154,20 +152,20 @@ export const updateSupplierById = async (
   return (updated as SupplierRecord | null) || null;
 };
 
-export const deleteSupplierById = async (userId: UserScope, supplierId: string): Promise<boolean> => {
+export const deleteSupplierById = async (scope: TenantScope, supplierId: string): Promise<boolean> => {
   await ConnectDb();
 
   if (!isValidObjectId(supplierId)) {
     return false;
   }
 
-  await Note.deleteMany({ ...userScopeQuery(userId), linkedType: 'supplier', linkedId: supplierId });
-  const result = await Supplier.deleteOne({ _id: supplierId, ...userScopeQuery(userId) });
+  await Note.deleteMany(scopedFilter(scope, 'user', { linkedType: 'supplier', linkedId: supplierId }));
+  const result = await Supplier.deleteOne(scopedFilter(scope, 'user', { _id: supplierId }));
   return result.deletedCount === 1;
 };
 
 export const listSupplierTimelineNotes = async (
-  userId: UserScope,
+  scope: TenantScope,
   supplierId: string,
   options: Pick<ListQueryOptions, 'page' | 'limit' | 'search'>
 ): Promise<SupplierTimelineResult> => {
@@ -180,18 +178,19 @@ export const listSupplierTimelineNotes = async (
     };
   }
 
-  const query: Record<string, unknown> = {
-    ...userScopeQuery(userId),
+  const conditions: Record<string, unknown> = {
     linkedType: 'supplier',
     linkedId: supplierId,
   };
 
   if (options.search) {
-    query.$or = [
+    conditions.$or = [
       { title: { $regex: options.search, $options: 'i' } },
       { description: { $regex: options.search, $options: 'i' } },
     ];
   }
+
+  const query = scopedFilter(scope, 'user', conditions);
 
   const skip = (options.page - 1) * options.limit;
 

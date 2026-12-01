@@ -3,7 +3,8 @@ import { NextResponse } from 'next/server';
 
 import ConnectDb from '@/db/connectDb';
 import Notification from '@/db/models/Notification';
-import getMe from '@/utils/middlewares/useMe';
+import { authorizeSelfRoute } from '@/lib/company-route-access';
+import { scopedFilter } from '@/lib/tenant';
 
 interface RouteParams {
   params: Promise<{ id: string }>;
@@ -11,10 +12,8 @@ interface RouteParams {
 
 export async function PATCH(_request: Request, { params }: RouteParams) {
   try {
-    const me = await getMe(true);
-    if (!me.success || !me.user) {
-      return NextResponse.json({ success: false, message: me.message || 'Unauthorized' }, { status: 401 });
-    }
+    const auth = await authorizeSelfRoute();
+    if (!auth.success) return auth.response;
 
     const { id } = await params;
     if (!mongoose.Types.ObjectId.isValid(id)) {
@@ -24,7 +23,7 @@ export async function PATCH(_request: Request, { params }: RouteParams) {
     await ConnectDb();
 
     const updated = await Notification.findOneAndUpdate(
-      { _id: id, userId: me.user.id },
+      scopedFilter(auth.tenant, 'userId', { _id: id, userId: auth.user.id }),
       { $set: { isRead: true } },
       { returnDocument: 'after' }
     ).lean();

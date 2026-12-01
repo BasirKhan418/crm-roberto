@@ -412,12 +412,12 @@ export async function createTicket(params: {
     includeActorEmail: true,
   });
 
-  const ticket = await Ticket.findById(created._id)
+  const ticket = await Ticket.findOne({ _id: created._id, companyId: toObjectId(params.companyId) })
     .populate("createdBy", "name email role")
     .populate("assignedTo", "name email role")
     .lean();
 
-  const persistedMessage = await TicketMessage.findById(message._id)
+  const persistedMessage = await TicketMessage.findOne({ _id: message._id, companyId: toObjectId(params.companyId) })
     .populate("authorId", "name email role")
     .lean();
 
@@ -824,7 +824,7 @@ export async function addTicketMessage(params: {
     attachments: buildTicketNotificationEmailAttachments(createdAttachments),
   });
 
-  const message = await TicketMessage.findById(createdMessage._id)
+  const message = await TicketMessage.findOne({ _id: createdMessage._id, companyId: toObjectId(params.companyId) })
     .populate("authorId", "name email role")
     .lean();
 
@@ -920,7 +920,7 @@ export async function changeTicketStatus(params: {
     updatePayload.unreadBy = unreadBy;
   }
 
-  const updated = await Ticket.findByIdAndUpdate(ticket._id, { $set: updatePayload }, {
+  const updated = await Ticket.findOneAndUpdate({ _id: ticket._id, companyId: toObjectId(params.companyId) }, { $set: updatePayload }, {
     returnDocument: "after",
   })
     .populate("createdBy", "name email role")

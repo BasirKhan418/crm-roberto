@@ -3,6 +3,9 @@ import Client from '@/db/models/Client';
 import Quote from '@/db/models/Quote';
 import QuoteSequence from '../models/QuoteSequence';
 import { resolveCompanyMemberUserIds, resolveCompanyOwnerUserId, resolveRecordCompanyId } from '@/db/repository/company-owner';
+import { ensureSequenceAtLeast, nextSequence, peekSequence } from '@/db/repository/counter';
+import { loadTenantScope } from '@/lib/company-scope';
+import { scopedFilter, type TenantScope } from '@/lib/tenant';
 import mongoose from 'mongoose';
 import { computeQuoteLine, computeQuoteTotalsFromComputedLines } from '@/lib/quote-calculations';
 import type { AddressDetails } from '@/lib/address';
@@ -10,14 +13,6 @@ import type { CreateQuoteDTO, UpdateQuoteDTO, UpdateQuoteStatusDTO } from '@/val
 
 export type QuoteStatus = 'draft' | 'sent' | 'accepted' | 'refused' | 'rejected';
 export type QuoteSignedStatus = 'not_signed' | 'signed';
-
-interface LastQuoteNumberRecord {
-  quoteNumber: string;
-}
-
-interface QuoteSequenceRecord {
-  lastCounter: number;
-}
 
 export interface QuoteListItemRecord {
   _id: string;
@@ -48,10 +43,44 @@ export interface QuoteListResult {
   totalPages: number;
 }
 
+/** Legacy caller shape (user id or company member ids); converted with toQuoteTenantScope(). */
 type UserScope = string | string[];
 
-function userScopeQuery(userScope: UserScope) {
-  return Array.isArray(userScope) ? { user: { $in: userScope } } : { user: userScope };
+function isTenantScope(value: unknown): value is TenantScope {
+  return Boolean(value) && typeof value === 'object' && !Array.isArray(value) && 'companyId' in (value as object);
+}
+
+/**
+ * M01: accepts a TenantScope (preferred) or a legacy user-id scope plus the company id, and returns
+ * a TenantScope. Legacy shapes are kept only so older callers keep compiling; the company always
+ * comes from the session or the parent record, never from request input.
+ */
+async function toQuoteTenantScope(
+  scope: TenantScope | UserScope,
+  companyIdHint?: string | null
+): Promise<TenantScope | null> {
+  if (isTenantScope(scope)) return scope;
+  const userIds = (Array.isArray(scope) ? scope : [scope]).filter((value) => isValidObjectId(String(value)));
+  const companyId = await resolveRecordCompanyId({ companyId: companyIdHint, userId: userIds[0] ?? null });
+  if (!companyId) return null;
+  return { companyId, companyUserIds: userIds.map((value) => new mongoose.Types.ObjectId(String(value))) };
+}
+
+function quoteFilter(scope: TenantScope, extra: Record<string, unknown> = {}) {
+  return scopedFilter(scope, 'user', extra);
+}
+
+/**
+ * M01: tenant scope of a quote found by a public token (signing links have no session). The
+ * company comes from the record itself (or, for a not-yet-migrated quote, from its owner);
+ * null when it cannot be resolved (callers treat that as not found).
+ */
+export async function resolveQuoteTenantScope(quote: {
+  companyId?: mongoose.Types.ObjectId | string | null;
+  user?: mongoose.Types.ObjectId | string | null;
+}): Promise<TenantScope | null> {
+  const companyId = await resolveRecordCompanyId({ companyId: quote.companyId ?? null, userId: quote.user ?? null });
+  return companyId ? loadTenantScope(companyId) : null;
 }
 
 interface QuoteDeleteRecord {
@@ -189,10 +218,8 @@ const ALLOWED_STATUS_TRANSITIONS: Record<QuoteStatus, QuoteStatus[]> = {
   rejected: ['sent'],
 };
 
-const MAX_QUOTE_NUMBER_RETRIES = 200;
 const QUOTE_NUMBER_PREFIX = 'DEV';
 let ensureQuoteNumberIndexPromise: Promise<void> | null = null;
-const QUOTE_NUMBER_REGEX = /^DEV-(\d{4})-(\d+)$/i;
 
 function getCurrentQuoteYear(): number {
   return new Date().getFullYear();
@@ -206,30 +233,6 @@ function formatQuoteNumber(year: number, counter: number): string {
   const normalizedCounter = Math.max(1, Math.round(counter));
   const width = Math.max(3, String(normalizedCounter).length);
   return `${getQuotePrefix(year)}${String(normalizedCounter).padStart(width, '0')}`;
-}
-
-function parseQuoteNumber(quoteNumber: string | null | undefined): { year: number; sequence: number; canonical: string } | null {
-  if (!quoteNumber) {
-    return null;
-  }
-
-  const normalized = quoteNumber.trim().toUpperCase();
-  const match = QUOTE_NUMBER_REGEX.exec(normalized);
-  if (!match) {
-    return null;
-  }
-
-  const year = Number.parseInt(match[1], 10);
-  const sequence = Number.parseInt(match[2], 10);
-  if (!Number.isFinite(year) || !Number.isFinite(sequence) || sequence <= 0) {
-    return null;
-  }
-
-  return {
-    year,
-    sequence,
-    canonical: formatQuoteNumber(year, sequence),
-  };
 }
 
 function isValidObjectId(value: string): boolean {
@@ -307,6 +310,14 @@ function getLatestStatusChangedAt(
   return normalizeDate(fallbacks?.updatedAt) ?? normalizeDate(fallbacks?.date);
 }
 
+/**
+ * Once per process: drops the obsolete global unique index `quoteNumber_1` if an old database still
+ * has it (it would block per-company numbering). Reads index metadata only, never scans quotes.
+ * M01: the former whole-collection scan that silently renumbered duplicate quote numbers was
+ * removed: numbers are allocated by the atomic per-company Counter, and historic duplicates are
+ * reported by the backfill-company-id migration for a human decision instead of being rewritten.
+ * Per-user/per-company unique indexes are declared on the Quote schema.
+ */
 async function ensureTenantScopedQuoteNumberIndex(): Promise<void> {
   if (ensureQuoteNumberIndexPromise) {
     await ensureQuoteNumberIndexPromise;
@@ -314,162 +325,25 @@ async function ensureTenantScopedQuoteNumberIndex(): Promise<void> {
   }
 
   ensureQuoteNumberIndexPromise = (async () => {
-    const quoteRows = await Quote.find({})
-      .select('_id user quoteNumber quoteNumberYear quoteNumberSequence createdAt')
-      .lean<Array<{
-        _id: mongoose.Types.ObjectId | string;
-        user: mongoose.Types.ObjectId | string;
-        quoteNumber?: string | null;
-        quoteNumberYear?: number | null;
-        quoteNumberSequence?: number | null;
-        createdAt?: Date | null;
-      }>>();
-
-    const usedByUserYear = new Map<string, Set<number>>();
-    const grouped = new Map<string, Array<{
-      _id: mongoose.Types.ObjectId | string;
-      user: mongoose.Types.ObjectId | string;
-      quoteNumber?: string | null;
-      quoteNumberYear?: number | null;
-      quoteNumberSequence?: number | null;
-      createdAt?: Date | null;
-    }>>();
-
-    for (const row of quoteRows) {
-      const parsed = parseQuoteNumber(row.quoteNumber ?? null);
-      if (!parsed) {
-        continue;
-      }
-
-      const userId = String(row.user);
-      const userYearKey = `${userId}|${parsed.year}`;
-      const groupKey = `${userYearKey}|${parsed.sequence}`;
-
-      if (!usedByUserYear.has(userYearKey)) {
-        usedByUserYear.set(userYearKey, new Set<number>());
-      }
-      usedByUserYear.get(userYearKey)?.add(parsed.sequence);
-
-      if (!grouped.has(groupKey)) {
-        grouped.set(groupKey, []);
-      }
-      grouped.get(groupKey)?.push(row);
+    let indexes: Array<{ name?: string; unique?: boolean; key: Record<string, unknown> }> = [];
+    try {
+      indexes = (await Quote.collection.indexes()) as typeof indexes;
+    } catch (error) {
+      // Collection does not exist yet (fresh database): nothing to drop.
+      if ((error as { codeName?: string })?.codeName === 'NamespaceNotFound') return;
+      throw error;
     }
-
-    const numberFixOps: Array<{ updateOne: { filter: { _id: mongoose.Types.ObjectId | string }; update: { $set: Record<string, unknown> } } }> = [];
-
-    for (const [groupKey, rows] of grouped) {
-      const [userId, yearRaw, sequenceRaw] = groupKey.split('|');
-      const year = Number.parseInt(yearRaw, 10);
-      const sequence = Number.parseInt(sequenceRaw, 10);
-      if (!Number.isFinite(year) || !Number.isFinite(sequence) || sequence <= 0) {
-        continue;
-      }
-
-      const sortedRows = [...rows].sort((a, b) => {
-        const aTime = a.createdAt ? new Date(a.createdAt).getTime() : 0;
-        const bTime = b.createdAt ? new Date(b.createdAt).getTime() : 0;
-        if (aTime !== bTime) {
-          return aTime - bTime;
-        }
-
-        return String(a._id).localeCompare(String(b._id));
-      });
-
-      const userYearKey = `${userId}|${year}`;
-      const used = usedByUserYear.get(userYearKey) ?? new Set<number>();
-      usedByUserYear.set(userYearKey, used);
-
-      for (let index = 0; index < sortedRows.length; index += 1) {
-        const row = sortedRows[index];
-        let targetSequence = sequence;
-
-        if (index > 0) {
-          targetSequence = sequence;
-          while (used.has(targetSequence)) {
-            targetSequence += 1;
-          }
-          used.add(targetSequence);
-        }
-
-        const targetNumber = formatQuoteNumber(year, targetSequence);
-        const needsUpdate =
-          row.quoteNumber !== targetNumber ||
-          row.quoteNumberYear !== year ||
-          row.quoteNumberSequence !== targetSequence;
-
-        if (!needsUpdate) {
-          continue;
-        }
-
-        numberFixOps.push({
-          updateOne: {
-            filter: { _id: row._id },
-            update: {
-              $set: {
-                quoteNumber: targetNumber,
-                quoteNumberYear: year,
-                quoteNumberSequence: targetSequence,
-              },
-            },
-          },
-        });
-      }
-    }
-
-    if (numberFixOps.length > 0) {
-      await Quote.bulkWrite(numberFixOps, { ordered: false });
-    }
-
-    const indexes = await Quote.collection.indexes();
-    const hasTenantUniqueIndex = indexes.some(
-      (index) =>
-        index.name === 'unique_user_quote_number' &&
-        index.unique === true &&
-        (index.key as Record<string, number>)?.user === 1 &&
-        (index.key as Record<string, number>)?.quoteNumber === 1
-    );
 
     const hasLegacyGlobalQuoteNumberUnique = indexes.some(
       (index) =>
         index.name === 'quoteNumber_1' &&
         index.unique === true &&
-        (index.key as Record<string, number>)?.quoteNumber === 1 &&
-        Object.keys(index.key as Record<string, number>).length === 1
+        index.key?.quoteNumber === 1 &&
+        Object.keys(index.key).length === 1
     );
 
     if (hasLegacyGlobalQuoteNumberUnique) {
       await Quote.collection.dropIndex('quoteNumber_1');
-    }
-
-    if (!hasTenantUniqueIndex) {
-      await Quote.collection.createIndex(
-        { user: 1, quoteNumber: 1 },
-        { unique: true, name: 'unique_user_quote_number' }
-      );
-    }
-
-    const hasTenantSequenceIndex = indexes.some(
-      (index) =>
-        index.name === 'unique_user_quote_number_sequence' &&
-        index.unique === true &&
-        (index.key as Record<string, number>)?.user === 1 &&
-        (index.key as Record<string, number>)?.quoteNumberYear === 1 &&
-        (index.key as Record<string, number>)?.quoteNumberSequence === 1
-    );
-
-    if (!hasTenantSequenceIndex) {
-      await Quote.collection.createIndex(
-        { user: 1, quoteNumberYear: 1, quoteNumberSequence: 1 },
-        {
-          unique: true,
-          name: 'unique_user_quote_number_sequence',
-          partialFilterExpression: {
-            quoteNumberYear: { $type: 'number' },
-            quoteNumberSequence: { $type: 'number' },
-          },
-        }
-      );
     }
   })().catch((error) => {
     ensureQuoteNumberIndexPromise = null;
@@ -479,26 +353,23 @@ async function ensureTenantScopedQuoteNumberIndex(): Promise<void> {
   await ensureQuoteNumberIndexPromise;
 }
 
-function parseQuoteCounter(quoteNumber: string, year: number): number | null {
-  const parsed = parseQuoteNumber(quoteNumber);
-  if (!parsed || parsed.year !== year) {
-    return null;
-  }
-
-  return parsed.sequence;
+function quoteCounterKey(year: number): string {
+  return `quote:${year}`;
 }
 
-async function getMaxExistingQuoteCounter(companyUserIds: mongoose.Types.ObjectId[], year: number): Promise<number> {
-  if (companyUserIds.length === 0) {
-    return 0;
-  }
-
+/**
+ * Highest DEV-<year>-NNN sequence already used by the company (records with its companyId, plus
+ * legacy records of its members without companyId). Used ONLY by the self-heal below, never to
+ * allocate numbers.
+ */
+async function getMaxExistingQuoteCounter(companyId: mongoose.Types.ObjectId, year: number): Promise<number> {
+  const members = await resolveCompanyMemberUserIds({ userId: '', companyId });
   const prefix = getQuotePrefix(year);
 
   const rows = await Quote.aggregate<{ counter: number }>([
     {
       $match: {
-        user: { $in: companyUserIds },
+        $or: [{ companyId }, { companyId: null, user: { $in: members } }],
         quoteNumber: { $regex: `^${prefix}\\d+$` },
       },
     },
@@ -519,93 +390,64 @@ async function getMaxExistingQuoteCounter(companyUserIds: mongoose.Types.ObjectI
   return rows[0]?.counter ?? 0;
 }
 
-async function ensureQuoteSequenceSeeded(
-  sequenceOwnerId: string,
-  year: number,
-  companyUserIds: mongoose.Types.ObjectId[]
-): Promise<void> {
-  const maxExistingCounter = await getMaxExistingQuoteCounter(companyUserIds, year);
-
-  const sequenceCompanyId = await resolveRecordCompanyId({ userId: sequenceOwnerId });
-  const existing = await QuoteSequence.findOne({ user: sequenceOwnerId, year }).select('_id').lean();
-  if (existing) {
-    // Raise the floor so the company sequence never re-issues a number a teammate already used
-    // (e.g. quotes created before numbering became company-wide).
-    await QuoteSequence.updateOne({ user: sequenceOwnerId, year }, { $max: { lastCounter: maxExistingCounter } });
-    return;
-  }
-
+/**
+ * Keeps the legacy QuoteSequence row (owner + year) at least at the Counter value, so a rollback to
+ * the pre-M01 allocator can never re-issue a number. The Counter stays the only source of truth.
+ */
+async function mirrorLegacyQuoteSequence(companyId: mongoose.Types.ObjectId, userId: string, year: number, sequence: number) {
+  const ownerId = await resolveCompanyOwnerUserId({ userId, companyId });
   try {
-    await QuoteSequence.create({ user: sequenceOwnerId, companyId: sequenceCompanyId, year, lastCounter: maxExistingCounter });
+    await QuoteSequence.updateOne(
+      { user: ownerId, year },
+      { $max: { lastCounter: sequence }, $setOnInsert: { companyId } },
+      { upsert: true }
+    );
   } catch (error) {
-    if (!isDuplicateKeyError(error)) {
-      throw error;
-    }
+    if (!isDuplicateKeyError(error)) throw error;
+    await QuoteSequence.updateOne({ user: ownerId, year }, { $max: { lastCounter: sequence } });
   }
 }
 
 /**
- * Quote numbers are sequential per company: one sequence per year, held against the
- * company owner, shared by every member.
+ * Creates a quote with the next per-company number (Counter key `quote:<year>`, atomic $inc).
+ * Self-heal: if the insert hits a duplicate number (a database whose counter was never seeded by the
+ * backfill migration), the counter is raised once to the company's highest existing sequence with
+ * ensureSequenceAtLeast and the insert is retried once. Numbers are never computed as "max + 1".
  */
-async function allocateNextQuoteNumber(userId: string): Promise<string> {
+async function createQuoteWithNextNumber(params: {
+  companyId: mongoose.Types.ObjectId;
+  userId: string;
+  build: (quoteNumber: string) => Record<string, unknown>;
+}) {
   const year = getCurrentQuoteYear();
-  const [sequenceOwnerId, companyUserIds] = await Promise.all([
-    resolveCompanyOwnerUserId({ userId }),
-    resolveCompanyMemberUserIds({ userId }),
-  ]);
+  const key = quoteCounterKey(year);
 
-  await ensureQuoteSequenceSeeded(sequenceOwnerId, year, companyUserIds);
-
-  const sequence = await QuoteSequence.findOneAndUpdate(
-    { user: sequenceOwnerId, year },
-    {
-      $inc: { lastCounter: 1 },
-      $setOnInsert: { user: sequenceOwnerId, year, companyId: await resolveRecordCompanyId({ userId: sequenceOwnerId }) },
-    },
-    { returnDocument: 'after', upsert: true }
-  )
-    .select('lastCounter')
-    .lean();
-
-  const nextCounter = (sequence as QuoteSequenceRecord | null)?.lastCounter;
-  if (!nextCounter || nextCounter < 1) {
-    throw new Error('Could not allocate next quote number.');
+  for (let attempt = 0; attempt < 2; attempt += 1) {
+    const sequence = await nextSequence({ companyId: params.companyId, key });
+    try {
+      const created = await Quote.create(params.build(formatQuoteNumber(year, sequence)));
+      await mirrorLegacyQuoteSequence(params.companyId, params.userId, year, sequence);
+      return created;
+    } catch (error) {
+      if (!isDuplicateKeyError(error) || attempt === 1) throw error;
+      const maxExisting = await getMaxExistingQuoteCounter(params.companyId, year);
+      await ensureSequenceAtLeast({ companyId: params.companyId, key, value: maxExisting });
+    }
   }
 
-  return formatQuoteNumber(year, nextCounter);
+  throw new Error('Could not allocate a unique quote number. Please retry.');
 }
 
-export const getLastQuoteNumber = async (userId: string): Promise<string | null> => {
+/** Preview of the next quote number for the company (does not consume the counter). */
+export const previewNextQuoteNumber = async (companyId: mongoose.Types.ObjectId | string): Promise<string> => {
   await ConnectDb();
-
   const year = getCurrentQuoteYear();
-  const [sequenceOwnerId, companyUserIds] = await Promise.all([
-    resolveCompanyOwnerUserId({ userId }),
-    resolveCompanyMemberUserIds({ userId }),
-  ]);
-
-  const [lastQuote, sequence, maxExistingCounter] = await Promise.all([
-    Quote.findOne({
-      user: { $in: companyUserIds },
-      quoteNumber: { $regex: `^${getQuotePrefix(year)}\\d+$` },
-    })
-      .sort({ createdAt: -1 })
-      .select('quoteNumber')
-      .lean(),
-    QuoteSequence.findOne({ user: sequenceOwnerId, year }).select('lastCounter').lean(),
-    getMaxExistingQuoteCounter(companyUserIds, year),
-  ]);
-
-  const lastFromQuotes = parseQuoteCounter((lastQuote as LastQuoteNumberRecord | null)?.quoteNumber ?? '', year) ?? 0;
-  const lastFromSequence = (sequence as QuoteSequenceRecord | null)?.lastCounter ?? 0;
-  const lastCounter = Math.max(lastFromQuotes, lastFromSequence, maxExistingCounter);
-
-  return lastCounter > 0 ? formatQuoteNumber(year, lastCounter) : null;
+  const current = await peekSequence({ companyId, key: quoteCounterKey(year) });
+  return formatQuoteNumber(year, current + 1);
 };
 
 export const listQuotes = async (
-  userId: UserScope,
+  scope: TenantScope,
   options: {
     status?: QuoteStatus | 'pending';
     search?: string;
@@ -618,14 +460,14 @@ export const listQuotes = async (
   await ConnectDb();
   await ensureTenantScopedQuoteNumberIndex();
 
-  const query: Record<string, unknown> = userScopeQuery(userId);
+  const conditions: Record<string, unknown> = {};
 
   if (options.clientId && mongoose.Types.ObjectId.isValid(options.clientId)) {
-    query.clientId = new mongoose.Types.ObjectId(options.clientId);
+    conditions.clientId = new mongoose.Types.ObjectId(options.clientId);
   }
 
   if (options.status) {
-    query.status =
+    conditions.status =
       options.status === 'pending'
         ? { $in: ['draft', 'sent'] }
         : options.status === 'rejected'
@@ -634,11 +476,13 @@ export const listQuotes = async (
   }
 
   if (options.search) {
-    query.$or = [
+    conditions.$or = [
       { quoteNumber: { $regex: options.search, $options: 'i' } },
       { 'clientSnapshot.fullName': { $regex: options.search, $options: 'i' } },
     ];
   }
+
+  const query = quoteFilter(scope, conditions);
 
   const sortOptions: Record<string, 1 | -1> =
     options.sort === 'number_asc'
@@ -700,14 +544,14 @@ export const listQuotes = async (
   };
 };
 
-export const deleteQuoteById = async (userId: UserScope, quoteId: string): Promise<QuoteDeleteRecord | null> => {
+export const deleteQuoteById = async (scope: TenantScope, quoteId: string): Promise<QuoteDeleteRecord | null> => {
   await ConnectDb();
 
   if (!isValidObjectId(quoteId)) {
     return null;
   }
 
-  const deleted = await Quote.findOneAndDelete({ _id: quoteId, ...userScopeQuery(userId) })
+  const deleted = await Quote.findOneAndDelete(quoteFilter(scope, { _id: quoteId }))
     .select('_id quoteNumber')
     .lean();
 
@@ -721,19 +565,22 @@ export const deleteQuoteById = async (userId: UserScope, quoteId: string): Promi
   };
 };
 
-export const getQuoteById = async (userId: UserScope, quoteId: string): Promise<QuoteDetailRecord | null> => {
+export const getQuoteById = async (scope: TenantScope, quoteId: string): Promise<QuoteDetailRecord | null> => {
   await ConnectDb();
 
   if (!isValidObjectId(quoteId)) {
     return null;
   }
 
-  const quote = await Quote.findOne({ _id: quoteId, ...userScopeQuery(userId) }).lean();
+  const quote = await Quote.findOne(quoteFilter(scope, { _id: quoteId })).lean();
   return quote ? toQuoteRecord(quote as QuoteRecordSource) : null;
 };
 
-async function getClientSnapshot(clientScope: UserScope, clientId: string): Promise<ClientSnapshotRecord | null> {
-  const client = await Client.findOne({ _id: clientId, ...userScopeQuery(clientScope) }).lean();
+async function getClientSnapshot(scope: TenantScope, clientId: string): Promise<ClientSnapshotRecord | null> {
+  if (!isValidObjectId(clientId)) {
+    return null;
+  }
+  const client = await Client.findOne(scopedFilter(scope, 'user', { _id: clientId })).lean();
   if (!client) {
     return null;
   }
@@ -762,15 +609,20 @@ async function getClientSnapshot(clientScope: UserScope, clientId: string): Prom
 export const createQuote = async (
   userId: string,
   payload: CreateQuoteDTO,
-  /** Company-wide scope for the client lookup; defaults to the creator only. */
-  clientScope: UserScope = userId,
+  /** Company scope for the client lookup (TenantScope; legacy user-id scopes are converted). */
+  clientScope: TenantScope | UserScope = userId,
   /** M01: the session's companyId (falls back to the creator's company). */
   companyId?: string | null
 ): Promise<CreateQuoteResult> => {
   await ConnectDb();
   await ensureTenantScopedQuoteNumberIndex();
 
-  const clientSnapshot = await getClientSnapshot(clientScope, payload.clientId);
+  const scope = await toQuoteTenantScope(clientScope, companyId);
+  if (!scope) {
+    return { kind: 'client-not-found' };
+  }
+
+  const clientSnapshot = await getClientSnapshot(scope, payload.clientId);
   if (!clientSnapshot) {
     return { kind: 'client-not-found' };
   }
@@ -793,13 +645,12 @@ export const createQuote = async (
   }));
 
   const totals = computeQuoteTotalsFromComputedLines(computedLines);
-  const quoteCompanyId = await resolveRecordCompanyId({ companyId, userId });
+  const quoteCompanyId = scope.companyId;
 
-  for (let attempt = 0; attempt < MAX_QUOTE_NUMBER_RETRIES; attempt += 1) {
-    const quoteNumber = await allocateNextQuoteNumber(userId);
-
-    try {
-      const created = await Quote.create({
+  const created = await createQuoteWithNextNumber({
+    companyId: quoteCompanyId,
+    userId,
+    build: (quoteNumber) => ({
         user: userId,
         companyId: quoteCompanyId,
         quoteNumber,
@@ -814,24 +665,17 @@ export const createQuote = async (
         validityDays: payload.validityDays ?? 30,
         subject: payload.subject ?? null,
         statusHistory: [{ to: 'draft', changedAt: new Date() }],
-      });
+    }),
+  });
 
-      return {
-        kind: 'ok',
-        quote: toQuoteRecord(created.toObject() as QuoteRecordSource),
-      };
-    } catch (error) {
-      if (!isDuplicateKeyError(error)) {
-        throw error;
-      }
-    }
-  }
-
-  throw new Error('Could not allocate a unique quote number. Please retry.');
+  return {
+    kind: 'ok',
+    quote: toQuoteRecord(created.toObject() as QuoteRecordSource),
+  };
 };
 
 export const updateQuoteById = async (
-  userId: UserScope,
+  scope: TenantScope,
   quoteId: string,
   payload: UpdateQuoteDTO
 ): Promise<UpdateQuoteResult> => {
@@ -841,7 +685,7 @@ export const updateQuoteById = async (
     return { kind: 'not-found' };
   }
 
-  const quote = await Quote.findOne({ _id: quoteId, ...userScopeQuery(userId) });
+  const quote = await Quote.findOne(quoteFilter(scope, { _id: quoteId }));
   if (!quote) {
     return { kind: 'not-found' };
   }
@@ -852,7 +696,7 @@ export const updateQuoteById = async (
   }
 
   if (payload.clientId && payload.clientId !== String(quote.clientId)) {
-    const clientSnapshot = await getClientSnapshot(Array.isArray(userId) ? String(quote.user) : userId, payload.clientId);
+    const clientSnapshot = await getClientSnapshot(scope, payload.clientId);
     if (!clientSnapshot) {
       return { kind: 'client-not-found' };
     }
@@ -919,7 +763,7 @@ export const updateQuoteById = async (
 };
 
 export const updateQuoteStatusById = async (
-  userId: UserScope,
+  scope: TenantScope,
   quoteId: string,
   payload: UpdateQuoteStatusDTO
 ): Promise<UpdateQuoteStatusResult> => {
@@ -929,7 +773,7 @@ export const updateQuoteStatusById = async (
     return { kind: 'not-found' };
   }
 
-  const quote = await Quote.findOne({ _id: quoteId, ...userScopeQuery(userId) });
+  const quote = await Quote.findOne(quoteFilter(scope, { _id: quoteId }));
   if (!quote) {
     return { kind: 'not-found' };
   }
@@ -955,7 +799,8 @@ export const updateQuoteStatusById = async (
 };
 
 export const duplicateQuoteById = async (
-  userId: UserScope,
+  /** TenantScope (preferred); a legacy user-id scope is converted with `companyId`. */
+  scopeOrUsers: TenantScope | UserScope,
   quoteId: string,
   ownerUserId?: string,
   /** M01: the session's companyId (falls back to the new owner's company). */
@@ -964,18 +809,28 @@ export const duplicateQuoteById = async (
   await ConnectDb();
   await ensureTenantScopedQuoteNumberIndex();
 
-  const nextOwnerId = ownerUserId ?? (Array.isArray(userId) ? userId[0] : userId);
-
   if (!isValidObjectId(quoteId)) {
     return { kind: 'not-found' };
   }
 
-  const sourceQuote = await Quote.findOne({ _id: quoteId, ...userScopeQuery(userId) }).lean();
+  const scope = await toQuoteTenantScope(scopeOrUsers, companyId);
+  if (!scope) {
+    return { kind: 'not-found' };
+  }
+
+  const sourceQuote = await Quote.findOne(quoteFilter(scope, { _id: quoteId })).lean();
   if (!sourceQuote) {
     return { kind: 'not-found' };
   }
 
   const sourceQuoteRecord = toQuoteRecord(sourceQuote as QuoteRecordSource);
+  const nextOwnerId =
+    ownerUserId ??
+    (isTenantScope(scopeOrUsers)
+      ? String((sourceQuote as { user: mongoose.Types.ObjectId | string }).user)
+      : Array.isArray(scopeOrUsers)
+        ? scopeOrUsers[0]
+        : scopeOrUsers);
 
   const lineItems = sourceQuoteRecord.lineItems.map((item) => {
     const computed = computeQuoteLine({
@@ -996,13 +851,13 @@ export const duplicateQuoteById = async (
 
   // lineItems already contain freshly computed values from above
   const totals = computeQuoteTotalsFromComputedLines(lineItems);
-  const duplicateCompanyId = await resolveRecordCompanyId({ companyId, userId: nextOwnerId });
+  // The copy belongs to the source quote's company (the caller's scope), never to request input.
+  const duplicateCompanyId = scope.companyId;
 
-  for (let attempt = 0; attempt < MAX_QUOTE_NUMBER_RETRIES; attempt += 1) {
-    const quoteNumber = await allocateNextQuoteNumber(nextOwnerId);
-
-    try {
-      const created = await Quote.create({
+  const created = await createQuoteWithNextNumber({
+    companyId: duplicateCompanyId,
+    userId: nextOwnerId,
+    build: (quoteNumber) => ({
         user: nextOwnerId,
         companyId: duplicateCompanyId,
         quoteNumber,
@@ -1019,19 +874,12 @@ export const duplicateQuoteById = async (
         statusHistory: [{ to: 'draft', changedAt: new Date() }],
         convertedToInvoice: false,
         invoiceId: null,
-      });
+    }),
+  });
 
-      return {
-        kind: 'ok',
-        quote: toQuoteRecord(created.toObject() as QuoteRecordSource),
-        sourceQuoteId: quoteId,
-      };
-    } catch (error) {
-      if (!isDuplicateKeyError(error)) {
-        throw error;
-      }
-    }
-  }
-
-  throw new Error('Could not allocate a unique quote number. Please retry.');
+  return {
+    kind: 'ok',
+    quote: toQuoteRecord(created.toObject() as QuoteRecordSource),
+    sourceQuoteId: quoteId,
+  };
 };

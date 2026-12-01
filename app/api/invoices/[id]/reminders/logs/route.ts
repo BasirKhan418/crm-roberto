@@ -7,6 +7,7 @@ import ReminderLog from '@/db/models/ReminderLog';
 import { appendLegalRecoveryTrackingEntries, type ReminderLogEntry } from '@/lib/reminders/legal-recovery';
 import { logsQuerySchema } from '@/validators/reminder-actions.schema';
 import { authorizeCompanyRoute } from '@/lib/company-route-access';
+import { scopedFilter } from '@/lib/tenant';
 
 interface RouteParams {
   params: Promise<{ id: string }>;
@@ -40,7 +41,7 @@ export async function GET(request: NextRequest, { params }: RouteParams) {
     const skip = (page - 1) * limit;
 
     const [invoice, rawLogs] = await Promise.all([
-      Invoice.findOne({ _id: id, ...access.scope('userId') })
+      Invoice.findOne(scopedFilter(access.tenant, 'userId', { _id: id }))
         .select('reminderState')
         .lean<{
           reminderState?: {
@@ -48,7 +49,7 @@ export async function GET(request: NextRequest, { params }: RouteParams) {
             legalRecoverySentToCourtAt?: Date | null;
           } | null;
         } | null>(),
-      ReminderLog.find({ ...access.scope('userId'), invoiceId: id }).sort({ sentAt: -1 }).lean<ReminderLogEntry[]>(),
+      ReminderLog.find(scopedFilter(access.tenant, 'userId', { invoiceId: id })).sort({ sentAt: -1 }).lean<ReminderLogEntry[]>(),
     ]);
 
     if (!invoice) {

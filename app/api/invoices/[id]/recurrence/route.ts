@@ -11,6 +11,7 @@ import { getRecurrenceScheduleValidationKey } from '@/lib/recurrence/validation'
 import { buildValidationError } from '@/utils/api/validation';
 import { stopRecurrenceSchema, upsertRecurrenceSchema } from '@/validators/recurrence.schema';
 import { authorizeCompanyRoute } from '@/lib/company-route-access';
+import { scopedFilter } from '@/lib/tenant';
 
 interface RouteParams {
   params: Promise<{ id: string }>;
@@ -37,7 +38,7 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
 
     await ConnectDb();
 
-    const invoice = await Invoice.findOne({ _id: id, ...access.scope('userId') }).select('_id invoiceNumber dueDate').lean<{
+    const invoice = await Invoice.findOne(scopedFilter(access.tenant, 'userId', { _id: id })).select('_id invoiceNumber dueDate').lean<{
       _id: mongoose.Types.ObjectId;
       invoiceNumber: string;
       dueDate?: Date | null;
@@ -73,7 +74,7 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
     }
 
     const updated = await Invoice.findOneAndUpdate(
-      { _id: id, ...access.scope('userId') },
+      scopedFilter(access.tenant, 'userId', { _id: id }),
       {
         $set: {
           recurrence: recurrencePayload,
@@ -128,7 +129,7 @@ export async function DELETE(request: NextRequest, { params }: RouteParams) {
     const reason = parsed.data.reason?.trim() || null;
 
     const updated = await Invoice.findOneAndUpdate(
-      { _id: id, ...access.scope('userId') },
+      scopedFilter(access.tenant, 'userId', { _id: id }),
       {
         $set: {
           'recurrence.isActive': false,

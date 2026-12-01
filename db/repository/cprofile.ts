@@ -3,6 +3,10 @@ import CompanyProfile from "../models/CompanyProfile";
 import { CreateCompanyProfileDTO, UpdateCompanyProfileDTO } from "../../validators/cprofile.schema";
 import User from "../models/User";
 import { formatStructuredAddress } from "@/lib/address";
+import { scopedFilter, type TenantScope } from "@/lib/tenant";
+
+// M01: the company profile stays keyed by the company owner's user id (`user`), and every
+// read/update is also restricted to the caller's company (scope first, 00-GROUND-RULES §3).
 
 export const createCompanyProfile = async (data: CreateCompanyProfileDTO) => {
     try{
@@ -19,10 +23,10 @@ export const createCompanyProfile = async (data: CreateCompanyProfileDTO) => {
     }
 }
 
-export const getCompanyProfileByUserId = async (userId: string) => {
+export const getCompanyProfileByUserId = async (scope: TenantScope, userId: string) => {
     try {
         await ConnectDb();
-        const profile = await CompanyProfile.findOne({ user: userId }).lean();
+        const profile = await CompanyProfile.findOne(scopedFilter(scope, "user", { user: userId })).lean();
         if (!profile) {
             return { message: "Company profile not found", success: false };
         }
@@ -34,7 +38,7 @@ export const getCompanyProfileByUserId = async (userId: string) => {
     }
 }
 
-export const updateCompanyProfileByUserId = async (userId: string, data: UpdateCompanyProfileDTO) => {
+export const updateCompanyProfileByUserId = async (scope: TenantScope, userId: string, data: UpdateCompanyProfileDTO) => {
     try {
         await ConnectDb();
         const hasAddressField = 'streetNumber' in data || 'streetName' in data || 'postalCode' in data || 'city' in data || 'country' in data;
@@ -42,7 +46,7 @@ export const updateCompanyProfileByUserId = async (userId: string, data: UpdateC
           ? { ...data, address: formatStructuredAddress(data) }
           : data;
         const profile = await CompanyProfile.findOneAndUpdate(
-            { user: userId },
+            scopedFilter(scope, "user", { user: userId }),
             updateData,
           { returnDocument: 'after', runValidators: true }
         ).lean();
@@ -60,6 +64,7 @@ export const updateCompanyProfileByUserId = async (userId: string, data: UpdateC
 }
 
 export const updateCompanyLogoByUserId = async (
+  scope: TenantScope,
   userId: string,
   logoUrl: string | null,
   logoKey: string | null
@@ -67,7 +72,7 @@ export const updateCompanyLogoByUserId = async (
   try {
     await ConnectDb();
     const profile = await CompanyProfile.findOneAndUpdate(
-      { user: userId },
+      scopedFilter(scope, "user", { user: userId }),
       { logoUrl, logoKey },
       { returnDocument: 'after' }
     ).lean();

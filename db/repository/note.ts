@@ -8,6 +8,7 @@ import Supplier from '@/db/models/Supplier';
 import type { CreateNoteDTO, UpdateNoteDTO } from '@/validators/note.schema';
 import type { ListQueryOptions, PaginationMeta } from '@/utils/api/query';
 import { buildPagination } from '@/utils/api/query';
+import { scopedFilter, type TenantScope } from '@/lib/tenant';
 
 export interface NoteRecord {
   _id: string;
@@ -30,8 +31,17 @@ export interface NoteListResult {
 
 type UserScope = string | string[];
 
-function userScopeQuery(userScope: UserScope) {
-  return Array.isArray(userScope) ? { user: { $in: userScope } } : { user: userScope };
+/**
+ * Scope used to check/hydrate the linked client or supplier. Routes pass the session's TenantScope;
+ * a plain user id (array) is still accepted for createNote's legacy callers (creator-only scope).
+ */
+type LinkedScope = TenantScope | UserScope;
+
+function linkedScopeFilter(scope: LinkedScope, extra: Record<string, unknown>): Record<string, unknown> {
+  if (typeof scope === 'object' && !Array.isArray(scope)) {
+    return scopedFilter(scope, 'user', extra);
+  }
+  return { ...extra, user: Array.isArray(scope) ? { $in: scope } : scope };
 }
 
 interface LinkedEntityRecord {
@@ -47,21 +57,21 @@ function isValidObjectId(value: string): boolean {
   return mongoose.Types.ObjectId.isValid(value);
 }
 
-async function ensureLinkedEntityExists(userId: UserScope, linkedType: 'client' | 'supplier', linkedId: string): Promise<boolean> {
+async function ensureLinkedEntityExists(scope: LinkedScope, linkedType: 'client' | 'supplier', linkedId: string): Promise<boolean> {
   if (!isValidObjectId(linkedId)) {
     return false;
   }
 
   if (linkedType === 'client') {
-    const exists = await Client.exists({ _id: linkedId, ...userScopeQuery(userId) });
+    const exists = await Client.exists(linkedScopeFilter(scope, { _id: linkedId }));
     return Boolean(exists);
   }
 
-  const exists = await Supplier.exists({ _id: linkedId, ...userScopeQuery(userId) });
+  const exists = await Supplier.exists(linkedScopeFilter(scope, { _id: linkedId }));
   return Boolean(exists);
 }
 
-async function hydrateNotesWithLinkedEntities(userId: UserScope, rawNotes: RawNoteRecord[]): Promise<NoteRecord[]> {
+async function hydrateNotesWithLinkedEntities(scope: LinkedScope, rawNotes: RawNoteRecord[]): Promise<NoteRecord[]> {
   const clientIds = new Set<string>();
   const supplierIds = new Set<string>();
 
@@ -84,10 +94,10 @@ async function hydrateNotesWithLinkedEntities(userId: UserScope, rawNotes: RawNo
 
   const [clients, suppliers] = await Promise.all([
     clientIds.size > 0
-      ? Client.find({ ...userScopeQuery(userId), _id: { $in: Array.from(clientIds) } }).select('_id fullName').lean()
+      ? Client.find(linkedScopeFilter(scope, { _id: { $in: Array.from(clientIds) } })).select('_id fullName').lean()
       : Promise.resolve([]),
     supplierIds.size > 0
-      ? Supplier.find({ ...userScopeQuery(userId), _id: { $in: Array.from(supplierIds) } }).select('_id fullName').lean()
+      ? Supplier.find(linkedScopeFilter(scope, { _id: { $in: Array.from(supplierIds) } })).select('_id fullName').lean()
       : Promise.resolve([]),
   ]);
 
@@ -116,8 +126,8 @@ async function hydrateNotesWithLinkedEntities(userId: UserScope, rawNotes: RawNo
 export const createNote = async (
   userId: string,
   payload: CreateNoteDTO,
-  /** Company-wide scope for the linked client/supplier; defaults to the creator only. */
-  linkedScope: UserScope = userId,
+  /** Scope for the linked client/supplier (the session's TenantScope); defaults to the creator only. */
+  linkedScope: LinkedScope = userId,
   /** M01: the session's companyId (falls back to the creator's company). */
   companyId?: string | null
 ): Promise<NoteRecord | null> => {
@@ -134,7 +144,7 @@ export const createNote = async (
     companyId: await resolveRecordCompanyId({ companyId, userId }),
   });
 
-  const raw = (await Note.findById(created._id).lean()) as RawNoteRecord | null;
+  const raw = (await Note.findOne({ _id: created._id, companyId: created.companyId ?? null }).lean()) as RawNoteRecord | null;
   if (!raw) {
     return null;
   }
@@ -144,27 +154,29 @@ export const createNote = async (
 };
 
 export const listNotes = async (
-  userId: UserScope,
+  scope: TenantScope,
   options: ListQueryOptions & { linkedType?: 'client' | 'supplier'; linkedId?: string }
 ): Promise<NoteListResult> => {
   await ConnectDb();
 
-  const query: Record<string, unknown> = userScopeQuery(userId);
+  const conditions: Record<string, unknown> = {};
 
   if (options.search) {
-    query.$or = [
+    conditions.$or = [
       { title: { $regex: options.search, $options: 'i' } },
       { description: { $regex: options.search, $options: 'i' } },
     ];
   }
 
   if (options.linkedType) {
-    query.linkedType = options.linkedType;
+    conditions.linkedType = options.linkedType;
   }
 
   if (options.linkedId && isValidObjectId(options.linkedId)) {
-    query.linkedId = options.linkedId;
+    conditions.linkedId = options.linkedId;
   }
+
+  const query = scopedFilter(scope, 'user', conditions);
 
   const sortDirection = options.sortOrder === 'asc' ? 1 : -1;
   const skip = (options.page - 1) * options.limit;
@@ -178,7 +190,7 @@ export const listNotes = async (
     Note.countDocuments(query),
   ]);
 
-  const hydratedItems = await hydrateNotesWithLinkedEntities(userId, items as RawNoteRecord[]);
+  const hydratedItems = await hydrateNotesWithLinkedEntities(scope, items as RawNoteRecord[]);
 
   return {
     items: hydratedItems,
@@ -186,24 +198,24 @@ export const listNotes = async (
   };
 };
 
-export const getNoteById = async (userId: UserScope, noteId: string): Promise<NoteRecord | null> => {
+export const getNoteById = async (scope: TenantScope, noteId: string): Promise<NoteRecord | null> => {
   await ConnectDb();
 
   if (!isValidObjectId(noteId)) {
     return null;
   }
 
-  const note = (await Note.findOne({ _id: noteId, ...userScopeQuery(userId) }).lean()) as RawNoteRecord | null;
+  const note = (await Note.findOne(scopedFilter(scope, 'user', { _id: noteId })).lean()) as RawNoteRecord | null;
   if (!note) {
     return null;
   }
 
-  const hydrated = await hydrateNotesWithLinkedEntities(userId, [note]);
+  const hydrated = await hydrateNotesWithLinkedEntities(scope, [note]);
   return hydrated[0] ?? null;
 };
 
 export const updateNoteById = async (
-  userId: UserScope,
+  scope: TenantScope,
   noteId: string,
   payload: UpdateNoteDTO
 ): Promise<NoteRecord | null> => {
@@ -214,13 +226,13 @@ export const updateNoteById = async (
   }
 
   if (payload.linkedType && payload.linkedId) {
-    const linkedExists = await ensureLinkedEntityExists(userId, payload.linkedType, payload.linkedId);
+    const linkedExists = await ensureLinkedEntityExists(scope, payload.linkedType, payload.linkedId);
     if (!linkedExists) {
       return null;
     }
   }
 
-  const updated = (await Note.findOneAndUpdate({ _id: noteId, ...userScopeQuery(userId) }, payload, {
+  const updated = (await Note.findOneAndUpdate(scopedFilter(scope, 'user', { _id: noteId }), payload, {
     returnDocument: 'after',
     runValidators: true,
   })
@@ -230,17 +242,17 @@ export const updateNoteById = async (
     return null;
   }
 
-  const hydrated = await hydrateNotesWithLinkedEntities(userId, [updated]);
+  const hydrated = await hydrateNotesWithLinkedEntities(scope, [updated]);
   return hydrated[0] ?? null;
 };
 
-export const deleteNoteById = async (userId: UserScope, noteId: string): Promise<boolean> => {
+export const deleteNoteById = async (scope: TenantScope, noteId: string): Promise<boolean> => {
   await ConnectDb();
 
   if (!isValidObjectId(noteId)) {
     return false;
   }
 
-  const result = await Note.deleteOne({ _id: noteId, ...userScopeQuery(userId) });
+  const result = await Note.deleteOne(scopedFilter(scope, 'user', { _id: noteId }));
   return result.deletedCount === 1;
 };

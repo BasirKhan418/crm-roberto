@@ -1,11 +1,11 @@
 import type Stripe from 'stripe';
 
 import ConnectDb from '@/db/connectDb';
-import Invoice from '@/db/models/Invoice';
 import Payment from '@/db/models/Payment';
 import { createActivityLog } from '@/db/repository/activity';
-import { resolveRecordCompanyId } from '@/db/repository/company-owner';
+import { resolveInvoiceTenantScope, findInvoiceForCheckoutSession } from '@/lib/payments/invoice-tenant';
 import { sendPaymentReceiptForSucceededPayment } from '@/lib/payments/sendPaymentReceiptForSucceededPayment';
+import { scopedFilter } from '@/lib/tenant';
 
 function isDuplicateKeyError(error: unknown): boolean {
   if (!error || typeof error !== 'object') {
@@ -42,8 +42,13 @@ export async function finalizeStripeInvoiceCheckoutSession(
     return { kind: 'missing-invoice-id' };
   }
 
-  const invoice = await Invoice.findById(invoiceId);
+  // M01: the invoice is resolved inside its company (metadata.companyId), never by id alone.
+  const invoice = await findInvoiceForCheckoutSession(session);
   if (!invoice) {
+    return { kind: 'invoice-not-found' };
+  }
+  const tenant = await resolveInvoiceTenantScope(invoice);
+  if (!tenant) {
     return { kind: 'invoice-not-found' };
   }
 
@@ -65,7 +70,7 @@ export async function finalizeStripeInvoiceCheckoutSession(
       const created = await Payment.create({
         userId: invoice.userId,
         // M01: public/webhook flow: the company comes from the invoice, never from the request.
-        companyId: invoice.companyId ?? (await resolveRecordCompanyId({ userId: invoice.userId })),
+        companyId: invoice.companyId ?? tenant.companyId,
         invoiceId: invoice._id,
         stripePaymentId,
         amount: session.amount_total ?? 0,
@@ -93,7 +98,7 @@ export async function finalizeStripeInvoiceCheckoutSession(
         throw error;
       }
 
-      const existingPayment = await Payment.findOne({ stripePaymentId })
+      const existingPayment = await Payment.findOne(scopedFilter(tenant, 'userId', { stripePaymentId }))
         .select('_id')
         .lean<{ _id: { toString(): string } } | null>();
       paymentId = existingPayment ? String(existingPayment._id) : null;
@@ -102,11 +107,10 @@ export async function finalizeStripeInvoiceCheckoutSession(
 
   const totals = await Payment.aggregate<{ _id: null; paidTotal: number }>([
     {
-      $match: {
-        userId: invoice.userId,
+      $match: scopedFilter(tenant, 'userId', {
         invoiceId: invoice._id,
         status: 'succeeded',
-      },
+      }),
     },
     { $group: { _id: null, paidTotal: { $sum: '$amount' } } },
   ]);
@@ -147,7 +151,7 @@ export async function finalizeStripeInvoiceCheckoutSession(
   }
 
   if (options.sendReceipt === true && paymentId) {
-    await sendPaymentReceiptForSucceededPayment({ paymentId });
+    await sendPaymentReceiptForSucceededPayment({ paymentId, companyId: tenant.companyId });
   }
 
   return {

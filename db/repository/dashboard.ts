@@ -5,7 +5,7 @@ import Invoice from '@/db/models/Invoice';
 import Note from '@/db/models/Note';
 import Quote from '@/db/models/Quote';
 import Supplier from '@/db/models/Supplier';
-import mongoose from 'mongoose';
+import { scopedFilter, type TenantScope } from '@/lib/tenant';
 
 export interface DashboardStats {
   totalClients: number;
@@ -40,19 +40,14 @@ export interface DashboardFollowUpItem {
   } | null;
 }
 
-// Dashboard widgets aggregate data from every member of the company.
-type CompanyScope = { $in: mongoose.Types.ObjectId[] };
-
-function toCompanyScope(companyUserIds: mongoose.Types.ObjectId[]): CompanyScope {
-  return { $in: companyUserIds };
-}
+// Dashboard widgets aggregate data from the whole company (M01: scoped by companyId).
 
 interface LinkedEntityRecord {
   _id: string;
   fullName?: string;
 }
 
-async function hydrateFollowUps(scope: CompanyScope, rows: DashboardFollowUpItem[]): Promise<DashboardFollowUpItem[]> {
+async function hydrateFollowUps(scope: TenantScope, rows: DashboardFollowUpItem[]): Promise<DashboardFollowUpItem[]> {
   const clientIds = new Set<string>();
   const supplierIds = new Set<string>();
 
@@ -75,10 +70,10 @@ async function hydrateFollowUps(scope: CompanyScope, rows: DashboardFollowUpItem
 
   const [clients, suppliers] = await Promise.all([
     clientIds.size > 0
-      ? Client.find({ user: scope, _id: { $in: Array.from(clientIds) } }).select('_id fullName').lean()
+      ? Client.find(scopedFilter(scope, 'user', { _id: { $in: Array.from(clientIds) } })).select('_id fullName').lean()
       : Promise.resolve([]),
     supplierIds.size > 0
-      ? Supplier.find({ user: scope, _id: { $in: Array.from(supplierIds) } }).select('_id fullName').lean()
+      ? Supplier.find(scopedFilter(scope, 'user', { _id: { $in: Array.from(supplierIds) } })).select('_id fullName').lean()
       : Promise.resolve([]),
   ]);
 
@@ -108,10 +103,8 @@ async function hydrateFollowUps(scope: CompanyScope, rows: DashboardFollowUpItem
   });
 }
 
-export const getDashboardStats = async (companyUserIds: mongoose.Types.ObjectId[]): Promise<DashboardStats> => {
+export const getDashboardStats = async (scope: TenantScope): Promise<DashboardStats> => {
   await ConnectDb();
-
-  const scope = toCompanyScope(companyUserIds);
 
   const now = new Date();
 
@@ -127,16 +120,13 @@ export const getDashboardStats = async (companyUserIds: mongoose.Types.ObjectId[
     unpaidInvoices,
     nextAction,
   ] = await Promise.all([
-    Client.countDocuments({ user: scope }),
-    Supplier.countDocuments({ user: scope }),
-    Note.countDocuments({ user: scope }),
-    Quote.countDocuments({ user: scope }),
+    Client.countDocuments(scopedFilter(scope, 'user')),
+    Supplier.countDocuments(scopedFilter(scope, 'user')),
+    Note.countDocuments(scopedFilter(scope, 'user')),
+    Quote.countDocuments(scopedFilter(scope, 'user')),
     Quote.aggregate<{ total: number }>([
       {
-        $match: {
-          user: scope,
-          status: 'accepted',
-        },
+        $match: scopedFilter(scope, 'user', { status: 'accepted' }),
       },
       {
         $group: {
@@ -145,15 +135,16 @@ export const getDashboardStats = async (companyUserIds: mongoose.Types.ObjectId[
         },
       },
     ]),
-    Note.countDocuments({ user: scope, followUpDate: { $ne: null, $lt: now } }),
-    Invoice.countDocuments({ userId: scope, dueDate: { $lt: now }, status: { $ne: 'paid' } }),
-    Quote.countDocuments({
-      user: scope,
-      status: 'accepted',
-      $or: [{ invoiceId: null }, { invoiceId: { $exists: false } }],
-    }),
-    Invoice.countDocuments({ userId: scope, status: { $in: ['unpaid', 'partial_paid', 'overdue'] } }),
-    Note.findOne({ user: scope, followUpDate: { $ne: null } }).sort({ followUpDate: 1 }).select('followUpDate').lean(),
+    Note.countDocuments(scopedFilter(scope, 'user', { followUpDate: { $ne: null, $lt: now } })),
+    Invoice.countDocuments(scopedFilter(scope, 'userId', { dueDate: { $lt: now }, status: { $ne: 'paid' } })),
+    Quote.countDocuments(
+      scopedFilter(scope, 'user', {
+        status: 'accepted',
+        $or: [{ invoiceId: null }, { invoiceId: { $exists: false } }],
+      })
+    ),
+    Invoice.countDocuments(scopedFilter(scope, 'userId', { status: { $in: ['unpaid', 'partial_paid', 'overdue'] } })),
+    Note.findOne(scopedFilter(scope, 'user', { followUpDate: { $ne: null } })).sort({ followUpDate: 1 }).select('followUpDate').lean(),
   ]);
 
   const acceptedQuotesValue = acceptedTotals[0]?.total ?? 0;
@@ -175,10 +166,10 @@ export const getDashboardStats = async (companyUserIds: mongoose.Types.ObjectId[
   };
 };
 
-export const getDashboardActivity = async (companyUserIds: mongoose.Types.ObjectId[]): Promise<DashboardActivityItem[]> => {
+export const getDashboardActivity = async (scope: TenantScope): Promise<DashboardActivityItem[]> => {
   await ConnectDb();
 
-  const rows = await ActivityLog.find({ user: toCompanyScope(companyUserIds) })
+  const rows = await ActivityLog.find(scopedFilter(scope, 'user'))
     .sort({ createdAt: -1 })
     .limit(10)
     .select('_id action entityType entityName entityId createdAt')
@@ -187,14 +178,10 @@ export const getDashboardActivity = async (companyUserIds: mongoose.Types.Object
   return rows as DashboardActivityItem[];
 };
 
-export const getDashboardFollowUps = async (companyUserIds: mongoose.Types.ObjectId[]): Promise<DashboardFollowUpItem[]> => {
+export const getDashboardFollowUps = async (scope: TenantScope): Promise<DashboardFollowUpItem[]> => {
   await ConnectDb();
 
-  const scope = toCompanyScope(companyUserIds);
-  const rows = await Note.find({
-    user: scope,
-    followUpDate: { $ne: null },
-  })
+  const rows = await Note.find(scopedFilter(scope, 'user', { followUpDate: { $ne: null } }))
     .sort({ followUpDate: 1 })
     .limit(20)
     .select('_id title followUpDate linkedType linkedId')

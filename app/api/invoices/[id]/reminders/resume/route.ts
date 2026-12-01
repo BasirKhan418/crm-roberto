@@ -10,6 +10,7 @@ import { createActivityLog } from '@/db/repository/activity';
 import { normalizeOffsets } from '@/lib/reminders/core';
 import { resolveCompanyOwnerUserId } from '@/db/repository/company-owner';
 import { authorizeCompanyRoute } from '@/lib/company-route-access';
+import { companyScopeFilter, scopedFilter } from '@/lib/tenant';
 
 interface RouteParams {
   params: Promise<{ id: string }>;
@@ -32,7 +33,7 @@ export async function POST(_request: NextRequest, { params }: RouteParams) {
       return access.response;
     }
     const { user } = access;
-    const invoiceScope = access.scope('userId');
+    const invoiceScope = companyScopeFilter({ ...access.tenant, ownerField: 'userId' });
 
     const { id } = await params;
     if (!mongoose.Types.ObjectId.isValid(id)) {
@@ -42,11 +43,10 @@ export async function POST(_request: NextRequest, { params }: RouteParams) {
     await ConnectDb();
 
     await Invoice.updateOne(
-      {
+      scopedFilter(access.tenant, 'userId', {
         _id: id,
-        ...invoiceScope,
         $or: [{ reminderState: null }, { reminderState: { $exists: false } }],
-      },
+      }),
       { $set: { reminderState: DEFAULT_REMINDER_STATE } }
     );
 
@@ -65,7 +65,7 @@ export async function POST(_request: NextRequest, { params }: RouteParams) {
       return NextResponse.json({ success: false, message: 'Invoice not found' }, { status: 404 });
     }
 
-    const settings = await ReminderSettings.findOne({ userId: await resolveCompanyOwnerUserId({ userId: user.id, companyId: user.companyId }) }).select('offsets').lean<{
+    const settings = await ReminderSettings.findOne(scopedFilter(access.tenant, 'userId', { userId: await resolveCompanyOwnerUserId({ userId: user.id, companyId: user.companyId }) })).select('offsets').lean<{
       offsets?: { soft?: number; medium?: number; firm?: number; formalNotice?: number };
     } | null>();
 
@@ -84,7 +84,7 @@ export async function POST(_request: NextRequest, { params }: RouteParams) {
     const nextScheduledAt = invoice.dueDate && nextOffset !== null ? dayjs(invoice.dueDate).add(nextOffset, 'day').toDate() : null;
 
     const updated = await Invoice.findOneAndUpdate(
-      { _id: invoice._id, userId: invoice.userId },
+      scopedFilter(access.tenant, 'userId', { _id: invoice._id }),
       {
         $set: {
           'reminderState.isPaused': false,

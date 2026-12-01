@@ -4,19 +4,22 @@ import ConnectDb from '@/db/connectDb';
 import StripeConnect from '@/db/models/StripeConnect';
 import { resolveCompanyOwnerUserId } from '@/db/repository/company-owner';
 import { stripe } from '@/lib/stripe';
-import getMe from '@/utils/middlewares/useMe';
+import { authorizeSelfRoute } from '@/lib/company-route-access';
+import { scopedFilter } from '@/lib/tenant';
 
 export const runtime = 'nodejs';
 
 async function getStatus() {
-  const me = await getMe(true);
-  if (!me.success || !me.user) {
-    return NextResponse.json({ message: 'Unauthorized' }, { status: 401 });
+  const auth = await authorizeSelfRoute();
+  if (!auth.success) {
+    return auth.response.status === 401 ? NextResponse.json({ message: 'Unauthorized' }, { status: 401 }) : auth.response;
   }
 
   await ConnectDb();
 
-  const connect = await StripeConnect.findOne({ userId: await resolveCompanyOwnerUserId({ userId: me.user.id, companyId: me.user.companyId }) });
+  const connect = await StripeConnect.findOne(
+    scopedFilter(auth.tenant, 'userId', { userId: await resolveCompanyOwnerUserId({ userId: auth.user.id, companyId: auth.companyId }) })
+  );
   if (!connect) {
     return NextResponse.json({ connected: false, chargesEnabled: false, payoutsEnabled: false, onboardingComplete: false });
   }

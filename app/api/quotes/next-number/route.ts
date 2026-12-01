@@ -1,24 +1,15 @@
 import { NextResponse } from 'next/server';
 
-import { getLastQuoteNumber } from '@/db/repository/quote';
-import { nextQuoteNumber } from '@/lib/price';
-import { requireModulePermission } from '@/lib/role-matrix';
-import getMe from '@/utils/middlewares/useMe';
+import { previewNextQuoteNumber } from '@/db/repository/quote';
+import { authorizeCompanyRoute } from '@/lib/company-route-access';
 
+/** Preview of the next per-company quote number (Counter `quote:<year>` + 1); does not consume it. */
 export async function GET() {
   try {
-    const me = await getMe(true);
-    if (!me.success || !me.user) {
-      return NextResponse.json({ message: me.message || 'Unauthorized' }, { status: 401 });
-    }
+    const auth = await authorizeCompanyRoute({ moduleKey: 'quotes', action: 'create' });
+    if (!auth.success) return auth.response;
 
-    const permission = await requireModulePermission({ companyId: me.user.companyId, role: me.user.role, moduleKey: 'quotes', action: 'create' });
-    if (!permission.success) {
-      return NextResponse.json({ message: permission.message }, { status: permission.status });
-    }
-
-    const lastQuoteNumber = await getLastQuoteNumber(me.user.id);
-    const quoteNumber = nextQuoteNumber(lastQuoteNumber);
+    const quoteNumber = await previewNextQuoteNumber(auth.companyObjectId);
 
     return NextResponse.json({ quoteNumber });
   } catch (error) {

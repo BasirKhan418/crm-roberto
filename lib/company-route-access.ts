@@ -9,6 +9,7 @@ import { buildUserScopeQuery, getCompanyUserObjectIds } from "@/lib/company-scop
 import { normalizeCompanyFeatureFlags, type CompanyFeatureFlags, type CompanyFeatureKey } from "@/lib/company-features";
 import type { ModulePermissionSet, PermissionModuleAction } from "@/lib/permissions";
 import { requireModulePermission } from "@/lib/role-matrix";
+import type { TenantScope } from "@/lib/tenant";
 import getMe, { type AuthorizedUser } from "@/utils/middlewares/useMe";
 
 /** The caller's company as loaded once by the authorizer. */
@@ -27,6 +28,8 @@ type CompanyContext = {
   companyId: string;
   companyObjectId: mongoose.Types.ObjectId;
   company: AuthorizedCompany;
+  /** Scope for repository calls: pass to companyScopeFilter()/scopedFilter() (lib/tenant.ts). */
+  tenant: TenantScope;
 };
 
 export type CompanyRouteAccess =
@@ -94,11 +97,16 @@ async function resolveCompanyContext(): Promise<Denied | ({ success: true } & Co
     return deny(403, "Company suspended");
   }
 
+  const companyObjectId = new mongoose.Types.ObjectId(companyId);
+  const selfUserIds = mongoose.Types.ObjectId.isValid(me.user.id) ? [new mongoose.Types.ObjectId(me.user.id)] : [];
+
   return {
     success: true,
     user: me.user,
     companyId,
-    companyObjectId: new mongoose.Types.ObjectId(companyId),
+    companyObjectId,
+    // Self scope by default (the caller's own legacy records); authorizeCompanyRoute widens it to all members.
+    tenant: { companyId: companyObjectId, companyUserIds: selfUserIds },
     company: {
       id: companyId,
       name: company.name ?? "",
@@ -141,6 +149,7 @@ export async function authorizeCompanyRoute(params: {
 
   return {
     ...context,
+    tenant: { companyId: context.companyObjectId, companyUserIds },
     permissions: permission.permissions,
     companyUserIds,
     scope: (field: string) => buildUserScopeQuery(field, companyUserIds),

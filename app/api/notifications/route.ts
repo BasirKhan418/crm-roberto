@@ -2,23 +2,22 @@ import { NextResponse } from 'next/server';
 
 import ConnectDb from '@/db/connectDb';
 import Notification from '@/db/models/Notification';
-import getMe from '@/utils/middlewares/useMe';
+import { authorizeSelfRoute } from '@/lib/company-route-access';
+import { scopedFilter } from '@/lib/tenant';
 
 export async function GET() {
   try {
-    const me = await getMe(true);
-    if (!me.success || !me.user) {
-      return NextResponse.json({ success: false, message: me.message || 'Unauthorized' }, { status: 401 });
-    }
+    const auth = await authorizeSelfRoute();
+    if (!auth.success) return auth.response;
 
     await ConnectDb();
 
     const [items, unreadCount] = await Promise.all([
-      Notification.find({ userId: me.user.id })
+      Notification.find(scopedFilter(auth.tenant, 'userId', { userId: auth.user.id }))
         .sort({ createdAt: -1 })
         .limit(20)
         .lean(),
-      Notification.countDocuments({ userId: me.user.id, isRead: false }),
+      Notification.countDocuments(scopedFilter(auth.tenant, 'userId', { userId: auth.user.id, isRead: false })),
     ]);
 
     return NextResponse.json({

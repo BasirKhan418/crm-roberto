@@ -6,12 +6,11 @@ import Client from '@/db/models/Client';
 import Invoice from '@/db/models/Invoice';
 import Payment from '@/db/models/Payment';
 import Quote from '@/db/models/Quote';
-import { buildUserScopeQuery, getCompanyUserObjectIds } from '@/lib/company-scope';
+import { authorizeCompanyRoute } from '@/lib/company-route-access';
+import { companyScopeFilter, scopedFilter } from '@/lib/tenant';
 import { computeQuoteLine, computeQuoteTotalsFromComputedLines } from '@/lib/quote-calculations';
 import { isInvoiceDueOnOrBeforeToday } from '@/lib/invoices/overdue';
-import { requireModulePermission } from '@/lib/role-matrix';
 import { buildValidationError } from '@/utils/api/validation';
-import getMe from '@/utils/middlewares/useMe';
 import { updateInvoiceSchema } from '@/validators/invoice.schema';
 
 interface RouteParams {
@@ -34,25 +33,18 @@ function withComputedInvoiceStatus<T extends { status: string; dueDate?: Date | 
 
 export async function GET(_request: NextRequest, { params }: RouteParams) {
   try {
-    const me = await getMe(true);
-    if (!me.success || !me.user) {
-      return NextResponse.json({ success: false, message: me.message || 'Unauthorized' }, { status: 401 });
-    }
+    const auth = await authorizeCompanyRoute({ moduleKey: 'invoices', action: 'view' });
+    if (!auth.success) return auth.response;
 
     const { id } = await params;
     if (!mongoose.Types.ObjectId.isValid(id)) {
       return NextResponse.json({ success: false, message: 'Invoice not found' }, { status: 404 });
     }
 
-    const permission = await requireModulePermission({ companyId: me.user.companyId, role: me.user.role, moduleKey: 'invoices', action: 'view' });
-    if (!permission.success) {
-      return NextResponse.json({ success: false, message: permission.message }, { status: permission.status });
-    }
 
     await ConnectDb();
-    const scopedUserObjectIds = await getCompanyUserObjectIds({ companyId: me.user.companyId, fallbackUserId: me.user.id });
-    const userScope = buildUserScopeQuery('userId', scopedUserObjectIds);
-    const linkedEntityUserScope = buildUserScopeQuery('user', scopedUserObjectIds);
+    const userScope = companyScopeFilter({ ...auth.tenant, ownerField: 'userId' });
+    const linkedEntityUserScope = companyScopeFilter({ ...auth.tenant, ownerField: 'user' });
 
     const invoice = await Invoice.findOne({ _id: id, ...userScope }).lean();
     if (!invoice) {
@@ -96,10 +88,8 @@ export async function GET(_request: NextRequest, { params }: RouteParams) {
 
 export async function PATCH(request: NextRequest, { params }: RouteParams) {
   try {
-    const me = await getMe(true);
-    if (!me.success || !me.user) {
-      return NextResponse.json({ success: false, message: me.message || 'Unauthorized' }, { status: 401 });
-    }
+    const auth = await authorizeCompanyRoute({ moduleKey: 'invoices', action: 'edit' });
+    if (!auth.success) return auth.response;
 
     const body = await request.json();
     const parsed = updateInvoiceSchema.safeParse(body);
@@ -112,15 +102,10 @@ export async function PATCH(request: NextRequest, { params }: RouteParams) {
       return NextResponse.json({ success: false, message: 'Invoice not found' }, { status: 404 });
     }
 
-    const permission = await requireModulePermission({ companyId: me.user.companyId, role: me.user.role, moduleKey: 'invoices', action: 'edit' });
-    if (!permission.success) {
-      return NextResponse.json({ success: false, message: permission.message }, { status: permission.status });
-    }
 
     await ConnectDb();
-    const scopedUserObjectIds = await getCompanyUserObjectIds({ companyId: me.user.companyId, fallbackUserId: me.user.id });
-    const userScope = buildUserScopeQuery('userId', scopedUserObjectIds);
-    const linkedEntityUserScope = buildUserScopeQuery('user', scopedUserObjectIds);
+    const userScope = companyScopeFilter({ ...auth.tenant, ownerField: 'userId' });
+    const linkedEntityUserScope = companyScopeFilter({ ...auth.tenant, ownerField: 'user' });
 
     const payload: {
       subject?: string | null;
@@ -274,25 +259,17 @@ export async function PATCH(request: NextRequest, { params }: RouteParams) {
 
 export async function DELETE(_request: NextRequest, { params }: RouteParams) {
   try {
-    const me = await getMe(true);
-    if (!me.success || !me.user) {
-      return NextResponse.json({ success: false, message: me.message || 'Unauthorized' }, { status: 401 });
-    }
+    const auth = await authorizeCompanyRoute({ moduleKey: 'invoices', action: 'delete' });
+    if (!auth.success) return auth.response;
 
     const { id } = await params;
     if (!mongoose.Types.ObjectId.isValid(id)) {
       return NextResponse.json({ success: false, message: 'Invoice not found' }, { status: 404 });
     }
 
-    const permission = await requireModulePermission({ companyId: me.user.companyId, role: me.user.role, moduleKey: 'invoices', action: 'delete' });
-    if (!permission.success) {
-      return NextResponse.json({ success: false, message: permission.message }, { status: permission.status });
-    }
 
     await ConnectDb();
-    const scopedUserObjectIds = await getCompanyUserObjectIds({ companyId: me.user.companyId, fallbackUserId: me.user.id });
-    const userScope = buildUserScopeQuery('userId', scopedUserObjectIds);
-    const linkedEntityUserScope = buildUserScopeQuery('user', scopedUserObjectIds);
+    const userScope = companyScopeFilter({ ...auth.tenant, ownerField: 'userId' });
 
     const invoice = await Invoice.findOne({ _id: id, ...userScope }).select('_id quoteId invoiceNumber').lean();
     if (!invoice) {
@@ -303,13 +280,12 @@ export async function DELETE(_request: NextRequest, { params }: RouteParams) {
     await Payment.deleteMany({ invoiceId: invoice._id, ...userScope });
 
     await Quote.updateMany(
-      {
-        ...linkedEntityUserScope,
+      scopedFilter(auth.tenant, 'user', {
         $or: [
           ...(invoice.quoteId ? [{ _id: invoice.quoteId }] : []),
           { invoiceId: invoice._id },
         ],
-      },
+      }),
       { $set: { convertedToInvoice: false, invoiceId: null, invoicepdfUrl: null } }
     );
 

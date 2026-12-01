@@ -8,6 +8,7 @@ import { getQuoteById } from '@/db/repository/quote';
 import { sendRejectionReplyToClient } from '@/lib/email';
 import { buildQuoteConversation } from '@/lib/quote-conversation';
 import { authorizeCompanyRoute } from '@/lib/company-route-access';
+import { scopedFilter } from '@/lib/tenant';
 
 export const runtime = 'nodejs';
 
@@ -24,7 +25,6 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
       return access.response;
     }
     const { user } = access;
-    const quoteScope = access.scope('user');
 
     const body = await request.json() as { message?: string; locale?: string };
     const message = typeof body.message === 'string' ? body.message.trim() : '';
@@ -40,7 +40,7 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
 
     const { id } = await params;
 
-    const quote = await getQuoteById(access.companyUserIds.map(String), id);
+    const quote = await getQuoteById(access.tenant, id);
     if (!quote) {
       return NextResponse.json({ success: false, message: 'Quote not found' }, { status: 404 });
     }
@@ -62,7 +62,7 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
       return NextResponse.json({ success: false, message: 'Invalid client email address' }, { status: 400 });
     }
 
-    const companyResult = await getCompanyProfileByUserId(await resolveCompanyOwnerUserId({ userId: user.id, companyId: user.companyId }));
+    const companyResult = await getCompanyProfileByUserId(access.tenant, await resolveCompanyOwnerUserId({ userId: user.id, companyId: access.companyId }));
     const company = companyResult.success ? (companyResult.profile as Record<string, unknown>) : null;
     const companyName =
       (company?.companyName as string | undefined) ||
@@ -77,7 +77,7 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
     const now = new Date();
 
     const updated = await Quote.findOneAndUpdate(
-      { _id: id, ...quoteScope },
+      scopedFilter(access.tenant, 'user', { _id: id }),
       {
         $set: { adminReplyMessage: message },
         $push: { conversationMessages: { role: 'admin', text: message, sentAt: now } },
@@ -90,7 +90,7 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
     }
 
     await Quote.updateOne(
-      { _id: id, ...quoteScope, rejectionAcknowledgedAt: null },
+      scopedFilter(access.tenant, 'user', { _id: id, rejectionAcknowledgedAt: null }),
       { $set: { rejectionAcknowledgedAt: now } }
     );
 

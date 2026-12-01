@@ -34,6 +34,7 @@ import {
   type PaymentHistoryItem,
 } from '@/lib/reminders/formal-notice';
 import { authorizeCompanyRoute } from '@/lib/company-route-access';
+import { scopedFilter } from '@/lib/tenant';
 
 interface RouteParams {
   params: Promise<{ id: string }>;
@@ -150,7 +151,7 @@ export async function GET(request: NextRequest, { params }: RouteParams) {
 
     await ConnectDb();
 
-    const invoice = await Invoice.findOne({ _id: id, ...access.scope('userId') })
+    const invoice = await Invoice.findOne(scopedFilter(access.tenant, 'userId', { _id: id }))
       .select('_id userId legalRecoveryCourtLocation invoiceNumber quoteNumber date dueDate status lineItems totalExcludingTax totalVat totalIncludingTax depositPercentage notes clientSnapshot reminderState')
       .lean<InvoiceForLegalRecovery | null>();
 
@@ -159,15 +160,15 @@ export async function GET(request: NextRequest, { params }: RouteParams) {
     }
 
     const [settingsDoc, companyProfile, totals, logs, paymentHistory] = await Promise.all([
-      ReminderSettings.findOne({ userId: ownerUserId }).lean<ReminderSettingsDoc>(),
-      CompanyProfile.findOne({ user: ownerUserId })
+      ReminderSettings.findOne(scopedFilter(access.tenant, 'userId', { userId: ownerUserId })).lean<ReminderSettingsDoc>(),
+      CompanyProfile.findOne(scopedFilter(access.tenant, 'user', { user: ownerUserId }))
         .select('companyName ownerName locale address streetNumber streetName postalCode city country phone businessEmail vatNumber rcsNumber businessAuthorizationNumber matriculeNumber iban bankName legalIdentifier logoUrl')
         .lean<CompanyProfileForReminder | null>(),
       Payment.aggregate<{ _id: null; totalPaid: number }>([
-        { $match: { invoiceId: invoice._id, userId: invoice.userId, status: 'succeeded' } },
+        { $match: scopedFilter(access.tenant, 'userId', { invoiceId: invoice._id, status: 'succeeded' }) },
         { $group: { _id: null, totalPaid: { $sum: '$amount' } } },
       ]),
-      ReminderLog.find({ invoiceId: invoice._id, userId: invoice.userId })
+      ReminderLog.find(scopedFilter(access.tenant, 'userId', { invoiceId: invoice._id }))
         .sort({ sentAt: 1, createdAt: 1 })
         .select('level channel status sentAt subject recipientEmail lateFeeAmount')
         .lean<ReminderLogDoc[]>(),

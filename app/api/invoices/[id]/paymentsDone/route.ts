@@ -4,9 +4,8 @@ import { NextRequest, NextResponse } from 'next/server';
 import ConnectDb from '@/db/connectDb';
 import Invoice from '@/db/models/Invoice';
 import Payment from '@/db/models/Payment';
-import { buildUserScopeQuery, getCompanyUserObjectIds } from '@/lib/company-scope';
-import { requireModulePermission } from '@/lib/role-matrix';
-import getMe from '@/utils/middlewares/useMe';
+import { authorizeCompanyRoute } from '@/lib/company-route-access';
+import { scopedFilter } from '@/lib/tenant';
 
 interface RouteParams {
   params: Promise<{ id: string }>;
@@ -15,15 +14,8 @@ interface RouteParams {
 // GET /api/invoices/:id/paymentsDone
 export async function GET(_req: NextRequest, { params }: RouteParams) {
   try {
-    const me = await getMe(true);
-    if (!me.success || !me.user) {
-      return NextResponse.json({ message: me.message || 'Unauthorized' }, { status: 401 });
-    }
-
-    const permission = await requireModulePermission({ companyId: me.user.companyId, role: me.user.role, moduleKey: 'invoices', action: 'view' });
-    if (!permission.success) {
-      return NextResponse.json({ message: permission.message }, { status: permission.status });
-    }
+    const auth = await authorizeCompanyRoute({ moduleKey: 'invoices', action: 'view' });
+    if (!auth.success) return auth.response;
 
     const { id } = await params;
     if (!mongoose.Types.ObjectId.isValid(id)) {
@@ -32,8 +24,7 @@ export async function GET(_req: NextRequest, { params }: RouteParams) {
 
     await ConnectDb();
 
-    const scopedUserObjectIds = await getCompanyUserObjectIds({ companyId: me.user.companyId, fallbackUserId: me.user.id });
-    const invoice = await Invoice.findOne({ _id: id, ...buildUserScopeQuery('userId', scopedUserObjectIds) }).select('_id userId').lean<{
+    const invoice = await Invoice.findOne(scopedFilter(auth.tenant, 'userId', { _id: id })).select('_id userId').lean<{
       _id: mongoose.Types.ObjectId;
       userId: mongoose.Types.ObjectId;
     }>();
@@ -41,7 +32,7 @@ export async function GET(_req: NextRequest, { params }: RouteParams) {
       return NextResponse.json({ message: 'Not found' }, { status: 404 });
     }
 
-    const payments = await Payment.find({ invoiceId: invoice._id, userId: invoice.userId })
+    const payments = await Payment.find(scopedFilter(auth.tenant, 'userId', { invoiceId: invoice._id }))
       .sort({ paidAt: -1, createdAt: -1 })
       .lean();
 

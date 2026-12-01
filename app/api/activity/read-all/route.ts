@@ -1,16 +1,14 @@
 import { NextResponse } from 'next/server';
 
 import { markAllActivitiesAsRead } from '@/db/repository/activity';
-import getMe from '@/utils/middlewares/useMe';
+import { authorizeSelfRoute } from '@/lib/company-route-access';
 
 export async function PATCH() {
   try {
-    const me = await getMe(true);
-    if (!me.success || !me.user) {
-      return NextResponse.json({ success: false, message: me.message || 'Unauthorized' }, { status: 401 });
-    }
+    const auth = await authorizeSelfRoute();
+    if (!auth.success) return auth.response;
 
-    const modifiedCount = await markAllActivitiesAsRead(me.user.id);
+    const modifiedCount = await markAllActivitiesAsRead(auth.tenant, auth.user.id);
 
     return NextResponse.json({
       success: true,

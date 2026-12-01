@@ -6,6 +6,8 @@ import Invoice from '@/db/models/Invoice';
 import Payment from '@/db/models/Payment';
 import StripeConnect from '@/db/models/StripeConnect';
 import { resolveCompanyOwnerUserId } from '@/db/repository/company-owner';
+import { resolveInvoiceTenantScope } from '@/lib/payments/invoice-tenant';
+import { scopedFilter, type TenantScope } from '@/lib/tenant';
 import { resolveLocaleFromRequest } from '@/lib/i18n/locale';
 import { getCheckoutLineItemLabel } from '@/lib/payments';
 import { stripe } from '@/lib/stripe';
@@ -28,10 +30,11 @@ interface TokenCheckoutBody {
 
 async function findInvoiceByPaymentToken(token: string) {
   return Invoice.findOne({ paymentToken: token })
-    .select('_id userId invoiceNumber totalIncludingTax depositAmount status paymentTokenExpiry')
+    .select('_id userId companyId invoiceNumber totalIncludingTax depositAmount status paymentTokenExpiry')
     .lean<{
       _id: mongoose.Types.ObjectId;
       userId: mongoose.Types.ObjectId;
+      companyId?: mongoose.Types.ObjectId | null;
       invoiceNumber: string;
       totalIncludingTax: number;
       depositAmount?: number;
@@ -40,14 +43,13 @@ async function findInvoiceByPaymentToken(token: string) {
     } | null>();
 }
 
-async function computePaidAndRemaining(invoiceId: mongoose.Types.ObjectId, userId: mongoose.Types.ObjectId, totalIncludingTax: number) {
+async function computePaidAndRemaining(tenant: TenantScope, invoiceId: mongoose.Types.ObjectId, totalIncludingTax: number) {
   const totals = await Payment.aggregate<{ _id: null; paidTotal: number }>([
     {
-      $match: {
-        userId,
+      $match: scopedFilter(tenant, 'userId', {
         invoiceId,
         status: 'succeeded',
-      },
+      }),
     },
     { $group: { _id: null, paidTotal: { $sum: '$amount' } } },
   ]);
@@ -64,13 +66,15 @@ export async function GET(_request: NextRequest, { params }: RouteParams) {
 
   const { token } = await params;
   const invoice = await findInvoiceByPaymentToken(token);
-  if (!invoice || isTokenExpired(invoice.paymentTokenExpiry ?? null)) {
+  // M01: the company comes from the token's invoice, never from the request.
+  const tenant = invoice ? await resolveInvoiceTenantScope(invoice) : null;
+  if (!invoice || !tenant || isTokenExpired(invoice.paymentTokenExpiry ?? null)) {
     return NextResponse.json({ message: 'Invalid or expired payment link' }, { status: 404 });
   }
 
   const { totalPaid, totalAmount, remainingAmount } = await computePaidAndRemaining(
+    tenant,
     invoice._id,
-    invoice.userId,
     invoice.totalIncludingTax
   );
 
@@ -95,7 +99,8 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
 
     const { token } = await params;
     const invoice = await findInvoiceByPaymentToken(token);
-    if (!invoice || isTokenExpired(invoice.paymentTokenExpiry ?? null)) {
+    const tenant = invoice ? await resolveInvoiceTenantScope(invoice) : null;
+    if (!invoice || !tenant || isTokenExpired(invoice.paymentTokenExpiry ?? null)) {
       return NextResponse.json({ message: 'Invalid or expired payment link' }, { status: 404 });
     }
 
@@ -115,7 +120,9 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
       return NextResponse.json({ message: 'Invalid payment type' }, { status: 400 });
     }
 
-    const connect = await StripeConnect.findOne({ userId: await resolveCompanyOwnerUserId({ userId: invoice.userId }) })
+    const connect = await StripeConnect.findOne(
+      scopedFilter(tenant, 'userId', { userId: await resolveCompanyOwnerUserId({ userId: invoice.userId, companyId: tenant.companyId }) })
+    )
       .select('stripeAccountId chargesEnabled')
       .lean<{ stripeAccountId?: string; chargesEnabled?: boolean } | null>();
 
@@ -123,7 +130,7 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
       return NextResponse.json({ message: 'Payments are not available for this invoice yet' }, { status: 422 });
     }
 
-    const { totalPaid, remainingAmount } = await computePaidAndRemaining(invoice._id, invoice.userId, invoice.totalIncludingTax);
+    const { totalPaid, remainingAmount } = await computePaidAndRemaining(tenant, invoice._id, invoice.totalIncludingTax);
 
     if (remainingAmount <= 0 || invoice.status === 'paid') {
       return NextResponse.json({ message: 'Invoice is already fully paid' }, { status: 422 });
@@ -189,6 +196,7 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
           paymentType: recordedPaymentType,
           paymentSource: 'invoice_token',
           paymentToken: token,
+          companyId: String(tenant.companyId),
         },
         success_url: `${appUrl}/pay/${token}?status=success&session_id={CHECKOUT_SESSION_ID}`,
         cancel_url: `${appUrl}/pay/${token}?status=cancelled`,

@@ -4,6 +4,7 @@ import ConnectDb from '@/db/connectDb';
 import { resolveRecordCompanyId } from '@/db/repository/company-owner';
 import Interaction from '@/db/models/Interaction';
 import Client from '@/db/models/Client';
+import { scopedFilter, type TenantScope } from '@/lib/tenant';
 
 export type InteractionType = 'call' | 'meeting' | 'email' | 'discussion';
 
@@ -38,8 +39,14 @@ export interface UpdateInteractionDTO {
 
 type UserScope = string | string[];
 
-function userScopeQuery(userScope: UserScope) {
-  return Array.isArray(userScope) ? { $in: userScope } : userScope;
+/** Parent-client check scope: the session's TenantScope (routes) or a legacy user id (array). */
+type ParentScope = TenantScope | UserScope;
+
+function parentScopeFilter(scope: ParentScope, extra: Record<string, unknown>): Record<string, unknown> {
+  if (typeof scope === 'object' && !Array.isArray(scope)) {
+    return scopedFilter(scope, 'user', extra);
+  }
+  return { ...extra, user: Array.isArray(scope) ? { $in: scope } : scope };
 }
 
 function isValidObjectId(value: string): boolean {
@@ -48,7 +55,7 @@ function isValidObjectId(value: string): boolean {
 
 export async function createInteraction(
   userId: string,
-  userScope: UserScope,
+  userScope: ParentScope,
   clientId: string,
   payload: CreateInteractionDTO,
   /** M01: the session's companyId (falls back to the creator's company). */
@@ -60,7 +67,7 @@ export async function createInteraction(
     throw new Error('Invalid client ID');
   }
 
-  const client = await Client.exists({ _id: clientId, user: userScopeQuery(userScope) });
+  const client = await Client.exists(parentScopeFilter(userScope, { _id: clientId }));
   if (!client) {
     throw new Error('Client not found');
   }
@@ -80,7 +87,7 @@ export async function createInteraction(
 }
 
 export async function listClientInteractions(
-  userScope: UserScope,
+  scope: TenantScope,
   clientId: string,
 ): Promise<InteractionRecord[]> {
   await ConnectDb();
@@ -89,7 +96,7 @@ export async function listClientInteractions(
     return [];
   }
 
-  const items = await Interaction.find({ user: userScopeQuery(userScope), clientId })
+  const items = await Interaction.find(scopedFilter(scope, 'user', { clientId }))
     .sort({ date: -1 })
     .limit(200)
     .lean();
@@ -98,7 +105,7 @@ export async function listClientInteractions(
 }
 
 export async function deleteInteraction(
-  userScope: UserScope,
+  scope: TenantScope,
   clientId: string,
   interactionId: string,
 ): Promise<boolean> {
@@ -108,6 +115,6 @@ export async function deleteInteraction(
     return false;
   }
 
-  const result = await Interaction.deleteOne({ _id: interactionId, clientId, user: userScopeQuery(userScope) });
+  const result = await Interaction.deleteOne(scopedFilter(scope, 'user', { _id: interactionId, clientId }));
   return result.deletedCount > 0;
 }

@@ -3,6 +3,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import ConnectDb from '@/db/connectDb';
 import Invoice from '@/db/models/Invoice';
 import { finalizeStripeInvoiceCheckoutSession } from '@/lib/payments/finalizeStripeInvoiceCheckoutSession';
+import { checkoutSessionInvoiceFilter } from '@/lib/payments/invoice-tenant';
 import { stripe } from '@/lib/stripe';
 
 export const runtime = 'nodejs';
@@ -36,7 +37,13 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
 
     await ConnectDb();
 
-    const invoice = await Invoice.findById(invoiceId)
+    // M01: resolved inside the invoice's company (session metadata), never by id alone.
+    const invoiceFilter = await checkoutSessionInvoiceFilter(session);
+    if (!invoiceFilter) {
+      return NextResponse.json({ success: false, message: 'Invoice not found' }, { status: 404 });
+    }
+
+    const invoice = await Invoice.findOne(invoiceFilter)
       .select('_id paymentToken paymentTokenExpiry status totalIncludingTax')
       .lean<{
         _id: string;

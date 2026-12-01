@@ -7,11 +7,9 @@ import {
   listSupplierTimelineNotes,
   updateSupplierById,
 } from '@/db/repository/supplier';
-import { getCompanyUserIdStrings } from '@/lib/company-scope';
-import { requireModulePermission } from '@/lib/role-matrix';
+import { authorizeCompanyRoute } from '@/lib/company-route-access';
 import { parseListQuery } from '@/utils/api/query';
 import { buildValidationError } from '@/utils/api/validation';
-import getMe from '@/utils/middlewares/useMe';
 import { updateSupplierSchema } from '@/validators/supplier.schema';
 
 interface RouteParams {
@@ -20,20 +18,13 @@ interface RouteParams {
 
 export async function GET(request: NextRequest, { params }: RouteParams) {
   try {
-    const me = await getMe(true);
-    if (!me.success || !me.user) {
-      return NextResponse.json({ success: false, message: me.message || 'Unauthorized' }, { status: 401 });
-    }
-
-    const permission = await requireModulePermission({ companyId: me.user.companyId, role: me.user.role, moduleKey: 'suppliers', action: 'view' });
-    if (!permission.success) {
-      return NextResponse.json({ success: false, message: permission.message }, { status: permission.status });
-    }
+    const auth = await authorizeCompanyRoute({ moduleKey: 'suppliers', action: 'view' });
+    if (!auth.success) return auth.response;
 
     const { id } = await params;
-    const scopedUserIds = await getCompanyUserIdStrings({ companyId: me.user.companyId, fallbackUserId: me.user.id });
+    const scope = auth.tenant;
 
-    const supplier = await getSupplierById(scopedUserIds, id);
+    const supplier = await getSupplierById(scope, id);
     if (!supplier) {
       return NextResponse.json({ success: false, message: 'Supplier not found' }, { status: 404 });
     }
@@ -45,7 +36,7 @@ export async function GET(request: NextRequest, { params }: RouteParams) {
       maxLimit: 100,
     });
 
-    const timeline = await listSupplierTimelineNotes(scopedUserIds, id, {
+    const timeline = await listSupplierTimelineNotes(scope, id, {
       page: timelineOptions.page,
       limit: timelineOptions.limit,
       search: timelineOptions.search,
@@ -66,18 +57,11 @@ export async function GET(request: NextRequest, { params }: RouteParams) {
 
 export async function PATCH(request: NextRequest, { params }: RouteParams) {
   try {
-    const me = await getMe(true);
-    if (!me.success || !me.user) {
-      return NextResponse.json({ success: false, message: me.message || 'Unauthorized' }, { status: 401 });
-    }
-
-    const permission = await requireModulePermission({ companyId: me.user.companyId, role: me.user.role, moduleKey: 'suppliers', action: 'edit' });
-    if (!permission.success) {
-      return NextResponse.json({ success: false, message: permission.message }, { status: permission.status });
-    }
+    const auth = await authorizeCompanyRoute({ moduleKey: 'suppliers', action: 'edit' });
+    if (!auth.success) return auth.response;
 
     const { id } = await params;
-    const scopedUserIds = await getCompanyUserIdStrings({ companyId: me.user.companyId, fallbackUserId: me.user.id });
+    const scope = auth.tenant;
     const body = await request.json();
     const parsed = updateSupplierSchema.safeParse(body);
 
@@ -85,12 +69,12 @@ export async function PATCH(request: NextRequest, { params }: RouteParams) {
       return NextResponse.json(buildValidationError(parsed.error), { status: 400 });
     }
 
-    const updated = await updateSupplierById(scopedUserIds, id, parsed.data);
+    const updated = await updateSupplierById(scope, id, parsed.data);
     if (!updated) {
       return NextResponse.json({ success: false, message: 'Supplier not found' }, { status: 404 });
     }
 
-    await createActivityLog(me.user.id, {
+    await createActivityLog(auth.user.id, {
       action: 'supplier_updated',
       entityType: 'supplier',
       entityName: updated.fullName,
@@ -105,30 +89,23 @@ export async function PATCH(request: NextRequest, { params }: RouteParams) {
 
 export async function DELETE(_request: NextRequest, { params }: RouteParams) {
   try {
-    const me = await getMe(true);
-    if (!me.success || !me.user) {
-      return NextResponse.json({ success: false, message: me.message || 'Unauthorized' }, { status: 401 });
-    }
-
-    const permission = await requireModulePermission({ companyId: me.user.companyId, role: me.user.role, moduleKey: 'suppliers', action: 'delete' });
-    if (!permission.success) {
-      return NextResponse.json({ success: false, message: permission.message }, { status: permission.status });
-    }
+    const auth = await authorizeCompanyRoute({ moduleKey: 'suppliers', action: 'delete' });
+    if (!auth.success) return auth.response;
 
     const { id } = await params;
-    const scopedUserIds = await getCompanyUserIdStrings({ companyId: me.user.companyId, fallbackUserId: me.user.id });
-    const existing = await getSupplierById(scopedUserIds, id);
+    const scope = auth.tenant;
+    const existing = await getSupplierById(scope, id);
 
     if (!existing) {
       return NextResponse.json({ success: false, message: 'Supplier not found' }, { status: 404 });
     }
 
-    const removed = await deleteSupplierById(scopedUserIds, id);
+    const removed = await deleteSupplierById(scope, id);
     if (!removed) {
       return NextResponse.json({ success: false, message: 'Supplier not found' }, { status: 404 });
     }
 
-    await createActivityLog(me.user.id, {
+    await createActivityLog(auth.user.id, {
       action: 'supplier_deleted',
       entityType: 'supplier',
       entityName: existing.fullName,

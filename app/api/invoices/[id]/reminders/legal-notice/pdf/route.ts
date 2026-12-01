@@ -15,6 +15,7 @@ import {
   type InvoiceForPdf,
 } from '@/lib/reminders/formal-notice';
 import { authorizeCompanyRoute } from '@/lib/company-route-access';
+import { scopedFilter } from '@/lib/tenant';
 
 interface RouteParams {
   params: Promise<{ id: string }>;
@@ -79,7 +80,7 @@ export async function GET(request: NextRequest, { params }: RouteParams) {
 
     await ConnectDb();
 
-    const invoice = await Invoice.findOne({ _id: id, ...access.scope('userId') })
+    const invoice = await Invoice.findOne(scopedFilter(access.tenant, 'userId', { _id: id }))
       .select('_id userId invoiceNumber quoteNumber date dueDate status lineItems totalExcludingTax totalVat totalIncludingTax depositPercentage notes clientSnapshot reminderState')
       .lean<InvoiceForLegalNotice | null>();
 
@@ -88,14 +89,14 @@ export async function GET(request: NextRequest, { params }: RouteParams) {
     }
 
     const [settingsDoc, companyProfile, totals] = await Promise.all([
-      ReminderSettings.findOne({ userId: ownerUserId }).lean<{
+      ReminderSettings.findOne(scopedFilter(access.tenant, 'userId', { userId: ownerUserId })).lean<{
         legalNotice?: { delayDays?: 8 | 15; includeInterestClause?: boolean; customFooter?: string | null };
       } | null>(),
-      CompanyProfile.findOne({ user: ownerUserId })
+      CompanyProfile.findOne(scopedFilter(access.tenant, 'user', { user: ownerUserId }))
         .select('companyName ownerName locale address streetNumber streetName postalCode city country phone businessEmail vatNumber rcsNumber businessAuthorizationNumber matriculeNumber iban bankName legalIdentifier logoUrl')
         .lean<CompanyProfileForReminder | null>(),
       Payment.aggregate<{ _id: null; totalPaid: number }>([
-        { $match: { invoiceId: invoice._id, userId: invoice.userId, status: 'succeeded' } },
+        { $match: scopedFilter(access.tenant, 'userId', { invoiceId: invoice._id, status: 'succeeded' }) },
         { $group: { _id: null, totalPaid: { $sum: '$amount' } } },
       ]),
     ]);

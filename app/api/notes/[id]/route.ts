@@ -2,10 +2,8 @@ import { NextRequest, NextResponse } from 'next/server';
 
 import { createActivityLog } from '@/db/repository/activity';
 import { deleteNoteById, getNoteById, updateNoteById } from '@/db/repository/note';
-import { getCompanyUserIdStrings } from '@/lib/company-scope';
-import { requireModulePermission } from '@/lib/role-matrix';
+import { authorizeCompanyRoute } from '@/lib/company-route-access';
 import { buildValidationError } from '@/utils/api/validation';
-import getMe from '@/utils/middlewares/useMe';
 import { updateNoteSchema } from '@/validators/note.schema';
 
 interface RouteParams {
@@ -14,19 +12,12 @@ interface RouteParams {
 
 export async function GET(_request: NextRequest, { params }: RouteParams) {
   try {
-    const me = await getMe(true);
-    if (!me.success || !me.user) {
-      return NextResponse.json({ success: false, message: me.message || 'Unauthorized' }, { status: 401 });
-    }
-
-    const permission = await requireModulePermission({ companyId: me.user.companyId, role: me.user.role, moduleKey: 'notes', action: 'view' });
-    if (!permission.success) {
-      return NextResponse.json({ success: false, message: permission.message }, { status: permission.status });
-    }
+    const auth = await authorizeCompanyRoute({ moduleKey: 'notes', action: 'view' });
+    if (!auth.success) return auth.response;
 
     const { id } = await params;
-    const scopedUserIds = await getCompanyUserIdStrings({ companyId: me.user.companyId, fallbackUserId: me.user.id });
-    const note = await getNoteById(scopedUserIds, id);
+    const scope = auth.tenant;
+    const note = await getNoteById(scope, id);
 
     if (!note) {
       return NextResponse.json({ success: false, message: 'Note not found' }, { status: 404 });
@@ -40,18 +31,11 @@ export async function GET(_request: NextRequest, { params }: RouteParams) {
 
 export async function PATCH(request: NextRequest, { params }: RouteParams) {
   try {
-    const me = await getMe(true);
-    if (!me.success || !me.user) {
-      return NextResponse.json({ success: false, message: me.message || 'Unauthorized' }, { status: 401 });
-    }
-
-    const permission = await requireModulePermission({ companyId: me.user.companyId, role: me.user.role, moduleKey: 'notes', action: 'edit' });
-    if (!permission.success) {
-      return NextResponse.json({ success: false, message: permission.message }, { status: permission.status });
-    }
+    const auth = await authorizeCompanyRoute({ moduleKey: 'notes', action: 'edit' });
+    if (!auth.success) return auth.response;
 
     const { id } = await params;
-    const scopedUserIds = await getCompanyUserIdStrings({ companyId: me.user.companyId, fallbackUserId: me.user.id });
+    const scope = auth.tenant;
     const body = await request.json();
     const parsed = updateNoteSchema.safeParse(body);
 
@@ -59,7 +43,7 @@ export async function PATCH(request: NextRequest, { params }: RouteParams) {
       return NextResponse.json(buildValidationError(parsed.error), { status: 400 });
     }
 
-    const updated = await updateNoteById(scopedUserIds, id, parsed.data);
+    const updated = await updateNoteById(scope, id, parsed.data);
     if (!updated) {
       return NextResponse.json(
         { success: false, message: 'Note not found or linked client/supplier inaccessible' },
@@ -67,7 +51,7 @@ export async function PATCH(request: NextRequest, { params }: RouteParams) {
       );
     }
 
-    await createActivityLog(me.user.id, {
+    await createActivityLog(auth.user.id, {
       action: 'note_updated',
       entityType: 'note',
       entityName: updated.title,
@@ -82,30 +66,23 @@ export async function PATCH(request: NextRequest, { params }: RouteParams) {
 
 export async function DELETE(_request: NextRequest, { params }: RouteParams) {
   try {
-    const me = await getMe(true);
-    if (!me.success || !me.user) {
-      return NextResponse.json({ success: false, message: me.message || 'Unauthorized' }, { status: 401 });
-    }
-
-    const permission = await requireModulePermission({ companyId: me.user.companyId, role: me.user.role, moduleKey: 'notes', action: 'delete' });
-    if (!permission.success) {
-      return NextResponse.json({ success: false, message: permission.message }, { status: permission.status });
-    }
+    const auth = await authorizeCompanyRoute({ moduleKey: 'notes', action: 'delete' });
+    if (!auth.success) return auth.response;
 
     const { id } = await params;
-    const scopedUserIds = await getCompanyUserIdStrings({ companyId: me.user.companyId, fallbackUserId: me.user.id });
-    const existing = await getNoteById(scopedUserIds, id);
+    const scope = auth.tenant;
+    const existing = await getNoteById(scope, id);
 
     if (!existing) {
       return NextResponse.json({ success: false, message: 'Note not found' }, { status: 404 });
     }
 
-    const removed = await deleteNoteById(scopedUserIds, id);
+    const removed = await deleteNoteById(scope, id);
     if (!removed) {
       return NextResponse.json({ success: false, message: 'Note not found' }, { status: 404 });
     }
 
-    await createActivityLog(me.user.id, {
+    await createActivityLog(auth.user.id, {
       action: 'note_deleted',
       entityType: 'note',
       entityName: existing.title,

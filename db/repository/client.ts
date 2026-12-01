@@ -11,6 +11,7 @@ import type { CreateClientDTO, UpdateClientDTO } from '@/validators/client.schem
 import type { ListQueryOptions, PaginationMeta } from '@/utils/api/query';
 import { buildPagination } from '@/utils/api/query';
 import { formatStructuredAddress } from '@/lib/address';
+import { scopedFilter, type TenantScope } from '@/lib/tenant';
 
 export type ClientLastQuoteStatus = 'draft' | 'sent' | 'accepted' | 'refused' | 'rejected';
 
@@ -72,18 +73,6 @@ export interface ClientListResult {
   pagination: PaginationMeta;
 }
 
-type UserScope = string | string[];
-
-function userScopeQuery(userScope: UserScope) {
-  return Array.isArray(userScope) ? { user: { $in: userScope } } : { user: userScope };
-}
-
-function userScopeObjectIds(userScope: UserScope) {
-  const values = Array.isArray(userScope) ? userScope : [userScope];
-  return values
-    .filter((value) => mongoose.Types.ObjectId.isValid(value))
-    .map((value) => new mongoose.Types.ObjectId(value));
-}
 
 export interface ClientTimelineResult {
   notes: TimelineNoteRecord[];
@@ -167,17 +156,17 @@ export const createClient = async (
   return created.toObject() as ClientRecord;
 };
 
-export const listClients = async (userId: UserScope, options: ListQueryOptions, clientType?: 'company' | 'individual'): Promise<ClientListResult> => {
+export const listClients = async (scope: TenantScope, options: ListQueryOptions, clientType?: 'company' | 'individual'): Promise<ClientListResult> => {
   await ConnectDb();
 
-  const query: Record<string, unknown> = userScopeQuery(userId);
+  const conditions: Record<string, unknown> = {};
 
   if (clientType) {
-    query.clientType = clientType;
+    conditions.clientType = clientType;
   }
 
   if (options.search) {
-    query.$or = [
+    conditions.$or = [
       { fullName: { $regex: options.search, $options: 'i' } },
       { email: { $regex: options.search, $options: 'i' } },
       { phone: { $regex: options.search, $options: 'i' } },
@@ -190,6 +179,8 @@ export const listClients = async (userId: UserScope, options: ListQueryOptions, 
       { matriculeNumber: { $regex: options.search, $options: 'i' } },
     ];
   }
+
+  const query = scopedFilter(scope, 'user', conditions);
 
   const sortDirection = options.sortOrder === 'asc' ? 1 : -1;
   const skip = (options.page - 1) * options.limit;
@@ -205,8 +196,7 @@ export const listClients = async (userId: UserScope, options: ListQueryOptions, 
 
   const clientIds = (items as { _id: mongoose.Types.ObjectId }[]).map((c) => c._id);
 
-  // Aggregate last quote status + total revenue per client in a single query
-  const scopedUserObjectIds = userScopeObjectIds(userId);
+  // Aggregate last quote status + total revenue per client in a single query (company-scoped first $match)
 
   const quoteAgg = await Quote.aggregate<{
     _id: mongoose.Types.ObjectId;
@@ -214,7 +204,7 @@ export const listClients = async (userId: UserScope, options: ListQueryOptions, 
     lastDate: Date;
     totalRevenue: number;
   }>([
-    { $match: { user: { $in: scopedUserObjectIds }, clientId: { $in: clientIds } } },
+    { $match: scopedFilter(scope, 'user', { clientId: { $in: clientIds } }) },
     { $sort: { date: -1 } },
     {
       $group: {
@@ -234,7 +224,7 @@ export const listClients = async (userId: UserScope, options: ListQueryOptions, 
     totalDue: number;
     lastInvoiceDate: Date | null;
   }>([
-    { $match: { userId: { $in: scopedUserObjectIds }, clientId: { $in: clientIds } } },
+    { $match: scopedFilter(scope, 'userId', { clientId: { $in: clientIds } }) },
     {
       $lookup: {
         from: Payment.collection.name,
@@ -306,19 +296,19 @@ export const listClients = async (userId: UserScope, options: ListQueryOptions, 
   };
 };
 
-export const getClientById = async (userId: UserScope, clientId: string): Promise<ClientRecord | null> => {
+export const getClientById = async (scope: TenantScope, clientId: string): Promise<ClientRecord | null> => {
   await ConnectDb();
 
   if (!isValidObjectId(clientId)) {
     return null;
   }
 
-  const client = await Client.findOne({ _id: clientId, ...userScopeQuery(userId) }).lean();
+  const client = await Client.findOne(scopedFilter(scope, 'user', { _id: clientId })).lean();
   return (client as ClientRecord | null) || null;
 };
 
 export const updateClientById = async (
-  userId: UserScope,
+  scope: TenantScope,
   clientId: string,
   payload: UpdateClientDTO
 ): Promise<ClientRecord | null> => {
@@ -334,7 +324,7 @@ export const updateClientById = async (
 
   const normalizedPayload = normalizeClientPayload(cleanPayload, 'update');
 
-  const updated = await Client.findOneAndUpdate({ _id: clientId, ...userScopeQuery(userId) }, { $set: normalizedPayload }, {
+  const updated = await Client.findOneAndUpdate(scopedFilter(scope, 'user', { _id: clientId }), { $set: normalizedPayload }, {
     returnDocument: 'after',
     runValidators: false,
   }).lean();
@@ -342,20 +332,20 @@ export const updateClientById = async (
   return (updated as ClientRecord | null) || null;
 };
 
-export const deleteClientById = async (userId: UserScope, clientId: string): Promise<boolean> => {
+export const deleteClientById = async (scope: TenantScope, clientId: string): Promise<boolean> => {
   await ConnectDb();
 
   if (!isValidObjectId(clientId)) {
     return false;
   }
 
-  await Note.deleteMany({ ...userScopeQuery(userId), linkedType: 'client', linkedId: clientId });
-  const result = await Client.deleteOne({ _id: clientId, ...userScopeQuery(userId) });
+  await Note.deleteMany(scopedFilter(scope, 'user', { linkedType: 'client', linkedId: clientId }));
+  const result = await Client.deleteOne(scopedFilter(scope, 'user', { _id: clientId }));
   return result.deletedCount === 1;
 };
 
 export const listClientTimelineNotes = async (
-  userId: UserScope,
+  scope: TenantScope,
   clientId: string,
   options: Pick<ListQueryOptions, 'page' | 'limit' | 'search'>
 ): Promise<ClientTimelineResult> => {
@@ -368,18 +358,19 @@ export const listClientTimelineNotes = async (
     };
   }
 
-  const query: Record<string, unknown> = {
-    ...userScopeQuery(userId),
+  const conditions: Record<string, unknown> = {
     linkedType: 'client',
     linkedId: clientId,
   };
 
   if (options.search) {
-    query.$or = [
+    conditions.$or = [
       { title: { $regex: options.search, $options: 'i' } },
       { description: { $regex: options.search, $options: 'i' } },
     ];
   }
+
+  const query = scopedFilter(scope, 'user', conditions);
 
   const skip = (options.page - 1) * options.limit;
 

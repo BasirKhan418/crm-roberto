@@ -9,6 +9,7 @@ import { emitActivityChanged } from '@/lib/activity-events';
 import type { CreateActivityDTO, UpdateActivityDTO } from '@/validators/activity.schema';
 import type { ListQueryOptions, PaginationMeta } from '@/utils/api/query';
 import { buildPagination } from '@/utils/api/query';
+import { scopedFilter, type TenantScope } from '@/lib/tenant';
 
 interface ActivityListQueryOptions extends ListQueryOptions {
   isRead?: boolean;
@@ -64,22 +65,28 @@ export const createActivityLog = async (
   return created.toObject() as ActivityRecord;
 };
 
-export const listActivities = async (userId: string, options: ActivityListQueryOptions): Promise<ActivityListResult> => {
+/**
+ * The caller's own activity feed (per user by design), restricted to the caller's company.
+ * `scope` is the session's TenantScope (authorizeSelfRoute), `userId` the caller.
+ */
+export const listActivities = async (scope: TenantScope, userId: string, options: ActivityListQueryOptions): Promise<ActivityListResult> => {
   await ConnectDb();
 
-  const query: Record<string, unknown> = { user: userId };
+  const conditions: Record<string, unknown> = { user: userId };
 
   if (typeof options.isRead === 'boolean') {
-    query.isRead = options.isRead;
+    conditions.isRead = options.isRead;
   }
 
   if (options.search) {
-    query.$or = [
+    conditions.$or = [
       { entityName: { $regex: options.search, $options: 'i' } },
       { action: { $regex: options.search, $options: 'i' } },
       { entityType: { $regex: options.search, $options: 'i' } },
     ];
   }
+
+  const query = scopedFilter(scope, 'user', conditions);
 
   const sortDirection = options.sortOrder === 'asc' ? 1 : -1;
   const skip = (options.page - 1) * options.limit;
@@ -91,7 +98,7 @@ export const listActivities = async (userId: string, options: ActivityListQueryO
       .limit(options.limit)
       .lean(),
     ActivityLog.countDocuments(query),
-    ActivityLog.countDocuments({ user: userId, isRead: false }),
+    ActivityLog.countDocuments(scopedFilter(scope, 'user', { user: userId, isRead: false })),
   ]);
 
   return {
@@ -101,10 +108,8 @@ export const listActivities = async (userId: string, options: ActivityListQueryO
   };
 };
 
-export const listClientActivities = async (userScope: string | string[], clientId: string, limit = 200): Promise<ActivityRecord[]> => {
+export const listClientActivities = async (scope: TenantScope, clientId: string, limit = 200): Promise<ActivityRecord[]> => {
   await ConnectDb();
-
-  const scope = Array.isArray(userScope) ? { $in: userScope } : userScope;
 
   if (!isValidObjectId(clientId)) {
     return [];
@@ -113,8 +118,8 @@ export const listClientActivities = async (userScope: string | string[], clientI
   const clientObjectId = new mongoose.Types.ObjectId(clientId);
 
   const [invoiceIds, quoteIds] = await Promise.all([
-    Invoice.find({ userId: scope, clientId: clientObjectId }).distinct('_id'),
-    Quote.find({ user: scope, clientId: clientObjectId }).distinct('_id'),
+    Invoice.find(scopedFilter(scope, 'userId', { clientId: clientObjectId })).distinct('_id'),
+    Quote.find(scopedFilter(scope, 'user', { clientId: clientObjectId })).distinct('_id'),
   ]);
 
   const orClauses: Record<string, unknown>[] = [
@@ -127,7 +132,7 @@ export const listClientActivities = async (userScope: string | string[], clientI
     orClauses.push({ entityId: { $in: relatedEntityIds } });
   }
 
-  const items = await ActivityLog.find({ user: scope, $or: orClauses })
+  const items = await ActivityLog.find(scopedFilter(scope, 'user', { $or: orClauses }))
     .sort({ createdAt: -1 })
     .limit(Math.max(1, Math.min(limit, 500)))
     .lean();
@@ -135,18 +140,19 @@ export const listClientActivities = async (userScope: string | string[], clientI
   return items as ActivityRecord[];
 };
 
-export const getActivityById = async (userId: string, activityId: string): Promise<ActivityRecord | null> => {
+export const getActivityById = async (scope: TenantScope, userId: string, activityId: string): Promise<ActivityRecord | null> => {
   await ConnectDb();
 
   if (!isValidObjectId(activityId)) {
     return null;
   }
 
-  const item = await ActivityLog.findOne({ _id: activityId, user: userId }).lean();
+  const item = await ActivityLog.findOne(scopedFilter(scope, 'user', { _id: activityId, user: userId })).lean();
   return (item as ActivityRecord | null) || null;
 };
 
 export const updateActivityById = async (
+  scope: TenantScope,
   userId: string,
   activityId: string,
   payload: UpdateActivityDTO
@@ -162,7 +168,7 @@ export const updateActivityById = async (
     ...(typeof payload.readAt === 'string' ? { readAt: new Date(payload.readAt) } : {}),
   };
 
-  const updated = await ActivityLog.findOneAndUpdate({ _id: activityId, user: userId }, normalizedPayload, {
+  const updated = await ActivityLog.findOneAndUpdate(scopedFilter(scope, 'user', { _id: activityId, user: userId }), normalizedPayload, {
     returnDocument: 'after',
     runValidators: true,
   }).lean();
@@ -178,11 +184,11 @@ export const updateActivityById = async (
   return (updated as ActivityRecord | null) || null;
 };
 
-export const markAllActivitiesAsRead = async (userId: string): Promise<number> => {
+export const markAllActivitiesAsRead = async (scope: TenantScope, userId: string): Promise<number> => {
   await ConnectDb();
 
   const result = await ActivityLog.updateMany(
-    { user: userId, isRead: false },
+    scopedFilter(scope, 'user', { user: userId, isRead: false }),
     { $set: { isRead: true, readAt: new Date() } }
   );
 
@@ -197,14 +203,14 @@ export const markAllActivitiesAsRead = async (userId: string): Promise<number> =
   return result.modifiedCount;
 };
 
-export const deleteActivityById = async (userId: string, activityId: string): Promise<boolean> => {
+export const deleteActivityById = async (scope: TenantScope, userId: string, activityId: string): Promise<boolean> => {
   await ConnectDb();
 
   if (!isValidObjectId(activityId)) {
     return false;
   }
 
-  const result = await ActivityLog.deleteOne({ _id: activityId, user: userId });
+  const result = await ActivityLog.deleteOne(scopedFilter(scope, 'user', { _id: activityId, user: userId }));
 
   if (result.deletedCount === 1) {
     emitActivityChanged({

@@ -18,10 +18,10 @@ export async function GET(request: NextRequest, { params }: RouteParams) {
     if (!access.success) {
       return access.response;
     }
-    const companyUserIds = access.companyUserIds.map(String);
+    const scope = access.tenant;
 
     const { id } = await params;
-    const existing = await getClientById(companyUserIds, id);
+    const existing = await getClientById(scope, id);
 
     if (!existing) {
       return NextResponse.json({ success: false, message: 'Client not found' }, { status: 404 });
@@ -34,7 +34,7 @@ export async function GET(request: NextRequest, { params }: RouteParams) {
       maxLimit: 100,
     });
 
-    const timeline = await listClientTimelineNotes(companyUserIds, id, {
+    const timeline = await listClientTimelineNotes(scope, id, {
       page: options.page,
       limit: options.limit,
       search: options.search,
@@ -53,10 +53,10 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
       return access.response;
     }
     const { user } = access;
-    const companyUserIds = access.companyUserIds.map(String);
+    const scope = access.tenant;
 
     const { id } = await params;
-    const existing = await getClientById(companyUserIds, id);
+    const existing = await getClientById(scope, id);
 
     if (!existing) {
       return NextResponse.json({ success: false, message: 'Client not found' }, { status: 404 });
@@ -69,7 +69,7 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
       return NextResponse.json(buildValidationError(parsed.error), { status: 400 });
     }
 
-    const created = await createNote(user.id, parsed.data, companyUserIds, user.companyId);
+    const created = await createNote(user.id, parsed.data, scope, access.companyId);
     if (!created) {
       return NextResponse.json({ success: false, message: 'Unable to create note for this client' }, { status: 400 });
     }

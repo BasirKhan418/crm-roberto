@@ -7,6 +7,8 @@ export interface RecurrencePassTotals {
 import ConnectDb from '@/db/connectDb';
 import CompanyProfile from '@/db/models/CompanyProfile';
 import { resolveCompanyOwnerUserId } from '@/db/repository/company-owner';
+import { resolveInvoiceTenantScope } from '@/lib/payments/invoice-tenant';
+import { scopedFilter } from '@/lib/tenant';
 import Invoice from '@/db/models/Invoice';
 import Notification from '@/db/models/Notification';
 import ReminderSettings from '@/db/models/ReminderSettings';
@@ -59,7 +61,7 @@ export async function runRecurrencePass(): Promise<RecurrencePassTotals> {
     'recurrence.stoppedAt': null,
   })
     .select(
-      '_id userId invoiceNumber quoteNumber date dueDate status clientId clientSnapshot lineItems totalExcludingTax totalVat totalIncludingTax depositPercentage notes recurrence'
+      '_id userId companyId invoiceNumber quoteNumber date dueDate status clientId clientSnapshot lineItems totalExcludingTax totalVat totalIncludingTax depositPercentage notes recurrence'
     )
     .lean<RecurrenceCandidate[]>();
 
@@ -83,21 +85,28 @@ export async function runRecurrencePass(): Promise<RecurrencePassTotals> {
     try {
       const userId = String(invoice.userId);
 
+      // M01: every follow-up read is scoped to the invoice's company.
+      const tenant = await resolveInvoiceTenantScope(invoice);
+      if (!tenant) {
+        totals.skipped += 1;
+        continue;
+      }
+
       // Company-level records are keyed to the company owner, not the invoice creator.
       let ownerUserId = ownerCache.get(userId);
       if (ownerUserId === undefined) {
-        ownerUserId = await resolveCompanyOwnerUserId({ userId: invoice.userId });
+        ownerUserId = await resolveCompanyOwnerUserId({ userId: invoice.userId, companyId: tenant.companyId });
         ownerCache.set(userId, ownerUserId);
       }
 
       if (!remindersCache.has(userId)) {
-        const reminderSettings = await ReminderSettings.findOne({ userId: ownerUserId }).lean();
+        const reminderSettings = await ReminderSettings.findOne(scopedFilter(tenant, 'userId', { userId: ownerUserId })).lean();
         remindersCache.set(userId, reminderSettings ?? null);
       }
 
       let companyProfile = companyCache.get(userId);
       if (companyProfile === undefined) {
-        const loadedProfile = await CompanyProfile.findOne({ user: ownerUserId })
+        const loadedProfile = await CompanyProfile.findOne(scopedFilter(tenant, 'user', { user: ownerUserId }))
           .select('companyName ownerName businessEmail')
           .lean<CompanyProfileLite | null>();
         companyProfile = loadedProfile;
