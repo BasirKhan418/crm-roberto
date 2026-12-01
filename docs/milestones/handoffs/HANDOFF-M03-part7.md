@@ -1,7 +1,7 @@
 # Handoff: M03 Business Center — part 7 (F6, T1, T2 done)
 
 - Date: 2026-12-01   Branch: milestone/m03-business-center   Tag: none (mid-milestone)
-- Last step commits: 82ceee3 M03/F6, 580ee38 M03/T1, b38d112 M03/T2 (+ progress commits; this handoff commit follows)
+- Last step commits: dd1cd65 M03/F6, 0fba2b8 M03/T1, bea3c80 M03/T2 (+ progress commits; this handoff commit follows)
 - Earlier parts (read all six):
   - part 1 (`HANDOFF-M03-part1.md`): B1, decisions M03-D1…D11;
   - part 2 (`HANDOFF-M03-part2.md`): B2–B3, D12…D27;
@@ -25,9 +25,9 @@ Partial (part 7).
 | Step | Status | Commit | Notes |
 |---|---|---|---|
 | B1 … B7, F1 … F5 | ✅ | see parts 1–6 | |
-| F6 | ✅ | 82ceee3 | time + finance tabs, /profitability, cost rate, catalogue cost; D63–D65 |
-| T1 | ✅ | 580ee38 | unit branch coverage; share-token test made deterministic |
-| T2 | ✅ | b38d112 | index-usage test; T2 audit |
+| F6 | ✅ | dd1cd65 | time + finance tabs, /profitability, cost rate, catalogue cost; D63–D65 |
+| T1 | ✅ | 0fba2b8 | unit branch coverage; share-token test made deterministic |
+| T2 | ✅ | bea3c80 | index-usage test; T2 audit |
 | T3 … T7 | ⬜ | | **next: T3** |
 
 ## 3. What now exists (exact paths)

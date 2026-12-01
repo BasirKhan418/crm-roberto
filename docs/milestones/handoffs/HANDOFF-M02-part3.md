@@ -1,7 +1,7 @@
 # Handoff: M02 Custom Fields, Numbering, Workflows & Company Defaults (part 3)
 
 - Date: 2026-12-01   Branch: milestone/m02-fields-numbering-workflows   Tag: none (mid-milestone)
-- Last step commit: 06f7bf6 M02/F2: progress (the part-3 handoff commit follows it)
+- Last step commit: c5a5de7 M02/F2: progress (the part-3 handoff commit follows it)
 - Read part 2 (`handoffs/HANDOFF-M02-part2.md`) and part 1 (`handoffs/HANDOFF-M02-part1.md`) first. This file only adds B7, B8, F1 and F2.
 
 ## 1. Status
@@ -11,11 +11,11 @@ The session stopped on purpose after F2 (context rule). F3 touches 5 forms and 5
 ## 2. Steps
 | Step | Status | Commit | Notes |
 |---|---|---|---|
-| B1–B6 | ✅ | 8e331db … 21f795a | see parts 1–2 |
-| B7 | ✅ | d9d3023 | workflow engine, repository, 5 routes, initial step on create |
-| B8 | ✅ | dcc221e | automations (notify users/roles, create_task hook) |
-| F1 | ✅ | 682dba8 | settings navigation + overview cards |
-| F2 | ✅ | cfae922 | /settings/custom-fields manager |
+| B1–B6 | ✅ | 247c2ab … 1fb0879 | see parts 1–2 |
+| B7 | ✅ | 942015d | workflow engine, repository, 5 routes, initial step on create |
+| B8 | ✅ | 740da30 | automations (notify users/roles, create_task hook) |
+| F1 | ✅ | e73192d | settings navigation + overview cards |
+| F2 | ✅ | f274368 | /settings/custom-fields manager |
 | F3–F6, T1–T7, Gate, Handoff | ⬜ | – | start at **F3** |
 
 ## 3. What now exists (B7–F2, exact paths)

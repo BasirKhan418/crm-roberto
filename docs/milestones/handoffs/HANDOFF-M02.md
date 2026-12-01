@@ -1,7 +1,7 @@
 # Handoff: M02 Custom Fields, Numbering, Workflows & Company Defaults
 
 - Date: 2026-12-01   Branch: milestone/m02-fields-numbering-workflows (from tag m01-done)   Tag: m02-done
-- Last step commit: 5e3f24f M02/T7: progress (the handoff commit follows it)
+- Last step commit: 0a00a60 M02/T7: progress (the handoff commit follows it)
 - This file covers the whole milestone. Parts 1–5 (`HANDOFF-M02-part1.md` … `-part5.md`) hold the step-by-step detail (testids, i18n keys, per-step test counts). Read them when you touch a specific area.
 
 ## 1. Status
@@ -16,27 +16,27 @@ Done, with manual QA pending (guide: `handoffs/TESTING-GUIDE-M02.md`).
 ## 2. Steps
 | Step | Status | Commit | Notes |
 |---|---|---|---|
-| B1 | ✅ | 8e331db | modules `customFields`/`workflows`, feature flags, notification types |
-| B2 | ✅ | 68579d1 | definitions model, validators, value helpers, repo, 5 routes, seed |
-| B3 | ✅ | 38d45a8 | values on 5 entities, `cf.*` filters, 5 list exports |
-| B4 | ✅ | 965ded5 | PDF rows + legal/footer props at every PDF call site |
-| B5 | ✅ | c65071b | numbering formats on the M01 Counter |
-| B6 | ✅ | 21f795a | company defaults, document texts, email templates |
-| B7 | ✅ | d9d3023 | workflow engine, repo, routes, initial step on create |
-| B8 | ✅ | dcc221e | automations (notify users/roles, create_task hook) |
-| F1 | ✅ | 568184b | settings navigation |
-| F2 | ✅ | cfae922 | /settings/custom-fields |
-| F3 | ✅ | 5d6a159 | fields in forms, lists, filters, exports, detail pages |
-| F4 | ✅ | 7a3926a | /settings/numbering |
-| F5 | ✅ | e6de0ab | /settings/company-defaults + form/send-modal prefill |
-| F6 | ✅ | e885afd | workflow builder, step control, Step column/filter, history route |
-| T1 | ✅ | 355d762 | unit; 100 % branch on numbering + values + engine + list-filter |
-| T2 | ✅ | de5c4da | integration (step filter, history, index usage) |
-| T3 | ✅ | 8290c5d | API contracts |
-| T4 | ✅ | c3739cc | security (46 new checks) |
-| T5 | ✅ | b364b75 | E2E journeys (a)–(e) |
-| T6 | ✅ | 10dd0e7 | perf budgets + perf seed + cycle runner |
-| T7 | ✅ | 0e4c7f8 | a11y (axe + keyboard) with code fixes |
+| B1 | ✅ | 247c2ab | modules `customFields`/`workflows`, feature flags, notification types |
+| B2 | ✅ | 7c33e7d | definitions model, validators, value helpers, repo, 5 routes, seed |
+| B3 | ✅ | af7ec3f | values on 5 entities, `cf.*` filters, 5 list exports |
+| B4 | ✅ | 41ffd70 | PDF rows + legal/footer props at every PDF call site |
+| B5 | ✅ | 7a5dfe1 | numbering formats on the M01 Counter |
+| B6 | ✅ | 1fb0879 | company defaults, document texts, email templates |
+| B7 | ✅ | 942015d | workflow engine, repo, routes, initial step on create |
+| B8 | ✅ | 740da30 | automations (notify users/roles, create_task hook) |
+| F1 | ✅ | 392d3d2 | settings navigation |
+| F2 | ✅ | f274368 | /settings/custom-fields |
+| F3 | ✅ | 49bd4da | fields in forms, lists, filters, exports, detail pages |
+| F4 | ✅ | 672f3e1 | /settings/numbering |
+| F5 | ✅ | 91ae07f | /settings/company-defaults + form/send-modal prefill |
+| F6 | ✅ | da8353a | workflow builder, step control, Step column/filter, history route |
+| T1 | ✅ | 0901c60 | unit; 100 % branch on numbering + values + engine + list-filter |
+| T2 | ✅ | 4e0619f | integration (step filter, history, index usage) |
+| T3 | ✅ | cea0e62 | API contracts |
+| T4 | ✅ | 9238aa7 | security (46 new checks) |
+| T5 | ✅ | 6d90122 | E2E journeys (a)–(e) |
+| T6 | ✅ | e12061c | perf budgets + perf seed + cycle runner |
+| T7 | ✅ | ee60df0 | a11y (axe + keyboard) with code fixes |
 | Gate | ✅ | – | see §4 |
 
 ## 3. What now exists (exact paths)

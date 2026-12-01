@@ -1,7 +1,7 @@
 # Handoff: M00 Test Harness & Regression Baseline
 
 - Date: 2026-11-29   Branch: milestone/m00-test-harness   Tag: m00-done
-- Last commit before handoff: b2202a0 M00: gate green, progress updated
+- Last commit before handoff: 207e853 M00: gate green, progress updated
 
 ## 1. Status
 Done with accepted exceptions. All steps B1–B7 implemented and committed; the M00 gate (`lint && tsc && build && test:unit && test:int && test:security && test:e2e`) exits 0. Three pre-existing app issues were found and logged (KI-001..003), not fixed, per the M00 rules. The human has not yet reported the manual QA checklist (§8). No product behaviour was changed; the only app-code edits are `data-testid` attributes and an env-gated memory email transport.
@@ -9,14 +9,14 @@ Done with accepted exceptions. All steps B1–B7 implemented and committed; the 
 ## 2. Steps
 | Step | Status | Commit | Notes |
 |---|---|---|---|
-| B1 | ✅ | 447397b | vitest 4 (not 5: needs @types/node ≥ 22) |
-| B2 | ✅ | b2b15b5 | test routes live in `app/api/%5F%5Ftest__/` (Next treats `_` folders as private) |
-| B3 | ✅ | fb4f972 | seed is idempotent by deterministic `_id` upserts, never deletes |
-| B4 | ✅ | ac7e3ea | 155 routes classified; 10 reasoned auth-baseline exceptions |
-| B5 | ✅ | 6461be8 | 9 specs × 3 browsers; 1 `test.fixme` (KI-003) |
-| B6 | ✅ | b3cc9ce | baseline 6/7 within budget (KI-002) |
-| B7 | ✅ | 52e808c | CI file validated (parses); never executed on GitHub |
-| Gate | ✅ | b2202a0 | see §4 |
+| B1 | ✅ | 8120aa9 | vitest 4 (not 5: needs @types/node ≥ 22) |
+| B2 | ✅ | 2103b3c | test routes live in `app/api/%5F%5Ftest__/` (Next treats `_` folders as private) |
+| B3 | ✅ | eb6aae7 | seed is idempotent by deterministic `_id` upserts, never deletes |
+| B4 | ✅ | 1adde83 | 155 routes classified; 10 reasoned auth-baseline exceptions |
+| B5 | ✅ | c0af6de | 9 specs × 3 browsers; 1 `test.fixme` (KI-003) |
+| B6 | ✅ | 2b0b75a | baseline 6/7 within budget (KI-002) |
+| B7 | ✅ | 3aa4d36 | CI file validated (parses); never executed on GitHub |
+| Gate | ✅ | 207e853 | see §4 |
 
 ## 3. What now exists (exact paths)
 - Models: none added.

@@ -1,7 +1,7 @@
 # Handoff: M02 Custom Fields, Numbering, Workflows & Company Defaults (part 2)
 
 - Date: 2026-12-01   Branch: milestone/m02-fields-numbering-workflows   Tag: none (mid-milestone)
-- Last step commit: 34e223c M02/B6: progress (the part-2 handoff commit follows it)
+- Last step commit: 710d9d1 M02/B6: progress (the part-2 handoff commit follows it)
 - Part 1 (B1–B4): `handoffs/HANDOFF-M02-part1.md`. Read it first; this file only adds B5–B6.
 
 ## 1. Status
@@ -11,9 +11,9 @@ The session stopped on purpose before B7 (workflow engine), which is a large ste
 ## 2. Steps
 | Step | Status | Commit | Notes |
 |---|---|---|---|
-| B1–B4 | ✅ | 8e331db … 965ded5 | see part 1 |
-| B5 | ✅ | c65071b | numbering formats |
-| B6 | ✅ | 34e223c (code in the commit before it) | company defaults, texts, email templates |
+| B1–B4 | ✅ | 247c2ab … 41ffd70 | see part 1 |
+| B5 | ✅ | 7a5dfe1 | numbering formats |
+| B6 | ✅ | 710d9d1 (code in the commit before it) | company defaults, texts, email templates |
 | B7, B8, F1–F6, T1–T7, Gate | ⬜ | – | start at **B7** |
 
 ## 3. What now exists (B5–B6, exact paths)

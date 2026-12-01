@@ -1,7 +1,7 @@
 # Handoff: M03 Business Center — part 8 (T3, T4, T5 done)
 
 - Date: 2026-12-01   Branch: milestone/m03-business-center   Tag: none (mid-milestone)
-- Last step commits: 8557343 M03/T3, 6488197 M03/T4 (+ 1f2c95c lint), f7eaa97 M03/T5 (+ progress commits; this handoff commit follows)
+- Last step commits: 754ff4c M03/T3, 66e41ee M03/T4 (+ 586bb46 lint), 517090c M03/T5 (+ progress commits; this handoff commit follows)
 - Earlier parts (read all seven):
   - part 1 (`HANDOFF-M03-part1.md`): B1, decisions M03-D1…D11;
   - part 2 (`HANDOFF-M03-part2.md`): B2–B3, D12…D27;
@@ -24,9 +24,9 @@ Partial (part 8).
 | Step | Status | Commit | Notes |
 |---|---|---|---|
 | B1 … B7, F1 … F6, T1, T2 | ✅ | see parts 1–7 | |
-| T3 | ✅ | 8557343 | API contract gaps (123 tests) |
-| T4 | ✅ | 6488197, 1f2c95c | M03-D66 catalogue cost write gate; mass assignment; cross-company body references |
-| T5 | ✅ | f7eaa97 | E2E (c) bell, (e) deadlines + reminder cron, (g) admin finance, visual baselines; M03-D67 reminder double-send fix |
+| T3 | ✅ | 754ff4c | API contract gaps (123 tests) |
+| T4 | ✅ | 66e41ee, 586bb46 | M03-D66 catalogue cost write gate; mass assignment; cross-company body references |
+| T5 | ✅ | 517090c | E2E (c) bell, (e) deadlines + reminder cron, (g) admin finance, visual baselines; M03-D67 reminder double-send fix |
 | T6, T7 | ⬜ | | **next: T6** |
 
 ## 3. What now exists (exact paths)

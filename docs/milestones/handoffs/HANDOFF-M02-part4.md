@@ -1,7 +1,7 @@
 # Handoff: M02 Custom Fields, Numbering, Workflows & Company Defaults (part 4)
 
 - Date: 2026-12-01   Branch: milestone/m02-fields-numbering-workflows   Tag: none (mid-milestone)
-- Last step commit: 194052c M02/F5: progress (the part-4 handoff commit follows it)
+- Last step commit: ba8ee57 M02/F5: progress (the part-4 handoff commit follows it)
 - Read part 3, part 2 and part 1 first (`handoffs/HANDOFF-M02-part3.md`, `-part2.md`, `-part1.md`). This file only adds F3, F4 and F5.
 
 ## 1. Status
@@ -12,9 +12,9 @@ The session stopped on purpose after F5 (context rule): F6 (workflow builder, re
 | Step | Status | Commit | Notes |
 |---|---|---|---|
 | B1–B8, F1–F2 | ✅ | see parts 1–3 | |
-| F3 | ✅ | 5d6a159 | custom fields in forms, lists, filters, exports, detail pages |
-| F4 | ✅ | 7a3926a | /settings/numbering |
-| F5 | ✅ | e6de0ab | /settings/company-defaults, form + send-modal prefill |
+| F3 | ✅ | 49bd4da | custom fields in forms, lists, filters, exports, detail pages |
+| F4 | ✅ | 672f3e1 | /settings/numbering |
+| F5 | ✅ | 91ae07f | /settings/company-defaults, form + send-modal prefill |
 | F6, T1–T7, Gate, Handoff | ⬜ | – | start at **F6** |
 
 ## 3. What now exists (F3–F5, exact paths)

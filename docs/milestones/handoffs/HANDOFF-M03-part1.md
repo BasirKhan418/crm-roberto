@@ -1,7 +1,7 @@
 # Handoff: M03 Business Center — part 1 (B1 done)
 
 - Date: 2026-12-01   Branch: milestone/m03-business-center (from tag m02-done)   Tag: none (mid-milestone)
-- Last step commit: d94badf M03/B1 (+ 2 progress commits)
+- Last step commit: 1068505 M03/B1 (+ 2 progress commits)
 
 ## 1. Status
 Partial (part 1). Phase A baseline was green: unit 516, int 325, api+security+e2e 3 browsers 828 passed / 12 skipped, a11y 20. B1 is done and green. **Next step: B2** (tasks), then B3…B7, F1…F6, T1…T7, gate, handoff.
@@ -9,7 +9,7 @@ Partial (part 1). Phase A baseline was green: unit 516, int 325, api+security+e2
 ## 2. Steps
 | Step | Status | Commit | Notes |
 |---|---|---|---|
-| B1 | ✅ | d94badf | unit 841, int 340, api+security 746 |
+| B1 | ✅ | 1068505 | unit 841, int 340, api+security 746 |
 | B2 … T7 | ⬜ | | |
 
 ## 3. What now exists (exact paths)

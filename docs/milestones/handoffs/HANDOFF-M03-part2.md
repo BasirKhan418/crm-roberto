@@ -1,7 +1,7 @@
 # Handoff: M03 Business Center — part 2 (B2–B3 done)
 
 - Date: 2026-12-01   Branch: milestone/m03-business-center   Tag: none (mid-milestone)
-- Last step commit: ba13c72 M03/B3 (+ progress commit ec6adfe; this handoff commit follows)
+- Last step commit: 916e75c M03/B3 (+ progress commit 7b883c1; this handoff commit follows)
 - Part 1 (`HANDOFF-M03-part1.md`) covers B1 and decisions M03-D1…D11. Read it too.
 
 ## 1. Status
@@ -13,9 +13,9 @@ Partial (part 2).
 ## 2. Steps
 | Step | Status | Commit | Notes |
 |---|---|---|---|
-| B1 | ✅ | d94badf | part 1 |
-| B2 | ✅ | a529bd6 | tasks |
-| B3 | ✅ | ba13c72 | calendar |
+| B1 | ✅ | 1068505 | part 1 |
+| B2 | ✅ | 63dcd9b | tasks |
+| B3 | ✅ | 916e75c | calendar |
 | B4 … T7 | ⬜ | | |
 
 ## 3. What now exists (exact paths)

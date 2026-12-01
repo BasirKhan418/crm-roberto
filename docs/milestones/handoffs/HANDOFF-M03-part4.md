@@ -1,7 +1,7 @@
 # Handoff: M03 Business Center — part 4 (B6, B7, F1 done)
 
 - Date: 2026-12-01   Branch: milestone/m03-business-center   Tag: none (mid-milestone)
-- Last step commits: 77959ac M03/B6, a538f74 M03/B7, e780ad8 M03/F1 (+ progress commits 9c797c3, 3d53e55, 02f350c; this handoff commit follows)
+- Last step commits: 76b72af M03/B6, d4435ba M03/B7, 24d1340 M03/F1 (+ progress commits 022cf90, a349234, b2c1bdc; this handoff commit follows)
 - Earlier parts:
   - part 1 (`HANDOFF-M03-part1.md`): B1, decisions M03-D1…D11;
   - part 2 (`HANDOFF-M03-part2.md`): B2–B3, D12…D27;
@@ -22,14 +22,14 @@ Partial (part 4).
 ## 2. Steps
 | Step | Status | Commit | Notes |
 |---|---|---|---|
-| B1 | ✅ | d94badf | part 1 |
-| B2 | ✅ | a529bd6 | part 2 |
-| B3 | ✅ | ba13c72 | part 2 |
-| B4 | ✅ | 5f91542 | part 3 |
-| B5 | ✅ | abecd82 | part 3 |
-| B6 | ✅ | 77959ac | time entries, cost rates, profitability |
-| B7 | ✅ | a538f74 | sidebar entries, dashboard widgets, client projects |
-| F1 | ✅ | e780ad8 | nav, shared components, hooks; 2 root-cause fixes |
+| B1 | ✅ | 1068505 | part 1 |
+| B2 | ✅ | 63dcd9b | part 2 |
+| B3 | ✅ | 916e75c | part 2 |
+| B4 | ✅ | c945772 | part 3 |
+| B5 | ✅ | 3705cf1 | part 3 |
+| B6 | ✅ | 76b72af | time entries, cost rates, profitability |
+| B7 | ✅ | d4435ba | sidebar entries, dashboard widgets, client projects |
+| F1 | ✅ | 24d1340 | nav, shared components, hooks; 2 root-cause fixes |
 | F2 … T7 | ⬜ | | |
 
 ## 3. What now exists (exact paths)

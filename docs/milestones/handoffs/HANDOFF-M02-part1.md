@@ -1,7 +1,7 @@
 # Handoff: M02 Custom Fields, Numbering, Workflows & Company Defaults (part 1)
 
 - Date: 2026-12-01   Branch: milestone/m02-fields-numbering-workflows (from tag m01-done)   Tag: none (mid-milestone)
-- Last step commit: 965ded5 M02/B4 (the part-1 handoff commit follows it)
+- Last step commit: 41ffd70 M02/B4 (the part-1 handoff commit follows it)
 
 ## 1. Status
 Partial (part 1). B1–B4 are done and committed with their tests green. B5 is next.
@@ -10,10 +10,10 @@ The session stopped here on purpose: B5 (numbering) is legally sensitive and sho
 ## 2. Steps
 | Step | Status | Commit | Notes |
 |---|---|---|---|
-| B1 | ✅ | 8e331db | modules, feature flags, notification types |
-| B2 | ✅ | 68579d1 | definitions model, validators, value helpers, repository, 5 routes, seed |
-| B3 | ✅ | 38d45a8 | values on 5 entities, cf.<key> filters, 5 list exports |
-| B4 | ✅ | 965ded5 | PDF rows + legal mentions / footer props at every PDF call site |
+| B1 | ✅ | 247c2ab | modules, feature flags, notification types |
+| B2 | ✅ | 7c33e7d | definitions model, validators, value helpers, repository, 5 routes, seed |
+| B3 | ✅ | af7ec3f | values on 5 entities, cf.<key> filters, 5 list exports |
+| B4 | ✅ | 41ffd70 | PDF rows + legal mentions / footer props at every PDF call site |
 | B5–B8, F1–F6, T1–T7, Gate | ⬜ | – | start at **B5** |
 
 ## 3. What now exists (exact paths)

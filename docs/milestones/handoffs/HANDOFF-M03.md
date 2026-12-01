@@ -1,7 +1,7 @@
 # Handoff: M03 Business Center (Projects, Tasks, Calendar, Documents, Sharing, Profitability)
 
 - Date: 2026-12-02   Branch: `milestone/m03-business-center`   Tag: `m03-done`
-- Last step commits: e241f1d M03/T6, 6ab3378 M03/T7, 0ce08d5 M03/Gate (M03-D71 ICS cache + perf baseline), then this handoff commit.
+- Last step commits: 4deb4ca M03/T6, 6f783e4 M03/T7, 9614cac M03/Gate (M03-D71 ICS cache + perf baseline), then this handoff commit.
 - This file covers the whole milestone. The detail of each step, with every path, lives in the part handoffs. They stay valid and are referenced below:
   - part 1 (B1, D1–D11);
   - part 2 (B2–B3, D12–D27);
@@ -24,27 +24,27 @@
 ## 2. Steps
 | Step | Status | Commit | Notes |
 |---|---|---|---|
-| B1 | ✅ | d94badf | registration, Project, money stripping (part 1) |
-| B2 | ✅ | a529bd6 | tasks, delegation, comments, supervision |
-| B3 | ✅ | ba13c72 | calendar, computed deadlines, reminders, ICS |
-| B4 | ✅ | 5f91542 | documents with versions, decision log |
-| B5 | ✅ | abecd82 | secure share links |
-| B6 | ✅ | 77959ac | time entries, cost rates, profitability |
-| B7 | ✅ | a538f74 | sidebar, dashboard widgets, client projects |
-| F1 | ✅ | e780ad8 | navigation, shared components, hooks |
-| F2 | ✅ | 8b226af | /projects list/board/detail |
-| F3 | ✅ | b769dd6 | /tasks, detail, supervision |
-| F4 | ✅ | 6a532d3 | /calendar + project Calendar tab |
-| F5 | ✅ | e190da4 | /documents, versions, sharing, /share/[token], decisions |
-| F6 | ✅ | 82ceee3 | time + finance tabs, /profitability, cost rates, catalogue cost |
-| T1 | ✅ | 580ee38 | unit branch coverage |
-| T2 | ✅ | b38d112 | index usage + T2 audit |
-| T3 | ✅ | 8557343 | API contract gaps (123 tests) |
-| T4 | ✅ | 6488197 | security; D66 catalogue cost write gate |
-| T5 | ✅ | f7eaa97 | E2E journeys, visual baselines; D67 reminder double send |
-| T6 | ✅ | e241f1d | a11y (axe + keyboard) with 4 code fixes; D68 |
-| T7 | ✅ | 6ab3378 | perf seed + budgets; D69, D70 + ICS/zonedParts optimisations |
-| Gate | ✅ | 0ce08d5 | D71 ICS cache; full gate re-run green |
+| B1 | ✅ | 1068505 | registration, Project, money stripping (part 1) |
+| B2 | ✅ | 63dcd9b | tasks, delegation, comments, supervision |
+| B3 | ✅ | 916e75c | calendar, computed deadlines, reminders, ICS |
+| B4 | ✅ | c945772 | documents with versions, decision log |
+| B5 | ✅ | 3705cf1 | secure share links |
+| B6 | ✅ | 76b72af | time entries, cost rates, profitability |
+| B7 | ✅ | d4435ba | sidebar, dashboard widgets, client projects |
+| F1 | ✅ | 24d1340 | navigation, shared components, hooks |
+| F2 | ✅ | f7f50b7 | /projects list/board/detail |
+| F3 | ✅ | 9b4f92c | /tasks, detail, supervision |
+| F4 | ✅ | 02856b7 | /calendar + project Calendar tab |
+| F5 | ✅ | ebb2262 | /documents, versions, sharing, /share/[token], decisions |
+| F6 | ✅ | dd1cd65 | time + finance tabs, /profitability, cost rates, catalogue cost |
+| T1 | ✅ | 0fba2b8 | unit branch coverage |
+| T2 | ✅ | bea3c80 | index usage + T2 audit |
+| T3 | ✅ | 754ff4c | API contract gaps (123 tests) |
+| T4 | ✅ | 66e41ee | security; D66 catalogue cost write gate |
+| T5 | ✅ | 517090c | E2E journeys, visual baselines; D67 reminder double send |
+| T6 | ✅ | 4deb4ca | a11y (axe + keyboard) with 4 code fixes; D68 |
+| T7 | ✅ | 6f783e4 | perf seed + budgets; D69, D70 + ICS/zonedParts optimisations |
+| Gate | ✅ | 9614cac | D71 ICS cache; full gate re-run green |
 
 ## 3. What now exists (exact paths)
 The full inventory, with every path, is in the part handoffs §3. The summary below lists what the next milestones depend on.

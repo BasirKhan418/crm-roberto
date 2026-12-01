@@ -1,7 +1,7 @@
 # Handoff: M02 Custom Fields, Numbering, Workflows & Company Defaults (part 5)
 
 - Date: 2026-12-01   Branch: milestone/m02-fields-numbering-workflows   Tag: none (mid-milestone)
-- Last step commit: b364b75 M02/T5 (the part-5 handoff commit follows it)
+- Last step commit: 6d90122 M02/T5 (the part-5 handoff commit follows it)
 - Read part 4, part 3, part 2 and part 1 first (`handoffs/HANDOFF-M02-part4.md`, `-part3.md`, `-part2.md`, `-part1.md`). This file only adds F6 and T1–T5.
 
 ## 1. Status
@@ -12,12 +12,12 @@ The session stopped on purpose after T5 (context rule): it did F6 plus five test
 | Step | Status | Commit | Notes |
 |---|---|---|---|
 | B1–B8, F1–F5 | ✅ | see parts 1–4 | |
-| F6 | ✅ | e885afd | workflow builder, step control, Step column + filter, history route |
-| T1 | ✅ | 355d762 | unit; 100 % branch on lib/numbering/** and values.ts |
-| T2 | ✅ | de5c4da | integration: step filter, history, index usage |
-| T3 | ✅ | 8290c5d | API contracts: send preview GETs, nextSequence, history, step filter |
-| T4 | ✅ | c3739cc | security: query/body refs, mass assignment, filter injection |
-| T5 | ✅ | b364b75 | E2E (b) PDF field, (d) approval journey; (a)(c)(e) from F3–F5 |
+| F6 | ✅ | da8353a | workflow builder, step control, Step column + filter, history route |
+| T1 | ✅ | 0901c60 | unit; 100 % branch on lib/numbering/** and values.ts |
+| T2 | ✅ | 4e0619f | integration: step filter, history, index usage |
+| T3 | ✅ | cea0e62 | API contracts: send preview GETs, nextSequence, history, step filter |
+| T4 | ✅ | 9238aa7 | security: query/body refs, mass assignment, filter injection |
+| T5 | ✅ | 6d90122 | E2E (b) PDF field, (d) approval journey; (a)(c)(e) from F3–F5 |
 | T6, T7, Gate, Handoff | ⬜ | – | start at **T6** |
 
 ## 3. What now exists (F6–T5, exact paths)

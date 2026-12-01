@@ -1,7 +1,7 @@
 # Handoff: M03 Business Center — part 5 (F2, F3 done)
 
 - Date: 2026-12-01   Branch: milestone/m03-business-center   Tag: none (mid-milestone)
-- Last step commits: 8b226af M03/F2, b769dd6 M03/F3 (+ progress commits 7a50070, b73f713; this handoff commit follows)
+- Last step commits: f7f50b7 M03/F2, 9b4f92c M03/F3 (+ progress commits 6331561, 636798e; this handoff commit follows)
 - Earlier parts (read all four):
   - part 1 (`HANDOFF-M03-part1.md`): B1, decisions M03-D1…D11;
   - part 2 (`HANDOFF-M03-part2.md`): B2–B3, D12…D27;
@@ -22,9 +22,9 @@ Partial (part 5).
 | Step | Status | Commit | Notes |
 |---|---|---|---|
 | B1 … B7 | ✅ | see parts 1–4 | backend complete |
-| F1 | ✅ | e780ad8 | part 4 |
-| F2 | ✅ | 8b226af | projects list/board/detail; baseline root-cause fix |
-| F3 | ✅ | b769dd6 | tasks page, detail, supervision, project Tasks tab |
+| F1 | ✅ | 24d1340 | part 4 |
+| F2 | ✅ | f7f50b7 | projects list/board/detail; baseline root-cause fix |
+| F3 | ✅ | 9b4f92c | tasks page, detail, supervision, project Tasks tab |
 | F4 … T7 | ⬜ | | **next: F4** |
 
 ## 3. What now exists (exact paths)

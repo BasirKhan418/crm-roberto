@@ -1,7 +1,7 @@
 # Handoff: M01 Secure Multi-Company Foundation
 
 - Date: 2026-12-01   Branch: milestone/m01-tenant-foundation (from tag m00-done)   Tag: m01-done
-- Last step commit: 70f05ca M01/T5: progress (the handoff commit follows it)
+- Last step commit: eee0379 M01/T5: progress (the handoff commit follows it)
 - Part 1 (B1–B4, 2026-11-29): handoffs/HANDOFF-M01-part1.md. This file covers the whole milestone.
 
 ## 1. Status
@@ -17,19 +17,19 @@ Done, with one accepted exception that no longer reproduces (KI-002) and manual 
 ## 2. Steps
 | Step | Status | Commit | Notes |
 |---|---|---|---|
-| B1 | ✅ | b97e541 | money helpers, Counter |
-| B2 | ✅ | 8aebbaf | companyId on 17 legacy models + write path; KI-001 fixed |
-| B3 | ✅ | 0f9cc55 | backfill migration + rollback |
-| B4 | ✅ | caeaf0b | authorizeCompanyRoute extended; authorizeSelfRoute |
-| B5 | ✅ | 1ec2444 | read path by company, Counter numbering, findById 33→23 |
-| B6 | ✅ | 2ec73cb | storage keys, presigned-redirect downloads, upload limits, logo-key leak fixed |
-| B7 | ✅ | 724b200 | tenant-isolation matrix; suspended → 403 everywhere; 3 leaks fixed |
-| F1 | ✅ | f99c06c | key-screen spec with screenshots; no screen broke |
-| T1 | ✅ | b3af3e7 | unit tests for storage keys and limits |
-| T2 | ✅ | 75d0e11 | verified, no gaps |
-| T3 | ✅ | 5a1b215 | verified |
-| T4 | ✅ | 286a634 | e2e green twice on 3 browsers |
-| T5 | ✅ | 31ad59c | expectIndexUsed + index-usage tests; perf baseline M01 |
+| B1 | ✅ | a4054a2 | money helpers, Counter |
+| B2 | ✅ | 1ab46b2 | companyId on 17 legacy models + write path; KI-001 fixed |
+| B3 | ✅ | cefb6f2 | backfill migration + rollback |
+| B4 | ✅ | 93096dc | authorizeCompanyRoute extended; authorizeSelfRoute |
+| B5 | ✅ | 91cdf77 | read path by company, Counter numbering, findById 33→23 |
+| B6 | ✅ | fff882c | storage keys, presigned-redirect downloads, upload limits, logo-key leak fixed |
+| B7 | ✅ | 65fe2bc | tenant-isolation matrix; suspended → 403 everywhere; 3 leaks fixed |
+| F1 | ✅ | 8129d07 | key-screen spec with screenshots; no screen broke |
+| T1 | ✅ | ea72a8b | unit tests for storage keys and limits |
+| T2 | ✅ | 199e084 | verified, no gaps |
+| T3 | ✅ | c88d8a3 | verified |
+| T4 | ✅ | ac78bb7 | e2e green twice on 3 browsers |
+| T5 | ✅ | 1fd7970 | expectIndexUsed + index-usage tests; perf baseline M01 |
 | Gate | ✅ | – | see §4 |
 
 ## 3. What now exists (exact paths)

@@ -1,7 +1,7 @@
 # Handoff: M01 Secure Multi-Company Foundation (part 1)
 
 - Date: 2026-11-29   Branch: milestone/m01-tenant-foundation (created from tag m00-done)   Tag: none (mid-milestone)
-- Last step commit: caeaf0b M01/B4: shared authorizer with company context, feature gate, single company load; authorizeSelfRoute
+- Last step commit: 93096dc M01/B4: shared authorizer with company context, feature gate, single company load; authorizeSelfRoute
 
 ## 1. Status
 Partial (part 1). B1–B4 are done, committed and green. B5, B6, B7, F1 and T1–T5, then the gate and the handoff, remain.
@@ -10,10 +10,10 @@ The handoff happened at a clean step boundary before B5. B5 touches about 60 fil
 ## 2. Steps
 | Step | Status | Commit | Notes |
 |---|---|---|---|
-| B1 | ✅ | b97e541 | lib/money.ts, Counter model + repository |
-| B2 | ✅ | 8aebbaf | companyId on 17 legacy models + indexes; write path; KI-001 fixed |
-| B3 | ✅ | 0f9cc55 | backfill migration + rollback |
-| B4 | ✅ | caeaf0b | authorizeCompanyRoute extended; authorizeSelfRoute added |
+| B1 | ✅ | a4054a2 | lib/money.ts, Counter model + repository |
+| B2 | ✅ | 1ab46b2 | companyId on 17 legacy models + indexes; write path; KI-001 fixed |
+| B3 | ✅ | cefb6f2 | backfill migration + rollback |
+| B4 | ✅ | 93096dc | authorizeCompanyRoute extended; authorizeSelfRoute added |
 | B5 | ⬜ | | **next** |
 | B6, B7, F1, T1–T5 | ⬜ | | |
 
