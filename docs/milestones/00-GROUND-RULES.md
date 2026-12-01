@@ -34,7 +34,7 @@ Every agent reads this file before every milestone. It describes **how this code
 - **Every new company API route must start with the shared authorizer** (created in M01): `authorizeCompanyRoute({ moduleKey, action, feature? })` in `lib/company-route-access.ts`. It does auth → company active → module entitlement → role-matrix permission, and returns `{ user, companyId, ... }`.
   - Never read `companyId` from the request body, query or params. **Always** use `auth.companyId` from the session.
   - Never trust client-sent `createdBy`, `companyId`, `status` transitions, totals or prices computed on the client; recompute on the server.
-- **Self routes** (the user's own data that every role may access, e.g. `/api/push/*` subscriptions, `/api/me/*` preferences, own absence requests): use `authorizeSelfRoute()` (added in M05, same file). It does auth, an active-company check and returns `{ user, companyId }` without a module permission. Route class `company-self` in the security suite.
+- **Self routes** (the user's own data that every role may access, e.g. `/api/push/*` subscriptions, `/api/me/*` preferences, own absence requests): use `authorizeSelfRoute()` (added in M01, same file). It does auth, an active-company check and returns `{ user, companyId, companyObjectId, company, tenant }` without a module permission. Route class `company-self` in the security suite.
 - **Billing while suspended** (M11): `authorizeCompanyRoute({ …, allowBillingWhenSuspended: true })` is used **only** by `/api/billing/*`, so a suspended company can still pay and reactivate. Nothing else may pass that option.
 
 ### Route handler template (copy this shape)
@@ -83,6 +83,8 @@ Response conventions (keep consistent with existing routes):
 8. Aggregations: the **first** `$match` stage contains `companyId`.
 9. Public/tokenized endpoints (signing, share links, external chat, customer completion signature) resolve the company **from the token record**, never from the request.
 10. Super Admin routes may cross companies, but only under `app/api/admin/*` with the admin session.
+
+Legacy-model queries use `scopedFilter(auth.tenant, ownerField, extra)` / `companyScopeFilter()` from `lib/tenant.ts` (both authorizers return `tenant`; public-token and cron flows use `loadTenantScope(companyId)` from `lib/company-scope.ts`). Private files: keys from `buildCompanyStorageKey()` (`lib/storage/keys.ts`), limits in `lib/storage/limits.ts`, downloads through `authorizeFileDownload()` (`lib/storage/authorize-file.ts`, 302 to a ≤300 s presigned URL). Every new `[param]` in a company route must be added to `tests/security/id-params.ts` or the tenant-isolation suite fails.
 
 After M01, legacy models (Client, Quote, Invoice, Supplier, Note, CatalogueItem, Payment, ReminderLog/Settings, CompanyProfile, StripeConnect, QuoteSequence, Interaction, ClientAttachment) also carry `companyId` and must follow the same rules.
 

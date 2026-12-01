@@ -23,7 +23,7 @@
 - `proxy.ts` gates pages with `protectedRoutePrefixes` (currently `/dashboard, /clients, /suppliers, /notes, /follow-up-tracking, /profile, /products, /quotes, /invoices, /expenses, /tickets, /catalogue, /settings`) and `publicRoutes`. Every page added in M02–M09 must be in the right list. M10 verifies this.
 - Super Admin: `app/admin/companies/[id]/page.tsx`, `app/api/admin/companies/[id]/route.ts`, `db/repository/super-admin.ts` (`getCompanyDetail`, `updateCompanyStatus`, `updateCompanyFeatureFlags`, audit and connection logs).
 - `.env.example` lacks the env vars added in M00–M09 (check: `EMAIL_TRANSPORT`, `STORAGE_DRIVER`, `AI_MOCK`, `ENABLE_TEST_ROUTES`, `LEGACY_SCOPE_FALLBACK`, `OPENAI_API_KEY`, tender model env, `VAPID_PUBLIC_KEY`/`VAPID_PRIVATE_KEY`/`VAPID_SUBJECT`, SMS provider keys if any). `AWS_REGION` example still says `ap-south-1`; production must be `eu-west-3`.
-- M01 left: `companyId` `required: false` on legacy models, `LEGACY_SCOPE_FALLBACK` defaulting to `"true"`, and the old indexes `unique_user_invoice_number` / `unique_user_quote_number` still present.
+- M01 left: `companyId` `required: false` on legacy models, `LEGACY_SCOPE_FALLBACK` defaulting to `"true"`, and the old indexes `unique_user_invoice_number` / `unique_user_quote_number` still present. M01/B6 also requires the production S3 bucket policy to allow public read on `companies/*/logos/*` and `companies/*/catalogue/*` only (everything else under `companies/` private): verify it in pre-flight.
 
 ## 3. Read before coding
 
@@ -61,7 +61,7 @@ Implement M10/B2 following 00-GROUND-RULES.md §9.
    c. Apply: drop indexes unique_user_invoice_number and unique_user_quote_number (record their full key/options in the report for rollback); create non-partial unique { companyId:1, invoiceNumber:1 } and { companyId:1, quoteNumber:1 } (name them unique_company_invoice_number_v2 / unique_company_quote_number_v2), then drop the partial ones.
    d. Rollback: recreate exactly the dropped indexes from the report and drop the _v2 ones.
 2. In all legacy models set companyId required: true.
-3. Change companyScopeFilter (lib/tenant.ts) so the fallback branch only activates when LEGACY_SCOPE_FALLBACK === "true" (explicit opt-in). Update .env.example to LEGACY_SCOPE_FALLBACK="false" with a comment explaining it is a rollback lever only.
+3. companyScopeFilter (lib/tenant.ts) already activates the fallback branch only when LEGACY_SCOPE_FALLBACK === "true" (as built in M01; verify, no change needed). Update .env.example to LEGACY_SCOPE_FALLBACK="false" with a comment explaining it is a rollback lever only.
 4. Add npm script "migrate:finalize-company-scope".
 Integration test tests/integration/migrations/finalize-company-scope.test.ts: (a) refuses when a null companyId exists, (b) refuses on duplicate numbers, (c) applies: old indexes gone, new unique indexes reject a duplicate insert, (d) idempotent second run, (e) rollback restores the original index set exactly (compare listIndexes output).
 Also re-run tests/integration/tenant-read-path.test.ts with fallback off. It must pass.
