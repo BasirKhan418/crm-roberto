@@ -33,3 +33,31 @@ test.describe("customFields feature off", () => {
     });
   }
 });
+
+const WORKFLOW_CALLS: Array<[method: "GET" | "POST" | "PATCH", url: string]> = [
+  ["GET", "/api/workflows?entity=quote"],
+  ["POST", "/api/workflows"],
+  ["GET", `/api/workflows/${beta.workflows.quote}`],
+  ["PATCH", `/api/workflows/${beta.workflows.quote}`],
+  ["POST", `/api/workflows/${beta.workflows.supplier}/activate`],
+  ["POST", `/api/workflows/${beta.workflows.supplier}/deactivate`],
+  ["POST", "/api/workflows/transition"],
+];
+
+test.describe("workflows feature off", () => {
+  test.beforeAll(async ({ request }) => {
+    await setFeatureFlags(request, beta, { workflows: false });
+  });
+  test.afterAll(async ({ request }) => {
+    await setFeatureFlags(request, beta, { workflows: true });
+  });
+
+  for (const [method, url] of WORKFLOW_CALLS) {
+    test(`${method} ${url} → 403 Feature disabled`, async ({ request }) => {
+      const body = url.endsWith("/transition") ? { entity: "quote", recordId: beta.quotes.draft, to: "approved", comment: "x" } : {};
+      const response = await send(request, method, url, as(beta), body);
+      expect(response.status()).toBe(403);
+      expect((await response.json()).message).toBe("Feature disabled");
+    });
+  }
+});

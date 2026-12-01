@@ -104,6 +104,7 @@ const ID_BODIES: Record<string, Record<string, unknown>> = {
   "PATCH /api/quotes/[id]/status": { to: "sent" },
   "PATCH /api/suppliers/[id]": { fullName: "Cross-company rename" },
   "PATCH /api/tickets/[id]/status": { status: "resolved" },
+  "PATCH /api/workflows/[id]": { name: { en: "Cross-company rename", fr: "Renommage croisé" } },
   "POST /api/tickets/[id]/messages": { body: "Cross-company reply" },
   "POST /api/expenses/[id]/actions": { action: "archive" },
   "POST /api/expenses/[id]/attachments": {

@@ -30,6 +30,7 @@ import Supplier from "@/db/models/Supplier";
 import Ticket from "@/db/models/Ticket";
 import TicketAttachment from "@/db/models/TicketAttachment";
 import User from "@/db/models/User";
+import WorkflowDefinition from "@/db/models/WorkflowDefinition";
 import { computeQuoteLine, computeQuoteTotalsFromComputedLines, type QuoteLineComputationInput } from "@/lib/quote-calculations";
 
 export type ObjectIdLike = mongoose.Types.ObjectId | string;
@@ -634,3 +635,70 @@ export async function makeCustomFieldDefinition(params: {
     updatedBy: null,
   });
 }
+
+type WorkflowStepSeed = { key: string; label: { en: string; fr: string }; color?: string; order: number; isInitial?: boolean; isFinal?: boolean };
+type WorkflowTransitionSeed = { from: string; to: string; allowedRoles?: string[]; requireComment?: boolean };
+type WorkflowAutomationSeed = {
+  trigger: { onEnterStep: string };
+  action: {
+    type: "notify_users" | "notify_roles" | "create_task";
+    userIds?: ObjectIdLike[];
+    roles?: string[];
+    taskTitle?: { en: string | null; fr: string | null };
+    taskAssigneeId?: ObjectIdLike | null;
+    taskDueInDays?: number | null;
+  };
+  isActive?: boolean;
+};
+
+/** M02/B7: a workflow definition (default: To approve → Approved → Sent on quotes, active). */
+export async function makeWorkflowDefinition(params: {
+  companyId: ObjectIdLike;
+  createdBy: ObjectIdLike;
+  entity?: "client" | "supplier" | "quote" | "invoice" | "project" | "task";
+  name?: { en: string; fr: string };
+  isActive?: boolean;
+  steps?: WorkflowStepSeed[];
+  transitions?: WorkflowTransitionSeed[];
+  automations?: WorkflowAutomationSeed[];
+  _id?: ObjectIdLike;
+}) {
+  return persist(WorkflowDefinition, {
+    _id: params._id ? toObjectId(params._id) : new mongoose.Types.ObjectId(),
+    companyId: toObjectId(params.companyId),
+    entity: params.entity ?? "quote",
+    name: params.name ?? { en: "Quote approval", fr: "Validation des devis" },
+    isActive: params.isActive ?? true,
+    steps: (params.steps ?? QUOTE_APPROVAL_STEPS).map((step) => ({ color: "gray", isInitial: false, isFinal: false, ...step })),
+    transitions: (params.transitions ?? QUOTE_APPROVAL_TRANSITIONS).map((transition) => ({
+      allowedRoles: [],
+      requireComment: false,
+      ...transition,
+    })),
+    automations: (params.automations ?? []).map((automation) => ({
+      isActive: automation.isActive ?? true,
+      trigger: automation.trigger,
+      action: {
+        type: automation.action.type,
+        userIds: (automation.action.userIds ?? []).map((id) => toObjectId(id)),
+        roles: automation.action.roles ?? [],
+        taskTitle: automation.action.taskTitle ?? { en: null, fr: null },
+        taskAssigneeId: automation.action.taskAssigneeId ? toObjectId(automation.action.taskAssigneeId) : null,
+        taskDueInDays: automation.action.taskDueInDays ?? null,
+      },
+    })),
+    createdBy: toObjectId(params.createdBy),
+    updatedBy: null,
+  });
+}
+
+export const QUOTE_APPROVAL_STEPS: WorkflowStepSeed[] = [
+  { key: "to_approve", label: { en: "To approve", fr: "À valider" }, color: "amber", order: 0, isInitial: true },
+  { key: "approved", label: { en: "Approved", fr: "Validé" }, color: "blue", order: 1 },
+  { key: "sent", label: { en: "Sent", fr: "Envoyé" }, color: "green", order: 2, isFinal: true },
+];
+
+export const QUOTE_APPROVAL_TRANSITIONS: WorkflowTransitionSeed[] = [
+  { from: "to_approve", to: "approved", allowedRoles: ["administrator", "manager"], requireComment: true },
+  { from: "approved", to: "sent" },
+];

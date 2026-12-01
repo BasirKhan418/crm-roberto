@@ -59,6 +59,9 @@ export const ID_PARAMS: Record<string, Record<string, Picker>> = {
   "/api/tickets/[id]/read": { id: (c) => c.tickets[0] },
   "/api/tickets/[id]/status": { id: (c) => c.tickets[0] },
   "/api/tickets/attachments/[attachmentId]/file": { attachmentId: (c) => c.attachments.ticket },
+  "/api/workflows/[id]": { id: (c) => c.workflows.quote },
+  "/api/workflows/[id]/activate": { id: (c) => c.workflows.supplier },
+  "/api/workflows/[id]/deactivate": { id: (c) => c.workflows.supplier },
 };
 
 /** Param names in a URL template, e.g. "/api/clients/[id]/notes" → ["id"]. */

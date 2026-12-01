@@ -2,6 +2,7 @@ import mongoose from 'mongoose';
 
 import ConnectDb from '@/db/connectDb';
 import { resolveRecordCompanyId } from '@/db/repository/company-owner';
+import { applyInitialWorkflowStep } from '@/db/repository/workflow';
 import Note from '@/db/models/Note';
 import Supplier from '@/db/models/Supplier';
 import type { CreateSupplierDTO, UpdateSupplierDTO } from '@/validators/supplier.schema';
@@ -63,11 +64,16 @@ export const createSupplier = async (
 ): Promise<SupplierRecord> => {
   await ConnectDb();
 
-  const created = await Supplier.create({
-    ...payload,
-    user: userId,
-    companyId: await resolveRecordCompanyId({ companyId, userId }),
-  });
+  const recordCompanyId = await resolveRecordCompanyId({ companyId, userId });
+  // M02/B7: a new supplier enters the initial step of the company's active supplier workflow (if any).
+  const created = await Supplier.create(
+    await applyInitialWorkflowStep({
+      companyId: recordCompanyId,
+      entity: 'supplier',
+      userId,
+      payload: { ...payload, user: userId, companyId: recordCompanyId },
+    })
+  );
 
   return created.toObject() as SupplierRecord;
 };

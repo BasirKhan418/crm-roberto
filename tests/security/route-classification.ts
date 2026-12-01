@@ -187,6 +187,11 @@ export const ROUTE_CLASSIFICATION: Record<string, RouteClass> = {
   "/api/custom-fields/[id]/archive": "company",
   "/api/custom-fields/[id]/restore": "company",
   "/api/custom-fields/reorder": "company",
+  "/api/workflows": "company",
+  "/api/workflows/[id]": "company",
+  "/api/workflows/[id]/activate": "company",
+  "/api/workflows/[id]/deactivate": "company",
+  "/api/workflows/transition": "company",
   // M02/B5–B7: company settings and workflows
   "/api/settings/numbering": "company",
   "/api/settings/company-defaults": "company",

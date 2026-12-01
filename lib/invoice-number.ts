@@ -4,6 +4,7 @@ import Invoice from '@/db/models/Invoice';
 import { resolveRecordCompanyId } from '@/db/repository/company-owner';
 import { getNumberingConfig, previewNextNumber } from '@/db/repository/company-settings';
 import { ensureSequenceAtLeast, nextSequence } from '@/db/repository/counter';
+import { initialWorkflowFields } from '@/db/repository/workflow';
 import { loadTenantScope } from '@/lib/company-scope';
 import { counterKey, renderNumber } from '@/lib/numbering/pattern';
 import { scopedFilter, TenantContextError } from '@/lib/tenant';
@@ -131,12 +132,15 @@ export async function createInvoiceWithUniqueNumber(params: {
   const now = new Date();
   const renderDate = now.getFullYear() === params.year ? now : new Date(params.year, 0, 1);
   const maxAttempts = 3;
+  // M02/B7: a new invoice enters the initial step of the company's active invoice workflow (if any).
+  const workflowFields = await initialWorkflowFields({ companyId, entity: 'invoice', userId: params.userId });
 
   for (let attempt = 0; attempt < maxAttempts; attempt += 1) {
     const sequence = await nextSequence({ companyId, key });
     const invoiceNumber = renderNumber(config.pattern, { date: renderDate, seq: sequence, year: params.year });
     const payload = {
       ...params.payloadFactory(invoiceNumber),
+      ...workflowFields,
       companyId,
       invoiceNumber,
       invoiceNumberYear: params.year,

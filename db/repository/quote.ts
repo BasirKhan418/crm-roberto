@@ -5,6 +5,7 @@ import QuoteSequence from '../models/QuoteSequence';
 import { resolveCompanyMemberUserIds, resolveCompanyOwnerUserId, resolveRecordCompanyId } from '@/db/repository/company-owner';
 import { getNumberingConfig, previewNextNumber } from '@/db/repository/company-settings';
 import { ensureSequenceAtLeast, nextSequence } from '@/db/repository/counter';
+import { initialWorkflowFields } from '@/db/repository/workflow';
 import { NumberingConflictError } from '@/lib/invoice-number';
 import { counterKey, renderNumber } from '@/lib/numbering/pattern';
 import { loadTenantScope } from '@/lib/company-scope';
@@ -432,12 +433,16 @@ async function createQuoteWithNextNumber(params: {
   const config = await getNumberingConfig(params.companyId, 'quote');
   const key = counterKey('quote', config.pattern, config.resetPolicy, year);
 
+  // M02/B7: a new quote enters the initial step of the company's active quote workflow (if any).
+  const workflowFields = await initialWorkflowFields({ companyId: params.companyId, entity: 'quote', userId: params.userId });
+
   for (let attempt = 0; attempt < 2; attempt += 1) {
     const sequence = await nextSequence({ companyId: params.companyId, key });
     const quoteNumber = renderNumber(config.pattern, { date: new Date(), seq: sequence, year });
     try {
       const created = await Quote.create({
         ...params.build(quoteNumber),
+        ...workflowFields,
         quoteNumber,
         quoteNumberYear: year,
         quoteNumberSequence: sequence,

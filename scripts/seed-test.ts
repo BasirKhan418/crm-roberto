@@ -37,6 +37,7 @@ import {
   makeTicket,
   makeTicketAttachment,
   makeUser,
+  makeWorkflowDefinition,
   ONBOARDING_GUIDE_PAGE_KEYS,
   SEED_ROLES,
   seedObjectId,
@@ -74,6 +75,11 @@ export type SeedCompany = {
   records: { note: string; interaction: string; activity: string; notification: string };
   /** M02/B2: client custom field definitions (text site_code, list segment, amount_unit surface m²). Empty for Gamma. */
   customFields: { siteCode: string; segment: string; surface: string };
+  /**
+   * M02/B7: active workflows. quote: To approve → Approved → Sent (approval: administrator/manager,
+   * comment required); supplier: To check → Validated (validation: administrator/manager). Empty for Gamma.
+   */
+  workflows: { quote: string; supplier: string };
 };
 export type SeedIds = {
   password: string;
@@ -182,6 +188,7 @@ async function seedCompany(def: (typeof COMPANY_DEFS)[number]): Promise<SeedComp
     attachments: { expense: "", ticket: "", client: "" },
     records: { note: "", interaction: "", activity: "", notification: "" },
     customFields: { siteCode: "", segment: "", surface: "" },
+    workflows: { quote: "", supplier: "" },
   };
 
   if (!def.full) {
@@ -357,6 +364,27 @@ async function seedCompany(def: (typeof COMPANY_DEFS)[number]): Promise<SeedComp
     order: 2,
   });
   result.customFields = { siteCode: String(siteCode._id), segment: String(segment._id), surface: String(surface._id) };
+
+  // M02/B7: active workflows (the default factory workflow is the quote approval one).
+  const quoteWorkflow = await makeWorkflowDefinition({
+    _id: seedObjectId(`workflow:${def.key}:quote`),
+    companyId,
+    createdBy: ownerId,
+    entity: "quote",
+  });
+  const supplierWorkflow = await makeWorkflowDefinition({
+    _id: seedObjectId(`workflow:${def.key}:supplier`),
+    companyId,
+    createdBy: ownerId,
+    entity: "supplier",
+    name: { en: "Supplier check", fr: "Contrôle fournisseur" },
+    steps: [
+      { key: "to_check", label: { en: "To check", fr: "À contrôler" }, color: "amber", order: 0, isInitial: true },
+      { key: "validated", label: { en: "Validated", fr: "Validé" }, color: "green", order: 1, isFinal: true },
+    ],
+    transitions: [{ from: "to_check", to: "validated", allowedRoles: ["administrator", "manager"] }],
+  });
+  result.workflows = { quote: String(quoteWorkflow._id), supplier: String(supplierWorkflow._id) };
 
   return result;
 }

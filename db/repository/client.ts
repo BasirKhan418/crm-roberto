@@ -2,6 +2,7 @@ import mongoose from 'mongoose';
 
 import ConnectDb from '@/db/connectDb';
 import { resolveRecordCompanyId } from '@/db/repository/company-owner';
+import { applyInitialWorkflowStep } from '@/db/repository/workflow';
 import Client from '@/db/models/Client';
 import Invoice from '@/db/models/Invoice';
 import Note from '@/db/models/Note';
@@ -147,11 +148,16 @@ export const createClient = async (
 
   const normalizedPayload = normalizeClientPayload(payload, 'create');
 
-  const created = await Client.create({
-    ...normalizedPayload,
-    user: userId,
-    companyId: await resolveRecordCompanyId({ companyId, userId }),
-  });
+  const recordCompanyId = await resolveRecordCompanyId({ companyId, userId });
+  // M02/B7: a new client enters the initial step of the company's active client workflow (if any).
+  const created = await Client.create(
+    await applyInitialWorkflowStep({
+      companyId: recordCompanyId,
+      entity: 'client',
+      userId,
+      payload: { ...normalizedPayload, user: userId, companyId: recordCompanyId },
+    })
+  );
 
   return created.toObject() as ClientRecord;
 };

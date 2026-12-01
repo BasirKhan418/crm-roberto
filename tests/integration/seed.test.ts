@@ -17,6 +17,7 @@ import Supplier from "@/db/models/Supplier";
 import Ticket from "@/db/models/Ticket";
 import TicketAttachment from "@/db/models/TicketAttachment";
 import User from "@/db/models/User";
+import WorkflowDefinition from "@/db/models/WorkflowDefinition";
 import { assertSafeSeedUri, runSeed, type SeedIds } from "@/scripts/seed-test";
 import { SEED_ROLES } from "@/tests/setup/factories";
 import { clearDb, startMongo, stopMongo } from "@/tests/setup/mongo";
@@ -148,6 +149,26 @@ describe("scripts/seed-test.ts", () => {
     }
     expect(first.companies.gamma.customFields).toEqual({ siteCode: "", segment: "", surface: "" });
     expect(await CustomFieldDefinition.countDocuments({})).toBe(6);
+  });
+
+  it("seeds one active quote and supplier workflow per full company (M02/B7)", async () => {
+    for (const company of [first.companies.alpha, first.companies.beta]) {
+      const quote = await WorkflowDefinition.findOne({ _id: company.workflows.quote, companyId: company.id }).lean();
+      expect(quote?.entity).toBe("quote");
+      expect(quote?.isActive).toBe(true);
+      expect(quote?.steps.map((step) => step.key)).toEqual(["to_approve", "approved", "sent"]);
+      expect(quote?.steps.find((step) => step.isInitial)?.key).toBe("to_approve");
+      const approve = quote?.transitions.find((transition) => transition.from === "to_approve" && transition.to === "approved");
+      expect(approve?.allowedRoles).toEqual(["administrator", "manager"]);
+      expect(approve?.requireComment).toBe(true);
+
+      const supplier = await WorkflowDefinition.findOne({ _id: company.workflows.supplier, companyId: company.id }).lean();
+      expect(supplier?.entity).toBe("supplier");
+      expect(supplier?.isActive).toBe(true);
+      expect(supplier?.steps.map((step) => step.key)).toEqual(["to_check", "validated"]);
+    }
+    expect(first.companies.gamma.workflows).toEqual({ quote: "", supplier: "" });
+    expect(await WorkflowDefinition.countDocuments({})).toBe(4);
   });
 
   it("refuses non-local databases", () => {
