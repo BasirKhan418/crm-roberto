@@ -1,3 +1,4 @@
+import { shouldUseSecureCookies } from "@/lib/auth-cookie";
 import { NextResponse,NextRequest } from "next/server";
 import { createConnectionLog } from "@/db/repository/connection-log";
 import { loginSchema } from "@/validators/auth.schema";
@@ -24,7 +25,7 @@ export async function POST(request: NextRequest) {
             const token = signAuthToken(result.user);
             cookieStore.set("token", token, {
                 httpOnly: true,
-                secure: process.env.NODE_ENV === 'production',
+                secure: await shouldUseSecureCookies(),
                 sameSite: "strict",
                 maxAge: 7 * 24 * 60 * 60,
                 path: "/",

@@ -1,3 +1,4 @@
+import { shouldUseSecureCookies } from "@/lib/auth-cookie";
 import { cookies } from "next/headers";
 import { NextRequest, NextResponse } from "next/server";
 
@@ -57,7 +58,7 @@ export async function POST(request: NextRequest) {
     cookieStore.delete("token");
     cookieStore.set("accountant-token", token, {
       httpOnly: true,
-      secure: process.env.NODE_ENV === "production",
+      secure: await shouldUseSecureCookies(),
       sameSite: "strict",
       maxAge: 7 * 24 * 60 * 60,
       path: "/",

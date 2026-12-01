@@ -1,3 +1,4 @@
+import { shouldUseSecureCookies } from "@/lib/auth-cookie";
 import { NextResponse,NextRequest } from "next/server";
 import { createCompanyProfileInputSchema, createCompanyProfileSchema, updateCompanyProfileSchema } from "@/validators/cprofile.schema";
 import { createCompanyProfile, getCompanyProfileByUserId, updateCompanyProfileByUserId } from "@/db/repository/cprofile";
@@ -80,7 +81,7 @@ export const POST = async (request: NextRequest) => {
         const cookieStore = await cookies();
         cookieStore.set("token", newToken, {
             httpOnly: true,
-            secure: process.env.NODE_ENV === "production",
+            secure: await shouldUseSecureCookies(),
             sameSite: "strict",
             maxAge: 7 * 24 * 60 * 60,
             path: "/",

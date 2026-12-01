@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 
 import { Bell, CheckCheck, FileText, Loader2Icon, RefreshCw } from 'lucide-react';
@@ -148,6 +148,7 @@ export function NotificationsBell() {
   const [open, setOpen] = useState(false);
   const [items, setItems] = useState<ActivityItem[]>([]);
   const [unreadCount, setUnreadCount] = useState(0);
+  const unreadDescriptionId = useId();
   const [loading, setLoading] = useState(false);
   const [updatingAll, setUpdatingAll] = useState(false);
   const [activeReadId, setActiveReadId] = useState<string | null>(null);
@@ -329,25 +330,37 @@ export function NotificationsBell() {
 
   return (
     <DropdownMenu open={open} onOpenChange={setOpen}>
-      <DropdownMenuTrigger asChild>
-        <Button
-          type="button"
-          variant="outline"
-          size="icon"
-          className="relative h-9 w-9 rounded-full border-slate-200 bg-white/80 text-slate-700 hover:bg-slate-100"
-          aria-label={t.title}
-        >
-          <Bell className="size-4" />
-          {unreadCount > 0 ? (
-            <CountBadge
-              count={unreadCount}
-              tone="red"
-              title={`${unreadCount} ${t.unread}`}
-              className="absolute -right-1 -top-1 px-1.5 shadow ring-2 ring-white"
-            />
-          ) : null}
-        </Button>
-      </DropdownMenuTrigger>
+      {/* The count badge is a decorative sibling drawn over the button (no text inside the button), and the count is
+          announced as the button's description: its accessible name stays "Notifications" and axe's
+          label-content-name-mismatch no longer fires with 2+ digit counts (first Linux CI run, M04/pre). */}
+      <span className="relative inline-flex">
+        {unreadCount > 0 ? (
+          <span id={unreadDescriptionId} className="sr-only">
+            {`${unreadCount} ${t.unread}`}
+          </span>
+        ) : null}
+        <DropdownMenuTrigger asChild>
+          <Button
+            type="button"
+            variant="outline"
+            size="icon"
+            className="relative h-9 w-9 rounded-full border-slate-200 bg-white/80 text-slate-700 hover:bg-slate-100"
+            aria-label={t.title}
+            aria-describedby={unreadCount > 0 ? unreadDescriptionId : undefined}
+          >
+            <Bell className="size-4" />
+          </Button>
+        </DropdownMenuTrigger>
+        {unreadCount > 0 ? (
+          <CountBadge
+            count={unreadCount}
+            tone="red"
+            title={`${unreadCount} ${t.unread}`}
+            decorative
+            className="pointer-events-none absolute -right-1 -top-1 px-1.5 shadow ring-2 ring-white"
+          />
+        ) : null}
+      </span>
 
       <DropdownMenuContent align="end" className="w-[calc(100vw-1rem)] max-w-104 rounded-2xl border border-slate-200 bg-white p-0 shadow-xl sm:w-104">
         <div className="flex items-center justify-between border-b border-slate-100 px-4 py-3">
