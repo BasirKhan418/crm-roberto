@@ -11,10 +11,12 @@ import { CalendarWorkspace } from '@/components/calendar/CalendarWorkspace';
 import CrmShell from '@/components/crm-shell';
 import { DocumentsWorkspace } from '@/components/documents/DocumentsWorkspace';
 import { ProjectDecisionsTab } from '@/components/projects/ProjectDecisionsTab';
+import { ProjectFinanceTab } from '@/components/projects/ProjectFinanceTab';
 import { ProjectForm } from '@/components/projects/ProjectForm';
 import { ProjectLinksTab, type LinkType } from '@/components/projects/ProjectLinksTab';
 import { ProjectOverviewTab } from '@/components/projects/ProjectOverviewTab';
 import { ProjectStatusBadge } from '@/components/projects/ProjectStatusBadge';
+import { ProjectTimeTab } from '@/components/projects/ProjectTimeTab';
 import { TaskDetailPanel } from '@/components/tasks/TaskDetailPanel';
 import { TaskWorkspace } from '@/components/tasks/TaskWorkspace';
 import { useLocale } from '@/components/providers/locale-provider';
@@ -79,8 +81,8 @@ export default function ProjectDetailPage() {
     calendar: access('calendar', 'view'),
     documents: access('documents', 'view'),
     decisions: true,
-    time: false,
-    finance: false,
+    time: true,
+    finance: canViewFinancials,
     links: true,
   };
   const tabs = PROJECT_TABS.filter((tab) => available[tab]);
@@ -239,6 +241,14 @@ export default function ProjectDetailPage() {
           <TabsContent value="decisions">
             <ProjectDecisionsTab projectId={project._id} canEdit={canEdit} canViewDocuments={available.documents} users={decisionUsers} />
           </TabsContent>
+          <TabsContent value="time">
+            <ProjectTimeTab projectId={project._id} canLog={canEdit} canManage={access('projects', 'manage')} users={decisionUsers} />
+          </TabsContent>
+          {available.finance ? (
+            <TabsContent value="finance">
+              <ProjectFinanceTab projectId={project._id} />
+            </TabsContent>
+          ) : null}
           <TabsContent value="links">
             <ProjectLinksTab project={project} summary={summary} canEdit={canEdit} linkableTypes={linkableTypes} onChanged={mutate} />
           </TabsContent>

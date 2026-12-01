@@ -178,6 +178,7 @@ export default function CataloguePage() {
       delete: 'Delete',
       noDescription: '—',
       addedDate: 'Date added',
+      marginPct: 'Margin',
       page: 'Page',
       of: 'of',
       total: 'total',
@@ -245,6 +246,7 @@ export default function CataloguePage() {
       delete: 'Supprimer',
       noDescription: '—',
       addedDate: "Date d'ajout",
+      marginPct: 'Marge',
       page: 'Page',
       of: 'sur',
       total: 'au total',
@@ -284,6 +286,10 @@ export default function CataloguePage() {
   const [quickSaving, setQuickSaving] = useState(false);
   const canViewCatalogue = hasModuleActionAccess({ role: user?.role, modulePermissions: user?.modulePermissions, moduleKey: 'catalogue', action: 'view' });
   const canManageCatalogue = hasModuleActionAccess({ role: user?.role, modulePermissions: user?.modulePermissions, moduleKey: 'catalogue', action: 'manage' });
+  // M03/F6 (M03-D42): the cost price is visible with catalogue:manage OR projectFinancials:view.
+  const canViewCatalogueCost =
+    canManageCatalogue ||
+    (user?.featureFlags?.businessCenter !== false && hasModuleActionAccess({ role: user?.role, modulePermissions: user?.modulePermissions, moduleKey: 'projectFinancials', action: 'view' }));
   const canExportCatalogue = hasModuleActionAccess({ role: user?.role, modulePermissions: user?.modulePermissions, moduleKey: 'catalogue', action: 'export' });
   const cfFilters = useCustomFieldFilters();
 
@@ -502,6 +508,7 @@ export default function CataloguePage() {
           name: `${item.name} (${t.duplicate})`,
           type: item.type,
           priceExcludingTax: item.priceExcludingTax,
+          ...(typeof item.costPriceExcludingTax === 'number' ? { costPriceExcludingTax: item.costPriceExcludingTax } : {}),
           vatRate: item.vatRate,
           currency: item.currency ?? 'EUR',
           description: item.description ?? null,
@@ -600,6 +607,7 @@ export default function CataloguePage() {
         attachmentMimeType: detail.attachmentMimeType ?? detail.fileMimeType ?? null,
         attachmentName: detail.attachmentName ?? detail.fileName ?? null,
         customFields: (detail.customFields ?? null) as CatalogueItemFormValue["customFields"],
+        costPriceExcludingTax: detail.costPriceExcludingTax,
       });
     } catch (error) {
       toast.error(resolveTranslatedError(locale, error, t.loadItemFailed));
@@ -908,6 +916,7 @@ export default function CataloguePage() {
                 delete: t.delete,
                 noDescription: t.noDescription,
                 addedDate: t.addedDate,
+                marginPct: t.marginPct,
               }}
             />
             </div>
@@ -946,6 +955,7 @@ export default function CataloguePage() {
         mode="add"
         onClose={() => setCreateOpen(false)}
         onSaved={refreshAfterMutation}
+        canViewCost={canViewCatalogueCost}
       />
 
       <CatalogueItemModal
@@ -954,6 +964,7 @@ export default function CataloguePage() {
         item={editItem}
         onClose={() => setEditItem(null)}
         onSaved={refreshAfterMutation}
+        canViewCost={canViewCatalogueCost}
       />
 
       <DeleteCatalogueDialog

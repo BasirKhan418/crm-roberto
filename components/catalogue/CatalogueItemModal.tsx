@@ -53,6 +53,9 @@ export interface CatalogueItemFormValue {
   attachmentMimeType?: string | null;
   attachmentName?: string | null;
   customFields?: CustomFieldValues | null;
+  /** M03/F6: cents excl. VAT; absent without catalogue:manage or projectFinancials:view (stripped by the API). */
+  costPriceExcludingTax?: number | null;
+  marginPct?: number | null;
 }
 
 interface CatalogueItemModalProps {
@@ -61,12 +64,15 @@ interface CatalogueItemModalProps {
   item?: CatalogueItemFormValue | null;
   onClose: () => void;
   onSaved: () => Promise<void> | void;
+  /** M03/F6: shows the cost price field (catalogue:manage or projectFinancials:view, M03-D42). */
+  canViewCost?: boolean;
 }
 
 interface FieldErrors {
   name?: string;
   type?: string;
   priceInput?: string;
+  costInput?: string;
   vatRate?: string;
   currency?: string;
   description?: string;
@@ -84,6 +90,7 @@ function issueToField(path: PropertyKey[]): keyof FieldErrors | null {
   if (first === 'vatRate') return 'vatRate';
   if (first === 'description') return 'description';
   if (first === 'priceExcludingTax') return 'priceInput';
+  if (first === 'costPriceExcludingTax') return 'costInput';
   if (first === 'currency') return 'currency';
   if (first === 'attachmentUrl' || first === 'attachmentKey' || first === 'attachmentMimeType' || first === 'attachmentName') {
     return 'attachment';
@@ -91,7 +98,7 @@ function issueToField(path: PropertyKey[]): keyof FieldErrors | null {
   return null;
 }
 
-export default function CatalogueItemModal({ open, mode, item, onClose, onSaved }: CatalogueItemModalProps) {
+export default function CatalogueItemModal({ open, mode, item, onClose, onSaved, canViewCost = false }: CatalogueItemModalProps) {
   const { locale } = useLocale();
   const t = {
     en: {
@@ -105,6 +112,8 @@ export default function CatalogueItemModal({ open, mode, item, onClose, onSaved 
       product: 'Product',
       service: 'Service',
       priceExcludingTax: 'Unit price HT',
+      costPrice: 'Cost price (excl. VAT)',
+      marginPreview: (pct: string) => `Margin: ${pct} %`,
       priceIncludingTax: 'Unit price TTC',
       vatRate: 'VAT rate',
       vatCustom: 'Custom VAT',
@@ -144,6 +153,8 @@ export default function CatalogueItemModal({ open, mode, item, onClose, onSaved 
       product: 'Produit',
       service: 'Service',
       priceExcludingTax: 'Prix Unitaire HT',
+      costPrice: 'Prix de revient (HT)',
+      marginPreview: (pct: string) => `Marge : ${pct} %`,
       priceIncludingTax: 'Prix Unitaire TTC',
       vatRate: 'Taux TVA',
       vatCustom: 'TVA personnalisée',
@@ -177,6 +188,7 @@ export default function CatalogueItemModal({ open, mode, item, onClose, onSaved 
   const [name, setName] = useState('');
   const [type, setType] = useState<CatalogueType | ''>('');
   const [priceInput, setPriceInput] = useState('');
+  const [costInput, setCostInput] = useState('');
   const [vatRate, setVatRate] = useState('17');
   const [vatMode, setVatMode] = useState<'preset' | 'custom'>('preset');
   const [currency, setCurrency] = useState<CatalogueCurrency>('EUR');
@@ -199,6 +211,13 @@ export default function CatalogueItemModal({ open, mode, item, onClose, onSaved 
     return Number.isFinite(parsed) && parsed >= 0 ? parsed : 0;
   }, [priceInput]);
 
+  // M03/F6: live margin preview, same formula as lib/financials/catalogue.ts catalogueMarginPct.
+  const costMarginPct = useMemo(() => {
+    const cost = Number(costInput);
+    if (!costInput.trim() || !Number.isFinite(cost) || cost < 0 || unitPriceExcludingTax <= 0) return null;
+    return ((unitPriceExcludingTax - cost) / unitPriceExcludingTax) * 100;
+  }, [costInput, unitPriceExcludingTax]);
+
   const unitPriceIncludingTax = useMemo(
     () => unitPriceExcludingTax * (1 + Number(vatRate || 0) / 100),
     [unitPriceExcludingTax, vatRate]
@@ -220,6 +239,7 @@ export default function CatalogueItemModal({ open, mode, item, onClose, onSaved 
       setName(item.name);
       setType(item.type);
       setPriceInput(centsToEuros(item.priceExcludingTax));
+      setCostInput(typeof item.costPriceExcludingTax === 'number' ? centsToEuros(item.costPriceExcludingTax) : '');
       setVatRate(String(item.vatRate));
       setVatMode(VAT_PRESET_OPTIONS.includes(item.vatRate as (typeof VAT_PRESET_OPTIONS)[number]) ? 'preset' : 'custom');
       setCurrency(item.currency ?? 'EUR');
@@ -233,6 +253,7 @@ export default function CatalogueItemModal({ open, mode, item, onClose, onSaved 
       setName('');
       setType('');
       setPriceInput('');
+      setCostInput('');
       setVatRate('17');
       setVatMode('preset');
       setCurrency('EUR');
@@ -398,6 +419,8 @@ export default function CatalogueItemModal({ open, mode, item, onClose, onSaved 
       name,
       type,
       priceExcludingTax: eurosToCents(priceInput),
+      // M03/F6: empty clears the cost (null); the key is omitted when the user cannot see it.
+      ...(canViewCost ? { costPriceExcludingTax: costInput.trim() ? eurosToCents(costInput) : null } : {}),
       vatRate: Number(vatRate),
       currency,
       attachmentUrl,
@@ -447,6 +470,7 @@ export default function CatalogueItemModal({ open, mode, item, onClose, onSaved 
           ...prev,
           name: apiFieldErrors.name?.[0] ?? prev.name,
           priceInput: apiFieldErrors.priceExcludingTax?.[0] ?? prev.priceInput,
+          costInput: apiFieldErrors.costPriceExcludingTax?.[0] ?? prev.costInput,
           vatRate: apiFieldErrors.vatRate?.[0] ?? prev.vatRate,
           currency: apiFieldErrors.currency?.[0] ?? prev.currency,
           type: apiFieldErrors.type?.[0] ?? prev.type,
@@ -613,6 +637,35 @@ export default function CatalogueItemModal({ open, mode, item, onClose, onSaved 
               {errors.currency ? <p className="text-xs text-destructive">{resolveTranslatedText(locale, errors.currency)}</p> : null}
             </div>
           </div>
+
+          {canViewCost ? (
+            <div className="grid grid-cols-2 gap-2.5 sm:gap-3">
+              <div className="min-w-0 space-y-1.5">
+                <Label htmlFor="catalogue-cost-price" className="text-xs">{t.costPrice}</Label>
+                <div className="relative">
+                  <span className="pointer-events-none absolute top-1/2 left-2.5 -translate-y-1/2 text-xs text-muted-foreground">€</span>
+                  <Input
+                    id="catalogue-cost-price"
+                    type="number"
+                    min={0}
+                    step="0.01"
+                    inputMode="decimal"
+                    className="no-number-spinner pl-6.5 text-sm md:text-sm"
+                    value={costInput}
+                    onChange={(e) => setCostInput(e.target.value)}
+                    aria-invalid={Boolean(errors.costInput)}
+                    data-testid="catalogue-cost-price"
+                  />
+                </div>
+                {errors.costInput ? <p className="text-xs text-destructive">{resolveTranslatedText(locale, errors.costInput)}</p> : null}
+              </div>
+              {costMarginPct !== null ? (
+                <p className="self-end pb-1.5 text-xs text-muted-foreground" data-testid="catalogue-margin-preview">
+                  {t.marginPreview(costMarginPct.toFixed(1))}
+                </p>
+              ) : null}
+            </div>
+          ) : null}
 
           <div className="space-y-2">
             <Label className="text-xs">{t.attachment}</Label>

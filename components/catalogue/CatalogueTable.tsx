@@ -24,6 +24,9 @@ export interface CatalogueItem {
   attachmentName?: string | null;
   createdAt: string;
   customFields?: Record<string, unknown> | null;
+  /** M03/F6: margin % on the sale price, sent only to users who may see the cost (M03-D42). */
+  marginPct?: number | null;
+  costPriceExcludingTax?: number | null;
 }
 
 export type CatalogueSortBy = 'name' | 'priceExcludingTax' | 'createdAt';
@@ -58,6 +61,8 @@ interface CatalogueTableProps {
     delete: string;
     noDescription: string;
     addedDate: string;
+    /** M03/F6: header of the margin column (shown when the API sends margins). */
+    marginPct?: string;
   };
 }
 
@@ -137,6 +142,9 @@ export default function CatalogueTable({
   labels,
 }: CatalogueTableProps) {
   const isVisible = (column: CatalogueTableColumnKey) => visibleColumns?.[column] !== false;
+  // M03/F6: margin column only when at least one item has both prices (marginPct is stripped otherwise).
+  const showMargin = items.some((item) => typeof item.marginPct === 'number');
+  const marginText = (item: CatalogueItem) => (typeof item.marginPct === 'number' ? `${item.marginPct.toFixed(1)}%` : '–');
   const cfColumns = useCustomFieldColumns<CatalogueItem>('catalogue');
 
   function renderActions(item: CatalogueItem, align: 'start' | 'end' = 'end') {
@@ -233,6 +241,12 @@ export default function CatalogueTable({
                       <p className="font-medium"><PriceDisplay cents={item.priceIncludingTax ?? Math.round(item.priceExcludingTax * (1 + item.vatRate / 100))} /></p>
                     </div>
                   ) : null}
+                  {showMargin ? (
+                    <div>
+                      <p className="mb-0.5 text-muted-foreground">{labels.marginPct ?? '%'}</p>
+                      <p className="font-medium">{marginText(item)}</p>
+                    </div>
+                  ) : null}
                   {isVisible('vatRate') ? (
                     <div>
                       <p className="mb-0.5 text-muted-foreground">{labels.vatRate}</p>
@@ -281,6 +295,7 @@ export default function CatalogueTable({
               ) : null}
               {isVisible('priceIncludingTax') ? <TableHead style={{ width: '14%' }}>{labels.priceIncludingTax}</TableHead> : null}
               {isVisible('vatRate') ? <TableHead style={{ width: '8%' }}>{labels.vatRate}</TableHead> : null}
+              {showMargin ? <TableHead style={{ width: '8%' }}>{labels.marginPct ?? '%'}</TableHead> : null}
               {isVisible('addedDate') ? (
                 <TableHead style={{ width: '12%' }}>
                   <SortHeaderButton label={labels.addedDate} column="createdAt" sortBy={sortBy} sortOrder={sortOrder} onSort={onSort} />
@@ -340,6 +355,7 @@ export default function CatalogueTable({
                       </TableCell>
                     ) : null}
                     {isVisible('vatRate') ? <TableCell>{item.vatRate}%</TableCell> : null}
+                    {showMargin ? <TableCell data-testid={`catalogue-margin-${item._id}`}>{marginText(item)}</TableCell> : null}
                     {isVisible('addedDate') ? <TableCell>{new Date(item.createdAt).toLocaleDateString()}</TableCell> : null}
                     {isVisible('description') ? (
                       <TableCell className="truncate" title={item.description ?? labels.noDescription}>{truncate(item.description, 60) || labels.noDescription}</TableCell>

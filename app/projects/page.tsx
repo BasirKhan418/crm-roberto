@@ -4,7 +4,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useEffect, useMemo, useState } from 'react';
 
-import { Columns3Icon, FilterIcon, PlusIcon, RotateCcwIcon, SearchIcon, TableIcon } from 'lucide-react';
+import { Columns3Icon, FilterIcon, PlusIcon, RotateCcwIcon, SearchIcon, TableIcon, TrendingUpIcon } from 'lucide-react';
 import { toast } from 'sonner';
 
 import { MoneyOrHidden } from '@/components/business/MoneyOrHidden';
@@ -269,12 +269,22 @@ export default function ProjectsPage() {
           <h1 className="font-heading text-2xl font-bold tracking-tight">{translate(locale, 'projects.entityNamePlural')}</h1>
           <p className="mt-0.5 text-sm text-muted-foreground">{t('subtitle')}</p>
         </div>
-        {canCreate ? (
-          <Button className="h-10" data-testid="project-create" onClick={() => setFormOpen(true)}>
-            <PlusIcon aria-hidden />
-            {t('newProject')}
-          </Button>
-        ) : null}
+        <div className="flex flex-wrap gap-2">
+          {canViewFinancials ? (
+            <Button asChild variant="outline" className="h-10">
+              <Link href="/profitability" data-testid="project-profitability-link">
+                <TrendingUpIcon aria-hidden />
+                {translate(locale, 'profitability.ui.link')}
+              </Link>
+            </Button>
+          ) : null}
+          {canCreate ? (
+            <Button className="h-10" data-testid="project-create" onClick={() => setFormOpen(true)}>
+              <PlusIcon aria-hidden />
+              {t('newProject')}
+            </Button>
+          ) : null}
+        </div>
       </div>
 
       <div className="space-y-3 rounded-xl bg-card/60 p-3 sm:p-4">

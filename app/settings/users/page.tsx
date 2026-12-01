@@ -25,6 +25,7 @@ import { broadcastAuthRefresh } from '@/lib/auth-refresh';
 import { resolveTranslatedError, resolveTranslatedText } from '@/lib/i18n/messages';
 import { hasModuleActionAccess } from '@/lib/route-access';
 import { COMPANY_ASSIGNABLE_ROLES } from '@/lib/permissions';
+import { UserCostRateCell } from '@/components/settings/UserCostRateCell';
 
 type CompanyUser = {
   _id: string;
@@ -37,6 +38,8 @@ type CompanyUser = {
   createdAt?: string;
   lastLoginAt?: string | null;
   accessRevokedAt?: string | null;
+  /** M03/F6: EUR/h, sent only with projectFinancials:view (M03-D42). */
+  hourlyCostRate?: number | null;
 };
 
 type InviteFormState = {
@@ -103,6 +106,7 @@ const texts = {
     roleColumn: 'Role',
     statusColumn: 'Status',
     invitationColumn: 'Invitation',
+    hourlyCostColumn: 'Hourly cost',
     actionsColumn: 'Actions',
     suspend: 'Suspend',
     activate: 'Activate',
@@ -159,6 +163,7 @@ const texts = {
     roleColumn: 'Rôle',
     statusColumn: 'Statut',
     invitationColumn: 'Invitation',
+    hourlyCostColumn: 'Coût horaire',
     actionsColumn: 'Actions',
     suspend: 'Suspendre',
     activate: 'Activer',
@@ -246,6 +251,12 @@ export default function SettingsUsersPage() {
       hasModuleActionAccess({ role: user?.role, modulePermissions: user?.modulePermissions, moduleKey: 'users', action: 'manage' }),
     [user?.modulePermissions, user?.role]
   );
+
+  // M03/F6: hourly cost column for admins who may set it (settings:manage + businessCenter) and see it (projectFinancials).
+  const canEditCostRates =
+    user?.featureFlags?.businessCenter !== false &&
+    hasModuleActionAccess({ role: user?.role, modulePermissions: user?.modulePermissions, moduleKey: 'settings', action: 'manage' }) &&
+    hasModuleActionAccess({ role: user?.role, modulePermissions: user?.modulePermissions, moduleKey: 'projectFinancials', action: 'view' });
 
   const loadUsers = useCallback(async () => {
     setIsLoadingUsers(true);
@@ -518,6 +529,7 @@ export default function SettingsUsersPage() {
                     <th className="px-2 py-2">{t.roleColumn}</th>
                     <th className="px-2 py-2">{t.statusColumn}</th>
                     <th className="px-2 py-2">{t.invitationColumn}</th>
+                    {canEditCostRates ? <th className="px-2 py-2">{t.hourlyCostColumn}</th> : null}
                     <th className="px-2 py-2 text-right">{t.actionsColumn}</th>
                   </tr>
                 </thead>
@@ -548,6 +560,18 @@ export default function SettingsUsersPage() {
                             <p className="mt-1 text-xs text-muted-foreground">{t.revokedHelp}</p>
                           ) : null}
                         </td>
+                        {canEditCostRates ? (
+                          <td className="px-2 py-3">
+                            <UserCostRateCell
+                              userId={companyUser._id}
+                              name={companyUser.name || companyUser.email}
+                              value={companyUser.hourlyCostRate}
+                              onSaved={(rate) =>
+                                setUsers((current) => current.map((row) => (row._id === companyUser._id ? { ...row, hourlyCostRate: rate } : row)))
+                              }
+                            />
+                          </td>
+                        ) : null}
                         <td className="px-2 py-3">
                           <div className="flex justify-end gap-2">
                             <Button
