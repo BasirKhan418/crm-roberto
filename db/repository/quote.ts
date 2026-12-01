@@ -11,7 +11,7 @@ import { counterKey, renderNumber } from '@/lib/numbering/pattern';
 import { loadTenantScope } from '@/lib/company-scope';
 import { scopedFilter, type TenantScope } from '@/lib/tenant';
 import mongoose from 'mongoose';
-import { computeQuoteLine, computeQuoteTotalsFromComputedLines } from '@/lib/quote-calculations';
+import { computeQuoteLine, computeQuoteTotalsFromComputedLines, normalizeQuoteLineKind, type QuoteLineKind } from '@/lib/quote-calculations';
 import type { AddressDetails } from '@/lib/address';
 import type { CreateQuoteDTO, UpdateQuoteDTO, UpdateQuoteStatusDTO } from '@/validators/quote.schema';
 
@@ -156,6 +156,12 @@ interface QuoteRecord {
     totalExcludingTax: number;
     vatAmount: number;
     totalIncludingTax: number;
+    /** M04/B1 (additive): line structure; legacy lines read as kind "item", level 0, no number/unit. */
+    kind?: QuoteLineKind;
+    number?: string | null;
+    level?: number;
+    unit?: string | null;
+    sourceRowId?: string | null;
   }>;
   totalExcludingTaxBeforeDiscount: number;
   totalDiscountExcludingTax: number;
@@ -282,7 +288,27 @@ function toQuoteRecord(quote: QuoteRecordSource): QuoteRecord {
       totalExcludingTax: item.totalExcludingTax,
       vatAmount: item.vatAmount,
       totalIncludingTax: item.totalIncludingTax,
+      ...lineStructureOf(item),
     })),
+  };
+}
+
+type LineStructureInput = {
+  kind?: string | null;
+  number?: string | null;
+  level?: number | null;
+  unit?: string | null;
+  sourceRowId?: string | null;
+};
+
+/** M04/B1: the structure fields of a quote line as stored / returned (missing kind → "item"). */
+export function lineStructureOf(item: LineStructureInput) {
+  return {
+    kind: normalizeQuoteLineKind(item.kind),
+    number: typeof item.number === 'string' && item.number.trim() !== '' ? item.number.trim() : null,
+    level: typeof item.level === 'number' && Number.isFinite(item.level) ? Math.min(6, Math.max(0, Math.trunc(item.level))) : 0,
+    unit: typeof item.unit === 'string' && item.unit.trim() !== '' ? item.unit.trim() : null,
+    sourceRowId: typeof item.sourceRowId === 'string' && item.sourceRowId ? item.sourceRowId : null,
   };
 }
 
@@ -665,6 +691,7 @@ export const createQuote = async (
 
   const computedLines = payload.lineItems.map((item) =>
     computeQuoteLine({
+      kind: item.kind,
       quantity: item.quantity,
       unitPriceExcludingTax: item.unitPriceExcludingTax,
       baseUnitPriceExcludingTax: item.baseUnitPriceExcludingTax,
@@ -678,6 +705,7 @@ export const createQuote = async (
     productImageUrl: item.productImageUrl ?? null,
     name: item.name,
     ...computedLines[index],
+    ...lineStructureOf(item),
   }));
 
   const totals = computeQuoteTotalsFromComputedLines(computedLines);
@@ -771,6 +799,7 @@ export const updateQuoteById = async (
   if (payload.lineItems) {
     const computedLines = payload.lineItems.map((item) =>
       computeQuoteLine({
+        kind: item.kind,
         quantity: item.quantity,
         unitPriceExcludingTax: item.unitPriceExcludingTax,
         baseUnitPriceExcludingTax: item.baseUnitPriceExcludingTax,
@@ -786,6 +815,7 @@ export const updateQuoteById = async (
         productImageUrl: item.productImageUrl ?? null,
         name: item.name,
         ...computedLines[index],
+        ...lineStructureOf(item),
       }))
     );
 
@@ -877,6 +907,7 @@ export const duplicateQuoteById = async (
 
   const lineItems = sourceQuoteRecord.lineItems.map((item) => {
     const computed = computeQuoteLine({
+      kind: item.kind,
       quantity: item.quantity,
       unitPriceExcludingTax: item.unitPriceExcludingTax,
       baseUnitPriceExcludingTax: item.baseUnitPriceExcludingTax ?? item.unitPriceExcludingTax,
@@ -889,6 +920,7 @@ export const duplicateQuoteById = async (
       productImageUrl: item.productImageUrl ?? null,
       name: item.name,
       ...computed,
+      ...lineStructureOf(item),
     };
   });
 

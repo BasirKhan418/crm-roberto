@@ -212,6 +212,11 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
       vatRate: item.vatRate,
       totalExcludingTax: item.totalExcludingTax,
       lineType: item.lineType ?? null,
+      // M04/B1: structure of invoices converted from structured quotes.
+      kind: (item as { kind?: string | null }).kind ?? 'item',
+      number: (item as { number?: string | null }).number ?? null,
+      level: (item as { level?: number | null }).level ?? 0,
+      unit: (item as { unit?: string | null }).unit ?? null,
     }));
     const depositPercentage = typeof invoice.depositPercentage === 'number' ? invoice.depositPercentage : 100;
 

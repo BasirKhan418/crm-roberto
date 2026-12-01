@@ -81,11 +81,17 @@ export async function renderInvoicePdf(params: {
       vatRate: item.vatRate,
       totalExcludingTax: item.totalExcludingTax,
       lineType: item.lineType ?? null,
+      // M04/B1: structure of invoices converted from structured quotes (absent on legacy invoices).
+      kind: (item as { kind?: string | null }).kind ?? 'item',
+      number: (item as { number?: string | null }).number ?? null,
+      level: (item as { level?: number | null }).level ?? 0,
+      unit: (item as { unit?: string | null }).unit ?? null,
     }));
     const depositPercentage = typeof invoice.depositPercentage === 'number' ? invoice.depositPercentage : 100;
 
     const totalExcludingTaxBeforeDiscount = computedLineItems.reduce(
-      (sum, item) => sum + item.baseUnitPriceExcludingTax * item.quantity,
+      // M04/B1: per-line cents (decimal quantities); identical for integer quantities.
+      (sum, item) => sum + Math.round(item.baseUnitPriceExcludingTax * item.quantity),
       0
     );
     const totalDiscountExcludingTax = computedLineItems.reduce(

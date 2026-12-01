@@ -6,6 +6,8 @@ import {
   Text,
   View,
 } from '@react-pdf/renderer';
+import { StructuredLineRows } from '@/lib/pdf/StructuredLineRows';
+import { isStructuredLineList } from '@/lib/quote-calculations';
 import { hasStructuredAddress } from '@/lib/address';
 import type { AddressDetails as SharedAddressDetails } from '@/lib/address';
 
@@ -47,6 +49,11 @@ interface QuoteLineItem {
   vatAmount: number;
   totalIncludingTax: number;
   lineType?: 'catalog' | 'custom' | 'free_text' | 'item' | null;
+  /** M04/B1: structure (absent on legacy lines). */
+  kind?: string | null;
+  number?: string | null;
+  level?: number | null;
+  unit?: string | null;
 }
 
 interface QuoteData {
@@ -814,7 +821,10 @@ export function QuotePdfTemplate({ quote, company, locale = 'en' }: QuotePdfTemp
               <Text style={[styles.cell, styles.colTotal, styles.right]}>{t.colTotal}</Text>
             </View>
 
-            {quote.lineItems.map((item, index) => {
+            {isStructuredLineList(quote.lineItems) ? (
+              <StructuredLineRows lines={quote.lineItems} styles={styles} locale={locale} formatPrice={formatPrice} />
+            ) : (
+              quote.lineItems.map((item, index) => {
               const isLast = index === quote.lineItems.length - 1;
               if (item.lineType === 'free_text') {
                 return (
@@ -854,7 +864,8 @@ export function QuotePdfTemplate({ quote, company, locale = 'en' }: QuotePdfTemp
                   <Text style={[styles.cell, styles.colTotal, styles.right]}>{formatPrice(item.totalExcludingTax)}</Text>
                 </View>
               );
-            })}
+            })
+            )}
           </View>
         </View>
 

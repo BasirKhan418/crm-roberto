@@ -2,6 +2,7 @@ import mongoose, { type InferSchemaType, type Model } from "mongoose";
 
 import { companyIdFromOwnerPlugin } from "./plugins/company-id-from-owner";
 import { formatCanonicalInvoiceNumber, parseInvoiceNumber } from '@/lib/invoice-number';
+import { normalizeQuoteLineKind, QUOTE_LINE_KINDS } from '@/lib/quote-calculations';
 
 export const INVOICE_STATUS = ["unpaid", "partial_paid", "paid", "overdue"] as const;
 
@@ -27,10 +28,11 @@ const InvoiceLineItemSchema = new mongoose.Schema(
       required: [true, "Line item name is required"],
       trim: true,
     },
+    // M04/B1: decimals allowed (3); an item needs quantity > 0, section/note/subtotal rows carry 0 (validator below).
     quantity: {
       type: Number,
       required: [true, "Quantity is required"],
-      min: [1, "Quantity must be at least 1"],
+      min: [0, "Quantity cannot be negative"],
       default: 1,
     },
     unitPriceExcludingTax: {
@@ -81,9 +83,27 @@ const InvoiceLineItemSchema = new mongoose.Schema(
       min: [0, "Total including tax cannot be negative"],
       default: 0,
     },
+    // ── M04/B1: structure copied from a structured quote (missing kind = "item": legacy invoices unchanged) ──
+    kind: {
+      type: String,
+      enum: { values: QUOTE_LINE_KINDS, message: "Line kind must be item, section, note or subtotal" },
+      default: "item",
+    },
+    number: { type: String, default: null, trim: true, maxlength: [40, "Line number cannot exceed 40 characters"] },
+    level: { type: Number, default: 0, min: [0, "Level cannot be negative"], max: [6, "Level cannot exceed 6"] },
+    unit: { type: String, default: null, trim: true, maxlength: [20, "Unit cannot exceed 20 characters"] },
+    sourceRowId: { type: String, default: null },
   },
   { _id: true }
 );
+
+InvoiceLineItemSchema.path("quantity").validate(function validateQuantityByKind(this: { kind?: string | null }, value: number) {
+  return normalizeQuoteLineKind(this?.kind) === "item" ? value > 0 : value === 0;
+}, "Quantity must be greater than 0 for an item and 0 for a section, note or subtotal");
+
+InvoiceLineItemSchema.path("unitPriceExcludingTax").validate(function validateNonItemPrice(this: { kind?: string | null }, value: number) {
+  return normalizeQuoteLineKind(this?.kind) === "item" || value === 0;
+}, "A section, note or subtotal line cannot have a price");
 
 const InvoiceAddressDetailsSchema = new mongoose.Schema(
   {
@@ -572,7 +592,7 @@ InvoiceSchema.index(
 
 export type InvoiceDocument = InferSchemaType<typeof InvoiceSchema>;
 
-const INVOICE_MODEL_VERSION = 5;
+const INVOICE_MODEL_VERSION = 6;
 
 type VersionedInvoiceModel = Model<InvoiceDocument> & { __ownerUnreadVersion?: number };
 

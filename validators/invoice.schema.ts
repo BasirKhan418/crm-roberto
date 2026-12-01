@@ -1,4 +1,6 @@
 import { z } from 'zod';
+
+import { refineStructuredQuantity, structuredLineFields, zeroNonItemLine } from '@/validators/quote.schema';
 import { customFieldsInputSchema } from "@/validators/custom-field.schema";
 
 const emptyToNull = (value: unknown) =>
@@ -38,12 +40,14 @@ const invoiceLineItemSchema = z.object({
   productId: z.string().regex(/^[0-9a-fA-F]{24}$/, 'Invalid product id').nullable().optional(),
   productImageUrl: z.preprocess(emptyToNull, z.string().trim().url().nullable().optional()),
   name: z.string().trim().min(1),
-  quantity: z.preprocess(toNumber, z.number().min(1)),
+  // M04/B1: structured invoice lines (copied from a structured quote) keep their kind; > 0 for items.
+  quantity: z.preprocess(toNumber, z.number().min(0)),
   unitPriceExcludingTax: z.preprocess(toNumber, z.number().min(0)),
   baseUnitPriceExcludingTax: z.preprocess(toNumber, z.number().min(0).optional()),
   discountPercentage: z.preprocess(toNumber, z.number().min(0).max(100).optional()),
   vatRate: z.preprocess(toNumber, z.number().min(0).max(100)),
-});
+  ...structuredLineFields,
+}).superRefine(refineStructuredQuantity).transform(zeroNonItemLine);
 
 export const updateInvoiceSchema = z.object({
   customFields: customFieldsInputSchema,

@@ -1,4 +1,6 @@
 import { Document, Image, Link, Page, StyleSheet, Text, View } from '@react-pdf/renderer';
+import { StructuredLineRows } from '@/lib/pdf/StructuredLineRows';
+import { isStructuredLineList } from '@/lib/quote-calculations';
 
 import { formatInvoiceDisplayNumber } from '@/lib/i18n/messages';
 import { getPaymentMethodLabel, getPaymentTypeLabel } from '@/lib/payments';
@@ -37,6 +39,11 @@ interface InvoiceLineItem {
   vatRate: number;
   totalExcludingTax: number;
   lineType?: 'catalog' | 'custom' | 'free_text' | 'item' | null;
+  /** M04/B1: structure (absent on legacy lines). */
+  kind?: string | null;
+  number?: string | null;
+  level?: number | null;
+  unit?: string | null;
 }
 
 interface InvoicePaymentItem {
@@ -873,7 +880,10 @@ export function InvoicePdfTemplate({ invoice, company, paymentUrl = null, locale
               <Text style={[styles.cell, styles.colTotal, styles.right]}>{t.colTotal}</Text>
             </View>
 
-            {invoice.lineItems.map((item, index) => {
+            {isStructuredLineList(invoice.lineItems) ? (
+              <StructuredLineRows lines={invoice.lineItems} styles={styles} locale={locale} formatPrice={formatPrice} />
+            ) : (
+              invoice.lineItems.map((item, index) => {
               const isLast = index === invoice.lineItems.length - 1;
               if (item.lineType === 'free_text') {
                 return (
@@ -911,7 +921,8 @@ export function InvoicePdfTemplate({ invoice, company, paymentUrl = null, locale
                   <Text style={[styles.cell, styles.colTotal, styles.right]}>{formatPrice(item.totalExcludingTax)}</Text>
                 </View>
               );
-            })}
+            })
+            )}
           </View>
         </View>
 
