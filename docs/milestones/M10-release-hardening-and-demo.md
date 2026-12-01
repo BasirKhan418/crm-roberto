@@ -29,7 +29,7 @@
 
 - **Perf:**
   - The perf seed holds the M03 volume, and `tests/perf/budgets.json` has the 7 M03 budgets plus a task-status `cycle` (M03-D54/D69). The M03 gate run is in `tests/perf/baseline-m03.json`.
-  - KI-002 (`/api/dashboard/financial`) measured p95 157–332 ms during M03 depending on machine load (297.5 ms at the passing M03 gate run, budget 300): it is the route closest to its budget. Optimise it and close KI-002.
+  - KI-002 (`/api/dashboard/financial`) was closed after the M03 gate (M03-D72): p95 126–215 ms. Re-measure it on the demo data anyway.
   - The ICS feed is cached for 60 s per user after all checks (M03-D71, `lib/calendar/ics-cache.ts`). An uncached build costs ~16 ms (p95 512–576 ms at 20 connections when every request rebuilds).
 - **Hardening:**
   - Per-user SSE `activity_changed` bursts make the bell and the sidebar badges refetch on every event: add a coalescing debounce (M03 part 4 §7).

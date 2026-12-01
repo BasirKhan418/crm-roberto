@@ -213,6 +213,9 @@ New in this session:
     - A calendar subscription is polled repeatedly (Apple every 5 minutes, several devices), and clients are already told `max-age=900`. Sixty seconds of staleness is invisible to them, while rebuilding 8 sources for every poll is the largest avoidable DB/CPU load in M03.
     - Revocation, suspension and permission changes still apply at once (integration test `tests/integration/calendar/ics-cache.test.ts`).
     - An uncached build costs ~16 ms; it was ~28 ms before the T7 optimisations.
+- **M03-D72, financial dashboard totals (closes KI-002, after the gate).**
+  - Decision: the period's issued-invoice totals are summed in MongoDB (each total rounded like `toCents`: max(0, floor(x + 0.5))). Only the unpaid invoices' `_id` + total are read for the payment step. Invoice gets the index `{companyId, date}`.
+  - Why: the route was the closest to its budget and failed under load (p95 332 ms). Results are identical (randomized equivalence test against the former algorithm). A per-invoice `$lookup` was measured 3× slower and rejected. p95 is now 126–215 ms.
 - **Also in T7**, with no behaviour change:
   - the `zonedParts` hour-offset cache (tested against Intl every 7 min 13 s over 2026 in 7 zones, Lord Howe included);
   - ICS folding without TextEncoder (randomized equivalence with the former code);
@@ -235,7 +238,7 @@ New in this session:
 - `README.md` §5, `PROGRESS.md`.
 
 ## 7. Known issues & tech debt
-- **KI-002** (`/api/dashboard/financial`, M00 route): it passes at the final gate (p95 297.5 ms for 300) but is load-sensitive; it failed at 332 ms when the laptop's load average was ~20. Close it in M10 after an optimisation.
+- **KI-002** (`/api/dashboard/financial`, M00 route): **closed after the gate** (M03-D72): p95 126–215 ms (was 157–332).
 - **KI-003:** unchanged (expense VAT-inclusive 1-cent drift; `test.fixme`; awaiting the client's decision).
 - **Watched flake** (tasks quick add on mobile-safari, part 7 §7): it did not recur in this session's 4 full runs or the gate.
 - Visual baselines exist for macOS only (`*-darwin.png`); a Linux CI needs `--update-snapshots` once on its image.
