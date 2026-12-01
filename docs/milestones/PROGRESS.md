@@ -16,3 +16,4 @@
 | M01 | B3 | ✅ | 0f9cc55 | int 35 passed (migration 11: dry run, apply, idempotent, counters, exact rollback, prod guard); unit 77; tsc ok; lint ok | 2026-11-29 |
 | M01 | B4 | ✅ | caeaf0b | int 46 passed (company-route-access 11); security 188 passed; tsc ok; lint ok | 2026-11-29 |
 | M01 | Handoff part 1 | ✅ | – | B1–B4 done; continue from B5 (HANDOFF-M01-part1.md) | 2026-11-29 |
+| M01 | B5 | ✅ | 1ec2444 | unit 89 passed; int 159 passed (11 files: read-path crm/quotes/invoices/reporting fallback on+off, invoice-numbering 50 concurrent, quote-numbering); security 188 passed; e2e 50 passed / 4 skipped (3 browsers); findById allow-list 33→23; tsc ok; lint ok | 2026-12-01 |
