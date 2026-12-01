@@ -42,6 +42,8 @@ const WORKFLOW_CALLS: Array<[method: "GET" | "POST" | "PATCH", url: string]> = [
   ["POST", `/api/workflows/${beta.workflows.supplier}/activate`],
   ["POST", `/api/workflows/${beta.workflows.supplier}/deactivate`],
   ["POST", "/api/workflows/transition"],
+  // M02/F6 (D47)
+  ["GET", `/api/workflows/history?entity=quote&recordId=${beta.quotes.draft}`],
 ];
 
 test.describe("workflows feature off", () => {

@@ -75,7 +75,13 @@ async function workflowStepListCondition(params: {
     return {
       ok: false,
       response: NextResponse.json(
-        { success: false, message, errors: [{ field: WORKFLOW_STEP_FILTER_PARAM, message, code: "custom" }] },
+        {
+          success: false,
+          message,
+          errors: [{ field: WORKFLOW_STEP_FILTER_PARAM, message, code: "custom" }],
+          fieldErrors: { [WORKFLOW_STEP_FILTER_PARAM]: [message] },
+          missingFields: [],
+        },
         { status: 400 }
       ),
     };
