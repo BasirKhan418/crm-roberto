@@ -250,3 +250,22 @@ test.describe("GET /api/tasks/supervision", () => {
     expect(body.item.overdue.map((task) => task._id)).toContain(alpha.tasks.overdue);
   });
 });
+
+test.describe("GET /api/tasks/assignees (M03-D55)", () => {
+  const assigneesSchema = z.object({ success: z.literal(true), items: z.array(person) }).strict();
+
+  test("401 without a session; refused for the external accountant", async ({ request }) => {
+    await expectStatus(await send(request, "GET", "/api/tasks/assignees"), 401);
+    expect([401, 403]).toContain((await send(request, "GET", "/api/tasks/assignees", as(alpha, "external_accountant"))).status());
+  });
+
+  test("technician (no users:view) gets Alpha's active members, names only, never Beta's or the accountant", async ({ request }) => {
+    const response = await send(request, "GET", "/api/tasks/assignees", as(alpha, "technician"));
+    await expectStatus(response, 200);
+    const body = assigneesSchema.parse(await response.json());
+    const ids = body.items.map((item) => item._id);
+    expect(ids).toEqual(expect.arrayContaining([alpha.users.manager!.id, alpha.users.standard_user!.id, alpha.users.technician!.id]));
+    expect(ids).not.toContain(alpha.users.external_accountant!.id);
+    expect(ids).not.toContain(beta.users.manager!.id);
+  });
+});

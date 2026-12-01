@@ -163,6 +163,25 @@ async function isActiveCompanyUser(companyId: ObjectIdT, userId: string): Promis
   );
 }
 
+/**
+ * M03/F3 (D55): people a task can be assigned or delegated to: active, non-revoked members of the company
+ * (external accountants excluded), names only, sorted by name. Same filter as isActiveCompanyUser.
+ */
+export async function listTaskAssignees(companyId: IdLike): Promise<Array<{ _id: string; name: string }>> {
+  const rows = await User.find({
+    companyId: oid(companyId),
+    account_status: { $ne: "suspended" },
+    accessRevokedAt: null,
+    invitationStatus: { $ne: "revoked" },
+    role: { $ne: "external_accountant" },
+  })
+    .select("_id name")
+    .sort({ name: 1 })
+    .limit(500)
+    .lean<Array<{ _id: ObjectIdT; name?: string | null }>>();
+  return rows.map((row) => ({ _id: String(row._id), name: row.name ?? "" }));
+}
+
 /** A non-deleted project of the company, visible to the caller under the project rules (M03-D7). */
 async function isUsableProject(companyId: ObjectIdT, access: TaskAccess, projectId: string): Promise<boolean> {
   if (!isValidId(projectId)) return false;

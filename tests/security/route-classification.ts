@@ -234,6 +234,7 @@ export const ROUTE_CLASSIFICATION: Record<string, RouteClass> = {
   // M03/B2: tasks
   "/api/tasks": "company",
   "/api/tasks/supervision": "company",
+  "/api/tasks/assignees": "company",
   "/api/tasks/[id]": "company",
   "/api/tasks/[id]/status": "company",
   "/api/tasks/[id]/delegate": "company",

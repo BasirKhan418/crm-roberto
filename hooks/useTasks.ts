@@ -1,6 +1,6 @@
 'use client';
 
-import useSWR from 'swr';
+import useSWR, { useSWRConfig } from 'swr';
 
 import { buildKey, type QueryValue } from '@/hooks/business-query';
 import { fetchJson, type ApiError } from '@/hooks/useCustomFields';
@@ -49,4 +49,19 @@ export function useTask(id: string | null) {
 export function useTaskSupervision(params: { from?: string; to?: string }, enabled = true) {
   const { data, error, isLoading, mutate } = useSWR<{ success: boolean; item: Record<string, unknown> }>(enabled ? buildKey('/api/tasks/supervision', params) : null, fetchJson, { revalidateOnFocus: false });
   return { supervision: data?.item ?? null, isLoading, error: error as ApiError | undefined, mutate };
+}
+
+/** M03-D55: GET /api/tasks/assignees: people a task can be assigned/delegated to (tasks:view). */
+export function useTaskAssignees(enabled = true) {
+  const { data } = useSWR<{ success: boolean; items: Array<{ _id: string; name: string }> }>(enabled ? '/api/tasks/assignees' : null, fetchJson, {
+    revalidateOnFocus: false,
+    shouldRetryOnError: false,
+  });
+  return data?.items ?? null;
+}
+
+/** M03/F3: revalidates every cached task list / detail / supervision (after a change in the detail panel). */
+export function useRefreshTasks() {
+  const { mutate } = useSWRConfig();
+  return () => mutate((key) => typeof key === 'string' && key.startsWith('/api/tasks'));
 }

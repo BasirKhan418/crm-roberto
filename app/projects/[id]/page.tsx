@@ -12,6 +12,8 @@ import { ProjectForm } from '@/components/projects/ProjectForm';
 import { ProjectLinksTab, type LinkType } from '@/components/projects/ProjectLinksTab';
 import { ProjectOverviewTab } from '@/components/projects/ProjectOverviewTab';
 import { ProjectStatusBadge } from '@/components/projects/ProjectStatusBadge';
+import { TaskDetailPanel } from '@/components/tasks/TaskDetailPanel';
+import { TaskWorkspace } from '@/components/tasks/TaskWorkspace';
 import { useLocale } from '@/components/providers/locale-provider';
 import {
   AlertDialog,
@@ -28,9 +30,10 @@ import EmptyState from '@/components/ui/EmptyState';
 import ErrorMessage from '@/components/ui/ErrorMessage';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
-import { apiMessageText, sendBusinessRequest } from '@/hooks/business-query';
+import { apiMessageText, replaceQueryParam, sendBusinessRequest } from '@/hooks/business-query';
 import { useAuthMe } from '@/hooks/useAuthMe';
 import { useProject } from '@/hooks/useProject';
+import { useRefreshTasks } from '@/hooks/useTasks';
 import { translate } from '@/lib/i18n/messages';
 import type { PermissionModuleKey } from '@/lib/permissions';
 import { canDeleteProject } from '@/lib/projects/status';
@@ -48,7 +51,7 @@ export default function ProjectDetailPage() {
   const { locale } = useLocale();
   const t = (key: string, vars?: Record<string, string | number>) => translate(locale, `projects.ui.${key}`, vars);
   const { user, loading: authLoading } = useAuthMe();
-  const access = (moduleKey: PermissionModuleKey, action: 'view' | 'edit' | 'delete') =>
+  const access = (moduleKey: PermissionModuleKey, action: 'view' | 'create' | 'edit' | 'delete' | 'manage') =>
     hasModuleActionAccess({ role: user?.role, modulePermissions: user?.modulePermissions, moduleKey, action });
   const canView = access('projects', 'view');
   const canEdit = access('projects', 'edit');
@@ -56,6 +59,7 @@ export default function ProjectDetailPage() {
   const canViewFinancials = access('projectFinancials', 'view');
   const { project, summary, isLoading, error, mutate } = useProject(!authLoading && canView ? id : null);
   const [formOpen, setFormOpen] = useState(false);
+  const refreshTasks = useRefreshTasks();
   const [confirmDelete, setConfirmDelete] = useState(false);
 
   useEffect(() => {
@@ -64,7 +68,7 @@ export default function ProjectDetailPage() {
 
   const available: Record<ProjectTab, boolean> = {
     overview: true,
-    tasks: false,
+    tasks: access('tasks', 'view'),
     calendar: false,
     documents: false,
     decisions: false,
@@ -76,12 +80,10 @@ export default function ProjectDetailPage() {
   const requested = searchParams?.get('tab') as ProjectTab | null;
   const tab: ProjectTab = requested && tabs.includes(requested) ? requested : 'overview';
 
-  function selectTab(next: string) {
-    const url = new URL(window.location.href);
-    if (next === 'overview') url.searchParams.delete('tab');
-    else url.searchParams.set('tab', next);
-    router.replace(`${url.pathname}${url.search}`, { scroll: false });
-  }
+  const setQueryParam = replaceQueryParam;
+  const openTaskId = searchParams?.get('task') ?? null;
+
+  const selectTab = (next: string) => replaceQueryParam('tab', next === 'overview' ? null : next);
 
   const linkableTypes: LinkType[] = (
     [
@@ -181,11 +183,39 @@ export default function ProjectDetailPage() {
           <TabsContent value="overview">
             <ProjectOverviewTab project={project} summary={summary} role={user?.role} canEdit={canEdit} onChanged={mutate} />
           </TabsContent>
+          {available.tasks ? (
+            <TabsContent value="tasks">
+              <TaskWorkspace
+                projectId={project._id}
+                userId={user?.id}
+                canEdit={access('tasks', 'edit')}
+                canCreate={access('tasks', 'create')}
+                canViewProjects={false}
+                onOpenTask={(taskId) => setQueryParam('task', taskId)}
+                testScope="project-tasks"
+              />
+            </TabsContent>
+          ) : null}
           <TabsContent value="links">
             <ProjectLinksTab project={project} summary={summary} canEdit={canEdit} linkableTypes={linkableTypes} onChanged={mutate} />
           </TabsContent>
         </Tabs>
       </div>
+
+      {openTaskId ? (
+        <TaskDetailPanel
+          key={openTaskId}
+          taskId={openTaskId}
+          userId={user?.id}
+          canEdit={access('tasks', 'edit')}
+          canDelete={access('tasks', 'delete')}
+          canManage={access('tasks', 'manage')}
+          onClose={() => setQueryParam('task', null)}
+          onChanged={async () => {
+            await Promise.all([refreshTasks(), mutate()]);
+          }}
+        />
+      ) : null}
 
       {formOpen ? (
         <ProjectForm open={formOpen} onOpenChange={setFormOpen} project={project} canViewFinancials={canViewFinancials} onSaved={() => mutate()} />

@@ -61,3 +61,16 @@ export function apiFieldErrors(locale: TranslationLocale, errors: Array<{ field:
   }
   return out;
 }
+
+/**
+ * M03/F3: sets (or removes) one query param of the current URL with history.replaceState. Next.js keeps
+ * useSearchParams in sync with native history calls, and no server round trip is needed (router.replace on a
+ * static page with only a query change did not navigate).
+ */
+export function replaceQueryParam(name: string, value: string | null) {
+  const url = new URL(window.location.href);
+  if (value) url.searchParams.set(name, value);
+  else url.searchParams.delete(name);
+  // A null state: Next.js only syncs useSearchParams for history calls that do not carry its internal state.
+  window.history.replaceState(null, '', `${url.pathname}${url.search}${url.hash}`);
+}
