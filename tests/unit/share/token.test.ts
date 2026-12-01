@@ -23,7 +23,9 @@ describe("share tokens", () => {
     expect(hash).toMatch(/^[a-f0-9]{64}$/);
     expect(hash).not.toContain(token);
     expect(hashShareToken(token)).toBe(hash);
-    expect(hashShareToken(`${token.slice(0, -1)}A`)).not.toBe(hash);
+    // Change the last character to a different one (a fixed "A" equals the token 1 time in 64).
+    const changed = `${token.slice(0, -1)}${token.endsWith("A") ? "B" : "A"}`;
+    expect(hashShareToken(changed)).not.toBe(hash);
   });
 
   it.each([
