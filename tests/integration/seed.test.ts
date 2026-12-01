@@ -3,6 +3,8 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import Admin from "@/db/models/Admin";
 import CalendarEvent from "@/db/models/CalendarEvent";
+import DecisionLog from "@/db/models/DecisionLog";
+import DocumentModel from "@/db/models/Document";
 import CatalogueItem from "@/db/models/Catelogue";
 import Client from "@/db/models/Client";
 import ClientAttachment from "@/db/models/ClientAttachment";
@@ -231,6 +233,30 @@ describe("scripts/seed-test.ts", () => {
       expect(owner?.calendarFeedTokenHash).toBe(hashFeedToken(company.calendar.feedToken));
     }
     expect(first.companies.gamma.calendar.appointment).toBe("");
+  });
+
+  it("seeds a two-version document and two decisions on the in-progress project per full company (M03/B4)", async () => {
+    for (const company of [first.companies.alpha, first.companies.beta]) {
+      const documents = await DocumentModel.find({ companyId: company.id }).lean();
+      expect(documents.map((row) => String(row._id))).toEqual([company.documents.sitePlan]);
+      const plan = documents[0];
+      expect(String(plan.projectId)).toBe(company.projects.inProgress);
+      expect(plan.currentVersion).toBe(2);
+      expect(plan.versions.map((version: { _id: unknown; version: number }) => [String(version._id), version.version])).toEqual([
+        [company.documents.sitePlanV1, 1],
+        [company.documents.sitePlanV2, 2],
+      ]);
+      for (const version of plan.versions as Array<{ storageKey: string; sha256: string }>) {
+        expect(version.storageKey.startsWith(`companies/${company.id}/documents/`)).toBe(true);
+        expect(version.sha256).toMatch(/^[a-f0-9]{64}$/);
+      }
+      const decisions = await DecisionLog.find({ companyId: company.id }).lean();
+      expect(decisions.map((row) => String(row._id)).sort()).toEqual([company.decisions.recent, company.decisions.old].sort());
+      const old = decisions.find((row) => String(row._id) === company.decisions.old)!;
+      expect(Date.now() - new Date(old.createdAt).getTime()).toBeGreaterThan(24 * 60 * 60 * 1000);
+    }
+    expect(first.companies.gamma.documents).toEqual({ sitePlan: "", sitePlanV1: "", sitePlanV2: "" });
+    expect(first.companies.gamma.decisions).toEqual({ recent: "", old: "" });
   });
 
   it("refuses non-local databases", () => {

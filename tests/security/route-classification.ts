@@ -240,6 +240,14 @@ export const ROUTE_CLASSIFICATION: Record<string, RouteClass> = {
   "/api/calendar": "company",
   "/api/calendar/[id]": "company",
   "/api/calendar/feed-token": "company",
+  // M03/B4: documents + project decision log
+  "/api/documents": "company",
+  "/api/documents/upload-url": "company",
+  "/api/documents/[id]": "company",
+  "/api/documents/[id]/versions": "company",
+  "/api/documents/[id]/versions/[versionId]/download": "company",
+  "/api/projects/[id]/decisions": "company",
+  "/api/projects/[id]/decisions/[decisionId]": "company",
 };
 
 /**

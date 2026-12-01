@@ -33,6 +33,11 @@ export const UPLOAD_LIMITS: Record<StorageArea, UploadLimit> = {
   logos: { allowedContentTypes: ["image/jpeg", "image/png", "image/webp", "image/svg+xml"], maxBytes: 5 * 1024 * 1024 },
   catalogue: { allowedContentTypes: [...IMAGE_TYPES, "application/pdf"], maxBytes: DEFAULT_MAX_UPLOAD_BYTES },
   uploads: { allowedContentTypes: [...IMAGE_TYPES, "application/pdf", ...OFFICE_TYPES], maxBytes: DEFAULT_MAX_UPLOAD_BYTES },
+  // M03/B4: Business Center documents (private; downloads through /api/documents/[id]/versions/[versionId]/download).
+  documents: {
+    allowedContentTypes: [...IMAGE_TYPES, "application/pdf", ...OFFICE_TYPES, "application/zip", "image/vnd.dwg", "application/acad", "application/dxf"],
+    maxBytes: DEFAULT_MAX_UPLOAD_BYTES,
+  },
 };
 
 export type UploadValidation =

@@ -14,7 +14,7 @@ Plan about 45 minutes. Every check below matches one line of the M02 manual QA c
 3. Run `PW_DEV=1 npx tsx tests/setup/test-server.ts`.
 4. Wait for `[test-server] in-memory MongoDB ready and seeded`, then the Next.js "Ready" line. The first start takes 1–2 minutes, and the first visit to each page compiles it (a few seconds).
 5. Open **http://localhost:3100** in Chrome.
-6. **Emails** are not sent; they are captured. To read them, open **http://localhost:3100/api/__test__/outbox** (test server only, no login needed). The newest email is last.
+6. **Emails** are not sent; they are captured. To read them, open **http://localhost:3100/api/__test__/outbox** (test server only, no login needed). The newest email is last. 
 7. To stop, press `Ctrl+C`. To start again from clean data, run step 3 again.
 
 **Language:** the header has a language button (it shows **FR** while the UI is English, and **EN** while it is French). The choice is saved per user.
@@ -42,6 +42,7 @@ Plan about 45 minutes. Every check below matches one line of the M02 manual QA c
 ## 3. Checks (tick each one)
 
 ### ✅ 1. Custom fields on clients, in French: form, list, filter, Excel export
+
 Alpha already has fields called "Segment" and "Surface", and keys must be unique. So this check creates three fields with new names.
 
 1. Log in as `administrator@alpha.test` and click **FR** in the header (the UI switches to French).
@@ -54,7 +55,8 @@ Alpha already has fields called "Segment" and "Surface", and keys must be unique
    5. Click **Ajouter une option** and fill `professionnel` / `Professional` / `Professionnel`.
    6. Turn on **Afficher comme colonne de liste** and **Utilisable comme filtre**.
    7. Click **Enregistrer**.
-   - Expected: the toast "Champ créé." and a new row "Type de client" with chips Formulaire / Liste / Filtre / Export.
+
+      Expected: the toast "Champ créé." and a new row "Type de client" with chips Formulaire / Liste / Filtre / Export.
 4. Create the surface field the same way: **Ajouter un champ** → `Living area` / `Surface habitable`, **Type** → **Quantité + unité**, **Unité par défaut** `m²`, turn on **Afficher comme colonne de liste** → **Enregistrer**.
 5. Create the yes/no field: **Ajouter un champ** → `Loyal client` / `Client fidèle`, **Type** → **Oui/Non** → **Enregistrer**.
 6. Go to **Clients → Ajouter un client** and choose **Entreprise**. Fill the company name `QA Client M02`.
@@ -68,6 +70,7 @@ Alpha already has fields called "Segment" and "Surface", and keys must be unique
     - Expected: the column headers are in French (for example "Type de client", "Surface habitable", "Client fidèle"). QA Client M02's row shows "Professionnel", "120,5 m²" and "Oui".
 
 ### ✅ 2. Secretary: sees the fields, cannot manage them
+
 1. Log in (private window) as `secretary@alpha.test` → **Clients → Add Client** → choose **Company**.
    - Expected: the **Additional information** section shows Site code, Segment, Surface, plus the 3 fields from check 1.
 2. Open **http://localhost:3100/settings/custom-fields** directly.
@@ -76,6 +79,7 @@ Alpha already has fields called "Segment" and "Surface", and keys must be unique
    - Expected: the fields are listed with the notice "You can view these fields but not change them.", and there are no Add/Edit/Archive buttons.
 
 ### ✅ 3. Archive a field: values are kept
+
 1. As the administrator (French UI is fine): **Paramètres → Champs personnalisés → Clients**. Click **Archiver** on "Surface habitable" and confirm.
    - Expected: the confirmation explains that saved values are kept. The row disappears from the list.
 2. Open the client **QA Client M02** (detail page).
@@ -85,6 +89,7 @@ Alpha already has fields called "Segment" and "Surface", and keys must be unique
 4. Optional: toggle **Afficher les champs archivés** in the settings page and click **Restaurer**. The field comes back.
 
 ### ✅ 4. Quote field printed on the PDF, and a quote without values keeps its layout
+
 1. Switch the UI back to English (**EN** in the header).
 2. **Settings → Custom fields → Quotes** tab → **Add field** → `Site manager` / `Conducteur de travaux`, type **Text**. Turn on **Print on the PDF** → **Save**.
 3. **Quotes → New quote**: pick a client, add one line (quantity 1, price 100). In **Additional information**, fill **Site manager** `Jean Dupont`. Save the quote.
@@ -94,6 +99,7 @@ Alpha already has fields called "Segment" and "Surface", and keys must be unique
    - Expected: no "Additional information" block, and the same layout as before M02.
 
 ### ✅ 5. Numbering: new invoice format, continuity, reset-rule lock
+
 1. As `administrator@alpha.test`: **Settings → Numbering**.
 2. In the **Invoices** card, replace the format with `F{YY}/{SEQ:5}`. The token buttons can insert `{YY}` and `{SEQ:3}` at the cursor; change 3 to 5.
    - Expected: **Next numbers** shows `F26/00004` first, continuing after FAC-2026-003, not restarting at 1. The warning "Invoice numbers must stay continuous…" is visible.
@@ -107,6 +113,7 @@ Alpha already has fields called "Segment" and "Surface", and keys must be unique
    - Expected: a clear refusal: "Restart rule locked: Documents were already numbered this year with the current rule…". The rule stays "Every year".
 
 ### ✅ 6. Quote workflow: only managers approve, comment required, bell notification
+
 The seeded quote workflow lets administrators and managers approve. This check restricts approval to managers and adds a notification.
 
 1. As `administrator@alpha.test`: **Settings → Workflows**. The **Quotes** tab shows the active workflow "To approve → Approved → Sent". Click **Edit**.
@@ -137,13 +144,15 @@ The seeded quote workflow lets administrators and managers approve. This check r
 14. The **Quotes** list shows a **Step** column, and the **Step** filter chip filters by step.
 
 ### ✅ 7. Company defaults: VAT 8 %, 45-day payment terms, FR legal mentions
+
 1. As `administrator@alpha.test`: **Settings → Company defaults**.
 2. **Payments & VAT** tab:
    1. Set **Payment terms (days)** `45`.
    2. Set **Payment terms text** (French) `Paiement à 45 jours fin de mois`.
    3. Set **Default VAT rate** `8`.
    4. Click **Save**.
-   - Expected: the toast "Company defaults saved."; reload the page and the values stay.
+
+      Expected: the toast "Company defaults saved."; reload the page and the values stay.
 3. **Document texts** tab: in **Legal mentions** (French) type `TVA non applicable – mention légale de test`, then click **Save**.
 4. **Quotes → New quote**.
    - Expected: a new blank line has VAT **8 %**, and the payment terms text is pre-filled. The text appears in the UI language, so switch to FR to see the French text.
@@ -153,12 +162,14 @@ The seeded quote workflow lets administrators and managers approve. This check r
    - Expected: the **due date** is filled with today + 45 days.
 
 ### ✅ 8. French email template for sending quotes
+
 1. As `administrator@alpha.test`: **Settings → Company defaults → Email templates**.
 2. Under **Sending a quote**, French column:
    1. Set **Subject** `Votre devis {{documentNumber}} – Alpha`. Use the variable palette to insert `{{documentNumber}}`.
    2. Set **Message** `Bonjour {{clientName}}, voici votre devis.`
    3. Click **Save**.
-   - Expected: "The signing or payment link is always included…" is shown under the templates. Typing an unknown variable such as `{{foo}}` shows an inline error and blocks saving.
+
+      Expected: "The signing or payment link is always included…" is shown under the templates. Typing an unknown variable such as `{{foo}}` shows an inline error and blocks saving.
 3. Switch the UI to **FR**, open a **draft** quote and click **Envoyer au client** (Send to client).
    - Expected: the subject is pre-filled "Votre devis DEV-2026-… – Alpha".
 4. Put your own address in **Client email** and send.
@@ -166,6 +177,7 @@ The seeded quote workflow lets administrators and managers approve. This check r
    - Expected: the subject is your custom French subject, and the HTML contains the signing link (`/sign/…`).
 
 ### ✅ 9. Phone (360 px)
+
 1. In Chrome, open DevTools (`F12`) → device toolbar (`Ctrl/Cmd + Shift + M`) → **Responsive**, width **360**, height 780. Reload.
 2. Open each page:
    - **Settings → Custom fields** (add a field: the form opens as a full-height drawer);
@@ -179,6 +191,7 @@ The seeded quote workflow lets administrators and managers approve. This check r
 ---
 
 ## 4. What the automated suites already prove (for reference)
+
 - **Unit:** 516. **Integration:** 325.
 - **API + security + E2E (desktop, Pixel 7, iPhone 14):** 828 passed / 12 skipped (3× KI-003 + 9 device-specific skips).
 - **Accessibility:** 20 passed (axe, 0 serious/critical; keyboard drawer and keyboard reorder).
@@ -186,4 +199,5 @@ The seeded quote workflow lets administrators and managers approve. This check r
 - The E2E suite already runs most of the flows above. The manual pass checks what automation can't judge: wording, French texts, PDF look, and comfort on a real phone.
 
 ## 5. Reporting
+
 For each check write ✅ or ❌. For ❌, add what you did, what you saw, and a screenshot. Paste the list into `HANDOFF-M02.md` §8 (or send it to the developer).

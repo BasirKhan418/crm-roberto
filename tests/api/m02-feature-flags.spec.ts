@@ -93,6 +93,18 @@ const BUSINESS_CENTER_CALLS: Array<[method: "GET" | "POST" | "PATCH" | "DELETE",
   ["POST", `/api/tasks/${beta.tasks.overdue}/comments`],
   ["PATCH", `/api/tasks/${beta.tasks.overdue}/comments/${beta.tasks.comment}`],
   ["DELETE", `/api/tasks/${beta.tasks.overdue}/comments/${beta.tasks.comment}`],
+  ["GET", "/api/documents"],
+  ["POST", "/api/documents"],
+  ["POST", "/api/documents/upload-url"],
+  ["GET", `/api/documents/${beta.documents.sitePlan}`],
+  ["PATCH", `/api/documents/${beta.documents.sitePlan}`],
+  ["DELETE", `/api/documents/${beta.documents.sitePlan}`],
+  ["POST", `/api/documents/${beta.documents.sitePlan}/versions`],
+  ["GET", `/api/documents/${beta.documents.sitePlan}/versions/${beta.documents.sitePlanV1}/download`],
+  ["GET", `/api/projects/${beta.projects.inProgress}/decisions`],
+  ["POST", `/api/projects/${beta.projects.inProgress}/decisions`],
+  ["PATCH", `/api/projects/${beta.projects.inProgress}/decisions/${beta.decisions.recent}`],
+  ["DELETE", `/api/projects/${beta.projects.inProgress}/decisions/${beta.decisions.recent}`],
 ];
 
 test.describe("businessCenter feature off", () => {

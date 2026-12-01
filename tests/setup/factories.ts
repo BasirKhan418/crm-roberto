@@ -18,6 +18,8 @@ import Client from "@/db/models/Client";
 import ClientAttachment from "@/db/models/ClientAttachment";
 import Company from "@/db/models/Company";
 import CustomFieldDefinition from "@/db/models/CustomFieldDefinition";
+import DecisionLog from "@/db/models/DecisionLog";
+import DocumentModel from "@/db/models/Document";
 import CompanyProfile from "@/db/models/CompanyProfile";
 import Expense from "@/db/models/Expense";
 import ExpenseAttachment from "@/db/models/ExpenseAttachment";
@@ -833,4 +835,79 @@ export async function makeCalendarEvent(params: {
     updatedBy: null,
     deletedAt: null,
   });
+}
+
+/** M03/B4: a document with N versions (DB record only; tests that download write the bytes themselves). */
+export async function makeDocument(params: {
+  companyId: ObjectIdLike;
+  createdBy: ObjectIdLike;
+  name?: string;
+  category?: "contract" | "plan" | "photo" | "quote" | "invoice" | "report" | "admin" | "other";
+  projectId?: ObjectIdLike | null;
+  clientId?: ObjectIdLike | null;
+  supplierId?: ObjectIdLike | null;
+  versions?: Array<{ _id?: ObjectIdLike; storageKey: string; fileName?: string; mimeType?: string; size?: number; sha256?: string | null; note?: string | null; uploadedAt?: Date; uploadedBy?: ObjectIdLike }>;
+  deletedAt?: Date | null;
+  _id?: ObjectIdLike;
+}) {
+  const versions = (params.versions ?? [{ storageKey: `companies/${String(params.companyId)}/documents/2026/11/${new mongoose.Types.ObjectId()}-file.pdf` }]).map((version, index) => ({
+    _id: version._id ? toObjectId(version._id) : new mongoose.Types.ObjectId(),
+    version: index + 1,
+    storageKey: version.storageKey,
+    fileName: version.fileName ?? "file.pdf",
+    mimeType: version.mimeType ?? "application/pdf",
+    size: version.size ?? 1024,
+    sha256: version.sha256 ?? null,
+    uploadedBy: toObjectId(version.uploadedBy ?? params.createdBy),
+    uploadedAt: version.uploadedAt ?? new Date(),
+    note: version.note ?? null,
+  }));
+  return persist(DocumentModel, {
+    _id: params._id ? toObjectId(params._id) : new mongoose.Types.ObjectId(),
+    companyId: toObjectId(params.companyId),
+    name: params.name ?? faker.system.fileName(),
+    category: params.category ?? "other",
+    projectId: params.projectId ? toObjectId(params.projectId) : null,
+    clientId: params.clientId ? toObjectId(params.clientId) : null,
+    supplierId: params.supplierId ? toObjectId(params.supplierId) : null,
+    versions,
+    currentVersion: versions.length,
+    tags: [],
+    createdBy: toObjectId(params.createdBy),
+    updatedBy: toObjectId(params.createdBy),
+    deletedAt: params.deletedAt ?? null,
+  });
+}
+
+/** M03/B4: a decision-log entry. `createdAt` lets tests place it before/after the 24 h edit window. */
+export async function makeDecision(params: {
+  companyId: ObjectIdLike;
+  projectId: ObjectIdLike;
+  createdBy: ObjectIdLike;
+  title?: string;
+  decision?: string;
+  decidedAt?: Date;
+  participants?: string[];
+  relatedDocumentIds?: ObjectIdLike[];
+  createdAt?: Date;
+  _id?: ObjectIdLike;
+}) {
+  const created = await persist(DecisionLog, {
+    _id: params._id ? toObjectId(params._id) : new mongoose.Types.ObjectId(),
+    companyId: toObjectId(params.companyId),
+    projectId: toObjectId(params.projectId),
+    title: params.title ?? faker.lorem.sentence({ min: 3, max: 6 }),
+    decision: params.decision ?? faker.lorem.paragraph(),
+    decidedBy: toObjectId(params.createdBy),
+    decidedAt: params.decidedAt ?? new Date(),
+    participants: params.participants ?? [],
+    relatedDocumentIds: (params.relatedDocumentIds ?? []).map((id) => toObjectId(id)),
+    createdBy: toObjectId(params.createdBy),
+    updatedBy: toObjectId(params.createdBy),
+    deletedAt: null,
+  });
+  if (params.createdAt) {
+    await DecisionLog.collection.updateOne({ _id: created._id }, { $set: { createdAt: params.createdAt } });
+  }
+  return created;
 }

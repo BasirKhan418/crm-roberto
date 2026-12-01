@@ -8,6 +8,7 @@
  *   leaves the same counts. It never deletes anything.
  * - Writes tests/.seed-ids.json (SEED_IDS) for tests.
  */
+import { createHash } from "crypto";
 import { promises as fs } from "fs";
 import path from "path";
 
@@ -19,6 +20,7 @@ import { hashFeedToken } from "@/db/repository/calendar";
 import { ensureSequenceAtLeast } from "@/db/repository/counter";
 import { ensureDefaultExpenseCategories } from "@/db/repository/expenseCategory";
 import { deadlineDay } from "@/lib/calendar/feed-rules";
+import { getStorageDriver } from "@/lib/storage/driver";
 import { dayStartOffset } from "@/lib/tasks/dates";
 import {
   makeAdmin,
@@ -29,6 +31,8 @@ import {
   makeCompany,
   makeCompanyProfile,
   makeCustomFieldDefinition,
+  makeDecision,
+  makeDocument,
   makeExpense,
   makeExpenseAttachment,
   makeActivity,
@@ -106,6 +110,16 @@ export type SeedCompany = {
    * token of the administrator (all three companies; Gamma is suspended). Events empty for Gamma.
    */
   calendar: { appointment: string; siteVisit: string; meeting: string; feedToken: string };
+  /**
+   * M03/B4: document "Site plan" (category plan) on the in-progress project with 2 versions (v1 by the administrator,
+   * v2 by the manager, note "Updated dimensions"); bytes are written when STORAGE_DRIVER=local. Empty for Gamma.
+   */
+  documents: { sitePlan: string; sitePlanV1: string; sitePlanV2: string };
+  /**
+   * M03/B4: decisions on the in-progress project. recent: by the manager, recorded at seed time (editable for 24 h);
+   * old: by the administrator, recorded 3 days ago (read-only). Empty for Gamma.
+   */
+  decisions: { recent: string; old: string };
 };
 export type SeedIds = {
   password: string;
@@ -218,6 +232,8 @@ async function seedCompany(def: (typeof COMPANY_DEFS)[number]): Promise<SeedComp
     projects: { draft: "", inProgress: "", completed: "" },
     tasks: { overdue: "", dueToday: "", done: "", upcoming: "", comment: "" },
     calendar: { appointment: "", siteVisit: "", meeting: "", feedToken: "" },
+    documents: { sitePlan: "", sitePlanV1: "", sitePlanV2: "" },
+    decisions: { recent: "", old: "" },
   };
 
   // M03/B3: deterministic ICS token (43 base64url characters) for the administrator; only its hash is stored.
@@ -564,6 +580,71 @@ async function seedCompany(def: (typeof COMPANY_DEFS)[number]): Promise<SeedComp
     allDay: true,
   });
   result.calendar = { appointment: String(appointment._id), siteVisit: String(siteVisit._id), meeting: String(meeting._id), feedToken };
+
+  // M03/B4: one versioned document + two decisions on the in-progress project.
+  const managerId = users.manager?.id ?? ownerId;
+  const planVersions = [
+    { label: "seed-site-plan-v1", by: ownerId, note: null, at: noonOf(-10) },
+    { label: "seed-site-plan-v2", by: managerId, note: "Updated dimensions", at: noonOf(-2) },
+  ].map((version, index) => {
+    const body = Buffer.from(`%PDF-1.4\n% ${def.name} site plan v${index + 1}\n%%EOF\n`, "utf8");
+    return {
+      ...version,
+      _id: seedObjectId(`document:${def.key}:site_plan:v${index + 1}`),
+      storageKey: seedStorageKey(companyId, "documents", version.label, "site-plan.pdf"),
+      body,
+      sha256: createHash("sha256").update(body).digest("hex"),
+    };
+  });
+  if (process.env.STORAGE_DRIVER === "local") {
+    for (const version of planVersions) {
+      await getStorageDriver().putObject({ key: version.storageKey, body: version.body, contentType: "application/pdf" });
+    }
+  }
+  const sitePlan = await makeDocument({
+    _id: seedObjectId(`document:${def.key}:site_plan`),
+    companyId,
+    createdBy: ownerId,
+    name: "Site plan",
+    category: "plan",
+    projectId: inProgress._id,
+    clientId: result.clients[2],
+    versions: planVersions.map((version) => ({
+      _id: version._id,
+      storageKey: version.storageKey,
+      fileName: "site-plan.pdf",
+      mimeType: "application/pdf",
+      size: version.body.length,
+      sha256: version.sha256,
+      note: version.note,
+      uploadedAt: version.at,
+      uploadedBy: version.by,
+    })),
+  });
+  const recentDecision = await makeDecision({
+    _id: seedObjectId(`decision:${def.key}:recent`),
+    companyId,
+    projectId: inProgress._id,
+    createdBy: managerId,
+    title: "Scaffolding from week 2",
+    decision: "The scaffolding is installed from week 2; the client agreed by phone.",
+    decidedAt: noonOf(0),
+    participants: ["Client", "Site manager"],
+    relatedDocumentIds: [sitePlan._id],
+    createdAt: now,
+  });
+  const oldDecision = await makeDecision({
+    _id: seedObjectId(`decision:${def.key}:old`),
+    companyId,
+    projectId: inProgress._id,
+    createdBy: ownerId,
+    title: "Use the north entrance",
+    decision: "Deliveries use the north entrance to keep the street free.",
+    decidedAt: noonOf(-3),
+    createdAt: noonOf(-3),
+  });
+  result.documents = { sitePlan: String(sitePlan._id), sitePlanV1: String(planVersions[0]._id), sitePlanV2: String(planVersions[1]._id) };
+  result.decisions = { recent: String(recentDecision._id), old: String(oldDecision._id) };
 
   return result;
 }
