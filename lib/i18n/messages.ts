@@ -1718,6 +1718,11 @@ export function getActivityHeadline(
   action: string,
   metadata?: Record<string, unknown> | null
 ): string {
+  // M02/B8: "Quote moved to step “Approved”" (entity + step label in the reader's locale).
+  if (action === 'workflow_automation') {
+    return getWorkflowStepHeadline(locale, metadata);
+  }
+
   if (action === 'quote_status_changed' && metadata) {
     const to = typeof metadata.to === 'string' ? metadata.to : null;
     if (to) {
@@ -1730,6 +1735,19 @@ export function getActivityHeadline(
 
   return getMessage(locale, `activity.headlines.${action}`)
     ?? translate(locale, 'activity.fallbackHeadline');
+}
+
+/** M02/B8: headline of a workflow notification from its metadata { entity, stepLabel: { en, fr } }. */
+export function getWorkflowStepHeadline(locale: TranslationLocale, metadata?: Record<string, unknown> | null): string {
+  const entity = typeof metadata?.entity === 'string' ? metadata.entity : '';
+  const labels = (metadata?.stepLabel ?? null) as { en?: unknown; fr?: unknown } | null;
+  const localized = labels?.[locale];
+  const fallback = labels?.en ?? labels?.fr;
+  const step = typeof localized === 'string' && localized ? localized : typeof fallback === 'string' ? fallback : '';
+  const entityName = getMessage(locale, `workflow.entityNames.${entity}`) ?? translate(locale, 'workflow.entityNames.record');
+  return step
+    ? translate(locale, 'workflow.notification.headline', { entity: entityName, step })
+    : translate(locale, 'workflow.notification.headlineNoStep', { entity: entityName });
 }
 
 export function formatActivityRelativeTime(locale: TranslationLocale, dateString?: string): string {

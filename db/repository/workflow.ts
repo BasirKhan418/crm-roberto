@@ -13,6 +13,7 @@ import { loadTenantScope } from "@/lib/company-scope";
 import { recordModelFor } from "@/lib/custom-fields/entity-models";
 import { createI18nKey } from "@/lib/i18n/messages";
 import { scopedFilter, type TenantScope } from "@/lib/tenant";
+import { runAutomations } from "@/lib/workflows/automations";
 import type {
   WorkflowAutomationLike,
   WorkflowDefinitionLike,
@@ -387,6 +388,20 @@ export type TransitionResult = {
   workflowHistory: WorkflowHistoryEntry[];
 };
 
+type RecordRow = {
+  _id: mongoose.Types.ObjectId;
+  workflowStep?: string | null;
+  fullName?: string | null;
+  companyName?: string | null;
+  quoteNumber?: string | null;
+  invoiceNumber?: string | null;
+};
+
+/** Name shown in notifications: document number, or client/supplier name. */
+function recordDisplayName(record: RecordRow): string {
+  return record.quoteNumber || record.invoiceNumber || record.companyName || record.fullName || "";
+}
+
 const TRANSITION_FAILURE_STATUS: Record<string, number> = {
   "workflow.invalidTransition": 409,
   "workflow.roleNotAllowed": 403,
@@ -425,8 +440,8 @@ export async function transitionRecord(params: {
   const recordId = oid(params.recordId);
   const record = await model
     .findOne(scopedFilter(scope, ownerField, { _id: recordId }))
-    .select("_id workflowStep")
-    .lean<{ _id: mongoose.Types.ObjectId; workflowStep?: string | null } | null>();
+    .select("_id workflowStep fullName companyName quoteNumber invoiceNumber")
+    .lean<RecordRow | null>();
   if (!record) return fail(404, "workflow.recordNotFound");
 
   const stored = record.workflowStep ?? null;
@@ -468,6 +483,20 @@ export async function transitionRecord(params: {
     ipAddress: params.ipAddress,
   });
   emitActivityChanged({ userId: params.userId, type: "updated" });
+
+  // M02/B8: automations of the entered step. Failures are logged and never undo the transition.
+  try {
+    await runAutomations({
+      companyId,
+      entity: params.entity,
+      record: { _id: record._id, name: recordDisplayName(record) },
+      def,
+      toStep: params.to,
+      actorId: params.userId,
+    });
+  } catch (error) {
+    console.error("[workflow] automations failed", { companyId: String(companyId), recordId: String(record._id), error });
+  }
 
   const after = await model
     .findOne(scopedFilter(scope, ownerField, { _id: record._id }))

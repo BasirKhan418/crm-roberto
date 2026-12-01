@@ -44,6 +44,7 @@ export const createActivitySchema = z.object({
     'ticket_created',
     'ticket_replied',
     'ticket_resolved',
+    'workflow_automation',
   ]),
   entityType: z.enum(['client', 'supplier', 'note', 'product', 'quote', 'invoice', 'reminder', 'recurrence', 'ticket']),
   entityName: z.string().trim().min(1, i18nKey('validation.entityNameRequired')),

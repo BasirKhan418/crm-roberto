@@ -61,6 +61,8 @@ const ActivityLogSchema = new mongoose.Schema(
         "ticket_created",
         "ticket_replied",
         "ticket_resolved",
+        // M02/B8: workflow automation notification (shown in the bell).
+        "workflow_automation",
       ],
     },
 

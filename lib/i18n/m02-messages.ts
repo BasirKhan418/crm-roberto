@@ -98,6 +98,11 @@ export const m02Messages = {
       invalidTransition: 'This record cannot move to that step from its current step.',
       roleNotAllowed: 'Your role is not allowed to move the record to this step.',
       commentRequired: 'A comment is required for this step.',
+      entityNames: { client: 'Client', supplier: 'Supplier', quote: 'Quote', invoice: 'Invoice', project: 'Project', task: 'Task', record: 'Record' },
+      notification: {
+        headline: '{entity} moved to step “{step}”',
+        headlineNoStep: '{entity} moved to a new step',
+      },
     },
   },
   fr: {
@@ -196,6 +201,11 @@ export const m02Messages = {
       invalidTransition: 'Cette fiche ne peut pas passer à cette étape depuis son étape actuelle.',
       roleNotAllowed: 'Votre rôle ne permet pas de passer la fiche à cette étape.',
       commentRequired: 'Un commentaire est obligatoire pour cette étape.',
+      entityNames: { client: 'Client', supplier: 'Fournisseur', quote: 'Devis', invoice: 'Facture', project: 'Projet', task: 'Tâche', record: 'Fiche' },
+      notification: {
+        headline: '{entity} passé(e) à l’étape « {step} »',
+        headlineNoStep: '{entity} passé(e) à une nouvelle étape',
+      },
     },
   },
 } as const;
