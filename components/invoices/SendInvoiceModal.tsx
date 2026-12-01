@@ -1,5 +1,6 @@
 'use client';
 
+import { useSendTemplatePreview, type SendTemplatePreview } from '@/hooks/useSendTemplatePreview';
 import { useCallback, useEffect, useState } from 'react';
 import Image from 'next/image';
 
@@ -122,6 +123,17 @@ export default function SendInvoiceModal({
   const [message, setMessage] = useState(getInitialMessage);
   const [sendingMode, setSendingMode] = useState<InvoiceSendMode | null>(null);
   const [showStripeError, setShowStripeError] = useState(false);
+  // M02/F5: prefill subject / message from the company template (only until the user edits them).
+  const [edited, setEdited] = useState(false);
+  const [appliedTemplate, setAppliedTemplate] = useState<SendTemplatePreview | null>(null);
+  const template = useSendTemplatePreview('invoices', invoiceId, locale, open);
+  if (template && template !== appliedTemplate) {
+    setAppliedTemplate(template);
+    if (!edited) {
+      if (template.subject) setSubject(template.subject);
+      if (template.body) setMessage(template.body);
+    }
+  }
 
   useEffect(() => {
     if (!open) {
@@ -168,8 +180,9 @@ export default function SendInvoiceModal({
   const handleOpenChange = (nextOpen: boolean) => {
     if (nextOpen) {
       setEmail(clientEmail || '');
-      setSubject(getInitialSubject());
-      setMessage(getInitialMessage());
+      setSubject(appliedTemplate?.subject || getInitialSubject());
+      setMessage(appliedTemplate?.body || getInitialMessage());
+      setEdited(false);
       setShowStripeError(false);
       setSendingMode(null);
     }
@@ -307,7 +320,10 @@ export default function SendInvoiceModal({
                     type="text"
                     className="h-9 text-sm"
                     value={subject}
-                    onChange={(event) => setSubject(event.target.value)}
+                    onChange={(event) => {
+                      setEdited(true);
+                      setSubject(event.target.value);
+                    }}
                     disabled={sending}
                   />
                 </div>
@@ -319,7 +335,10 @@ export default function SendInvoiceModal({
                   id="send-invoice-message"
                   className="flex min-h-28 w-full resize-none rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring focus-visible:ring-offset-0 disabled:cursor-not-allowed disabled:opacity-50"
                   value={message}
-                  onChange={(event) => setMessage(event.target.value)}
+                  onChange={(event) => {
+                    setEdited(true);
+                    setMessage(event.target.value);
+                  }}
                   disabled={sending}
                 />
               </div>

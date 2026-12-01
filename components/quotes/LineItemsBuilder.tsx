@@ -20,6 +20,8 @@ interface LineItemsBuilderProps {
   lineItems: QuoteLineItem[];
   onChange: (items: QuoteLineItem[]) => void;
   mode?: 'quote' | 'invoice';
+  /** M02/F5: VAT rate for new blank lines (company default on new documents). Default 17. */
+  defaultVatRate?: number;
 }
 
 const EMPTY_ROW: QuoteLineItem = {
@@ -34,7 +36,7 @@ const EMPTY_ROW: QuoteLineItem = {
   lineType: 'custom',
 };
 
-export default function LineItemsBuilder({ lineItems, onChange, mode = 'quote' }: LineItemsBuilderProps) {
+export default function LineItemsBuilder({ lineItems, onChange, mode = 'quote', defaultVatRate }: LineItemsBuilderProps) {
   const { locale } = useLocale();
   const t = {
     en: {
@@ -123,10 +125,10 @@ export default function LineItemsBuilder({ lineItems, onChange, mode = 'quote' }
   );
 
   const addBlankRow = useCallback(() => {
-    onChange([...lineItems, { ...EMPTY_ROW, lineType: 'custom' }]);
+    onChange([...lineItems, { ...EMPTY_ROW, lineType: 'custom', vatRate: defaultVatRate ?? EMPTY_ROW.vatRate }]);
     setPickerOpen(false);
     setPickerSearch('');
-  }, [lineItems, onChange]);
+  }, [lineItems, onChange, defaultVatRate]);
 
   const addFreeTextRow = useCallback(() => {
     onChange([

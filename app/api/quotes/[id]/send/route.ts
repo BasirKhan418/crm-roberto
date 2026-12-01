@@ -8,7 +8,7 @@ import { getCompanyProfileByUserId } from '@/db/repository/cprofile';
 import { getQuoteById, updateQuoteStatusById } from '@/db/repository/quote';
 import { createActivityLog } from '@/db/repository/activity';
 import { authorizeCompanyRoute } from '@/lib/company-route-access';
-import { resolveSendMessage } from '@/lib/company-settings/server';
+import { previewSendEmailTemplate, resolveSendMessage } from '@/lib/company-settings/server';
 import { scopedFilter } from '@/lib/tenant';
 import { sendQuoteEmail } from '@/lib/email';
 import { extractClientSnapshot } from '@/lib/address';
@@ -21,6 +21,57 @@ export const runtime = 'nodejs';
 
 interface RouteParams {
   params: Promise<{ id: string }>;
+}
+
+/**
+ * M02/F5: GET /api/quotes/[id]/send?locale=en|fr → the company's "quote send" email template rendered for
+ * this quote, to prefill the send modal. {{link}} stays literal (the signing link only exists at send time).
+ * Same authorization as POST. `subject` / `body` are null when the company has no template for that locale.
+ */
+export async function GET(request: NextRequest, { params }: RouteParams) {
+  try {
+    const auth = await authorizeCompanyRoute({ moduleKey: 'quotes', action: 'manage' });
+    if (!auth.success) return auth.response;
+
+    const locale: 'en' | 'fr' = request.nextUrl.searchParams.get('locale') === 'fr' ? 'fr' : 'en';
+    const { id } = await params;
+    const quote = /^[a-f0-9]{24}$/i.test(id) ? await getQuoteById(auth.tenant, id) : null;
+    if (!quote) {
+      return NextResponse.json({ success: false, message: 'Quote not found' }, { status: 404 });
+    }
+
+    const companyResult = await getCompanyProfileByUserId(auth.tenant, await resolveCompanyOwnerUserId({ userId: auth.user.id, companyId: auth.companyId }));
+    const company = companyResult.success ? (companyResult.profile as { companyName?: string | null; ownerName?: string | null }) : null;
+    const total = quote.lineItems
+      .map((item) =>
+        computeQuoteLine({
+          quantity: item.quantity,
+          unitPriceExcludingTax: item.unitPriceExcludingTax,
+          baseUnitPriceExcludingTax: item.baseUnitPriceExcludingTax,
+          discountPercentage: item.discountPercentage,
+          vatRate: item.vatRate,
+        })
+      )
+      .reduce((sum, line) => sum + line.totalIncludingTax, 0);
+    const validUntil = new Date(new Date(quote.date).getTime() + (quote.validityDays ?? 30) * 24 * 60 * 60 * 1000);
+
+    const preview = await previewSendEmailTemplate({
+      companyId: auth.companyId,
+      kind: 'quoteSend',
+      locale,
+      values: {
+        clientName: quote.clientSnapshot.fullName,
+        documentNumber: quote.quoteNumber,
+        amount: new Intl.NumberFormat(locale === 'fr' ? 'fr-FR' : 'en-US', { style: 'currency', currency: 'EUR' }).format(total / 100),
+        dueDate: new Intl.DateTimeFormat(locale === 'fr' ? 'fr-FR' : 'en-GB').format(validUntil),
+        companyName: company?.companyName || company?.ownerName || '',
+      },
+    });
+    return NextResponse.json({ success: true, subject: preview.subject, body: preview.body });
+  } catch (error) {
+    console.error('[GET /api/quotes/[id]/send]', error);
+    return NextResponse.json({ success: false, message: 'Internal error' }, { status: 500 });
+  }
 }
 
 export async function POST(request: NextRequest, { params }: RouteParams) {

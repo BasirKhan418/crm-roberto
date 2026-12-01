@@ -11,6 +11,9 @@ import LineItemsBuilder from '@/components/quotes/LineItemsBuilder';
 import type { QuoteLineItem } from '@/components/quotes/LineItemRow';
 import QuoteTotals from '@/components/quotes/QuoteTotals';
 import { useLocale } from '@/components/providers/locale-provider';
+import { useAuthMe } from '@/hooks/useAuthMe';
+import { useCompanyDefaults, type CompanyDefaultsResponse } from '@/hooks/useCompanyDefaults';
+import { hasModuleActionAccess } from '@/lib/route-access';
 import { Button } from '@/components/ui/button';
 import {
   Dialog,
@@ -156,6 +159,11 @@ export default function QuoteForm({ mode, quote, defaultClientId }: QuoteFormPro
   const [submitting, setSubmitting] = useState(false);
   const [customFields, setCustomFields] = useState<CustomFieldValues>(() => ({ ...(quote?.customFields ?? {}) }));
   const [customFieldErrors, setCustomFieldErrors] = useState<CustomFieldErrors | null>(null);
+  // M02/F5: company defaults prefill VAT, payment terms and validity on NEW quotes only (non-admins: 403 → built-in defaults).
+  const { user } = useAuthMe();
+  const canReadDefaults = mode === 'create' && hasModuleActionAccess({ role: user?.role, modulePermissions: user?.modulePermissions, moduleKey: 'settings', action: 'view' });
+  const { data: companyDefaults } = useCompanyDefaults(canReadDefaults);
+  const [appliedDefaults, setAppliedDefaults] = useState<CompanyDefaultsResponse | null>(null);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [apiError, setApiError] = useState<string | null>(null);
   const [leaveDialogOpen, setLeaveDialogOpen] = useState(false);
@@ -172,6 +180,21 @@ export default function QuoteForm({ mode, quote, defaultClientId }: QuoteFormPro
     validityDaysInput: String(quote?.validityDays ?? 30),
     customFields: JSON.stringify(quote?.customFields ?? {}),
   });
+
+  if (mode === 'create' && companyDefaults && companyDefaults !== appliedDefaults) {
+    setAppliedDefaults(companyDefaults);
+    const init = initialStateRef.current;
+    const termsText = companyDefaults.defaults.paymentTermsText?.[locale] ?? null;
+    if (termsText && paymentTerms === init.paymentTerms) {
+      setPaymentTerms(termsText);
+      init.paymentTerms = termsText;
+    }
+    if (validityDaysInput === init.validityDaysInput) {
+      const validity = String(companyDefaults.defaults.quoteValidityDays);
+      setValidityDaysInput(validity);
+      init.validityDaysInput = validity;
+    }
+  }
 
   function normalizeValidityDays(value: string): number {
     const parsed = Number(value);
@@ -485,7 +508,7 @@ export default function QuoteForm({ mode, quote, defaultClientId }: QuoteFormPro
               {t.lineItems}
               <span className="text-xs font-normal text-muted-foreground">— {t.step2}</span>
             </h2>
-            <LineItemsBuilder lineItems={lineItems} onChange={setLineItems} />
+            <LineItemsBuilder lineItems={lineItems} onChange={setLineItems} defaultVatRate={mode === 'create' ? companyDefaults?.defaults.defaultVatRate : undefined} />
             {errors.lineItems ? <p className="mt-2 text-xs text-destructive">{errors.lineItems}</p> : null}
           </section>
         </div>

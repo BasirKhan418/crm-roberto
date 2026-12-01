@@ -5,6 +5,7 @@ import { useCallback, useState } from 'react';
 import { CheckIcon, CopyIcon, Loader2Icon, SendIcon } from 'lucide-react';
 import { toast } from 'sonner';
 
+import { useSendTemplatePreview, type SendTemplatePreview } from '@/hooks/useSendTemplatePreview';
 import { resolveTranslatedError } from '@/lib/i18n/messages';
 import { Button } from '@/components/ui/button';
 import {
@@ -160,13 +161,25 @@ export default function SendQuoteModal({
   const [sending, setSending] = useState(false);
   const [signUrl, setSignUrl] = useState<string | null>(initialSignUrl ?? null);
   const [showSuccessState, setShowSuccessState] = useState(false);
+  // M02/F5: prefill subject / message from the company template (only until the user edits them).
+  const [edited, setEdited] = useState(false);
+  const [appliedTemplate, setAppliedTemplate] = useState<SendTemplatePreview | null>(null);
+  const template = useSendTemplatePreview('quotes', quoteId, locale, open && !initialSubject && !initialMessage);
+  if (template && template !== appliedTemplate) {
+    setAppliedTemplate(template);
+    if (!edited) {
+      if (template.subject) setSubject(template.subject);
+      if (template.body) setMessage(template.body);
+    }
+  }
 
 
   const handleOpenChange = (nextOpen: boolean) => {
     if (nextOpen) {
       setEmail(clientEmail || '');
-      setSubject(getInitialSubject());
-      setMessage(getInitialMessage());
+      setSubject(appliedTemplate?.subject || getInitialSubject());
+      setMessage(appliedTemplate?.body || getInitialMessage());
+      setEdited(false);
       setSignUrl(initialSignUrl ?? null);
       setShowSuccessState(false);
     }
@@ -278,7 +291,10 @@ export default function SendQuoteModal({
                     type="text"
                     className="h-9 text-sm"
                     value={subject}
-                    onChange={(e) => setSubject(e.target.value)}
+                    onChange={(e) => {
+                      setEdited(true);
+                      setSubject(e.target.value);
+                    }}
                     disabled={sending}
                   />
                 </div>
@@ -290,7 +306,10 @@ export default function SendQuoteModal({
                   id="send-quote-message"
                   className="flex min-h-28 w-full resize-none rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring focus-visible:ring-offset-0 disabled:cursor-not-allowed disabled:opacity-50"
                   value={message}
-                  onChange={(e) => setMessage(e.target.value)}
+                  onChange={(e) => {
+                    setEdited(true);
+                    setMessage(e.target.value);
+                  }}
                   disabled={sending}
                 />
               </div>

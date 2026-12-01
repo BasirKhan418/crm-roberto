@@ -18,7 +18,7 @@ import { buildInvoicePayUrl, generatePaymentToken, generateTokenExpiry, isTokenE
 import { authorizeCompanyRoute } from '@/lib/company-route-access';
 import { scopedFilter } from '@/lib/tenant';
 import { buildPdfExtras } from '@/lib/custom-fields/pdf-server';
-import { resolveSendMessage } from '@/lib/company-settings/server';
+import { previewSendEmailTemplate, resolveSendMessage } from '@/lib/company-settings/server';
 import { formatInvoiceDisplayNumber } from '@/lib/i18n/messages';
 
 export const runtime = 'nodejs';
@@ -28,6 +28,57 @@ interface RouteParams {
 }
 
 type InvoiceSendMode = 'normal' | 'online';
+
+/**
+ * M02/F5: GET /api/invoices/[id]/send?locale=en|fr → the company's "invoice send" email template rendered
+ * for this invoice, to prefill the send modal. {{link}} stays literal (the payment link exists only at send
+ * time). Same authorization as POST. `subject` / `body` are null when there is no template for that locale.
+ */
+export async function GET(request: NextRequest, { params }: RouteParams) {
+  try {
+    const auth = await authorizeCompanyRoute({ moduleKey: 'invoices', action: 'manage' });
+    if (!auth.success) return auth.response;
+
+    const locale = resolveLocaleFromValue(request.nextUrl.searchParams.get('locale') ?? undefined, resolveLocaleFromValue(auth.user.locale, 'fr'));
+    const { id } = await params;
+    if (!/^[a-f0-9]{24}$/i.test(id)) {
+      return NextResponse.json({ success: false, message: 'Invoice not found' }, { status: 404 });
+    }
+
+    await ConnectDb();
+    const invoice = await Invoice.findOne(scopedFilter(auth.tenant, 'userId', { _id: id }))
+      .select('_id userId invoiceNumber dueDate totalIncludingTax clientSnapshot.fullName')
+      .lean();
+    if (!invoice) {
+      return NextResponse.json({ success: false, message: 'Invoice not found' }, { status: 404 });
+    }
+
+    const companyResult = await getCompanyProfileByUserId(
+      auth.tenant,
+      await resolveCompanyOwnerUserId({ userId: String(invoice.userId), companyId: auth.companyId })
+    );
+    const profile = companyResult.success ? (companyResult.profile as { companyName?: string | null; ownerName?: string | null }) : null;
+
+    const preview = await previewSendEmailTemplate({
+      companyId: auth.companyId,
+      kind: 'invoiceSend',
+      locale,
+      values: {
+        clientName: invoice.clientSnapshot?.fullName ?? '',
+        documentNumber: formatInvoiceDisplayNumber(locale, invoice.invoiceNumber),
+        amount: new Intl.NumberFormat(locale === 'fr' ? 'fr-FR' : 'en-GB', { style: 'currency', currency: 'EUR' }).format(
+          invoice.totalIncludingTax / 100
+        ),
+        dueDate: invoice.dueDate ? new Intl.DateTimeFormat(locale === 'fr' ? 'fr-FR' : 'en-GB').format(new Date(invoice.dueDate)) : '',
+        companyName: profile?.companyName || profile?.ownerName || 'CRM',
+      },
+    });
+    return NextResponse.json({ success: true, subject: preview.subject, body: preview.body });
+  } catch (error) {
+    console.error('[GET /api/invoices/[id]/send]', error);
+    return NextResponse.json({ success: false, message: 'Internal error' }, { status: 500 });
+  }
+}
 
 export async function POST(request: NextRequest, { params }: RouteParams) {
   try {

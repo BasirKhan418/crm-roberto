@@ -14,6 +14,9 @@ import LineItemsBuilder from '@/components/quotes/LineItemsBuilder';
 import type { QuoteLineItem } from '@/components/quotes/LineItemRow';
 import QuoteTotals from '@/components/quotes/QuoteTotals';
 import { useLocale } from '@/components/providers/locale-provider';
+import { useAuthMe } from '@/hooks/useAuthMe';
+import { addDaysIso, useCompanyDefaults, type CompanyDefaultsResponse } from '@/hooks/useCompanyDefaults';
+import { hasModuleActionAccess } from '@/lib/route-access';
 import { formatInvoiceDisplayNumber } from '@/lib/i18n/messages';
 import { Button } from '@/components/ui/button';
 import ErrorMessage from '@/components/ui/ErrorMessage';
@@ -117,6 +120,16 @@ export default function InvoiceForm({ defaultClientId, defaultQuoteId, defaultDu
   const [submitting, setSubmitting] = useState(false);
   const [customFields, setCustomFields] = useState<CustomFieldValues>({});
   const [customFieldErrors, setCustomFieldErrors] = useState<CustomFieldErrors | null>(null);
+  // M02/F5: company defaults prefill the due date (date + payment terms days) and the VAT of new lines.
+  const { user } = useAuthMe();
+  const canReadDefaults = hasModuleActionAccess({ role: user?.role, modulePermissions: user?.modulePermissions, moduleKey: 'settings', action: 'view' });
+  const { data: companyDefaults } = useCompanyDefaults(canReadDefaults);
+  const [appliedDefaults, setAppliedDefaults] = useState<CompanyDefaultsResponse | null>(null);
+  const [dueDateTouched, setDueDateTouched] = useState(Boolean(defaultDueDate));
+  if (companyDefaults && companyDefaults !== appliedDefaults) {
+    setAppliedDefaults(companyDefaults);
+    if (!dueDateTouched && date) setDueDate(addDaysIso(date, companyDefaults.defaults.paymentTermsDays));
+  }
 
   const convertFromQuote = Boolean(defaultQuoteId);
 
@@ -293,7 +306,12 @@ export default function InvoiceForm({ defaultClientId, defaultQuoteId, defaultDu
                 type="date"
                 value={date}
                 min={todayIso}
-                onChange={(event) => setDate(event.target.value)}
+                onChange={(event) => {
+                  setDate(event.target.value);
+                  if (!dueDateTouched && companyDefaults && event.target.value) {
+                    setDueDate(addDaysIso(event.target.value, companyDefaults.defaults.paymentTermsDays));
+                  }
+                }}
                 className="pr-9"
                 disabled={convertFromQuote}
               />
@@ -303,7 +321,10 @@ export default function InvoiceForm({ defaultClientId, defaultQuoteId, defaultDu
 
           <div className="space-y-1.5 rounded-lg border border-border/70 bg-background/80 p-3">
             <Label htmlFor="invoice-due-date">{t.dueDate}</Label>
-            <Input data-tour-invoice-due-date id="invoice-due-date" type="date" value={dueDate} min={date || todayIso} onChange={(event) => setDueDate(event.target.value)} />
+            <Input data-tour-invoice-due-date id="invoice-due-date" type="date" value={dueDate} min={date || todayIso} onChange={(event) => {
+                setDueDateTouched(true);
+                setDueDate(event.target.value);
+              }} />
             {errors.dueDate ? <p className="text-xs text-destructive">{errors.dueDate}</p> : null}
           </div>
         </div>
@@ -352,7 +373,7 @@ export default function InvoiceForm({ defaultClientId, defaultQuoteId, defaultDu
                 {t.lineItems}
                 <span className="text-xs font-normal text-muted-foreground">— {t.step2}</span>
               </h2>
-              <LineItemsBuilder mode="invoice" lineItems={lineItems} onChange={setLineItems} />
+              <LineItemsBuilder mode="invoice" lineItems={lineItems} onChange={setLineItems} defaultVatRate={companyDefaults?.defaults.defaultVatRate} />
               {errors.lineItems ? <p className="mt-2 text-xs text-destructive">{errors.lineItems}</p> : null}
             </section>
           ) : null}
