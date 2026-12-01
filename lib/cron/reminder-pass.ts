@@ -322,7 +322,7 @@ export async function runReminderPass(): Promise<ReminderPassTotals> {
       .sort({ _id: 1 })
       .limit(100)
       .select(
-        '_id userId companyId invoiceNumber quoteNumber date dueDate status lineItems totalExcludingTax totalVat totalIncludingTax depositPercentage notes paymentToken paymentTokenExpiry clientSnapshot reminderState'
+        '_id userId companyId invoiceNumber quoteNumber date dueDate status lineItems totalExcludingTax totalVat totalIncludingTax depositPercentage notes paymentToken paymentTokenExpiry clientSnapshot reminderState customFields'
       )
       .lean<InvoiceReminderCandidate[]>();
 

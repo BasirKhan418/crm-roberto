@@ -764,10 +764,12 @@ export async function getAccountantSalesInvoicePdfData(params: {
   const tenant = await loadTenantScope(params.companyId);
   const invoice = await Invoice.findOne(scopedFilter(tenant, "userId", { _id: toObjectId(params.invoiceId) }))
     .select(
-      "_id invoiceNumber quoteNumber date dueDate status lineItems totalExcludingTax totalVat totalIncludingTax depositPercentage notes paymentToken paymentTokenExpiry clientSnapshot"
+      "_id companyId invoiceNumber quoteNumber date dueDate status lineItems totalExcludingTax totalVat totalIncludingTax depositPercentage notes paymentToken paymentTokenExpiry clientSnapshot customFields"
     )
     .lean<{
       _id: mongoose.Types.ObjectId;
+      companyId?: mongoose.Types.ObjectId | null;
+      customFields?: Record<string, unknown> | null;
       invoiceNumber: string;
       quoteNumber?: string | null;
       date: Date;

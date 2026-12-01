@@ -14,6 +14,7 @@ import { extractClientSnapshot } from '@/lib/address';
 import { computeQuoteLine } from '@/lib/quote-calculations';
 import { QuotePdfTemplate } from '@/lib/pdf/QuotePdfTemplate';
 import { buildSignUrl, generateSignToken, generateTokenExpiry } from '@/lib/tokens';
+import { buildPdfExtras } from '@/lib/custom-fields/pdf-server';
 
 export const runtime = 'nodejs';
 
@@ -125,6 +126,13 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
       notes: quote.notes ?? null,
       paymentTerms: quote.paymentTerms ?? null,
       validityDays: quote.validityDays ?? 30,
+      // M02/B4: custom fields printed on the PDF (+ company document texts from B6).
+      ...(await buildPdfExtras({
+        companyId: auth.companyId,
+        entity: 'quote',
+        customFields: (quote as { customFields?: Record<string, unknown> | null }).customFields,
+        locale,
+      })),
     };
 
     const baseCompanyData = company

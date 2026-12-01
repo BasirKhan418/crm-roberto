@@ -11,6 +11,7 @@ import { InvoicePdfTemplate } from "@/lib/pdf/InvoicePdfTemplate";
 import type { InvoiceForPdf, PaymentHistoryItem } from "@/lib/reminders/formal-notice";
 import { buildInvoicePayUrl, isTokenExpired } from "@/lib/tokens";
 import getAccountantSession from "@/utils/middlewares/accountantSession";
+import { buildPdfExtras } from "@/lib/custom-fields/pdf-server";
 
 export const runtime = "nodejs";
 
@@ -88,8 +89,16 @@ export async function GET(request: NextRequest, { params }: RouteParams) {
       createdAt: payment.createdAt ?? null,
     }));
 
+    const pdfExtras = await buildPdfExtras({
+      companyId: (invoice as { companyId?: unknown }).companyId ?? session.user.companyId,
+      entity: "invoice",
+      customFields: (invoice as { customFields?: Record<string, unknown> | null }).customFields,
+      locale,
+    });
+
     const invoicePdf = React.createElement(InvoicePdfTemplate, {
       invoice: {
+        ...pdfExtras,
         status: normalizedStatus,
         invoiceNumber: invoice.invoiceNumber,
         quoteNumber: invoice.quoteNumber ?? null,

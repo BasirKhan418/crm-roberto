@@ -17,6 +17,7 @@ import { InvoicePdfTemplate } from '@/lib/pdf/InvoicePdfTemplate';
 import { buildInvoicePayUrl, generatePaymentToken, generateTokenExpiry, isTokenExpired } from '@/lib/tokens';
 import { authorizeCompanyRoute } from '@/lib/company-route-access';
 import { scopedFilter } from '@/lib/tenant';
+import { buildPdfExtras } from '@/lib/custom-fields/pdf-server';
 
 export const runtime = 'nodejs';
 
@@ -50,7 +51,7 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
 
     const invoice = await Invoice.findOne(scopedFilter(auth.tenant, 'userId', { _id: id }))
       .select(
-        '_id userId clientId invoiceNumber quoteNumber date dueDate status lineItems totalExcludingTax totalVat totalIncludingTax depositPercentage notes paymentToken paymentTokenExpiry clientSnapshot'
+        '_id userId clientId invoiceNumber quoteNumber date dueDate status lineItems totalExcludingTax totalVat totalIncludingTax depositPercentage notes paymentToken paymentTokenExpiry clientSnapshot customFields'
       )
       .lean();
 
@@ -197,9 +198,17 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
         }
       : null;
 
+    const pdfExtras = await buildPdfExtras({
+      companyId: auth.companyId,
+      entity: 'invoice',
+      customFields: (invoice as { customFields?: Record<string, unknown> | null }).customFields,
+      locale,
+    });
+
     const createPdfDocument = (logoUrlOverride?: string | null) =>
       React.createElement(InvoicePdfTemplate, {
         invoice: {
+          ...pdfExtras,
           status: invoice.status,
           invoiceNumber: invoice.invoiceNumber,
           quoteNumber: invoice.quoteNumber ?? null,

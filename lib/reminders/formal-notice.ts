@@ -10,6 +10,7 @@ import { getInvoiceDaysOverdue } from '@/lib/invoices/overdue';
 import { formatInvoiceDisplayNumber } from '@/lib/i18n/messages';
 import { InvoicePdfTemplate } from '@/lib/pdf/InvoicePdfTemplate';
 import { type LegalNoticePdfProps, renderLegalNoticePdf } from '@/lib/pdf/LegalNoticePdfTemplate';
+import { buildPdfExtras } from '@/lib/custom-fields/pdf-server';
 
 export type ReminderLocale = 'en' | 'fr';
 
@@ -36,6 +37,9 @@ export interface CompanyProfileForReminder {
 }
 
 export interface InvoiceForPdf {
+  /** M02/B4: printed custom fields (needs companyId to load the definitions). */
+  companyId?: mongoose.Types.ObjectId | string | null;
+  customFields?: Record<string, unknown> | null;
   _id: mongoose.Types.ObjectId;
   invoiceNumber: string;
   quoteNumber?: string | null;
@@ -211,9 +215,17 @@ export async function renderInvoicePdfForReminder({
       }
     : null;
 
+  const pdfExtras = await buildPdfExtras({
+    companyId: invoice.companyId,
+    entity: 'invoice',
+    customFields: invoice.customFields,
+    locale,
+  });
+
   const createPdfDocument = (logoUrlOverride?: string | null) =>
     React.createElement(InvoicePdfTemplate, {
       invoice: {
+        ...pdfExtras,
         status: invoice.status,
         invoiceNumber: invoice.invoiceNumber,
         quoteNumber: invoice.quoteNumber ?? null,

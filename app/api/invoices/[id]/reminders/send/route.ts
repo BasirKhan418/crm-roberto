@@ -160,7 +160,7 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
     await ConnectDb();
 
     const invoice = await Invoice.findOne(scopedFilter(access.tenant, 'userId', { _id: id }))
-      .select('_id userId invoiceNumber quoteNumber date dueDate status lineItems totalExcludingTax totalVat totalIncludingTax depositPercentage notes clientSnapshot paymentToken paymentTokenExpiry reminderState')
+      .select('_id userId invoiceNumber quoteNumber date dueDate status lineItems totalExcludingTax totalVat totalIncludingTax depositPercentage notes clientSnapshot paymentToken paymentTokenExpiry reminderState companyId customFields')
       .lean<InvoiceForReminder | null>();
 
     if (!invoice) {

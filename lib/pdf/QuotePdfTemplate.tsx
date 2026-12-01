@@ -50,6 +50,12 @@ interface QuoteLineItem {
 }
 
 interface QuoteData {
+  /** M02/B4: custom field values printed under the parties block (already formatted, definition order). */
+  customFieldRows?: { label: string; value: string }[];
+  /** M02/B4+B6: company legal mentions, printed only when provided. */
+  legalMentions?: string | null;
+  /** M02/B4+B6: company footer text, printed only when provided. */
+  footerText?: string | null;
   quoteNumber: string;
   date: string | Date;
   status: QuoteStatus;
@@ -115,6 +121,8 @@ const translations = {
     totalVat: 'VAT',
     totalIncl: 'Total incl. tax',
     notes: 'Notes / Conditions',
+    additionalInfo: 'Additional information',
+    legalMentions: 'Legal mentions',
     agreementTitle: 'GOOD FOR AGREEMENT',
     clientNameLabel: 'Client name:',
     dateLabel: 'Date:',
@@ -163,6 +171,8 @@ const translations = {
     totalVat: 'TVA',
     totalIncl: 'Total TTC',
     notes: 'Notes / Conditions',
+    additionalInfo: 'Informations complémentaires',
+    legalMentions: 'Mentions légales',
     agreementTitle: 'BON POUR ACCORD',
     clientNameLabel: 'Nom du client\u00a0:',
     dateLabel: 'Date\u00a0:',
@@ -767,6 +777,22 @@ export function QuotePdfTemplate({ quote, company, locale = 'en' }: QuotePdfTemp
           </View>
         </View>
 
+        {/* M02/B4: custom fields printed on the PDF (omitted when empty: layout unchanged). */}
+        {quote.customFieldRows && quote.customFieldRows.length > 0 ? (
+          <View style={styles.sectionCompact} wrap={false}>
+            <Text style={styles.sectionTitle}>{t.additionalInfo}</Text>
+            {quote.customFieldRows.map((row, index) => (
+              <View
+                key={`custom-field-${index}`}
+                style={index === (quote.customFieldRows?.length ?? 0) - 1 ? [styles.infoRow, styles.infoRowLast] : styles.infoRow}
+              >
+                <Text style={styles.infoKey}>{row.label}</Text>
+                <Text style={styles.infoValue}>{row.value}</Text>
+              </View>
+            ))}
+          </View>
+        ) : null}
+
         <View style={styles.section}>
           <Text style={styles.sectionTitle}>{t.lineItems}</Text>
           <View style={styles.table}>
@@ -855,7 +881,23 @@ export function QuotePdfTemplate({ quote, company, locale = 'en' }: QuotePdfTemp
           </View>
         ) : null}
 
-        <View style={styles.agreementSection} wrap={false}>
+{/* M02/B4: company document texts (B6), printed only when provided. */}
+        {quote.legalMentions ? (
+          <View style={styles.sectionCompact} wrap={false}>
+            <Text style={styles.sectionTitle}>{t.legalMentions}</Text>
+            <Text style={styles.notesBox}>
+              <Text style={styles.notesText}>{quote.legalMentions}</Text>
+            </Text>
+          </View>
+        ) : null}
+
+        {quote.footerText ? (
+          <View style={styles.sectionCompact} wrap={false}>
+            <Text style={styles.notesText}>{quote.footerText}</Text>
+          </View>
+        ) : null}
+
+                <View style={styles.agreementSection} wrap={false}>
           <Text style={styles.agreementTitle}>{t.agreementTitle}</Text>
           <View style={styles.agreementBox}>
             <View style={styles.agreementInputRow}>

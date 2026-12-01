@@ -20,6 +20,7 @@ import { InvoicePdfTemplate } from '@/lib/pdf/InvoicePdfTemplate';
 import { computeQuoteLine, computeQuoteTotalsFromComputedLines } from '@/lib/quote-calculations';
 import { resolveReminderLocalePreference } from '@/lib/reminders/formal-notice';
 import { buildInvoicePayUrl, generatePaymentToken, generateTokenExpiry, isTokenExpired } from '@/lib/tokens';
+import { buildPdfExtras } from '@/lib/custom-fields/pdf-server';
 
 export type RecurrenceFrequency = 'monthly' | 'quarterly' | 'yearly' | 'custom';
 
@@ -59,6 +60,8 @@ export interface RecurrenceInput {
 }
 
 export interface RecurrenceInvoiceLike {
+  /** M02/B4: printed custom fields. */
+  customFields?: Record<string, unknown> | null;
   _id: mongoose.Types.ObjectId;
   userId: mongoose.Types.ObjectId;
   companyId?: mongoose.Types.ObjectId | null;
@@ -430,9 +433,17 @@ async function renderInvoicePdfForAutoSend({
   locale: 'en' | 'fr';
   paymentUrl: string | null;
 }): Promise<Buffer> {
+  const pdfExtras = await buildPdfExtras({
+    companyId: invoice.companyId,
+    entity: 'invoice',
+    customFields: invoice.customFields,
+    locale,
+  });
+
   const createPdfDocument = (logoUrlOverride?: string | null) =>
     React.createElement(InvoicePdfTemplate, {
       invoice: {
+        ...pdfExtras,
         status: invoice.status,
         invoiceNumber: invoice.invoiceNumber,
         quoteNumber: invoice.quoteNumber ?? null,

@@ -152,7 +152,7 @@ export async function GET(request: NextRequest, { params }: RouteParams) {
     await ConnectDb();
 
     const invoice = await Invoice.findOne(scopedFilter(access.tenant, 'userId', { _id: id }))
-      .select('_id userId legalRecoveryCourtLocation invoiceNumber quoteNumber date dueDate status lineItems totalExcludingTax totalVat totalIncludingTax depositPercentage notes clientSnapshot reminderState')
+      .select('_id userId legalRecoveryCourtLocation invoiceNumber quoteNumber date dueDate status lineItems totalExcludingTax totalVat totalIncludingTax depositPercentage notes clientSnapshot reminderState companyId customFields')
       .lean<InvoiceForLegalRecovery | null>();
 
     if (!invoice) {

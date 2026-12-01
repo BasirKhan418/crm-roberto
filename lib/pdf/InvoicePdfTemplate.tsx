@@ -48,6 +48,12 @@ interface InvoicePaymentItem {
 }
 
 interface InvoiceData {
+  /** M02/B4: custom field values printed under the parties block (already formatted, definition order). */
+  customFieldRows?: { label: string; value: string }[];
+  /** M02/B4+B6: company legal mentions, printed only when provided. */
+  legalMentions?: string | null;
+  /** M02/B4+B6: company footer text, printed only when provided. */
+  footerText?: string | null;
   status?: 'unpaid' | 'partial_paid' | 'paid' | 'overdue' | 'deposit_paid' | 'initial_paid';
   invoiceNumber: string;
   quoteNumber?: string | null;
@@ -136,6 +142,8 @@ const translations = {
     paymentTypeFull: 'Full payment',
     paymentTypeRemaining: 'Partial payment',
     notes: 'Notes',
+    additionalInfo: 'Additional information',
+    legalMentions: 'Legal mentions',
     noLogo: 'NO LOGO',
   },
   fr: {
@@ -192,6 +200,8 @@ const translations = {
     paymentTypeFull: 'Paiement complet',
     paymentTypeRemaining: 'Paiement partiel',
     notes: 'Notes',
+    additionalInfo: 'Informations complémentaires',
+    legalMentions: 'Mentions légales',
     noLogo: 'AUCUN LOGO',
   },
 } as const;
@@ -835,6 +845,22 @@ export function InvoicePdfTemplate({ invoice, company, paymentUrl = null, locale
           </View>
         </View>
 
+        {/* M02/B4: custom fields printed on the PDF (omitted when empty: layout unchanged). */}
+        {invoice.customFieldRows && invoice.customFieldRows.length > 0 ? (
+          <View style={styles.notesSection} wrap={false}>
+            <Text style={styles.sectionTitle}>{t.additionalInfo}</Text>
+            {invoice.customFieldRows.map((row, index) => (
+              <View
+                key={`custom-field-${index}`}
+                style={index === (invoice.customFieldRows?.length ?? 0) - 1 ? [styles.infoRow, styles.infoRowLast] : styles.infoRow}
+              >
+                <Text style={styles.infoKey}>{row.label}</Text>
+                <Text style={styles.infoValue}>{row.value}</Text>
+              </View>
+            ))}
+          </View>
+        ) : null}
+
         <View style={styles.section}>
           <Text style={styles.sectionTitle}>{t.lineItems}</Text>
           <View style={styles.table}>
@@ -984,7 +1010,23 @@ export function InvoicePdfTemplate({ invoice, company, paymentUrl = null, locale
           </View>
         ) : null}
 
-        <View style={styles.footer}>
+{/* M02/B4: company document texts (B6), printed only when provided. */}
+        {invoice.legalMentions ? (
+          <View style={styles.notesSection} wrap={false}>
+            <Text style={styles.sectionTitle}>{t.legalMentions}</Text>
+            <Text style={styles.notesBox}>
+              <Text style={styles.notesText}>{invoice.legalMentions}</Text>
+            </Text>
+          </View>
+        ) : null}
+
+        {invoice.footerText ? (
+          <View style={styles.notesSection} wrap={false}>
+            <Text style={styles.notesText}>{invoice.footerText}</Text>
+          </View>
+        ) : null}
+
+                <View style={styles.footer}>
           <Text style={styles.footerText}>
             <Text style={styles.footerLabel}>{`${t.vat}: `}</Text>
             <Text>{notEmpty(company?.vatNumber)}</Text>
