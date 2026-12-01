@@ -85,8 +85,10 @@ async function sendEventReminders(now: Date, totals: CalendarReminderTotals) {
       if (reminder.sentAt) continue;
       if (new Date(event.start).getTime() - reminder.minutesBefore * 60 * 1000 > now.getTime()) continue;
       // Claim the reminder (only one run wins), and only while the start has not moved.
+      // `$type: "null"`, not `: null`: on an array path MongoDB also reads "reminders.<i>.sentAt" as the field "<i>"
+      // of every element, which is missing, and `null` matches missing, so every concurrent run would win the claim.
       const claim = await CalendarEvent.updateOne(
-        { _id: event._id, companyId: event.companyId, deletedAt: null, start: event.start, [`reminders.${index}.sentAt`]: null },
+        { _id: event._id, companyId: event.companyId, deletedAt: null, start: event.start, [`reminders.${index}.sentAt`]: { $type: "null" } },
         { $set: { [`reminders.${index}.sentAt`]: now } }
       );
       if (claim.modifiedCount !== 1) continue;

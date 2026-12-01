@@ -93,6 +93,28 @@ describe("appointment reminders", () => {
     expect(getOutbox()).toHaveLength(1);
   });
 
+  it("is idempotent when concurrent runs each read their own clock (T5 root cause: `null` matched a missing array path)", async () => {
+    // Real cron runs each pass a different `now`: with the old `reminders.<i>.sentAt: null` claim, every run won
+    // (MongoDB also reads "<i>" as a field of each element, missing, and null matches missing). Found by E2E (e).
+    for (let round = 0; round < 5; round++) {
+      await CalendarEvent.deleteMany({});
+      clearOutbox();
+      const base = NOW.getTime() + round * minutes(60);
+      await makeCalendarEvent({
+        companyId: A.companyId,
+        createdBy: A.admin.id,
+        start: new Date(base + minutes(10)),
+        reminders: [
+          { minutesBefore: 15, channels: ["email"] },
+          { minutesBefore: 12, channels: ["email"] },
+        ],
+      });
+      const runs = await Promise.all([0, 3, 7, 11].map((ms) => runCalendarReminderPass(new Date(base + ms))));
+      expect(runs.reduce((sum, run) => sum + run.eventReminders, 0)).toBe(2);
+      expect(getOutbox()).toHaveLength(2);
+    }
+  });
+
   it("skips suspended companies, Business Center off, deleted events and events that started over 24 h ago", async () => {
     await makeCalendarEvent({ companyId: B.companyId, createdBy: B.admin.id, start: new Date(NOW.getTime() + minutes(5)), reminders: [{ minutesBefore: 15, channels: ["in_app"] }] });
     await Company.updateOne({ _id: B.companyId }, { $set: { "featureFlags.businessCenter": false } });

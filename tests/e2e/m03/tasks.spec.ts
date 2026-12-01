@@ -96,6 +96,22 @@ test.describe("tasks", () => {
     });
   });
 
+  // M03/T5 (c): the new assignee gets a bell notification for the delegation above (serial file: runs after it).
+  test.describe("delegated user", () => {
+    test.use({ storageState: authFile("alpha", "standard_user") });
+
+    test("sees the delegation in the bell and the task under My tasks", async ({ page }, testInfo) => {
+      await page.goto("/tasks");
+      await expect(page.getByTestId(`task-row-${assigned._id}`).first()).toBeVisible();
+      await page.getByRole("button", { name: "Notifications", exact: true }).click();
+      const menu = page.getByRole("menu");
+      const entry = menu.getByRole("button").filter({ hasText: assigned.title }).first();
+      await expect(entry).toBeVisible();
+      await expect(entry).toContainText("Task delegated to you");
+      if (isMobileProject(testInfo.project.name)) await expectNoHorizontalScroll(page);
+    });
+  });
+
   test.describe("manager", () => {
     test.use({ storageState: authFile("alpha", "manager") });
 
