@@ -105,6 +105,10 @@ const BUSINESS_CENTER_CALLS: Array<[method: "GET" | "POST" | "PATCH" | "DELETE",
   ["POST", `/api/projects/${beta.projects.inProgress}/decisions`],
   ["PATCH", `/api/projects/${beta.projects.inProgress}/decisions/${beta.decisions.recent}`],
   ["DELETE", `/api/projects/${beta.projects.inProgress}/decisions/${beta.decisions.recent}`],
+  ["GET", `/api/share-links?resourceType=document_version&resourceId=${beta.documents.sitePlan}`],
+  ["POST", "/api/share-links"],
+  ["DELETE", `/api/share-links/${beta.share.active}`],
+  ["POST", `/api/share-links/${beta.share.active}/email`],
 ];
 
 test.describe("businessCenter feature off", () => {
@@ -133,6 +137,11 @@ test.describe("businessCenter feature off", () => {
   test("ICS feed of a company with the Business Center off → 404 (M03/B3)", async ({ request }) => {
     const response = await send(request, "GET", `/api/calendar/ics/${beta.calendar.feedToken}`);
     expect(response.status()).toBe(404);
+  });
+
+  test("public share link of a company with the Business Center off → 404 (M03/B5)", async ({ request }) => {
+    expect((await send(request, "GET", `/api/share/${beta.share.activeToken}`)).status()).toBe(404);
+    expect((await send(request, "GET", `/api/share/${beta.share.activeToken}/download`)).status()).toBe(404);
   });
 
   test("task workflow transition/history → 403 Feature disabled (M03/B2)", async ({ request }) => {

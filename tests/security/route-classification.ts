@@ -53,6 +53,9 @@ export const ROUTE_CLASSIFICATION: Record<string, RouteClass> = {
   // ── public-token ───────────────────────────────────────────────────────
   "/api/sign/[token]": "public-token",
   "/api/calendar/ics/[token]": "public-token",
+  // M03/B5: public share links (company resolved from the token record)
+  "/api/share/[token]": "public-token",
+  "/api/share/[token]/download": "public-token",
   "/api/sign/[token]/reply": "public-token",
   "/api/pay/[token]": "public-token",
   "/api/pay/[token]/confirm": "public-token",
@@ -248,6 +251,10 @@ export const ROUTE_CLASSIFICATION: Record<string, RouteClass> = {
   "/api/documents/[id]/versions/[versionId]/download": "company",
   "/api/projects/[id]/decisions": "company",
   "/api/projects/[id]/decisions/[decisionId]": "company",
+  // M03/B5: share links
+  "/api/share-links": "company",
+  "/api/share-links/[id]": "company",
+  "/api/share-links/[id]/email": "company",
 };
 
 /**

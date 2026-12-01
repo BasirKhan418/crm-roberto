@@ -42,6 +42,7 @@ import {
   makeNotification,
   makeProject,
   makeQuote,
+  makeShareLink,
   makeSupplier,
   makeTask,
   makeTicket,
@@ -120,6 +121,12 @@ export type SeedCompany = {
    * old: by the administrator, recorded 3 days ago (read-only). Empty for Gamma.
    */
   decisions: { recent: string; old: string };
+  /**
+   * M03/B5: share links. active: the site plan v2, no download limit, expires 30 days after the seed (token
+   * `<key>ShareActive` padded to 43 chars); expired: the sent quote's PDF, expired one day before the seed (token
+   * `<key>ShareExpired`…). Only the SHA-256 hashes are stored. Never revoke the seeded active link in specs. Empty for Gamma.
+   */
+  share: { active: string; activeToken: string; expired: string; expiredToken: string };
 };
 export type SeedIds = {
   password: string;
@@ -234,6 +241,7 @@ async function seedCompany(def: (typeof COMPANY_DEFS)[number]): Promise<SeedComp
     calendar: { appointment: "", siteVisit: "", meeting: "", feedToken: "" },
     documents: { sitePlan: "", sitePlanV1: "", sitePlanV2: "" },
     decisions: { recent: "", old: "" },
+    share: { active: "", activeToken: "", expired: "", expiredToken: "" },
   };
 
   // M03/B3: deterministic ICS token (43 base64url characters) for the administrator; only its hash is stored.
@@ -645,6 +653,30 @@ async function seedCompany(def: (typeof COMPANY_DEFS)[number]): Promise<SeedComp
   });
   result.documents = { sitePlan: String(sitePlan._id), sitePlanV1: String(planVersions[0]._id), sitePlanV2: String(planVersions[1]._id) };
   result.decisions = { recent: String(recentDecision._id), old: String(oldDecision._id) };
+
+  // M03/B5: one active and one expired share link (hashes only; deterministic tokens for the security specs).
+  const activeToken = `${def.key}ShareActive`.padEnd(43, "0");
+  const expiredToken = `${def.key}ShareExpired`.padEnd(43, "0");
+  const activeLink = await makeShareLink({
+    _id: seedObjectId(`share:${def.key}:active`),
+    companyId,
+    createdBy: ownerId,
+    resourceType: "document_version",
+    resourceId: sitePlan._id,
+    documentVersionId: planVersions[1]._id,
+    token: activeToken,
+    expiresAt: new Date(now.getTime() + 30 * 24 * 60 * 60 * 1000),
+  });
+  const expiredLink = await makeShareLink({
+    _id: seedObjectId(`share:${def.key}:expired`),
+    companyId,
+    createdBy: ownerId,
+    resourceType: "quote_pdf",
+    resourceId: result.quotes.sent,
+    token: expiredToken,
+    expiresAt: new Date(now.getTime() - 24 * 60 * 60 * 1000),
+  });
+  result.share = { active: String(activeLink._id), activeToken, expired: String(expiredLink._id), expiredToken };
 
   return result;
 }

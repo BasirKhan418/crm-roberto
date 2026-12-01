@@ -844,3 +844,55 @@ export async function sendCalendarReminder({
     text: `${messageBody}\n${url}`,
   });
 }
+
+/**
+ * M03/B5: sends a secure share link (document version, quote or invoice PDF). One email per recipient so
+ * recipients never see each other's address. Same layout as the document emails, without a PDF attached.
+ */
+export async function sendShareLink({
+  to,
+  senderName,
+  companyName,
+  fileName,
+  expiresAt,
+  message,
+  url,
+  locale = 'fr',
+}: {
+  to: string;
+  senderName: string;
+  companyName: string;
+  fileName: string;
+  expiresAt: string;
+  message?: string | null;
+  url: string;
+  locale?: TranslationLocale;
+}) {
+  const subject = translate(locale, 'share.email.subject', { company: companyName || 'ROBY', fileName });
+  const intro = translate(locale, 'share.email.body', { sender: senderName, fileName, expiresAt });
+  const messageBody = message ? `${intro}\n\n${message}` : intro;
+  const html = buildDocumentEmailTemplate({
+    subject,
+    companyName,
+    clientName: to,
+    documentLabel: translate(locale, 'share.email.documentLabel'),
+    documentNumber: fileName,
+    details: [{ label: translate(locale, 'share.email.expiresLabel'), value: expiresAt }],
+    messageBody,
+    ctaLabel: translate(locale, 'share.email.ctaLabel'),
+    ctaUrl: url,
+    showPdfAttached: false,
+    locale,
+  });
+  const emailTransporter = await ConnectEmailClient();
+  if (!emailTransporter) {
+    throw new Error('Failed to connect to email service');
+  }
+  await emailTransporter.sendMail({
+    from: `"${companyName || 'CRM'}" <${process.env.EMAIL_USER_V2 || process.env.EMAIL_USER}>`,
+    to,
+    subject,
+    html,
+    text: `${messageBody}\n${url}`,
+  });
+}

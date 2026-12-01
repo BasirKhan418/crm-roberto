@@ -1,10 +1,13 @@
 import argon2 from "argon2";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
+import { hashShareToken } from "@/lib/share/token";
+
 import Admin from "@/db/models/Admin";
 import CalendarEvent from "@/db/models/CalendarEvent";
 import DecisionLog from "@/db/models/DecisionLog";
 import DocumentModel from "@/db/models/Document";
+import ShareLink from "@/db/models/ShareLink";
 import CatalogueItem from "@/db/models/Catelogue";
 import Client from "@/db/models/Client";
 import ClientAttachment from "@/db/models/ClientAttachment";
@@ -257,6 +260,21 @@ describe("scripts/seed-test.ts", () => {
     }
     expect(first.companies.gamma.documents).toEqual({ sitePlan: "", sitePlanV1: "", sitePlanV2: "" });
     expect(first.companies.gamma.decisions).toEqual({ recent: "", old: "" });
+  });
+
+  it("seeds an active and an expired share link per full company, stored as SHA-256 hashes (M03/B5)", async () => {
+    for (const company of [first.companies.alpha, first.companies.beta]) {
+      const rows = await ShareLink.find({ companyId: company.id }).lean();
+      expect(rows.map((row) => String(row._id)).sort()).toEqual([company.share.active, company.share.expired].sort());
+      const active = rows.find((row) => String(row._id) === company.share.active)!;
+      expect(active).toMatchObject({ resourceType: "document_version", tokenHash: hashShareToken(company.share.activeToken), revokedAt: null });
+      expect(String(active.documentVersionId)).toBe(company.documents.sitePlanV2);
+      expect(new Date(active.expiresAt).getTime()).toBeGreaterThan(Date.now());
+      const expired = rows.find((row) => String(row._id) === company.share.expired)!;
+      expect(new Date(expired.expiresAt).getTime()).toBeLessThan(Date.now());
+      expect(JSON.stringify(rows)).not.toContain(company.share.activeToken);
+    }
+    expect(first.companies.gamma.share).toEqual({ active: "", activeToken: "", expired: "", expiredToken: "" });
   });
 
   it("refuses non-local databases", () => {

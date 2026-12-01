@@ -108,6 +108,7 @@ const ID_BODIES: Record<string, Record<string, unknown>> = {
   "POST /api/documents/[id]/versions": { storageKey: "companies/64b0000000000000000000ff/documents/2026/12/00000000-0000-4000-8000-000000000000-x.pdf" },
   "POST /api/projects/[id]/decisions": { title: "Cross-company decision", decision: "Cross-company text" },
   "PATCH /api/projects/[id]/decisions/[decisionId]": { title: "Cross-company rename" },
+  "POST /api/share-links/[id]/email": { to: ["cross-company@example.test"], token: "A".repeat(43) },
   "PATCH /api/tasks/[id]": { title: "Cross-company rename" },
   "POST /api/tasks/[id]/status": { to: "done" },
   "POST /api/tasks/[id]/delegate": { toUserId: alpha.users.standard_user!.id },

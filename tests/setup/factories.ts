@@ -30,6 +30,7 @@ import Notification from "@/db/models/Notification";
 import Payment from "@/db/models/Payment";
 import Project from "@/db/models/Project";
 import Quote from "@/db/models/Quote";
+import ShareLink from "@/db/models/ShareLink";
 import Supplier from "@/db/models/Supplier";
 import Task from "@/db/models/Task";
 import Ticket from "@/db/models/Ticket";
@@ -910,4 +911,36 @@ export async function makeDecision(params: {
     await DecisionLog.collection.updateOne({ _id: created._id }, { $set: { createdAt: params.createdAt } });
   }
   return created;
+}
+
+/** M03/B5: a share link; only the SHA-256 of `token` is stored (same as hashShareToken). */
+export async function makeShareLink(params: {
+  companyId: ObjectIdLike;
+  createdBy: ObjectIdLike;
+  resourceType: "document_version" | "quote_pdf" | "invoice_pdf";
+  resourceId: ObjectIdLike;
+  documentVersionId?: ObjectIdLike | null;
+  token: string;
+  expiresAt: Date;
+  revokedAt?: Date | null;
+  maxDownloads?: number | null;
+  downloadCount?: number;
+  _id?: ObjectIdLike;
+}) {
+  return persist(ShareLink, {
+    _id: params._id ? toObjectId(params._id) : new mongoose.Types.ObjectId(),
+    companyId: toObjectId(params.companyId),
+    resourceType: params.resourceType,
+    resourceId: toObjectId(params.resourceId),
+    documentVersionId: params.documentVersionId ? toObjectId(params.documentVersionId) : null,
+    tokenHash: createHash("sha256").update(params.token, "utf8").digest("hex"),
+    expiresAt: params.expiresAt,
+    revokedAt: params.revokedAt ?? null,
+    revokedBy: null,
+    maxDownloads: params.maxDownloads ?? null,
+    downloadCount: params.downloadCount ?? 0,
+    lastAccessAt: null,
+    createdBy: toObjectId(params.createdBy),
+    recipientNote: null,
+  });
 }
