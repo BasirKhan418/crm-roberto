@@ -6,7 +6,9 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
 
 import Client from "@/db/models/Client";
 import CustomFieldDefinition from "@/db/models/CustomFieldDefinition";
+import { scopedFilter } from "@/lib/tenant";
 import { makeClient } from "@/tests/setup/factories";
+import { expectIndexUsed } from "@/tests/setup/index-usage";
 import { clearDb, startMongo, stopMongo } from "@/tests/setup/mongo";
 
 import { request, seedClientFields, seedTenant, type SessionUser, type Tenant } from "./helpers";
@@ -153,5 +155,16 @@ describe("list exports", () => {
     expect((await exportClients("format=csv")).status).toBe(403);
     session.user = A.admin;
     expect((await exportClients("format=pdf")).status).toBe(400);
+  });
+});
+
+describe("index usage (M02/T2)", () => {
+  it("a custom-field-filtered client list uses a company index, not a COLLSCAN", async () => {
+    const { indexes } = await expectIndexUsed(
+      Client,
+      scopedFilter(A.scope, "user", { $and: [{ "customFields.segment": { $in: ["pro"] } }, { "customFields.surface.value": { $gte: 80 } }] }),
+      { createdAt: -1 }
+    );
+    expect(indexes.length).toBeGreaterThan(0);
   });
 });
