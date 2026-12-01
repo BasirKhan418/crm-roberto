@@ -45,6 +45,45 @@ describe("foldIcsLine", () => {
     }
     expect(parts.map((part, index) => (index === 0 ? part : part.slice(1))).join("")).toBe(line);
   });
+
+  it("folds exactly like the TextEncoder byte count (M03/T7): 1-, 2-, 3- and 4-octet characters and lone surrogates", () => {
+    // The former implementation, kept as the reference.
+    const encoder = new TextEncoder();
+    const reference = (line: string) => {
+      if (encoder.encode(line).length <= 75) return line;
+      const parts: string[] = [];
+      let current = "";
+      let size = 0;
+      let limit = 75;
+      for (const char of line) {
+        const bytes = encoder.encode(char).length;
+        if (size + bytes > limit) {
+          parts.push(current);
+          current = "";
+          size = 0;
+          limit = 74;
+        }
+        current += char;
+        size += bytes;
+      }
+      parts.push(current);
+      return parts.join("\r\n ");
+    };
+    const alphabet = ["a", "Z", ";", "é", "ß", "€", "中", "🏗", "😀", "\uD800", "\uDC00", " "];
+    let seed = 7;
+    const random = () => {
+      seed = (seed * 1_103_515_245 + 12_345) % 2_147_483_648;
+      return seed / 2_147_483_648;
+    };
+    for (let run = 0; run < 2_000; run += 1) {
+      const length = Math.floor(random() * 120);
+      const line = `SUMMARY:${Array.from({ length }, () => alphabet[Math.floor(random() * alphabet.length)]).join("")}`;
+      expect(foldIcsLine(line), JSON.stringify(line)).toBe(reference(line));
+    }
+    // Exactly 25 UTF-16 units of 3-octet characters = 75 octets: unchanged; one more: folded.
+    expect(foldIcsLine("€".repeat(25))).toBe("€".repeat(25));
+    expect(foldIcsLine("€".repeat(26))).toBe(`${"€".repeat(25)}\r\n €`);
+  });
 });
 
 describe("dates", () => {

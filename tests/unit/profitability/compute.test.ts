@@ -83,7 +83,24 @@ describe("labourLineCost", () => {
     [{ hours: 1, rate: Number.NaN }, 0],
     [{ hours: 1, rate: 10, count: -3 }, 0],
     [{ hours: 1, rate: 10, count: 2.9 }, 20],
+    // M03-D70: a line pre-summed by the database carries its rounded cost; hours × rate is not recomputed.
+    [{ hours: 15.75, rate: 45.02, cost: 709.07 }, 709.07],
+    [{ hours: 2, rate: 10, cost: 20.004999 }, 20],
+    [{ hours: 2, rate: null, cost: 20 }, 0],
+    [{ hours: 2, rate: 10, cost: Number.NaN }, 20],
   ])("%o → %d", (line, cost) => {
     expect(labourLineCost(line)).toBe(cost);
+  });
+
+  it("a pre-summed line counts its total hours once and its cost as given", () => {
+    const result = computeProjectProfitability({
+      revenueExclTax: 1000,
+      labour: [
+        { hours: 15.75, rate: 45.02, cost: 709.07 },
+        { hours: 3, rate: null, cost: 0 },
+      ],
+      expensesExclTax: 0,
+    });
+    expect(result).toMatchObject({ labourHours: 18.75, hoursWithoutRate: 3, labourCost: 709.07, totalCost: 709.07, margin: 290.93, missingRates: true });
   });
 });

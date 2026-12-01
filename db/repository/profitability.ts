@@ -80,50 +80,75 @@ function calendarDayFilter(range: DayRange): Record<string, Date> | null {
 
 const monthOf = (field: string, timezone: string) => ({ $dateToString: { format: "%Y-%m", date: field, timezone } });
 
+/**
+ * M03-D70: one time entry's labour cost in cents, rounded exactly like lib/money.ts roundMoney(hours × rate):
+ * Math.round((hours × rate + EPSILON) × 100) on IEEE doubles, written as floor(y + 0.5) (y ≥ 0; equal to Math.round
+ * for every quarter hour × 2-decimal rate, checked over 0.25–24 h × 0.01–200.00 €/h). 0 without a numeric rate.
+ * Summing these per group keeps "each entry rounded once" without one group per (rate, hours) pair.
+ */
+export const labourCostCentsExpression = {
+  $cond: [
+    { $isNumber: "$costRateSnapshot" },
+    { $floor: { $add: [{ $multiply: [{ $add: [{ $multiply: ["$hours", "$costRateSnapshot"] }, Number.EPSILON] }, 100] }, 0.5] } },
+    0,
+  ],
+};
+
 type ProjectInfo = { _id: ObjectIdT; number: string; name: string; clientId: ObjectIdT; budget?: { amountExclTax?: number | null } | null };
 
-/** One bucket of raw amounts (per project and month). */
+/** One bucket of raw amounts (per project, and per month when the report groups by month; else month is ""). */
 type Bucket = { projectId: string; month: string; revenue: number; estimated: boolean; expenses: number; labour: LabourLine[] };
 
 async function collectBuckets(params: {
   companyId: ObjectIdT;
   projects: ProjectInfo[];
   range: DayRange;
+  /** Split each project's amounts per month (groupBy=month only; M03-D70). */
+  byMonth: boolean;
 }): Promise<Bucket[]> {
-  const { companyId, projects, range } = params;
+  const { companyId, projects, range, byMonth } = params;
   if (projects.length === 0) return [];
   const projectIds = projects.map((project) => project._id);
   const projectIdStrings = projectIds.map(String);
   const businessDates = businessDateFilter(range);
   const calendarDays = calendarDayFilter(range);
+  const month = (field: string, timezone: string) => (byMonth ? { m: monthOf(field, timezone) } : {});
 
   const invoiced = await Invoice.distinct("projectId", { companyId, projectId: { $in: projectIds }, ...REVENUE_INVOICE_FILTER });
   const invoicedSet = new Set(invoiced.map(String));
   const estimatedIds = projectIds.filter((id) => !invoicedSet.has(String(id)));
 
   const [invoices, quotes, expenses, labour] = await Promise.all([
-    Invoice.aggregate<{ _id: { p: ObjectIdT; m: string }; total: number }>([
+    Invoice.aggregate<{ _id: { p: ObjectIdT; m?: string }; total: number }>([
       { $match: { companyId, projectId: { $in: projectIds }, ...REVENUE_INVOICE_FILTER, ...(businessDates ? { date: businessDates } : {}) } },
-      { $group: { _id: { p: "$projectId", m: monthOf("$date", BUSINESS_TIME_ZONE) }, total: { $sum: "$totalExcludingTax" } } },
+      { $group: { _id: { p: "$projectId", ...month("$date", BUSINESS_TIME_ZONE) }, total: { $sum: "$totalExcludingTax" } } },
     ]),
     estimatedIds.length
-      ? Quote.aggregate<{ _id: { p: ObjectIdT; m: string }; total: number }>([
+      ? Quote.aggregate<{ _id: { p: ObjectIdT; m?: string }; total: number }>([
           { $match: { companyId, projectId: { $in: estimatedIds }, status: "accepted", ...(businessDates ? { date: businessDates } : {}) } },
-          { $group: { _id: { p: "$projectId", m: monthOf("$date", BUSINESS_TIME_ZONE) }, total: { $sum: "$totalExcludingTax" } } },
+          { $group: { _id: { p: "$projectId", ...month("$date", BUSINESS_TIME_ZONE) }, total: { $sum: "$totalExcludingTax" } } },
         ])
       : Promise.resolve([]),
-    Expense.aggregate<{ _id: { p: string; m: string }; cents: number }>([
+    Expense.aggregate<{ _id: { p: string; m?: string }; cents: number }>([
       { $match: { companyId, projectId: { $in: projectIdStrings }, deletedAt: null, ...(businessDates ? { expenseDate: businessDates } : {}) } },
-      { $group: { _id: { p: "$projectId", m: monthOf("$expenseDate", BUSINESS_TIME_ZONE) }, cents: { $sum: "$amountExclVatCents" } } },
+      { $group: { _id: { p: "$projectId", ...month("$expenseDate", BUSINESS_TIME_ZONE) }, cents: { $sum: "$amountExclVatCents" } } },
     ]),
-    TimeEntry.aggregate<{ _id: { p: ObjectIdT; m: string; r: number | null; h: number }; count: number }>([
+    // M03-D70: one row per project (and month), with and without a rate; each entry's cost is rounded in the query.
+    TimeEntry.aggregate<{ _id: { p: ObjectIdT; m?: string; rated: boolean }; hours: number; cents: number }>([
       { $match: { companyId, projectId: { $in: projectIds }, deletedAt: null, ...(calendarDays ? { date: calendarDays } : {}) } },
-      { $group: { _id: { p: "$projectId", m: monthOf("$date", "UTC"), r: "$costRateSnapshot", h: "$hours" }, count: { $sum: 1 } } },
+      {
+        $group: {
+          _id: { p: "$projectId", ...month("$date", "UTC"), rated: { $isNumber: "$costRateSnapshot" } },
+          hours: { $sum: "$hours" },
+          cents: { $sum: labourCostCentsExpression },
+        },
+      },
     ]),
   ]);
 
   const buckets = new Map<string, Bucket>();
-  const bucket = (projectId: unknown, month: string): Bucket => {
+  const bucket = (projectId: unknown, monthKey: string | undefined): Bucket => {
+    const month = monthKey ?? "";
     const key = `${String(projectId)}|${month}`;
     let value = buckets.get(key);
     if (!value) {
@@ -140,7 +165,10 @@ async function collectBuckets(params: {
   }
   for (const row of expenses) bucket(row._id.p, row._id.m).expenses += (Number(row.cents) || 0) / 100;
   for (const row of labour) {
-    bucket(row._id.p, row._id.m).labour.push({ hours: row._id.h, rate: typeof row._id.r === "number" ? row._id.r : null, count: row.count });
+    // `rate` only says whether the hours are costed (LabourLine: null = no rate); the cost is the pre-rounded sum.
+    bucket(row._id.p, row._id.m).labour.push(
+      row._id.rated ? { hours: row.hours, rate: 1, cost: (Number(row.cents) || 0) / 100 } : { hours: row.hours, rate: null }
+    );
   }
   // Projects without invoices are "estimated" even when no accepted quote falls in the period.
   for (const value of buckets.values()) {
@@ -196,7 +224,7 @@ export async function getProjectProfitability(params: {
   const calendarDays = calendarDayFilter(range);
 
   const [buckets, perUser] = await Promise.all([
-    collectBuckets({ companyId, projects: [project], range }),
+    collectBuckets({ companyId, projects: [project], range, byMonth: false }),
     TimeEntry.aggregate<{ _id: { u: ObjectIdT; r: number | null; h: number }; count: number }>([
       { $match: { companyId, projectId: project._id, deletedAt: null, ...(calendarDays ? { date: calendarDays } : {}) } },
       { $group: { _id: { u: "$userId", r: "$costRateSnapshot", h: "$hours" }, count: { $sum: 1 } } },
@@ -275,7 +303,7 @@ export async function getProfitabilityReport(params: {
   const visibility = projectVisibilityFilter(params.access);
   const projects = await Project.find({ companyId, deletedAt: null, ...(visibility ?? {}) }).select(PROJECT_SELECT).lean<ProjectInfo[]>();
   const projectOf = new Map(projects.map((project) => [String(project._id), project]));
-  const buckets = await collectBuckets({ companyId, projects, range });
+  const buckets = await collectBuckets({ companyId, projects, range, byMonth: params.groupBy === "month" });
 
   const clientIds = [...new Set(projects.map((project) => String(project.clientId)))];
   const clients = params.groupBy === "month" || clientIds.length === 0
@@ -288,7 +316,9 @@ export async function getProfitabilityReport(params: {
     const project = projectOf.get(item.projectId);
     if (!project) continue;
     const key = params.groupBy === "project" ? item.projectId : params.groupBy === "client" ? String(project.clientId) : item.month;
-    groups.set(key, [...(groups.get(key) ?? []), item]);
+    const group = groups.get(key);
+    if (group) group.push(item);
+    else groups.set(key, [item]);
   }
 
   const items: ProfitabilityRow[] = [];

@@ -19,13 +19,15 @@
  *     records and walking bodies[1…], bodies[0] over them, so each request is a valid change and no two
  *     requests ever race on the same record (any 409 still counts as non-2xx = FAIL),
  *  4. merges every response time into one p50/p95/p99.
+ * M03/T7 (D69): the cycle path may also carry "{{recordId}}" (POST /api/tasks/{{recordId}}/status), and every
+ * path may carry the placeholders of resolvePerfPath() (tests/perf/perf-ids.ts), resolved once at start.
  */
 import { promises as fs } from "fs";
 import path from "path";
 
 import autocannon from "autocannon";
 
-import { PERF_RECORD_SETS } from "./perf-ids";
+import { PERF_RECORD_SETS, resolvePerfPath } from "./perf-ids";
 
 const BASE_URL = process.env.PERF_BASE_URL || "http://localhost:3100";
 const PERF_EMAIL = "perf-admin@perf.test";
@@ -101,6 +103,10 @@ function cycleBody(cycle: Cycle, index: number, recordId: string): string {
   return JSON.stringify(cycle.bodies[index]).replaceAll("{{recordId}}", recordId);
 }
 
+function cyclePath(budget: Budget, recordId: string): string {
+  return budget.path.replaceAll("{{recordId}}", recordId);
+}
+
 function cycleRecords(cycle: Cycle, connections: number): string[] {
   const records = PERF_RECORD_SETS[cycle.records]?.();
   if (!records) throw new Error(`Unknown perf record set "${cycle.records}"`);
@@ -109,8 +115,8 @@ function cycleRecords(cycle: Cycle, connections: number): string[] {
   return records;
 }
 
-async function sendCycle(budget: Budget, cookie: string, body: string): Promise<number> {
-  const response = await fetch(`${BASE_URL}${budget.path}`, {
+async function sendCycle(budget: Budget, cookie: string, recordId: string, body: string): Promise<number> {
+  const response = await fetch(`${BASE_URL}${cyclePath(budget, recordId)}`, {
     method: budget.method,
     headers: { cookie, "content-type": "application/json" },
     body,
@@ -127,7 +133,7 @@ async function primeCycle(budget: Budget & { cycle: Cycle }, budgets: Budgets, c
   const worker = async () => {
     while (next < records.length) {
       const recordId = records[next++];
-      const status = await sendCycle(budget, cookie, cycleBody(cycle, 0, recordId));
+      const status = await sendCycle(budget, cookie, recordId, cycleBody(cycle, 0, recordId));
       if (status !== 409 && (status < 200 || status >= 300)) throw new Error(`[perf] priming ${budget.name} failed (${status}) on ${recordId}`);
     }
   };
@@ -135,7 +141,7 @@ async function primeCycle(budget: Budget & { cycle: Cycle }, budgets: Budgets, c
 
   const warmup = records[records.length - 1];
   for (const index of [...cycle.bodies.keys()].slice(1).concat(0)) {
-    const status = await sendCycle(budget, cookie, cycleBody(cycle, index, warmup));
+    const status = await sendCycle(budget, cookie, warmup, cycleBody(cycle, index, warmup));
     if (status < 200 || status >= 300) throw new Error(`[perf] warm-up ${budget.name} failed (${status})`);
   }
 }
@@ -149,9 +155,9 @@ async function measureCycle(budget: Budget & { cycle: Cycle }, budgets: Budgets,
     Array.from({ length: budgets.connections }, (_, connection) => {
       const owned = records.filter((_, index) => index % budgets.connections === connection);
       const requests = order.flatMap((bodyIndex) =>
-        owned.map((recordId) => ({ method: budget.method, path: budget.path, headers, body: cycleBody(cycle, bodyIndex, recordId) }))
+        owned.map((recordId) => ({ method: budget.method, path: cyclePath(budget, recordId), headers, body: cycleBody(cycle, bodyIndex, recordId) }))
       );
-      return runInstance({ url: `${BASE_URL}${budget.path}`, connections: 1, duration: budgets.durationSeconds, requests });
+      return runInstance({ url: `${BASE_URL}${cyclePath(budget, owned[0])}`, connections: 1, duration: budgets.durationSeconds, requests });
     })
   );
   return toResult(budget, parts);
@@ -213,6 +219,7 @@ async function main() {
   const reportOnly = process.argv.includes("--report-only");
   const outIndex = process.argv.indexOf("--out");
   const budgets = JSON.parse(await fs.readFile(path.join(__dirname, "budgets.json"), "utf8")) as Budgets;
+  for (const budget of budgets.routes) budget.path = resolvePerfPath(budget.path);
 
   const cookie = await login();
 

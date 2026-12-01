@@ -16,6 +16,9 @@ import { GET as projectRoute } from "@/app/api/projects/[id]/profitability/route
 import { GET as reportRoute } from "@/app/api/profitability/route";
 import { PATCH as costRateRoute } from "@/app/api/settings/users/[id]/cost-rate/route";
 import { GET as usersRoute } from "@/app/api/settings/users/route";
+import TimeEntry from "@/db/models/TimeEntry";
+import { labourCostCentsExpression } from "@/db/repository/profitability";
+import { labourLineCost } from "@/lib/profitability/compute";
 import { makeClient, makeExpense, makeInvoice, makeProject, makeQuote, makeTimeEntry, makeUser } from "@/tests/setup/factories";
 import { clearDb, startMongo, stopMongo } from "@/tests/setup/mongo";
 
@@ -185,6 +188,47 @@ describe("GET /api/profitability", () => {
     expect((await reportRoute(request("http://localhost/api/profitability"))).status).toBe(403);
     session.user = A.admin;
     expect((await reportRoute(request("http://localhost/api/profitability?groupBy=week"))).status).toBe(400);
+  });
+});
+
+describe("labour cost rounding in the query (M03-D70)", () => {
+  it("rounds each entry exactly like roundMoney(hours × rate), including half-cent ties and large rates", async () => {
+    const hours = Array.from({ length: 96 }, (_, index) => (index + 1) * 0.25);
+    const rates = [0.01, 0.02, 0.03, 0.05, 0.07, 10.01, 12.34, 33.33, 45.02, 45.05, 59.99, 66.67, 99.99, 123.45, 1234.56, 9999.99, 10000, 45, 60];
+    const docs = rates.flatMap((rate) => hours.map((h) => ({ hours: h, costRateSnapshot: rate })));
+    const rows = await mongoose.connection.db!.aggregate<{ hours: number; costRateSnapshot: number; cents: number }>([
+      { $documents: docs },
+      { $project: { hours: 1, costRateSnapshot: 1, cents: labourCostCentsExpression } },
+    ]).toArray();
+    expect(rows).toHaveLength(docs.length);
+    const mismatches = rows.filter((row) => row.cents / 100 !== labourLineCost({ hours: row.hours, rate: row.costRateSnapshot }));
+    expect(mismatches).toEqual([]);
+    // Integer-stored rates (BSON int32) and missing rates.
+    const others = await mongoose.connection.db!.aggregate<{ cents: number }>([
+      { $documents: [{ hours: 7.5, costRateSnapshot: 45 }, { hours: 2, costRateSnapshot: null }, { hours: 2 }] },
+      { $project: { cents: labourCostCentsExpression } },
+    ]).toArray();
+    expect(others.map((row) => row.cents)).toEqual([33750, 0, 0]);
+  });
+
+  it("the report and the project total equal the sum of each entry's rounded cost (ties 0.005 / 0.0025)", async () => {
+    const tech = await addUser(A, "technician", null);
+    const entries: Array<[number, number | null]> = [[0.25, 45.02], [0.75, 33.33], [1.25, 10.01], [0.25, 0.02], [0.25, 0.02], [7.75, 45.05], [3, null]];
+    await TimeEntry.deleteMany({ companyId: A.companyId, projectId: oid(ctx.p2) });
+    for (const [index, [entryHours, rate]] of entries.entries()) {
+      await makeTimeEntry({ companyId: A.companyId, projectId: ctx.p2, userId: tech.id, date: `2026-11-${String(10 + index).padStart(2, "0")}`, hours: entryHours, costRateSnapshot: rate });
+    }
+    const expected = Math.round(entries.reduce((sum, [entryHours, rate]) => sum + labourLineCost({ hours: entryHours, rate }), 0) * 100) / 100;
+    // 11.255 → 11.26, 24.9975 → 25.00, 12.5125 → 12.51, 0.005 → 0.01 (twice), 349.1375 → 349.14.
+    expect(expected).toBe(397.93);
+
+    const item = (await json(await projectRoute(request(`http://localhost/api/projects/${ctx.p2}/profitability`), params(ctx.p2)))).item!;
+    expect(item).toMatchObject({ labourCost: expected, labourHours: 13.5, hoursWithoutRate: 3, missingRates: true });
+    for (const groupBy of ["project", "client", "month"]) {
+      const body = await json(await reportRoute(request(`http://localhost/api/profitability?groupBy=${groupBy}&from=2026-11-01&to=2026-11-30`)));
+      const labour = body.items!.reduce((sum, row) => sum + Number(row.labourCost), 0);
+      expect(Math.round(labour * 100) / 100, groupBy).toBe(Math.round((expected + 360) * 100) / 100);
+    }
   });
 });
 

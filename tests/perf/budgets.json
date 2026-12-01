@@ -26,6 +26,28 @@
         ]
       }
     },
-    { "name": "numbering settings", "method": "GET", "path": "/api/settings/numbering", "class": "simple", "p95": 150, "p99": 300 }
+    { "name": "numbering settings", "method": "GET", "path": "/api/settings/numbering", "class": "simple", "p95": 150, "p99": 300 },
+    { "name": "projects list", "method": "GET", "path": "/api/projects?page=1&limit=20", "class": "list", "p95": 300, "p99": 600 },
+    { "name": "project summary", "method": "GET", "path": "/api/projects/{{id:project:perf:0}}/summary", "class": "list", "p95": 300, "p99": 600 },
+    { "name": "my tasks", "method": "GET", "path": "/api/tasks?assigneeId=me&page=1&limit=20", "class": "list", "p95": 300, "p99": 600 },
+    { "name": "task supervision", "method": "GET", "path": "/api/tasks/supervision", "class": "planning", "p95": 600, "p99": 1000 },
+    { "name": "calendar month", "method": "GET", "path": "/api/calendar?from={{monthFrom}}&to={{monthTo}}", "class": "planning", "p95": 600, "p99": 1000 },
+    { "name": "profitability by client", "method": "GET", "path": "/api/profitability?groupBy=client", "class": "dashboard", "p95": 800, "p99": 1500 },
+    { "name": "calendar ICS feed", "method": "GET", "path": "/api/calendar/ics/{{icsToken}}", "class": "planning", "p95": 600, "p99": 1000 },
+    {
+      "name": "task status change",
+      "method": "POST",
+      "path": "/api/tasks/{{recordId}}/status",
+      "class": "create/update",
+      "p95": 300,
+      "p99": 600,
+      "cycle": {
+        "records": "cycleTasks",
+        "bodies": [
+          { "to": "in_progress" },
+          { "to": "todo" }
+        ]
+      }
+    }
   ]
 }

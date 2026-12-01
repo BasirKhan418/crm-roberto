@@ -16,21 +16,36 @@ export type IcsItem = {
   url?: string | null;
 };
 
-const encoder = new TextEncoder();
+const NEEDS_ESCAPE = /[\\;,\r\n]/;
+const ASCII_ONLY = /^[\x00-\x7f]*$/;
 
 export function escapeIcsText(value: string): string {
+  if (!NEEDS_ESCAPE.test(value)) return value;
   return value.replace(/\\/g, "\\\\").replace(/;/g, "\\;").replace(/,/g, "\\,").replace(/\r\n|\r|\n/g, "\\n");
+}
+
+/** UTF-8 octets of one code point (a lone surrogate is encoded as U+FFFD: 3 octets, like TextEncoder). */
+function utf8Octets(char: string): number {
+  const code = char.codePointAt(0)!;
+  if (code < 0x80) return 1;
+  if (code < 0x800) return 2;
+  return code < 0x10000 ? 3 : 4;
 }
 
 /** Folds one content line into 75-octet chunks; continuation lines start with a single space. */
 export function foldIcsLine(line: string): string {
-  if (encoder.encode(line).length <= 75) return line;
+  // M03/T7: no TextEncoder buffer per line/char (the ICS feed folds thousands of lines). ≤ 25 UTF-16 units
+  // can never exceed 75 octets.
+  if (line.length <= 25 || (line.length <= 75 && ASCII_ONLY.test(line))) return line;
+  let total = 0;
+  for (const char of line) total += utf8Octets(char);
+  if (total <= 75) return line;
   const parts: string[] = [];
   let current = "";
   let size = 0;
   let limit = 75;
   for (const char of line) {
-    const bytes = encoder.encode(char).length;
+    const bytes = utf8Octets(char);
     if (size + bytes > limit) {
       parts.push(current);
       current = "";

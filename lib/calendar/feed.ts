@@ -106,6 +106,14 @@ export const PROJECT_LINKED_SOURCES: readonly CalendarSource[] = ["event", "quot
 
 const iso = (date: Date) => date.toISOString();
 
+/**
+ * M03/T7: code-unit order. The sort keys are ASCII (ISO dates, lowercase source names with "_", `<source>-<hex id>`),
+ * for which this equals the former localeCompare order, without an ICU collation call per comparison.
+ */
+function compareAscii(a: string, b: string): number {
+  return a < b ? -1 : a > b ? 1 : 0;
+}
+
 function deadlineItem(source: CalendarSource, recordId: unknown, title: string, date: Date, link: string): CalendarItem {
   const day = deadlineDay(date);
   return {
@@ -314,6 +322,6 @@ export async function buildCalendarFeed(params: {
   if (wanted.has("follow_up")) jobs.push(followUpItems(ctx));
   if (wanted.has("project_start") || wanted.has("project_end")) jobs.push(projectItems(ctx, wanted));
   const items = (await Promise.all(jobs)).flat();
-  items.sort((a, b) => a.start.localeCompare(b.start) || a.source.localeCompare(b.source) || a.id.localeCompare(b.id));
+  items.sort((a, b) => compareAscii(a.start, b.start) || compareAscii(a.source, b.source) || compareAscii(a.id, b.id));
   return { items, sources };
 }

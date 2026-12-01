@@ -9,8 +9,12 @@
  */
 import { roundMoney, roundQty, sumMoney } from "@/lib/money";
 
-/** `count` entries of `hours` each at `rate` €/h (null = the user had no cost rate). */
-export type LabourLine = { hours: number; rate: number | null; count?: number };
+/**
+ * `count` entries of `hours` each at `rate` €/h (null = the user had no cost rate).
+ * M03-D70: `cost`, when set, is the line's cost already rounded per entry and summed (the database pre-sums
+ * entries with labourCostCentsExpression in db/repository/profitability.ts); `hours` is then the line's total.
+ */
+export type LabourLine = { hours: number; rate: number | null; count?: number; cost?: number };
 
 export type ProfitabilityInput = {
   revenueExclTax: number;
@@ -46,6 +50,7 @@ function finite(value: number | null | undefined): number {
 /** Cost of one labour line (rounded once per entry, then × count). Lines without a rate cost 0. */
 export function labourLineCost(line: LabourLine): number {
   if (line.rate === null || !Number.isFinite(line.rate)) return 0;
+  if (typeof line.cost === "number" && Number.isFinite(line.cost)) return roundMoney(line.cost);
   return roundMoney(roundMoney(finite(line.hours) * line.rate) * Math.max(0, Math.trunc(line.count ?? 1)));
 }
 

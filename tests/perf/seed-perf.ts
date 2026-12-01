@@ -5,6 +5,11 @@
  * values on every client (every 2nd client is "pro"), and an active quote workflow with a rework edge
  * (to_approve ⇄ approved) plus a notify_users automation, so POST /api/workflows/transition can be measured
  * repeatedly on the quotes of tests/perf/perf-ids.ts.
+ * M03/T7: the Business Center volume of M03 §7 T7: 11 more users (1 manager, 10 technicians, with hourly cost
+ * rates), 300 projects (1500 invoices and 600 expenses linked), 20k tasks (the first PERF_CYCLE_TASKS are open
+ * tasks of the perf admin for the status cycle), 5k appointments, 3k documents (1–3 versions) and 30k time
+ * entries, plus the perf admin's ICS feed token (PERF_ICS_TOKEN). Dates are relative to the seed time, so the
+ * current month, the supervision week and the ICS window (today − 30 … + 181 days) always hold data.
  * Login: perf-admin@perf.test / Test1234!
  *
  *   MONGO_URI=mongodb://127.0.0.1:<port>/roby-test npx tsx tests/perf/seed-perf.ts [--reset]
@@ -16,18 +21,25 @@ import { faker } from "@faker-js/faker";
 import mongoose from "mongoose";
 
 import ConnectDb from "@/db/connectDb";
+import CalendarEvent from "@/db/models/CalendarEvent";
 import Client from "@/db/models/Client";
 import Company from "@/db/models/Company";
 import CustomFieldDefinition from "@/db/models/CustomFieldDefinition";
+import DocumentModel from "@/db/models/Document";
 import Expense from "@/db/models/Expense";
 import Invoice from "@/db/models/Invoice";
+import Project from "@/db/models/Project";
 import Quote from "@/db/models/Quote";
+import Task from "@/db/models/Task";
 import Ticket from "@/db/models/Ticket";
+import TimeEntry from "@/db/models/TimeEntry";
 import User from "@/db/models/User";
 import WorkflowDefinition from "@/db/models/WorkflowDefinition";
+import { hashFeedToken } from "@/db/repository/calendar";
+import { ensureSequenceAtLeast } from "@/db/repository/counter";
 import { computeQuoteLine, computeQuoteTotalsFromComputedLines } from "@/lib/quote-calculations";
 import { assertSafeSeedUri } from "@/scripts/seed-test";
-import { perfQuoteIdHex } from "@/tests/perf/perf-ids";
+import { PERF_CYCLE_TASKS, PERF_ICS_TOKEN, perfProjectIdHex, perfQuoteIdHex, perfTaskIdHex } from "@/tests/perf/perf-ids";
 import {
   makeCompany,
   makeCompanyProfile,
@@ -39,7 +51,27 @@ import {
 } from "@/tests/setup/factories";
 
 export const PERF_ADMIN_EMAIL = "perf-admin@perf.test";
-export const PERF_COUNTS = { clients: 10_000, quotes: 5_000, linesPerQuote: 20, invoices: 2_000, expenses: 1_000, tickets: 500 };
+export const PERF_COUNTS = {
+  clients: 10_000,
+  quotes: 5_000,
+  linesPerQuote: 20,
+  invoices: 2_000,
+  expenses: 1_000,
+  tickets: 500,
+  // M03/T7
+  projects: 300,
+  linkedInvoices: 1_500,
+  linkedExpenses: 600,
+  tasks: 20_000,
+  events: 5_000,
+  documents: 3_000,
+  timeEntries: 30_000,
+};
+const DAY_MS = 24 * 60 * 60 * 1000;
+const PROJECT_STATUSES = ["in_progress", "planned", "on_hold", "completed", "draft", "cancelled"] as const;
+const TASK_STATUSES = ["todo", "in_progress", "blocked", "done", "todo", "cancelled"] as const;
+const TASK_PRIORITIES = ["low", "normal", "high", "urgent"] as const;
+const projectOid = (index: number) => new mongoose.Types.ObjectId(perfProjectIdHex(index % PERF_COUNTS.projects));
 const BATCH = 1000;
 
 type AnyModel = mongoose.Model<any>; // eslint-disable-line @typescript-eslint/no-explicit-any
@@ -169,13 +201,31 @@ export async function runPerfSeed(options: { reset?: boolean } = {}) {
       Ticket.deleteMany({ companyId }),
       CustomFieldDefinition.deleteMany({ companyId }),
       WorkflowDefinition.deleteMany({ companyId }),
+      Project.deleteMany({ companyId }),
+      Task.deleteMany({ companyId }),
+      CalendarEvent.deleteMany({ companyId }),
+      DocumentModel.deleteMany({ companyId }),
+      TimeEntry.deleteMany({ companyId }),
+      User.deleteMany({ companyId, _id: { $ne: adminId } }),
     ]);
   }
 
   await makeCompany({ _id: companyId, name: "Perf", slug: "perf", status: "active", ownerUserId: adminId });
   await makeUser({ _id: adminId, companyId, role: "administrator", email: PERF_ADMIN_EMAIL, name: "Perf Admin", password: TEST_PASSWORD });
   await makeCompanyProfile({ _id: seedObjectId("cprofile:perf"), ownerUserId: adminId, companyName: "Perf", businessEmail: "contact@perf.test" });
-  await Promise.all([Client.init(), Quote.init(), Invoice.init(), Expense.init(), Ticket.init(), User.init()]);
+  await Promise.all([
+    Client.init(),
+    Quote.init(),
+    Invoice.init(),
+    Expense.init(),
+    Ticket.init(),
+    User.init(),
+    Project.init(),
+    Task.init(),
+    CalendarEvent.init(),
+    DocumentModel.init(),
+    TimeEntry.init(),
+  ]);
 
   await seedPerfCustomFields(companyId, adminId);
   await seedPerfQuoteWorkflow(companyId, adminId);
@@ -239,6 +289,8 @@ export async function runPerfSeed(options: { reset?: boolean } = {}) {
         totalIncludingTax: totals.totalIncludingTax,
         userId: adminId,
         ownerHasUnread: false,
+        // M03/T7: project revenue for the profitability report.
+        projectId: i < PERF_COUNTS.linkedInvoices ? projectOid(i) : null,
       };
     },
     "invoices"
@@ -260,6 +312,8 @@ export async function runPerfSeed(options: { reset?: boolean } = {}) {
         expenseDate: new Date(Date.UTC(2026, i % 12, (i % 28) + 1)),
         createdBy: adminId,
         updatedBy: adminId,
+        // M03/T7: Expense.projectId is a String (M03 §9).
+        projectId: i < PERF_COUNTS.linkedExpenses ? perfProjectIdHex(i % PERF_COUNTS.projects) : null,
       };
     },
     "expenses"
@@ -270,6 +324,199 @@ export async function runPerfSeed(options: { reset?: boolean } = {}) {
     PERF_COUNTS.tickets,
     (i) => ({ companyId, title: `Perf ticket ${i + 1}`, type: "document", status: "open", createdBy: adminId, assignedTo: [adminId] }),
     "tickets"
+  );
+
+  await seedPerfBusinessCenter(companyId, adminId, clientIds);
+}
+
+/** M03/T7: Business Center volume (see the header). Dates are relative to the seed time. */
+async function seedPerfBusinessCenter(companyId: mongoose.Types.ObjectId, adminId: mongoose.Types.ObjectId, clientIds: mongoose.Types.ObjectId[]) {
+  const now = Date.now();
+  const at = (days: number, hourUtc = 12) => {
+    const date = new Date(now + days * DAY_MS);
+    date.setUTCHours(hourUtc, 0, 0, 0);
+    return date;
+  };
+  const dayString = (days: number) => at(days).toISOString().slice(0, 10);
+
+  const managerId = seedObjectId("user:perf:manager");
+  await makeUser({ _id: managerId, companyId, role: "manager", email: "perf-manager@perf.test", name: "Perf Manager", password: TEST_PASSWORD, hourlyCostRate: 60 });
+  const technicianIds: mongoose.Types.ObjectId[] = [];
+  for (let i = 0; i < 10; i += 1) {
+    const _id = seedObjectId(`user:perf:technician:${i}`);
+    technicianIds.push(_id);
+    // Every 5th technician has no rate (the "hours without rate" warning path).
+    await makeUser({
+      _id,
+      companyId,
+      role: "technician",
+      email: `perf-technician-${i + 1}@perf.test`,
+      name: `Perf Technician ${i + 1}`,
+      password: TEST_PASSWORD,
+      hourlyCostRate: i % 5 === 4 ? null : 40 + i,
+    });
+  }
+  await User.updateOne({ _id: adminId }, { $set: { hourlyCostRate: 70, calendarFeedTokenHash: hashFeedToken(PERF_ICS_TOKEN), calendarFeedCreatedAt: new Date(now) } });
+  const workers = [adminId, managerId, ...technicianIds];
+  const rates = new Map<string, number | null>([
+    [String(adminId), 70],
+    [String(managerId), 60],
+    ...technicianIds.map((id, i) => [String(id), i % 5 === 4 ? null : 40 + i] as [string, number | null]),
+  ]);
+
+  await insertInBatches(
+    Project,
+    PERF_COUNTS.projects,
+    (i) => {
+      const status = PROJECT_STATUSES[i % PROJECT_STATUSES.length];
+      return {
+        _id: projectOid(i),
+        companyId,
+        number: `PRJ-2026-${String(i + 1).padStart(3, "0")}`,
+        name: `Perf project ${i + 1}`,
+        clientId: clientIds[i % PERF_COUNTS.clients],
+        status,
+        siteAddress: { street: `${i + 1} rue de la Gare`, postalCode: "1611", city: "Luxembourg", country: "LU", notes: null },
+        startDate: at(-200 + (i % 150), 0),
+        endDate: at(30 + (i % 200), 0),
+        supervisorId: managerId,
+        teamUserIds: [technicianIds[i % 10], technicianIds[(i + 3) % 10], technicianIds[(i + 7) % 10]],
+        budget: { amountExclTax: 20_000 + (i % 50) * 1_000, hours: 200 + (i % 10) * 20 },
+        tags: [],
+        customFields: {},
+        workflowStep: null,
+        workflowHistory: [],
+        createdBy: adminId,
+        updatedBy: null,
+        completedAt: status === "completed" ? at(-10) : null,
+        deletedAt: null,
+      };
+    },
+    "projects"
+  );
+  await ensureSequenceAtLeast({ companyId, key: "project:2026", value: PERF_COUNTS.projects });
+
+  await insertInBatches(
+    Task,
+    PERF_COUNTS.tasks,
+    (i) => {
+      // The status cycle (D54) moves tasks 0…PERF_CYCLE_TASKS-1: open, assigned to the perf admin.
+      const cycle = i < PERF_CYCLE_TASKS;
+      const status = cycle ? "todo" : TASK_STATUSES[i % TASK_STATUSES.length];
+      const inProject = i % 5 !== 0;
+      return {
+        _id: new mongoose.Types.ObjectId(perfTaskIdHex(i)),
+        companyId,
+        projectId: inProject ? projectOid(i) : null,
+        relatedType: inProject ? "project" : null,
+        relatedId: inProject ? projectOid(i) : null,
+        title: `Perf task ${i + 1}`,
+        description: null,
+        status,
+        priority: TASK_PRIORITIES[i % TASK_PRIORITIES.length],
+        assigneeId: cycle ? adminId : i % 13 === 0 ? null : workers[i % workers.length],
+        delegation: [],
+        // Due dates spread over −180 … +179 days: overdue, due today and upcoming tasks every day.
+        dueDate: i % 9 === 0 ? null : at((i % 360) - 180),
+        startDate: null,
+        completedAt: status === "done" ? at(-(i % 30)) : null,
+        checklist: [],
+        comments: [],
+        customFields: {},
+        workflowStep: null,
+        workflowHistory: [],
+        source: "manual",
+        createdBy: i % 2 === 0 ? adminId : managerId,
+        updatedBy: null,
+        deletedAt: null,
+      };
+    },
+    "tasks"
+  );
+
+  await insertInBatches(
+    CalendarEvent,
+    PERF_COUNTS.events,
+    (i) => {
+      // 5k appointments over −120 … +244 days (~14 a day), 08:00–16:00 UTC, 1 h each.
+      const start = at((i % 365) - 120, 8 + (i % 9));
+      return {
+        companyId,
+        title: `Perf appointment ${i + 1}`,
+        description: null,
+        location: i % 3 === 0 ? "Luxembourg" : null,
+        type: (["appointment", "site_visit", "meeting", "reminder", "other"] as const)[i % 5],
+        start,
+        end: new Date(start.getTime() + 60 * 60 * 1000),
+        allDay: false,
+        attendeeUserIds: [adminId, workers[(i % (workers.length - 1)) + 1]],
+        clientId: clientIds[(i * 3) % PERF_COUNTS.clients],
+        projectId: i % 2 === 0 ? projectOid(i) : null,
+        reminders: [],
+        createdBy: i % 2 === 0 ? adminId : managerId,
+        updatedBy: null,
+        deletedAt: null,
+      };
+    },
+    "events"
+  );
+
+  await insertInBatches(
+    DocumentModel,
+    PERF_COUNTS.documents,
+    (i) => {
+      const versions = Array.from({ length: (i % 3) + 1 }, (_, v) => ({
+        _id: new mongoose.Types.ObjectId(),
+        version: v + 1,
+        storageKey: `companies/${String(companyId)}/documents/2026/11/perf-${i}-v${v + 1}-file.pdf`,
+        fileName: `perf-${i + 1}-v${v + 1}.pdf`,
+        mimeType: "application/pdf",
+        size: 10_000 + i,
+        sha256: null,
+        uploadedBy: workers[(i + v) % workers.length],
+        uploadedAt: at(-(i % 200) + v),
+        note: v > 0 ? `Version ${v + 1}` : null,
+      }));
+      return {
+        companyId,
+        name: `Perf document ${i + 1}`,
+        category: (["contract", "plan", "photo", "quote", "invoice", "report", "admin", "other"] as const)[i % 8],
+        projectId: projectOid(i),
+        clientId: clientIds[i % PERF_COUNTS.projects % PERF_COUNTS.clients],
+        supplierId: null,
+        versions,
+        currentVersion: versions.length,
+        tags: [],
+        createdBy: adminId,
+        updatedBy: adminId,
+        deletedAt: null,
+      };
+    },
+    "documents"
+  );
+
+  await insertInBatches(
+    TimeEntry,
+    PERF_COUNTS.timeEntries,
+    (i) => {
+      const userId = workers[(i % (workers.length - 1)) + 1];
+      return {
+        companyId,
+        projectId: projectOid(i),
+        taskId: null,
+        userId,
+        // Up to 8 h a day per entry, over the last 365 days.
+        date: new Date(`${dayString(-(i % 365))}T00:00:00.000Z`),
+        hours: ((i % 32) + 1) * 0.25,
+        note: null,
+        billable: i % 10 !== 0,
+        costRateSnapshot: rates.get(String(userId)) ?? null,
+        createdBy: userId,
+        updatedBy: null,
+        deletedAt: null,
+      };
+    },
+    "time entries"
   );
 }
 

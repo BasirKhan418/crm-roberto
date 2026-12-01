@@ -45,6 +45,9 @@ async function main() {
   replSet = await MongoMemoryReplSet.create({ replSet: { count: 1, storageEngine: "wiredTiger" } });
   const mongoUri = replSet.getUri("roby-test");
   const testEnv = buildTestServerEnv(mongoUri);
+  // M03-D1/T7: the ICS feed allows 60 requests per hour per token; the latency run sends thousands with the perf
+  // admin's token, so the perf server lifts the limit (the API/security suites keep 60 and test the 429).
+  if (process.env.PERF_SEED === "1") testEnv.ICS_RATE_LIMIT_PER_HOUR = "1000000";
 
   await fs.writeFile(ENV_FILE, serializeEnvFile(testEnv));
 
