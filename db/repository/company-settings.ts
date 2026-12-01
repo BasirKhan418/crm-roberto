@@ -97,8 +97,9 @@ async function hasNumberedDocumentInYear(companyId: mongoose.Types.ObjectId, doc
 }
 
 export type NumberingOverview = {
-  quote: NumberingConfig & { nextNumber: string; examples: string[] };
-  invoice: NumberingConfig & { nextNumber: string; examples: string[] };
+  /** nextSequence (M02/F4, additive): the sequence the next document gets, for the settings page preview. */
+  quote: NumberingConfig & { nextNumber: string; nextSequence: number; examples: string[] };
+  invoice: NumberingConfig & { nextNumber: string; nextSequence: number; examples: string[] };
   history: Array<{
     docType: NumberingDocType;
     pattern: string;
@@ -119,6 +120,7 @@ export async function getNumberingOverview(companyId: IdLike): Promise<Numbering
     return {
       ...config,
       nextNumber: renderNumber(config.pattern, { date: new Date(), seq: current + 1 }),
+      nextSequence: current + 1,
       examples: previewExamples(config.pattern, config.resetPolicy, { fromSeq: current + 1 }),
     };
   };

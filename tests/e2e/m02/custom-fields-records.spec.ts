@@ -71,7 +71,7 @@ test.describe("custom fields on records", () => {
     await expect(page.getByTestId("cf-value-surface")).toContainText("m²");
   });
 
-  test("required custom-field error from the API is shown on the field", async ({ page, request }, testInfo) => {
+  test("the API reports an invalid custom value at field level (customFields.<key>)", async ({ request }, testInfo) => {
     // Server-side validation path: an invalid surface sent directly is rejected with a field-level error.
     const response = await request.post("/api/clients", {
       data: { clientType: "company", fullName: `CF bad ${testInfo.project.name}`, companyName: "CF bad", customFields: { surface: { value: "x", unit: "m²" } } },
