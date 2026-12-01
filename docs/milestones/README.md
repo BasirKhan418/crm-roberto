@@ -105,7 +105,7 @@ A milestone is done only when **all** of the following are true:
 |---|---|---|---|
 | M00 | ✅ done (manual QA pending) | m00-done | Gate green: unit 41, int 6, security 188, e2e 50 passed / 4 skipped (3 browsers). Known issues KI-001..003. Handoff: handoffs/HANDOFF-M00.md |
 | M01 | ✅ done (manual QA pending) | m01-done | Gate green: unit 147, int 201, security 490, e2e 65 passed / 4 skipped (3 browsers), perf 7/7 PASS. 3 leaks fixed in B7. Handoff: handoffs/HANDOFF-M01.md; QA guide: handoffs/TESTING-GUIDE-M01.md |
-| M02 | ⬜ not started | | |
+| M02 | ✅ done (manual QA pending) | m02-done | Gate green: unit 516, int 325, api 91, security 605, e2e 132 passed / 12 skipped (3 browsers), a11y 20, perf 11/11 PASS (strict). Handoff: handoffs/HANDOFF-M02.md; QA guide: handoffs/TESTING-GUIDE-M02.md |
 | M03 | ⬜ not started | | |
 | M04 | ⬜ not started | | |
 | M05 | ⬜ not started | | |

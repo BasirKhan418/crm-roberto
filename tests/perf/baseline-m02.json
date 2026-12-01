@@ -1,5 +1,5 @@
 {
-  "date": "2026-12-01T10:52:25.208Z",
+  "date": "2026-12-01T11:32:31.168Z",
   "baseUrl": "http://localhost:3100",
   "connections": 20,
   "durationSeconds": 15,
@@ -11,12 +11,12 @@
       "class": "list",
       "p95": 300,
       "p99": 600,
-      "requests": 6075,
+      "requests": 8463,
       "non2xx": 0,
       "errors": 0,
-      "p50": 46.7,
-      "p95ms": 68.9,
-      "p99ms": 106,
+      "p50": 34.7,
+      "p95ms": 45.1,
+      "p99ms": 59.7,
       "pass": true
     },
     {
@@ -26,12 +26,12 @@
       "class": "list",
       "p95": 300,
       "p99": 600,
-      "requests": 4092,
+      "requests": 5430,
       "non2xx": 0,
       "errors": 0,
-      "p50": 61.6,
-      "p95ms": 137.4,
-      "p99ms": 284,
+      "p50": 48.5,
+      "p95ms": 63.8,
+      "p99ms": 84.1,
       "pass": true
     },
     {
@@ -41,12 +41,12 @@
       "class": "list",
       "p95": 300,
       "p99": 600,
-      "requests": 5461,
+      "requests": 9489,
       "non2xx": 0,
       "errors": 0,
-      "p50": 49.9,
-      "p95ms": 96.2,
-      "p99ms": 150.8,
+      "p50": 30.5,
+      "p95ms": 41.3,
+      "p99ms": 49.9,
       "pass": true
     },
     {
@@ -56,12 +56,12 @@
       "class": "list",
       "p95": 300,
       "p99": 600,
-      "requests": 11675,
+      "requests": 10402,
       "non2xx": 0,
       "errors": 0,
-      "p50": 24.3,
-      "p95ms": 36.4,
-      "p99ms": 52.6,
+      "p50": 23.8,
+      "p95ms": 58.6,
+      "p99ms": 105.8,
       "pass": true
     },
     {
@@ -71,12 +71,12 @@
       "class": "list",
       "p95": 300,
       "p99": 600,
-      "requests": 12894,
+      "requests": 13550,
       "non2xx": 0,
       "errors": 0,
-      "p50": 22.9,
-      "p95ms": 28.3,
-      "p99ms": 35.4,
+      "p50": 21.7,
+      "p95ms": 27,
+      "p99ms": 36.9,
       "pass": true
     },
     {
@@ -86,12 +86,12 @@
       "class": "list",
       "p95": 300,
       "p99": 600,
-      "requests": 3719,
+      "requests": 6434,
       "non2xx": 0,
       "errors": 0,
-      "p50": 72.8,
-      "p95ms": 141.8,
-      "p99ms": 186.7,
+      "p50": 45.9,
+      "p95ms": 59.9,
+      "p99ms": 71.3,
       "pass": true
     },
     {
@@ -101,12 +101,12 @@
       "class": "list",
       "p95": 300,
       "p99": 600,
-      "requests": 1893,
+      "requests": 2057,
       "non2xx": 0,
       "errors": 0,
-      "p50": 154.3,
-      "p95ms": 203.6,
-      "p99ms": 243.3,
+      "p50": 141.9,
+      "p95ms": 185.3,
+      "p99ms": 223,
       "pass": true
     },
     {
@@ -116,12 +116,12 @@
       "class": "simple",
       "p95": 150,
       "p99": 300,
-      "requests": 24390,
+      "requests": 25076,
       "non2xx": 0,
       "errors": 0,
-      "p50": 11.5,
-      "p95ms": 17,
-      "p99ms": 26.5,
+      "p50": 11.3,
+      "p95ms": 16.6,
+      "p99ms": 22.2,
       "pass": true
     },
     {
@@ -131,12 +131,12 @@
       "class": "list",
       "p95": 300,
       "p99": 600,
-      "requests": 2560,
+      "requests": 2807,
       "non2xx": 0,
       "errors": 0,
-      "p50": 113.2,
-      "p95ms": 161,
-      "p99ms": 199.6,
+      "p50": 104.4,
+      "p95ms": 132,
+      "p99ms": 184.4,
       "pass": true
     },
     {
@@ -162,12 +162,12 @@
           }
         ]
       },
-      "requests": 7953,
+      "requests": 10420,
       "non2xx": 0,
       "errors": 0,
-      "p50": 35.2,
-      "p95ms": 67.8,
-      "p99ms": 93.6,
+      "p50": 28.5,
+      "p95ms": 42.2,
+      "p99ms": 56.4,
       "pass": true
     },
     {
@@ -177,12 +177,12 @@
       "class": "simple",
       "p95": 150,
       "p99": 300,
-      "requests": 8703,
+      "requests": 13325,
       "non2xx": 0,
       "errors": 0,
-      "p50": 29.7,
-      "p95ms": 65.2,
-      "p99ms": 116.4,
+      "p50": 21.9,
+      "p95ms": 29.4,
+      "p99ms": 41.3,
       "pass": true
     }
   ]

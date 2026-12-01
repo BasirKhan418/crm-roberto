@@ -29,6 +29,35 @@
 - Quotes have `clientId`, `status`, `totalExcludingTax`, `validityDays`, `date`. Invoices have `clientId`, `dueDate`, `status`, `totalExcludingTax`, `quoteId`. Neither has `projectId` yet.
 - `User` has no cost rate; `Catalogue` (`db/models/Catelogue.ts`) has `priceExcludingTax` but no cost price.
 
+### 2.1 Hooks left by M02 for projects and tasks (verified at tag `m02-done`; see `handoffs/HANDOFF-M02.md`)
+- **Records model map:** `lib/custom-fields/entity-models.ts` `recordModelFor(entity)` returns `null` for `project` and `task`.
+  - Add the new `Project` and `Task` models there (B1/B2).
+  - This single change turns on, for both entities:
+    - custom-field values on records and the `cf.<key>` list filters (`lib/custom-fields/server.ts`, `route-helpers.ts`);
+    - workflow transitions: `POST /api/workflows/transition` answers 404 `workflow.recordNotFound` for project/task until then (D28);
+    - the step history route `GET /api/workflows/history`;
+    - the `workflowStep` list filter (`lib/workflows/list-filter.ts`, carried by `customFieldListConditions`).
+- **Owner field for workflows:** `db/repository/workflow.ts` `OWNER_FIELD` already maps `project` and `task` to `createdBy`. Records are matched with `scopedFilter(scope, ownerField, …)`. New models carry `companyId`, so make sure `createdBy` is set on every create.
+- **Module keys:** `WORKFLOW_ENTITY_MODULE` / `CUSTOM_FIELD_ENTITY_MODULE` (`lib/custom-fields/constants.ts`) map project → `projects` and task → `tasks`.
+  - The transition and history routes only authorize entities whose module is in `ROLE_MATRIX_MODULES` (`isRoleMatrixModule`, `lib/route-access-fallback.ts`).
+  - Registering `projects` / `tasks` in the role matrix (B1) is what lets them through.
+- **Initial step on create:** call `applyInitialWorkflowStep` / `initialWorkflowFields` (`db/repository/workflow.ts`) in `createProject` and `createTask`, like `createClient` does. A client-sent `workflowStep` / `workflowHistory` must be replaced (D26).
+- **`create_task` automation:** do NOT remove code in `lib/workflows/automations.ts`.
+  - The Task module must call `registerWorkflowTaskCreator(fn)` once, at module load of the task repository or a server-only init file imported by the task routes.
+  - `fn` receives a `WorkflowTaskRequest` `{ companyId, entity, recordId, recordName, title{en,fr}, assigneeId, dueDate, createdBy }` and returns `{ taskId }`.
+  - Until it is registered, the automation is skipped with the AuditLog reason `task_module_unavailable`. Assignees from another company are already refused (`assignee_not_in_company`).
+- **Activity/bell:** `ACTIVITY_ENTITY_TYPES` in `lib/workflows/automations.ts` lists client/supplier/quote/invoice only. Add `project` / `task` there, plus the `ActivityLog` entity enum, if project/task automation notifications must show in the bell (D29: the bell reads ActivityLog).
+- **UI placeholders to remove:** `hooks/useBusinessCenterAvailable.ts` detects the Business Center by a non-404 `GET /api/projects`. Once that route exists, these placeholders disappear on their own:
+  - the Projects/Tasks tabs in `/settings/custom-fields` ("Available once the Business Center is enabled");
+  - the `wf-business-center-note` in `/settings/workflows`;
+  - the disabled "Create a task" action in the workflow builder.
+  - Check them in E2E.
+- **Reusable UI:** `CustomFieldsSection`, `CustomFieldsFilterBar`, `customFieldColumns`, `CustomFieldValuesList`, `ListExportMenu` (`components/custom-fields/*`); `WorkflowStepControl`, `useWorkflowStepColumn` / `WorkflowStepFilterChip` (`components/workflows/*`); `sortableAccessibility` (`components/dnd/sortable-accessibility.ts`) for any new dnd-kit list (localized announcements, needed for 0 serious axe violations).
+- **Tests to extend:**
+  - `tests/security/m02-security.spec.ts`: history/transition × Beta roles × entities; add project/task once their routes exist.
+  - `tests/perf/run-latency.ts`: supports `cycle` budgets for state-changing POSTs (D54).
+  - `tests/a11y/` exists (M02).
+
 ## 3. Read before coding
 
 `00-GROUND-RULES.md` (all); `M01` §4–5; `M02` §4 (custom fields, workflows, `CompanySettings`), §5 B3/B7; `db/models/{Client,Quote,Invoice,Expense,Catelogue,User,Interaction,ClientAttachment,Notification,Counter,AuditLog}.ts`; `db/repository/{client,quote,expense,attachment,interaction,activity,audit,counter,custom-field,workflow}.ts`; `lib/tokens.ts`; `lib/email.ts`; `emails/template.ts`; `lib/cron/{reminder-pass,redis-lock}.ts`; `app/api/cron/reminders/route.ts`; `vercel.json`; `cron/reminders-scheduler.js`; `lib/storage/{driver,authorize-file,limits}.ts` (M00/M01); `app/clients/[id]/page.tsx`; `app/dashboard/page.tsx`; `components/dashboard/*`; `components/app-sidebar.tsx`; `app/api/sidebar/route.ts`; `components/data-table.tsx`; `components/ui/*`; `hooks/useClients.ts` (SWR pattern).
@@ -185,7 +214,7 @@ Implement M03/B2.
 2. db/repository/task.ts: create (validates project/related record/assignee same company; standard_user/technician may only create tasks assigned to themselves or unassigned unless they have tasks:manage), list (standard_user/technician/secretary without manage see: assigned to me OR created by me OR in a project where I'm on the team), get, update, setStatus (done sets completedAt; reopen clears it), delegate (only assignee or tasks:manage; pushes delegation entry; notifies new assignee task_delegated), addComment/editComment (author only, within 15 min) /deleteComment (author or manage; soft: body replaced with "[deleted]"), softDelete. Assignment change → Notification task_assigned to the new assignee + in-app; comment → notify assignee and creator (except author) task_comment.
 3. Supervision aggregation getTaskSupervision({ companyId, from, to }) (tasks:manage only): per user { userId, name, open, inProgress, blocked, overdue, dueToday, doneInPeriod } + global overdue list (top 50 by dueDate). One aggregation starting with $match {companyId, deletedAt:null}.
 4. Routes (feature "businessCenter"): GET/POST /api/tasks, GET/PATCH/DELETE /api/tasks/[id], POST /api/tasks/[id]/status, POST /api/tasks/[id]/delegate, POST /api/tasks/[id]/comments, PATCH/DELETE /api/tasks/[id]/comments/[commentId], GET /api/tasks/supervision (tasks:manage).
-5. Activate the M02 workflow automation "create_task" now that Task exists (lib/workflows/automations.ts: remove the skip path, create the task with relatedType/relatedId).
+5. Activate the M02 workflow automation "create_task" now that Task exists: call `registerWorkflowTaskCreator(fn)` from `lib/workflows/automations.ts` (do not remove its skip path; it stays the fallback). `fn` creates the Task with relatedType = request.entity, relatedId = request.recordId, title in the company locale, assignee, due date, and returns { taskId } (§2.1).
 6. Seed tasks in Alpha (overdue, due today, done, assigned to technician). Register params id, commentId; classify routes.
 Tests: tests/integration/tasks/repository.test.ts (visibility per role, delegation rules + notification, comment edit window with fake timers, supervision counts with overdue computed in Europe/Luxembourg day boundaries), tests/integration/workflows/automations-task.test.ts (create_task now creates a task), tests/api/tasks.spec.ts (contract; technician cannot assign to others → 403; foreign assignee → 400; supervision 403 for standard_user).
 Run: npm run test:int && npm run test:api && npm run test:security.
