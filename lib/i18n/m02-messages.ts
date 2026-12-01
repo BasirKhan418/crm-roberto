@@ -382,6 +382,16 @@ export const m02Messages = {
         moveDown: 'Move down',
       },
     },
+    sortable: {
+      instructions:
+        'To pick up an item, press Space or Enter. Move it with the Up and Down arrow keys, press Space or Enter again to drop it, or press Escape to cancel.',
+      pickedUp: 'Picked up {label}.',
+      movedOver: '{label} moved to the position of {over}.',
+      movedNowhere: '{label} is no longer over a position.',
+      dropped: '{label} dropped at the position of {over}.',
+      droppedNowhere: '{label} dropped.',
+      cancelled: 'Moving {label} was cancelled.',
+    },
   },
   fr: {
     customFields: {
@@ -762,6 +772,16 @@ export const m02Messages = {
         moveUp: 'Monter',
         moveDown: 'Descendre',
       },
+    },
+    sortable: {
+      instructions:
+        'Pour saisir un élément, appuyez sur Espace ou Entrée. Déplacez-le avec les flèches haut et bas, appuyez de nouveau sur Espace ou Entrée pour le déposer, ou sur Échap pour annuler.',
+      pickedUp: '{label} saisi.',
+      movedOver: '{label} déplacé à la position de {over}.',
+      movedNowhere: "{label} n'est plus sur une position.",
+      dropped: '{label} déposé à la position de {over}.',
+      droppedNowhere: '{label} déposé.',
+      cancelled: 'Déplacement de {label} annulé.',
     },
   },
 } as const;

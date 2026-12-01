@@ -29,14 +29,17 @@ function FieldLabel({
   text,
   required = false,
   action,
+  htmlFor,
 }: {
   text: string;
   required?: boolean;
   action?: ReactNode;
+  /** M02/T7: id of the control this label names (axe "label"). */
+  htmlFor?: string;
 }) {
   return (
     <div className="flex items-center justify-between gap-2">
-      <Label>
+      <Label htmlFor={htmlFor}>
         {text}
         {required ? <span className="ml-1 text-red-600 dark:text-red-400">*</span> : null}
       </Label>
@@ -541,14 +544,14 @@ export default function AddClientModal({
 
         {form.clientType === 'company' ? (
           <>
-            <div className="space-y-1.5"><FieldLabel text={t.companyName} required /><Input value={form.companyName} onChange={(e) => setForm((p) => ({ ...p, companyName: e.target.value }))} /></div>
+            <div className="space-y-1.5"><FieldLabel text={t.companyName} required htmlFor="client-field-companyName" /><Input id="client-field-companyName" value={form.companyName} onChange={(e) => setForm((p) => ({ ...p, companyName: e.target.value }))} /></div>
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-              <div className="space-y-1.5"><FieldLabel text={t.vatNumber} /><Input value={form.vatNumber} onChange={(e) => setForm((p) => ({ ...p, vatNumber: e.target.value }))} /></div>
-              <div className="space-y-1.5"><FieldLabel text={t.rcsNumber} /><Input value={form.rcsNumber} onChange={(e) => setForm((p) => ({ ...p, rcsNumber: e.target.value }))} /></div>
+              <div className="space-y-1.5"><FieldLabel text={t.vatNumber} htmlFor="client-field-vatNumber" /><Input id="client-field-vatNumber" value={form.vatNumber} onChange={(e) => setForm((p) => ({ ...p, vatNumber: e.target.value }))} /></div>
+              <div className="space-y-1.5"><FieldLabel text={t.rcsNumber} htmlFor="client-field-rcsNumber" /><Input id="client-field-rcsNumber" value={form.rcsNumber} onChange={(e) => setForm((p) => ({ ...p, rcsNumber: e.target.value }))} /></div>
             </div>
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-              <div className="space-y-1.5"><FieldLabel text={t.businessAuthorizationNumber} /><Input value={form.businessAuthorizationNumber} onChange={(e) => setForm((p) => ({ ...p, businessAuthorizationNumber: e.target.value }))} /></div>
-              <div className="space-y-1.5"><FieldLabel text={t.matriculeNumber} /><Input value={form.matriculeNumber} onChange={(e) => setForm((p) => ({ ...p, matriculeNumber: e.target.value }))} /></div>
+              <div className="space-y-1.5"><FieldLabel text={t.businessAuthorizationNumber} htmlFor="client-field-businessAuthorizationNumber" /><Input id="client-field-businessAuthorizationNumber" value={form.businessAuthorizationNumber} onChange={(e) => setForm((p) => ({ ...p, businessAuthorizationNumber: e.target.value }))} /></div>
+              <div className="space-y-1.5"><FieldLabel text={t.matriculeNumber} htmlFor="client-field-matriculeNumber" /><Input id="client-field-matriculeNumber" value={form.matriculeNumber} onChange={(e) => setForm((p) => ({ ...p, matriculeNumber: e.target.value }))} /></div>
             </div>
           </>
         ) : null}
@@ -556,9 +559,9 @@ export default function AddClientModal({
         {form.clientType === 'individual' ? (
           <>
             <div className="space-y-1.5">
-              <FieldLabel text={t.titleLabel} />
+              <FieldLabel text={t.titleLabel} htmlFor="client-field-title" />
               <Select value={titleSelection} onValueChange={(value) => handleTitleSelectionChange(value as TitleSelectValue)}>
-                <SelectTrigger className="w-full"><SelectValue /></SelectTrigger>
+                <SelectTrigger id="client-field-title" className="w-full"><SelectValue /></SelectTrigger>
                 <SelectContent>
                   <SelectItem value="Mr">Mr</SelectItem>
                   <SelectItem value="Mrs">Mrs</SelectItem>
@@ -568,8 +571,9 @@ export default function AddClientModal({
             </div>
             {showCustomTitleField ? (
               <div className="space-y-1.5">
-                <FieldLabel text={t.customTitle} />
+                <FieldLabel text={t.customTitle} htmlFor="client-field-customTitle" />
                 <Input
+                  id="client-field-customTitle"
                   value={customTitle}
                   placeholder={t.customTitlePlaceholder}
                   onChange={handleCustomTitleChange}
@@ -577,8 +581,8 @@ export default function AddClientModal({
               </div>
             ) : null}
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-              <div className="space-y-1.5"><FieldLabel text={t.firstName} required /><Input value={form.firstName} onChange={(e) => setForm((p) => ({ ...p, firstName: e.target.value }))} /></div>
-              <div className="space-y-1.5"><FieldLabel text={t.lastName} required /><Input value={form.lastName} onChange={(e) => setForm((p) => ({ ...p, lastName: e.target.value }))} /></div>
+              <div className="space-y-1.5"><FieldLabel text={t.firstName} required htmlFor="client-field-firstName" /><Input id="client-field-firstName" value={form.firstName} onChange={(e) => setForm((p) => ({ ...p, firstName: e.target.value }))} /></div>
+              <div className="space-y-1.5"><FieldLabel text={t.lastName} required htmlFor="client-field-lastName" /><Input id="client-field-lastName" value={form.lastName} onChange={(e) => setForm((p) => ({ ...p, lastName: e.target.value }))} /></div>
             </div>
           </>
         ) : null}
@@ -586,21 +590,22 @@ export default function AddClientModal({
         {form.clientType ? (
           <>
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-              <div className="space-y-1.5"><FieldLabel text={t.streetNumber} /><Input value={form.streetNumber} onChange={(e) => setForm((p) => ({ ...p, streetNumber: e.target.value }))} /></div>
-              <div className="space-y-1.5"><FieldLabel text={t.streetName} /><Input value={form.streetName} onChange={(e) => setForm((p) => ({ ...p, streetName: e.target.value }))} /></div>
-              <div className="space-y-1.5"><FieldLabel text={t.postalCode} /><Input value={form.postalCode} onChange={(e) => setForm((p) => ({ ...p, postalCode: e.target.value }))} /></div>
-              <div className="space-y-1.5"><FieldLabel text={t.city} /><Input value={form.city} onChange={(e) => setForm((p) => ({ ...p, city: e.target.value }))} /></div>
-              <div className="space-y-1.5 sm:col-span-2"><FieldLabel text={t.country} /><Input value={form.country} onChange={(e) => setForm((p) => ({ ...p, country: e.target.value }))} /></div>
+              <div className="space-y-1.5"><FieldLabel text={t.streetNumber} htmlFor="client-field-streetNumber" /><Input id="client-field-streetNumber" value={form.streetNumber} onChange={(e) => setForm((p) => ({ ...p, streetNumber: e.target.value }))} /></div>
+              <div className="space-y-1.5"><FieldLabel text={t.streetName} htmlFor="client-field-streetName" /><Input id="client-field-streetName" value={form.streetName} onChange={(e) => setForm((p) => ({ ...p, streetName: e.target.value }))} /></div>
+              <div className="space-y-1.5"><FieldLabel text={t.postalCode} htmlFor="client-field-postalCode" /><Input id="client-field-postalCode" value={form.postalCode} onChange={(e) => setForm((p) => ({ ...p, postalCode: e.target.value }))} /></div>
+              <div className="space-y-1.5"><FieldLabel text={t.city} htmlFor="client-field-city" /><Input id="client-field-city" value={form.city} onChange={(e) => setForm((p) => ({ ...p, city: e.target.value }))} /></div>
+              <div className="space-y-1.5 sm:col-span-2"><FieldLabel text={t.country} htmlFor="client-field-country" /><Input id="client-field-country" value={form.country} onChange={(e) => setForm((p) => ({ ...p, country: e.target.value }))} /></div>
             </div>
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-              <div className="space-y-1.5"><FieldLabel text={t.bankName} /><Input value={form.bankName} onChange={(e) => setForm((p) => ({ ...p, bankName: e.target.value }))} /></div>
-              <div className="space-y-1.5"><FieldLabel text={t.iban} /><Input value={form.iban} onChange={(e) => setForm((p) => ({ ...p, iban: e.target.value }))} /></div>
+              <div className="space-y-1.5"><FieldLabel text={t.bankName} htmlFor="client-field-bankName" /><Input id="client-field-bankName" value={form.bankName} onChange={(e) => setForm((p) => ({ ...p, bankName: e.target.value }))} /></div>
+              <div className="space-y-1.5"><FieldLabel text={t.iban} htmlFor="client-field-iban" /><Input id="client-field-iban" value={form.iban} onChange={(e) => setForm((p) => ({ ...p, iban: e.target.value }))} /></div>
             </div>
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-              <div className="space-y-1.5"><FieldLabel text={t.responsibleEmail} /><Input type="email" value={form.responsibleEmail} onChange={(e) => setForm((p) => ({ ...p, responsibleEmail: e.target.value }))} /></div>
+              <div className="space-y-1.5"><FieldLabel text={t.responsibleEmail} htmlFor="client-field-responsibleEmail" /><Input id="client-field-responsibleEmail" type="email" value={form.responsibleEmail} onChange={(e) => setForm((p) => ({ ...p, responsibleEmail: e.target.value }))} /></div>
               <div className="space-y-1.5">
                 <FieldLabel
                   text={t.billingEmail}
+                  htmlFor="client-field-billingEmail"
                   action={
                     <FieldActionButton
                       text={t.sameAsMain}
@@ -609,15 +614,16 @@ export default function AddClientModal({
                     />
                   }
                 />
-                <Input type="email" value={form.billingEmail} onChange={(e) => setForm((p) => ({ ...p, billingEmail: e.target.value }))} />
+                <Input id="client-field-billingEmail" type="email" value={form.billingEmail} onChange={(e) => setForm((p) => ({ ...p, billingEmail: e.target.value }))} />
               </div>
             </div>
             {form.clientType === 'company' ? (
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                <div className="space-y-1.5"><FieldLabel text={t.companyPhone} /><Input value={form.companyPhone} onChange={(e) => setForm((p) => ({ ...p, companyPhone: e.target.value }))} /></div>
+                <div className="space-y-1.5"><FieldLabel text={t.companyPhone} htmlFor="client-field-companyPhone" /><Input id="client-field-companyPhone" value={form.companyPhone} onChange={(e) => setForm((p) => ({ ...p, companyPhone: e.target.value }))} /></div>
                 <div className="space-y-1.5">
                   <FieldLabel
                     text={t.mobilePhone}
+                    htmlFor="client-field-mobilePhone"
                     action={
                       <FieldActionButton
                         text={t.sameAsMain}
@@ -626,15 +632,16 @@ export default function AddClientModal({
                       />
                     }
                   />
-                  <Input value={form.mobilePhone} onChange={(e) => setForm((p) => ({ ...p, mobilePhone: e.target.value }))} />
+                  <Input id="client-field-mobilePhone" value={form.mobilePhone} onChange={(e) => setForm((p) => ({ ...p, mobilePhone: e.target.value }))} />
                 </div>
               </div>
             ) : (
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                <div className="space-y-1.5"><FieldLabel text={t.privatePhone} /><Input value={form.privatePhone} onChange={(e) => setForm((p) => ({ ...p, privatePhone: e.target.value }))} /></div>
+                <div className="space-y-1.5"><FieldLabel text={t.privatePhone} htmlFor="client-field-privatePhone" /><Input id="client-field-privatePhone" value={form.privatePhone} onChange={(e) => setForm((p) => ({ ...p, privatePhone: e.target.value }))} /></div>
                 <div className="space-y-1.5">
                   <FieldLabel
                     text={t.mobilePhone}
+                    htmlFor="client-field-mobilePhone"
                     action={
                       <FieldActionButton
                         text={t.sameAsMain}
@@ -643,13 +650,14 @@ export default function AddClientModal({
                       />
                     }
                   />
-                  <Input value={form.mobilePhone} onChange={(e) => setForm((p) => ({ ...p, mobilePhone: e.target.value }))} />
+                  <Input id="client-field-mobilePhone" value={form.mobilePhone} onChange={(e) => setForm((p) => ({ ...p, mobilePhone: e.target.value }))} />
                 </div>
               </div>
             )}
             <div className="space-y-1.5">
-              <FieldLabel text={t.additionalDescription} />
+              <FieldLabel text={t.additionalDescription} htmlFor="client-field-additionalDescription" />
               <textarea
+                id="client-field-additionalDescription"
                 className="min-h-20 w-full rounded-lg border border-input bg-transparent px-2.5 py-2 text-sm outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50"
                 value={form.additionalDescription}
                 onChange={(e) => setForm((p) => ({ ...p, additionalDescription: e.target.value }))}

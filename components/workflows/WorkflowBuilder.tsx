@@ -18,6 +18,7 @@ import { CSS } from '@dnd-kit/utilities';
 import { GripVerticalIcon, Loader2Icon, PlusIcon, Trash2Icon } from 'lucide-react';
 import { toast } from 'sonner';
 
+import { sortableAccessibility } from '@/components/dnd/sortable-accessibility';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Input } from '@/components/ui/input';
@@ -177,7 +178,7 @@ function StepRow({
               onChange={(event) => onKey(event.target.value)}
             />
             {step.keyLocked ? (
-              <p id={`wf-step-key-hint-${index}`} className="text-[11px] text-muted-foreground">
+              <p id={`wf-step-key-hint-${index}`} className="text-[11px] text-foreground/75">
                 {t('stepKeyLocked')}
               </p>
             ) : null}
@@ -719,10 +720,19 @@ export function WorkflowBuilder({
             <h3 id="wf-steps-title" className="text-sm font-semibold">
               {t('steps')}
             </h3>
-            <p className="text-xs text-muted-foreground">{t('stepsHelp')}</p>
+            <p className="text-xs text-foreground/75">{t('stepsHelp')}</p>
           </div>
           <FieldErrors messages={errors.steps ? [errors.steps] : []} />
-          <DndContext sensors={sensors} collisionDetection={closestCenter} modifiers={[restrictToVerticalAxis]} onDragEnd={handleDragEnd}>
+          <DndContext
+            sensors={sensors}
+            collisionDetection={closestCenter}
+            modifiers={[restrictToVerticalAxis]}
+            accessibility={sortableAccessibility(locale, (id) => {
+              const step = draft.steps.find((item) => item.uid === String(id));
+              return step ? step.label[locale] || step.label.en || step.key : String(id);
+            })}
+            onDragEnd={handleDragEnd}
+          >
             <SortableContext items={draft.steps.map((step) => step.uid)} strategy={verticalListSortingStrategy}>
               <ol className="space-y-2">
                 {draft.steps.map((step, index) => (

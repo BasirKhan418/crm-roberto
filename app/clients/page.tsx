@@ -68,12 +68,12 @@ function getInitials(name: string): string {
 const AVATAR_COLORS = [
   'bg-indigo-600',
   'bg-violet-600',
-  'bg-teal-600',
-  'bg-sky-600',
-  'bg-emerald-600',
+  'bg-teal-700',
+  'bg-sky-700',
+  'bg-emerald-700',
   'bg-rose-600',
-  'bg-amber-600',
-  'bg-cyan-600',
+  'bg-amber-700',
+  'bg-cyan-700',
 ];
 
 function avatarColor(id: string): string {
@@ -616,10 +616,10 @@ export default function ClientsPage() {
 
                     {/* Footer */}
                     <div className="flex items-center justify-between pt-3">
-                      <p className="text-[11px] text-muted-foreground/60">
+                      <p className="text-[11px] text-muted-foreground">
                         {new Date(client.createdAt).toLocaleDateString(locale === 'fr' ? 'fr-FR' : 'en-US', { day: 'numeric', month: 'short', year: 'numeric' })}
                       </p>
-                      <span className="flex items-center gap-0.5 text-[11px] font-medium text-muted-foreground/50 transition-colors group-hover:text-primary/80 dark:group-hover:text-primary/70">
+                      <span className="flex items-center gap-0.5 text-[11px] font-medium text-muted-foreground transition-colors group-hover:text-primary/80 dark:group-hover:text-primary/70">
                         {t.viewProfile} <ChevronRight className="size-3 shrink-0" />
                       </span>
                     </div>

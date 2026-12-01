@@ -192,7 +192,7 @@ export function CustomFieldDefinitionForm({ entity, locale, definition, onSubmit
                 className="font-mono"
                 {...register('key', { onChange: () => setKeyTouched(true) })}
               />
-              <p id="cf-form-key-help" className="text-xs text-muted-foreground">
+              <p id="cf-form-key-help" className="text-xs text-foreground/75">
                 {t('keyHelp')}
               </p>
               {errorOf('key') ? <p className="text-xs text-destructive">{errorOf('key')}</p> : null}

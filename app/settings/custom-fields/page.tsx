@@ -34,6 +34,7 @@ import {
 } from '@/components/ui/alert-dialog';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
+import { sortableAccessibility } from '@/components/dnd/sortable-accessibility';
 import { Drawer, DrawerContent, DrawerDescription, DrawerHeader, DrawerTitle } from '@/components/ui/drawer';
 import { Label } from '@/components/ui/label';
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/components/ui/sheet';
@@ -126,7 +127,7 @@ function FieldRow({
         <p className="mt-0.5 font-mono text-xs text-muted-foreground">{definition.key}</p>
         <div className="mt-1.5 flex flex-wrap gap-1" aria-label={t('settings')}>
           {FLAG_KEYS.filter((flag) => definition[flag]).map((flag) => (
-            <span key={flag} className="rounded-full bg-muted px-2 py-0.5 text-[11px] text-muted-foreground">
+            <span key={flag} className="rounded-full bg-muted px-2 py-0.5 text-[11px] text-foreground/80">
               {t(`flags.${flag}`)}
             </span>
           ))}
@@ -266,7 +267,16 @@ function EntityPanel({ entity, locale, canManage }: { entity: CustomFieldEntity;
         <EmptyState message={t('empty')} actionLabel={canManage ? t('add') : undefined} onAction={canManage ? () => setEditing(null) : undefined} />
       ) : (
         <>
-          <DndContext sensors={sensors} collisionDetection={closestCenter} modifiers={[restrictToVerticalAxis]} onDragEnd={(event) => void handleDragEnd(event)}>
+          <DndContext
+            sensors={sensors}
+            collisionDetection={closestCenter}
+            modifiers={[restrictToVerticalAxis]}
+            accessibility={sortableAccessibility(locale, (id) => {
+              const definition = active.find((item) => item._id === String(id));
+              return definition ? definition.label[locale] || definition.label.en : String(id);
+            })}
+            onDragEnd={(event) => void handleDragEnd(event)}
+          >
             <SortableContext items={active.map((definition) => definition._id)} strategy={verticalListSortingStrategy}>
               <ul className="space-y-2">
                 {active.map((definition) => (

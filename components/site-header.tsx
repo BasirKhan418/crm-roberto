@@ -192,7 +192,7 @@ export function SiteHeader({ title = "Documents" }: { title?: string }) {
               variant="outline"
               size="sm"
               onClick={handleBack}
-              aria-label={t.backLabel}
+              title={t.backLabel}
               className="h-9 shrink-0 rounded-full px-3"
             >
               <ArrowLeftIcon />
@@ -201,7 +201,7 @@ export function SiteHeader({ title = "Documents" }: { title?: string }) {
 
             {canUseDashboard ? (
               <Button asChild variant="secondary" size="sm" className="h-9 shrink-0 rounded-full px-3">
-                <Link href="/dashboard" aria-label={t.dashboardLabel}>
+                <Link href="/dashboard" title={t.dashboardLabel}>
                   <LayoutDashboardIcon />
                   <span>{t.dashboard}</span>
                 </Link>
@@ -260,11 +260,11 @@ export function SiteHeader({ title = "Documents" }: { title?: string }) {
                 type="button"
                 variant="ghost"
                 className="h-10 w-10 rounded-full border border-border bg-background p-0 hover:bg-muted"
-                aria-label={userDisplayName}
               >
-                <span className="grid size-8 shrink-0 place-items-center rounded-full border border-border/70 bg-background">
+                <span className="sr-only">{userDisplayName}</span>
+                <span aria-hidden="true" className="grid size-8 shrink-0 place-items-center rounded-full border border-border/70 bg-background">
                   <Avatar className="size-6 rounded-full">
-                    <AvatarFallback className="text-[11px] font-semibold">{userInitials}</AvatarFallback>
+                    <AvatarFallback className="text-[11px] font-semibold text-foreground">{userInitials}</AvatarFallback>
                   </Avatar>
                 </span>
               </Button>
