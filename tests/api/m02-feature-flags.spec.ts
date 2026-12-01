@@ -1,0 +1,35 @@
+/**
+ * M02/T3: every M02 route answers 403 "Feature disabled" when the company's feature is off.
+ * Uses Beta only (other API specs use Alpha) and restores the flags afterwards.
+ */
+import { expect, test } from "@playwright/test";
+
+import { as, beta, send, setFeatureFlags } from "./helpers";
+
+test.describe.configure({ mode: "serial" });
+
+const CUSTOM_FIELD_CALLS: Array<[method: "GET" | "POST" | "PATCH" | "PUT", url: string]> = [
+  ["GET", "/api/custom-fields?entity=client"],
+  ["POST", "/api/custom-fields"],
+  ["PATCH", `/api/custom-fields/${beta.customFields.siteCode}`],
+  ["POST", `/api/custom-fields/${beta.customFields.siteCode}/archive`],
+  ["POST", `/api/custom-fields/${beta.customFields.siteCode}/restore`],
+  ["PUT", "/api/custom-fields/reorder"],
+];
+
+test.describe("customFields feature off", () => {
+  test.beforeAll(async ({ request }) => {
+    await setFeatureFlags(request, beta, { customFields: false });
+  });
+  test.afterAll(async ({ request }) => {
+    await setFeatureFlags(request, beta, { customFields: true });
+  });
+
+  for (const [method, url] of CUSTOM_FIELD_CALLS) {
+    test(`${method} ${url} → 403 Feature disabled`, async ({ request }) => {
+      const response = await send(request, method, url, as(beta), {});
+      expect(response.status()).toBe(403);
+      expect((await response.json()).message).toBe("Feature disabled");
+    });
+  }
+});

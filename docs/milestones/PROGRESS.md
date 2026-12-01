@@ -27,3 +27,5 @@
 | M01 | T5 | ✅ | 31ad59c | int index-usage 10 passed (clients/quotes/invoices lists use companyId indexes, fallback on+off, no COLLSCAN); perf 7/7 PASS (p95 ms M00→M01: clients 140→32, quotes 108→36, invoices 144→24, expenses 99→18, tickets 125→17, dashboard stats 241→49, dashboard financial 761→108); tests/perf/baseline-m01.json | 2026-12-01 |
 | M01 | Gate | ✅ | – | lint ok; tsc ok; build ok (130 pages); unit 147 passed (10 files); int 201 passed (13 files); api/a11y: no specs (none required in M01); security 490 passed; e2e 65 passed / 4 skipped (3 browsers); perf strict 7/7 PASS (dashboard/financial p95 125 ms) | 2026-12-01 |
 | M01 | Handoff | ✅ | – | HANDOFF-M01.md + TESTING-GUIDE-M01.md; README §5 updated; tag m01-done | 2026-12-01 |
+| M02 | B1 | ✅ | 8e331db | unit 249 passed (12 files; m02-defaults 98, company-features 4); tsc ok; lint ok | 2026-12-01 |
+| M02 | B2 | ✅ | (next) | unit 338 passed (14 files; values 69, filters 20); int 217 passed (14 files; custom-fields repository 15, seed +1); api+security 528 passed (api custom-fields 18 + feature-flags 6; tenant-isolation covers 4 new [id] routes); tsc ok; lint ok | 2026-12-01 |

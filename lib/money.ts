@@ -14,6 +14,12 @@ function roundTo(value: number, decimals: number): number {
   return rounded === 0 ? 0 : rounded;
 }
 
+/** Rounds to 0–3 decimals (half away from zero); 2 = roundMoney, 3 = roundQty. Non-finite input → 0. */
+export function roundToDecimals(value: number, decimals: number): number {
+  const safe = Math.min(3, Math.max(0, Math.trunc(Number.isFinite(decimals) ? decimals : 2)));
+  return roundTo(value, safe);
+}
+
 /** Rounds a money amount to 2 decimals (half away from zero). Non-finite input → 0. */
 export function roundMoney(value: number): number {
   return roundTo(value, 2);

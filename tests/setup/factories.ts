@@ -16,6 +16,7 @@ import CatalogueItem from "@/db/models/Catelogue";
 import Client from "@/db/models/Client";
 import ClientAttachment from "@/db/models/ClientAttachment";
 import Company from "@/db/models/Company";
+import CustomFieldDefinition from "@/db/models/CustomFieldDefinition";
 import CompanyProfile from "@/db/models/CompanyProfile";
 import Expense from "@/db/models/Expense";
 import ExpenseAttachment from "@/db/models/ExpenseAttachment";
@@ -581,5 +582,55 @@ export async function makeNotification(params: { companyId: ObjectIdLike; userId
     title: params.title,
     message: `${params.title} message`,
     isRead: true,
+  });
+}
+
+// ── M02: custom field definitions ───────────────────────────────────────────
+
+export async function makeCustomFieldDefinition(params: {
+  companyId: ObjectIdLike;
+  createdBy: ObjectIdLike;
+  entity: "client" | "supplier" | "catalogue" | "quote" | "invoice" | "project" | "task";
+  key: string;
+  type: "text" | "number" | "date" | "list" | "boolean" | "amount_unit";
+  label?: { en: string; fr: string };
+  options?: Array<{ value: string; label: { en: string; fr: string }; archived?: boolean }>;
+  multiple?: boolean;
+  unit?: string | null;
+  allowedUnits?: string[];
+  decimals?: number;
+  required?: boolean;
+  showInForm?: boolean;
+  showInList?: boolean;
+  filterable?: boolean;
+  showOnPdf?: boolean;
+  includeInExport?: boolean;
+  order?: number;
+  archivedAt?: Date | null;
+  _id?: ObjectIdLike;
+}) {
+  return persist(CustomFieldDefinition, {
+    _id: params._id ? toObjectId(params._id) : new mongoose.Types.ObjectId(),
+    companyId: toObjectId(params.companyId),
+    entity: params.entity,
+    key: params.key,
+    label: params.label ?? { en: params.key, fr: params.key },
+    type: params.type,
+    options: params.options ?? [],
+    multiple: params.multiple ?? false,
+    unit: params.unit ?? null,
+    allowedUnits: params.allowedUnits ?? [],
+    decimals: params.decimals ?? 2,
+    required: params.required ?? false,
+    helpText: { en: null, fr: null },
+    showInForm: params.showInForm ?? true,
+    showInList: params.showInList ?? false,
+    filterable: params.filterable ?? false,
+    showOnPdf: params.showOnPdf ?? false,
+    includeInExport: params.includeInExport ?? true,
+    order: params.order ?? 0,
+    archivedAt: params.archivedAt ?? null,
+    createdBy: toObjectId(params.createdBy),
+    updatedBy: null,
   });
 }

@@ -2,7 +2,7 @@ import ConnectDb from "@/db/connectDb";
 import AuditLog from "@/db/models/AuditLog";
 import { buildFieldDiff } from "@/lib/audit";
 
-type AuditAction =
+export type AuditAction =
   | "created"
   | "updated"
   | "deleted"
@@ -12,9 +12,27 @@ type AuditAction =
   | "marked_paid"
   | "payment_added"
   | "exported"
-  | "downloaded";
+  | "downloaded"
+  | "restored"
+  | "reordered"
+  | "activated"
+  | "deactivated"
+  | "workflow.transition"
+  | "workflow.automation";
 
-type AuditEntity = "expense" | "invoice" | "supplier" | "user" | "ticket" | "report";
+export type AuditEntity =
+  | "expense"
+  | "invoice"
+  | "supplier"
+  | "user"
+  | "ticket"
+  | "report"
+  | "client"
+  | "quote"
+  | "catalogue"
+  | "customField"
+  | "workflow"
+  | "companySettings";
 
 type AuditSource = "ui" | "api" | "system";
 

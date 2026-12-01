@@ -24,6 +24,7 @@ import {
   makeClientAttachment,
   makeCompany,
   makeCompanyProfile,
+  makeCustomFieldDefinition,
   makeExpense,
   makeExpenseAttachment,
   makeActivity,
@@ -71,6 +72,8 @@ export type SeedCompany = {
   attachments: { expense: string; ticket: string; client: string };
   /** M01/B7: one note / interaction / activity / notification (owner's), for the isolation matrix. Empty for Gamma. */
   records: { note: string; interaction: string; activity: string; notification: string };
+  /** M02/B2: client custom field definitions (text site_code, list segment, amount_unit surface m²). Empty for Gamma. */
+  customFields: { siteCode: string; segment: string; surface: string };
 };
 export type SeedIds = {
   password: string;
@@ -178,6 +181,7 @@ async function seedCompany(def: (typeof COMPANY_DEFS)[number]): Promise<SeedComp
     tickets: [],
     attachments: { expense: "", ticket: "", client: "" },
     records: { note: "", interaction: "", activity: "", notification: "" },
+    customFields: { siteCode: "", segment: "", surface: "" },
   };
 
   if (!def.full) {
@@ -310,6 +314,49 @@ async function seedCompany(def: (typeof COMPANY_DEFS)[number]): Promise<SeedComp
     activity: String(activity._id),
     notification: String(notification._id),
   };
+
+  // M02/B2: three client custom field definitions per company (also the isolation-matrix targets).
+  const siteCode = await makeCustomFieldDefinition({
+    _id: seedObjectId(`custom-field:${def.key}:site_code`),
+    companyId,
+    createdBy: ownerId,
+    entity: "client",
+    key: "site_code",
+    type: "text",
+    label: { en: "Site code", fr: "Code chantier" },
+    showInList: true,
+    filterable: true,
+    order: 0,
+  });
+  const segment = await makeCustomFieldDefinition({
+    _id: seedObjectId(`custom-field:${def.key}:segment`),
+    companyId,
+    createdBy: ownerId,
+    entity: "client",
+    key: "segment",
+    type: "list",
+    label: { en: "Segment", fr: "Segment" },
+    options: [
+      { value: "private", label: { en: "Private", fr: "Particulier" } },
+      { value: "pro", label: { en: "Professional", fr: "Professionnel" } },
+    ],
+    showInList: true,
+    filterable: true,
+    order: 1,
+  });
+  const surface = await makeCustomFieldDefinition({
+    _id: seedObjectId(`custom-field:${def.key}:surface`),
+    companyId,
+    createdBy: ownerId,
+    entity: "client",
+    key: "surface",
+    type: "amount_unit",
+    label: { en: "Surface", fr: "Surface" },
+    unit: "m²",
+    filterable: true,
+    order: 2,
+  });
+  result.customFields = { siteCode: String(siteCode._id), segment: String(segment._id), surface: String(surface._id) };
 
   return result;
 }

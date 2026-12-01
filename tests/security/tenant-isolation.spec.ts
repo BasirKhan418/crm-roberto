@@ -97,6 +97,7 @@ const idRoutes = companyRoutes.filter((route) => paramNames(route.url).length > 
  */
 const ID_BODIES: Record<string, Record<string, unknown>> = {
   "PATCH /api/catalogue/[id]": { name: "Cross-company rename" },
+  "PATCH /api/custom-fields/[id]": { showInList: true },
   "PATCH /api/expenses/[id]": { notes: "Cross-company edit" },
   "PATCH /api/invoices/[id]": { subject: "Cross-company edit" },
   "PATCH /api/quotes/[id]": { subject: "Cross-company edit" },

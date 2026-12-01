@@ -177,6 +177,12 @@ export const ROUTE_CLASSIFICATION: Record<string, RouteClass> = {
   "/api/quotes/action-counts": "company",
   "/api/quotes/kpis": "company",
   "/api/quotes/next-number": "company",
+  // M02/B2: custom field definitions
+  "/api/custom-fields": "company",
+  "/api/custom-fields/[id]": "company",
+  "/api/custom-fields/[id]/archive": "company",
+  "/api/custom-fields/[id]/restore": "company",
+  "/api/custom-fields/reorder": "company",
   "/api/reminders/settings": "company",
   "/api/reminders/settings/reset": "company",
   "/api/settings/role-matrix": "company",

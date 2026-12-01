@@ -7,6 +7,7 @@ import Client from "@/db/models/Client";
 import ClientAttachment from "@/db/models/ClientAttachment";
 import Company from "@/db/models/Company";
 import Counter from "@/db/models/Counter";
+import CustomFieldDefinition from "@/db/models/CustomFieldDefinition";
 import Expense from "@/db/models/Expense";
 import ExpenseAttachment from "@/db/models/ExpenseAttachment";
 import Invoice from "@/db/models/Invoice";
@@ -130,6 +131,23 @@ describe("scripts/seed-test.ts", () => {
       expect(Object.values(company.records).every((id) => /^[a-f0-9]{24}$/.test(id))).toBe(true);
     }
     expect(first.companies.gamma.records).toEqual({ note: "", interaction: "", activity: "", notification: "" });
+  });
+
+  it("seeds three client custom field definitions per full company (M02/B2)", async () => {
+    for (const company of [first.companies.alpha, first.companies.beta]) {
+      const rows = await CustomFieldDefinition.find({ companyId: company.id, entity: "client" })
+        .sort({ order: 1 })
+        .lean<Array<{ _id: unknown; key: string; type: string; unit: string | null }>>();
+      expect(rows.map((row) => [row.key, row.type])).toEqual([
+        ["site_code", "text"],
+        ["segment", "list"],
+        ["surface", "amount_unit"],
+      ]);
+      expect(rows[2].unit).toBe("m²");
+      expect(rows.map((row) => String(row._id))).toEqual([company.customFields.siteCode, company.customFields.segment, company.customFields.surface]);
+    }
+    expect(first.companies.gamma.customFields).toEqual({ siteCode: "", segment: "", surface: "" });
+    expect(await CustomFieldDefinition.countDocuments({})).toBe(6);
   });
 
   it("refuses non-local databases", () => {
