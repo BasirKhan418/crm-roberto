@@ -179,14 +179,6 @@ export type FinancialSmartAlertsData = {
   myExpensesToday: MyExpensesToday;
 };
 
-type InvoiceSummary = {
-  _id: mongoose.Types.ObjectId;
-  totalExcludingTax?: number;
-  totalVat?: number;
-  totalIncludingTax?: number;
-  status?: string;
-};
-
 type ExpenseLabelMap = Map<string, string>;
 
 const COMPANY_WIDE_FINANCIAL_ROLES = new Set([
@@ -374,6 +366,60 @@ function buildInvoiceRangeQuery(context: FinancialAccessContext, range: { startD
   });
 }
 
+/**
+ * M03-D72: `toCents(value)` = max(0, Math.round(Number(value) || 0)) evaluated per document inside MongoDB:
+ * Math.round(x) = floor(x + 0.5) for every double x ≥ 0 except 0.49999999999999994, and max(0, …) removes the
+ * negative side, so per-row results are identical; non-numeric values count as 0 like Number(value) || 0.
+ */
+function centsExpression(field: string) {
+  return {
+    $max: [0, { $floor: { $add: [{ $convert: { input: field, to: "double", onError: 0, onNull: 0 } }, 0.5] } }],
+  };
+}
+
+type IssuedInvoiceTotals = {
+  totalRevenueExclVatCents: number;
+  totalRevenueVatCents: number;
+  totalRevenueInclVatCents: number;
+  unpaidSalesCount: number;
+  unpaidSalesTotalCents: number;
+};
+
+/**
+ * Issued-invoice totals of a period (M03-D72, KI-002). Same results as the former code (fetch every invoice,
+ * toCents each total, then subtract the succeeded payments of the unpaid ones), but the period totals are summed
+ * in MongoDB and only the unpaid invoices' `_id` + total are read for the payment step (a per-invoice $lookup
+ * was measured 3× slower than this single `$in` payment query).
+ */
+async function getIssuedInvoiceTotals(context: FinancialAccessContext, invoiceQuery: Record<string, unknown>): Promise<IssuedInvoiceTotals> {
+  const [totalsRows, unpaidRows] = await Promise.all([
+    Invoice.aggregate<Omit<IssuedInvoiceTotals, "unpaidSalesCount" | "unpaidSalesTotalCents">>([
+      { $match: invoiceQuery },
+      {
+        $group: {
+          _id: null,
+          totalRevenueExclVatCents: { $sum: centsExpression("$totalExcludingTax") },
+          totalRevenueVatCents: { $sum: centsExpression("$totalVat") },
+          totalRevenueInclVatCents: { $sum: centsExpression("$totalIncludingTax") },
+        },
+      },
+    ]),
+    Invoice.aggregate<{ _id: mongoose.Types.ObjectId; inclCents: number }>([
+      { $match: { ...invoiceQuery, status: { $in: UNPAID_INVOICE_STATUSES } } },
+      { $project: { inclCents: centsExpression("$totalIncludingTax") } },
+    ]),
+  ]);
+  const paymentTotals = await getInvoicePaymentTotals(context, unpaidRows.map((row) => row._id));
+  const totals = totalsRows[0] ?? { totalRevenueExclVatCents: 0, totalRevenueVatCents: 0, totalRevenueInclVatCents: 0 };
+  return {
+    totalRevenueExclVatCents: totals.totalRevenueExclVatCents,
+    totalRevenueVatCents: totals.totalRevenueVatCents,
+    totalRevenueInclVatCents: totals.totalRevenueInclVatCents,
+    unpaidSalesCount: unpaidRows.length,
+    unpaidSalesTotalCents: unpaidRows.reduce((sum, row) => sum + Math.max(0, row.inclCents - (paymentTotals.get(String(row._id)) ?? 0)), 0),
+  };
+}
+
 async function getInvoicePaymentTotals(context: FinancialAccessContext, invoiceIds: mongoose.Types.ObjectId[]) {
   if (invoiceIds.length === 0) {
     return new Map<string, number>();
@@ -411,7 +457,7 @@ async function buildPeriodMetrics(
   };
   const invoiceQuery = buildInvoiceRangeQuery(context, range);
 
-  const [expenseRows, unpaidExpenseRows, invoiceRows] = await Promise.all([
+  const [expenseRows, unpaidExpenseRows, invoiceTotals] = await Promise.all([
     Expense.aggregate<{
       totalExpensesExclVatCents: number;
       totalExpensesVatCents: number;
@@ -440,32 +486,9 @@ async function buildPeriodMetrics(
         },
       },
     ]),
-    Invoice.find(invoiceQuery)
-      .select("_id totalExcludingTax totalVat totalIncludingTax status")
-      .lean<InvoiceSummary[]>(),
+    getIssuedInvoiceTotals(context, invoiceQuery),
   ]);
-
-  const invoiceTotals = invoiceRows.reduce(
-    (accumulator, row) => {
-      accumulator.totalRevenueExclVatCents += toCents(row.totalExcludingTax);
-      accumulator.totalRevenueVatCents += toCents(row.totalVat);
-      accumulator.totalRevenueInclVatCents += toCents(row.totalIncludingTax);
-      return accumulator;
-    },
-    {
-      totalRevenueExclVatCents: 0,
-      totalRevenueVatCents: 0,
-      totalRevenueInclVatCents: 0,
-    }
-  );
-
-  const unpaidInvoices = invoiceRows.filter((row) => UNPAID_INVOICE_STATUSES.includes(String(row.status || "")));
-  const paymentTotals = await getInvoicePaymentTotals(context, unpaidInvoices.map((row) => row._id));
-  const unpaidSalesTotalCents = unpaidInvoices.reduce((sum, row) => {
-    const totalInvoiceCents = toCents(row.totalIncludingTax);
-    const paidCents = paymentTotals.get(String(row._id)) ?? 0;
-    return sum + Math.max(0, totalInvoiceCents - paidCents);
-  }, 0);
+  const { unpaidSalesTotalCents } = invoiceTotals;
 
   const expenseTotals = expenseRows[0] ?? {
     totalExpensesExclVatCents: 0,
@@ -497,7 +520,7 @@ async function buildPeriodMetrics(
     vatBalanceCents: totalRevenueVatCents - totalExpensesVatCents,
     unpaidPurchaseCount: Number(unpaidExpenses.unpaidPurchaseCount || 0),
     unpaidPurchaseTotalCents: toCents(unpaidExpenses.unpaidPurchaseTotalCents),
-    unpaidSalesCount: unpaidInvoices.length,
+    unpaidSalesCount: invoiceTotals.unpaidSalesCount,
     unpaidSalesTotalCents,
   };
 }
