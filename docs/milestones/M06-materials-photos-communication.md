@@ -29,6 +29,22 @@
 - **Image processing:** there is **no `sharp`** in `package.json`. This milestone adds `sharp` (named here, so it's allowed) for thumbnails and EXIF stripping. `exifr` is added to read the capture date/GPS before stripping.
 - **ANCORA / MEDIVOICE:** their code isn't available. Build `InventoryProvider` and `VoiceProvider` interfaces with a native ROBY implementation, so an adapter can be plugged in later without touching the business logic.
 
+### 2.1 Built in M03 that this milestone uses (verified at tag `m03-done`; see `handoffs/HANDOFF-M03.md`)
+
+- **Profitability inputs:**
+  - `computeProjectProfitability` (`lib/profitability/compute.ts`) already takes `materialsExclTax` / `purchasesExclTax` (0 today).
+  - Feed them in `db/repository/profitability.ts` `collectBuckets` (per project, plus month only when `byMonth`) and `combine()`.
+  - Labour is pre-summed in the query with `labourCostCentsExpression` (each entry rounded once, M03-D70); keep that shape, and aggregate the material/purchase costs in the query too.
+- **Cost visibility:**
+  - Material cost prices follow the catalogue rule: visible with `catalogue:manage` OR `projectFinancials:view` (`canViewCatalogueCost`).
+  - **Writes of a hidden cost are dropped** with the `withoutHiddenCatalogueCost` pattern (M03-D66).
+  - In the UI, a `canViewCost` prop like `components/catalogue/CatalogueItemModal.tsx`.
+- **Uploads (photos):**
+  - Reuse `components/documents/DocumentUploadPanel.tsx` (presigned PUT with progress, then create) and `lib/documents/constants.ts` `guessDocumentMimeType`.
+  - Add a storage area to `STORAGE_AREAS` / `UPLOAD_LIMITS` like M03's `documents`.
+- **Reminders:** purchase-order reminders reuse the cron + conditional-claim pattern (`lib/calendar/reminder-pass.ts`). Claims on array elements use `{ $type: "null" }` (M03-D67).
+- **Sharing:** `components/share/ShareDialog.tsx` + `SHARE_RESOURCE_TYPES` (`lib/share/token.ts`, append-only) for any new shareable file.
+
 ## 3. Read before coding
 
 `00-GROUND-RULES.md` (all), `01-TESTING-STRATEGY.md` §4–§7; `db/models/{Supplier,Catelogue,TicketMessage,TicketAttachment,Notification,Project,WorkItem,ProjectAssignment,PushSubscription,ScheduledNotification,Document}.ts`; `db/repository/{supplier,ticket,attachment}.ts`; `app/api/suppliers/**`; `app/api/tickets/**` (messages, attachments, upload-presign, unread); `lib/tickets/*`; `lib/expenses/{upload,ocr-queue}.ts`; `workers/expense-draft-ocr-worker.ts`; `lib/storage/{driver,authorize-file,limits}.ts` (M00/M01); `lib/push/*` (M05); `lib/pdf/QuotePdfTemplate.tsx`; `lib/email.ts`; `lib/audit.ts`; `components/tickets/*` (chat UI to mimic); `components/ui/*`; `app/projects/[id]/**` (tabs from M03).

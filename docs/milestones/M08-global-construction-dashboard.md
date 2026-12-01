@@ -36,6 +36,12 @@ Client wording: *"modern, visual, intuitive and mobile-friendly."*
 - Payment model (`db/models/Payment.ts`): `invoiceId`, `amount`, `status`, index `payment_invoice_lookup`. Amounts are **incl. VAT** (what the customer paid).
 - Data from previous milestones (canonical names, 00-GROUND-RULES §5): `Project`, `WorkItem`, `ProgressEntry`, `Amendment`, `Invoice` (+ `invoiceKind`, `projectId` from M07), `Payment`, `MaterialRequirement`, `PurchaseOrder`, `ProjectAssignment`, `AbsenceRequest`. **Before coding, open these model files and use the field names that were really implemented.** If a field below differs in name, map it and note it in the PR. Don't rename models.
 
+### 2.1 Built in M03 that this milestone uses (verified at tag `m03-done`; see `handoffs/HANDOFF-M03.md`)
+
+- Project data, statuses (`lib/projects/status.ts`), visibility (`projectVisibilityFilter`, M03-D7) and money stripping (`stripFinancials` + `canViewProjectFinancials`) exist.
+- Per-project margins come from `lib/profitability/compute.ts` (`computeProjectProfitability`) fed by `db/repository/profitability.ts`. Labour is rounded per entry in the query (M03-D70); reuse it rather than recomputing.
+- Perf: `tests/perf/seed-perf.ts` already holds 300 projects, 20k tasks and 30k time entries for the Perf company. Budget paths accept placeholders (`{{id:<label>}}`, `{{monthFrom}}`, `{{monthTo}}`, M03-D69).
+
 ## 3. Read before coding
 
 `00-GROUND-RULES.md` §3, §4.1 (`projectFinancials`, `constructionDashboard`), §6, §7, §11; `01-TESTING-STRATEGY.md` §4, §7; `app/dashboard/page.tsx`; `components/dashboard/financial-period-selector.tsx`, `components/dashboard/StatCards.tsx`; `components/ui/KpiCards.tsx`; `components/ui/chart.tsx`; `hooks/useFinancialDashboard.ts`; `lib/financial-periods.ts`; `db/repository/financial-dashboard.ts` (aggregation style); `lib/route-access.ts`; `components/app-sidebar.tsx`; `lib/activity-events.ts`; `utils/otp/connectRedis.ts`; `lib/cron/redis-lock.ts`; `db/models/{Project,WorkItem,ProgressEntry,Amendment,Invoice,Payment,MaterialRequirement,PurchaseOrder,ProjectAssignment,AbsenceRequest}.ts`; the M05 planning repository (`db/repository/planning.ts` or its real name) and the M07 invoicing summary helper (the function that computes contract / invoiced / remaining per project). **Reuse that helper, don't duplicate formulas.**

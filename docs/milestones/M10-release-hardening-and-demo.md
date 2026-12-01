@@ -25,6 +25,17 @@
 - `.env.example` lacks the env vars added in M00–M09 (check: `EMAIL_TRANSPORT`, `STORAGE_DRIVER`, `AI_MOCK`, `ENABLE_TEST_ROUTES`, `LEGACY_SCOPE_FALLBACK`, `OPENAI_API_KEY`, tender model env, `VAPID_PUBLIC_KEY`/`VAPID_PRIVATE_KEY`/`VAPID_SUBJECT`, SMS provider keys if any). `AWS_REGION` example still says `ap-south-1`; production must be `eu-west-3`.
 - M01 left: `companyId` `required: false` on legacy models, `LEGACY_SCOPE_FALLBACK` defaulting to `"true"`, and the old indexes `unique_user_invoice_number` / `unique_user_quote_number` still present. M01/B6 also requires the production S3 bucket policy to allow public read on `companies/*/logos/*` and `companies/*/catalogue/*` only (everything else under `companies/` private): verify it in pre-flight.
 
+### 2.1 Built in M03 that this milestone uses (verified at tag `m03-done`; see `handoffs/HANDOFF-M03.md`)
+
+- **Perf:**
+  - The perf seed holds the M03 volume, and `tests/perf/budgets.json` has the 7 M03 budgets plus a task-status `cycle` (M03-D54/D69). The M03 gate run is in `tests/perf/baseline-m03.json`.
+  - KI-002 (`/api/dashboard/financial`) measured p95 157–332 ms during M03 depending on machine load (297.5 ms at the passing M03 gate run, budget 300): it is the route closest to its budget. Optimise it and close KI-002.
+  - The ICS feed is cached for 60 s per user after all checks (M03-D71, `lib/calendar/ics-cache.ts`). An uncached build costs ~16 ms (p95 512–576 ms at 20 connections when every request rebuilds).
+- **Hardening:**
+  - Per-user SSE `activity_changed` bursts make the bell and the sidebar badges refetch on every event: add a coalescing debounce (M03 part 4 §7).
+  - `useClients` pickers load at most 100 clients: a server-side search is the follow-up.
+- **CI:** visual baselines exist only for macOS (`tests/e2e/m03/journeys.spec.ts-snapshots/*-darwin.png`). A Linux CI needs its own (`--update-snapshots` once on the CI image).
+
 ## 3. Read before coding
 
 `README.md` §4–§6; `00-GROUND-RULES.md` (all, especially §3, §9, §12); `01-TESTING-STRATEGY.md` §4, §7, §8; every `MXX` file's "Manual QA" and "Pitfalls"; `docs/milestones/known-issues.md`; `scripts/export-mongodb-json.ts`; `scripts/migrations/20261130-backfill-company-id.ts` and its latest staging report in `exports/migrations/`; `lib/tenant.ts`; `lib/company-route-access.ts`; `proxy.ts`; `lib/route-access.ts`; `vercel.json`; `.env.example`; `docs/deployment-guide.md`; `docs/technical-handover.md`; `docs/api-reference.md`; `docs/database-schema.md`; `db/repository/super-admin.ts`; `app/admin/companies/[id]/page.tsx`; `scripts/seed-test.ts`; `lib/storage/driver.ts`; `db/models/IndustryTemplate.ts`, `db/models/Plan.ts`, `db/models/CompanySubscription.ts` (M09).

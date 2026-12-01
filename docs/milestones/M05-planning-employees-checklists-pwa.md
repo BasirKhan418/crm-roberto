@@ -28,6 +28,22 @@
 - Users: `db/models/User.ts` (role, companyId, locale, account_status). No phone/job title. Add only what's needed (below).
 - After M03/M04: `Project` (status, startDate, endDate, supervisorId, teamUserIds, siteAddress), `WorkItem` (completedPercent), `Task`, `CalendarEvent` exist.
 
+### 2.1 Built in M03 that this milestone uses (verified at tag `m03-done`; see `handoffs/HANDOFF-M03.md`)
+
+- **Calendar UI:**
+  - `components/calendar/CalendarWorkspace.tsx` (month/week/day/agenda on CSS grid + dayjs, no calendar library) and the pure helpers `lib/calendar/view.ts` (Luxembourg days, `zonedWallTimeToUtc`, `gridPosition`). The planning view should reuse them.
+  - Grid cells are named through an inner `role="group"` (a gridcell's own `aria-label` fails axe `label-content-name-mismatch`).
+- **Feed:** `lib/calendar/feed.ts` `buildCalendarFeed` (8 sources, ≤ 1000 items each; `projectId` filter, M03-D59). A new planning source goes there with a `SOURCE_MODULE` / `SOURCE_FEATURE` entry (`lib/calendar/feed-rules.ts`).
+- **Cron/claim pattern:**
+  - `lib/calendar/reminder-pass.ts` + `lib/cron/optional-lock.ts` (Redis lock when available, M03-D1/D20) + `app/api/cron/calendar-reminders` (every 15 min in `vercel.json` and `cron/reminders-scheduler.js`).
+  - **Claims on array elements must match `{ $type: "null" }`, never `null`** (M03-D67): `null` also matches the missing `<index>` field, and concurrent runs double-sent.
+- **Dates:** `lib/tasks/dates.ts` (`dayBounds`, `zonedMidnight`, `dayStartOffset`; `zonedParts` caches the offset per UTC hour) and `lib/time-entries/week.ts` (`weekDays`, `buildDayCells`, `parseHoursInput`, `stepHours`, `planWeekSave`).
+- **Users:**
+  - `User.hourlyCostRate` (EUR/h) and `User.calendarFeedTokenHash/calendarFeedCreatedAt` exist.
+  - Per-user money cells follow `components/settings/UserCostRateCell.tsx`.
+  - Pickers for users without `users:view` use `GET /api/tasks/assignees` (M03-D55).
+- **Notifications:** M03 appended `task_*`, `calendar_reminder`, `project_assigned` (Notification + ActivityLog via `notifyTaskUsers`, sequential per recipient: batch it for the 500-recipient push budget).
+
 ## 3. Read before coding
 
 `00-GROUND-RULES.md`, `01-TESTING-STRATEGY.md`, `M03-business-center.md`, `M04-tender-to-quote-to-project.md` §4.3–4.4, `db/models/{User,Notification,Project,WorkItem,Task,CalendarEvent}.ts`, `app/api/notifications/**`, `components/notifications-bell.tsx`, `app/api/cron/reminders/route.ts`, `lib/cron/*`, `cron/reminders-scheduler.js`, `vercel.json`, `lib/email.ts`, `emails/template.ts`, `proxy.ts`, `lib/route-access.ts`, `components/app-sidebar.tsx`, `components/crm-shell.tsx`, `components/site-header.tsx`, `hooks/use-mobile.ts`, `app/layout.tsx`, `next.config.ts`, `lib/company-route-access.ts`, `db/repository/counter.ts`.

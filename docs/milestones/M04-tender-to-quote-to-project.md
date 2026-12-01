@@ -38,6 +38,28 @@ Test material: public construction tender documents (French public tenders publi
 - `Project`, `Document`, `Task` models exist after M03. `xlsx` and `pdf-to-img` and `tesseract.js` are installed; `eng.traineddata` / `fra.traineddata` are at repo root.
 - `proxy.ts` has `protectedRoutePrefixes`; new pages (`/tenders`) must be added there and to `lib/route-access.ts` (`canAccessCrmPath`).
 
+### 2.1 Built in M03 that this milestone uses (verified at tag `m03-done`; see `handoffs/HANDOFF-M03.md`)
+
+- **Already on the models (do not add again):**
+  - `Project.sourceQuoteId` with the partial unique index `project_company_source_quote` (one project per quote);
+  - `Project.tenderDocumentId`, `materialsPlan`, `equipmentPlan`, `supervisorId`, `teamUserIds`, `budget {amountExclTax, hours}`, `siteAddress`;
+  - `projectId` (ObjectId, index `{companyId, projectId}`) on `Quote`, `Invoice` and `ClientAttachment`. `Expense.projectId` stays a **String** (M03-D3).
+- **Creating the project:** `db/repository/project.ts` `createProject({companyId, scope, userId, input, customFields, ipAddress})`.
+  - It allocates `PRJ-…` with `nextSequence` (key `project:<YYYY>`) and `renderNumber` from `CompanySettings.numbering.project`. That pattern is stored but not exposed in the numbering API (M03-D4).
+  - It retries on duplicate keys.
+  - **It takes no Mongo session:** the "quote → project" transaction must add an optional `session` parameter (additive), or create the project last and rely on the unique index for idempotency.
+- **Documents:**
+  - `DOCUMENT_CATEGORIES` (`lib/documents/constants.ts`) has no `tender_original`: append it (add-only), plus `documents.categories.tender_original` EN/FR in `lib/i18n/m03-messages.ts`.
+  - `createDocument` only accepts storage keys of the `documents` area and reads the stored object for size + sha256 (M03-D32). A tender original stored under `tenders` must be copied (`getObjectStream` → `putObject`) or the area check widened explicitly.
+- **Project page:**
+  - Tabs are the ordered `PROJECT_TABS` list plus the `available` map in `app/projects/[id]/page.tsx` (`?tab=` via `replaceQueryParam`, M03-D57). Add the "Work items" tab there.
+  - Reuse `components/business/{ResponsivePanel,StatusBoard,MoneyOrHidden}` and `ClientPicker inline` (M03-D52).
+- **Money:** every Business Center payload goes through `stripFinancials` (`lib/financials/strip.ts`). Add the WorkItem entity paths there; the UI renders euros only through `MoneyOrHidden`.
+- **E2E traps:**
+  - never add tasks to Alpha's seeded in-progress project (`tests/api/tasks.spec.ts` asserts its list);
+  - scope page-heading assertions to `main main` (the shell header repeats the title as an h1, M03-D68);
+  - build unique names with `randomUUID()`.
+
 ## 3. Read before coding
 
 `00-GROUND-RULES.md` (§2–§8, §11), `01-TESTING-STRATEGY.md`, `M03-business-center.md` (Project/Document contracts), `db/models/Quote.ts` (whole), `lib/quote-calculations.ts`, `lib/price.ts`, `lib/money.ts`, `app/api/quotes/**`, `app/api/sign/**`, `app/api/invoices/route.ts` (quote conversion part), `lib/pdf/QuotePdfTemplate.tsx`, `components/quotes/**`, `hooks/useQuotes.ts`, `lib/expenses/ocr-queue.ts`, `workers/expense-draft-ocr-worker.ts`, `lib/ai/openai.ts`, `lib/storage/driver.ts`, `lib/storage/authorize-file.ts`, `lib/company-route-access.ts`, `db/models/Project.ts`, `db/models/Document.ts`, `db/repository/counter.ts`, `proxy.ts`, `lib/route-access.ts`, `components/app-sidebar.tsx`, `tests/security/id-params.ts`, `tests/security/route-classification.ts`.

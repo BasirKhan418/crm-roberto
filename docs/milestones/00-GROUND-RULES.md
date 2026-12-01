@@ -163,6 +163,16 @@ From M09 these keys become the **module catalogue** managed by Super Admin; keep
 
 Additive fields on existing models (declared by the milestones that need them): `customFields`, `workflowStep`, `workflowHistory` on `Client`, `Supplier`, `Catalogue`, `Quote`, `Invoice` and `Quote.quoteNumberPattern`, `Invoice.invoiceNumberPattern` (M02, built; `Project`/`Task` get the first three in M03); `User.phone`, `User.jobTitle`, `User.notificationPrefs`, `User.hourlyCostRate`, `User` calendar-feed token (M03/M05); `Quote.tenderDocumentId`, `Quote.projectId`, quote/invoice line `kind`, `number`, `level`, `unit`, `sourceRowId` (M04); invoice kind/progress fields (M07); `Company.quotas` (M06); `CompanySettings.media`, `CompanySettings.billing`, project numbering (M03/M06/M07); `Project.sourceQuoteId` unique per company (M03/M04). Project lead field is **`supervisorId`** everywhere.
 
+**Built in M03** (tag `m03-done`, details in `handoffs/HANDOFF-M03.md`):
+- `projectId` (ObjectId) on `Quote`, `Invoice`, `ClientAttachment`; `Expense.projectId` stays a String.
+- `User.hourlyCostRate` (EUR/h), `User.calendarFeedTokenHash` / `calendarFeedCreatedAt`; `Catalogue.costPriceExcludingTax` (**cents**, like `priceExcludingTax`).
+- `Task.source`, `dueSoonNotifiedAt`, `overdueNotifiedOn`, `delegation[].byUserId`, `comments[].deletedAt`; `relatedType` also accepts `"task"`.
+- `updatedBy` on `TimeEntry` and `DecisionLog`; `ShareLink.revokedBy`.
+- `CompanySettings.numbering.project` (stored, not exposed in the numbering API).
+- Storage area `documents`.
+- Indexes: Invoice `{companyId,status,dueDate}`, Expense `{companyId,paymentStatus,dueDate}`, Interaction `{companyId,followUpDate}`, Quote `{companyId,status,date}`, Document `{companyId,updatedAt}` + `{companyId,"versions.storageKey"}`.
+- Env var `ICS_RATE_LIMIT_PER_HOUR` (default 60; lifted only on the perf server).
+
 ### 5.2 API route prefixes
 
 `/api/custom-fields`, `/api/settings/company-defaults`, `/api/settings/numbering`, `/api/workflows`,
@@ -175,12 +185,38 @@ Additive fields on existing models (declared by the milestones that need them): 
 `/api/admin/modules`, `/api/admin/plans`, `/api/admin/templates`, `/api/admin/subscriptions`,
 `/api/public/plans` (public), `/api/billing/*`, `/api/stripe/billing-webhook` (M11, **separate** from existing `/api/stripe/webhook`).
 
-Additional routes defined by milestones: M02 (built) `/api/{clients,suppliers,catalogue,quotes,invoices}/export`, `GET /api/{quotes,invoices}/[id]/send` (template preview), `/api/workflows/transition`, `/api/workflows/history`, `/api/custom-fields/reorder`, `/api/custom-fields/[id]/{archive,restore}`, `/api/workflows/[id]/{activate,deactivate}`, additive query params `cf.<key>[.min|.max]` and `workflowStep` on the 4–5 entity list routes; M03 `/api/share-links`, `/api/profitability`, `/api/settings/users/[id]/cost-rate`, `/api/dashboard/today-tasks`, `/api/dashboard/upcoming`; M05 `/api/me/*`; M06 purchase-order close-short action under `/api/purchase-orders/[id]/…`; M07 `/api/public/amendment/[token]` (public-token); M09 `/api/settings/modules`, `/api/settings/templates/*`, `/api/public/templates` (public, rate limited); M10 `/api/admin/companies/[id]/export`; M11 `/api/admin/billing/*`, `/api/public/signup/*` (public, rate limited).
+Additional routes defined by milestones: M02 (built) `/api/{clients,suppliers,catalogue,quotes,invoices}/export`, `GET /api/{quotes,invoices}/[id]/send` (template preview), `/api/workflows/transition`, `/api/workflows/history`, `/api/custom-fields/reorder`, `/api/custom-fields/[id]/{archive,restore}`, `/api/workflows/[id]/{activate,deactivate}`, additive query params `cf.<key>[.min|.max]` and `workflowStep` on the 4–5 entity list routes; M03 `/api/share-links`, `/api/profitability`, `/api/settings/users/[id]/cost-rate`, `/api/dashboard/today-tasks`, `/api/dashboard/upcoming`, and as built:
+- `/api/projects/[id]/{status,summary,links,profitability,decisions[/decisionId]}`, `/api/clients/[id]/projects`;
+- `/api/tasks/[id]/{status,delegate,comments[/commentId]}`, `/api/tasks/supervision`, `/api/tasks/assignees`;
+- `/api/calendar/[id]`, `/api/calendar/feed-token` (GET status · POST · DELETE), additive `GET /api/calendar?projectId=`;
+- `/api/documents/upload-url`, `/api/documents/[id]/versions[/versionId/download]`;
+- `/api/share-links/[id]` (DELETE = revoke), `/api/share-links/[id]/email`, `/api/share/[token]/download` (public-token);
+- `/api/time-entries/[id]`;
+- `GET /api/sidebar` (company-self). M05 `/api/me/*`; M06 purchase-order close-short action under `/api/purchase-orders/[id]/…`; M07 `/api/public/amendment/[token]` (public-token); M09 `/api/settings/modules`, `/api/settings/templates/*`, `/api/public/templates` (public, rate limited); M10 `/api/admin/companies/[id]/export`; M11 `/api/admin/billing/*`, `/api/public/signup/*` (public, rate limited).
 Cron routes (all `cron` class, protected by `CRON_SECRET`, Redis-locked): `/api/cron/calendar-reminders` (M03), `/api/cron/construction-reminders` (M05), `/api/cron/delivery-risks`, `/api/cron/invoice-schedule` (M06/M07), `/api/cron/licences` (M09), `/api/cron/billing-grace` (M11).
 
 ### 5.3 Pages
 
 `/projects`, `/projects/[id]` (tabs), `/tasks`, `/calendar`, `/documents`, `/tenders`, `/tenders/[id]/review`, `/planning`, `/team/absences`, `/field` (mobile home for supervisors/technicians), `/materials`, `/purchase-orders`, `/construction` (global dashboard), `/settings/custom-fields`, `/settings/numbering`, `/settings/workflows`, `/settings/company-defaults`, `/settings/modules`, `/settings/billing` (M11), `/admin/modules`, `/admin/plans`, `/admin/templates`, `/admin/subscriptions`, `/register` (public, M11), `/share/[token]`, `/external/[token]`, `/completion/[token]`, `/amendment/[token]` (public), `/profitability` (M03).
+
+**Reusable M03 building blocks** (use them, don't rebuild):
+- **UI:**
+  - `components/business/{ResponsivePanel,StatusBoard,MoneyOrHidden,DueDateBadge,PriorityBadge,UserAvatarStack}`;
+  - `ClientPicker` `inline`;
+  - `hooks/business-query.ts` (`buildKey`, `sendBusinessRequest`, `replaceQueryParam`);
+  - `components/calendar/CalendarWorkspace`, `components/share/{ShareDialog,ShareLinkButton}`, `components/documents/{DocumentsWorkspace,DocumentUploadPanel}`, `components/settings/UserCostRateCell`.
+- **Lib:**
+  - `lib/rate-limit.ts`, `lib/cron/optional-lock.ts`, `lib/calendar/ics-cache.ts` (60 s body cache, used only after every check, M03-D71);
+  - `lib/pdf/render-{quote,invoice}.ts`;
+  - `lib/time-entries/week.ts`, `lib/profitability/report-view.ts`, `lib/documents/constants.ts` `guessDocumentMimeType`;
+  - `lib/financials/{strip,access,catalogue}.ts` (`stripFinancials`, `canViewProjectFinancials`, `withoutHiddenCatalogueCost`).
+
+**Traps learned in M03:**
+- A conditional claim on an array element must match `{ $type: "null" }`, not `null` (M03-D67).
+- A field the caller cannot see must not be writable: drop it silently, like the catalogue cost (M03-D66).
+- Profitability labour is rounded per entry inside the query (`labourCostCentsExpression`, M03-D70).
+- In E2E, scope page-heading locators to `main main`: the shell header repeats the page title as an `<h1>` (M03-D68).
+- Visual baselines are per OS (`*-darwin.png`).
 
 ## 6. Money, quantities and numbers
 

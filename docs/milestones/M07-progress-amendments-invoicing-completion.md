@@ -40,6 +40,17 @@ Client clarification 2, verbatim: *"Progress must be recorded for each individua
 - Signing: `db/models/QuoteSignature.ts` (`quoteId, userId, token, tokenExpiry, signatureDataUrl, signedAt, clientIp, clientUserAgent, isUsed`), `app/api/sign/[token]/route.ts` (GET status; POST sign, with 410 expired/draft, 409 already signed/rejected, 400 invalid signature), `app/api/sign/[token]/reply`, page `app/sign/[token]`, canvas `components/sign/SignatureCanvas.tsx`. **Reuse the canvas component and the response/error conventions.** `QuoteSignature` stays quote-only; amendments and completion get their own signature sub-documents.
 - From earlier milestones (assumed per 00-GROUND-RULES): `Project`, `WorkItem` (`companyId, projectId, sourceQuoteLineId, number, description, unit, contractQuantity, unitPriceExclTax, vatRate, kind, order …`), `TenderDocument`, `ProjectAssignment`, `ProjectMedia`, `Document` (with versions), `Counter`, numbering engine (M02), push/notifications (M05).
 
+### 2.1 Built in M03 that this milestone uses (verified at tag `m03-done`; see `handoffs/HANDOFF-M03.md`)
+
+- **Revenue in profitability:** `REVENUE_INVOICE_FILTER` in `db/repository/profitability.ts` **excludes** `invoiceKind: "credit_note"` and statuses cancelled/credit. M07 must **subtract** credit notes instead (M03-D40), in the report and in `getProjectProfitability`.
+- **PDFs:** the shared renderers `lib/pdf/render-quote.ts` / `render-invoice.ts` (`{buffer, fileName} | null`) are the pattern for completion PDFs.
+- **Sharing a new PDF:**
+  - append a resource type to `SHARE_RESOURCE_TYPES` and `SHARE_RESOURCE_PERMISSION` (`lib/share/token.ts`);
+  - render it in `app/api/share/[token]/download/route.ts`;
+  - add the `ShareLinkButton` on its page.
+  - Public-token rules: `lib/share/public.ts` (30 req / 10 min per IP + token, 404 when the feature is off or the company suspended, M03-D37/D38).
+- **Public token pages:** `app/share/[token]/page.tsx` (server component, `robots noindex`, `referrer no-referrer`, locale from Accept-Language, M03-D62) is the template for `/completion/[token]` and `/amendment/[token]`.
+
 ## 3. Read before coding
 
 `00-GROUND-RULES.md` (§3, §4.1 `progress/amendments/completion/projectFinancials`, §6 money rules), `01-TESTING-STRATEGY.md`; `db/models/{Invoice,Payment,Quote,QuoteSignature,WorkItem,Project,ProjectMedia,Document,Counter,CompanySettings}.ts`; `lib/quote-calculations.ts`; `lib/price.ts`; `lib/money.ts`; `lib/invoice-number.ts`; `lib/recurrence/core.ts`; `lib/cron/{reminder-pass,recurrence-pass}.ts`; `lib/invoices/overdue.ts`; `lib/reminders/*` (to exclude credit notes); `app/api/invoices/**`; `app/api/stripe/{deposit,checkout,webhook}/route.ts`; `lib/payments.ts`; `app/api/sign/**`; `app/sign/[token]/*`; `components/sign/SignatureCanvas.tsx`; `lib/pdf/{InvoicePdfTemplate,QuotePdfTemplate}.tsx`; `lib/email.ts` (`sendInvoice`, `sendSignLink`); `db/repository/{financial-dashboard,dashboard,accountant-portal,accountant-exports}.ts` (they read invoices: credit notes must be handled there); `components/invoices/*`; `app/projects/[id]/**`.

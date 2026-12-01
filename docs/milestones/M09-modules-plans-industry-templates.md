@@ -33,6 +33,14 @@
 - Settings area: `app/settings/{layout.tsx,page.tsx,users,roles,expenses,reminders,stripe}` (+ M02 pages `custom-fields`, `numbering`, `workflows`, `company-defaults`).
 - M02 created `CustomFieldDefinition`, `WorkflowDefinition`, `CompanySettings`. Templates **write into those**, never into a parallel system.
 
+### 2.1 Built in M03 that this milestone uses (verified at tag `m03-done`; see `handoffs/HANDOFF-M03.md`)
+
+- **Business Center modules and feature:** module keys `projects`, `tasks`, `calendar`, `documents`, `projectFinancials` and the company feature `businessCenter` (default on) exist (`lib/permissions.ts`, `lib/company-features.ts`).
+- **Sidebar labels:** the Business Center sidebar entries come from `lib/business-center/nav.ts` (`BUSINESS_CENTER_NAV`) and `GET /api/sidebar` (company-self).
+  - Their labels are `projects.entityNamePlural`, `tasks.entityNamePlural`, `calendar.title` and `documents.entityNamePlural`.
+  - The terminology hook must wrap these keys (Projects → "Chantiers", …).
+- **Page access:** `lib/route-access.ts` `businessCenterModuleForPath()` / `canAccessCrmPath` and the `proxy.ts` prefixes (M03-D54) gate the pages. A module switched off must keep answering 403 on the API and hide the entry.
+
 ## 3. Read before coding
 
 `00-GROUND-RULES.md` §4 (both gates, feature keys), §5, §8 (terminology / `useTerm`), §9 (migrations), §10; `01-TESTING-STRATEGY.md`; `db/models/Company.ts`; `lib/company-features.ts`; `lib/company-route-access.ts` (M01 version); `lib/route-access.ts`; `components/app-sidebar.tsx`; `utils/middlewares/checkMe.ts`; `app/api/admin/_shared.ts`; `db/repository/super-admin.ts`; `app/admin/companies/[id]/page.tsx`; `app/admin/companies/page.tsx`; `components/admin-sidebar.tsx`; `app/(auth)/workspace-setup/page.tsx`; `app/api/(auth)/workspace-setup/route.ts`; `validators/auth.schema.ts`; `db/repository/company.ts`; `db/models/{CustomFieldDefinition,WorkflowDefinition,CompanySettings,User}.ts` and their repositories (M02); `db/repository/role-matrix.ts`; `lib/permissions.ts`; `lib/i18n/messages.ts`; `lib/storage/*` (storage usage for quotas); `db/models/CompanyUsage.ts` (M06).
