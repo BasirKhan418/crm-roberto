@@ -176,7 +176,7 @@ function WeekGrid({ projectId, days, today, canLog }: { projectId: string; days:
               key={cell.day}
               className={`flex items-center gap-2 rounded-lg border p-2 md:flex-col md:items-stretch ${cell.day === today ? 'border-primary/60 bg-primary/5' : ''}`}
             >
-              <Label htmlFor={inputId} className="min-w-24 text-sm font-medium md:min-w-0 md:text-xs md:text-muted-foreground">
+              <Label htmlFor={inputId} className="min-w-24 text-sm font-medium md:min-w-0 md:text-xs">
                 {label}
               </Label>
               <div className="ml-auto flex items-center gap-1 md:ml-0">

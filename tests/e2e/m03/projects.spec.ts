@@ -50,7 +50,9 @@ test.describe("projects (manager)", () => {
 
   test("lists the seeded projects and filters them by status", async ({ page }, testInfo) => {
     await page.goto("/projects");
-    await expect(page.getByRole("heading", { level: 1, name: "Projects" })).toBeVisible();
+    // The shell header repeats the page title as an <h1>: scope to the page content (the inner <main>), else the
+    // locator matches 2 headings and only passes when it resolves before the header title renders (M03-D68).
+    await expect(page.locator("main main").getByRole("heading", { level: 1, name: "Projects" })).toBeVisible();
     await expect(page.getByTestId("project-row-PRJ-2026-001")).toBeVisible();
     await expect(page.getByTestId("project-row-PRJ-2026-001")).toContainText(`${"Alpha"}`);
 

@@ -56,8 +56,16 @@ export function SupervisionView({ onSelectUser, onOpenTask }: { onSelectUser: (u
         <ul className="space-y-2">
           {users.map((user) => (
             <li key={user.userId} data-testid={`supervision-user-${user.userId}`}>
-              <button type="button" className="w-full space-y-2 rounded-2xl border bg-card p-3 text-left" onClick={() => onSelectUser({ id: user.userId, name: user.name })} aria-label={t('showTasks', { name: user.name })}>
-                <p className="font-semibold">{user.name}</p>
+              {/* The name is the button (its label contains the visible name); the stretched ::after makes the whole card clickable. */}
+              <div className="relative space-y-2 rounded-2xl border bg-card p-3">
+                <button
+                  type="button"
+                  className="block w-full text-left font-semibold after:absolute after:inset-0 after:rounded-2xl after:content-['']"
+                  onClick={() => onSelectUser({ id: user.userId, name: user.name })}
+                  aria-label={t('showTasks', { name: user.name })}
+                >
+                  {user.name}
+                </button>
                 <dl className="grid grid-cols-3 gap-2 text-xs">
                   {METRICS.map((metric) => (
                     <div key={metric} className={metric === 'overdue' && user.overdue > 0 ? 'text-red-700 dark:text-red-300' : ''}>
@@ -68,7 +76,7 @@ export function SupervisionView({ onSelectUser, onOpenTask }: { onSelectUser: (u
                     </div>
                   ))}
                 </dl>
-              </button>
+              </div>
             </li>
           ))}
         </ul>

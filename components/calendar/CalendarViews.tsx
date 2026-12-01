@@ -123,44 +123,46 @@ export function MonthView({ locale, today, days, byDay, onOpenEvent, onCreateAt,
               <div
                 role="gridcell"
                 key={day}
-                aria-label={cellLabel(locale, day, items.length)}
                 data-testid={`cal-day-${day}`}
-                className={cn('relative min-h-24 min-w-0 border-r p-1 last:border-r-0 sm:min-h-28', outside && 'bg-muted/30 text-muted-foreground')}
+                className={cn('min-w-0 border-r last:border-r-0', outside && 'bg-muted/30 text-muted-foreground')}
               >
-                {onCreateAt ? (
-                  <button
-                    type="button"
-                    tabIndex={-1}
-                    aria-label={translate(locale, 'calendar.ui.createAt', { date: dayLabel(locale, day), time: '09:00' })}
-                    className="absolute inset-0 cursor-pointer rounded-none hover:bg-muted/40"
-                    onClick={() => onCreateAt(day, '09:00')}
-                    data-testid={`cal-slot-${day}`}
-                  />
-                ) : null}
-                <div className="relative flex flex-col gap-0.5">
-                  <span
-                    className={cn(
-                      'pointer-events-none mb-0.5 inline-flex size-6 items-center justify-center self-end rounded-full text-xs',
-                      day === today && 'bg-primary font-semibold text-primary-foreground'
-                    )}
-                    aria-hidden
-                  >
-                    {Number(day.slice(8))}
-                  </span>
-                  {items.slice(0, MONTH_CHIPS).map((item) => (
-                    <CalendarChip key={`${item.id}-${day}`} item={item} locale={locale} onOpenEvent={onOpenEvent} compact />
-                  ))}
-                  {hidden > 0 ? (
+                {/* The cell is named through this group (a gridcell's own aria-label would hide its visible chips). */}
+                <div role="group" aria-label={cellLabel(locale, day, items.length)} className="relative h-full min-h-24 p-1 sm:min-h-28">
+                  {onCreateAt ? (
                     <button
                       type="button"
-                      className="relative min-h-6 rounded px-1 text-left text-xs font-medium text-primary hover:underline"
-                      aria-label={translate(locale, 'calendar.ui.moreLabel', { count: hidden, date: dayLabel(locale, day) })}
-                      onClick={() => onShowDay(day)}
-                      data-testid={`cal-more-${day}`}
-                    >
-                      {translate(locale, 'calendar.ui.more', { count: hidden })}
-                    </button>
+                      tabIndex={-1}
+                      aria-label={translate(locale, 'calendar.ui.createAt', { date: dayLabel(locale, day), time: '09:00' })}
+                      className="absolute inset-0 cursor-pointer rounded-none hover:bg-muted/40"
+                      onClick={() => onCreateAt(day, '09:00')}
+                      data-testid={`cal-slot-${day}`}
+                    />
                   ) : null}
+                  <div className="relative flex flex-col gap-0.5">
+                    <span
+                      className={cn(
+                        'pointer-events-none mb-0.5 inline-flex size-6 items-center justify-center self-end rounded-full text-xs',
+                        day === today && 'bg-primary font-semibold text-primary-foreground'
+                      )}
+                      aria-hidden
+                    >
+                      {Number(day.slice(8))}
+                    </span>
+                    {items.slice(0, MONTH_CHIPS).map((item) => (
+                      <CalendarChip key={`${item.id}-${day}`} item={item} locale={locale} onOpenEvent={onOpenEvent} compact />
+                    ))}
+                    {hidden > 0 ? (
+                      <button
+                        type="button"
+                        className="relative min-h-6 rounded px-1 text-left text-xs font-medium text-primary hover:underline"
+                        aria-label={translate(locale, 'calendar.ui.moreLabel', { count: hidden, date: dayLabel(locale, day) })}
+                        onClick={() => onShowDay(day)}
+                        data-testid={`cal-more-${day}`}
+                      >
+                        {translate(locale, 'calendar.ui.more', { count: hidden })}
+                      </button>
+                    ) : null}
+                  </div>
                 </div>
               </div>
             );
@@ -194,10 +196,12 @@ export function TimeGridView({ locale, today, days, byDay, onOpenEvent, onCreate
           {days.map((day) => {
             const items = (byDay.get(day) ?? []).filter((item) => item.allDay);
             return (
-              <div role="gridcell" key={day} aria-label={cellLabel(locale, day, items.length)} className="flex min-w-0 flex-col gap-0.5 border-l p-0.5">
-                {items.map((item) => (
-                  <CalendarChip key={`${item.id}-${day}`} item={item} locale={locale} onOpenEvent={onOpenEvent} compact />
-                ))}
+              <div role="gridcell" key={day} className="min-w-0 border-l">
+                <div role="group" aria-label={cellLabel(locale, day, items.length)} className="flex h-full min-w-0 flex-col gap-0.5 p-0.5">
+                  {items.map((item) => (
+                    <CalendarChip key={`${item.id}-${day}`} item={item} locale={locale} onOpenEvent={onOpenEvent} compact />
+                  ))}
+                </div>
               </div>
             );
           })}
@@ -214,44 +218,46 @@ export function TimeGridView({ locale, today, days, byDay, onOpenEvent, onCreate
             {days.map((day) => {
               const timed = (byDay.get(day) ?? []).filter((item) => !item.allDay);
               return (
-                <div role="gridcell" key={day} aria-label={cellLabel(locale, day, timed.length)} className="relative border-l" style={{ height: hours.length * HOUR_PX }}>
-                  {hours.map((hour, index) => {
-                    const time = `${String(hour).padStart(2, '0')}:00`;
-                    return onCreateAt ? (
-                      <button
-                        key={hour}
-                        type="button"
-                        tabIndex={-1}
-                        aria-label={translate(locale, 'calendar.ui.createAt', { date: dayLabel(locale, day), time })}
-                        className="absolute inset-x-0 border-t border-dashed border-border/60 hover:bg-muted/40"
-                        style={{ top: index * HOUR_PX, height: HOUR_PX }}
-                        onClick={() => onCreateAt(day, time)}
-                        data-testid={`cal-slot-${day}-${hour}`}
-                      />
-                    ) : (
-                      <div key={hour} className="absolute inset-x-0 border-t border-dashed border-border/60" style={{ top: index * HOUR_PX, height: HOUR_PX }} />
-                    );
-                  })}
-                  {timed.map((item, index) => {
-                    const position = gridPosition(item, day);
-                    if (!position) return null;
-                    return (
-                      <CalendarChip
-                        key={`${item.id}-${day}`}
-                        item={item}
-                        locale={locale}
-                        onOpenEvent={onOpenEvent}
-                        compact
-                        className="absolute items-start overflow-hidden"
-                        style={{
-                          top: position.top * HOUR_PX + 1,
-                          height: position.height * HOUR_PX - 2,
-                          left: `${2 + (index % 3) * 6}%`,
-                          right: '2%',
-                        }}
-                      />
-                    );
-                  })}
+                <div role="gridcell" key={day} className="border-l">
+                <div role="group" aria-label={cellLabel(locale, day, timed.length)} className="relative" style={{ height: hours.length * HOUR_PX }}>
+                    {hours.map((hour, index) => {
+                      const time = `${String(hour).padStart(2, '0')}:00`;
+                      return onCreateAt ? (
+                        <button
+                          key={hour}
+                          type="button"
+                          tabIndex={-1}
+                          aria-label={translate(locale, 'calendar.ui.createAt', { date: dayLabel(locale, day), time })}
+                          className="absolute inset-x-0 border-t border-dashed border-border/60 hover:bg-muted/40"
+                          style={{ top: index * HOUR_PX, height: HOUR_PX }}
+                          onClick={() => onCreateAt(day, time)}
+                          data-testid={`cal-slot-${day}-${hour}`}
+                        />
+                      ) : (
+                        <div key={hour} className="absolute inset-x-0 border-t border-dashed border-border/60" style={{ top: index * HOUR_PX, height: HOUR_PX }} />
+                      );
+                    })}
+                    {timed.map((item, index) => {
+                      const position = gridPosition(item, day);
+                      if (!position) return null;
+                      return (
+                        <CalendarChip
+                          key={`${item.id}-${day}`}
+                          item={item}
+                          locale={locale}
+                          onOpenEvent={onOpenEvent}
+                          compact
+                          className="absolute items-start overflow-hidden"
+                          style={{
+                            top: position.top * HOUR_PX + 1,
+                            height: position.height * HOUR_PX - 2,
+                            left: `${2 + (index % 3) * 6}%`,
+                            right: '2%',
+                          }}
+                        />
+                      );
+                    })}
+                  </div>
                 </div>
               );
             })}
