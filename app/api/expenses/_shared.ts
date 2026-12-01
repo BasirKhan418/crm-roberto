@@ -4,9 +4,7 @@ import {
   getExpensePermissionState,
   type ExpensePermission,
 } from "@/lib/expenses/access";
-import { requireCompanyFeature } from "@/lib/company-features";
-import { requireModulePermission } from "@/lib/role-matrix";
-import getMe from "@/utils/middlewares/useMe";
+import { authorizeCompanyRoute } from "@/lib/company-route-access";
 
 export type ExpenseRouteContext = {
   user: {
@@ -25,41 +23,17 @@ export async function authorizeExpenseRoute(permission: ExpensePermission): Prom
   | { success: true; context: ExpenseRouteContext }
   | { success: false; response: NextResponse }
 > {
-  const me = await getMe(true);
-  if (!me.success || !me.user) {
-    return {
-      success: false,
-      response: NextResponse.json({ success: false, message: me.message || "Unauthorized" }, { status: 401 }),
-    };
-  }
-
-  if (!me.user.companyId) {
-    return {
-      success: false,
-      response: NextResponse.json({ success: false, message: "Company context missing" }, { status: 400 }),
-    };
-  }
-
-  const featureCheck = await requireCompanyFeature(me.user.companyId, "expenses");
-  if (!featureCheck.success) {
-    return {
-      success: false,
-      response: NextResponse.json({ success: false, message: featureCheck.message }, { status: featureCheck.status }),
-    };
-  }
-
-  const matrixCheck = await requireModulePermission({
-    companyId: me.user.companyId,
-    role: me.user.role,
+  // M01/B7: shared authorizer (401 → 400 → 404 → 403 suspended → 403 feature → 403 role matrix).
+  const auth = await authorizeCompanyRoute({
     moduleKey: "expenses",
     action: permission === "view" ? "view" : permission === "delete" ? "delete" : "manage",
+    feature: "expenses",
   });
-  if (!matrixCheck.success) {
-    return {
-      success: false,
-      response: NextResponse.json({ success: false, message: matrixCheck.message }, { status: matrixCheck.status }),
-    };
+  if (!auth.success) {
+    return { success: false, response: auth.response };
   }
+  const me = { user: auth.user };
+  const matrixCheck = { permissions: auth.permissions };
 
   const defaultPermissionState = getExpensePermissionState(me.user.role);
   const permissionState = {

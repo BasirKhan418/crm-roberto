@@ -6,7 +6,7 @@ import {
   listCompanyUsers,
   updateCompanyUser,
 } from "@/db/repository/company";
-import getMe from "@/utils/middlewares/useMe";
+import { authorizeSelfRoute } from "@/lib/company-route-access";
 import {
   inviteUserSchema,
   updateCompanyUserSchema,
@@ -27,17 +27,18 @@ function getAppBaseUrl(request: NextRequest) {
 
 export async function GET() {
   try {
-    const me = await getMe(true);
-    if (!me.success || !me.user) {
-      return NextResponse.json({ success: false, message: me.message || "Unauthorized" }, { status: 401 });
+    // M01/B7: session + company context + active company (403 "Company suspended").
+    const auth = await authorizeSelfRoute();
+    if (!auth.success) {
+      if (auth.response.status === 400) {
+        return NextResponse.json(
+          { success: false, message: i18nKey("users.companyContextMissing") },
+          { status: 400 }
+        );
+      }
+      return auth.response;
     }
-
-    if (!me.user.companyId) {
-      return NextResponse.json(
-        { success: false, message: i18nKey("users.companyContextMissing") },
-        { status: 400 }
-      );
-    }
+    const me = { user: { ...auth.user, companyId: auth.companyId } };
 
     const permission = await requireModulePermission({ companyId: me.user.companyId, role: me.user.role, moduleKey: "users", action: "view" });
     if (!permission.success) {
@@ -72,17 +73,18 @@ export async function GET() {
 
 export async function POST(request: NextRequest) {
   try {
-    const me = await getMe(true);
-    if (!me.success || !me.user) {
-      return NextResponse.json({ success: false, message: me.message || "Unauthorized" }, { status: 401 });
+    // M01/B7: session + company context + active company (403 "Company suspended").
+    const auth = await authorizeSelfRoute();
+    if (!auth.success) {
+      if (auth.response.status === 400) {
+        return NextResponse.json(
+          { success: false, message: i18nKey("users.companyContextMissing") },
+          { status: 400 }
+        );
+      }
+      return auth.response;
     }
-
-    if (!me.user.companyId) {
-      return NextResponse.json(
-        { success: false, message: i18nKey("users.companyContextMissing") },
-        { status: 400 }
-      );
-    }
+    const me = { user: { ...auth.user, companyId: auth.companyId } };
 
     const permission = await requireModulePermission({ companyId: me.user.companyId, role: me.user.role, moduleKey: "users", action: "create" });
     if (!permission.success) {
@@ -164,17 +166,18 @@ export async function POST(request: NextRequest) {
 
 export async function PATCH(request: NextRequest) {
   try {
-    const me = await getMe(true);
-    if (!me.success || !me.user) {
-      return NextResponse.json({ success: false, message: me.message || "Unauthorized" }, { status: 401 });
+    // M01/B7: session + company context + active company (403 "Company suspended").
+    const auth = await authorizeSelfRoute();
+    if (!auth.success) {
+      if (auth.response.status === 400) {
+        return NextResponse.json(
+          { success: false, message: i18nKey("users.companyContextMissing") },
+          { status: 400 }
+        );
+      }
+      return auth.response;
     }
-
-    if (!me.user.companyId) {
-      return NextResponse.json(
-        { success: false, message: i18nKey("users.companyContextMissing") },
-        { status: 400 }
-      );
-    }
+    const me = { user: { ...auth.user, companyId: auth.companyId } };
 
     const body = await request.json();
     const validation = updateCompanyUserSchema.safeParse(body);

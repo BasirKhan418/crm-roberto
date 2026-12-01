@@ -6,6 +6,7 @@ import User from "@/db/models/User";
 import { createI18nKey as i18nKey } from "@/lib/i18n/messages";
 import { getEffectiveModulePermissions } from "@/lib/role-matrix";
 import type { ModulePermissionsMap, PermissionModuleKey } from "@/lib/permissions";
+import { denyIfCompanyInactive } from "@/lib/company-route-access";
 import checkMe from "@/utils/middlewares/checkMe";
 
 const CLEAR_SESSION_MESSAGES = new Set([
@@ -115,6 +116,9 @@ export async function PATCH(request: NextRequest) {
         if (!me.success || !me.user) {
             return NextResponse.json({ message: me.message || "Unauthorized", success: false }, { status: 401 });
         }
+
+        const inactive = await denyIfCompanyInactive(me.user.companyId);
+        if (inactive) return inactive;
 
         const payload = await request.json().catch(() => null) as { locale?: unknown } | null;
         const nextLocale = payload?.locale;

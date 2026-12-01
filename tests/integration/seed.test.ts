@@ -125,6 +125,13 @@ describe("scripts/seed-test.ts", () => {
     expect(await ClientAttachment.countDocuments({})).toBe(2);
   });
 
+  it("seeds one note, interaction, activity and notification per full company for the isolation matrix (M01/B7)", async () => {
+    for (const company of [first.companies.alpha, first.companies.beta]) {
+      expect(Object.values(company.records).every((id) => /^[a-f0-9]{24}$/.test(id))).toBe(true);
+    }
+    expect(first.companies.gamma.records).toEqual({ note: "", interaction: "", activity: "", notification: "" });
+  });
+
   it("refuses non-local databases", () => {
     expect(() => assertSafeSeedUri("mongodb+srv://u:p@cluster0.example.mongodb.net/prod")).toThrow(/non-local/);
     expect(() => assertSafeSeedUri("mongodb://db.example.com:27017/prod")).toThrow(/non-local/);

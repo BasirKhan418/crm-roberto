@@ -58,7 +58,8 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
     });
 
     if (!result.success) {
-      return NextResponse.json(result, { status: 400 });
+      // M01/B7: another company's (or a missing) ticket is a 404.
+      return NextResponse.json(result, { status: result.message === "Ticket not found" ? 404 : 400 });
     }
 
     return NextResponse.json(

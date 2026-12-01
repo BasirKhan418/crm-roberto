@@ -164,3 +164,17 @@ export async function authorizeCompanyRoute(params: {
 export async function authorizeSelfRoute(): Promise<SelfRouteAccess> {
   return resolveCompanyContext();
 }
+
+/**
+ * M01/B7: for self routes that also serve users who have no company yet (onboarding guide, change
+ * password, locale): returns the denial response when the caller's company is deleted (404) or not
+ * active (403 "Company suspended"); null when the company is active or the caller has no company.
+ */
+export async function denyIfCompanyInactive(companyId: string | null | undefined): Promise<NextResponse | null> {
+  const id = companyId ? String(companyId) : "";
+  if (!id || !/^[a-f0-9]{24}$/i.test(id)) return null;
+  const company = await loadCompanyForRequest(id);
+  if (!company || company.deletedAt) return deny(404, "Company not found").response;
+  if ((company.status ?? "active") !== "active") return deny(403, "Company suspended").response;
+  return null;
+}

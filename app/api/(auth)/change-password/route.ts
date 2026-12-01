@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 
 import { updateUserPasswordWithCurrent } from '@/db/repository/updateUserPassword';
 import { buildValidationError } from '@/utils/api/validation';
+import { denyIfCompanyInactive } from '@/lib/company-route-access';
 import getMe from '@/utils/middlewares/useMe';
 import { changePasswordSchema } from '@/validators/auth.schema';
 
@@ -11,6 +12,9 @@ export async function POST(request: NextRequest) {
     if (!me.success || !me.user) {
       return NextResponse.json({ success: false, message: me.message || 'Unauthorized' }, { status: 401 });
     }
+
+    const inactive = await denyIfCompanyInactive(me.user.companyId);
+    if (inactive) return inactive;
 
     const body = await request.json();
     const parsed = changePasswordSchema.safeParse(body);

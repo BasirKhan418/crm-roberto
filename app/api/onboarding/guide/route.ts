@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 
 import ConnectDb from '@/db/connectDb';
 import User from '@/db/models/User';
+import { denyIfCompanyInactive } from '@/lib/company-route-access';
 import getMe from '@/utils/middlewares/useMe';
 
 const PAGE_KEY_PATTERN = /^[a-z0-9/_:[\]-]{1,120}$/i;
@@ -25,6 +26,9 @@ export async function GET() {
     if (!me.success || !me.user) {
       return NextResponse.json({ success: false, message: me.message || 'Unauthorized' }, { status: 401 });
     }
+
+    const inactive = await denyIfCompanyInactive(me.user.companyId);
+    if (inactive) return inactive;
 
     await ConnectDb();
 
@@ -57,6 +61,9 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ success: false, message: me.message || 'Unauthorized' }, { status: 401 });
     }
 
+    const inactive = await denyIfCompanyInactive(me.user.companyId);
+    if (inactive) return inactive;
+
     const body = (await request.json()) as { pageKey?: unknown };
     const pageKey = normalizePageKey(body.pageKey);
 
@@ -85,6 +92,9 @@ export async function DELETE() {
     if (!me.success || !me.user) {
       return NextResponse.json({ success: false, message: me.message || 'Unauthorized' }, { status: 401 });
     }
+
+    const inactive = await denyIfCompanyInactive(me.user.companyId);
+    if (inactive) return inactive;
 
     await ConnectDb();
 

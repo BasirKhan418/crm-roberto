@@ -1,12 +1,12 @@
 import mongoose from "mongoose";
 
 import ConnectDb from "@/db/connectDb";
-import "@/db/models/Client";
+import Client from "@/db/models/Client";
 import Expense from "@/db/models/Expense";
 import ExpenseAttachment from "@/db/models/ExpenseAttachment";
 import ExpensePaymentLine from "@/db/models/ExpensePaymentLine";
-import "@/db/models/ExpenseCategory";
-import "@/db/models/Invoice";
+import ExpenseCategory from "@/db/models/ExpenseCategory";
+import Invoice from "@/db/models/Invoice";
 import Supplier from "@/db/models/Supplier";
 import "@/db/models/User";
 import { computeAmountInclVatCents, computeRemainingBalanceCents, computeVatAmountCents } from "@/lib/expense-calculations";
@@ -539,6 +539,40 @@ function parseSort(options: ListQueryOptions) {
   return { [sortBy]: direction } as Record<string, 1 | -1>;
 }
 
+/** M01/B7: message returned when a reference points outside the caller's company. */
+export const INVALID_EXPENSE_REFERENCE_MESSAGE = "Referenced record not found";
+
+/**
+ * M01/B7 (00-GROUND-RULES §3.5): supplier / client / invoice / category references must belong to
+ * the expense's company. Expense details populate these refs, so an unchecked id would also expose
+ * another company's record. Returns an error message, or null when every given reference is valid.
+ */
+async function validateExpenseReferences(
+  companyId: string,
+  refs: { supplierId?: unknown; clientId?: unknown; invoiceId?: unknown; categoryId?: unknown }
+): Promise<string | null> {
+  const checks: Array<Promise<unknown>> = [];
+  const ids: Array<[string | null, (id: mongoose.Types.ObjectId) => Promise<unknown>]> = [];
+  const tenant = await loadTenantScope(companyId);
+  const companyObjectId = toObjectId(companyId);
+
+  const add = (value: unknown, finder: (id: mongoose.Types.ObjectId) => Promise<unknown>) => {
+    if (value === undefined || value === null || value === "") return;
+    ids.push([extractObjectIdString(value), finder]);
+  };
+  add(refs.supplierId, (id) => Supplier.exists(scopedFilter(tenant, "user", { _id: id })));
+  add(refs.clientId, (id) => Client.exists(scopedFilter(tenant, "user", { _id: id })));
+  add(refs.invoiceId, (id) => Invoice.exists(scopedFilter(tenant, "userId", { _id: id })));
+  add(refs.categoryId, (id) => ExpenseCategory.exists({ _id: id, companyId: companyObjectId }));
+
+  for (const [id, finder] of ids) {
+    if (!id || !isValidObjectId(id)) return INVALID_EXPENSE_REFERENCE_MESSAGE;
+    checks.push(finder(toObjectId(id)));
+  }
+  const found = await Promise.all(checks);
+  return found.every(Boolean) ? null : INVALID_EXPENSE_REFERENCE_MESSAGE;
+}
+
 export async function createDraftFromAttachment(params: {
   companyId: string;
   createdBy: string;
@@ -553,6 +587,14 @@ export async function createDraftFromAttachment(params: {
 
   if (!isOwnExpenseStorageKey(params.companyId, params.payload.attachment.storageKey)) {
     return { success: false as const, message: INVALID_STORAGE_KEY_MESSAGE };
+  }
+
+  const draftReferenceError = await validateExpenseReferences(params.companyId, {
+    supplierId: params.payload.supplierId,
+    categoryId: (params.payload as { categoryId?: unknown }).categoryId,
+  });
+  if (draftReferenceError) {
+    return { success: false as const, message: draftReferenceError };
   }
 
   const amountExclVatCents = params.payload.amountExclVatCents || 0;
@@ -638,6 +680,11 @@ export async function createManualExpense(params: {
 
   if (!isValidObjectId(params.companyId) || !isValidObjectId(params.createdBy)) {
     return { success: false as const, message: "Invalid expense context" };
+  }
+
+  const referenceError = await validateExpenseReferences(params.companyId, params.payload);
+  if (referenceError) {
+    return { success: false as const, message: referenceError };
   }
 
   const vatAmountCents = computeVatAmountCents(params.payload.amountExclVatCents, params.payload.vatRate);
@@ -1174,6 +1221,16 @@ export async function updateExpense(params: {
     confirmPaidFinancialChange,
     ...payloadWithoutFinancialConfirmation
   } = params.payload;
+
+  const updateReferenceError = await validateExpenseReferences(params.companyId, {
+    supplierId: payloadWithoutFinancialConfirmation.supplierId,
+    clientId: payloadWithoutFinancialConfirmation.clientId,
+    invoiceId: payloadWithoutFinancialConfirmation.invoiceId,
+    categoryId: payloadWithoutFinancialConfirmation.categoryId,
+  });
+  if (updateReferenceError) {
+    return { success: false as const, message: updateReferenceError };
+  }
 
   const nextData: Record<string, unknown> = {
     ...existing,

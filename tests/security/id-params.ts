@@ -1,0 +1,82 @@
+/**
+ * M01/B7: explicit map from every dynamic `company` / `company-self` route to the seed record each
+ * of its params points at (tests/.seed-ids.json). tenant-isolation.spec.ts FAILS when a company
+ * route has a param that is not mapped here, so every future milestone must register its params.
+ *
+ * Key: route URL template exactly as in route-classification.ts. Value: param name → seed id picker.
+ */
+import type { SeedCompany } from "../../scripts/seed-test";
+
+type Picker = (company: SeedCompany) => string;
+
+export const ID_PARAMS: Record<string, Record<string, Picker>> = {
+  "/api/activity/[id]": { id: (c) => c.records.activity },
+  "/api/catalogue/[id]": { id: (c) => c.catalogueItems[0] },
+  "/api/clients/[id]": { id: (c) => c.clients[0] },
+  "/api/clients/[id]/attachments": { id: (c) => c.clients[0] },
+  "/api/clients/[id]/attachments/[attachmentId]": { id: (c) => c.clients[0], attachmentId: (c) => c.attachments.client },
+  "/api/clients/[id]/attachments/[attachmentId]/file": { id: (c) => c.clients[0], attachmentId: (c) => c.attachments.client },
+  "/api/clients/[id]/interactions": { id: (c) => c.clients[0] },
+  "/api/clients/[id]/interactions/[interactionId]": { id: (c) => c.clients[0], interactionId: (c) => c.records.interaction },
+  "/api/clients/[id]/notes": { id: (c) => c.clients[0] },
+  "/api/expenses/[id]": { id: (c) => c.expenses[0] },
+  "/api/expenses/[id]/actions": { id: (c) => c.expenses[0] },
+  "/api/expenses/[id]/attachments": { id: (c) => c.expenses[1] },
+  "/api/expenses/attachments/[attachmentId]/file": { attachmentId: (c) => c.attachments.expense },
+  "/api/invoices/[id]": { id: (c) => c.invoices.issued },
+  "/api/invoices/[id]/payments": { id: (c) => c.invoices.partial_paid },
+  "/api/invoices/[id]/paymentsDone": { id: (c) => c.invoices.partial_paid },
+  "/api/invoices/[id]/pdf": { id: (c) => c.invoices.issued },
+  "/api/invoices/[id]/recurrence": { id: (c) => c.invoices.issued },
+  "/api/invoices/[id]/recurrence/generate": { id: (c) => c.invoices.issued },
+  "/api/invoices/[id]/reminders/legal-notice/pdf": { id: (c) => c.invoices.issued },
+  "/api/invoices/[id]/reminders/legal-recovery/eligibility": { id: (c) => c.invoices.issued },
+  "/api/invoices/[id]/reminders/legal-recovery/payment-order/pdf": { id: (c) => c.invoices.issued },
+  "/api/invoices/[id]/reminders/legal-recovery/recovery-file": { id: (c) => c.invoices.issued },
+  "/api/invoices/[id]/reminders/legal-recovery/sent-to-court": { id: (c) => c.invoices.issued },
+  "/api/invoices/[id]/reminders/logs": { id: (c) => c.invoices.issued },
+  "/api/invoices/[id]/reminders/pause": { id: (c) => c.invoices.issued },
+  "/api/invoices/[id]/reminders/resume": { id: (c) => c.invoices.issued },
+  "/api/invoices/[id]/reminders/send": { id: (c) => c.invoices.issued },
+  "/api/invoices/[id]/reminders/skip": { id: (c) => c.invoices.issued },
+  "/api/invoices/[id]/send": { id: (c) => c.invoices.issued },
+  "/api/notes/[id]": { id: (c) => c.records.note },
+  "/api/notifications/[id]/read": { id: (c) => c.records.notification },
+  "/api/quotes/[id]": { id: (c) => c.quotes.draft },
+  "/api/quotes/[id]/acknowledge": { id: (c) => c.quotes.sent },
+  "/api/quotes/[id]/duplicate": { id: (c) => c.quotes.draft },
+  "/api/quotes/[id]/pdf": { id: (c) => c.quotes.draft },
+  "/api/quotes/[id]/reject-reply": { id: (c) => c.quotes.refused },
+  "/api/quotes/[id]/send": { id: (c) => c.quotes.draft },
+  "/api/quotes/[id]/status": { id: (c) => c.quotes.draft },
+  "/api/suppliers/[id]": { id: (c) => c.suppliers[0] },
+  "/api/suppliers/[id]/notes": { id: (c) => c.suppliers[0] },
+  "/api/tickets/[id]": { id: (c) => c.tickets[0] },
+  "/api/tickets/[id]/messages": { id: (c) => c.tickets[0] },
+  "/api/tickets/[id]/read": { id: (c) => c.tickets[0] },
+  "/api/tickets/[id]/status": { id: (c) => c.tickets[0] },
+  "/api/tickets/attachments/[attachmentId]/file": { attachmentId: (c) => c.attachments.ticket },
+};
+
+/** Param names in a URL template, e.g. "/api/clients/[id]/notes" → ["id"]. */
+export function paramNames(url: string): string[] {
+  return [...url.matchAll(/\[(?:\.\.\.)?([^\]]+)\]/g)].map((match) => match[1]);
+}
+
+/** Params of `url` that the map does not cover (empty = fully mapped). */
+export function unmappedParams(url: string): string[] {
+  const mapped = ID_PARAMS[url] ?? {};
+  return paramNames(url).filter((name) => !(name in mapped));
+}
+
+/** Fills the URL template with `company`'s seed ids. Throws on an unmapped param or an empty id. */
+export function fillWithSeedIds(url: string, company: SeedCompany): string {
+  const mapped = ID_PARAMS[url] ?? {};
+  return url.replace(/\[(?:\.\.\.)?([^\]]+)\]/g, (_whole, name: string) => {
+    const picker = mapped[name];
+    if (!picker) throw new Error(`Unmapped param [${name}] in ${url}: register it in tests/security/id-params.ts`);
+    const value = picker(company);
+    if (!value) throw new Error(`Seed has no id for [${name}] in ${url} (company ${company.key})`);
+    return value;
+  });
+}

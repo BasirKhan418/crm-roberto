@@ -7,6 +7,7 @@ import User from "@/db/models/User";
 import { onAccountStatusChanged } from "@/lib/account-status-events";
 import { createI18nKey as i18nKey } from "@/lib/i18n/messages";
 import { normalizeRole } from "@/lib/permissions";
+import { denyIfCompanyInactive } from "@/lib/company-route-access";
 import checkMe from "@/utils/middlewares/checkMe";
 
 type StreamUserProjection = {
@@ -90,6 +91,10 @@ export async function GET(request: NextRequest) {
 
     return new Response(me.message || "Unauthorized", { status: isForbiddenState ? 403 : 401 });
   }
+
+  // M01/B7: a suspended (or deleted) company gets 403, like a suspended account above.
+  const inactive = await denyIfCompanyInactive(me.user.companyId ? String(me.user.companyId) : null);
+  if (inactive) return inactive;
 
   const userId = me.user.id;
   const initialSnapshot: PermissionSnapshot = {

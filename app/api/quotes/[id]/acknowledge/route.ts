@@ -48,7 +48,12 @@ export async function POST(_request: NextRequest, { params }: RouteParams) {
       .lean();
 
     if (!updated) {
-      // Either not found, wrong owner, wrong status, or already acknowledged — all safe to treat as success
+      // M01/B7: another company's (or a missing) quote is a 404, never a silent success.
+      const exists = await Quote.exists(scopedFilter(access.tenant, 'user', { _id: id }));
+      if (!exists) {
+        return NextResponse.json({ success: false, message: 'Quote not found' }, { status: 404 });
+      }
+      // Wrong status or already acknowledged — safe to treat as success
       return NextResponse.json({ success: true, alreadyAcknowledged: true });
     }
 

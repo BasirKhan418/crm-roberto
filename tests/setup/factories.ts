@@ -10,6 +10,7 @@ import { faker } from "@faker-js/faker";
 import argon2 from "argon2";
 import mongoose from "mongoose";
 
+import ActivityLog from "@/db/models/Activity";
 import Admin from "@/db/models/Admin";
 import CatalogueItem from "@/db/models/Catelogue";
 import Client from "@/db/models/Client";
@@ -18,7 +19,10 @@ import Company from "@/db/models/Company";
 import CompanyProfile from "@/db/models/CompanyProfile";
 import Expense from "@/db/models/Expense";
 import ExpenseAttachment from "@/db/models/ExpenseAttachment";
+import Interaction from "@/db/models/Interaction";
 import Invoice from "@/db/models/Invoice";
+import Note from "@/db/models/Note";
+import Notification from "@/db/models/Notification";
 import Payment from "@/db/models/Payment";
 import Quote from "@/db/models/Quote";
 import Supplier from "@/db/models/Supplier";
@@ -524,5 +528,58 @@ export async function makeClientAttachment(params: {
     fileType: "application/pdf",
     fileSize: 1024,
     s3Key: params.s3Key,
+  });
+}
+
+// ── M01/B7: one record per remaining [id] route family (notes, interactions, activity, notifications) ──
+
+export async function makeNote(params: { companyId: ObjectIdLike; userId: ObjectIdLike; clientId: ObjectIdLike; title: string; _id?: ObjectIdLike }) {
+  return persist(Note, {
+    _id: params._id ? toObjectId(params._id) : new mongoose.Types.ObjectId(),
+    companyId: toObjectId(params.companyId),
+    user: toObjectId(params.userId),
+    title: params.title,
+    description: `${params.title} description`,
+    linkedType: "client",
+    linkedId: toObjectId(params.clientId),
+  });
+}
+
+export async function makeInteraction(params: { companyId: ObjectIdLike; userId: ObjectIdLike; clientId: ObjectIdLike; title: string; _id?: ObjectIdLike }) {
+  return persist(Interaction, {
+    _id: params._id ? toObjectId(params._id) : new mongoose.Types.ObjectId(),
+    companyId: toObjectId(params.companyId),
+    user: toObjectId(params.userId),
+    clientId: toObjectId(params.clientId),
+    type: "call",
+    title: params.title,
+    date: new Date("2026-11-20T09:00:00.000Z"),
+  });
+}
+
+/** Read activity (isRead true) so it adds no unread badge. */
+export async function makeActivity(params: { companyId: ObjectIdLike; userId: ObjectIdLike; clientId: ObjectIdLike; entityName: string; _id?: ObjectIdLike }) {
+  return persist(ActivityLog, {
+    _id: params._id ? toObjectId(params._id) : new mongoose.Types.ObjectId(),
+    companyId: toObjectId(params.companyId),
+    user: toObjectId(params.userId),
+    action: "client_updated",
+    entityType: "client",
+    entityName: params.entityName,
+    entityId: toObjectId(params.clientId),
+    isRead: true,
+  });
+}
+
+/** Read notification (isRead true) so it adds no unread badge. */
+export async function makeNotification(params: { companyId: ObjectIdLike; userId: ObjectIdLike; title: string; _id?: ObjectIdLike }) {
+  return persist(Notification, {
+    _id: params._id ? toObjectId(params._id) : new mongoose.Types.ObjectId(),
+    companyId: toObjectId(params.companyId),
+    userId: toObjectId(params.userId),
+    type: "reminder_sent",
+    title: params.title,
+    message: `${params.title} message`,
+    isRead: true,
   });
 }

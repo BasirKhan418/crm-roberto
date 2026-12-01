@@ -2,10 +2,9 @@ import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 
 import { listCompanyRoleMatrix, ROLE_MATRIX_MODULES, saveCompanyRoleMatrix, type RoleMatrixPermissions } from "@/db/repository/role-matrix";
-import { getCompanyFeatureFlags } from "@/lib/company-features";
+import { authorizeSelfRoute } from "@/lib/company-route-access";
 import { COMPANY_ASSIGNABLE_ROLES, canManageTargetRole, getDefaultModulePermissions, normalizeRole, type AppRole } from "@/lib/permissions";
 import { buildValidationError } from "@/utils/api/validation";
-import getMe from "@/utils/middlewares/useMe";
 
 const roleMatrixQuerySchema = z.object({
   role: z.enum(COMPANY_ASSIGNABLE_ROLES),
@@ -41,17 +40,13 @@ function buildDefaultRows(role: AppRole, rows: Array<{ moduleKey: typeof ROLE_MA
 }
 
 export async function GET(request: NextRequest) {
-  const me = await getMe(true);
-  if (!me.success || !me.user) {
-    return NextResponse.json({ success: false, message: me.message || "Unauthorized" }, { status: 401 });
-  }
+  // M01/B7: company context + active company (403 "Company suspended"); the role matrix itself is
+  // administrator-only (not a role-matrix module), so no module permission is checked here.
+  const auth = await authorizeSelfRoute();
+  if (!auth.success) return auth.response;
+  const me = { user: { ...auth.user, companyId: auth.companyId } };
 
-  if (!me.user.companyId) {
-    return NextResponse.json({ success: false, message: "Company context missing" }, { status: 400 });
-  }
-
-  const featureResult = await getCompanyFeatureFlags(me.user.companyId);
-  if (!featureResult.success || !featureResult.featureFlags.advancedRoles) {
+  if (!auth.company.featureFlags.advancedRoles) {
     return NextResponse.json({ success: false, message: "Feature disabled" }, { status: 403 });
   }
 
@@ -73,17 +68,13 @@ export async function GET(request: NextRequest) {
 }
 
 export async function PUT(request: NextRequest) {
-  const me = await getMe(true);
-  if (!me.success || !me.user) {
-    return NextResponse.json({ success: false, message: me.message || "Unauthorized" }, { status: 401 });
-  }
+  // M01/B7: company context + active company (403 "Company suspended"); the role matrix itself is
+  // administrator-only (not a role-matrix module), so no module permission is checked here.
+  const auth = await authorizeSelfRoute();
+  if (!auth.success) return auth.response;
+  const me = { user: { ...auth.user, companyId: auth.companyId } };
 
-  if (!me.user.companyId) {
-    return NextResponse.json({ success: false, message: "Company context missing" }, { status: 400 });
-  }
-
-  const featureResult = await getCompanyFeatureFlags(me.user.companyId);
-  if (!featureResult.success || !featureResult.featureFlags.advancedRoles) {
+  if (!auth.company.featureFlags.advancedRoles) {
     return NextResponse.json({ success: false, message: "Feature disabled" }, { status: 403 });
   }
 

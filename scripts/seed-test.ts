@@ -26,7 +26,11 @@ import {
   makeCompanyProfile,
   makeExpense,
   makeExpenseAttachment,
+  makeActivity,
+  makeInteraction,
   makeInvoice,
+  makeNote,
+  makeNotification,
   makeQuote,
   makeSupplier,
   makeTicket,
@@ -65,6 +69,8 @@ export type SeedCompany = {
   tickets: string[];
   /** M01/B6: one private file record per area (DB records only; no stored bytes). Empty for Gamma. */
   attachments: { expense: string; ticket: string; client: string };
+  /** M01/B7: one note / interaction / activity / notification (owner's), for the isolation matrix. Empty for Gamma. */
+  records: { note: string; interaction: string; activity: string; notification: string };
 };
 export type SeedIds = {
   password: string;
@@ -171,6 +177,7 @@ async function seedCompany(def: (typeof COMPANY_DEFS)[number]): Promise<SeedComp
     expenses: [],
     tickets: [],
     attachments: { expense: "", ticket: "", client: "" },
+    records: { note: "", interaction: "", activity: "", notification: "" },
   };
 
   if (!def.full) {
@@ -290,6 +297,18 @@ async function seedCompany(def: (typeof COMPANY_DEFS)[number]): Promise<SeedComp
     expense: String(expenseAttachment._id),
     ticket: String(ticketAttachment._id),
     client: String(clientAttachment._id),
+  };
+
+  // M01/B7: targets for the tenant-isolation matrix (one per remaining [id] route family).
+  const note = await makeNote({ _id: seedObjectId(`note:${def.key}`), companyId, userId: ownerId, clientId: result.clients[0], title: `${def.name} Note 1` });
+  const interaction = await makeInteraction({ _id: seedObjectId(`interaction:${def.key}`), companyId, userId: ownerId, clientId: result.clients[0], title: `${def.name} Call 1` });
+  const activity = await makeActivity({ _id: seedObjectId(`activity:${def.key}`), companyId, userId: ownerId, clientId: result.clients[0], entityName: `${def.name} Client 1` });
+  const notification = await makeNotification({ _id: seedObjectId(`notification:${def.key}`), companyId, userId: ownerId, title: `${def.name} Reminder 1` });
+  result.records = {
+    note: String(note._id),
+    interaction: String(interaction._id),
+    activity: String(activity._id),
+    notification: String(notification._id),
   };
 
   return result;
