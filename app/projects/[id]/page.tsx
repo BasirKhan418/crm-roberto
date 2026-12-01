@@ -7,6 +7,7 @@ import { useEffect, useState } from 'react';
 import { ArrowLeftIcon, PencilIcon, Trash2Icon } from 'lucide-react';
 import { toast } from 'sonner';
 
+import { CalendarWorkspace } from '@/components/calendar/CalendarWorkspace';
 import CrmShell from '@/components/crm-shell';
 import { ProjectForm } from '@/components/projects/ProjectForm';
 import { ProjectLinksTab, type LinkType } from '@/components/projects/ProjectLinksTab';
@@ -69,7 +70,7 @@ export default function ProjectDetailPage() {
   const available: Record<ProjectTab, boolean> = {
     overview: true,
     tasks: access('tasks', 'view'),
-    calendar: false,
+    calendar: access('calendar', 'view'),
     documents: false,
     decisions: false,
     time: false,
@@ -193,6 +194,24 @@ export default function ProjectDetailPage() {
                 canViewProjects={false}
                 onOpenTask={(taskId) => setQueryParam('task', taskId)}
                 testScope="project-tasks"
+              />
+            </TabsContent>
+          ) : null}
+          {available.calendar ? (
+            <TabsContent value="calendar">
+              <CalendarWorkspace
+                projectId={project._id}
+                testScope="project-calendar"
+                permissions={{
+                  canCreate: access('calendar', 'create'),
+                  canEdit: access('calendar', 'edit'),
+                  canDelete: access('calendar', 'delete'),
+                  canFilterUsers: false,
+                  canViewUsers: access('users', 'view'),
+                  canViewTasks: access('tasks', 'view'),
+                  canViewClients: access('clients', 'view'),
+                  canViewProjects: true,
+                }}
               />
             </TabsContent>
           ) : null}

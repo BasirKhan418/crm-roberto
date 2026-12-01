@@ -1,0 +1,299 @@
+'use client';
+
+import { useEffect, useMemo, useState } from 'react';
+
+import { ChevronLeftIcon, ChevronRightIcon, PlusIcon, RssIcon } from 'lucide-react';
+
+import { AppointmentForm, type AppointmentDraft } from '@/components/calendar/AppointmentForm';
+import { AgendaView, dayLabel, MonthView, TimeGridView } from '@/components/calendar/CalendarViews';
+import { filterColor, filterOfSource, SOURCE_FILTERS, SOURCE_ICON, sourceLabelKey, type SourceFilter } from '@/components/calendar/source-style';
+import { SubscribeDialog } from '@/components/calendar/SubscribeDialog';
+import { useLocale } from '@/components/providers/locale-provider';
+import { Button } from '@/components/ui/button';
+import ErrorMessage from '@/components/ui/ErrorMessage';
+import { Skeleton } from '@/components/ui/skeleton';
+import { replaceQueryParam } from '@/hooks/business-query';
+import { prefetchCalendar, useCalendar, type CalendarFeedItem } from '@/hooks/useCalendar';
+import { useCompanyUsers } from '@/hooks/useCompanyUsers';
+import { useProjects } from '@/hooks/useProjects';
+import { useTaskAssignees } from '@/hooks/useTasks';
+import {
+  businessToday,
+  dayDate,
+  fetchRange,
+  isCalendarView,
+  isDayString,
+  itemsByDay,
+  shiftAnchor,
+  visibleDays,
+  type CalendarView,
+} from '@/lib/calendar/view';
+import { translate } from '@/lib/i18n/messages';
+import { cn } from '@/lib/utils';
+
+const HIDDEN_SOURCES_KEY = 'crm.calendar.hiddenSources.v1';
+const MOBILE_QUERY = '(max-width: 639px)';
+
+function readHidden(): SourceFilter[] {
+  try {
+    const raw = window.localStorage.getItem(HIDDEN_SOURCES_KEY);
+    const parsed = raw ? (JSON.parse(raw) as unknown) : [];
+    return Array.isArray(parsed) ? parsed.filter((value): value is SourceFilter => (SOURCE_FILTERS as readonly string[]).includes(String(value))) : [];
+  } catch {
+    return [];
+  }
+}
+
+export type CalendarPermissions = {
+  canCreate: boolean;
+  canEdit: boolean;
+  canDelete: boolean;
+  /** calendar:manage or a role that sees every event (administrator, manager). */
+  canFilterUsers: boolean;
+  canViewUsers: boolean;
+  canViewTasks: boolean;
+  canViewClients: boolean;
+  canViewProjects: boolean;
+};
+
+/**
+ * M03/F4: month / week / day / agenda calendar (dayjs-free CSS grid), source chips, user filter, appointment
+ * panel and the ICS subscription dialog. Used by /calendar and, with `projectId` (M03-D59), by the project tab.
+ * View and anchor day live in the query string (`?view=&date=`, D57) on the calendar page only.
+ */
+export function CalendarWorkspace({
+  permissions,
+  projectId = null,
+  syncQuery = false,
+  initialView = null,
+  initialDate = null,
+  openEventId = null,
+  testScope = 'cal',
+}: {
+  permissions: CalendarPermissions;
+  projectId?: string | null;
+  syncQuery?: boolean;
+  initialView?: string | null;
+  initialDate?: string | null;
+  openEventId?: string | null;
+  testScope?: string;
+}) {
+  const { locale } = useLocale();
+  const t = (key: string, vars?: Record<string, string | number>) => translate(locale, `calendar.ui.${key}`, vars);
+  const today = businessToday();
+  // Mounted client-side only (after the auth check), so reading the viewport and storage here is hydration-safe.
+  // Agenda by default below 640 px when no view was requested; hidden sources are a per-browser preference.
+  const [view, setView] = useState<CalendarView>(() =>
+    isCalendarView(initialView) ? initialView : typeof window !== 'undefined' && window.matchMedia(MOBILE_QUERY).matches ? 'agenda' : 'month'
+  );
+  const [anchor, setAnchor] = useState<string>(() => (isDayString(initialDate) ? initialDate : today));
+  const [hidden, setHidden] = useState<SourceFilter[]>(() => (typeof window !== 'undefined' ? readHidden() : []));
+  const [userId, setUserId] = useState<string>('');
+  const [formOpen, setFormOpen] = useState(false);
+  const [editing, setEditing] = useState<CalendarFeedItem | null>(null);
+  const [draft, setDraft] = useState<AppointmentDraft | null>(null);
+  const [subscribeOpen, setSubscribeOpen] = useState(false);
+  const [dismissedEventId, setDismissedEventId] = useState<string | null>(null);
+
+  const { users: companyUsers } = useCompanyUsers(permissions.canViewUsers);
+  const assignees = useTaskAssignees(!permissions.canViewUsers && permissions.canViewTasks);
+  const users = companyUsers ?? assignees ?? null;
+  const { projects } = useProjects({ limit: 100, sortBy: 'number', sortOrder: 'desc' }, permissions.canViewProjects);
+
+  const range = fetchRange(view, anchor);
+  const query = { ...range, userId: permissions.canFilterUsers && userId ? userId : null, projectId };
+  const { items, sources, isLoading, error, mutate } = useCalendar(query);
+
+  // Warm the next period (M03 §6 F4).
+  const nextAnchor = shiftAnchor(view, anchor, 1);
+  useEffect(() => {
+    prefetchCalendar({ ...fetchRange(view, nextAnchor), userId: query.userId, projectId });
+  }, [view, nextAnchor, query.userId, projectId]);
+
+  const days = useMemo(() => visibleDays(view, anchor), [view, anchor]);
+  const visibleItems = useMemo(() => items.filter((item) => !hidden.includes(filterOfSource(item.source))), [items, hidden]);
+  const byDay = useMemo(() => itemsByDay(visibleItems, days), [visibleItems, days]);
+  const availableFilters = SOURCE_FILTERS.filter((filter) =>
+    filter === 'project' ? sources.includes('project_start') || sources.includes('project_end') : sources.includes(filter)
+  );
+
+  // Deep link `?event=<id>` (calendar item links, reminder notifications) opens the appointment once loaded.
+  const deepLinkItem =
+    openEventId && dismissedEventId !== openEventId ? (items.find((item) => item.source === 'event' && item.recordId === openEventId) ?? null) : null;
+  const panelOpen = formOpen || Boolean(deepLinkItem);
+  const panelItem = formOpen ? editing : deepLinkItem;
+
+  function update(nextView: CalendarView, nextAnchor: string) {
+    setView(nextView);
+    setAnchor(nextAnchor);
+    if (syncQuery) {
+      replaceQueryParam('view', nextView);
+      replaceQueryParam('date', nextAnchor === today ? null : nextAnchor);
+    }
+  }
+
+  function toggleFilter(filter: SourceFilter) {
+    const next = hidden.includes(filter) ? hidden.filter((value) => value !== filter) : [...hidden, filter];
+    setHidden(next);
+    try {
+      window.localStorage.setItem(HIDDEN_SOURCES_KEY, JSON.stringify(next));
+    } catch {
+      // Storage unavailable: the filter still applies for this visit.
+    }
+  }
+
+  function openCreate(day: string, time: string | null) {
+    setEditing(null);
+    setDraft({ day, time, projectId });
+    setFormOpen(true);
+  }
+
+  function openEvent(item: CalendarFeedItem) {
+    setEditing(item);
+    setDraft(null);
+    setFormOpen(true);
+    if (syncQuery) replaceQueryParam('event', item.recordId);
+  }
+
+  const periodLabel = (() => {
+    const fmt = (options: Intl.DateTimeFormatOptions, day: string) => new Intl.DateTimeFormat(locale === 'fr' ? 'fr-FR' : 'en-GB', { ...options, timeZone: 'UTC' }).format(dayDate(day));
+    if (view === 'month') return fmt({ month: 'long', year: 'numeric' }, `${anchor.slice(0, 7)}-01`);
+    if (view === 'day') return dayLabel(locale, anchor, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
+    return `${fmt({ day: 'numeric', month: 'short' }, days[0])} – ${fmt({ day: 'numeric', month: 'short', year: 'numeric' }, days[days.length - 1])}`;
+  })();
+
+  const common = { locale, today, days, byDay, onOpenEvent: openEvent, onCreateAt: permissions.canCreate ? openCreate : null };
+
+  return (
+    <div className="space-y-3" data-testid={`${testScope}-workspace`}>
+      <div className="flex flex-col gap-2 lg:flex-row lg:items-center lg:justify-between">
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="flex items-center gap-1">
+            <Button type="button" variant="outline" size="icon" className="size-11 sm:size-9" aria-label={t('previous')} onClick={() => update(view, shiftAnchor(view, anchor, -1))} data-testid="cal-prev">
+              <ChevronLeftIcon className="size-4" aria-hidden />
+            </Button>
+            <Button type="button" variant="outline" className="min-h-11 sm:min-h-9" onClick={() => update(view, today)} data-testid="cal-today">
+              {t('today')}
+            </Button>
+            <Button type="button" variant="outline" size="icon" className="size-11 sm:size-9" aria-label={t('next')} onClick={() => update(view, shiftAnchor(view, anchor, 1))} data-testid="cal-next">
+              <ChevronRightIcon className="size-4" aria-hidden />
+            </Button>
+          </div>
+          <h2 className="text-base font-semibold capitalize" aria-live="polite" data-testid="cal-period">
+            {periodLabel}
+          </h2>
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="inline-flex max-w-full overflow-x-auto rounded-lg border bg-background p-1" role="group" aria-label={t('viewLabel')}>
+            {(['month', 'week', 'day', 'agenda'] as const).map((value) => (
+              <Button
+                key={value}
+                type="button"
+                size="sm"
+                variant={view === value ? 'default' : 'ghost'}
+                aria-pressed={view === value}
+                className="min-h-11 sm:min-h-8"
+                onClick={() => update(value, anchor)}
+                data-testid={`cal-view-${value}`}
+              >
+                {t(`views.${value}`)}
+              </Button>
+            ))}
+          </div>
+          {permissions.canCreate ? (
+            <Button type="button" className="min-h-11 sm:min-h-9" onClick={() => openCreate(anchor < today && view !== 'day' ? today : anchor, '09:00')} data-testid="cal-create">
+              <PlusIcon className="size-4" aria-hidden />
+              {t('newAppointment')}
+            </Button>
+          ) : null}
+          {!projectId ? (
+            <Button type="button" variant="outline" className="min-h-11 sm:min-h-9" onClick={() => setSubscribeOpen(true)} data-testid="cal-subscribe">
+              <RssIcon className="size-4" aria-hidden />
+              {t('subscribe.button')}
+            </Button>
+          ) : null}
+        </div>
+      </div>
+
+      <div className="flex flex-wrap items-center gap-2">
+        <span className="text-xs font-medium text-muted-foreground">{t('sourcesLabel')}</span>
+        {availableFilters.map((filter) => {
+          const active = !hidden.includes(filter);
+          const Icon = SOURCE_ICON[filter];
+          const colors = filterColor(filter);
+          return (
+            <button
+              key={filter}
+              type="button"
+              aria-pressed={active}
+              onClick={() => toggleFilter(filter)}
+              className={cn(
+                'inline-flex min-h-11 items-center gap-1.5 rounded-full border px-3 text-xs font-medium transition sm:min-h-8',
+                active ? colors.chip : 'border-dashed bg-background text-muted-foreground line-through'
+              )}
+              data-testid={`cal-source-${filter}`}
+            >
+              <span className={cn('size-2 rounded-full', active ? colors.dot : 'bg-muted-foreground/40')} aria-hidden />
+              <Icon className="size-3.5" aria-hidden />
+              {translate(locale, sourceLabelKey(filter))}
+            </button>
+          );
+        })}
+        {permissions.canFilterUsers && users && users.length > 0 ? (
+          <label className="ml-auto flex items-center gap-2 text-xs font-medium text-muted-foreground">
+            {t('userFilter')}
+            <select
+              className="h-11 rounded-md border bg-background px-2 text-sm text-foreground sm:h-8"
+              value={userId}
+              onChange={(event) => setUserId(event.target.value)}
+              data-testid="cal-user-filter"
+            >
+              <option value="">{t('allUsers')}</option>
+              {users.map((user) => (
+                <option key={user._id} value={user._id}>
+                  {user.name}
+                </option>
+              ))}
+            </select>
+          </label>
+        ) : null}
+      </div>
+
+      {error ? <ErrorMessage message={error.message} /> : null}
+      {isLoading && items.length === 0 ? (
+        <div aria-busy="true" aria-label={t('loading')}>
+          <Skeleton className="h-96 w-full rounded-xl" />
+        </div>
+      ) : view === 'month' ? (
+        <MonthView {...common} focusMonth={anchor.slice(0, 7)} onShowDay={(day) => update('day', day)} />
+      ) : view === 'agenda' ? (
+        <AgendaView {...common} />
+      ) : (
+        <TimeGridView {...common} />
+      )}
+
+      {panelOpen ? (
+        <AppointmentForm
+          key={panelItem?.id ?? `new-${draft?.day}-${draft?.time}`}
+          open={panelOpen}
+          onOpenChange={(next) => {
+            setFormOpen(next);
+            if (!next) {
+              setDismissedEventId(openEventId);
+              if (syncQuery) replaceQueryParam('event', null);
+            }
+          }}
+          item={panelItem}
+          draft={formOpen ? draft : null}
+          users={users}
+          projects={permissions.canViewProjects ? projects.map((project) => ({ _id: project._id, number: project.number, name: project.name })) : null}
+          canViewClients={permissions.canViewClients}
+          canEdit={permissions.canEdit}
+          canDelete={permissions.canDelete}
+          onSaved={() => mutate()}
+        />
+      ) : null}
+      {subscribeOpen ? <SubscribeDialog open={subscribeOpen} onOpenChange={setSubscribeOpen} /> : null}
+    </div>
+  );
+}

@@ -96,8 +96,13 @@ type Ctx = {
   to: Date;
   /** Managers only: narrow events/tasks to one user. */
   filterUserId: string | null;
+  /** M03-D59: only items of this (visible) project; sources without a project link are skipped. */
+  projectId: ObjectIdT | null;
   locale: "en" | "fr";
 };
+
+/** M03-D59: sources that carry a project link (follow-ups have none). */
+export const PROJECT_LINKED_SOURCES: readonly CalendarSource[] = ["event", "quote_expiry", "invoice_due", "task_due", "supplier_payment_due", "project_start", "project_end"];
 
 const iso = (date: Date) => date.toISOString();
 
@@ -121,6 +126,7 @@ const inRange = (ctx: Ctx) => ({ $gte: ctx.from, $lt: ctx.to });
 
 async function eventItems(ctx: Ctx): Promise<CalendarItem[]> {
   const filter: Record<string, unknown> = { companyId: ctx.companyId, deletedAt: null, start: { $lt: ctx.to }, end: { $gte: ctx.from } };
+  if (ctx.projectId) filter.projectId = ctx.projectId;
   const and: Record<string, unknown>[] = [];
   const canManage = ctx.access.manage.calendar;
   const visibility = eventVisibilityFilter({ userId: ctx.userId, role: ctx.role, canManage });
@@ -161,7 +167,7 @@ async function eventItems(ctx: Ctx): Promise<CalendarItem[]> {
 
 async function quoteExpiryItems(ctx: Ctx): Promise<CalendarItem[]> {
   const earliest = new Date(ctx.from.getTime() - MAX_QUOTE_VALIDITY_DAYS * DAY_MS);
-  const rows = await Quote.find(scopedFilter(ctx.scope, "user", { status: "sent", date: { $gte: earliest, $lt: ctx.to } }))
+  const rows = await Quote.find(scopedFilter(ctx.scope, "user", { status: "sent", date: { $gte: earliest, $lt: ctx.to }, ...(ctx.projectId ? { projectId: ctx.projectId } : {}) }))
     .sort({ date: 1 })
     .limit(SOURCE_LIMIT * 5)
     .select("_id quoteNumber date validityDays")
@@ -176,7 +182,7 @@ async function quoteExpiryItems(ctx: Ctx): Promise<CalendarItem[]> {
 }
 
 async function invoiceDueItems(ctx: Ctx): Promise<CalendarItem[]> {
-  const rows = await Invoice.find(scopedFilter(ctx.scope, "userId", { status: { $in: ["unpaid", "partial_paid", "overdue"] }, dueDate: inRange(ctx) }))
+  const rows = await Invoice.find(scopedFilter(ctx.scope, "userId", { status: { $in: ["unpaid", "partial_paid", "overdue"] }, dueDate: inRange(ctx), ...(ctx.projectId ? { projectId: ctx.projectId } : {}) }))
     .sort({ dueDate: 1 })
     .limit(SOURCE_LIMIT)
     .select("_id invoiceNumber dueDate")
@@ -188,6 +194,7 @@ async function invoiceDueItems(ctx: Ctx): Promise<CalendarItem[]> {
 
 async function taskDueItems(ctx: Ctx): Promise<CalendarItem[]> {
   const filter: Record<string, unknown> = { companyId: ctx.companyId, deletedAt: null, status: { $in: [...OPEN_TASK_STATUSES] }, dueDate: inRange(ctx) };
+  if (ctx.projectId) filter.projectId = ctx.projectId;
   if (!seesAllTasks(ctx.role, ctx.access.manage.tasks)) filter.assigneeId = new mongoose.Types.ObjectId(ctx.userId);
   else if (ctx.filterUserId) filter.assigneeId = new mongoose.Types.ObjectId(ctx.filterUserId);
   const rows = await Task.find(filter)
@@ -201,7 +208,7 @@ async function taskDueItems(ctx: Ctx): Promise<CalendarItem[]> {
 }
 
 async function supplierPaymentItems(ctx: Ctx): Promise<CalendarItem[]> {
-  const rows = await Expense.find({ companyId: ctx.companyId, deletedAt: null, paymentStatus: "unpaid", dueDate: inRange(ctx) })
+  const rows = await Expense.find({ companyId: ctx.companyId, deletedAt: null, paymentStatus: "unpaid", dueDate: inRange(ctx), ...(ctx.projectId ? { projectId: String(ctx.projectId) } : {}) })
     .sort({ dueDate: 1 })
     .limit(SOURCE_LIMIT)
     .select("_id dueDate supplierId supplierRef")
@@ -241,6 +248,7 @@ async function projectItems(ctx: Ctx, sources: Set<CalendarSource>): Promise<Cal
   if (sources.has("project_start")) or.push({ startDate: inRange(ctx) });
   if (sources.has("project_end")) or.push({ endDate: inRange(ctx) });
   const filter: Record<string, unknown> = { companyId: ctx.companyId, deletedAt: null, status: { $ne: "cancelled" } };
+  if (ctx.projectId) filter._id = ctx.projectId;
   const and: Record<string, unknown>[] = [{ $or: or }];
   const visibility = projectVisibilityFilter({ userId: ctx.userId, role: ctx.role, canManage: ctx.access.manage.projects });
   if (visibility) and.push(visibility);
@@ -275,10 +283,15 @@ export async function buildCalendarFeed(params: {
   sources?: readonly CalendarSource[] | null;
   /** Narrow events/tasks to one user; ignored for callers who only see their own. */
   userFilter?: string | null;
+  /** M03-D59: one project (the caller must already have been checked to see it). */
+  projectId?: string | null;
   locale?: "en" | "fr";
 }): Promise<{ items: CalendarItem[]; sources: CalendarSource[] }> {
   await ConnectDb();
-  const sources = allowedCalendarSources({ requested: params.sources, canView: (module) => params.access.view[module], featureFlags: params.featureFlags });
+  const projectId = params.projectId && /^[a-f0-9]{24}$/i.test(params.projectId) ? new mongoose.Types.ObjectId(params.projectId) : null;
+  const sources = allowedCalendarSources({ requested: params.sources, canView: (module) => params.access.view[module], featureFlags: params.featureFlags }).filter(
+    (source) => !projectId || PROJECT_LINKED_SOURCES.includes(source)
+  );
   const ctx: Ctx = {
     companyId: typeof params.companyId === "string" ? new mongoose.Types.ObjectId(params.companyId) : params.companyId,
     scope: params.scope,
@@ -288,6 +301,7 @@ export async function buildCalendarFeed(params: {
     from: params.from,
     to: params.to,
     filterUserId: params.userFilter && /^[a-f0-9]{24}$/i.test(params.userFilter) ? params.userFilter : null,
+    projectId,
     locale: params.locale === "en" ? "en" : "fr",
   };
   const wanted = new Set(sources);

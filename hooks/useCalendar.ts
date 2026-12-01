@@ -21,17 +21,19 @@ export type CalendarFeedItem = {
 
 type FeedResponse = { success: boolean; items: CalendarFeedItem[]; sources: string[]; range: { from: string; to: string } };
 
-export function calendarKey(params: { from: string; to: string; sources?: string[]; userId?: string | null }) {
-  return buildKey('/api/calendar', { from: params.from, to: params.to, sources: params.sources, userId: params.userId ?? undefined });
+export type CalendarQuery = { from: string; to: string; sources?: string[]; userId?: string | null; projectId?: string | null };
+
+export function calendarKey(params: CalendarQuery) {
+  return buildKey('/api/calendar', { from: params.from, to: params.to, sources: params.sources, userId: params.userId ?? undefined, projectId: params.projectId ?? undefined });
 }
 
-/** M03/F1: GET /api/calendar for the visible range (≤ 92 days); `prefetch` warms the next range. */
-export function useCalendar(params: { from: string; to: string; sources?: string[]; userId?: string | null } | null) {
+/** M03/F1: GET /api/calendar for the visible range (≤ 92 days); `prefetch` warms the next range. `projectId`: M03-D59. */
+export function useCalendar(params: CalendarQuery | null) {
   const key = params ? calendarKey(params) : null;
   const { data, error, isLoading, mutate } = useSWR<FeedResponse>(key, fetchJson, { revalidateOnFocus: false, keepPreviousData: true });
   return { items: data?.items ?? [], sources: data?.sources ?? [], isLoading, error: error as ApiError | undefined, mutate };
 }
 
-export function prefetchCalendar(params: { from: string; to: string; sources?: string[]; userId?: string | null }) {
+export function prefetchCalendar(params: CalendarQuery) {
   void preload(calendarKey(params), fetchJson);
 }

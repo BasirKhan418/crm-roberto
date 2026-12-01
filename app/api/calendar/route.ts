@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 
 import { createCalendarEvent } from "@/db/repository/calendar";
+import { findVisibleProject } from "@/db/repository/project";
 import { buildCalendarFeed, resolveCalendarAccess } from "@/lib/calendar/feed";
 import { checkCalendarRange } from "@/lib/calendar/feed-rules";
 import { calendarAccessOf, userLocale } from "@/lib/calendar/http";
@@ -15,6 +16,7 @@ import { calendarFeedQueryInput, calendarFeedQuerySchema, createCalendarEventSch
 /**
  * GET /api/calendar?from&to&sources&userId (calendar:view, feature businessCenter): appointments + computed deadlines.
  * Range ≤ 92 days (else 400). Each source also needs view on its own module. `userId` narrows events/tasks (managers).
+ * `projectId` (M03-D59) keeps the items linked to that project (404 when the caller cannot see it).
  */
 export async function GET(request: NextRequest) {
   try {
@@ -27,6 +29,16 @@ export async function GET(request: NextRequest) {
       return failureResponse({ status: 400, message: createI18nKey(range.reason === "order" ? "calendar.validation.rangeOrder" : "calendar.validation.rangeTooLong"), field: "to" });
     }
     const access = await resolveCalendarAccess({ companyId: auth.companyId, role: auth.user.role, featureFlags: auth.company.featureFlags });
+    if (parsed.data.projectId) {
+      const project = access.view.projects
+        ? await findVisibleProject({
+            companyId: auth.companyObjectId,
+            access: { userId: auth.user.id, role: String(auth.user.role ?? ""), canManage: access.manage.projects },
+            id: parsed.data.projectId,
+          })
+        : null;
+      if (!project) return NextResponse.json({ success: false, message: createI18nKey("projects.notFound") }, { status: 404 });
+    }
     const feed = await buildCalendarFeed({
       companyId: auth.companyObjectId,
       scope: auth.tenant,
@@ -38,6 +50,7 @@ export async function GET(request: NextRequest) {
       to: parsed.data.to,
       sources: parsed.data.sources,
       userFilter: parsed.data.userId ?? null,
+      projectId: parsed.data.projectId ?? null,
       locale: userLocale(auth),
     });
     return NextResponse.json({

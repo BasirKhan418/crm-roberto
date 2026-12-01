@@ -57,12 +57,14 @@ export const calendarFeedQuerySchema = z
     to: requiredDate,
     sources: z.array(z.enum(CALENDAR_SOURCES, { message: "calendar.validation.invalidSource" })).max(CALENDAR_SOURCES.length).optional(),
     userId: objectId.optional(),
+    /** M03-D59: items of one project only (project tab). */
+    projectId: objectId.optional(),
   })
   .strip();
 
 export function calendarFeedQueryInput(params: URLSearchParams): Record<string, unknown> {
   const input: Record<string, unknown> = {};
-  for (const key of ["from", "to", "userId"]) {
+  for (const key of ["from", "to", "userId", "projectId"]) {
     const value = params.get(key);
     if (value) input[key] = value;
   }

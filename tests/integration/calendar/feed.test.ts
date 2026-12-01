@@ -163,6 +163,36 @@ describe("GET /api/calendar", () => {
     expect((await response.json()).items[0].title).toBe("Invoice FAC-2026-001 due");
   });
 
+  it("projectId (M03-D59): only that project's linked items; no follow-ups; invisible or other-company project → 404", async () => {
+    const r = alphaRecords;
+    await Quote.updateOne({ _id: r.quote._id }, { $set: { projectId: r.project._id } });
+    await Invoice.updateOne({ _id: r.invoice._id }, { $set: { projectId: r.project._id } });
+    await Expense.updateOne({ _id: r.expense._id }, { $set: { projectId: String(r.project._id) } });
+    await makeTask({ companyId: A.companyId, createdBy: A.admin.id, assigneeId: A.admin.id, projectId: r.project._id, title: "Project task", dueDate: new Date("2026-12-14T10:00:00.000Z") });
+    const { status, body } = await feed(A.admin, `${RANGE}&projectId=${String(r.project._id)}`);
+    expect(status).toBe(200);
+    expect(body.sources).not.toContain("follow_up");
+    expect(body.items.map((item: { source: string; title: string }) => [item.source, item.title.includes("Project task") ? "task" : item.source])).toEqual(
+      expect.arrayContaining([
+        ["event", "event"],
+        ["quote_expiry", "quote_expiry"],
+        ["invoice_due", "invoice_due"],
+        ["supplier_payment_due", "supplier_payment_due"],
+        ["task_due", "task"],
+        ["project_start", "project_start"],
+        ["project_end", "project_end"],
+      ])
+    );
+    expect(body.items).toHaveLength(7);
+    expect(body.items.every((item: { recordId: string; source: string }) => item.source !== "project_start" || item.recordId === String(r.project._id))).toBe(true);
+    // Not a member of the other project → 404; Beta's project id → 404.
+    expect((await feed(A.technician, `${RANGE}&projectId=${String(r.otherProject._id)}`)).status).toBe(404);
+    expect((await feed(A.technician, `${RANGE}&projectId=${String(r.project._id)}`)).status).toBe(200);
+    const betaProject = await mongoose.connection.collection("projects").findOne({ companyId: B.companyId });
+    expect((await feed(A.admin, `${RANGE}&projectId=${String(betaProject?._id)}`)).status).toBe(404);
+    expect((await feed(A.admin, `${RANGE}&projectId=nope`)).status).toBe(400);
+  });
+
   it("400 for a range over 92 days, a reversed range, an unknown source, or missing dates", async () => {
     expect((await feed(A.admin, "from=2026-12-01&to=2027-03-15")).status).toBe(400);
     expect((await feed(A.admin, "from=2026-12-10&to=2026-12-01")).status).toBe(400);

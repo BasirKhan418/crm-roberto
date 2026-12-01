@@ -57,6 +57,20 @@ test.describe("GET /api/calendar", () => {
     expect(technician.sources).not.toContain("invoice_due");
     expect(technician.items.find((item) => item.recordId === alpha.calendar.appointment)?.readOnly).toBe(true);
   });
+
+  test("projectId (M03-D59): only the project's items; 400 invalid; 404 other company or not visible", async ({ request }) => {
+    const project = feedSchema.parse(await (await send(request, "GET", `/api/calendar?${RANGE}&projectId=${alpha.projects.inProgress}`, as(alpha))).json());
+    const ids = project.items.map((item) => item.recordId);
+    expect(ids).toContain(alpha.calendar.siteVisit);
+    expect(ids).not.toContain(alpha.calendar.appointment);
+    expect(ids).not.toContain(alpha.tasks.upcoming);
+    expect(project.sources).not.toContain("follow_up");
+    await expectValidationError(await send(request, "GET", `/api/calendar?${RANGE}&projectId=nope`, as(alpha)), "projectId");
+    await expectStatus(await send(request, "GET", `/api/calendar?${RANGE}&projectId=${beta.projects.inProgress}`, as(alpha)), 404);
+    await expectStatus(await send(request, "GET", `/api/calendar?${RANGE}&projectId=${UNKNOWN_ID}`, as(alpha)), 404);
+    // The technician is not on the draft project's team.
+    await expectStatus(await send(request, "GET", `/api/calendar?${RANGE}&projectId=${alpha.projects.draft}`, as(alpha, "technician")), 404);
+  });
 });
 
 test.describe("POST / PATCH / DELETE /api/calendar[/id]", () => {
