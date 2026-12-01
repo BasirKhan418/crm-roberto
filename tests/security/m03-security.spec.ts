@@ -11,7 +11,7 @@
  *   time entries, decisions);
  * Alpha only; everything created here is deleted (share links revoked by their own id).
  */
-import { expect, test, type APIRequestContext } from "@playwright/test";
+import { expect, test } from "@playwright/test";
 
 import { alpha, as, beta, expectValidationError, send } from "../api/helpers";
 
