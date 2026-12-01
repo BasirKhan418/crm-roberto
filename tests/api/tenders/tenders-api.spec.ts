@@ -6,6 +6,7 @@
 import { randomUUID } from "crypto";
 
 import { expect, test, type APIRequestContext } from "@playwright/test";
+import { PDFDocument, StandardFonts } from "pdf-lib";
 import { z } from "zod";
 
 import { alpha, as, beta, expectStatus, expectValidationError, send, UNKNOWN_ID } from "../helpers";
@@ -60,12 +61,12 @@ const listResponse = z
   })
   .strict();
 
-async function upload(request: APIRequestContext, body: string, fileName = "dpgf.csv", mimeType = "text/csv"): Promise<string> {
+async function upload(request: APIRequestContext, body: string | Buffer, fileName = "dpgf.csv", mimeType = "text/csv"): Promise<string> {
   const signed = await send(request, "POST", "/api/tenders/upload-presign", as(alpha), { fileName, mimeType, sizeBytes: Buffer.byteLength(body) });
   expect(signed.status(), await signed.text()).toBe(200);
   const { item } = presignResponse.parse(await signed.json());
   expect(item.storageKey.startsWith(`companies/${alpha.id}/tenders/`)).toBe(true);
-  const put = await request.put(item.uploadUrl, { data: Buffer.from(body), headers: { "content-type": mimeType } });
+  const put = await request.put(item.uploadUrl, { data: typeof body === "string" ? Buffer.from(body) : body, headers: { "content-type": mimeType } });
   expect(put.status()).toBeLessThan(300);
   return item.storageKey;
 }
@@ -165,9 +166,16 @@ test.describe("/api/tenders", () => {
     expect(created.tender.sourceType).toBe("csv");
     const id = created.tender.id;
 
+    // M04/B3: the CSV engine extracts the rows (B2 only required a final state).
     await expect
       .poll(async () => statusResponse.parse(await (await send(request, "GET", `/api/tenders/${id}/status`, as(alpha))).json()).item.status, { timeout: 30_000 })
-      .toMatch(/^(review|failed)$/);
+      .toBe("review");
+    const extracted = tenderSchema.parse((await (await send(request, "GET", `/api/tenders/${id}`, as(alpha))).json()).tender);
+    expect(extracted.rows.map((row) => [row.kind, row.description, row.quantity])).toEqual([
+      ["section", "TERRASSEMENTS", null],
+      ["item", "Décapage", 12.5],
+      ["note", content.trim().split("\n").pop(), null],
+    ]);
 
     const duplicate = await createTender(request, content);
     expect(duplicate.warning).toBe("duplicate_upload");
@@ -199,5 +207,36 @@ test.describe("/api/tenders", () => {
     const id = (await first.json()).tender.id;
     await expect.poll(async () => (await (await send(request, "GET", `/api/tenders/${id}/status`, as(alpha))).json()).item.status, { timeout: 30_000 }).not.toMatch(/^(queued|extracting)$/);
     await expectStatus(await send(request, "DELETE", `/api/tenders/${id}`, as(alpha)), 200);
+  });
+
+  test("a native PDF is detected as pdf_text and extracted in the server (pdfjs) with its rows", async ({ request }) => {
+    const pdf = await PDFDocument.create();
+    const font = await pdf.embedFont(StandardFonts.Helvetica);
+    const page = pdf.addPage([595, 842]);
+    const rows: Array<[string, string, string, string]> = [
+      ["N°", "Designation", "U", "Qte"],
+      ["1", "TERRASSEMENTS", "", ""],
+      ["1.1", `Decapage ${randomUUID().slice(0, 8)}`, "m2", "125,50"],
+      ["1.2", "Bordures beton", "ml", "42"],
+    ];
+    rows.forEach((row, index) => {
+      const y = 780 - index * 20;
+      [40, 90, 420, 480].forEach((x, column) => row[column] && page.drawText(row[column], { x, y, size: 10, font }));
+    });
+    const bytes = Buffer.from(await pdf.save());
+    const storageKey = await upload(request, bytes, "dqe.pdf", "application/pdf");
+    const response = await send(request, "POST", "/api/tenders", as(alpha), { title: `PDF ${randomUUID()}`, storageKey, fileName: "dqe.pdf", mimeType: "application/pdf", sizeBytes: bytes.length });
+    expect(response.status(), await response.text()).toBe(202);
+    const created = createdResponse.parse(await response.json());
+    expect(created.tender.sourceType).toBe("pdf_text");
+    await expect.poll(async () => (await (await send(request, "GET", `/api/tenders/${created.tender.id}/status`, as(alpha))).json()).item.status, { timeout: 30_000 }).toBe("review");
+    const tender = tenderSchema.parse((await (await send(request, "GET", `/api/tenders/${created.tender.id}`, as(alpha))).json()).tender);
+    expect(tender.original.pageCount).toBe(1);
+    expect(tender.rows.map((row) => [row.kind, row.description, row.quantity])).toEqual([
+      ["section", "TERRASSEMENTS", null],
+      ["item", rows[2][1], 125.5],
+      ["item", "Bordures beton", 42],
+    ]);
+    await expectStatus(await send(request, "DELETE", `/api/tenders/${created.tender.id}`, as(alpha)), 200);
   });
 });

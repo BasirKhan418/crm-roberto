@@ -6,7 +6,7 @@ const nextConfig: NextConfig = {
     root: path.join(__dirname),
   },
   // M04: pdfjs-dist (legacy Node build) and tesseract.js load workers/fonts from their package folders at runtime.
-  serverExternalPackages: ["pdfjs-dist", "tesseract.js"],
+  serverExternalPackages: ["pdfjs-dist", "pdf-to-img", "tesseract.js", "mammoth"],
   allowedDevOrigins: ['192.168.0.192','10.103.50.36'],
   images: {
     remotePatterns: [

@@ -1,0 +1,210 @@
+/**
+ * M04/B3: positioned text (PDF text items, OCR words) → physical lines → cell segments → columns. Shared by
+ * pdf-text.ts and ocr.ts. Pure. Coordinates are top-left based (y grows downwards) in page units.
+ *
+ *  1. Items of a page are grouped into lines by their top (tolerance LINE_TOLERANCE units), top to bottom.
+ *  2. Inside a line, items closer than a column gap form one segment (a cell); a larger gap starts a new one.
+ *  3. A line whose segments read as a table header (lib/tenders/extract/header.ts) defines the column spans
+ *     used for the following lines (and pages) until another header appears. The header line itself is not
+ *     emitted (it is the column map, not a BOQ line).
+ *  4. Lines repeated at the same height on ≥ 60 % of the pages (page headers / footers, "Page 1 / 3") are
+ *     removed and reported once in `removedHeaders`.
+ */
+import { detectHeaderRow } from "@/lib/tenders/extract/header";
+import { normalizeSpaces, type ColumnRole, type RawLine } from "@/lib/tenders/extract/types";
+
+export const LINE_TOLERANCE = 2;
+export const REPEATED_HEADER_RATIO = 0.6;
+
+export type PositionedItem = { text: string; x: number; y: number; width: number; height: number; confidence?: number };
+export type PageItems = { page: number; items: PositionedItem[] };
+
+type Segment = { text: string; x: number; right: number; top: number; bottom: number; confidence: number | null };
+type PhysicalLine = { page: number; top: number; bottom: number; segments: Segment[]; text: string };
+type ColumnSpan = { role: ColumnRole; left: number; right: number };
+
+function median(values: number[]): number {
+  if (values.length === 0) return 0;
+  const sorted = [...values].sort((a, b) => a - b);
+  const middle = Math.floor(sorted.length / 2);
+  return sorted.length % 2 ? sorted[middle] : (sorted[middle - 1] + sorted[middle]) / 2;
+}
+
+function toSegments(items: PositionedItem[]): Segment[] {
+  const sorted = [...items].sort((a, b) => a.x - b.x);
+  const height = median(sorted.map((item) => item.height)) || 10;
+  const columnGap = Math.max(6, height * 0.9);
+  const segments: Array<Segment & { confidences: number[] }> = [];
+  for (const item of sorted) {
+    const text = item.text;
+    if (!text.trim()) continue;
+    const last = segments[segments.length - 1];
+    const gap = last ? item.x - last.right : Number.POSITIVE_INFINITY;
+    if (last && gap < columnGap) {
+      last.text = `${last.text}${gap > height * 0.15 && !last.text.endsWith(" ") && !text.startsWith(" ") ? " " : ""}${text}`;
+      last.right = Math.max(last.right, item.x + item.width);
+      last.top = Math.min(last.top, item.y);
+      last.bottom = Math.max(last.bottom, item.y + item.height);
+      if (typeof item.confidence === "number") last.confidences.push(item.confidence);
+    } else {
+      segments.push({
+        text,
+        x: item.x,
+        right: item.x + item.width,
+        top: item.y,
+        bottom: item.y + item.height,
+        confidence: null,
+        confidences: typeof item.confidence === "number" ? [item.confidence] : [],
+      });
+    }
+  }
+  return segments
+    .map((segment) => ({
+      text: normalizeSpaces(segment.text),
+      x: segment.x,
+      right: segment.right,
+      top: segment.top,
+      bottom: segment.bottom,
+      confidence: segment.confidences.length ? segment.confidences.reduce((sum, value) => sum + value, 0) / segment.confidences.length : null,
+    }))
+    .filter((segment) => segment.text !== "");
+}
+
+/** Lines of one page, top to bottom. */
+export function groupLines(page: PageItems): PhysicalLine[] {
+  const items = page.items.filter((item) => item.text.trim() !== "").sort((a, b) => a.y - b.y || a.x - b.x);
+  const groups: PositionedItem[][] = [];
+  let currentTop = Number.NEGATIVE_INFINITY;
+  for (const item of items) {
+    const group = groups[groups.length - 1];
+    if (group && Math.abs(item.y - currentTop) <= LINE_TOLERANCE) {
+      group.push(item);
+    } else {
+      groups.push([item]);
+      currentTop = item.y;
+    }
+  }
+  return groups
+    .map((group) => {
+      const segments = toSegments(group);
+      return {
+        page: page.page,
+        top: Math.min(...group.map((item) => item.y)),
+        bottom: Math.max(...group.map((item) => item.y + item.height)),
+        segments,
+        text: normalizeSpaces(segments.map((segment) => segment.text).join(" ")),
+      };
+    })
+    .filter((line) => line.text !== "");
+}
+
+function repeatKey(line: PhysicalLine): string {
+  const text = line.text.toLowerCase();
+  // "Page 2 / 5" style footers differ only by their digits.
+  const normalized = /\bpage\b/.test(text) && text.length <= 40 ? text.replace(/\d+/g, "#") : text;
+  return `${Math.round(line.top / 4)}|${normalized}`;
+}
+
+function columnSpans(header: Segment[], roles: Partial<Record<ColumnRole, number>>): ColumnSpan[] {
+  const spans: ColumnSpan[] = [];
+  const byIndex = new Map<number, ColumnRole>();
+  for (const [role, index] of Object.entries(roles) as Array<[ColumnRole, number]>) byIndex.set(index, role);
+  header.forEach((segment, index) => {
+    const role = byIndex.get(index);
+    const next = header[index + 1];
+    const previous = header[index - 1];
+    if (!role) return;
+    spans.push({ role, left: previous ? (previous.right + segment.x) / 2 : Number.NEGATIVE_INFINITY, right: next ? (segment.right + next.x) / 2 : Number.POSITIVE_INFINITY });
+  });
+  return spans;
+}
+
+function roleOf(segment: Segment, spans: ColumnSpan[]): ColumnRole | null {
+  let best: { role: ColumnRole; overlap: number } | null = null;
+  for (const span of spans) {
+    const overlap = Math.min(segment.right, span.right) - Math.max(segment.x, span.left);
+    if (overlap > 0 && (!best || overlap > best.overlap)) best = { role: span.role, overlap };
+  }
+  return best?.role ?? null;
+}
+
+export type LayoutResult = { lines: RawLine[]; removedHeaders: string[]; headerDetected: boolean; columns: ColumnSpan[] | null };
+
+export function layoutPages(pages: PageItems[]): LayoutResult {
+  const pageLines = pages.map(groupLines);
+  const removedHeaders: string[] = [];
+  const pageCount = pages.length;
+  const repeated = new Set<string>();
+  if (pageCount >= 2) {
+    const pagesWith = new Map<string, Set<number>>();
+    pageLines.forEach((lines, pageIndex) => {
+      for (const line of lines) {
+        const key = repeatKey(line);
+        if (!pagesWith.has(key)) pagesWith.set(key, new Set());
+        pagesWith.get(key)!.add(pageIndex);
+      }
+    });
+    for (const [key, set] of pagesWith) {
+      if (set.size >= Math.max(2, Math.ceil(pageCount * REPEATED_HEADER_RATIO))) repeated.add(key);
+    }
+  }
+
+  const lines: RawLine[] = [];
+  const reported = new Set<string>();
+  let spans: ColumnSpan[] | null = null;
+  let firstSpans: ColumnSpan[] | null = null;
+  let headerDetected = false;
+  pageLines.forEach((physicalLines) => {
+    let lineNumber = 0;
+    for (const line of physicalLines) {
+      lineNumber += 1;
+      const headerRoles = detectHeaderRow(line.segments.map((segment) => segment.text));
+      if (headerRoles) {
+        spans = columnSpans(line.segments, headerRoles);
+        firstSpans = firstSpans ?? spans;
+        headerDetected = true;
+        continue;
+      }
+      const key = repeatKey(line);
+      if (repeated.has(key)) {
+        if (!reported.has(key)) {
+          reported.add(key);
+          removedHeaders.push(line.text);
+        }
+        continue;
+      }
+      const confidences = line.segments.map((segment) => segment.confidence).filter((value): value is number => value !== null);
+      const raw: RawLine = {
+        text: line.text,
+        cells: line.segments.map((segment) => segment.text),
+        cellX: line.segments.map((segment) => Math.round(segment.x * 10) / 10),
+        x: line.segments[0]?.x ?? null,
+        physical: true,
+        sourceRef: {
+          page: line.page,
+          line: lineNumber,
+          bbox: [
+            Math.min(...line.segments.map((segment) => segment.x)),
+            line.top,
+            Math.max(...line.segments.map((segment) => segment.right)) - Math.min(...line.segments.map((segment) => segment.x)),
+            line.bottom - line.top,
+          ].map((value) => Math.round(value * 10) / 10),
+        },
+        ...(confidences.length ? { ocrConfidence: confidences.reduce((sum, value) => sum + value, 0) / confidences.length } : {}),
+      };
+      if (spans) {
+        const columns: Partial<Record<ColumnRole, string>> = {};
+        let descriptionX: number | null = null;
+        for (const segment of line.segments) {
+          const role = roleOf(segment, spans) ?? "description";
+          columns[role] = columns[role] ? `${columns[role]} ${segment.text}` : segment.text;
+          if (role === "description" && descriptionX === null) descriptionX = segment.x;
+        }
+        raw.columns = columns;
+        if (descriptionX !== null) raw.x = descriptionX;
+      }
+      lines.push(raw);
+    }
+  });
+  return { lines, removedHeaders, headerDetected, columns: firstSpans };
+}
