@@ -8,6 +8,24 @@
     { "name": "expenses list", "method": "GET", "path": "/api/expenses?page=1&limit=20", "class": "list", "p95": 300, "p99": 600 },
     { "name": "tickets list", "method": "GET", "path": "/api/tickets?page=1&limit=20", "class": "list", "p95": 300, "p99": 600 },
     { "name": "dashboard stats", "method": "GET", "path": "/api/dashboard/stats", "class": "list", "p95": 300, "p99": 600 },
-    { "name": "dashboard financial", "method": "GET", "path": "/api/dashboard/financial", "class": "list", "p95": 300, "p99": 600 }
+    { "name": "dashboard financial", "method": "GET", "path": "/api/dashboard/financial", "class": "list", "p95": 300, "p99": 600 },
+    { "name": "custom field definitions", "method": "GET", "path": "/api/custom-fields?entity=client", "class": "simple", "p95": 150, "p99": 300 },
+    { "name": "clients list filtered by custom field", "method": "GET", "path": "/api/clients?cf.segment=pro&page=1&limit=20", "class": "list", "p95": 300, "p99": 600 },
+    {
+      "name": "workflow transition",
+      "method": "POST",
+      "path": "/api/workflows/transition",
+      "class": "create/update",
+      "p95": 300,
+      "p99": 600,
+      "cycle": {
+        "records": "workflowQuotes",
+        "bodies": [
+          { "entity": "quote", "recordId": "{{recordId}}", "to": "approved", "comment": "Approved (perf)" },
+          { "entity": "quote", "recordId": "{{recordId}}", "to": "to_approve" }
+        ]
+      }
+    },
+    { "name": "numbering settings", "method": "GET", "path": "/api/settings/numbering", "class": "simple", "p95": 150, "p99": 300 }
   ]
 }

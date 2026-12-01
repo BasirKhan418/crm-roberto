@@ -8,17 +8,31 @@
  *
  * For each route in budgets.json: autocannon (connections/duration from budgets.json) with the
  * perf admin cookie; p50/p95/p99 computed from every response time; non-2xx responses = FAIL.
+ *
+ * M02/T6 (D54): a budget may carry a JSON `cycle` for write routes that change record state
+ * (POST /api/workflows/transition). `cycle.records` names a record set of tests/perf/perf-ids.ts and
+ * `cycle.bodies` are request bodies with a "{{recordId}}" placeholder that, applied in order, bring a
+ * record back to where it started. The runner then
+ *  1. primes every record with bodies[0] (2xx, or 409 when the record is already there),
+ *  2. warms up on the last record (bodies[1…], then bodies[0]),
+ *  3. starts `connections` autocannon instances with ONE connection each, every instance owning its own
+ *     records and walking bodies[1…], bodies[0] over them, so each request is a valid change and no two
+ *     requests ever race on the same record (any 409 still counts as non-2xx = FAIL),
+ *  4. merges every response time into one p50/p95/p99.
  */
 import { promises as fs } from "fs";
 import path from "path";
 
 import autocannon from "autocannon";
 
+import { PERF_RECORD_SETS } from "./perf-ids";
+
 const BASE_URL = process.env.PERF_BASE_URL || "http://localhost:3100";
 const PERF_EMAIL = "perf-admin@perf.test";
 const PERF_PASSWORD = "Test1234!";
 
-type Budget = { name: string; method: string; path: string; class: string; p95: number; p99: number };
+type Cycle = { records: string; bodies: Record<string, unknown>[] };
+type Budget = { name: string; method: string; path: string; class: string; p95: number; p99: number; cycle?: Cycle };
 type Budgets = { connections: number; durationSeconds: number; routes: Budget[] };
 type RouteResult = Budget & {
   requests: number;
@@ -47,6 +61,100 @@ async function login(): Promise<string> {
     throw new Error(`Perf login failed (${response.status}). Is the app on ${BASE_URL} running with the perf seed?`);
   }
   return cookie.split(";")[0];
+}
+
+type Sample = { samples: number[]; non2xx: number; requests: number; errors: number };
+
+function runInstance(options: Parameters<typeof autocannon>[0]): Promise<Sample> {
+  return new Promise((resolve, reject) => {
+    const samples: number[] = [];
+    let non2xx = 0;
+    const instance = autocannon(options);
+    instance.on("response", (_client, statusCode, _bytes, responseTime) => {
+      samples.push(responseTime);
+      if (statusCode < 200 || statusCode >= 300) non2xx += 1;
+    });
+    instance.on("done", (result) => resolve({ samples, non2xx, requests: result.requests.total, errors: result.errors + result.timeouts }));
+    instance.on("error", reject);
+  });
+}
+
+function toResult(budget: Budget, parts: Sample[]): RouteResult {
+  const sorted = parts.flatMap((part) => part.samples).sort((a, b) => a - b);
+  const non2xx = parts.reduce((sum, part) => sum + part.non2xx, 0);
+  const errors = parts.reduce((sum, part) => sum + part.errors, 0);
+  const p95ms = percentile(sorted, 95);
+  const p99ms = percentile(sorted, 99);
+  return {
+    ...budget,
+    requests: parts.reduce((sum, part) => sum + part.requests, 0),
+    non2xx,
+    errors,
+    p50: percentile(sorted, 50),
+    p95ms,
+    p99ms,
+    pass: sorted.length > 0 && non2xx === 0 && errors === 0 && p95ms <= budget.p95 && p99ms <= budget.p99,
+  };
+}
+
+function cycleBody(cycle: Cycle, index: number, recordId: string): string {
+  return JSON.stringify(cycle.bodies[index]).replaceAll("{{recordId}}", recordId);
+}
+
+function cycleRecords(cycle: Cycle, connections: number): string[] {
+  const records = PERF_RECORD_SETS[cycle.records]?.();
+  if (!records) throw new Error(`Unknown perf record set "${cycle.records}"`);
+  if (cycle.bodies.length < 2) throw new Error("A cycle needs at least 2 bodies");
+  if (records.length < connections + 1) throw new Error(`Record set "${cycle.records}" needs at least ${connections + 1} records`);
+  return records;
+}
+
+async function sendCycle(budget: Budget, cookie: string, body: string): Promise<number> {
+  const response = await fetch(`${BASE_URL}${budget.path}`, {
+    method: budget.method,
+    headers: { cookie, "content-type": "application/json" },
+    body,
+  });
+  await response.arrayBuffer();
+  return response.status;
+}
+
+/** Steps 1–2 of the cycle protocol (see header): every record ends in the state reached by bodies[0]. */
+async function primeCycle(budget: Budget & { cycle: Cycle }, budgets: Budgets, cookie: string) {
+  const { cycle } = budget;
+  const records = cycleRecords(cycle, budgets.connections);
+  let next = 0;
+  const worker = async () => {
+    while (next < records.length) {
+      const recordId = records[next++];
+      const status = await sendCycle(budget, cookie, cycleBody(cycle, 0, recordId));
+      if (status !== 409 && (status < 200 || status >= 300)) throw new Error(`[perf] priming ${budget.name} failed (${status}) on ${recordId}`);
+    }
+  };
+  await Promise.all(Array.from({ length: budgets.connections }, worker));
+
+  const warmup = records[records.length - 1];
+  for (const index of [...cycle.bodies.keys()].slice(1).concat(0)) {
+    const status = await sendCycle(budget, cookie, cycleBody(cycle, index, warmup));
+    if (status < 200 || status >= 300) throw new Error(`[perf] warm-up ${budget.name} failed (${status})`);
+  }
+}
+
+async function measureCycle(budget: Budget & { cycle: Cycle }, budgets: Budgets, cookie: string): Promise<RouteResult> {
+  const { cycle } = budget;
+  const records = cycleRecords(cycle, budgets.connections).slice(0, -1); // the last one is the warm-up record
+  const order = [...cycle.bodies.keys()].slice(1).concat(0);
+  const headers = { cookie, "content-type": "application/json" };
+  const parts = await Promise.all(
+    Array.from({ length: budgets.connections }, (_, connection) => {
+      const owned = records.filter((_, index) => index % budgets.connections === connection);
+      const requests = order.flatMap((bodyIndex) =>
+        owned.map((recordId) => ({ method: budget.method, path: budget.path, headers, body: cycleBody(cycle, bodyIndex, recordId) }))
+      );
+      return runInstance({ url: `${BASE_URL}${budget.path}`, connections: 1, duration: budgets.durationSeconds, requests });
+    })
+  );
+  return toResult(budget, parts);
 }
 
 function measure(budget: Budget, budgets: Budgets, cookie: string): Promise<RouteResult> {
@@ -108,15 +216,18 @@ async function main() {
 
   const cookie = await login();
 
-  // Warm up each route once (compilation / caches) before measuring.
+  // Warm up each route once (compilation / caches) before measuring. Cycle routes are primed + warmed up.
   for (const budget of budgets.routes) {
-    await fetch(`${BASE_URL}${budget.path}`, { method: budget.method, headers: { cookie } });
+    if (budget.cycle) await primeCycle(budget as Budget & { cycle: Cycle }, budgets, cookie);
+    else await fetch(`${BASE_URL}${budget.path}`, { method: budget.method, headers: { cookie } });
   }
 
   const results: RouteResult[] = [];
   for (const budget of budgets.routes) {
     console.log(`[perf] ${budget.method} ${budget.path} …`);
-    results.push(await measure(budget, budgets, cookie));
+    results.push(
+      budget.cycle ? await measureCycle(budget as Budget & { cycle: Cycle }, budgets, cookie) : await measure(budget, budgets, cookie)
+    );
   }
 
   printTable(results);

@@ -9,6 +9,8 @@ declare module "autocannon" {
     method?: string;
     headers?: Record<string, string>;
     body?: string;
+    /** Request sequence each connection loops over (M02/T6 cycle budgets). */
+    requests?: Array<{ method?: string; path?: string; headers?: Record<string, string>; body?: string }>;
   };
 
   type Result = {

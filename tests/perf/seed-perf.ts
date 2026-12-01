@@ -1,6 +1,10 @@
 /**
  * Large dataset for latency measurements (01-TESTING-STRATEGY.md §7, M00/B6).
  * Company "Perf": 10k clients, 5k quotes (20 lines each), 2k invoices, 1k expenses, 500 tickets.
+ * M02/T6: 5 client custom fields (segment list filterable, site_code, surface m², vip, contract_date) with
+ * values on every client (every 2nd client is "pro"), and an active quote workflow with a rework edge
+ * (to_approve ⇄ approved) plus a notify_users automation, so POST /api/workflows/transition can be measured
+ * repeatedly on the quotes of tests/perf/perf-ids.ts.
  * Login: perf-admin@perf.test / Test1234!
  *
  *   MONGO_URI=mongodb://127.0.0.1:<port>/roby-test npx tsx tests/perf/seed-perf.ts [--reset]
@@ -14,14 +18,25 @@ import mongoose from "mongoose";
 import ConnectDb from "@/db/connectDb";
 import Client from "@/db/models/Client";
 import Company from "@/db/models/Company";
+import CustomFieldDefinition from "@/db/models/CustomFieldDefinition";
 import Expense from "@/db/models/Expense";
 import Invoice from "@/db/models/Invoice";
 import Quote from "@/db/models/Quote";
 import Ticket from "@/db/models/Ticket";
 import User from "@/db/models/User";
+import WorkflowDefinition from "@/db/models/WorkflowDefinition";
 import { computeQuoteLine, computeQuoteTotalsFromComputedLines } from "@/lib/quote-calculations";
 import { assertSafeSeedUri } from "@/scripts/seed-test";
-import { makeCompany, makeCompanyProfile, makeUser, seedObjectId, TEST_PASSWORD } from "@/tests/setup/factories";
+import { perfQuoteIdHex } from "@/tests/perf/perf-ids";
+import {
+  makeCompany,
+  makeCompanyProfile,
+  makeCustomFieldDefinition,
+  makeUser,
+  makeWorkflowDefinition,
+  seedObjectId,
+  TEST_PASSWORD,
+} from "@/tests/setup/factories";
 
 export const PERF_ADMIN_EMAIL = "perf-admin@perf.test";
 export const PERF_COUNTS = { clients: 10_000, quotes: 5_000, linesPerQuote: 20, invoices: 2_000, expenses: 1_000, tickets: 500 };
@@ -49,6 +64,90 @@ function lines(seed: number) {
   };
 }
 
+/** M02/T6: the 5 client custom field values of client i (segment alternates private / pro). */
+export function perfClientCustomFields(i: number) {
+  return {
+    segment: i % 2 === 0 ? "private" : "pro",
+    site_code: `S-${String(i + 1).padStart(5, "0")}`,
+    surface: { value: 20 + (i % 400) + 0.5, unit: "m²" },
+    vip: i % 7 === 0,
+    contract_date: new Date(Date.UTC(2026, i % 12, (i % 28) + 1)).toISOString().slice(0, 10),
+  };
+}
+
+async function seedPerfCustomFields(companyId: mongoose.Types.ObjectId, adminId: mongoose.Types.ObjectId) {
+  const base = { companyId, createdBy: adminId, entity: "client" as const };
+  await makeCustomFieldDefinition({
+    ...base,
+    _id: seedObjectId("custom-field:perf:segment"),
+    key: "segment",
+    type: "list",
+    label: { en: "Segment", fr: "Segment" },
+    options: [
+      { value: "private", label: { en: "Private", fr: "Particulier" } },
+      { value: "pro", label: { en: "Professional", fr: "Professionnel" } },
+    ],
+    showInList: true,
+    filterable: true,
+    order: 0,
+  });
+  await makeCustomFieldDefinition({
+    ...base,
+    _id: seedObjectId("custom-field:perf:site_code"),
+    key: "site_code",
+    type: "text",
+    label: { en: "Site code", fr: "Code chantier" },
+    showInList: true,
+    filterable: true,
+    order: 1,
+  });
+  await makeCustomFieldDefinition({
+    ...base,
+    _id: seedObjectId("custom-field:perf:surface"),
+    key: "surface",
+    type: "amount_unit",
+    label: { en: "Surface", fr: "Surface" },
+    unit: "m²",
+    filterable: true,
+    order: 2,
+  });
+  await makeCustomFieldDefinition({
+    ...base,
+    _id: seedObjectId("custom-field:perf:vip"),
+    key: "vip",
+    type: "boolean",
+    label: { en: "VIP", fr: "VIP" },
+    showInList: true,
+    order: 3,
+  });
+  await makeCustomFieldDefinition({
+    ...base,
+    _id: seedObjectId("custom-field:perf:contract_date"),
+    key: "contract_date",
+    type: "date",
+    label: { en: "Contract date", fr: "Date du contrat" },
+    order: 4,
+  });
+}
+
+/** M02/T6: active quote workflow with a rework edge so a quote can move to_approve → approved → to_approve … */
+async function seedPerfQuoteWorkflow(companyId: mongoose.Types.ObjectId, adminId: mongoose.Types.ObjectId) {
+  await makeWorkflowDefinition({
+    _id: seedObjectId("workflow:perf:quote"),
+    companyId,
+    createdBy: adminId,
+    entity: "quote",
+    name: { en: "Quote approval (perf)", fr: "Validation des devis (perf)" },
+    isActive: true,
+    transitions: [
+      { from: "to_approve", to: "approved", allowedRoles: ["administrator", "manager"], requireComment: true },
+      { from: "approved", to: "to_approve" },
+      { from: "approved", to: "sent" },
+    ],
+    automations: [{ trigger: { onEnterStep: "approved" }, action: { type: "notify_users", userIds: [adminId] } }],
+  });
+}
+
 export async function runPerfSeed(options: { reset?: boolean } = {}) {
   assertSafeSeedUri(process.env.MONGO_URI);
   faker.seed(20261130);
@@ -68,6 +167,8 @@ export async function runPerfSeed(options: { reset?: boolean } = {}) {
       Invoice.deleteMany({ userId: adminId }),
       Expense.deleteMany({ companyId }),
       Ticket.deleteMany({ companyId }),
+      CustomFieldDefinition.deleteMany({ companyId }),
+      WorkflowDefinition.deleteMany({ companyId }),
     ]);
   }
 
@@ -76,6 +177,9 @@ export async function runPerfSeed(options: { reset?: boolean } = {}) {
   await makeCompanyProfile({ _id: seedObjectId("cprofile:perf"), ownerUserId: adminId, companyName: "Perf", businessEmail: "contact@perf.test" });
   await Promise.all([Client.init(), Quote.init(), Invoice.init(), Expense.init(), Ticket.init(), User.init()]);
 
+  await seedPerfCustomFields(companyId, adminId);
+  await seedPerfQuoteWorkflow(companyId, adminId);
+
   const clientIds: mongoose.Types.ObjectId[] = [];
   await insertInBatches(
     Client,
@@ -83,7 +187,14 @@ export async function runPerfSeed(options: { reset?: boolean } = {}) {
     (i) => {
       const _id = new mongoose.Types.ObjectId();
       clientIds.push(_id);
-      return { _id, user: adminId, clientType: "company", fullName: `Perf Client ${i + 1}`, email: `perf-client-${i + 1}@perf.test` };
+      return {
+        _id,
+        user: adminId,
+        clientType: "company",
+        fullName: `Perf Client ${i + 1}`,
+        email: `perf-client-${i + 1}@perf.test`,
+        customFields: perfClientCustomFields(i),
+      };
     },
     "clients"
   );
@@ -96,6 +207,7 @@ export async function runPerfSeed(options: { reset?: boolean } = {}) {
     (i) => {
       const { lineItems, totals } = lines(i);
       return {
+        _id: new mongoose.Types.ObjectId(perfQuoteIdHex(i)),
         user: adminId,
         quoteNumber: `DEV-2026-${String(i + 1).padStart(5, "0")}`,
         quoteNumberYear: 2026,
