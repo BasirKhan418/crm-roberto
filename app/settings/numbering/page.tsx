@@ -1,6 +1,6 @@
 'use client';
 
-import { useMemo, useRef, useState } from 'react';
+import { useLayoutEffect, useMemo, useRef, useState } from 'react';
 
 import { AlertTriangleIcon, LockIcon } from 'lucide-react';
 import { toast } from 'sonner';
@@ -50,16 +50,27 @@ function DocCard({
   const error = clientError ?? (serverError ? resolveTranslatedText(locale, serverError) : null);
   const id = `numbering-${docType}`;
 
+  // Caret to restore after a token insert. Applied in a layout effect right after React commits the new value
+  // (never later): a deferred requestAnimationFrame could fire after the user started typing again and collapse
+  // their selection, so the next input was appended (root cause of the numbering E2E flake under load).
+  const pendingCaret = useRef<{ value: string; position: number } | null>(null);
+  useLayoutEffect(() => {
+    const pending = pendingCaret.current;
+    const input = inputRef.current;
+    if (!pending || !input) return;
+    pendingCaret.current = null;
+    if (input.value !== pending.value) return;
+    input.focus();
+    input.setSelectionRange(pending.position, pending.position);
+  }, [draft.pattern]);
+
   function insertToken(token: string) {
     const input = inputRef.current;
     const start = input?.selectionStart ?? draft.pattern.length;
     const end = input?.selectionEnd ?? draft.pattern.length;
     const next = `${draft.pattern.slice(0, start)}${token}${draft.pattern.slice(end)}`;
+    pendingCaret.current = { value: next, position: start + token.length };
     onChange({ ...draft, pattern: next });
-    requestAnimationFrame(() => {
-      input?.focus();
-      input?.setSelectionRange(start + token.length, start + token.length);
-    });
   }
 
   return (

@@ -137,6 +137,17 @@ export const m03Messages = {
     tasks: {
       entityName: 'Task',
       entityNamePlural: 'Tasks',
+      due: {
+        overdue: 'Overdue · {date}',
+        today: 'Due today',
+        soon: 'Due {date}',
+        later: 'Due {date}',
+        done: 'Due {date}',
+      },
+      badge: {
+        open: '{count} open tasks assigned to you',
+        overdue: '{count} overdue tasks',
+      },
       notFound: 'Task not found.',
       invalidReference: 'This user, project or record does not belong to your company.',
       assignNotAllowed: 'You can only assign tasks to yourself.',
@@ -193,6 +204,7 @@ export const m03Messages = {
       },
     },
     calendar: {
+      title: 'Calendar',
       entityName: 'Calendar',
       notFound: 'Appointment not found.',
       notOwner: 'Only the person who created this appointment (or a manager) can change it.',
@@ -434,6 +446,17 @@ export const m03Messages = {
     tasks: {
       entityName: 'Tâche',
       entityNamePlural: 'Tâches',
+      due: {
+        overdue: 'En retard · {date}',
+        today: "Pour aujourd'hui",
+        soon: 'Échéance {date}',
+        later: 'Échéance {date}',
+        done: 'Échéance {date}',
+      },
+      badge: {
+        open: '{count} tâche(s) ouverte(s) qui vous sont assignées',
+        overdue: '{count} tâche(s) en retard',
+      },
       notFound: 'Tâche introuvable.',
       invalidReference: 'Cet utilisateur, ce projet ou cet élément n’appartient pas à votre entreprise.',
       assignNotAllowed: 'Vous ne pouvez assigner des tâches qu’à vous-même.',
@@ -490,6 +513,7 @@ export const m03Messages = {
       },
     },
     calendar: {
+      title: 'Agenda',
       entityName: 'Agenda',
       notFound: 'Rendez-vous introuvable.',
       notOwner: 'Seule la personne qui a créé ce rendez-vous (ou un responsable) peut le modifier.',

@@ -15,12 +15,31 @@ import {
   SidebarMenuButton,
   SidebarMenuItem,
 } from "@/components/ui/sidebar"
-import { Building2Icon, FileDownIcon, FileTextIcon, LayoutDashboardIcon, MessageSquareIcon, NotebookPenIcon, PackageSearchIcon, ReceiptTextIcon, SettingsIcon, TruckIcon, UsersIcon, WalletCardsIcon } from "lucide-react"
+import { Building2Icon, CalendarIcon, CheckSquareIcon, FileDownIcon, FilesIcon, FileTextIcon, FolderKanbanIcon, LayoutDashboardIcon, MessageSquareIcon, NotebookPenIcon, PackageSearchIcon, ReceiptTextIcon, SettingsIcon, TruckIcon, UsersIcon, WalletCardsIcon } from "lucide-react"
 import { useLocale } from "@/components/providers/locale-provider"
 import { useAuthMe } from "@/hooks/useAuthMe"
 import { canAccessCrmPath, getSettingsLandingPath } from "@/lib/route-access"
 import { useSidebarBadges } from "@/hooks/useSidebarBadges"
 import { CountBadgeRow } from "@/components/ui/count-badge"
+import { useBusinessCenterNav } from "@/hooks/useBusinessCenterNav"
+import type { BusinessCenterNavKey } from "@/lib/business-center/nav"
+import { translate } from "@/lib/i18n/messages"
+
+// M03/F1: Business Center entries come from GET /api/sidebar (feature + view permission checked server-side).
+const BUSINESS_CENTER_ICONS: Record<BusinessCenterNavKey, React.ReactNode> = {
+  projects: <FolderKanbanIcon />,
+  tasks: <CheckSquareIcon />,
+  calendar: <CalendarIcon />,
+  documents: <FilesIcon />,
+}
+
+// Label keys: projects.entityNamePlural is the single entity-name key M09 terminology will wrap.
+const BUSINESS_CENTER_LABEL_KEYS: Record<BusinessCenterNavKey, string> = {
+  projects: "projects.entityNamePlural",
+  tasks: "tasks.entityNamePlural",
+  calendar: "calendar.title",
+  documents: "documents.entityNamePlural",
+}
 
 type NavKey =
   | "dashboard"
@@ -124,6 +143,7 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
   const resolvedNavItems = navItems.map((item) =>
     item.key === "settings" && settingsUrl ? { ...item, url: settingsUrl } : item
   )
+  const { items: businessCenterItems } = useBusinessCenterNav(Boolean(user))
   const visibleNavItems = resolvedNavItems.filter((item) => {
     if (item.key === "settings" && !settingsUrl) {
       return false
@@ -159,7 +179,39 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
         <SidebarGroup className="pt-1">
           <SidebarGroupLabel>{t.workspace}</SidebarGroupLabel>
           <SidebarMenu className="px-2">
-            {visibleNavItems.map((item) => {
+            {visibleNavItems.flatMap((item) => {
+              const businessEntries =
+                item.key === "dashboard" || (item.key === "clients" && !visibleNavItems.some((entry) => entry.key === "dashboard"))
+                  ? businessCenterItems.map((entry) => {
+                      const isActive = pathname === entry.url || pathname.startsWith(`${entry.url}/`)
+                      const badge = entry.badge
+                      return (
+                        <SidebarMenuItem key={entry.key}>
+                          <SidebarMenuButton
+                            asChild
+                            isActive={isActive}
+                            className="h-10 bg-transparent text-(--color-text-secondary) hover:bg-transparent hover:text-(--color-text-secondary) data-[active=true]:bg-(--color-background-info) data-[active=true]:text-(--color-text-info)"
+                          >
+                            {/* No prefetch until the Business Center pages exist (F2–F5): a 404 RSC prefetch kept the
+                                network busy and broke networkidle waits (M03-D48). */}
+                            <Link href={entry.url} prefetch={false} data-testid={`nav-${entry.key}`}>
+                              {BUSINESS_CENTER_ICONS[entry.key]}
+                              <span>{translate(locale, BUSINESS_CENTER_LABEL_KEYS[entry.key])}</span>
+                              {badge && badge.open > 0 ? (
+                                <CountBadgeRow
+                                  items={[
+                                    { count: badge.open - badge.overdue, tone: "blue", title: translate(locale, "tasks.badge.open", { count: badge.open }) },
+                                    { count: badge.overdue, tone: "red", title: translate(locale, "tasks.badge.overdue", { count: badge.overdue }) },
+                                  ]}
+                                />
+                              ) : null}
+                            </Link>
+                          </SidebarMenuButton>
+                        </SidebarMenuItem>
+                      )
+                    })
+                  : []
+              const node = (() => {
               const isActive = pathname === item.url || pathname.startsWith(`${item.url}/`)
 
               let badgeNode: React.ReactNode = null
@@ -225,6 +277,9 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
                   </SidebarMenuButton>
                 </SidebarMenuItem>
               )
+              })()
+              // Business Center entries follow the dashboard (or open the list when there is no dashboard).
+              return item.key === "dashboard" ? [node, ...businessEntries] : [...businessEntries, node]
             })}
           </SidebarMenu>
         </SidebarGroup>
