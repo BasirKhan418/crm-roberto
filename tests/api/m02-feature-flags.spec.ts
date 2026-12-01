@@ -170,3 +170,25 @@ test.describe("businessCenter feature off", () => {
     expect(history.status()).toBe(403);
   });
 });
+
+// ── M04: construction feature off (Beta's default: never toggled, so nothing to restore) ──
+const CONSTRUCTION_CALLS: Array<["GET" | "POST" | "PATCH" | "DELETE", string]> = [
+  ["GET", "/api/tenders"],
+  ["POST", "/api/tenders"],
+  ["POST", "/api/tenders/upload-presign"],
+  ["GET", `/api/tenders/${beta.tenders.review}`],
+  ["DELETE", `/api/tenders/${beta.tenders.review}`],
+  ["GET", `/api/tenders/${beta.tenders.review}/status`],
+  ["GET", `/api/tenders/${beta.tenders.review}/original`],
+  ["POST", `/api/tenders/${beta.tenders.review}/retry`],
+];
+
+test.describe("construction feature off (Beta)", () => {
+  for (const [method, url] of CONSTRUCTION_CALLS) {
+    test(`${method} ${url} → 403 Feature disabled`, async ({ request }) => {
+      const response = await send(request, method, url, as(beta), {});
+      expect(response.status()).toBe(403);
+      expect((await response.json()).message).toBe("Feature disabled");
+    });
+  }
+});

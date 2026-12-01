@@ -27,7 +27,10 @@ export type AuditAction =
   | "shared"
   | "revoked"
   | "accessed"
-  | "emailed";
+  | "emailed"
+  | "validated"
+  | "rows_edited"
+  | "extraction_retried";
 
 export type AuditEntity =
   | "expense"
@@ -48,7 +51,9 @@ export type AuditEntity =
   | "document"
   | "decision"
   | "shareLink"
-  | "timeEntry";
+  | "timeEntry"
+  | "tender"
+  | "workItem";
 
 type AuditSource = "ui" | "api" | "system";
 

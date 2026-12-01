@@ -57,6 +57,11 @@ export const ID_PARAMS: Record<string, Record<string, Picker>> = {
   "/api/share-links/[id]": { id: (c) => c.share.active },
   "/api/share-links/[id]/email": { id: (c) => c.share.active },
   "/api/time-entries/[id]": { id: (c) => c.timeEntries.manager },
+  // M04/B2: tenders
+  "/api/tenders/[id]": { id: (c) => c.tenders.review },
+  "/api/tenders/[id]/status": { id: (c) => c.tenders.review },
+  "/api/tenders/[id]/original": { id: (c) => c.tenders.review },
+  "/api/tenders/[id]/retry": { id: (c) => c.tenders.review },
   "/api/projects/[id]/profitability": { id: (c) => c.projects.inProgress },
   "/api/settings/users/[id]/cost-rate": { id: (c) => c.users.technician!.id },
   "/api/calendar/[id]": { id: (c) => c.calendar.appointment },

@@ -25,6 +25,8 @@ export const ROLE_MATRIX_MODULES = [
   "calendar",
   "documents",
   "projectFinancials",
+  // M04 tenders (00-GROUND-RULES §4.1)
+  "tenders",
 ] as const;
 export type RoleMatrixModuleKey = (typeof ROLE_MATRIX_MODULES)[number];
 

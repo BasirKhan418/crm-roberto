@@ -30,6 +30,8 @@ function normalizeFeatureFlags(flags?: Partial<CompanyFeatureFlagsDTO> | null) {
     customFields: flags?.customFields ?? true,
     workflows: flags?.workflows ?? true,
     businessCenter: flags?.businessCenter ?? true,
+    construction: flags?.construction ?? false,
+    aiTenderImport: flags?.aiTenderImport ?? flags?.construction ?? false,
   };
 }
 

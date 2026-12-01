@@ -85,6 +85,7 @@ export async function GET(request: NextRequest) {
             "calendar",
             "documents",
             "projectFinancials",
+            "tenders",
         ];
 
         const modulePermissions = Object.fromEntries(

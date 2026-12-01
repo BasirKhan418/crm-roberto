@@ -5,6 +5,8 @@ const nextConfig: NextConfig = {
   turbopack: {
     root: path.join(__dirname),
   },
+  // M04: pdfjs-dist (legacy Node build) and tesseract.js load workers/fonts from their package folders at runtime.
+  serverExternalPackages: ["pdfjs-dist", "tesseract.js"],
   allowedDevOrigins: ['192.168.0.192','10.103.50.36'],
   images: {
     remotePatterns: [

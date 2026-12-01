@@ -24,6 +24,7 @@ import Supplier from "@/db/models/Supplier";
 import Task from "@/db/models/Task";
 import Ticket from "@/db/models/Ticket";
 import TicketAttachment from "@/db/models/TicketAttachment";
+import TenderDocument from "@/db/models/TenderDocument";
 import TimeEntry from "@/db/models/TimeEntry";
 import User from "@/db/models/User";
 import WorkflowDefinition from "@/db/models/WorkflowDefinition";
@@ -295,6 +296,41 @@ describe("scripts/seed-test.ts", () => {
       expect(entries.every((row) => new Date(row.date).toISOString().endsWith("T00:00:00.000Z"))).toBe(true);
     }
     expect(first.companies.gamma.timeEntries).toEqual({ technician: "", manager: "", noRate: "" });
+  });
+
+  it("seeds a review tender per full company and the construction flag on Alpha only (M04/B2)", async () => {
+    const construction = async (id: string) =>
+      (await Company.findOne({ _id: id }).select("featureFlags").lean<{ featureFlags?: { construction?: boolean } }>())?.featureFlags?.construction ?? false;
+    expect(await construction(first.companies.alpha.id)).toBe(true);
+    expect(await construction(first.companies.beta.id)).toBe(false);
+    expect(await construction(first.companies.gamma.id)).toBe(false);
+    for (const company of [first.companies.alpha, first.companies.beta]) {
+      const tender = await TenderDocument.findOne({ _id: company.tenders.review, companyId: company.id }).lean<{
+        status: string;
+        sourceType: string;
+        clientId: unknown;
+        original: { mimeType: string; sha256: string };
+        rows: Array<{ kind: string; number: string | null; unit: string | null; quantity: number | null; parentRowId: string | null; rowId: string }>;
+        rowsOriginal: unknown[];
+        stats: Record<string, number>;
+      }>();
+      expect(tender).toMatchObject({ status: "review", sourceType: "csv", original: { mimeType: "text/csv" } });
+      expect(String(tender!.clientId)).toBe(company.clients[0]);
+      expect(tender!.original.sha256).toMatch(/^[a-f0-9]{64}$/);
+      expect(tender!.rows.map((row) => [row.kind, row.number, row.unit, row.quantity])).toEqual([
+        ["section", "1", null, null],
+        ["item", "1.1", "m²", 125.5],
+        ["item", "1.2", "ml", 42],
+        ["section", "2", null, null],
+        ["item", "2.1", "U", 3],
+        ["note", null, null, null],
+      ]);
+      expect(tender!.rows[1].parentRowId).toBe(tender!.rows[0].rowId);
+      expect(tender!.rows[5].parentRowId).toBe(tender!.rows[3].rowId);
+      expect(tender!.rowsOriginal).toHaveLength(6);
+      expect(tender!.stats).toEqual({ rowCount: 6, itemCount: 3, sectionCount: 2, issueCount: 0 });
+    }
+    expect(first.companies.gamma.tenders).toEqual({ review: "" });
   });
 
   it("refuses non-local databases", () => {

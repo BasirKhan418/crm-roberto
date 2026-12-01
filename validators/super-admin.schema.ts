@@ -15,6 +15,9 @@ export const companyFeatureFlagsSchema = z.object({
   workflows: z.boolean().optional(),
   // M03: optional like the M02 keys (missing → default true).
   businessCenter: z.boolean().optional(),
+  // M04: optional; missing construction → false, missing aiTenderImport → follows construction.
+  construction: z.boolean().optional(),
+  aiTenderImport: z.boolean().optional(),
 });
 
 export const listCompaniesQuerySchema = z.object({

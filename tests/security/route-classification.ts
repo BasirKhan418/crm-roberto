@@ -262,6 +262,13 @@ export const ROUTE_CLASSIFICATION: Record<string, RouteClass> = {
   "/api/settings/users/[id]/cost-rate": "company",
   "/api/projects/[id]/profitability": "company",
   "/api/profitability": "company",
+  // M04/B2: tenders (bills of quantities)
+  "/api/tenders": "company",
+  "/api/tenders/upload-presign": "company",
+  "/api/tenders/[id]": "company",
+  "/api/tenders/[id]/status": "company",
+  "/api/tenders/[id]/original": "company",
+  "/api/tenders/[id]/retry": "company",
   // M03/B7: sidebar entries, dashboard widgets, client projects
   "/api/sidebar": "company-self",
   "/api/dashboard/today-tasks": "company",

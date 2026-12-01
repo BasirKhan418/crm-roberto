@@ -33,6 +33,7 @@ import Quote from "@/db/models/Quote";
 import ShareLink from "@/db/models/ShareLink";
 import Supplier from "@/db/models/Supplier";
 import Task from "@/db/models/Task";
+import TenderDocument from "@/db/models/TenderDocument";
 import Ticket from "@/db/models/Ticket";
 import TicketAttachment from "@/db/models/TicketAttachment";
 import TimeEntry from "@/db/models/TimeEntry";
@@ -986,4 +987,84 @@ export async function makeTimeEntry(params: {
     await TimeEntry.collection.updateOne({ _id: created._id }, { $set: { createdAt: params.createdAt } });
   }
   return created;
+}
+
+export type TenderRowSeed = {
+  kind: "section" | "item" | "note" | "subtotal";
+  number?: string | null;
+  level?: number;
+  description: string;
+  unit?: string | null;
+  unitNormalized?: string | null;
+  quantity?: number | null;
+  unitPriceExcludingTax?: number | null;
+  vatRate?: number | null;
+  issues?: string[];
+  line?: number;
+  rowId?: string;
+};
+
+/** M04: a tender with rows (rowIds "<label>-row-<n>", parents from levels, snapshot = rows, stats computed). */
+export async function makeTender(params: {
+  companyId: ObjectIdLike;
+  createdBy: ObjectIdLike;
+  title: string;
+  original: { storageKey: string; fileName: string; mimeType: string; sizeBytes: number; sha256: string; pageCount?: number | null };
+  sourceType: "xlsx" | "csv" | "docx" | "pdf_text" | "pdf_scan" | "image";
+  status?: "uploaded" | "queued" | "extracting" | "review" | "validated" | "failed" | "archived";
+  rows?: TenderRowSeed[];
+  clientId?: ObjectIdLike | null;
+  projectId?: ObjectIdLike | null;
+  _id?: ObjectIdLike;
+}) {
+  const id = params._id ? toObjectId(params._id) : new mongoose.Types.ObjectId();
+  const parents: Array<{ level: number; rowId: string }> = [];
+  const rows = (params.rows ?? []).map((row, index) => {
+    const rowId = row.rowId ?? `${String(id)}-row-${index + 1}`;
+    const level = row.level ?? 0;
+    while (parents.length > 0 && parents[parents.length - 1].level >= level) parents.pop();
+    const parentRowId = parents.length > 0 ? parents[parents.length - 1].rowId : null;
+    if (row.kind === "section") parents.push({ level, rowId });
+    return {
+      rowId,
+      order: index,
+      originalOrder: index,
+      kind: row.kind,
+      number: row.number ?? null,
+      level,
+      parentRowId,
+      description: row.description,
+      unit: row.unit ?? null,
+      unitNormalized: row.unitNormalized ?? null,
+      quantity: row.quantity ?? null,
+      unitPriceExcludingTax: row.unitPriceExcludingTax ?? null,
+      vatRate: row.vatRate ?? null,
+      sourceRef: { line: row.line ?? index + 1 },
+      confidence: 1,
+      issues: row.issues ?? [],
+      editedByUser: false,
+      hidden: false,
+    };
+  });
+  const visible = rows.filter((row) => !row.hidden);
+  return persist(TenderDocument, {
+    _id: id,
+    companyId: toObjectId(params.companyId),
+    projectId: params.projectId ? toObjectId(params.projectId) : null,
+    clientId: params.clientId ? toObjectId(params.clientId) : null,
+    title: params.title,
+    original: { ...params.original, pageCount: params.original.pageCount ?? null },
+    sourceType: params.sourceType,
+    status: params.status ?? "review",
+    extraction: { method: ["seed"], attempts: rows.length ? 1 : 0, progress: rows.length ? 100 : 0 },
+    rows,
+    rowsOriginal: rows,
+    stats: {
+      rowCount: visible.length,
+      itemCount: visible.filter((row) => row.kind === "item").length,
+      sectionCount: visible.filter((row) => row.kind === "section").length,
+      issueCount: visible.filter((row) => row.issues.length > 0).length,
+    },
+    createdBy: toObjectId(params.createdBy),
+  });
 }

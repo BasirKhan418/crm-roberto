@@ -55,7 +55,8 @@ export type PermissionModuleKey =
   | "tasks"
   | "calendar"
   | "documents"
-  | "projectFinancials";
+  | "projectFinancials"
+  | "tenders";
 
 export type ModulePermissionSet = {
   canView: boolean;
@@ -254,6 +255,11 @@ export function getDefaultModulePermissions(
     return normalizeModulePermissionSet(businessCenterDefaults(normalizedRole, moduleKey));
   }
 
+  // M04 tenders (00-GROUND-RULES §4.1): administrator / manager full, secretary and read_only view, others nothing.
+  if (moduleKey === "tenders") {
+    return normalizeModulePermissionSet(tenderDefaults(normalizedRole));
+  }
+
   if (moduleKey === "settings" || moduleKey === "auditTrail") {
     return normalizeModulePermissionSet({
       canView: canAdministerCompany,
@@ -307,6 +313,31 @@ function businessCenterDefaults(
     canView: level !== "none",
     canCreate: edit,
     canEdit: edit,
+    canDelete: full,
+    canExport: full,
+    canManage: full,
+  };
+}
+
+/** M04 tenders: administrator / manager / standard / secretary / technician / read_only / accountant = full / full / – / view / – / view / –. */
+const TENDER_LEVELS: Record<AppRole, BusinessCenterLevel> = {
+  super_admin: "full",
+  administrator: "full",
+  manager: "full",
+  standard_user: "none",
+  secretary: "view",
+  technician: "none",
+  read_only: "view",
+  external_accountant: "none",
+};
+
+function tenderDefaults(role: AppRole): ModulePermissionSet {
+  const level = TENDER_LEVELS[role];
+  const full = level === "full";
+  return {
+    canView: level !== "none",
+    canCreate: full,
+    canEdit: full,
     canDelete: full,
     canExport: full,
     canManage: full,

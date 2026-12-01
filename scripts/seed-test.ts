@@ -45,6 +45,7 @@ import {
   makeShareLink,
   makeSupplier,
   makeTask,
+  makeTender,
   makeTicket,
   makeTicketAttachment,
   makeTimeEntry,
@@ -135,6 +136,13 @@ export type SeedCompany = {
    * yesterday without a rate (hoursWithoutRate). Empty for Gamma.
    */
   timeEntries: { technician: string; manager: string; noRate: string };
+  /**
+   * M04/B2: tenders. review: "Seed DPGF" in status review, a CSV original (bytes written when STORAGE_DRIVER=local)
+   * and 6 rows (section 1, items 1.1 / 1.2 with units m² / ml, section 2, item 2.1 in U, a note), linked to client 1.
+   * Alpha has the construction feature on; Beta's tender exists for the isolation matrix (Beta: construction off).
+   * Empty for Gamma.
+   */
+  tenders: { review: string };
 };
 export type SeedIds = {
   password: string;
@@ -196,6 +204,8 @@ async function seedCompany(def: (typeof COMPANY_DEFS)[number]): Promise<SeedComp
       accountantPortal: true,
       exports: true,
       advancedRoles: def.key === "alpha",
+      // M04: the seed contract's construction flag (Alpha on; Beta and Gamma off).
+      construction: def.key === "alpha",
     },
   });
 
@@ -253,6 +263,7 @@ async function seedCompany(def: (typeof COMPANY_DEFS)[number]): Promise<SeedComp
     decisions: { recent: "", old: "" },
     share: { active: "", activeToken: "", expired: "", expiredToken: "" },
     timeEntries: { technician: "", manager: "", noRate: "" },
+    tenders: { review: "" },
   };
 
   // M03/B3: deterministic ICS token (43 base64url characters) for the administrator; only its hash is stored.
@@ -728,6 +739,35 @@ async function seedCompany(def: (typeof COMPANY_DEFS)[number]): Promise<SeedComp
     costRateSnapshot: null,
   });
   result.timeEntries = { technician: String(technicianEntry._id), manager: String(managerEntry._id), noRate: String(noRateEntry._id) };
+
+  // M04/B2: one tender in review (CSV original + extracted rows).
+  const tenderCsv = Buffer.from(
+    ["N°;Désignation;Unité;Quantité", "1;TERRASSEMENTS;;", "1.1;Décapage de la terre végétale;m²;125,5", "1.2;Bordures béton;ml;42", "2;MAÇONNERIE;;", "2.1;Regard de visite 40x40;U;3", ";Prestations conformes au CCTP;;"].join("\n"),
+    "utf8"
+  );
+  const tenderKey = seedStorageKey(companyId, "tenders", "seed-dpgf", "dpgf.csv");
+  if (process.env.STORAGE_DRIVER === "local") {
+    await getStorageDriver().putObject({ key: tenderKey, body: tenderCsv, contentType: "text/csv" });
+  }
+  const tender = await makeTender({
+    _id: seedObjectId(`tender:${def.key}:review`),
+    companyId,
+    createdBy: ownerId,
+    clientId: result.clients[0],
+    title: "Seed DPGF",
+    original: { storageKey: tenderKey, fileName: "dpgf.csv", mimeType: "text/csv", sizeBytes: tenderCsv.length, sha256: createHash("sha256").update(tenderCsv).digest("hex"), pageCount: null },
+    sourceType: "csv",
+    status: "review",
+    rows: [
+      { kind: "section", number: "1", level: 0, description: "TERRASSEMENTS", line: 2 },
+      { kind: "item", number: "1.1", level: 1, description: "Décapage de la terre végétale", unit: "m²", unitNormalized: "m2", quantity: 125.5, line: 3 },
+      { kind: "item", number: "1.2", level: 1, description: "Bordures béton", unit: "ml", unitNormalized: "ml", quantity: 42, line: 4 },
+      { kind: "section", number: "2", level: 0, description: "MAÇONNERIE", line: 5 },
+      { kind: "item", number: "2.1", level: 1, description: "Regard de visite 40x40", unit: "U", unitNormalized: "u", quantity: 3, line: 6 },
+      { kind: "note", number: null, level: 1, description: "Prestations conformes au CCTP", line: 7 },
+    ],
+  });
+  result.tenders = { review: String(tender._id) };
 
   return result;
 }

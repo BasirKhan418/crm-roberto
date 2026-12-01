@@ -36,6 +36,8 @@ export function buildTestServerEnv(mongoUri: string): Record<string, string> {
     AWS_S3_BUCKET: "roby-test-bucket",
 
     AI_MOCK: "1",
+    // M04-D7: tender extractions run in the server process after the 202 (no Valkey in tests).
+    TENDER_EXTRACTION_MODE: "inline",
     OPENAI_API_KEY: "",
     EXPENSE_OCR_MODEL: "gpt-4.1-mini",
 
