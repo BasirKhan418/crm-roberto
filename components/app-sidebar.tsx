@@ -192,9 +192,7 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
                             isActive={isActive}
                             className="h-10 bg-transparent text-(--color-text-secondary) hover:bg-transparent hover:text-(--color-text-secondary) data-[active=true]:bg-(--color-background-info) data-[active=true]:text-(--color-text-info)"
                           >
-                            {/* No prefetch until the Business Center pages exist (F2–F5): a 404 RSC prefetch kept the
-                                network busy and broke networkidle waits (M03-D48). */}
-                            <Link href={entry.url} prefetch={false} data-testid={`nav-${entry.key}`}>
+                            <Link href={entry.url} data-testid={`nav-${entry.key}`}>
                               {BUSINESS_CENTER_ICONS[entry.key]}
                               <span>{translate(locale, BUSINESS_CENTER_LABEL_KEYS[entry.key])}</span>
                               {badge && badge.open > 0 ? (

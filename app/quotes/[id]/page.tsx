@@ -13,6 +13,7 @@ import ConvertToInvoiceModal from '@/components/quotes/ConvertToInvoiceModal';
 import { useLocale } from '@/components/providers/locale-provider';
 import QuoteHistoryBar from '@/components/quotes/QuoteHistoryBar';
 import SendQuoteModal from '@/components/quotes/SendQuoteModal';
+import { ShareLinkButton } from '@/components/share/ShareLinkButton';
 import StatusChanger from '@/components/quotes/StatusChanger';
 import { WorkflowStepControl } from '@/components/workflows/WorkflowStepControl';
 import { formatInvoiceDisplayNumber, getQuoteStatusLabel, resolveTranslatedError, translate } from '@/lib/i18n/messages';
@@ -821,6 +822,7 @@ function QuoteDetailPageContent() {
                 <DownloadIcon className="size-3.5" />
                 {t.download}
               </Button>
+              <ShareLinkButton resourceType="quote" resourceId={quote._id} name={quote.quoteNumber} className="col-span-2 h-10 w-full justify-start sm:col-span-1 sm:h-8 sm:w-auto sm:justify-center" />
             </div>
 
             <div className="w-full sm:w-auto">

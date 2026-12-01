@@ -9,6 +9,8 @@ import { toast } from 'sonner';
 
 import { CalendarWorkspace } from '@/components/calendar/CalendarWorkspace';
 import CrmShell from '@/components/crm-shell';
+import { DocumentsWorkspace } from '@/components/documents/DocumentsWorkspace';
+import { ProjectDecisionsTab } from '@/components/projects/ProjectDecisionsTab';
 import { ProjectForm } from '@/components/projects/ProjectForm';
 import { ProjectLinksTab, type LinkType } from '@/components/projects/ProjectLinksTab';
 import { ProjectOverviewTab } from '@/components/projects/ProjectOverviewTab';
@@ -34,7 +36,8 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { apiMessageText, replaceQueryParam, sendBusinessRequest } from '@/hooks/business-query';
 import { useAuthMe } from '@/hooks/useAuthMe';
 import { useProject } from '@/hooks/useProject';
-import { useRefreshTasks } from '@/hooks/useTasks';
+import { useCompanyUsers } from '@/hooks/useCompanyUsers';
+import { useRefreshTasks, useTaskAssignees } from '@/hooks/useTasks';
 import { translate } from '@/lib/i18n/messages';
 import type { PermissionModuleKey } from '@/lib/permissions';
 import { canDeleteProject } from '@/lib/projects/status';
@@ -62,6 +65,9 @@ export default function ProjectDetailPage() {
   const [formOpen, setFormOpen] = useState(false);
   const refreshTasks = useRefreshTasks();
   const [confirmDelete, setConfirmDelete] = useState(false);
+  const { users: companyUsers } = useCompanyUsers(!authLoading && access('users', 'view'));
+  const assignees = useTaskAssignees(!authLoading && !access('users', 'view') && access('tasks', 'view'));
+  const decisionUsers = companyUsers ?? assignees ?? null;
 
   useEffect(() => {
     if (!authLoading && !canView) router.replace(getDefaultCrmLandingPath(user?.role, user?.modulePermissions, user?.featureFlags));
@@ -71,8 +77,8 @@ export default function ProjectDetailPage() {
     overview: true,
     tasks: access('tasks', 'view'),
     calendar: access('calendar', 'view'),
-    documents: false,
-    decisions: false,
+    documents: access('documents', 'view'),
+    decisions: true,
     time: false,
     finance: false,
     links: true,
@@ -215,6 +221,24 @@ export default function ProjectDetailPage() {
               />
             </TabsContent>
           ) : null}
+          {available.documents ? (
+            <TabsContent value="documents">
+              <DocumentsWorkspace
+                projectId={project._id}
+                testScope="project-documents"
+                permissions={{
+                  canCreate: access('documents', 'create'),
+                  canEdit: access('documents', 'edit'),
+                  canDelete: access('documents', 'delete'),
+                  canViewProjects: true,
+                  canViewClients: access('clients', 'view'),
+                }}
+              />
+            </TabsContent>
+          ) : null}
+          <TabsContent value="decisions">
+            <ProjectDecisionsTab projectId={project._id} canEdit={canEdit} canViewDocuments={available.documents} users={decisionUsers} />
+          </TabsContent>
           <TabsContent value="links">
             <ProjectLinksTab project={project} summary={summary} canEdit={canEdit} linkableTypes={linkableTypes} onChanged={mutate} />
           </TabsContent>

@@ -20,7 +20,7 @@ import { recordAuditLog, recordEntityFieldDiff } from "@/db/repository/audit";
 import { projectVisibilityFilter, type ProjectAccess } from "@/db/repository/project";
 import { emitActivityChanged } from "@/lib/activity-events";
 import { escapeRegex } from "@/lib/custom-fields/values";
-import { DOCUMENT_HASH_MAX_BYTES, MAX_DOCUMENT_VERSIONS, fileNameFromStorageKey, type DocumentCategory } from "@/lib/documents/constants";
+import { DOCUMENT_HASH_MAX_BYTES, MAX_DOCUMENT_VERSIONS, fileNameFromStorageKey, guessDocumentMimeType, type DocumentCategory } from "@/lib/documents/constants";
 import { createI18nKey } from "@/lib/i18n/messages";
 import { DEFAULT_PRESIGN_EXPIRES_SECONDS, getStorageDriver } from "@/lib/storage/driver";
 import { buildCompanyStorageKey, isCompanyStorageKey } from "@/lib/storage/keys";
@@ -200,30 +200,8 @@ async function resolveReferences(params: {
 
 // ── stored objects ───────────────────────────────────────────────────────────
 
-const MIME_BY_EXTENSION: Record<string, string> = {
-  pdf: "application/pdf",
-  png: "image/png",
-  jpg: "image/jpeg",
-  jpeg: "image/jpeg",
-  webp: "image/webp",
-  gif: "image/gif",
-  heic: "image/heic",
-  doc: "application/msword",
-  docx: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
-  xls: "application/vnd.ms-excel",
-  xlsx: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-  ppt: "application/vnd.ms-powerpoint",
-  pptx: "application/vnd.openxmlformats-officedocument.presentationml.presentation",
-  odt: "application/vnd.oasis.opendocument.text",
-  ods: "application/vnd.oasis.opendocument.spreadsheet",
-  txt: "text/plain",
-  csv: "text/csv",
-  zip: "application/zip",
-};
-
 export function guessMimeType(fileName: string): string | null {
-  const extension = fileName.split(".").pop()?.toLowerCase() ?? "";
-  return MIME_BY_EXTENSION[extension] ?? null;
+  return guessDocumentMimeType(fileName);
 }
 
 /** Streams the object once: real size + sha256. Larger than the documents limit → "too_large" (stream destroyed). */

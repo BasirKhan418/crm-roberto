@@ -10,6 +10,7 @@ import { CheckCircle2Icon, DownloadIcon, MessageSquarePlusIcon, PencilIcon, Rece
 import { toast } from 'sonner';
 
 import CrmShell from '@/components/crm-shell';
+import { ShareLinkButton } from '@/components/share/ShareLinkButton';
 import CollectionTab from '@/components/invoices/CollectionTab';
 import EditPaymentEntryModal from '@/components/invoices/EditPaymentEntryModal';
 import ManualPaymentModal, { type ManualPaymentType } from '@/components/invoices/ManualPaymentModal';
@@ -680,6 +681,7 @@ export default function InvoiceDetailPage() {
                 <DownloadIcon className="size-3.5" />
                 {t.download}
               </Button>
+              <ShareLinkButton resourceType="invoice" resourceId={invoice._id} name={displayInvoiceNumber} className="h-10 w-full justify-start sm:h-9 sm:w-auto sm:justify-center" />
               <Button
                 type="button"
                 variant="destructive"
