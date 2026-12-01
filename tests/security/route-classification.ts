@@ -189,6 +189,7 @@ export const ROUTE_CLASSIFICATION: Record<string, RouteClass> = {
   "/api/custom-fields/reorder": "company",
   // M02/B5–B7: company settings and workflows
   "/api/settings/numbering": "company",
+  "/api/settings/company-defaults": "company",
   "/api/reminders/settings": "company",
   "/api/reminders/settings/reset": "company",
   "/api/settings/role-matrix": "company",

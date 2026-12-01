@@ -225,3 +225,142 @@ export async function updateNumbering(params: {
 
   return { success: true, data: await getNumberingOverview(companyId) };
 }
+
+// ---------------------------------------------------------------------------------------------------
+// M02/B6: company defaults, document texts, email templates.
+
+export type CompanySettingsView = Pick<CompanySettingsDocument, "defaults" | "documentTexts" | "emailTemplates">;
+
+function toView(settings: CompanySettingsDocument): CompanySettingsView {
+  const text = (value?: { en?: string | null; fr?: string | null } | null) => ({ en: value?.en ?? null, fr: value?.fr ?? null });
+  const template = (value?: { subject?: { en?: string | null; fr?: string | null }; body?: { en?: string | null; fr?: string | null } } | null) => ({
+    subject: text(value?.subject),
+    body: text(value?.body),
+  });
+  const defaults = settings.defaults ?? ({} as CompanySettingsDocument["defaults"]);
+  const texts = settings.documentTexts ?? ({} as CompanySettingsDocument["documentTexts"]);
+  return {
+    defaults: {
+      paymentTermsDays: defaults.paymentTermsDays ?? 30,
+      paymentTermsText: text(defaults.paymentTermsText),
+      quoteValidityDays: defaults.quoteValidityDays ?? 30,
+      defaultVatRate: defaults.defaultVatRate ?? 17,
+      allowedVatRates: defaults.allowedVatRates?.length ? [...defaults.allowedVatRates] : [0, 3, 8, 14, 17],
+      currency: defaults.currency ?? "EUR",
+    },
+    documentTexts: {
+      quoteIntro: text(texts.quoteIntro),
+      quoteFooter: text(texts.quoteFooter),
+      invoiceFooter: text(texts.invoiceFooter),
+      legalMentions: text(texts.legalMentions),
+      termsAndConditions: text(texts.termsAndConditions),
+    },
+    emailTemplates: {
+      quoteSend: template(settings.emailTemplates?.quoteSend),
+      invoiceSend: template(settings.emailTemplates?.invoiceSend),
+    },
+  };
+}
+
+/** Defaults, document texts and email templates of the company (created with defaults if missing). */
+export async function getCompanySettingsView(companyId: IdLike): Promise<CompanySettingsView> {
+  return toView(await getCompanySettings(companyId));
+}
+
+/** Flattens nested input into dotted $set paths (undefined leaves are skipped: partial update). */
+function flatten(prefix: string, value: unknown, out: Record<string, unknown>) {
+  if (value === undefined) return;
+  if (value !== null && typeof value === "object" && !Array.isArray(value)) {
+    for (const [child, childValue] of Object.entries(value as Record<string, unknown>)) {
+      flatten(`${prefix}.${child}`, childValue, out);
+    }
+    return;
+  }
+  out[prefix] = value;
+}
+
+function readPath(source: unknown, path: string): unknown {
+  return path.split(".").reduce<unknown>((current, segment) => (current == null ? undefined : (current as Record<string, unknown>)[segment]), source);
+}
+
+type SectionsInput = {
+  defaults?: Partial<Omit<CompanySettingsView["defaults"], "currency" | "paymentTermsText">> & {
+    paymentTermsText?: { en?: string | null; fr?: string | null };
+  };
+  documentTexts?: Partial<Record<keyof CompanySettingsView["documentTexts"], { en?: string | null; fr?: string | null }>>;
+  emailTemplates?: Partial<
+    Record<keyof CompanySettingsView["emailTemplates"], { subject?: { en?: string | null; fr?: string | null }; body?: { en?: string | null; fr?: string | null } }>
+  >;
+};
+
+/**
+ * Partial update of defaults / document texts / email templates (validated by
+ * validators/company-settings.schema.ts). The default VAT rate must be one of the allowed rates (the
+ * stored ones when the request doesn't change them) → 400 companySettings.defaultVatNotAllowed.
+ * Every changed field is audited (old → new).
+ */
+export async function updateCompanySettingsSections(params: {
+  companyId: IdLike;
+  userId: string;
+  payload: SectionsInput;
+  ipAddress?: string | null;
+}): Promise<SettingsResult<CompanySettingsView>> {
+  const companyId = oid(params.companyId);
+  const settings = await getCompanySettings(companyId);
+  const current = toView(settings);
+
+  const nextAllowed = params.payload.defaults?.allowedVatRates ?? current.defaults.allowedVatRates;
+  const nextDefaultVat = params.payload.defaults?.defaultVatRate ?? current.defaults.defaultVatRate;
+  if (!nextAllowed.includes(nextDefaultVat)) {
+    return {
+      success: false,
+      status: 400,
+      message: createI18nKey("companySettings.defaultVatNotAllowed"),
+      field: "defaults.defaultVatRate",
+    };
+  }
+
+  const $set: Record<string, unknown> = {};
+  flatten("defaults", params.payload.defaults, $set);
+  flatten("documentTexts", params.payload.documentTexts, $set);
+  flatten("emailTemplates", params.payload.emailTemplates, $set);
+
+  const previous: Record<string, unknown> = {};
+  const next: Record<string, unknown> = {};
+  for (const [path, value] of Object.entries($set)) {
+    const before = readPath(current, path) ?? null;
+    if (JSON.stringify(before) === JSON.stringify(value ?? null)) {
+      delete $set[path];
+      continue;
+    }
+    previous[path] = before;
+    next[path] = value ?? null;
+  }
+
+  if (Object.keys($set).length > 0) {
+    await CompanySettings.updateOne({ _id: settings._id, companyId }, { $set: { ...$set, updatedBy: oid(params.userId) } }, { runValidators: true });
+    await recordEntityFieldDiff({
+      entityType: "companySettings",
+      entityId: String(settings._id),
+      companyId: String(companyId),
+      performedBy: params.userId,
+      previous,
+      next,
+      ipAddress: params.ipAddress ?? null,
+    });
+  }
+
+  return { success: true, data: await getCompanySettingsView(companyId) };
+}
+
+export function updateCompanyDefaults(params: { companyId: IdLike; userId: string; defaults: SectionsInput["defaults"]; ipAddress?: string | null }) {
+  return updateCompanySettingsSections({ ...params, payload: { defaults: params.defaults } });
+}
+
+export function updateDocumentTexts(params: { companyId: IdLike; userId: string; documentTexts: SectionsInput["documentTexts"]; ipAddress?: string | null }) {
+  return updateCompanySettingsSections({ ...params, payload: { documentTexts: params.documentTexts } });
+}
+
+export function updateEmailTemplates(params: { companyId: IdLike; userId: string; emailTemplates: SectionsInput["emailTemplates"]; ipAddress?: string | null }) {
+  return updateCompanySettingsSections({ ...params, payload: { emailTemplates: params.emailTemplates } });
+}

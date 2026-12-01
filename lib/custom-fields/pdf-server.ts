@@ -1,7 +1,9 @@
 /**
  * M02/B4: server-side PDF extras for quote / invoice templates: custom field rows (showOnPdf),
- * and (from B6) the company's document texts. Never throws: a PDF must still render if this fails.
+ * and (B6) the company's document texts. Never throws: a PDF must still render if this fails.
  */
+import { documentTextExtras } from "@/lib/company-settings/server";
+
 import type { CustomFieldEntity } from "./constants";
 import type { PdfCustomFieldRow } from "./pdf";
 import { buildCustomFieldPdfRows } from "./pdf";
@@ -11,6 +13,7 @@ export type PdfExtras = {
   customFieldRows?: PdfCustomFieldRow[];
   legalMentions?: string | null;
   footerText?: string | null;
+  introText?: string | null;
 };
 
 export async function buildPdfExtras(params: {
@@ -21,12 +24,19 @@ export async function buildPdfExtras(params: {
 }): Promise<PdfExtras> {
   const companyId = params.companyId ? String(params.companyId) : "";
   if (!/^[a-f0-9]{24}$/i.test(companyId)) return {};
+  let extras: PdfExtras = {};
   try {
     const definitions = await loadAllDefinitions(companyId, params.entity);
     const customFieldRows = buildCustomFieldPdfRows(definitions, params.customFields ?? null, params.locale);
-    return customFieldRows.length > 0 ? { customFieldRows } : {};
+    if (customFieldRows.length > 0) extras = { customFieldRows };
   } catch (error) {
-    console.error("[buildPdfExtras]", error);
-    return {};
+    console.error("[buildPdfExtras] custom fields", error);
   }
+  try {
+    // M02/B6: company document texts in the document locale (legal mentions + terms, footer, intro).
+    extras = { ...extras, ...(await documentTextExtras({ companyId, entity: params.entity, locale: params.locale })) };
+  } catch (error) {
+    console.error("[buildPdfExtras] document texts", error);
+  }
+  return extras;
 }

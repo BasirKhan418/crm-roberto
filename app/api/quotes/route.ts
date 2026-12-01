@@ -4,6 +4,8 @@ import { createActivityLog } from '@/db/repository/activity';
 import { createQuote, listQuotes, type QuoteStatus } from '@/db/repository/quote';
 import { authorizeCompanyRoute } from '@/lib/company-route-access';
 import { numberingConflictResponse } from '@/lib/numbering/http';
+import { newQuoteDefaults } from '@/lib/company-settings/server';
+import { resolveLocaleFromRequest } from '@/lib/i18n/locale';
 import { buildValidationError } from '@/utils/api/validation';
 import { createQuoteSchema } from '@/validators/quote.schema';
 import { customFieldListConditions, customFieldsForCreate, withCustomFields } from '@/lib/custom-fields/route-helpers';
@@ -82,7 +84,16 @@ export async function POST(request: NextRequest) {
     const cf = await customFieldsForCreate({ companyId: auth.companyId, entity: 'quote', input: parsed.data.customFields });
     if (!cf.ok) return cf.response;
 
-    const result = await createQuote(auth.user.id, withCustomFields(parsed.data, cf.value), auth.tenant, auth.companyId);
+    // M02/B6: company defaults for values the client did not send (payment terms in the request locale).
+    const quoteDefaults = await newQuoteDefaults({
+      companyId: auth.companyId,
+      locale: resolveLocaleFromRequest(request, { rawLocale: typeof body?.locale === 'string' ? body.locale : null }),
+      paymentTerms: parsed.data.paymentTerms,
+      validityDays: parsed.data.validityDays,
+    });
+    const payload = { ...parsed.data, ...quoteDefaults };
+
+    const result = await createQuote(auth.user.id, withCustomFields(payload, cf.value), auth.tenant, auth.companyId);
     if (result.kind === 'client-not-found') {
       return NextResponse.json({ success: false, message: 'Client not found' }, { status: 404 });
     }

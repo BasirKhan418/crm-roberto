@@ -11,6 +11,7 @@ import { createActivityLog } from '@/db/repository/activity';
 import { ensureInvoiceIndexes } from '@/db/repository/ensureInvoiceIndexes';
 import { authorizeCompanyRoute } from '@/lib/company-route-access';
 import { numberingConflictResponse } from '@/lib/numbering/http';
+import { defaultInvoiceDueDate } from '@/lib/company-settings/server';
 import { getStartOfTomorrow, isInvoiceDueOnOrBeforeToday } from '@/lib/invoices/overdue';
 import { createInvoiceWithUniqueNumber as createInvoiceWithCompanyUniqueNumber } from '@/lib/invoice-number';
 import { normalizeInvoiceNumberSearchTerm } from '@/lib/i18n/messages';
@@ -47,7 +48,8 @@ const toNumber = (value: unknown) => {
 };
 
 const baseInvoiceSchema = z.object({
-  dueDate: z.preprocess(emptyToUndefined, z.coerce.date()),
+  // M02/B6: optional; defaults to the invoice date + the company's paymentTermsDays.
+  dueDate: z.preprocess(emptyToUndefined, z.coerce.date().optional()),
   subject: z.preprocess(emptyToNull, z.string().trim().max(200).nullable().optional()),
   notes: z.preprocess(emptyToNull, z.string().trim().max(2000).nullable().optional()),
   // M02/B3: validated against the company's definitions before storing.
@@ -446,14 +448,16 @@ export async function POST(request: NextRequest) {
       if (!convertedCustomFields.ok) return convertedCustomFields.response;
 
       const currentYear = new Date().getFullYear();
+      const convertedDate = new Date();
+      const convertedDueDate = parsed.data.dueDate ?? (await defaultInvoiceDueDate({ companyId: auth.companyId, date: convertedDate }));
       const invoice = await createInvoiceWithUniqueNumber(auth.tenant, currentYear, (invoiceNumber) => ({
             userId,
             companyId: sessionCompanyId,
             invoiceNumber,
             quoteId: quote._id,
             quoteNumber: quote.quoteNumber,
-            date: new Date(),
-            dueDate: parsed.data.dueDate ?? null,
+            date: convertedDate,
+            dueDate: convertedDueDate,
           subject: parsed.data.subject ?? quote.subject ?? null,
             status: 'unpaid',
             clientId: quote.clientId,
@@ -584,12 +588,14 @@ export async function POST(request: NextRequest) {
 
     const totals = computeQuoteTotalsFromComputedLines(computedLineItems);
     const currentYear = new Date().getFullYear();
+    const standaloneDate = parsed.data.date ?? new Date();
+    const standaloneDueDate = parsed.data.dueDate ?? (await defaultInvoiceDueDate({ companyId: auth.companyId, date: standaloneDate }));
     const invoice = await createInvoiceWithUniqueNumber(auth.tenant, currentYear, (invoiceNumber) => ({
           userId,
           companyId: sessionCompanyId,
           invoiceNumber,
-          date: parsed.data.date ?? new Date(),
-          dueDate: parsed.data.dueDate ?? null,
+          date: standaloneDate,
+          dueDate: standaloneDueDate,
           subject: parsed.data.subject ?? null,
           status: 'unpaid',
           clientId: client._id,

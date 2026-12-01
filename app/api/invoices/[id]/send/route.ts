@@ -18,6 +18,8 @@ import { buildInvoicePayUrl, generatePaymentToken, generateTokenExpiry, isTokenE
 import { authorizeCompanyRoute } from '@/lib/company-route-access';
 import { scopedFilter } from '@/lib/tenant';
 import { buildPdfExtras } from '@/lib/custom-fields/pdf-server';
+import { resolveSendMessage } from '@/lib/company-settings/server';
+import { formatInvoiceDisplayNumber } from '@/lib/i18n/messages';
 
 export const runtime = 'nodejs';
 
@@ -251,6 +253,25 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
       pdfBuffer = await renderToBuffer(createPdfDocument(''));
     }
 
+    // M02/B6: company email template (used when the subject / message is empty; link always kept).
+    const sendMessage = await resolveSendMessage({
+      companyId: auth.companyId,
+      kind: 'invoiceSend',
+      locale,
+      subject: customSubject,
+      message: customMessageBody,
+      values: {
+        clientName: invoice.clientSnapshot?.fullName ?? '',
+        documentNumber: formatInvoiceDisplayNumber(locale, invoice.invoiceNumber),
+        amount,
+        dueDate: invoice.dueDate
+          ? new Intl.DateTimeFormat(locale === 'fr' ? 'fr-FR' : 'en-GB').format(new Date(invoice.dueDate))
+          : '',
+        companyName,
+        link: sendMode === 'online' ? paymentUrl ?? '' : '',
+      },
+    });
+
     await sendInvoice({
       to: recipientEmail,
       clientName: invoice.clientSnapshot?.fullName ?? 'Client',
@@ -261,8 +282,8 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
       pdfBuffer,
       locale,
       includeOnlinePayment: sendMode === 'online',
-      subject: customSubject,
-      messageBody: customMessageBody,
+      subject: sendMessage.subject,
+      messageBody: sendMessage.messageBody,
     });
 
     await Invoice.updateOne(

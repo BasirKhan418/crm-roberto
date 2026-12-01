@@ -8,6 +8,7 @@ import { getCompanyProfileByUserId } from '@/db/repository/cprofile';
 import { getQuoteById, updateQuoteStatusById } from '@/db/repository/quote';
 import { createActivityLog } from '@/db/repository/activity';
 import { authorizeCompanyRoute } from '@/lib/company-route-access';
+import { resolveSendMessage } from '@/lib/company-settings/server';
 import { scopedFilter } from '@/lib/tenant';
 import { sendQuoteEmail } from '@/lib/email';
 import { extractClientSnapshot } from '@/lib/address';
@@ -200,6 +201,26 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
       return NextResponse.json({ success: false, message: 'Quote not found' }, { status: 404 });
     }
 
+    // M02/B6: company email template (used when the subject / message is empty; link always kept).
+    const validUntil = new Date(new Date(quote.date).getTime() + (quote.validityDays ?? 30) * 24 * 60 * 60 * 1000);
+    const sendMessage = await resolveSendMessage({
+      companyId: auth.companyId,
+      kind: 'quoteSend',
+      locale,
+      subject,
+      message,
+      values: {
+        clientName: quote.clientSnapshot.fullName,
+        documentNumber: quote.quoteNumber,
+        amount: new Intl.NumberFormat(locale === 'fr' ? 'fr-FR' : 'en-US', { style: 'currency', currency: 'EUR' }).format(
+          derivedTotals.totalIncludingTax / 100
+        ),
+        dueDate: new Intl.DateTimeFormat(locale === 'fr' ? 'fr-FR' : 'en-GB').format(validUntil),
+        companyName: baseCompanyData?.companyName || baseCompanyData?.ownerName || '',
+        link: signUrl,
+      },
+    });
+
     await sendQuoteEmail({
       to: recipientEmail,
       clientName: quote.clientSnapshot.fullName,
@@ -208,8 +229,8 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
       totalIncludingTax: derivedTotals.totalIncludingTax,
       validityDays: quote.validityDays ?? 30,
       signUrl,
-      subject,
-      messageBody: message,
+      subject: sendMessage.subject,
+      messageBody: sendMessage.messageBody,
       locale,
       companyName: baseCompanyData?.companyName || baseCompanyData?.ownerName || 'CRM',
       company: {

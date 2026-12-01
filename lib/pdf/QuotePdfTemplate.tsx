@@ -56,6 +56,8 @@ interface QuoteData {
   legalMentions?: string | null;
   /** M02/B4+B6: company footer text, printed only when provided. */
   footerText?: string | null;
+  /** M02/B6: company quote introduction text, printed above the lines only when provided. */
+  introText?: string | null;
   quoteNumber: string;
   date: string | Date;
   status: QuoteStatus;
@@ -790,6 +792,13 @@ export function QuotePdfTemplate({ quote, company, locale = 'en' }: QuotePdfTemp
                 <Text style={styles.infoValue}>{row.value}</Text>
               </View>
             ))}
+          </View>
+        ) : null}
+
+        {/* M02/B6: company quote introduction (omitted when empty: layout unchanged). */}
+        {quote.introText ? (
+          <View style={styles.sectionCompact} wrap={false}>
+            <Text style={styles.notesText}>{quote.introText}</Text>
           </View>
         ) : null}
 
