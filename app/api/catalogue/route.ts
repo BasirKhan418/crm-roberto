@@ -7,7 +7,7 @@ import { parseListQuery } from '@/utils/api/query';
 import { buildValidationError } from '@/utils/api/validation';
 import { createCatalogueItemSchema } from '@/validators/catalogue.schema';
 import { customFieldListConditions, customFieldsForCreate, withCustomFields } from '@/lib/custom-fields/route-helpers';
-import { canViewCatalogueCost, presentCatalogueItem } from '@/lib/financials/catalogue';
+import { canViewCatalogueCost, presentCatalogueItem, withoutHiddenCatalogueCost } from '@/lib/financials/catalogue';
 
 export async function GET(request: NextRequest) {
   try {
@@ -75,7 +75,9 @@ export async function POST(request: NextRequest) {
     const cf = await customFieldsForCreate({ companyId: auth.companyId, entity: 'catalogue', input: parsed.data.customFields });
     if (!cf.ok) return cf.response;
 
-    const created = await createCatalogueItem(auth.user.id, withCustomFields(parsed.data, cf.value), auth.companyId);
+    const canViewCost = await canViewCatalogueCost(auth);
+    const input = withoutHiddenCatalogueCost(parsed.data, canViewCost);
+    const created = await createCatalogueItem(auth.user.id, withCustomFields(input, cf.value), auth.companyId);
 
     await createActivityLog(auth.user.id, {
       action: 'product_created',
@@ -85,7 +87,7 @@ export async function POST(request: NextRequest) {
     });
 
     return NextResponse.json(
-      { success: true, message: 'Catalogue item created successfully', data: presentCatalogueItem(created, await canViewCatalogueCost(auth)) },
+      { success: true, message: 'Catalogue item created successfully', data: presentCatalogueItem(created, canViewCost) },
       { status: 201 }
     );
   } catch (error) {

@@ -16,6 +16,17 @@ export async function canViewCatalogueCost(auth: Granted): Promise<boolean> {
   return canViewProjectFinancials(auth);
 }
 
+/**
+ * M03-D66: write gate. A caller who may not see the cost price may not set it either: the key is dropped from a
+ * create/update input (the stored value stays unchanged on update, null on create), like the project budget amount.
+ */
+export function withoutHiddenCatalogueCost<T extends object>(input: T, canViewCost: boolean): T {
+  if (canViewCost || !("costPriceExcludingTax" in input)) return input;
+  const rest = { ...(input as Record<string, unknown>) };
+  delete rest.costPriceExcludingTax;
+  return rest as T;
+}
+
 /** Margin % on the sale price excl. VAT, null unless both prices exist and the sale price is > 0. */
 export function catalogueMarginPct(priceExcludingTax: unknown, costPriceExcludingTax: unknown): number | null {
   if (typeof priceExcludingTax !== "number" || typeof costPriceExcludingTax !== "number") return null;
