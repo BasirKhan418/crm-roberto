@@ -282,6 +282,12 @@ const InvoiceSchema = new mongoose.Schema(
       default: null,
       min: 1,
     },
+    // M02/B5: numbering pattern that produced invoiceNumber (CompanySettings). Set only by the
+    // allocator (lib/invoice-number.ts); such numbers are stored as rendered and never re-parsed.
+    invoiceNumberPattern: {
+      type: String,
+      default: null,
+    },
     quoteId: {
       type: mongoose.Schema.Types.ObjectId,
       ref: "Quote",
@@ -462,8 +468,17 @@ InvoiceSchema.plugin(companyIdFromOwnerPlugin, { ownerField: "userId" });
 InvoiceSchema.index({ companyId: 1, workflowStep: 1, updatedAt: -1 });
 
 InvoiceSchema.pre("validate", function computeDepositAmount() {
-  const parsedInvoiceNumber = parseInvoiceNumber(this.invoiceNumber);
-  if (!parsedInvoiceNumber) {
+  const parsedInvoiceNumber = this.invoiceNumberPattern ? null : parseInvoiceNumber(this.invoiceNumber);
+  if (this.invoiceNumberPattern) {
+    // M02/B5: number rendered from the company pattern; keep it exactly as allocated.
+    if (
+      !this.invoiceNumber ||
+      typeof this.invoiceNumberYear !== 'number' ||
+      typeof this.invoiceNumberSequence !== 'number'
+    ) {
+      this.invalidate('invoiceNumber', 'Invoice number, year and sequence are required');
+    }
+  } else if (!parsedInvoiceNumber) {
     this.invalidate('invoiceNumber', 'Invoice number must follow FAC-YYYY-### format');
   } else {
     this.invoiceNumber = formatCanonicalInvoiceNumber(parsedInvoiceNumber.year, parsedInvoiceNumber.sequence);
@@ -557,6 +572,7 @@ if (
   (!existingInvoiceModel.schema.path("ownerHasUnread") ||
     !existingInvoiceModel.schema.path('invoiceNumberYear') ||
     !existingInvoiceModel.schema.path('invoiceNumberSequence') ||
+    !existingInvoiceModel.schema.path('invoiceNumberPattern') ||
     !existingInvoiceModel.schema.path('legalRecoveryCourtLocation') ||
     existingInvoiceModel.__ownerUnreadVersion !== INVOICE_MODEL_VERSION)
 ) {

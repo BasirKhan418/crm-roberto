@@ -3,6 +3,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { createActivityLog } from '@/db/repository/activity';
 import { createQuote, listQuotes, type QuoteStatus } from '@/db/repository/quote';
 import { authorizeCompanyRoute } from '@/lib/company-route-access';
+import { numberingConflictResponse } from '@/lib/numbering/http';
 import { buildValidationError } from '@/utils/api/validation';
 import { createQuoteSchema } from '@/validators/quote.schema';
 import { customFieldListConditions, customFieldsForCreate, withCustomFields } from '@/lib/custom-fields/route-helpers';
@@ -95,6 +96,8 @@ export async function POST(request: NextRequest) {
 
     return NextResponse.json({ success: true, data: result.quote }, { status: 201 });
   } catch (error) {
+    const conflict = numberingConflictResponse(error);
+    if (conflict) return conflict;
     return NextResponse.json({ success: false, message: `Error creating quote: ${String(error)}` }, { status: 500 });
   }
 }

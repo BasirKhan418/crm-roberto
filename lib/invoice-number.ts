@@ -2,8 +2,10 @@ import type mongoose from 'mongoose';
 
 import Invoice from '@/db/models/Invoice';
 import { resolveRecordCompanyId } from '@/db/repository/company-owner';
-import { ensureSequenceAtLeast, nextSequence, peekSequence } from '@/db/repository/counter';
+import { getNumberingConfig, previewNextNumber } from '@/db/repository/company-settings';
+import { ensureSequenceAtLeast, nextSequence } from '@/db/repository/counter';
 import { loadTenantScope } from '@/lib/company-scope';
+import { counterKey, renderNumber } from '@/lib/numbering/pattern';
 import { scopedFilter, TenantContextError } from '@/lib/tenant';
 
 type IdLike = string | mongoose.Types.ObjectId;
@@ -54,18 +56,32 @@ export function parseInvoiceNumber(input: string | null | undefined): ParsedInvo
   };
 }
 
-/** Counter key of the per-company invoice sequence for a year (db/repository/counter.ts). */
+/** Counter key of the per-company invoice sequence for a year (default "yearly" policy). */
 export function invoiceCounterKey(year: number): string {
   return `invoice:${year}`;
 }
 
 /**
- * Preview of the next invoice number of the company for `year` (peekSequence + 1).
- * Never consumes a number: two previews return the same value.
+ * M02/B5: raised when a number could not be allocated after the retries (routes answer 409).
+ */
+export class NumberingConflictError extends Error {
+  readonly code = 'numbering.conflict';
+  constructor(docType: 'quote' | 'invoice') {
+    super(`Could not allocate a unique ${docType} number`);
+    this.name = 'NumberingConflictError';
+  }
+}
+
+export function isNumberingConflictError(error: unknown): error is NumberingConflictError {
+  return error instanceof NumberingConflictError || (error as { name?: unknown })?.name === 'NumberingConflictError';
+}
+
+/**
+ * Preview of the next invoice number of the company for `year` (peekSequence + 1), rendered with the
+ * company's numbering pattern (M02/B5). Never consumes a number: two previews return the same value.
  */
 export async function previewNextInvoiceNumber(companyId: IdLike, year: number): Promise<string> {
-  const current = await peekSequence({ companyId, key: invoiceCounterKey(year) });
-  return formatCanonicalInvoiceNumber(year, current + 1);
+  return previewNextNumber(companyId, 'invoice', year);
 }
 
 /** Highest invoice sequence already used by the company in `year` (self-heal only, see below). */
@@ -82,17 +98,21 @@ async function getMaxExistingInvoiceSequence(companyId: mongoose.Types.ObjectId,
 }
 
 /**
- * Creates an invoice with the next number of its company (FAC-YYYY-NNN), unique and continuous
- * per company (legal requirement). The number comes from the atomic Counter `invoice:<year>`
- * (nextSequence), so concurrent creations by any member never share or skip a number.
+ * Creates an invoice with the next number of its company, unique and continuous per company (legal
+ * requirement). M02/B5: the number is rendered with the company's numbering pattern
+ * (CompanySettings, default FAC-{YYYY}-{SEQ:3} = the legacy FAC-YYYY-NNN) from the atomic Counter
+ * (key from lib/numbering/pattern.ts counterKey: "invoice:<year>" or "invoice:all", never the pattern
+ * text), so concurrent creations by any member never share or skip a number and a format change
+ * continues the sequence. invoiceNumberYear / invoiceNumberSequence are stored as before (numbering
+ * year, counter value) and invoiceNumberPattern records the pattern used (the number is never re-parsed).
  *
- * The company comes from `companyId` (session or parent record) or, when absent, from the
- * creating user (`userId`). The payload's companyId is always set to that company.
+ * The company comes from `companyId` (session or parent record) or, when absent, from the creating
+ * user (`userId`). The payload's companyId is always set to that company.
  *
- * Self-heal: if the insert hits a duplicate number (a database whose counter was never seeded by
- * the backfill migration, e.g. invoices created before M01), the counter is raised to the highest
- * sequence already used by the company that year (ensureSequenceAtLeast) and the allocation is
- * retried. The failed number was already taken, so no gap is created.
+ * Self-heal (yearly policy): if the insert hits a duplicate number (a database whose counter was never
+ * seeded, e.g. invoices created before M01), the counter is raised to the highest sequence already used
+ * by the company that year (ensureSequenceAtLeast) and the allocation is retried. The failed number was
+ * already taken, so no gap is created. After the retries: NumberingConflictError (409).
  */
 export async function createInvoiceWithUniqueNumber(params: {
   companyId?: IdLike | null;
@@ -106,26 +126,41 @@ export async function createInvoiceWithUniqueNumber(params: {
     throw new TenantContextError('Company context missing for invoice numbering');
   }
 
-  const key = invoiceCounterKey(params.year);
+  const config = await getNumberingConfig(companyId, 'invoice');
+  const key = counterKey('invoice', config.pattern, config.resetPolicy, params.year);
+  const now = new Date();
+  const renderDate = now.getFullYear() === params.year ? now : new Date(params.year, 0, 1);
   const maxAttempts = 3;
 
   for (let attempt = 0; attempt < maxAttempts; attempt += 1) {
     const sequence = await nextSequence({ companyId, key });
-    const invoiceNumber = formatCanonicalInvoiceNumber(params.year, sequence);
-    const payload = { ...params.payloadFactory(invoiceNumber), companyId };
+    const invoiceNumber = renderNumber(config.pattern, { date: renderDate, seq: sequence, year: params.year });
+    const payload = {
+      ...params.payloadFactory(invoiceNumber),
+      companyId,
+      invoiceNumber,
+      invoiceNumberYear: params.year,
+      invoiceNumberSequence: sequence,
+      invoiceNumberPattern: config.pattern,
+    };
 
     try {
       return await Invoice.create(payload);
     } catch (creationError) {
-      if (!isInvoiceNumberDuplicateError(creationError) || attempt === maxAttempts - 1) {
+      if (!isInvoiceNumberDuplicateError(creationError)) {
         throw creationError;
       }
-      const maxExisting = await getMaxExistingInvoiceSequence(companyId, params.year);
-      await ensureSequenceAtLeast({ companyId, key, value: maxExisting });
+      if (attempt === maxAttempts - 1) {
+        throw new NumberingConflictError('invoice');
+      }
+      if (config.resetPolicy === 'yearly') {
+        const maxExisting = await getMaxExistingInvoiceSequence(companyId, params.year);
+        await ensureSequenceAtLeast({ companyId, key, value: maxExisting });
+      }
     }
   }
 
-  throw new Error('Could not generate a unique invoice number');
+  throw new NumberingConflictError('invoice');
 }
 
 type DuplicateKeyErrorLike = {

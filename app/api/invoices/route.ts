@@ -10,6 +10,7 @@ import Quote from '@/db/models/Quote';
 import { createActivityLog } from '@/db/repository/activity';
 import { ensureInvoiceIndexes } from '@/db/repository/ensureInvoiceIndexes';
 import { authorizeCompanyRoute } from '@/lib/company-route-access';
+import { numberingConflictResponse } from '@/lib/numbering/http';
 import { getStartOfTomorrow, isInvoiceDueOnOrBeforeToday } from '@/lib/invoices/overdue';
 import { createInvoiceWithUniqueNumber as createInvoiceWithCompanyUniqueNumber } from '@/lib/invoice-number';
 import { normalizeInvoiceNumberSearchTerm } from '@/lib/i18n/messages';
@@ -631,6 +632,8 @@ export async function POST(request: NextRequest) {
       { status: 201 }
     );
   } catch (error) {
+    const conflict = numberingConflictResponse(error);
+    if (conflict) return conflict;
     return NextResponse.json({ message: `Error creating invoice: ${String(error)}` }, { status: 500 });
   }
 }

@@ -3,6 +3,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { createActivityLog } from '@/db/repository/activity';
 import { duplicateQuoteById } from '@/db/repository/quote';
 import { authorizeCompanyRoute } from '@/lib/company-route-access';
+import { numberingConflictResponse } from '@/lib/numbering/http';
 
 interface RouteParams {
   params: Promise<{ id: string }>;
@@ -38,6 +39,8 @@ export async function POST(_request: NextRequest, { params }: RouteParams) {
 
     return NextResponse.json({ success: true, data: result.quote }, { status: 201 });
   } catch (error) {
+    const conflict = numberingConflictResponse(error);
+    if (conflict) return conflict;
     return NextResponse.json({ success: false, message: `Error duplicating quote: ${String(error)}` }, { status: 500 });
   }
 }

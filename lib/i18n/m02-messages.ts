@@ -40,6 +40,20 @@ export const m02Messages = {
     exports: {
       tooManyRows: 'Too many rows to export. Narrow the filters and try again.',
     },
+    numbering: {
+      patternRequired: 'Enter a numbering format.',
+      patternTooLong: 'The format is too long (max 40 characters).',
+      invalidToken: 'Unknown token. Use {YYYY}, {YY}, {MM} or {SEQ:n}.',
+      invalidCharacter: 'Only letters, digits, spaces and - _ / . are allowed.',
+      sequenceMissing: 'The format must contain one sequence token {SEQ:n}.',
+      sequenceDuplicate: 'The format can contain only one sequence token {SEQ:n}.',
+      sequenceWidth: 'The sequence width must be between 1 and 8, e.g. {SEQ:3}.',
+      yearRequired: 'A format that restarts every year must contain {YYYY} or {YY}.',
+      invalidResetPolicy: 'Choose when the sequence restarts.',
+      resetPolicyLocked: 'Documents were already numbered this year: the restart rule can only change before the first document of a year.',
+      conflict: 'A unique number could not be allocated. Please try again.',
+      nothingToUpdate: 'Nothing to update.',
+    },
   },
   fr: {
     customFields: {
@@ -78,6 +92,20 @@ export const m02Messages = {
     },
     exports: {
       tooManyRows: 'Trop de lignes à exporter. Affinez les filtres et réessayez.',
+    },
+    numbering: {
+      patternRequired: 'Saisissez un format de numérotation.',
+      patternTooLong: 'Le format est trop long (40 caractères maximum).',
+      invalidToken: 'Élément inconnu. Utilisez {YYYY}, {YY}, {MM} ou {SEQ:n}.',
+      invalidCharacter: 'Seuls les lettres, chiffres, espaces et - _ / . sont autorisés.',
+      sequenceMissing: 'Le format doit contenir un compteur {SEQ:n}.',
+      sequenceDuplicate: 'Le format ne peut contenir qu’un seul compteur {SEQ:n}.',
+      sequenceWidth: 'La largeur du compteur doit être comprise entre 1 et 8, par ex. {SEQ:3}.',
+      yearRequired: 'Un format qui repart à zéro chaque année doit contenir {YYYY} ou {YY}.',
+      invalidResetPolicy: 'Choisissez quand le compteur repart à zéro.',
+      resetPolicyLocked: 'Des documents ont déjà été numérotés cette année : la règle de remise à zéro ne peut changer qu’avant le premier document d’une année.',
+      conflict: 'Impossible d’attribuer un numéro unique. Veuillez réessayer.',
+      nothingToUpdate: 'Rien à mettre à jour.',
     },
   },
 } as const;

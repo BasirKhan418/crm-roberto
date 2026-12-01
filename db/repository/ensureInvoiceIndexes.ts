@@ -23,7 +23,9 @@ function sortRowsByCreatedAtThenId(a: InvoiceNumberRow, b: InvoiceNumberRow): nu
 }
 
 async function normalizeExistingInvoiceNumbers(): Promise<void> {
-  const rows = await Invoice.find({})
+  // M02/B5: invoices numbered from a company pattern (invoiceNumberPattern set) are never rewritten:
+  // issued numbers are immutable and a custom format may look like the legacy one.
+  const rows = await Invoice.find({ invoiceNumberPattern: null })
     .select('_id userId invoiceNumber invoiceNumberYear invoiceNumberSequence createdAt')
     .lean<InvoiceNumberRow[]>();
 

@@ -3,7 +3,10 @@ import Client from '@/db/models/Client';
 import Quote from '@/db/models/Quote';
 import QuoteSequence from '../models/QuoteSequence';
 import { resolveCompanyMemberUserIds, resolveCompanyOwnerUserId, resolveRecordCompanyId } from '@/db/repository/company-owner';
-import { ensureSequenceAtLeast, nextSequence, peekSequence } from '@/db/repository/counter';
+import { getNumberingConfig, previewNextNumber } from '@/db/repository/company-settings';
+import { ensureSequenceAtLeast, nextSequence } from '@/db/repository/counter';
+import { NumberingConflictError } from '@/lib/invoice-number';
+import { counterKey, renderNumber } from '@/lib/numbering/pattern';
 import { loadTenantScope } from '@/lib/company-scope';
 import { scopedFilter, type TenantScope } from '@/lib/tenant';
 import mongoose from 'mongoose';
@@ -229,12 +232,6 @@ function getQuotePrefix(year: number): string {
   return `${QUOTE_NUMBER_PREFIX}-${year}-`;
 }
 
-function formatQuoteNumber(year: number, counter: number): string {
-  const normalizedCounter = Math.max(1, Math.round(counter));
-  const width = Math.max(3, String(normalizedCounter).length);
-  return `${getQuotePrefix(year)}${String(normalizedCounter).padStart(width, '0')}`;
-}
-
 function isValidObjectId(value: string): boolean {
   return mongoose.Types.ObjectId.isValid(value);
 }
@@ -353,10 +350,6 @@ async function ensureTenantScopedQuoteNumberIndex(): Promise<void> {
   await ensureQuoteNumberIndexPromise;
 }
 
-function quoteCounterKey(year: number): string {
-  return `quote:${year}`;
-}
-
 /**
  * Highest DEV-<year>-NNN sequence already used by the company (records with its companyId, plus
  * legacy records of its members without companyId). Used ONLY by the self-heal below, never to
@@ -408,11 +401,27 @@ async function mirrorLegacyQuoteSequence(companyId: mongoose.Types.ObjectId, use
   }
 }
 
+/** Highest quote sequence of the company in `year` from the stored numbering fields (self-heal only). */
+async function getMaxExistingQuoteSequenceField(companyId: mongoose.Types.ObjectId, year: number): Promise<number> {
+  const scope = await loadTenantScope(companyId);
+  const latest = await Quote.findOne(scopedFilter(scope, 'user', { quoteNumberYear: year, quoteNumberSequence: { $gt: 0 } }))
+    .select('quoteNumberSequence')
+    .sort({ quoteNumberSequence: -1 })
+    .lean<{ quoteNumberSequence?: number | null } | null>();
+  const sequence = latest?.quoteNumberSequence;
+  return typeof sequence === 'number' && Number.isFinite(sequence) ? sequence : 0;
+}
+
 /**
- * Creates a quote with the next per-company number (Counter key `quote:<year>`, atomic $inc).
- * Self-heal: if the insert hits a duplicate number (a database whose counter was never seeded by the
- * backfill migration), the counter is raised once to the company's highest existing sequence with
- * ensureSequenceAtLeast and the insert is retried once. Numbers are never computed as "max + 1".
+ * Creates a quote with the next per-company number. M02/B5: rendered with the company's numbering
+ * pattern (CompanySettings, default DEV-{YYYY}-{SEQ:3} = the legacy DEV-YYYY-NNN); the sequence comes
+ * from the atomic Counter (key "quote:<year>" or "quote:all", never the pattern text), so a format
+ * change continues the sequence. quoteNumberYear / quoteNumberSequence are stored as before and
+ * quoteNumberPattern records the pattern used.
+ * Self-heal (yearly policy): if the insert hits a duplicate number (a database whose counter was never
+ * seeded by the backfill migration), the counter is raised once to the company's highest existing
+ * sequence with ensureSequenceAtLeast and the insert is retried once. Numbers are never computed as
+ * "max + 1". After the retry: NumberingConflictError (409).
  */
 async function createQuoteWithNextNumber(params: {
   companyId: mongoose.Types.ObjectId;
@@ -420,30 +429,44 @@ async function createQuoteWithNextNumber(params: {
   build: (quoteNumber: string) => Record<string, unknown>;
 }) {
   const year = getCurrentQuoteYear();
-  const key = quoteCounterKey(year);
+  const config = await getNumberingConfig(params.companyId, 'quote');
+  const key = counterKey('quote', config.pattern, config.resetPolicy, year);
 
   for (let attempt = 0; attempt < 2; attempt += 1) {
     const sequence = await nextSequence({ companyId: params.companyId, key });
+    const quoteNumber = renderNumber(config.pattern, { date: new Date(), seq: sequence, year });
     try {
-      const created = await Quote.create(params.build(formatQuoteNumber(year, sequence)));
-      await mirrorLegacyQuoteSequence(params.companyId, params.userId, year, sequence);
+      const created = await Quote.create({
+        ...params.build(quoteNumber),
+        quoteNumber,
+        quoteNumberYear: year,
+        quoteNumberSequence: sequence,
+        quoteNumberPattern: config.pattern,
+      });
+      if (config.resetPolicy === 'yearly') {
+        await mirrorLegacyQuoteSequence(params.companyId, params.userId, year, sequence);
+      }
       return created;
     } catch (error) {
-      if (!isDuplicateKeyError(error) || attempt === 1) throw error;
-      const maxExisting = await getMaxExistingQuoteCounter(params.companyId, year);
-      await ensureSequenceAtLeast({ companyId: params.companyId, key, value: maxExisting });
+      if (!isDuplicateKeyError(error)) throw error;
+      if (attempt === 1) throw new NumberingConflictError('quote');
+      if (config.resetPolicy === 'yearly') {
+        const maxExisting = Math.max(
+          await getMaxExistingQuoteCounter(params.companyId, year),
+          await getMaxExistingQuoteSequenceField(params.companyId, year)
+        );
+        await ensureSequenceAtLeast({ companyId: params.companyId, key, value: maxExisting });
+      }
     }
   }
 
-  throw new Error('Could not allocate a unique quote number. Please retry.');
+  throw new NumberingConflictError('quote');
 }
 
 /** Preview of the next quote number for the company (does not consume the counter). */
 export const previewNextQuoteNumber = async (companyId: mongoose.Types.ObjectId | string): Promise<string> => {
   await ConnectDb();
-  const year = getCurrentQuoteYear();
-  const current = await peekSequence({ companyId, key: quoteCounterKey(year) });
-  return formatQuoteNumber(year, current + 1);
+  return previewNextNumber(companyId, 'quote', getCurrentQuoteYear());
 };
 
 export const listQuotes = async (

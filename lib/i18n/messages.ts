@@ -1663,8 +1663,12 @@ export function getInvoiceStatusLabel(locale: TranslationLocale, status: string)
     ?? status;
 }
 
+/** Legacy canonical invoice numbers (FAC|INV-YYYY-N): the only ones whose prefix is localized. */
+const LEGACY_INVOICE_NUMBER = /^(?:FAC|INV)-\d{4}-\d+$/i;
+
 export function formatInvoiceDisplayNumber(locale: TranslationLocale, invoiceNumber: string): string {
-  const parts = splitInvoiceReference(invoiceNumber);
+  // M02/B5: numbers from a custom company pattern are displayed exactly as issued.
+  const parts = LEGACY_INVOICE_NUMBER.test(invoiceNumber.trim()) ? splitInvoiceReference(invoiceNumber) : null;
   if (!parts) {
     return invoiceNumber;
   }

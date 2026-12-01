@@ -187,6 +187,12 @@ const QuoteSchema = new mongoose.Schema(
       default: null,
       min: 1,
     },
+    // M02/B5: numbering pattern that produced quoteNumber (CompanySettings). Set only by the
+    // allocator (db/repository/quote.ts); such numbers are stored as rendered and never re-parsed.
+    quoteNumberPattern: {
+      type: String,
+      default: null,
+    },
 
     date: {
       type: Date,
@@ -428,6 +434,14 @@ QuoteSchema.plugin(companyIdFromOwnerPlugin, { ownerField: "user" });
 QuoteSchema.index({ companyId: 1, workflowStep: 1, updatedAt: -1 });
 
 QuoteSchema.pre('validate', function normalizeQuoteNumber() {
+  if (this.quoteNumberPattern) {
+    // M02/B5: number rendered from the company pattern; keep it exactly as allocated.
+    if (!this.quoteNumber || typeof this.quoteNumberYear !== 'number' || typeof this.quoteNumberSequence !== 'number') {
+      this.invalidate('quoteNumber', 'Quote number, year and sequence are required');
+    }
+    return;
+  }
+
   const parsed = parseQuoteNumber(this.quoteNumber);
   if (!parsed) {
     this.invalidate('quoteNumber', 'Quote number must follow DEV-YYYY-### format');
@@ -523,6 +537,7 @@ if (
     !existingQuoteModel.schema.path("conversationMessages") ||
     !existingQuoteModel.schema.path('quoteNumberYear') ||
     !existingQuoteModel.schema.path('quoteNumberSequence') ||
+    !existingQuoteModel.schema.path('quoteNumberPattern') ||
     !existingQuoteModel.schema.path("ownerHasUnread") ||
     existingQuoteModel.__ownerUnreadVersion !== QUOTE_MODEL_VERSION)
 ) {
