@@ -18,3 +18,4 @@
 | M01 | Handoff part 1 | ✅ | – | B1–B4 done; continue from B5 (HANDOFF-M01-part1.md) | 2026-11-29 |
 | M01 | B5 | ✅ | 1ec2444 | unit 89 passed; int 159 passed (11 files: read-path crm/quotes/invoices/reporting fallback on+off, invoice-numbering 50 concurrent, quote-numbering); security 188 passed; e2e 50 passed / 4 skipped (3 browsers); findById allow-list 33→23; tsc ok; lint ok | 2026-12-01 |
 | M01 | B6 | ✅ | 2ec73cb | unit 89 passed; int 190 passed (12 files; storage-keys 30); security 207 passed (files.spec 18 + new route in auth baseline); e2e 50 passed / 4 skipped (3 browsers); tsc ok; lint ok | 2026-12-01 |
+| M01 | B7 | ✅ | 724b200 | security 490 passed ×2 (tenant-isolation 283: id matrix × 7 Beta roles, lists, foreign refs + controls, mass assignment, suspended Gamma 403); unit 89; int 191 (12 files); e2e 50 passed / 4 skipped (3 browsers); tsc ok; lint ok; leaks fixed: expense foreign refs, acknowledge, ticket 404 | 2026-12-01 |
