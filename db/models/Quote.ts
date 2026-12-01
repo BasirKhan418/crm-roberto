@@ -395,11 +395,37 @@ const QuoteSchema = new mongoose.Schema(
       type: String,
       default: null,
     },
+    // M02 §4.2: per-company custom field values { [key]: value } (validated by lib/custom-fields/server.ts).
+    customFields: {
+      type: mongoose.Schema.Types.Mixed,
+      default: {},
+    },
+    // M02 §4.4: internal workflow step, ADDITIONAL to any status field (never replaces it).
+    workflowStep: {
+      type: String,
+      default: null,
+    },
+    workflowHistory: {
+      type: [
+        {
+          _id: false,
+          from: { type: String, default: null },
+          to: { type: String, required: true },
+          by: { type: mongoose.Schema.Types.ObjectId, ref: "User" },
+          at: { type: Date, default: Date.now },
+          comment: { type: String, default: null, maxlength: 1000 },
+        },
+      ],
+      default: [],
+    },
   },
   { timestamps: true }
 );
 
 QuoteSchema.plugin(companyIdFromOwnerPlugin, { ownerField: "user" });
+
+// M02 §4.4: records per workflow step.
+QuoteSchema.index({ companyId: 1, workflowStep: 1, updatedAt: -1 });
 
 QuoteSchema.pre('validate', function normalizeQuoteNumber() {
   const parsed = parseQuoteNumber(this.quoteNumber);

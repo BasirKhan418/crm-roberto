@@ -110,8 +110,10 @@ export const ROUTE_CLASSIFICATION: Record<string, RouteClass> = {
   "/api/activity/read-all": "company",
   "/api/catalogue": "company",
   "/api/catalogue/[id]": "company",
+  "/api/catalogue/export": "company", // M02/B3 list export
   "/api/clients": "company",
   "/api/clients/[id]": "company",
+  "/api/clients/export": "company", // M02/B3 list export
   "/api/clients/[id]/attachments": "company",
   "/api/clients/[id]/attachments/[attachmentId]": "company",
   "/api/clients/[id]/attachments/[attachmentId]/file": "company",
@@ -143,6 +145,7 @@ export const ROUTE_CLASSIFICATION: Record<string, RouteClass> = {
   "/api/exports/vat-summary": "company",
   "/api/invoices": "company",
   "/api/invoices/[id]": "company",
+  "/api/invoices/export": "company", // M02/B3 list export
   "/api/invoices/[id]/payments": "company",
   "/api/invoices/[id]/paymentsDone": "company",
   "/api/invoices/[id]/pdf": "company",
@@ -168,6 +171,7 @@ export const ROUTE_CLASSIFICATION: Record<string, RouteClass> = {
   "/api/notifications/read-all": "company",
   "/api/quotes": "company",
   "/api/quotes/[id]": "company",
+  "/api/quotes/export": "company", // M02/B3 list export
   "/api/quotes/[id]/acknowledge": "company",
   "/api/quotes/[id]/duplicate": "company",
   "/api/quotes/[id]/pdf": "company",
@@ -196,6 +200,7 @@ export const ROUTE_CLASSIFICATION: Record<string, RouteClass> = {
   "/api/stripe/connect/status": "company",
   "/api/suppliers": "company",
   "/api/suppliers/[id]": "company",
+  "/api/suppliers/export": "company", // M02/B3 list export
   "/api/suppliers/[id]/notes": "company",
   "/api/tickets": "company",
   "/api/tickets/[id]": "company",

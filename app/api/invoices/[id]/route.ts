@@ -12,6 +12,8 @@ import { computeQuoteLine, computeQuoteTotalsFromComputedLines } from '@/lib/quo
 import { isInvoiceDueOnOrBeforeToday } from '@/lib/invoices/overdue';
 import { buildValidationError } from '@/utils/api/validation';
 import { updateInvoiceSchema } from '@/validators/invoice.schema';
+import { customFieldsForUpdate } from '@/lib/custom-fields/route-helpers';
+import { createI18nKey } from '@/lib/i18n/messages';
 
 interface RouteParams {
   params: Promise<{ id: string }>;
@@ -214,6 +216,18 @@ export async function PATCH(request: NextRequest, { params }: RouteParams) {
         { success: false, message: 'Only unsent manual invoices can be edited.' },
         { status: 403 }
       );
+    }
+
+    // M02/B3: custom values. An issued invoice (sent, or created from a quote: the same rule that locks its
+    // lines above) may only change values of definitions that are NOT printed on the PDF.
+    const cf = await customFieldsForUpdate({ companyId: auth.companyId, entity: 'invoice', scope: auth.tenant, id, input: parsed.data.customFields });
+    if (!cf.ok) return cf.response;
+    if (cf.value !== undefined) {
+      const printedKeys = new Set(cf.definitions.filter((definition) => definition.showOnPdf).map((definition) => definition.key));
+      if (!isEditableManualInvoice && cf.changedKeys.some((key) => printedKeys.has(key))) {
+        return NextResponse.json({ success: false, message: createI18nKey('invoice.immutable') }, { status: 409 });
+      }
+      (payload as Record<string, unknown>).customFields = cf.value;
     }
 
     if ('legalRecoveryCourtLocation' in parsed.data && existing.status === 'paid') {

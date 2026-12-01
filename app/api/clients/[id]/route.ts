@@ -13,6 +13,7 @@ import { authorizeCompanyRoute } from '@/lib/company-route-access';
 import { parseListQuery } from '@/utils/api/query';
 import { buildValidationError } from '@/utils/api/validation';
 import { updateClientSchema } from '@/validators/client.schema';
+import { customFieldsForUpdate, withCustomFields } from '@/lib/custom-fields/route-helpers';
 
 interface RouteParams {
   params: Promise<{ id: string }>;
@@ -78,7 +79,9 @@ export async function PATCH(request: NextRequest, { params }: RouteParams) {
     }
 
     const scope = auth.tenant;
-    const updated = await updateClientById(scope, id, parsed.data);
+    const cf = await customFieldsForUpdate({ companyId: auth.companyId, entity: 'client', scope, id, input: parsed.data.customFields });
+    if (!cf.ok) return cf.response;
+    const updated = await updateClientById(scope, id, withCustomFields(parsed.data, cf.value));
     if (!updated) {
       return NextResponse.json({ success: false, message: 'Client not found' }, { status: 404 });
     }

@@ -5,6 +5,7 @@ import { deleteCatalogueItemById, getCatalogueItemById, updateCatalogueItemById 
 import { authorizeCompanyRoute } from '@/lib/company-route-access';
 import { buildValidationError } from '@/utils/api/validation';
 import { updateCatalogueItemSchema } from '@/validators/catalogue.schema';
+import { customFieldsForUpdate, withCustomFields } from '@/lib/custom-fields/route-helpers';
 
 interface RouteParams {
   params: Promise<{ id: string }>;
@@ -44,7 +45,9 @@ export async function PATCH(request: NextRequest, { params }: RouteParams) {
 
     const { id } = await params;
     const scope = auth.tenant;
-    const updated = await updateCatalogueItemById(scope, id, parsed.data);
+    const cf = await customFieldsForUpdate({ companyId: auth.companyId, entity: 'catalogue', scope, id, input: parsed.data.customFields });
+    if (!cf.ok) return cf.response;
+    const updated = await updateCatalogueItemById(scope, id, withCustomFields(parsed.data, cf.value));
     if (!updated) {
       return NextResponse.json({ success: false, message: 'Catalogue item not found' }, { status: 404 });
     }

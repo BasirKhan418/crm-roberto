@@ -1,5 +1,4 @@
 import mongoose from "mongoose";
-import * as XLSX from "xlsx";
 
 import ConnectDb from "@/db/connectDb";
 import Company from "@/db/models/Company";
@@ -11,6 +10,7 @@ import { resolveFinancialPeriod, type FinancialPeriodSelection } from "@/lib/fin
 import { loadTenantScope } from "@/lib/company-scope";
 import { centsToEuros } from "@/lib/price";
 import { scopedFilter } from "@/lib/tenant";
+import { buildCsvBuffer, buildWorkbookXlsxBuffer, type ExportRow, type WorkbookSheet } from "@/lib/exports/table-export";
 
 type ExportType = "all" | "purchase" | "sale";
 type ExportFormat = "csv" | "xlsx";
@@ -29,13 +29,7 @@ type RepositorySuccessResult<T> = {
 
 type RepositoryResult<T> = RepositoryErrorResult | RepositorySuccessResult<T>;
 
-type ExportRow = Record<string, string | number>;
 
-type WorkbookSheet = {
-  name: string;
-  rows: ExportRow[];
-  headers?: string[];
-};
 
 type ExportFileKind = "accountingRows" | "vatSummary" | "generalLedger";
 
@@ -139,14 +133,6 @@ function toIsoDate(value: Date | null | undefined) {
   return value.toISOString().slice(0, 10);
 }
 
-function escapeCsvCell(value: unknown) {
-  const normalized = String(value ?? "");
-  if (/[",\n;]/.test(normalized)) {
-    return `"${normalized.replace(/"/g, '""')}"`;
-  }
-
-  return normalized;
-}
 
 function formatMoney(cents: number) {
   return centsToEuros(cents);
@@ -444,39 +430,8 @@ function localizeSheetName(key: "generalLedger" | "purchaseJournal" | "salesJour
   }
 }
 
-function sanitizeWorksheetName(name: string, usedNames: Set<string>) {
-  const stripped = name.replace(/[\\/?*\[\]:]/g, " ").trim() || "Sheet";
-  let candidate = stripped.slice(0, 31);
-  let suffix = 2;
 
-  while (usedNames.has(candidate)) {
-    const suffixLabel = ` ${suffix}`;
-    candidate = `${stripped.slice(0, Math.max(0, 31 - suffixLabel.length))}${suffixLabel}`;
-    suffix += 1;
-  }
 
-  usedNames.add(candidate);
-  return candidate;
-}
-
-function buildWorksheetHeaders(rows: ExportRow[], headers?: string[]) {
-  if (headers && headers.length > 0) {
-    return headers;
-  }
-
-  return rows.length > 0 ? Object.keys(rows[0]) : [];
-}
-
-function buildWorksheetColumnWidths(headers: string[], rows: ExportRow[]) {
-  return headers.map((header) => {
-    const widestCell = rows.reduce((maxWidth, row) => {
-      const valueWidth = String(row[header] ?? "").length;
-      return Math.max(maxWidth, valueWidth);
-    }, header.length);
-
-    return { wch: Math.min(48, Math.max(12, widestCell + 2)) };
-  });
-}
 
 function statusMatchesType(type: ExportType, status?: string | null) {
   if (!status) return undefined;
@@ -1122,45 +1077,11 @@ function buildExportInfoRows(params: {
   });
 }
 
-function buildCsvBuffer<T extends Record<string, unknown>>(rows: T[]) {
-  if (rows.length === 0) {
-    return Buffer.from("", "utf-8");
-  }
-
-  const headers = Object.keys(rows[0]);
-  const lines = [headers.join(",")];
-
-  for (const row of rows) {
-    lines.push(headers.map((header) => escapeCsvCell(row[header])).join(","));
-  }
-
-  return Buffer.from(lines.join("\n"), "utf-8");
-}
 
 function buildXlsxBuffer(sheetName: string, rows: ExportRow[]) {
   return buildWorkbookXlsxBuffer([{ name: sheetName, rows }]);
 }
 
-function buildWorkbookXlsxBuffer(sheets: WorkbookSheet[]) {
-  const workbook = XLSX.utils.book_new();
-  const usedNames = new Set<string>();
-
-  for (const sheet of sheets) {
-    const headers = buildWorksheetHeaders(sheet.rows, sheet.headers);
-    const worksheet = XLSX.utils.json_to_sheet(sheet.rows, headers.length > 0 ? { header: headers } : undefined);
-
-    if (headers.length > 0) {
-      worksheet["!cols"] = buildWorksheetColumnWidths(headers, sheet.rows);
-      if (worksheet["!ref"]) {
-        worksheet["!autofilter"] = { ref: worksheet["!ref"] };
-      }
-    }
-
-    XLSX.utils.book_append_sheet(workbook, worksheet, sanitizeWorksheetName(sheet.name, usedNames));
-  }
-
-  return XLSX.write(workbook, { type: "buffer", bookType: "xlsx" });
-}
 
 export async function buildAccountingRowsExport(params: {
   companyId: string;

@@ -16,6 +16,8 @@ import { normalizeInvoiceNumberSearchTerm } from '@/lib/i18n/messages';
 import { computeQuoteLine, computeQuoteTotalsFromComputedLines } from '@/lib/quote-calculations';
 import { type TenantScope, scopedFilter } from '@/lib/tenant';
 import { buildValidationError } from '@/utils/api/validation';
+import { customFieldListConditions, customFieldsForCreate } from '@/lib/custom-fields/route-helpers';
+import { customFieldsInputSchema } from '@/validators/custom-field.schema';
 
 const objectIdSchema = z.string().regex(/^[0-9a-fA-F]{24}$/, 'Invalid id');
 
@@ -47,6 +49,8 @@ const baseInvoiceSchema = z.object({
   dueDate: z.preprocess(emptyToUndefined, z.coerce.date()),
   subject: z.preprocess(emptyToNull, z.string().trim().max(200).nullable().optional()),
   notes: z.preprocess(emptyToNull, z.string().trim().max(2000).nullable().optional()),
+  // M02/B3: validated against the company's definitions before storing.
+  customFields: customFieldsInputSchema,
 });
 
 const convertQuoteToInvoiceSchema = baseInvoiceSchema.extend({
@@ -270,12 +274,18 @@ export async function GET(request: NextRequest) {
             ? { date: -1, createdAt: -1 }
             : { invoiceNumberYear: -1, invoiceNumberSequence: -1, createdAt: -1 };
 
+    const cfFilters = await customFieldListConditions({ companyId: auth.companyId, entity: 'invoice', searchParams: request.nextUrl.searchParams });
+    if (!cfFilters.ok) return cfFilters.response;
+    if (cfFilters.conditions.length > 0) {
+      query.$and = [...((query.$and as unknown[] | undefined) ?? []), ...cfFilters.conditions];
+    }
+
     const scopedQuery = scopedFilter(auth.tenant, 'userId', query);
 
     const [items, total] = await Promise.all([
       Invoice.find(scopedQuery)
         .select(
-          '_id invoiceNumber quoteId quoteNumber sentAt date dueDate status totalExcludingTax totalVat totalIncludingTax depositPercentage depositAmount recurrence.isActive reminderState clientId clientSnapshot.fullName clientSnapshot.email'
+          '_id invoiceNumber quoteId quoteNumber sentAt date dueDate status totalExcludingTax totalVat totalIncludingTax depositPercentage depositAmount recurrence.isActive reminderState clientId clientSnapshot.fullName clientSnapshot.email customFields workflowStep'
         )
         .sort(sortSpec)
         .skip(skip)
@@ -431,6 +441,9 @@ export async function POST(request: NextRequest) {
 
       const preferredInvoiceEmail = sourceClient?.billingEmail ?? sourceClient?.email ?? quote.clientSnapshot.email ?? null;
 
+      const convertedCustomFields = await customFieldsForCreate({ companyId: auth.companyId, entity: 'invoice', input: parsed.data.customFields });
+      if (!convertedCustomFields.ok) return convertedCustomFields.response;
+
       const currentYear = new Date().getFullYear();
       const invoice = await createInvoiceWithUniqueNumber(auth.tenant, currentYear, (invoiceNumber) => ({
             userId,
@@ -452,6 +465,7 @@ export async function POST(request: NextRequest) {
             totalVat: quote.totalVat,
             totalIncludingTax: quote.totalIncludingTax,
             notes: parsed.data.notes ?? quote.notes ?? null,
+            customFields: convertedCustomFields.value,
           }));
 
       quote.convertedToInvoice = true;
@@ -517,6 +531,9 @@ export async function POST(request: NextRequest) {
     if (!client) {
       return NextResponse.json({ message: 'Client not found' }, { status: 404 });
     }
+
+    const standaloneCustomFields = await customFieldsForCreate({ companyId: auth.companyId, entity: 'invoice', input: parsed.data.customFields });
+    if (!standaloneCustomFields.ok) return standaloneCustomFields.response;
 
     const computedLineItems = parsed.data.lineItems.map((item) => {
       if (item.lineType === 'free_text') {
@@ -589,6 +606,7 @@ export async function POST(request: NextRequest) {
           totalVat: totals.totalVat,
           totalIncludingTax: totals.totalIncludingTax,
           notes: parsed.data.notes ?? null,
+          customFields: standaloneCustomFields.value,
         }));
 
     await createActivityLog(userId, {

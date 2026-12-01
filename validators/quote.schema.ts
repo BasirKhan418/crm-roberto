@@ -1,6 +1,7 @@
 import { z } from 'zod';
 
 import { createI18nKey as i18nKey } from '@/lib/i18n/messages';
+import { customFieldsInputSchema } from "@/validators/custom-field.schema";
 
 const objectIdSchema = z.string().regex(/^[0-9a-fA-F]{24}$/, i18nKey('validation.invalidId'));
 
@@ -69,6 +70,7 @@ const lineItemSchema = z.object({
 const dateFieldSchema = z.preprocess(emptyToUndefined, z.coerce.date().optional());
 
 export const createQuoteSchema = z.object({
+  customFields: customFieldsInputSchema,
   clientId: objectIdSchema,
   date: dateFieldSchema,
   subject: z.preprocess(emptyToNull, z.string().trim().max(200, 'Subject cannot exceed 200 characters').nullable().optional()),
@@ -80,6 +82,7 @@ export const createQuoteSchema = z.object({
 
 export const updateQuoteSchema = z
   .object({
+    customFields: customFieldsInputSchema,
     clientId: objectIdSchema.optional(),
     date: dateFieldSchema,
     subject: z.preprocess(emptyToNull, z.string().trim().max(200, 'Subject cannot exceed 200 characters').nullable().optional()),

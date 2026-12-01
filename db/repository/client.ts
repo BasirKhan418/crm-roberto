@@ -156,10 +156,19 @@ export const createClient = async (
   return created.toObject() as ClientRecord;
 };
 
-export const listClients = async (scope: TenantScope, options: ListQueryOptions, clientType?: 'company' | 'individual'): Promise<ClientListResult> => {
+export const listClients = async (
+  scope: TenantScope,
+  options: ListQueryOptions,
+  clientType?: 'company' | 'individual',
+  /** M02: custom-field conditions (lib/custom-fields/server.ts), combined with $and. */
+  customFilters: Record<string, unknown>[] = []
+): Promise<ClientListResult> => {
   await ConnectDb();
 
   const conditions: Record<string, unknown> = {};
+  if (customFilters.length > 0) {
+    conditions.$and = [...customFilters];
+  }
 
   if (clientType) {
     conditions.clientType = clientType;

@@ -6,6 +6,7 @@ import { authorizeCompanyRoute } from '@/lib/company-route-access';
 import { parseListQuery } from '@/utils/api/query';
 import { buildValidationError } from '@/utils/api/validation';
 import { createSupplierSchema } from '@/validators/supplier.schema';
+import { customFieldListConditions, customFieldsForCreate, withCustomFields } from '@/lib/custom-fields/route-helpers';
 
 export async function GET(request: NextRequest) {
   try {
@@ -30,7 +31,9 @@ export async function GET(request: NextRequest) {
         : undefined;
 
     const scope = auth.tenant;
-    const result = await listSuppliers(scope, options, { category });
+    const cf = await customFieldListConditions({ companyId: auth.companyId, entity: 'supplier', searchParams: request.nextUrl.searchParams });
+    if (!cf.ok) return cf.response;
+    const result = await listSuppliers(scope, options, { category, customFilters: cf.conditions });
 
     return NextResponse.json({
       success: true,
@@ -54,7 +57,10 @@ export async function POST(request: NextRequest) {
       return NextResponse.json(buildValidationError(parsed.error), { status: 400 });
     }
 
-    const created = await createSupplier(auth.user.id, parsed.data, auth.companyId);
+    const cf = await customFieldsForCreate({ companyId: auth.companyId, entity: 'supplier', input: parsed.data.customFields });
+    if (!cf.ok) return cf.response;
+
+    const created = await createSupplier(auth.user.id, withCustomFields(parsed.data, cf.value), auth.companyId);
 
     await createActivityLog(auth.user.id, {
       action: 'supplier_created',

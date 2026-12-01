@@ -6,6 +6,7 @@ import { authorizeCompanyRoute } from '@/lib/company-route-access';
 import { buildValidationError } from '@/utils/api/validation';
 import { createClientSchema } from '@/validators/client.schema';
 import { parseListQuery } from '@/utils/api/query';
+import { customFieldListConditions, customFieldsForCreate, withCustomFields } from '@/lib/custom-fields/route-helpers';
 
 export async function GET(request: NextRequest) {
   try {
@@ -22,7 +23,10 @@ export async function GET(request: NextRequest) {
     const clientTypeRaw = request.nextUrl.searchParams.get('clientType');
     const clientType = (clientTypeRaw === 'company' || clientTypeRaw === 'individual') ? clientTypeRaw : undefined;
 
-    const result = await listClients(auth.tenant, options, clientType);
+    const cf = await customFieldListConditions({ companyId: auth.companyId, entity: 'client', searchParams: request.nextUrl.searchParams });
+    if (!cf.ok) return cf.response;
+
+    const result = await listClients(auth.tenant, options, clientType, cf.conditions);
 
     return NextResponse.json({
       success: true,
@@ -46,7 +50,10 @@ export async function POST(request: NextRequest) {
       return NextResponse.json(buildValidationError(parsed.error), { status: 400 });
     }
 
-    const created = await createClient(auth.user.id, parsed.data, auth.companyId);
+    const cf = await customFieldsForCreate({ companyId: auth.companyId, entity: 'client', input: parsed.data.customFields });
+    if (!cf.ok) return cf.response;
+
+    const created = await createClient(auth.user.id, withCustomFields(parsed.data, cf.value), auth.companyId);
 
     await createActivityLog(auth.user.id, {
       action: 'client_created',

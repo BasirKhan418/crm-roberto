@@ -1,3 +1,5 @@
+import { m02Messages } from './m02-messages';
+
 export type TranslationLocale = 'en' | 'fr';
 
 const I18N_PREFIX = '__i18n__:';
@@ -773,6 +775,7 @@ const messages = {
         summaryDescription: 'Global totals for this invoice at a glance.',
       },
     },
+    ...m02Messages.en,
   },
   fr: {
     common: {
@@ -1544,6 +1547,7 @@ const messages = {
         summaryDescription: 'Vue d\'ensemble des totaux de la facture.',
       },
     },
+    ...m02Messages.fr,
   },
 } as const;
 

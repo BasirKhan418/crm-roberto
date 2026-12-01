@@ -1,6 +1,7 @@
 import { z } from 'zod';
 
 import { createI18nKey as i18nKey } from '@/lib/i18n/messages';
+import { customFieldsInputSchema } from "@/validators/custom-field.schema";
 
 const emptyToUndefined = (val: unknown) =>
   typeof val === 'string' && val.trim() === '' ? undefined : val;
@@ -45,6 +46,7 @@ const addressUpdateSchema = z
   .optional();
 
 export const createClientSchema = z.object({
+  customFields: customFieldsInputSchema,
   clientType: clientTypeSchema,
   fullName: z.string().trim().min(1, i18nKey('validation.clientNameRequired')).optional(),
   email: optionalEmail,
@@ -96,6 +98,7 @@ export const createClientSchema = z.object({
 });
 
 export const updateClientSchema = z.object({
+  customFields: customFieldsInputSchema,
   clientType: clientTypeSchema.optional(),
   fullName: z.string().trim().min(1, i18nKey('validation.clientNameRequired')).optional(),
   email: updatableOptionalEmail,

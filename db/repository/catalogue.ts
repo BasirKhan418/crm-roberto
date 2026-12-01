@@ -66,11 +66,20 @@ export const createCatalogueItem = async (
 export const listCatalogueItems = async (
   scope: TenantScope,
   options: ListQueryOptions,
-  filters?: { type?: CatalogueType; minPriceExcludingTax?: number; maxPriceExcludingTax?: number }
+  filters?: {
+    type?: CatalogueType;
+    minPriceExcludingTax?: number;
+    maxPriceExcludingTax?: number;
+    /** M02: custom-field conditions (lib/custom-fields/server.ts), combined with $and. */
+    customFilters?: Record<string, unknown>[];
+  }
 ): Promise<CatalogueListResult> => {
   await ConnectDb();
 
   const conditions: Record<string, unknown> = {};
+  if (filters?.customFilters?.length) {
+    conditions.$and = [...filters.customFilters];
+  }
 
   if (filters?.type) {
     conditions.type = filters.type;

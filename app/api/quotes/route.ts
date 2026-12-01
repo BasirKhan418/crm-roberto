@@ -5,6 +5,7 @@ import { createQuote, listQuotes, type QuoteStatus } from '@/db/repository/quote
 import { authorizeCompanyRoute } from '@/lib/company-route-access';
 import { buildValidationError } from '@/utils/api/validation';
 import { createQuoteSchema } from '@/validators/quote.schema';
+import { customFieldListConditions, customFieldsForCreate, withCustomFields } from '@/lib/custom-fields/route-helpers';
 
 export async function GET(request: NextRequest) {
   try {
@@ -37,7 +38,11 @@ export async function GET(request: NextRequest) {
     const page = Number.isFinite(pageParam) ? Math.max(1, pageParam) : 1;
     const limit = Number.isFinite(limitParam) ? Math.max(1, Math.min(100, limitParam)) : 10;
 
+    const cf = await customFieldListConditions({ companyId: auth.companyId, entity: 'quote', searchParams: request.nextUrl.searchParams });
+    if (!cf.ok) return cf.response;
+
     const result = await listQuotes(auth.tenant, {
+      customFilters: cf.conditions,
       status: statusParam === 'pending' ? 'pending' : status,
       search: searchParam,
       sort,
@@ -73,7 +78,10 @@ export async function POST(request: NextRequest) {
       return NextResponse.json(buildValidationError(parsed.error), { status: 400 });
     }
 
-    const result = await createQuote(auth.user.id, parsed.data, auth.tenant, auth.companyId);
+    const cf = await customFieldsForCreate({ companyId: auth.companyId, entity: 'quote', input: parsed.data.customFields });
+    if (!cf.ok) return cf.response;
+
+    const result = await createQuote(auth.user.id, withCustomFields(parsed.data, cf.value), auth.tenant, auth.companyId);
     if (result.kind === 'client-not-found') {
       return NextResponse.json({ success: false, message: 'Client not found' }, { status: 404 });
     }

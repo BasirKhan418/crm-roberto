@@ -7,7 +7,7 @@ import {
   CUSTOM_FIELD_TYPES,
 } from "@/lib/custom-fields/constants";
 
-const objectId = z.string().trim().regex(/^[0-9a-fA-F]{24}$/, "validation.invalidId");
+const objectId = z.string().trim().regex(/^[0-9a-fA-F]{24}$/, "customFields.invalidId");
 
 const requiredLabel = z.string().trim().min(1, "customFields.labelRequired").max(80, "customFields.labelTooLong");
 
@@ -111,7 +111,7 @@ export const updateCustomFieldSchema = z
     helpText: helpTextSchema.optional(),
     ...flagFields,
   })
-  .refine((value) => Object.keys(value).length > 0, { message: "validation.emptyUpdate" });
+  .refine((value) => Object.keys(value).length > 0, { message: "validation.updateAtLeastOneField" });
 
 export const reorderCustomFieldsSchema = z.object({
   entity: z.enum(CUSTOM_FIELD_ENTITIES),
@@ -131,3 +131,9 @@ export const customFieldIdParamsSchema = z.object({ id: objectId });
 export type CreateCustomFieldInput = z.infer<typeof createCustomFieldSchema>;
 export type UpdateCustomFieldInput = z.infer<typeof updateCustomFieldSchema>;
 export type ReorderCustomFieldsInput = z.infer<typeof reorderCustomFieldsSchema>;
+
+/**
+ * M02/B3: raw `customFields` accepted on record create/update bodies. Values are validated against the
+ * company's definitions server-side (lib/custom-fields/server.ts validateRecordCustomFields) before storing.
+ */
+export const customFieldsInputSchema = z.record(z.string(), z.unknown()).optional();

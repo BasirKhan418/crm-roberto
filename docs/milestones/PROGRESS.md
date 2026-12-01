@@ -28,4 +28,5 @@
 | M01 | Gate | ✅ | – | lint ok; tsc ok; build ok (130 pages); unit 147 passed (10 files); int 201 passed (13 files); api/a11y: no specs (none required in M01); security 490 passed; e2e 65 passed / 4 skipped (3 browsers); perf strict 7/7 PASS (dashboard/financial p95 125 ms) | 2026-12-01 |
 | M01 | Handoff | ✅ | – | HANDOFF-M01.md + TESTING-GUIDE-M01.md; README §5 updated; tag m01-done | 2026-12-01 |
 | M02 | B1 | ✅ | 8e331db | unit 249 passed (12 files; m02-defaults 98, company-features 4); tsc ok; lint ok | 2026-12-01 |
-| M02 | B2 | ✅ | (next) | unit 338 passed (14 files; values 69, filters 20); int 217 passed (14 files; custom-fields repository 15, seed +1); api+security 528 passed (api custom-fields 18 + feature-flags 6; tenant-isolation covers 4 new [id] routes); tsc ok; lint ok | 2026-12-01 |
+| M02 | B2 | ✅ | 68579d1 | unit 338 passed (14 files; values 69, filters 20); int 217 passed (14 files; custom-fields repository 15, seed +1); api+security 528 passed (api custom-fields 18 + feature-flags 6; tenant-isolation covers 4 new [id] routes); tsc ok; lint ok | 2026-12-01 |
+| M02 | B3 | ✅ | (next) | int 241 passed (16 files; record-values 10, filtering+exports 14); unit 338; api+security+e2e 3 browsers 617 passed / 4 skipped (KI-003 ×3 + mobile-only); tsc ok; lint ok | 2026-12-01 |

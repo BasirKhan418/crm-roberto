@@ -10,6 +10,7 @@ import { scopedFilter } from '@/lib/tenant';
 import { buildQuoteConversation } from '@/lib/quote-conversation';
 import { buildValidationError } from '@/utils/api/validation';
 import { updateQuoteSchema } from '@/validators/quote.schema';
+import { customFieldsForUpdate, withCustomFields } from '@/lib/custom-fields/route-helpers';
 
 interface RouteParams {
   params: Promise<{ id: string }>;
@@ -87,8 +88,10 @@ export async function PATCH(request: NextRequest, { params }: RouteParams) {
 
     const { id } = await params;
 
+    const cf = await customFieldsForUpdate({ companyId: auth.companyId, entity: 'quote', scope: auth.tenant, id, input: parsed.data.customFields });
+    if (!cf.ok) return cf.response;
 
-    const result = await updateQuoteById(auth.tenant, id, parsed.data);
+    const result = await updateQuoteById(auth.tenant, id, withCustomFields(parsed.data, cf.value));
 
     if (result.kind === 'not-found') {
       return NextResponse.json({ success: false, message: 'Quote not found' }, { status: 404 });

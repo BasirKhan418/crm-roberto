@@ -1,6 +1,7 @@
 import { z } from 'zod';
 
 import { createI18nKey as i18nKey } from '@/lib/i18n/messages';
+import { customFieldsInputSchema } from "@/validators/custom-field.schema";
 
 const emptyToUndefined = (val: unknown) =>
   typeof val === 'string' && val.trim() === '' ? undefined : val;
@@ -51,6 +52,7 @@ const updateOptionalNullableUrl = z.preprocess(
 const currencySchema = z.enum(['EUR']);
 
 export const createCatalogueItemSchema = z.object({
+  customFields: customFieldsInputSchema,
   name: z.string().trim().min(1, i18nKey('validation.itemNameRequired')).max(200, i18nKey('validation.nameMax200')),
   description: createOptionalDescription,
   priceExcludingTax: z.preprocess(
@@ -72,6 +74,7 @@ export const createCatalogueItemSchema = z.object({
 });
 
 export const updateCatalogueItemSchema = z.object({
+  customFields: customFieldsInputSchema,
   name: z.string().trim().min(1, i18nKey('validation.itemNameRequired')).max(200, i18nKey('validation.nameMax200')).optional(),
   description: updateOptionalDescription,
   priceExcludingTax: z

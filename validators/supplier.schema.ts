@@ -1,6 +1,7 @@
 import { z } from 'zod';
 
 import { createI18nKey as i18nKey } from '@/lib/i18n/messages';
+import { customFieldsInputSchema } from "@/validators/custom-field.schema";
 
 const emptyToUndefined = (val: unknown) =>
   typeof val === 'string' && val.trim() === '' ? undefined : val;
@@ -31,6 +32,7 @@ const optionalSupplierTags = z.preprocess(
 ).transform((tags) => (tags ? Array.from(new Set(tags)) : undefined));
 
 export const createSupplierSchema = z.object({
+  customFields: customFieldsInputSchema,
   fullName: z.string().trim().min(1, i18nKey('validation.supplierNameRequired')),
   contactName: optionalText,
   category: supplierCategorySchema.optional().default('other'),
@@ -51,6 +53,7 @@ export const createSupplierSchema = z.object({
 });
 
 export const updateSupplierSchema = z.object({
+  customFields: customFieldsInputSchema,
   fullName: z.string().trim().min(1, i18nKey('validation.supplierNameRequired')).optional(),
   contactName: updatableOptionalText,
   category: supplierCategorySchema.optional(),

@@ -455,12 +455,17 @@ export const listQuotes = async (
     page?: number;
     limit?: number;
     clientId?: string;
+    /** M02: custom-field conditions (lib/custom-fields/server.ts), combined with $and. */
+    customFilters?: Record<string, unknown>[];
   }
 ): Promise<QuoteListResult> => {
   await ConnectDb();
   await ensureTenantScopedQuoteNumberIndex();
 
   const conditions: Record<string, unknown> = {};
+  if (options.customFilters?.length) {
+    conditions.$and = [...options.customFilters];
+  }
 
   if (options.clientId && mongoose.Types.ObjectId.isValid(options.clientId)) {
     conditions.clientId = new mongoose.Types.ObjectId(options.clientId);
@@ -503,7 +508,7 @@ export const listQuotes = async (
     .sort(sortOptions)
     .skip(skip)
     .limit(limit)
-    .select('_id quoteNumber date status signedStatus convertedToInvoice invoiceId rejectionAcknowledgedAt signedAt updatedAt clientId clientSnapshot.fullName clientSnapshot.email totalExcludingTax totalVat totalIncludingTax statusHistory.to statusHistory.changedAt subject')
+    .select('_id quoteNumber date status signedStatus convertedToInvoice invoiceId rejectionAcknowledgedAt signedAt updatedAt clientId clientSnapshot.fullName clientSnapshot.email totalExcludingTax totalVat totalIncludingTax statusHistory.to statusHistory.changedAt subject customFields workflowStep')
     .lean();
 
   const items = (quotes as (QuoteListQueryRecord & { subject?: string | null })[]).map((quote) => {
@@ -528,6 +533,9 @@ export const listQuotes = async (
     totalIncludingTax: quote.totalIncludingTax,
     clientId: String(quote.clientId),
     subject: (quote as { subject?: string | null }).subject ?? null,
+    // M02: additive list fields (custom columns, workflow step column).
+    customFields: (quote as { customFields?: Record<string, unknown> | null }).customFields ?? {},
+    workflowStep: (quote as { workflowStep?: string | null }).workflowStep ?? null,
     clientSnapshot: {
       fullName: quote.clientSnapshot.fullName,
       email: quote.clientSnapshot.email ?? null,
@@ -665,6 +673,7 @@ export const createQuote = async (
         validityDays: payload.validityDays ?? 30,
         subject: payload.subject ?? null,
         statusHistory: [{ to: 'draft', changedAt: new Date() }],
+        customFields: payload.customFields ?? {},
     }),
   });
 
@@ -723,6 +732,12 @@ export const updateQuoteById = async (
 
   if (payload.subject !== undefined) {
     quote.subject = payload.subject;
+  }
+
+  if (payload.customFields !== undefined) {
+    // Mixed field: assign the whole object and mark it modified (M02 pitfall).
+    quote.set('customFields', payload.customFields);
+    quote.markModified('customFields');
   }
 
   if (payload.lineItems) {

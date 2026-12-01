@@ -75,11 +75,18 @@ export const createSupplier = async (
 export const listSuppliers = async (
   scope: TenantScope,
   options: ListQueryOptions,
-  filters?: { category?: 'materials' | 'logistics' | 'services' | 'technology' | 'other' }
+  filters?: {
+    category?: 'materials' | 'logistics' | 'services' | 'technology' | 'other';
+    /** M02: custom-field conditions (lib/custom-fields/server.ts), combined with $and. */
+    customFilters?: Record<string, unknown>[];
+  }
 ): Promise<SupplierListResult> => {
   await ConnectDb();
 
   const conditions: Record<string, unknown> = {};
+  if (filters?.customFilters?.length) {
+    conditions.$and = [...filters.customFilters];
+  }
 
   if (filters?.category) {
     conditions.category = filters.category;

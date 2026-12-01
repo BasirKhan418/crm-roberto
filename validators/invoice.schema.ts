@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { customFieldsInputSchema } from "@/validators/custom-field.schema";
 
 const emptyToNull = (value: unknown) =>
   typeof value === 'string' && value.trim() === '' ? null : value;
@@ -45,6 +46,7 @@ const invoiceLineItemSchema = z.object({
 });
 
 export const updateInvoiceSchema = z.object({
+  customFields: customFieldsInputSchema,
   subject: z.preprocess(emptyToNull, z.string().trim().max(200).nullable().optional()),
   notes: z.preprocess(emptyToNull, z.string().trim().max(2000).nullable().optional()),
   lineItems: z.array(invoiceLineItemSchema).min(1).optional(),
@@ -60,7 +62,8 @@ export const updateInvoiceSchema = z.object({
     value.notes !== undefined ||
     value.lineItems !== undefined ||
     value.dueDate !== undefined ||
-    value.legalRecoveryCourtLocation !== undefined,
+    value.legalRecoveryCourtLocation !== undefined ||
+    value.customFields !== undefined,
   {
     message: 'At least one field must be provided for update',
     path: ['general'],
