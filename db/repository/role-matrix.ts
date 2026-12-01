@@ -19,6 +19,12 @@ export const ROLE_MATRIX_MODULES = [
   "auditTrail",
   "customFields",
   "workflows",
+  // M03 Business Center (00-GROUND-RULES §4.1)
+  "projects",
+  "tasks",
+  "calendar",
+  "documents",
+  "projectFinancials",
 ] as const;
 export type RoleMatrixModuleKey = (typeof ROLE_MATRIX_MODULES)[number];
 

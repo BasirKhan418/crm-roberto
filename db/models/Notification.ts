@@ -9,6 +9,14 @@ export const NOTIFICATION_TYPES = [
   'recurrence_generated',
   'workflow_step_changed',
   'workflow_automation',
+  // M03 Business Center (append only)
+  'task_assigned',
+  'task_delegated',
+  'task_comment',
+  'task_due_soon',
+  'task_overdue',
+  'calendar_reminder',
+  'project_assigned',
 ] as const;
 
 const NotificationSchema = new mongoose.Schema(

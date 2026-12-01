@@ -1,4 +1,5 @@
 import { m02Messages } from './m02-messages';
+import { m03Messages } from './m03-messages';
 
 export type TranslationLocale = 'en' | 'fr';
 
@@ -776,6 +777,7 @@ const messages = {
       },
     },
     ...m02Messages.en,
+    ...m03Messages.en,
   },
   fr: {
     common: {
@@ -1548,6 +1550,7 @@ const messages = {
       },
     },
     ...m02Messages.fr,
+    ...m03Messages.fr,
   },
 } as const;
 

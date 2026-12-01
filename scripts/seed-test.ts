@@ -32,6 +32,7 @@ import {
   makeInvoice,
   makeNote,
   makeNotification,
+  makeProject,
   makeQuote,
   makeSupplier,
   makeTicket,
@@ -80,6 +81,12 @@ export type SeedCompany = {
    * comment required); supplier: To check → Validated (validation: administrator/manager). Empty for Gamma.
    */
   workflows: { quote: string; supplier: string };
+  /**
+   * M03/B1: projects (PRJ-2026-001..003). inProgress: client 3, supervisor manager, team technician +
+   * standard user, linked accepted quote + paid invoice + expense 1, budget 25 000 / 300 h.
+   * draft: client 4, no team. completed: client 2, supervisor manager. Empty for Gamma.
+   */
+  projects: { draft: string; inProgress: string; completed: string };
 };
 export type SeedIds = {
   password: string;
@@ -189,6 +196,7 @@ async function seedCompany(def: (typeof COMPANY_DEFS)[number]): Promise<SeedComp
     records: { note: "", interaction: "", activity: "", notification: "" },
     customFields: { siteCode: "", segment: "", surface: "" },
     workflows: { quote: "", supplier: "" },
+    projects: { draft: "", inProgress: "", completed: "" },
   };
 
   if (!def.full) {
@@ -385,6 +393,52 @@ async function seedCompany(def: (typeof COMPANY_DEFS)[number]): Promise<SeedComp
     transitions: [{ from: "to_check", to: "validated", allowedRoles: ["administrator", "manager"] }],
   });
   result.workflows = { quote: String(quoteWorkflow._id), supplier: String(supplierWorkflow._id) };
+
+  // M03/B1: three projects (one per lifecycle stage) with links on the in-progress one.
+  const inProgress = await makeProject({
+    _id: seedObjectId(`project:${def.key}:in_progress`),
+    companyId,
+    createdBy: ownerId,
+    clientId: result.clients[2],
+    number: "PRJ-2026-001",
+    name: `${def.name} Renovation`,
+    status: "in_progress",
+    supervisorId: users.manager?.id ?? null,
+    teamUserIds: [users.technician?.id, users.standard_user?.id].filter((id): id is string => Boolean(id)),
+    budgetAmountExclTax: 25000,
+    budgetHours: 300,
+    startDate: new Date("2026-11-02T00:00:00.000Z"),
+    endDate: new Date("2027-02-26T00:00:00.000Z"),
+  });
+  const draftProject = await makeProject({
+    _id: seedObjectId(`project:${def.key}:draft`),
+    companyId,
+    createdBy: ownerId,
+    clientId: result.clients[3],
+    number: "PRJ-2026-002",
+    name: `${def.name} Extension`,
+    status: "draft",
+  });
+  const completedProject = await makeProject({
+    _id: seedObjectId(`project:${def.key}:completed`),
+    companyId,
+    createdBy: ownerId,
+    clientId: result.clients[1],
+    number: "PRJ-2026-003",
+    name: `${def.name} Roof repair`,
+    status: "completed",
+    supervisorId: users.manager?.id ?? null,
+    budgetAmountExclTax: 8000,
+    budgetHours: 60,
+    startDate: new Date("2026-09-01T00:00:00.000Z"),
+    endDate: new Date("2026-10-30T00:00:00.000Z"),
+  });
+  await ensureSequenceAtLeast({ companyId, key: "project:2026", value: 3 });
+  // Links of the in-progress project (same client 3: accepted quote + paid invoice; expense 1 has no client).
+  await mongoose.model("Quote").updateOne({ _id: result.quotes.accepted }, { $set: { projectId: inProgress._id } });
+  await mongoose.model("Invoice").updateOne({ _id: result.invoices.paid }, { $set: { projectId: inProgress._id } });
+  await mongoose.model("Expense").updateOne({ _id: result.expenses[0] }, { $set: { projectId: String(inProgress._id) } });
+  result.projects = { draft: String(draftProject._id), inProgress: String(inProgress._id), completed: String(completedProject._id) };
 
   return result;
 }

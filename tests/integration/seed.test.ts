@@ -12,6 +12,7 @@ import Expense from "@/db/models/Expense";
 import ExpenseAttachment from "@/db/models/ExpenseAttachment";
 import Invoice from "@/db/models/Invoice";
 import Payment from "@/db/models/Payment";
+import Project from "@/db/models/Project";
 import Quote from "@/db/models/Quote";
 import Supplier from "@/db/models/Supplier";
 import Ticket from "@/db/models/Ticket";
@@ -169,6 +170,27 @@ describe("scripts/seed-test.ts", () => {
     }
     expect(first.companies.gamma.workflows).toEqual({ quote: "", supplier: "" });
     expect(await WorkflowDefinition.countDocuments({})).toBe(4);
+  });
+
+  it("seeds three projects per full company with the in-progress project's links (M03/B1)", async () => {
+    for (const company of [first.companies.alpha, first.companies.beta]) {
+      const rows = await Project.find({ companyId: company.id }).sort({ number: 1 }).lean();
+      expect(rows.map((row) => [row.number, row.status])).toEqual([
+        ["PRJ-2026-001", "in_progress"],
+        ["PRJ-2026-002", "draft"],
+        ["PRJ-2026-003", "completed"],
+      ]);
+      const inProgress = rows[0];
+      expect(String(inProgress._id)).toBe(company.projects.inProgress);
+      expect(inProgress.teamUserIds.map(String).sort()).toEqual([company.users.technician!.id, company.users.standard_user!.id].sort());
+      expect(String(inProgress.supervisorId)).toBe(company.users.manager!.id);
+      expect(String((await Quote.findOne({ _id: company.quotes.accepted }).lean())?.projectId)).toBe(company.projects.inProgress);
+      expect(String((await Invoice.findOne({ _id: company.invoices.paid }).lean())?.projectId)).toBe(company.projects.inProgress);
+      expect((await Expense.findOne({ _id: company.expenses[0] }).lean())?.projectId).toBe(company.projects.inProgress);
+      expect((await Counter.findOne({ companyId: company.id, key: "project:2026" }).lean())?.seq).toBe(3);
+    }
+    expect(first.companies.gamma.projects).toEqual({ draft: "", inProgress: "", completed: "" });
+    expect(await Project.countDocuments({})).toBe(6);
   });
 
   it("refuses non-local databases", () => {

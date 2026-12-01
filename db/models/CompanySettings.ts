@@ -1,6 +1,6 @@
 import mongoose, { type Model } from "mongoose";
 
-import { DEFAULT_NUMBERING_PATTERNS, RESET_POLICIES } from "@/lib/numbering/pattern";
+import { DEFAULT_NUMBERING_PATTERNS, DEFAULT_PROJECT_NUMBERING_PATTERN, RESET_POLICIES } from "@/lib/numbering/pattern";
 
 /**
  * M02 §4.3: one settings document per company (numbering formats, defaults, document texts, email
@@ -47,6 +47,8 @@ const CompanySettingsSchema = new mongoose.Schema(
     numbering: {
       quote: { type: NumberingDocSchema(DEFAULT_NUMBERING_PATTERNS.quote), default: () => ({}) },
       invoice: { type: NumberingDocSchema(DEFAULT_NUMBERING_PATTERNS.invoice), default: () => ({}) },
+      // M03 §4.6: project numbers (Counter key "project:<YYYY>"); not editable in the M02 numbering page yet (M03-D4).
+      project: { type: NumberingDocSchema(DEFAULT_PROJECT_NUMBERING_PATTERN), default: () => ({}) },
       history: { type: [NumberingHistorySchema], default: [] },
     },
     defaults: {
@@ -81,6 +83,7 @@ export interface CompanySettingsDocument {
   numbering: {
     quote: { pattern: string; resetPolicy: "yearly" | "never" };
     invoice: { pattern: string; resetPolicy: "yearly" | "never" };
+    project?: { pattern: string; resetPolicy: "yearly" | "never" };
     history: Array<{
       docType: "quote" | "invoice";
       pattern: string;

@@ -1,0 +1,694 @@
+/**
+ * M03/B1: projects. Every function takes companyId first and filters by it (00-GROUND-RULES §3).
+ * Visibility: administrator / manager / read_only / secretary (and anyone with projects:manage) see every
+ * project; other roles (standard_user, technician) only see projects they supervise, are on the team of,
+ * or created (M03-D7). Money is NOT stripped here: routes pass every response through stripFinancials().
+ */
+import mongoose from "mongoose";
+
+import ConnectDb from "@/db/connectDb";
+import Client from "@/db/models/Client";
+import ClientAttachment from "@/db/models/ClientAttachment";
+import Expense from "@/db/models/Expense";
+import Invoice from "@/db/models/Invoice";
+import Notification from "@/db/models/Notification";
+import Project from "@/db/models/Project";
+import Quote from "@/db/models/Quote";
+import User from "@/db/models/User";
+import { createActivityLog } from "@/db/repository/activity";
+import { recordAuditLog, recordEntityFieldDiff } from "@/db/repository/audit";
+import { getCompanySettings } from "@/db/repository/company-settings";
+import { nextSequence } from "@/db/repository/counter";
+import { applyInitialWorkflowStep } from "@/db/repository/workflow";
+import { emitActivityChanged } from "@/lib/activity-events";
+import type { CustomFieldValues } from "@/lib/custom-fields/constants";
+import { escapeRegex } from "@/lib/custom-fields/values";
+import { createI18nKey, translate } from "@/lib/i18n/messages";
+import { DEFAULT_PROJECT_NUMBERING_PATTERN, renderNumber, validatePattern, type ResetPolicy } from "@/lib/numbering/pattern";
+import { canDeleteProject, canTransitionProjectStatus, type ProjectStatusValue } from "@/lib/projects/status";
+import { scopedFilter, type TenantScope } from "@/lib/tenant";
+import { buildPagination, type PaginationMeta } from "@/utils/api/query";
+import type { CreateProjectInput, ProjectLinkType, ProjectListQuery } from "@/validators/project.schema";
+
+type IdLike = string | mongoose.Types.ObjectId;
+type Failure = { success: false; status: number; message: string; field?: string };
+export type ProjectResult<T> = { success: true; data: T } | Failure;
+
+export type ProjectAccess = {
+  userId: string;
+  role: string;
+  /** projects:manage (role matrix): sees every project whatever the role. */
+  canManage: boolean;
+};
+
+export type ProjectRow = {
+  _id: mongoose.Types.ObjectId;
+  companyId: mongoose.Types.ObjectId;
+  number: string;
+  name: string;
+  description?: string | null;
+  clientId: mongoose.Types.ObjectId;
+  status: ProjectStatusValue;
+  workflowStep?: string | null;
+  workflowHistory?: unknown[];
+  siteAddress?: Record<string, unknown> | null;
+  startDate?: Date | null;
+  endDate?: Date | null;
+  supervisorId?: mongoose.Types.ObjectId | null;
+  teamUserIds?: mongoose.Types.ObjectId[];
+  budget?: { amountExclTax?: number | null; hours?: number | null } | null;
+  tags?: string[];
+  customFields?: CustomFieldValues;
+  color?: string | null;
+  createdBy: mongoose.Types.ObjectId;
+  updatedBy?: mongoose.Types.ObjectId | null;
+  completedAt?: Date | null;
+  cancelledAt?: Date | null;
+  deletedAt?: Date | null;
+  createdAt?: Date;
+  updatedAt?: Date;
+};
+
+export type ProjectView = Omit<ProjectRow, "deletedAt"> & {
+  client: { _id: string; name: string } | null;
+  supervisor: { _id: string; name: string } | null;
+  team: Array<{ _id: string; name: string }>;
+};
+
+const fail = (status: number, key: string, field?: string): Failure => ({
+  success: false,
+  status,
+  message: createI18nKey(key),
+  ...(field ? { field } : {}),
+});
+
+function oid(value: IdLike): mongoose.Types.ObjectId {
+  return typeof value === "string" ? new mongoose.Types.ObjectId(value) : value;
+}
+
+export function isValidId(value: unknown): value is string {
+  return typeof value === "string" && /^[a-f0-9]{24}$/i.test(value);
+}
+
+function isDuplicateKeyError(error: unknown): boolean {
+  return Boolean(error && typeof error === "object" && (error as { code?: number }).code === 11000);
+}
+
+const SEE_ALL_ROLES = new Set(["super_admin", "administrator", "manager", "read_only", "secretary"]);
+
+/** null = every project of the company; otherwise the conditions limiting the caller to "their" projects. */
+export function projectVisibilityFilter(access: ProjectAccess): Record<string, unknown> | null {
+  if (access.canManage || SEE_ALL_ROLES.has(access.role)) return null;
+  if (!isValidId(access.userId)) return { _id: { $exists: false } };
+  const me = oid(access.userId);
+  return { $or: [{ supervisorId: me }, { teamUserIds: me }, { createdBy: me }] };
+}
+
+/** Base filter of one visible, non-deleted project. */
+function visibleProjectFilter(companyId: IdLike, access: ProjectAccess, extra: Record<string, unknown> = {}) {
+  const filter: Record<string, unknown> = { companyId: oid(companyId), deletedAt: null, ...extra };
+  const visibility = projectVisibilityFilter(access);
+  if (visibility) filter.$and = [...((filter.$and as unknown[]) ?? []), visibility];
+  return filter;
+}
+
+// ── references ───────────────────────────────────────────────────────────────
+
+async function companyUserIds(companyId: mongoose.Types.ObjectId, ids: string[]): Promise<Set<string>> {
+  if (ids.length === 0) return new Set();
+  const rows = await User.find({ _id: { $in: ids.map(oid) }, companyId }).select("_id").lean<Array<{ _id: mongoose.Types.ObjectId }>>();
+  return new Set(rows.map((row) => String(row._id)));
+}
+
+async function clientExists(scope: TenantScope, clientId: string): Promise<boolean> {
+  return Boolean(await Client.exists(scopedFilter(scope, "user", { _id: oid(clientId) })));
+}
+
+/** clientId / supervisorId / teamUserIds must belong to the company (00-GROUND-RULES §3.5). */
+async function validateReferences(params: {
+  companyId: mongoose.Types.ObjectId;
+  scope: TenantScope;
+  clientId?: string;
+  supervisorId?: string | null;
+  teamUserIds?: string[];
+}): Promise<Failure | null> {
+  if (params.clientId !== undefined && !(await clientExists(params.scope, params.clientId))) {
+    return fail(400, "projects.invalidReference", "clientId");
+  }
+  const userIds = [...(params.supervisorId ? [params.supervisorId] : []), ...(params.teamUserIds ?? [])];
+  const found = await companyUserIds(params.companyId, [...new Set(userIds)]);
+  if (params.supervisorId && !found.has(params.supervisorId)) return fail(400, "projects.invalidReference", "supervisorId");
+  if ((params.teamUserIds ?? []).some((id) => !found.has(id))) return fail(400, "projects.invalidReference", "teamUserIds");
+  return null;
+}
+
+// ── numbering ────────────────────────────────────────────────────────────────
+
+/** Project numbering config (M03-D4: stored in CompanySettings.numbering.project, default PRJ-{YYYY}-{SEQ:3}). */
+export async function getProjectNumberingConfig(companyId: IdLike): Promise<{ pattern: string; resetPolicy: ResetPolicy }> {
+  const settings = await getCompanySettings(companyId);
+  const configured = settings.numbering?.project;
+  const resetPolicy: ResetPolicy = configured?.resetPolicy === "never" ? "never" : "yearly";
+  const pattern = configured?.pattern && validatePattern(configured.pattern, resetPolicy).ok ? configured.pattern : DEFAULT_PROJECT_NUMBERING_PATTERN;
+  return { pattern, resetPolicy };
+}
+
+/** Counter key "project:<YYYY>" (or "project:all" with the never-reset policy). */
+export function projectCounterKey(resetPolicy: ResetPolicy, date: Date): string {
+  return resetPolicy === "never" ? "project:all" : `project:${date.getFullYear()}`;
+}
+
+async function allocateProjectNumber(companyId: mongoose.Types.ObjectId, date: Date): Promise<string> {
+  const config = await getProjectNumberingConfig(companyId);
+  const seq = await nextSequence({ companyId, key: projectCounterKey(config.resetPolicy, date) });
+  return renderNumber(config.pattern, { date, seq });
+}
+
+// ── views ────────────────────────────────────────────────────────────────────
+
+type NameRow = { _id: mongoose.Types.ObjectId; name?: string | null; fullName?: string | null; companyName?: string | null };
+
+async function enrich(companyId: mongoose.Types.ObjectId, scope: TenantScope | null, rows: ProjectRow[]): Promise<ProjectView[]> {
+  if (rows.length === 0) return [];
+  const clientIds = [...new Set(rows.map((row) => String(row.clientId)).filter(isValidId))];
+  const userIds = [
+    ...new Set(
+      rows.flatMap((row) => [row.supervisorId, ...(row.teamUserIds ?? [])]).filter(Boolean).map(String).filter(isValidId)
+    ),
+  ];
+  const clientFilter = { _id: { $in: clientIds.map(oid) } };
+  const [clients, users] = await Promise.all([
+    Client.find(scope ? scopedFilter(scope, "user", clientFilter) : { ...clientFilter, companyId })
+      .select("_id fullName companyName")
+      .lean<NameRow[]>(),
+    userIds.length
+      ? User.find({ _id: { $in: userIds.map(oid) }, companyId }).select("_id name").lean<NameRow[]>()
+      : Promise.resolve([] as NameRow[]),
+  ]);
+  const clientNames = new Map(clients.map((row) => [String(row._id), row.companyName || row.fullName || ""]));
+  const userNames = new Map(users.map((row) => [String(row._id), row.name || ""]));
+  const person = (id: unknown) => (id && userNames.has(String(id)) ? { _id: String(id), name: userNames.get(String(id)) as string } : null);
+
+  return rows.map((row) => {
+    const { deletedAt: _deleted, ...rest } = row;
+    void _deleted;
+    return {
+      ...rest,
+      client: clientNames.has(String(row.clientId)) ? { _id: String(row.clientId), name: clientNames.get(String(row.clientId)) as string } : null,
+      supervisor: person(row.supervisorId),
+      team: (row.teamUserIds ?? []).map(person).filter((value): value is { _id: string; name: string } => Boolean(value)),
+    };
+  });
+}
+
+// ── notifications ────────────────────────────────────────────────────────────
+
+/** project_assigned: bell entry (ActivityLog) + Notification for each newly added active member (not the actor). */
+async function notifyAssigned(params: { companyId: mongoose.Types.ObjectId; project: ProjectRow; userIds: string[]; actorId: string }) {
+  const targets = [...new Set(params.userIds)].filter((id) => id !== params.actorId && isValidId(id));
+  if (targets.length === 0) return;
+  const recipients = await User.find({
+    _id: { $in: targets.map(oid) },
+    companyId: params.companyId,
+    account_status: { $ne: "suspended" },
+    accessRevokedAt: null,
+  })
+    .select("_id locale")
+    .lean<Array<{ _id: mongoose.Types.ObjectId; locale?: string | null }>>();
+  for (const recipient of recipients) {
+    const locale = recipient.locale === "en" ? "en" : "fr";
+    const label = `${params.project.number} · ${params.project.name}`;
+    try {
+      await createActivityLog(
+        String(recipient._id),
+        { action: "project_assigned", entityType: "project", entityName: label, entityId: String(params.project._id), metadata: { number: params.project.number } },
+        String(params.companyId)
+      );
+      await Notification.create({
+        companyId: params.companyId,
+        userId: recipient._id,
+        type: "project_assigned",
+        title: translate(locale, "projects.notification.assignedTitle", { number: params.project.number }),
+        message: label,
+      });
+    } catch (error) {
+      console.error("[projects] assignment notification failed", { projectId: String(params.project._id), error });
+    }
+  }
+}
+
+// ── CRUD ─────────────────────────────────────────────────────────────────────
+
+export async function createProject(params: {
+  companyId: IdLike;
+  scope: TenantScope;
+  userId: string;
+  input: CreateProjectInput;
+  customFields: CustomFieldValues;
+  ipAddress?: string | null;
+}): Promise<ProjectResult<ProjectView>> {
+  await ConnectDb();
+  const companyId = oid(params.companyId);
+  const input = params.input;
+  const team = [...new Set(input.teamUserIds ?? [])];
+  const refError = await validateReferences({
+    companyId,
+    scope: params.scope,
+    clientId: input.clientId,
+    supervisorId: input.supervisorId ?? null,
+    teamUserIds: team,
+  });
+  if (refError) return refError;
+
+  const base = {
+    companyId,
+    name: input.name,
+    description: input.description ?? null,
+    clientId: oid(input.clientId),
+    status: "draft" as const,
+    siteAddress: { country: "LU", ...(input.siteAddress ?? {}) },
+    startDate: input.startDate ?? null,
+    endDate: input.endDate ?? null,
+    supervisorId: input.supervisorId ? oid(input.supervisorId) : null,
+    teamUserIds: team.map(oid),
+    budget: { amountExclTax: input.budget?.amountExclTax ?? null, hours: input.budget?.hours ?? null },
+    tags: input.tags ?? [],
+    color: input.color ?? null,
+    customFields: params.customFields,
+    createdBy: oid(params.userId),
+    updatedBy: oid(params.userId),
+  };
+  const payload = await applyInitialWorkflowStep({ companyId, entity: "project", userId: params.userId, payload: base });
+
+  let created: ProjectRow | null = null;
+  for (let attempt = 0; attempt < 5 && !created; attempt += 1) {
+    const number = await allocateProjectNumber(companyId, new Date());
+    try {
+      created = (await Project.create({ ...payload, number })).toObject() as ProjectRow;
+    } catch (error) {
+      // A number taken by a manual pattern change: allocate the next one (the counter never goes back).
+      if (!isDuplicateKeyError(error)) throw error;
+    }
+  }
+  if (!created) return fail(409, "projects.numberConflict");
+
+  await recordAuditLog({
+    entityType: "project",
+    entityId: String(created._id),
+    companyId: String(companyId),
+    action: "created",
+    performedBy: params.userId,
+    newValue: { number: created.number, name: created.name, clientId: String(created.clientId) },
+    ipAddress: params.ipAddress,
+  });
+  await notifyAssigned({ companyId, project: created, userIds: [...(input.supervisorId ? [input.supervisorId] : []), ...team], actorId: params.userId });
+  emitActivityChanged({ userId: params.userId, type: "created" });
+
+  const [view] = await enrich(companyId, params.scope, [created]);
+  return { success: true, data: view };
+}
+
+export async function listProjects(params: {
+  companyId: IdLike;
+  scope: TenantScope;
+  access: ProjectAccess;
+  query: ProjectListQuery;
+  /** M02 cf.* / workflowStep conditions (customFieldListConditions). */
+  customFilters?: Record<string, unknown>[];
+}): Promise<{ items: ProjectView[]; pagination: PaginationMeta }> {
+  await ConnectDb();
+  const companyId = oid(params.companyId);
+  const query = params.query;
+  const and: Record<string, unknown>[] = [...(params.customFilters ?? [])];
+  const extra: Record<string, unknown> = {};
+  if (query.status?.length) extra.status = { $in: query.status };
+  if (query.clientId) extra.clientId = oid(query.clientId);
+  if (query.supervisorId) extra.supervisorId = oid(query.supervisorId);
+  if (query.memberId) extra.teamUserIds = oid(query.memberId);
+  if (query.search) {
+    const pattern = new RegExp(escapeRegex(query.search), "i");
+    and.push({ $or: [{ name: pattern }, { number: pattern }] });
+  }
+  // Date range: projects overlapping [dateFrom, dateTo] (missing start/end = open-ended).
+  if (query.dateFrom) and.push({ $or: [{ endDate: null }, { endDate: { $gte: query.dateFrom } }] });
+  if (query.dateTo) and.push({ $or: [{ startDate: null }, { startDate: { $lte: query.dateTo } }] });
+  if (and.length) extra.$and = and;
+
+  const filter = visibleProjectFilter(companyId, params.access, extra);
+  const direction = query.sortOrder === "asc" ? 1 : -1;
+  const sort: Record<string, 1 | -1> = { [query.sortBy]: direction, _id: direction };
+  const [rows, total] = await Promise.all([
+    Project.find(filter)
+      .sort(sort)
+      .skip((query.page - 1) * query.limit)
+      .limit(query.limit)
+      .select("-workflowHistory -materialsPlan -equipmentPlan -description")
+      .lean<ProjectRow[]>(),
+    Project.countDocuments(filter),
+  ]);
+  return { items: await enrich(companyId, params.scope, rows), pagination: buildPagination(query.page, query.limit, total) };
+}
+
+/** Raw visible project (no enrichment) or null. */
+export async function findVisibleProject(params: { companyId: IdLike; access: ProjectAccess; id: string }): Promise<ProjectRow | null> {
+  if (!isValidId(params.id)) return null;
+  await ConnectDb();
+  return Project.findOne(visibleProjectFilter(params.companyId, params.access, { _id: oid(params.id) })).lean<ProjectRow | null>();
+}
+
+export async function getProject(params: { companyId: IdLike; scope: TenantScope; access: ProjectAccess; id: string }): Promise<ProjectView | null> {
+  const row = await findVisibleProject(params);
+  if (!row) return null;
+  const [view] = await enrich(oid(params.companyId), params.scope, [row]);
+  return view;
+}
+
+async function hasLinkedRecords(companyId: mongoose.Types.ObjectId, projectId: mongoose.Types.ObjectId): Promise<boolean> {
+  const [quote, invoice, attachment, expense] = await Promise.all([
+    Quote.exists({ companyId, projectId }),
+    Invoice.exists({ companyId, projectId }),
+    ClientAttachment.exists({ companyId, projectId }),
+    Expense.exists({ companyId, projectId: String(projectId) }),
+  ]);
+  return Boolean(quote || invoice || attachment || expense);
+}
+
+export async function updateProject(params: {
+  companyId: IdLike;
+  scope: TenantScope;
+  access: ProjectAccess;
+  id: string;
+  input: Partial<CreateProjectInput>;
+  customFields?: CustomFieldValues;
+  ipAddress?: string | null;
+}): Promise<ProjectResult<ProjectView>> {
+  const companyId = oid(params.companyId);
+  const existing = await findVisibleProject(params);
+  if (!existing) return fail(404, "projects.notFound");
+  const input = params.input;
+
+  const clientChanges = input.clientId !== undefined && input.clientId !== String(existing.clientId);
+  const team = input.teamUserIds ? [...new Set(input.teamUserIds)] : undefined;
+  const refError = await validateReferences({
+    companyId,
+    scope: params.scope,
+    clientId: clientChanges ? input.clientId : undefined,
+    supervisorId: input.supervisorId ?? null,
+    teamUserIds: team,
+  });
+  if (refError) return refError;
+  if (clientChanges && (await hasLinkedRecords(companyId, existing._id))) return fail(409, "projects.clientLocked", "clientId");
+
+  const set: Record<string, unknown> = { updatedBy: oid(params.access.userId) };
+  if (input.name !== undefined) set.name = input.name;
+  if (input.description !== undefined) set.description = input.description ?? null;
+  if (clientChanges) set.clientId = oid(input.clientId as string);
+  if (input.siteAddress !== undefined) set.siteAddress = { ...(existing.siteAddress ?? {}), ...input.siteAddress };
+  if (input.startDate !== undefined) set.startDate = input.startDate ?? null;
+  if (input.endDate !== undefined) set.endDate = input.endDate ?? null;
+  if (input.supervisorId !== undefined) set.supervisorId = input.supervisorId ? oid(input.supervisorId) : null;
+  if (team) set.teamUserIds = team.map(oid);
+  if (input.budget !== undefined) {
+    set.budget = {
+      amountExclTax: input.budget.amountExclTax !== undefined ? input.budget.amountExclTax : existing.budget?.amountExclTax ?? null,
+      hours: input.budget.hours !== undefined ? input.budget.hours : existing.budget?.hours ?? null,
+    };
+  }
+  if (input.tags !== undefined) set.tags = input.tags;
+  if (input.color !== undefined) set.color = input.color ?? null;
+  if (params.customFields !== undefined) set.customFields = params.customFields;
+
+  const start = ("startDate" in set ? set.startDate : existing.startDate) as Date | null | undefined;
+  const end = ("endDate" in set ? set.endDate : existing.endDate) as Date | null | undefined;
+  if (start && end && new Date(start).getTime() > new Date(end).getTime()) {
+    return fail(400, "projects.validation.endBeforeStart", "endDate");
+  }
+
+  const updated = await Project.findOneAndUpdate({ _id: existing._id, companyId, deletedAt: null }, { $set: set }, { returnDocument: "after" }).lean<ProjectRow | null>();
+  if (!updated) return fail(404, "projects.notFound");
+
+  await recordEntityFieldDiff({
+    entityType: "project",
+    entityId: String(existing._id),
+    companyId: String(companyId),
+    performedBy: params.access.userId,
+    previous: auditable(existing),
+    next: auditable(updated),
+    ipAddress: params.ipAddress,
+  });
+  const before = new Set([existing.supervisorId, ...(existing.teamUserIds ?? [])].filter(Boolean).map(String));
+  const added = [updated.supervisorId, ...(updated.teamUserIds ?? [])].filter(Boolean).map(String).filter((id) => !before.has(id));
+  await notifyAssigned({ companyId, project: updated, userIds: added, actorId: params.access.userId });
+  emitActivityChanged({ userId: params.access.userId, type: "updated" });
+
+  const [view] = await enrich(companyId, params.scope, [updated]);
+  return { success: true, data: view };
+}
+
+/** Fields compared for the audit diff (ids as strings so ObjectId instances compare by value). */
+function auditable(row: ProjectRow): Record<string, unknown> {
+  return {
+    name: row.name,
+    description: row.description ?? null,
+    clientId: String(row.clientId),
+    siteAddress: row.siteAddress ?? null,
+    startDate: row.startDate ? new Date(row.startDate).toISOString() : null,
+    endDate: row.endDate ? new Date(row.endDate).toISOString() : null,
+    supervisorId: row.supervisorId ? String(row.supervisorId) : null,
+    teamUserIds: (row.teamUserIds ?? []).map(String),
+    budget: row.budget ?? null,
+    tags: row.tags ?? [],
+    color: row.color ?? null,
+    customFields: row.customFields ?? {},
+  };
+}
+
+export async function setProjectStatus(params: {
+  companyId: IdLike;
+  scope: TenantScope;
+  access: ProjectAccess;
+  id: string;
+  to: ProjectStatusValue;
+  ipAddress?: string | null;
+}): Promise<ProjectResult<ProjectView>> {
+  const companyId = oid(params.companyId);
+  const existing = await findVisibleProject(params);
+  if (!existing) return fail(404, "projects.notFound");
+  const check = canTransitionProjectStatus(existing.status, params.to, params.access.role);
+  if (!check.ok) return fail(check.code === "project.reopenAdminOnly" ? 403 : 409, check.code === "project.reopenAdminOnly" ? "projects.reopenAdminOnly" : "projects.invalidTransition", "to");
+
+  const now = new Date();
+  const set: Record<string, unknown> = { status: params.to, updatedBy: oid(params.access.userId) };
+  if (params.to === "completed") set.completedAt = now;
+  if (params.to === "cancelled") set.cancelledAt = now;
+  if (existing.status === "completed") set.completedAt = null;
+
+  // Optimistic: only moves when nobody changed the status in between.
+  const updated = await Project.findOneAndUpdate(
+    { _id: existing._id, companyId, deletedAt: null, status: existing.status },
+    { $set: set },
+    { returnDocument: "after" }
+  ).lean<ProjectRow | null>();
+  if (!updated) return fail(409, "projects.concurrentChange");
+
+  await recordAuditLog({
+    entityType: "project",
+    entityId: String(existing._id),
+    companyId: String(companyId),
+    action: "status_changed",
+    performedBy: params.access.userId,
+    fieldName: "status",
+    oldValue: existing.status,
+    newValue: params.to,
+    ipAddress: params.ipAddress,
+  });
+  emitActivityChanged({ userId: params.access.userId, type: "updated" });
+  const [view] = await enrich(companyId, params.scope, [updated]);
+  return { success: true, data: view };
+}
+
+export async function softDeleteProject(params: {
+  companyId: IdLike;
+  access: ProjectAccess;
+  id: string;
+  ipAddress?: string | null;
+}): Promise<ProjectResult<{ _id: string }>> {
+  const companyId = oid(params.companyId);
+  const existing = await findVisibleProject(params);
+  if (!existing) return fail(404, "projects.notFound");
+  if (!canDeleteProject(existing.status)) return fail(409, "projects.deleteNotAllowed", "status");
+  const result = await Project.updateOne(
+    { _id: existing._id, companyId, deletedAt: null, status: existing.status },
+    { $set: { deletedAt: new Date(), updatedBy: oid(params.access.userId) } }
+  );
+  if (result.modifiedCount !== 1) return fail(409, "projects.concurrentChange");
+  await recordAuditLog({
+    entityType: "project",
+    entityId: String(existing._id),
+    companyId: String(companyId),
+    action: "deleted",
+    performedBy: params.access.userId,
+    oldValue: { number: existing.number, status: existing.status },
+    ipAddress: params.ipAddress,
+  });
+  emitActivityChanged({ userId: params.access.userId, type: "deleted" });
+  return { success: true, data: { _id: String(existing._id) } };
+}
+
+// ── summary & links ──────────────────────────────────────────────────────────
+
+export type ProjectSummary = {
+  project: ProjectView;
+  counts: { quotes: number; invoices: number; expenses: number; documents: number; openTasks: number; upcomingEvents: number };
+  links: {
+    quotes: Array<Record<string, unknown>>;
+    invoices: Array<Record<string, unknown>>;
+    expenses: Array<Record<string, unknown>>;
+    attachments: Array<Record<string, unknown>>;
+  };
+  /** Money totals of the linked records (stripped without projectFinancials). */
+  totals: { quotesExclTax: number; invoicesExclTax: number; expensesExclTax: number };
+};
+
+/**
+ * Extra counts contributed by later M03 steps (documents B4, tasks B2, calendar events B3). Registered by
+ * their repositories so this file does not import them (no cycles); missing providers count 0.
+ */
+type CountProvider = (companyId: mongoose.Types.ObjectId, projectId: mongoose.Types.ObjectId) => Promise<number>;
+const summaryCountProviders: Partial<Record<"documents" | "openTasks" | "upcomingEvents", CountProvider>> = {};
+export function registerProjectSummaryCount(key: "documents" | "openTasks" | "upcomingEvents", provider: CountProvider) {
+  summaryCountProviders[key] = provider;
+}
+
+const LINK_LIMIT = 50;
+
+export async function getProjectSummary(params: {
+  companyId: IdLike;
+  scope: TenantScope;
+  access: ProjectAccess;
+  id: string;
+}): Promise<ProjectSummary | null> {
+  const companyId = oid(params.companyId);
+  const project = await getProject(params);
+  if (!project) return null;
+  const projectId = project._id;
+  const expenseFilter = { companyId, projectId: String(projectId), deletedAt: null };
+
+  const count = (key: keyof typeof summaryCountProviders) => summaryCountProviders[key]?.(companyId, projectId) ?? Promise.resolve(0);
+  const [quotes, invoices, expenses, attachments, quoteCount, invoiceCount, expenseCount, attachmentCount, documents, openTasks, upcomingEvents] =
+    await Promise.all([
+      Quote.find({ companyId, projectId }).sort({ date: -1 }).limit(LINK_LIMIT)
+        .select("_id quoteNumber status date totalExcludingTax clientId").lean<Array<Record<string, unknown>>>(),
+      Invoice.find({ companyId, projectId }).sort({ date: -1 }).limit(LINK_LIMIT)
+        .select("_id invoiceNumber status date dueDate totalExcludingTax clientId").lean<Array<Record<string, unknown>>>(),
+      Expense.find(expenseFilter).sort({ expenseDate: -1 }).limit(LINK_LIMIT)
+        .select("_id notes supplierRef expenseDate dueDate paymentStatus amountExclVatCents status").lean<Array<Record<string, unknown>>>(),
+      ClientAttachment.find({ companyId, projectId }).sort({ createdAt: -1 }).limit(LINK_LIMIT)
+        .select("_id fileName fileType fileSize createdAt").lean<Array<Record<string, unknown>>>(),
+      Quote.countDocuments({ companyId, projectId }),
+      Invoice.countDocuments({ companyId, projectId }),
+      Expense.countDocuments(expenseFilter),
+      ClientAttachment.countDocuments({ companyId, projectId }),
+      count("documents"),
+      count("openTasks"),
+      count("upcomingEvents"),
+    ]);
+
+  const sum = (rows: Array<Record<string, unknown>>, key: string, divisor = 1) =>
+    Math.round(rows.reduce((total, row) => total + (Number(row[key]) || 0), 0) * 100 / divisor) / 100;
+
+  return {
+    project,
+    counts: { quotes: quoteCount, invoices: invoiceCount, expenses: expenseCount, documents: documents + attachmentCount, openTasks, upcomingEvents },
+    links: { quotes, invoices, expenses, attachments },
+    totals: {
+      quotesExclTax: sum(quotes, "totalExcludingTax"),
+      invoicesExclTax: sum(invoices, "totalExcludingTax"),
+      expensesExclTax: sum(expenses, "amountExclVatCents", 100),
+    },
+  };
+}
+
+type LinkTarget = {
+  model: mongoose.Model<unknown>;
+  ownerField: string;
+  /** Value stored in the record's projectId (Expense keeps a String, M03 §4.1). */
+  value: (projectId: mongoose.Types.ObjectId) => unknown;
+};
+
+function linkTarget(type: ProjectLinkType): LinkTarget {
+  switch (type) {
+    case "quote":
+      return { model: Quote as unknown as mongoose.Model<unknown>, ownerField: "user", value: (id) => id };
+    case "invoice":
+      return { model: Invoice as unknown as mongoose.Model<unknown>, ownerField: "userId", value: (id) => id };
+    case "client_attachment":
+      return { model: ClientAttachment as unknown as mongoose.Model<unknown>, ownerField: "user", value: (id) => id };
+    case "expense":
+      return { model: Expense as unknown as mongoose.Model<unknown>, ownerField: "", value: (id) => String(id) };
+  }
+}
+
+/**
+ * Links (or unlinks) a quote / invoice / expense / client attachment. The record must belong to the company
+ * AND to the project's client (expenses without a client are accepted, M03-D8), else 400. A record already
+ * linked to another project → 409 (unlink it there first).
+ */
+export async function setProjectLink(params: {
+  companyId: IdLike;
+  scope: TenantScope;
+  access: ProjectAccess;
+  id: string;
+  type: ProjectLinkType;
+  recordId: string;
+  link: boolean;
+  ipAddress?: string | null;
+}): Promise<ProjectResult<{ type: ProjectLinkType; id: string; projectId: string | null }>> {
+  const companyId = oid(params.companyId);
+  const project = await findVisibleProject(params);
+  if (!project) return fail(404, "projects.notFound");
+
+  const target = linkTarget(params.type);
+  const recordFilter =
+    params.type === "expense"
+      ? { _id: oid(params.recordId), companyId, deletedAt: null }
+      : scopedFilter(params.scope, target.ownerField, { _id: oid(params.recordId) });
+  const record = await target.model
+    .findOne(recordFilter)
+    .select("_id clientId projectId")
+    .lean<{ _id: mongoose.Types.ObjectId; clientId?: unknown; projectId?: unknown } | null>();
+  if (!record) return fail(400, "projects.linkNotFound", "id");
+
+  const projectValue = target.value(project._id);
+  const current = record.projectId ? String(record.projectId) : null;
+
+  if (params.link) {
+    const clientId = record.clientId ? String(record.clientId) : null;
+    const clientRequired = params.type !== "expense";
+    if ((clientRequired || clientId) && clientId !== String(project.clientId)) return fail(400, "projects.linkOtherClient", "id");
+    if (current && current !== String(project._id)) return fail(409, "projects.alreadyLinked", "id");
+  } else if (current !== String(project._id)) {
+    return fail(404, "projects.notLinked", "id");
+  }
+
+  await target.model.updateOne({ _id: record._id, companyId }, { $set: { projectId: params.link ? projectValue : null } });
+  await recordAuditLog({
+    entityType: "project",
+    entityId: String(project._id),
+    companyId: String(companyId),
+    action: params.link ? "linked" : "unlinked",
+    performedBy: params.access.userId,
+    fieldName: params.type,
+    newValue: { type: params.type, id: params.recordId },
+    ipAddress: params.ipAddress,
+  });
+  emitActivityChanged({ userId: params.access.userId, type: "updated" });
+  return { success: true, data: { type: params.type, id: params.recordId, projectId: params.link ? String(project._id) : null } };
+}
+
+/** M03-D3: an Expense.projectId that looks like an ObjectId must be a (non-deleted) project of the company. */
+export async function isCompanyProjectId(companyId: IdLike, value: unknown): Promise<boolean> {
+  if (!isValidId(value)) return false;
+  await ConnectDb();
+  return Boolean(await Project.exists({ _id: oid(value), companyId: oid(companyId), deletedAt: null }));
+}

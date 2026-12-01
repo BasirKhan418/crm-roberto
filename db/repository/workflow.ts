@@ -396,11 +396,14 @@ type RecordRow = {
   companyName?: string | null;
   quoteNumber?: string | null;
   invoiceNumber?: string | null;
+  /** M03: project number / task title. */
+  number?: string | null;
+  title?: string | null;
 };
 
-/** Name shown in notifications: document number, or client/supplier name. */
+/** Name shown in notifications: document number, client/supplier name, project number or task title. */
 function recordDisplayName(record: RecordRow): string {
-  return record.quoteNumber || record.invoiceNumber || record.companyName || record.fullName || "";
+  return record.quoteNumber || record.invoiceNumber || record.companyName || record.fullName || record.number || record.title || "";
 }
 
 const TRANSITION_FAILURE_STATUS: Record<string, number> = {
@@ -441,7 +444,7 @@ export async function transitionRecord(params: {
   const recordId = oid(params.recordId);
   const record = await model
     .findOne(scopedFilter(scope, ownerField, { _id: recordId }))
-    .select("_id workflowStep fullName companyName quoteNumber invoiceNumber")
+    .select("_id workflowStep fullName companyName quoteNumber invoiceNumber number title")
     .lean<RecordRow | null>();
   if (!record) return fail(404, "workflow.recordNotFound");
 

@@ -54,6 +54,12 @@ const ClientAttachmentSchema = new mongoose.Schema(
       trim: true,
       default: null,
     },
+    // M03 §4.1: the project this record is linked to (same company and same client; POST /api/projects/[id]/links).
+    projectId: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: "Project",
+      default: null,
+    },
   },
   { timestamps: true }
 );
@@ -62,6 +68,7 @@ ClientAttachmentSchema.plugin(companyIdFromOwnerPlugin, { ownerField: "user" });
 
 ClientAttachmentSchema.index({ user: 1, clientId: 1, createdAt: -1 });
 ClientAttachmentSchema.index({ companyId: 1, createdAt: -1 });
+ClientAttachmentSchema.index({ companyId: 1, projectId: 1 });
 
 export default mongoose.models.ClientAttachment ||
   mongoose.model("ClientAttachment", ClientAttachmentSchema);

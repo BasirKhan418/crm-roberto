@@ -21,6 +21,9 @@ export const DEFAULT_NUMBERING_PATTERNS: Record<NumberingDocType, string> = {
   invoice: "FAC-{YYYY}-{SEQ:3}",
 };
 
+/** M03 §4.6: default project number pattern (Counter key "project:<YYYY>"). */
+export const DEFAULT_PROJECT_NUMBERING_PATTERN = "PRJ-{YYYY}-{SEQ:3}";
+
 export const MAX_PATTERN_LENGTH = 40;
 
 export const PATTERN_TOKENS = ["{YYYY}", "{YY}", "{MM}", "{SEQ:3}"] as const;

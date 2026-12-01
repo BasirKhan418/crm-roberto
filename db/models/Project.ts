@@ -1,0 +1,83 @@
+import mongoose, { type Model } from "mongoose";
+
+import { PROJECT_STATUSES } from "@/lib/projects/status";
+
+/**
+ * M03 §4.1: a project of a company, always linked to one client. Number allocated from the Counter
+ * key "project:<YYYY>" (pattern CompanySettings.numbering.project, default "PRJ-{YYYY}-{SEQ:3}").
+ * Money (budget.amountExclTax) is stripped from responses without projectFinancials (lib/financials/strip.ts).
+ */
+const ObjectId = mongoose.Schema.Types.ObjectId;
+
+const WorkflowHistoryEntrySchema = new mongoose.Schema(
+  {
+    from: { type: String, default: null },
+    to: { type: String, required: true },
+    by: { type: ObjectId, ref: "User" },
+    at: { type: Date, default: Date.now },
+    comment: { type: String, default: null, maxlength: 1000 },
+  },
+  { _id: false }
+);
+
+const ProjectSchema = new mongoose.Schema(
+  {
+    companyId: { type: ObjectId, ref: "Company", required: true, index: true },
+    number: { type: String, required: true },
+    name: { type: String, required: true, maxlength: 140, trim: true },
+    description: { type: String, default: null, maxlength: 5000 },
+    clientId: { type: ObjectId, ref: "Client", required: true },
+    status: { type: String, enum: PROJECT_STATUSES, default: "draft" },
+    workflowStep: { type: String, default: null },
+    workflowHistory: { type: [WorkflowHistoryEntrySchema], default: [] },
+    siteAddress: {
+      street: { type: String, default: null },
+      postalCode: { type: String, default: null },
+      city: { type: String, default: null },
+      country: { type: String, default: "LU" },
+      notes: { type: String, default: null },
+    },
+    startDate: { type: Date, default: null },
+    endDate: { type: Date, default: null },
+    supervisorId: { type: ObjectId, ref: "User", default: null },
+    teamUserIds: { type: [{ type: ObjectId, ref: "User" }], default: [] },
+    budget: {
+      amountExclTax: { type: Number, default: null, min: 0 },
+      hours: { type: Number, default: null, min: 0 },
+    },
+    sourceQuoteId: { type: ObjectId, ref: "Quote", default: null },
+    tenderDocumentId: { type: ObjectId, ref: "TenderDocument", default: null },
+    materialsPlan: {
+      type: [{ _id: false, description: String, unit: String, quantity: Number, note: String }],
+      default: [],
+    },
+    equipmentPlan: { type: [{ _id: false, description: String, note: String }], default: [] },
+    tags: { type: [String], default: [] },
+    customFields: { type: mongoose.Schema.Types.Mixed, default: {} },
+    color: { type: String, default: null },
+    createdBy: { type: ObjectId, ref: "User", required: true },
+    updatedBy: { type: ObjectId, ref: "User", default: null },
+    completedAt: { type: Date, default: null },
+    cancelledAt: { type: Date, default: null },
+    deletedAt: { type: Date, default: null },
+  },
+  { timestamps: true, minimize: false }
+);
+
+ProjectSchema.index({ companyId: 1, number: 1 }, { unique: true, name: "project_company_number" });
+ProjectSchema.index({ companyId: 1, status: 1, updatedAt: -1 });
+ProjectSchema.index({ companyId: 1, clientId: 1 });
+ProjectSchema.index({ companyId: 1, teamUserIds: 1 });
+ProjectSchema.index({ companyId: 1, supervisorId: 1 });
+ProjectSchema.index({ companyId: 1, startDate: 1, endDate: 1 });
+ProjectSchema.index(
+  { companyId: 1, sourceQuoteId: 1 },
+  { unique: true, name: "project_company_source_quote", partialFilterExpression: { sourceQuoteId: { $type: "objectId" } } }
+);
+ProjectSchema.index({ companyId: 1, workflowStep: 1, updatedAt: -1 });
+
+export type ProjectStatus = (typeof PROJECT_STATUSES)[number];
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+const Project: Model<any> = mongoose.models.Project || mongoose.model("Project", ProjectSchema);
+export default Project;

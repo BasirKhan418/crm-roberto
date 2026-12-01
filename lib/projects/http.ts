@@ -1,0 +1,44 @@
+/**
+ * M03/B1: shared helpers of the project routes (Business Center).
+ */
+import { NextResponse } from "next/server";
+
+import type { ProjectAccess } from "@/db/repository/project";
+import type { CompanyRouteAccess } from "@/lib/company-route-access";
+
+type Granted = Extract<CompanyRouteAccess, { success: true }>;
+
+/** Visibility context of the caller (role + projects:manage), computed from the authorizer result. */
+export function projectAccessOf(auth: Granted, canManage = auth.permissions.canManage): ProjectAccess {
+  return { userId: auth.user.id, role: String(auth.user.role ?? ""), canManage };
+}
+
+/** Repository failure → JSON response (validation-like shape when the failure names a field). */
+export function failureResponse(failure: { status: number; message: string; field?: string }): NextResponse {
+  if (failure.field && failure.status === 400) {
+    return NextResponse.json(
+      {
+        success: false,
+        message: failure.message,
+        errors: [{ field: failure.field, message: failure.message, code: "custom" }],
+        fieldErrors: { [failure.field]: [failure.message] },
+        missingFields: [],
+      },
+      { status: 400 }
+    );
+  }
+  return NextResponse.json({ success: false, message: failure.message, ...(failure.field ? { field: failure.field } : {}) }, { status: failure.status });
+}
+
+export function internalError(label: string, error: unknown): NextResponse {
+  console.error(`[${label}]`, error);
+  return NextResponse.json({ success: false, message: "Internal error" }, { status: 500 });
+}
+
+export async function readJson(request: Request): Promise<unknown> {
+  try {
+    return await request.json();
+  } catch {
+    return null;
+  }
+}

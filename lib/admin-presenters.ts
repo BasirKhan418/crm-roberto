@@ -46,6 +46,7 @@ const FEATURE_LABELS: Record<AdminPresenterLocale, Record<CompanyFeatureKey, str
     advancedRoles: 'Advanced roles',
     customFields: 'Custom fields',
     workflows: 'Workflows',
+    businessCenter: 'Business Center',
   },
   fr: {
     expenses: 'Depenses',
@@ -56,6 +57,7 @@ const FEATURE_LABELS: Record<AdminPresenterLocale, Record<CompanyFeatureKey, str
     advancedRoles: 'Roles avances',
     customFields: 'Champs personnalisés',
     workflows: 'Flux de validation',
+    businessCenter: 'Centre d’affaires',
   },
 };
 

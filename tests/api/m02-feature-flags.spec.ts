@@ -63,3 +63,40 @@ test.describe("workflows feature off", () => {
     });
   }
 });
+
+// ── M03: businessCenter feature off (kept in this serial file: Beta's flags are toggled here only) ──
+const BUSINESS_CENTER_CALLS: Array<[method: "GET" | "POST" | "PATCH" | "DELETE", url: string]> = [
+  ["GET", "/api/projects"],
+  ["POST", "/api/projects"],
+  ["GET", `/api/projects/${beta.projects.draft}`],
+  ["PATCH", `/api/projects/${beta.projects.draft}`],
+  ["DELETE", `/api/projects/${beta.projects.draft}`],
+  ["POST", `/api/projects/${beta.projects.draft}/status`],
+  ["GET", `/api/projects/${beta.projects.inProgress}/summary`],
+  ["POST", `/api/projects/${beta.projects.inProgress}/links`],
+  ["DELETE", `/api/projects/${beta.projects.inProgress}/links`],
+];
+
+test.describe("businessCenter feature off", () => {
+  test.beforeAll(async ({ request }) => {
+    await setFeatureFlags(request, beta, { businessCenter: false });
+  });
+  test.afterAll(async ({ request }) => {
+    await setFeatureFlags(request, beta, { businessCenter: true });
+  });
+
+  for (const [method, url] of BUSINESS_CENTER_CALLS) {
+    test(`${method} ${url} → 403 Feature disabled`, async ({ request }) => {
+      const response = await send(request, method, url, as(beta), {});
+      expect(response.status()).toBe(403);
+      expect((await response.json()).message).toBe("Feature disabled");
+    });
+  }
+
+  test("project workflow transition/history → 403 Feature disabled (workflows stay on)", async ({ request }) => {
+    const transition = await send(request, "POST", "/api/workflows/transition", as(beta), { entity: "project", recordId: beta.projects.draft, to: "x" });
+    expect(transition.status()).toBe(403);
+    const history = await send(request, "GET", `/api/workflows/history?entity=project&recordId=${beta.projects.draft}`, as(beta));
+    expect(history.status()).toBe(403);
+  });
+});

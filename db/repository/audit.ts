@@ -18,7 +18,16 @@ export type AuditAction =
   | "activated"
   | "deactivated"
   | "workflow.transition"
-  | "workflow.automation";
+  | "workflow.automation"
+  | "linked"
+  | "unlinked"
+  | "delegated"
+  | "commented"
+  | "version_added"
+  | "shared"
+  | "revoked"
+  | "accessed"
+  | "emailed";
 
 export type AuditEntity =
   | "expense"
@@ -32,7 +41,14 @@ export type AuditEntity =
   | "catalogue"
   | "customField"
   | "workflow"
-  | "companySettings";
+  | "companySettings"
+  | "project"
+  | "task"
+  | "calendarEvent"
+  | "document"
+  | "decision"
+  | "shareLink"
+  | "timeEntry";
 
 type AuditSource = "ui" | "api" | "system";
 

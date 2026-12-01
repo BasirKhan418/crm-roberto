@@ -25,6 +25,7 @@ import Invoice from "@/db/models/Invoice";
 import Note from "@/db/models/Note";
 import Notification from "@/db/models/Notification";
 import Payment from "@/db/models/Payment";
+import Project from "@/db/models/Project";
 import Quote from "@/db/models/Quote";
 import Supplier from "@/db/models/Supplier";
 import Ticket from "@/db/models/Ticket";
@@ -702,3 +703,43 @@ export const QUOTE_APPROVAL_TRANSITIONS: WorkflowTransitionSeed[] = [
   { from: "to_approve", to: "approved", allowedRoles: ["administrator", "manager"], requireComment: true },
   { from: "approved", to: "sent" },
 ];
+
+/** M03/B1: a project (number given explicitly; the seed raises the "project:<YYYY>" counter after it). */
+export async function makeProject(params: {
+  companyId: ObjectIdLike;
+  createdBy: ObjectIdLike;
+  clientId: ObjectIdLike;
+  number: string;
+  name?: string;
+  status?: "draft" | "planned" | "in_progress" | "on_hold" | "completed" | "cancelled";
+  supervisorId?: ObjectIdLike | null;
+  teamUserIds?: ObjectIdLike[];
+  budgetAmountExclTax?: number | null;
+  budgetHours?: number | null;
+  startDate?: Date | null;
+  endDate?: Date | null;
+  _id?: ObjectIdLike;
+}) {
+  const status = params.status ?? "draft";
+  return persist(Project, {
+    _id: params._id ? toObjectId(params._id) : new mongoose.Types.ObjectId(),
+    companyId: toObjectId(params.companyId),
+    number: params.number,
+    name: params.name ?? faker.commerce.productName(),
+    clientId: toObjectId(params.clientId),
+    status,
+    siteAddress: { street: "1 rue de la Gare", postalCode: "1611", city: "Luxembourg", country: "LU", notes: null },
+    startDate: params.startDate ?? null,
+    endDate: params.endDate ?? null,
+    supervisorId: params.supervisorId ? toObjectId(params.supervisorId) : null,
+    teamUserIds: (params.teamUserIds ?? []).map((id) => toObjectId(id)),
+    budget: { amountExclTax: params.budgetAmountExclTax ?? null, hours: params.budgetHours ?? null },
+    customFields: {},
+    workflowStep: null,
+    workflowHistory: [],
+    createdBy: toObjectId(params.createdBy),
+    updatedBy: null,
+    completedAt: status === "completed" ? new Date("2026-11-20T00:00:00.000Z") : null,
+    deletedAt: null,
+  });
+}

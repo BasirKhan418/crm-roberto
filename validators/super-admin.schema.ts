@@ -13,6 +13,8 @@ export const companyFeatureFlagsSchema = z.object({
   // a missing key resolves to the default (true) in normalizeFeatureFlags.
   customFields: z.boolean().optional(),
   workflows: z.boolean().optional(),
+  // M03: optional like the M02 keys (missing → default true).
+  businessCenter: z.boolean().optional(),
 });
 
 export const listCompaniesQuerySchema = z.object({

@@ -6,6 +6,7 @@ import Expense from "@/db/models/Expense";
 import ExpenseAttachment from "@/db/models/ExpenseAttachment";
 import ExpensePaymentLine from "@/db/models/ExpensePaymentLine";
 import ExpenseCategory from "@/db/models/ExpenseCategory";
+import Project from "@/db/models/Project";
 import Invoice from "@/db/models/Invoice";
 import Supplier from "@/db/models/Supplier";
 import "@/db/models/User";
@@ -549,7 +550,7 @@ export const INVALID_EXPENSE_REFERENCE_MESSAGE = "Referenced record not found";
  */
 async function validateExpenseReferences(
   companyId: string,
-  refs: { supplierId?: unknown; clientId?: unknown; invoiceId?: unknown; categoryId?: unknown }
+  refs: { supplierId?: unknown; clientId?: unknown; invoiceId?: unknown; categoryId?: unknown; projectId?: unknown }
 ): Promise<string | null> {
   const checks: Array<Promise<unknown>> = [];
   const ids: Array<[string | null, (id: mongoose.Types.ObjectId) => Promise<unknown>]> = [];
@@ -564,6 +565,11 @@ async function validateExpenseReferences(
   add(refs.clientId, (id) => Client.exists(scopedFilter(tenant, "user", { _id: id })));
   add(refs.invoiceId, (id) => Invoice.exists(scopedFilter(tenant, "userId", { _id: id })));
   add(refs.categoryId, (id) => ExpenseCategory.exists({ _id: id, companyId: companyObjectId }));
+  // M03-D3: projectId stays a String; an id-shaped value must be a project of the same company.
+  // Legacy free text (not an ObjectId) is kept as is and shown as "unlinked".
+  if (typeof refs.projectId === "string" && /^[a-f0-9]{24}$/i.test(refs.projectId.trim())) {
+    add(refs.projectId.trim(), (id) => Project.exists({ _id: id, companyId: companyObjectId, deletedAt: null }));
+  }
 
   for (const [id, finder] of ids) {
     if (!id || !isValidObjectId(id)) return INVALID_EXPENSE_REFERENCE_MESSAGE;
@@ -1227,6 +1233,7 @@ export async function updateExpense(params: {
     clientId: payloadWithoutFinancialConfirmation.clientId,
     invoiceId: payloadWithoutFinancialConfirmation.invoiceId,
     categoryId: payloadWithoutFinancialConfirmation.categoryId,
+    projectId: payloadWithoutFinancialConfirmation.projectId,
   });
   if (updateReferenceError) {
     return { success: false as const, message: updateReferenceError };

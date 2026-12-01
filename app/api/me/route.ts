@@ -80,6 +80,11 @@ export async function GET(request: NextRequest) {
             "auditTrail",
             "customFields",
             "workflows",
+            "projects",
+            "tasks",
+            "calendar",
+            "documents",
+            "projectFinancials",
         ];
 
         const modulePermissions = Object.fromEntries(

@@ -43,10 +43,13 @@ test.describe("custom fields settings", () => {
       await expect(page.getByText("Enter the label in English and French.").first()).toBeVisible();
     });
 
-    test("projects tab explains the Business Center is not available yet", async ({ page }) => {
+    // M03/B1 (M02 D50): /api/projects exists now, so the Projects tab is a normal field list instead of the
+    // "Available once the Business Center is enabled." placeholder.
+    test("projects tab manages project fields now that the Business Center exists", async ({ page }) => {
       await page.goto("/settings/custom-fields");
       await page.getByTestId("cf-tab-project").click();
-      await expect(page.getByText("Available once the Business Center is enabled.")).toBeVisible();
+      await expect(page.getByTestId("cf-add")).toBeVisible();
+      await expect(page.getByText("Available once the Business Center is enabled.")).toHaveCount(0);
     });
   });
 

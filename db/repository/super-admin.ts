@@ -29,6 +29,7 @@ function normalizeFeatureFlags(flags?: Partial<CompanyFeatureFlagsDTO> | null) {
     advancedRoles: flags?.advancedRoles ?? false,
     customFields: flags?.customFields ?? true,
     workflows: flags?.workflows ?? true,
+    businessCenter: flags?.businessCenter ?? true,
   };
 }
 

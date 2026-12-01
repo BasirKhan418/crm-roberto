@@ -12,6 +12,7 @@ export const COMPANY_FEATURE_KEYS = [
   "advancedRoles",
   "customFields",
   "workflows",
+  "businessCenter",
 ] as const;
 
 export type CompanyFeatureKey = (typeof COMPANY_FEATURE_KEYS)[number];
@@ -27,6 +28,8 @@ export const DEFAULT_COMPANY_FEATURE_FLAGS: CompanyFeatureFlags = {
   advancedRoles: false,
   customFields: true,
   workflows: true,
+  // M03: default true so existing companies keep every module (00-GROUND-RULES §4.2).
+  businessCenter: true,
 };
 
 export function normalizeCompanyFeatureFlags(
@@ -41,6 +44,7 @@ export function normalizeCompanyFeatureFlags(
     advancedRoles: flags?.advancedRoles ?? DEFAULT_COMPANY_FEATURE_FLAGS.advancedRoles,
     customFields: flags?.customFields ?? DEFAULT_COMPANY_FEATURE_FLAGS.customFields,
     workflows: flags?.workflows ?? DEFAULT_COMPANY_FEATURE_FLAGS.workflows,
+    businessCenter: flags?.businessCenter ?? DEFAULT_COMPANY_FEATURE_FLAGS.businessCenter,
   };
 }
 

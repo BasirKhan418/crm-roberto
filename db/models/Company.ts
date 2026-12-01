@@ -11,6 +11,8 @@ const CompanyFeatureFlagsSchema = new mongoose.Schema(
     // M02: default true so existing companies keep every module (00-GROUND-RULES §4.2).
     customFields: { type: Boolean, default: true },
     workflows: { type: Boolean, default: true },
+    // M03: Business Center (projects, tasks, calendar, documents, projectFinancials); default true.
+    businessCenter: { type: Boolean, default: true },
   },
   { _id: false }
 );
@@ -54,6 +56,7 @@ const CompanySchema = new mongoose.Schema(
         advancedRoles: false,
         customFields: true,
         workflows: true,
+        businessCenter: true,
       }),
     },
     suspendedAt: {

@@ -220,6 +220,12 @@ export const ROUTE_CLASSIFICATION: Record<string, RouteClass> = {
   "/api/tickets/lookups": "company",
   "/api/tickets/upload-presign": "company",
   "/api/upload": "company",
+  // M03/B1: Business Center projects
+  "/api/projects": "company",
+  "/api/projects/[id]": "company",
+  "/api/projects/[id]/status": "company",
+  "/api/projects/[id]/summary": "company",
+  "/api/projects/[id]/links": "company",
 };
 
 /**

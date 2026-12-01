@@ -63,12 +63,21 @@ const ActivityLogSchema = new mongoose.Schema(
         "ticket_resolved",
         // M02/B8: workflow automation notification (shown in the bell).
         "workflow_automation",
+        // M03 Business Center (append only)
+        "project_assigned",
+        "task_assigned",
+        "task_delegated",
+        "task_comment",
+        "task_due_soon",
+        "task_overdue",
+        "calendar_reminder",
       ],
     },
 
     entityType: {
       type: String,
-      enum: ["client", "supplier", "note", "product", "quote", "invoice", "reminder", "recurrence", "ticket"],
+      // M03 appends project, task, calendar.
+      enum: ["client", "supplier", "note", "product", "quote", "invoice", "reminder", "recurrence", "ticket", "project", "task", "calendar"],
       required: true,
     },
 

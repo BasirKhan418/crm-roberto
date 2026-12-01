@@ -401,6 +401,12 @@ const QuoteSchema = new mongoose.Schema(
       type: String,
       default: null,
     },
+    // M03 §4.1: the project this record is linked to (same company and same client; POST /api/projects/[id]/links).
+    projectId: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: "Project",
+      default: null,
+    },
     // M02 §4.2: per-company custom field values { [key]: value } (validated by lib/custom-fields/server.ts).
     customFields: {
       type: mongoose.Schema.Types.Mixed,
@@ -432,6 +438,7 @@ QuoteSchema.plugin(companyIdFromOwnerPlugin, { ownerField: "user" });
 
 // M02 §4.4: records per workflow step.
 QuoteSchema.index({ companyId: 1, workflowStep: 1, updatedAt: -1 });
+QuoteSchema.index({ companyId: 1, projectId: 1 });
 
 QuoteSchema.pre('validate', function normalizeQuoteNumber() {
   if (this.quoteNumberPattern) {

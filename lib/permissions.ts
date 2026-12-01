@@ -50,7 +50,12 @@ export type PermissionModuleKey =
   | "settings"
   | "auditTrail"
   | "customFields"
-  | "workflows";
+  | "workflows"
+  | "projects"
+  | "tasks"
+  | "calendar"
+  | "documents"
+  | "projectFinancials";
 
 export type ModulePermissionSet = {
   canView: boolean;
@@ -238,6 +243,17 @@ export function getDefaultModulePermissions(
     });
   }
 
+  // M03 Business Center (00-GROUND-RULES §4.1). "full" = every action, "edit" = view+create+edit.
+  if (
+    moduleKey === "projects" ||
+    moduleKey === "tasks" ||
+    moduleKey === "calendar" ||
+    moduleKey === "documents" ||
+    moduleKey === "projectFinancials"
+  ) {
+    return normalizeModulePermissionSet(businessCenterDefaults(normalizedRole, moduleKey));
+  }
+
   if (moduleKey === "settings" || moduleKey === "auditTrail") {
     return normalizeModulePermissionSet({
       canView: canAdministerCompany,
@@ -257,4 +273,42 @@ export function getDefaultModulePermissions(
     canExport: false,
     canManage: hasPermission(normalizedRole, "tickets.manage"),
   });
+}
+
+type BusinessCenterLevel = "full" | "edit" | "view" | "none";
+
+/**
+ * M03 defaults, administrator / manager / standard / secretary / technician / read_only / accountant:
+ *   projects          full / full / edit / view / view / view / –
+ *   tasks, calendar   full / full / edit / edit / edit / view / –
+ *   documents         full / full / edit / edit / view / view / –
+ *   projectFinancials view / view / –    / –    / –    / view / –
+ * super_admin = administrator.
+ */
+const BUSINESS_CENTER_LEVELS: Record<
+  "projects" | "tasks" | "calendar" | "documents" | "projectFinancials",
+  Record<AppRole, BusinessCenterLevel>
+> = {
+  projects: { super_admin: "full", administrator: "full", manager: "full", standard_user: "edit", secretary: "view", technician: "view", read_only: "view", external_accountant: "none" },
+  tasks: { super_admin: "full", administrator: "full", manager: "full", standard_user: "edit", secretary: "edit", technician: "edit", read_only: "view", external_accountant: "none" },
+  calendar: { super_admin: "full", administrator: "full", manager: "full", standard_user: "edit", secretary: "edit", technician: "edit", read_only: "view", external_accountant: "none" },
+  documents: { super_admin: "full", administrator: "full", manager: "full", standard_user: "edit", secretary: "edit", technician: "view", read_only: "view", external_accountant: "none" },
+  projectFinancials: { super_admin: "view", administrator: "view", manager: "view", standard_user: "none", secretary: "none", technician: "none", read_only: "view", external_accountant: "none" },
+};
+
+function businessCenterDefaults(
+  role: AppRole,
+  moduleKey: keyof typeof BUSINESS_CENTER_LEVELS
+): ModulePermissionSet {
+  const level = BUSINESS_CENTER_LEVELS[moduleKey][role];
+  const full = level === "full";
+  const edit = full || level === "edit";
+  return {
+    canView: level !== "none",
+    canCreate: edit,
+    canEdit: edit,
+    canDelete: full,
+    canExport: full,
+    canManage: full,
+  };
 }

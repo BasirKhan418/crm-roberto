@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 
 import { getRecordWorkflowHistory } from "@/db/repository/workflow";
+import { businessCenterFeatureDenied, businessCenterRecordGuard } from "@/lib/business-center/record-guard";
 import { authorizeCompanyRoute } from "@/lib/company-route-access";
 import { internalError } from "@/lib/custom-fields/http";
 import { createI18nKey } from "@/lib/i18n/messages";
@@ -29,11 +30,16 @@ export async function GET(request: NextRequest) {
         ? await authorizeCompanyRoute({ moduleKey, action: "view", feature: "workflows" })
         : await authorizeCompanyRoute({ moduleKey: "workflows", action: "view", feature: "workflows" });
     if (!auth.success) return auth.response;
+    const featureDenied = businessCenterFeatureDenied(auth, entity.success ? entity.data : null);
+    if (featureDenied) return featureDenied;
 
     const parsed = workflowHistoryQuerySchema.safeParse(query);
     if (!parsed.success) return NextResponse.json(buildValidationError(parsed.error), { status: 400 });
     // project / task records arrive with M03.
     if (!moduleKey || !isRoleMatrixModule(moduleKey)) return notFound();
+    // M03: project / task records also need the businessCenter feature and team visibility.
+    const guard = await businessCenterRecordGuard(auth, parsed.data.entity, parsed.data.recordId);
+    if (guard) return guard;
 
     const result = await getRecordWorkflowHistory({
       companyId: auth.companyObjectId,

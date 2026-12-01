@@ -435,6 +435,12 @@ const InvoiceSchema = new mongoose.Schema(
       default: true,
       index: true,
     },
+    // M03 §4.1: the project this record is linked to (same company and same client; POST /api/projects/[id]/links).
+    projectId: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: "Project",
+      default: null,
+    },
     // M02 §4.2: per-company custom field values { [key]: value } (validated by lib/custom-fields/server.ts).
     customFields: {
       type: mongoose.Schema.Types.Mixed,
@@ -466,6 +472,7 @@ InvoiceSchema.plugin(companyIdFromOwnerPlugin, { ownerField: "userId" });
 
 // M02 §4.4: records per workflow step.
 InvoiceSchema.index({ companyId: 1, workflowStep: 1, updatedAt: -1 });
+InvoiceSchema.index({ companyId: 1, projectId: 1 });
 
 InvoiceSchema.pre("validate", function computeDepositAmount() {
   const parsedInvoiceNumber = this.invoiceNumberPattern ? null : parseInvoiceNumber(this.invoiceNumber);
