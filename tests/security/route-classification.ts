@@ -114,6 +114,7 @@ export const ROUTE_CLASSIFICATION: Record<string, RouteClass> = {
   "/api/clients/[id]": "company",
   "/api/clients/[id]/attachments": "company",
   "/api/clients/[id]/attachments/[attachmentId]": "company",
+  "/api/clients/[id]/attachments/[attachmentId]/file": "company",
   "/api/clients/[id]/interactions": "company",
   "/api/clients/[id]/interactions/[interactionId]": "company",
   "/api/clients/[id]/notes": "company",
@@ -222,6 +223,7 @@ const LOGOUT =
 export const AUTH_BASELINE_EXCEPTIONS: Record<string, AuthBaselineException> = {
   "GET /api/expenses/attachments/[attachmentId]/file": { expectedStatuses: [307], redirectTo: "/login", reason: BROWSER_DOWNLOAD },
   "GET /api/tickets/attachments/[attachmentId]/file": { expectedStatuses: [307], redirectTo: "/login", reason: BROWSER_DOWNLOAD },
+  "GET /api/clients/[id]/attachments/[attachmentId]/file": { expectedStatuses: [307], redirectTo: "/login", reason: BROWSER_DOWNLOAD },
   "GET /api/accountant/purchase-invoices/attachments/[attachmentId]/file": {
     expectedStatuses: [307],
     redirectTo: "/accountant-portal/login",

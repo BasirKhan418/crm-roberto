@@ -4,14 +4,17 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import Admin from "@/db/models/Admin";
 import CatalogueItem from "@/db/models/Catelogue";
 import Client from "@/db/models/Client";
+import ClientAttachment from "@/db/models/ClientAttachment";
 import Company from "@/db/models/Company";
 import Counter from "@/db/models/Counter";
 import Expense from "@/db/models/Expense";
+import ExpenseAttachment from "@/db/models/ExpenseAttachment";
 import Invoice from "@/db/models/Invoice";
 import Payment from "@/db/models/Payment";
 import Quote from "@/db/models/Quote";
 import Supplier from "@/db/models/Supplier";
 import Ticket from "@/db/models/Ticket";
+import TicketAttachment from "@/db/models/TicketAttachment";
 import User from "@/db/models/User";
 import { assertSafeSeedUri, runSeed, type SeedIds } from "@/scripts/seed-test";
 import { SEED_ROLES } from "@/tests/setup/factories";
@@ -102,6 +105,24 @@ describe("scripts/seed-test.ts", () => {
       const byKey = Object.fromEntries(rows.map((row) => [row.key, row.seq]));
       expect(byKey).toMatchObject({ "quote:2026": 4, "invoice:2026": 3 });
     }
+  });
+
+  it("seeds one private attachment per area for Alpha and Beta with per-company keys (M01/B6)", async () => {
+    for (const company of [first.companies.alpha, first.companies.beta]) {
+      const prefix = `companies/${company.id}/`;
+      const expense = await ExpenseAttachment.findOne({ _id: company.attachments.expense }).lean<{ companyId: unknown; storageKey: string }>();
+      const ticket = await TicketAttachment.findOne({ _id: company.attachments.ticket }).lean<{ companyId: unknown; storageKey: string }>();
+      const client = await ClientAttachment.findOne({ _id: company.attachments.client }).lean<{ companyId: unknown; s3Key: string }>();
+      expect(String(expense?.companyId)).toBe(company.id);
+      expect(String(ticket?.companyId)).toBe(company.id);
+      expect(String(client?.companyId)).toBe(company.id);
+      expect(expense?.storageKey.startsWith(`${prefix}expenses/`)).toBe(true);
+      expect(ticket?.storageKey.startsWith(`${prefix}tickets/`)).toBe(true);
+      expect(client?.s3Key.startsWith(`${prefix}client-attachments/`)).toBe(true);
+    }
+    expect(await ExpenseAttachment.countDocuments({})).toBe(2);
+    expect(await TicketAttachment.countDocuments({})).toBe(2);
+    expect(await ClientAttachment.countDocuments({})).toBe(2);
   });
 
   it("refuses non-local databases", () => {

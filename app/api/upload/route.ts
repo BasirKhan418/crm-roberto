@@ -1,84 +1,65 @@
-import { PutObjectCommand } from '@aws-sdk/client-s3';
-import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
 import { NextRequest, NextResponse } from 'next/server';
 
-import { getS3Client } from '@/utils/s3/s3Client';
-import getMe from '@/utils/middlewares/useMe';
+import { authorizeSelfRoute } from '@/lib/company-route-access';
+import { createI18nKey as i18nKey } from '@/lib/i18n/messages';
+import { buildPublicObjectUrl, DEFAULT_PRESIGN_EXPIRES_SECONDS, getStorageDriver } from '@/lib/storage/driver';
+import { buildCompanyStorageKey, type StorageArea } from '@/lib/storage/keys';
+import { validateUpload } from '@/lib/storage/limits';
+import { buildPrivateStoragePlaceholderUrl } from '@/lib/storage/private-file-urls';
 
-const BUCKET = process.env.AWS_S3_BUCKET || '';
-const REGION = process.env.AWS_REGION || 'eu-west-3';
-const URL_EXPIRES_IN_SECONDS = 60 * 5;
+const URL_EXPIRES_IN_SECONDS = DEFAULT_PRESIGN_EXPIRES_SECONDS;
 
 interface PresignBody {
   fileName?: string;
   fileType?: string;
   folder?: string;
+  fileSize?: number;
 }
 
-function sanitizeFolder(rawFolder: string | undefined): string {
-  const fallback = 'uploads';
-  const folder = (rawFolder || fallback).trim();
-
-  if (!folder) return fallback;
-
-  const cleaned = folder
-    .replace(/\\/g, '/')
-    .replace(/^\/+/, '')
-    .replace(/\/+$/, '');
-
-  if (!cleaned || cleaned.includes('..')) {
-    return fallback;
-  }
-
-  return /^[a-zA-Z0-9/_-]+$/.test(cleaned) ? cleaned : fallback;
+/**
+ * Maps the folder the UI asks for to a storage area. Logos and catalogue images stay public (PDFs,
+ * emails and <img> tags embed them); client attachments are private (served by
+ * /api/clients/[id]/attachments/[attachmentId]/file).
+ */
+function resolveArea(rawFolder: string | undefined): { area: StorageArea; isPublic: boolean } {
+  const folder = String(rawFolder || '').trim().replace(/^\/+/, '');
+  if (folder === 'logos') return { area: 'logos', isPublic: true };
+  if (folder === 'catalogue') return { area: 'catalogue', isPublic: true };
+  if (folder === 'clients' || folder.startsWith('clients/')) return { area: 'client-attachments', isPublic: false };
+  return { area: 'uploads', isPublic: true };
 }
 
-function buildExtension(fileName: string, fileType: string): string {
-  const fromName = fileName.split('.').pop()?.toLowerCase();
-  if (fromName && /^[a-z0-9]+$/.test(fromName)) {
-    return fromName;
-  }
-
-  if (fileType === 'image/svg+xml') {
-    return 'svg';
-  }
-
-  const fromType = fileType.split('/')[1]?.toLowerCase();
-  return fromType && /^[a-z0-9.+-]+$/.test(fromType) ? fromType.replace('svg+xml', 'svg') : 'bin';
-}
-
+/**
+ * Presigned PUT for UI uploads. M01/B6: key = companies/<session companyId>/<area>/<yyyy>/<mm>/<uuid>-<name>;
+ * content type and declared size are checked against lib/storage/limits.ts.
+ */
 export async function POST(request: NextRequest) {
   try {
-    const me = await getMe(true);
-    if (!me.success || !me.user) {
-      return NextResponse.json({ success: false, message: me.message || 'Unauthorized' }, { status: 401 });
-    }
+    const auth = await authorizeSelfRoute();
+    if (!auth.success) return auth.response;
 
-    if (!BUCKET) {
-      return NextResponse.json({ success: false, message: 'AWS_S3_BUCKET is not configured' }, { status: 500 });
-    }
-
-    const body = (await request.json()) as PresignBody;
-    const fileName = (body.fileName || '').trim();
-    const fileType = (body.fileType || '').trim();
-    const folder = sanitizeFolder(body.folder);
+    const body = (await request.json().catch(() => ({}))) as PresignBody;
+    const fileName = typeof body.fileName === 'string' ? body.fileName.trim() : '';
+    const fileType = typeof body.fileType === 'string' ? body.fileType.trim() : '';
 
     if (!fileName || !fileType) {
       return NextResponse.json({ success: false, message: 'fileName and fileType are required' }, { status: 400 });
     }
 
-    const extension = buildExtension(fileName, fileType);
-    const key = `${folder}/${me.user.id}/${Date.now()}-${crypto.randomUUID()}.${extension}`;
+    const { area, isPublic } = resolveArea(body.folder);
+    const check = validateUpload({ area, contentType: fileType, sizeBytes: typeof body.fileSize === 'number' ? body.fileSize : null });
+    if (!check.ok) {
+      return NextResponse.json({ success: false, message: check.message, reason: check.reason }, { status: 400 });
+    }
 
-    const putCommand = new PutObjectCommand({
-      Bucket: BUCKET,
-      Key: key,
-      ContentType: fileType,
-      CacheControl: 'max-age=31536000',
+    const key = buildCompanyStorageKey({ companyId: auth.companyId, area, fileName });
+    const uploadUrl = await getStorageDriver().presignPut({
+      key,
+      contentType: fileType,
+      expiresIn: URL_EXPIRES_IN_SECONDS,
+      cacheControl: 'max-age=31536000',
     });
-
-    const uploadUrl = await getSignedUrl(getS3Client(), putCommand, { expiresIn: URL_EXPIRES_IN_SECONDS });
-    const fileUrl = `https://${BUCKET}.s3.${REGION}.amazonaws.com/${key}`;
+    const fileUrl = isPublic ? buildPublicObjectUrl(key) : buildPrivateStoragePlaceholderUrl(key);
 
     return NextResponse.json({
       success: true,
@@ -88,9 +69,7 @@ export async function POST(request: NextRequest) {
       expiresIn: URL_EXPIRES_IN_SECONDS,
     });
   } catch (error) {
-    return NextResponse.json(
-      { success: false, message: `Error generating upload url: ${String(error)}` },
-      { status: 500 }
-    );
+    console.error('[POST /api/upload]', error);
+    return NextResponse.json({ success: false, message: i18nKey('validation.uploadUrlFailed') }, { status: 500 });
   }
 }

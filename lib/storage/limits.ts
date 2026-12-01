@@ -1,0 +1,61 @@
+import { EXPENSE_ALLOWED_MIME_TYPES, EXPENSE_MAX_FILE_SIZE_BYTES } from "@/lib/expenses/upload";
+import { createI18nKey } from "@/lib/i18n/messages";
+import { TICKET_ALLOWED_MIME_TYPES, TICKET_MAX_FILE_SIZE_BYTES } from "@/lib/tickets/constants";
+import type { StorageArea } from "@/lib/storage/keys";
+
+/** M01/B6: upload limits per storage area (presigned PUT and server-side uploads). */
+export const DEFAULT_MAX_UPLOAD_BYTES = 25 * 1024 * 1024;
+
+const IMAGE_TYPES = ["image/jpeg", "image/png", "image/webp", "image/gif", "image/heic"] as const;
+const OFFICE_TYPES = [
+  "application/msword",
+  "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+  "application/vnd.ms-excel",
+  "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+  "application/vnd.ms-powerpoint",
+  "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+  "application/vnd.oasis.opendocument.text",
+  "application/vnd.oasis.opendocument.spreadsheet",
+  "text/plain",
+  "text/csv",
+] as const;
+
+export type UploadLimit = { allowedContentTypes: readonly string[]; maxBytes: number };
+
+export const UPLOAD_LIMITS: Record<StorageArea, UploadLimit> = {
+  expenses: { allowedContentTypes: EXPENSE_ALLOWED_MIME_TYPES, maxBytes: EXPENSE_MAX_FILE_SIZE_BYTES },
+  tickets: { allowedContentTypes: TICKET_ALLOWED_MIME_TYPES, maxBytes: TICKET_MAX_FILE_SIZE_BYTES },
+  "client-attachments": {
+    allowedContentTypes: [...IMAGE_TYPES, "application/pdf", ...OFFICE_TYPES],
+    maxBytes: DEFAULT_MAX_UPLOAD_BYTES,
+  },
+  // Logos are public (PDFs and emails embed them); same types as the profile/onboarding pickers.
+  logos: { allowedContentTypes: ["image/jpeg", "image/png", "image/webp", "image/svg+xml"], maxBytes: 5 * 1024 * 1024 },
+  catalogue: { allowedContentTypes: [...IMAGE_TYPES, "application/pdf"], maxBytes: DEFAULT_MAX_UPLOAD_BYTES },
+  uploads: { allowedContentTypes: [...IMAGE_TYPES, "application/pdf", ...OFFICE_TYPES], maxBytes: DEFAULT_MAX_UPLOAD_BYTES },
+};
+
+export type UploadValidation =
+  | { ok: true }
+  | { ok: false; reason: "content_type" | "size_missing" | "size"; message: string };
+
+/** Checks a declared upload against the area's allow-list and size limit. Messages are i18n keys. */
+export function validateUpload(params: {
+  area: StorageArea;
+  contentType: string | null | undefined;
+  sizeBytes: number | null | undefined;
+}): UploadValidation {
+  const limit = UPLOAD_LIMITS[params.area];
+  const contentType = String(params.contentType ?? "").trim().toLowerCase();
+  if (!contentType || !limit.allowedContentTypes.includes(contentType)) {
+    return { ok: false, reason: "content_type", message: createI18nKey("validation.fileTypeNotAllowed") };
+  }
+  const size = Number(params.sizeBytes);
+  if (params.sizeBytes === null || params.sizeBytes === undefined || !Number.isFinite(size) || size <= 0) {
+    return { ok: false, reason: "size_missing", message: createI18nKey("validation.fileSizeRequired") };
+  }
+  if (size > limit.maxBytes) {
+    return { ok: false, reason: "size", message: createI18nKey("validation.fileTooLarge") };
+  }
+  return { ok: true };
+}

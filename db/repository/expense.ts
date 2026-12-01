@@ -23,6 +23,7 @@ import { normalizeRole } from "@/lib/permissions";
 import { isExpenseReadyForPayment } from "@/lib/expenses/payment-readiness";
 import type { ListQueryOptions, PaginationMeta } from "@/utils/api/query";
 import { buildPagination } from "@/utils/api/query";
+import { isCompanyStorageKey } from "@/lib/storage/keys";
 import type {
   AddExpensePaymentDTO,
   CreateDraftExpenseDTO,
@@ -133,6 +134,16 @@ function toValidExpensePaidBy(value: unknown) {
   if (typeof value !== "string") return null;
   return EXPENSE_PAID_BY.includes(value as (typeof EXPENSE_PAID_BY)[number]) ? value : null;
 }
+
+/**
+ * M01/B6: an attachment's storage key comes from the client (after a presigned upload), so it must
+ * belong to the same company: companies/<companyId>/expenses/… (or the pre-M01 expenses/<companyId>/…).
+ */
+function isOwnExpenseStorageKey(companyId: string, key: string | null | undefined): boolean {
+  return isCompanyStorageKey({ companyId, key, area: "expenses", legacyPrefixes: [`expenses/${companyId}/`] });
+}
+
+const INVALID_STORAGE_KEY_MESSAGE = "Invalid attachment storage key";
 
 function toValidAttachmentDeleteReason(value: unknown): ExpenseAttachmentDeleteReason | null {
   if (typeof value !== "string") return null;
@@ -538,6 +549,10 @@ export async function createDraftFromAttachment(params: {
 
   if (!isValidObjectId(params.companyId) || !isValidObjectId(params.createdBy)) {
     return { success: false as const, message: "Invalid draft context" };
+  }
+
+  if (!isOwnExpenseStorageKey(params.companyId, params.payload.attachment.storageKey)) {
+    return { success: false as const, message: INVALID_STORAGE_KEY_MESSAGE };
   }
 
   const amountExclVatCents = params.payload.amountExclVatCents || 0;
@@ -1988,6 +2003,10 @@ export async function createExpenseAttachment(params: {
     !isValidObjectId(params.uploadedBy)
   ) {
     return { success: false as const, message: "Invalid attachment context" };
+  }
+
+  if (!isOwnExpenseStorageKey(params.companyId, params.payload.storageKey)) {
+    return { success: false as const, message: INVALID_STORAGE_KEY_MESSAGE };
   }
 
   const expenseQuery = addAccessScopeToQuery(

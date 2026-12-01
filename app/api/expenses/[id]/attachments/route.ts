@@ -1,4 +1,3 @@
-import { PutObjectCommand } from "@aws-sdk/client-s3";
 import { NextRequest, NextResponse } from "next/server";
 
 import {
@@ -13,7 +12,8 @@ import {
 } from "@/validators/expense.schema";
 import { buildValidationError } from "@/utils/api/validation";
 import { getClientIp } from "@/utils/api/request";
-import { getS3Client } from "@/utils/s3/s3Client";
+import { getStorageDriver } from "@/lib/storage/driver";
+import { buildCompanyStorageKey } from "@/lib/storage/keys";
 import {
   EXPENSE_ALLOWED_MIME_TYPES,
   EXPENSE_MAX_FILE_SIZE_BYTES,
@@ -128,18 +128,15 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
       }
 
       const extension = getExpenseFileExtension(maybeFile.name, mimeType);
-      const key = `expenses/${auth.context.user.companyId}/${auth.context.user.id}/${Date.now()}-${crypto.randomUUID()}.${extension}`;
-
-      const bodyBuffer = Buffer.from(await maybeFile.arrayBuffer());
-      const putCommand = new PutObjectCommand({
-        Bucket: BUCKET,
-        Key: key,
-        Body: bodyBuffer,
-        ContentType: mimeType,
-        CacheControl: "max-age=31536000",
+      // M01/B6: per-company key; the original extension is kept on the sanitized name.
+      const key = buildCompanyStorageKey({
+        companyId: auth.context.user.companyId,
+        area: "expenses",
+        fileName: `${(maybeFile.name || "attachment").replace(/\.[^./\\]+$/, "")}.${extension}`,
       });
 
-      await getS3Client().send(putCommand);
+      const bodyBuffer = Buffer.from(await maybeFile.arrayBuffer());
+      await getStorageDriver().putObject({ key, body: bodyBuffer, contentType: mimeType });
 
       const url = buildPrivateStoragePlaceholderUrl(key);
 

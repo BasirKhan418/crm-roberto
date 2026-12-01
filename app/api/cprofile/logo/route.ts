@@ -1,12 +1,24 @@
-import { DeleteObjectCommand } from '@aws-sdk/client-s3';
 import { NextRequest, NextResponse } from 'next/server';
 
 import { getCompanyProfileByUserId, updateCompanyLogoByUserId } from '@/db/repository/cprofile';
 import { getCompanyOwnerAccess } from '@/lib/company-owner-access';
 import { authorizeSelfRoute } from '@/lib/company-route-access';
-import { getS3Client } from '@/utils/s3/s3Client';
+import { createI18nKey as i18nKey } from '@/lib/i18n/messages';
+import { buildPublicObjectUrl, getStorageDriver } from '@/lib/storage/driver';
+import { isCompanyStorageKey } from '@/lib/storage/keys';
 
-const BUCKET = process.env.AWS_S3_BUCKET || '';
+/**
+ * M01/B6: only keys of this company's logo area are accepted, and only the key stored on the
+ * profile (never a client-sent one) is ever deleted. Pre-M01 logos (logos/<userId>/…) can still be
+ * replaced/deleted. The public logo URL is rebuilt from the key on the server.
+ */
+function isOwnLogoKey(companyId: string, key: string | null | undefined): boolean {
+  return isCompanyStorageKey({ companyId, key, area: 'logos' });
+}
+
+function isDeletableStoredLogoKey(companyId: string, key: string | null | undefined): boolean {
+  return isOwnLogoKey(companyId, key) || isCompanyStorageKey({ companyId, key, legacyPrefixes: ['logos/'] });
+}
 
 export async function POST(request: NextRequest) {
   try {
@@ -22,15 +34,20 @@ export async function POST(request: NextRequest) {
     }
 
     const body = (await request.json()) as { logoUrl?: string; logoKey?: string };
-    const logoUrl = (body.logoUrl || '').trim();
+    const requestedLogoUrl = (body.logoUrl || '').trim();
     const logoKey = (body.logoKey || '').trim();
 
-    if (!logoUrl || !logoKey) {
+    if (!requestedLogoUrl || !logoKey) {
       return NextResponse.json(
         { success: false, message: 'logoUrl and logoKey are required' },
         { status: 400 }
       );
     }
+
+    if (!isOwnLogoKey(auth.companyId, logoKey)) {
+      return NextResponse.json({ success: false, message: i18nKey('validation.invalidStorageKey') }, { status: 400 });
+    }
+    const logoUrl = buildPublicObjectUrl(logoKey);
 
     const existing = await getCompanyProfileByUserId(auth.tenant, profileUserId);
     if (
@@ -38,14 +55,10 @@ export async function POST(request: NextRequest) {
       existing.profile &&
       'logoKey' in existing.profile &&
       existing.profile.logoKey &&
-      existing.profile.logoKey !== logoKey
+      existing.profile.logoKey !== logoKey &&
+      isDeletableStoredLogoKey(auth.companyId, existing.profile.logoKey as string)
     ) {
-      await getS3Client().send(
-        new DeleteObjectCommand({
-          Bucket: BUCKET,
-          Key: existing.profile.logoKey as string,
-        })
-      );
+      await getStorageDriver().deleteObject(existing.profile.logoKey as string);
     }
 
     const result = await updateCompanyLogoByUserId(auth.tenant, profileUserId, logoUrl, logoKey);
@@ -86,7 +99,9 @@ export async function DELETE() {
       return NextResponse.json({ success: false, message: 'No logo to delete' }, { status: 400 });
     }
 
-    await getS3Client().send(new DeleteObjectCommand({ Bucket: BUCKET, Key: logoKey }));
+    if (isDeletableStoredLogoKey(auth.companyId, logoKey)) {
+      await getStorageDriver().deleteObject(logoKey);
+    }
 
     const result = await updateCompanyLogoByUserId(auth.tenant, profileUserId, null, null);
     if (!result.success) {

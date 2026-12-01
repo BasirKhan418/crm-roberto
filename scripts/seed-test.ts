@@ -21,17 +21,21 @@ import {
   makeAdmin,
   makeCatalogueItem,
   makeClient,
+  makeClientAttachment,
   makeCompany,
   makeCompanyProfile,
   makeExpense,
+  makeExpenseAttachment,
   makeInvoice,
   makeQuote,
   makeSupplier,
   makeTicket,
+  makeTicketAttachment,
   makeUser,
   ONBOARDING_GUIDE_PAGE_KEYS,
   SEED_ROLES,
   seedObjectId,
+  seedStorageKey,
   TEST_ADMIN_PASSWORD,
   TEST_PASSWORD,
   type InvoiceSeedStatus,
@@ -59,6 +63,8 @@ export type SeedCompany = {
   invoices: Record<InvoiceSeedStatus, string>;
   expenses: string[];
   tickets: string[];
+  /** M01/B6: one private file record per area (DB records only; no stored bytes). Empty for Gamma. */
+  attachments: { expense: string; ticket: string; client: string };
 };
 export type SeedIds = {
   password: string;
@@ -164,6 +170,7 @@ async function seedCompany(def: (typeof COMPANY_DEFS)[number]): Promise<SeedComp
     invoices: {} as SeedCompany["invoices"],
     expenses: [],
     tickets: [],
+    attachments: { expense: "", ticket: "", client: "" },
   };
 
   if (!def.full) {
@@ -256,6 +263,34 @@ async function seedCompany(def: (typeof COMPANY_DEFS)[number]): Promise<SeedComp
     });
     result.tickets.push(String(ticket._id));
   }
+
+  // M01/B6: one private attachment per area, on the second expense/ticket and the first client.
+  const expenseAttachment = await makeExpenseAttachment({
+    _id: seedObjectId(`expense-attachment:${def.key}`),
+    companyId,
+    expenseId: result.expenses[1],
+    uploadedBy: ownerId,
+    storageKey: seedStorageKey(companyId, "expenses", `seed-${def.key}`, "receipt.pdf"),
+  });
+  const ticketAttachment = await makeTicketAttachment({
+    _id: seedObjectId(`ticket-attachment:${def.key}`),
+    companyId,
+    ticketId: result.tickets[1],
+    uploadedBy: ownerId,
+    storageKey: seedStorageKey(companyId, "tickets", `seed-${def.key}`, "document.pdf"),
+  });
+  const clientAttachment = await makeClientAttachment({
+    _id: seedObjectId(`client-attachment:${def.key}`),
+    companyId,
+    clientId: result.clients[0],
+    userId: ownerId,
+    s3Key: seedStorageKey(companyId, "client-attachments", `seed-${def.key}`, "contract.pdf"),
+  });
+  result.attachments = {
+    expense: String(expenseAttachment._id),
+    ticket: String(ticketAttachment._id),
+    client: String(clientAttachment._id),
+  };
 
   return result;
 }

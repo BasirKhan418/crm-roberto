@@ -302,6 +302,7 @@ export default function IdentitySetupPage() {
         body: JSON.stringify({
           fileName: file.name,
           fileType: file.type,
+          fileSize: file.size,
           folder: "logos",
         }),
       })

@@ -1,8 +1,8 @@
-import { PutObjectCommand } from "@aws-sdk/client-s3";
-import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
 import { NextRequest, NextResponse } from "next/server";
 
-import { getS3Client } from "@/utils/s3/s3Client";
+import { getStorageDriver } from "@/lib/storage/driver";
+import { buildCompanyStorageKey } from "@/lib/storage/keys";
+
 import { authorizeExpenseRoute } from "@/app/api/expenses/_shared";
 import { expenseUploadPresignSchema } from "@/validators/expense.schema";
 import { buildValidationError } from "@/utils/api/validation";
@@ -14,7 +14,6 @@ import {
 } from "@/lib/expenses/upload";
 import { buildPrivateStoragePlaceholderUrl } from "@/lib/storage/private-file-urls";
 
-const BUCKET = process.env.AWS_S3_BUCKET || "";
 const URL_EXPIRES_IN_SECONDS = 60 * 5;
 
 export async function POST(request: NextRequest) {
@@ -22,13 +21,6 @@ export async function POST(request: NextRequest) {
     const auth = await authorizeExpenseRoute("manage");
     if (!auth.success) {
       return auth.response;
-    }
-
-    if (!BUCKET) {
-      return NextResponse.json(
-        { success: false, message: "AWS_S3_BUCKET is not configured" },
-        { status: 500 }
-      );
     }
 
     const body = await request.json();
@@ -56,16 +48,19 @@ export async function POST(request: NextRequest) {
     }
 
     const extension = getExpenseFileExtension(parsed.data.fileName, parsed.data.fileType);
-    const key = `expenses/${auth.context.user.companyId}/${auth.context.user.id}/${Date.now()}-${crypto.randomUUID()}.${extension}`;
-
-    const putCommand = new PutObjectCommand({
-      Bucket: BUCKET,
-      Key: key,
-      ContentType: parsed.data.fileType,
-      CacheControl: "max-age=31536000",
+    // M01/B6: per-company key; the original extension is kept on the sanitized name.
+    const key = buildCompanyStorageKey({
+      companyId: auth.context.user.companyId,
+      area: "expenses",
+      fileName: `${parsed.data.fileName.replace(/\.[^./\\]+$/, "")}.${extension}`,
     });
 
-    const uploadUrl = await getSignedUrl(getS3Client(), putCommand, { expiresIn: URL_EXPIRES_IN_SECONDS });
+    const uploadUrl = await getStorageDriver().presignPut({
+      key,
+      contentType: parsed.data.fileType,
+      expiresIn: URL_EXPIRES_IN_SECONDS,
+      cacheControl: "max-age=31536000",
+    });
     const fileUrl = buildPrivateStoragePlaceholderUrl(key);
 
     return NextResponse.json(

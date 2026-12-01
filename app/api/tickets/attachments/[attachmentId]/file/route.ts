@@ -1,16 +1,13 @@
-import { GetObjectCommand } from "@aws-sdk/client-s3";
 import { NextRequest, NextResponse } from "next/server";
 import mongoose from "mongoose";
 
 import { authorizeTicketRoute } from "@/app/api/tickets/_shared";
 import ConnectDb from "@/db/connectDb";
+import { authorizeFileDownload } from "@/lib/storage/authorize-file";
 import Ticket from "@/db/models/Ticket";
 import TicketAttachment from "@/db/models/TicketAttachment";
-import { getS3Client } from "@/utils/s3/s3Client";
 
 export const runtime = "nodejs";
-
-const BUCKET = process.env.AWS_S3_BUCKET || "";
 
 interface RouteParams {
   params: Promise<{ attachmentId: string }>;
@@ -45,10 +42,6 @@ function buildUnauthorizedResponse(request: NextRequest) {
 
 export async function GET(request: NextRequest, { params }: RouteParams) {
   try {
-    if (!BUCKET) {
-      return NextResponse.json({ success: false, message: "AWS_S3_BUCKET is not configured" }, { status: 500 });
-    }
-
     const auth = await authorizeTicketRoute("view");
     if (!auth.success) {
       return auth.response.status === 401 ? buildUnauthorizedResponse(request) : auth.response;
@@ -65,8 +58,9 @@ export async function GET(request: NextRequest, { params }: RouteParams) {
       _id: attachmentId,
       companyId: auth.context.user.companyId,
     })
-      .select("ticketId displayName originalName mimeType storageKey")
+      .select("companyId ticketId displayName originalName mimeType storageKey")
       .lean<{
+        companyId?: mongoose.Types.ObjectId;
         ticketId?: mongoose.Types.ObjectId;
         displayName?: string;
         originalName?: string;
@@ -95,29 +89,15 @@ export async function GET(request: NextRequest, { params }: RouteParams) {
       return NextResponse.json({ success: false, message: "Attachment not found" }, { status: 404 });
     }
 
-    const objectResponse = await getS3Client().send(
-      new GetObjectCommand({
-        Bucket: BUCKET,
-        Key: attachment.storageKey,
-      })
-    );
-
-    if (!objectResponse.Body) {
-      return NextResponse.json({ success: false, message: "Attachment file is empty" }, { status: 404 });
-    }
-
-    const fileBuffer = Buffer.from(await objectResponse.Body.transformToByteArray());
-    const fileName = sanitizeFilename(attachment.displayName || attachment.originalName);
-
-    return new NextResponse(new Uint8Array(fileBuffer), {
-      status: 200,
-      headers: {
-        "Content-Type": objectResponse.ContentType || attachment.mimeType || "application/octet-stream",
-        "Content-Disposition": `inline; filename="${fileName}"`,
-        "Cache-Control": "private, no-store, max-age=0",
-        "X-Robots-Tag": "noindex, nofollow",
-      },
+    const download = await authorizeFileDownload({
+      companyId: auth.context.user.companyId,
+      fileRecord: attachment,
+      key: attachment.storageKey,
+      fileName: sanitizeFilename(attachment.displayName || attachment.originalName),
+      contentType: attachment.mimeType,
+      disposition: "inline",
     });
+    return download.response;
   } catch (error) {
     return NextResponse.json(
       { success: false, message: `Error fetching ticket attachment: ${String(error)}` },

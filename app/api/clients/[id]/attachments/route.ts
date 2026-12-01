@@ -6,6 +6,7 @@ import { getClientById } from '@/db/repository/client';
 import { buildValidationError } from '@/utils/api/validation';
 import { createI18nKey as i18nKey } from '@/lib/i18n/messages';
 import { authorizeCompanyRoute } from '@/lib/company-route-access';
+import { isCompanyStorageKey } from '@/lib/storage/keys';
 
 interface RouteParams {
   params: Promise<{ id: string }>;
@@ -66,6 +67,12 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
 
     if (!parsed.success) {
       return NextResponse.json(buildValidationError(parsed.error, i18nKey('validation.validationError')), { status: 400 });
+    }
+
+    // M01/B6: a stored key must be one of this company's client-attachment keys (from /api/upload),
+    // otherwise the download route could be pointed at another company's object.
+    if (parsed.data.s3Key && !isCompanyStorageKey({ companyId: access.companyId, key: parsed.data.s3Key, area: 'client-attachments' })) {
+      return NextResponse.json({ success: false, message: i18nKey('validation.invalidStorageKey') }, { status: 400 });
     }
 
     const attachment = await createAttachment(user.id, scope, id, parsed.data, access.companyId);

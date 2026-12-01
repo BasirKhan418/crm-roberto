@@ -394,6 +394,7 @@ export default function ProfilePage() {
         body: JSON.stringify({
           fileName: file.name,
           fileType: file.type,
+          fileSize: file.size,
           folder: 'logos',
         }),
       });

@@ -24,6 +24,7 @@ import type {
   TicketReplyDTO,
   TicketStatusChangeDTO,
 } from "@/validators/ticket.schema";
+import { isCompanyStorageKey } from "@/lib/storage/keys";
 
 type TicketAccessScope = {
   ownOrAssignedOnly?: boolean;
@@ -127,6 +128,18 @@ async function resolveCompanyAssigneeIds(companyId: string, assigneeIds: string[
 
   return users.map((user) => String(user._id));
 }
+
+/**
+ * M01/B6: attachment storage keys come from the client (after a presigned upload), so each must belong
+ * to the ticket's company: companies/<companyId>/tickets/… (or the pre-M01 tickets/<companyId>/…).
+ */
+function hasOnlyOwnTicketStorageKeys(companyId: string, attachments: Array<{ storageKey?: string | null }>): boolean {
+  return attachments.every((attachment) =>
+    isCompanyStorageKey({ companyId, key: attachment.storageKey, area: "tickets", legacyPrefixes: [`tickets/${companyId}/`] })
+  );
+}
+
+const INVALID_STORAGE_KEY_MESSAGE = "Invalid attachment storage key";
 
 async function createTicketAttachments(params: {
   companyId: string;
@@ -334,6 +347,10 @@ export async function createTicket(params: {
 
   if (!isValidObjectId(params.companyId) || !isValidObjectId(params.createdBy)) {
     return { success: false as const, message: "Invalid ticket context" };
+  }
+
+  if (!hasOnlyOwnTicketStorageKeys(params.companyId, params.payload.attachments ?? [])) {
+    return { success: false as const, message: INVALID_STORAGE_KEY_MESSAGE };
   }
 
   const resolvedAssigneeIds = await resolveCompanyAssigneeIds(
@@ -688,6 +705,10 @@ export async function addTicketMessage(params: {
     !isValidObjectId(params.authorId)
   ) {
     return { success: false as const, message: "Invalid ticket message context" };
+  }
+
+  if (!hasOnlyOwnTicketStorageKeys(params.companyId, params.payload.attachments ?? [])) {
+    return { success: false as const, message: INVALID_STORAGE_KEY_MESSAGE };
   }
 
   const baseQuery: Record<string, unknown> = {

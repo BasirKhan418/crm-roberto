@@ -13,14 +13,17 @@ import mongoose from "mongoose";
 import Admin from "@/db/models/Admin";
 import CatalogueItem from "@/db/models/Catelogue";
 import Client from "@/db/models/Client";
+import ClientAttachment from "@/db/models/ClientAttachment";
 import Company from "@/db/models/Company";
 import CompanyProfile from "@/db/models/CompanyProfile";
 import Expense from "@/db/models/Expense";
+import ExpenseAttachment from "@/db/models/ExpenseAttachment";
 import Invoice from "@/db/models/Invoice";
 import Payment from "@/db/models/Payment";
 import Quote from "@/db/models/Quote";
 import Supplier from "@/db/models/Supplier";
 import Ticket from "@/db/models/Ticket";
+import TicketAttachment from "@/db/models/TicketAttachment";
 import User from "@/db/models/User";
 import { computeQuoteLine, computeQuoteTotalsFromComputedLines, type QuoteLineComputationInput } from "@/lib/quote-calculations";
 
@@ -442,5 +445,84 @@ export async function makeTicket(params: {
     createdBy: toObjectId(params.createdBy),
     assignedTo: (params.assignedTo ?? []).map(toObjectId),
     unreadBy: [],
+  });
+}
+
+// ── Attachments (M01/B6: per-company storage keys) ──────────────────────────
+
+/** Deterministic M01-format key: companies/<companyId>/<area>/2026/11/<label>-<fileName>. */
+export function seedStorageKey(companyId: ObjectIdLike, area: string, label: string, fileName: string) {
+  return `companies/${String(companyId)}/${area}/2026/11/${label}-${fileName}`;
+}
+
+export async function makeExpenseAttachment(params: {
+  companyId: ObjectIdLike;
+  expenseId: ObjectIdLike;
+  uploadedBy: ObjectIdLike;
+  storageKey: string;
+  _id?: ObjectIdLike;
+  originalName?: string;
+}) {
+  const originalName = params.originalName ?? "receipt.pdf";
+  return persist(ExpenseAttachment, {
+    _id: params._id ? toObjectId(params._id) : new mongoose.Types.ObjectId(),
+    companyId: toObjectId(params.companyId),
+    expenseId: toObjectId(params.expenseId),
+    uploadedBy: toObjectId(params.uploadedBy),
+    originalName,
+    displayName: originalName,
+    mimeType: "application/pdf",
+    extension: "pdf",
+    sizeBytes: 1024,
+    storageKey: params.storageKey,
+    url: `https://private.invalid/${params.storageKey}`,
+    checksum: null,
+  });
+}
+
+export async function makeTicketAttachment(params: {
+  companyId: ObjectIdLike;
+  ticketId: ObjectIdLike;
+  uploadedBy: ObjectIdLike;
+  storageKey: string;
+  _id?: ObjectIdLike;
+  originalName?: string;
+}) {
+  const originalName = params.originalName ?? "document.pdf";
+  return persist(TicketAttachment, {
+    _id: params._id ? toObjectId(params._id) : new mongoose.Types.ObjectId(),
+    companyId: toObjectId(params.companyId),
+    ticketId: toObjectId(params.ticketId),
+    messageId: null,
+    uploadedBy: toObjectId(params.uploadedBy),
+    originalName,
+    displayName: originalName,
+    mimeType: "application/pdf",
+    extension: "pdf",
+    sizeBytes: 1024,
+    storageKey: params.storageKey,
+    url: `https://private.invalid/${params.storageKey}`,
+    checksum: null,
+  });
+}
+
+export async function makeClientAttachment(params: {
+  companyId: ObjectIdLike;
+  clientId: ObjectIdLike;
+  userId: ObjectIdLike;
+  s3Key: string;
+  _id?: ObjectIdLike;
+  fileName?: string;
+}) {
+  return persist(ClientAttachment, {
+    _id: params._id ? toObjectId(params._id) : new mongoose.Types.ObjectId(),
+    companyId: toObjectId(params.companyId),
+    user: toObjectId(params.userId),
+    clientId: toObjectId(params.clientId),
+    fileName: params.fileName ?? "contract.pdf",
+    fileUrl: `https://private.invalid/${params.s3Key}`,
+    fileType: "application/pdf",
+    fileSize: 1024,
+    s3Key: params.s3Key,
   });
 }

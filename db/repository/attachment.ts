@@ -39,6 +39,19 @@ function parentScopeFilter(scope: ParentScope, extra: Record<string, unknown>): 
   return { ...extra, user: Array.isArray(scope) ? { $in: scope } : scope };
 }
 
+/**
+ * M01/B6: attachments stored in our bucket (s3Key set) are served through the authorized download
+ * route (short-lived presigned URL), never by a direct bucket URL. Same field name (`fileUrl`).
+ */
+export function buildClientAttachmentFileUrl(clientId: string, attachmentId: string): string {
+  return `/api/clients/${clientId}/attachments/${attachmentId}/file`;
+}
+
+function withAuthorizedFileUrl<T extends { _id: unknown; clientId: unknown; fileUrl: string; s3Key?: string | null }>(record: T): T {
+  if (!record.s3Key) return record;
+  return { ...record, fileUrl: buildClientAttachmentFileUrl(String(record.clientId), String(record._id)) };
+}
+
 function isValidObjectId(value: string): boolean {
   return mongoose.Types.ObjectId.isValid(value);
 }
@@ -73,7 +86,7 @@ export async function createAttachment(
     s3Key: payload.s3Key ?? null,
   });
 
-  return created.toObject() as AttachmentRecord;
+  return withAuthorizedFileUrl(created.toObject() as AttachmentRecord);
 }
 
 export async function listClientAttachments(
@@ -90,7 +103,7 @@ export async function listClientAttachments(
     .sort({ createdAt: -1 })
     .lean();
 
-  return items as AttachmentRecord[];
+  return (items as AttachmentRecord[]).map(withAuthorizedFileUrl);
 }
 
 export async function deleteAttachment(
@@ -119,5 +132,30 @@ export async function getAttachmentById(
   }
 
   const item = await ClientAttachment.findOne(scopedFilter(scope, 'user', { _id: attachmentId })).lean();
-  return item ? (item as AttachmentRecord) : null;
+  return item ? withAuthorizedFileUrl(item as AttachmentRecord) : null;
+}
+
+/** Stored file data of one client attachment of the caller's company (for the download route). */
+export async function getClientAttachmentFile(
+  scope: TenantScope,
+  clientId: string,
+  attachmentId: string,
+): Promise<{ companyId: mongoose.Types.ObjectId | null; s3Key: string | null; fileName: string; fileType: string | null } | null> {
+  await ConnectDb();
+
+  if (!isValidObjectId(clientId) || !isValidObjectId(attachmentId)) {
+    return null;
+  }
+
+  const item = await ClientAttachment.findOne(scopedFilter(scope, 'user', { _id: attachmentId, clientId }))
+    .select('companyId s3Key fileName fileType')
+    .lean<{ companyId?: mongoose.Types.ObjectId | null; s3Key?: string | null; fileName?: string; fileType?: string | null } | null>();
+  if (!item) return null;
+
+  return {
+    companyId: item.companyId ?? null,
+    s3Key: item.s3Key ?? null,
+    fileName: item.fileName ?? 'attachment',
+    fileType: item.fileType ?? null,
+  };
 }

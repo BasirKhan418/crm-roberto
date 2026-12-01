@@ -13,8 +13,16 @@ import { getS3Client } from "@/utils/s3/s3Client";
  * anything else uses the existing S3 client. Existing upload routes are not migrated yet (M01 does that).
  */
 export type PutObjectParams = { key: string; body: Buffer | Uint8Array | string; contentType?: string };
-export type PresignPutParams = { key: string; contentType: string; expiresIn?: number };
-export type PresignGetParams = { key: string; expiresIn?: number; downloadFileName?: string };
+export type PresignPutParams = { key: string; contentType: string; expiresIn?: number; cacheControl?: string };
+export type PresignGetParams = {
+  key: string;
+  expiresIn?: number;
+  downloadFileName?: string;
+  /** Content-Disposition type (default "attachment"); "inline" lets the browser display PDFs/images. */
+  disposition?: "inline" | "attachment";
+  /** Response Content-Type override (S3 only). */
+  contentType?: string;
+};
 
 export interface StorageDriver {
   readonly name: "s3" | "local";
@@ -38,6 +46,13 @@ function assertSafeKey(key: string): string {
     throw new Error("Invalid storage key");
   }
   return normalized;
+}
+
+/** RFC 6266 Content-Disposition with an ASCII fallback and the UTF-8 original name (accents kept). */
+export function buildContentDisposition(disposition: "inline" | "attachment", fileName: string): string {
+  const cleaned = String(fileName || "file").replace(/[\r\n"\\]/g, "-").trim() || "file";
+  const ascii = cleaned.normalize("NFKD").replace(/[\u0300-\u036f]/g, "").replace(/[^\x20-\x7e]/g, "_");
+  return `${disposition}; filename="${ascii}"; filename*=UTF-8''${encodeURIComponent(cleaned)}`;
 }
 
 // ── S3 ────────────────────────────────────────────────────────────────────────
@@ -68,27 +83,36 @@ export function createS3StorageDriver(): StorageDriver {
     async deleteObject(key) {
       await getS3Client().send(new DeleteObjectCommand({ Bucket: requireBucket(), Key: assertSafeKey(key) }));
     },
-    async presignPut({ key, contentType, expiresIn = DEFAULT_PRESIGN_EXPIRES_SECONDS }) {
+    async presignPut({ key, contentType, expiresIn = DEFAULT_PRESIGN_EXPIRES_SECONDS, cacheControl }) {
       return getSignedUrl(
         getS3Client(),
-        new PutObjectCommand({ Bucket: requireBucket(), Key: assertSafeKey(key), ContentType: contentType }),
+        new PutObjectCommand({ Bucket: requireBucket(), Key: assertSafeKey(key), ContentType: contentType, CacheControl: cacheControl }),
         { expiresIn }
       );
     },
-    async presignGet({ key, expiresIn = DEFAULT_PRESIGN_EXPIRES_SECONDS, downloadFileName }) {
+    async presignGet({ key, expiresIn = DEFAULT_PRESIGN_EXPIRES_SECONDS, downloadFileName, disposition = "attachment", contentType }) {
       return getSignedUrl(
         getS3Client(),
         new GetObjectCommand({
           Bucket: requireBucket(),
           Key: assertSafeKey(key),
-          ResponseContentDisposition: downloadFileName
-            ? `attachment; filename="${downloadFileName.replace(/["\r\n]/g, "")}"`
-            : undefined,
+          ResponseContentDisposition: downloadFileName ? buildContentDisposition(disposition, downloadFileName) : undefined,
+          ResponseContentType: contentType || undefined,
         }),
         { expiresIn }
       );
     },
   };
+}
+
+/**
+ * Direct (non-signed) URL of an object, used ONLY for public areas (company logos, catalogue images)
+ * that PDFs, emails and <img> tags embed. Private files go through authorized download routes.
+ */
+export function buildPublicObjectUrl(key: string): string {
+  const bucket = process.env.AWS_S3_BUCKET || "";
+  const region = process.env.AWS_REGION || "eu-west-3";
+  return `https://${bucket}.s3.${region}.amazonaws.com/${assertSafeKey(key)}`;
 }
 
 // ── Local (tests only) ────────────────────────────────────────────────────────

@@ -321,6 +321,7 @@ export default function CatalogueItemModal({ open, mode, item, onClose, onSaved 
         body: JSON.stringify({
           fileName: file.name,
           fileType: file.type,
+          fileSize: file.size,
           folder: 'catalogue',
         }),
       });

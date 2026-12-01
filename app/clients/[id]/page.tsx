@@ -729,7 +729,7 @@ export default function ClientDetailPage({ params }: { params: Promise<{ id: str
       const presignRes = await fetch('/api/upload', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ fileName: file.name, fileType: file.type, folder: `clients/${clientId}` }),
+        body: JSON.stringify({ fileName: file.name, fileType: file.type, fileSize: file.size, folder: `clients/${clientId}` }),
       });
       const presignData = (await presignRes.json()) as { success: boolean; uploadUrl?: string; fileUrl?: string; key?: string; message?: string };
       if (!presignRes.ok || !presignData.success || !presignData.uploadUrl || !presignData.fileUrl) throw new Error(presignData.message || t.attachmentUploadFailed);
