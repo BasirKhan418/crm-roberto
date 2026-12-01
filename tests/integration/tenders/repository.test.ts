@@ -86,7 +86,7 @@ async function newTender(tenant: Tenant, extra: { title?: string; clientId?: str
 
 beforeAll(async () => {
   process.env.STORAGE_DRIVER = "local";
-  process.env.LOCAL_STORAGE_DIR = `${process.cwd()}/.local-storage-test-tenders`;
+  process.env.LOCAL_STORAGE_DIR = `${process.cwd()}/.local-storage/test-tenders`;
   await startMongo();
 });
 afterAll(async () => {
