@@ -21,7 +21,10 @@ import {
   AlertDialogTitle,
 } from '@/components/ui/alert-dialog';
 import { Button } from '@/components/ui/button';
+import { CustomFieldsSection, extractCustomFieldErrors, type CustomFieldErrors } from '@/components/custom-fields/CustomFieldsSection';
+import { CustomFieldValuesList } from '@/components/custom-fields/CustomFieldValuesList';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import type { CustomFieldValues } from '@/lib/custom-fields/constants';
 import EmptyState from '@/components/ui/EmptyState';
 import ErrorMessage from '@/components/ui/ErrorMessage';
 import { Input } from '@/components/ui/input';
@@ -46,6 +49,8 @@ interface SupplierRecord {
   vatNumber?: string | null;
   iban?: string | null;
   notes?: string | null;
+  customFields?: CustomFieldValues | null;
+  workflowStep?: string | null;
 }
 
 interface NoteItem {
@@ -229,6 +234,8 @@ export default function SupplierDetailPage({ params }: { params: Promise<{ id: s
   const [isNoteEditOpen, setIsNoteEditOpen] = useState(false);
   const [isDeleteConfirmOpen, setIsDeleteConfirmOpen] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
+  const [customFields, setCustomFields] = useState<CustomFieldValues>({});
+  const [customFieldErrors, setCustomFieldErrors] = useState<CustomFieldErrors | null>(null);
   const [isDeletingSupplier, setIsDeletingSupplier] = useState(false);
   const [isNoteUpdating, setIsNoteUpdating] = useState(false);
   const [editingNoteId, setEditingNoteId] = useState<string | null>(null);
@@ -295,6 +302,8 @@ export default function SupplierDetailPage({ params }: { params: Promise<{ id: s
         tags: Array.isArray(data.data.supplier.tags) ? data.data.supplier.tags : [],
         notes: data.data.supplier.notes || '',
       });
+      setCustomFields({ ...(data.data.supplier.customFields ?? {}) });
+      setCustomFieldErrors(null);
     } catch (err) {
       setError(err instanceof Error ? err.message : t.loadFailed);
       setSupplier(null);
@@ -318,13 +327,15 @@ export default function SupplierDetailPage({ params }: { params: Promise<{ id: s
       const response = await fetch(`/api/suppliers/${supplier._id}`, {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(editForm),
+        body: JSON.stringify({ ...editForm, customFields }),
       });
 
       const data = (await response.json()) as { success: boolean; message?: string };
       if (!response.ok || !data.success) {
+        setCustomFieldErrors(extractCustomFieldErrors(data));
         throw new Error(data.message || t.updateFailed);
       }
+      setCustomFieldErrors(null);
 
       toast.success(t.updated);
       setIsEditOpen(false);
@@ -513,6 +524,7 @@ export default function SupplierDetailPage({ params }: { params: Promise<{ id: s
                     <span className="text-muted-foreground">{t.notes}:</span>{' '}
                     <span className="whitespace-pre-wrap wrap-break-word">{supplier.notes || '-'}</span>
                   </p>
+                  <CustomFieldValuesList entity="supplier" values={supplier.customFields} className="border-t pt-3" />
 
               <div data-tour-supplier-actions className="flex flex-wrap gap-2 pt-3">
                 <Sheet open={isEditOpen} onOpenChange={setIsEditOpen}>
@@ -629,6 +641,7 @@ export default function SupplierDetailPage({ params }: { params: Promise<{ id: s
                         />
                         <p className="text-xs text-muted-foreground">{t.notesHint}</p>
                       </div>
+                      <CustomFieldsSection entity="supplier" value={customFields} onChange={setCustomFields} errors={customFieldErrors} disabled={isSaving} />
                     </div>
                     <SheetFooter>
                       <Button variant="outline" onClick={() => setIsEditOpen(false)}>{t.cancel}</Button>

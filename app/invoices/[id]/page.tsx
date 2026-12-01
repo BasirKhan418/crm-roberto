@@ -1,5 +1,6 @@
 'use client';
 
+import { CustomFieldValuesList } from '@/components/custom-fields/CustomFieldValuesList';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { useParams, useRouter } from 'next/navigation';
@@ -70,6 +71,9 @@ interface InvoiceDetail {
   totalIncludingTax: number;
   depositPercentage?: number;
   depositAmount?: number;
+  customFields?: Record<string, unknown> | null;
+  workflowStep?: string | null;
+  workflowHistory?: Array<{ from?: string | null; to: string; by?: string | null; at?: string; comment?: string | null }>;
   notes?: string | null;
   stripePaymentLinkId?: string | null;
   stripeDepositLinkId?: string | null;
@@ -1083,6 +1087,8 @@ export default function InvoiceDetailPage() {
                 <p className="whitespace-pre-wrap text-sm leading-relaxed text-foreground/90">{invoice.notes}</p>
               </section>
             ) : null}
+
+            <CustomFieldValuesList entity="invoice" values={invoice.customFields} className="mb-4 rounded-xl border border-border/70 bg-card p-4" />
           </article>
         </section>
       ) : null}

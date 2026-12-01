@@ -1,5 +1,6 @@
 'use client';
 
+import { CustomFieldValuesList } from '@/components/custom-fields/CustomFieldValuesList';
 import { Suspense, useCallback, useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { useParams, useRouter, useSearchParams } from 'next/navigation';
@@ -79,6 +80,9 @@ interface QuoteDetail {
   totalVat: number;
   totalIncludingTax: number;
   notes?: string | null;
+  customFields?: Record<string, unknown> | null;
+  workflowStep?: string | null;
+  workflowHistory?: Array<{ from?: string | null; to: string; by?: string | null; at?: string; comment?: string | null }>;
   paymentTerms?: string | null;
   validityDays?: number;
   rejectionComment?: string | null;
@@ -978,6 +982,8 @@ function QuoteDetailPageContent() {
                 <p className="whitespace-pre-wrap text-sm leading-relaxed text-foreground/90">{quote.notes}</p>
               </section>
             ) : null}
+
+            <CustomFieldValuesList entity="quote" values={quote.customFields} className="mb-4 rounded-xl border border-border/70 bg-card p-4" />
 
             <QuoteHistoryBar
               history={history}

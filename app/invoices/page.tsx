@@ -38,7 +38,10 @@ import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/comp
 import { useInvoices, type InvoiceListItem, type InvoiceStatusFilter } from '@/hooks/useInvoices';
 import { useInvoicesActionCount } from '@/hooks/useInvoicesActionCount';
 import FinancialTotalsBar from '@/components/ui/FinancialTotalsBar';
+import { CustomFieldsFilterBar } from '@/components/custom-fields/CustomFieldsFilterBar';
+import { ListExportMenu } from '@/components/custom-fields/ListExportMenu';
 import { useAuthMe } from '@/hooks/useAuthMe';
+import { useCustomFieldFilters } from '@/hooks/useCustomFieldFilters';
 import { getDefaultCrmLandingPath, hasModuleActionAccess } from '@/lib/route-access';
 
 const COLUMN_STORAGE_KEY = 'crm.invoice.visibleColumns.v1';
@@ -300,13 +303,15 @@ function InvoicesPageContent() {
     success: 0,
     failed: 0,
   });
-  const { invoices, pagination, loading, error, refetch } = useInvoices(status, searchDebounced, sort, page, limit);
+  const cfFilters = useCustomFieldFilters();
+  const { invoices, pagination, loading, error, refetch } = useInvoices(status, searchDebounced, sort, page, limit, { extraQuery: cfFilters.appliedKey });
   const { allCount, unpaidCount, partialPaidCount, paidCount, overdueCount } = useInvoicesActionCount(
     pagination.total + invoices.length + Number(loading)
   );
   const canViewInvoices = hasModuleActionAccess({ role: user?.role, modulePermissions: user?.modulePermissions, moduleKey: 'invoices', action: 'view' });
   const canCreateInvoices = hasModuleActionAccess({ role: user?.role, modulePermissions: user?.modulePermissions, moduleKey: 'invoices', action: 'create' });
   const canManageInvoices = hasModuleActionAccess({ role: user?.role, modulePermissions: user?.modulePermissions, moduleKey: 'invoices', action: 'manage' });
+  const canExportInvoices = hasModuleActionAccess({ role: user?.role, modulePermissions: user?.modulePermissions, moduleKey: 'invoices', action: 'export' });
   const canManageTickets = hasModuleActionAccess({ role: user?.role, modulePermissions: user?.modulePermissions, moduleKey: 'tickets', action: 'manage' });
 
   useEffect(() => {
@@ -410,7 +415,7 @@ function InvoicesPageContent() {
 
   useEffect(() => {
     setPage(1);
-  }, [searchDebounced, status, sort]);
+  }, [searchDebounced, status, sort, cfFilters.appliedKey]);
 
   useEffect(() => {
     setSelectedInvoiceIds((prev) => prev.filter((id) => invoices.some((invoice) => invoice._id === id)));
@@ -799,14 +804,28 @@ function InvoicesPageContent() {
             <h1 className="font-heading text-2xl font-semibold tracking-tight">{t.heading}</h1>
             <p className="text-sm text-muted-foreground">{t.subtitle}</p>
           </div>
-          {canCreateInvoices ? (
-            <Button type="button" className="h-10 w-full sm:w-auto" data-tour-new-invoice asChild>
-              <Link href="/invoices/new">
-                <PlusIcon className="size-4" />
-                {t.newInvoice}
-              </Link>
-            </Button>
-          ) : null}
+          <div className="flex flex-col gap-2 sm:flex-row">
+            {canExportInvoices ? (
+              <ListExportMenu
+                path="/api/invoices/export"
+                fileBase="invoices"
+                buildParams={() => {
+                  const params = new URLSearchParams(cfFilters.appliedKey);
+                  if (status !== 'all') params.set('status', status);
+                  if (searchDebounced.trim()) params.set('search', searchDebounced.trim());
+                  return params;
+                }}
+              />
+            ) : null}
+            {canCreateInvoices ? (
+              <Button type="button" className="h-10 w-full sm:w-auto" data-tour-new-invoice asChild>
+                <Link href="/invoices/new">
+                  <PlusIcon className="size-4" />
+                  {t.newInvoice}
+                </Link>
+              </Button>
+            ) : null}
+          </div>
         </div>
 
         {/* ── KPI cards row 1: per-status ───────────────────────────────────── */}
@@ -904,6 +923,7 @@ function InvoicesPageContent() {
               </TabsList>
             </div>
           </Tabs>
+          <CustomFieldsFilterBar entity="invoice" api={cfFilters} />
         </div>
 
         {error ? <ErrorMessage message={error} /> : null}

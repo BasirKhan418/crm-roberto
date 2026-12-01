@@ -38,7 +38,9 @@ export function useQuotes(
   search = '',
   sort: QuoteSort = 'number_desc',
   page = 1,
-  limit = 10
+  limit = 10,
+  /** Extra query string appended as-is (M02: custom-field filters `cf.<key>=…`). */
+  extraQuery = ''
 ) {
   const [quotes, setQuotes] = useState<QuoteListItem[]>([]);
   const [pagination, setPagination] = useState<QuotesPagination>(initialPagination);
@@ -60,8 +62,10 @@ export function useQuotes(
       params.set('search', normalizedSearch);
     }
 
+    for (const [name, value] of new URLSearchParams(extraQuery).entries()) params.set(name, value);
+
     return params.toString();
-  }, [filter, search, sort, page, limit]);
+  }, [filter, search, sort, page, limit, extraQuery]);
 
   const fetchQuotes = useCallback(async () => {
     setLoading(true);

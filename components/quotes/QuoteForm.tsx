@@ -23,6 +23,8 @@ import {
 import ErrorMessage from '@/components/ui/ErrorMessage';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { CustomFieldsSection, extractCustomFieldErrors, type CustomFieldErrors } from '@/components/custom-fields/CustomFieldsSection';
+import type { CustomFieldValues } from '@/lib/custom-fields/constants';
 
 export interface QuoteFormData {
   _id: string;
@@ -34,6 +36,7 @@ export interface QuoteFormData {
   notes?: string | null;
   paymentTerms?: string | null;
   validityDays?: number;
+  customFields?: CustomFieldValues | null;
   status: 'draft' | 'sent' | 'accepted' | 'refused' | 'rejected';
 }
 
@@ -151,6 +154,8 @@ export default function QuoteForm({ mode, quote, defaultClientId }: QuoteFormPro
   const [validityDaysInput, setValidityDaysInput] = useState(String(quote?.validityDays ?? 30));
   const [quoteNumber, setQuoteNumber] = useState(quote?.quoteNumber ?? '');
   const [submitting, setSubmitting] = useState(false);
+  const [customFields, setCustomFields] = useState<CustomFieldValues>(() => ({ ...(quote?.customFields ?? {}) }));
+  const [customFieldErrors, setCustomFieldErrors] = useState<CustomFieldErrors | null>(null);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [apiError, setApiError] = useState<string | null>(null);
   const [leaveDialogOpen, setLeaveDialogOpen] = useState(false);
@@ -165,6 +170,7 @@ export default function QuoteForm({ mode, quote, defaultClientId }: QuoteFormPro
     notes: quote?.notes ?? '',
     paymentTerms: quote?.paymentTerms ?? '',
     validityDaysInput: String(quote?.validityDays ?? 30),
+    customFields: JSON.stringify(quote?.customFields ?? {}),
   });
 
   function normalizeValidityDays(value: string): number {
@@ -216,6 +222,7 @@ export default function QuoteForm({ mode, quote, defaultClientId }: QuoteFormPro
     setPaymentTerms(quote.paymentTerms ?? '');
     setValidityDaysInput(String(quote.validityDays ?? 30));
     setQuoteNumber(quote.quoteNumber);
+    setCustomFields({ ...(quote.customFields ?? {}) });
     // Reset the dirty baseline when quote data loads
     initialStateRef.current = {
       clientId: quote.clientId,
@@ -224,6 +231,7 @@ export default function QuoteForm({ mode, quote, defaultClientId }: QuoteFormPro
       notes: quote.notes ?? '',
       paymentTerms: quote.paymentTerms ?? '',
       validityDaysInput: String(quote.validityDays ?? 30),
+      customFields: JSON.stringify(quote.customFields ?? {}),
     };
   }, [quote]);
 
@@ -248,8 +256,9 @@ export default function QuoteForm({ mode, quote, defaultClientId }: QuoteFormPro
     if (paymentTerms !== init.paymentTerms) return true;
     if (validityDaysInput !== init.validityDaysInput) return true;
     if (JSON.stringify(lineItems) !== init.lineItems) return true;
+    if (JSON.stringify(customFields) !== init.customFields) return true;
     return false;
-  }, [clientId, subject, lineItems, notes, paymentTerms, validityDaysInput]);
+  }, [clientId, subject, lineItems, notes, paymentTerms, validityDaysInput, customFields]);
 
   // Keep isDirtyRef in sync so event listeners always read latest value
   useEffect(() => {
@@ -343,6 +352,7 @@ export default function QuoteForm({ mode, quote, defaultClientId }: QuoteFormPro
         notes: notes.trim() || null,
         paymentTerms: paymentTerms.trim() || null,
         validityDays,
+        customFields,
       };
 
       const isCreate = mode === 'create';
@@ -362,8 +372,10 @@ export default function QuoteForm({ mode, quote, defaultClientId }: QuoteFormPro
       };
 
       if (!response.ok || !result.success) {
+        setCustomFieldErrors(extractCustomFieldErrors(result));
         throw new Error(result.message || t.saveFailed);
       }
+      setCustomFieldErrors(null);
 
       const quoteId = result.data?._id || quote?._id;
 
@@ -570,6 +582,7 @@ export default function QuoteForm({ mode, quote, defaultClientId }: QuoteFormPro
                 onChange={(event) => setNotes(event.target.value)}
               />
             </div>
+            <CustomFieldsSection entity="quote" value={customFields} onChange={setCustomFields} errors={customFieldErrors} disabled={submitting} />
           </section>
         </aside>
       </div>

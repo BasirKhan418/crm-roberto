@@ -10,7 +10,10 @@ import { toast } from 'sonner';
 import QuoteTable, { type QuoteListItem, type QuoteTableColumnKey } from '@/components/quotes/QuoteTable';
 import SendQuoteModal from '@/components/quotes/SendQuoteModal';
 import CrmShell from '@/components/crm-shell';
+import { CustomFieldsFilterBar } from '@/components/custom-fields/CustomFieldsFilterBar';
+import { ListExportMenu } from '@/components/custom-fields/ListExportMenu';
 import { useAuthMe } from '@/hooks/useAuthMe';
+import { useCustomFieldFilters } from '@/hooks/useCustomFieldFilters';
 import { useQuotes, type QuoteStatusFilter } from '@/hooks/useQuotes';
 import { useQuotesActionCount } from '@/hooks/useQuotesActionCount';
 import { useLocale } from '@/components/providers/locale-provider';
@@ -238,6 +241,8 @@ function QuotesPageContent() {
   const [duplicatingId, setDuplicatingId] = useState<string | null>(null);
   const canViewQuotes = hasModuleActionAccess({ role: user?.role, modulePermissions: user?.modulePermissions, moduleKey: 'quotes', action: 'view' });
   const canManageQuotes = hasModuleActionAccess({ role: user?.role, modulePermissions: user?.modulePermissions, moduleKey: 'quotes', action: 'manage' });
+  const canExportQuotes = hasModuleActionAccess({ role: user?.role, modulePermissions: user?.modulePermissions, moduleKey: 'quotes', action: 'export' });
+  const cfFilters = useCustomFieldFilters();
 
   useEffect(() => {
     if (authLoading || canViewQuotes) {
@@ -247,7 +252,7 @@ function QuotesPageContent() {
     router.replace(getDefaultCrmLandingPath(user?.role, user?.modulePermissions, user?.featureFlags));
   }, [authLoading, canViewQuotes, router, user?.featureFlags, user?.modulePermissions, user?.role]);
 
-  const { quotes, pagination, loading, error, refetch } = useQuotes(status, searchDebounced, sort, page, limit);
+  const { quotes, pagination, loading, error, refetch } = useQuotes(status, searchDebounced, sort, page, limit, cfFilters.appliedKey);
 
   const [kpiData, setKpiData] = useState<{
     all: { count: number; totalTTC: number };
@@ -379,7 +384,7 @@ function QuotesPageContent() {
 
   useEffect(() => {
     setPage(1);
-  }, [searchDebounced, status, sort]);
+  }, [searchDebounced, status, sort, cfFilters.appliedKey]);
 
   useEffect(() => {
     if (loading) {
@@ -620,14 +625,28 @@ function QuotesPageContent() {
             <h1 className="font-heading text-2xl font-semibold tracking-tight">{t.heading}</h1>
             <p className="text-sm text-muted-foreground">{t.subtitle}</p>
           </div>
-          {canManageQuotes ? (
-            <Button type="button" className="w-full sm:w-auto h-10" data-tour-new-quote asChild>
-              <Link href="/quotes/new">
-                <PlusIcon className="size-4" />
-                {t.newQuote}
-              </Link>
-            </Button>
-          ) : null}
+          <div className="flex flex-col gap-2 sm:flex-row">
+            {canExportQuotes ? (
+              <ListExportMenu
+                path="/api/quotes/export"
+                fileBase="quotes"
+                buildParams={() => {
+                  const params = new URLSearchParams(cfFilters.appliedKey);
+                  if (status !== 'all') params.set('status', status);
+                  if (searchDebounced.trim()) params.set('search', searchDebounced.trim());
+                  return params;
+                }}
+              />
+            ) : null}
+            {canManageQuotes ? (
+              <Button type="button" className="w-full sm:w-auto h-10" data-tour-new-quote asChild>
+                <Link href="/quotes/new">
+                  <PlusIcon className="size-4" />
+                  {t.newQuote}
+                </Link>
+              </Button>
+            ) : null}
+          </div>
         </div>
 
         <div className="space-y-2">
@@ -730,6 +749,7 @@ function QuotesPageContent() {
               </TabsList>
             </div>
           </Tabs>
+          <CustomFieldsFilterBar entity="quote" api={cfFilters} />
         </div>
 
         {error ? <ErrorMessage message={error} /> : null}

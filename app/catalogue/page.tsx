@@ -15,7 +15,10 @@ import CatalogueTable, {
 import DeleteCatalogueDialog from '@/components/catalogue/DeleteCatalogueDialog';
 import CrmShell from '@/components/crm-shell';
 import { useLocale } from '@/components/providers/locale-provider';
+import { CustomFieldsFilterBar } from '@/components/custom-fields/CustomFieldsFilterBar';
+import { ListExportMenu } from '@/components/custom-fields/ListExportMenu';
 import { useAuthMe } from '@/hooks/useAuthMe';
+import { useCustomFieldFilters } from '@/hooks/useCustomFieldFilters';
 import { resolveTranslatedError } from '@/lib/i18n/messages';
 import { eurosToCents } from '@/lib/price';
 import { getDefaultCrmLandingPath, hasModuleActionAccess } from '@/lib/route-access';
@@ -281,6 +284,8 @@ export default function CataloguePage() {
   const [quickSaving, setQuickSaving] = useState(false);
   const canViewCatalogue = hasModuleActionAccess({ role: user?.role, modulePermissions: user?.modulePermissions, moduleKey: 'catalogue', action: 'view' });
   const canManageCatalogue = hasModuleActionAccess({ role: user?.role, modulePermissions: user?.modulePermissions, moduleKey: 'catalogue', action: 'manage' });
+  const canExportCatalogue = hasModuleActionAccess({ role: user?.role, modulePermissions: user?.modulePermissions, moduleKey: 'catalogue', action: 'export' });
+  const cfFilters = useCustomFieldFilters();
 
   useEffect(() => {
     if (authLoading || canViewCatalogue) {
@@ -396,8 +401,13 @@ export default function CataloguePage() {
       params.set('maxPrice', String(eurosToCents(maxPriceNumeric)));
     }
 
+    cfFilters.appendTo(params);
     return params.toString();
-  }, [maxPriceDebounced, minPriceDebounced, pagination.page, pagination.limit, searchDebounced, sortBy, sortOrder, typeFilter]);
+  }, [maxPriceDebounced, minPriceDebounced, pagination.page, pagination.limit, searchDebounced, sortBy, sortOrder, typeFilter, cfFilters]);
+
+  useEffect(() => {
+    setPagination((prev) => (prev.page === 1 ? prev : { ...prev, page: 1 }));
+  }, [cfFilters.appliedKey]);
 
   const loadItems = useCallback(async () => {
     setLoading(true);
@@ -589,6 +599,7 @@ export default function CataloguePage() {
         attachmentKey: detail.attachmentKey ?? detail.fileKey ?? detail.imageKey ?? null,
         attachmentMimeType: detail.attachmentMimeType ?? detail.fileMimeType ?? null,
         attachmentName: detail.attachmentName ?? detail.fileName ?? null,
+        customFields: (detail.customFields ?? null) as CatalogueItemFormValue["customFields"],
       });
     } catch (error) {
       toast.error(resolveTranslatedError(locale, error, t.loadItemFailed));
@@ -679,12 +690,17 @@ export default function CataloguePage() {
             <h1 className="font-heading text-2xl font-semibold tracking-tight">{t.heading}</h1>
             <p className="text-sm text-muted-foreground">{t.subtitle}</p>
           </div>
-          {canManageCatalogue ? (
-            <Button type="button" data-tour-catalogue-new-item className="w-full sm:w-auto h-10" onClick={() => setCreateOpen(true)}>
-              <PlusIcon className="size-4" />
-              {t.newItem}
-            </Button>
-          ) : null}
+          <div className="flex flex-col gap-2 sm:flex-row">
+            {canExportCatalogue ? (
+              <ListExportMenu path="/api/catalogue/export" fileBase="catalogue" buildParams={() => new URLSearchParams(queryString)} />
+            ) : null}
+            {canManageCatalogue ? (
+              <Button type="button" data-tour-catalogue-new-item className="w-full sm:w-auto h-10" onClick={() => setCreateOpen(true)}>
+                <PlusIcon className="size-4" />
+                {t.newItem}
+              </Button>
+            ) : null}
+          </div>
         </div>
 
         <div className="grid gap-2.5 sm:grid-cols-3">
@@ -850,6 +866,7 @@ export default function CataloguePage() {
               </TabsTrigger>
             </TabsList>
           </Tabs>
+          <CustomFieldsFilterBar entity="catalogue" api={cfFilters} />
         </div>
 
         {error ? <ErrorMessage message={error} /> : null}

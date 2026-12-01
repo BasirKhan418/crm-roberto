@@ -6,7 +6,15 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Building2, LayoutGrid, List, Mail, MapPin, Phone, PlusIcon, SearchIcon, Truck } from 'lucide-react';
 import { toast } from 'sonner';
 
+import { CustomFieldCardValues, CustomFieldCells, CustomFieldHeads, useCustomFieldColumns } from '@/components/custom-fields/customFieldColumns';
+import { CustomFieldsFilterBar } from '@/components/custom-fields/CustomFieldsFilterBar';
+import { CustomFieldsSection, extractCustomFieldErrors, type CustomFieldErrors } from '@/components/custom-fields/CustomFieldsSection';
+import { ListExportMenu } from '@/components/custom-fields/ListExportMenu';
 import CrmShell from '@/components/crm-shell';
+import { useAuthMe } from '@/hooks/useAuthMe';
+import { useCustomFieldFilters } from '@/hooks/useCustomFieldFilters';
+import type { CustomFieldValues } from '@/lib/custom-fields/constants';
+import { hasModuleActionAccess } from '@/lib/route-access';
 import { useLocale } from '@/components/providers/locale-provider';
 import { resolveTranslatedError } from '@/lib/i18n/messages';
 import { Button } from '@/components/ui/button';
@@ -35,6 +43,7 @@ interface Supplier {
   iban?: string | null;
   notes?: string | null;
   createdAt: string;
+  customFields?: Record<string, unknown> | null;
 }
 
 interface Pagination {
@@ -244,6 +253,12 @@ export default function SuppliersPage() {
 
   const [isAddOpen, setIsAddOpen] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [customFields, setCustomFields] = useState<CustomFieldValues>({});
+  const [customFieldErrors, setCustomFieldErrors] = useState<CustomFieldErrors | null>(null);
+  const { user } = useAuthMe();
+  const canExportSuppliers = hasModuleActionAccess({ role: user?.role, modulePermissions: user?.modulePermissions, moduleKey: 'suppliers', action: 'export' });
+  const cfFilters = useCustomFieldFilters();
+  const cfColumns = useCustomFieldColumns<Supplier>('supplier');
   const [form, setForm] = useState({
     fullName: '',
     contactName: '',
@@ -288,8 +303,13 @@ export default function SuppliersPage() {
       params.set('search', search);
     }
     // Removed category filter
+    cfFilters.appendTo(params);
     return params.toString();
-  }, [pagination.page, pagination.limit, search]);
+  }, [pagination.page, pagination.limit, search, cfFilters]);
+
+  useEffect(() => {
+    setPagination((prev) => (prev.page === 1 ? prev : { ...prev, page: 1 }));
+  }, [cfFilters.appliedKey]);
 
   useEffect(() => {
     const timeout = window.setTimeout(() => {
@@ -374,13 +394,17 @@ export default function SuppliersPage() {
           iban: form.iban || undefined,
           tags: form.tags,
           notes: form.notes || undefined,
+          customFields,
         }),
       });
 
       const data = (await response.json()) as { success: boolean; message?: string };
       if (!response.ok || !data.success) {
+        setCustomFieldErrors(extractCustomFieldErrors(data));
         throw new Error(data.message || t.createFailed);
       }
+      setCustomFieldErrors(null);
+      setCustomFields({});
 
       toast.success(t.created);
       setIsAddOpen(false);
@@ -417,6 +441,10 @@ export default function SuppliersPage() {
           <p className="mt-0.5 text-sm text-muted-foreground">{t.subtitle}</p>
         </div>
 
+        <div className="flex flex-wrap gap-2">
+        {canExportSuppliers ? (
+          <ListExportMenu path="/api/suppliers/export" fileBase="suppliers" buildParams={() => new URLSearchParams(query)} />
+        ) : null}
         <Sheet open={isAddOpen} onOpenChange={setIsAddOpen}>
           <SheetTrigger asChild>
             <Button className="h-10" data-tour-add-supplier>
@@ -515,6 +543,7 @@ export default function SuppliersPage() {
                 />
                 <p className="text-xs text-muted-foreground">{t.notesHint}</p>
               </div>
+              <CustomFieldsSection entity="supplier" value={customFields} onChange={setCustomFields} errors={customFieldErrors} disabled={isSubmitting} />
             </div>
             <SheetFooter>
               <Button variant="outline" onClick={() => setIsAddOpen(false)}>{t.cancel}</Button>
@@ -524,6 +553,7 @@ export default function SuppliersPage() {
             </SheetFooter>
           </SheetContent>
         </Sheet>
+        </div>
       </div>
 
       {/* Stat bar */}
@@ -576,6 +606,7 @@ export default function SuppliersPage() {
             </Button>
           </div>
         </div>
+        <CustomFieldsFilterBar entity="supplier" api={cfFilters} />
       </div>
 
       {/* Error */}
@@ -648,6 +679,7 @@ export default function SuppliersPage() {
                     <TableHead>{t.cityCol}</TableHead>
                     <TableHead>{t.ibanCol}</TableHead>
                     <TableHead>{t.tagsCol}</TableHead>
+                    <CustomFieldHeads columns={cfColumns} />
                   </TableRow>
                 </TableHeader>
                 <TableBody>
@@ -686,6 +718,7 @@ export default function SuppliersPage() {
                             )}
                           </div>
                         </TableCell>
+                        <CustomFieldCells columns={cfColumns} row={supplier} />
                       </TableRow>
                     );
                   })}
@@ -735,6 +768,8 @@ export default function SuppliersPage() {
                         </div>
                       </div>
                     </div>
+
+                    <CustomFieldCardValues columns={cfColumns} row={supplier} />
 
                     {/* Contact details */}
                     <div className="space-y-1.5 text-xs text-muted-foreground">

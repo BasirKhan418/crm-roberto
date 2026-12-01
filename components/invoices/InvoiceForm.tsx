@@ -1,6 +1,9 @@
 'use client';
 
 import { useEffect, useState } from 'react';
+
+import { CustomFieldsSection, extractCustomFieldErrors, type CustomFieldErrors } from '@/components/custom-fields/CustomFieldsSection';
+import type { CustomFieldValues } from '@/lib/custom-fields/constants';
 import { useRouter } from 'next/navigation';
 
 import { CalendarDaysIcon, FileTextIcon, NotebookTextIcon, UserRoundIcon } from 'lucide-react';
@@ -112,6 +115,8 @@ export default function InvoiceForm({ defaultClientId, defaultQuoteId, defaultDu
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [apiError, setApiError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
+  const [customFields, setCustomFields] = useState<CustomFieldValues>({});
+  const [customFieldErrors, setCustomFieldErrors] = useState<CustomFieldErrors | null>(null);
 
   const convertFromQuote = Boolean(defaultQuoteId);
 
@@ -203,6 +208,7 @@ export default function InvoiceForm({ defaultClientId, defaultQuoteId, defaultDu
             quoteId: defaultQuoteId,
             dueDate,
             notes: notes.trim() || null,
+            customFields,
           }
         : {
             clientId,
@@ -211,6 +217,7 @@ export default function InvoiceForm({ defaultClientId, defaultQuoteId, defaultDu
             subject: subject.trim() || null,
             lineItems,
             notes: notes.trim() || null,
+            customFields,
           };
 
       const response = await fetch('/api/invoices', {
@@ -227,6 +234,7 @@ export default function InvoiceForm({ defaultClientId, defaultQuoteId, defaultDu
       };
 
       if (!response.ok) {
+        setCustomFieldErrors(extractCustomFieldErrors(result));
         throw new Error(result.message || t.createFailed);
       }
 
@@ -386,6 +394,7 @@ export default function InvoiceForm({ defaultClientId, defaultQuoteId, defaultDu
                 onChange={(event) => setNotes(event.target.value)}
               />
             </div>
+            <CustomFieldsSection entity="invoice" value={customFields} onChange={setCustomFields} errors={customFieldErrors} disabled={submitting} />
           </section>
         </aside>
       </div>

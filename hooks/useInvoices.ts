@@ -8,6 +8,8 @@ export type InvoiceSort = 'number_desc' | 'number_asc' | 'date' | 'amount';
 
 export interface InvoiceListItem {
   _id: string;
+  customFields?: Record<string, unknown> | null;
+  workflowStep?: string | null;
   invoiceNumber: string;
   quoteId?: string | null;
   quoteNumber?: string | null;
@@ -62,6 +64,8 @@ interface InvoicesPagination {
 
 interface UseInvoicesOptions {
   clientId?: string;
+  /** M02: extra query string appended as-is (custom-field filters `cf.<key>=…`). */
+  extraQuery?: string;
 }
 
 const initialPagination: InvoicesPagination = {
@@ -109,8 +113,10 @@ export function useInvoices(
       params.set('clientId', options.clientId);
     }
 
+    for (const [name, value] of new URLSearchParams(options?.extraQuery ?? '').entries()) params.set(name, value);
+
     return params.toString();
-  }, [filter, search, sort, page, limit, options?.clientId]);
+  }, [filter, search, sort, page, limit, options?.clientId, options?.extraQuery]);
 
   const fetchInvoices = useCallback(async () => {
     setLoading(true);

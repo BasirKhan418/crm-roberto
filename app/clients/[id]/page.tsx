@@ -31,7 +31,9 @@ import { toast } from 'sonner';
 
 import CrmShell from '@/components/crm-shell';
 import ClientInvoicesPanel from '@/components/clients/client-invoices-panel';
+import { CustomFieldValuesList } from '@/components/custom-fields/CustomFieldValuesList';
 import AddClientModal from '@/components/modals/AddClientModal';
+import type { CustomFieldValues } from '@/lib/custom-fields/constants';
 import SendQuoteModal from '@/components/quotes/SendQuoteModal';
 import QuoteStatusSummary from '@/components/quotes/QuoteStatusSummary';
 import { useLocale } from '@/components/providers/locale-provider';
@@ -96,6 +98,8 @@ interface ClientRecord {
   mobilePhone?: string | null;
   additionalDescription?: string | null;
   billingAddress?: string | null;
+  customFields?: CustomFieldValues | null;
+  workflowStep?: string | null;
 }
 
 interface NoteItem {
@@ -916,7 +920,9 @@ export default function ClientDetailPage({ params }: { params: Promise<{ id: str
                       ? <InfoRow label={t.address} value={formatStructuredAddress(client.addressDetails)} multiline />
                       : client.address
                       ? <InfoRow label={t.address} value={client.address} multiline />
-                      : null}                  </CardContent>
+                      : null}
+                    <CustomFieldValuesList entity="client" values={client.customFields} className="mt-3 border-t pt-3" />
+                  </CardContent>
                 </Card>
 
                 {/* Billing */}
@@ -1194,6 +1200,7 @@ export default function ClientDetailPage({ params }: { params: Promise<{ id: str
             additionalDescription: client.additionalDescription,
             billingAddress: client.billingAddress,
             addressDetails: client.addressDetails,
+            customFields: client.customFields ?? null,
           }}
           onClose={() => setIsEditOpen(false)}
           onUpdated={(updatedClient) => {

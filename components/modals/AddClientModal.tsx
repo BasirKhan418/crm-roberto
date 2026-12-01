@@ -4,12 +4,14 @@ import { useEffect, useRef, useState, type ChangeEvent, type ReactNode } from 'r
 
 import { toast } from 'sonner';
 
+import { CustomFieldsSection, extractCustomFieldErrors, type CustomFieldErrors } from '@/components/custom-fields/CustomFieldsSection';
 import BaseAddModal from '@/components/modals/BaseAddModal';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { useLocale } from '@/components/providers/locale-provider';
+import type { CustomFieldValues } from '@/lib/custom-fields/constants';
 import { resolveTranslatedError } from '@/lib/i18n/messages';
 
 type ClientType = 'company' | 'individual';
@@ -72,6 +74,7 @@ interface AddClientModalProps {
   mode?: 'create' | 'edit';
   clientId?: string;
   initialData?: {
+    customFields?: CustomFieldValues | null;
     clientType?: ClientType | null;
     title?: string | null;
     firstName?: string | null;
@@ -273,6 +276,8 @@ export default function AddClientModal({
   }[locale];
 
   const [loading, setLoading] = useState(false);
+  const [customFields, setCustomFields] = useState<CustomFieldValues>(() => ({ ...(initialData?.customFields ?? {}) }));
+  const [customFieldErrors, setCustomFieldErrors] = useState<CustomFieldErrors | null>(null);
   const [titleSelection, setTitleSelection] = useState<TitleSelectValue>('Mr');
   const [customTitle, setCustomTitle] = useState('');
   const [form, setForm] = useState({
@@ -430,6 +435,7 @@ export default function AddClientModal({
         mobilePhone: valueOr(form.mobilePhone, emptyValue),
         additionalDescription: valueOr(form.additionalDescription, emptyValue),
         billingAddress: isEditMode ? (initialData?.billingAddress ?? null) : undefined,
+        customFields,
       };
 
       const endpoint = isEditMode ? `/api/clients/${clientId}` : '/api/clients';
@@ -477,8 +483,10 @@ export default function AddClientModal({
         };
       };
       if (!response.ok || !data.success) {
+        setCustomFieldErrors(extractCustomFieldErrors(data));
         throw new Error(data.message || (isEditMode ? t.failedUpdate : t.failedCreate));
       }
+      setCustomFieldErrors(null);
 
       toast.success(isEditMode ? t.updated : t.created);
       if (data.data) {
@@ -648,6 +656,9 @@ export default function AddClientModal({
               />
             </div>
           </>
+        ) : null}
+        {form.clientType ? (
+          <CustomFieldsSection entity="client" value={customFields} onChange={setCustomFields} errors={customFieldErrors} disabled={loading} />
         ) : null}
       </div>
 

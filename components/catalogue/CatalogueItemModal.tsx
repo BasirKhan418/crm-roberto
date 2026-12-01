@@ -1,6 +1,9 @@
 'use client';
 
 import { useEffect, useMemo, useRef, useState, type ChangeEvent } from 'react';
+
+import { CustomFieldsSection, extractCustomFieldErrors, type CustomFieldErrors } from '@/components/custom-fields/CustomFieldsSection';
+import type { CustomFieldValues } from '@/lib/custom-fields/constants';
 import { Loader2, PaperclipIcon, UploadIcon } from 'lucide-react';
 
 import { createCatalogueItemSchema, updateCatalogueItemSchema } from '@/validators/catalogue.schema';
@@ -49,6 +52,7 @@ export interface CatalogueItemFormValue {
   attachmentKey?: string | null;
   attachmentMimeType?: string | null;
   attachmentName?: string | null;
+  customFields?: CustomFieldValues | null;
 }
 
 interface CatalogueItemModalProps {
@@ -183,6 +187,8 @@ export default function CatalogueItemModal({ open, mode, item, onClose, onSaved 
   const [uploadingAttachment, setUploadingAttachment] = useState(false);
   const [description, setDescription] = useState('');
   const [saving, setSaving] = useState(false);
+  const [customFields, setCustomFields] = useState<CustomFieldValues>({});
+  const [customFieldErrors, setCustomFieldErrors] = useState<CustomFieldErrors | null>(null);
   const [apiError, setApiError] = useState<string | null>(null);
   const [errors, setErrors] = useState<FieldErrors>({});
   const modalBodyRef = useRef<HTMLDivElement | null>(null);
@@ -222,6 +228,7 @@ export default function CatalogueItemModal({ open, mode, item, onClose, onSaved 
       setAttachmentMimeType(item.attachmentMimeType ?? null);
       setAttachmentName(item.attachmentName ?? null);
       setDescription(item.description ?? '');
+      setCustomFields({ ...(item.customFields ?? {}) });
     } else {
       setName('');
       setType('');
@@ -234,8 +241,10 @@ export default function CatalogueItemModal({ open, mode, item, onClose, onSaved 
       setAttachmentMimeType(null);
       setAttachmentName(null);
       setDescription('');
+      setCustomFields({});
     }
 
+    setCustomFieldErrors(null);
     setApiError(null);
     setErrors({});
   }, [open, mode, item]);
@@ -396,6 +405,7 @@ export default function CatalogueItemModal({ open, mode, item, onClose, onSaved 
       attachmentMimeType,
       attachmentName,
       description: description.trim() ? description : undefined,
+      customFields,
     };
 
     const parsed = mode === 'add'
@@ -448,6 +458,7 @@ export default function CatalogueItemModal({ open, mode, item, onClose, onSaved 
             apiFieldErrors.attachmentName?.[0] ??
             prev.attachment,
         }));
+        setCustomFieldErrors(extractCustomFieldErrors(data));
         throw new Error(data.message || t.genericError);
       }
 
@@ -686,6 +697,7 @@ export default function CatalogueItemModal({ open, mode, item, onClose, onSaved 
             />
             {errors.description ? <p className="text-xs text-destructive">{resolveTranslatedText(locale, errors.description)}</p> : null}
           </div>
+          <CustomFieldsSection entity="catalogue" value={customFields} onChange={setCustomFields} errors={customFieldErrors} disabled={saving} />
         </div>
 
         <DialogFooter className="border-t border-border/70 bg-popover px-1 pt-2.5 flex-col gap-2 sm:flex-row sm:justify-end">

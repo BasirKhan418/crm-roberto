@@ -81,6 +81,7 @@ export default function EditQuotePage() {
             notes: payload.data.notes ?? '',
             paymentTerms: payload.data.paymentTerms ?? null,
             validityDays: payload.data.validityDays ?? 30,
+            customFields: (payload.data as { customFields?: QuoteFormData['customFields'] }).customFields ?? null,
             lineItems: payload.data.lineItems.map((item) => {
               const base = item.baseUnitPriceExcludingTax > 0
                 ? item.baseUnitPriceExcludingTax

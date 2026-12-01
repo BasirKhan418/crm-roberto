@@ -6,6 +6,9 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 
 import { Building2, ChevronRight, LayoutGrid, List, Mail, MapPin, Phone, PlusIcon, SearchIcon, User, Users } from 'lucide-react';
 
+import { CustomFieldCardValues, CustomFieldCells, CustomFieldHeads, useCustomFieldColumns } from '@/components/custom-fields/customFieldColumns';
+import { CustomFieldsFilterBar } from '@/components/custom-fields/CustomFieldsFilterBar';
+import { ListExportMenu } from '@/components/custom-fields/ListExportMenu';
 import AddClientModal from '@/components/modals/AddClientModal';
 import CrmShell from '@/components/crm-shell';
 import { useLocale } from '@/components/providers/locale-provider';
@@ -19,6 +22,7 @@ import { StatusBadge } from '@/components/ui/StatusBadge';
 import type { QuoteStatus } from '@/components/ui/StatusBadge';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { useAuthMe } from '@/hooks/useAuthMe';
+import { useCustomFieldFilters } from '@/hooks/useCustomFieldFilters';
 import { getDefaultCrmLandingPath, hasModuleActionAccess } from '@/lib/route-access';
 
 interface Client {
@@ -37,6 +41,7 @@ interface Client {
   totalInvoiced?: number;
   totalDue?: number;
   lastActivityAt?: string | null;
+  customFields?: Record<string, unknown> | null;
 }
 
 interface Pagination {
@@ -176,6 +181,9 @@ export default function ClientsPage() {
   const [isAddOpen, setIsAddOpen] = useState(false);
   const canViewClients = hasModuleActionAccess({ role: user?.role, modulePermissions: user?.modulePermissions, moduleKey: 'clients', action: 'view' });
   const canManageClients = hasModuleActionAccess({ role: user?.role, modulePermissions: user?.modulePermissions, moduleKey: 'clients', action: 'manage' });
+  const canExportClients = hasModuleActionAccess({ role: user?.role, modulePermissions: user?.modulePermissions, moduleKey: 'clients', action: 'export' });
+  const cfFilters = useCustomFieldFilters();
+  const cfColumns = useCustomFieldColumns<Client>('client');
 
   useEffect(() => {
     if (authLoading || canViewClients) {
@@ -220,8 +228,13 @@ export default function ClientsPage() {
     params.set('sortOrder', 'desc');
     if (search) params.set('search', search);
     if (typeFilter !== 'all') params.set('clientType', typeFilter);
+    cfFilters.appendTo(params);
     return params.toString();
-  }, [pagination.page, pagination.limit, search, typeFilter]);
+  }, [pagination.page, pagination.limit, search, typeFilter, cfFilters]);
+
+  useEffect(() => {
+    setPagination((prev) => (prev.page === 1 ? prev : { ...prev, page: 1 }));
+  }, [cfFilters.appliedKey]);
 
   const loadClients = useCallback(async () => {
     setLoading(true);
@@ -277,10 +290,15 @@ export default function ClientsPage() {
           <p className="mt-0.5 text-sm text-muted-foreground">{t.subtitle}</p>
         </div>
 
-        <Button className="h-10" data-tour-add-client onClick={() => setIsAddOpen(true)} disabled={!canManageClients}>
-          <PlusIcon />
-          {t.addClient}
-        </Button>
+        <div className="flex flex-wrap gap-2">
+          {canExportClients ? (
+            <ListExportMenu path="/api/clients/export" fileBase="clients" buildParams={() => new URLSearchParams(query)} />
+          ) : null}
+          <Button className="h-10" data-tour-add-client onClick={() => setIsAddOpen(true)} disabled={!canManageClients}>
+            <PlusIcon />
+            {t.addClient}
+          </Button>
+        </div>
       </div>
 
       {/* Stat bar */}
@@ -368,6 +386,7 @@ export default function ClientsPage() {
             );
           })}
         </div>
+        <CustomFieldsFilterBar entity="client" api={cfFilters} />
       </div>
 
       {/* Error */}
@@ -440,6 +459,7 @@ export default function ClientsPage() {
                     <TableHead className="text-right">{t.totalDueCol}</TableHead>
                     <TableHead>{t.lastActivityCol}</TableHead>
                     <TableHead>{t.statusCol}</TableHead>
+                    <CustomFieldHeads columns={cfColumns} />
                   </TableRow>
                 </TableHeader>
                 <TableBody>
@@ -501,6 +521,7 @@ export default function ClientsPage() {
                             {statusLabel}
                           </span>
                         </TableCell>
+                        <CustomFieldCells columns={cfColumns} row={client} />
                       </TableRow>
                     );
                   })}
@@ -573,6 +594,8 @@ export default function ClientsPage() {
                         </p>
                       ) : null}
                     </div>
+
+                    <CustomFieldCardValues columns={cfColumns} row={client} />
 
                     {/* Quote status + revenue badge row */}
                     {(client.lastQuoteStatus || (client.totalRevenue && client.totalRevenue > 0)) ? (

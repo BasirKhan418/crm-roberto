@@ -2,6 +2,7 @@
 
 import { ArrowDown, ArrowUp, ArrowUpDown, CopyIcon, EllipsisVerticalIcon, PencilIcon, SquarePenIcon, Trash2Icon } from 'lucide-react';
 
+import { CustomFieldCardValues, CustomFieldCells, CustomFieldHeads, useCustomFieldColumns } from '@/components/custom-fields/customFieldColumns';
 import { PriceDisplay } from '@/components/ui/PriceDisplay';
 import { Button } from '@/components/ui/button';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
@@ -22,6 +23,7 @@ export interface CatalogueItem {
   attachmentMimeType?: string | null;
   attachmentName?: string | null;
   createdAt: string;
+  customFields?: Record<string, unknown> | null;
 }
 
 export type CatalogueSortBy = 'name' | 'priceExcludingTax' | 'createdAt';
@@ -135,6 +137,7 @@ export default function CatalogueTable({
   labels,
 }: CatalogueTableProps) {
   const isVisible = (column: CatalogueTableColumnKey) => visibleColumns?.[column] !== false;
+  const cfColumns = useCustomFieldColumns<CatalogueItem>('catalogue');
 
   function renderActions(item: CatalogueItem, align: 'start' | 'end' = 'end') {
     return (
@@ -214,6 +217,8 @@ export default function CatalogueTable({
                   </span>
                 </div>
 
+                <CustomFieldCardValues columns={cfColumns} row={item} />
+
                 {/* Stats grid: clearer on narrow screens */}
                 <div className="mb-3 grid grid-cols-2 gap-2 rounded-lg border border-border/60 bg-background px-2.5 py-2 text-xs">
                   {isVisible('priceExcludingTax') ? (
@@ -282,6 +287,7 @@ export default function CatalogueTable({
                 </TableHead>
               ) : null}
               {isVisible('description') ? <TableHead style={{ width: '18%' }}>{labels.description}</TableHead> : null}
+              <CustomFieldHeads columns={cfColumns} />
               <TableHead style={{ width: '20%' }} className="text-right">{labels.actions}</TableHead>
             </TableRow>
           </TableHeader>
@@ -296,6 +302,7 @@ export default function CatalogueTable({
                     {isVisible('vatRate') ? <TableCell><Skeleton className="h-4 w-10" /></TableCell> : null}
                     {isVisible('addedDate') ? <TableCell><Skeleton className="h-4 w-20" /></TableCell> : null}
                     {isVisible('description') ? <TableCell><Skeleton className="h-4 w-full" /></TableCell> : null}
+                    {cfColumns.map((column) => <TableCell key={column.id}><Skeleton className="h-4 w-16" /></TableCell>)}
                     <TableCell><Skeleton className="h-7 w-full" /></TableCell>
                   </TableRow>
                 ))
@@ -337,6 +344,7 @@ export default function CatalogueTable({
                     {isVisible('description') ? (
                       <TableCell className="truncate" title={item.description ?? labels.noDescription}>{truncate(item.description, 60) || labels.noDescription}</TableCell>
                     ) : null}
+                    <CustomFieldCells columns={cfColumns} row={item} />
                     <TableCell>{renderActions(item)}</TableCell>
                   </TableRow>
                 ))}

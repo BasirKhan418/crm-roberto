@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation';
 
 import { ArrowDownIcon, ArrowUpIcon, BellIcon, DownloadIcon, EllipsisVerticalIcon, EyeIcon, MessageSquarePlusIcon, PencilIcon, PlusIcon, SendIcon, Trash2Icon } from 'lucide-react';
 
+import { CustomFieldCardValues, CustomFieldCells, CustomFieldHeads, useCustomFieldColumns } from '@/components/custom-fields/customFieldColumns';
 import type { InvoiceListItem } from '@/hooks/useInvoices';
 import { InvoiceStatusBadge } from '@/components/ui/InvoiceStatusBadge';
 import { formatInvoiceDisplayNumber } from '@/lib/i18n/messages';
@@ -243,6 +244,7 @@ export default function InvoiceTable({
 
   const showDepositColumns = items.some((invoice) => hasDeposit(invoice) || Boolean(invoice.depositPaidAt));
   const isVisible = (column: InvoiceTableColumnKey) => visibleColumns?.[column] !== false;
+  const cfColumns = useCustomFieldColumns<InvoiceListItem>('invoice');
   const selectionEnabled = canManageActions && typeof onToggleInvoiceSelection === 'function';
   const selectedIdsSet = new Set(selectedInvoiceIds);
   const allVisibleSelected = items.length > 0 && items.every((invoice) => selectedIdsSet.has(invoice._id));
@@ -463,6 +465,7 @@ export default function InvoiceTable({
                           {labels.dueDate}: {formatDate(invoice.dueDate)}
                         </p>
                       ) : null}
+                      <div className="mt-1"><CustomFieldCardValues columns={cfColumns} row={invoice} /></div>
                     </div>
                     <div className="flex flex-col items-end gap-1.5 shrink-0">
                       {isVisible('status') ? <InvoiceStatusBadge status={invoice.status} locale={locale} className="mt-0.5" /> : null}
@@ -603,6 +606,7 @@ export default function InvoiceTable({
               {showDepositColumns && isVisible('depositAmount') ? <TableHead className="h-11 text-right text-[11px] font-bold uppercase tracking-wider text-muted-foreground">{labels.depositAmount}</TableHead> : null}
               {showDepositColumns && isVisible('depositPaymentDate') ? <TableHead className="h-11 text-[11px] font-bold uppercase tracking-wider text-muted-foreground">{labels.depositPaymentDate}</TableHead> : null}
               {isVisible('status') ? <TableHead className="h-11 text-[11px] font-bold uppercase tracking-wider text-muted-foreground">{labels.status}</TableHead> : null}
+              <CustomFieldHeads columns={cfColumns} />
               <TableHead className="h-11 pr-4 text-right text-[11px] font-bold uppercase tracking-wider text-muted-foreground">{labels.quickActions}</TableHead>
             </TableRow>
           </TableHeader>
@@ -622,6 +626,7 @@ export default function InvoiceTable({
                     {showDepositColumns && isVisible('depositAmount') ? <TableCell className="py-4"><Skeleton className="ml-auto h-5 w-20" /></TableCell> : null}
                     {showDepositColumns && isVisible('depositPaymentDate') ? <TableCell className="py-4"><Skeleton className="h-4 w-24" /></TableCell> : null}
                     {isVisible('status') ? <TableCell className="py-4"><Skeleton className="h-5 w-16 rounded-full" /></TableCell> : null}
+                    {cfColumns.map((column) => <TableCell key={column.id} className="py-4"><Skeleton className="h-4 w-16" /></TableCell>)}
                     <TableCell className="py-4 pr-4"><Skeleton className="ml-auto h-8 w-8" /></TableCell>
                   </TableRow>
                 ))
@@ -737,6 +742,7 @@ export default function InvoiceTable({
                           </div>
                         </TableCell>
                       ) : null}
+                      <CustomFieldCells columns={cfColumns} row={invoice} />
                       <TableCell className="py-4 pr-4 align-middle">
                         <div className="flex items-center justify-end gap-1.5" onClick={(event) => event.stopPropagation()}>
                           {renderPrimaryAction(invoice)}
