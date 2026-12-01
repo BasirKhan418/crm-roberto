@@ -61,6 +61,8 @@ InteractionSchema.plugin(companyIdFromOwnerPlugin, { ownerField: "user" });
 
 InteractionSchema.index({ user: 1, clientId: 1, date: -1 });
 InteractionSchema.index({ companyId: 1, createdAt: -1 });
+// M03/B3: calendar feed (follow-up dates).
+InteractionSchema.index({ companyId: 1, followUpDate: 1 });
 
 export default mongoose.models.Interaction ||
   mongoose.model("Interaction", InteractionSchema);

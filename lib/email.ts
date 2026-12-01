@@ -791,3 +791,56 @@ export async function sendPaymentReceipt({
     pdfBuffer,
   });
 }
+
+/**
+ * M03/B3: calendar appointment reminder (existing document email layout, no attachment). EN/FR by the
+ * recipient's locale; texts in calendar.email.* (lib/i18n/m03-messages.ts).
+ */
+export async function sendCalendarReminder({
+  to,
+  recipientName,
+  companyName,
+  title,
+  when,
+  location,
+  url,
+  locale = 'fr',
+}: {
+  to: string;
+  recipientName: string;
+  companyName: string;
+  title: string;
+  when: string;
+  location?: string | null;
+  url: string;
+  locale?: TranslationLocale;
+}) {
+  const subject = translate(locale, 'calendar.email.subject', { title });
+  const details = [{ label: translate(locale, 'calendar.email.whenLabel'), value: when }];
+  if (location) details.push({ label: translate(locale, 'calendar.email.locationLabel'), value: location });
+  const messageBody = translate(locale, 'calendar.email.body', { title, when });
+  const html = buildDocumentEmailTemplate({
+    subject,
+    companyName,
+    clientName: recipientName,
+    documentLabel: translate(locale, 'calendar.email.documentLabel'),
+    documentNumber: title,
+    details,
+    messageBody,
+    ctaLabel: translate(locale, 'calendar.email.ctaLabel'),
+    ctaUrl: url,
+    showPdfAttached: false,
+    locale,
+  });
+  const emailTransporter = await ConnectEmailClient();
+  if (!emailTransporter) {
+    throw new Error('Failed to connect to email service');
+  }
+  await emailTransporter.sendMail({
+    from: `"${companyName || 'CRM'}" <${process.env.EMAIL_USER_V2 || process.env.EMAIL_USER}>`,
+    to,
+    subject,
+    html,
+    text: `${messageBody}\n${url}`,
+  });
+}

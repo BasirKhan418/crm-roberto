@@ -58,6 +58,9 @@ export function buildTestServerEnv(mongoUri: string): Record<string, string> {
     NEXT_PUBLIC_SITE_URL: TEST_BASE_URL,
     NEXTAUTH_URL: TEST_BASE_URL,
 
+    // M03/B3: ICS feed rate limit per token (production default). The perf server raises it (M03-D1).
+    ICS_RATE_LIMIT_PER_HOUR: "60",
+
     ENABLE_TEST_ROUTES: "1",
     NEXT_TELEMETRY_DISABLED: "1",
   };

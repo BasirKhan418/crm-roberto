@@ -52,6 +52,7 @@ export const ROUTE_CLASSIFICATION: Record<string, RouteClass> = {
 
   // ── public-token ───────────────────────────────────────────────────────
   "/api/sign/[token]": "public-token",
+  "/api/calendar/ics/[token]": "public-token",
   "/api/sign/[token]/reply": "public-token",
   "/api/pay/[token]": "public-token",
   "/api/pay/[token]/confirm": "public-token",
@@ -60,6 +61,7 @@ export const ROUTE_CLASSIFICATION: Record<string, RouteClass> = {
 
   // ── cron / webhook ─────────────────────────────────────────────────────
   "/api/cron/reminders": "cron",
+  "/api/cron/calendar-reminders": "cron",
   "/api/stripe/webhook": "webhook",
   "/api/expenses/email-ingest": "webhook",
 
@@ -234,6 +236,10 @@ export const ROUTE_CLASSIFICATION: Record<string, RouteClass> = {
   "/api/tasks/[id]/delegate": "company",
   "/api/tasks/[id]/comments": "company",
   "/api/tasks/[id]/comments/[commentId]": "company",
+  // M03/B3: calendar (the ICS feed is public-token, the reminder cron is cron, both above)
+  "/api/calendar": "company",
+  "/api/calendar/[id]": "company",
+  "/api/calendar/feed-token": "company",
 };
 
 /**

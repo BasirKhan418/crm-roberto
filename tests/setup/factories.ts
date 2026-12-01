@@ -12,6 +12,7 @@ import mongoose from "mongoose";
 
 import ActivityLog from "@/db/models/Activity";
 import Admin from "@/db/models/Admin";
+import CalendarEvent from "@/db/models/CalendarEvent";
 import CatalogueItem from "@/db/models/Catelogue";
 import Client from "@/db/models/Client";
 import ClientAttachment from "@/db/models/ClientAttachment";
@@ -792,6 +793,42 @@ export async function makeTask(params: {
     workflowHistory: [],
     customFields: {},
     source: "manual",
+    createdBy: toObjectId(params.createdBy),
+    updatedBy: null,
+    deletedAt: null,
+  });
+}
+
+/** M03/B3: a manual calendar event (reminders not yet sent). */
+export async function makeCalendarEvent(params: {
+  companyId: ObjectIdLike;
+  createdBy: ObjectIdLike;
+  title?: string;
+  type?: "appointment" | "site_visit" | "meeting" | "reminder" | "other";
+  start: Date;
+  end?: Date;
+  allDay?: boolean;
+  attendeeUserIds?: ObjectIdLike[];
+  clientId?: ObjectIdLike | null;
+  projectId?: ObjectIdLike | null;
+  location?: string | null;
+  reminders?: Array<{ minutesBefore: number; channels: Array<"in_app" | "email">; sentAt?: Date | null }>;
+  _id?: ObjectIdLike;
+}) {
+  return persist(CalendarEvent, {
+    _id: params._id ? toObjectId(params._id) : new mongoose.Types.ObjectId(),
+    companyId: toObjectId(params.companyId),
+    title: params.title ?? faker.company.catchPhrase().slice(0, 120),
+    description: null,
+    location: params.location ?? null,
+    type: params.type ?? "appointment",
+    start: params.start,
+    end: params.end ?? new Date(params.start.getTime() + 60 * 60 * 1000),
+    allDay: params.allDay ?? false,
+    attendeeUserIds: (params.attendeeUserIds ?? []).map((id) => toObjectId(id)),
+    clientId: params.clientId ? toObjectId(params.clientId) : null,
+    projectId: params.projectId ? toObjectId(params.projectId) : null,
+    reminders: (params.reminders ?? []).map((reminder) => ({ minutesBefore: reminder.minutesBefore, channels: reminder.channels, sentAt: reminder.sentAt ?? null })),
     createdBy: toObjectId(params.createdBy),
     updatedBy: null,
     deletedAt: null,

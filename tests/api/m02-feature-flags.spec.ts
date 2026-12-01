@@ -75,6 +75,13 @@ const BUSINESS_CENTER_CALLS: Array<[method: "GET" | "POST" | "PATCH" | "DELETE",
   ["GET", `/api/projects/${beta.projects.inProgress}/summary`],
   ["POST", `/api/projects/${beta.projects.inProgress}/links`],
   ["DELETE", `/api/projects/${beta.projects.inProgress}/links`],
+  ["GET", "/api/calendar?from=2026-12-01&to=2026-12-31"],
+  ["POST", "/api/calendar"],
+  ["PATCH", `/api/calendar/${beta.calendar.appointment}`],
+  ["DELETE", `/api/calendar/${beta.calendar.appointment}`],
+  ["GET", "/api/calendar/feed-token"],
+  ["POST", "/api/calendar/feed-token"],
+  ["DELETE", "/api/calendar/feed-token"],
   ["GET", "/api/tasks"],
   ["POST", "/api/tasks"],
   ["GET", "/api/tasks/supervision"],
@@ -109,6 +116,11 @@ test.describe("businessCenter feature off", () => {
     expect(transition.status()).toBe(403);
     const history = await send(request, "GET", `/api/workflows/history?entity=project&recordId=${beta.projects.draft}`, as(beta));
     expect(history.status()).toBe(403);
+  });
+
+  test("ICS feed of a company with the Business Center off → 404 (M03/B3)", async ({ request }) => {
+    const response = await send(request, "GET", `/api/calendar/ics/${beta.calendar.feedToken}`);
+    expect(response.status()).toBe(404);
   });
 
   test("task workflow transition/history → 403 Feature disabled (M03/B2)", async ({ request }) => {

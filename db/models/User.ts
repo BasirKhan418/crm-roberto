@@ -100,6 +100,19 @@ const UserSchema = new mongoose.Schema({
       type: Date,
       default: null,
     },
+    // M03/B3: read-only ICS subscription (SHA-256 of the random token; the raw token is shown once).
+    calendarFeedTokenHash: {
+      type: String,
+      default: null,
+    },
+    calendarFeedCreatedAt: {
+      type: Date,
+      default: null,
+    },
 }, { timestamps: true })
 UserSchema.index({ companyId: 1, role: 1 });
+UserSchema.index(
+  { calendarFeedTokenHash: 1 },
+  { unique: true, name: "user_calendar_feed_token", partialFilterExpression: { calendarFeedTokenHash: { $type: "string" } } }
+);
 export default mongoose.models.User || mongoose.model('User', UserSchema);

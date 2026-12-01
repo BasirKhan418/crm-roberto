@@ -66,6 +66,10 @@ const TaskSchema = new mongoose.Schema(
     customFields: { type: mongoose.Schema.Types.Mixed, default: {} },
     /** Set when a workflow automation created the task (M02 create_task). */
     source: { type: String, enum: ["manual", "workflow"], default: "manual" },
+    /** M03/B3 reminder pass: task_due_soon sent once (reset when the due date changes). */
+    dueSoonNotifiedAt: { type: Date, default: null },
+    /** M03/B3 reminder pass: Europe/Luxembourg day (YYYY-MM-DD) of the last task_overdue (once per day). */
+    overdueNotifiedOn: { type: String, default: null },
     createdBy: { type: ObjectId, ref: "User", required: true },
     updatedBy: { type: ObjectId, ref: "User", default: null },
     deletedAt: { type: Date, default: null },

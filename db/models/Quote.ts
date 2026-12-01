@@ -488,6 +488,8 @@ QuoteSchema.index(
   { unique: true, name: "unique_company_quote_number", partialFilterExpression: { companyId: { $type: "objectId" } } }
 );
 QuoteSchema.index({ companyId: 1, status: 1, createdAt: -1 });
+// M03/B3: calendar feed (expiry of sent quotes).
+QuoteSchema.index({ companyId: 1, status: 1, date: 1 });
 QuoteSchema.index({ companyId: 1, createdAt: -1 });
 
 QuoteSchema.index(

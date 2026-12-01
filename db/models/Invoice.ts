@@ -532,6 +532,8 @@ preInvoiceHook(["updateOne", "findOneAndUpdate", "updateMany"], function () {
 });
 
 InvoiceSchema.index({ userId: 1, invoiceNumber: 1 }, { unique: true, name: "unique_user_invoice_number" });
+// M03/B3: calendar feed (invoice due dates by status).
+InvoiceSchema.index({ companyId: 1, status: 1, dueDate: 1 });
 InvoiceSchema.index(
   { userId: 1, invoiceNumberYear: 1, invoiceNumberSequence: 1 },
   {

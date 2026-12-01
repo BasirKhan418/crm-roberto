@@ -103,6 +103,7 @@ const ID_BODIES: Record<string, Record<string, unknown>> = {
   "POST /api/projects/[id]/status": { to: "planned" },
   "POST /api/projects/[id]/links": { type: "quote", id: alpha.quotes.accepted },
   "DELETE /api/projects/[id]/links": { type: "quote", id: alpha.quotes.accepted },
+  "PATCH /api/calendar/[id]": { title: "Cross-company rename" },
   "PATCH /api/tasks/[id]": { title: "Cross-company rename" },
   "POST /api/tasks/[id]/status": { to: "done" },
   "POST /api/tasks/[id]/delegate": { toUserId: alpha.users.standard_user!.id },

@@ -15,11 +15,14 @@ import { faker } from "@faker-js/faker";
 import mongoose from "mongoose";
 
 import ConnectDb from "@/db/connectDb";
-import { dayStartOffset } from "@/lib/tasks/dates";
+import { hashFeedToken } from "@/db/repository/calendar";
 import { ensureSequenceAtLeast } from "@/db/repository/counter";
 import { ensureDefaultExpenseCategories } from "@/db/repository/expenseCategory";
+import { deadlineDay } from "@/lib/calendar/feed-rules";
+import { dayStartOffset } from "@/lib/tasks/dates";
 import {
   makeAdmin,
+  makeCalendarEvent,
   makeCatalogueItem,
   makeClient,
   makeClientAttachment,
@@ -96,6 +99,13 @@ export type SeedCompany = {
    * Empty for Gamma.
    */
   tasks: { overdue: string; dueToday: string; done: string; upcoming: string; comment: string };
+  /**
+   * M03/B3: calendar events relative to the seed time (Europe/Luxembourg): appointment tomorrow 09:00–10:00 (admin +
+   * technician, client 1, reminder 15 min in-app + email), siteVisit in 3 days 14:00–16:00 (manager → technician,
+   * in-progress project, reminder 60 min in-app), meeting all day in 5 days (admin only). feedToken: the raw ICS
+   * token of the administrator (all three companies; Gamma is suspended). Events empty for Gamma.
+   */
+  calendar: { appointment: string; siteVisit: string; meeting: string; feedToken: string };
 };
 export type SeedIds = {
   password: string;
@@ -207,7 +217,13 @@ async function seedCompany(def: (typeof COMPANY_DEFS)[number]): Promise<SeedComp
     workflows: { quote: "", supplier: "" },
     projects: { draft: "", inProgress: "", completed: "" },
     tasks: { overdue: "", dueToday: "", done: "", upcoming: "", comment: "" },
+    calendar: { appointment: "", siteVisit: "", meeting: "", feedToken: "" },
   };
+
+  // M03/B3: deterministic ICS token (43 base64url characters) for the administrator; only its hash is stored.
+  const feedToken = `${def.key}IcsFeedToken`.padEnd(43, "0");
+  await mongoose.model("User").updateOne({ _id: ownerId }, { $set: { calendarFeedTokenHash: hashFeedToken(feedToken), calendarFeedCreatedAt: new Date() } });
+  result.calendar.feedToken = feedToken;
 
   if (!def.full) {
     return result;
@@ -507,6 +523,47 @@ async function seedCompany(def: (typeof COMPANY_DEFS)[number]): Promise<SeedComp
     upcoming: String(upcomingTask._id),
     comment: String(commentId),
   };
+
+  // M03/B3: three manual calendar events (deadlines are computed, never seeded as events).
+  const atLux = (days: number, hour: number) => new Date(dayStartOffset(now, days).getTime() + hour * 60 * 60 * 1000);
+  const appointment = await makeCalendarEvent({
+    _id: seedObjectId(`event:${def.key}:appointment`),
+    companyId,
+    createdBy: ownerId,
+    title: "Client meeting on site",
+    type: "appointment",
+    start: atLux(1, 9),
+    end: atLux(1, 10),
+    attendeeUserIds: [ownerId, users.technician?.id].filter((id): id is string => Boolean(id)),
+    clientId: result.clients[0],
+    location: "1 rue de la Gare, Luxembourg",
+    reminders: [{ minutesBefore: 15, channels: ["in_app", "email"] }],
+  });
+  const siteVisit = await makeCalendarEvent({
+    _id: seedObjectId(`event:${def.key}:site_visit`),
+    companyId,
+    createdBy: users.manager?.id ?? ownerId,
+    title: "Site visit: scaffolding check",
+    type: "site_visit",
+    start: atLux(3, 14),
+    end: atLux(3, 16),
+    attendeeUserIds: [users.technician?.id].filter((id): id is string => Boolean(id)),
+    projectId: inProgress._id,
+    reminders: [{ minutesBefore: 60, channels: ["in_app"] }],
+  });
+  // All-day: 00:00 UTC of the Luxembourg date (same convention as computed deadlines).
+  const meetingDate = deadlineDay(atLux(5, 12));
+  const meeting = await makeCalendarEvent({
+    _id: seedObjectId(`event:${def.key}:meeting`),
+    companyId,
+    createdBy: ownerId,
+    title: "Team planning day",
+    type: "meeting",
+    start: meetingDate,
+    end: meetingDate,
+    allDay: true,
+  });
+  result.calendar = { appointment: String(appointment._id), siteVisit: String(siteVisit._id), meeting: String(meeting._id), feedToken };
 
   return result;
 }

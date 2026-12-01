@@ -302,12 +302,14 @@ async function detail(companyId: ObjectIdT, scope: TenantScope, row: TaskRow, no
 
 // ── notifications ────────────────────────────────────────────────────────────
 
-type TaskNotificationType = "task_assigned" | "task_delegated" | "task_comment";
+type TaskNotificationType = "task_assigned" | "task_delegated" | "task_comment" | "task_due_soon" | "task_overdue";
 
 const NOTIFICATION_TITLE_KEY: Record<TaskNotificationType, string> = {
   task_assigned: "tasks.notification.assignedTitle",
   task_delegated: "tasks.notification.delegatedTitle",
   task_comment: "tasks.notification.commentTitle",
+  task_due_soon: "tasks.notification.dueSoonTitle",
+  task_overdue: "tasks.notification.overdueTitle",
 };
 
 /** Bell entry (ActivityLog, entityType task) + Notification for each active recipient except the actor. */
@@ -585,7 +587,11 @@ export async function updateTask(params: {
     set.relatedType = setRelated.type;
     set.relatedId = oid(setRelated.id);
   }
-  if (input.dueDate !== undefined) set.dueDate = input.dueDate ?? null;
+  if (input.dueDate !== undefined) {
+    set.dueDate = input.dueDate ?? null;
+    // A new due date re-arms the "due soon" reminder (M03/B3).
+    if ((input.dueDate?.getTime() ?? null) !== (existing.dueDate ? new Date(existing.dueDate).getTime() : null)) set.dueSoonNotifiedAt = null;
+  }
   if (input.startDate !== undefined) set.startDate = input.startDate ?? null;
   if (input.checklist !== undefined) set.checklist = input.checklist.map((item) => ({ label: item.label, done: Boolean(item.done) }));
   if (params.customFields !== undefined) set.customFields = params.customFields;

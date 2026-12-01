@@ -2,6 +2,7 @@ import argon2 from "argon2";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import Admin from "@/db/models/Admin";
+import CalendarEvent from "@/db/models/CalendarEvent";
 import CatalogueItem from "@/db/models/Catelogue";
 import Client from "@/db/models/Client";
 import ClientAttachment from "@/db/models/ClientAttachment";
@@ -20,6 +21,7 @@ import Ticket from "@/db/models/Ticket";
 import TicketAttachment from "@/db/models/TicketAttachment";
 import User from "@/db/models/User";
 import WorkflowDefinition from "@/db/models/WorkflowDefinition";
+import { hashFeedToken } from "@/db/repository/calendar";
 import { dayBounds } from "@/lib/tasks/dates";
 import { assertSafeSeedUri, runSeed, type SeedIds } from "@/scripts/seed-test";
 import { SEED_ROLES } from "@/tests/setup/factories";
@@ -213,6 +215,22 @@ describe("scripts/seed-test.ts", () => {
       expect(byId.get(company.tasks.upcoming)!.relatedType).toBe("client");
     }
     expect(first.companies.gamma.tasks).toEqual({ overdue: "", dueToday: "", done: "", upcoming: "", comment: "" });
+  });
+
+  it("seeds three calendar events per full company and an ICS token (hash only) for each administrator (M03/B3)", async () => {
+    for (const company of [first.companies.alpha, first.companies.beta]) {
+      const rows = await CalendarEvent.find({ companyId: company.id }).lean();
+      expect(rows.map((row) => String(row._id)).sort()).toEqual([company.calendar.appointment, company.calendar.siteVisit, company.calendar.meeting].sort());
+      const appointment = rows.find((row) => String(row._id) === company.calendar.appointment)!;
+      expect(appointment.reminders).toEqual([{ minutesBefore: 15, channels: ["in_app", "email"], sentAt: null }]);
+      expect(rows.find((row) => String(row._id) === company.calendar.meeting)?.allDay).toBe(true);
+    }
+    for (const company of Object.values(first.companies)) {
+      expect(company.calendar.feedToken).toMatch(/^[A-Za-z0-9_-]{43}$/);
+      const owner = await User.findOne({ _id: company.ownerUserId }).lean();
+      expect(owner?.calendarFeedTokenHash).toBe(hashFeedToken(company.calendar.feedToken));
+    }
+    expect(first.companies.gamma.calendar.appointment).toBe("");
   });
 
   it("refuses non-local databases", () => {

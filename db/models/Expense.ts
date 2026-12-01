@@ -215,5 +215,7 @@ ExpenseSchema.index({ companyId: 1, supplierId: 1, expenseDate: -1 });
 ExpenseSchema.index({ companyId: 1, categoryId: 1, expenseDate: -1 });
 ExpenseSchema.index({ companyId: 1, paymentStatus: 1, expenseDate: -1 });
 ExpenseSchema.index({ companyId: 1, status: 1, paymentStatus: 1, expenseDate: -1 });
+// M03/B3: calendar feed (supplier payment deadlines).
+ExpenseSchema.index({ companyId: 1, paymentStatus: 1, dueDate: 1 });
 
 export default mongoose.models.Expense || mongoose.model("Expense", ExpenseSchema);

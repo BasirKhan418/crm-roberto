@@ -4,9 +4,11 @@
  * route, so the project repository never imports the task / calendar / document repositories (no cycles).
  *   openTasks: B2 · upcomingEvents: B3 · documents: B4
  */
+import { countUpcomingProjectEvents } from "@/db/repository/calendar";
 import { registerProjectSummaryCount } from "@/db/repository/project";
 import { countOpenProjectTasks } from "@/db/repository/task";
 
 registerProjectSummaryCount("openTasks", countOpenProjectTasks);
+registerProjectSummaryCount("upcomingEvents", countUpcomingProjectEvents);
 
 export const PROJECT_SUMMARY_COUNTS_REGISTERED = true;
