@@ -18,6 +18,8 @@ import { createI18nKey as i18nKey } from "@/lib/i18n/messages";
 import { resolveLocaleFromRequest } from "@/lib/i18n/locale";
 import { createConnectionLog } from "@/db/repository/connection-log";
 import { getClientIp } from "@/utils/api/request";
+import { canViewProjectFinancials } from "@/lib/financials/access";
+import { stripFinancials } from "@/lib/financials/strip";
 
 function getAppBaseUrl(request: NextRequest) {
   const configured = process.env.NEXT_PUBLIC_APP_URL;
@@ -52,14 +54,23 @@ export async function GET() {
       return NextResponse.json(result, { status: 400 });
     }
 
-    const users = result.users.map((user) => ({
-      ...user,
-      _id: String(user._id),
-      companyId: undefined,
-      createdAt: user.createdAt ? new Date(user.createdAt).toISOString() : null,
-      lastLoginAt: user.lastLoginAt ? new Date(user.lastLoginAt).toISOString() : null,
-      accessRevokedAt: user.accessRevokedAt ? new Date(user.accessRevokedAt).toISOString() : null,
-    }));
+    // M03/B6: hourlyCostRate is company-internal cost; only projectFinancials:view callers receive it.
+    const canViewCost = await canViewProjectFinancials(auth);
+    const users = result.users.map((user) =>
+      stripFinancials(
+        "user",
+        {
+          ...user,
+          _id: String(user._id),
+          companyId: undefined,
+          hourlyCostRate: (user as { hourlyCostRate?: number | null }).hourlyCostRate ?? null,
+          createdAt: user.createdAt ? new Date(user.createdAt).toISOString() : null,
+          lastLoginAt: user.lastLoginAt ? new Date(user.lastLoginAt).toISOString() : null,
+          accessRevokedAt: user.accessRevokedAt ? new Date(user.accessRevokedAt).toISOString() : null,
+        },
+        canViewCost
+      )
+    );
 
     return NextResponse.json({ success: true, users }, { status: 200 });
   } catch (error) {

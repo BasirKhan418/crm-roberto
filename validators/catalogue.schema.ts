@@ -51,6 +51,12 @@ const updateOptionalNullableUrl = z.preprocess(
 
 const currencySchema = z.enum(['EUR']);
 
+// M03/B6: cost price excl. VAT in cents (like priceExcludingTax); null clears it.
+const costPriceSchema = z.preprocess(
+  (val) => (val === null ? null : emptyToUndefined(toNumber(val))),
+  z.number().min(0, i18nKey('validation.costPriceNonNegative')).nullable().optional()
+);
+
 export const createCatalogueItemSchema = z.object({
   customFields: customFieldsInputSchema,
   name: z.string().trim().min(1, i18nKey('validation.itemNameRequired')).max(200, i18nKey('validation.nameMax200')),
@@ -65,6 +71,7 @@ export const createCatalogueItemSchema = z.object({
       z.number().min(0, i18nKey('validation.vatRateNonNegative')).max(100, i18nKey('validation.vatRateMax'))
     )
     .default(17),
+  costPriceExcludingTax: costPriceSchema,
   currency: currencySchema.default('EUR'),
   attachmentUrl: createOptionalUrl,
   attachmentKey: createOptionalString,
@@ -89,6 +96,7 @@ export const updateCatalogueItemSchema = z.object({
       z.number().min(0, i18nKey('validation.vatRateNonNegative')).max(100, i18nKey('validation.vatRateMax'))
     )
     .optional(),
+  costPriceExcludingTax: costPriceSchema,
   currency: currencySchema.optional(),
   attachmentUrl: updateOptionalNullableUrl,
   attachmentKey: updateOptionalNullableString,

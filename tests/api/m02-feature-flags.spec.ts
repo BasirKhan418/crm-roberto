@@ -109,6 +109,13 @@ const BUSINESS_CENTER_CALLS: Array<[method: "GET" | "POST" | "PATCH" | "DELETE",
   ["POST", "/api/share-links"],
   ["DELETE", `/api/share-links/${beta.share.active}`],
   ["POST", `/api/share-links/${beta.share.active}/email`],
+  ["GET", "/api/time-entries"],
+  ["POST", "/api/time-entries"],
+  ["PATCH", `/api/time-entries/${beta.timeEntries.manager}`],
+  ["DELETE", `/api/time-entries/${beta.timeEntries.manager}`],
+  ["GET", `/api/projects/${beta.projects.inProgress}/profitability`],
+  ["GET", "/api/profitability?groupBy=client"],
+  ["PATCH", `/api/settings/users/${beta.users.technician!.id}/cost-rate`],
 ];
 
 test.describe("businessCenter feature off", () => {

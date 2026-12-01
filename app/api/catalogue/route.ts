@@ -7,6 +7,7 @@ import { parseListQuery } from '@/utils/api/query';
 import { buildValidationError } from '@/utils/api/validation';
 import { createCatalogueItemSchema } from '@/validators/catalogue.schema';
 import { customFieldListConditions, customFieldsForCreate, withCustomFields } from '@/lib/custom-fields/route-helpers';
+import { canViewCatalogueCost, presentCatalogueItem } from '@/lib/financials/catalogue';
 
 export async function GET(request: NextRequest) {
   try {
@@ -44,9 +45,11 @@ export async function GET(request: NextRequest) {
       maxPriceExcludingTax,
     });
 
+    // M03/B6: cost price + margin only for projectFinancials:view or catalogue:manage.
+    const canViewCost = await canViewCatalogueCost(auth);
     return NextResponse.json({
       success: true,
-      data: result.items,
+      data: result.items.map((item) => presentCatalogueItem(item, canViewCost)),
       pagination: result.pagination,
     });
   } catch (error) {
@@ -82,7 +85,7 @@ export async function POST(request: NextRequest) {
     });
 
     return NextResponse.json(
-      { success: true, message: 'Catalogue item created successfully', data: created },
+      { success: true, message: 'Catalogue item created successfully', data: presentCatalogueItem(created, await canViewCatalogueCost(auth)) },
       { status: 201 }
     );
   } catch (error) {

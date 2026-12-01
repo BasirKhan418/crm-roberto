@@ -133,6 +133,7 @@ const messages = {
       itemNameRequired: 'Item name is required',
       nameMax200: 'Name cannot exceed 200 characters',
       priceExcludingTaxNonNegative: 'Price excluding tax cannot be negative',
+      costPriceNonNegative: 'Cost price cannot be negative',
       priceIncludingTaxNonNegative: 'Price including tax cannot be negative',
       invalidUserId: 'Invalid user ID',
       invalidPhone:
@@ -914,6 +915,7 @@ const messages = {
       itemNameRequired: "Le nom de l'élément est requis",
       nameMax200: 'Le nom ne peut pas dépasser 200 caractères',
       priceExcludingTaxNonNegative: 'Le prix HT ne peut pas être négatif',
+      costPriceNonNegative: 'Le prix de revient ne peut pas être négatif',
       priceIncludingTaxNonNegative: 'Le prix TTC ne peut pas être négatif',
       invalidUserId: 'Identifiant utilisateur invalide',
       invalidPhone:

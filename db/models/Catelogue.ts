@@ -32,6 +32,13 @@ const CatalogueItemSchema = new mongoose.Schema(
       required: [true, "Price is required"],
       min: [0, "Price cannot be negative"],
     },
+    // M03/B6: purchase/cost price excl. VAT, same unit as priceExcludingTax (cents). Stripped from responses
+    // without projectFinancials:view and without catalogue:manage (lib/financials/catalogue.ts).
+    costPriceExcludingTax: {
+      type: Number,
+      default: null,
+      min: [0, "Cost price cannot be negative"],
+    },
     priceIncludingTax: {
       type: Number,
       required: [true, "Price including tax is required"],

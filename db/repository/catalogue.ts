@@ -17,6 +17,8 @@ export interface CatalogueRecord {
   description?: string | null;
   priceExcludingTax: number;
   priceIncludingTax: number;
+  /** M03/B6: cents, null when unknown. Stripped by the routes without projectFinancials / catalogue:manage. */
+  costPriceExcludingTax?: number | null;
   vatRate: number;
   currency: 'EUR';
   attachmentUrl?: string | null;

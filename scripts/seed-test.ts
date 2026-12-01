@@ -47,6 +47,7 @@ import {
   makeTask,
   makeTicket,
   makeTicketAttachment,
+  makeTimeEntry,
   makeUser,
   makeWorkflowDefinition,
   ONBOARDING_GUIDE_PAGE_KEYS,
@@ -127,6 +128,13 @@ export type SeedCompany = {
    * `<key>ShareExpired`…). Only the SHA-256 hashes are stored. Never revoke the seeded active link in specs. Empty for Gamma.
    */
   share: { active: string; activeToken: string; expired: string; expiredToken: string };
+  /**
+   * M03/B6: hourly cost rates technician 45 €/h and manager 60 €/h (standard user: none); catalogue item 1 has a cost
+   * price of 600 cents (sale 1000 → margin 40 %). Time entries on the in-progress project (Luxembourg days, created at
+   * seed time): technician 8 h yesterday (snapshot 45), manager 4 h two days ago (snapshot 60), standard user 3 h
+   * yesterday without a rate (hoursWithoutRate). Empty for Gamma.
+   */
+  timeEntries: { technician: string; manager: string; noRate: string };
 };
 export type SeedIds = {
   password: string;
@@ -205,6 +213,8 @@ async function seedCompany(def: (typeof COMPANY_DEFS)[number]): Promise<SeedComp
       password: TEST_PASSWORD,
       locale: "en",
       onboardingGuideSeenPages: ONBOARDING_GUIDE_PAGE_KEYS,
+      // M03/B6: hourly cost rates for the profitability data.
+      ...(role === "technician" ? { hourlyCostRate: 45 } : role === "manager" ? { hourlyCostRate: 60 } : {}),
     });
     users[role] = { id: String(user._id), email, name, role };
   }
@@ -242,6 +252,7 @@ async function seedCompany(def: (typeof COMPANY_DEFS)[number]): Promise<SeedComp
     documents: { sitePlan: "", sitePlanV1: "", sitePlanV2: "" },
     decisions: { recent: "", old: "" },
     share: { active: "", activeToken: "", expired: "", expiredToken: "" },
+    timeEntries: { technician: "", manager: "", noRate: "" },
   };
 
   // M03/B3: deterministic ICS token (43 base64url characters) for the administrator; only its hash is stored.
@@ -278,6 +289,8 @@ async function seedCompany(def: (typeof COMPANY_DEFS)[number]): Promise<SeedComp
       companyId,
       name: `${def.name} Item ${i}`,
       priceExcludingTax: i * 1000,
+      // M03/B6: the first item has a cost price (600 cents → margin 40 %).
+      ...(i === 1 ? { costPriceExcludingTax: 600 } : {}),
     });
     result.catalogueItems.push(String(item._id));
   }
@@ -677,6 +690,44 @@ async function seedCompany(def: (typeof COMPANY_DEFS)[number]): Promise<SeedComp
     expiresAt: new Date(now.getTime() - 24 * 60 * 60 * 1000),
   });
   result.share = { active: String(activeLink._id), activeToken, expired: String(expiredLink._id), expiredToken };
+
+  // M03/B6: time entries on the in-progress project (cost snapshots = the seeded hourly cost rates).
+  const lux = (days: number) => dayStartOffset(now, days);
+  const dayOf = (days: number) => {
+    const at = new Date(lux(days).getTime() + 12 * 60 * 60 * 1000);
+    return at.toISOString().slice(0, 10);
+  };
+  const technicianEntry = await makeTimeEntry({
+    _id: seedObjectId(`time:${def.key}:technician`),
+    companyId,
+    projectId: inProgress._id,
+    userId: users.technician?.id ?? ownerId,
+    date: dayOf(-1),
+    hours: 8,
+    costRateSnapshot: 45,
+    note: "Scaffolding",
+    createdBy: managerId,
+  });
+  const managerEntry = await makeTimeEntry({
+    _id: seedObjectId(`time:${def.key}:manager`),
+    companyId,
+    projectId: inProgress._id,
+    userId: managerId,
+    date: dayOf(-2),
+    hours: 4,
+    costRateSnapshot: 60,
+    note: "Site supervision",
+  });
+  const noRateEntry = await makeTimeEntry({
+    _id: seedObjectId(`time:${def.key}:no_rate`),
+    companyId,
+    projectId: inProgress._id,
+    userId: users.standard_user?.id ?? ownerId,
+    date: dayOf(-1),
+    hours: 3,
+    costRateSnapshot: null,
+  });
+  result.timeEntries = { technician: String(technicianEntry._id), manager: String(managerEntry._id), noRate: String(noRateEntry._id) };
 
   return result;
 }

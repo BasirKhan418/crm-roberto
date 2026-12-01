@@ -35,6 +35,7 @@ import Supplier from "@/db/models/Supplier";
 import Task from "@/db/models/Task";
 import Ticket from "@/db/models/Ticket";
 import TicketAttachment from "@/db/models/TicketAttachment";
+import TimeEntry from "@/db/models/TimeEntry";
 import User from "@/db/models/User";
 import WorkflowDefinition from "@/db/models/WorkflowDefinition";
 import { computeQuoteLine, computeQuoteTotalsFromComputedLines, type QuoteLineComputationInput } from "@/lib/quote-calculations";
@@ -162,6 +163,8 @@ export async function makeUser(params: {
   locale?: "en" | "fr";
   accountStatus?: "active" | "suspended";
   onboardingGuideSeenPages?: string[];
+  /** M03/B6: EUR per hour (default null = no rate). */
+  hourlyCostRate?: number | null;
 }) {
   const name = params.name ?? faker.person.fullName();
   return persist(User, {
@@ -179,6 +182,7 @@ export async function makeUser(params: {
     invitationStatus: "accepted",
     failedLoginCount: 0,
     lockedUntil: null,
+    ...(params.hourlyCostRate !== undefined ? { hourlyCostRate: params.hourlyCostRate } : {}),
   });
 }
 
@@ -279,6 +283,8 @@ export async function makeCatalogueItem(params: {
   _id?: ObjectIdLike;
   name?: string;
   priceExcludingTax?: number;
+  /** M03/B6: cents (default: none). */
+  costPriceExcludingTax?: number | null;
 }) {
   const priceExcludingTax = params.priceExcludingTax ?? faker.number.int({ min: 1000, max: 500000 });
   const vatRate = 17;
@@ -289,6 +295,7 @@ export async function makeCatalogueItem(params: {
     name: params.name ?? faker.commerce.productName(),
     priceExcludingTax,
     priceIncludingTax: Math.round(priceExcludingTax * (1 + vatRate / 100)),
+    ...(params.costPriceExcludingTax !== undefined ? { costPriceExcludingTax: params.costPriceExcludingTax } : {}),
     vatRate,
     currency: "EUR",
     type: faker.helpers.arrayElement(["product", "service"] as const),
@@ -943,4 +950,40 @@ export async function makeShareLink(params: {
     createdBy: toObjectId(params.createdBy),
     recipientNote: null,
   });
+}
+
+/** M03/B6: a time entry; `date` is a "YYYY-MM-DD" calendar day (stored 00:00 UTC). `createdAt` override for the 7-day window. */
+export async function makeTimeEntry(params: {
+  companyId: ObjectIdLike;
+  projectId: ObjectIdLike;
+  userId: ObjectIdLike;
+  date: string;
+  hours: number;
+  costRateSnapshot?: number | null;
+  taskId?: ObjectIdLike | null;
+  note?: string | null;
+  billable?: boolean;
+  createdBy?: ObjectIdLike;
+  createdAt?: Date;
+  _id?: ObjectIdLike;
+}) {
+  const created = await persist(TimeEntry, {
+    _id: params._id ? toObjectId(params._id) : new mongoose.Types.ObjectId(),
+    companyId: toObjectId(params.companyId),
+    projectId: toObjectId(params.projectId),
+    taskId: params.taskId ? toObjectId(params.taskId) : null,
+    userId: toObjectId(params.userId),
+    date: new Date(`${params.date}T00:00:00.000Z`),
+    hours: params.hours,
+    note: params.note ?? null,
+    billable: params.billable ?? true,
+    costRateSnapshot: params.costRateSnapshot ?? null,
+    createdBy: toObjectId(params.createdBy ?? params.userId),
+    updatedBy: null,
+    deletedAt: null,
+  });
+  if (params.createdAt) {
+    await TimeEntry.collection.updateOne({ _id: created._id }, { $set: { createdAt: params.createdAt } });
+  }
+  return created;
 }

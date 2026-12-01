@@ -109,6 +109,13 @@ const UserSchema = new mongoose.Schema({
       type: Date,
       default: null,
     },
+    // M03/B6: company-internal hourly cost (EUR excl. VAT). Readable with projectFinancials:view only,
+    // set by admins (settings:manage) through PATCH /api/settings/users/[id]/cost-rate.
+    hourlyCostRate: {
+      type: Number,
+      default: null,
+      min: 0,
+    },
 }, { timestamps: true })
 UserSchema.index({ companyId: 1, role: 1 });
 UserSchema.index(

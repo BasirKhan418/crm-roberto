@@ -109,6 +109,8 @@ const ID_BODIES: Record<string, Record<string, unknown>> = {
   "POST /api/projects/[id]/decisions": { title: "Cross-company decision", decision: "Cross-company text" },
   "PATCH /api/projects/[id]/decisions/[decisionId]": { title: "Cross-company rename" },
   "POST /api/share-links/[id]/email": { to: ["cross-company@example.test"], token: "A".repeat(43) },
+  "PATCH /api/time-entries/[id]": { hours: 1 },
+  "PATCH /api/settings/users/[id]/cost-rate": { hourlyCostRate: 1 },
   "PATCH /api/tasks/[id]": { title: "Cross-company rename" },
   "POST /api/tasks/[id]/status": { to: "done" },
   "POST /api/tasks/[id]/delegate": { toUserId: alpha.users.standard_user!.id },

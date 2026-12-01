@@ -1,0 +1,358 @@
+/**
+ * M03/B6: basic profitability (projectFinancials:view only) and the users' hourly cost rates.
+ *
+ * Sources, all filtered by { companyId } in the FIRST $match and limited to the caller's visible projects:
+ * - revenue: invoices linked to the project (Invoice.projectId), excl. VAT, except cancelled/credit statuses and
+ *   credit notes (M03-D40). A project without any linked invoice uses its ACCEPTED quotes instead
+ *   (`revenueEstimated: true`).
+ * - labour: TimeEntry hours × costRateSnapshot (per entry, lib/profitability/compute.ts). No rate → hoursWithoutRate.
+ * - expenses: Expense.projectId is a String (M03 §9) → matched on the project id strings, amountExclVatCents / 100.
+ * - materials / purchases: 0 until M06.
+ * Dates: invoices/quotes by `date`, expenses by `expenseDate` (Europe/Luxembourg days), time entries by their
+ * calendar `date` (00:00 UTC). Months are "YYYY-MM" in Europe/Luxembourg (UTC for time entries' calendar days).
+ */
+import mongoose from "mongoose";
+
+import ConnectDb from "@/db/connectDb";
+import Client from "@/db/models/Client";
+import Expense from "@/db/models/Expense";
+import Invoice from "@/db/models/Invoice";
+import Project from "@/db/models/Project";
+import Quote from "@/db/models/Quote";
+import TimeEntry from "@/db/models/TimeEntry";
+import User from "@/db/models/User";
+import { recordAuditLog } from "@/db/repository/audit";
+import { projectVisibilityFilter, type ProjectAccess } from "@/db/repository/project";
+import { createI18nKey } from "@/lib/i18n/messages";
+import { computeProjectProfitability, type LabourLine, type ProfitabilityResult } from "@/lib/profitability/compute";
+import { roundQty } from "@/lib/money";
+import { BUSINESS_TIME_ZONE, zonedMidnight } from "@/lib/tasks/dates";
+import { dayToDate } from "@/lib/time-entries/rules";
+
+type IdLike = string | mongoose.Types.ObjectId;
+type ObjectIdT = mongoose.Types.ObjectId;
+type Failure = { success: false; status: number; message: string; field?: string };
+export type ProfitabilityRepoResult<T> = { success: true; data: T } | Failure;
+
+export const PROFITABILITY_GROUPS = ["project", "client", "month"] as const;
+export type ProfitabilityGroupBy = (typeof PROFITABILITY_GROUPS)[number];
+
+/**
+ * M03-D40: statuses / kinds that never count as revenue. INVOICE_STATUS has neither today (unpaid, partial_paid,
+ * paid, overdue); M07 adds credit notes as `invoiceKind: "credit_note"`, which this filter already leaves out.
+ */
+export const NON_REVENUE_INVOICE_STATUSES = ["cancelled", "credit"] as const;
+const REVENUE_INVOICE_FILTER = { status: { $nin: [...NON_REVENUE_INVOICE_STATUSES] }, invoiceKind: { $ne: "credit_note" } };
+
+const fail = (status: number, key: string, field?: string): Failure => ({ success: false, status, message: createI18nKey(key), ...(field ? { field } : {}) });
+
+function oid(value: IdLike): ObjectIdT {
+  return typeof value === "string" ? new mongoose.Types.ObjectId(value) : value;
+}
+
+function isValidId(value: unknown): value is string {
+  return typeof value === "string" && /^[a-f0-9]{24}$/i.test(value);
+}
+
+export type DayRange = { from?: string; to?: string };
+
+/** [from 00:00, to + 1 day 00:00) in Europe/Luxembourg for business dates. */
+function businessDateFilter(range: DayRange): Record<string, Date> | null {
+  if (!range.from && !range.to) return null;
+  const filter: Record<string, Date> = {};
+  if (range.from) {
+    const [y, m, d] = range.from.split("-").map(Number);
+    filter.$gte = zonedMidnight(y, m, d);
+  }
+  if (range.to) {
+    const [y, m, d] = range.to.split("-").map(Number);
+    const next = new Date(Date.UTC(y, m - 1, d + 1));
+    filter.$lt = zonedMidnight(next.getUTCFullYear(), next.getUTCMonth() + 1, next.getUTCDate());
+  }
+  return filter;
+}
+
+/** Calendar-day filter for TimeEntry.date (00:00 UTC). */
+function calendarDayFilter(range: DayRange): Record<string, Date> | null {
+  if (!range.from && !range.to) return null;
+  return { ...(range.from ? { $gte: dayToDate(range.from) } : {}), ...(range.to ? { $lte: dayToDate(range.to) } : {}) };
+}
+
+const monthOf = (field: string, timezone: string) => ({ $dateToString: { format: "%Y-%m", date: field, timezone } });
+
+type ProjectInfo = { _id: ObjectIdT; number: string; name: string; clientId: ObjectIdT; budget?: { amountExclTax?: number | null } | null };
+
+/** One bucket of raw amounts (per project and month). */
+type Bucket = { projectId: string; month: string; revenue: number; estimated: boolean; expenses: number; labour: LabourLine[] };
+
+async function collectBuckets(params: {
+  companyId: ObjectIdT;
+  projects: ProjectInfo[];
+  range: DayRange;
+}): Promise<Bucket[]> {
+  const { companyId, projects, range } = params;
+  if (projects.length === 0) return [];
+  const projectIds = projects.map((project) => project._id);
+  const projectIdStrings = projectIds.map(String);
+  const businessDates = businessDateFilter(range);
+  const calendarDays = calendarDayFilter(range);
+
+  const invoiced = await Invoice.distinct("projectId", { companyId, projectId: { $in: projectIds }, ...REVENUE_INVOICE_FILTER });
+  const invoicedSet = new Set(invoiced.map(String));
+  const estimatedIds = projectIds.filter((id) => !invoicedSet.has(String(id)));
+
+  const [invoices, quotes, expenses, labour] = await Promise.all([
+    Invoice.aggregate<{ _id: { p: ObjectIdT; m: string }; total: number }>([
+      { $match: { companyId, projectId: { $in: projectIds }, ...REVENUE_INVOICE_FILTER, ...(businessDates ? { date: businessDates } : {}) } },
+      { $group: { _id: { p: "$projectId", m: monthOf("$date", BUSINESS_TIME_ZONE) }, total: { $sum: "$totalExcludingTax" } } },
+    ]),
+    estimatedIds.length
+      ? Quote.aggregate<{ _id: { p: ObjectIdT; m: string }; total: number }>([
+          { $match: { companyId, projectId: { $in: estimatedIds }, status: "accepted", ...(businessDates ? { date: businessDates } : {}) } },
+          { $group: { _id: { p: "$projectId", m: monthOf("$date", BUSINESS_TIME_ZONE) }, total: { $sum: "$totalExcludingTax" } } },
+        ])
+      : Promise.resolve([]),
+    Expense.aggregate<{ _id: { p: string; m: string }; cents: number }>([
+      { $match: { companyId, projectId: { $in: projectIdStrings }, deletedAt: null, ...(businessDates ? { expenseDate: businessDates } : {}) } },
+      { $group: { _id: { p: "$projectId", m: monthOf("$expenseDate", BUSINESS_TIME_ZONE) }, cents: { $sum: "$amountExclVatCents" } } },
+    ]),
+    TimeEntry.aggregate<{ _id: { p: ObjectIdT; m: string; r: number | null; h: number }; count: number }>([
+      { $match: { companyId, projectId: { $in: projectIds }, deletedAt: null, ...(calendarDays ? { date: calendarDays } : {}) } },
+      { $group: { _id: { p: "$projectId", m: monthOf("$date", "UTC"), r: "$costRateSnapshot", h: "$hours" }, count: { $sum: 1 } } },
+    ]),
+  ]);
+
+  const buckets = new Map<string, Bucket>();
+  const bucket = (projectId: unknown, month: string): Bucket => {
+    const key = `${String(projectId)}|${month}`;
+    let value = buckets.get(key);
+    if (!value) {
+      value = { projectId: String(projectId), month, revenue: 0, estimated: false, expenses: 0, labour: [] };
+      buckets.set(key, value);
+    }
+    return value;
+  };
+  for (const row of invoices) bucket(row._id.p, row._id.m).revenue += Number(row.total) || 0;
+  for (const row of quotes) {
+    const target = bucket(row._id.p, row._id.m);
+    target.revenue += Number(row.total) || 0;
+    target.estimated = true;
+  }
+  for (const row of expenses) bucket(row._id.p, row._id.m).expenses += (Number(row.cents) || 0) / 100;
+  for (const row of labour) {
+    bucket(row._id.p, row._id.m).labour.push({ hours: row._id.h, rate: typeof row._id.r === "number" ? row._id.r : null, count: row.count });
+  }
+  // Projects without invoices are "estimated" even when no accepted quote falls in the period.
+  for (const value of buckets.values()) {
+    if (!invoicedSet.has(value.projectId)) value.estimated = true;
+  }
+  return [...buckets.values()];
+}
+
+function combine(buckets: Bucket[], budgetExclTax: number | null = null): ProfitabilityResult {
+  return computeProjectProfitability({
+    revenueExclTax: buckets.reduce((sum, item) => sum + item.revenue, 0),
+    revenueEstimated: buckets.some((item) => item.estimated && item.revenue !== 0),
+    labour: buckets.flatMap((item) => item.labour),
+    expensesExclTax: buckets.reduce((sum, item) => sum + item.expenses, 0),
+    materialsExclTax: 0,
+    purchasesExclTax: 0,
+    budgetExclTax,
+  });
+}
+
+function budgetOf(project: ProjectInfo): number | null {
+  const amount = project.budget?.amountExclTax;
+  return typeof amount === "number" && Number.isFinite(amount) ? amount : null;
+}
+
+const PROJECT_SELECT = "_id number name clientId budget";
+
+export type ProjectProfitability = ProfitabilityResult & {
+  projectId: string;
+  number: string;
+  name: string;
+  budgetExclTax: number | null;
+  range: DayRange;
+  byUser: Array<{ userId: string; userName: string | null; hours: number; hoursWithoutRate: number; labourCost: number }>;
+};
+
+/** GET /api/projects/[id]/profitability: one visible project, all time or within [from, to]. */
+export async function getProjectProfitability(params: {
+  companyId: IdLike;
+  access: ProjectAccess;
+  id: string;
+  range?: DayRange;
+}): Promise<ProjectProfitability | null> {
+  if (!isValidId(params.id)) return null;
+  await ConnectDb();
+  const companyId = oid(params.companyId);
+  const visibility = projectVisibilityFilter(params.access);
+  const project = await Project.findOne({ _id: oid(params.id), companyId, deletedAt: null, ...(visibility ?? {}) })
+    .select(PROJECT_SELECT)
+    .lean<ProjectInfo | null>();
+  if (!project) return null;
+  const range = params.range ?? {};
+  const calendarDays = calendarDayFilter(range);
+
+  const [buckets, perUser] = await Promise.all([
+    collectBuckets({ companyId, projects: [project], range }),
+    TimeEntry.aggregate<{ _id: { u: ObjectIdT; r: number | null; h: number }; count: number }>([
+      { $match: { companyId, projectId: project._id, deletedAt: null, ...(calendarDays ? { date: calendarDays } : {}) } },
+      { $group: { _id: { u: "$userId", r: "$costRateSnapshot", h: "$hours" }, count: { $sum: 1 } } },
+    ]),
+  ]);
+
+  const users = new Map<string, { hours: number; hoursWithoutRate: number; lines: LabourLine[] }>();
+  for (const row of perUser) {
+    const key = String(row._id.u);
+    const entry = users.get(key) ?? { hours: 0, hoursWithoutRate: 0, lines: [] };
+    const rate = typeof row._id.r === "number" ? row._id.r : null;
+    entry.hours += row._id.h * row.count;
+    if (rate === null) entry.hoursWithoutRate += row._id.h * row.count;
+    entry.lines.push({ hours: row._id.h, rate, count: row.count });
+    users.set(key, entry);
+  }
+  const names = users.size
+    ? await User.find({ _id: { $in: [...users.keys()].map(oid) }, companyId }).select("_id name").lean<Array<{ _id: ObjectIdT; name: string }>>()
+    : [];
+  const nameOf = new Map(names.map((row) => [String(row._id), row.name]));
+
+  return {
+    projectId: String(project._id),
+    number: project.number,
+    name: project.name,
+    budgetExclTax: budgetOf(project),
+    range,
+    ...combine(buckets, budgetOf(project)),
+    byUser: [...users.entries()]
+      .map(([userId, entry]) => ({
+        userId,
+        userName: nameOf.get(userId) ?? null,
+        hours: roundQty(entry.hours),
+        hoursWithoutRate: roundQty(entry.hoursWithoutRate),
+        labourCost: computeProjectProfitability({ revenueExclTax: 0, labour: entry.lines, expensesExclTax: 0 }).labourCost,
+      }))
+      .sort((a, b) => (a.userName ?? "").localeCompare(b.userName ?? "")),
+  };
+}
+
+export type ProfitabilityRow = ProfitabilityResult & {
+  key: string;
+  label: string;
+  /** groupBy=project only. */
+  number?: string;
+  clientId?: string;
+  clientName?: string | null;
+  projectCount: number;
+};
+
+export type ProfitabilityReport = {
+  groupBy: ProfitabilityGroupBy;
+  range: DayRange;
+  items: ProfitabilityRow[];
+  totals: ProfitabilityResult & { projectCount: number };
+};
+
+function clientLabel(client: { fullName?: string | null; companyName?: string | null } | undefined): string | null {
+  if (!client) return null;
+  return client.companyName?.trim() || client.fullName?.trim() || null;
+}
+
+/**
+ * GET /api/profitability: per project, client or month over the caller's visible projects (M03-D43). Groups
+ * without revenue, cost or hours in the period are omitted.
+ */
+export async function getProfitabilityReport(params: {
+  companyId: IdLike;
+  access: ProjectAccess;
+  groupBy: ProfitabilityGroupBy;
+  range?: DayRange;
+}): Promise<ProfitabilityReport> {
+  await ConnectDb();
+  const companyId = oid(params.companyId);
+  const range = params.range ?? {};
+  const visibility = projectVisibilityFilter(params.access);
+  const projects = await Project.find({ companyId, deletedAt: null, ...(visibility ?? {}) }).select(PROJECT_SELECT).lean<ProjectInfo[]>();
+  const projectOf = new Map(projects.map((project) => [String(project._id), project]));
+  const buckets = await collectBuckets({ companyId, projects, range });
+
+  const clientIds = [...new Set(projects.map((project) => String(project.clientId)))];
+  const clients = params.groupBy === "month" || clientIds.length === 0
+    ? []
+    : await Client.find({ _id: { $in: clientIds.map(oid) }, companyId }).select("_id fullName companyName").lean<Array<{ _id: ObjectIdT; fullName?: string; companyName?: string }>>();
+  const clientOf = new Map(clients.map((client) => [String(client._id), client]));
+
+  const groups = new Map<string, Bucket[]>();
+  for (const item of buckets) {
+    const project = projectOf.get(item.projectId);
+    if (!project) continue;
+    const key = params.groupBy === "project" ? item.projectId : params.groupBy === "client" ? String(project.clientId) : item.month;
+    groups.set(key, [...(groups.get(key) ?? []), item]);
+  }
+
+  const items: ProfitabilityRow[] = [];
+  for (const [key, group] of groups) {
+    const projectCount = new Set(group.map((item) => item.projectId)).size;
+    if (params.groupBy === "project") {
+      const project = projectOf.get(key)!;
+      const client = clientOf.get(String(project.clientId));
+      items.push({
+        key,
+        label: project.name,
+        number: project.number,
+        clientId: String(project.clientId),
+        clientName: clientLabel(client),
+        projectCount,
+        ...combine(group, budgetOf(project)),
+      });
+    } else if (params.groupBy === "client") {
+      items.push({ key, label: clientLabel(clientOf.get(key)) ?? key, projectCount, ...combine(group) });
+    } else {
+      items.push({ key, label: key, projectCount, ...combine(group) });
+    }
+  }
+  const active = items.filter((row) => row.revenue !== 0 || row.totalCost !== 0 || row.labourHours !== 0);
+  active.sort((a, b) =>
+    params.groupBy === "month" ? a.key.localeCompare(b.key) : params.groupBy === "project" ? (a.number ?? "").localeCompare(b.number ?? "") : a.label.localeCompare(b.label)
+  );
+
+  return {
+    groupBy: params.groupBy,
+    range,
+    items: active,
+    totals: { ...combine(buckets), projectCount: new Set(buckets.map((item) => item.projectId)).size },
+  };
+}
+
+/** PATCH /api/settings/users/[id]/cost-rate: the target must belong to the company (else 404). Audited. */
+export async function setUserHourlyCostRate(params: {
+  companyId: IdLike;
+  actorId: string;
+  userId: string;
+  hourlyCostRate: number | null;
+  ipAddress?: string | null;
+}): Promise<ProfitabilityRepoResult<{ _id: string; name: string; hourlyCostRate: number | null }>> {
+  if (!isValidId(params.userId)) return fail(404, "users.userNotFound");
+  await ConnectDb();
+  const companyId = oid(params.companyId);
+  const existing = await User.findOne({ _id: oid(params.userId), companyId }).select("_id name hourlyCostRate").lean<{ _id: ObjectIdT; name: string; hourlyCostRate?: number | null } | null>();
+  if (!existing) return fail(404, "users.userNotFound");
+  const previous = typeof existing.hourlyCostRate === "number" ? existing.hourlyCostRate : null;
+  if (previous !== params.hourlyCostRate) {
+    await User.updateOne({ _id: existing._id, companyId }, { $set: { hourlyCostRate: params.hourlyCostRate } }, { runValidators: true });
+    await recordAuditLog({
+      entityType: "user",
+      entityId: String(existing._id),
+      companyId: String(companyId),
+      action: "updated",
+      fieldName: "hourlyCostRate",
+      oldValue: previous,
+      newValue: params.hourlyCostRate,
+      performedBy: params.actorId,
+      ipAddress: params.ipAddress ?? null,
+    });
+  }
+  return { success: true, data: { _id: String(existing._id), name: existing.name, hourlyCostRate: params.hourlyCostRate } };
+}
+

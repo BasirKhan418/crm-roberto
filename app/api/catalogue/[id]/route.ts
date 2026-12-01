@@ -6,6 +6,7 @@ import { authorizeCompanyRoute } from '@/lib/company-route-access';
 import { buildValidationError } from '@/utils/api/validation';
 import { updateCatalogueItemSchema } from '@/validators/catalogue.schema';
 import { customFieldsForUpdate, withCustomFields } from '@/lib/custom-fields/route-helpers';
+import { canViewCatalogueCost, presentCatalogueItem } from '@/lib/financials/catalogue';
 
 interface RouteParams {
   params: Promise<{ id: string }>;
@@ -23,7 +24,7 @@ export async function GET(_request: NextRequest, { params }: RouteParams) {
       return NextResponse.json({ success: false, message: 'Catalogue item not found' }, { status: 404 });
     }
 
-    return NextResponse.json({ success: true, data: item });
+    return NextResponse.json({ success: true, data: presentCatalogueItem(item, await canViewCatalogueCost(auth)) });
   } catch (error) {
     return NextResponse.json(
       { success: false, message: `Error fetching catalogue item: ${String(error)}` },
@@ -59,7 +60,7 @@ export async function PATCH(request: NextRequest, { params }: RouteParams) {
       entityId: updated._id,
     });
 
-    return NextResponse.json({ success: true, message: 'Catalogue item updated successfully', data: updated });
+    return NextResponse.json({ success: true, message: 'Catalogue item updated successfully', data: presentCatalogueItem(updated, await canViewCatalogueCost(auth)) });
   } catch (error) {
     return NextResponse.json(
       { success: false, message: `Error updating catalogue item: ${String(error)}` },

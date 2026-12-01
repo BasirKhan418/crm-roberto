@@ -255,6 +255,12 @@ export const ROUTE_CLASSIFICATION: Record<string, RouteClass> = {
   "/api/share-links": "company",
   "/api/share-links/[id]": "company",
   "/api/share-links/[id]/email": "company",
+  // M03/B6: time entries, cost rates, profitability
+  "/api/time-entries": "company",
+  "/api/time-entries/[id]": "company",
+  "/api/settings/users/[id]/cost-rate": "company",
+  "/api/projects/[id]/profitability": "company",
+  "/api/profitability": "company",
 };
 
 /**

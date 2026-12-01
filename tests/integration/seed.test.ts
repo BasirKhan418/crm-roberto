@@ -24,6 +24,7 @@ import Supplier from "@/db/models/Supplier";
 import Task from "@/db/models/Task";
 import Ticket from "@/db/models/Ticket";
 import TicketAttachment from "@/db/models/TicketAttachment";
+import TimeEntry from "@/db/models/TimeEntry";
 import User from "@/db/models/User";
 import WorkflowDefinition from "@/db/models/WorkflowDefinition";
 import { hashFeedToken } from "@/db/repository/calendar";
@@ -275,6 +276,25 @@ describe("scripts/seed-test.ts", () => {
       expect(JSON.stringify(rows)).not.toContain(company.share.activeToken);
     }
     expect(first.companies.gamma.share).toEqual({ active: "", activeToken: "", expired: "", expiredToken: "" });
+  });
+
+  it("seeds cost rates, a catalogue cost price and three time entries on the in-progress project (M03/B6)", async () => {
+    for (const company of [first.companies.alpha, first.companies.beta]) {
+      const rates = await User.find({ companyId: company.id, role: { $in: ["technician", "manager", "standard_user"] } }).select("role hourlyCostRate").lean();
+      expect(Object.fromEntries(rates.map((row) => [row.role, row.hourlyCostRate ?? null]))).toEqual({ technician: 45, manager: 60, standard_user: null });
+      const item = await CatalogueItem.findOne({ _id: company.catalogueItems[0] }).lean();
+      expect(item).toMatchObject({ priceExcludingTax: 1000, costPriceExcludingTax: 600 });
+      const entries = await TimeEntry.find({ companyId: company.id, deletedAt: null }).lean();
+      expect(entries.map((row) => String(row._id)).sort()).toEqual(Object.values(company.timeEntries).sort());
+      expect(entries.every((row) => String(row.projectId) === company.projects.inProgress)).toBe(true);
+      const byId = new Map(entries.map((row) => [String(row._id), row]));
+      expect(byId.get(company.timeEntries.technician)).toMatchObject({ hours: 8, costRateSnapshot: 45, userId: expect.anything() });
+      expect(String(byId.get(company.timeEntries.technician)!.userId)).toBe(company.users.technician!.id);
+      expect(byId.get(company.timeEntries.manager)).toMatchObject({ hours: 4, costRateSnapshot: 60 });
+      expect(byId.get(company.timeEntries.noRate)).toMatchObject({ hours: 3, costRateSnapshot: null });
+      expect(entries.every((row) => new Date(row.date).toISOString().endsWith("T00:00:00.000Z"))).toBe(true);
+    }
+    expect(first.companies.gamma.timeEntries).toEqual({ technician: "", manager: "", noRate: "" });
   });
 
   it("refuses non-local databases", () => {
