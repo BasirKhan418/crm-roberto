@@ -5,6 +5,7 @@ import { findCalendarFeedOwner, hashFeedToken } from "@/db/repository/calendar";
 import { appBaseUrl } from "@/lib/app-url";
 import { buildCalendarFeed, resolveCalendarAccess } from "@/lib/calendar/feed";
 import { buildIcs } from "@/lib/calendar/ics";
+import { icsCacheKey, readIcsCache, writeIcsCache } from "@/lib/calendar/ics-cache";
 import { normalizeCompanyFeatureFlags } from "@/lib/company-features";
 import { loadTenantScope } from "@/lib/company-scope";
 import { translate } from "@/lib/i18n/messages";
@@ -18,6 +19,18 @@ const notFound = () => NextResponse.json({ success: false, message: "Not found" 
 function rateLimitPerHour(): number {
   const value = Number(process.env.ICS_RATE_LIMIT_PER_HOUR);
   return Number.isFinite(value) && value > 0 ? Math.floor(value) : 60;
+}
+
+function icsResponse(body: string) {
+  return new NextResponse(body, {
+    status: 200,
+    headers: {
+      "Content-Type": "text/calendar; charset=utf-8",
+      "Content-Disposition": 'inline; filename="roby-calendar.ics"',
+      "Cache-Control": "private, max-age=900",
+      "X-Robots-Tag": "noindex",
+    },
+  });
 }
 
 /**
@@ -50,6 +63,21 @@ export async function GET(request: NextRequest, { params }: RouteParams) {
 
     const now = new Date();
     const locale = owner.locale === "en" ? "en" : "fr";
+    const base = appBaseUrl(request.nextUrl.origin);
+    // M03-D71: every check above runs on each request; only the built body is reused (≤ 60 s).
+    const cacheKey = icsCacheKey({
+      userId: String(owner._id),
+      companyId: String(owner.companyId),
+      role: owner.role ?? null,
+      locale,
+      access,
+      featureFlags,
+      companyName: company.name ?? "",
+      base,
+    });
+    const cached = readIcsCache(cacheKey, now.getTime());
+    if (cached !== null) return icsResponse(cached);
+
     const feed = await buildCalendarFeed({
       companyId: owner.companyId,
       scope: await loadTenantScope(owner.companyId),
@@ -61,7 +89,6 @@ export async function GET(request: NextRequest, { params }: RouteParams) {
       to: dayStartOffset(now, 181),
       locale,
     });
-    const base = appBaseUrl(request.nextUrl.origin);
     const body = buildIcs({
       calendarName: translate(locale, "calendar.ics.calendarName", { company: company.name ?? "" }),
       now,
@@ -76,15 +103,8 @@ export async function GET(request: NextRequest, { params }: RouteParams) {
         url: `${base}${item.link}`,
       })),
     });
-    return new NextResponse(body, {
-      status: 200,
-      headers: {
-        "Content-Type": "text/calendar; charset=utf-8",
-        "Content-Disposition": 'inline; filename="roby-calendar.ics"',
-        "Cache-Control": "private, max-age=900",
-        "X-Robots-Tag": "noindex",
-      },
-    });
+    writeIcsCache(cacheKey, body, now.getTime());
+    return icsResponse(body);
   } catch (error) {
     console.error("[GET /api/calendar/ics/[token]]", error);
     return NextResponse.json({ success: false, message: "Internal error" }, { status: 500 });
