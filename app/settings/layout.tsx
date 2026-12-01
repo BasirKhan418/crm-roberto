@@ -5,19 +5,23 @@ import { useEffect } from 'react';
 
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
-import { BellIcon, CreditCardIcon, LayoutGridIcon, ReceiptTextIcon, ShieldCheckIcon, UsersIcon } from 'lucide-react';
+import { BellIcon, CreditCardIcon, FileTextIcon, HashIcon, LayoutGridIcon, ListPlusIcon, ReceiptTextIcon, ShieldCheckIcon, UsersIcon, WorkflowIcon } from 'lucide-react';
 
 import CrmShell from '@/components/crm-shell';
 import { useLocale } from '@/components/providers/locale-provider';
 import { useAuthMe } from '@/hooks/useAuthMe';
-import { canManageRoleMatrix, getDefaultCrmLandingPath, getSettingsLandingPath, hasModuleActionAccess } from '@/lib/route-access';
+import { canAccessCrmPath, canManageRoleMatrix, getDefaultCrmLandingPath, getSettingsLandingPath, hasModuleActionAccess } from '@/lib/route-access';
 import { cn } from '@/lib/utils';
 
 type SettingsNavItem = {
-  key: 'overview' | 'reminders' | 'stripe' | 'users' | 'expenses' | 'roles';
+  key: 'overview' | 'reminders' | 'stripe' | 'users' | 'expenses' | 'roles' | 'customFields' | 'numbering' | 'workflows' | 'companyDefaults';
   href: string;
   icon: ReactNode;
+  testId?: string;
 };
+
+/** M02/F1: company configuration pages; access (permission AND feature) comes from canAccessCrmPath. */
+const CONFIGURATION_KEYS = new Set<SettingsNavItem['key']>(['customFields', 'numbering', 'workflows', 'companyDefaults']);
 
 const settingsNavItems: SettingsNavItem[] = [
   {
@@ -50,6 +54,30 @@ const settingsNavItems: SettingsNavItem[] = [
     href: '/settings/roles',
     icon: <ShieldCheckIcon className="size-4" />,
   },
+  {
+    key: 'customFields',
+    href: '/settings/custom-fields',
+    icon: <ListPlusIcon className="size-4" />,
+    testId: 'settings-nav-custom-fields',
+  },
+  {
+    key: 'numbering',
+    href: '/settings/numbering',
+    icon: <HashIcon className="size-4" />,
+    testId: 'settings-nav-numbering',
+  },
+  {
+    key: 'workflows',
+    href: '/settings/workflows',
+    icon: <WorkflowIcon className="size-4" />,
+    testId: 'settings-nav-workflows',
+  },
+  {
+    key: 'companyDefaults',
+    href: '/settings/company-defaults',
+    icon: <FileTextIcon className="size-4" />,
+    testId: 'settings-nav-company-defaults',
+  },
 ];
 
 const settingsMessages = {
@@ -64,6 +92,10 @@ const settingsMessages = {
       expenses: 'Expenses',
       users: 'Users',
       roles: 'Role Matrix',
+      customFields: 'Custom fields',
+      numbering: 'Numbering',
+      workflows: 'Workflows',
+      companyDefaults: 'Company defaults',
     },
   },
   fr: {
@@ -77,6 +109,10 @@ const settingsMessages = {
       expenses: 'Dépenses',
       users: 'Utilisateurs',
       roles: 'Matrice des roles',
+      customFields: 'Champs personnalisés',
+      numbering: 'Numérotation',
+      workflows: 'Flux de validation',
+      companyDefaults: 'Paramètres par défaut',
     },
   },
 } as const;
@@ -110,7 +146,9 @@ export default function SettingsLayout({ children }: { children: ReactNode }) {
             ? !canViewExpenses
             : pathname.startsWith('/settings/roles')
               ? !canManageRoles
-              : false;
+              : settingsNavItems.some((item) => CONFIGURATION_KEYS.has(item.key) && pathname.startsWith(item.href))
+                ? !canAccessCrmPath(pathname, user?.role, user?.modulePermissions, user?.featureFlags)
+                : false;
 
     if (cannotAccessCurrentPath && fallbackPath && fallbackPath !== pathname) {
       router.replace(fallbackPath);
@@ -127,6 +165,7 @@ export default function SettingsLayout({ children }: { children: ReactNode }) {
     if (item.key === 'users') return canViewUsers;
     if (item.key === 'expenses') return canViewExpenses;
     if (item.key === 'roles') return canManageRoles;
+    if (CONFIGURATION_KEYS.has(item.key)) return canAccessCrmPath(item.href, user?.role, user?.modulePermissions, user?.featureFlags);
     return false;
   });
 
@@ -139,7 +178,7 @@ export default function SettingsLayout({ children }: { children: ReactNode }) {
         </div>
 
         <nav className="w-full" aria-label={t.heading} data-tour-settings-nav>
-          <div className="flex items-stretch gap-0.5 rounded-2xl border border-border/60 bg-muted/40 p-1.5 shadow-sm">
+          <div className="no-scrollbar flex items-stretch gap-0.5 overflow-x-auto rounded-2xl border border-border/60 bg-muted/40 p-1.5 shadow-sm">
             {visibleNavItems.map((item) => {
               const isActive =
                 item.href === '/settings'
@@ -149,8 +188,10 @@ export default function SettingsLayout({ children }: { children: ReactNode }) {
                 <Link
                   key={item.key}
                   href={item.href}
+                  data-testid={item.testId}
+                  aria-current={isActive ? 'page' : undefined}
                   className={cn(
-                    'flex min-w-0 flex-1 flex-col items-center justify-center gap-1 rounded-xl px-2 py-2 text-center text-xs font-medium transition-all duration-150 sm:flex-row sm:gap-2 sm:px-3 sm:text-sm',
+                    'flex min-w-[4.75rem] flex-1 shrink-0 flex-col items-center justify-center gap-1 rounded-xl px-2 py-2 text-center text-xs font-medium transition-all duration-150 sm:flex-row sm:gap-2 sm:px-3 sm:text-sm',
                     isActive
                       ? 'bg-background text-foreground shadow-sm ring-1 ring-border/40'
                       : 'text-muted-foreground hover:bg-background/60 hover:text-foreground'

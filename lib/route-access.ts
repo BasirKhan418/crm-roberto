@@ -45,6 +45,23 @@ export function canAccessCrmPath(
     return canManageRoleMatrix(role, featureFlags);
   }
 
+  // M02/F1: company configuration pages (permission AND feature).
+  if (matchesRoutePrefix(pathname, "/settings/custom-fields")) {
+    return isFeatureEnabled(featureFlags, "customFields") && hasModuleActionAccess({ role, modulePermissions, moduleKey: "customFields", action: "view" });
+  }
+
+  if (matchesRoutePrefix(pathname, "/settings/workflows")) {
+    return isFeatureEnabled(featureFlags, "workflows") && hasModuleActionAccess({ role, modulePermissions, moduleKey: "workflows", action: "view" });
+  }
+
+  if (matchesRoutePrefix(pathname, "/settings/numbering")) {
+    return hasModuleActionAccess({ role, modulePermissions, moduleKey: "settings", action: "manage" });
+  }
+
+  if (matchesRoutePrefix(pathname, "/settings/company-defaults")) {
+    return hasModuleActionAccess({ role, modulePermissions, moduleKey: "settings", action: "view" });
+  }
+
   if (matchesRoutePrefix(pathname, "/settings/expenses")) {
     return isFeatureEnabled(featureFlags, "expenses") && hasModuleActionAccess({ role, modulePermissions, moduleKey: "expenses", action: "view" });
   }
@@ -89,7 +106,7 @@ export function getSettingsLandingPath(
   modulePermissions?: ModulePermissionsMap | null,
   featureFlags?: Partial<CompanyFeatureFlags> | null
 ) {
-  const candidates = ["/settings", "/settings/users", "/settings/expenses", "/settings/roles"] as const;
+  const candidates = ["/settings", "/settings/users", "/settings/expenses", "/settings/roles", "/settings/custom-fields", "/settings/workflows"] as const;
 
   return (
     candidates.find((pathname) => canAccessCrmPath(pathname, role, modulePermissions, featureFlags)) || null

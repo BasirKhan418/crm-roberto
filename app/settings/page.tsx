@@ -11,12 +11,16 @@ import {
   CheckCircle2Icon,
   CreditCardIcon,
   FileStackIcon,
+  FileTextIcon,
   GlobeIcon,
+  HashIcon,
+  ListPlusIcon,
   Loader2Icon,
   MailIcon,
   Repeat2Icon,
   ShieldCheckIcon,
   SmartphoneIcon,
+  WorkflowIcon,
 } from 'lucide-react';
 import { toast } from 'sonner';
 
@@ -27,6 +31,8 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { useAuthMe } from '@/hooks/useAuthMe';
+import { canAccessCrmPath } from '@/lib/route-access';
 import { resolveTranslatedError, formatInvoiceDisplayNumber } from '@/lib/i18n/messages';
 
 type SettingsCenterSection = 'payments' | 'reminders' | 'templates' | 'recurrence' | 'company';
@@ -70,7 +76,24 @@ const settingsCenterMessages = {
         title: 'Company & Invoice',
         description: 'Your business name, VAT, and contact details.',
       },
+      customFields: {
+        title: 'Custom fields',
+        description: 'Add your own fields to clients, suppliers, products, quotes and invoices.',
+      },
+      numbering: {
+        title: 'Numbering',
+        description: 'Choose the number format of quotes and invoices.',
+      },
+      workflows: {
+        title: 'Workflows',
+        description: 'Define internal steps, who may move records forward and automatic actions.',
+      },
+      companyDefaults: {
+        title: 'Company defaults',
+        description: 'Payment terms, VAT, document texts and email templates.',
+      },
     },
+    configurationTitle: 'Company configuration',
     paymentsTitle: 'Accept online payments',
     paymentsDescription:
       'Connect your Stripe account so clients can pay invoices with a card. Once connected, Apple Pay and Google Pay are also available on supported devices.',
@@ -144,7 +167,24 @@ const settingsCenterMessages = {
         title: 'Société & Facture',
         description: 'Nom, TVA et coordonnées de votre entreprise.',
       },
+      customFields: {
+        title: 'Champs personnalisés',
+        description: 'Ajoutez vos propres champs aux clients, fournisseurs, produits, devis et factures.',
+      },
+      numbering: {
+        title: 'Numérotation',
+        description: 'Choisissez le format des numéros de devis et de factures.',
+      },
+      workflows: {
+        title: 'Flux de validation',
+        description: 'Définissez les étapes internes, qui peut faire avancer une fiche et les actions automatiques.',
+      },
+      companyDefaults: {
+        title: 'Paramètres par défaut',
+        description: 'Conditions de paiement, TVA, textes des documents et modèles d’e-mails.',
+      },
     },
+    configurationTitle: 'Configuration de l’entreprise',
     paymentsTitle: 'Accepter les paiements en ligne',
     paymentsDescription:
       'Connectez votre compte Stripe pour que vos clients puissent régler les factures par carte. Apple Pay et Google Pay sont aussi disponibles sur les appareils compatibles.',
@@ -264,6 +304,50 @@ function UtilityCard({
   );
 }
 
+type ConfigurationKey = 'customFields' | 'numbering' | 'workflows' | 'companyDefaults';
+
+/** M02/F1: links to the company configuration pages (shown only with permission AND feature). */
+const CONFIGURATION_LINKS: Array<{ key: ConfigurationKey; href: string; testId: string; icon: ReactNode }> = [
+  { key: 'customFields', href: '/settings/custom-fields', testId: 'settings-card-custom-fields', icon: <ListPlusIcon className="size-5" /> },
+  { key: 'numbering', href: '/settings/numbering', testId: 'settings-card-numbering', icon: <HashIcon className="size-5" /> },
+  { key: 'workflows', href: '/settings/workflows', testId: 'settings-card-workflows', icon: <WorkflowIcon className="size-5" /> },
+  { key: 'companyDefaults', href: '/settings/company-defaults', testId: 'settings-card-company-defaults', icon: <FileTextIcon className="size-5" /> },
+];
+
+function ConfigurationLinks({ title, sections }: { title: string; sections: Record<ConfigurationKey, { title: string; description: string }> }) {
+  const { user } = useAuthMe();
+  const visible = CONFIGURATION_LINKS.filter((link) => canAccessCrmPath(link.href, user?.role, user?.modulePermissions, user?.featureFlags));
+  if (!user || visible.length === 0) return null;
+
+  return (
+    <section aria-labelledby="settings-configuration-title" className="space-y-3">
+      <h2 id="settings-configuration-title" className="text-sm font-semibold text-muted-foreground">
+        {title}
+      </h2>
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
+        {visible.map((link) => (
+          <Link key={link.key} href={link.href} data-testid={link.testId} className="group rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+            <Card className="h-full border-border/60 bg-card shadow-sm transition-colors group-hover:border-primary/40">
+              <CardHeader className="p-4">
+                <div className="flex items-start gap-3">
+                  <span className="rounded-lg bg-primary/10 p-2 text-primary" aria-hidden>
+                    {link.icon}
+                  </span>
+                  <div className="min-w-0 space-y-1">
+                    <CardTitle className="text-sm font-semibold leading-snug">{sections[link.key].title}</CardTitle>
+                    <CardDescription className="text-xs leading-relaxed">{sections[link.key].description}</CardDescription>
+                  </div>
+                  <ArrowRightIcon className="ml-auto size-4 shrink-0 text-muted-foreground transition-transform group-hover:translate-x-0.5" aria-hidden />
+                </div>
+              </CardHeader>
+            </Card>
+          </Link>
+        ))}
+      </div>
+    </section>
+  );
+}
+
 export default function SettingsHomePage() {
   const { locale } = useLocale();
   const t = settingsCenterMessages[locale];
@@ -349,6 +433,8 @@ export default function SettingsHomePage() {
 
   return (
     <div className="space-y-5 sm:space-y-6">
+      <ConfigurationLinks title={t.configurationTitle} sections={t.sections} />
+
       <div className="no-scrollbar -mx-1 flex snap-x gap-2.5 overflow-x-auto px-1 pb-2 sm:grid sm:grid-cols-2 sm:overflow-visible sm:pb-0 xl:grid-cols-5">
         <SectionSwitchButton
           title={t.sections.payments.title}
