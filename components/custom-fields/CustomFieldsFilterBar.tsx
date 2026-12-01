@@ -10,6 +10,7 @@ import { Checkbox } from '@/components/ui/checkbox';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
+import { WorkflowStepFilterChip, useWorkflowStepColumn } from '@/components/workflows/WorkflowStepColumn';
 import { useCustomFields, type CustomFieldDefinitionItem } from '@/hooks/useCustomFields';
 import type { CustomFieldFiltersApi } from '@/hooks/useCustomFieldFilters';
 import type { CustomFieldEntity } from '@/lib/custom-fields/constants';
@@ -187,7 +188,8 @@ function FilterControl({ def, api, locale }: { def: CustomFieldDefinitionItem; a
 
 /**
  * M02/F3: one chip + popover per filterable definition, producing `cf.<key>` params through
- * useCustomFieldFilters (URL-synced, debounced 300 ms). Renders nothing when the entity has no filterable field.
+ * useCustomFieldFilters (URL-synced, debounced 300 ms). M02/F6: plus a Step chip (`workflowStep`) when the
+ * entity has an active workflow. Renders nothing when there is neither.
  */
 export function CustomFieldsFilterBar({ entity, api, className }: { entity: CustomFieldEntity; api: CustomFieldFiltersApi; className?: string }) {
   const { locale } = useLocale();
@@ -197,7 +199,9 @@ export function CustomFieldsFilterBar({ entity, api, className }: { entity: Cust
     [definitions]
   );
 
-  if (filterable.length === 0) return null;
+  const workflow = useWorkflowStepColumn(entity);
+
+  if (filterable.length === 0 && !workflow) return null;
 
   return (
     <div className={cn('flex flex-wrap items-center gap-2', className)} data-testid={`cf-filter-bar-${entity}`}>
@@ -205,6 +209,7 @@ export function CustomFieldsFilterBar({ entity, api, className }: { entity: Cust
         <SlidersHorizontal className="size-3.5" aria-hidden />
         {translate(locale, 'customFields.ui.filters')}
       </span>
+      {workflow ? <WorkflowStepFilterChip workflow={workflow} api={api} /> : null}
       {filterable.map((def) => {
         const active = summary(def, api.filters, locale);
         return (

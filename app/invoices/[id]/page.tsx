@@ -1,6 +1,7 @@
 'use client';
 
 import { CustomFieldValuesList } from '@/components/custom-fields/CustomFieldValuesList';
+import { WorkflowStepControl } from '@/components/workflows/WorkflowStepControl';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { useParams, useRouter } from 'next/navigation';
@@ -735,6 +736,15 @@ export default function InvoiceDetailPage() {
               />
             </section>
           </div>
+
+          <WorkflowStepControl
+            entity="invoice"
+            recordId={invoice._id}
+            workflowStep={invoice.workflowStep}
+            locale={locale as Locale}
+            onChanged={loadData}
+            className="w-fit max-w-full"
+          />
 
           <article data-tour-invoice-document className="rounded-2xl border border-border/60 bg-white p-4 shadow-sm print:rounded-none print:border-0 print:p-0 print:shadow-none sm:p-6">
             <header className="mb-5 rounded-xl border border-border/60 bg-linear-to-b from-background to-secondary/15 p-4 sm:p-5">

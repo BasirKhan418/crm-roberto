@@ -7,6 +7,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Building2, ChevronRight, LayoutGrid, List, Mail, MapPin, Phone, PlusIcon, SearchIcon, User, Users } from 'lucide-react';
 
 import { CustomFieldCardValues, CustomFieldCells, CustomFieldHeads, useCustomFieldColumns } from '@/components/custom-fields/customFieldColumns';
+import { useWorkflowStepColumn, WorkflowStepCardBadge, WorkflowStepCell, WorkflowStepHead } from '@/components/workflows/WorkflowStepColumn';
 import { CustomFieldsFilterBar } from '@/components/custom-fields/CustomFieldsFilterBar';
 import { ListExportMenu } from '@/components/custom-fields/ListExportMenu';
 import AddClientModal from '@/components/modals/AddClientModal';
@@ -42,6 +43,7 @@ interface Client {
   totalDue?: number;
   lastActivityAt?: string | null;
   customFields?: Record<string, unknown> | null;
+  workflowStep?: string | null;
 }
 
 interface Pagination {
@@ -184,6 +186,7 @@ export default function ClientsPage() {
   const canExportClients = hasModuleActionAccess({ role: user?.role, modulePermissions: user?.modulePermissions, moduleKey: 'clients', action: 'export' });
   const cfFilters = useCustomFieldFilters();
   const cfColumns = useCustomFieldColumns<Client>('client');
+  const wfColumn = useWorkflowStepColumn('client');
 
   useEffect(() => {
     if (authLoading || canViewClients) {
@@ -460,6 +463,7 @@ export default function ClientsPage() {
                     <TableHead>{t.lastActivityCol}</TableHead>
                     <TableHead>{t.statusCol}</TableHead>
                     <CustomFieldHeads columns={cfColumns} />
+                    <WorkflowStepHead workflow={wfColumn} />
                   </TableRow>
                 </TableHeader>
                 <TableBody>
@@ -522,6 +526,7 @@ export default function ClientsPage() {
                           </span>
                         </TableCell>
                         <CustomFieldCells columns={cfColumns} row={client} />
+                    <WorkflowStepCell workflow={wfColumn} row={client} />
                       </TableRow>
                     );
                   })}
@@ -595,7 +600,7 @@ export default function ClientsPage() {
                       ) : null}
                     </div>
 
-                    <CustomFieldCardValues columns={cfColumns} row={client} />
+                    <CustomFieldCardValues columns={cfColumns} row={client} /><WorkflowStepCardBadge workflow={wfColumn} row={client} />
 
                     {/* Quote status + revenue badge row */}
                     {(client.lastQuoteStatus || (client.totalRevenue && client.totalRevenue > 0)) ? (

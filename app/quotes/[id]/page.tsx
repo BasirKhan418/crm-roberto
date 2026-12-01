@@ -14,6 +14,7 @@ import { useLocale } from '@/components/providers/locale-provider';
 import QuoteHistoryBar from '@/components/quotes/QuoteHistoryBar';
 import SendQuoteModal from '@/components/quotes/SendQuoteModal';
 import StatusChanger from '@/components/quotes/StatusChanger';
+import { WorkflowStepControl } from '@/components/workflows/WorkflowStepControl';
 import { formatInvoiceDisplayNumber, getQuoteStatusLabel, resolveTranslatedError, translate } from '@/lib/i18n/messages';
 import { computeQuoteLine } from '@/lib/quote-calculations';
 import { PriceDisplay } from '@/components/ui/PriceDisplay';
@@ -792,6 +793,15 @@ function QuoteDetailPageContent() {
               containerClassName="w-full sm:w-auto"
               selectClassName="h-10 w-full sm:h-9 sm:w-auto"
               buttonClassName="h-10 w-full justify-start sm:h-8 sm:w-auto sm:justify-center"
+            />
+
+            <WorkflowStepControl
+              entity="quote"
+              recordId={quote._id}
+              workflowStep={quote.workflowStep}
+              locale={locale as Locale}
+              onChanged={loadData}
+              className="w-full sm:w-auto"
             />
 
             <div className="grid w-full grid-cols-1 gap-2 sm:flex sm:w-auto sm:items-center sm:gap-2">

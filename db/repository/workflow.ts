@@ -6,6 +6,7 @@
 import mongoose from "mongoose";
 
 import ConnectDb from "@/db/connectDb";
+import User from "@/db/models/User";
 import WorkflowDefinition from "@/db/models/WorkflowDefinition";
 import { recordAuditLog, recordEntityFieldDiff, type AuditEntity } from "@/db/repository/audit";
 import { emitActivityChanged } from "@/lib/activity-events";
@@ -512,5 +513,57 @@ export async function transitionRecord(params: {
       workflowStep: after?.workflowStep ?? params.to,
       workflowHistory: after?.workflowHistory ?? [],
     },
+  };
+}
+
+export type WorkflowHistoryView = {
+  from: string | null;
+  to: string;
+  at: Date | null;
+  comment: string | null;
+  by: { _id: string; name: string } | null;
+};
+
+/**
+ * M02/F6: a record's step history with the names of the users who moved it (history popover). The record
+ * is loaded within the caller's company (null otherwise); names come only from users of the same company.
+ */
+export async function getRecordWorkflowHistory(params: {
+  companyId: IdLike;
+  scope?: TenantScope;
+  entity: WorkflowEntity;
+  recordId: string;
+}): Promise<{ workflowStep: string | null; items: WorkflowHistoryView[] } | null> {
+  await ConnectDb();
+  const model = recordModelFor(params.entity);
+  if (!model || !isValidId(params.recordId)) return null;
+  const companyId = oid(params.companyId);
+  const scope = params.scope ?? (await loadTenantScope(companyId));
+  const record = await model
+    .findOne(scopedFilter(scope, OWNER_FIELD[params.entity], { _id: oid(params.recordId) }))
+    .select("_id workflowStep workflowHistory")
+    .lean<{ _id: mongoose.Types.ObjectId; workflowStep?: string | null; workflowHistory?: WorkflowHistoryEntry[] } | null>();
+  if (!record) return null;
+
+  const history = record.workflowHistory ?? [];
+  const userIds = [...new Set(history.map((entry) => (entry.by ? String(entry.by) : "")).filter(isValidId))];
+  const users =
+    userIds.length > 0
+      ? await User.find({ _id: { $in: userIds.map(oid) }, companyId }).select("_id name").lean<Array<{ _id: mongoose.Types.ObjectId; name?: string }>>()
+      : [];
+  const names = new Map(users.map((user) => [String(user._id), user.name ?? ""]));
+
+  return {
+    workflowStep: record.workflowStep ?? null,
+    items: history.map((entry) => {
+      const byId = entry.by ? String(entry.by) : "";
+      return {
+        from: entry.from ?? null,
+        to: entry.to,
+        at: entry.at ? new Date(entry.at) : null,
+        comment: entry.comment ?? null,
+        by: names.has(byId) ? { _id: byId, name: names.get(byId) ?? "" } : null,
+      };
+    }),
   };
 }

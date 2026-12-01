@@ -123,6 +123,12 @@ export const listWorkflowsQuerySchema = z.object({
 
 export const workflowIdParamsSchema = z.object({ id: objectId });
 
+/** M02/F6: GET /api/workflows/history?entity=&recordId= */
+export const workflowHistoryQuerySchema = z.object({
+  entity: z.enum(WORKFLOW_ENTITIES),
+  recordId: objectId,
+});
+
 export const transitionRecordSchema = z.object({
   entity: z.enum(WORKFLOW_ENTITIES),
   recordId: objectId,

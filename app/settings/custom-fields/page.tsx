@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 
 import {
   closestCenter,
@@ -41,6 +41,7 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { Switch } from '@/components/ui/switch';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { useIsMobile } from '@/hooks/use-mobile';
+import { useBusinessCenterAvailable } from '@/hooks/useBusinessCenterAvailable';
 import { useAuthMe } from '@/hooks/useAuthMe';
 import { useCustomFields, type CustomFieldDefinitionItem } from '@/hooks/useCustomFields';
 import { CUSTOM_FIELD_ENTITIES, type CustomFieldEntity } from '@/lib/custom-fields/constants';
@@ -54,22 +55,6 @@ type ApiIssue = { field?: string; message: string };
 /** Entities whose records arrive with M03 (Business Center). */
 const BUSINESS_CENTER_ENTITIES = new Set<CustomFieldEntity>(['project', 'task']);
 const FLAG_KEYS = ['showInForm', 'showInList', 'filterable', 'showOnPdf', 'includeInExport'] as const;
-
-/** Probed only when a Projects/Tasks tab is opened: 404 on the projects list = Business Center not there yet. */
-function useBusinessCenterAvailable(enabled: boolean): boolean | null {
-  const [available, setAvailable] = useState<boolean | null>(null);
-  useEffect(() => {
-    if (!enabled || available !== null) return;
-    let cancelled = false;
-    fetch('/api/projects?limit=1', { cache: 'no-store' })
-      .then((response) => !cancelled && setAvailable(response.status !== 404))
-      .catch(() => !cancelled && setAvailable(false));
-    return () => {
-      cancelled = true;
-    };
-  }, [enabled, available]);
-  return available;
-}
 
 async function sendJson(url: string, method: string, body?: unknown): Promise<{ ok: boolean; issues: ApiIssue[]; message: string }> {
   const response = await fetch(url, {

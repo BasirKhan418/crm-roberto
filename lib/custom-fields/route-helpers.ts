@@ -3,7 +3,10 @@
  */
 import { NextResponse } from "next/server";
 
+import { getActiveWorkflow } from "@/db/repository/workflow";
+import { createI18nKey } from "@/lib/i18n/messages";
 import type { TenantScope } from "@/lib/tenant";
+import { isWorkflowEntity, workflowStepCondition, WORKFLOW_STEP_FILTER_PARAM } from "@/lib/workflows/list-filter";
 
 import type { CustomFieldEntity, CustomFieldValues } from "./constants";
 import type { CustomFieldDefinitionRecord } from "@/db/repository/custom-field";
@@ -41,6 +44,10 @@ export async function customFieldsForUpdate(params: {
   return { ok: true, value: result.value, changedKeys: result.changedKeys, definitions: result.definitions };
 }
 
+/**
+ * List conditions from the query: `cf.<key>[.min|.max]` (B3) plus, for workflow entities, the internal step
+ * `workflowStep=<key>` (M02/F6, D46). Lists and their exports share this, so both apply the same filters.
+ */
 export async function customFieldListConditions(params: {
   companyId: string;
   entity: CustomFieldEntity;
@@ -48,7 +55,32 @@ export async function customFieldListConditions(params: {
 }): Promise<{ ok: true; conditions: Record<string, unknown>[] } | Denied> {
   const result = await parseCustomFieldListFilters(params);
   if (!result.ok) return { ok: false, response: NextResponse.json(result.payload, { status: result.status }) };
-  return { ok: true, conditions: result.conditions };
+  const step = await workflowStepListCondition(params);
+  if (!step.ok) return step;
+  return { ok: true, conditions: step.condition ? [...result.conditions, step.condition] : result.conditions };
+}
+
+/** `workflowStep=<key>`: must be a step of the entity's ACTIVE workflow (else 400 on field workflowStep). */
+async function workflowStepListCondition(params: {
+  companyId: string;
+  entity: CustomFieldEntity;
+  searchParams: URLSearchParams;
+}): Promise<{ ok: true; condition: Record<string, unknown> | null } | Denied> {
+  const values = params.searchParams.getAll(WORKFLOW_STEP_FILTER_PARAM);
+  if (values.length === 0 || !isWorkflowEntity(params.entity)) return { ok: true, condition: null };
+  const def = values.length === 1 ? await getActiveWorkflow(params.companyId, params.entity) : null;
+  const condition = def ? workflowStepCondition(def, values[0]) : null;
+  if (!condition) {
+    const message = createI18nKey("workflow.invalidStepFilter");
+    return {
+      ok: false,
+      response: NextResponse.json(
+        { success: false, message, errors: [{ field: WORKFLOW_STEP_FILTER_PARAM, message, code: "custom" }] },
+        { status: 400 }
+      ),
+    };
+  }
+  return { ok: true, condition };
 }
 
 /** Removes a raw `customFields` key from a parsed body and puts the validated value (or nothing) back. */

@@ -7,6 +7,7 @@ import { useRouter } from 'next/navigation';
 import { ArrowDownIcon, ArrowUpIcon, CopyIcon, CheckCircle2Icon, DownloadIcon, EllipsisVerticalIcon, EyeIcon, FileTextIcon, HistoryIcon, PencilIcon, SendIcon, Trash2Icon } from 'lucide-react';
 
 import { CustomFieldCardValues, CustomFieldCells, CustomFieldHeads, useCustomFieldColumns } from '@/components/custom-fields/customFieldColumns';
+import { useWorkflowStepColumn, WorkflowStepCardBadge, WorkflowStepCell, WorkflowStepHead } from '@/components/workflows/WorkflowStepColumn';
 import QuoteHistoryDialog from '@/components/quotes/QuoteHistoryDialog';
 import QuoteStatusSummary from '@/components/quotes/QuoteStatusSummary';
 import { PriceDisplay } from '@/components/ui/PriceDisplay';
@@ -106,6 +107,7 @@ export default function QuoteTable({ items, loading, visibleColumns, labels, loc
   const priceLocale = locale === 'fr' ? 'fr-FR' : 'en-GB';
   const isVisible = (column: QuoteTableColumnKey) => visibleColumns?.[column] !== false;
   const cfColumns = useCustomFieldColumns<QuoteListItem>('quote');
+  const wfColumn = useWorkflowStepColumn('quote');
 
   async function markSidebarItemAsRead(entityType: 'quote' | 'invoice', id: string) {
     window.dispatchEvent(new CustomEvent('sidebar-badges:mark-read', { detail: { entityType, id } }));
@@ -332,7 +334,7 @@ export default function QuoteTable({ items, loading, visibleColumns, labels, loc
                       <p className="mt-0.5 truncate text-[11px] font-medium text-muted-foreground">{quote.subject}</p>
                     ) : null}
                     {isVisible('date') ? <p className="mt-1 text-[11px] text-muted-foreground">{formatDate(quote.date)}</p> : null}
-                    <div className="mt-1"><CustomFieldCardValues columns={cfColumns} row={quote} /></div>
+                    <div className="mt-1"><CustomFieldCardValues columns={cfColumns} row={quote} /><WorkflowStepCardBadge workflow={wfColumn} row={quote} /></div>
                   </div>
                   <div className="flex flex-col items-end gap-1.5 shrink-0">
                     {isVisible('invoiceLink') && isInvoiced ? (
@@ -416,6 +418,7 @@ export default function QuoteTable({ items, loading, visibleColumns, labels, loc
               {isVisible('status') ? <TableHead className="h-11 text-[11px] font-bold uppercase tracking-wider text-muted-foreground">{labels.status}</TableHead> : null}
               {isVisible('invoiceLink') ? <TableHead className="h-11 text-[11px] font-bold uppercase tracking-wider text-muted-foreground">{labels.invoiceLink}</TableHead> : null}
               <CustomFieldHeads columns={cfColumns} />
+                    <WorkflowStepHead workflow={wfColumn} />
               <TableHead className="h-11 pr-4 text-right text-[11px] font-bold uppercase tracking-wider text-muted-foreground">{labels.actions}</TableHead>
             </TableRow>
           </TableHeader>
@@ -438,6 +441,7 @@ export default function QuoteTable({ items, loading, visibleColumns, labels, loc
                     {isVisible('status') ? <TableCell className="py-4"><Skeleton className="h-5 w-16 rounded-full" /></TableCell> : null}
                     {isVisible('invoiceLink') ? <TableCell className="py-4"><Skeleton className="h-5 w-16 rounded-full" /></TableCell> : null}
                     {cfColumns.map((column) => <TableCell key={column.id} className="py-4"><Skeleton className="h-4 w-16" /></TableCell>)}
+                    {wfColumn ? <TableCell className="py-4"><Skeleton className="h-4 w-16" /></TableCell> : null}
                     <TableCell className="py-4 pr-4"><Skeleton className="ml-auto h-8 w-32" /></TableCell>
                   </TableRow>
                 ))
@@ -563,6 +567,7 @@ export default function QuoteTable({ items, loading, visibleColumns, labels, loc
                     ) : null}
 
                     <CustomFieldCells columns={cfColumns} row={quote} />
+                    <WorkflowStepCell workflow={wfColumn} row={quote} />
 
                     {/* Actions: primary + dropdown */}
                     <TableCell className="py-4 pr-4 align-middle">

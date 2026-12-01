@@ -32,6 +32,7 @@ import { toast } from 'sonner';
 import CrmShell from '@/components/crm-shell';
 import ClientInvoicesPanel from '@/components/clients/client-invoices-panel';
 import { CustomFieldValuesList } from '@/components/custom-fields/CustomFieldValuesList';
+import { WorkflowStepControl } from '@/components/workflows/WorkflowStepControl';
 import AddClientModal from '@/components/modals/AddClientModal';
 import type { CustomFieldValues } from '@/lib/custom-fields/constants';
 import SendQuoteModal from '@/components/quotes/SendQuoteModal';
@@ -826,6 +827,14 @@ export default function ClientDetailPage({ params }: { params: Promise<{ id: str
                     {(client.responsibleEmail || client.email) ? (
                       <p className="mt-0.5 text-xs text-muted-foreground/70">{client.responsibleEmail || client.email}</p>
                     ) : null}
+                    <WorkflowStepControl
+                      entity="client"
+                      recordId={clientId}
+                      workflowStep={client.workflowStep}
+                      locale={locale}
+                      onChanged={loadDetails}
+                      className="mt-2 w-fit max-w-full"
+                    />
                   </div>
                 </div>
                 {/* Action buttons – horizontally scrollable on small screens */}

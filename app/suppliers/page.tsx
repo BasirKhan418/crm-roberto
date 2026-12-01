@@ -7,6 +7,7 @@ import { Building2, LayoutGrid, List, Mail, MapPin, Phone, PlusIcon, SearchIcon,
 import { toast } from 'sonner';
 
 import { CustomFieldCardValues, CustomFieldCells, CustomFieldHeads, useCustomFieldColumns } from '@/components/custom-fields/customFieldColumns';
+import { useWorkflowStepColumn, WorkflowStepCardBadge, WorkflowStepCell, WorkflowStepHead } from '@/components/workflows/WorkflowStepColumn';
 import { CustomFieldsFilterBar } from '@/components/custom-fields/CustomFieldsFilterBar';
 import { CustomFieldsSection, extractCustomFieldErrors, type CustomFieldErrors } from '@/components/custom-fields/CustomFieldsSection';
 import { ListExportMenu } from '@/components/custom-fields/ListExportMenu';
@@ -44,6 +45,7 @@ interface Supplier {
   notes?: string | null;
   createdAt: string;
   customFields?: Record<string, unknown> | null;
+  workflowStep?: string | null;
 }
 
 interface Pagination {
@@ -259,6 +261,7 @@ export default function SuppliersPage() {
   const canExportSuppliers = hasModuleActionAccess({ role: user?.role, modulePermissions: user?.modulePermissions, moduleKey: 'suppliers', action: 'export' });
   const cfFilters = useCustomFieldFilters();
   const cfColumns = useCustomFieldColumns<Supplier>('supplier');
+  const wfColumn = useWorkflowStepColumn('supplier');
   const [form, setForm] = useState({
     fullName: '',
     contactName: '',
@@ -680,6 +683,7 @@ export default function SuppliersPage() {
                     <TableHead>{t.ibanCol}</TableHead>
                     <TableHead>{t.tagsCol}</TableHead>
                     <CustomFieldHeads columns={cfColumns} />
+                    <WorkflowStepHead workflow={wfColumn} />
                   </TableRow>
                 </TableHeader>
                 <TableBody>
@@ -719,6 +723,7 @@ export default function SuppliersPage() {
                           </div>
                         </TableCell>
                         <CustomFieldCells columns={cfColumns} row={supplier} />
+                    <WorkflowStepCell workflow={wfColumn} row={supplier} />
                       </TableRow>
                     );
                   })}
@@ -769,7 +774,7 @@ export default function SuppliersPage() {
                       </div>
                     </div>
 
-                    <CustomFieldCardValues columns={cfColumns} row={supplier} />
+                    <CustomFieldCardValues columns={cfColumns} row={supplier} /><WorkflowStepCardBadge workflow={wfColumn} row={supplier} />
 
                     {/* Contact details */}
                     <div className="space-y-1.5 text-xs text-muted-foreground">

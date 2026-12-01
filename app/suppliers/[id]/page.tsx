@@ -23,6 +23,7 @@ import {
 import { Button } from '@/components/ui/button';
 import { CustomFieldsSection, extractCustomFieldErrors, type CustomFieldErrors } from '@/components/custom-fields/CustomFieldsSection';
 import { CustomFieldValuesList } from '@/components/custom-fields/CustomFieldValuesList';
+import { WorkflowStepControl } from '@/components/workflows/WorkflowStepControl';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import type { CustomFieldValues } from '@/lib/custom-fields/constants';
 import EmptyState from '@/components/ui/EmptyState';
@@ -483,6 +484,14 @@ export default function SupplierDetailPage({ params }: { params: Promise<{ id: s
                   <p className="text-sm text-muted-foreground">{t.profileSubtitle}</p>
                 </div>
               </div>
+              <WorkflowStepControl
+                entity="supplier"
+                recordId={supplier._id}
+                workflowStep={supplier.workflowStep}
+                locale={locale}
+                onChanged={loadDetails}
+                className="mt-3 w-fit max-w-full"
+              />
             </CardHeader>
             <CardContent className="space-y-2 pt-4 text-sm">
               <p><span className="text-muted-foreground">{t.email}:</span> {supplier.email || '-'}</p>
