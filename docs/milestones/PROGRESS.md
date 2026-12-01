@@ -40,3 +40,4 @@
 | M02 | F1 | ✅ | 568184b | tsc ok; lint ok; access rules in lib/route-access.ts canAccessCrmPath (proxy + layout + sidebar); nav testids settings-nav-*; UI verified in F-step E2E (T5) | 2026-12-01 |
 | M02 | F2 | ✅ | cfae922 | e2e m02/custom-fields-settings 15 passed on 3 browsers (list seeded fields, create + archive supplier field, validator errors, projects tab info, read-only, secretary redirected, no horizontal scroll); full e2e 80 passed / 4 skipped (3× KI-003 + 1 mobile-only); tsc ok; lint ok | 2026-12-01 |
 | M02 | Handoff part 3 | ✅ | – | B7–B8, F1–F2 done; continue from F3 (HANDOFF-M02-part3.md) | 2026-12-01 |
+| M02 | F3 | ✅ | 5d6a159 | e2e 89 passed / 4 skipped on 3 browsers (+m02/custom-fields-records 3×3: client form → column → cf.segment filter in URL → XLSX download → detail values; API field-level error; secretary sees fields); full regression unchanged; tsc ok; lint ok | 2026-12-01 |
