@@ -20,3 +20,4 @@
 | M01 | B6 | ✅ | 2ec73cb | unit 89 passed; int 190 passed (12 files; storage-keys 30); security 207 passed (files.spec 18 + new route in auth baseline); e2e 50 passed / 4 skipped (3 browsers); tsc ok; lint ok | 2026-12-01 |
 | M01 | B7 | ✅ | 724b200 | security 490 passed ×2 (tenant-isolation 283: id matrix × 7 Beta roles, lists, foreign refs + controls, mass assignment, suspended Gamma 403); unit 89; int 191 (12 files); e2e 50 passed / 4 skipped (3 browsers); tsc ok; lint ok; leaks fixed: expense foreign refs, acknowledge, ticket 404 | 2026-12-01 |
 | M01 | F1 | ✅ | f99c06c | e2e 65 passed / 4 skipped (3 browsers; +m01-screens 5×3 with screenshots attached); no screen broke from B5–B7; lint ok | 2026-12-01 |
+| M01 | T1 | ✅ | b3af3e7 | unit 147 passed (10 files): money 36, tenant filter 12, storage keys/limits 58 (accents, traversal, long names, per-area limits), route classification incl. new clients attachment file route; tsc ok; lint ok | 2026-12-01 |
