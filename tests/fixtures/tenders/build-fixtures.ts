@@ -36,12 +36,6 @@ function seeded(seed: number) {
   };
 }
 
-function frenchNumber(value: number): string {
-  const [integer, fraction] = value.toFixed(value % 1 === 0 ? 0 : value * 100 % 1 === 0 ? 2 : 3).split(".");
-  const grouped = integer.replace(/\B(?=(\d{3})+(?!\d))/g, " ");
-  return fraction ? `${grouped},${fraction}` : grouped;
-}
-
 // ── XLSX: DPGF gros oeuvre ───────────────────────────────────────────────────
 
 const XLSX_SECTIONS = ["TERRASSEMENTS", "FONDATIONS", "MAÇONNERIE", "BÉTON ARMÉ"];
