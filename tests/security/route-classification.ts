@@ -31,6 +31,8 @@ export const ROUTE_CLASSIFICATION: Record<string, RouteClass> = {
   // ── test-only ───────────────────────────────────────────────────────────
   "/api/__test__/outbox": "test-only",
   "/api/__test__/storage/[...key]": "test-only",
+  // M05-D17: in-process push outbox (PUSH_TRANSPORT=memory).
+  "/api/__test__/push-outbox": "test-only",
 
   // ── public: CRM auth (app/api/(auth)) ──────────────────────────────────
   "/api/login": "public",
@@ -299,6 +301,10 @@ export const ROUTE_CLASSIFICATION: Record<string, RouteClass> = {
   "/api/work-items/[id]": "company",
   // M03/B7: sidebar entries, dashboard widgets, client projects
   "/api/sidebar": "company-self",
+  // M05/B4: the caller's own push subscriptions, test push and reminder channel preferences (authorizeSelfRoute).
+  "/api/push/subscribe": "company-self",
+  "/api/push/test": "company-self",
+  "/api/me/notification-prefs": "company-self",
   "/api/dashboard/today-tasks": "company",
   "/api/dashboard/upcoming": "company",
   "/api/clients/[id]/projects": "company",

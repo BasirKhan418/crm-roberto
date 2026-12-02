@@ -48,7 +48,20 @@ export function registerNotifyChannel(channel: NotifyChannel): void {
   if (!channels.includes(channel)) channels.push(channel);
 }
 
-export const localeOf = (value: string | null | undefined): NotifyLocale => (value === "en" ? "en" : "fr");
+/**
+ * M05-D18: built-in channels (Web Push, lib/push/channel.ts) are loaded on first use with a dynamic import; the push
+ * module imports this file, so a static import would be circular.
+ */
+let builtInChannels: Promise<unknown> | null = null;
+function loadBuiltInChannels(): Promise<unknown> {
+  builtInChannels ??= import("@/lib/push/channel").catch((error) => {
+    builtInChannels = null;
+    console.error("[notify] push channel unavailable", error);
+  });
+  return builtInChannels;
+}
+
+export const localeOf =(value: string | null | undefined): NotifyLocale => (value === "en" ? "en" : "fr");
 
 /** Active members of the company among `ids` (not suspended, not revoked). */
 export async function activeRecipients(companyId: ObjectIdT, ids: string[]): Promise<NotifyRecipient[]> {
@@ -102,6 +115,7 @@ export async function notifyUsers(input: NotifyInput): Promise<{ notified: numbe
     );
     for (const recipient of recipients) emitActivityChanged({ userId: String(recipient._id), type: "created" });
 
+    await loadBuiltInChannels();
     for (const channel of channels) {
       try {
         await channel(input, recipients);

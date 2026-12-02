@@ -63,6 +63,14 @@ export function buildTestServerEnv(mongoUri: string): Record<string, string> {
     // M03/B3: ICS feed rate limit per token (production default). The perf server raises it (M03-D1).
     ICS_RATE_LIMIT_PER_HOUR: "60",
 
+    // M05/B4 (M05-D17): pushes go to the in-process push outbox; the public key is a test-only pair's public half
+    // (browsers need one to subscribe), the private key is never used by the memory transport.
+    PUSH_TRANSPORT: "memory",
+    NEXT_PUBLIC_VAPID_PUBLIC_KEY: "BKeSgAEipcfu4BR6O1kDGuCQS0VFBHG35Ai07U-LoPRxHVPyubNdEJOXX5TSKUlGHKIbpv1XVA504kelXZwewjM",
+    VAPID_PRIVATE_KEY: "",
+    VAPID_SUBJECT: "mailto:push@roby.test",
+    NEXT_PUBLIC_ENABLE_SW: "",
+
     ENABLE_TEST_ROUTES: "1",
     NEXT_TELEMETRY_DISABLED: "1",
   };

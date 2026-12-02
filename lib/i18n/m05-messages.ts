@@ -105,6 +105,25 @@ export const m05Messages = {
         reminderMessage: '{name}: {missing} required item(s) left before the start at {time}.',
       },
     },
+    push: {
+      validation: {
+        invalidEndpoint: 'This browser push address is not accepted.',
+        invalidKey: 'The browser push keys are not valid.',
+      },
+      errors: {
+        tooManyTests: 'Too many test notifications. Try again in a few minutes.',
+      },
+      test: {
+        title: 'Test notification',
+        body: 'Notifications from ROBY HUB work on this device.',
+      },
+    },
+    notificationPrefs: {
+      validation: {
+        invalidPhone: 'Use an international number, e.g. +352 621 123 456.',
+        empty: 'Nothing to update.',
+      },
+    },
   },
   fr: {
     planning: {
@@ -205,6 +224,25 @@ export const m05Messages = {
         completedMessage: '{name}, {date}',
         reminderTitle: 'Check-list non terminée sur {number}',
         reminderMessage: '{name} : encore {missing} élément(s) obligatoire(s) avant le début à {time}.',
+      },
+    },
+    push: {
+      validation: {
+        invalidEndpoint: 'Cette adresse de notification du navigateur n’est pas acceptée.',
+        invalidKey: 'Les clés de notification du navigateur ne sont pas valides.',
+      },
+      errors: {
+        tooManyTests: 'Trop de notifications de test. Réessayez dans quelques minutes.',
+      },
+      test: {
+        title: 'Notification de test',
+        body: 'Les notifications de ROBY HUB fonctionnent sur cet appareil.',
+      },
+    },
+    notificationPrefs: {
+      validation: {
+        invalidPhone: 'Utilisez un numéro international, par ex. +352 621 123 456.',
+        empty: 'Rien à mettre à jour.',
       },
     },
   },

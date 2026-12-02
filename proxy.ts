@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { jwtVerify } from 'jose';
 
-import { canAccessCrmPath, getDefaultCrmLandingPath } from '@/lib/route-access';
+import { canAccessCrmPath, getDefaultCrmLandingPath, isPwaPublicPath } from '@/lib/route-access';
 
 type ProxyAuthUser = {
   role?: string;
@@ -105,7 +105,8 @@ export default async function proxy(request: NextRequest) {
   const token = request.cookies.get('token')?.value;
   const accountantToken = request.cookies.get('accountant-token')?.value;
 
-  if (bypassRoutePrefixes.some((route) => matchesRoutePrefix(pathname, route))) {
+  // M05/B4: the PWA files (sw.js, manifest, icons) are never redirected (lib/route-access.ts PWA_PUBLIC_PATHS).
+  if (isPwaPublicPath(pathname) || bypassRoutePrefixes.some((route) => matchesRoutePrefix(pathname, route))) {
     return NextResponse.next();
   }
 
@@ -233,5 +234,5 @@ export default async function proxy(request: NextRequest) {
 }
 
 export const config = {
-  matcher: ['/((?!api|_next/static|_next/image|favicon.ico|robots.txt|sitemap.xml|sign(?:/|$)).*)'],
+  matcher: ['/((?!api|_next/static|_next/image|favicon.ico|robots.txt|sitemap.xml|sw\\.js$|manifest\\.webmanifest$|icons/|sign(?:/|$)).*)'],
 };

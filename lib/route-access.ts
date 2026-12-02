@@ -15,6 +15,16 @@ function isFeatureEnabled(
   return featureFlags?.[feature] !== false;
 }
 
+/**
+ * M05/B4: PWA files served to everyone (service worker, manifest, icons). The proxy lets them through untouched:
+ * a redirect to /login would silently break installation and push.
+ */
+export const PWA_PUBLIC_PATHS = ["/sw.js", "/manifest.webmanifest", "/icons"] as const;
+
+export function isPwaPublicPath(pathname: string): boolean {
+  return PWA_PUBLIC_PATHS.some((route) => matchesRoutePrefix(pathname, route));
+}
+
 /** M03/B7: Business Center page prefix → the module whose `view` opens it (/profitability needs projectFinancials). */
 const BUSINESS_CENTER_PATHS = [
   ["/projects", "projects"],

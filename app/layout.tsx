@@ -1,7 +1,8 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import { Poppins, Roboto } from "next/font/google";
 import { AppProviders } from "@/components/providers/app-providers";
 import { Toaster } from "@/components/ui/sonner";
+import { PWA_THEME_COLOR } from "@/lib/pwa/constants";
 import "driver.js/dist/driver.css";
 import "./globals.css";
 
@@ -55,6 +56,18 @@ export const metadata: Metadata = {
     },
   },
   category: "business",
+  // M05/B4: installable PWA (app/manifest.ts is linked automatically). iOS home-screen web app + touch icon.
+  appleWebApp: {
+    capable: true,
+    title: "ROBY HUB",
+    statusBarStyle: "default",
+  },
+  icons: {
+    apple: [{ url: "/icons/apple-touch-icon.png", sizes: "180x180", type: "image/png" }],
+  },
+  other: {
+    "apple-mobile-web-app-capable": "yes",
+  },
   robots: {
     index: true,
     follow: true,
@@ -90,6 +103,10 @@ export const metadata: Metadata = {
     description: defaultDescription,
     images: ["/twitter-image"],
   },
+};
+
+export const viewport: Viewport = {
+  themeColor: PWA_THEME_COLOR,
 };
 
 export default function RootLayout({
