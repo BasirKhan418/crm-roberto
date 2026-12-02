@@ -13,6 +13,10 @@
  * M04/T7: featureFlags.construction on (every M04 route is construction-gated), a 2,000-row CSV tender in review
  * (stored original + snapshot) and a project created from an accepted 500-line structured quote with its 500 work
  * items (tests/perf/perf-ids.ts labels).
+ * M05/T7: planning volume of M05 §7 T7: 48 more technicians (60 people), 3,000 dated assignments on the 100 active
+ * (planned / in progress) projects around the current month (the perf admin is planned today, 07:30, for /field and
+ * /api/me/work/today), 400 absences (users 30–59, every status) and 500 due push reminders (users 0–29, each tied to
+ * an active assignment) for the one-shot dispatcher budget.
  * Login: perf-admin@perf.test / Test1234!
  *
  *   MONGO_URI=mongodb://127.0.0.1:<port>/roby-test npx tsx tests/perf/seed-perf.ts [--reset]
@@ -42,6 +46,9 @@ import TimeEntry from "@/db/models/TimeEntry";
 import User from "@/db/models/User";
 import WorkflowDefinition from "@/db/models/WorkflowDefinition";
 import WorkItem from "@/db/models/WorkItem";
+import AbsenceRequest from "@/db/models/AbsenceRequest";
+import ProjectAssignment from "@/db/models/ProjectAssignment";
+import ScheduledNotification from "@/db/models/ScheduledNotification";
 import { hashFeedToken } from "@/db/repository/calendar";
 import { ensureSequenceAtLeast } from "@/db/repository/counter";
 import { computeQuoteLine, computeQuoteTotalsFromComputedLines } from "@/lib/quote-calculations";
@@ -353,6 +360,7 @@ export async function runPerfSeed(options: { reset?: boolean } = {}) {
 
   await seedPerfBusinessCenter(companyId, adminId, clientIds);
   await seedPerfConstruction(companyId, adminId, clientIds);
+  await seedPerfPlanning(companyId, adminId);
 }
 
 /** M03/T7: Business Center volume (see the header). Dates are relative to the seed time. */
@@ -649,6 +657,138 @@ async function seedPerfConstruction(companyId: mongoose.Types.ObjectId, adminId:
   });
   console.log(`[seed-perf] project with ${items.length} work items`);
 }
+
+/**
+ * M05/T7: planning volume (see the header). Idempotent on its own records (assignments, absences and reminders of
+ * the Perf company are rebuilt), so a --reset run rebuilds them too. Days are Luxembourg "YYYY-MM-DD" strings
+ * relative to the seed time (M05-D3); the reminders are due a day before the seed time so the first dispatcher run
+ * claims exactly them (oldest first).
+ */
+async function seedPerfPlanning(companyId: mongoose.Types.ObjectId, adminId: mongoose.Types.ObjectId) {
+  await Promise.all([
+    ProjectAssignment.deleteMany({ companyId }),
+    AbsenceRequest.deleteMany({ companyId }),
+    ScheduledNotification.deleteMany({ companyId }),
+  ]);
+  const now = Date.now();
+  const day = (offset: number) => luxembourgDay(new Date(now + offset * DAY_MS));
+  const dayDate = (value: string) => new Date(`${value}T00:00:00.000Z`);
+
+  const extraTechnicians = PERF_PLANNING_PEOPLE - 12;
+  for (let i = 0; i < extraTechnicians; i += 1) {
+    const index = 10 + i;
+    await makeUser({
+      _id: seedObjectId(`user:perf:technician:${index}`),
+      companyId,
+      role: "technician",
+      email: `perf-technician-${index + 1}@perf.test`,
+      name: `Perf Technician ${index + 1}`,
+      password: TEST_PASSWORD,
+      hourlyCostRate: 40,
+    });
+  }
+  const people = [
+    adminId,
+    seedObjectId("user:perf:manager"),
+    ...Array.from({ length: PERF_PLANNING_PEOPLE - 2 }, (_, i) => seedObjectId(`user:perf:technician:${i}`)),
+  ];
+  // Projects i % 6 = 0 (in progress) and 1 (planned) are active (M03 perf statuses), dated around today.
+  const activeProjects = Array.from({ length: PERF_COUNTS.projects }, (_, i) => i).filter((i) => i % 6 < 2);
+
+  const assignments = Array.from({ length: PERF_PLANNING_ASSIGNMENTS }, (_, k) => {
+    const start = (k % 40) - 20;
+    const length = (k % 7) + 1;
+    const first = k === 0;
+    return {
+      _id: new mongoose.Types.ObjectId(perfObjectIdHex(`assignment:perf:${k}`)),
+      companyId,
+      projectId: projectOid(first ? 0 : activeProjects[k % activeProjects.length]),
+      userId: first ? adminId : people[k % people.length],
+      role: k % 10 === 0 ? "supervisor" : "worker",
+      startDate: dayDate(first ? day(-1) : day(start)),
+      endDate: dayDate(first ? day(3) : day(start + length - 1)),
+      startTime: "07:30",
+      departureTime: "06:45",
+      instructions: first ? "Perf: today's site, gate code 1234" : "",
+      createdBy: adminId,
+      updatedBy: adminId,
+      deletedAt: null,
+    };
+  });
+  await insertInBatches(ProjectAssignment, assignments.length, (k) => assignments[k], "assignments");
+
+  const ABSENCE_STATUSES = ["approved", "approved", "pending", "approved", "rejected", "pending", "approved", "cancelled", "approved", "pending"] as const;
+  const ABSENCE_TYPES = ["holiday", "sickness", "training", "unpaid", "other"] as const;
+  await insertInBatches(
+    AbsenceRequest,
+    PERF_PLANNING_ABSENCES,
+    (k) => {
+      const status = ABSENCE_STATUSES[k % ABSENCE_STATUSES.length];
+      const start = (k % 60) - 30;
+      return {
+        companyId,
+        userId: people[30 + (k % 30)],
+        type: ABSENCE_TYPES[k % ABSENCE_TYPES.length],
+        startDate: dayDate(day(start)),
+        endDate: dayDate(day(start + (k % 4))),
+        halfDayStart: k % 9 === 0,
+        halfDayEnd: false,
+        reason: "",
+        attachment: null,
+        status,
+        reviewedBy: status === "approved" || status === "rejected" ? adminId : null,
+        reviewedAt: status === "approved" || status === "rejected" ? new Date(now) : null,
+        reviewNote: "",
+        createdBy: people[30 + (k % 30)],
+      };
+    },
+    "absences"
+  );
+
+  // 500 due push reminders, users 0–29 (never absent), each on one of that user's assignments of an active project.
+  const byUser = new Map<string, (typeof assignments)[number][]>();
+  for (const assignment of assignments) {
+    const key = String(assignment.userId);
+    byUser.set(key, [...(byUser.get(key) ?? []), assignment]);
+  }
+  await insertInBatches(
+    ScheduledNotification,
+    PERF_PLANNING_REMINDERS,
+    (k) => {
+      const userId = people[k % 30];
+      const own = byUser.get(String(userId)) ?? [];
+      const assignment = own[Math.floor(k / 30) % own.length];
+      const assignmentDay = luxembourgDay(assignment.startDate);
+      return {
+        companyId,
+        userId,
+        channel: "push",
+        sendAt: new Date(now - DAY_MS + k),
+        status: "pending",
+        dedupeKey: `perf:reminder:${k}`,
+        payload: { title: "Rappel chantier (perf)", body: "Début 07:30", url: "/field", tag: `perf:${k}` },
+        sourceType: "assignment",
+        sourceId: assignment._id,
+        event: "assignment_start",
+        day: assignmentDay,
+        offsetMinutes: 60,
+        attempts: 0,
+      };
+    },
+    "reminders"
+  );
+  console.log(`\n[seed-perf] planning: ${people.length} people, ${assignments.length} assignments, ${PERF_PLANNING_ABSENCES} absences, ${PERF_PLANNING_REMINDERS} reminders`);
+}
+
+/** "YYYY-MM-DD" of a timestamp in Europe/Luxembourg (M05-D3). */
+function luxembourgDay(date: Date): string {
+  return new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Luxembourg", year: "numeric", month: "2-digit", day: "2-digit" }).format(date);
+}
+
+const PERF_PLANNING_PEOPLE = 60;
+const PERF_PLANNING_ASSIGNMENTS = 3_000;
+const PERF_PLANNING_ABSENCES = 400;
+const PERF_PLANNING_REMINDERS = 500;
 
 const invokedDirectly = process.argv[1] && /seed-perf\.ts$/.test(process.argv[1]);
 if (invokedDirectly) {

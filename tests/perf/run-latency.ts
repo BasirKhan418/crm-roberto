@@ -28,6 +28,9 @@
  *    one connection each then register their own share, each object exactly once (autocannon `amount`). Every
  *    request reaches the enqueue (202); anything else is non-2xx = FAIL. Re-runnable: each run uploads new objects.
  *  - `maxGzipBytes`: the response body of one request, gzipped (zlib default level), must not exceed it.
+ * M05/T7: `headers` adds request headers ("{{cronSecret}}" → CRON_SECRET, e.g. the cron route or `x-no-cache: 1`
+ * for a cold read on the test server, M05-D39); `oneShot` {maxMs, expectAtLeast} measures ONE request that is never
+ * warmed up (the dispatcher run consumes the perf seed's 500 due reminders: one run per seed).
  *  - `pages` (budgets.json): browser checks of tests/perf/web-vitals.ts (LCP, CLS, long tasks while scrolling),
  *    run after the warm-up and before the latency measurements (single user, idle server).
  */
@@ -39,7 +42,7 @@ import autocannon from "autocannon";
 
 import { PERF_RECORD_SETS, perfUploadCsv, resolvePerfPath, splitAmongConnections } from "./perf-ids";
 import { measurePageVitals, printPageTable, type PageBudget, type PageResult } from "./web-vitals";
-import { TEST_BASE_URL } from "../setup/test-env";
+import { TEST_BASE_URL, TEST_CRON_SECRET } from "../setup/test-env";
 
 const BASE_URL = process.env.PERF_BASE_URL || TEST_BASE_URL;
 const PERF_EMAIL = "perf-admin@perf.test";
@@ -47,6 +50,8 @@ const PERF_PASSWORD = "Test1234!";
 
 type Cycle = { records: string; bodies: Record<string, unknown>[] };
 type Uploads = { count: number; fileName: string; mimeType: string };
+/** M05/T7: one measured request (e.g. a dispatcher run): total time ≤ maxMs and numeric response fields ≥ expectAtLeast. */
+type OneShot = { maxMs: number; expectAtLeast?: Record<string, number> };
 type Budget = {
   name: string;
   method: string;
@@ -57,6 +62,9 @@ type Budget = {
   cycle?: Cycle;
   uploads?: Uploads;
   maxGzipBytes?: number;
+  /** M05/T7: extra request headers (e.g. x-no-cache for a cold planning read); "{{cronSecret}}" → CRON_SECRET. */
+  headers?: Record<string, string>;
+  oneShot?: OneShot;
 };
 type Budgets = { connections: number; durationSeconds: number; routes: Budget[]; pages?: PageBudget[] };
 type RouteResult = Budget & {
@@ -68,8 +76,49 @@ type RouteResult = Budget & {
   p99ms: number;
   rawBytes?: number;
   gzipBytes?: number;
+  oneShotBody?: Record<string, unknown>;
   pass: boolean;
 };
+
+/** M05/T7: budget headers with "{{cronSecret}}" resolved (the perf server is a test server: TEST_CRON_SECRET). */
+function budgetHeaders(budget: Budget, cookie: string): Record<string, string> {
+  const secret = process.env.CRON_SECRET || TEST_CRON_SECRET;
+  const extra = Object.fromEntries(Object.entries(budget.headers ?? {}).map(([key, value]) => [key, value.replaceAll("{{cronSecret}}", secret)]));
+  return { cookie, ...extra };
+}
+
+/** M05/T7: `oneShot` budgets: one request (never warmed up, it may consume data), timed end to end. */
+async function measureOneShot(budget: Budget & { oneShot: OneShot }, cookie: string): Promise<RouteResult> {
+  const started = performance.now();
+  const response = await fetch(`${BASE_URL}${budget.path}`, { method: budget.method, headers: budgetHeaders(budget, cookie) });
+  const text = await response.text();
+  const elapsed = Math.round((performance.now() - started) * 10) / 10;
+  let body: Record<string, unknown> = {};
+  try {
+    body = JSON.parse(text) as Record<string, unknown>;
+  } catch {
+    body = { raw: text.slice(0, 200) };
+  }
+  // Keys may be dotted paths into the JSON body ("totals.sent").
+  const valueAt = (key: string) => key.split(".").reduce<unknown>((value, part) => (value && typeof value === "object" ? (value as Record<string, unknown>)[part] : undefined), body);
+  const expectations = Object.entries(budget.oneShot.expectAtLeast ?? {}).every(([key, min]) => {
+    const value = valueAt(key);
+    return typeof value === "number" && value >= min;
+  });
+  return {
+    ...budget,
+    p95: budget.oneShot.maxMs,
+    p99: budget.oneShot.maxMs,
+    requests: 1,
+    non2xx: response.ok ? 0 : 1,
+    errors: 0,
+    p50: elapsed,
+    p95ms: elapsed,
+    p99ms: elapsed,
+    oneShotBody: body,
+    pass: response.ok && elapsed <= budget.oneShot.maxMs && expectations,
+  };
+}
 
 function percentile(sorted: number[], p: number): number {
   if (sorted.length === 0) return Number.NaN;
@@ -247,7 +296,7 @@ function measure(budget: Budget, budgets: Budgets, cookie: string): Promise<Rout
       method: budget.method,
       connections: budgets.connections,
       duration: budgets.durationSeconds,
-      headers: { cookie },
+      headers: budgetHeaders(budget, cookie),
     });
     instance.on("response", (_client, statusCode, _bytes, responseTime) => {
       samples.push(responseTime);
@@ -310,7 +359,7 @@ async function main() {
       const warmup = await fetch(`${BASE_URL}${budget.path}`, { method: budget.method, headers: { cookie, "content-type": "application/json" }, body: bodies.pop() });
       if (warmup.status !== 202) throw new Error(`[perf] warm-up ${budget.name} failed (${warmup.status}): ${await warmup.text()}`);
       uploadBodies.set(budget, bodies);
-    } else await fetch(`${BASE_URL}${budget.path}`, { method: budget.method, headers: { cookie } });
+    } else if (!budget.oneShot) await fetch(`${BASE_URL}${budget.path}`, { method: budget.method, headers: budgetHeaders(budget, cookie) });
   }
 
   const pages: PageResult[] = [];
@@ -325,6 +374,7 @@ async function main() {
     let result: RouteResult;
     if (budget.cycle) result = await measureCycle(budget as Budget & { cycle: Cycle }, budgets, cookie);
     else if (budget.uploads) result = await measureUploads(budget as Budget & { uploads: Uploads }, budgets, cookie, uploadBodies.get(budget) ?? []);
+    else if (budget.oneShot) result = await measureOneShot(budget as Budget & { oneShot: OneShot }, cookie);
     else result = await measure(budget, budgets, cookie);
     if (budget.maxGzipBytes !== undefined) {
       const size = await measurePayload(budget, cookie);
