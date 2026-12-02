@@ -108,6 +108,10 @@ const ID_BODIES: Record<string, Record<string, unknown>> = {
   "POST /api/documents/[id]/versions": { storageKey: "companies/64b0000000000000000000ff/documents/2026/12/00000000-0000-4000-8000-000000000000-x.pdf" },
   "POST /api/projects/[id]/decisions": { title: "Cross-company decision", decision: "Cross-company text" },
   "PATCH /api/projects/[id]/decisions/[decisionId]": { title: "Cross-company rename" },
+  // M04/B5: valid bodies, so the answer proves the feature/ownership check, not the validation.
+  "PATCH /api/tenders/[id]/rows": { rows: [], baseUpdatedAt: "2026-01-01T00:00:00.000Z" },
+  "POST /api/tenders/[id]/reset-row": { rowId: "00000000-0000-4000-8000-000000000000" },
+  "POST /api/tenders/[id]/validate": { clientId: beta.clients[0], defaultVatRate: 17 },
   "POST /api/share-links/[id]/email": { to: ["cross-company@example.test"], token: "A".repeat(43) },
   "PATCH /api/time-entries/[id]": { hours: 1 },
   "PATCH /api/settings/users/[id]/cost-rate": { hourlyCostRate: 1 },

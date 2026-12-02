@@ -711,3 +711,72 @@ export async function softDeleteDocument(params: {
 export async function countProjectDocuments(companyId: ObjectIdT, projectId: ObjectIdT): Promise<number> {
   return DocumentModel.countDocuments({ companyId, projectId, deletedAt: null });
 }
+
+/**
+ * M04/B5–B6: a document created by the server for a file that already exists in company storage (the tender
+ * original under `tenders/`, M04-D3: referenced, never copied; or a rendered quote PDF). The file was checked
+ * when it was stored, so no re-inspection here. Idempotent per (project, category, storage key): an existing
+ * non-deleted record is returned. Accepts a Mongo session (quote → project transaction); with a session no audit
+ * entry is written (the caller writes it after the commit).
+ */
+export async function createLinkedDocument(params: {
+  companyId: IdLike;
+  userId: string;
+  projectId: IdLike;
+  clientId?: IdLike | null;
+  name: string;
+  category: DocumentCategory;
+  file: { storageKey: string; fileName: string; mimeType: string; size: number; sha256: string | null };
+  session?: mongoose.ClientSession | null;
+  ipAddress?: string | null;
+}): Promise<{ _id: string; created: boolean }> {
+  await ConnectDb();
+  const companyId = oid(params.companyId);
+  const projectId = oid(params.projectId);
+  const session = params.session ?? null;
+  const existing = await DocumentModel.findOne({
+    companyId,
+    projectId,
+    category: params.category,
+    "versions.storageKey": params.file.storageKey,
+    deletedAt: null,
+  })
+    .select("_id")
+    .session(session)
+    .lean<{ _id: ObjectIdT } | null>();
+  if (existing) return { _id: String(existing._id), created: false };
+
+  const actor = oid(params.userId);
+  const now = new Date();
+  const [created] = (await DocumentModel.create(
+    [
+      {
+        companyId,
+        name: params.name.slice(0, 200),
+        category: params.category,
+        projectId,
+        clientId: params.clientId ? oid(params.clientId) : null,
+        versions: [{ version: 1, ...params.file, fileName: params.file.fileName.slice(0, 255), uploadedBy: actor, uploadedAt: now, note: null }],
+        currentVersion: 1,
+        tags: [],
+        createdBy: actor,
+        updatedBy: actor,
+      },
+    ],
+    { session }
+  )) as Array<{ _id: ObjectIdT; name: string; category: string }>;
+
+  // Inside a transaction the caller audits after the commit (the audit log is not transactional).
+  if (session) return { _id: String(created._id), created: true };
+  await recordAuditLog({
+    entityType: "document",
+    entityId: String(created._id),
+    companyId: String(companyId),
+    action: "created",
+    performedBy: params.userId,
+    newValue: { name: created.name, category: created.category, version: 1, fileName: params.file.fileName, size: params.file.size, sha256: params.file.sha256 },
+    ipAddress: params.ipAddress,
+  });
+  emitActivityChanged({ userId: params.userId, type: "created" });
+  return { _id: String(created._id), created: true };
+}

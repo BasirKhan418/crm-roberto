@@ -12,7 +12,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { apiFieldErrors, apiMessageText, sendBusinessRequest } from '@/hooks/business-query';
-import { DOCUMENT_CATEGORIES, guessDocumentMimeType } from '@/lib/documents/constants';
+import { USER_DOCUMENT_CATEGORIES, guessDocumentMimeType } from '@/lib/documents/constants';
 import { formatFileSize } from '@/lib/documents/format';
 import { translate } from '@/lib/i18n/messages';
 import { cn } from '@/lib/utils';
@@ -202,7 +202,7 @@ export function DocumentUploadPanel({
               <div className="space-y-1.5">
                 <Label htmlFor="doc-upload-category">{t('category')}</Label>
                 <select id="doc-upload-category" className="h-11 w-full rounded-md border bg-background px-2 text-sm sm:h-9" value={category} onChange={(event) => setCategory(event.target.value)} data-testid="doc-upload-category">
-                  {DOCUMENT_CATEGORIES.map((value) => (
+                  {USER_DOCUMENT_CATEGORIES.map((value) => (
                     <option key={value} value={value}>
                       {translate(locale, `documents.categories.${value}`)}
                     </option>

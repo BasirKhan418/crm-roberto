@@ -181,6 +181,9 @@ const CONSTRUCTION_CALLS: Array<["GET" | "POST" | "PATCH" | "DELETE", string]> =
   ["GET", `/api/tenders/${beta.tenders.review}/status`],
   ["GET", `/api/tenders/${beta.tenders.review}/original`],
   ["POST", `/api/tenders/${beta.tenders.review}/retry`],
+  ["PATCH", `/api/tenders/${beta.tenders.review}/rows`],
+  ["POST", `/api/tenders/${beta.tenders.review}/reset-row`],
+  ["POST", `/api/tenders/${beta.tenders.review}/validate`],
 ];
 
 test.describe("construction feature off (Beta)", () => {

@@ -6,6 +6,7 @@ import { z } from "zod";
 
 import { createI18nKey as i18nKey } from "@/lib/i18n/messages";
 import { TENDER_ALLOWED_MIME_TYPES, TENDER_ROW_KINDS, TENDER_STATUSES } from "@/lib/tenders/constants";
+import { customFieldsInputSchema } from "@/validators/custom-field.schema";
 import { hasAtMostThreeDecimals } from "@/validators/quote.schema";
 
 const objectId = z.string().trim().regex(/^[0-9a-fA-F]{24}$/, i18nKey("tenders.validation.invalidId"));
@@ -99,7 +100,8 @@ export const tenderRowInputSchema = z
     quantity: optionalNumber.refine((value) => value === null || value === undefined || (value >= 0 && hasAtMostThreeDecimals(value)), {
       message: i18nKey("tenders.validation.quantityInvalid"),
     }),
-    unitPriceExcludingTax: optionalNumber.refine((value) => value === null || value === undefined || value >= 0, {
+    // M04-D20: integer cents, like quote lines (the review screen converts the euros typed by the user).
+    unitPriceExcludingTax: optionalNumber.refine((value) => value === null || value === undefined || (Number.isInteger(value) && value >= 0), {
       message: i18nKey("tenders.validation.priceInvalid"),
     }),
     vatRate: optionalNumber.refine((value) => value === null || value === undefined || (value >= 0 && value <= 100), {
@@ -125,6 +127,8 @@ export const validateTenderSchema = z
     defaultVatRate: z.coerce.number({ message: i18nKey("tenders.validation.vatInvalid") }).min(0, i18nKey("tenders.validation.vatInvalid")).max(100, i18nKey("tenders.validation.vatInvalid")),
     title: optionalText(200, "tenders.validation.titleTooLong"),
     projectId: optionalRef,
+    // Required custom fields of quotes, exactly as on POST /api/quotes (checked by customFieldsForCreate).
+    customFields: customFieldsInputSchema,
   })
   .strip();
 

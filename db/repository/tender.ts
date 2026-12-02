@@ -9,24 +9,37 @@ import Client from "@/db/models/Client";
 import Project from "@/db/models/Project";
 import TenderDocument from "@/db/models/TenderDocument";
 import { recordAuditLog } from "@/db/repository/audit";
+import { createLinkedDocument } from "@/db/repository/document";
+import { createQuote } from "@/db/repository/quote";
 import { emitActivityChanged } from "@/lib/activity-events";
 import { escapeRegex } from "@/lib/custom-fields/values";
 import { createI18nKey } from "@/lib/i18n/messages";
 import type { TenderSourceType, TenderStatus } from "@/lib/tenders/constants";
+import {
+  applyRowEdits,
+  itemsMissingQuantity,
+  recomputeTenderRows,
+  resetRowFromSnapshot,
+  type RowEditFailureCode,
+  type TenderRowEdit,
+} from "@/lib/tenders/review";
+import { computeTenderStats } from "@/lib/tenders/stats";
 import { scopedFilter, type TenantScope } from "@/lib/tenant";
 import { buildPagination, type PaginationMeta } from "@/utils/api/query";
+import { createQuoteSchema } from "@/validators/quote.schema";
 import type { TenderListQuery } from "@/validators/tender.schema";
 
 type IdLike = string | mongoose.Types.ObjectId;
 type ObjectIdT = mongoose.Types.ObjectId;
-type Failure = { success: false; status: number; message: string; field?: string };
+type Failure = { success: false; status: number; message: string; field?: string; details?: Record<string, unknown> };
 export type TenderResult<T> = { success: true; data: T } | Failure;
 
-const fail = (status: number, key: string, field?: string): Failure => ({
+const fail = (status: number, key: string, field?: string, details?: Record<string, unknown>): Failure => ({
   success: false,
   status,
   message: createI18nKey(key),
   ...(field ? { field } : {}),
+  ...(details ? { details } : {}),
 });
 
 function oid(value: IdLike): ObjectIdT {
@@ -360,4 +373,273 @@ export async function softDeleteTender(params: {
   });
   emitActivityChanged({ userId: params.userId, type: "deleted" });
   return { success: true, data: { _id: params.id } };
+}
+
+// ── review (M04/B5) ──────────────────────────────────────────────────────────
+
+const ROW_EDIT_FAILURE_KEYS: Record<RowEditFailureCode, string> = {
+  duplicateRowId: "tenders.review.duplicateRowId",
+  sourceRowDeleted: "tenders.review.sourceRowDeleted",
+  rowIdReserved: "tenders.review.rowIdReserved",
+  tooManyRows: "tenders.validation.tooManyRows",
+};
+
+/** The tender must exist (404), be in review (409 notEditable) and, when given, still be at `baseUpdatedAt` (409 conflict). */
+async function loadReviewable(params: {
+  companyId: ObjectIdT;
+  id: string;
+  baseUpdatedAt?: Date;
+}): Promise<{ ok: true; tender: TenderRecord } | { ok: false; failure: Failure }> {
+  const tender = await getTender({ companyId: params.companyId, id: params.id, withSnapshot: true });
+  if (!tender) return { ok: false, failure: fail(404, "tenders.notFound") };
+  if (tender.status !== "review") {
+    return { ok: false, failure: fail(409, "tenders.review.notEditable", undefined, { status: tender.status, quoteId: tender.quoteId ? String(tender.quoteId) : null }) };
+  }
+  if (params.baseUpdatedAt && new Date(tender.updatedAt).getTime() !== params.baseUpdatedAt.getTime()) {
+    return { ok: false, failure: fail(409, "tenders.review.conflict", undefined, { updatedAt: tender.updatedAt }) };
+  }
+  return { ok: true, tender };
+}
+
+/** Writes recomputed rows + stats only if nobody saved in between (same updatedAt, still in review). */
+async function saveReviewedRows(params: { companyId: ObjectIdT; tender: TenderRecord; rows: TenderRowRecord[] }): Promise<TenderResult<TenderRecord>> {
+  const updated = await TenderDocument.findOneAndUpdate(
+    { _id: params.tender._id, companyId: params.companyId, deletedAt: null, status: "review", updatedAt: params.tender.updatedAt },
+    { $set: { rows: params.rows, stats: computeTenderStats(params.rows) } },
+    { returnDocument: "after", runValidators: true }
+  )
+    .select("-rowsOriginal")
+    .lean<TenderRecord | null>();
+  if (!updated) {
+    const latest = await getTender({ companyId: params.companyId, id: String(params.tender._id) });
+    if (!latest) return fail(404, "tenders.notFound");
+    if (latest.status !== "review") return fail(409, "tenders.review.notEditable", undefined, { status: latest.status, quoteId: latest.quoteId ? String(latest.quoteId) : null });
+    return fail(409, "tenders.review.conflict", undefined, { updatedAt: latest.updatedAt });
+  }
+  return { success: true, data: updated };
+}
+
+/**
+ * PATCH /api/tenders/[id]/rows: the whole ordered list (optimistic concurrency on updatedAt). The server checks the
+ * operations (lib/tenders/review.ts) and recomputes level, parents, issues and stats.
+ */
+export async function updateTenderRows(params: {
+  companyId: IdLike;
+  id: string;
+  userId: string;
+  rows: TenderRowEdit[];
+  baseUpdatedAt: Date;
+  ipAddress?: string | null;
+}): Promise<TenderResult<TenderRecord>> {
+  await ConnectDb();
+  if (!isValidTenderId(params.id)) return fail(404, "tenders.notFound");
+  const companyId = oid(params.companyId);
+  const loaded = await loadReviewable({ companyId, id: params.id, baseUpdatedAt: params.baseUpdatedAt });
+  if (!loaded.ok) return loaded.failure;
+  const { tender } = loaded;
+
+  const applied = applyRowEdits({ current: tender.rows, snapshot: tender.rowsOriginal ?? [], edits: params.rows });
+  if (!applied.ok) return fail(400, ROW_EDIT_FAILURE_KEYS[applied.code], "rows", { rowIds: applied.rowIds });
+
+  const saved = await saveReviewedRows({ companyId, tender, rows: recomputeTenderRows(applied.rows) });
+  if (!saved.success) return saved;
+  await recordAuditLog({
+    entityType: "tender",
+    entityId: params.id,
+    companyId: String(companyId),
+    action: "rows_edited",
+    performedBy: params.userId,
+    oldValue: { rowCount: tender.rows.length },
+    newValue: applied.summary,
+    ipAddress: params.ipAddress,
+  });
+  emitActivityChanged({ userId: params.userId, type: "updated" });
+  return saved;
+}
+
+/** POST /api/tenders/[id]/reset-row: restores one source row from the extraction snapshot. */
+export async function resetTenderRow(params: {
+  companyId: IdLike;
+  id: string;
+  userId: string;
+  rowId: string;
+  ipAddress?: string | null;
+}): Promise<TenderResult<TenderRecord>> {
+  await ConnectDb();
+  if (!isValidTenderId(params.id)) return fail(404, "tenders.notFound");
+  const companyId = oid(params.companyId);
+  const loaded = await loadReviewable({ companyId, id: params.id });
+  if (!loaded.ok) return loaded.failure;
+  const { tender } = loaded;
+
+  const restored = resetRowFromSnapshot({ current: tender.rows, snapshot: tender.rowsOriginal ?? [], rowId: params.rowId });
+  if (!restored) return fail(404, "tenders.review.rowNotFound", "rowId");
+
+  const saved = await saveReviewedRows({ companyId, tender, rows: recomputeTenderRows(restored) });
+  if (!saved.success) return saved;
+  await recordAuditLog({
+    entityType: "tender",
+    entityId: params.id,
+    companyId: String(companyId),
+    action: "rows_edited",
+    performedBy: params.userId,
+    newValue: { resetRowId: params.rowId },
+    ipAddress: params.ipAddress,
+  });
+  emitActivityChanged({ userId: params.userId, type: "updated" });
+  return saved;
+}
+
+// ── validation → quote (M04/B5) ──────────────────────────────────────────────
+
+export type TenderQuoteDefaults = {
+  paymentTerms: string | null | undefined;
+  validityDays: number | undefined;
+  customFields?: Record<string, unknown>;
+};
+
+/** Visible rows → quote lines, 1:1 in review order (prices in cents; empty price = 0, VAT = row or default). */
+export function tenderRowsToQuoteLines(rows: readonly TenderRowRecord[], defaultVatRate: number) {
+  return rows
+    .filter((row) => !row.hidden)
+    .map((row) => {
+      const item = row.kind === "item";
+      const unitPrice = item ? (row.unitPriceExcludingTax ?? 0) : 0;
+      return {
+        name: row.description,
+        kind: row.kind,
+        number: row.number,
+        level: row.level,
+        unit: row.unit,
+        sourceRowId: row.rowId,
+        quantity: item ? (row.quantity ?? 0) : 0,
+        unitPriceExcludingTax: unitPrice,
+        baseUnitPriceExcludingTax: unitPrice,
+        discountPercentage: 0,
+        vatRate: item ? (row.vatRate ?? defaultVatRate) : 0,
+      };
+    });
+}
+
+/**
+ * POST /api/tenders/[id]/validate: creates a DRAFT quote through the regular quote path (numbering, totals,
+ * workflow entry), links it to the tender (and to the project when given), and marks the tender validated.
+ * The tender is claimed first (status review → validated at the reviewed updatedAt), so two concurrent calls
+ * create one quote; a failed quote creation releases the claim. Already validated → 409 with the quoteId.
+ */
+export async function validateTender(params: {
+  companyId: IdLike;
+  scope: TenantScope;
+  id: string;
+  userId: string;
+  input: { clientId: string; date?: Date; defaultVatRate: number; title?: string | null; projectId?: string | null };
+  quoteDefaults: TenderQuoteDefaults;
+  ipAddress?: string | null;
+}): Promise<TenderResult<{ tender: TenderRecord; quote: { _id: string; quoteNumber: string } }>> {
+  await ConnectDb();
+  if (!isValidTenderId(params.id)) return fail(404, "tenders.notFound");
+  const companyId = oid(params.companyId);
+  const tender = await getTender({ companyId, id: params.id });
+  if (!tender) return fail(404, "tenders.notFound");
+  if (tender.status === "validated") return fail(409, "tenders.review.alreadyValidated", undefined, { quoteId: tender.quoteId ? String(tender.quoteId) : null });
+  if (tender.status !== "review") return fail(409, "tenders.review.notEditable", undefined, { status: tender.status, quoteId: null });
+
+  const missing = itemsMissingQuantity(tender.rows);
+  if (missing.length > 0) return fail(400, "tenders.review.missingQuantities", "rows", { rowIds: missing });
+  const lines = tenderRowsToQuoteLines(tender.rows, params.input.defaultVatRate);
+  if (lines.length === 0) return fail(400, "tenders.review.noLines", "rows");
+
+  const clientId = oid(params.input.clientId);
+  if (!(await Client.exists(scopedFilter(params.scope, "user", { _id: clientId })))) return fail(404, "tenders.review.clientNotFound", "clientId");
+  let projectId: ObjectIdT | null = null;
+  if (params.input.projectId) {
+    const project = await Project.findOne({ _id: oid(params.input.projectId), companyId, deletedAt: null })
+      .select("_id clientId")
+      .lean<{ _id: ObjectIdT; clientId?: ObjectIdT | null } | null>();
+    if (!project) return fail(404, "tenders.review.projectNotFound", "projectId");
+    if (project.clientId && String(project.clientId) !== String(clientId)) return fail(400, "tenders.clientMismatch", "clientId");
+    projectId = project._id;
+  }
+
+  const parsed = createQuoteSchema.safeParse({
+    clientId: params.input.clientId,
+    date: params.input.date,
+    subject: (params.input.title ?? tender.title).slice(0, 200),
+    lineItems: lines,
+    paymentTerms: params.quoteDefaults.paymentTerms,
+    validityDays: params.quoteDefaults.validityDays,
+  });
+  if (!parsed.success) return fail(400, "tenders.review.linesInvalid", "rows");
+
+  // Claim: only the reviewed version (same updatedAt) of a tender still in review becomes "validated".
+  const now = new Date();
+  const claimed = await TenderDocument.updateOne(
+    { _id: tender._id, companyId, deletedAt: null, status: "review", updatedAt: tender.updatedAt },
+    { $set: { status: "validated", validatedAt: now, validatedBy: oid(params.userId) } }
+  );
+  if (claimed.modifiedCount !== 1) {
+    const latest = await getTender({ companyId, id: params.id });
+    if (latest?.status === "validated") return fail(409, "tenders.review.alreadyValidated", undefined, { quoteId: latest.quoteId ? String(latest.quoteId) : null });
+    return fail(409, "tenders.review.conflict", undefined, { updatedAt: latest?.updatedAt ?? null });
+  }
+  const release = () =>
+    TenderDocument.updateOne(
+      { _id: tender._id, companyId, status: "validated", quoteId: null },
+      { $set: { status: "review", validatedAt: null, validatedBy: null } },
+      { timestamps: false }
+    );
+
+  let created: Awaited<ReturnType<typeof createQuote>>;
+  try {
+    const payload = params.quoteDefaults.customFields ? { ...parsed.data, customFields: params.quoteDefaults.customFields } : parsed.data;
+    created = await createQuote(params.userId, payload, params.scope, String(companyId), { tenderDocumentId: tender._id, projectId });
+  } catch (error) {
+    await release();
+    throw error;
+  }
+  if (created.kind !== "ok") {
+    await release();
+    return fail(404, "tenders.review.clientNotFound", "clientId");
+  }
+  const quoteId = oid(created.quote._id);
+
+  const updated = await TenderDocument.findOneAndUpdate(
+    { _id: tender._id, companyId },
+    { $set: { quoteId, clientId, ...(projectId ? { projectId } : {}) } },
+    { returnDocument: "after" }
+  )
+    .select("-rowsOriginal")
+    .lean<TenderRecord | null>();
+
+  if (projectId) {
+    await createLinkedDocument({
+      companyId,
+      userId: params.userId,
+      projectId,
+      clientId,
+      name: tender.title,
+      category: "tender_original",
+      file: {
+        storageKey: tender.original.storageKey,
+        fileName: tender.original.fileName,
+        mimeType: tender.original.mimeType,
+        size: tender.original.sizeBytes,
+        sha256: tender.original.sha256,
+      },
+      ipAddress: params.ipAddress,
+    });
+  }
+
+  await recordAuditLog({
+    entityType: "tender",
+    entityId: params.id,
+    companyId: String(companyId),
+    action: "validated",
+    performedBy: params.userId,
+    oldValue: { status: "review" },
+    newValue: { status: "validated", quoteId: String(quoteId), quoteNumber: created.quote.quoteNumber, lineCount: lines.length, projectId: projectId ? String(projectId) : null },
+    ipAddress: params.ipAddress,
+  });
+  emitActivityChanged({ userId: params.userId, type: "updated" });
+  return { success: true, data: { tender: (updated ?? tender) as TenderRecord, quote: { _id: String(quoteId), quoteNumber: created.quote.quoteNumber } } };
 }

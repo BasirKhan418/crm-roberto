@@ -181,8 +181,11 @@ test.describe("/api/tenders", () => {
     expect(duplicate.warning).toBe("duplicate_upload");
     expect(duplicate.duplicateOf).toBe(id);
 
-    const list = listResponse.parse(await (await send(request, "GET", "/api/tenders?limit=5", as(alpha))).json());
-    expect(list.items[0]._id).toBe(duplicate.tender.id);
+    // Newest first (M04/B5: compared by position, other specs may create Alpha tenders in parallel).
+    const list = listResponse.parse(await (await send(request, "GET", "/api/tenders?limit=100", as(alpha))).json());
+    const position = (tenderId: string) => list.items.findIndex((item) => item._id === tenderId);
+    expect(position(duplicate.tender.id)).toBeGreaterThanOrEqual(0);
+    expect(position(duplicate.tender.id)).toBeLessThan(position(id));
     expect(list.items.find((item) => item._id === id)?.client?._id).toBe(alpha.clients[0]);
     expect(listResponse.parse(await (await send(request, "GET", "/api/tenders?limit=500", as(alpha))).json()).pagination.limit).toBe(100);
     expect(listResponse.parse(await (await send(request, "GET", "/api/tenders?page=999", as(alpha))).json()).items).toEqual([]);

@@ -674,7 +674,9 @@ export const createQuote = async (
   /** Company scope for the client lookup (TenantScope; legacy user-id scopes are converted). */
   clientScope: TenantScope | UserScope = userId,
   /** M01: the session's companyId (falls back to the creator's company). */
-  companyId?: string | null
+  companyId?: string | null,
+  /** M04/B5: server-side links (never from the request body): the source tender and the project. */
+  links?: { tenderDocumentId?: mongoose.Types.ObjectId | null; projectId?: mongoose.Types.ObjectId | null }
 ): Promise<CreateQuoteResult> => {
   await ConnectDb();
   await ensureTenantScopedQuoteNumberIndex();
@@ -730,6 +732,8 @@ export const createQuote = async (
         subject: payload.subject ?? null,
         statusHistory: [{ to: 'draft', changedAt: new Date() }],
         customFields: payload.customFields ?? {},
+        ...(links?.tenderDocumentId ? { tenderDocumentId: links.tenderDocumentId } : {}),
+        ...(links?.projectId ? { projectId: links.projectId } : {}),
     }),
   });
 

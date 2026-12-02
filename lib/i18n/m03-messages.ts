@@ -289,6 +289,7 @@ export const m03Messages = {
         report: 'Report',
         admin: 'Administrative',
         other: 'Other',
+        tender_original: 'Original tender',
       },
       validation: {
         invalidId: 'Invalid identifier.',
@@ -1132,6 +1133,7 @@ export const m03Messages = {
         report: 'Rapport',
         admin: 'Administratif',
         other: 'Autre',
+        tender_original: "Appel d'offres original",
       },
       validation: {
         invalidId: 'Identifiant invalide.',

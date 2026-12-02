@@ -22,3 +22,17 @@ export function toTenderView(tender: TenderRecord): TenderView {
 export function tenderNotFound(): NextResponse {
   return NextResponse.json({ success: false, message: createI18nKey("tenders.notFound") }, { status: 404 });
 }
+
+/** Repository failure → JSON (adds `details`: rowIds of the rows at fault, the quoteId of a validated tender…). */
+export function tenderFailureResponse(failure: { status: number; message: string; field?: string; details?: Record<string, unknown> }): NextResponse {
+  const body: Record<string, unknown> = { success: false, message: failure.message, ...(failure.details ?? {}) };
+  if (failure.field) {
+    body.field = failure.field;
+    if (failure.status === 400) {
+      body.errors = [{ field: failure.field, message: failure.message, code: "custom" }];
+      body.fieldErrors = { [failure.field]: [failure.message] };
+      body.missingFields = [];
+    }
+  }
+  return NextResponse.json(body, { status: failure.status });
+}

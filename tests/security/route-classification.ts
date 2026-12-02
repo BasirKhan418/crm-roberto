@@ -269,6 +269,10 @@ export const ROUTE_CLASSIFICATION: Record<string, RouteClass> = {
   "/api/tenders/[id]/status": "company",
   "/api/tenders/[id]/original": "company",
   "/api/tenders/[id]/retry": "company",
+  // M04/B5: review (rows, reset-row) and validation → quote
+  "/api/tenders/[id]/rows": "company",
+  "/api/tenders/[id]/reset-row": "company",
+  "/api/tenders/[id]/validate": "company",
   // M03/B7: sidebar entries, dashboard widgets, client projects
   "/api/sidebar": "company-self",
   "/api/dashboard/today-tasks": "company",
