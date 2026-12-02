@@ -65,8 +65,9 @@ export function ProjectMessagesWorkspace({ projectId }: { projectId: string }) {
   const requested = searchParams?.get('thread') ?? null;
   const visible = threads ?? [];
   const requestedThread = requested ? (visible.find((thread) => thread._id === requested) ?? null) : null;
-  // Desktop opens the newest thread when none is requested; phones start on the list.
-  const activeThread: ThreadItem | null = requestedThread ?? (!isMobile && !requested ? (visible[0] ?? null) : null);
+  // ?thread=<id> (History tab, notifications) opens that thread. Without it, or with an unknown / invisible id (ignored),
+  // desktop opens the newest thread and phones start on the list.
+  const activeThread: ThreadItem | null = requestedThread ?? (!isMobile ? (visible[0] ?? null) : null);
   const externalThreads = visible.filter((thread) => thread.visibility === 'external' && !thread.archivedAt);
   const settingsThread = dialog?.mode === 'settings' ? (visible.find((thread) => thread._id === dialog.threadId) ?? null) : null;
 
