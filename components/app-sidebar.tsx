@@ -15,7 +15,7 @@ import {
   SidebarMenuButton,
   SidebarMenuItem,
 } from "@/components/ui/sidebar"
-import { Building2Icon, CalendarIcon, CalendarRangeIcon, CheckSquareIcon, FileDownIcon, FileSpreadsheetIcon, FilesIcon, FileTextIcon, FolderKanbanIcon, LayoutDashboardIcon, MessageSquareIcon, NotebookPenIcon, PackageSearchIcon, ReceiptTextIcon, SettingsIcon, TruckIcon, UsersIcon, WalletCardsIcon } from "lucide-react"
+import { Building2Icon, CalendarIcon, CalendarOffIcon, CalendarRangeIcon, CheckSquareIcon, FileDownIcon, FileSpreadsheetIcon, FilesIcon, FileTextIcon, FolderKanbanIcon, LayoutDashboardIcon, MessageSquareIcon, NotebookPenIcon, PackageSearchIcon, ReceiptTextIcon, SettingsIcon, TruckIcon, UsersIcon, WalletCardsIcon } from "lucide-react"
 import { useLocale } from "@/components/providers/locale-provider"
 import { useAuthMe } from "@/hooks/useAuthMe"
 import { canAccessCrmPath, getSettingsLandingPath } from "@/lib/route-access"
@@ -48,6 +48,7 @@ type NavKey =
   | "catalogue"
   | "tenders"
   | "planning"
+  | "absences"
   | "quotes"
   | "invoices"
   | "tickets"
@@ -70,6 +71,8 @@ const navItems: ReadonlyArray<{
   { key: "tenders", url: "/tenders", icon: <FileSpreadsheetIcon /> },
   // M05/F1: planning:view AND the construction feature (canAccessCrmPath), like tenders (M04-D29).
   { key: "planning", url: "/planning", icon: <CalendarRangeIcon /> },
+  // M05/F2: absences:view AND the construction feature.
+  { key: "absences", url: "/team/absences", icon: <CalendarOffIcon /> },
   { key: "quotes", url: "/quotes", icon: <ReceiptTextIcon /> },
   { key: "invoices", url: "/invoices", icon: <FileTextIcon /> },
   { key: "tickets", url: "/tickets", icon: <MessageSquareIcon /> },
@@ -101,6 +104,7 @@ const sidebarMessages = {
       catalogue: "Products & Services",
       tenders: "Tenders",
       planning: "Planning",
+      absences: "Absences",
       quotes: "Quotes",
       notes: "Notes",
       expenses: "Expenses",
@@ -131,6 +135,7 @@ const sidebarMessages = {
       catalogue: "Produits & Services",
       tenders: "Appels d'offres",
       planning: "Planning",
+      absences: "Absences",
       quotes: "Devis",
       notes: "Notes",
       expenses: "Dépenses",
@@ -277,7 +282,7 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
                     isActive={isActive}
                     className="h-10 bg-transparent text-(--color-text-secondary) hover:bg-transparent hover:text-(--color-text-secondary) data-[active=true]:bg-(--color-background-info) data-[active=true]:text-(--color-text-info)"
                   >
-                    <Link href={item.url} data-testid={item.key === "tenders" || item.key === "planning" ? `nav-${item.key}` : undefined}>
+                    <Link href={item.url} data-testid={item.key === "tenders" || item.key === "planning" || item.key === "absences" ? `nav-${item.key}` : undefined}>
                       {item.icon}
                       <span>{t.nav[item.key]}</span>
                       {badgeNode}

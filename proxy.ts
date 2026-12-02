@@ -46,6 +46,7 @@ const protectedRoutePrefixes = [
   '/tenders',
   // M05: planning, team absences, field home.
   '/planning',
+  '/team',
 ];
 const adminProtectedPrefixes = ['/admin'];
 const adminPublicRoutes = ['/admin/login', '/admin/forgot-password'];
