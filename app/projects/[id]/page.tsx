@@ -1,5 +1,6 @@
 'use client';
 
+import dynamic from 'next/dynamic';
 import Link from 'next/link';
 import { useParams, useRouter, useSearchParams } from 'next/navigation';
 import { useEffect, useState } from 'react';
@@ -11,9 +12,6 @@ import { CalendarWorkspace } from '@/components/calendar/CalendarWorkspace';
 import CrmShell from '@/components/crm-shell';
 import { DocumentsWorkspace } from '@/components/documents/DocumentsWorkspace';
 import { ProjectMessagesTab } from '@/components/projects/chat/ProjectMessagesTab';
-import { ProjectMaterialsTab } from '@/components/projects/materials/ProjectMaterialsTab';
-import { ProjectHistoryTab } from '@/components/projects/media/ProjectHistoryTab';
-import { ProjectPhotosTab } from '@/components/projects/media/ProjectPhotosTab';
 import { ProjectDecisionsTab } from '@/components/projects/ProjectDecisionsTab';
 import { ProjectFinanceTab } from '@/components/projects/ProjectFinanceTab';
 import { ProjectForm } from '@/components/projects/ProjectForm';
@@ -41,6 +39,12 @@ import EmptyState from '@/components/ui/EmptyState';
 import ErrorMessage from '@/components/ui/ErrorMessage';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
+
+// M06-D13: the M06 tabs load on demand, so they add nothing to the project page's first-load JS (Messages lazy-loads inside).
+const tabFallback = () => <Skeleton className="h-40 w-full" />;
+const ProjectMaterialsTab = dynamic(() => import('@/components/projects/materials/ProjectMaterialsTab').then((module) => module.ProjectMaterialsTab), { ssr: false, loading: tabFallback });
+const ProjectPhotosTab = dynamic(() => import('@/components/projects/media/ProjectPhotosTab').then((module) => module.ProjectPhotosTab), { ssr: false, loading: tabFallback });
+const ProjectHistoryTab = dynamic(() => import('@/components/projects/media/ProjectHistoryTab').then((module) => module.ProjectHistoryTab), { ssr: false, loading: tabFallback });
 import { apiMessageText, replaceQueryParam, sendBusinessRequest } from '@/hooks/business-query';
 import { useAuthMe } from '@/hooks/useAuthMe';
 import { useProject } from '@/hooks/useProject';
