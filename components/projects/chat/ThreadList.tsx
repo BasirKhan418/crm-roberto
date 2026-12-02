@@ -53,7 +53,7 @@ export function ThreadList({ threads, activeId, locale, onSelect }: { threads: T
                     </span>
                   ) : null}
                 </span>
-                <span className="flex min-w-0 items-center gap-2 text-xs text-muted-foreground">
+                <span className="flex min-w-0 items-center gap-2 text-xs text-slate-600 dark:text-slate-300">
                   {shown.length > 0 ? (
                     <span className="flex shrink-0 -space-x-1.5" aria-hidden>
                       {shown.map((person) => (

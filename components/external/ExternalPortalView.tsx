@@ -70,7 +70,7 @@ export function ExternalPortalView({ token, initialLocale }: { token: string; in
           <div className="min-w-0">
             {portal ? (
               <>
-                <p className="flex items-center gap-1.5 text-sm text-muted-foreground">
+                <p className="flex items-center gap-1.5 text-sm text-slate-600 dark:text-slate-300">
                   <ShieldCheckIcon className="size-4 shrink-0 text-emerald-700" aria-hidden />
                   <span className="break-words" data-testid="external-company">
                     {portal.company.name}
@@ -79,7 +79,7 @@ export function ExternalPortalView({ token, initialLocale }: { token: string; in
                 <h1 className="text-xl font-semibold break-words sm:text-2xl" data-testid="external-project">
                   {portal.project.name}
                 </h1>
-                {portal.project.city ? <p className="text-sm text-muted-foreground">{portal.project.city}</p> : null}
+                {portal.project.city ? <p className="text-sm text-slate-600 dark:text-slate-300">{portal.project.city}</p> : null}
               </>
             ) : (
               <h1 className="text-xl font-semibold">{t('portalTitle')}</h1>
@@ -157,7 +157,7 @@ export function ExternalPortalView({ token, initialLocale }: { token: string; in
           </div>
         )}
 
-        <footer className="space-y-1 pt-2 text-center text-xs text-muted-foreground">
+        <footer className="space-y-1 pt-2 text-center text-xs text-slate-600 dark:text-slate-300">
           {portal ? <p>{t('linkValidUntil', { date: formatDateTime(locale, portal.participant.tokenExpiresAt) })}</p> : null}
           <p>{t('poweredBy')}</p>
         </footer>

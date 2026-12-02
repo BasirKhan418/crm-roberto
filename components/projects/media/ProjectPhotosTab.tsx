@@ -43,10 +43,12 @@ function Tile({ item, index, onOpen }: { item: MediaItem; index: number; onOpen:
         type="button"
         className="group relative block aspect-square w-full overflow-hidden rounded-md bg-muted text-left focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none"
         onClick={() => onOpen(item._id)}
-        aria-label={t('open', { name: title })}
         data-testid={`media-item-${item._id}`}
         data-state={state}
       >
+        {/* The name comes from the content (not aria-label): the visible phase / category badges stay part of it
+            (axe label-content-name-mismatch, M06/T6). */}
+        <span className="sr-only">{t('open', { name: title })}</span>
         {state === 'image' && item.urls.thumb ? (
           // eslint-disable-next-line @next/next/no-img-element -- presigned private thumbnail (302), explicit size, lazy
           <img

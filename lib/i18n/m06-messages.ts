@@ -201,7 +201,7 @@ export const m06Messages = {
         actionNamed: {
           reserve: 'Reserve {name}',
           release: 'Release the reservation of {name}',
-          consume: 'Record the use of {name}',
+          consume: 'Consume {name}',
         },
         actionTitle: {
           reserve: 'Reserve {name}',
@@ -1195,7 +1195,7 @@ export const m06Messages = {
         actionNamed: {
           reserve: 'Réserver {name}',
           release: 'Libérer la réservation de {name}',
-          consume: 'Enregistrer l’utilisation de {name}',
+          consume: 'Consommer {name}',
         },
         actionTitle: {
           reserve: 'Réserver {name}',
