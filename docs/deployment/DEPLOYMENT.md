@@ -132,6 +132,14 @@ Cross-checked against every `process.env.*` read in `app/ lib/ db/ utils/ worker
 ## 5. Targets
 
 ### 5.1 Vercel (preview and production)
+**Production is never deployed automatically.** `vercel.json` sets `git.deploymentEnabled.main = false`. A push or merge to `main` builds nothing on Vercel. Every other branch and pull request still gets a **preview** deployment.
+
+Production is deployed on purpose, by Khaled. Either:
+- run `vercel --prod` from an up-to-date `main` checkout (Vercel CLI logged in to the team); or
+- in the dashboard, open a **Ready** preview deployment of the commit to release (e.g. the merged PR's last preview) → **⋯ → Promote to Production**.
+
+To re-enable automatic production deployments, remove the `git` block from `vercel.json`.
+
 1. Project → Settings → Environment Variables:
    - set §4 for **Preview** and **Production** separately (different VAPID pairs, databases and buckets);
    - Node.js version **22.x**.
