@@ -46,6 +46,8 @@ const MaterialSchema = new mongoose.Schema(
 MaterialSchema.index({ companyId: 1, name: 1 });
 MaterialSchema.index({ companyId: 1, sku: 1 }, { unique: true, partialFilterExpression: { sku: { $type: "string" } }, name: "material_company_sku" });
 MaterialSchema.index({ companyId: 1, isActive: 1, updatedAt: -1 });
+// M06/B3: GET /api/materials sorts { name: 1, _id: 1 } (stable tiebreak served by the index, no SORT stage).
+MaterialSchema.index({ companyId: 1, name: 1, _id: 1 }, { name: "material_list" });
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 const Material: Model<any> = mongoose.models.Material || mongoose.model("Material", MaterialSchema);

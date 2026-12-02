@@ -219,6 +219,41 @@ const CONSTRUCTION_CALLS: Array<["GET" | "POST" | "PUT" | "PATCH" | "DELETE", st
   ["PUT", "/api/reminder-rules"],
   ["GET", `/api/projects/${beta.projects.inProgress}/reminder-rules`],
   ["PUT", `/api/projects/${beta.projects.inProgress}/reminder-rules`],
+  // M06/B3 (agent A)
+  ["GET", "/api/materials"],
+  ["POST", "/api/materials"],
+  ["GET", `/api/materials/${beta.materials.cement}`],
+  ["PATCH", `/api/materials/${beta.materials.cement}`],
+  ["DELETE", `/api/materials/${beta.materials.cement}`],
+  ["GET", `/api/materials/${beta.materials.cement}/movements`],
+  ["POST", `/api/materials/${beta.materials.cement}/adjust`],
+  ["POST", `/api/materials/${beta.materials.cement}/receive`],
+  ["GET", `/api/projects/${beta.projects.inProgress}/material-requirements`],
+  ["POST", `/api/projects/${beta.projects.inProgress}/material-requirements`],
+  ["POST", `/api/projects/${beta.projects.inProgress}/material-requirements/from-work-items`],
+  ["PATCH", `/api/projects/${beta.projects.inProgress}/material-requirements/${beta.requirements.stocked}`],
+  ["DELETE", `/api/projects/${beta.projects.inProgress}/material-requirements/${beta.requirements.stocked}`],
+  ["POST", `/api/projects/${beta.projects.inProgress}/material-requirements/${beta.requirements.stocked}/reserve`],
+  ["POST", `/api/projects/${beta.projects.inProgress}/material-requirements/${beta.requirements.stocked}/release`],
+  ["POST", `/api/projects/${beta.projects.inProgress}/material-requirements/${beta.requirements.stocked}/consume`],
+  ["GET", `/api/projects/${beta.projects.inProgress}/materials/overview`],
+  // end M06/B3
+  // M06/B4 (agent A)
+  ["GET", "/api/purchase-orders"],
+  ["POST", "/api/purchase-orders"],
+  ["POST", "/api/purchase-orders/from-shortages"],
+  ["GET", `/api/purchase-orders/${beta.purchaseOrders.draft}`],
+  ["PATCH", `/api/purchase-orders/${beta.purchaseOrders.draft}`],
+  ["DELETE", `/api/purchase-orders/${beta.purchaseOrders.draft}`],
+  ["POST", `/api/purchase-orders/${beta.purchaseOrders.draft}/submit`],
+  ["POST", `/api/purchase-orders/${beta.purchaseOrders.draft}/approve`],
+  ["POST", `/api/purchase-orders/${beta.purchaseOrders.draft}/reject`],
+  ["POST", `/api/purchase-orders/${beta.purchaseOrders.draft}/cancel`],
+  ["POST", `/api/purchase-orders/${beta.purchaseOrders.draft}/send`],
+  ["GET", `/api/purchase-orders/${beta.purchaseOrders.draft}/pdf`],
+  ["POST", `/api/purchase-orders/${beta.purchaseOrders.draft}/receipts`],
+  ["POST", `/api/purchase-orders/${beta.purchaseOrders.draft}/close-short`],
+  // end M06/B4
 ];
 
 test.describe("construction feature off (Beta)", () => {

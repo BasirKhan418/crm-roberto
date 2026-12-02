@@ -7,7 +7,9 @@
  *   (`revenueEstimated: true`).
  * - labour: TimeEntry hours × costRateSnapshot (per entry, lib/profitability/compute.ts). No rate → hoursWithoutRate.
  * - expenses: Expense.projectId is a String (M03 §9) → matched on the project id strings, amountExclVatCents / 100.
- * - materials / purchases: 0 until M06.
+ * - materials (M06-D11): Σ per stock consumption of roundMoney(quantity × unitCostExclTax), the material's purchase price
+ *   stored on the movement when it was consumed; summed in the query like labour (each movement rounded once).
+ *   purchases stay 0: purchase-order receipts feed the stock, counting them too would count the same material twice.
  * Dates: invoices/quotes by `date`, expenses by `expenseDate` (Europe/Luxembourg days), time entries by their
  * calendar `date` (00:00 UTC). Months are "YYYY-MM" in Europe/Luxembourg (UTC for time entries' calendar days).
  */
@@ -19,11 +21,13 @@ import Expense from "@/db/models/Expense";
 import Invoice from "@/db/models/Invoice";
 import Project from "@/db/models/Project";
 import Quote from "@/db/models/Quote";
+import StockMovement from "@/db/models/StockMovement";
 import TimeEntry from "@/db/models/TimeEntry";
 import User from "@/db/models/User";
 import { recordAuditLog } from "@/db/repository/audit";
 import { projectVisibilityFilter, type ProjectAccess } from "@/db/repository/project";
 import { createI18nKey } from "@/lib/i18n/messages";
+import { materialCostCentsExpression } from "@/lib/materials/overview";
 import { computeProjectProfitability, type LabourLine, type ProfitabilityResult } from "@/lib/profitability/compute";
 import { roundQty } from "@/lib/money";
 import { BUSINESS_TIME_ZONE, zonedMidnight } from "@/lib/tasks/dates";
@@ -97,7 +101,7 @@ export const labourCostCentsExpression = {
 type ProjectInfo = { _id: ObjectIdT; number: string; name: string; clientId: ObjectIdT; budget?: { amountExclTax?: number | null } | null };
 
 /** One bucket of raw amounts (per project, and per month when the report groups by month; else month is ""). */
-type Bucket = { projectId: string; month: string; revenue: number; estimated: boolean; expenses: number; labour: LabourLine[] };
+type Bucket = { projectId: string; month: string; revenue: number; estimated: boolean; expenses: number; labour: LabourLine[]; materials: number };
 
 async function collectBuckets(params: {
   companyId: ObjectIdT;
@@ -118,7 +122,7 @@ async function collectBuckets(params: {
   const invoicedSet = new Set(invoiced.map(String));
   const estimatedIds = projectIds.filter((id) => !invoicedSet.has(String(id)));
 
-  const [invoices, quotes, expenses, labour] = await Promise.all([
+  const [invoices, quotes, expenses, labour, materials] = await Promise.all([
     Invoice.aggregate<{ _id: { p: ObjectIdT; m?: string }; total: number }>([
       { $match: { companyId, projectId: { $in: projectIds }, ...REVENUE_INVOICE_FILTER, ...(businessDates ? { date: businessDates } : {}) } },
       { $group: { _id: { p: "$projectId", ...month("$date", BUSINESS_TIME_ZONE) }, total: { $sum: "$totalExcludingTax" } } },
@@ -144,6 +148,11 @@ async function collectBuckets(params: {
         },
       },
     ]),
+    // M06-D11: material consumptions, each movement's cost rounded once in the query (index {companyId, projectId, type}).
+    StockMovement.aggregate<{ _id: { p: ObjectIdT; m?: string }; cents: number }>([
+      { $match: { companyId, projectId: { $in: projectIds }, type: "consumption", ...(businessDates ? { occurredAt: businessDates } : {}) } },
+      { $group: { _id: { p: "$projectId", ...month("$occurredAt", BUSINESS_TIME_ZONE) }, cents: { $sum: materialCostCentsExpression } } },
+    ]),
   ]);
 
   const buckets = new Map<string, Bucket>();
@@ -152,7 +161,7 @@ async function collectBuckets(params: {
     const key = `${String(projectId)}|${month}`;
     let value = buckets.get(key);
     if (!value) {
-      value = { projectId: String(projectId), month, revenue: 0, estimated: false, expenses: 0, labour: [] };
+      value = { projectId: String(projectId), month, revenue: 0, estimated: false, expenses: 0, labour: [], materials: 0 };
       buckets.set(key, value);
     }
     return value;
@@ -164,6 +173,7 @@ async function collectBuckets(params: {
     target.estimated = true;
   }
   for (const row of expenses) bucket(row._id.p, row._id.m).expenses += (Number(row.cents) || 0) / 100;
+  for (const row of materials) bucket(row._id.p, row._id.m).materials += (Number(row.cents) || 0) / 100;
   for (const row of labour) {
     // `rate` only says whether the hours are costed (LabourLine: null = no rate); the cost is the pre-rounded sum.
     bucket(row._id.p, row._id.m).labour.push(
@@ -183,7 +193,7 @@ function combine(buckets: Bucket[], budgetExclTax: number | null = null): Profit
     revenueEstimated: buckets.some((item) => item.estimated && item.revenue !== 0),
     labour: buckets.flatMap((item) => item.labour),
     expensesExclTax: buckets.reduce((sum, item) => sum + item.expenses, 0),
-    materialsExclTax: 0,
+    materialsExclTax: buckets.reduce((sum, item) => sum + item.materials, 0),
     purchasesExclTax: 0,
     budgetExclTax,
   });

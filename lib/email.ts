@@ -441,6 +441,63 @@ export async function sendQuoteEmail({
   });
 }
 
+/**
+ * M06/B4: sends a purchase order to the supplier (one email, every recipient in "to") with the PDF attached. Texts come
+ * from purchaseOrders.email.* in the company's language (its owner's locale, M05-D13); an optional message from the
+ * sender replaces the default body.
+ */
+export async function sendPurchaseOrder({
+  to,
+  supplierName,
+  companyName,
+  purchaseOrderNumber,
+  orderDate,
+  expectedDeliveryDate = null,
+  deliveryAddress = null,
+  messageBody = null,
+  locale = 'fr',
+  pdfBuffer,
+}: {
+  to: string[];
+  supplierName: string;
+  companyName: string;
+  purchaseOrderNumber: string;
+  orderDate: Date | string;
+  expectedDeliveryDate?: Date | string | null;
+  deliveryAddress?: string | null;
+  messageBody?: string | null;
+  locale?: TranslationLocale;
+  pdfBuffer: Buffer;
+}) {
+  const formatDay = (value: Date | string) =>
+    new Intl.DateTimeFormat(locale === 'fr' ? 'fr-FR' : 'en-GB', { timeZone: 'Europe/Luxembourg', day: '2-digit', month: '2-digit', year: 'numeric' }).format(new Date(value));
+  const subject = translate(locale, 'purchaseOrders.email.subject', { number: purchaseOrderNumber, company: companyName || 'ROBY' });
+  const body = messageBody?.trim() ? messageBody.trim() : translate(locale, 'purchaseOrders.email.body', { number: purchaseOrderNumber });
+  const details = [{ label: translate(locale, 'purchaseOrders.email.dateLabel'), value: formatDay(orderDate) }];
+  if (expectedDeliveryDate) details.push({ label: translate(locale, 'purchaseOrders.email.expectedLabel'), value: formatDay(expectedDeliveryDate) });
+  if (deliveryAddress) details.push({ label: translate(locale, 'purchaseOrders.email.deliveryAddressLabel'), value: deliveryAddress });
+  const html = buildDocumentEmailTemplate({
+    subject,
+    companyName,
+    clientName: supplierName,
+    documentLabel: translate(locale, 'purchaseOrders.email.documentLabel'),
+    documentNumber: purchaseOrderNumber,
+    details,
+    messageBody: body,
+    locale,
+  });
+  const text = [body, '', ...details.map((detail) => `${detail.label}: ${detail.value}`)].join('\n');
+  return sendDocumentEmail({
+    to: to.join(', '),
+    subject,
+    html,
+    text,
+    companyName,
+    attachmentFilename: `${purchaseOrderNumber}.pdf`,
+    pdfBuffer,
+  });
+}
+
 export async function sendInvoice({
   to,
   clientName,

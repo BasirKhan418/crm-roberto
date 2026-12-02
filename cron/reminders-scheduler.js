@@ -15,10 +15,11 @@ const BASE_URL =
 const ENDPOINT = `${BASE_URL.replace(/\/$/, '')}/api/cron/reminders`;
 
 // Jobs this scheduler runs (comma list): reminders (daily invoice reminders 07:00 + 19:00 UTC), calendar (every 15
-// min), construction (every 5 min). Default: all. On Vercel Hobby, vercel.json only runs the daily invoice reminders,
-// so an external scheduler sets CRON_SCHEDULER_JOBS=calendar,construction (docs/deployment/DEPLOYMENT.md).
+// min), construction (every 5 min), delivery-risks (every 2 hours, M06). Default: all. On Vercel Hobby, vercel.json only
+// runs the daily invoice reminders, so an external scheduler sets
+// CRON_SCHEDULER_JOBS=calendar,construction,delivery-risks (docs/deployment/DEPLOYMENT.md).
 const JOBS = new Set(
-  (process.env.CRON_SCHEDULER_JOBS || 'reminders,calendar,construction')
+  (process.env.CRON_SCHEDULER_JOBS || 'reminders,calendar,construction,delivery-risks')
     .split(',')
     .map((job) => job.trim())
     .filter(Boolean)
@@ -167,6 +168,42 @@ if (JOBS.has('construction')) {
   );
 }
 
+// M06/B4: purchase-order delivery risks (overdue, needed before the expected date, short delivery), every 2 hours at
+// minute 10 (M06-D2: never in vercel.json, Vercel Hobby refuses sub-daily crons; see DEPLOYMENT.md §3).
+const DELIVERY_RISKS_ENDPOINT = `${BASE_URL.replace(/\/$/, '')}/api/cron/delivery-risks`;
+
+async function triggerDeliveryRisksCron() {
+  const startedAt = new Date().toISOString();
+  try {
+    const response = await fetch(DELIVERY_RISKS_ENDPOINT, {
+      method: 'GET',
+      headers: {
+        Authorization: `Bearer ${CRON_SECRET}`,
+        'x-cron-secret': CRON_SECRET,
+        'user-agent': 'ec2-cron-delivery-risks/1.0',
+      },
+    });
+    const text = await response.text();
+    if (!response.ok) {
+      console.error('[cron-delivery-risks] Request failed', { startedAt, status: response.status, payload: text.slice(0, 500) });
+      return;
+    }
+    console.info('[cron-delivery-risks] Request succeeded', { startedAt, status: response.status });
+  } catch (error) {
+    console.error('[cron-delivery-risks] Network/Runtime failure', { startedAt, error: error instanceof Error ? error.message : String(error) });
+  }
+}
+
+if (JOBS.has('delivery-risks')) {
+  cron.schedule(
+    '10 */2 * * *',
+    () => {
+      void triggerDeliveryRisksCron();
+    },
+    { timezone: 'UTC' }
+  );
+}
+
 console.info('[cron-reminders] Scheduler started', {
   jobs: [...JOBS],
   endpoint: ENDPOINT,
@@ -175,5 +212,7 @@ console.info('[cron-reminders] Scheduler started', {
   calendarSchedule: '*/15 * * * *',
   constructionEndpoint: CONSTRUCTION_ENDPOINT,
   constructionSchedule: '*/5 * * * *',
+  deliveryRisksEndpoint: DELIVERY_RISKS_ENDPOINT,
+  deliveryRisksSchedule: '10 */2 * * *',
   timezone: 'UTC',
 });
