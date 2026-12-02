@@ -125,8 +125,9 @@ export function allKeys(value: unknown, out: string[] = []): string[] {
 }
 
 /** Winning-plan stages of a find (no hint), to assert an index serves the sort (no SORT stage). */
-export async function planStages(model: mongoose.Model<unknown>, filter: Record<string, unknown>, sort: Record<string, 1 | -1>, limit = 31): Promise<{ stages: string[]; indexes: string[] }> {
-  const explained = (await model.find(filter).sort(sort).limit(limit).explain("executionStats")) as unknown;
+export async function planStages(model: mongoose.Model<unknown>, filter: Record<string, unknown>, sort: Record<string, 1 | -1>, limit = 31, hint?: string): Promise<{ stages: string[]; indexes: string[] }> {
+  const query = model.find(filter).sort(sort).limit(limit);
+  const explained = (await (hint ? query.hint(hint) : query).explain("executionStats")) as unknown;
   const root = (Array.isArray(explained) ? explained[0] : explained) as Record<string, unknown>;
   const stages: string[] = [];
   const indexes: string[] = [];

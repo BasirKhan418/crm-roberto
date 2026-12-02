@@ -255,7 +255,7 @@ describe("GET /api/projects/[id]/timeline", () => {
     const cursor = { at: new Date(Date.UTC(2026, 9, 1, 20)), id: new mongoose.Types.ObjectId() };
     for (const current of [null, cursor]) {
       const queries = timelineQueries(W.A.companyId, oid(W.project), current, [thread._id]);
-      const checks: Array<[mongoose.Model<unknown>, { filter: Record<string, unknown>; sort: Record<string, 1 | -1> }, string]> = [
+      const checks: Array<[mongoose.Model<unknown>, { filter: Record<string, unknown>; sort: Record<string, 1 | -1>; hint?: string }, string]> = [
         [ProjectMedia, queries.media, "project_media_captured"],
         [ProjectMessage, queries.message, "project_message_timeline"],
         [StockMovement, queries.stock, "stock_movement_project_timeline"],
@@ -263,7 +263,8 @@ describe("GET /api/projects/[id]/timeline", () => {
       ];
       for (const [model, query, index] of checks) {
         await expectIndexUsed(model, query.filter, { ...query.sort }, 31);
-        const plan = await planStages(model, query.filter, { ...query.sort }, 31);
+        // The message query pins its index with a hint (two ProjectMessage indexes can serve it after B6); explain the real query.
+        const plan = await planStages(model, query.filter, { ...query.sort }, 31, query.hint);
         expect(plan.stages, `${model.modelName} ${current ? "cursor" : "first"}`).not.toContain("SORT");
         expect(plan.indexes, `${model.modelName}`).toContain(index);
       }

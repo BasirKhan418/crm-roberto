@@ -142,6 +142,9 @@ export function timelineQueries(companyId: ObjectIdT, projectId: ObjectIdT, curs
     message: {
       filter: { companyId, projectId, threadId: { $in: threadIds }, deletedAt: null, ...afterCursor("createdAt", cursor) },
       sort: { createdAt: -1, _id: -1 } as const,
+      // M06 Wave 1 integration: ProjectMessage also has the thread-page index {companyId, threadId, createdAt:-1, _id:-1}
+      // (B6); the planner may pick either one. Pin the project-timeline index so the plan is deterministic.
+      hint: "project_message_timeline",
     },
     stock: {
       filter: { companyId, projectId, type: { $in: [...TIMELINE_STOCK_TYPES] }, ...afterCursor("occurredAt", cursor) },
@@ -217,7 +220,7 @@ async function messageEntries(companyId: ObjectIdT, projectId: ObjectIdT, cursor
   if (threads.length === 0) return [];
   const byId = new Map(threads.map((thread) => [String(thread._id), thread]));
   const query = timelineQueries(companyId, projectId, cursor, threads.map((thread) => thread._id)).message;
-  const rows = await ProjectMessage.find(query.filter).sort(query.sort).limit(take).select("_id threadId author kind body attachments.mimeType mediaIds createdAt").lean<MessageRow[]>();
+  const rows = await ProjectMessage.find(query.filter).sort(query.sort).hint(query.hint).limit(take).select("_id threadId author kind body attachments.mimeType mediaIds createdAt").lean<MessageRow[]>();
   return rows.map((row) => {
     const thread = byId.get(String(row.threadId));
     const isUser = row.author?.type === "user" && row.author.userId;
