@@ -164,9 +164,27 @@ describe("create + versions (append-only)", () => {
   it("two concurrent appends: exactly one wins, the other gets 409", async () => {
     const created = (await json(await createDoc({ storageKey: await upload(A, "r.pdf", pdf("r1")), name: "Race" }))).item as { _id: string };
     const keys = await Promise.all([upload(A, "r.pdf", pdf("r2a")), upload(A, "r.pdf", pdf("r2b"))]);
-    const statuses = (
-      await Promise.all(keys.map((storageKey) => versionRoute(request(`http://localhost/api/documents/${created._id}/versions`, "POST", { storageKey }), params(created._id))))
-    ).map((response) => response.status);
+    // Make the race deterministic (user-approved edit, M05 Phase E): both appends must have read the document before
+    // either writes (a barrier on the optimistic write). Without it, CI sometimes ran the two requests one after the
+    // other and both legitimately succeeded (versions 2 and 3), failing main (run 46915478810). Assertions unchanged.
+    const original = DocumentModel.findOneAndUpdate.bind(DocumentModel);
+    let arrived = 0;
+    let release!: () => void;
+    const bothRead = new Promise<void>((resolve) => (release = resolve));
+    const barrier = vi.spyOn(DocumentModel, "findOneAndUpdate").mockImplementation(((...args: Parameters<typeof original>) => {
+      arrived += 1;
+      if (arrived === 2) release();
+      return { lean: () => bothRead.then(() => original(...args).lean()) };
+    }) as never);
+    let statuses: number[];
+    try {
+      statuses = (
+        await Promise.all(keys.map((storageKey) => versionRoute(request(`http://localhost/api/documents/${created._id}/versions`, "POST", { storageKey }), params(created._id))))
+      ).map((response) => response.status);
+    } finally {
+      barrier.mockRestore();
+    }
+    expect(arrived).toBe(2);
     expect(statuses.sort()).toEqual([201, 409]);
     const raw = await DocumentModel.findOne({ _id: created._id }).lean<{ versions: unknown[]; currentVersion: number }>();
     expect(raw?.versions).toHaveLength(2);

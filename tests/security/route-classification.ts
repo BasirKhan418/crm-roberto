@@ -35,6 +35,8 @@ export const ROUTE_CLASSIFICATION: Record<string, RouteClass> = {
   "/api/__test__/push-outbox": "test-only",
 
   // ── public: CRM auth (app/api/(auth)) ──────────────────────────────────
+  // M05/deploy: liveness + MongoDB ping for load balancers / Docker / PM2 (no data).
+  "/api/health": "public",
   "/api/login": "public",
   "/api/signup": "public",
   "/api/forgot": "public",

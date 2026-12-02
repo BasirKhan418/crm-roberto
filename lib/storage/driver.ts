@@ -120,12 +120,14 @@ export function buildPublicObjectUrl(key: string): string {
 export const LOCAL_STORAGE_ROUTE_PREFIX = "/api/__test__/storage";
 
 export function getLocalStorageRoot(): string {
-  return process.env.LOCAL_STORAGE_DIR || path.join(process.cwd(), ".local-storage");
+  // turbopackIgnore: a runtime data folder, never part of the build output (otherwise Turbopack traces every stored
+  // file into the server bundle: "file pattern matches 11,727 files").
+  return process.env.LOCAL_STORAGE_DIR || path.join(/* turbopackIgnore: true */ process.cwd(), ".local-storage");
 }
 
 function localPathFor(key: string): string {
-  const root = path.resolve(getLocalStorageRoot());
-  const target = path.resolve(root, assertSafeKey(key));
+  const root = path.resolve(/* turbopackIgnore: true */ getLocalStorageRoot());
+  const target = path.resolve(/* turbopackIgnore: true */ root, assertSafeKey(key));
   if (!target.startsWith(root + path.sep)) {
     throw new Error("Invalid storage key");
   }
@@ -173,16 +175,16 @@ export function createLocalStorageDriver(): StorageDriver {
     name: "local",
     async putObject({ key, body }) {
       const target = localPathFor(key);
-      await fs.mkdir(path.dirname(target), { recursive: true });
-      await fs.writeFile(target, typeof body === "string" ? body : Buffer.from(body));
+      await fs.mkdir(/* turbopackIgnore: true */ path.dirname(target), { recursive: true });
+      await fs.writeFile(/* turbopackIgnore: true */ target, typeof body === "string" ? body : Buffer.from(body));
     },
     async getObjectStream(key) {
       const target = localPathFor(key);
-      await fs.access(target);
-      return createReadStream(target);
+      await fs.access(/* turbopackIgnore: true */ target);
+      return createReadStream(/* turbopackIgnore: true */ target);
     },
     async deleteObject(key) {
-      await fs.rm(localPathFor(key), { force: true });
+      await fs.rm(/* turbopackIgnore: true */ localPathFor(key), { force: true });
     },
     async presignPut({ key, expiresIn = DEFAULT_PRESIGN_EXPIRES_SECONDS }) {
       return buildLocalUrl("PUT", key, expiresIn);

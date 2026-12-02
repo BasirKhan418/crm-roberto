@@ -7,7 +7,8 @@ import { PWA_THEME_COLOR } from "@/lib/pwa/constants";
 import "driver.js/dist/driver.css";
 import "./globals.css";
 
-const siteUrl = process.env.NEXT_PUBLIC_SITE_URL ?? "http://localhost:3000";
+// `||`, not `??`: an empty NEXT_PUBLIC_SITE_URL (Docker build arg default, empty dashboard value) made new URL("") fail the build.
+const siteUrl = process.env.NEXT_PUBLIC_SITE_URL?.trim() || "http://localhost:3000";
 const siteName = "Roby";
 const defaultTitle = "Roby | Executive CRM Platform";
 const defaultDescription =

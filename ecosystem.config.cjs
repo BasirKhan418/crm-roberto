@@ -1,0 +1,42 @@
+/**
+ * PM2 process file (EC2 or any Node ≥ 22 host). See docs/deployment/DEPLOYMENT.md §4.
+ *   npm ci && npm run build && pm2 start ecosystem.config.cjs && pm2 save
+ * Every process reads .env.local (Next.js, the workers and the scheduler all load it) or the host environment;
+ * never commit it.
+ * The scheduler calls the app over HTTP (CRON_TARGET_URL) with CRON_SECRET; CRON_SCHEDULER_JOBS selects its jobs.
+ */
+const env = { NODE_ENV: "production" };
+
+module.exports = {
+  apps: [
+    {
+      name: "roby-web",
+      script: "node_modules/.bin/next",
+      // keepAliveTimeout above the load balancer's idle timeout (60 s on AWS ALB), M05-D37.
+      args: "start --port 3000 --keepAliveTimeout 65000",
+      env,
+      max_memory_restart: "1500M",
+    },
+    {
+      name: "roby-worker-tenders",
+      script: "npm",
+      args: "run worker:tenders",
+      env,
+      max_memory_restart: "1500M",
+    },
+    {
+      name: "roby-worker-expenses-ocr",
+      script: "npm",
+      args: "run worker:expenses-ocr",
+      env,
+      max_memory_restart: "1500M",
+    },
+    {
+      name: "roby-scheduler",
+      script: "cron/reminders-scheduler.js",
+      interpreter: "node",
+      env,
+      max_memory_restart: "200M",
+    },
+  ],
+};

@@ -14,6 +14,16 @@ const BASE_URL =
 
 const ENDPOINT = `${BASE_URL.replace(/\/$/, '')}/api/cron/reminders`;
 
+// Jobs this scheduler runs (comma list): reminders (daily invoice reminders 07:00 + 19:00 UTC), calendar (every 15
+// min), construction (every 5 min). Default: all. On Vercel Hobby, vercel.json only runs the daily invoice reminders,
+// so an external scheduler sets CRON_SCHEDULER_JOBS=calendar,construction (docs/deployment/DEPLOYMENT.md).
+const JOBS = new Set(
+  (process.env.CRON_SCHEDULER_JOBS || 'reminders,calendar,construction')
+    .split(',')
+    .map((job) => job.trim())
+    .filter(Boolean)
+);
+
 if (!CRON_SECRET) {
   console.error('[cron-reminders] Missing CRON_SECRET. Aborting scheduler startup.');
   process.exit(1);
@@ -66,24 +76,27 @@ async function triggerReminderCron(sourceLabel) {
   }
 }
 
-// Match Vercel schedule: 07:00 UTC and 19:00 UTC.
-cron.schedule(
-  '0 7 * * *',
-  () => {
-    void triggerReminderCron('daily-07-utc');
-  },
-  { timezone: 'UTC' }
-);
+// Same schedule as vercel.json: 07:00 UTC and 19:00 UTC.
+if (JOBS.has('reminders')) {
+  cron.schedule(
+    '0 7 * * *',
+    () => {
+      void triggerReminderCron('daily-07-utc');
+    },
+    { timezone: 'UTC' }
+  );
 
-cron.schedule(
-  '0 19 * * *',
-  () => {
-    void triggerReminderCron('daily-19-utc');
-  },
-  { timezone: 'UTC' }
-);
+  cron.schedule(
+    '0 19 * * *',
+    () => {
+      void triggerReminderCron('daily-19-utc');
+    },
+    { timezone: 'UTC' }
+  );
+}
 
-// M03/B3: calendar appointment reminders + task due soon / overdue, every 15 minutes (same as vercel.json).
+// M03/B3: calendar appointment reminders + task due soon / overdue, every 15 minutes (not in vercel.json: Vercel Hobby
+// only allows daily crons; on Vercel Pro it can be added there instead, see DEPLOYMENT.md).
 const CALENDAR_ENDPOINT = `${BASE_URL.replace(/\/$/, '')}/api/cron/calendar-reminders`;
 
 async function triggerCalendarCron() {
@@ -108,16 +121,18 @@ async function triggerCalendarCron() {
   }
 }
 
-cron.schedule(
-  '*/15 * * * *',
-  () => {
-    void triggerCalendarCron();
-  },
-  { timezone: 'UTC' }
-);
+if (JOBS.has('calendar')) {
+  cron.schedule(
+    '*/15 * * * *',
+    () => {
+      void triggerCalendarCron();
+    },
+    { timezone: 'UTC' }
+  );
+}
 
-// M05/B5: site reminders (push, email, optional SMS) every 5 minutes (same as vercel.json, which needs a Vercel plan
-// that allows 5-minute crons; this EC2/PM2 scheduler is the fallback).
+// M05/B5: site reminders (push, email, optional SMS) every 5 minutes (not in vercel.json: Vercel Hobby only allows daily
+// crons; on Vercel Pro it can be added there instead, see DEPLOYMENT.md).
 const CONSTRUCTION_ENDPOINT = `${BASE_URL.replace(/\/$/, '')}/api/cron/construction-reminders`;
 
 async function triggerConstructionCron() {
@@ -142,15 +157,18 @@ async function triggerConstructionCron() {
   }
 }
 
-cron.schedule(
-  '*/5 * * * *',
-  () => {
-    void triggerConstructionCron();
-  },
-  { timezone: 'UTC' }
-);
+if (JOBS.has('construction')) {
+  cron.schedule(
+    '*/5 * * * *',
+    () => {
+      void triggerConstructionCron();
+    },
+    { timezone: 'UTC' }
+  );
+}
 
 console.info('[cron-reminders] Scheduler started', {
+  jobs: [...JOBS],
   endpoint: ENDPOINT,
   schedule: ['0 7 * * *', '0 19 * * *'],
   calendarEndpoint: CALENDAR_ENDPOINT,

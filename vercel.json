@@ -1,4 +1,9 @@
 {
+  "git": {
+    "deploymentEnabled": {
+      "main": false
+    }
+  },
   "crons": [
     {
       "path": "/api/cron/reminders",
@@ -7,14 +12,6 @@
     {
       "path": "/api/cron/reminders",
       "schedule": "0 19 * * *"
-    },
-    {
-      "path": "/api/cron/calendar-reminders",
-      "schedule": "*/15 * * * *"
-    },
-    {
-      "path": "/api/cron/construction-reminders",
-      "schedule": "*/5 * * * *"
     }
   ]
 }
