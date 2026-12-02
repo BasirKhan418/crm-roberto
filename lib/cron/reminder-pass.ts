@@ -265,6 +265,17 @@ async function checkConsecutiveFailuresAndPause(invoice: InvoiceReminderCandidat
   });
 }
 
+/** Same initial state as the manual reminder routes (app/api/invoices/[id]/reminders/*). */
+const INITIAL_REMINDER_STATE = {
+  level: 0,
+  lastSentAt: null,
+  nextScheduledAt: null,
+  isPaused: false,
+  lateFeeAmount: 0,
+  formalNoticeSentAt: null,
+  formalNoticeDeadline: null,
+};
+
 export async function runReminderPass(): Promise<ReminderPassTotals> {
   await ConnectDb();
 
@@ -399,6 +410,16 @@ export async function runReminderPass(): Promise<ReminderPassTotals> {
       if (!lockAcquired) {
         totals.skipped += 1;
         continue;
+      }
+
+      // M05-D41: invoices are created with reminderState null (schema default); MongoDB refuses $set on
+      // "reminderState.<field>" inside a null value, so the first automatic reminder of every such invoice failed.
+      // Initialise it like the manual reminder routes do (pause/resume/skip/send) before any update below.
+      if (!invoice.reminderState) {
+        await Invoice.updateOne(
+          { _id: invoice._id, userId: invoice.userId, $or: [{ reminderState: null }, { reminderState: { $exists: false } }] },
+          { $set: { reminderState: INITIAL_REMINDER_STATE } }
+        );
       }
 
       try {
