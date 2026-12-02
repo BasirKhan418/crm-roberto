@@ -173,6 +173,14 @@ Additive fields on existing models (declared by the milestones that need them): 
 - Indexes: Invoice `{companyId,status,dueDate}`, Expense `{companyId,paymentStatus,dueDate}`, Interaction `{companyId,followUpDate}`, Quote `{companyId,status,date}`, Document `{companyId,updatedAt}` + `{companyId,"versions.storageKey"}`.
 - Env var `ICS_RATE_LIMIT_PER_HOUR` (default 60; lifted only on the perf server).
 
+**Built in M04** (tag `m04-done`, details in `handoffs/HANDOFF-M04.md` + parts 1–5):
+- `TenderDocument` (§4.1 of M04 + `rows[].hidden`, `rowsOriginal` immutable snapshot, `extraction.progress`, `extraction.removedHeaders`, M04-D4). Tender row prices are **integer cents** (D20). List indexes end with `_id: -1` (`{companyId, createdAt:-1, _id:-1}`, `+status`, `+clientId`, D37) because the list sorts `{createdAt:-1, _id:-1}`.
+- `WorkItem`: kinds `item|section|note`, statuses `not_started|in_progress|done|removed`; money **integer cents** (D27): `unitPriceExcludingTax` = the quote line's NET unit price, `contractAmountExcludingTax` = the line total, so `Math.round(contractQuantity × unitPriceExcludingTax) = contractAmountExcludingTax`. `completedQuantity` / `completedPercent` exist (default 0) for M07. Indexes `{companyId, projectId, order}` + unique partial `work_item_company_quote_line`. Financial keys: `WORK_ITEM_FINANCIAL_KEYS` (`lib/work-items/constants.ts`); the entity `workItem` exists in `lib/financials/strip.ts`.
+- Quote/Invoice lines: `kind` (missing = `"item"`), `number`, `level`, `unit`, `sourceRowId`; quantity min 0 (items > 0 by validator); `Quote.tenderDocumentId`. Project budget stays in **euros** (= quote total / 100).
+- `Company.featureFlags.construction` (default false, explicitly ON needed for `/tenders`) and `aiTenderImport` (null = follows construction). Storage area `tenders`. Document category `tender_original` is **server-only** (`USER_DOCUMENT_CATEGORIES` for uploads, D22); it references the tender's stored object, no copy (D3).
+- `createProject({…, session?, extras?})` + `announceCreatedProject`; `createQuote(…, links?)` (5th param `{tenderDocumentId, projectId}`, server-side only).
+- Env vars `TENDER_EXTRACTION_MODE` (queue | inline; tests inline), `TENDER_AI_MODEL`. Worker `npm run worker:tenders`. Packages `mammoth@1.13.0`, `pdfjs-dist@5.6.205` (worker vendored in `public/vendor/pdf.worker.min.mjs`, D31).
+
 ### 5.2 API route prefixes
 
 `/api/custom-fields`, `/api/settings/company-defaults`, `/api/settings/numbering`, `/api/workflows`,
@@ -192,7 +200,7 @@ Additional routes defined by milestones: M02 (built) `/api/{clients,suppliers,ca
 - `/api/documents/upload-url`, `/api/documents/[id]/versions[/versionId/download]`;
 - `/api/share-links/[id]` (DELETE = revoke), `/api/share-links/[id]/email`, `/api/share/[token]/download` (public-token);
 - `/api/time-entries/[id]`;
-- `GET /api/sidebar` (company-self). M05 `/api/me/*`; M06 purchase-order close-short action under `/api/purchase-orders/[id]/…`; M07 `/api/public/amendment/[token]` (public-token); M09 `/api/settings/modules`, `/api/settings/templates/*`, `/api/public/templates` (public, rate limited); M10 `/api/admin/companies/[id]/export`; M11 `/api/admin/billing/*`, `/api/public/signup/*` (public, rate limited).
+- `GET /api/sidebar` (company-self). M04 as built (all `company`, feature `construction`): `POST /api/tenders/upload-presign`, `GET|POST /api/tenders` (POST = 202 enqueue), `GET|DELETE /api/tenders/[id]`, `/api/tenders/[id]/{status,original,retry,rows (PATCH, baseUpdatedAt → 409),reset-row,validate}`, `POST /api/quotes/[id]/create-project` (201 new / 200 alreadyExisted), `GET /api/projects/[id]/work-items`, `PATCH /api/work-items/[id]`. M05 `/api/me/*`; M06 purchase-order close-short action under `/api/purchase-orders/[id]/…`; M07 `/api/public/amendment/[token]` (public-token); M09 `/api/settings/modules`, `/api/settings/templates/*`, `/api/public/templates` (public, rate limited); M10 `/api/admin/companies/[id]/export`; M11 `/api/admin/billing/*`, `/api/public/signup/*` (public, rate limited).
 Cron routes (all `cron` class, protected by `CRON_SECRET`, Redis-locked): `/api/cron/calendar-reminders` (M03), `/api/cron/construction-reminders` (M05), `/api/cron/delivery-risks`, `/api/cron/invoice-schedule` (M06/M07), `/api/cron/licences` (M09), `/api/cron/billing-grace` (M11).
 
 ### 5.3 Pages
@@ -210,6 +218,22 @@ Cron routes (all `cron` class, protected by `CRON_SECRET`, Redis-locked): `/api/
   - `lib/pdf/render-{quote,invoice}.ts`;
   - `lib/time-entries/week.ts`, `lib/profitability/report-view.ts`, `lib/documents/constants.ts` `guessDocumentMimeType`;
   - `lib/financials/{strip,access,catalogue}.ts` (`stripFinancials`, `canViewProjectFinancials`, `withoutHiddenCatalogueCost`).
+
+**Reusable M04 building blocks:**
+- **Lib:** `lib/quote-calculations.ts` (`normalizeQuoteLineKind`, `computeSectionSubtotals`, `buildStructuredRenderRows`, `isStructuredLineList`, `formatLineQuantity`), `lib/pdf/StructuredLineRows.tsx`, `lib/quotes/structured-editor.ts`, `lib/tenders/review-editor.ts` (`parseQuantityInput`, `parseEuroInputToCents`, `formatCentsInput`: FR comma or EN dot), `lib/work-items/from-quote.ts`, `lib/projects/serialize-work-item.ts` (`serializeWorkItem(s)`: whitelist, money keys absent without financials).
+- **UI:** `components/quotes/{StructuredLinesTable,CreateProjectPanel,CatalogueMatchDialog}`, `components/projects/{work-items-tab (WorkItemsTab),SubmittedQuoteEntry}`, `components/tenders/*`, `hooks/{useWorkItems,useTenders,useTender}.ts`.
+- `components/business/ResponsivePanel` now gives focus back to its opener on close (panels opened from state, not a `DialogTrigger`).
+- The `destructive` Button/Badge variant uses `text-red-700` in light mode (WCAG AA, M04-D39).
+- Perf: `tests/perf/run-latency.ts` supports `cycle`, `uploads` (one fresh upload per request), `maxGzipBytes` and browser `pages` (`tests/perf/web-vitals.ts`: LCP, rows-visible time, CLS, long tasks while scrolling, D40).
+
+**M04 decisions that bind later milestones (D29–D40, full list in `handoffs/HANDOFF-M04.md` §5):** Tenders sidebar entry gated client-side by `canAccessCrmPath`, not in `/api/sidebar` (D29); the review editor never deletes a source row (D30); legacy quotes keep the exact M00 editor/PDF (D32); catalogue prices matched by name only (D33); `quote-create-project` `data-state` create|open (D34); Submitted quote = link entry for quotes:view only (D23, D35); 4 unreachable guards kept in `lib/quote-calculations.ts` (D36); tender list index pattern (D37); the review page waits for the reloaded detail (D38); destructive colour (D39); perf vitals (D40).
+
+**Traps learned in M04:**
+- New i18n strings go in NEW top-level namespaces only (the messages merge is shallow, M04-D2).
+- E2E: the tender review list is virtualised on phones (assert counters, not DOM row counts); the quote editor's "Save changes" navigates to `/quotes`; price inputs need `fill()` or Tab (a click leaves the caret inside "0.00"); WebKit aborts an in-flight `/api/me` on navigation (wait for the page to load first); wait for Radix menus to close before opening another.
+- Tender extraction leaves prices empty: specs that need a priced quote PATCH `/api/quotes/[id]` (see `priceQuote` in `tests/e2e/m04/quote-to-project.spec.ts`). Never call create-project on Alpha's seeded accepted quote (D28); create projects as draft and delete them.
+- The local test storage driver never sets `Content-Disposition`: assert download dispositions in integration tests.
+- Perf browser code run through tsx must be passed as source text (tsx adds an `__name` helper that does not exist in the page).
 
 **Traps learned in M03:**
 - A conditional claim on an array element must match `{ $type: "null" }`, not `null` (M03-D67).

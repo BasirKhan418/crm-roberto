@@ -107,7 +107,7 @@ A milestone is done only when **all** of the following are true:
 | M01 | ✅ done (manual QA pending) | m01-done | Gate green: unit 147, int 201, security 490, e2e 65 passed / 4 skipped (3 browsers), perf 7/7 PASS. 3 leaks fixed in B7. Handoff: handoffs/HANDOFF-M01.md; QA guide: handoffs/TESTING-GUIDE-M01.md |
 | M02 | ✅ done (manual QA pending) | m02-done | Gate green: unit 516, int 325, api 91, security 605, e2e 132 passed / 12 skipped (3 browsers), a11y 20, perf 11/11 PASS (strict). Handoff: handoffs/HANDOFF-M02.md; QA guide: handoffs/TESTING-GUIDE-M02.md |
 | M03 | ✅ done (manual QA pending) | m03-done | Gate green: unit 1036, int 455, api 326, security 779, e2e 218 passed / 16 skipped (3 browsers), a11y 70, perf 19/19 PASS (strict; ICS cached 60 s after all checks, M03-D71). Decisions M03-D1…D71. Handoff: handoffs/HANDOFF-M03.md (+ parts 1–8); QA guide: handoffs/TESTING-GUIDE-M03.md |
-| M04 | ⬜ not started | | |
+| M04 | ✅ done (manual QA pending) | m04-done | Gate green: unit 1395, int 530, api 362, security 826, e2e 266 passed / 19 skipped (3 browsers), a11y 91, perf 23/23 routes + review page PASS (strict; 2,000-row tender detail p95 199 ms / 52 KB gzip, 500 work items p95 103 ms, review page rows 0.4 s on Pixel 7 4× CPU); accuracy table xlsx/pdf/docx 100 % exact, scan + photo 100 % rows and quantities, 0 silent errors. Decisions M04-D1…D40. Handoff: handoffs/HANDOFF-M04.md (+ parts 1–5); QA guide: handoffs/TESTING-GUIDE-M04.md |
 | M05 | ⬜ not started | | |
 | M06 | ⬜ not started | | |
 | M07 | ⬜ not started | | |
