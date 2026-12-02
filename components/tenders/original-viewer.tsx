@@ -156,7 +156,7 @@ function PdfViewer({ url, scan, located, t }: { url: string; scan: boolean; loca
           ))}
         </nav>
       ) : null}
-      <div ref={scrollRef} className="relative min-h-0 flex-1 overflow-auto bg-muted/30 p-3">
+      <div tabIndex={0} role="region" aria-label={t('viewerScroll')} ref={scrollRef} className="relative min-h-0 flex-1 overflow-auto bg-muted/30 p-3">
         <div className="relative mx-auto w-fit shadow">
           <canvas ref={canvasRef} className="block bg-white" aria-label={t('viewerPage', { page, pages: pageCount })} role="img" />
           {highlight ? <div className="pointer-events-none absolute rounded-sm border-2 border-amber-500 bg-amber-300/25" style={highlight} data-testid="original-highlight" /> : null}
@@ -196,7 +196,7 @@ function ImageViewer({ url, fileName, located, t }: { url: string; fileName: str
         <span className="flex-1 truncate text-xs">{fileName}</span>
         <ZoomButtons zoom={zoom} onZoom={setZoom} t={t} />
       </Toolbar>
-      <div ref={scrollRef} className="relative min-h-0 flex-1 overflow-auto bg-muted/30 p-3">
+      <div tabIndex={0} role="region" aria-label={t('viewerScroll')} ref={scrollRef} className="relative min-h-0 flex-1 overflow-auto bg-muted/30 p-3">
         <div className="relative mx-auto w-fit">
           {/* eslint-disable-next-line @next/next/no-img-element -- private file behind an authorized redirect, not optimizable */}
           <img
@@ -301,7 +301,7 @@ function SheetViewer({ url, csv, located, t }: { url: string; csv: boolean; loca
           ))}
         </Toolbar>
       ) : null}
-      <div ref={scrollRef} className="relative min-h-0 flex-1 overflow-auto" onScroll={(event) => setScrollTop(event.currentTarget.scrollTop)}>
+      <div tabIndex={0} role="region" aria-label={t('viewerScroll')} ref={scrollRef} className="relative min-h-0 flex-1 overflow-auto" onScroll={(event) => setScrollTop(event.currentTarget.scrollTop)}>
         <table className="w-max min-w-full border-separate border-spacing-0 text-xs" aria-label={sheet.name}>
           <thead className="sticky top-0 z-10 bg-muted">
             <tr style={{ height: SHEET_ROW_HEIGHT }}>
@@ -368,7 +368,7 @@ function DocxViewer({ url, located, t }: { url: string; located: Located; t: (ke
   if (error) return <ViewerFailed t={t} />;
   if (html === undefined) return <ViewerLoading t={t} />;
   return (
-    <div className="min-h-0 flex-1 overflow-auto p-4">
+    <div tabIndex={0} role="region" aria-label={t('viewerScroll')} className="min-h-0 flex-1 overflow-auto p-4">
       <div
         ref={containerRef}
         className="prose prose-sm max-w-none text-sm [&_[data-highlight]]:bg-amber-100 [&_[data-highlight]]:outline-2 [&_[data-highlight]]:outline-amber-500 dark:[&_[data-highlight]]:bg-amber-900/40 [&_table]:w-full [&_table]:border-collapse [&_td]:border [&_td]:px-2 [&_td]:py-1 [&_th]:border [&_th]:px-2 [&_th]:py-1"

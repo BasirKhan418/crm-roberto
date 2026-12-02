@@ -951,7 +951,8 @@ function QuoteDetailPageContent() {
 
             <section className="mb-4 overflow-hidden rounded-xl border border-border/70 bg-card">
               <h2 className="border-b border-border/70 px-4 py-3 font-heading text-base font-semibold">{t.lineItems}</h2>
-              <div className="overflow-x-auto">
+              {/* M04/T6: the wide table scrolls sideways on phones: the region is keyboard-focusable (axe scrollable-region-focusable). */}
+              <div className="overflow-x-auto" tabIndex={0} role="region" aria-label={t.lineItems}>
                 {structuredLines && derivedTotals ? (
                   <StructuredLinesTable
                     lines={quote.lineItems}

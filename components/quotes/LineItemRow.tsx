@@ -532,6 +532,7 @@ export default function LineItemRow({ row, index, products, onChange, onDelete, 
           <p className="mb-1 text-[11px] font-medium uppercase tracking-wide text-muted-foreground md:hidden">{t.discount}</p>
           <Input
             data-testid="quote-line-discount-pct"
+            aria-label={`${t.discount} ${lineLabel}`}
             type="number"
             min={0}
             max={100}
@@ -553,6 +554,7 @@ export default function LineItemRow({ row, index, products, onChange, onDelete, 
         <div>
           <p className="mb-1 text-[11px] font-medium uppercase tracking-wide text-muted-foreground md:hidden">{t.discountAmount}</p>
           <Input
+            aria-label={`${t.discountAmount} ${lineLabel}`}
             type="number"
             min={0}
             step="0.01"
@@ -574,6 +576,7 @@ export default function LineItemRow({ row, index, products, onChange, onDelete, 
           <p className="mb-1 text-[11px] font-medium uppercase tracking-wide text-muted-foreground md:hidden">{t.vatRate}</p>
           <Input
             data-testid="quote-line-vat"
+            aria-label={`${t.vatRate} ${lineLabel}`}
             type="number"
             min={0}
             max={100}

@@ -565,11 +565,16 @@ export function RowsEditor({
             collisionDetection={closestCenter}
             modifiers={[restrictToVerticalAxis]}
             onDragEnd={onDragEnd}
-            accessibility={sortableAccessibility(locale, (id) => {
-              const index = positions.get(String(id));
-              const row = index === undefined ? null : rows[index];
-              return row ? `${row.number ? `${row.number} ` : ''}${row.description.slice(0, 60)}` : String(id);
-            })}
+            accessibility={{
+              ...sortableAccessibility(locale, (id) => {
+                const index = positions.get(String(id));
+                const row = index === undefined ? null : rows[index];
+                return row ? `${row.number ? `${row.number} ` : ''}${row.description.slice(0, 60)}` : String(id);
+              }),
+              // M04/T6: dnd-kit's live region (role=status) and instructions may not be children of role=grid
+              // (axe aria-required-children): they are rendered in <body>. The editor only renders client-side.
+              container: typeof document === 'undefined' ? undefined : document.body,
+            }}
           >
             <SortableContext items={windowRows.map((row) => row.rowId)} strategy={verticalListSortingStrategy}>
               <div style={{ height: display.length * height, position: 'relative' }}>
