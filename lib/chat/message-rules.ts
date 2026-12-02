@@ -93,13 +93,19 @@ export function shouldTranscribe(params: { kind: PostKind; flags: Pick<CompanyFe
 
 type MessageAuthorRow = { author?: { type?: string | null; userId?: unknown } | null; createdAt?: Date | string | null; deletedAt?: Date | string | null; kind?: string | null };
 
+/** The message was written by this internal user (a missing author id never matches, not even an empty caller id). */
+function isOwnMessage(message: MessageAuthorRow, userId: string): boolean {
+  const authorId = message.author?.type === "user" && message.author.userId ? String(message.author.userId) : "";
+  return authorId.length > 0 && authorId === userId;
+}
+
 export type EditDecision = "ok" | "deleted" | "not_author" | "expired" | "not_editable";
 
 /** Own text/file message, not deleted, within 15 minutes of its creation (inclusive). */
 export function editDecision(params: { message: MessageAuthorRow; userId: string; now?: Date }): EditDecision {
   const { message } = params;
   if (message.deletedAt) return "deleted";
-  if (message.author?.type !== "user" || String(message.author?.userId ?? "") !== params.userId) return "not_author";
+  if (!isOwnMessage(message, params.userId)) return "not_author";
   if (message.kind === "system") return "not_editable";
   const created = message.createdAt ? new Date(message.createdAt).getTime() : Number.NaN;
   const now = (params.now ?? new Date()).getTime();
@@ -113,7 +119,6 @@ export type DeleteDecision = "ok" | "deleted" | "forbidden";
 export function deleteDecision(params: { message: MessageAuthorRow; userId: string; canManage: boolean }): DeleteDecision {
   if (params.message.deletedAt) return "deleted";
   if (params.canManage) return "ok";
-  const own = params.message.author?.type === "user" && String(params.message.author?.userId ?? "") === params.userId;
-  return own ? "ok" : "forbidden";
+  return isOwnMessage(params.message, params.userId) ? "ok" : "forbidden";
 }
 

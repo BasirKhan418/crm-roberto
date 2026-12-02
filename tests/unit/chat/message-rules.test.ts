@@ -158,6 +158,7 @@ describe("editDecision", () => {
     expect(editDecision({ message: mine, userId: "u2", now: created })).toBe("not_author");
     expect(editDecision({ message: { ...mine, author: { type: "external", userId: null } }, userId: "u1", now: created })).toBe("not_author");
     expect(editDecision({ message: { ...mine, author: null }, userId: "u1", now: created })).toBe("not_author");
+    expect(editDecision({ message: { ...mine, author: { type: "user", userId: null } }, userId: "", now: created })).toBe("not_author");
   });
   it("deleted messages and system messages", () => {
     expect(editDecision({ message: { ...mine, deletedAt: created }, userId: "u1", now: created })).toBe("deleted");
@@ -175,6 +176,8 @@ describe("deleteDecision", () => {
   it("anyone else", () => {
     expect(deleteDecision({ message: mine, userId: "u2", canManage: false })).toBe("forbidden");
     expect(deleteDecision({ message: { author: { type: "external", userId: null }, deletedAt: null }, userId: "u1", canManage: false })).toBe("forbidden");
+    expect(deleteDecision({ message: { author: { type: "user", userId: null }, deletedAt: null }, userId: "", canManage: false })).toBe("forbidden");
+    expect(deleteDecision({ message: { author: null, deletedAt: null }, userId: "u1", canManage: false })).toBe("forbidden");
   });
   it("already deleted", () => expect(deleteDecision({ message: { ...mine, deletedAt: new Date() }, userId: "u1", canManage: true })).toBe("deleted"));
 });

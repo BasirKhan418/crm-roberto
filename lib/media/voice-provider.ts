@@ -35,7 +35,7 @@ export const OPENAI_TRANSCRIPTION_MAX_BYTES = 25 * 1024 * 1024;
 
 export class VoiceProviderNotImplementedError extends Error {
   constructor(provider: string) {
-    super(`Voice provider "${provider}" is not implemented: only VOICE_PROVIDER=openai is available (see docs/milestones/notes/ancora-medivoice-assessment.md)`);
+    super(`Voice provider "${provider}" is not implemented: only VOICE_PROVIDER=openai is available (a MEDIVOICE adapter must implement VoiceProvider in lib/media/voice-provider.ts)`);
     this.name = "VoiceProviderNotImplementedError";
   }
 }

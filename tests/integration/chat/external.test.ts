@@ -29,12 +29,19 @@ import Company from "@/db/models/Company";
 import ExternalParticipant from "@/db/models/ExternalParticipant";
 import Notification from "@/db/models/Notification";
 import ProjectThread from "@/db/models/ProjectThread";
+import { sendExternalInviteEmail } from "@/lib/email";
 import { resetMemoryRateLimits } from "@/lib/rate-limit";
 import { getOutbox } from "@/lib/testing/outbox";
 import { makeProjectMedia, makeProjectMessage, makeSupplier } from "@/tests/setup/factories";
 import { clearDb, startMongo, stopMongo } from "@/tests/setup/mongo";
 
 import { ctxOf, json, participant, request, seedChatTenant, session, setFlags, thread, uploadChat, type ChatTenant } from "./helpers";
+
+// The real email function, wrapped so one test can make the invitation email fail.
+vi.mock("@/lib/email", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/lib/email")>();
+  return { ...actual, sendExternalInviteEmail: vi.fn(actual.sendExternalInviteEmail) };
+});
 
 vi.mock("@/utils/middlewares/useMe", async () => {
   const { session: current } = await import("./helpers");
@@ -118,6 +125,17 @@ describe("internal: invite, list, permissions, revoke, renew", () => {
     expect(mail.subject).toBe("Alpha invites you to follow the project Alpha Site");
     expect(mail.text).toContain(`/external/${token}`);
     expect(await AuditLog.countDocuments({ companyId: A.companyId, entityId: A.projectId, action: "created", fieldName: `externalParticipant:${String(body.item!._id)}` })).toBe(1);
+  });
+
+  it("a failed invitation email keeps the participant: emailSent false, the link is still returned once", async () => {
+    vi.mocked(sendExternalInviteEmail).mockRejectedValueOnce(new Error("SMTP down"));
+    const response = await invite(A, { role: "customer", name: "No Mail", email: "nomail@client.test" });
+    expect(response.status).toBe(201);
+    const body = await json(response);
+    expect(body.emailSent).toBe(false);
+    const token = tokenOf(String(body.inviteUrl));
+    expect((await portal(token)).status).toBe(200);
+    expect(getOutbox().filter((mail) => mail.to.includes("nomail@client.test"))).toHaveLength(0);
   });
 
   it("400: clientId / supplierId of another company, invalid role / email", async () => {

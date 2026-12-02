@@ -14,10 +14,17 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
 import { POST as postRoute } from "@/app/api/projects/[id]/threads/[threadId]/messages/route";
 import ExternalParticipant from "@/db/models/ExternalParticipant";
 import { claimDigest } from "@/lib/chat/digest";
+import { sendExternalDigestEmail } from "@/lib/email";
 import { getOutbox } from "@/lib/testing/outbox";
 import { clearDb, startMongo, stopMongo } from "@/tests/setup/mongo";
 
 import { ctxOf, participant, request, seedChatTenant, session, thread, type ChatTenant } from "./helpers";
+
+// The real email function, wrapped so one test can make a send fail.
+vi.mock("@/lib/email", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/lib/email")>();
+  return { ...actual, sendExternalDigestEmail: vi.fn(actual.sendExternalDigestEmail) };
+});
 
 vi.mock("@/utils/middlewares/useMe", async () => {
   const { session: current } = await import("./helpers");
@@ -126,6 +133,21 @@ describe("external digest emails", () => {
     expect(claims.filter((claim) => claim.claimed)).toHaveLength(1);
     expect((await claimDigest(guest.row._id, A.companyId, minutes(14))).claimed).toBe(false);
     expect(await claimDigest(guest.row._id, A.companyId, minutes(15))).toEqual({ claimed: true, previous: T0 });
+  });
+
+  it("a failed send releases the claim: the next message emails at once, the post itself succeeds", async () => {
+    const guest = await participant(A);
+    const external = await thread(A, "external", { externalParticipantIds: [guest.row._id] });
+    vi.mocked(sendExternalDigestEmail).mockRejectedValueOnce(new Error("SMTP down"));
+    expect((await post(String(external._id), "Lost email")).status).toBe(201);
+    expect(mailsTo(guest.row.email)).toHaveLength(0);
+    expect((await ExternalParticipant.findOne({ _id: guest.row._id }).lean<{ lastEmailedAt: Date | null }>())?.lastEmailedAt).toBeNull();
+    vi.setSystemTime(minutes(1));
+    expect((await post(String(external._id), "Second try")).status).toBe(201);
+    const mails = mailsTo(guest.row.email);
+    expect(mails).toHaveLength(1);
+    expect(mails[0].text).toContain("Lost email");
+    expect(mails[0].text).toContain("Second try");
   });
 
   it("English owner → English digest", async () => {
