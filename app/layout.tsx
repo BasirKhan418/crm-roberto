@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import { Poppins, Roboto } from "next/font/google";
 import { AppProviders } from "@/components/providers/app-providers";
+import { ServiceWorkerRegister } from "@/components/pwa/sw-register";
 import { Toaster } from "@/components/ui/sonner";
 import { PWA_THEME_COLOR } from "@/lib/pwa/constants";
 import "driver.js/dist/driver.css";
@@ -123,6 +124,7 @@ export default function RootLayout({
       <body className="flex min-h-dvh flex-col overflow-x-hidden">
         <AppProviders>
           {children}
+          <ServiceWorkerRegister />
           <Toaster position="top-right" richColors />
         </AppProviders>
       </body>

@@ -15,7 +15,7 @@ import {
   SidebarMenuButton,
   SidebarMenuItem,
 } from "@/components/ui/sidebar"
-import { Building2Icon, CalendarIcon, CalendarOffIcon, CalendarRangeIcon, CheckSquareIcon, FileDownIcon, FileSpreadsheetIcon, FilesIcon, FileTextIcon, FolderKanbanIcon, LayoutDashboardIcon, MessageSquareIcon, NotebookPenIcon, PackageSearchIcon, ReceiptTextIcon, SettingsIcon, TruckIcon, UsersIcon, WalletCardsIcon } from "lucide-react"
+import { Building2Icon, CalendarIcon, CalendarOffIcon, CalendarRangeIcon, HardHatIcon, CheckSquareIcon, FileDownIcon, FileSpreadsheetIcon, FilesIcon, FileTextIcon, FolderKanbanIcon, LayoutDashboardIcon, MessageSquareIcon, NotebookPenIcon, PackageSearchIcon, ReceiptTextIcon, SettingsIcon, TruckIcon, UsersIcon, WalletCardsIcon } from "lucide-react"
 import { useLocale } from "@/components/providers/locale-provider"
 import { useAuthMe } from "@/hooks/useAuthMe"
 import { canAccessCrmPath, getSettingsLandingPath } from "@/lib/route-access"
@@ -43,6 +43,7 @@ const BUSINESS_CENTER_LABEL_KEYS: Record<BusinessCenterNavKey, string> = {
 
 type NavKey =
   | "dashboard"
+  | "field"
   | "clients"
   | "suppliers"
   | "catalogue"
@@ -63,6 +64,8 @@ const navItems: ReadonlyArray<{
   url: string
   icon: React.ReactNode
 }> = [
+  // M05/F3: "My day" (/field) for construction companies (canAccessCrmPath).
+  { key: "field", url: "/field", icon: <HardHatIcon /> },
   { key: "dashboard", url: "/dashboard", icon: <LayoutDashboardIcon /> },
   { key: "clients", url: "/clients", icon: <UsersIcon /> },
   { key: "suppliers", url: "/suppliers", icon: <TruckIcon /> },
@@ -98,6 +101,7 @@ const sidebarMessages = {
       overdueExpenses: (n: number) => `${n} overdue expenses`,
     },
     nav: {
+      field: "My day",
       dashboard: "Dashboard",
       clients: "Clients",
       suppliers: "Suppliers",
@@ -129,6 +133,7 @@ const sidebarMessages = {
       overdueExpenses: (n: number) => `${n} depense(s) en retard`,
     },
     nav: {
+      field: "Ma journée",
       dashboard: "Tableau de bord",
       clients: "Clients",
       suppliers: "Fournisseurs",
@@ -282,7 +287,7 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
                     isActive={isActive}
                     className="h-10 bg-transparent text-(--color-text-secondary) hover:bg-transparent hover:text-(--color-text-secondary) data-[active=true]:bg-(--color-background-info) data-[active=true]:text-(--color-text-info)"
                   >
-                    <Link href={item.url} data-testid={item.key === "tenders" || item.key === "planning" || item.key === "absences" ? `nav-${item.key}` : undefined}>
+                    <Link href={item.url} data-testid={item.key === "tenders" || item.key === "planning" || item.key === "absences" || item.key === "field" ? `nav-${item.key}` : undefined}>
                       {item.icon}
                       <span>{t.nav[item.key]}</span>
                       {badgeNode}

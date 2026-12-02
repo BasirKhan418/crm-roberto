@@ -69,7 +69,8 @@ export function buildTestServerEnv(mongoUri: string): Record<string, string> {
     NEXT_PUBLIC_VAPID_PUBLIC_KEY: "BKeSgAEipcfu4BR6O1kDGuCQS0VFBHG35Ai07U-LoPRxHVPyubNdEJOXX5TSKUlGHKIbpv1XVA504kelXZwewjM",
     VAPID_PRIVATE_KEY: "",
     VAPID_SUBJECT: "mailto:push@roby.test",
-    NEXT_PUBLIC_ENABLE_SW: "",
+    // M05/F3 (M05-D35): no automatic service worker in the test server; the PWA E2E spec registers /sw.js itself.
+    NEXT_PUBLIC_ENABLE_SW: "0",
     // M05/B5: no SMS gateway in tests.
     SMS_PROVIDER: "disabled",
     SMS_HTTP_URL: "",

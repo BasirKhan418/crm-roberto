@@ -107,6 +107,11 @@ export function canAccessCrmPath(
     return featureFlags?.construction === true && hasModuleActionAccess({ role, modulePermissions, moduleKey: "planning", action: "view" });
   }
 
+  // M05/F3: /field (my day) is every company member's own space (self API), for construction companies.
+  if (matchesRoutePrefix(pathname, "/field")) {
+    return featureFlags?.construction === true;
+  }
+
   // M05/F2: team absences (my requests + team requests) need the construction feature AND absences:view.
   if (matchesRoutePrefix(pathname, "/team")) {
     return featureFlags?.construction === true && hasModuleActionAccess({ role, modulePermissions, moduleKey: "absences", action: "view" });
@@ -163,7 +168,10 @@ export function getDefaultCrmLandingPath(
   featureFlags?: Partial<CompanyFeatureFlags> | null
 ): string {
   const settingsLandingPath = getSettingsLandingPath(role, modulePermissions, featureFlags);
+  // M05/F3: technicians of a construction company land on their day (/field); everyone else is unchanged.
+  const fieldFirst = role === "technician" && featureFlags?.construction === true ? ["/field"] : [];
   const candidates = [
+    ...fieldFirst,
     "/dashboard",
     "/expenses",
     "/tickets",
