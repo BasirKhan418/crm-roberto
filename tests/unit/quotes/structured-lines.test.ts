@@ -224,6 +224,44 @@ describe("buildStructuredRenderRows", () => {
   });
 });
 
+describe("line maths edge cases (M04/T1: 100 % reachable branches)", () => {
+  it.each([
+    [-5, 0],
+    [150, 100],
+    [Number.NaN, 0],
+    ["17", 0],
+  ])("clamps VAT %j to %d %%", (vatRate, expected) => {
+    const line = computeQuoteLine({ quantity: 1, unitPriceExcludingTax: 1000, vatRate: vatRate as number });
+    expect(line.vatRate).toBe(expected);
+    expect(line.vatAmount).toBe(Math.round(1000 * (expected / 100)));
+  });
+
+  it("a 100 % discount without a stored base keeps the unit price as the base (no division by zero)", () => {
+    const line = computeQuoteLine({ quantity: 2, unitPriceExcludingTax: 500, discountPercentage: 100, vatRate: 0 });
+    expect(line).toMatchObject({ baseUnitPriceExcludingTax: 500, discountPercentage: 0, totalExcludingTax: 1000, discountAmountExcludingTax: 0 });
+  });
+
+  it("a discount above 100 % is clamped to 100 % (same result as 100 %)", () => {
+    const over = computeQuoteLine({ quantity: 1, unitPriceExcludingTax: 500, discountPercentage: 150, vatRate: 0 });
+    const full = computeQuoteLine({ quantity: 1, unitPriceExcludingTax: 500, discountPercentage: 100, vatRate: 0 });
+    expect(over).toEqual(full);
+  });
+
+  it("lifts a stored base below the unit price to the unit price", () => {
+    const line = computeQuoteLine({ quantity: 3, unitPriceExcludingTax: 1200, baseUnitPriceExcludingTax: 1000, vatRate: 17 });
+    expect(line).toMatchObject({ baseUnitPriceExcludingTax: 1200, discountPercentage: 0, totalExcludingTaxBeforeDiscount: 3600, totalExcludingTax: 3600 });
+  });
+
+  it("an item with a non-finite stored total adds 0 to its section subtotal", () => {
+    const subtotals = computeSectionSubtotals([
+      { kind: "section", number: "1", level: 0, totalExcludingTax: 0 },
+      { kind: "item", level: 1, totalExcludingTax: Number.NaN },
+      { kind: "item", level: 1, totalExcludingTax: 250 },
+    ]);
+    expect(subtotals.get(0)).toBe(250);
+  });
+});
+
 describe("isStructuredLineList and formatLineQuantity", () => {
   it("detects structure only when a line has a non-item kind, a number or a unit", () => {
     expect(isStructuredLineList([{ totalExcludingTax: 1 }, { kind: "item" }])).toBe(false);

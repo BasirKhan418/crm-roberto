@@ -31,7 +31,7 @@ describe("parseQuantity", () => {
     expect(parseQuantity(input)).toBe(expected);
   });
 
-  it.each([["-3"], ["−3"], ["– 3"], ["abc"], ["12 5"], ["1.2.3"], ["1,2,3"], ["1,234.5,6"], ["12m²"], [""], ["   "], ["1 2345,5"], ["."], ["1..2"]])("rejects %j", (input) => {
+  it.each([["-3"], ["−3"], ["– 3"], ["abc"], ["12 5"], ["1.2.3"], ["1,2,3"], ["1,234.5,6"], ["12m²"], [""], ["   "], ["1 2345,5"], ["."], ["1..2"], ["1.234,5,6"], ["12.34,5"], ["1."], ["2,"], ["9".repeat(400)]])("rejects %j", (input) => {
     expect(parseQuantity(input)).toBeNull();
   });
 
@@ -43,6 +43,11 @@ describe("parseQuantity", () => {
     expect(parseQuantity(null)).toBeNull();
     expect(parseQuantity(undefined)).toBeNull();
     expect(parseQuantity({})).toBeNull();
+  });
+
+  it("reads a leading decimal separator as 0.x (\",5\" and \".5\")", () => {
+    expect(parseQuantity(",5")).toBe(0.5);
+    expect(parseQuantity(".25")).toBe(0.25);
   });
 
   it("isNumberToken mirrors parseQuantity", () => {

@@ -59,6 +59,10 @@ describe("buildWorkItemsFromQuoteLines", () => {
       { ...line("sec", { kind: "section" }), productId: "prod" },
     ];
     expect(materialsPlanFromQuoteLines(lines, new Set(["prod"]))).toEqual([{ description: "p", unit: "t", quantity: 2, note: "1" }]);
+    // Legacy product lines without unit or number get empty strings.
+    expect(materialsPlanFromQuoteLines([{ ...line("q", { unit: null, number: null }), productId: "prod" }], new Set(["prod"]))).toEqual([
+      { description: "q", unit: "", quantity: 2, note: "" },
+    ]);
   });
 });
 

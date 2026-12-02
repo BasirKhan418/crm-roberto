@@ -165,6 +165,10 @@ describe("catalogue price helper (M04-D33)", () => {
     expect(applied[3]).toBe(lines[3]);
   });
 
+  it("ignores catalogue items whose name is blank", () => {
+    expect(matchCatalogueLines([item("   ", 1, 0)], [{ _id: "c9", name: "   ", priceExcludingTax: 100 }])).toEqual([]);
+  });
+
   it("returns no match for an empty catalogue", () => {
     expect(matchCatalogueLines([item("a", 1, 0)], [])).toEqual([]);
   });

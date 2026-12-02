@@ -45,6 +45,13 @@ describe("numberingLevel", () => {
   });
 });
 
+describe("LOT numbering with letters (M04/T1)", () => {
+  it("accepts a single-letter LOT and reads a 2–3 letter LOT word as text", () => {
+    expect(splitNumbering("LOT A Gros oeuvre")).toEqual({ number: "LOT A", rest: "Gros oeuvre" });
+    expect(splitNumbering("LOT CVC Chauffage")).toBeNull();
+  });
+});
+
 describe("numberingParts and gaps", () => {
   it("splits the last group", () => {
     expect(numberingParts("1.2.3")).toEqual({ parent: "1.2", last: "3" });
@@ -65,6 +72,10 @@ describe("numberingParts and gaps", () => {
     ["1.2", "1.1", false],
     ["Z", "Z", false],
     ["1a", "1c", false],
+    ["1.a", "1.c", true],
+    ["1.a", "1.b", false],
+    ["1.z", "1.a", false],
+    ["1.1", "1.a", false],
   ])("%j then %j → gap %s", (previous, current, gap) => {
     expect(isNumberingGap(previous, current)).toBe(gap);
   });
