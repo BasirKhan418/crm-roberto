@@ -125,6 +125,11 @@ const ID_BODIES: Record<string, Record<string, unknown>> = {
   "POST /api/projects/[id]/checklists": { date: "2026-12-01" },
   // M05/B5: a valid override, so the answer proves the feature / ownership check.
   "PUT /api/projects/[id]/reminder-rules": { rules: [{ event: "assignment_start", offsetsMinutes: [60], channels: ["push"], recipients: "assignees", isActive: true }] },
+  // M06/B5 (agent B): valid bodies, so the answer proves the feature / ownership check, not the validation.
+  "POST /api/projects/[id]/media/presign": { fileName: "site.jpg", mimeType: "image/jpeg", sizeBytes: 1024, kind: "photo" },
+  "POST /api/projects/[id]/media": { kind: "comment", comment: "Cross-company comment" },
+  "PATCH /api/projects/[id]/media/[mediaId]": { title: "Cross-company rename" },
+  // end M06/B5
   "POST /api/share-links/[id]/email": { to: ["cross-company@example.test"], token: "A".repeat(43) },
   "PATCH /api/time-entries/[id]": { hours: 1 },
   "PATCH /api/settings/users/[id]/cost-rate": { hourlyCostRate: 1 },

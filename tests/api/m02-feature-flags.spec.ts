@@ -219,6 +219,17 @@ const CONSTRUCTION_CALLS: Array<["GET" | "POST" | "PUT" | "PATCH" | "DELETE", st
   ["PUT", "/api/reminder-rules"],
   ["GET", `/api/projects/${beta.projects.inProgress}/reminder-rules`],
   ["PUT", `/api/projects/${beta.projects.inProgress}/reminder-rules`],
+  // M06/B5 (agent B)
+  ["GET", `/api/projects/${beta.projects.inProgress}/media`],
+  ["POST", `/api/projects/${beta.projects.inProgress}/media`],
+  ["POST", `/api/projects/${beta.projects.inProgress}/media/presign`],
+  ["GET", `/api/projects/${beta.projects.inProgress}/media/${beta.media.before}`],
+  ["PATCH", `/api/projects/${beta.projects.inProgress}/media/${beta.media.before}`],
+  ["DELETE", `/api/projects/${beta.projects.inProgress}/media/${beta.media.before}`],
+  ["GET", `/api/projects/${beta.projects.inProgress}/media/${beta.media.before}/file?variant=thumb`],
+  ["POST", `/api/projects/${beta.projects.inProgress}/media/${beta.media.before}/reprocess`],
+  ["GET", `/api/projects/${beta.projects.inProgress}/timeline`],
+  // end M06/B5
 ];
 
 test.describe("construction feature off (Beta)", () => {

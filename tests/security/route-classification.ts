@@ -315,6 +315,14 @@ export const ROUTE_CLASSIFICATION: Record<string, RouteClass> = {
   // M05/B6: the caller's own work (assignments, today's checklists, tasks, absences); no money.
   "/api/me/work": "company-self",
   "/api/me/work/today": "company-self",
+  // M06/B5 (agent B): project media (presigned upload, finalisation, files, reprocess) + project timeline
+  "/api/projects/[id]/media": "company",
+  "/api/projects/[id]/media/presign": "company",
+  "/api/projects/[id]/media/[mediaId]": "company",
+  "/api/projects/[id]/media/[mediaId]/file": "company",
+  "/api/projects/[id]/media/[mediaId]/reprocess": "company",
+  "/api/projects/[id]/timeline": "company",
+  // end M06/B5
   "/api/dashboard/today-tasks": "company",
   "/api/dashboard/upcoming": "company",
   "/api/clients/[id]/projects": "company",

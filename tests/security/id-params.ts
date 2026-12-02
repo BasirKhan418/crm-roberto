@@ -85,6 +85,14 @@ export const ID_PARAMS: Record<string, Record<string, Picker>> = {
   "/api/checklists/[checklistId]/complete": { checklistId: (c) => c.checklists.today },
   "/api/projects/[id]/checklists": { id: (c) => c.projects.inProgress },
   "/api/projects/[id]/reminder-rules": { id: (c) => c.projects.inProgress },
+  // M06/B5 (agent B): the seeded media live on the in-progress project.
+  "/api/projects/[id]/media": { id: (c) => c.projects.inProgress },
+  "/api/projects/[id]/media/presign": { id: (c) => c.projects.inProgress },
+  "/api/projects/[id]/media/[mediaId]": { id: (c) => c.projects.inProgress, mediaId: (c) => c.media.before },
+  "/api/projects/[id]/media/[mediaId]/file": { id: (c) => c.projects.inProgress, mediaId: (c) => c.media.before },
+  "/api/projects/[id]/media/[mediaId]/reprocess": { id: (c) => c.projects.inProgress, mediaId: (c) => c.media.before },
+  "/api/projects/[id]/timeline": { id: (c) => c.projects.inProgress },
+  // end M06/B5
   "/api/projects/[id]/profitability": { id: (c) => c.projects.inProgress },
   "/api/settings/users/[id]/cost-rate": { id: (c) => c.users.technician!.id },
   "/api/calendar/[id]": { id: (c) => c.calendar.appointment },
