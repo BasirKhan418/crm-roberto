@@ -202,7 +202,7 @@ export function FieldWorkspace({ userName, permissions }: { userName: string; pe
             </Button>
           </div>
         ) : isLoading && !work ? (
-          <div className="space-y-2" aria-busy="true" aria-label={t('loading')}>
+          <div className="space-y-2" role="status" aria-busy="true" aria-label={t('loading')}>
             <Skeleton className="h-48 w-full rounded-2xl" />
           </div>
         ) : !work || work.assignments.length === 0 ? (

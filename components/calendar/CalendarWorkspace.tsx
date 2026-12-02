@@ -261,7 +261,7 @@ export function CalendarWorkspace({
 
       {error ? <ErrorMessage message={error.message} /> : null}
       {isLoading && items.length === 0 ? (
-        <div aria-busy="true" aria-label={t('loading')}>
+        <div role="status" aria-busy="true" aria-label={t('loading')}>
           <Skeleton className="h-96 w-full rounded-xl" />
         </div>
       ) : view === 'month' ? (

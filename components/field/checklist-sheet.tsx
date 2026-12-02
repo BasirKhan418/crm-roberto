@@ -255,7 +255,7 @@ export function ChecklistSheet({
           </Button>
         </div>
       ) : isLoading || !checklist ? (
-        <div className="space-y-2" aria-busy="true" aria-label={t('loading')}>
+        <div className="space-y-2" role="status" aria-busy="true" aria-label={t('loading')}>
           {Array.from({ length: 4 }).map((_, index) => (
             <Skeleton key={index} className="h-14 w-full rounded-xl" />
           ))}
