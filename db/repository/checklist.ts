@@ -291,9 +291,24 @@ export async function archiveChecklistTemplate(params: { companyId: IdLike; acto
  * M06 hook: items generated from the project's material requirements for that day (source "material_requirement",
  * sourceRefId = the MaterialRequirement). Empty until M06 builds MaterialRequirement.
  */
-export async function addMaterialItems(_params: { companyId: ObjectIdT; projectId: ObjectIdT; date: string }): Promise<ItemRow[]> {
-  void _params;
-  return [];
+export async function addMaterialItems(params: { companyId: ObjectIdT; projectId: ObjectIdT; date: string }): Promise<ItemRow[]> {
+  // M06/B3: the project's live requirements still to bring on site that day (db/repository/material-requirement.ts).
+  const { requirementsForChecklist } = await import("@/db/repository/material-requirement");
+  const rows = await requirementsForChecklist(params);
+  return rows.map((row) => ({
+    itemId: `material-${String(row.requirementId)}`,
+    category: "materials" as ChecklistCategory,
+    label: row.label,
+    required: true,
+    source: "material_requirement" as ChecklistItemSource,
+    sourceRefId: row.requirementId,
+    confirmed: false,
+    confirmedBy: null,
+    confirmedAt: null,
+    note: "",
+    photoMediaId: null,
+    photo: null,
+  }));
 }
 
 async function findProject(companyId: ObjectIdT, projectId: string) {

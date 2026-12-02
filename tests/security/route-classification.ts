@@ -315,6 +315,20 @@ export const ROUTE_CLASSIFICATION: Record<string, RouteClass> = {
   // M05/B6: the caller's own work (assignments, today's checklists, tasks, absences); no money.
   "/api/me/work": "company-self",
   "/api/me/work/today": "company-self",
+  // M06/B3 (agent A): materials, stock ledger, project material requirements (feature construction)
+  "/api/materials": "company",
+  "/api/materials/[id]": "company",
+  "/api/materials/[id]/movements": "company",
+  "/api/materials/[id]/adjust": "company",
+  "/api/materials/[id]/receive": "company",
+  "/api/projects/[id]/material-requirements": "company",
+  "/api/projects/[id]/material-requirements/from-work-items": "company",
+  "/api/projects/[id]/material-requirements/[reqId]": "company",
+  "/api/projects/[id]/material-requirements/[reqId]/reserve": "company",
+  "/api/projects/[id]/material-requirements/[reqId]/release": "company",
+  "/api/projects/[id]/material-requirements/[reqId]/consume": "company",
+  "/api/projects/[id]/materials/overview": "company",
+  // end M06/B3
   "/api/dashboard/today-tasks": "company",
   "/api/dashboard/upcoming": "company",
   "/api/clients/[id]/projects": "company",

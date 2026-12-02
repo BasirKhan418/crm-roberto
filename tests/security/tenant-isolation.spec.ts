@@ -125,6 +125,17 @@ const ID_BODIES: Record<string, Record<string, unknown>> = {
   "POST /api/projects/[id]/checklists": { date: "2026-12-01" },
   // M05/B5: a valid override, so the answer proves the feature / ownership check.
   "PUT /api/projects/[id]/reminder-rules": { rules: [{ event: "assignment_start", offsetsMinutes: [60], channels: ["push"], recipients: "assignees", isActive: true }] },
+  // M06/B3 (agent A): valid bodies, so the answer proves the feature / ownership check, not the validation.
+  "PATCH /api/materials/[id]": { name: "Cross-company rename" },
+  "POST /api/materials/[id]/adjust": { quantity: 1, reason: "Cross-company" },
+  "POST /api/materials/[id]/receive": { quantity: 1 },
+  "POST /api/projects/[id]/material-requirements": { materialId: beta.materials.cement, requiredQty: 1 },
+  "POST /api/projects/[id]/material-requirements/from-work-items": { workItemIds: [beta.quoteProject.workItems[1]], ratios: [{ materialId: beta.materials.cement, qtyPerUnit: 1 }] },
+  "PATCH /api/projects/[id]/material-requirements/[reqId]": { notes: "Cross-company" },
+  "POST /api/projects/[id]/material-requirements/[reqId]/reserve": { quantity: 1 },
+  "POST /api/projects/[id]/material-requirements/[reqId]/release": { quantity: 1 },
+  "POST /api/projects/[id]/material-requirements/[reqId]/consume": { quantity: 1 },
+  // end M06/B3
   "POST /api/share-links/[id]/email": { to: ["cross-company@example.test"], token: "A".repeat(43) },
   "PATCH /api/time-entries/[id]": { hours: 1 },
   "PATCH /api/settings/users/[id]/cost-rate": { hourlyCostRate: 1 },
