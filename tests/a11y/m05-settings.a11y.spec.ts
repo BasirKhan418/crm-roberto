@@ -3,8 +3,8 @@
  *  - axe, administrator, desktop + phone: /settings/site-reminders (the three rules), /settings/checklists (template
  *    list + the default template's editor), /profile (the notification preferences card): 0 serious / critical;
  *    the technician's /profile card too (another role, same card).
- * /profile is a legacy page: only its M05 card (notification-prefs) is scanned. The rest of the page has pre-existing
- * "label" violations (company and password inputs whose <Label> is not bound), outside M05's scope.
+ * The whole /profile page is scanned too (administrator: company + password forms): its pre-existing unbound <Label>s
+ * were bound to their inputs during M05 integration.
  * Read-only: nothing is saved (Alpha's reminder rules, templates and preferences stay as seeded).
  */
 import type { Page } from "@playwright/test";
@@ -48,6 +48,15 @@ const SCENARIOS: Scenario[] = [
       await card.scrollIntoViewIfNeeded();
       await expect(card.getByTestId("prefs-push")).toBeVisible();
       await expect(card.getByTestId("prefs-phone")).toBeVisible();
+    },
+  },
+  {
+    name: "profile (whole page)",
+    role: "administrator",
+    open: async (page) => {
+      await page.goto("/profile");
+      await expect(page.getByLabel(/current password|mot de passe actuel/i)).toBeVisible();
+      await expect(page.getByTestId("notification-prefs").getByTestId("prefs-push")).toBeVisible();
     },
   },
   {
