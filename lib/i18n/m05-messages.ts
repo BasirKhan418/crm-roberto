@@ -124,6 +124,13 @@ export const m05Messages = {
         empty: 'Nothing to update.',
       },
     },
+    field: {
+      validation: {
+        invalidDate: 'Use a valid date (YYYY-MM-DD).',
+        endBeforeStart: 'The end date must be on or after the start date.',
+        rangeTooLong: 'At most 31 days.',
+      },
+    },
     siteReminders: {
       validation: {
         invalidEvent: 'Unknown reminder.',
@@ -271,6 +278,13 @@ export const m05Messages = {
       validation: {
         invalidPhone: 'Utilisez un numéro international, par ex. +352 621 123 456.',
         empty: 'Rien à mettre à jour.',
+      },
+    },
+    field: {
+      validation: {
+        invalidDate: 'Utilisez une date valide (AAAA-MM-JJ).',
+        endBeforeStart: 'La date de fin doit être égale ou postérieure à la date de début.',
+        rangeTooLong: '31 jours au maximum.',
       },
     },
     siteReminders: {

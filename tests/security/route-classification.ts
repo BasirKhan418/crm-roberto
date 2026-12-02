@@ -310,6 +310,9 @@ export const ROUTE_CLASSIFICATION: Record<string, RouteClass> = {
   "/api/push/subscribe": "company-self",
   "/api/push/test": "company-self",
   "/api/me/notification-prefs": "company-self",
+  // M05/B6: the caller's own work (assignments, today's checklists, tasks, absences); no money.
+  "/api/me/work": "company-self",
+  "/api/me/work/today": "company-self",
   "/api/dashboard/today-tasks": "company",
   "/api/dashboard/upcoming": "company",
   "/api/clients/[id]/projects": "company",
