@@ -97,7 +97,7 @@ export function NotificationPrefsCard() {
             </Button>
           </div>
         ) : isLoading || !prefs ? (
-          <Skeleton className="h-40 w-full rounded-xl" aria-busy="true" aria-label={t('loading')} />
+          <Skeleton className="h-40 w-full rounded-xl" role="status" aria-busy="true" aria-label={t('loading')} />
         ) : (
           <>
             <p className="text-sm text-muted-foreground">{t('description')}</p>

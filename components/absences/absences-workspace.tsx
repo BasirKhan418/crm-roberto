@@ -93,7 +93,7 @@ export function AbsencesWorkspace({ permissions, currentUserId, initialTab }: { 
         </Button>
       </div>
     ) : data.isLoading && data.absences.length === 0 ? (
-      <div className="space-y-2" aria-busy="true" aria-label={t('loading')}>
+      <div className="space-y-2" role="status" aria-busy="true" aria-label={t('loading')}>
         {Array.from({ length: 3 }).map((_, index) => (
           <Skeleton key={index} className="h-20 w-full rounded-2xl" />
         ))}

@@ -215,7 +215,7 @@ export function ChecklistTemplates({ canManage }: { canManage: boolean }) {
     );
   }
   if (isLoading && !data) {
-    return <Skeleton className="h-72 w-full rounded-2xl" aria-busy="true" aria-label={t('loading')} />;
+    return <Skeleton className="h-72 w-full rounded-2xl" role="status" aria-busy="true" aria-label={t('loading')} />;
   }
 
   const itemErrors = (index: number) => {

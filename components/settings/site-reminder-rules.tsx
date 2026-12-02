@@ -258,7 +258,7 @@ export function SiteReminderRules() {
   }
   if (isLoading || !rules) {
     return (
-      <div className="space-y-3" aria-busy="true" aria-label={t('loading')}>
+      <div className="space-y-3" role="status" aria-busy="true" aria-label={t('loading')}>
         {Array.from({ length: 3 }).map((_, index) => (
           <Skeleton key={index} className="h-48 w-full rounded-2xl" />
         ))}
