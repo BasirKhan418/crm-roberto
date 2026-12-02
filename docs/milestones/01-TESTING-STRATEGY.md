@@ -62,7 +62,7 @@ scripts/seed-test.ts         # deterministic seed for E2E/API (2 companies × al
 "seed:test": "tsx scripts/seed-test.ts"
 ```
 
-Playwright `webServer`: starts a dedicated in-memory Mongo (global setup writes `MONGO_URI` to `.env.test.local`), runs `npm run seed:test`, then `next build && next start -p 3100` (CI) or `next dev -p 3100` (local, `PW_DEV=1`).
+Playwright `webServer` (port `TEST_PORT`, default 3100, so parallel git worktrees can each run one; M05-D36): starts a dedicated in-memory Mongo (global setup writes `MONGO_URI` to `.env.test.local`), runs `npm run seed:test`, then `next build && next start -p 3100` (CI) or `next dev -p 3100` (local, `PW_DEV=1`).
 
 > **As built in M00:** Playwright starts `webServer` *before* `globalSetup`, so the web server command is `npx tsx tests/setup/test-server.ts`, which starts the in-memory MongoDB, writes `.env.test.local`, runs the seed in-process (plus `tests/perf/seed-perf.ts` when `PERF_SEED=1`) and then starts Next with the full test env from `tests/setup/test-env.ts` (every variable explicitly overridden so nothing from `.env.local` leaks in). `globalSetup` only verifies the server is the test server and logs each role in. Vitest is pinned to v4 (v5 requires `@types/node` ≥ 22; the project uses 20). Tests **never** touch a real database. External services are mocked: SMTP → capture to an in-memory/outbox collection (`EMAIL_TRANSPORT=memory`); S3 → local filesystem adapter when `STORAGE_DRIVER=local`; OpenAI → fixture responder when `AI_MOCK=1`; Stripe → `stripe-mock`-style fixtures + signed webhooks. M00 adds these switches behind env vars **without changing production behaviour**.
 
@@ -123,7 +123,7 @@ Deterministic (fixed faker seed `20261130`). Creates:
 - Exports `SEED_IDS` (JSON written to `tests/.seed-ids.json`) so tests reference ids without querying.
 
 ### Test-only overrides
-Some routes accept deterministic overrides **only when `NODE_ENV=test`** (ignored otherwise, with a unit test proving that): `asOf=<ISO date>` query param (freeze "today" for dashboards/planning) and `x-no-cache: 1` header (bypass Redis caches). Never add other back doors.
+Some routes accept deterministic overrides **only on test servers: `NODE_ENV=test` or `ENABLE_TEST_ROUTES=1`** (the Playwright server is a production build with `ENABLE_TEST_ROUTES=1`; M05-D39, `lib/testing/test-routes.ts` `testOverrideEnv`), ignored otherwise, with a unit test proving that: `asOf=<ISO date>` query param (freeze "today" for dashboards/planning) and `x-no-cache: 1` header (bypass Redis caches). Never add other back doors.
 
 ## 6. Test-writing rules for agents
 

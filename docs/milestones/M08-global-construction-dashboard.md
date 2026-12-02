@@ -48,6 +48,14 @@ Client wording: *"modern, visual, intuitive and mobile-friendly."*
 - **Sorted list index pattern (D37):** a list sorted by `{createdAt: -1, _id: -1}` needs indexes that END with `_id: -1` (`{companyId, createdAt:-1, _id:-1}`, `{companyId, status, createdAt:-1, _id:-1}`…); otherwise the planner picks `companyId_1` + a blocking in-memory SORT. Assert it with `expectIndexUsed` and "no SORT stage" (see `tests/integration/tenders/indexes.test.ts`).
 - **Perf data:** the Perf company has `featureFlags.construction` on, a 2,000-row tender (`{{id:tender:perf:big}}`) and a project with 500 work items (`{{id:project:perf:workitems}}`). M08 must add its 20k work items over the 300 perf projects (append to `seed-perf.ts`). `run-latency.ts` also checks page budgets (`pages` in `budgets.json`, `tests/perf/web-vitals.ts`: LCP, rows-visible time, CLS, long tasks) for the dashboard's mobile LCP.
 
+### 2.3 Built in M05 that this milestone uses (verified at tag `m05-done`; see `handoffs/HANDOFF-M05.md` + parts 1–3)
+
+- **Planning aggregation:** `GET /api/planning` / `db/repository/planning.ts` `loadPlanning` (30 s cache, Redis or in-process, invalidated by assignment, absence, project and work-item writes; `x-planning-cache` header).
+  - Reuse `projectProgress`, `isProjectActive/Upcoming/Late` and `availabilityOn` from `lib/planning/build-planning.ts` for the dashboard. Do not re-implement them.
+  - The "absent today" rule = an approved absence covering the day (half days = partial).
+- **Perf data:** the Perf company has 60 people, 3,000 assignments `assignment:perf:<k>` and 400 absences (`seedPerfPlanning`). The runner supports per-route `headers` (cold reads with `x-no-cache: 1`) and `oneShot` budgets.
+- **Money:** planning carries no money without projectFinancials (stripFinancials). Keep the dashboard on the same rule.
+
 ## 3. Read before coding
 
 `00-GROUND-RULES.md` §3, §4.1 (`projectFinancials`, `constructionDashboard`), §6, §7, §11; `01-TESTING-STRATEGY.md` §4, §7; `app/dashboard/page.tsx`; `components/dashboard/financial-period-selector.tsx`, `components/dashboard/StatCards.tsx`; `components/ui/KpiCards.tsx`; `components/ui/chart.tsx`; `hooks/useFinancialDashboard.ts`; `lib/financial-periods.ts`; `db/repository/financial-dashboard.ts` (aggregation style); `lib/route-access.ts`; `components/app-sidebar.tsx`; `lib/activity-events.ts`; `utils/otp/connectRedis.ts`; `lib/cron/redis-lock.ts`; `db/models/{Project,WorkItem,ProgressEntry,Amendment,Invoice,Payment,MaterialRequirement,PurchaseOrder,ProjectAssignment,AbsenceRequest}.ts`; the M05 planning repository (`db/repository/planning.ts` or its real name) and the M07 invoicing summary helper (the function that computes contract / invoiced / remaining per project). **Reuse that helper, don't duplicate formulas.**

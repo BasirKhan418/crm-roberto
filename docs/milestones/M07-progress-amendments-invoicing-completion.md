@@ -62,6 +62,15 @@ Client clarification 2, verbatim: *"Progress must be recorded for each individua
 - **UI:** `components/projects/work-items-tab.tsx` (`WorkItemsTab`, table ≥ 768 px, cards below, money columns only when the API sent them) is where the progress columns go. `hooks/useWorkItems.ts`. The tab is shown only with `featureFlags.construction === true`.
 - **Structured lines on invoices:** invoice lines already carry `kind/number/level/unit` and PDFs render them via `lib/pdf/StructuredLineRows.tsx` (`isStructuredLineList`). Progress invoices can reuse the quote's structure.
 
+### 2.3 Built in M05 that this milestone uses (verified at tag `m05-done`; see `handoffs/HANDOFF-M05.md` + parts 1–3)
+
+- **Notifications and reminders:** `notifyUsers({…, push: true})` for amendment / completion events.
+  - Scheduled sends go through `ScheduledNotification` + a cron with an atomic claim (`lib/reminders/dispatcher.ts` pattern, claim sorted on `{sendAt: 1}`).
+  - Invoice reminders (`/api/cron/reminders`) now initialise a null `reminderState` (M05-D41): progress invoices created by M07 get automatic reminders.
+- **Progress reporting on site:** `/field` today cards and the checklist sheet are the technician entry points. `GET /api/me/work/today` (no money keys) is the data source; add progress entry points there, never money.
+- **Who worked where:** `ProjectAssignment` (dated, role supervisor | worker) and approved `AbsenceRequest` (`availabilityOn`, `lib/planning/build-planning.ts`).
+- **Tests:** `TEST_PORT`, `asOf` on the test server (M05-D39), shared seed rules (`checklists.today` is completed by the M05 technician journey).
+
 ## 3. Read before coding
 
 `00-GROUND-RULES.md` (§3, §4.1 `progress/amendments/completion/projectFinancials`, §6 money rules), `01-TESTING-STRATEGY.md`; `db/models/{Invoice,Payment,Quote,QuoteSignature,WorkItem,Project,ProjectMedia,Document,Counter,CompanySettings}.ts`; `lib/quote-calculations.ts`; `lib/price.ts`; `lib/money.ts`; `lib/invoice-number.ts`; `lib/recurrence/core.ts`; `lib/cron/{reminder-pass,recurrence-pass}.ts`; `lib/invoices/overdue.ts`; `lib/reminders/*` (to exclude credit notes); `app/api/invoices/**`; `app/api/stripe/{deposit,checkout,webhook}/route.ts`; `lib/payments.ts`; `app/api/sign/**`; `app/sign/[token]/*`; `components/sign/SignatureCanvas.tsx`; `lib/pdf/{InvoicePdfTemplate,QuotePdfTemplate}.tsx`; `lib/email.ts` (`sendInvoice`, `sendSignLink`); `db/repository/{financial-dashboard,dashboard,accountant-portal,accountant-exports}.ts` (they read invoices: credit notes must be handled there); `components/invoices/*`; `app/projects/[id]/**`.

@@ -228,6 +228,48 @@ Cron routes (all `cron` class, protected by `CRON_SECRET`, Redis-locked): `/api/
 
 **M04 decisions that bind later milestones (D29–D40, full list in `handoffs/HANDOFF-M04.md` §5):** Tenders sidebar entry gated client-side by `canAccessCrmPath`, not in `/api/sidebar` (D29); the review editor never deletes a source row (D30); legacy quotes keep the exact M00 editor/PDF (D32); catalogue prices matched by name only (D33); `quote-create-project` `data-state` create|open (D34); Submitted quote = link entry for quotes:view only (D23, D35); 4 unreachable guards kept in `lib/quote-calculations.ts` (D36); tender list index pattern (D37); the review page waits for the reloaded detail (D38); destructive colour (D39); perf vitals (D40).
 
+**Built in M05** (tag `m05-done`, details in `handoffs/HANDOFF-M05.md` + parts 1–3):
+- **Models:**
+  - `ProjectAssignment` (days "YYYY-MM-DD" at 00:00 UTC of the Luxembourg date, wall times "HH:mm", D3);
+  - `AbsenceRequest` (private `attachment`);
+  - `ChecklistTemplate` (one default per company);
+  - `ProjectChecklist` (unique per project/day; item `photo`, key attached once, D40);
+  - `ReminderRule` (company default + project override);
+  - `PushSubscription` (endpoint unique, takeover D19);
+  - `ScheduledNotification` (queue `{status, sendAt}`, dedupe `{companyId, dedupeKey}`).
+- **Additive fields:** `User.phone|jobTitle|notificationPrefs`, `CompanySettings.smsEnabled`. New module keys `planning`, `absences`, `checklists` (§4.1, absences team scope D2).
+- **Routes:**
+  - **company, feature construction:** `/api/planning`, `/api/projects/[id]/assignments[/[assignmentId]]`, `/api/absences/**`, `/api/checklists/**`, `/api/projects/[id]/checklists`, `/api/reminder-rules`, `/api/projects/[id]/reminder-rules`;
+  - **company-self (`authorizeSelfRoute`):** `/api/push/subscribe|test`, `/api/me/notification-prefs`, `/api/me/work`, `/api/me/work/today` (no money keys at all);
+  - **cron:** `/api/cron/construction-reminders` (every 5 minutes; Vercel Hobby allows daily crons only, see `docs/deployment/DEPLOYMENT.md`);
+  - **test-only:** `/api/__test__/push-outbox`.
+- **Pages:** `/planning`, `/team/absences`, `/field` (technicians land here when construction is on), `/settings/site-reminders`, `/settings/checklists`, the `/profile` notification card. PWA: `app/manifest.ts`, `public/sw.js` (no fetch handler), `components/pwa/*` (`NEXT_PUBLIC_ENABLE_SW`, D35).
+
+**Reusable M05 building blocks:**
+- `lib/notifications/notify.ts` `notifyUsers()`: bell + Notification + Web Push in one call; never throws.
+- `lib/push/send.ts`, plus the push outbox in tests (`PUSH_TRANSPORT=memory`).
+- `lib/reminders/dispatcher.ts`: atomic claim sorted `{sendAt: 1}`, retries, re-validation, Redis optional lock.
+- `lib/planning/*`: pure maths, cache, `planningToday`.
+- `hooks/private-upload.ts`, `hooks/useOnlineStatus.ts`.
+- `components/planning/planning-shared.tsx` (`AbsenceIcon`, a static switch component).
+- Dialogs opened from state return focus to their opener (pattern in `components/planning/assign-dialog.tsx`).
+- `lib/testing/test-routes.ts` `testOverrideEnv()`: `asOf` / `x-no-cache` honoured when NODE_ENV=test or ENABLE_TEST_ROUTES=1 (D39).
+
+**Traps learned in M05:**
+- Never `$set "field.sub"` into a field whose schema default is `null` (MongoDB refuses it): initialise the object first (D41, invoice `reminderState`).
+- A notifier that swallows errors must not turn a failure into a permanent "cancelled" (D38).
+- **Playwright test server:**
+  - it is a production build: test-only behaviour must follow `ENABLE_TEST_ROUTES` (D39);
+  - it runs with `--keepAliveTimeout 65000` (D37);
+  - parallel worktrees use `TEST_PORT`.
+- **Headless Chromium** keeps `Notification.permission` "denied" even after `grantPermissions`: mirror the grant in an init script for push UI tests.
+- **Axe:**
+  - loading placeholders with `aria-label` need `role="status"`;
+  - `<dl>` children must be `div > dt + dd` only;
+  - `opacity` on text fails contrast;
+  - every visual `<Label>` needs `htmlFor` + `id`.
+- **Shared seeded records:** `checklists.today` is completed by the T5 technician journey (seed-scoped file lock); absence years 2031–2059 are taken by specs.
+
 **Traps learned in M04:**
 - New i18n strings go in NEW top-level namespaces only (the messages merge is shallow, M04-D2).
 - E2E: the tender review list is virtualised on phones (assert counters, not DOM row counts); the quote editor's "Save changes" navigates to `/quotes`; price inputs need `fill()` or Tab (a click leaves the caret inside "0.00"); WebKit aborts an in-flight `/api/me` on navigation (wait for the page to load first); wait for Radix menus to close before opening another.
