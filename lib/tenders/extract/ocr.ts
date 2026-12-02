@@ -1,13 +1,13 @@
 /**
  * M04/B3: scans and photos. PDF pages are rendered at 200 DPI with pdf-to-img, HEIC photos are converted with
- * heic-convert, then ONE tesseract.js worker (fra+eng from the repo root, PSM 6) reads the pages in sequence and is
- * terminated in `finally`. Words keep their bbox and confidence; layout.ts builds lines and columns.
- * sourceRef {page, bbox} in pixels of the rendered page. Server only.
+ * heic-convert (shared lib/media/heic.ts since M06/B5), then ONE tesseract.js worker (fra+eng from the repo root, PSM 6)
+ * reads the pages in sequence and is terminated in `finally`. Words keep their bbox and confidence; layout.ts builds
+ * lines and columns. sourceRef {page, bbox} in pixels of the rendered page. Server only.
  */
-import heicConvert from "heic-convert";
 import { pdf } from "pdf-to-img";
 import { createWorker, PSM } from "tesseract.js";
 
+import { convertHeicToPng } from "@/lib/media/heic";
 import { layoutPages, type PageItems } from "@/lib/tenders/extract/layout";
 import type { EngineResult } from "@/lib/tenders/extract/types";
 
@@ -26,8 +26,7 @@ async function toImages(bytes: Uint8Array, mimeType: string): Promise<Buffer[]> 
     return pages;
   }
   if (mimeType === "image/heic") {
-    const converted = await heicConvert({ buffer: Buffer.from(bytes), format: "PNG" });
-    return [Buffer.from(converted as ArrayBuffer)];
+    return [await convertHeicToPng(bytes)];
   }
   return [Buffer.from(bytes)];
 }
