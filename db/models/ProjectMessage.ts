@@ -58,6 +58,13 @@ const ProjectMessageSchema = new mongoose.Schema(
 
 ProjectMessageSchema.index({ companyId: 1, threadId: 1, createdAt: 1 });
 ProjectMessageSchema.index({ companyId: 1, projectId: 1, createdAt: -1 });
+// M06/B6: newest-first message pages with an _id tiebreak (?before=<messageId>), served without a blocking sort.
+ProjectMessageSchema.index({ companyId: 1, threadId: 1, createdAt: -1, _id: -1 });
+// M06/B6: a stored chat object backs exactly one message attachment (attached once, like M05-D40).
+ProjectMessageSchema.index(
+  { companyId: 1, "attachments.storageKey": 1 },
+  { unique: true, partialFilterExpression: { "attachments.storageKey": { $type: "string" } }, name: "project_message_attachment_key" }
+);
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 const ProjectMessage: Model<any> = mongoose.models.ProjectMessage || mongoose.model("ProjectMessage", ProjectMessageSchema);

@@ -24,6 +24,8 @@ const ProjectThreadSchema = new mongoose.Schema(
 );
 
 ProjectThreadSchema.index({ companyId: 1, projectId: 1, lastMessageAt: -1 });
+// M06/B6: thread list sorted by last activity with an _id tiebreak (pagination), served without a blocking sort.
+ProjectThreadSchema.index({ companyId: 1, projectId: 1, lastMessageAt: -1, _id: -1 });
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 const ProjectThread: Model<any> = mongoose.models.ProjectThread || mongoose.model("ProjectThread", ProjectThreadSchema);
