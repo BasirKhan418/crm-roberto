@@ -1,6 +1,34 @@
 'use client';
 
-/** M06 Wave 2 placeholder registered by the lead in app/projects/[id]/page.tsx; replaced by F4 (agent C). */
+import dynamic from 'next/dynamic';
+
+import { useLocale } from '@/components/providers/locale-provider';
+import { Skeleton } from '@/components/ui/skeleton';
+import { translate } from '@/lib/i18n/messages';
+
+function MessagesLoading() {
+  const { locale } = useLocale();
+  return (
+    <div className="grid gap-4 md:grid-cols-[minmax(0,20rem)_1fr]" role="status" aria-label={translate(locale, 'projectChat.ui.loadingThreads')} data-testid="chat-loading">
+      <div className="space-y-2">
+        <Skeleton className="h-14 w-full" />
+        <Skeleton className="h-14 w-full" />
+        <Skeleton className="h-14 w-full" />
+      </div>
+      <Skeleton className="hidden h-96 w-full md:block" />
+    </div>
+  );
+}
+
+/**
+ * M06/F4: project tab "Messages" (registered in app/projects/[id]/page.tsx). The chat UI is loaded only when the tab
+ * opens, so it adds nothing to the First Load JS of the project page.
+ */
+const ProjectMessagesWorkspace = dynamic(() => import('@/components/projects/chat/ProjectMessagesWorkspace').then((module) => module.ProjectMessagesWorkspace), {
+  ssr: false,
+  loading: MessagesLoading,
+});
+
 export function ProjectMessagesTab({ projectId }: { projectId: string }) {
-  return <div data-testid="ProjectMessagesTab-placeholder" data-project-id={projectId} />;
+  return <ProjectMessagesWorkspace projectId={projectId} />;
 }
