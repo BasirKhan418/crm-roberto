@@ -102,6 +102,11 @@ export function canAccessCrmPath(
     return featureFlags?.construction === true && hasModuleActionAccess({ role, modulePermissions, moduleKey: "tenders", action: "view" });
   }
 
+  // M05/F1: planning needs the construction feature explicitly ON AND planning:view (M04-D29 pattern).
+  if (matchesRoutePrefix(pathname, "/planning")) {
+    return featureFlags?.construction === true && hasModuleActionAccess({ role, modulePermissions, moduleKey: "planning", action: "view" });
+  }
+
   // M03/B7: Business Center pages (feature businessCenter AND view on their module).
   const businessCenterModule = businessCenterModuleForPath(pathname);
   if (businessCenterModule) {
