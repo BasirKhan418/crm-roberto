@@ -159,7 +159,7 @@ test.describe("GET /api/planning", () => {
     expect(month.people.every((person) => person.availabilityByBucket.length === 42)).toBe(true);
   });
 
-  test("cache: miss then hit for the same query, an assignment write invalidates; test-only overrides are ignored", async ({ request }) => {
+  test("cache: miss then hit for the same query, an assignment write invalidates; test-only overrides work on the test server", async ({ request }) => {
     const projectId = await draftProject(request);
     const url = `/api/planning?from=${D1}&to=${D2}&granularity=week&search=${randomUUID()}`;
     const first = await send(request, "GET", url, manager());
@@ -171,10 +171,10 @@ test.describe("GET /api/planning", () => {
         return (await send(request, "GET", url, manager())).headers()["x-planning-cache"];
       })
       .toBe("hit");
-    // The test server runs like production (NODE_ENV is not "test"): `x-no-cache` and `asOf` must have no effect there.
-    await expect.poll(async () => (await send(request, "GET", url, { ...manager(), "x-no-cache": "1" })).headers()["x-planning-cache"]).toBe("hit");
-    const { today } = (await (await send(request, "GET", "/api/me/work/today", manager())).json()) as { today: string };
-    expect(planningSchema.parse(await (await send(request, "GET", `${url}&asOf=2044-03-08`, manager())).json()).range.today).toBe(today);
+    // Test-only overrides work on the test server (ENABLE_TEST_ROUTES=1, M05-D39): x-no-cache bypasses the cache, asOf
+    // moves "today".
+    expect((await send(request, "GET", url, { ...manager(), "x-no-cache": "1" })).headers()["x-planning-cache"]).toBe("miss");
+    expect(planningSchema.parse(await (await send(request, "GET", `${url}&asOf=2044-03-08`, manager())).json()).range.today).toBe("2044-03-08");
 
     await assign(request, projectId, { userId: alpha.users.secretary!.id, startDate: D1, endDate: D1 });
     expect((await send(request, "GET", url, manager())).headers()["x-planning-cache"]).toBe("miss");
