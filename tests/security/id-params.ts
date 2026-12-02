@@ -98,6 +98,17 @@ export const ID_PARAMS: Record<string, Record<string, Picker>> = {
   "/api/projects/[id]/material-requirements/[reqId]/consume": { id: (c) => c.projects.inProgress, reqId: (c) => c.requirements.stocked },
   "/api/projects/[id]/materials/overview": { id: (c) => c.projects.inProgress },
   // end M06/B3
+  // M06/B4 (agent A)
+  "/api/purchase-orders/[id]": { id: (c) => c.purchaseOrders.draft },
+  "/api/purchase-orders/[id]/submit": { id: (c) => c.purchaseOrders.draft },
+  "/api/purchase-orders/[id]/approve": { id: (c) => c.purchaseOrders.pendingApproval },
+  "/api/purchase-orders/[id]/reject": { id: (c) => c.purchaseOrders.pendingApproval },
+  "/api/purchase-orders/[id]/cancel": { id: (c) => c.purchaseOrders.draft },
+  "/api/purchase-orders/[id]/send": { id: (c) => c.purchaseOrders.pendingApproval },
+  "/api/purchase-orders/[id]/pdf": { id: (c) => c.purchaseOrders.sent },
+  "/api/purchase-orders/[id]/receipts": { id: (c) => c.purchaseOrders.sent },
+  "/api/purchase-orders/[id]/close-short": { id: (c) => c.purchaseOrders.sent },
+  // end M06/B4
   "/api/projects/[id]/profitability": { id: (c) => c.projects.inProgress },
   "/api/settings/users/[id]/cost-rate": { id: (c) => c.users.technician!.id },
   "/api/calendar/[id]": { id: (c) => c.calendar.appointment },

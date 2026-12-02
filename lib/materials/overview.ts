@@ -72,3 +72,15 @@ export function computePurchaseOrderRiskFlags(params: {
   if ((params.current ?? []).includes("short_delivery")) flags.push("short_delivery");
   return flags;
 }
+
+/**
+ * M06-D11: one consumption's cost in cents, rounded like roundMoney(quantity × unitCostExclTax) (the M03-D70
+ * labourCostCentsExpression shape: floor(x × 100 + EPSILON… + 0.5)), so summing per group keeps "each line rounded once".
+ */
+export const materialCostCentsExpression = {
+  $cond: [
+    { $isNumber: "$unitCostExclTax" },
+    { $floor: { $add: [{ $multiply: [{ $add: [{ $multiply: ["$quantity", "$unitCostExclTax"] }, Number.EPSILON] }, 100] }, 0.5] } },
+    0,
+  ],
+};

@@ -329,6 +329,20 @@ export const ROUTE_CLASSIFICATION: Record<string, RouteClass> = {
   "/api/projects/[id]/material-requirements/[reqId]/consume": "company",
   "/api/projects/[id]/materials/overview": "company",
   // end M06/B3
+  // M06/B4 (agent A): purchase orders (feature construction) + the delivery-risk cron (CRON_SECRET, scheduler only)
+  "/api/purchase-orders": "company",
+  "/api/purchase-orders/from-shortages": "company",
+  "/api/purchase-orders/[id]": "company",
+  "/api/purchase-orders/[id]/submit": "company",
+  "/api/purchase-orders/[id]/approve": "company",
+  "/api/purchase-orders/[id]/reject": "company",
+  "/api/purchase-orders/[id]/cancel": "company",
+  "/api/purchase-orders/[id]/send": "company",
+  "/api/purchase-orders/[id]/pdf": "company",
+  "/api/purchase-orders/[id]/receipts": "company",
+  "/api/purchase-orders/[id]/close-short": "company",
+  "/api/cron/delivery-risks": "cron",
+  // end M06/B4
   "/api/dashboard/today-tasks": "company",
   "/api/dashboard/upcoming": "company",
   "/api/clients/[id]/projects": "company",

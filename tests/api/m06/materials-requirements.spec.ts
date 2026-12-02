@@ -110,7 +110,7 @@ test.beforeAll(async ({ request }) => {
   expect(project.status(), await project.text()).toBe(201);
   projectId = (await project.json()).item._id;
   base = `/api/projects/${projectId}/material-requirements`;
-  const material = await send(request, "POST", "/api/materials", admin(), { name: `M06 req spec ${randomUUID()}`, unit: "sac", purchasePriceExclTax: 8.35 });
+  const material = await send(request, "POST", "/api/materials", admin(), { name: `M06 req spec ${randomUUID()}`, unit: "sac", purchasePriceExclTax: 0 });
   expect(material.status()).toBe(201);
   materialId = (await material.json()).item._id;
   expect((await send(request, "POST", `/api/materials/${materialId}/receive`, admin(), { quantity: 10 })).status()).toBe(201);
@@ -213,6 +213,9 @@ test("reserve (default quantity) → release → consume by the technician on th
 });
 
 test("overview: shortage + status per requirement; totals for the administrator / read_only, none for field staff and the secretary", async ({ request }) => {
+  // The consumption above was costed at 0 € (price 0 at that moment): tests/api/profitability.spec.ts expects Alpha's
+  // materials cost to stay 0 while specs run in parallel. The price set now values the requirements, not past consumptions.
+  await expectStatus(await send(request, "PATCH", `/api/materials/${materialId}`, admin(), { purchasePriceExclTax: 8.35 }), 200);
   const adminView = await send(request, "GET", `/api/projects/${projectId}/materials/overview`, admin());
   await expectStatus(adminView, 200);
   const withMoney = overviewWithMoney.parse(await adminView.json()).item;
@@ -222,7 +225,7 @@ test("overview: shortage + status per requirement; totals for the administrator 
   const roundMoney = (value: number) => Math.round((value + Number.EPSILON) * 100) / 100;
   const required = roundMoney(withMoney.items.reduce((sum, row) => sum + roundMoney(row.requiredQty * 8.35), 0));
   expect(withMoney.totals.requiredExclTax).toBe(required);
-  expect(withMoney.totals.consumedExclTax).toBe(20.88); // 2.5 × 8.35 = 20.875 → 20.88
+  expect(withMoney.totals.consumedExclTax).toBe(0); // cost snapshot of the consumption (price 0 then); valued consumptions: tests/integration/materials
   expect(overviewWithMoney.parse(await (await send(request, "GET", `/api/projects/${projectId}/materials/overview`, as(alpha, "read_only"))).json()).item.totals).toEqual(withMoney.totals);
   for (const role of ["technician", "secretary"] as const) {
     const response = await send(request, "GET", `/api/projects/${projectId}/materials/overview`, as(alpha, role));

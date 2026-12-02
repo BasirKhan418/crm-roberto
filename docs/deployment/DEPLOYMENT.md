@@ -46,6 +46,7 @@ All cron routes are protected by `CRON_SECRET`: header `Authorization: Bearer <C
 | `/api/cron/reminders` | 07:00 and 19:00 UTC | invoice payment reminders (+ recurring invoices) |
 | `/api/cron/calendar-reminders` | every 15 min | appointment reminders, task due soon / overdue |
 | `/api/cron/construction-reminders` | every 5 min | site reminders: start, departure, incomplete checklist (push, email, SMS) |
+| `/api/cron/delivery-risks` | every 2 h (minute 10) | purchase-order delivery risks (overdue, needed before the expected date, short delivery) → managers, once per order and flag. Scheduler job `delivery-risks` only, never `vercel.json` (M06-D2) |
 
 **How to run them:**
 - **Vercel Hobby:** `vercel.json` runs only the daily invoice reminders. Run the two frequent jobs from **one** external scheduler:

@@ -20,7 +20,7 @@ import { createI18nKey } from "@/lib/i18n/messages";
 import type { MaterialRequirementStatus, PurchaseOrderRiskFlag, PurchaseOrderStatus } from "@/lib/materials/constants";
 import { ledgerFailure, type HttpFailure } from "@/lib/materials/http";
 import { getInventoryProvider } from "@/lib/materials/inventory-provider";
-import { computePurchaseOrderRiskFlags, overviewTotals, requirementShortage, type OverviewTotals } from "@/lib/materials/overview";
+import { computePurchaseOrderRiskFlags, materialCostCentsExpression, overviewTotals, requirementShortage, type OverviewTotals } from "@/lib/materials/overview";
 import {
   auditMovement,
   deriveRequirementStatus,
@@ -430,17 +430,6 @@ export async function getMaterialsOverview(params: { companyId: IdLike; projectI
   return { projectId: String(projectId), items, totals };
 }
 
-/**
- * M06-D11: one consumption's cost in cents, rounded like roundMoney(quantity × unitCostExclTax) (the M03-D70
- * labourCostCentsExpression shape: floor(x × 100 + EPSILON… + 0.5)), so summing per group keeps "each line rounded once".
- */
-export const materialCostCentsExpression = {
-  $cond: [
-    { $isNumber: "$unitCostExclTax" },
-    { $floor: { $add: [{ $multiply: [{ $add: [{ $multiply: ["$quantity", "$unitCostExclTax"] }, Number.EPSILON] }, 100] }, 0.5] } },
-    0,
-  ],
-};
 
 // ── from work items ──────────────────────────────────────────────────────────
 

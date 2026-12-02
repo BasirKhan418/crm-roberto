@@ -136,6 +136,14 @@ const ID_BODIES: Record<string, Record<string, unknown>> = {
   "POST /api/projects/[id]/material-requirements/[reqId]/release": { quantity: 1 },
   "POST /api/projects/[id]/material-requirements/[reqId]/consume": { quantity: 1 },
   // end M06/B3
+  // M06/B4 (agent A)
+  "PATCH /api/purchase-orders/[id]": { notes: "Cross-company edit" },
+  "POST /api/purchase-orders/[id]/reject": { reason: "Cross-company" },
+  "POST /api/purchase-orders/[id]/cancel": { reason: "Cross-company" },
+  "POST /api/purchase-orders/[id]/send": { recipients: ["cross-company@example.test"] },
+  "POST /api/purchase-orders/[id]/receipts": { lines: [{ lineId: alpha.purchaseOrders.sentLine, quantity: 1 }] },
+  "POST /api/purchase-orders/[id]/close-short": { reason: "Cross-company" },
+  // end M06/B4
   "POST /api/share-links/[id]/email": { to: ["cross-company@example.test"], token: "A".repeat(43) },
   "PATCH /api/time-entries/[id]": { hours: 1 },
   "PATCH /api/settings/users/[id]/cost-rate": { hourlyCostRate: 1 },
