@@ -76,7 +76,10 @@ async function main() {
     console.error("[test-server] next build failed");
     return shutdown(buildCode);
   }
-  const code = await run(nextBin, ["start", "-p", String(TEST_PORT)], serverEnv);
+  // M05-D37: keep idle sockets open longer than any client reuses them. Node's default keepAliveTimeout (5 s) closes
+  // a socket that Playwright's APIRequestContext then reuses after > 5 s of UI steps → ECONNRESET (CI run 46889685869:
+  // a tender-review cleanup DELETE failed, its leaked quote pushed DEV-2026-001 to page 2 of the quotes list).
+  const code = await run(nextBin, ["start", "-p", String(TEST_PORT), "--keepAliveTimeout", "65000"], serverEnv);
   return shutdown(code);
 }
 
