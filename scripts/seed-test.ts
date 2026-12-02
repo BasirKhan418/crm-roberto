@@ -14,6 +14,7 @@ import path from "path";
 
 import { faker } from "@faker-js/faker";
 import mongoose from "mongoose";
+import sharp from "sharp";
 
 import ConnectDb from "@/db/connectDb";
 import { hashFeedToken } from "@/db/repository/calendar";
@@ -22,6 +23,9 @@ import { ensureSequenceAtLeast } from "@/db/repository/counter";
 import { ensureDefaultExpenseCategories } from "@/db/repository/expenseCategory";
 import { deadlineDay } from "@/lib/calendar/feed-rules";
 import { addDays, businessToday, zonedDay, zonedTime } from "@/lib/calendar/view";
+import { buildPurchaseOrderPdfKey } from "@/lib/materials/keys";
+import { buildProjectMediaKeys } from "@/lib/media/keys";
+import { formatPurchaseOrderNumber, purchaseOrderCounterKey } from "@/lib/numbering/purchase-order";
 import { getStorageDriver } from "@/lib/storage/driver";
 import { dayStartOffset } from "@/lib/tasks/dates";
 import {
@@ -29,6 +33,15 @@ import {
   makeAdmin,
   makeProjectChecklist,
   makeAssignment,
+  makeCompanyUsage,
+  makeExternalParticipant,
+  makeMaterial,
+  makeMaterialRequirement,
+  makeProjectMedia,
+  makeProjectMessage,
+  makeProjectThread,
+  makePurchaseOrder,
+  makeStockMovement,
   makeCalendarEvent,
   makeCatalogueItem,
   makeClient,
@@ -175,6 +188,54 @@ export type SeedCompany = {
    * open, nothing confirmed. Empty for Gamma.
    */
   checklists: { template: string; today: string };
+  /**
+   * M06/B1: materials (Alpha: 6, Beta: 1). Alpha: cement (supplier 1, 100 on hand, 20 reserved), sand (supplier 1,
+   * 2.5 on hand, 2.5 reserved), plaster (supplier 2, no stock), rail (supplier 2, no stock), render (NO default
+   * supplier), conduit (supplier 1, 12 on hand < reorder level 20). Stock caches equal the seeded ledger (receipts +
+   * reservations, idempotency keys "seed:<…>"). Empty for Gamma.
+   */
+  materials: { cement: string; sand: string; plaster: string; rail: string; render: string; conduit: string; all: string[] };
+  /**
+   * M06/B1: requirements on the in-progress project (Alpha). stocked: cement 20 fully reserved (status reserved);
+   * partial: sand 5, 2.5 reserved (partially_reserved); zeroStock: plaster 40, nothing in stock, 40 ordered on the
+   * sent PO (ordered). Beta: stocked only (its single material, 1 required, open). Empty for Gamma.
+   */
+  requirements: { stocked: string; partial: string; zeroStock: string };
+  /**
+   * M06/B1: purchase orders "BC-<year>-00N" (Counter po:<Luxembourg year> ≥ 3 for Alpha, ≥ 1 for Beta). draft: supplier 1,
+   * conduit 10 × 22.00, in-progress project; pendingApproval: supplier 2, rail 50 × 1.20, requested + submitted by the
+   * manager (so the manager cannot approve it, the administrator can); sent: supplier 2, plaster 40 × 4.15 for the
+   * zeroStock requirement, approved by the administrator, expected in 5 days, PDF stored (STORAGE_DRIVER=local).
+   * sentLine: the sent PO's line id. Beta: draft only. Empty for Gamma.
+   */
+  purchaseOrders: { draft: string; pendingApproval: string; sent: string; sentLine: string };
+  /**
+   * M06/B1: project media on the in-progress project, processingStatus ready, tiny JPEGs stored for original / display
+   * / thumb (STORAGE_DRIVER=local). Alpha: 6 (before progress + before defect, during progress + during delivery, after
+   * progress + after progress sharedExternally); captured 6 → 1 days ago. Beta: 1. Empty for Gamma.
+   */
+  media: { all: string[]; before: string; defect: string; shared: string };
+  /**
+   * M06/B1: project chat on the in-progress project. internalThread "Site team" (2 messages: manager, technician);
+   * externalThread "Client follow-up" with the three participants and 2 messages (manager sharing the `shared` media,
+   * then the active participant). Raw magic-link tokens (43 chars, only the SHA-256 is stored) are FOR TESTS ONLY:
+   * participantToken (active), revokedToken (revoked yesterday), expiredToken (expired yesterday). Never revoke or
+   * renew the active seeded participant in specs (create your own). Beta: same structure without revoked/expired.
+   */
+  chat: {
+    internalThread: string;
+    internalMessage: string;
+    externalThread: string;
+    externalMessage: string;
+    participant: string;
+    participantToken: string;
+    revokedParticipant: string;
+    revokedToken: string;
+    expiredParticipant: string;
+    expiredToken: string;
+  };
+  /** M06/B1: CompanyUsage of the current Luxembourg month (storageBytes = the seeded media originals). Empty for Gamma. */
+  usage: { period: string; storageBytes: number };
 };
 export type SeedIds = {
   password: string;
@@ -300,6 +361,23 @@ async function seedCompany(def: (typeof COMPANY_DEFS)[number]): Promise<SeedComp
     planning: { technicianToday: "" },
     absences: { pending: "", sickNote: "" },
     checklists: { template: "", today: "" },
+    materials: { cement: "", sand: "", plaster: "", rail: "", render: "", conduit: "", all: [] },
+    requirements: { stocked: "", partial: "", zeroStock: "" },
+    purchaseOrders: { draft: "", pendingApproval: "", sent: "", sentLine: "" },
+    media: { all: [], before: "", defect: "", shared: "" },
+    chat: {
+      internalThread: "",
+      internalMessage: "",
+      externalThread: "",
+      externalMessage: "",
+      participant: "",
+      participantToken: "",
+      revokedParticipant: "",
+      revokedToken: "",
+      expiredParticipant: "",
+      expiredToken: "",
+    },
+    usage: { period: "", storageBytes: 0 },
   };
 
   // M03/B3: deterministic ICS token (43 base64url characters) for the administrator; only its hash is stored.
@@ -923,7 +1001,325 @@ async function seedCompany(def: (typeof COMPANY_DEFS)[number]): Promise<SeedComp
   });
   result.checklists = { template: String(checklistTemplate._id), today: String(todayChecklist._id) };
 
+  await seedM06({ def, companyId, ownerId, users, result, projectId: inProgress._id, today, seedNow });
+
   return result;
+}
+
+/** M06/B1: materials + ledger, requirements, purchase orders, media, chat, usage (see the SeedCompany docs above). */
+async function seedM06(ctx: {
+  def: (typeof COMPANY_DEFS)[number];
+  companyId: mongoose.Types.ObjectId;
+  ownerId: mongoose.Types.ObjectId;
+  users: SeedCompany["users"];
+  result: SeedCompany;
+  projectId: mongoose.Types.ObjectId;
+  today: string;
+  seedNow: Date;
+}) {
+  const { def, companyId, ownerId, users, result, projectId, today, seedNow } = ctx;
+  const alpha = def.key === "alpha";
+  const manager = users.manager?.id ?? String(ownerId);
+  const admin = users.administrator?.id ?? String(ownerId);
+  const technician = users.technician?.id ?? manager;
+  const local = process.env.STORAGE_DRIVER === "local";
+  const [supplier1, supplier2] = result.suppliers;
+
+  // Materials + a ledger whose replay equals the caches (receipts, then reservations for requirements).
+  type MaterialDef = { key: keyof Omit<SeedCompany["materials"], "all">; name: string; unit: string; sku: string | null; supplier: string | null; price: number; reorder: number; received: number };
+  const materialDefs: MaterialDef[] = alpha
+    ? [
+        { key: "cement", name: "Ciment CEM II 25 kg", unit: "sac", sku: "CEM-25", supplier: supplier1, price: 8.5, reorder: 10, received: 100 },
+        { key: "sand", name: "Sable 0/4", unit: "t", sku: "SAB-04", supplier: supplier1, price: 32.4, reorder: 0, received: 2.5 },
+        { key: "plaster", name: "Plaque de plâtre BA13", unit: "m²", sku: "PLQ-BA13", supplier: supplier2, price: 4.15, reorder: 0, received: 0 },
+        { key: "rail", name: "Rail métallique 48", unit: "ml", sku: "RAIL-48", supplier: supplier2, price: 1.2, reorder: 0, received: 0 },
+        { key: "render", name: "Enduit de façade", unit: "kg", sku: null, supplier: null, price: 0.95, reorder: 0, received: 0 },
+        { key: "conduit", name: "Gaine électrique ICTA 20", unit: "rouleau", sku: "GAINE-20", supplier: supplier1, price: 22, reorder: 20, received: 12 },
+      ]
+    : [{ key: "cement", name: `${def.name} Ciment`, unit: "sac", sku: "CEM-25", supplier: supplier1, price: 9, reorder: 0, received: 0 }];
+  const materialIds: Partial<Record<MaterialDef["key"], mongoose.Types.ObjectId>> = {};
+  for (const material of materialDefs) {
+    const id = seedObjectId(`material:${def.key}:${material.key}`);
+    materialIds[material.key] = id;
+    if (material.received > 0) {
+      await makeStockMovement({
+        _id: seedObjectId(`stock:${def.key}:${material.key}:receipt`),
+        companyId,
+        materialId: id,
+        type: "receipt",
+        quantity: material.received,
+        unitCostExclTax: material.price,
+        performedBy: manager,
+        occurredAt: new Date(seedNow.getTime() - 10 * 24 * 60 * 60 * 1000),
+        idempotencyKey: `seed:${material.key}:receipt`,
+        note: "Opening stock",
+      });
+    }
+    result.materials[material.key] = String(id);
+    result.materials.all.push(String(id));
+  }
+
+  // Requirements on the in-progress project.
+  const reserve = async (key: MaterialDef["key"], requirementId: mongoose.Types.ObjectId, quantity: number) =>
+    makeStockMovement({
+      _id: seedObjectId(`stock:${def.key}:${key}:reservation`),
+      companyId,
+      materialId: materialIds[key]!,
+      type: "reservation",
+      quantity,
+      projectId,
+      requirementId,
+      performedBy: manager,
+      occurredAt: new Date(seedNow.getTime() - 9 * 24 * 60 * 60 * 1000),
+      idempotencyKey: `seed:${key}:reservation`,
+    });
+  const reserved: Partial<Record<MaterialDef["key"], number>> = {};
+  if (alpha) {
+    const stocked = await makeMaterialRequirement({ _id: seedObjectId(`requirement:${def.key}:stocked`), companyId, projectId, materialId: materialIds.cement!, requiredQty: 20, reservedQty: 20, status: "reserved", createdBy: manager });
+    await reserve("cement", stocked._id, 20);
+    reserved.cement = 20;
+    const partial = await makeMaterialRequirement({ _id: seedObjectId(`requirement:${def.key}:partial`), companyId, projectId, materialId: materialIds.sand!, requiredQty: 5, reservedQty: 2.5, status: "partially_reserved", createdBy: manager });
+    await reserve("sand", partial._id, 2.5);
+    reserved.sand = 2.5;
+    const zeroStock = await makeMaterialRequirement({
+      _id: seedObjectId(`requirement:${def.key}:zero_stock`),
+      companyId,
+      projectId,
+      materialId: materialIds.plaster!,
+      requiredQty: 40,
+      orderedQty: 40,
+      status: "ordered",
+      neededBy: dayAtUtc(addDays(today, 10)),
+      createdBy: manager,
+    });
+    result.requirements = { stocked: String(stocked._id), partial: String(partial._id), zeroStock: String(zeroStock._id) };
+  } else {
+    const stocked = await makeMaterialRequirement({ _id: seedObjectId(`requirement:${def.key}:stocked`), companyId, projectId, materialId: materialIds.cement!, requiredQty: 1, createdBy: manager });
+    result.requirements.stocked = String(stocked._id);
+  }
+  // Caches = ledger replay.
+  for (const material of materialDefs) {
+    await makeMaterial({
+      _id: materialIds[material.key]!,
+      companyId,
+      name: material.name,
+      unit: material.unit,
+      sku: material.sku,
+      defaultSupplierId: material.supplier,
+      purchasePriceExclTax: material.price,
+      reorderLevel: material.reorder,
+      stockOnHand: material.received,
+      stockReserved: reserved[material.key] ?? 0,
+      createdBy: manager,
+    });
+  }
+
+  // Purchase orders (numbers from the Luxembourg year of the seed time).
+  const poNumber = (seq: number) => formatPurchaseOrderNumber(seedNow, seq);
+  const draft = await makePurchaseOrder({
+    _id: seedObjectId(`purchase-order:${def.key}:draft`),
+    companyId,
+    number: poNumber(1),
+    supplierId: supplier1,
+    projectId,
+    requestedBy: manager,
+    lines: [{ materialId: materialIds[alpha ? "conduit" : "cement"]!, quantity: 10, unitPriceExclTax: alpha ? 22 : 9, unit: alpha ? "rouleau" : "sac", description: alpha ? "Gaine électrique ICTA 20" : "Ciment" }],
+  });
+  result.purchaseOrders.draft = String(draft._id);
+  if (alpha) {
+    const pending = await makePurchaseOrder({
+      _id: seedObjectId(`purchase-order:${def.key}:pending_approval`),
+      companyId,
+      number: poNumber(2),
+      supplierId: supplier2,
+      status: "pending_approval",
+      requestedBy: manager,
+      lines: [{ materialId: materialIds.rail!, quantity: 50, unitPriceExclTax: 1.2, unit: "ml", description: "Rail métallique 48" }],
+      extra: { submittedBy: manager, submittedAt: new Date(seedNow.getTime() - 60 * 60 * 1000) },
+    });
+    const sentLineId = seedObjectId(`purchase-order-line:${def.key}:sent:1`);
+    const sentId = seedObjectId(`purchase-order:${def.key}:sent`);
+    const pdfKey = buildPurchaseOrderPdfKey({ companyId, purchaseOrderId: sentId, number: poNumber(3) });
+    await makePurchaseOrder({
+      _id: sentId,
+      companyId,
+      number: poNumber(3),
+      supplierId: supplier2,
+      projectId,
+      status: "sent",
+      requestedBy: manager,
+      expectedDeliveryDate: dayAtUtc(addDays(today, 5)),
+      lines: [{ _id: sentLineId, materialId: materialIds.plaster!, requirementId: result.requirements.zeroStock, quantity: 40, unitPriceExclTax: 4.15, unit: "m²", description: "Plaque de plâtre BA13" }],
+      extra: {
+        submittedBy: manager,
+        submittedAt: new Date(seedNow.getTime() - 3 * 24 * 60 * 60 * 1000),
+        approvedBy: admin,
+        approvedAt: new Date(seedNow.getTime() - 2 * 24 * 60 * 60 * 1000),
+        sentAt: new Date(seedNow.getTime() - 2 * 24 * 60 * 60 * 1000),
+        sentTo: [`orders@${def.key}-supplier-2.test`],
+        pdfStorageKey: pdfKey,
+      },
+    });
+    if (local) await getStorageDriver().putObject({ key: pdfKey, body: Buffer.from("%PDF-1.4\n% seeded purchase order\n%%EOF\n"), contentType: "application/pdf" });
+    result.purchaseOrders = { draft: String(draft._id), pendingApproval: String(pending._id), sent: String(sentId), sentLine: String(sentLineId) };
+  }
+  await ensureSequenceAtLeast({ companyId, key: purchaseOrderCounterKey(seedNow), value: alpha ? 3 : 1 });
+
+  // Media: tiny real JPEGs (original / display / thumb) so file routes and the gallery work on the test server.
+  const original = await sharp({ create: { width: 64, height: 48, channels: 3, background: { r: 196, g: 120, b: 52 } } }).jpeg({ quality: 80 }).toBuffer();
+  const thumb = await sharp(original).resize(32).jpeg({ quality: 70 }).toBuffer();
+  type MediaDef = { label: string; phase: "before" | "during" | "after"; category: "progress" | "defect" | "delivery"; daysAgo: number; title: string; comment: string | null; shared?: boolean; by: string };
+  const mediaDefs: MediaDef[] = alpha
+    ? [
+        { label: "before_progress", phase: "before", category: "progress", daysAgo: 6, title: "Façade before works", comment: null, by: technician },
+        { label: "before_defect", phase: "before", category: "defect", daysAgo: 5, title: "Crack on the north wall", comment: "Crack about 40 cm long above the window.", by: technician },
+        { label: "during_progress", phase: "during", category: "progress", daysAgo: 4, title: "Scaffolding up", comment: null, by: manager },
+        { label: "during_delivery", phase: "during", category: "delivery", daysAgo: 3, title: "Cement delivered", comment: "20 bags stored in the garage.", by: technician },
+        { label: "after_progress", phase: "after", category: "progress", daysAgo: 2, title: "Ground floor finished", comment: null, by: manager },
+        { label: "after_shared", phase: "after", category: "progress", daysAgo: 1, title: "Kitchen wall finished", comment: "Ready for the client visit.", shared: true, by: manager },
+      ]
+    : [{ label: "during_progress", phase: "during", category: "progress", daysAgo: 1, title: `${def.name} site photo`, comment: null, shared: true, by: manager }];
+  let storageBytes = 0;
+  for (const media of mediaDefs) {
+    const keys = buildProjectMediaKeys({ companyId, projectId, extension: "jpg", id: seedUuid(`media:${def.key}:${media.label}`) });
+    if (local) {
+      await getStorageDriver().putObject({ key: keys.original, body: original, contentType: "image/jpeg" });
+      await getStorageDriver().putObject({ key: keys.display, body: original, contentType: "image/jpeg" });
+      await getStorageDriver().putObject({ key: keys.thumb, body: thumb, contentType: "image/jpeg" });
+    }
+    const row = await makeProjectMedia({
+      _id: seedObjectId(`media:${def.key}:${media.label}`),
+      companyId,
+      projectId,
+      uploadedBy: media.by,
+      kind: "photo",
+      phase: media.phase,
+      category: media.category,
+      title: media.title,
+      comment: media.comment,
+      sharedExternally: media.shared ?? false,
+      capturedAt: new Date(seedNow.getTime() - media.daysAgo * 24 * 60 * 60 * 1000),
+      original: { storageKey: keys.original, originalName: `${media.label}.jpg`, mimeType: "image/jpeg", sizeBytes: original.length, checksum: createHash("sha256").update(original).digest("hex"), width: 64, height: 48 },
+      display: { storageKey: keys.display },
+      thumbnail: { storageKey: keys.thumb, width: 32, height: 24 },
+      processingStatus: "ready",
+    });
+    storageBytes += original.length;
+    result.media.all.push(String(row._id));
+    if (media.label === "before_progress" || !alpha) result.media.before = result.media.before || String(row._id);
+    if (media.category === "defect") result.media.defect = String(row._id);
+    if (media.shared) result.media.shared = String(row._id);
+  }
+
+  // Chat: one internal and one external thread, external participants with deterministic raw tokens (tests only).
+  const token = (label: string) => `${def.key}External${label}`.padEnd(43, "0");
+  const day = 24 * 60 * 60 * 1000;
+  const participant = await makeExternalParticipant({
+    _id: seedObjectId(`external:${def.key}:active`),
+    companyId,
+    projectId,
+    invitedBy: manager,
+    token: token("Active"),
+    name: `${def.name} Client Contact`,
+    email: `contact@${def.key}-client.test`,
+    role: "customer",
+    tokenExpiresAt: new Date(seedNow.getTime() + 90 * day),
+  });
+  const participantIds = [participant._id];
+  result.chat.participant = String(participant._id);
+  result.chat.participantToken = token("Active");
+  if (alpha) {
+    const revoked = await makeExternalParticipant({
+      _id: seedObjectId(`external:${def.key}:revoked`),
+      companyId,
+      projectId,
+      invitedBy: manager,
+      token: token("Revoked"),
+      name: "Revoked Architect",
+      email: `architect@${def.key}-partner.test`,
+      role: "architect",
+      revokedAt: new Date(seedNow.getTime() - day),
+    });
+    const expired = await makeExternalParticipant({
+      _id: seedObjectId(`external:${def.key}:expired`),
+      companyId,
+      projectId,
+      invitedBy: manager,
+      token: token("Expired"),
+      name: "Expired Subcontractor",
+      email: `sub@${def.key}-partner.test`,
+      role: "subcontractor",
+      tokenExpiresAt: new Date(seedNow.getTime() - day),
+    });
+    participantIds.push(revoked._id, expired._id);
+    Object.assign(result.chat, { revokedParticipant: String(revoked._id), revokedToken: token("Revoked"), expiredParticipant: String(expired._id), expiredToken: token("Expired") });
+  }
+  const internalThread = await makeProjectThread({ _id: seedObjectId(`thread:${def.key}:internal`), companyId, projectId, title: "Site team", visibility: "internal", createdBy: manager, lastMessageAt: new Date(seedNow.getTime() - 2 * 60 * 60 * 1000) });
+  const internalMessage = await makeProjectMessage({
+    _id: seedObjectId(`message:${def.key}:internal:1`),
+    companyId,
+    projectId,
+    threadId: internalThread._id,
+    author: { type: "user", userId: manager, displayName: "Manager" },
+    body: "Scaffolding inspection tomorrow at 08:00.",
+    createdAt: new Date(seedNow.getTime() - 3 * 60 * 60 * 1000),
+  });
+  if (alpha) {
+    await makeProjectMessage({
+      _id: seedObjectId(`message:${def.key}:internal:2`),
+      companyId,
+      projectId,
+      threadId: internalThread._id,
+      author: { type: "user", userId: technician, displayName: "Technician" },
+      body: "Noted, I will be there.",
+      createdAt: new Date(seedNow.getTime() - 2 * 60 * 60 * 1000),
+    });
+  }
+  const externalThread = await makeProjectThread({
+    _id: seedObjectId(`thread:${def.key}:external`),
+    companyId,
+    projectId,
+    title: "Client follow-up",
+    visibility: "external",
+    createdBy: manager,
+    externalParticipantIds: participantIds,
+    lastMessageAt: new Date(seedNow.getTime() - 60 * 60 * 1000),
+  });
+  const externalMessage = await makeProjectMessage({
+    _id: seedObjectId(`message:${def.key}:external:1`),
+    companyId,
+    projectId,
+    threadId: externalThread._id,
+    author: { type: "user", userId: manager, displayName: "Manager" },
+    body: "The kitchen wall is finished, see the photo.",
+    mediaIds: result.media.shared ? [result.media.shared] : [],
+    createdAt: new Date(seedNow.getTime() - 90 * 60 * 1000),
+  });
+  await makeProjectMessage({
+    _id: seedObjectId(`message:${def.key}:external:2`),
+    companyId,
+    projectId,
+    threadId: externalThread._id,
+    author: { type: "external", externalParticipantId: participant._id, displayName: `${def.name} Client Contact` },
+    body: "Thank you, looks great.",
+    createdAt: new Date(seedNow.getTime() - 60 * 60 * 1000),
+  });
+  Object.assign(result.chat, { internalThread: String(internalThread._id), internalMessage: String(internalMessage._id), externalThread: String(externalThread._id), externalMessage: String(externalMessage._id) });
+
+  // Usage of the current Luxembourg month.
+  const period = businessToday(seedNow).slice(0, 7);
+  await makeCompanyUsage({ _id: seedObjectId(`usage:${def.key}:${period}`), companyId, period, storageBytes });
+  result.usage = { period, storageBytes };
+}
+
+/** Deterministic RFC 4122 v4-shaped uuid from a label (seed media folders). */
+function seedUuid(label: string): string {
+  const hex = createHash("sha1").update(label).digest("hex");
+  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-4${hex.slice(13, 16)}-8${hex.slice(17, 20)}-${hex.slice(20, 32)}`;
+}
+
+function dayAtUtc(day: string): Date {
+  return new Date(`${day}T00:00:00.000Z`);
 }
 
 export async function runSeed(options: { writeIdsFile?: boolean } = {}): Promise<SeedIds> {

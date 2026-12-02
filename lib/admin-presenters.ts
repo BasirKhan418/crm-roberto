@@ -49,6 +49,9 @@ const FEATURE_LABELS: Record<AdminPresenterLocale, Record<CompanyFeatureKey, str
     businessCenter: 'Business Center',
     construction: 'Construction',
     aiTenderImport: 'AI tender import',
+    voiceMessages: 'Voice messages',
+    videoMessages: 'Video messages',
+    aiTranscription: 'AI voice-to-text',
   },
   fr: {
     expenses: 'Depenses',
@@ -62,6 +65,9 @@ const FEATURE_LABELS: Record<AdminPresenterLocale, Record<CompanyFeatureKey, str
     businessCenter: 'Centre d’affaires',
     construction: 'Construction',
     aiTenderImport: 'Import IA des appels d’offres',
+    voiceMessages: 'Messages vocaux',
+    videoMessages: 'Messages vidéo',
+    aiTranscription: 'Transcription vocale IA',
   },
 };
 

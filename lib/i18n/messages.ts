@@ -2,6 +2,7 @@ import { m02Messages } from './m02-messages';
 import { m03Messages } from './m03-messages';
 import { m04Messages } from './m04-messages';
 import { m05Messages } from './m05-messages';
+import { m06Messages } from './m06-messages';
 
 export type TranslationLocale = 'en' | 'fr';
 
@@ -255,6 +256,13 @@ const messages = {
         checklist_reminder: 'Checklist not completed',
         checklist_completed: 'Checklist completed',
         absence_conflict: 'Approved absence overlaps site assignments',
+        // M06: materials, purchase orders, media and project chat bell entries.
+        materials_available: 'Materials available',
+        delivery_risk: 'Delivery risk',
+        po_pending_approval: 'Purchase order to approve',
+        po_received: 'Purchase order received',
+        project_message: 'New project message',
+        media_added: 'New site report',
         client_created: 'Client added',
         client_updated: 'Client updated',
         client_deleted: 'Client removed',
@@ -799,6 +807,7 @@ const messages = {
     ...m03Messages.en,
     ...m04Messages.en,
     ...m05Messages.en,
+    ...m06Messages.en,
   },
   fr: {
     common: {
@@ -1047,6 +1056,13 @@ const messages = {
         checklist_reminder: 'Check-list non terminée',
         checklist_completed: 'Check-list terminée',
         absence_conflict: 'Absence approuvée en conflit avec des affectations',
+        // M06 : matériaux, bons de commande, médias et messagerie projet.
+        materials_available: 'Matériaux disponibles',
+        delivery_risk: 'Risque de livraison',
+        po_pending_approval: 'Bon de commande à approuver',
+        po_received: 'Bon de commande réceptionné',
+        project_message: 'Nouveau message projet',
+        media_added: 'Nouveau signalement chantier',
         client_created: 'Client ajouté',
         client_updated: 'Client mis à jour',
         client_deleted: 'Client supprimé',
@@ -1591,6 +1607,7 @@ const messages = {
     ...m03Messages.fr,
     ...m04Messages.fr,
     ...m05Messages.fr,
+    ...m06Messages.fr,
   },
 } as const;
 

@@ -31,6 +31,11 @@ export const ROLE_MATRIX_MODULES = [
   "planning",
   "absences",
   "checklists",
+  // M06 materials, purchase orders, project media, project chat (00-GROUND-RULES §4.1)
+  "materials",
+  "purchaseOrders",
+  "projectMedia",
+  "projectChat",
 ] as const;
 export type RoleMatrixModuleKey = (typeof ROLE_MATRIX_MODULES)[number];
 

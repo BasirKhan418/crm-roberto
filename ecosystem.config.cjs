@@ -32,6 +32,14 @@ module.exports = {
       max_memory_restart: "1500M",
     },
     {
+      // M06: project photos (thumbnails, display JPEG, EXIF strip, HEIC) and voice transcription (MEDIA_PROCESSING_MODE=queue).
+      name: "roby-worker-project-media",
+      script: "npm",
+      args: "run worker:project-media",
+      env,
+      max_memory_restart: "1500M",
+    },
+    {
       name: "roby-scheduler",
       script: "cron/reminders-scheduler.js",
       interpreter: "node",

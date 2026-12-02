@@ -26,6 +26,13 @@ export const NOTIFICATION_TYPES = [
   'checklist_completed',
   // M05-D11: managers are told when an approved absence overlaps site assignments.
   'absence_conflict',
+  // M06 materials, purchase orders, media, project chat (append only)
+  'materials_available',
+  'delivery_risk',
+  'po_pending_approval',
+  'po_received',
+  'project_message',
+  'media_added',
 ] as const;
 
 const NotificationSchema = new mongoose.Schema(

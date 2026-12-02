@@ -116,6 +116,9 @@ Cross-checked against every `process.env.*` read in `app/ lib/ db/ utils/ worker
 | `VAPID_SUBJECT` | ✅ for push | `mailto:support@roby.lu`. |
 | `NEXT_PUBLIC_ENABLE_SW` | ○ (build) | Empty = the service worker registers in production builds (keep empty). |
 | `SMS_PROVIDER` (`disabled`), `SMS_HTTP_URL`, `SMS_HTTP_TOKEN`, `SMS_HTTP_FROM` | ○ | SMS gateway (§2). |
+| `MEDIA_PROCESSING_MODE` (`queue`) | ○ | M06: `queue` = project photos (thumbnails, EXIF strip, HEIC) and voice transcription run in `npm run worker:project-media` (needs Valkey/Redis); `inline` = in the API process (small installs without a worker). |
+| `INVENTORY_PROVIDER` (`roby`) | ○ | M06 stock provider; only `roby` exists (ANCORA adapter later). |
+| `VOICE_PROVIDER` (`openai`), `TRANSCRIPTION_MODEL` (`whisper-1`) | ○ | M06 voice-to-text (paid option `aiTranscription`, uses `OPENAI_API_KEY`). |
 
 ### Behaviour flags
 | Variable | Req. | Purpose |

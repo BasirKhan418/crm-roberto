@@ -32,6 +32,10 @@ function normalizeFeatureFlags(flags?: Partial<CompanyFeatureFlagsDTO> | null) {
     businessCenter: flags?.businessCenter ?? true,
     construction: flags?.construction ?? false,
     aiTenderImport: flags?.aiTenderImport ?? flags?.construction ?? false,
+    // M06: paid project-chat options (off unless switched on).
+    voiceMessages: flags?.voiceMessages ?? false,
+    videoMessages: flags?.videoMessages ?? false,
+    aiTranscription: flags?.aiTranscription ?? false,
   };
 }
 

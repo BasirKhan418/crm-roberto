@@ -18,6 +18,10 @@ export const companyFeatureFlagsSchema = z.object({
   // M04: optional; missing construction → false, missing aiTenderImport → follows construction.
   construction: z.boolean().optional(),
   aiTenderImport: z.boolean().optional(),
+  // M06: paid project-chat options; optional, missing → false.
+  voiceMessages: z.boolean().optional(),
+  videoMessages: z.boolean().optional(),
+  aiTranscription: z.boolean().optional(),
 });
 
 export const listCompaniesQuerySchema = z.object({

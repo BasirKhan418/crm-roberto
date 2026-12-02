@@ -43,6 +43,11 @@ export function buildTestServerEnv(mongoUri: string): Record<string, string> {
     AI_MOCK: "1",
     // M04-D7: tender extractions run in the server process after the 202 (no Valkey in tests).
     TENDER_EXTRACTION_MODE: "inline",
+    // M06: media processing + transcription run in the API process (no worker on the test server).
+    MEDIA_PROCESSING_MODE: "inline",
+    INVENTORY_PROVIDER: "roby",
+    VOICE_PROVIDER: "openai",
+    TRANSCRIPTION_MODEL: "whisper-1",
     OPENAI_API_KEY: "",
     EXPENSE_OCR_MODEL: "gpt-4.1-mini",
 
