@@ -2,7 +2,6 @@ import { config as loadEnv } from "dotenv";
 
 import { GetObjectCommand } from "@aws-sdk/client-s3";
 import { Job, Worker } from "bullmq";
-import heicConvert from "heic-convert";
 import { pdf } from "pdf-to-img";
 import { createWorker as createTesseractWorker } from "tesseract.js";
 
@@ -16,6 +15,7 @@ import {
   EXPENSE_DRAFT_OCR_QUEUE_NAME,
   type ExpenseDraftOcrJobData,
 } from "../lib/expenses/ocr-queue";
+import { normalizeOcrImage } from "../lib/media/heic";
 import { getS3Client } from "../utils/s3/s3Client";
 
 loadEnv({ path: ".env.local" });
@@ -161,25 +161,6 @@ async function downloadAttachmentBuffer(storageKey: string) {
   return streamToBuffer(object.Body as NodeJS.ReadableStream);
 }
 
-async function normalizeImageBuffer(buffer: Buffer, mimeType: string) {
-  if (mimeType !== "image/heic") {
-    return {
-      buffer,
-      mimeType,
-    };
-  }
-
-  const converted = await heicConvert({
-    buffer,
-    format: "PNG",
-  });
-
-  return {
-    buffer: Buffer.from(converted as ArrayBuffer),
-    mimeType: "image/png",
-  };
-}
-
 async function recognizeImageText(buffer: Buffer) {
   const worker = await getSharedOcrWorker();
   const result = await worker.recognize(buffer);
@@ -217,7 +198,7 @@ async function extractDocumentText(params: { buffer: Buffer; mimeType: string })
     return recognizePdfText(params.buffer);
   }
 
-  const normalizedImage = await normalizeImageBuffer(params.buffer, params.mimeType);
+  const normalizedImage = await normalizeOcrImage(params.buffer, params.mimeType);
   return recognizeImageText(normalizedImage.buffer);
 }
 

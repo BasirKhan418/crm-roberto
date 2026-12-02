@@ -64,6 +64,8 @@ const ProjectMediaSchema = new mongoose.Schema(
 ProjectMediaSchema.index({ companyId: 1, projectId: 1, capturedAt: -1 });
 ProjectMediaSchema.index({ companyId: 1, projectId: 1, phase: 1, category: 1 });
 ProjectMediaSchema.index({ companyId: 1, workItemId: 1 });
+// M06/B5: media list + timeline sort (capturedAt desc, _id desc tiebreak) served by the index, no SORT stage.
+ProjectMediaSchema.index({ companyId: 1, projectId: 1, capturedAt: -1, _id: -1 }, { name: "project_media_captured" });
 // A stored object backs exactly one media item (attached once, like M05-D40).
 ProjectMediaSchema.index(
   { companyId: 1, "original.storageKey": 1 },

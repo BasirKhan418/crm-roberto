@@ -68,7 +68,9 @@ export type AuditEntity =
   // M06/B2–B4 (add only)
   | "material"
   | "materialRequirement"
-  | "purchaseOrder";
+  | "purchaseOrder"
+  // M06/B5 (append only)
+  | "projectMedia";
 
 type AuditSource = "ui" | "api" | "system";
 

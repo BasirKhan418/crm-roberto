@@ -144,6 +144,11 @@ const ID_BODIES: Record<string, Record<string, unknown>> = {
   "POST /api/purchase-orders/[id]/receipts": { lines: [{ lineId: alpha.purchaseOrders.sentLine, quantity: 1 }] },
   "POST /api/purchase-orders/[id]/close-short": { reason: "Cross-company" },
   // end M06/B4
+  // M06/B5 (agent B): valid bodies, so the answer proves the feature / ownership check, not the validation.
+  "POST /api/projects/[id]/media/presign": { fileName: "site.jpg", mimeType: "image/jpeg", sizeBytes: 1024, kind: "photo" },
+  "POST /api/projects/[id]/media": { kind: "comment", comment: "Cross-company comment" },
+  "PATCH /api/projects/[id]/media/[mediaId]": { title: "Cross-company rename" },
+  // end M06/B5
   "POST /api/share-links/[id]/email": { to: ["cross-company@example.test"], token: "A".repeat(43) },
   "PATCH /api/time-entries/[id]": { hours: 1 },
   "PATCH /api/settings/users/[id]/cost-rate": { hourlyCostRate: 1 },

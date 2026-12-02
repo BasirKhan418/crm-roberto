@@ -343,6 +343,14 @@ export const ROUTE_CLASSIFICATION: Record<string, RouteClass> = {
   "/api/purchase-orders/[id]/close-short": "company",
   "/api/cron/delivery-risks": "cron",
   // end M06/B4
+  // M06/B5 (agent B): project media (presigned upload, finalisation, files, reprocess) + project timeline
+  "/api/projects/[id]/media": "company",
+  "/api/projects/[id]/media/presign": "company",
+  "/api/projects/[id]/media/[mediaId]": "company",
+  "/api/projects/[id]/media/[mediaId]/file": "company",
+  "/api/projects/[id]/media/[mediaId]/reprocess": "company",
+  "/api/projects/[id]/timeline": "company",
+  // end M06/B5
   "/api/dashboard/today-tasks": "company",
   "/api/dashboard/upcoming": "company",
   "/api/clients/[id]/projects": "company",

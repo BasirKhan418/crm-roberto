@@ -109,6 +109,14 @@ export const ID_PARAMS: Record<string, Record<string, Picker>> = {
   "/api/purchase-orders/[id]/receipts": { id: (c) => c.purchaseOrders.sent },
   "/api/purchase-orders/[id]/close-short": { id: (c) => c.purchaseOrders.sent },
   // end M06/B4
+  // M06/B5 (agent B): the seeded media live on the in-progress project.
+  "/api/projects/[id]/media": { id: (c) => c.projects.inProgress },
+  "/api/projects/[id]/media/presign": { id: (c) => c.projects.inProgress },
+  "/api/projects/[id]/media/[mediaId]": { id: (c) => c.projects.inProgress, mediaId: (c) => c.media.before },
+  "/api/projects/[id]/media/[mediaId]/file": { id: (c) => c.projects.inProgress, mediaId: (c) => c.media.before },
+  "/api/projects/[id]/media/[mediaId]/reprocess": { id: (c) => c.projects.inProgress, mediaId: (c) => c.media.before },
+  "/api/projects/[id]/timeline": { id: (c) => c.projects.inProgress },
+  // end M06/B5
   "/api/projects/[id]/profitability": { id: (c) => c.projects.inProgress },
   "/api/settings/users/[id]/cost-rate": { id: (c) => c.users.technician!.id },
   "/api/calendar/[id]": { id: (c) => c.calendar.appointment },
