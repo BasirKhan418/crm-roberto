@@ -7,6 +7,7 @@ import CrmShell from '@/components/crm-shell';
 import { useLocale } from '@/components/providers/locale-provider';
 import QuoteForm, { type QuoteFormData } from '../../../../components/quotes/QuoteForm';
 import ErrorMessage from '@/components/ui/ErrorMessage';
+import { structureFieldsOf } from '@/lib/quotes/structured-editor';
 
 interface QuoteApiResponse {
   success: boolean;
@@ -30,6 +31,11 @@ interface QuoteApiResponse {
       unitPriceExcludingTax: number;
       discountPercentage: number;
       vatRate: number;
+      kind?: string | null;
+      number?: string | null;
+      level?: number | null;
+      unit?: string | null;
+      sourceRowId?: string | null;
     }>;
   };
 }
@@ -95,6 +101,8 @@ export default function EditQuotePage() {
                 unitPriceExcludingTax: item.unitPriceExcludingTax,
                 discountPercentage: item.discountPercentage ?? 0,
                 vatRate: item.vatRate,
+                // M04/F3: keep the structure (kind, numbering, level, unit, tender row) through an edit.
+                ...structureFieldsOf(item),
               };
             }),
           });
