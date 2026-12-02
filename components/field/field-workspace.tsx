@@ -8,6 +8,7 @@ import { BellIcon, CalendarOffIcon, ChevronDownIcon, ClipboardCheckIcon, ClockIc
 import { toast } from 'sonner';
 
 import { ChecklistSheet } from '@/components/field/checklist-sheet';
+import { FieldMediaActions, useCanCreateProjectMedia } from '@/components/field/m06-field-media-actions';
 import { formatPlanningDay } from '@/components/planning/planning-shared';
 import { InstallPrompt } from '@/components/pwa/install-prompt';
 import { PushEnableCard } from '@/components/pwa/push-enable';
@@ -34,6 +35,7 @@ function AssignmentCard({
   checklist,
   online,
   canCreateChecklist,
+  canCreateMedia,
   today,
   onOpenChecklist,
 }: {
@@ -41,6 +43,8 @@ function AssignmentCard({
   checklist: MyWorkChecklist | null;
   online: boolean;
   canCreateChecklist: boolean;
+  /** M06/F3: "Take photo" / "Report a problem" (projectMedia:create + construction). */
+  canCreateMedia: boolean;
   today: string;
   onOpenChecklist: (checklistId: string) => void;
 }) {
@@ -148,6 +152,7 @@ function AssignmentCard({
           {t('startChecklist')}
         </Button>
       ) : null}
+      {canCreateMedia && project ? <FieldMediaActions projectId={project._id} projectLabel={`${project.number} ${project.name}`} online={online} /> : null}
     </li>
   );
 }
@@ -163,6 +168,7 @@ export function FieldWorkspace({ userName, permissions }: { userName: string; pe
   const online = useOnlineStatus();
   const { work, isLoading, error, mutate } = useMyWorkToday();
   const [checklistId, setChecklistId] = useState<string | null>(null);
+  const canCreateMedia = useCanCreateProjectMedia();
   const { data: activity } = useSWR<{ success: boolean; data?: ActivityItem[]; unreadCount?: number }>('/api/activity?sortBy=createdAt&sortOrder=desc&limit=5&isRead=false', fetchJson, {
     revalidateOnFocus: true,
   });
@@ -216,6 +222,7 @@ export function FieldWorkspace({ userName, permissions }: { userName: string; pe
                 checklist={checklistFor(assignment)}
                 online={online}
                 canCreateChecklist={permissions.canCreateChecklist}
+                canCreateMedia={canCreateMedia && work.construction}
                 today={work.today}
                 onOpenChecklist={setChecklistId}
               />
