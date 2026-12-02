@@ -82,12 +82,14 @@ const TenderDocumentSchema = new mongoose.Schema(
   { timestamps: true }
 );
 
-TenderDocumentSchema.index({ companyId: 1, status: 1, createdAt: -1 });
+// M04-D37: the list sorts by {createdAt: -1, _id: -1} (stable pages), so the list indexes end with _id: -1 and the
+// page is read in index order (no blocking in-memory SORT of the company's tenders).
+TenderDocumentSchema.index({ companyId: 1, status: 1, createdAt: -1, _id: -1 });
 TenderDocumentSchema.index({ companyId: 1, projectId: 1 });
 TenderDocumentSchema.index({ companyId: 1, "original.sha256": 1 });
 // M04-D5 (additive): the unfiltered list (newest first) and the per-client filter.
-TenderDocumentSchema.index({ companyId: 1, createdAt: -1 });
-TenderDocumentSchema.index({ companyId: 1, clientId: 1, createdAt: -1 });
+TenderDocumentSchema.index({ companyId: 1, createdAt: -1, _id: -1 });
+TenderDocumentSchema.index({ companyId: 1, clientId: 1, createdAt: -1, _id: -1 });
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 const TenderDocument: Model<any> = mongoose.models.TenderDocument || mongoose.model("TenderDocument", TenderDocumentSchema);
