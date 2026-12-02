@@ -9,6 +9,7 @@ import Link from 'next/link';
 import { toast } from 'sonner';
 
 import CrmShell from '@/components/crm-shell';
+import { NotificationPrefsCard } from '@/components/profile/notification-prefs-card';
 import { useLocale } from '@/components/providers/locale-provider';
 import { resolveTranslatedError, translate } from '@/lib/i18n/messages';
 import {
@@ -796,6 +797,9 @@ export default function ProfilePage() {
           ) : null}
         </CardContent>
       </Card>
+
+      {/* M05/F4: the caller's notification preferences (push / email / SMS, phone, test push). */}
+      <NotificationPrefsCard />
 
       <Card id="password-security" data-tour-profile-password-card className="scroll-mt-20">
         <CardHeader className="border-b">

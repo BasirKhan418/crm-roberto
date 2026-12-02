@@ -5,7 +5,7 @@ import { useEffect } from 'react';
 
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
-import { BellIcon, CreditCardIcon, FileTextIcon, HashIcon, LayoutGridIcon, ListPlusIcon, ReceiptTextIcon, ShieldCheckIcon, UsersIcon, WorkflowIcon } from 'lucide-react';
+import { BellIcon, BellRingIcon, ClipboardCheckIcon, CreditCardIcon, FileTextIcon, HashIcon, LayoutGridIcon, ListPlusIcon, ReceiptTextIcon, ShieldCheckIcon, UsersIcon, WorkflowIcon } from 'lucide-react';
 
 import CrmShell from '@/components/crm-shell';
 import { useLocale } from '@/components/providers/locale-provider';
@@ -14,14 +14,14 @@ import { canAccessCrmPath, canManageRoleMatrix, getDefaultCrmLandingPath, getSet
 import { cn } from '@/lib/utils';
 
 type SettingsNavItem = {
-  key: 'overview' | 'reminders' | 'stripe' | 'users' | 'expenses' | 'roles' | 'customFields' | 'numbering' | 'workflows' | 'companyDefaults';
+  key: 'overview' | 'reminders' | 'stripe' | 'users' | 'expenses' | 'roles' | 'customFields' | 'numbering' | 'workflows' | 'companyDefaults' | 'siteReminders' | 'checklists';
   href: string;
   icon: ReactNode;
   testId?: string;
 };
 
 /** M02/F1: company configuration pages; access (permission AND feature) comes from canAccessCrmPath. */
-const CONFIGURATION_KEYS = new Set<SettingsNavItem['key']>(['customFields', 'numbering', 'workflows', 'companyDefaults']);
+const CONFIGURATION_KEYS = new Set<SettingsNavItem['key']>(['customFields', 'numbering', 'workflows', 'companyDefaults', 'siteReminders', 'checklists']);
 
 const settingsNavItems: SettingsNavItem[] = [
   {
@@ -78,6 +78,19 @@ const settingsNavItems: SettingsNavItem[] = [
     icon: <FileTextIcon className="size-4" />,
     testId: 'settings-nav-company-defaults',
   },
+  // M05/F4: construction settings (canAccessCrmPath: construction ON + planning:manage / checklists:view).
+  {
+    key: 'siteReminders',
+    href: '/settings/site-reminders',
+    icon: <BellRingIcon className="size-4" />,
+    testId: 'settings-nav-site-reminders',
+  },
+  {
+    key: 'checklists',
+    href: '/settings/checklists',
+    icon: <ClipboardCheckIcon className="size-4" />,
+    testId: 'settings-nav-checklists',
+  },
 ];
 
 const settingsMessages = {
@@ -96,6 +109,8 @@ const settingsMessages = {
       numbering: 'Numbering',
       workflows: 'Workflows',
       companyDefaults: 'Company defaults',
+      siteReminders: 'Reminders (sites)',
+      checklists: 'Checklists',
     },
   },
   fr: {
@@ -113,6 +128,8 @@ const settingsMessages = {
       numbering: 'Numérotation',
       workflows: 'Flux de validation',
       companyDefaults: 'Paramètres par défaut',
+      siteReminders: 'Rappels (chantiers)',
+      checklists: 'Check-lists',
     },
   },
 } as const;

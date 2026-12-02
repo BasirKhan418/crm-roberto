@@ -102,6 +102,14 @@ export function canAccessCrmPath(
     return featureFlags?.construction === true && hasModuleActionAccess({ role, modulePermissions, moduleKey: "tenders", action: "view" });
   }
 
+  // M05/F4: construction settings: site reminders (planning:manage) and checklist templates (checklists:view).
+  if (matchesRoutePrefix(pathname, "/settings/site-reminders")) {
+    return featureFlags?.construction === true && hasModuleActionAccess({ role, modulePermissions, moduleKey: "planning", action: "manage" });
+  }
+  if (matchesRoutePrefix(pathname, "/settings/checklists")) {
+    return featureFlags?.construction === true && hasModuleActionAccess({ role, modulePermissions, moduleKey: "checklists", action: "view" });
+  }
+
   // M05/F1: planning needs the construction feature explicitly ON AND planning:view (M04-D29 pattern).
   if (matchesRoutePrefix(pathname, "/planning")) {
     return featureFlags?.construction === true && hasModuleActionAccess({ role, modulePermissions, moduleKey: "planning", action: "view" });

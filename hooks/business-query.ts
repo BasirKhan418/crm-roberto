@@ -26,7 +26,7 @@ export function buildKey(path: string, params: Record<string, QueryValue> = {}):
 export type BusinessRequestResult<T> = { ok: true; status: number; data: T } | { ok: false; status: number; message: string; errors?: Array<{ field: string; message: string }> };
 
 /** JSON request; never throws for HTTP errors (the caller shows the translated message). */
-export async function sendBusinessRequest<T = Record<string, unknown>>(url: string, method: 'POST' | 'PATCH' | 'DELETE', body?: unknown): Promise<BusinessRequestResult<T>> {
+export async function sendBusinessRequest<T = Record<string, unknown>>(url: string, method: 'POST' | 'PUT' | 'PATCH' | 'DELETE', body?: unknown): Promise<BusinessRequestResult<T>> {
   try {
     const response = await fetch(url, {
       method,
