@@ -3,11 +3,14 @@ import { NextResponse } from 'next/server';
 
 import ConnectDb from '@/db/connectDb';
 import Invoice from '@/db/models/Invoice';
+import PurchaseOrder from '@/db/models/PurchaseOrder';
 import Quote from '@/db/models/Quote';
 import Ticket from '@/db/models/Ticket';
 import { getFinancialSmartAlertsData } from '@/db/repository/financial-dashboard';
 import { authorizeSelfRoute } from '@/lib/company-route-access';
 import { loadTenantScope } from '@/lib/company-scope';
+import { accessibleProjectIds } from '@/lib/projects/access';
+import { getEffectiveModulePermissions } from '@/lib/role-matrix';
 import { scopedFilter } from '@/lib/tenant';
 
 interface QuoteSidebarItem {
@@ -31,6 +34,29 @@ interface ExpenseSidebarMeta {
   overdueCount: number;
 }
 
+/** M06/F2: the approval inbox (purchase orders waiting for approval), only for purchaseOrders:manage. */
+interface PurchaseOrderSidebarMeta {
+  pendingApprovalCount: number;
+}
+
+/**
+ * M06/F2: pending_approval purchase orders the caller may approve: construction feature ON and purchaseOrders:manage
+ * (role matrix + overrides), else 0 without a query. Field staff given the right by an override only count orders
+ * without a project or on their projects (M06-D6, like the purchase-order list).
+ */
+async function pendingApprovalCount(auth: Extract<Awaited<ReturnType<typeof authorizeSelfRoute>>, { success: true }>): Promise<number> {
+  if (auth.company.featureFlags.construction !== true) return 0;
+  const permissions = await getEffectiveModulePermissions({ companyId: auth.companyId, role: auth.user.role, moduleKey: 'purchaseOrders', featureFlags: auth.company.featureFlags });
+  if (!permissions.canManage) return 0;
+  const projectIds = await accessibleProjectIds({ companyId: auth.companyObjectId, userId: auth.user.id, role: auth.user.role });
+  return PurchaseOrder.countDocuments({
+    companyId: auth.companyObjectId,
+    status: 'pending_approval',
+    deletedAt: null,
+    ...(projectIds ? { projectId: { $in: [null, ...projectIds] } } : {}),
+  });
+}
+
 export async function GET() {
   try {
     const auth = await authorizeSelfRoute();
@@ -43,7 +69,7 @@ export async function GET() {
     const tenant = await loadTenantScope(auth.companyId);
     const now = new Date();
 
-    const [quoteDocs, invoiceDocs, unreadTicketCount, smartAlertsResult] = await Promise.all([
+    const [quoteDocs, invoiceDocs, unreadTicketCount, smartAlertsResult, pendingApproval] = await Promise.all([
       Quote.find(scopedFilter(tenant, 'user'))
         .select('_id status createdAt updatedAt')
         .lean<Array<{ _id: mongoose.Types.ObjectId; status?: string; createdAt?: Date | null; updatedAt?: Date | null }>>(),
@@ -60,6 +86,7 @@ export async function GET() {
         userId: auth.user.id,
         role: auth.user.role,
       }),
+      pendingApprovalCount(auth),
     ]);
 
     const quotes: QuoteSidebarItem[] = quoteDocs.flatMap((quote) => {
@@ -102,7 +129,9 @@ export async function GET() {
           overdueCount: 0,
         };
 
-    return NextResponse.json({ success: true, data: { quotes, invoices, tickets, expenses } });
+    const purchaseOrders: PurchaseOrderSidebarMeta = { pendingApprovalCount: pendingApproval };
+
+    return NextResponse.json({ success: true, data: { quotes, invoices, tickets, expenses, purchaseOrders } });
   } catch (error) {
     return NextResponse.json(
       { success: false, message: `Error fetching sidebar badges: ${String(error)}` },
