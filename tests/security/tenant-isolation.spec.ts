@@ -125,6 +125,15 @@ const ID_BODIES: Record<string, Record<string, unknown>> = {
   "POST /api/projects/[id]/checklists": { date: "2026-12-01" },
   // M05/B5: a valid override, so the answer proves the feature / ownership check.
   "PUT /api/projects/[id]/reminder-rules": { rules: [{ event: "assignment_start", offsetsMinutes: [60], channels: ["push"], recipients: "assignees", isActive: true }] },
+  // M06/B6 (agent C): valid bodies, so the answer proves the feature / ownership check (Beta roles: construction OFF).
+  "POST /api/projects/[id]/threads": { title: "Cross-company thread", visibility: "internal" },
+  "PATCH /api/projects/[id]/threads/[threadId]": { title: "Cross-company rename" },
+  "POST /api/projects/[id]/threads/[threadId]/messages": { body: "Cross-company message" },
+  "PATCH /api/projects/[id]/threads/[threadId]/messages/[messageId]": { body: "Cross-company edit" },
+  "POST /api/projects/[id]/threads/[threadId]/upload-presign": { fileName: "cross.pdf", mimeType: "application/pdf", size: 100 },
+  "POST /api/projects/[id]/external-participants": { role: "customer", name: "Cross-company guest", email: "cross-company@example.test" },
+  "PATCH /api/projects/[id]/external-participants/[participantId]": { permissions: { canPost: false } },
+  // end M06/B6
   "POST /api/share-links/[id]/email": { to: ["cross-company@example.test"], token: "A".repeat(43) },
   "PATCH /api/time-entries/[id]": { hours: 1 },
   "PATCH /api/settings/users/[id]/cost-rate": { hourlyCostRate: 1 },

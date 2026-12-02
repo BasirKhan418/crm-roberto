@@ -219,6 +219,24 @@ const CONSTRUCTION_CALLS: Array<["GET" | "POST" | "PUT" | "PATCH" | "DELETE", st
   ["PUT", "/api/reminder-rules"],
   ["GET", `/api/projects/${beta.projects.inProgress}/reminder-rules`],
   ["PUT", `/api/projects/${beta.projects.inProgress}/reminder-rules`],
+  // M06/B6 (agent C)
+  ["GET", `/api/projects/${beta.projects.inProgress}/threads`],
+  ["POST", `/api/projects/${beta.projects.inProgress}/threads`],
+  ["GET", `/api/projects/${beta.projects.inProgress}/threads/${beta.chat.internalThread}`],
+  ["PATCH", `/api/projects/${beta.projects.inProgress}/threads/${beta.chat.internalThread}`],
+  ["GET", `/api/projects/${beta.projects.inProgress}/threads/${beta.chat.internalThread}/messages`],
+  ["POST", `/api/projects/${beta.projects.inProgress}/threads/${beta.chat.internalThread}/messages`],
+  ["PATCH", `/api/projects/${beta.projects.inProgress}/threads/${beta.chat.internalThread}/messages/${beta.chat.internalMessage}`],
+  ["DELETE", `/api/projects/${beta.projects.inProgress}/threads/${beta.chat.internalThread}/messages/${beta.chat.internalMessage}`],
+  ["GET", `/api/projects/${beta.projects.inProgress}/threads/${beta.chat.internalThread}/messages/${beta.chat.internalMessage}/attachments/0`],
+  ["POST", `/api/projects/${beta.projects.inProgress}/threads/${beta.chat.internalThread}/read`],
+  ["POST", `/api/projects/${beta.projects.inProgress}/threads/${beta.chat.internalThread}/upload-presign`],
+  ["GET", `/api/projects/${beta.projects.inProgress}/external-participants`],
+  ["POST", `/api/projects/${beta.projects.inProgress}/external-participants`],
+  ["PATCH", `/api/projects/${beta.projects.inProgress}/external-participants/${beta.chat.participant}`],
+  ["POST", `/api/projects/${beta.projects.inProgress}/external-participants/${beta.chat.participant}/revoke`],
+  ["POST", `/api/projects/${beta.projects.inProgress}/external-participants/${beta.chat.participant}/renew`],
+  // end M06/B6
 ];
 
 test.describe("construction feature off (Beta)", () => {
