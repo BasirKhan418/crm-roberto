@@ -31,6 +31,7 @@ import Notification from "@/db/models/Notification";
 import Payment from "@/db/models/Payment";
 import Project from "@/db/models/Project";
 import ProjectAssignment from "@/db/models/ProjectAssignment";
+import ProjectChecklist from "@/db/models/ProjectChecklist";
 import Quote from "@/db/models/Quote";
 import ShareLink from "@/db/models/ShareLink";
 import Supplier from "@/db/models/Supplier";
@@ -1181,5 +1182,44 @@ export async function makeAbsence(params: {
     reviewedAt: params.reviewedBy ? new Date() : null,
     reviewNote: "",
     createdBy: toObjectId(params.createdBy ?? params.userId),
+  });
+}
+
+export async function makeProjectChecklist(params: {
+  companyId: ObjectIdLike;
+  projectId: ObjectIdLike;
+  date: string;
+  items: Array<{ itemId: string; category: string; label: string; required?: boolean; confirmed?: boolean; confirmedBy?: ObjectIdLike | null }>;
+  title?: string;
+  templateId?: ObjectIdLike | null;
+  status?: "open" | "completed";
+  createdBy?: ObjectIdLike | null;
+  _id?: ObjectIdLike;
+}) {
+  return persist(ProjectChecklist, {
+    _id: params._id ? toObjectId(params._id) : new mongoose.Types.ObjectId(),
+    companyId: toObjectId(params.companyId),
+    projectId: toObjectId(params.projectId),
+    date: dayAt(params.date),
+    templateId: params.templateId ? toObjectId(params.templateId) : null,
+    title: params.title ?? "Checklist",
+    items: params.items.map((item) => ({
+      itemId: item.itemId,
+      category: item.category,
+      label: item.label,
+      required: item.required ?? true,
+      source: "template",
+      sourceRefId: null,
+      confirmed: item.confirmed ?? false,
+      confirmedBy: item.confirmed && item.confirmedBy ? toObjectId(item.confirmedBy) : null,
+      confirmedAt: item.confirmed ? new Date() : null,
+      note: "",
+      photoMediaId: null,
+      photo: null,
+    })),
+    status: params.status ?? "open",
+    completedAt: params.status === "completed" ? new Date() : null,
+    completedBy: null,
+    createdBy: params.createdBy ? toObjectId(params.createdBy) : null,
   });
 }

@@ -23,10 +23,9 @@ import type { CompanyFeatureFlags } from "@/lib/company-features";
 import { sendAbsenceReviewEmail } from "@/lib/email";
 import { createI18nKey, translate } from "@/lib/i18n/messages";
 import { localeOf, notifyUsers, type NotifyLocale } from "@/lib/notifications/notify";
-import { COMPANY_ASSIGNABLE_ROLES } from "@/lib/permissions";
+import { managerIdsFor } from "@/lib/notifications/recipients";
 import { invalidatePlanningCache } from "@/lib/planning/cache";
 import { dateToDay, dayToDate } from "@/lib/planning/constants";
-import { getEffectiveModulePermissions } from "@/lib/role-matrix";
 import { isCompanyStorageKey } from "@/lib/storage/keys";
 import { buildPagination, type PaginationMeta } from "@/utils/api/query";
 import type { AbsenceListQuery, CreateAbsenceInput } from "@/validators/absence.schema";
@@ -150,18 +149,8 @@ async function afterChange(companyId: ObjectIdT, change: AbsenceChange): Promise
 }
 
 /** Active members who hold absences:manage (role defaults + role-matrix overrides). */
-export async function absenceManagerIds(companyId: ObjectIdT, featureFlags?: CompanyFeatureFlags): Promise<string[]> {
-  const roles: string[] = [];
-  for (const role of COMPANY_ASSIGNABLE_ROLES) {
-    const permissions = await getEffectiveModulePermissions({ companyId: String(companyId), role, moduleKey: "absences", featureFlags });
-    if (permissions.canManage) roles.push(role);
-  }
-  if (roles.length === 0) return [];
-  const rows = await User.find({ companyId, role: { $in: roles }, account_status: { $ne: "suspended" }, accessRevokedAt: null, invitationStatus: { $ne: "revoked" } })
-    .select("_id")
-    .limit(500)
-    .lean<Array<{ _id: ObjectIdT }>>();
-  return rows.map((row) => String(row._id));
+export function absenceManagerIds(companyId: ObjectIdT, featureFlags?: CompanyFeatureFlags): Promise<string[]> {
+  return managerIdsFor(companyId, "absences", featureFlags);
 }
 
 const typeLabel = (locale: NotifyLocale, type: string) => translate(locale, `absences.types.${type}`);

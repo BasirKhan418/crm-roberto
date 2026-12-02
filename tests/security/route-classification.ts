@@ -287,6 +287,15 @@ export const ROUTE_CLASSIFICATION: Record<string, RouteClass> = {
   "/api/absences/[id]/reject": "company",
   "/api/absences/[id]/cancel": "company",
   "/api/absences/[id]/attachment": "company",
+  // M05/B3: checklists (templates, per project/day checklists, mobile confirmation, private photos)
+  "/api/checklists/templates": "company",
+  "/api/checklists/templates/[id]": "company",
+  "/api/checklists/upload-presign": "company",
+  "/api/checklists/[checklistId]": "company",
+  "/api/checklists/[checklistId]/items/[itemId]": "company",
+  "/api/checklists/[checklistId]/items/[itemId]/photo": "company",
+  "/api/checklists/[checklistId]/complete": "company",
+  "/api/projects/[id]/checklists": "company",
   "/api/work-items/[id]": "company",
   // M03/B7: sidebar entries, dashboard widgets, client projects
   "/api/sidebar": "company-self",

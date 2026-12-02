@@ -17,6 +17,7 @@ import mongoose from "mongoose";
 
 import ConnectDb from "@/db/connectDb";
 import { hashFeedToken } from "@/db/repository/calendar";
+import { ensureDefaultTemplate } from "@/db/repository/checklist";
 import { ensureSequenceAtLeast } from "@/db/repository/counter";
 import { ensureDefaultExpenseCategories } from "@/db/repository/expenseCategory";
 import { deadlineDay } from "@/lib/calendar/feed-rules";
@@ -26,6 +27,7 @@ import { dayStartOffset } from "@/lib/tasks/dates";
 import {
   makeAbsence,
   makeAdmin,
+  makeProjectChecklist,
   makeAssignment,
   makeCalendarEvent,
   makeCatalogueItem,
@@ -167,6 +169,12 @@ export type SeedCompany = {
    * storage area (bytes written when STORAGE_DRIVER=local). Empty for Gamma.
    */
   absences: { pending: string; sickNote: string };
+  /**
+   * M05/B3: checklists. template: the company's default "Site preparation" template (13 items, created through the
+   * repository like a first use). today: the in-progress project's checklist for today (seed time), copied from it,
+   * open, nothing confirmed. Empty for Gamma.
+   */
+  checklists: { template: string; today: string };
 };
 export type SeedIds = {
   password: string;
@@ -291,6 +299,7 @@ async function seedCompany(def: (typeof COMPANY_DEFS)[number]): Promise<SeedComp
     quoteProject: { quote: "", project: "", workItems: [] },
     planning: { technicianToday: "" },
     absences: { pending: "", sickNote: "" },
+    checklists: { template: "", today: "" },
   };
 
   // M03/B3: deterministic ICS token (43 base64url characters) for the administrator; only its hash is stored.
@@ -899,6 +908,20 @@ async function seedCompany(def: (typeof COMPANY_DEFS)[number]): Promise<SeedComp
     }
     result.absences.sickNote = String(sick._id);
   }
+
+  // M05/B3: the default template (first use) and today's checklist of the in-progress project.
+  const checklistTemplate = await ensureDefaultTemplate(companyId);
+  const todayChecklist = await makeProjectChecklist({
+    _id: seedObjectId(`checklist:${def.key}:today`),
+    companyId,
+    projectId: inProgress._id,
+    date: today,
+    templateId: checklistTemplate._id,
+    title: checklistTemplate.name,
+    items: checklistTemplate.items,
+    createdBy: users.manager?.id ?? ownerId,
+  });
+  result.checklists = { template: String(checklistTemplate._id), today: String(todayChecklist._id) };
 
   return result;
 }

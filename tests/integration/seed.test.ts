@@ -31,6 +31,8 @@ import WorkflowDefinition from "@/db/models/WorkflowDefinition";
 import WorkItem from "@/db/models/WorkItem";
 import ProjectAssignment from "@/db/models/ProjectAssignment";
 import AbsenceRequest from "@/db/models/AbsenceRequest";
+import ChecklistTemplate from "@/db/models/ChecklistTemplate";
+import ProjectChecklist from "@/db/models/ProjectChecklist";
 import { businessToday } from "@/lib/calendar/view";
 import { hashFeedToken } from "@/db/repository/calendar";
 import { dayBounds } from "@/lib/tasks/dates";
@@ -434,5 +436,21 @@ describe("scripts/seed-test.ts", () => {
       expect(sick!.attachment.storageKey.startsWith(`companies/${company.id}/absences/`)).toBe(true);
     }
     expect(first.companies.gamma.absences).toEqual({ pending: "", sickNote: "" });
+  });
+  it("seeds the default checklist template and today's checklist of the in-progress project (M05/B3)", async () => {
+    const today = businessToday();
+    for (const company of [first.companies.alpha, first.companies.beta]) {
+      expect(await ChecklistTemplate.countDocuments({ companyId: company.id, isDefault: true })).toBe(1);
+      const template = await ChecklistTemplate.findOne({ _id: company.checklists.template, companyId: company.id }).lean<{ items: Array<{ itemId: string; category: string }> }>();
+      expect(template!.items).toHaveLength(13);
+      expect(new Set(template!.items.map((item) => item.category))).toEqual(new Set(["materials", "tools", "machinery", "safety", "documents", "instructions"]));
+      const checklist = await ProjectChecklist.findOne({ _id: company.checklists.today, companyId: company.id }).lean<{ projectId: unknown; date: Date; status: string; items: Array<{ itemId: string; confirmed: boolean; source: string }> }>();
+      expect(String(checklist!.projectId)).toBe(company.projects.inProgress);
+      expect(checklist!.date.toISOString().slice(0, 10)).toBe(today);
+      expect(checklist!.status).toBe("open");
+      expect(checklist!.items.map((item) => item.itemId)).toEqual(template!.items.map((item) => item.itemId));
+      expect(checklist!.items.every((item) => !item.confirmed && item.source === "template")).toBe(true);
+    }
+    expect(first.companies.gamma.checklists).toEqual({ template: "", today: "" });
   });
 });

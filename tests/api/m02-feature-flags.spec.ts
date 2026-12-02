@@ -202,6 +202,18 @@ const CONSTRUCTION_CALLS: Array<["GET" | "POST" | "PATCH" | "DELETE", string]> =
   ["POST", `/api/absences/${beta.absences.pending}/reject`],
   ["POST", `/api/absences/${beta.absences.pending}/cancel`],
   ["GET", `/api/absences/${beta.absences.sickNote}/attachment`],
+  // M05/B3
+  ["GET", "/api/checklists/templates"],
+  ["POST", "/api/checklists/templates"],
+  ["PATCH", `/api/checklists/templates/${beta.checklists.template}`],
+  ["DELETE", `/api/checklists/templates/${beta.checklists.template}`],
+  ["POST", "/api/checklists/upload-presign"],
+  ["GET", `/api/checklists/${beta.checklists.today}`],
+  ["PATCH", `/api/checklists/${beta.checklists.today}/items/default-helmets`],
+  ["GET", `/api/checklists/${beta.checklists.today}/items/default-helmets/photo`],
+  ["POST", `/api/checklists/${beta.checklists.today}/complete`],
+  ["GET", `/api/projects/${beta.projects.inProgress}/checklists`],
+  ["POST", `/api/projects/${beta.projects.inProgress}/checklists`],
 ];
 
 test.describe("construction feature off (Beta)", () => {
