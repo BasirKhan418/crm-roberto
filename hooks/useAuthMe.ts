@@ -40,6 +40,10 @@ export function useAuthMe(): UseAuthMeResult {
     }
 
     const controller = new AbortController();
+    // M05/pre (M05-D16): only an HTTP answer settles the session state. A thrown fetch (network blip, or the browser
+    // aborting in-flight requests while leaving the page, e.g. WebKit) keeps the last known user and the loading flag,
+    // so page guards never redirect to the landing page of an unknown role (/expenses) on a transient failure.
+    let settled = false;
 
     try {
       const response = await fetch('/api/me', {
@@ -51,21 +55,19 @@ export function useAuthMe(): UseAuthMeResult {
         return;
       }
 
+      settled = true;
       if (!response.ok) {
         setUser(null);
         return;
       }
 
-      const data = (await response.json()) as { user?: AuthUser };
+      const data = (await response.json().catch(() => ({}))) as { user?: AuthUser };
       setUser(data.user ?? null);
     } catch {
-      if (!mountedRef.current || requestId !== requestIdRef.current) {
-        return;
-      }
-
-      setUser(null);
+      // Network error / aborted request: not an answer about the session (see above). The 30 s, focus and
+      // visibility revalidations retry.
     } finally {
-      if (!silent && mountedRef.current && requestId === requestIdRef.current) {
+      if (settled && mountedRef.current && requestId === requestIdRef.current) {
         setLoading(false);
       }
     }
