@@ -5,7 +5,7 @@ const AuditLogSchema = new mongoose.Schema(
     entityType: {
       type: String,
       // M02 appends: client, quote, catalogue, customField, workflow, companySettings (add only).
-      enum: ["expense", "invoice", "supplier", "user", "ticket", "report", "client", "quote", "catalogue", "customField", "workflow", "companySettings", "project", "task", "calendarEvent", "document", "decision", "shareLink", "timeEntry", "tender", "workItem", "assignment", "absence", "checklist", "checklistTemplate", "reminderRule"],
+      enum: ["expense", "invoice", "supplier", "user", "ticket", "report", "client", "quote", "catalogue", "customField", "workflow", "companySettings", "project", "task", "calendarEvent", "document", "decision", "shareLink", "timeEntry", "tender", "workItem", "assignment", "absence", "checklist", "checklistTemplate", "reminderRule", "projectMedia"],
       required: true,
       index: true,
     },
@@ -110,5 +110,7 @@ const AuditLogSchema = new mongoose.Schema(
 AuditLogSchema.index({ companyId: 1, entityType: 1, entityId: 1, performedAt: -1 });
 AuditLogSchema.index({ companyId: 1, action: 1, performedAt: -1 });
 AuditLogSchema.index({ companyId: 1, entityType: 1, performedAt: -1 });
+// M06/B5: project timeline (audit entries of one project, cursor (performedAt, _id) desc, served without a SORT stage).
+AuditLogSchema.index({ companyId: 1, entityType: 1, entityId: 1, performedAt: -1, _id: -1 }, { name: "audit_entity_timeline" });
 
 export default mongoose.models.AuditLog || mongoose.model("AuditLog", AuditLogSchema);

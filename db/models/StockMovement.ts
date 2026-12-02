@@ -30,6 +30,8 @@ const StockMovementSchema = new mongoose.Schema(
 
 StockMovementSchema.index({ companyId: 1, materialId: 1, occurredAt: -1 });
 StockMovementSchema.index({ companyId: 1, projectId: 1, type: 1 });
+// M06/B5: project timeline (receipts / consumption of a project, cursor (occurredAt, _id) desc, no SORT stage).
+StockMovementSchema.index({ companyId: 1, projectId: 1, occurredAt: -1, _id: -1 }, { name: "stock_movement_project_timeline" });
 StockMovementSchema.index(
   { companyId: 1, idempotencyKey: 1 },
   { unique: true, partialFilterExpression: { idempotencyKey: { $type: "string" } }, name: "stock_movement_idempotency" }

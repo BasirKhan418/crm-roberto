@@ -58,6 +58,8 @@ const ProjectMessageSchema = new mongoose.Schema(
 
 ProjectMessageSchema.index({ companyId: 1, threadId: 1, createdAt: 1 });
 ProjectMessageSchema.index({ companyId: 1, projectId: 1, createdAt: -1 });
+// M06/B5: project timeline (cursor (createdAt, _id) desc, served without a SORT stage).
+ProjectMessageSchema.index({ companyId: 1, projectId: 1, createdAt: -1, _id: -1 }, { name: "project_message_timeline" });
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 const ProjectMessage: Model<any> = mongoose.models.ProjectMessage || mongoose.model("ProjectMessage", ProjectMessageSchema);

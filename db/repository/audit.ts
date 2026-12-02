@@ -64,7 +64,9 @@ export type AuditEntity =
   | "absence"
   | "checklist"
   | "checklistTemplate"
-  | "reminderRule";
+  | "reminderRule"
+  // M06/B5 (append only)
+  | "projectMedia";
 
 type AuditSource = "ui" | "api" | "system";
 

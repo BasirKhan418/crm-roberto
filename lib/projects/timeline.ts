@@ -1,0 +1,361 @@
+/**
+ * M06/B5: project history timeline = ProjectMedia (not deleted) + ProjectMessage (only in the threads the caller may
+ * see, M06-D10; none without projectChat:view) + StockMovement (receipts and consumption of the project, with
+ * materials:view) + the project's AuditLog entries (with projects:view), newest first.
+ *
+ * Order and cursor: one total order (at desc, _id desc) across the four sources, where `at` is capturedAt (media),
+ * createdAt (messages), occurredAt (stock) and performedAt (audit). The cursor is the (at, _id) of the last item of a
+ * page; every source query is `at ≤ cursor.at AND NOT (at = cursor.at AND _id ≥ cursor.id)`, sorted (at, _id) desc and
+ * limited to limit + 1, served by an index ending with `_id: -1` (no SORT stage). Merging the four sorted lists and
+ * keeping the first `limit` items gives stable pages: no duplicate and no gap, even when items share a timestamp.
+ *
+ * Money (M06-D5): stock unit costs are removed without canViewMaterialCost (stripMoney); audit values of money fields
+ * (budget, *ExclTax, …) are removed without projectFinancials:view.
+ * Items: { type, id, at, actor {id, name}, summary, refs }. `summary` is the user's text for media and messages, an
+ * i18n key (createI18nKey) for stock and audit items. Never a storage key.
+ */
+import mongoose from "mongoose";
+
+import ConnectDb from "@/db/connectDb";
+import AuditLog from "@/db/models/AuditLog";
+import Material from "@/db/models/Material";
+import ProjectMedia from "@/db/models/ProjectMedia";
+import ProjectMessage from "@/db/models/ProjectMessage";
+import ProjectThread from "@/db/models/ProjectThread";
+import StockMovement from "@/db/models/StockMovement";
+import User from "@/db/models/User";
+import { isMoneyKey } from "@/lib/financials/strip";
+import { createI18nKey } from "@/lib/i18n/messages";
+import { M06_MONEY_PATHS, stripMoney } from "@/lib/projects/financial-mask";
+
+type ObjectIdT = mongoose.Types.ObjectId;
+
+export const TIMELINE_TYPES = ["media", "message", "stock", "audit"] as const;
+export type TimelineType = (typeof TIMELINE_TYPES)[number];
+export const TIMELINE_STOCK_TYPES = ["receipt", "consumption"] as const;
+const AUDIT_SUMMARIES = new Set(["created", "updated", "status_changed", "deleted", "linked", "unlinked"]);
+/** Audit fields whose values are money even though their name is not a money name (project budget object). */
+const MONEY_FIELD_ROOTS = new Set(["budget"]);
+const SUMMARY_MAX = 200;
+/** Threads of one project the timeline considers (bounded; a project has a handful). */
+const MAX_THREADS = 500;
+
+export type TimelineItem = {
+  type: TimelineType;
+  id: string;
+  at: string;
+  actor: { id: string | null; name: string | null };
+  summary: string;
+  refs: Record<string, unknown>;
+};
+
+export type TimelineViewer = {
+  userId: string;
+  /** projectChat:view (messages are only read from threads visible to the caller). */
+  canViewChat: boolean;
+  /** projectChat:manage (sees threads it is not a member of). */
+  canManageChat: boolean;
+  /** materials:view (stock receipts / consumption). */
+  canViewStock: boolean;
+  /** projects:view (audit entries of the project). */
+  canViewAudit: boolean;
+  /** M06-D5 canViewMaterialCost (stock unit costs). */
+  canViewMaterialCost: boolean;
+  /** projectFinancials:view (money values in audit entries). */
+  canViewProjectFinancials: boolean;
+};
+
+export type TimelineCursor = { at: Date; id: ObjectIdT };
+
+// ── cursor + merge (pure) ────────────────────────────────────────────────────
+
+export function encodeTimelineCursor(cursor: { at: Date | string; id: string | ObjectIdT }): string {
+  const at = cursor.at instanceof Date ? cursor.at.getTime() : new Date(cursor.at).getTime();
+  return Buffer.from(JSON.stringify({ t: at, i: String(cursor.id) }), "utf8").toString("base64url");
+}
+
+/** null for a malformed cursor (→ 400 in the route). */
+export function decodeTimelineCursor(raw: string | null | undefined): TimelineCursor | null {
+  if (!raw || !/^[A-Za-z0-9_-]{1,200}$/.test(raw)) return null;
+  try {
+    const parsed = JSON.parse(Buffer.from(raw, "base64url").toString("utf8")) as { t?: unknown; i?: unknown };
+    if (typeof parsed.t !== "number" || !Number.isFinite(parsed.t) || typeof parsed.i !== "string" || !/^[a-f0-9]{24}$/.test(parsed.i)) return null;
+    const at = new Date(parsed.t);
+    if (Number.isNaN(at.getTime())) return null;
+    return { at, id: new mongoose.Types.ObjectId(parsed.i) };
+  } catch {
+    return null;
+  }
+}
+
+/** Total order of the timeline: at desc, then id desc (ObjectId hex strings compare like ObjectIds). */
+export function compareTimelineItems(a: { at: string; id: string }, b: { at: string; id: string }): number {
+  const diff = new Date(b.at).getTime() - new Date(a.at).getTime();
+  if (diff !== 0) return diff;
+  return a.id < b.id ? 1 : a.id > b.id ? -1 : 0;
+}
+
+/** Merges per-source lists (each already sorted, each holding at most limit + 1 items) into one page. */
+export function mergeTimeline<T extends { at: string; id: string }>(lists: T[][], limit: number): { items: T[]; hasMore: boolean } {
+  const all = lists.flat().sort(compareTimelineItems);
+  return { items: all.slice(0, limit), hasMore: all.length > limit };
+}
+
+/** Query condition "strictly after the cursor" in (field, _id) desc order. */
+export function afterCursor(field: string, cursor: TimelineCursor | null): Record<string, unknown> {
+  if (!cursor) return {};
+  return { [field]: { $lte: cursor.at }, $nor: [{ [field]: cursor.at, _id: { $gte: cursor.id } }] };
+}
+
+// ── thread visibility (M06-D10) ──────────────────────────────────────────────
+
+/**
+ * Threads of the project an internal user may see: projectChat:view AND project access (checked by the route) AND
+ * (memberUserIds empty OR contains the user OR projectChat:manage).
+ */
+export async function visibleThreads(params: { companyId: ObjectIdT; projectId: ObjectIdT; viewer: Pick<TimelineViewer, "userId" | "canViewChat" | "canManageChat"> }): Promise<Array<{ _id: ObjectIdT; title: string; visibility: string }>> {
+  if (!params.viewer.canViewChat) return [];
+  const filter: Record<string, unknown> = { companyId: params.companyId, projectId: params.projectId };
+  if (!params.viewer.canManageChat) {
+    const members: Array<Record<string, unknown>> = [{ memberUserIds: { $exists: false } }, { memberUserIds: { $size: 0 } }];
+    if (/^[a-f0-9]{24}$/i.test(params.viewer.userId)) members.push({ memberUserIds: new mongoose.Types.ObjectId(params.viewer.userId) });
+    filter.$or = members;
+  }
+  return ProjectThread.find(filter).select("_id title visibility").limit(MAX_THREADS).lean<Array<{ _id: ObjectIdT; title: string; visibility: string }>>();
+}
+
+// ── sources ──────────────────────────────────────────────────────────────────
+
+type Entry = TimelineItem & { actorUserId: string | null };
+
+const iso = (value: Date) => value.toISOString();
+const truncate = (value: string | null | undefined) => String(value ?? "").slice(0, SUMMARY_MAX);
+const fileUrl = (projectId: ObjectIdT, mediaId: ObjectIdT, variant: string) => `/api/projects/${String(projectId)}/media/${String(mediaId)}/file?variant=${variant}`;
+
+/** Query shapes of each source (exported for the index-usage tests). */
+export function timelineQueries(companyId: ObjectIdT, projectId: ObjectIdT, cursor: TimelineCursor | null, threadIds: ObjectIdT[] = []) {
+  return {
+    media: {
+      filter: { companyId, projectId, deletedAt: null, ...(cursor ? afterCursor("capturedAt", cursor) : { capturedAt: { $type: "date" } }) },
+      sort: { capturedAt: -1, _id: -1 } as const,
+    },
+    message: {
+      filter: { companyId, projectId, threadId: { $in: threadIds }, deletedAt: null, ...afterCursor("createdAt", cursor) },
+      sort: { createdAt: -1, _id: -1 } as const,
+    },
+    stock: {
+      filter: { companyId, projectId, type: { $in: [...TIMELINE_STOCK_TYPES] }, ...afterCursor("occurredAt", cursor) },
+      sort: { occurredAt: -1, _id: -1 } as const,
+    },
+    audit: {
+      filter: { companyId, entityType: "project", entityId: String(projectId), ...afterCursor("performedAt", cursor) },
+      sort: { performedAt: -1, _id: -1 } as const,
+    },
+  };
+}
+
+type MediaRow = {
+  _id: ObjectIdT;
+  kind: string;
+  phase: string;
+  category: string;
+  title?: string | null;
+  comment?: string | null;
+  original?: { originalName?: string | null; mimeType?: string | null } | null;
+  thumbnail?: { storageKey?: string | null } | null;
+  display?: { storageKey?: string | null } | null;
+  processingStatus: string;
+  capturedAt: Date;
+  uploadedBy: ObjectIdT;
+  workItemId?: ObjectIdT | null;
+};
+
+async function mediaEntries(companyId: ObjectIdT, projectId: ObjectIdT, cursor: TimelineCursor | null, take: number): Promise<Entry[]> {
+  const query = timelineQueries(companyId, projectId, cursor).media;
+  const rows = await ProjectMedia.find(query.filter)
+    .sort(query.sort)
+    .limit(take)
+    .select("_id kind phase category title comment original.originalName original.mimeType thumbnail.storageKey display.storageKey processingStatus capturedAt uploadedBy workItemId")
+    .lean<MediaRow[]>();
+  return rows.map((row) => {
+    const hasThumbnail = Boolean(row.thumbnail?.storageKey);
+    return {
+      type: "media",
+      id: String(row._id),
+      at: iso(row.capturedAt),
+      actor: { id: String(row.uploadedBy), name: null },
+      actorUserId: String(row.uploadedBy),
+      summary: truncate(row.title || row.comment || row.original?.originalName || ""),
+      refs: {
+        mediaId: String(row._id),
+        kind: row.kind,
+        phase: row.phase,
+        category: row.category,
+        processingStatus: row.processingStatus,
+        mimeType: row.original?.mimeType ?? null,
+        workItemId: row.workItemId ? String(row.workItemId) : null,
+        hasThumbnail,
+        hasDisplay: Boolean(row.display?.storageKey),
+        thumbUrl: hasThumbnail ? fileUrl(projectId, row._id, "thumb") : null,
+      },
+    };
+  });
+}
+
+type MessageRow = {
+  _id: ObjectIdT;
+  threadId: ObjectIdT;
+  author?: { type?: string; userId?: ObjectIdT | null; displayName?: string | null } | null;
+  kind: string;
+  body?: string | null;
+  attachments?: unknown[];
+  mediaIds?: ObjectIdT[];
+  createdAt: Date;
+};
+
+async function messageEntries(companyId: ObjectIdT, projectId: ObjectIdT, cursor: TimelineCursor | null, take: number, threads: Array<{ _id: ObjectIdT; title: string; visibility: string }>): Promise<Entry[]> {
+  if (threads.length === 0) return [];
+  const byId = new Map(threads.map((thread) => [String(thread._id), thread]));
+  const query = timelineQueries(companyId, projectId, cursor, threads.map((thread) => thread._id)).message;
+  const rows = await ProjectMessage.find(query.filter).sort(query.sort).limit(take).select("_id threadId author kind body attachments.mimeType mediaIds createdAt").lean<MessageRow[]>();
+  return rows.map((row) => {
+    const thread = byId.get(String(row.threadId));
+    const isUser = row.author?.type === "user" && row.author.userId;
+    return {
+      type: "message",
+      id: String(row._id),
+      at: iso(row.createdAt),
+      actor: { id: isUser ? String(row.author!.userId) : null, name: isUser ? null : (row.author?.displayName ?? null) },
+      actorUserId: isUser ? String(row.author!.userId) : null,
+      summary: truncate(row.body),
+      refs: {
+        messageId: String(row._id),
+        threadId: String(row.threadId),
+        threadTitle: thread?.title ?? null,
+        threadVisibility: thread?.visibility ?? null,
+        kind: row.kind,
+        authorType: row.author?.type ?? null,
+        attachmentCount: (row.attachments ?? []).length,
+        mediaIds: (row.mediaIds ?? []).map(String),
+      },
+    };
+  });
+}
+
+type StockRow = {
+  _id: ObjectIdT;
+  materialId: ObjectIdT;
+  type: string;
+  quantity: number;
+  purchaseOrderId?: ObjectIdT | null;
+  requirementId?: ObjectIdT | null;
+  unitCostExclTax?: number | null;
+  note?: string | null;
+  performedBy: ObjectIdT;
+  occurredAt: Date;
+};
+
+async function stockEntries(companyId: ObjectIdT, projectId: ObjectIdT, cursor: TimelineCursor | null, take: number): Promise<Entry[]> {
+  const query = timelineQueries(companyId, projectId, cursor).stock;
+  const rows = await StockMovement.find(query.filter)
+    .sort(query.sort)
+    .limit(take)
+    .select("_id materialId type quantity purchaseOrderId requirementId unitCostExclTax note performedBy occurredAt")
+    .lean<StockRow[]>();
+  const materialIds = [...new Set(rows.map((row) => String(row.materialId)))].map((id) => new mongoose.Types.ObjectId(id));
+  const materials = materialIds.length
+    ? await Material.find({ _id: { $in: materialIds }, companyId }).select("_id name unit").lean<Array<{ _id: ObjectIdT; name: string; unit: string }>>()
+    : [];
+  const byId = new Map(materials.map((material) => [String(material._id), material]));
+  return rows.map((row) => {
+    const material = byId.get(String(row.materialId));
+    return {
+      type: "stock",
+      id: String(row._id),
+      at: iso(row.occurredAt),
+      actor: { id: String(row.performedBy), name: null },
+      actorUserId: String(row.performedBy),
+      summary: createI18nKey(`projectMedia.timeline.stock.${row.type}`),
+      refs: {
+        movementType: row.type,
+        materialId: String(row.materialId),
+        materialName: material?.name ?? null,
+        unit: material?.unit ?? null,
+        quantity: row.quantity,
+        purchaseOrderId: row.purchaseOrderId ? String(row.purchaseOrderId) : null,
+        requirementId: row.requirementId ? String(row.requirementId) : null,
+        note: row.note ?? null,
+        unitCostExclTax: row.unitCostExclTax ?? null,
+      },
+    };
+  });
+}
+
+type AuditRow = { _id: ObjectIdT; action: string; fieldName?: string | null; oldValue?: unknown; newValue?: unknown; performedBy: ObjectIdT; performedAt: Date };
+
+/** True when an audit field carries money (budget, *ExclTax, cost, …). Pure. */
+export function isMoneyAuditField(fieldName: string | null | undefined): boolean {
+  if (!fieldName) return false;
+  const segments = fieldName.split(".");
+  return MONEY_FIELD_ROOTS.has(segments[0]) || segments.some((segment) => isMoneyKey(segment));
+}
+
+const primitive = (value: unknown) => (value === null || ["string", "number", "boolean"].includes(typeof value) ? value : value instanceof Date ? value.toISOString() : undefined);
+
+async function auditEntries(companyId: ObjectIdT, projectId: ObjectIdT, cursor: TimelineCursor | null, take: number, canViewMoney: boolean): Promise<Entry[]> {
+  const query = timelineQueries(companyId, projectId, cursor).audit;
+  const rows = await AuditLog.find(query.filter).sort(query.sort).limit(take).select("_id action fieldName oldValue newValue performedBy performedAt").lean<AuditRow[]>();
+  return rows.map((row) => {
+    const showValues = Boolean(row.fieldName) && (canViewMoney || !isMoneyAuditField(row.fieldName));
+    const from = showValues ? primitive(row.oldValue) : undefined;
+    const to = showValues ? primitive(row.newValue) : undefined;
+    return {
+      type: "audit",
+      id: String(row._id),
+      at: iso(row.performedAt),
+      actor: { id: String(row.performedBy), name: null },
+      actorUserId: String(row.performedBy),
+      summary: createI18nKey(`projectMedia.timeline.audit.${AUDIT_SUMMARIES.has(row.action) ? row.action : "other"}`),
+      refs: { action: row.action, field: row.fieldName ?? null, ...(from !== undefined ? { from } : {}), ...(to !== undefined ? { to } : {}) },
+    };
+  });
+}
+
+// ── page ─────────────────────────────────────────────────────────────────────
+
+export async function getProjectTimeline(params: {
+  companyId: string | ObjectIdT;
+  projectId: string | ObjectIdT;
+  viewer: TimelineViewer;
+  cursor: TimelineCursor | null;
+  limit: number;
+}): Promise<{ items: TimelineItem[]; nextCursor: string | null }> {
+  await ConnectDb();
+  const companyId = new mongoose.Types.ObjectId(String(params.companyId));
+  const projectId = new mongoose.Types.ObjectId(String(params.projectId));
+  const take = params.limit + 1;
+  const threads = await visibleThreads({ companyId, projectId, viewer: params.viewer });
+  const [media, messages, stock, audit] = await Promise.all([
+    mediaEntries(companyId, projectId, params.cursor, take),
+    messageEntries(companyId, projectId, params.cursor, take, threads),
+    params.viewer.canViewStock ? stockEntries(companyId, projectId, params.cursor, take) : Promise.resolve([]),
+    params.viewer.canViewAudit ? auditEntries(companyId, projectId, params.cursor, take, params.viewer.canViewProjectFinancials) : Promise.resolve([]),
+  ]);
+  const page = mergeTimeline<Entry>([media, messages, stock, audit], params.limit);
+
+  const userIds = [...new Set(page.items.map((item) => item.actorUserId).filter((id): id is string => Boolean(id)))];
+  const users = userIds.length
+    ? await User.find({ _id: { $in: userIds.map((id) => new mongoose.Types.ObjectId(id)) }, companyId }).select("_id name").lean<Array<{ _id: ObjectIdT; name?: string }>>()
+    : [];
+  const names = new Map(users.map((user) => [String(user._id), user.name ?? null]));
+
+  const items: TimelineItem[] = page.items.map(({ actorUserId, ...item }) => ({
+    ...item,
+    actor: actorUserId ? { id: actorUserId, name: names.get(actorUserId) ?? null } : item.actor,
+  }));
+  const last = page.items[page.items.length - 1];
+  return {
+    items: params.viewer.canViewMaterialCost ? items : stripMoney(items, M06_MONEY_PATHS.stockMovement.map((path) => `refs.${path}`)),
+    nextCursor: page.hasMore && last ? encodeTimelineCursor({ at: last.at, id: last.id }) : null,
+  };
+}
