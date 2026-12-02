@@ -1,7 +1,7 @@
 'use client';
 
 import Link from 'next/link';
-import { useState, type FormEvent } from 'react';
+import { useRef, useState, type FormEvent } from 'react';
 
 import { AlertTriangleIcon, Loader2Icon } from 'lucide-react';
 import { toast } from 'sonner';
@@ -69,6 +69,9 @@ export function AbsenceReviewDialog({
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [conflicts, setConflicts] = useState<AbsenceConflictItem[] | null>(null);
+  // Opened from state (no DialogTrigger): Radix would send the focus to <body> on close. The opener (approve / reject /
+  // cancel button) gets it back when it still exists, as in ResponsivePanel (M05/T6 keyboard test).
+  const returnFocusRef = useRef<HTMLElement | null>(null);
   const noteRequired = action === 'cancel' && absence.status === 'approved';
   const person = absence.user?.name ?? '';
   const summary = `${absenceTypeLabel(locale, absence.type)} · ${absencePeriod(locale, absence)}`;
@@ -97,7 +100,21 @@ export function AbsenceReviewDialog({
 
   return (
     <Dialog open onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-md" data-testid="absence-review-dialog">
+      <DialogContent
+        className="sm:max-w-md"
+        data-testid="absence-review-dialog"
+        onOpenAutoFocus={() => {
+          returnFocusRef.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+        }}
+        onCloseAutoFocus={(event) => {
+          const target = returnFocusRef.current;
+          returnFocusRef.current = null;
+          if (target && target.isConnected) {
+            event.preventDefault();
+            target.focus();
+          }
+        }}
+      >
         <DialogHeader>
           <DialogTitle>{t(`confirm.${action}`, { name: person })}</DialogTitle>
           <DialogDescription>{summary}</DialogDescription>

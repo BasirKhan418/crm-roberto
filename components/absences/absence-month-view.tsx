@@ -71,7 +71,7 @@ export function AbsenceMonthView({ today }: { today: string }) {
               return (
                 <li
                   key={day}
-                  className={cn('relative min-h-12 rounded-md border p-1 text-[11px]', !inMonth && 'border-transparent opacity-40', day === today && 'border-sky-700')}
+                  className={cn('relative min-h-12 rounded-md border p-1 text-[11px]', !inMonth && 'border-transparent text-muted-foreground', day === today && 'border-sky-700')}
                   data-testid={inMonth ? `absence-month-day-${day}` : undefined}
                 >
                   <span className="sr-only">{label}</span>

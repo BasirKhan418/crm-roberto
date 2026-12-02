@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, type FormEvent } from 'react';
+import { useRef, useState, type FormEvent } from 'react';
 
 import { Loader2Icon } from 'lucide-react';
 import { toast } from 'sonner';
@@ -47,6 +47,9 @@ export function AssignDialog({
   const [formError, setFormError] = useState<string | null>(null);
   const [warnings, setWarnings] = useState<Warning[] | null>(null);
   const [saving, setSaving] = useState(false);
+  // Opened from state (no DialogTrigger): Radix would send the focus to <body> on close. The opener ("Assign" button
+  // or drag handle) gets it back, as in ResponsivePanel (M05/T6 keyboard test).
+  const returnFocusRef = useRef<HTMLElement | null>(null);
 
   async function submit(event: FormEvent) {
     event.preventDefault();
@@ -88,7 +91,21 @@ export function AssignDialog({
 
   return (
     <Dialog open onOpenChange={onOpenChange}>
-      <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-lg" data-testid="planning-assign-dialog">
+      <DialogContent
+        className="max-h-[90vh] overflow-y-auto sm:max-w-lg"
+        data-testid="planning-assign-dialog"
+        onOpenAutoFocus={() => {
+          returnFocusRef.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+        }}
+        onCloseAutoFocus={(event) => {
+          const target = returnFocusRef.current;
+          returnFocusRef.current = null;
+          if (target && target.isConnected) {
+            event.preventDefault();
+            target.focus();
+          }
+        }}
+      >
         <DialogHeader>
           <DialogTitle>{t('assignTitle', { name: draft.personName })}</DialogTitle>
           <DialogDescription>{t('assignDescription')}</DialogDescription>

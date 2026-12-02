@@ -71,20 +71,21 @@ function AssignmentCard({
         <p className="text-base font-semibold">{project ? `${project.number} ${project.name}` : t('unknownSite')}</p>
         <p className="text-xs text-muted-foreground">{translate(locale, `planning.ui.roles.${assignment.role === 'supervisor' ? 'supervisor' : 'worker'}`)}</p>
       </div>
+      {/* dl > div > dt + dd only (axe definition-list / dlitem): the clock icon sits inside the <dt>. */}
       <dl className="grid grid-cols-2 gap-2 text-sm">
-        <div className="flex items-center gap-2">
-          <ClockIcon className="size-4 shrink-0" aria-hidden />
-          <div>
-            <dt className="text-xs text-muted-foreground">{t('start')}</dt>
-            <dd className="font-semibold tabular-nums">{assignment.startTime ?? t('notSet')}</dd>
-          </div>
+        <div>
+          <dt className="flex items-center gap-2 text-xs text-muted-foreground">
+            <ClockIcon className="size-4 shrink-0 text-foreground" aria-hidden />
+            {t('start')}
+          </dt>
+          <dd className="pl-6 font-semibold tabular-nums">{assignment.startTime ?? t('notSet')}</dd>
         </div>
-        <div className="flex items-center gap-2">
-          <ClockIcon className="size-4 shrink-0" aria-hidden />
-          <div>
-            <dt className="text-xs text-muted-foreground">{t('departure')}</dt>
-            <dd className="font-semibold tabular-nums">{assignment.departureTime ?? t('notSet')}</dd>
-          </div>
+        <div>
+          <dt className="flex items-center gap-2 text-xs text-muted-foreground">
+            <ClockIcon className="size-4 shrink-0 text-foreground" aria-hidden />
+            {t('departure')}
+          </dt>
+          <dd className="pl-6 font-semibold tabular-nums">{assignment.departureTime ?? t('notSet')}</dd>
         </div>
       </dl>
       {address ? (
