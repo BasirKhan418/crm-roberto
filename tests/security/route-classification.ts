@@ -318,6 +318,10 @@ export const ROUTE_CLASSIFICATION: Record<string, RouteClass> = {
   "/api/dashboard/today-tasks": "company",
   "/api/dashboard/upcoming": "company",
   "/api/clients/[id]/projects": "company",
+  // M06/B7 (lead): Super Admin quotas + paid chat options; the company's own usage card (settings:view).
+  "/api/admin/companies/[id]/quotas": "admin",
+  "/api/settings/usage": "company",
+  // end M06/B7
 };
 
 /**
