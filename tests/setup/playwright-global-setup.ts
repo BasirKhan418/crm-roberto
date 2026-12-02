@@ -1,7 +1,7 @@
 /**
  * Playwright globalSetup. The web server (tests/setup/test-server.ts) has already started the
  * in-memory MongoDB and run the seed. Here we:
- *  1. refuse to continue unless the server on :3100 is the test server (test routes enabled),
+ *  1. refuse to continue unless the server on TEST_PORT (default 3100) is the test server (test routes enabled),
  *  2. log each seeded role in through the REAL login routes and save storageState files:
  *     tests/.auth/<company>-<role>.json, tests/.auth/accountant-<company>.json, tests/.auth/admin.json
  */
@@ -11,7 +11,7 @@ import path from "path";
 import { request, type FullConfig } from "@playwright/test";
 
 import type { SeedIds } from "../../scripts/seed-test";
-import { TEST_BASE_URL, TEST_JWT_SECRET, TEST_PASSWORD_PEPPER } from "./test-env";
+import { TEST_BASE_URL, TEST_JWT_SECRET, TEST_PASSWORD_PEPPER, TEST_PORT } from "./test-env";
 
 const ROOT = process.cwd();
 export const AUTH_DIR = path.join(ROOT, "tests", ".auth");
@@ -41,7 +41,7 @@ export default async function globalSetup(config: FullConfig) {
   if (probeResponse.status() !== 200) {
     throw new Error(
       `The server on ${baseURL} is not the test server (/api/__test__/outbox → ${probeResponse.status()}). ` +
-        "Stop any other process on port 3100 and let Playwright start tests/setup/test-server.ts."
+        `Stop any other process on port ${TEST_PORT} and let Playwright start tests/setup/test-server.ts.`
     );
   }
 

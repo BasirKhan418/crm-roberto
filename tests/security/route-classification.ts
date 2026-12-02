@@ -31,6 +31,8 @@ export const ROUTE_CLASSIFICATION: Record<string, RouteClass> = {
   // ── test-only ───────────────────────────────────────────────────────────
   "/api/__test__/outbox": "test-only",
   "/api/__test__/storage/[...key]": "test-only",
+  // M05-D17: in-process push outbox (PUSH_TRANSPORT=memory).
+  "/api/__test__/push-outbox": "test-only",
 
   // ── public: CRM auth (app/api/(auth)) ──────────────────────────────────
   "/api/login": "public",
@@ -65,6 +67,8 @@ export const ROUTE_CLASSIFICATION: Record<string, RouteClass> = {
   // ── cron / webhook ─────────────────────────────────────────────────────
   "/api/cron/reminders": "cron",
   "/api/cron/calendar-reminders": "cron",
+  // M05/B5: site reminder dispatcher (every 5 minutes).
+  "/api/cron/construction-reminders": "cron",
   "/api/stripe/webhook": "webhook",
   "/api/expenses/email-ingest": "webhook",
 
@@ -262,8 +266,53 @@ export const ROUTE_CLASSIFICATION: Record<string, RouteClass> = {
   "/api/settings/users/[id]/cost-rate": "company",
   "/api/projects/[id]/profitability": "company",
   "/api/profitability": "company",
+  // M04/B2: tenders (bills of quantities)
+  "/api/tenders": "company",
+  "/api/tenders/upload-presign": "company",
+  "/api/tenders/[id]": "company",
+  "/api/tenders/[id]/status": "company",
+  "/api/tenders/[id]/original": "company",
+  "/api/tenders/[id]/retry": "company",
+  // M04/B5: review (rows, reset-row) and validation → quote
+  "/api/tenders/[id]/rows": "company",
+  "/api/tenders/[id]/reset-row": "company",
+  "/api/tenders/[id]/validate": "company",
+  // M04/B6: accepted quote → project, work items
+  "/api/quotes/[id]/create-project": "company",
+  "/api/projects/[id]/work-items": "company",
+  // M05/B1: planning + dated assignments (feature construction)
+  "/api/planning": "company",
+  "/api/projects/[id]/assignments": "company",
+  "/api/projects/[id]/assignments/[assignmentId]": "company",
+  // M05/B2: absence requests (feature construction; the attachment is private to its owner and absences:manage)
+  "/api/absences": "company",
+  "/api/absences/upload-presign": "company",
+  "/api/absences/[id]/approve": "company",
+  "/api/absences/[id]/reject": "company",
+  "/api/absences/[id]/cancel": "company",
+  "/api/absences/[id]/attachment": "company",
+  // M05/B3: checklists (templates, per project/day checklists, mobile confirmation, private photos)
+  "/api/checklists/templates": "company",
+  "/api/checklists/templates/[id]": "company",
+  "/api/checklists/upload-presign": "company",
+  "/api/checklists/[checklistId]": "company",
+  "/api/checklists/[checklistId]/items/[itemId]": "company",
+  "/api/checklists/[checklistId]/items/[itemId]/photo": "company",
+  "/api/checklists/[checklistId]/complete": "company",
+  "/api/projects/[id]/checklists": "company",
+  // M05/B5: reminder rules (company defaults + project overrides; planning:manage, feature construction)
+  "/api/reminder-rules": "company",
+  "/api/projects/[id]/reminder-rules": "company",
+  "/api/work-items/[id]": "company",
   // M03/B7: sidebar entries, dashboard widgets, client projects
   "/api/sidebar": "company-self",
+  // M05/B4: the caller's own push subscriptions, test push and reminder channel preferences (authorizeSelfRoute).
+  "/api/push/subscribe": "company-self",
+  "/api/push/test": "company-self",
+  "/api/me/notification-prefs": "company-self",
+  // M05/B6: the caller's own work (assignments, today's checklists, tasks, absences); no money.
+  "/api/me/work": "company-self",
+  "/api/me/work/today": "company-self",
   "/api/dashboard/today-tasks": "company",
   "/api/dashboard/upcoming": "company",
   "/api/clients/[id]/projects": "company",

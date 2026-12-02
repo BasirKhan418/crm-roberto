@@ -1,7 +1,13 @@
 /**
  * M03/B4: Business Center documents (versioned files) and the project decision log.
  */
-export const DOCUMENT_CATEGORIES = ["contract", "plan", "photo", "quote", "invoice", "report", "admin", "other"] as const;
+/**
+ * Categories a person may set on an upload or an edit. M04/B5 (M04-D22): "tender_original" (appended) is set
+ * only by the server (tender validated into a project, quote → project), so the "Original tender" badge
+ * cannot be forged by an upload.
+ */
+export const USER_DOCUMENT_CATEGORIES = ["contract", "plan", "photo", "quote", "invoice", "report", "admin", "other"] as const;
+export const DOCUMENT_CATEGORIES = [...USER_DOCUMENT_CATEGORIES, "tender_original"] as const;
 export type DocumentCategory = (typeof DOCUMENT_CATEGORIES)[number];
 
 /** Versions are append-only; a document keeps at most this many (M03 §4.4). */

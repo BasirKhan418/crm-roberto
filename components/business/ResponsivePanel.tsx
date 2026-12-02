@@ -1,6 +1,6 @@
 'use client';
 
-import type { ReactNode } from 'react';
+import { useRef, type ReactNode } from 'react';
 
 import { Drawer, DrawerContent, DrawerDescription, DrawerHeader, DrawerTitle } from '@/components/ui/drawer';
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/components/ui/sheet';
@@ -29,10 +29,26 @@ export function ResponsivePanel({
   testId?: string;
 }) {
   const isMobile = useIsMobile();
+  // M04/T6: panels open from state (no DialogTrigger), so Radix would send focus to <body> on close. The element
+  // focused when the panel opens (the opener) gets the focus back when it closes.
+  const returnFocusRef = useRef<HTMLElement | null>(null);
+  const focusHandlers = {
+    onOpenAutoFocus: () => {
+      returnFocusRef.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    },
+    onCloseAutoFocus: (event: Event) => {
+      const target = returnFocusRef.current;
+      returnFocusRef.current = null;
+      if (target && target.isConnected) {
+        event.preventDefault();
+        target.focus();
+      }
+    },
+  };
   if (isMobile) {
     return (
       <Drawer open={open} onOpenChange={onOpenChange}>
-        <DrawerContent className={cn('max-h-[calc(var(--app-viewport-height)-0.75rem)]', className)} data-testid={testId}>
+        <DrawerContent {...focusHandlers} className={cn('max-h-[calc(var(--app-viewport-height)-0.75rem)]', className)} data-testid={testId}>
           <DrawerHeader>
             <DrawerTitle>{title}</DrawerTitle>
             {description ? <DrawerDescription>{description}</DrawerDescription> : <DrawerDescription className="sr-only">{title}</DrawerDescription>}
@@ -44,7 +60,7 @@ export function ResponsivePanel({
   }
   return (
     <Sheet open={open} onOpenChange={onOpenChange}>
-      <SheetContent side="right" className={cn('w-full gap-0 sm:max-w-xl data-[side=right]:sm:max-w-xl', className)} data-testid={testId}>
+      <SheetContent {...focusHandlers} side="right" className={cn('w-full gap-0 sm:max-w-xl data-[side=right]:sm:max-w-xl', className)} data-testid={testId}>
         <SheetHeader>
           <SheetTitle>{title}</SheetTitle>
           {description ? <SheetDescription>{description}</SheetDescription> : <SheetDescription className="sr-only">{title}</SheetDescription>}

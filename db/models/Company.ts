@@ -13,6 +13,9 @@ const CompanyFeatureFlagsSchema = new mongoose.Schema(
     workflows: { type: Boolean, default: true },
     // M03: Business Center (projects, tasks, calendar, documents, projectFinancials); default true.
     businessCenter: { type: Boolean, default: true },
+    // M04: construction (paid module, off by default) and the AI tender step (null = follows construction).
+    construction: { type: Boolean, default: false },
+    aiTenderImport: { type: Boolean, default: null },
   },
   { _id: false }
 );

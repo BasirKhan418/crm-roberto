@@ -1,10 +1,22 @@
 'use client';
 
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
-import { BoxesIcon, PackageIcon, PlusIcon, SearchIcon, WrenchIcon, XIcon } from 'lucide-react';
+import { BoxesIcon, HeadingIcon, PackageIcon, PlusIcon, SearchIcon, StickyNoteIcon, TagsIcon, WrenchIcon, XIcon } from 'lucide-react';
 
+import CatalogueMatchDialog from '@/components/quotes/CatalogueMatchDialog';
 import LineItemRow, { type CatalogueItemOption, type QuoteLineItem } from '@/components/quotes/LineItemRow';
+import { translate } from '@/lib/i18n/messages';
+import { isStructuredLineList } from '@/lib/quote-calculations';
+import {
+  LEGACY_LINE_GRID,
+  STRUCTURED_LINE_GRID,
+  adjacentPriceIndex,
+  editorSubtotals,
+  hasPriceCell,
+  newNoteLine,
+  newSectionLine,
+} from '@/lib/quotes/structured-editor';
 import { useLocale } from '@/components/providers/locale-provider';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -89,6 +101,34 @@ export default function LineItemsBuilder({ lineItems, onChange, mode = 'quote', 
   const [error, setError] = useState<string | null>(null);
   const [pickerOpen, setPickerOpen] = useState(false);
   const [pickerSearch, setPickerSearch] = useState('');
+  const [catalogueOpen, setCatalogueOpen] = useState(false);
+  const linesRef = useRef<HTMLDivElement | null>(null);
+  const s = (key: string) => translate(locale, `quoteStructure.${key}`);
+
+  // M04/F3 (M04-D32): number/unit columns, subtotals and price-to-price Tab only for structured quotes.
+  const structured = useMemo(() => isStructuredLineList(lineItems), [lineItems]);
+  const subtotals = useMemo(() => (structured ? editorSubtotals(lineItems) : new Map<number, number>()), [lineItems, structured]);
+  const hasItems = useMemo(() => lineItems.some((line) => hasPriceCell(line)), [lineItems]);
+
+  const focusPrice = useCallback(
+    (index: number, backwards: boolean): boolean => {
+      const target = adjacentPriceIndex(lineItems, index, backwards ? -1 : 1);
+      if (target === null) return false;
+      const input = linesRef.current?.querySelector<HTMLInputElement>(`[data-price-index="${target}"]`);
+      if (!input) return false;
+      input.focus();
+      return true;
+    },
+    [lineItems]
+  );
+
+  const addSectionRow = useCallback(() => {
+    onChange([...lineItems, newSectionLine()]);
+  }, [lineItems, onChange]);
+
+  const addNoteRow = useCallback(() => {
+    onChange([...lineItems, newNoteLine()]);
+  }, [lineItems, onChange]);
 
   const loadProducts = useCallback(async () => {
     setError(null);
@@ -257,8 +297,10 @@ export default function LineItemsBuilder({ lineItems, onChange, mode = 'quote', 
       ) : null}
 
       <section className="space-y-3">
-        <div className="hidden items-center gap-2 rounded-md border border-dashed border-border/70 bg-secondary/30 px-2 py-1.5 text-xs font-semibold uppercase text-muted-foreground md:grid md:grid-cols-[2fr_0.7fr_1.2fr_0.9fr_1.1fr_0.7fr_1fr_1fr_auto]">
+        <div className={`hidden items-center gap-2 rounded-md border border-dashed border-border/70 bg-secondary/30 px-2 py-1.5 text-xs font-semibold uppercase text-muted-foreground md:grid ${structured ? STRUCTURED_LINE_GRID : LEGACY_LINE_GRID}`}>
+          {structured ? <span>{s('editor.number')}</span> : null}
           <span>{t.product}</span>
+          {structured ? <span>{s('editor.unit')}</span> : null}
           <span>{t.qty}</span>
           <span className="text-right">{t.unitPrice}</span>
           <span className="text-right">{t.discount}</span>
@@ -280,7 +322,7 @@ export default function LineItemsBuilder({ lineItems, onChange, mode = 'quote', 
             <p className="mt-1 text-sm text-muted-foreground">{t.noItemsSubtitle}</p>
           </div>
         ) : (
-          <div className="space-y-2.5">
+          <div ref={linesRef} className="space-y-2.5">
             {lineItems.map((row, index) => (
               <LineItemRow
                 key={`line-item-${index}`}
@@ -289,6 +331,9 @@ export default function LineItemsBuilder({ lineItems, onChange, mode = 'quote', 
                 products={products}
                 onChange={updateRow}
                 onDelete={removeRow}
+                structured={structured}
+                subtotalCents={subtotals.get(index) ?? 0}
+                onPriceTab={structured ? focusPrice : undefined}
               />
             ))}
           </div>
@@ -310,14 +355,40 @@ export default function LineItemsBuilder({ lineItems, onChange, mode = 'quote', 
             </Button>
           </div>
         ) : (
-          <div className="pt-1 md:pt-0">
-            <Button type="button" className="h-10 w-full gap-2 bg-primary text-sm font-semibold text-primary-foreground shadow-sm hover:bg-primary/90 md:w-auto" onClick={() => setPickerOpen(true)}>
+          <div className="grid grid-cols-1 gap-2 pt-1 sm:flex sm:flex-wrap md:pt-0">
+            <Button type="button" className="h-10 w-full gap-2 bg-primary text-sm font-semibold text-primary-foreground shadow-sm hover:bg-primary/90 sm:w-auto" onClick={() => setPickerOpen(true)}>
               <PlusIcon className="size-4" />
               {t.addLine}
             </Button>
+            <Button type="button" variant="outline" data-testid="quote-add-section" className="h-10 w-full gap-2 sm:w-auto" onClick={addSectionRow}>
+              <HeadingIcon className="size-4" />
+              {s('editor.addSection')}
+            </Button>
+            <Button type="button" variant="outline" data-testid="quote-add-note" className="h-10 w-full gap-2 sm:w-auto" onClick={addNoteRow}>
+              <StickyNoteIcon className="size-4" />
+              {s('editor.addNote')}
+            </Button>
+            {hasItems ? (
+              <Button type="button" variant="outline" data-testid="quote-apply-catalogue" className="h-10 w-full gap-2 sm:w-auto" onClick={() => setCatalogueOpen(true)}>
+                <TagsIcon className="size-4" />
+                {s('catalogue.open')}
+              </Button>
+            ) : null}
           </div>
         )}
+        {structured ? <p className="text-xs text-muted-foreground">{s('editor.tabHint')}</p> : null}
       </section>
+
+      {catalogueOpen ? (
+        <CatalogueMatchDialog
+          lineItems={lineItems}
+          onClose={() => setCatalogueOpen(false)}
+          onApply={(next) => {
+            onChange(next);
+            setCatalogueOpen(false);
+          }}
+        />
+      ) : null}
     </>
   );
 }

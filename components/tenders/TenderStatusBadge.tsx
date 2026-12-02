@@ -1,0 +1,59 @@
+'use client';
+
+import { FileImageIcon, FileSpreadsheetIcon, FileTextIcon, Loader2Icon, ScanLineIcon } from 'lucide-react';
+
+import { useLocale } from '@/components/providers/locale-provider';
+import { translate } from '@/lib/i18n/messages';
+import type { TenderSourceType, TenderStatus } from '@/lib/tenders/constants';
+import { cn } from '@/lib/utils';
+
+const STATUS_STYLES: Record<TenderStatus, string> = {
+  uploaded: 'bg-slate-100 text-slate-800 dark:bg-slate-800 dark:text-slate-100',
+  queued: 'bg-slate-100 text-slate-800 dark:bg-slate-800 dark:text-slate-100',
+  extracting: 'bg-sky-100 text-sky-900 dark:bg-sky-900/60 dark:text-sky-100',
+  review: 'bg-amber-100 text-amber-900 dark:bg-amber-900/60 dark:text-amber-100',
+  validated: 'bg-emerald-100 text-emerald-900 dark:bg-emerald-900/60 dark:text-emerald-100',
+  failed: 'bg-rose-100 text-rose-900 dark:bg-rose-900/60 dark:text-rose-100',
+  archived: 'bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-200',
+};
+
+export function tenderStatusLabel(locale: 'en' | 'fr', status: TenderStatus, progress = 0): string {
+  return translate(locale, `tenders.statuses.${status}`, { percent: Math.max(0, Math.min(100, Math.round(progress))) });
+}
+
+/** M04/F1: tender status pill (text + colour, never colour alone). "Extracting x%" while the job runs. */
+export function TenderStatusBadge({ status, progress = 0, testId, className }: { status: TenderStatus; progress?: number; testId?: string; className?: string }) {
+  const { locale } = useLocale();
+  const running = status === 'uploaded' || status === 'queued' || status === 'extracting';
+  return (
+    <span
+      className={cn('inline-flex items-center gap-1 whitespace-nowrap rounded-full px-2 py-0.5 text-[11px] font-semibold', STATUS_STYLES[status], className)}
+      data-testid={testId}
+      data-status={status}
+    >
+      {running ? <Loader2Icon className="size-3 animate-spin" aria-hidden /> : null}
+      {tenderStatusLabel(locale, status, progress)}
+    </span>
+  );
+}
+
+const SOURCE_ICONS: Record<TenderSourceType, typeof FileTextIcon> = {
+  xlsx: FileSpreadsheetIcon,
+  csv: FileSpreadsheetIcon,
+  docx: FileTextIcon,
+  pdf_text: FileTextIcon,
+  pdf_scan: ScanLineIcon,
+  image: FileImageIcon,
+};
+
+/** Source type icon + text (Excel, CSV, Word, PDF, Scanned PDF, Photo). */
+export function TenderSourceLabel({ sourceType, className }: { sourceType: TenderSourceType; className?: string }) {
+  const { locale } = useLocale();
+  const Icon = SOURCE_ICONS[sourceType];
+  return (
+    <span className={cn('inline-flex items-center gap-1.5 whitespace-nowrap text-xs', className)}>
+      <Icon className="size-4 text-muted-foreground" aria-hidden />
+      {translate(locale, `tenders.sources.${sourceType}`)}
+    </span>
+  );
+}

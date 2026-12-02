@@ -1,0 +1,144 @@
+{
+  "rows": [
+    {
+      "sourceLineIndexes": [
+        0
+      ],
+      "kind": "note",
+      "number": null,
+      "description": "BORDEREAU DES PRIX UNITAIRES",
+      "unit": null,
+      "quantity": null
+    },
+    {
+      "sourceLineIndexes": [
+        1
+      ],
+      "kind": "note",
+      "number": null,
+      "description": "Lot 03 - Menuiseries intérieures",
+      "unit": null,
+      "quantity": null
+    },
+    {
+      "sourceLineIndexes": [
+        2
+      ],
+      "kind": "section",
+      "number": "3",
+      "description": "MENUISERIES INTÉRIEURES",
+      "unit": null,
+      "quantity": null
+    },
+    {
+      "sourceLineIndexes": [
+        3
+      ],
+      "kind": "item",
+      "number": "3.1",
+      "description": "Portes isoplanes 83 x 204",
+      "unit": "U",
+      "quantity": 24
+    },
+    {
+      "sourceLineIndexes": [
+        4
+      ],
+      "kind": "item",
+      "number": "3.2",
+      "description": "Portes coupe-feu EI 30",
+      "unit": "U",
+      "quantity": 6
+    },
+    {
+      "sourceLineIndexes": [
+        5
+      ],
+      "kind": "item",
+      "number": "3.3",
+      "description": "Blocs-portes de placard coulissants",
+      "unit": "U",
+      "quantity": 12
+    },
+    {
+      "sourceLineIndexes": [
+        6
+      ],
+      "kind": "item",
+      "number": "3.4",
+      "description": "Plinthes bois à peindre",
+      "unit": "ml",
+      "quantity": 412.5
+    },
+    {
+      "sourceLineIndexes": [
+        7
+      ],
+      "kind": "section",
+      "number": "4",
+      "description": "AGENCEMENTS",
+      "unit": null,
+      "quantity": null
+    },
+    {
+      "sourceLineIndexes": [
+        8
+      ],
+      "kind": "item",
+      "number": "4.1",
+      "description": "Plans de travail stratifiés",
+      "unit": "ml",
+      "quantity": 18.6
+    },
+    {
+      "sourceLineIndexes": [
+        9
+      ],
+      "kind": "item",
+      "number": "4.2",
+      "description": "Étagères mélaminées",
+      "unit": "m²",
+      "quantity": 22.4
+    },
+    {
+      "sourceLineIndexes": [
+        10
+      ],
+      "kind": "item",
+      "number": "4.3",
+      "description": "Trappes de visite gaines techniques",
+      "unit": "U",
+      "quantity": 9
+    },
+    {
+      "sourceLineIndexes": [
+        11
+      ],
+      "kind": "note",
+      "number": null,
+      "description": "Quincaillerie comprise dans les prix unitaires",
+      "unit": null,
+      "quantity": null
+    },
+    {
+      "sourceLineIndexes": [
+        12
+      ],
+      "kind": "subtotal",
+      "number": null,
+      "description": "Sous-total lot 03",
+      "unit": null,
+      "quantity": null
+    },
+    {
+      "sourceLineIndexes": [
+        13
+      ],
+      "kind": "note",
+      "number": null,
+      "description": "Fin du bordereau",
+      "unit": null,
+      "quantity": null
+    }
+  ]
+}

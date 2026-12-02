@@ -47,6 +47,8 @@ const FEATURE_LABELS: Record<AdminPresenterLocale, Record<CompanyFeatureKey, str
     customFields: 'Custom fields',
     workflows: 'Workflows',
     businessCenter: 'Business Center',
+    construction: 'Construction',
+    aiTenderImport: 'AI tender import',
   },
   fr: {
     expenses: 'Depenses',
@@ -58,6 +60,8 @@ const FEATURE_LABELS: Record<AdminPresenterLocale, Record<CompanyFeatureKey, str
     customFields: 'Champs personnalisés',
     workflows: 'Flux de validation',
     businessCenter: 'Centre d’affaires',
+    construction: 'Construction',
+    aiTenderImport: 'Import IA des appels d’offres',
   },
 };
 

@@ -1,0 +1,87 @@
+'use client';
+
+import useSWR from 'swr';
+
+import { fetchJson, type ApiError } from '@/hooks/useCustomFields';
+import { isTenderPolling, TENDER_POLL_MS } from '@/hooks/useTenders';
+import type { TenderIssueCode, TenderRowKind, TenderSourceType, TenderStatus } from '@/lib/tenders/constants';
+
+/** One line of a tender, as returned by GET /api/tenders/[id] (prices in integer cents, M04-D20). */
+export type TenderRow = {
+  rowId: string;
+  order: number;
+  originalOrder: number;
+  kind: TenderRowKind;
+  number: string | null;
+  level: number;
+  parentRowId: string | null;
+  description: string;
+  unit: string | null;
+  unitNormalized: string | null;
+  quantity: number | null;
+  unitPriceExcludingTax: number | null;
+  vatRate: number | null;
+  sourceRef: { page?: number | null; sheet?: string | null; cell?: string | null; line?: number | null; bbox?: number[] };
+  confidence: number;
+  issues: TenderIssueCode[];
+  editedByUser: boolean;
+  hidden: boolean;
+};
+
+/** GET /api/tenders/[id] (toTenderView: no storage key, no extraction snapshot). */
+export type TenderDetail = {
+  _id: string;
+  title: string;
+  clientId: string | null;
+  projectId: string | null;
+  original: { fileName: string; mimeType: string; sizeBytes: number; sha256: string; pageCount: number | null };
+  sourceType: TenderSourceType;
+  status: TenderStatus;
+  extraction: {
+    method: string[];
+    progress: number;
+    error: string | null;
+    attempts: number;
+    columnMap: Record<string, unknown> | null;
+    removedHeaders: string[];
+    ocrMeanConfidence: number | null;
+  };
+  rows: TenderRow[];
+  stats?: { rowCount?: number; itemCount?: number; sectionCount?: number; issueCount?: number } | null;
+  quoteId: string | null;
+  validatedAt: string | null;
+  createdAt: string;
+  updatedAt: string;
+};
+
+type StatusResponse = {
+  success: boolean;
+  item: { _id: string; status: TenderStatus; progress: number; error: string | null; stats: TenderDetail['stats']; updatedAt: string };
+};
+
+/**
+ * M04/F1: one tender with its lines. While it is uploaded/queued/extracting, the light status route is polled every
+ * 2 s; when the status leaves those states the full tender is reloaded once (rows appear) and polling stops.
+ */
+export function useTender(id: string | null) {
+  const detail = useSWR<{ success: boolean; tender: TenderDetail }>(id ? `/api/tenders/${id}` : null, fetchJson, { revalidateOnFocus: false });
+  const tender = detail.data?.tender ?? null;
+  const polling = isTenderPolling(tender?.status);
+  const status = useSWR<StatusResponse>(id && polling ? `/api/tenders/${id}/status` : null, fetchJson, {
+    refreshInterval: TENDER_POLL_MS,
+    revalidateOnFocus: false,
+    onSuccess: (payload) => {
+      if (!isTenderPolling(payload.item.status)) void detail.mutate();
+    },
+  });
+  const live = polling && status.data?.item ? status.data.item : null;
+  return {
+    tender,
+    /** Status/progress of the running extraction (fresher than `tender` while polling). */
+    liveStatus: live?.status ?? tender?.status ?? null,
+    progress: live?.progress ?? tender?.extraction.progress ?? 0,
+    isLoading: detail.isLoading,
+    error: detail.error as ApiError | undefined,
+    mutate: detail.mutate,
+  };
+}

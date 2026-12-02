@@ -13,7 +13,7 @@ const baseURL = TEST_BASE_URL;
  *  1. starts a dedicated in-memory MongoDB replica set,
  *  2. writes MONGO_URI + the test env to .env.test.local,
  *  3. runs the deterministic seed (scripts/seed-test.ts),
- *  4. starts `next dev -p 3100` (PW_DEV=1) or `next build && next start -p 3100`.
+ *  4. starts `next dev -p $TEST_PORT` (PW_DEV=1) or `next build && next start -p $TEST_PORT` (TEST_PORT, default 3100).
  * Playwright starts webServer BEFORE globalSetup, so the database must be created by the
  * server wrapper. globalSetup then only logs each seeded role in and saves storageState.
  */

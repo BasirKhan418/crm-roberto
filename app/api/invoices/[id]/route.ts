@@ -9,6 +9,7 @@ import Quote from '@/db/models/Quote';
 import { authorizeCompanyRoute } from '@/lib/company-route-access';
 import { companyScopeFilter, scopedFilter } from '@/lib/tenant';
 import { computeQuoteLine, computeQuoteTotalsFromComputedLines } from '@/lib/quote-calculations';
+import { lineStructureOf } from '@/db/repository/quote';
 import { isInvoiceDueOnOrBeforeToday } from '@/lib/invoices/overdue';
 import { buildValidationError } from '@/utils/api/validation';
 import { updateInvoiceSchema } from '@/validators/invoice.schema';
@@ -166,6 +167,7 @@ export async function PATCH(request: NextRequest, { params }: RouteParams) {
         }
 
         const computed = computeQuoteLine({
+          kind: item.kind,
           quantity: item.quantity,
           unitPriceExcludingTax: item.unitPriceExcludingTax,
           baseUnitPriceExcludingTax: item.baseUnitPriceExcludingTax,
@@ -188,6 +190,8 @@ export async function PATCH(request: NextRequest, { params }: RouteParams) {
           totalExcludingTax: computed.totalExcludingTax,
           vatAmount: computed.vatAmount,
           totalIncludingTax: computed.totalIncludingTax,
+          // M04/B1: keep the line structure of invoices converted from structured quotes.
+          ...lineStructureOf(item),
         };
       });
 

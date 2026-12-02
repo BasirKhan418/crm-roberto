@@ -1,0 +1,9 @@
+{
+  "note": "Text of the legacy documents rendered with the templates of git 730e18a (before M04/B1). Never regenerate.",
+  "quote": [
+    "NO LOGO\nD E V I S\nDEV-2026-042\nDATE\n01/12/2026\nSTATUT\nENVOYÉ\nÉMETTEUR\n-\n-\n-\n-\n-\n-\nCLIENT\nClient SA\n-\nc@example.test\nLIGNES DU DEVIS\nDescription\nQté\nPrix unit. HT\nRemise\nTVA %\nTotal HT net\nCarrelage\n2\n100,00 €\n-\n17%\n200,00 €\nPose avec remise\n3\n50,00 €\n10.00% (- 15,00 €)\n17%\n135,00 €\nNote libre\nPlinthes\n1000\n1,50 €\n-\n8%\n1 500,00 €\nTotal HT\n1 850,00 €\nRemise\n- 15,00 €\nTotal HT (net)\n1 835,00 €\nTVA\n176,95 €\nTotal TTC\n2 011,95 €\nBON POUR ACCORD\nNom du client :\nDate :\nSignature\nEn signant ce devis, le client reconnaît accepter les conditions générales de vente (CGV) en vigueur.\nDevis valable 30 jours.\nTVA:\n- -\nMatricule:\n- -\nRCS:\n- -\nAutorisation d'établissement:\n-"
+  ],
+  "invoice": [
+    "AUCUN LOGO\nFA C T U R E\nFAC-2026-042\nDATE\n01/12/2026\nÉCHÉANCE\n31 décembre 2026\nÉMETTEUR\n-\n-\n-\n-\n-\n-\nCLIENT\nClient SA\n-\nPRESTATIONS / PRODUITS\nDescription\nQté\nUnitaire HT\nRemise\nTVA %\nTotal HT\nCarrelage\n2\n100,00 €\n-\n17%\n200,00 €\nPose avec remise\n3\n50,00 €\n10.00% (- 15,00 €)\n17%\n135,00 €\nNote libre\nPlinthes\n1000\n1,50 €\n-\n8%\n1 500,00 €\nRÉSUMÉ DES PAIEMENTS\nStatut de paiement\nImpayée\nMontant total facture\n2 011,95 €\nTotal payé\n0,00 €\nReste à payer\n2 011,95 €\nTotal HT\n1 850,00 €\nRemise\n- 15,00 €\nTotal HT (net)\n1 835,00 €\nTVA\n176,95 €\nTotal TTC\n2 011,95 €\nTVA:\n- -\nMatricule:\n- -\nRCS:\n- -\nAutorisation d'établissement:\n-"
+  ]
+}

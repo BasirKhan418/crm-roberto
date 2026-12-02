@@ -69,6 +69,39 @@ export function isBrowserNoise(text: string): boolean {
   return IGNORED_CONSOLE.some((pattern) => pattern.test(text));
 }
 
+/**
+ * The failOnErrors rule for a page the fixture does not own (a second browser context opened inside a test): starts
+ * in EN like the fixture and collects console errors / page errors / responses >= 500. Call `assertClean()` before
+ * closing the context.
+ */
+export async function watchPageErrors(page: Page): Promise<{ assertClean: () => void }> {
+  const consoleErrors: string[] = [];
+  const serverErrors: string[] = [];
+  page.on("console", (message) => {
+    if (message.type() === "error" && !isBrowserNoise(message.text())) consoleErrors.push(message.text());
+  });
+  page.on("pageerror", (error) => {
+    const text = `pageerror: ${error.message}`;
+    if (!isBrowserNoise(text)) consoleErrors.push(text);
+  });
+  page.on("response", (response) => {
+    if (response.status() >= 500) serverErrors.push(`${response.status()} ${response.request().method()} ${response.url()}`);
+  });
+  await page.addInitScript(() => {
+    try {
+      if (!window.localStorage.getItem("crm-locale")) window.localStorage.setItem("crm-locale", "en");
+    } catch {
+      /* storage unavailable */
+    }
+  });
+  return {
+    assertClean: () => {
+      expect(serverErrors, "second page: network responses >= 500").toEqual([]);
+      expect(consoleErrors, "second page: browser console errors").toEqual([]);
+    },
+  };
+}
+
 type Fixtures = { failOnErrors: void };
 
 export const test = base.extend<Fixtures>({

@@ -171,7 +171,10 @@ test.describe("profitability and cost settings (administrator)", () => {
 
   test("catalogue shows the margin column and the form previews the margin of a cost price", async ({ page }, testInfo) => {
     await page.goto("/catalogue");
-    await page.getByPlaceholder("Search by name, type or description...").fill("Alpha Item 1");
+    // M04-D19: the seeded name is "<company name> Item 1"; wait for the filtered list, not the first page.
+    const searched = page.waitForResponse((response) => response.url().includes("/api/catalogue?") && response.url().includes("search=Alpha+B%C3%A2timent+Item+1"));
+    await page.getByPlaceholder("Search by name, type or description...").fill("Alpha Bâtiment Item 1");
+    expect((await (await searched).json()).pagination.total).toBeGreaterThan(0);
     if (isMobileProject(testInfo.project.name)) {
       await expect(page.getByText("40.0%").first()).toBeVisible();
     } else {

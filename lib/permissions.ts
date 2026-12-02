@@ -55,7 +55,11 @@ export type PermissionModuleKey =
   | "tasks"
   | "calendar"
   | "documents"
-  | "projectFinancials";
+  | "projectFinancials"
+  | "tenders"
+  | "planning"
+  | "absences"
+  | "checklists";
 
 export type ModulePermissionSet = {
   canView: boolean;
@@ -254,6 +258,16 @@ export function getDefaultModulePermissions(
     return normalizeModulePermissionSet(businessCenterDefaults(normalizedRole, moduleKey));
   }
 
+  // M04 tenders (00-GROUND-RULES §4.1): administrator / manager full, secretary and read_only view, others nothing.
+  if (moduleKey === "tenders") {
+    return normalizeModulePermissionSet(tenderDefaults(normalizedRole));
+  }
+
+  // M05 planning / absences / checklists (00-GROUND-RULES §4.1).
+  if (moduleKey === "planning" || moduleKey === "absences" || moduleKey === "checklists") {
+    return normalizeModulePermissionSet(m05Defaults(normalizedRole, moduleKey));
+  }
+
   if (moduleKey === "settings" || moduleKey === "auditTrail") {
     return normalizeModulePermissionSet({
       canView: canAdministerCompany,
@@ -306,6 +320,61 @@ function businessCenterDefaults(
   return {
     canView: level !== "none",
     canCreate: edit,
+    canEdit: edit,
+    canDelete: full,
+    canExport: full,
+    canManage: full,
+  };
+}
+
+/** M04 tenders: administrator / manager / standard / secretary / technician / read_only / accountant = full / full / – / view / – / view / –. */
+const TENDER_LEVELS: Record<AppRole, BusinessCenterLevel> = {
+  super_admin: "full",
+  administrator: "full",
+  manager: "full",
+  standard_user: "none",
+  secretary: "view",
+  technician: "none",
+  read_only: "view",
+  external_accountant: "none",
+};
+
+function tenderDefaults(role: AppRole): ModulePermissionSet {
+  const level = TENDER_LEVELS[role];
+  const full = level === "full";
+  return {
+    canView: level !== "none",
+    canCreate: full,
+    canEdit: full,
+    canDelete: full,
+    canExport: full,
+    canManage: full,
+  };
+}
+
+/**
+ * M05 defaults, administrator / manager / standard / secretary / technician / read_only / accountant:
+ *   planning    full   / full   / view   / view   / view   / view / –
+ *   absences    manage / manage / create / create / create / view / –   (create = own requests only)
+ *   checklists  full   / full   / edit   / view   / edit   / view / –
+ * "manage" on absences = every action (review, act on behalf, see the team). "create" = request and follow one's
+ * own absences: normalizeModulePermissionSet then also sets canView, so the team scope is decided by
+ * canSeeTeamAbsences() (lib/absences/rules.ts), not by canView alone (M05-D2).
+ */
+type M05Level = "full" | "edit" | "view" | "create" | "none";
+const M05_LEVELS: Record<"planning" | "absences" | "checklists", Record<AppRole, M05Level>> = {
+  planning: { super_admin: "full", administrator: "full", manager: "full", standard_user: "view", secretary: "view", technician: "view", read_only: "view", external_accountant: "none" },
+  absences: { super_admin: "full", administrator: "full", manager: "full", standard_user: "create", secretary: "create", technician: "create", read_only: "view", external_accountant: "none" },
+  checklists: { super_admin: "full", administrator: "full", manager: "full", standard_user: "edit", secretary: "view", technician: "edit", read_only: "view", external_accountant: "none" },
+};
+
+function m05Defaults(role: AppRole, moduleKey: keyof typeof M05_LEVELS): ModulePermissionSet {
+  const level = M05_LEVELS[moduleKey][role];
+  const full = level === "full";
+  const edit = full || level === "edit";
+  return {
+    canView: level !== "none",
+    canCreate: edit || level === "create",
     canEdit: edit,
     canDelete: full,
     canExport: full,

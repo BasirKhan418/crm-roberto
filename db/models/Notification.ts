@@ -17,6 +17,15 @@ export const NOTIFICATION_TYPES = [
   'task_overdue',
   'calendar_reminder',
   'project_assigned',
+  // M05 planning / absences / checklists (append only)
+  'assignment_created',
+  'assignment_reminder',
+  'absence_requested',
+  'absence_reviewed',
+  'checklist_reminder',
+  'checklist_completed',
+  // M05-D11: managers are told when an approved absence overlaps site assignments.
+  'absence_conflict',
 ] as const;
 
 const NotificationSchema = new mongoose.Schema(
@@ -63,6 +72,19 @@ const NotificationSchema = new mongoose.Schema(
     isRead: {
       type: Boolean,
       default: false,
+    },
+    // M05 §4.5 (additive, optional): generic target of the notification (e.g. "/field", "/team/absences").
+    link: {
+      type: String,
+      default: null,
+    },
+    entityType: {
+      type: String,
+      default: null,
+    },
+    entityId: {
+      type: mongoose.Schema.Types.ObjectId,
+      default: null,
     },
   },
   {

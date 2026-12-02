@@ -1,0 +1,223 @@
+/**
+ * M04/B4: deterministic guard of the AI structuring step. ALWAYS runs after the AI; the thresholds are not to be
+ * relaxed to pass tests (M04 §9). Pure.
+ *
+ *  (a) a chunk whose rows reference line indexes that are not ascending inside a row, or that go backwards from
+ *      one row to the next, is rejected as a whole (its lines use the deterministic rows);
+ *  (b) a row's description must match the text of the lines it references, minus its number / unit / quantity /
+ *      price tokens: token-set similarity ≥ 0.97 AND every word of the description present in those lines —
+ *      otherwise the row falls back to the deterministic row(s), flagged "text_mismatch";
+ *  (c) the number must appear verbatim in the referenced lines;  (d) the quantity (and the unit) must appear there;
+ *  every source line is covered by exactly one row (rows overlapping an accepted row are dropped, overlap chunks are
+ *  deduplicated); a line covered by nothing becomes a "note" flagged "unassigned".
+ * Confidence of an AI row = min(OCR confidence of its lines, its token agreement).
+ */
+import { assignLevelsAndIssues, type DraftRow } from "@/lib/tenders/classify";
+import type { TenderIssueCode, TenderRowKind } from "@/lib/tenders/constants";
+import { normalizeSpaces, type RawLine } from "@/lib/tenders/extract/types";
+import { parseQuantity } from "@/lib/tenders/parse-number";
+
+export const MIN_TOKEN_SIMILARITY = 0.97;
+
+export type AiRow = {
+  sourceLineIndexes: number[];
+  kind: TenderRowKind;
+  number: string | null;
+  description: string;
+  unit: string | null;
+  quantity: number | null;
+};
+
+export type AiChunk = { start: number; end: number; rows: AiRow[] };
+
+export type ValidationReport = { acceptedRows: number; rejectedChunks: number; mismatchedRows: number; unassignedLines: number };
+
+/** Lower-case word tokens (letters and digits, accents kept). */
+export function tokens(text: string): string[] {
+  return (text.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? []).filter(Boolean);
+}
+
+function isNumeric(token: string): boolean {
+  return /^\d+$/.test(token);
+}
+
+/** Every quantity a source text could contain (single tokens and "1 234,50" groups), parsed. */
+export function quantitiesIn(text: string): number[] {
+  const parts = normalizeSpaces(text).split(" ");
+  const values: number[] = [];
+  for (let index = 0; index < parts.length; index += 1) {
+    const single = parseQuantity(parts[index]);
+    if (single !== null) values.push(single);
+    let joined = parts[index];
+    for (let next = index + 1; next < parts.length && /^\d{1,3}$/.test(parts[index]) && /^\d{3}([.,]\d+)?$/.test(parts[next]); next += 1) {
+      joined = `${joined} ${parts[next]}`;
+      const grouped = parseQuantity(joined);
+      if (grouped !== null) values.push(grouped);
+    }
+  }
+  return values;
+}
+
+/** Token agreement of a description with its source text (b). */
+export function descriptionAgreement(row: Pick<AiRow, "description" | "number" | "unit">, sourceText: string): { similarity: number; allWordsInSource: boolean } {
+  const descriptionTokens = new Set(tokens(row.description));
+  const sourceTokenList = tokens(sourceText);
+  const removable = new Set([...tokens(row.number ?? ""), ...tokens(row.unit ?? "")]);
+  const source = new Set(sourceTokenList.filter((token) => !removable.has(token) || descriptionTokens.has(token)).filter((token) => !isNumeric(token) || descriptionTokens.has(token)));
+  const allWordsInSource = [...descriptionTokens].every((token) => sourceTokenList.includes(token));
+  let intersection = 0;
+  for (const token of descriptionTokens) if (source.has(token)) intersection += 1;
+  const union = new Set([...descriptionTokens, ...source]).size;
+  return { similarity: union === 0 ? 1 : intersection / union, allWordsInSource };
+}
+
+function sourceTextOf(lines: readonly RawLine[], indexes: readonly number[]): string {
+  return normalizeSpaces(indexes.map((index) => lines[index]?.text ?? "").join(" "));
+}
+
+function chunkIsOrdered(rows: readonly AiRow[], lineCount: number): boolean {
+  let last = -1;
+  for (const row of rows) {
+    const indexes = row.sourceLineIndexes;
+    if (indexes.length === 0) return false;
+    for (let index = 0; index < indexes.length; index += 1) {
+      const value = indexes[index];
+      if (!Number.isInteger(value) || value < 0 || value >= lineCount) return false;
+      if (index > 0 && value <= indexes[index - 1]) return false;
+    }
+    if (indexes[0] < last) return false;
+    last = indexes[indexes.length - 1];
+  }
+  return true;
+}
+
+type RowCheck = { ok: true; agreement: number } | { ok: false };
+
+export function checkAiRow(row: AiRow, lines: readonly RawLine[]): RowCheck {
+  const source = sourceTextOf(lines, row.sourceLineIndexes);
+  if (!normalizeSpaces(row.description)) return { ok: false };
+  const { similarity, allWordsInSource } = descriptionAgreement(row, source);
+  if (similarity < MIN_TOKEN_SIMILARITY || !allWordsInSource) return { ok: false };
+  if (row.number && !source.includes(row.number.trim())) return { ok: false };
+  if (row.unit && !source.includes(row.unit.trim())) return { ok: false };
+  if (row.quantity !== null && row.quantity !== undefined) {
+    if (!Number.isFinite(row.quantity) || row.quantity < 0) return { ok: false };
+    if (!quantitiesIn(source).some((value) => Math.abs(value - row.quantity!) < 1e-9)) return { ok: false };
+  }
+  return { ok: true, agreement: similarity };
+}
+
+function aiDraft(row: AiRow, lines: readonly RawLine[], agreement: number): DraftRow {
+  const first = lines[row.sourceLineIndexes[0]];
+  const ocr = row.sourceLineIndexes.map((index) => lines[index]?.ocrConfidence).filter((value): value is number => typeof value === "number");
+  const confidence = Math.min(agreement, ...(ocr.length ? ocr : [1]));
+  const kind: TenderRowKind = row.kind === "item" || row.kind === "section" || row.kind === "note" || row.kind === "subtotal" ? row.kind : "note";
+  return {
+    kind,
+    number: row.number ? row.number.trim() : null,
+    level: 0,
+    description: normalizeSpaces(row.description),
+    unit: row.unit ? row.unit.trim() : null,
+    unitNormalized: null,
+    quantity: kind === "item" ? row.quantity : null,
+    sourceRef: first?.sourceRef ?? {},
+    confidence,
+    issues: [],
+    sourceLineIndexes: [...row.sourceLineIndexes],
+    wrapX: null,
+    page: first?.sourceRef.page ?? null,
+    lastLine: null,
+    physical: Boolean(first?.physical),
+    quantityText: null,
+    ambiguousQuantity: false,
+  };
+}
+
+function unassignedDraft(line: RawLine, index: number): DraftRow {
+  return {
+    kind: "note",
+    number: null,
+    level: 0,
+    description: normalizeSpaces(line.text),
+    unit: null,
+    unitNormalized: null,
+    quantity: null,
+    sourceRef: line.sourceRef,
+    confidence: typeof line.ocrConfidence === "number" ? line.ocrConfidence : 1,
+    issues: [],
+    sourceLineIndexes: [index],
+    wrapX: null,
+    page: line.sourceRef.page ?? null,
+    lastLine: null,
+    physical: Boolean(line.physical),
+    quantityText: null,
+    ambiguousQuantity: false,
+  };
+}
+
+/**
+ * Merges the AI chunks with the deterministic rows: accepted AI rows where they pass every check, deterministic
+ * rows elsewhere (flagged text_mismatch when they replace a refused AI row), "unassigned" notes for lines covered
+ * by nothing. Output in source order with levels and issues recomputed.
+ */
+export function mergeAiRows(params: { lines: readonly RawLine[]; deterministic: readonly DraftRow[]; chunks: readonly AiChunk[] }): { rows: DraftRow[]; report: ValidationReport } {
+  const { lines, deterministic, chunks } = params;
+  const report: ValidationReport = { acceptedRows: 0, rejectedChunks: 0, mismatchedRows: 0, unassignedLines: 0 };
+  const covered = new Map<number, DraftRow>();
+  const mismatchedLines = new Set<number>();
+  const seenKeys = new Set<string>();
+
+  for (const chunk of chunks) {
+    if (!chunkIsOrdered(chunk.rows, lines.length)) {
+      report.rejectedChunks += 1;
+      continue;
+    }
+    for (const row of chunk.rows) {
+      const key = row.sourceLineIndexes.join(",");
+      if (seenKeys.has(key)) continue;
+      seenKeys.add(key);
+      if (row.sourceLineIndexes.some((index) => covered.has(index))) continue;
+      const check = checkAiRow(row, lines);
+      if (!check.ok) {
+        report.mismatchedRows += 1;
+        for (const index of row.sourceLineIndexes) mismatchedLines.add(index);
+        continue;
+      }
+      const draft = aiDraft(row, lines, check.agreement);
+      for (const index of row.sourceLineIndexes) covered.set(index, draft);
+      report.acceptedRows += 1;
+    }
+  }
+
+  const output: Array<{ first: number; row: DraftRow; extraIssues: TenderIssueCode[] }> = [];
+  const emitted = new Set<DraftRow>();
+  const usedLines = new Set<number>();
+  for (const [index, row] of covered) {
+    if (emitted.has(row)) continue;
+    emitted.add(row);
+    output.push({ first: Math.min(...row.sourceLineIndexes), row, extraIssues: [] });
+    void index;
+  }
+  for (const index of covered.keys()) usedLines.add(index);
+
+  for (const draft of deterministic) {
+    if (draft.sourceLineIndexes.some((index) => covered.has(index))) continue;
+    const flagged = draft.sourceLineIndexes.some((index) => mismatchedLines.has(index));
+    output.push({ first: draft.sourceLineIndexes[0], row: { ...draft, sourceLineIndexes: [...draft.sourceLineIndexes], issues: [...draft.issues] }, extraIssues: flagged ? ["text_mismatch"] : [] });
+    for (const index of draft.sourceLineIndexes) usedLines.add(index);
+  }
+
+  lines.forEach((line, index) => {
+    if (usedLines.has(index) || !normalizeSpaces(line.text)) return;
+    report.unassignedLines += 1;
+    output.push({ first: index, row: unassignedDraft(line, index), extraIssues: ["unassigned"] });
+  });
+
+  output.sort((a, b) => a.first - b.first);
+  const rows = output.map((entry) => entry.row);
+  assignLevelsAndIssues(rows);
+  output.forEach((entry) => {
+    for (const issue of entry.extraIssues) if (!entry.row.issues.includes(issue)) entry.row.issues.push(issue);
+  });
+  return { rows, report };
+}

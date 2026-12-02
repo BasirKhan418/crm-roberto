@@ -4,7 +4,7 @@
  */
 import { z } from "zod";
 
-import { DOCUMENT_CATEGORIES } from "@/lib/documents/constants";
+import { DOCUMENT_CATEGORIES, USER_DOCUMENT_CATEGORIES } from "@/lib/documents/constants";
 
 const objectId = z.string().trim().regex(/^[0-9a-fA-F]{24}$/, "documents.validation.invalidId");
 const emptyToNull = (value: unknown) => (typeof value === "string" && value.trim() === "" ? null : value);
@@ -16,6 +16,8 @@ const storageKey = z.string({ message: "documents.validation.storageKeyRequired"
 const note = z.preprocess(emptyToNull, z.string().trim().max(500, "documents.validation.noteTooLong").nullable().optional());
 const name = z.string({ message: "documents.validation.nameRequired" }).trim().min(1, "documents.validation.nameRequired").max(200, "documents.validation.nameTooLong");
 const category = z.enum(DOCUMENT_CATEGORIES, { message: "documents.validation.invalidCategory" });
+/** M04-D22: uploads and edits cannot claim a server-only category ("tender_original"); the list may filter by it. */
+const userCategory = z.enum(USER_DOCUMENT_CATEGORIES, { message: "documents.validation.invalidCategory" });
 const tags = z.array(z.string().trim().min(1).max(40, "documents.validation.tagTooLong")).max(20, "documents.validation.tooManyTags");
 
 /** POST /api/documents/upload-url: declared file + the records it will be linked to (checked before signing). */
@@ -35,7 +37,7 @@ export const createDocumentSchema = z
   .object({
     storageKey,
     name,
-    category: category.optional(),
+    category: userCategory.optional(),
     projectId: optionalRef,
     clientId: optionalRef,
     supplierId: optionalRef,
@@ -53,7 +55,7 @@ export const addDocumentVersionSchema = z
 
 /** PATCH /api/documents/[id]: rename, category, links, tags. */
 export const updateDocumentSchema = z
-  .object({ name: name.optional(), category: category.optional(), projectId: optionalRef, clientId: optionalRef, supplierId: optionalRef, tags: tags.optional() })
+  .object({ name: name.optional(), category: userCategory.optional(), projectId: optionalRef, clientId: optionalRef, supplierId: optionalRef, tags: tags.optional() })
   .strip();
 
 export const documentListQuerySchema = z

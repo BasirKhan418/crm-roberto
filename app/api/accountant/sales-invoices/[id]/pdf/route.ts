@@ -70,6 +70,11 @@ export async function GET(request: NextRequest, { params }: RouteParams) {
         item.lineType === "item"
           ? item.lineType
           : null,
+      // M04/B1: structure of invoices converted from structured quotes.
+      kind: (item as { kind?: string | null }).kind ?? "item",
+      number: (item as { number?: string | null }).number ?? null,
+      level: (item as { level?: number | null }).level ?? 0,
+      unit: (item as { unit?: string | null }).unit ?? null,
     }));
     const normalizedStatus =
       invoice.status === "unpaid" ||

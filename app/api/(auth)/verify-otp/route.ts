@@ -1,3 +1,4 @@
+import { shouldUseSecureCookies } from "@/lib/auth-cookie";
 import { NextResponse,NextRequest } from "next/server";
 import { verifyOtp } from "@/utils/otp/verifyotp";
 import { markEmailAsVerified } from "@/db/repository/auth";
@@ -31,7 +32,7 @@ export async function POST(request: NextRequest) {
                 const cookieStore = await cookies();
                 cookieStore.set("token", token, {
                     httpOnly: true,
-                    secure: process.env.NODE_ENV === "production",
+                    secure: await shouldUseSecureCookies(),
                     sameSite: "strict",
                     maxAge: 7 * 24 * 60 * 60,
                     path: "/",

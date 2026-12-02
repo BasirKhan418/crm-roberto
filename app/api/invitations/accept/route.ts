@@ -1,3 +1,4 @@
+import { shouldUseSecureCookies } from "@/lib/auth-cookie";
 import { NextRequest, NextResponse } from "next/server";
 import { cookies } from "next/headers";
 import argon2 from "argon2";
@@ -48,7 +49,7 @@ export async function POST(request: NextRequest) {
       cookieStore.delete("token");
       cookieStore.set("accountant-token", token, {
         httpOnly: true,
-        secure: process.env.NODE_ENV === "production",
+        secure: await shouldUseSecureCookies(),
         sameSite: "strict",
         maxAge: 7 * 24 * 60 * 60,
         path: "/",
@@ -57,7 +58,7 @@ export async function POST(request: NextRequest) {
       const token = signAuthToken(result.user);
       cookieStore.set("token", token, {
         httpOnly: true,
-        secure: process.env.NODE_ENV === "production",
+        secure: await shouldUseSecureCookies(),
         sameSite: "strict",
         maxAge: 7 * 24 * 60 * 60,
         path: "/",

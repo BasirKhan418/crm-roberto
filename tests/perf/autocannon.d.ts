@@ -11,6 +11,8 @@ declare module "autocannon" {
     body?: string;
     /** Request sequence each connection loops over (M02/T6 cycle budgets). */
     requests?: Array<{ method?: string; path?: string; headers?: Record<string, string>; body?: string }>;
+    /** Total number of requests, then stop (overrides duration; M04/T7 upload budgets). */
+    amount?: number;
   };
 
   type Result = {

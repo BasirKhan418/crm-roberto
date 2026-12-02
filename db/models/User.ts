@@ -116,6 +116,21 @@ const UserSchema = new mongoose.Schema({
       default: null,
       min: 0,
     },
+    // M05 §4.5: E.164 phone (optional SMS reminders, supervisor call button), job title (planning) and the
+    // channels the user accepts for construction reminders.
+    phone: {
+      type: String,
+      default: null,
+    },
+    jobTitle: {
+      type: String,
+      default: null,
+    },
+    notificationPrefs: {
+      push: { type: Boolean, default: true },
+      email: { type: Boolean, default: true },
+      sms: { type: Boolean, default: false },
+    },
 }, { timestamps: true })
 UserSchema.index({ companyId: 1, role: 1 });
 UserSchema.index(

@@ -27,7 +27,16 @@ export type AuditAction =
   | "shared"
   | "revoked"
   | "accessed"
-  | "emailed";
+  | "emailed"
+  | "validated"
+  | "rows_edited"
+  | "extraction_retried"
+  | "approved"
+  | "rejected"
+  | "cancelled"
+  | "item_confirmed"
+  | "item_unconfirmed"
+  | "completed";
 
 export type AuditEntity =
   | "expense"
@@ -48,7 +57,14 @@ export type AuditEntity =
   | "document"
   | "decision"
   | "shareLink"
-  | "timeEntry";
+  | "timeEntry"
+  | "tender"
+  | "workItem"
+  | "assignment"
+  | "absence"
+  | "checklist"
+  | "checklistTemplate"
+  | "reminderRule";
 
 type AuditSource = "ui" | "api" | "system";
 

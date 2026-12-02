@@ -1,0 +1,45 @@
+/**
+ * M04/B3: PDF with a text layer. pdfjs getTextContent per page (page order), items placed top-left, grouped into
+ * lines and columns by lib/tenders/extract/layout.ts; repeated page headers/footers removed. sourceRef {page, bbox}
+ * in PDF points. Server only.
+ */
+import { layoutPages, type PageItems } from "@/lib/tenders/extract/layout";
+import type { EngineResult } from "@/lib/tenders/extract/types";
+import { loadPdfDocument } from "@/lib/tenders/pdfjs";
+
+export async function readPdfTextItems(bytes: Uint8Array, onPage?: (page: number, total: number) => Promise<void> | void): Promise<PageItems[]> {
+  const document = await loadPdfDocument(bytes);
+  try {
+    const pages: PageItems[] = [];
+    for (let pageNumber = 1; pageNumber <= document.numPages; pageNumber += 1) {
+      const page = await document.getPage(pageNumber);
+      const viewport = page.getViewport({ scale: 1 });
+      const content = await page.getTextContent();
+      const items = [];
+      for (const item of content.items) {
+        if (!("str" in item) || !item.str) continue;
+        const [, , c, d, e, f] = item.transform as number[];
+        const height = item.height || Math.hypot(c, d) || 10;
+        items.push({ text: item.str, x: e, y: viewport.height - f - height, width: item.width, height });
+      }
+      pages.push({ page: pageNumber, items });
+      page.cleanup();
+      await onPage?.(pageNumber, document.numPages);
+    }
+    return pages;
+  } finally {
+    await document.destroy();
+  }
+}
+
+export async function extractPdfText(bytes: Uint8Array, onPage?: (page: number, total: number) => Promise<void> | void): Promise<EngineResult> {
+  const layout = layoutPages(await readPdfTextItems(bytes, onPage));
+  return {
+    lines: layout.lines,
+    columnMap: layout.columns ? { columns: layout.columns } : null,
+    removedHeaders: layout.removedHeaders,
+    headerDetected: layout.headerDetected,
+    ocrMeanConfidence: null,
+    method: ["native_pdf"],
+  };
+}

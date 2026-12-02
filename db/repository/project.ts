@@ -21,6 +21,7 @@ import { getCompanySettings } from "@/db/repository/company-settings";
 import { nextSequence } from "@/db/repository/counter";
 import { applyInitialWorkflowStep } from "@/db/repository/workflow";
 import { emitActivityChanged } from "@/lib/activity-events";
+import { invalidatePlanningCache } from "@/lib/planning/cache";
 import type { CustomFieldValues } from "@/lib/custom-fields/constants";
 import { escapeRegex } from "@/lib/custom-fields/values";
 import { createI18nKey, translate } from "@/lib/i18n/messages";
@@ -57,6 +58,9 @@ export type ProjectRow = {
   supervisorId?: mongoose.Types.ObjectId | null;
   teamUserIds?: mongoose.Types.ObjectId[];
   budget?: { amountExclTax?: number | null; hours?: number | null } | null;
+  /** M04/B6: the accepted quote the project was created from, and its tender (both optional). */
+  sourceQuoteId?: mongoose.Types.ObjectId | null;
+  tenderDocumentId?: mongoose.Types.ObjectId | null;
   tags?: string[];
   customFields?: CustomFieldValues;
   color?: string | null;
@@ -239,6 +243,14 @@ async function notifyAssigned(params: { companyId: mongoose.Types.ObjectId; proj
 
 // ── CRUD ─────────────────────────────────────────────────────────────────────
 
+/** Server-set fields of a project created from an accepted quote (M04/B6); never from the request body. */
+export type ProjectCreationExtras = {
+  status?: ProjectStatusValue;
+  sourceQuoteId?: mongoose.Types.ObjectId | null;
+  tenderDocumentId?: mongoose.Types.ObjectId | null;
+  materialsPlan?: Array<{ description: string; unit: string; quantity: number; note: string }>;
+};
+
 export async function createProject(params: {
   companyId: IdLike;
   scope: TenantScope;
@@ -246,6 +258,13 @@ export async function createProject(params: {
   input: CreateProjectInput;
   customFields: CustomFieldValues;
   ipAddress?: string | null;
+  /**
+   * M04/B6 (additive): inside a transaction. One insert attempt (a duplicate key aborts the transaction and is
+   * rethrown); the audit entry, notifications and activity event are left to the caller AFTER the commit
+   * (announceCreatedProject), since they are not transactional.
+   */
+  session?: mongoose.ClientSession | null;
+  extras?: ProjectCreationExtras;
 }): Promise<ProjectResult<ProjectView>> {
   await ConnectDb();
   const companyId = oid(params.companyId);
@@ -260,12 +279,13 @@ export async function createProject(params: {
   });
   if (refError) return refError;
 
+  const extras = params.extras ?? {};
   const base = {
     companyId,
     name: input.name,
     description: input.description ?? null,
     clientId: oid(input.clientId),
-    status: "draft" as const,
+    status: extras.status ?? ("draft" as const),
     siteAddress: { country: "LU", ...(input.siteAddress ?? {}) },
     startDate: input.startDate ?? null,
     endDate: input.endDate ?? null,
@@ -277,10 +297,20 @@ export async function createProject(params: {
     customFields: params.customFields,
     createdBy: oid(params.userId),
     updatedBy: oid(params.userId),
+    ...(extras.sourceQuoteId ? { sourceQuoteId: extras.sourceQuoteId } : {}),
+    ...(extras.tenderDocumentId ? { tenderDocumentId: extras.tenderDocumentId } : {}),
+    ...(extras.materialsPlan ? { materialsPlan: extras.materialsPlan } : {}),
   };
   const payload = await applyInitialWorkflowStep({ companyId, entity: "project", userId: params.userId, payload: base });
 
   let created: ProjectRow | null = null;
+  if (params.session) {
+    const number = await allocateProjectNumber(companyId, new Date());
+    const [doc] = await Project.create([{ ...payload, number }], { session: params.session });
+    created = doc.toObject() as ProjectRow;
+    const [view] = await enrich(companyId, params.scope, [created]);
+    return { success: true, data: view };
+  }
   for (let attempt = 0; attempt < 5 && !created; attempt += 1) {
     const number = await allocateProjectNumber(companyId, new Date());
     try {
@@ -292,20 +322,34 @@ export async function createProject(params: {
   }
   if (!created) return fail(409, "projects.numberConflict");
 
+  await announceCreatedProject({ companyId, project: created, userId: params.userId, ipAddress: params.ipAddress });
+  const [view] = await enrich(companyId, params.scope, [created]);
+  return { success: true, data: view };
+}
+
+/** Audit entry, assignment notifications and activity event of a new project (after its commit). */
+export async function announceCreatedProject(params: {
+  companyId: IdLike;
+  project: Pick<ProjectRow, "_id" | "number" | "name" | "clientId" | "supervisorId" | "teamUserIds">;
+  userId: string;
+  ipAddress?: string | null;
+  extraAudit?: Record<string, unknown>;
+}): Promise<void> {
+  const companyId = oid(params.companyId);
+  const project = params.project;
   await recordAuditLog({
     entityType: "project",
-    entityId: String(created._id),
+    entityId: String(project._id),
     companyId: String(companyId),
     action: "created",
     performedBy: params.userId,
-    newValue: { number: created.number, name: created.name, clientId: String(created.clientId) },
+    newValue: { number: project.number, name: project.name, clientId: String(project.clientId), ...(params.extraAudit ?? {}) },
     ipAddress: params.ipAddress,
   });
-  await notifyAssigned({ companyId, project: created, userIds: [...(input.supervisorId ? [input.supervisorId] : []), ...team], actorId: params.userId });
+  const members = [...(project.supervisorId ? [String(project.supervisorId)] : []), ...(project.teamUserIds ?? []).map(String)];
+  await notifyAssigned({ companyId, project: project as ProjectRow, userIds: members, actorId: params.userId });
   emitActivityChanged({ userId: params.userId, type: "created" });
-
-  const [view] = await enrich(companyId, params.scope, [created]);
-  return { success: true, data: view };
+  await invalidatePlanningCache(companyId); // M05/B1: planning shows project status, dates and progress.
 }
 
 export async function listProjects(params: {
@@ -440,6 +484,7 @@ export async function updateProject(params: {
   const added = [updated.supervisorId, ...(updated.teamUserIds ?? [])].filter(Boolean).map(String).filter((id) => !before.has(id));
   await notifyAssigned({ companyId, project: updated, userIds: added, actorId: params.access.userId });
   emitActivityChanged({ userId: params.access.userId, type: "updated" });
+  await invalidatePlanningCache(companyId); // M05/B1: planning shows project status, dates and progress.
 
   const [view] = await enrich(companyId, params.scope, [updated]);
   return { success: true, data: view };
@@ -503,6 +548,7 @@ export async function setProjectStatus(params: {
     ipAddress: params.ipAddress,
   });
   emitActivityChanged({ userId: params.access.userId, type: "updated" });
+  await invalidatePlanningCache(companyId); // M05/B1: planning shows project status, dates and progress.
   const [view] = await enrich(companyId, params.scope, [updated]);
   return { success: true, data: view };
 }
@@ -532,6 +578,7 @@ export async function softDeleteProject(params: {
     ipAddress: params.ipAddress,
   });
   emitActivityChanged({ userId: params.access.userId, type: "deleted" });
+  await invalidatePlanningCache(companyId); // M05/B1: planning shows project status, dates and progress.
   return { success: true, data: { _id: String(existing._id) } };
 }
 

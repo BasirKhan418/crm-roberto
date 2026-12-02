@@ -19,11 +19,14 @@ export function CountBadge({
   tone = 'red',
   title,
   className,
+  decorative = false,
 }: {
   count: number;
   tone?: CountBadgeTone;
   title?: string;
   className?: string;
+  /** Hidden from assistive technologies when the count is announced elsewhere (e.g. aria-describedby). */
+  decorative?: boolean;
 }) {
   if (count <= 0) {
     return null;
@@ -37,7 +40,8 @@ export function CountBadge({
         className
       )}
       title={title}
-      aria-label={title}
+      aria-label={decorative ? undefined : title}
+      aria-hidden={decorative ? true : undefined}
     >
       {formatBadgeCount(count)}
     </span>

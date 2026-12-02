@@ -9,6 +9,7 @@ import Link from 'next/link';
 import { toast } from 'sonner';
 
 import CrmShell from '@/components/crm-shell';
+import { NotificationPrefsCard } from '@/components/profile/notification-prefs-card';
 import { useLocale } from '@/components/providers/locale-provider';
 import { resolveTranslatedError, translate } from '@/lib/i18n/messages';
 import {
@@ -718,69 +719,69 @@ export default function ProfilePage() {
           ) : (
             <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
               <div className="space-y-1.5">
-                <Label>{t.companyName}</Label>
-                <Input disabled={!canEdit} value={form.companyName} onChange={(e) => setForm((p) => ({ ...p, companyName: e.target.value }))} />
+                <Label htmlFor="profile-company-name">{t.companyName}</Label>
+                <Input id="profile-company-name" disabled={!canEdit} value={form.companyName} onChange={(e) => setForm((p) => ({ ...p, companyName: e.target.value }))} />
               </div>
               <div className="space-y-1.5">
-                <Label>{t.ownerName}</Label>
-                <Input disabled={!canEdit} value={form.ownerName} onChange={(e) => setForm((p) => ({ ...p, ownerName: e.target.value }))} />
+                <Label htmlFor="profile-owner-name">{t.ownerName}</Label>
+                <Input id="profile-owner-name" disabled={!canEdit} value={form.ownerName} onChange={(e) => setForm((p) => ({ ...p, ownerName: e.target.value }))} />
               </div>
               <div className="space-y-1.5">
-                <Label>{t.phone}</Label>
-                <Input disabled={!canEdit} value={form.phone} onChange={(e) => setForm((p) => ({ ...p, phone: e.target.value }))} />
+                <Label htmlFor="profile-phone">{t.phone}</Label>
+                <Input id="profile-phone" disabled={!canEdit} value={form.phone} onChange={(e) => setForm((p) => ({ ...p, phone: e.target.value }))} />
               </div>
               <div className="space-y-1.5">
-                <Label>{t.businessEmail}</Label>
-                <Input type="email" disabled={!canEdit} value={form.businessEmail} onChange={(e) => setForm((p) => ({ ...p, businessEmail: e.target.value }))} />
+                <Label htmlFor="profile-business-email">{t.businessEmail}</Label>
+                <Input id="profile-business-email" type="email" disabled={!canEdit} value={form.businessEmail} onChange={(e) => setForm((p) => ({ ...p, businessEmail: e.target.value }))} />
               </div>
               <div className="space-y-1.5">
-                <Label>{t.streetNumber}</Label>
-                <Input disabled={!canEdit} value={form.streetNumber} onChange={(e) => setForm((p) => ({ ...p, streetNumber: e.target.value }))} />
+                <Label htmlFor="profile-street-number">{t.streetNumber}</Label>
+                <Input id="profile-street-number" disabled={!canEdit} value={form.streetNumber} onChange={(e) => setForm((p) => ({ ...p, streetNumber: e.target.value }))} />
               </div>
               <div className="space-y-1.5">
-                <Label>{t.streetName}</Label>
-                <Input disabled={!canEdit} value={form.streetName} onChange={(e) => setForm((p) => ({ ...p, streetName: e.target.value }))} />
+                <Label htmlFor="profile-street-name">{t.streetName}</Label>
+                <Input id="profile-street-name" disabled={!canEdit} value={form.streetName} onChange={(e) => setForm((p) => ({ ...p, streetName: e.target.value }))} />
               </div>
               <div className="space-y-1.5">
-                <Label>{t.postalCode}</Label>
-                <Input disabled={!canEdit} value={form.postalCode} onChange={(e) => setForm((p) => ({ ...p, postalCode: e.target.value }))} />
+                <Label htmlFor="profile-postal-code">{t.postalCode}</Label>
+                <Input id="profile-postal-code" disabled={!canEdit} value={form.postalCode} onChange={(e) => setForm((p) => ({ ...p, postalCode: e.target.value }))} />
               </div>
               <div className="space-y-1.5">
-                <Label>{t.city}</Label>
-                <Input disabled={!canEdit} value={form.city} onChange={(e) => setForm((p) => ({ ...p, city: e.target.value }))} />
+                <Label htmlFor="profile-city">{t.city}</Label>
+                <Input id="profile-city" disabled={!canEdit} value={form.city} onChange={(e) => setForm((p) => ({ ...p, city: e.target.value }))} />
               </div>
               <div className="space-y-1.5">
-                <Label>{t.country}</Label>
-                <Input disabled={!canEdit} value={form.country} onChange={(e) => setForm((p) => ({ ...p, country: e.target.value }))} />
+                <Label htmlFor="profile-country">{t.country}</Label>
+                <Input id="profile-country" disabled={!canEdit} value={form.country} onChange={(e) => setForm((p) => ({ ...p, country: e.target.value }))} />
               </div>
               <div data-tour-profile-legal-fields className="grid grid-cols-1 gap-3 md:col-span-2 md:grid-cols-2">
                 <div className="space-y-1.5">
-                  <Label>{t.vat}</Label>
-                  <Input disabled={!canEdit} value={form.vatNumber} onChange={(e) => setForm((p) => ({ ...p, vatNumber: e.target.value }))} />
+                  <Label htmlFor="profile-vat">{t.vat}</Label>
+                  <Input id="profile-vat" disabled={!canEdit} value={form.vatNumber} onChange={(e) => setForm((p) => ({ ...p, vatNumber: e.target.value }))} />
                 </div>
                 <div className="space-y-1.5">
-                  <Label>{t.rcsNumber}</Label>
-                  <Input disabled={!canEdit} value={form.rcsNumber} onChange={(e) => setForm((p) => ({ ...p, rcsNumber: e.target.value }))} />
+                  <Label htmlFor="profile-rcs-number">{t.rcsNumber}</Label>
+                  <Input id="profile-rcs-number" disabled={!canEdit} value={form.rcsNumber} onChange={(e) => setForm((p) => ({ ...p, rcsNumber: e.target.value }))} />
                 </div>
                 <div className="space-y-1.5">
-                  <Label>{t.businessAuthorizationNumber}</Label>
-                  <Input disabled={!canEdit} value={form.businessAuthorizationNumber} onChange={(e) => setForm((p) => ({ ...p, businessAuthorizationNumber: e.target.value }))} />
+                  <Label htmlFor="profile-business-authorization-number">{t.businessAuthorizationNumber}</Label>
+                  <Input id="profile-business-authorization-number" disabled={!canEdit} value={form.businessAuthorizationNumber} onChange={(e) => setForm((p) => ({ ...p, businessAuthorizationNumber: e.target.value }))} />
                 </div>
                 <div className="space-y-1.5">
-                  <Label>{t.matriculeNumber}</Label>
-                  <Input disabled={!canEdit} value={form.matriculeNumber} onChange={(e) => setForm((p) => ({ ...p, matriculeNumber: e.target.value }))} />
+                  <Label htmlFor="profile-matricule-number">{t.matriculeNumber}</Label>
+                  <Input id="profile-matricule-number" disabled={!canEdit} value={form.matriculeNumber} onChange={(e) => setForm((p) => ({ ...p, matriculeNumber: e.target.value }))} />
                 </div>
                 <div className="space-y-1.5">
-                  <Label>{t.iban}</Label>
-                  <Input disabled={!canEdit} value={form.iban} onChange={(e) => setForm((p) => ({ ...p, iban: e.target.value }))} />
+                  <Label htmlFor="profile-iban">{t.iban}</Label>
+                  <Input id="profile-iban" disabled={!canEdit} value={form.iban} onChange={(e) => setForm((p) => ({ ...p, iban: e.target.value }))} />
                 </div>
                 <div className="space-y-1.5">
-                  <Label>{t.bankName}</Label>
-                  <Input disabled={!canEdit} value={form.bankName} onChange={(e) => setForm((p) => ({ ...p, bankName: e.target.value }))} />
+                  <Label htmlFor="profile-bank-name">{t.bankName}</Label>
+                  <Input id="profile-bank-name" disabled={!canEdit} value={form.bankName} onChange={(e) => setForm((p) => ({ ...p, bankName: e.target.value }))} />
                 </div>
                 <div className="space-y-1.5 md:col-span-2">
-                  <Label>{t.legalIdentifier}</Label>
-                  <Input disabled={!canEdit} value={form.legalIdentifier} onChange={(e) => setForm((p) => ({ ...p, legalIdentifier: e.target.value }))} />
+                  <Label htmlFor="profile-legal-identifier">{t.legalIdentifier}</Label>
+                  <Input id="profile-legal-identifier" disabled={!canEdit} value={form.legalIdentifier} onChange={(e) => setForm((p) => ({ ...p, legalIdentifier: e.target.value }))} />
                 </div>
               </div>
             </div>
@@ -797,6 +798,9 @@ export default function ProfilePage() {
         </CardContent>
       </Card>
 
+      {/* M05/F4: the caller's notification preferences (push / email / SMS, phone, test push). */}
+      <NotificationPrefsCard />
+
       <Card id="password-security" data-tour-profile-password-card className="scroll-mt-20">
         <CardHeader className="border-b">
           <CardTitle>{t.updatePassword}</CardTitle>
@@ -804,24 +808,24 @@ export default function ProfilePage() {
         <CardContent className="pt-4">
           <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
             <div className="space-y-1.5 md:col-span-2">
-              <Label>{t.currentPassword}</Label>
-              <Input
+              <Label htmlFor="profile-current-password">{t.currentPassword}</Label>
+              <Input id="profile-current-password"
                 type="password"
                 value={passwordForm.currentPassword}
                 onChange={(e) => setPasswordForm((p) => ({ ...p, currentPassword: e.target.value }))}
               />
             </div>
             <div className="space-y-1.5">
-              <Label>{t.newPassword}</Label>
-              <Input
+              <Label htmlFor="profile-new-password">{t.newPassword}</Label>
+              <Input id="profile-new-password"
                 type="password"
                 value={passwordForm.newPassword}
                 onChange={(e) => setPasswordForm((p) => ({ ...p, newPassword: e.target.value }))}
               />
             </div>
             <div className="space-y-1.5">
-              <Label>{t.confirmPassword}</Label>
-              <Input
+              <Label htmlFor="profile-confirm-password">{t.confirmPassword}</Label>
+              <Input id="profile-confirm-password"
                 type="password"
                 value={passwordForm.confirmPassword}
                 onChange={(e) => setPasswordForm((p) => ({ ...p, confirmPassword: e.target.value }))}

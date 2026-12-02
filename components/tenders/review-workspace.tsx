@@ -1,0 +1,447 @@
+'use client';
+
+import Link from 'next/link';
+import { useRouter } from 'next/navigation';
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type KeyboardEvent, type PointerEvent } from 'react';
+
+import { ArrowLeftIcon, CheckCircle2Icon, Loader2Icon, Redo2Icon, Undo2Icon } from 'lucide-react';
+import { toast } from 'sonner';
+
+import { OriginalViewer } from '@/components/tenders/original-viewer';
+import { RowsEditor } from '@/components/tenders/rows-editor';
+import { TenderStatusBadge } from '@/components/tenders/TenderStatusBadge';
+import { ValidateDialog, type ValidateValues } from '@/components/tenders/validate-dialog';
+import {
+  AlertDialog,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from '@/components/ui/alert-dialog';
+import { Button } from '@/components/ui/button';
+import { Label } from '@/components/ui/label';
+import { Switch } from '@/components/ui/switch';
+import { apiFieldErrors, apiMessageText } from '@/hooks/business-query';
+import type { TenderDetail } from '@/hooks/useTender';
+import { translate } from '@/lib/i18n/messages';
+import {
+  createHistory,
+  editorCounts,
+  mergeServerRows,
+  missingQuantityRowIds,
+  pushHistory,
+  redo,
+  rowIdOfFieldPath,
+  toRowEdits,
+  undo,
+  type EditorRow,
+  type History,
+} from '@/lib/tenders/review-editor';
+import { cn } from '@/lib/utils';
+
+type Locale = 'en' | 'fr';
+const AUTOSAVE_MS = 1500;
+
+function useMediaQuery(query: string): boolean {
+  return useSyncExternalStore(
+    (notify) => {
+      const list = window.matchMedia(query);
+      list.addEventListener('change', notify);
+      return () => list.removeEventListener('change', notify);
+    },
+    () => window.matchMedia(query).matches,
+    () => false
+  );
+}
+
+type JsonBody = Record<string, unknown> & { message?: string; errors?: Array<{ field: string; message: string }> };
+
+async function requestJson(url: string, method: 'PATCH' | 'POST', body: unknown): Promise<{ status: number; body: JsonBody }> {
+  try {
+    const response = await fetch(url, { method, headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
+    return { status: response.status, body: (await response.json().catch(() => ({}))) as JsonBody };
+  } catch {
+    return { status: 0, body: { message: 'common.genericErrorRefresh' } };
+  }
+}
+
+/**
+ * M04/F2: review of an extracted tender. Original on the left (≥ 1024 px, resizable) or in a tab (phones), lines on
+ * the right. Edits live in a local undo/redo history and are autosaved 1.5 s after the last change with
+ * PATCH /rows and `baseUpdatedAt` (409 → conflict dialog: reload or overwrite). The sticky footer validates the
+ * review into a draft quote.
+ */
+export function ReviewWorkspace({
+  tender,
+  locale,
+  canEdit,
+  canValidate,
+  canViewProjects,
+  defaultVatRate,
+  onReload,
+}: {
+  tender: TenderDetail;
+  locale: Locale;
+  canEdit: boolean;
+  canValidate: boolean;
+  canViewProjects: boolean;
+  defaultVatRate: number;
+  onReload: () => Promise<void>;
+}) {
+  const router = useRouter();
+  const t = (key: string, vars?: Record<string, string | number>) => translate(locale, `tenders.review.ui.${key}`, vars);
+  const editable = canEdit && tender.status === 'review';
+  const wide = useMediaQuery('(min-width: 1024px)');
+  const compact = !useMediaQuery('(min-width: 640px)');
+
+  const [history, setHistory] = useState<History>(() => createHistory(tender.rows as EditorRow[]));
+  const rows = history.present;
+  const payloadJson = useMemo(() => JSON.stringify(toRowEdits(rows)), [rows]);
+  const [savedJson, setSavedJson] = useState(payloadJson);
+  const [failedJson, setFailedJson] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
+  const [conflict, setConflict] = useState<{ updatedAt: string } | null>(null);
+  const [invalidRowIds, setInvalidRowIds] = useState<ReadonlySet<string>>(() => new Set());
+  const [sessionRowIds, setSessionRowIds] = useState<ReadonlySet<string>>(() => new Set());
+  const [selectedRowId, setSelectedRowId] = useState<string | null>(null);
+  const [issuesOnly, setIssuesOnly] = useState(false);
+  const [mobileTab, setMobileTab] = useState<'lines' | 'original'>('lines');
+  const [pane, setPane] = useState(45);
+  const [validateOpen, setValidateOpen] = useState(false);
+  const [validateBusy, setValidateBusy] = useState(false);
+  const [validateErrors, setValidateErrors] = useState<Record<string, string>>({});
+  const base = useRef(tender.updatedAt);
+  const inFlight = useRef<Promise<boolean> | null>(null);
+  const dragging = useRef<{ left: number; width: number } | null>(null);
+
+  const dirty = payloadJson !== savedJson;
+  const missing = useMemo(() => missingQuantityRowIds(rows), [rows]);
+  const missingSet = useMemo(() => new Set(missing), [missing]);
+  const counts = useMemo(() => editorCounts(rows), [rows]);
+  const located = rows.find((row) => row.rowId === selectedRowId) ?? null;
+
+  const change = useCallback((next: EditorRow[], group: string | null = null) => setHistory((current) => pushHistory(current, next, group)), []);
+
+  const newRowId = useCallback(() => {
+    const id = crypto.randomUUID();
+    setSessionRowIds((current) => new Set(current).add(id));
+    return id;
+  }, []);
+
+  const save = useCallback((): Promise<boolean> => {
+    if (inFlight.current) return inFlight.current;
+    const sent = toRowEdits(rows);
+    const sentJson = JSON.stringify(sent);
+    const run = (async () => {
+      setSaving(true);
+      const result = await requestJson(`/api/tenders/${tender._id}/rows`, 'PATCH', { rows: sent, baseUpdatedAt: base.current });
+      setSaving(false);
+      if (result.status === 200) {
+        const saved = result.body.tender as TenderDetail;
+        base.current = saved.updatedAt;
+        setHistory((current) => ({ ...current, present: mergeServerRows(current.present, saved.rows as EditorRow[]) }));
+        setSavedJson(sentJson);
+        setFailedJson(null);
+        setInvalidRowIds(new Set());
+        return true;
+      }
+      setFailedJson(sentJson);
+      if (result.status === 409 && typeof result.body.updatedAt === 'string') {
+        setConflict({ updatedAt: result.body.updatedAt });
+        return false;
+      }
+      if (result.status === 409) {
+        toast.error(apiMessageText(locale, result.body.message));
+        await onReload();
+        return false;
+      }
+      if (result.status === 400) {
+        const ids = new Set<string>(Array.isArray(result.body.rowIds) ? (result.body.rowIds as string[]) : []);
+        for (const error of result.body.errors ?? []) {
+          const id = rowIdOfFieldPath(sent, error.field);
+          if (id) ids.add(id);
+        }
+        setInvalidRowIds(ids);
+        toast.error(ids.size > 0 ? translate(locale, 'tenders.review.ui.rowsError') : apiMessageText(locale, result.body.message));
+        return false;
+      }
+      toast.error(apiMessageText(locale, result.body.message));
+      return false;
+    })();
+    inFlight.current = run;
+    void run.finally(() => {
+      inFlight.current = null;
+    });
+    return run;
+  }, [locale, onReload, rows, tender._id]);
+
+  useEffect(() => {
+    if (!editable || !dirty || conflict || payloadJson === failedJson) return;
+    const timer = window.setTimeout(() => void save(), AUTOSAVE_MS);
+    return () => window.clearTimeout(timer);
+  }, [conflict, dirty, editable, failedJson, payloadJson, save]);
+
+  /** Saves pending edits now (before validating or resetting a row). */
+  async function flush(): Promise<boolean> {
+    if (inFlight.current) await inFlight.current;
+    if (!dirty) return true;
+    return save();
+  }
+
+  async function resetRow(rowId: string) {
+    if (!(await flush())) return;
+    const result = await requestJson(`/api/tenders/${tender._id}/reset-row`, 'POST', { rowId });
+    if (result.status !== 200) {
+      toast.error(apiMessageText(locale, result.body.message));
+      return;
+    }
+    const saved = result.body.tender as TenderDetail;
+    base.current = saved.updatedAt;
+    const next = saved.rows as EditorRow[];
+    setHistory(createHistory(next));
+    setSavedJson(JSON.stringify(toRowEdits(next)));
+    toast.success(t('resetDone'));
+  }
+
+  function locate(rowId: string) {
+    setSelectedRowId(rowId);
+    if (!wide) setMobileTab('original');
+  }
+
+  async function validate(values: ValidateValues) {
+    setValidateBusy(true);
+    setValidateErrors({});
+    if (!(await flush())) {
+      setValidateBusy(false);
+      return;
+    }
+    const result = await requestJson(`/api/tenders/${tender._id}/validate`, 'POST', {
+      clientId: values.clientId,
+      date: values.date || undefined,
+      defaultVatRate: values.defaultVatRate,
+      title: values.title || null,
+      projectId: values.projectId || null,
+    });
+    setValidateBusy(false);
+    if (result.status === 201) {
+      const quote = result.body.quote as { _id: string; quoteNumber: string };
+      toast.success(t('validated', { number: quote.quoteNumber }));
+      router.push(`/quotes/${quote._id}`);
+      return;
+    }
+    if (result.status === 409 && typeof result.body.quoteId === 'string') {
+      toast.error(apiMessageText(locale, result.body.message));
+      router.push(`/quotes/${result.body.quoteId}`);
+      return;
+    }
+    if (result.status === 400 && Array.isArray(result.body.rowIds)) {
+      setInvalidRowIds(new Set(result.body.rowIds as string[]));
+      setValidateOpen(false);
+    }
+    const fieldErrors = apiFieldErrors(locale, result.body.errors);
+    setValidateErrors({ ...fieldErrors, general: Object.keys(fieldErrors).length ? '' : apiMessageText(locale, result.body.message) });
+    toast.error(apiMessageText(locale, result.body.message));
+  }
+
+  function onKeyDown(event: KeyboardEvent<HTMLDivElement>) {
+    if (!editable || !(event.ctrlKey || event.metaKey)) return;
+    const key = event.key.toLowerCase();
+    if (key === 'z' || key === 'y') {
+      event.preventDefault();
+      setHistory((current) => (key === 'y' || event.shiftKey ? redo(current) : undo(current)));
+    }
+  }
+
+  function onSeparatorPointerDown(event: PointerEvent<HTMLDivElement>) {
+    const container = event.currentTarget.parentElement?.getBoundingClientRect();
+    if (!container) return;
+    dragging.current = { left: container.left, width: container.width };
+    event.currentTarget.setPointerCapture(event.pointerId);
+  }
+  function onSeparatorPointerMove(event: PointerEvent<HTMLDivElement>) {
+    if (!dragging.current) return;
+    setPane(Math.min(70, Math.max(25, ((event.clientX - dragging.current.left) / dragging.current.width) * 100)));
+  }
+
+  const saveText = saving ? t('saving') : failedJson === payloadJson && dirty ? t('saveFailed') : dirty ? t('unsaved') : t('saved');
+  const viewer = <OriginalViewer tenderId={tender._id} sourceType={tender.sourceType} fileName={tender.original.fileName} located={located} locale={locale} />;
+  const editor = (
+    <section className="flex h-full min-h-0 flex-col overflow-hidden rounded-xl border bg-card" aria-label={t('lines')}>
+      <RowsEditor
+        rows={rows}
+        editable={editable}
+        compact={compact}
+        locale={locale}
+        issuesOnly={issuesOnly}
+        selectedRowId={selectedRowId}
+        invalidRowIds={invalidRowIds}
+        missingRowIds={missingSet}
+        sessionRowIds={sessionRowIds}
+        onChange={change}
+        onSelect={setSelectedRowId}
+        onReset={(rowId) => void resetRow(rowId)}
+        onLocate={locate}
+        newRowId={newRowId}
+      />
+    </section>
+  );
+
+  return (
+    <div className="flex flex-col gap-3" onKeyDown={onKeyDown}>
+      <div className="flex flex-col gap-2 lg:flex-row lg:items-center lg:justify-between">
+        <div className="min-w-0 space-y-1">
+          <Link href="/tenders" className="inline-flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground">
+            <ArrowLeftIcon className="size-3.5" aria-hidden />
+            {t('back')}
+          </Link>
+          <div className="flex flex-wrap items-center gap-2">
+            <h1 className="truncate font-heading text-xl font-bold tracking-tight">{tender.title}</h1>
+            <TenderStatusBadge status={tender.status} testId="review-status" />
+          </div>
+          <p className="text-xs text-muted-foreground" data-testid="review-counters">
+            {t('counters', { items: counts.items, sections: counts.sections, issues: counts.issues })}
+            {counts.hidden > 0 ? ` · ${t('hiddenCount', { count: counts.hidden })}` : ''}
+          </p>
+        </div>
+        <div className="flex flex-wrap items-center gap-3">
+          <div className="flex items-center gap-2">
+            <Switch id="review-issues-filter" checked={issuesOnly} onCheckedChange={setIssuesOnly} data-testid="review-issues-filter" />
+            <Label htmlFor="review-issues-filter" className="text-sm">
+              {t('issuesOnly')}
+            </Label>
+          </div>
+          {editable ? (
+            <>
+              <div className="flex items-center gap-1">
+                <Button type="button" variant="outline" size="icon" className="size-9" aria-label={t('undo')} disabled={history.past.length === 0} onClick={() => setHistory(undo)} data-testid="review-undo">
+                  <Undo2Icon className="size-4" aria-hidden />
+                </Button>
+                <Button type="button" variant="outline" size="icon" className="size-9" aria-label={t('redo')} disabled={history.future.length === 0} onClick={() => setHistory(redo)} data-testid="review-redo">
+                  <Redo2Icon className="size-4" aria-hidden />
+                </Button>
+              </div>
+              <span className="inline-flex items-center gap-1 text-xs text-muted-foreground" aria-live="polite" data-testid="review-save-state" data-state={saving ? 'saving' : dirty ? 'dirty' : 'saved'}>
+                {saving ? <Loader2Icon className="size-3.5 animate-spin" aria-hidden /> : !dirty ? <CheckCircle2Icon className="size-3.5 text-emerald-600" aria-hidden /> : null}
+                {saveText}
+              </span>
+            </>
+          ) : null}
+        </div>
+      </div>
+      {editable ? <p className="hidden text-xs text-muted-foreground lg:block">{t('shortcuts')}</p> : canEdit ? null : <p className="text-xs text-muted-foreground">{t('readOnly')}</p>}
+
+      {wide ? (
+        <div className="flex h-[calc(100dvh-15rem)] min-h-[520px] gap-0">
+          <div style={{ width: `${pane}%` }} className="min-w-0 pr-1">
+            {viewer}
+          </div>
+          <div
+            role="separator"
+            aria-orientation="vertical"
+            aria-label={t('resize')}
+            aria-valuemin={25}
+            aria-valuemax={70}
+            aria-valuenow={Math.round(pane)}
+            tabIndex={0}
+            className="w-2 shrink-0 cursor-col-resize rounded bg-border/60 hover:bg-primary/40 focus-visible:bg-primary/60 focus-visible:outline-none"
+            onPointerDown={onSeparatorPointerDown}
+            onPointerMove={onSeparatorPointerMove}
+            onPointerUp={() => {
+              dragging.current = null;
+            }}
+            onKeyDown={(event) => {
+              if (event.key === 'ArrowLeft') setPane((value) => Math.max(25, value - 5));
+              if (event.key === 'ArrowRight') setPane((value) => Math.min(70, value + 5));
+            }}
+            data-testid="review-resize"
+          />
+          <div className="min-w-0 flex-1 pl-1">{editor}</div>
+        </div>
+      ) : (
+        <div className="flex flex-col gap-2">
+          <div role="tablist" aria-label={t('lines')} className="inline-flex w-full rounded-lg border bg-background p-1">
+            {(['lines', 'original'] as const).map((tab) => (
+              <button
+                key={tab}
+                type="button"
+                role="tab"
+                id={`review-tab-${tab}`}
+                aria-selected={mobileTab === tab}
+                aria-controls={`review-panel-${tab}`}
+                className={cn('min-h-10 flex-1 rounded-md text-sm font-medium', mobileTab === tab ? 'bg-primary text-primary-foreground' : 'text-muted-foreground')}
+                onClick={() => setMobileTab(tab)}
+                data-testid={`review-tab-${tab}`}
+              >
+                {t(tab)}
+              </button>
+            ))}
+          </div>
+          <div role="tabpanel" id={`review-panel-${mobileTab}`} aria-labelledby={`review-tab-${mobileTab}`} className="h-[calc(100dvh-17rem)] min-h-[420px]">
+            {mobileTab === 'lines' ? editor : viewer}
+          </div>
+        </div>
+      )}
+
+      {canValidate && tender.status === 'review' ? (
+        <div className="sticky bottom-0 z-20 -mx-1 flex flex-col gap-2 border-t bg-background/95 px-1 py-3 backdrop-blur sm:flex-row sm:items-center sm:justify-end">
+          {missing.length > 0 ? (
+            <p id="review-validate-reason" className="text-xs font-medium text-rose-700 dark:text-rose-300" data-testid="review-validate-reason">
+              {t('validateDisabled', { count: missing.length })}
+            </p>
+          ) : null}
+          <Button
+            type="button"
+            className="min-h-11 sm:min-h-9"
+            disabled={missing.length > 0 || validateBusy}
+            aria-describedby={missing.length > 0 ? 'review-validate-reason' : undefined}
+            onClick={() => setValidateOpen(true)}
+            data-testid="review-validate-open"
+          >
+            {t('validateOpen')}
+          </Button>
+        </div>
+      ) : null}
+
+      {validateOpen ? (
+        <ValidateDialog
+          open={validateOpen}
+          onOpenChange={setValidateOpen}
+          initial={{ clientId: tender.clientId, projectId: tender.projectId, title: tender.title }}
+          defaultVatRate={defaultVatRate}
+          canViewProjects={canViewProjects}
+          busy={validateBusy}
+          errors={validateErrors}
+          onSubmit={(values) => void validate(values)}
+        />
+      ) : null}
+
+      <AlertDialog open={conflict !== null}>
+        <AlertDialogContent data-testid="review-conflict">
+          <AlertDialogHeader>
+            <AlertDialogTitle>{t('conflictTitle')}</AlertDialogTitle>
+            <AlertDialogDescription>{t('conflictBody')}</AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel onClick={() => void onReload()} data-testid="review-conflict-reload">
+              {t('reload')}
+            </AlertDialogCancel>
+            <Button
+              type="button"
+              onClick={() => {
+                if (!conflict) return;
+                base.current = conflict.updatedAt;
+                setConflict(null);
+                setFailedJson(null);
+              }}
+              data-testid="review-conflict-overwrite"
+            >
+              {t('overwrite')}
+            </Button>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+    </div>
+  );
+}

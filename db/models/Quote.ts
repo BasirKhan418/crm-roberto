@@ -1,5 +1,7 @@
 import mongoose, { type InferSchemaType, type Model } from "mongoose";
 
+import { normalizeQuoteLineKind, QUOTE_LINE_KINDS } from "@/lib/quote-calculations";
+
 import { companyIdFromOwnerPlugin } from "./plugins/company-id-from-owner";
 export type QuoteStatus = "draft" | "sent" | "accepted" | "refused" | "rejected";
 export type QuoteSignedStatus = "not_signed" | "signed";
@@ -52,10 +54,11 @@ const LineItemSchema = new mongoose.Schema(
       trim: true,
     },
 
+    // M04/B1: decimals allowed (3); an item needs quantity > 0, section/note/subtotal rows carry 0 (validator below).
     quantity: {
       type: Number,
       required: [true, "Quantity is required"],
-      min: [1, "Quantity must be at least 1"],
+      min: [0, "Quantity cannot be negative"],
       default: 1,
     },
 
@@ -115,9 +118,32 @@ const LineItemSchema = new mongoose.Schema(
       min: [0, "Total including tax cannot be negative"],
       default: 0,
     },
+
+    // ── M04 §4.2: structured lines (all optional; missing kind = "item", so legacy quotes are unchanged) ──
+    kind: {
+      type: String,
+      enum: { values: QUOTE_LINE_KINDS, message: "Line kind must be item, section, note or subtotal" },
+      default: "item",
+    },
+    number: { type: String, default: null, trim: true, maxlength: [40, "Line number cannot exceed 40 characters"] },
+    level: { type: Number, default: 0, min: [0, "Level cannot be negative"], max: [6, "Level cannot exceed 6"] },
+    unit: { type: String, default: null, trim: true, maxlength: [20, "Unit cannot exceed 20 characters"] },
+    sourceRowId: { type: String, default: null },
   },
   { _id: true } 
 );
+
+LineItemSchema.path("quantity").validate(function validateQuantityByKind(this: { kind?: string | null }, value: number) {
+  return normalizeQuoteLineKind(this?.kind) === "item" ? value > 0 : value === 0;
+}, "Quantity must be greater than 0 for an item and 0 for a section, note or subtotal");
+
+LineItemSchema.path("unitPriceExcludingTax").validate(function validateNonItemPrice(this: { kind?: string | null }, value: number) {
+  return normalizeQuoteLineKind(this?.kind) === "item" || value === 0;
+}, "A section, note or subtotal line cannot have a price");
+
+LineItemSchema.path("discountPercentage").validate(function validateNonItemDiscount(this: { kind?: string | null }, value: number) {
+  return normalizeQuoteLineKind(this?.kind) === "item" || !value;
+}, "A section, note or subtotal line cannot have a discount");
 
 const ClientAddressDetailsSchema = new mongoose.Schema(
   {
@@ -407,6 +433,12 @@ const QuoteSchema = new mongoose.Schema(
       ref: "Project",
       default: null,
     },
+    // M04 §4.2: the tender (bill of quantities) this quote was validated from (POST /api/tenders/[id]/validate).
+    tenderDocumentId: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: "TenderDocument",
+      default: null,
+    },
     // M02 §4.2: per-company custom field values { [key]: value } (validated by lib/custom-fields/server.ts).
     customFields: {
       type: mongoose.Schema.Types.Mixed,
@@ -533,7 +565,7 @@ preHook(["updateOne", "findOneAndUpdate", "updateMany"], function () {
 
 export type QuoteDocument = InferSchemaType<typeof QuoteSchema>;
 
-const QUOTE_MODEL_VERSION = 5;
+const QUOTE_MODEL_VERSION = 6;
 
 type VersionedQuoteModel = Model<QuoteDocument> & { __ownerUnreadVersion?: number };
 
@@ -548,6 +580,7 @@ if (
     !existingQuoteModel.schema.path('quoteNumberSequence') ||
     !existingQuoteModel.schema.path('quoteNumberPattern') ||
     !existingQuoteModel.schema.path("ownerHasUnread") ||
+    !existingQuoteModel.schema.path("tenderDocumentId") ||
     existingQuoteModel.__ownerUnreadVersion !== QUOTE_MODEL_VERSION)
 ) {
   delete (mongoose.models as Record<string, VersionedQuoteModel>).Quote;

@@ -1,0 +1,352 @@
+/**
+ * M04/B3: deterministic classification of extracted lines (lib/tenders/extract/*) into tender rows, keeping the
+ * source order and the source text (whitespace normalised only). Pure.
+ *
+ * Per line: numbering (column, or the start of the text), description, unit (verbatim + normalised code) and
+ * quantity (French / English formats). Kinds:
+ *   subtotal  description starts with "Sous-total", "Total" or "Report";
+ *   item      a quantity parses (unit present; without a unit the row is still an item, flagged unit_unknown,
+ *             M04-D10), or a unit is present without a readable quantity (flagged qty_unparsed);
+ *   section   numbered, no quantity, no unit;
+ *   note      unnumbered text without quantity — or, for PHYSICAL lines (PDF, OCR) only, a wrapped continuation
+ *             merged into the previous row when it has no number, the previous row has no quantity yet and it
+ *             starts at the previous row's description x (the first line's sourceRef is kept).
+ * Level = numbering depth; an unnumbered row sits one level below the section it follows.
+ * Issues: numbering_gap (1.1 then 1.3), unit_unknown, qty_unparsed, low_ocr_confidence (< 0.75).
+ */
+import { randomUUID } from "crypto";
+
+import type { TenderRowRecord } from "@/db/repository/tender";
+import type { TenderIssueCode, TenderRowKind } from "@/lib/tenders/constants";
+import { normalizeSpaces, type RawLine, type SourceRef } from "@/lib/tenders/extract/types";
+import { isNumberingGap, numberingLevel, numberingParts, splitNumbering } from "@/lib/tenders/numbering";
+import { isNumberToken, parseQuantity } from "@/lib/tenders/parse-number";
+import { isUnitToken, normalizeUnit } from "@/lib/tenders/units";
+
+export const LOW_OCR_CONFIDENCE = 0.75;
+/** Horizontal tolerance (page units) for a wrapped continuation line to align with the description. */
+export const WRAP_X_TOLERANCE = 6;
+
+const SUBTOTAL_PATTERN = /^(sous[- ]?total|total|report)\b/i;
+
+export type DraftRow = {
+  kind: TenderRowKind;
+  number: string | null;
+  level: number;
+  description: string;
+  unit: string | null;
+  unitNormalized: string | null;
+  quantity: number | null;
+  sourceRef: SourceRef;
+  confidence: number;
+  issues: TenderIssueCode[];
+  /** Indexes (in the engine's line list) of the lines this row was built from, ascending. */
+  sourceLineIndexes: number[];
+  /** Description x and page of the last merged line (wrapping), physical lines only. */
+  wrapX: number | null;
+  page: number | null;
+  lastLine: number | null;
+  physical: boolean;
+  quantityText: string | null;
+  /** The quantity could be read several ways (thousands groups) and no total confirmed one: flagged. */
+  ambiguousQuantity: boolean;
+};
+
+type Fields = {
+  number: string | null;
+  description: string;
+  unit: string | null;
+  quantity: number | null;
+  quantityText: string | null;
+  descriptionX: number | null;
+  ambiguousQuantity?: boolean;
+};
+
+/** Every way to read number tokens as values, joining "1" + "234,50" into a thousands group "1 234,50". */
+function numberReadings(tokens: readonly string[]): string[][] {
+  if (tokens.length === 0) return [[]];
+  const readings: string[][] = [];
+  for (const rest of numberReadings(tokens.slice(1))) readings.push([tokens[0], ...rest]);
+  if (tokens.length > 1 && /^\d{1,3}$/.test(tokens[0])) {
+    // Thousands groups: "1 234 567,50" = tokens joined while each next token is exactly 3 digits.
+    let joined = tokens[0];
+    for (let index = 1; index < tokens.length && /^\d{3}([.,]\d+)?$/.test(tokens[index]); index += 1) {
+      joined = `${joined} ${tokens[index]}`;
+      for (const rest of numberReadings(tokens.slice(index + 1))) readings.push([joined, ...rest]);
+      if (!/^\d{3}$/.test(tokens[index])) break;
+    }
+  }
+  return readings;
+}
+
+function consistent(values: number[]): boolean {
+  if (values.length < 3) return false;
+  const [quantity, price, total] = values;
+  return Math.abs(quantity * price - total) <= Math.max(0.011, Math.abs(total) * 0.0005);
+}
+
+/**
+ * "… m² 125,50 18,40 2 309,20" → trailing unit + quantity (the first value after the unit). When the numbers can
+ * be read several ways ("3 250,00 750,00"), the reading where quantity × unit price = total wins; otherwise the
+ * reading with the fewest values (largest thousands groups) is used and `ambiguous` is set (flagged qty_unparsed).
+ * null when the text does not end with "<unit> <numbers>" after some description.
+ */
+export function splitTrailingUnitQuantity(text: string): { description: string; unit: string; quantityText: string; ambiguous?: true } | null {
+  const tokens = text.split(" ").filter(Boolean);
+  let end = tokens.length;
+  const numbers: string[] = [];
+  while (end > 0 && isNumberToken(tokens[end - 1])) {
+    numbers.unshift(tokens[end - 1]);
+    end -= 1;
+  }
+  if (numbers.length === 0 || end <= 1 || !isUnitToken(tokens[end - 1])) return null;
+  const readings = numberReadings(numbers).filter((reading) => reading.every((value) => parseQuantity(value) !== null));
+  const matching = readings.filter((reading) => consistent(reading.map((value) => parseQuantity(value) as number)));
+  const chosen = matching.length > 0 ? matching[0] : [...readings].sort((a, b) => a.length - b.length)[0];
+  const ambiguous = matching.length === 0 && new Set(readings.map((reading) => reading[0])).size > 1;
+  return { description: tokens.slice(0, end - 1).join(" "), unit: tokens[end - 1], quantityText: chosen[0], ...(ambiguous ? { ambiguous: true as const } : {}) };
+}
+
+const OCR_NOISE_TOKEN = /^[,;:'‘’`"|.…°_\-–—]+$/;
+const OCR_EDGE_NOISE = /^[,;:'‘’`"|.…°_\-–—\s]+|[,;:'‘’`"|.…°_\-–—\s]+$/g;
+
+/**
+ * OCR sources only (M04-D12): scanners and phone photos add punctuation specks around cells (", m3", "38,20 i",
+ * "96.", "Le 412,00", "‘ 1.4"). Numbers / units lose their edge punctuation, quantity cells keep only their numeric
+ * tokens, descriptions lose standalone punctuation tokens. Letters inside words are never changed.
+ */
+export function cleanOcrNumber(text: string | null): string | null {
+  if (!text) return text;
+  const cleaned = text.replace(OCR_EDGE_NOISE, "").replace(/°$/, "");
+  return cleaned || null;
+}
+
+export function cleanOcrUnit(text: string | null): string | null {
+  if (!text) return text;
+  const tokens = normalizeSpaces(text).split(" ").map((token) => token.replace(OCR_EDGE_NOISE, "")).filter(Boolean);
+  return tokens.length ? tokens.join(" ") : null;
+}
+
+export function cleanOcrQuantity(text: string | null): string | null {
+  if (!text) return text;
+  const tokens = normalizeSpaces(text)
+    .split(" ")
+    .map((token) => token.replace(/^[^\d]+|[^\d]+$/g, ""))
+    .filter((token) => /^\d[\d.,]*$/.test(token));
+  return tokens.length ? tokens.join(" ") : null;
+}
+
+export function cleanOcrDescription(text: string): string {
+  return normalizeSpaces(
+    normalizeSpaces(text)
+      .split(" ")
+      .filter((token) => !OCR_NOISE_TOKEN.test(token))
+      .join(" ")
+  );
+}
+
+function readFields(line: RawLine, hasNumberColumn: boolean): Fields {
+  const fields = readRawFields(line, hasNumberColumn);
+  if (typeof line.ocrConfidence !== "number") return fields;
+  const quantityText = cleanOcrQuantity(fields.quantityText);
+  return {
+    ...fields,
+    number: cleanOcrNumber(fields.number),
+    unit: cleanOcrUnit(fields.unit),
+    description: cleanOcrDescription(fields.description),
+    quantityText,
+    quantity: fields.quantity ?? parseQuantity(quantityText),
+  };
+}
+
+function readRawFields(line: RawLine, hasNumberColumn: boolean): Fields {
+  if (line.columns) {
+    const columns = line.columns;
+    let number = columns.number ? normalizeSpaces(columns.number) : null;
+    let description = columns.description ? normalizeSpaces(columns.description) : "";
+    if (number && !description) {
+      // "LOT 01 - GROS OEUVRE" in the number column (merged title cell).
+      const split = splitNumbering(number);
+      if (split && split.rest) {
+        number = split.number;
+        description = split.rest;
+      } else if (!split) {
+        description = number;
+        number = null;
+      }
+    } else if (!number && !hasNumberColumn && description) {
+      const split = splitNumbering(description);
+      if (split && split.rest) {
+        number = split.number;
+        description = split.rest;
+      }
+    }
+    const quantityText = columns.quantity ? normalizeSpaces(columns.quantity) : null;
+    const quantity = typeof line.quantityValue === "number" ? parseQuantity(line.quantityValue) : parseQuantity(quantityText);
+    const unit = columns.unit ? normalizeSpaces(columns.unit) : null;
+    return { number, description, unit, quantity, quantityText, descriptionX: line.x ?? null };
+  }
+
+  const text = normalizeSpaces(line.text);
+  const split = splitNumbering(text);
+  let rest = split ? split.rest : text;
+  const number = split ? split.number : null;
+  let unit: string | null = null;
+  let quantityText: string | null = null;
+  const trailing = splitTrailingUnitQuantity(rest);
+  if (trailing) {
+    rest = trailing.description;
+    unit = trailing.unit;
+    quantityText = trailing.quantityText;
+  }
+  let descriptionX = line.x ?? null;
+  if (line.cellX && line.cells && split) {
+    // The description starts at the first cell that is not just the number.
+    const index = line.cells.findIndex((cell) => normalizeSpaces(cell) !== split.number);
+    if (index > 0) descriptionX = line.cellX[index] ?? descriptionX;
+  }
+  return { number, description: rest, unit, quantity: parseQuantity(quantityText), quantityText, descriptionX, ...(trailing?.ambiguous ? { ambiguousQuantity: true } : {}) };
+}
+
+function kindOf(fields: Fields): TenderRowKind {
+  if (SUBTOTAL_PATTERN.test(fields.description)) return "subtotal";
+  if (fields.quantity !== null || fields.unit) return "item";
+  return fields.number ? "section" : "note";
+}
+
+/** Raw lines → draft rows (no ids yet). `hasNumberColumn`: the source maps a numbering column. */
+export function classifyLines(lines: readonly RawLine[], options: { hasNumberColumn?: boolean } = {}): DraftRow[] {
+  const rows: DraftRow[] = [];
+  lines.forEach((line, index) => {
+    const fields = readFields(line, Boolean(options.hasNumberColumn));
+    const description = fields.description || normalizeSpaces(line.text);
+    const previous = rows[rows.length - 1];
+    const page = line.sourceRef.page ?? null;
+    const lineNumber = line.sourceRef.line ?? null;
+    const confidence = typeof line.ocrConfidence === "number" ? Math.max(0, Math.min(1, line.ocrConfidence)) : 1;
+
+    const isContinuation =
+      Boolean(line.physical) &&
+      previous !== undefined &&
+      previous.physical &&
+      !fields.number &&
+      previous.quantity === null &&
+      previous.kind !== "subtotal" &&
+      !SUBTOTAL_PATTERN.test(description) &&
+      previous.page === page &&
+      previous.lastLine !== null &&
+      lineNumber === previous.lastLine + 1 &&
+      previous.wrapX !== null &&
+      fields.descriptionX !== null &&
+      Math.abs(fields.descriptionX - previous.wrapX) <= WRAP_X_TOLERANCE;
+
+    if (isContinuation && previous) {
+      previous.description = normalizeSpaces(`${previous.description} ${description}`);
+      previous.sourceLineIndexes.push(index);
+      previous.lastLine = lineNumber;
+      previous.confidence = Math.min(previous.confidence, confidence);
+      if (fields.unit && !previous.unit) previous.unit = fields.unit;
+      if (fields.quantity !== null) previous.quantity = fields.quantity;
+      if (fields.quantityText) previous.quantityText = fields.quantityText;
+      if (fields.ambiguousQuantity) previous.ambiguousQuantity = true;
+      if (previous.quantity !== null || previous.unit) previous.kind = "item";
+      return;
+    }
+
+    rows.push({
+      kind: kindOf({ ...fields, description }),
+      number: fields.number,
+      level: 0,
+      description,
+      unit: fields.unit,
+      unitNormalized: null,
+      quantity: fields.quantity,
+      sourceRef: line.sourceRef,
+      confidence,
+      issues: [],
+      sourceLineIndexes: [index],
+      wrapX: fields.descriptionX,
+      page,
+      lastLine: lineNumber,
+      physical: Boolean(line.physical),
+      quantityText: fields.quantityText,
+      ambiguousQuantity: Boolean(fields.ambiguousQuantity),
+    });
+  });
+
+  assignLevelsAndIssues(rows);
+  return rows;
+}
+
+/** Levels from numbering (unnumbered rows: one below the open section) and the per-row issues. Mutates `rows`. */
+export function assignLevelsAndIssues(rows: DraftRow[]): void {
+  let sectionLevel: number | null = null;
+  const lastSibling = new Map<string, string>();
+  for (const row of rows) {
+    if (row.number) {
+      row.level = numberingLevel(row.number);
+      if (row.kind === "section") sectionLevel = row.level;
+    } else {
+      row.level = sectionLevel === null ? 0 : Math.min(6, sectionLevel + 1);
+    }
+
+    const issues = new Set<TenderIssueCode>();
+    if (row.number) {
+      const parts = numberingParts(row.number);
+      if (parts) {
+        const key = `${numberingLevel(row.number)}|${parts.parent}`;
+        const previous = lastSibling.get(key);
+        if (previous && isNumberingGap(previous, row.number)) issues.add("numbering_gap");
+        lastSibling.set(key, row.number);
+      }
+    }
+    row.unitNormalized = normalizeUnit(row.unit);
+    if (row.kind === "item") {
+      if (!row.unit || !row.unitNormalized) issues.add("unit_unknown");
+      if (row.quantity === null) issues.add("qty_unparsed");
+    } else if (row.unit && !row.unitNormalized) {
+      issues.add("unit_unknown");
+    }
+    if ((row.quantityText && row.quantity === null) || row.ambiguousQuantity) issues.add("qty_unparsed");
+    if (row.confidence < LOW_OCR_CONFIDENCE) issues.add("low_ocr_confidence");
+    row.issues = [...issues];
+  }
+}
+
+/** Final rows: stable ids, original order, parents from levels (innermost open section). */
+export function finalizeRows(drafts: readonly DraftRow[], makeId: () => string = randomUUID): TenderRowRecord[] {
+  const open: Array<{ level: number; rowId: string }> = [];
+  return drafts.map((draft, index) => {
+    const rowId = makeId();
+    while (open.length > 0 && open[open.length - 1].level >= draft.level) open.pop();
+    const parentRowId = open.length > 0 ? open[open.length - 1].rowId : null;
+    if (draft.kind === "section") open.push({ level: draft.level, rowId });
+    const sourceRef: TenderRowRecord["sourceRef"] = {
+      page: draft.sourceRef.page ?? null,
+      sheet: draft.sourceRef.sheet ?? null,
+      cell: draft.sourceRef.cell ?? null,
+      line: draft.sourceRef.line ?? null,
+      ...(draft.sourceRef.bbox ? { bbox: draft.sourceRef.bbox } : {}),
+    };
+    return {
+      rowId,
+      order: index,
+      originalOrder: index,
+      kind: draft.kind,
+      number: draft.number,
+      level: draft.level,
+      parentRowId,
+      description: draft.description.slice(0, 4000),
+      unit: draft.unit ? draft.unit.slice(0, 20) : null,
+      unitNormalized: draft.unitNormalized,
+      quantity: draft.kind === "item" ? draft.quantity : null,
+      unitPriceExcludingTax: null,
+      vatRate: null,
+      sourceRef,
+      confidence: Math.round(draft.confidence * 1000) / 1000,
+      issues: draft.issues,
+      editedByUser: false,
+      hidden: false,
+    };
+  });
+}

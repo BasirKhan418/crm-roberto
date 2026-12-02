@@ -15,6 +15,16 @@ function isFeatureEnabled(
   return featureFlags?.[feature] !== false;
 }
 
+/**
+ * M05/B4: PWA files served to everyone (service worker, manifest, icons). The proxy lets them through untouched:
+ * a redirect to /login would silently break installation and push.
+ */
+export const PWA_PUBLIC_PATHS = ["/sw.js", "/manifest.webmanifest", "/icons"] as const;
+
+export function isPwaPublicPath(pathname: string): boolean {
+  return PWA_PUBLIC_PATHS.some((route) => matchesRoutePrefix(pathname, route));
+}
+
 /** M03/B7: Business Center page prefix → the module whose `view` opens it (/profitability needs projectFinancials). */
 const BUSINESS_CENTER_PATHS = [
   ["/projects", "projects"],
@@ -87,6 +97,34 @@ export function canAccessCrmPath(
     return hasModuleActionAccess({ role, modulePermissions, moduleKey: "settings", action: "view" });
   }
 
+  // M04/F1: tenders need the construction feature explicitly ON (paid module, default off) AND tenders:view.
+  if (matchesRoutePrefix(pathname, "/tenders")) {
+    return featureFlags?.construction === true && hasModuleActionAccess({ role, modulePermissions, moduleKey: "tenders", action: "view" });
+  }
+
+  // M05/F4: construction settings: site reminders (planning:manage) and checklist templates (checklists:view).
+  if (matchesRoutePrefix(pathname, "/settings/site-reminders")) {
+    return featureFlags?.construction === true && hasModuleActionAccess({ role, modulePermissions, moduleKey: "planning", action: "manage" });
+  }
+  if (matchesRoutePrefix(pathname, "/settings/checklists")) {
+    return featureFlags?.construction === true && hasModuleActionAccess({ role, modulePermissions, moduleKey: "checklists", action: "view" });
+  }
+
+  // M05/F1: planning needs the construction feature explicitly ON AND planning:view (M04-D29 pattern).
+  if (matchesRoutePrefix(pathname, "/planning")) {
+    return featureFlags?.construction === true && hasModuleActionAccess({ role, modulePermissions, moduleKey: "planning", action: "view" });
+  }
+
+  // M05/F3: /field (my day) is every company member's own space (self API), for construction companies.
+  if (matchesRoutePrefix(pathname, "/field")) {
+    return featureFlags?.construction === true;
+  }
+
+  // M05/F2: team absences (my requests + team requests) need the construction feature AND absences:view.
+  if (matchesRoutePrefix(pathname, "/team")) {
+    return featureFlags?.construction === true && hasModuleActionAccess({ role, modulePermissions, moduleKey: "absences", action: "view" });
+  }
+
   // M03/B7: Business Center pages (feature businessCenter AND view on their module).
   const businessCenterModule = businessCenterModuleForPath(pathname);
   if (businessCenterModule) {
@@ -138,7 +176,10 @@ export function getDefaultCrmLandingPath(
   featureFlags?: Partial<CompanyFeatureFlags> | null
 ): string {
   const settingsLandingPath = getSettingsLandingPath(role, modulePermissions, featureFlags);
+  // M05/F3: technicians of a construction company land on their day (/field); everyone else is unchanged.
+  const fieldFirst = role === "technician" && featureFlags?.construction === true ? ["/field"] : [];
   const candidates = [
+    ...fieldFirst,
     "/dashboard",
     "/expenses",
     "/tickets",

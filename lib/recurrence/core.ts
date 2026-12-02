@@ -17,7 +17,8 @@ import ConnectEmailClient from '@/emails/connectEmailClient';
 import { sendInvoice } from '@/lib/email';
 import { createInvoiceWithUniqueNumber as createInvoiceWithCompanyUniqueNumber } from '@/lib/invoice-number';
 import { InvoicePdfTemplate } from '@/lib/pdf/InvoicePdfTemplate';
-import { computeQuoteLine, computeQuoteTotalsFromComputedLines } from '@/lib/quote-calculations';
+import { roundQty } from '@/lib/money';
+import { computeQuoteLine, computeQuoteTotalsFromComputedLines, isMoneyLine, normalizeQuoteLineKind } from '@/lib/quote-calculations';
 import { resolveReminderLocalePreference } from '@/lib/reminders/formal-notice';
 import { buildInvoicePayUrl, generatePaymentToken, generateTokenExpiry, isTokenExpired } from '@/lib/tokens';
 import { buildPdfExtras } from '@/lib/custom-fields/pdf-server';
@@ -143,7 +144,21 @@ type CloneableRecurrenceLineItem = {
   totalExcludingTax?: number;
   vatAmount?: number;
   totalIncludingTax?: number;
+  /** M04/B1: structure of lines copied from a structured quote. */
+  kind?: string | null;
+  number?: string | null;
+  level?: number | null;
+  unit?: string | null;
+  sourceRowId?: string | null;
 };
+
+/** M04/B1: legacy integer quantities are unchanged; decimals keep 3 places; section/note rows stay at 0. */
+function cloneQuantity(item: CloneableRecurrenceLineItem): number {
+  if (!isMoneyLine(item.kind)) return 0;
+  if (Number.isInteger(item.quantity)) return Math.max(1, item.quantity);
+  const rounded = roundQty(Number(item.quantity));
+  return rounded > 0 ? rounded : 1;
+}
 
 function toDateOrNull(value?: string | Date | null): Date | null {
   if (!value) {
@@ -168,7 +183,7 @@ function toObjectIdOrNull(value?: string | mongoose.Types.ObjectId | null): mong
 
 function cloneLineItemsForNewInvoice(items: CloneableRecurrenceLineItem[]): RecurrenceInvoiceLike['lineItems'] {
   return items.map((item) => {
-    const quantity = Math.max(1, Math.round(item.quantity));
+    const quantity = cloneQuantity(item);
     const baseUnitPriceExcludingTax = Math.max(
       0,
       Math.round(item.baseUnitPriceExcludingTax ?? item.unitPriceExcludingTax ?? 0)
@@ -205,6 +220,15 @@ function cloneLineItemsForNewInvoice(items: CloneableRecurrenceLineItem[]): Recu
       totalExcludingTax,
       vatAmount,
       totalIncludingTax,
+      ...(item.kind !== undefined || item.number !== undefined || item.unit !== undefined
+        ? {
+            kind: normalizeQuoteLineKind(item.kind),
+            number: item.number ?? null,
+            level: typeof item.level === 'number' ? item.level : 0,
+            unit: item.unit ?? null,
+            sourceRowId: item.sourceRowId ?? null,
+          }
+        : {}),
     };
   });
 }

@@ -5,6 +5,8 @@ env.NODE_ENV = "test";
 env.JWT_SECRET = "test-secret";
 env.PASSWORD_PEPPER = "test-pepper";
 env.EMAIL_TRANSPORT = "memory";
+// M05-D17: pushes are captured in lib/testing/push-outbox.ts; tests of the web-push transport override it.
+env.PUSH_TRANSPORT = "memory";
 env.STORAGE_DRIVER = "local";
 env.AI_MOCK = "1";
 // lib/stripe.ts throws without a key; this dummy key never reaches Stripe in tests.

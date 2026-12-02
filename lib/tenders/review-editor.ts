@@ -1,0 +1,297 @@
+/**
+ * M04/F2: pure, client-safe operations of the tender review editor. The editor keeps the WHOLE ordered row list in
+ * local state, sends it with PATCH /api/tenders/[id]/rows (M04/B5) and lets the server recompute levels, parents,
+ * issues and stats.
+ *
+ * M04-D30: the editor never deletes a source row. "Remove" deletes a row added in this editing session and hides
+ * any other row (hidden rows stay restorable and never reach the quote); a merge hides the absorbed row unless it
+ * was added in this session. The server accepts hiding for every row, so no extraction snapshot is needed here.
+ */
+import type { TenderRowKind } from "@/lib/tenders/constants";
+
+export type EditorRow = {
+  rowId: string;
+  kind: TenderRowKind;
+  number: string | null;
+  level: number;
+  parentRowId: string | null;
+  description: string;
+  unit: string | null;
+  quantity: number | null;
+  /** Integer cents (M04-D20). */
+  unitPriceExcludingTax: number | null;
+  vatRate: number | null;
+  sourceRef: { page?: number | null; sheet?: string | null; cell?: string | null; line?: number | null; bbox?: number[] };
+  confidence: number;
+  issues: string[];
+  editedByUser: boolean;
+  hidden: boolean;
+};
+
+/** Body row of PATCH /api/tenders/[id]/rows. Non-item rows never carry quantity or prices. */
+export type RowEditPayload = {
+  rowId: string;
+  kind: TenderRowKind;
+  number: string | null;
+  description: string;
+  unit: string | null;
+  quantity: number | null;
+  unitPriceExcludingTax: number | null;
+  vatRate: number | null;
+  hidden: boolean;
+};
+
+export function toRowEdits(rows: readonly EditorRow[]): RowEditPayload[] {
+  return rows.map((row) => {
+    const item = row.kind === "item";
+    return {
+      rowId: row.rowId,
+      kind: row.kind,
+      number: row.number?.trim() ? row.number.trim() : null,
+      description: row.description,
+      unit: row.unit?.trim() ? row.unit.trim() : null,
+      quantity: item ? row.quantity : null,
+      unitPriceExcludingTax: item ? row.unitPriceExcludingTax : null,
+      vatRate: item ? row.vatRate : null,
+      hidden: row.hidden,
+    };
+  });
+}
+
+/** rowIds of the visible items that cannot become quote lines (same rule as the server's itemsMissingQuantity). */
+export function missingQuantityRowIds(rows: readonly EditorRow[]): string[] {
+  return rows.filter((row) => !row.hidden && row.kind === "item" && !(typeof row.quantity === "number" && row.quantity > 0)).map((row) => row.rowId);
+}
+
+export type EditorCounts = { items: number; sections: number; issues: number; hidden: number };
+
+export function editorCounts(rows: readonly EditorRow[]): EditorCounts {
+  const counts: EditorCounts = { items: 0, sections: 0, issues: 0, hidden: 0 };
+  for (const row of rows) {
+    if (row.hidden) {
+      counts.hidden += 1;
+      continue;
+    }
+    if (row.kind === "item") counts.items += 1;
+    if (row.kind === "section") counts.sections += 1;
+    if (row.issues.length > 0) counts.issues += 1;
+  }
+  return counts;
+}
+
+export function updateRow(rows: readonly EditorRow[], rowId: string, patch: Partial<Omit<EditorRow, "rowId">>): EditorRow[] {
+  return rows.map((row) => (row.rowId === rowId ? { ...row, ...patch } : row));
+}
+
+/** Changing the kind of a row: only items keep a quantity and prices. */
+export function setRowKind(rows: readonly EditorRow[], rowId: string, kind: TenderRowKind): EditorRow[] {
+  return rows.map((row) => {
+    if (row.rowId !== rowId || row.kind === kind) return row;
+    return kind === "item" ? { ...row, kind } : { ...row, kind, quantity: null, unitPriceExcludingTax: null, vatRate: null };
+  });
+}
+
+/**
+ * Where to split a description: at the caret when both parts keep text, otherwise at the whitespace closest to the
+ * middle. null when the text cannot be split (a single word).
+ */
+export function splitPoint(description: string, caret?: number | null): number | null {
+  const valid = (at: number) => at > 0 && at < description.length && description.slice(0, at).trim() !== "" && description.slice(at).trim() !== "";
+  if (typeof caret === "number" && valid(caret)) return caret;
+  const middle = description.length / 2;
+  let best: number | null = null;
+  for (let index = 0; index < description.length; index += 1) {
+    if (/\s/.test(description[index]) && valid(index) && (best === null || Math.abs(index - middle) < Math.abs(best - middle))) best = index;
+  }
+  return best;
+}
+
+/**
+ * Splits a row in two at `at`: the first part keeps the row (number, unit, quantity, prices); the second part is a
+ * new note row placed right after it (the server gives it the origin's source location). null when not splittable.
+ */
+export function splitRow(rows: readonly EditorRow[], rowId: string, at: number, newRowId: string): EditorRow[] | null {
+  const index = rows.findIndex((row) => row.rowId === rowId);
+  if (index < 0) return null;
+  const origin = rows[index];
+  const first = origin.description.slice(0, at).trim();
+  const second = origin.description.slice(at).trim();
+  if (!first || !second) return null;
+  const created: EditorRow = {
+    rowId: newRowId,
+    kind: "note",
+    number: null,
+    level: origin.level,
+    parentRowId: origin.parentRowId,
+    description: second,
+    unit: null,
+    quantity: null,
+    unitPriceExcludingTax: null,
+    vatRate: null,
+    sourceRef: { ...origin.sourceRef },
+    confidence: 1,
+    issues: [],
+    editedByUser: true,
+    hidden: false,
+  };
+  const next = [...rows];
+  next.splice(index, 1, { ...origin, description: first }, created);
+  return next;
+}
+
+/** Index of the next visible row after `index`, or -1. */
+function nextVisibleIndex(rows: readonly EditorRow[], index: number): number {
+  for (let position = index + 1; position < rows.length; position += 1) {
+    if (!rows[position].hidden) return position;
+  }
+  return -1;
+}
+
+export function canMergeWithNext(rows: readonly EditorRow[], rowId: string): boolean {
+  const index = rows.findIndex((row) => row.rowId === rowId);
+  return index >= 0 && !rows[index].hidden && nextVisibleIndex(rows, index) >= 0;
+}
+
+/**
+ * Merges a row with the next visible row: the first keeps its rowId with both descriptions joined by a space; when
+ * it has no quantity yet and the next row is an item, it takes the item's kind, unit, quantity and prices. The
+ * absorbed row is removed if it was added in this session (`sessionRowIds`), otherwise hidden (M04-D30).
+ */
+export function mergeWithNext(rows: readonly EditorRow[], rowId: string, sessionRowIds: ReadonlySet<string>): EditorRow[] | null {
+  const index = rows.findIndex((row) => row.rowId === rowId);
+  if (index < 0 || rows[index].hidden) return null;
+  const nextIndex = nextVisibleIndex(rows, index);
+  if (nextIndex < 0) return null;
+  const first = rows[index];
+  const absorbed = rows[nextIndex];
+  const takeItem = absorbed.kind === "item" && !(typeof first.quantity === "number" && first.quantity > 0);
+  const merged: EditorRow = {
+    ...first,
+    description: `${first.description.trim()} ${absorbed.description.trim()}`.trim(),
+    number: first.number ?? absorbed.number,
+    ...(takeItem
+      ? {
+          kind: "item" as const,
+          unit: first.unit ?? absorbed.unit,
+          quantity: absorbed.quantity,
+          unitPriceExcludingTax: first.unitPriceExcludingTax ?? absorbed.unitPriceExcludingTax,
+          vatRate: first.vatRate ?? absorbed.vatRate,
+        }
+      : {}),
+  };
+  const next = rows.map((row, position) => (position === index ? merged : position === nextIndex ? { ...row, hidden: true } : row));
+  return sessionRowIds.has(absorbed.rowId) ? next.filter((_, position) => position !== nextIndex) : next;
+}
+
+/** Removes a row added in this session, hides any other row (M04-D30). */
+export function removeRow(rows: readonly EditorRow[], rowId: string, sessionRowIds: ReadonlySet<string>): EditorRow[] {
+  if (sessionRowIds.has(rowId)) return rows.filter((row) => row.rowId !== rowId);
+  return updateRow(rows, rowId, { hidden: true });
+}
+
+/** Moves the row at `from` to position `to` (both clamped). */
+export function moveRowTo(rows: readonly EditorRow[], from: number, to: number): EditorRow[] {
+  if (from < 0 || from >= rows.length) return [...rows];
+  const target = Math.max(0, Math.min(rows.length - 1, to));
+  if (target === from) return [...rows];
+  const next = [...rows];
+  const [moved] = next.splice(from, 1);
+  next.splice(target, 0, moved);
+  return next;
+}
+
+/** Moves a row one step up (-1) or down (+1). */
+export function moveRow(rows: readonly EditorRow[], rowId: string, delta: -1 | 1): EditorRow[] {
+  const index = rows.findIndex((row) => row.rowId === rowId);
+  return index < 0 ? [...rows] : moveRowTo(rows, index, index + delta);
+}
+
+/**
+ * After a successful save: keep what the user typed meanwhile, take the server-computed fields (level, parent,
+ * issues, confidence, editedByUser) of the rows the server returned.
+ */
+export function mergeServerRows(local: readonly EditorRow[], server: readonly EditorRow[]): EditorRow[] {
+  const computed = new Map(server.map((row) => [row.rowId, row]));
+  return local.map((row) => {
+    const saved = computed.get(row.rowId);
+    return saved ? { ...row, level: saved.level, parentRowId: saved.parentRowId, issues: saved.issues, confidence: saved.confidence, editedByUser: saved.editedByUser } : row;
+  });
+}
+
+// ── number inputs (FR or EN typing) ──────────────────────────────────────────
+
+/** "12,5" / "12.5" / "1 234,567" → number, with at most `decimals` decimals; "" → null; anything else → undefined (invalid). */
+export function parseDecimalInput(text: string, decimals: number): number | null | undefined {
+  const compact = text.replace(/[\s  ]/g, "").replace(",", ".");
+  if (compact === "") return null;
+  if (!/^\d+(\.\d+)?$/.test(compact)) return undefined;
+  const [, fraction = ""] = compact.split(".");
+  if (fraction.length > decimals) return undefined;
+  return Number(compact);
+}
+
+export function parseQuantityInput(text: string): number | null | undefined {
+  return parseDecimalInput(text, 3);
+}
+
+/** Euros typed by the user → integer cents (at most 2 decimals). */
+export function parseEuroInputToCents(text: string): number | null | undefined {
+  const euros = parseDecimalInput(text, 2);
+  return euros === null || euros === undefined ? euros : Math.round(euros * 100);
+}
+
+export function parseVatInput(text: string): number | null | undefined {
+  const value = parseDecimalInput(text, 2);
+  return value === null || value === undefined ? value : value > 100 ? undefined : value;
+}
+
+export function formatDecimalInput(value: number | null | undefined, locale: "en" | "fr", decimals: number): string {
+  if (value === null || value === undefined) return "";
+  const text = Number(value.toFixed(decimals)).toString();
+  return locale === "fr" ? text.replace(".", ",") : text;
+}
+
+export function formatCentsInput(cents: number | null | undefined, locale: "en" | "fr"): string {
+  if (cents === null || cents === undefined) return "";
+  const text = (cents / 100).toFixed(2);
+  return locale === "fr" ? text.replace(".", ",") : text;
+}
+
+// ── undo / redo ──────────────────────────────────────────────────────────────
+
+export type History = { past: EditorRow[][]; present: EditorRow[]; future: EditorRow[][]; lastGroup: string | null };
+
+export const HISTORY_LIMIT = 100;
+
+export function createHistory(rows: EditorRow[]): History {
+  return { past: [], present: rows, future: [], lastGroup: null };
+}
+
+/**
+ * New state. Consecutive changes with the same `group` (typing in one field of one row) replace the last step
+ * instead of adding one, so one undo reverts the whole word, not one letter.
+ */
+export function pushHistory(history: History, next: EditorRow[], group: string | null = null): History {
+  if (next === history.present) return history;
+  if (group !== null && group === history.lastGroup) return { ...history, present: next, future: [] };
+  const past = [...history.past, history.present].slice(-HISTORY_LIMIT);
+  return { past, present: next, future: [], lastGroup: group };
+}
+
+export function undo(history: History): History {
+  if (history.past.length === 0) return history;
+  const previous = history.past[history.past.length - 1];
+  return { past: history.past.slice(0, -1), present: previous, future: [history.present, ...history.future], lastGroup: null };
+}
+
+export function redo(history: History): History {
+  if (history.future.length === 0) return history;
+  const [next, ...future] = history.future;
+  return { past: [...history.past, history.present], present: next, future, lastGroup: null };
+}
+
+/** Maps a 400 field path "rows.12.quantity" to the rowId at that index of the sent list. */
+export function rowIdOfFieldPath(sent: readonly { rowId: string }[], field: string): string | null {
+  const match = /^rows\.(\d+)\./.exec(field);
+  return match ? (sent[Number(match[1])]?.rowId ?? null) : null;
+}

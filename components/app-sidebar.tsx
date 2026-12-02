@@ -15,7 +15,7 @@ import {
   SidebarMenuButton,
   SidebarMenuItem,
 } from "@/components/ui/sidebar"
-import { Building2Icon, CalendarIcon, CheckSquareIcon, FileDownIcon, FilesIcon, FileTextIcon, FolderKanbanIcon, LayoutDashboardIcon, MessageSquareIcon, NotebookPenIcon, PackageSearchIcon, ReceiptTextIcon, SettingsIcon, TruckIcon, UsersIcon, WalletCardsIcon } from "lucide-react"
+import { Building2Icon, CalendarIcon, CalendarOffIcon, CalendarRangeIcon, HardHatIcon, CheckSquareIcon, FileDownIcon, FileSpreadsheetIcon, FilesIcon, FileTextIcon, FolderKanbanIcon, LayoutDashboardIcon, MessageSquareIcon, NotebookPenIcon, PackageSearchIcon, ReceiptTextIcon, SettingsIcon, TruckIcon, UsersIcon, WalletCardsIcon } from "lucide-react"
 import { useLocale } from "@/components/providers/locale-provider"
 import { useAuthMe } from "@/hooks/useAuthMe"
 import { canAccessCrmPath, getSettingsLandingPath } from "@/lib/route-access"
@@ -43,9 +43,13 @@ const BUSINESS_CENTER_LABEL_KEYS: Record<BusinessCenterNavKey, string> = {
 
 type NavKey =
   | "dashboard"
+  | "field"
   | "clients"
   | "suppliers"
   | "catalogue"
+  | "tenders"
+  | "planning"
+  | "absences"
   | "quotes"
   | "invoices"
   | "tickets"
@@ -60,10 +64,18 @@ const navItems: ReadonlyArray<{
   url: string
   icon: React.ReactNode
 }> = [
+  // M05/F3: "My day" (/field) for construction companies (canAccessCrmPath).
+  { key: "field", url: "/field", icon: <HardHatIcon /> },
   { key: "dashboard", url: "/dashboard", icon: <LayoutDashboardIcon /> },
   { key: "clients", url: "/clients", icon: <UsersIcon /> },
   { key: "suppliers", url: "/suppliers", icon: <TruckIcon /> },
   { key: "catalogue", url: "/catalogue", icon: <PackageSearchIcon /> },
+  // M04/F1: shown only with tenders:view AND the construction feature (canAccessCrmPath).
+  { key: "tenders", url: "/tenders", icon: <FileSpreadsheetIcon /> },
+  // M05/F1: planning:view AND the construction feature (canAccessCrmPath), like tenders (M04-D29).
+  { key: "planning", url: "/planning", icon: <CalendarRangeIcon /> },
+  // M05/F2: absences:view AND the construction feature.
+  { key: "absences", url: "/team/absences", icon: <CalendarOffIcon /> },
   { key: "quotes", url: "/quotes", icon: <ReceiptTextIcon /> },
   { key: "invoices", url: "/invoices", icon: <FileTextIcon /> },
   { key: "tickets", url: "/tickets", icon: <MessageSquareIcon /> },
@@ -89,10 +101,14 @@ const sidebarMessages = {
       overdueExpenses: (n: number) => `${n} overdue expenses`,
     },
     nav: {
+      field: "My day",
       dashboard: "Dashboard",
       clients: "Clients",
       suppliers: "Suppliers",
       catalogue: "Products & Services",
+      tenders: "Tenders",
+      planning: "Planning",
+      absences: "Absences",
       quotes: "Quotes",
       notes: "Notes",
       expenses: "Expenses",
@@ -117,10 +133,14 @@ const sidebarMessages = {
       overdueExpenses: (n: number) => `${n} depense(s) en retard`,
     },
     nav: {
+      field: "Ma journée",
       dashboard: "Tableau de bord",
       clients: "Clients",
       suppliers: "Fournisseurs",
       catalogue: "Produits & Services",
+      tenders: "Appels d'offres",
+      planning: "Planning",
+      absences: "Absences",
       quotes: "Devis",
       notes: "Notes",
       expenses: "Dépenses",
@@ -267,7 +287,7 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
                     isActive={isActive}
                     className="h-10 bg-transparent text-(--color-text-secondary) hover:bg-transparent hover:text-(--color-text-secondary) data-[active=true]:bg-(--color-background-info) data-[active=true]:text-(--color-text-info)"
                   >
-                    <Link href={item.url}>
+                    <Link href={item.url} data-testid={item.key === "tenders" || item.key === "planning" || item.key === "absences" || item.key === "field" ? `nav-${item.key}` : undefined}>
                       {item.icon}
                       <span>{t.nav[item.key]}</span>
                       {badgeNode}

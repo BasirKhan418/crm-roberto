@@ -10,6 +10,13 @@
  * tasks of the perf admin for the status cycle), 5k appointments, 3k documents (1–3 versions) and 30k time
  * entries, plus the perf admin's ICS feed token (PERF_ICS_TOKEN). Dates are relative to the seed time, so the
  * current month, the supervision week and the ICS window (today − 30 … + 181 days) always hold data.
+ * M04/T7: featureFlags.construction on (every M04 route is construction-gated), a 2,000-row CSV tender in review
+ * (stored original + snapshot) and a project created from an accepted 500-line structured quote with its 500 work
+ * items (tests/perf/perf-ids.ts labels).
+ * M05/T7: planning volume of M05 §7 T7: 48 more technicians (60 people), 3,000 dated assignments on the 100 active
+ * (planned / in progress) projects around the current month (the perf admin is planned today, 07:30, for /field and
+ * /api/me/work/today), 400 absences (users 30–59, every status) and 500 due push reminders (users 0–29, each tied to
+ * an active assignment) for the one-shot dispatcher budget.
  * Login: perf-admin@perf.test / Test1234!
  *
  *   MONGO_URI=mongodb://127.0.0.1:<port>/roby-test npx tsx tests/perf/seed-perf.ts [--reset]
@@ -19,6 +26,8 @@
  */
 import { faker } from "@faker-js/faker";
 import mongoose from "mongoose";
+
+import { createHash } from "crypto";
 
 import ConnectDb from "@/db/connectDb";
 import CalendarEvent from "@/db/models/CalendarEvent";
@@ -32,19 +41,42 @@ import Project from "@/db/models/Project";
 import Quote from "@/db/models/Quote";
 import Task from "@/db/models/Task";
 import Ticket from "@/db/models/Ticket";
+import TenderDocument from "@/db/models/TenderDocument";
 import TimeEntry from "@/db/models/TimeEntry";
 import User from "@/db/models/User";
 import WorkflowDefinition from "@/db/models/WorkflowDefinition";
+import WorkItem from "@/db/models/WorkItem";
+import AbsenceRequest from "@/db/models/AbsenceRequest";
+import ProjectAssignment from "@/db/models/ProjectAssignment";
+import ScheduledNotification from "@/db/models/ScheduledNotification";
 import { hashFeedToken } from "@/db/repository/calendar";
 import { ensureSequenceAtLeast } from "@/db/repository/counter";
 import { computeQuoteLine, computeQuoteTotalsFromComputedLines } from "@/lib/quote-calculations";
+import { normalizeUnit } from "@/lib/tenders/units";
+import { getStorageDriver } from "@/lib/storage/driver";
 import { assertSafeSeedUri } from "@/scripts/seed-test";
-import { PERF_CYCLE_TASKS, PERF_ICS_TOKEN, perfProjectIdHex, perfQuoteIdHex, perfTaskIdHex } from "@/tests/perf/perf-ids";
+import {
+  PERF_CYCLE_TASKS,
+  PERF_ICS_TOKEN,
+  PERF_TENDER_LABEL,
+  PERF_WORK_ITEMS,
+  PERF_WORK_ITEMS_PROJECT_LABEL,
+  PERF_WORK_ITEMS_QUOTE_LABEL,
+  perfObjectIdHex,
+  perfProjectIdHex,
+  perfQuoteIdHex,
+  perfTaskIdHex,
+  perfTenderCsv,
+  perfTenderRows,
+} from "@/tests/perf/perf-ids";
 import {
   makeCompany,
   makeCompanyProfile,
   makeCustomFieldDefinition,
+  makeQuote,
+  makeTender,
   makeUser,
+  makeWorkItemsFromQuote,
   makeWorkflowDefinition,
   seedObjectId,
   TEST_PASSWORD,
@@ -327,6 +359,8 @@ export async function runPerfSeed(options: { reset?: boolean } = {}) {
   );
 
   await seedPerfBusinessCenter(companyId, adminId, clientIds);
+  await seedPerfConstruction(companyId, adminId, clientIds);
+  await seedPerfPlanning(companyId, adminId);
 }
 
 /** M03/T7: Business Center volume (see the header). Dates are relative to the seed time. */
@@ -519,6 +553,242 @@ async function seedPerfBusinessCenter(companyId: mongoose.Types.ObjectId, adminI
     "time entries"
   );
 }
+
+/**
+ * M04/T7: construction volume (see the header). Idempotent on its own records, so a --reset run rebuilds them too.
+ * The tender is seeded as the extraction leaves it (rows = snapshot, status review); its CSV original is stored
+ * like an upload so the review page can draw it.
+ */
+async function seedPerfConstruction(companyId: mongoose.Types.ObjectId, adminId: mongoose.Types.ObjectId, clientIds: mongoose.Types.ObjectId[]) {
+  await Company.updateOne({ _id: companyId }, { $set: { "featureFlags.construction": true } });
+
+  const tenderId = new mongoose.Types.ObjectId(perfObjectIdHex(PERF_TENDER_LABEL));
+  const projectId = new mongoose.Types.ObjectId(perfObjectIdHex(PERF_WORK_ITEMS_PROJECT_LABEL));
+  const quoteId = new mongoose.Types.ObjectId(perfObjectIdHex(PERF_WORK_ITEMS_QUOTE_LABEL));
+  await Promise.all([
+    TenderDocument.deleteMany({ companyId, _id: tenderId }),
+    WorkItem.deleteMany({ companyId, projectId }),
+    Project.deleteMany({ companyId, _id: projectId }),
+    Quote.deleteMany({ _id: quoteId }),
+  ]);
+
+  const rows = perfTenderRows();
+  const csv = Buffer.from(perfTenderCsv(rows), "utf8");
+  const storageKey = `companies/${String(companyId)}/tenders/2026/12/perf-big-dpgf.csv`;
+  if (process.env.STORAGE_DRIVER === "local") {
+    await getStorageDriver().putObject({ key: storageKey, body: csv, contentType: "text/csv" });
+  }
+  await makeTender({
+    _id: tenderId,
+    companyId,
+    createdBy: adminId,
+    clientId: clientIds[0],
+    title: "Perf DPGF 2,000 lignes",
+    original: { storageKey, fileName: "perf-big-dpgf.csv", mimeType: "text/csv", sizeBytes: csv.length, sha256: createHash("sha256").update(csv).digest("hex") },
+    sourceType: "csv",
+    status: "review",
+    rows: rows.map((row, index) => ({
+      kind: row.kind,
+      number: row.number,
+      level: row.level,
+      description: row.description,
+      unit: row.unit,
+      unitNormalized: row.unit ? normalizeUnit(row.unit) : null,
+      quantity: row.quantity,
+      line: index + 2,
+    })),
+  });
+  console.log(`[seed-perf] tender ${rows.length} rows`);
+
+  // 500 quote lines = 25 blocks of 1 section + 18 items + 1 note; every line becomes one work item.
+  const lines = Array.from({ length: PERF_WORK_ITEMS }, (_, index) => {
+    const block = Math.floor(index / 20) + 1;
+    const position = index % 20;
+    if (position === 0) return { kind: "section" as const, number: String(block), level: 0, name: `LOT ${block} – GROS ŒUVRE`, quantity: 0, unitPriceExcludingTax: 0, vatRate: 17 };
+    if (position === 19) return { kind: "note" as const, number: null, level: 1, name: `Prestations du lot ${block} conformes au CCTP`, quantity: 0, unitPriceExcludingTax: 0, vatRate: 17 };
+    return {
+      kind: "item" as const,
+      number: `${block}.${position}`,
+      level: 1,
+      name: `Ouvrage ${block}.${position} – maçonnerie et finitions`,
+      unit: (["m²", "ml", "m3", "U"] as const)[index % 4],
+      quantity: ((index * 13) % 400) / 4 + 1,
+      unitPriceExcludingTax: 1_000 + ((index * 97) % 20_000),
+      vatRate: 17,
+    };
+  });
+  const client = await Client.findOne({ _id: clientIds[0] }).lean();
+  const quote = await makeQuote({
+    _id: quoteId,
+    userId: adminId,
+    companyId,
+    client: client as unknown as Parameters<typeof makeQuote>[0]["client"],
+    status: "accepted",
+    sequence: PERF_COUNTS.quotes + 1,
+    lines,
+  });
+  await Project.create({
+    _id: projectId,
+    companyId,
+    number: `PRJ-2026-${String(PERF_COUNTS.projects + 1).padStart(3, "0")}`,
+    name: "Perf project from quote (500 work items)",
+    clientId: clientIds[0],
+    status: "in_progress",
+    siteAddress: { street: "1 rue du Chantier", postalCode: "1611", city: "Luxembourg", country: "LU", notes: null },
+    supervisorId: adminId,
+    teamUserIds: [],
+    budget: { amountExclTax: Math.round(Number(quote.totalExcludingTax)) / 100, hours: null },
+    sourceQuoteId: quoteId,
+    tags: [],
+    customFields: {},
+    workflowStep: null,
+    workflowHistory: [],
+    createdBy: adminId,
+    updatedBy: null,
+    deletedAt: null,
+  });
+  await ensureSequenceAtLeast({ companyId, key: "project:2026", value: PERF_COUNTS.projects + 1 });
+  await Quote.updateOne({ _id: quoteId }, { $set: { projectId } });
+  const items = await makeWorkItemsFromQuote({
+    companyId,
+    projectId,
+    quote: quote as unknown as Parameters<typeof makeWorkItemsFromQuote>[0]["quote"],
+    idFor: (index) => perfObjectIdHex(`work-item:perf:${index}`),
+  });
+  console.log(`[seed-perf] project with ${items.length} work items`);
+}
+
+/**
+ * M05/T7: planning volume (see the header). Idempotent on its own records (assignments, absences and reminders of
+ * the Perf company are rebuilt), so a --reset run rebuilds them too. Days are Luxembourg "YYYY-MM-DD" strings
+ * relative to the seed time (M05-D3); the reminders are due a day before the seed time so the first dispatcher run
+ * claims exactly them (oldest first).
+ */
+async function seedPerfPlanning(companyId: mongoose.Types.ObjectId, adminId: mongoose.Types.ObjectId) {
+  await Promise.all([
+    ProjectAssignment.deleteMany({ companyId }),
+    AbsenceRequest.deleteMany({ companyId }),
+    ScheduledNotification.deleteMany({ companyId }),
+  ]);
+  const now = Date.now();
+  const day = (offset: number) => luxembourgDay(new Date(now + offset * DAY_MS));
+  const dayDate = (value: string) => new Date(`${value}T00:00:00.000Z`);
+
+  const extraTechnicians = PERF_PLANNING_PEOPLE - 12;
+  for (let i = 0; i < extraTechnicians; i += 1) {
+    const index = 10 + i;
+    await makeUser({
+      _id: seedObjectId(`user:perf:technician:${index}`),
+      companyId,
+      role: "technician",
+      email: `perf-technician-${index + 1}@perf.test`,
+      name: `Perf Technician ${index + 1}`,
+      password: TEST_PASSWORD,
+      hourlyCostRate: 40,
+    });
+  }
+  const people = [
+    adminId,
+    seedObjectId("user:perf:manager"),
+    ...Array.from({ length: PERF_PLANNING_PEOPLE - 2 }, (_, i) => seedObjectId(`user:perf:technician:${i}`)),
+  ];
+  // Projects i % 6 = 0 (in progress) and 1 (planned) are active (M03 perf statuses), dated around today.
+  const activeProjects = Array.from({ length: PERF_COUNTS.projects }, (_, i) => i).filter((i) => i % 6 < 2);
+
+  const assignments = Array.from({ length: PERF_PLANNING_ASSIGNMENTS }, (_, k) => {
+    const start = (k % 40) - 20;
+    const length = (k % 7) + 1;
+    const first = k === 0;
+    return {
+      _id: new mongoose.Types.ObjectId(perfObjectIdHex(`assignment:perf:${k}`)),
+      companyId,
+      projectId: projectOid(first ? 0 : activeProjects[k % activeProjects.length]),
+      userId: first ? adminId : people[k % people.length],
+      role: k % 10 === 0 ? "supervisor" : "worker",
+      startDate: dayDate(first ? day(-1) : day(start)),
+      endDate: dayDate(first ? day(3) : day(start + length - 1)),
+      startTime: "07:30",
+      departureTime: "06:45",
+      instructions: first ? "Perf: today's site, gate code 1234" : "",
+      createdBy: adminId,
+      updatedBy: adminId,
+      deletedAt: null,
+    };
+  });
+  await insertInBatches(ProjectAssignment, assignments.length, (k) => assignments[k], "assignments");
+
+  const ABSENCE_STATUSES = ["approved", "approved", "pending", "approved", "rejected", "pending", "approved", "cancelled", "approved", "pending"] as const;
+  const ABSENCE_TYPES = ["holiday", "sickness", "training", "unpaid", "other"] as const;
+  await insertInBatches(
+    AbsenceRequest,
+    PERF_PLANNING_ABSENCES,
+    (k) => {
+      const status = ABSENCE_STATUSES[k % ABSENCE_STATUSES.length];
+      const start = (k % 60) - 30;
+      return {
+        companyId,
+        userId: people[30 + (k % 30)],
+        type: ABSENCE_TYPES[k % ABSENCE_TYPES.length],
+        startDate: dayDate(day(start)),
+        endDate: dayDate(day(start + (k % 4))),
+        halfDayStart: k % 9 === 0,
+        halfDayEnd: false,
+        reason: "",
+        attachment: null,
+        status,
+        reviewedBy: status === "approved" || status === "rejected" ? adminId : null,
+        reviewedAt: status === "approved" || status === "rejected" ? new Date(now) : null,
+        reviewNote: "",
+        createdBy: people[30 + (k % 30)],
+      };
+    },
+    "absences"
+  );
+
+  // 500 due push reminders, users 0–29 (never absent), each on one of that user's assignments of an active project.
+  const byUser = new Map<string, (typeof assignments)[number][]>();
+  for (const assignment of assignments) {
+    const key = String(assignment.userId);
+    byUser.set(key, [...(byUser.get(key) ?? []), assignment]);
+  }
+  await insertInBatches(
+    ScheduledNotification,
+    PERF_PLANNING_REMINDERS,
+    (k) => {
+      const userId = people[k % 30];
+      const own = byUser.get(String(userId)) ?? [];
+      const assignment = own[Math.floor(k / 30) % own.length];
+      const assignmentDay = luxembourgDay(assignment.startDate);
+      return {
+        companyId,
+        userId,
+        channel: "push",
+        sendAt: new Date(now - DAY_MS + k),
+        status: "pending",
+        dedupeKey: `perf:reminder:${k}`,
+        payload: { title: "Rappel chantier (perf)", body: "Début 07:30", url: "/field", tag: `perf:${k}` },
+        sourceType: "assignment",
+        sourceId: assignment._id,
+        event: "assignment_start",
+        day: assignmentDay,
+        offsetMinutes: 60,
+        attempts: 0,
+      };
+    },
+    "reminders"
+  );
+  console.log(`\n[seed-perf] planning: ${people.length} people, ${assignments.length} assignments, ${PERF_PLANNING_ABSENCES} absences, ${PERF_PLANNING_REMINDERS} reminders`);
+}
+
+/** "YYYY-MM-DD" of a timestamp in Europe/Luxembourg (M05-D3). */
+function luxembourgDay(date: Date): string {
+  return new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Luxembourg", year: "numeric", month: "2-digit", day: "2-digit" }).format(date);
+}
+
+const PERF_PLANNING_PEOPLE = 60;
+const PERF_PLANNING_ASSIGNMENTS = 3_000;
+const PERF_PLANNING_ABSENCES = 400;
+const PERF_PLANNING_REMINDERS = 500;
 
 const invokedDirectly = process.argv[1] && /seed-perf\.ts$/.test(process.argv[1]);
 if (invokedDirectly) {

@@ -1,0 +1,88 @@
+{
+  "rows": [
+    {
+      "kind": "note",
+      "number": null,
+      "description": "Releve chantier",
+      "unit": null,
+      "quantity": null
+    },
+    {
+      "kind": "section",
+      "number": "4",
+      "description": "PEINTURE",
+      "unit": null,
+      "quantity": null
+    },
+    {
+      "kind": "item",
+      "number": "4.1",
+      "description": "Impression des murs",
+      "unit": "m2",
+      "quantity": 1240
+    },
+    {
+      "kind": "item",
+      "number": "4.2",
+      "description": "Peinture acrylique mate",
+      "unit": "m2",
+      "quantity": 1240
+    },
+    {
+      "kind": "item",
+      "number": "4.3",
+      "description": "Peinture des plafonds",
+      "unit": "m2",
+      "quantity": 412
+    },
+    {
+      "kind": "item",
+      "number": "4.4",
+      "description": "Lasure des boiseries",
+      "unit": "ml",
+      "quantity": 318.5
+    },
+    {
+      "kind": "item",
+      "number": "4.5",
+      "description": "Peinture des portes",
+      "unit": "U",
+      "quantity": 24
+    },
+    {
+      "kind": "section",
+      "number": "5",
+      "description": "SOLS SOUPLES",
+      "unit": null,
+      "quantity": null
+    },
+    {
+      "kind": "item",
+      "number": "5.1",
+      "description": "Ragreage autolissant",
+      "unit": "m2",
+      "quantity": 380
+    },
+    {
+      "kind": "item",
+      "number": "5.2",
+      "description": "Revetement vinyle",
+      "unit": "m2",
+      "quantity": 380
+    },
+    {
+      "kind": "item",
+      "number": "5.3",
+      "description": "Plinthes assorties",
+      "unit": "ml",
+      "quantity": 290
+    },
+    {
+      "kind": "item",
+      "number": "5.4",
+      "description": "Barres de seuil",
+      "unit": "U",
+      "quantity": 18
+    }
+  ]
+}

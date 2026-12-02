@@ -1,0 +1,103 @@
+/**
+ * M04: extraction pipeline of one tender original: engine by source type → deterministic classification →
+ * optional AI structuring (lib/tenders/ai-structure.ts) checked by the deterministic validator
+ * (lib/tenders/validate.ts) → rows in the SOURCE order (ids, original order, parents). Pure with respect to the
+ * database: the job runner (lib/tenders/process.ts) loads the tender, calls this and stores the result.
+ */
+import type { TenderRowRecord } from "@/db/repository/tender";
+import { shouldUseAi, structureWithAi } from "@/lib/tenders/ai-structure";
+import { classifyLines, finalizeRows } from "@/lib/tenders/classify";
+import type { TenderSourceType } from "@/lib/tenders/constants";
+import { TenderExtractionError } from "@/lib/tenders/errors";
+import { extractCsv } from "@/lib/tenders/extract/csv";
+import { extractDocx } from "@/lib/tenders/extract/docx";
+import { extractOcr } from "@/lib/tenders/extract/ocr";
+import { extractPdfText } from "@/lib/tenders/extract/pdf-text";
+import type { EngineResult } from "@/lib/tenders/extract/types";
+import { extractXlsx } from "@/lib/tenders/extract/xlsx";
+import { mergeAiRows, type ValidationReport } from "@/lib/tenders/validate";
+
+export type PipelineInput = {
+  sourceType: TenderSourceType;
+  mimeType: string;
+  fileName: string;
+  bytes: Buffer;
+  aiEnabled: boolean;
+  onProgress?: (percent: number) => Promise<void> | void;
+};
+
+export type PipelineResult = {
+  rows: TenderRowRecord[];
+  method: string[];
+  columnMap: Record<string, unknown> | null;
+  removedHeaders: string[];
+  ocrMeanConfidence: number | null;
+  aiModel: string | null;
+  /** Present when the AI step ran: what the validator accepted / refused. */
+  aiReport?: ValidationReport & { failedChunks: number };
+};
+
+/** Runs the engine of `sourceType`; reading progress is reported between 5 and 80 %. */
+export async function runEngine(input: PipelineInput): Promise<EngineResult> {
+  const pageProgress = async (page: number, total: number) => {
+    await input.onProgress?.(5 + (75 * page) / Math.max(1, total));
+  };
+  try {
+    switch (input.sourceType) {
+      case "xlsx":
+        return extractXlsx(input.bytes);
+      case "csv":
+        return extractCsv(input.bytes);
+      case "docx":
+        return await extractDocx(input.bytes);
+      case "pdf_text":
+        return await extractPdfText(input.bytes, pageProgress);
+      case "pdf_scan":
+        return await extractOcr(input.bytes, "application/pdf", pageProgress);
+      case "image":
+        return await extractOcr(input.bytes, input.mimeType, pageProgress);
+      default:
+        throw new TenderExtractionError("unsupported_source", String(input.sourceType));
+    }
+  } catch (error) {
+    if (error instanceof TenderExtractionError) throw error;
+    throw new TenderExtractionError("file_unreadable", error instanceof Error ? error.message : String(error));
+  }
+}
+
+export async function runTenderPipeline(input: PipelineInput): Promise<PipelineResult> {
+  await input.onProgress?.(5);
+  const engine = await runEngine(input);
+  await input.onProgress?.(80);
+  const hasNumberColumn = engine.lines.some((line) => line.columns?.number !== undefined);
+  let drafts = classifyLines(engine.lines, { hasNumberColumn });
+  const method = [...engine.method];
+  let aiModel: string | null = null;
+  let aiReport: PipelineResult["aiReport"];
+
+  if (shouldUseAi({ aiEnabled: input.aiEnabled, sourceType: input.sourceType, drafts, headerDetected: engine.headerDetected })) {
+    const ai = await structureWithAi(engine.lines, async (done, total) => {
+      await input.onProgress?.(80 + (15 * done) / Math.max(1, total));
+    });
+    aiModel = ai.model;
+    if (ai.chunks.length > 0) {
+      const merged = mergeAiRows({ lines: engine.lines, deterministic: drafts, chunks: ai.chunks });
+      drafts = merged.rows;
+      aiReport = { ...merged.report, failedChunks: ai.failedChunks };
+      method.push("ai_structure");
+    } else {
+      method.push("ai_unavailable");
+    }
+  }
+
+  await input.onProgress?.(95);
+  return {
+    rows: finalizeRows(drafts),
+    method,
+    columnMap: engine.columnMap,
+    removedHeaders: engine.removedHeaders,
+    ocrMeanConfidence: engine.ocrMeanConfidence,
+    aiModel,
+    ...(aiReport ? { aiReport } : {}),
+  };
+}

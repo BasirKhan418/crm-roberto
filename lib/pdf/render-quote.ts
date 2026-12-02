@@ -46,6 +46,7 @@ export async function renderQuotePdf(params: {
     // Never trust stored totals — they may be stale or calculated incorrectly.
     const computedLines = quote.lineItems.map((item) =>
       computeQuoteLine({
+        kind: item.kind,
         quantity: item.quantity,
         unitPriceExcludingTax: item.unitPriceExcludingTax,
         baseUnitPriceExcludingTax: item.baseUnitPriceExcludingTax,
@@ -68,6 +69,11 @@ export async function renderQuotePdf(params: {
         totalExcludingTax: computed.totalExcludingTax,
         vatAmount: computed.vatAmount,
         totalIncludingTax: computed.totalIncludingTax,
+        // M04/B1: structure for the structured line table (absent on legacy quotes).
+        kind: item.kind ?? 'item',
+        number: item.number ?? null,
+        level: item.level ?? 0,
+        unit: item.unit ?? null,
       };
     });
 

@@ -2,6 +2,7 @@ import { EXPENSE_ALLOWED_MIME_TYPES, EXPENSE_MAX_FILE_SIZE_BYTES } from "@/lib/e
 import { createI18nKey } from "@/lib/i18n/messages";
 import { TICKET_ALLOWED_MIME_TYPES, TICKET_MAX_FILE_SIZE_BYTES } from "@/lib/tickets/constants";
 import type { StorageArea } from "@/lib/storage/keys";
+import { TENDER_ALLOWED_MIME_TYPES, TENDER_MAX_UPLOAD_BYTES } from "@/lib/tenders/constants";
 
 /** M01/B6: upload limits per storage area (presigned PUT and server-side uploads). */
 export const DEFAULT_MAX_UPLOAD_BYTES = 25 * 1024 * 1024;
@@ -38,6 +39,12 @@ export const UPLOAD_LIMITS: Record<StorageArea, UploadLimit> = {
     allowedContentTypes: [...IMAGE_TYPES, "application/pdf", ...OFFICE_TYPES, "application/zip", "image/vnd.dwg", "application/acad", "application/dxf"],
     maxBytes: DEFAULT_MAX_UPLOAD_BYTES,
   },
+  // M04/B2: tender originals (bills of quantities), private; downloads through /api/tenders/[id]/original.
+  tenders: { allowedContentTypes: TENDER_ALLOWED_MIME_TYPES, maxBytes: TENDER_MAX_UPLOAD_BYTES },
+  // M05/B2: absence attachments (e.g. a sick note), private; owner or absences:manage only (/api/absences/[id]/attachment).
+  absences: { allowedContentTypes: ["application/pdf", "image/jpeg", "image/png", "image/heic"], maxBytes: 10 * 1024 * 1024 },
+  // M05/B3: checklist photos until M06 media (private; companies/<id>/checklists/…).
+  checklists: { allowedContentTypes: ["image/jpeg", "image/png", "image/heic", "image/webp"], maxBytes: 10 * 1024 * 1024 },
 };
 
 export type UploadValidation =

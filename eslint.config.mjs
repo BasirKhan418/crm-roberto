@@ -12,6 +12,10 @@ const eslintConfig = defineConfig([
     "out/**",
     "build/**",
     "next-env.d.ts",
+    // M04-D31: vendored third-party bundle (pdf.js worker, kept identical to node_modules by a unit test).
+    "public/vendor/**",
+    // M05/pre: git worktrees of parallel agents (each worktree is linted and type-checked on its own).
+    ".claude/**",
   ]),
 ]);
 

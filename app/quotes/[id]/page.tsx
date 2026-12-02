@@ -5,7 +5,8 @@ import { Suspense, useCallback, useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { useParams, useRouter, useSearchParams } from 'next/navigation';
 
-import { CopyIcon, DownloadIcon, FileTextIcon, PencilIcon, SendIcon, Trash2Icon } from 'lucide-react';
+import { CopyIcon, DownloadIcon, FileSpreadsheetIcon, FileTextIcon, FolderKanbanIcon, PencilIcon, SendIcon, Trash2Icon } from 'lucide-react';
+import useSWR from 'swr';
 import { toast } from 'sonner';
 
 import CrmShell from '@/components/crm-shell';
@@ -15,9 +16,14 @@ import QuoteHistoryBar from '@/components/quotes/QuoteHistoryBar';
 import SendQuoteModal from '@/components/quotes/SendQuoteModal';
 import { ShareLinkButton } from '@/components/share/ShareLinkButton';
 import StatusChanger from '@/components/quotes/StatusChanger';
+import StructuredLinesTable from '@/components/quotes/StructuredLinesTable';
+import { CreateProjectPanel } from '@/components/quotes/CreateProjectPanel';
+import { useAuthMe } from '@/hooks/useAuthMe';
+import { fetchJson } from '@/hooks/useCustomFields';
+import { canAccessCrmPath, hasModuleActionAccess } from '@/lib/route-access';
 import { WorkflowStepControl } from '@/components/workflows/WorkflowStepControl';
 import { formatInvoiceDisplayNumber, getQuoteStatusLabel, resolveTranslatedError, translate } from '@/lib/i18n/messages';
-import { computeQuoteLine } from '@/lib/quote-calculations';
+import { computeQuoteLine, isStructuredLineList } from '@/lib/quote-calculations';
 import { PriceDisplay } from '@/components/ui/PriceDisplay';
 import { StatusBadge, type QuoteStatus } from '@/components/ui/StatusBadge';
 import {
@@ -75,7 +81,14 @@ interface QuoteDetail {
     totalExcludingTax: number;
     vatAmount: number;
     totalIncludingTax: number;
+    kind?: string | null;
+    number?: string | null;
+    level?: number | null;
+    unit?: string | null;
   }>;
+  /** M04: the tender this quote was created from, and the project it belongs to. */
+  tenderDocumentId?: string | null;
+  projectId?: string | null;
   totalExcludingTaxBeforeDiscount: number;
   totalDiscountExcludingTax: number;
   totalExcludingTax: number;
@@ -137,6 +150,8 @@ function QuoteDetailPageContent() {
   const params = useParams<{ id: string }>();
   const searchParams = useSearchParams();
   const { locale } = useLocale();
+  const { user: authUser } = useAuthMe();
+  const [projectPanelOpen, setProjectPanelOpen] = useState(false);
 
   const t = {
     en: {
@@ -554,6 +569,7 @@ function QuoteDetailPageContent() {
 
     const lineComputed = quote.lineItems.map((item) =>
       computeQuoteLine({
+        kind: item.kind,
         quantity: item.quantity,
         unitPriceExcludingTax: item.unitPriceExcludingTax,
         baseUnitPriceExcludingTax: item.baseUnitPriceExcludingTax,
@@ -578,6 +594,24 @@ function QuoteDetailPageContent() {
       lineComputed,
     };
   }, [quote]);
+
+  // M04/F3: structured quotes (tender imports, sections) get the N°/unit/subtotal table; legacy quotes keep theirs.
+  const structuredLines = useMemo(() => (quote ? isStructuredLineList(quote.lineItems) : false), [quote]);
+  const canOpenTender = canAccessCrmPath('/tenders', authUser?.role, authUser?.modulePermissions, authUser?.featureFlags);
+
+  // M04/F4: "Create project" for an accepted/signed quote (projects:create + construction); "Open project" once the
+  // quote's project was created from it (project.sourceQuoteId = this quote).
+  const projectAccess = (action: 'view' | 'create') =>
+    hasModuleActionAccess({ role: authUser?.role, modulePermissions: authUser?.modulePermissions, moduleKey: 'projects', action });
+  const constructionOn = authUser?.featureFlags?.construction === true;
+  const quoteAccepted = quote ? quote.status === 'accepted' || quote.signedStatus === 'signed' : false;
+  const linkedProject = useSWR<{ success: boolean; item: { _id: string; sourceQuoteId?: string | null } }>(
+    quote?.projectId && constructionOn && projectAccess('view') ? `/api/projects/${quote.projectId}` : null,
+    fetchJson,
+    { revalidateOnFocus: false, shouldRetryOnError: false }
+  );
+  const ownProjectId = linkedProject.data?.item && quote && String(linkedProject.data.item.sourceQuoteId ?? '') === quote._id ? linkedProject.data.item._id : null;
+  const canCreateProject = Boolean(quote && quoteAccepted && constructionOn && projectAccess('create'));
 
   return (
     <CrmShell title={t.shellTitle}>
@@ -774,6 +808,24 @@ function QuoteDetailPageContent() {
               </div>
             ) : null}
 
+            {ownProjectId ? (
+              <div className="w-full sm:w-auto">
+                <Button type="button" variant="outline" size="sm" className={actionButtonClass} asChild>
+                  <Link href={`/projects/${ownProjectId}`} data-testid="quote-create-project" data-state="open">
+                    <FolderKanbanIcon className="size-3.5" />
+                    {translate(locale, 'quoteProject.ui.open')}
+                  </Link>
+                </Button>
+              </div>
+            ) : canCreateProject ? (
+              <div className="w-full sm:w-auto">
+                <Button type="button" variant="outline" size="sm" className={actionButtonClass} data-testid="quote-create-project" data-state="create" onClick={() => setProjectPanelOpen(true)}>
+                  <FolderKanbanIcon className="size-3.5" />
+                  {translate(locale, 'quoteProject.ui.create')}
+                </Button>
+              </div>
+            ) : null}
+
             {hasConvertedInvoice && quote?.invoiceId ? (
               <div className="w-full sm:w-auto">
                 <Link
@@ -823,6 +875,20 @@ function QuoteDetailPageContent() {
                 {t.download}
               </Button>
               <ShareLinkButton resourceType="quote" resourceId={quote._id} name={quote.quoteNumber} className="col-span-2 h-10 w-full justify-start sm:col-span-1 sm:h-8 sm:w-auto sm:justify-center" />
+              {quote.tenderDocumentId && canOpenTender ? (
+                <Button type="button" variant="outline" size="sm" className="col-span-2 h-10 w-full justify-start sm:col-span-1 sm:h-8 sm:w-auto sm:justify-center" asChild>
+                  <a
+                    data-testid="quote-source-tender-link"
+                    href={`/api/tenders/${quote.tenderDocumentId}/original`}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    title={translate(locale, 'quoteStructure.detail.sourceTenderHint')}
+                  >
+                    <FileSpreadsheetIcon className="size-3.5" />
+                    {translate(locale, 'quoteStructure.detail.sourceTender')}
+                  </a>
+                </Button>
+              ) : null}
             </div>
 
             <div className="w-full sm:w-auto">
@@ -885,7 +951,16 @@ function QuoteDetailPageContent() {
 
             <section className="mb-4 overflow-hidden rounded-xl border border-border/70 bg-card">
               <h2 className="border-b border-border/70 px-4 py-3 font-heading text-base font-semibold">{t.lineItems}</h2>
-              <div className="overflow-x-auto">
+              {/* M04/T6: the wide table scrolls sideways on phones: the region is keyboard-focusable (axe scrollable-region-focusable). */}
+              <div className="overflow-x-auto" tabIndex={0} role="region" aria-label={t.lineItems}>
+                {structuredLines && derivedTotals ? (
+                  <StructuredLinesTable
+                    lines={quote.lineItems}
+                    computed={derivedTotals.lineComputed}
+                    locale={locale as Locale}
+                    labels={{ no: t.no, description: t.description, qty: t.qty, unitExcl: t.unitExcl, discount: t.discount, discountHt: t.discountHt, vatRate: t.vatRate, lineTotal: t.lineTotal }}
+                  />
+                ) : (
                 <table className="min-w-full text-sm">
                   <thead className="bg-secondary/30 text-muted-foreground">
                     <tr>
@@ -934,6 +1009,7 @@ function QuoteDetailPageContent() {
                     ))}
                   </tbody>
                 </table>
+                )}
               </div>
             </section>
 
@@ -1039,6 +1115,10 @@ function QuoteDetailPageContent() {
           locale={locale as 'en' | 'fr'}
           onSent={loadData}
         />
+      ) : null}
+
+      {quote && canCreateProject && projectPanelOpen ? (
+        <CreateProjectPanel quote={quote} open={projectPanelOpen} onOpenChange={setProjectPanelOpen} />
       ) : null}
 
       {quote && canConvertToInvoice ? (

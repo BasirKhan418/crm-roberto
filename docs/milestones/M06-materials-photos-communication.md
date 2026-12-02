@@ -45,6 +45,22 @@
 - **Reminders:** purchase-order reminders reuse the cron + conditional-claim pattern (`lib/calendar/reminder-pass.ts`). Claims on array elements use `{ $type: "null" }` (M03-D67).
 - **Sharing:** `components/share/ShareDialog.tsx` + `SHARE_RESOURCE_TYPES` (`lib/share/token.ts`, append-only) for any new shareable file.
 
+### 2.2 Built in M05 that this milestone uses (verified at tag `m05-done`; see `handoffs/HANDOFF-M05.md` + parts 1–3)
+
+- **Checklists → materials:** `db/repository/checklist.ts` `addMaterialItems()` is the hook (returns `[]` today). M06 fills it from material requirements with item `source: "material_requirement"`, `sourceRefId` = the requirement.
+  - Checklist photos live in the item field `photo` (area `checklists`); `photoMediaId` stays null until M06 links them to `ProjectMedia`.
+  - A photo storage key is attached once (M05-D40).
+- **Notifications:** always go through `lib/notifications/notify.ts` `notifyUsers({…, push: true})` (bell ActivityLog + Notification + Web Push). New Notification types and ActivityLog actions are additive enum values.
+  - Push respects `User.notificationPrefs.push`. Tests read `GET /api/__test__/push-outbox` and never clear it.
+- **Scheduled sends:** `ScheduledNotification` + the dispatcher `lib/reminders/dispatcher.ts` (atomic claim, dedupeKey unique per company, retries +5 min ×3, re-validation at dispatch).
+  - New reminder kinds (e.g. delivery risks) either get their own cron (pattern `app/api/cron/construction-reminders`) or new `sourceType` rows; keep the claim sort on `{sendAt: 1}` only (index-served).
+- **Planning data for media/chat:** "who is on this site today" = `ProjectAssignment` (`{companyId, projectId, startDate}` index; days are "YYYY-MM-DD" at 00:00 UTC of the Luxembourg date, M05-D3).
+  - `/field` (`components/field/field-workspace.tsx`) is the technician's home: site photos / chat entry points go on its today cards.
+- **Uploads:** `hooks/private-upload.ts` `uploadPrivateFile(presignPath, file)`. The camera pattern is a second button with `capture="environment"`; the plain picker keeps PDFs (M05-D34).
+- **PWA:** the service worker `public/sw.js` has no fetch handler (no offline mode). Do not add API caching.
+- **Self routes:** `authorizeSelfRoute()` (class `company-self`) for "my own" data; `/api/me/work*` must never carry money keys.
+- **Tests:** `TEST_PORT` lets parallel worktrees run their own test server. `asOf` / `x-no-cache` work on the Playwright test server (M05-D39). Absence years 2031–2059 are used by specs: use 2060+.
+
 ## 3. Read before coding
 
 `00-GROUND-RULES.md` (all), `01-TESTING-STRATEGY.md` §4–§7; `db/models/{Supplier,Catelogue,TicketMessage,TicketAttachment,Notification,Project,WorkItem,ProjectAssignment,PushSubscription,ScheduledNotification,Document}.ts`; `db/repository/{supplier,ticket,attachment}.ts`; `app/api/suppliers/**`; `app/api/tickets/**` (messages, attachments, upload-presign, unread); `lib/tickets/*`; `lib/expenses/{upload,ocr-queue}.ts`; `workers/expense-draft-ocr-worker.ts`; `lib/storage/{driver,authorize-file,limits}.ts` (M00/M01); `lib/push/*` (M05); `lib/pdf/QuotePdfTemplate.tsx`; `lib/email.ts`; `lib/audit.ts`; `components/tickets/*` (chat UI to mimic); `components/ui/*`; `app/projects/[id]/**` (tabs from M03).

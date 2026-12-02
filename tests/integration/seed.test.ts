@@ -24,9 +24,16 @@ import Supplier from "@/db/models/Supplier";
 import Task from "@/db/models/Task";
 import Ticket from "@/db/models/Ticket";
 import TicketAttachment from "@/db/models/TicketAttachment";
+import TenderDocument from "@/db/models/TenderDocument";
 import TimeEntry from "@/db/models/TimeEntry";
 import User from "@/db/models/User";
 import WorkflowDefinition from "@/db/models/WorkflowDefinition";
+import WorkItem from "@/db/models/WorkItem";
+import ProjectAssignment from "@/db/models/ProjectAssignment";
+import AbsenceRequest from "@/db/models/AbsenceRequest";
+import ChecklistTemplate from "@/db/models/ChecklistTemplate";
+import ProjectChecklist from "@/db/models/ProjectChecklist";
+import { businessToday } from "@/lib/calendar/view";
 import { hashFeedToken } from "@/db/repository/calendar";
 import { dayBounds } from "@/lib/tasks/dates";
 import { assertSafeSeedUri, runSeed, type SeedIds } from "@/scripts/seed-test";
@@ -63,7 +70,8 @@ describe("scripts/seed-test.ts", () => {
       Client: 10,
       Supplier: 6,
       CatalogueItem: 20,
-      Quote: 8,
+      // M04/B6: + one accepted structured quote per full company (DEV-2026-005).
+      Quote: 10,
       Invoice: 6,
       Payment: 4,
       Expense: 4,
@@ -116,7 +124,8 @@ describe("scripts/seed-test.ts", () => {
     for (const company of [first.companies.alpha, first.companies.beta]) {
       const rows = await Counter.find({ companyId: company.id }).select("key seq").lean<{ key: string; seq: number }[]>();
       const byKey = Object.fromEntries(rows.map((row) => [row.key, row.seq]));
-      expect(byKey).toMatchObject({ "quote:2026": 4, "invoice:2026": 3 });
+      // M04/B6: the structured quote is DEV-2026-005, the project from it PRJ-2026-004.
+      expect(byKey).toMatchObject({ "quote:2026": 5, "invoice:2026": 3, "project:2026": 4 });
     }
   });
 
@@ -189,6 +198,8 @@ describe("scripts/seed-test.ts", () => {
         ["PRJ-2026-001", "in_progress"],
         ["PRJ-2026-002", "draft"],
         ["PRJ-2026-003", "completed"],
+        // M04/B6: the project created from the accepted structured quote.
+        ["PRJ-2026-004", "planned"],
       ]);
       const inProgress = rows[0];
       expect(String(inProgress._id)).toBe(company.projects.inProgress);
@@ -197,10 +208,11 @@ describe("scripts/seed-test.ts", () => {
       expect(String((await Quote.findOne({ _id: company.quotes.accepted }).lean())?.projectId)).toBe(company.projects.inProgress);
       expect(String((await Invoice.findOne({ _id: company.invoices.paid }).lean())?.projectId)).toBe(company.projects.inProgress);
       expect((await Expense.findOne({ _id: company.expenses[0] }).lean())?.projectId).toBe(company.projects.inProgress);
-      expect((await Counter.findOne({ companyId: company.id, key: "project:2026" }).lean())?.seq).toBe(3);
+      // M04/B6: PRJ-2026-004 (the project created from the structured quote) moves the counter to 4.
+      expect((await Counter.findOne({ companyId: company.id, key: "project:2026" }).lean())?.seq).toBe(4);
     }
     expect(first.companies.gamma.projects).toEqual({ draft: "", inProgress: "", completed: "" });
-    expect(await Project.countDocuments({})).toBe(6);
+    expect(await Project.countDocuments({})).toBe(8);
   });
 
   it("seeds four tasks per full company: overdue, due today, done, upcoming (M03/B2)", async () => {
@@ -297,10 +309,148 @@ describe("scripts/seed-test.ts", () => {
     expect(first.companies.gamma.timeEntries).toEqual({ technician: "", manager: "", noRate: "" });
   });
 
+  it("seeds a review tender per full company and the construction flag on Alpha only (M04/B2)", async () => {
+    const construction = async (id: string) =>
+      (await Company.findOne({ _id: id }).select("featureFlags").lean<{ featureFlags?: { construction?: boolean } }>())?.featureFlags?.construction ?? false;
+    expect(await construction(first.companies.alpha.id)).toBe(true);
+    expect(await construction(first.companies.beta.id)).toBe(false);
+    expect(await construction(first.companies.gamma.id)).toBe(false);
+    for (const company of [first.companies.alpha, first.companies.beta]) {
+      const tender = await TenderDocument.findOne({ _id: company.tenders.review, companyId: company.id }).lean<{
+        status: string;
+        sourceType: string;
+        clientId: unknown;
+        original: { mimeType: string; sha256: string };
+        rows: Array<{ kind: string; number: string | null; unit: string | null; quantity: number | null; parentRowId: string | null; rowId: string }>;
+        rowsOriginal: unknown[];
+        stats: Record<string, number>;
+      }>();
+      expect(tender).toMatchObject({ status: "review", sourceType: "csv", original: { mimeType: "text/csv" } });
+      expect(String(tender!.clientId)).toBe(company.clients[0]);
+      expect(tender!.original.sha256).toMatch(/^[a-f0-9]{64}$/);
+      expect(tender!.rows.map((row) => [row.kind, row.number, row.unit, row.quantity])).toEqual([
+        ["section", "1", null, null],
+        ["item", "1.1", "m²", 125.5],
+        ["item", "1.2", "ml", 42],
+        ["section", "2", null, null],
+        ["item", "2.1", "U", 3],
+        ["note", null, null, null],
+      ]);
+      expect(tender!.rows[1].parentRowId).toBe(tender!.rows[0].rowId);
+      expect(tender!.rows[5].parentRowId).toBe(tender!.rows[3].rowId);
+      expect(tender!.rowsOriginal).toHaveLength(6);
+      expect(tender!.stats).toEqual({ rowCount: 6, itemCount: 3, sectionCount: 2, issueCount: 0 });
+    }
+    expect(first.companies.gamma.tenders).toEqual({ review: "" });
+  });
+
   it("refuses non-local databases", () => {
     expect(() => assertSafeSeedUri("mongodb+srv://u:p@cluster0.example.mongodb.net/prod")).toThrow(/non-local/);
     expect(() => assertSafeSeedUri("mongodb://db.example.com:27017/prod")).toThrow(/non-local/);
     expect(() => assertSafeSeedUri(undefined)).toThrow(/not set/);
     expect(assertSafeSeedUri("mongodb://127.0.0.1:51234/?replicaSet=testset")).toContain("127.0.0.1");
+  });
+  it("seeds an accepted structured quote and the project created from it with its work items (M04/B6)", async () => {
+    for (const company of [first.companies.alpha, first.companies.beta]) {
+      const ids = company.quoteProject;
+      const quote = await Quote.findOne({ _id: ids.quote, companyId: company.id }).lean<{
+        quoteNumber: string;
+        status: string;
+        signedStatus: string;
+        projectId: unknown;
+        totalExcludingTax: number;
+        lineItems: Array<{ _id: unknown; kind: string; number: string | null; unit: string | null; quantity: number; totalExcludingTax: number }>;
+      }>();
+      expect(quote).toMatchObject({ quoteNumber: "DEV-2026-005", status: "accepted", signedStatus: "signed" });
+      expect(quote!.lineItems.map((line) => [line.kind, line.number, line.unit, line.quantity])).toEqual([
+        ["section", "1", null, 0],
+        ["item", "1.1", "m3", 12.5],
+        ["item", "1.2", "ml", 40],
+        ["note", null, null, 0],
+        ["section", "2", null, 0],
+        ["item", "2.1", "m²", 85.25],
+        ["subtotal", null, null, 0],
+      ]);
+      // 12.5 × 95.00 + 40 × 68.00 + 85.25 × 24.00 = 1 187.50 + 2 720.00 + 2 046.00
+      expect(quote!.totalExcludingTax).toBe(595350);
+      expect(String(quote!.projectId)).toBe(ids.project);
+
+      const project = await Project.findOne({ _id: ids.project, companyId: company.id }).lean<{ number: string; status: string; sourceQuoteId: unknown; budget: { amountExclTax: number }; supervisorId: unknown; teamUserIds: unknown[] }>();
+      expect(project).toMatchObject({ number: "PRJ-2026-004", status: "planned", budget: { amountExclTax: 5953.5 } });
+      expect(String(project!.sourceQuoteId)).toBe(ids.quote);
+      expect(String(project!.supervisorId)).toBe(company.users.manager!.id);
+      expect(project!.teamUserIds.map(String)).toEqual([company.users.technician!.id]);
+
+      const items = await WorkItem.find({ companyId: company.id, projectId: ids.project }).sort({ order: 1 }).lean<Array<{ _id: unknown; kind: string; number: string | null; parentId: unknown; contractQuantity: number; contractAmountExcludingTax: number; sourceQuoteLineId: unknown }>>();
+      expect(items.map((item) => String(item._id))).toEqual(ids.workItems);
+      expect(items.map((item) => [item.kind, item.number, item.contractQuantity])).toEqual([
+        ["section", "1", 0],
+        ["item", "1.1", 12.5],
+        ["item", "1.2", 40],
+        ["note", null, 0],
+        ["section", "2", 0],
+        ["item", "2.1", 85.25],
+      ]);
+      expect(String(items[1].parentId)).toBe(String(items[0]._id));
+      expect(String(items[5].parentId)).toBe(String(items[4]._id));
+      expect(items.reduce((sum, item) => sum + item.contractAmountExcludingTax, 0)).toBe(quote!.totalExcludingTax);
+      expect(String(items[1].sourceQuoteLineId)).toBe(String(quote!.lineItems[1]._id));
+    }
+    expect(first.companies.gamma.quoteProject).toEqual({ quote: "", project: "", workItems: [] });
+  });
+  it("seeds the technician's assignment on the in-progress project from today (M05/B1)", async () => {
+    const today = businessToday();
+    for (const company of [first.companies.alpha, first.companies.beta]) {
+      const row = await ProjectAssignment.findOne({ _id: company.planning.technicianToday, companyId: company.id }).lean<{
+        projectId: unknown;
+        userId: unknown;
+        role: string;
+        startDate: Date;
+        endDate: Date;
+        startTime: string;
+        departureTime: string;
+        instructions: string;
+        deletedAt: Date | null;
+      }>();
+      expect(row).toBeTruthy();
+      expect(String(row!.projectId)).toBe(company.projects.inProgress);
+      expect(String(row!.userId)).toBe(company.users.technician!.id);
+      expect(row!.role).toBe("worker");
+      expect(row!.startDate.toISOString().slice(0, 10)).toBe(today);
+      expect(row!.startTime).toMatch(/^([01]\d|2[0-3]):[0-5]\d$/);
+      expect(row!.departureTime <= row!.startTime).toBe(true);
+      expect(row!.instructions.length).toBeGreaterThan(0);
+      expect(row!.deletedAt).toBeNull();
+    }
+    expect(first.companies.gamma.planning).toEqual({ technicianToday: "" });
+  });
+  it("seeds a pending holiday and an approved sickness with a private sick note (M05/B2)", async () => {
+    for (const company of [first.companies.alpha, first.companies.beta]) {
+      const pending = await AbsenceRequest.findOne({ _id: company.absences.pending, companyId: company.id }).lean<{ userId: unknown; status: string; type: string; attachment: unknown }>();
+      expect(pending).toMatchObject({ status: "pending", type: "holiday", attachment: null });
+      expect(String(pending!.userId)).toBe(company.users.standard_user!.id);
+      const sick = await AbsenceRequest.findOne({ _id: company.absences.sickNote, companyId: company.id }).lean<{ userId: unknown; status: string; type: string; reviewedBy: unknown; attachment: { storageKey: string; fileName: string } }>();
+      expect(sick).toMatchObject({ status: "approved", type: "sickness", attachment: { fileName: "sick-note.pdf" } });
+      expect(String(sick!.userId)).toBe(company.users.technician!.id);
+      expect(String(sick!.reviewedBy)).toBe(company.users.manager!.id);
+      expect(sick!.attachment.storageKey.startsWith(`companies/${company.id}/absences/`)).toBe(true);
+    }
+    expect(first.companies.gamma.absences).toEqual({ pending: "", sickNote: "" });
+  });
+  it("seeds the default checklist template and today's checklist of the in-progress project (M05/B3)", async () => {
+    const today = businessToday();
+    for (const company of [first.companies.alpha, first.companies.beta]) {
+      expect(await ChecklistTemplate.countDocuments({ companyId: company.id, isDefault: true })).toBe(1);
+      const template = await ChecklistTemplate.findOne({ _id: company.checklists.template, companyId: company.id }).lean<{ items: Array<{ itemId: string; category: string }> }>();
+      expect(template!.items).toHaveLength(13);
+      expect(new Set(template!.items.map((item) => item.category))).toEqual(new Set(["materials", "tools", "machinery", "safety", "documents", "instructions"]));
+      const checklist = await ProjectChecklist.findOne({ _id: company.checklists.today, companyId: company.id }).lean<{ projectId: unknown; date: Date; status: string; items: Array<{ itemId: string; confirmed: boolean; source: string }> }>();
+      expect(String(checklist!.projectId)).toBe(company.projects.inProgress);
+      expect(checklist!.date.toISOString().slice(0, 10)).toBe(today);
+      expect(checklist!.status).toBe("open");
+      expect(checklist!.items.map((item) => item.itemId)).toEqual(template!.items.map((item) => item.itemId));
+      expect(checklist!.items.every((item) => !item.confirmed && item.source === "template")).toBe(true);
+    }
+    expect(first.companies.gamma.checklists).toEqual({ template: "", today: "" });
   });
 });

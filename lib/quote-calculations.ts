@@ -1,4 +1,24 @@
+import { roundQty, roundToDecimals } from '@/lib/money';
+
+/**
+ * M04 §4.2: structured quote lines. Lines without `kind` (every quote created before M04) are items.
+ * Sections, notes and subtotal rows never carry money: their quantity, prices and amounts are 0.
+ */
+export const QUOTE_LINE_KINDS = ['item', 'section', 'note', 'subtotal'] as const;
+export type QuoteLineKind = (typeof QUOTE_LINE_KINDS)[number];
+
+/** Missing / unknown kind → "item" (legacy lines). */
+export function normalizeQuoteLineKind(kind: unknown): QuoteLineKind {
+  return typeof kind === 'string' && (QUOTE_LINE_KINDS as readonly string[]).includes(kind) ? (kind as QuoteLineKind) : 'item';
+}
+
+export function isMoneyLine(kind: unknown): boolean {
+  return normalizeQuoteLineKind(kind) === 'item';
+}
+
 export interface QuoteLineComputationInput {
+  /** M04: line kind; missing = "item". Non-item lines compute to zero amounts. */
+  kind?: string | null;
   quantity: number;
   unitPriceExcludingTax: number;
   vatRate: number;
@@ -51,12 +71,23 @@ function sanitizeCents(value: unknown): number {
   return Math.max(0, Math.round(value));
 }
 
+/**
+ * M04/B1: quantities keep up to 3 decimals (roundQty) instead of being rounded to an integer ≥ 1.
+ * Integer quantities ≥ 1 (every pre-M04 line) are unchanged. Non-finite or non-positive → 1, as before
+ * (the validators refuse those for items before they reach this point).
+ */
 function sanitizeQuantity(value: unknown): number {
   if (typeof value !== 'number' || !Number.isFinite(value)) {
     return 1;
   }
 
-  return Math.max(1, Math.round(value));
+  const rounded = roundQty(value);
+  return rounded > 0 ? rounded : 1;
+}
+
+/** Money is stored in integer cents: one rounding per line (half away from zero), identical for integer products. */
+function roundCents(value: number): number {
+  return roundToDecimals(value, 0);
 }
 
 function sanitizeVatRate(value: unknown): number {
@@ -84,7 +115,26 @@ export function deriveDiscountPercentageFromUnitPrice(baseUnitPriceExcludingTax:
   return clampNumber(((base - unit) / base) * 100, 0, 100);
 }
 
+function zeroLine(): QuoteLineComputed {
+  return {
+    quantity: 0,
+    unitPriceExcludingTax: 0,
+    baseUnitPriceExcludingTax: 0,
+    discountPercentage: 0,
+    totalExcludingTaxBeforeDiscount: 0,
+    discountAmountExcludingTax: 0,
+    totalExcludingTax: 0,
+    vatRate: 0,
+    vatAmount: 0,
+    totalIncludingTax: 0,
+  };
+}
+
 export function computeQuoteLine(input: QuoteLineComputationInput): QuoteLineComputed {
+  if (!isMoneyLine(input.kind)) {
+    return zeroLine();
+  }
+
   const quantity = sanitizeQuantity(input.quantity);
   const unitPriceExcludingTax = sanitizeCents(input.unitPriceExcludingTax);
   const vatRate = sanitizeVatRate(input.vatRate);
@@ -129,8 +179,8 @@ export function computeQuoteLine(input: QuoteLineComputationInput): QuoteLineCom
     effectiveUnitPrice
   );
 
-  const totalExcludingTaxBeforeDiscount = baseUnitPriceExcludingTax * quantity;
-  const totalExcludingTax = effectiveUnitPrice * quantity;
+  const totalExcludingTaxBeforeDiscount = roundCents(baseUnitPriceExcludingTax * quantity);
+  const totalExcludingTax = roundCents(effectiveUnitPrice * quantity);
   const discountAmountExcludingTax = Math.max(0, totalExcludingTaxBeforeDiscount - totalExcludingTax);
   const vatAmount = Math.round(totalExcludingTax * (vatRate / 100));
   const totalIncludingTax = totalExcludingTax + vatAmount;
@@ -173,4 +223,116 @@ export function computeQuoteTotalsFromComputedLines(lineItems: QuoteLineComputed
 
 export function computeQuoteTotals(lineItems: QuoteLineComputationInput[]): QuoteTotalsComputed {
   return computeQuoteTotalsFromComputedLines(lineItems.map((item) => computeQuoteLine(item)));
+}
+
+export interface StructuredLineLike {
+  kind?: string | null;
+  level?: number | null;
+  number?: string | null;
+  totalExcludingTax?: number | null;
+}
+
+function lineLevel(line: StructuredLineLike): number {
+  const level = typeof line.level === 'number' && Number.isFinite(line.level) ? Math.trunc(line.level) : 0;
+  return Math.min(6, Math.max(0, level));
+}
+
+/**
+ * M04/B1: subtotal (cents, excl. VAT) of every section line, keyed by the section's index in `lines`.
+ * A section covers the rows after it until the next section of the same or a higher level (smaller or
+ * equal `level`), so section 1 includes the items of 1.1 and 1.1.1. Only item lines add money.
+ * Pure: the order of `lines` is the document order.
+ */
+export function computeSectionSubtotals(lines: readonly StructuredLineLike[]): Map<number, number> {
+  const subtotals = new Map<number, number>();
+  const open: Array<{ index: number; level: number }> = [];
+
+  lines.forEach((line, index) => {
+    const kind = normalizeQuoteLineKind(line.kind);
+    if (kind === 'section') {
+      const level = lineLevel(line);
+      while (open.length > 0 && open[open.length - 1].level >= level) open.pop();
+      open.push({ index, level });
+      subtotals.set(index, 0);
+      return;
+    }
+    if (kind !== 'item') return;
+    const amount = typeof line.totalExcludingTax === 'number' && Number.isFinite(line.totalExcludingTax) ? line.totalExcludingTax : 0;
+    for (const section of open) {
+      subtotals.set(section.index, (subtotals.get(section.index) ?? 0) + amount);
+    }
+  });
+
+  return subtotals;
+}
+
+/** True when a quote/invoice uses the M04 structure (any section/note/subtotal row, number or unit). */
+export function isStructuredLineList(lines: readonly (StructuredLineLike & { unit?: string | null })[]): boolean {
+  return lines.some(
+    (line) =>
+      normalizeQuoteLineKind(line.kind) !== 'item' ||
+      (typeof line.number === 'string' && line.number.trim() !== '') ||
+      (typeof line.unit === 'string' && line.unit.trim() !== '')
+  );
+}
+
+export type StructuredRenderRow =
+  | { type: 'line'; index: number }
+  /** Stored subtotal row (display-only): `amount` is its parent section's computed subtotal (0 without one). */
+  | { type: 'storedSubtotal'; index: number; sectionIndex: number | null; amount: number }
+  /** Automatic subtotal printed after the last row of a section that has no stored subtotal row. */
+  | { type: 'autoSubtotal'; sectionIndex: number; number: string | null; amount: number };
+
+/**
+ * M04/B1: the rows a structured document prints, in order: every line as stored, a stored "subtotal" row
+ * showing its parent section's subtotal, and an automatic "Subtotal <number>" after the last row of each
+ * section (innermost first) unless that section already has a stored subtotal row.
+ */
+export function buildStructuredRenderRows(lines: readonly StructuredLineLike[]): StructuredRenderRow[] {
+  const subtotals = computeSectionSubtotals(lines);
+  const rows: StructuredRenderRow[] = [];
+  const open: Array<{ index: number; level: number; hasStoredSubtotal: boolean }> = [];
+
+  const close = (section: { index: number; hasStoredSubtotal: boolean }) => {
+    if (section.hasStoredSubtotal) return;
+    const number = lines[section.index]?.number;
+    rows.push({
+      type: 'autoSubtotal',
+      sectionIndex: section.index,
+      number: typeof number === 'string' && number.trim() !== '' ? number.trim() : null,
+      amount: subtotals.get(section.index) ?? 0,
+    });
+  };
+
+  lines.forEach((line, index) => {
+    const kind = normalizeQuoteLineKind(line.kind);
+    if (kind === 'section') {
+      const level = lineLevel(line);
+      while (open.length > 0 && open[open.length - 1].level >= level) close(open.pop()!);
+      open.push({ index, level, hasStoredSubtotal: false });
+      rows.push({ type: 'line', index });
+      return;
+    }
+    if (kind === 'subtotal') {
+      const parent = open.length > 0 ? open[open.length - 1] : null;
+      if (parent) parent.hasStoredSubtotal = true;
+      rows.push({
+        type: 'storedSubtotal',
+        index,
+        sectionIndex: parent ? parent.index : null,
+        amount: parent ? subtotals.get(parent.index) ?? 0 : 0,
+      });
+      return;
+    }
+    rows.push({ type: 'line', index });
+  });
+
+  while (open.length > 0) close(open.pop()!);
+  return rows;
+}
+
+/** Quantity text with at most 3 decimals in the locale, without grouping (legacy integers print unchanged). */
+export function formatLineQuantity(quantity: number, locale: string = 'fr'): string {
+  const value = Number.isFinite(quantity) ? quantity : 0;
+  return new Intl.NumberFormat(locale === 'fr' ? 'fr-FR' : 'en-GB', { maximumFractionDigits: 3, useGrouping: false }).format(value);
 }

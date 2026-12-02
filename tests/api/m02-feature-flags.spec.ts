@@ -170,3 +170,63 @@ test.describe("businessCenter feature off", () => {
     expect(history.status()).toBe(403);
   });
 });
+
+// ── M04: construction feature off (Beta's default: never toggled, so nothing to restore) ──
+const CONSTRUCTION_CALLS: Array<["GET" | "POST" | "PUT" | "PATCH" | "DELETE", string]> = [
+  ["GET", "/api/tenders"],
+  ["POST", "/api/tenders"],
+  ["POST", "/api/tenders/upload-presign"],
+  ["GET", `/api/tenders/${beta.tenders.review}`],
+  ["DELETE", `/api/tenders/${beta.tenders.review}`],
+  ["GET", `/api/tenders/${beta.tenders.review}/status`],
+  ["GET", `/api/tenders/${beta.tenders.review}/original`],
+  ["POST", `/api/tenders/${beta.tenders.review}/retry`],
+  ["PATCH", `/api/tenders/${beta.tenders.review}/rows`],
+  ["POST", `/api/tenders/${beta.tenders.review}/reset-row`],
+  ["POST", `/api/tenders/${beta.tenders.review}/validate`],
+  ["POST", `/api/quotes/${beta.quoteProject.quote}/create-project`],
+  ["GET", `/api/projects/${beta.quoteProject.project}/work-items`],
+  ["PATCH", `/api/work-items/${beta.quoteProject.workItems[1]}`],
+  // M05/B1
+  ["GET", "/api/planning?from=2026-12-01&to=2026-12-07&granularity=week"],
+  ["GET", `/api/projects/${beta.projects.inProgress}/assignments`],
+  ["POST", `/api/projects/${beta.projects.inProgress}/assignments`],
+  ["PATCH", `/api/projects/${beta.projects.inProgress}/assignments/${beta.planning.technicianToday}`],
+  ["DELETE", `/api/projects/${beta.projects.inProgress}/assignments/${beta.planning.technicianToday}`],
+  // M05/B2
+  ["GET", "/api/absences"],
+  ["GET", "/api/absences?scope=team"],
+  ["POST", "/api/absences"],
+  ["POST", "/api/absences/upload-presign"],
+  ["POST", `/api/absences/${beta.absences.pending}/approve`],
+  ["POST", `/api/absences/${beta.absences.pending}/reject`],
+  ["POST", `/api/absences/${beta.absences.pending}/cancel`],
+  ["GET", `/api/absences/${beta.absences.sickNote}/attachment`],
+  // M05/B3
+  ["GET", "/api/checklists/templates"],
+  ["POST", "/api/checklists/templates"],
+  ["PATCH", `/api/checklists/templates/${beta.checklists.template}`],
+  ["DELETE", `/api/checklists/templates/${beta.checklists.template}`],
+  ["POST", "/api/checklists/upload-presign"],
+  ["GET", `/api/checklists/${beta.checklists.today}`],
+  ["PATCH", `/api/checklists/${beta.checklists.today}/items/default-helmets`],
+  ["GET", `/api/checklists/${beta.checklists.today}/items/default-helmets/photo`],
+  ["POST", `/api/checklists/${beta.checklists.today}/complete`],
+  ["GET", `/api/projects/${beta.projects.inProgress}/checklists`],
+  ["POST", `/api/projects/${beta.projects.inProgress}/checklists`],
+  // M05/B5
+  ["GET", "/api/reminder-rules"],
+  ["PUT", "/api/reminder-rules"],
+  ["GET", `/api/projects/${beta.projects.inProgress}/reminder-rules`],
+  ["PUT", `/api/projects/${beta.projects.inProgress}/reminder-rules`],
+];
+
+test.describe("construction feature off (Beta)", () => {
+  for (const [method, url] of CONSTRUCTION_CALLS) {
+    test(`${method} ${url} → 403 Feature disabled`, async ({ request }) => {
+      const response = await send(request, method, url, as(beta), {});
+      expect(response.status()).toBe(403);
+      expect((await response.json()).message).toBe("Feature disabled");
+    });
+  }
+});

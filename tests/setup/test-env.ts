@@ -4,7 +4,12 @@
  * only fills variables that are still undefined. This guarantees no real database, SMTP, S3,
  * Stripe, Redis or OpenAI credentials from a developer's .env.local reach the test server.
  */
-export const TEST_PORT = 3100;
+/**
+ * Port of the test server. TEST_PORT lets several worktrees run their own test server at the same time
+ * (each worktree has its own in-memory MongoDB, tests/.seed-ids.json, tests/.auth/* and .env.test.local).
+ */
+export const TEST_PORT = parseTestPort(process.env.TEST_PORT);
+
 export const TEST_BASE_URL = `http://localhost:${TEST_PORT}`;
 export const TEST_JWT_SECRET = "test-secret";
 export const TEST_PASSWORD_PEPPER = "test-pepper";
@@ -36,6 +41,8 @@ export function buildTestServerEnv(mongoUri: string): Record<string, string> {
     AWS_S3_BUCKET: "roby-test-bucket",
 
     AI_MOCK: "1",
+    // M04-D7: tender extractions run in the server process after the 202 (no Valkey in tests).
+    TENDER_EXTRACTION_MODE: "inline",
     OPENAI_API_KEY: "",
     EXPENSE_OCR_MODEL: "gpt-4.1-mini",
 
@@ -61,6 +68,20 @@ export function buildTestServerEnv(mongoUri: string): Record<string, string> {
     // M03/B3: ICS feed rate limit per token (production default). The perf server raises it (M03-D1).
     ICS_RATE_LIMIT_PER_HOUR: "60",
 
+    // M05/B4 (M05-D17): pushes go to the in-process push outbox; the public key is a test-only pair's public half
+    // (browsers need one to subscribe), the private key is never used by the memory transport.
+    PUSH_TRANSPORT: "memory",
+    NEXT_PUBLIC_VAPID_PUBLIC_KEY: "BKeSgAEipcfu4BR6O1kDGuCQS0VFBHG35Ai07U-LoPRxHVPyubNdEJOXX5TSKUlGHKIbpv1XVA504kelXZwewjM",
+    VAPID_PRIVATE_KEY: "",
+    VAPID_SUBJECT: "mailto:push@roby.test",
+    // M05/F3 (M05-D35): no automatic service worker in the test server; the PWA E2E spec registers /sw.js itself.
+    NEXT_PUBLIC_ENABLE_SW: "0",
+    // M05/B5: no SMS gateway in tests.
+    SMS_PROVIDER: "disabled",
+    SMS_HTTP_URL: "",
+    SMS_HTTP_TOKEN: "",
+    SMS_HTTP_FROM: "",
+
     ENABLE_TEST_ROUTES: "1",
     NEXT_TELEMETRY_DISABLED: "1",
   };
@@ -70,4 +91,14 @@ export function serializeEnvFile(env: Record<string, string>): string {
   return `${Object.entries(env)
     .map(([key, value]) => `${key}=${JSON.stringify(value)}`)
     .join("\n")}\n`;
+}
+
+/** TEST_PORT (default 3100) must be a plain TCP port number; anything else is a configuration error. */
+export function parseTestPort(value: string | undefined): number {
+  if (value === undefined || value.trim() === "") return 3100;
+  const port = Number(value);
+  if (!Number.isInteger(port) || port < 1024 || port > 65535) {
+    throw new Error(`TEST_PORT must be an integer between 1024 and 65535 (got "${value}")`);
+  }
+  return port;
 }

@@ -1,0 +1,334 @@
+{
+  "note": "Frozen with lib/quote-calculations.ts BEFORE M04/B1 (git 730e18a). Never regenerate.",
+  "quotes": [
+    {
+      "name": "simple",
+      "lineItems": [
+        {
+          "quantity": 2,
+          "unitPriceExcludingTax": 10000,
+          "vatRate": 17
+        }
+      ],
+      "computedLines": [
+        {
+          "quantity": 2,
+          "unitPriceExcludingTax": 10000,
+          "baseUnitPriceExcludingTax": 10000,
+          "discountPercentage": 0,
+          "totalExcludingTaxBeforeDiscount": 20000,
+          "discountAmountExcludingTax": 0,
+          "totalExcludingTax": 20000,
+          "vatRate": 17,
+          "vatAmount": 3400,
+          "totalIncludingTax": 23400
+        }
+      ],
+      "totals": {
+        "totalExcludingTaxBeforeDiscount": 20000,
+        "totalDiscountExcludingTax": 0,
+        "totalExcludingTax": 20000,
+        "totalVat": 3400,
+        "totalIncludingTax": 23400
+      }
+    },
+    {
+      "name": "discounts",
+      "lineItems": [
+        {
+          "quantity": 3,
+          "unitPriceExcludingTax": 8550,
+          "baseUnitPriceExcludingTax": 9500,
+          "vatRate": 17
+        },
+        {
+          "quantity": 1,
+          "unitPriceExcludingTax": 12345,
+          "discountPercentage": 12.5,
+          "vatRate": 8
+        },
+        {
+          "quantity": 7,
+          "unitPriceExcludingTax": 199,
+          "vatRate": 3
+        }
+      ],
+      "computedLines": [
+        {
+          "quantity": 3,
+          "unitPriceExcludingTax": 8550,
+          "baseUnitPriceExcludingTax": 9500,
+          "discountPercentage": 10,
+          "totalExcludingTaxBeforeDiscount": 28500,
+          "discountAmountExcludingTax": 2850,
+          "totalExcludingTax": 25650,
+          "vatRate": 17,
+          "vatAmount": 4361,
+          "totalIncludingTax": 30011
+        },
+        {
+          "quantity": 1,
+          "unitPriceExcludingTax": 12345,
+          "baseUnitPriceExcludingTax": 14109,
+          "discountPercentage": 12.502657877950243,
+          "totalExcludingTaxBeforeDiscount": 14109,
+          "discountAmountExcludingTax": 1764,
+          "totalExcludingTax": 12345,
+          "vatRate": 8,
+          "vatAmount": 988,
+          "totalIncludingTax": 13333
+        },
+        {
+          "quantity": 7,
+          "unitPriceExcludingTax": 199,
+          "baseUnitPriceExcludingTax": 199,
+          "discountPercentage": 0,
+          "totalExcludingTaxBeforeDiscount": 1393,
+          "discountAmountExcludingTax": 0,
+          "totalExcludingTax": 1393,
+          "vatRate": 3,
+          "vatAmount": 42,
+          "totalIncludingTax": 1435
+        }
+      ],
+      "totals": {
+        "totalExcludingTaxBeforeDiscount": 44002,
+        "totalDiscountExcludingTax": 4614,
+        "totalExcludingTax": 39388,
+        "totalVat": 5391,
+        "totalIncludingTax": 44779
+      }
+    },
+    {
+      "name": "mixed-vat",
+      "lineItems": [
+        {
+          "quantity": 10,
+          "unitPriceExcludingTax": 4599,
+          "vatRate": 17
+        },
+        {
+          "quantity": 4,
+          "unitPriceExcludingTax": 33333,
+          "vatRate": 14
+        },
+        {
+          "quantity": 1,
+          "unitPriceExcludingTax": 0,
+          "vatRate": 17
+        },
+        {
+          "quantity": 25,
+          "unitPriceExcludingTax": 1,
+          "vatRate": 16
+        }
+      ],
+      "computedLines": [
+        {
+          "quantity": 10,
+          "unitPriceExcludingTax": 4599,
+          "baseUnitPriceExcludingTax": 4599,
+          "discountPercentage": 0,
+          "totalExcludingTaxBeforeDiscount": 45990,
+          "discountAmountExcludingTax": 0,
+          "totalExcludingTax": 45990,
+          "vatRate": 17,
+          "vatAmount": 7818,
+          "totalIncludingTax": 53808
+        },
+        {
+          "quantity": 4,
+          "unitPriceExcludingTax": 33333,
+          "baseUnitPriceExcludingTax": 33333,
+          "discountPercentage": 0,
+          "totalExcludingTaxBeforeDiscount": 133332,
+          "discountAmountExcludingTax": 0,
+          "totalExcludingTax": 133332,
+          "vatRate": 14,
+          "vatAmount": 18666,
+          "totalIncludingTax": 151998
+        },
+        {
+          "quantity": 1,
+          "unitPriceExcludingTax": 0,
+          "baseUnitPriceExcludingTax": 0,
+          "discountPercentage": 0,
+          "totalExcludingTaxBeforeDiscount": 0,
+          "discountAmountExcludingTax": 0,
+          "totalExcludingTax": 0,
+          "vatRate": 17,
+          "vatAmount": 0,
+          "totalIncludingTax": 0
+        },
+        {
+          "quantity": 25,
+          "unitPriceExcludingTax": 1,
+          "baseUnitPriceExcludingTax": 1,
+          "discountPercentage": 0,
+          "totalExcludingTaxBeforeDiscount": 25,
+          "discountAmountExcludingTax": 0,
+          "totalExcludingTax": 25,
+          "vatRate": 16,
+          "vatAmount": 4,
+          "totalIncludingTax": 29
+        }
+      ],
+      "totals": {
+        "totalExcludingTaxBeforeDiscount": 179347,
+        "totalDiscountExcludingTax": 0,
+        "totalExcludingTax": 179347,
+        "totalVat": 26488,
+        "totalIncludingTax": 205835
+      }
+    },
+    {
+      "name": "large",
+      "lineItems": [
+        {
+          "quantity": 120,
+          "unitPriceExcludingTax": 1840,
+          "vatRate": 17
+        },
+        {
+          "quantity": 999,
+          "unitPriceExcludingTax": 123456,
+          "baseUnitPriceExcludingTax": 150000,
+          "vatRate": 17
+        },
+        {
+          "quantity": 1,
+          "unitPriceExcludingTax": 99999999,
+          "vatRate": 0
+        }
+      ],
+      "computedLines": [
+        {
+          "quantity": 120,
+          "unitPriceExcludingTax": 1840,
+          "baseUnitPriceExcludingTax": 1840,
+          "discountPercentage": 0,
+          "totalExcludingTaxBeforeDiscount": 220800,
+          "discountAmountExcludingTax": 0,
+          "totalExcludingTax": 220800,
+          "vatRate": 17,
+          "vatAmount": 37536,
+          "totalIncludingTax": 258336
+        },
+        {
+          "quantity": 999,
+          "unitPriceExcludingTax": 123456,
+          "baseUnitPriceExcludingTax": 150000,
+          "discountPercentage": 17.696,
+          "totalExcludingTaxBeforeDiscount": 149850000,
+          "discountAmountExcludingTax": 26517456,
+          "totalExcludingTax": 123332544,
+          "vatRate": 17,
+          "vatAmount": 20966532,
+          "totalIncludingTax": 144299076
+        },
+        {
+          "quantity": 1,
+          "unitPriceExcludingTax": 99999999,
+          "baseUnitPriceExcludingTax": 99999999,
+          "discountPercentage": 0,
+          "totalExcludingTaxBeforeDiscount": 99999999,
+          "discountAmountExcludingTax": 0,
+          "totalExcludingTax": 99999999,
+          "vatRate": 0,
+          "vatAmount": 0,
+          "totalIncludingTax": 99999999
+        }
+      ],
+      "totals": {
+        "totalExcludingTaxBeforeDiscount": 250070799,
+        "totalDiscountExcludingTax": 26517456,
+        "totalExcludingTax": 223553343,
+        "totalVat": 21004068,
+        "totalIncludingTax": 244557411
+      }
+    },
+    {
+      "name": "rounding-edges",
+      "lineItems": [
+        {
+          "quantity": 3,
+          "unitPriceExcludingTax": 333,
+          "vatRate": 17
+        },
+        {
+          "quantity": 1,
+          "unitPriceExcludingTax": 5,
+          "vatRate": 17
+        },
+        {
+          "quantity": 2,
+          "unitPriceExcludingTax": 15,
+          "vatRate": 50
+        },
+        {
+          "quantity": 6,
+          "unitPriceExcludingTax": 2500,
+          "discountPercentage": 33.333,
+          "vatRate": 7
+        }
+      ],
+      "computedLines": [
+        {
+          "quantity": 3,
+          "unitPriceExcludingTax": 333,
+          "baseUnitPriceExcludingTax": 333,
+          "discountPercentage": 0,
+          "totalExcludingTaxBeforeDiscount": 999,
+          "discountAmountExcludingTax": 0,
+          "totalExcludingTax": 999,
+          "vatRate": 17,
+          "vatAmount": 170,
+          "totalIncludingTax": 1169
+        },
+        {
+          "quantity": 1,
+          "unitPriceExcludingTax": 5,
+          "baseUnitPriceExcludingTax": 5,
+          "discountPercentage": 0,
+          "totalExcludingTaxBeforeDiscount": 5,
+          "discountAmountExcludingTax": 0,
+          "totalExcludingTax": 5,
+          "vatRate": 17,
+          "vatAmount": 1,
+          "totalIncludingTax": 6
+        },
+        {
+          "quantity": 2,
+          "unitPriceExcludingTax": 15,
+          "baseUnitPriceExcludingTax": 15,
+          "discountPercentage": 0,
+          "totalExcludingTaxBeforeDiscount": 30,
+          "discountAmountExcludingTax": 0,
+          "totalExcludingTax": 30,
+          "vatRate": 50,
+          "vatAmount": 15,
+          "totalIncludingTax": 45
+        },
+        {
+          "quantity": 6,
+          "unitPriceExcludingTax": 2500,
+          "baseUnitPriceExcludingTax": 3750,
+          "discountPercentage": 33.33333333333333,
+          "totalExcludingTaxBeforeDiscount": 22500,
+          "discountAmountExcludingTax": 7500,
+          "totalExcludingTax": 15000,
+          "vatRate": 7,
+          "vatAmount": 1050,
+          "totalIncludingTax": 16050
+        }
+      ],
+      "totals": {
+        "totalExcludingTaxBeforeDiscount": 23534,
+        "totalDiscountExcludingTax": 7500,
+        "totalExcludingTax": 16034,
+        "totalVat": 1236,
+        "totalIncludingTax": 17270
+      }
+    }
+  ]
+}

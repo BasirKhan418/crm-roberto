@@ -2,12 +2,14 @@
 
 import { useMemo } from 'react';
 
-import { computeQuoteTotals } from '@/lib/quote-calculations';
+import { roundQty } from '@/lib/money';
+import { computeQuoteTotals, isMoneyLine } from '@/lib/quote-calculations';
 import { useLocale } from '@/components/providers/locale-provider';
 import { PriceDisplay } from '@/components/ui/PriceDisplay';
 
 interface QuoteTotalsProps {
   lineItems: Array<{
+    kind?: string | null;
     baseUnitPriceExcludingTax: number;
     discountPercentage: number;
     unitPriceExcludingTax: number;
@@ -63,17 +65,20 @@ export default function QuoteTotals({ lineItems }: QuoteTotalsProps) {
 
   const totals = useMemo(() => computeQuoteTotals(lineItems), [lineItems]);
   const uniqueVatRates = useMemo(() => {
-    return Array.from(new Set(lineItems.map((item) => Number(item.vatRate).toFixed(2))));
+    return Array.from(new Set(lineItems.filter((item) => isMoneyLine(item.kind)).map((item) => Number(item.vatRate).toFixed(2))));
   }, [lineItems]);
 
   const totalIncludingTaxBeforeDiscount = useMemo(() => {
     return lineItems.reduce((sum, item) => {
-      const quantity = Math.max(1, Math.round(Number(item.quantity) || 1));
+      // M04: sections/notes/subtotal rows carry no money; quantities keep 3 decimals (legacy integers unchanged).
+      if (!isMoneyLine(item.kind)) return sum;
+      const rawQuantity = Number(item.quantity);
+      const quantity = Number.isFinite(rawQuantity) && rawQuantity > 0 ? roundQty(rawQuantity) : 1;
       const baseUnit = Number.isFinite(item.baseUnitPriceExcludingTax) && item.baseUnitPriceExcludingTax > 0
         ? Math.round(item.baseUnitPriceExcludingTax)
         : Math.max(0, Math.round(Number(item.unitPriceExcludingTax) || 0));
       const vatRate = Math.max(0, Math.min(100, Number(item.vatRate) || 0));
-      const grossHt = baseUnit * quantity;
+      const grossHt = Math.round(baseUnit * quantity);
       const grossVat = Math.round(grossHt * (vatRate / 100));
       return sum + grossHt + grossVat;
     }, 0);

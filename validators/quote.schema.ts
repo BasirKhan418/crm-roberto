@@ -29,6 +29,46 @@ const toNumber = (val: unknown) => {
   return val;
 };
 
+/** M04/B1: at most 3 decimals (tolerant to binary floating point, e.g. 0.1 + 0.2). */
+export function hasAtMostThreeDecimals(value: number): boolean {
+  if (!Number.isFinite(value)) return false;
+  return Math.abs(value * 1000 - Math.round(value * 1000)) < 1e-6;
+}
+
+/** M04 §4.2: optional structure fields shared by quote and invoice lines (missing kind = "item"). */
+export const structuredLineFields = {
+  kind: z.enum(['item', 'section', 'note', 'subtotal']).optional(),
+  number: z.preprocess(emptyToNull, z.string().trim().max(40).nullable().optional()),
+  level: z.preprocess(toNumber, z.number().int().min(0).max(6).optional()),
+  unit: z.preprocess(emptyToNull, z.string().trim().max(20).nullable().optional()),
+  sourceRowId: z.preprocess(emptyToNull, z.string().trim().max(64).nullable().optional()),
+};
+
+/**
+ * M04/B1: an item needs a quantity > 0 with at most 3 decimals. Section / note / subtotal rows never carry
+ * money: their quantity, prices and discount are normalised to 0 by `zeroNonItemLine`.
+ */
+export function refineStructuredQuantity(
+  item: { kind?: string | null; quantity?: unknown },
+  ctx: z.RefinementCtx
+): void {
+  const kind = item.kind ?? 'item';
+  if (kind !== 'item') return;
+  const quantity = item.quantity;
+  if (typeof quantity !== 'number' || !Number.isFinite(quantity) || quantity <= 0) {
+    ctx.addIssue({ code: 'custom', path: ['quantity'], message: i18nKey('quoteStructure.validation.quantityPositive') });
+    return;
+  }
+  if (!hasAtMostThreeDecimals(quantity)) {
+    ctx.addIssue({ code: 'custom', path: ['quantity'], message: i18nKey('quoteStructure.validation.quantityDecimals') });
+  }
+}
+
+export function zeroNonItemLine<T extends { kind?: string | null }>(item: T): T {
+  if ((item.kind ?? 'item') === 'item') return item;
+  return { ...item, quantity: 0, unitPriceExcludingTax: 0, baseUnitPriceExcludingTax: 0, discountPercentage: 0 };
+}
+
 const lineItemSchema = z.object({
   productId: objectIdSchema.optional().nullable(),
   productImageUrl: z.preprocess(
@@ -36,7 +76,8 @@ const lineItemSchema = z.object({
     z.string().trim().url(i18nKey('validation.lineItemImageUrlInvalid')).nullable().optional()
   ),
   name: z.string().trim().min(1, i18nKey('validation.lineItemNameRequired')),
-  quantity: z.preprocess(toNumber, z.number().min(1, i18nKey('validation.quantityMin'))),
+  // M04/B1: min 0 here; > 0 for items (refineStructuredQuantity). Legacy payloads (integers ≥ 1) are unchanged.
+  quantity: z.preprocess(toNumber, z.number().min(0, i18nKey('validation.quantityMin'))),
   baseUnitPriceExcludingTax: z.preprocess(
     toNumber,
     z.number().min(0, i18nKey('validation.baseUnitPriceNonNegative')).optional()
@@ -53,7 +94,8 @@ const lineItemSchema = z.object({
     toNumber,
     z.number().min(0, i18nKey('validation.vatRateNonNegative')).max(100, i18nKey('validation.vatRateMax'))
   ),
-}).transform((item) => ({
+  ...structuredLineFields,
+}).superRefine(refineStructuredQuantity).transform((item) => zeroNonItemLine({
   ...item,
   // Ensure baseUnitPriceExcludingTax is always a positive number — fall back to unitPrice
   baseUnitPriceExcludingTax:

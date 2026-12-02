@@ -10,6 +10,7 @@ import { faker } from "@faker-js/faker";
 import argon2 from "argon2";
 import mongoose from "mongoose";
 
+import AbsenceRequest from "@/db/models/AbsenceRequest";
 import ActivityLog from "@/db/models/Activity";
 import Admin from "@/db/models/Admin";
 import CalendarEvent from "@/db/models/CalendarEvent";
@@ -29,15 +30,20 @@ import Note from "@/db/models/Note";
 import Notification from "@/db/models/Notification";
 import Payment from "@/db/models/Payment";
 import Project from "@/db/models/Project";
+import ProjectAssignment from "@/db/models/ProjectAssignment";
+import ProjectChecklist from "@/db/models/ProjectChecklist";
 import Quote from "@/db/models/Quote";
 import ShareLink from "@/db/models/ShareLink";
 import Supplier from "@/db/models/Supplier";
 import Task from "@/db/models/Task";
+import TenderDocument from "@/db/models/TenderDocument";
 import Ticket from "@/db/models/Ticket";
 import TicketAttachment from "@/db/models/TicketAttachment";
 import TimeEntry from "@/db/models/TimeEntry";
 import User from "@/db/models/User";
 import WorkflowDefinition from "@/db/models/WorkflowDefinition";
+import WorkItem from "@/db/models/WorkItem";
+import { buildWorkItemsFromQuoteLines, type QuoteLineForWorkItem } from "@/lib/work-items/from-quote";
 import { computeQuoteLine, computeQuoteTotalsFromComputedLines, type QuoteLineComputationInput } from "@/lib/quote-calculations";
 
 export type ObjectIdLike = mongoose.Types.ObjectId | string;
@@ -285,6 +291,8 @@ export async function makeCatalogueItem(params: {
   priceExcludingTax?: number;
   /** M03/B6: cents (default: none). */
   costPriceExcludingTax?: number | null;
+  /** M04: forces the type (the random draw still happens, so seeded data stays identical). */
+  type?: "product" | "service";
 }) {
   const priceExcludingTax = params.priceExcludingTax ?? faker.number.int({ min: 1000, max: 500000 });
   const vatRate = 17;
@@ -298,7 +306,7 @@ export async function makeCatalogueItem(params: {
     ...(params.costPriceExcludingTax !== undefined ? { costPriceExcludingTax: params.costPriceExcludingTax } : {}),
     vatRate,
     currency: "EUR",
-    type: faker.helpers.arrayElement(["product", "service"] as const),
+    type: ((drawn) => params.type ?? drawn)(faker.helpers.arrayElement(["product", "service"] as const)),
     description: faker.commerce.productDescription().slice(0, 900),
   });
 }
@@ -321,12 +329,24 @@ function defaultLines(): QuoteLineComputationInput[] {
   ];
 }
 
-function buildLineItems(lines: QuoteLineComputationInput[]) {
+/** M04: a seeded quote line may carry its name and structure (number, level, unit, kind); legacy lines do not. */
+export type SeedQuoteLine = QuoteLineComputationInput & { name?: string; number?: string | null; level?: number; unit?: string | null; productId?: ObjectIdLike | null };
+
+function buildLineItems(lines: SeedQuoteLine[]) {
   const computed = lines.map((line) => computeQuoteLine(line));
   return {
     computed,
     totals: computeQuoteTotalsFromComputedLines(computed),
-    lineItems: computed.map((line, index) => ({ ...line, name: `Prestation ${index + 1}` })),
+    lineItems: computed.map((line, index) => {
+      const source = lines[index];
+      const structured = source.kind !== undefined || source.number !== undefined || source.unit !== undefined;
+      return {
+        ...line,
+        name: source.name ?? `Prestation ${index + 1}`,
+        ...(source.productId ? { productId: toObjectId(source.productId) } : {}),
+        ...(structured ? { kind: source.kind ?? "item", number: source.number ?? null, level: source.level ?? 0, unit: source.unit ?? null } : {}),
+      };
+    }),
   };
 }
 
@@ -340,7 +360,7 @@ export async function makeQuote(params: {
   sequence: number;
   year?: number;
   _id?: ObjectIdLike;
-  lines?: QuoteLineComputationInput[];
+  lines?: SeedQuoteLine[];
 }) {
   const year = params.year ?? 2026;
   const status = params.status ?? "draft";
@@ -986,4 +1006,220 @@ export async function makeTimeEntry(params: {
     await TimeEntry.collection.updateOne({ _id: created._id }, { $set: { createdAt: params.createdAt } });
   }
   return created;
+}
+
+export type TenderRowSeed = {
+  kind: "section" | "item" | "note" | "subtotal";
+  number?: string | null;
+  level?: number;
+  description: string;
+  unit?: string | null;
+  unitNormalized?: string | null;
+  quantity?: number | null;
+  unitPriceExcludingTax?: number | null;
+  vatRate?: number | null;
+  issues?: string[];
+  line?: number;
+  rowId?: string;
+};
+
+/** M04: a tender with rows (rowIds "<label>-row-<n>", parents from levels, snapshot = rows, stats computed). */
+export async function makeTender(params: {
+  companyId: ObjectIdLike;
+  createdBy: ObjectIdLike;
+  title: string;
+  original: { storageKey: string; fileName: string; mimeType: string; sizeBytes: number; sha256: string; pageCount?: number | null };
+  sourceType: "xlsx" | "csv" | "docx" | "pdf_text" | "pdf_scan" | "image";
+  status?: "uploaded" | "queued" | "extracting" | "review" | "validated" | "failed" | "archived";
+  rows?: TenderRowSeed[];
+  clientId?: ObjectIdLike | null;
+  projectId?: ObjectIdLike | null;
+  _id?: ObjectIdLike;
+}) {
+  const id = params._id ? toObjectId(params._id) : new mongoose.Types.ObjectId();
+  const parents: Array<{ level: number; rowId: string }> = [];
+  const rows = (params.rows ?? []).map((row, index) => {
+    const rowId = row.rowId ?? `${String(id)}-row-${index + 1}`;
+    const level = row.level ?? 0;
+    while (parents.length > 0 && parents[parents.length - 1].level >= level) parents.pop();
+    const parentRowId = parents.length > 0 ? parents[parents.length - 1].rowId : null;
+    if (row.kind === "section") parents.push({ level, rowId });
+    return {
+      rowId,
+      order: index,
+      originalOrder: index,
+      kind: row.kind,
+      number: row.number ?? null,
+      level,
+      parentRowId,
+      description: row.description,
+      unit: row.unit ?? null,
+      unitNormalized: row.unitNormalized ?? null,
+      quantity: row.quantity ?? null,
+      unitPriceExcludingTax: row.unitPriceExcludingTax ?? null,
+      vatRate: row.vatRate ?? null,
+      sourceRef: { line: row.line ?? index + 1 },
+      confidence: 1,
+      issues: row.issues ?? [],
+      editedByUser: false,
+      hidden: false,
+    };
+  });
+  const visible = rows.filter((row) => !row.hidden);
+  return persist(TenderDocument, {
+    _id: id,
+    companyId: toObjectId(params.companyId),
+    projectId: params.projectId ? toObjectId(params.projectId) : null,
+    clientId: params.clientId ? toObjectId(params.clientId) : null,
+    title: params.title,
+    original: { ...params.original, pageCount: params.original.pageCount ?? null },
+    sourceType: params.sourceType,
+    status: params.status ?? "review",
+    extraction: { method: ["seed"], attempts: rows.length ? 1 : 0, progress: rows.length ? 100 : 0 },
+    rows,
+    rowsOriginal: rows,
+    stats: {
+      rowCount: visible.length,
+      itemCount: visible.filter((row) => row.kind === "item").length,
+      sectionCount: visible.filter((row) => row.kind === "section").length,
+      issueCount: visible.filter((row) => row.issues.length > 0).length,
+    },
+    createdBy: toObjectId(params.createdBy),
+  });
+}
+
+/**
+ * M04: the work items of a project created from a quote, exactly as POST /api/quotes/[id]/create-project builds
+ * them (lib/work-items/from-quote.ts); ids from `idFor(index)` (deterministic in the seed).
+ */
+export async function makeWorkItemsFromQuote(params: {
+  companyId: ObjectIdLike;
+  projectId: ObjectIdLike;
+  quote: { _id: unknown; lineItems: QuoteLineForWorkItem[] };
+  idFor?: (index: number) => ObjectIdLike;
+}) {
+  let index = 0;
+  const drafts = buildWorkItemsFromQuoteLines(params.quote.lineItems, () => toObjectId(params.idFor ? params.idFor(index++) : new mongoose.Types.ObjectId()));
+  const docs = drafts.map((draft) => ({
+    ...draft,
+    sourceQuoteLineId: toObjectId(draft.sourceQuoteLineId),
+    companyId: toObjectId(params.companyId),
+    projectId: toObjectId(params.projectId),
+    sourceQuoteId: toObjectId(String(params.quote._id)),
+  }));
+  // Idempotent (the seed runs twice in its test): replace by _id, so a re-seed follows the new quote line ids.
+  await WorkItem.init();
+  await WorkItem.bulkWrite(docs.map((doc) => ({ replaceOne: { filter: { _id: doc._id }, replacement: { ...doc, createdAt: new Date(), updatedAt: new Date() }, upsert: true } })));
+  return docs;
+}
+
+// ── M05 ──────────────────────────────────────────────────────────────────────
+
+/** "YYYY-MM-DD" (Luxembourg day) → stored day Date (00:00 UTC), M05-D3. */
+function dayAt(day: string): Date {
+  return new Date(`${day}T00:00:00.000Z`);
+}
+
+export async function makeAssignment(params: {
+  companyId: ObjectIdLike;
+  projectId: ObjectIdLike;
+  userId: ObjectIdLike;
+  createdBy: ObjectIdLike;
+  startDate: string;
+  endDate: string;
+  role?: "supervisor" | "worker";
+  startTime?: string | null;
+  departureTime?: string | null;
+  instructions?: string;
+  deletedAt?: Date | null;
+  _id?: ObjectIdLike;
+}) {
+  return persist(ProjectAssignment, {
+    _id: params._id ? toObjectId(params._id) : new mongoose.Types.ObjectId(),
+    companyId: toObjectId(params.companyId),
+    projectId: toObjectId(params.projectId),
+    userId: toObjectId(params.userId),
+    role: params.role ?? "worker",
+    startDate: dayAt(params.startDate),
+    endDate: dayAt(params.endDate),
+    startTime: params.startTime ?? null,
+    departureTime: params.departureTime ?? null,
+    instructions: params.instructions ?? "",
+    createdBy: toObjectId(params.createdBy),
+    updatedBy: toObjectId(params.createdBy),
+    deletedAt: params.deletedAt ?? null,
+  });
+}
+
+export async function makeAbsence(params: {
+  companyId: ObjectIdLike;
+  userId: ObjectIdLike;
+  createdBy?: ObjectIdLike;
+  type?: "holiday" | "sickness" | "training" | "unpaid" | "other";
+  status?: "pending" | "approved" | "rejected" | "cancelled";
+  startDate: string;
+  endDate: string;
+  halfDayStart?: boolean;
+  halfDayEnd?: boolean;
+  reason?: string;
+  attachment?: { storageKey: string; fileName: string; mimeType: string; sizeBytes?: number | null } | null;
+  reviewedBy?: ObjectIdLike | null;
+  _id?: ObjectIdLike;
+}) {
+  return persist(AbsenceRequest, {
+    _id: params._id ? toObjectId(params._id) : new mongoose.Types.ObjectId(),
+    companyId: toObjectId(params.companyId),
+    userId: toObjectId(params.userId),
+    type: params.type ?? "holiday",
+    startDate: dayAt(params.startDate),
+    endDate: dayAt(params.endDate),
+    halfDayStart: params.halfDayStart ?? false,
+    halfDayEnd: params.halfDayEnd ?? false,
+    reason: params.reason ?? "",
+    attachment: params.attachment ? { sizeBytes: null, ...params.attachment } : null,
+    status: params.status ?? "pending",
+    reviewedBy: params.reviewedBy ? toObjectId(params.reviewedBy) : null,
+    reviewedAt: params.reviewedBy ? new Date() : null,
+    reviewNote: "",
+    createdBy: toObjectId(params.createdBy ?? params.userId),
+  });
+}
+
+export async function makeProjectChecklist(params: {
+  companyId: ObjectIdLike;
+  projectId: ObjectIdLike;
+  date: string;
+  items: Array<{ itemId: string; category: string; label: string; required?: boolean; confirmed?: boolean; confirmedBy?: ObjectIdLike | null }>;
+  title?: string;
+  templateId?: ObjectIdLike | null;
+  status?: "open" | "completed";
+  createdBy?: ObjectIdLike | null;
+  _id?: ObjectIdLike;
+}) {
+  return persist(ProjectChecklist, {
+    _id: params._id ? toObjectId(params._id) : new mongoose.Types.ObjectId(),
+    companyId: toObjectId(params.companyId),
+    projectId: toObjectId(params.projectId),
+    date: dayAt(params.date),
+    templateId: params.templateId ? toObjectId(params.templateId) : null,
+    title: params.title ?? "Checklist",
+    items: params.items.map((item) => ({
+      itemId: item.itemId,
+      category: item.category,
+      label: item.label,
+      required: item.required ?? true,
+      source: "template",
+      sourceRefId: null,
+      confirmed: item.confirmed ?? false,
+      confirmedBy: item.confirmed && item.confirmedBy ? toObjectId(item.confirmedBy) : null,
+      confirmedAt: item.confirmed ? new Date() : null,
+      note: "",
+      photoMediaId: null,
+      photo: null,
+    })),
+    status: params.status ?? "open",
+    completedAt: params.status === "completed" ? new Date() : null,
+    completedBy: null,
+    createdBy: params.createdBy ? toObjectId(params.createdBy) : null,
+  });
 }

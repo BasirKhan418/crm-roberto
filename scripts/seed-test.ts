@@ -17,13 +17,18 @@ import mongoose from "mongoose";
 
 import ConnectDb from "@/db/connectDb";
 import { hashFeedToken } from "@/db/repository/calendar";
+import { ensureDefaultTemplate } from "@/db/repository/checklist";
 import { ensureSequenceAtLeast } from "@/db/repository/counter";
 import { ensureDefaultExpenseCategories } from "@/db/repository/expenseCategory";
 import { deadlineDay } from "@/lib/calendar/feed-rules";
+import { addDays, businessToday, zonedDay, zonedTime } from "@/lib/calendar/view";
 import { getStorageDriver } from "@/lib/storage/driver";
 import { dayStartOffset } from "@/lib/tasks/dates";
 import {
+  makeAbsence,
   makeAdmin,
+  makeProjectChecklist,
+  makeAssignment,
   makeCalendarEvent,
   makeCatalogueItem,
   makeClient,
@@ -45,6 +50,8 @@ import {
   makeShareLink,
   makeSupplier,
   makeTask,
+  makeTender,
+  makeWorkItemsFromQuote,
   makeTicket,
   makeTicketAttachment,
   makeTimeEntry,
@@ -135,6 +142,39 @@ export type SeedCompany = {
    * yesterday without a rate (hoursWithoutRate). Empty for Gamma.
    */
   timeEntries: { technician: string; manager: string; noRate: string };
+  /**
+   * M04/B2: tenders. review: "Seed DPGF" in status review, a CSV original (bytes written when STORAGE_DRIVER=local)
+   * and 6 rows (section 1, items 1.1 / 1.2 with units m² / ml, section 2, item 2.1 in U, a note), linked to client 1.
+   * Alpha has the construction feature on; Beta's tender exists for the isolation matrix (Beta: construction off).
+   * Empty for Gamma.
+   */
+  tenders: { review: string };
+  /**
+   * M04/B6: construction flow. quote: DEV-2026-005, accepted + signed, client 1, structured lines (section 1
+   * "GROS ŒUVRE", items 1.1 béton 12.5 m3 × 95.00 and 1.2 semelles 40 ml × 68.00 (catalogue item 2), a note,
+   * section 2 "ENDUITS", item 2.1 enduit 85.25 m² × 24.00, a subtotal). project: PRJ-2026-004 "<name> Résidence
+   * Les Tilleuls", planned, created from that quote (sourceQuoteId, budget = quote total), supervisor manager,
+   * team technician. workItems: the 6 work items in order (subtotal skipped). Empty for Gamma.
+   */
+  quoteProject: { quote: string; project: string; workItems: string[] };
+  /**
+   * M05/B1: assignments. technicianToday: technician on the in-progress project from today to today + 4 (Luxembourg
+   * days, seed time), role worker, startTime = seed time + 2 h ("HH:mm", capped at 23:55), departure 45 min earlier,
+   * instructions set. Empty for Gamma.
+   */
+  planning: { technicianToday: string };
+  /**
+   * M05/B2: absences. pending: standard user's holiday from today + 14 to today + 18 (pending). sickNote: the
+   * technician's sickness 20 → 19 days ago, approved by the manager, with a private PDF sick note in the absences
+   * storage area (bytes written when STORAGE_DRIVER=local). Empty for Gamma.
+   */
+  absences: { pending: string; sickNote: string };
+  /**
+   * M05/B3: checklists. template: the company's default "Site preparation" template (13 items, created through the
+   * repository like a first use). today: the in-progress project's checklist for today (seed time), copied from it,
+   * open, nothing confirmed. Empty for Gamma.
+   */
+  checklists: { template: string; today: string };
 };
 export type SeedIds = {
   password: string;
@@ -196,6 +236,8 @@ async function seedCompany(def: (typeof COMPANY_DEFS)[number]): Promise<SeedComp
       accountantPortal: true,
       exports: true,
       advancedRoles: def.key === "alpha",
+      // M04: the seed contract's construction flag (Alpha on; Beta and Gamma off).
+      construction: def.key === "alpha",
     },
   });
 
@@ -253,6 +295,11 @@ async function seedCompany(def: (typeof COMPANY_DEFS)[number]): Promise<SeedComp
     decisions: { recent: "", old: "" },
     share: { active: "", activeToken: "", expired: "", expiredToken: "" },
     timeEntries: { technician: "", manager: "", noRate: "" },
+    tenders: { review: "" },
+    quoteProject: { quote: "", project: "", workItems: [] },
+    planning: { technicianToday: "" },
+    absences: { pending: "", sickNote: "" },
+    checklists: { template: "", today: "" },
   };
 
   // M03/B3: deterministic ICS token (43 base64url characters) for the administrator; only its hash is stored.
@@ -728,6 +775,153 @@ async function seedCompany(def: (typeof COMPANY_DEFS)[number]): Promise<SeedComp
     costRateSnapshot: null,
   });
   result.timeEntries = { technician: String(technicianEntry._id), manager: String(managerEntry._id), noRate: String(noRateEntry._id) };
+
+  // M04/B2: one tender in review (CSV original + extracted rows).
+  const tenderCsv = Buffer.from(
+    ["N°;Désignation;Unité;Quantité", "1;TERRASSEMENTS;;", "1.1;Décapage de la terre végétale;m²;125,5", "1.2;Bordures béton;ml;42", "2;MAÇONNERIE;;", "2.1;Regard de visite 40x40;U;3", ";Prestations conformes au CCTP;;"].join("\n"),
+    "utf8"
+  );
+  const tenderKey = seedStorageKey(companyId, "tenders", "seed-dpgf", "dpgf.csv");
+  if (process.env.STORAGE_DRIVER === "local") {
+    await getStorageDriver().putObject({ key: tenderKey, body: tenderCsv, contentType: "text/csv" });
+  }
+  const tender = await makeTender({
+    _id: seedObjectId(`tender:${def.key}:review`),
+    companyId,
+    createdBy: ownerId,
+    clientId: result.clients[0],
+    title: "Seed DPGF",
+    original: { storageKey: tenderKey, fileName: "dpgf.csv", mimeType: "text/csv", sizeBytes: tenderCsv.length, sha256: createHash("sha256").update(tenderCsv).digest("hex"), pageCount: null },
+    sourceType: "csv",
+    status: "review",
+    rows: [
+      { kind: "section", number: "1", level: 0, description: "TERRASSEMENTS", line: 2 },
+      { kind: "item", number: "1.1", level: 1, description: "Décapage de la terre végétale", unit: "m²", unitNormalized: "m2", quantity: 125.5, line: 3 },
+      { kind: "item", number: "1.2", level: 1, description: "Bordures béton", unit: "ml", unitNormalized: "ml", quantity: 42, line: 4 },
+      { kind: "section", number: "2", level: 0, description: "MAÇONNERIE", line: 5 },
+      { kind: "item", number: "2.1", level: 1, description: "Regard de visite 40x40", unit: "U", unitNormalized: "u", quantity: 3, line: 6 },
+      { kind: "note", number: null, level: 1, description: "Prestations conformes au CCTP", line: 7 },
+    ],
+  });
+  result.tenders = { review: String(tender._id) };
+
+  // M04/B6: an accepted structured quote and the project created from it, with its work items.
+  const structuredQuote = await makeQuote({
+    _id: seedObjectId(`quote:${def.key}:structured`),
+    userId: ownerId,
+    companyId,
+    client: clients[0],
+    status: "accepted",
+    sequence: 5,
+    lines: [
+      { kind: "section", number: "1", level: 0, name: "GROS ŒUVRE", quantity: 0, unitPriceExcludingTax: 0, vatRate: 17 },
+      { kind: "item", number: "1.1", level: 1, name: "Béton de propreté", unit: "m3", quantity: 12.5, unitPriceExcludingTax: 9500, vatRate: 17 },
+      { kind: "item", number: "1.2", level: 1, name: "Semelles filantes 50x30", unit: "ml", quantity: 40, unitPriceExcludingTax: 6800, vatRate: 17, productId: result.catalogueItems[1] },
+      { kind: "note", number: null, level: 1, name: "Prix comprenant fourniture et pose", quantity: 0, unitPriceExcludingTax: 0, vatRate: 17 },
+      { kind: "section", number: "2", level: 0, name: "ENDUITS", quantity: 0, unitPriceExcludingTax: 0, vatRate: 17 },
+      { kind: "item", number: "2.1", level: 1, name: "Enduit monocouche", unit: "m²", quantity: 85.25, unitPriceExcludingTax: 2400, vatRate: 17 },
+      { kind: "subtotal", number: null, level: 1, name: "Sous-total 2", quantity: 0, unitPriceExcludingTax: 0, vatRate: 17 },
+    ],
+  });
+  await ensureSequenceAtLeast({ companyId, key: "quote:2026", value: 5 });
+  const quoteProject = await makeProject({
+    _id: seedObjectId(`project:${def.key}:from_quote`),
+    companyId,
+    createdBy: ownerId,
+    clientId: result.clients[0],
+    number: "PRJ-2026-004",
+    name: `${def.name} Résidence Les Tilleuls`,
+    status: "planned",
+    supervisorId: users.manager?.id ?? null,
+    teamUserIds: [users.technician?.id].filter((id): id is string => Boolean(id)),
+    budgetAmountExclTax: Math.round(Number(structuredQuote.totalExcludingTax)) / 100,
+    startDate: new Date("2026-12-14T00:00:00.000Z"),
+    endDate: new Date("2027-03-31T00:00:00.000Z"),
+  });
+  await ensureSequenceAtLeast({ companyId, key: "project:2026", value: 4 });
+  await mongoose.model("Project").updateOne({ _id: quoteProject._id }, { $set: { sourceQuoteId: structuredQuote._id } });
+  await mongoose.model("Quote").updateOne({ _id: structuredQuote._id }, { $set: { projectId: quoteProject._id } });
+  const workItems = await makeWorkItemsFromQuote({
+    companyId,
+    projectId: quoteProject._id,
+    // persist() returns the validated plain document: its lines carry their generated _id.
+    quote: structuredQuote as unknown as Parameters<typeof makeWorkItemsFromQuote>[0]["quote"],
+    idFor: (index) => seedObjectId(`work-item:${def.key}:${index}`),
+  });
+  result.quoteProject = { quote: String(structuredQuote._id), project: String(quoteProject._id), workItems: workItems.map((item) => String(item._id)) };
+
+  // M05/B1: the technician is planned on the in-progress project from today, starting 2 h after the seed time.
+  const seedNow = new Date();
+  const today = businessToday(seedNow);
+  const startInstant = new Date(seedNow.getTime() + 2 * 60 * 60 * 1000);
+  const startTime = zonedDay(startInstant) === today ? zonedTime(startInstant) : "23:55";
+  const [startHour, startMinute] = startTime.split(":").map(Number);
+  const departureMinutes = Math.max(0, startHour * 60 + startMinute - 45);
+  const departureTime = `${String(Math.floor(departureMinutes / 60)).padStart(2, "0")}:${String(departureMinutes % 60).padStart(2, "0")}`;
+  if (users.technician) {
+    const assignment = await makeAssignment({
+      _id: seedObjectId(`assignment:${def.key}:technician_today`),
+      companyId,
+      projectId: inProgress._id,
+      userId: users.technician.id,
+      createdBy: users.manager?.id ?? ownerId,
+      startDate: today,
+      endDate: addDays(today, 4),
+      role: "worker",
+      startTime,
+      departureTime,
+      instructions: "Collect the site keys from the supervisor. Access through the rear gate.",
+    });
+    result.planning.technicianToday = String(assignment._id);
+  }
+
+  // M05/B2: a pending holiday (standard user) and an approved past sickness with a private sick note (technician).
+  if (users.standard_user) {
+    const pending = await makeAbsence({
+      _id: seedObjectId(`absence:${def.key}:pending`),
+      companyId,
+      userId: users.standard_user.id,
+      type: "holiday",
+      status: "pending",
+      startDate: addDays(today, 14),
+      endDate: addDays(today, 18),
+      reason: "Family holiday",
+    });
+    result.absences.pending = String(pending._id);
+  }
+  if (users.technician) {
+    const sickNoteKey = seedStorageKey(companyId, "absences", "seed-sick-note", "sick-note.pdf");
+    const sick = await makeAbsence({
+      _id: seedObjectId(`absence:${def.key}:sick_note`),
+      companyId,
+      userId: users.technician.id,
+      createdBy: users.technician.id,
+      type: "sickness",
+      status: "approved",
+      startDate: addDays(today, -20),
+      endDate: addDays(today, -19),
+      attachment: { storageKey: sickNoteKey, fileName: "sick-note.pdf", mimeType: "application/pdf", sizeBytes: 9 },
+      reviewedBy: users.manager?.id ?? ownerId,
+    });
+    if (process.env.STORAGE_DRIVER === "local") {
+      await getStorageDriver().putObject({ key: sickNoteKey, body: Buffer.from("%PDF-1.4\n"), contentType: "application/pdf" });
+    }
+    result.absences.sickNote = String(sick._id);
+  }
+
+  // M05/B3: the default template (first use) and today's checklist of the in-progress project.
+  const checklistTemplate = await ensureDefaultTemplate(companyId);
+  const todayChecklist = await makeProjectChecklist({
+    _id: seedObjectId(`checklist:${def.key}:today`),
+    companyId,
+    projectId: inProgress._id,
+    date: today,
+    templateId: checklistTemplate._id,
+    title: checklistTemplate.name,
+    items: checklistTemplate.items,
+    createdBy: users.manager?.id ?? ownerId,
+  });
+  result.checklists = { template: String(checklistTemplate._id), today: String(todayChecklist._id) };
 
   return result;
 }

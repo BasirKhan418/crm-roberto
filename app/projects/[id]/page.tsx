@@ -17,6 +17,8 @@ import { ProjectLinksTab, type LinkType } from '@/components/projects/ProjectLin
 import { ProjectOverviewTab } from '@/components/projects/ProjectOverviewTab';
 import { ProjectStatusBadge } from '@/components/projects/ProjectStatusBadge';
 import { ProjectTimeTab } from '@/components/projects/ProjectTimeTab';
+import { SubmittedQuoteEntry, type SubmittedQuote } from '@/components/projects/SubmittedQuoteEntry';
+import { WorkItemsTab } from '@/components/projects/work-items-tab';
 import { TaskDetailPanel } from '@/components/tasks/TaskDetailPanel';
 import { TaskWorkspace } from '@/components/tasks/TaskWorkspace';
 import { useLocale } from '@/components/providers/locale-provider';
@@ -45,8 +47,8 @@ import type { PermissionModuleKey } from '@/lib/permissions';
 import { canDeleteProject } from '@/lib/projects/status';
 import { getDefaultCrmLandingPath, hasModuleActionAccess } from '@/lib/route-access';
 
-/** Tab order of M03 §6 F2. Tabs whose module the user cannot use are not rendered. */
-const PROJECT_TABS = ['overview', 'tasks', 'calendar', 'documents', 'decisions', 'time', 'finance', 'links'] as const;
+/** Tab order of M03 §6 F2 (+ M04/F4 work items). Tabs whose module the user cannot use are not rendered. */
+const PROJECT_TABS = ['overview', 'workItems', 'tasks', 'calendar', 'documents', 'decisions', 'time', 'finance', 'links'] as const;
 type ProjectTab = (typeof PROJECT_TABS)[number];
 
 export default function ProjectDetailPage() {
@@ -77,6 +79,8 @@ export default function ProjectDetailPage() {
 
   const available: Record<ProjectTab, boolean> = {
     overview: true,
+    // M04/F4: work items exist only with the construction module (the API answers 403 otherwise).
+    workItems: user?.featureFlags?.construction === true,
     tasks: access('tasks', 'view'),
     calendar: access('calendar', 'view'),
     documents: access('documents', 'view'),
@@ -116,6 +120,14 @@ export default function ProjectDetailPage() {
   }
 
   const title = project ? `${project.number} · ${project.name}` : translate(locale, 'projects.entityName');
+  // M04-D23: the "submitted quote" is the source quote itself (a link entry), never a priced PDF document.
+  const sourceQuoteId = (project as { sourceQuoteId?: string | null } | null)?.sourceQuoteId ?? null;
+  const sourceQuote: SubmittedQuote | null = sourceQuoteId
+    ? (() => {
+        const linked = summary?.links.quotes.find((quote) => String(quote._id) === String(sourceQuoteId));
+        return { _id: String(sourceQuoteId), quoteNumber: typeof linked?.quoteNumber === 'string' ? linked.quoteNumber : null };
+      })()
+    : null;
 
   if (authLoading || (isLoading && !project)) {
     return (
@@ -184,7 +196,7 @@ export default function ProjectDetailPage() {
             <TabsList className="w-max">
               {tabs.map((value) => (
                 <TabsTrigger key={value} value={value} data-testid={`project-tab-${value}`} className="min-h-9 px-3">
-                  {t(`tabs.${value}`)}
+                  {value === 'workItems' ? translate(locale, 'workItems.ui.tab') : t(`tabs.${value}`)}
                 </TabsTrigger>
               ))}
             </TabsList>
@@ -192,6 +204,11 @@ export default function ProjectDetailPage() {
           <TabsContent value="overview">
             <ProjectOverviewTab project={project} summary={summary} role={user?.role} canEdit={canEdit} onChanged={mutate} />
           </TabsContent>
+          {available.workItems ? (
+            <TabsContent value="workItems">
+              <WorkItemsTab projectId={project._id} canEdit={canEdit} />
+            </TabsContent>
+          ) : null}
           {available.tasks ? (
             <TabsContent value="tasks">
               <TaskWorkspace
@@ -224,7 +241,8 @@ export default function ProjectDetailPage() {
             </TabsContent>
           ) : null}
           {available.documents ? (
-            <TabsContent value="documents">
+            <TabsContent value="documents" className="space-y-3">
+              {sourceQuote && access('quotes', 'view') ? <SubmittedQuoteEntry quote={sourceQuote} /> : null}
               <DocumentsWorkspace
                 projectId={project._id}
                 testScope="project-documents"

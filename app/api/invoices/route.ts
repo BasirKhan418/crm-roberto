@@ -16,6 +16,7 @@ import { getStartOfTomorrow, isInvoiceDueOnOrBeforeToday } from '@/lib/invoices/
 import { createInvoiceWithUniqueNumber as createInvoiceWithCompanyUniqueNumber } from '@/lib/invoice-number';
 import { normalizeInvoiceNumberSearchTerm } from '@/lib/i18n/messages';
 import { computeQuoteLine, computeQuoteTotalsFromComputedLines } from '@/lib/quote-calculations';
+import { lineStructureOf } from '@/db/repository/quote';
 import { type TenantScope, scopedFilter } from '@/lib/tenant';
 import { buildValidationError } from '@/utils/api/validation';
 import { customFieldListConditions, customFieldsForCreate } from '@/lib/custom-fields/route-helpers';
@@ -465,7 +466,14 @@ export async function POST(request: NextRequest) {
               ...quote.clientSnapshot,
               email: preferredInvoiceEmail,
             },
-            lineItems: quote.lineItems,
+            // M04/B1: lines are copied with their structure (kind, number, level, unit, sourceRowId) in order;
+            // sections/notes are zero-amount lines, so the invoice totals equal the quote totals.
+            lineItems: quote.lineItems.map((line) => {
+              const plain = (typeof (line as { toObject?: () => unknown }).toObject === 'function'
+                ? (line as unknown as { toObject: () => Record<string, unknown> }).toObject()
+                : (line as unknown as Record<string, unknown>));
+              return { ...plain, ...lineStructureOf(plain as Parameters<typeof lineStructureOf>[0]) };
+            }),
             totalExcludingTax: quote.totalExcludingTax,
             totalVat: quote.totalVat,
             totalIncludingTax: quote.totalIncludingTax,

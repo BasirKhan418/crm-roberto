@@ -1,0 +1,240 @@
+'use client';
+
+/**
+ * M04/F4: "Create project" from an accepted/signed quote (side sheet on desktop, bottom drawer on mobile). The name
+ * and the site address are prefilled from the quote's client; POST /api/quotes/[id]/create-project creates the
+ * project, its work items and the tender link in one transaction, or returns the existing project (idempotent).
+ */
+import { useMemo, useState } from 'react';
+import { useRouter } from 'next/navigation';
+
+import { toast } from 'sonner';
+
+import { ResponsivePanel } from '@/components/business/ResponsivePanel';
+import { useLocale } from '@/components/providers/locale-provider';
+import { Button } from '@/components/ui/button';
+import { Checkbox } from '@/components/ui/checkbox';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
+import { apiFieldErrors, apiMessageText, sendBusinessRequest } from '@/hooks/business-query';
+import { useCompanyUsers } from '@/hooks/useCompanyUsers';
+import { translate } from '@/lib/i18n/messages';
+import { QUOTE_PROJECT_START_STATUSES } from '@/validators/work-item.schema';
+
+export type QuoteForProject = {
+  _id: string;
+  quoteNumber: string;
+  clientSnapshot: {
+    fullName: string;
+    companyName?: string | null;
+    addressDetails?: { streetNumber?: string | null; streetName?: string | null; postalCode?: string | null; city?: string | null; country?: string | null } | null;
+  };
+};
+
+type FormState = {
+  name: string;
+  status: (typeof QUOTE_PROJECT_START_STATUSES)[number];
+  street: string;
+  postalCode: string;
+  city: string;
+  country: string;
+  startDate: string;
+  endDate: string;
+  supervisorId: string;
+  teamUserIds: string[];
+  includeMaterialsFromQuote: boolean;
+};
+
+/** Name = "<client> · <quote number>"; site = the client's address (country only when it is a 2-letter code). */
+export function initialProjectForm(quote: QuoteForProject): FormState {
+  const client = quote.clientSnapshot.companyName?.trim() || quote.clientSnapshot.fullName.trim();
+  const address = quote.clientSnapshot.addressDetails ?? {};
+  const country = (address.country ?? '').trim();
+  return {
+    name: `${client} · ${quote.quoteNumber}`.slice(0, 140),
+    status: 'planned',
+    street: [address.streetNumber, address.streetName].map((part) => (part ?? '').trim()).filter(Boolean).join(' '),
+    postalCode: (address.postalCode ?? '').trim(),
+    city: (address.city ?? '').trim(),
+    country: /^[A-Za-z]{2}$/.test(country) ? country.toUpperCase() : '',
+    startDate: '',
+    endDate: '',
+    supervisorId: '',
+    teamUserIds: [],
+    includeMaterialsFromQuote: true,
+  };
+}
+
+export function CreateProjectPanel({ quote, open, onOpenChange }: { quote: QuoteForProject; open: boolean; onOpenChange: (open: boolean) => void }) {
+  const router = useRouter();
+  const { locale } = useLocale();
+  const t = (key: string, vars?: Record<string, string | number>) => translate(locale, `quoteProject.ui.${key}`, vars);
+  const p = (key: string) => translate(locale, `projects.ui.${key}`);
+  const [state, setState] = useState<FormState>(() => initialProjectForm(quote));
+  const [errors, setErrors] = useState<Record<string, string>>({});
+  const [saving, setSaving] = useState(false);
+  const { users } = useCompanyUsers(open);
+  const team = useMemo(() => users ?? [], [users]);
+
+  const set = <K extends keyof FormState>(key: K, value: FormState[K]) => setState((prev) => ({ ...prev, [key]: value }));
+  const fieldError = (key: string) => (errors[key] ? <p className="text-xs text-destructive">{errors[key]}</p> : null);
+
+  async function submit(event: React.FormEvent) {
+    event.preventDefault();
+    setSaving(true);
+    setErrors({});
+    const site = { street: state.street, postalCode: state.postalCode, city: state.city, country: state.country };
+    const body: Record<string, unknown> = {
+      name: state.name,
+      status: state.status,
+      startDate: state.startDate || null,
+      endDate: state.endDate || null,
+      includeMaterialsFromQuote: state.includeMaterialsFromQuote,
+      // Without a typed address the server takes the client's (same values as the prefill).
+      ...(Object.values(site).some((value) => value.trim() !== '') ? { siteAddress: site } : {}),
+      ...(users ? { supervisorId: state.supervisorId || null, teamUserIds: state.teamUserIds } : {}),
+    };
+    const result = await sendBusinessRequest<{ project: { _id: string; number: string }; alreadyExisted: boolean; workItemCount: number }>(
+      `/api/quotes/${quote._id}/create-project`,
+      'POST',
+      body
+    );
+    setSaving(false);
+    if (!result.ok) {
+      setErrors(apiFieldErrors(locale, result.errors));
+      toast.error(apiMessageText(locale, result.message));
+      return;
+    }
+    const { project, alreadyExisted, workItemCount } = result.data;
+    toast.success(alreadyExisted ? t('alreadyExisted', { number: project.number }) : t('created', { number: project.number, count: workItemCount }));
+    onOpenChange(false);
+    router.push(`/projects/${project._id}`);
+  }
+
+  return (
+    <ResponsivePanel open={open} onOpenChange={onOpenChange} title={t('title')} description={t('description')} testId="quote-project-panel">
+      <form className="space-y-4" onSubmit={submit} noValidate>
+        <div className="space-y-1.5">
+          <Label htmlFor="quote-project-name">{t('name')}</Label>
+          <Input id="quote-project-name" data-testid="quote-project-name" value={state.name} maxLength={140} onChange={(event) => set('name', event.target.value)} />
+          {fieldError('name')}
+        </div>
+
+        <div className="space-y-1.5">
+          <Label htmlFor="quote-project-status">{t('status')}</Label>
+          <select
+            id="quote-project-status"
+            data-testid="quote-project-status"
+            className="h-10 w-full rounded-md border bg-background px-2 text-sm"
+            value={state.status}
+            onChange={(event) => set('status', event.target.value as FormState['status'])}
+          >
+            {QUOTE_PROJECT_START_STATUSES.map((status) => (
+              <option key={status} value={status}>
+                {t(`statuses.${status}`)}
+              </option>
+            ))}
+          </select>
+        </div>
+
+        <fieldset className="space-y-2">
+          <legend className="text-sm font-medium">{t('siteAddress')}</legend>
+          <p className="text-xs text-muted-foreground">{t('siteHint')}</p>
+          <div className="space-y-1.5">
+            <Label htmlFor="quote-project-street">{p('street')}</Label>
+            <Input id="quote-project-street" data-testid="quote-project-street" value={state.street} maxLength={200} onChange={(event) => set('street', event.target.value)} />
+          </div>
+          <div className="grid grid-cols-1 gap-2 sm:grid-cols-[1fr_2fr_0.8fr]">
+            <div className="space-y-1.5">
+              <Label htmlFor="quote-project-postal">{p('postalCode')}</Label>
+              <Input id="quote-project-postal" value={state.postalCode} maxLength={20} onChange={(event) => set('postalCode', event.target.value)} />
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="quote-project-city">{p('city')}</Label>
+              <Input id="quote-project-city" data-testid="quote-project-city" value={state.city} maxLength={120} onChange={(event) => set('city', event.target.value)} />
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="quote-project-country">{p('country')}</Label>
+              <Input id="quote-project-country" value={state.country} maxLength={2} onChange={(event) => set('country', event.target.value.toUpperCase())} />
+            </div>
+          </div>
+          {fieldError('siteAddress.country')}
+        </fieldset>
+
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+          <div className="space-y-1.5">
+            <Label htmlFor="quote-project-start">{p('startDate')}</Label>
+            <Input id="quote-project-start" type="date" value={state.startDate} onChange={(event) => set('startDate', event.target.value)} />
+          </div>
+          <div className="space-y-1.5">
+            <Label htmlFor="quote-project-end">{p('endDate')}</Label>
+            <Input id="quote-project-end" type="date" value={state.endDate} onChange={(event) => set('endDate', event.target.value)} />
+            {fieldError('endDate')}
+          </div>
+        </div>
+
+        {users ? (
+          <>
+            <div className="space-y-1.5">
+              <Label htmlFor="quote-project-supervisor">{p('manager')}</Label>
+              <select
+                id="quote-project-supervisor"
+                data-testid="quote-project-supervisor"
+                className="h-10 w-full rounded-md border bg-background px-2 text-sm"
+                value={state.supervisorId}
+                onChange={(event) => set('supervisorId', event.target.value)}
+              >
+                <option value="">{p('noManager')}</option>
+                {team.map((user) => (
+                  <option key={user._id} value={user._id}>
+                    {user.name}
+                  </option>
+                ))}
+              </select>
+              {fieldError('supervisorId')}
+            </div>
+            <fieldset className="space-y-2">
+              <legend className="text-sm font-medium">{p('team')}</legend>
+              <ul className="grid max-h-48 grid-cols-1 gap-1 overflow-y-auto rounded-md border p-2 sm:grid-cols-2">
+                {team.map((user) => {
+                  const checked = state.teamUserIds.includes(user._id);
+                  return (
+                    <li key={user._id}>
+                      <label className="flex min-h-9 cursor-pointer items-center gap-2 rounded px-1 text-sm hover:bg-muted">
+                        <Checkbox
+                          checked={checked}
+                          data-testid={`quote-project-team-${user._id}`}
+                          onCheckedChange={(next) => set('teamUserIds', next ? [...state.teamUserIds, user._id] : state.teamUserIds.filter((id) => id !== user._id))}
+                        />
+                        <span className="truncate">{user.name}</span>
+                      </label>
+                    </li>
+                  );
+                })}
+              </ul>
+              {fieldError('teamUserIds')}
+            </fieldset>
+          </>
+        ) : (
+          <p className="rounded-md bg-muted/60 px-3 py-2 text-xs text-muted-foreground">{p('usersUnavailable')}</p>
+        )}
+
+        <label className="flex min-h-9 cursor-pointer items-start gap-2 text-sm">
+          <Checkbox
+            checked={state.includeMaterialsFromQuote}
+            data-testid="quote-project-materials"
+            className="mt-0.5"
+            onCheckedChange={(next) => set('includeMaterialsFromQuote', next === true)}
+          />
+          <span>{t('includeMaterials')}</span>
+        </label>
+
+        <div className="flex justify-end gap-2 pt-1">
+          <Button type="submit" disabled={saving} data-testid="quote-project-submit">
+            {saving ? t('submitting') : t('submit')}
+          </Button>
+        </div>
+      </form>
+    </ResponsivePanel>
+  );
+}

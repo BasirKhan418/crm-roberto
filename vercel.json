@@ -11,6 +11,10 @@
     {
       "path": "/api/cron/calendar-reminders",
       "schedule": "*/15 * * * *"
+    },
+    {
+      "path": "/api/cron/construction-reminders",
+      "schedule": "*/5 * * * *"
     }
   ]
 }

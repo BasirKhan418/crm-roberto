@@ -3,7 +3,7 @@
  *  1. starts a dedicated in-memory MongoDB replica set (kept alive while this process lives),
  *  2. writes MONGO_URI + the full test env to .env.test.local,
  *  3. runs the deterministic seed (plus tests/perf/seed-perf.ts when PERF_SEED=1),
- *  4. runs `next dev -p 3100` (PW_DEV=1) or `next build && next start -p 3100`,
+ *  4. runs `next dev -p $TEST_PORT` (PW_DEV=1) or `next build && next start -p $TEST_PORT` (default 3100),
  *     with the test env overriding anything from .env.local.
  * Stops Mongo when Next exits or when Playwright terminates the process.
  */
@@ -76,7 +76,10 @@ async function main() {
     console.error("[test-server] next build failed");
     return shutdown(buildCode);
   }
-  const code = await run(nextBin, ["start", "-p", String(TEST_PORT)], serverEnv);
+  // M05-D37: keep idle sockets open longer than any client reuses them. Node's default keepAliveTimeout (5 s) closes
+  // a socket that Playwright's APIRequestContext then reuses after > 5 s of UI steps → ECONNRESET (CI run 46889685869:
+  // a tender-review cleanup DELETE failed, its leaked quote pushed DEV-2026-001 to page 2 of the quotes list).
+  const code = await run(nextBin, ["start", "-p", String(TEST_PORT), "--keepAliveTimeout", "65000"], serverEnv);
   return shutdown(code);
 }
 

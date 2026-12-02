@@ -846,6 +846,113 @@ export async function sendCalendarReminder({
 }
 
 /**
+ * M05/B5: construction reminder (site start / departure, incomplete checklist), document email layout without
+ * attachment. EN/FR by the recipient's locale; texts in siteReminders.email.* (lib/i18n/m05-messages.ts). The title
+ * and body are the reminder's own texts (already in the recipient's language).
+ */
+export async function sendConstructionReminder({
+  to,
+  recipientName,
+  companyName,
+  title,
+  body,
+  url,
+  locale = 'fr',
+}: {
+  to: string;
+  recipientName: string;
+  companyName: string;
+  title: string;
+  body: string;
+  url: string;
+  locale?: TranslationLocale;
+}) {
+  const subject = translate(locale, 'siteReminders.email.subject', { title });
+  const html = buildDocumentEmailTemplate({
+    subject,
+    companyName,
+    clientName: recipientName,
+    documentLabel: translate(locale, 'siteReminders.email.documentLabel'),
+    documentNumber: title,
+    details: [{ label: translate(locale, 'siteReminders.email.detailsLabel'), value: body }],
+    messageBody: translate(locale, 'siteReminders.email.body', { title, body }),
+    ctaLabel: translate(locale, 'siteReminders.email.ctaLabel'),
+    ctaUrl: url,
+    showPdfAttached: false,
+    locale,
+  });
+  const emailTransporter = await ConnectEmailClient();
+  if (!emailTransporter) {
+    throw new Error('Failed to connect to email service');
+  }
+  await emailTransporter.sendMail({
+    from: `"${companyName || 'CRM'}" <${process.env.EMAIL_USER_V2 || process.env.EMAIL_USER}>`,
+    to,
+    subject,
+    html,
+    text: `${title}\n${body}\n${url}`,
+  });
+}
+
+/**
+ * M05/B2: tells an employee their absence request was approved, refused or cancelled (document email layout, no
+ * attachment). EN/FR by the recipient's locale; texts in absences.email.* (lib/i18n/m05-messages.ts).
+ */
+export async function sendAbsenceReviewEmail({
+  to,
+  recipientName,
+  companyName,
+  typeLabel,
+  period,
+  statusLabel,
+  note,
+  url,
+  locale = 'fr',
+}: {
+  to: string;
+  recipientName: string;
+  companyName: string;
+  typeLabel: string;
+  period: string;
+  statusLabel: string;
+  note?: string | null;
+  url: string;
+  locale?: TranslationLocale;
+}) {
+  const subject = translate(locale, 'absences.email.subject', { status: statusLabel, type: typeLabel });
+  const details = [
+    { label: translate(locale, 'absences.email.periodLabel'), value: period },
+    { label: translate(locale, 'absences.email.statusLabel'), value: statusLabel },
+  ];
+  if (note) details.push({ label: translate(locale, 'absences.email.noteLabel'), value: note });
+  const messageBody = translate(locale, 'absences.email.body', { type: typeLabel, period, status: statusLabel });
+  const html = buildDocumentEmailTemplate({
+    subject,
+    companyName,
+    clientName: recipientName,
+    documentLabel: translate(locale, 'absences.email.documentLabel'),
+    documentNumber: typeLabel,
+    details,
+    messageBody,
+    ctaLabel: translate(locale, 'absences.email.ctaLabel'),
+    ctaUrl: url,
+    showPdfAttached: false,
+    locale,
+  });
+  const emailTransporter = await ConnectEmailClient();
+  if (!emailTransporter) {
+    throw new Error('Failed to connect to email service');
+  }
+  await emailTransporter.sendMail({
+    from: `"${companyName || 'CRM'}" <${process.env.EMAIL_USER_V2 || process.env.EMAIL_USER}>`,
+    to,
+    subject,
+    html,
+    text: `${messageBody}\n${url}`,
+  });
+}
+
+/**
  * M03/B5: sends a secure share link (document version, quote or invoice PDF). One email per recipient so
  * recipients never see each other's address. Same layout as the document emails, without a PDF attached.
  */

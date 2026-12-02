@@ -1,0 +1,615 @@
+'use client';
+
+import { memo, useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
+
+import { DndContext, KeyboardSensor, PointerSensor, closestCenter, useSensor, useSensors, type DragEndEvent } from '@dnd-kit/core';
+import { restrictToVerticalAxis } from '@dnd-kit/modifiers';
+import { SortableContext, sortableKeyboardCoordinates, useSortable, verticalListSortingStrategy } from '@dnd-kit/sortable';
+import { CSS } from '@dnd-kit/utilities';
+import { AlertTriangleIcon, ArrowDownIcon, ArrowUpIcon, EyeIcon, EyeOffIcon, GripVerticalIcon, LocateIcon, MergeIcon, MoreHorizontalIcon, RotateCcwIcon, ScissorsIcon, Trash2Icon } from 'lucide-react';
+
+import { sortableAccessibility } from '@/components/dnd/sortable-accessibility';
+import { Button } from '@/components/ui/button';
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu';
+import { Label } from '@/components/ui/label';
+import { translate } from '@/lib/i18n/messages';
+import type { TenderRowKind } from '@/lib/tenders/constants';
+import {
+  canMergeWithNext,
+  formatCentsInput,
+  formatDecimalInput,
+  mergeWithNext,
+  moveRow,
+  moveRowTo,
+  parseEuroInputToCents,
+  parseQuantityInput,
+  parseVatInput,
+  removeRow,
+  setRowKind,
+  splitPoint,
+  splitRow,
+  updateRow,
+  type EditorRow,
+} from '@/lib/tenders/review-editor';
+import { cn } from '@/lib/utils';
+
+type Locale = 'en' | 'fr';
+
+/** Fixed row heights of the virtualised list (table layout / stacked cards below 640 px). */
+export const REVIEW_ROW_HEIGHT = 88;
+export const REVIEW_CARD_HEIGHT = 232;
+const OVERSCAN = 8;
+const EDITABLE_KINDS: TenderRowKind[] = ['item', 'section', 'note'];
+
+/**
+ * Number input typed the French or English way. While the user types, the draft text is kept (so "12," stays as
+ * typed); every valid value is committed at once. An undo while focused shows the restored value.
+ */
+function NumberCell({
+  value,
+  locale,
+  format,
+  parse,
+  onCommit,
+  ...props
+}: {
+  value: number | null;
+  locale: Locale;
+  format: (value: number | null, locale: Locale) => string;
+  parse: (text: string) => number | null | undefined;
+  onCommit: (value: number | null) => void;
+} & Omit<React.InputHTMLAttributes<HTMLInputElement>, 'value' | 'onChange'>) {
+  const [draft, setDraft] = useState<{ text: string; base: number | null } | null>(null);
+  const text = draft && draft.base === value ? draft.text : format(value, locale);
+  const invalid = draft !== null && draft.base === value && parse(draft.text) === undefined;
+  return (
+    <input
+      {...props}
+      inputMode="decimal"
+      autoComplete="off"
+      value={text}
+      aria-invalid={invalid || props['aria-invalid'] === true}
+      onChange={(event) => {
+        const next = event.target.value;
+        const parsed = parse(next);
+        if (parsed !== undefined && parsed !== value) {
+          setDraft({ text: next, base: parsed });
+          onCommit(parsed);
+        } else {
+          setDraft({ text: next, base: value });
+        }
+      }}
+      onBlur={(event) => {
+        setDraft(null);
+        props.onBlur?.(event);
+      }}
+    />
+  );
+}
+
+const inputClass =
+  'h-9 w-full min-w-0 rounded-md border border-input bg-background px-2 text-sm outline-none focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/50 disabled:opacity-60 aria-invalid:border-destructive';
+
+type RowProps = {
+  row: EditorRow;
+  index: number;
+  top: number;
+  height: number;
+  compact: boolean;
+  editable: boolean;
+  draggable: boolean;
+  locale: Locale;
+  selected: boolean;
+  invalid: boolean;
+  missingQuantity: boolean;
+  canMerge: boolean;
+  isFirst: boolean;
+  isLast: boolean;
+  onEdit: (rowId: string, patch: Partial<EditorRow>, group: string) => void;
+  onAction: (rowId: string, action: RowAction) => void;
+  onSelect: (rowId: string) => void;
+  onCaret: (rowId: string, caret: number) => void;
+};
+
+export type RowAction = { type: 'kind'; kind: TenderRowKind } | { type: 'split' | 'merge' | 'up' | 'down' | 'hide' | 'restore' | 'remove' | 'reset' | 'locate' };
+
+const ReviewRow = memo(function ReviewRow(props: RowProps) {
+  const { row, index, compact, editable, locale } = props;
+  const t = (key: string, vars?: Record<string, string | number>) => translate(locale, `tenders.review.ui.${key}`, vars);
+  const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({ id: row.rowId, disabled: !props.draggable });
+  const n = index + 1;
+  const item = row.kind === 'item';
+  const disabled = !editable || row.hidden;
+  const indent = Math.min(row.level, 6) * 12;
+  const id = (field: string) => `review-${field}-${row.rowId}`;
+
+  function onKeyDown(event: KeyboardEvent<HTMLDivElement>) {
+    if (!editable || !event.altKey) return;
+    if (event.key === 'ArrowUp' && !props.isFirst) {
+      event.preventDefault();
+      props.onAction(row.rowId, { type: 'up' });
+    } else if (event.key === 'ArrowDown' && !props.isLast) {
+      event.preventDefault();
+      props.onAction(row.rowId, { type: 'down' });
+    }
+  }
+
+  const caption = (field: string, text: string) =>
+    compact ? (
+      <Label htmlFor={id(field)} className="text-[11px] font-medium text-muted-foreground">
+        {text}
+      </Label>
+    ) : null;
+
+  const numberInput = (
+    <input
+      id={id('number')}
+      className={cn(inputClass, 'font-mono text-xs', row.kind === 'section' && 'font-semibold')}
+      value={row.number ?? ''}
+      maxLength={40}
+      disabled={disabled}
+      aria-label={t('numberOf', { n })}
+      onChange={(event) => props.onEdit(row.rowId, { number: event.target.value || null }, `${row.rowId}:number`)}
+      data-testid={`review-row-number-${row.rowId}`}
+    />
+  );
+  const description = (
+    <textarea
+      id={id('description')}
+      className={cn(inputClass, 'h-12 resize-none py-1 leading-tight', row.kind === 'section' && 'font-semibold', row.hidden && 'line-through')}
+      value={row.description}
+      maxLength={4000}
+      disabled={disabled}
+      aria-label={t('descriptionOf', { n })}
+      aria-invalid={props.invalid}
+      onChange={(event) => props.onEdit(row.rowId, { description: event.target.value }, `${row.rowId}:description`)}
+      onSelect={(event) => props.onCaret(row.rowId, event.currentTarget.selectionStart)}
+      data-testid={`review-row-desc-${row.rowId}`}
+    />
+  );
+  const unit = (
+    <input
+      id={id('unit')}
+      className={inputClass}
+      value={row.unit ?? ''}
+      maxLength={20}
+      disabled={disabled || !item}
+      aria-label={t('unitOf', { n })}
+      onChange={(event) => props.onEdit(row.rowId, { unit: event.target.value || null }, `${row.rowId}:unit`)}
+      data-testid={`review-row-unit-${row.rowId}`}
+    />
+  );
+  const quantity = item ? (
+    <NumberCell
+      id={id('qty')}
+      className={cn(inputClass, 'text-right tabular-nums')}
+      value={row.quantity}
+      locale={locale}
+      format={(value, current) => formatDecimalInput(value, current, 3)}
+      parse={parseQuantityInput}
+      disabled={disabled}
+      aria-label={t('qtyOf', { n })}
+      aria-invalid={props.missingQuantity || props.invalid}
+      onCommit={(value) => props.onEdit(row.rowId, { quantity: value }, `${row.rowId}:quantity`)}
+      data-testid={`review-row-qty-${row.rowId}`}
+    />
+  ) : null;
+  const price = item ? (
+    <NumberCell
+      id={id('price')}
+      className={cn(inputClass, 'text-right tabular-nums')}
+      value={row.unitPriceExcludingTax}
+      locale={locale}
+      format={formatCentsInput}
+      parse={parseEuroInputToCents}
+      disabled={disabled}
+      aria-label={t('priceOf', { n })}
+      onCommit={(value) => props.onEdit(row.rowId, { unitPriceExcludingTax: value }, `${row.rowId}:price`)}
+      data-testid={`review-row-price-${row.rowId}`}
+    />
+  ) : null;
+  const vat = item ? (
+    <NumberCell
+      id={id('vat')}
+      className={cn(inputClass, 'text-right tabular-nums')}
+      value={row.vatRate}
+      locale={locale}
+      format={(value, current) => formatDecimalInput(value, current, 2)}
+      parse={parseVatInput}
+      disabled={disabled}
+      aria-label={t('vatOf', { n })}
+      onCommit={(value) => props.onEdit(row.rowId, { vatRate: value }, `${row.rowId}:vat`)}
+      data-testid={`review-row-vat-${row.rowId}`}
+    />
+  ) : null;
+
+  const issues: ReactNode =
+    row.issues.length > 0 || props.missingQuantity || row.hidden ? (
+      <div className="flex min-w-0 flex-wrap items-center gap-1 overflow-hidden" data-testid={`review-row-issues-${row.rowId}`}>
+        {row.hidden ? <span className="rounded bg-muted px-1.5 text-[11px] font-medium text-muted-foreground">{t('hiddenBadge')}</span> : null}
+        {props.missingQuantity && !row.hidden ? (
+          <span className="inline-flex items-center gap-1 rounded bg-rose-100 px-1.5 text-[11px] font-medium text-rose-900 dark:bg-rose-900/60 dark:text-rose-100">
+            <AlertTriangleIcon className="size-3" aria-hidden />
+            {t('missingQuantity')}
+          </span>
+        ) : null}
+        {row.issues
+          .filter((code) => !(props.missingQuantity && code === 'qty_unparsed'))
+          .map((code) => (
+            <span key={code} className="inline-flex items-center gap-1 rounded bg-amber-100 px-1.5 text-[11px] font-medium text-amber-900 dark:bg-amber-900/60 dark:text-amber-100">
+              <AlertTriangleIcon className="size-3" aria-hidden />
+              {translate(locale, `tenders.issues.${code}`)}
+            </span>
+          ))}
+      </div>
+    ) : null;
+
+  const handle = props.draggable ? (
+    <button
+      type="button"
+      className="flex size-9 shrink-0 cursor-grab items-center justify-center rounded-md text-muted-foreground hover:bg-muted active:cursor-grabbing"
+      aria-label={t('dragOf', { n })}
+      {...attributes}
+      {...listeners}
+    >
+      <GripVerticalIcon className="size-4" aria-hidden />
+    </button>
+  ) : (
+    <span className="size-9 shrink-0" aria-hidden />
+  );
+
+  const menu = (
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <Button type="button" variant="ghost" size="icon" className="size-9 shrink-0" aria-label={t('actionsOf', { n })} data-testid={`review-row-menu-${row.rowId}`}>
+          <MoreHorizontalIcon className="size-4" aria-hidden />
+        </Button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end" className="w-56">
+        <DropdownMenuItem onSelect={() => props.onAction(row.rowId, { type: 'locate' })} data-testid="review-action-locate">
+          <LocateIcon aria-hidden />
+          {t('viewInOriginal')}
+        </DropdownMenuItem>
+        {editable ? (
+          <>
+            <DropdownMenuSeparator />
+            <DropdownMenuLabel className="text-xs text-muted-foreground">{t('changeKind')}</DropdownMenuLabel>
+            {EDITABLE_KINDS.map((kind) => (
+              <DropdownMenuItem key={kind} disabled={row.kind === kind || row.hidden} onSelect={() => props.onAction(row.rowId, { type: 'kind', kind })} data-testid={`review-action-kind-${kind}`}>
+                {translate(locale, `quoteStructure.kind.${kind}`)}
+              </DropdownMenuItem>
+            ))}
+            <DropdownMenuSeparator />
+            <DropdownMenuItem disabled={row.hidden} onSelect={() => props.onAction(row.rowId, { type: 'split' })} data-testid="review-action-split">
+              <ScissorsIcon aria-hidden />
+              {t('split')}
+            </DropdownMenuItem>
+            <DropdownMenuItem disabled={!props.canMerge} onSelect={() => props.onAction(row.rowId, { type: 'merge' })} data-testid="review-action-merge">
+              <MergeIcon aria-hidden />
+              {t('merge')}
+            </DropdownMenuItem>
+            <DropdownMenuItem disabled={props.isFirst} onSelect={() => props.onAction(row.rowId, { type: 'up' })} data-testid="review-action-up">
+              <ArrowUpIcon aria-hidden />
+              {t('moveUp')}
+            </DropdownMenuItem>
+            <DropdownMenuItem disabled={props.isLast} onSelect={() => props.onAction(row.rowId, { type: 'down' })} data-testid="review-action-down">
+              <ArrowDownIcon aria-hidden />
+              {t('moveDown')}
+            </DropdownMenuItem>
+            <DropdownMenuSeparator />
+            {row.hidden ? (
+              <DropdownMenuItem onSelect={() => props.onAction(row.rowId, { type: 'restore' })} data-testid="review-action-restore">
+                <EyeIcon aria-hidden />
+                {t('restore')}
+              </DropdownMenuItem>
+            ) : (
+              <DropdownMenuItem onSelect={() => props.onAction(row.rowId, { type: 'hide' })} data-testid="review-action-hide">
+                <EyeOffIcon aria-hidden />
+                {t('hide')}
+              </DropdownMenuItem>
+            )}
+            <DropdownMenuItem onSelect={() => props.onAction(row.rowId, { type: 'reset' })} data-testid="review-action-reset">
+              <RotateCcwIcon aria-hidden />
+              {t('reset')}
+            </DropdownMenuItem>
+            <DropdownMenuItem variant="destructive" onSelect={() => props.onAction(row.rowId, { type: 'remove' })} data-testid="review-action-remove">
+              <Trash2Icon aria-hidden />
+              {t('remove')}
+            </DropdownMenuItem>
+          </>
+        ) : null}
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
+
+  const style = {
+    position: 'absolute' as const,
+    left: 0,
+    right: 0,
+    top: props.top,
+    height: props.height,
+    transform: CSS.Translate.toString(transform),
+    transition,
+    zIndex: isDragging ? 10 : undefined,
+  };
+
+  return (
+    <div
+      ref={setNodeRef}
+      role="row"
+      aria-rowindex={index + 2}
+      aria-selected={props.selected}
+      style={style}
+      className={cn(
+        'border-b bg-card px-1',
+        props.selected && 'bg-sky-50 ring-1 ring-sky-300 ring-inset dark:bg-sky-950/40',
+        row.hidden && 'opacity-60',
+        props.invalid && 'bg-rose-50 dark:bg-rose-950/30'
+      )}
+      onFocusCapture={() => props.onSelect(row.rowId)}
+      onKeyDown={onKeyDown}
+      data-testid={`review-row-${row.rowId}`}
+      data-row-id={row.rowId}
+      data-kind={row.kind}
+      data-hidden={row.hidden ? 'true' : undefined}
+    >
+      {compact ? (
+        <div role="gridcell" className="flex h-full flex-col gap-1.5 py-2">
+          <div className="flex items-center gap-1.5">
+            {handle}
+            <div className="w-24">{numberInput}</div>
+            <span className="flex-1 truncate text-xs text-muted-foreground">{translate(locale, `quoteStructure.kind.${row.kind}`)}</span>
+            {menu}
+          </div>
+          <div style={{ paddingLeft: indent }}>{description}</div>
+          {item ? (
+            <div className="grid grid-cols-4 gap-1.5">
+              <div className="space-y-0.5">
+                {caption('unit', t('colUnit'))}
+                {unit}
+              </div>
+              <div className="space-y-0.5">
+                {caption('qty', t('colQty'))}
+                {quantity}
+              </div>
+              <div className="space-y-0.5">
+                {caption('price', t('colPrice'))}
+                {price}
+              </div>
+              <div className="space-y-0.5">
+                {caption('vat', t('colVat'))}
+                {vat}
+              </div>
+            </div>
+          ) : null}
+          {issues}
+        </div>
+      ) : (
+        <div className="grid h-full grid-cols-[36px_64px_minmax(0,1fr)_60px_84px_92px_60px_36px] items-start gap-1.5 py-1.5">
+          <div role="gridcell">{handle}</div>
+          <div role="gridcell">{numberInput}</div>
+          <div role="gridcell" className="min-w-0 space-y-1" style={{ paddingLeft: indent }}>
+            {description}
+            {issues}
+          </div>
+          <div role="gridcell">{item ? unit : null}</div>
+          <div role="gridcell">{quantity}</div>
+          <div role="gridcell">{price}</div>
+          <div role="gridcell">{vat}</div>
+          <div role="gridcell">{menu}</div>
+        </div>
+      )}
+    </div>
+  );
+});
+
+/**
+ * M04/F2: virtualised editor of the tender lines (only the rows in view + 8 are rendered, so 2,000 lines scroll
+ * smoothly). Every change produces a new full row list through `onChange` (the workspace keeps undo/redo and
+ * autosaves). Keyboard: Alt+↑/↓ moves the focused line; drag & drop uses the grip (also keyboard-operable).
+ */
+export function RowsEditor({
+  rows,
+  editable,
+  compact,
+  locale,
+  issuesOnly,
+  selectedRowId,
+  invalidRowIds,
+  missingRowIds,
+  sessionRowIds,
+  onChange,
+  onSelect,
+  onReset,
+  onLocate,
+  newRowId,
+}: {
+  rows: EditorRow[];
+  editable: boolean;
+  compact: boolean;
+  locale: Locale;
+  issuesOnly: boolean;
+  selectedRowId: string | null;
+  invalidRowIds: ReadonlySet<string>;
+  missingRowIds: ReadonlySet<string>;
+  sessionRowIds: ReadonlySet<string>;
+  onChange: (next: EditorRow[], group?: string | null) => void;
+  onSelect: (rowId: string) => void;
+  onReset: (rowId: string) => void;
+  onLocate: (rowId: string) => void;
+  newRowId: () => string;
+}) {
+  const t = (key: string, vars?: Record<string, string | number>) => translate(locale, `tenders.review.ui.${key}`, vars);
+  const scrollRef = useRef<HTMLDivElement>(null);
+  const [scrollTop, setScrollTop] = useState(0);
+  const [viewport, setViewport] = useState(600);
+  const carets = useRef(new Map<string, number>());
+  const height = compact ? REVIEW_CARD_HEIGHT : REVIEW_ROW_HEIGHT;
+
+  useEffect(() => {
+    const element = scrollRef.current;
+    if (!element) return;
+    const observer = new ResizeObserver(() => setViewport(element.clientHeight));
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, []);
+
+  const display = useMemo(
+    () => (issuesOnly ? rows.filter((row) => !row.hidden && (row.issues.length > 0 || missingRowIds.has(row.rowId))) : rows),
+    [issuesOnly, missingRowIds, rows]
+  );
+  const positions = useMemo(() => new Map(rows.map((row, index) => [row.rowId, index])), [rows]);
+  const start = Math.max(0, Math.floor(scrollTop / height) - OVERSCAN);
+  const end = Math.min(display.length, Math.ceil((scrollTop + viewport) / height) + OVERSCAN);
+  const windowRows = display.slice(start, end);
+  const draggable = editable && !issuesOnly;
+
+  /** Keeps a moved row inside the viewport (so it stays rendered and keeps the focus). */
+  const reveal = useCallback(
+    (rowId: string, list: EditorRow[]) => {
+      const element = scrollRef.current;
+      const index = list.findIndex((row) => row.rowId === rowId);
+      if (!element || index < 0) return;
+      const top = index * height;
+      if (top < element.scrollTop) element.scrollTop = top;
+      else if (top + height > element.scrollTop + element.clientHeight) element.scrollTop = top + height - element.clientHeight;
+    },
+    [height]
+  );
+
+  const onEdit = useCallback((rowId: string, patch: Partial<EditorRow>, group: string) => onChange(updateRow(rows, rowId, patch), group), [onChange, rows]);
+
+  const onAction = useCallback(
+    (rowId: string, action: RowAction) => {
+      const current = rows;
+      switch (action.type) {
+        case 'kind':
+          return onChange(setRowKind(current, rowId, action.kind));
+        case 'split': {
+          const row = current.find((value) => value.rowId === rowId);
+          const at = row ? splitPoint(row.description, carets.current.get(rowId)) : null;
+          const next = at === null ? null : splitRow(current, rowId, at, newRowId());
+          return next ? onChange(next) : undefined;
+        }
+        case 'merge': {
+          const next = mergeWithNext(current, rowId, sessionRowIds);
+          return next ? onChange(next) : undefined;
+        }
+        case 'up':
+        case 'down': {
+          const next = moveRow(current, rowId, action.type === 'up' ? -1 : 1);
+          reveal(rowId, issuesOnly ? next.filter((row) => display.some((shown) => shown.rowId === row.rowId)) : next);
+          return onChange(next);
+        }
+        case 'hide':
+          return onChange(updateRow(current, rowId, { hidden: true }));
+        case 'restore':
+          return onChange(updateRow(current, rowId, { hidden: false }));
+        case 'remove':
+          return onChange(removeRow(current, rowId, sessionRowIds));
+        case 'reset':
+          return onReset(rowId);
+        case 'locate':
+          return onLocate(rowId);
+      }
+    },
+    [display, issuesOnly, newRowId, onChange, onLocate, onReset, reveal, rows, sessionRowIds]
+  );
+
+  const onCaret = useCallback((rowId: string, caret: number) => carets.current.set(rowId, caret), []);
+
+  const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 4 } }), useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }));
+  function onDragEnd(event: DragEndEvent) {
+    if (!event.over || event.active.id === event.over.id) return;
+    const from = positions.get(String(event.active.id));
+    const to = positions.get(String(event.over.id));
+    if (from === undefined || to === undefined) return;
+    onChange(moveRowTo(rows, from, to));
+  }
+
+  return (
+    <div role="grid" aria-rowcount={display.length + 1} aria-label={t('lines')} className="flex h-full min-h-0 flex-col" data-testid="review-rows">
+      {compact ? null : (
+        <div role="row" aria-rowindex={1} className="grid grid-cols-[36px_64px_minmax(0,1fr)_60px_84px_92px_60px_36px] gap-1.5 border-b bg-muted/40 px-1 py-2 text-xs font-semibold text-muted-foreground">
+          <span role="columnheader" aria-hidden />
+          <span role="columnheader">{t('colNumber')}</span>
+          <span role="columnheader">{t('colDescription')}</span>
+          <span role="columnheader">{t('colUnit')}</span>
+          <span role="columnheader" className="text-right">
+            {t('colQty')}
+          </span>
+          <span role="columnheader" className="text-right">
+            {t('colPrice')}
+          </span>
+          <span role="columnheader" className="text-right">
+            {t('colVat')}
+          </span>
+          <span role="columnheader" className="sr-only">
+            {t('colActions')}
+          </span>
+        </div>
+      )}
+      <div ref={scrollRef} className="relative min-h-0 flex-1 overflow-y-auto overscroll-contain" onScroll={(event) => setScrollTop(event.currentTarget.scrollTop)} data-testid="review-rows-scroll">
+        {display.length === 0 ? (
+          <p className="p-6 text-center text-sm text-muted-foreground">{issuesOnly ? t('noIssues') : t('empty')}</p>
+        ) : (
+          <DndContext
+            sensors={sensors}
+            collisionDetection={closestCenter}
+            modifiers={[restrictToVerticalAxis]}
+            onDragEnd={onDragEnd}
+            accessibility={{
+              ...sortableAccessibility(locale, (id) => {
+                const index = positions.get(String(id));
+                const row = index === undefined ? null : rows[index];
+                return row ? `${row.number ? `${row.number} ` : ''}${row.description.slice(0, 60)}` : String(id);
+              }),
+              // M04/T6: dnd-kit's live region (role=status) and instructions may not be children of role=grid
+              // (axe aria-required-children): they are rendered in <body>. The editor only renders client-side.
+              container: typeof document === 'undefined' ? undefined : document.body,
+            }}
+          >
+            <SortableContext items={windowRows.map((row) => row.rowId)} strategy={verticalListSortingStrategy}>
+              <div style={{ height: display.length * height, position: 'relative' }}>
+                {windowRows.map((row, offset) => {
+                  const displayIndex = start + offset;
+                  const index = positions.get(row.rowId) ?? displayIndex;
+                  return (
+                    <ReviewRow
+                      key={row.rowId}
+                      row={row}
+                      index={index}
+                      top={displayIndex * height}
+                      height={height}
+                      compact={compact}
+                      editable={editable}
+                      draggable={draggable}
+                      locale={locale}
+                      selected={row.rowId === selectedRowId}
+                      invalid={invalidRowIds.has(row.rowId)}
+                      missingQuantity={missingRowIds.has(row.rowId)}
+                      canMerge={canMergeWithNext(rows, row.rowId)}
+                      isFirst={index === 0}
+                      isLast={index === rows.length - 1}
+                      onEdit={onEdit}
+                      onAction={onAction}
+                      onSelect={onSelect}
+                      onCaret={onCaret}
+                    />
+                  );
+                })}
+              </div>
+            </SortableContext>
+          </DndContext>
+        )}
+      </div>
+    </div>
+  );
+}

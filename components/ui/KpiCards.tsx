@@ -38,6 +38,8 @@ export interface KpiCard {
   active?: boolean;
   onClick?: () => void;
   onMouseDown?: (event: React.MouseEvent<HTMLButtonElement>) => void;
+  /** M05/F1: optional data-testid of the card. */
+  testId?: string;
 }
 
 export type KpiCardIcon =
@@ -220,6 +222,7 @@ export default function KpiCards({
             onMouseDown={card.onMouseDown}
             disabled={!isClickable}
             aria-pressed={isClickable ? card.active : undefined}
+            data-testid={card.testId}
             className={cn(
               'flex flex-col rounded-lg border text-left shadow-sm transition-all duration-150',
               compact ? 'min-h-14 px-2.5 py-2' : 'min-h-27.5 rounded-xl p-4',

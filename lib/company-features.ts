@@ -13,6 +13,9 @@ export const COMPANY_FEATURE_KEYS = [
   "customFields",
   "workflows",
   "businessCenter",
+  // M04: construction modules (paid, off by default) and the AI step of tender extraction.
+  "construction",
+  "aiTenderImport",
 ] as const;
 
 export type CompanyFeatureKey = (typeof COMPANY_FEATURE_KEYS)[number];
@@ -30,6 +33,10 @@ export const DEFAULT_COMPANY_FEATURE_FLAGS: CompanyFeatureFlags = {
   workflows: true,
   // M03: default true so existing companies keep every module (00-GROUND-RULES §4.2).
   businessCenter: true,
+  // M04 (00-GROUND-RULES §4.2): construction is a paid module, off unless switched on per company;
+  // aiTenderImport follows construction when not set explicitly (see normalizeCompanyFeatureFlags).
+  construction: false,
+  aiTenderImport: false,
 };
 
 export function normalizeCompanyFeatureFlags(
@@ -45,6 +52,8 @@ export function normalizeCompanyFeatureFlags(
     customFields: flags?.customFields ?? DEFAULT_COMPANY_FEATURE_FLAGS.customFields,
     workflows: flags?.workflows ?? DEFAULT_COMPANY_FEATURE_FLAGS.workflows,
     businessCenter: flags?.businessCenter ?? DEFAULT_COMPANY_FEATURE_FLAGS.businessCenter,
+    construction: flags?.construction ?? DEFAULT_COMPANY_FEATURE_FLAGS.construction,
+    aiTenderImport: flags?.aiTenderImport ?? flags?.construction ?? DEFAULT_COMPANY_FEATURE_FLAGS.aiTenderImport,
   };
 }
 

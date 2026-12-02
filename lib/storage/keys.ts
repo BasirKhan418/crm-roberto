@@ -6,7 +6,7 @@ import { randomUUID } from "crypto";
  * Old keys (expenses/<companyId>/…, tickets/<companyId>/…, logos/<userId>/…, clients/<id>/<userId>/…)
  * keep working; existing S3 objects are not moved in M01.
  */
-export const STORAGE_AREAS = ["expenses", "tickets", "client-attachments", "logos", "catalogue", "uploads", "documents"] as const;
+export const STORAGE_AREAS = ["expenses", "tickets", "client-attachments", "logos", "catalogue", "uploads", "documents", "tenders", "absences", "checklists"] as const;
 export type StorageArea = (typeof STORAGE_AREAS)[number];
 
 export const MAX_STORAGE_FILE_NAME_LENGTH = 80;

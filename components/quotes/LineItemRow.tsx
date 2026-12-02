@@ -6,6 +6,9 @@ import { Trash2Icon } from 'lucide-react';
 
 import { centsToEuros, eurosToCents } from '@/lib/price';
 import { computeQuoteLine, deriveUnitPriceFromDiscount } from '@/lib/quote-calculations';
+import { translate } from '@/lib/i18n/messages';
+import { LEGACY_LINE_GRID, STRUCTURED_LINE_GRID, lineKind, sectionNumberPatch, type StructuredLineFields } from '@/lib/quotes/structured-editor';
+import { formatCentsInput, formatDecimalInput, parseEuroInputToCents, parseQuantityInput } from '@/lib/tenders/review-editor';
 import { useLocale } from '@/components/providers/locale-provider';
 import { useAdaptiveDropdownPosition } from '@/hooks/use-adaptive-dropdown-position';
 import { PriceDisplay } from '@/components/ui/PriceDisplay';
@@ -23,7 +26,7 @@ export interface CatalogueItemOption {
   description?: string | null;
 }
 
-export interface QuoteLineItem {
+export interface QuoteLineItem extends StructuredLineFields {
   productId: string | null;
   productImageUrl?: string | null;
   name: string;
@@ -41,6 +44,12 @@ interface LineItemRowProps {
   products: CatalogueItemOption[];
   onChange: (index: number, patch: Partial<QuoteLineItem>) => void;
   onDelete: (index: number) => void;
+  /** M04/F3: show the N° and unit columns (the quote uses the M04 structure). */
+  structured?: boolean;
+  /** M04/F3: section subtotal / stored subtotal amount in cents excl. VAT. */
+  subtotalCents?: number;
+  /** M04/F3: Tab / Shift+Tab on a price cell; returns true when it moved the focus itself. */
+  onPriceTab?: (index: number, backwards: boolean) => boolean;
 }
 
 function isImageMimeType(value?: string | null): boolean {
@@ -69,6 +78,11 @@ function getEffectiveBaseUnitPrice(row: QuoteLineItem): number {
   return Math.max(0, Math.round(unit));
 }
 
+function isValidQuantity(text: string): boolean {
+  const parsed = parseQuantityInput(text);
+  return typeof parsed === 'number' && parsed > 0;
+}
+
 function toEditableNumberString(value: number): string {
   if (!Number.isFinite(value)) {
     return '0';
@@ -77,7 +91,7 @@ function toEditableNumberString(value: number): string {
   return String(value);
 }
 
-export default function LineItemRow({ row, index, products, onChange, onDelete }: LineItemRowProps) {
+export default function LineItemRow({ row, index, products, onChange, onDelete, structured = false, subtotalCents = 0, onPriceTab }: LineItemRowProps) {
   const { locale } = useLocale();
   const t = {
     en: {
@@ -114,6 +128,9 @@ export default function LineItemRow({ row, index, products, onChange, onDelete }
 
   const isFreeTextRow = row.lineType === 'free_text';
   const isCatalogRow = row.lineType === 'catalog';
+  const kind = lineKind(row);
+  const lineLabel = row.number?.trim() || String(index + 1);
+  const s = (key: string, values?: Record<string, string | number>) => translate(locale, `quoteStructure.editor.${key}`, values);
 
   const [search, setSearch] = useState('');
   const [isOpen, setIsOpen] = useState(false);
@@ -130,6 +147,8 @@ export default function LineItemRow({ row, index, products, onChange, onDelete }
   const [discountAmountInputDraft, setDiscountAmountInputDraft] = useState('0.00');
   const [isEditingUnitPrice, setIsEditingUnitPrice] = useState(false);
   const [unitPriceInputDraft, setUnitPriceInputDraft] = useState('0.00');
+  const [isEditingQuantity, setIsEditingQuantity] = useState(false);
+  const [quantityInputDraft, setQuantityInputDraft] = useState('');
 
   const filtered = useMemo(() => {
     const term = search.trim().toLowerCase();
@@ -156,7 +175,11 @@ export default function LineItemRow({ row, index, products, onChange, onDelete }
     : centsToEuros(computed.discountAmountExcludingTax);
   const unitPriceInputValue = isEditingUnitPrice
     ? unitPriceInputDraft
-    : centsToEuros(getEffectiveBaseUnitPrice(row));
+    : formatCentsInput(getEffectiveBaseUnitPrice(row), locale);
+  // M04/F3: quantities accept a comma or a dot and up to 3 decimals ("12,5"); legacy integers print unchanged.
+  const quantityInputValue = isEditingQuantity ? quantityInputDraft : formatDecimalInput(row.quantity, locale, 3);
+  const quantityInvalid = isEditingQuantity && !isValidQuantity(quantityInputDraft);
+  const priceInvalid = isEditingUnitPrice && typeof parseEuroInputToCents(unitPriceInputDraft) !== 'number' && unitPriceInputDraft.trim() !== '';
 
   useEffect(() => {
     function handleOutside(event: PointerEvent) {
@@ -201,7 +224,7 @@ export default function LineItemRow({ row, index, products, onChange, onDelete }
 
   function handleDiscountAmountChange(value: string) {
     const base = getEffectiveBaseUnitPrice(row);
-    const qty = Math.max(1, Number(row.quantity) || 1);
+    const qty = Number(row.quantity) > 0 ? Number(row.quantity) : 1;
     const maxDiscountAmount = base * qty;
     const requested = eurosToCents(value || 0);
     const clamped = Math.min(maxDiscountAmount, Math.max(0, requested));
@@ -215,7 +238,11 @@ export default function LineItemRow({ row, index, products, onChange, onDelete }
   }
 
   function handleUnitPriceChange(value: string) {
-    const normalizedBasePrice = Math.max(0, eurosToCents(value || 0));
+    const parsed = parseEuroInputToCents(value);
+    if (parsed === undefined) {
+      return;
+    }
+    const normalizedBasePrice = Math.max(0, parsed ?? 0);
     const currentDiscount = Math.min(100, Math.max(0, Number(row.discountPercentage) || 0));
 
     onChange(index, {
@@ -224,6 +251,91 @@ export default function LineItemRow({ row, index, products, onChange, onDelete }
       unitPriceExcludingTax: deriveUnitPriceFromDiscount(normalizedBasePrice, currentDiscount),
       discountPercentage: currentDiscount,
     });
+  }
+
+  if (kind === 'section' || kind === 'subtotal') {
+    const isSection = kind === 'section';
+    return (
+      <div
+        data-testid={`quote-line-${index}`}
+        data-kind={kind}
+        className="rounded-xl border border-border/70 bg-secondary/40 p-3 md:p-3.5"
+        style={isSection ? { marginLeft: `${Math.min(6, row.level ?? 0) * 12}px` } : undefined}
+      >
+        <div className="grid grid-cols-[1fr_auto] items-center gap-2 md:grid-cols-[0.6fr_4fr_1.4fr_auto]">
+          {isSection ? (
+            <>
+              <Input
+                data-testid="quote-line-number"
+                aria-label={s('numberLabel', { line: index + 1 })}
+                value={row.number ?? ''}
+                maxLength={40}
+                placeholder={s('number')}
+                className="col-span-2 font-semibold md:col-span-1"
+                onChange={(event) => onChange(index, sectionNumberPatch(event.target.value))}
+              />
+              <Input
+                data-testid="quote-line-name"
+                aria-label={s('sectionLabel', { line: lineLabel })}
+                value={row.name}
+                maxLength={4000}
+                placeholder={s('sectionPlaceholder')}
+                className="font-semibold"
+                onChange={(event) => onChange(index, { name: event.target.value, productId: null, productImageUrl: null })}
+              />
+            </>
+          ) : (
+            <p className="font-medium italic md:col-span-2">
+              {row.name?.trim() || translate(locale, row.number ? 'quoteStructure.subtotalOf' : 'quoteStructure.subtotal', { number: row.number ?? '' })}
+            </p>
+          )}
+          <div className="col-span-2 flex items-center justify-between gap-2 md:col-span-1 md:justify-end" data-testid={`quote-line-subtotal-${index}`}>
+            <span className="text-xs text-muted-foreground md:sr-only">{s('sectionSubtotal')}</span>
+            <PriceDisplay cents={subtotalCents} className="whitespace-nowrap text-sm font-semibold" />
+          </div>
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon"
+            aria-label={s('removeLine', { line: lineLabel })}
+            className="col-span-2 h-9 w-full shrink-0 text-destructive hover:bg-destructive/10 hover:text-destructive md:col-span-1 md:w-9"
+            onClick={() => onDelete(index)}
+          >
+            <Trash2Icon className="size-4" />
+            <span className="ml-1.5 md:hidden">{t.removeLine}</span>
+          </Button>
+        </div>
+      </div>
+    );
+  }
+
+  if (kind === 'note') {
+    return (
+      <div data-testid={`quote-line-${index}`} data-kind={kind} className="rounded-xl border border-dashed border-border/70 bg-background p-3 md:p-3.5">
+        <div className="grid grid-cols-1 gap-2 md:grid-cols-[1fr_auto] md:items-start">
+          <textarea
+            data-testid="quote-line-name"
+            aria-label={s('noteLabel', { line: lineLabel })}
+            className="min-h-16 w-full rounded-md border border-input bg-background px-3 py-2 text-sm italic outline-none transition-colors focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50"
+            placeholder={s('notePlaceholder')}
+            maxLength={4000}
+            value={row.name}
+            onChange={(event) => onChange(index, { name: event.target.value, productId: null, productImageUrl: null })}
+          />
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon"
+            aria-label={s('removeLine', { line: lineLabel })}
+            className="h-9 w-full shrink-0 text-destructive hover:bg-destructive/10 hover:text-destructive md:w-9"
+            onClick={() => onDelete(index)}
+          >
+            <Trash2Icon className="size-4" />
+            <span className="ml-1.5 md:hidden">{t.removeLine}</span>
+          </Button>
+        </div>
+      </div>
+    );
   }
 
   if (isFreeTextRow) {
@@ -256,10 +368,22 @@ export default function LineItemRow({ row, index, products, onChange, onDelete }
   }
 
   return (
-    <div className="rounded-xl border border-border/70 bg-linear-to-b from-background to-secondary/25 p-3 md:p-3.5">
-      <div className="grid grid-cols-3 items-center gap-x-2 gap-y-2 md:grid-cols-[2fr_0.7fr_1.2fr_0.9fr_1.1fr_0.7fr_1fr_1fr_auto] md:gap-2">
-        {/* Product — full width on mobile */}
-        <div ref={productFieldRef} className="relative col-span-3 md:col-span-1">
+    <div data-testid={structured ? `quote-line-${index}` : undefined} data-kind={structured ? kind : undefined} className="rounded-xl border border-border/70 bg-linear-to-b from-background to-secondary/25 p-3 md:p-3.5">
+      <div className={`grid grid-cols-3 items-center gap-x-2 gap-y-2 ${structured ? STRUCTURED_LINE_GRID : LEGACY_LINE_GRID} md:gap-2`}>
+        {structured ? (
+          <div>
+            <p className="mb-1 text-[11px] font-medium uppercase tracking-wide text-muted-foreground md:hidden" aria-hidden="true">{s('number')}</p>
+            <Input
+              data-testid="quote-line-number"
+              aria-label={s('numberLabel', { line: index + 1 })}
+              value={row.number ?? ''}
+              maxLength={40}
+              onChange={(event) => onChange(index, { number: event.target.value.trim() === '' ? null : event.target.value })}
+            />
+          </div>
+        ) : null}
+        {/* Product — full width on mobile (2 of 3 columns next to the N° in a structured quote) */}
+        <div ref={productFieldRef} className={`relative ${structured ? 'col-span-2' : 'col-span-3'} md:col-span-1`}>
           <p className="mb-1 text-[11px] font-medium uppercase tracking-wide text-muted-foreground md:hidden">{t.product}</p>
           <div className="relative">
             {row.productImageUrl ? (
@@ -333,31 +457,70 @@ export default function LineItemRow({ row, index, products, onChange, onDelete }
           ) : null}
         </div>
 
+        {structured ? (
+          <div>
+            <p className="mb-1 text-[11px] font-medium uppercase tracking-wide text-muted-foreground md:hidden" aria-hidden="true">{s('unit')}</p>
+            <Input
+              data-testid="quote-line-unit"
+              aria-label={s('unitLabel', { line: lineLabel })}
+              value={row.unit ?? ''}
+              maxLength={20}
+              onChange={(event) => onChange(index, { unit: event.target.value.trim() === '' ? null : event.target.value })}
+            />
+          </div>
+        ) : null}
+
         <div>
           <p className="mb-1 text-[11px] font-medium uppercase tracking-wide text-muted-foreground md:hidden">{t.qty}</p>
           <Input
             data-testid="quote-line-qty"
-            type="number"
-            min={1}
-            value={row.quantity}
-            onChange={(event) => onChange(index, { quantity: Math.max(1, Number(event.target.value) || 1) })}
+            inputMode="decimal"
+            aria-label={`${t.qty} ${lineLabel}`}
+            aria-invalid={quantityInvalid || undefined}
+            title={quantityInvalid ? s('quantityInvalid') : undefined}
+            className={quantityInvalid ? 'border-destructive' : undefined}
+            value={quantityInputValue}
+            onFocus={() => {
+              setIsEditingQuantity(true);
+              setQuantityInputDraft(quantityInputValue);
+            }}
+            onChange={(event) => {
+              const next = event.target.value;
+              setIsEditingQuantity(true);
+              setQuantityInputDraft(next);
+              const parsed = parseQuantityInput(next);
+              if (typeof parsed === 'number' && parsed > 0) {
+                onChange(index, { quantity: parsed });
+              }
+            }}
+            onBlur={() => setIsEditingQuantity(false)}
           />
         </div>
 
-        <div>
+        <div data-testid={`quote-line-price-${index}`}>
           <p className="mb-1 text-[11px] font-medium uppercase tracking-wide text-muted-foreground md:hidden">{t.unitPrice}</p>
           <Input
             data-testid="quote-line-unit-price"
-            type="number"
-            min={0}
-            step="0.01"
-            className="text-right"
+            data-price-index={index}
+            inputMode="decimal"
+            aria-label={`${t.unitPrice} ${lineLabel}`}
+            aria-invalid={priceInvalid || undefined}
+            title={priceInvalid ? s('priceInvalid') : undefined}
+            className={`text-right ${priceInvalid ? 'border-destructive' : ''}`}
             value={unitPriceInputValue}
-            onFocus={() => {
+            onFocus={(event) => {
               setIsEditingUnitPrice(true);
               setUnitPriceInputDraft(unitPriceInputValue);
+              if (structured) event.currentTarget.select();
             }}
-            onChange={(event) => setUnitPriceInputDraft(event.target.value)}
+            onChange={(event) => {
+              setIsEditingUnitPrice(true);
+              setUnitPriceInputDraft(event.target.value);
+            }}
+            onKeyDown={(event) => {
+              if (event.key !== 'Tab' || event.altKey || event.ctrlKey || event.metaKey || !onPriceTab) return;
+              if (onPriceTab(index, event.shiftKey)) event.preventDefault();
+            }}
             onBlur={() => {
               setIsEditingUnitPrice(false);
               handleUnitPriceChange(unitPriceInputDraft);
@@ -369,6 +532,7 @@ export default function LineItemRow({ row, index, products, onChange, onDelete }
           <p className="mb-1 text-[11px] font-medium uppercase tracking-wide text-muted-foreground md:hidden">{t.discount}</p>
           <Input
             data-testid="quote-line-discount-pct"
+            aria-label={`${t.discount} ${lineLabel}`}
             type="number"
             min={0}
             max={100}
@@ -390,6 +554,7 @@ export default function LineItemRow({ row, index, products, onChange, onDelete }
         <div>
           <p className="mb-1 text-[11px] font-medium uppercase tracking-wide text-muted-foreground md:hidden">{t.discountAmount}</p>
           <Input
+            aria-label={`${t.discountAmount} ${lineLabel}`}
             type="number"
             min={0}
             step="0.01"
@@ -411,6 +576,7 @@ export default function LineItemRow({ row, index, products, onChange, onDelete }
           <p className="mb-1 text-[11px] font-medium uppercase tracking-wide text-muted-foreground md:hidden">{t.vatRate}</p>
           <Input
             data-testid="quote-line-vat"
+            aria-label={`${t.vatRate} ${lineLabel}`}
             type="number"
             min={0}
             max={100}
@@ -439,6 +605,7 @@ export default function LineItemRow({ row, index, products, onChange, onDelete }
           type="button"
           variant="ghost"
           size="icon"
+          aria-label={structured ? s('removeLine', { line: lineLabel }) : undefined}
           className="col-span-3 h-9 w-full shrink-0 text-destructive hover:bg-destructive/10 hover:text-destructive md:col-span-1 md:w-9"
           onClick={() => onDelete(index)}
         >
