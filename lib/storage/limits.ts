@@ -41,6 +41,10 @@ export const UPLOAD_LIMITS: Record<StorageArea, UploadLimit> = {
   },
   // M04/B2: tender originals (bills of quantities), private; downloads through /api/tenders/[id]/original.
   tenders: { allowedContentTypes: TENDER_ALLOWED_MIME_TYPES, maxBytes: TENDER_MAX_UPLOAD_BYTES },
+  // M05/B2: absence attachments (e.g. a sick note), private; owner or absences:manage only (/api/absences/[id]/attachment).
+  absences: { allowedContentTypes: ["application/pdf", "image/jpeg", "image/png", "image/heic"], maxBytes: 10 * 1024 * 1024 },
+  // M05/B3: checklist photos until M06 media (private; companies/<id>/checklists/…).
+  checklists: { allowedContentTypes: ["image/jpeg", "image/png", "image/heic", "image/webp"], maxBytes: 10 * 1024 * 1024 },
 };
 
 export type UploadValidation =

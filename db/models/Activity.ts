@@ -78,6 +78,7 @@ const ActivityLogSchema = new mongoose.Schema(
         "absence_reviewed",
         "checklist_reminder",
         "checklist_completed",
+        "absence_conflict",
       ],
     },
 

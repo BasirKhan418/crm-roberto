@@ -24,6 +24,7 @@ import { addDays, businessToday, zonedDay, zonedTime } from "@/lib/calendar/view
 import { getStorageDriver } from "@/lib/storage/driver";
 import { dayStartOffset } from "@/lib/tasks/dates";
 import {
+  makeAbsence,
   makeAdmin,
   makeAssignment,
   makeCalendarEvent,
@@ -160,6 +161,12 @@ export type SeedCompany = {
    * instructions set. Empty for Gamma.
    */
   planning: { technicianToday: string };
+  /**
+   * M05/B2: absences. pending: standard user's holiday from today + 14 to today + 18 (pending). sickNote: the
+   * technician's sickness 20 → 19 days ago, approved by the manager, with a private PDF sick note in the absences
+   * storage area (bytes written when STORAGE_DRIVER=local). Empty for Gamma.
+   */
+  absences: { pending: string; sickNote: string };
 };
 export type SeedIds = {
   password: string;
@@ -283,6 +290,7 @@ async function seedCompany(def: (typeof COMPANY_DEFS)[number]): Promise<SeedComp
     tenders: { review: "" },
     quoteProject: { quote: "", project: "", workItems: [] },
     planning: { technicianToday: "" },
+    absences: { pending: "", sickNote: "" },
   };
 
   // M03/B3: deterministic ICS token (43 base64url characters) for the administrator; only its hash is stored.
@@ -856,6 +864,40 @@ async function seedCompany(def: (typeof COMPANY_DEFS)[number]): Promise<SeedComp
       instructions: "Collect the site keys from the supervisor. Access through the rear gate.",
     });
     result.planning.technicianToday = String(assignment._id);
+  }
+
+  // M05/B2: a pending holiday (standard user) and an approved past sickness with a private sick note (technician).
+  if (users.standard_user) {
+    const pending = await makeAbsence({
+      _id: seedObjectId(`absence:${def.key}:pending`),
+      companyId,
+      userId: users.standard_user.id,
+      type: "holiday",
+      status: "pending",
+      startDate: addDays(today, 14),
+      endDate: addDays(today, 18),
+      reason: "Family holiday",
+    });
+    result.absences.pending = String(pending._id);
+  }
+  if (users.technician) {
+    const sickNoteKey = seedStorageKey(companyId, "absences", "seed-sick-note", "sick-note.pdf");
+    const sick = await makeAbsence({
+      _id: seedObjectId(`absence:${def.key}:sick_note`),
+      companyId,
+      userId: users.technician.id,
+      createdBy: users.technician.id,
+      type: "sickness",
+      status: "approved",
+      startDate: addDays(today, -20),
+      endDate: addDays(today, -19),
+      attachment: { storageKey: sickNoteKey, fileName: "sick-note.pdf", mimeType: "application/pdf", sizeBytes: 9 },
+      reviewedBy: users.manager?.id ?? ownerId,
+    });
+    if (process.env.STORAGE_DRIVER === "local") {
+      await getStorageDriver().putObject({ key: sickNoteKey, body: Buffer.from("%PDF-1.4\n"), contentType: "application/pdf" });
+    }
+    result.absences.sickNote = String(sick._id);
   }
 
   return result;

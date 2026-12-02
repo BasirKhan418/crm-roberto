@@ -7,14 +7,13 @@
 import mongoose from "mongoose";
 
 import ConnectDb from "@/db/connectDb";
-import Notification from "@/db/models/Notification";
 import Project from "@/db/models/Project";
 import ProjectAssignment from "@/db/models/ProjectAssignment";
 import User from "@/db/models/User";
-import { createActivityLog } from "@/db/repository/activity";
 import { recordAuditLog } from "@/db/repository/audit";
 import { emitActivityChanged } from "@/lib/activity-events";
 import { createI18nKey, translate } from "@/lib/i18n/messages";
+import { notifyUsers } from "@/lib/notifications/notify";
 import { invalidatePlanningCache } from "@/lib/planning/cache";
 import { addDays, ASSIGNMENT_MAX_DAYS, dateToDay, dayToDate, type AssignmentRole } from "@/lib/planning/constants";
 import type { CreateAssignmentInput, UpdateAssignmentInput } from "@/validators/planning.schema";
@@ -190,41 +189,24 @@ async function afterChange(companyId: ObjectIdT, change: AssignmentChange): Prom
   }
 }
 
-/** assignment_created: bell entry (ActivityLog) + Notification to the planned person, unless they planned themselves. */
+/** assignment_created: bell entry + Notification (+ push, M05/B4) to the planned person, unless they planned themselves. */
 async function notifyAssigned(params: { companyId: ObjectIdT; project: ProjectRef; assignment: AssignmentRow; actorId: string }) {
-  if (String(params.assignment.userId) === params.actorId) return;
-  const recipient = await User.findOne({ _id: params.assignment.userId, companyId: params.companyId, account_status: { $ne: "suspended" }, accessRevokedAt: null })
-    .select("_id locale")
-    .lean<{ _id: ObjectIdT; locale?: string | null } | null>();
-  if (!recipient) return;
-  const locale = recipient.locale === "en" ? "en" : "fr";
   const from = dateToDay(params.assignment.startDate);
   const to = dateToDay(params.assignment.endDate);
-  try {
-    await createActivityLog(
-      String(recipient._id),
-      {
-        action: "assignment_created",
-        entityType: "assignment",
-        entityName: `${params.project.number} · ${params.project.name}`,
-        entityId: String(params.assignment._id),
-        metadata: { projectId: String(params.project._id), startDate: from, endDate: to },
-      },
-      String(params.companyId)
-    );
-    await Notification.create({
-      companyId: params.companyId,
-      userId: recipient._id,
-      type: "assignment_created",
-      title: translate(locale, "planning.notification.assignedTitle", { number: params.project.number }),
-      message: translate(locale, "planning.notification.assignedMessage", { name: params.project.name, from, to }),
-      link: "/field",
-      entityType: "assignment",
-      entityId: params.assignment._id,
-    });
-  } catch (error) {
-    console.error("[assignments] notification failed", { assignmentId: String(params.assignment._id), error });
-  }
+  await notifyUsers({
+    companyId: params.companyId,
+    userIds: [params.assignment.userId],
+    excludeUserId: params.actorId,
+    type: "assignment_created",
+    entityType: "assignment",
+    entityId: params.assignment._id,
+    entityName: `${params.project.number} · ${params.project.name}`,
+    metadata: { projectId: String(params.project._id), startDate: from, endDate: to },
+    link: "/field",
+    title: (locale) => translate(locale, "planning.notification.assignedTitle", { number: params.project.number }),
+    message: (locale) => translate(locale, "planning.notification.assignedMessage", { name: params.project.name, from, to }),
+    push: true,
+  });
 }
 
 function auditable(row: AssignmentRow): Record<string, unknown> {

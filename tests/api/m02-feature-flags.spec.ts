@@ -193,6 +193,15 @@ const CONSTRUCTION_CALLS: Array<["GET" | "POST" | "PATCH" | "DELETE", string]> =
   ["POST", `/api/projects/${beta.projects.inProgress}/assignments`],
   ["PATCH", `/api/projects/${beta.projects.inProgress}/assignments/${beta.planning.technicianToday}`],
   ["DELETE", `/api/projects/${beta.projects.inProgress}/assignments/${beta.planning.technicianToday}`],
+  // M05/B2
+  ["GET", "/api/absences"],
+  ["GET", "/api/absences?scope=team"],
+  ["POST", "/api/absences"],
+  ["POST", "/api/absences/upload-presign"],
+  ["POST", `/api/absences/${beta.absences.pending}/approve`],
+  ["POST", `/api/absences/${beta.absences.pending}/reject`],
+  ["POST", `/api/absences/${beta.absences.pending}/cancel`],
+  ["GET", `/api/absences/${beta.absences.sickNote}/attachment`],
 ];
 
 test.describe("construction feature off (Beta)", () => {

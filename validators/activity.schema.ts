@@ -60,6 +60,7 @@ export const createActivitySchema = z.object({
     'absence_reviewed',
     'checklist_reminder',
     'checklist_completed',
+    'absence_conflict',
   ]),
   entityType: z.enum(['client', 'supplier', 'note', 'product', 'quote', 'invoice', 'reminder', 'recurrence', 'ticket', 'project', 'task', 'calendar', 'assignment', 'absence', 'checklist']),
   entityName: z.string().trim().min(1, i18nKey('validation.entityNameRequired')),

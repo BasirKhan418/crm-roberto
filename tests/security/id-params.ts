@@ -72,6 +72,11 @@ export const ID_PARAMS: Record<string, Record<string, Picker>> = {
   // M05/B1
   "/api/projects/[id]/assignments": { id: (c) => c.projects.inProgress },
   "/api/projects/[id]/assignments/[assignmentId]": { id: (c) => c.projects.inProgress, assignmentId: (c) => c.planning.technicianToday },
+  // M05/B2
+  "/api/absences/[id]/approve": { id: (c) => c.absences.pending },
+  "/api/absences/[id]/reject": { id: (c) => c.absences.pending },
+  "/api/absences/[id]/cancel": { id: (c) => c.absences.pending },
+  "/api/absences/[id]/attachment": { id: (c) => c.absences.sickNote },
   "/api/projects/[id]/profitability": { id: (c) => c.projects.inProgress },
   "/api/settings/users/[id]/cost-rate": { id: (c) => c.users.technician!.id },
   "/api/calendar/[id]": { id: (c) => c.calendar.appointment },

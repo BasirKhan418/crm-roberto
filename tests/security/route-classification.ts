@@ -280,6 +280,13 @@ export const ROUTE_CLASSIFICATION: Record<string, RouteClass> = {
   "/api/planning": "company",
   "/api/projects/[id]/assignments": "company",
   "/api/projects/[id]/assignments/[assignmentId]": "company",
+  // M05/B2: absence requests (feature construction; the attachment is private to its owner and absences:manage)
+  "/api/absences": "company",
+  "/api/absences/upload-presign": "company",
+  "/api/absences/[id]/approve": "company",
+  "/api/absences/[id]/reject": "company",
+  "/api/absences/[id]/cancel": "company",
+  "/api/absences/[id]/attachment": "company",
   "/api/work-items/[id]": "company",
   // M03/B7: sidebar entries, dashboard widgets, client projects
   "/api/sidebar": "company-self",

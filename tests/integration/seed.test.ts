@@ -30,6 +30,7 @@ import User from "@/db/models/User";
 import WorkflowDefinition from "@/db/models/WorkflowDefinition";
 import WorkItem from "@/db/models/WorkItem";
 import ProjectAssignment from "@/db/models/ProjectAssignment";
+import AbsenceRequest from "@/db/models/AbsenceRequest";
 import { businessToday } from "@/lib/calendar/view";
 import { hashFeedToken } from "@/db/repository/calendar";
 import { dayBounds } from "@/lib/tasks/dates";
@@ -420,5 +421,18 @@ describe("scripts/seed-test.ts", () => {
       expect(row!.deletedAt).toBeNull();
     }
     expect(first.companies.gamma.planning).toEqual({ technicianToday: "" });
+  });
+  it("seeds a pending holiday and an approved sickness with a private sick note (M05/B2)", async () => {
+    for (const company of [first.companies.alpha, first.companies.beta]) {
+      const pending = await AbsenceRequest.findOne({ _id: company.absences.pending, companyId: company.id }).lean<{ userId: unknown; status: string; type: string; attachment: unknown }>();
+      expect(pending).toMatchObject({ status: "pending", type: "holiday", attachment: null });
+      expect(String(pending!.userId)).toBe(company.users.standard_user!.id);
+      const sick = await AbsenceRequest.findOne({ _id: company.absences.sickNote, companyId: company.id }).lean<{ userId: unknown; status: string; type: string; reviewedBy: unknown; attachment: { storageKey: string; fileName: string } }>();
+      expect(sick).toMatchObject({ status: "approved", type: "sickness", attachment: { fileName: "sick-note.pdf" } });
+      expect(String(sick!.userId)).toBe(company.users.technician!.id);
+      expect(String(sick!.reviewedBy)).toBe(company.users.manager!.id);
+      expect(sick!.attachment.storageKey.startsWith(`companies/${company.id}/absences/`)).toBe(true);
+    }
+    expect(first.companies.gamma.absences).toEqual({ pending: "", sickNote: "" });
   });
 });
