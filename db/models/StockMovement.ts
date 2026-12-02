@@ -24,12 +24,22 @@ const StockMovementSchema = new mongoose.Schema(
     performedBy: { type: ObjectId, ref: "User", required: true },
     occurredAt: { type: Date, default: () => new Date() },
     idempotencyKey: { type: String, default: null },
+    /**
+     * M06/B2: part of a consumption drawn from the requirement's reservation (0 for every other type). Stored so the
+     * ledger replay (recomputeStock) does not depend on the order of the movements:
+     * reserved = Σ reservation − Σ release − Σ fromReservedQty.
+     */
+    fromReservedQty: { type: Number, default: 0, min: 0 },
+    /** M06/B3: optional site photo proving a consumption (ProjectMedia of the same company and project). */
+    mediaId: { type: ObjectId, ref: "ProjectMedia", default: null },
   },
   { timestamps: true }
 );
 
 StockMovementSchema.index({ companyId: 1, materialId: 1, occurredAt: -1 });
 StockMovementSchema.index({ companyId: 1, projectId: 1, type: 1 });
+// M06/B3: GET /api/materials/[id]/movements sorts { occurredAt: -1, _id: -1 } (stable tiebreak, no SORT stage).
+StockMovementSchema.index({ companyId: 1, materialId: 1, occurredAt: -1, _id: -1 }, { name: "stock_movement_material_history" });
 StockMovementSchema.index(
   { companyId: 1, idempotencyKey: 1 },
   { unique: true, partialFilterExpression: { idempotencyKey: { $type: "string" } }, name: "stock_movement_idempotency" }

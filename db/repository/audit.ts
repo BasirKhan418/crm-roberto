@@ -64,7 +64,11 @@ export type AuditEntity =
   | "absence"
   | "checklist"
   | "checklistTemplate"
-  | "reminderRule";
+  | "reminderRule"
+  // M06/B2–B4 (add only)
+  | "material"
+  | "materialRequirement"
+  | "purchaseOrder";
 
 type AuditSource = "ui" | "api" | "system";
 
