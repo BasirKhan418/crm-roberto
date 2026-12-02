@@ -66,6 +66,9 @@ test.describe("tenders list (administrator)", () => {
     try {
       await expectToast(page, "Tender imported: the extraction has started.");
       await expect(page).toHaveURL(new RegExp(`/tenders/${tenderId}/review$`));
+      // Let the review page finish loading: WebKit aborts its in-flight /api/me on navigation, and the page guard
+      // then redirects (same guard as every CRM page), which would interrupt the next goto.
+      await expect(page.getByTestId("review-status")).toHaveText("Review");
       await page.goto("/tenders");
       await page.getByTestId("tender-search").fill(title);
       await expect(page.getByTestId(`tender-status-${tenderId}`)).toHaveText("Review");

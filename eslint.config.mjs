@@ -12,6 +12,8 @@ const eslintConfig = defineConfig([
     "out/**",
     "build/**",
     "next-env.d.ts",
+    // M04-D31: vendored third-party bundle (pdf.js worker, kept identical to node_modules by a unit test).
+    "public/vendor/**",
   ]),
 ]);
 
