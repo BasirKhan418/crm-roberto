@@ -48,6 +48,40 @@
           { "to": "todo" }
         ]
       }
+    },
+    { "name": "tenders list", "method": "GET", "path": "/api/tenders?page=1&limit=20", "class": "list", "p95": 300, "p99": 600 },
+    {
+      "name": "tender detail (2,000 rows)",
+      "method": "GET",
+      "path": "/api/tenders/{{id:tender:perf:big}}",
+      "class": "simple",
+      "p95": 300,
+      "p99": 600,
+      "maxGzipBytes": 2000000
+    },
+    { "name": "project work items (500)", "method": "GET", "path": "/api/projects/{{id:project:perf:workitems}}/work-items", "class": "list", "p95": 300, "p99": 600 },
+    {
+      "name": "tender extraction enqueue",
+      "method": "POST",
+      "path": "/api/tenders",
+      "class": "create/update",
+      "p95": 300,
+      "p99": 600,
+      "uploads": { "count": 3000, "fileName": "perf-upload.csv", "mimeType": "text/csv" }
+    }
+  ],
+  "pages": [
+    {
+      "name": "tender review (2,000 rows)",
+      "path": "/tenders/{{id:tender:perf:big}}/review",
+      "device": "Pixel 7",
+      "cpuThrottlingRate": 4,
+      "readySelector": "[data-testid='review-rows'] [data-row-id]",
+      "scrollSelector": "[data-testid='review-rows-scroll']",
+      "scrollSteps": 40,
+      "lcpMs": 2500,
+      "cls": 0.1,
+      "maxLongTaskMs": 200
     }
   ]
 }

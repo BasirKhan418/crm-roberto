@@ -59,3 +59,104 @@ export function resolvePerfPath(path: string, now: Date = new Date()): string {
     throw new Error(`Unknown perf path placeholder ${match}`);
   });
 }
+
+/**
+ * M04/T7: the Perf company's construction volume (tests/perf/seed-perf.ts): a 2,000-row tender in review and a
+ * project created from a 500-line accepted quote, with its 500 work items. Budget paths reach them through
+ * {{id:tender:perf:big}} and {{id:project:perf:workitems}}.
+ */
+export const PERF_TENDER_LABEL = "tender:perf:big";
+export const PERF_TENDER_ROWS = 2_000;
+export const PERF_WORK_ITEMS_PROJECT_LABEL = "project:perf:workitems";
+export const PERF_WORK_ITEMS_QUOTE_LABEL = "quote:perf:workitems";
+export const PERF_WORK_ITEMS = 500;
+
+/**
+ * M04/T7: rows of the perf tender, in source order: lots of 50 rows (1 section "<lot>" at level 0, 48 items
+ * "<lot>.<n>" at level 1, 1 unnumbered note). Pure, so the CSV original and the seeded extracted rows describe
+ * the same document.
+ */
+export type PerfTenderRow = {
+  kind: "section" | "item" | "note";
+  number: string | null;
+  level: number;
+  description: string;
+  unit: string | null;
+  quantity: number | null;
+};
+
+const PERF_UNITS = ["m²", "ml", "m³", "U", "ens", "forfait", "kg", "h"] as const;
+const PERF_WORKS = [
+  "Béton armé pour semelles filantes, dosé à 350 kg/m³, y compris coffrage et ferraillage",
+  "Maçonnerie de blocs béton creux de 20 cm, hourdés au mortier bâtard",
+  "Enduit monocouche gratté fin, teinte au choix du maître d'œuvre",
+  "Fourniture et pose de regards de visite préfabriqués 40x40 avec tampon fonte",
+  "Chape fluide anhydrite, épaisseur 5 cm, sur isolant thermique",
+  "Isolation thermique par l'extérieur en polystyrène graphité de 16 cm",
+  "Dépose et évacuation des menuiseries existantes en décharge agréée",
+  "Étanchéité bicouche élastomère sous protection lourde gravillonnée",
+] as const;
+
+export function perfTenderRows(count: number = PERF_TENDER_ROWS): PerfTenderRow[] {
+  const rows: PerfTenderRow[] = [];
+  for (let index = 0; index < count; index += 1) {
+    const lot = Math.floor(index / 50) + 1;
+    const position = index % 50;
+    if (position === 0) {
+      rows.push({ kind: "section", number: String(lot), level: 0, description: `LOT ${lot} – OUVRAGES DE GROS ŒUVRE ET FINITIONS`, unit: null, quantity: null });
+    } else if (position === 49) {
+      rows.push({ kind: "note", number: null, level: 1, description: `Prestations du lot ${lot} conformes au CCTP et aux DTU en vigueur`, unit: null, quantity: null });
+    } else {
+      rows.push({
+        kind: "item",
+        number: `${lot}.${position}`,
+        level: 1,
+        description: `${PERF_WORKS[index % PERF_WORKS.length]} (poste ${lot}.${position})`,
+        unit: PERF_UNITS[index % PERF_UNITS.length],
+        quantity: ((index * 37) % 4_000) / 4 + 1,
+      });
+    }
+  }
+  return rows;
+}
+
+/** The CSV original of the perf tender (";" separated, French decimal comma), one line per row after the header. */
+export function perfTenderCsv(rows: readonly PerfTenderRow[] = perfTenderRows()): string {
+  const cell = (value: string) => (/[;"\n]/.test(value) ? `"${value.replaceAll('"', '""')}"` : value);
+  return ["N°;Désignation;Unité;Quantité"]
+    .concat(rows.map((row) => [row.number ?? "", cell(row.description), row.unit ?? "", row.quantity === null ? "" : String(row.quantity).replace(".", ",")].join(";")))
+    .join("\n");
+}
+
+/** M04/T7: a small distinct CSV tender (its own sha256, so no duplicate warning) for the enqueue budget. */
+export function perfUploadCsv(tag: string): string {
+  return ["N°;Désignation;Unité;Quantité", `1;LOT PERF ${tag};;`, `1.1;Maçonnerie perf ${tag};m²;12,5`, `1.2;Enduit perf ${tag};ml;4`].join("\n");
+}
+
+/** Deals `items` round-robin to `connections` owners; owners that would get nothing are left out. */
+export function splitAmongConnections<T>(items: readonly T[], connections: number): T[][] {
+  const owners: T[][] = Array.from({ length: Math.max(1, Math.trunc(connections)) }, () => []);
+  items.forEach((item, index) => owners[index % owners.length].push(item));
+  return owners.filter((owned) => owned.length > 0);
+}
+
+/**
+ * M04/T7: Cumulative Layout Shift as web-vitals computes it: shifts without recent input are grouped in session
+ * windows (a gap < 1 s, a window ≤ 5 s); CLS is the largest window sum.
+ */
+export function cumulativeLayoutShift(shifts: ReadonlyArray<{ startTime: number; value: number; hadRecentInput?: boolean }>): number {
+  let best = 0;
+  let windowValue = 0;
+  let windowStart = 0;
+  let previous = Number.NEGATIVE_INFINITY;
+  for (const shift of [...shifts].filter((entry) => !entry.hadRecentInput).sort((a, b) => a.startTime - b.startTime)) {
+    if (shift.startTime - previous < 1_000 && shift.startTime - windowStart < 5_000) windowValue += shift.value;
+    else {
+      windowValue = shift.value;
+      windowStart = shift.startTime;
+    }
+    previous = shift.startTime;
+    best = Math.max(best, windowValue);
+  }
+  return best;
+}

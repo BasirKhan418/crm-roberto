@@ -21,21 +21,43 @@
  *  4. merges every response time into one p50/p95/p99.
  * M03/T7 (D69): the cycle path may also carry "{{recordId}}" (POST /api/tasks/{{recordId}}/status), and every
  * path may carry the placeholders of resolvePerfPath() (tests/perf/perf-ids.ts), resolved once at start.
+ * M04/T7 (D40):
+ *  - `uploads` (POST /api/tenders): a storage object can be registered once only, so every request needs its own
+ *    upload. Before measuring, the runner uploads `uploads.count` distinct small CSV files through the real
+ *    client flow (POST /api/tenders/upload-presign, then PUT to the presigned URL); `connections` instances with
+ *    one connection each then register their own share, each object exactly once (autocannon `amount`). Every
+ *    request reaches the enqueue (202); anything else is non-2xx = FAIL. Re-runnable: each run uploads new objects.
+ *  - `maxGzipBytes`: the response body of one request, gzipped (zlib default level), must not exceed it.
+ *  - `pages` (budgets.json): browser checks of tests/perf/web-vitals.ts (LCP, CLS, long tasks while scrolling),
+ *    run after the warm-up and before the latency measurements (single user, idle server).
  */
 import { promises as fs } from "fs";
 import path from "path";
+import { gzipSync } from "zlib";
 
 import autocannon from "autocannon";
 
-import { PERF_RECORD_SETS, resolvePerfPath } from "./perf-ids";
+import { PERF_RECORD_SETS, perfUploadCsv, resolvePerfPath, splitAmongConnections } from "./perf-ids";
+import { measurePageVitals, printPageTable, type PageBudget, type PageResult } from "./web-vitals";
 
 const BASE_URL = process.env.PERF_BASE_URL || "http://localhost:3100";
 const PERF_EMAIL = "perf-admin@perf.test";
 const PERF_PASSWORD = "Test1234!";
 
 type Cycle = { records: string; bodies: Record<string, unknown>[] };
-type Budget = { name: string; method: string; path: string; class: string; p95: number; p99: number; cycle?: Cycle };
-type Budgets = { connections: number; durationSeconds: number; routes: Budget[] };
+type Uploads = { count: number; fileName: string; mimeType: string };
+type Budget = {
+  name: string;
+  method: string;
+  path: string;
+  class: string;
+  p95: number;
+  p99: number;
+  cycle?: Cycle;
+  uploads?: Uploads;
+  maxGzipBytes?: number;
+};
+type Budgets = { connections: number; durationSeconds: number; routes: Budget[]; pages?: PageBudget[] };
 type RouteResult = Budget & {
   requests: number;
   non2xx: number;
@@ -43,6 +65,8 @@ type RouteResult = Budget & {
   p50: number;
   p95ms: number;
   p99ms: number;
+  rawBytes?: number;
+  gzipBytes?: number;
   pass: boolean;
 };
 
@@ -163,6 +187,56 @@ async function measureCycle(budget: Budget & { cycle: Cycle }, budgets: Budgets,
   return toResult(budget, parts);
 }
 
+/** `uploads` budgets (see header): one registration body per uploaded object, uploaded through presign + PUT. */
+async function prepareUploads(budget: Budget & { uploads: Uploads }, budgets: Budgets, cookie: string): Promise<string[]> {
+  const { count, fileName, mimeType } = budget.uploads;
+  const runId = Date.now().toString(36);
+  const bodies: string[] = new Array(count);
+  let next = 0;
+  const worker = async () => {
+    while (next < count) {
+      const index = next++;
+      const file = Buffer.from(perfUploadCsv(`${runId}-${index}`), "utf8");
+      const presign = await fetch(`${BASE_URL}/api/tenders/upload-presign`, {
+        method: "POST",
+        headers: { cookie, "content-type": "application/json" },
+        body: JSON.stringify({ fileName, mimeType, sizeBytes: file.length }),
+      });
+      if (presign.status !== 200) throw new Error(`[perf] upload presign failed (${presign.status}): ${await presign.text()}`);
+      const { item } = (await presign.json()) as { item: { uploadUrl: string; storageKey: string } };
+      const put = await fetch(item.uploadUrl, { method: "PUT", headers: { "content-type": mimeType }, body: file });
+      await put.arrayBuffer();
+      if (put.status >= 300) throw new Error(`[perf] upload PUT failed (${put.status})`);
+      bodies[index] = JSON.stringify({ title: `Perf upload ${runId}-${index}`, storageKey: item.storageKey, fileName, mimeType, sizeBytes: file.length });
+    }
+  };
+  await Promise.all(Array.from({ length: budgets.connections }, worker));
+  return bodies;
+}
+
+async function measureUploads(budget: Budget & { uploads: Uploads }, budgets: Budgets, cookie: string, bodies: string[]): Promise<RouteResult> {
+  const headers = { cookie, "content-type": "application/json" };
+  const parts = await Promise.all(
+    splitAmongConnections(bodies, budgets.connections).map((owned) =>
+      runInstance({
+        url: `${BASE_URL}${budget.path}`,
+        connections: 1,
+        amount: owned.length,
+        requests: owned.map((body) => ({ method: budget.method, path: budget.path, headers, body })),
+      })
+    )
+  );
+  return toResult(budget, parts);
+}
+
+/** `maxGzipBytes`: size of one response body, raw and gzipped. */
+async function measurePayload(budget: Budget, cookie: string): Promise<{ rawBytes: number; gzipBytes: number }> {
+  const response = await fetch(`${BASE_URL}${budget.path}`, { method: budget.method, headers: { cookie } });
+  const body = Buffer.from(await response.arrayBuffer());
+  if (!response.ok) throw new Error(`[perf] payload of ${budget.name} failed (${response.status})`);
+  return { rawBytes: body.length, gzipBytes: gzipSync(body).length };
+}
+
 function measure(budget: Budget, budgets: Budgets, cookie: string): Promise<RouteResult> {
   return new Promise((resolve, reject) => {
     const samples: number[] = [];
@@ -199,7 +273,7 @@ function measure(budget: Budget, budgets: Budgets, cookie: string): Promise<Rout
 
 function printTable(results: RouteResult[]) {
   const rows = [
-    ["route", "p50", "p95", "p99", "budget p95/p99", "req", "non2xx", "result"],
+    ["route", "p50", "p95", "p99", "budget p95/p99", "req", "non2xx", "gzip KB", "result"],
     ...results.map((r) => [
       `${r.method} ${r.path}`,
       String(r.p50),
@@ -208,6 +282,7 @@ function printTable(results: RouteResult[]) {
       `${r.p95}/${r.p99}`,
       String(r.requests),
       String(r.non2xx),
+      r.gzipBytes === undefined ? "" : `${(r.gzipBytes / 1024).toFixed(1)}/${((r.maxGzipBytes ?? 0) / 1024).toFixed(0)}`,
       r.pass ? "PASS" : "FAIL",
     ]),
   ];
@@ -220,24 +295,45 @@ async function main() {
   const outIndex = process.argv.indexOf("--out");
   const budgets = JSON.parse(await fs.readFile(path.join(__dirname, "budgets.json"), "utf8")) as Budgets;
   for (const budget of budgets.routes) budget.path = resolvePerfPath(budget.path);
+  for (const page of budgets.pages ?? []) page.path = resolvePerfPath(page.path);
 
   const cookie = await login();
 
-  // Warm up each route once (compilation / caches) before measuring. Cycle routes are primed + warmed up.
+  // Warm up each route once (compilation / caches) before measuring. Cycle routes are primed + warmed up; upload
+  // routes get their objects (and one warm-up registration).
+  const uploadBodies = new Map<Budget, string[]>();
   for (const budget of budgets.routes) {
     if (budget.cycle) await primeCycle(budget as Budget & { cycle: Cycle }, budgets, cookie);
-    else await fetch(`${BASE_URL}${budget.path}`, { method: budget.method, headers: { cookie } });
+    else if (budget.uploads) {
+      const bodies = await prepareUploads(budget as Budget & { uploads: Uploads }, budgets, cookie);
+      const warmup = await fetch(`${BASE_URL}${budget.path}`, { method: budget.method, headers: { cookie, "content-type": "application/json" }, body: bodies.pop() });
+      if (warmup.status !== 202) throw new Error(`[perf] warm-up ${budget.name} failed (${warmup.status}): ${await warmup.text()}`);
+      uploadBodies.set(budget, bodies);
+    } else await fetch(`${BASE_URL}${budget.path}`, { method: budget.method, headers: { cookie } });
+  }
+
+  const pages: PageResult[] = [];
+  for (const page of budgets.pages ?? []) {
+    console.log(`[perf] page ${page.path} …`);
+    pages.push(await measurePageVitals({ baseUrl: BASE_URL, email: PERF_EMAIL, password: PERF_PASSWORD, page }));
   }
 
   const results: RouteResult[] = [];
   for (const budget of budgets.routes) {
     console.log(`[perf] ${budget.method} ${budget.path} …`);
-    results.push(
-      budget.cycle ? await measureCycle(budget as Budget & { cycle: Cycle }, budgets, cookie) : await measure(budget, budgets, cookie)
-    );
+    let result: RouteResult;
+    if (budget.cycle) result = await measureCycle(budget as Budget & { cycle: Cycle }, budgets, cookie);
+    else if (budget.uploads) result = await measureUploads(budget as Budget & { uploads: Uploads }, budgets, cookie, uploadBodies.get(budget) ?? []);
+    else result = await measure(budget, budgets, cookie);
+    if (budget.maxGzipBytes !== undefined) {
+      const size = await measurePayload(budget, cookie);
+      result = { ...result, ...size, pass: result.pass && size.gzipBytes <= budget.maxGzipBytes };
+    }
+    results.push(result);
   }
 
   printTable(results);
+  if (pages.length > 0) printPageTable(pages);
 
   const date = new Date().toISOString().slice(0, 10);
   const outFile = outIndex > -1 && process.argv[outIndex + 1]
@@ -245,13 +341,13 @@ async function main() {
     : path.join(__dirname, `results-${date}.json`);
   await fs.writeFile(
     outFile,
-    `${JSON.stringify({ date: new Date().toISOString(), baseUrl: BASE_URL, connections: budgets.connections, durationSeconds: budgets.durationSeconds, results }, null, 2)}\n`
+    `${JSON.stringify({ date: new Date().toISOString(), baseUrl: BASE_URL, connections: budgets.connections, durationSeconds: budgets.durationSeconds, results, pages }, null, 2)}\n`
   );
   console.log(`[perf] results → ${path.relative(process.cwd(), outFile)}`);
 
-  const failed = results.filter((r) => !r.pass);
+  const failed = [...results, ...pages].filter((r) => !r.pass);
   if (failed.length > 0 && !reportOnly) {
-    console.error(`[perf] ${failed.length} route(s) over budget`);
+    console.error(`[perf] ${failed.length} route(s)/page(s) over budget`);
     process.exit(1);
   }
 }

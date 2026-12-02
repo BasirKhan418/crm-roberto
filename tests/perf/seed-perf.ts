@@ -10,6 +10,9 @@
  * tasks of the perf admin for the status cycle), 5k appointments, 3k documents (1–3 versions) and 30k time
  * entries, plus the perf admin's ICS feed token (PERF_ICS_TOKEN). Dates are relative to the seed time, so the
  * current month, the supervision week and the ICS window (today − 30 … + 181 days) always hold data.
+ * M04/T7: featureFlags.construction on (every M04 route is construction-gated), a 2,000-row CSV tender in review
+ * (stored original + snapshot) and a project created from an accepted 500-line structured quote with its 500 work
+ * items (tests/perf/perf-ids.ts labels).
  * Login: perf-admin@perf.test / Test1234!
  *
  *   MONGO_URI=mongodb://127.0.0.1:<port>/roby-test npx tsx tests/perf/seed-perf.ts [--reset]
@@ -19,6 +22,8 @@
  */
 import { faker } from "@faker-js/faker";
 import mongoose from "mongoose";
+
+import { createHash } from "crypto";
 
 import ConnectDb from "@/db/connectDb";
 import CalendarEvent from "@/db/models/CalendarEvent";
@@ -32,19 +37,39 @@ import Project from "@/db/models/Project";
 import Quote from "@/db/models/Quote";
 import Task from "@/db/models/Task";
 import Ticket from "@/db/models/Ticket";
+import TenderDocument from "@/db/models/TenderDocument";
 import TimeEntry from "@/db/models/TimeEntry";
 import User from "@/db/models/User";
 import WorkflowDefinition from "@/db/models/WorkflowDefinition";
+import WorkItem from "@/db/models/WorkItem";
 import { hashFeedToken } from "@/db/repository/calendar";
 import { ensureSequenceAtLeast } from "@/db/repository/counter";
 import { computeQuoteLine, computeQuoteTotalsFromComputedLines } from "@/lib/quote-calculations";
+import { normalizeUnit } from "@/lib/tenders/units";
+import { getStorageDriver } from "@/lib/storage/driver";
 import { assertSafeSeedUri } from "@/scripts/seed-test";
-import { PERF_CYCLE_TASKS, PERF_ICS_TOKEN, perfProjectIdHex, perfQuoteIdHex, perfTaskIdHex } from "@/tests/perf/perf-ids";
+import {
+  PERF_CYCLE_TASKS,
+  PERF_ICS_TOKEN,
+  PERF_TENDER_LABEL,
+  PERF_WORK_ITEMS,
+  PERF_WORK_ITEMS_PROJECT_LABEL,
+  PERF_WORK_ITEMS_QUOTE_LABEL,
+  perfObjectIdHex,
+  perfProjectIdHex,
+  perfQuoteIdHex,
+  perfTaskIdHex,
+  perfTenderCsv,
+  perfTenderRows,
+} from "@/tests/perf/perf-ids";
 import {
   makeCompany,
   makeCompanyProfile,
   makeCustomFieldDefinition,
+  makeQuote,
+  makeTender,
   makeUser,
+  makeWorkItemsFromQuote,
   makeWorkflowDefinition,
   seedObjectId,
   TEST_PASSWORD,
@@ -327,6 +352,7 @@ export async function runPerfSeed(options: { reset?: boolean } = {}) {
   );
 
   await seedPerfBusinessCenter(companyId, adminId, clientIds);
+  await seedPerfConstruction(companyId, adminId, clientIds);
 }
 
 /** M03/T7: Business Center volume (see the header). Dates are relative to the seed time. */
@@ -518,6 +544,110 @@ async function seedPerfBusinessCenter(companyId: mongoose.Types.ObjectId, adminI
     },
     "time entries"
   );
+}
+
+/**
+ * M04/T7: construction volume (see the header). Idempotent on its own records, so a --reset run rebuilds them too.
+ * The tender is seeded as the extraction leaves it (rows = snapshot, status review); its CSV original is stored
+ * like an upload so the review page can draw it.
+ */
+async function seedPerfConstruction(companyId: mongoose.Types.ObjectId, adminId: mongoose.Types.ObjectId, clientIds: mongoose.Types.ObjectId[]) {
+  await Company.updateOne({ _id: companyId }, { $set: { "featureFlags.construction": true } });
+
+  const tenderId = new mongoose.Types.ObjectId(perfObjectIdHex(PERF_TENDER_LABEL));
+  const projectId = new mongoose.Types.ObjectId(perfObjectIdHex(PERF_WORK_ITEMS_PROJECT_LABEL));
+  const quoteId = new mongoose.Types.ObjectId(perfObjectIdHex(PERF_WORK_ITEMS_QUOTE_LABEL));
+  await Promise.all([
+    TenderDocument.deleteMany({ companyId, _id: tenderId }),
+    WorkItem.deleteMany({ companyId, projectId }),
+    Project.deleteMany({ companyId, _id: projectId }),
+    Quote.deleteMany({ _id: quoteId }),
+  ]);
+
+  const rows = perfTenderRows();
+  const csv = Buffer.from(perfTenderCsv(rows), "utf8");
+  const storageKey = `companies/${String(companyId)}/tenders/2026/12/perf-big-dpgf.csv`;
+  if (process.env.STORAGE_DRIVER === "local") {
+    await getStorageDriver().putObject({ key: storageKey, body: csv, contentType: "text/csv" });
+  }
+  await makeTender({
+    _id: tenderId,
+    companyId,
+    createdBy: adminId,
+    clientId: clientIds[0],
+    title: "Perf DPGF 2,000 lignes",
+    original: { storageKey, fileName: "perf-big-dpgf.csv", mimeType: "text/csv", sizeBytes: csv.length, sha256: createHash("sha256").update(csv).digest("hex") },
+    sourceType: "csv",
+    status: "review",
+    rows: rows.map((row, index) => ({
+      kind: row.kind,
+      number: row.number,
+      level: row.level,
+      description: row.description,
+      unit: row.unit,
+      unitNormalized: row.unit ? normalizeUnit(row.unit) : null,
+      quantity: row.quantity,
+      line: index + 2,
+    })),
+  });
+  console.log(`[seed-perf] tender ${rows.length} rows`);
+
+  // 500 quote lines = 25 blocks of 1 section + 18 items + 1 note; every line becomes one work item.
+  const lines = Array.from({ length: PERF_WORK_ITEMS }, (_, index) => {
+    const block = Math.floor(index / 20) + 1;
+    const position = index % 20;
+    if (position === 0) return { kind: "section" as const, number: String(block), level: 0, name: `LOT ${block} – GROS ŒUVRE`, quantity: 0, unitPriceExcludingTax: 0, vatRate: 17 };
+    if (position === 19) return { kind: "note" as const, number: null, level: 1, name: `Prestations du lot ${block} conformes au CCTP`, quantity: 0, unitPriceExcludingTax: 0, vatRate: 17 };
+    return {
+      kind: "item" as const,
+      number: `${block}.${position}`,
+      level: 1,
+      name: `Ouvrage ${block}.${position} – maçonnerie et finitions`,
+      unit: (["m²", "ml", "m3", "U"] as const)[index % 4],
+      quantity: ((index * 13) % 400) / 4 + 1,
+      unitPriceExcludingTax: 1_000 + ((index * 97) % 20_000),
+      vatRate: 17,
+    };
+  });
+  const client = await Client.findOne({ _id: clientIds[0] }).lean();
+  const quote = await makeQuote({
+    _id: quoteId,
+    userId: adminId,
+    companyId,
+    client: client as unknown as Parameters<typeof makeQuote>[0]["client"],
+    status: "accepted",
+    sequence: PERF_COUNTS.quotes + 1,
+    lines,
+  });
+  await Project.create({
+    _id: projectId,
+    companyId,
+    number: `PRJ-2026-${String(PERF_COUNTS.projects + 1).padStart(3, "0")}`,
+    name: "Perf project from quote (500 work items)",
+    clientId: clientIds[0],
+    status: "in_progress",
+    siteAddress: { street: "1 rue du Chantier", postalCode: "1611", city: "Luxembourg", country: "LU", notes: null },
+    supervisorId: adminId,
+    teamUserIds: [],
+    budget: { amountExclTax: Math.round(Number(quote.totalExcludingTax)) / 100, hours: null },
+    sourceQuoteId: quoteId,
+    tags: [],
+    customFields: {},
+    workflowStep: null,
+    workflowHistory: [],
+    createdBy: adminId,
+    updatedBy: null,
+    deletedAt: null,
+  });
+  await ensureSequenceAtLeast({ companyId, key: "project:2026", value: PERF_COUNTS.projects + 1 });
+  await Quote.updateOne({ _id: quoteId }, { $set: { projectId } });
+  const items = await makeWorkItemsFromQuote({
+    companyId,
+    projectId,
+    quote: quote as unknown as Parameters<typeof makeWorkItemsFromQuote>[0]["quote"],
+    idFor: (index) => perfObjectIdHex(`work-item:perf:${index}`),
+  });
+  console.log(`[seed-perf] project with ${items.length} work items`);
 }
 
 const invokedDirectly = process.argv[1] && /seed-perf\.ts$/.test(process.argv[1]);
