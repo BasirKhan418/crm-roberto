@@ -117,6 +117,19 @@ export const ID_PARAMS: Record<string, Record<string, Picker>> = {
   "/api/projects/[id]/media/[mediaId]/reprocess": { id: (c) => c.projects.inProgress, mediaId: (c) => c.media.before },
   "/api/projects/[id]/timeline": { id: (c) => c.projects.inProgress },
   // end M06/B5
+  // M06/B6 (agent C): seeded chat of the in-progress project (internal thread + its first message, the active participant).
+  "/api/projects/[id]/threads": { id: (c) => c.projects.inProgress },
+  "/api/projects/[id]/threads/[threadId]": { id: (c) => c.projects.inProgress, threadId: (c) => c.chat.internalThread },
+  "/api/projects/[id]/threads/[threadId]/messages": { id: (c) => c.projects.inProgress, threadId: (c) => c.chat.internalThread },
+  "/api/projects/[id]/threads/[threadId]/messages/[messageId]": { id: (c) => c.projects.inProgress, threadId: (c) => c.chat.internalThread, messageId: (c) => c.chat.internalMessage },
+  "/api/projects/[id]/threads/[threadId]/messages/[messageId]/attachments/[index]": { id: (c) => c.projects.inProgress, threadId: (c) => c.chat.internalThread, messageId: (c) => c.chat.internalMessage, index: () => "0" },
+  "/api/projects/[id]/threads/[threadId]/read": { id: (c) => c.projects.inProgress, threadId: (c) => c.chat.internalThread },
+  "/api/projects/[id]/threads/[threadId]/upload-presign": { id: (c) => c.projects.inProgress, threadId: (c) => c.chat.internalThread },
+  "/api/projects/[id]/external-participants": { id: (c) => c.projects.inProgress },
+  "/api/projects/[id]/external-participants/[participantId]": { id: (c) => c.projects.inProgress, participantId: (c) => c.chat.participant },
+  "/api/projects/[id]/external-participants/[participantId]/revoke": { id: (c) => c.projects.inProgress, participantId: (c) => c.chat.participant },
+  "/api/projects/[id]/external-participants/[participantId]/renew": { id: (c) => c.projects.inProgress, participantId: (c) => c.chat.participant },
+  // end M06/B6
   "/api/projects/[id]/profitability": { id: (c) => c.projects.inProgress },
   "/api/settings/users/[id]/cost-rate": { id: (c) => c.users.technician!.id },
   "/api/calendar/[id]": { id: (c) => c.calendar.appointment },

@@ -351,6 +351,25 @@ export const ROUTE_CLASSIFICATION: Record<string, RouteClass> = {
   "/api/projects/[id]/media/[mediaId]/reprocess": "company",
   "/api/projects/[id]/timeline": "company",
   // end M06/B5
+  // M06/B6 (agent C): project threads, messages, external participants (feature construction, projectChat) and the
+  // public external portal (company resolved ONLY from the participant record, no session).
+  "/api/projects/[id]/threads": "company",
+  "/api/projects/[id]/threads/[threadId]": "company",
+  "/api/projects/[id]/threads/[threadId]/messages": "company",
+  "/api/projects/[id]/threads/[threadId]/messages/[messageId]": "company",
+  "/api/projects/[id]/threads/[threadId]/messages/[messageId]/attachments/[index]": "company",
+  "/api/projects/[id]/threads/[threadId]/read": "company",
+  "/api/projects/[id]/threads/[threadId]/upload-presign": "company",
+  "/api/projects/[id]/external-participants": "company",
+  "/api/projects/[id]/external-participants/[participantId]": "company",
+  "/api/projects/[id]/external-participants/[participantId]/revoke": "company",
+  "/api/projects/[id]/external-participants/[participantId]/renew": "company",
+  "/api/external/[token]": "public-token",
+  "/api/external/[token]/threads/[threadId]/messages": "public-token",
+  "/api/external/[token]/threads/[threadId]/upload-presign": "public-token",
+  "/api/external/[token]/files/[messageId]/[index]": "public-token",
+  "/api/external/[token]/media/[mediaId]": "public-token",
+  // end M06/B6
   "/api/dashboard/today-tasks": "company",
   "/api/dashboard/upcoming": "company",
   "/api/clients/[id]/projects": "company",
