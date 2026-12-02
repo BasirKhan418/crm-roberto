@@ -187,6 +187,12 @@ const CONSTRUCTION_CALLS: Array<["GET" | "POST" | "PATCH" | "DELETE", string]> =
   ["POST", `/api/quotes/${beta.quoteProject.quote}/create-project`],
   ["GET", `/api/projects/${beta.quoteProject.project}/work-items`],
   ["PATCH", `/api/work-items/${beta.quoteProject.workItems[1]}`],
+  // M05/B1
+  ["GET", "/api/planning?from=2026-12-01&to=2026-12-07&granularity=week"],
+  ["GET", `/api/projects/${beta.projects.inProgress}/assignments`],
+  ["POST", `/api/projects/${beta.projects.inProgress}/assignments`],
+  ["PATCH", `/api/projects/${beta.projects.inProgress}/assignments/${beta.planning.technicianToday}`],
+  ["DELETE", `/api/projects/${beta.projects.inProgress}/assignments/${beta.planning.technicianToday}`],
 ];
 
 test.describe("construction feature off (Beta)", () => {

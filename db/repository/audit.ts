@@ -30,7 +30,13 @@ export type AuditAction =
   | "emailed"
   | "validated"
   | "rows_edited"
-  | "extraction_retried";
+  | "extraction_retried"
+  | "approved"
+  | "rejected"
+  | "cancelled"
+  | "item_confirmed"
+  | "item_unconfirmed"
+  | "completed";
 
 export type AuditEntity =
   | "expense"
@@ -53,7 +59,12 @@ export type AuditEntity =
   | "shareLink"
   | "timeEntry"
   | "tender"
-  | "workItem";
+  | "workItem"
+  | "assignment"
+  | "absence"
+  | "checklist"
+  | "checklistTemplate"
+  | "reminderRule";
 
 type AuditSource = "ui" | "api" | "system";
 

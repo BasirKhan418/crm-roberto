@@ -20,10 +20,12 @@ import { hashFeedToken } from "@/db/repository/calendar";
 import { ensureSequenceAtLeast } from "@/db/repository/counter";
 import { ensureDefaultExpenseCategories } from "@/db/repository/expenseCategory";
 import { deadlineDay } from "@/lib/calendar/feed-rules";
+import { addDays, businessToday, zonedDay, zonedTime } from "@/lib/calendar/view";
 import { getStorageDriver } from "@/lib/storage/driver";
 import { dayStartOffset } from "@/lib/tasks/dates";
 import {
   makeAdmin,
+  makeAssignment,
   makeCalendarEvent,
   makeCatalogueItem,
   makeClient,
@@ -152,6 +154,12 @@ export type SeedCompany = {
    * team technician. workItems: the 6 work items in order (subtotal skipped). Empty for Gamma.
    */
   quoteProject: { quote: string; project: string; workItems: string[] };
+  /**
+   * M05/B1: assignments. technicianToday: technician on the in-progress project from today to today + 4 (Luxembourg
+   * days, seed time), role worker, startTime = seed time + 2 h ("HH:mm", capped at 23:55), departure 45 min earlier,
+   * instructions set. Empty for Gamma.
+   */
+  planning: { technicianToday: string };
 };
 export type SeedIds = {
   password: string;
@@ -274,6 +282,7 @@ async function seedCompany(def: (typeof COMPANY_DEFS)[number]): Promise<SeedComp
     timeEntries: { technician: "", manager: "", noRate: "" },
     tenders: { review: "" },
     quoteProject: { quote: "", project: "", workItems: [] },
+    planning: { technicianToday: "" },
   };
 
   // M03/B3: deterministic ICS token (43 base64url characters) for the administrator; only its hash is stored.
@@ -823,6 +832,31 @@ async function seedCompany(def: (typeof COMPANY_DEFS)[number]): Promise<SeedComp
     idFor: (index) => seedObjectId(`work-item:${def.key}:${index}`),
   });
   result.quoteProject = { quote: String(structuredQuote._id), project: String(quoteProject._id), workItems: workItems.map((item) => String(item._id)) };
+
+  // M05/B1: the technician is planned on the in-progress project from today, starting 2 h after the seed time.
+  const seedNow = new Date();
+  const today = businessToday(seedNow);
+  const startInstant = new Date(seedNow.getTime() + 2 * 60 * 60 * 1000);
+  const startTime = zonedDay(startInstant) === today ? zonedTime(startInstant) : "23:55";
+  const [startHour, startMinute] = startTime.split(":").map(Number);
+  const departureMinutes = Math.max(0, startHour * 60 + startMinute - 45);
+  const departureTime = `${String(Math.floor(departureMinutes / 60)).padStart(2, "0")}:${String(departureMinutes % 60).padStart(2, "0")}`;
+  if (users.technician) {
+    const assignment = await makeAssignment({
+      _id: seedObjectId(`assignment:${def.key}:technician_today`),
+      companyId,
+      projectId: inProgress._id,
+      userId: users.technician.id,
+      createdBy: users.manager?.id ?? ownerId,
+      startDate: today,
+      endDate: addDays(today, 4),
+      role: "worker",
+      startTime,
+      departureTime,
+      instructions: "Collect the site keys from the supervisor. Access through the rear gate.",
+    });
+    result.planning.technicianToday = String(assignment._id);
+  }
 
   return result;
 }

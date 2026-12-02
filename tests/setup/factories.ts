@@ -10,6 +10,7 @@ import { faker } from "@faker-js/faker";
 import argon2 from "argon2";
 import mongoose from "mongoose";
 
+import AbsenceRequest from "@/db/models/AbsenceRequest";
 import ActivityLog from "@/db/models/Activity";
 import Admin from "@/db/models/Admin";
 import CalendarEvent from "@/db/models/CalendarEvent";
@@ -29,6 +30,7 @@ import Note from "@/db/models/Note";
 import Notification from "@/db/models/Notification";
 import Payment from "@/db/models/Payment";
 import Project from "@/db/models/Project";
+import ProjectAssignment from "@/db/models/ProjectAssignment";
 import Quote from "@/db/models/Quote";
 import ShareLink from "@/db/models/ShareLink";
 import Supplier from "@/db/models/Supplier";
@@ -1108,4 +1110,76 @@ export async function makeWorkItemsFromQuote(params: {
   await WorkItem.init();
   await WorkItem.bulkWrite(docs.map((doc) => ({ replaceOne: { filter: { _id: doc._id }, replacement: { ...doc, createdAt: new Date(), updatedAt: new Date() }, upsert: true } })));
   return docs;
+}
+
+// ── M05 ──────────────────────────────────────────────────────────────────────
+
+/** "YYYY-MM-DD" (Luxembourg day) → stored day Date (00:00 UTC), M05-D3. */
+function dayAt(day: string): Date {
+  return new Date(`${day}T00:00:00.000Z`);
+}
+
+export async function makeAssignment(params: {
+  companyId: ObjectIdLike;
+  projectId: ObjectIdLike;
+  userId: ObjectIdLike;
+  createdBy: ObjectIdLike;
+  startDate: string;
+  endDate: string;
+  role?: "supervisor" | "worker";
+  startTime?: string | null;
+  departureTime?: string | null;
+  instructions?: string;
+  deletedAt?: Date | null;
+  _id?: ObjectIdLike;
+}) {
+  return persist(ProjectAssignment, {
+    _id: params._id ? toObjectId(params._id) : new mongoose.Types.ObjectId(),
+    companyId: toObjectId(params.companyId),
+    projectId: toObjectId(params.projectId),
+    userId: toObjectId(params.userId),
+    role: params.role ?? "worker",
+    startDate: dayAt(params.startDate),
+    endDate: dayAt(params.endDate),
+    startTime: params.startTime ?? null,
+    departureTime: params.departureTime ?? null,
+    instructions: params.instructions ?? "",
+    createdBy: toObjectId(params.createdBy),
+    updatedBy: toObjectId(params.createdBy),
+    deletedAt: params.deletedAt ?? null,
+  });
+}
+
+export async function makeAbsence(params: {
+  companyId: ObjectIdLike;
+  userId: ObjectIdLike;
+  createdBy?: ObjectIdLike;
+  type?: "holiday" | "sickness" | "training" | "unpaid" | "other";
+  status?: "pending" | "approved" | "rejected" | "cancelled";
+  startDate: string;
+  endDate: string;
+  halfDayStart?: boolean;
+  halfDayEnd?: boolean;
+  reason?: string;
+  attachment?: { storageKey: string; fileName: string; mimeType: string; sizeBytes?: number | null } | null;
+  reviewedBy?: ObjectIdLike | null;
+  _id?: ObjectIdLike;
+}) {
+  return persist(AbsenceRequest, {
+    _id: params._id ? toObjectId(params._id) : new mongoose.Types.ObjectId(),
+    companyId: toObjectId(params.companyId),
+    userId: toObjectId(params.userId),
+    type: params.type ?? "holiday",
+    startDate: dayAt(params.startDate),
+    endDate: dayAt(params.endDate),
+    halfDayStart: params.halfDayStart ?? false,
+    halfDayEnd: params.halfDayEnd ?? false,
+    reason: params.reason ?? "",
+    attachment: params.attachment ? { sizeBytes: null, ...params.attachment } : null,
+    status: params.status ?? "pending",
+    reviewedBy: params.reviewedBy ? toObjectId(params.reviewedBy) : null,
+    reviewedAt: params.reviewedBy ? new Date() : null,
+    reviewNote: "",
+    createdBy: toObjectId(params.createdBy ?? params.userId),
+  });
 }

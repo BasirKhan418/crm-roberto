@@ -1,6 +1,7 @@
 import { m02Messages } from './m02-messages';
 import { m03Messages } from './m03-messages';
 import { m04Messages } from './m04-messages';
+import { m05Messages } from './m05-messages';
 
 export type TranslationLocale = 'en' | 'fr';
 
@@ -246,6 +247,13 @@ const messages = {
         task_due_soon: 'Task due soon',
         task_overdue: 'Task overdue',
         calendar_reminder: 'Calendar reminder',
+        // M05: planning, absences and checklists bell entries.
+        assignment_created: 'New site assignment',
+        assignment_reminder: 'Site start reminder',
+        absence_requested: 'Absence request to review',
+        absence_reviewed: 'Your absence request was reviewed',
+        checklist_reminder: 'Checklist not completed',
+        checklist_completed: 'Checklist completed',
         client_created: 'Client added',
         client_updated: 'Client updated',
         client_deleted: 'Client removed',
@@ -789,6 +797,7 @@ const messages = {
     ...m02Messages.en,
     ...m03Messages.en,
     ...m04Messages.en,
+    ...m05Messages.en,
   },
   fr: {
     common: {
@@ -1029,6 +1038,13 @@ const messages = {
         task_due_soon: 'Tâche bientôt à échéance',
         task_overdue: 'Tâche en retard',
         calendar_reminder: 'Rappel d’agenda',
+        // M05 : entrées planning, absences et check-lists de la cloche.
+        assignment_created: 'Nouvelle affectation chantier',
+        assignment_reminder: 'Rappel de début de chantier',
+        absence_requested: 'Demande d’absence à traiter',
+        absence_reviewed: 'Votre demande d’absence a été traitée',
+        checklist_reminder: 'Check-list non terminée',
+        checklist_completed: 'Check-list terminée',
         client_created: 'Client ajouté',
         client_updated: 'Client mis à jour',
         client_deleted: 'Client supprimé',
@@ -1572,6 +1588,7 @@ const messages = {
     ...m02Messages.fr,
     ...m03Messages.fr,
     ...m04Messages.fr,
+    ...m05Messages.fr,
   },
 } as const;
 

@@ -276,6 +276,10 @@ export const ROUTE_CLASSIFICATION: Record<string, RouteClass> = {
   // M04/B6: accepted quote → project, work items
   "/api/quotes/[id]/create-project": "company",
   "/api/projects/[id]/work-items": "company",
+  // M05/B1: planning + dated assignments (feature construction)
+  "/api/planning": "company",
+  "/api/projects/[id]/assignments": "company",
+  "/api/projects/[id]/assignments/[assignmentId]": "company",
   "/api/work-items/[id]": "company",
   // M03/B7: sidebar entries, dashboard widgets, client projects
   "/api/sidebar": "company-self",

@@ -29,6 +29,8 @@ import TimeEntry from "@/db/models/TimeEntry";
 import User from "@/db/models/User";
 import WorkflowDefinition from "@/db/models/WorkflowDefinition";
 import WorkItem from "@/db/models/WorkItem";
+import ProjectAssignment from "@/db/models/ProjectAssignment";
+import { businessToday } from "@/lib/calendar/view";
 import { hashFeedToken } from "@/db/repository/calendar";
 import { dayBounds } from "@/lib/tasks/dates";
 import { assertSafeSeedUri, runSeed, type SeedIds } from "@/scripts/seed-test";
@@ -392,5 +394,31 @@ describe("scripts/seed-test.ts", () => {
       expect(String(items[1].sourceQuoteLineId)).toBe(String(quote!.lineItems[1]._id));
     }
     expect(first.companies.gamma.quoteProject).toEqual({ quote: "", project: "", workItems: [] });
+  });
+  it("seeds the technician's assignment on the in-progress project from today (M05/B1)", async () => {
+    const today = businessToday();
+    for (const company of [first.companies.alpha, first.companies.beta]) {
+      const row = await ProjectAssignment.findOne({ _id: company.planning.technicianToday, companyId: company.id }).lean<{
+        projectId: unknown;
+        userId: unknown;
+        role: string;
+        startDate: Date;
+        endDate: Date;
+        startTime: string;
+        departureTime: string;
+        instructions: string;
+        deletedAt: Date | null;
+      }>();
+      expect(row).toBeTruthy();
+      expect(String(row!.projectId)).toBe(company.projects.inProgress);
+      expect(String(row!.userId)).toBe(company.users.technician!.id);
+      expect(row!.role).toBe("worker");
+      expect(row!.startDate.toISOString().slice(0, 10)).toBe(today);
+      expect(row!.startTime).toMatch(/^([01]\d|2[0-3]):[0-5]\d$/);
+      expect(row!.departureTime <= row!.startTime).toBe(true);
+      expect(row!.instructions.length).toBeGreaterThan(0);
+      expect(row!.deletedAt).toBeNull();
+    }
+    expect(first.companies.gamma.planning).toEqual({ technicianToday: "" });
   });
 });

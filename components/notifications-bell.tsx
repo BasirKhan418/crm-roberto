@@ -119,6 +119,18 @@ function buildActivityPath(item: ActivityItem): string | null {
     return item.entityId ? `/tasks?task=${encodeURIComponent(item.entityId)}` : '/tasks';
   }
 
+  // M05: assignments and checklists open the field home, absences the absences page.
+  if (item.entityType === 'assignment') {
+    return '/field';
+  }
+  if (item.entityType === 'checklist') {
+    const projectId = item.metadata?.projectId;
+    return typeof projectId === 'string' && projectId ? `/projects/${projectId}` : '/field';
+  }
+  if (item.entityType === 'absence') {
+    return '/team/absences';
+  }
+
   const basePathByEntity: Record<string, string> = {
     quote: 'quotes',
     invoice: 'invoices',

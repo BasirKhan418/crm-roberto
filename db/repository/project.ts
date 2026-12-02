@@ -21,6 +21,7 @@ import { getCompanySettings } from "@/db/repository/company-settings";
 import { nextSequence } from "@/db/repository/counter";
 import { applyInitialWorkflowStep } from "@/db/repository/workflow";
 import { emitActivityChanged } from "@/lib/activity-events";
+import { invalidatePlanningCache } from "@/lib/planning/cache";
 import type { CustomFieldValues } from "@/lib/custom-fields/constants";
 import { escapeRegex } from "@/lib/custom-fields/values";
 import { createI18nKey, translate } from "@/lib/i18n/messages";
@@ -348,6 +349,7 @@ export async function announceCreatedProject(params: {
   const members = [...(project.supervisorId ? [String(project.supervisorId)] : []), ...(project.teamUserIds ?? []).map(String)];
   await notifyAssigned({ companyId, project: project as ProjectRow, userIds: members, actorId: params.userId });
   emitActivityChanged({ userId: params.userId, type: "created" });
+  await invalidatePlanningCache(companyId); // M05/B1: planning shows project status, dates and progress.
 }
 
 export async function listProjects(params: {
@@ -482,6 +484,7 @@ export async function updateProject(params: {
   const added = [updated.supervisorId, ...(updated.teamUserIds ?? [])].filter(Boolean).map(String).filter((id) => !before.has(id));
   await notifyAssigned({ companyId, project: updated, userIds: added, actorId: params.access.userId });
   emitActivityChanged({ userId: params.access.userId, type: "updated" });
+  await invalidatePlanningCache(companyId); // M05/B1: planning shows project status, dates and progress.
 
   const [view] = await enrich(companyId, params.scope, [updated]);
   return { success: true, data: view };
@@ -545,6 +548,7 @@ export async function setProjectStatus(params: {
     ipAddress: params.ipAddress,
   });
   emitActivityChanged({ userId: params.access.userId, type: "updated" });
+  await invalidatePlanningCache(companyId); // M05/B1: planning shows project status, dates and progress.
   const [view] = await enrich(companyId, params.scope, [updated]);
   return { success: true, data: view };
 }
@@ -574,6 +578,7 @@ export async function softDeleteProject(params: {
     ipAddress: params.ipAddress,
   });
   emitActivityChanged({ userId: params.access.userId, type: "deleted" });
+  await invalidatePlanningCache(companyId); // M05/B1: planning shows project status, dates and progress.
   return { success: true, data: { _id: String(existing._id) } };
 }
 

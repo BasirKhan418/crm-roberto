@@ -13,6 +13,7 @@ import Quote from "@/db/models/Quote";
 import TenderDocument from "@/db/models/TenderDocument";
 import User from "@/db/models/User";
 import WorkItem from "@/db/models/WorkItem";
+import { createAssignmentsForProjectTeam } from "@/db/repository/assignment";
 import { recordAuditLog } from "@/db/repository/audit";
 import { createLinkedDocument } from "@/db/repository/document";
 import {
@@ -24,6 +25,7 @@ import {
   type ProjectView,
 } from "@/db/repository/project";
 import { emitActivityChanged } from "@/lib/activity-events";
+import { invalidatePlanningCache } from "@/lib/planning/cache";
 import type { CustomFieldValues } from "@/lib/custom-fields/constants";
 import { createI18nKey } from "@/lib/i18n/messages";
 import type { ProjectStatusValue } from "@/lib/projects/status";
@@ -213,7 +215,7 @@ export async function createProjectFromQuote(params: {
   const siteAddress = params.input.siteAddress ?? (await clientSiteAddress(params.scope, quote.clientId));
   const status: ProjectStatusValue = params.input.status ?? "planned";
 
-  type Created = { kind: "created" | "adopted"; project: { _id: ObjectIdT; number: string; name: string; clientId: ObjectIdT; supervisorId?: ObjectIdT | null; teamUserIds?: ObjectIdT[] }; workItemCount: number; documentId: string | null; documentCreated: boolean };
+  type Created = { kind: "created" | "adopted"; project: { _id: ObjectIdT; number: string; name: string; clientId: ObjectIdT; supervisorId?: ObjectIdT | null; teamUserIds?: ObjectIdT[]; startDate?: Date | null; endDate?: Date | null }; workItemCount: number; documentId: string | null; documentCreated: boolean };
   type Outcome = Created | { kind: "existing"; projectId: ObjectIdT } | { kind: "failure"; failure: Failure };
 
   const run = () =>
@@ -313,6 +315,8 @@ export async function createProjectFromQuote(params: {
   const extraAudit = { sourceQuoteId: String(quote._id), quoteNumber: quote.quoteNumber, workItemCount: outcome.workItemCount };
   if (outcome.kind === "created") {
     await announceCreatedProject({ companyId, project: outcome.project, userId: params.userId, ipAddress: params.ipAddress, extraAudit });
+    // M05 §4.1: one dated assignment per default-team member over the project's date range.
+    await createAssignmentsForProjectTeam({ companyId, project: outcome.project, actorId: params.userId, ipAddress: params.ipAddress });
   } else {
     await recordAuditLog({
       entityType: "project",
@@ -324,6 +328,7 @@ export async function createProjectFromQuote(params: {
       ipAddress: params.ipAddress,
     });
     emitActivityChanged({ userId: params.userId, type: "updated" });
+    await invalidatePlanningCache(companyId); // M05/B1: planning shows project status, dates and progress.
   }
   if (outcome.documentCreated && outcome.documentId && tender) {
     await recordAuditLog({
@@ -403,5 +408,6 @@ export async function updateWorkItem(params: {
     ipAddress: params.ipAddress,
   });
   emitActivityChanged({ userId: params.userId, type: "updated" });
+  await invalidatePlanningCache(companyId); // M05/B1: planning shows project status, dates and progress.
   return { success: true, data: updated };
 }
