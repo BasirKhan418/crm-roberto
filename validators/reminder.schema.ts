@@ -49,11 +49,27 @@ export const putReminderRulesSchema = z
   .refine((value) => uniqueEvents(value.rules), { message: i18nKey("siteReminders.validation.duplicateEvent"), path: ["rules"] });
 export type PutReminderRulesInput = z.infer<typeof putReminderRulesSchema>;
 
+const inheritRuleSchema = z.object({ event: z.enum(SITE_REMINDER_EVENTS, { message: i18nKey("siteReminders.validation.invalidEvent") }), inherit: z.literal(true) }).strip();
+type InheritRuleInput = z.infer<typeof inheritRuleSchema>;
+
+/**
+ * One project rule: `{event, inherit: true}` when the body has an `inherit` key, else a full rule. The branch is picked
+ * up front so a 400 names the offending field (e.g. rules.0.channels.0) with its i18n message; a plain z.union only
+ * reported "rules.0" / "Invalid input" when both branches failed (M05/T3).
+ */
+const projectRuleSchema = z.unknown().transform((value, ctx): InheritRuleInput | ReminderRuleInput => {
+  const inherit = typeof value === "object" && value !== null && "inherit" in value;
+  const parsed = inherit ? inheritRuleSchema.safeParse(value) : reminderRuleSchema.safeParse(value);
+  if (parsed.success) return parsed.data;
+  for (const issue of parsed.error.issues) ctx.addIssue({ code: "custom", path: issue.path, message: issue.message });
+  return z.NEVER;
+});
+
 /** Project override: a rule, or `{event, inherit: true}` to fall back to the company default. */
 export const putProjectReminderRulesSchema = z
   .object({
     rules: z
-      .array(z.union([z.object({ event: z.enum(SITE_REMINDER_EVENTS), inherit: z.literal(true) }).strip(), reminderRuleSchema]))
+      .array(projectRuleSchema)
       .min(1, i18nKey("siteReminders.validation.rulesRequired"))
       .max(SITE_REMINDER_EVENTS.length),
   })
