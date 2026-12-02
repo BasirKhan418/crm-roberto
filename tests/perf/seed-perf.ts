@@ -49,6 +49,15 @@ import WorkItem from "@/db/models/WorkItem";
 import AbsenceRequest from "@/db/models/AbsenceRequest";
 import ProjectAssignment from "@/db/models/ProjectAssignment";
 import ScheduledNotification from "@/db/models/ScheduledNotification";
+import Material from "@/db/models/Material";
+import MaterialRequirement from "@/db/models/MaterialRequirement";
+import ProjectMedia from "@/db/models/ProjectMedia";
+import ProjectMessage from "@/db/models/ProjectMessage";
+import ProjectThread from "@/db/models/ProjectThread";
+import PurchaseOrder from "@/db/models/PurchaseOrder";
+import StockMovement from "@/db/models/StockMovement";
+import Supplier from "@/db/models/Supplier";
+import { buildProjectMediaKeys } from "@/lib/media/keys";
 import { hashFeedToken } from "@/db/repository/calendar";
 import { ensureSequenceAtLeast } from "@/db/repository/counter";
 import { computeQuoteLine, computeQuoteTotalsFromComputedLines } from "@/lib/quote-calculations";
@@ -361,6 +370,7 @@ export async function runPerfSeed(options: { reset?: boolean } = {}) {
   await seedPerfBusinessCenter(companyId, adminId, clientIds);
   await seedPerfConstruction(companyId, adminId, clientIds);
   await seedPerfPlanning(companyId, adminId);
+  await seedPerfM06(companyId, adminId);
 }
 
 /** M03/T7: Business Center volume (see the header). Dates are relative to the seed time. */
@@ -803,3 +813,169 @@ if (invokedDirectly) {
       process.exit(1);
     });
 }
+
+/**
+ * M06/T7 (append only): on the Perf company, 500 materials with 50,000 stock movements (per material 90 receipts +
+ * 10 consumptions on project:perf:0; caches = replay: on hand 80), 200 requirements on project:perf:0, 300 purchase
+ * orders, 2,000 media on project:perf:0 (the 120 newest have tiny stored JPEG thumbnails/display copies for the Photos
+ * tab LCP check) and one internal thread "thread:perf:main" with 5,000 messages.
+ */
+export const PERF_M06 = { materials: 500, movementsPerMaterial: 100, requirements: 200, purchaseOrders: 300, media: 2_000, mediaWithFiles: 120, messages: 5_000 } as const;
+
+async function seedPerfM06(companyId: mongoose.Types.ObjectId, adminId: mongoose.Types.ObjectId) {
+  const projectId = seedObjectId("project:perf:0");
+  const threadId = seedObjectId("thread:perf:main");
+  await Promise.all([
+    Material.deleteMany({ companyId }),
+    StockMovement.deleteMany({ companyId }),
+    MaterialRequirement.deleteMany({ companyId }),
+    PurchaseOrder.deleteMany({ companyId }),
+    ProjectMedia.deleteMany({ companyId }),
+    ProjectThread.deleteMany({ companyId }),
+    ProjectMessage.deleteMany({ companyId }),
+  ]);
+  const now = Date.now();
+  const materialId = (i: number) => seedObjectId(`material:perf:${i}`);
+  await insertInBatches(
+    Material,
+    PERF_M06.materials,
+    (i) => ({
+      _id: materialId(i),
+      companyId,
+      sku: `PERF-${String(i).padStart(4, "0")}`,
+      name: `Perf material ${String(i).padStart(4, "0")}`,
+      unit: ["pcs", "m²", "kg", "L", "ml"][i % 5],
+      category: `Category ${i % 12}`,
+      purchasePriceExclTax: 1 + (i % 90),
+      vatRate: 17,
+      reorderLevel: i % 3 === 0 ? 100 : 0,
+      stockOnHand: 80,
+      stockReserved: 0,
+      isActive: true,
+      createdBy: adminId,
+      deletedAt: null,
+    }),
+    "m06 materials"
+  );
+  await insertInBatches(
+    StockMovement,
+    PERF_M06.materials * PERF_M06.movementsPerMaterial,
+    (k) => {
+      const i = Math.floor(k / PERF_M06.movementsPerMaterial);
+      const n = k % PERF_M06.movementsPerMaterial;
+      const consumption = n >= 90;
+      return {
+        companyId,
+        materialId: materialId(i),
+        type: consumption ? "consumption" : "receipt",
+        quantity: 1,
+        projectId: consumption ? projectId : null,
+        unitCostExclTax: 0,
+        performedBy: adminId,
+        occurredAt: new Date(now - (PERF_M06.movementsPerMaterial - n) * 60 * 60 * 1000 - i * 1000),
+        idempotencyKey: `perf:${i}:${n}`,
+      };
+    },
+    "m06 stock movements"
+  );
+  await insertInBatches(
+    MaterialRequirement,
+    PERF_M06.requirements,
+    (i) => ({ companyId, projectId, materialId: materialId(i), requiredQty: 10 + (i % 5), status: "open", createdBy: adminId, deletedAt: null }),
+    "m06 requirements"
+  );
+  for (let i = 0; i < 5; i += 1) {
+    await Supplier.updateOne(
+      { _id: seedObjectId(`supplier:perf:${i}`) },
+      { $set: { user: adminId, companyId, fullName: `Perf Supplier ${i + 1}`, companyName: `Perf Supplier ${i + 1} SARL`, email: `orders-${i + 1}@perf-supplier.test`, category: "other" } },
+      { upsert: true }
+    );
+  }
+  const statuses = ["draft", "pending_approval", "approved", "sent", "partially_received", "received", "cancelled"];
+  await insertInBatches(
+    PurchaseOrder,
+    PERF_M06.purchaseOrders,
+    (i) => ({
+      companyId,
+      number: `BC-PERF-${String(i + 1).padStart(4, "0")}`,
+      supplierId: seedObjectId(`supplier:perf:${i % 5}`),
+      projectId: i % 2 === 0 ? projectId : null,
+      status: statuses[i % statuses.length],
+      lines: [{ materialId: materialId(i % PERF_M06.materials), description: "Perf line", unit: "pcs", quantity: 5, receivedQty: 0, unitPriceExclTax: 10, vatRate: 17, totalExclTax: 50, vatAmount: 8.5, totalInclTax: 58.5 }],
+      totalExclTax: 50,
+      totalVat: 8.5,
+      totalInclTax: 58.5,
+      expectedDeliveryDate: new Date(now + ((i % 30) - 10) * DAY_MS),
+      requestedBy: adminId,
+      createdBy: adminId,
+      deletedAt: null,
+      createdAt: new Date(now - i * 60 * 1000),
+      updatedAt: new Date(now - i * 60 * 1000),
+    }),
+    "m06 purchase orders"
+  );
+  // Media: newest first by capturedAt; the 120 newest get stored files (local driver) for the Photos tab.
+  const jpeg = Buffer.from(
+    "/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAgGBgcGBQgHBwcJCQgKDBQNDAsLDBkSEw8UHRofHh0aHBwgJC4nICIsIxwcKDcpLDAxNDQ0Hyc5PTgyPC4zNDL/wAALCAABAAEBAREA/8QAFAABAAAAAAAAAAAAAAAAAAAACf/EABQQAQAAAAAAAAAAAAAAAAAAAAD/2gAIAQEAAD8AKp//2Q==",
+    "base64"
+  );
+  const mediaKeys = (i: number) => {
+    const hex = createHash("sha1").update(`media:perf:${i}`).digest("hex");
+    return buildProjectMediaKeys({ companyId, projectId, extension: "jpg", id: `${hex.slice(0, 8)}-${hex.slice(8, 12)}-4${hex.slice(13, 16)}-8${hex.slice(17, 20)}-${hex.slice(20, 32)}` });
+  };
+  if (process.env.STORAGE_DRIVER === "local") {
+    for (let i = 0; i < PERF_M06.mediaWithFiles; i += 1) {
+      const keys = mediaKeys(i);
+      await getStorageDriver().putObject({ key: keys.display, body: jpeg, contentType: "image/jpeg" });
+      await getStorageDriver().putObject({ key: keys.thumb, body: jpeg, contentType: "image/jpeg" });
+    }
+  }
+  const phases = ["before", "during", "after"];
+  const categories = ["progress", "defect", "delivery", "other"];
+  await insertInBatches(
+    ProjectMedia,
+    PERF_M06.media,
+    (i) => {
+      const keys = mediaKeys(i);
+      return {
+        _id: seedObjectId(`media:perf:${i}`),
+        companyId,
+        projectId,
+        kind: "photo",
+        phase: phases[i % 3],
+        category: categories[i % 4],
+        title: `Perf photo ${i + 1}`,
+        original: { storageKey: keys.original, originalName: `perf-${i}.jpg`, mimeType: "image/jpeg", sizeBytes: jpeg.length, checksum: "0".repeat(64), width: 400, height: 300 },
+        thumbnail: { storageKey: keys.thumb, width: 400, height: 300 },
+        display: { storageKey: keys.display },
+        processingStatus: "ready",
+        capturedAt: new Date(now - i * 30 * 60 * 1000),
+        uploadedBy: adminId,
+        sharedExternally: false,
+        deletedAt: null,
+      };
+    },
+    "m06 media"
+  );
+  await ProjectThread.create({ _id: threadId, companyId, projectId, title: "Perf site team", visibility: "internal", memberUserIds: [], externalParticipantIds: [], lastMessageAt: new Date(now), createdBy: adminId });
+  await insertInBatches(
+    ProjectMessage,
+    PERF_M06.messages,
+    (i) => ({
+      companyId,
+      projectId,
+      threadId,
+      author: { type: "user", userId: adminId, displayName: "Perf Admin" },
+      kind: "text",
+      body: `Perf message ${i + 1}`,
+      attachments: [],
+      mediaIds: [],
+      readBy: [],
+      deletedAt: null,
+      createdAt: new Date(now - i * 60 * 1000),
+      updatedAt: new Date(now - i * 60 * 1000),
+    }),
+    "m06 messages"
+  );
+}
+

@@ -2,15 +2,78 @@
   "connections": 20,
   "durationSeconds": 15,
   "routes": [
-    { "name": "clients list", "method": "GET", "path": "/api/clients?page=1&limit=20", "class": "list", "p95": 300, "p99": 600 },
-    { "name": "quotes list", "method": "GET", "path": "/api/quotes?page=1&limit=20", "class": "list", "p95": 300, "p99": 600 },
-    { "name": "invoices list", "method": "GET", "path": "/api/invoices?page=1&limit=20", "class": "list", "p95": 300, "p99": 600 },
-    { "name": "expenses list", "method": "GET", "path": "/api/expenses?page=1&limit=20", "class": "list", "p95": 300, "p99": 600 },
-    { "name": "tickets list", "method": "GET", "path": "/api/tickets?page=1&limit=20", "class": "list", "p95": 300, "p99": 600 },
-    { "name": "dashboard stats", "method": "GET", "path": "/api/dashboard/stats", "class": "list", "p95": 300, "p99": 600 },
-    { "name": "dashboard financial", "method": "GET", "path": "/api/dashboard/financial", "class": "list", "p95": 300, "p99": 600 },
-    { "name": "custom field definitions", "method": "GET", "path": "/api/custom-fields?entity=client", "class": "simple", "p95": 150, "p99": 300 },
-    { "name": "clients list filtered by custom field", "method": "GET", "path": "/api/clients?cf.segment=pro&page=1&limit=20", "class": "list", "p95": 300, "p99": 600 },
+    {
+      "name": "clients list",
+      "method": "GET",
+      "path": "/api/clients?page=1&limit=20",
+      "class": "list",
+      "p95": 300,
+      "p99": 600
+    },
+    {
+      "name": "quotes list",
+      "method": "GET",
+      "path": "/api/quotes?page=1&limit=20",
+      "class": "list",
+      "p95": 300,
+      "p99": 600
+    },
+    {
+      "name": "invoices list",
+      "method": "GET",
+      "path": "/api/invoices?page=1&limit=20",
+      "class": "list",
+      "p95": 300,
+      "p99": 600
+    },
+    {
+      "name": "expenses list",
+      "method": "GET",
+      "path": "/api/expenses?page=1&limit=20",
+      "class": "list",
+      "p95": 300,
+      "p99": 600
+    },
+    {
+      "name": "tickets list",
+      "method": "GET",
+      "path": "/api/tickets?page=1&limit=20",
+      "class": "list",
+      "p95": 300,
+      "p99": 600
+    },
+    {
+      "name": "dashboard stats",
+      "method": "GET",
+      "path": "/api/dashboard/stats",
+      "class": "list",
+      "p95": 300,
+      "p99": 600
+    },
+    {
+      "name": "dashboard financial",
+      "method": "GET",
+      "path": "/api/dashboard/financial",
+      "class": "list",
+      "p95": 300,
+      "p99": 600
+    },
+    {
+      "name": "custom field definitions",
+      "method": "GET",
+      "path": "/api/custom-fields?entity=client",
+      "class": "simple",
+      "p95": 150,
+      "p99": 300
+    },
+    {
+      "name": "clients list filtered by custom field",
+      "method": "GET",
+      "path": "/api/clients?cf.segment=pro&page=1&limit=20",
+      "class": "list",
+      "p95": 300,
+      "p99": 600
+    },
     {
       "name": "workflow transition",
       "method": "POST",
@@ -21,19 +84,84 @@
       "cycle": {
         "records": "workflowQuotes",
         "bodies": [
-          { "entity": "quote", "recordId": "{{recordId}}", "to": "approved", "comment": "Approved (perf)" },
-          { "entity": "quote", "recordId": "{{recordId}}", "to": "to_approve" }
+          {
+            "entity": "quote",
+            "recordId": "{{recordId}}",
+            "to": "approved",
+            "comment": "Approved (perf)"
+          },
+          {
+            "entity": "quote",
+            "recordId": "{{recordId}}",
+            "to": "to_approve"
+          }
         ]
       }
     },
-    { "name": "numbering settings", "method": "GET", "path": "/api/settings/numbering", "class": "simple", "p95": 150, "p99": 300 },
-    { "name": "projects list", "method": "GET", "path": "/api/projects?page=1&limit=20", "class": "list", "p95": 300, "p99": 600 },
-    { "name": "project summary", "method": "GET", "path": "/api/projects/{{id:project:perf:0}}/summary", "class": "list", "p95": 300, "p99": 600 },
-    { "name": "my tasks", "method": "GET", "path": "/api/tasks?assigneeId=me&page=1&limit=20", "class": "list", "p95": 300, "p99": 600 },
-    { "name": "task supervision", "method": "GET", "path": "/api/tasks/supervision", "class": "planning", "p95": 600, "p99": 1000 },
-    { "name": "calendar month", "method": "GET", "path": "/api/calendar?from={{monthFrom}}&to={{monthTo}}", "class": "planning", "p95": 600, "p99": 1000 },
-    { "name": "profitability by client", "method": "GET", "path": "/api/profitability?groupBy=client", "class": "dashboard", "p95": 800, "p99": 1500 },
-    { "name": "calendar ICS feed", "method": "GET", "path": "/api/calendar/ics/{{icsToken}}", "class": "planning", "p95": 600, "p99": 1000 },
+    {
+      "name": "numbering settings",
+      "method": "GET",
+      "path": "/api/settings/numbering",
+      "class": "simple",
+      "p95": 150,
+      "p99": 300
+    },
+    {
+      "name": "projects list",
+      "method": "GET",
+      "path": "/api/projects?page=1&limit=20",
+      "class": "list",
+      "p95": 300,
+      "p99": 600
+    },
+    {
+      "name": "project summary",
+      "method": "GET",
+      "path": "/api/projects/{{id:project:perf:0}}/summary",
+      "class": "list",
+      "p95": 300,
+      "p99": 600
+    },
+    {
+      "name": "my tasks",
+      "method": "GET",
+      "path": "/api/tasks?assigneeId=me&page=1&limit=20",
+      "class": "list",
+      "p95": 300,
+      "p99": 600
+    },
+    {
+      "name": "task supervision",
+      "method": "GET",
+      "path": "/api/tasks/supervision",
+      "class": "planning",
+      "p95": 600,
+      "p99": 1000
+    },
+    {
+      "name": "calendar month",
+      "method": "GET",
+      "path": "/api/calendar?from={{monthFrom}}&to={{monthTo}}",
+      "class": "planning",
+      "p95": 600,
+      "p99": 1000
+    },
+    {
+      "name": "profitability by client",
+      "method": "GET",
+      "path": "/api/profitability?groupBy=client",
+      "class": "dashboard",
+      "p95": 800,
+      "p99": 1500
+    },
+    {
+      "name": "calendar ICS feed",
+      "method": "GET",
+      "path": "/api/calendar/ics/{{icsToken}}",
+      "class": "planning",
+      "p95": 600,
+      "p99": 1000
+    },
     {
       "name": "task status change",
       "method": "POST",
@@ -44,12 +172,23 @@
       "cycle": {
         "records": "cycleTasks",
         "bodies": [
-          { "to": "in_progress" },
-          { "to": "todo" }
+          {
+            "to": "in_progress"
+          },
+          {
+            "to": "todo"
+          }
         ]
       }
     },
-    { "name": "tenders list", "method": "GET", "path": "/api/tenders?page=1&limit=20", "class": "list", "p95": 300, "p99": 600 },
+    {
+      "name": "tenders list",
+      "method": "GET",
+      "path": "/api/tenders?page=1&limit=20",
+      "class": "list",
+      "p95": 300,
+      "p99": 600
+    },
     {
       "name": "tender detail (2,000 rows)",
       "method": "GET",
@@ -59,7 +198,14 @@
       "p99": 600,
       "maxGzipBytes": 2000000
     },
-    { "name": "project work items (500)", "method": "GET", "path": "/api/projects/{{id:project:perf:workitems}}/work-items", "class": "list", "p95": 300, "p99": 600 },
+    {
+      "name": "project work items (500)",
+      "method": "GET",
+      "path": "/api/projects/{{id:project:perf:workitems}}/work-items",
+      "class": "list",
+      "p95": 300,
+      "p99": 600
+    },
     {
       "name": "tender extraction enqueue",
       "method": "POST",
@@ -67,12 +213,47 @@
       "class": "create/update",
       "p95": 300,
       "p99": 600,
-      "uploads": { "count": 3000, "fileName": "perf-upload.csv", "mimeType": "text/csv" }
+      "uploads": {
+        "count": 3000,
+        "fileName": "perf-upload.csv",
+        "mimeType": "text/csv"
+      }
     },
-    { "name": "planning month, cold (300 projects, 60 people)", "method": "GET", "path": "/api/planning?from={{monthFrom}}&to={{monthTo}}&granularity=month", "class": "planning", "p95": 600, "p99": 1000, "headers": { "x-no-cache": "1" } },
-    { "name": "planning month, cached", "method": "GET", "path": "/api/planning?from={{monthFrom}}&to={{monthTo}}&granularity=month", "class": "simple", "p95": 150, "p99": 300 },
-    { "name": "my work today", "method": "GET", "path": "/api/me/work/today", "class": "simple", "p95": 150, "p99": 300 },
-    { "name": "team absences", "method": "GET", "path": "/api/absences?scope=team&page=1&limit=20", "class": "list", "p95": 300, "p99": 600 },
+    {
+      "name": "planning month, cold (300 projects, 60 people)",
+      "method": "GET",
+      "path": "/api/planning?from={{monthFrom}}&to={{monthTo}}&granularity=month",
+      "class": "planning",
+      "p95": 600,
+      "p99": 1000,
+      "headers": {
+        "x-no-cache": "1"
+      }
+    },
+    {
+      "name": "planning month, cached",
+      "method": "GET",
+      "path": "/api/planning?from={{monthFrom}}&to={{monthTo}}&granularity=month",
+      "class": "simple",
+      "p95": 150,
+      "p99": 300
+    },
+    {
+      "name": "my work today",
+      "method": "GET",
+      "path": "/api/me/work/today",
+      "class": "simple",
+      "p95": 150,
+      "p99": 300
+    },
+    {
+      "name": "team absences",
+      "method": "GET",
+      "path": "/api/absences?scope=team&page=1&limit=20",
+      "class": "list",
+      "p95": 300,
+      "p99": 600
+    },
     {
       "name": "construction reminders dispatch (500 due)",
       "method": "POST",
@@ -80,8 +261,71 @@
       "class": "fan-out",
       "p95": 30000,
       "p99": 30000,
-      "headers": { "authorization": "Bearer {{cronSecret}}" },
-      "oneShot": { "maxMs": 30000, "expectAtLeast": { "totals.sent": 500 } }
+      "headers": {
+        "authorization": "Bearer {{cronSecret}}"
+      },
+      "oneShot": {
+        "maxMs": 30000,
+        "expectAtLeast": {
+          "totals.sent": 500
+        }
+      }
+    },
+    {
+      "name": "M06 materials list",
+      "method": "GET",
+      "path": "/api/materials?page=1&limit=20",
+      "class": "list",
+      "p95": 300,
+      "p99": 600
+    },
+    {
+      "name": "M06 materials search",
+      "method": "GET",
+      "path": "/api/materials?page=1&limit=20&search=Perf%20material%2004",
+      "class": "list",
+      "p95": 300,
+      "p99": 600
+    },
+    {
+      "name": "M06 project materials overview (200 requirements)",
+      "method": "GET",
+      "path": "/api/projects/{{id:project:perf:0}}/materials/overview",
+      "class": "list",
+      "p95": 400,
+      "p99": 800
+    },
+    {
+      "name": "M06 purchase orders list",
+      "method": "GET",
+      "path": "/api/purchase-orders?page=1&limit=20",
+      "class": "list",
+      "p95": 300,
+      "p99": 600
+    },
+    {
+      "name": "M06 project media list (2,000 media)",
+      "method": "GET",
+      "path": "/api/projects/{{id:project:perf:0}}/media?limit=30",
+      "class": "list",
+      "p95": 300,
+      "p99": 600
+    },
+    {
+      "name": "M06 project timeline (2,000 media + movements + 5,000 messages)",
+      "method": "GET",
+      "path": "/api/projects/{{id:project:perf:0}}/timeline?limit=30",
+      "class": "list",
+      "p95": 300,
+      "p99": 600
+    },
+    {
+      "name": "M06 thread messages page (5,000 messages)",
+      "method": "GET",
+      "path": "/api/projects/{{id:project:perf:0}}/threads/{{id:thread:perf:main}}/messages?limit=30",
+      "class": "simple",
+      "p95": 200,
+      "p99": 400
     }
   ],
   "pages": [
@@ -103,6 +347,16 @@
       "device": "Pixel 7",
       "cpuThrottlingRate": 4,
       "readySelector": "[data-testid^='field-today-']",
+      "lcpMs": 2500,
+      "cls": 0.1,
+      "maxLongTaskMs": 200
+    },
+    {
+      "name": "M06 project Photos tab (60 thumbnails)",
+      "path": "/projects/{{id:project:perf:0}}?tab=photos",
+      "device": "Pixel 7",
+      "cpuThrottlingRate": 4,
+      "readySelector": "[data-testid^='media-item-']",
       "lcpMs": 2500,
       "cls": 0.1,
       "maxLongTaskMs": 200
