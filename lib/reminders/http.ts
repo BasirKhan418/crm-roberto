@@ -3,11 +3,13 @@
  */
 import { after } from "next/server";
 
+import { testOverrideEnv } from "@/lib/testing/test-routes";
+
 /**
- * "Now" of a dispatcher run. The `asOf` override (an ISO instant) exists only when NODE_ENV=test
+ * "Now" of a dispatcher run. The `asOf` override (an ISO instant) exists only on test servers (testOverrideEnv, M05-D39)
  * (01-TESTING-STRATEGY §5 test-only overrides) and is ignored otherwise (unit-tested).
  */
-export function dispatcherNow(asOf: string | null | undefined, now: Date = new Date(), env: string | undefined = process.env.NODE_ENV): Date {
+export function dispatcherNow(asOf: string | null | undefined, now: Date = new Date(), env: string | undefined = testOverrideEnv()): Date {
   if (env !== "test" || !asOf) return now;
   const parsed = new Date(asOf);
   return Number.isNaN(parsed.getTime()) ? now : parsed;
