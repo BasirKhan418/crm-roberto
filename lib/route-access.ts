@@ -125,6 +125,15 @@ export function canAccessCrmPath(
     return featureFlags?.construction === true && hasModuleActionAccess({ role, modulePermissions, moduleKey: "absences", action: "view" });
   }
 
+  // M06/F1–F2: materials catalogue and purchase orders need the construction feature explicitly ON AND the module's
+  // view permission (M04-D29 pattern).
+  if (matchesRoutePrefix(pathname, "/materials")) {
+    return featureFlags?.construction === true && hasModuleActionAccess({ role, modulePermissions, moduleKey: "materials", action: "view" });
+  }
+  if (matchesRoutePrefix(pathname, "/purchase-orders")) {
+    return featureFlags?.construction === true && hasModuleActionAccess({ role, modulePermissions, moduleKey: "purchaseOrders", action: "view" });
+  }
+
   // M03/B7: Business Center pages (feature businessCenter AND view on their module).
   const businessCenterModule = businessCenterModuleForPath(pathname);
   if (businessCenterModule) {
