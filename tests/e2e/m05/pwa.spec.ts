@@ -124,9 +124,9 @@ test.describe("service worker and push (secretary)", () => {
       expect(testPushes).toHaveLength(1);
       expect(testPushes[0]).toMatchObject({ userId: SECRETARY.id, payload: { tag: "push-test", url: "/field" } });
 
-      // Dispatcher: a start in ~61 min (whole minute) → the 60-minute reminder is due within the next ~80 s. The test
-      // server runs as a production/dev build, where `asOf` is ignored (NODE_ENV=test only): the cron is called with
-      // asOf = start − 60 min anyway (the same instant) and polled until the real clock reaches it.
+      // Dispatcher: a start in ~61 min (whole minute), so the 60-minute reminder is due within ~80 s of real time and
+      // the cron run with asOf = start − 60 min (test-only clock, M05-D39) only delivers what is due in that short
+      // window (never hours of the shared seed's reminders). Polled, so it also holds where asOf is not honoured.
       const start = new Date(Math.ceil((Date.now() + 60 * 60_000 + 20_000) / 60_000) * 60_000);
       const { day, time } = luxembourgDayAndTime(start);
       const today = luxembourgDayAndTime(new Date()).day;
