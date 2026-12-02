@@ -106,6 +106,14 @@ export function DocumentsWorkspace({ projectId = null, permissions, testScope = 
     ) : (
       <span className="font-medium">{item.name}</span>
     );
+  // M04/F4: a tender's original file (category tender_original, server-only, M04-D22) gets a visible badge.
+  const tenderBadge = (item: DocumentListItem) =>
+    item.category === 'tender_original' ? (
+      <Badge variant="secondary" data-testid={`doc-tender-original-${item._id}`}>
+        {translate(locale, 'quoteProject.ui.originalTenderBadge')}
+      </Badge>
+    ) : null;
+
   const legacyBadge = (item: DocumentListItem) =>
     item.source === 'client_attachment' ? (
       <Badge variant="outline" title={t('legacyHint')} data-testid={`doc-legacy-${item._id}`}>
@@ -192,6 +200,7 @@ export function DocumentsWorkspace({ projectId = null, permissions, testScope = 
                 <div className="flex flex-wrap items-center gap-1.5 break-words">
                   {nameCell(item)}
                   {legacyBadge(item)}
+                  {tenderBadge(item)}
                 </div>
                 <p className="text-xs text-muted-foreground">
                   {translate(locale, `documents.categories.${item.category ?? 'other'}`)}
@@ -227,6 +236,7 @@ export function DocumentsWorkspace({ projectId = null, permissions, testScope = 
                       {kindIcon(item)}
                       {nameCell(item)}
                       {legacyBadge(item)}
+                  {tenderBadge(item)}
                     </div>
                   </TableCell>
                   <TableCell>{translate(locale, `documents.categories.${item.category ?? 'other'}`)}</TableCell>

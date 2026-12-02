@@ -5,7 +5,8 @@ import { Suspense, useCallback, useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { useParams, useRouter, useSearchParams } from 'next/navigation';
 
-import { CopyIcon, DownloadIcon, FileSpreadsheetIcon, FileTextIcon, PencilIcon, SendIcon, Trash2Icon } from 'lucide-react';
+import { CopyIcon, DownloadIcon, FileSpreadsheetIcon, FileTextIcon, FolderKanbanIcon, PencilIcon, SendIcon, Trash2Icon } from 'lucide-react';
+import useSWR from 'swr';
 import { toast } from 'sonner';
 
 import CrmShell from '@/components/crm-shell';
@@ -16,8 +17,10 @@ import SendQuoteModal from '@/components/quotes/SendQuoteModal';
 import { ShareLinkButton } from '@/components/share/ShareLinkButton';
 import StatusChanger from '@/components/quotes/StatusChanger';
 import StructuredLinesTable from '@/components/quotes/StructuredLinesTable';
+import { CreateProjectPanel } from '@/components/quotes/CreateProjectPanel';
 import { useAuthMe } from '@/hooks/useAuthMe';
-import { canAccessCrmPath } from '@/lib/route-access';
+import { fetchJson } from '@/hooks/useCustomFields';
+import { canAccessCrmPath, hasModuleActionAccess } from '@/lib/route-access';
 import { WorkflowStepControl } from '@/components/workflows/WorkflowStepControl';
 import { formatInvoiceDisplayNumber, getQuoteStatusLabel, resolveTranslatedError, translate } from '@/lib/i18n/messages';
 import { computeQuoteLine, isStructuredLineList } from '@/lib/quote-calculations';
@@ -148,6 +151,7 @@ function QuoteDetailPageContent() {
   const searchParams = useSearchParams();
   const { locale } = useLocale();
   const { user: authUser } = useAuthMe();
+  const [projectPanelOpen, setProjectPanelOpen] = useState(false);
 
   const t = {
     en: {
@@ -595,6 +599,20 @@ function QuoteDetailPageContent() {
   const structuredLines = useMemo(() => (quote ? isStructuredLineList(quote.lineItems) : false), [quote]);
   const canOpenTender = canAccessCrmPath('/tenders', authUser?.role, authUser?.modulePermissions, authUser?.featureFlags);
 
+  // M04/F4: "Create project" for an accepted/signed quote (projects:create + construction); "Open project" once the
+  // quote's project was created from it (project.sourceQuoteId = this quote).
+  const projectAccess = (action: 'view' | 'create') =>
+    hasModuleActionAccess({ role: authUser?.role, modulePermissions: authUser?.modulePermissions, moduleKey: 'projects', action });
+  const constructionOn = authUser?.featureFlags?.construction === true;
+  const quoteAccepted = quote ? quote.status === 'accepted' || quote.signedStatus === 'signed' : false;
+  const linkedProject = useSWR<{ success: boolean; item: { _id: string; sourceQuoteId?: string | null } }>(
+    quote?.projectId && constructionOn && projectAccess('view') ? `/api/projects/${quote.projectId}` : null,
+    fetchJson,
+    { revalidateOnFocus: false, shouldRetryOnError: false }
+  );
+  const ownProjectId = linkedProject.data?.item && quote && String(linkedProject.data.item.sourceQuoteId ?? '') === quote._id ? linkedProject.data.item._id : null;
+  const canCreateProject = Boolean(quote && quoteAccepted && constructionOn && projectAccess('create'));
+
   return (
     <CrmShell title={t.shellTitle}>
       {loading ? (
@@ -786,6 +804,24 @@ function QuoteDetailPageContent() {
                 >
                   <FileTextIcon className="size-3.5" />
                   {convertingToInvoice ? t.convertingToInvoice : t.convertToInvoice}
+                </Button>
+              </div>
+            ) : null}
+
+            {ownProjectId ? (
+              <div className="w-full sm:w-auto">
+                <Button type="button" variant="outline" size="sm" className={actionButtonClass} asChild>
+                  <Link href={`/projects/${ownProjectId}`} data-testid="quote-create-project" data-state="open">
+                    <FolderKanbanIcon className="size-3.5" />
+                    {translate(locale, 'quoteProject.ui.open')}
+                  </Link>
+                </Button>
+              </div>
+            ) : canCreateProject ? (
+              <div className="w-full sm:w-auto">
+                <Button type="button" variant="outline" size="sm" className={actionButtonClass} data-testid="quote-create-project" data-state="create" onClick={() => setProjectPanelOpen(true)}>
+                  <FolderKanbanIcon className="size-3.5" />
+                  {translate(locale, 'quoteProject.ui.create')}
                 </Button>
               </div>
             ) : null}
@@ -1078,6 +1114,10 @@ function QuoteDetailPageContent() {
           locale={locale as 'en' | 'fr'}
           onSent={loadData}
         />
+      ) : null}
+
+      {quote && canCreateProject && projectPanelOpen ? (
+        <CreateProjectPanel quote={quote} open={projectPanelOpen} onOpenChange={setProjectPanelOpen} />
       ) : null}
 
       {quote && canConvertToInvoice ? (
