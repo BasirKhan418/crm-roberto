@@ -430,10 +430,12 @@ async function dispatch(now: Date, limit: number, claimBudgetMs: number): Promis
         return;
       }
       reserved += 1;
+      // Sort on sendAt only: the {status, sendAt} index serves it (an _id tie-break would add a blocking SORT that
+      // fetches every due row on each claim, O(n²) over a 500-row run; M05/T2 index test).
       const row = await ScheduledNotification.findOneAndUpdate(
         { status: "pending", sendAt: { $lte: horizon } },
         { $set: { status: "sending", claimedAt: now } },
-        { sort: { sendAt: 1, _id: 1 }, returnDocument: "after" }
+        { sort: { sendAt: 1 }, returnDocument: "after" }
       ).lean<ScheduledRow | null>();
       if (!row) {
         reserved = limit;
