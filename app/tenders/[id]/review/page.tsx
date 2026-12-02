@@ -100,7 +100,9 @@ export default function TenderReviewPage() {
 
   const status = isTenderPolling(tender.status) ? (liveStatus ?? tender.status) : tender.status;
 
-  if (isTenderPolling(status)) {
+  // M04-D38: the workspace keeps its lines from its first render, so it mounts only once the reloaded detail (with
+  // the extracted rows) has left the polling states, not as soon as the live status says "review".
+  if (isTenderPolling(tender.status)) {
     return (
       <CrmShell title={title}>
         <div className="mx-auto max-w-xl space-y-4 py-6">
