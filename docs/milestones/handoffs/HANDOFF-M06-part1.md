@@ -114,9 +114,8 @@ F4 agent C), then Wave 3 (T1–T6), Wave 4 (T7, T8, gate), handoff, merge.**
   failure (M03 `financial-dashboard-totals` random-data test, passes alone 2/2) happened while ANOTHER project's agents
   (`~/Documents/quicktest`: tsc, vitest, Chrome) loaded this machine to load average 24–37 on 10 cores. The quote
   screenshot shows the send dialog still "Sending…" after 10 s (PDF rendering starved). Wave 1 touched no quote path
-  (no new import in lib/email.ts, no quote route/PDF change). **Not yet proven green**: the CI run on 70a90ba is the
-  clean-runner proof (its result is recorded in PROGRESS.md); the next lead must re-run e2e locally with `uptime`
-  load < 10 before Wave 2 merges and treat any reproduction as a real failure.
+  (no new import in lib/email.ts, no quote route/PDF change). **Clean-runner proof: CI run 46937424480 on 70a90ba is
+  GREEN on every job** (lint/typecheck/build, unit + integration, Playwright api + security + e2e on 3 browsers + a11y).
 
 ## 5. Decisions (M06-D1…D12)
 - **D1** branch `milestone/m06-materials-photos-comms` (the brief wins over the milestone file's name).
