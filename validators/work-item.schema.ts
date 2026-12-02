@@ -1,0 +1,70 @@
+/**
+ * M04/B6: "create project from accepted quote" and work item validators (API + forms). Messages are i18n keys
+ * (quoteProject.validation.*, workItems.validation.*). companyId, sourceQuoteId, budget, numbers, quantities and
+ * the quote lines are never accepted: the server derives them from the quote.
+ */
+import { z } from "zod";
+
+import { createI18nKey as i18nKey } from "@/lib/i18n/messages";
+import { WORK_ITEM_INSTRUCTIONS_MAX, WORK_ITEM_STATUSES } from "@/lib/work-items/constants";
+import { customFieldsInputSchema } from "@/validators/custom-field.schema";
+
+const objectId = z.string().trim().regex(/^[0-9a-fA-F]{24}$/, i18nKey("quoteProject.validation.invalidId"));
+const emptyToNull = (value: unknown) => (typeof value === "string" && value.trim() === "" ? null : value);
+const nullableText = (max: number) => z.preprocess(emptyToNull, z.string().trim().max(max).nullable().optional());
+const nullableDate = z.preprocess((value) => (value === "" ? null : value), z.coerce.date({ message: i18nKey("quoteProject.validation.invalidDate") }).nullable().optional());
+
+/** Statuses a project may start with when created from a quote. */
+export const QUOTE_PROJECT_START_STATUSES = ["draft", "planned", "in_progress"] as const;
+
+export const createProjectFromQuoteSchema = z
+  .object({
+    name: z.preprocess(emptyToNull, z.string().trim().min(1).max(140, i18nKey("quoteProject.validation.nameTooLong")).nullable().optional()),
+    siteAddress: z
+      .object({
+        street: nullableText(200),
+        postalCode: nullableText(20),
+        city: nullableText(120),
+        country: z.preprocess(emptyToNull, z.string().trim().max(2, i18nKey("quoteProject.validation.countryCode")).nullable().optional()),
+        notes: nullableText(1000),
+      })
+      .strip()
+      .optional(),
+    startDate: nullableDate,
+    endDate: nullableDate,
+    supervisorId: z.preprocess(emptyToNull, objectId.nullable().optional()),
+    teamUserIds: z.array(objectId).max(50, i18nKey("quoteProject.validation.teamTooLarge")).optional(),
+    status: z.enum(QUOTE_PROJECT_START_STATUSES, { message: i18nKey("quoteProject.validation.invalidStatus") }).optional(),
+    includeMaterialsFromQuote: z.boolean().optional(),
+    customFields: customFieldsInputSchema,
+  })
+  .strip()
+  .superRefine((value, context) => {
+    if (value.startDate && value.endDate && value.startDate.getTime() > value.endDate.getTime()) {
+      context.addIssue({ code: "custom", path: ["endDate"], message: i18nKey("quoteProject.validation.endBeforeStart") });
+    }
+  });
+
+/** PATCH /api/work-items/[id]. Money in cents; dropped unless the caller may write project financials (M03-D66). */
+export const updateWorkItemSchema = z
+  .object({
+    instructions: z.preprocess(emptyToNull, z.string().max(WORK_ITEM_INSTRUCTIONS_MAX, i18nKey("workItems.validation.instructionsTooLong")).nullable().optional()),
+    status: z.enum(WORK_ITEM_STATUSES, { message: i18nKey("workItems.validation.invalidStatus") }).optional(),
+    description: z
+      .string()
+      .trim()
+      .min(1, i18nKey("workItems.validation.descriptionRequired"))
+      .max(4000, i18nKey("workItems.validation.descriptionTooLong"))
+      .optional(),
+    unitPriceExcludingTax: z
+      .number({ message: i18nKey("workItems.validation.priceInvalid") })
+      .int(i18nKey("workItems.validation.priceInvalid"))
+      .min(0, i18nKey("workItems.validation.priceInvalid"))
+      .optional(),
+    vatRate: z.number({ message: i18nKey("workItems.validation.vatInvalid") }).min(0, i18nKey("workItems.validation.vatInvalid")).max(100, i18nKey("workItems.validation.vatInvalid")).optional(),
+  })
+  .strip()
+  .refine((value) => Object.values(value).some((entry) => entry !== undefined), { message: i18nKey("workItems.validation.nothingToUpdate") });
+
+export type CreateProjectFromQuoteInput = z.infer<typeof createProjectFromQuoteSchema>;
+export type UpdateWorkItemInput = z.infer<typeof updateWorkItemSchema>;

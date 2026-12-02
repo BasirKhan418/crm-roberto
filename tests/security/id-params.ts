@@ -65,6 +65,10 @@ export const ID_PARAMS: Record<string, Record<string, Picker>> = {
   "/api/tenders/[id]/rows": { id: (c) => c.tenders.review },
   "/api/tenders/[id]/reset-row": { id: (c) => c.tenders.review },
   "/api/tenders/[id]/validate": { id: (c) => c.tenders.review },
+  // M04/B6
+  "/api/quotes/[id]/create-project": { id: (c) => c.quoteProject.quote },
+  "/api/projects/[id]/work-items": { id: (c) => c.quoteProject.project },
+  "/api/work-items/[id]": { id: (c) => c.quoteProject.workItems[1] },
   "/api/projects/[id]/profitability": { id: (c) => c.projects.inProgress },
   "/api/settings/users/[id]/cost-rate": { id: (c) => c.users.technician!.id },
   "/api/calendar/[id]": { id: (c) => c.calendar.appointment },

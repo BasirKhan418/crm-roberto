@@ -1,6 +1,6 @@
 /**
  * M03/B1 (00-GROUND-RULES §4.1): server-side money stripping. Every project / task / time / document /
- * catalogue / user / profitability response goes through stripFinancials() before it leaves the API.
+ * catalogue / user / profitability / work item (M04) response goes through stripFinancials() before it leaves the API.
  * Without `projectFinancials:view` the money keys are REMOVED (never zeroed), so the UI renders nothing.
  *
  * Two layers:
@@ -20,6 +20,7 @@ export const FINANCIAL_ENTITY_TYPES = [
   "catalogue",
   "user",
   "calendarItem",
+  "workItem",
 ] as const;
 export type FinancialEntityType = (typeof FINANCIAL_ENTITY_TYPES)[number];
 
@@ -33,6 +34,8 @@ export const FINANCIAL_PATHS: Record<FinancialEntityType, readonly string[]> = {
   catalogue: ["costPriceExcludingTax", "marginPct"],
   user: ["hourlyCostRate"],
   calendarItem: [],
+  // M04/B6: lib/work-items/serialize.ts (unit price, VAT rate and contract amount; quantities stay).
+  workItem: ["unitPriceExcludingTax", "vatRate", "contractAmountExcludingTax"],
 };
 
 /** Entities stripped by explicit paths only. */

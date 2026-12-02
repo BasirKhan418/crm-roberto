@@ -46,6 +46,7 @@ import {
   makeSupplier,
   makeTask,
   makeTender,
+  makeWorkItemsFromQuote,
   makeTicket,
   makeTicketAttachment,
   makeTimeEntry,
@@ -143,6 +144,14 @@ export type SeedCompany = {
    * Empty for Gamma.
    */
   tenders: { review: string };
+  /**
+   * M04/B6: construction flow. quote: DEV-2026-005, accepted + signed, client 1, structured lines (section 1
+   * "GROS ŒUVRE", items 1.1 béton 12.5 m3 × 95.00 and 1.2 semelles 40 ml × 68.00 (catalogue item 2), a note,
+   * section 2 "ENDUITS", item 2.1 enduit 85.25 m² × 24.00, a subtotal). project: PRJ-2026-004 "<name> Résidence
+   * Les Tilleuls", planned, created from that quote (sourceQuoteId, budget = quote total), supervisor manager,
+   * team technician. workItems: the 6 work items in order (subtotal skipped). Empty for Gamma.
+   */
+  quoteProject: { quote: string; project: string; workItems: string[] };
 };
 export type SeedIds = {
   password: string;
@@ -264,6 +273,7 @@ async function seedCompany(def: (typeof COMPANY_DEFS)[number]): Promise<SeedComp
     share: { active: "", activeToken: "", expired: "", expiredToken: "" },
     timeEntries: { technician: "", manager: "", noRate: "" },
     tenders: { review: "" },
+    quoteProject: { quote: "", project: "", workItems: [] },
   };
 
   // M03/B3: deterministic ICS token (43 base64url characters) for the administrator; only its hash is stored.
@@ -768,6 +778,51 @@ async function seedCompany(def: (typeof COMPANY_DEFS)[number]): Promise<SeedComp
     ],
   });
   result.tenders = { review: String(tender._id) };
+
+  // M04/B6: an accepted structured quote and the project created from it, with its work items.
+  const structuredQuote = await makeQuote({
+    _id: seedObjectId(`quote:${def.key}:structured`),
+    userId: ownerId,
+    companyId,
+    client: clients[0],
+    status: "accepted",
+    sequence: 5,
+    lines: [
+      { kind: "section", number: "1", level: 0, name: "GROS ŒUVRE", quantity: 0, unitPriceExcludingTax: 0, vatRate: 17 },
+      { kind: "item", number: "1.1", level: 1, name: "Béton de propreté", unit: "m3", quantity: 12.5, unitPriceExcludingTax: 9500, vatRate: 17 },
+      { kind: "item", number: "1.2", level: 1, name: "Semelles filantes 50x30", unit: "ml", quantity: 40, unitPriceExcludingTax: 6800, vatRate: 17, productId: result.catalogueItems[1] },
+      { kind: "note", number: null, level: 1, name: "Prix comprenant fourniture et pose", quantity: 0, unitPriceExcludingTax: 0, vatRate: 17 },
+      { kind: "section", number: "2", level: 0, name: "ENDUITS", quantity: 0, unitPriceExcludingTax: 0, vatRate: 17 },
+      { kind: "item", number: "2.1", level: 1, name: "Enduit monocouche", unit: "m²", quantity: 85.25, unitPriceExcludingTax: 2400, vatRate: 17 },
+      { kind: "subtotal", number: null, level: 1, name: "Sous-total 2", quantity: 0, unitPriceExcludingTax: 0, vatRate: 17 },
+    ],
+  });
+  await ensureSequenceAtLeast({ companyId, key: "quote:2026", value: 5 });
+  const quoteProject = await makeProject({
+    _id: seedObjectId(`project:${def.key}:from_quote`),
+    companyId,
+    createdBy: ownerId,
+    clientId: result.clients[0],
+    number: "PRJ-2026-004",
+    name: `${def.name} Résidence Les Tilleuls`,
+    status: "planned",
+    supervisorId: users.manager?.id ?? null,
+    teamUserIds: [users.technician?.id].filter((id): id is string => Boolean(id)),
+    budgetAmountExclTax: Math.round(Number(structuredQuote.totalExcludingTax)) / 100,
+    startDate: new Date("2026-12-14T00:00:00.000Z"),
+    endDate: new Date("2027-03-31T00:00:00.000Z"),
+  });
+  await ensureSequenceAtLeast({ companyId, key: "project:2026", value: 4 });
+  await mongoose.model("Project").updateOne({ _id: quoteProject._id }, { $set: { sourceQuoteId: structuredQuote._id } });
+  await mongoose.model("Quote").updateOne({ _id: structuredQuote._id }, { $set: { projectId: quoteProject._id } });
+  const workItems = await makeWorkItemsFromQuote({
+    companyId,
+    projectId: quoteProject._id,
+    // persist() returns the validated plain document: its lines carry their generated _id.
+    quote: structuredQuote as unknown as Parameters<typeof makeWorkItemsFromQuote>[0]["quote"],
+    idFor: (index) => seedObjectId(`work-item:${def.key}:${index}`),
+  });
+  result.quoteProject = { quote: String(structuredQuote._id), project: String(quoteProject._id), workItems: workItems.map((item) => String(item._id)) };
 
   return result;
 }

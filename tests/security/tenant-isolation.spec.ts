@@ -112,6 +112,8 @@ const ID_BODIES: Record<string, Record<string, unknown>> = {
   "PATCH /api/tenders/[id]/rows": { rows: [], baseUpdatedAt: "2026-01-01T00:00:00.000Z" },
   "POST /api/tenders/[id]/reset-row": { rowId: "00000000-0000-4000-8000-000000000000" },
   "POST /api/tenders/[id]/validate": { clientId: beta.clients[0], defaultVatRate: 17 },
+  "POST /api/quotes/[id]/create-project": { name: "Cross-company project" },
+  "PATCH /api/work-items/[id]": { status: "done" },
   "POST /api/share-links/[id]/email": { to: ["cross-company@example.test"], token: "A".repeat(43) },
   "PATCH /api/time-entries/[id]": { hours: 1 },
   "PATCH /api/settings/users/[id]/cost-rate": { hourlyCostRate: 1 },

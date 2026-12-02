@@ -39,6 +39,8 @@ import TicketAttachment from "@/db/models/TicketAttachment";
 import TimeEntry from "@/db/models/TimeEntry";
 import User from "@/db/models/User";
 import WorkflowDefinition from "@/db/models/WorkflowDefinition";
+import WorkItem from "@/db/models/WorkItem";
+import { buildWorkItemsFromQuoteLines, type QuoteLineForWorkItem } from "@/lib/work-items/from-quote";
 import { computeQuoteLine, computeQuoteTotalsFromComputedLines, type QuoteLineComputationInput } from "@/lib/quote-calculations";
 
 export type ObjectIdLike = mongoose.Types.ObjectId | string;
@@ -286,6 +288,8 @@ export async function makeCatalogueItem(params: {
   priceExcludingTax?: number;
   /** M03/B6: cents (default: none). */
   costPriceExcludingTax?: number | null;
+  /** M04: forces the type (the random draw still happens, so seeded data stays identical). */
+  type?: "product" | "service";
 }) {
   const priceExcludingTax = params.priceExcludingTax ?? faker.number.int({ min: 1000, max: 500000 });
   const vatRate = 17;
@@ -299,7 +303,7 @@ export async function makeCatalogueItem(params: {
     ...(params.costPriceExcludingTax !== undefined ? { costPriceExcludingTax: params.costPriceExcludingTax } : {}),
     vatRate,
     currency: "EUR",
-    type: faker.helpers.arrayElement(["product", "service"] as const),
+    type: ((drawn) => params.type ?? drawn)(faker.helpers.arrayElement(["product", "service"] as const)),
     description: faker.commerce.productDescription().slice(0, 900),
   });
 }
@@ -322,12 +326,24 @@ function defaultLines(): QuoteLineComputationInput[] {
   ];
 }
 
-function buildLineItems(lines: QuoteLineComputationInput[]) {
+/** M04: a seeded quote line may carry its name and structure (number, level, unit, kind); legacy lines do not. */
+export type SeedQuoteLine = QuoteLineComputationInput & { name?: string; number?: string | null; level?: number; unit?: string | null; productId?: ObjectIdLike | null };
+
+function buildLineItems(lines: SeedQuoteLine[]) {
   const computed = lines.map((line) => computeQuoteLine(line));
   return {
     computed,
     totals: computeQuoteTotalsFromComputedLines(computed),
-    lineItems: computed.map((line, index) => ({ ...line, name: `Prestation ${index + 1}` })),
+    lineItems: computed.map((line, index) => {
+      const source = lines[index];
+      const structured = source.kind !== undefined || source.number !== undefined || source.unit !== undefined;
+      return {
+        ...line,
+        name: source.name ?? `Prestation ${index + 1}`,
+        ...(source.productId ? { productId: toObjectId(source.productId) } : {}),
+        ...(structured ? { kind: source.kind ?? "item", number: source.number ?? null, level: source.level ?? 0, unit: source.unit ?? null } : {}),
+      };
+    }),
   };
 }
 
@@ -341,7 +357,7 @@ export async function makeQuote(params: {
   sequence: number;
   year?: number;
   _id?: ObjectIdLike;
-  lines?: QuoteLineComputationInput[];
+  lines?: SeedQuoteLine[];
 }) {
   const year = params.year ?? 2026;
   const status = params.status ?? "draft";
@@ -1067,4 +1083,29 @@ export async function makeTender(params: {
     },
     createdBy: toObjectId(params.createdBy),
   });
+}
+
+/**
+ * M04: the work items of a project created from a quote, exactly as POST /api/quotes/[id]/create-project builds
+ * them (lib/work-items/from-quote.ts); ids from `idFor(index)` (deterministic in the seed).
+ */
+export async function makeWorkItemsFromQuote(params: {
+  companyId: ObjectIdLike;
+  projectId: ObjectIdLike;
+  quote: { _id: unknown; lineItems: QuoteLineForWorkItem[] };
+  idFor?: (index: number) => ObjectIdLike;
+}) {
+  let index = 0;
+  const drafts = buildWorkItemsFromQuoteLines(params.quote.lineItems, () => toObjectId(params.idFor ? params.idFor(index++) : new mongoose.Types.ObjectId()));
+  const docs = drafts.map((draft) => ({
+    ...draft,
+    sourceQuoteLineId: toObjectId(draft.sourceQuoteLineId),
+    companyId: toObjectId(params.companyId),
+    projectId: toObjectId(params.projectId),
+    sourceQuoteId: toObjectId(String(params.quote._id)),
+  }));
+  // Idempotent (the seed runs twice in its test): replace by _id, so a re-seed follows the new quote line ids.
+  await WorkItem.init();
+  await WorkItem.bulkWrite(docs.map((doc) => ({ replaceOne: { filter: { _id: doc._id }, replacement: { ...doc, createdAt: new Date(), updatedAt: new Date() }, upsert: true } })));
+  return docs;
 }

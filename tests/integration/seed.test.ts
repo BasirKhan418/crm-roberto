@@ -28,6 +28,7 @@ import TenderDocument from "@/db/models/TenderDocument";
 import TimeEntry from "@/db/models/TimeEntry";
 import User from "@/db/models/User";
 import WorkflowDefinition from "@/db/models/WorkflowDefinition";
+import WorkItem from "@/db/models/WorkItem";
 import { hashFeedToken } from "@/db/repository/calendar";
 import { dayBounds } from "@/lib/tasks/dates";
 import { assertSafeSeedUri, runSeed, type SeedIds } from "@/scripts/seed-test";
@@ -64,7 +65,8 @@ describe("scripts/seed-test.ts", () => {
       Client: 10,
       Supplier: 6,
       CatalogueItem: 20,
-      Quote: 8,
+      // M04/B6: + one accepted structured quote per full company (DEV-2026-005).
+      Quote: 10,
       Invoice: 6,
       Payment: 4,
       Expense: 4,
@@ -117,7 +119,8 @@ describe("scripts/seed-test.ts", () => {
     for (const company of [first.companies.alpha, first.companies.beta]) {
       const rows = await Counter.find({ companyId: company.id }).select("key seq").lean<{ key: string; seq: number }[]>();
       const byKey = Object.fromEntries(rows.map((row) => [row.key, row.seq]));
-      expect(byKey).toMatchObject({ "quote:2026": 4, "invoice:2026": 3 });
+      // M04/B6: the structured quote is DEV-2026-005, the project from it PRJ-2026-004.
+      expect(byKey).toMatchObject({ "quote:2026": 5, "invoice:2026": 3, "project:2026": 4 });
     }
   });
 
@@ -190,6 +193,8 @@ describe("scripts/seed-test.ts", () => {
         ["PRJ-2026-001", "in_progress"],
         ["PRJ-2026-002", "draft"],
         ["PRJ-2026-003", "completed"],
+        // M04/B6: the project created from the accepted structured quote.
+        ["PRJ-2026-004", "planned"],
       ]);
       const inProgress = rows[0];
       expect(String(inProgress._id)).toBe(company.projects.inProgress);
@@ -198,10 +203,11 @@ describe("scripts/seed-test.ts", () => {
       expect(String((await Quote.findOne({ _id: company.quotes.accepted }).lean())?.projectId)).toBe(company.projects.inProgress);
       expect(String((await Invoice.findOne({ _id: company.invoices.paid }).lean())?.projectId)).toBe(company.projects.inProgress);
       expect((await Expense.findOne({ _id: company.expenses[0] }).lean())?.projectId).toBe(company.projects.inProgress);
-      expect((await Counter.findOne({ companyId: company.id, key: "project:2026" }).lean())?.seq).toBe(3);
+      // M04/B6: PRJ-2026-004 (the project created from the structured quote) moves the counter to 4.
+      expect((await Counter.findOne({ companyId: company.id, key: "project:2026" }).lean())?.seq).toBe(4);
     }
     expect(first.companies.gamma.projects).toEqual({ draft: "", inProgress: "", completed: "" });
-    expect(await Project.countDocuments({})).toBe(6);
+    expect(await Project.countDocuments({})).toBe(8);
   });
 
   it("seeds four tasks per full company: overdue, due today, done, upcoming (M03/B2)", async () => {
@@ -338,5 +344,53 @@ describe("scripts/seed-test.ts", () => {
     expect(() => assertSafeSeedUri("mongodb://db.example.com:27017/prod")).toThrow(/non-local/);
     expect(() => assertSafeSeedUri(undefined)).toThrow(/not set/);
     expect(assertSafeSeedUri("mongodb://127.0.0.1:51234/?replicaSet=testset")).toContain("127.0.0.1");
+  });
+  it("seeds an accepted structured quote and the project created from it with its work items (M04/B6)", async () => {
+    for (const company of [first.companies.alpha, first.companies.beta]) {
+      const ids = company.quoteProject;
+      const quote = await Quote.findOne({ _id: ids.quote, companyId: company.id }).lean<{
+        quoteNumber: string;
+        status: string;
+        signedStatus: string;
+        projectId: unknown;
+        totalExcludingTax: number;
+        lineItems: Array<{ _id: unknown; kind: string; number: string | null; unit: string | null; quantity: number; totalExcludingTax: number }>;
+      }>();
+      expect(quote).toMatchObject({ quoteNumber: "DEV-2026-005", status: "accepted", signedStatus: "signed" });
+      expect(quote!.lineItems.map((line) => [line.kind, line.number, line.unit, line.quantity])).toEqual([
+        ["section", "1", null, 0],
+        ["item", "1.1", "m3", 12.5],
+        ["item", "1.2", "ml", 40],
+        ["note", null, null, 0],
+        ["section", "2", null, 0],
+        ["item", "2.1", "m²", 85.25],
+        ["subtotal", null, null, 0],
+      ]);
+      // 12.5 × 95.00 + 40 × 68.00 + 85.25 × 24.00 = 1 187.50 + 2 720.00 + 2 046.00
+      expect(quote!.totalExcludingTax).toBe(595350);
+      expect(String(quote!.projectId)).toBe(ids.project);
+
+      const project = await Project.findOne({ _id: ids.project, companyId: company.id }).lean<{ number: string; status: string; sourceQuoteId: unknown; budget: { amountExclTax: number }; supervisorId: unknown; teamUserIds: unknown[] }>();
+      expect(project).toMatchObject({ number: "PRJ-2026-004", status: "planned", budget: { amountExclTax: 5953.5 } });
+      expect(String(project!.sourceQuoteId)).toBe(ids.quote);
+      expect(String(project!.supervisorId)).toBe(company.users.manager!.id);
+      expect(project!.teamUserIds.map(String)).toEqual([company.users.technician!.id]);
+
+      const items = await WorkItem.find({ companyId: company.id, projectId: ids.project }).sort({ order: 1 }).lean<Array<{ _id: unknown; kind: string; number: string | null; parentId: unknown; contractQuantity: number; contractAmountExcludingTax: number; sourceQuoteLineId: unknown }>>();
+      expect(items.map((item) => String(item._id))).toEqual(ids.workItems);
+      expect(items.map((item) => [item.kind, item.number, item.contractQuantity])).toEqual([
+        ["section", "1", 0],
+        ["item", "1.1", 12.5],
+        ["item", "1.2", 40],
+        ["note", null, 0],
+        ["section", "2", 0],
+        ["item", "2.1", 85.25],
+      ]);
+      expect(String(items[1].parentId)).toBe(String(items[0]._id));
+      expect(String(items[5].parentId)).toBe(String(items[4]._id));
+      expect(items.reduce((sum, item) => sum + item.contractAmountExcludingTax, 0)).toBe(quote!.totalExcludingTax);
+      expect(String(items[1].sourceQuoteLineId)).toBe(String(quote!.lineItems[1]._id));
+    }
+    expect(first.companies.gamma.quoteProject).toEqual({ quote: "", project: "", workItems: [] });
   });
 });

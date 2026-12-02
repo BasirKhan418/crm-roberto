@@ -1,0 +1,407 @@
+/**
+ * M04/B6: accepted quote → project (one transaction, idempotent) and the project's work items. companyId first,
+ * always (00-GROUND-RULES §3). Quotes are a legacy model (scopedFilter); Project, WorkItem, TenderDocument and
+ * Document filter { companyId } directly.
+ */
+import mongoose from "mongoose";
+
+import ConnectDb from "@/db/connectDb";
+import CatalogueItem from "@/db/models/Catelogue";
+import Client from "@/db/models/Client";
+import Project from "@/db/models/Project";
+import Quote from "@/db/models/Quote";
+import TenderDocument from "@/db/models/TenderDocument";
+import User from "@/db/models/User";
+import WorkItem from "@/db/models/WorkItem";
+import { recordAuditLog } from "@/db/repository/audit";
+import { createLinkedDocument } from "@/db/repository/document";
+import {
+  announceCreatedProject,
+  createProject,
+  findVisibleProject,
+  getProject,
+  type ProjectAccess,
+  type ProjectView,
+} from "@/db/repository/project";
+import { emitActivityChanged } from "@/lib/activity-events";
+import type { CustomFieldValues } from "@/lib/custom-fields/constants";
+import { createI18nKey } from "@/lib/i18n/messages";
+import type { ProjectStatusValue } from "@/lib/projects/status";
+import { scopedFilter, type TenantScope } from "@/lib/tenant";
+import { buildWorkItemsFromQuoteLines, materialsPlanFromQuoteLines, type QuoteLineForWorkItem } from "@/lib/work-items/from-quote";
+import type { WorkItemRecord } from "@/lib/projects/serialize-work-item";
+import type { CreateProjectFromQuoteInput, UpdateWorkItemInput } from "@/validators/work-item.schema";
+
+type IdLike = string | mongoose.Types.ObjectId;
+type ObjectIdT = mongoose.Types.ObjectId;
+type Failure = { success: false; status: number; message: string; field?: string; details?: Record<string, unknown> };
+export type WorkItemResult<T> = { success: true; data: T } | Failure;
+
+const fail = (status: number, key: string, field?: string, details?: Record<string, unknown>): Failure => ({
+  success: false,
+  status,
+  message: createI18nKey(key),
+  ...(field ? { field } : {}),
+  ...(details ? { details } : {}),
+});
+
+function oid(value: IdLike): ObjectIdT {
+  return typeof value === "string" ? new mongoose.Types.ObjectId(value) : value;
+}
+
+function isValidId(value: unknown): value is string {
+  return typeof value === "string" && /^[a-f0-9]{24}$/i.test(value);
+}
+
+function isDuplicateKeyError(error: unknown): boolean {
+  return Boolean(error && typeof error === "object" && (error as { code?: number }).code === 11000);
+}
+
+async function inTransaction<T>(work: (session: mongoose.ClientSession) => Promise<T>): Promise<T> {
+  const session = await mongoose.startSession();
+  try {
+    let result: T | undefined;
+    await session.withTransaction(async () => {
+      result = await work(session);
+    });
+    return result as T;
+  } finally {
+    await session.endSession();
+  }
+}
+
+// ── quote → project ──────────────────────────────────────────────────────────
+
+type QuoteForProject = {
+  _id: ObjectIdT;
+  quoteNumber: string;
+  status: string;
+  signedStatus?: string | null;
+  clientId: ObjectIdT;
+  clientSnapshot?: { fullName?: string | null; companyName?: string | null } | null;
+  projectId?: ObjectIdT | null;
+  tenderDocumentId?: ObjectIdT | null;
+  totalExcludingTax: number;
+  lineItems: Array<QuoteLineForWorkItem & { productId?: ObjectIdT | null }>;
+};
+
+export type QuoteProjectOutcome = { project: ProjectView; alreadyExisted: boolean; workItemCount: number };
+
+/** A quote can become a project once accepted or signed. */
+export function isQuoteAccepted(quote: { status?: string | null; signedStatus?: string | null }): boolean {
+  return quote.status === "accepted" || quote.signedStatus === "signed";
+}
+
+/** Supervisor / team: active users of the company, never the external accountant (400 on the field). */
+async function checkProjectPeople(companyId: ObjectIdT, input: CreateProjectFromQuoteInput): Promise<Failure | null> {
+  const ids = [...new Set([...(input.supervisorId ? [input.supervisorId] : []), ...(input.teamUserIds ?? [])])];
+  if (ids.length === 0) return null;
+  const rows = await User.find({
+    _id: { $in: ids.map(oid) },
+    companyId,
+    role: { $ne: "external_accountant" },
+    account_status: { $ne: "suspended" },
+    accessRevokedAt: null,
+  })
+    .select("_id")
+    .lean<Array<{ _id: ObjectIdT }>>();
+  const found = new Set(rows.map((row) => String(row._id)));
+  if (input.supervisorId && !found.has(input.supervisorId)) return fail(400, "quoteProject.invalidPerson", "supervisorId");
+  if ((input.teamUserIds ?? []).some((id) => !found.has(id))) return fail(400, "quoteProject.invalidPerson", "teamUserIds");
+  return null;
+}
+
+/** Site address default: the client's structured address (country kept only when it is a 2-letter code). */
+async function clientSiteAddress(scope: TenantScope, clientId: ObjectIdT) {
+  const client = await Client.findOne(scopedFilter(scope, "user", { _id: clientId }))
+    .select("address addressDetails")
+    .lean<{ address?: string | null; addressDetails?: { streetNumber?: string | null; streetName?: string | null; postalCode?: string | null; city?: string | null; country?: string | null } | null } | null>();
+  if (!client) return undefined;
+  const details = client.addressDetails ?? null;
+  const street = [details?.streetNumber, details?.streetName].filter((part) => part && part.trim()).join(" ").trim() || client.address || null;
+  const country = details?.country && /^[A-Za-z]{2}$/.test(details.country.trim()) ? details.country.trim().toUpperCase() : undefined;
+  return {
+    street: street ? street.slice(0, 200) : null,
+    postalCode: details?.postalCode ? details.postalCode.slice(0, 20) : null,
+    city: details?.city ? details.city.slice(0, 120) : null,
+    ...(country ? { country } : {}),
+  };
+}
+
+async function existingProjectOf(companyId: ObjectIdT, quoteId: ObjectIdT, session: mongoose.ClientSession | null = null) {
+  return Project.findOne({ companyId, sourceQuoteId: quoteId })
+    .select("_id deletedAt")
+    .session(session)
+    .lean<{ _id: ObjectIdT; deletedAt: Date | null } | null>();
+}
+
+async function visibleOutcome(params: {
+  companyId: ObjectIdT;
+  scope: TenantScope;
+  access: ProjectAccess;
+  projectId: ObjectIdT;
+  alreadyExisted: boolean;
+}): Promise<WorkItemResult<QuoteProjectOutcome>> {
+  const project = await getProject({ companyId: params.companyId, scope: params.scope, access: params.access, id: String(params.projectId) });
+  if (!project) return fail(409, "quoteProject.existsNotVisible");
+  const workItemCount = await WorkItem.countDocuments({ companyId: params.companyId, projectId: params.projectId, deletedAt: null });
+  return { success: true, data: { project, alreadyExisted: params.alreadyExisted, workItemCount } };
+}
+
+/**
+ * POST /api/quotes/[id]/create-project. In ONE transaction: the project (or, M04-D28, the project the quote is
+ * already linked to when it was not created from a quote), the work items (1:1, quote order, subtotals skipped),
+ * quote.projectId, the tender's projectId and its "tender_original" document. Idempotent through the unique
+ * index {companyId, sourceQuoteId}: an existing project is returned with alreadyExisted: true, also when two
+ * calls race (the loser's transaction aborts on the index).
+ */
+export async function createProjectFromQuote(params: {
+  companyId: IdLike;
+  scope: TenantScope;
+  access: ProjectAccess;
+  userId: string;
+  quoteId: string;
+  input: CreateProjectFromQuoteInput;
+  customFields: CustomFieldValues;
+  ipAddress?: string | null;
+}): Promise<WorkItemResult<QuoteProjectOutcome>> {
+  await ConnectDb();
+  if (!isValidId(params.quoteId)) return fail(404, "quoteProject.quoteNotFound");
+  const companyId = oid(params.companyId);
+  const quote = await Quote.findOne(scopedFilter(params.scope, "user", { _id: oid(params.quoteId) }))
+    .select("_id quoteNumber status signedStatus clientId clientSnapshot projectId tenderDocumentId totalExcludingTax lineItems")
+    .lean<QuoteForProject | null>();
+  if (!quote) return fail(404, "quoteProject.quoteNotFound");
+
+  const existing = await existingProjectOf(companyId, quote._id);
+  if (existing?.deletedAt) return fail(409, "quoteProject.projectDeleted", undefined, { code: "project_deleted" });
+  if (existing) return visibleOutcome({ companyId, scope: params.scope, access: params.access, projectId: existing._id, alreadyExisted: true });
+  if (!isQuoteAccepted(quote)) return fail(409, "quoteProject.notAccepted", undefined, { code: "quote_not_accepted" });
+
+  const peopleError = await checkProjectPeople(companyId, params.input);
+  if (peopleError) return peopleError;
+
+  // M04-D28: a quote already filed in a project (tender validated into it) fills that project instead.
+  const linked = quote.projectId
+    ? await Project.findOne({ _id: quote.projectId, companyId, deletedAt: null })
+        .select("_id sourceQuoteId budget tenderDocumentId")
+        .lean<{ _id: ObjectIdT; sourceQuoteId?: ObjectIdT | null; budget?: { amountExclTax?: number | null } | null; tenderDocumentId?: ObjectIdT | null } | null>()
+    : null;
+  if (linked?.sourceQuoteId && String(linked.sourceQuoteId) !== String(quote._id)) {
+    return fail(409, "quoteProject.linkedToOtherProject", undefined, { projectId: String(linked._id) });
+  }
+
+  const tender = quote.tenderDocumentId
+    ? await TenderDocument.findOne({ _id: quote.tenderDocumentId, companyId, deletedAt: null })
+        .select("_id title projectId original")
+        .lean<{ _id: ObjectIdT; title: string; projectId?: ObjectIdT | null; original: { storageKey: string; fileName: string; mimeType: string; sizeBytes: number; sha256: string } } | null>()
+    : null;
+
+  let materialsPlan: ReturnType<typeof materialsPlanFromQuoteLines> | undefined;
+  if (params.input.includeMaterialsFromQuote) {
+    const productIds = [...new Set(quote.lineItems.map((line) => (line.productId ? String(line.productId) : "")).filter(isValidId))];
+    const products = productIds.length
+      ? await CatalogueItem.find(scopedFilter(params.scope, "user", { _id: { $in: productIds.map(oid) }, type: "product" }))
+          .select("_id")
+          .lean<Array<{ _id: ObjectIdT }>>()
+      : [];
+    materialsPlan = materialsPlanFromQuoteLines(quote.lineItems, new Set(products.map((row) => String(row._id))));
+  }
+
+  const clientName = quote.clientSnapshot?.companyName || quote.clientSnapshot?.fullName || "";
+  const budgetEuros = Math.round(quote.totalExcludingTax) / 100;
+  const siteAddress = params.input.siteAddress ?? (await clientSiteAddress(params.scope, quote.clientId));
+  const status: ProjectStatusValue = params.input.status ?? "planned";
+
+  type Created = { kind: "created" | "adopted"; project: { _id: ObjectIdT; number: string; name: string; clientId: ObjectIdT; supervisorId?: ObjectIdT | null; teamUserIds?: ObjectIdT[] }; workItemCount: number; documentId: string | null; documentCreated: boolean };
+  type Outcome = Created | { kind: "existing"; projectId: ObjectIdT } | { kind: "failure"; failure: Failure };
+
+  const run = () =>
+    inTransaction<Outcome>(async (session) => {
+      const raced = await existingProjectOf(companyId, quote._id, session);
+      if (raced) return { kind: "existing", projectId: raced._id };
+
+      let project: Created["project"];
+      let kind: Created["kind"] = "created";
+      if (linked) {
+        kind = "adopted";
+        const set: Record<string, unknown> = { sourceQuoteId: quote._id, updatedBy: oid(params.userId) };
+        if (!linked.tenderDocumentId && tender) set.tenderDocumentId = tender._id;
+        if (linked.budget?.amountExclTax === null || linked.budget?.amountExclTax === undefined) set["budget.amountExclTax"] = budgetEuros;
+        if (materialsPlan) set.materialsPlan = materialsPlan;
+        const adopted = await Project.findOneAndUpdate({ _id: linked._id, companyId, deletedAt: null, sourceQuoteId: null }, { $set: set }, { returnDocument: "after", session })
+          .select("_id number name clientId supervisorId teamUserIds")
+          .lean<Created["project"] | null>();
+        if (!adopted) return { kind: "failure", failure: fail(409, "quoteProject.linkedToOtherProject", undefined, { projectId: String(linked._id) }) };
+        project = adopted;
+      } else {
+        const created = await createProject({
+          companyId,
+          scope: params.scope,
+          userId: params.userId,
+          input: {
+            name: (params.input.name ?? `${clientName} · ${quote.quoteNumber}`.trim()).slice(0, 140),
+            description: null,
+            clientId: String(quote.clientId),
+            siteAddress,
+            startDate: params.input.startDate ?? null,
+            endDate: params.input.endDate ?? null,
+            supervisorId: params.input.supervisorId ?? null,
+            teamUserIds: params.input.teamUserIds ?? [],
+            budget: { amountExclTax: budgetEuros, hours: null },
+          },
+          customFields: params.customFields,
+          session,
+          extras: { status, sourceQuoteId: quote._id, tenderDocumentId: tender?._id ?? null, materialsPlan },
+        });
+        if (!created.success) return { kind: "failure", failure: created };
+        project = { ...created.data, _id: oid(String(created.data._id)), clientId: oid(String(created.data.clientId)) } as Created["project"];
+      }
+
+      const drafts = buildWorkItemsFromQuoteLines(quote.lineItems, () => new mongoose.Types.ObjectId());
+      if (drafts.length > 0) {
+        await WorkItem.insertMany(
+          drafts.map((draft) => ({
+            ...draft,
+            sourceQuoteLineId: oid(draft.sourceQuoteLineId),
+            companyId,
+            projectId: project._id,
+            sourceQuoteId: quote._id,
+            updatedBy: oid(params.userId),
+          })),
+          { session }
+        );
+      }
+      await Quote.updateOne(scopedFilter(params.scope, "user", { _id: quote._id }), { $set: { projectId: project._id } }, { session });
+
+      let documentId: string | null = null;
+      let documentCreated = false;
+      if (tender) {
+        if (!tender.projectId) await TenderDocument.updateOne({ _id: tender._id, companyId, projectId: null }, { $set: { projectId: project._id } }, { session });
+        const document = await createLinkedDocument({
+          companyId,
+          userId: params.userId,
+          projectId: project._id,
+          clientId: quote.clientId,
+          name: tender.title,
+          category: "tender_original",
+          file: { storageKey: tender.original.storageKey, fileName: tender.original.fileName, mimeType: tender.original.mimeType, size: tender.original.sizeBytes, sha256: tender.original.sha256 },
+          session,
+        });
+        documentId = document._id;
+        documentCreated = document.created;
+      }
+      return { kind, project, workItemCount: drafts.length, documentId, documentCreated };
+    });
+
+  let outcome: Outcome | null = null;
+  for (let attempt = 0; attempt < 3 && !outcome; attempt += 1) {
+    try {
+      outcome = await run();
+    } catch (error) {
+      if (!isDuplicateKeyError(error)) throw error;
+      // Lost a race on {companyId, sourceQuoteId} → the winner's project; a taken project number → try again.
+      const winner = await existingProjectOf(companyId, quote._id);
+      if (winner) outcome = { kind: "existing", projectId: winner._id };
+    }
+  }
+  if (!outcome) return fail(409, "projects.numberConflict");
+  if (outcome.kind === "failure") return outcome.failure;
+  if (outcome.kind === "existing") return visibleOutcome({ companyId, scope: params.scope, access: params.access, projectId: outcome.projectId, alreadyExisted: true });
+
+  // After the commit: audit, notifications, activity (not transactional).
+  const extraAudit = { sourceQuoteId: String(quote._id), quoteNumber: quote.quoteNumber, workItemCount: outcome.workItemCount };
+  if (outcome.kind === "created") {
+    await announceCreatedProject({ companyId, project: outcome.project, userId: params.userId, ipAddress: params.ipAddress, extraAudit });
+  } else {
+    await recordAuditLog({
+      entityType: "project",
+      entityId: String(outcome.project._id),
+      companyId: String(companyId),
+      action: "updated",
+      performedBy: params.userId,
+      newValue: extraAudit,
+      ipAddress: params.ipAddress,
+    });
+    emitActivityChanged({ userId: params.userId, type: "updated" });
+  }
+  if (outcome.documentCreated && outcome.documentId && tender) {
+    await recordAuditLog({
+      entityType: "document",
+      entityId: outcome.documentId,
+      companyId: String(companyId),
+      action: "created",
+      performedBy: params.userId,
+      newValue: { name: tender.title, category: "tender_original", version: 1, fileName: tender.original.fileName, size: tender.original.sizeBytes, sha256: tender.original.sha256 },
+      ipAddress: params.ipAddress,
+    });
+  }
+  return visibleOutcome({ companyId, scope: params.scope, access: params.access, projectId: outcome.project._id, alreadyExisted: false });
+}
+
+// ── work items ───────────────────────────────────────────────────────────────
+
+/** Work items of a project the caller can see (null = project not visible / absent → 404), in order. */
+export async function listProjectWorkItems(params: { companyId: IdLike; access: ProjectAccess; projectId: string }): Promise<WorkItemRecord[] | null> {
+  await ConnectDb();
+  const companyId = oid(params.companyId);
+  const project = await findVisibleProject({ companyId, access: params.access, id: params.projectId });
+  if (!project) return null;
+  return WorkItem.find({ companyId, projectId: project._id, deletedAt: null }).sort({ order: 1, _id: 1 }).lean<WorkItemRecord[]>();
+}
+
+/**
+ * PATCH /api/work-items/[id]: instructions, status, description; unit price / VAT only when `canWriteFinancials`
+ * (projectFinancials:view + projects:manage), otherwise silently dropped (M03-D66). A new unit price recomputes
+ * the contract amount (cents, rounded once).
+ */
+export async function updateWorkItem(params: {
+  companyId: IdLike;
+  access: ProjectAccess;
+  id: string;
+  userId: string;
+  input: UpdateWorkItemInput;
+  canWriteFinancials: boolean;
+  ipAddress?: string | null;
+}): Promise<WorkItemResult<WorkItemRecord>> {
+  await ConnectDb();
+  if (!isValidId(params.id)) return fail(404, "workItems.notFound");
+  const companyId = oid(params.companyId);
+  const current = await WorkItem.findOne({ _id: oid(params.id), companyId, deletedAt: null }).lean<WorkItemRecord | null>();
+  if (!current) return fail(404, "workItems.notFound");
+  if (!(await findVisibleProject({ companyId, access: params.access, id: String(current.projectId) }))) return fail(404, "workItems.notFound");
+
+  const input = params.input;
+  const set: Record<string, unknown> = {};
+  if (input.instructions !== undefined) set.instructions = input.instructions ?? "";
+  if (input.status !== undefined) set.status = input.status;
+  if (input.description !== undefined) set.description = input.description;
+  if (params.canWriteFinancials && current.kind === "item") {
+    if (input.vatRate !== undefined) set.vatRate = input.vatRate;
+    if (input.unitPriceExcludingTax !== undefined) {
+      set.unitPriceExcludingTax = input.unitPriceExcludingTax;
+      set.contractAmountExcludingTax = Math.round((current.contractQuantity ?? 0) * input.unitPriceExcludingTax);
+    }
+  }
+  const changed = Object.keys(set).filter((key) => (current as Record<string, unknown>)[key] !== set[key]);
+  if (changed.length === 0) return { success: true, data: current };
+
+  const updated = await WorkItem.findOneAndUpdate(
+    { _id: current._id, companyId, deletedAt: null },
+    { $set: { ...set, updatedBy: oid(params.userId) } },
+    { returnDocument: "after", runValidators: true }
+  ).lean<WorkItemRecord | null>();
+  if (!updated) return fail(404, "workItems.notFound");
+  await recordAuditLog({
+    entityType: "workItem",
+    entityId: params.id,
+    companyId: String(companyId),
+    action: "updated",
+    performedBy: params.userId,
+    oldValue: Object.fromEntries(changed.map((key) => [key, (current as Record<string, unknown>)[key] ?? null])),
+    newValue: Object.fromEntries(changed.map((key) => [key, set[key]])),
+    ipAddress: params.ipAddress,
+  });
+  emitActivityChanged({ userId: params.userId, type: "updated" });
+  return { success: true, data: updated };
+}
