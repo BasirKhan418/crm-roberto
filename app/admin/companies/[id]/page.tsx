@@ -11,6 +11,7 @@ import { Badge } from '@/components/ui/badge';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Switch } from '@/components/ui/switch';
+import { CompanyQuotasCard } from '@/components/usage/company-quotas-card';
 import { Skeleton } from '@/components/ui/skeleton';
 import {
   AlertDialog,
@@ -419,6 +420,9 @@ export default function AdminCompanyDetailPage() {
                   </Button>
                 </CardContent>
               </Card>
+
+              {/* M06/F5: paid chat options, quotas and current-month usage. */}
+              <CompanyQuotasCard companyId={data.company._id} onSaved={() => void loadCompany()} />
 
               <Card className="rounded-2xl border-slate-200/80 bg-white shadow-sm dark:border-slate-800/70 dark:bg-slate-950/40">
                 <CardHeader>
