@@ -49,8 +49,8 @@ All cron routes are protected by `CRON_SECRET`: header `Authorization: Bearer <C
 | `/api/cron/delivery-risks` | every 2 h (minute 10) | purchase-order delivery risks (overdue, needed before the expected date, short delivery) → managers, once per order and flag. Scheduler job `delivery-risks` only, never `vercel.json` (M06-D2) |
 
 **How to run them:**
-- **Vercel Hobby:** `vercel.json` runs only the daily invoice reminders. Run the two frequent jobs from **one** external scheduler:
-  - **Recommended:** `cron/reminders-scheduler.js` on any small Node host or container, with `CRON_TARGET_URL=https://<domain>`, `CRON_SECRET` and `CRON_SCHEDULER_JOBS=calendar,construction`.
+- **Vercel Hobby:** `vercel.json` runs only the daily invoice reminders. Run the three frequent jobs from **one** external scheduler:
+  - **Recommended:** `cron/reminders-scheduler.js` on any small Node host or container, with `CRON_TARGET_URL=https://<domain>`, `CRON_SECRET` and `CRON_SCHEDULER_JOBS=calendar,construction,delivery-risks`.
   - **Or an HTTP cron service** (e.g. cron-job.org, EasyCron) calling the two URLs with the Authorization header at the schedules above.
 - **Vercel Pro:** you may add the frequent crons to `vercel.json` instead:
   ```json
@@ -58,7 +58,7 @@ All cron routes are protected by `CRON_SECRET`: header `Authorization: Bearer <C
   { "path": "/api/cron/construction-reminders", "schedule": "*/5 * * * *" }
   ```
   Never add them while the team is on Hobby: the whole deployment would be refused (§1).
-- **EC2 / PM2 or Docker:** the `roby-scheduler` process / `scheduler` service runs all three (`CRON_SCHEDULER_JOBS` unset = all).
+- **EC2 / PM2 or Docker:** the `roby-scheduler` process / `scheduler` service runs all four (`CRON_SCHEDULER_JOBS` unset = all).
 
 Running a job twice by accident is safe: each pass is idempotent (Redis lock + atomic claims). Still, run the scheduler on exactly one machine.
 
