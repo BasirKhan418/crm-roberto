@@ -10,6 +10,10 @@ import { toast } from 'sonner';
 import { CalendarWorkspace } from '@/components/calendar/CalendarWorkspace';
 import CrmShell from '@/components/crm-shell';
 import { DocumentsWorkspace } from '@/components/documents/DocumentsWorkspace';
+import { ProjectMessagesTab } from '@/components/projects/chat/ProjectMessagesTab';
+import { ProjectMaterialsTab } from '@/components/projects/materials/ProjectMaterialsTab';
+import { ProjectHistoryTab } from '@/components/projects/media/ProjectHistoryTab';
+import { ProjectPhotosTab } from '@/components/projects/media/ProjectPhotosTab';
 import { ProjectDecisionsTab } from '@/components/projects/ProjectDecisionsTab';
 import { ProjectFinanceTab } from '@/components/projects/ProjectFinanceTab';
 import { ProjectForm } from '@/components/projects/ProjectForm';
@@ -48,8 +52,15 @@ import { canDeleteProject } from '@/lib/projects/status';
 import { getDefaultCrmLandingPath, hasModuleActionAccess } from '@/lib/route-access';
 
 /** Tab order of M03 §6 F2 (+ M04/F4 work items). Tabs whose module the user cannot use are not rendered. */
-const PROJECT_TABS = ['overview', 'workItems', 'tasks', 'calendar', 'documents', 'decisions', 'time', 'finance', 'links'] as const;
+// M06: materials, photos, history, messages (construction feature + the module's view permission).
+const PROJECT_TABS = ['overview', 'workItems', 'materials', 'photos', 'history', 'messages', 'tasks', 'calendar', 'documents', 'decisions', 'time', 'finance', 'links'] as const;
 type ProjectTab = (typeof PROJECT_TABS)[number];
+const M06_TAB_LABELS: Partial<Record<ProjectTab, string>> = {
+  materials: 'materials.entityNamePlural',
+  photos: 'projectMedia.entityNamePlural',
+  history: 'projectMedia.historyTab',
+  messages: 'projectChat.messagesTab',
+};
 
 export default function ProjectDetailPage() {
   const params = useParams<{ id: string }>();
@@ -81,6 +92,10 @@ export default function ProjectDetailPage() {
     overview: true,
     // M04/F4: work items exist only with the construction module (the API answers 403 otherwise).
     workItems: user?.featureFlags?.construction === true,
+    materials: user?.featureFlags?.construction === true && access('materials', 'view'),
+    photos: user?.featureFlags?.construction === true && access('projectMedia', 'view'),
+    history: user?.featureFlags?.construction === true && access('projectMedia', 'view'),
+    messages: user?.featureFlags?.construction === true && access('projectChat', 'view'),
     tasks: access('tasks', 'view'),
     calendar: access('calendar', 'view'),
     documents: access('documents', 'view'),
@@ -196,7 +211,7 @@ export default function ProjectDetailPage() {
             <TabsList className="w-max">
               {tabs.map((value) => (
                 <TabsTrigger key={value} value={value} data-testid={`project-tab-${value}`} className="min-h-9 px-3">
-                  {value === 'workItems' ? translate(locale, 'workItems.ui.tab') : t(`tabs.${value}`)}
+                  {value === 'workItems' ? translate(locale, 'workItems.ui.tab') : M06_TAB_LABELS[value] ? translate(locale, M06_TAB_LABELS[value]) : t(`tabs.${value}`)}
                 </TabsTrigger>
               ))}
             </TabsList>
@@ -254,6 +269,26 @@ export default function ProjectDetailPage() {
                   canViewClients: access('clients', 'view'),
                 }}
               />
+            </TabsContent>
+          ) : null}
+          {available.materials ? (
+            <TabsContent value="materials">
+              <ProjectMaterialsTab projectId={project._id} />
+            </TabsContent>
+          ) : null}
+          {available.photos ? (
+            <TabsContent value="photos">
+              <ProjectPhotosTab projectId={project._id} />
+            </TabsContent>
+          ) : null}
+          {available.history ? (
+            <TabsContent value="history">
+              <ProjectHistoryTab projectId={project._id} />
+            </TabsContent>
+          ) : null}
+          {available.messages ? (
+            <TabsContent value="messages">
+              <ProjectMessagesTab projectId={project._id} />
             </TabsContent>
           ) : null}
           <TabsContent value="decisions">

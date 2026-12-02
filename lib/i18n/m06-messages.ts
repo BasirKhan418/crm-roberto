@@ -142,6 +142,7 @@ export const m06Messages = {
     projectMedia: {
       entityName: 'Photo',
       entityNamePlural: 'Photos',
+      historyTab: 'History',
       notFound: 'Photo not found.',
       // M06/B5 (agent B)
       fileNotFound: 'This file is not available.',
@@ -215,6 +216,7 @@ export const m06Messages = {
     projectChat: {
       entityName: 'Conversation',
       entityNamePlural: 'Conversations',
+      messagesTab: 'Messages',
       threadNotFound: 'Conversation not found.',
       messageNotFound: 'Message not found.',
       validation: {
@@ -467,6 +469,7 @@ export const m06Messages = {
     projectMedia: {
       entityName: 'Photo',
       entityNamePlural: 'Photos',
+      historyTab: 'Historique',
       notFound: 'Photo introuvable.',
       // M06/B5 (agent B)
       fileNotFound: 'Ce fichier n’est pas disponible.',
@@ -540,6 +543,7 @@ export const m06Messages = {
     projectChat: {
       entityName: 'Conversation',
       entityNamePlural: 'Conversations',
+      messagesTab: 'Messages',
       threadNotFound: 'Conversation introuvable.',
       messageNotFound: 'Message introuvable.',
       validation: {
