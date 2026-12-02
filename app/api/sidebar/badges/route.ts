@@ -133,9 +133,8 @@ export async function GET() {
 
     return NextResponse.json({ success: true, data: { quotes, invoices, tickets, expenses, purchaseOrders } });
   } catch (error) {
-    return NextResponse.json(
-      { success: false, message: `Error fetching sidebar badges: ${String(error)}` },
-      { status: 500 }
-    );
+    // M06: never put error details in a response (00-GROUND-RULES §2); log them server-side.
+    console.error("[GET /api/sidebar/badges]", error);
+    return NextResponse.json({ success: false, message: "Internal error" }, { status: 500 });
   }
 }
