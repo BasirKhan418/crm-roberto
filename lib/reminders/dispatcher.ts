@@ -369,7 +369,10 @@ async function deliver(row: ScheduledRow): Promise<Outcome> {
       message: () => body,
       push: row.channel === "push",
     });
-    return result.notified > 0 ? { status: "sent" } : { status: "cancelled", reason: "recipient_inactive" };
+    // M05-D38: the recipient was checked active just above with the notifier's own criteria (activeRecipients), so
+    // 0 notified means the notifier failed (it swallows errors, e.g. a transient database error): retry like an email
+    // failure (+5 min, failed at 3). A recipient deactivated in between is cancelled by the check above on the retry.
+    return result.notified > 0 ? { status: "sent" } : { status: "error", reason: "notify_failed" };
   }
 
   if (row.channel === "email") {
