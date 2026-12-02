@@ -49,6 +49,7 @@ export function ParticipantsPanel({ projectId, locale, externalThreads, onThread
   const [busyId, setBusyId] = useState<string | null>(null);
   const inviteButtonRef = useRef<HTMLButtonElement | null>(null);
   const actionOpenerRef = useRef<HTMLElement | null>(null);
+  const lastRevokeIdRef = useRef<string | null>(null);
 
   async function renew(participant: ParticipantItem, opener: HTMLElement) {
     actionOpenerRef.current = opener;
@@ -66,14 +67,17 @@ export function ParticipantsPanel({ projectId, locale, externalThreads, onThread
   async function revoke(participant: ParticipantItem) {
     setBusyId(participant._id);
     const result = await chatRequest(`/api/projects/${projectId}/external-participants/${participant._id}/revoke`, 'POST');
-    setBusyId(null);
-    setRevoking(null);
     if (!result.ok) {
+      setBusyId(null);
+      setRevoking(null);
       toastChatFailure(locale, result, 'projectChat.ui.revokeFailed');
       return;
     }
+    // Refresh the list before closing: the focus then lands on the row's "Reactivate" button, not on a removed one.
+    await mutate();
+    setBusyId(null);
+    setRevoking(null);
     toast.success(t('revoked', { name: participant.name }));
-    void mutate();
     onThreadsChanged();
   }
 
@@ -158,6 +162,7 @@ export function ParticipantsPanel({ projectId, locale, externalThreads, onThread
                         disabled={busy}
                         onClick={(event) => {
                           actionOpenerRef.current = event.currentTarget;
+                          lastRevokeIdRef.current = participant._id;
                           setRevoking(participant);
                         }}
                         data-testid={`ext-revoke-${participant._id}`}
@@ -198,8 +203,11 @@ export function ParticipantsPanel({ projectId, locale, externalThreads, onThread
         <AlertDialogContent
           data-testid="ext-revoke-dialog"
           onCloseAutoFocus={(event) => {
-            const target = actionOpenerRef.current;
-            if (target && target.isConnected) {
+            // After a revoke the opener ("Revoke") disappears: the row's "Reactivate" button takes the focus.
+            const opener = actionOpenerRef.current;
+            const fallback = lastRevokeIdRef.current ? document.querySelector<HTMLElement>(`[data-testid="ext-renew-${lastRevokeIdRef.current}"]`) : null;
+            const target = opener && opener.isConnected ? opener : fallback;
+            if (target) {
               event.preventDefault();
               target.focus();
             }
