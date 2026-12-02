@@ -399,6 +399,13 @@ export async function updateChecklistItem(params: {
   if (input.photo && !isCompanyStorageKey({ companyId, key: input.photo.storageKey, area: "checklists" })) {
     return fail(400, "checklists.errors.photoInvalid", { field: "photo.storageKey" });
   }
+  // A presigned key is attached once (like absence attachments): re-sending the item's own key stays idempotent, any
+  // other use of a key already attached somewhere in the company is refused (M05-D40).
+  if (input.photo && input.photo.storageKey !== current.photo?.storageKey) {
+    if (await ProjectChecklist.exists({ companyId, "items.photo.storageKey": input.photo.storageKey })) {
+      return fail(400, "checklists.errors.photoInvalid", { field: "photo.storageKey" });
+    }
+  }
 
   const set: Record<string, unknown> = {};
   if (input.confirmed !== undefined) {

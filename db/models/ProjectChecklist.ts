@@ -49,6 +49,11 @@ const ProjectChecklistSchema = new mongoose.Schema(
 
 ProjectChecklistSchema.index({ companyId: 1, projectId: 1, date: 1 }, { unique: true, name: "project_checklist_company_project_day" });
 ProjectChecklistSchema.index({ companyId: 1, date: 1, status: 1 });
+// M05-D40: photo key reuse check (only items with a photo are indexed).
+ProjectChecklistSchema.index(
+  { companyId: 1, "items.photo.storageKey": 1 },
+  { name: "project_checklist_photo_key", partialFilterExpression: { "items.photo.storageKey": { $exists: true } } }
+);
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 const ProjectChecklist: Model<any> = mongoose.models.ProjectChecklist || mongoose.model("ProjectChecklist", ProjectChecklistSchema);
