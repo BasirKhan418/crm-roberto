@@ -39,7 +39,7 @@ describe("materialsUiAccess (default matrix)", () => {
   });
 
   it("construction off (or missing) hides everything", () => {
-    for (const flags of [{ construction: false, businessCenter: true }, {}]) {
+    for (const flags of [{ construction: false, businessCenter: true }, {}] as Array<Record<string, boolean>>) {
       const access = materialsUiAccess(user("administrator", flags));
       expect(access.canView || access.canCreate || access.canConsume || access.canOrderShortages).toBe(false);
     }
