@@ -87,6 +87,11 @@ export function canAccessCrmPath(
     return hasModuleActionAccess({ role, modulePermissions, moduleKey: "settings", action: "view" });
   }
 
+  // M04/F1: tenders need the construction feature explicitly ON (paid module, default off) AND tenders:view.
+  if (matchesRoutePrefix(pathname, "/tenders")) {
+    return featureFlags?.construction === true && hasModuleActionAccess({ role, modulePermissions, moduleKey: "tenders", action: "view" });
+  }
+
   // M03/B7: Business Center pages (feature businessCenter AND view on their module).
   const businessCenterModule = businessCenterModuleForPath(pathname);
   if (businessCenterModule) {

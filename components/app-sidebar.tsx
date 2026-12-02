@@ -15,7 +15,7 @@ import {
   SidebarMenuButton,
   SidebarMenuItem,
 } from "@/components/ui/sidebar"
-import { Building2Icon, CalendarIcon, CheckSquareIcon, FileDownIcon, FilesIcon, FileTextIcon, FolderKanbanIcon, LayoutDashboardIcon, MessageSquareIcon, NotebookPenIcon, PackageSearchIcon, ReceiptTextIcon, SettingsIcon, TruckIcon, UsersIcon, WalletCardsIcon } from "lucide-react"
+import { Building2Icon, CalendarIcon, CheckSquareIcon, FileDownIcon, FileSpreadsheetIcon, FilesIcon, FileTextIcon, FolderKanbanIcon, LayoutDashboardIcon, MessageSquareIcon, NotebookPenIcon, PackageSearchIcon, ReceiptTextIcon, SettingsIcon, TruckIcon, UsersIcon, WalletCardsIcon } from "lucide-react"
 import { useLocale } from "@/components/providers/locale-provider"
 import { useAuthMe } from "@/hooks/useAuthMe"
 import { canAccessCrmPath, getSettingsLandingPath } from "@/lib/route-access"
@@ -46,6 +46,7 @@ type NavKey =
   | "clients"
   | "suppliers"
   | "catalogue"
+  | "tenders"
   | "quotes"
   | "invoices"
   | "tickets"
@@ -64,6 +65,8 @@ const navItems: ReadonlyArray<{
   { key: "clients", url: "/clients", icon: <UsersIcon /> },
   { key: "suppliers", url: "/suppliers", icon: <TruckIcon /> },
   { key: "catalogue", url: "/catalogue", icon: <PackageSearchIcon /> },
+  // M04/F1: shown only with tenders:view AND the construction feature (canAccessCrmPath).
+  { key: "tenders", url: "/tenders", icon: <FileSpreadsheetIcon /> },
   { key: "quotes", url: "/quotes", icon: <ReceiptTextIcon /> },
   { key: "invoices", url: "/invoices", icon: <FileTextIcon /> },
   { key: "tickets", url: "/tickets", icon: <MessageSquareIcon /> },
@@ -93,6 +96,7 @@ const sidebarMessages = {
       clients: "Clients",
       suppliers: "Suppliers",
       catalogue: "Products & Services",
+      tenders: "Tenders",
       quotes: "Quotes",
       notes: "Notes",
       expenses: "Expenses",
@@ -121,6 +125,7 @@ const sidebarMessages = {
       clients: "Clients",
       suppliers: "Fournisseurs",
       catalogue: "Produits & Services",
+      tenders: "Appels d'offres",
       quotes: "Devis",
       notes: "Notes",
       expenses: "Dépenses",
@@ -267,7 +272,7 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
                     isActive={isActive}
                     className="h-10 bg-transparent text-(--color-text-secondary) hover:bg-transparent hover:text-(--color-text-secondary) data-[active=true]:bg-(--color-background-info) data-[active=true]:text-(--color-text-info)"
                   >
-                    <Link href={item.url}>
+                    <Link href={item.url} data-testid={item.key === "tenders" ? "nav-tenders" : undefined}>
                       {item.icon}
                       <span>{t.nav[item.key]}</span>
                       {badgeNode}

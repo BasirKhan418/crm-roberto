@@ -42,6 +42,8 @@ const protectedRoutePrefixes = [
   '/calendar',
   '/documents',
   '/profitability',
+  // M04: tenders (list + review).
+  '/tenders',
 ];
 const adminProtectedPrefixes = ['/admin'];
 const adminPublicRoutes = ['/admin/login', '/admin/forgot-password'];
