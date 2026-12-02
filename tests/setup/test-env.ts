@@ -4,7 +4,12 @@
  * only fills variables that are still undefined. This guarantees no real database, SMTP, S3,
  * Stripe, Redis or OpenAI credentials from a developer's .env.local reach the test server.
  */
-export const TEST_PORT = 3100;
+/**
+ * Port of the test server. TEST_PORT lets several worktrees run their own test server at the same time
+ * (each worktree has its own in-memory MongoDB, tests/.seed-ids.json, tests/.auth/* and .env.test.local).
+ */
+export const TEST_PORT = parseTestPort(process.env.TEST_PORT);
+
 export const TEST_BASE_URL = `http://localhost:${TEST_PORT}`;
 export const TEST_JWT_SECRET = "test-secret";
 export const TEST_PASSWORD_PEPPER = "test-pepper";
@@ -86,4 +91,14 @@ export function serializeEnvFile(env: Record<string, string>): string {
   return `${Object.entries(env)
     .map(([key, value]) => `${key}=${JSON.stringify(value)}`)
     .join("\n")}\n`;
+}
+
+/** TEST_PORT (default 3100) must be a plain TCP port number; anything else is a configuration error. */
+export function parseTestPort(value: string | undefined): number {
+  if (value === undefined || value.trim() === "") return 3100;
+  const port = Number(value);
+  if (!Number.isInteger(port) || port < 1024 || port > 65535) {
+    throw new Error(`TEST_PORT must be an integer between 1024 and 65535 (got "${value}")`);
+  }
+  return port;
 }

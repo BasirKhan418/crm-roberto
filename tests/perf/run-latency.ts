@@ -1,5 +1,5 @@
 /**
- * Latency harness (M00/B6). Boots nothing: expects the app on :3100 with the perf dataset:
+ * Latency harness (M00/B6). Boots nothing: expects the app on TEST_PORT (default 3100) with the perf dataset:
  *
  *   terminal 1:  PERF_SEED=1 npx tsx tests/setup/test-server.ts      (next build + start, in-memory DB, seed + perf seed)
  *   terminal 2:  npm run test:perf                    → exits 1 on any budget breach
@@ -39,8 +39,9 @@ import autocannon from "autocannon";
 
 import { PERF_RECORD_SETS, perfUploadCsv, resolvePerfPath, splitAmongConnections } from "./perf-ids";
 import { measurePageVitals, printPageTable, type PageBudget, type PageResult } from "./web-vitals";
+import { TEST_BASE_URL } from "../setup/test-env";
 
-const BASE_URL = process.env.PERF_BASE_URL || "http://localhost:3100";
+const BASE_URL = process.env.PERF_BASE_URL || TEST_BASE_URL;
 const PERF_EMAIL = "perf-admin@perf.test";
 const PERF_PASSWORD = "Test1234!";
 

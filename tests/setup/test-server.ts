@@ -3,7 +3,7 @@
  *  1. starts a dedicated in-memory MongoDB replica set (kept alive while this process lives),
  *  2. writes MONGO_URI + the full test env to .env.test.local,
  *  3. runs the deterministic seed (plus tests/perf/seed-perf.ts when PERF_SEED=1),
- *  4. runs `next dev -p 3100` (PW_DEV=1) or `next build && next start -p 3100`,
+ *  4. runs `next dev -p $TEST_PORT` (PW_DEV=1) or `next build && next start -p $TEST_PORT` (default 3100),
  *     with the test env overriding anything from .env.local.
  * Stops Mongo when Next exits or when Playwright terminates the process.
  */
