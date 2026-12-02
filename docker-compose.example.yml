@@ -1,0 +1,58 @@
+# Example stack (docs/deployment/DEPLOYMENT.md §5). Copy to docker-compose.yml and create .env.production next to it
+# (never commit it). MongoDB (Atlas) and S3 are external. Valkey here serves the BullMQ queues (VALKEY_URL) only; the
+# OTP / lock Redis (REDIS_HOST, TLS + password) is external too (e.g. ElastiCache or Upstash).
+#   docker compose build && docker compose up -d
+x-app: &app
+  build:
+    context: .
+    args:
+      NEXT_PUBLIC_APP_URL: ${NEXT_PUBLIC_APP_URL}
+      NEXT_PUBLIC_SITE_URL: ${NEXT_PUBLIC_SITE_URL}
+      NEXT_PUBLIC_VAPID_PUBLIC_KEY: ${NEXT_PUBLIC_VAPID_PUBLIC_KEY}
+  image: roby-hub:latest
+  env_file: .env.production
+  environment:
+    VALKEY_URL: redis://valkey:6379
+  restart: unless-stopped
+  depends_on:
+    - valkey
+
+services:
+  web:
+    <<: *app
+    ports:
+      - "3000:3000"
+
+  worker-tenders:
+    <<: *app
+    command: ["npm", "run", "worker:tenders"]
+    healthcheck:
+      disable: true
+
+  worker-expenses-ocr:
+    <<: *app
+    command: ["npm", "run", "worker:expenses-ocr"]
+    healthcheck:
+      disable: true
+
+  scheduler:
+    <<: *app
+    command: ["node", "cron/reminders-scheduler.js"]
+    environment:
+      VALKEY_URL: redis://valkey:6379
+      # The scheduler calls the web container over the compose network.
+      CRON_TARGET_URL: http://web:3000
+    healthcheck:
+      disable: true
+    depends_on:
+      - web
+
+  valkey:
+    image: valkey/valkey:8-alpine
+    command: ["valkey-server", "--appendonly", "yes"]
+    volumes:
+      - valkey-data:/data
+    restart: unless-stopped
+
+volumes:
+  valkey-data:
