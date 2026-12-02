@@ -172,7 +172,7 @@ test.describe("businessCenter feature off", () => {
 });
 
 // ── M04: construction feature off (Beta's default: never toggled, so nothing to restore) ──
-const CONSTRUCTION_CALLS: Array<["GET" | "POST" | "PATCH" | "DELETE", string]> = [
+const CONSTRUCTION_CALLS: Array<["GET" | "POST" | "PUT" | "PATCH" | "DELETE", string]> = [
   ["GET", "/api/tenders"],
   ["POST", "/api/tenders"],
   ["POST", "/api/tenders/upload-presign"],
@@ -214,6 +214,11 @@ const CONSTRUCTION_CALLS: Array<["GET" | "POST" | "PATCH" | "DELETE", string]> =
   ["POST", `/api/checklists/${beta.checklists.today}/complete`],
   ["GET", `/api/projects/${beta.projects.inProgress}/checklists`],
   ["POST", `/api/projects/${beta.projects.inProgress}/checklists`],
+  // M05/B5
+  ["GET", "/api/reminder-rules"],
+  ["PUT", "/api/reminder-rules"],
+  ["GET", `/api/projects/${beta.projects.inProgress}/reminder-rules`],
+  ["PUT", `/api/projects/${beta.projects.inProgress}/reminder-rules`],
 ];
 
 test.describe("construction feature off (Beta)", () => {

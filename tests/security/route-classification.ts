@@ -67,6 +67,8 @@ export const ROUTE_CLASSIFICATION: Record<string, RouteClass> = {
   // ── cron / webhook ─────────────────────────────────────────────────────
   "/api/cron/reminders": "cron",
   "/api/cron/calendar-reminders": "cron",
+  // M05/B5: site reminder dispatcher (every 5 minutes).
+  "/api/cron/construction-reminders": "cron",
   "/api/stripe/webhook": "webhook",
   "/api/expenses/email-ingest": "webhook",
 
@@ -298,6 +300,9 @@ export const ROUTE_CLASSIFICATION: Record<string, RouteClass> = {
   "/api/checklists/[checklistId]/items/[itemId]/photo": "company",
   "/api/checklists/[checklistId]/complete": "company",
   "/api/projects/[id]/checklists": "company",
+  // M05/B5: reminder rules (company defaults + project overrides; planning:manage, feature construction)
+  "/api/reminder-rules": "company",
+  "/api/projects/[id]/reminder-rules": "company",
   "/api/work-items/[id]": "company",
   // M03/B7: sidebar entries, dashboard widgets, client projects
   "/api/sidebar": "company-self",

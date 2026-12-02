@@ -70,6 +70,11 @@ export function buildTestServerEnv(mongoUri: string): Record<string, string> {
     VAPID_PRIVATE_KEY: "",
     VAPID_SUBJECT: "mailto:push@roby.test",
     NEXT_PUBLIC_ENABLE_SW: "",
+    // M05/B5: no SMS gateway in tests.
+    SMS_PROVIDER: "disabled",
+    SMS_HTTP_URL: "",
+    SMS_HTTP_TOKEN: "",
+    SMS_HTTP_FROM: "",
 
     ENABLE_TEST_ROUTES: "1",
     NEXT_TELEMETRY_DISABLED: "1",

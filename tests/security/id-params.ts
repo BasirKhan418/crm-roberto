@@ -84,6 +84,7 @@ export const ID_PARAMS: Record<string, Record<string, Picker>> = {
   "/api/checklists/[checklistId]/items/[itemId]/photo": { checklistId: (c) => c.checklists.today, itemId: () => "default-helmets" },
   "/api/checklists/[checklistId]/complete": { checklistId: (c) => c.checklists.today },
   "/api/projects/[id]/checklists": { id: (c) => c.projects.inProgress },
+  "/api/projects/[id]/reminder-rules": { id: (c) => c.projects.inProgress },
   "/api/projects/[id]/profitability": { id: (c) => c.projects.inProgress },
   "/api/settings/users/[id]/cost-rate": { id: (c) => c.users.technician!.id },
   "/api/calendar/[id]": { id: (c) => c.calendar.appointment },

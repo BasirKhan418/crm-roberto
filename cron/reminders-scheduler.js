@@ -116,10 +116,46 @@ cron.schedule(
   { timezone: 'UTC' }
 );
 
+// M05/B5: site reminders (push, email, optional SMS) every 5 minutes (same as vercel.json, which needs a Vercel plan
+// that allows 5-minute crons; this EC2/PM2 scheduler is the fallback).
+const CONSTRUCTION_ENDPOINT = `${BASE_URL.replace(/\/$/, '')}/api/cron/construction-reminders`;
+
+async function triggerConstructionCron() {
+  const startedAt = new Date().toISOString();
+  try {
+    const response = await fetch(CONSTRUCTION_ENDPOINT, {
+      method: 'GET',
+      headers: {
+        Authorization: `Bearer ${CRON_SECRET}`,
+        'x-cron-secret': CRON_SECRET,
+        'user-agent': 'ec2-cron-construction/1.0',
+      },
+    });
+    const text = await response.text();
+    if (!response.ok) {
+      console.error('[cron-construction] Request failed', { startedAt, status: response.status, payload: text.slice(0, 500) });
+      return;
+    }
+    console.info('[cron-construction] Request succeeded', { startedAt, status: response.status });
+  } catch (error) {
+    console.error('[cron-construction] Network/Runtime failure', { startedAt, error: error instanceof Error ? error.message : String(error) });
+  }
+}
+
+cron.schedule(
+  '*/5 * * * *',
+  () => {
+    void triggerConstructionCron();
+  },
+  { timezone: 'UTC' }
+);
+
 console.info('[cron-reminders] Scheduler started', {
   endpoint: ENDPOINT,
   schedule: ['0 7 * * *', '0 19 * * *'],
   calendarEndpoint: CALENDAR_ENDPOINT,
   calendarSchedule: '*/15 * * * *',
+  constructionEndpoint: CONSTRUCTION_ENDPOINT,
+  constructionSchedule: '*/5 * * * *',
   timezone: 'UTC',
 });

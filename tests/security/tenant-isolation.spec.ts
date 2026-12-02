@@ -123,6 +123,8 @@ const ID_BODIES: Record<string, Record<string, unknown>> = {
   "PATCH /api/checklists/templates/[id]": { name: "Cross-company rename" },
   "PATCH /api/checklists/[checklistId]/items/[itemId]": { confirmed: true, note: "Cross-company" },
   "POST /api/projects/[id]/checklists": { date: "2026-12-01" },
+  // M05/B5: a valid override, so the answer proves the feature / ownership check.
+  "PUT /api/projects/[id]/reminder-rules": { rules: [{ event: "assignment_start", offsetsMinutes: [60], channels: ["push"], recipients: "assignees", isActive: true }] },
   "POST /api/share-links/[id]/email": { to: ["cross-company@example.test"], token: "A".repeat(43) },
   "PATCH /api/time-entries/[id]": { hours: 1 },
   "PATCH /api/settings/users/[id]/cost-rate": { hourlyCostRate: 1 },

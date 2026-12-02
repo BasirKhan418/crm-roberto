@@ -70,6 +70,8 @@ const CompanySettingsSchema = new mongoose.Schema(
       quoteSend: { type: EmailTemplateSchema, default: () => ({}) },
       invoiceSend: { type: EmailTemplateSchema, default: () => ({}) },
     },
+    // M05/B5: optional SMS reminders are a paid option switched on by ROBY (no UI for companies; default off).
+    smsEnabled: { type: Boolean, default: false },
     updatedBy: { type: mongoose.Schema.Types.ObjectId, ref: "User", default: null },
   },
   { timestamps: true }

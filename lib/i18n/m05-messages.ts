@@ -124,6 +124,34 @@ export const m05Messages = {
         empty: 'Nothing to update.',
       },
     },
+    siteReminders: {
+      validation: {
+        invalidEvent: 'Unknown reminder.',
+        invalidOffset: 'Choose a reminder between 5 minutes and 2 days before.',
+        offsetsRequired: 'Add at least one reminder time.',
+        tooManyOffsets: 'At most 6 reminder times.',
+        invalidChannel: 'Unknown channel.',
+        channelsRequired: 'Choose at least one channel.',
+        invalidRecipients: 'Choose who receives the reminder.',
+        rulesRequired: 'Nothing to save.',
+        duplicateEvent: 'Each reminder can be set only once.',
+      },
+      errors: {
+        projectNotFound: 'Project not found.',
+      },
+      notification: {
+        startTitle: 'Site start at {time}: {number}',
+        departureTitle: 'Departure at {time}: {number}',
+        message: '{name}, {day}',
+      },
+      email: {
+        subject: 'Reminder: {title}',
+        documentLabel: 'Site reminder',
+        detailsLabel: 'Details',
+        body: '{title}. {body}',
+        ctaLabel: 'Open my day',
+      },
+    },
   },
   fr: {
     planning: {
@@ -243,6 +271,34 @@ export const m05Messages = {
       validation: {
         invalidPhone: 'Utilisez un numéro international, par ex. +352 621 123 456.',
         empty: 'Rien à mettre à jour.',
+      },
+    },
+    siteReminders: {
+      validation: {
+        invalidEvent: 'Rappel inconnu.',
+        invalidOffset: 'Choisissez un rappel entre 5 minutes et 2 jours avant.',
+        offsetsRequired: 'Ajoutez au moins un horaire de rappel.',
+        tooManyOffsets: 'Au maximum 6 horaires de rappel.',
+        invalidChannel: 'Canal inconnu.',
+        channelsRequired: 'Choisissez au moins un canal.',
+        invalidRecipients: 'Choisissez qui reçoit le rappel.',
+        rulesRequired: 'Rien à enregistrer.',
+        duplicateEvent: 'Chaque rappel ne peut être défini qu’une fois.',
+      },
+      errors: {
+        projectNotFound: 'Projet introuvable.',
+      },
+      notification: {
+        startTitle: 'Début de chantier à {time} : {number}',
+        departureTitle: 'Départ à {time} : {number}',
+        message: '{name}, {day}',
+      },
+      email: {
+        subject: 'Rappel : {title}',
+        documentLabel: 'Rappel chantier',
+        detailsLabel: 'Détails',
+        body: '{title}. {body}',
+        ctaLabel: 'Ouvrir ma journée',
       },
     },
   },

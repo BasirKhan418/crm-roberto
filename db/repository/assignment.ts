@@ -178,8 +178,22 @@ export function onAssignmentChange(listener: AssignmentListener): void {
   if (!listeners.includes(listener)) listeners.push(listener);
 }
 
+/**
+ * M05/B5: the reminder scheduler (lib/reminders/schedule-construction.ts) registers its listener when loaded; it
+ * imports this repository, so it is loaded lazily on the first change (M05-D18 pattern).
+ */
+let reminderListeners: Promise<unknown> | null = null;
+function loadReminderListeners(): Promise<unknown> {
+  reminderListeners ??= import("@/lib/reminders/schedule-construction").catch((error) => {
+    reminderListeners = null;
+    console.error("[assignments] reminder scheduler unavailable", error);
+  });
+  return reminderListeners;
+}
+
 async function afterChange(companyId: ObjectIdT, change: AssignmentChange): Promise<void> {
   await invalidatePlanningCache(companyId);
+  await loadReminderListeners();
   for (const listener of listeners) {
     try {
       await listener(companyId, change);
