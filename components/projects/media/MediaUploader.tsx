@@ -280,7 +280,7 @@ export function MediaUploader({ projectId, mode = 'standard', onDone }: { projec
               key={value}
               className={cn(
                 'flex min-h-11 cursor-pointer items-center justify-center rounded-md px-2 text-sm font-medium has-focus-visible:ring-3 has-focus-visible:ring-ring/50 sm:min-h-9',
-                phase === value ? 'bg-background shadow-sm' : 'text-muted-foreground'
+                phase === value ? 'bg-background shadow-sm' : 'text-slate-700 dark:text-slate-300'
               )}
             >
               <input type="radio" value={value} className="sr-only" disabled={busy} {...register('phase')} data-testid={`media-upload-phase-${value}`} />

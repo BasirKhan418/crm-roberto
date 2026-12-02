@@ -112,7 +112,7 @@ export function ProjectMaterialsTab({ projectId }: { projectId: string }) {
   const materialCell = (requirement: RequirementItem) => (
     <div className="min-w-0">
       <p className="truncate font-semibold">{requirement.material?.name ?? t('unknownMaterial')}</p>
-      <p className="truncate text-xs text-muted-foreground">
+      <p className="truncate text-xs text-slate-600 dark:text-slate-300">
         {[requirement.material?.sku, requirement.workItem ? [requirement.workItem.number, requirement.workItem.description].filter(Boolean).join(' ') : null].filter(Boolean).join(' · ')}
       </p>
       {requirement.notes ? <p className="mt-0.5 line-clamp-2 text-xs whitespace-pre-line">{requirement.notes}</p> : null}

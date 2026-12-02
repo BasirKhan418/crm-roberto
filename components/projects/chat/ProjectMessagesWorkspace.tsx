@@ -186,7 +186,7 @@ export function ProjectMessagesWorkspace({ projectId }: { projectId: string }) {
               onClick={() => setSection(key)}
               className={cn(
                 'flex flex-1 items-center justify-center gap-2 rounded-md px-3 py-1.5 text-sm font-medium focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring sm:flex-none',
-                section === key ? 'bg-background text-foreground shadow-sm' : 'text-muted-foreground hover:text-foreground'
+                section === key ? 'bg-background text-foreground shadow-sm' : 'text-slate-700 hover:text-foreground dark:text-slate-300'
               )}
               data-testid={`chat-section-${key}`}
             >
