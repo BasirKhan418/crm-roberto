@@ -41,6 +41,12 @@
   - The terminology hook must wrap these keys (Projects → "Chantiers", …).
 - **Page access:** `lib/route-access.ts` `businessCenterModuleForPath()` / `canAccessCrmPath` and the `proxy.ts` prefixes (M03-D54) gate the pages. A module switched off must keep answering 403 on the API and hide the entry.
 
+### 2.2 Built in M06 that this milestone uses (verified at tag `m06-done`; see `handoffs/HANDOFF-M06.md` + part 1)
+
+- **Paid chat options + quotas:** feature keys `voiceMessages`, `videoMessages`, `aiTranscription` (default false) in `COMPANY_FEATURE_KEYS`; `Company.quotas {storageGb (10), voiceMinutesPerMonth, videoGbPerMonth, transcriptionMinutesPerMonth (0)}`; usage per Luxembourg month in `CompanyUsage {companyId, period}` (storage carried forward). `lib/usage/quotas.ts` `getCompanyQuotas()` is the single place to replace with the M09 entitlements (Plan + overrides); `consumeQuota()` is atomic and answers 402 `{message usage.quotaExceeded, metric, quota, used}`.
+- **Super Admin UI/API:** `GET/PATCH /api/admin/companies/[id]/quotas` (strict body, audited) and the "Options & quotas" card (`components/usage/company-quotas-card.tsx`) on `/admin/companies/[id]`; companies see `GET /api/settings/usage` (card on `/settings`). M09's module catalogue must keep these key strings.
+- **Module keys:** `materials, purchaseOrders, projectMedia, projectChat` (role matrix, `construction` feature).
+
 ## 3. Read before coding
 
 `00-GROUND-RULES.md` §4 (both gates, feature keys), §5, §8 (terminology / `useTerm`), §9 (migrations), §10; `01-TESTING-STRATEGY.md`; `db/models/Company.ts`; `lib/company-features.ts`; `lib/company-route-access.ts` (M01 version); `lib/route-access.ts`; `components/app-sidebar.tsx`; `utils/middlewares/checkMe.ts`; `app/api/admin/_shared.ts`; `db/repository/super-admin.ts`; `app/admin/companies/[id]/page.tsx`; `app/admin/companies/page.tsx`; `components/admin-sidebar.tsx`; `app/(auth)/workspace-setup/page.tsx`; `app/api/(auth)/workspace-setup/route.ts`; `validators/auth.schema.ts`; `db/repository/company.ts`; `db/models/{CustomFieldDefinition,WorkflowDefinition,CompanySettings,User}.ts` and their repositories (M02); `db/repository/role-matrix.ts`; `lib/permissions.ts`; `lib/i18n/messages.ts`; `lib/storage/*` (storage usage for quotas); `db/models/CompanyUsage.ts` (M06).
