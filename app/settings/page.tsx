@@ -31,6 +31,7 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { CompanyUsageCard } from '@/components/usage/company-usage-card';
 import { useAuthMe } from '@/hooks/useAuthMe';
 import { canAccessCrmPath } from '@/lib/route-access';
 import { resolveTranslatedError, formatInvoiceDisplayNumber } from '@/lib/i18n/messages';
@@ -434,6 +435,9 @@ export default function SettingsHomePage() {
   return (
     <div className="space-y-5 sm:space-y-6">
       <ConfigurationLinks title={t.configurationTitle} sections={t.sections} />
+
+      {/* M06/F5: read-only usage of the company (administrators). */}
+      <CompanyUsageCard />
 
       <div className="no-scrollbar -mx-1 flex snap-x gap-2.5 overflow-x-auto px-1 pb-2 sm:grid sm:grid-cols-2 sm:overflow-visible sm:pb-0 xl:grid-cols-5">
         <SectionSwitchButton

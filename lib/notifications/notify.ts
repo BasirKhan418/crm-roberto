@@ -19,6 +19,8 @@ export type NotifyLocale = "en" | "fr";
 export type ConstructionNotificationType = Extract<
   (typeof NOTIFICATION_TYPES)[number],
   "assignment_created" | "assignment_reminder" | "absence_requested" | "absence_reviewed" | "absence_conflict" | "checklist_reminder" | "checklist_completed"
+  // M06
+  | "materials_available" | "delivery_risk" | "po_pending_approval" | "po_received" | "project_message" | "media_added"
 >;
 
 export type NotifyRecipient = { _id: ObjectIdT; name?: string | null; email?: string | null; locale?: string | null; notificationPrefs?: { push?: boolean; email?: boolean; sms?: boolean } | null };
@@ -29,7 +31,7 @@ export type NotifyInput = {
   /** Never notified (usually the actor). */
   excludeUserId?: string | null;
   type: ConstructionNotificationType;
-  entityType: "assignment" | "absence" | "checklist";
+  entityType: "assignment" | "absence" | "checklist" | "material" | "purchaseOrder" | "media" | "thread";
   entityId: ObjectIdT | string;
   entityName: string;
   metadata?: Record<string, unknown>;

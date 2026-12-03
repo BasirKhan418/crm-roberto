@@ -46,10 +46,11 @@ All cron routes are protected by `CRON_SECRET`: header `Authorization: Bearer <C
 | `/api/cron/reminders` | 07:00 and 19:00 UTC | invoice payment reminders (+ recurring invoices) |
 | `/api/cron/calendar-reminders` | every 15 min | appointment reminders, task due soon / overdue |
 | `/api/cron/construction-reminders` | every 5 min | site reminders: start, departure, incomplete checklist (push, email, SMS) |
+| `/api/cron/delivery-risks` | every 2 h (minute 10) | purchase-order delivery risks (overdue, needed before the expected date, short delivery) → managers, once per order and flag. Scheduler job `delivery-risks` only, never `vercel.json` (M06-D2) |
 
 **How to run them:**
-- **Vercel Hobby:** `vercel.json` runs only the daily invoice reminders. Run the two frequent jobs from **one** external scheduler:
-  - **Recommended:** `cron/reminders-scheduler.js` on any small Node host or container, with `CRON_TARGET_URL=https://<domain>`, `CRON_SECRET` and `CRON_SCHEDULER_JOBS=calendar,construction`.
+- **Vercel Hobby:** `vercel.json` runs only the daily invoice reminders. Run the three frequent jobs from **one** external scheduler:
+  - **Recommended:** `cron/reminders-scheduler.js` on any small Node host or container, with `CRON_TARGET_URL=https://<domain>`, `CRON_SECRET` and `CRON_SCHEDULER_JOBS=calendar,construction,delivery-risks`.
   - **Or an HTTP cron service** (e.g. cron-job.org, EasyCron) calling the two URLs with the Authorization header at the schedules above.
 - **Vercel Pro:** you may add the frequent crons to `vercel.json` instead:
   ```json
@@ -57,7 +58,7 @@ All cron routes are protected by `CRON_SECRET`: header `Authorization: Bearer <C
   { "path": "/api/cron/construction-reminders", "schedule": "*/5 * * * *" }
   ```
   Never add them while the team is on Hobby: the whole deployment would be refused (§1).
-- **EC2 / PM2 or Docker:** the `roby-scheduler` process / `scheduler` service runs all three (`CRON_SCHEDULER_JOBS` unset = all).
+- **EC2 / PM2 or Docker:** the `roby-scheduler` process / `scheduler` service runs all four (`CRON_SCHEDULER_JOBS` unset = all).
 
 Running a job twice by accident is safe: each pass is idempotent (Redis lock + atomic claims). Still, run the scheduler on exactly one machine.
 
@@ -116,6 +117,9 @@ Cross-checked against every `process.env.*` read in `app/ lib/ db/ utils/ worker
 | `VAPID_SUBJECT` | ✅ for push | `mailto:support@roby.lu`. |
 | `NEXT_PUBLIC_ENABLE_SW` | ○ (build) | Empty = the service worker registers in production builds (keep empty). |
 | `SMS_PROVIDER` (`disabled`), `SMS_HTTP_URL`, `SMS_HTTP_TOKEN`, `SMS_HTTP_FROM` | ○ | SMS gateway (§2). |
+| `MEDIA_PROCESSING_MODE` (`queue`) | ○ | M06: `queue` = project photos (thumbnails, EXIF strip, HEIC) and voice transcription run in `npm run worker:project-media` (needs Valkey/Redis); `inline` = in the API process (small installs without a worker). |
+| `INVENTORY_PROVIDER` (`roby`) | ○ | M06 stock provider; only `roby` exists (ANCORA adapter later). |
+| `VOICE_PROVIDER` (`openai`), `TRANSCRIPTION_MODEL` (`whisper-1`) | ○ | M06 voice-to-text (paid option `aiTranscription`, uses `OPENAI_API_KEY`). |
 
 ### Behaviour flags
 | Variable | Req. | Purpose |

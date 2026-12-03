@@ -48,6 +48,9 @@ const protectedRoutePrefixes = [
   '/planning',
   '/team',
   '/field',
+  // M06: materials catalogue and purchase orders.
+  '/materials',
+  '/purchase-orders',
 ];
 const adminProtectedPrefixes = ['/admin'];
 const adminPublicRoutes = ['/admin/login', '/admin/forgot-password'];

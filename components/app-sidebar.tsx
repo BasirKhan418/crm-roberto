@@ -15,7 +15,7 @@ import {
   SidebarMenuButton,
   SidebarMenuItem,
 } from "@/components/ui/sidebar"
-import { Building2Icon, CalendarIcon, CalendarOffIcon, CalendarRangeIcon, HardHatIcon, CheckSquareIcon, FileDownIcon, FileSpreadsheetIcon, FilesIcon, FileTextIcon, FolderKanbanIcon, LayoutDashboardIcon, MessageSquareIcon, NotebookPenIcon, PackageSearchIcon, ReceiptTextIcon, SettingsIcon, TruckIcon, UsersIcon, WalletCardsIcon } from "lucide-react"
+import { BoxesIcon, Building2Icon, CalendarIcon, CalendarOffIcon, CalendarRangeIcon, ClipboardListIcon, HardHatIcon, CheckSquareIcon, FileDownIcon, FileSpreadsheetIcon, FilesIcon, FileTextIcon, FolderKanbanIcon, LayoutDashboardIcon, MessageSquareIcon, NotebookPenIcon, PackageSearchIcon, ReceiptTextIcon, SettingsIcon, TruckIcon, UsersIcon, WalletCardsIcon } from "lucide-react"
 import { useLocale } from "@/components/providers/locale-provider"
 import { useAuthMe } from "@/hooks/useAuthMe"
 import { canAccessCrmPath, getSettingsLandingPath } from "@/lib/route-access"
@@ -84,6 +84,14 @@ const navItems: ReadonlyArray<{
   { key: "notes", url: "/notes", icon: <NotebookPenIcon /> },
   { key: "settings", url: "/settings", icon: <SettingsIcon /> },
   { key: "companyProfile", url: "/profile", icon: <Building2Icon /> },
+]
+
+// M06/F1–F2: "Construction" group. Each entry needs the construction feature AND the module's view permission
+// (canAccessCrmPath); labels come from the materials / purchaseOrders i18n namespaces.
+type ConstructionNavKey = "materials" | "purchaseOrders"
+const constructionNavItems: ReadonlyArray<{ key: ConstructionNavKey; url: string; icon: React.ReactNode; labelKey: string }> = [
+  { key: "materials", url: "/materials", icon: <BoxesIcon />, labelKey: "materials.entityNamePlural" },
+  { key: "purchaseOrders", url: "/purchase-orders", icon: <ClipboardListIcon />, labelKey: "purchaseOrders.entityNamePlural" },
 ]
 
 const sidebarMessages = {
@@ -171,6 +179,7 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
 
     return canAccessCrmPath(item.url, user?.role, user?.modulePermissions, user?.featureFlags)
   })
+  const visibleConstructionItems = constructionNavItems.filter((item) => canAccessCrmPath(item.url, user?.role, user?.modulePermissions, user?.featureFlags))
 
   return (
     <Sidebar collapsible="offcanvas" {...props}>
@@ -301,6 +310,36 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
             })}
           </SidebarMenu>
         </SidebarGroup>
+        {visibleConstructionItems.length > 0 ? (
+          <SidebarGroup className="pt-0">
+            <SidebarGroupLabel>{translate(locale, "materials.ui.navGroup")}</SidebarGroupLabel>
+            <SidebarMenu className="px-2">
+              {visibleConstructionItems.map((item) => {
+                const isActive = pathname === item.url || pathname.startsWith(`${item.url}/`)
+                const pendingApproval = item.key === "purchaseOrders" ? badges.purchaseOrders.pendingApproval : 0
+                return (
+                  <SidebarMenuItem key={item.key}>
+                    <SidebarMenuButton
+                      asChild
+                      isActive={isActive}
+                      className="h-10 bg-transparent text-(--color-text-secondary) hover:bg-transparent hover:text-(--color-text-secondary) data-[active=true]:bg-(--color-background-info) data-[active=true]:text-(--color-text-info)"
+                    >
+                      <Link href={item.url} data-testid={`nav-${item.key}`}>
+                        {item.icon}
+                        <span>{translate(locale, item.labelKey)}</span>
+                        {pendingApproval > 0 ? (
+                          <CountBadgeRow
+                            items={[{ count: pendingApproval, tone: "orange", title: translate(locale, "purchaseOrders.ui.pendingApprovalBadge", { count: pendingApproval }) }]}
+                          />
+                        ) : null}
+                      </Link>
+                    </SidebarMenuButton>
+                  </SidebarMenuItem>
+                )
+              })}
+            </SidebarMenu>
+          </SidebarGroup>
+        ) : null}
       </SidebarContent>
     </Sidebar>
   )

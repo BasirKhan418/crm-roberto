@@ -72,6 +72,15 @@ const CompanySettingsSchema = new mongoose.Schema(
     },
     // M05/B5: optional SMS reminders are a paid option switched on by ROBY (no UI for companies; default off).
     smsEnabled: { type: Boolean, default: false },
+    // M06 §4.2: project media options (GPS kept only when keepGps; per-file upload limit in MB).
+    media: {
+      keepGps: { type: Boolean, default: false },
+      maxUploadMb: { type: Number, default: 25, min: 1, max: 200 },
+    },
+    // M06 B4: a PO receipt linked to a requirement also reserves up to the remaining need (default on).
+    materials: {
+      autoReserveOnReceipt: { type: Boolean, default: true },
+    },
     updatedBy: { type: mongoose.Schema.Types.ObjectId, ref: "User", default: null },
   },
   { timestamps: true }

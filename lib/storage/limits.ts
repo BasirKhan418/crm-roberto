@@ -1,6 +1,7 @@
 import { EXPENSE_ALLOWED_MIME_TYPES, EXPENSE_MAX_FILE_SIZE_BYTES } from "@/lib/expenses/upload";
 import { createI18nKey } from "@/lib/i18n/messages";
 import { TICKET_ALLOWED_MIME_TYPES, TICKET_MAX_FILE_SIZE_BYTES } from "@/lib/tickets/constants";
+import { CHAT_ALLOWED_MIME_TYPES, MEDIA_ALLOWED_MIME_TYPES, MEDIA_MAX_UPLOAD_BYTES } from "@/lib/media/constants";
 import type { StorageArea } from "@/lib/storage/keys";
 import { TENDER_ALLOWED_MIME_TYPES, TENDER_MAX_UPLOAD_BYTES } from "@/lib/tenders/constants";
 
@@ -45,6 +46,13 @@ export const UPLOAD_LIMITS: Record<StorageArea, UploadLimit> = {
   absences: { allowedContentTypes: ["application/pdf", "image/jpeg", "image/png", "image/heic"], maxBytes: 10 * 1024 * 1024 },
   // M05/B3: checklist photos until M06 media (private; companies/<id>/checklists/…).
   checklists: { allowedContentTypes: ["image/jpeg", "image/png", "image/heic", "image/webp"], maxBytes: 10 * 1024 * 1024 },
+  // M06/B5: project media (private). Absolute ceiling 200 MB (videos, only with videoMessages); the per-company
+  // CompanySettings.media.maxUploadMb (default 25) is enforced by the presign route on top of this.
+  media: { allowedContentTypes: MEDIA_ALLOWED_MIME_TYPES, maxBytes: MEDIA_MAX_UPLOAD_BYTES },
+  // M06/B6: project chat attachments, voice notes (audio/webm Chrome, audio/mp4 iOS Safari) and videos (private).
+  chat: { allowedContentTypes: CHAT_ALLOWED_MIME_TYPES, maxBytes: MEDIA_MAX_UPLOAD_BYTES },
+  // M06/B4: purchase-order PDFs rendered by the server (private; downloads through /api/purchase-orders/[id]/pdf).
+  "purchase-orders": { allowedContentTypes: ["application/pdf"], maxBytes: 10 * 1024 * 1024 },
 };
 
 export type UploadValidation =

@@ -21,6 +21,10 @@ export interface SidebarBadges {
     unpaid: number;
     overdue: number;
   };
+  /** M06/F2: purchase orders waiting for approval (purchaseOrders:manage only; 0 otherwise). */
+  purchaseOrders: {
+    pendingApproval: number;
+  };
 }
 
 const EMPTY_BADGES: SidebarBadges = {
@@ -28,6 +32,7 @@ const EMPTY_BADGES: SidebarBadges = {
   invoices: { paid: 0, pending: 0, overdue: 0 },
   tickets: { unread: 0 },
   expenses: { unpaid: 0, overdue: 0 },
+  purchaseOrders: { pendingApproval: 0 },
 };
 
 interface SidebarQuoteItem {
@@ -51,6 +56,9 @@ interface SidebarBadgeItemsPayload {
   expenses?: {
     unpaidCount?: number;
     overdueCount?: number;
+  };
+  purchaseOrders?: {
+    pendingApprovalCount?: number;
   };
 }
 
@@ -97,6 +105,7 @@ function computeCounts(items: SidebarBadgeItemsPayload, seen: SidebarSeenState):
     invoices: { paid: 0, pending: 0, overdue: 0 },
     tickets: { unread: 0 },
     expenses: { unpaid: 0, overdue: 0 },
+    purchaseOrders: { pendingApproval: 0 },
   };
 
   for (const item of items.quotes) {
@@ -116,6 +125,7 @@ function computeCounts(items: SidebarBadgeItemsPayload, seen: SidebarSeenState):
   next.tickets.unread = Math.max(0, Number(items.tickets?.unreadCount || 0));
   next.expenses.unpaid = Math.max(0, Number(items.expenses?.unpaidCount || 0));
   next.expenses.overdue = Math.max(0, Number(items.expenses?.overdueCount || 0));
+  next.purchaseOrders.pendingApproval = Math.max(0, Number(items.purchaseOrders?.pendingApprovalCount || 0));
 
   return next;
 }
@@ -149,6 +159,9 @@ export function useSidebarBadges() {
           expenses: {
             unpaidCount: payload.data.expenses?.unpaidCount ?? 0,
             overdueCount: payload.data.expenses?.overdueCount ?? 0,
+          },
+          purchaseOrders: {
+            pendingApprovalCount: payload.data.purchaseOrders?.pendingApprovalCount ?? 0,
           },
         };
         setBadges(computeCounts(itemsRef.current, readSeenState()));

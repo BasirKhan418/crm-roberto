@@ -22,19 +22,28 @@ import CustomFieldDefinition from "@/db/models/CustomFieldDefinition";
 import DecisionLog from "@/db/models/DecisionLog";
 import DocumentModel from "@/db/models/Document";
 import CompanyProfile from "@/db/models/CompanyProfile";
+import CompanyUsage from "@/db/models/CompanyUsage";
 import Expense from "@/db/models/Expense";
 import ExpenseAttachment from "@/db/models/ExpenseAttachment";
 import Interaction from "@/db/models/Interaction";
+import ExternalParticipant from "@/db/models/ExternalParticipant";
 import Invoice from "@/db/models/Invoice";
 import Note from "@/db/models/Note";
+import MaterialRequirement from "@/db/models/MaterialRequirement";
+import Material from "@/db/models/Material";
 import Notification from "@/db/models/Notification";
 import Payment from "@/db/models/Payment";
 import Project from "@/db/models/Project";
 import ProjectAssignment from "@/db/models/ProjectAssignment";
 import ProjectChecklist from "@/db/models/ProjectChecklist";
+import ProjectThread from "@/db/models/ProjectThread";
+import ProjectMessage from "@/db/models/ProjectMessage";
+import ProjectMedia from "@/db/models/ProjectMedia";
 import Quote from "@/db/models/Quote";
+import PurchaseOrder from "@/db/models/PurchaseOrder";
 import ShareLink from "@/db/models/ShareLink";
 import Supplier from "@/db/models/Supplier";
+import StockMovement from "@/db/models/StockMovement";
 import Task from "@/db/models/Task";
 import TenderDocument from "@/db/models/TenderDocument";
 import Ticket from "@/db/models/Ticket";
@@ -1223,3 +1232,306 @@ export async function makeProjectChecklist(params: {
     createdBy: params.createdBy ? toObjectId(params.createdBy) : null,
   });
 }
+
+// ── M06/B1: materials, purchase orders, media, project chat, usage ───────────────────────────────────────────
+
+type Extra = Record<string, unknown>;
+const oidOrNull = (value: ObjectIdLike | null | undefined) => (value ? toObjectId(value) : null);
+
+/**
+ * A material. stockOnHand / stockReserved are written as given: callers that need a consistent ledger also write the
+ * matching movements with makeStockMovement (the seed does), since the stock-ledger service is the only writer in the app.
+ */
+export async function makeMaterial(params: {
+  companyId: ObjectIdLike;
+  name: string;
+  unit?: string;
+  sku?: string | null;
+  defaultSupplierId?: ObjectIdLike | null;
+  purchasePriceExclTax?: number;
+  vatRate?: number;
+  reorderLevel?: number;
+  stockOnHand?: number;
+  stockReserved?: number;
+  createdBy?: ObjectIdLike | null;
+  _id?: ObjectIdLike;
+  extra?: Extra;
+}) {
+  return persist(Material, {
+    _id: params._id ? toObjectId(params._id) : new mongoose.Types.ObjectId(),
+    companyId: toObjectId(params.companyId),
+    sku: params.sku ?? null,
+    name: params.name,
+    unit: params.unit ?? "pcs",
+    defaultSupplierId: oidOrNull(params.defaultSupplierId),
+    purchasePriceExclTax: params.purchasePriceExclTax ?? 0,
+    vatRate: params.vatRate ?? 17,
+    reorderLevel: params.reorderLevel ?? 0,
+    stockOnHand: params.stockOnHand ?? 0,
+    stockReserved: params.stockReserved ?? 0,
+    createdBy: oidOrNull(params.createdBy),
+    deletedAt: null,
+    ...(params.extra ?? {}),
+  });
+}
+
+export async function makeStockMovement(params: {
+  companyId: ObjectIdLike;
+  materialId: ObjectIdLike;
+  type: "receipt" | "reservation" | "release" | "consumption" | "adjustment" | "return";
+  quantity: number;
+  performedBy: ObjectIdLike;
+  projectId?: ObjectIdLike | null;
+  requirementId?: ObjectIdLike | null;
+  purchaseOrderId?: ObjectIdLike | null;
+  purchaseOrderLineId?: ObjectIdLike | null;
+  unitCostExclTax?: number | null;
+  occurredAt?: Date;
+  idempotencyKey?: string | null;
+  note?: string | null;
+  _id?: ObjectIdLike;
+}) {
+  return persist(StockMovement, {
+    _id: params._id ? toObjectId(params._id) : new mongoose.Types.ObjectId(),
+    companyId: toObjectId(params.companyId),
+    materialId: toObjectId(params.materialId),
+    type: params.type,
+    quantity: params.quantity,
+    projectId: oidOrNull(params.projectId),
+    requirementId: oidOrNull(params.requirementId),
+    purchaseOrderId: oidOrNull(params.purchaseOrderId),
+    purchaseOrderLineId: oidOrNull(params.purchaseOrderLineId),
+    unitCostExclTax: params.unitCostExclTax ?? null,
+    note: params.note ?? null,
+    performedBy: toObjectId(params.performedBy),
+    occurredAt: params.occurredAt ?? new Date(),
+    idempotencyKey: params.idempotencyKey ?? null,
+  });
+}
+
+export async function makeMaterialRequirement(params: {
+  companyId: ObjectIdLike;
+  projectId: ObjectIdLike;
+  materialId: ObjectIdLike;
+  requiredQty: number;
+  createdBy: ObjectIdLike;
+  reservedQty?: number;
+  orderedQty?: number;
+  receivedQty?: number;
+  consumedQty?: number;
+  status?: string;
+  workItemId?: ObjectIdLike | null;
+  neededBy?: Date | null;
+  _id?: ObjectIdLike;
+}) {
+  return persist(MaterialRequirement, {
+    _id: params._id ? toObjectId(params._id) : new mongoose.Types.ObjectId(),
+    companyId: toObjectId(params.companyId),
+    projectId: toObjectId(params.projectId),
+    workItemId: oidOrNull(params.workItemId),
+    materialId: toObjectId(params.materialId),
+    requiredQty: params.requiredQty,
+    reservedQty: params.reservedQty ?? 0,
+    orderedQty: params.orderedQty ?? 0,
+    receivedQty: params.receivedQty ?? 0,
+    consumedQty: params.consumedQty ?? 0,
+    neededBy: params.neededBy ?? null,
+    status: params.status ?? "open",
+    createdBy: toObjectId(params.createdBy),
+    deletedAt: null,
+  });
+}
+
+/** A purchase order; line totals are computed here with roundMoney per line, then summed (00-GROUND-RULES §6). */
+export async function makePurchaseOrder(params: {
+  companyId: ObjectIdLike;
+  number: string;
+  supplierId: ObjectIdLike;
+  requestedBy: ObjectIdLike;
+  status?: string;
+  projectId?: ObjectIdLike | null;
+  lines: Array<{ materialId: ObjectIdLike; quantity: number; unitPriceExclTax?: number; vatRate?: number; requirementId?: ObjectIdLike | null; receivedQty?: number; description?: string; unit?: string; _id?: ObjectIdLike }>;
+  expectedDeliveryDate?: Date | null;
+  extra?: Extra;
+  _id?: ObjectIdLike;
+}) {
+  const round = (value: number) => Math.round((value + Number.EPSILON) * 100) / 100;
+  const lines = params.lines.map((line) => {
+    const unitPriceExclTax = line.unitPriceExclTax ?? 0;
+    const vatRate = line.vatRate ?? 17;
+    const totalExclTax = round(line.quantity * unitPriceExclTax);
+    const vatAmount = round((totalExclTax * vatRate) / 100);
+    return {
+      _id: line._id ? toObjectId(line._id) : new mongoose.Types.ObjectId(),
+      materialId: toObjectId(line.materialId),
+      requirementId: oidOrNull(line.requirementId),
+      description: line.description ?? "",
+      unit: line.unit ?? "pcs",
+      quantity: line.quantity,
+      receivedQty: line.receivedQty ?? 0,
+      unitPriceExclTax,
+      vatRate,
+      totalExclTax,
+      vatAmount,
+      totalInclTax: round(totalExclTax + vatAmount),
+    };
+  });
+  const totalExclTax = round(lines.reduce((sum, line) => sum + line.totalExclTax, 0));
+  const totalVat = round(lines.reduce((sum, line) => sum + line.vatAmount, 0));
+  return persist(PurchaseOrder, {
+    _id: params._id ? toObjectId(params._id) : new mongoose.Types.ObjectId(),
+    companyId: toObjectId(params.companyId),
+    number: params.number,
+    supplierId: toObjectId(params.supplierId),
+    projectId: oidOrNull(params.projectId),
+    status: params.status ?? "draft",
+    lines,
+    totalExclTax,
+    totalVat,
+    totalInclTax: round(totalExclTax + totalVat),
+    expectedDeliveryDate: params.expectedDeliveryDate ?? null,
+    requestedBy: toObjectId(params.requestedBy),
+    createdBy: toObjectId(params.requestedBy),
+    deletedAt: null,
+    ...(params.extra ?? {}),
+  });
+}
+
+export async function makeProjectMedia(params: {
+  companyId: ObjectIdLike;
+  projectId: ObjectIdLike;
+  uploadedBy: ObjectIdLike;
+  kind?: "photo" | "video" | "document" | "comment";
+  phase?: "before" | "during" | "after";
+  category?: "progress" | "defect" | "incident" | "unexpected" | "delivery" | "document" | "other";
+  title?: string | null;
+  comment?: string | null;
+  original?: Extra | null;
+  thumbnail?: Extra | null;
+  display?: Extra | null;
+  processingStatus?: "pending" | "ready" | "failed";
+  capturedAt?: Date | null;
+  sharedExternally?: boolean;
+  workItemId?: ObjectIdLike | null;
+  _id?: ObjectIdLike;
+}) {
+  return persist(ProjectMedia, {
+    _id: params._id ? toObjectId(params._id) : new mongoose.Types.ObjectId(),
+    companyId: toObjectId(params.companyId),
+    projectId: toObjectId(params.projectId),
+    workItemId: oidOrNull(params.workItemId),
+    kind: params.kind ?? "photo",
+    phase: params.phase ?? "during",
+    category: params.category ?? "progress",
+    title: params.title ?? null,
+    comment: params.comment ?? null,
+    ...(params.original ? { original: params.original } : {}),
+    ...(params.thumbnail ? { thumbnail: params.thumbnail } : {}),
+    ...(params.display ? { display: params.display } : {}),
+    processingStatus: params.processingStatus ?? "ready",
+    capturedAt: params.capturedAt ?? null,
+    uploadedBy: toObjectId(params.uploadedBy),
+    sharedExternally: params.sharedExternally ?? false,
+    deletedAt: null,
+  });
+}
+
+export async function makeProjectThread(params: {
+  companyId: ObjectIdLike;
+  projectId: ObjectIdLike;
+  title: string;
+  visibility: "internal" | "external";
+  createdBy: ObjectIdLike;
+  memberUserIds?: ObjectIdLike[];
+  externalParticipantIds?: ObjectIdLike[];
+  lastMessageAt?: Date | null;
+  _id?: ObjectIdLike;
+}) {
+  return persist(ProjectThread, {
+    _id: params._id ? toObjectId(params._id) : new mongoose.Types.ObjectId(),
+    companyId: toObjectId(params.companyId),
+    projectId: toObjectId(params.projectId),
+    title: params.title,
+    visibility: params.visibility,
+    memberUserIds: (params.memberUserIds ?? []).map(toObjectId),
+    externalParticipantIds: (params.externalParticipantIds ?? []).map(toObjectId),
+    lastMessageAt: params.lastMessageAt ?? null,
+    archivedAt: null,
+    createdBy: toObjectId(params.createdBy),
+  });
+}
+
+export async function makeProjectMessage(params: {
+  companyId: ObjectIdLike;
+  projectId: ObjectIdLike;
+  threadId: ObjectIdLike;
+  body: string;
+  author: { type: "user" | "external" | "system"; userId?: ObjectIdLike | null; externalParticipantId?: ObjectIdLike | null; displayName?: string | null };
+  kind?: "text" | "file" | "voice" | "video" | "system";
+  mediaIds?: ObjectIdLike[];
+  attachments?: Extra[];
+  createdAt?: Date;
+  _id?: ObjectIdLike;
+}) {
+  const doc = await persist(ProjectMessage, {
+    _id: params._id ? toObjectId(params._id) : new mongoose.Types.ObjectId(),
+    companyId: toObjectId(params.companyId),
+    projectId: toObjectId(params.projectId),
+    threadId: toObjectId(params.threadId),
+    author: {
+      type: params.author.type,
+      userId: oidOrNull(params.author.userId),
+      externalParticipantId: oidOrNull(params.author.externalParticipantId),
+      displayName: params.author.displayName ?? null,
+    },
+    kind: params.kind ?? "text",
+    body: params.body,
+    attachments: params.attachments ?? [],
+    mediaIds: (params.mediaIds ?? []).map(toObjectId),
+    deletedAt: null,
+  });
+  if (params.createdAt) await ProjectMessage.collection.updateOne({ _id: doc._id }, { $set: { createdAt: params.createdAt } });
+  return doc;
+}
+
+/** An external participant; `token` is the raw magic-link token (only its SHA-256 is stored). */
+export async function makeExternalParticipant(params: {
+  companyId: ObjectIdLike;
+  projectId: ObjectIdLike;
+  invitedBy: ObjectIdLike;
+  token: string;
+  name: string;
+  email: string;
+  role?: "customer" | "supplier" | "architect" | "subcontractor" | "other";
+  tokenExpiresAt?: Date;
+  revokedAt?: Date | null;
+  permissions?: { canPost?: boolean; canUpload?: boolean; canSeeSharedMedia?: boolean };
+  _id?: ObjectIdLike;
+}) {
+  return persist(ExternalParticipant, {
+    _id: params._id ? toObjectId(params._id) : new mongoose.Types.ObjectId(),
+    companyId: toObjectId(params.companyId),
+    projectId: toObjectId(params.projectId),
+    role: params.role ?? "customer",
+    name: params.name,
+    email: params.email.toLowerCase(),
+    tokenHash: createHash("sha256").update(params.token).digest("hex"),
+    tokenExpiresAt: params.tokenExpiresAt ?? new Date(Date.now() + 90 * 24 * 60 * 60 * 1000),
+    revokedAt: params.revokedAt ?? null,
+    permissions: { canPost: true, canUpload: true, canSeeSharedMedia: true, ...(params.permissions ?? {}) },
+    invitedBy: toObjectId(params.invitedBy),
+  });
+}
+
+export async function makeCompanyUsage(params: { companyId: ObjectIdLike; period: string; storageBytes?: number; voiceSeconds?: number; videoBytes?: number; transcriptionSeconds?: number; _id?: ObjectIdLike }) {
+  return persist(CompanyUsage, {
+    _id: params._id ? toObjectId(params._id) : new mongoose.Types.ObjectId(),
+    companyId: toObjectId(params.companyId),
+    period: params.period,
+    storageBytes: params.storageBytes ?? 0,
+    voiceSeconds: params.voiceSeconds ?? 0,
+    videoBytes: params.videoBytes ?? 0,
+    transcriptionSeconds: params.transcriptionSeconds ?? 0,
+  });
+}
+

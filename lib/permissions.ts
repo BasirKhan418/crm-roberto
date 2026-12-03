@@ -59,7 +59,12 @@ export type PermissionModuleKey =
   | "tenders"
   | "planning"
   | "absences"
-  | "checklists";
+  | "checklists"
+  // M06 materials, purchase orders, project media, project chat (00-GROUND-RULES §4.1)
+  | "materials"
+  | "purchaseOrders"
+  | "projectMedia"
+  | "projectChat";
 
 export type ModulePermissionSet = {
   canView: boolean;
@@ -268,6 +273,11 @@ export function getDefaultModulePermissions(
     return normalizeModulePermissionSet(m05Defaults(normalizedRole, moduleKey));
   }
 
+  // M06 materials / purchaseOrders / projectMedia / projectChat (00-GROUND-RULES §4.1).
+  if (moduleKey === "materials" || moduleKey === "purchaseOrders" || moduleKey === "projectMedia" || moduleKey === "projectChat") {
+    return normalizeModulePermissionSet(m06Defaults(normalizedRole, moduleKey));
+  }
+
   if (moduleKey === "settings" || moduleKey === "auditTrail") {
     return normalizeModulePermissionSet({
       canView: canAdministerCompany,
@@ -375,6 +385,36 @@ function m05Defaults(role: AppRole, moduleKey: keyof typeof M05_LEVELS): ModuleP
   return {
     canView: level !== "none",
     canCreate: edit || level === "create",
+    canEdit: edit,
+    canDelete: full,
+    canExport: full,
+    canManage: full,
+  };
+}
+
+/**
+ * M06 defaults, administrator / manager / standard / secretary / technician / read_only / accountant:
+ *   materials       full / full / view / view / view / view / –
+ *   purchaseOrders  full / full / –    / view / –    / view / –
+ *   projectMedia    full / full / edit / view / edit / view / –
+ *   projectChat     full / full / edit / edit / edit / view / –
+ * super_admin = administrator. "full" = every action, "edit" = view + create + edit.
+ */
+type M06Level = "full" | "edit" | "view" | "none";
+const M06_LEVELS: Record<"materials" | "purchaseOrders" | "projectMedia" | "projectChat", Record<AppRole, M06Level>> = {
+  materials: { super_admin: "full", administrator: "full", manager: "full", standard_user: "view", secretary: "view", technician: "view", read_only: "view", external_accountant: "none" },
+  purchaseOrders: { super_admin: "full", administrator: "full", manager: "full", standard_user: "none", secretary: "view", technician: "none", read_only: "view", external_accountant: "none" },
+  projectMedia: { super_admin: "full", administrator: "full", manager: "full", standard_user: "edit", secretary: "view", technician: "edit", read_only: "view", external_accountant: "none" },
+  projectChat: { super_admin: "full", administrator: "full", manager: "full", standard_user: "edit", secretary: "edit", technician: "edit", read_only: "view", external_accountant: "none" },
+};
+
+function m06Defaults(role: AppRole, moduleKey: keyof typeof M06_LEVELS): ModulePermissionSet {
+  const level = M06_LEVELS[moduleKey][role];
+  const full = level === "full";
+  const edit = full || level === "edit";
+  return {
+    canView: level !== "none",
+    canCreate: edit,
     canEdit: edit,
     canDelete: full,
     canExport: full,

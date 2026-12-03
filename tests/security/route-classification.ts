@@ -315,9 +315,68 @@ export const ROUTE_CLASSIFICATION: Record<string, RouteClass> = {
   // M05/B6: the caller's own work (assignments, today's checklists, tasks, absences); no money.
   "/api/me/work": "company-self",
   "/api/me/work/today": "company-self",
+  // M06/B3 (agent A): materials, stock ledger, project material requirements (feature construction)
+  "/api/materials": "company",
+  "/api/materials/[id]": "company",
+  "/api/materials/[id]/movements": "company",
+  "/api/materials/[id]/adjust": "company",
+  "/api/materials/[id]/receive": "company",
+  "/api/projects/[id]/material-requirements": "company",
+  "/api/projects/[id]/material-requirements/from-work-items": "company",
+  "/api/projects/[id]/material-requirements/[reqId]": "company",
+  "/api/projects/[id]/material-requirements/[reqId]/reserve": "company",
+  "/api/projects/[id]/material-requirements/[reqId]/release": "company",
+  "/api/projects/[id]/material-requirements/[reqId]/consume": "company",
+  "/api/projects/[id]/materials/overview": "company",
+  // end M06/B3
+  // M06/B4 (agent A): purchase orders (feature construction) + the delivery-risk cron (CRON_SECRET, scheduler only)
+  "/api/purchase-orders": "company",
+  "/api/purchase-orders/from-shortages": "company",
+  "/api/purchase-orders/[id]": "company",
+  "/api/purchase-orders/[id]/submit": "company",
+  "/api/purchase-orders/[id]/approve": "company",
+  "/api/purchase-orders/[id]/reject": "company",
+  "/api/purchase-orders/[id]/cancel": "company",
+  "/api/purchase-orders/[id]/send": "company",
+  "/api/purchase-orders/[id]/pdf": "company",
+  "/api/purchase-orders/[id]/receipts": "company",
+  "/api/purchase-orders/[id]/close-short": "company",
+  "/api/cron/delivery-risks": "cron",
+  // end M06/B4
+  // M06/B5 (agent B): project media (presigned upload, finalisation, files, reprocess) + project timeline
+  "/api/projects/[id]/media": "company",
+  "/api/projects/[id]/media/presign": "company",
+  "/api/projects/[id]/media/[mediaId]": "company",
+  "/api/projects/[id]/media/[mediaId]/file": "company",
+  "/api/projects/[id]/media/[mediaId]/reprocess": "company",
+  "/api/projects/[id]/timeline": "company",
+  // end M06/B5
+  // M06/B6 (agent C): project threads, messages, external participants (feature construction, projectChat) and the
+  // public external portal (company resolved ONLY from the participant record, no session).
+  "/api/projects/[id]/threads": "company",
+  "/api/projects/[id]/threads/[threadId]": "company",
+  "/api/projects/[id]/threads/[threadId]/messages": "company",
+  "/api/projects/[id]/threads/[threadId]/messages/[messageId]": "company",
+  "/api/projects/[id]/threads/[threadId]/messages/[messageId]/attachments/[index]": "company",
+  "/api/projects/[id]/threads/[threadId]/read": "company",
+  "/api/projects/[id]/threads/[threadId]/upload-presign": "company",
+  "/api/projects/[id]/external-participants": "company",
+  "/api/projects/[id]/external-participants/[participantId]": "company",
+  "/api/projects/[id]/external-participants/[participantId]/revoke": "company",
+  "/api/projects/[id]/external-participants/[participantId]/renew": "company",
+  "/api/external/[token]": "public-token",
+  "/api/external/[token]/threads/[threadId]/messages": "public-token",
+  "/api/external/[token]/threads/[threadId]/upload-presign": "public-token",
+  "/api/external/[token]/files/[messageId]/[index]": "public-token",
+  "/api/external/[token]/media/[mediaId]": "public-token",
+  // end M06/B6
   "/api/dashboard/today-tasks": "company",
   "/api/dashboard/upcoming": "company",
   "/api/clients/[id]/projects": "company",
+  // M06/B7 (lead): Super Admin quotas + paid chat options; the company's own usage card (settings:view).
+  "/api/admin/companies/[id]/quotas": "admin",
+  "/api/settings/usage": "company",
+  // end M06/B7
 };
 
 /**

@@ -255,6 +255,26 @@ Cron routes (all `cron` class, protected by `CRON_SECRET`, Redis-locked): `/api/
 - Dialogs opened from state return focus to their opener (pattern in `components/planning/assign-dialog.tsx`).
 - `lib/testing/test-routes.ts` `testOverrideEnv()`: `asOf` / `x-no-cache` honoured when NODE_ENV=test or ENABLE_TEST_ROUTES=1 (D39).
 
+**Built in M06** (tag `m06-done`, details in `handoffs/HANDOFF-M06.md` + part 1):
+- **Models:** `Material`, `StockMovement` (append-only ledger; caches on Material changed ONLY by `lib/materials/stock-ledger.ts` in a transaction), `MaterialRequirement`, `PurchaseOrder` (`BC-YYYY-NNN`, Counter `po:<Luxembourg year>`), `ProjectMedia`, `ProjectThread`, `ProjectMessage`, `ExternalParticipant` (SHA-256 token hash), `CompanyUsage`.
+- **Additive fields:** `Company.quotas`, feature flags `voiceMessages/videoMessages/aiTranscription`, `CompanySettings.media {keepGps, maxUploadMb}`, `CompanySettings.materials.autoReserveOnReceipt`; module keys `materials, purchaseOrders, projectMedia, projectChat`; storage areas `media`, `chat`, `purchase-orders`.
+- **Routes:** `/api/materials/**`, `/api/projects/[id]/{material-requirements,materials/overview,media,timeline,threads,external-participants}/**`, `/api/purchase-orders/**`, `/api/cron/delivery-risks` (cron, scheduler only), `/api/external/[token]/**` (public-token), `/api/admin/companies/[id]/quotas` (admin), `/api/settings/usage`.
+- **Pages:** `/materials`, `/purchase-orders`, `/purchase-orders/[id]`, project tabs Materials / Photos / History / Messages (lazy-loaded, M06-D13), `/external/[token]` (public), `/field` photo buttons, admin "Options & quotas" + `/settings` usage card.
+- **Worker:** `npm run worker:project-media` (queues `project-media` + `project-transcription`); `MEDIA_PROCESSING_MODE=inline` on test servers.
+
+**Reusable M06 building blocks:**
+- `lib/projects/access.ts` `assertProjectAccess` / `accessibleProjectIds` (field staff only on their projects, M06-D6); `lib/projects/financial-mask.ts` `stripMoney` / `withoutHiddenMoney`; `lib/materials/cost-access.ts` `canViewMaterialCost`.
+- `lib/usage/quotas.ts` (`consumeQuota` atomic, `quotaExceededResponse` 402); `lib/media/{keys,heic,upload-rules,draft-token}.ts`; `lib/chat/{token,visibility,http}.ts` (`externalGuard`: rate limit + token → company); `lib/projects/timeline.ts`.
+- `lib/money.ts` `roundedCentsExpression()` for money summed in aggregations (each entry rounded once).
+
+**Traps learned in M06:**
+- A unique **partial** index is only used when the query states the partial filter (`{ key: { $eq: x, $type: "string" } }`), otherwise MongoDB scans the company (T2 fix on the attached-once checks).
+- With two indexes able to serve a query, pin the intended one with `hint()` and explain the hinted query in the test (timeline after B5 + B6).
+- Never run `npm run worker:project-media` locally without `VALKEY_URL=` (empty): dotenv loads `.env.local`, whose Valkey is real.
+- The Agent tool creates worktrees from `main`: agents must `git merge --ff-only <branch tip>` first.
+- `next build` on the CI test server needs a 4 GB heap since M06 (`tests/setup/test-server.ts`).
+- Local Playwright results are unreliable when other projects load the machine (load > 10): re-run alone and rely on CI.
+
 **Traps learned in M05:**
 - Never `$set "field.sub"` into a field whose schema default is `null` (MongoDB refuses it): initialise the object first (D41, invoice `reminderState`).
 - A notifier that swallows errors must not turn a failure into a permanent "cancelled" (D38).

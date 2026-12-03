@@ -71,7 +71,10 @@ async function main() {
     return shutdown(code);
   }
 
-  const buildCode = await run(nextBin, ["build"], serverEnv);
+  // M06: the build grew past Node's default heap on the CI runner while the in-memory MongoDB runs in this process
+  // (run on 21dafd5: "JavaScript heap out of memory" in next build). Give the build child 4 GB, keep any NODE_OPTIONS.
+  const buildEnv: NodeJS.ProcessEnv = { ...serverEnv, NODE_OPTIONS: `${serverEnv.NODE_OPTIONS || ""} --max-old-space-size=4096`.trim() };
+  const buildCode = await run(nextBin, ["build"], buildEnv);
   if (buildCode !== 0) {
     console.error("[test-server] next build failed");
     return shutdown(buildCode);

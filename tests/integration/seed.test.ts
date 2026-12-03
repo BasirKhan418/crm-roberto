@@ -1,3 +1,5 @@
+import { createHash } from "crypto";
+
 import argon2 from "argon2";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
@@ -33,6 +35,17 @@ import ProjectAssignment from "@/db/models/ProjectAssignment";
 import AbsenceRequest from "@/db/models/AbsenceRequest";
 import ChecklistTemplate from "@/db/models/ChecklistTemplate";
 import ProjectChecklist from "@/db/models/ProjectChecklist";
+import CompanyUsage from "@/db/models/CompanyUsage";
+import ExternalParticipant from "@/db/models/ExternalParticipant";
+import Material from "@/db/models/Material";
+import MaterialRequirement from "@/db/models/MaterialRequirement";
+import ProjectMedia from "@/db/models/ProjectMedia";
+import ProjectMessage from "@/db/models/ProjectMessage";
+import ProjectThread from "@/db/models/ProjectThread";
+import PurchaseOrder from "@/db/models/PurchaseOrder";
+import StockMovement from "@/db/models/StockMovement";
+import { isProjectMediaOriginalKey } from "@/lib/media/keys";
+import { formatPurchaseOrderNumber, purchaseOrderCounterKey } from "@/lib/numbering/purchase-order";
 import { businessToday } from "@/lib/calendar/view";
 import { hashFeedToken } from "@/db/repository/calendar";
 import { dayBounds } from "@/lib/tasks/dates";
@@ -454,3 +467,147 @@ describe("scripts/seed-test.ts", () => {
     expect(first.companies.gamma.checklists).toEqual({ template: "", today: "" });
   });
 });
+
+describe("scripts/seed-test.ts: M06 records (B1)", () => {
+  type Ledger = { type: string; quantity: number };
+  const replay = (rows: Ledger[]) =>
+    rows.reduce(
+      (state, row) => {
+        if (row.type === "receipt" || row.type === "return" || row.type === "adjustment") state.onHand += row.quantity;
+        if (row.type === "reservation") state.reserved += row.quantity;
+        if (row.type === "release") state.reserved -= row.quantity;
+        if (row.type === "consumption") state.onHand -= row.quantity;
+        return state;
+      },
+      { onHand: 0, reserved: 0 }
+    );
+
+  it("seeds 6 Alpha materials and 1 Beta material whose stock caches equal the ledger replay", async () => {
+    const alpha = first.companies.alpha;
+    expect(alpha.materials.all).toHaveLength(6);
+    expect(first.companies.beta.materials.all).toHaveLength(1);
+    for (const company of [alpha, first.companies.beta]) {
+      for (const id of company.materials.all) {
+        const material = await Material.findOne({ _id: id, companyId: company.id }).lean<{ stockOnHand: number; stockReserved: number }>();
+        const rows = await StockMovement.find({ companyId: company.id, materialId: id }).lean<Ledger[]>();
+        expect({ onHand: material!.stockOnHand, reserved: material!.stockReserved }).toEqual(replay(rows));
+        expect(material!.stockOnHand - material!.stockReserved).toBeGreaterThanOrEqual(0);
+      }
+    }
+    const cement = await Material.findOne({ _id: alpha.materials.cement, companyId: alpha.id }).lean<{ stockOnHand: number; stockReserved: number; defaultSupplierId: unknown }>();
+    expect(cement).toMatchObject({ stockOnHand: 100, stockReserved: 20 });
+    expect(String(cement!.defaultSupplierId)).toBe(alpha.suppliers[0]);
+    const render = await Material.findOne({ _id: alpha.materials.render, companyId: alpha.id }).lean<{ defaultSupplierId: unknown; sku: unknown }>();
+    expect(render).toMatchObject({ defaultSupplierId: null, sku: null });
+    const conduit = await Material.findOne({ _id: alpha.materials.conduit, companyId: alpha.id }).lean<{ stockOnHand: number; reorderLevel: number }>();
+    expect(conduit!.stockOnHand).toBeLessThan(conduit!.reorderLevel);
+    const withSupplier = await Material.countDocuments({ companyId: alpha.id, defaultSupplierId: { $ne: null } });
+    expect(withSupplier).toBe(5);
+  });
+
+  it("seeds the three requirement cases on the in-progress project (stocked, partial, zero stock)", async () => {
+    const alpha = first.companies.alpha;
+    const rows = await MaterialRequirement.find({ companyId: alpha.id, projectId: alpha.projects.inProgress }).lean<Array<{ _id: unknown; requiredQty: number; reservedQty: number; orderedQty: number; status: string }>>();
+    const byId = new Map(rows.map((row) => [String(row._id), row]));
+    expect(byId.get(alpha.requirements.stocked)).toMatchObject({ requiredQty: 20, reservedQty: 20, status: "reserved" });
+    expect(byId.get(alpha.requirements.partial)).toMatchObject({ requiredQty: 5, reservedQty: 2.5, status: "partially_reserved" });
+    expect(byId.get(alpha.requirements.zeroStock)).toMatchObject({ requiredQty: 40, reservedQty: 0, orderedQty: 40, status: "ordered" });
+    const reservedByRequirement = await StockMovement.find({ companyId: alpha.id, type: "reservation" }).lean<Array<{ requirementId: unknown; quantity: number; projectId: unknown }>>();
+    for (const movement of reservedByRequirement) {
+      expect(String(movement.projectId)).toBe(alpha.projects.inProgress);
+      expect(byId.get(String(movement.requirementId))!.reservedQty).toBe(movement.quantity);
+    }
+    expect(first.companies.beta.requirements.stocked).not.toBe("");
+    expect(first.companies.gamma.requirements).toEqual({ stocked: "", partial: "", zeroStock: "" });
+  });
+
+  it("seeds one PO per status draft / pending_approval / sent with continuous BC numbers, totals and the counter", async () => {
+    const alpha = first.companies.alpha;
+    const now = new Date();
+    const pos = await PurchaseOrder.find({ companyId: alpha.id }).sort({ number: 1 }).lean<Array<{ _id: unknown; number: string; status: string; totalExclTax: number; totalVat: number; totalInclTax: number; requestedBy: unknown; submittedBy: unknown; approvedBy: unknown; pdfStorageKey: string | null; lines: Array<{ _id: unknown; requirementId: unknown }> }>>();
+    expect(pos.map((po) => po.number)).toEqual([1, 2, 3].map((seq) => formatPurchaseOrderNumber(now, seq)));
+    expect(pos.map((po) => po.status)).toEqual(["draft", "pending_approval", "sent"]);
+    expect(pos.map((po) => [po.totalExclTax, po.totalVat, po.totalInclTax])).toEqual([
+      [220, 37.4, 257.4],
+      [60, 10.2, 70.2],
+      [166, 28.22, 194.22],
+    ]);
+    const [, pending, sent] = pos;
+    expect(String(pending.requestedBy)).toBe(alpha.users.manager!.id);
+    expect(String(pending.submittedBy)).toBe(alpha.users.manager!.id);
+    expect(String(sent.approvedBy)).toBe(alpha.users.administrator!.id);
+    expect(String(sent.lines[0]._id)).toBe(alpha.purchaseOrders.sentLine);
+    expect(String(sent.lines[0].requirementId)).toBe(alpha.requirements.zeroStock);
+    expect(sent.pdfStorageKey!.startsWith(`companies/${alpha.id}/purchase-orders/${alpha.purchaseOrders.sent}/`)).toBe(true);
+    const counter = await Counter.findOne({ companyId: alpha.id, key: purchaseOrderCounterKey(now) }).lean<{ seq: number }>();
+    expect(counter!.seq).toBe(3);
+    expect(await PurchaseOrder.countDocuments({ companyId: first.companies.beta.id })).toBe(1);
+  });
+
+  it("seeds 6 ready Alpha photos across the 3 phases (one shared externally) with keys in the company's media area", async () => {
+    const alpha = first.companies.alpha;
+    const media = await ProjectMedia.find({ companyId: alpha.id }).lean<Array<{ _id: unknown; projectId: unknown; phase: string; category: string; processingStatus: string; sharedExternally: boolean; original: { storageKey: string; checksum: string; sizeBytes: number }; thumbnail: { storageKey: string }; display: { storageKey: string } }>>();
+    expect(media).toHaveLength(6);
+    expect(media.map((row) => row.phase).sort()).toEqual(["after", "after", "before", "before", "during", "during"]);
+    expect(media.filter((row) => row.sharedExternally).map((row) => String(row._id))).toEqual([alpha.media.shared]);
+    expect(media.find((row) => String(row._id) === alpha.media.defect)!.category).toBe("defect");
+    for (const row of media) {
+      expect(row.processingStatus).toBe("ready");
+      expect(String(row.projectId)).toBe(alpha.projects.inProgress);
+      expect(isProjectMediaOriginalKey({ companyId: alpha.id, projectId: alpha.projects.inProgress, key: row.original.storageKey })).toBe(true);
+      expect(row.thumbnail.storageKey.endsWith("/thumb.jpg")).toBe(true);
+      expect(row.display.storageKey.endsWith("/display.jpg")).toBe(true);
+      expect(row.original.checksum).toMatch(/^[a-f0-9]{64}$/);
+    }
+    expect(first.companies.beta.media.all).toHaveLength(1);
+    expect(first.companies.gamma.media.all).toEqual([]);
+  });
+
+  it("seeds internal + external threads; the participants' raw tokens are 43 chars and only their SHA-256 is stored", async () => {
+    const alpha = first.companies.alpha;
+    const internal = await ProjectThread.findOne({ _id: alpha.chat.internalThread, companyId: alpha.id }).lean<{ visibility: string; externalParticipantIds: unknown[] }>();
+    expect(internal).toMatchObject({ visibility: "internal", externalParticipantIds: [] });
+    const external = await ProjectThread.findOne({ _id: alpha.chat.externalThread, companyId: alpha.id }).lean<{ visibility: string; externalParticipantIds: unknown[] }>();
+    expect(external!.visibility).toBe("external");
+    expect(external!.externalParticipantIds.map(String).sort()).toEqual([alpha.chat.participant, alpha.chat.revokedParticipant, alpha.chat.expiredParticipant].sort());
+    expect(await ProjectMessage.countDocuments({ companyId: alpha.id, threadId: alpha.chat.internalThread })).toBe(2);
+    expect(await ProjectMessage.countDocuments({ companyId: alpha.id, threadId: alpha.chat.externalThread })).toBe(2);
+    const shared = await ProjectMessage.findOne({ _id: alpha.chat.externalMessage, companyId: alpha.id }).lean<{ mediaIds: unknown[] }>();
+    expect(shared!.mediaIds.map(String)).toEqual([alpha.media.shared]);
+    const now = Date.now();
+    for (const [id, token, state] of [
+      [alpha.chat.participant, alpha.chat.participantToken, "active"],
+      [alpha.chat.revokedParticipant, alpha.chat.revokedToken, "revoked"],
+      [alpha.chat.expiredParticipant, alpha.chat.expiredToken, "expired"],
+    ] as const) {
+      expect(token).toHaveLength(43);
+      const row = await ExternalParticipant.findOne({ _id: id, companyId: alpha.id }).lean<{ tokenHash: string; revokedAt: Date | null; tokenExpiresAt: Date }>();
+      expect(row!.tokenHash).toBe(createHash("sha256").update(token).digest("hex"));
+      expect(JSON.stringify(row)).not.toContain(token);
+      expect(row!.revokedAt !== null).toBe(state === "revoked");
+      expect(row!.tokenExpiresAt.getTime() < now).toBe(state === "expired");
+    }
+    expect(first.companies.beta.chat.participantToken).not.toBe(alpha.chat.participantToken);
+    expect(first.companies.gamma.chat.participant).toBe("");
+  });
+
+  it("seeds the current month's CompanyUsage with the media bytes", async () => {
+    for (const company of [first.companies.alpha, first.companies.beta]) {
+      const usage = await CompanyUsage.findOne({ companyId: company.id, period: company.usage.period }).lean<{ storageBytes: number }>();
+      expect(company.usage.period).toBe(businessToday().slice(0, 7));
+      expect(usage!.storageBytes).toBe(company.usage.storageBytes);
+      expect(company.usage.storageBytes).toBeGreaterThan(0);
+    }
+  });
+
+  it("re-running the seed keeps the M06 records unique", async () => {
+    await runSeed({ writeIdsFile: false });
+    expect(await Material.countDocuments({})).toBe(7);
+    expect(await StockMovement.countDocuments({})).toBe(5);
+    expect(await PurchaseOrder.countDocuments({})).toBe(4);
+    expect(await ProjectMedia.countDocuments({})).toBe(7);
+    expect(await ExternalParticipant.countDocuments({})).toBe(4);
+    expect(await CompanyUsage.countDocuments({})).toBe(2);
+  });
+});
+

@@ -1,15 +1,17 @@
 /**
  * Shared money / quantity helpers (00-GROUND-RULES.md §6).
- * Rounding is "half away from zero" with an EPSILON nudge so binary floating-point
- * representations such as 1.005 (stored as 1.00499999…) round the way a person expects.
- * Never use toFixed for maths.
+ * Rounding is "half away from zero". The scaled value is first snapped to 15 significant digits so binary
+ * floating-point representations such as 1.005 (stored as 1.00499999…), 2.5 × 19.99 (= 49.974999…) or
+ * 48.5 × 17 / 100 (= 8.244999…) round the way a person expects (M06/T1: a fixed EPSILON nudge missed the ties of
+ * products and of amounts ≥ ~10). Never use toFixed for maths.
  */
 
 function roundTo(value: number, decimals: number): number {
   if (!Number.isFinite(value)) return 0;
   const factor = 10 ** decimals;
   const sign = value < 0 ? -1 : 1;
-  const rounded = (sign * Math.round((Math.abs(value) + Number.EPSILON) * factor)) / factor;
+  const scaled = Number((Math.abs(value) * factor).toPrecision(15));
+  const rounded = (sign * Math.round(scaled)) / factor;
   // Avoid returning -0.
   return rounded === 0 ? 0 : rounded;
 }
@@ -43,4 +45,14 @@ export function sumMoney(values: readonly number[]): number {
 export function percentOf(amount: number, pct: number): number {
   if (!Number.isFinite(amount) || !Number.isFinite(pct)) return 0;
   return roundMoney((amount * pct) / 100);
+}
+
+/**
+ * MongoDB expression of Math.round(roundMoney(product) × 100) for a product ≥ 0 (M03-D70 labour cost, M06-D11
+ * material cost): floor(product × 100 × (1 + 1e-13) + 0.5). The relative nudge lifts a half-cent tie that IEEE
+ * doubles store just below it (49.974999… for 2.5 × 19.99), like the 15-significant-digit snap of roundTo; it is far
+ * below the 0.001-cent step of a 3-decimal quantity × 2-decimal price up to 10^10 cents, so no other value moves.
+ */
+export function roundedCentsExpression(product: unknown): Record<string, unknown> {
+  return { $floor: { $add: [{ $multiply: [product, 100 * (1 + 1e-13)] }, 0.5] } };
 }

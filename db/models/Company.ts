@@ -16,6 +16,10 @@ const CompanyFeatureFlagsSchema = new mongoose.Schema(
     // M04: construction (paid module, off by default) and the AI tender step (null = follows construction).
     construction: { type: Boolean, default: false },
     aiTenderImport: { type: Boolean, default: null },
+    // M06 (00-GROUND-RULES §4.2): paid project-chat options, off unless Super Admin switches them on.
+    voiceMessages: { type: Boolean, default: false },
+    videoMessages: { type: Boolean, default: false },
+    aiTranscription: { type: Boolean, default: false },
   },
   { _id: false }
 );
@@ -61,6 +65,13 @@ const CompanySchema = new mongoose.Schema(
         workflows: true,
         businessCenter: true,
       }),
+    },
+    // M06 §4.3: usage quotas until M09 entitlements (0 = the option is off even when its flag is on).
+    quotas: {
+      storageGb: { type: Number, default: 10, min: 0 },
+      voiceMinutesPerMonth: { type: Number, default: 0, min: 0 },
+      videoGbPerMonth: { type: Number, default: 0, min: 0 },
+      transcriptionMinutesPerMonth: { type: Number, default: 0, min: 0 },
     },
     suspendedAt: {
       type: Date,

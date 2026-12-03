@@ -131,6 +131,18 @@ function buildActivityPath(item: ActivityItem): string | null {
     return '/team/absences';
   }
 
+  // M06: the same targets as the notifications' links (lib/notifications/notify.ts callers): purchase orders open
+  // their page; materials available, site photos and project messages open the project's tab.
+  if (item.entityType === 'purchaseOrder') {
+    return item.entityId ? `/purchase-orders/${item.entityId}` : '/purchase-orders';
+  }
+  if (item.entityType === 'material' || item.entityType === 'media' || item.entityType === 'thread') {
+    const projectId = item.metadata?.projectId;
+    if (typeof projectId !== 'string' || !projectId) return null;
+    const tab = item.entityType === 'material' ? 'materials' : item.entityType === 'media' ? 'photos' : 'messages';
+    return `/projects/${projectId}?tab=${tab}`;
+  }
+
   const basePathByEntity: Record<string, string> = {
     quote: 'quotes',
     invoice: 'invoices',

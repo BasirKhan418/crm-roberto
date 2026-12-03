@@ -35,6 +35,13 @@ services:
     healthcheck:
       disable: true
 
+  # M06: project photos + voice transcription jobs (MEDIA_PROCESSING_MODE=queue).
+  worker-project-media:
+    <<: *app
+    command: ["npm", "run", "worker:project-media"]
+    healthcheck:
+      disable: true
+
   scheduler:
     <<: *app
     command: ["node", "cron/reminders-scheduler.js"]

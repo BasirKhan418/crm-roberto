@@ -1,0 +1,132 @@
+'use client';
+
+import { useRouter } from 'next/navigation';
+import { useState, type FormEvent } from 'react';
+
+import { Loader2Icon } from 'lucide-react';
+import { toast } from 'sonner';
+
+import { MaterialCombobox, SupplierCombobox, type PickedMaterial } from '@/components/materials/pickers';
+import { StateDialog } from '@/components/materials/StateDialog';
+import { useLocale } from '@/components/providers/locale-provider';
+import { Button } from '@/components/ui/button';
+import { DialogFooter } from '@/components/ui/dialog';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
+import { apiFieldErrors, apiMessageText, sendBusinessRequest } from '@/hooks/business-query';
+import type { PurchaseOrderItem } from '@/hooks/usePurchaseOrders';
+import { translate } from '@/lib/i18n/messages';
+import { parseQuantityText } from '@/lib/materials/ui-format';
+import { createPurchaseOrderSchema } from '@/validators/purchase-order.schema';
+
+/**
+ * M06/F2: a new draft purchase order (POST /api/purchase-orders, purchaseOrders:create) with its supplier, a first line
+ * and the expected delivery day; the detail page then completes the lines. Prices default to the material's purchase
+ * price server-side. Validated with the API's createPurchaseOrderSchema.
+ */
+export function NewPurchaseOrderDialog({ onOpenChange }: { onOpenChange: (open: boolean) => void }) {
+  const router = useRouter();
+  const { locale } = useLocale();
+  const t = (key: string, vars?: Record<string, string | number>) => translate(locale, `purchaseOrders.ui.${key}`, vars);
+  const [supplier, setSupplier] = useState<{ id: string; label: string } | null>(null);
+  const [material, setMaterial] = useState<PickedMaterial | null>(null);
+  const [quantityText, setQuantityText] = useState('');
+  const [expected, setExpected] = useState('');
+  const [errors, setErrors] = useState<Record<string, string>>({});
+  const [formError, setFormError] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
+
+  async function submit(event: FormEvent) {
+    event.preventDefault();
+    setErrors({});
+    setFormError(null);
+    const parsed = parseQuantityText(quantityText);
+    const body = {
+      supplierId: supplier?.id ?? '',
+      lines: [{ materialId: material?._id ?? '', quantity: typeof parsed === 'number' ? parsed : quantityText }],
+      expectedDeliveryDate: expected,
+    };
+    const check = createPurchaseOrderSchema.safeParse(body);
+    if (!check.success) {
+      const next: Record<string, string> = {};
+      for (const issue of check.error.issues) {
+        const field = issue.path.join('.');
+        const key = field === 'supplierId' ? 'purchaseOrders.ui.supplierRequired' : field === 'lines.0.materialId' ? 'materials.ui.materialRequired' : issue.message;
+        if (!next[field]) next[field] = apiMessageText(locale, key);
+      }
+      setErrors(next);
+      return;
+    }
+    setSaving(true);
+    const result = await sendBusinessRequest<{ item: PurchaseOrderItem }>('/api/purchase-orders', 'POST', check.data);
+    setSaving(false);
+    if (!result.ok) {
+      const fields = apiFieldErrors(locale, result.errors);
+      setErrors(fields);
+      if (Object.keys(fields).length === 0) setFormError(apiMessageText(locale, result.message));
+      return;
+    }
+    toast.success(t('draftCreated', { number: result.data.item.number }));
+    onOpenChange(false);
+    router.push(`/purchase-orders/${result.data.item._id}`);
+  }
+
+  const error = (field: string, id: string) =>
+    errors[field] ? (
+      <p id={id} className="text-xs text-red-700 dark:text-red-300">
+        {errors[field]}
+      </p>
+    ) : null;
+
+  return (
+    <StateDialog open onOpenChange={onOpenChange} title={t('newTitle')} description={t('newDescription')} testId="po-new-dialog" className="sm:max-w-lg">
+      <form className="space-y-3" onSubmit={submit} noValidate>
+        <div className="space-y-1.5">
+          <Label htmlFor="po-new-supplier">{t('supplier')}</Label>
+          <SupplierCombobox inputId="po-new-supplier" selected={supplier} onSelect={(picked) => setSupplier(picked ? { id: picked.id, label: picked.label } : null)} testId="po-new-supplier" />
+          {error('supplierId', 'po-new-supplier-error')}
+        </div>
+        <div className="space-y-1.5">
+          <Label htmlFor="po-new-material">{t('material')}</Label>
+          <MaterialCombobox inputId="po-new-material" selected={material} onSelect={setMaterial} invalid={Boolean(errors['lines.0.materialId'])} describedBy={errors['lines.0.materialId'] ? 'po-new-material-error' : undefined} testId="po-new-material" />
+          {error('lines.0.materialId', 'po-new-material-error')}
+        </div>
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+          <div className="space-y-1.5">
+            <Label htmlFor="po-new-quantity">{material ? t('quantityIn', { unit: material.unit }) : t('quantity')}</Label>
+            <Input
+              id="po-new-quantity"
+              inputMode="decimal"
+              autoComplete="off"
+              value={quantityText}
+              onChange={(event) => setQuantityText(event.target.value)}
+              aria-invalid={Boolean(errors['lines.0.quantity'])}
+              aria-describedby={errors['lines.0.quantity'] ? 'po-new-quantity-error' : undefined}
+              data-testid="po-new-quantity"
+            />
+            {error('lines.0.quantity', 'po-new-quantity-error')}
+          </div>
+          <div className="space-y-1.5">
+            <Label htmlFor="po-new-expected">{t('expectedDate')}</Label>
+            <Input id="po-new-expected" type="date" value={expected} onChange={(event) => setExpected(event.target.value)} aria-describedby={errors.expectedDeliveryDate ? 'po-new-expected-error' : undefined} />
+            {error('expectedDeliveryDate', 'po-new-expected-error')}
+          </div>
+        </div>
+        {formError ? (
+          <p className="text-sm text-red-700 dark:text-red-300" role="alert">
+            {formError}
+          </p>
+        ) : null}
+        <DialogFooter>
+          <Button type="button" variant="outline" className="min-h-11 sm:min-h-9" onClick={() => onOpenChange(false)}>
+            {t('cancel')}
+          </Button>
+          <Button type="submit" className="min-h-11 sm:min-h-9" disabled={saving} data-testid="po-new-submit">
+            {saving ? <Loader2Icon className="size-4 animate-spin" aria-hidden /> : null}
+            {t('createDraft')}
+          </Button>
+        </DialogFooter>
+      </form>
+    </StateDialog>
+  );
+}

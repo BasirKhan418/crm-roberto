@@ -441,6 +441,63 @@ export async function sendQuoteEmail({
   });
 }
 
+/**
+ * M06/B4: sends a purchase order to the supplier (one email, every recipient in "to") with the PDF attached. Texts come
+ * from purchaseOrders.email.* in the company's language (its owner's locale, M05-D13); an optional message from the
+ * sender replaces the default body.
+ */
+export async function sendPurchaseOrder({
+  to,
+  supplierName,
+  companyName,
+  purchaseOrderNumber,
+  orderDate,
+  expectedDeliveryDate = null,
+  deliveryAddress = null,
+  messageBody = null,
+  locale = 'fr',
+  pdfBuffer,
+}: {
+  to: string[];
+  supplierName: string;
+  companyName: string;
+  purchaseOrderNumber: string;
+  orderDate: Date | string;
+  expectedDeliveryDate?: Date | string | null;
+  deliveryAddress?: string | null;
+  messageBody?: string | null;
+  locale?: TranslationLocale;
+  pdfBuffer: Buffer;
+}) {
+  const formatDay = (value: Date | string) =>
+    new Intl.DateTimeFormat(locale === 'fr' ? 'fr-FR' : 'en-GB', { timeZone: 'Europe/Luxembourg', day: '2-digit', month: '2-digit', year: 'numeric' }).format(new Date(value));
+  const subject = translate(locale, 'purchaseOrders.email.subject', { number: purchaseOrderNumber, company: companyName || 'ROBY' });
+  const body = messageBody?.trim() ? messageBody.trim() : translate(locale, 'purchaseOrders.email.body', { number: purchaseOrderNumber });
+  const details = [{ label: translate(locale, 'purchaseOrders.email.dateLabel'), value: formatDay(orderDate) }];
+  if (expectedDeliveryDate) details.push({ label: translate(locale, 'purchaseOrders.email.expectedLabel'), value: formatDay(expectedDeliveryDate) });
+  if (deliveryAddress) details.push({ label: translate(locale, 'purchaseOrders.email.deliveryAddressLabel'), value: deliveryAddress });
+  const html = buildDocumentEmailTemplate({
+    subject,
+    companyName,
+    clientName: supplierName,
+    documentLabel: translate(locale, 'purchaseOrders.email.documentLabel'),
+    documentNumber: purchaseOrderNumber,
+    details,
+    messageBody: body,
+    locale,
+  });
+  const text = [body, '', ...details.map((detail) => `${detail.label}: ${detail.value}`)].join('\n');
+  return sendDocumentEmail({
+    to: to.join(', '),
+    subject,
+    html,
+    text,
+    companyName,
+    attachmentFilename: `${purchaseOrderNumber}.pdf`,
+    pdfBuffer,
+  });
+}
+
 export async function sendInvoice({
   to,
   clientName,
@@ -1001,5 +1058,113 @@ export async function sendShareLink({
     subject,
     html,
     text: `${messageBody}\n${url}`,
+  });
+}
+
+// ── M06/B6 (agent C): project chat emails ───────────────────────────────────
+
+/**
+ * M06/B6: invitation of an external participant (customer, supplier, architect, subcontractor) to a project's
+ * conversations. The magic link carries the raw token: it is only ever written here (and returned once to the
+ * inviting manager). EN/FR by the company owner's locale; texts in external.email.invite.* (lib/i18n/m06-messages.ts).
+ */
+export async function sendExternalInviteEmail({
+  to,
+  participantName,
+  companyName,
+  projectName,
+  inviterName,
+  url,
+  expiresAt,
+  locale = 'fr',
+}: {
+  to: string;
+  participantName: string;
+  companyName: string;
+  projectName: string;
+  inviterName: string;
+  url: string;
+  expiresAt: Date;
+  locale?: TranslationLocale;
+}) {
+  const expires = formatDateTime(expiresAt, locale);
+  const subject = translate(locale, 'external.email.invite.subject', { company: companyName || 'ROBY', project: projectName });
+  const messageBody = translate(locale, 'external.email.invite.body', { inviter: inviterName, company: companyName || 'ROBY', project: projectName });
+  const html = buildDocumentEmailTemplate({
+    subject,
+    companyName,
+    clientName: participantName,
+    documentLabel: translate(locale, 'external.email.invite.documentLabel'),
+    documentNumber: projectName,
+    details: [{ label: translate(locale, 'external.email.invite.expiresLabel'), value: expires }],
+    messageBody,
+    ctaLabel: translate(locale, 'external.email.invite.ctaLabel'),
+    ctaUrl: url,
+    ctaNote: translate(locale, 'external.email.invite.ctaNote'),
+    showPdfAttached: false,
+    locale,
+  });
+  const emailTransporter = await ConnectEmailClient();
+  if (!emailTransporter) {
+    throw new Error('Failed to connect to email service');
+  }
+  await emailTransporter.sendMail({
+    from: `"${companyName || 'CRM'}" <${process.env.EMAIL_USER_V2 || process.env.EMAIL_USER}>`,
+    to,
+    subject,
+    html,
+    text: `${messageBody}\n${url}`,
+  });
+}
+
+/**
+ * M06/B6: digest of new messages from the company in a participant's project conversations (at most one per
+ * participant per 15 minutes, lib/chat/digest.ts). Authors appear by display name only (never internal emails or
+ * phones). There is no link: only the SHA-256 of the magic link is stored, so the participant opens the link from
+ * their invitation. EN/FR by the company owner's locale; texts in external.email.digest.*.
+ */
+export async function sendExternalDigestEmail({
+  to,
+  participantName,
+  companyName,
+  projectName,
+  messages,
+  moreCount = 0,
+  locale = 'fr',
+}: {
+  to: string;
+  participantName: string;
+  companyName: string;
+  projectName: string;
+  messages: Array<{ author: string; thread: string; excerpt: string; at: Date }>;
+  moreCount?: number;
+  locale?: TranslationLocale;
+}) {
+  const subject = translate(locale, 'external.email.digest.subject', { company: companyName || 'ROBY', project: projectName });
+  const lines = messages.map((message) => `${formatDateTime(message.at, locale)} · ${message.thread} · ${message.author}: ${message.excerpt}`);
+  if (moreCount > 0) lines.push(translate(locale, 'external.email.digest.more', { count: moreCount }));
+  const intro = translate(locale, 'external.email.digest.body', { company: companyName || 'ROBY', project: projectName });
+  const messageBody = `${intro}\n\n${lines.join('\n')}\n\n${translate(locale, 'external.email.digest.useInviteLink')}`;
+  const html = buildDocumentEmailTemplate({
+    subject,
+    companyName,
+    clientName: participantName,
+    documentLabel: translate(locale, 'external.email.digest.documentLabel'),
+    documentNumber: projectName,
+    details: [{ label: translate(locale, 'external.email.digest.countLabel'), value: String(messages.length + moreCount) }],
+    messageBody,
+    showPdfAttached: false,
+    locale,
+  });
+  const emailTransporter = await ConnectEmailClient();
+  if (!emailTransporter) {
+    throw new Error('Failed to connect to email service');
+  }
+  await emailTransporter.sendMail({
+    from: `"${companyName || 'CRM'}" <${process.env.EMAIL_USER_V2 || process.env.EMAIL_USER}>`,
+    to,
+    subject,
+    html,
+    text: messageBody,
   });
 }
