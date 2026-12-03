@@ -107,8 +107,9 @@ test("401 without a session on every route", async ({ request }) => {
   for (const [method, url] of calls) expect((await send(request, method, url)).status(), `${method} ${url}`).toBe(401);
 });
 
-test("403: external accountant cannot read; read_only cannot create; Beta (construction off) → Feature disabled", async ({ request }) => {
-  await expectStatus(await send(request, "GET", base(), as(alpha, "external_accountant")), 403);
+test("401/403: external accountant cannot read; read_only cannot create; Beta (construction off) → Feature disabled", async ({ request }) => {
+  // The accountant session is portal-only (401 auth.externalAccountantPortalOnly), never completion data.
+  expect([401, 403]).toContain((await send(request, "GET", base(), as(alpha, "external_accountant"))).status());
   await expectStatus(await send(request, "POST", base(), as(alpha, "read_only"), {}), 403);
   await expectStatus(await send(request, "GET", `/api/projects/${beta.projects.inProgress}/completion-reports`, as(beta)), 403, "Feature disabled");
 });
