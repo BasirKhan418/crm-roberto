@@ -53,7 +53,18 @@ function ChipIcon({ chip }: { chip: UploadChip }) {
  * desktops two; originals are sent as they are. Without files, a comment alone is saved (kind "comment").
  * Problem mode: defect / incident / unexpected only and the comment is required.
  */
-export function MediaUploader({ projectId, mode = 'standard', onDone }: { projectId: string; mode?: UploaderMode; onDone?: () => void }) {
+export function MediaUploader({
+  projectId,
+  mode = 'standard',
+  onDone,
+  onUploaded,
+}: {
+  projectId: string;
+  mode?: UploaderMode;
+  onDone?: () => void;
+  /** M07/F1–F2 (additive): ids of the media created by this submit (progress / amendment photos). */
+  onUploaded?: (mediaIds: string[]) => void;
+}) {
   const { locale } = useLocale();
   const t = (key: string, vars?: Record<string, string | number>) => translate(locale, `projectMedia.ui.uploader.${key}`, vars);
   const isPhone = useIsMobile();
@@ -100,7 +111,8 @@ export function MediaUploader({ projectId, mode = 'standard', onDone }: { projec
     if (!busy) pick(event.dataTransfer.files);
   }
 
-  async function finish(done: number) {
+  async function finish(done: number, mediaIds: string[] = []) {
+    if (mediaIds.length > 0) onUploaded?.(mediaIds);
     notifyProjectMediaChanged(projectId);
     toast.success(mode === 'problem' ? t('problemReported') : t('uploaded', { count: done }));
     queue.clear();
@@ -124,11 +136,12 @@ export function MediaUploader({ projectId, mode = 'standard', onDone }: { projec
         return;
       }
       const response = await fetch(`/api/projects/${projectId}/media`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body.body) }).catch(() => null);
-      const payload = (await response?.json().catch(() => ({}))) as { message?: string } | undefined;
+      const payload = (await response?.json().catch(() => ({}))) as { message?: string; item?: { _id?: string } } | undefined;
       if (!response || response.status !== 201) {
         toast.error(apiMessageText(locale, payload?.message));
         return;
       }
+      if (payload?.item?._id) onUploaded?.([payload.item._id]);
       notifyProjectMediaChanged(projectId);
       toast.success(mode === 'problem' ? t('problemReported') : t('commentAdded'));
       reset(defaultUploaderDetails(mode));
@@ -142,9 +155,10 @@ export function MediaUploader({ projectId, mode = 'standard', onDone }: { projec
       toast.error(t('quotaExceeded', numbers));
     }
     if (result.failed === 0 && result.done > 0) {
-      await finish(result.done);
+      await finish(result.done, result.mediaIds);
       return;
     }
+    if (result.mediaIds.length > 0) onUploaded?.(result.mediaIds);
     if (result.done > 0) notifyProjectMediaChanged(projectId);
     if (!result.quota && result.failed > 0) toast.error(t('someFailed', { count: result.failed }));
     if (result.done === 0 && result.failed === 0) setFilesError(t('nothingSelected'));
@@ -157,7 +171,8 @@ export function MediaUploader({ projectId, mode = 'standard', onDone }: { projec
       if (result.quota) toast.error(t('quotaExceeded', quotaNumbers(result.quota, locale)));
       if (result.done > 0) {
         notifyProjectMediaChanged(projectId);
-        if (othersDone) await finish(result.done);
+        if (othersDone) await finish(result.done, result.mediaIds);
+        else if (result.mediaIds.length > 0) onUploaded?.(result.mediaIds);
       }
     })();
   }
