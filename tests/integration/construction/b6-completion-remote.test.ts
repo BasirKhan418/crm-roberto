@@ -236,7 +236,7 @@ describe("public sign / refuse", () => {
     const text = (await extractPdfText(bytes)).join("\n");
     for (const expected of ["Trace de peinture", "added by the customer", "Signed remotely (secure link)", "Signed by Paul Client", "203.0.113.20"]) expect(text).toContain(expected);
     expect(stored!.archivedDocumentIds.project).toBeTruthy();
-    expect(await DocumentModel.countDocuments({ companyId: A.companyId, immutable: true })).toBe(2);
+    expect(await DocumentModel.countDocuments({ companyId: A.companyId, immutable: true })).toBe(1); // M07-D17: one archive
     const copy = getOutbox().find((message) => message.to.includes(A.clientEmail) && message.attachments.length === 1);
     expect(copy?.attachments[0]).toMatchObject({ contentType: "application/pdf" });
     expect(await Notification.countDocuments({ type: "completion_signed", entityId: reportId })).toBeGreaterThan(0);
@@ -309,7 +309,7 @@ describe("public sign / refuse", () => {
     session.user = A.users.manager;
     const [remote, onsite] = await Promise.all([publicSign(token, signBody()), signOnsite(A, reportId)]);
     expect([remote.status, onsite.status].sort()).toEqual([200, 409]);
-    expect(await DocumentModel.countDocuments({ companyId: A.companyId, immutable: true })).toBe(2);
+    expect(await DocumentModel.countDocuments({ companyId: A.companyId, immutable: true })).toBe(1); // M07-D17: one archive
   });
 
   it("token isolation: B's token only ever reaches B's report", async () => {

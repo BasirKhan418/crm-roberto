@@ -1,7 +1,7 @@
 /**
  * M07/B6 (T2): completion reports through the real route handlers — create (snapshots + suggested photos), draft
  * editing (photos of THIS project only, ≤ 60), on-site signature (who may sign, signed PDF written once with sha256,
- * two immutable Document archives on the project AND the client, copy email with the PDF, notification, audit),
+ * one immutable Document archive shown on the project AND the client (M07-D17), copy email with the PDF, notification, audit),
  * concurrent double signature (one wins, deterministic barrier), immutability (report 409 + document routes 409),
  * download sha256 check (tamper → 500 + security event), new-version chain, reservation resolution, money stripping,
  * and the hot queries' index usage.
@@ -204,7 +204,7 @@ describe("draft editing", () => {
 });
 
 describe("on-site signature", () => {
-  it("signs: PDF written once with its sha256, signature PNG stored, two immutable archives (project + client), copy email with the PDF, notification, audit", async () => {
+  it("signs: PDF written once with its sha256, signature PNG stored, one immutable archive (project + client), copy email with the PDF, notification, audit", async () => {
     const draft = await createDraft(A);
     await patch(A, draft._id, { reservations: [{ description: "Joint silicone à reprendre" }], customerComments: "Bon travail", mediaIds: [A.media.before[7], A.media.after[0]] });
     session.user = A.users.supervisor;
@@ -230,11 +230,12 @@ describe("on-site signature", () => {
     }
 
     const documents = await DocumentModel.find({ companyId: A.companyId, category: "report" }).lean<Array<{ _id: unknown; projectId: unknown; clientId: unknown; immutable: boolean; versions: Array<{ storageKey: string; sha256: string; size: number }> }>>();
-    expect(documents).toHaveLength(2);
+    // M07-D17: one archive carrying both the project and the client.
+    expect(documents).toHaveLength(1);
     expect(documents.every((doc) => doc.immutable === true && doc.versions[0].storageKey === stored!.pdfStorageKey && doc.versions[0].sha256 === stored!.pdfSha256 && doc.versions[0].size === bytes.length)).toBe(true);
     const projectDoc = documents.find((doc) => String(doc.projectId) === A.projectId);
     const clientDoc = documents.find((doc) => String(doc.clientId) === A.clientId);
-    expect(projectDoc && clientDoc && projectDoc !== clientDoc).toBe(true);
+    expect(projectDoc && clientDoc && projectDoc === clientDoc).toBe(true);
     expect(String(stored!.archivedDocumentIds.project)).toBe(String(projectDoc!._id));
     expect(String(stored!.archivedDocumentIds.client)).toBe(String(clientDoc!._id));
 
@@ -305,7 +306,7 @@ describe("on-site signature", () => {
     expect((await CompletionReport.findOne({ _id: draft._id }).lean<{ status: string }>())?.status).toBe("draft");
   });
 
-  it("concurrent double signature → exactly one 200, the other 409; one PDF, two archives (barrier, no timing)", async () => {
+  it("concurrent double signature → exactly one 200, the other 409; one PDF, one archive (barrier, no timing)", async () => {
     const draft = await createDraft(A);
     let arrived = 0;
     let release: () => void = () => undefined;
@@ -320,7 +321,7 @@ describe("on-site signature", () => {
     expect(arrived).toBe(2);
     const stored = await CompletionReport.findOne({ _id: draft._id }).lean<{ pdfStorageKey: string; pdfSha256: string }>();
     expect(createHash("sha256").update(await readStored(stored!.pdfStorageKey)).digest("hex")).toBe(stored!.pdfSha256);
-    expect(await DocumentModel.countDocuments({ companyId: A.companyId, category: "report" })).toBe(2);
+    expect(await DocumentModel.countDocuments({ companyId: A.companyId, category: "report" })).toBe(1); // M07-D17: one archive
   });
 });
 
@@ -345,7 +346,7 @@ describe("immutability", () => {
   it("archived documents: new version, rename, delete → 409 completion.documentImmutable; other documents unchanged", async () => {
     await signed();
     const archived = await DocumentModel.find({ companyId: A.companyId, immutable: true }).lean<Array<{ _id: unknown }>>();
-    expect(archived).toHaveLength(2);
+    expect(archived).toHaveLength(1);
     session.user = A.users.administrator;
     for (const doc of archived) {
       const id = String(doc._id);

@@ -650,27 +650,25 @@ async function archiveDocuments(report: CompletionRow, file: { storageKey: strin
   const name = translate(locale, "completion.archiveName", { version: report.version, project: projectLabel(project) }).slice(0, 200);
   const version = { version: 1, storageKey: file.storageKey, fileName: file.fileName, mimeType: "application/pdf", size: file.size, sha256: file.sha256, uploadedBy: oid(actorUserId), uploadedAt: new Date(), note: null };
   const base = { companyId: report.companyId, name, category: "report", supplierId: null, versions: [version], currentVersion: 1, tags: [], immutable: true, createdBy: oid(actorUserId), updatedBy: oid(actorUserId) };
-  // Project record: projectId only (the client record gets its own archive, so neither list shows it twice).
-  const [projectDoc, clientDoc] = await Promise.all([
-    DocumentModel.create({ ...base, projectId: report.projectId, clientId: null }),
-    DocumentModel.create({ ...base, projectId: null, clientId: report.clientId }),
-  ]);
+  // M07-D17: ONE immutable Document carrying projectId AND clientId (like signed amendments): it shows in the project's
+  // and in the client's documents, and it keeps the project's visibility rules (field staff only on their projects).
+  const doc = await DocumentModel.create({ ...base, projectId: report.projectId, clientId: report.clientId });
   await CompletionReport.updateOne(
     { _id: report._id, companyId: report.companyId, "archivedDocumentIds.project": null },
-    { $set: { "archivedDocumentIds.project": projectDoc._id, "archivedDocumentIds.client": clientDoc._id } },
+    { $set: { "archivedDocumentIds.project": doc._id, "archivedDocumentIds.client": doc._id } },
     { timestamps: false }
   );
-  for (const doc of [projectDoc, clientDoc]) {
-    await recordAuditLog({
-      entityType: "document",
-      entityId: String(doc._id),
-      companyId: String(report.companyId),
-      action: "created",
-      performedBy: actorUserId,
-      newValue: { name, category: "report", version: 1, fileName: file.fileName, size: file.size, sha256: file.sha256, immutable: true, completionReportId: String(report._id) },
-      source: "system",
-    });
-  }
+  await recordAuditLog({
+    entityType: "document",
+    entityId: String(doc._id),
+    companyId: String(report.companyId),
+    action: "created",
+    performedBy: actorUserId,
+    newValue: { name, category: "report", version: 1, fileName: file.fileName, size: file.size, sha256: file.sha256, immutable: true, completionReportId: String(report._id) },
+    source: "system",
+  });
+  const projectDoc = doc;
+  const clientDoc = doc;
   return { project: projectDoc._id as ObjectIdT, client: clientDoc._id as ObjectIdT };
 }
 
