@@ -12,6 +12,13 @@ export default defineConfig({
     coverage: {
       provider: "v8",
       include: ["lib/**", "db/**", "utils/**", "validators/**"],
+      // M07 §11: the billing maths and the two state machines must keep 100 % branch coverage (checked whenever a
+      // coverage run includes them: npm run test:unit -- --coverage).
+      thresholds: {
+        "lib/construction/project-finance.ts": { branches: 100, functions: 100, lines: 100, statements: 100 },
+        "lib/construction/amendment-state.ts": { branches: 100, functions: 100, lines: 100, statements: 100 },
+        "lib/construction/completion-state.ts": { branches: 100, functions: 100, lines: 100, statements: 100 },
+      },
     },
   },
 });
