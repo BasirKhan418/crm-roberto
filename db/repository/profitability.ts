@@ -29,7 +29,7 @@ import { projectVisibilityFilter, type ProjectAccess } from "@/db/repository/pro
 import { createI18nKey } from "@/lib/i18n/messages";
 import { materialCostCentsExpression } from "@/lib/materials/overview";
 import { computeProjectProfitability, type LabourLine, type ProfitabilityResult } from "@/lib/profitability/compute";
-import { roundQty } from "@/lib/money";
+import { roundedCentsExpression, roundQty } from "@/lib/money";
 import { BUSINESS_TIME_ZONE, zonedMidnight } from "@/lib/tasks/dates";
 import { dayToDate } from "@/lib/time-entries/rules";
 
@@ -85,15 +85,15 @@ function calendarDayFilter(range: DayRange): Record<string, Date> | null {
 const monthOf = (field: string, timezone: string) => ({ $dateToString: { format: "%Y-%m", date: field, timezone } });
 
 /**
- * M03-D70: one time entry's labour cost in cents, rounded exactly like lib/money.ts roundMoney(hours × rate):
- * Math.round((hours × rate + EPSILON) × 100) on IEEE doubles, written as floor(y + 0.5) (y ≥ 0; equal to Math.round
- * for every quarter hour × 2-decimal rate, checked over 0.25–24 h × 0.01–200.00 €/h). 0 without a numeric rate.
+ * M03-D70: one time entry's labour cost in cents, rounded exactly like lib/money.ts roundMoney(hours × rate) with
+ * lib/money.ts roundedCentsExpression (half-cent ties round up like roundMoney since M06/T1; checked over 0.25–24 h ×
+ * 0.01–10,000.00 €/h in tests/integration/profitability/aggregation.test.ts). 0 without a numeric rate.
  * Summing these per group keeps "each entry rounded once" without one group per (rate, hours) pair.
  */
 export const labourCostCentsExpression = {
   $cond: [
     { $isNumber: "$costRateSnapshot" },
-    { $floor: { $add: [{ $multiply: [{ $add: [{ $multiply: ["$hours", "$costRateSnapshot"] }, Number.EPSILON] }, 100] }, 0.5] } },
+    roundedCentsExpression({ $multiply: ["$hours", "$costRateSnapshot"] }),
     0,
   ],
 };

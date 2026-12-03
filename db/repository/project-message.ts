@@ -157,6 +157,15 @@ async function sharedMediaMap(companyId: ObjectIdT, projectId: ObjectIdT, ids: O
   return new Map(rows.map((row) => [String(row._id), { title: row.title ?? null, kind: row.kind }]));
 }
 
+/**
+ * "Is this chat object already attached?" (M05-D40 rule). The $type clause lets MongoDB use the unique partial index
+ * project_message_attachment_key (a plain equality does not imply its partialFilterExpression and scanned every
+ * message of the company through companyId_1: found by M06/T2).
+ */
+export function attachmentKeyInUseFilter(companyId: ObjectIdT, storageKey: string): Record<string, unknown> {
+  return { companyId, "attachments.storageKey": { $eq: storageKey, $type: "string" } };
+}
+
 /** Filter of one page (exported for the index-usage test). */
 export function messagePageFilter(params: { companyId: ObjectIdT; threadId: ObjectIdT; before?: { createdAt: Date; _id: ObjectIdT } | null }): Record<string, unknown> {
   const filter: Record<string, unknown> = { companyId: params.companyId, threadId: params.threadId, deletedAt: null };
@@ -248,7 +257,7 @@ export async function createMessage(params: CreateMessageContext): Promise<Resul
     const attachment = input.attachments[index];
     const field = `attachments.${index}.storageKey`;
     if (!isChatAttachmentKey({ companyId, threadId: thread._id, key: attachment.storageKey })) return fail(400, "projectChat.errors.invalidStorageKey", field);
-    if (await ProjectMessage.exists({ companyId, "attachments.storageKey": attachment.storageKey })) return fail(409, "projectChat.errors.storageKeyInUse", field);
+    if (await ProjectMessage.exists(attachmentKeyInUseFilter(companyId, attachment.storageKey))) return fail(409, "projectChat.errors.storageKeyInUse", field);
     const stored = await measureStoredObject(attachment.storageKey, MEDIA_MAX_UPLOAD_BYTES);
     if (!stored.ok) return fail(400, stored.reason === "too_large" ? "validation.fileTooLarge" : "projectChat.errors.objectMissing", field);
     attachments.push({

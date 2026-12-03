@@ -385,7 +385,7 @@ async function audit(companyId: ObjectIdT, entityId: unknown, actorId: string, a
 
 // ── create / update / delete ─────────────────────────────────────────────────
 
-async function insertOrder(params: {
+type InsertOrderParams = {
   companyId: ObjectIdT;
   actorId: string;
   supplierId: ObjectIdT;
@@ -394,10 +394,28 @@ async function insertOrder(params: {
   expectedDeliveryDate: Date | null;
   deliveryAddress: string | null;
   notes: string | null;
-}): Promise<PurchaseOrderRow> {
+  /**
+   * From shortages (M06/T2 fix): inside the transaction, every linked requirement must still be short by at least its
+   * line quantity, else nothing is written and null is returned. Two concurrent runs both update the same
+   * requirements, so the later transaction conflicts, is retried by withTransaction, re-reads the committed orderedQty
+   * and stops: a shortage is never ordered twice.
+   */
+  requireShortage?: boolean;
+};
+
+async function insertOrder(params: InsertOrderParams & { requireShortage: true }): Promise<PurchaseOrderRow | null>;
+async function insertOrder(params: InsertOrderParams): Promise<PurchaseOrderRow>;
+async function insertOrder(params: InsertOrderParams): Promise<PurchaseOrderRow | null> {
   // The number is allocated once, before the transaction: a failed creation leaves a gap, never a reuse.
   const number = await allocatePurchaseOrderNumber(params.companyId);
   return inTransaction(async (session) => {
+    if (params.requireShortage) {
+      for (const line of params.lines) {
+        if (!line.requirementId) continue;
+        const current = await MaterialRequirement.findOne({ _id: line.requirementId, companyId: params.companyId, deletedAt: null }).session(session).lean<RequirementRow | null>();
+        if (!current || requirementShortage(current) < line.quantity) return null;
+      }
+    }
     const totals = computeOrderTotals(params.lines.map((line) => ({ totalExclTax: line.totalExclTax ?? 0, vatAmount: line.vatAmount ?? 0, totalInclTax: line.totalInclTax ?? 0 })));
     const [created] = await PurchaseOrder.create(
       [
@@ -590,10 +608,14 @@ export async function createFromShortages(params: {
       expectedDeliveryDate: null,
       deliveryAddress: siteAddressText(params.siteAddress as Record<string, string | null> | null),
       notes: null,
+      requireShortage: true,
     });
+    // A concurrent run ordered (part of) these shortages first: this supplier's draft is not created.
+    if (!order) continue;
     await audit(companyId, order._id, params.actor.userId, "created", { newValue: { number: order.number, supplierId, projectId: String(params.projectId), lines: order.lines.length, source: "shortages" } }, params.ipAddress);
     created.push(order);
   }
+  if (created.length === 0 && groups.size > 0) return fail(409, "purchaseOrders.nothingToOrder");
   if (created.length) emitActivityChanged({ userId: params.actor.userId, type: "created" });
   return { success: true, data: { items: await serializeOrders(companyId, params.scope, created), unassigned } };
 }

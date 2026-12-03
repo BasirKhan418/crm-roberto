@@ -35,12 +35,12 @@ export function buildExternalUrl(baseUrl: string, token: string): string {
 
 export type ExternalParticipantStatus = "active" | "revoked" | "expired";
 
-/** revoked wins over expired; expiry is exclusive (expiresAt ≤ now = expired). */
+/** revoked wins over expired; expiry is exclusive (expiresAt ≤ now = expired); a missing / invalid expiry is expired (fail closed). */
 export function externalParticipantStatus(
   participant: { tokenExpiresAt: Date | string; revokedAt?: Date | string | null },
   now: Date = new Date()
 ): ExternalParticipantStatus {
   if (participant.revokedAt) return "revoked";
-  if (new Date(participant.tokenExpiresAt).getTime() <= now.getTime()) return "expired";
+  if (!(new Date(participant.tokenExpiresAt).getTime() > now.getTime())) return "expired";
   return "active";
 }

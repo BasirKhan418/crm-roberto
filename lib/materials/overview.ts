@@ -12,7 +12,7 @@
  */
 import { businessToday } from "@/lib/calendar/view";
 import type { PurchaseOrderRiskFlag, PurchaseOrderStatus } from "@/lib/materials/constants";
-import { roundMoney, roundQty } from "@/lib/money";
+import { roundedCentsExpression, roundMoney, roundQty } from "@/lib/money";
 
 export type RequirementAmounts = { requiredQty: number; reservedQty: number; orderedQty: number; receivedQty: number; consumedQty: number };
 
@@ -75,12 +75,12 @@ export function computePurchaseOrderRiskFlags(params: {
 
 /**
  * M06-D11: one consumption's cost in cents, rounded like roundMoney(quantity × unitCostExclTax) (the M03-D70
- * labourCostCentsExpression shape: floor(x × 100 + EPSILON… + 0.5)), so summing per group keeps "each line rounded once".
+ * labourCostCentsExpression shape, lib/money.ts roundedCentsExpression), so summing per group keeps "each line rounded once".
  */
 export const materialCostCentsExpression = {
   $cond: [
     { $isNumber: "$unitCostExclTax" },
-    { $floor: { $add: [{ $multiply: [{ $add: [{ $multiply: ["$quantity", "$unitCostExclTax"] }, Number.EPSILON] }, 100] }, 0.5] } },
+    roundedCentsExpression({ $multiply: ["$quantity", "$unitCostExclTax"] }),
     0,
   ],
 };
