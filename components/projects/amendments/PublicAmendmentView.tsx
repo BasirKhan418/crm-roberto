@@ -325,7 +325,14 @@ function Decision({ token, locale, onDecided, onUnavailable }: { token: string; 
           </div>
           <div className="space-y-1.5" data-testid="public-amendment-signature">
             <p className="text-sm font-medium">{t('signature')}</p>
-            <SignatureCanvas onSignatureChange={setSignature} />
+            {/* M07/T6: an accessible name and a typed-name alternative, so the amendment can be accepted without drawing. */}
+            <SignatureCanvas
+              onSignatureChange={setSignature}
+              label={t('signatureBox')}
+              typedName={{ inputId: 'public-amendment-typed', label: t('typedSignature'), hint: t('typedSignatureHint'), testId: 'public-amendment-signature-typed' }}
+              canvasTestId="public-amendment-signature-canvas"
+              clearTestId="public-amendment-signature-clear"
+            />
           </div>
           <div className="flex items-start gap-3">
             <input id="public-amendment-accept-checkbox" type="checkbox" className="mt-0.5 size-5 shrink-0 accent-emerald-700" checked={accepted} onChange={(event) => setAccepted(event.target.checked)} data-testid="public-amendment-checkbox" />
