@@ -5,6 +5,7 @@ export interface RecurrencePassTotals {
 }
 
 import ConnectDb from '@/db/connectDb';
+import { STANDARD_KIND_FILTER } from '@/lib/invoices/kind';
 import CompanyProfile from '@/db/models/CompanyProfile';
 import { resolveCompanyOwnerUserId } from '@/db/repository/company-owner';
 import { resolveInvoiceTenantScope } from '@/lib/payments/invoice-tenant';
@@ -59,6 +60,8 @@ export async function runRecurrencePass(): Promise<RecurrencePassTotals> {
     'recurrence.isActive': true,
     'recurrence.nextOccurrenceAt': { $lte: now },
     'recurrence.stoppedAt': null,
+    // M07/B7: only standard invoices recur (the recurrence route refuses the other kinds; defence in depth).
+    ...STANDARD_KIND_FILTER,
   })
     .select(
       '_id userId companyId invoiceNumber quoteNumber date dueDate status clientId clientSnapshot lineItems totalExcludingTax totalVat totalIncludingTax depositPercentage notes recurrence'

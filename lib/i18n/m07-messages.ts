@@ -60,6 +60,7 @@ export const m07Messages = {
     // ── billing (B5, F3) ────────────────────────────────────────────────────
     billing: {
       tabLabel: 'Billing',
+      recurrenceStandardOnly: 'Only standard invoices can recur.',
       nothingToInvoice: 'There is nothing new to invoice.',
       advanceExceedsContract: 'The advances would exceed the work still to be invoiced.',
       invalidAmount: 'Enter an amount greater than 0.',
@@ -147,6 +148,7 @@ export const m07Messages = {
     // ── billing (B5, F3) ────────────────────────────────────────────────────
     billing: {
       tabLabel: 'Facturation',
+      recurrenceStandardOnly: 'Seules les factures standard peuvent être récurrentes.',
       nothingToInvoice: 'Il n’y a rien de nouveau à facturer.',
       advanceExceedsContract: 'Les acomptes dépasseraient les travaux restant à facturer.',
       invalidAmount: 'Saisissez un montant supérieur à 0.',

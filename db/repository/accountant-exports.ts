@@ -5,6 +5,7 @@ import Company from "@/db/models/Company";
 import Expense from "@/db/models/Expense";
 import ExpenseAttachment from "@/db/models/ExpenseAttachment";
 import Invoice from "@/db/models/Invoice";
+import { invoiceSign } from "@/lib/invoices/kind";
 import { recordAuditLog } from "@/db/repository/audit";
 import { resolveFinancialPeriod, type FinancialPeriodSelection } from "@/lib/financial-periods";
 import { loadTenantScope } from "@/lib/company-scope";
@@ -119,6 +120,13 @@ function isValidObjectId(value: string | null | undefined) {
 
 function toObjectId(value: string) {
   return new mongoose.Types.ObjectId(value);
+}
+
+/** M07/B7: ledger amount on its normal side; a negative amount (credit note) goes, positive, on the other side. */
+function ledgerSides(cents: number, normalSide: "debit" | "credit"): { debitCents: number; creditCents: number } {
+  const side = cents < 0 ? (normalSide === "debit" ? "credit" : "debit") : normalSide;
+  const amount = Math.abs(cents);
+  return side === "debit" ? { debitCents: amount, creditCents: 0 } : { debitCents: 0, creditCents: amount };
 }
 
 function toCents(value: unknown) {
@@ -489,7 +497,7 @@ function normalizeInvoiceStatus(status: unknown, dueDate: unknown) {
   return "unpaid";
 }
 
-async function loadRawAccountingRows(params: {
+export async function loadRawAccountingRows(params: {
   companyId: string;
   locale: ExportLocale;
   type: ExportType;
@@ -591,7 +599,7 @@ async function loadRawAccountingRows(params: {
     }
 
     const invoices = await Invoice.find(scopedFilter(tenant, "userId", invoiceQuery))
-      .select("_id invoiceNumber date dueDate status totalExcludingTax totalVat totalIncludingTax clientSnapshot")
+      .select("_id invoiceNumber date dueDate status totalExcludingTax totalVat totalIncludingTax clientSnapshot invoiceKind")
       .sort({ date: 1, createdAt: 1 })
       .limit(MAX_EXPORT_ROWS)
       .lean<Array<{
@@ -604,9 +612,12 @@ async function loadRawAccountingRows(params: {
         totalVat?: number;
         totalIncludingTax?: number;
         clientSnapshot?: { fullName?: string | null; companyName?: string | null };
+        invoiceKind?: string | null;
       }>>();
 
     for (const invoice of invoices) {
+      // M07/B7: credit notes are exported NEGATIVE (HT, VAT, TTC); every other kind is a sale like any invoice.
+      const sign = invoiceSign(invoice);
       result.push({
         sourceId: String(invoice._id),
         type: "sale",
@@ -615,9 +626,9 @@ async function loadRawAccountingRows(params: {
         reference: invoice.invoiceNumber,
         category: localizeSalesCategory(params.locale),
         status: normalizeInvoiceStatus(invoice.status, invoice.dueDate),
-        excludingVatCents: toCents(invoice.totalExcludingTax),
-        vatCents: toCents(invoice.totalVat),
-        includingVatCents: toCents(invoice.totalIncludingTax),
+        excludingVatCents: sign * toCents(invoice.totalExcludingTax),
+        vatCents: sign * toCents(invoice.totalVat),
+        includingVatCents: sign * toCents(invoice.totalIncludingTax),
       });
     }
   }
@@ -739,7 +750,7 @@ function buildJournalHeaders(locale: ExportLocale) {
   return ["Date", "Reference", "Counterparty", "Category", "Entry label", "Status", "Net", "VAT", "Gross"];
 }
 
-function buildVatSummaryRows(rows: RawAccountingRow[], locale: ExportLocale): VatSummaryRow[] {
+export function buildVatSummaryRows(rows: RawAccountingRow[], locale: ExportLocale): VatSummaryRow[] {
   const purchaseRows = rows.filter((row) => row.type === "purchase");
   const salesRows = rows.filter((row) => row.type === "sale");
 
@@ -801,7 +812,7 @@ function buildVatSummaryExportRows(rows: VatSummaryRow[], locale: ExportLocale):
   });
 }
 
-function buildGeneralLedgerRows(rows: RawAccountingRow[], locale: ExportLocale): GeneralLedgerRow[] {
+export function buildGeneralLedgerRows(rows: RawAccountingRow[], locale: ExportLocale): GeneralLedgerRow[] {
   const purchaseExpenseLabel = locale === "fr" ? "Charge d'achat" : "Purchase expense";
   const purchaseVatLabel = locale === "fr" ? "TVA deductible" : "Input VAT";
   const supplierPayableLabel = locale === "fr" ? "Dettes fournisseurs" : "Accounts payable";
@@ -865,8 +876,8 @@ function buildGeneralLedgerRows(rows: RawAccountingRow[], locale: ExportLocale):
         accountCode: "411",
         accountLabel: receivableLabel,
         entryLabel,
-        debitCents: row.includingVatCents,
-        creditCents: 0,
+        // M07/B7: a credit note (negative row) reverses the sale: credit 411, debit 706 / 44571, positive amounts.
+        ...ledgerSides(row.includingVatCents, "debit"),
         status: row.status,
       });
 
@@ -878,12 +889,11 @@ function buildGeneralLedgerRows(rows: RawAccountingRow[], locale: ExportLocale):
         accountCode: "706",
         accountLabel: salesRevenueLabel,
         entryLabel,
-        debitCents: 0,
-        creditCents: row.excludingVatCents,
+        ...ledgerSides(row.excludingVatCents, "credit"),
         status: row.status,
       });
 
-      if (row.vatCents > 0) {
+      if (row.vatCents !== 0) {
         ledgerRows.push({
           date,
           type: row.type,
@@ -892,8 +902,7 @@ function buildGeneralLedgerRows(rows: RawAccountingRow[], locale: ExportLocale):
           accountCode: "44571",
           accountLabel: outputVatLabel,
           entryLabel,
-          debitCents: 0,
-          creditCents: row.vatCents,
+          ...ledgerSides(row.vatCents, "credit"),
           status: row.status,
         });
       }

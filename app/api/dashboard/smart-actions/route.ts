@@ -17,6 +17,7 @@ import { resolveLocaleFromRequest } from '@/lib/i18n/locale';
 import { authorizeCompanyRoute, authorizeSelfRoute } from '@/lib/company-route-access';
 import { createInvoiceWithUniqueNumber } from '@/lib/invoice-number';
 import { InvoicePdfTemplate } from '@/lib/pdf/InvoicePdfTemplate';
+import { NOT_CREDIT_NOTE_FILTER } from '@/lib/invoices/kind';
 import { scopedFilter, type TenantScope } from '@/lib/tenant';
 
 export const runtime = 'nodejs';
@@ -158,6 +159,8 @@ async function buildSmartActions(
     Invoice.find(
       scopedFilter(tenant, 'userId', {
         status: { $in: ['unpaid', 'overdue'] },
+        // M07/B7: credit notes are never "to collect".
+        ...NOT_CREDIT_NOTE_FILTER,
       })
     )
       .sort({ dueDate: 1, createdAt: -1 })
