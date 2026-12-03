@@ -130,6 +130,20 @@ export const ID_PARAMS: Record<string, Record<string, Picker>> = {
   "/api/projects/[id]/external-participants/[participantId]/revoke": { id: (c) => c.projects.inProgress, participantId: (c) => c.chat.participant },
   "/api/projects/[id]/external-participants/[participantId]/renew": { id: (c) => c.projects.inProgress, participantId: (c) => c.chat.participant },
   // end M06/B6
+  // M07/B3 (agent A): the seeded progress history lives on the multi-VAT project (projects.completed).
+  "/api/projects/[id]/work-items/[workItemId]/progress": { id: (c) => c.m07.multiVatProject, workItemId: (c) => c.m07.multiVatItems[0] },
+  "/api/projects/[id]/progress/batch": { id: (c) => c.m07.multiVatProject },
+  "/api/projects/[id]/progress/summary": { id: (c) => c.m07.multiVatProject },
+  // end M07/B3
+  // M07/B4 (agent A): the seeded field report (reported amendment) of the multi-VAT project.
+  "/api/projects/[id]/amendments": { id: (c) => c.m07.multiVatProject },
+  "/api/projects/[id]/amendments/report": { id: (c) => c.m07.multiVatProject },
+  "/api/projects/[id]/amendments/[amendmentId]": { id: (c) => c.m07.multiVatProject, amendmentId: (c) => c.m07.reportedAmendment },
+  "/api/projects/[id]/amendments/[amendmentId]/send": { id: (c) => c.m07.multiVatProject, amendmentId: (c) => c.m07.reportedAmendment },
+  "/api/projects/[id]/amendments/[amendmentId]/cancel": { id: (c) => c.m07.multiVatProject, amendmentId: (c) => c.m07.reportedAmendment },
+  "/api/projects/[id]/amendments/[amendmentId]/reopen": { id: (c) => c.m07.multiVatProject, amendmentId: (c) => c.m07.reportedAmendment },
+  "/api/projects/[id]/amendments/[amendmentId]/pdf": { id: (c) => c.m07.multiVatProject, amendmentId: (c) => c.m07.reportedAmendment },
+  // end M07/B4
   "/api/projects/[id]/profitability": { id: (c) => c.projects.inProgress },
   "/api/settings/users/[id]/cost-rate": { id: (c) => c.users.technician!.id },
   "/api/calendar/[id]": { id: (c) => c.calendar.appointment },

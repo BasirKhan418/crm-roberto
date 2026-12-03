@@ -283,6 +283,24 @@ const CONSTRUCTION_CALLS: Array<["GET" | "POST" | "PUT" | "PATCH" | "DELETE", st
   ["POST", `/api/projects/${beta.projects.inProgress}/external-participants/${beta.chat.participant}/revoke`],
   ["POST", `/api/projects/${beta.projects.inProgress}/external-participants/${beta.chat.participant}/renew`],
   // end M06/B6
+  // M07/B3 (agent A)
+  ["GET", `/api/projects/${beta.m07.multiVatProject}/work-items/${beta.m07.multiVatItems[0]}/progress`],
+  ["POST", `/api/projects/${beta.m07.multiVatProject}/work-items/${beta.m07.multiVatItems[0]}/progress`],
+  ["POST", `/api/projects/${beta.m07.multiVatProject}/progress/batch`],
+  ["GET", `/api/projects/${beta.m07.multiVatProject}/progress/summary`],
+  // end M07/B3
+  // M07/B4 (agent A)
+  ["GET", `/api/projects/${beta.m07.multiVatProject}/amendments`],
+  ["POST", `/api/projects/${beta.m07.multiVatProject}/amendments`],
+  ["POST", `/api/projects/${beta.m07.multiVatProject}/amendments/report`],
+  ["GET", `/api/projects/${beta.m07.multiVatProject}/amendments/${beta.m07.reportedAmendment}`],
+  ["PATCH", `/api/projects/${beta.m07.multiVatProject}/amendments/${beta.m07.reportedAmendment}`],
+  ["DELETE", `/api/projects/${beta.m07.multiVatProject}/amendments/${beta.m07.reportedAmendment}`],
+  ["POST", `/api/projects/${beta.m07.multiVatProject}/amendments/${beta.m07.reportedAmendment}/send`],
+  ["POST", `/api/projects/${beta.m07.multiVatProject}/amendments/${beta.m07.reportedAmendment}/cancel`],
+  ["POST", `/api/projects/${beta.m07.multiVatProject}/amendments/${beta.m07.reportedAmendment}/reopen`],
+  ["GET", `/api/projects/${beta.m07.multiVatProject}/amendments/${beta.m07.reportedAmendment}/pdf`],
+  // end M07/B4
 ];
 
 test.describe("construction feature off (Beta)", () => {
