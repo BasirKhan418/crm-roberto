@@ -136,6 +136,13 @@ const creditSchema = z
   })
   .strict();
 
+/**
+ * Invoices issued here are dated in a past year (FAC-<year−1>-NNN): they never push the seeded FAC-<year>-001 off the
+ * first page of the invoice list (tests/e2e/regression/invoices.spec.ts) when the suites share one server.
+ */
+const PAST_DAY = `${new Date().getUTCFullYear() - 1}-11-15`;
+const FUTURE_DAY = `${new Date().getUTCFullYear() + 1}-12-31`;
+
 let quoteId = "";
 let projectId = "";
 const billing = () => `/api/projects/${projectId}/billing`;
@@ -216,7 +223,7 @@ test("preview consumes nothing; advance → progress without progress 409 → fi
   expect(again).toEqual(preview);
 
   // Mass assignment ignored: totals / invoiceKind / companyId / status in the body change nothing.
-  const issued = await send(request, "POST", `${billing()}/issue`, admin(), { kind: "advance", mode: "percent", value: 30, invoiceKind: "final", totals: { totalExcludingTax: 1 }, companyId: beta.id, status: "paid", lineItems: [] });
+  const issued = await send(request, "POST", `${billing()}/issue`, admin(), { kind: "advance", mode: "percent", value: 30, date: PAST_DAY, dueDate: FUTURE_DAY, invoiceKind: "final", totals: { totalExcludingTax: 1 }, companyId: beta.id, status: "paid", lineItems: [] });
   expect(issued.status(), await issued.text()).toBe(201);
   const advance = issuedSchema.parse(await issued.json()).item;
   expect(advance).toMatchObject({ invoiceKind: "advance", totals: { totalExcludingTax: 300000, totalVat: 51000, totalIncludingTax: 351000 } });
@@ -229,7 +236,7 @@ test("preview consumes nothing; advance → progress without progress 409 → fi
   await expectStatus(await send(request, "POST", `${billing()}/issue`, admin(), { kind: "progress" }), 409, "__i18n__:billing.nothingToInvoice");
 
   // Final ("full") invoice: all work at contract quantities minus the advance.
-  const final = issuedSchema.parse(await (await send(request, "POST", `${billing()}/issue`, admin(), { kind: "full" })).json()).item;
+  const final = issuedSchema.parse(await (await send(request, "POST", `${billing()}/issue`, admin(), { kind: "full", date: PAST_DAY, dueDate: FUTURE_DAY })).json()).item;
   expect(final).toMatchObject({ invoiceKind: "final", totals: { totalExcludingTax: 700000, totalVat: 119000, totalIncludingTax: 819000 } });
   expect(Number(final.invoiceNumber.split("-")[2])).toBeGreaterThan(Number(advance.invoiceNumber.split("-")[2]));
   await expectStatus(await send(request, "POST", `${billing()}/issue`, admin(), { kind: "final" }), 409, "__i18n__:billing.nothingToInvoice");
@@ -259,7 +266,7 @@ test("preview consumes nothing; advance → progress without progress 409 → fi
   expect(afterCredit).toMatchObject({ I: 900000, R: 100000, WB: 900000, INV_TTC: 1053000 });
   expect(afterCredit.creditNotes).toEqual([expect.objectContaining({ id: credit._id, number: credit.invoiceNumber, originalInvoiceId: final._id, reason: "Surface remesurée" })]);
   // The credited 10 m² can be invoiced again (final invoice for the rest).
-  const rebilled = issuedSchema.parse(await (await send(request, "POST", `${billing()}/issue`, admin(), { kind: "final" })).json()).item;
+  const rebilled = issuedSchema.parse(await (await send(request, "POST", `${billing()}/issue`, admin(), { kind: "final", date: PAST_DAY, dueDate: FUTURE_DAY })).json()).item;
   expect(rebilled.totals.totalExcludingTax).toBe(100000);
 
   // Multi-recipient send: 3 recipients + cc land in the outbox with the PDF; the response lists them.

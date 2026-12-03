@@ -139,7 +139,7 @@ test("cron: 401 without the secret; the due entry is proposed once, the admin no
   expect(bell.filter((row) => row.type === "invoice_proposal_ready" && row.link === link)).toHaveLength(1);
 
   // The manager issues it from the entry: 20 % of 1 000.00 → 200.00; the entry becomes issued, then immutable.
-  const issued = await send(request, "POST", `/api/projects/${projectId}/billing/issue`, admin(), { scheduleEntryId: due?._id });
+  const issued = await send(request, "POST", `/api/projects/${projectId}/billing/issue`, admin(), { scheduleEntryId: due?._id, date: `${new Date().getUTCFullYear() - 1}-11-15`, dueDate: `${new Date().getUTCFullYear() + 1}-12-31` });
   expect(issued.status(), await issued.text()).toBe(201);
   const invoice = (await issued.json()).item as { _id: string; invoiceKind: string; totals: { totalExcludingTax: number } };
   expect(invoice).toMatchObject({ invoiceKind: "advance", totals: { totalExcludingTax: 20000 } });

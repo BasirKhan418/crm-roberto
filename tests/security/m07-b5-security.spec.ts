@@ -112,6 +112,8 @@ test("mass assignment on issue / credit note / schedule is ignored", async ({ re
     kind: "advance",
     mode: "fixed",
     value: 100000,
+    // A past year: never pushes the seeded FAC-<year>-001 off the first invoice-list page (shared test server).
+    date: `${new Date().getUTCFullYear() - 1}-11-15`, dueDate: `${new Date().getUTCFullYear() + 1}-12-31`,
     invoiceKind: "final",
     totals: { totalExcludingTax: 1 },
     totalExcludingTax: 1,
