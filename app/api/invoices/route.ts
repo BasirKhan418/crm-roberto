@@ -116,6 +116,9 @@ type InvoiceListQueryResult = {
     fullName: string;
     email?: string | null;
   };
+  /** M07/F3 (additive): the list hides "Edit" on project invoices / credit notes / credited invoices (immutable). */
+  invoiceKind?: string | null;
+  creditedAmountExclTax?: number | null;
 };
 
 type PaymentTimelineItem = {
@@ -289,7 +292,7 @@ export async function GET(request: NextRequest) {
     const [items, total] = await Promise.all([
       Invoice.find(scopedQuery)
         .select(
-          '_id invoiceNumber quoteId quoteNumber sentAt date dueDate status totalExcludingTax totalVat totalIncludingTax depositPercentage depositAmount recurrence.isActive reminderState clientId clientSnapshot.fullName clientSnapshot.email customFields workflowStep'
+          '_id invoiceNumber quoteId quoteNumber sentAt date dueDate status totalExcludingTax totalVat totalIncludingTax depositPercentage depositAmount recurrence.isActive reminderState clientId clientSnapshot.fullName clientSnapshot.email customFields workflowStep invoiceKind creditedAmountExclTax'
         )
         .sort(sortSpec)
         .skip(skip)

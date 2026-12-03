@@ -41,6 +41,9 @@ export interface InvoiceListItem {
     fullName: string;
     email?: string | null;
   };
+  /** M07 (additive): absent = standard; project invoices, credit notes and credited invoices are immutable. */
+  invoiceKind?: 'standard' | 'advance' | 'progress' | 'final' | 'credit_note' | null;
+  creditedAmountExclTax?: number | null;
 }
 
 interface InvoicesApiResponse {

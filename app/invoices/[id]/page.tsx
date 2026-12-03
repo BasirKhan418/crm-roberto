@@ -10,6 +10,7 @@ import { CheckCircle2Icon, DownloadIcon, MessageSquarePlusIcon, PencilIcon, Rece
 import { toast } from 'sonner';
 
 import CrmShell from '@/components/crm-shell';
+import { InvoiceKindBadge } from '@/components/invoices/InvoiceKindBadge';
 import { ShareLinkButton } from '@/components/share/ShareLinkButton';
 import CollectionTab from '@/components/invoices/CollectionTab';
 import EditPaymentEntryModal from '@/components/invoices/EditPaymentEntryModal';
@@ -60,6 +61,11 @@ interface CompanyProfile {
 interface InvoiceDetail {
   _id: string;
   clientBillingEmail?: string | null;
+  /** M07 (additive): absent = standard. Project invoices and credit notes are immutable once issued. */
+  invoiceKind?: 'standard' | 'advance' | 'progress' | 'final' | 'credit_note' | null;
+  creditedAmountExclTax?: number | null;
+  creditNoteOfInvoiceId?: string | null;
+  billingSnapshot?: { originalInvoiceNumber?: string | null } | null;
   invoiceNumber: string;
   subject?: string | null;
   sentAt?: string | null;
@@ -445,7 +451,11 @@ export default function InvoiceDetailPage() {
       .reduce((sum, payment) => sum + Math.max(0, Math.round(payment.amount || 0)), 0)
   );
   const remainingAmount = Math.max(0, (invoice?.totalIncludingTax ?? 0) - totalPaidAmount);
-  const canEdit = Boolean(invoice && !invoice.quoteId && !invoice.sentAt);
+  // M07/F3: advance / progress / final invoices, credit notes and credited invoices are never edited or deleted
+  // (the API answers 409 billing.immutable); corrections go through a credit note.
+  const invoiceKind = invoice?.invoiceKind || 'standard';
+  const isImmutableRecord = invoiceKind !== 'standard' || Number(invoice?.creditedAmountExclTax ?? 0) > 0;
+  const canEdit = Boolean(invoice && !invoice.quoteId && !invoice.sentAt && !isImmutableRecord);
   const canRecordPayment = Boolean(invoice && invoice.status !== 'paid' && remainingAmount > 0);
   const canSendToClient = Boolean(invoice && invoice.status !== 'paid');
   const canManageTickets = hasModuleActionAccess({
@@ -682,6 +692,7 @@ export default function InvoiceDetailPage() {
                 {t.download}
               </Button>
               <ShareLinkButton resourceType="invoice" resourceId={invoice._id} name={displayInvoiceNumber} className="h-10 w-full justify-start sm:h-9 sm:w-auto sm:justify-center" />
+              {isImmutableRecord ? null : (
               <Button
                 type="button"
                 variant="destructive"
@@ -693,8 +704,21 @@ export default function InvoiceDetailPage() {
                 <Trash2Icon className="size-3.5" />
                 {deletingInvoice ? t.deletingInvoice : t.deleteInvoice}
               </Button>
+              )}
             </div>
           </div>
+
+          {isImmutableRecord ? (
+            <div className="flex flex-wrap items-center gap-2 rounded-xl border border-border/60 bg-muted/30 px-3.5 py-2.5 text-sm print:hidden" data-testid="invoice-immutable-notice">
+              <InvoiceKindBadge kind={invoiceKind} locale={locale as Locale} testId="invoice-kind-badge" />
+              <span className="text-muted-foreground">{translate(locale as Locale, 'billing.ui.immutableNotice')}</span>
+              {invoice.creditNoteOfInvoiceId ? (
+                <Link href={`/invoices/${invoice.creditNoteOfInvoiceId}`} className="font-medium text-primary underline-offset-4 hover:underline" data-testid="invoice-credit-note-original">
+                  {translate(locale as Locale, 'billing.ui.accountant.creditNoteOf', { number: invoice.billingSnapshot?.originalInvoiceNumber || '' })}
+                </Link>
+              ) : null}
+            </div>
+          ) : null}
 
           <div className="grid gap-3 print:hidden lg:grid-cols-2">
             <section className="min-w-0 space-y-2">
