@@ -878,7 +878,8 @@ export type PublicCompletionContext = {
 export async function resolveCompletionToken(token: string): Promise<PublicCompletionContext | null> {
   if (!isExternalTokenShape(token)) return null;
   await ConnectDb();
-  const report = await CompletionReport.findOne({ "signature.tokenHash": hashExternalToken(token) }).lean<CompletionRow | null>();
+  // `$type: "string"` lets the planner use the PARTIAL unique index completion_signature_token.
+  const report = await CompletionReport.findOne({ "signature.tokenHash": { $eq: hashExternalToken(token), $type: "string" } }).lean<CompletionRow | null>();
   if (!report) return null;
   const company = await Company.findOne({ _id: report.companyId })
     .select("name status deletedAt featureFlags")
@@ -902,20 +903,13 @@ export function publicStateFailure(report: CompletionRow, now: Date = new Date()
 }
 
 /** What the customer sees: no ids, no emails, no storage keys, no internal fields; money only when allowed. */
-export async function publicCompletionView(ctx: PublicCompletionContext) {
+export async function publicCompletionView(ctx: PublicCompletionContext, token: string) {
   const { report } = ctx;
   const [billing, client] = await Promise.all([
     getBillingSettings(report.companyId),
     Client.findOne({ _id: report.clientId, companyId: report.companyId }).select("fullName companyName").lean<{ fullName?: string; companyName?: string } | null>(),
   ]);
   const showAmounts = !billing.hideAmountsOnCompletion;
-  const previewPdfUrl = await getStorageDriver().presignGet({
-    key: completionStorageKey({ companyId: report.companyId, projectId: report.projectId, reportId: report._id, file: "preview.pdf" }),
-    expiresIn: 300,
-    downloadFileName: `completion-report-v${report.version}.pdf`,
-    disposition: "inline",
-    contentType: "application/pdf",
-  });
   const site = ctx.project.siteAddress as { city?: string | null } | null | undefined;
   return {
     company: { name: ctx.company.name },
@@ -940,9 +934,21 @@ export async function publicCompletionView(ctx: PublicCompletionContext) {
     reservations: (report.reservations ?? []).map((reservation) => ({ description: reservation.description, dueDate: day(reservation.dueDate), addedBy: reservation.addedBy ?? "company" })),
     customerComments: report.customerComments ?? null,
     expiresAt: iso(report.signature?.tokenExpiresAt),
-    previewPdfUrl,
-    previewExpiresIn: 300,
+    /** Same-origin route that answers 302 to a presigned URL valid 300 s (no storage key in this payload). */
+    previewPdfUrl: `/api/public/completion/${encodeURIComponent(token)}/preview`,
   };
+}
+
+/** Presigned GET (300 s) of the unsigned preview the customer reads (the caller checked the link is usable). */
+export async function publicPreviewUrl(ctx: PublicCompletionContext): Promise<string> {
+  const { report } = ctx;
+  return getStorageDriver().presignGet({
+    key: completionStorageKey({ companyId: report.companyId, projectId: report.projectId, reportId: report._id, file: "preview.pdf" }),
+    expiresIn: 300,
+    downloadFileName: `completion-report-v${report.version}.pdf`,
+    disposition: "inline",
+    contentType: "application/pdf",
+  });
 }
 
 export async function signCompletionRemote(params: { ctx: PublicCompletionContext; input: PublicSignInput; ip: string | null; userAgent: string | null; now?: Date }): Promise<CompletionResult<{ status: "signed"; signedAt: string | null }>> {
