@@ -134,6 +134,15 @@ D1–D12 and the accepted agent decisions of Waves 1: `HANDOFF-M06-part1.md` §5
 
 ## 7. Known issues & tech debt
 - KI-003 unchanged (expense VAT-inclusive 1-cent drift, awaiting the client; D15 may be relevant when it is resumed).
+- **KI-004 (new, intermittent): quote send occasionally exceeds 10 s on a loaded runner.** CI run 47177458593 on 9aba29e:
+  `tests/e2e/m04/import-xlsx.spec.ts:40` (desktop-chrome) waited for "Quote sent successfully"; the trace shows the
+  `POST /api/quotes/[id]/send` without a response within the 10 s toast window on both attempts, while the requests
+  around it answered in 90–350 ms and no server error was logged. Normally the send takes ~0.3 s (measured). Not
+  reproducible locally (41 runs incl. 33 concurrent with every PDF/email-heavy spec); the quote-send code is unchanged
+  since M05; it passed on 4 of 5 M06-branch CI runs and in every quiet local gate. The same spec timed out in loaded
+  local runs (load 15–50). Diagnostics added: `lib/diagnostics/stage-timer.ts` logs per-stage timings (pdf / email /
+  status) of a quote send slower than 3 s (`[slow] POST /api/quotes/[id]/send …` in the server log). Next occurrence:
+  read that line to see which stage is slow, then fix it. The spec itself was not changed (existing test).
 - `/projects/[id]` first-load JS ~600 kB gz from the M03–M05 tabs (pre-existing; lazy-load them in a later milestone).
 - PO PDF + email are rendered in the send request (maxDuration 60), not a queued job.
 - The invite dialog preselects a new external thread only if the thread list has refreshed (user can tick it).

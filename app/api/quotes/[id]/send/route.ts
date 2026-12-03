@@ -1,4 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
+
+import { createStageTimer } from '@/lib/diagnostics/stage-timer';
 import { renderToBuffer } from '@react-pdf/renderer';
 import React from 'react';
 import type { DocumentProps } from '@react-pdf/renderer';
@@ -77,6 +79,8 @@ export async function GET(request: NextRequest, { params }: RouteParams) {
 
 export async function POST(request: NextRequest, { params }: RouteParams) {
   try {
+    // KI-004 diagnostics: per-stage timings, logged only when a send is slow (> 3 s); never logs content.
+    const timer = createStageTimer();
     const auth = await authorizeCompanyRoute({ moduleKey: 'quotes', action: 'manage' });
     if (!auth.success) return auth.response;
 
@@ -226,6 +230,7 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
     let pdfBuffer: Buffer;
     try {
       pdfBuffer = await renderToBuffer(createPdfDocument());
+      timer.mark('pdf');
     } catch {
       if (!baseCompanyData?.logoUrl) {
         return NextResponse.json({ success: false, message: 'Failed to generate PDF' }, { status: 500 });
@@ -279,6 +284,7 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
       },
     });
 
+    timer.mark('beforeEmail');
     await sendQuoteEmail({
       to: recipientEmail,
       clientName: quote.clientSnapshot.fullName,
@@ -306,7 +312,9 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
 
 
     if (quote.status === 'draft' || quote.status === 'rejected') {
+      timer.mark('email');
       await updateQuoteStatusById(auth.tenant, id, { to: 'sent' });
+      timer.mark('status');
     }
 
 
@@ -323,6 +331,7 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
       },
     });
 
+    timer.report('POST /api/quotes/[id]/send', id);
     return NextResponse.json({ success: true, message: 'Quote sent for signing', signUrl });
   } catch (error) {
     console.error('Error sending quote:', error);
