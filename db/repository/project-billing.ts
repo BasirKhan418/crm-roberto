@@ -616,8 +616,11 @@ type ClientRow = {
 
 export type IssuedInvoice = { _id: string; invoiceNumber: string; invoiceKind: string; totals: BillingDraft["totals"]; draft: BillingDraft };
 
-/** Test hook (integration barrier tests): called inside the transaction after the draft is computed. */
-export type IssueHooks = { afterCompute?: (draft: BillingDraft) => Promise<void> };
+/**
+ * Test hooks (integration barrier tests): `beforeTransaction` runs right before the transaction starts (a barrier
+ * there releases concurrent issues together), `afterCompute` inside it once the draft is computed.
+ */
+export type IssueHooks = { beforeTransaction?: () => Promise<void>; afterCompute?: (draft: BillingDraft) => Promise<void> };
 
 /**
  * POST …/billing/issue: recomputes everything inside ONE transaction — per-project serialisation (schedule upsert),
@@ -661,8 +664,9 @@ export async function issueProjectInvoice(params: {
   const dueDate = params.request.dueDate ? dayDate(params.request.dueDate) : await defaultInvoiceDueDate({ companyId: String(companyId), date });
   const projectName = project.name ?? project.number ?? "";
 
-  const attempt = () =>
-    inTransaction(async (session) => {
+  const attempt = async () => {
+    await params.hooks?.beforeTransaction?.();
+    return inTransaction(async (session) => {
       // Per-project serialisation: every issue writes this row first (timestamps add $set.updatedAt).
       await InvoiceSchedule.updateOne(
         { companyId, projectId: project._id },
@@ -762,6 +766,7 @@ export async function issueProjectInvoice(params: {
 
       return { _id: String(created._id), invoiceNumber: String(created.invoiceNumber), invoiceKind: draft.invoiceKind, totals: draft.totals, draft };
     });
+  };
 
   try {
     return await attempt();
