@@ -174,6 +174,9 @@ const ID_BODIES: Record<string, Record<string, unknown>> = {
   "PUT /api/projects/[id]/billing/schedule": { entries: [] },
   "POST /api/invoices/[id]/credit-note": { amountExclTax: 100, reason: "Cross-company credit" },
   // end M07/B5
+  // M07/F3 (agent B): valid body, so the answer proves the ownership check.
+  "POST /api/invoices/[id]/credit-note/preview": { amountExclTax: 100 },
+  // end M07/F3
   // M07/B6 (agent C): valid bodies, so the answer proves the feature / ownership check (Beta roles: construction OFF).
   "PATCH /api/projects/[id]/completion-reports/[reportId]": { summary: "Cross-company edit" },
   "POST /api/projects/[id]/completion-reports/[reportId]/sign-onsite": { signerName: "Cross-company", signatureDataUrl: "data:image/png;base64,iVBORw0KGgo=" },
