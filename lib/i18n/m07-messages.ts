@@ -260,6 +260,10 @@ export const m07Messages = {
         acceptTitle: 'Accept and sign',
         signerName: 'Your full name (typed signature)',
         signature: 'Draw your signature',
+        // M07/T6 (agent C): accessible name of the drawing area + the typed-name alternative to drawing.
+        signatureBox: 'Signature box: draw your signature with a finger or the mouse',
+        typedSignature: 'Or type your full name to sign',
+        typedSignatureHint: 'Typing your name writes it in the signature box; it counts as your signature.',
         iAccept: 'I accept this amendment',
         accept: 'Accept and sign',
         accepting: 'Signing…',
@@ -1243,6 +1247,10 @@ export const m07Messages = {
         acceptTitle: 'Accepter et signer',
         signerName: 'Vos nom et prénom (signature saisie)',
         signature: 'Dessinez votre signature',
+        // M07/T6 (agent C)
+        signatureBox: 'Cadre de signature : signez avec le doigt ou la souris',
+        typedSignature: 'Ou saisissez votre nom complet pour signer',
+        typedSignatureHint: 'Votre nom saisi s’écrit dans le cadre de signature ; il vaut signature.',
         iAccept: 'J’accepte cet avenant',
         accept: 'Accepter et signer',
         accepting: 'Signature…',

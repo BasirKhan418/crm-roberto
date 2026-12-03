@@ -3,7 +3,8 @@ import { cn } from '@/lib/utils';
 export type CountBadgeTone = 'green' | 'orange' | 'red' | 'blue' | 'slate';
 
 const COUNT_BADGE_TONE_CLASSES: Record<CountBadgeTone, string> = {
-  green: 'bg-emerald-500',
+  // M07/T6: white 10 px bold text needs ≥ 4.5:1 — emerald-500 gave 2.5:1 (axe color-contrast once a count shows).
+  green: 'bg-emerald-700',
   orange: 'bg-amber-500 text-amber-950',
   red: 'bg-red-600',
   blue: 'bg-sky-600',
