@@ -22,6 +22,7 @@ import mongoose from "mongoose";
 
 import ConnectDb from "@/db/connectDb";
 import Amendment from "@/db/models/Amendment";
+import Invoice from "@/db/models/Invoice";
 import AuditLog from "@/db/models/AuditLog";
 import Material from "@/db/models/Material";
 import ProgressEntry from "@/db/models/ProgressEntry";
@@ -37,7 +38,7 @@ import { M06_MONEY_PATHS, stripMoney } from "@/lib/projects/financial-mask";
 
 type ObjectIdT = mongoose.Types.ObjectId;
 
-export const TIMELINE_TYPES = ["media", "message", "stock", "audit", "progress", "amendment"] as const;
+export const TIMELINE_TYPES = ["media", "message", "stock", "audit", "progress", "amendment", "invoice"] as const;
 export type TimelineType = (typeof TIMELINE_TYPES)[number];
 export const TIMELINE_STOCK_TYPES = ["receipt", "consumption"] as const;
 const AUDIT_SUMMARIES = new Set(["created", "updated", "status_changed", "deleted", "linked", "unlinked"]);
@@ -74,6 +75,8 @@ export type TimelineViewer = {
   canViewProgress?: boolean;
   /** M07/B4: amendments:view (amendment events). Missing = false. */
   canViewAmendments?: boolean;
+  /** M07/B7: invoices:view AND projectFinancials:view (issued project invoices and credit notes). Missing = false. */
+  canViewInvoices?: boolean;
 };
 
 export type TimelineCursor = { at: Date; id: ObjectIdT };
@@ -177,6 +180,14 @@ export function timelineQueries(companyId: ObjectIdT, projectId: ObjectIdT, curs
       filter: { companyId, projectId, deletedAt: null, ...afterCursor("createdAt", cursor) },
       sort: { createdAt: -1, _id: -1 } as const,
       hint: "companyId_1_projectId_1_createdAt_-1__id_-1",
+    },
+    // M07/B7 (lead): Invoice {companyId, projectId, date:-1, _id:-1} (pinned: the kind/date and plain project indexes
+    // share the prefix). M07-D18: the project-billing documents only (advance / progress / final / credit note);
+    // standard invoices linked to a project were never timeline events (M06) and stay out.
+    invoice: {
+      filter: { companyId, projectId, invoiceKind: { $in: ["advance", "progress", "final", "credit_note"] }, ...afterCursor("date", cursor) },
+      sort: { date: -1, _id: -1 } as const,
+      hint: "invoice_project_timeline",
     },
   };
 }
@@ -445,6 +456,45 @@ async function amendmentEntries(companyId: ObjectIdT, projectId: ObjectIdT, curs
   });
 }
 
+type InvoiceTimelineRow = {
+  _id: ObjectIdT;
+  invoiceNumber: string;
+  invoiceKind?: string | null;
+  date: Date;
+  userId: ObjectIdT;
+  totalExcludingTax?: number | null;
+  creditNoteOfInvoiceId?: ObjectIdT | null;
+};
+
+/** M07/B7: issued invoices (any kind) and credit notes of the project; money only reaches viewers with financials. */
+async function invoiceEntries(companyId: ObjectIdT, projectId: ObjectIdT, cursor: TimelineCursor | null, take: number): Promise<Entry[]> {
+  const query = timelineQueries(companyId, projectId, cursor).invoice;
+  const rows = await Invoice.find(query.filter)
+    .sort(query.sort)
+    .hint(query.hint)
+    .limit(take)
+    .select("_id invoiceNumber invoiceKind date userId totalExcludingTax creditNoteOfInvoiceId")
+    .lean<InvoiceTimelineRow[]>();
+  return rows.map((row) => {
+    const kind = row.invoiceKind || "standard";
+    return {
+      type: "invoice",
+      id: String(row._id),
+      at: iso(row.date),
+      actor: { id: String(row.userId), name: null },
+      actorUserId: String(row.userId),
+      summary: createI18nKey(`billing.timeline.${kind}`),
+      refs: {
+        invoiceId: String(row._id),
+        number: row.invoiceNumber,
+        kind,
+        totalExcludingTax: row.totalExcludingTax ?? 0,
+        creditNoteOfInvoiceId: row.creditNoteOfInvoiceId ? String(row.creditNoteOfInvoiceId) : null,
+      },
+    };
+  });
+}
+
 // ── page ─────────────────────────────────────────────────────────────────────
 
 export async function getProjectTimeline(params: {
@@ -459,15 +509,16 @@ export async function getProjectTimeline(params: {
   const projectId = new mongoose.Types.ObjectId(String(params.projectId));
   const take = params.limit + 1;
   const threads = await visibleThreads({ companyId, projectId, viewer: params.viewer });
-  const [media, messages, stock, audit, progress, amendments] = await Promise.all([
+  const [media, messages, stock, audit, progress, amendments, invoices] = await Promise.all([
     mediaEntries(companyId, projectId, params.cursor, take),
     messageEntries(companyId, projectId, params.cursor, take, threads),
     params.viewer.canViewStock ? stockEntries(companyId, projectId, params.cursor, take) : Promise.resolve([]),
     params.viewer.canViewAudit ? auditEntries(companyId, projectId, params.cursor, take, params.viewer.canViewProjectFinancials) : Promise.resolve([]),
     params.viewer.canViewProgress ? progressEntries(companyId, projectId, params.cursor, take) : Promise.resolve([]),
     params.viewer.canViewAmendments ? amendmentEntries(companyId, projectId, params.cursor, take, params.viewer.canViewProjectFinancials) : Promise.resolve([]),
+    params.viewer.canViewInvoices && params.viewer.canViewProjectFinancials ? invoiceEntries(companyId, projectId, params.cursor, take) : Promise.resolve([]),
   ]);
-  const page = mergeTimeline<Entry>([media, messages, stock, audit, progress, amendments], params.limit);
+  const page = mergeTimeline<Entry>([media, messages, stock, audit, progress, amendments, invoices], params.limit);
 
   const userIds = [...new Set(page.items.map((item) => item.actorUserId).filter((id): id is string => Boolean(id)))];
   const users = userIds.length

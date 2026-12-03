@@ -176,6 +176,12 @@ export const m07Messages = {
     billing: {
       tabLabel: 'Billing',
       recurrenceStandardOnly: 'Only standard invoices can recur.',
+      timeline: {
+        advance: 'Advance invoice issued',
+        progress: 'Progress invoice issued',
+        final: 'Final invoice issued',
+        credit_note: 'Credit note issued',
+      },
       nothingToInvoice: 'There is nothing new to invoice.',
       advanceExceedsContract: 'The advances would exceed the work still to be invoiced.',
       invalidAmount: 'Enter an amount greater than 0.',
@@ -516,6 +522,12 @@ export const m07Messages = {
     billing: {
       tabLabel: 'Facturation',
       recurrenceStandardOnly: 'Seules les factures standard peuvent être récurrentes.',
+      timeline: {
+        advance: 'Facture d’acompte émise',
+        progress: 'Situation de travaux émise',
+        final: 'Facture de solde émise',
+        credit_note: 'Avoir émis',
+      },
       nothingToInvoice: 'Il n’y a rien de nouveau à facturer.',
       advanceExceedsContract: 'Les acomptes dépasseraient les travaux restant à facturer.',
       invalidAmount: 'Saisissez un montant supérieur à 0.',

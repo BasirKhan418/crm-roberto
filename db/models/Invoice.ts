@@ -589,6 +589,8 @@ InvoiceSchema.index({ companyId: 1, projectId: 1 });
 // M07 §4.1: project billing (kinds by date) and the credit notes of an invoice.
 InvoiceSchema.index({ companyId: 1, projectId: 1, invoiceKind: 1, date: 1 });
 InvoiceSchema.index({ companyId: 1, creditNoteOfInvoiceId: 1 });
+// M07/B7: project timeline (date desc, _id desc; lib/projects/timeline.ts pins it).
+InvoiceSchema.index({ companyId: 1, projectId: 1, date: -1, _id: -1 }, { name: "invoice_project_timeline" });
 
 InvoiceSchema.pre("validate", function computeDepositAmount() {
   // M07-D6: a credit note is numbered in its own series (Counter "creditNote:<year>", AV-YYYY-NNN). It carries no
