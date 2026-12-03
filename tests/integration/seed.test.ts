@@ -47,6 +47,7 @@ import StockMovement from "@/db/models/StockMovement";
 import Amendment from "@/db/models/Amendment";
 import InvoiceSchedule from "@/db/models/InvoiceSchedule";
 import ProgressEntry from "@/db/models/ProgressEntry";
+import CompletionReport from "@/db/models/CompletionReport";
 import { getCompanySettings } from "@/db/repository/company-settings";
 import { computeProjectFinancials, contractTotalFromWorkItems } from "@/lib/construction/project-finance";
 import { isProjectMediaOriginalKey } from "@/lib/media/keys";
@@ -681,11 +682,22 @@ describe("scripts/seed-test.ts: M06 records (B1)", () => {
     expect((await Counter.findOne({ companyId: beta.id, key: `amendment:${businessToday().slice(0, 4)}` }).lean())?.seq).toBe(1);
   });
 
+  it("seeds a draft completion report with one open reservation on the multi-VAT project (M07)", async () => {
+    for (const company of [first.companies.alpha, first.companies.beta]) {
+      const report = await CompletionReport.findOne({ _id: company.m07.completionReport, companyId: company.id }).lean<Record<string, unknown> & { reservations: Array<{ _id: unknown; resolvedAt: unknown }> }>();
+      expect(report).toMatchObject({ status: "draft", version: 1, pdfStorageKey: null });
+      expect(String(report!.projectId)).toBe(company.m07.multiVatProject);
+      expect(report!.reservations.map((reservation) => [String(reservation._id), reservation.resolvedAt])).toEqual([[company.m07.completionReservation, null]]);
+    }
+    expect(first.companies.gamma.m07.completionReport).toBe("");
+  });
+
   it("re-running the seed keeps the M07 records unique", async () => {
     await runSeed({ writeIdsFile: false });
     expect(await ProgressEntry.countDocuments({})).toBe(4);
     expect(await Amendment.countDocuments({})).toBe(3);
     expect(await InvoiceSchedule.countDocuments({})).toBe(1 + 1);
+    expect(await CompletionReport.countDocuments({})).toBe(2);
     expect(await WorkItem.countDocuments({ projectId: { $in: [first.companies.alpha.m07.journeyProject, first.companies.beta.m07.journeyProject] } })).toBe(4);
   });
 });

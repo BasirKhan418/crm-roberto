@@ -312,13 +312,13 @@ const CONSTRUCTION_CALLS: Array<["GET" | "POST" | "PUT" | "PATCH" | "DELETE", st
   // M07/B6 (agent C): Beta has construction OFF → every completion route answers 403 before any lookup (any id).
   ["GET", `/api/projects/${beta.projects.inProgress}/completion-reports`],
   ["POST", `/api/projects/${beta.projects.inProgress}/completion-reports`],
-  ["GET", `/api/projects/${beta.projects.inProgress}/completion-reports/${beta.m07.reportedAmendment}`],
-  ["PATCH", `/api/projects/${beta.projects.inProgress}/completion-reports/${beta.m07.reportedAmendment}`],
-  ["POST", `/api/projects/${beta.projects.inProgress}/completion-reports/${beta.m07.reportedAmendment}/sign-onsite`],
-  ["POST", `/api/projects/${beta.projects.inProgress}/completion-reports/${beta.m07.reportedAmendment}/send-remote`],
-  ["POST", `/api/projects/${beta.projects.inProgress}/completion-reports/${beta.m07.reportedAmendment}/new-version`],
-  ["GET", `/api/projects/${beta.projects.inProgress}/completion-reports/${beta.m07.reportedAmendment}/pdf`],
-  ["PATCH", `/api/projects/${beta.projects.inProgress}/completion-reports/${beta.m07.reportedAmendment}/reservations/${beta.m07.journeyWorkItem}/resolve`],
+  ["GET", `/api/projects/${beta.m07.multiVatProject}/completion-reports/${beta.m07.completionReport}`],
+  ["PATCH", `/api/projects/${beta.m07.multiVatProject}/completion-reports/${beta.m07.completionReport}`],
+  ["POST", `/api/projects/${beta.m07.multiVatProject}/completion-reports/${beta.m07.completionReport}/sign-onsite`],
+  ["POST", `/api/projects/${beta.m07.multiVatProject}/completion-reports/${beta.m07.completionReport}/send-remote`],
+  ["POST", `/api/projects/${beta.m07.multiVatProject}/completion-reports/${beta.m07.completionReport}/new-version`],
+  ["GET", `/api/projects/${beta.m07.multiVatProject}/completion-reports/${beta.m07.completionReport}/pdf`],
+  ["PATCH", `/api/projects/${beta.m07.multiVatProject}/completion-reports/${beta.m07.completionReport}/reservations/${beta.m07.completionReservation}/resolve`],
   // end M07/B6
 ];
 

@@ -66,6 +66,7 @@ import {
   makeTender,
   makeWorkItemsFromQuote,
   makeAmendment,
+  makeCompletionReport,
   makeInvoiceSchedule,
   makeProgressEntry,
   makeWorkItem,
@@ -265,6 +266,9 @@ export type SeedCompany = {
     scheduleEntries: string[];
     sentAmendment: string;
     sentAmendmentToken: string;
+    /** Draft completion report v1 on the multi-VAT (completed) project with one open reservation (never sign it). */
+    completionReport: string;
+    completionReservation: string;
   };
 };
 export type SeedIds = {
@@ -421,6 +425,8 @@ async function seedCompany(def: (typeof COMPANY_DEFS)[number]): Promise<SeedComp
       scheduleEntries: [],
       sentAmendment: "",
       sentAmendmentToken: "",
+      completionReport: "",
+      completionReservation: "",
     },
   };
 
@@ -1485,6 +1491,21 @@ async function seedM07(ctx: {
     schedule: String(schedule._id),
     scheduleEntries: entryIds.map(String),
   });
+
+  const reservationId = id("completion-reservation");
+  const report = await makeCompletionReport({
+    _id: id("completion-report"),
+    companyId,
+    projectId: multiVatProject,
+    clientId: result.clients[1],
+    createdBy: manager,
+    status: "draft",
+    completionDate: dayAtUtc(today),
+    summary: "Travaux terminés, une réserve sur la peinture.",
+    reservations: [{ _id: reservationId, description: "Retouche peinture couloir", dueDate: dayAtUtc(addDays(today, 14)) }],
+  });
+  result.m07.completionReport = String(report._id);
+  result.m07.completionReservation = String(reservationId);
 
   if (def.key === "beta") {
     // A sent amendment with a known token: cross-tenant and feature-off checks of the public amendment link.

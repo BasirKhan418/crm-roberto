@@ -1807,6 +1807,8 @@ export async function makeCompletionReport(params: {
   completionDate?: Date;
   token?: string;
   tokenExpiresAt?: Date;
+  summary?: string | null;
+  reservations?: Array<{ description: string; dueDate?: Date | null; _id?: ObjectIdLike }>;
   _id?: ObjectIdLike;
 }) {
   return persist(CompletionReport, {
@@ -1817,6 +1819,16 @@ export async function makeCompletionReport(params: {
     version: params.version ?? 1,
     status: params.status ?? "draft",
     completionDate: params.completionDate ?? new Date("2026-11-30T00:00:00.000Z"),
+    summary: params.summary ?? null,
+    reservations: (params.reservations ?? []).map((reservation) => ({
+      _id: reservation._id ? toObjectId(reservation._id) : new mongoose.Types.ObjectId(),
+      description: reservation.description,
+      mediaIds: [],
+      dueDate: reservation.dueDate ?? null,
+      addedBy: "company",
+      resolvedAt: null,
+      resolvedBy: null,
+    })),
     signature: {
       method: null,
       tokenHash: params.token ? createHash("sha256").update(params.token).digest("hex") : null,
