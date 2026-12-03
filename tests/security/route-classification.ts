@@ -377,6 +377,20 @@ export const ROUTE_CLASSIFICATION: Record<string, RouteClass> = {
   "/api/admin/companies/[id]/quotas": "admin",
   "/api/settings/usage": "company",
   // end M06/B7
+  // M07/B6 (agent C): completion reports (feature construction, moduleKey completion) and the customer's public
+  // acceptance link (company resolved ONLY from the report found by its token hash, no session).
+  "/api/projects/[id]/completion-reports": "company",
+  "/api/projects/[id]/completion-reports/[reportId]": "company",
+  "/api/projects/[id]/completion-reports/[reportId]/sign-onsite": "company",
+  "/api/projects/[id]/completion-reports/[reportId]/send-remote": "company",
+  "/api/projects/[id]/completion-reports/[reportId]/new-version": "company",
+  "/api/projects/[id]/completion-reports/[reportId]/pdf": "company",
+  "/api/projects/[id]/completion-reports/[reportId]/reservations/[reservationId]/resolve": "company",
+  "/api/public/completion/[token]": "public-token",
+  "/api/public/completion/[token]/preview": "public-token",
+  "/api/public/completion/[token]/sign": "public-token",
+  "/api/public/completion/[token]/refuse": "public-token",
+  // end M07/B6
 };
 
 /**

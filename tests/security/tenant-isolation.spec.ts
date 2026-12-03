@@ -158,6 +158,11 @@ const ID_BODIES: Record<string, Record<string, unknown>> = {
   "POST /api/projects/[id]/external-participants": { role: "customer", name: "Cross-company guest", email: "cross-company@example.test" },
   "PATCH /api/projects/[id]/external-participants/[participantId]": { permissions: { canPost: false } },
   // end M06/B6
+  // M07/B6 (agent C): valid bodies, so the answer proves the feature / ownership check (Beta roles: construction OFF).
+  "PATCH /api/projects/[id]/completion-reports/[reportId]": { summary: "Cross-company edit" },
+  "POST /api/projects/[id]/completion-reports/[reportId]/sign-onsite": { signerName: "Cross-company", signatureDataUrl: "data:image/png;base64,iVBORw0KGgo=" },
+  "POST /api/projects/[id]/completion-reports/[reportId]/send-remote": { recipients: ["cross-company@example.test"] },
+  // end M07/B6
   "POST /api/share-links/[id]/email": { to: ["cross-company@example.test"], token: "A".repeat(43) },
   "PATCH /api/time-entries/[id]": { hours: 1 },
   "PATCH /api/settings/users/[id]/cost-rate": { hourlyCostRate: 1 },

@@ -130,6 +130,21 @@ export const ID_PARAMS: Record<string, Record<string, Picker>> = {
   "/api/projects/[id]/external-participants/[participantId]/revoke": { id: (c) => c.projects.inProgress, participantId: (c) => c.chat.participant },
   "/api/projects/[id]/external-participants/[participantId]/renew": { id: (c) => c.projects.inProgress, participantId: (c) => c.chat.participant },
   // end M06/B6
+  // M07/B6 (agent C): the seed has no completion report (SeedCompany.m07 is lead-owned), so reportId points at another
+  // Alpha record of the same project (the reported amendment) and reservationId at a work item: the report lookup is
+  // { _id, companyId, projectId } → Beta callers get 403 (construction OFF) and Alpha callers would get 404, never data.
+  "/api/projects/[id]/completion-reports": { id: (c) => c.projects.inProgress },
+  "/api/projects/[id]/completion-reports/[reportId]": { id: (c) => c.projects.inProgress, reportId: (c) => c.m07.reportedAmendment },
+  "/api/projects/[id]/completion-reports/[reportId]/sign-onsite": { id: (c) => c.projects.inProgress, reportId: (c) => c.m07.reportedAmendment },
+  "/api/projects/[id]/completion-reports/[reportId]/send-remote": { id: (c) => c.projects.inProgress, reportId: (c) => c.m07.reportedAmendment },
+  "/api/projects/[id]/completion-reports/[reportId]/new-version": { id: (c) => c.projects.inProgress, reportId: (c) => c.m07.reportedAmendment },
+  "/api/projects/[id]/completion-reports/[reportId]/pdf": { id: (c) => c.projects.inProgress, reportId: (c) => c.m07.reportedAmendment },
+  "/api/projects/[id]/completion-reports/[reportId]/reservations/[reservationId]/resolve": {
+    id: (c) => c.projects.inProgress,
+    reportId: (c) => c.m07.reportedAmendment,
+    reservationId: (c) => c.m07.journeyWorkItem,
+  },
+  // end M07/B6
   "/api/projects/[id]/profitability": { id: (c) => c.projects.inProgress },
   "/api/settings/users/[id]/cost-rate": { id: (c) => c.users.technician!.id },
   "/api/calendar/[id]": { id: (c) => c.calendar.appointment },
