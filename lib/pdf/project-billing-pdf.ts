@@ -1,0 +1,100 @@
+/**
+ * M07/B5: the project-billing part of an invoice PDF (advance / progress / final / credit note), built from the stored
+ * invoice (progressLines, advanceRecovery and billingSnapshot are frozen at issue: the PDF never changes later).
+ * Standard invoices get `undefined`, so their template props — and their PDF — stay exactly as before M07.
+ */
+export type ProjectBillingPdfKind = "advance" | "progress" | "final" | "credit_note";
+
+export type ProjectBillingPdfData = {
+  kind: ProjectBillingPdfKind;
+  sequence: number | null;
+  projectNumber: string | null;
+  projectName: string | null;
+  progressLines: Array<{
+    number: string | null;
+    description: string;
+    unit: string | null;
+    contractQuantity: number;
+    previousQuantity: number;
+    cumulativeQuantity: number;
+    thisQuantity: number;
+    cumulativePercent: number;
+    thisAmountExclTax: number;
+    vatRate: number;
+  }>;
+  workBilled: number | null;
+  advanceRecovery: { amountExclTax: number; vatByRate: Array<{ vatRate: number; amountExclTax: number; vatAmount: number }> } | null;
+  contract: { original: number; amendments: number; total: number; invoicedToDate: number; remaining: number } | null;
+  originalInvoiceNumber: string | null;
+  creditNoteReason: string | null;
+};
+
+type StoredInvoice = {
+  invoiceKind?: string | null;
+  progressLines?: Array<Record<string, unknown>> | null;
+  advanceRecovery?: { amountExclTax?: number | null; vatByRate?: Array<{ vatRate?: number | null; amountExclTax?: number | null; vatAmount?: number | null }> | null } | null;
+  creditNoteReason?: string | null;
+  billingSnapshot?: {
+    projectNumber?: string | null;
+    projectName?: string | null;
+    sequence?: number | null;
+    contractOriginal?: number | null;
+    amendmentsTotal?: number | null;
+    contractTotal?: number | null;
+    invoicedToDate?: number | null;
+    remainingToInvoice?: number | null;
+    workBilled?: number | null;
+    originalInvoiceNumber?: string | null;
+  } | null;
+};
+
+const num = (value: unknown): number => (typeof value === "number" && Number.isFinite(value) ? value : 0);
+const text = (value: unknown): string | null => (typeof value === "string" && value ? value : null);
+
+/** Fields to add to the Invoice `.select()` of a PDF render. */
+export const PROJECT_BILLING_PDF_FIELDS = "invoiceKind progressLines advanceRecovery creditNoteReason billingSnapshot";
+
+export function projectBillingPdfDataOf(invoice: StoredInvoice): ProjectBillingPdfData | undefined {
+  const kind = invoice.invoiceKind;
+  if (kind !== "advance" && kind !== "progress" && kind !== "final" && kind !== "credit_note") return undefined;
+  const snapshot = invoice.billingSnapshot ?? null;
+  const hasContract = kind !== "credit_note" && snapshot && typeof snapshot.contractTotal === "number";
+  const recovery = invoice.advanceRecovery;
+  return {
+    kind,
+    sequence: typeof snapshot?.sequence === "number" ? snapshot.sequence : null,
+    projectNumber: text(snapshot?.projectNumber),
+    projectName: text(snapshot?.projectName),
+    progressLines: (invoice.progressLines ?? []).map((line) => ({
+      number: text(line.number),
+      description: typeof line.description === "string" ? line.description : "",
+      unit: text(line.unit),
+      contractQuantity: num(line.contractQuantity),
+      previousQuantity: num(line.previousQuantity),
+      cumulativeQuantity: num(line.cumulativeQuantity),
+      thisQuantity: num(line.thisQuantity),
+      cumulativePercent: num(line.cumulativePercent),
+      thisAmountExclTax: num(line.thisAmountExclTax),
+      vatRate: num(line.vatRate),
+    })),
+    workBilled: typeof snapshot?.workBilled === "number" ? snapshot.workBilled : null,
+    advanceRecovery:
+      recovery && num(recovery.amountExclTax) > 0
+        ? {
+            amountExclTax: num(recovery.amountExclTax),
+            vatByRate: (recovery.vatByRate ?? []).map((part) => ({ vatRate: num(part.vatRate), amountExclTax: num(part.amountExclTax), vatAmount: num(part.vatAmount) })),
+          }
+        : null,
+    contract: hasContract
+      ? {
+          original: num(snapshot?.contractOriginal),
+          amendments: num(snapshot?.amendmentsTotal),
+          total: num(snapshot?.contractTotal),
+          invoicedToDate: num(snapshot?.invoicedToDate),
+          remaining: num(snapshot?.remainingToInvoice),
+        }
+      : null,
+    originalInvoiceNumber: text(snapshot?.originalInvoiceNumber),
+    creditNoteReason: text(invoice.creditNoteReason),
+  };
+}

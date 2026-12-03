@@ -1,9 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 
 import { createStageTimer } from '@/lib/diagnostics/stage-timer';
-import { renderToBuffer } from '@react-pdf/renderer';
-import React from 'react';
-import type { DocumentProps } from '@react-pdf/renderer';
 import Quote from '@/db/models/Quote';
 import { resolveCompanyOwnerUserId } from '@/db/repository/company-owner';
 import { getCompanyProfileByUserId } from '@/db/repository/cprofile';
@@ -15,7 +12,7 @@ import { scopedFilter } from '@/lib/tenant';
 import { sendQuoteEmail } from '@/lib/email';
 import { extractClientSnapshot } from '@/lib/address';
 import { computeQuoteLine } from '@/lib/quote-calculations';
-import { QuotePdfTemplate } from '@/lib/pdf/QuotePdfTemplate';
+import { enqueueDocumentDelivery, pdfRenderMode, renderPdfSpec, type PdfDocumentSpec } from '@/lib/pdf/delivery';
 import { buildSignUrl, generateSignToken, generateTokenExpiry } from '@/lib/tokens';
 import { buildPdfExtras } from '@/lib/custom-fields/pdf-server';
 
@@ -83,6 +80,7 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
     const timer = createStageTimer();
     const auth = await authorizeCompanyRoute({ moduleKey: 'quotes', action: 'manage' });
     if (!auth.success) return auth.response;
+    timer.mark('auth');
 
     const body = await request.json();
     const { email, subject, message, locale: rawLocale } = body as {
@@ -95,6 +93,7 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
     const locale: 'en' | 'fr' = rawLocale === 'fr' ? 'fr' : 'en';
     const { id } = await params;
     const quote = await getQuoteById(auth.tenant, id);
+    timer.mark('load');
     if (!quote) {
       return NextResponse.json({ success: false, message: 'Quote not found' }, { status: 404 });
     }
@@ -122,6 +121,7 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
 
     const companyResult = await getCompanyProfileByUserId(auth.tenant, await resolveCompanyOwnerUserId({ userId: auth.user.id, companyId: auth.companyId }));
     const company = companyResult.success ? (companyResult.profile as Record<string, unknown>) : null;
+    timer.mark('profile');
 
  // gen pdf
     const computedLines = quote.lineItems.map((item) =>
@@ -197,6 +197,7 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
         locale,
       })),
     };
+    timer.mark('extras');
 
     const baseCompanyData = company
       ? {
@@ -215,27 +216,17 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
         }
       : null;
 
-    const createPdfDocument = (logoUrlOverride?: string | null) =>
-      React.createElement(QuotePdfTemplate, {
-        quote: quoteData,
-        company: baseCompanyData
-          ? {
-              ...baseCompanyData,
-              logoUrl: logoUrlOverride ?? baseCompanyData.logoUrl,
-            }
-          : null,
-        locale,
-      }) as unknown as React.ReactElement<DocumentProps>;
-
-    let pdfBuffer: Buffer;
-    try {
-      pdfBuffer = await renderToBuffer(createPdfDocument());
-      timer.mark('pdf');
-    } catch {
-      if (!baseCompanyData?.logoUrl) {
+    // KI-004 (M07-D15): PDF_RENDER_MODE=queue renders + emails in the document-delivery worker; inline renders here.
+    const pdfSpec: PdfDocumentSpec = { template: 'quote', props: { quote: quoteData, company: baseCompanyData, locale } };
+    const queued = pdfRenderMode() === 'queue';
+    let pdfBuffer: Buffer | null = null;
+    if (!queued) {
+      try {
+        pdfBuffer = await renderPdfSpec(pdfSpec);
+        timer.mark('pdf');
+      } catch {
         return NextResponse.json({ success: false, message: 'Failed to generate PDF' }, { status: 500 });
       }
-      pdfBuffer = await renderToBuffer(createPdfDocument(''));
     }
 
     const signatureToken = generateSignToken();
@@ -284,8 +275,8 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
       },
     });
 
-    timer.mark('beforeEmail');
-    await sendQuoteEmail({
+    timer.mark('token');
+    const emailParams = {
       to: recipientEmail,
       clientName: quote.clientSnapshot.fullName,
       quoteNumber: quote.quoteNumber,
@@ -307,12 +298,42 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
         logoUrl: baseCompanyData?.logoUrl,
       },
       clientCompanyName: quote.clientSnapshot.companyName ?? null,
-      pdfBuffer,
-    });
+    };
+
+    if (queued) {
+      const enqueued = await enqueueDocumentDelivery({
+        companyId: auth.companyId,
+        userId: auth.user.id,
+        record: { type: 'quote', id: String(quote._id), number: quote.quoteNumber },
+        pdf: JSON.parse(JSON.stringify(pdfSpec)) as PdfDocumentSpec,
+        email: { kind: 'quote', params: JSON.parse(JSON.stringify(emailParams)) },
+        after: {
+          kind: 'quote',
+          quoteId: String(quote._id),
+          markSent: quote.status === 'draft' || quote.status === 'rejected',
+          activity: { sentTo: recipientEmail, signatureTokenExpiry: signatureTokenExpiry.toISOString() },
+        },
+      });
+      if (enqueued) {
+        timer.mark('enqueue');
+        timer.report('POST /api/quotes/[id]/send', id);
+        // Additive key: the email leaves from the worker; the quote turns "sent" once it did.
+        return NextResponse.json({ success: true, message: 'Quote sent for signing', signUrl, delivery: 'queued' });
+      }
+      // Valkey unreachable: deliver in this request (never lose the send).
+      try {
+        pdfBuffer = await renderPdfSpec(pdfSpec);
+        timer.mark('pdf');
+      } catch {
+        return NextResponse.json({ success: false, message: 'Failed to generate PDF' }, { status: 500 });
+      }
+    }
+
+    await sendQuoteEmail({ ...emailParams, pdfBuffer: pdfBuffer ?? undefined });
+    timer.mark('email');
 
 
     if (quote.status === 'draft' || quote.status === 'rejected') {
-      timer.mark('email');
       await updateQuoteStatusById(auth.tenant, id, { to: 'sent' });
       timer.mark('status');
     }

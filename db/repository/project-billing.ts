@@ -1,0 +1,934 @@
+/**
+ * M07/B5: project billing — advance / progress / final ("full") invoices, credit notes and the invoicing schedule.
+ *
+ * Every amount comes from lib/construction/project-finance.ts (the single source of truth): this file only loads the
+ * inputs, calls the engine and writes what it returned. `issue` recomputes everything server-side inside ONE
+ * transaction (never trusts a preview), and the invoice number comes from the per-company invoice Counter inside that
+ * transaction (lib/invoice-number.ts), so an aborted issue gives the number back (no gap in the legal series).
+ *
+ * Concurrency: every issue first writes the project's InvoiceSchedule document (upsert, the per-project billing
+ * "lock" row), so two concurrent issues on the same project conflict; MongoDB aborts one with a write conflict,
+ * withTransaction() retries it on fresh data, and it then finds nothing left to invoice (409) instead of billing twice.
+ * The WorkItem.invoicedQuantity updates are also conditional on the quantity read (optimistic check).
+ *
+ * Invoice / Payment / Client are LEGACY models: they are read with scopedFilter(tenant, ownerField, extra).
+ * WorkItem / Amendment / InvoiceSchedule are M03+ models: { companyId } directly. Server-only.
+ */
+import mongoose, { type ClientSession } from "mongoose";
+
+import ConnectDb from "@/db/connectDb";
+import Amendment from "@/db/models/Amendment";
+import Client from "@/db/models/Client";
+import Invoice from "@/db/models/Invoice";
+import InvoiceSchedule from "@/db/models/InvoiceSchedule";
+import Payment from "@/db/models/Payment";
+import WorkItem from "@/db/models/WorkItem";
+import { addDays, businessToday, dayDate } from "@/lib/calendar/view";
+import { defaultInvoiceDueDate } from "@/lib/company-settings/server";
+import type { AdvanceRecoveryMode, ScheduleEntryStatus } from "@/lib/construction/constants";
+import { allocateConstructionNumber, luxembourgYear } from "@/lib/construction/numbering";
+import {
+  buildAdvanceInvoice,
+  buildCreditNote,
+  buildProgressInvoice,
+  computeProjectFinancials,
+  dominantVatRate,
+  FinanceError,
+  invoiceVatBases,
+  vatOf,
+  type FinanceAmendment,
+  type FinanceInvoice,
+  type FinancePayment,
+  type FinanceWorkItem,
+  type ProgressLine,
+  type ProgressWarning,
+  type ProjectFinancials,
+  type VatBreakdown,
+} from "@/lib/construction/project-finance";
+import { getBillingSettings } from "@/lib/construction/settings";
+import { createI18nKey, translate } from "@/lib/i18n/messages";
+import { createInvoiceWithUniqueNumber, healInvoiceSequence, isNumberingConflictError } from "@/lib/invoice-number";
+import { inTransaction } from "@/lib/materials/stock-ledger";
+import { roundQty } from "@/lib/money";
+import { scopedFilter, type TenantScope } from "@/lib/tenant";
+import type { BillingKind, CreditNoteInput, ScheduleUpdateInput } from "@/validators/project-billing.schema";
+
+type ObjectIdT = mongoose.Types.ObjectId;
+const oid = (value: string | ObjectIdT) => (value instanceof mongoose.Types.ObjectId ? value : new mongoose.Types.ObjectId(String(value)));
+
+export type BillingLocale = "en" | "fr";
+
+/** A failure the routes turn into JSON (FinanceError is mapped separately with lib/construction/finance-http.ts). */
+export class BillingError extends Error {
+  readonly status: 400 | 403 | 404 | 409;
+  readonly messageKey: string;
+  readonly field?: string;
+  constructor(status: 400 | 403 | 404 | 409, messageKey: string, field?: string) {
+    super(messageKey);
+    this.name = "BillingError";
+    this.status = status;
+    this.messageKey = messageKey;
+    this.field = field;
+  }
+}
+
+export function isBillingError(error: unknown): error is BillingError {
+  return error instanceof BillingError;
+}
+
+// ── Inputs ──────────────────────────────────────────────────────────────────
+
+type WorkItemRow = {
+  _id: ObjectIdT;
+  kind?: string | null;
+  status?: string | null;
+  source?: string | null;
+  number?: string | null;
+  description?: string | null;
+  unit?: string | null;
+  order?: number;
+  contractQuantity?: number | null;
+  originalContractQuantity?: number | null;
+  unitPriceExcludingTax?: number | null;
+  vatRate?: number | null;
+  completedQuantity?: number | null;
+  invoicedQuantity?: number | null;
+};
+
+export type ProjectInvoiceRow = {
+  _id: ObjectIdT;
+  invoiceNumber: string;
+  invoiceKind?: string | null;
+  date: Date;
+  status: string;
+  totalExcludingTax: number;
+  totalVat: number;
+  totalIncludingTax: number;
+  progressLines?: ProgressLine[] | null;
+  advanceRecovery?: { amountExclTax?: number | null; vatByRate?: VatBreakdown[] | null } | null;
+  creditNoteOfInvoiceId?: ObjectIdT | null;
+  creditNoteReason?: string | null;
+  creditedAmountExclTax?: number | null;
+  lineItems?: Array<{ kind?: string | null; vatRate?: number | null; totalExcludingTax?: number | null }>;
+  scheduleEntryId?: ObjectIdT | null;
+};
+
+export type ProjectFinanceInputs = {
+  workItems: FinanceWorkItem[];
+  amendments: FinanceAmendment[];
+  /** Issued project invoices of every kind except credit notes (standard ones linked to the project included). */
+  invoices: FinanceInvoice[];
+  creditNotes: FinanceInvoice[];
+  payments: FinancePayment[];
+  rows: { invoices: ProjectInvoiceRow[]; creditNotes: ProjectInvoiceRow[] };
+};
+
+const WORK_ITEM_FIELDS =
+  "_id kind status source number description unit order contractQuantity originalContractQuantity unitPriceExcludingTax vatRate completedQuantity invoicedQuantity";
+const INVOICE_FIELDS =
+  "_id invoiceNumber invoiceKind date status totalExcludingTax totalVat totalIncludingTax progressLines advanceRecovery creditNoteOfInvoiceId creditNoteReason creditedAmountExclTax lineItems.kind lineItems.vatRate lineItems.totalExcludingTax scheduleEntryId";
+
+const byDateThenId = (a: ProjectInvoiceRow, b: ProjectInvoiceRow) =>
+  new Date(a.date).getTime() - new Date(b.date).getTime() || String(a._id).localeCompare(String(b._id));
+
+function toFinanceWorkItem(row: WorkItemRow): FinanceWorkItem {
+  return {
+    id: String(row._id),
+    kind: row.kind ?? "item",
+    status: row.status ?? null,
+    source: row.source ?? "quote",
+    number: row.number ?? null,
+    description: row.description ?? "",
+    unit: row.unit ?? null,
+    contractQuantity: Number(row.contractQuantity ?? 0),
+    originalContractQuantity: row.originalContractQuantity ?? null,
+    unitPriceExclTax: Number(row.unitPriceExcludingTax ?? 0),
+    vatRate: Number(row.vatRate ?? 0),
+    completedQuantity: Number(row.completedQuantity ?? 0),
+    invoicedQuantity: Number(row.invoicedQuantity ?? 0),
+  };
+}
+
+function toFinanceInvoice(row: ProjectInvoiceRow): FinanceInvoice {
+  return {
+    id: String(row._id),
+    invoiceKind: row.invoiceKind ?? "standard",
+    totalExcludingTax: row.totalExcludingTax,
+    totalIncludingTax: row.totalIncludingTax,
+    progressLines: row.progressLines ?? null,
+    advanceRecovery: row.advanceRecovery ?? null,
+    creditNoteOfInvoiceId: row.creditNoteOfInvoiceId ? String(row.creditNoteOfInvoiceId) : null,
+  };
+}
+
+/** The work-item query (also used by tests with expectIndexUsed). */
+export const workItemsFilter = (companyId: ObjectIdT, projectId: ObjectIdT) => ({ companyId, projectId, deletedAt: null });
+export const amendmentsFilter = (companyId: ObjectIdT, projectId: ObjectIdT) => ({ companyId, projectId, status: "accepted", deletedAt: null });
+export const projectInvoicesFilter = (tenant: TenantScope, projectId: ObjectIdT) => scopedFilter(tenant, "userId", { projectId });
+export const creditNotesOfFilter = (tenant: TenantScope, invoiceIds: ObjectIdT[]) =>
+  scopedFilter(tenant, "userId", { creditNoteOfInvoiceId: { $in: invoiceIds }, invoiceKind: "credit_note" });
+export const projectPaymentsFilter = (tenant: TenantScope, invoiceIds: ObjectIdT[]) =>
+  scopedFilter(tenant, "userId", { invoiceId: { $in: invoiceIds }, status: "succeeded" });
+
+/**
+ * Everything computeProjectFinancials() needs for one project. Credit notes are found both by their projectId (set
+ * from the credited invoice) and by creditNoteOfInvoiceId (a credit note of an invoice linked to the project later).
+ */
+export async function loadProjectFinanceInputs(params: {
+  companyId: ObjectIdT;
+  tenant: TenantScope;
+  projectId: ObjectIdT;
+  session?: ClientSession | null;
+}): Promise<ProjectFinanceInputs> {
+  await ConnectDb();
+  const session = params.session ?? null;
+  const { companyId, projectId, tenant } = params;
+  const [workItemRows, amendmentRows, invoiceRows] = await Promise.all([
+    WorkItem.find(workItemsFilter(companyId, projectId)).select(WORK_ITEM_FIELDS).session(session).lean<WorkItemRow[]>(),
+    Amendment.find(amendmentsFilter(companyId, projectId))
+      .select("_id status totals.netExclTax")
+      .session(session)
+      .lean<Array<{ _id: ObjectIdT; status: string; totals?: { netExclTax?: number | null } | null }>>(),
+    Invoice.find(projectInvoicesFilter(tenant, projectId)).select(INVOICE_FIELDS).session(session).lean<ProjectInvoiceRow[]>(),
+  ]);
+
+  const invoices = invoiceRows.filter((row) => row.invoiceKind !== "credit_note").sort(byDateThenId);
+  const invoiceIds = invoices.map((row) => row._id);
+  const creditById = new Map(invoiceRows.filter((row) => row.invoiceKind === "credit_note").map((row) => [String(row._id), row]));
+  const [extraCredits, paymentRows] = invoiceIds.length
+    ? await Promise.all([
+        Invoice.find(creditNotesOfFilter(tenant, invoiceIds)).select(INVOICE_FIELDS).session(session).lean<ProjectInvoiceRow[]>(),
+        Payment.find(projectPaymentsFilter(tenant, invoiceIds))
+          .select("invoiceId amount status")
+          .session(session)
+          .lean<Array<{ invoiceId: ObjectIdT; amount: number; status?: string | null }>>(),
+      ])
+    : [[], []];
+  for (const row of extraCredits) creditById.set(String(row._id), row);
+  const creditNotes = [...creditById.values()].sort(byDateThenId);
+
+  return {
+    workItems: workItemRows.sort((a, b) => (a.order ?? 0) - (b.order ?? 0) || String(a._id).localeCompare(String(b._id))).map(toFinanceWorkItem),
+    amendments: amendmentRows.map((row) => ({ id: String(row._id), status: row.status, netExclTax: Number(row.totals?.netExclTax ?? 0) })),
+    invoices: invoices.map(toFinanceInvoice),
+    creditNotes: creditNotes.map(toFinanceInvoice),
+    payments: paymentRows.map((row) => ({ invoiceId: String(row.invoiceId), amount: row.amount, status: row.status ?? "succeeded" })),
+    rows: { invoices, creditNotes },
+  };
+}
+
+export function getProjectFinancials(inputs: ProjectFinanceInputs): ProjectFinancials {
+  return computeProjectFinancials(inputs);
+}
+
+// ── Schedule ────────────────────────────────────────────────────────────────
+
+type ScheduleEntryRow = {
+  _id: ObjectIdT;
+  type: "advance" | "progress" | "final" | "fixed";
+  mode: "percent" | "fixed" | "from_progress";
+  value?: number | null;
+  label?: string | null;
+  plannedDate: Date;
+  status: ScheduleEntryStatus;
+  proposedAt?: Date | null;
+  invoiceId?: ObjectIdT | null;
+  autoPropose?: boolean;
+};
+
+type ScheduleRow = {
+  _id: ObjectIdT;
+  advanceRecoveryMode?: AdvanceRecoveryMode | null;
+  entries?: ScheduleEntryRow[];
+  updatedAt?: Date;
+};
+
+export type ScheduleView = {
+  advanceRecoveryMode: AdvanceRecoveryMode;
+  entries: Array<{
+    _id: string;
+    type: ScheduleEntryRow["type"];
+    mode: ScheduleEntryRow["mode"];
+    value: number | null;
+    label: string | null;
+    plannedDate: string;
+    status: ScheduleEntryStatus;
+    proposedAt: string | null;
+    invoiceId: string | null;
+    autoPropose: boolean;
+  }>;
+  updatedAt: string | null;
+};
+
+function serializeSchedule(row: ScheduleRow | null, fallbackMode: AdvanceRecoveryMode): ScheduleView {
+  return {
+    advanceRecoveryMode: row?.advanceRecoveryMode === "final" ? "final" : row?.advanceRecoveryMode === "prorata" ? "prorata" : fallbackMode,
+    entries: [...(row?.entries ?? [])]
+      .sort((a, b) => new Date(a.plannedDate).getTime() - new Date(b.plannedDate).getTime() || String(a._id).localeCompare(String(b._id)))
+      .map((entry) => ({
+        _id: String(entry._id),
+        type: entry.type,
+        mode: entry.mode,
+        value: entry.value ?? null,
+        label: entry.label ?? null,
+        plannedDate: new Date(entry.plannedDate).toISOString().slice(0, 10),
+        status: entry.status,
+        proposedAt: entry.proposedAt ? new Date(entry.proposedAt).toISOString() : null,
+        invoiceId: entry.invoiceId ? String(entry.invoiceId) : null,
+        autoPropose: entry.autoPropose !== false,
+      })),
+    updatedAt: row?.updatedAt ? new Date(row.updatedAt).toISOString() : null,
+  };
+}
+
+export async function getProjectSchedule(params: { companyId: ObjectIdT; projectId: ObjectIdT }): Promise<ScheduleView> {
+  await ConnectDb();
+  const [row, settings] = await Promise.all([
+    InvoiceSchedule.findOne({ companyId: params.companyId, projectId: params.projectId }).lean<ScheduleRow | null>(),
+    getBillingSettings(params.companyId),
+  ]);
+  return serializeSchedule(row, settings.advanceRecoveryMode);
+}
+
+const sameEntry = (stored: ScheduleEntryRow, input: ScheduleUpdateInput["entries"][number]) =>
+  stored.type === input.type &&
+  stored.mode === input.mode &&
+  (stored.value ?? null) === (input.value ?? null) &&
+  (stored.label ?? null) === (input.label ?? null) &&
+  new Date(stored.plannedDate).toISOString().slice(0, 10) === input.plannedDate &&
+  (stored.autoPropose !== false) === (input.autoPropose ?? stored.autoPropose !== false);
+
+/**
+ * PUT schedule: replaces the not-issued entries. Rules: issued entries are immutable (kept even when omitted; sent
+ * back changed → 409); a new entry, or an entry whose date changes, must be planned today or later (Luxembourg);
+ * Σ percent advances (issued included, skipped excluded) ≤ 100; an unknown _id → 400. Optimistic write (409 on a
+ * concurrent change). A changed "proposed" entry goes back to "planned".
+ */
+export async function replaceProjectSchedule(params: {
+  companyId: ObjectIdT;
+  projectId: ObjectIdT;
+  userId: string;
+  input: ScheduleUpdateInput;
+  now?: Date;
+}): Promise<ScheduleView> {
+  await ConnectDb();
+  const { companyId, projectId } = params;
+  const today = businessToday(params.now ?? new Date());
+  const settings = await getBillingSettings(companyId);
+  const current = await InvoiceSchedule.findOne({ companyId, projectId }).lean<ScheduleRow | null>();
+  const stored = new Map((current?.entries ?? []).map((entry) => [String(entry._id), entry]));
+
+  const next: ScheduleEntryRow[] = [];
+  const seen = new Set<string>();
+  for (const [index, input] of params.input.entries.entries()) {
+    const previous = input._id ? stored.get(input._id) : undefined;
+    if (input._id && !previous) throw new BillingError(400, createI18nKey("billing.schedule.entryNotFound"), `entries.${index}._id`);
+    if (input._id && seen.has(input._id)) throw new BillingError(400, createI18nKey("billing.schedule.entryNotFound"), `entries.${index}._id`);
+    if (input._id) seen.add(input._id);
+    if (previous?.status === "issued") {
+      if (!sameEntry(previous, input)) throw new BillingError(409, createI18nKey("billing.schedule.issuedImmutable"), `entries.${index}`);
+      next.push(previous);
+      continue;
+    }
+    const dateChanged = !previous || new Date(previous.plannedDate).toISOString().slice(0, 10) !== input.plannedDate;
+    if (dateChanged && input.plannedDate < today) {
+      throw new BillingError(400, createI18nKey("billing.schedule.dateInPast"), `entries.${index}.plannedDate`);
+    }
+    const changed = !previous || !sameEntry(previous, input);
+    const status: ScheduleEntryStatus = previous ? (previous.status === "proposed" && changed ? "planned" : previous.status) : "planned";
+    next.push({
+      _id: previous?._id ?? new mongoose.Types.ObjectId(),
+      type: input.type,
+      mode: input.mode,
+      value: input.value ?? null,
+      label: input.label ?? null,
+      plannedDate: dayDate(input.plannedDate),
+      status,
+      proposedAt: status === "proposed" ? previous?.proposedAt ?? null : null,
+      invoiceId: null,
+      autoPropose: input.autoPropose ?? (previous ? previous.autoPropose !== false : true),
+    });
+  }
+  // Issued entries are never removed.
+  for (const entry of current?.entries ?? []) {
+    if (entry.status === "issued" && !seen.has(String(entry._id))) next.push(entry);
+  }
+  const percentAdvances = next
+    .filter((entry) => entry.status !== "skipped" && entry.type === "advance" && entry.mode === "percent")
+    .reduce((sum, entry) => sum + Number(entry.value ?? 0), 0);
+  if (percentAdvances > 100 + 1e-9) throw new BillingError(400, createI18nKey("billing.schedule.advancesOver100"), "entries");
+
+  const set = {
+    entries: next,
+    advanceRecoveryMode: params.input.advanceRecoveryMode ?? current?.advanceRecoveryMode ?? settings.advanceRecoveryMode,
+    updatedBy: oid(params.userId),
+  };
+  if (current) {
+    // Optimistic: an issue / skip / pass in between changed updatedAt → 409, the user reloads.
+    const result = await InvoiceSchedule.updateOne({ _id: current._id, companyId, updatedAt: current.updatedAt }, { $set: set });
+    if (result.matchedCount !== 1) throw new BillingError(409, createI18nKey("billing.schedule.conflict"));
+  } else {
+    try {
+      await InvoiceSchedule.create({ companyId, projectId, ...set });
+    } catch (error) {
+      if ((error as { code?: unknown })?.code === 11000) throw new BillingError(409, createI18nKey("billing.schedule.conflict"));
+      throw error;
+    }
+  }
+  return getProjectSchedule({ companyId, projectId });
+}
+
+/** POST …/schedule/[entryId]/skip: planned | proposed → skipped (atomic); issued / skipped → 409; unknown → 404. */
+export async function skipScheduleEntry(params: { companyId: ObjectIdT; projectId: ObjectIdT; entryId: string; userId: string }): Promise<ScheduleView> {
+  await ConnectDb();
+  if (!mongoose.Types.ObjectId.isValid(params.entryId) || !/^[a-f\d]{24}$/i.test(params.entryId)) {
+    throw new BillingError(404, createI18nKey("billing.schedule.entryNotFound"));
+  }
+  const entryId = oid(params.entryId);
+  const result = await InvoiceSchedule.updateOne(
+    { companyId: params.companyId, projectId: params.projectId, entries: { $elemMatch: { _id: entryId, status: { $in: ["planned", "proposed"] } } } },
+    { $set: { "entries.$.status": "skipped", updatedBy: oid(params.userId) } }
+  );
+  if (result.modifiedCount !== 1) {
+    const exists = await InvoiceSchedule.exists({ companyId: params.companyId, projectId: params.projectId, "entries._id": entryId });
+    throw exists ? new BillingError(409, createI18nKey("billing.schedule.invalidTransition")) : new BillingError(404, createI18nKey("billing.schedule.entryNotFound"));
+  }
+  return getProjectSchedule({ companyId: params.companyId, projectId: params.projectId });
+}
+
+// ── Summary ─────────────────────────────────────────────────────────────────
+
+export type BillingSummary = Omit<ProjectFinancials, "perWorkItem"> & {
+  perWorkItem: ProjectFinancials["perWorkItem"];
+  invoices: Array<{ id: string; number: string; kind: string; date: string; ht: number; ttc: number; status: string; paid: number; credited: number }>;
+  creditNotes: Array<{ id: string; number: string; date: string; ht: number; ttc: number; originalInvoiceId: string | null; reason: string | null }>;
+  schedule: ScheduleView;
+};
+
+export async function getBillingSummary(params: { companyId: ObjectIdT; tenant: TenantScope; projectId: ObjectIdT }): Promise<BillingSummary> {
+  const [inputs, schedule] = await Promise.all([loadProjectFinanceInputs(params), getProjectSchedule(params)]);
+  const financials = getProjectFinancials(inputs);
+  const paidById = new Map<string, number>();
+  for (const payment of inputs.payments) paidById.set(payment.invoiceId, (paidById.get(payment.invoiceId) ?? 0) + Math.max(0, payment.amount));
+  return {
+    ...financials,
+    invoices: inputs.rows.invoices.map((row) => ({
+      id: String(row._id),
+      number: row.invoiceNumber,
+      kind: row.invoiceKind ?? "standard",
+      date: new Date(row.date).toISOString(),
+      ht: row.totalExcludingTax,
+      ttc: row.totalIncludingTax,
+      status: row.status,
+      paid: paidById.get(String(row._id)) ?? 0,
+      credited: Number(row.creditedAmountExclTax ?? 0),
+    })),
+    creditNotes: inputs.rows.creditNotes.map((row) => ({
+      id: String(row._id),
+      number: row.invoiceNumber,
+      date: new Date(row.date).toISOString(),
+      ht: row.totalExcludingTax,
+      ttc: row.totalIncludingTax,
+      originalInvoiceId: row.creditNoteOfInvoiceId ? String(row.creditNoteOfInvoiceId) : null,
+      reason: row.creditNoteReason ?? null,
+    })),
+    schedule,
+  };
+}
+
+// ── Drafts (preview + issue) ────────────────────────────────────────────────
+
+export type DraftLineItem = {
+  lineType: "item";
+  name: string;
+  quantity: number;
+  unitPriceExcludingTax: number;
+  baseUnitPriceExcludingTax: number;
+  discountPercentage: 0;
+  vatRate: number;
+  totalExcludingTaxBeforeDiscount: number;
+  discountAmountExcludingTax: 0;
+  totalExcludingTax: number;
+  vatAmount: number;
+  totalIncludingTax: number;
+  kind: "item";
+  number: string | null;
+  level: 0;
+  unit: string | null;
+};
+
+export type BillingDraft = {
+  kind: BillingKind;
+  invoiceKind: "advance" | "progress" | "final";
+  totals: { totalExcludingTax: number; totalVat: number; totalIncludingTax: number };
+  vatByRate: VatBreakdown[];
+  lineItems: DraftLineItem[];
+  progressLines: ProgressLine[];
+  advanceRecovery: { amountExclTax: number; vatByRate: VatBreakdown[] };
+  advanceSettings: { mode: "percent" | "fixed"; value: number; baseContractTotal: number } | null;
+  workBilled: number;
+  warnings: ProgressWarning[];
+  /** The project after this invoice (what the PDF's contract summary box prints). */
+  after: { C0: number; A: number; CT: number; I: number; R: number };
+  recoveryMode: AdvanceRecoveryMode;
+};
+
+function lineItem(params: { name: string; quantity: number; unitPrice: number; vatRate: number; amount: number; number?: string | null; unit?: string | null }): DraftLineItem {
+  const vatAmount = vatOf(params.amount, params.vatRate);
+  return {
+    lineType: "item",
+    name: params.name,
+    quantity: params.quantity,
+    unitPriceExcludingTax: params.unitPrice,
+    baseUnitPriceExcludingTax: params.unitPrice,
+    discountPercentage: 0,
+    vatRate: params.vatRate,
+    totalExcludingTaxBeforeDiscount: params.amount,
+    discountAmountExcludingTax: 0,
+    totalExcludingTax: params.amount,
+    vatAmount,
+    totalIncludingTax: params.amount + vatAmount,
+    kind: "item",
+    number: params.number ?? null,
+    level: 0,
+    unit: params.unit ?? null,
+  };
+}
+
+function formatPercentLabel(value: number, locale: BillingLocale): string {
+  return `${new Intl.NumberFormat(locale === "fr" ? "fr-FR" : "en-GB", { maximumFractionDigits: 2 }).format(value)} %`.replace(/ | /g, " ");
+}
+
+/**
+ * Pure: the invoice a request would produce on `inputs` (throws FinanceError). advance → buildAdvanceInvoice (with
+ * WB and REC: M07-D11 guard); progress → buildProgressInvoice; final / full → buildProgressInvoice(isFinal).
+ */
+export function computeBillingDraft(params: {
+  inputs: ProjectFinanceInputs;
+  kind: BillingKind;
+  mode?: "percent" | "fixed";
+  value?: number;
+  vatRate?: number;
+  recoveryMode: AdvanceRecoveryMode;
+  projectName: string;
+  locale: BillingLocale;
+}): BillingDraft {
+  const financials = getProjectFinancials(params.inputs);
+  const afterOf = (ht: number) => ({ C0: financials.C0, A: financials.A, CT: financials.CT, I: financials.I + ht, R: financials.R - ht });
+
+  if (params.kind === "advance") {
+    const mode = params.mode ?? "percent";
+    const vatRate = params.vatRate ?? dominantVatRate(params.inputs.workItems);
+    const advance = buildAdvanceInvoice({ CT: financials.CT, ADV: financials.ADV, WB: financials.WB, REC: financials.REC, mode, value: params.value ?? Number.NaN, vatRate });
+    const name =
+      mode === "percent"
+        ? translate(params.locale, "billing.lines.advancePercent", { percent: formatPercentLabel(advance.advanceSettings.value, params.locale), project: params.projectName })
+        : translate(params.locale, "billing.lines.advanceFixed", { project: params.projectName });
+    return {
+      kind: "advance",
+      invoiceKind: "advance",
+      totals: advance.totals,
+      vatByRate: advance.vatByRate,
+      lineItems: [lineItem({ name, quantity: 1, unitPrice: advance.amountExclTax, vatRate, amount: advance.amountExclTax })],
+      progressLines: [],
+      advanceRecovery: { amountExclTax: 0, vatByRate: [] },
+      advanceSettings: advance.advanceSettings,
+      workBilled: 0,
+      warnings: [],
+      after: afterOf(advance.totals.totalExcludingTax),
+      recoveryMode: params.recoveryMode,
+    };
+  }
+
+  const isFinal = params.kind === "final" || params.kind === "full";
+  const progress = buildProgressInvoice({
+    workItems: params.inputs.workItems,
+    CT: financials.CT,
+    ADV: financials.ADV,
+    REC: financials.REC,
+    recoveryMode: params.recoveryMode,
+    isFinal,
+  });
+  return {
+    kind: params.kind,
+    invoiceKind: isFinal ? "final" : "progress",
+    totals: progress.totals,
+    vatByRate: progress.vatByRate,
+    lineItems: progress.progressLines.map((line) =>
+      lineItem({ name: line.description || line.number || "-", quantity: line.thisQuantity, unitPrice: line.unitPriceExclTax, vatRate: line.vatRate, amount: line.thisAmountExclTax, number: line.number, unit: line.unit })
+    ),
+    progressLines: progress.progressLines,
+    advanceRecovery: { amountExclTax: progress.recovery, vatByRate: progress.recoveryByRate },
+    advanceSettings: null,
+    workBilled: progress.workBilled,
+    warnings: progress.warnings,
+    after: afterOf(progress.totals.totalExcludingTax),
+    recoveryMode: params.recoveryMode,
+  };
+}
+
+/** Recovery mode of a project: its schedule's, else the company setting. */
+async function recoveryModeOf(companyId: ObjectIdT, projectId: ObjectIdT, session: ClientSession | null = null): Promise<AdvanceRecoveryMode> {
+  const [row, settings] = await Promise.all([
+    InvoiceSchedule.findOne({ companyId, projectId }).select("advanceRecoveryMode").session(session).lean<{ advanceRecoveryMode?: AdvanceRecoveryMode | null } | null>(),
+    getBillingSettings(companyId),
+  ]);
+  return row?.advanceRecoveryMode === "final" || row?.advanceRecoveryMode === "prorata" ? row.advanceRecoveryMode : settings.advanceRecoveryMode;
+}
+
+export type BillingProject = { _id: ObjectIdT; companyId: ObjectIdT; number?: string | null; name?: string | null; clientId?: ObjectIdT | null };
+
+export async function previewProjectInvoice(params: {
+  companyId: ObjectIdT;
+  tenant: TenantScope;
+  project: BillingProject;
+  kind: BillingKind;
+  mode?: "percent" | "fixed";
+  value?: number;
+  vatRate?: number;
+  locale: BillingLocale;
+}): Promise<BillingDraft> {
+  const [inputs, recoveryMode] = await Promise.all([
+    loadProjectFinanceInputs({ companyId: params.companyId, tenant: params.tenant, projectId: params.project._id }),
+    recoveryModeOf(params.companyId, params.project._id),
+  ]);
+  return computeBillingDraft({ ...params, inputs, recoveryMode, projectName: params.project.name ?? params.project.number ?? "" });
+}
+
+/** Schedule entry → the issue request it stands for. */
+function requestOfEntry(entry: ScheduleEntryRow): { kind: BillingKind; mode?: "percent" | "fixed"; value?: number } {
+  if (entry.type === "progress") return { kind: "progress" };
+  if (entry.type === "final") return { kind: "final" };
+  return { kind: "advance", mode: entry.mode === "percent" ? "percent" : "fixed", value: entry.value ?? undefined };
+}
+
+type ClientRow = {
+  _id: ObjectIdT;
+  fullName: string;
+  email?: string | null;
+  billingEmail?: string | null;
+  phone?: string | null;
+  address?: string | null;
+  addressDetails?: Record<string, unknown> | null;
+  companyName?: string | null;
+  vatNumber?: string | null;
+};
+
+export type IssuedInvoice = { _id: string; invoiceNumber: string; invoiceKind: string; totals: BillingDraft["totals"]; draft: BillingDraft };
+
+/** Test hook (integration barrier tests): called inside the transaction after the draft is computed. */
+export type IssueHooks = { afterCompute?: (draft: BillingDraft) => Promise<void> };
+
+/**
+ * POST …/billing/issue: recomputes everything inside ONE transaction — per-project serialisation (schedule upsert),
+ * fresh inputs, draft, invoice number (Counter, in the session), the Invoice, WorkItem.invoicedQuantity (conditional
+ * on the quantity read), and the schedule entry (planned / proposed → issued). A numbering conflict heals the
+ * counter outside the transaction and retries once.
+ */
+export async function issueProjectInvoice(params: {
+  companyId: ObjectIdT;
+  tenant: TenantScope;
+  userId: string;
+  project: BillingProject;
+  request: {
+    kind?: BillingKind;
+    mode?: "percent" | "fixed";
+    value?: number;
+    vatRate?: number;
+    date?: string;
+    dueDate?: string;
+    subject?: string | null;
+    notes?: string | null;
+    scheduleEntryId?: string;
+  };
+  locale: BillingLocale;
+  now?: Date;
+  hooks?: IssueHooks;
+}): Promise<IssuedInvoice> {
+  await ConnectDb();
+  const now = params.now ?? new Date();
+  const { companyId, tenant, project } = params;
+  const today = businessToday(now);
+  if (params.request.date && params.request.date > today) throw new BillingError(400, createI18nKey("billing.validation.dateInFuture"), "date");
+  const date = params.request.date ? (params.request.date === today ? now : dayDate(params.request.date)) : now;
+  const year = luxembourgYear(date);
+  if (!project.clientId) throw new BillingError(409, createI18nKey("billing.noClient"));
+  const client = await Client.findOne(scopedFilter(tenant, "user", { _id: project.clientId }))
+    .select("fullName email billingEmail phone address addressDetails companyName vatNumber")
+    .lean<ClientRow | null>();
+  if (!client) throw new BillingError(409, createI18nKey("billing.noClient"));
+  const settings = await getBillingSettings(companyId);
+  const dueDate = params.request.dueDate ? dayDate(params.request.dueDate) : await defaultInvoiceDueDate({ companyId: String(companyId), date });
+  const projectName = project.name ?? project.number ?? "";
+
+  const attempt = () =>
+    inTransaction(async (session) => {
+      // Per-project serialisation: every issue writes this row first (timestamps add $set.updatedAt).
+      await InvoiceSchedule.updateOne(
+        { companyId, projectId: project._id },
+        { $setOnInsert: { advanceRecoveryMode: settings.advanceRecoveryMode, entries: [] } },
+        { upsert: true, session }
+      );
+      const schedule = await InvoiceSchedule.findOne({ companyId, projectId: project._id }).session(session).lean<ScheduleRow | null>();
+      const recoveryMode: AdvanceRecoveryMode = schedule?.advanceRecoveryMode === "final" ? "final" : "prorata";
+
+      let entry: ScheduleEntryRow | null = null;
+      if (params.request.scheduleEntryId) {
+        entry = (schedule?.entries ?? []).find((row) => String(row._id) === params.request.scheduleEntryId) ?? null;
+        if (!entry) throw new BillingError(404, createI18nKey("billing.schedule.entryNotFound"), "scheduleEntryId");
+        if (entry.status !== "planned" && entry.status !== "proposed") throw new BillingError(409, createI18nKey("billing.schedule.invalidTransition"), "scheduleEntryId");
+      }
+      const fromEntry = entry ? requestOfEntry(entry) : null;
+      const kind = params.request.kind ?? fromEntry?.kind;
+      if (!kind) throw new BillingError(400, createI18nKey("billing.validation.invalidKind"), "kind");
+      const sameKindAsEntry = fromEntry && fromEntry.kind === kind;
+      const mode = params.request.mode ?? (sameKindAsEntry ? fromEntry?.mode : undefined);
+      const value = params.request.value ?? (sameKindAsEntry ? fromEntry?.value : undefined);
+
+      const inputs = await loadProjectFinanceInputs({ companyId, tenant, projectId: project._id, session });
+      const draft = computeBillingDraft({ inputs, kind, mode, value, vatRate: params.request.vatRate, recoveryMode, projectName, locale: params.locale });
+      await params.hooks?.afterCompute?.(draft);
+
+      const progressCount = inputs.rows.invoices.filter((row) => row.invoiceKind === "progress").length;
+      const created = await createInvoiceWithUniqueNumber({
+        companyId,
+        userId: params.userId,
+        year,
+        session,
+        payloadFactory: (invoiceNumber) => ({
+          userId: oid(params.userId),
+          companyId,
+          invoiceNumber,
+          date,
+          dueDate,
+          subject: params.request.subject ?? `${translate(params.locale, `billing.kind.${draft.invoiceKind}`)} – ${projectName}`.slice(0, 200),
+          status: "unpaid",
+          clientId: client._id,
+          clientSnapshot: {
+            fullName: client.fullName,
+            email: client.billingEmail ?? client.email ?? null,
+            phone: client.phone ?? null,
+            address: client.address ?? null,
+            addressDetails: client.addressDetails ?? null,
+            companyName: client.companyName ?? null,
+            vatNumber: client.vatNumber ?? null,
+          },
+          lineItems: draft.lineItems,
+          totalExcludingTax: draft.totals.totalExcludingTax,
+          totalVat: draft.totals.totalVat,
+          totalIncludingTax: draft.totals.totalIncludingTax,
+          notes: params.request.notes ?? null,
+          projectId: project._id,
+          invoiceKind: draft.invoiceKind,
+          progressLines: draft.invoiceKind === "advance" ? undefined : draft.progressLines.map((line) => ({ ...line, workItemId: oid(line.workItemId) })),
+          advanceRecovery: draft.advanceRecovery,
+          advanceSettings: draft.advanceSettings,
+          scheduleEntryId: entry?._id ?? null,
+          billingSnapshot: {
+            projectNumber: project.number ?? null,
+            projectName: project.name ?? null,
+            sequence: draft.invoiceKind === "progress" ? progressCount + 1 : null,
+            contractOriginal: draft.after.C0,
+            amendmentsTotal: draft.after.A,
+            contractTotal: draft.after.CT,
+            invoicedToDate: draft.after.I,
+            remainingToInvoice: draft.after.R,
+            workBilled: draft.invoiceKind === "advance" ? null : draft.workBilled,
+            originalInvoiceNumber: null,
+          },
+          ownerHasUnread: false,
+        }),
+      });
+
+      // WorkItem.invoicedQuantity += thisQuantity, conditional on the quantity read (optimistic check).
+      for (const line of draft.progressLines) {
+        const previous = line.previousQuantity === 0 ? { $in: [0, null] } : line.previousQuantity;
+        const result = await WorkItem.updateOne(
+          { _id: oid(line.workItemId), companyId, projectId: project._id, deletedAt: null, invoicedQuantity: previous },
+          { $set: { invoicedQuantity: line.cumulativeQuantity } },
+          { session }
+        );
+        if (result.matchedCount !== 1) throw new FinanceError("NOTHING_TO_INVOICE", { workItemId: line.workItemId });
+      }
+
+      if (entry) {
+        const result = await InvoiceSchedule.updateOne(
+          { companyId, projectId: project._id, entries: { $elemMatch: { _id: entry._id, status: { $in: ["planned", "proposed"] } } } },
+          { $set: { "entries.$.status": "issued", "entries.$.invoiceId": created._id, updatedBy: oid(params.userId) } },
+          { session }
+        );
+        if (result.modifiedCount !== 1) throw new BillingError(409, createI18nKey("billing.schedule.invalidTransition"), "scheduleEntryId");
+      }
+
+      return { _id: String(created._id), invoiceNumber: String(created.invoiceNumber), invoiceKind: draft.invoiceKind, totals: draft.totals, draft };
+    });
+
+  try {
+    return await attempt();
+  } catch (error) {
+    if (!isNumberingConflictError(error)) throw error;
+    await healInvoiceSequence({ companyId, year });
+    return attempt();
+  }
+}
+
+// ── Credit notes ────────────────────────────────────────────────────────────
+
+type CreditOriginalRow = ProjectInvoiceRow & {
+  userId: ObjectIdT;
+  clientId: ObjectIdT;
+  clientSnapshot: Record<string, unknown>;
+  projectId?: ObjectIdT | null;
+  ownerHasUnread?: boolean;
+  billingSnapshot?: { projectNumber?: string | null; projectName?: string | null } | null;
+  lineItems?: Array<{ kind?: string | null; vatRate?: number | null; totalExcludingTax?: number | null }>;
+};
+
+const CREDIT_ORIGINAL_FIELDS = `${INVOICE_FIELDS} userId clientId clientSnapshot projectId ownerHasUnread billingSnapshot`;
+
+/** The original invoice of a credit note (null when not in the tenant). Routes use it for the feature gate. */
+export async function findCreditableInvoice(params: { tenant: TenantScope; invoiceId: string }): Promise<{ _id: ObjectIdT; invoiceKind: string; projectId: ObjectIdT | null } | null> {
+  await ConnectDb();
+  if (!/^[a-f\d]{24}$/i.test(params.invoiceId)) return null;
+  const row = await Invoice.findOne(scopedFilter(params.tenant, "userId", { _id: oid(params.invoiceId) }))
+    .select("_id invoiceKind projectId")
+    .lean<{ _id: ObjectIdT; invoiceKind?: string | null; projectId?: ObjectIdT | null } | null>();
+  return row ? { _id: row._id, invoiceKind: row.invoiceKind ?? "standard", projectId: row.projectId ?? null } : null;
+}
+
+export type CreatedCreditNote = { _id: string; invoiceNumber: string; totals: BillingDraft["totals"]; amountExclTax: number; quantityReductions: Array<{ workItemId: string; quantity: number }> };
+
+/**
+ * POST /api/invoices/[id]/credit-note: by amount (VAT split like the original) or, for progress / final invoices, by
+ * quantities per work item (M07-D10: those quantities are taken off WorkItem.invoicedQuantity). One transaction:
+ * number (Counter "creditNote:<year>"), the credit note (status "paid", no paymentToken, no invoiceNumberYear /
+ * Sequence), original.creditedAmountExclTax += amount (conditional on the value read). The original is otherwise
+ * never modified.
+ */
+export async function createCreditNote(params: {
+  companyId: ObjectIdT;
+  tenant: TenantScope;
+  userId: string;
+  invoiceId: string;
+  input: CreditNoteInput;
+  locale: BillingLocale;
+  now?: Date;
+}): Promise<CreatedCreditNote> {
+  await ConnectDb();
+  const now = params.now ?? new Date();
+  const { companyId, tenant } = params;
+  if (!/^[a-f\d]{24}$/i.test(params.invoiceId)) throw new BillingError(404, "Invoice not found");
+  const invoiceId = oid(params.invoiceId);
+
+  return inTransaction(async (session) => {
+    const original = await Invoice.findOne(scopedFilter(tenant, "userId", { _id: invoiceId }))
+      .select(CREDIT_ORIGINAL_FIELDS)
+      .session(session)
+      .lean<CreditOriginalRow | null>();
+    if (!original) throw new BillingError(404, "Invoice not found");
+    if (original.invoiceKind === "credit_note") throw new BillingError(409, createI18nKey("creditNotes.notCreditable"));
+
+    const previousCredits = await Invoice.find(creditNotesOfFilter(tenant, [original._id]))
+      .select("progressLines")
+      .session(session)
+      .lean<Array<{ progressLines?: ProgressLine[] | null }>>();
+    const alreadyCredited = new Map<string, number>();
+    for (const credit of previousCredits) {
+      for (const line of credit.progressLines ?? []) {
+        const key = String(line.workItemId);
+        alreadyCredited.set(key, roundQty((alreadyCredited.get(key) ?? 0) + Number(line.thisQuantity ?? 0)));
+      }
+    }
+
+    const note = buildCreditNote({
+      original: {
+        invoiceKind: original.invoiceKind ?? "standard",
+        totalExcludingTax: original.totalExcludingTax,
+        creditedAmountExclTax: original.creditedAmountExclTax ?? 0,
+        vatByRate: invoiceVatBases(original),
+        progressLines: (original.progressLines ?? []).map((line) => ({ ...line, workItemId: String(line.workItemId) })),
+      },
+      amountExclTax: params.input.amountExclTax ?? null,
+      lines: params.input.lines ?? null,
+      alreadyCredited,
+    });
+
+    const number = await allocateConstructionNumber({ companyId, docType: "creditNote", date: now, session });
+    const label = translate(params.locale, "creditNotes.lineLabel", { number: original.invoiceNumber });
+    const lineItems =
+      note.progressLines.length > 0
+        ? note.progressLines.map((line) =>
+            lineItem({ name: line.description || line.number || label, quantity: line.thisQuantity, unitPrice: line.unitPriceExclTax, vatRate: line.vatRate, amount: line.thisAmountExclTax, number: line.number, unit: line.unit })
+          )
+        : note.vatByRate.map((part) => lineItem({ name: label, quantity: 1, unitPrice: part.amountExclTax, vatRate: part.vatRate, amount: part.amountExclTax }));
+
+    const [created] = await Invoice.create(
+      [
+        {
+          userId: oid(params.userId),
+          companyId,
+          invoiceNumber: number.number,
+          invoiceNumberPattern: number.pattern,
+          date: now,
+          dueDate: null,
+          subject: `${translate(params.locale, "billing.kind.credit_note")} – ${original.invoiceNumber}`.slice(0, 200),
+          status: "paid",
+          clientId: original.clientId,
+          clientSnapshot: original.clientSnapshot,
+          lineItems,
+          totalExcludingTax: note.totals.totalExcludingTax,
+          totalVat: note.totals.totalVat,
+          totalIncludingTax: note.totals.totalIncludingTax,
+          notes: null,
+          projectId: original.projectId ?? null,
+          invoiceKind: "credit_note",
+          progressLines: note.progressLines.length ? note.progressLines.map((line) => ({ ...line, workItemId: oid(line.workItemId) })) : undefined,
+          creditNoteOfInvoiceId: original._id,
+          creditNoteReason: params.input.reason,
+          billingSnapshot: {
+            projectNumber: original.billingSnapshot?.projectNumber ?? null,
+            projectName: original.billingSnapshot?.projectName ?? null,
+            originalInvoiceNumber: original.invoiceNumber,
+          },
+          ownerHasUnread: false,
+        },
+      ],
+      { session }
+    );
+
+    // original.creditedAmountExclTax += amount (conditional on the value read; ownerHasUnread left as it was).
+    const credited = Number(original.creditedAmountExclTax ?? 0);
+    const updated = await Invoice.updateOne(
+      scopedFilter(tenant, "userId", { _id: original._id, creditedAmountExclTax: credited === 0 ? { $in: [0, null] } : credited }),
+      { $set: { creditedAmountExclTax: credited + note.amountExclTax, ownerHasUnread: original.ownerHasUnread ?? false } },
+      { session }
+    );
+    if (updated.matchedCount !== 1) throw new FinanceError("CREDIT_EXCEEDS_INVOICE", { reason: "concurrent" });
+
+    // M07-D10: quantities credited are invoiced again later (the work stays done).
+    for (const reduction of note.quantityReductions) {
+      const item = await WorkItem.findOne({ _id: oid(reduction.workItemId), companyId, deletedAt: null })
+        .select("invoicedQuantity")
+        .session(session)
+        .lean<{ invoicedQuantity?: number | null } | null>();
+      const current = Number(item?.invoicedQuantity ?? 0);
+      if (!item || current < reduction.quantity) throw new FinanceError("CREDIT_LINE_INVALID", { workItemId: reduction.workItemId });
+      const result = await WorkItem.updateOne(
+        { _id: oid(reduction.workItemId), companyId, invoicedQuantity: current },
+        { $set: { invoicedQuantity: roundQty(current - reduction.quantity) } },
+        { session }
+      );
+      if (result.matchedCount !== 1) throw new FinanceError("CREDIT_LINE_INVALID", { workItemId: reduction.workItemId });
+    }
+
+    return { _id: String(created._id), invoiceNumber: number.number, totals: note.totals, amountExclTax: note.amountExclTax, quantityReductions: note.quantityReductions };
+  });
+}
+
+// ── Helpers for the routes ──────────────────────────────────────────────────
+
+/** "YYYY-MM-DD" bounds used by the schedule validation (exported for tests). */
+export function scheduleToday(now: Date = new Date()): { today: string; tomorrow: string } {
+  const today = businessToday(now);
+  return { today, tomorrow: addDays(today, 1) };
+}

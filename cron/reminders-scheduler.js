@@ -15,11 +15,12 @@ const BASE_URL =
 const ENDPOINT = `${BASE_URL.replace(/\/$/, '')}/api/cron/reminders`;
 
 // Jobs this scheduler runs (comma list): reminders (daily invoice reminders 07:00 + 19:00 UTC), calendar (every 15
-// min), construction (every 5 min), delivery-risks (every 2 hours, M06). Default: all. On Vercel Hobby, vercel.json only
-// runs the daily invoice reminders, so an external scheduler sets
-// CRON_SCHEDULER_JOBS=calendar,construction,delivery-risks (docs/deployment/DEPLOYMENT.md).
+// min), construction (every 5 min), delivery-risks (every 2 hours, M06), invoice-schedule (daily 06:00 Luxembourg, M07).
+// Default: all. On Vercel Hobby, vercel.json only runs the daily invoice reminders (which also run the M07 daily passes),
+// so an external scheduler sets CRON_SCHEDULER_JOBS=calendar,construction,delivery-risks,invoice-schedule
+// (docs/deployment/DEPLOYMENT.md).
 const JOBS = new Set(
-  (process.env.CRON_SCHEDULER_JOBS || 'reminders,calendar,construction,delivery-risks')
+  (process.env.CRON_SCHEDULER_JOBS || 'reminders,calendar,construction,delivery-risks,invoice-schedule')
     .split(',')
     .map((job) => job.trim())
     .filter(Boolean)
@@ -204,6 +205,42 @@ if (JOBS.has('delivery-risks')) {
   );
 }
 
+// M07/B5 (M07-D14): invoice-schedule proposals, daily at 06:00 Luxembourg time (planned invoicing steps due today become
+// "proposed" + a notification to the managers; never an invoice). Idempotent: /api/cron/reminders runs the same pass.
+const INVOICE_SCHEDULE_ENDPOINT = `${BASE_URL.replace(/\/$/, '')}/api/cron/invoice-schedule`;
+
+async function triggerInvoiceScheduleCron() {
+  const startedAt = new Date().toISOString();
+  try {
+    const response = await fetch(INVOICE_SCHEDULE_ENDPOINT, {
+      method: 'GET',
+      headers: {
+        Authorization: `Bearer ${CRON_SECRET}`,
+        'x-cron-secret': CRON_SECRET,
+        'user-agent': 'ec2-cron-invoice-schedule/1.0',
+      },
+    });
+    const text = await response.text();
+    if (!response.ok) {
+      console.error('[cron-invoice-schedule] Request failed', { startedAt, status: response.status, payload: text.slice(0, 500) });
+      return;
+    }
+    console.info('[cron-invoice-schedule] Request succeeded', { startedAt, status: response.status });
+  } catch (error) {
+    console.error('[cron-invoice-schedule] Network/Runtime failure', { startedAt, error: error instanceof Error ? error.message : String(error) });
+  }
+}
+
+if (JOBS.has('invoice-schedule')) {
+  cron.schedule(
+    '0 6 * * *',
+    () => {
+      void triggerInvoiceScheduleCron();
+    },
+    { timezone: 'Europe/Luxembourg' }
+  );
+}
+
 console.info('[cron-reminders] Scheduler started', {
   jobs: [...JOBS],
   endpoint: ENDPOINT,
@@ -214,5 +251,7 @@ console.info('[cron-reminders] Scheduler started', {
   constructionSchedule: '*/5 * * * *',
   deliveryRisksEndpoint: DELIVERY_RISKS_ENDPOINT,
   deliveryRisksSchedule: '10 */2 * * *',
+  invoiceScheduleEndpoint: INVOICE_SCHEDULE_ENDPOINT,
+  invoiceScheduleSchedule: '0 6 * * * (Europe/Luxembourg)',
   timezone: 'UTC',
 });

@@ -330,6 +330,28 @@ const InvoiceAdvanceSettingsSchema = new mongoose.Schema(
   { _id: false }
 );
 
+// M07/B5 (additive): what the PDF of a project invoice prints besides its lines, frozen at issue so the document never
+// changes afterwards (contract summary box, "Situation de travaux n° X", the project, a credit note's original number).
+const InvoiceBillingSnapshotSchema = new mongoose.Schema(
+  {
+    projectNumber: { type: String, default: null },
+    projectName: { type: String, default: null },
+    /** Progress invoices: n-th progress invoice of the project. */
+    sequence: { type: Number, default: null },
+    contractOriginal: { type: Number, default: null },
+    amendmentsTotal: { type: Number, default: null },
+    contractTotal: { type: Number, default: null },
+    /** Net HT invoiced on the project after this document (I). */
+    invoicedToDate: { type: Number, default: null },
+    remainingToInvoice: { type: Number, default: null },
+    /** Progress / final: Σ thisAmountExclTax (work billed by this invoice, before the advance deduction). */
+    workBilled: { type: Number, default: null },
+    /** Credit notes: number of the credited invoice. */
+    originalInvoiceNumber: { type: String, default: null },
+  },
+  { _id: false }
+);
+
 const InvoiceSendHistorySchema = new mongoose.Schema(
   {
     sentAt: { type: Date, required: true },
@@ -530,6 +552,8 @@ const InvoiceSchema = new mongoose.Schema(
     recipients: { type: [{ type: String, lowercase: true, trim: true }], default: undefined },
     sendHistory: { type: [InvoiceSendHistorySchema], default: undefined },
     scheduleEntryId: { type: mongoose.Schema.Types.ObjectId, default: null },
+    // M07/B5 (additive): frozen PDF data of a project invoice / credit note (null on standard invoices).
+    billingSnapshot: { type: InvoiceBillingSnapshotSchema, default: null },
     // M02 §4.2: per-company custom field values { [key]: value } (validated by lib/custom-fields/server.ts).
     customFields: {
       type: mongoose.Schema.Types.Mixed,
@@ -687,6 +711,7 @@ if (
     !existingInvoiceModel.schema.path('invoiceNumberPattern') ||
     !existingInvoiceModel.schema.path('legalRecoveryCourtLocation') ||
     !existingInvoiceModel.schema.path('invoiceKind') ||
+    !existingInvoiceModel.schema.path('billingSnapshot') ||
     existingInvoiceModel.__ownerUnreadVersion !== INVOICE_MODEL_VERSION)
 ) {
   delete (mongoose.models as Record<string, VersionedInvoiceModel>).Invoice;
