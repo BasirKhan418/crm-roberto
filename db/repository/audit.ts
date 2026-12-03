@@ -70,7 +70,9 @@ export type AuditEntity =
   | "materialRequirement"
   | "purchaseOrder"
   // M06/B5 (append only)
-  | "projectMedia";
+  | "projectMedia"
+  // M07/B6 (agent C)
+  | "completionReport";
 
 type AuditSource = "ui" | "api" | "system";
 

@@ -1168,3 +1168,69 @@ export async function sendExternalDigestEmail({
     text: messageBody,
   });
 }
+
+// M07/B6 (agent C)
+/**
+ * M07/B6: completion report emails. kind "request": the secure signing link (`${APP_URL}/completion/<token>`, the
+ * raw token exists only here), no attachment. kind "signed": the signed PDF attached (copy for the customer).
+ * EN/FR texts in completion.email.*.
+ */
+export async function sendCompletionEmail({
+  kind,
+  to,
+  clientName,
+  companyName,
+  projectName,
+  completionDate,
+  url = null,
+  expiresAt = null,
+  messageBody = null,
+  pdfBuffer = null,
+  attachmentFilename = 'completion-report.pdf',
+  locale = 'fr',
+}: {
+  kind: 'request' | 'signed';
+  to: string[];
+  clientName: string;
+  companyName: string;
+  projectName: string;
+  completionDate: Date;
+  url?: string | null;
+  expiresAt?: Date | null;
+  messageBody?: string | null;
+  pdfBuffer?: Buffer | null;
+  attachmentFilename?: string;
+  locale?: TranslationLocale;
+}) {
+  const vars = { company: companyName || 'ROBY', project: projectName };
+  const subject = translate(locale, kind === 'request' ? 'completion.email.requestSubject' : 'completion.email.signedSubject', vars);
+  const body = messageBody?.trim() ? messageBody.trim() : translate(locale, kind === 'request' ? 'completion.email.requestBody' : 'completion.email.signedBody', vars);
+  const day = new Intl.DateTimeFormat(locale === 'fr' ? 'fr-FR' : 'en-GB', { timeZone: 'UTC', day: '2-digit', month: '2-digit', year: 'numeric' }).format(completionDate);
+  const details = [{ label: translate(locale, 'completion.email.dateLabel'), value: day }];
+  if (kind === 'request' && expiresAt) details.push({ label: translate(locale, 'completion.email.expiresLabel'), value: formatDateTime(expiresAt, locale) });
+  const html = buildDocumentEmailTemplate({
+    subject,
+    companyName,
+    clientName,
+    documentLabel: translate(locale, 'completion.email.documentLabel'),
+    documentNumber: projectName,
+    details,
+    messageBody: body,
+    ...(kind === 'request' && url
+      ? { ctaLabel: translate(locale, 'completion.email.ctaLabel'), ctaUrl: url, ctaNote: translate(locale, 'completion.email.ctaNote') }
+      : {}),
+    showPdfAttached: kind === 'signed',
+    locale,
+  });
+  const text = [body, '', ...details.map((detail) => `${detail.label}: ${detail.value}`), ...(kind === 'request' && url ? ['', url] : [])].join('\n');
+  return sendDocumentEmail({
+    to: to.join(', '),
+    subject,
+    html,
+    text,
+    companyName,
+    attachmentFilename,
+    pdfBuffer: kind === 'signed' && pdfBuffer ? pdfBuffer : undefined,
+  });
+}
+// end M07/B6
