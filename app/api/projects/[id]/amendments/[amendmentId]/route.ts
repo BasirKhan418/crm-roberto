@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 
-import { deleteAmendment, getAmendment, updateAmendment } from "@/db/repository/amendment";
+import { amendmentContractPreview, deleteAmendment, getAmendment, updateAmendment } from "@/db/repository/amendment";
 import { authorizeCompanyRoute } from "@/lib/company-route-access";
 import { amendmentActorOf, constructionFailure, constructionProjectGate, financialsOf } from "@/lib/construction/progress-amendment-http";
 import { createI18nKey } from "@/lib/i18n/messages";
@@ -11,16 +11,26 @@ import { updateAmendmentSchema } from "@/validators/amendment.schema";
 
 type RouteParams = { params: Promise<{ id: string; amendmentId: string }> };
 
-/** GET /api/projects/[id]/amendments/[amendmentId] (amendments:view, project access). Money only with projectFinancials:view. */
-export async function GET(_request: NextRequest, { params }: RouteParams) {
+const wantsContractPreview = (request: NextRequest) => request.nextUrl.searchParams.get("include") === "contractPreview";
+
+/**
+ * GET /api/projects/[id]/amendments/[amendmentId] (amendments:view, project access). Money only with projectFinancials:view.
+ * M07/F2: `?include=contractPreview` adds `contractPreview` ({ before, after } contract totals in cents, or null) for
+ * projectFinancials:view holders on a reported / draft amendment (opt-in, so the default shape is unchanged).
+ */
+export async function GET(request: NextRequest, { params }: RouteParams) {
   try {
     const auth = await authorizeCompanyRoute({ moduleKey: "amendments", action: "view", feature: "construction" });
     if (!auth.success) return auth.response;
     const { id, amendmentId } = await params;
     const gate = await constructionProjectGate(auth, id);
     if (!gate.ok) return gate.response;
-    const item = await getAmendment({ companyId: auth.companyObjectId, projectId: gate.project._id, amendmentId, canViewFinancials: await financialsOf(auth) });
+    const canViewFinancials = await financialsOf(auth);
+    const item = await getAmendment({ companyId: auth.companyObjectId, projectId: gate.project._id, amendmentId, canViewFinancials });
     if (!item) return failureResponse({ status: 404, message: createI18nKey("amendments.notFound") });
+    if (wantsContractPreview(request) && canViewFinancials) {
+      return NextResponse.json({ success: true, item, contractPreview: await amendmentContractPreview({ companyId: auth.companyObjectId, projectId: gate.project._id, amendmentId }) });
+    }
     return NextResponse.json({ success: true, item });
   } catch (error) {
     return internalError("GET /api/projects/[id]/amendments/[amendmentId]", error);
@@ -31,6 +41,7 @@ export async function GET(_request: NextRequest, { params }: RouteParams) {
  * PATCH /api/projects/[id]/amendments/[amendmentId] { title?, description?, lines?, validUntil?, reportMediaIds? }
  * (amendments:edit): reported | draft only (409 otherwise). Lines re-priced server-side (400 / 409 on `lines.<i>`,
  * e.g. removal exceeding the uninvoiced quantity); status, number, totals, signing and companyId are ignored.
+ * M07/F2: `?include=contractPreview` as on GET (the detail page's debounced save shows the server's contract impact).
  */
 export async function PATCH(request: NextRequest, { params }: RouteParams) {
   try {
@@ -43,6 +54,9 @@ export async function PATCH(request: NextRequest, { params }: RouteParams) {
     if (!parsed.success) return NextResponse.json(buildValidationError(parsed.error), { status: 400 });
     const result = await updateAmendment({ companyId: auth.companyObjectId, projectId: gate.project._id, amendmentId, actor: await amendmentActorOf(auth), input: parsed.data, ipAddress: getClientIp(request) });
     if (!result.success) return constructionFailure(result);
+    if (wantsContractPreview(request) && (await financialsOf(auth))) {
+      return NextResponse.json({ success: true, item: result.data, contractPreview: await amendmentContractPreview({ companyId: auth.companyObjectId, projectId: gate.project._id, amendmentId }) });
+    }
     return NextResponse.json({ success: true, item: result.data });
   } catch (error) {
     return internalError("PATCH /api/projects/[id]/amendments/[amendmentId]", error);
