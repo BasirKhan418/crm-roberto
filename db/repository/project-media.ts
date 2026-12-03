@@ -319,7 +319,7 @@ export async function createProjectMedia(params: {
     const token = verifyMediaDraftToken(input.mediaDraftToken, { companyId: String(companyId), projectId: String(projectId), storageKey: key }, now);
     if (!token) return fail(400, "projectMedia.validation.invalidDraftToken", "mediaDraftToken");
     if (token.kind !== input.kind) return fail(400, "projectMedia.validation.invalidKind", "kind");
-    if (await ProjectMedia.exists({ companyId, "original.storageKey": key })) return fail(409, "projectMedia.storageKeyInUse", "storageKey");
+    if (await ProjectMedia.exists(mediaKeyInUseFilter(companyId, key))) return fail(409, "projectMedia.storageKeyInUse", "storageKey");
 
     const ceiling = planMediaUpload({ kind: token.kind, mimeType: token.mimeType, sizeBytes: 1, settings, videoMessages: params.featureFlags.videoMessages === true });
     if (!ceiling.ok) return fail(400, ceiling.message, ceiling.field);
@@ -398,6 +398,15 @@ export async function createProjectMedia(params: {
 
 const LIST_PROJECTION =
   "_id companyId projectId workItemId kind phase category title comment original thumbnail display processingStatus processingError capturedAt location uploadedBy sharedExternally linkedAmendmentId createdAt updatedAt";
+
+/**
+ * "Is this original already attached?" (M05-D40 rule). The $type clause lets MongoDB use the unique partial index
+ * project_media_original_key (a plain equality does not imply its partialFilterExpression and scanned every media
+ * item of the company through companyId_1: found by M06/T2).
+ */
+export function mediaKeyInUseFilter(companyId: ObjectIdT, storageKey: string): Record<string, unknown> {
+  return { companyId, "original.storageKey": { $eq: storageKey, $type: "string" } };
+}
 
 /** Filter of the media list (exported for the index-usage tests). from / to are Luxembourg calendar days, inclusive. */
 export function mediaListFilter(companyId: ObjectIdT, projectId: ObjectIdT, query: Partial<ProjectMediaListQuery>): Record<string, unknown> {
