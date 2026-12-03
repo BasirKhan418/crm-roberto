@@ -25,6 +25,16 @@ export function isPwaPublicPath(pathname: string): boolean {
   return PWA_PUBLIC_PATHS.some((route) => matchesRoutePrefix(pathname, route));
 }
 
+/**
+ * Public token pages: no session, no CRM shell, never redirected by the proxy. /sign (quotes), and M07: /amendment
+ * (customer accepts / refuses an amendment, agent A) and /completion (remote completion report signature, agent C).
+ */
+export const PUBLIC_TOKEN_PAGE_PREFIXES = ["/sign", "/amendment", "/completion"] as const;
+
+export function isPublicTokenPagePath(pathname: string): boolean {
+  return PUBLIC_TOKEN_PAGE_PREFIXES.some((route) => matchesRoutePrefix(pathname, route));
+}
+
 /** M03/B7: Business Center page prefix → the module whose `view` opens it (/profitability needs projectFinancials). */
 const BUSINESS_CENTER_PATHS = [
   ["/projects", "projects"],
