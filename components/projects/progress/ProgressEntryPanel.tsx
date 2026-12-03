@@ -124,7 +124,7 @@ function EntryForm({ projectId, item, allowOverrun, onSaved, onReportExtraWork }
                 type="button"
                 aria-pressed={mode === value}
                 onClick={() => switchMode(value)}
-                className={cn('min-h-11 rounded-md text-sm font-medium focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none', mode === value ? 'bg-background text-foreground shadow-sm' : 'text-muted-foreground hover:text-foreground')}
+                className={cn('min-h-11 rounded-md text-sm font-medium focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none', mode === value ? 'bg-primary text-primary-foreground shadow-sm' : 'bg-background text-foreground hover:bg-accent')}
                 data-testid={`progress-mode-${value}`}
               >
                 {value === 'percent' ? t('modePercent') : t('modeQuantity')}

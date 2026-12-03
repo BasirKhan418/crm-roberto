@@ -236,7 +236,7 @@ function ProgressRow({ item, locale, canRecord, onOpen, onHistory }: { item: Pro
   );
 
   return (
-    <li className={cn('rounded-lg border', removed && 'bg-muted/40')} data-status={item.status}>
+    <li className={cn('rounded-lg border', removed && 'border-dashed')} data-status={item.status}>
       {canRecord && !removed ? (
         <button type="button" className="block w-full rounded-t-lg p-3 text-left hover:bg-muted/50 focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none" onClick={onOpen} data-testid={`progress-item-${item._id}`}>
           {main}

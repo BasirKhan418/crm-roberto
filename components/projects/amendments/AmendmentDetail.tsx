@@ -241,7 +241,7 @@ export function AmendmentDetail({ projectId, amendmentId, rights }: { projectId:
           </h2>
           {before && after && before.exclTax !== null && after.exclTax !== null ? (
             <dl className="grid gap-2 text-sm sm:grid-cols-2">
-              <div className="rounded-md bg-muted p-2" data-testid="amendment-contract-before">
+              <div className="rounded-md border p-2" data-testid="amendment-contract-before">
                 <dt className="text-muted-foreground">{t('contractBefore')}</dt>
                 <dd className="font-medium">
                   <SignedCents cents={before.exclTax} locale={locale} /> {t('exclTax')}
@@ -252,7 +252,7 @@ export function AmendmentDetail({ projectId, amendmentId, rights }: { projectId:
                   </dd>
                 ) : null}
               </div>
-              <div className="rounded-md bg-muted p-2" data-testid="amendment-contract-after">
+              <div className="rounded-md border p-2" data-testid="amendment-contract-after">
                 <dt className="text-muted-foreground">{t('contractAfter')}</dt>
                 <dd className="font-semibold">
                   <SignedCents cents={after.exclTax} locale={locale} /> {t('exclTax')}
