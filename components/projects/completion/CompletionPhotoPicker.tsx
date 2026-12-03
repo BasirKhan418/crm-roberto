@@ -90,7 +90,7 @@ export function CompletionPhotoPicker({
 
   if (groups.error && groups.groups.every((group) => !group.photos)) {
     return (
-      <div className="space-y-2">
+      <div className="space-y-2" data-testid={`${idPrefix}-picker`} data-state="error">
         <ErrorMessage message={t('photos.loadFailed')} />
         <Button type="button" variant="outline" size="sm" className="min-h-11" onClick={groups.retry}>
           {t('retry')}
@@ -100,17 +100,23 @@ export function CompletionPhotoPicker({
   }
   if (groups.isLoading) {
     return (
-      <div className="grid grid-cols-4 gap-1.5 sm:grid-cols-6" role="status" aria-label={t('photos.loading')}>
+      <div className="grid grid-cols-4 gap-1.5 sm:grid-cols-6" role="status" aria-label={t('photos.loading')} data-testid={`${idPrefix}-picker`} data-state="loading">
         {Array.from({ length: 6 }, (_, index) => (
           <Skeleton key={index} className="aspect-square w-full rounded-md" />
         ))}
       </div>
     );
   }
-  if (groups.groups.every((group) => (group.photos ?? []).length === 0)) return <EmptyState message={t('photos.none')} />;
+  if (groups.groups.every((group) => (group.photos ?? []).length === 0)) {
+    return (
+      <div data-testid={`${idPrefix}-picker`} data-state="empty">
+        <EmptyState message={t('photos.none')} />
+      </div>
+    );
+  }
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-4" data-testid={`${idPrefix}-picker`} data-state="ready">
       <p className="text-sm" aria-live="polite" data-testid={`${idPrefix}-count`}>
         {readOnly ? t('photos.count', { count: selected.length }) : t('photos.selectedCount', { count: selected.length, max })}
       </p>

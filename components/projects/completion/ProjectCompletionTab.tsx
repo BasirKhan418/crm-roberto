@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 
 import { FileDownIcon, FilePlus2Icon, Loader2Icon, PenLineIcon, SendIcon } from 'lucide-react';
 import { toast } from 'sonner';
@@ -54,6 +54,20 @@ export function ProjectCompletionTab({ projectId }: { projectId: string }) {
   const [dirty, setDirty] = useState(false);
   const [busy, setBusy] = useState<'create' | 'version' | null>(null);
   const [dialog, setDialog] = useState<'onsite' | 'send' | null>(null);
+  // The dialogs unmount on close: the button that opened one gets the focus back explicitly.
+  const openerRef = useRef<HTMLButtonElement | null>(null);
+  const openDialog = (kind: 'onsite' | 'send', opener: HTMLButtonElement) => {
+    openerRef.current = opener;
+    setDialog(kind);
+  };
+  const closeDialog = () => {
+    setDialog(null);
+    const opener = openerRef.current;
+    openerRef.current = null;
+    window.setTimeout(() => {
+      if (opener?.isConnected && !opener.disabled) opener.focus();
+    }, 0);
+  };
 
   const list = reports ?? [];
   const latest = list[0] ?? null;
@@ -147,13 +161,13 @@ export function ProjectCompletionTab({ projectId }: { projectId: string }) {
                   }}
                   className={cn(
                     'flex min-h-11 w-full flex-col items-start gap-1 rounded-md border px-3 py-2 text-left text-sm focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none',
-                    active ? 'border-primary bg-primary/5' : 'hover:bg-muted'
+                    active ? 'border-2 border-primary' : 'hover:bg-muted'
                   )}
                   data-testid={`completion-version-${report.version}`}
                 >
                   <span className="font-medium">{t('versions.label', { version: report.version })}</span>
                   <CompletionStatusBadge status={report.status} locale={locale} />
-                  <span className="text-xs text-muted-foreground">{formatCompletionDay(locale, report.completionDate)}</span>
+                  <span className="text-xs">{formatCompletionDay(locale, report.completionDate)}</span>
                 </button>
               </li>
             );
@@ -180,13 +194,13 @@ export function ProjectCompletionTab({ projectId }: { projectId: string }) {
               </Button>
             ) : null}
             {canSignThis ? (
-              <Button type="button" className="min-h-12 md:min-h-9" disabled={blockedByChanges} onClick={() => setDialog('onsite')} data-testid="completion-sign-onsite">
+              <Button type="button" className="min-h-12 md:min-h-9" disabled={blockedByChanges} onClick={(event) => openDialog('onsite', event.currentTarget)} data-testid="completion-sign-onsite">
                 <PenLineIcon className="size-4" aria-hidden />
                 {t('actions.signOnsite')}
               </Button>
             ) : null}
             {canSendThis ? (
-              <Button type="button" variant="outline" className="min-h-11 md:min-h-9" disabled={blockedByChanges} onClick={() => setDialog('send')} data-testid="completion-send-remote">
+              <Button type="button" variant="outline" className="min-h-11 md:min-h-9" disabled={blockedByChanges} onClick={(event) => openDialog('send', event.currentTarget)} data-testid="completion-send-remote">
                 <SendIcon className="size-4" aria-hidden />
                 {status === 'sent' ? t('actions.resend') : t('actions.sendRemote')}
               </Button>
@@ -213,10 +227,10 @@ export function ProjectCompletionTab({ projectId }: { projectId: string }) {
       </section>
 
       {dialog === 'onsite' ? (
-        <CompletionSignOnsite open onOpenChange={(open) => setDialog(open ? 'onsite' : null)} projectId={projectId} report={selected} locale={locale} onSigned={() => mutate()} />
+        <CompletionSignOnsite open onOpenChange={(open) => (open ? setDialog('onsite') : closeDialog())} projectId={projectId} report={selected} locale={locale} onSigned={() => mutate()} />
       ) : null}
       {dialog === 'send' ? (
-        <CompletionSendRemoteDialog open onOpenChange={(open) => setDialog(open ? 'send' : null)} projectId={projectId} report={selected} locale={locale} onSent={() => mutate()} />
+        <CompletionSendRemoteDialog open onOpenChange={(open) => (open ? setDialog('send') : closeDialog())} projectId={projectId} report={selected} locale={locale} onSent={() => mutate()} />
       ) : null}
     </div>
   );

@@ -148,7 +148,7 @@ export function CompletionSignOnsite({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent
         showCloseButton={false}
-        className="top-0 left-0 flex h-[100dvh] max-h-none w-screen max-w-none translate-x-0 translate-y-0 flex-col gap-0 rounded-none border-0 p-0 pr-0 pb-0 sm:max-h-none sm:w-screen sm:max-w-none"
+        className="top-0 left-0 flex h-[100dvh] bg-background max-h-none w-screen max-w-none translate-x-0 translate-y-0 flex-col gap-0 rounded-none border-0 p-0 pr-0 pb-0 sm:max-h-none sm:w-screen sm:max-w-none"
         onEscapeKeyDown={(event) => {
           if (guard && dirty) event.preventDefault();
         }}
