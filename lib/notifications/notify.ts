@@ -21,6 +21,9 @@ export type ConstructionNotificationType = Extract<
   "assignment_created" | "assignment_reminder" | "absence_requested" | "absence_reviewed" | "absence_conflict" | "checklist_reminder" | "checklist_completed"
   // M06
   | "materials_available" | "delivery_risk" | "po_pending_approval" | "po_received" | "project_message" | "media_added"
+  // M07
+  | "progress_recorded" | "amendment_reported" | "amendment_accepted" | "amendment_refused" | "invoice_proposal_ready"
+  | "completion_signed" | "completion_refused"
 >;
 
 export type NotifyRecipient = { _id: ObjectIdT; name?: string | null; email?: string | null; locale?: string | null; notificationPrefs?: { push?: boolean; email?: boolean; sms?: boolean } | null };
@@ -31,7 +34,9 @@ export type NotifyInput = {
   /** Never notified (usually the actor). */
   excludeUserId?: string | null;
   type: ConstructionNotificationType;
-  entityType: "assignment" | "absence" | "checklist" | "material" | "purchaseOrder" | "media" | "thread";
+  entityType: "assignment" | "absence" | "checklist" | "material" | "purchaseOrder" | "media" | "thread"
+    // M07 (metadata.projectId required: the bell opens the project tab)
+    | "progress" | "amendment" | "invoiceSchedule" | "completionReport";
   entityId: ObjectIdT | string;
   entityName: string;
   metadata?: Record<string, unknown>;

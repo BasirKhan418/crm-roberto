@@ -143,6 +143,17 @@ function buildActivityPath(item: ActivityItem): string | null {
     return `/projects/${projectId}?tab=${tab}`;
   }
 
+  // M07: progress, amendments (detail page), billing proposals and completion reports open the project.
+  if (item.entityType === 'progress' || item.entityType === 'amendment' || item.entityType === 'invoiceSchedule' || item.entityType === 'completionReport') {
+    const projectId = item.metadata?.projectId;
+    if (typeof projectId !== 'string' || !projectId) return null;
+    if (item.entityType === 'amendment' && item.entityId) {
+      return `/projects/${projectId}/amendments/${encodeURIComponent(item.entityId)}`;
+    }
+    const tab = item.entityType === 'progress' ? 'progress' : item.entityType === 'invoiceSchedule' ? 'billing' : item.entityType === 'amendment' ? 'amendments' : 'completion';
+    return `/projects/${projectId}?tab=${tab}`;
+  }
+
   const basePathByEntity: Record<string, string> = {
     quote: 'quotes',
     invoice: 'invoices',

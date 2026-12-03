@@ -33,6 +33,14 @@ export const NOTIFICATION_TYPES = [
   'po_received',
   'project_message',
   'media_added',
+  // M07 progress, amendments, billing schedule, completion (append only)
+  'progress_recorded',
+  'amendment_reported',
+  'amendment_accepted',
+  'amendment_refused',
+  'invoice_proposal_ready',
+  'completion_signed',
+  'completion_refused',
 ] as const;
 
 const NotificationSchema = new mongoose.Schema(

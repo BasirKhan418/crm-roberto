@@ -86,13 +86,21 @@ const ActivityLogSchema = new mongoose.Schema(
         "po_received",
         "project_message",
         "media_added",
+        // M07 (append only)
+        "progress_recorded",
+        "amendment_reported",
+        "amendment_accepted",
+        "amendment_refused",
+        "invoice_proposal_ready",
+        "completion_signed",
+        "completion_refused",
       ],
     },
 
     entityType: {
       type: String,
       // M03 appends project, task, calendar.
-      enum: ["client", "supplier", "note", "product", "quote", "invoice", "reminder", "recurrence", "ticket", "project", "task", "calendar", "assignment", "absence", "checklist", "material", "purchaseOrder", "media", "thread"],
+      enum: ["client", "supplier", "note", "product", "quote", "invoice", "reminder", "recurrence", "ticket", "project", "task", "calendar", "assignment", "absence", "checklist", "material", "purchaseOrder", "media", "thread", "progress", "amendment", "invoiceSchedule", "completionReport"],
       required: true,
     },
 

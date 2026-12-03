@@ -269,6 +269,9 @@ export async function createProjectFromQuote(params: {
             companyId,
             projectId: project._id,
             sourceQuoteId: quote._id,
+            // M07 §4.1: the accepted quote's quantity, never changed by amendments.
+            originalContractQuantity: draft.contractQuantity,
+            source: "quote",
             updatedBy: oid(params.userId),
           })),
           { session }

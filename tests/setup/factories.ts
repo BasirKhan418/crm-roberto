@@ -52,6 +52,10 @@ import TimeEntry from "@/db/models/TimeEntry";
 import User from "@/db/models/User";
 import WorkflowDefinition from "@/db/models/WorkflowDefinition";
 import WorkItem from "@/db/models/WorkItem";
+import Amendment from "@/db/models/Amendment";
+import CompletionReport from "@/db/models/CompletionReport";
+import InvoiceSchedule from "@/db/models/InvoiceSchedule";
+import ProgressEntry from "@/db/models/ProgressEntry";
 import { buildWorkItemsFromQuoteLines, type QuoteLineForWorkItem } from "@/lib/work-items/from-quote";
 import { computeQuoteLine, computeQuoteTotalsFromComputedLines, type QuoteLineComputationInput } from "@/lib/quote-calculations";
 
@@ -168,6 +172,18 @@ export async function setCompanyOwner(companyId: ObjectIdLike, ownerUserId: Obje
   await Company.updateOne({ _id: toObjectId(companyId) }, { $set: { ownerUserId: toObjectId(ownerUserId) } });
 }
 
+/**
+ * M07-D13: default email of a factory user. faker.internet.email() alone is random and occasionally repeats inside
+ * one test world, which hit the unique users.email index (E11000, intermittent "keely53@example.test" in
+ * tests/integration/purchase-orders/t2-sidebar-badges.test.ts). A per-process sequence makes it unique.
+ */
+let testEmailSequence = 0;
+function uniqueTestEmail(provider: string): string {
+  testEmailSequence += 1;
+  const [local] = faker.internet.email({ provider }).split("@");
+  return `${local}.u${testEmailSequence}@${provider}`;
+}
+
 export async function makeUser(params: {
   companyId: ObjectIdLike | null;
   role: SeedRole | "super_admin";
@@ -185,7 +201,7 @@ export async function makeUser(params: {
   return persist(User, {
     _id: params._id ? toObjectId(params._id) : new mongoose.Types.ObjectId(),
     name,
-    email: (params.email ?? faker.internet.email({ provider: "example.test" })).toLowerCase(),
+    email: (params.email ?? uniqueTestEmail("example.test")).toLowerCase(),
     password: await hashPassword(params.password ?? TEST_PASSWORD),
     locale: params.locale ?? "en",
     isOnboardingComplete: true,
@@ -1535,3 +1551,277 @@ export async function makeCompanyUsage(params: { companyId: ObjectIdLike; period
   });
 }
 
+
+// ── M07 ──────────────────────────────────────────────────────────────────────
+// Money in integer cents (M07-D1). These factories write records as the M07 repositories would leave them; the
+// finance maths themselves are only ever computed by lib/construction/project-finance.ts.
+
+/** M07: one work item (source "quote" by default; originalContractQuantity = contractQuantity unless given). */
+export async function makeWorkItem(params: {
+  companyId: ObjectIdLike;
+  projectId: ObjectIdLike;
+  order: number;
+  description: string;
+  number?: string | null;
+  kind?: "item" | "section" | "note";
+  unit?: string | null;
+  contractQuantity?: number;
+  originalContractQuantity?: number | null;
+  unitPriceExcludingTax?: number;
+  vatRate?: number;
+  source?: "quote" | "amendment";
+  sourceAmendmentId?: ObjectIdLike | null;
+  sourceQuoteId?: ObjectIdLike | null;
+  completedQuantity?: number;
+  completedPercent?: number;
+  invoicedQuantity?: number;
+  status?: "not_started" | "in_progress" | "done" | "removed";
+  parentId?: ObjectIdLike | null;
+  level?: number;
+  _id?: ObjectIdLike;
+}) {
+  const kind = params.kind ?? "item";
+  const quantity = kind === "item" ? params.contractQuantity ?? 1 : 0;
+  const price = kind === "item" ? params.unitPriceExcludingTax ?? 0 : 0;
+  const source = params.source ?? "quote";
+  return persist(WorkItem, {
+    _id: params._id ? toObjectId(params._id) : new mongoose.Types.ObjectId(),
+    companyId: toObjectId(params.companyId),
+    projectId: toObjectId(params.projectId),
+    sourceQuoteId: params.sourceQuoteId ? toObjectId(params.sourceQuoteId) : null,
+    sourceQuoteLineId: null,
+    sourceAmendmentId: params.sourceAmendmentId ? toObjectId(params.sourceAmendmentId) : null,
+    kind,
+    number: params.number ?? null,
+    level: params.level ?? 0,
+    parentId: params.parentId ? toObjectId(params.parentId) : null,
+    order: params.order,
+    description: params.description,
+    unit: params.unit ?? null,
+    contractQuantity: quantity,
+    originalContractQuantity: params.originalContractQuantity !== undefined ? params.originalContractQuantity : source === "amendment" ? 0 : quantity,
+    source,
+    unitPriceExcludingTax: price,
+    vatRate: kind === "item" ? params.vatRate ?? 17 : 0,
+    contractAmountExcludingTax: Math.round(quantity * price),
+    completedQuantity: params.completedQuantity ?? 0,
+    completedPercent: params.completedPercent ?? 0,
+    invoicedQuantity: params.invoicedQuantity ?? 0,
+    lastProgressAt: params.completedQuantity ? new Date() : null,
+    status: params.status ?? "not_started",
+  });
+}
+
+export async function makeProgressEntry(params: {
+  companyId: ObjectIdLike;
+  projectId: ObjectIdLike;
+  workItemId: ObjectIdLike;
+  recordedBy: ObjectIdLike;
+  mode?: "percent" | "quantity";
+  inputValue: number;
+  cumulativeQuantity: number;
+  cumulativePercent: number;
+  previousCumulativeQuantity?: number;
+  recordedAt?: Date;
+  note?: string | null;
+  isCorrection?: boolean;
+  _id?: ObjectIdLike;
+}) {
+  return persist(ProgressEntry, {
+    _id: params._id ? toObjectId(params._id) : new mongoose.Types.ObjectId(),
+    companyId: toObjectId(params.companyId),
+    projectId: toObjectId(params.projectId),
+    workItemId: toObjectId(params.workItemId),
+    mode: params.mode ?? "quantity",
+    inputValue: params.inputValue,
+    cumulativeQuantity: params.cumulativeQuantity,
+    cumulativePercent: params.cumulativePercent,
+    previousCumulativeQuantity: params.previousCumulativeQuantity ?? 0,
+    recordedAt: params.recordedAt ?? new Date(),
+    recordedBy: toObjectId(params.recordedBy),
+    note: params.note ?? null,
+    mediaIds: [],
+    isCorrection: params.isCorrection ?? false,
+    overrun: false,
+  });
+}
+
+/** M07: an amendment. Pass a raw `token` to store its SHA-256 hash (public signing link tests). */
+export async function makeAmendment(params: {
+  companyId: ObjectIdLike;
+  projectId: ObjectIdLike;
+  createdBy: ObjectIdLike;
+  title: string;
+  status?: "reported" | "draft" | "sent" | "accepted" | "refused" | "cancelled" | "expired";
+  origin?: "field_report" | "customer_request" | "manager";
+  number?: string | null;
+  description?: string | null;
+  reportedBy?: ObjectIdLike | null;
+  lines?: Array<{
+    action: "add" | "remove" | "modify_quantity";
+    workItemId?: ObjectIdLike | null;
+    description: string;
+    unit?: string | null;
+    quantityDelta: number;
+    unitPriceExclTax: number;
+    vatRate: number;
+    totalExclTax: number;
+    vatAmount: number;
+    totalInclTax: number;
+  }>;
+  totals?: { netExclTax: number; vat: number; netInclTax: number };
+  token?: string;
+  tokenExpiresAt?: Date;
+  validUntil?: Date | null;
+  sentTo?: string[];
+  _id?: ObjectIdLike;
+}) {
+  const lines = (params.lines ?? []).map((line) => ({ ...line, workItemId: line.workItemId ? toObjectId(line.workItemId) : null }));
+  return persist(Amendment, {
+    _id: params._id ? toObjectId(params._id) : new mongoose.Types.ObjectId(),
+    companyId: toObjectId(params.companyId),
+    parentType: "project",
+    projectId: toObjectId(params.projectId),
+    number: params.number ?? null,
+    title: params.title,
+    description: params.description ?? null,
+    origin: params.origin ?? "manager",
+    reportedBy: params.reportedBy ? toObjectId(params.reportedBy) : null,
+    reportMediaIds: [],
+    suggestedLines: [],
+    status: params.status ?? "draft",
+    lines,
+    totals: params.totals ?? { netExclTax: 0, vat: 0, netInclTax: 0 },
+    validUntil: params.validUntil ?? null,
+    sentAt: params.status && ["sent", "accepted", "refused", "expired"].includes(params.status) ? new Date() : null,
+    sentTo: params.sentTo ?? [],
+    signing: {
+      tokenHash: params.token ? createHash("sha256").update(params.token).digest("hex") : null,
+      tokenExpiresAt: params.token ? params.tokenExpiresAt ?? new Date(Date.now() + 30 * 24 * 60 * 60 * 1000) : null,
+      usedAt: null,
+      decision: null,
+    },
+    createdBy: toObjectId(params.createdBy),
+  });
+}
+
+export async function makeInvoiceSchedule(params: {
+  companyId: ObjectIdLike;
+  projectId: ObjectIdLike;
+  advanceRecoveryMode?: "prorata" | "final";
+  entries: Array<{ type: "advance" | "progress" | "final" | "fixed"; mode: "percent" | "fixed" | "from_progress"; value?: number | null; label?: string | null; plannedDate: Date; status?: "planned" | "proposed" | "issued" | "skipped"; autoPropose?: boolean; _id?: ObjectIdLike }>;
+  _id?: ObjectIdLike;
+}) {
+  return persist(InvoiceSchedule, {
+    _id: params._id ? toObjectId(params._id) : new mongoose.Types.ObjectId(),
+    companyId: toObjectId(params.companyId),
+    projectId: toObjectId(params.projectId),
+    advanceRecoveryMode: params.advanceRecoveryMode ?? "prorata",
+    entries: params.entries.map((entry) => ({
+      _id: entry._id ? toObjectId(entry._id) : new mongoose.Types.ObjectId(),
+      type: entry.type,
+      mode: entry.mode,
+      value: entry.value ?? null,
+      label: entry.label ?? null,
+      plannedDate: entry.plannedDate,
+      status: entry.status ?? "planned",
+      proposedAt: null,
+      invoiceId: null,
+      autoPropose: entry.autoPropose ?? true,
+    })),
+  });
+}
+
+/** M07: a project invoice of any kind (advance / progress / final / credit_note); amounts in cents, no maths here. */
+export async function makeProjectInvoice(params: {
+  userId: ObjectIdLike;
+  companyId: ObjectIdLike;
+  projectId: ObjectIdLike;
+  client: ClientLike;
+  invoiceKind: "standard" | "advance" | "progress" | "final" | "credit_note";
+  invoiceNumber: string;
+  sequence?: number | null;
+  year?: number;
+  date?: Date;
+  totalExcludingTax: number;
+  totalVat: number;
+  vatRate?: number;
+  progressLines?: Array<Record<string, unknown>>;
+  advanceRecovery?: { amountExclTax: number; vatByRate: Array<{ vatRate: number; amountExclTax: number; vatAmount: number }> } | null;
+  creditNoteOfInvoiceId?: ObjectIdLike | null;
+  creditNoteReason?: string | null;
+  status?: "unpaid" | "partial_paid" | "paid" | "overdue";
+  _id?: ObjectIdLike;
+}) {
+  const year = params.year ?? 2026;
+  const isCredit = params.invoiceKind === "credit_note";
+  const date = params.date ?? new Date(`${year}-11-20T09:00:00.000Z`);
+  const ttc = params.totalExcludingTax + params.totalVat;
+  return persist(Invoice, {
+    _id: params._id ? toObjectId(params._id) : new mongoose.Types.ObjectId(),
+    invoiceNumber: params.invoiceNumber,
+    invoiceNumberYear: isCredit ? null : year,
+    invoiceNumberSequence: isCredit ? null : params.sequence ?? null,
+    invoiceNumberPattern: isCredit ? "AV-{YYYY}-{SEQ:3}" : "FAC-{YYYY}-{SEQ:3}",
+    date,
+    dueDate: new Date(date.getTime() + 30 * 24 * 60 * 60 * 1000),
+    status: isCredit ? "paid" : params.status ?? "unpaid",
+    clientId: params.client._id,
+    clientSnapshot: clientSnapshot(params.client),
+    lineItems: [
+      {
+        lineType: "custom",
+        name: params.invoiceKind,
+        quantity: 1,
+        unitPriceExcludingTax: params.totalExcludingTax,
+        baseUnitPriceExcludingTax: params.totalExcludingTax,
+        discountPercentage: 0,
+        vatRate: params.vatRate ?? 17,
+        totalExcludingTax: params.totalExcludingTax,
+        vatAmount: params.totalVat,
+        totalIncludingTax: ttc,
+      },
+    ],
+    totalExcludingTax: params.totalExcludingTax,
+    totalVat: params.totalVat,
+    totalIncludingTax: ttc,
+    userId: toObjectId(params.userId),
+    companyId: toObjectId(params.companyId),
+    projectId: toObjectId(params.projectId),
+    invoiceKind: params.invoiceKind,
+    progressLines: params.progressLines,
+    advanceRecovery: params.advanceRecovery ?? null,
+    creditNoteOfInvoiceId: params.creditNoteOfInvoiceId ? toObjectId(params.creditNoteOfInvoiceId) : null,
+    creditNoteReason: params.creditNoteReason ?? null,
+    ownerHasUnread: false,
+  });
+}
+
+export async function makeCompletionReport(params: {
+  companyId: ObjectIdLike;
+  projectId: ObjectIdLike;
+  clientId: ObjectIdLike;
+  createdBy: ObjectIdLike;
+  status?: "draft" | "sent" | "signed" | "refused" | "superseded";
+  version?: number;
+  completionDate?: Date;
+  token?: string;
+  tokenExpiresAt?: Date;
+  _id?: ObjectIdLike;
+}) {
+  return persist(CompletionReport, {
+    _id: params._id ? toObjectId(params._id) : new mongoose.Types.ObjectId(),
+    companyId: toObjectId(params.companyId),
+    projectId: toObjectId(params.projectId),
+    clientId: toObjectId(params.clientId),
+    version: params.version ?? 1,
+    status: params.status ?? "draft",
+    completionDate: params.completionDate ?? new Date("2026-11-30T00:00:00.000Z"),
+    signature: {
+      method: null,
+      tokenHash: params.token ? createHash("sha256").update(params.token).digest("hex") : null,
+      tokenExpiresAt: params.token ? params.tokenExpiresAt ?? new Date(Date.now() + 14 * 24 * 60 * 60 * 1000) : null,
+    },
+    createdBy: toObjectId(params.createdBy),
+  });
+}

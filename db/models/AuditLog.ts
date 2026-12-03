@@ -5,7 +5,7 @@ const AuditLogSchema = new mongoose.Schema(
     entityType: {
       type: String,
       // M02 appends: client, quote, catalogue, customField, workflow, companySettings (add only).
-      enum: ["expense", "invoice", "supplier", "user", "ticket", "report", "client", "quote", "catalogue", "customField", "workflow", "companySettings", "project", "task", "calendarEvent", "document", "decision", "shareLink", "timeEntry", "tender", "workItem", "assignment", "absence", "checklist", "checklistTemplate", "reminderRule", "material", "materialRequirement", "purchaseOrder", "projectMedia"],
+      enum: ["expense", "invoice", "supplier", "user", "ticket", "report", "client", "quote", "catalogue", "customField", "workflow", "companySettings", "project", "task", "calendarEvent", "document", "decision", "shareLink", "timeEntry", "tender", "workItem", "assignment", "absence", "checklist", "checklistTemplate", "reminderRule", "material", "materialRequirement", "purchaseOrder", "projectMedia", "progress", "amendment", "invoiceSchedule", "completionReport"],
       required: true,
       index: true,
     },

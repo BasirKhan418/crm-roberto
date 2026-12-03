@@ -28,7 +28,12 @@ function isDuplicateKeyError(error: unknown): boolean {
  * Safe under concurrency: a single findOneAndUpdate with $inc. Upsert races on the very first
  * allocation surface as a duplicate-key error and are retried once (the document then exists).
  */
-export async function nextSequence(params: { companyId: IdLike; key: string }): Promise<number> {
+export async function nextSequence(params: {
+  companyId: IdLike;
+  key: string;
+  /** M07: allocate inside a transaction, so an aborted issue gives the number back (no gap in a legal series). */
+  session?: mongoose.ClientSession | null;
+}): Promise<number> {
   await ConnectDb();
   const filter = { companyId: toCompanyObjectId(params.companyId), key: assertKey(params.key) };
 
@@ -37,7 +42,7 @@ export async function nextSequence(params: { companyId: IdLike; key: string }): 
       const doc = await Counter.findOneAndUpdate(
         filter,
         { $inc: { seq: 1 } },
-        { upsert: true, returnDocument: "after", setDefaultsOnInsert: true }
+        { upsert: true, returnDocument: "after", setDefaultsOnInsert: true, ...(params.session ? { session: params.session } : {}) }
       ).lean<{ seq: number } | null>();
       if (!doc) throw new Error("Counter allocation failed");
       return doc.seq;

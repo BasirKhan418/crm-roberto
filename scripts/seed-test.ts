@@ -65,6 +65,10 @@ import {
   makeTask,
   makeTender,
   makeWorkItemsFromQuote,
+  makeAmendment,
+  makeInvoiceSchedule,
+  makeProgressEntry,
+  makeWorkItem,
   makeTicket,
   makeTicketAttachment,
   makeTimeEntry,
@@ -236,6 +240,32 @@ export type SeedCompany = {
   };
   /** M06/B1: CompanyUsage of the current Luxembourg month (storageBytes = the seeded media originals). Empty for Gamma. */
   usage: { period: string; storageBytes: number };
+  /**
+   * M07/B1 (M07-D12: on EXISTING projects, so no M03–M06 seed count changes). Money in cents.
+   * journeyProject = projects.inProgress (team: technician + standard user, supervisor manager; it also carries the
+   * M03 paid standard invoice, which counts as work billed): section "1" ÉTANCHÉITÉ + WI-1 "1.1" waterproofing
+   * 100 m² × 100.00 € HT, VAT 17 %, no progress (the §5.1 item). multiVatProject = projects.completed: section "1"
+   * + 1.1 screed 20 m² × 45.00 (17 %, progress 8 → 12 m², two entries by the manager, 60 %), 1.2 joinery 8 u ×
+   * 120.00 (8 %), 1.3 paint 35.5 m² × 22.50 (3 %); a "reported" field amendment (technician, no prices) and a
+   * schedule of 3 planned entries (advance 30 % today + 7, progress today + 30, final today + 60). Never issue
+   * invoices on the seeded projects (immutable; the completed project's overview is a visual baseline): create your
+   * own project. Beta: the same work items + a SENT amendment with a raw token (FOR TESTS ONLY, only its SHA-256 is
+   * stored; Beta has construction OFF). Empty for Gamma.
+   */
+  m07: {
+    journeyProject: string;
+    journeySection: string;
+    journeyWorkItem: string;
+    multiVatProject: string;
+    multiVatSection: string;
+    multiVatItems: string[];
+    progressEntries: string[];
+    reportedAmendment: string;
+    schedule: string;
+    scheduleEntries: string[];
+    sentAmendment: string;
+    sentAmendmentToken: string;
+  };
 };
 export type SeedIds = {
   password: string;
@@ -378,6 +408,20 @@ async function seedCompany(def: (typeof COMPANY_DEFS)[number]): Promise<SeedComp
       expiredToken: "",
     },
     usage: { period: "", storageBytes: 0 },
+    m07: {
+      journeyProject: "",
+      journeySection: "",
+      journeyWorkItem: "",
+      multiVatProject: "",
+      multiVatSection: "",
+      multiVatItems: [],
+      progressEntries: [],
+      reportedAmendment: "",
+      schedule: "",
+      scheduleEntries: [],
+      sentAmendment: "",
+      sentAmendmentToken: "",
+    },
   };
 
   // M03/B3: deterministic ICS token (43 base64url characters) for the administrator; only its hash is stored.
@@ -1002,6 +1046,7 @@ async function seedCompany(def: (typeof COMPANY_DEFS)[number]): Promise<SeedComp
   result.checklists = { template: String(checklistTemplate._id), today: String(todayChecklist._id) };
 
   await seedM06({ def, companyId, ownerId, users, result, projectId: inProgress._id, today, seedNow });
+  await seedM07({ def, companyId, ownerId, users, result, today, seedNow });
 
   return result;
 }
@@ -1310,6 +1355,159 @@ async function seedM06(ctx: {
   const period = businessToday(seedNow).slice(0, 7);
   await makeCompanyUsage({ _id: seedObjectId(`usage:${def.key}:${period}`), companyId, period, storageBytes });
   result.usage = { period, storageBytes };
+}
+
+/** M07/B1: progress / amendments / billing schedule records on the existing projects (see SeedCompany.m07, M07-D12). */
+async function seedM07(ctx: {
+  def: (typeof COMPANY_DEFS)[number];
+  companyId: mongoose.Types.ObjectId;
+  ownerId: mongoose.Types.ObjectId;
+  users: SeedCompany["users"];
+  result: SeedCompany;
+  today: string;
+  seedNow: Date;
+}) {
+  const { def, companyId, ownerId, users, result, today, seedNow } = ctx;
+  const manager = users.manager?.id ?? String(ownerId);
+  const technician = users.technician?.id ?? manager;
+  const journeyProject = result.projects.inProgress;
+  const multiVatProject = result.projects.completed;
+  const id = (label: string) => seedObjectId(`m07:${def.key}:${label}`);
+  const DAY = 24 * 60 * 60 * 1000;
+
+  // The §5.1 item on the in-progress project.
+  const journeySection = await makeWorkItem({ _id: id("journey-section"), companyId, projectId: journeyProject, order: 0, kind: "section", number: "1", description: "ÉTANCHÉITÉ" });
+  const journeyItem = await makeWorkItem({
+    _id: id("journey-wi1"),
+    companyId,
+    projectId: journeyProject,
+    order: 1,
+    level: 1,
+    parentId: journeySection._id,
+    number: "1.1",
+    description: "Étanchéité toiture-terrasse",
+    unit: "m²",
+    contractQuantity: 100,
+    unitPriceExcludingTax: 10000,
+    vatRate: 17,
+    sourceQuoteId: result.quotes.accepted,
+  });
+
+  // Multi-VAT items, progress history, a field report and a schedule on the completed project.
+  const multiSection = await makeWorkItem({ _id: id("multi-section"), companyId, projectId: multiVatProject, order: 0, kind: "section", number: "1", description: "LOTS TECHNIQUES" });
+  const itemDefs = [
+    { label: "multi-screed", number: "1.1", description: "Chape fluide", unit: "m²", quantity: 20, price: 4500, vat: 17, completed: 12, percent: 60 },
+    { label: "multi-joinery", number: "1.2", description: "Menuiseries intérieures", unit: "u", quantity: 8, price: 12000, vat: 8, completed: 0, percent: 0 },
+    { label: "multi-paint", number: "1.3", description: "Peinture murs", unit: "m²", quantity: 35.5, price: 2250, vat: 3, completed: 0, percent: 0 },
+  ];
+  const multiItems = [];
+  for (const [index, item] of itemDefs.entries()) {
+    multiItems.push(
+      await makeWorkItem({
+        _id: id(item.label),
+        companyId,
+        projectId: multiVatProject,
+        order: index + 1,
+        level: 1,
+        parentId: multiSection._id,
+        number: item.number,
+        description: item.description,
+        unit: item.unit,
+        contractQuantity: item.quantity,
+        unitPriceExcludingTax: item.price,
+        vatRate: item.vat,
+        completedQuantity: item.completed,
+        completedPercent: item.percent,
+        status: item.completed > 0 ? "in_progress" : "not_started",
+      })
+    );
+  }
+  const first = await makeProgressEntry({
+    _id: id("progress-1"),
+    companyId,
+    projectId: multiVatProject,
+    workItemId: multiItems[0]._id,
+    recordedBy: manager,
+    mode: "percent",
+    inputValue: 40,
+    cumulativeQuantity: 8,
+    cumulativePercent: 40,
+    previousCumulativeQuantity: 0,
+    recordedAt: new Date(seedNow.getTime() - 2 * DAY),
+  });
+  const second = await makeProgressEntry({
+    _id: id("progress-2"),
+    companyId,
+    projectId: multiVatProject,
+    workItemId: multiItems[0]._id,
+    recordedBy: manager,
+    mode: "quantity",
+    inputValue: 12,
+    cumulativeQuantity: 12,
+    cumulativePercent: 60,
+    previousCumulativeQuantity: 8,
+    recordedAt: new Date(seedNow.getTime() - DAY),
+    note: "Ground floor done",
+  });
+  await mongoose.model("WorkItem").updateOne({ _id: multiItems[0]._id, companyId }, { $set: { lastProgressAt: new Date(seedNow.getTime() - DAY) } });
+  const reported = await makeAmendment({
+    _id: id("amendment-reported"),
+    companyId,
+    projectId: multiVatProject,
+    createdBy: technician,
+    reportedBy: technician,
+    origin: "field_report",
+    status: "reported",
+    title: "Fissure en façade",
+    description: "Fissure de 2 m sous la fenêtre de la cuisine, à reprendre avant peinture.",
+  });
+  const entryIds = [id("schedule-advance"), id("schedule-progress"), id("schedule-final")];
+  const schedule = await makeInvoiceSchedule({
+    _id: id("schedule"),
+    companyId,
+    projectId: multiVatProject,
+    entries: [
+      { _id: entryIds[0], type: "advance", mode: "percent", value: 30, label: "Acompte 30 %", plannedDate: dayAtUtc(addDays(today, 7)) },
+      { _id: entryIds[1], type: "progress", mode: "from_progress", plannedDate: dayAtUtc(addDays(today, 30)) },
+      { _id: entryIds[2], type: "final", mode: "from_progress", plannedDate: dayAtUtc(addDays(today, 60)) },
+    ],
+  });
+
+  Object.assign(result.m07, {
+    journeyProject,
+    journeySection: String(journeySection._id),
+    journeyWorkItem: String(journeyItem._id),
+    multiVatProject,
+    multiVatSection: String(multiSection._id),
+    multiVatItems: multiItems.map((item) => String(item._id)),
+    progressEntries: [String(first._id), String(second._id)],
+    reportedAmendment: String(reported._id),
+    schedule: String(schedule._id),
+    scheduleEntries: entryIds.map(String),
+  });
+
+  if (def.key === "beta") {
+    // A sent amendment with a known token: cross-tenant and feature-off checks of the public amendment link.
+    const token = `${def.key}AmendmentToken`.padEnd(43, "0");
+    const sent = await makeAmendment({
+      _id: id("amendment-sent"),
+      companyId,
+      projectId: journeyProject,
+      createdBy: manager,
+      status: "sent",
+      number: `AVN-${today.slice(0, 4)}-001`,
+      title: "Évacuation supplémentaire",
+      lines: [{ action: "add", description: "Évacuation EP", unit: "u", quantityDelta: 1, unitPriceExclTax: 5000, vatRate: 17, totalExclTax: 5000, vatAmount: 850, totalInclTax: 5850 }],
+      totals: { netExclTax: 5000, vat: 850, netInclTax: 5850 },
+      token,
+      tokenExpiresAt: new Date(seedNow.getTime() + 30 * DAY),
+      validUntil: new Date(seedNow.getTime() + 30 * DAY),
+      sentTo: [`client@${def.domain}`],
+    });
+    await ensureSequenceAtLeast({ companyId, key: `amendment:${today.slice(0, 4)}`, value: 1 });
+    result.m07.sentAmendment = String(sent._id);
+    result.m07.sentAmendmentToken = token;
+  }
 }
 
 /** Deterministic RFC 4122 v4-shaped uuid from a label (seed media folders). */

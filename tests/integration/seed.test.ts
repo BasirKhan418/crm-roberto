@@ -44,6 +44,11 @@ import ProjectMessage from "@/db/models/ProjectMessage";
 import ProjectThread from "@/db/models/ProjectThread";
 import PurchaseOrder from "@/db/models/PurchaseOrder";
 import StockMovement from "@/db/models/StockMovement";
+import Amendment from "@/db/models/Amendment";
+import InvoiceSchedule from "@/db/models/InvoiceSchedule";
+import ProgressEntry from "@/db/models/ProgressEntry";
+import { getCompanySettings } from "@/db/repository/company-settings";
+import { computeProjectFinancials, contractTotalFromWorkItems } from "@/lib/construction/project-finance";
 import { isProjectMediaOriginalKey } from "@/lib/media/keys";
 import { formatPurchaseOrderNumber, purchaseOrderCounterKey } from "@/lib/numbering/purchase-order";
 import { businessToday } from "@/lib/calendar/view";
@@ -608,6 +613,80 @@ describe("scripts/seed-test.ts: M06 records (B1)", () => {
     expect(await ProjectMedia.countDocuments({})).toBe(7);
     expect(await ExternalParticipant.countDocuments({})).toBe(4);
     expect(await CompanyUsage.countDocuments({})).toBe(2);
+  });
+  // ── M07/B1 (M07-D12: on existing projects; the M03–M06 counts above are unchanged) ──
+  it("seeds the §5.1 work item on the in-progress project and the multi-VAT items on the completed project (M07)", async () => {
+    for (const company of [first.companies.alpha, first.companies.beta]) {
+      const m07 = company.m07;
+      expect(m07.journeyProject).toBe(company.projects.inProgress);
+      expect(m07.multiVatProject).toBe(company.projects.completed);
+      const journey = await WorkItem.find({ companyId: company.id, projectId: m07.journeyProject }).sort({ order: 1 }).lean<Array<Record<string, unknown>>>();
+      expect(journey.map((item) => [String(item._id), item.kind, item.number, item.contractQuantity, item.originalContractQuantity, item.unitPriceExcludingTax, item.vatRate, item.source, item.completedQuantity, item.invoicedQuantity])).toEqual([
+        [m07.journeySection, "section", "1", 0, 0, 0, 0, "quote", 0, 0],
+        [m07.journeyWorkItem, "item", "1.1", 100, 100, 10000, 17, "quote", 0, 0],
+      ]);
+      const multi = await WorkItem.find({ companyId: company.id, projectId: m07.multiVatProject, kind: "item" }).sort({ order: 1 }).lean<Array<Record<string, unknown>>>();
+      expect(multi.map((item) => String(item._id))).toEqual(m07.multiVatItems);
+      expect(multi.map((item) => [item.vatRate, item.contractQuantity, item.unitPriceExcludingTax, item.completedQuantity, item.completedPercent])).toEqual([
+        [17, 20, 4500, 12, 60],
+        [8, 8, 12000, 0, 0],
+        [3, 35.5, 2250, 0, 0],
+      ]);
+      const finance = (items: Array<Record<string, unknown>>) =>
+        items.map((item) => ({ id: String(item._id), kind: item.kind as string, status: item.status as string, source: item.source as string, contractQuantity: item.contractQuantity as number, originalContractQuantity: item.originalContractQuantity as number, unitPriceExclTax: item.unitPriceExcludingTax as number, vatRate: item.vatRate as number, completedQuantity: item.completedQuantity as number }));
+      expect(contractTotalFromWorkItems(finance(journey))).toBe(1000000);
+      const multiFinancials = computeProjectFinancials({ workItems: finance(multi), amendments: [], invoices: [], creditNotes: [], payments: [] });
+      expect([multiFinancials.CT, multiFinancials.W]).toEqual([90000 + 96000 + 79875, 54000]);
+    }
+    expect(first.companies.gamma.m07.journeyWorkItem).toBe("");
+  });
+
+  it("seeds a progress history whose last entry equals the work-item caches (M07)", async () => {
+    const alpha = first.companies.alpha;
+    const entries = await ProgressEntry.find({ companyId: alpha.id, workItemId: alpha.m07.multiVatItems[0] }).sort({ recordedAt: 1 }).lean<Array<Record<string, unknown>>>();
+    expect(entries.map((entry) => String(entry._id))).toEqual(alpha.m07.progressEntries);
+    expect(entries.map((entry) => [entry.mode, entry.inputValue, entry.cumulativeQuantity, entry.cumulativePercent, entry.previousCumulativeQuantity])).toEqual([
+      ["percent", 40, 8, 40, 0],
+      ["quantity", 12, 12, 60, 8],
+    ]);
+    const item = await WorkItem.findOne({ _id: alpha.m07.multiVatItems[0], companyId: alpha.id }).lean<Record<string, unknown>>();
+    expect([item!.completedQuantity, item!.completedPercent]).toEqual([entries[1].cumulativeQuantity, entries[1].cumulativePercent]);
+    expect(item!.lastProgressAt).toEqual(entries[1].recordedAt);
+  });
+
+  it("seeds a reported field amendment, a 3-entry schedule and billing defaults; Beta has a sent amendment with a hashed token (M07)", async () => {
+    for (const company of [first.companies.alpha, first.companies.beta]) {
+      const reported = await Amendment.findOne({ _id: company.m07.reportedAmendment, companyId: company.id }).lean<Record<string, unknown>>();
+      expect(reported).toMatchObject({ status: "reported", origin: "field_report", number: null, lines: [] });
+      expect(String(reported!.reportedBy)).toBe(company.users.technician!.id);
+      const schedule = await InvoiceSchedule.findOne({ _id: company.m07.schedule, companyId: company.id }).lean<{ projectId: unknown; entries: Array<{ _id: unknown; type: string; status: string }> }>();
+      expect(String(schedule!.projectId)).toBe(company.m07.multiVatProject);
+      expect(schedule!.entries.map((entry) => [String(entry._id), entry.type, entry.status])).toEqual([
+        [company.m07.scheduleEntries[0], "advance", "planned"],
+        [company.m07.scheduleEntries[1], "progress", "planned"],
+        [company.m07.scheduleEntries[2], "final", "planned"],
+      ]);
+      const settings = await getCompanySettings(company.id);
+      expect(settings.billing).toMatchObject({ advanceRecoveryMode: "prorata", allowProgressOverrun: false, amendmentValidityDays: 30, completionLinkValidityDays: 14 });
+    }
+    const alpha = first.companies.alpha;
+    expect([alpha.m07.sentAmendment, alpha.m07.sentAmendmentToken]).toEqual(["", ""]);
+    const beta = first.companies.beta;
+    expect(beta.m07.sentAmendmentToken).toHaveLength(43);
+    const sent = await Amendment.findOne({ _id: beta.m07.sentAmendment, companyId: beta.id }).lean<Record<string, unknown> & { signing: { tokenHash: string; tokenExpiresAt: Date } }>();
+    expect(sent).toMatchObject({ status: "sent", number: `AVN-${businessToday().slice(0, 4)}-001`, totals: { netExclTax: 5000, vat: 850, netInclTax: 5850 } });
+    expect(sent!.signing.tokenHash).toBe(createHash("sha256").update(beta.m07.sentAmendmentToken).digest("hex"));
+    expect(JSON.stringify(sent)).not.toContain(beta.m07.sentAmendmentToken);
+    expect(sent!.signing.tokenExpiresAt.getTime()).toBeGreaterThan(Date.now());
+    expect((await Counter.findOne({ companyId: beta.id, key: `amendment:${businessToday().slice(0, 4)}` }).lean())?.seq).toBe(1);
+  });
+
+  it("re-running the seed keeps the M07 records unique", async () => {
+    await runSeed({ writeIdsFile: false });
+    expect(await ProgressEntry.countDocuments({})).toBe(4);
+    expect(await Amendment.countDocuments({})).toBe(3);
+    expect(await InvoiceSchedule.countDocuments({})).toBe(1 + 1);
+    expect(await WorkItem.countDocuments({ projectId: { $in: [first.companies.alpha.m07.journeyProject, first.companies.beta.m07.journeyProject] } })).toBe(4);
   });
 });
 

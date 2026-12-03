@@ -3,6 +3,7 @@ import mongoose, { type InferSchemaType, type Model } from "mongoose";
 import { companyIdFromOwnerPlugin } from "./plugins/company-id-from-owner";
 import { formatCanonicalInvoiceNumber, parseInvoiceNumber } from '@/lib/invoice-number';
 import { normalizeQuoteLineKind, QUOTE_LINE_KINDS } from '@/lib/quote-calculations';
+import { ADVANCE_MODES, CREDIT_NOTE_REASON_MAX, INVOICE_KINDS } from '@/lib/construction/constants';
 
 export const INVOICE_STATUS = ["unpaid", "partial_paid", "paid", "overdue"] as const;
 
@@ -284,6 +285,61 @@ const InvoiceRecurrenceSchema = new mongoose.Schema(
   { _id: false }
 );
 
+// ── M07 §4.1: project billing (progress / final invoices), advance recovery, credit notes, multi-recipient send ──
+// Snapshot of a progress/final invoice line (cents; immutable after issue).
+const InvoiceProgressLineSchema = new mongoose.Schema(
+  {
+    workItemId: { type: mongoose.Schema.Types.ObjectId, ref: "WorkItem", required: true },
+    number: { type: String, default: null },
+    description: { type: String, default: "" },
+    unit: { type: String, default: null },
+    contractQuantity: { type: Number, default: 0 },
+    unitPriceExclTax: { type: Number, default: 0 },
+    vatRate: { type: Number, default: 0 },
+    previousQuantity: { type: Number, default: 0 },
+    cumulativeQuantity: { type: Number, default: 0 },
+    thisQuantity: { type: Number, default: 0 },
+    cumulativePercent: { type: Number, default: 0 },
+    thisAmountExclTax: { type: Number, default: 0 },
+  },
+  { _id: false }
+);
+
+const InvoiceAdvanceRecoverySchema = new mongoose.Schema(
+  {
+    amountExclTax: { type: Number, default: 0, min: 0 },
+    vatByRate: {
+      type: [
+        new mongoose.Schema(
+          { vatRate: { type: Number, default: 0 }, amountExclTax: { type: Number, default: 0 }, vatAmount: { type: Number, default: 0 } },
+          { _id: false }
+        ),
+      ],
+      default: [],
+    },
+  },
+  { _id: false }
+);
+
+const InvoiceAdvanceSettingsSchema = new mongoose.Schema(
+  {
+    mode: { type: String, enum: ADVANCE_MODES },
+    value: { type: Number, default: null },
+    baseContractTotal: { type: Number, default: null },
+  },
+  { _id: false }
+);
+
+const InvoiceSendHistorySchema = new mongoose.Schema(
+  {
+    sentAt: { type: Date, required: true },
+    sentBy: { type: mongoose.Schema.Types.ObjectId, ref: "User", default: null },
+    to: { type: [String], default: [] },
+    cc: { type: [String], default: [] },
+  },
+  { _id: false }
+);
+
 const InvoiceSchema = new mongoose.Schema(
   {
     invoiceNumber: {
@@ -461,6 +517,19 @@ const InvoiceSchema = new mongoose.Schema(
       ref: "Project",
       default: null,
     },
+    // ── M07 §4.1 (additive). Missing invoiceKind = "standard" everywhere ({ $in: [null, "standard"] }). Credit notes
+    // are POSITIVE documents (status "paid", never a paymentToken) that every aggregate counts NEGATIVE (M07/B7).
+    // projectId (above, M03) also links project-billing invoices. Money in cents, like the rest of the invoice.
+    invoiceKind: { type: String, enum: INVOICE_KINDS, default: "standard" },
+    progressLines: { type: [InvoiceProgressLineSchema], default: undefined },
+    advanceRecovery: { type: InvoiceAdvanceRecoverySchema, default: null },
+    advanceSettings: { type: InvoiceAdvanceSettingsSchema, default: null },
+    creditNoteOfInvoiceId: { type: mongoose.Schema.Types.ObjectId, ref: "Invoice", default: null },
+    creditNoteReason: { type: String, default: null, trim: true, maxlength: CREDIT_NOTE_REASON_MAX },
+    creditedAmountExclTax: { type: Number, default: 0, min: 0 },
+    recipients: { type: [{ type: String, lowercase: true, trim: true }], default: undefined },
+    sendHistory: { type: [InvoiceSendHistorySchema], default: undefined },
+    scheduleEntryId: { type: mongoose.Schema.Types.ObjectId, default: null },
     // M02 §4.2: per-company custom field values { [key]: value } (validated by lib/custom-fields/server.ts).
     customFields: {
       type: mongoose.Schema.Types.Mixed,
@@ -493,10 +562,22 @@ InvoiceSchema.plugin(companyIdFromOwnerPlugin, { ownerField: "userId" });
 // M02 §4.4: records per workflow step.
 InvoiceSchema.index({ companyId: 1, workflowStep: 1, updatedAt: -1 });
 InvoiceSchema.index({ companyId: 1, projectId: 1 });
+// M07 §4.1: project billing (kinds by date) and the credit notes of an invoice.
+InvoiceSchema.index({ companyId: 1, projectId: 1, invoiceKind: 1, date: 1 });
+InvoiceSchema.index({ companyId: 1, creditNoteOfInvoiceId: 1 });
 
 InvoiceSchema.pre("validate", function computeDepositAmount() {
-  const parsedInvoiceNumber = this.invoiceNumberPattern ? null : parseInvoiceNumber(this.invoiceNumber);
-  if (this.invoiceNumberPattern) {
+  // M07-D6: a credit note is numbered in its own series (Counter "creditNote:<year>", AV-YYYY-NNN). It carries no
+  // invoiceNumberYear/Sequence, so the invoice-series unique indexes (partial on numbers) never see it.
+  const isCreditNote = (this as { invoiceKind?: string | null }).invoiceKind === 'credit_note';
+  const parsedInvoiceNumber = this.invoiceNumberPattern || isCreditNote ? null : parseInvoiceNumber(this.invoiceNumber);
+  if (isCreditNote) {
+    if (!this.invoiceNumber || !this.invoiceNumberPattern) {
+      this.invalidate('invoiceNumber', 'A credit note needs its number and numbering pattern');
+    }
+    this.invoiceNumberYear = null;
+    this.invoiceNumberSequence = null;
+  } else if (this.invoiceNumberPattern) {
     // M02/B5: number rendered from the company pattern; keep it exactly as allocated.
     if (
       !this.invoiceNumber ||
@@ -592,7 +673,7 @@ InvoiceSchema.index(
 
 export type InvoiceDocument = InferSchemaType<typeof InvoiceSchema>;
 
-const INVOICE_MODEL_VERSION = 6;
+const INVOICE_MODEL_VERSION = 7;
 
 type VersionedInvoiceModel = Model<InvoiceDocument> & { __ownerUnreadVersion?: number };
 
@@ -605,6 +686,7 @@ if (
     !existingInvoiceModel.schema.path('invoiceNumberSequence') ||
     !existingInvoiceModel.schema.path('invoiceNumberPattern') ||
     !existingInvoiceModel.schema.path('legalRecoveryCourtLocation') ||
+    !existingInvoiceModel.schema.path('invoiceKind') ||
     existingInvoiceModel.__ownerUnreadVersion !== INVOICE_MODEL_VERSION)
 ) {
   delete (mongoose.models as Record<string, VersionedInvoiceModel>).Invoice;
