@@ -28,6 +28,9 @@ interface InvoiceEditData {
   dueDate?: string | null;
   sentAt?: string | null;
   subject?: string | null;
+  /** M07-D19: project invoices, credit notes and credited invoices are immutable (the API answers 409). */
+  invoiceKind?: string | null;
+  creditedAmountExclTax?: number | null;
   notes?: string | null;
   status: InvoiceStatus;
   lineItems: Array<{
@@ -158,6 +161,13 @@ export default function EditInvoicePage() {
           throw new Error(payload.message || t.loadFailed);
         }
 
+        // M07-D19: an immutable invoice (project kind, credit note, or already credited) has no edit page: back to
+        // its detail page, which shows the immutability notice and the credit-note path.
+        if ((payload.data.invoiceKind ?? 'standard') !== 'standard' || Number(payload.data.creditedAmountExclTax ?? 0) > 0) {
+          if (!cancelled) router.replace(`/invoices/${payload.data._id}`);
+          return;
+        }
+
         if (!cancelled) {
           setInvoice(payload.data);
           setSubject(payload.data.subject ?? '');
@@ -193,7 +203,7 @@ export default function EditInvoicePage() {
     return () => {
       cancelled = true;
     };
-  }, [params?.id, t.loadFailed]);
+  }, [params?.id, router, t.loadFailed]);
 
   async function handleSave() {
     if (!invoice || saving) {
