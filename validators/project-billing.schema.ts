@@ -94,6 +94,20 @@ export const creditNoteSchema = z
   });
 export type CreditNoteInput = z.infer<typeof creditNoteSchema>;
 
+/** M07/F3: POST /api/invoices/[id]/credit-note/preview — the amount / lines of creditNoteSchema, no reason. */
+export const creditNotePreviewSchema = z
+  .object({
+    amountExclTax: creditNoteSchema.shape.amountExclTax,
+    lines: creditNoteSchema.shape.lines,
+  })
+  .strip()
+  .superRefine((data, ctx) => {
+    if ((data.amountExclTax !== undefined) === (data.lines !== undefined)) {
+      ctx.addIssue({ code: "custom", path: ["amountExclTax"], message: i18nKey("creditNotes.amountOrLines") });
+    }
+  });
+export type CreditNotePreviewInput = z.infer<typeof creditNotePreviewSchema>;
+
 const scheduleEntrySchema = z
   .object({
     _id: objectId.optional(),

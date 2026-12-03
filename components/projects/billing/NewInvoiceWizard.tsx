@@ -1,0 +1,432 @@
+'use client';
+
+import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
+
+import { AlertTriangleIcon, Loader2Icon, SendIcon } from 'lucide-react';
+import { toast } from 'sonner';
+
+import { EmailChipsInput } from '@/components/invoices/EmailChipsInput';
+import { BillingDialog } from '@/components/projects/billing/BillingDialog';
+import { BillingPreviewView } from '@/components/projects/billing/BillingPreviewView';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
+import { apiFieldErrors, apiMessageText } from '@/hooks/business-query';
+import { issueBilling, previewBilling, type BillingDraft, type IssueBody } from '@/hooks/useProjectBilling';
+import { WIZARD_KINDS, wizardRequest, type UiLocale, type WizardKind } from '@/lib/construction/billing-ui';
+import { businessToday } from '@/lib/calendar/view';
+import { translate } from '@/lib/i18n/messages';
+import { cn } from '@/lib/utils';
+import { billingIssueSchema } from '@/validators/project-billing.schema';
+
+const STEPS = ['kind', 'params', 'preview', 'issue'] as const;
+type Step = 1 | 2 | 3 | 4;
+
+export type WizardPrefill = { kind: WizardKind; valueText: string; scheduleEntryId?: string };
+
+/**
+ * M07/F3: "New invoice" wizard — 1 kind → 2 parameters → 3 PREVIEW (POST …/billing/preview, never computed here) →
+ * 4 dates, subject, recipients (chips, default the client's email), "Issue only" / "Issue and send" after the explicit
+ * immutability warning. Every step is a form (Enter = next), so the wizard can be completed with the keyboard. The
+ * issue route recomputes everything; a schedule entry ("Review & issue") is passed as scheduleEntryId.
+ */
+export function NewInvoiceWizard({
+  projectId,
+  locale,
+  defaultRecipient,
+  prefill,
+  onOpenChange,
+  onIssued,
+}: {
+  projectId: string;
+  locale: UiLocale;
+  defaultRecipient: string | null;
+  prefill?: WizardPrefill | null;
+  onOpenChange: (open: boolean) => void;
+  onIssued: () => void;
+}) {
+  const t = (key: string, vars?: Record<string, string | number>) => translate(locale, `billing.ui.${key}`, vars);
+  const today = businessToday();
+  const [step, setStep] = useState<Step>(prefill ? 3 : 1);
+  const [kind, setKind] = useState<WizardKind | null>(prefill?.kind ?? null);
+  const [valueText, setValueText] = useState(prefill?.valueText ?? '');
+  const [vatText, setVatText] = useState('');
+  const [draft, setDraft] = useState<BillingDraft | null>(null);
+  const [previewing, setPreviewing] = useState(Boolean(prefill));
+  const [formError, setFormError] = useState<string | null>(null);
+  const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
+  const [date, setDate] = useState(today);
+  const [dueDate, setDueDate] = useState('');
+  const [subject, setSubject] = useState('');
+  const [recipients, setRecipients] = useState<string[]>(defaultRecipient ? [defaultRecipient] : []);
+  const [cc, setCc] = useState<string[]>([]);
+  const [issuing, setIssuing] = useState<'issue' | 'send' | null>(null);
+  const headingRef = useRef<HTMLHeadingElement | null>(null);
+  const scheduleEntryId = prefill?.scheduleEntryId;
+
+  const isAdvance = kind === 'advance_percent' || kind === 'advance_fixed';
+
+  async function runPreview(nextKind: WizardKind | null, nextValue: string, nextVat: string): Promise<void> {
+    setFormError(null);
+    setFieldErrors({});
+    if (!nextKind) return;
+    const request = wizardRequest(nextKind, nextValue, nextVat);
+    if (!request) {
+      const errors: Record<string, string> = {};
+      if (wizardRequest(nextKind, nextValue, '') === null) errors.value = t(nextKind === 'advance_percent' ? 'wizard.invalidPercent' : 'wizard.invalidAmount');
+      else errors.vatRate = t('wizard.invalidVat');
+      setFieldErrors(errors);
+      setStep(2);
+      setPreviewing(false);
+      return;
+    }
+    setPreviewing(true);
+    const result = await previewBilling(projectId, request);
+    setPreviewing(false);
+    if (!result.ok) {
+      const fields = apiFieldErrors(locale, result.errors);
+      setFieldErrors(fields);
+      setFormError(Object.keys(fields).length === 0 ? apiMessageText(locale, result.message) : null);
+      setStep(2);
+      return;
+    }
+    setDraft(result.data.item);
+    setStep(3);
+  }
+
+  // A prefilled wizard ("Review & issue") opens on the preview: compute it on mount (state is set in the callback).
+  const prefillKind = prefill?.kind ?? null;
+  const prefillValue = prefill?.valueText ?? '';
+  useEffect(() => {
+    if (!prefillKind) return;
+    let cancelled = false;
+    const request = wizardRequest(prefillKind, prefillValue, '');
+    void (request ? previewBilling(projectId, request) : Promise.resolve(null)).then((result) => {
+      if (cancelled) return;
+      setPreviewing(false);
+      if (result && result.ok) {
+        setDraft(result.data.item);
+        return;
+      }
+      setFormError(apiMessageText(locale, result && !result.ok ? result.message : null));
+      setStep(2);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [locale, prefillKind, prefillValue, projectId]);
+
+  useEffect(() => {
+    headingRef.current?.focus();
+  }, [step]);
+
+  function submitKind(event: FormEvent) {
+    event.preventDefault();
+    if (!kind) {
+      setFieldErrors({ kind: translate(locale, 'billing.validation.invalidKind') });
+      return;
+    }
+    setFieldErrors({});
+    setFormError(null);
+    setStep(2);
+  }
+
+  function submitParams(event: FormEvent) {
+    event.preventDefault();
+    void runPreview(kind, valueText, vatText);
+  }
+
+  async function issue(send: boolean) {
+    if (!kind || !draft) return;
+    const request = wizardRequest(kind, valueText, vatText);
+    if (!request) return;
+    const body: IssueBody = {
+      ...request,
+      date,
+      ...(dueDate ? { dueDate } : {}),
+      ...(subject.trim() ? { subject: subject.trim() } : {}),
+      ...(scheduleEntryId ? { scheduleEntryId } : {}),
+      ...(send ? { send: true, ...(recipients.length > 0 ? { recipients } : {}), ...(cc.length > 0 ? { cc } : {}) } : {}),
+    };
+    const check = billingIssueSchema.safeParse(body);
+    if (!check.success) {
+      const next: Record<string, string> = {};
+      for (const issueItem of check.error.issues) {
+        const field = String(issueItem.path[0] ?? 'form');
+        if (!next[field]) next[field] = apiMessageText(locale, issueItem.message);
+      }
+      setFieldErrors(next);
+      return;
+    }
+    setFieldErrors({});
+    setFormError(null);
+    setIssuing(send ? 'send' : 'issue');
+    const result = await issueBilling(projectId, body);
+    setIssuing(null);
+    if (!result.ok) {
+      const fields = apiFieldErrors(locale, result.errors);
+      setFieldErrors(fields);
+      setFormError(Object.keys(fields).length === 0 ? apiMessageText(locale, result.message) : null);
+      return;
+    }
+    const number = result.data.item.invoiceNumber;
+    const sent = result.data.send;
+    if (!send || !sent) toast.success(t('issue.issued', { number }));
+    else if (sent.ok) toast.success(t(sent.delivery === 'queued' ? 'issue.issuedAndQueued' : 'issue.issuedAndSent', { number }));
+    else toast.warning(t('issue.sendFailed', { number }));
+    onIssued();
+    onOpenChange(false);
+  }
+
+  const stepName = t(`wizard.steps.${STEPS[step - 1]}`);
+  const errorText = (field: string) =>
+    fieldErrors[field] ? (
+      <p id={`billing-wizard-${field}-error`} className="text-xs text-red-700 dark:text-red-300">
+        {fieldErrors[field]}
+      </p>
+    ) : null;
+  const formAlert = formError ? (
+    <p className="rounded-lg border border-red-200 bg-red-50 p-2 text-sm text-red-700 dark:border-red-900 dark:bg-red-950/30 dark:text-red-300" role="alert" data-testid="billing-wizard-error">
+      {formError}
+    </p>
+  ) : null;
+  const footer = (children: ReactNode) => <div className="flex flex-col-reverse gap-2 border-t pt-3 sm:flex-row sm:justify-end">{children}</div>;
+  const cancelButton = (
+    <Button type="button" variant="outline" className="min-h-11 sm:min-h-9" onClick={() => onOpenChange(false)} disabled={issuing !== null} data-testid="billing-wizard-cancel">
+      {t('wizard.cancel')}
+    </Button>
+  );
+  const backButton = (to: Step) => (
+    <Button type="button" variant="outline" className="min-h-11 sm:min-h-9" onClick={() => setStep(to)} disabled={issuing !== null || previewing} data-testid="billing-wizard-back">
+      {t('wizard.back')}
+    </Button>
+  );
+
+  return (
+    <BillingDialog open onOpenChange={(open) => (issuing ? undefined : onOpenChange(open))} title={scheduleEntryId ? t('wizard.reviewTitle') : t('wizard.title')} description={t('wizard.description')} testId="billing-wizard">
+      <div className="space-y-4">
+        <ol className="grid grid-cols-4 gap-1" aria-label={t('wizard.title')}>
+          {STEPS.map((name, index) => (
+            <li
+              key={name}
+              aria-current={index + 1 === step ? 'step' : undefined}
+              className={cn('rounded-md border px-1.5 py-1 text-center text-xs', index + 1 === step ? 'border-primary bg-primary text-primary-foreground' : index + 1 < step ? 'border-primary/40 text-foreground' : 'text-muted-foreground')}
+            >
+              {t(`wizard.steps.${name}`)}
+            </li>
+          ))}
+        </ol>
+        <h3 ref={headingRef} tabIndex={-1} className="text-sm font-semibold outline-none" data-testid="billing-wizard-step" data-step={step}>
+          {t('wizard.stepOf', { step, name: stepName })}
+        </h3>
+
+        {step === 1 ? (
+          <form className="space-y-3" onSubmit={submitKind} noValidate>
+            <fieldset className="space-y-2" aria-describedby={fieldErrors.kind ? 'billing-wizard-kind-error' : undefined}>
+              <legend className="mb-2 text-sm font-medium">{t('wizard.kindLegend')}</legend>
+              <div className="grid gap-2 sm:grid-cols-2">
+                {WIZARD_KINDS.map((option) => (
+                  <label
+                    key={option}
+                    className={cn('flex min-h-11 cursor-pointer items-start gap-3 rounded-xl border p-3 text-sm has-[:checked]:border-primary has-[:checked]:bg-primary/5 has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-ring')}
+                  >
+                    <input
+                      type="radio"
+                      name="billing-kind"
+                      value={option}
+                      checked={kind === option}
+                      onChange={() => {
+                        setKind(option);
+                        setValueText('');
+                        setDraft(null);
+                        setFieldErrors({});
+                      }}
+                      className="mt-0.5 size-4 accent-primary"
+                      data-testid={`billing-kind-${option}`}
+                    />
+                    <span className="space-y-0.5">
+                      <span className="block font-medium">{t(`wizard.kinds.${option}`)}</span>
+                      <span className="block text-xs text-muted-foreground">{t(`wizard.kindHints.${option}`)}</span>
+                    </span>
+                  </label>
+                ))}
+              </div>
+            </fieldset>
+            {errorText('kind')}
+            {footer(
+              <>
+                {cancelButton}
+                <Button type="submit" className="min-h-11 sm:min-h-9" data-testid="billing-wizard-next">
+                  {t('wizard.next')}
+                </Button>
+              </>
+            )}
+          </form>
+        ) : null}
+
+        {step === 2 ? (
+          <form className="space-y-3" onSubmit={submitParams} noValidate>
+            {isAdvance ? (
+              <>
+                <div className="space-y-1.5">
+                  <Label htmlFor="billing-wizard-value">{t(kind === 'advance_percent' ? 'wizard.percentLabel' : 'wizard.amountLabel')}</Label>
+                  <Input
+                    id="billing-wizard-value"
+                    inputMode="decimal"
+                    autoComplete="off"
+                    value={valueText}
+                    onChange={(event) => setValueText(event.target.value)}
+                    aria-invalid={Boolean(fieldErrors.value)}
+                    aria-describedby={fieldErrors.value ? 'billing-wizard-value-error' : 'billing-wizard-value-hint'}
+                    data-testid="billing-wizard-value"
+                  />
+                  {fieldErrors.value ? errorText('value') : <p id="billing-wizard-value-hint" className="text-xs text-muted-foreground">{t('wizard.decimalHint')}</p>}
+                </div>
+                <div className="space-y-1.5">
+                  <Label htmlFor="billing-wizard-vat">{t('wizard.vatLabel')}</Label>
+                  <Input
+                    id="billing-wizard-vat"
+                    inputMode="decimal"
+                    autoComplete="off"
+                    className="max-w-32"
+                    value={vatText}
+                    onChange={(event) => setVatText(event.target.value)}
+                    aria-invalid={Boolean(fieldErrors.vatRate)}
+                    aria-describedby={fieldErrors.vatRate ? 'billing-wizard-vatRate-error' : 'billing-wizard-vat-hint'}
+                    data-testid="billing-wizard-vat"
+                  />
+                  {fieldErrors.vatRate ? errorText('vatRate') : <p id="billing-wizard-vat-hint" className="text-xs text-muted-foreground">{t('wizard.vatHint')}</p>}
+                </div>
+              </>
+            ) : (
+              <p className="rounded-lg border bg-muted/30 p-3 text-sm">{t('wizard.noParams')}</p>
+            )}
+            {formAlert}
+            {footer(
+              <>
+                {cancelButton}
+                {backButton(1)}
+                <Button type="submit" className="min-h-11 sm:min-h-9" disabled={previewing} data-testid="billing-wizard-next">
+                  {previewing ? <Loader2Icon className="size-4 animate-spin" aria-hidden /> : null}
+                  {t('wizard.next')}
+                </Button>
+              </>
+            )}
+          </form>
+        ) : null}
+
+        {step === 3 ? (
+          <form
+            className="space-y-3"
+            onSubmit={(event) => {
+              event.preventDefault();
+              if (draft) setStep(4);
+            }}
+            noValidate
+          >
+            {previewing || !draft ? (
+              <div className="space-y-2" role="status" aria-label={t('wizard.previewLoading')}>
+                <p className="flex items-center gap-2 text-sm text-muted-foreground">
+                  <Loader2Icon className="size-4 animate-spin" aria-hidden />
+                  {t('wizard.previewLoading')}
+                </p>
+              </div>
+            ) : (
+              <BillingPreviewView draft={draft} locale={locale} />
+            )}
+            {formAlert}
+            {footer(
+              <>
+                {cancelButton}
+                {backButton(2)}
+                <Button type="submit" className="min-h-11 sm:min-h-9" disabled={!draft || previewing} data-testid="billing-wizard-next">
+                  {t('wizard.next')}
+                </Button>
+              </>
+            )}
+          </form>
+        ) : null}
+
+        {step === 4 && draft ? (
+          <form
+            className="space-y-3"
+            onSubmit={(event) => {
+              event.preventDefault();
+              void issue(false);
+            }}
+            noValidate
+          >
+            <div className="grid gap-3 sm:grid-cols-2">
+              <div className="space-y-1.5">
+                <Label htmlFor="billing-wizard-date">{t('issue.dateLabel')}</Label>
+                <Input
+                  id="billing-wizard-date"
+                  type="date"
+                  max={today}
+                  required
+                  value={date}
+                  onChange={(event) => setDate(event.target.value)}
+                  aria-invalid={Boolean(fieldErrors.date)}
+                  aria-describedby={fieldErrors.date ? 'billing-wizard-date-error' : undefined}
+                  data-testid="billing-wizard-date"
+                />
+                {errorText('date')}
+              </div>
+              <div className="space-y-1.5">
+                <Label htmlFor="billing-wizard-due">{t('issue.dueDateLabel')}</Label>
+                <Input
+                  id="billing-wizard-due"
+                  type="date"
+                  value={dueDate}
+                  onChange={(event) => setDueDate(event.target.value)}
+                  aria-invalid={Boolean(fieldErrors.dueDate)}
+                  aria-describedby={fieldErrors.dueDate ? 'billing-wizard-dueDate-error' : 'billing-wizard-due-hint'}
+                />
+                {fieldErrors.dueDate ? errorText('dueDate') : <p id="billing-wizard-due-hint" className="text-xs text-muted-foreground">{t('issue.dueDateHint')}</p>}
+              </div>
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="billing-wizard-subject">{t('issue.subjectLabel')}</Label>
+              <Input
+                id="billing-wizard-subject"
+                maxLength={200}
+                value={subject}
+                onChange={(event) => setSubject(event.target.value)}
+                aria-invalid={Boolean(fieldErrors.subject)}
+                aria-describedby={fieldErrors.subject ? 'billing-wizard-subject-error' : undefined}
+              />
+              {errorText('subject')}
+            </div>
+            <EmailChipsInput id="billing-wizard-recipients" label={t('issue.recipientsLabel')} hint={t('issue.recipientsHint')} value={recipients} onChange={setRecipients} locale={locale} disabled={issuing !== null} testId="billing-recipients" />
+            {errorText('recipients')}
+            <EmailChipsInput id="billing-wizard-cc" label={t('issue.ccLabel')} hint={t('issue.ccHint')} value={cc} onChange={setCc} locale={locale} disabled={issuing !== null} testId="billing-cc" />
+            {errorText('cc')}
+
+            <div className="flex items-start gap-2 rounded-xl border border-amber-300 bg-amber-50 p-3 text-sm text-amber-950 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-100" role="note" data-testid="billing-immutable-warning">
+              <AlertTriangleIcon className="mt-0.5 size-4 shrink-0" aria-hidden />
+              <div>
+                <p className="font-semibold">{t('issue.warningTitle')}</p>
+                <p>{t('issue.warning')}</p>
+              </div>
+            </div>
+            {formAlert}
+            {footer(
+              <>
+                {cancelButton}
+                {backButton(3)}
+                <Button type="submit" variant="secondary" className="min-h-11 sm:min-h-9" disabled={issuing !== null} data-testid="billing-issue-confirm">
+                  {issuing === 'issue' ? <Loader2Icon className="size-4 animate-spin" aria-hidden /> : null}
+                  {issuing === 'issue' ? t('issue.issuing') : t('issue.issueOnly')}
+                </Button>
+                <Button type="button" className="min-h-11 sm:min-h-9" disabled={issuing !== null} onClick={() => void issue(true)} data-testid="billing-issue-send">
+                  {issuing === 'send' ? <Loader2Icon className="size-4 animate-spin" aria-hidden /> : <SendIcon className="size-4" aria-hidden />}
+                  {issuing === 'send' ? t('issue.issuing') : t('issue.issueAndSend')}
+                </Button>
+              </>
+            )}
+          </form>
+        ) : null}
+      </div>
+    </BillingDialog>
+  );
+}

@@ -404,6 +404,9 @@ export const ROUTE_CLASSIFICATION: Record<string, RouteClass> = {
   "/api/invoices/[id]/credit-note": "company",
   "/api/cron/invoice-schedule": "cron",
   // end M07/B5
+  // M07/F3 (agent B): read-only credit-note dialog context + preview (same access as the credit-note route).
+  "/api/invoices/[id]/credit-note/preview": "company",
+  // end M07/F3
   // M07/B6 (agent C): completion reports (feature construction, moduleKey completion) and the customer's public
   // acceptance link (company resolved ONLY from the report found by its token hash, no session).
   "/api/projects/[id]/completion-reports": "company",

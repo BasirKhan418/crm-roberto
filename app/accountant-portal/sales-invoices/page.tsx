@@ -7,6 +7,7 @@ import { Download, Loader2, MessageSquarePlus, Paperclip, X } from 'lucide-react
 import { toast } from 'sonner';
 
 import { FinancialPeriodSelector } from '@/components/dashboard/financial-period-selector';
+import { InvoiceKindBadge } from '@/components/invoices/InvoiceKindBadge';
 import { useLocale } from '@/components/providers/locale-provider';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
@@ -32,6 +33,7 @@ import { Textarea } from '@/components/ui/textarea';
 import { createAccountantInvoiceTicket, uploadAccountantTicketFiles } from '@/hooks/useAccountantTickets';
 import { buildFinancialPeriodSearchParams, getDefaultFinancialPeriodSelection, type FinancialPeriodSelection } from '@/lib/financial-periods';
 import { ACCOUNTANT_SALES_TICKET_REASONS, type AccountantSalesTicketReason } from '@/lib/tickets/accountant-sales-ticket';
+import { translate } from '@/lib/i18n/messages';
 import { cn } from '@/lib/utils';
 
 type SalesInvoiceItem = {
@@ -49,6 +51,10 @@ type SalesInvoiceItem = {
   amountPaidCents: number;
   amountRemainingCents: number;
   pdfDownloadUrl: string;
+  /** M07/B7 (additive in the API): kind badge; a credit note points to the credited invoice. */
+  invoiceKind?: 'standard' | 'advance' | 'progress' | 'final' | 'credit_note';
+  creditNoteOfInvoiceId?: string | null;
+  creditNoteOfInvoiceNumber?: string | null;
 };
 
 type SalesInvoiceResponse = {
@@ -400,6 +406,28 @@ export default function AccountantPortalSalesInvoicesPage() {
     hint: t[`ticketReason_${reason}_hint`],
   }));
 
+  // M07/F3: kind badge (non-standard only) and, for a credit note, a link that filters the list to the credited invoice.
+  const renderKind = (item: SalesInvoiceItem) => {
+    const kind = item.invoiceKind ?? 'standard';
+    if (kind === 'standard') return null;
+    const originalNumber = item.creditNoteOfInvoiceNumber;
+    return (
+      <div className="flex flex-wrap items-center gap-1.5" data-testid={`accountant-invoice-kind-${item.id}`}>
+        <InvoiceKindBadge kind={kind} locale={locale} />
+        {kind === 'credit_note' && originalNumber ? (
+          <button
+            type="button"
+            className="text-xs font-medium text-sky-800 underline underline-offset-2 hover:text-sky-950 dark:text-sky-300"
+            onClick={() => setSearch(originalNumber)}
+            data-testid={`accountant-credit-note-link-${item.id}`}
+          >
+            {translate(locale, 'billing.ui.accountant.creditNoteOf', { number: originalNumber })}
+          </button>
+        ) : null}
+      </div>
+    );
+  };
+
   return (
     <div className="space-y-6">
       <Card className="overflow-hidden rounded-[28px] border-border/70 bg-[linear-gradient(135deg,rgba(255,255,255,0.98),rgba(248,250,252,0.92))] py-0 shadow-sm dark:bg-[linear-gradient(135deg,rgba(2,6,23,0.92),rgba(15,23,42,0.82))]">
@@ -457,6 +485,7 @@ export default function AccountantPortalSalesInvoicesPage() {
                       <div className="flex items-start justify-between gap-3">
                         <div className="min-w-0 space-y-1">
                           <p className="text-base font-semibold text-slate-950">{item.invoiceNumber}</p>
+                          {renderKind(item)}
                           <p className="text-sm font-medium text-slate-800">{item.clientName}</p>
                           {item.clientCompanyName ? <p className="text-xs text-muted-foreground">{item.clientCompanyName}</p> : null}
                         </div>
@@ -558,6 +587,7 @@ export default function AccountantPortalSalesInvoicesPage() {
                       >
                         <div className="space-y-1 whitespace-normal">
                           <p className="font-semibold text-slate-950 dark:text-slate-50">{item.invoiceNumber}</p>
+                          {renderKind(item)}
                           <p className="text-[11px] text-muted-foreground">{item.status.replace('_', ' ')}</p>
                         </div>
                       </TableCell>

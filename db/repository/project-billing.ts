@@ -937,3 +937,93 @@ export function scheduleToday(now: Date = new Date()): { today: string; tomorrow
   const today = businessToday(now);
   return { today, tomorrow: addDays(today, 1) };
 }
+
+// ── Credit-note dialog (M07/F3, agent B): context + preview, nothing saved ──
+
+export type CreditNoteContext = {
+  invoiceId: string;
+  invoiceNumber: string;
+  invoiceKind: string;
+  totalExcludingTax: number;
+  creditedAmountExclTax: number;
+  /** HT still creditable (original HT − credit notes so far). */
+  availableExclTax: number;
+  /** Progress / final invoices only: what each line billed and what can still be credited by quantity. */
+  lines: Array<{ workItemId: string; number: string | null; description: string; unit: string | null; billedQuantity: number; creditableQuantity: number }>;
+};
+
+export type CreditNotePreview = Pick<CreatedCreditNote, "totals" | "amountExclTax" | "quantityReductions"> & {
+  vatByRate: VatBreakdown[];
+  progressLines: ProgressLine[];
+};
+
+/** The original (read-only, no transaction) and the quantities already credited per work item on it. */
+async function loadCreditBasis(tenant: TenantScope, invoiceId: string): Promise<{ original: CreditOriginalRow; alreadyCredited: Map<string, number> }> {
+  await ConnectDb();
+  if (!/^[a-f\d]{24}$/i.test(invoiceId)) throw new BillingError(404, "Invoice not found");
+  const original = await Invoice.findOne(scopedFilter(tenant, "userId", { _id: oid(invoiceId) }))
+    .select(CREDIT_ORIGINAL_FIELDS)
+    .lean<CreditOriginalRow | null>();
+  if (!original) throw new BillingError(404, "Invoice not found");
+  if (original.invoiceKind === "credit_note") throw new BillingError(409, createI18nKey("creditNotes.notCreditable"));
+  const previousCredits = await Invoice.find(creditNotesOfFilter(tenant, [original._id]))
+    .select("progressLines")
+    .lean<Array<{ progressLines?: ProgressLine[] | null }>>();
+  const alreadyCredited = new Map<string, number>();
+  for (const credit of previousCredits) {
+    for (const line of credit.progressLines ?? []) {
+      const key = String(line.workItemId);
+      alreadyCredited.set(key, roundQty((alreadyCredited.get(key) ?? 0) + Number(line.thisQuantity ?? 0)));
+    }
+  }
+  return { original, alreadyCredited };
+}
+
+/** GET …/credit-note/preview: what the credit-note dialog needs (amount left, creditable quantities per line). */
+export async function getCreditNoteContext(params: { tenant: TenantScope; invoiceId: string }): Promise<CreditNoteContext> {
+  const { original, alreadyCredited } = await loadCreditBasis(params.tenant, params.invoiceId);
+  const kind = original.invoiceKind ?? "standard";
+  const credited = Math.max(0, Number(original.creditedAmountExclTax ?? 0));
+  const byLines = kind === "progress" || kind === "final";
+  return {
+    invoiceId: String(original._id),
+    invoiceNumber: original.invoiceNumber,
+    invoiceKind: kind,
+    totalExcludingTax: original.totalExcludingTax,
+    creditedAmountExclTax: credited,
+    availableExclTax: Math.max(0, original.totalExcludingTax - credited),
+    lines: byLines
+      ? (original.progressLines ?? [])
+          .filter((line) => Number(line.thisQuantity ?? 0) > 0)
+          .map((line) => ({
+            workItemId: String(line.workItemId),
+            number: line.number ?? null,
+            description: line.description ?? "",
+            unit: line.unit ?? null,
+            billedQuantity: Number(line.thisQuantity ?? 0),
+            creditableQuantity: Math.max(0, roundQty(Number(line.thisQuantity ?? 0) - (alreadyCredited.get(String(line.workItemId)) ?? 0))),
+          }))
+      : [],
+  };
+}
+
+/**
+ * POST …/credit-note/preview: the credit note POST …/credit-note would create now (buildCreditNote on the same
+ * inputs), without a number, a write or a reason. The credit-note route recomputes everything.
+ */
+export async function previewCreditNote(params: { tenant: TenantScope; invoiceId: string; input: Pick<CreditNoteInput, "amountExclTax" | "lines"> }): Promise<CreditNotePreview> {
+  const { original, alreadyCredited } = await loadCreditBasis(params.tenant, params.invoiceId);
+  const note = buildCreditNote({
+    original: {
+      invoiceKind: original.invoiceKind ?? "standard",
+      totalExcludingTax: original.totalExcludingTax,
+      creditedAmountExclTax: original.creditedAmountExclTax ?? 0,
+      vatByRate: invoiceVatBases(original),
+      progressLines: (original.progressLines ?? []).map((line) => ({ ...line, workItemId: String(line.workItemId) })),
+    },
+    amountExclTax: params.input.amountExclTax ?? null,
+    lines: params.input.lines ?? null,
+    alreadyCredited,
+  });
+  return { amountExclTax: note.amountExclTax, totals: note.totals, vatByRate: note.vatByRate, quantityReductions: note.quantityReductions, progressLines: note.progressLines };
+}
