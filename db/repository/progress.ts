@@ -8,7 +8,8 @@
  *   SAME transaction, so the caches always equal the last entry; a concurrent write on the same item makes the
  *   transaction retry and re-read (previousCumulativeQuantity is never stale). Status: not_started → in_progress →
  *   done at 100 % (a correction moves it back); "removed" items refuse progress (409) and are never touched.
- * - "Last entry" = greatest (recordedAt, _id): a new entry may not be dated before the item's lastProgressAt (400).
+ * - "Last entry" = greatest (recordedAt, _id): a chosen date may not be before the item's lastProgressAt (400); an
+ *   undated entry ("now") is never before it (a concurrent save that committed first moves it to that instant).
  *   recordedAt defaults to now; only progress:manage holders may backdate it, by at most 30 days (400 otherwise).
  * - The batch ("end of day") is all-or-nothing: one invalid entry aborts the transaction and nothing is saved.
  * - mediaIds must be live ProjectMedia of THIS project and company (400 otherwise).
@@ -196,20 +197,20 @@ export function progressStatus(normalised: Pick<NormalisedProgress, "cumulativeQ
  * recordedAt of a new entry. Missing → now. A day "YYYY-MM-DD" is 00:00 UTC of that Luxembourg day (lib/calendar).
  * Future → 400; earlier than now − 5 min → only for progress:manage, at most 30 days back (400 otherwise).
  */
-export function resolveRecordedAt(raw: string | null | undefined, canManage: boolean, now: Date): { ok: true; at: Date } | { ok: false; failure: ProgressFailure } {
-  if (!raw) return { ok: true, at: now };
+export function resolveRecordedAt(raw: string | null | undefined, canManage: boolean, now: Date): { ok: true; at: Date; explicit: boolean } | { ok: false; failure: ProgressFailure } {
+  if (!raw) return { ok: true, at: now, explicit: false };
   const at = isDayString(raw) ? dayDate(raw) : new Date(raw);
   if (Number.isNaN(at.getTime())) return { ok: false, failure: fail(400, "progress.validation.invalidDate", "recordedAt") };
   const today = businessToday(now);
   const isToday = isDayString(raw) && raw === today;
   if (!isToday && at.getTime() > now.getTime() + CLOCK_TOLERANCE_MS) return { ok: false, failure: fail(400, "progress.validation.futureDate", "recordedAt") };
   // A day string for today means "today": record it now (00:00 UTC would be a backdate of a few hours).
-  if (isToday) return { ok: true, at: now };
-  if (at.getTime() >= now.getTime() - CLOCK_TOLERANCE_MS) return { ok: true, at };
+  if (isToday) return { ok: true, at: now, explicit: false };
+  if (at.getTime() >= now.getTime() - CLOCK_TOLERANCE_MS) return { ok: true, at, explicit: true };
   if (!canManage || now.getTime() - at.getTime() > PROGRESS_BACKDATE_MAX_DAYS * DAY_MS) {
     return { ok: false, failure: fail(400, "progress.backdateNotAllowed", "recordedAt") };
   }
-  return { ok: true, at };
+  return { ok: true, at, explicit: true };
 }
 
 /** mediaIds must be live media of this project and company. */
@@ -232,6 +233,11 @@ async function writeEntries(params: {
   actor: ProgressActor;
   planned: PlannedEntry[];
   recordedAt: Date;
+  /**
+   * false = "now": an entry committed meanwhile with a later timestamp (concurrent save, retried transaction) moves
+   * this one to that instant, so it stays the last entry; true = a chosen date (never moved; before the last → 400).
+   */
+  explicitDate: boolean;
   note: string | null;
   mediaIds: ObjectIdT[];
   allowOverrun: boolean;
@@ -262,14 +268,16 @@ async function writeEntriesInSession(
   const byId = new Map(rows.map((row) => [String(row._id), row]));
 
   const entryDocs: Array<Record<string, unknown>> = [];
-  const updates: Array<{ row: WorkItemRow; normalised: NormalisedProgress }> = [];
+  const updates: Array<{ row: WorkItemRow; normalised: NormalisedProgress; recordedAt: Date }> = [];
   for (const planned of params.planned) {
     const row = byId.get(planned.workItemId.toLowerCase());
     const itemField = params.unknownStatus === 404 ? undefined : planned.field.replace(/\.value$/, ".workItemId");
     if (!row || (row.kind && row.kind !== "item")) throw new ProgressAbort(fail(params.unknownStatus, "progress.workItemNotFound", itemField));
     if (row.status === "removed") throw new ProgressAbort(fail(409, "progress.workItemRemoved", itemField));
-    if (row.lastProgressAt && params.recordedAt.getTime() < new Date(row.lastProgressAt).getTime()) {
-      throw new ProgressAbort(fail(400, "progress.validation.beforeLastEntry", "recordedAt"));
+    let recordedAt = params.recordedAt;
+    if (row.lastProgressAt && recordedAt.getTime() < new Date(row.lastProgressAt).getTime()) {
+      if (params.explicitDate) throw new ProgressAbort(fail(400, "progress.validation.beforeLastEntry", "recordedAt"));
+      recordedAt = new Date(row.lastProgressAt);
     }
     let normalised: NormalisedProgress;
     try {
@@ -296,19 +304,19 @@ async function writeEntriesInSession(
       cumulativeQuantity: normalised.cumulativeQuantity,
       cumulativePercent: normalised.cumulativePercent,
       previousCumulativeQuantity: Math.max(0, row.completedQuantity ?? 0),
-      recordedAt: params.recordedAt,
+      recordedAt,
       recordedBy: oid(params.actor.userId),
       note: params.note,
       mediaIds: params.mediaIds,
       isCorrection: normalised.isCorrection,
       overrun: normalised.overrun,
     });
-    updates.push({ row, normalised });
+    updates.push({ row, normalised, recordedAt });
   }
 
   const created = (await ProgressEntry.insertMany(entryDocs, { session })) as unknown as Array<{ toObject: () => EntryRow }>;
   await WorkItem.bulkWrite(
-    updates.map(({ row, normalised }) => ({
+    updates.map(({ row, normalised, recordedAt }) => ({
       updateOne: {
         // status ≠ removed again inside the transaction (a concurrent amendment may have removed it).
         filter: { _id: row._id, companyId: params.companyId, projectId: params.projectId, status: { $ne: "removed" } },
@@ -316,7 +324,7 @@ async function writeEntriesInSession(
           $set: {
             completedQuantity: normalised.cumulativeQuantity,
             completedPercent: normalised.cumulativePercent,
-            lastProgressAt: params.recordedAt,
+            lastProgressAt: recordedAt,
             status: progressStatus(normalised),
             updatedBy: oid(params.actor.userId),
           },
@@ -325,11 +333,11 @@ async function writeEntriesInSession(
     })),
     { session }
   );
-  const items = updates.map(({ row, normalised }) => ({
+  const items = updates.map(({ row, normalised, recordedAt }) => ({
     ...row,
     completedQuantity: normalised.cumulativeQuantity,
     completedPercent: normalised.cumulativePercent,
-    lastProgressAt: params.recordedAt,
+    lastProgressAt: recordedAt,
     status: progressStatus(normalised),
   }));
   return { entries: created.map((doc) => doc.toObject()), items };
@@ -420,6 +428,7 @@ export async function recordProgress(params: {
       actor: params.actor,
       planned: [{ workItemId: params.workItemId, mode: params.input.mode, value: params.input.value, field: "value" }],
       recordedAt: at.at,
+      explicitDate: at.explicit,
       note: params.input.note ?? null,
       mediaIds: [...new Set((params.input.mediaIds ?? []).map((id) => id.toLowerCase()))].map(oid),
       allowOverrun: settings.allowProgressOverrun,
@@ -457,6 +466,7 @@ export async function recordProgressBatch(params: {
       actor: params.actor,
       planned: params.input.entries.map((entry, index) => ({ workItemId: entry.workItemId, mode: entry.mode, value: entry.value, field: `entries.${index}.value` })),
       recordedAt: at.at,
+      explicitDate: at.explicit,
       note: params.input.note ?? null,
       mediaIds: [],
       allowOverrun: settings.allowProgressOverrun,

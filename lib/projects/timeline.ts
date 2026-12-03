@@ -13,24 +13,31 @@
  * (budget, *ExclTax, …) are removed without projectFinancials:view.
  * Items: { type, id, at, actor {id, name}, summary, refs }. `summary` is the user's text for media and messages, an
  * i18n key (createI18nKey) for stock and audit items. Never a storage key.
+ *
+ * M07/B3–B4 (agent A): two more sources, each index-served and ending with _id: -1 (pinned with hint(), M06 trap):
+ * progress entries (with progress:view; at = recordedAt) and amendments (with amendments:view; at = createdAt, the
+ * summary names the current status; refs.netExclTax only with projectFinancials:view).
  */
 import mongoose from "mongoose";
 
 import ConnectDb from "@/db/connectDb";
+import Amendment from "@/db/models/Amendment";
 import AuditLog from "@/db/models/AuditLog";
 import Material from "@/db/models/Material";
+import ProgressEntry from "@/db/models/ProgressEntry";
 import ProjectMedia from "@/db/models/ProjectMedia";
 import ProjectMessage from "@/db/models/ProjectMessage";
 import ProjectThread from "@/db/models/ProjectThread";
 import StockMovement from "@/db/models/StockMovement";
 import User from "@/db/models/User";
+import WorkItem from "@/db/models/WorkItem";
 import { isMoneyKey } from "@/lib/financials/strip";
 import { createI18nKey } from "@/lib/i18n/messages";
 import { M06_MONEY_PATHS, stripMoney } from "@/lib/projects/financial-mask";
 
 type ObjectIdT = mongoose.Types.ObjectId;
 
-export const TIMELINE_TYPES = ["media", "message", "stock", "audit"] as const;
+export const TIMELINE_TYPES = ["media", "message", "stock", "audit", "progress", "amendment"] as const;
 export type TimelineType = (typeof TIMELINE_TYPES)[number];
 export const TIMELINE_STOCK_TYPES = ["receipt", "consumption"] as const;
 const AUDIT_SUMMARIES = new Set(["created", "updated", "status_changed", "deleted", "linked", "unlinked"]);
@@ -63,6 +70,10 @@ export type TimelineViewer = {
   canViewMaterialCost: boolean;
   /** projectFinancials:view (money values in audit entries). */
   canViewProjectFinancials: boolean;
+  /** M07/B3: progress:view (progress entries). Missing = false. */
+  canViewProgress?: boolean;
+  /** M07/B4: amendments:view (amendment events). Missing = false. */
+  canViewAmendments?: boolean;
 };
 
 export type TimelineCursor = { at: Date; id: ObjectIdT };
@@ -153,6 +164,19 @@ export function timelineQueries(companyId: ObjectIdT, projectId: ObjectIdT, curs
     audit: {
       filter: { companyId, entityType: "project", entityId: String(projectId), ...afterCursor("performedAt", cursor) },
       sort: { performedAt: -1, _id: -1 } as const,
+    },
+    // M07/B3 (agent A): ProgressEntry {companyId, projectId, recordedAt:-1, _id:-1} (pinned: the workItem history
+    // index and the companyId index could also be picked).
+    progress: {
+      filter: { companyId, projectId, ...afterCursor("recordedAt", cursor) },
+      sort: { recordedAt: -1, _id: -1 } as const,
+      hint: "companyId_1_projectId_1_recordedAt_-1__id_-1",
+    },
+    // M07/B4 (agent A): Amendment {companyId, projectId, createdAt:-1, _id:-1} (pinned: the status index shares the prefix).
+    amendment: {
+      filter: { companyId, projectId, deletedAt: null, ...afterCursor("createdAt", cursor) },
+      sort: { createdAt: -1, _id: -1 } as const,
+      hint: "companyId_1_projectId_1_createdAt_-1__id_-1",
     },
   };
 }
@@ -324,6 +348,103 @@ async function auditEntries(companyId: ObjectIdT, projectId: ObjectIdT, cursor: 
   });
 }
 
+// M07/B3 (agent A) ─────────────────────────────────────────────────────────────
+
+type ProgressRow = {
+  _id: ObjectIdT;
+  workItemId: ObjectIdT;
+  mode: string;
+  inputValue: number;
+  cumulativeQuantity: number;
+  cumulativePercent: number;
+  previousCumulativeQuantity: number;
+  recordedAt: Date;
+  recordedBy: ObjectIdT;
+  note?: string | null;
+  mediaIds?: ObjectIdT[];
+  isCorrection?: boolean;
+  overrun?: boolean;
+};
+
+async function progressEntries(companyId: ObjectIdT, projectId: ObjectIdT, cursor: TimelineCursor | null, take: number): Promise<Entry[]> {
+  const query = timelineQueries(companyId, projectId, cursor).progress;
+  const rows = await ProgressEntry.find(query.filter)
+    .sort(query.sort)
+    .hint(query.hint)
+    .limit(take)
+    .select("_id workItemId mode inputValue cumulativeQuantity cumulativePercent previousCumulativeQuantity recordedAt recordedBy note mediaIds isCorrection overrun")
+    .lean<ProgressRow[]>();
+  const itemIds = [...new Set(rows.map((row) => String(row.workItemId)))].map((id) => new mongoose.Types.ObjectId(id));
+  const items = itemIds.length
+    ? await WorkItem.find({ _id: { $in: itemIds }, companyId, projectId }).select("_id number description unit").lean<Array<{ _id: ObjectIdT; number?: string | null; description?: string; unit?: string | null }>>()
+    : [];
+  const byId = new Map(items.map((item) => [String(item._id), item]));
+  return rows.map((row) => {
+    const item = byId.get(String(row.workItemId));
+    return {
+      type: "progress",
+      id: String(row._id),
+      at: iso(row.recordedAt),
+      actor: { id: String(row.recordedBy), name: null },
+      actorUserId: String(row.recordedBy),
+      summary: createI18nKey("progress.timeline.recorded"),
+      refs: {
+        workItemId: String(row.workItemId),
+        number: item?.number ?? null,
+        description: truncate(item?.description),
+        unit: item?.unit ?? null,
+        mode: row.mode,
+        inputValue: row.inputValue,
+        cumulativeQuantity: row.cumulativeQuantity,
+        cumulativePercent: row.cumulativePercent,
+        previousCumulativeQuantity: row.previousCumulativeQuantity,
+        isCorrection: Boolean(row.isCorrection),
+        overrun: Boolean(row.overrun),
+        note: row.note ?? null,
+        mediaIds: (row.mediaIds ?? []).map(String),
+      },
+    };
+  });
+}
+
+// M07/B4 (agent A) ─────────────────────────────────────────────────────────────
+
+type AmendmentTimelineRow = {
+  _id: ObjectIdT;
+  number?: string | null;
+  title: string;
+  status: string;
+  origin?: string | null;
+  createdBy: ObjectIdT;
+  reportedBy?: ObjectIdT | null;
+  createdAt: Date;
+  totals?: { netExclTax?: number | null } | null;
+};
+
+async function amendmentEntries(companyId: ObjectIdT, projectId: ObjectIdT, cursor: TimelineCursor | null, take: number, canViewMoney: boolean): Promise<Entry[]> {
+  const query = timelineQueries(companyId, projectId, cursor).amendment;
+  const rows = await Amendment.find(query.filter).sort(query.sort).hint(query.hint).limit(take).select("_id number title status origin createdBy reportedBy createdAt totals.netExclTax").lean<AmendmentTimelineRow[]>();
+  return rows.map((row) => {
+    const actorId = String(row.reportedBy ?? row.createdBy);
+    return {
+      type: "amendment",
+      id: String(row._id),
+      at: iso(row.createdAt),
+      actor: { id: actorId, name: null },
+      actorUserId: actorId,
+      summary: createI18nKey(`amendments.timeline.${row.status}`),
+      refs: {
+        amendmentId: String(row._id),
+        number: row.number ?? null,
+        title: truncate(row.title),
+        status: row.status,
+        origin: row.origin ?? null,
+        ...(canViewMoney ? { netExclTax: row.totals?.netExclTax ?? 0 } : {}),
+      },
+    };
+  });
+}
+
 // ── page ─────────────────────────────────────────────────────────────────────
 
 export async function getProjectTimeline(params: {
@@ -338,13 +459,15 @@ export async function getProjectTimeline(params: {
   const projectId = new mongoose.Types.ObjectId(String(params.projectId));
   const take = params.limit + 1;
   const threads = await visibleThreads({ companyId, projectId, viewer: params.viewer });
-  const [media, messages, stock, audit] = await Promise.all([
+  const [media, messages, stock, audit, progress, amendments] = await Promise.all([
     mediaEntries(companyId, projectId, params.cursor, take),
     messageEntries(companyId, projectId, params.cursor, take, threads),
     params.viewer.canViewStock ? stockEntries(companyId, projectId, params.cursor, take) : Promise.resolve([]),
     params.viewer.canViewAudit ? auditEntries(companyId, projectId, params.cursor, take, params.viewer.canViewProjectFinancials) : Promise.resolve([]),
+    params.viewer.canViewProgress ? progressEntries(companyId, projectId, params.cursor, take) : Promise.resolve([]),
+    params.viewer.canViewAmendments ? amendmentEntries(companyId, projectId, params.cursor, take, params.viewer.canViewProjectFinancials) : Promise.resolve([]),
   ]);
-  const page = mergeTimeline<Entry>([media, messages, stock, audit], params.limit);
+  const page = mergeTimeline<Entry>([media, messages, stock, audit, progress, amendments], params.limit);
 
   const userIds = [...new Set(page.items.map((item) => item.actorUserId).filter((id): id is string => Boolean(id)))];
   const users = userIds.length

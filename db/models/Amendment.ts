@@ -78,6 +78,8 @@ const AmendmentSchema = new mongoose.Schema(
     parentType: { type: String, enum: AMENDMENT_PARENT_TYPES, default: "project" },
     projectId: { type: ObjectId, ref: "Project", required: true },
     number: { type: String, default: null },
+    // M07/B4: sequence of the allocated number (Counter value), used to number amendment-born work items "A<seq>.<n>".
+    numberSequence: { type: Number, default: null },
     title: { type: String, required: true, maxlength: AMENDMENT_TITLE_MAX, trim: true },
     description: { type: String, default: null, maxlength: AMENDMENT_DESCRIPTION_MAX },
     origin: { type: String, enum: AMENDMENT_ORIGINS, default: "manager" },
@@ -111,6 +113,8 @@ const AmendmentSchema = new mongoose.Schema(
     signedPdfStorageKey: { type: String, default: null },
     signedPdfSha256: { type: String, default: null },
     appliedAt: { type: Date, default: null },
+    // M07/B4: the immutable "contract" Document archiving the signed PDF (null until archived; the daily pass retries).
+    archivedDocumentId: { type: ObjectId, ref: "Document", default: null },
     cancelledAt: { type: Date, default: null },
     createdBy: { type: ObjectId, ref: "User", required: true },
     updatedBy: { type: ObjectId, ref: "User", default: null },

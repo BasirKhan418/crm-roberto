@@ -34,12 +34,15 @@ export function quotaResponseOrThrow(error: unknown): NextResponse {
 /** What the caller may see on the timeline (module permissions with role-matrix overrides, M06-D5, M06-D10). */
 export async function timelineViewerOf(auth: Granted): Promise<TimelineViewer> {
   const base = { companyId: auth.companyId, role: auth.user.role, featureFlags: auth.company.featureFlags };
-  const [chat, materials, projects, materialCost, financials] = await Promise.all([
+  const [chat, materials, projects, materialCost, financials, progress, amendments] = await Promise.all([
     getEffectiveModulePermissions({ ...base, moduleKey: "projectChat" }),
     getEffectiveModulePermissions({ ...base, moduleKey: "materials" }),
     getEffectiveModulePermissions({ ...base, moduleKey: "projects" }),
     canViewMaterialCost(auth),
     canViewProjectFinancials(auth),
+    // M07/B3–B4 (agent A): progress entries and amendment events on the timeline.
+    getEffectiveModulePermissions({ ...base, moduleKey: "progress" }),
+    getEffectiveModulePermissions({ ...base, moduleKey: "amendments" }),
   ]);
   return {
     userId: auth.user.id,
@@ -49,5 +52,7 @@ export async function timelineViewerOf(auth: Granted): Promise<TimelineViewer> {
     canViewAudit: projects.canView,
     canViewMaterialCost: materialCost,
     canViewProjectFinancials: financials,
+    canViewProgress: progress.canView,
+    canViewAmendments: amendments.canView,
   };
 }

@@ -193,8 +193,26 @@ describe("record progress", () => {
 
   it("two concurrent entries on one item: both saved, chained (previous = the other's cumulative), cache == last entry", async () => {
     as(W.technician);
-    const [a, b] = await Promise.all([record(W.wi1, { mode: "percent", value: 30 }), record(W.wi1, { mode: "percent", value: 50 })]);
-    expect([a.status, b.status]).toEqual([201, 201]);
+    // Barrier: both transactions have read the item before either writes (the loser conflicts, retries, re-reads).
+    const original = ProgressEntry.insertMany.bind(ProgressEntry);
+    let arrived = 0;
+    let release!: () => void;
+    const both = new Promise<void>((resolve) => (release = resolve));
+    const barrier = vi.spyOn(ProgressEntry, "insertMany").mockImplementation((async (...args: Parameters<typeof original>) => {
+      arrived += 1;
+      if (arrived === 2) release();
+      if (arrived <= 2) await both;
+      return original(...args);
+    }) as never);
+    let a: Awaited<ReturnType<typeof record>>;
+    let b: Awaited<ReturnType<typeof record>>;
+    try {
+      [a, b] = await Promise.all([record(W.wi1, { mode: "percent", value: 30 }), record(W.wi1, { mode: "percent", value: 50 })]);
+    } finally {
+      barrier.mockRestore();
+    }
+    expect(arrived).toBeGreaterThanOrEqual(3);
+    expect([a.status, b.status], `${a.text} ${b.text}`).toEqual([201, 201]);
     const entries = await ProgressEntry.find({ workItemId: oid(W.wi1) }).sort({ createdAt: 1, _id: 1 }).lean<Array<{ cumulativeQuantity: number; previousCumulativeQuantity: number }>>();
     expect(entries).toHaveLength(2);
     const previous = entries.map((entry) => entry.previousCumulativeQuantity).sort((x, y) => x - y);

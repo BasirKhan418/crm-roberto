@@ -1168,3 +1168,70 @@ export async function sendExternalDigestEmail({
     text: messageBody,
   });
 }
+
+// M07/B4 (agent A)
+/**
+ * M07/B4: amendment approval email (pattern of sendSignLink): one message to every recipient with the amendment PDF
+ * attached and the public link `${APP_URL}/amendment/<token>` (the raw token exists only here; only its SHA-256 is
+ * stored). Amount = the amendment's signed total incl. VAT (cents). Texts in amendments.email.* (EN/FR by locale).
+ */
+export async function sendAmendmentEmail({
+  to,
+  clientName,
+  companyName,
+  amendmentNumber,
+  projectName,
+  totalInclTax,
+  validUntil,
+  url,
+  messageBody = null,
+  locale = 'fr',
+  pdfBuffer,
+}: {
+  to: string[];
+  clientName: string;
+  companyName: string;
+  amendmentNumber: string;
+  projectName: string;
+  totalInclTax: number;
+  validUntil: Date | string;
+  url: string;
+  messageBody?: string | null;
+  locale?: TranslationLocale;
+  pdfBuffer: Buffer;
+}) {
+  const formatDay = (value: Date | string) =>
+    new Intl.DateTimeFormat(locale === 'fr' ? 'fr-FR' : 'en-GB', { timeZone: 'UTC', day: '2-digit', month: '2-digit', year: 'numeric' }).format(new Date(value));
+  const formattedTotal = new Intl.NumberFormat(locale === 'fr' ? 'fr-FR' : 'en-US', { style: 'currency', currency: 'EUR' }).format(totalInclTax / 100);
+  const subject = translate(locale, 'amendments.email.subject', { number: amendmentNumber, project: projectName });
+  const body = messageBody?.trim() ? messageBody.trim() : translate(locale, 'amendments.email.body', { number: amendmentNumber, project: projectName });
+  const details = [
+    { label: translate(locale, 'amendments.email.projectLabel'), value: projectName },
+    { label: translate(locale, 'amendments.email.amountLabel'), value: formattedTotal },
+    { label: translate(locale, 'amendments.email.validUntilLabel'), value: formatDay(validUntil) },
+  ];
+  const html = buildDocumentEmailTemplate({
+    subject,
+    companyName,
+    clientName,
+    documentLabel: translate(locale, 'amendments.email.documentLabel'),
+    documentNumber: amendmentNumber,
+    details,
+    messageBody: body,
+    locale,
+    ctaLabel: translate(locale, 'amendments.email.ctaLabel'),
+    ctaUrl: url,
+    ctaNote: translate(locale, 'amendments.email.ctaNote'),
+  });
+  const text = [body, '', ...details.map((detail) => `${detail.label}: ${detail.value}`), '', url].join('\n');
+  return sendDocumentEmail({
+    to: to.join(', '),
+    subject,
+    html,
+    text,
+    companyName,
+    attachmentFilename: `${amendmentNumber}.pdf`,
+    pdfBuffer,
+  });
+}
+// end M07/B4
