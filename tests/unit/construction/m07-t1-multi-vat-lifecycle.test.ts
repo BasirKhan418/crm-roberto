@@ -30,7 +30,7 @@ const ITEMS: FinanceWorkItem[] = [
   { id: "C", source: "quote", originalContractQuantity: 35.5, contractQuantity: 35.5, unitPriceExclTax: 2250, vatRate: 3, completedQuantity: 0, invoicedQuantity: 0 },
 ];
 
-const withCompleted = (items: FinanceWorkItem[], completed: Record<string, number>) => items.map((wi) => ({ ...wi, completedQuantity: completed[wi.id] ?? wi.completedQuantity }));
+const withCompleted = (items: FinanceWorkItem[], completed: Record<string, number>): FinanceWorkItem[] => items.map((wi) => ({ ...wi, completedQuantity: completed[wi.id] ?? wi.completedQuantity }));
 const applyInvoiced = (items: FinanceWorkItem[], inv: ProgressInvoice) => {
   const after = new Map(inv.progressLines.map((line) => [line.workItemId, line.cumulativeQuantity]));
   return items.map((wi) => (after.has(wi.id) ? { ...wi, invoicedQuantity: after.get(wi.id)! } : wi));
