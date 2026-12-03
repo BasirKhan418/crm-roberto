@@ -495,7 +495,8 @@ export async function listProgressHistory(params: {
   const companyId = oid(params.companyId);
   if (!isId(params.workItemId)) return fail(404, "progress.workItemNotFound");
   const item = await WorkItem.findOne({ _id: oid(params.workItemId), companyId, projectId: params.projectId, deletedAt: null }).lean<WorkItemRow | null>();
-  if (!item) return fail(404, "progress.workItemNotFound");
+  // M07/T3: sections / notes carry no progress — 404 like POST (writeEntriesInSession), not an empty history.
+  if (!item || (item.kind && item.kind !== "item")) return fail(404, "progress.workItemNotFound");
   const query = progressHistoryQuery(companyId, item._id);
   const skip = (params.query.page - 1) * params.query.limit;
   const [rows, total] = await Promise.all([
