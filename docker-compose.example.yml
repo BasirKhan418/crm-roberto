@@ -42,6 +42,13 @@ services:
     healthcheck:
       disable: true
 
+  # KI-004 / M07-D15: quote and invoice emails with their PDF (PDF_RENDER_MODE=queue).
+  worker-document-delivery:
+    <<: *app
+    command: ["npm", "run", "worker:document-delivery"]
+    healthcheck:
+      disable: true
+
   scheduler:
     <<: *app
     command: ["node", "cron/reminders-scheduler.js"]

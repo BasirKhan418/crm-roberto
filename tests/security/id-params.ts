@@ -170,6 +170,14 @@ export const ID_PARAMS: Record<string, Record<string, Picker>> = {
   "/api/workflows/[id]": { id: (c) => c.workflows.quote },
   "/api/workflows/[id]/activate": { id: (c) => c.workflows.supplier },
   "/api/workflows/[id]/deactivate": { id: (c) => c.workflows.supplier },
+  // M07/B5 (agent B): billing routes on the project that carries the seeded schedule; credit note on an issued invoice.
+  "/api/projects/[id]/billing/summary": { id: (c) => c.m07.multiVatProject },
+  "/api/projects/[id]/billing/preview": { id: (c) => c.m07.multiVatProject },
+  "/api/projects/[id]/billing/issue": { id: (c) => c.m07.multiVatProject },
+  "/api/projects/[id]/billing/schedule": { id: (c) => c.m07.multiVatProject },
+  "/api/projects/[id]/billing/schedule/[entryId]/skip": { id: (c) => c.m07.multiVatProject, entryId: (c) => c.m07.scheduleEntries[0] },
+  "/api/invoices/[id]/credit-note": { id: (c) => c.invoices.issued },
+  // end M07/B5
 };
 
 /** Param names in a URL template, e.g. "/api/clients/[id]/notes" → ["id"]. */

@@ -301,6 +301,14 @@ const CONSTRUCTION_CALLS: Array<["GET" | "POST" | "PUT" | "PATCH" | "DELETE", st
   ["POST", `/api/projects/${beta.m07.multiVatProject}/amendments/${beta.m07.reportedAmendment}/reopen`],
   ["GET", `/api/projects/${beta.m07.multiVatProject}/amendments/${beta.m07.reportedAmendment}/pdf`],
   // end M07/B4
+  // M07/B5 (agent B): project billing (the credit-note route is not feature-gated: invoices are not, M07-D16)
+  ["GET", `/api/projects/${beta.m07.multiVatProject}/billing/summary`],
+  ["POST", `/api/projects/${beta.m07.multiVatProject}/billing/preview`],
+  ["POST", `/api/projects/${beta.m07.multiVatProject}/billing/issue`],
+  ["GET", `/api/projects/${beta.m07.multiVatProject}/billing/schedule`],
+  ["PUT", `/api/projects/${beta.m07.multiVatProject}/billing/schedule`],
+  ["POST", `/api/projects/${beta.m07.multiVatProject}/billing/schedule/${beta.m07.scheduleEntries[0]}/skip`],
+  // end M07/B5
 ];
 
 test.describe("construction feature off (Beta)", () => {

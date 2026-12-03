@@ -168,6 +168,12 @@ const ID_BODIES: Record<string, Record<string, unknown>> = {
   "PATCH /api/projects/[id]/amendments/[amendmentId]": { title: "Cross-company rename" },
   "POST /api/projects/[id]/amendments/[amendmentId]/send": { recipients: ["cross-company@example.test"] },
   // end M07/B4
+  // M07/B5 (agent B): valid bodies, so the answer proves the feature / ownership check, not the validation.
+  "POST /api/projects/[id]/billing/preview": { kind: "advance", mode: "percent", value: 10 },
+  "POST /api/projects/[id]/billing/issue": { kind: "advance", mode: "percent", value: 10 },
+  "PUT /api/projects/[id]/billing/schedule": { entries: [] },
+  "POST /api/invoices/[id]/credit-note": { amountExclTax: 100, reason: "Cross-company credit" },
+  // end M07/B5
   "POST /api/share-links/[id]/email": { to: ["cross-company@example.test"], token: "A".repeat(43) },
   "PATCH /api/time-entries/[id]": { hours: 1 },
   "PATCH /api/settings/users/[id]/cost-rate": { hourlyCostRate: 1 },

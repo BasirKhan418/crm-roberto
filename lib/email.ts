@@ -30,6 +30,8 @@ interface SendSignLinkParams extends BaseSendParams {
 }
 
 interface SendInvoiceParams extends BaseSendParams {
+  /** M07/B5 (optional, backward compatible): several recipients (+ cc). When given, `to` is ignored. */
+  recipients?: { to: string[]; cc?: string[] } | null;
   invoiceNumber: string;
   paymentUrl?: string | null;
   amount: string;
@@ -231,14 +233,17 @@ async function sendDocumentEmail({
   companyName,
   attachmentFilename,
   pdfBuffer,
+  cc,
 }: {
-  to: string;
+  to: string | string[];
   subject: string;
   html: string;
   text: string;
   companyName: string;
   attachmentFilename: string;
   pdfBuffer?: Buffer;
+  /** M07/B5: optional copies (multi-recipient invoice sending). */
+  cc?: string[];
 }) {
   const emailTransporter = await ConnectEmailClient();
   if (!emailTransporter) {
@@ -248,6 +253,7 @@ async function sendDocumentEmail({
   await emailTransporter.sendMail({
     from: `"${companyName || "CRM"}" <${process.env.EMAIL_USER_V2 || process.env.EMAIL_USER}>`,
     to,
+    ...(cc && cc.length > 0 ? { cc } : {}),
     subject,
     html,
     text,
@@ -500,6 +506,7 @@ export async function sendPurchaseOrder({
 
 export async function sendInvoice({
   to,
+  recipients = null,
   clientName,
   invoiceNumber,
   paymentUrl,
@@ -556,7 +563,8 @@ export async function sendInvoice({
   const text = textLines.join('\n');
 
   return sendDocumentEmail({
-    to,
+    to: recipients && recipients.to.length > 0 ? recipients.to : to,
+    ...(recipients?.cc && recipients.cc.length > 0 ? { cc: recipients.cc } : {}),
     subject: resolvedSubject,
     html,
     text,
@@ -1209,6 +1217,36 @@ export async function sendAmendmentEmail({
     { label: translate(locale, 'amendments.email.projectLabel'), value: projectName },
     { label: translate(locale, 'amendments.email.amountLabel'), value: formattedTotal },
     { label: translate(locale, 'amendments.email.validUntilLabel'), value: formatDay(validUntil) },
+// M07/B5 (agent B)
+/**
+ * M07/B5: "an invoice is ready to issue" email to a manager (invoice-schedule pass, lib/cron/invoice-schedule-pass.ts).
+ * ROBY never issues the invoice itself: the email links to the project's billing tab with the step preselected.
+ * EN/FR by the recipient's locale; texts in billing.email.*.
+ */
+export async function sendInvoiceProposalEmail({
+  to,
+  recipientName,
+  companyName,
+  projectLabel,
+  stepLabel,
+  plannedDate,
+  link,
+  locale = 'fr',
+}: {
+  to: string;
+  recipientName: string;
+  companyName: string;
+  projectLabel: string;
+  stepLabel: string;
+  plannedDate: string;
+  link: string;
+  locale?: TranslationLocale;
+}) {
+  const subject = translate(locale, 'billing.email.proposalSubject', { project: projectLabel });
+  const messageBody = translate(locale, 'billing.email.proposalBody', { step: stepLabel, date: plannedDate, project: projectLabel });
+  const details = [
+    { label: translate(locale, 'billing.email.proposalStepLabel'), value: stepLabel },
+    { label: translate(locale, 'billing.email.proposalDateLabel'), value: plannedDate },
   ];
   const html = buildDocumentEmailTemplate({
     subject,
@@ -1235,3 +1273,27 @@ export async function sendAmendmentEmail({
   });
 }
 // end M07/B4
+    clientName: recipientName,
+    documentLabel: translate(locale, 'billing.email.proposalDocumentLabel'),
+    documentNumber: projectLabel,
+    details,
+    messageBody,
+    locale,
+    ctaLabel: translate(locale, 'billing.email.openLabel'),
+    ctaUrl: link,
+    showPdfAttached: false,
+  });
+  const text = [messageBody, '', ...details.map((detail) => `${detail.label}: ${detail.value}`), '', `${translate(locale, 'billing.email.openLabel')}: ${link}`].join('\n');
+  const emailTransporter = await ConnectEmailClient();
+  if (!emailTransporter) {
+    throw new Error('Failed to connect to email service');
+  }
+  await emailTransporter.sendMail({
+    from: `"${companyName || 'CRM'}" <${process.env.EMAIL_USER_V2 || process.env.EMAIL_USER}>`,
+    to,
+    subject,
+    html,
+    text,
+  });
+}
+// end M07/B5

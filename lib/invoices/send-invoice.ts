@@ -1,0 +1,342 @@
+/**
+ * POST /api/invoices/[id]/send, moved out of the route unchanged (M07/B5) so project billing can send right after
+ * issuing, plus:
+ *  - M07/B5 multi-recipient sending: optional `to` (1–10) / `cc` lists; without them the recipient is resolved exactly
+ *    as before (billing email → snapshot email → the `email` field). Every send appends sendHistory.
+ *  - Credit notes (status "paid") are sendable as a document; they never get a payment link (normal mode forced).
+ *  - Advance / progress / final / credit-note PDFs (lib/pdf/project-billing-pdf.ts); standard PDFs unchanged.
+ *  - KI-004 (M07-D15): PDF_RENDER_MODE=queue renders + emails in the document-delivery worker (lib/pdf/delivery.ts).
+ * Server-only.
+ */
+import mongoose from 'mongoose';
+
+import ConnectDb from '@/db/connectDb';
+import Client from '@/db/models/Client';
+import Invoice from '@/db/models/Invoice';
+import Payment from '@/db/models/Payment';
+import StripeConnect from '@/db/models/StripeConnect';
+import { resolveCompanyOwnerUserId } from '@/db/repository/company-owner';
+import { getCompanyProfileByUserId } from '@/db/repository/cprofile';
+import { extractClientSnapshot } from '@/lib/address';
+import { resolveSendMessage } from '@/lib/company-settings/server';
+import { buildPdfExtras } from '@/lib/custom-fields/pdf-server';
+import type { StageTimer } from '@/lib/diagnostics/stage-timer';
+import { formatInvoiceDisplayNumber } from '@/lib/i18n/messages';
+import { enqueueDocumentDelivery, pdfRenderMode, PdfRenderError, renderPdfSpec, type DeliveryEmail, type DocumentDeliveryJobData, type PdfDocumentSpec } from '@/lib/pdf/delivery';
+import { recordDelivery, sendDeliveryEmail } from '@/lib/pdf/delivery-job';
+import { PROJECT_BILLING_PDF_FIELDS, projectBillingPdfDataOf } from '@/lib/pdf/project-billing-pdf';
+import { scopedFilter, type TenantScope } from '@/lib/tenant';
+import { buildInvoicePayUrl, generatePaymentToken, generateTokenExpiry, isTokenExpired } from '@/lib/tokens';
+
+export type InvoiceSendMode = 'normal' | 'online';
+
+export type InvoiceSendInput = {
+  email?: string;
+  subject?: string;
+  message?: string;
+  locale: 'en' | 'fr';
+  sendMode: InvoiceSendMode;
+  /** M07/B5: explicit recipients (already validated, 1–10). */
+  to?: string[];
+  cc?: string[];
+};
+
+export type InvoiceSendResult =
+  | { ok: true; delivery: 'sent' | 'queued'; to: string[]; cc: string[] }
+  | { ok: false; status: number; message: string };
+
+const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+export async function sendInvoiceDocument(params: {
+  tenant: TenantScope;
+  companyId: string;
+  userId: string;
+  invoiceId: string;
+  input: InvoiceSendInput;
+  appUrl: string;
+  timer?: StageTimer;
+}): Promise<InvoiceSendResult> {
+  const { tenant, input, timer } = params;
+  const locale = input.locale;
+  const customSubject = typeof input.subject === 'string' && input.subject.trim() ? input.subject.trim() : undefined;
+  const customMessageBody = typeof input.message === 'string' && input.message.trim() ? input.message.trim() : undefined;
+
+  await ConnectDb();
+
+  if (!mongoose.Types.ObjectId.isValid(params.invoiceId)) {
+    return { ok: false, status: 404, message: 'Invoice not found' };
+  }
+
+  const invoice = await Invoice.findOne(scopedFilter(tenant, 'userId', { _id: params.invoiceId }))
+    .select(
+      `_id userId clientId invoiceNumber quoteNumber date dueDate status lineItems totalExcludingTax totalVat totalIncludingTax depositPercentage notes paymentToken paymentTokenExpiry clientSnapshot customFields ${PROJECT_BILLING_PDF_FIELDS}`
+    )
+    .lean();
+  timer?.mark('load');
+
+  if (!invoice) {
+    return { ok: false, status: 404, message: 'Invoice not found' };
+  }
+
+  const isCreditNote = (invoice as { invoiceKind?: string | null }).invoiceKind === 'credit_note';
+  if (invoice.status === 'paid' && !isCreditNote) {
+    return { ok: false, status: 403, message: 'Cannot send a paid invoice' };
+  }
+  // A credit note has nothing to collect: never a payment link.
+  const sendMode: InvoiceSendMode = isCreditNote ? 'normal' : input.sendMode;
+
+  const invoiceOwnerId = String(invoice.userId);
+
+  if (sendMode === 'online') {
+    const stripeConnect = await StripeConnect.findOne(scopedFilter(tenant, 'userId', { userId: await resolveCompanyOwnerUserId({ userId: invoiceOwnerId, companyId: params.companyId }) }))
+      .select('onboardingComplete chargesEnabled payoutsEnabled')
+      .lean<{ onboardingComplete?: boolean; chargesEnabled?: boolean; payoutsEnabled?: boolean } | null>();
+
+    if (!stripeConnect?.onboardingComplete || !stripeConnect?.chargesEnabled) {
+      return { ok: false, status: 422, message: 'Please connect Stripe before sending invoice with online payment.' };
+    }
+  }
+
+  let to: string[];
+  const cc = input.cc ?? [];
+  if (input.to && input.to.length > 0) {
+    to = input.to;
+  } else {
+    const clientDoc = await Client.findOne(scopedFilter(tenant, 'user', { _id: invoice.clientId }))
+      .select('billingEmail')
+      .lean<{ billingEmail?: string | null } | null>();
+
+    const billingEmail = clientDoc?.billingEmail?.trim() ?? '';
+    const snapshotEmail = invoice.clientSnapshot?.email?.trim() ?? '';
+    const providedEmail = typeof input.email === 'string' && input.email.trim() ? input.email.trim() : '';
+
+    let recipientEmail = billingEmail || snapshotEmail;
+
+    if (providedEmail) {
+      const providedLower = providedEmail.toLowerCase();
+      const snapshotLower = snapshotEmail.toLowerCase();
+      const billingLower = billingEmail.toLowerCase();
+
+      const isLegacyDefaultSnapshot = Boolean(billingEmail) && providedLower === snapshotLower && providedLower !== billingLower;
+      recipientEmail = isLegacyDefaultSnapshot ? billingEmail : providedEmail;
+    }
+
+    if (!recipientEmail) {
+      return { ok: false, status: 400, message: 'Client email is required' };
+    }
+
+    if (!EMAIL_REGEX.test(recipientEmail)) {
+      return { ok: false, status: 400, message: 'Invalid email address' };
+    }
+    to = [recipientEmail];
+  }
+
+  const appUrl = params.appUrl;
+  let paymentUrl: string | null = null;
+
+  if (sendMode === 'online') {
+    let paymentToken = typeof invoice.paymentToken === 'string' && invoice.paymentToken.trim() ? invoice.paymentToken : null;
+    let paymentTokenExpiry = invoice.paymentTokenExpiry ?? null;
+
+    if (!paymentToken || isTokenExpired(paymentTokenExpiry)) {
+      paymentToken = generatePaymentToken();
+      paymentTokenExpiry = generateTokenExpiry(30);
+      await Invoice.updateOne(
+        scopedFilter(tenant, 'userId', { _id: invoice._id }),
+        { $set: { paymentToken, paymentTokenExpiry } }
+      );
+    }
+
+    paymentUrl = buildInvoicePayUrl(paymentToken, appUrl);
+  }
+
+  const companyResult = await getCompanyProfileByUserId(tenant, await resolveCompanyOwnerUserId({ userId: invoiceOwnerId, companyId: params.companyId }));
+  timer?.mark('profile');
+  const profile = companyResult.success
+    ? (companyResult.profile as {
+        companyName?: string | null;
+        ownerName?: string | null;
+        address?: string | null;
+        streetNumber?: string | null;
+        streetName?: string | null;
+        postalCode?: string | null;
+        city?: string | null;
+        country?: string | null;
+        phone?: string | null;
+        businessEmail?: string | null;
+        vatNumber?: string | null;
+        logoUrl?: string | null;
+      })
+    : null;
+
+  const companyName = profile?.companyName || profile?.ownerName || 'CRM';
+
+  const amount = new Intl.NumberFormat(locale === 'fr' ? 'fr-FR' : 'en-GB', {
+    style: 'currency',
+    currency: 'EUR',
+  }).format(invoice.totalIncludingTax / 100);
+
+  const computedLineItems = invoice.lineItems.map((item) => ({
+    name: item.name,
+    quantity: item.quantity,
+    baseUnitPriceExcludingTax: item.baseUnitPriceExcludingTax,
+    discountPercentage: item.discountPercentage,
+    discountAmountExcludingTax: item.discountAmountExcludingTax,
+    vatRate: item.vatRate,
+    totalExcludingTax: item.totalExcludingTax,
+    lineType: item.lineType ?? null,
+    // M04/B1: structure of invoices converted from structured quotes.
+    kind: (item as { kind?: string | null }).kind ?? 'item',
+    number: (item as { number?: string | null }).number ?? null,
+    level: (item as { level?: number | null }).level ?? 0,
+    unit: (item as { unit?: string | null }).unit ?? null,
+  }));
+  const depositPercentage = typeof invoice.depositPercentage === 'number' ? invoice.depositPercentage : 100;
+
+  const totalExcludingTaxBeforeDiscount = computedLineItems.reduce(
+    (sum, item) => sum + item.baseUnitPriceExcludingTax * item.quantity,
+    0
+  );
+  const totalDiscountExcludingTax = computedLineItems.reduce(
+    (sum, item) => sum + item.discountAmountExcludingTax,
+    0
+  );
+
+  const payments = await Payment.find(
+    scopedFilter(tenant, 'userId', {
+      invoiceId: invoice._id,
+      status: 'succeeded',
+    })
+  )
+    .sort({ paidAt: -1, createdAt: -1 })
+    .select('amount method type paidAt createdAt')
+    .lean();
+
+  const baseCompanyData = profile
+    ? {
+        companyName: profile.companyName ?? profile.ownerName ?? 'CRM',
+        ownerName: profile.ownerName ?? null,
+        address: profile.address ?? null,
+        streetNumber: profile.streetNumber ?? null,
+        streetName: profile.streetName ?? null,
+        postalCode: profile.postalCode ?? null,
+        city: profile.city ?? null,
+        country: profile.country ?? null,
+        phone: profile.phone ?? null,
+        businessEmail: profile.businessEmail ?? null,
+        vatNumber: profile.vatNumber ?? null,
+        logoUrl: profile.logoUrl ?? null,
+      }
+    : null;
+
+  const pdfExtras = await buildPdfExtras({
+    companyId: params.companyId,
+    entity: 'invoice',
+    customFields: (invoice as { customFields?: Record<string, unknown> | null }).customFields,
+    locale,
+  });
+  timer?.mark('extras');
+
+  const projectBilling = projectBillingPdfDataOf(invoice as Parameters<typeof projectBillingPdfDataOf>[0]);
+  const pdf: PdfDocumentSpec = {
+    template: 'invoice',
+    props: {
+      invoice: {
+        ...pdfExtras,
+        status: invoice.status,
+        invoiceNumber: invoice.invoiceNumber,
+        quoteNumber: invoice.quoteNumber ?? null,
+        date: invoice.date,
+        dueDate: invoice.dueDate ?? null,
+        clientSnapshot: extractClientSnapshot(invoice.clientSnapshot),
+        lineItems: computedLineItems,
+        totalExcludingTaxBeforeDiscount,
+        totalDiscountExcludingTax,
+        totalExcludingTax: invoice.totalExcludingTax,
+        totalVat: invoice.totalVat,
+        totalIncludingTax: invoice.totalIncludingTax,
+        depositPercentage,
+        notes: invoice.notes ?? null,
+        payments: payments.map((payment) => ({
+          amount: payment.amount,
+          method: payment.method,
+          type: payment.type,
+          paidAt: payment.paidAt ?? null,
+          createdAt: payment.createdAt ?? null,
+        })),
+        // M07/B5: only on project invoices / credit notes (absent = the standard layout, unchanged).
+        ...(projectBilling ? { projectBilling } : {}),
+      },
+      company: baseCompanyData,
+      paymentUrl,
+      locale,
+    },
+  };
+
+  // M02/B6: company email template (used when the subject / message is empty; link always kept).
+  const sendMessage = await resolveSendMessage({
+    companyId: params.companyId,
+    kind: 'invoiceSend',
+    locale,
+    subject: customSubject,
+    message: customMessageBody,
+    values: {
+      clientName: invoice.clientSnapshot?.fullName ?? '',
+      documentNumber: formatInvoiceDisplayNumber(locale, invoice.invoiceNumber),
+      amount,
+      dueDate: invoice.dueDate
+        ? new Intl.DateTimeFormat(locale === 'fr' ? 'fr-FR' : 'en-GB').format(new Date(invoice.dueDate))
+        : '',
+      companyName,
+      link: sendMode === 'online' ? paymentUrl ?? '' : '',
+    },
+  });
+
+  const explicitRecipients = Boolean(input.to && input.to.length > 0);
+  const email: DeliveryEmail = {
+    kind: 'invoice',
+    params: {
+      to: explicitRecipients ? to.join(', ') : to[0],
+      ...(explicitRecipients ? { recipients: { to, cc } } : {}),
+      clientName: invoice.clientSnapshot?.fullName ?? 'Client',
+      invoiceNumber: invoice.invoiceNumber,
+      paymentUrl,
+      amount,
+      companyName,
+      locale,
+      includeOnlinePayment: sendMode === 'online',
+      subject: sendMessage.subject,
+      messageBody: sendMessage.messageBody,
+    },
+  };
+  const job: DocumentDeliveryJobData = {
+    companyId: params.companyId,
+    userId: params.userId,
+    record: { type: 'invoice', id: String(invoice._id), number: invoice.invoiceNumber },
+    pdf: JSON.parse(JSON.stringify(pdf)) as PdfDocumentSpec,
+    email,
+    after: { kind: 'invoice', invoiceId: String(invoice._id), sendHistory: { sentBy: params.userId, to, cc } },
+  };
+
+  if (pdfRenderMode() === 'queue' && (await enqueueDocumentDelivery(job))) {
+    timer?.mark('enqueue');
+    return { ok: true, delivery: 'queued', to, cc };
+  }
+
+  let pdfBuffer: Buffer;
+  try {
+    pdfBuffer = await renderPdfSpec(pdf);
+  } catch (error) {
+    if (error instanceof PdfRenderError) return { ok: false, status: 500, message: 'Failed to generate PDF' };
+    throw error;
+  }
+  timer?.mark('pdf');
+
+  await sendDeliveryEmail(email, pdfBuffer);
+  timer?.mark('email');
+
+  await recordDelivery({ tenant, companyId: params.companyId, userId: params.userId, record: job.record, after: job.after });
+  timer?.mark('status');
+
+  return { ok: true, delivery: 'sent', to, cc };
+}

@@ -40,6 +40,14 @@ module.exports = {
       max_memory_restart: "1500M",
     },
     {
+      // KI-004 / M07-D15: quote and invoice emails with their PDF (PDF_RENDER_MODE=queue).
+      name: "roby-worker-document-delivery",
+      script: "npm",
+      args: "run worker:document-delivery",
+      env,
+      max_memory_restart: "1000M",
+    },
+    {
       name: "roby-scheduler",
       script: "cron/reminders-scheduler.js",
       interpreter: "node",

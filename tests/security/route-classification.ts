@@ -394,6 +394,16 @@ export const ROUTE_CLASSIFICATION: Record<string, RouteClass> = {
   "/api/admin/companies/[id]/quotas": "admin",
   "/api/settings/usage": "company",
   // end M06/B7
+  // M07/B5 (agent B): project billing (feature construction; money behind projectFinancials:view), credit notes
+  // (invoices:manage, not feature-gated for standard invoices) and the invoice-schedule cron (CRON_SECRET).
+  "/api/projects/[id]/billing/summary": "company",
+  "/api/projects/[id]/billing/preview": "company",
+  "/api/projects/[id]/billing/issue": "company",
+  "/api/projects/[id]/billing/schedule": "company",
+  "/api/projects/[id]/billing/schedule/[entryId]/skip": "company",
+  "/api/invoices/[id]/credit-note": "company",
+  "/api/cron/invoice-schedule": "cron",
+  // end M07/B5
 };
 
 /**
