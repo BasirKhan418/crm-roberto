@@ -32,6 +32,7 @@ import { emitActivityChanged } from "@/lib/activity-events";
 import { appBaseUrl } from "@/lib/app-url";
 import { businessToday, dayDate } from "@/lib/calendar/view";
 import { generateExternalToken, hashExternalToken, isExternalTokenShape } from "@/lib/chat/token";
+import { loadTenantScope } from "@/lib/company-scope";
 import { normalizeCompanyFeatureFlags, type CompanyFeatureFlags } from "@/lib/company-features";
 import { completionSourceStatuses, completionTransition, remoteLinkState, type CompletionAction } from "@/lib/construction/completion-state";
 import { COMPLETION_TEXT_MAX, type CompletionStatus } from "@/lib/construction/constants";
@@ -45,6 +46,7 @@ import { renderCompletionReportPdf, type CompletionPdfPhoto, type CompletionPdfR
 import { recordSecurityEvent } from "@/lib/security/security-event";
 import { parseSignatureDataUrl } from "@/lib/signing/signature-image";
 import { getStorageDriver } from "@/lib/storage/driver";
+import { scopedFilter } from "@/lib/tenant";
 import type { CompletionReservationInput, CreateCompletionReportInput, PublicRefuseInput, PublicSignInput, SendRemoteInput, SignOnsiteInput, UpdateCompletionReportInput } from "@/validators/completion-report.schema";
 
 type ObjectIdT = mongoose.Types.ObjectId;
@@ -388,11 +390,17 @@ type PdfContext = {
   supersedesVersion: number | null;
 };
 
+/** The report's client (legacy model: scopedFilter with the scope of the REPORT's company, never the request's). */
+async function findClient(report: Pick<CompletionRow, "companyId" | "clientId">, select: string): Promise<unknown> {
+  const scope = await loadTenantScope(report.companyId);
+  return Client.findOne(scopedFilter(scope, "user", { _id: report.clientId })).select(select).lean();
+}
+
 async function loadPdfContext(report: CompletionRow): Promise<PdfContext> {
   const companyId = report.companyId;
   const [project, client, media, billing, previous] = await Promise.all([
     Project.findOne({ _id: report.projectId, companyId }).select("number name siteAddress").lean<PdfContext["project"] | null>(),
-    Client.findOne({ _id: report.clientId, companyId }).select("fullName companyName email phone address").lean<{ fullName?: string; companyName?: string; email?: string; phone?: string; address?: string } | null>(),
+    findClient(report, "fullName companyName email phone address") as Promise<{ fullName?: string; companyName?: string; email?: string; phone?: string; address?: string } | null>,
     report.mediaIds?.length
       ? ProjectMedia.find({ companyId, projectId: report.projectId, _id: { $in: report.mediaIds }, deletedAt: null })
           .select("_id phase title original.originalName display.storageKey capturedAt")
@@ -907,7 +915,7 @@ export async function publicCompletionView(ctx: PublicCompletionContext, token: 
   const { report } = ctx;
   const [billing, client] = await Promise.all([
     getBillingSettings(report.companyId),
-    Client.findOne({ _id: report.clientId, companyId: report.companyId }).select("fullName companyName").lean<{ fullName?: string; companyName?: string } | null>(),
+    findClient(report, "fullName companyName") as Promise<{ fullName?: string; companyName?: string } | null>,
   ]);
   const showAmounts = !billing.hideAmountsOnCompletion;
   const site = ctx.project.siteAddress as { city?: string | null } | null | undefined;
