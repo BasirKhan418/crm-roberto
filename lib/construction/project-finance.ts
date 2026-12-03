@@ -364,9 +364,20 @@ export type AdvanceInvoice = {
 };
 
 /**
+ * M07-D22: the work that future progress / final invoices can still bill, by quantity: Σ over active items of
+ * max(0, lineValue(contract) − lineValue(invoiced)) (credit notes by quantity give quantities back, by amount do not).
+ */
+export function uninvoicedWorkOf(financials: Pick<ProjectFinancials, "perWorkItem">): number {
+  return financials.perWorkItem.reduce((sum, row) => sum + Math.max(0, row.contractValue - row.invoicedValue), 0);
+}
+
+/**
  * §5 advance invoice: percent of CT or a fixed HT amount. Guard (§5 + M07-D11): the advances not yet recovered,
  * this one included, must be covered by the work not yet billed: (ADV − REC) + new ≤ CT − WB (= ADV + new ≤ CT
  * before any progress invoice), else ADVANCE_EXCEEDS_CONTRACT.
+ * M07-D22: when `uninvoicedWork` is given (uninvoicedWorkOf: the work future progress / final invoices can still bill,
+ * by quantity), the advances not yet recovered must ALSO fit in it. A credit note by amount lowers WB but not
+ * invoicedQuantity (D10), so CT − WB alone overstates what later invoices can recover the advance from.
  */
 export function buildAdvanceInvoice(input: {
   CT: number;
@@ -376,6 +387,7 @@ export function buildAdvanceInvoice(input: {
   vatRate: number;
   WB?: number;
   REC?: number;
+  uninvoicedWork?: number;
 }): AdvanceInvoice {
   const value = input.value;
   if (typeof value !== "number" || !Number.isFinite(value) || value <= 0 || (input.mode === "percent" && value > 100)) {
@@ -385,7 +397,8 @@ export function buildAdvanceInvoice(input: {
   if (amountExclTax <= 0) throw new FinanceError("INVALID_AMOUNT", { value });
   const WB = Math.max(0, finiteOr(input.WB, 0));
   const REC = Math.max(0, finiteOr(input.REC, 0));
-  if (input.ADV - REC + amountExclTax > input.CT - WB) {
+  const limit = Math.min(input.CT - WB, finiteOr(input.uninvoicedWork, Number.POSITIVE_INFINITY));
+  if (input.ADV - REC + amountExclTax > limit) {
     throw new FinanceError("ADVANCE_EXCEEDS_CONTRACT", { CT: input.CT, ADV: input.ADV, WB, REC, amountExclTax });
   }
   const vatByRate = [{ vatRate: input.vatRate, amountExclTax, vatAmount: vatOf(amountExclTax, input.vatRate) }];

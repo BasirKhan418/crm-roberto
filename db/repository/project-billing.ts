@@ -35,6 +35,7 @@ import {
   dominantVatRate,
   FinanceError,
   invoiceVatBases,
+  uninvoicedWorkOf,
   vatOf,
   type FinanceAmendment,
   type FinanceInvoice,
@@ -519,7 +520,7 @@ export function computeBillingDraft(params: {
   if (params.kind === "advance") {
     const mode = params.mode ?? "percent";
     const vatRate = params.vatRate ?? dominantVatRate(params.inputs.workItems);
-    const advance = buildAdvanceInvoice({ CT: financials.CT, ADV: financials.ADV, WB: financials.WB, REC: financials.REC, mode, value: params.value ?? Number.NaN, vatRate });
+    const advance = buildAdvanceInvoice({ CT: financials.CT, ADV: financials.ADV, WB: financials.WB, REC: financials.REC, uninvoicedWork: uninvoicedWorkOf(financials), mode, value: params.value ?? Number.NaN, vatRate });
     const name =
       mode === "percent"
         ? translate(params.locale, "billing.lines.advancePercent", { percent: formatPercentLabel(advance.advanceSettings.value, params.locale), project: params.projectName })
