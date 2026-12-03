@@ -1177,6 +1177,65 @@ export async function sendExternalDigestEmail({
   });
 }
 
+// M07/B5 (agent B)
+/**
+ * M07/B5: "an invoice is ready to issue" email to a manager (invoice-schedule pass, lib/cron/invoice-schedule-pass.ts).
+ * ROBY never issues the invoice itself: the email links to the project's billing tab with the step preselected.
+ * EN/FR by the recipient's locale; texts in billing.email.*.
+ */
+export async function sendInvoiceProposalEmail({
+  to,
+  recipientName,
+  companyName,
+  projectLabel,
+  stepLabel,
+  plannedDate,
+  link,
+  locale = 'fr',
+}: {
+  to: string;
+  recipientName: string;
+  companyName: string;
+  projectLabel: string;
+  stepLabel: string;
+  plannedDate: string;
+  link: string;
+  locale?: TranslationLocale;
+}) {
+  const subject = translate(locale, 'billing.email.proposalSubject', { project: projectLabel });
+  const messageBody = translate(locale, 'billing.email.proposalBody', { step: stepLabel, date: plannedDate, project: projectLabel });
+  const details = [
+    { label: translate(locale, 'billing.email.proposalStepLabel'), value: stepLabel },
+    { label: translate(locale, 'billing.email.proposalDateLabel'), value: plannedDate },
+  ];
+  const html = buildDocumentEmailTemplate({
+    subject,
+    companyName,
+    clientName: recipientName,
+    documentLabel: translate(locale, 'billing.email.proposalDocumentLabel'),
+    documentNumber: projectLabel,
+    details,
+    messageBody,
+    locale,
+    ctaLabel: translate(locale, 'billing.email.openLabel'),
+    ctaUrl: link,
+    showPdfAttached: false,
+  });
+  const text = [messageBody, '', ...details.map((detail) => `${detail.label}: ${detail.value}`), '', `${translate(locale, 'billing.email.openLabel')}: ${link}`].join('\n');
+  const emailTransporter = await ConnectEmailClient();
+  if (!emailTransporter) {
+    throw new Error('Failed to connect to email service');
+  }
+  await emailTransporter.sendMail({
+    from: `"${companyName || 'CRM'}" <${process.env.EMAIL_USER_V2 || process.env.EMAIL_USER}>`,
+    to,
+    subject,
+    html,
+    text,
+  });
+}
+// end M07/B5
+
 // M07/B4 (agent A)
 /**
  * M07/B4: amendment approval email (pattern of sendSignLink): one message to every recipient with the amendment PDF
@@ -1217,36 +1276,6 @@ export async function sendAmendmentEmail({
     { label: translate(locale, 'amendments.email.projectLabel'), value: projectName },
     { label: translate(locale, 'amendments.email.amountLabel'), value: formattedTotal },
     { label: translate(locale, 'amendments.email.validUntilLabel'), value: formatDay(validUntil) },
-// M07/B5 (agent B)
-/**
- * M07/B5: "an invoice is ready to issue" email to a manager (invoice-schedule pass, lib/cron/invoice-schedule-pass.ts).
- * ROBY never issues the invoice itself: the email links to the project's billing tab with the step preselected.
- * EN/FR by the recipient's locale; texts in billing.email.*.
- */
-export async function sendInvoiceProposalEmail({
-  to,
-  recipientName,
-  companyName,
-  projectLabel,
-  stepLabel,
-  plannedDate,
-  link,
-  locale = 'fr',
-}: {
-  to: string;
-  recipientName: string;
-  companyName: string;
-  projectLabel: string;
-  stepLabel: string;
-  plannedDate: string;
-  link: string;
-  locale?: TranslationLocale;
-}) {
-  const subject = translate(locale, 'billing.email.proposalSubject', { project: projectLabel });
-  const messageBody = translate(locale, 'billing.email.proposalBody', { step: stepLabel, date: plannedDate, project: projectLabel });
-  const details = [
-    { label: translate(locale, 'billing.email.proposalStepLabel'), value: stepLabel },
-    { label: translate(locale, 'billing.email.proposalDateLabel'), value: plannedDate },
   ];
   const html = buildDocumentEmailTemplate({
     subject,
@@ -1273,27 +1302,69 @@ export async function sendInvoiceProposalEmail({
   });
 }
 // end M07/B4
-    clientName: recipientName,
-    documentLabel: translate(locale, 'billing.email.proposalDocumentLabel'),
-    documentNumber: projectLabel,
+
+// M07/B6 (agent C)
+/**
+ * M07/B6: completion report emails. kind "request": the secure signing link (`${APP_URL}/completion/<token>`, the
+ * raw token exists only here), no attachment. kind "signed": the signed PDF attached (copy for the customer).
+ * EN/FR texts in completion.email.*.
+ */
+export async function sendCompletionEmail({
+  kind,
+  to,
+  clientName,
+  companyName,
+  projectName,
+  completionDate,
+  url = null,
+  expiresAt = null,
+  messageBody = null,
+  pdfBuffer = null,
+  attachmentFilename = 'completion-report.pdf',
+  locale = 'fr',
+}: {
+  kind: 'request' | 'signed';
+  to: string[];
+  clientName: string;
+  companyName: string;
+  projectName: string;
+  completionDate: Date;
+  url?: string | null;
+  expiresAt?: Date | null;
+  messageBody?: string | null;
+  pdfBuffer?: Buffer | null;
+  attachmentFilename?: string;
+  locale?: TranslationLocale;
+}) {
+  const vars = { company: companyName || 'ROBY', project: projectName };
+  const subject = translate(locale, kind === 'request' ? 'completion.email.requestSubject' : 'completion.email.signedSubject', vars);
+  const body = messageBody?.trim() ? messageBody.trim() : translate(locale, kind === 'request' ? 'completion.email.requestBody' : 'completion.email.signedBody', vars);
+  const day = new Intl.DateTimeFormat(locale === 'fr' ? 'fr-FR' : 'en-GB', { timeZone: 'UTC', day: '2-digit', month: '2-digit', year: 'numeric' }).format(completionDate);
+  const details = [{ label: translate(locale, 'completion.email.dateLabel'), value: day }];
+  if (kind === 'request' && expiresAt) details.push({ label: translate(locale, 'completion.email.expiresLabel'), value: formatDateTime(expiresAt, locale) });
+  const html = buildDocumentEmailTemplate({
+    subject,
+    companyName,
+    clientName,
+    documentLabel: translate(locale, 'completion.email.documentLabel'),
+    documentNumber: projectName,
     details,
-    messageBody,
+    messageBody: body,
+    ...(kind === 'request' && url
+      ? { ctaLabel: translate(locale, 'completion.email.ctaLabel'), ctaUrl: url, ctaNote: translate(locale, 'completion.email.ctaNote') }
+      : {}),
+    showPdfAttached: kind === 'signed',
     locale,
-    ctaLabel: translate(locale, 'billing.email.openLabel'),
-    ctaUrl: link,
-    showPdfAttached: false,
   });
-  const text = [messageBody, '', ...details.map((detail) => `${detail.label}: ${detail.value}`), '', `${translate(locale, 'billing.email.openLabel')}: ${link}`].join('\n');
-  const emailTransporter = await ConnectEmailClient();
-  if (!emailTransporter) {
-    throw new Error('Failed to connect to email service');
-  }
-  await emailTransporter.sendMail({
-    from: `"${companyName || 'CRM'}" <${process.env.EMAIL_USER_V2 || process.env.EMAIL_USER}>`,
-    to,
+  const text = [body, '', ...details.map((detail) => `${detail.label}: ${detail.value}`), ...(kind === 'request' && url ? ['', url] : [])].join('\n');
+  return sendDocumentEmail({
+    to: to.join(', '),
     subject,
     html,
     text,
+    companyName,
+    attachmentFilename,
+    pdfBuffer: kind === 'signed' && pdfBuffer ? pdfBuffer : undefined,
   });
 }
-// end M07/B5
+// end M07/B6
