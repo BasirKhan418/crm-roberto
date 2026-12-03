@@ -216,7 +216,7 @@ export function CreateProjectPanel({ quote, open, onOpenChange }: { quote: Quote
             </fieldset>
           </>
         ) : (
-          <p className="rounded-md bg-muted/60 px-3 py-2 text-xs text-muted-foreground">{p('usersUnavailable')}</p>
+          <p className="rounded-md bg-muted px-3 py-2 text-xs text-foreground">{p('usersUnavailable')}</p>
         )}
 
         <label className="flex min-h-9 cursor-pointer items-start gap-2 text-sm">
