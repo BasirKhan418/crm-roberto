@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 
+import { runAmendmentExpiryPass } from '@/lib/cron/amendment-expiry-pass';
 import { runRecurrencePass } from '@/lib/cron/recurrence-pass';
 import { runReminderPass } from '@/lib/cron/reminder-pass';
 
@@ -29,10 +30,13 @@ async function runCron(request: NextRequest) {
 
     const reminder = await runReminderPass();
     const recurrence = await runRecurrencePass();
+    // M07/B4 (agent A, M07-D14): sent amendments past their validity → expired (idempotent).
+    const amendmentExpiry = await runAmendmentExpiryPass();
 
     const totals = {
       reminder,
       recurrence,
+      amendmentExpiry,
     };
 
     console.info({ event: 'cron-run-end', timestamp: new Date().toISOString(), ...totals });
