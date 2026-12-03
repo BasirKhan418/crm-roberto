@@ -493,6 +493,32 @@ export async function getAmendment(params: { companyId: IdLike; projectId: Objec
   return row ? viewOf(row, params.canViewFinancials) : null;
 }
 
+/**
+ * M07/F2 (agent A): contract impact of an editable (reported / draft) amendment, for the detail page, opt-in through
+ * `?include=contractPreview` on GET / PATCH (projectFinancials:view only). A dry run of applyAmendment on the CURRENT
+ * work items, exactly like the send snapshot: before = contract totals now, after = before + this amendment (cents,
+ * excl. / incl. VAT). null for other statuses (their snapshots are contractTotalsBefore / After) and when the lines
+ * cannot be applied any more (e.g. a removal exceeding what is left to invoice: the PATCH / send answer explains it).
+ */
+export type AmendmentContractPreview = { before: { exclTax: number; inclTax: number }; after: { exclTax: number; inclTax: number } };
+
+export async function amendmentContractPreview(params: { companyId: IdLike; projectId: ObjectIdT; amendmentId: string }): Promise<AmendmentContractPreview | null> {
+  await ConnectDb();
+  const companyId = oid(params.companyId);
+  const row = await findAmendment(companyId, params.projectId, params.amendmentId);
+  if (!row || (row.status !== "reported" && row.status !== "draft")) return null;
+  const items = (await projectWorkItems(companyId, params.projectId)).map(financeWorkItem);
+  const before = contractTotalsOf(items);
+  if ((row.lines ?? []).length === 0) return { before, after: { ...before } };
+  try {
+    const applied = applyAmendment({ workItems: items, lines: toAmendmentLineInputs(row.lines) });
+    return { before, after: { exclTax: before.exclTax + applied.totals.netExclTax, inclTax: before.inclTax + applied.totals.netInclTax } };
+  } catch (error) {
+    if (isFinanceError(error)) return null;
+    throw error;
+  }
+}
+
 // ── writes ───────────────────────────────────────────────────────────────────
 
 async function notifyReported(params: { companyId: ObjectIdT; project: ProjectAccessRow; amendment: AmendmentRow; actor: AmendmentActor; featureFlags?: CompanyFeatureFlags }): Promise<void> {

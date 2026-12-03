@@ -9,6 +9,7 @@ import { toast } from 'sonner';
 
 import { ChecklistSheet } from '@/components/field/checklist-sheet';
 import { FieldMediaActions, useCanCreateProjectMedia } from '@/components/field/m06-field-media-actions';
+import { FieldReportExtraWork, useCanReportExtraWork } from '@/components/field/m07-field-report-extra';
 import { formatPlanningDay } from '@/components/planning/planning-shared';
 import { InstallPrompt } from '@/components/pwa/install-prompt';
 import { PushEnableCard } from '@/components/pwa/push-enable';
@@ -36,6 +37,7 @@ function AssignmentCard({
   online,
   canCreateChecklist,
   canCreateMedia,
+  canReportExtraWork = false,
   today,
   onOpenChecklist,
 }: {
@@ -45,6 +47,8 @@ function AssignmentCard({
   canCreateChecklist: boolean;
   /** M06/F3: "Take photo" / "Report a problem" (projectMedia:create + construction). */
   canCreateMedia: boolean;
+  /** M07/F2: "Report extra work" (amendments:create + construction). */
+  canReportExtraWork?: boolean;
   today: string;
   onOpenChecklist: (checklistId: string) => void;
 }) {
@@ -153,6 +157,7 @@ function AssignmentCard({
         </Button>
       ) : null}
       {canCreateMedia && project ? <FieldMediaActions projectId={project._id} projectLabel={`${project.number} ${project.name}`} online={online} /> : null}
+      {canReportExtraWork && project ? <FieldReportExtraWork projectId={project._id} projectLabel={`${project.number} ${project.name}`} online={online} /> : null}
     </li>
   );
 }
@@ -169,6 +174,7 @@ export function FieldWorkspace({ userName, permissions }: { userName: string; pe
   const { work, isLoading, error, mutate } = useMyWorkToday();
   const [checklistId, setChecklistId] = useState<string | null>(null);
   const canCreateMedia = useCanCreateProjectMedia();
+  const canReportExtraWork = useCanReportExtraWork();
   const { data: activity } = useSWR<{ success: boolean; data?: ActivityItem[]; unreadCount?: number }>('/api/activity?sortBy=createdAt&sortOrder=desc&limit=5&isRead=false', fetchJson, {
     revalidateOnFocus: true,
   });
@@ -223,6 +229,7 @@ export function FieldWorkspace({ userName, permissions }: { userName: string; pe
                 online={online}
                 canCreateChecklist={permissions.canCreateChecklist}
                 canCreateMedia={canCreateMedia && work.construction}
+                canReportExtraWork={canReportExtraWork && work.construction}
                 today={work.today}
                 onOpenChecklist={setChecklistId}
               />

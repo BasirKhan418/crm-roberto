@@ -68,7 +68,8 @@ const errorText = (locale: TranslationLocale, result: JsonResult) => {
 
 let chipCounter = 0;
 
-export type QueueRunResult = { done: number; failed: number; quota: QuotaFailure | null };
+/** M07/F1–F2 (additive): `mediaIds` = the ProjectMedia ids created by this run (progress / amendment photos attach them). */
+export type QueueRunResult = { done: number; failed: number; quota: QuotaFailure | null; mediaIds: string[] };
 
 /**
  * M06/F3: the uploader's file queue. Each file: POST /media/presign → XHR PUT (progress) → POST /media with the
@@ -117,7 +118,7 @@ export function useMediaUploadQueue(params: { projectId: string; locale: Transla
 
   /** One file, end to end. */
   const processOne = useCallback(
-    async (chip: UploadChip, details: UploaderDetails): Promise<{ ok: boolean; quota: QuotaFailure | null; message: string | null }> => {
+    async (chip: UploadChip, details: UploaderDetails): Promise<{ ok: boolean; quota: QuotaFailure | null; message: string | null; mediaId?: string | null }> => {
       let draft = canReuseDraft(chip.draft, Date.now()) ? chip.draft : null;
       if (!draft) {
         patch(chip.id, { status: 'uploading', progress: 0, error: null, draft: null });
@@ -151,7 +152,8 @@ export function useMediaUploadQueue(params: { projectId: string; locale: Transla
       const created = await postJson(`/api/projects/${projectId}/media`, body.body);
       if (created.status === 201) {
         patch(chip.id, { status: 'done', error: null });
-        return { ok: true, quota: null, message: null };
+        const createdItem = created.body.item as { _id?: unknown } | undefined;
+        return { ok: true, quota: null, message: null, mediaId: typeof createdItem?._id === 'string' ? createdItem._id : null };
       }
       // A refused finalisation (expired token, quota, …) needs a fresh presign on retry, except a network error.
       const message = created.status === 0 ? uploadFailedText : errorText(locale, created);
@@ -165,7 +167,7 @@ export function useMediaUploadQueue(params: { projectId: string; locale: Transla
   const run = useCallback(
     async (targets: UploadChip[], details: UploaderDetails, concurrency: number): Promise<QueueRunResult> => {
       const pending = targets.filter((chip) => chip.status === 'queued' || (chip.status === 'failed' && isAcceptedMediaType(chip.mimeType)));
-      const result: QueueRunResult = { done: 0, failed: 0, quota: null };
+      const result: QueueRunResult = { done: 0, failed: 0, quota: null, mediaIds: [] };
       if (pending.length === 0) return result;
       setRunning(true);
       let next = 0;
@@ -184,7 +186,10 @@ export function useMediaUploadQueue(params: { projectId: string; locale: Transla
             patch(chip.id, { status: 'failed', error: uploadFailedText });
             return { ok: false, quota: null, message: uploadFailedText };
           });
-          if (outcome.ok) result.done += 1;
+          if (outcome.ok) {
+            result.done += 1;
+            if ('mediaId' in outcome && outcome.mediaId) result.mediaIds.push(outcome.mediaId);
+          }
           else result.failed += 1;
           if (outcome.quota) {
             result.quota = outcome.quota;

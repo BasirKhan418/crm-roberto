@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { jwtVerify } from 'jose';
 
-import { canAccessCrmPath, getDefaultCrmLandingPath, isPwaPublicPath } from '@/lib/route-access';
+import { canAccessCrmPath, getDefaultCrmLandingPath, isPublicTokenPagePath, isPwaPublicPath } from '@/lib/route-access';
 
 type ProxyAuthUser = {
   role?: string;
@@ -21,7 +21,6 @@ interface TokenPayload {
   companyId?: string | null;
 }
 
-const bypassRoutePrefixes = ['/sign'];
 const protectedRoutePrefixes = [
   '/dashboard',
   '/clients',
@@ -113,7 +112,8 @@ export default async function proxy(request: NextRequest) {
   const accountantToken = request.cookies.get('accountant-token')?.value;
 
   // M05/B4: the PWA files (sw.js, manifest, icons) are never redirected (lib/route-access.ts PWA_PUBLIC_PATHS).
-  if (isPwaPublicPath(pathname) || bypassRoutePrefixes.some((route) => matchesRoutePrefix(pathname, route))) {
+  // Public token pages (/sign, M07 /amendment and /completion): no session needed, never redirected.
+  if (isPwaPublicPath(pathname) || isPublicTokenPagePath(pathname)) {
     return NextResponse.next();
   }
 
