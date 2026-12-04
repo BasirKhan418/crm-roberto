@@ -150,6 +150,8 @@ export type DemoSeedResult = {
   amendmentId: string;
   invoices: { advance: string; progress: string; finished: string };
   completionReportId: string;
+  /** M10 §9 min 36–39: completed works with a DRAFT completion report, to send / sign live on the phone. */
+  liveCompletion: { quoteId: string; projectId: string; reportId: string };
   purchaseOrderId: string;
   loginUrl: string;
 };
@@ -813,6 +815,55 @@ export async function seedDemo(options: { password: string; baseUrl?: string; lo
   const reportId = String(report._id);
   must(await signCompletionOnsite({ companyId, project: completionProject as never, reportId, actor: completionActor, input: { signerName: "Nadia Hoffmann", signerEmail: "nadia.hoffmann@example.com", signatureDataUrl: SIGNATURE_DATA_URL, customerComments: "Très satisfaite, chantier propre." } as never }), "completion signature");
 
+  // ── 10b. Completed works with a DRAFT completion report (signed live during the demo, M10 §9 min 36–39) ──
+  const liveClient = await newClient(ctx, {
+    clientType: "company",
+    companyName: "Copropriété Résidence Les Glycines",
+    fullName: "Copropriété Résidence Les Glycines",
+    email: "conseil.glycines@example.com",
+    addressDetails: { streetNumber: "27", streetName: "avenue de la Liberté", postalCode: "L-4602", city: "Differdange", country: "Luxembourg" },
+  });
+  const liveQuoteId = await signedQuote(ctx, {
+    clientId: liveClient,
+    recipient: "conseil.glycines@example.com",
+    subject: "Réfection étanchéité terrasse - Résidence Les Glycines",
+    lines: [
+      { name: "Dépose de l’étanchéité existante et évacuation", unit: "m²", quantity: 85, price: 1900 },
+      { name: "Pare-vapeur et isolant PU 80 mm", unit: "m²", quantity: 85, price: 4200 },
+      { name: "Étanchéité bicouche SBS autoprotégée", unit: "m²", quantity: 85, price: 5600 },
+      { name: "Relevés d’étanchéité et solins", unit: "ml", quantity: 46, price: 4100 },
+      { name: "Naissances EP et trop-pleins", unit: "u", quantity: 3, price: 31000 },
+    ],
+  });
+  const liveProjectId = await projectFromQuote(ctx, liveQuoteId, {
+    name: "Résidence Les Glycines - Réfection étanchéité terrasse",
+    siteAddress: { street: "27 avenue de la Liberté", postalCode: "L-4602", city: "Differdange", country: "LU", notes: "Terrasse du 5e étage, accès par la trappe du local technique." },
+    startDate: day(addDays(today, -21)),
+    endDate: day(addDays(today, -1)),
+    supervisorId: users.supervisor1.id,
+    teamUserIds: [users.worker1.id, users.worker2.id],
+    status: "in_progress",
+  });
+  await assign(liveProjectId, "supervisor1", "supervisor", addDays(today, -21), addDays(today, -1));
+  await assign(liveProjectId, "worker1", "worker", addDays(today, -21), addDays(today, -1));
+  const liveRow = await projectRow(ctx, liveProjectId, "supervisor1");
+  const liveItems = await WorkItem.find({ companyId, projectId: oid(liveProjectId), kind: "item", deletedAt: null }).select("_id").lean<Array<{ _id: mongoose.Types.ObjectId }>>();
+  for (const item of liveItems) {
+    must(await recordProgress({ companyId, project: liveRow, workItemId: String(item._id), actor: { userId: users.supervisor1.id, name: users.supervisor1.name, canManage: false }, input: { mode: "percent", value: 100, note: "Travaux terminés" } as never, featureFlags: flags }), "live-completion progress");
+  }
+  for (let index = 0; index < 2; index += 1) {
+    await uploadPhoto(ctx, { projectId: liveProjectId, file: index === 0 ? "sample.jpg" : "sample-gps.jpg", as: "supervisor1", phase: "after", title: index === 0 ? "Terrasse terminée - vue d’ensemble" : "Relevés et naissance EP terminés" });
+  }
+  await settleInlineMediaJobs();
+  must(await setProjectStatus({ companyId, scope: ctx.tenant, access: { userId: users.manager.id, role: "manager", canManage: true }, id: liveProjectId, to: "completed" }), "live-completion project completed");
+  const liveActor = { userId: users.supervisor1.id, name: users.supervisor1.name, locale: "fr" as const, canManage: true, canViewMoney: false, ip: "127.0.0.1", userAgent: "ROBY demo seed" };
+  const liveReport = must(
+    await createCompletionReport({ companyId, project: (await projectRow(ctx, liveProjectId, "supervisor1")) as never, actor: liveActor, input: { completionDate: addDays(today, -1), summary: "Réfection complète de l’étanchéité de la terrasse : bicouche SBS, relevés, naissances EP. Prêt pour la réception." } }),
+    "live completion report (draft)"
+  );
+  const liveReportId = String(liveReport._id);
+  log("[seed-demo] completion report ready to sign live (draft) on Résidence Les Glycines");
+
   const loginUrl = `${(options.baseUrl || appBaseUrl()).replace(/\/+$/, "")}/login`;
   const summary = await getBillingSummary({ companyId, tenant: ctx.tenant, projectId: oid(mainProjectId) });
   log("[seed-demo] ─────────────────────────────────────────────");
@@ -831,6 +882,7 @@ export async function seedDemo(options: { password: string; baseUrl?: string; lo
     amendmentId,
     invoices: { advance: String(advance._id), progress: String(progressInvoice._id), finished: String(finishedInvoice._id) },
     completionReportId: reportId,
+    liveCompletion: { quoteId: liveQuoteId, projectId: liveProjectId, reportId: liveReportId },
     purchaseOrderId: poId,
     loginUrl,
   };
