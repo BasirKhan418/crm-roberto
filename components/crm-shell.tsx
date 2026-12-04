@@ -5,6 +5,7 @@ import { useMemo } from 'react';
 import { usePathname } from 'next/navigation';
 
 import { AppSidebar } from '@/components/app-sidebar';
+import { LicenceBanner } from '@/components/licence-banner';
 import FirstVisitGuide from '@/components/onboarding/first-visit-guide';
 import { SiteHeader } from '@/components/site-header';
 import { SidebarInset, SidebarProvider } from '@/components/ui/sidebar';
@@ -69,6 +70,8 @@ export default function CrmShell({ title, children, contentClassName }: CrmShell
               contentClassName,
             )}
           >
+            {/* M09/F1: licence banner (trial ending, payment overdue, cancelled in grace). */}
+            <LicenceBanner />
             <div className={cn('min-w-0 overflow-x-clip p-3 sm:p-4', panelTone)}>
               <div className="flex min-w-0 flex-col gap-4 *:min-w-0">
                 {children}

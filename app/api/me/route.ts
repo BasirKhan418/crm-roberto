@@ -7,6 +7,8 @@ import { createI18nKey as i18nKey } from "@/lib/i18n/messages";
 import { getEffectiveModulePermissions } from "@/lib/role-matrix";
 import type { ModulePermissionsMap, PermissionModuleKey } from "@/lib/permissions";
 import { denyIfCompanyInactive } from "@/lib/company-route-access";
+import { loadTerminologySources } from "@/db/repository/industry-templates";
+import { flattenTerminology, type TerminologyMap } from "@/lib/terminology-client";
 import checkMe from "@/utils/middlewares/checkMe";
 
 const CLEAR_SESSION_MESSAGES = new Set([
@@ -33,6 +35,20 @@ function shouldClearSessionCookie(message?: string) {
         lowerMessage.includes("locked") ||
         lowerMessage.includes("portal")
     );
+}
+
+/**
+ * M09/F1: `user.terminology` (additive key) = CompanySettings.terminology merged with the applied templates
+ * (lib/terminology.ts precedence). Never throws: any failure yields an empty map (default labels).
+ */
+async function terminologyFor(companyId: string | null | undefined): Promise<TerminologyMap> {
+    if (!companyId) return {};
+    try {
+        return flattenTerminology(await loadTerminologySources(companyId));
+    } catch (error) {
+        console.warn("GET /api/me: terminology unavailable", { error: error instanceof Error ? error.message : String(error) });
+        return {};
+    }
 }
 
 export async function GET(request: NextRequest) {
@@ -91,8 +107,8 @@ export async function GET(request: NextRequest) {
             "checklists",
         ];
 
-        const modulePermissions = Object.fromEntries(
-            await Promise.all(
+        const [modulePermissionEntries, terminology] = await Promise.all([
+            Promise.all(
                 moduleKeys.map(async (moduleKey) => [
                     moduleKey,
                     await getEffectiveModulePermissions({
@@ -101,8 +117,10 @@ export async function GET(request: NextRequest) {
                         moduleKey,
                     }),
                 ])
-            )
-        ) as ModulePermissionsMap;
+            ),
+            terminologyFor(me.user.companyId),
+        ]);
+        const modulePermissions = Object.fromEntries(modulePermissionEntries) as ModulePermissionsMap;
 
         return NextResponse.json({
             message: me.message || "User data fetched successfully",
@@ -110,6 +128,7 @@ export async function GET(request: NextRequest) {
             user: {
                 ...me.user,
                 modulePermissions,
+                terminology,
             },
         });
     } catch (error) {

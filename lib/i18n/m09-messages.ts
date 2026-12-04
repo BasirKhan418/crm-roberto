@@ -294,7 +294,76 @@ const agentC: Block = {
 
 // ── M09 Wave 2 UI blocks are appended below this line (one const per agent) ──
 
-const BLOCKS: Block[] = [lead, agentA, agentB, agentC];
+// ── M09/F1-F6 (Wave 2 agent A): licence banner + workspace setup "Your business" step ──
+const f1f6AgentA: Block = {
+  en: {
+    licence: {
+      banner: {
+        trialOne: 'Your trial ends in 1 day.',
+        trialOther: 'Your trial ends in {count} days.',
+        overdue: 'Payment overdue: access ends on {date}.',
+        overdueNoDate: 'Payment overdue: please renew your licence to keep access.',
+        cancelled: 'Your licence was cancelled: access ends on {date}.',
+        cancelledNoDate: 'Your licence was cancelled.',
+        contactUs: 'Contact us',
+        dismiss: 'Hide until tomorrow',
+      },
+    },
+    industry: {
+      step: {
+        progress: 'Step {current} of {total}',
+        title: 'Your business',
+        subtitle: 'Choose your industry: we add the matching fields, workflows and vocabulary. You can change it later.',
+        groupLabel: 'Industry',
+        skip: 'Other / skip',
+        skipDescription: 'Start with the standard setup.',
+        continue: 'Continue',
+        back: 'Back',
+        loading: 'Loading industries…',
+        loadError: 'The industries could not be loaded. You can retry or skip this step.',
+        retry: 'Retry',
+        chosen: 'Industry: {name}',
+        chosenSkip: 'Industry: standard setup',
+        change: 'Change',
+      },
+    },
+  },
+  fr: {
+    licence: {
+      banner: {
+        trialOne: 'Votre essai se termine dans 1 jour.',
+        trialOther: 'Votre essai se termine dans {count} jours.',
+        overdue: "Paiement en retard : l'accès prend fin le {date}.",
+        overdueNoDate: "Paiement en retard : renouvelez votre licence pour garder l'accès.",
+        cancelled: "Votre licence a été résiliée : l'accès prend fin le {date}.",
+        cancelledNoDate: 'Votre licence a été résiliée.',
+        contactUs: 'Nous contacter',
+        dismiss: "Masquer jusqu'à demain",
+      },
+    },
+    industry: {
+      step: {
+        progress: 'Étape {current} sur {total}',
+        title: 'Votre activité',
+        subtitle: 'Choisissez votre secteur : nous ajoutons les champs, workflows et le vocabulaire adaptés. Vous pourrez le modifier plus tard.',
+        groupLabel: "Secteur d'activité",
+        skip: 'Autre / passer',
+        skipDescription: 'Commencer avec la configuration standard.',
+        continue: 'Continuer',
+        back: 'Retour',
+        loading: 'Chargement des secteurs…',
+        loadError: 'Impossible de charger les secteurs. Vous pouvez réessayer ou passer cette étape.',
+        retry: 'Réessayer',
+        chosen: 'Secteur : {name}',
+        chosenSkip: 'Secteur : configuration standard',
+        change: 'Modifier',
+      },
+    },
+  },
+};
+// ── end M09/F1-F6 (Wave 2 agent A) ───────────────────────────────────────────
+
+const BLOCKS: Block[] = [lead, agentA, agentB, agentC, f1f6AgentA];
 
 /** Merges the blocks one level deep (namespace → sub-objects); a sub-key owned by two blocks throws at import. */
 function mergeBlocks(locale: "en" | "fr"): Record<string, Tree> {
