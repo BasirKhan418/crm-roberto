@@ -29,7 +29,9 @@
     "migrate:subscriptions": "tsx scripts/migrations/20261205-feature-flags-to-subscriptions.ts",
     "verify:subscriptions": "tsx scripts/migrations/verify-feature-flags-to-subscriptions.ts",
     "seed:catalogue": "tsx scripts/seed-modules-and-plans.ts",
-    "seed:templates": "tsx scripts/seed-industry-templates.ts"
+    "seed:templates": "tsx scripts/seed-industry-templates.ts",
+    "seed:demo": "tsx scripts/seed-demo.ts",
+    "setup:pilots": "tsx scripts/setup-pilot-companies.ts"
   },
   "dependencies": {
     "@aws-sdk/client-s3": "^3.1019.0",
