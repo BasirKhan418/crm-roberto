@@ -1,5 +1,5 @@
 import type { DocumentProps } from "@react-pdf/renderer";
-import { renderToBuffer } from "@react-pdf/renderer";
+import { renderPdfToBuffer } from "@/lib/pdf/pdfkit-sync-deflate";
 import { NextRequest, NextResponse } from "next/server";
 import React from "react";
 
@@ -146,7 +146,7 @@ export async function GET(request: NextRequest, { params }: RouteParams) {
       locale,
     }) as unknown as React.ReactElement<DocumentProps>;
 
-    const pdfBuffer = await renderToBuffer(invoicePdf);
+    const pdfBuffer = await renderPdfToBuffer(invoicePdf);
     const attachmentFilename = `${formatInvoiceDisplayNumber(locale, invoice.invoiceNumber)}.pdf`;
 
     return new NextResponse(new Uint8Array(pdfBuffer), {

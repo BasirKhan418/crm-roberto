@@ -17,10 +17,13 @@
  * PDF_RENDER_MODE=inline (test servers, vitest, small installs without a worker): render + send in the request,
  * exactly as before M07.
  *
+ * M09 (KI-004 root cause on CI): the render itself waited for ~33 000 async zlib round trips (one per PDF operator)
+ * and so for every busy event-loop turn / threadpool slot; renders now deflate each PDF stream synchronously, once
+ * (lib/pdf/pdfkit-sync-deflate.ts renderPdfToBuffer, same PDF objects). Queue mode is unchanged.
+ *
  * Nothing connects at import time. Server-only.
  */
 import type { DocumentProps } from "@react-pdf/renderer";
-import { renderToBuffer } from "@react-pdf/renderer";
 import { Queue } from "bullmq";
 import type IORedis from "ioredis";
 import React from "react";
@@ -28,6 +31,7 @@ import React from "react";
 import { createBullMqConnection } from "@/lib/expenses/ocr-queue";
 import type { sendInvoice, sendQuoteEmail } from "@/lib/email";
 import { InvoicePdfTemplate } from "@/lib/pdf/InvoicePdfTemplate";
+import { renderPdfToBuffer } from "@/lib/pdf/pdfkit-sync-deflate";
 import { QuotePdfTemplate } from "@/lib/pdf/QuotePdfTemplate";
 
 export const DOCUMENT_DELIVERY_QUEUE_NAME = "document-delivery";
@@ -88,11 +92,11 @@ export class PdfRenderError extends Error {
  */
 export async function renderPdfSpec(spec: PdfDocumentSpec): Promise<Buffer> {
   try {
-    return await renderToBuffer(elementOf(spec));
+    return await renderPdfToBuffer(elementOf(spec));
   } catch (error) {
     if (!spec.props.company?.logoUrl) throw new PdfRenderError(error);
     try {
-      return await renderToBuffer(elementOf(spec, ""));
+      return await renderPdfToBuffer(elementOf(spec, ""));
     } catch (retryError) {
       throw new PdfRenderError(retryError);
     }

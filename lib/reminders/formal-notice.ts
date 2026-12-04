@@ -1,5 +1,5 @@
 import type { DocumentProps } from '@react-pdf/renderer';
-import { renderToBuffer } from '@react-pdf/renderer';
+import { renderPdfToBuffer } from '@/lib/pdf/pdfkit-sync-deflate';
 import dayjs from 'dayjs';
 import mongoose from 'mongoose';
 import React from 'react';
@@ -254,13 +254,13 @@ export async function renderInvoicePdfForReminder({
     }) as unknown as React.ReactElement<DocumentProps>;
 
   try {
-    return await renderToBuffer(createPdfDocument());
+    return await renderPdfToBuffer(createPdfDocument());
   } catch {
     if (!baseCompanyData?.logoUrl) {
       throw new Error('Failed to render invoice PDF');
     }
 
-    return renderToBuffer(createPdfDocument(''));
+    return renderPdfToBuffer(createPdfDocument(''));
   }
 }
 

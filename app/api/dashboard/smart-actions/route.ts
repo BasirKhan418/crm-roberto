@@ -1,7 +1,8 @@
 import { NextRequest, NextResponse } from 'next/server';
 import mongoose from 'mongoose';
 import React from 'react';
-import { renderToBuffer, type DocumentProps } from '@react-pdf/renderer';
+import type { DocumentProps } from '@react-pdf/renderer';
+import { renderPdfToBuffer } from '@/lib/pdf/pdfkit-sync-deflate';
 
 import ConnectDb from '@/db/connectDb';
 import Client from '@/db/models/Client';
@@ -611,7 +612,7 @@ async function sendInvoiceReminder(userId: string, invoiceId: string, locale: Lo
     locale,
   }) as unknown as React.ReactElement<DocumentProps>;
 
-  const pdfBuffer = await renderToBuffer(invoicePdf);
+  const pdfBuffer = await renderPdfToBuffer(invoicePdf);
 
   await sendInvoice({
     to: recipient,
