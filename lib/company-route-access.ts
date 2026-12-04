@@ -7,7 +7,7 @@ import Company from "@/db/models/Company";
 import type { RoleMatrixModuleKey } from "@/db/repository/role-matrix";
 import { buildUserScopeQuery, getCompanyUserObjectIds } from "@/lib/company-scope";
 import type { CompanyFeatureFlags, CompanyFeatureKey } from "@/lib/company-features";
-import { entitlementContextForCompany, entitlementsSummary, type EntitlementsSummary } from "@/lib/modules/entitlements";
+import { configuredFeatureFlags, entitlementContextForCompany, entitlementsSummary, type EntitlementsSummary } from "@/lib/modules/entitlements";
 import type { ModulePermissionSet, PermissionModuleAction } from "@/lib/permissions";
 import { requireModulePermission } from "@/lib/role-matrix";
 import type { TenantScope } from "@/lib/tenant";
@@ -83,6 +83,13 @@ const loadCompanyForRequest = cache(async (companyId: string): Promise<CompanyRo
     .lean<CompanyRow | null>();
 });
 
+/**
+ * M09-D22: the flags a company had configured before its licence ENDED (cancelled after grace / lapsed trial), kept
+ * per resolved context for the routes that must stay usable after the end (M09 §4.5 contract: "cancelled, after
+ * grace → export allowed", data never held hostage). Suspension is never bypassed (denied before this point).
+ */
+const flagsBeforeLicenceEnd = new WeakMap<object, CompanyFeatureFlags>();
+
 /** Shared steps: session → company context → company exists → company active. */
 async function resolveCompanyContext(): Promise<Denied | ({ success: true } & CompanyContext)> {
   const me = await getMe(true);
@@ -117,7 +124,7 @@ async function resolveCompanyContext(): Promise<Denied | ({ success: true } & Co
   const companyObjectId = new mongoose.Types.ObjectId(companyId);
   const selfUserIds = mongoose.Types.ObjectId.isValid(me.user.id) ? [new mongoose.Types.ObjectId(me.user.id)] : [];
 
-  return {
+  const context: { success: true } & CompanyContext = {
     success: true,
     user: me.user,
     companyId,
@@ -132,6 +139,11 @@ async function resolveCompanyContext(): Promise<Denied | ({ success: true } & Co
     },
     entitlements: entitlementsSummary(resolved.entitlements),
   };
+  if (resolved.entitlements.expired) {
+    const configured = configuredFeatureFlags(resolved.inputs);
+    if (configured) flagsBeforeLicenceEnd.set(context, configured);
+  }
+  return context;
 }
 
 /**
@@ -144,11 +156,18 @@ export async function authorizeCompanyRoute(params: {
   moduleKey: RoleMatrixModuleKey;
   action: PermissionModuleAction;
   feature?: CompanyFeatureKey;
+  /**
+   * M09-D22 (read-only export routes only): after the licence ENDED the route is checked against the flags the
+   * company had configured, so its data stays exportable (M09 §4.5). Never set on a write route.
+   */
+  allowAfterLicenceEnd?: boolean;
 }): Promise<CompanyRouteAccess> {
   const context = await resolveCompanyContext();
   if (!context.success) return context;
 
-  if (params.feature && !context.company.featureFlags[params.feature]) {
+  const featureFlags = (params.allowAfterLicenceEnd ? flagsBeforeLicenceEnd.get(context) : undefined) ?? context.company.featureFlags;
+
+  if (params.feature && !featureFlags[params.feature]) {
     return deny(403, "Feature disabled");
   }
 
@@ -157,7 +176,7 @@ export async function authorizeCompanyRoute(params: {
     role: context.user.role,
     moduleKey: params.moduleKey,
     action: params.action,
-    featureFlags: context.company.featureFlags,
+    featureFlags,
   });
   if (!permission.success) {
     return deny(permission.status, permission.message);
