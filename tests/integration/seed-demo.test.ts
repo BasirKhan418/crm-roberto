@@ -35,6 +35,7 @@ import PurchaseOrder from "@/db/models/PurchaseOrder";
 import Quote from "@/db/models/Quote";
 import TenderDocument from "@/db/models/TenderDocument";
 import User from "@/db/models/User";
+import WorkItem from "@/db/models/WorkItem";
 import { getProjectFinancials, loadProjectFinanceInputs } from "@/db/repository/project-billing";
 import { getStorageDriver } from "@/lib/storage/driver";
 import { assertDemoTargetAllowed, DEMO_SLUG, DEMO_USERS, DemoSeedError, seedDemo, type DemoSeedResult } from "@/scripts/seed-demo";
@@ -179,9 +180,25 @@ describe("M10/B5 seed:demo", () => {
     expect(await Project.findOne({ _id: second.projects.upcoming, companyId }).lean()).toMatchObject({ status: "planned" });
   });
 
+  it("has completed works with a DRAFT completion report ready to be sent / signed live (M10 §9 min 36–39)", async () => {
+    const companyId = new mongoose.Types.ObjectId(second.companyId);
+    const live = second.liveCompletion;
+    expect(await Quote.findOne({ _id: live.quoteId, companyId }).lean()).toMatchObject({ status: "accepted", signedStatus: "signed" });
+    expect(await Project.findOne({ _id: live.projectId, companyId }).lean()).toMatchObject({ status: "completed", name: "Résidence Les Glycines - Réfection étanchéité terrasse" });
+    const items = await WorkItem.find({ companyId, projectId: live.projectId, kind: "item" }).lean<Array<{ completedPercent: number }>>();
+    expect(items.length).toBeGreaterThan(0);
+    expect(items.every((item) => item.completedPercent === 100)).toBe(true);
+    const report = await CompletionReport.findOne({ _id: live.reportId, companyId }).lean<{ status: string; pdfStorageKey: string | null; projectId: unknown }>();
+    expect(report).toMatchObject({ status: "draft", pdfStorageKey: null });
+    expect(String(report!.projectId)).toBe(live.projectId);
+    // The already signed report of the other finished project is kept.
+    expect(await CompletionReport.countDocuments({ companyId, status: "signed" })).toBe(1);
+    expect(await CompletionReport.countDocuments({ companyId })).toBe(2);
+  });
+
   it("holds the demo-script prerequisites: planning, absences, PO, checklist, media, incident, chat", async () => {
     const companyId = new mongoose.Types.ObjectId(second.companyId);
-    expect(new Set((await ProjectAssignment.find({ companyId }).lean<Array<{ projectId: unknown }>>()).map((row) => String(row.projectId))).size).toBe(3);
+    expect(new Set((await ProjectAssignment.find({ companyId }).lean<Array<{ projectId: unknown }>>()).map((row) => String(row.projectId))).size).toBe(4);
     const absences = await AbsenceRequest.find({ companyId }).lean<Array<{ type: string; status: string }>>();
     expect(absences.map((row) => [row.type, row.status]).sort()).toEqual([["holiday", "approved"], ["sickness", "pending"]]);
     expect(await PurchaseOrder.findOne({ _id: second.purchaseOrderId, companyId }).lean()).toMatchObject({ status: "partially_received" });
