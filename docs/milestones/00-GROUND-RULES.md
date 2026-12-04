@@ -385,6 +385,33 @@ Cron routes (all `cron` class, protected by `CRON_SECRET`, Redis-locked): `/api/
 - `renderPdfToBuffer` (`lib/pdf/pdfkit-sync-deflate.ts`) for EVERY server PDF (KI-004 root cause, M09-D18).
 - `authorizeCompanyRoute({ …, allowAfterLicenceEnd: true })` only for read-only export routes (M09-D22).
 
+**Built in M10** (tags `m10-done` / `v1.0.0`, details in `handoffs/HANDOFF-M10.md`):
+- **Tenant scope closed:** `companyId` is `required: true` on the 17 legacy models; `LEGACY_SCOPE_FALLBACK="false"`
+  everywhere (test server included; `"true"` is only a rollback lever). Invoice / Quote numbering uniques are the
+  non-partial `unique_company_{invoice,quote}_number_v2`; the per-user uniques are gone (migration
+  `migrate:finalize-company-scope`, dry run / apply / rollback). Runtime code never drops an index
+  (`ensureInvoiceIndexes` uses `createIndexes()`).
+- **Backups:** `npm run backup:json` (canonical EJSON + per-collection SHA-256 in the manifest), `npm run restore:json`
+  (empty target only, exact index specs from the manifest), `docs/backup-and-restore.md`.
+- **Company export (Super Admin):** model `CompanyExport`, registry `lib/exports/tenant-collections.ts` (a unit test
+  fails when a model with `companyId` is missing), ZIP builder with secret redaction, queue `company-export` +
+  `npm run worker:company-export` (in-process fallback), admin routes `/api/admin/companies/[id]/exports(/[exportId]/download)`.
+- **Audits:** `lib/proxy-routes.ts` (every page in exactly one category, unit test), `.env.example` completeness test,
+  `npm run audit:indexes` (read only).
+- **Security:** baseline headers in `next.config.ts`; Super Admin failed-login throttle (`lib/security/login-throttle.ts`);
+  constant-time secrets (`safeEqualSecret`); CSV formula neutralisation; `escapeRegex` on every `$regex` search.
+- **Demo / pilots:** `npm run seed:demo` (staging only, `DEMO_SEED_PASSWORD`), `npm run setup:pilots` (dry run default).
+- **Docs:** production runbook, demo script EN/FR, training guides EN/FR, generated route and model lists (`scripts/docs/*`).
+
+**Traps learned in M10:**
+- A new `$regex` filter must use `escapeRegex()` (lib/custom-fields/values.ts); a new CSV writer must go through
+  `escapeCsvCell` (formula neutralisation).
+- Cron routes keep a literal `process.env.CRON_SECRET` read (static security checks) and compare with `safeEqualSecret`.
+- Integration tests: the first write in a fresh file waits for every imported model's index build (> 15 s at load 20):
+  call `Model.init()` in `beforeAll` with a long hook timeout.
+- `syncIndexes()` drops undeclared indexes: never call it from request paths or restores; migrations own index drops.
+- Seeds and setup scripts create users through the invitation flow, never with a raw password insert.
+
 **Traps learned in M09:**
 - Never call `renderToBuffer` directly on the server: pdfkit's async per-operator deflate made renders 7–34 s under
   load (KI-004). Use `renderPdfToBuffer`.
