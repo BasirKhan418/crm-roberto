@@ -59,6 +59,7 @@ import StockMovement from "@/db/models/StockMovement";
 import Supplier from "@/db/models/Supplier";
 import { buildProjectMediaKeys } from "@/lib/media/keys";
 import ProgressEntry from "@/db/models/ProgressEntry";
+import Payment from "@/db/models/Payment";
 import { computeBillingDraft, type BillingDraft, type ProjectFinanceInputs } from "@/db/repository/project-billing";
 import { roundPercent, type FinanceInvoice, type FinanceWorkItem } from "@/lib/construction/project-finance";
 import { invoiceCounterKey } from "@/lib/invoice-number";
@@ -85,6 +86,12 @@ import {
   PERF_M07_BATCH_PROJECTS,
   perfM07BatchProjectIdHex,
   perfM07BatchWorkItemIdHex,
+  PERF_M08,
+  perfM08PaymentIdHex,
+  perfM08PurchaseOrderIdHex,
+  perfM08PurchaseOrderLineIdHex,
+  perfM08RequirementIdHex,
+  perfM08WorkItemIdHex,
 } from "@/tests/perf/perf-ids";
 import {
   makeCompany,
@@ -380,6 +387,7 @@ export async function runPerfSeed(options: { reset?: boolean } = {}) {
   await seedPerfPlanning(companyId, adminId);
   await seedPerfM06(companyId, adminId);
   await seedPerfM07(companyId, adminId, clientIds);
+  await seedPerfM08(companyId, adminId);
 }
 
 /** M03/T7: Business Center volume (see the header). Dates are relative to the seed time. */
@@ -1375,5 +1383,207 @@ async function seedPerfM07(companyId: mongoose.Types.ObjectId, adminId: mongoose
   console.log(
     `[seed-perf] m07: ${workItems} work items, ${entries} progress entries, ${invoiceDocs.length + pdfDrafts.length} project invoices ` +
       `(FAC-2026-${String(PERF_M07.firstInvoiceSequence).padStart(5, "0")}…${String(sequence - 1).padStart(5, "0")}) in ${((Date.now() - started) / 1000).toFixed(1)} s`
+  );
+}
+
+/**
+ * M08/T7 (append only): construction-dashboard volume of M08 §8 T7 on the Perf company. Only the gap is added; what
+ * M00–M07 already seed on the Perf company is counted below and reused as is.
+ *  - Work items: 18,000 on the 300 perf projects (M07, 60 each) → + 7 per project = 20,100 ("work-item:perf:m08:<p>:<n>",
+ *    n = 60…66, numbers 7.1…7.7; M07 rules: kind item, source quote, VAT 17 % with every 12th at 8 %, status ≠
+ *    removed). Items of started projects (in_progress / on_hold / completed, M07-D28) carry a completed quantity
+ *    WITHOUT ProgressEntry rows (the pre-M07 shape the dashboard reads from WorkItem.completedQuantity, M08-D6); the
+ *    others are not started. No progress entry is added (M07 already seeds 360,000 ≥ 60,000).
+ *  - Invoices: none added (1,500 M03 standard invoices linked to the perf projects + 1,500 M07 project invoices).
+ *  - Payments (none before): every PAID M07 project invoice (8 per started project = 1,200) is paid in full, every
+ *    3rd one in two payments (40 % then the rest) → 1,600; every M03 linked standard invoice "paid" (375) or
+ *    "partial_paid" (375, half of it) gets one → 750. 2,350 payments, status succeeded, source manual. M07 payments
+ *    are dated 1–20 days after their invoice (≤ ~100 days ago, capped before the seed time); the M03 ones are spread
+ *    over the last 12 months (one a day back to 364 days), so the K12 flows and every point of the K20 monthly chart
+ *    hold payments. (M03 standard invoices are dated the seed time, so those paidAt precede their invoice date; no
+ *    dashboard number depends on that order.)
+ *  - Material requirements: 200 (M06, all on project:perf:0, open, no neededBy) → + 400 on projects 1…299, neededBy
+ *    −15…+29 days around today; r % 4: 0 open (reserved 0) and 1 partially_reserved (reserved = required − 2) are K18
+ *    shortages (M08-D8); 2 reserved and 3 available are fully reserved (no shortage).
+ *  - Purchase orders: 300 (M06); the dashboard reads only OPEN ones (approved | sent | partially_received) WITH a
+ *    project: 65 of them (all on project:perf:0, quantity 5, no requirement) → + 135 open POs = 200, one line each for
+ *    the missing quantity of a shortage requirement (k → requirement 4⌊k/2⌋ + k mod 2), statuses cycling approved /
+ *    sent / partially_received (half received); expected date by ⌊k/3⌋ mod 3: 0 → neededBy + 3 days ("late", or
+ *    "overdue" once past), 1 → neededBy − 2 days, 2 → today + 5 days.
+ *  - Assignments (3,000 ≥ 900, M05) and absences (400 ≥ 150, M05): none added.
+ */
+async function seedPerfM08(companyId: mongoose.Types.ObjectId, adminId: mongoose.Types.ObjectId) {
+  const started = Date.now();
+  const now = started;
+  const day = (offset: number) => luxembourgDay(new Date(now + offset * DAY_MS));
+  const dayDate = (value: string) => new Date(`${value}T00:00:00.000Z`);
+  const perfProjectIds = Array.from({ length: PERF_COUNTS.projects }, (_, i) => projectOid(i));
+  const requirementId = (r: number) => new mongoose.Types.ObjectId(perfM08RequirementIdHex(r));
+  const purchaseOrderId = (k: number) => new mongoose.Types.ObjectId(perfM08PurchaseOrderIdHex(k));
+  const perProject = PERF_M08.extraWorkItemsPerProject;
+  const workItemIds = perfProjectIds.flatMap((_, i) =>
+    Array.from({ length: perProject }, (__, j) => new mongoose.Types.ObjectId(perfM08WorkItemIdHex(i, PERF_M08.firstExtraWorkItem + j)))
+  );
+  await Promise.all([
+    Payment.deleteMany({ companyId }),
+    WorkItem.deleteMany({ companyId, _id: { $in: workItemIds } }),
+    MaterialRequirement.deleteMany({ companyId, _id: { $in: Array.from({ length: PERF_M08.requirements }, (_, r) => requirementId(r)) } }),
+    PurchaseOrder.deleteMany({ companyId, _id: { $in: Array.from({ length: PERF_M08.purchaseOrders }, (_, k) => purchaseOrderId(k)) } }),
+  ]);
+  await Promise.all([Payment.init(), WorkItem.init(), MaterialRequirement.init(), PurchaseOrder.init()]);
+
+  // ── 2,100 work items (7 per perf project) ──
+  await insertInBatches(
+    WorkItem,
+    PERF_COUNTS.projects * perProject,
+    (index) => {
+      const i = Math.floor(index / perProject);
+      const n = PERF_M08.firstExtraWorkItem + (index % perProject);
+      const item = perfM07Item({
+        id: perfM08WorkItemIdHex(i, n),
+        index: n,
+        quantity: 10 + ((i * 7 + n * 13) % 90),
+        unitPrice: 1_000 + ((i * 31 + n * 97) % 20_000),
+        vatRate: n % 12 === 11 ? 8 : 17,
+      });
+      if (PERF_M07_STARTED_STATUSES.has(PROJECT_STATUSES[i % PROJECT_STATUSES.length])) {
+        item.completedQuantity = roundQuantity(item.contractQuantity * (0.1 + ((i + n) % 5) * 0.1));
+        item.status = "in_progress";
+        item.lastProgressAt = new Date(now - 30 * DAY_MS);
+      }
+      return perfM07WorkItemDoc(companyId, projectOid(i), item, adminId);
+    },
+    "m08 work items"
+  );
+
+  // ── 400 material requirements on projects 1…299 ──
+  const requirementDocs = Array.from({ length: PERF_M08.requirements }, (_, r) => {
+    const requiredQty = 10 + (r % 7);
+    const status = (["open", "partially_reserved", "reserved", "available"] as const)[r % 4];
+    const reservedQty = status === "open" ? 0 : status === "partially_reserved" ? requiredQty - 2 : requiredQty;
+    return {
+      _id: requirementId(r),
+      companyId,
+      projectId: projectOid(1 + (r % (PERF_COUNTS.projects - 1))),
+      workItemId: null,
+      materialId: seedObjectId(`material:perf:${r % PERF_M06.materials}`),
+      requiredQty,
+      reservedQty,
+      orderedQty: 0,
+      receivedQty: 0,
+      consumedQty: 0,
+      neededBy: dayDate(day((r % 45) - 15)),
+      status,
+      notes: null,
+      createdBy: adminId,
+      updatedBy: null,
+      deletedAt: null,
+    };
+  });
+
+  // ── 135 open purchase orders, one line each, on shortage requirements (r % 4 ∈ {0, 1}) ──
+  const orderStatuses = ["approved", "sent", "partially_received"] as const;
+  const orderDocs = Array.from({ length: PERF_M08.purchaseOrders }, (_, k) => {
+    const requirement = requirementDocs[4 * Math.floor(k / 2) + (k % 2)];
+    const quantity = requirement.requiredQty - requirement.reservedQty;
+    const status = orderStatuses[k % orderStatuses.length];
+    const receivedQty = status === "partially_received" ? Math.floor(quantity / 2) : 0;
+    requirement.orderedQty = quantity;
+    requirement.receivedQty = receivedQty;
+    const neededBy = requirement.neededBy.getTime();
+    const expectedDeliveryDate = [new Date(neededBy + 3 * DAY_MS), new Date(neededBy - 2 * DAY_MS), dayDate(day(5))][Math.floor(k / 3) % 3];
+    // M06 purchase-order money is in euros (2 decimals), like the M06 perf orders.
+    const unitPriceExclTax = 10 + (k % 40);
+    const totalExclTax = quantity * unitPriceExclTax;
+    const vatAmount = Math.round(totalExclTax * 17) / 100;
+    const at = new Date(now - (k + 1) * 60 * 60 * 1000);
+    return {
+      _id: purchaseOrderId(k),
+      companyId,
+      number: `BC-PERF-M08-${String(k + 1).padStart(4, "0")}`,
+      supplierId: seedObjectId(`supplier:perf:${k % 5}`),
+      projectId: requirement.projectId,
+      status,
+      lines: [
+        {
+          _id: new mongoose.Types.ObjectId(perfM08PurchaseOrderLineIdHex(k)),
+          materialId: requirement.materialId,
+          requirementId: requirement._id,
+          description: "Perf M08 line",
+          unit: "pcs",
+          quantity,
+          receivedQty,
+          unitPriceExclTax,
+          vatRate: 17,
+          totalExclTax,
+          vatAmount,
+          totalInclTax: totalExclTax + vatAmount,
+        },
+      ],
+      totalExclTax,
+      totalVat: vatAmount,
+      totalInclTax: totalExclTax + vatAmount,
+      expectedDeliveryDate,
+      requestedBy: adminId,
+      submittedBy: adminId,
+      submittedAt: at,
+      approvedBy: adminId,
+      approvedAt: at,
+      sentAt: status === "approved" ? null : at,
+      createdBy: adminId,
+      deletedAt: null,
+      createdAt: at,
+      updatedAt: at,
+    };
+  });
+  await MaterialRequirement.insertMany(requirementDocs, { ordered: false });
+  await PurchaseOrder.insertMany(orderDocs, { ordered: false });
+
+  // ── payments of the perf project invoices, read back with the dashboard's filter ({ companyId, projectId }) ──
+  type PaidInvoice = { _id: mongoose.Types.ObjectId; date: Date; totalIncludingTax: number; status: string; invoiceKind?: string | null };
+  const invoices = await Invoice.find({ companyId, projectId: { $in: perfProjectIds }, status: { $in: ["paid", "partial_paid"] } })
+    .select("_id date totalIncludingTax status invoiceKind")
+    .sort({ _id: 1 })
+    .lean<PaidInvoice[]>();
+  const isStandard = (invoice: PaidInvoice) => !invoice.invoiceKind || invoice.invoiceKind === "standard";
+  const projectInvoices = invoices.filter((invoice) => !isStandard(invoice) && invoice.invoiceKind !== "credit_note" && invoice.status === "paid");
+  const standardInvoices = invoices.filter(isStandard);
+  const latest = now - 60 * 60 * 1000;
+  const payment = (label: string, invoiceId: mongoose.Types.ObjectId, amount: number, type: "deposit" | "full" | "remaining_balance", paidAt: Date) => ({
+    _id: new mongoose.Types.ObjectId(perfM08PaymentIdHex(label)),
+    companyId,
+    userId: adminId,
+    invoiceId,
+    stripePaymentId: `manual_perf_m08_${label}`,
+    amount,
+    currency: "eur",
+    type,
+    status: "succeeded",
+    method: "bank_transfer",
+    source: "manual",
+    paidAt,
+  });
+  const paymentDocs: Array<Record<string, unknown>> = [];
+  projectInvoices.forEach((invoice, k) => {
+    const total = Math.max(0, Math.round(Number(invoice.totalIncludingTax ?? 0)));
+    const paidAt = (days: number) => new Date(Math.min(latest, new Date(invoice.date).getTime() + days * DAY_MS));
+    if (k % 3 === 0) {
+      const first = Math.round(total * 0.4);
+      paymentDocs.push(payment(`project:${k}:a`, invoice._id, first, "deposit", paidAt(1 + (k % 10))));
+      paymentDocs.push(payment(`project:${k}:b`, invoice._id, total - first, "remaining_balance", paidAt(11 + (k % 10))));
+    } else {
+      paymentDocs.push(payment(`project:${k}`, invoice._id, total, "full", paidAt(1 + (k % 20))));
+    }
+  });
+  standardInvoices.forEach((invoice, k) => {
+    const total = Math.max(0, Math.round(Number(invoice.totalIncludingTax ?? 0)));
+    const partial = invoice.status === "partial_paid";
+    paymentDocs.push(payment(`standard:${k}`, invoice._id, partial ? Math.round(total / 2) : total, partial ? "deposit" : "full", new Date(latest - (k % 365) * DAY_MS)));
+  });
+  await insertInBatches(Payment, paymentDocs.length, (index) => paymentDocs[index], "m08 payments");
+
+  console.log(
+    `[seed-perf] m08: ${workItemIds.length} work items, ${requirementDocs.length} requirements, ${orderDocs.length} open purchase orders, ` +
+      `${paymentDocs.length} payments (${projectInvoices.length} project + ${standardInvoices.length} standard invoices) in ${((Date.now() - started) / 1000).toFixed(1)} s`
   );
 }
