@@ -1,0 +1,33 @@
+{
+  "verification": "verify-feature-flags-to-subscriptions",
+  "startedAt": "2026-12-04T16:07:28.059Z",
+  "durationMs": 2,
+  "dbHost": "in-memory (test seed)",
+  "pilotSlugs": [],
+  "counts": {
+    "companies": 4,
+    "migrated": 3,
+    "legacy": 0,
+    "managed": 1,
+    "compared": 3,
+    "mismatches": 1
+  },
+  "managed": [
+    {
+      "companyId": "22801f98f8453e3a0441cf54",
+      "slug": "beta-services",
+      "planKey": "business"
+    }
+  ],
+  "mismatches": [
+    {
+      "companyId": "95aaf004f41d71ba48c8b093",
+      "slug": "delta-chantiers",
+      "kind": "migrated",
+      "key": "tickets",
+      "expected": true,
+      "resolved": false
+    }
+  ],
+  "message": "FAILED: 1 mismatches across 1 companies."
+}

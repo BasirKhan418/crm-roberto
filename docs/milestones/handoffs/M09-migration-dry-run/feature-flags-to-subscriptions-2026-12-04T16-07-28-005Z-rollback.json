@@ -1,0 +1,27 @@
+{
+  "migration": "feature-flags-to-subscriptions",
+  "mode": "rollback",
+  "startedAt": "2026-12-04T16:07:28.005Z",
+  "durationMs": 18,
+  "dbHost": "in-memory (test seed)",
+  "backupPath": "/var/folders/hj/sbj08vcx2fz5bvvcsn4qjw280000gn/T/m09-verify-backup-JGbvUp",
+  "pilotSlugs": [],
+  "counts": {
+    "companies": 0,
+    "deleted": 0,
+    "existing": 0,
+    "toCreate": 0,
+    "created": 0,
+    "pilots": 0,
+    "mismatches": 0
+  },
+  "existing": [],
+  "created": [],
+  "unknownPilotSlugs": [],
+  "mismatches": [],
+  "rollback": {
+    "sourceReport": "/Users/basirkhan/Documents/crm-roberto/docs/milestones/handoffs/M09-migration-dry-run/feature-flags-to-subscriptions-2026-12-04T16-07-27-976Z.json",
+    "deleted": 4
+  },
+  "message": "Rollback applied: the subscriptions created by the source report are deleted; those companies resolve to their legacy flags again."
+}

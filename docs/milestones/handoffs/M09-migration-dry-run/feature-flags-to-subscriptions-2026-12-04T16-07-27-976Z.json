@@ -1,0 +1,48 @@
+{
+  "migration": "feature-flags-to-subscriptions",
+  "mode": "apply",
+  "startedAt": "2026-12-04T16:07:27.976Z",
+  "durationMs": 25,
+  "dbHost": "in-memory (test seed)",
+  "backupPath": "/var/folders/hj/sbj08vcx2fz5bvvcsn4qjw280000gn/T/m09-verify-backup-JGbvUp",
+  "pilotSlugs": [],
+  "counts": {
+    "companies": 4,
+    "deleted": 0,
+    "existing": 0,
+    "toCreate": 4,
+    "created": 4,
+    "pilots": 0,
+    "mismatches": 0
+  },
+  "existing": [],
+  "created": [
+    {
+      "subscriptionId": "6b12e53f8bbed688c5451265",
+      "companyId": "22801f98f8453e3a0441cf54",
+      "slug": "beta-services",
+      "pilot": false
+    },
+    {
+      "subscriptionId": "6b12e53f8bbed688c5451266",
+      "companyId": "95aaf004f41d71ba48c8b093",
+      "slug": "delta-chantiers",
+      "pilot": false
+    },
+    {
+      "subscriptionId": "6b12e53f8bbed688c5451267",
+      "companyId": "ba993bb61ed22241b8525c44",
+      "slug": "alpha-batiment",
+      "pilot": false
+    },
+    {
+      "subscriptionId": "6b12e53f8bbed688c5451268",
+      "companyId": "f7f47b13f52997aa3b02ccea",
+      "slug": "gamma",
+      "pilot": false
+    }
+  ],
+  "unknownPilotSlugs": [],
+  "mismatches": [],
+  "message": "Applied: every created subscription resolves to the company's legacy flags."
+}
