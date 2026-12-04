@@ -70,7 +70,7 @@ export function ProjectProgress({ row, locale, t }: { row: DashboardProjectRow; 
   const expected = row.expectedPct === null ? null : percentText(locale, row.expectedPct);
   const label = expected === null ? t('table.progressAriaNoPlan', { name: row.name, actual }) : t('table.progressAria', { name: row.name, actual, expected });
   return (
-    <div className="min-w-36 space-y-1">
+    <div className="min-w-32 space-y-1">
       <div className="flex items-center gap-2">
         <div
           role="progressbar"
@@ -124,7 +124,7 @@ function SortHeader({ label, sort, active, order, onSort, t }: { label: string; 
   return (
     <button
       type="button"
-      className="-mx-1 inline-flex min-h-9 items-center gap-1 rounded px-1 font-semibold hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+      className="-mx-1 inline-flex min-h-9 items-center gap-1 rounded px-1 text-left font-semibold hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
       onClick={() => onSort(sort)}
       data-testid={`cd-sort-${sort}`}
     >
@@ -141,7 +141,7 @@ function buildColumns(locale: Locale, t: Translate, hasMoney: boolean): Array<Co
   const money = (key: 'contractualHT' | 'completedHT' | 'invoicedHT' | 'completedNotInvoicedHT', header: string, sort?: DashboardSort): ColumnDef<DashboardProjectRow> & { meta?: ColumnMeta } => ({
     id: key,
     header,
-    meta: { sort, className: 'text-right' },
+    meta: { sort, className: 'w-28 whitespace-normal text-right' },
     cell: ({ row }) => {
       const value = row.original[key];
       return typeof value === 'number' ? (
@@ -149,41 +149,59 @@ function buildColumns(locale: Locale, t: Translate, hasMoney: boolean): Array<Co
       ) : null;
     },
   });
+  // Compact layout so the four money columns fit next to the operational ones at 1280–1440 px: the status badge sits
+  // under the project, the team count under the supervisor, the dates on two lines.
   const columns: Array<ColumnDef<DashboardProjectRow> & { meta?: ColumnMeta }> = [
     {
       id: 'project',
       header: t('table.project'),
       meta: { sort: 'name' },
       cell: ({ row }) => (
-        <div className="min-w-0 max-w-64">
+        <div className="min-w-40 max-w-52 space-y-1">
           <Link href={row.original.href} tabIndex={-1} className="block truncate font-semibold hover:text-primary" onClick={(event) => event.stopPropagation()}>
             {row.original.name}
           </Link>
           <p className="truncate text-xs text-muted-foreground">
             <span className="font-mono">{row.original.number}</span> · {row.original.clientName ?? t('table.noClient')}
           </p>
+          <ProjectStatusBadge status={row.original.status} />
         </div>
       ),
     },
     {
-      id: 'supervisor',
-      header: t('table.supervisor'),
+      id: 'team',
+      header: t('table.supervisorTeam'),
+      cell: ({ row }) => (
+        <div className="space-y-1">
+          {row.original.supervisor ? (
+            <span className="flex items-center gap-1.5 whitespace-nowrap">
+              <Avatar className="size-6" aria-hidden>
+                <AvatarFallback className="bg-sky-100 text-[10px] font-semibold text-sky-900 dark:bg-sky-900 dark:text-sky-100">{initials(row.original.supervisor.name)}</AvatarFallback>
+              </Avatar>
+              <span className="max-w-32 truncate">{row.original.supervisor.name}</span>
+            </span>
+          ) : (
+            <span className="text-xs text-muted-foreground">{t('table.noSupervisor')}</span>
+          )}
+          <TeamCell row={row.original} t={t} />
+        </div>
+      ),
+    },
+    {
+      id: 'dates',
+      header: t('table.dates'),
+      meta: { sort: 'endDate' },
       cell: ({ row }) =>
-        row.original.supervisor ? (
-          <span className="flex items-center gap-2 whitespace-nowrap">
-            <Avatar className="size-7" aria-hidden>
-              <AvatarFallback className="bg-sky-100 text-[10px] font-semibold text-sky-900 dark:bg-sky-900 dark:text-sky-100">{initials(row.original.supervisor.name)}</AvatarFallback>
-            </Avatar>
-            <span className="max-w-36 truncate">{row.original.supervisor.name}</span>
+        row.original.startDate || row.original.endDate ? (
+          <span className="block whitespace-nowrap text-xs leading-5">
+            {formatDashboardDay(locale, row.original.startDate) ?? t('table.notSet')}
+            <br />→ {formatDashboardDay(locale, row.original.endDate) ?? t('table.notSet')}
           </span>
         ) : (
-          <span className="text-xs text-muted-foreground">{t('table.noSupervisor')}</span>
+          <span className="text-xs text-muted-foreground">{t('table.notSet')}</span>
         ),
     },
-    { id: 'dates', header: t('table.dates'), meta: { sort: 'endDate' }, cell: ({ row }) => <span className="whitespace-nowrap text-xs">{dates(row.original, locale, t)}</span> },
-    { id: 'team', header: t('table.team'), cell: ({ row }) => <TeamCell row={row.original} t={t} /> },
     { id: 'progress', header: t('table.progress'), meta: { sort: 'progressPct' }, cell: ({ row }) => <ProjectProgress row={row.original} locale={locale} t={t} /> },
-    { id: 'status', header: t('table.status'), cell: ({ row }) => <ProjectStatusBadge status={row.original.status} /> },
   ];
   if (hasMoney) {
     columns.push(
