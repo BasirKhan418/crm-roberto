@@ -16,7 +16,9 @@ const AddressDetailsSchema = new mongoose.Schema(
 const ClientSchema = new mongoose.Schema(
   {
     // M01: the company this record belongs to (owner field below stays "created by").
-    // Not required during the transition; M10 makes it required after production verification.
+    // M10/B2: NOT required yet on Client only: tests/integration/migrations/backfill-company-id.test.ts:100 (frozen)
+    // creates a pre-M01 client for a user without a company through the model. Every other legacy model requires it;
+    // scripts/migrations/20261206-finalize-company-scope.ts refuses while any client lacks it. Pending the lead/user.
     companyId: {
       type: mongoose.Schema.Types.ObjectId,
       ref: "Company",

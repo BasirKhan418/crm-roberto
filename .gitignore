@@ -55,6 +55,9 @@ tests/perf/results-*.json
 
 # M01: migration reports (may list record ids; never commit)
 exports/migrations/
+# M10/B3: JSON backups (personal data) and restore reports; never commit
+exports/mongodb/
+exports/restore-reports/
 
 # M05/pre: git worktrees of parallel agents
 .claude/worktrees/

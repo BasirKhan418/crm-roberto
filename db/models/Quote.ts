@@ -183,10 +183,11 @@ const StatusHistorySchema = new mongoose.Schema(
 const QuoteSchema = new mongoose.Schema(
   {
     // M01: the company this record belongs to (owner field below stays "created by").
-    // Not required during the transition; M10 makes it required after production verification.
+    // Required since M10/B2 (scripts/migrations/20261206-finalize-company-scope.ts verifies no record lacks it).
     companyId: {
       type: mongoose.Schema.Types.ObjectId,
       ref: "Company",
+      required: true, // M10/B2: closes the M01 transition (every legacy record carries its company)
       default: null,
       index: true,
     },
@@ -514,6 +515,9 @@ QuoteSchema.index({ user: 1, status: 1 });
 
 QuoteSchema.index({ user: 1, date: -1 });
 
+// M10/B2: scripts/migrations/20261206-finalize-company-scope.ts replaces this and the per-user uniques with the
+// non-partial unique_company_quote_number_v2 in the DB. The schema keeps the M01 set until the frozen
+// backfill-company-id test is adapted (M10-D2 STOP rule, see the M10/B2 report).
 // M01: per-company numbering. Partial so legacy docs without companyId don't collide.
 QuoteSchema.index(
   { companyId: 1, quoteNumber: 1 },

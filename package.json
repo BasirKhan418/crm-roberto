@@ -30,7 +30,10 @@
     "migrate:subscriptions": "tsx scripts/migrations/20261205-feature-flags-to-subscriptions.ts",
     "verify:subscriptions": "tsx scripts/migrations/verify-feature-flags-to-subscriptions.ts",
     "seed:catalogue": "tsx scripts/seed-modules-and-plans.ts",
-    "seed:templates": "tsx scripts/seed-industry-templates.ts"
+    "seed:templates": "tsx scripts/seed-industry-templates.ts",
+    "migrate:finalize-company-scope": "tsx scripts/migrations/20261206-finalize-company-scope.ts",
+    "backup:json": "tsx scripts/export-mongodb-json.ts --checksums",
+    "restore:json": "tsx scripts/restore-mongodb-json.ts"
   },
   "dependencies": {
     "@aws-sdk/client-s3": "^3.1019.0",
