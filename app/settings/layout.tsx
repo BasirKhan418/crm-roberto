@@ -11,7 +11,7 @@ import CrmShell from '@/components/crm-shell';
 import { useLocale } from '@/components/providers/locale-provider';
 import { useAuthMe } from '@/hooks/useAuthMe';
 import { normalizeRole } from '@/lib/permissions';
-import { canAccessCrmPath, canManageRoleMatrix, getDefaultCrmLandingPath, getSettingsLandingPath, hasModuleActionAccess } from '@/lib/route-access';
+import { canAccessCrmPath, canManageRoleMatrix, getDefaultCrmLandingPath, getSettingsLandingPath, hasModuleActionAccess, isNavPathHidden } from '@/lib/route-access';
 import { cn } from '@/lib/utils';
 
 type SettingsNavItem = {
@@ -192,6 +192,8 @@ export default function SettingsLayout({ children }: { children: ReactNode }) {
   }, [canManageRoles, canViewExpenses, canViewSettings, canViewUsers, isAdministrator, loading, pathname, router, settingsLandingPath, user?.featureFlags, user?.modulePermissions, user?.role]);
 
   const visibleNavItems = settingsNavItems.filter((item) => {
+    // M09 (lead): a module the company hid leaves this sub-menu too (menus only; the page stays reachable).
+    if (isNavPathHidden(item.href, user?.hiddenModules)) return false;
     if (item.key === 'overview' || item.key === 'reminders' || item.key === 'stripe') return canViewSettings;
     if (item.key === 'users') return canViewUsers;
     if (item.key === 'expenses') return canViewExpenses;
