@@ -41,9 +41,9 @@ Answers are cached 60 s per company version, and every write path bumps the vers
 | D20 | ✅ | d53bcaf | lead: read_only money check moved into the security spec |
 | T5 | ✅ | 886c75f, 7150bc9, a7dafb0, 832b6f5, ba24ece → merge 7e64f6b | agent B, Wave 2 (darwin baselines D14, singular counts D21) |
 | T6 | ✅ | 7e90b5a, 2676483, ca6d715 → merge 7d22680 | agent C, Wave 2 (language toggle dark contrast) |
-| T7 | ✅ | bbec817, af14d3a → merge 9410ddd | perf helper agent; the official perf run + `tests/perf/baseline-m08.json` by the lead (`<<GATE: perf baseline commit>>`) |
+| T7 | ✅ | bbec817, af14d3a → merge 9410ddd | perf helper agent; the official perf run + `tests/perf/baseline-m08.json` by the lead (`1d16737`) |
 | T1 | ✅ | in B1 / F1 / F3 / B4 commits | unit tests shipped with each step (calc, widgets, query, schema, route access, i18n parity) |
-| Gate | `<<GATE: status>>` | see §4 | lead, alone |
+| Gate | `✅` | see §4 | lead, alone |
 | TESTING-GUIDE-M08, HANDOFF-M08, plan files | ✅ | the docs commits | docs helper agent, reviewed by the lead |
 
 ### How the parallel agents were used
@@ -176,27 +176,27 @@ Answers are cached 60 s per company version, and every write path bumps the vers
 
 **Gate results (01-TESTING-STRATEGY §8):**
 ```
-Final gate on <<GATE: commit>> (lead, fresh servers per suite, load <<GATE: load>>):
-npm run lint            → <<GATE: lint>>
-npx tsc --noEmit        → <<GATE: tsc>>
-npm run build           → <<GATE: build>>
-npm run test:unit       → <<GATE: unit>>
-npm run test:int        → <<GATE: int>>
-npm run test:api        → <<GATE: api>>
-npm run test:security   → <<GATE: security>>
-npm run test:e2e        → <<GATE: e2e>>
-npm run test:a11y       → <<GATE: a11y>>
+Final gate on 1d16737 (app code; unit + int re-run on 3a2f786 after D23, test setup only) (lead, fresh servers per suite, load 1.4–6.7 (uptime per suite in the gate log)):
+npm run lint            → exit 0
+npx tsc --noEmit        → exit 0
+npm run build           → exit 0
+npm run test:unit       → 4106 passed (142 files)
+npm run test:int        → 1825 passed (114 files) (first gate run: 18 failed in 5 M07 files → root-caused as M08-D23, fixed; then green)
+npm run test:api        → 757 passed
+npm run test:security   → 1320 passed
+npm run test:e2e        → 321 passed / 33 skipped
+npm run test:a11y       → 287 passed
 CI-identical single server (CI=true npx playwright test --project=api --project=security --project=desktop-chrome
-  --project=mobile-chrome --project=mobile-safari --project=a11y) → <<GATE: ci-identical>>
-npm run test:perf       → <<GATE: perf>> (PERF_SEED=1 server alone; tests/perf/baseline-m08.json)
-  M08: dashboard cold (x-no-cache, 2 conn) p95 <<GATE: perf cold p95>> · cached p95 <<GATE: perf cached p95>> ·
-  /construction LCP (Pixel 7, 4x CPU) <<GATE: perf LCP>>
-Route JS (npx tsx tests/perf/route-js.ts) → /construction <<GATE: route JS kB>> beyond the CRM shell (budget 250 kB gz)
-Coverage (vitest): dashboard-calc.ts <<GATE: calc branches>>, dashboard-widgets.ts <<GATE: widgets branches>>
+  --project=mobile-chrome --project=mobile-safari --project=a11y) → 2685 passed / 33 skipped (9.3 min)
+npm run test:perf       → 47/47 PASS, exit 0 (PERF_SEED=1 server alone; tests/perf/baseline-m08.json)
+  M08: dashboard cold (x-no-cache, 2 conn) p95 682 ms (p50 611) · cached p95 33 ms ·
+  /construction LCP (Pixel 7, 4x CPU) 682 ms
+Route JS (npx tsx tests/perf/route-js.ts) → /construction 192.2 kB gz own (shell 305.4 kB, first load 497.6 kB) beyond the CRM shell (budget 250 kB gz)
+Coverage (vitest): dashboard-calc.ts 171/171, dashboard-widgets.ts 94/94 (dashboard-query.ts 171/171)
 GitHub CI: not waited on (user decision until M09).
 ```
 
-## 5. Deviations / decisions (M08-D1…D21)
+## 5. Deviations / decisions (M08-D1…D23)
 - **D1, constructionDashboard defaults.** Decision: view for administrator, manager, standard_user, technician,
   read_only (super_admin = administrator); none for secretary and external_accountant; no other action exists. Why:
   M08 §1 gives technicians and other users without projectFinancials the operational half; the money is stripped
@@ -290,6 +290,25 @@ GitHub CI: not waited on (user decision until M09).
   projects, 2,350 payments, 600 requirements with K18 shortages, 200 open POs with some late / overdue); the cold
   budget runs on 2 connections; route JS is measured beyond the shared CRM shell (M06-D14).
 
+- **M08-D22 — dashboard cold path: progress aggregate in parallel parts + snapshot memo.** Decision: from 20 projects
+  on, the ProgressEntry aggregate runs as 4 parallel parts over disjoint project sets (`progressChunks`,
+  `PROGRESS_CHUNKS` in `db/repository/construction-dashboard.ts`), and `projectSnapshotAt` is memoised per project
+  inputs object and instant (the as-of snapshot is also the period-end snapshot of the flows). The query bound becomes
+  ≤ 15 with money from 20 projects on (still constant: the repo test checks 27 and 52 projects give the same count).
+  Why: the first official perf run failed the cold budget (p95 1081 ms > 800); a CPU profile showed ~310 ms of Mongo
+  wait (one $group over ~240k entries) plus engine rounding; with the parts and the memo a single cold request went
+  540 → 310 ms and the official run passed (p95 682 ms). A work item belongs to exactly one project, so the parts give
+  exactly the single aggregate's rows (tests/integration/construction/m08-d22-progress-chunks.test.ts); a covering index
+  was measured and did not help. The spec's "≤ 12 queries" protects against N+1, which stays true.
+- **M08-D23 — frozen test clocks vs Mongoose's stale-heartbeat heuristic.** Decision: a new Vitest setup file
+  (`tests/setup/mongoose-fake-clock.setup.ts`, registered in `vitest.config.ts`) keeps `_lastHeartbeatAt` null on the
+  default connection in tests. Why: Mongoose reports DISCONNECTED when `Date.now() − _lastHeartbeatAt ≥ 2 × heartbeat`;
+  the M07 b5-* / m07-t2-* files freeze Date at 2026-12-04T10:00Z, so once the real clock passed 10:00 UTC any non-frozen
+  Date reading made the connection look stale and transactions hit the 10 s buffering timeout with several workers
+  (18 failures in 5 files in the first gate run, deterministic, passing with 1 worker). Proof test
+  `tests/integration/m08-d23-mongoose-fake-clock.test.ts` fails without the setup file and passes with it. No existing
+  test was edited; production code unchanged. This would also have failed CI every day after 10:00 UTC.
+
 ## 6. Plan files updated
 - `docs/milestones/README.md` §5: M08 ✅ `m08-done`.
 - `docs/milestones/00-GROUND-RULES.md` §5: "Built in M08", reusable M08 building blocks, traps learned in M08; §4.1
@@ -308,6 +327,8 @@ GitHub CI: not waited on (user decision until M09).
 - **New standard invoices linked to a project** refresh the cache only through the activity listener (in-process):
   on several server instances another instance can serve the old answer for up to 60 s. Project invoices (advance /
   progress / final / credit notes), invoice edits and payments bump directly.
+- **Query bound (D22):** the dashboard makes up to 15 queries with money from 20 projects on (12 below); M09 / M10
+  code that counts queries must use `PROGRESS_CHUNKS`.
 - **Perf budget name:** the M07 progress budget is named "M07 progress summary (60 work items, 2,400 entries)", but
   since `seedPerfM08` the perf project `project:perf:0` has 67 work items; the budget still passes, the name is stale.
 - `asOf` and `x-no-cache` are test-only: there is no historical "as of" view for users in production (by design, D5).

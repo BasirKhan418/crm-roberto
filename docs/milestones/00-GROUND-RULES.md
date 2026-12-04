@@ -353,6 +353,12 @@ Cron routes (all `cron` class, protected by `CRON_SECRET`, Redis-locked): `/api/
   `seedPerfM08` in `tests/perf/seed-perf.ts`.
 
 **Traps learned in M08:**
+- Freezing `Date` in an integration test (`vi.useFakeTimers({ toFake: ["Date"] })` + `vi.setSystemTime`) used to make
+  Mongoose report the in-memory connection as stale (heartbeat heuristic) once the real clock passed the frozen
+  instant → "buffering timed out after 10000ms" with several workers. `tests/setup/mongoose-fake-clock.setup.ts`
+  (M08-D23) neutralises it for every Vitest file; keep it in `setupFiles`.
+- The construction dashboard's query count is 12 with money below 20 projects and 15 from 20 projects on (progress
+  aggregate in `PROGRESS_CHUNKS` parallel parts, M08-D22); query-count tests must account for it.
 - A new write path on project / billing / material / team / cost data must call `invalidateConstructionDashboard`
   after the write (never throwing). Activity events are in-process only; a path that relies on them alone serves a
   stale dashboard on other instances for up to 60 s (known: new standard invoices linked to a project, stock
