@@ -258,6 +258,24 @@ test("overview: the spec company's row and the CSV export", async ({ request }) 
   expect(text).toContain(companyName);
 });
 
+test("suspend → company suspended, its users blocked; reactivate → 200 again", async ({ request }) => {
+  expect((await send(request, "GET", "/api/clients", ownerCookie)).status()).toBe(200);
+  const suspended = await patchLicence(request, { status: "suspended", statusReason: "M09 spec: licence ended" });
+  expect(suspended.item.company.status).toBe("suspended");
+  expect(suspended.item.entitlements.suspended).toBe(true);
+  // updateCompanyStatus suspends the company AND its members' accounts: the session is refused before any data.
+  const blocked = await send(request, "GET", "/api/clients", ownerCookie);
+  // (checkMe refuses a suspended account with 401 auth.accountSuspended before the authorizer's 403 "Company suspended".)
+  await expectStatus(blocked, 401, I18N("auth.accountSuspended"));
+  const company = await (await send(request, "GET", `/api/admin/companies/${companyId}`, superAdmin())).json();
+  expect(company.data.company.status).toBe("suspended");
+
+  const reactivated = await patchLicence(request, { status: "active" });
+  expect(reactivated.item.company.status).toBe("active");
+  const clients = await send(request, "GET", "/api/clients", ownerCookie);
+  expect(clients.status(), await clients.text()).toBe(200);
+});
+
 test("override construction off → construction APIs 403 while the data stays; businessCenter off → /api/projects 403", async ({ request }) => {
   const client = await send(request, "POST", "/api/clients", ownerCookie, { clientType: "company", companyName: "Licence Client", responsibleEmail: `client-${randomUUID()}@licence.test` });
   expect(client.status(), await client.text()).toBeLessThan(300);
@@ -284,22 +302,4 @@ test("override construction off → construction APIs 403 while the data stays; 
   expect(again.status(), await again.text()).toBe(200);
   expect((await again.json()).item.name).toBe("Licence site");
   expect((await send(request, "GET", "/api/tenders", ownerCookie)).status()).toBe(200);
-});
-
-test("suspend → company suspended, its users blocked; reactivate → 200 again", async ({ request }) => {
-  expect((await send(request, "GET", "/api/clients", ownerCookie)).status()).toBe(200);
-  const suspended = await patchLicence(request, { status: "suspended", statusReason: "M09 spec: licence ended" });
-  expect(suspended.item.company.status).toBe("suspended");
-  expect(suspended.item.entitlements.suspended).toBe(true);
-  // updateCompanyStatus suspends the company AND its members' accounts: the session is refused before any data.
-  const blocked = await send(request, "GET", "/api/clients", ownerCookie);
-  expect([401, 403], await blocked.text()).toContain(blocked.status());
-  expect((await blocked.json()).message).toMatch(/^(__i18n__:auth\.accountSuspended|Company suspended)$/);
-  const company = await (await send(request, "GET", `/api/admin/companies/${companyId}`, superAdmin())).json();
-  expect(company.data.company.status).toBe("suspended");
-
-  const reactivated = await patchLicence(request, { status: "active" });
-  expect(reactivated.item.company.status).toBe("active");
-  const clients = await send(request, "GET", "/api/clients", ownerCookie);
-  expect(clients.status(), await clients.text()).toBe(200);
 });
