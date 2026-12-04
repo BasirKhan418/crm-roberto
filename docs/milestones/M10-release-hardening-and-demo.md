@@ -36,6 +36,28 @@
   - `useClients` pickers load at most 100 clients: a server-side search is the follow-up.
 - **CI:** visual baselines exist only for macOS (`tests/e2e/m03/journeys.spec.ts-snapshots/*-darwin.png`). A Linux CI needs its own (`--update-snapshots` once on the CI image).
 
+### 2.2 Built in M07 that this milestone uses (verified at tag `m07-done`; see `handoffs/HANDOFF-M07.md` + part 1)
+
+- **Pages audit (B1):** `/amendment/[token]` and `/completion/[token]` are public token pages, listed with `/sign` in
+  `lib/route-access.ts` `PUBLIC_TOKEN_PAGE_PREFIXES` (used by `proxy.ts`; not in `protectedRoutePrefixes`). New
+  project pages: `/projects/[id]/amendments/[amendmentId]` and the Progress / Amendments / Billing / Completion tabs.
+- **Deploy (B7):**
+  - `npm run worker:document-delivery` must run in production with `PDF_RENDER_MODE=queue` (default), otherwise
+    quote / invoice emails are never delivered; a host without it sets `PDF_RENDER_MODE=inline`
+    (`docs/deployment/DEPLOYMENT.md` §4–§5, PM2 `roby-worker-document-delivery`).
+  - Scheduler job `invoice-schedule` (`CRON_SCHEDULER_JOBS`); the passes also run inside `/api/cron/reminders`.
+  - Migration `npm run migrate:invoice-kind` (`scripts/migrations/20261205-invoice-kind-standard.ts`, dry run /
+    apply / rollback) runs on production under the §9 protocol before the M07 code serves traffic.
+  - The public completion per-IP limit trusts the first `x-forwarded-for` value: Vercel sets it; nginx needs
+    `proxy_set_header X-Forwarded-For $remote_addr`. Pen-test it.
+- **Demo seed (B5):** the M07 §5.1 worked example (10,000 € waterproofing → advance 30 % → progress → amendment →
+  progress #2 → final → credit note) is the reference money story; `tests/e2e/m07/money-journey.spec.ts` drives it.
+- **Perf:** `tests/perf/baseline-m07.json` and the 6 M07 budgets (progress summary / history / batch, billing
+  summary / preview, 200-line invoice PDF).
+- **Open items to consider for polish (F2):** M07-D23 hint (credit note on the advance when R < 0), document-delivery
+  final failures in the bell, amendment / completion PDFs still rendered in the request, `/projects/[id]` first-load
+  JS (M03–M05 tabs not lazy), the client page has no Documents section (M07-D25).
+
 ## 3. Read before coding
 
 `README.md` §4–§6; `00-GROUND-RULES.md` (all, especially §3, §9, §12); `01-TESTING-STRATEGY.md` §4, §7, §8; every `MXX` file's "Manual QA" and "Pitfalls"; `docs/milestones/known-issues.md`; `scripts/export-mongodb-json.ts`; `scripts/migrations/20261130-backfill-company-id.ts` and its latest staging report in `exports/migrations/`; `lib/tenant.ts`; `lib/company-route-access.ts`; `proxy.ts`; `lib/route-access.ts`; `vercel.json`; `.env.example`; `docs/deployment-guide.md`; `docs/technical-handover.md`; `docs/api-reference.md`; `docs/database-schema.md`; `db/repository/super-admin.ts`; `app/admin/companies/[id]/page.tsx`; `scripts/seed-test.ts`; `lib/storage/driver.ts`; `db/models/IndustryTemplate.ts`, `db/models/Plan.ts`, `db/models/CompanySubscription.ts` (M09).

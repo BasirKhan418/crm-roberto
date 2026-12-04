@@ -47,6 +47,22 @@
 - **Super Admin UI/API:** `GET/PATCH /api/admin/companies/[id]/quotas` (strict body, audited) and the "Options & quotas" card (`components/usage/company-quotas-card.tsx`) on `/admin/companies/[id]`; companies see `GET /api/settings/usage` (card on `/settings`). M09's module catalogue must keep these key strings.
 - **Module keys:** `materials, purchaseOrders, projectMedia, projectChat` (role matrix, `construction` feature).
 
+### 2.3 Built in M07 that this milestone uses (verified at tag `m07-done`; see `handoffs/HANDOFF-M07.md` + part 1)
+
+- **Module keys:** `progress`, `amendments`, `completion` (role matrix, `construction` feature); the project Billing
+  tab and every money field follow `projectFinancials`. Credit notes stay under `invoices` (invoices:manage; the
+  construction feature is required only for project invoices, M07-D16). The M09 module catalogue must keep these key
+  strings and gate the four project tabs (Progress, Amendments, Billing, Completion) the same way.
+- **Terminology:** amendments are generic (`Amendment.parentType`, default `project`); every word comes from the
+  `progress`, `amendments`, `billing`, `creditNotes`, `completion` namespaces of `lib/i18n/m07-messages.ts` (EN + FR:
+  Avancement, Avenant, Situation de travaux, Facture d'acompte, Facture de solde, Avoir, Procès-verbal de réception,
+  Réserves). Server-rendered amendment / completion / project-invoice PDFs and their emails translate on the server
+  (`lib/pdf/{AmendmentPdfTemplate,CompletionReportPdfTemplate}.tsx`, `lib/pdf/project-billing-pdf.ts`, `lib/email.ts`):
+  M09/B7 terminology must reach them too.
+- **Company settings not yet in a UI:** `CompanySettings.billing` (`advanceRecoveryMode`, `allowProgressOverrun`,
+  `amendmentValidityDays`, …) and `CompanySettings.numbering.{amendment,creditNote}` (AVN / AV patterns, M07-D5) are
+  stored but have no settings page; an industry template may set them.
+
 ## 3. Read before coding
 
 `00-GROUND-RULES.md` §4 (both gates, feature keys), §5, §8 (terminology / `useTerm`), §9 (migrations), §10; `01-TESTING-STRATEGY.md`; `db/models/Company.ts`; `lib/company-features.ts`; `lib/company-route-access.ts` (M01 version); `lib/route-access.ts`; `components/app-sidebar.tsx`; `utils/middlewares/checkMe.ts`; `app/api/admin/_shared.ts`; `db/repository/super-admin.ts`; `app/admin/companies/[id]/page.tsx`; `app/admin/companies/page.tsx`; `components/admin-sidebar.tsx`; `app/(auth)/workspace-setup/page.tsx`; `app/api/(auth)/workspace-setup/route.ts`; `validators/auth.schema.ts`; `db/repository/company.ts`; `db/models/{CustomFieldDefinition,WorkflowDefinition,CompanySettings,User}.ts` and their repositories (M02); `db/repository/role-matrix.ts`; `lib/permissions.ts`; `lib/i18n/messages.ts`; `lib/storage/*` (storage usage for quotas); `db/models/CompanyUsage.ts` (M06).

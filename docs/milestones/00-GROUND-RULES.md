@@ -267,6 +267,71 @@ Cron routes (all `cron` class, protected by `CRON_SECRET`, Redis-locked): `/api/
 - `lib/usage/quotas.ts` (`consumeQuota` atomic, `quotaExceededResponse` 402); `lib/media/{keys,heic,upload-rules,draft-token}.ts`; `lib/chat/{token,visibility,http}.ts` (`externalGuard`: rate limit + token → company); `lib/projects/timeline.ts`.
 - `lib/money.ts` `roundedCentsExpression()` for money summed in aggregations (each entry rounded once).
 
+**Built in M07** (tag `m07-done`, details in `handoffs/HANDOFF-M07.md` + part 1):
+- **Models:** `ProgressEntry` (history per work item, percent | quantity), `Amendment` (`AVN-YYYY-NNN`, Counter
+  `amendment:<YYYY>`, own signature sub-document, `parentType` generic), `InvoiceSchedule` (one per project; steps
+  planned → proposed → issued | skipped; the cron only proposes), `CompletionReport` (versions, reservations,
+  on-site / remote signature), `NotificationThrottle`.
+- **Additive fields:**
+  - `Invoice.invoiceKind` (standard (missing = standard) | advance | progress | final | credit_note), `progressLines`,
+    `advanceRecovery`, `advanceSettings`, credit-note fields (`creditNoteOfInvoiceId`, `creditedAmountExclTax`,
+    `billingSnapshot`), `recipients`, `sendHistory`, `scheduleEntryId`; credit notes are numbered `AV-YYYY-NNN`
+    (Counter `creditNote:<YYYY>`, no invoice-series year/sequence, D6); advance / progress / final use the normal
+    FAC series.
+  - `WorkItem.originalContractQuantity` (nullable, read through `originalQuantityOf()`), `source`,
+    `invoicedQuantity`, `lastProgressAt`; amendment items set `sourceAmendmentId`.
+  - `CompanySettings.billing` (`advanceRecoveryMode` prorata | final, `allowProgressOverrun`, …, defaults in
+    `lib/construction/constants.ts`), `CompanySettings.numbering.{amendment,creditNote}`; `Document.immutable`.
+  - Module keys `progress`, `amendments`, `completion`; storage areas `amendments`, `completion`.
+- **Routes** (company, feature construction unless noted; full list in part 1 §3):
+  `/api/projects/[id]/{progress,work-items/[workItemId]/progress,amendments,billing,completion-reports}/**`;
+  `/api/invoices/[id]/credit-note` + `/credit-note/preview` (invoices:manage; construction only for project invoices,
+  D16); public-token `/api/public/amendment/[token]/**`, `/api/public/completion/[token]/**`; cron
+  `/api/cron/invoice-schedule` (also run inside `/api/cron/reminders`, D14). Opt-in params:
+  `progress/summary?include=settings`, `amendments/[amendmentId]?include=contractPreview`.
+- **Pages:** project tabs Progress / Amendments / Billing (projectFinancials:view) / Completion (lazy),
+  `/projects/[id]/amendments/[amendmentId]`, `/field` "Report extra work", public `/amendment/[token]` and
+  `/completion/[token]`.
+- **Worker:** `npm run worker:document-delivery` with `PDF_RENDER_MODE=queue` (default) sends quote / invoice emails
+  with their PDF; without it set `PDF_RENDER_MODE=inline` (test servers are inline). Migration
+  `npm run migrate:invoice-kind`.
+
+**Reusable M07 building blocks:**
+- **Money:** `lib/construction/project-finance.ts` (pure, integer cents, 100 % branches: `computeProjectFinancials`,
+  `buildAdvanceInvoice`, progress / final builders, `uninvoicedWorkOf`) and `db/repository/project-billing.ts`
+  (`loadProjectFinanceInputs`, `getProjectFinancials`, `getBillingSummary`, `previewProjectInvoice`,
+  `issueProjectInvoice`, `createCreditNote`, `previewCreditNote`).
+- **Kinds:** `lib/invoices/kind.ts` (`invoiceSign`, `signedByInvoiceKind`, `NOT_CREDIT_NOTE_FILTER`,
+  `STANDARD_KIND_FILTER`, `isCreditNote`, `isStandardInvoice`).
+- **State machines:** `lib/construction/{amendment-state,completion-state}.ts`; HTTP helpers
+  `lib/construction/{progress-amendment-http,billing-http,completion-http,finance-http}.ts`.
+- **UI:** `components/sign/SignatureCanvas.tsx` (`label`, `height`, `typedName` alternative, testids),
+  `components/invoices/{EmailChipsInput,InvoiceKindBadge}.tsx`, `lib/construction/{ui-progress,ui-amendments,billing-ui}.ts`
+  (comma or dot decimals, email chips, cents formatting), `MediaUploader` `onUploaded(mediaIds)`.
+- **Public pages:** `lib/route-access.ts` `PUBLIC_TOKEN_PAGE_PREFIXES` / `isPublicTokenPagePath()` (used by `proxy.ts`).
+- **Signed documents:** `lib/signing/signature-image.ts`; ONE immutable archive `Document` per signed amendment /
+  completion report with `projectId` + `clientId` and sha256 (D17); listed in the project Documents tab and in
+  `/documents` filtered by client (D25).
+- **Notifications:** `lib/notifications/throttle.ts`; `lib/security/security-event.ts` (`recordSecurityEvent`: log
+  line + AuditLog, no model).
+
+**Traps learned in M07:**
+- Project money only through `project-finance.ts` (+ the repository loaders). Never re-derive contract, invoiced or
+  remaining amounts in a route, a dashboard or the client; `issue` recomputes everything and preview numbers are never
+  trusted.
+- Every `Invoice.find` / `Invoice.aggregate` must decide what to do with `invoiceKind`: credit notes count
+  negative (`signedByInvoiceKind`), reminders / overdue / recurrence are standard-only, project invoices and credit
+  notes are immutable. A missing `invoiceKind` means standard.
+- Public token pages (`/sign`, `/amendment`, `/completion`) run without a session: register the prefix in
+  `PUBLIC_TOKEN_PAGE_PREFIXES`, resolve the company from the token record only, never expose internal notes, costs
+  or user emails. Per-IP limits trust the first `x-forwarded-for` value: the proxy must set it.
+- API response schemas are strict (`tests/api`): a field one screen needs is added behind an opt-in `?include=…`
+  param, never to the default shape.
+- E2E specs must not push seeded rows off page 1 of shared lists: own records dated last year, own quote deleted
+  after create-project (`tests/e2e/m07/helpers.ts`).
+- Stop test servers by PID only; a command-line pattern kill also stops the parallel agents' servers.
+- Credit notes are dated the day they are issued (D26).
+
 **Traps learned in M06:**
 - A unique **partial** index is only used when the query states the partial filter (`{ key: { $eq: x, $type: "string" } }`), otherwise MongoDB scans the company (T2 fix on the attached-once checks).
 - With two indexes able to serve a query, pin the intended one with `hint()` and explain the hinted query in the test (timeline after B5 + B6).
