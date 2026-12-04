@@ -432,6 +432,16 @@ export const ROUTE_CLASSIFICATION: Record<string, RouteClass> = {
   "/api/settings/modules/request": "company",
   "/api/admin/module-requests": "admin",
   // end M09/B5
+  // M09/B4 (agent B): Super Admin commercial APIs (getAdminSession; CRM cookies refused) + the daily licence cron.
+  "/api/admin/modules": "admin",
+  "/api/admin/modules/[key]": "admin",
+  "/api/admin/plans": "admin",
+  "/api/admin/plans/[key]": "admin",
+  "/api/admin/subscriptions": "admin",
+  "/api/admin/subscriptions/[companyId]": "admin",
+  "/api/admin/subscriptions/[companyId]/preview": "admin",
+  "/api/cron/licences": "cron",
+  // end M09/B4
 };
 
 /**

@@ -79,6 +79,11 @@ const CompanySubscriptionSchema = new mongoose.Schema(
     suspendedAt: { type: Date, default: null },
     // M09-D: idempotency markers of the daily licence cron (never sent twice for the same date).
     lastRenewalReminderFor: { type: Date, default: null },
+    // M09/B4: the end date of a cancelled licence the cron already recorded / announced (once per date).
+    cancelExpiredFor: { type: Date, default: null },
+    // M09/B4: users the licence suspension switched to account_status "suspended" (updateCompanyStatus suspends every
+    // member); reactivating the licence restores exactly these users, never one an admin suspended on purpose.
+    suspendedUserIds: { type: [mongoose.Schema.Types.ObjectId], default: [] },
     // M11 placeholders
     stripeCustomerId: { type: String, default: null },
     stripeSubscriptionId: { type: String, default: null },

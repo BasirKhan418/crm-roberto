@@ -78,8 +78,10 @@ export type AuditEntity =
   | "amendment"
   // M07/B6 (agent C)
   | "completionReport"
-  // M09/B5 (agent A): module requests (M09-D13)
-  | "module";
+  // M09/B5 (agent A): module requests (M09-D13); M09/B4 (agent B): catalogue, plans and company licences
+  | "module"
+  | "plan"
+  | "subscription";
 
 type AuditSource = "ui" | "api" | "system";
 

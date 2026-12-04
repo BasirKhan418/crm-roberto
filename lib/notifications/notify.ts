@@ -24,6 +24,8 @@ export type ConstructionNotificationType = Extract<
   // M07
   | "progress_recorded" | "amendment_reported" | "amendment_accepted" | "amendment_refused" | "invoice_proposal_ready"
   | "completion_signed" | "completion_refused"
+  // M09/B4 (licence cron)
+  | "licence_changed" | "licence_renewal_reminder"
 >;
 
 export type NotifyRecipient = { _id: ObjectIdT; name?: string | null; email?: string | null; locale?: string | null; notificationPrefs?: { push?: boolean; email?: boolean; sms?: boolean } | null };
@@ -36,7 +38,9 @@ export type NotifyInput = {
   type: ConstructionNotificationType;
   entityType: "assignment" | "absence" | "checklist" | "material" | "purchaseOrder" | "media" | "thread"
     // M07 (metadata.projectId required: the bell opens the project tab)
-    | "progress" | "amendment" | "invoiceSchedule" | "completionReport";
+    | "progress" | "amendment" | "invoiceSchedule" | "completionReport"
+    // M09/B4: licence notices (bell opens the company Modules / licence page)
+    | "subscription";
   entityId: ObjectIdT | string;
   entityName: string;
   metadata?: Record<string, unknown>;

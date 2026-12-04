@@ -6,8 +6,8 @@ const AuditLogSchema = new mongoose.Schema(
       type: String,
       // M02 appends: client, quote, catalogue, customField, workflow, companySettings (add only).
       enum: ["expense", "invoice", "supplier", "user", "ticket", "report", "client", "quote", "catalogue", "customField", "workflow", "companySettings", "project", "task", "calendarEvent", "document", "decision", "shareLink", "timeEntry", "tender", "workItem", "assignment", "absence", "checklist", "checklistTemplate", "reminderRule", "material", "materialRequirement", "purchaseOrder", "projectMedia", "progress", "amendment", "invoiceSchedule", "completionReport",
-        // M09/B5 (agent A, add only): module requests (M09-D13).
-        "module"],
+        // M09/B5 (agent A): module requests (M09-D13); M09/B4 (agent B): catalogue (platform rows use the zero companyId) + licences.
+        "module", "plan", "subscription"],
       required: true,
       index: true,
     },
