@@ -33,7 +33,9 @@
     "seed:templates": "tsx scripts/seed-industry-templates.ts",
     "migrate:finalize-company-scope": "tsx scripts/migrations/20261206-finalize-company-scope.ts",
     "backup:json": "tsx scripts/export-mongodb-json.ts --checksums",
-    "restore:json": "tsx scripts/restore-mongodb-json.ts"
+    "restore:json": "tsx scripts/restore-mongodb-json.ts",
+    "seed:demo": "tsx scripts/seed-demo.ts",
+    "setup:pilots": "tsx scripts/setup-pilot-companies.ts"
   },
   "dependencies": {
     "@aws-sdk/client-s3": "^3.1019.0",
