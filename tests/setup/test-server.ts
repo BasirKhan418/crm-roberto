@@ -58,6 +58,9 @@ async function main() {
   // M08-D11: the golden dashboard company (Delta Chantiers), ids under `m08` in tests/.seed-ids.json.
   const { runM08GoldenSeed } = await import("../../scripts/seed-m08-golden");
   await runM08GoldenSeed(SEED_IDS_PATH);
+  // M09-D2: catalogue, plans, templates and the seeded companies' subscriptions (ids under `m09`).
+  const { runM09Seed } = await import("../../scripts/seed-m09");
+  await runM09Seed(SEED_IDS_PATH);
   if (process.env.PERF_SEED === "1") {
     const { runPerfSeed } = await import("../perf/seed-perf");
     await runPerfSeed();

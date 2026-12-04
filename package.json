@@ -25,7 +25,8 @@
     "test:all": "npm run lint && tsc --noEmit && npm run test && npm run test:api && npm run test:security && npm run test:e2e && npm run test:a11y",
     "seed:test": "tsx scripts/seed-test.ts",
     "migrate:company-id": "tsx scripts/migrations/20261130-backfill-company-id.ts",
-    "migrate:invoice-kind": "tsx scripts/migrations/20261205-invoice-kind-standard.ts"
+    "migrate:invoice-kind": "tsx scripts/migrations/20261205-invoice-kind-standard.ts",
+    "seed:catalogue": "tsx scripts/seed-modules-and-plans.ts"
   },
   "dependencies": {
     "@aws-sdk/client-s3": "^3.1019.0",

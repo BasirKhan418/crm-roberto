@@ -5,6 +5,7 @@ import { m05Messages } from './m05-messages';
 import { m06Messages } from './m06-messages';
 import { m07Messages } from './m07-messages';
 import { m08Messages } from './m08-messages';
+import { m09Messages } from './m09-messages';
 
 export type TranslationLocale = 'en' | 'fr';
 
@@ -820,6 +821,7 @@ const messages = {
     ...m06Messages.en,
     ...m07Messages.en,
     ...m08Messages.en,
+    ...m09Messages.en,
   },
   fr: {
     common: {
@@ -1630,6 +1632,7 @@ const messages = {
     ...m06Messages.fr,
     ...m07Messages.fr,
     ...m08Messages.fr,
+    ...m09Messages.fr,
   },
 } as const;
 
