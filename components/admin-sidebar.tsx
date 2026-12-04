@@ -48,6 +48,7 @@ const sidebarMessages = {
     badgeTitles: {
       suspendedCompanies: (n: number) => `${n} suspended companies`,
       failedAccess: (n: number) => `${n} failed sign-ins in the last 24h`,
+      moduleRequests: (n: number) => `${n} new module requests`,
     },
     management: 'Management',
     dashboard: 'Platform Dashboard',
@@ -63,6 +64,7 @@ const sidebarMessages = {
     badgeTitles: {
       suspendedCompanies: (n: number) => `${n} entreprise(s) suspendue(s)`,
       failedAccess: (n: number) => `${n} tentative(s) de connexion echouee(s) sur 24 h`,
+      moduleRequests: (n: number) => `${n} nouvelle(s) demande(s) de module`,
     },
     management: 'Gestion',
     dashboard: 'Tableau plateforme',
@@ -149,6 +151,13 @@ export function AdminSidebar({ ...props }: React.ComponentProps<typeof Sidebar>)
                     <CountBadgeRow
                       items={[{ count: failedAccess, tone: 'red', title: t.badgeTitles.failedAccess(failedAccess) }]}
                     />
+                  );
+                }
+              } else if (item.key === 'modules') {
+                const requests = badges.modules.requests;
+                if (requests > 0) {
+                  badgeNode = (
+                    <CountBadgeRow items={[{ count: requests, tone: 'blue', title: t.badgeTitles.moduleRequests(requests) }]} />
                   );
                 }
               }

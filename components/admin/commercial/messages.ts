@@ -60,6 +60,15 @@ export const commercialMessages = {
       expired: 'Licence ended',
       suspended: 'Suspended',
     },
+    moduleRequests: {
+      title: 'Module requests',
+      description: 'Modules companies asked for from Settings → Modules (newest first).',
+      listLabel: 'Module requests',
+      empty: 'No module request yet.',
+      requestedBy: 'Requested by',
+      noMessage: 'No message.',
+      openCompany: 'Open company',
+    },
     companyPicker: {
       label: 'Companies allowed',
       search: 'Search companies',
@@ -318,6 +327,15 @@ export const commercialMessages = {
       retired: 'Retiré',
       expired: 'Licence terminée',
       suspended: 'Suspendu',
+    },
+    moduleRequests: {
+      title: 'Demandes de modules',
+      description: 'Modules demandés par les entreprises depuis Paramètres → Modules (les plus récentes d’abord).',
+      listLabel: 'Demandes de modules',
+      empty: 'Aucune demande de module pour le moment.',
+      requestedBy: 'Demandé par',
+      noMessage: 'Aucun message.',
+      openCompany: 'Ouvrir l’entreprise',
     },
     companyPicker: {
       label: 'Entreprises autorisées',

@@ -153,6 +153,27 @@ export function useAdminTemplates(enabled: boolean) {
   return { templates: data?.items ?? [], isLoading, error: error as ApiError | undefined };
 }
 
+/** M09 (lead): one module request (GET /api/admin/module-requests, M09-D13). */
+export type AdminModuleRequest = {
+  id: string;
+  companyId: string;
+  companyName: string;
+  companySlug: string | null;
+  moduleKey: string;
+  message: string | null;
+  requestedBy: { id: string; name: string | null; email: string | null } | null;
+  requestedAt: string;
+};
+
+export function useAdminModuleRequests() {
+  const { data, error, isLoading, mutate } = useSWR<{ success: boolean; items: AdminModuleRequest[]; pagination: Pagination }>(
+    '/api/admin/module-requests?limit=20',
+    fetchJson,
+    swrOptions
+  );
+  return { requests: data?.items ?? [], pagination: data?.pagination ?? null, isLoading, error: error as ApiError | undefined, mutate };
+}
+
 /** Admin mutation error: the server message (often an i18n key) + its field errors. */
 export class AdminRequestError extends ApiError {
   constructor(

@@ -10,6 +10,10 @@ export interface AdminSidebarBadges {
   logs: {
     failedAccess: number;
   };
+  /** M09-D13: module requests of the last 30 days. */
+  modules: {
+    requests: number;
+  };
 }
 
 interface AdminSidebarBadgesPayload {
@@ -19,16 +23,21 @@ interface AdminSidebarBadgesPayload {
   logs?: {
     failedAccessCount?: number;
   };
+  modules?: {
+    requestCount?: number;
+  };
 }
 
 const EMPTY_BADGES: AdminSidebarBadges = {
   companies: { suspended: 0 },
   logs: { failedAccess: 0 },
+  modules: { requests: 0 },
 };
 
 interface AdminSidebarSeenState {
   companies?: number;
   logs?: number;
+  modules?: number;
 }
 
 const ADMIN_SIDEBAR_SEEN_STORAGE_KEY = 'crm.admin.sidebar.badges.seen.v1';
@@ -40,6 +49,9 @@ function normalizeBadges(payload?: AdminSidebarBadgesPayload): AdminSidebarBadge
     },
     logs: {
       failedAccess: Math.max(0, Number(payload?.logs?.failedAccessCount || 0)),
+    },
+    modules: {
+      requests: Math.max(0, Number(payload?.modules?.requestCount || 0)),
     },
   };
 }
@@ -59,6 +71,7 @@ function readSeenState(): AdminSidebarSeenState {
     return {
       companies: Number.isFinite(parsed.companies) ? Number(parsed.companies) : undefined,
       logs: Number.isFinite(parsed.logs) ? Number(parsed.logs) : undefined,
+      modules: Number.isFinite(parsed.modules) ? Number(parsed.modules) : undefined,
     };
   } catch {
     return {};
@@ -80,6 +93,9 @@ function applySeenState(raw: AdminSidebarBadges, seen: AdminSidebarSeenState): A
     },
     logs: {
       failedAccess: Math.max(0, raw.logs.failedAccess - Math.max(0, Number(seen.logs || 0))),
+    },
+    modules: {
+      requests: Math.max(0, raw.modules.requests - Math.max(0, Number(seen.modules || 0))),
     },
   };
 }
@@ -154,6 +170,14 @@ export function useAdminSidebarBadges() {
       const latest = rawBadgesRef.current.logs.failedAccess;
       if (seen.logs !== latest) {
         seen.logs = latest;
+        changed = true;
+      }
+    }
+
+    if (pathname.startsWith('/admin/modules')) {
+      const latest = rawBadgesRef.current.modules.requests;
+      if (seen.modules !== latest) {
+        seen.modules = latest;
         changed = true;
       }
     }

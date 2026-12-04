@@ -8,6 +8,7 @@ import { useState } from 'react';
 import { Pencil, RefreshCw } from 'lucide-react';
 
 import { ModuleEditorSheet } from '@/components/admin/commercial/ModuleEditorSheet';
+import { ModuleRequestsCard } from '@/components/admin/commercial/ModuleRequestsCard';
 import { commercialMessages } from '@/components/admin/commercial/messages';
 import { useLocale } from '@/components/providers/locale-provider';
 import { Badge } from '@/components/ui/badge';
@@ -154,6 +155,8 @@ export default function AdminModulesPage() {
           )}
         </CardContent>
       </Card>
+
+      <ModuleRequestsCard locale={locale} t={t} modules={modules} />
 
       <ModuleEditorSheet
         module={editing}
