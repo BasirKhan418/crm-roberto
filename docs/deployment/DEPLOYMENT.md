@@ -164,6 +164,12 @@ To re-enable automatic production deployments, remove the `git` block from `verc
 ### 5.2 EC2 or any Node host (PM2)
 Requirements: Node **22** LTS (the scheduler is an ES module in a `.js` file, so it needs Node ≥ 22, or 20.19+), PM2, an HTTPS reverse proxy (nginx / ALB) in front of port 3000.
 
+**Client IP behind the proxy (M07):** per-IP rate limits (public completion link: 30 sign / refuse requests per
+minute per IP; share and external links) read the FIRST value of `x-forwarded-for` (`utils/api/request.ts`). The
+proxy must overwrite it with the real client address: nginx `proxy_set_header X-Forwarded-For $remote_addr;` (not
+`$proxy_add_x_forwarded_for`, which keeps a value the visitor sent); Vercel sets it itself. Never expose
+port 3000 directly.
+
 ```bash
 git clone … && cd crm-roberto && git checkout main
 cp .env.example .env.local        # fill in §4 (never commit it)
