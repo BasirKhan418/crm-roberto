@@ -47,7 +47,9 @@ const StripeConnectSchema = new mongoose.Schema(
 
 StripeConnectSchema.plugin(companyIdFromOwnerPlugin, { ownerField: "userId" });
 
-StripeConnectSchema.index({ userId: 1 }, { unique: true, name: "unique_stripe_connect_user" });
+// M10/B1: `userId` already declares `unique: true` (index userId_1, the one every database holds). A second declaration
+// { userId: 1 } named "unique_stripe_connect_user" was removed: MongoDB refused it ("Index already exists with a
+// different name"), so it was never built and only made Model.init() / syncIndexes() fail.
 StripeConnectSchema.index({ stripeAccountId: 1 }, { unique: true, name: "unique_stripe_account_id" });
 
 export type StripeConnectDocument = InferSchemaType<typeof StripeConnectSchema>;
