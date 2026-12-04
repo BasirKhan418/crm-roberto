@@ -659,35 +659,18 @@ preInvoiceHook(["updateOne", "findOneAndUpdate", "updateMany"], function () {
   }
 });
 
-InvoiceSchema.index({ userId: 1, invoiceNumber: 1 }, { unique: true, name: "unique_user_invoice_number" });
+// M10/B2 (M10-D2): the per-user uniques unique_user_invoice_number / unique_user_invoice_number_sequence are dropped by
+// scripts/migrations/20261206-finalize-company-scope.ts; numbering is unique per company (unique_company_invoice_number_v2).
 // M03/B3: calendar feed (invoice due dates by status).
 InvoiceSchema.index({ companyId: 1, status: 1, dueDate: 1 });
 // M03-D72 (KI-002): period and 12-month trend queries of the financial dashboard filter by issue date.
 InvoiceSchema.index({ companyId: 1, date: 1 });
-InvoiceSchema.index(
-  { userId: 1, invoiceNumberYear: 1, invoiceNumberSequence: 1 },
-  {
-    unique: true,
-    name: 'unique_user_invoice_number_sequence',
-    partialFilterExpression: {
-      invoiceNumberYear: { $type: 'number' },
-      invoiceNumberSequence: { $type: 'number' },
-    },
-  }
-);
 InvoiceSchema.index({ userId: 1, createdAt: -1 });
 InvoiceSchema.index({ userId: 1, status: 1 });
 InvoiceSchema.index({ userId: 1, quoteId: 1 });
 
-// M10/B2: scripts/migrations/20261206-finalize-company-scope.ts replaces this and the per-user uniques with the
-// non-partial unique_company_invoice_number_v2 in the DB. The schema keeps the M01 set until the frozen
-// backfill-company-id test is adapted (M10-D2 STOP rule, see the M10/B2 report).
-// M01: per-company numbering (legal: unique per company). Partial so legacy docs without
-// companyId don't collide until the backfill migration sets it.
-InvoiceSchema.index(
-  { companyId: 1, invoiceNumber: 1 },
-  { unique: true, name: "unique_company_invoice_number", partialFilterExpression: { companyId: { $type: "objectId" } } }
-);
+// M01 → M10/B2: per-company numbering (legal: unique per company). Non-partial since M10 (companyId is required).
+InvoiceSchema.index({ companyId: 1, invoiceNumber: 1 }, { unique: true, name: "unique_company_invoice_number_v2" });
 InvoiceSchema.index({ companyId: 1, status: 1, createdAt: -1 });
 InvoiceSchema.index({ companyId: 1, createdAt: -1 });
 // M07-D30: the invoice list's default sort (number desc) was a blocking in-memory SORT over every invoice of the

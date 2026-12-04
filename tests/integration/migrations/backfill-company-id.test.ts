@@ -47,6 +47,11 @@ async function snapshot(): Promise<Snapshot> {
 /** Simulates pre-M01 data: legacy documents without the companyId field at all. */
 async function stripCompanyIds() {
   const db = mongoose.connection.db!;
+  // M10/B2 (user-approved edit): pre-M01 databases had no non-partial per-company uniques (they would reject two
+  // stripped documents sharing a number); the backfill's syncIndexes() recreates them from the schema.
+  for (const [collection, name] of [["invoices", "unique_company_invoice_number_v2"], ["quotes", "unique_company_quote_number_v2"]] as const) {
+    await db.collection(collection).dropIndex(name).catch(() => undefined);
+  }
   for (const { collection } of LEGACY_COLLECTIONS) {
     await db.collection(collection).updateMany({}, { $unset: { companyId: "" } });
   }
@@ -97,7 +102,8 @@ async function seedLegacy() {
   // Orphans: owner user deleted, owner without company
   const orphanClient = await makeClient({ userId: ghost._id });
   await mongoose.connection.db!.collection("users").deleteOne({ _id: ghost._id });
-  const noCompanyClient = await makeClient({ userId: loner._id });
+  // M10/B2 (user-approved edit): companyId is required since M10; stripCompanyIds() below removes it again.
+  const noCompanyClient = await makeClient({ userId: loner._id, companyId: companyB._id });
 
   await stripCompanyIds();
   await mongoose.connection.db!.collection("invoices").updateOne({ _id: c2._id }, { $set: { invoiceNumber: "FAC-2026-001" } });
@@ -218,9 +224,9 @@ describe("backfill-company-id migration", () => {
     expect(report.numberConflicts).toEqual([]);
     expect(report.indexes.synced).toBe(true);
     const names = (await mongoose.connection.db!.collection("invoices").indexes()).map((index) => index.name);
-    expect(names).toContain("unique_company_invoice_number");
+    expect(names).toContain("unique_company_invoice_number_v2");
     const quoteIndexes = (await mongoose.connection.db!.collection("quotes").indexes()).map((index) => index.name);
-    expect(quoteIndexes).toContain("unique_company_quote_number");
+    expect(quoteIndexes).toContain("unique_company_quote_number_v2");
     expect(report.counts.invoices.updated).toBe(4);
   });
 

@@ -30,8 +30,8 @@ export function buildTestServerEnv(mongoUri: string): Record<string, string> {
     EMAIL_PASSWORD: "test-email-password",
     EMAIL_USER_V2: "noreply@roby.test",
 
-    // Same as production during the M01 transition (the weaker filter is the one the security suite must prove).
-    LEGACY_SCOPE_FALLBACK: "true",
+    // M10/B2 (user-approved edit): the M01 transition is closed; the suites prove the strict filter (fallback off).
+    LEGACY_SCOPE_FALLBACK: "false",
 
     STORAGE_DRIVER: "local",
     LOCAL_STORAGE_BASE_URL: TEST_BASE_URL,
