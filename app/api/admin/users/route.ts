@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 
 import { getAdminSession } from "@/app/api/admin/_shared";
 import { getAllUsers, updateAccountStatus } from "@/db/repository/admin";
+import { checkActivationUserLimit, userLimitResponse } from "@/db/repository/user-limit";
 import { emitAccountStatusChanged } from "@/lib/account-status-events";
 import { updateAccountStatusSchema } from "@/validators/admin.schema";
 import { buildValidationError } from "@/utils/api/validation";
@@ -37,6 +38,10 @@ export async function PATCH(request: Request) {
     }
 
     const { userId, account_status } = validation.data;
+
+    // M09/B2: reactivating a suspended user takes a seat of the company's plan → 409 beyond the limit.
+    const seat = await checkActivationUserLimit({ userId, accountStatus: account_status });
+    if (!seat.allowed) return userLimitResponse(seat);
 
     const result = await updateAccountStatus(userId, account_status);
 

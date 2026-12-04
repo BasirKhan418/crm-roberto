@@ -5,7 +5,9 @@ const AuditLogSchema = new mongoose.Schema(
     entityType: {
       type: String,
       // M02 appends: client, quote, catalogue, customField, workflow, companySettings (add only).
-      enum: ["expense", "invoice", "supplier", "user", "ticket", "report", "client", "quote", "catalogue", "customField", "workflow", "companySettings", "project", "task", "calendarEvent", "document", "decision", "shareLink", "timeEntry", "tender", "workItem", "assignment", "absence", "checklist", "checklistTemplate", "reminderRule", "material", "materialRequirement", "purchaseOrder", "projectMedia", "progress", "amendment", "invoiceSchedule", "completionReport"],
+      enum: ["expense", "invoice", "supplier", "user", "ticket", "report", "client", "quote", "catalogue", "customField", "workflow", "companySettings", "project", "task", "calendarEvent", "document", "decision", "shareLink", "timeEntry", "tender", "workItem", "assignment", "absence", "checklist", "checklistTemplate", "reminderRule", "material", "materialRequirement", "purchaseOrder", "projectMedia", "progress", "amendment", "invoiceSchedule", "completionReport",
+        // M09/B5 (agent A, add only): module requests (M09-D13).
+        "module"],
       required: true,
       index: true,
     },
@@ -61,6 +63,8 @@ const AuditLogSchema = new mongoose.Schema(
         "item_confirmed",
         "item_unconfirmed",
         "completed",
+        // M09/B5 (agent A, add only): a company asked the platform for a module (M09-D13).
+        "module_requested",
       ],
       required: true,
       index: true,
@@ -112,5 +116,7 @@ AuditLogSchema.index({ companyId: 1, action: 1, performedAt: -1 });
 AuditLogSchema.index({ companyId: 1, entityType: 1, performedAt: -1 });
 // M06/B5: project timeline (audit entries of one project, cursor (performedAt, _id) desc, served without a SORT stage).
 AuditLogSchema.index({ companyId: 1, entityType: 1, entityId: 1, performedAt: -1, _id: -1 }, { name: "audit_entity_timeline" });
+// M09/B5 (agent A): platform-wide list of one action, newest first (GET /api/admin/module-requests, admin badge).
+AuditLogSchema.index({ action: 1, performedAt: -1, _id: -1 }, { name: "audit_action_recent" });
 
 export default mongoose.models.AuditLog || mongoose.model("AuditLog", AuditLogSchema);

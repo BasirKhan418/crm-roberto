@@ -12,6 +12,7 @@ import {
   updateCompanyUserSchema,
 } from "@/validators/invitation.schema";
 import { buildValidationError } from "@/utils/api/validation";
+import { checkActivationUserLimit, checkInvitationUserLimit, userLimitResponse } from "@/db/repository/user-limit";
 import { requireModulePermission } from "@/lib/role-matrix";
 import { sendInvitationEmail } from "@/emails/auth/sendInvitationEmail";
 import { createI18nKey as i18nKey } from "@/lib/i18n/messages";
@@ -109,6 +110,10 @@ export async function POST(request: NextRequest) {
     if (!validation.success) {
       return NextResponse.json(buildValidationError(validation.error), { status: 400 });
     }
+
+    // M09/B2: plan user limit (active users + pending invitations) → 409.
+    const seat = await checkInvitationUserLimit({ companyId: me.user.companyId, email: validation.data.email });
+    if (!seat.allowed) return userLimitResponse(seat);
 
     const result = await createCompanyInvitation({
       companyId: me.user.companyId,
@@ -231,6 +236,15 @@ export async function PATCH(request: NextRequest) {
         { status: 404 }
       );
     }
+
+    // M09/B2: reactivating a suspended user or restoring a revoked invitation takes a seat → 409 beyond the limit.
+    const seat = await checkActivationUserLimit({
+      userId: validation.data.userId,
+      companyId: me.user.companyId,
+      accountStatus: validation.data.account_status,
+      restoreInvitation: validation.data.revokeAccess === false,
+    });
+    if (!seat.allowed) return userLimitResponse(seat);
 
     const result = await updateCompanyUser({
       companyId: me.user.companyId,

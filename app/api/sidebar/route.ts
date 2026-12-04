@@ -15,7 +15,10 @@ export async function GET() {
   try {
     const auth = await authorizeSelfRoute();
     if (!auth.success) return auth.response;
-    if (!auth.company.featureFlags.businessCenter) return NextResponse.json({ success: true, items: [] });
+    // M09/B5: a module the company hid (hidden ≠ disabled) leaves the menu; its API stays allowed.
+    if (!auth.company.featureFlags.businessCenter || auth.entitlements.hiddenModuleKeys.includes("businessCenter")) {
+      return NextResponse.json({ success: true, items: [] });
+    }
 
     const permissions = await Promise.all(
       BUSINESS_CENTER_NAV.map((entry) =>
