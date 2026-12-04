@@ -15,6 +15,7 @@ import { randomUUID } from "crypto";
 import type { Page } from "@playwright/test";
 
 import { alpha as apiAlpha, as, send } from "../api/helpers";
+import { removeOwnProject, removeOwnQuote } from "../api/m07/m07-cleanup";
 import { authFile, expect, seedIds, test } from "../e2e/fixtures";
 import { A11Y_VIEWPORTS, expectNoSeriousViolations, tabUntilFocused } from "../e2e/m05/axe";
 
@@ -44,9 +45,14 @@ test.beforeAll(async ({ request }) => {
   const project = await send(request, "POST", `/api/quotes/${quoteId}/create-project`, admin, { status: "draft" });
   expect(project.status(), await project.text()).toBe(201);
   ownProjectId = (await project.json()).project._id;
+  await removeOwnQuote(request, quoteId);
   const issued = await send(request, "POST", `/api/projects/${ownProjectId}/billing/issue`, admin, { kind: "full", date: PAST_DAY, dueDate: FUTURE_DAY });
   expect(issued.status(), await issued.text()).toBe(201);
   ownInvoiceId = (await issued.json()).item._id;
+});
+
+test.afterAll(async ({ request }) => {
+  await removeOwnProject(request, ownProjectId);
 });
 
 async function openBilling(page: Page, projectId: string) {

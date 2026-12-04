@@ -12,6 +12,7 @@ import { z } from "zod";
 
 import { TEST_CRON_SECRET } from "../../setup/test-env";
 import { alpha, as, beta, expectStatus, expectValidationError, send, UNKNOWN_ID } from "../helpers";
+import { removeOwnProject, removeOwnQuote } from "./m07-cleanup";
 
 const totalsSchema = z.object({ companies: z.number().int(), schedules: z.number().int(), proposed: z.number().int(), notified: z.number().int(), emailed: z.number().int() }).strict();
 const cronSchema = z.object({ success: z.literal(true), ran: z.boolean(), totals: totalsSchema }).strict();
@@ -52,10 +53,11 @@ test.beforeAll(async ({ request }) => {
   const project = await send(request, "POST", `/api/quotes/${quoteId}/create-project`, admin(), { status: "draft" });
   expect(project.status(), await project.text()).toBe(201);
   projectId = (await project.json()).project._id;
+  await removeOwnQuote(request, quoteId);
 });
 
 test.afterAll(async ({ request }) => {
-  if (projectId) await send(request, "DELETE", `/api/projects/${projectId}`, admin());
+  await removeOwnProject(request, projectId);
 });
 
 test("schedule: 403 by role, 404 other company, PUT validation and rules, skip", async ({ request }) => {

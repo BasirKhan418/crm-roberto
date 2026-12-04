@@ -9,11 +9,13 @@ import { expect, type APIRequestContext } from "@playwright/test";
 import sharp from "sharp";
 
 import { alpha, as, send } from "../helpers";
+import { removeOwnProject, removeOwnQuote } from "./m07-cleanup";
 
 export type OwnProject = { projectId: string; quoteId: string; section: string; wi1: string; wi2: string };
 
 /** WI 1.1: 100 m² × 100.00 € (17 %); WI 1.2: 8 u × 120.00 € (8 %). */
-export async function createOwnProject(request: APIRequestContext, label: string): Promise<OwnProject> {
+/** `keepQuote`: the spec still reads the quote (deleted by deleteOwnProject); otherwise it is deleted at once (m07-cleanup). */
+export async function createOwnProject(request: APIRequestContext, label: string, options: { keepQuote?: boolean } = {}): Promise<OwnProject> {
   const created = await send(request, "POST", "/api/quotes", as(alpha), {
     clientId: alpha.clients[0],
     subject: `${label} ${randomUUID()}`,
@@ -34,13 +36,14 @@ export async function createOwnProject(request: APIRequestContext, label: string
   const projectId = (await project.json()).project._id as string;
   const items = (await (await send(request, "GET", `/api/projects/${projectId}/work-items`, as(alpha))).json()).items as Array<{ _id: string; number: string | null }>;
   const byNumber = new Map(items.map((item) => [item.number, item._id]));
+  if (!options.keepQuote) await removeOwnQuote(request, quoteId);
   return { projectId, quoteId, section: byNumber.get("1")!, wi1: byNumber.get("1.1")!, wi2: byNumber.get("1.2")! };
 }
 
 export async function deleteOwnProject(request: APIRequestContext, own: OwnProject | null): Promise<void> {
   if (!own) return;
-  await send(request, "DELETE", `/api/projects/${own.projectId}`, as(alpha));
-  await send(request, "DELETE", `/api/quotes/${own.quoteId}`, as(alpha));
+  await removeOwnProject(request, own.projectId);
+  await removeOwnQuote(request, own.quoteId);
 }
 
 /** The raw token of the newest amendment email sent to `recipient` (only its hash is stored server-side). */

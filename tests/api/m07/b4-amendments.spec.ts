@@ -91,7 +91,7 @@ const base = () => `/api/projects/${own!.projectId}/amendments`;
 test.describe.configure({ mode: "serial" });
 
 test.beforeAll(async ({ request }) => {
-  own = await createOwnProject(request, "B4 amendments");
+  own = await createOwnProject(request, "B4 amendments", { keepQuote: true });
 });
 
 test.afterAll(async ({ request }) => {

@@ -36,6 +36,7 @@ import {
   roleApi,
   type Actor,
 } from "./helpers";
+import { removeOwnProject } from "../../api/m07/m07-cleanup";
 
 const alpha = seedIds().companies.alpha;
 const MANAGER = alpha.users.manager!;
@@ -151,8 +152,10 @@ test.describe("M07 money journey (§5.1): advance → progress → amendment →
       if (mobile) await expectNoHorizontalScroll(target);
     };
 
+    let ownProjectId = "";
     try {
       const own = await createJourneyProject(admin, `T5 journey ${tag}`, { managerId: MANAGER.id, technicianId: TECHNICIAN.id }, CLIENT_ID);
+      ownProjectId = own.projectId;
       const { projectId, wi1 } = own;
       const technician = await openActor(browser, { role: "technician", device: phone });
       actors.push(technician);
@@ -473,6 +476,8 @@ test.describe("M07 money journey (§5.1): advance → progress → amendment →
 
       for (const actor of actors) actor.assertClean();
     } finally {
+      // m07-cleanup: the project leaves the seeded /projects page 1 as it was (soft delete of the draft).
+      await removeOwnProject(admin, ownProjectId);
       for (const actor of actors) await actor.context.close();
       await admin.dispose();
       await managerApi.dispose();

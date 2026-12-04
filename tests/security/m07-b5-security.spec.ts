@@ -19,6 +19,7 @@ import path from "path";
 import { expect, test } from "@playwright/test";
 
 import { alpha, as, beta, expectStatus, send, UNKNOWN_ID } from "../api/helpers";
+import { removeOwnProject, removeOwnQuote } from "../api/m07/m07-cleanup";
 import { fillWithSeedIds } from "./id-params";
 import { ROUTE_CLASSIFICATION } from "./route-classification";
 
@@ -50,12 +51,13 @@ test.beforeAll(async ({ request }) => {
   const project = await send(request, "POST", `/api/quotes/${quoteId}/create-project`, admin(), { status: "draft" });
   expect(project.status(), await project.text()).toBe(201);
   projectId = (await project.json()).project._id;
+  await removeOwnQuote(request, quoteId);
   const summary = (await (await send(request, "GET", `/api/projects/${projectId}/billing/summary`, admin())).json()).item as { perWorkItem: Array<{ workItemId: string }> };
   workItemId = summary.perWorkItem[0].workItemId;
 });
 
 test.afterAll(async ({ request }) => {
-  if (projectId) await send(request, "DELETE", `/api/projects/${projectId}`, admin());
+  await removeOwnProject(request, projectId);
 });
 
 test("registration: classification, seed ids of both companies, guards in the handlers", () => {

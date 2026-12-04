@@ -12,6 +12,7 @@ import { expect, test } from "@playwright/test";
 import { z } from "zod";
 
 import { alpha, as, beta, expectStatus, expectValidationError, send, UNKNOWN_ID } from "../helpers";
+import { removeOwnProject, removeOwnQuote } from "./m07-cleanup";
 
 const money = z.number().int();
 const totals = z.object({ totalExcludingTax: money, totalVat: money, totalIncludingTax: money }).strict();
@@ -165,10 +166,11 @@ test.beforeAll(async ({ request }) => {
   const project = await send(request, "POST", `/api/quotes/${quoteId}/create-project`, admin(), { status: "draft" });
   expect(project.status(), await project.text()).toBe(201);
   projectId = (await project.json()).project._id;
+  await removeOwnQuote(request, quoteId);
 });
 
 test.afterAll(async ({ request }) => {
-  if (projectId) await send(request, "DELETE", `/api/projects/${projectId}`, admin());
+  await removeOwnProject(request, projectId);
 });
 
 test("401 without a session on every billing route", async ({ request }) => {
