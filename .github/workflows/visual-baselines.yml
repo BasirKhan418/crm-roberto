@@ -1,0 +1,75 @@
+# M09-D3: Linux visual baselines are produced on the CI image itself (same runner, fonts, browsers as the CI
+# Playwright job), never on a developer machine. The job runs ONLY the given visual specs with --update-snapshots and
+# uploads the generated *-linux.png files as an artifact; the lead downloads them (gh run download) and commits them.
+# It never commits, never pushes and fails nothing in the normal CI.
+# Triggers: workflow_dispatch (once this file is on main) or a push to a `visual-baselines/**` helper branch
+# (workflow_dispatch cannot run a workflow that does not exist on the default branch yet).
+name: Visual baselines (Linux)
+
+on:
+  workflow_dispatch:
+    inputs:
+      specs:
+        description: "Space-separated visual spec paths"
+        required: false
+        default: "tests/e2e/m08/visual.spec.ts"
+  push:
+    branches: ["visual-baselines/**"]
+
+env:
+  NEXT_TELEMETRY_DISABLED: "1"
+  JWT_SECRET: ci-build-secret
+  STRIPE_SECRET_KEY: sk_test_dummy_key_for_ci
+  MONGOMS_DOWNLOAD_DIR: ${{ github.workspace }}/.cache/mongodb-binaries
+  DEFAULT_SPECS: "tests/e2e/m08/visual.spec.ts"
+
+jobs:
+  update-snapshots:
+    name: Generate Linux baselines
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    env:
+      CI: "true"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+      - name: Cache MongoDB binaries
+        uses: actions/cache@v4
+        with:
+          path: .cache/mongodb-binaries
+          key: mongodb-binaries-${{ runner.os }}-${{ hashFiles('package-lock.json') }}
+      - name: Cache Playwright browsers
+        id: pw-cache
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ hashFiles('package-lock.json') }}
+      - run: npm ci
+      - name: Install Playwright browsers
+        if: steps.pw-cache.outputs.cache-hit != 'true'
+        run: npx playwright install --with-deps chromium webkit
+      - name: Install Playwright system deps
+        if: steps.pw-cache.outputs.cache-hit == 'true'
+        run: npx playwright install-deps chromium webkit
+      - name: Remove existing Linux baselines of the selected specs
+        run: |
+          SPECS="${{ github.event.inputs.specs }}"
+          [ -z "$SPECS" ] && SPECS="$DEFAULT_SPECS"
+          for spec in $SPECS; do rm -f "${spec}-snapshots/"*-linux.png; done
+      - name: Generate baselines
+        run: |
+          SPECS="${{ github.event.inputs.specs }}"
+          [ -z "$SPECS" ] && SPECS="$DEFAULT_SPECS"
+          npx playwright test $SPECS \
+            --project=desktop-chrome --project=mobile-chrome --project=mobile-safari \
+            --update-snapshots --retries=0
+      - name: Upload baselines
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: linux-visual-baselines
+          path: tests/**/*-snapshots/*-linux.png
+          retention-days: 7
