@@ -49,7 +49,7 @@ Answers are cached 60 s per company version, and every write path bumps the vers
 ### How the parallel agents were used
 - Same set-up as M07: background agents in their own git worktrees under `.claude/worktrees/`,
   `git merge --ff-only milestone/m08-global-construction-dashboard` first, one shared rules file
-  (`M08-AGENT-RULES.md` in the scratchpad, M07 rules + §7–§12 for M08, extended per wave with the lead's decisions),
+  (`handoffs/M08-AGENT-RULES.md`, D24; M07 rules + §7–§12 for M08, extended per wave with the lead's decisions),
   ports 3101 / 3102 / 3103 with at most 2 Playwright servers at once, an owned-file list per agent, append-only blocks
   in shared files (`lib/i18n/m08-messages.ts` one const per agent, the security / feature-flag registration rows).
 - **The lead** built B1 (the contract and the pure calculator) and the golden seed before any agent started, so the
