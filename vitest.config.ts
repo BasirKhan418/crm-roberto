@@ -5,7 +5,8 @@ export default defineConfig({
   plugins: [tsconfigPaths()],
   test: {
     environment: "node",
-    setupFiles: ["tests/setup/vitest.setup.ts"],
+    // M08-D23: mongoose-fake-clock keeps frozen test clocks from making the in-memory connection look stale.
+    setupFiles: ["tests/setup/vitest.setup.ts", "tests/setup/mongoose-fake-clock.setup.ts"],
     include: ["tests/unit/**/*.test.ts", "tests/integration/**/*.test.ts"],
     testTimeout: 30000,
     hookTimeout: 120000,
