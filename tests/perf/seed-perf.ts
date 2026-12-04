@@ -60,6 +60,12 @@ import Supplier from "@/db/models/Supplier";
 import { buildProjectMediaKeys } from "@/lib/media/keys";
 import ProgressEntry from "@/db/models/ProgressEntry";
 import Payment from "@/db/models/Payment";
+import CompanySubscription from "@/db/models/CompanySubscription";
+import CompanyUsage from "@/db/models/CompanyUsage";
+import Admin from "@/db/models/Admin";
+import { legacySubscriptionOverrides, MIGRATED_REASON } from "@/db/repository/legacy-flag-overrides";
+import { invalidateEntitlements } from "@/lib/modules/entitlements";
+import { usagePeriod } from "@/lib/usage/quotas";
 import { computeBillingDraft, type BillingDraft, type ProjectFinanceInputs } from "@/db/repository/project-billing";
 import { roundPercent, type FinanceInvoice, type FinanceWorkItem } from "@/lib/construction/project-finance";
 import { invoiceCounterKey } from "@/lib/invoice-number";
@@ -92,8 +98,15 @@ import {
   perfM08PurchaseOrderLineIdHex,
   perfM08RequirementIdHex,
   perfM08WorkItemIdHex,
+  PERF_M09,
+  PERF_SUPER_ADMIN_EMAIL,
+  PERF_SUPER_ADMIN_PASSWORD,
+  perfM09CompanyIdHex,
+  perfM09SubscriptionIdHex,
+  perfM09UserIdHex,
 } from "@/tests/perf/perf-ids";
 import {
+  makeAdmin,
   makeCompany,
   makeCompanyProfile,
   makeCustomFieldDefinition,
@@ -102,6 +115,7 @@ import {
   makeUser,
   makeWorkItemsFromQuote,
   makeWorkflowDefinition,
+  hashPassword,
   seedObjectId,
   TEST_PASSWORD,
 } from "@/tests/setup/factories";
@@ -388,6 +402,7 @@ export async function runPerfSeed(options: { reset?: boolean } = {}) {
   await seedPerfM06(companyId, adminId);
   await seedPerfM07(companyId, adminId, clientIds);
   await seedPerfM08(companyId, adminId);
+  await seedPerfM09(companyId);
 }
 
 /** M03/T7: Business Center volume (see the header). Dates are relative to the seed time. */
@@ -1585,5 +1600,184 @@ async function seedPerfM08(companyId: mongoose.Types.ObjectId, adminId: mongoose
   console.log(
     `[seed-perf] m08: ${workItemIds.length} work items, ${requirementDocs.length} requirements, ${orderDocs.length} open purchase orders, ` +
       `${paymentDocs.length} payments (${projectInvoices.length} project + ${standardInvoices.length} standard invoices) in ${((Date.now() - started) / 1000).toFixed(1)} s`
+  );
+}
+
+/**
+ * M09/T7 (append only): licence volume of M09 §7 T7 for GET /api/admin/subscriptions (1,000 companies) and the
+ * entitlement path of every company route.
+ *  - 1,000 companies "Perf Licence 0001…1000" (ids "company:perf:m09:<i>"), each with a CompanySubscription
+ *    ("subscription:perf:m09:<i>"): plans starter / pro / business in turn, every 10th a migrated licence (planKey
+ *    null + one override per feature key, the shape `npm run migrate:subscriptions` creates); statuses by i mod 20:
+ *    13 active, 3 trialing, past_due, grace, cancelled, suspended (Company.status suspended too); billing monthly /
+ *    yearly (custom without a plan); every 4th starter with the businessCenter add-on, every 5th business with
+ *    voiceMessages, every 7th a "tickets off" override, every 11th tickets hidden, extra users i mod 3 and extra
+ *    storage (i mod 5) × 5 GB. Dates are relative to the seed time and chosen so a licence cron run on the seed day
+ *    moves nothing (trials end in 1–14 days, past_due periods end in 2 days, grace periods ended 3 days ago with 14
+ *    grace days, cancellations end in 20 days, renewals in 8–67 days), and the overview filters (status, plan,
+ *    expiringWithinDays) all have rows.
+ *  - 1–5 users per company ((i mod 5) + 1, 3,000 in all; the 3rd and later users are pending invitations) and a
+ *    CompanyUsage row for the current period (every 2nd company also one for the previous month), so the users /
+ *    storage columns of the overview run on real rows.
+ *  - The Perf company gets the licence the B3 migration would create (planKey null, one override per feature key =
+ *    its legacy flags): the latency run measures the M09 authorizer on a subscribed company, with resolved flags
+ *    identical to its legacy ones.
+ *  - A Super Admin perf-superadmin@perf.test / Admin1234! for the runner's `auth: "admin"` budgets.
+ * Re-runnable: its own rows (deterministic ids) are deleted first; the Perf licence is created once.
+ */
+export async function seedPerfM09(perfCompanyId: mongoose.Types.ObjectId, options: { now?: Date } = {}) {
+  const started = Date.now();
+  const now = options.now ?? new Date();
+  const at = (days: number) => new Date(now.getTime() + days * DAY_MS);
+  const total = PERF_M09.companies;
+  const companyIds = Array.from({ length: total }, (_, i) => new mongoose.Types.ObjectId(perfM09CompanyIdHex(i)));
+  const usersOf = (i: number) => (i % PERF_M09.maxUsersPerCompany) + 1;
+  const userId = (i: number, u: number) => new mongoose.Types.ObjectId(perfM09UserIdHex(i, u));
+  const userRows = companyIds.flatMap((companyId, i) => Array.from({ length: usersOf(i) }, (_, u) => ({ companyId, i, u })));
+
+  await Promise.all([
+    Company.deleteMany({ _id: { $in: companyIds } }),
+    CompanySubscription.deleteMany({ companyId: { $in: companyIds } }),
+    CompanyUsage.deleteMany({ companyId: { $in: companyIds } }),
+    User.deleteMany({ _id: { $in: userRows.map((row) => userId(row.i, row.u)) } }),
+    Admin.deleteMany({ email: PERF_SUPER_ADMIN_EMAIL }),
+  ]);
+  await Promise.all([Company.init(), CompanySubscription.init(), CompanyUsage.init(), User.init(), Admin.init()]);
+
+  await makeAdmin({ _id: seedObjectId("admin:perf:super"), email: PERF_SUPER_ADMIN_EMAIL, password: PERF_SUPER_ADMIN_PASSWORD, name: "Perf Super Admin" });
+
+  const PLANS = ["starter", "pro", "business"] as const;
+  const STATUSES = [
+    ...Array.from({ length: 12 }, () => "active" as const),
+    "trialing",
+    "trialing",
+    "trialing",
+    "past_due",
+    "grace",
+    "cancelled",
+    "suspended",
+    "active",
+  ] as const;
+  const INDUSTRIES = ["construction", null, "cleaning", null, "it_services"] as const;
+  const statusOf = (i: number) => STATUSES[i % STATUSES.length];
+  const planOf = (i: number) => (i % 10 === 9 ? null : PLANS[i % PLANS.length]);
+  const legacyFlagsOf = (i: number) => ({ construction: i % 2 === 0, advancedRoles: i % 3 === 0, tickets: i % 7 !== 0 });
+
+  await insertInBatches(
+    Company,
+    total,
+    (i) => ({
+      _id: companyIds[i],
+      name: `Perf Licence ${String(i + 1).padStart(4, "0")}`,
+      slug: `perf-licence-${String(i + 1).padStart(4, "0")}`,
+      status: statusOf(i) === "suspended" ? "suspended" : "active",
+      suspendedAt: statusOf(i) === "suspended" ? at(-10) : null,
+      ownerUserId: userId(i, 0),
+      featureFlags: legacyFlagsOf(i),
+      industryKey: INDUSTRIES[i % INDUSTRIES.length],
+      createdAt: at(-(i % 700) - 1),
+    }),
+    "m09 companies"
+  );
+
+  await insertInBatches(
+    CompanySubscription,
+    total,
+    (i) => {
+      const status = statusOf(i);
+      const planKey = planOf(i);
+      const overrides =
+        planKey === null
+          ? legacySubscriptionOverrides(legacyFlagsOf(i), { reason: MIGRATED_REASON, setBy: null, setAt: at(-30) })
+          : i % 7 === 0
+            ? [{ moduleKey: "tickets", enabled: false, reason: "perf: tickets off", setBy: null, setAt: at(-30) }]
+            : [];
+      const addons = [
+        ...(planKey === "starter" && i % 4 === 0 ? [{ moduleKey: "businessCenter", quantity: 1, addedAt: at(-30), addedBy: null, source: "manual" }] : []),
+        ...(planKey === "business" && i % 5 === 0 ? [{ moduleKey: "voiceMessages", quantity: 1, addedAt: at(-30), addedBy: null, source: "manual" }] : []),
+      ];
+      const renewal = at(8 + (i % 60));
+      return {
+        _id: new mongoose.Types.ObjectId(perfM09SubscriptionIdHex(i)),
+        companyId: companyIds[i],
+        planKey,
+        billingCycle: planKey === null ? "custom" : i % 2 === 0 ? "monthly" : "yearly",
+        status,
+        source: "manual",
+        addons,
+        extraUsers: i % 3,
+        extraStorageGb: (i % 5) * 5,
+        overrides,
+        hiddenModuleKeys: i % 11 === 0 ? ["tickets"] : [],
+        trialEndsAt: status === "trialing" ? at(1 + (i % 14)) : null,
+        currentPeriodStart: status === "trialing" ? null : at(-30 + (i % 20)),
+        currentPeriodEnd: status === "past_due" ? at(2) : status === "grace" ? at(-3) : status === "trialing" ? null : renewal,
+        renewalDate: status === "active" ? renewal : null,
+        graceDays: 14,
+        cancelAt: status === "cancelled" ? at(20) : null,
+        cancelledAt: status === "cancelled" ? at(-5) : null,
+        cancellationReason: status === "cancelled" ? "perf: cancelled" : null,
+        suspendedAt: status === "suspended" ? at(-10) : null,
+        history: [{ at: at(-30), by: null, action: "seeded", from: null, to: { planKey, status } }],
+      };
+    },
+    "m09 subscriptions"
+  );
+
+  // One shared hash: these users never log in (the overview only counts them).
+  const password = await hashPassword(`perf-m09-${PERF_SUPER_ADMIN_PASSWORD}`);
+  await insertInBatches(
+    User,
+    userRows.length,
+    (index) => {
+      const { companyId, i, u } = userRows[index];
+      const pending = u >= 2;
+      return {
+        _id: userId(i, u),
+        name: `Perf Licence ${i + 1} user ${u + 1}`,
+        email: `perf-licence-${i + 1}-${u + 1}@perf.test`,
+        password,
+        companyId,
+        role: u === 0 ? "administrator" : "standard_user",
+        account_status: "active",
+        invitationStatus: pending ? "pending" : "none",
+        accessRevokedAt: null,
+      };
+    },
+    "m09 users"
+  );
+
+  const period = usagePeriod(now);
+  const previousPeriod = usagePeriod(new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1) - DAY_MS));
+  const usageRows = companyIds.flatMap((companyId, i) => [
+    { companyId, period, storageBytes: ((i * 37) % 5_000) * 1024 * 1024 },
+    ...(i % 2 === 0 ? [{ companyId, period: previousPeriod, storageBytes: ((i * 31) % 4_000) * 1024 * 1024 }] : []),
+  ]);
+  await insertInBatches(CompanyUsage, usageRows.length, (index) => usageRows[index], "m09 usage");
+
+  // The Perf company: the licence the B3 migration would create (resolved flags = its legacy flags).
+  if (!(await CompanySubscription.exists({ companyId: perfCompanyId }))) {
+    const perf = await Company.findOne({ _id: perfCompanyId }).select("featureFlags status").lean<{ featureFlags?: Record<string, boolean> | null; status?: string } | null>();
+    if (perf) {
+      const suspended = perf.status === "suspended";
+      await CompanySubscription.create({
+        _id: seedObjectId("subscription:perf"),
+        companyId: perfCompanyId,
+        planKey: null,
+        billingCycle: "custom",
+        status: suspended ? "suspended" : "active",
+        source: "manual",
+        overrides: legacySubscriptionOverrides(perf.featureFlags ?? null, { reason: MIGRATED_REASON, setBy: null, setAt: now }),
+        graceDays: 14,
+        suspendedAt: suspended ? now : null,
+        history: [{ at: now, by: null, action: "migrated", from: { source: "featureFlags" }, to: { planKey: null, status: suspended ? "suspended" : "active", pilot: false } }],
+      });
+    }
+  }
+  await invalidateEntitlements();
+
+  console.log(
+    `[seed-perf] m09: ${total} licence companies with subscriptions, ${userRows.length} users, ${usageRows.length} usage rows, ` +
+      `super admin ${PERF_SUPER_ADMIN_EMAIL} in ${((Date.now() - started) / 1000).toFixed(1)} s`
   );
 }

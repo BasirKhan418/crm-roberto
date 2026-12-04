@@ -411,6 +411,32 @@
       "class": "simple",
       "p95": 150,
       "p99": 300
+    },
+    {
+      "name": "M09 admin subscriptions overview (1,000+ companies, Super Admin)",
+      "method": "GET",
+      "path": "/api/admin/subscriptions?page=1&limit=25",
+      "class": "list",
+      "p95": 400,
+      "p99": 800,
+      "auth": "admin"
+    },
+    {
+      "name": "M09 admin subscriptions overview filtered (active, business, expiring 30 days, by renewal)",
+      "method": "GET",
+      "path": "/api/admin/subscriptions?status=active&planKey=business&expiringWithinDays=30&sort=renewalDate&order=desc&page=1&limit=25",
+      "class": "list",
+      "p95": 400,
+      "p99": 800,
+      "auth": "admin"
+    },
+    {
+      "name": "M09 clients list on a subscribed company (p95 ≤ M08 baseline 34.2 ms × 1.10)",
+      "method": "GET",
+      "path": "/api/clients?page=1&limit=20",
+      "class": "list",
+      "p95": 37.6,
+      "p99": 600
     }
   ],
   "pages": [
