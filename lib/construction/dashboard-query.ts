@@ -3,13 +3,12 @@
  * in the page URL (shareable, survive a reload); the API query is derived from them. Nothing here computes money.
  *
  * Page URL keys: period/year/month/quarter/startDate/endDate (lib/financial-periods.ts), status (comma list or "all"),
- * supervisorId, clientId, search, sort, order, page, delayed=1, and pass-through keys forwarded unchanged to the API
+ * supervisorId, clientId, search, sort, order, page, schedule=delayed (M08-D13), and pass-through keys forwarded unchanged to the API
  * (asOf: test servers only, M08-D12; upcomingDays; behindThresholdPts). Defaults are omitted from the URL.
  */
 import { buildFinancialPeriodSearchParams, parseFinancialPeriodSearchParams, type FinancialPeriodSelection } from "@/lib/financial-periods";
 import {
   ALL_DASHBOARD_STATUSES,
-  DASHBOARD_DEFAULTS,
   DASHBOARD_MONEY_SORTS,
   DASHBOARD_SORTS,
   DASHBOARD_STATUSES,
@@ -34,7 +33,7 @@ export type DashboardPageFilters = {
   sort: DashboardSort | null;
   order: DashboardOrder | null;
   page: number;
-  /** Quick toggle "Delayed": client-side filter on scheduleStatus (M08 F2). */
+  /** Quick toggle "Delayed": `schedule=delayed`, the API keeps only behind / overdue table rows (M08-D13). */
   delayed: boolean;
   /** Forwarded unchanged to the API (never edited by the page). */
   passThrough: { asOf: string | null; upcomingDays: string | null; behindThresholdPts: string | null };
@@ -110,7 +109,7 @@ export function parseDashboardPageParams(params: SearchParamsReader): DashboardP
     sort,
     order: sort && (orderValue === "asc" || orderValue === "desc") ? orderValue : null,
     page: parsePage(params.get("page")),
-    delayed: params.get("delayed") === "1",
+    delayed: params.get("schedule") === "delayed",
     passThrough: {
       asOf: params.get("asOf") || null,
       upcomingDays: params.get("upcomingDays") || null,
@@ -141,30 +140,22 @@ function setCommon(search: URLSearchParams, filters: DashboardPageFilters) {
   }
 }
 
-/** Filters → the page URL query (defaults omitted; asOf and the other pass-through keys kept). */
+/**
+ * Filters → the page URL query (defaults omitted; asOf and the other pass-through keys kept). The page URL and the
+ * API query use the same keys, so the API query is the page query.
+ */
 export function buildDashboardPageParams(filters: DashboardPageFilters): URLSearchParams {
   const search = new URLSearchParams();
   setCommon(search, filters);
   if (filters.page > 1) search.set("page", String(filters.page));
-  if (filters.delayed) search.set("delayed", "1");
+  if (filters.delayed) search.set("schedule", "delayed");
   setPassThrough(search, filters);
   return search;
 }
 
-/**
- * Filters → the API query. In "Delayed" mode the page asks for the largest page (limit 100, page 1) and filters and
- * paginates the rows itself (scheduleStatus is not an API filter).
- */
+/** Filters → the API query (same as the page query: `schedule=delayed` filters the table rows server-side). */
 export function buildDashboardApiParams(filters: DashboardPageFilters): URLSearchParams {
-  const search = new URLSearchParams();
-  setCommon(search, filters);
-  if (filters.delayed) {
-    search.set("limit", String(DASHBOARD_DEFAULTS.maxLimit));
-  } else if (filters.page > 1) {
-    search.set("page", String(filters.page));
-  }
-  setPassThrough(search, filters);
-  return search;
+  return buildDashboardPageParams(filters);
 }
 
 /** A filter change always goes back to page 1; pass-through keys (asOf) are kept. */
@@ -245,31 +236,6 @@ export function displayedPeriod(filters: DashboardPageFilters, echo: DashboardFi
     }
   }
   return { kind: "month", year: now.getUTCFullYear(), month: now.getUTCMonth() + 1 };
-}
-
-export type ProjectsView = {
-  items: DashboardProjectRow[];
-  page: number;
-  totalPages: number;
-  total: number;
-};
-
-/**
- * Rows the table shows. Normal mode: the API page as is. Delayed mode: behind / overdue rows of the (limit 100)
- * response, paginated here by DASHBOARD_DEFAULTS.limit.
- */
-export function projectsView(
-  projects: { items: DashboardProjectRow[]; pagination: { page: number; total: number; totalPages: number } },
-  filters: Pick<DashboardPageFilters, "delayed" | "page">
-): ProjectsView {
-  if (!filters.delayed) {
-    return { items: projects.items, page: projects.pagination.page, totalPages: projects.pagination.totalPages, total: projects.pagination.total };
-  }
-  const delayed = projects.items.filter((row) => row.scheduleStatus !== "on_track");
-  const limit = DASHBOARD_DEFAULTS.limit;
-  const totalPages = Math.ceil(delayed.length / limit);
-  const page = Math.min(Math.max(1, filters.page), Math.max(1, totalPages));
-  return { items: delayed.slice((page - 1) * limit, page * limit), page, totalPages, total: delayed.length };
 }
 
 /** True when the API row carries money (the server strips the keys without projectFinancials:view). */

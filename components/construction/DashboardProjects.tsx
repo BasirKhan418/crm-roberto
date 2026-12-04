@@ -23,7 +23,6 @@ import { formatCents } from '@/lib/construction/billing-ui';
 import {
   formatDashboardDay,
   progressBar,
-  projectsView,
   roundPct,
   rowsCarryMoney,
   type DashboardOrder,
@@ -337,7 +336,7 @@ export default function DashboardProjects({ projects, filters, echoedSort, onSor
 
   if (!projects) return <ProjectsSkeleton t={t} />;
 
-  const view = projectsView(projects, filters);
+  const view = { items: projects.items, page: projects.pagination.page, totalPages: projects.pagination.totalPages, total: projects.pagination.total };
   if (view.items.length === 0) {
     return <EmptyState message={filters.delayed ? t('empty.noDelayed') : t('empty.noMatch')} actionLabel={t('empty.resetFilters')} onAction={onReset} />;
   }
