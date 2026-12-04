@@ -391,6 +391,26 @@
       "p95": 2000,
       "p99": 4000,
       "connections": 1
+    },
+    {
+      "name": "M08 construction dashboard, cold (default filters, 300 projects, money)",
+      "method": "GET",
+      "path": "/api/construction/dashboard",
+      "class": "dashboard",
+      "p95": 800,
+      "p99": 1500,
+      "connections": 2,
+      "headers": {
+        "x-no-cache": "1"
+      }
+    },
+    {
+      "name": "M08 construction dashboard, cached",
+      "method": "GET",
+      "path": "/api/construction/dashboard",
+      "class": "simple",
+      "p95": 150,
+      "p99": 300
     }
   ],
   "pages": [
@@ -422,6 +442,16 @@
       "device": "Pixel 7",
       "cpuThrottlingRate": 4,
       "readySelector": "[data-testid^='media-item-']",
+      "lcpMs": 2500,
+      "cls": 0.1,
+      "maxLongTaskMs": 200
+    },
+    {
+      "name": "M08 /construction dashboard (300 projects, money)",
+      "path": "/construction",
+      "device": "Pixel 7",
+      "cpuThrottlingRate": 4,
+      "readySelector": "[data-testid^='cd-project-row-']",
       "lcpMs": 2500,
       "cls": 0.1,
       "maxLongTaskMs": 200
