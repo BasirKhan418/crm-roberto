@@ -1,0 +1,42 @@
+/**
+ * M10 i18n: NEW top-level namespaces only (00-GROUND-RULES §8; the merge in messages.ts is shallow, M04-D2).
+ * The spec's "admin.companyExport.*" keys live in the new namespace `adminCompanyExport` (M10-D3).
+ *
+ * Namespaces:
+ *   adminCompanyExport → Super Admin per-company data export (B4 API messages + F1 panel)   (Wave 1 agent B)
+ *   releasePolish      → strings added by the F2 polish pass (hard-coded English replaced)   (Wave 2)
+ *
+ * Parallel work: each block below is owned by ONE agent (EN and FR side by side, `// M10/<step> (agent X)` …
+ * `// end M10/<step>`). Inside a namespace, each sub-object belongs to exactly one block.
+ * tests/unit/i18n/m10-messages-parity.test.ts checks EN/FR parity, placeholders and that no earlier namespace is shadowed.
+ */
+
+type Tree = { [key: string]: string | Tree };
+type Block = { en: Record<string, Tree>; fr: Record<string, Tree> };
+
+// ── M10/B4 + F1 (Wave 1 agent B) ─────────────────────────────────────────────
+const agentB: Block = { en: {}, fr: {} };
+// ── end M10/B4 + F1 (Wave 1 agent B) ─────────────────────────────────────────
+
+// ── M10/F2 (Wave 2) ──────────────────────────────────────────────────────────
+const polish: Block = { en: {}, fr: {} };
+// ── end M10/F2 (Wave 2) ──────────────────────────────────────────────────────
+
+const BLOCKS: Block[] = [agentB, polish];
+
+/** Merges the blocks one level deep (namespace → sub-objects); a sub-key owned by two blocks throws at import. */
+function mergeBlocks(locale: "en" | "fr"): Record<string, Tree> {
+  const out: Record<string, Tree> = {};
+  for (const block of BLOCKS) {
+    for (const [namespace, tree] of Object.entries(block[locale])) {
+      const target = (out[namespace] ??= {}) as Tree;
+      for (const [key, value] of Object.entries(tree)) {
+        if (key in target) throw new Error(`m10-messages: ${locale}.${namespace}.${key} is defined by two blocks`);
+        target[key] = value;
+      }
+    }
+  }
+  return out;
+}
+
+export const m10Messages = { en: mergeBlocks("en"), fr: mergeBlocks("fr") };
