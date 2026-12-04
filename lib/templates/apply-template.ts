@@ -227,7 +227,8 @@ export function canonicalJson(value: unknown): string {
   if (Array.isArray(value)) return `[${value.map((item) => (item === undefined ? "null" : canonicalJson(item))).join(",")}]`;
   const entries = Object.entries(value as Record<string, unknown>)
     .filter(([, item]) => item !== undefined)
-    .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
+    // Object keys are unique: the comparator never sees two equal keys.
+    .sort(([a], [b]) => (a < b ? -1 : 1));
   return `{${entries.map(([entryKey, item]) => `${JSON.stringify(entryKey)}:${canonicalJson(item)}`).join(",")}}`;
 }
 

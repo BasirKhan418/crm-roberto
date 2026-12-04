@@ -34,6 +34,14 @@ export const TEMPLATE_LIMITS = {
 
 const key = (message: string) => createI18nKey(`templates.errors.${message}`);
 
+/** "import" is a route segment (/api/admin/templates/import): never a template key. */
+const RESERVED_TEMPLATE_KEYS = new Set(["import"]);
+const newTemplateKeySchema = z
+  .string()
+  .trim()
+  .regex(TEMPLATE_KEY_PATTERN, key("invalidKey"))
+  .refine((value) => !RESERVED_TEMPLATE_KEYS.has(value), key("invalidKey"));
+
 const requiredText = (max: number) => z.string().trim().min(1, key("nameRequired")).max(max);
 const optionalText = (max: number) => z.string().trim().max(max).optional().default("");
 
@@ -116,7 +124,7 @@ const addRules = (value: ContentDraft, ctx: z.RefinementCtx) => {
 
 /** POST /api/admin/templates and import: a full template (unpublished on create). */
 export const industryTemplateSchema = z
-  .object({ key: z.string().trim().regex(TEMPLATE_KEY_PATTERN, key("invalidKey")), ...contentShape })
+  .object({ key: newTemplateKeySchema, ...contentShape })
   .strict()
   .superRefine(addRules);
 
@@ -145,7 +153,7 @@ export const templateKeyParamsSchema = z.object({ key: z.string().trim().regex(T
 
 /** POST /api/admin/templates/[key]/duplicate */
 export const duplicateTemplateSchema = z
-  .object({ key: z.string().trim().regex(TEMPLATE_KEY_PATTERN, key("invalidKey")), name: templateNameSchema.optional() })
+  .object({ key: newTemplateKeySchema, name: templateNameSchema.optional() })
   .strict();
 
 /** The JSON document of GET /api/admin/templates/[key]/export (and accepted by import). */
@@ -163,7 +171,7 @@ export const importTemplateSchema = z
         isPublished: z.boolean().optional(),
       })
       .passthrough(),
-    key: z.string().trim().regex(TEMPLATE_KEY_PATTERN, key("invalidKey")).optional(),
+    key: newTemplateKeySchema.optional(),
   })
   .strict();
 

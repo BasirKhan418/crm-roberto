@@ -425,6 +425,21 @@ export const ROUTE_CLASSIFICATION: Record<string, RouteClass> = {
   // with projectFinancials:view, field staff restricted to their projects). No id params.
   "/api/construction/dashboard": "company",
   // end M08/B3
+  // M09/B6 (agent C): industry templates. Super Admin CRUD / duplicate / export / import + apply to a company (admin-token
+  // only, [key] = template key, [id] = company id from the URL); the company's preview / apply (settings, apply =
+  // administrator only, company from the session; no id params); the workspace-setup industry list (public, rate limited,
+  // key / name / description / icon only).
+  "/api/admin/templates": "admin",
+  "/api/admin/templates/[key]": "admin",
+  "/api/admin/templates/[key]/duplicate": "admin",
+  "/api/admin/templates/[key]/export": "admin",
+  "/api/admin/templates/import": "admin",
+  "/api/admin/companies/[id]/apply-template": "admin",
+  "/api/settings/templates": "company",
+  "/api/settings/templates/preview": "company",
+  "/api/settings/templates/apply": "company",
+  "/api/public/templates": "public",
+  // end M09/B6
 };
 
 /**
