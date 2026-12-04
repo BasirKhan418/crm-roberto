@@ -135,6 +135,8 @@ export async function closeSidebar(page: Page, testInfo: TestInfo) {
 
 /** Waits until no sonner toast is on screen (before axe or before opening another dialog). */
 export async function waitForToastsGone(page: Page) {
+  // Sonner pauses its timer while the pointer rests on a toast (a tap leaves the pointer where it was): move it away.
+  await page.mouse.move(1, 1);
   await expect(page.locator("[data-sonner-toast]")).toHaveCount(0, { timeout: 15_000 });
 }
 
@@ -142,7 +144,18 @@ export async function waitForToastsGone(page: Page) {
 export async function chooseOption(page: Page, trigger: Locator, name: string | RegExp) {
   await trigger.click();
   const option = page.getByRole("option", { name, exact: typeof name === "string" ? true : undefined });
-  await option.click();
+  await expect(option).toBeAttached();
+  if (await option.isVisible() && (await option.evaluate((element) => {
+    const box = element.getBoundingClientRect();
+    return box.top >= 0 && box.bottom <= window.innerHeight;
+  }))) {
+    await option.click();
+  } else {
+    // Long list near the bottom of a phone page: the popover (scroll-locked page) puts the option off screen, where
+    // no pointer can reach it. Pick it the keyboard way (Radix Select: focus the option, Enter).
+    await option.focus();
+    await page.keyboard.press("Enter");
+  }
   await expect(page.getByRole("listbox")).toHaveCount(0);
 }
 

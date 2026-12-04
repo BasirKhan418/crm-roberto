@@ -12,7 +12,7 @@ import type { Page } from "@playwright/test";
 
 import { ADMIN_AUTH_FILE, expect, expectToast, test } from "../fixtures";
 import { useFrench } from "../m08/helpers";
-import { closeSidebar, createOwnCompany, expectOk, loginOwner, openSidebar, retireCompany, runTag, superAdminApi, waitForToastsGone } from "./helpers";
+import { closeSidebar, createOwnCompany, expectOk, loginOwner, openSidebar, retireCompany, runTag, superAdminApi } from "./helpers";
 
 test.use({ storageState: ADMIN_AUTH_FILE });
 
@@ -40,7 +40,6 @@ test.describe("M09 company modules (own companies)", () => {
       await expectToast(page, "Module visibility updated");
       await expect(card).toHaveAttribute("data-hidden", "true");
       await expect(toggle).not.toBeChecked();
-      await waitForToastsGone(page);
 
       await page.goto("/dashboard");
       let nav = await openSidebar(page, testInfo);
@@ -61,7 +60,6 @@ test.describe("M09 company modules (own companies)", () => {
       await page.getByTestId("module-hide-expenses").click();
       await expectToast(page, "Module visibility updated");
       await expect(page.getByTestId("module-card-expenses")).toHaveAttribute("data-hidden", "false");
-      await waitForToastsGone(page);
       await page.goto("/dashboard");
       nav = await openSidebar(page, testInfo);
       await expect(nav.locator('a[href="/expenses"]')).toBeVisible();
@@ -91,7 +89,6 @@ test.describe("M09 company modules (own companies)", () => {
       await expect(dialog).toBeHidden();
       await expectToast(page, "Your request was sent to the platform team");
       await expect(opener).toBeFocused();
-      await waitForToastsGone(page);
 
       const listed = await expectOk(await admin.get(`/api/admin/module-requests?companyId=${company.companyId}`));
       expect(listed.items).toHaveLength(1);

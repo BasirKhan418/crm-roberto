@@ -153,7 +153,6 @@ test.describe("M09 Super Admin template builder (own template, own company)", ()
       const saved = await expectOk(await admin.get(`/api/admin/templates/${key}`));
       expect(saved.item.terminology.projects).toEqual({ en: "Renovations", fr: "Rénovations" });
       expect(saved.item.isPublished).toBe(true);
-      await waitForToastsGone(page);
 
       // The company administrator previews and applies it from Settings → Modules.
       await loginOwner(page, company);
@@ -175,7 +174,6 @@ test.describe("M09 Super Admin template builder (own template, own company)", ()
       await expectToast(page, /Template applied: \d+ items added/);
       await expect(page.getByTestId("industry-template-applied")).toContainText(nameEn);
       await expect(page.getByTestId("template-preview")).toBeFocused();
-      await waitForToastsGone(page);
 
       await page.goto("/dashboard");
       expect(await projectsLabel(page, testInfo)).toBe("Renovations");

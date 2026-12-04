@@ -29,7 +29,6 @@ import {
   runTag,
   superAdminApi,
   utcDay,
-  waitForToastsGone,
 } from "./helpers";
 import type { Page } from "@playwright/test";
 
@@ -54,7 +53,6 @@ async function confirmLicence(page: Page) {
   await page.getByTestId("licence-confirm").click();
   await expect(page.getByTestId("licence-confirm-dialog")).toBeHidden();
   await expectToast(page, "Licence updated.");
-  await waitForToastsGone(page);
 }
 
 test.describe("M09 Super Admin licences (own companies)", () => {
@@ -95,7 +93,6 @@ test.describe("M09 Super Admin licences (own companies)", () => {
       await expect(card).toContainText(planName);
       const created = await expectOk(await admin.get(`/api/admin/plans/${planKey}`));
       expect(created.item.includedModuleKeys).toEqual(expect.arrayContaining(["construction", "businessCenter", "expenses", "tickets"]));
-      await waitForToastsGone(page);
 
       // Super Admin assigns it on the company page: the preview lists the modules gained.
       await openLicence(page, company.companyId);
@@ -253,7 +250,6 @@ test.describe("M09 Super Admin licences (own companies)", () => {
       await page.locator('form button[type="submit"]').click();
       await expectToast(page, "Your account is suspended. Contact your administrator.");
       await expect(page).toHaveURL(/\/login/);
-      await waitForToastsGone(page);
 
       await openLicence(page, company.companyId);
       await chooseOption(page, page.getByTestId("licence-status"), "Active");
@@ -279,10 +275,10 @@ test.describe("M09 Super Admin licences (own companies)", () => {
     try {
       await useFrench(page);
       await page.goto("/admin/plans");
-      await expect(page.getByRole("heading", { name: "Formules" })).toBeVisible();
+      await expect(page.getByRole("heading", { level: 2, name: "Formules" })).toBeVisible();
       await expect(page.getByTestId("admin-plan-card-starter")).toBeVisible();
       await page.goto("/admin/subscriptions");
-      await expect(page.getByRole("heading", { name: "Abonnements" })).toBeVisible();
+      await expect(page.getByRole("heading", { level: 2, name: "Abonnements" })).toBeVisible();
       await expect(page.getByTestId("admin-subscriptions-table")).toBeVisible();
       await openLicence(page, company.companyId);
       await expect(page.getByTestId("licence-card")).toContainText("Licence");

@@ -15,7 +15,7 @@ import type { Page } from "@playwright/test";
 
 import { ADMIN_AUTH_FILE, expect, expectNoHorizontalScroll, test } from "../e2e/fixtures";
 import { A11Y_VIEWPORTS, expectNoSeriousViolations } from "../e2e/m05/axe";
-import { chooseOption, createOwnCompany, loginOwner, patchLicence, privateIp, retireCompany, runTag, superAdminApi, waitForToastsGone } from "../e2e/m09/helpers";
+import { chooseOption, createOwnCompany, loginOwner, patchLicence, privateIp, retireCompany, runTag, superAdminApi } from "../e2e/m09/helpers";
 
 async function expectPhoneLayout(page: Page, width: number) {
   expect(await page.evaluate(() => window.innerWidth), "layout viewport = device width").toBe(width);
@@ -190,7 +190,6 @@ for (const viewport of A11Y_VIEWPORTS) {
         await expect(page.getByTestId("apply-template-select")).toBeVisible();
         await expectNoSeriousViolations(page, `apply template dialog ${viewport.name}`);
         await closeWithEscape(page, "apply-template-dialog", "apply-template-open");
-        await waitForToastsGone(page);
       } finally {
         await retireCompany(admin, company.companyId);
         await admin.dispose();
