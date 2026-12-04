@@ -541,3 +541,44 @@ app/admin/companies/[id]/page.tsx (M09 §6 F3).
   Dashboard widgets / Modules; reuse the M02 custom-field and workflow editor components in a "template mode" — if
   they cannot be reused without changing their behaviour for companies, add an optional prop with the existing
   default and say so; dnd-kit sortable widgets), components/admin/templates/* (new). testids per M09 §6 F2/F5.
+
+## 19. Wave 3 (tests) — owners (Wave 2 merged; tip includes F1–F6 + lead module-requests card)
+New Wave 2 facts: testids per the Wave 2 reports are in the code (grep `data-testid` in app/admin/{modules,plans,
+subscriptions,templates}, components/admin/commercial, components/admin/templates, components/settings/modules,
+components/licence-banner.tsx, components/workspace-setup/industry-step.tsx). Admin module requests:
+`admin-module-requests`, `admin-module-request-<id>` on /admin/modules. Hidden modules also leave the settings sub-menu.
+User-approved edit: tests/e2e/regression/admin.spec.ts uses the search box (do not touch it again).
+ISOLATION (binding): tests create and mutate ONLY their own companies / plans / templates / users (unique tag per
+run, e.g. `M09 T5 <browser> <Date.now()>`); never change Alpha / Beta / Gamma / Delta subscriptions, overrides,
+hidden modules or terminology, never apply a template to a seeded company, never publish/unpublish a seeded template.
+Where a scenario names Beta or Alpha (T5 1, 2, 4, 5, 7), run it on an OWN company created for the test (workspace
+setup with the test bootstrap code, or the admin APIs) — say so in a comment. Toasts: wait for them to disappear
+before axe (agent C finding: sonner success toast contrast after hide/unhide). New test files only.
+- **Agent A — T3 + T4 completeness + m06/project-chat flake root cause, TEST_PORT 3101.** Audit tests/api/m09 and
+  tests/security against M09 §7 T3/T4 line by line; add NEW spec files only for the gaps (tests/api/m09/t3-*.spec.ts,
+  tests/security/m09-t4-*.spec.ts): disabled module → 403 on its APIs while /api/exports still returns historical
+  data; user + storage limit 409s; CRM cookie rejected on every /api/admin/* M09 route; company admin cannot reach
+  another company's subscription / apply a template to another company; /api/settings/modules never leaks
+  private / company_specific modules of other companies; /api/public/templates published fields only + 429 rate
+  limit; suspended company blocked everywhere; /api/cron/licences without CRON_SECRET → 401; every new route
+  classified + params registered. Then root-cause the intermittent tests/e2e/m06/project-chat.spec.ts:89
+  mobile-safari failure (after creating an external thread, "chat-back" left `chat-mobile-conversation` open for
+  10 s; passes alone; components/projects/chat/ProjectMessagesWorkspace.tsx + hooks/business-query.ts
+  replaceQueryParam with history.replaceState). Fix the APP if it is an app race; do NOT edit the spec (if only a
+  spec edit fixes it, stop and report). Reproduce with --repeat-each and parallel load.
+- **Agent B — T5 E2E + T6 a11y, TEST_PORT 3102.** tests/e2e/m09/*.spec.ts covering T5 scenarios 1–8 on
+  desktop-chrome, mobile-chrome (Pixel 7) and mobile-safari (iPhone 14), EN + at least one FR assertion per page;
+  tests/a11y/m09-*.a11y.spec.ts: axe 0 serious/critical on /settings/modules, /admin/modules, /admin/plans,
+  /admin/subscriptions, /admin/templates, /admin/templates/[key] (every tab), /admin/companies/[id] licence card +
+  confirm dialog, the workspace industry step, the licence banner; radio-card keyboard (arrows, Home/End,
+  Space/Enter) and focus return after dialogs; phone 360 px no horizontal scroll. No visual baselines.
+- **Agent C — T7 perf prep + T1/T2 gap audit, NO test server (do not start one).** Extend tests/perf/seed-perf.ts
+  APPEND-ONLY: 1,000 companies with CompanySubscriptions (mixed plans/statuses) for GET /api/admin/subscriptions;
+  add M09 budgets to tests/perf/budgets.json (admin subscriptions p95 ≤ 400 ms; /api/clients p95 ≤ baseline-m08
+  p95 × 1.10 — read baseline-m08.json for the number) and the routes to the runner the same way M08 did; an
+  integration micro-benchmark tests/integration/modules/m09-t7-entitlements-bench.test.ts (cached in-process ≤ 5 ms,
+  uncached ≤ 50 ms; Redis ≤ 20 ms only if a Redis is configured, otherwise skipped with a reason); index tests for
+  the queries behind /api/admin/subscriptions (tests/setup/index-usage.ts pattern). The LEAD runs the official perf
+  run. Then audit T1/T2 (unit/int) against M09 §7 and add NEW tests for gaps; confirm 100 % branches for
+  lib/modules/resolve-entitlements.ts and lib/templates/apply-template.ts (paste the coverage lines). Run
+  npm run test:unit and VALKEY_URL= npm run test:int (no server needed) and paste results.
