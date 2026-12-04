@@ -27,9 +27,11 @@ import {
   drawMode,
   drawSignature,
   eur,
+  FUTURE_DUE_DAY,
   invoicePdfText,
   issuedInvoiceId,
   openActor,
+  PAST_INVOICE_DAY,
   phoneDevice,
   roleApi,
   type Actor,
@@ -73,10 +75,13 @@ async function issueFromPreview(page: Page, projectId: string) {
   await wizard.getByTestId("billing-wizard-next").click();
   await expect(wizard.getByTestId("billing-wizard-step")).toHaveAttribute("data-step", "4");
   await expect(wizard.getByTestId("billing-immutable-warning")).toContainText("corrections require a credit note");
+  // Last year's date (see PAST_INVOICE_DAY): the number is FAC-<last year>-..., after the seeded rows of the lists.
+  await wizard.getByTestId("billing-wizard-date").fill(PAST_INVOICE_DAY);
+  await wizard.locator("#billing-wizard-due").fill(FUTURE_DUE_DAY);
   const response = page.waitForResponse((candidate) => new URL(candidate.url()).pathname === `/api/projects/${projectId}/billing/issue` && candidate.request().method() === "POST");
   await wizard.getByTestId("billing-issue-confirm").click();
   const invoice = await issuedInvoiceId(response);
-  expect(invoice.number).toMatch(/\S+/);
+  expect(invoice.number).toContain("-" + PAST_INVOICE_DAY.slice(0, 4) + "-");
   await expectToast(page, `Invoice ${invoice.number} issued.`);
   await expect(wizard).toBeHidden();
   await expect(page.getByTestId(`billing-invoice-${invoice.id}`)).toBeVisible();

@@ -7,7 +7,7 @@
  */
 import { authFile, expect, expectNoHorizontalScroll, expectToast, isMobileProject, seedIds, test } from "../fixtures";
 import { allKeys } from "../m06/helpers";
-import { createJourneyProject, roleApi } from "./helpers";
+import { createJourneyProject, FUTURE_DUE_DAY, PAST_INVOICE_DAY, roleApi } from "./helpers";
 
 const alpha = seedIds().companies.alpha;
 const MANAGER = alpha.users.manager!;
@@ -25,7 +25,7 @@ test.describe("M07 technician: no money on the Progress tab", () => {
     const admin = await roleApi(playwright, "administrator");
     try {
       const own = await createJourneyProject(admin, `T5 no money ${tag}`, { managerId: MANAGER.id, technicianId: TECHNICIAN.id }, alpha.clients[0]);
-      const advance = await admin.post(`/api/projects/${own.projectId}/billing/issue`, { data: { kind: "advance", mode: "percent", value: 30 } });
+      const advance = await admin.post(`/api/projects/${own.projectId}/billing/issue`, { data: { kind: "advance", mode: "percent", value: 30, date: PAST_INVOICE_DAY, dueDate: FUTURE_DUE_DAY } });
       expect(advance.status(), await advance.text()).toBe(201);
 
       await page.goto(`/projects/${own.projectId}?tab=progress`);
