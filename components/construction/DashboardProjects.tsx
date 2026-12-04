@@ -354,7 +354,7 @@ export default function DashboardProjects({ projects, filters, echoedSort, onSor
       )}
       <nav aria-label={t('table.pagination')} className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <p className="text-xs text-muted-foreground" data-testid="cd-projects-total">
-          {t('table.page', { page: view.page, pages })} · {t('table.total', { count: view.total })}
+          {t('table.page', { page: view.page, pages })} · {view.total === 1 ? t('table.totalOne') : t('table.total', { count: view.total })}
         </p>
         <div className="flex w-full gap-2 sm:w-auto">
           <Button variant="outline" className="h-11 flex-1 sm:h-9 sm:flex-none" disabled={view.page <= 1} onClick={() => onPage(view.page - 1)} data-testid="cd-page-prev">
