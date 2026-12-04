@@ -21,6 +21,7 @@ import { type TenantScope, scopedFilter } from '@/lib/tenant';
 import { buildValidationError } from '@/utils/api/validation';
 import { customFieldListConditions, customFieldsForCreate } from '@/lib/custom-fields/route-helpers';
 import { customFieldsInputSchema } from '@/validators/custom-field.schema';
+import { escapeRegex } from "@/lib/custom-fields/values";
 
 const objectIdSchema = z.string().regex(/^[0-9a-fA-F]{24}$/, 'Invalid id');
 
@@ -259,8 +260,8 @@ export async function GET(request: NextRequest) {
       const invoiceNumberSearchTerms = Array.from(new Set([searchParam, normalizedInvoiceSearch]));
       const searchFilter = {
         $or: [
-          ...invoiceNumberSearchTerms.map((value) => ({ invoiceNumber: { $regex: value, $options: 'i' } })),
-          { 'clientSnapshot.fullName': { $regex: searchParam, $options: 'i' } },
+          ...invoiceNumberSearchTerms.map((value) => ({ invoiceNumber: { $regex: escapeRegex(value), $options: 'i' } })),
+          { 'clientSnapshot.fullName': { $regex: escapeRegex(searchParam), $options: 'i' } },
         ],
       };
 

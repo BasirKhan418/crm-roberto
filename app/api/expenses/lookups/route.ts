@@ -14,6 +14,7 @@ import {
 import { buildValidationError } from "@/utils/api/validation";
 import { loadTenantScope } from "@/lib/company-scope";
 import { scopedFilter } from "@/lib/tenant";
+import { escapeRegex } from "@/lib/custom-fields/values";
 
 function escapeRegexForQuery(value: string) {
   return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
@@ -81,9 +82,9 @@ export async function GET(request: NextRequest) {
       ...(search
         ? {
             $or: [
-              { fullName: { $regex: search, $options: "i" } },
-              { companyName: { $regex: search, $options: "i" } },
-              { email: { $regex: search, $options: "i" } },
+              { fullName: { $regex: escapeRegex(search), $options: "i" } },
+              { companyName: { $regex: escapeRegex(search), $options: "i" } },
+              { email: { $regex: escapeRegex(search), $options: "i" } },
             ],
           }
         : {}),
@@ -97,9 +98,9 @@ export async function GET(request: NextRequest) {
       ...(search
         ? {
             $or: [
-              { fullName: { $regex: search, $options: "i" } },
-              { companyName: { $regex: search, $options: "i" } },
-              { email: { $regex: search, $options: "i" } },
+              { fullName: { $regex: escapeRegex(search), $options: "i" } },
+              { companyName: { $regex: escapeRegex(search), $options: "i" } },
+              { email: { $regex: escapeRegex(search), $options: "i" } },
             ],
           }
         : {}),

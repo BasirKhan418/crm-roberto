@@ -10,6 +10,7 @@ import type { CreateActivityDTO, UpdateActivityDTO } from '@/validators/activity
 import type { ListQueryOptions, PaginationMeta } from '@/utils/api/query';
 import { buildPagination } from '@/utils/api/query';
 import { scopedFilter, type TenantScope } from '@/lib/tenant';
+import { escapeRegex } from "@/lib/custom-fields/values";
 
 interface ActivityListQueryOptions extends ListQueryOptions {
   isRead?: boolean;
@@ -80,9 +81,9 @@ export const listActivities = async (scope: TenantScope, userId: string, options
 
   if (options.search) {
     conditions.$or = [
-      { entityName: { $regex: options.search, $options: 'i' } },
-      { action: { $regex: options.search, $options: 'i' } },
-      { entityType: { $regex: options.search, $options: 'i' } },
+      { entityName: { $regex: escapeRegex(options.search), $options: 'i' } },
+      { action: { $regex: escapeRegex(options.search), $options: 'i' } },
+      { entityType: { $regex: escapeRegex(options.search), $options: 'i' } },
     ];
   }
 
