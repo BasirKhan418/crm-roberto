@@ -16,6 +16,7 @@ import WorkItem from "@/db/models/WorkItem";
 import { recordAuditLog } from "@/db/repository/audit";
 import { findMaterial, isValidId, serializeMovement, userNames, type MovementView } from "@/db/repository/material";
 import { emitActivityChanged } from "@/lib/activity-events";
+import { invalidateConstructionDashboard } from "@/lib/construction/dashboard-cache";
 import { createI18nKey } from "@/lib/i18n/messages";
 import type { MaterialRequirementStatus, PurchaseOrderRiskFlag, PurchaseOrderStatus } from "@/lib/materials/constants";
 import { ledgerFailure, type HttpFailure } from "@/lib/materials/http";
@@ -170,6 +171,7 @@ export async function createRequirement(params: { companyId: IdLike; projectId: 
     newValue: { projectId: String(projectId), materialId: input.materialId, requiredQty: input.requiredQty, workItemId: input.workItemId ?? null, neededBy: input.neededBy ?? null },
     ipAddress: params.ipAddress,
   });
+  await invalidateConstructionDashboard(companyId); // M08/B3: dashboard version bump (never throws).
   emitActivityChanged({ userId: params.actorId, type: "created" });
   return { success: true, data: (await serializeRequirements(companyId, [created]))[0] };
 }
@@ -233,6 +235,7 @@ export async function updateRequirement(params: {
       ipAddress: params.ipAddress,
     });
   }
+  await invalidateConstructionDashboard(companyId); // M08/B3: dashboard version bump (never throws).
   emitActivityChanged({ userId: params.actorId, type: "updated" });
   return { success: true, data: (await serializeRequirements(companyId, [outcome.updated]))[0] };
 }
@@ -283,6 +286,7 @@ export async function deleteRequirement(params: { companyId: IdLike; projectId: 
     oldValue: auditable(existing),
     ipAddress: params.ipAddress,
   });
+  await invalidateConstructionDashboard(companyId); // M08/B3: dashboard version bump (never throws).
   emitActivityChanged({ userId: params.actorId, type: "deleted" });
   return { success: true, data: { _id: String(existing._id) } };
 }
@@ -313,6 +317,7 @@ async function actionView(companyId: ObjectIdT, recorded: RecordedMovement, acto
 async function runStockAction(companyId: ObjectIdT, actorId: string, action: () => Promise<RecordedMovement>): Promise<RequirementResult<StockActionView>> {
   try {
     const recorded = await action();
+    await invalidateConstructionDashboard(companyId); // M08/B3: dashboard version bump (never throws).
     return { success: true, data: await actionView(companyId, recorded, actorId) };
   } catch (error) {
     if (isLedgerError(error)) return ledgerFailure(error);
@@ -371,6 +376,7 @@ export async function consumeRequirement(params: { companyId: IdLike; projectId:
       })
     );
     await auditMovement(recorded, { companyId, userId: params.actorId, ipAddress: params.ipAddress });
+    await invalidateConstructionDashboard(companyId); // M08/B3: dashboard version bump (never throws).
     emitActivityChanged({ userId: params.actorId, type: "updated" });
     return recorded;
   });
@@ -495,6 +501,7 @@ export async function createRequirementsFromWorkItems(params: {
       ipAddress: params.ipAddress,
     });
   }
+  await invalidateConstructionDashboard(companyId); // M08/B3: dashboard version bump (never throws).
   if (created.length) emitActivityChanged({ userId: params.actorId, type: "created" });
   return { success: true, data: { items: await serializeRequirements(companyId, created), skipped } };
 }

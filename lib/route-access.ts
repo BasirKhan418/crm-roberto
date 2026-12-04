@@ -144,6 +144,12 @@ export function canAccessCrmPath(
     return featureFlags?.construction === true && hasModuleActionAccess({ role, modulePermissions, moduleKey: "purchaseOrders", action: "view" });
   }
 
+  // M08/B4: the global construction dashboard needs the construction feature explicitly ON (paid module, default off,
+  // M04-D29 pattern) AND constructionDashboard:view (M08-D1).
+  if (matchesRoutePrefix(pathname, "/construction")) {
+    return featureFlags?.construction === true && hasModuleActionAccess({ role, modulePermissions, moduleKey: "constructionDashboard", action: "view" });
+  }
+
   // M03/B7: Business Center pages (feature businessCenter AND view on their module).
   const businessCenterModule = businessCenterModuleForPath(pathname);
   if (businessCenterModule) {

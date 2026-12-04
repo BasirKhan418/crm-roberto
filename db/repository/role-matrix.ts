@@ -40,6 +40,8 @@ export const ROLE_MATRIX_MODULES = [
   "progress",
   "amendments",
   "completion",
+  // M08 construction dashboard (00-GROUND-RULES §4.1)
+  "constructionDashboard",
 ] as const;
 export type RoleMatrixModuleKey = (typeof ROLE_MATRIX_MODULES)[number];
 

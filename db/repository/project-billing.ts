@@ -26,6 +26,7 @@ import WorkItem from "@/db/models/WorkItem";
 import { addDays, businessToday, dayDate } from "@/lib/calendar/view";
 import { defaultInvoiceDueDate } from "@/lib/company-settings/server";
 import type { AdvanceRecoveryMode, ScheduleEntryStatus } from "@/lib/construction/constants";
+import { invalidateConstructionDashboard } from "@/lib/construction/dashboard-cache";
 import { allocateConstructionNumber, luxembourgYear } from "@/lib/construction/numbering";
 import {
   buildAdvanceInvoice,
@@ -769,13 +770,16 @@ export async function issueProjectInvoice(params: {
     });
   };
 
+  let issued: IssuedInvoice;
   try {
-    return await attempt();
+    issued = await attempt();
   } catch (error) {
     if (!isNumberingConflictError(error)) throw error;
     await healInvoiceSequence({ companyId, year });
-    return attempt();
+    issued = await attempt();
   }
+  await invalidateConstructionDashboard(companyId); // M08/B3: dashboard version bump (never throws).
+  return issued;
 }
 
 // ── Credit notes ────────────────────────────────────────────────────────────
@@ -826,7 +830,7 @@ export async function createCreditNote(params: {
   if (!/^[a-f\d]{24}$/i.test(params.invoiceId)) throw new BillingError(404, "Invoice not found");
   const invoiceId = oid(params.invoiceId);
 
-  return inTransaction(async (session) => {
+  const creditNote = await inTransaction(async (session) => {
     const original = await Invoice.findOne(scopedFilter(tenant, "userId", { _id: invoiceId }))
       .select(CREDIT_ORIGINAL_FIELDS)
       .session(session)
@@ -929,6 +933,8 @@ export async function createCreditNote(params: {
 
     return { _id: String(created._id), invoiceNumber: number.number, totals: note.totals, amountExclTax: note.amountExclTax, quantityReductions: note.quantityReductions };
   });
+  await invalidateConstructionDashboard(companyId); // M08/B3: dashboard version bump (never throws).
+  return creditNote;
 }
 
 // ── Helpers for the routes ──────────────────────────────────────────────────

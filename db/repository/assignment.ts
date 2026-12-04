@@ -14,6 +14,7 @@ import { recordAuditLog } from "@/db/repository/audit";
 import { emitActivityChanged } from "@/lib/activity-events";
 import { createI18nKey, translate } from "@/lib/i18n/messages";
 import { notifyUsers } from "@/lib/notifications/notify";
+import { invalidateConstructionDashboard } from "@/lib/construction/dashboard-cache";
 import { invalidatePlanningCache } from "@/lib/planning/cache";
 import { addDays, ASSIGNMENT_MAX_DAYS, dateToDay, dayToDate, type AssignmentRole } from "@/lib/planning/constants";
 import type { CreateAssignmentInput, UpdateAssignmentInput } from "@/validators/planning.schema";
@@ -193,6 +194,7 @@ function loadReminderListeners(): Promise<unknown> {
 
 async function afterChange(companyId: ObjectIdT, change: AssignmentChange): Promise<void> {
   await invalidatePlanningCache(companyId);
+  await invalidateConstructionDashboard(companyId); // M08/B3: dashboard version bump (never throws).
   await loadReminderListeners();
   for (const listener of listeners) {
     try {

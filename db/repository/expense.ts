@@ -35,6 +35,7 @@ import type {
   UpdateExpenseDTO,
 } from "@/validators/expense.schema";
 import { listAuditLogsForEntity, recordAuditLog, recordEntityFieldDiff } from "@/db/repository/audit";
+import { invalidateConstructionDashboard } from "@/lib/construction/dashboard-cache";
 
 type ExpenseListResult = {
   items: Array<Record<string, unknown>>;
@@ -735,6 +736,7 @@ export async function createManualExpense(params: {
     createdBy: params.createdBy,
     updatedBy: params.createdBy,
   });
+  await invalidateConstructionDashboard(params.companyId); // M08-D18: margin indicator (K17) costs change; never throws.
 
   const requestedInitialPaymentCents =
     requestedStatus === "draft"
@@ -1425,6 +1427,7 @@ export async function updateExpense(params: {
     }
     throw updateError;
   }
+  await invalidateConstructionDashboard(params.companyId); // M08-D18: margin indicator (K17) costs change; never throws.
 
   if (!updated) {
     if (activationPaymentLineId) {
@@ -1548,6 +1551,7 @@ export async function deleteDraftExpense(params: {
   if (!deleted) {
     return { success: false as const, message: "Draft expense not found" };
   }
+  await invalidateConstructionDashboard(params.companyId); // M08-D18: margin indicator (K17) costs change; never throws.
 
   await ExpensePaymentLine.deleteMany({
     companyId: params.companyId,
@@ -1618,6 +1622,7 @@ export async function softDeleteExpense(params: {
   if (!deleted) {
     return { success: false as const, message: "Expense not found" };
   }
+  await invalidateConstructionDashboard(params.companyId); // M08-D18: margin indicator (K17) costs change; never throws.
 
   await ExpensePaymentLine.deleteMany({
     companyId: params.companyId,
@@ -1722,6 +1727,7 @@ export async function duplicateExpense(params: {
   };
 
   const created = await Expense.create(clonePayload);
+  await invalidateConstructionDashboard(params.companyId); // M08-D18: margin indicator (K17) costs change; never throws.
 
   if (params.copyAttachments) {
     const sourceAttachments = await ExpenseAttachment.find({

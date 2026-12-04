@@ -25,6 +25,7 @@ import {
   type ProjectView,
 } from "@/db/repository/project";
 import { emitActivityChanged } from "@/lib/activity-events";
+import { invalidateConstructionDashboard } from "@/lib/construction/dashboard-cache";
 import { invalidatePlanningCache } from "@/lib/planning/cache";
 import type { CustomFieldValues } from "@/lib/custom-fields/constants";
 import { createI18nKey } from "@/lib/i18n/messages";
@@ -332,6 +333,7 @@ export async function createProjectFromQuote(params: {
     });
     emitActivityChanged({ userId: params.userId, type: "updated" });
     await invalidatePlanningCache(companyId); // M05/B1: planning shows project status, dates and progress.
+    await invalidateConstructionDashboard(companyId); // M08/B3: dashboard version bump (never throws).
   }
   if (outcome.documentCreated && outcome.documentId && tender) {
     await recordAuditLog({
@@ -412,5 +414,6 @@ export async function updateWorkItem(params: {
   });
   emitActivityChanged({ userId: params.userId, type: "updated" });
   await invalidatePlanningCache(companyId); // M05/B1: planning shows project status, dates and progress.
+  await invalidateConstructionDashboard(companyId); // M08/B3: dashboard version bump (never throws).
   return { success: true, data: updated };
 }

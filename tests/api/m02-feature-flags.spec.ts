@@ -320,6 +320,9 @@ const CONSTRUCTION_CALLS: Array<["GET" | "POST" | "PUT" | "PATCH" | "DELETE", st
   ["GET", `/api/projects/${beta.m07.multiVatProject}/completion-reports/${beta.m07.completionReport}/pdf`],
   ["PATCH", `/api/projects/${beta.m07.multiVatProject}/completion-reports/${beta.m07.completionReport}/reservations/${beta.m07.completionReservation}/resolve`],
   // end M07/B6
+  // M08/B3 (agent A): the construction dashboard answers 403 "Feature disabled" before any query parsing.
+  ["GET", "/api/construction/dashboard"],
+  // end M08/B3
 ];
 
 test.describe("construction feature off (Beta)", () => {

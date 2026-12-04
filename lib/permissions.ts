@@ -68,7 +68,9 @@ export type PermissionModuleKey =
   // M07 progress, amendments, completion (00-GROUND-RULES §4.1)
   | "progress"
   | "amendments"
-  | "completion";
+  | "completion"
+  // M08 construction dashboard (00-GROUND-RULES §4.1, M08-D1)
+  | "constructionDashboard";
 
 export type ModulePermissionSet = {
   canView: boolean;
@@ -287,6 +289,11 @@ export function getDefaultModulePermissions(
     return normalizeModulePermissionSet(m07Defaults(normalizedRole, moduleKey));
   }
 
+  // M08 construction dashboard: view only (M08-D1: the client's "operational half" for technicians / standard users).
+  if (moduleKey === "constructionDashboard") {
+    return normalizeModulePermissionSet(m08DashboardDefaults(normalizedRole));
+  }
+
   if (moduleKey === "settings" || moduleKey === "auditTrail") {
     return normalizeModulePermissionSet({
       canView: canAdministerCompany,
@@ -458,4 +465,17 @@ function m07Defaults(role: AppRole, moduleKey: keyof typeof M07_LEVELS): ModuleP
     canExport: full,
     canManage: full,
   };
+}
+
+/**
+ * M08-D1 defaults of constructionDashboard (view only, no other action exists):
+ *   administrator / manager / standard_user / technician / read_only → view; secretary / external_accountant → none.
+ * The 00-GROUND-RULES §4.1 row said "– " for standard / technician, but M08 §1 ("technicians and other users without
+ * projectFinancials see the operational half") and its tests (B3, T4–T6) need them: the money is stripped server-side
+ * and field staff only see their own projects (M06-D6). super_admin = administrator.
+ */
+const M08_DASHBOARD_VIEW: ReadonlySet<AppRole> = new Set<AppRole>(["super_admin", "administrator", "manager", "standard_user", "technician", "read_only"]);
+
+function m08DashboardDefaults(role: AppRole): ModulePermissionSet {
+  return { canView: M08_DASHBOARD_VIEW.has(role), canCreate: false, canEdit: false, canDelete: false, canExport: false, canManage: false };
 }
