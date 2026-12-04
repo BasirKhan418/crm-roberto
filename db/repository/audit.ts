@@ -41,7 +41,10 @@ export type AuditAction =
   | "module_requested"
   // M09/B6 (agent C, add only)
   | "template_applied"
-  | "template_apply_failed";
+  | "template_apply_failed"
+  // M10/B4 (agent B, add only)
+  | "company_export.requested"
+  | "company_export.downloaded";
 
 export type AuditEntity =
   | "expense"
@@ -84,7 +87,9 @@ export type AuditEntity =
   // M09/B5 (agent A): module requests (M09-D13); M09/B4 (agent B): catalogue, plans and company licences
   | "module"
   | "plan"
-  | "subscription";
+  | "subscription"
+  // M10/B4 (agent B)
+  | "companyExport";
 
 type AuditSource = "ui" | "api" | "system";
 

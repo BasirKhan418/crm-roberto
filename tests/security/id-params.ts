@@ -208,6 +208,11 @@ export const ID_PARAMS: Record<string, Record<string, Picker>> = {
   "/api/admin/templates/[key]/export": { key: () => "construction" },
   "/api/admin/companies/[id]/apply-template": { id: (c) => c.id },
   // end M09/T4
+  // M10/B4 (agent B): admin-only export routes ([id] = the company id; [exportId] = a well-formed id that matches no
+  // export, the route answers 404 for it even with an admin session).
+  "/api/admin/companies/[id]/exports": { id: (c) => c.id },
+  "/api/admin/companies/[id]/exports/[exportId]/download": { id: (c) => c.id, exportId: () => "64b0000000000000000e1001" },
+  // end M10/B4
 };
 
 /** Param names in a URL template, e.g. "/api/clients/[id]/notes" → ["id"]. */

@@ -12,6 +12,7 @@
     "worker:tenders": "tsx workers/tender-extraction-worker.ts",
     "worker:project-media": "tsx workers/project-media-worker.ts",
     "worker:document-delivery": "tsx workers/document-delivery-worker.ts",
+    "worker:company-export": "tsx workers/company-export-worker.ts",
     "export:mongodb-json": "tsx scripts/export-mongodb-json.ts",
     "migrate:company-owner-records": "tsx scripts/migrate-company-owner-records.ts",
     "test": "npm run test:unit && npm run test:int",
