@@ -326,6 +326,71 @@
       "class": "simple",
       "p95": 200,
       "p99": 400
+    },
+    {
+      "name": "M07 progress summary (60 work items, 2,400 entries)",
+      "method": "GET",
+      "path": "/api/projects/{{id:project:perf:0}}/progress/summary",
+      "class": "list",
+      "p95": 300,
+      "p99": 600
+    },
+    {
+      "name": "M07 progress history of a work item (40 entries)",
+      "method": "GET",
+      "path": "/api/projects/{{id:project:perf:0}}/work-items/{{id:work-item:perf:m07:0:1}}/progress?page=1&limit=20",
+      "class": "list",
+      "p95": 300,
+      "p99": 600
+    },
+    {
+      "name": "M07 billing summary (10 project invoices + 5 linked)",
+      "method": "GET",
+      "path": "/api/projects/{{id:project:perf:0}}/billing/summary",
+      "class": "billing",
+      "p95": 400,
+      "p99": 800
+    },
+    {
+      "name": "M07 billing preview (progress, read-only POST)",
+      "method": "POST",
+      "path": "/api/projects/{{id:project:perf:0}}/billing/preview",
+      "class": "billing",
+      "p95": 500,
+      "p99": 1000,
+      "body": {
+        "kind": "progress"
+      }
+    },
+    {
+      "name": "M07 progress batch (300 entries, 5 technicians at once)",
+      "method": "POST",
+      "path": "/api/projects/{{recordId}}/progress/batch",
+      "class": "write",
+      "p95": 800,
+      "p99": 1600,
+      "connections": 5,
+      "cycle": {
+        "records": "m07BatchProjects",
+        "bodyBuilder": "m07ProgressBatch",
+        "bodies": [
+          {
+            "percent": 40
+          },
+          {
+            "percent": 45
+          }
+        ]
+      }
+    },
+    {
+      "name": "M07 invoice PDF (200 progress lines, one document at a time)",
+      "method": "GET",
+      "path": "/api/invoices/{{id:invoice:perf:m07:pdf200}}/pdf",
+      "class": "pdf",
+      "p95": 2000,
+      "p99": 4000,
+      "connections": 1
     }
   ],
   "pages": [
