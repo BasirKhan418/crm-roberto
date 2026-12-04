@@ -7,6 +7,7 @@ import Invoice from '@/db/models/Invoice';
 import Payment from '@/db/models/Payment';
 import Quote from '@/db/models/Quote';
 import { authorizeCompanyRoute } from '@/lib/company-route-access';
+import { invalidateConstructionDashboard } from '@/lib/construction/dashboard-cache';
 import { companyScopeFilter, scopedFilter } from '@/lib/tenant';
 import { computeQuoteLine, computeQuoteTotalsFromComputedLines } from '@/lib/quote-calculations';
 import { lineStructureOf } from '@/db/repository/quote';
@@ -256,6 +257,7 @@ export async function PATCH(request: NextRequest, { params }: RouteParams) {
     if (!updated) {
       return NextResponse.json({ success: false, message: 'Invoice not found' }, { status: 404 });
     }
+    await invalidateConstructionDashboard(auth.companyId); // M08/B3: dashboard version bump (never throws).
 
     const normalized = withComputedInvoiceStatus(updated);
     const client = await Client.findOne({ _id: normalized.clientId, ...linkedEntityUserScope })
@@ -309,6 +311,7 @@ export async function DELETE(_request: NextRequest, { params }: RouteParams) {
 
     await Invoice.deleteOne({ _id: invoice._id, ...userScope });
     await Payment.deleteMany({ invoiceId: invoice._id, ...userScope });
+    await invalidateConstructionDashboard(auth.companyId); // M08/B3: dashboard version bump (never throws).
 
     await Quote.updateMany(
       scopedFilter(auth.tenant, 'user', {

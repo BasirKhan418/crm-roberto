@@ -21,6 +21,7 @@ import { getCompanySettings } from "@/db/repository/company-settings";
 import { nextSequence } from "@/db/repository/counter";
 import { applyInitialWorkflowStep } from "@/db/repository/workflow";
 import { emitActivityChanged } from "@/lib/activity-events";
+import { invalidateConstructionDashboard } from "@/lib/construction/dashboard-cache";
 import { invalidatePlanningCache } from "@/lib/planning/cache";
 import type { CustomFieldValues } from "@/lib/custom-fields/constants";
 import { escapeRegex } from "@/lib/custom-fields/values";
@@ -350,6 +351,7 @@ export async function announceCreatedProject(params: {
   await notifyAssigned({ companyId, project: project as ProjectRow, userIds: members, actorId: params.userId });
   emitActivityChanged({ userId: params.userId, type: "created" });
   await invalidatePlanningCache(companyId); // M05/B1: planning shows project status, dates and progress.
+  await invalidateConstructionDashboard(companyId); // M08/B3: dashboard version bump (never throws).
 }
 
 export async function listProjects(params: {
@@ -485,6 +487,7 @@ export async function updateProject(params: {
   await notifyAssigned({ companyId, project: updated, userIds: added, actorId: params.access.userId });
   emitActivityChanged({ userId: params.access.userId, type: "updated" });
   await invalidatePlanningCache(companyId); // M05/B1: planning shows project status, dates and progress.
+  await invalidateConstructionDashboard(companyId); // M08/B3: dashboard version bump (never throws).
 
   const [view] = await enrich(companyId, params.scope, [updated]);
   return { success: true, data: view };
@@ -549,6 +552,7 @@ export async function setProjectStatus(params: {
   });
   emitActivityChanged({ userId: params.access.userId, type: "updated" });
   await invalidatePlanningCache(companyId); // M05/B1: planning shows project status, dates and progress.
+  await invalidateConstructionDashboard(companyId); // M08/B3: dashboard version bump (never throws).
   const [view] = await enrich(companyId, params.scope, [updated]);
   return { success: true, data: view };
 }
@@ -579,6 +583,7 @@ export async function softDeleteProject(params: {
   });
   emitActivityChanged({ userId: params.access.userId, type: "deleted" });
   await invalidatePlanningCache(companyId); // M05/B1: planning shows project status, dates and progress.
+  await invalidateConstructionDashboard(companyId); // M08/B3: dashboard version bump (never throws).
   return { success: true, data: { _id: String(existing._id) } };
 }
 
@@ -719,6 +724,7 @@ export async function setProjectLink(params: {
   }
 
   await target.model.updateOne({ _id: record._id, companyId }, { $set: { projectId: params.link ? projectValue : null } });
+  await invalidateConstructionDashboard(companyId); // M08/B3: linked invoices / expenses change dashboard numbers.
   await recordAuditLog({
     entityType: "project",
     entityId: String(project._id),

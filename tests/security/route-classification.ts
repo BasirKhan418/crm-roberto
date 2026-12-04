@@ -421,6 +421,10 @@ export const ROUTE_CLASSIFICATION: Record<string, RouteClass> = {
   "/api/public/completion/[token]/sign": "public-token",
   "/api/public/completion/[token]/refuse": "public-token",
   // end M07/B6
+  // M08/B3 (agent A): global construction dashboard (feature construction, constructionDashboard:view; money only
+  // with projectFinancials:view, field staff restricted to their projects). No id params.
+  "/api/construction/dashboard": "company",
+  // end M08/B3
 };
 
 /**

@@ -24,6 +24,7 @@ import { sendAbsenceReviewEmail } from "@/lib/email";
 import { createI18nKey, translate } from "@/lib/i18n/messages";
 import { localeOf, notifyUsers, type NotifyLocale } from "@/lib/notifications/notify";
 import { managerIdsFor } from "@/lib/notifications/recipients";
+import { invalidateConstructionDashboard } from "@/lib/construction/dashboard-cache";
 import { invalidatePlanningCache } from "@/lib/planning/cache";
 import { dateToDay, dayToDate } from "@/lib/planning/constants";
 import { isCompanyStorageKey } from "@/lib/storage/keys";
@@ -152,6 +153,7 @@ function loadReminderListeners(): Promise<unknown> {
 
 async function afterChange(companyId: ObjectIdT, change: AbsenceChange): Promise<void> {
   await invalidatePlanningCache(companyId);
+  await invalidateConstructionDashboard(companyId); // M08/B3: dashboard version bump (never throws).
   await loadReminderListeners();
   for (const listener of listeners) {
     try {

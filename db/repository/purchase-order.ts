@@ -30,6 +30,7 @@ import User from "@/db/models/User";
 import { recordAuditLog } from "@/db/repository/audit";
 import { isValidId, userNames } from "@/db/repository/material";
 import { emitActivityChanged } from "@/lib/activity-events";
+import { invalidateConstructionDashboard } from "@/lib/construction/dashboard-cache";
 import { businessToday, dayDate } from "@/lib/calendar/view";
 import type { CompanyFeatureFlags } from "@/lib/company-features";
 import { sendPurchaseOrder } from "@/lib/email";
@@ -380,6 +381,8 @@ const siteAddressText = (address?: Record<string, string | null> | null) =>
   address ? [address.street, [address.postalCode, address.city].filter(Boolean).join(" "), address.country].filter((part) => part && String(part).trim()).join(", ") || null : null;
 
 async function audit(companyId: ObjectIdT, entityId: unknown, actorId: string, action: Parameters<typeof recordAuditLog>[0]["action"], values: { oldValue?: unknown; newValue?: unknown; fieldName?: string }, ipAddress?: string | null) {
+  // M08/B3: every purchase-order write (create / update / delete / transitions / send / receipts / close) audits here.
+  await invalidateConstructionDashboard(companyId);
   await recordAuditLog({ entityType: "purchaseOrder", entityId: String(entityId), companyId: String(companyId), action, performedBy: actorId, ipAddress, ...values });
 }
 

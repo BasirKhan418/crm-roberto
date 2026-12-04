@@ -26,10 +26,46 @@ const leadFr = {
 
 // ── M08 agent A (backend): errors ────────────────────────────────────────────
 const backendEn = {
-  errors: {} as Record<string, string>,
+  errors: {
+    invalidPeriod: 'Invalid period.',
+    invalidDate: 'Invalid date (expected YYYY-MM-DD).',
+    endBeforeStart: 'The end date must be on or after the start date.',
+    invalidStatus: 'Invalid project status filter.',
+    invalidId: 'Invalid identifier.',
+    invalidSearch: 'The search text is too long (100 characters max).',
+    invalidUpcomingDays: 'The upcoming horizon must be between 1 and 90 days.',
+    invalidThreshold: 'The behind-schedule threshold must be between 1 and 50 points.',
+    invalidPage: 'Invalid page number.',
+    invalidLimit: 'The page size must be between 1 and 100.',
+    invalidSort: 'Invalid sort column.',
+    invalidOrder: 'Invalid sort order.',
+    invalidSchedule: 'Invalid schedule filter.',
+    invalidAsOf: 'Invalid reference date.',
+    unknownParam: 'Unknown filter parameter.',
+    moneySortForbidden: 'You are not allowed to sort projects by amounts.',
+    tooManyProjects: 'Too many projects match these filters (more than 2,000). Narrow the filters.',
+  },
 };
 const backendFr = {
-  errors: {} as Record<string, string>,
+  errors: {
+    invalidPeriod: 'Période invalide.',
+    invalidDate: 'Date invalide (format attendu AAAA-MM-JJ).',
+    endBeforeStart: 'La date de fin doit être postérieure ou égale à la date de début.',
+    invalidStatus: 'Filtre de statut de chantier invalide.',
+    invalidId: 'Identifiant invalide.',
+    invalidSearch: 'Le texte de recherche est trop long (100 caractères maximum).',
+    invalidUpcomingDays: 'L’horizon des chantiers à venir doit être compris entre 1 et 90 jours.',
+    invalidThreshold: 'Le seuil de retard doit être compris entre 1 et 50 points.',
+    invalidPage: 'Numéro de page invalide.',
+    invalidLimit: 'La taille de page doit être comprise entre 1 et 100.',
+    invalidSort: 'Colonne de tri invalide.',
+    invalidOrder: 'Ordre de tri invalide.',
+    invalidSchedule: 'Filtre de planning invalide.',
+    invalidAsOf: 'Date de référence invalide.',
+    unknownParam: 'Paramètre de filtre inconnu.',
+    moneySortForbidden: 'Vous n’êtes pas autorisé à trier les chantiers par montants.',
+    tooManyProjects: 'Trop de chantiers correspondent à ces filtres (plus de 2 000). Affinez les filtres.',
+  },
 };
 // ── end M08 agent A ──────────────────────────────────────────────────────────
 

@@ -6,6 +6,7 @@ import Invoice from '@/db/models/Invoice';
 import Payment from '@/db/models/Payment';
 import { createActivityLog } from '@/db/repository/activity';
 import { authorizeCompanyRoute } from '@/lib/company-route-access';
+import { invalidateConstructionDashboard } from '@/lib/construction/dashboard-cache';
 import { isInvoiceDueOnOrBeforeToday } from '@/lib/invoices/overdue';
 import { sendPaymentReceiptForSucceededPayment } from '@/lib/payments/sendPaymentReceiptForSucceededPayment';
 import { resolveStoredPaymentMethod } from '@/lib/payments';
@@ -84,6 +85,8 @@ async function recomputeInvoiceState(tenant: TenantScope, invoice: {
   paymentTokenExpiry?: Date | null;
   save: () => Promise<unknown>;
 }) {
+  // M08/B3: every payment write of this route (POST / PATCH / DELETE) recomputes here → dashboard version bump.
+  await invalidateConstructionDashboard(tenant.companyId);
   const totals = await Payment.aggregate<{ _id: null; paidTotal: number }>([
     {
       $match: scopedFilter(tenant, 'userId', {

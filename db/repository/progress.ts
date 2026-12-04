@@ -30,6 +30,7 @@ import { emitActivityChanged } from "@/lib/activity-events";
 import { businessToday, dayDate, isDayString } from "@/lib/calendar/view";
 import type { CompanyFeatureFlags } from "@/lib/company-features";
 import { PROGRESS_BACKDATE_MAX_DAYS, type ProgressMode } from "@/lib/construction/constants";
+import { invalidateConstructionDashboard } from "@/lib/construction/dashboard-cache";
 import { financeErrorHttp } from "@/lib/construction/finance-http";
 import { computeProjectFinancials, isFinanceError, normaliseProgress, type FinanceWorkItem, type NormalisedProgress } from "@/lib/construction/project-finance";
 import { getBillingSettings } from "@/lib/construction/settings";
@@ -352,6 +353,7 @@ async function afterWrite(params: {
   ipAddress?: string | null;
   now: Date;
 }): Promise<void> {
+  await invalidateConstructionDashboard(params.companyId); // M08/B3: dashboard version bump (never throws).
   // One insert for the whole batch (a 300-entry "end of day" save stays fast). Never blocks the answer.
   await AuditLog.insertMany(
     params.entries.map((entry) => ({

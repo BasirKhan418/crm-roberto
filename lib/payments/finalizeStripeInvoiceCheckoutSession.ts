@@ -3,6 +3,7 @@ import type Stripe from 'stripe';
 import ConnectDb from '@/db/connectDb';
 import Payment from '@/db/models/Payment';
 import { createActivityLog } from '@/db/repository/activity';
+import { invalidateConstructionDashboard } from '@/lib/construction/dashboard-cache';
 import { resolveInvoiceTenantScope, findInvoiceForCheckoutSession } from '@/lib/payments/invoice-tenant';
 import { sendPaymentReceiptForSucceededPayment } from '@/lib/payments/sendPaymentReceiptForSucceededPayment';
 import { scopedFilter } from '@/lib/tenant';
@@ -88,6 +89,7 @@ export async function finalizeStripeInvoiceCheckoutSession(
       });
       paymentInserted = true;
       paymentId = String(created._id);
+      await invalidateConstructionDashboard(created.companyId); // M08/B3: dashboard version bump (never throws).
       paymentRecord = {
         amount: created.amount,
         type: created.type,
