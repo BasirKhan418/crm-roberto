@@ -58,6 +58,29 @@
   final failures in the bell, amendment / completion PDFs still rendered in the request, `/projects/[id]` first-load
   JS (M03–M05 tabs not lazy), the client page has no Documents section (M07-D25).
 
+### 2.3 Built in M08 that this milestone uses (verified at tag `m08-done`; see `handoffs/HANDOFF-M08.md`)
+
+- **Pages audit (B1):** `/construction` is a protected CRM page (construction feature AND constructionDashboard:view
+  in `lib/route-access.ts`); `GET /api/construction/dashboard` is class `company`.
+- **Test-only overrides:** the `asOf` query param and the `x-no-cache` header are honoured only when
+  `testOverrideEnv() === "test"` (`lib/testing/test-routes.ts`: NODE_ENV=test or `ENABLE_TEST_ROUTES=1`); in
+  production `asOf` is an unknown key → 400. Pen-test both on production (no time-travel view of
+  permission-sensitive data) and make sure `ENABLE_TEST_ROUTES` is never set there.
+- **Cache (B7 deploy):** answers are cached 60 s per company version; with several instances the cache is shared
+  only when Redis (`REDIS_HOST` / `REDIS_PASSWORD`) is configured, otherwise each instance keeps an in-process cache.
+  Every repository write path bumps the version directly; new standard invoices linked to a project and stock
+  movements rely on the in-process listener / the 60 s TTL (HANDOFF-M08 §7).
+- **Demo seed (B5):** the golden story of M08 §5 (P1 behind schedule with an absent technician, P2 with a material
+  shortage + delivery risk, P3 completed) is a ready-made dashboard demo; `scripts/seed-m08-golden.ts` shows the
+  records it needs (it uses test factories: write the demo seed from it, do not run it on production).
+- **Perf:** the M08 budgets in `tests/perf/budgets.json` (dashboard cold p95 ≤ 800 ms with `x-no-cache` on 2
+  connections, cached p95 ≤ 150 ms, `/construction` LCP < 2.5 s on Pixel 7 4× CPU) and `tests/perf/route-js.ts`
+  (route JS < 250 kB gz beyond the CRM shell); baseline `tests/perf/baseline-m08.json`.
+- **CI:** visual baselines of `tests/e2e/m08/visual.spec.ts` exist for macOS only (M08-D14): generate the Linux ones
+  on the CI image.
+- **Open items to consider for polish (F2):** no dark-mode switch (M08-D15); stock movements do not bump the
+  dashboard version; the stale M07 perf budget name ("60 work items" while `project:perf:0` has 67 since M08).
+
 ## 3. Read before coding
 
 `README.md` §4–§6; `00-GROUND-RULES.md` (all, especially §3, §9, §12); `01-TESTING-STRATEGY.md` §4, §7, §8; every `MXX` file's "Manual QA" and "Pitfalls"; `docs/milestones/known-issues.md`; `scripts/export-mongodb-json.ts`; `scripts/migrations/20261130-backfill-company-id.ts` and its latest staging report in `exports/migrations/`; `lib/tenant.ts`; `lib/company-route-access.ts`; `proxy.ts`; `lib/route-access.ts`; `vercel.json`; `.env.example`; `docs/deployment-guide.md`; `docs/technical-handover.md`; `docs/api-reference.md`; `docs/database-schema.md`; `db/repository/super-admin.ts`; `app/admin/companies/[id]/page.tsx`; `scripts/seed-test.ts`; `lib/storage/driver.ts`; `db/models/IndustryTemplate.ts`, `db/models/Plan.ts`, `db/models/CompanySubscription.ts` (M09).

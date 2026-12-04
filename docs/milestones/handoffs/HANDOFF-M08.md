@@ -292,7 +292,8 @@ GitHub CI: not waited on (user decision until M09).
 
 ## 6. Plan files updated
 - `docs/milestones/README.md` §5: M08 ✅ `m08-done`.
-- `docs/milestones/00-GROUND-RULES.md` §5: "Built in M08", reusable M08 building blocks, traps learned in M08.
+- `docs/milestones/00-GROUND-RULES.md` §5: "Built in M08", reusable M08 building blocks, traps learned in M08; §4.1
+  `constructionDashboard` defaults row corrected to D1 (standard_user and technician view).
 - `M09-modules-plans-industry-templates.md` §2.4, `M10-release-hardening-and-demo.md` §2.3: "Built in M08".
 - PROGRESS.md rows: the lead.
 
