@@ -114,12 +114,14 @@ async function normalizeExistingInvoiceNumbers(): Promise<void> {
   }
 }
 
-// Ensures stale indexes (like legacy global unique invoiceNumber) are replaced once per process.
+// Ensures the declared invoice indexes exist once per process. M10/B2: createIndexes() (never syncIndexes()) so a
+// request never DROPS an index: dropping the per-user / partial numbering indexes is the job of
+// scripts/migrations/20261206-finalize-company-scope.ts, which records them in its report for --rollback.
 export async function ensureInvoiceIndexes(): Promise<void> {
   if (!ensurePromise) {
     ensurePromise = (async () => {
       await normalizeExistingInvoiceNumbers();
-      await Invoice.syncIndexes();
+      await Invoice.createIndexes();
     })().catch((error) => {
       ensurePromise = null;
       throw error;

@@ -48,6 +48,14 @@ module.exports = {
       max_memory_restart: "1000M",
     },
     {
+      // M10/B4: Super Admin per-company data export (queue "company-export"; ZIP built in memory).
+      name: "roby-worker-company-export",
+      script: "npm",
+      args: "run worker:company-export",
+      env,
+      max_memory_restart: "1500M",
+    },
+    {
       name: "roby-scheduler",
       script: "cron/reminders-scheduler.js",
       interpreter: "node",

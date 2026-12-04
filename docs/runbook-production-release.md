@@ -276,9 +276,9 @@ npm run migrate:finalize-company-scope -- [--i-know-this-is-production]
   `unique_company_*_v2` when the model loads.
 - If duplicates exist, that build fails. It fails silently: Mongoose only emits an error, the app keeps running and
   numbers are no longer protected.
-- v1.0.0 also calls `Invoice.syncIndexes()` on the invoice routes (`db/repository/ensureInvoiceIndexes.ts`).
-  `syncIndexes()` **drops** every invoice index the schema no longer declares, and writes no report. So if the
-  v1.0.0 code runs before the migration, the invoice indexes are dropped **without** a rollback record.
+- v1.0.0 no longer drops indexes at runtime: `db/repository/ensureInvoiceIndexes.ts` now calls
+  `Invoice.createIndexes()` (it used `syncIndexes()` before M10). Only `migrate:finalize-company-scope` drops the old
+  indexes, and it records them in its report for `--rollback`.
 - The other way round: the old (M09) code declares the old indexes. Any M09 process that starts after the apply
   re-creates `unique_user_*` (autoIndex). On its first invoice request it drops `unique_company_invoice_number_v2`
   again (its own `syncIndexes()`).
@@ -348,9 +348,7 @@ Vercel runs no long-lived processes. The workers run on the worker host (EC2), o
 cd <app folder on the worker host>
 git fetch --tags && git checkout v1.0.0
 npm ci && npm run build
-pm2 reload ecosystem.config.cjs
-# NEW in M10: the company-export worker is not in ecosystem.config.cjs yet; start it once:
-pm2 start npm --name roby-worker-company-export -- run worker:company-export
+pm2 reload ecosystem.config.cjs   # M10: includes the new roby-worker-company-export process
 pm2 save
 pm2 ls
 ```
