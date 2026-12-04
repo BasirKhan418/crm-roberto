@@ -1,4 +1,5 @@
-import { Document, Page, StyleSheet, Text, View, renderToBuffer } from '@react-pdf/renderer';
+import { Document, Page, StyleSheet, Text, View } from '@react-pdf/renderer';
+import { renderPdfToBuffer } from '@/lib/pdf/pdfkit-sync-deflate';
 import type { DocumentProps } from '@react-pdf/renderer';
 import React from 'react';
 
@@ -929,10 +930,10 @@ export async function renderPaymentOrderPdf(props: PaymentOrderPdfProps): Promis
     React.createElement(PaymentOrderPdfTemplate, nextProps) as unknown as React.ReactElement<DocumentProps>;
 
   try {
-    return await renderToBuffer(buildDocument(props));
+    return await renderPdfToBuffer(buildDocument(props));
   } catch (error) {
     if (props.creditor.logo) {
-      return renderToBuffer(buildDocument({
+      return renderPdfToBuffer(buildDocument({
         ...props,
         creditor: {
           ...props.creditor,

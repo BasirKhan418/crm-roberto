@@ -6,7 +6,7 @@
  * The company always comes from the amendment record (public flows: never from the request).
  */
 import type { DocumentProps } from "@react-pdf/renderer";
-import { renderToBuffer } from "@react-pdf/renderer";
+import { renderPdfToBuffer } from "@/lib/pdf/pdfkit-sync-deflate";
 import mongoose from "mongoose";
 import React from "react";
 
@@ -166,10 +166,10 @@ export async function renderAmendmentPdf(input: AmendmentPdfInput): Promise<Buff
     React.createElement(AmendmentPdfTemplate, { data: data(logoUrl, withPhotos) }) as unknown as React.ReactElement<DocumentProps>;
   const logoUrl = profile?.logoUrl || null;
   try {
-    return await renderToBuffer(element(logoUrl, true));
+    return await renderPdfToBuffer(element(logoUrl, true));
   } catch (error) {
     // A remote logo or an undecodable thumbnail: retry once without them (quote PDF pattern).
     if (!logoUrl && photos.length === 0) throw error;
-    return renderToBuffer(element(null, false));
+    return renderPdfToBuffer(element(null, false));
   }
 }

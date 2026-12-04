@@ -1,4 +1,5 @@
-import { Document, Image, Page, StyleSheet, Text, View, renderToBuffer } from '@react-pdf/renderer';
+import { Document, Image, Page, StyleSheet, Text, View } from '@react-pdf/renderer';
+import { renderPdfToBuffer } from '@/lib/pdf/pdfkit-sync-deflate';
 import type { DocumentProps } from '@react-pdf/renderer';
 import React from 'react';
 
@@ -338,5 +339,5 @@ export function LegalNoticePdfTemplate(props: LegalNoticePdfProps) {
 
 export async function renderLegalNoticePdf(props: LegalNoticePdfProps): Promise<Buffer> {
   const document = React.createElement(LegalNoticePdfTemplate, props) as unknown as React.ReactElement<DocumentProps>;
-  return renderToBuffer(document);
+  return renderPdfToBuffer(document);
 }

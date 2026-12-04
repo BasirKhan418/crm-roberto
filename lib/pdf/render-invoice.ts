@@ -3,7 +3,7 @@
  * (moved unchanged from the route). Returns null when the invoice is not in the tenant scope.
  */
 import type { DocumentProps } from '@react-pdf/renderer';
-import { renderToBuffer } from '@react-pdf/renderer';
+import { renderPdfToBuffer } from '@/lib/pdf/pdfkit-sync-deflate';
 import React from 'react';
 
 import ConnectDb from '@/db/connectDb';
@@ -176,7 +176,7 @@ export async function renderInvoicePdf(params: {
       locale,
     }) as unknown as React.ReactElement<DocumentProps>;
 
-    const pdfBuffer = await renderToBuffer(invoicePdf);
+    const pdfBuffer = await renderPdfToBuffer(invoicePdf);
     const attachmentFilename = `${formatInvoiceDisplayNumber(locale, invoice.invoiceNumber)}.pdf`;
 
     return { buffer: pdfBuffer, fileName: attachmentFilename };

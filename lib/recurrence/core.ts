@@ -1,5 +1,5 @@
 import type { DocumentProps } from '@react-pdf/renderer';
-import { renderToBuffer } from '@react-pdf/renderer';
+import { renderPdfToBuffer } from '@/lib/pdf/pdfkit-sync-deflate';
 import dayjs from 'dayjs';
 import mongoose from 'mongoose';
 import React from 'react';
@@ -514,13 +514,13 @@ async function renderInvoicePdfForAutoSend({
     }) as unknown as React.ReactElement<DocumentProps>;
 
   try {
-    return await renderToBuffer(createPdfDocument());
+    return await renderPdfToBuffer(createPdfDocument());
   } catch {
     if (!companyProfile?.logoUrl) {
       throw new Error('Failed to generate recurring invoice PDF');
     }
 
-    return renderToBuffer(createPdfDocument(''));
+    return renderPdfToBuffer(createPdfDocument(''));
   }
 }
 

@@ -6,7 +6,7 @@
  * A remote logo that fails to load is dropped and the render retried once (quote PDF pattern).
  */
 import type { DocumentProps } from "@react-pdf/renderer";
-import { renderToBuffer } from "@react-pdf/renderer";
+import { renderPdfToBuffer } from "@/lib/pdf/pdfkit-sync-deflate";
 import type mongoose from "mongoose";
 import React from "react";
 
@@ -192,9 +192,9 @@ export async function renderCompletionReportPdf(params: {
   const element = (logoUrl: string | null) => React.createElement(CompletionReportPdfTemplate, { data: data(logoUrl) }) as unknown as React.ReactElement<DocumentProps>;
   const logoUrl = profile?.logoUrl || null;
   try {
-    return await renderToBuffer(element(logoUrl));
+    return await renderPdfToBuffer(element(logoUrl));
   } catch (error) {
     if (!logoUrl) throw error;
-    return renderToBuffer(element(null));
+    return renderPdfToBuffer(element(null));
   }
 }
