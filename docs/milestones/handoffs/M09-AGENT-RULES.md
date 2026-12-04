@@ -472,7 +472,7 @@ test:api + test:security on your port (agents A and B; C runs them only after it
 ## 17. Lead decisions added at the Wave 1 merge (bind every agent)
 - Wave 1 merged (A → B → C) on milestone/m09-modules-plans-industry-templates; Wave 2 agents start from that tip.
 - M09-D14 CI tsc step runs with a 4 GB heap (OOM on the runner).
-- Accepted agent decisions (now binding):
+- Accepted agent decisions (now binding): M09-D15 = agent A's (entitlement cache / configured flags / seats / materialise on hide / module requests), M09-D16 = agent B's (suspension 401 + suspendedUserIds, priceHistory, zero-companyId audit rows), M09-D17 = agent C's (template field mapping, version bumps, reserved `import`, audits, B7 replacement rule):
   - Entitlements cache keeps only the M09 inputs; the Company row is always read fresh. Admin GETs (company list /
     detail, usage paid options, platform stats) return "configured" flags (resolved with status forced active, a
     dependency-blocked module still shows its configured value) — D1 refined. checkMe/getCompanyFeatureFlags report
@@ -490,6 +490,8 @@ test:api + test:security on your port (agents A and B; C runs them only after it
     change or a publish while companies use the current version; Super Admin may apply unpublished templates; key
     `import` reserved; template CRUD keeps createdBy / updatedBy (no AuditLog: platform-level); company applies and
     failures are audited. B7 replaces a label only when the company / an applied template defines the term.
+- M09-D18 KI-004 closed: every server PDF renders through lib/pdf/pdfkit-sync-deflate.ts renderPdfToBuffer (one
+  deflateSync per PDF stream). New server PDF code MUST use renderPdfToBuffer, never renderToBuffer directly.
 - APIs available to the UI (read their route files + validators before using them):
   company: GET/PATCH /api/settings/modules, GET /api/settings/modules/catalogue, POST /api/settings/modules/request,
   GET /api/settings/templates, POST /api/settings/templates/preview {key}, POST /api/settings/templates/apply
