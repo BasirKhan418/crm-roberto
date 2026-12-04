@@ -651,6 +651,7 @@ export async function getConstructionDashboard(params: {
       limit: query.limit,
       sort: query.sort,
       order: query.order,
+      schedule: query.schedule ?? null,
     },
     kpis: { projects: totals.projects, team, ...(money ? { money } : {}) },
     projects: { items, pagination: { page: query.page, limit: query.limit, total, totalPages } },

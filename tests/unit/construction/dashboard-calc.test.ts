@@ -567,3 +567,65 @@ describe("small helpers", () => {
     expect(addDayString("2026-03-28", 2)).toBe("2026-03-30");
   });
 });
+
+describe("K20 fast path equals the M07 engine snapshots (perf rewrite)", () => {
+  function rng(seed: number) {
+    let state = seed >>> 0;
+    return () => {
+      state = (state * 1664525 + 1013904223) >>> 0;
+      return state / 2 ** 32;
+    };
+  }
+  const months = buildRollingMonthRanges(new Date("2027-01-01T00:00:00.000Z"), 12);
+  const reference = (projects: DashboardProjectInputs[]) =>
+    months.map((month) => {
+      const end = new Date(Math.min(month.endDateExclusive.getTime(), ASOF.getTime() + 1));
+      let completedHT = 0;
+      let invoicedHT = 0;
+      let paymentsTTC = 0;
+      for (const project of projects) {
+        if (end.getTime() <= month.startDate.getTime()) continue;
+        const before = projectSnapshotAt(project, new Date(month.startDate.getTime() - 1));
+        const after = projectSnapshotAt(project, new Date(end.getTime() - 1));
+        completedHT += after.W - before.W;
+        invoicedHT += after.I - before.I;
+        paymentsTTC += after.PAID - before.PAID;
+      }
+      return { key: month.key, label: month.label, completedHT, invoicedHT, paymentsTTC };
+    });
+
+  it("golden P1–P3", () => {
+    expect(monthlySeries([P1, P2, P3], months, ASOF)).toEqual(reference([P1, P2, P3]));
+  });
+
+  it.each([1, 2, 3, 4, 5, 6, 7, 8])("random projects, seed %i", (seed) => {
+    const random = rng(seed);
+    const pick = (min: number, max: number) => Math.floor(min + random() * (max - min + 1));
+    const day = () => new Date(Date.UTC(2026, pick(0, 11), pick(1, 28), pick(0, 23)));
+    const projects: DashboardProjectInputs[] = Array.from({ length: 4 }, (_, p) => {
+      const workItems = Array.from({ length: pick(1, 6) }, (_, i) =>
+        item(`p${p}w${i}`, pick(1, 50) + (random() < 0.3 ? 0.125 : 0), pick(1, 999) + 0.37, {
+          completedQuantity: pick(0, 60),
+          kind: random() < 0.15 ? "section" : "item",
+          status: random() < 0.1 ? "removed" : "in_progress",
+        })
+      );
+      const progress = new Map(
+        workItems
+          .filter(() => random() < 0.8)
+          .map((wi) => [wi.id, Array.from({ length: pick(1, 5) }, () => ({ at: day(), cumulativeQuantity: pick(0, 70) + random() }))] as const)
+      );
+      const invoices = Array.from({ length: pick(0, 4) }, (_, i) => {
+        const ht = pick(100, 100000);
+        const kind = (["advance", "progress", "standard", "final"] as const)[pick(0, 3)];
+        return { id: `p${p}i${i}`, invoiceKind: kind, totalExcludingTax: ht, totalIncludingTax: Math.round(ht * 1.17), progressLines: [{ thisAmountExclTax: ht }], date: day() };
+      });
+      const creditNotes = invoices
+        .filter(() => random() < 0.3)
+        .map((invoice, i) => ({ id: `p${p}c${i}`, invoiceKind: "credit_note", totalExcludingTax: 50, totalIncludingTax: 59, creditNoteOfInvoiceId: invoice.id, date: day() }));
+      const payments = invoices.map((invoice) => ({ invoiceId: invoice.id, amount: pick(0, invoice.totalIncludingTax), status: random() < 0.9 ? "succeeded" : "pending", paidAt: day() }));
+      return { workItems, progress, amendments: [], invoices, creditNotes, payments };
+    });
+    expect(monthlySeries(projects, months, ASOF)).toEqual(reference(projects));
+  });
+});

@@ -161,6 +161,8 @@ export type DashboardFiltersEcho = {
   limit: number;
   sort: DashboardSort;
   order: "asc" | "desc";
+  /** M08-D13: `delayed` = the project table keeps behind / overdue rows only (KPIs, alerts, charts unchanged). */
+  schedule: "delayed" | null;
 };
 
 export type ConstructionDashboardResponse = {

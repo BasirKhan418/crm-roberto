@@ -15,7 +15,9 @@
  * remainingToInvoiceOnContractHT = max(0, CT − invoicedHT) (R floored, M07-D23).
  */
 import {
+  billableQuantityOf,
   computeProjectFinancials,
+  isBillableItem,
   lineValue,
   type FinanceAmendment,
   type FinanceInvoice,
@@ -492,25 +494,57 @@ export function monthlySeries(inputs: readonly DashboardProjectInputs[], months:
   const starts = months.map((month) => Math.min(month.startDate.getTime() - 1, cap));
   const ends = months.map((month) => Math.min(month.endDateExclusive.getTime() - 1, cap));
   for (const project of inputs) {
-    const cache = new Map<number, ProjectSnapshot>();
-    const at = (t: number) => {
-      let snapshot = cache.get(t);
-      if (!snapshot) {
-        snapshot = projectSnapshotAt(project, new Date(t));
-        cache.set(t, snapshot);
-      }
-      return snapshot;
-    };
+    const series = boundarySeries(project);
     months.forEach((_, index) => {
       if (ends[index] <= starts[index]) return;
-      const before = at(starts[index]);
-      const after = at(ends[index]);
+      const before = series(starts[index]);
+      const after = series(ends[index]);
       points[index].completedHT += after.W - before.W;
       points[index].invoicedHT += after.I - before.I;
       points[index].paymentsTTC += after.PAID - before.PAID;
     });
   }
   return points;
+}
+
+/**
+ * W, I and PAID of one project at many instants, cheaply (perf, M08/T7): the money documents go through the M07
+ * engine with no work item (I, PAID), and W is the engine's own W loop (isBillableItem → lineValue(price,
+ * billableQuantityOf(item))) memoised per item and quantity, since a work item's quantity rarely changes between two
+ * boundaries. Equal to projectSnapshotAt() at every instant (unit-tested on the golden data and random projects).
+ */
+function boundarySeries(project: DashboardProjectInputs): (t: number) => Pick<ProjectSnapshot, "W" | "I" | "PAID"> {
+  const items = project.workItems.filter(isBillableItem);
+  const lastValue = new Map<string, { quantity: number; value: number }>();
+  const cache = new Map<number, Pick<ProjectSnapshot, "W" | "I" | "PAID">>();
+  return (t: number) => {
+    const hit = cache.get(t);
+    if (hit) return hit;
+    const at = new Date(t);
+    let W = 0;
+    for (const wi of items) {
+      const asOfQuantity = completedQuantityAt(project.progress.get(wi.id), at);
+      const quantity = billableQuantityOf(asOfQuantity === null ? wi : { ...wi, completedQuantity: asOfQuantity });
+      const memo = lastValue.get(wi.id);
+      if (memo && memo.quantity === quantity) {
+        W += memo.value;
+        continue;
+      }
+      const value = lineValue(wi.unitPriceExclTax, quantity);
+      lastValue.set(wi.id, { quantity, value });
+      W += value;
+    }
+    const money = computeProjectFinancials({
+      workItems: [],
+      amendments: [],
+      invoices: project.invoices.filter((invoice) => invoice.date.getTime() <= t),
+      creditNotes: project.creditNotes.filter((creditNote) => creditNote.date.getTime() <= t),
+      payments: project.payments.filter((payment) => payment.paidAt.getTime() <= t),
+    });
+    const snapshot = { W, I: money.I, PAID: money.PAID };
+    cache.set(t, snapshot);
+    return snapshot;
+  };
 }
 
 /** Re-export for callers that format percentages (1 decimal for display, M08 §4). */
