@@ -14,7 +14,8 @@ export const createCompanyProfile = async (data: CreateCompanyProfileDTO) => {
         const address = formatStructuredAddress(data) ?? undefined;
         const newProfile = new CompanyProfile({ ...data, ...(address ? { address } : {}) });
         await newProfile.save();
-        await User.findByIdAndUpdate(data.user, { isOnboardingComplete: true });
+        // M10/B1: scoped to the profile's company (stamped from the same owner), no findByIdAndUpdate.
+        await User.updateOne({ _id: data.user, companyId: newProfile.companyId }, { $set: { isOnboardingComplete: true } });
         return { message: "Company profile created successfully", success: true, profile: newProfile };
     }
     catch(error){
