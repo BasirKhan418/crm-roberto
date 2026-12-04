@@ -8,25 +8,21 @@ import type { ReactNode } from 'react';
 
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { TONE_CLASSES } from '@/components/settings/modules/ModulesPlanCard';
 import { cn } from '@/lib/utils';
 import type { FieldError as FieldErrorCode } from '@/lib/modules/admin-commercial-ui';
+import { licenceStatusTone } from '@/lib/modules/modules-page';
 import { usageRatio } from '@/lib/modules/admin-commercial-ui';
 import type { CommercialMessages } from '@/components/admin/commercial/messages';
 
-const STATUS_TONES: Record<string, string> = {
-  trialing: 'border-blue-200 bg-blue-50 text-blue-800 dark:border-blue-900/60 dark:bg-blue-950/40 dark:text-blue-200',
-  active: 'border-emerald-200 bg-emerald-50 text-emerald-800 dark:border-emerald-900/60 dark:bg-emerald-950/40 dark:text-emerald-200',
-  past_due: 'border-amber-200 bg-amber-50 text-amber-900 dark:border-amber-900/60 dark:bg-amber-950/40 dark:text-amber-200',
-  grace: 'border-amber-200 bg-amber-50 text-amber-900 dark:border-amber-900/60 dark:bg-amber-950/40 dark:text-amber-200',
-  cancelled: 'border-slate-300 bg-slate-100 text-slate-800 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200',
-  suspended: 'border-red-200 bg-red-50 text-red-800 dark:border-red-900/60 dark:bg-red-950/40 dark:text-red-200',
-  legacy: 'border-slate-200 bg-white text-slate-700 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-300',
-};
-
+/**
+ * M10/F2: one colour per licence status across the product: the Super Admin badge uses the same tone helper and
+ * classes as the company's Settings → Modules plan card (cancelled was slate here and red there).
+ */
 export function LicenceStatusBadge({ status, t }: { status: string | null; t: CommercialMessages }) {
   const key = (status ?? 'legacy') as keyof CommercialMessages['statuses'];
   return (
-    <span className={cn('inline-flex shrink-0 items-center rounded-full border px-2.5 py-0.5 text-xs font-medium', STATUS_TONES[key] ?? STATUS_TONES.legacy)}>
+    <span className={cn('inline-flex shrink-0 items-center rounded-full border px-2.5 py-0.5 text-xs font-medium', TONE_CLASSES[licenceStatusTone(status)])}>
       {t.statuses[key] ?? key}
     </span>
   );

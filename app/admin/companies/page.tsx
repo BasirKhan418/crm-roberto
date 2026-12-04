@@ -253,11 +253,11 @@ export default function AdminCompaniesPage() {
           <div className="grid w-full min-w-0 gap-2 sm:grid-cols-[minmax(0,1fr)_16rem_auto] lg:max-w-4xl lg:flex-1">
             <div className="relative min-w-0">
               <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
-              <Input className="h-11 w-full rounded-xl pl-9" value={search} onChange={(event) => setSearch(event.target.value)} placeholder={t.search} />
+              <Input className="h-11 w-full rounded-xl pl-9" value={search} onChange={(event) => setSearch(event.target.value)} placeholder={t.search} aria-label={t.search} />
             </div>
             <div className="min-w-0">
               <Select value={statusFilter} onValueChange={(value) => setStatusFilter(value as 'all' | 'active' | 'suspended')}>
-                <SelectTrigger className="h-11 w-full rounded-xl">
+                <SelectTrigger className="h-11 w-full rounded-xl" aria-label={t.status}>
                   <SelectValue placeholder={t.status} />
                 </SelectTrigger>
                 <SelectContent>
