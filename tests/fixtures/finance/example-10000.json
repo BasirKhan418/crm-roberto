@@ -1,0 +1,19 @@
+{
+  "description": "M07 §5.1 worked example. Money in integer cents (M07-D1): 10,000.00 € = 1000000. One work item WI-1 waterproofing 100 m² × 100.00 € HT, VAT 17 %, recovery mode prorata.",
+  "workItem": { "id": "wi1", "number": "1.1", "description": "Waterproofing", "unit": "m²", "contractQuantity": 100, "unitPriceExclTax": 10000, "vatRate": 17 },
+  "steps": {
+    "advance": { "mode": "percent", "value": 30, "ht": 300000, "vat": 51000, "ttc": 351000 },
+    "progress1": { "wi1Completed": 40, "workBilled": 400000, "recovery": 120000, "ht": 280000, "vat": 47600, "ttc": 327600 },
+    "amendment": { "add": { "description": "Extra drainage", "unit": "u", "quantity": 12, "unitPriceExclTax": 10000, "vatRate": 17 }, "A": 120000, "CT": 1120000 },
+    "progress2": { "wi1Completed": 75, "wi2Completed": 9, "workBilled": 440000, "recovery": 117857, "ht": 322143, "vat": 54764, "ttc": 376907 },
+    "final": { "workBilled": 280000, "recovery": 62143, "ht": 217857, "vat": 37036, "ttc": 254893 }
+  },
+  "totals": { "ht": 1120000, "vat": 190400, "ttc": 1310400 },
+  "payments": { "advance": 351000, "progress1": 327600, "progress2": 200000 },
+  "afterStep4": {
+    "CT": 1120000, "A": 120000, "W": 840000, "I": 902143, "WB": 840000, "REC": 237857, "ADV": 300000,
+    "INV_TTC": 1055507, "PAID": 878600, "OUT": 176907, "R": 217857, "WNI": 0, "WNI_at_85": 100000
+  },
+  "fixtureB_creditNote": { "on": "progress1", "quantity": 2, "ht": 20000, "I": 882143, "R": 237857, "WB": 820000, "WNI": 20000, "wi1InvoicedQuantity": 73 },
+  "fixtureC_removal": { "removeQuantity": -10, "A": -100000, "CT": 900000, "CTWithAdd": 1020000 }
+}

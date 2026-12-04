@@ -205,10 +205,16 @@ export async function PATCH(request: NextRequest, { params }: RouteParams) {
     if ('legalRecoveryCourtLocation' in parsed.data) {
       payload.legalRecoveryCourtLocation = parsed.data.legalRecoveryCourtLocation ?? null;
     }
-    const existing = await Invoice.findOne({ _id: id, ...userScope }).select('status quoteId sentAt').lean();
+    const existing = await Invoice.findOne({ _id: id, ...userScope }).select('status quoteId sentAt invoiceKind').lean();
 
     if (!existing) {
       return NextResponse.json({ success: false, message: 'Invoice not found' }, { status: 404 });
+    }
+
+    // M07/B5 (§4.1): advance / progress / final invoices and credit notes are immutable once issued (a credit note
+    // corrects them). Standard invoices keep their pre-M07 editing rules.
+    if ((existing as { invoiceKind?: string | null }).invoiceKind && (existing as { invoiceKind?: string | null }).invoiceKind !== 'standard') {
+      return NextResponse.json({ success: false, message: createI18nKey('billing.immutable') }, { status: 409 });
     }
 
     const updatesEditableFields = 'subject' in parsed.data || 'notes' in parsed.data || 'dueDate' in parsed.data || 'lineItems' in parsed.data;
@@ -289,9 +295,16 @@ export async function DELETE(_request: NextRequest, { params }: RouteParams) {
     await ConnectDb();
     const userScope = companyScopeFilter({ ...auth.tenant, ownerField: 'userId' });
 
-    const invoice = await Invoice.findOne({ _id: id, ...userScope }).select('_id quoteId invoiceNumber').lean();
+    const invoice = await Invoice.findOne({ _id: id, ...userScope }).select('_id quoteId invoiceNumber invoiceKind creditedAmountExclTax').lean();
     if (!invoice) {
       return NextResponse.json({ success: false, message: 'Invoice not found' }, { status: 404 });
+    }
+
+    // M07/B5: project-billing invoices, credit notes and credited invoices are legal records tied to work-item
+    // quantities and credit notes: never deleted (409). Other standard invoices keep their pre-M07 rule.
+    const kind = (invoice as { invoiceKind?: string | null }).invoiceKind;
+    if ((kind && kind !== 'standard') || Number((invoice as { creditedAmountExclTax?: number | null }).creditedAmountExclTax ?? 0) > 0) {
+      return NextResponse.json({ success: false, message: createI18nKey('billing.immutable') }, { status: 409 });
     }
 
     await Invoice.deleteOne({ _id: invoice._id, ...userScope });

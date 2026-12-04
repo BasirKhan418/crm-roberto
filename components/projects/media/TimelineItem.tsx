@@ -1,25 +1,30 @@
 'use client';
 
 import Link from 'next/link';
+import { useParams } from 'next/navigation';
 import type { ReactNode } from 'react';
 
 import {
   AlertTriangleIcon,
   ChevronRightIcon,
   FileIcon,
+  FilePenLineIcon,
   HistoryIcon,
   ImageIcon,
   MessageSquareIcon,
   MessageSquareTextIcon,
   PackageCheckIcon,
   PackageMinusIcon,
+  ReceiptTextIcon,
+  TrendingUpIcon,
   VideoIcon,
 } from 'lucide-react';
 
 import { useLocale } from '@/components/providers/locale-provider';
 import { apiMessageText } from '@/hooks/business-query';
 import { zonedTime } from '@/lib/calendar/view';
-import { translate } from '@/lib/i18n/messages';
+import { translate, type TranslationLocale } from '@/lib/i18n/messages';
+import { formatQuantity, formatQuantityWithUnit } from '@/lib/materials/ui-format';
 import { auditChangeLine, stockQuantityLine, timelineIcon, type TimelineEntry, type TimelineIcon, type TimelineTarget } from '@/lib/media/ui-timeline';
 import { cn } from '@/lib/utils';
 
@@ -34,6 +39,52 @@ const ICONS: Record<TimelineIcon, typeof ImageIcon> = {
   consumption: PackageMinusIcon,
   audit: HistoryIcon,
 };
+
+// M07/F1–F2 (agent A): rows of the M07 sources (lib/projects/timeline.ts): progress entries, amendment events and
+// project invoices / credit notes. Money (amendment netExclTax, invoice totalExcludingTax, cents) is only in `refs` for
+// viewers with projectFinancials (the API strips it otherwise; invoices are not sent at all): shown only when present.
+const M07_ICONS = { progress: TrendingUpIcon, amendment: FilePenLineIcon, invoice: ReceiptTextIcon } as const;
+type M07Type = keyof typeof M07_ICONS;
+const isM07Type = (type: string): type is M07Type => type === 'progress' || type === 'amendment' || type === 'invoice';
+const refText = (value: unknown): string | null => (typeof value === 'string' && value.trim() !== '' ? value : null);
+const refNumber = (value: unknown): number | null => (typeof value === 'number' && Number.isFinite(value) ? value : null);
+const isRefId = (value: unknown): value is string => typeof value === 'string' && /^[a-f0-9]{24}$/i.test(value);
+
+function centsText(locale: TranslationLocale, cents: number): string {
+  return new Intl.NumberFormat(locale === 'fr' ? 'fr-FR' : 'en-GB', { style: 'currency', currency: 'EUR' }).format(cents / 100);
+}
+
+function m07TypeLabel(locale: TranslationLocale, item: TimelineEntry): string {
+  if (item.type === 'progress') return translate(locale, 'progress.timeline.typeLabel');
+  if (item.type === 'amendment') return translate(locale, 'amendments.timeline.typeLabel');
+  return translate(locale, `billing.kind.${refText(item.refs.kind) ?? 'standard'}`);
+}
+
+function m07Detail(locale: TranslationLocale, item: TimelineEntry): string | null {
+  if (item.type === 'progress') {
+    const line = translate(locale, 'progress.timeline.detail', {
+      number: refText(item.refs.number) ?? '',
+      description: refText(item.refs.description) ?? '',
+      percent: formatQuantity(locale, refNumber(item.refs.cumulativePercent)),
+      quantity: formatQuantityWithUnit(locale, refNumber(item.refs.cumulativeQuantity), refText(item.refs.unit)),
+    }).trim();
+    return item.refs.isCorrection === true ? `${line} · ${translate(locale, 'progress.timeline.correction')}` : line;
+  }
+  if (item.type === 'amendment') {
+    const net = refNumber(item.refs.netExclTax);
+    return [refText(item.refs.number), refText(item.refs.title), net === null ? null : centsText(locale, net)].filter(Boolean).join(' · ') || null;
+  }
+  const total = refNumber(item.refs.totalExcludingTax);
+  return [refText(item.refs.number), total === null ? null : centsText(locale, total)].filter(Boolean).join(' · ') || null;
+}
+
+/** Where an M07 row leads: the amendment page, the Progress tab, the invoice. */
+function m07Target(item: TimelineEntry, projectId: string | null): TimelineTarget {
+  if (item.type === 'amendment' && projectId && isRefId(item.refs.amendmentId)) return { kind: 'href', href: `/projects/${projectId}/amendments/${item.refs.amendmentId}` };
+  if (item.type === 'progress' && projectId) return { kind: 'href', href: `/projects/${projectId}?tab=progress` };
+  if (item.type === 'invoice' && isRefId(item.refs.invoiceId)) return { kind: 'href', href: `/invoices/${item.refs.invoiceId}` };
+  return null;
+}
 
 /** Text of the item: the user's text for media / messages, a translated i18n key for stock / audit items. */
 function summaryText(locale: 'en' | 'fr', item: TimelineEntry): string {
@@ -51,18 +102,22 @@ function summaryText(locale: 'en' | 'fr', item: TimelineEntry): string {
  * audit change, media category), "name · HH:mm" (Luxembourg time) and, for media, the thumbnail. The row is a
  * button (another project tab) or a link (purchase order) when the item has a target.
  */
-export function TimelineItem({ item, target, onOpenTab }: { item: TimelineEntry; target: TimelineTarget; onOpenTab: (tab: 'photos' | 'messages', params: Record<string, string>) => void }) {
+export function TimelineItem({ item, target: givenTarget, onOpenTab }: { item: TimelineEntry; target: TimelineTarget; onOpenTab: (tab: 'photos' | 'messages', params: Record<string, string>) => void }) {
   const { locale } = useLocale();
   const t = (key: string, vars?: Record<string, string | number>) => translate(locale, `projectMedia.ui.history.${key}`, vars);
+  const routeParams = useParams<{ id?: string }>();
+  const m07 = isM07Type(item.type) ? item.type : null;
+  const target = givenTarget ?? (m07 ? m07Target(item, typeof routeParams?.id === 'string' ? routeParams.id : null) : null);
   const icon = timelineIcon(item);
-  const Icon = ICONS[icon];
+  const Icon = m07 ? M07_ICONS[m07] : ICONS[icon];
   const at = new Date(item.at);
   const time = Number.isNaN(at.getTime()) ? '' : zonedTime(at);
   const thumbUrl = item.type === 'media' && typeof item.refs.thumbUrl === 'string' ? item.refs.thumbUrl : null;
   const category = item.type === 'media' && typeof item.refs.category === 'string' ? translate(locale, `projectMedia.categories.${item.refs.category}`) : null;
   const phase = item.type === 'media' && typeof item.refs.phase === 'string' ? translate(locale, `projectMedia.ui.phases.${item.refs.phase}`) : null;
-  const detail =
-    item.type === 'message' && typeof item.refs.threadTitle === 'string'
+  const detail = m07
+    ? m07Detail(locale, item)
+    : item.type === 'message' && typeof item.refs.threadTitle === 'string'
       ? t('inThread', { thread: item.refs.threadTitle })
       : item.type === 'stock'
         ? stockQuantityLine(item, locale)
@@ -82,7 +137,7 @@ export function TimelineItem({ item, target, onOpenTab }: { item: TimelineEntry;
         <Icon className="size-4" />
       </span>
       <span className="min-w-0 flex-1 space-y-0.5">
-        <span className="block text-xs font-medium text-muted-foreground">{t(`types.${item.type}`)}</span>
+        <span className="block text-xs font-medium text-muted-foreground">{m07 ? m07TypeLabel(locale, item) : t(`types.${item.type}`)}</span>
         <span className="block text-sm font-medium break-words">{summaryText(locale, item)}</span>
         {detail ? <span className="block text-xs break-words text-muted-foreground">{detail}</span> : null}
         <span className="block text-xs text-muted-foreground">{t('byline', { name: item.actor.name || t('unknownActor'), time })}</span>

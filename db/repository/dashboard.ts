@@ -5,6 +5,7 @@ import Invoice from '@/db/models/Invoice';
 import Note from '@/db/models/Note';
 import Quote from '@/db/models/Quote';
 import Supplier from '@/db/models/Supplier';
+import { NOT_CREDIT_NOTE_FILTER } from '@/lib/invoices/kind';
 import { scopedFilter, type TenantScope } from '@/lib/tenant';
 
 export interface DashboardStats {
@@ -136,14 +137,15 @@ export const getDashboardStats = async (scope: TenantScope): Promise<DashboardSt
       },
     ]),
     Note.countDocuments(scopedFilter(scope, 'user', { followUpDate: { $ne: null, $lt: now } })),
-    Invoice.countDocuments(scopedFilter(scope, 'userId', { dueDate: { $lt: now }, status: { $ne: 'paid' } })),
+    // M07/B7: credit notes never count as overdue / unpaid invoices.
+    Invoice.countDocuments(scopedFilter(scope, 'userId', { dueDate: { $lt: now }, status: { $ne: 'paid' }, ...NOT_CREDIT_NOTE_FILTER })),
     Quote.countDocuments(
       scopedFilter(scope, 'user', {
         status: 'accepted',
         $or: [{ invoiceId: null }, { invoiceId: { $exists: false } }],
       })
     ),
-    Invoice.countDocuments(scopedFilter(scope, 'userId', { status: { $in: ['unpaid', 'partial_paid', 'overdue'] } })),
+    Invoice.countDocuments(scopedFilter(scope, 'userId', { status: { $in: ['unpaid', 'partial_paid', 'overdue'] }, ...NOT_CREDIT_NOTE_FILTER })),
     Note.findOne(scopedFilter(scope, 'user', { followUpDate: { $ne: null } })).sort({ followUpDate: 1 }).select('followUpDate').lean(),
   ]);
 

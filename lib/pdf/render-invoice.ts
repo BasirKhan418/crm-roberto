@@ -15,6 +15,7 @@ import { extractClientSnapshot } from '@/lib/address';
 import { buildPdfExtras } from '@/lib/custom-fields/pdf-server';
 import { formatInvoiceDisplayNumber } from '@/lib/i18n/messages';
 import { InvoicePdfTemplate } from '@/lib/pdf/InvoicePdfTemplate';
+import { PROJECT_BILLING_PDF_FIELDS, projectBillingPdfDataOf } from '@/lib/pdf/project-billing-pdf';
 import { scopedFilter, type TenantScope } from '@/lib/tenant';
 import { buildInvoicePayUrl, isTokenExpired } from '@/lib/tokens';
 
@@ -33,7 +34,7 @@ export async function renderInvoicePdf(params: {
 
     const invoice = await Invoice.findOne(scopedFilter(params.tenant, 'userId', { _id: params.invoiceId }))
       .select(
-        '_id userId invoiceNumber quoteNumber date dueDate status lineItems totalExcludingTax totalVat totalIncludingTax depositPercentage notes paymentToken paymentTokenExpiry clientSnapshot customFields'
+        `_id userId invoiceNumber quoteNumber date dueDate status lineItems totalExcludingTax totalVat totalIncludingTax depositPercentage notes paymentToken paymentTokenExpiry clientSnapshot customFields ${PROJECT_BILLING_PDF_FIELDS}`
       )
       .lean();
 
@@ -116,6 +117,11 @@ export async function renderInvoicePdf(params: {
       locale,
     });
 
+    // M07/B5: advance / progress / final / credit-note layout (absent on standard invoices: unchanged PDF).
+    const projectBilling = projectBillingPdfDataOf(invoice as Parameters<typeof projectBillingPdfDataOf>[0]);
+    // A credit note never shows a payment link (it has nothing to collect).
+    const pdfPaymentUrl = projectBilling?.kind === 'credit_note' ? null : paymentUrl;
+
     const invoicePdf = React.createElement(InvoicePdfTemplate, {
       invoice: {
         ...pdfExtras,
@@ -140,6 +146,7 @@ export async function renderInvoicePdf(params: {
           paidAt: payment.paidAt ?? null,
           createdAt: payment.createdAt ?? null,
         })),
+        ...(projectBilling ? { projectBilling } : {}),
       },
       company: profile
         ? {
@@ -163,7 +170,7 @@ export async function renderInvoicePdf(params: {
             logoUrl: profile.logoUrl ?? null,
           }
         : null,
-      paymentUrl,
+      paymentUrl: pdfPaymentUrl,
       locale,
     }) as unknown as React.ReactElement<DocumentProps>;
 

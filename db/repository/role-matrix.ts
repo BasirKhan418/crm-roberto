@@ -36,6 +36,10 @@ export const ROLE_MATRIX_MODULES = [
   "purchaseOrders",
   "projectMedia",
   "projectChat",
+  // M07 progress, amendments, completion (00-GROUND-RULES §4.1)
+  "progress",
+  "amendments",
+  "completion",
 ] as const;
 export type RoleMatrixModuleKey = (typeof ROLE_MATRIX_MODULES)[number];
 

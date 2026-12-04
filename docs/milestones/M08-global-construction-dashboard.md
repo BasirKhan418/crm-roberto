@@ -63,6 +63,30 @@ Client wording: *"modern, visual, intuitive and mobile-friendly."*
 - **Money rounding (M06-D15):** `lib/money.ts` `roundTo`/`roundMoney` now snap the scaled value to 15 significant digits before rounding, so half-cent ties of products (2.5 × 19.99 = 49.974999… in IEEE doubles) round UP like a person expects; the Mongo expression `roundedCentsExpression()` mirrors it (labour M03-D70, materials M06-D11). Every new money computation uses it; stored (issued) amounts never change.
 - **Money visibility:** M06 money (material prices, PO totals) follows `canViewMaterialCost = catalogue:manage OR projectFinancials:view`; the dashboard must strip it with `stripMoney()` (`lib/projects/financial-mask.ts`) the same way.
 
+### 2.5 Built in M07 that this milestone uses (verified at tag `m07-done`; see `handoffs/HANDOFF-M07.md` + part 1)
+
+- **The M07 money helper (reuse it, §3):** `computeProjectFinancials()` in `lib/construction/project-finance.ts`
+  (pure, **integer cents**, 100 % branches) gives per project CT (contractual), A (accepted amendments), W
+  (completed), ADV / WB / REC, I (invoiced net of credit notes), PAID, INV_TTC, OUT, R (remaining to invoice, can be
+  negative: M07-D23) and WNI, plus `perWorkItem`. Its inputs come from `loadProjectFinanceInputs()` →
+  `getProjectFinancials()` (`db/repository/project-billing.ts`); `getBillingSummary()` is the Billing tab's view. K7,
+  K10, K13–K16 must agree with it for an `asOf` of now; for an earlier `asOf` filter the same inputs by date. Note
+  the units: M07 is in cents, the project budget stays in euros (M04).
+- **Real field names (map §4 to them):** WorkItem `unitPriceExcludingTax`, `contractQuantity`,
+  `originalContractQuantity` (read through `originalQuantityOf()`), `source` (quote | amendment), `completedQuantity`,
+  `invoicedQuantity`, `status` (`removed` = inactive). ProgressEntry `cumulativeQuantity`, `cumulativePercent`,
+  `recordedAt` (indexes `{companyId, workItemId, recordedAt:-1, _id:-1}` and `{companyId, projectId, recordedAt:-1,
+  _id:-1}`). Amendment `status: "accepted"`, `totals.netExclTax` (signed), `signedAt`. Invoice `invoiceKind`, `date`
+  (there is no `issueDate`), `totalExcludingTax`, `totalIncludingTax`; indexes `{companyId, projectId, invoiceKind,
+  date}` and `invoice_project_timeline`.
+- **Credit notes:** `invoiceKind: "credit_note"`, positive amounts with a negative meaning, dated the day they are
+  issued (M07-D26). Sum invoices with `lib/invoices/kind.ts` (`signedByInvoiceKind`, `invoiceSign`) — the M03
+  financial dashboard, KPIs, profitability and the accountant exports already do (M07/B7).
+- **Drill-down tabs:** the project tab keys are `progress`, `amendments`, `billing` (not `invoicing`) and
+  `completion`; `billing` is shown only with projectFinancials:view.
+- **Perf data:** `seedPerfM07` gives the Perf company's 300 projects 60 work items each, 360k progress entries
+  (items of started projects, M07-D28) and 1,500 project invoices; `tests/perf/baseline-m07.json`.
+
 ## 3. Read before coding
 
 `00-GROUND-RULES.md` §3, §4.1 (`projectFinancials`, `constructionDashboard`), §6, §7, §11; `01-TESTING-STRATEGY.md` §4, §7; `app/dashboard/page.tsx`; `components/dashboard/financial-period-selector.tsx`, `components/dashboard/StatCards.tsx`; `components/ui/KpiCards.tsx`; `components/ui/chart.tsx`; `hooks/useFinancialDashboard.ts`; `lib/financial-periods.ts`; `db/repository/financial-dashboard.ts` (aggregation style); `lib/route-access.ts`; `components/app-sidebar.tsx`; `lib/activity-events.ts`; `utils/otp/connectRedis.ts`; `lib/cron/redis-lock.ts`; `db/models/{Project,WorkItem,ProgressEntry,Amendment,Invoice,Payment,MaterialRequirement,PurchaseOrder,ProjectAssignment,AbsenceRequest}.ts`; the M05 planning repository (`db/repository/planning.ts` or its real name) and the M07 invoicing summary helper (the function that computes contract / invoiced / remaining per project). **Reuse that helper, don't duplicate formulas.**

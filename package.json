@@ -11,6 +11,7 @@
     "worker:expenses-ocr": "tsx workers/expense-draft-ocr-worker.ts",
     "worker:tenders": "tsx workers/tender-extraction-worker.ts",
     "worker:project-media": "tsx workers/project-media-worker.ts",
+    "worker:document-delivery": "tsx workers/document-delivery-worker.ts",
     "export:mongodb-json": "tsx scripts/export-mongodb-json.ts",
     "migrate:company-owner-records": "tsx scripts/migrate-company-owner-records.ts",
     "test": "npm run test:unit && npm run test:int",
@@ -23,7 +24,8 @@
     "test:perf": "tsx tests/perf/run-latency.ts",
     "test:all": "npm run lint && tsc --noEmit && npm run test && npm run test:api && npm run test:security && npm run test:e2e && npm run test:a11y",
     "seed:test": "tsx scripts/seed-test.ts",
-    "migrate:company-id": "tsx scripts/migrations/20261130-backfill-company-id.ts"
+    "migrate:company-id": "tsx scripts/migrations/20261130-backfill-company-id.ts",
+    "migrate:invoice-kind": "tsx scripts/migrations/20261205-invoice-kind-standard.ts"
   },
   "dependencies": {
     "@aws-sdk/client-s3": "^3.1019.0",

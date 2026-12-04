@@ -1,6 +1,7 @@
 import dayjs from 'dayjs';
 import mongoose from 'mongoose';
 
+import { NOT_CREDIT_NOTE_FILTER } from '@/lib/invoices/kind';
 import ConnectDb from '@/db/connectDb';
 import CompanyProfile from '@/db/models/CompanyProfile';
 import { resolveCompanyOwnerUserId } from '@/db/repository/company-owner';
@@ -318,6 +319,8 @@ export async function runReminderPass(): Promise<ReminderPassTotals> {
   while (true) {
     const baseQuery: Record<string, unknown> = {
       status: { $in: ['unpaid', 'partial_paid', 'overdue'] },
+      // M07/B7: a credit note is never reminded (it has nothing to collect; its status is "paid" anyway).
+      ...NOT_CREDIT_NOTE_FILTER,
       'reminderState.isPaused': { $ne: true },
       $or: [
         { 'reminderState.nextScheduledAt': { $lte: now } },

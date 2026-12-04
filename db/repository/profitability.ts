@@ -16,6 +16,7 @@
 import mongoose from "mongoose";
 
 import ConnectDb from "@/db/connectDb";
+import { signedByInvoiceKind } from "@/lib/invoices/kind";
 import Client from "@/db/models/Client";
 import Expense from "@/db/models/Expense";
 import Invoice from "@/db/models/Invoice";
@@ -43,10 +44,12 @@ export type ProfitabilityGroupBy = (typeof PROFITABILITY_GROUPS)[number];
 
 /**
  * M03-D40: statuses / kinds that never count as revenue. INVOICE_STATUS has neither today (unpaid, partial_paid,
- * paid, overdue); M07 adds credit notes as `invoiceKind: "credit_note"`, which this filter already leaves out.
+ * paid, overdue). M07/B7: credit notes (`invoiceKind: "credit_note"`) are SUBTRACTED from the revenue (signed sum);
+ * a project with only credit notes is not "invoiced" (its revenue stays estimated from the accepted quote).
  */
 export const NON_REVENUE_INVOICE_STATUSES = ["cancelled", "credit"] as const;
-const REVENUE_INVOICE_FILTER = { status: { $nin: [...NON_REVENUE_INVOICE_STATUSES] }, invoiceKind: { $ne: "credit_note" } };
+const REVENUE_STATUS_FILTER = { status: { $nin: [...NON_REVENUE_INVOICE_STATUSES] } };
+const REVENUE_INVOICE_FILTER = { ...REVENUE_STATUS_FILTER, invoiceKind: { $ne: "credit_note" } };
 
 const fail = (status: number, key: string, field?: string): Failure => ({ success: false, status, message: createI18nKey(key), ...(field ? { field } : {}) });
 
@@ -124,8 +127,8 @@ async function collectBuckets(params: {
 
   const [invoices, quotes, expenses, labour, materials] = await Promise.all([
     Invoice.aggregate<{ _id: { p: ObjectIdT; m?: string }; total: number }>([
-      { $match: { companyId, projectId: { $in: projectIds }, ...REVENUE_INVOICE_FILTER, ...(businessDates ? { date: businessDates } : {}) } },
-      { $group: { _id: { p: "$projectId", ...month("$date", BUSINESS_TIME_ZONE) }, total: { $sum: "$totalExcludingTax" } } },
+      { $match: { companyId, projectId: { $in: projectIds }, ...REVENUE_STATUS_FILTER, ...(businessDates ? { date: businessDates } : {}) } },
+      { $group: { _id: { p: "$projectId", ...month("$date", BUSINESS_TIME_ZONE) }, total: { $sum: signedByInvoiceKind("$totalExcludingTax") } } },
     ]),
     estimatedIds.length
       ? Quote.aggregate<{ _id: { p: ObjectIdT; m?: string }; total: number }>([

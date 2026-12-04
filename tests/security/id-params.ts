@@ -130,6 +130,34 @@ export const ID_PARAMS: Record<string, Record<string, Picker>> = {
   "/api/projects/[id]/external-participants/[participantId]/revoke": { id: (c) => c.projects.inProgress, participantId: (c) => c.chat.participant },
   "/api/projects/[id]/external-participants/[participantId]/renew": { id: (c) => c.projects.inProgress, participantId: (c) => c.chat.participant },
   // end M06/B6
+  // M07/B3 (agent A): the seeded progress history lives on the multi-VAT project (projects.completed).
+  "/api/projects/[id]/work-items/[workItemId]/progress": { id: (c) => c.m07.multiVatProject, workItemId: (c) => c.m07.multiVatItems[0] },
+  "/api/projects/[id]/progress/batch": { id: (c) => c.m07.multiVatProject },
+  "/api/projects/[id]/progress/summary": { id: (c) => c.m07.multiVatProject },
+  // end M07/B3
+  // M07/B4 (agent A): the seeded field report (reported amendment) of the multi-VAT project.
+  "/api/projects/[id]/amendments": { id: (c) => c.m07.multiVatProject },
+  "/api/projects/[id]/amendments/report": { id: (c) => c.m07.multiVatProject },
+  "/api/projects/[id]/amendments/[amendmentId]": { id: (c) => c.m07.multiVatProject, amendmentId: (c) => c.m07.reportedAmendment },
+  "/api/projects/[id]/amendments/[amendmentId]/send": { id: (c) => c.m07.multiVatProject, amendmentId: (c) => c.m07.reportedAmendment },
+  "/api/projects/[id]/amendments/[amendmentId]/cancel": { id: (c) => c.m07.multiVatProject, amendmentId: (c) => c.m07.reportedAmendment },
+  "/api/projects/[id]/amendments/[amendmentId]/reopen": { id: (c) => c.m07.multiVatProject, amendmentId: (c) => c.m07.reportedAmendment },
+  "/api/projects/[id]/amendments/[amendmentId]/pdf": { id: (c) => c.m07.multiVatProject, amendmentId: (c) => c.m07.reportedAmendment },
+  // end M07/B4
+  // M07/B6 (agent C; ids repointed by the lead to the seeded draft report SeedCompany.m07.completionReport and its
+  // reservation on the multi-VAT project): Beta callers get 403 (construction OFF) / 404, never data.
+  "/api/projects/[id]/completion-reports": { id: (c) => c.projects.inProgress },
+  "/api/projects/[id]/completion-reports/[reportId]": { id: (c) => c.m07.multiVatProject, reportId: (c) => c.m07.completionReport },
+  "/api/projects/[id]/completion-reports/[reportId]/sign-onsite": { id: (c) => c.m07.multiVatProject, reportId: (c) => c.m07.completionReport },
+  "/api/projects/[id]/completion-reports/[reportId]/send-remote": { id: (c) => c.m07.multiVatProject, reportId: (c) => c.m07.completionReport },
+  "/api/projects/[id]/completion-reports/[reportId]/new-version": { id: (c) => c.m07.multiVatProject, reportId: (c) => c.m07.completionReport },
+  "/api/projects/[id]/completion-reports/[reportId]/pdf": { id: (c) => c.m07.multiVatProject, reportId: (c) => c.m07.completionReport },
+  "/api/projects/[id]/completion-reports/[reportId]/reservations/[reservationId]/resolve": {
+    id: (c) => c.m07.multiVatProject,
+    reportId: (c) => c.m07.completionReport,
+    reservationId: (c) => c.m07.completionReservation,
+  },
+  // end M07/B6
   "/api/projects/[id]/profitability": { id: (c) => c.projects.inProgress },
   "/api/settings/users/[id]/cost-rate": { id: (c) => c.users.technician!.id },
   "/api/calendar/[id]": { id: (c) => c.calendar.appointment },
@@ -156,6 +184,17 @@ export const ID_PARAMS: Record<string, Record<string, Picker>> = {
   "/api/workflows/[id]": { id: (c) => c.workflows.quote },
   "/api/workflows/[id]/activate": { id: (c) => c.workflows.supplier },
   "/api/workflows/[id]/deactivate": { id: (c) => c.workflows.supplier },
+  // M07/B5 (agent B): billing routes on the project that carries the seeded schedule; credit note on an issued invoice.
+  "/api/projects/[id]/billing/summary": { id: (c) => c.m07.multiVatProject },
+  "/api/projects/[id]/billing/preview": { id: (c) => c.m07.multiVatProject },
+  "/api/projects/[id]/billing/issue": { id: (c) => c.m07.multiVatProject },
+  "/api/projects/[id]/billing/schedule": { id: (c) => c.m07.multiVatProject },
+  "/api/projects/[id]/billing/schedule/[entryId]/skip": { id: (c) => c.m07.multiVatProject, entryId: (c) => c.m07.scheduleEntries[0] },
+  "/api/invoices/[id]/credit-note": { id: (c) => c.invoices.issued },
+  // end M07/B5
+  // M07/F3 (agent B): the credit-note dialog's read-only preview on an issued invoice.
+  "/api/invoices/[id]/credit-note/preview": { id: (c) => c.invoices.issued },
+  // end M07/F3
 };
 
 /** Param names in a URL template, e.g. "/api/clients/[id]/notes" → ["id"]. */

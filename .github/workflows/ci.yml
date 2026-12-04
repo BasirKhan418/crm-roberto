@@ -30,7 +30,11 @@ jobs:
           node-version: 20
           cache: npm
       - run: npm ci
+      # M07-D29: ESLint outgrew the runner's default Node heap (~2 GB: "JavaScript heap out of memory" since 85191a3);
+      # same 4 GB limit as the test-server build (M06).
       - run: npm run lint
+        env:
+          NODE_OPTIONS: --max-old-space-size=4096
       - run: npx tsc --noEmit
       - run: npm run build
 

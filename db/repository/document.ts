@@ -73,6 +73,8 @@ export type DocumentRow = {
   versions: DocumentVersionRow[];
   currentVersion: number;
   tags: string[];
+  /** M07/B6: archived signed document (completion report / amendment): no version, edit or delete (409). */
+  immutable?: boolean;
   createdBy: ObjectIdT;
   updatedBy?: ObjectIdT | null;
   deletedAt?: Date | null;
@@ -116,6 +118,10 @@ export type DocumentListItem = {
   readOnly: boolean;
   downloadUrl: string | null;
 };
+
+/** M07/B6: archived signed documents (Document.immutable) refuse every change through the document routes. */
+const IMMUTABLE_KEY = "completion.documentImmutable";
+const MUTABLE = { immutable: { $ne: true } } as const;
 
 const fail = (status: number, key: string, field?: string): Failure => ({ success: false, status, message: createI18nKey(key), ...(field ? { field } : {}) });
 
@@ -338,6 +344,7 @@ export async function addDocumentVersion(params: {
   const companyId = oid(params.companyId);
   const existing = await findVisibleDocument(params);
   if (!existing) return fail(404, "documents.notFound");
+  if (existing.immutable) return fail(409, IMMUTABLE_KEY);
   const count = existing.versions.length;
   if (count >= MAX_DOCUMENT_VERSIONS) return fail(409, "documents.tooManyVersions");
   const stored = await inspectUploadedObject({ companyId, storageKey: params.input.storageKey, fileName: params.input.fileName, mimeType: params.input.mimeType });
@@ -347,7 +354,7 @@ export async function addDocumentVersion(params: {
   const next = Math.max(0, ...existing.versions.map((version) => version.version)) + 1;
   // Append-only and optimistic: the push only applies while the array still has the length we read.
   const updated = await DocumentModel.findOneAndUpdate(
-    { _id: existing._id, companyId, deletedAt: null, versions: { $size: count } },
+    { _id: existing._id, companyId, deletedAt: null, versions: { $size: count }, ...MUTABLE },
     {
       $push: { versions: { version: next, ...stored.version, uploadedBy: actor, uploadedAt: new Date(), note: params.input.note ?? null } },
       $set: { currentVersion: next, updatedBy: actor },
@@ -648,6 +655,7 @@ export async function updateDocument(params: {
   const companyId = oid(params.companyId);
   const existing = await findVisibleDocument(params);
   if (!existing) return fail(404, "documents.notFound");
+  if (existing.immutable) return fail(409, IMMUTABLE_KEY);
   const input = params.input;
   const linksChanged = input.projectId !== undefined || input.clientId !== undefined || input.supplierId !== undefined;
   const set: Record<string, unknown> = { updatedBy: oid(params.access.userId) };
@@ -664,7 +672,7 @@ export async function updateDocument(params: {
     if (!refs.ok) return refs.failure;
     Object.assign(set, refs.refs);
   }
-  const updated = await DocumentModel.findOneAndUpdate({ _id: existing._id, companyId, deletedAt: null }, { $set: set }, { returnDocument: "after" }).lean<DocumentRow | null>();
+  const updated = await DocumentModel.findOneAndUpdate({ _id: existing._id, companyId, deletedAt: null, ...MUTABLE }, { $set: set }, { returnDocument: "after" }).lean<DocumentRow | null>();
   if (!updated) return fail(404, "documents.notFound");
   await recordEntityFieldDiff({
     entityType: "document",
@@ -688,9 +696,10 @@ export async function softDeleteDocument(params: {
   const companyId = oid(params.companyId);
   const existing = await findVisibleDocument(params);
   if (!existing) return fail(404, "documents.notFound");
+  if (existing.immutable) return fail(409, IMMUTABLE_KEY);
   const deletedAt = new Date();
   const result = await DocumentModel.updateOne(
-    { _id: existing._id, companyId, deletedAt: null },
+    { _id: existing._id, companyId, deletedAt: null, ...MUTABLE },
     { $set: { deletedAt, updatedBy: oid(params.access.userId) } }
   );
   if (result.modifiedCount === 0) return fail(404, "documents.notFound");

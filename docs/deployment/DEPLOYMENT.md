@@ -43,14 +43,16 @@ All cron routes are protected by `CRON_SECRET`: header `Authorization: Bearer <C
 
 | Route | Schedule | What |
 |---|---|---|
-| `/api/cron/reminders` | 07:00 and 19:00 UTC | invoice payment reminders (+ recurring invoices) |
+| `/api/cron/reminders` | 07:00 and 19:00 UTC | invoice payment reminders (+ recurring invoices) and, since M07 (M07-D14), the two daily passes below (so Vercel Hobby runs them through its one daily cron) |
 | `/api/cron/calendar-reminders` | every 15 min | appointment reminders, task due soon / overdue |
 | `/api/cron/construction-reminders` | every 5 min | site reminders: start, departure, incomplete checklist (push, email, SMS) |
 | `/api/cron/delivery-risks` | every 2 h (minute 10) | purchase-order delivery risks (overdue, needed before the expected date, short delivery) → managers, once per order and flag. Scheduler job `delivery-risks` only, never `vercel.json` (M06-D2) |
+| `/api/cron/invoice-schedule` | daily 06:00 Luxembourg (+ every `/api/cron/reminders` run) | M07 invoicing schedule: planned steps due today (with auto-proposal) become "proposed" and the managers who may issue invoices get a bell / push / email "invoice ready to issue" linking to the project's billing tab. **Never issues an invoice.** Scheduler job `invoice-schedule`; no `vercel.json` entry (M07-D14) |
+| amendment expiry (inside `/api/cron/reminders`) | 07:00 and 19:00 UTC | M07 (agent A): sent amendments past their validity become "expired" (their signing link stops working). No route of its own; runs with every `/api/cron/reminders` call (M07-D14) |
 
 **How to run them:**
 - **Vercel Hobby:** `vercel.json` runs only the daily invoice reminders. Run the three frequent jobs from **one** external scheduler:
-  - **Recommended:** `cron/reminders-scheduler.js` on any small Node host or container, with `CRON_TARGET_URL=https://<domain>`, `CRON_SECRET` and `CRON_SCHEDULER_JOBS=calendar,construction,delivery-risks`.
+  - **Recommended:** `cron/reminders-scheduler.js` on any small Node host or container, with `CRON_TARGET_URL=https://<domain>`, `CRON_SECRET` and `CRON_SCHEDULER_JOBS=calendar,construction,delivery-risks,invoice-schedule`.
   - **Or an HTTP cron service** (e.g. cron-job.org, EasyCron) calling the two URLs with the Authorization header at the schedules above.
 - **Vercel Pro:** you may add the frequent crons to `vercel.json` instead:
   ```json
@@ -58,7 +60,7 @@ All cron routes are protected by `CRON_SECRET`: header `Authorization: Bearer <C
   { "path": "/api/cron/construction-reminders", "schedule": "*/5 * * * *" }
   ```
   Never add them while the team is on Hobby: the whole deployment would be refused (§1).
-- **EC2 / PM2 or Docker:** the `roby-scheduler` process / `scheduler` service runs all four (`CRON_SCHEDULER_JOBS` unset = all).
+- **EC2 / PM2 or Docker:** the `roby-scheduler` process / `scheduler` service runs all five (`CRON_SCHEDULER_JOBS` unset = all).
 
 Running a job twice by accident is safe: each pass is idempotent (Redis lock + atomic claims). Still, run the scheduler on exactly one machine.
 
@@ -81,7 +83,7 @@ Cross-checked against every `process.env.*` read in `app/ lib/ db/ utils/ worker
 | `NEXTAUTH_URL` | ○ | Legacy fallback for the app URL; leave unset when `NEXT_PUBLIC_APP_URL` is set. |
 | `CRON_SECRET` | ✅ | Protects the cron routes (§3). Random ≥ 32 bytes. |
 | `CRON_TARGET_URL` | ○ | Scheduler only: base URL it calls (default `NEXT_PUBLIC_APP_URL`). |
-| `CRON_SCHEDULER_JOBS` | ○ | Scheduler only: `reminders,calendar,construction` (default all). |
+| `CRON_SCHEDULER_JOBS` | ○ | Scheduler only: `reminders,calendar,construction,delivery-risks,invoice-schedule` (default all). |
 
 ### Redis / queues
 | Variable | Req. | Purpose |
@@ -89,6 +91,7 @@ Cross-checked against every `process.env.*` read in `app/ lib/ db/ utils/ worker
 | `REDIS_HOST`, `REDIS_PORT` (6379), `REDIS_USER` (`default`), `REDIS_PASSWORD` | ✅ | TLS Redis: OTP, locks, planning cache. |
 | `VALKEY_URL` | ✅ with queues | BullMQ connection for the workers and enqueuing. |
 | `TENDER_EXTRACTION_MODE` | ○ | `queue` (default, needs `npm run worker:tenders`) or `inline` (in the web process; small installs only). |
+| `PDF_RENDER_MODE` | ○ | KI-004 / M07-D15: `queue` (default) = quote and invoice emails with their PDF are rendered and sent by `npm run worker:document-delivery` (needs Valkey; the send request answers at once; 3 attempts, failed jobs kept 7 days; falls back to inline when the job cannot be queued); `inline` = in the send request (small installs without a worker, and the test servers). |
 
 ### Email
 | Variable | Req. | Purpose |
@@ -151,6 +154,7 @@ To re-enable automatic production deployments, remove the `git` block from `verc
 3. **Workers:** Vercel runs no long-lived processes. Either:
    - set `TENDER_EXTRACTION_MODE=inline`: the extraction runs in the function after the 202 response, within the plan's function duration limit. Fine for small XLSX/CSV files; scans and photos (OCR) may exceed it. Or:
    - run `npm run worker:tenders` and `npm run worker:expenses-ocr` on a Node host / container pointed at the same `VALKEY_URL` and `MONGO_URI` (§5.3 compose, services `worker-*`).
+   - quote / invoice emails: without a `worker:document-delivery` process set `PDF_RENDER_MODE=inline` (the PDF is rendered in the send request, as before M07); with one, keep the default `queue`.
 4. **Frequent crons:** §3.
 5. **Hobby limits:**
    - only the team owner's commits deploy (§1);
@@ -160,13 +164,19 @@ To re-enable automatic production deployments, remove the `git` block from `verc
 ### 5.2 EC2 or any Node host (PM2)
 Requirements: Node **22** LTS (the scheduler is an ES module in a `.js` file, so it needs Node ≥ 22, or 20.19+), PM2, an HTTPS reverse proxy (nginx / ALB) in front of port 3000.
 
+**Client IP behind the proxy (M07):** per-IP rate limits (public completion link: 30 sign / refuse requests per
+minute per IP; share and external links) read the FIRST value of `x-forwarded-for` (`utils/api/request.ts`). The
+proxy must overwrite it with the real client address: nginx `proxy_set_header X-Forwarded-For $remote_addr;` (not
+`$proxy_add_x_forwarded_for`, which keeps a value the visitor sent); Vercel sets it itself. Never expose
+port 3000 directly.
+
 ```bash
 git clone … && cd crm-roberto && git checkout main
 cp .env.example .env.local        # fill in §4 (never commit it)
 npm ci
 npm run build
 npm install -g pm2
-pm2 start ecosystem.config.cjs    # roby-web, roby-worker-tenders, roby-worker-expenses-ocr, roby-scheduler
+pm2 start ecosystem.config.cjs    # roby-web, roby-worker-tenders, roby-worker-expenses-ocr, roby-worker-project-media, roby-worker-document-delivery, roby-scheduler
 pm2 save && pm2 startup           # restart on reboot
 ```
 
@@ -191,6 +201,7 @@ docker build -t roby-hub \
 docker run --env-file .env.production -p 3000:3000 roby-hub                                  # web
 docker run --env-file .env.production roby-hub npm run worker:tenders                         # tender worker
 docker run --env-file .env.production roby-hub npm run worker:expenses-ocr                    # OCR worker
+docker run --env-file .env.production roby-hub npm run worker:document-delivery               # quote / invoice emails (PDF_RENDER_MODE=queue)
 docker run --env-file .env.production -e CRON_TARGET_URL=http://web:3000 roby-hub node cron/reminders-scheduler.js
 ```
 

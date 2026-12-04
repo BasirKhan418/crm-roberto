@@ -370,6 +370,23 @@ export const ROUTE_CLASSIFICATION: Record<string, RouteClass> = {
   "/api/external/[token]/files/[messageId]/[index]": "public-token",
   "/api/external/[token]/media/[mediaId]": "public-token",
   // end M06/B6
+  // M07/B3 (agent A): progress per work item (feature construction, module progress)
+  "/api/projects/[id]/work-items/[workItemId]/progress": "company",
+  "/api/projects/[id]/progress/batch": "company",
+  "/api/projects/[id]/progress/summary": "company",
+  // end M07/B3
+  // M07/B4 (agent A): amendments (feature construction, module amendments) + the customer's public link (token only)
+  "/api/projects/[id]/amendments": "company",
+  "/api/projects/[id]/amendments/report": "company",
+  "/api/projects/[id]/amendments/[amendmentId]": "company",
+  "/api/projects/[id]/amendments/[amendmentId]/send": "company",
+  "/api/projects/[id]/amendments/[amendmentId]/cancel": "company",
+  "/api/projects/[id]/amendments/[amendmentId]/reopen": "company",
+  "/api/projects/[id]/amendments/[amendmentId]/pdf": "company",
+  "/api/public/amendment/[token]": "public-token",
+  "/api/public/amendment/[token]/accept": "public-token",
+  "/api/public/amendment/[token]/refuse": "public-token",
+  // end M07/B4
   "/api/dashboard/today-tasks": "company",
   "/api/dashboard/upcoming": "company",
   "/api/clients/[id]/projects": "company",
@@ -377,6 +394,33 @@ export const ROUTE_CLASSIFICATION: Record<string, RouteClass> = {
   "/api/admin/companies/[id]/quotas": "admin",
   "/api/settings/usage": "company",
   // end M06/B7
+  // M07/B5 (agent B): project billing (feature construction; money behind projectFinancials:view), credit notes
+  // (invoices:manage, not feature-gated for standard invoices) and the invoice-schedule cron (CRON_SECRET).
+  "/api/projects/[id]/billing/summary": "company",
+  "/api/projects/[id]/billing/preview": "company",
+  "/api/projects/[id]/billing/issue": "company",
+  "/api/projects/[id]/billing/schedule": "company",
+  "/api/projects/[id]/billing/schedule/[entryId]/skip": "company",
+  "/api/invoices/[id]/credit-note": "company",
+  "/api/cron/invoice-schedule": "cron",
+  // end M07/B5
+  // M07/F3 (agent B): read-only credit-note dialog context + preview (same access as the credit-note route).
+  "/api/invoices/[id]/credit-note/preview": "company",
+  // end M07/F3
+  // M07/B6 (agent C): completion reports (feature construction, moduleKey completion) and the customer's public
+  // acceptance link (company resolved ONLY from the report found by its token hash, no session).
+  "/api/projects/[id]/completion-reports": "company",
+  "/api/projects/[id]/completion-reports/[reportId]": "company",
+  "/api/projects/[id]/completion-reports/[reportId]/sign-onsite": "company",
+  "/api/projects/[id]/completion-reports/[reportId]/send-remote": "company",
+  "/api/projects/[id]/completion-reports/[reportId]/new-version": "company",
+  "/api/projects/[id]/completion-reports/[reportId]/pdf": "company",
+  "/api/projects/[id]/completion-reports/[reportId]/reservations/[reservationId]/resolve": "company",
+  "/api/public/completion/[token]": "public-token",
+  "/api/public/completion/[token]/preview": "public-token",
+  "/api/public/completion/[token]/sign": "public-token",
+  "/api/public/completion/[token]/refuse": "public-token",
+  // end M07/B6
 };
 
 /**

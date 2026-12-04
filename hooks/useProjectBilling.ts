@@ -1,0 +1,178 @@
+'use client';
+
+import useSWR from 'swr';
+
+import { sendBusinessRequest } from '@/hooks/business-query';
+import { fetchJson, type ApiError } from '@/hooks/useCustomFields';
+import type { BillingRequest } from '@/lib/construction/billing-ui';
+
+/**
+ * M07/F3: project billing (GET /api/projects/[id]/billing/summary, db/repository/project-billing.ts BillingSummary).
+ * Every amount is integer cents computed on the server (lib/construction/project-finance.ts). The route answers 403
+ * without projectFinancials:view, so the Billing tab is only mounted for users who have it (never "€0.00").
+ */
+export type ScheduleEntryView = {
+  _id: string;
+  type: 'advance' | 'progress' | 'final' | 'fixed';
+  mode: 'percent' | 'fixed' | 'from_progress';
+  value: number | null;
+  label: string | null;
+  plannedDate: string;
+  status: 'planned' | 'proposed' | 'issued' | 'skipped';
+  proposedAt: string | null;
+  invoiceId: string | null;
+  autoPropose: boolean;
+};
+
+export type ScheduleView = { advanceRecoveryMode: 'prorata' | 'final'; entries: ScheduleEntryView[]; updatedAt: string | null };
+
+export type BillingInvoiceRow = { id: string; number: string; kind: string; date: string; ht: number; ttc: number; status: string; paid: number; credited: number };
+export type BillingCreditNoteRow = { id: string; number: string; date: string; ht: number; ttc: number; originalInvoiceId: string | null; reason: string | null };
+
+export type BillingSummary = {
+  C0: number;
+  A: number;
+  CT: number;
+  W: number;
+  ADV: number;
+  WB: number;
+  REC: number;
+  I: number;
+  INV_TTC: number;
+  PAID: number;
+  OUT: number;
+  R: number;
+  WNI: number;
+  percentComplete: number;
+  perWorkItem: Array<{ workItemId: string; contractValue: number; completedValue: number; invoicedValue: number; notInvoicedValue: number }>;
+  invoices: BillingInvoiceRow[];
+  creditNotes: BillingCreditNoteRow[];
+  schedule: ScheduleView;
+};
+
+export type BillingProgressLine = {
+  workItemId: string;
+  number: string | null;
+  description: string;
+  unit: string | null;
+  contractQuantity: number;
+  unitPriceExclTax: number;
+  vatRate: number;
+  previousQuantity: number;
+  cumulativeQuantity: number;
+  thisQuantity: number;
+  cumulativePercent: number;
+  thisAmountExclTax: number;
+};
+
+export type VatPart = { vatRate: number; amountExclTax: number; vatAmount: number };
+export type InvoiceTotals = { totalExcludingTax: number; totalVat: number; totalIncludingTax: number };
+
+/** POST …/billing/preview item (db/repository/project-billing.ts BillingDraft). */
+export type BillingDraft = {
+  kind: 'advance' | 'progress' | 'final' | 'full';
+  invoiceKind: 'advance' | 'progress' | 'final';
+  totals: InvoiceTotals;
+  vatByRate: VatPart[];
+  lineItems: Array<{ name: string; quantity: number; unitPriceExcludingTax: number; vatRate: number; totalExcludingTax: number; number: string | null; unit: string | null }>;
+  progressLines: BillingProgressLine[];
+  advanceRecovery: { amountExclTax: number; vatByRate: VatPart[] };
+  advanceSettings: { mode: 'percent' | 'fixed'; value: number; baseContractTotal: number } | null;
+  workBilled: number;
+  warnings: Array<{ code: string; workItemId: string; previousQuantity: number; cumulativeQuantity: number }>;
+  after: { C0: number; A: number; CT: number; I: number; R: number };
+  recoveryMode: 'prorata' | 'final';
+};
+
+export type IssueBody = BillingRequest & {
+  date?: string;
+  dueDate?: string;
+  subject?: string;
+  recipients?: string[];
+  cc?: string[];
+  send?: boolean;
+  scheduleEntryId?: string;
+};
+
+export type IssueResult = {
+  item: { _id: string; invoiceNumber: string; invoiceKind: string; totals: InvoiceTotals };
+  send: { ok: boolean; delivery?: 'sent' | 'queued'; to?: string[]; cc?: string[]; message?: string } | null;
+};
+
+/** GET /api/invoices/[id]/credit-note/preview. */
+export type CreditNoteContext = {
+  invoiceId: string;
+  invoiceNumber: string;
+  invoiceKind: string;
+  totalExcludingTax: number;
+  creditedAmountExclTax: number;
+  availableExclTax: number;
+  lines: Array<{ workItemId: string; number: string | null; description: string; unit: string | null; billedQuantity: number; creditableQuantity: number }>;
+};
+
+/** POST /api/invoices/[id]/credit-note/preview item. */
+export type CreditNotePreview = {
+  amountExclTax: number;
+  totals: InvoiceTotals;
+  vatByRate: VatPart[];
+  quantityReductions: Array<{ workItemId: string; quantity: number }>;
+  progressLines: BillingProgressLine[];
+};
+
+export type CreditNoteBody = { amountExclTax?: number; lines?: Array<{ workItemId: string; quantity: number }>; reason?: string };
+
+export function billingSummaryKey(projectId: string): string {
+  return `/api/projects/${projectId}/billing/summary`;
+}
+
+/** The project's billing summary (KPIs, invoices, credit notes, schedule). Pass null to skip the request. */
+export function useProjectBilling(projectId: string | null) {
+  const key = projectId ? billingSummaryKey(projectId) : null;
+  const { data, error, isLoading, mutate } = useSWR<{ success: boolean; item: BillingSummary }>(key, fetchJson, { revalidateOnFocus: false });
+  return { summary: data?.item ?? null, isLoading, error: error as ApiError | undefined, mutate };
+}
+
+/** The credit-note dialog's context of one invoice. */
+export function useCreditNoteContext(invoiceId: string | null) {
+  const key = invoiceId ? `/api/invoices/${invoiceId}/credit-note/preview` : null;
+  const { data, error, isLoading, mutate } = useSWR<{ success: boolean; item: CreditNoteContext }>(key, fetchJson, { revalidateOnFocus: false });
+  return { context: data?.item ?? null, isLoading, error: error as ApiError | undefined, mutate };
+}
+
+/** The client's email (billing email first, like the server's default recipient); null when unknown / not readable. */
+export function useClientEmail(clientId: string | null) {
+  const key = clientId ? `/api/clients/${clientId}` : null;
+  const { data } = useSWR<{ data?: { client?: { email?: string | null; billingEmail?: string | null } } }>(key, fetchJson, {
+    revalidateOnFocus: false,
+    shouldRetryOnError: false,
+  });
+  const client = data?.data?.client;
+  const email = (client?.billingEmail || client?.email || '').trim().toLowerCase();
+  return email || null;
+}
+
+export function previewBilling(projectId: string, body: BillingRequest) {
+  return sendBusinessRequest<{ success: boolean; item: BillingDraft }>(`/api/projects/${projectId}/billing/preview`, 'POST', body);
+}
+
+export function issueBilling(projectId: string, body: IssueBody) {
+  return sendBusinessRequest<{ success: boolean } & IssueResult>(`/api/projects/${projectId}/billing/issue`, 'POST', body);
+}
+
+export function previewCreditNote(invoiceId: string, body: CreditNoteBody) {
+  return sendBusinessRequest<{ success: boolean; item: CreditNotePreview }>(`/api/invoices/${invoiceId}/credit-note/preview`, 'POST', body);
+}
+
+export function issueCreditNote(invoiceId: string, body: CreditNoteBody) {
+  return sendBusinessRequest<{ success: boolean; item: { _id: string; invoiceNumber: string; totals: InvoiceTotals } }>(`/api/invoices/${invoiceId}/credit-note`, 'POST', body);
+}
+
+export type ScheduleEntryInput = { _id?: string; type: ScheduleEntryView['type']; mode: ScheduleEntryView['mode']; value: number | null; label?: string | null; plannedDate: string; autoPropose?: boolean };
+
+export function saveSchedule(projectId: string, body: { advanceRecoveryMode?: 'prorata' | 'final'; entries: ScheduleEntryInput[] }) {
+  return sendBusinessRequest<{ success: boolean; item: ScheduleView }>(`/api/projects/${projectId}/billing/schedule`, 'PUT', body);
+}
+
+export function skipScheduleEntry(projectId: string, entryId: string) {
+  return sendBusinessRequest<{ success: boolean; item: ScheduleView }>(`/api/projects/${projectId}/billing/schedule/${entryId}/skip`, 'POST');
+}

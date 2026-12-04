@@ -121,6 +121,13 @@ export async function createInvoiceWithUniqueNumber(params: {
   userId?: IdLike | null;
   year: number;
   payloadFactory: (invoiceNumber: string) => Record<string, unknown>;
+  /**
+   * M07/B5 (additive): allocate and create inside this transaction (project billing issues the invoice, updates the
+   * work items and the schedule atomically; an aborted transaction gives the number back, so the series has no gap).
+   * A duplicate number aborts the transaction, so there is no in-transaction retry: NumberingConflictError is thrown
+   * and the caller runs healInvoiceSequence() outside the transaction, then retries the whole transaction once.
+   */
+  session?: mongoose.ClientSession | null;
 }) {
   const companyId = await resolveRecordCompanyId({ companyId: params.companyId, userId: params.userId });
   if (!companyId) {
@@ -134,6 +141,28 @@ export async function createInvoiceWithUniqueNumber(params: {
   const maxAttempts = 3;
   // M02/B7: a new invoice enters the initial step of the company's active invoice workflow (if any).
   const workflowFields = await initialWorkflowFields({ companyId, entity: 'invoice', userId: params.userId });
+
+  if (params.session) {
+    const session = params.session;
+    const sequence = await nextSequence({ companyId, key, session });
+    const invoiceNumber = renderNumber(config.pattern, { date: renderDate, seq: sequence, year: params.year });
+    const payload = {
+      ...params.payloadFactory(invoiceNumber),
+      ...workflowFields,
+      companyId,
+      invoiceNumber,
+      invoiceNumberYear: params.year,
+      invoiceNumberSequence: sequence,
+      invoiceNumberPattern: config.pattern,
+    };
+    try {
+      const [created] = await Invoice.create([payload], { session });
+      return created;
+    } catch (creationError) {
+      if (isInvoiceNumberDuplicateError(creationError)) throw new NumberingConflictError('invoice');
+      throw creationError;
+    }
+  }
 
   for (let attempt = 0; attempt < maxAttempts; attempt += 1) {
     const sequence = await nextSequence({ companyId, key });
@@ -165,6 +194,20 @@ export async function createInvoiceWithUniqueNumber(params: {
   }
 
   throw new NumberingConflictError('invoice');
+}
+
+/**
+ * M07/B5: the self-heal of createInvoiceWithUniqueNumber, for callers that allocate inside a transaction (run it
+ * OUTSIDE the transaction after a NumberingConflictError, then retry once). Raises the yearly counter to the highest
+ * sequence the company already used that year; a "never" reset policy has nothing to heal.
+ */
+export async function healInvoiceSequence(params: { companyId: IdLike; year: number }): Promise<void> {
+  const companyId = await resolveRecordCompanyId({ companyId: params.companyId });
+  if (!companyId) return;
+  const config = await getNumberingConfig(companyId, 'invoice');
+  if (config.resetPolicy !== 'yearly') return;
+  const key = counterKey('invoice', config.pattern, config.resetPolicy, params.year);
+  await ensureSequenceAtLeast({ companyId, key, value: await getMaxExistingInvoiceSequence(companyId, params.year) });
 }
 
 type DuplicateKeyErrorLike = {

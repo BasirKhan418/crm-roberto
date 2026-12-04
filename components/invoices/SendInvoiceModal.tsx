@@ -4,10 +4,11 @@ import { useSendTemplatePreview, type SendTemplatePreview } from '@/hooks/useSen
 import { useCallback, useEffect, useState } from 'react';
 import Image from 'next/image';
 
-import { AlertTriangleIcon, Loader2Icon, MailIcon } from 'lucide-react';
+import { AlertTriangleIcon, ChevronDownIcon, Loader2Icon, MailIcon, UsersIcon } from 'lucide-react';
 import { toast } from 'sonner';
 
-import { formatInvoiceDisplayNumber, resolveTranslatedError } from '@/lib/i18n/messages';
+import { EmailChipsInput } from '@/components/invoices/EmailChipsInput';
+import { formatInvoiceDisplayNumber, resolveTranslatedError, translate } from '@/lib/i18n/messages';
 import { Button } from '@/components/ui/button';
 import {
   Dialog,
@@ -123,6 +124,10 @@ export default function SendInvoiceModal({
   const [message, setMessage] = useState(getInitialMessage);
   const [sendingMode, setSendingMode] = useState<InvoiceSendMode | null>(null);
   const [showStripeError, setShowStripeError] = useState(false);
+  // M07/B5–F3: optional extra recipients + cc (collapsed by default: the one-click send stays as before).
+  const [showMoreRecipients, setShowMoreRecipients] = useState(false);
+  const [extraRecipients, setExtraRecipients] = useState<string[]>([]);
+  const [ccRecipients, setCcRecipients] = useState<string[]>([]);
   // M02/F5: prefill subject / message from the company template (only until the user edits them).
   const [edited, setEdited] = useState(false);
   const [appliedTemplate, setAppliedTemplate] = useState<SendTemplatePreview | null>(null);
@@ -185,6 +190,9 @@ export default function SendInvoiceModal({
       setEdited(false);
       setShowStripeError(false);
       setSendingMode(null);
+      setShowMoreRecipients(false);
+      setExtraRecipients([]);
+      setCcRecipients([]);
     }
     onOpenChange(nextOpen);
   };
@@ -206,6 +214,9 @@ export default function SendInvoiceModal({
       return;
     }
 
+    // Explicit lists only when the user added someone; otherwise the body is exactly the pre-M07 one.
+    const explicitTo = extraRecipients.length > 0 || ccRecipients.length > 0 ? [...new Set([trimmedEmail.toLowerCase(), ...extraRecipients])] : null;
+
     setSendingMode(mode);
     try {
       const response = await fetch(`/api/invoices/${invoiceId}/send`, {
@@ -217,6 +228,7 @@ export default function SendInvoiceModal({
           message: message.trim(),
           locale,
           sendMode: mode,
+          ...(explicitTo ? { to: explicitTo, ...(ccRecipients.length > 0 ? { cc: ccRecipients } : {}) } : {}),
         }),
       });
 
@@ -311,6 +323,48 @@ export default function SendInvoiceModal({
                     placeholder={t.emailPlaceholder}
                     disabled={sending}
                   />
+                </div>
+
+                <div className="space-y-2">
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    className="h-auto min-h-9 px-1 text-xs"
+                    aria-expanded={showMoreRecipients}
+                    aria-controls="send-invoice-more-recipients"
+                    onClick={() => setShowMoreRecipients((value) => !value)}
+                    disabled={sending}
+                    data-testid="invoice-send-more"
+                  >
+                    <UsersIcon className="size-3.5" aria-hidden />
+                    {translate(locale, 'billing.ui.send.moreRecipients')}
+                    <ChevronDownIcon className={`size-3.5 transition-transform ${showMoreRecipients ? 'rotate-180' : ''}`} aria-hidden />
+                  </Button>
+                  {showMoreRecipients ? (
+                    <div id="send-invoice-more-recipients" className="space-y-3 rounded-lg border p-2.5">
+                      <EmailChipsInput
+                        id="send-invoice-to"
+                        label={translate(locale, 'billing.ui.send.toLabel')}
+                        hint={translate(locale, 'billing.ui.send.toHint')}
+                        value={extraRecipients}
+                        onChange={setExtraRecipients}
+                        locale={locale}
+                        disabled={sending}
+                        testId="invoice-send-recipients"
+                      />
+                      <EmailChipsInput
+                        id="send-invoice-cc"
+                        label={translate(locale, 'billing.ui.send.ccLabel')}
+                        hint={translate(locale, 'billing.ui.send.toHint')}
+                        value={ccRecipients}
+                        onChange={setCcRecipients}
+                        locale={locale}
+                        disabled={sending}
+                        testId="invoice-send-cc"
+                      />
+                    </div>
+                  ) : null}
                 </div>
 
                 <div className="space-y-1.5">

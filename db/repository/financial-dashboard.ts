@@ -14,6 +14,7 @@ import {
   type FinancialPeriodRange,
   type FinancialPeriodSelection,
 } from "@/lib/financial-periods";
+import { NOT_CREDIT_NOTE_FILTER, signedByInvoiceKind } from "@/lib/invoices/kind";
 import { hasPermission, normalizeRole } from "@/lib/permissions";
 import { isLegacyScopeFallbackEnabled, scopedFilter, type TenantScope } from "@/lib/tenant";
 
@@ -371,6 +372,12 @@ function buildInvoiceRangeQuery(context: FinancialAccessContext, range: { startD
  * Math.round(x) = floor(x + 0.5) for every double x ≥ 0 except 0.49999999999999994, and max(0, …) removes the
  * negative side, so per-row results are identical; non-numeric values count as 0 like Number(value) || 0.
  */
+/** M07/B7: Math.round of a signed cents total (credit notes make it negative); non-numeric → 0. */
+function signedCents(value: unknown): number {
+  const number = Number(value);
+  return Number.isFinite(number) ? Math.round(number) : 0;
+}
+
 function centsExpression(field: string) {
   return {
     $max: [0, { $floor: { $add: [{ $convert: { input: field, to: "double", onError: 0, onNull: 0 } }, 0.5] } }],
@@ -398,14 +405,15 @@ async function getIssuedInvoiceTotals(context: FinancialAccessContext, invoiceQu
       {
         $group: {
           _id: null,
-          totalRevenueExclVatCents: { $sum: centsExpression("$totalExcludingTax") },
-          totalRevenueVatCents: { $sum: centsExpression("$totalVat") },
-          totalRevenueInclVatCents: { $sum: centsExpression("$totalIncludingTax") },
+          // M07/B7: credit notes count negative (positive documents, negative meaning).
+          totalRevenueExclVatCents: { $sum: signedByInvoiceKind(centsExpression("$totalExcludingTax")) },
+          totalRevenueVatCents: { $sum: signedByInvoiceKind(centsExpression("$totalVat")) },
+          totalRevenueInclVatCents: { $sum: signedByInvoiceKind(centsExpression("$totalIncludingTax")) },
         },
       },
     ]),
     Invoice.aggregate<{ _id: mongoose.Types.ObjectId; inclCents: number }>([
-      { $match: { ...invoiceQuery, status: { $in: UNPAID_INVOICE_STATUSES } } },
+      { $match: { ...invoiceQuery, status: { $in: UNPAID_INVOICE_STATUSES }, ...NOT_CREDIT_NOTE_FILTER } },
       { $project: { inclCents: centsExpression("$totalIncludingTax") } },
     ]),
   ]);
@@ -503,9 +511,10 @@ async function buildPeriodMetrics(
   const totalExpensesExclVatCents = toCents(expenseTotals.totalExpensesExclVatCents);
   const totalExpensesVatCents = toCents(expenseTotals.totalExpensesVatCents);
   const totalExpensesInclVatCents = toCents(expenseTotals.totalExpensesInclVatCents);
-  const totalRevenueExclVatCents = toCents(invoiceTotals.totalRevenueExclVatCents);
-  const totalRevenueVatCents = toCents(invoiceTotals.totalRevenueVatCents);
-  const totalRevenueInclVatCents = toCents(invoiceTotals.totalRevenueInclVatCents);
+  // M07/B7: signed (a period with more credit notes than invoices is negative); identical to toCents otherwise.
+  const totalRevenueExclVatCents = signedCents(invoiceTotals.totalRevenueExclVatCents);
+  const totalRevenueVatCents = signedCents(invoiceTotals.totalRevenueVatCents);
+  const totalRevenueInclVatCents = signedCents(invoiceTotals.totalRevenueInclVatCents);
 
   return {
     totalExpensesExclVatCents,
@@ -681,8 +690,8 @@ async function buildMonthlyTrend(
             year: { $year: "$date" },
             month: { $month: "$date" },
           },
-          revenueExclVatCents: { $sum: "$totalExcludingTax" },
-          revenueVatCents: { $sum: "$totalVat" },
+          revenueExclVatCents: { $sum: signedByInvoiceKind("$totalExcludingTax") },
+          revenueVatCents: { $sum: signedByInvoiceKind("$totalVat") },
         },
       },
     ]),
@@ -699,9 +708,9 @@ async function buildMonthlyTrend(
     const expenseRow = expenseMap.get(month.key);
     const invoiceRow = invoiceMap.get(month.key);
     const expensesExclVatCents = toCents(expenseRow?.expensesExclVatCents);
-    const revenueExclVatCents = toCents(invoiceRow?.revenueExclVatCents);
+    const revenueExclVatCents = signedCents(invoiceRow?.revenueExclVatCents);
     const expensesVatCents = toCents(expenseRow?.expensesVatCents);
-    const revenueVatCents = toCents(invoiceRow?.revenueVatCents);
+    const revenueVatCents = signedCents(invoiceRow?.revenueVatCents);
 
     return {
       key: month.key,

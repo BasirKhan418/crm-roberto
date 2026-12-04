@@ -283,6 +283,43 @@ const CONSTRUCTION_CALLS: Array<["GET" | "POST" | "PUT" | "PATCH" | "DELETE", st
   ["POST", `/api/projects/${beta.projects.inProgress}/external-participants/${beta.chat.participant}/revoke`],
   ["POST", `/api/projects/${beta.projects.inProgress}/external-participants/${beta.chat.participant}/renew`],
   // end M06/B6
+  // M07/B3 (agent A)
+  ["GET", `/api/projects/${beta.m07.multiVatProject}/work-items/${beta.m07.multiVatItems[0]}/progress`],
+  ["POST", `/api/projects/${beta.m07.multiVatProject}/work-items/${beta.m07.multiVatItems[0]}/progress`],
+  ["POST", `/api/projects/${beta.m07.multiVatProject}/progress/batch`],
+  ["GET", `/api/projects/${beta.m07.multiVatProject}/progress/summary`],
+  // end M07/B3
+  // M07/B4 (agent A)
+  ["GET", `/api/projects/${beta.m07.multiVatProject}/amendments`],
+  ["POST", `/api/projects/${beta.m07.multiVatProject}/amendments`],
+  ["POST", `/api/projects/${beta.m07.multiVatProject}/amendments/report`],
+  ["GET", `/api/projects/${beta.m07.multiVatProject}/amendments/${beta.m07.reportedAmendment}`],
+  ["PATCH", `/api/projects/${beta.m07.multiVatProject}/amendments/${beta.m07.reportedAmendment}`],
+  ["DELETE", `/api/projects/${beta.m07.multiVatProject}/amendments/${beta.m07.reportedAmendment}`],
+  ["POST", `/api/projects/${beta.m07.multiVatProject}/amendments/${beta.m07.reportedAmendment}/send`],
+  ["POST", `/api/projects/${beta.m07.multiVatProject}/amendments/${beta.m07.reportedAmendment}/cancel`],
+  ["POST", `/api/projects/${beta.m07.multiVatProject}/amendments/${beta.m07.reportedAmendment}/reopen`],
+  ["GET", `/api/projects/${beta.m07.multiVatProject}/amendments/${beta.m07.reportedAmendment}/pdf`],
+  // end M07/B4
+  // M07/B5 (agent B): project billing (the credit-note route is not feature-gated: invoices are not, M07-D16)
+  ["GET", `/api/projects/${beta.m07.multiVatProject}/billing/summary`],
+  ["POST", `/api/projects/${beta.m07.multiVatProject}/billing/preview`],
+  ["POST", `/api/projects/${beta.m07.multiVatProject}/billing/issue`],
+  ["GET", `/api/projects/${beta.m07.multiVatProject}/billing/schedule`],
+  ["PUT", `/api/projects/${beta.m07.multiVatProject}/billing/schedule`],
+  ["POST", `/api/projects/${beta.m07.multiVatProject}/billing/schedule/${beta.m07.scheduleEntries[0]}/skip`],
+  // end M07/B5
+  // M07/B6 (agent C): Beta has construction OFF → every completion route answers 403 before any lookup (any id).
+  ["GET", `/api/projects/${beta.projects.inProgress}/completion-reports`],
+  ["POST", `/api/projects/${beta.projects.inProgress}/completion-reports`],
+  ["GET", `/api/projects/${beta.m07.multiVatProject}/completion-reports/${beta.m07.completionReport}`],
+  ["PATCH", `/api/projects/${beta.m07.multiVatProject}/completion-reports/${beta.m07.completionReport}`],
+  ["POST", `/api/projects/${beta.m07.multiVatProject}/completion-reports/${beta.m07.completionReport}/sign-onsite`],
+  ["POST", `/api/projects/${beta.m07.multiVatProject}/completion-reports/${beta.m07.completionReport}/send-remote`],
+  ["POST", `/api/projects/${beta.m07.multiVatProject}/completion-reports/${beta.m07.completionReport}/new-version`],
+  ["GET", `/api/projects/${beta.m07.multiVatProject}/completion-reports/${beta.m07.completionReport}/pdf`],
+  ["PATCH", `/api/projects/${beta.m07.multiVatProject}/completion-reports/${beta.m07.completionReport}/reservations/${beta.m07.completionReservation}/resolve`],
+  // end M07/B6
 ];
 
 test.describe("construction feature off (Beta)", () => {

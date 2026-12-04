@@ -10,6 +10,7 @@ import Payment from "@/db/models/Payment";
 import Supplier from "@/db/models/Supplier";
 import Ticket from "@/db/models/Ticket";
 import User from "@/db/models/User";
+import { invoiceSign, isCreditNote } from "@/lib/invoices/kind";
 import { listExpenses } from "@/db/repository/expense";
 import { listExpenseCategories } from "@/db/repository/expenseCategory";
 import { createTicket } from "@/db/repository/ticket";
@@ -131,6 +132,10 @@ type AccountantSalesInvoiceItem = {
   amountPaidCents: number;
   amountRemainingCents: number;
   pdfDownloadUrl: string;
+  /** M07/B7 (additive): kind badge; a credit note's amounts are negative and point to the credited invoice. */
+  invoiceKind: "standard" | "advance" | "progress" | "final" | "credit_note";
+  creditNoteOfInvoiceId: string | null;
+  creditNoteOfInvoiceNumber: string | null;
 };
 
 type AccountantSalesInvoicesData = {
@@ -545,7 +550,7 @@ export async function listAccountantSalesInvoices(params: {
 
   const [items, total] = await Promise.all([
     Invoice.find(scopedQuery)
-      .select("_id invoiceNumber date dueDate status accountantProcessed totalExcludingTax totalVat totalIncludingTax clientSnapshot")
+      .select("_id invoiceNumber date dueDate status accountantProcessed totalExcludingTax totalVat totalIncludingTax clientSnapshot invoiceKind creditNoteOfInvoiceId")
       .sort({ [sortBy]: direction })
       .skip(skip)
       .limit(limit)
@@ -560,9 +565,23 @@ export async function listAccountantSalesInvoices(params: {
         totalVat?: number;
         totalIncludingTax?: number;
         clientSnapshot?: { fullName?: string; companyName?: string | null };
+        invoiceKind?: string | null;
+        creditNoteOfInvoiceId?: mongoose.Types.ObjectId | null;
       }>>(),
     Invoice.countDocuments(scopedQuery),
   ]);
+
+  // M07/B7: numbers of the invoices credited by the credit notes of this page (one batched query).
+  const creditedIds = [...new Set(items.map((invoice) => invoice.creditNoteOfInvoiceId).filter(Boolean).map(String))];
+  const creditedNumbers = new Map(
+    creditedIds.length > 0
+      ? (
+          await Invoice.find(scopedFilter(tenant, "userId", { _id: { $in: creditedIds.map((id) => new mongoose.Types.ObjectId(id)) } }))
+            .select("_id invoiceNumber")
+            .lean<Array<{ _id: mongoose.Types.ObjectId; invoiceNumber: string }>>()
+        ).map((row) => [String(row._id), row.invoiceNumber])
+      : []
+  );
 
   const invoiceIds = items.map((invoice) => invoice._id);
   const payments = invoiceIds.length > 0
@@ -586,7 +605,9 @@ export async function listAccountantSalesInvoices(params: {
 
   const normalizedItems = items.map((invoice) => {
     const amountPaidCents = paidByInvoiceId.get(String(invoice._id)) || 0;
-    const totalIncludingTaxCents = toCents(invoice.totalIncludingTax);
+    const creditNote = isCreditNote(invoice);
+    const sign = invoiceSign(invoice);
+    const totalIncludingTaxCents = sign * toCents(invoice.totalIncludingTax);
 
     return {
       id: String(invoice._id),
@@ -597,12 +618,16 @@ export async function listAccountantSalesInvoices(params: {
       dueDate: toIsoStringOrNull(invoice.dueDate),
       status: normalizeInvoiceStatus(invoice.status, invoice.dueDate),
       accountantProcessed: Boolean(invoice.accountantProcessed),
-      totalExcludingTaxCents: toCents(invoice.totalExcludingTax),
-      totalVatCents: toCents(invoice.totalVat),
+      totalExcludingTaxCents: sign * toCents(invoice.totalExcludingTax),
+      totalVatCents: sign * toCents(invoice.totalVat),
       totalIncludingTaxCents,
       amountPaidCents,
-      amountRemainingCents: Math.max(0, totalIncludingTaxCents - amountPaidCents),
+      // A credit note has nothing to collect.
+      amountRemainingCents: creditNote ? 0 : Math.max(0, totalIncludingTaxCents - amountPaidCents),
       pdfDownloadUrl: `/api/accountant/sales-invoices/${String(invoice._id)}/pdf`,
+      invoiceKind: (invoice.invoiceKind || "standard") as AccountantSalesInvoiceItem["invoiceKind"],
+      creditNoteOfInvoiceId: invoice.creditNoteOfInvoiceId ? String(invoice.creditNoteOfInvoiceId) : null,
+      creditNoteOfInvoiceNumber: invoice.creditNoteOfInvoiceId ? creditedNumbers.get(String(invoice.creditNoteOfInvoiceId)) ?? null : null,
     } satisfies AccountantSalesInvoiceItem;
   });
 

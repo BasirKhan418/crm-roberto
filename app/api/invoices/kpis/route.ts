@@ -3,6 +3,7 @@ import { NextResponse } from 'next/server';
 import ConnectDb from '@/db/connectDb';
 import Invoice from '@/db/models/Invoice';
 import { authorizeCompanyRoute } from '@/lib/company-route-access';
+import { CREDIT_NOTE_KIND, NOT_CREDIT_NOTE_FILTER, signedByInvoiceKind } from '@/lib/invoices/kind';
 import { getStartOfTomorrow } from '@/lib/invoices/overdue';
 import { scopedFilter } from '@/lib/tenant';
 
@@ -26,12 +27,13 @@ export async function GET() {
       { $match: scopedFilter(auth.tenant, 'userId') },
       {
         $facet: {
+          // M07/B7: counts are of invoices (credit notes excluded); amounts are net (credit notes negative).
           all: [
             {
               $group: {
                 _id: null,
-                count: { $sum: 1 },
-                totalTTC: { $sum: { $ifNull: ['$totalIncludingTax', 0] } },
+                count: { $sum: { $cond: [{ $eq: ['$invoiceKind', CREDIT_NOTE_KIND] }, 0, 1] } },
+                totalTTC: { $sum: signedByInvoiceKind({ $ifNull: ['$totalIncludingTax', 0] }) },
               },
             },
           ],
@@ -39,6 +41,7 @@ export async function GET() {
             {
               $match: {
                 status: 'unpaid',
+                ...NOT_CREDIT_NOTE_FILTER,
                 // Exclude invoices already counted as overdue so the KPI
                 // buckets (unpaid / overdue) are mutually exclusive.
                 $or: [
@@ -57,7 +60,7 @@ export async function GET() {
             },
           ],
           paid: [
-            { $match: { status: 'paid' } },
+            { $match: { status: 'paid', ...NOT_CREDIT_NOTE_FILTER } },
             {
               $group: {
                 _id: null,
@@ -69,6 +72,7 @@ export async function GET() {
           overdue: [
             {
               $match: {
+                ...NOT_CREDIT_NOTE_FILTER,
                 $or: [
                   { status: 'overdue' },
                   {
@@ -90,9 +94,9 @@ export async function GET() {
             {
               $group: {
                 _id: null,
-                totalHT: { $sum: { $ifNull: ['$totalExcludingTax', 0] } },
-                totalVat: { $sum: { $ifNull: ['$totalVat', 0] } },
-                totalTTC: { $sum: { $ifNull: ['$totalIncludingTax', 0] } },
+                totalHT: { $sum: signedByInvoiceKind({ $ifNull: ['$totalExcludingTax', 0] }) },
+                totalVat: { $sum: signedByInvoiceKind({ $ifNull: ['$totalVat', 0] }) },
+                totalTTC: { $sum: signedByInvoiceKind({ $ifNull: ['$totalIncludingTax', 0] }) },
               },
             },
           ],

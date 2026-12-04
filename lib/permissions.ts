@@ -64,7 +64,11 @@ export type PermissionModuleKey =
   | "materials"
   | "purchaseOrders"
   | "projectMedia"
-  | "projectChat";
+  | "projectChat"
+  // M07 progress, amendments, completion (00-GROUND-RULES §4.1)
+  | "progress"
+  | "amendments"
+  | "completion";
 
 export type ModulePermissionSet = {
   canView: boolean;
@@ -278,6 +282,11 @@ export function getDefaultModulePermissions(
     return normalizeModulePermissionSet(m06Defaults(normalizedRole, moduleKey));
   }
 
+  // M07 progress / amendments / completion (00-GROUND-RULES §4.1).
+  if (moduleKey === "progress" || moduleKey === "amendments" || moduleKey === "completion") {
+    return normalizeModulePermissionSet(m07Defaults(normalizedRole, moduleKey));
+  }
+
   if (moduleKey === "settings" || moduleKey === "auditTrail") {
     return normalizeModulePermissionSet({
       canView: canAdministerCompany,
@@ -415,6 +424,35 @@ function m06Defaults(role: AppRole, moduleKey: keyof typeof M06_LEVELS): ModuleP
   return {
     canView: level !== "none",
     canCreate: edit,
+    canEdit: edit,
+    canDelete: full,
+    canExport: full,
+    canManage: full,
+  };
+}
+
+/**
+ * M07 defaults, administrator / manager / standard / secretary / technician / read_only / accountant:
+ *   progress    full / full / edit / view / edit   / view / –
+ *   amendments  full / full / –    / view / create / view / –   (technician: field reports only, M07/B1 §2)
+ *   completion  full / full / edit / view / edit   / view / –
+ * super_admin = administrator. "create" = view + create only: the amendment routes force status "reported" and drop
+ * prices for callers without amendments:manage.
+ */
+type M07Level = "full" | "edit" | "create" | "view" | "none";
+const M07_LEVELS: Record<"progress" | "amendments" | "completion", Record<AppRole, M07Level>> = {
+  progress: { super_admin: "full", administrator: "full", manager: "full", standard_user: "edit", secretary: "view", technician: "edit", read_only: "view", external_accountant: "none" },
+  amendments: { super_admin: "full", administrator: "full", manager: "full", standard_user: "none", secretary: "view", technician: "create", read_only: "view", external_accountant: "none" },
+  completion: { super_admin: "full", administrator: "full", manager: "full", standard_user: "edit", secretary: "view", technician: "edit", read_only: "view", external_accountant: "none" },
+};
+
+function m07Defaults(role: AppRole, moduleKey: keyof typeof M07_LEVELS): ModulePermissionSet {
+  const level = M07_LEVELS[moduleKey][role];
+  const full = level === "full";
+  const edit = full || level === "edit";
+  return {
+    canView: level !== "none",
+    canCreate: edit || level === "create",
     canEdit: edit,
     canDelete: full,
     canExport: full,

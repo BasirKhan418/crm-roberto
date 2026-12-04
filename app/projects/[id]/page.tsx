@@ -45,6 +45,11 @@ const tabFallback = () => <Skeleton className="h-40 w-full" />;
 const ProjectMaterialsTab = dynamic(() => import('@/components/projects/materials/ProjectMaterialsTab').then((module) => module.ProjectMaterialsTab), { ssr: false, loading: tabFallback });
 const ProjectPhotosTab = dynamic(() => import('@/components/projects/media/ProjectPhotosTab').then((module) => module.ProjectPhotosTab), { ssr: false, loading: tabFallback });
 const ProjectHistoryTab = dynamic(() => import('@/components/projects/media/ProjectHistoryTab').then((module) => module.ProjectHistoryTab), { ssr: false, loading: tabFallback });
+// M07: progress, amendments, billing, completion tabs (lazy, like M06-D13).
+const ProjectProgressTab = dynamic(() => import('@/components/projects/progress/ProjectProgressTab').then((module) => module.ProjectProgressTab), { ssr: false, loading: tabFallback });
+const ProjectAmendmentsTab = dynamic(() => import('@/components/projects/amendments/ProjectAmendmentsTab').then((module) => module.ProjectAmendmentsTab), { ssr: false, loading: tabFallback });
+const ProjectBillingTab = dynamic(() => import('@/components/projects/billing/ProjectBillingTab').then((module) => module.ProjectBillingTab), { ssr: false, loading: tabFallback });
+const ProjectCompletionTab = dynamic(() => import('@/components/projects/completion/ProjectCompletionTab').then((module) => module.ProjectCompletionTab), { ssr: false, loading: tabFallback });
 import { apiMessageText, replaceQueryParam, sendBusinessRequest } from '@/hooks/business-query';
 import { useAuthMe } from '@/hooks/useAuthMe';
 import { useProject } from '@/hooks/useProject';
@@ -57,13 +62,18 @@ import { getDefaultCrmLandingPath, hasModuleActionAccess } from '@/lib/route-acc
 
 /** Tab order of M03 §6 F2 (+ M04/F4 work items). Tabs whose module the user cannot use are not rendered. */
 // M06: materials, photos, history, messages (construction feature + the module's view permission).
-const PROJECT_TABS = ['overview', 'workItems', 'materials', 'photos', 'history', 'messages', 'tasks', 'calendar', 'documents', 'decisions', 'time', 'finance', 'links'] as const;
+// M07: progress, amendments, billing (projectFinancials:view), completion.
+const PROJECT_TABS = ['overview', 'workItems', 'progress', 'amendments', 'billing', 'completion', 'materials', 'photos', 'history', 'messages', 'tasks', 'calendar', 'documents', 'decisions', 'time', 'finance', 'links'] as const;
 type ProjectTab = (typeof PROJECT_TABS)[number];
 const M06_TAB_LABELS: Partial<Record<ProjectTab, string>> = {
   materials: 'materials.entityNamePlural',
   photos: 'projectMedia.entityNamePlural',
   history: 'projectMedia.historyTab',
   messages: 'projectChat.messagesTab',
+  progress: 'progress.tabLabel',
+  amendments: 'amendments.tabLabel',
+  billing: 'billing.tabLabel',
+  completion: 'completion.tabLabel',
 };
 
 export default function ProjectDetailPage() {
@@ -96,6 +106,10 @@ export default function ProjectDetailPage() {
     overview: true,
     // M04/F4: work items exist only with the construction module (the API answers 403 otherwise).
     workItems: user?.featureFlags?.construction === true,
+    progress: user?.featureFlags?.construction === true && access('progress', 'view'),
+    amendments: user?.featureFlags?.construction === true && access('amendments', 'view'),
+    billing: user?.featureFlags?.construction === true && canViewFinancials,
+    completion: user?.featureFlags?.construction === true && access('completion', 'view'),
     materials: user?.featureFlags?.construction === true && access('materials', 'view'),
     photos: user?.featureFlags?.construction === true && access('projectMedia', 'view'),
     history: user?.featureFlags?.construction === true && access('projectMedia', 'view'),
@@ -273,6 +287,26 @@ export default function ProjectDetailPage() {
                   canViewClients: access('clients', 'view'),
                 }}
               />
+            </TabsContent>
+          ) : null}
+          {available.progress ? (
+            <TabsContent value="progress">
+              <ProjectProgressTab projectId={project._id} />
+            </TabsContent>
+          ) : null}
+          {available.amendments ? (
+            <TabsContent value="amendments">
+              <ProjectAmendmentsTab projectId={project._id} />
+            </TabsContent>
+          ) : null}
+          {available.billing ? (
+            <TabsContent value="billing">
+              <ProjectBillingTab projectId={project._id} />
+            </TabsContent>
+          ) : null}
+          {available.completion ? (
+            <TabsContent value="completion">
+              <ProjectCompletionTab projectId={project._id} />
             </TabsContent>
           ) : null}
           {available.materials ? (

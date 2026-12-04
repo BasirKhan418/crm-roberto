@@ -1,5 +1,11 @@
 import mongoose, { type Model } from "mongoose";
 
+import {
+  ADVANCE_RECOVERY_MODES,
+  DEFAULT_AMENDMENT_NUMBERING_PATTERN,
+  DEFAULT_BILLING_SETTINGS,
+  DEFAULT_CREDIT_NOTE_NUMBERING_PATTERN,
+} from "@/lib/construction/constants";
 import { DEFAULT_NUMBERING_PATTERNS, DEFAULT_PROJECT_NUMBERING_PATTERN, RESET_POLICIES } from "@/lib/numbering/pattern";
 
 /**
@@ -49,6 +55,10 @@ const CompanySettingsSchema = new mongoose.Schema(
       invoice: { type: NumberingDocSchema(DEFAULT_NUMBERING_PATTERNS.invoice), default: () => ({}) },
       // M03 §4.6: project numbers (Counter key "project:<YYYY>"); not editable in the M02 numbering page yet (M03-D4).
       project: { type: NumberingDocSchema(DEFAULT_PROJECT_NUMBERING_PATTERN), default: () => ({}) },
+      // M07/B1 (M07-D5): amendments (Counter "amendment:<YYYY>") and credit notes (Counter "creditNote:<YYYY>"); stored
+      // like project numbering, not editable in the M02 numbering page yet (the numbering API shape is unchanged).
+      amendment: { type: NumberingDocSchema(DEFAULT_AMENDMENT_NUMBERING_PATTERN), default: () => ({}) },
+      creditNote: { type: NumberingDocSchema(DEFAULT_CREDIT_NOTE_NUMBERING_PATTERN), default: () => ({}) },
       history: { type: [NumberingHistorySchema], default: [] },
     },
     defaults: {
@@ -81,6 +91,14 @@ const CompanySettingsSchema = new mongoose.Schema(
     materials: {
       autoReserveOnReceipt: { type: Boolean, default: true },
     },
+    // M07/B1 §4: project billing options (no company UI in M07; read with defaults by lib/construction/settings.ts).
+    billing: {
+      advanceRecoveryMode: { type: String, enum: ADVANCE_RECOVERY_MODES, default: DEFAULT_BILLING_SETTINGS.advanceRecoveryMode },
+      allowProgressOverrun: { type: Boolean, default: DEFAULT_BILLING_SETTINGS.allowProgressOverrun },
+      hideAmountsOnCompletion: { type: Boolean, default: DEFAULT_BILLING_SETTINGS.hideAmountsOnCompletion },
+      amendmentValidityDays: { type: Number, default: DEFAULT_BILLING_SETTINGS.amendmentValidityDays, min: 1, max: 365 },
+      completionLinkValidityDays: { type: Number, default: DEFAULT_BILLING_SETTINGS.completionLinkValidityDays, min: 1, max: 365 },
+    },
     updatedBy: { type: mongoose.Schema.Types.ObjectId, ref: "User", default: null },
   },
   { timestamps: true }
@@ -95,6 +113,8 @@ export interface CompanySettingsDocument {
     quote: { pattern: string; resetPolicy: "yearly" | "never" };
     invoice: { pattern: string; resetPolicy: "yearly" | "never" };
     project?: { pattern: string; resetPolicy: "yearly" | "never" };
+    amendment?: { pattern: string; resetPolicy: "yearly" | "never" };
+    creditNote?: { pattern: string; resetPolicy: "yearly" | "never" };
     history: Array<{
       docType: "quote" | "invoice";
       pattern: string;
@@ -121,6 +141,13 @@ export interface CompanySettingsDocument {
   emailTemplates: {
     quoteSend: { subject: LocalizedText; body: LocalizedText };
     invoiceSend: { subject: LocalizedText; body: LocalizedText };
+  };
+  billing?: {
+    advanceRecoveryMode?: "prorata" | "final";
+    allowProgressOverrun?: boolean;
+    hideAmountsOnCompletion?: boolean;
+    amendmentValidityDays?: number;
+    completionLinkValidityDays?: number;
   };
   updatedBy?: mongoose.Types.ObjectId | null;
   createdAt?: Date;

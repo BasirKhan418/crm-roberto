@@ -70,7 +70,12 @@ export type AuditEntity =
   | "materialRequirement"
   | "purchaseOrder"
   // M06/B5 (append only)
-  | "projectMedia";
+  | "projectMedia"
+  // M07/B3–B4 (agent A, append only; the AuditLog enum already has them)
+  | "progress"
+  | "amendment"
+  // M07/B6 (agent C)
+  | "completionReport";
 
 type AuditSource = "ui" | "api" | "system";
 

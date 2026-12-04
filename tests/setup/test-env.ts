@@ -45,6 +45,8 @@ export function buildTestServerEnv(mongoUri: string): Record<string, string> {
     TENDER_EXTRACTION_MODE: "inline",
     // M06: media processing + transcription run in the API process (no worker on the test server).
     MEDIA_PROCESSING_MODE: "inline",
+    // KI-004 / M07-D15: quote / invoice PDFs are rendered and emailed in the send request (no document-delivery worker).
+    PDF_RENDER_MODE: "inline",
     INVENTORY_PROVIDER: "roby",
     VOICE_PROVIDER: "openai",
     TRANSCRIPTION_MODEL: "whisper-1",

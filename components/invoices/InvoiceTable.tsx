@@ -351,7 +351,7 @@ export default function InvoiceTable({
               {labels.view}
             </Link>
           </DropdownMenuItem>
-          {canManageActions && !invoice.quoteId && !invoice.sentAt ? (
+          {canManageActions && !invoice.quoteId && !invoice.sentAt && (invoice.invoiceKind || 'standard') === 'standard' && !(Number(invoice.creditedAmountExclTax ?? 0) > 0) ? (
             <DropdownMenuItem asChild>
               <Link href={`/invoices/${invoice._id}/edit`}>
                 <PencilIcon className="size-4" />

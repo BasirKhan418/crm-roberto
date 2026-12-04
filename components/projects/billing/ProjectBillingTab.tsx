@@ -1,0 +1,116 @@
+'use client';
+
+import { useState } from 'react';
+
+import { FilePlus2Icon, InfoIcon } from 'lucide-react';
+
+import { BillingInvoicesList } from '@/components/projects/billing/BillingInvoicesList';
+import { BillingKpis } from '@/components/projects/billing/BillingKpis';
+import { CreditNoteDialog } from '@/components/projects/billing/CreditNoteDialog';
+import { NewInvoiceWizard, type WizardPrefill } from '@/components/projects/billing/NewInvoiceWizard';
+import { ScheduleEditor } from '@/components/projects/billing/ScheduleEditor';
+import { useLocale } from '@/components/providers/locale-provider';
+import { Button } from '@/components/ui/button';
+import ErrorMessage from '@/components/ui/ErrorMessage';
+import KpiCards from '@/components/ui/KpiCards';
+import { Skeleton } from '@/components/ui/skeleton';
+import { useIsMobile } from '@/hooks/use-mobile';
+import { useAuthMe } from '@/hooks/useAuthMe';
+import { useProject } from '@/hooks/useProject';
+import { useClientEmail, useProjectBilling, type BillingInvoiceRow } from '@/hooks/useProjectBilling';
+import { wizardPrefillOfEntry } from '@/lib/construction/billing-ui';
+import { translate } from '@/lib/i18n/messages';
+import { hasModuleActionAccess } from '@/lib/route-access';
+
+type DialogState = { kind: 'wizard'; prefill: WizardPrefill | null } | { kind: 'creditNote'; invoice: BillingInvoiceRow } | null;
+
+/**
+ * M07/F3 (agent B): project Billing tab, mounted by app/projects/[id]/page.tsx only with projectFinancials:view and
+ * the construction feature (money is never rendered without it). KPI cards + stacked bar, invoices with their credit
+ * notes, the "New invoice" wizard (invoices:create), credit notes (invoices:manage) and the invoicing schedule.
+ * Every amount is the server's (summary / previews); issued invoices are immutable (no edit action here).
+ */
+export function ProjectBillingTab({ projectId }: { projectId: string }) {
+  const { locale } = useLocale();
+  const t = (key: string, vars?: Record<string, string | number>) => translate(locale, `billing.ui.${key}`, vars);
+  const isMobile = useIsMobile();
+  const { user } = useAuthMe();
+  const access = (moduleKey: 'invoices', action: 'create' | 'manage') => hasModuleActionAccess({ role: user?.role, modulePermissions: user?.modulePermissions, moduleKey, action });
+  const canIssue = access('invoices', 'create');
+  const canCreditNote = access('invoices', 'manage');
+  const { summary, isLoading, error, mutate } = useProjectBilling(projectId);
+  const { project } = useProject(projectId);
+  const defaultRecipient = useClientEmail(canIssue && project?.clientId ? project.clientId : null);
+  const [dialog, setDialog] = useState<DialogState>(null);
+  const close = () => setDialog(null);
+  const refresh = () => void mutate();
+
+  return (
+    <section className="space-y-4" data-testid="project-billing-tab" data-project-id={projectId} aria-labelledby="billing-tab-title">
+      <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+        <h2 id="billing-tab-title" className="text-lg font-semibold">
+          {translate(locale, 'billing.tabLabel')}
+        </h2>
+        {canIssue && summary ? (
+          <Button type="button" className="min-h-11 sm:min-h-9" onClick={() => setDialog({ kind: 'wizard', prefill: null })} data-testid="billing-new-invoice">
+            <FilePlus2Icon className="size-4" aria-hidden />
+            {t('newInvoice')}
+          </Button>
+        ) : null}
+      </div>
+
+      {error ? (
+        <div className="space-y-2">
+          <ErrorMessage message={t('loadFailed')} />
+          <Button type="button" variant="outline" size="sm" onClick={refresh} data-testid="billing-retry">
+            {t('retry')}
+          </Button>
+        </div>
+      ) : isLoading || !summary ? (
+        <div className="space-y-3" role="status" aria-label={t('loading')}>
+          <KpiCards cards={[]} locale={locale} loading cols={4} skeletonCount={8} />
+          <Skeleton className="h-16 w-full rounded-xl" />
+          <Skeleton className="h-40 w-full rounded-xl" />
+        </div>
+      ) : (
+        <>
+          <BillingKpis summary={summary} locale={locale} />
+
+          <section className="space-y-2" aria-labelledby="billing-invoices-title">
+            <h3 id="billing-invoices-title" className="text-base font-semibold">
+              {t('invoices.title')}
+            </h3>
+            <p className="flex items-start gap-1.5 text-xs text-muted-foreground" data-testid="billing-immutable-notice">
+              <InfoIcon className="mt-0.5 size-3.5 shrink-0" aria-hidden />
+              {t('immutableNotice')}
+            </p>
+            <BillingInvoicesList
+              invoices={summary.invoices}
+              creditNotes={summary.creditNotes}
+              locale={locale}
+              isMobile={isMobile}
+              canCreditNote={canCreditNote}
+              onCreditNote={(invoice) => setDialog({ kind: 'creditNote', invoice })}
+            />
+          </section>
+
+          <ScheduleEditor
+            key={`${summary.schedule.updatedAt ?? 'none'}:${summary.schedule.entries.map((entry) => `${entry._id}:${entry.status}`).join(',')}`}
+            projectId={projectId}
+            schedule={summary.schedule}
+            locale={locale}
+            isMobile={isMobile}
+            canEdit={canIssue}
+            onSaved={refresh}
+            onReview={(entry) => setDialog({ kind: 'wizard', prefill: { ...wizardPrefillOfEntry(entry, locale), scheduleEntryId: entry._id } })}
+          />
+        </>
+      )}
+
+      {dialog?.kind === 'wizard' ? <NewInvoiceWizard projectId={projectId} locale={locale} defaultRecipient={defaultRecipient} prefill={dialog.prefill} onOpenChange={(open) => (open ? undefined : close())} onIssued={refresh} /> : null}
+      {dialog?.kind === 'creditNote' ? (
+        <CreditNoteDialog invoiceId={dialog.invoice.id} invoiceNumber={dialog.invoice.number} locale={locale} onOpenChange={(open) => (open ? undefined : close())} onIssued={refresh} />
+      ) : null}
+    </section>
+  );
+}

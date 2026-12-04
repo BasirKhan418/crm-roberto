@@ -35,6 +35,9 @@ const DocumentSchema = new mongoose.Schema(
     versions: { type: [VersionSchema], default: [] },
     currentVersion: { type: Number, default: 1 },
     tags: { type: [String], default: [] },
+    // M07/B6: archived signed documents (signed completion report / amendment) are immutable: no new version, no
+    // rename, no delete (document routes answer 409 documents.immutable).
+    immutable: { type: Boolean, default: false },
     createdBy: { type: ObjectId, ref: "User", required: true },
     updatedBy: { type: ObjectId, ref: "User", default: null },
     deletedAt: { type: Date, default: null },

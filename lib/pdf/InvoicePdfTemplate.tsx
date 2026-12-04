@@ -6,6 +6,7 @@ import { formatInvoiceDisplayNumber } from '@/lib/i18n/messages';
 import { getPaymentMethodLabel, getPaymentTypeLabel } from '@/lib/payments';
 import { hasStructuredAddress } from '@/lib/address';
 import type { AddressDetails as SharedAddressDetails } from '@/lib/address';
+import type { ProjectBillingPdfData } from '@/lib/pdf/project-billing-pdf';
 
 type InvoiceAddressDetails = SharedAddressDetails;
 
@@ -85,6 +86,11 @@ interface InvoiceData {
   depositPercentage?: number;
   notes?: string | null;
   payments?: InvoicePaymentItem[];
+  /**
+   * M07/B5: advance / progress / final invoices and credit notes (title, progress table, advance deduction, contract
+   * summary, credited invoice). Absent on standard invoices, whose layout is unchanged (byte-identical PDF).
+   */
+  projectBilling?: ProjectBillingPdfData | null;
 }
 
 interface InvoicePdfTemplateProps {
@@ -763,7 +769,236 @@ function getStatusPresentation(
   };
 }
 
+// ── M07/B5: project billing (only used when invoice.projectBilling is set) ──
+const billingTranslations = {
+  en: {
+    advance: 'ADVANCE INVOICE',
+    progress: 'PROGRESS INVOICE',
+    progressNumbered: 'PROGRESS INVOICE N° {n}',
+    final: 'FINAL INVOICE',
+    creditNote: 'CREDIT NOTE',
+    project: 'Project',
+    creditNoteFor: 'Credit note for invoice',
+    reason: 'Reason',
+    progressTable: 'Work progress',
+    colNo: 'No',
+    colDescription: 'Description',
+    colUnit: 'Unit',
+    colContract: 'Contract qty',
+    colPrevious: 'Previous',
+    colCumulative: 'Cumulative',
+    colThis: 'This period',
+    colPercent: 'Cum. %',
+    colAmount: 'Amount HT',
+    workThisPeriod: 'Work this period excl. tax',
+    advanceDeduction: 'Advance deduction',
+    advanceDeductionTitle: 'Deduction of advances already invoiced',
+    vatRate: 'VAT rate',
+    amountExcl: 'Amount excl. tax',
+    vatAmount: 'VAT',
+    contractSummary: 'Contract summary (excl. tax)',
+    contractOriginal: 'Original contract',
+    contractAmendments: 'Accepted amendments',
+    contractTotal: 'Contract total',
+    invoicedToDate: 'Invoiced to date (incl. this invoice)',
+    remainingToInvoice: 'Remaining to invoice',
+    creditTotal: 'Credit note total',
+  },
+  fr: {
+    advance: "FACTURE D'ACOMPTE",
+    progress: 'SITUATION DE TRAVAUX',
+    progressNumbered: 'SITUATION DE TRAVAUX N° {n}',
+    final: 'FACTURE DE SOLDE',
+    creditNote: 'AVOIR',
+    project: 'Chantier',
+    creditNoteFor: 'Avoir sur la facture',
+    reason: 'Motif',
+    progressTable: 'Avancement des travaux',
+    colNo: 'N°',
+    colDescription: 'Désignation',
+    colUnit: 'Unité',
+    colContract: 'Qté marché',
+    colPrevious: 'Précédent',
+    colCumulative: 'Cumulé',
+    colThis: 'Période',
+    colPercent: '% cumulé',
+    colAmount: 'Montant HT',
+    workThisPeriod: 'Travaux de la période HT',
+    advanceDeduction: "Déduction d'acompte",
+    advanceDeductionTitle: 'Déduction des acomptes déjà facturés',
+    vatRate: 'Taux TVA',
+    amountExcl: 'Montant HT',
+    vatAmount: 'TVA',
+    contractSummary: 'Récapitulatif du marché (HT)',
+    contractOriginal: 'Marché initial',
+    contractAmendments: 'Avenants acceptés',
+    contractTotal: 'Total du marché',
+    invoicedToDate: 'Facturé à ce jour (cette facture incluse)',
+    remainingToInvoice: 'Reste à facturer',
+    creditTotal: "Total de l'avoir",
+  },
+} as const;
+
+const billingStyles = StyleSheet.create({
+  projectLine: { fontSize: 9, color: '#334155', marginBottom: 8 },
+  creditRef: { fontSize: 10, fontWeight: 'bold', marginBottom: 2 },
+  pColNo: { width: '7%' },
+  pColDesc: { width: '25%' },
+  pColUnit: { width: '7%' },
+  pColQty: { width: '10%' },
+  pColPercent: { width: '9%' },
+  pColAmount: { width: '12%' },
+  smallCell: { fontSize: 8, paddingVertical: 4, paddingHorizontal: 3 },
+  deductionRow: { flexDirection: 'row', borderBottomWidth: 1, borderBottomColor: '#e2e8f0' },
+  dColRate: { width: '30%' },
+  dColAmount: { width: '35%' },
+  summaryBox: { borderWidth: 1, borderColor: '#cbd5e1', borderRadius: 6, padding: 8, marginTop: 10 },
+  summaryRow: { flexDirection: 'row', justifyContent: 'space-between', paddingVertical: 2 },
+  summaryStrong: { fontWeight: 'bold' },
+});
+
+function formatQuantity(value: number, locale: 'en' | 'fr'): string {
+  return new Intl.NumberFormat(locale === 'fr' ? 'fr-FR' : 'en-GB', { maximumFractionDigits: 3 }).format(value || 0).replace(/[  ]/g, ' ');
+}
+
+function formatPercent(value: number, locale: 'en' | 'fr'): string {
+  return `${new Intl.NumberFormat(locale === 'fr' ? 'fr-FR' : 'en-GB', { maximumFractionDigits: 2 }).format(value || 0).replace(/[  ]/g, ' ')} %`;
+}
+
+function billingTitle(billing: ProjectBillingPdfData, locale: 'en' | 'fr'): string {
+  const bt = billingTranslations[locale];
+  if (billing.kind === 'advance') return bt.advance;
+  if (billing.kind === 'final') return bt.final;
+  if (billing.kind === 'credit_note') return bt.creditNote;
+  return billing.sequence ? bt.progressNumbered.replace('{n}', String(billing.sequence)) : bt.progress;
+}
+
+function ProgressTable({ billing, locale }: { billing: ProjectBillingPdfData; locale: 'en' | 'fr' }) {
+  const bt = billingTranslations[locale];
+  const cell = [styles.cell, billingStyles.smallCell];
+  return (
+    <View style={styles.section}>
+      <Text style={styles.sectionTitle}>{bt.progressTable}</Text>
+      <View style={styles.table}>
+        <View style={styles.tableHeader} fixed>
+          <Text style={[...cell, billingStyles.pColNo]}>{bt.colNo}</Text>
+          <Text style={[...cell, billingStyles.pColDesc]}>{bt.colDescription}</Text>
+          <Text style={[...cell, billingStyles.pColUnit]}>{bt.colUnit}</Text>
+          <Text style={[...cell, billingStyles.pColQty, styles.right]}>{bt.colContract}</Text>
+          <Text style={[...cell, billingStyles.pColQty, styles.right]}>{bt.colPrevious}</Text>
+          <Text style={[...cell, billingStyles.pColQty, styles.right]}>{bt.colCumulative}</Text>
+          <Text style={[...cell, billingStyles.pColQty, styles.right]}>{bt.colThis}</Text>
+          <Text style={[...cell, billingStyles.pColPercent, styles.right]}>{bt.colPercent}</Text>
+          <Text style={[...cell, billingStyles.pColAmount, styles.right]}>{bt.colAmount}</Text>
+        </View>
+        {billing.progressLines.map((line, index) => (
+          <View
+            key={`progress-${index}`}
+            wrap={false}
+            style={[styles.tableRow, ...(index % 2 === 1 ? [styles.rowAlt] : []), ...(index === billing.progressLines.length - 1 ? [styles.rowLast] : [])]}
+          >
+            <Text style={[...cell, billingStyles.pColNo]}>{line.number ?? '-'}</Text>
+            <Text style={[...cell, billingStyles.pColDesc]}>{line.description || '-'}</Text>
+            <Text style={[...cell, billingStyles.pColUnit]}>{line.unit ?? '-'}</Text>
+            <Text style={[...cell, billingStyles.pColQty, styles.right]}>{formatQuantity(line.contractQuantity, locale)}</Text>
+            <Text style={[...cell, billingStyles.pColQty, styles.right]}>{formatQuantity(line.previousQuantity, locale)}</Text>
+            <Text style={[...cell, billingStyles.pColQty, styles.right]}>{formatQuantity(line.cumulativeQuantity, locale)}</Text>
+            <Text style={[...cell, billingStyles.pColQty, styles.right]}>{formatQuantity(line.thisQuantity, locale)}</Text>
+            <Text style={[...cell, billingStyles.pColPercent, styles.right]}>{formatPercent(line.cumulativePercent, locale)}</Text>
+            <Text style={[...cell, billingStyles.pColAmount, styles.right]}>{formatPrice(line.thisAmountExclTax)}</Text>
+          </View>
+        ))}
+      </View>
+    </View>
+  );
+}
+
+function AdvanceDeduction({ billing, locale }: { billing: ProjectBillingPdfData; locale: 'en' | 'fr' }) {
+  const bt = billingTranslations[locale];
+  const recovery = billing.advanceRecovery;
+  if (!recovery) return null;
+  return (
+    <View style={styles.notesSection} wrap={false}>
+      <Text style={styles.sectionTitle}>{bt.advanceDeductionTitle}</Text>
+      <View style={styles.table}>
+        <View style={styles.tableHeader}>
+          <Text style={[styles.cell, billingStyles.dColRate]}>{bt.vatRate}</Text>
+          <Text style={[styles.cell, billingStyles.dColAmount, styles.right]}>{bt.amountExcl}</Text>
+          <Text style={[styles.cell, billingStyles.dColAmount, styles.right]}>{bt.vatAmount}</Text>
+        </View>
+        {recovery.vatByRate.map((part, index) => (
+          <View key={`recovery-${index}`} style={billingStyles.deductionRow}>
+            <Text style={[styles.cell, billingStyles.dColRate]}>{`${part.vatRate}%`}</Text>
+            <Text style={[styles.cell, billingStyles.dColAmount, styles.right]}>{`- ${formatPrice(part.amountExclTax)}`}</Text>
+            <Text style={[styles.cell, billingStyles.dColAmount, styles.right]}>{`- ${formatPrice(part.vatAmount)}`}</Text>
+          </View>
+        ))}
+      </View>
+    </View>
+  );
+}
+
+function ContractSummary({ billing, locale }: { billing: ProjectBillingPdfData; locale: 'en' | 'fr' }) {
+  const bt = billingTranslations[locale];
+  const contract = billing.contract;
+  if (!contract) return null;
+  const rows: Array<[string, number, boolean]> = [
+    [bt.contractOriginal, contract.original, false],
+    [bt.contractAmendments, contract.amendments, false],
+    [bt.contractTotal, contract.total, true],
+    [bt.invoicedToDate, contract.invoicedToDate, false],
+    [bt.remainingToInvoice, contract.remaining, true],
+  ];
+  return (
+    <View style={billingStyles.summaryBox} wrap={false}>
+      <Text style={styles.sectionTitle}>{bt.contractSummary}</Text>
+      {rows.map(([label, value, strong]) => (
+        <View key={label} style={billingStyles.summaryRow}>
+          <Text style={strong ? [styles.value, billingStyles.summaryStrong] : styles.value}>{label}</Text>
+          <Text style={strong ? [styles.value, billingStyles.summaryStrong] : styles.value}>{formatPrice(value)}</Text>
+        </View>
+      ))}
+    </View>
+  );
+}
+
+function BillingTotals({ invoice, billing, locale }: { invoice: InvoiceData; billing: ProjectBillingPdfData; locale: 'en' | 'fr' }) {
+  const t = translations[locale];
+  const bt = billingTranslations[locale];
+  const recovery = billing.advanceRecovery?.amountExclTax ?? 0;
+  return (
+    <View style={styles.totalsSection}>
+      {billing.workBilled !== null && (billing.kind === 'progress' || billing.kind === 'final') ? (
+        <View style={styles.totalRow}>
+          <Text style={styles.totalLabel}>{bt.workThisPeriod}</Text>
+          <Text style={styles.totalValue}>{formatPrice(billing.workBilled)}</Text>
+        </View>
+      ) : null}
+      {recovery > 0 ? (
+        <View style={styles.totalRow}>
+          <Text style={styles.totalLabel}>{bt.advanceDeduction}</Text>
+          <Text style={styles.totalValue}>- {formatPrice(recovery)}</Text>
+        </View>
+      ) : null}
+      <View style={styles.totalRow}>
+        <Text style={styles.totalLabel}>{t.totalNet}</Text>
+        <Text style={styles.totalValue}>{formatPrice(invoice.totalExcludingTax)}</Text>
+      </View>
+      <View style={styles.totalRow}>
+        <Text style={styles.totalLabel}>{t.totalVat}</Text>
+        <Text style={styles.totalValue}>{formatPrice(invoice.totalVat)}</Text>
+      </View>
+      <View style={[styles.totalRow, styles.grandTotal]}>
+        <Text style={styles.totalLabel}>{billing.kind === 'credit_note' ? bt.creditTotal : t.totalIncl}</Text>
+        <Text style={styles.totalValue}>{formatPrice(invoice.totalIncludingTax)}</Text>
+      </View>
+    </View>
+  );
+}
+
 export function InvoicePdfTemplate({ invoice, company, paymentUrl = null, locale = 'en' }: InvoicePdfTemplateProps) {
+  const billing = invoice.projectBilling ?? null;
+  const bt = billingTranslations[locale];
   const t = translations[locale];
   const displayInvoiceNumber = formatInvoiceDisplayNumber(locale, invoice.invoiceNumber);
   const payments = invoice.payments ?? [];
@@ -809,7 +1044,7 @@ export function InvoicePdfTemplate({ invoice, company, paymentUrl = null, locale
           )}
 
           <View style={styles.identityCard}>
-            <Text style={styles.identityTitle}>{t.invoice}</Text>
+            <Text style={styles.identityTitle}>{billing ? billingTitle(billing, locale) : t.invoice}</Text>
             <Text style={styles.identityNumber}>{displayInvoiceNumber}</Text>
             <View style={styles.identityMetaRow}>
               <View style={styles.identityMetaCol}>
@@ -868,6 +1103,19 @@ export function InvoicePdfTemplate({ invoice, company, paymentUrl = null, locale
           </View>
         ) : null}
 
+        {billing && (billing.projectNumber || billing.projectName) ? (
+          <Text style={billingStyles.projectLine}>{`${bt.project}: ${[billing.projectNumber, billing.projectName].filter(Boolean).join(' – ')}`}</Text>
+        ) : null}
+        {billing?.kind === 'credit_note' && billing.originalInvoiceNumber ? (
+          <View style={styles.notesSection} wrap={false}>
+            <Text style={billingStyles.creditRef}>{`${bt.creditNoteFor} ${formatInvoiceDisplayNumber(locale, billing.originalInvoiceNumber)}`}</Text>
+            {billing.creditNoteReason ? <Text style={styles.notesText}>{`${bt.reason}: ${billing.creditNoteReason}`}</Text> : null}
+          </View>
+        ) : null}
+
+        {billing && (billing.kind === 'progress' || billing.kind === 'final') && billing.progressLines.length > 0 ? (
+          <ProgressTable billing={billing} locale={locale} />
+        ) : (
         <View style={styles.section}>
           <Text style={styles.sectionTitle}>{t.lineItems}</Text>
           <View style={styles.table}>
@@ -925,8 +1173,12 @@ export function InvoicePdfTemplate({ invoice, company, paymentUrl = null, locale
             )}
           </View>
         </View>
+        )}
+
+        {billing ? <AdvanceDeduction billing={billing} locale={locale} /> : null}
 
         <View style={styles.financialRow} wrap={false}>
+          {billing?.kind === 'credit_note' ? <View style={styles.paymentBox} /> : (
           <View style={styles.paymentBox}>
             <Text style={styles.sectionTitle}>{t.paymentSummary}</Text>
             <View style={styles.paymentRow}>
@@ -959,7 +1211,9 @@ export function InvoicePdfTemplate({ invoice, company, paymentUrl = null, locale
             </View>
             {paymentUrl ? <Link src={paymentUrl} style={styles.paymentLink}>{t.paymentLink}</Link> : null}
           </View>
+          )}
 
+          {billing ? <BillingTotals invoice={invoice} billing={billing} locale={locale} /> : (
           <View style={styles.totalsSection}>
             <View style={styles.totalRow}>
               <Text style={styles.totalLabel}>{t.totalExcl}</Text>
@@ -988,7 +1242,10 @@ export function InvoicePdfTemplate({ invoice, company, paymentUrl = null, locale
               <Text style={styles.totalValue}>{formatPrice(grandTotalWithLateFees)}</Text>
             </View>
           </View>
+          )}
         </View>
+
+        {billing ? <ContractSummary billing={billing} locale={locale} /> : null}
 
         {payments.length > 0 ? (
           <View style={styles.supplementarySection}>

@@ -6,6 +6,7 @@ import ConnectDb from '@/db/connectDb';
 import Invoice from '@/db/models/Invoice';
 import { createActivityLog } from '@/db/repository/activity';
 import { createI18nKey as i18nKey } from '@/lib/i18n/messages';
+import { isStandardInvoice } from '@/lib/invoices/kind';
 import { normalizeRecurrencePayload } from '@/lib/recurrence/core';
 import { getRecurrenceScheduleValidationKey } from '@/lib/recurrence/validation';
 import { buildValidationError } from '@/utils/api/validation';
@@ -38,14 +39,20 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
 
     await ConnectDb();
 
-    const invoice = await Invoice.findOne(scopedFilter(access.tenant, 'userId', { _id: id })).select('_id invoiceNumber dueDate').lean<{
+    const invoice = await Invoice.findOne(scopedFilter(access.tenant, 'userId', { _id: id })).select('_id invoiceNumber dueDate invoiceKind').lean<{
       _id: mongoose.Types.ObjectId;
       invoiceNumber: string;
       dueDate?: Date | null;
+      invoiceKind?: string | null;
     } | null>();
 
     if (!invoice) {
       return NextResponse.json({ success: false, message: 'Invoice not found' }, { status: 404 });
+    }
+
+    // M07/B7: only standard invoices recur (advance / progress / final invoices and credit notes are one-offs).
+    if (!isStandardInvoice(invoice)) {
+      return NextResponse.json({ success: false, message: i18nKey('billing.recurrenceStandardOnly') }, { status: 400 });
     }
 
     const recurrencePayload = normalizeRecurrencePayload(

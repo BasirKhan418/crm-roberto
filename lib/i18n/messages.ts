@@ -3,6 +3,7 @@ import { m03Messages } from './m03-messages';
 import { m04Messages } from './m04-messages';
 import { m05Messages } from './m05-messages';
 import { m06Messages } from './m06-messages';
+import { m07Messages } from './m07-messages';
 
 export type TranslationLocale = 'en' | 'fr';
 
@@ -263,6 +264,14 @@ const messages = {
         po_received: 'Purchase order received',
         project_message: 'New project message',
         media_added: 'New site report',
+        // M07: progress, amendments, billing schedule and completion bell entries.
+        progress_recorded: 'Progress recorded',
+        amendment_reported: 'Extra work reported',
+        amendment_accepted: 'Amendment accepted',
+        amendment_refused: 'Amendment refused',
+        invoice_proposal_ready: 'Invoice ready to review',
+        completion_signed: 'Completion report signed',
+        completion_refused: 'Completion report refused',
         client_created: 'Client added',
         client_updated: 'Client updated',
         client_deleted: 'Client removed',
@@ -808,6 +817,7 @@ const messages = {
     ...m04Messages.en,
     ...m05Messages.en,
     ...m06Messages.en,
+    ...m07Messages.en,
   },
   fr: {
     common: {
@@ -1063,6 +1073,14 @@ const messages = {
         po_received: 'Bon de commande réceptionné',
         project_message: 'Nouveau message projet',
         media_added: 'Nouveau signalement chantier',
+        // M07 : avancement, avenants, échéancier de facturation et réception.
+        progress_recorded: 'Avancement enregistré',
+        amendment_reported: 'Travaux supplémentaires signalés',
+        amendment_accepted: 'Avenant accepté',
+        amendment_refused: 'Avenant refusé',
+        invoice_proposal_ready: 'Facture à vérifier',
+        completion_signed: 'Procès-verbal de réception signé',
+        completion_refused: 'Procès-verbal de réception refusé',
         client_created: 'Client ajouté',
         client_updated: 'Client mis à jour',
         client_deleted: 'Client supprimé',
@@ -1608,6 +1626,7 @@ const messages = {
     ...m04Messages.fr,
     ...m05Messages.fr,
     ...m06Messages.fr,
+    ...m07Messages.fr,
   },
 } as const;
 
