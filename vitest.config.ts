@@ -20,6 +20,7 @@ export default defineConfig({
         "lib/construction/completion-state.ts": { branches: 100, functions: 100, lines: 100, statements: 100 },
         // M08 §11: the dashboard KPI maths (B1).
         "lib/construction/dashboard-calc.ts": { branches: 100, functions: 100, lines: 100, statements: 100 },
+        "lib/construction/dashboard-widgets.ts": { branches: 100, functions: 100, lines: 100, statements: 100 },
       },
     },
   },
