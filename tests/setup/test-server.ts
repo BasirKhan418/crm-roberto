@@ -53,8 +53,11 @@ async function main() {
 
   // Seed in-process with the test env (scripts/seed-test.ts refuses non-local URIs).
   Object.assign(process.env, testEnv);
-  const { runSeed } = await import("../../scripts/seed-test");
+  const { runSeed, SEED_IDS_PATH } = await import("../../scripts/seed-test");
   await runSeed();
+  // M08-D11: the golden dashboard company (Delta Chantiers), ids under `m08` in tests/.seed-ids.json.
+  const { runM08GoldenSeed } = await import("../../scripts/seed-m08-golden");
+  await runM08GoldenSeed(SEED_IDS_PATH);
   if (process.env.PERF_SEED === "1") {
     const { runPerfSeed } = await import("../perf/seed-perf");
     await runPerfSeed();

@@ -1579,6 +1579,9 @@ async function main() {
     })();
     console.log(`[seed-test] target ${host}`);
     await runSeed();
+    // M08-D11: the golden dashboard company (also seeded by tests/setup/test-server.ts).
+    const { runM08GoldenSeed } = await import("./seed-m08-golden");
+    await runM08GoldenSeed(SEED_IDS_PATH);
     console.log(`[seed-test] done → ${path.relative(process.cwd(), SEED_IDS_PATH)}`);
     await mongoose.disconnect();
     process.exit(0);
