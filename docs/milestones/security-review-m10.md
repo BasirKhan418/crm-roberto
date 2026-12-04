@@ -6,7 +6,7 @@ Release: `milestone/m10-release` (ROBY HUB v1.0.0 candidate). Reviewer: lead dev
 M10 user decision (M10-D1), no E2E / a11y / perf / CI runs were done in M10. The manual pen-test checklist in M10 §7
 still has to be run on staging/production by a person (see "Still to do on staging" at the end).
 
-**Result.** 0 open high-severity items. 4 issues were found and fixed in M10 (F-1 to F-4). 2 low-severity items are
+**Result.** 0 open high-severity items. 5 issues were found and fixed in M10 (F-1 to F-5). 2 low-severity items are
 accepted and listed in `known-issues.md` (L-1, L-2).
 
 ## 1. Checklist
@@ -23,7 +23,7 @@ accepted and listed in `known-issues.md` (L-1, L-2).
 | 8 | **Security headers (A05)** | `next.config.ts` only set headers for `/sw.js` → F-1. | ✅ after F-1 |
 | 9 | **Test-only routes (A05)** | `/api/__test__/*` answer 404 unless `areTestRoutesEnabled()` (`NODE_ENV=test` or `ENABLE_TEST_ROUTES=1`). The runbook says `ENABLE_TEST_ROUTES` must never be set in production. The test-only `asOf` / `x-no-cache` overrides follow the same switch (M08-D5). | ✅ |
 | 10 | **Error responses (A05)** | New routes log errors on the server and return `{ success: false, message }` with an i18n key. grep for `message: String(error)` / `error.message` in `app/api` → only typed domain errors (e.g. `DashboardError.messageKey`). | ✅ |
-| 11 | **Injection (A03)** | Every route validates with Zod (`.strict()` where it writes). Mongo filters are built on the server (no `$`-operators from input; search uses escaped regex). Tender DOCX preview HTML is cleaned by `sanitizeOriginalHtml` (allow-list of tags) before `dangerouslySetInnerHTML`; `components/ui/chart.tsx` injects only CSS built from config. **CSV exports did not neutralise formula cells → F-4.** XLSX cells are written as text, so formulas are not run. | ✅ after F-4 |
+| 11 | **Injection (A03)** | Every route validates with Zod (`.strict()` where it writes). Mongo filters are built on the server (no `$`-operators from input). **Several list searches passed the user's text to `$regex` without escaping it → F-5.** Tender DOCX preview HTML is cleaned by `sanitizeOriginalHtml` (allow-list of tags) before `dangerouslySetInnerHTML`; `components/ui/chart.tsx` injects only CSS built from config. **CSV exports did not neutralise formula cells → F-4.** XLSX cells are written as text, so formulas are not run. | ✅ after F-4, F-5 |
 | 12 | **Insecure design (A04)** | Issued invoices, signed quotes, signed amendments and signed completion reports are immutable in their repositories (M07 specs: `m07-t4-tokens-mass.spec.ts`, `m07-b4/b5/b6-security.spec.ts`). Amendments cannot change already-invoiced quantities (project-finance guard). | ✅ |
 | 13 | **SSRF (A10)** | The only server-side `fetch` of a configured URL is the SMS HTTP provider (`lib/sms/provider.ts`, URL from env, never from input). Tender import is upload-only. | ✅ |
 | 14 | **Integrity (A08)** | The Stripe webhook verifies the signature (`/api/stripe/webhook`, class webhook). Crons need `CRON_SECRET` (constant-time after F-3). | ✅ |
@@ -40,6 +40,7 @@ accepted and listed in `known-issues.md` (L-1, L-2).
 | F-2 | Medium | Super Admin login (`/api/admin/login`) had no lockout or rate limit, so passwords could be brute-forced | Failed attempts are throttled per IP + email: after 10 failures in 15 min → 429 + `Retry-After` (`lib/security/login-throttle.ts`, `peekRateLimit` in `lib/rate-limit.ts`, Redis-backed when configured). Successful logins never count. | `tests/integration/m10/admin-login-throttle.test.ts`, unit test above |
 | F-3 | Low | Cron and ingest secrets were compared with `!==` (timing side channel) | `safeEqualSecret()` (SHA-256 + `timingSafeEqual`) in all 6 cron routes (`isCronSecretValid`) and the expense email-ingest webhook | unit test above + existing cron specs |
 | F-4 | Medium | CSV exports wrote cells starting with `= + - @` as-is (formula injection when opened in Excel) | `neutralizeFormulaCell()` in `lib/exports/table-export.ts`: text cells that look like a formula get a `'` prefix. Numbers and numeric strings (`-12.50`) are untouched, so amounts stay exact. | `tests/unit/m10/csv-formula-injection.test.ts` |
+| F-5 | Medium | Invoice, expense-lookup, client, supplier, catalogue, note, quote, activity and Super Admin company/connection searches put the raw search text into `$regex`. Patterns such as `(a+)+$` could make the database work very hard (ReDoS), `.*` listed everything, and `(` gave a 500. This stayed inside the user's own company. | `escapeRegex()` (`lib/custom-fields/values.ts`) on every one of these searches, so the text is matched literally (the other modules already did this) | `tests/integration/m10/search-regex-escape.test.ts` |
 
 ## 3. Accepted low-severity items (in `known-issues.md`)
 
