@@ -11,6 +11,7 @@ import { devices } from "@playwright/test";
 
 import { authFile, expect, expectNoHorizontalScroll, isMobileProject, seedIds, test } from "../fixtures";
 import { amendmentTokenFor, createJourneyProject, eur, itemOf, openActor, phoneDevice, roleApi, workItems, type Actor } from "./helpers";
+import { removeOwnProject } from "../../api/m07/m07-cleanup";
 
 const alpha = seedIds().companies.alpha;
 const MANAGER = alpha.users.manager!;
@@ -26,8 +27,10 @@ test.describe("M07 amendment refusal", () => {
     const admin = await roleApi(playwright, "administrator");
     const manager = await roleApi(playwright, "manager");
     let customer: Actor | null = null;
+    let ownProjectId = "";
     try {
       const own = await createJourneyProject(admin, `T5 refusal ${tag}`, { managerId: MANAGER.id, technicianId: TECHNICIAN.id }, alpha.clients[0]);
+      ownProjectId = own.projectId;
       const title = `Extra gutter ${tag}`;
       const created = await itemOf<{ _id: string }>(
         await manager.post(`/api/projects/${own.projectId}/amendments`, { data: { title, lines: [{ action: "add", description: "Extra gutter", unit: "u", quantityDelta: 12, unitPriceExclTax: 10000, vatRate: 17 }] } }),
@@ -91,6 +94,8 @@ test.describe("M07 amendment refusal", () => {
       await expect(page.getByTestId("billing-kpi-contractTotal")).toContainText(`+${eur(0)}`);
 
     } finally {
+      // m07-cleanup: the project leaves the seeded /projects page 1 as it was (soft delete of the draft).
+      await removeOwnProject(admin, ownProjectId);
       await customer?.context.close();
       await admin.dispose();
       await manager.dispose();

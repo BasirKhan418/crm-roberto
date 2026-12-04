@@ -19,6 +19,7 @@ import { SIGNATURE_DATA_URL } from "../../fixtures/signatures/signature";
 import { alpha, as, beta, expectStatus, expectValidationError, send, UNKNOWN_ID } from "../helpers";
 import { amendmentTokenFor, createOwnProject, deleteOwnProject, signaturePng, uniqueEmail, type OwnProject } from "./b34-fixtures";
 import { ADD_LINE, amendmentOne, draftAmendment, sentAmendment, setOwnRecord } from "./m07-t3-helpers";
+import { removeOwnProject } from "./m07-cleanup";
 
 const PAST_DAY = `${new Date().getUTCFullYear() - 1}-11-15`;
 const FUTURE_DAY = `${new Date().getUTCFullYear() + 1}-12-31`;
@@ -27,6 +28,13 @@ let own: OwnProject | null = null;
 const progressUrl = (workItemId: string, projectId = own!.projectId) => `/api/projects/${projectId}/work-items/${workItemId}/progress`;
 const amendments = () => `/api/projects/${own!.projectId}/amendments`;
 const historyTotal = async (request: APIRequestContext, workItemId: string) => (await (await send(request, "GET", progressUrl(workItemId), as(alpha))).json()).pagination.total as number;
+
+/** Projects this spec creates, soft-deleted at the end (m07-cleanup: the seeded /projects page 1 stays as it was). */
+const ownProjects: string[] = [];
+
+test.afterAll(async ({ request }) => {
+  for (const id of ownProjects) await removeOwnProject(request, id);
+});
 
 test.describe.configure({ mode: "serial" });
 
@@ -191,6 +199,7 @@ test.describe("completion", () => {
     const project = await send(request, "POST", "/api/projects", as(alpha), { name: "T3 completion gaps", clientId: alpha.clients[0], supervisorId: alpha.users.technician!.id });
     expect(project.status(), await project.text()).toBe(201);
     projectId = String((await project.json()).item._id);
+    ownProjects.push(projectId);
     const created = await send(request, "POST", base(), as(alpha, "manager"), { summary: "T3" });
     expect(created.status(), await created.text()).toBe(201);
     reportId = String((await created.json()).item._id);

@@ -10,6 +10,14 @@ import { z } from "zod";
 
 import { BLANK_SIGNATURE_DATA_URL, SIGNATURE_DATA_URL } from "../../fixtures/signatures/signature";
 import { alpha, as, expectStatus, expectValidationError, send } from "../helpers";
+import { removeOwnProject } from "./m07-cleanup";
+
+/** Projects this spec creates, soft-deleted at the end (m07-cleanup: the seeded /projects page 1 stays as it was). */
+const ownProjects: string[] = [];
+
+test.afterAll(async ({ request }) => {
+  for (const id of ownProjects) await removeOwnProject(request, id);
+});
 
 test.describe.configure({ mode: "serial" });
 
@@ -66,6 +74,7 @@ test.beforeAll(async ({ request }) => {
   const project = await send(request, "POST", "/api/projects", as(alpha), { name: "B6 public completion", clientId: alpha.clients[0] });
   expect(project.status(), await project.text()).toBe(201);
   projectId = String((await project.json()).item._id);
+  ownProjects.push(projectId);
   const created = await send(request, "POST", base(), as(alpha, "manager"), { summary: "Réception" });
   expect(created.status(), await created.text()).toBe(201);
   reportId = String((await created.json()).item._id);

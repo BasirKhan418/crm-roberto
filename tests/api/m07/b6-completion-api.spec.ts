@@ -10,6 +10,7 @@ import { z } from "zod";
 
 import { SIGNATURE_DATA_URL } from "../../fixtures/signatures/signature";
 import { alpha, as, beta, expectStatus, expectValidationError, send, UNKNOWN_ID, type Role } from "../helpers";
+import { removeOwnProject } from "./m07-cleanup";
 
 test.describe.configure({ mode: "serial" });
 
@@ -80,10 +81,19 @@ let reportId = "";
 
 const base = (project = projectId) => `/api/projects/${project}/completion-reports`;
 
+/** Projects this spec creates, soft-deleted at the end (m07-cleanup: the seeded /projects page 1 stays as it was). */
+const ownProjects: string[] = [];
+
+test.afterAll(async ({ request }) => {
+  for (const id of ownProjects) await removeOwnProject(request, id);
+});
+
 async function createProject(request: APIRequestContext, name: string, extra: Record<string, unknown> = {}) {
   const response = await send(request, "POST", "/api/projects", as(alpha), { name, clientId: alpha.clients[0], ...extra });
   expect(response.status(), await response.text()).toBe(201);
-  return String((await response.json()).item._id);
+  const id = String((await response.json()).item._id);
+  ownProjects.push(id);
+  return id;
 }
 
 test.beforeAll(async ({ request }) => {

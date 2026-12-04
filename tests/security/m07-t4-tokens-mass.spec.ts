@@ -24,6 +24,7 @@ import { BLANK_SIGNATURE_DATA_URL, SIGNATURE_DATA_URL } from "../fixtures/signat
 import { alpha, as, beta, expectStatus, send, UNKNOWN_ID } from "../api/helpers";
 import { createOwnProject, deleteOwnProject, signaturePng, type OwnProject } from "../api/m07/b34-fixtures";
 import { ADD_LINE, sentAmendment, setOwnRecord } from "../api/m07/m07-t3-helpers";
+import { removeOwnProject } from "../api/m07/m07-cleanup";
 
 let own: OwnProject | null = null;
 let completionProject = "";
@@ -32,6 +33,13 @@ const amendment = (token: string, rest = "") => `/api/public/amendment/${token}$
 const completion = (token: string, rest = "") => `/api/public/completion/${token}${rest}`;
 const reports = () => `/api/projects/${completionProject}/completion-reports`;
 
+/** Projects this spec creates, soft-deleted at the end (m07-cleanup: the seeded /projects page 1 stays as it was). */
+const ownProjects: string[] = [];
+
+test.afterAll(async ({ request }) => {
+  for (const id of ownProjects) await removeOwnProject(request, id);
+});
+
 test.describe.configure({ mode: "serial" });
 
 test.beforeAll(async ({ request }) => {
@@ -39,6 +47,7 @@ test.beforeAll(async ({ request }) => {
   const project = await send(request, "POST", "/api/projects", as(alpha), { name: "T4 completion tokens", clientId: alpha.clients[0], supervisorId: alpha.users.technician!.id });
   expect(project.status(), await project.text()).toBe(201);
   completionProject = String((await project.json()).item._id);
+  ownProjects.push(completionProject);
 });
 
 test.afterAll(async ({ request }) => {
@@ -181,6 +190,7 @@ test("on-site signature limits: oversize, JPEG, SVG, javascript:, non-string, bl
   const project = await send(request, "POST", "/api/projects", as(alpha), { name: "T4 onsite limits", clientId: alpha.clients[0], supervisorId: alpha.users.technician!.id });
   expect(project.status(), await project.text()).toBe(201);
   const projectId = String((await project.json()).item._id);
+  ownProjects.push(projectId);
   const created = await send(request, "POST", `/api/projects/${projectId}/completion-reports`, as(alpha, "manager"), {});
   expect(created.status(), await created.text()).toBe(201);
   const reportId = String((await created.json()).item._id);

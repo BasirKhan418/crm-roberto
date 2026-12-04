@@ -11,6 +11,7 @@ import type { APIRequestContext, Page } from "@playwright/test";
 
 import { authFile, expect, expectToast, seedIds, test } from "../e2e/fixtures";
 import { A11Y_VIEWPORTS, expectNoSeriousViolations, tabUntilFocused } from "../e2e/m05/axe";
+import { removeOwnProject } from "../api/m07/m07-cleanup";
 import { createJourneyProject, eur, PAST_INVOICE_DAY, roleApi } from "../e2e/m07/helpers";
 
 const alpha = seedIds().companies.alpha;
@@ -25,6 +26,11 @@ test.beforeAll(async ({ playwright }) => {
   } finally {
     await admin.dispose();
   }
+});
+
+// m07-cleanup: the project leaves the seeded /projects page 1 as it was (soft delete of the draft).
+test.afterAll(async ({ request }) => {
+  await removeOwnProject(request, projectId);
 });
 
 async function openWizard(page: Page) {

@@ -8,6 +8,7 @@
 import { authFile, expect, expectNoHorizontalScroll, expectToast, isMobileProject, seedIds, test } from "../fixtures";
 import { allKeys } from "../m06/helpers";
 import { createJourneyProject, FUTURE_DUE_DAY, PAST_INVOICE_DAY, roleApi } from "./helpers";
+import { removeOwnProject } from "../../api/m07/m07-cleanup";
 
 const alpha = seedIds().companies.alpha;
 const MANAGER = alpha.users.manager!;
@@ -23,8 +24,10 @@ test.describe("M07 technician: no money on the Progress tab", () => {
     const onPhone = isMobileProject(testInfo.project.name);
     const tag = `${Date.now()}-${testInfo.project.name}`;
     const admin = await roleApi(playwright, "administrator");
+    let ownProjectId = "";
     try {
       const own = await createJourneyProject(admin, `T5 no money ${tag}`, { managerId: MANAGER.id, technicianId: TECHNICIAN.id }, alpha.clients[0]);
+      ownProjectId = own.projectId;
       const advance = await admin.post(`/api/projects/${own.projectId}/billing/issue`, { data: { kind: "advance", mode: "percent", value: 30, date: PAST_INVOICE_DAY, dueDate: FUTURE_DUE_DAY } });
       expect(advance.status(), await advance.text()).toBe(201);
 
@@ -87,6 +90,8 @@ test.describe("M07 technician: no money on the Progress tab", () => {
       await expect(page.getByTestId("billing-kpi-contractTotal")).toHaveCount(0);
       expect((await page.request.get(`/api/projects/${own.projectId}/billing/summary`)).status()).toBe(403);
     } finally {
+      // m07-cleanup: the project leaves the seeded /projects page 1 as it was (soft delete of the draft).
+      await removeOwnProject(admin, ownProjectId);
       await admin.dispose();
     }
   });

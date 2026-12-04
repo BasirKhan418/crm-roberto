@@ -19,6 +19,7 @@ import { SIGNATURE_DATA_URL } from "../fixtures/signatures/signature";
 import { alpha, as, beta, send } from "../api/helpers";
 import { ROUTE_CLASSIFICATION } from "./route-classification";
 import { ROUTES } from "./route-manifest";
+import { removeOwnProject } from "../api/m07/m07-cleanup";
 
 test.describe.configure({ mode: "serial" });
 
@@ -66,10 +67,19 @@ let reportB = "";
 let tokenA = "";
 let tokenB = "";
 
+/** Projects this spec creates, soft-deleted at the end (m07-cleanup: the seeded /projects page 1 stays as it was). */
+const ownProjects: string[] = [];
+
+test.afterAll(async ({ request }) => {
+  for (const id of ownProjects) await removeOwnProject(request, id);
+});
+
 async function project(request: APIRequestContext, name: string, extra: Record<string, unknown> = {}) {
   const response = await send(request, "POST", "/api/projects", as(alpha), { name, clientId: alpha.clients[0], ...extra });
   expect(response.status(), await response.text()).toBe(201);
-  return String((await response.json()).item._id);
+  const id = String((await response.json()).item._id);
+  ownProjects.push(id);
+  return id;
 }
 
 async function sentReport(request: APIRequestContext, projectId: string, summary: string) {

@@ -11,6 +11,7 @@ import { expect, test } from "@playwright/test";
 import { z } from "zod";
 
 import { alpha, as, beta, expectStatus, expectValidationError, send, UNKNOWN_ID } from "../helpers";
+import { removeOwnProject, removeOwnQuote } from "./m07-cleanup";
 
 const money = z.number().int();
 const contextSchema = z
@@ -80,13 +81,14 @@ test.beforeAll(async ({ request }) => {
   const project = await send(request, "POST", `/api/quotes/${quoteId}/create-project`, admin(), { status: "draft" });
   expect(project.status(), await project.text()).toBe(201);
   projectId = (await project.json()).project._id;
+  await removeOwnQuote(request, quoteId);
   const issued = await send(request, "POST", `/api/projects/${projectId}/billing/issue`, admin(), { kind: "full", date: PAST_DAY, dueDate: FUTURE_DAY });
   expect(issued.status(), await issued.text()).toBe(201);
   finalId = (await issued.json()).item._id;
 });
 
 test.afterAll(async ({ request }) => {
-  if (projectId) await send(request, "DELETE", `/api/projects/${projectId}`, admin());
+  await removeOwnProject(request, projectId);
 });
 
 test("401 without a session; 403 without invoices:manage; 404 unknown / other company / malformed", async ({ request }) => {

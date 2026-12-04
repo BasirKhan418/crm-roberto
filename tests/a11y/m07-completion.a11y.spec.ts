@@ -15,6 +15,7 @@ import { SIGNATURE_DATA_URL } from "../fixtures/signatures/signature";
 import { TEST_BASE_URL } from "../setup/test-env";
 import { authFile, expect, seedIds, test } from "../e2e/fixtures";
 import { A11Y_VIEWPORTS, expectNoSeriousViolations } from "../e2e/m05/axe";
+import { removeOwnProject } from "../api/m07/m07-cleanup";
 
 const alpha = seedIds().companies.alpha;
 const COMPLETED = alpha.projects.completed;
@@ -23,10 +24,18 @@ const SEEDED_REPORT = alpha.m07.completionReport;
 let signedProjectId = "";
 let publicToken = "";
 
+/** Projects this spec creates, soft-deleted at the end (m07-cleanup: the seeded /projects page 1 stays as it was). */
+const ownProjects: string[] = [];
+
+test.afterAll(async ({ request }) => {
+  for (const id of ownProjects) await removeOwnProject(request, id);
+});
+
 async function createProjectWithReport(api: APIRequestContext, name: string): Promise<{ projectId: string; reportId: string }> {
   const project = await api.post("/api/projects", { data: { name, clientId: alpha.clients[0] } });
   expect(project.status(), await project.text()).toBe(201);
   const projectId = String(((await project.json()) as { item: { _id: string } }).item._id);
+  ownProjects.push(projectId);
   const report = await api.post(`/api/projects/${projectId}/completion-reports`, { data: { summary: "F4 a11y" } });
   expect(report.status(), await report.text()).toBe(201);
   const reportId = String(((await report.json()) as { item: { _id: string } }).item._id);

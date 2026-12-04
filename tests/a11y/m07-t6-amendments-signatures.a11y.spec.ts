@@ -14,6 +14,7 @@ import type { APIRequestContext, Page } from "@playwright/test";
 import { TEST_BASE_URL } from "../setup/test-env";
 import { authFile, expect, seedIds, test } from "../e2e/fixtures";
 import { A11Y_VIEWPORTS, expectNoSeriousViolations, tabUntilFocused } from "../e2e/m05/axe";
+import { removeOwnProject } from "../api/m07/m07-cleanup";
 import { amendmentTokenFor, createJourneyProject, eur, roleApi, type JourneyProject } from "../e2e/m07/helpers";
 
 const alpha = seedIds().companies.alpha;
@@ -27,6 +28,7 @@ let refusedId = "";
 let refusedToken = "";
 let onsiteReportId = "";
 let remoteToken = "";
+let remoteProjectId = "";
 
 test.describe.configure({ mode: "serial" });
 
@@ -64,6 +66,7 @@ test.beforeAll(async ({ playwright }) => {
     onsiteReportId = ((await onsite.json()) as { item: { _id: string } }).item._id;
 
     const remoteProject = await createJourneyProject(admin, `T6 remote completion ${Date.now()}`, USERS, alpha.clients[0]);
+    remoteProjectId = remoteProject.projectId;
     const remote = await manager.post(`/api/projects/${remoteProject.projectId}/completion-reports`, { data: { summary: "T6 remote keyboard signature" } });
     expect(remote.status(), await remote.text()).toBe(201);
     const remoteId = ((await remote.json()) as { item: { _id: string } }).item._id;
@@ -76,6 +79,12 @@ test.beforeAll(async ({ playwright }) => {
     await manager.dispose();
     await anonymous.dispose();
   }
+});
+
+// m07-cleanup: both projects leave the seeded /projects page 1 as it was (soft delete of the drafts).
+test.afterAll(async ({ request }) => {
+  await removeOwnProject(request, own?.projectId);
+  await removeOwnProject(request, remoteProjectId);
 });
 
 /** Pad contract (M07 T6): named drawing area, typed-name input, visible Clear; typing fills it, Clear empties it. */
