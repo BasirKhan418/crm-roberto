@@ -32,6 +32,7 @@ import WorkItem from "@/db/models/WorkItem";
 import { emitActivityChanged } from "@/lib/activity-events";
 import { appBaseUrl } from "@/lib/app-url";
 import { addDays, businessToday, dayDate } from "@/lib/calendar/view";
+import { invalidateConstructionDashboard } from "@/lib/construction/dashboard-cache";
 import { generateExternalToken, hashExternalToken } from "@/lib/chat/token";
 import type { CompanyFeatureFlags } from "@/lib/company-features";
 import { allowedAmendmentActions, nextAmendmentStatus, type AmendmentAction } from "@/lib/construction/amendment-state";
@@ -439,6 +440,8 @@ export async function auditAmendment(params: {
   source?: "api" | "system";
   projectId: ObjectIdT;
 }): Promise<void> {
+  // M08/B3: every amendment write (manager, public accept / refuse) ends here → dashboard version bump (never throws).
+  await invalidateConstructionDashboard(params.companyId);
   try {
     await AuditLog.create({
       entityType: "amendment",
