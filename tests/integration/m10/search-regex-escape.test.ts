@@ -4,12 +4,19 @@
  */
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 
+import Client from "@/db/models/Client";
+import Company from "@/db/models/Company";
+import User from "@/db/models/User";
 import { listClients } from "@/db/repository/client";
 import { loadTenantScope } from "@/lib/company-scope";
 import { makeClient, makeCompany, makeUser } from "@/tests/setup/factories";
 import { clearDb, startMongo, stopMongo } from "@/tests/setup/mongo";
 
-beforeAll(startMongo);
+// Index builds of every imported model can take > 15 s on a loaded machine: do them in the hook, not in the test.
+beforeAll(async () => {
+  await startMongo();
+  await Promise.all([Company, User, Client].map((model) => model.init()));
+}, 120_000);
 afterAll(stopMongo);
 beforeEach(clearDb);
 

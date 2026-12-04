@@ -6,6 +6,7 @@ import { NextRequest } from "next/server";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { POST as adminLogin } from "@/app/api/admin/login/route";
+import Admin from "@/db/models/Admin";
 import { createI18nKey } from "@/lib/i18n/messages";
 import { resetMemoryRateLimits } from "@/lib/rate-limit";
 import { LOGIN_FAILURE_LIMIT } from "@/lib/security/login-throttle";
@@ -36,8 +37,9 @@ function login(password: string, ip: string) {
 
 beforeAll(async () => {
   await startMongo();
+  await Admin.init();
   process.env.JWT_SECRET ||= "test-jwt-secret";
-});
+}, 120_000);
 afterAll(stopMongo);
 beforeEach(async () => {
   await clearDb();
