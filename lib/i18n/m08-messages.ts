@@ -43,10 +43,7 @@ const pageEn = {
     loading: 'Loading the construction dashboard…',
     retry: 'Try again',
     loadFailed: 'Could not load the construction dashboard.',
-    kpisSection: 'Key figures',
-    alertsSection: 'Alerts',
     projectsSection: 'Projects',
-    chartsSection: 'Charts',
   },
   filters: {
     title: 'Filters',
@@ -134,10 +131,7 @@ const pageFr = {
     loading: 'Chargement du tableau de bord chantiers…',
     retry: 'Réessayer',
     loadFailed: 'Impossible de charger le tableau de bord chantiers.',
-    kpisSection: 'Chiffres clés',
-    alertsSection: 'Alertes',
     projectsSection: 'Chantiers',
-    chartsSection: 'Graphiques',
   },
   filters: {
     title: 'Filtres',

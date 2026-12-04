@@ -203,6 +203,18 @@ export function applyQuickToggle(filters: DashboardPageFilters, toggle: QuickTog
   return withFilters(filters, { status: isQuickToggleOn(filters, toggle) ? [...DEFAULT_DASHBOARD_STATUSES] : [status] });
 }
 
+export type ActiveKpiAction = QuickToggle | "notInvoiced" | "contract";
+
+/** The KPI tile currently applied (rendered aria-pressed): Delayed first, then Active / Upcoming, then a money sort. */
+export function activeKpiAction(filters: DashboardPageFilters): ActiveKpiAction | null {
+  if (filters.delayed) return "delayed";
+  if (isQuickToggleOn(filters, "active")) return "active";
+  if (isQuickToggleOn(filters, "upcoming")) return "upcoming";
+  if (filters.sort === "completedNotInvoicedHT") return "notInvoiced";
+  if (filters.sort === "contractualHT") return "contract";
+  return null;
+}
+
 /** Sort header click: a new column starts at its natural order (names A→Z, dates soonest, numbers biggest first). */
 export function nextSort(filters: DashboardPageFilters, sort: DashboardSort, echoed?: { sort: DashboardSort; order: DashboardOrder }): DashboardPageFilters {
   const currentSort = filters.sort ?? echoed?.sort ?? null;

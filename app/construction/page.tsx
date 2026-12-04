@@ -19,6 +19,8 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { useAuthMe } from '@/hooks/useAuthMe';
 import { useConstructionDashboard } from '@/hooks/useConstructionDashboard';
 import {
+  activeKpiAction,
+  applyQuickToggle,
   buildDashboardApiParams,
   buildDashboardPageParams,
   countActiveFilters,
@@ -105,9 +107,9 @@ function ConstructionDashboardContent() {
   const echoedSort = data?.filters ? { sort: data.filters.sort, order: data.filters.order } : undefined;
 
   function handleKpiAction(action: KpiAction) {
-    if (action === 'active') applyFilters((current) => withFilters(current, { status: ['in_progress'], delayed: false }));
-    else if (action === 'upcoming') applyFilters((current) => withFilters(current, { status: ['planned'], delayed: false }));
-    else if (action === 'delayed') applyFilters((current) => withFilters(current, { delayed: true }));
+    // Active / Upcoming / Delayed tiles = the quick toggles (same toggle semantics, tile rendered aria-pressed);
+    // money tiles sort the table; every tile then scrolls to the table.
+    if (action === 'active' || action === 'upcoming' || action === 'delayed') applyFilters((current) => applyQuickToggle(current, action));
     else if (action === 'notInvoiced') applyFilters((current) => withFilters(current, { sort: 'completedNotInvoicedHT', order: 'desc' }));
     else if (action === 'contract') applyFilters((current) => withFilters(current, { sort: 'contractualHT', order: 'desc' }));
     scrollToProjects();
@@ -177,11 +179,11 @@ function ConstructionDashboardContent() {
           </div>
         ) : (
           <>
-            <div aria-label={t('page.kpisSection')} role="region">
-              <DashboardKpis kpis={data?.kpis} onAction={handleKpiAction} />
+            <div>
+              <DashboardKpis kpis={data?.kpis} onAction={handleKpiAction} upcomingDays={data?.filters.upcomingDays} activeAction={activeKpiAction(filters)} />
             </div>
-            <div aria-label={t('page.alertsSection')} role="region">
-              <DashboardAlerts alerts={data?.alerts} />
+            <div>
+              <DashboardAlerts alerts={data?.alerts} asOf={data?.asOf} />
             </div>
             <section id={PROJECTS_SECTION_ID} aria-labelledby="cd-projects-heading" className="scroll-mt-4 space-y-3">
               <h2 id="cd-projects-heading" className="font-heading text-lg font-semibold">
@@ -199,7 +201,7 @@ function ConstructionDashboardContent() {
                 onReset={() => applyFilters(resetFilters)}
               />
             </section>
-            <div aria-label={t('page.chartsSection')} role="region">
+            <div>
               <DashboardCharts charts={data?.charts} />
             </div>
           </>

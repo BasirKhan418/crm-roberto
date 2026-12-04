@@ -6,6 +6,7 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  activeKpiAction,
   applyQuickToggle,
   buildDashboardApiParams,
   buildDashboardPageParams,
@@ -183,6 +184,18 @@ describe("quick toggles", () => {
     expect(on.page).toBe(1);
     expect(isQuickToggleOn(on, "delayed")).toBe(true);
     expect(applyQuickToggle(on, "delayed").delayed).toBe(false);
+  });
+});
+
+describe("activeKpiAction", () => {
+  it("Delayed > Active / Upcoming > money sort > none", () => {
+    expect(activeKpiAction(DEFAULT_PAGE_FILTERS)).toBeNull();
+    expect(activeKpiAction({ ...DEFAULT_PAGE_FILTERS, status: ["in_progress"], delayed: true })).toBe("delayed");
+    expect(activeKpiAction({ ...DEFAULT_PAGE_FILTERS, status: ["in_progress"], sort: "contractualHT" })).toBe("active");
+    expect(activeKpiAction({ ...DEFAULT_PAGE_FILTERS, status: ["planned"] })).toBe("upcoming");
+    expect(activeKpiAction({ ...DEFAULT_PAGE_FILTERS, sort: "completedNotInvoicedHT" })).toBe("notInvoiced");
+    expect(activeKpiAction({ ...DEFAULT_PAGE_FILTERS, sort: "contractualHT" })).toBe("contract");
+    expect(activeKpiAction({ ...DEFAULT_PAGE_FILTERS, sort: "name" })).toBeNull();
   });
 });
 
