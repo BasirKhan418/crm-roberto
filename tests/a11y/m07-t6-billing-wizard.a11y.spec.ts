@@ -11,7 +11,7 @@ import type { APIRequestContext, Page } from "@playwright/test";
 
 import { authFile, expect, expectToast, seedIds, test } from "../e2e/fixtures";
 import { A11Y_VIEWPORTS, expectNoSeriousViolations, tabUntilFocused } from "../e2e/m05/axe";
-import { createJourneyProject, eur, roleApi } from "../e2e/m07/helpers";
+import { createJourneyProject, eur, PAST_INVOICE_DAY, roleApi } from "../e2e/m07/helpers";
 
 const alpha = seedIds().companies.alpha;
 let projectId = "";
@@ -121,12 +121,21 @@ test.describe("M07/T6 invoice wizard accessibility (manager, own project)", () =
     await page.keyboard.press("Enter");
     await expect(wizard.getByTestId("billing-wizard-step")).toHaveAttribute("data-step", "4");
     await expect(wizard.getByTestId("billing-immutable-warning")).toBeVisible();
+    // Last year's date with the keyboard (see PAST_INVOICE_DAY: the number sorts after the seeded invoices). The date
+    // field shows today; its year is the 3rd segment in every supported order (mm/dd/yyyy, dd/mm/yyyy): → → then ↓.
+    expect(await tabUntilFocused(page, "billing-wizard-date"), "Tab reaches the invoice date").toBe(true);
+    const year = PAST_INVOICE_DAY.slice(0, 4);
+    await page.keyboard.press("ArrowRight");
+    await page.keyboard.press("ArrowRight");
+    await page.keyboard.press("ArrowDown");
+    await expect(wizard.getByTestId("billing-wizard-date")).toHaveValue(new RegExp("^" + year + "-"));
     expect(await tabUntilFocused(page, "billing-issue-confirm", 40), "Tab reaches Issue only").toBe(true);
     const issued = page.waitForResponse((response) => new URL(response.url()).pathname === `/api/projects/${projectId}/billing/issue` && response.request().method() === "POST");
     await page.keyboard.press("Enter");
     const response = await issued;
     expect(response.status()).toBe(201);
     const invoice = ((await response.json()) as { item: { _id: string; invoiceNumber: string } }).item;
+    expect(invoice.invoiceNumber).toContain("-" + year + "-");
     await expectToast(page, `Invoice ${invoice.invoiceNumber} issued.`);
     await expect(wizard).toBeHidden();
     await expect(page.getByTestId(`billing-invoice-${invoice._id}`)).toContainText(eur(117_000));

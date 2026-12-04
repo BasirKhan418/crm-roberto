@@ -21,6 +21,14 @@ export function eur(cents: number): string {
   return new Intl.NumberFormat("en-GB", { style: "currency", currency: "EUR" }).format(cents / 100);
 }
 
+/**
+ * Invoice dates of the m07 specs: LAST year (the issue route accepts any past day), so every invoice they issue is
+ * numbered FAC-<last year>-... and sorts after the seeded FAC-<this year>-00x rows of the invoice lists (number desc,
+ * 10 per page) that the regression specs read. Due dates next year. Credit notes (AV series) carry no number year.
+ */
+export const PAST_INVOICE_DAY = `${new Date().getUTCFullYear() - 1}-11-20`;
+export const FUTURE_DUE_DAY = `${new Date().getUTCFullYear() + 1}-01-31`;
+
 export type JourneyProject = { projectId: string; quoteId: string; wi1: string; clientId: string };
 
 /** Accepted quote with ONE item (WI-1: 100 m² × 100.00 €, 17 %) → project (draft, supervisor manager, technician on the team). */
@@ -49,6 +57,10 @@ export async function createJourneyProject(api: APIRequestContext, label: string
   const items = await workItems(api, projectId);
   const wi1 = items.find((item) => item.number === "1.1");
   expect(wi1, "WI-1 created from the quote").toBeTruthy();
+  // The quote is deleted once the project exists (nothing of the project reads it back): its DEV-<this year> number
+  // would otherwise push the seeded quotes off page 1 of the quote lists (number desc) that the regression specs read.
+  const removed = await api.delete(`/api/quotes/${quoteId}`);
+  expect(removed.status(), await removed.text()).toBe(200);
   return { projectId, quoteId, wi1: wi1!._id, clientId };
 }
 
