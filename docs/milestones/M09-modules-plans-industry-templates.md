@@ -63,6 +63,24 @@
   `amendmentValidityDays`, …) and `CompanySettings.numbering.{amendment,creditNote}` (AVN / AV patterns, M07-D5) are
   stored but have no settings page; an industry template may set them.
 
+### 2.4 Built in M08 that this milestone uses (verified at tag `m08-done`; see `handoffs/HANDOFF-M08.md`)
+
+- **Module key:** `constructionDashboard` (role matrix, view only; defaults M08-D1: administrator, manager,
+  standard_user, technician, read_only; none for secretary / external_accountant), gated by the `construction`
+  feature in `lib/route-access.ts` (`/construction`) and by `authorizeCompanyRoute({ moduleKey: "constructionDashboard",
+  action: "view", feature: "construction" })` on `GET /api/construction/dashboard`. The M09 module catalogue must list
+  it under the construction module, keep the key string, and hide the sidebar entry (`nav-construction`, right after
+  Dashboard) when the module is off. The money half follows `projectFinancials`.
+- **Terminology:** every dashboard word comes from the `construction` namespace of `lib/i18n/m08-messages.ts` (EN +
+  FR: "Tableau de bord chantiers", "Chantiers", Conducteur de travaux, HT / TTC on every money label). The sidebar
+  label is `construction.nav`. M09/B7 terminology must reach these keys too.
+- **Settings without a UI:** the dashboard horizons are query params with defaults in `DASHBOARD_DEFAULTS`
+  (`lib/construction/dashboard-types.ts`: upcomingDays 30, behindThresholdPts 10); an industry template has nothing
+  to store for M08.
+- **Test data:** the golden company **Delta Chantiers** (`scripts/seed-m08-golden.ts`, construction on, logins
+  `<key>@delta.test`) is seeded on every test server; a plan / module change in M09 must keep construction ON for
+  Delta, or the M08 golden specs fail.
+
 ## 3. Read before coding
 
 `00-GROUND-RULES.md` §4 (both gates, feature keys), §5, §8 (terminology / `useTerm`), §9 (migrations), §10; `01-TESTING-STRATEGY.md`; `db/models/Company.ts`; `lib/company-features.ts`; `lib/company-route-access.ts` (M01 version); `lib/route-access.ts`; `components/app-sidebar.tsx`; `utils/middlewares/checkMe.ts`; `app/api/admin/_shared.ts`; `db/repository/super-admin.ts`; `app/admin/companies/[id]/page.tsx`; `app/admin/companies/page.tsx`; `components/admin-sidebar.tsx`; `app/(auth)/workspace-setup/page.tsx`; `app/api/(auth)/workspace-setup/route.ts`; `validators/auth.schema.ts`; `db/repository/company.ts`; `db/models/{CustomFieldDefinition,WorkflowDefinition,CompanySettings,User}.ts` and their repositories (M02); `db/repository/role-matrix.ts`; `lib/permissions.ts`; `lib/i18n/messages.ts`; `lib/storage/*` (storage usage for quotas); `db/models/CompanyUsage.ts` (M06).

@@ -121,7 +121,7 @@ New, add exactly these names when the milestone introduces them (update `ROLE_MA
 | `progress` | M07 | full / full / edit / view / edit / view / – |
 | `amendments` | M07 | full / full / – / view / create(report only) / view / – |
 | `completion` | M07 | full / full / edit / view / edit / view / – |
-| `constructionDashboard` | M08 | view / view / – / – / – / view / – |
+| `constructionDashboard` | M08 | view / view / view / – / view / view / – (M08-D1: money stripped server-side, field staff see only their projects) |
 
 "full" = view, create, edit, delete, export, manage. "edit" = view, create, edit. "–" = nothing.
 **`projectFinancials`** is the single switch that controls whether a user sees prices/amounts on project, work item, material cost, amendment price and dashboard money fields (client: *"operational staff see work instructions without prices unless explicitly authorised"*). Server responses must **strip** money fields when `projectFinancials.canView` is false; hiding in the UI alone is a failure.
@@ -314,6 +314,63 @@ Cron routes (all `cron` class, protected by `CRON_SECRET`, Redis-locked): `/api/
   `/documents` filtered by client (D25).
 - **Notifications:** `lib/notifications/throttle.ts`; `lib/security/security-event.ts` (`recordSecurityEvent`: log
   line + AuditLog, no model).
+
+**Built in M08** (tag `m08-done`, details in `handoffs/HANDOFF-M08.md`):
+- **Module key** `constructionDashboard` (view only; defaults M08-D1: administrator, manager, standard_user,
+  technician, read_only; none for secretary / external_accountant), under the `construction` feature.
+- **Route** (company, feature construction): `GET /api/construction/dashboard` — strict query (period / status /
+  supervisorId / clientId / search / upcomingDays / behindThresholdPts / page / limit / sort / order /
+  `schedule=delayed`); money keys ABSENT without projectFinancials, money sort → 403; field staff only on their
+  projects; `asOf` param and `x-no-cache` header on test servers only (`testOverrideEnv()`, else `asOf` → 400).
+- **Page:** `/construction` (sidebar entry right after Dashboard; construction feature AND constructionDashboard:view
+  in `lib/route-access.ts`); filters in the URL, phone chip row + bottom sheet, project cards below `md`.
+- **No model change, no new index.** Golden company **Delta Chantiers** (`scripts/seed-m08-golden.ts`, ids under `m08`
+  in `tests/.seed-ids.json`, logins `<key>@delta.test` / `Test1234!`: administrator, s1, s2, e1, e2, secretary,
+  standard-user, read-only), seeded by `tests/setup/test-server.ts` after `runSeed()`; frozen
+  `asOf = 2026-12-15T12:00:00.000Z` (`/construction?asOf=…` on test servers).
+- **i18n:** one namespace `construction` (`lib/i18n/m08-messages.ts`, EN + FR, HT / TTC on every money label).
+
+**Reusable M08 building blocks:**
+- **Contract and maths:** `lib/construction/dashboard-types.ts` (`ConstructionDashboardResponse`,
+  `DASHBOARD_MONEY_KEYS`, `DEFAULT_DASHBOARD_STATUSES`, `DASHBOARD_SORTS` / `DASHBOARD_MONEY_SORTS`,
+  `DASHBOARD_DEFAULTS`, `projectHref(id, tab)`) and `lib/construction/dashboard-calc.ts` (pure, cents, 100 %
+  branches: `computeProjectDashboardFinancials`, `projectSnapshotAt` (M07 engine as of a date), `projectFlowsBetween`,
+  `computeScheduleStatus`, `materialAlerts`, `aggregateDashboard`, `monthlySeries`).
+- **Data:** `db/repository/construction-dashboard.ts` (`getConstructionDashboard`: constant query count, 12 with money,
+  8 without; `stripDashboardMoney` recursive strip as the last step); `validators/construction-dashboard.schema.ts`.
+- **Cache:** `lib/construction/dashboard-cache.ts` — 60 s, per-company version `cd:ver:<companyId>` (INCR, no key
+  scans), Redis optional with an in-process fallback; **`invalidateConstructionDashboard(companyId)`** is called after
+  every write of projects, work items, progress, amendments, project invoices / credit notes, invoice edits, payments
+  (incl. Stripe completion), material requirements, POs, assignments, absences, time entries and expenses;
+  `lib/construction/dashboard-listener.ts` adds an in-process activity-event safety net.
+- **UI helpers (pure, 100 % branches):** `lib/construction/dashboard-widgets.ts` (compact / full money, percentages,
+  relative days, tile rows, alert reasons, chart rows) and `lib/construction/dashboard-query.ts` (URL ↔ filters ↔ API
+  query, quick toggles, sort, `asOf` pass-through); `components/construction/KpiTile.tsx` (no opacity on text).
+- **Testids:** `cd-page`, `cd-kpi-<apiKey>` (`data-value` raw), `cd-alert-delay-<projectId>`,
+  `cd-alert-material-<alertId>`, `cd-project-row-<projectId>`, `cd-progress-<projectId>`, `cd-filter-*`,
+  `cd-chart-{monthly,status,progress}`, `nav-construction` (full list: HANDOFF-M08 §9).
+- **Perf:** `tests/perf/route-js.ts` (route JS beyond the CRM shell from `.next/diagnostics/route-bundle-stats.json`);
+  `seedPerfM08` in `tests/perf/seed-perf.ts`.
+
+**Traps learned in M08:**
+- A new write path on project / billing / material / team / cost data must call `invalidateConstructionDashboard`
+  after the write (never throwing). Activity events are in-process only; a path that relies on them alone serves a
+  stale dashboard on other instances for up to 60 s (known: new standard invoices linked to a project, stock
+  movements).
+- A new money field of the dashboard goes into `DASHBOARD_MONEY_KEYS`, or the recursive strip lets it through to
+  technicians.
+- Never compute dashboard money outside `dashboard-calc.ts` (which feeds the M07 engine with inputs filtered by date).
+- `router.replace` for URL filters can be swallowed by a pending link prefetch: the page writes filters with
+  `window.history.replaceState` (M08 F1).
+- A visually hidden `<table>` ignores `sr-only`'s 1 px width and widens a phone layout: wrap it in a
+  `<div className="sr-only">`.
+- Phone layout checks must also assert `window.innerWidth` equals the device width: a zoomed-out layout passes
+  `expectNoHorizontalScroll` alone.
+- Shared mutable seeded settings race in the single CI invocation: exactly ONE spec may read or override a given
+  role-matrix row (Delta's read_only row belongs to `tests/security/m08-dashboard-security.spec.ts`, M08-D20).
+- Golden numbers live in their own company (Delta) so other specs' Alpha records never move them; specs never mutate
+  Delta records.
+- Dark mode is tested by putting the `dark` class on `<html>` (the ThemeProvider forces light, M08-D15).
 
 **Traps learned in M07:**
 - Project money only through `project-finance.ts` (+ the repository loaders). Never re-derive contract, invoiced or
