@@ -207,3 +207,14 @@ export const perfM08RequirementIdHex = (index: number) => perfObjectIdHex(`requi
 export const perfM08PurchaseOrderIdHex = (index: number) => perfObjectIdHex(`purchase-order:perf:m08:${index}`);
 export const perfM08PurchaseOrderLineIdHex = (index: number) => perfObjectIdHex(`purchase-order-line:perf:m08:${index}`);
 export const perfM08PaymentIdHex = (label: string) => perfObjectIdHex(`payment:perf:m08:${label}`);
+
+/**
+ * M09/T7 (append only): 1,000 licence companies for GET /api/admin/subscriptions (tests/perf/seed-perf.ts seedPerfM09)
+ * and the perf Super Admin the latency runner logs in as for `auth: "admin"` budgets (app/api/admin/login).
+ */
+export const PERF_M09 = { companies: 1_000, maxUsersPerCompany: 5 } as const;
+export const PERF_SUPER_ADMIN_EMAIL = "perf-superadmin@perf.test";
+export const PERF_SUPER_ADMIN_PASSWORD = "Admin1234!";
+export const perfM09CompanyIdHex = (index: number) => perfObjectIdHex(`company:perf:m09:${index}`);
+export const perfM09SubscriptionIdHex = (index: number) => perfObjectIdHex(`subscription:perf:m09:${index}`);
+export const perfM09UserIdHex = (index: number, user: number) => perfObjectIdHex(`user:perf:m09:${index}:${user}`);

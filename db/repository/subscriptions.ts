@@ -643,7 +643,9 @@ export async function listSubscriptionOverview(query: SubscriptionListQuery, opt
     ids.length
       ? CompanyUsage.aggregate<{ _id: ObjectIdT; storageBytes: number }>([
           { $match: { companyId: { $in: ids }, period: { $lte: period } } },
-          { $sort: { companyId: 1, period: -1 } },
+          // M09/T7: descending on both keys = the unique {companyId, period} index walked backwards (a DISTINCT_SCAN, one
+          // key per company), instead of companyId_1 + a blocking SORT; $first is still each company's latest period.
+          { $sort: { companyId: -1, period: -1 } },
           { $group: { _id: "$companyId", storageBytes: { $first: "$storageBytes" } } },
         ])
       : [],
