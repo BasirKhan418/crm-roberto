@@ -34,6 +34,7 @@ describe("defaults", () => {
       limit: 20,
       sort: "endDate",
       order: "asc",
+      schedule: null,
       asOf: null,
     });
   });
@@ -86,6 +87,12 @@ describe("filters", () => {
     expect(prod.parse({ [name]: min })[name]).toBe(Number(min));
     expect(prod.parse({ [name]: max })[name]).toBe(Number(max));
     for (const value of bad) expect(firstError({ [name]: value })).toEqual({ message: key(message), path: name });
+  });
+
+  it("schedule (M08-D13): only 'delayed'", () => {
+    expect(prod.parse({ schedule: "delayed" }).schedule).toBe("delayed");
+    expect(prod.parse({ schedule: "" }).schedule).toBeNull();
+    expect(firstError({ schedule: "late" })).toEqual({ message: key("invalidSchedule"), path: "schedule" });
   });
 
   it("sort / order enums", () => {

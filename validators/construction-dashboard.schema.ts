@@ -8,6 +8,7 @@
  * the default is the current month of asOf (M08-D5).
  * status: comma list of real project statuses (M08-D3), or "all" (every status except cancelled). Default
  * planned,in_progress,on_hold.
+ * schedule=delayed (M08-D13): the project table keeps only behind / overdue rows.
  * sort / order: default endDate; order defaults to asc for endDate / name and desc for the numeric sorts.
  * asOf (ISO datetime, or a day = 12:00 UTC of that day) exists ONLY on test servers (testOverrideEnv() === "test",
  * M08-D5); anywhere else it is an unknown key (400).
@@ -102,6 +103,8 @@ const baseShape = {
   limit: intIn(1, DASHBOARD_DEFAULTS.maxLimit, "construction.errors.invalidLimit"),
   sort: z.preprocess(emptyToUndefined, z.enum(DASHBOARD_SORTS, { message: i18nKey("construction.errors.invalidSort") }).optional()),
   order: z.preprocess(emptyToUndefined, z.enum(["asc", "desc"], { message: i18nKey("construction.errors.invalidOrder") }).optional()),
+  /** M08-D13: "delayed" keeps only behind / overdue rows in the project TABLE (KPIs, alerts, charts unchanged). */
+  schedule: z.preprocess(emptyToUndefined, z.enum(["delayed"], { message: i18nKey("construction.errors.invalidSchedule") }).optional()),
 };
 
 export type ConstructionDashboardQuery = {
@@ -116,6 +119,8 @@ export type ConstructionDashboardQuery = {
   limit: number;
   sort: DashboardSort;
   order: "asc" | "desc";
+  /** M08-D13: table filter on scheduleStatus behind | overdue (null = every row). */
+  schedule: "delayed" | null;
   /** Test-only clock (null everywhere else). */
   asOf: Date | null;
 };
@@ -183,6 +188,7 @@ export function constructionDashboardQuerySchema(options: { allowAsOf: boolean }
       limit: (data.limit as number | undefined) ?? DASHBOARD_DEFAULTS.limit,
       sort,
       order: (data.order as "asc" | "desc" | undefined) ?? (sort === "endDate" || sort === "name" ? "asc" : "desc"),
+      schedule: (data.schedule as "delayed" | undefined) ?? null,
       asOf: data.asOf instanceof Date ? data.asOf : null,
     };
   });

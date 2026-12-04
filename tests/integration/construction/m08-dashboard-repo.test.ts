@@ -251,6 +251,15 @@ describe("golden dataset (M08 §5), period 2026, asOf 2026-12-15T12:00Z", () => 
     expect((await dashboard(G.company.id, { search: ".*" })).projects.items).toHaveLength(0);
   });
 
+  it("schedule=delayed (M08-D13) filters the table only: P1 row, KPIs / alerts / charts over every filtered project", async () => {
+    const delayed = await dashboard(G.company.id, { schedule: "delayed" });
+    expect(delayed.projects.items.map((row) => row.projectId)).toEqual([G.projects.p1.id]);
+    expect(delayed.projects.pagination).toEqual({ page: 1, limit: 20, total: 1, totalPages: 1 });
+    expect(delayed.kpis).toEqual(data.kpis);
+    expect(delayed.alerts).toEqual(data.alerts);
+    expect(delayed.charts).toEqual(data.charts);
+  });
+
   it("sorting and pagination", async () => {
     const byMoney = await dashboard(G.company.id, { sort: "contractualHT" });
     expect(byMoney.filters.order).toBe("desc");

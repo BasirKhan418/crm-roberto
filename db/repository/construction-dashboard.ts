@@ -259,22 +259,34 @@ export function progressBoundaries(clock: DashboardClock, includeFinancials: boo
 /** The ProgressEntry $match (also used by the index test). */
 export const progressMatch = (companyId: ObjectIdT, projectIds: ObjectIdT[], asOf: Date) => ({ companyId, projectId: { $in: projectIds }, recordedAt: { $lte: asOf } });
 
+/**
+ * Bucket of a ProgressEntry for loadProgress(): the index of the boundary interval (B[i-1], B[i]] the entry falls in,
+ * so an entry ≤ B and an entry > B never share a bucket. A balanced $cond tree (binary search: ~5 comparisons for the
+ * ~27 boundaries with money) instead of a linear $switch keeps the 360k-entry perf scan cheap.
+ */
+export function progressBucketExpression(boundaries: readonly number[]): unknown {
+  if (boundaries.length <= 1) return { $literal: 0 };
+  // Interval index i ∈ [lo, hi]: interval i = (B[i-1], B[i]]; the last interval also takes anything above B[n-2].
+  const tree = (lo: number, hi: number): unknown => {
+    if (lo === hi) return { $literal: lo };
+    const mid = Math.floor((lo + hi) / 2);
+    return { $cond: [{ $lte: ["$recordedAt", new Date(boundaries[mid])] }, tree(lo, mid), tree(mid + 1, hi)] };
+  };
+  return tree(0, boundaries.length - 1);
+}
+
 async function loadProgress(companyId: ObjectIdT, projectIds: ObjectIdT[], asOf: Date, boundaries: number[]): Promise<Map<string, ProgressPoint[]>> {
-  const bucket =
-    boundaries.length <= 1
-      ? { $literal: 0 }
-      : { $switch: { branches: boundaries.slice(0, -1).map((instant, index) => ({ case: { $lte: ["$recordedAt", new Date(instant)] }, then: index })), default: boundaries.length - 1 } };
-  const rows = await ProgressEntry.aggregate<{ _id: { w: ObjectIdT }; last: { at: Date; id: ObjectIdT; q: number } }>([
+  const bucket = progressBucketExpression(boundaries);
+  const rows = await ProgressEntry.aggregate<{ _id: ObjectIdT; p: Array<{ at: Date; q: number }> }>([
     { $match: progressMatch(companyId, projectIds, asOf) },
     // Document $max compares field by field: the latest recordedAt, then the largest _id (M07's "latest" order).
     { $group: { _id: { w: "$workItemId", b: bucket }, last: { $max: { at: "$recordedAt", id: "$_id", q: "$cumulativeQuantity" } } } },
+    // One small document per work item (its points) on the wire, instead of one per (work item, bucket).
+    { $group: { _id: "$_id.w", p: { $push: { at: "$last.at", q: "$last.q" } } } },
   ]).allowDiskUse(true);
   const byItem = new Map<string, ProgressPoint[]>();
   for (const row of rows) {
-    const key = String(row._id.w);
-    const points = byItem.get(key) ?? [];
-    points.push({ at: new Date(row.last.at), cumulativeQuantity: Number(row.last.q ?? 0) });
-    byItem.set(key, points);
+    byItem.set(String(row._id), row.p.map((point) => ({ at: new Date(point.at), cumulativeQuantity: Number(point.q ?? 0) })));
   }
   return byItem;
 }
@@ -613,10 +625,12 @@ export async function getConstructionDashboard(params: {
       completedNotInvoicedHT: project.financials.completedNotInvoicedHT,
     };
   });
-  sortRows(rows, query.sort, query.order);
-  const total = rows.length;
+  // M08-D13: schedule=delayed filters the TABLE only (after computing, before sorting / paginating).
+  const tableRows = query.schedule === "delayed" ? rows.filter((row) => row.scheduleStatus !== "on_track") : rows;
+  sortRows(tableRows, query.sort, query.order);
+  const total = tableRows.length;
   const totalPages = Math.max(1, Math.ceil(total / query.limit));
-  const items = rows.slice((query.page - 1) * query.limit, query.page * query.limit);
+  const items = tableRows.slice((query.page - 1) * query.limit, query.page * query.limit);
 
   const costs = costRows.reduce((sum, row) => sum + (Number(row.cents) || 0), 0);
   const money = includeFinancials ? { ...totals.money, marginIndicator: totals.money.completedHT - costs } : undefined;

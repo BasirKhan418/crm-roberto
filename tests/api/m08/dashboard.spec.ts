@@ -160,6 +160,7 @@ test.describe("access", () => {
       ["behindThresholdPts=0", "behindThresholdPts", "invalidThreshold"],
       ["sort=budget", "sort", "invalidSort"],
       ["order=up", "order", "invalidOrder"],
+      ["schedule=late", "schedule", "invalidSchedule"],
       ["asOf=yesterday", "asOf", "invalidAsOf"],
     ];
     for (const [query, field, key] of cases) {
@@ -193,6 +194,15 @@ test.describe("golden numbers (Delta Chantiers, M08 §5)", () => {
     expect(body.alerts.materials.map((alert) => alert.id)).toEqual([G.alerts.shortage, G.alerts.risk]);
     expect(body.alerts.materials[0]).toMatchObject({ kind: "shortage", quantity: 30, href: `/projects/${G.projects.p2.id}?tab=materials` });
     expect(body.alerts.materials[1]).toMatchObject({ kind: "delivery_risk", reason: "late", expectedDate: "2027-01-12" });
+  });
+
+  test("schedule=delayed (M08-D13): table P1 only, KPIs and alerts unchanged", async ({ request }) => {
+    const all = await dashboard(request, golden(), delta("administrator"));
+    const delayed = await dashboard(request, golden("&schedule=delayed"), delta("administrator"));
+    expect(delayed.projects.items.map((item) => item.projectId)).toEqual([G.projects.p1.id]);
+    expect(delayed.projects.pagination.total).toBe(1);
+    expect(delayed.kpis).toEqual(all.kpis);
+    expect(delayed.alerts).toEqual(all.alerts);
   });
 
   test("status=all: contract 26,000, completed 10,500, invoiced 9,300, payments 8,850, not invoiced 1,200", async ({ request }) => {
