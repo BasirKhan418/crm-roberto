@@ -1254,12 +1254,15 @@ export async function sendAmendmentEmail({
   messageBody = null,
   locale = 'fr',
   pdfBuffer,
+  projectTermLabel = null,
 }: {
   to: string[];
   clientName: string;
   companyName: string;
   amendmentNumber: string;
   projectName: string;
+  /** M09/B7: company / template term for "project" (null = the built-in label). */
+  projectTermLabel?: string | null;
   totalInclTax: number;
   validUntil: Date | string;
   url: string;
@@ -1273,7 +1276,7 @@ export async function sendAmendmentEmail({
   const subject = translate(locale, 'amendments.email.subject', { number: amendmentNumber, project: projectName });
   const body = messageBody?.trim() ? messageBody.trim() : translate(locale, 'amendments.email.body', { number: amendmentNumber, project: projectName });
   const details = [
-    { label: translate(locale, 'amendments.email.projectLabel'), value: projectName },
+    { label: projectTermLabel || translate(locale, 'amendments.email.projectLabel'), value: projectName },
     { label: translate(locale, 'amendments.email.amountLabel'), value: formattedTotal },
     { label: translate(locale, 'amendments.email.validUntilLabel'), value: formatDay(validUntil) },
   ];

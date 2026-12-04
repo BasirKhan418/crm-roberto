@@ -38,7 +38,10 @@ export type AuditAction =
   | "item_unconfirmed"
   | "completed"
   // M09/B5 (agent A)
-  | "module_requested";
+  | "module_requested"
+  // M09/B6 (agent C, add only)
+  | "template_applied"
+  | "template_apply_failed";
 
 export type AuditEntity =
   | "expense"

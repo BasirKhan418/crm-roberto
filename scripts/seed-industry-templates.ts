@@ -1,0 +1,371 @@
+/**
+ * M09/B6: idempotent seed of the six published industry templates (`npx tsx scripts/seed-industry-templates.ts`): construction, retail,
+ * graphic_design, it_services, cleaning, professional_services (EN / FR). Upsert by key with $setOnInsert ONLY, so a
+ * Super Admin's edits (names, terminology, fields, publication…) survive every re-run. Never deletes anything.
+ * Every template is validated with lib/templates/validate-template.ts (the M02 custom-field and workflow schemas)
+ * before it is written: an invalid seed throws instead of storing something the app cannot render.
+ *
+ * Mapping to the M02 entities (custom fields / workflows exist on client, supplier, catalogue, quote, invoice, project,
+ * task): "product" fields live on catalogue items, work-item lot codes and IT "tickets" on tasks (work orders /
+ * interventions), keys are snake_case (M02 key pattern).
+ *
+ * New industries need NO developer: renovation, electricians, plumbers, painters, garages, carpentry, gardening,
+ * maintenance… are created in Super Admin → Templates with "Duplicate" (e.g. duplicate construction → renovation),
+ * then edited (terminology, fields, workflow, units) and published.
+ *
+ * Usage: npx tsx scripts/seed-industry-templates.ts   (prints the target host; refuses a production host unless
+ * --i-know-this-is-production, same rule as seed:catalogue).
+ */
+import dotenv from "dotenv";
+import mongoose from "mongoose";
+
+import IndustryTemplate from "@/db/models/IndustryTemplate";
+import { validateTemplate, type IndustryTemplateInput } from "@/lib/templates/validate-template";
+import { dbHostOf, isProductionUri } from "@/scripts/migrations/20261130-backfill-company-id";
+
+type Localized = { en: string; fr: string };
+type StepColor = "gray" | "blue" | "amber" | "green" | "red" | "purple";
+
+const L = (en: string, fr: string): Localized => ({ en, fr });
+
+function field(entity: string, key: string, type: string, label: Localized, extra: Record<string, unknown> = {}) {
+  return { entity, key, type, label, showInForm: true, showInList: false, includeInExport: true, ...extra };
+}
+
+function options(values: Array<[string, string, string]>) {
+  return values.map(([value, en, fr]) => ({ value, label: L(en, fr) }));
+}
+
+/** A linear workflow (first step initial, last step final) plus optional extra transitions. */
+function workflow(entity: string, name: Localized, steps: Array<[string, string, string, StepColor]>, extra: Array<[string, string]> = []) {
+  return {
+    entity,
+    name,
+    steps: steps.map(([key, en, fr, color], index) => ({ key, label: L(en, fr), color, order: index, isInitial: index === 0, isFinal: index === steps.length - 1 })),
+    transitions: [
+      ...steps.slice(1).map(([to], index) => ({ from: steps[index][0], to })),
+      ...extra.map(([from, to]) => ({ from, to })),
+    ],
+    automations: [],
+  };
+}
+
+const unit = (code: string, en: string, fr: string) => ({ code, label: L(en, fr) });
+const NO_DEFAULTS = { paymentTermsDays: null, defaultVatRate: null, legalMentions: null };
+
+export const INDUSTRY_TEMPLATE_SEEDS: Array<Record<string, unknown>> = [
+  {
+    key: "construction",
+    name: L("Construction & waterproofing", "Construction & étanchéité"),
+    description: L("Job sites, work orders, permits and waterproofing systems.", "Chantiers, ordres de travail, permis et systèmes d'étanchéité."),
+    icon: "HardHat",
+    sortOrder: 10,
+    suggestedPlanKey: "business",
+    moduleKeys: ["businessCenter", "construction", "aiTenderImport"],
+    terminology: {
+      project: L("Job site", "Chantier"),
+      projects: L("Job sites", "Chantiers"),
+      task: L("Work order", "Ordre de travail"),
+      tasks: L("Work orders", "Ordres de travail"),
+      client: L("Client", "Maître d'ouvrage"),
+      clients: L("Clients", "Maîtres d'ouvrage"),
+    },
+    customFields: [
+      field("project", "site_access_info", "text", L("Site access information", "Informations d'accès au chantier")),
+      field("project", "permit_number", "text", L("Permit number", "Numéro de permis"), { showInList: true }),
+      field("project", "waterproofing_system", "list", L("Waterproofing system", "Système d'étanchéité"), {
+        options: options([
+          ["bitumen", "Bitumen", "Bitume"],
+          ["epdm", "EPDM", "EPDM"],
+          ["pvc", "PVC", "PVC"],
+          ["liquid", "Liquid membrane", "Membrane liquide"],
+        ]),
+      }),
+      field("quote", "validity_days", "number", L("Validity (days)", "Validité (jours)"), { decimals: 0 }),
+      field("task", "lot_code", "text", L("Lot code", "Code lot")),
+    ],
+    workflows: [
+      workflow("project", L("Job site", "Chantier"), [
+        ["prospect", "Prospect", "Prospect", "gray"],
+        ["signed", "Signed", "Signé", "blue"],
+        ["preparation", "Preparation", "Préparation", "purple"],
+        ["in_progress", "In progress", "En cours", "amber"],
+        ["acceptance", "Acceptance", "Réception", "green"],
+        ["closed", "Closed", "Clôturé", "gray"],
+      ]),
+    ],
+    productUnits: [
+      unit("m", "m", "m"),
+      unit("m2", "m²", "m²"),
+      unit("m3", "m³", "m³"),
+      unit("kg", "kg", "kg"),
+      unit("t", "t", "t"),
+      unit("h", "h", "h"),
+      unit("day", "day", "jour"),
+      unit("lump_sum", "lump sum", "forfait"),
+      unit("u", "u", "u"),
+    ],
+    dashboardWidgets: [
+      { key: "construction.kpis", order: 0 },
+      { key: "construction.alerts", order: 1 },
+    ],
+    defaults: NO_DEFAULTS,
+  },
+  {
+    key: "retail",
+    name: L("Retail & furniture", "Commerce & ameublement"),
+    description: L("Customers, product brands and collections, deliveries.", "Clients, marques et collections, livraisons."),
+    icon: "Store",
+    sortOrder: 20,
+    suggestedPlanKey: "pro",
+    moduleKeys: ["expenses", "tickets", "financialDashboard"],
+    terminology: { client: L("Customer", "Client"), clients: L("Customers", "Clients") },
+    customFields: [
+      field("catalogue", "brand", "text", L("Brand", "Marque"), { showInList: true }),
+      field("catalogue", "collection", "text", L("Collection", "Collection")),
+      field("catalogue", "supplier_ref", "text", L("Supplier reference", "Référence fournisseur")),
+      field("quote", "delivery_date", "date", L("Delivery date", "Date de livraison"), { showOnPdf: true }),
+    ],
+    workflows: [
+      workflow("quote", L("Sale", "Vente"), [
+        ["draft", "Draft", "Brouillon", "gray"],
+        ["sent", "Sent", "Envoyé", "blue"],
+        ["accepted", "Accepted", "Accepté", "green"],
+        ["ordered", "Ordered", "Commandé", "purple"],
+        ["delivered", "Delivered", "Livré", "green"],
+      ]),
+    ],
+    productUnits: [unit("u", "unit", "unité"), unit("box", "box", "carton"), unit("set", "set", "lot")],
+    dashboardWidgets: [{ key: "financial.overview", order: 0 }],
+    defaults: NO_DEFAULTS,
+  },
+  {
+    key: "graphic_design",
+    name: L("Graphic design", "Design graphique"),
+    description: L("Creative projects, deliverables and revision rounds.", "Projets créatifs, livrables et tours de révision."),
+    icon: "Palette",
+    sortOrder: 30,
+    suggestedPlanKey: "pro",
+    moduleKeys: ["businessCenter"],
+    terminology: { project: L("Creative project", "Projet créatif"), projects: L("Creative projects", "Projets créatifs") },
+    customFields: [
+      field("project", "brand_guide_url", "text", L("Brand guide URL", "Lien de la charte graphique")),
+      field("project", "deliverables", "list", L("Deliverables", "Livrables"), {
+        multiple: true,
+        options: options([
+          ["logo", "Logo", "Logo"],
+          ["print", "Print", "Print"],
+          ["web", "Web", "Web"],
+          ["social", "Social media", "Réseaux sociaux"],
+          ["packaging", "Packaging", "Packaging"],
+        ]),
+      }),
+      field("task", "revision_number", "number", L("Revision number", "Numéro de révision"), { decimals: 0 }),
+    ],
+    workflows: [
+      workflow("project", L("Creative process", "Processus créatif"), [
+        ["brief", "Brief", "Brief", "gray"],
+        ["concept", "Concept", "Concept", "blue"],
+        ["revisions", "Revisions", "Révisions", "amber"],
+        ["approved", "Approved", "Validé", "green"],
+        ["delivered", "Delivered", "Livré", "purple"],
+      ], [["revisions", "concept"]]),
+    ],
+    productUnits: [unit("h", "h", "h"), unit("day", "day", "jour"), unit("lump_sum", "lump sum", "forfait"), unit("revision", "revision round", "tour de révision")],
+    dashboardWidgets: [],
+    defaults: NO_DEFAULTS,
+  },
+  {
+    key: "it_services",
+    name: L("IT services", "Services informatiques"),
+    description: L("SLAs, environments and support requests.", "SLA, environnements et demandes de support."),
+    icon: "Monitor",
+    sortOrder: 40,
+    suggestedPlanKey: "pro",
+    moduleKeys: ["businessCenter", "tickets"],
+    terminology: {},
+    customFields: [
+      field("client", "sla_level", "list", L("SLA level", "Niveau de SLA"), {
+        showInList: true,
+        options: options([
+          ["bronze", "Bronze", "Bronze"],
+          ["silver", "Silver", "Argent"],
+          ["gold", "Gold", "Or"],
+        ]),
+      }),
+      field("project", "environment", "list", L("Environment", "Environnement"), {
+        options: options([
+          ["production", "Production", "Production"],
+          ["staging", "Staging", "Préproduction"],
+          ["development", "Development", "Développement"],
+        ]),
+      }),
+      field("task", "severity", "list", L("Severity", "Gravité"), {
+        options: options([
+          ["low", "Low", "Faible"],
+          ["medium", "Medium", "Moyenne"],
+          ["high", "High", "Élevée"],
+          ["critical", "Critical", "Critique"],
+        ]),
+      }),
+    ],
+    workflows: [
+      workflow("task", L("Support request", "Demande de support"), [
+        ["new", "New", "Nouveau", "gray"],
+        ["triaged", "Triaged", "Qualifié", "blue"],
+        ["in_progress", "In progress", "En cours", "amber"],
+        ["waiting_customer", "Waiting for customer", "En attente du client", "purple"],
+        ["resolved", "Resolved", "Résolu", "green"],
+      ], [["waiting_customer", "in_progress"]]),
+    ],
+    productUnits: [unit("h", "h", "h"), unit("day", "day", "jour"), unit("licence_month", "licence / month", "licence / mois"), unit("user_month", "user / month", "utilisateur / mois")],
+    dashboardWidgets: [],
+    defaults: NO_DEFAULTS,
+  },
+  {
+    key: "cleaning",
+    name: L("Cleaning", "Nettoyage"),
+    description: L("Sites, recurring interventions and checks.", "Sites, interventions récurrentes et contrôles."),
+    icon: "Sparkles",
+    sortOrder: 50,
+    suggestedPlanKey: "pro",
+    moduleKeys: ["businessCenter"],
+    terminology: {
+      project: L("Site", "Site"),
+      projects: L("Sites", "Sites"),
+      task: L("Intervention", "Intervention"),
+      tasks: L("Interventions", "Interventions"),
+    },
+    customFields: [
+      field("project", "surface_m2", "amount_unit", L("Surface", "Surface"), { unit: "m²" }),
+      field("project", "frequency", "list", L("Frequency", "Fréquence"), {
+        showInList: true,
+        options: options([
+          ["weekly", "Weekly", "Hebdomadaire"],
+          ["biweekly", "Every two weeks", "Toutes les deux semaines"],
+          ["monthly", "Monthly", "Mensuelle"],
+        ]),
+      }),
+      field("project", "access_code", "text", L("Access code", "Code d'accès")),
+    ],
+    workflows: [
+      workflow("task", L("Intervention", "Intervention"), [
+        ["planned", "Planned", "Planifiée", "blue"],
+        ["done", "Done", "Réalisée", "amber"],
+        ["checked", "Checked", "Contrôlée", "green"],
+      ]),
+    ],
+    productUnits: [unit("m2", "m²", "m²"), unit("h", "h", "h"), unit("visit", "visit", "passage")],
+    dashboardWidgets: [],
+    defaults: NO_DEFAULTS,
+  },
+  {
+    key: "professional_services",
+    name: L("Professional services", "Services professionnels"),
+    description: L("Engagements, sectors and quote reviews.", "Missions, secteurs et revue des devis."),
+    icon: "Briefcase",
+    sortOrder: 60,
+    suggestedPlanKey: "pro",
+    moduleKeys: ["businessCenter", "financialDashboard"],
+    terminology: {},
+    customFields: [
+      field("client", "sector", "list", L("Sector", "Secteur"), {
+        showInList: true,
+        options: options([
+          ["accounting", "Accounting", "Comptabilité"],
+          ["legal", "Legal", "Juridique"],
+          ["consulting", "Consulting", "Conseil"],
+          ["real_estate", "Real estate", "Immobilier"],
+          ["other", "Other", "Autre"],
+        ]),
+      }),
+      field("project", "engagement_type", "list", L("Engagement type", "Type de mission"), {
+        options: options([
+          ["audit", "Audit", "Audit"],
+          ["advisory", "Advisory", "Conseil"],
+          ["assignment", "One-off assignment", "Mission ponctuelle"],
+          ["retainer", "Retainer", "Abonnement"],
+        ]),
+      }),
+    ],
+    workflows: [
+      workflow("quote", L("Quote review", "Revue des devis"), [
+        ["draft", "Draft", "Brouillon", "gray"],
+        ["review", "Review", "Revue", "amber"],
+        ["sent", "Sent", "Envoyé", "blue"],
+        ["accepted", "Accepted", "Accepté", "green"],
+      ], [["review", "draft"]]),
+    ],
+    productUnits: [unit("h", "h", "h"), unit("day", "day", "jour"), unit("lump_sum", "lump sum", "forfait")],
+    dashboardWidgets: [{ key: "financial.overview", order: 0 }],
+    defaults: NO_DEFAULTS,
+  },
+];
+
+/** The seeds after validation (throws on the first invalid one: the seed never stores what the app cannot render). */
+export function validatedIndustryTemplateSeeds(): IndustryTemplateInput[] {
+  return INDUSTRY_TEMPLATE_SEEDS.map((seed) => {
+    const result = validateTemplate(seed);
+    if (!result.ok) throw new Error(`[seed-industry-templates] ${String(seed.key)} is invalid: ${JSON.stringify(result.issues)}`);
+    return result.data;
+  });
+}
+
+export type SeedTemplatesResult = { inserted: number; matched: number };
+
+export async function seedIndustryTemplates(): Promise<SeedTemplatesResult> {
+  const templates = validatedIndustryTemplateSeeds();
+  await IndustryTemplate.init();
+  const ops = templates.map((template) => ({
+    updateOne: {
+      filter: { key: template.key },
+      update: {
+        $setOnInsert: {
+          ...template,
+          workflows: template.workflows.map((row) => {
+            const copy: Record<string, unknown> = { ...row };
+            delete copy.isActive;
+            return copy;
+          }),
+          version: 1,
+          isPublished: true,
+          createdBy: null,
+          updatedBy: null,
+        },
+      },
+      upsert: true,
+    },
+  }));
+  const result = await IndustryTemplate.bulkWrite(ops, { ordered: true });
+  return { inserted: result.upsertedCount, matched: result.matchedCount };
+}
+
+async function main() {
+  dotenv.config({ path: ".env.local" });
+  dotenv.config();
+  const uri = process.env.MONGO_URI || "";
+  if (!uri) {
+    console.error("[seed-templates] MONGO_URI is not set");
+    process.exit(1);
+  }
+  const argv = process.argv.slice(2);
+  console.log(`[seed-templates] target DB host: ${dbHostOf(uri)}`);
+  if (isProductionUri(uri) && !argv.includes("--i-know-this-is-production")) {
+    console.error("[seed-templates] Refusing to run against a production host. Pass --i-know-this-is-production (human only).");
+    process.exit(1);
+  }
+  await mongoose.connect(uri);
+  try {
+    console.log("[seed-templates]", JSON.stringify(await seedIndustryTemplates()));
+  } finally {
+    await mongoose.disconnect();
+  }
+}
+
+const invokedDirectly = process.argv[1] && /seed-industry-templates\.ts$/.test(process.argv[1]);
+if (invokedDirectly) {
+  void main().catch((error) => {
+    console.error("[seed-templates] failed:", error instanceof Error ? error.message : error);
+    process.exit(1);
+  });
+}

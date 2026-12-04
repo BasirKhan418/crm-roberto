@@ -65,6 +65,9 @@ const AuditLogSchema = new mongoose.Schema(
         "completed",
         // M09/B5 (agent A, add only): a company asked the platform for a module (M09-D13).
         "module_requested",
+        // M09/B6 (agent C, add only): industry template applied to a company / failed at workspace setup.
+        "template_applied",
+        "template_apply_failed",
       ],
       required: true,
       index: true,

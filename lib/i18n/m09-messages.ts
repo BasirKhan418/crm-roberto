@@ -224,7 +224,72 @@ const agentB: Block = {
 // ── end M09/B4 (agent B) ─────────────────────────────────────────────────────
 
 // ── M09/B6-B7 (agent C) ──────────────────────────────────────────────────────
-const agentC: Block = { en: {}, fr: {} };
+const agentC: Block = {
+  en: {
+    templates: {
+      errors: {
+        nameRequired: 'Enter a name in English and French.',
+        invalidKey: 'Use 2–40 lowercase letters, digits or underscores, starting with a letter.',
+        invalidTermKey: 'A term key uses letters, digits or underscores and starts with a letter.',
+        invalidUnit: 'Enter a short unit code (up to 16 characters).',
+        invalidWidget: 'Enter a valid dashboard widget key.',
+        invalidIcon: 'Enter a valid icon name.',
+        invalidPlanKey: 'Enter a valid plan key.',
+        invalidModuleKey: 'Enter a valid module key.',
+        invalidPlanHash: 'Preview the template again before applying it.',
+        tooManyItems: 'This template has too many items.',
+        duplicateField: 'This custom field appears twice in the template.',
+        duplicateWorkflow: 'This workflow appears twice in the template.',
+        duplicateUnit: 'This unit appears twice in the template.',
+        duplicateWidget: 'This widget appears twice in the template.',
+        duplicateModule: 'This module appears twice in the template.',
+        companySpecificAutomation: 'A template automation cannot notify or assign specific users. Use roles instead.',
+        notFound: 'Template not found.',
+        duplicateKey: 'A template with this key already exists.',
+        concurrentChange: 'The template was changed by someone else. Reload it and try again.',
+        planChanged: 'Template changed, preview again',
+        invalidTemplate: 'This template is not valid and cannot be applied.',
+        companyNotFound: 'Company not found.',
+        administratorOnly: 'Only an administrator can apply a template.',
+        unknownIndustry: 'Choose one of the listed industries or skip this step.',
+        tooManyRequests: 'Too many requests. Try again in a minute.',
+        applyFailed: 'The template could not be applied.',
+      },
+    },
+  },
+  fr: {
+    templates: {
+      errors: {
+        nameRequired: 'Saisissez un nom en anglais et en français.',
+        invalidKey: 'Utilisez 2 à 40 lettres minuscules, chiffres ou tirets bas, en commençant par une lettre.',
+        invalidTermKey: 'Une clé de terme contient des lettres, chiffres ou tirets bas et commence par une lettre.',
+        invalidUnit: 'Saisissez un code d’unité court (16 caractères au maximum).',
+        invalidWidget: 'Saisissez une clé de widget valide.',
+        invalidIcon: 'Saisissez un nom d’icône valide.',
+        invalidPlanKey: 'Saisissez une clé de formule valide.',
+        invalidModuleKey: 'Saisissez une clé de module valide.',
+        invalidPlanHash: 'Prévisualisez à nouveau le modèle avant de l’appliquer.',
+        tooManyItems: 'Ce modèle contient trop d’éléments.',
+        duplicateField: 'Ce champ personnalisé figure deux fois dans le modèle.',
+        duplicateWorkflow: 'Ce workflow figure deux fois dans le modèle.',
+        duplicateUnit: 'Cette unité figure deux fois dans le modèle.',
+        duplicateWidget: 'Ce widget figure deux fois dans le modèle.',
+        duplicateModule: 'Ce module figure deux fois dans le modèle.',
+        companySpecificAutomation: 'Une automatisation de modèle ne peut pas notifier ou assigner des utilisateurs précis. Utilisez des rôles.',
+        notFound: 'Modèle introuvable.',
+        duplicateKey: 'Un modèle avec cette clé existe déjà.',
+        concurrentChange: 'Le modèle a été modifié par quelqu’un d’autre. Rechargez-le et réessayez.',
+        planChanged: 'Le modèle a changé, prévisualisez à nouveau',
+        invalidTemplate: 'Ce modèle n’est pas valide et ne peut pas être appliqué.',
+        companyNotFound: 'Entreprise introuvable.',
+        administratorOnly: 'Seul un administrateur peut appliquer un modèle.',
+        unknownIndustry: 'Choisissez l’un des secteurs proposés ou passez cette étape.',
+        tooManyRequests: 'Trop de requêtes. Réessayez dans une minute.',
+        applyFailed: 'Le modèle n’a pas pu être appliqué.',
+      },
+    },
+  },
+};
 // ── end M09/B6-B7 (agent C) ──────────────────────────────────────────────────
 
 // ── M09 Wave 2 UI blocks are appended below this line (one const per agent) ──
