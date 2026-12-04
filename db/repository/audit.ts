@@ -75,7 +75,11 @@ export type AuditEntity =
   | "progress"
   | "amendment"
   // M07/B6 (agent C)
-  | "completionReport";
+  | "completionReport"
+  // M09/B4 (agent B): module catalogue, plans (platform-level: zero companyId) and company licences
+  | "module"
+  | "plan"
+  | "subscription";
 
 type AuditSource = "ui" | "api" | "system";
 

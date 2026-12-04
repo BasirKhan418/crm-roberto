@@ -425,6 +425,16 @@ export const ROUTE_CLASSIFICATION: Record<string, RouteClass> = {
   // with projectFinancials:view, field staff restricted to their projects). No id params.
   "/api/construction/dashboard": "company",
   // end M08/B3
+  // M09/B4 (agent B): Super Admin commercial APIs (getAdminSession; CRM cookies refused) + the daily licence cron.
+  "/api/admin/modules": "admin",
+  "/api/admin/modules/[key]": "admin",
+  "/api/admin/plans": "admin",
+  "/api/admin/plans/[key]": "admin",
+  "/api/admin/subscriptions": "admin",
+  "/api/admin/subscriptions/[companyId]": "admin",
+  "/api/admin/subscriptions/[companyId]/preview": "admin",
+  "/api/cron/licences": "cron",
+  // end M09/B4
 };
 
 /**
