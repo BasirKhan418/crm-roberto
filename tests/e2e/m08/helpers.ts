@@ -37,7 +37,8 @@ export async function useFrench(page: Page) {
       /* storage unavailable */
     }
   });
-  await page.route("**/api/me**", async (route) => {
+  // Only the exact /api/me path: /api/me/events is a never-ending SSE stream (route.fetch on it outlives the test).
+  await page.route((url) => url.pathname === "/api/me", async (route) => {
     const response = await route.fetch();
     const body = (await response.json().catch(() => null)) as { user?: { locale?: string } } | null;
     if (body?.user) body.user.locale = "fr";

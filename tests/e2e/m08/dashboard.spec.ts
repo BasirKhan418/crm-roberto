@@ -73,6 +73,7 @@ test.describe("M08 construction dashboard (golden company)", () => {
     await openGolden(page);
     await expect(page.locator("main main").getByRole("heading", { level: 1, name: "Tableau de bord chantiers" })).toBeVisible();
     await expectGoldenTiles(page, "fr");
+    await page.unrouteAll({ behavior: "ignoreErrors" });
   });
 
   test("Materials tab: P2 shortage and delivery risk; the link opens the project's materials tab", async ({ page }) => {
