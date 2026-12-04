@@ -6,7 +6,8 @@ import ConnectDb from "@/db/connectDb";
 import Company from "@/db/models/Company";
 import type { RoleMatrixModuleKey } from "@/db/repository/role-matrix";
 import { buildUserScopeQuery, getCompanyUserObjectIds } from "@/lib/company-scope";
-import { normalizeCompanyFeatureFlags, type CompanyFeatureFlags, type CompanyFeatureKey } from "@/lib/company-features";
+import type { CompanyFeatureFlags, CompanyFeatureKey } from "@/lib/company-features";
+import { entitlementContextForCompany, entitlementsSummary, type EntitlementsSummary } from "@/lib/modules/entitlements";
 import type { ModulePermissionSet, PermissionModuleAction } from "@/lib/permissions";
 import { requireModulePermission } from "@/lib/role-matrix";
 import type { TenantScope } from "@/lib/tenant";
@@ -28,6 +29,12 @@ type CompanyContext = {
   companyId: string;
   companyObjectId: mongoose.Types.ObjectId;
   company: AuthorizedCompany;
+  /**
+   * M09/B2 (additive): the company's resolved entitlements — modules map, limits (maxUsers / storageGb, null =
+   * unlimited), hidden module keys (menus only) and the licence summary. `company.featureFlags` is their
+   * backward-compatible flag map.
+   */
+  entitlements: EntitlementsSummary;
   /** Scope for repository calls: pass to companyScopeFilter()/scopedFilter() (lib/tenant.ts). */
   tenant: TenantScope;
 };
@@ -97,6 +104,16 @@ async function resolveCompanyContext(): Promise<Denied | ({ success: true } & Co
     return deny(403, "Company suspended");
   }
 
+  // M09/B2: feature flags from the entitlements (a company without a subscription resolves to its legacy flags).
+  const resolved = await entitlementContextForCompany(company);
+  if (!resolved) {
+    return deny(404, "Company not found");
+  }
+  if (resolved.entitlements.suspended) {
+    // A suspended subscription suspends the company like Company.status (M09 §4.5).
+    return deny(403, "Company suspended");
+  }
+
   const companyObjectId = new mongoose.Types.ObjectId(companyId);
   const selfUserIds = mongoose.Types.ObjectId.isValid(me.user.id) ? [new mongoose.Types.ObjectId(me.user.id)] : [];
 
@@ -111,8 +128,9 @@ async function resolveCompanyContext(): Promise<Denied | ({ success: true } & Co
       id: companyId,
       name: company.name ?? "",
       status: "active",
-      featureFlags: normalizeCompanyFeatureFlags(company.featureFlags),
+      featureFlags: resolved.entitlements.featureFlags,
     },
+    entitlements: entitlementsSummary(resolved.entitlements),
   };
 }
 

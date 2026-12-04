@@ -4,7 +4,8 @@ import ConnectDb from "@/db/connectDb";
 import Company from "@/db/models/Company";
 import User from "@/db/models/User";
 import { ensureUserCompanyContext } from "@/db/repository/company";
-import { getCompanyFeatureFlags } from "@/lib/company-features";
+import { featureFlagsIgnoringSuspension, getCompanyEntitlementContext } from "@/lib/modules/entitlements";
+import { licenceSummary } from "@/lib/modules/resolve-entitlements";
 import { createI18nKey as i18nKey } from "@/lib/i18n/messages";
 import { normalizeRole, type AppRole } from "@/lib/permissions";
 
@@ -128,13 +129,17 @@ const checkMe = async (fch:boolean) => {
                                 }
                             }
 
-                            const featureResult = companyId ? await getCompanyFeatureFlags(companyId) : null;
-                            const featureFlags = featureResult?.success ? featureResult.featureFlags : undefined;
+                            // M09/B2: featureFlags from the entitlements (same map as before for companies without a
+                            // subscription), plus the hidden modules (menus only) and the licence summary (banner).
+                            const entitlementContext = companyId ? await getCompanyEntitlementContext(companyId) : null;
+                            const featureFlags = entitlementContext ? featureFlagsIgnoringSuspension(entitlementContext) : undefined;
+                            const hiddenModules = entitlementContext ? entitlementContext.entitlements.hiddenModuleKeys : undefined;
+                            const licence = entitlementContext ? licenceSummary(entitlementContext.entitlements) : undefined;
 
                             if(fch){
-                                            return { message: i18nKey("auth.userFetched"), success: true, user: { id: String(user._id), name: user.name, email: user.email, locale: user.locale, isOnboardingComplete: user.isOnboardingComplete, isEmailVerified: user.isEmailVerified, role, companyId, featureFlags } };
+                                            return { message: i18nKey("auth.userFetched"), success: true, user: { id: String(user._id), name: user.name, email: user.email, locale: user.locale, isOnboardingComplete: user.isOnboardingComplete, isEmailVerified: user.isEmailVerified, role, companyId, featureFlags, hiddenModules, licence } };
                             }
-                            return { message: i18nKey("auth.userFetched"), success: true, user: { id: String(user._id), name: user.name, email: user.email, locale: user.locale, isOnboardingComplete: user.isOnboardingComplete, isEmailVerified: user.isEmailVerified, role, companyId, featureFlags } };
+                            return { message: i18nKey("auth.userFetched"), success: true, user: { id: String(user._id), name: user.name, email: user.email, locale: user.locale, isOnboardingComplete: user.isOnboardingComplete, isEmailVerified: user.isEmailVerified, role, companyId, featureFlags, hiddenModules, licence } };
           }
           catch(error){
               if (error instanceof TokenExpiredError || error instanceof NotBeforeError || error instanceof JsonWebTokenError) {

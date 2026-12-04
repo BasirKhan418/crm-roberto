@@ -20,7 +20,7 @@ import { createActivityLog } from "@/db/repository/activity";
 import type { CalendarEventRow } from "@/db/repository/calendar";
 import { notifyTaskUsers } from "@/db/repository/task";
 import { appBaseUrl } from "@/lib/app-url";
-import { normalizeCompanyFeatureFlags } from "@/lib/company-features";
+import { getManyCompanyEntitlements } from "@/lib/modules/entitlements";
 import { withOptionalLock } from "@/lib/cron/optional-lock";
 import { sendCalendarReminder } from "@/lib/email";
 import { translate } from "@/lib/i18n/messages";
@@ -50,10 +50,15 @@ type Recipient = { _id: ObjectIdT; name?: string | null; email?: string | null; 
 async function enabledCompanies(ids: ObjectIdT[]): Promise<Map<string, string>> {
   if (ids.length === 0) return new Map();
   const rows = await Company.find({ _id: { $in: ids }, status: { $ne: "suspended" }, deletedAt: null })
-    .select("_id name featureFlags")
-    .lean<Array<{ _id: ObjectIdT; name?: string; featureFlags?: Record<string, boolean> }>>();
+    .select("_id name status deletedAt featureFlags")
+    .lean<Array<{ _id: ObjectIdT; name?: string; status?: string; deletedAt?: Date | null; featureFlags?: Record<string, boolean> }>>();
+  // M09-D12: Business Center from the entitlements (batch loader; legacy flags for companies without a subscription).
+  const entitlements = await getManyCompanyEntitlements(
+    rows.map((row) => row._id),
+    { companies: rows }
+  );
   return new Map(
-    rows.filter((row) => normalizeCompanyFeatureFlags(row.featureFlags).businessCenter).map((row) => [String(row._id), row.name ?? ""])
+    rows.filter((row) => entitlements.get(String(row._id))?.featureFlags.businessCenter === true).map((row) => [String(row._id), row.name ?? ""])
   );
 }
 

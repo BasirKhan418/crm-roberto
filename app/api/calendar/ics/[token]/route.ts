@@ -1,3 +1,4 @@
+import mongoose from "mongoose";
 import { NextRequest, NextResponse } from "next/server";
 
 import Company from "@/db/models/Company";
@@ -6,9 +7,9 @@ import { appBaseUrl } from "@/lib/app-url";
 import { buildCalendarFeed, resolveCalendarAccess } from "@/lib/calendar/feed";
 import { buildIcs } from "@/lib/calendar/ics";
 import { icsCacheKey, readIcsCache, writeIcsCache } from "@/lib/calendar/ics-cache";
-import { normalizeCompanyFeatureFlags } from "@/lib/company-features";
 import { loadTenantScope } from "@/lib/company-scope";
 import { translate } from "@/lib/i18n/messages";
+import { resolvedFeatureFlagsOf } from "@/lib/modules/entitlements";
 import { consumeRateLimit } from "@/lib/rate-limit";
 import { dayStartOffset } from "@/lib/tasks/dates";
 
@@ -53,9 +54,12 @@ export async function GET(request: NextRequest, { params }: RouteParams) {
     if (!owner?.companyId) return notFound();
     const company = await Company.findOne({ _id: owner.companyId })
       .select("name status deletedAt featureFlags")
-      .lean<{ name?: string; status?: string; deletedAt?: Date | null; featureFlags?: Record<string, boolean> } | null>();
+      .lean<{ _id: mongoose.Types.ObjectId; name?: string; status?: string; deletedAt?: Date | null; featureFlags?: Record<string, boolean> } | null>();
     if (!company || company.deletedAt || (company.status ?? "active") !== "active") return notFound();
-    const featureFlags = normalizeCompanyFeatureFlags(company.featureFlags);
+    // M09-D12: the flags come from the entitlements (legacy flags when the company has no subscription).
+    const resolved = await resolvedFeatureFlagsOf(company);
+    if (!resolved || resolved.suspended) return notFound();
+    const featureFlags = resolved.featureFlags;
     if (!featureFlags.businessCenter) return notFound();
 
     const access = await resolveCalendarAccess({ companyId: String(owner.companyId), role: owner.role, featureFlags });

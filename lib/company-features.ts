@@ -1,7 +1,10 @@
+/**
+ * Company feature flags (00-GROUND-RULES §4.2). M09/B2: getCompanyFeatureFlags and requireCompanyFeature delegate to
+ * the entitlements (lib/modules/entitlements.ts) with the SAME return shapes: the featureFlags map is the resolved
+ * one (a company without a CompanySubscription resolves to its legacy Company.featureFlags exactly, M09-D4), and
+ * `status` stays the Company.status-based value ("suspended" also when the subscription is suspended).
+ */
 import mongoose from "mongoose";
-
-import ConnectDb from "@/db/connectDb";
-import Company from "@/db/models/Company";
 
 export {
   COMPANY_FEATURE_KEYS,
@@ -10,35 +13,32 @@ export {
   type CompanyFeatureFlags,
   type CompanyFeatureKey,
 } from "@/lib/company-feature-keys";
-import { normalizeCompanyFeatureFlags, type CompanyFeatureFlags, type CompanyFeatureKey } from "@/lib/company-feature-keys";
+import type { CompanyFeatureKey } from "@/lib/company-feature-keys";
+import { featureFlagsIgnoringSuspension, getCompanyEntitlementContext } from "@/lib/modules/entitlements";
 
-function objectIdOrNull(value?: string | null) {
+function validCompanyId(value?: string | null): string | null {
   if (!value || !mongoose.Types.ObjectId.isValid(value)) {
     return null;
   }
-
-  return new mongoose.Types.ObjectId(value);
+  return /^[a-f0-9]{24}$/i.test(String(value)) ? String(value) : String(new mongoose.Types.ObjectId(value));
 }
 
 export async function getCompanyFeatureFlags(companyId?: string | null) {
-  const companyObjectId = objectIdOrNull(companyId);
-  if (!companyObjectId) {
+  const id = validCompanyId(companyId);
+  if (!id) {
     return { success: false as const, message: "Invalid company context" };
   }
 
-  await ConnectDb();
-  const company = await Company.findById(companyObjectId)
-    .select("featureFlags status deletedAt")
-    .lean<{ featureFlags?: Partial<CompanyFeatureFlags>; status?: string; deletedAt?: Date | null } | null>();
-
-  if (!company || company.deletedAt) {
+  const context = await getCompanyEntitlementContext(id);
+  if (!context) {
     return { success: false as const, message: "Company not found" };
   }
 
+  const companyStatus = context.inputs.company?.status || "active";
   return {
     success: true as const,
-    featureFlags: normalizeCompanyFeatureFlags(company.featureFlags),
-    status: company.status || "active",
+    featureFlags: featureFlagsIgnoringSuspension(context),
+    status: context.entitlements.suspended && companyStatus === "active" ? "suspended" : companyStatus,
   };
 }
 
