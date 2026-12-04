@@ -13,12 +13,14 @@ import React from "react";
 import Client from "@/db/models/Client";
 import { resolveCompanyOwnerUserId } from "@/db/repository/company-owner";
 import { getCompanyProfileByUserId } from "@/db/repository/cprofile";
+import { loadTerminologySources } from "@/db/repository/industry-templates";
 import { formatStructuredAddress } from "@/lib/address";
 import { loadTenantScope } from "@/lib/company-scope";
 import { translate } from "@/lib/i18n/messages";
 import { AmendmentPdfTemplate, type AmendmentPdfData, type AmendmentPdfLabels } from "@/lib/pdf/AmendmentPdfTemplate";
 import { formatEuros, formatPdfDate, formatQuantity } from "@/lib/pdf/render-purchase-order";
 import { getStorageDriver } from "@/lib/storage/driver";
+import { withTermLabels } from "@/lib/terminology";
 import { scopedFilter } from "@/lib/tenant";
 
 export const AMENDMENT_PDF_PHOTOS_MAX = 6;
@@ -118,7 +120,13 @@ export async function renderAmendmentPdf(input: AmendmentPdfInput): Promise<Buff
     if (bytes && bytes.length > 0) photos.push(bytes);
   }
 
-  const labels = Object.fromEntries(LABEL_KEYS.map((key) => [key, translate(locale, `amendments.pdf.${key}`)])) as AmendmentPdfLabels;
+  // M09/B7: company / template terminology on the entity labels (labels only; a company without terms is unchanged).
+  const labels = withTermLabels(
+    Object.fromEntries(LABEL_KEYS.map((key) => [key, translate(locale, `amendments.pdf.${key}`)])) as AmendmentPdfLabels,
+    await loadTerminologySources(companyId),
+    locale,
+    { project: "project", client: "client" }
+  );
   const actionLabel = (action: string) => translate(locale, `amendments.pdf.${action}`);
   const amendmentInclTax = amendment.totals.netInclTax;
   const data = (logoUrl: string | null, withPhotos: boolean): AmendmentPdfData => ({

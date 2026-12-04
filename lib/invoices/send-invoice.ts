@@ -25,6 +25,7 @@ import { formatInvoiceDisplayNumber } from '@/lib/i18n/messages';
 import { enqueueDocumentDelivery, pdfRenderMode, PdfRenderError, renderPdfSpec, type DeliveryEmail, type DocumentDeliveryJobData, type PdfDocumentSpec } from '@/lib/pdf/delivery';
 import { recordDelivery, sendDeliveryEmail } from '@/lib/pdf/delivery-job';
 import { PROJECT_BILLING_PDF_FIELDS, projectBillingPdfDataOf } from '@/lib/pdf/project-billing-pdf';
+import { withProjectTermLabel } from '@/lib/pdf/project-billing-terms';
 import { scopedFilter, type TenantScope } from '@/lib/tenant';
 import { buildInvoicePayUrl, generatePaymentToken, generateTokenExpiry, isTokenExpired } from '@/lib/tokens';
 
@@ -237,7 +238,8 @@ export async function sendInvoiceDocument(params: {
   });
   timer?.mark('extras');
 
-  const projectBilling = projectBillingPdfDataOf(invoice as Parameters<typeof projectBillingPdfDataOf>[0]);
+  // M09/B7: company terminology on the "project" label (project invoices only).
+  const projectBilling = await withProjectTermLabel(projectBillingPdfDataOf(invoice as Parameters<typeof projectBillingPdfDataOf>[0]), params.companyId, locale);
   const pdf: PdfDocumentSpec = {
     template: 'invoice',
     props: {

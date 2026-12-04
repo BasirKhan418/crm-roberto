@@ -16,6 +16,7 @@ import { buildPdfExtras } from '@/lib/custom-fields/pdf-server';
 import { formatInvoiceDisplayNumber } from '@/lib/i18n/messages';
 import { InvoicePdfTemplate } from '@/lib/pdf/InvoicePdfTemplate';
 import { PROJECT_BILLING_PDF_FIELDS, projectBillingPdfDataOf } from '@/lib/pdf/project-billing-pdf';
+import { withProjectTermLabel } from '@/lib/pdf/project-billing-terms';
 import { scopedFilter, type TenantScope } from '@/lib/tenant';
 import { buildInvoicePayUrl, isTokenExpired } from '@/lib/tokens';
 
@@ -118,7 +119,8 @@ export async function renderInvoicePdf(params: {
     });
 
     // M07/B5: advance / progress / final / credit-note layout (absent on standard invoices: unchanged PDF).
-    const projectBilling = projectBillingPdfDataOf(invoice as Parameters<typeof projectBillingPdfDataOf>[0]);
+    // M09/B7: company terminology on the "project" label (project invoices only).
+    const projectBilling = await withProjectTermLabel(projectBillingPdfDataOf(invoice as Parameters<typeof projectBillingPdfDataOf>[0]), params.companyId, locale);
     // A credit note never shows a payment link (it has nothing to collect).
     const pdfPaymentUrl = projectBilling?.kind === 'credit_note' ? null : paymentUrl;
 

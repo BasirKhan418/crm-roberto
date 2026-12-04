@@ -61,6 +61,9 @@ const AuditLogSchema = new mongoose.Schema(
         "item_confirmed",
         "item_unconfirmed",
         "completed",
+        // M09/B6 (agent C, add only): industry template applied to a company / failed at workspace setup.
+        "template_applied",
+        "template_apply_failed",
       ],
       required: true,
       index: true,

@@ -29,6 +29,7 @@ import Company from "@/db/models/Company";
 import ProjectMedia from "@/db/models/ProjectMedia";
 import User from "@/db/models/User";
 import WorkItem from "@/db/models/WorkItem";
+import { loadTerminologySources } from "@/db/repository/industry-templates";
 import { emitActivityChanged } from "@/lib/activity-events";
 import { appBaseUrl } from "@/lib/app-url";
 import { addDays, businessToday, dayDate } from "@/lib/calendar/view";
@@ -61,6 +62,7 @@ import { renderAmendmentPdf } from "@/lib/pdf/render-amendment";
 import type { ProjectAccessRow } from "@/lib/projects/access";
 import { getStorageDriver } from "@/lib/storage/driver";
 import { scopedFilter, type TenantScope } from "@/lib/tenant";
+import { resolveTermOverride } from "@/lib/terminology";
 import { buildPagination, type PaginationMeta } from "@/utils/api/query";
 import type { AmendmentLineBody, AmendmentListQuery, CreateAmendmentInput, ReportAmendmentInput, SendAmendmentInput, UpdateAmendmentInput } from "@/validators/amendment.schema";
 
@@ -900,6 +902,8 @@ export async function sendAmendment(params: {
       messageBody: params.input.message ?? null,
       locale,
       pdfBuffer: pdf,
+      // M09/B7: the company's term for "project" on the email's detail label (null = built-in label).
+      projectTermLabel: resolveTermOverride(await loadTerminologySources(companyId), "project", locale),
     });
     updated = await Amendment.findOneAndUpdate({ _id: sent._id, companyId, projectId }, { $set: { pdfStorageKey: key, pdfSha256: sha256(pdf) } }, { returnDocument: "after" }).lean<AmendmentRow | null>();
   } catch (error) {

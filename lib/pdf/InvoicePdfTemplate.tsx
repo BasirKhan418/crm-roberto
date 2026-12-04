@@ -1104,7 +1104,7 @@ export function InvoicePdfTemplate({ invoice, company, paymentUrl = null, locale
         ) : null}
 
         {billing && (billing.projectNumber || billing.projectName) ? (
-          <Text style={billingStyles.projectLine}>{`${bt.project}: ${[billing.projectNumber, billing.projectName].filter(Boolean).join(' – ')}`}</Text>
+          <Text style={billingStyles.projectLine}>{`${billing.projectLabel || bt.project}: ${[billing.projectNumber, billing.projectName].filter(Boolean).join(' – ')}`}</Text>
         ) : null}
         {billing?.kind === 'credit_note' && billing.originalInvoiceNumber ? (
           <View style={styles.notesSection} wrap={false}>
