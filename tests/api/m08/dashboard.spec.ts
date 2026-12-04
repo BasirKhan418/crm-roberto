@@ -3,7 +3,7 @@
  *  - 401 / 403 (feature off on Beta, secretary without constructionDashboard:view) / 400 for every invalid filter.
  *  - Golden numbers of M08 §5 (integer cents) on the seeded "Delta Chantiers" company (M08-D11, read only: this spec
  *    never mutates a Delta record), asOf = 2026-12-15T12:00:00Z (test-only override, M08-D5): default, status=all,
- *    supervisorId=S2, December period, read_only (money allowed).
+ *    supervisorId=S2, December period, manager S1 (money allowed; read_only: security spec, M08-D20).
  *  - Field staff (technician E1, standard_user): only their projects, NO money key anywhere (recursive scan), a money
  *    sort → 403.
  *  - Cache: cached=true on the second identical call; after a progress POST (M07 API) on the spec's OWN Alpha draft
@@ -228,8 +228,10 @@ test.describe("golden numbers (Delta Chantiers, M08 §5)", () => {
     expect(body.kpis.money).toMatchObject({ invoicedInPeriodHT: cents(2300), paymentsReceivedTTC: cents(660), contractualHT: cents(21000), invoicedHT: cents(4300), outstandingTTC: cents(2031) });
   });
 
-  test("read_only has projectFinancials:view → same money; manager S1 too", async ({ request }) => {
-    for (const role of ["read_only", "s1"] as const) {
+  // read_only's default money view is asserted in tests/security/m08-dashboard-security.spec.ts, the only spec that
+  // reads or overrides Delta's read_only role-matrix row (M08-D20: no race in a single-invocation run).
+  test("manager S1 has projectFinancials:view → same money", async ({ request }) => {
+    for (const role of ["s1"] as const) {
       const body = await dashboard(request, golden(), delta(role));
       expect(body.kpis.money?.contractualHT, role).toBe(cents(21000));
       expect(body.projects.items).toHaveLength(2);

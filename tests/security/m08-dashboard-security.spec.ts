@@ -253,6 +253,11 @@ test.describe("money is never sent without projectFinancials", () => {
       const url = golden(`&status=all${freshQuery()}`);
       const before = await get(request, url, delta("read_only"));
       expect(before.kpis.money, "read_only has projectFinancials:view by default").toBeDefined();
+      // M08-D20: the golden read_only money check lives here (moved from the api spec) so only this serial test touches
+      // Delta's read_only row; default statuses → P1 + P2, contract 21,000.00 € HT.
+      const golden0 = await get(request, golden(), delta("read_only"));
+      expect(golden0.kpis.money?.contractualHT).toBe(2_100_000);
+      expect(golden0.projects.items).toHaveLength(2);
       expect((await get(request, url, delta("read_only"))).cached).toBe(true);
 
       const admin = delta("administrator");
