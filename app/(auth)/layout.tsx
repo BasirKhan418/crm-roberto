@@ -124,11 +124,11 @@ export default function AuthLayout({
             </div>
           </div>
 
-          <footer className="flex flex-wrap items-center justify-between gap-3 border-t border-zinc-100 bg-white px-5 py-5 pb-[calc(1.25rem+var(--app-safe-area-bottom))] text-[10px] font-semibold uppercase tracking-[0.15em] text-zinc-400 sm:px-8 md:px-10 lg:px-12 xl:px-16">
+          <footer className="flex flex-wrap items-center justify-between gap-3 border-t border-zinc-100 bg-white px-5 py-5 pb-[calc(1.25rem+var(--app-safe-area-bottom))] text-[10px] font-semibold uppercase tracking-[0.15em] text-zinc-600 sm:px-8 md:px-10 lg:px-12 xl:px-16">
             <span>© 2026 Roby</span>
             <div className="flex gap-5">
-              <Link href="#" className="hover:text-zinc-600 transition-colors">{t.privacy}</Link>
-              <Link href="#" className="hover:text-zinc-600 transition-colors">{t.terms}</Link>
+              <Link href="#" className="hover:text-zinc-900 transition-colors">{t.privacy}</Link>
+              <Link href="#" className="hover:text-zinc-900 transition-colors">{t.terms}</Link>
             </div>
           </footer>
         </main>
