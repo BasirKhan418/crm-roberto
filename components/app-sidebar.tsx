@@ -43,6 +43,7 @@ const BUSINESS_CENTER_LABEL_KEYS: Record<BusinessCenterNavKey, string> = {
 
 type NavKey =
   | "dashboard"
+  | "construction"
   | "field"
   | "clients"
   | "suppliers"
@@ -67,6 +68,8 @@ const navItems: ReadonlyArray<{
   // M05/F3: "My day" (/field) for construction companies (canAccessCrmPath).
   { key: "field", url: "/field", icon: <HardHatIcon /> },
   { key: "dashboard", url: "/dashboard", icon: <LayoutDashboardIcon /> },
+  // M08/B4: global construction dashboard, right after Dashboard (construction feature AND constructionDashboard:view).
+  { key: "construction", url: "/construction", icon: <HardHatIcon /> },
   { key: "clients", url: "/clients", icon: <UsersIcon /> },
   { key: "suppliers", url: "/suppliers", icon: <TruckIcon /> },
   { key: "catalogue", url: "/catalogue", icon: <PackageSearchIcon /> },
@@ -111,6 +114,7 @@ const sidebarMessages = {
     nav: {
       field: "My day",
       dashboard: "Dashboard",
+      construction: translate("en", "construction.nav"),
       clients: "Clients",
       suppliers: "Suppliers",
       catalogue: "Products & Services",
@@ -143,6 +147,7 @@ const sidebarMessages = {
     nav: {
       field: "Ma journée",
       dashboard: "Tableau de bord",
+      construction: translate("fr", "construction.nav"),
       clients: "Clients",
       suppliers: "Fournisseurs",
       catalogue: "Produits & Services",
@@ -179,6 +184,12 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
 
     return canAccessCrmPath(item.url, user?.role, user?.modulePermissions, user?.featureFlags)
   })
+  // Business Center entries follow the construction dashboard (M08/B4), else the dashboard, else they open the list.
+  const businessCenterAnchor: NavKey = visibleNavItems.some((entry) => entry.key === "construction")
+    ? "construction"
+    : visibleNavItems.some((entry) => entry.key === "dashboard")
+      ? "dashboard"
+      : "clients"
   const visibleConstructionItems = constructionNavItems.filter((item) => canAccessCrmPath(item.url, user?.role, user?.modulePermissions, user?.featureFlags))
 
   return (
@@ -210,7 +221,7 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
           <SidebarMenu className="px-2">
             {visibleNavItems.flatMap((item) => {
               const businessEntries =
-                item.key === "dashboard" || (item.key === "clients" && !visibleNavItems.some((entry) => entry.key === "dashboard"))
+                item.key === businessCenterAnchor
                   ? businessCenterItems.map((entry) => {
                       const isActive = pathname === entry.url || pathname.startsWith(`${entry.url}/`)
                       const badge = entry.badge
@@ -296,7 +307,7 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
                     isActive={isActive}
                     className="h-10 bg-transparent text-(--color-text-secondary) hover:bg-transparent hover:text-(--color-text-secondary) data-[active=true]:bg-(--color-background-info) data-[active=true]:text-(--color-text-info)"
                   >
-                    <Link href={item.url} data-testid={item.key === "tenders" || item.key === "planning" || item.key === "absences" || item.key === "field" ? `nav-${item.key}` : undefined}>
+                    <Link href={item.url} data-testid={item.key === "tenders" || item.key === "planning" || item.key === "absences" || item.key === "field" || item.key === "construction" ? `nav-${item.key}` : undefined}>
                       {item.icon}
                       <span>{t.nav[item.key]}</span>
                       {badgeNode}
@@ -305,8 +316,9 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
                 </SidebarMenuItem>
               )
               })()
-              // Business Center entries follow the dashboard (or open the list when there is no dashboard).
-              return item.key === "dashboard" ? [node, ...businessEntries] : [...businessEntries, node]
+              // Business Center entries follow the dashboard (or open the list when there is no dashboard). M08/B4: the
+              // construction dashboard sits right after Dashboard, so the Business Center entries follow it instead.
+              return item.key === "clients" ? [...businessEntries, node] : [node, ...businessEntries]
             })}
           </SidebarMenu>
         </SidebarGroup>
