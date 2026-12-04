@@ -23,6 +23,7 @@ import { StatusBadge } from '@/components/ui/StatusBadge';
 import type { QuoteStatus } from '@/components/ui/StatusBadge';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { useAuthMe } from '@/hooks/useAuthMe';
+import { useTermFor } from '@/hooks/useTerm';
 import { useCustomFieldFilters } from '@/hooks/useCustomFieldFilters';
 import { getDefaultCrmLandingPath, hasModuleActionAccess } from '@/lib/route-access';
 
@@ -93,6 +94,8 @@ export default function ClientsPage() {
   const router = useRouter();
   const { locale } = useLocale();
   const { user, loading: authLoading } = useAuthMe();
+  // M09/F1: company terminology (unchanged labels without one).
+  const { termLabel, termOr } = useTermFor(user?.terminology);
   const t = {
     en: {
       fetchFailed: 'Failed to fetch clients',
@@ -270,7 +273,7 @@ export default function ClientsPage() {
 
   if (authLoading) {
     return (
-      <CrmShell title={t.shellTitle}>
+      <CrmShell title={termOr(t.shellTitle, 'client', { plural: true })}>
         <div className="space-y-4">
           <Skeleton className="h-10 w-48" />
           <Skeleton className="h-32 w-full rounded-2xl" />
@@ -285,11 +288,11 @@ export default function ClientsPage() {
   }
 
   return (
-    <CrmShell title={t.shellTitle}>
+    <CrmShell title={termOr(t.shellTitle, 'client', { plural: true })}>
       {/* Page header */}
       <div data-tour-clients-header className="flex flex-col gap-3 pb-2 md:flex-row md:items-end md:justify-between">
         <div>
-          <h1 className="font-heading text-2xl font-bold tracking-tight">{t.heading}</h1>
+          <h1 className="font-heading text-2xl font-bold tracking-tight">{termOr(t.heading, 'client', { plural: true })}</h1>
           <p className="mt-0.5 text-sm text-muted-foreground">{t.subtitle}</p>
         </div>
 
@@ -299,7 +302,7 @@ export default function ClientsPage() {
           ) : null}
           <Button className="h-10" data-tour-add-client onClick={() => setIsAddOpen(true)} disabled={!canManageClients}>
             <PlusIcon />
-            {t.addClient}
+            {termLabel(t.addClient, 'client')}
           </Button>
         </div>
       </div>
@@ -446,7 +449,7 @@ export default function ClientsPage() {
           </div>
         )
       ) : clients.length === 0 ? (
-        <EmptyState message={t.empty} />
+        <EmptyState message={termLabel(t.empty, 'client')} />
       ) : (
         <>
           {viewMode === 'list' ? (

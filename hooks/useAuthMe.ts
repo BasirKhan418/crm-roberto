@@ -2,6 +2,8 @@
 
 import type { CompanyFeatureFlags } from '@/lib/company-features';
 import type { ModulePermissionsMap } from '@/lib/permissions';
+import type { LicenceSummary } from '@/lib/modules/resolve-entitlements';
+import type { TerminologyMap } from '@/lib/terminology-client';
 import { AUTH_REFRESH_EVENT, AUTH_REFRESH_STORAGE_KEY } from '@/lib/auth-refresh';
 import { useCallback, useEffect, useRef, useState } from 'react';
 
@@ -17,6 +19,12 @@ interface AuthUser {
   companyId?: string | null;
   featureFlags?: CompanyFeatureFlags;
   modulePermissions?: ModulePermissionsMap;
+  /** M09/B2: modules the company hid from its menus (hidden ≠ disabled: pages and APIs stay reachable). */
+  hiddenModules?: string[];
+  /** M09/B2: licence summary (banner). */
+  licence?: LicenceSummary;
+  /** M09/F1: company terminology merged with the applied templates (useTerm). */
+  terminology?: TerminologyMap;
 }
 
 interface UseAuthMeResult {

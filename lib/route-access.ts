@@ -224,3 +224,51 @@ export function getDefaultCrmLandingPath(
 
   return nextPath || "/logout";
 }
+/**
+ * M09/F1: CRM nav path → the catalogue module (lib/modules/catalogue.ts) whose "hidden" flag removes the menu entry.
+ * Hidden ≠ disabled (M09 §4.5): this is used for MENUS ONLY; pages and APIs stay reachable. Most specific prefix first.
+ * Core modules (clients, quotes, invoices, settings…) are listed too but can never be hidden (B5 refuses it).
+ */
+const NAV_PATH_MODULES: ReadonlyArray<readonly [string, string]> = [
+  ["/settings/custom-fields", "customFields"],
+  ["/settings/workflows", "workflows"],
+  ["/settings/roles", "advancedRoles"],
+  ["/settings/expenses", "expenses"],
+  ["/settings/site-reminders", "construction"],
+  ["/settings/checklists", "construction"],
+  ["/settings/users", "users"],
+  ["/settings", "settings"],
+  ["/dashboard", "financialDashboard"],
+  ["/exports", "exports"],
+  ["/expenses", "expenses"],
+  ["/tickets", "tickets"],
+  ["/construction", "construction"],
+  ["/field", "construction"],
+  ["/tenders", "construction"],
+  ["/planning", "construction"],
+  ["/team", "construction"],
+  ["/materials", "construction"],
+  ["/purchase-orders", "construction"],
+  ["/projects", "businessCenter"],
+  ["/tasks", "businessCenter"],
+  ["/calendar", "businessCenter"],
+  ["/documents", "businessCenter"],
+  ["/profitability", "businessCenter"],
+  ["/clients", "clients"],
+  ["/suppliers", "suppliers"],
+  ["/catalogue", "catalogue"],
+  ["/quotes", "quotes"],
+  ["/invoices", "invoices"],
+  ["/notes", "notes"],
+];
+
+export function moduleKeyForNavPath(pathname: string): string | null {
+  return NAV_PATH_MODULES.find(([prefix]) => matchesRoutePrefix(pathname, prefix))?.[1] ?? null;
+}
+
+/** True when the nav entry for `pathname` belongs to a module the company hid (menus only). */
+export function isNavPathHidden(pathname: string, hiddenModules: ReadonlyArray<string> | null | undefined): boolean {
+  if (!hiddenModules || hiddenModules.length === 0) return false;
+  const moduleKey = moduleKeyForNavPath(pathname);
+  return moduleKey !== null && hiddenModules.includes(moduleKey);
+}

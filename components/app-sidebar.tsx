@@ -18,7 +18,8 @@ import {
 import { BoxesIcon, Building2Icon, CalendarIcon, CalendarOffIcon, CalendarRangeIcon, ClipboardListIcon, HardHatIcon, CheckSquareIcon, FileDownIcon, FileSpreadsheetIcon, FilesIcon, FileTextIcon, FolderKanbanIcon, LayoutDashboardIcon, MessageSquareIcon, NotebookPenIcon, PackageSearchIcon, ReceiptTextIcon, SettingsIcon, TruckIcon, UsersIcon, WalletCardsIcon } from "lucide-react"
 import { useLocale } from "@/components/providers/locale-provider"
 import { useAuthMe } from "@/hooks/useAuthMe"
-import { canAccessCrmPath, getSettingsLandingPath } from "@/lib/route-access"
+import { canAccessCrmPath, getSettingsLandingPath, isNavPathHidden } from "@/lib/route-access"
+import { useTermFor } from "@/hooks/useTerm"
 import { useSidebarBadges } from "@/hooks/useSidebarBadges"
 import { CountBadgeRow } from "@/components/ui/count-badge"
 import { useBusinessCenterNav } from "@/hooks/useBusinessCenterNav"
@@ -33,12 +34,21 @@ const BUSINESS_CENTER_ICONS: Record<BusinessCenterNavKey, React.ReactNode> = {
   documents: <FilesIcon />,
 }
 
-// Label keys: projects.entityNamePlural is the single entity-name key M09 terminology will wrap.
+// Label keys: projects.entityNamePlural is the single entity-name key M09 terminology wraps (termOr below).
 const BUSINESS_CENTER_LABEL_KEYS: Record<BusinessCenterNavKey, string> = {
   projects: "projects.entityNamePlural",
   tasks: "tasks.entityNamePlural",
   calendar: "calendar.title",
   documents: "documents.entityNamePlural",
+}
+
+// M09/F1: entries whose label is a company term (useTerm termOr: unchanged without terminology).
+const BUSINESS_CENTER_TERM_KEYS: Partial<Record<BusinessCenterNavKey, string>> = {
+  projects: "project",
+  tasks: "task",
+}
+const NAV_TERM_KEYS: Partial<Record<NavKey, string>> = {
+  clients: "client",
 }
 
 type NavKey =
@@ -171,14 +181,23 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
   const { locale } = useLocale()
   const t = sidebarMessages[locale]
   const { user } = useAuthMe()
+  const { termOr } = useTermFor(user?.terminology)
+  const withTerm = (label: string, termKey: string | undefined) => (termKey ? termOr(label, termKey, { plural: true }) : label)
+  const hiddenModules = user?.hiddenModules
   const { badges } = useSidebarBadges()
   const settingsUrl = getSettingsLandingPath(user?.role, user?.modulePermissions, user?.featureFlags)
   const resolvedNavItems = navItems.map((item) =>
     item.key === "settings" && settingsUrl ? { ...item, url: settingsUrl } : item
   )
-  const { items: businessCenterItems } = useBusinessCenterNav(Boolean(user))
+  const { items: allBusinessCenterItems } = useBusinessCenterNav(Boolean(user))
+  // M09/F1: modules the company hid leave the MENU only (hidden ≠ disabled: pages and APIs stay reachable).
+  const businessCenterItems = allBusinessCenterItems.filter((entry) => !isNavPathHidden(entry.url, hiddenModules))
   const visibleNavItems = resolvedNavItems.filter((item) => {
     if (item.key === "settings" && !settingsUrl) {
+      return false
+    }
+
+    if (item.key !== "settings" && item.key !== "companyProfile" && isNavPathHidden(item.url, hiddenModules)) {
       return false
     }
 
@@ -190,7 +209,9 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
     : visibleNavItems.some((entry) => entry.key === "dashboard")
       ? "dashboard"
       : "clients"
-  const visibleConstructionItems = constructionNavItems.filter((item) => canAccessCrmPath(item.url, user?.role, user?.modulePermissions, user?.featureFlags))
+  const visibleConstructionItems = constructionNavItems.filter(
+    (item) => !isNavPathHidden(item.url, hiddenModules) && canAccessCrmPath(item.url, user?.role, user?.modulePermissions, user?.featureFlags)
+  )
 
   return (
     <Sidebar collapsible="offcanvas" {...props}>
@@ -234,7 +255,7 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
                           >
                             <Link href={entry.url} data-testid={`nav-${entry.key}`}>
                               {BUSINESS_CENTER_ICONS[entry.key]}
-                              <span>{translate(locale, BUSINESS_CENTER_LABEL_KEYS[entry.key])}</span>
+                              <span>{withTerm(translate(locale, BUSINESS_CENTER_LABEL_KEYS[entry.key]), BUSINESS_CENTER_TERM_KEYS[entry.key])}</span>
                               {badge && badge.open > 0 ? (
                                 <CountBadgeRow
                                   items={[
@@ -309,7 +330,7 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
                   >
                     <Link href={item.url} data-testid={item.key === "tenders" || item.key === "planning" || item.key === "absences" || item.key === "field" || item.key === "construction" ? `nav-${item.key}` : undefined}>
                       {item.icon}
-                      <span>{t.nav[item.key]}</span>
+                      <span>{withTerm(t.nav[item.key], NAV_TERM_KEYS[item.key])}</span>
                       {badgeNode}
                     </Link>
                   </SidebarMenuButton>
