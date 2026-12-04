@@ -179,6 +179,8 @@ export function applySubscriptionChange(params: {
   plan: PlanLookup;
   actorId: ObjectIdT | null;
   now: Date;
+  /** No licence yet: the status in the body is the INITIAL status (any value), not a transition. */
+  isNew?: boolean;
 }): ChangeResult {
   const { current, change, graph, plan, actorId, now } = params;
   const next: SubscriptionState = { ...current, addons: current.addons.map((addon) => ({ ...addon })), overrides: current.overrides.map((override) => ({ ...override })) };
@@ -258,7 +260,7 @@ export function applySubscriptionChange(params: {
   const target: LicenceStatus | undefined = change.cancel ? "cancelled" : change.status;
   let statusChange: ChangeResult["statusChange"] = null;
   if (target) {
-    const verdict = checkTransition(current.status, target);
+    const verdict = params.isNew ? (target === current.status ? "noop" : "allowed") : checkTransition(current.status, target);
     if (verdict === "invalid") throw new CommercialError(409, "adminCommercial.errors.invalidTransition", { from: current.status, to: target, allowed: allowedTransitions(current.status) });
     if (verdict === "allowed") {
       statusChange = { from: current.status, to: target };
@@ -425,7 +427,7 @@ async function prepareChange(companyId: string, change: SubscriptionChange, acto
   const doc = await CompanySubscription.findOne({ companyId: company._id }).lean<LeanSubscription | null>();
   const current = stateOf(doc);
   const [graph, plan] = await Promise.all([loadModuleGraph(), lookupPlan(change.planKey)]);
-  const result = applySubscriptionChange({ current, change, graph, plan, actorId: actorObjectId(actor.adminId), now });
+  const result = applySubscriptionChange({ current, change, graph, plan, actorId: actorObjectId(actor.adminId), now, isNew: !doc });
   return { now, company, doc, current, result };
 }
 
