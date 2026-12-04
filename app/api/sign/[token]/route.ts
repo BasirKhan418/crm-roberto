@@ -394,7 +394,8 @@ export async function PATCH(request: NextRequest, { params }: RouteParams) {
 
   (async () => {
     try {
-      const adminUser = await User.findById(quote.user).select("email name").lean();
+      // M10/B1: the quote owner is looked up inside the quote's company (no findById on a record-derived id).
+      const adminUser = await User.findOne({ _id: quote.user, companyId: quote.companyId }).select("email name").lean();
       const adminEmail = (adminUser as { email?: string } | null)?.email;
       const adminName = (adminUser as { name?: string } | null)?.name ?? "Admin";
       if (!adminEmail) return;

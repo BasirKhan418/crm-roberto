@@ -160,7 +160,7 @@ export default function TenderReviewPage() {
           </div>
           {tender.quoteId && access('quotes', 'view') ? (
             <Button asChild className="min-h-11 sm:min-h-9">
-              <Link href={`/quotes/${tender.quoteId}`}>{t('openQuote')}</Link>
+              <Link href={`/quotes/${tender.quoteId}`} data-testid="review-open-quote">{t('openQuote')}</Link>
             </Button>
           ) : null}
         </div>

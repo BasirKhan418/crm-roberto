@@ -2,7 +2,7 @@
 
 import { useState } from 'react';
 
-import { FilePlus2Icon, InfoIcon } from 'lucide-react';
+import { FilePlus2Icon, InfoIcon, TriangleAlertIcon } from 'lucide-react';
 
 import { BillingInvoicesList } from '@/components/projects/billing/BillingInvoicesList';
 import { BillingKpis } from '@/components/projects/billing/BillingKpis';
@@ -75,6 +75,18 @@ export function ProjectBillingTab({ projectId }: { projectId: string }) {
       ) : (
         <>
           <BillingKpis summary={summary} locale={locale} />
+
+          {summary.R < 0 ? (
+            // M10/F2 (M07-D23): a removal amendment after an advance leaves R < 0; point to the remedy (display only).
+            <p
+              role="note"
+              className="flex min-w-0 items-start gap-2 rounded-xl border border-amber-300 bg-amber-50 p-3 text-sm break-words text-amber-950 dark:border-amber-700 dark:bg-amber-950 dark:text-amber-50"
+              data-testid="billing-over-invoiced-hint"
+            >
+              <TriangleAlertIcon className="mt-0.5 size-4 shrink-0" aria-hidden />
+              <span className="min-w-0">{translate(locale, 'releasePolish.billing.overInvoicedHint')}</span>
+            </p>
+          ) : null}
 
           <section className="space-y-2" aria-labelledby="billing-invoices-title">
             <h3 id="billing-invoices-title" className="text-base font-semibold">

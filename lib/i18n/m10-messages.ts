@@ -108,7 +108,32 @@ const agentB: Block = {
 // ── end M10/B4 + F1 (Wave 1 agent B) ─────────────────────────────────────────
 
 // ── M10/F2 (Wave 2) ──────────────────────────────────────────────────────────
-const polish: Block = { en: {}, fr: {} };
+const polish: Block = {
+  en: {
+    releasePolish: {
+      workspaceSetup: {
+        togglePassword: "Show or hide the password",
+        toggleConfirmPassword: "Show or hide the password confirmation",
+      },
+      billing: {
+        overInvoicedHint:
+          "More has been invoiced than the contract total excl. VAT (an amendment reduced it). Issue a credit note on the advance invoice (Credit note button below) to bring the remaining amount back to zero.",
+      },
+    },
+  },
+  fr: {
+    releasePolish: {
+      workspaceSetup: {
+        togglePassword: "Afficher ou masquer le mot de passe",
+        toggleConfirmPassword: "Afficher ou masquer la confirmation du mot de passe",
+      },
+      billing: {
+        overInvoicedHint:
+          "Le montant facturé dépasse le total du marché HT (un avenant l'a réduit). Émettez un avoir sur la facture d'acompte (bouton Avoir ci-dessous) pour ramener le reste à facturer à zéro.",
+      },
+    },
+  },
+};
 // ── end M10/F2 (Wave 2) ──────────────────────────────────────────────────────
 
 const BLOCKS: Block[] = [lead, agentB, polish];

@@ -1,6 +1,16 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { jwtVerify } from 'jose';
 
+import {
+  ACCOUNTANT_PORTAL_PROTECTED_PREFIXES,
+  ACCOUNTANT_PORTAL_PUBLIC_ROUTES,
+  ADMIN_PROTECTED_PREFIXES,
+  ADMIN_PUBLIC_ROUTES,
+  PROTECTED_ROUTE_PREFIXES,
+  PUBLIC_ROUTES,
+  isPublicLinkPagePath,
+  matchesRoutePrefix,
+} from '@/lib/proxy-routes';
 import { canAccessCrmPath, getDefaultCrmLandingPath, isPublicTokenPagePath, isPwaPublicPath } from '@/lib/route-access';
 
 type ProxyAuthUser = {
@@ -21,45 +31,14 @@ interface TokenPayload {
   companyId?: string | null;
 }
 
-const protectedRoutePrefixes = [
-  '/dashboard',
-  '/clients',
-  '/suppliers',
-  '/notes',
-  '/follow-up-tracking',
-  '/profile',
-  '/products',
-  '/quotes',
-  '/invoices',
-  '/expenses',
-  '/tickets',
-  '/catalogue',
-  '/settings',
-  // M03: Business Center pages (/share/[token] stays public).
-  '/projects',
-  '/tasks',
-  '/calendar',
-  '/documents',
-  '/profitability',
-  // M04: tenders (list + review).
-  '/tenders',
-  // M05: planning, team absences, field home.
-  '/planning',
-  '/team',
-  '/field',
-  // M06: materials catalogue and purchase orders.
-  '/materials',
-  '/purchase-orders',
-];
-const adminProtectedPrefixes = ['/admin'];
-const adminPublicRoutes = ['/admin/login', '/admin/forgot-password'];
-const accountantPortalProtectedPrefixes = ['/accountant-portal'];
-const accountantPortalPublicRoutes = ['/accountant-portal/login', '/accountant-portal/forgot-password'];
-const publicRoutes = ['/', '/login', '/signup', '/workspace-setup', '/forgot-password'];
-
-function matchesRoutePrefix(pathname: string, route: string): boolean {
-  return pathname === route || pathname.startsWith(`${route}/`);
-}
+// M10/B1: the page category lists live in lib/proxy-routes.ts (unchanged, + /construction and /exports) so a unit test
+// can check that every page is covered by exactly one category.
+const protectedRoutePrefixes: readonly string[] = PROTECTED_ROUTE_PREFIXES;
+const adminProtectedPrefixes: readonly string[] = ADMIN_PROTECTED_PREFIXES;
+const adminPublicRoutes: readonly string[] = ADMIN_PUBLIC_ROUTES;
+const accountantPortalProtectedPrefixes: readonly string[] = ACCOUNTANT_PORTAL_PROTECTED_PREFIXES;
+const accountantPortalPublicRoutes: readonly string[] = ACCOUNTANT_PORTAL_PUBLIC_ROUTES;
+const publicRoutes: readonly string[] = PUBLIC_ROUTES;
 
 async function verifyToken(token: string): Promise<TokenPayload | null> {
   try {
@@ -113,7 +92,8 @@ export default async function proxy(request: NextRequest) {
 
   // M05/B4: the PWA files (sw.js, manifest, icons) are never redirected (lib/route-access.ts PWA_PUBLIC_PATHS).
   // Public token pages (/sign, M07 /amendment and /completion): no session needed, never redirected.
-  if (isPwaPublicPath(pathname) || isPublicTokenPagePath(pathname)) {
+  // M10/B1: public link pages (/share, /external, /pay, /payment) matched no list before either (same outcome).
+  if (isPwaPublicPath(pathname) || isPublicTokenPagePath(pathname) || isPublicLinkPagePath(pathname)) {
     return NextResponse.next();
   }
 

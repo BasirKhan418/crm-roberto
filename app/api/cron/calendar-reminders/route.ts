@@ -1,11 +1,12 @@
 import { NextRequest, NextResponse } from "next/server";
 
 import { runCalendarReminderPass } from "@/lib/calendar/reminder-pass";
-import { isCronSecretValid } from "@/lib/reminders/http";
+import { readCronSecret } from "@/lib/reminders/http";
+import { safeEqualSecret } from "@/lib/security/secret-compare";
 
 /** GET|POST /api/cron/calendar-reminders (cron, every 15 minutes): appointment reminders + task due soon / overdue. */
 async function runCron(request: NextRequest) {
-  if (!isCronSecretValid(request.headers)) {
+  if (!safeEqualSecret(readCronSecret(request.headers), process.env.CRON_SECRET || "")) {
     return NextResponse.json({ success: false, message: "Unauthorized" }, { status: 401 });
   }
   try {
