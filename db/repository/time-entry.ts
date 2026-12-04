@@ -23,6 +23,7 @@ import { roundMoney, roundQty } from "@/lib/money";
 import { dateToDay, dayToDate, exceedsDayLimit, isTooFarInFuture, withinEditWindow } from "@/lib/time-entries/rules";
 import { buildPagination, type PaginationMeta } from "@/utils/api/query";
 import type { CreateTimeEntryInput, TimeEntryListQuery, UpdateTimeEntryInput } from "@/validators/time-entry.schema";
+import { invalidateConstructionDashboard } from "@/lib/construction/dashboard-cache";
 
 type IdLike = string | mongoose.Types.ObjectId;
 type ObjectIdT = mongoose.Types.ObjectId;
@@ -238,6 +239,7 @@ export async function createTimeEntry(params: {
     await TimeEntry.deleteOne({ _id: created._id, companyId });
     return fail(409, "time.dayLimit", "hours");
   }
+  await invalidateConstructionDashboard(companyId); // M08-D18: margin indicator (K17) costs change; never throws.
 
   await recordAuditLog({
     entityType: "timeEntry",
@@ -306,6 +308,7 @@ export async function updateTimeEntry(params: {
     );
     return fail(409, "time.dayLimit", "hours");
   }
+  await invalidateConstructionDashboard(companyId); // M08-D18: margin indicator (K17) costs change; never throws.
 
   await recordEntityFieldDiff({
     entityType: "timeEntry",
@@ -334,6 +337,7 @@ export async function softDeleteTimeEntry(params: {
   if (!found.success) return found;
   const result = await TimeEntry.updateOne({ _id: found.data._id, companyId, deletedAt: null }, { $set: { deletedAt: now, updatedBy: oid(params.access.userId) } });
   if (result.modifiedCount === 0) return fail(404, "time.notFound");
+  await invalidateConstructionDashboard(companyId); // M08-D18: margin indicator (K17) costs change; never throws.
   await recordAuditLog({
     entityType: "timeEntry",
     entityId: String(found.data._id),
