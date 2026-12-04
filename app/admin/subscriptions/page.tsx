@@ -169,7 +169,7 @@ export default function AdminSubscriptionsPage() {
           <div className="flex flex-wrap gap-2">
             <Button type="button" variant="outline" className="h-10 rounded-full" onClick={() => void mutate()} disabled={isLoading}>
               <RefreshCw className={`size-4 ${isLoading ? 'animate-spin' : ''}`} />
-              {t.common.retry}
+              {t.common.refresh}
             </Button>
             <Button asChild variant="outline" className="h-10 rounded-full">
               <a href={csvHref} download data-testid="admin-subscriptions-export">
@@ -278,7 +278,7 @@ export default function AdminSubscriptionsPage() {
                 <ul className="space-y-2" aria-label={t.subscriptions.tableLabel}>
                   {rows.map((row) => (
                     <li key={row.companyId} className="space-y-2 rounded-xl border border-slate-200 p-3 text-sm dark:border-slate-800" data-testid={`admin-subscription-row-${row.companyId}`}>
-                      <div className="flex items-start justify-between gap-2">
+                      <div className="flex flex-wrap items-start justify-between gap-2">
                         <div className="min-w-0">
                           <Link href={`/admin/companies/${row.companyId}`} className="font-medium text-blue-800 underline-offset-2 hover:underline dark:text-blue-200">
                             {row.company.name || row.company.slug}

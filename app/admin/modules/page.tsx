@@ -61,7 +61,7 @@ export default function AdminModulesPage() {
           </div>
           <Button type="button" variant="outline" className="h-10 rounded-full" onClick={() => void mutate()} disabled={isLoading}>
             <RefreshCw className={`size-4 ${isLoading ? 'animate-spin' : ''}`} />
-            {t.common.retry}
+            {t.common.refresh}
           </Button>
         </CardHeader>
         <CardContent>

@@ -108,7 +108,7 @@ export default function AdminPlansPage() {
           <div className="flex flex-wrap gap-2">
             <Button type="button" variant="outline" className="h-10 rounded-full" onClick={() => void mutate()} disabled={isLoading}>
               <RefreshCw className={`size-4 ${isLoading ? 'animate-spin' : ''}`} />
-              {t.common.retry}
+              {t.common.refresh}
             </Button>
             <Button type="button" className="h-10 rounded-full" onClick={() => setMode({ kind: 'create' })} data-testid="admin-plan-new">
               <Plus className="size-4" />
