@@ -358,7 +358,7 @@ export function TaskDetailPanel({
                         <Button type="button" variant="ghost" size="sm" onClick={() => setEditing(null)}>
                           {t('commentCancel')}
                         </Button>
-                        <Button type="submit" size="sm" disabled={busy || !editing.body.trim()}>
+                        <Button type="submit" size="sm" disabled={busy || !editing.body.trim()} data-testid="task-comment-edit-save">
                           {t('commentSave')}
                         </Button>
                       </div>

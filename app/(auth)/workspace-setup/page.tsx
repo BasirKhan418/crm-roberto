@@ -243,7 +243,7 @@ export default function WorkspaceSetupPage() {
               type="button"
               onClick={() => setShowPassword((value) => !value)}
               className="absolute right-3 top-1/2 -translate-y-1/2 text-zinc-400 hover:text-zinc-600 transition-colors"
-              aria-label="toggle password visibility"
+              aria-label={translate(locale, "releasePolish.workspaceSetup.togglePassword")}
             >
               {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
             </button>
@@ -272,7 +272,7 @@ export default function WorkspaceSetupPage() {
               type="button"
               onClick={() => setShowConfirmPassword((value) => !value)}
               className="absolute right-3 top-1/2 -translate-y-1/2 text-zinc-400 hover:text-zinc-600 transition-colors"
-              aria-label="toggle confirm password visibility"
+              aria-label={translate(locale, "releasePolish.workspaceSetup.toggleConfirmPassword")}
             >
               {showConfirmPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
             </button>
