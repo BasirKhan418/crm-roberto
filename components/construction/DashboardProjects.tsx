@@ -107,7 +107,7 @@ function TeamCell({ row, t }: { row: DashboardProjectRow; t: Translate }) {
     <span className="flex flex-wrap items-center gap-1.5 whitespace-nowrap text-xs">
       <span className="inline-flex items-center gap-1">
         <UsersIcon className="size-3.5 text-muted-foreground" aria-hidden />
-        {t('table.teamCount', { count: row.teamCount })}
+        {row.teamCount === 1 ? t('table.teamCountOne') : t('table.teamCount', { count: row.teamCount })}
       </span>
       {row.absentCount > 0 ? (
         <span className="rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-semibold text-amber-900 dark:bg-amber-900/60 dark:text-amber-100">
@@ -305,7 +305,7 @@ function ProjectCards({ rows, locale, t }: { rows: DashboardProjectRow[]; locale
               {row.alertsCount > 0 ? (
                 <span className="inline-flex items-center gap-1 rounded-full bg-red-100 px-2 py-0.5 text-[11px] font-semibold text-red-800 dark:bg-red-900/60 dark:text-red-100">
                   <AlertTriangleIcon className="size-3" aria-hidden />
-                  {t('table.alertsBadge', { count: row.alertsCount })}
+                  {row.alertsCount === 1 ? t('table.alertsBadgeOne') : t('table.alertsBadge', { count: row.alertsCount })}
                 </span>
               ) : null}
             </div>
