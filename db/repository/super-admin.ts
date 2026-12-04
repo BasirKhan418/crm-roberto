@@ -6,6 +6,7 @@ import Company from "@/db/models/Company";
 import ConnectionLog from "@/db/models/ConnectionLog";
 import User from "@/db/models/User";
 import { recordAuditLog } from "@/db/repository/audit";
+import { adminFeatureFlagsOf, adminFeatureFlagsOfMany, applyLegacyFlagOverrides } from "@/db/repository/legacy-flag-overrides";
 import type { CompanyFeatureFlagsDTO } from "@/validators/super-admin.schema";
 import { buildPagination } from "@/utils/api/query";
 
@@ -39,6 +40,27 @@ function normalizeFeatureFlags(flags?: Partial<CompanyFeatureFlagsDTO> | null) {
   };
 }
 
+const USAGE_KEYS = ["expenses", "tickets", "financialDashboard", "accountantPortal", "exports", "advancedRoles"] as const;
+type ModuleUsageRow = { _id: null } & Record<(typeof USAGE_KEYS)[number], number>;
+
+/**
+ * M09-D12: module adoption counts from the configured (entitlement) flags of every non-deleted company instead of
+ * the raw Company.featureFlags (a subscription override / plan counts; legacy companies count their legacy flags).
+ * Same shape as the former aggregate ([] when there is no company).
+ */
+async function moduleUsageCounts(): Promise<ModuleUsageRow[]> {
+  const companies = await Company.find({ deletedAt: null })
+    .select("_id status deletedAt featureFlags")
+    .lean<Array<{ _id: mongoose.Types.ObjectId; status?: string; deletedAt?: Date | null; featureFlags?: unknown }>>();
+  if (companies.length === 0) return [];
+  const flags = await adminFeatureFlagsOfMany(companies);
+  const row: ModuleUsageRow = { _id: null, expenses: 0, tickets: 0, financialDashboard: 0, accountantPortal: 0, exports: 0, advancedRoles: 0 };
+  for (const companyFlags of flags.values()) {
+    for (const key of USAGE_KEYS) if (companyFlags[key]) row[key] += 1;
+  }
+  return [row];
+}
+
 export async function getPlatformStats() {
   await ConnectDb();
 
@@ -48,20 +70,7 @@ export async function getPlatformStats() {
     User.countDocuments({ account_status: "active" }),
     User.countDocuments({ role: "external_accountant", account_status: "active" }),
     AuditLog.find({}).sort({ performedAt: -1 }).limit(8).populate("performedBy", "name email").lean(),
-    Company.aggregate<Array<{ _id: null; expenses: number; tickets: number; financialDashboard: number; accountantPortal: number; exports: number; advancedRoles: number }>>([
-      { $match: { deletedAt: null } },
-      {
-        $group: {
-          _id: null,
-          expenses: { $sum: { $cond: ["$featureFlags.expenses", 1, 0] } },
-          tickets: { $sum: { $cond: ["$featureFlags.tickets", 1, 0] } },
-          financialDashboard: { $sum: { $cond: ["$featureFlags.financialDashboard", 1, 0] } },
-          accountantPortal: { $sum: { $cond: ["$featureFlags.accountantPortal", 1, 0] } },
-          exports: { $sum: { $cond: ["$featureFlags.exports", 1, 0] } },
-          advancedRoles: { $sum: { $cond: ["$featureFlags.advancedRoles", 1, 0] } },
-        },
-      },
-    ]),
+    moduleUsageCounts(),
   ]);
 
   return {
@@ -132,6 +141,8 @@ export async function listCompanies(params: {
   ]);
 
   const countsByCompanyId = new Map(userCounts.map((entry) => [String(entry._id), entry]));
+  // M09-D1: the configured (resolved) flags under the same keys; legacy companies keep their legacy flags.
+  const resolvedFlags = await adminFeatureFlagsOfMany(items as Array<{ _id: mongoose.Types.ObjectId; status?: string; deletedAt?: Date | null; featureFlags?: unknown }>);
 
   return {
     success: true as const,
@@ -145,7 +156,8 @@ export async function listCompanies(params: {
             activeUsers: counts?.activeUsers || 0,
             accountantUsers: counts?.accountantUsers || 0,
           },
-          featureFlags: normalizeFeatureFlags((item as { featureFlags?: Partial<CompanyFeatureFlagsDTO> }).featureFlags),
+          featureFlags:
+            resolvedFlags.get(String(item._id)) ?? normalizeFeatureFlags((item as { featureFlags?: Partial<CompanyFeatureFlagsDTO> }).featureFlags),
         };
       }),
       pagination: buildPagination(page, limit, total),
@@ -189,12 +201,15 @@ export async function getCompanyDetail(params: {
     ConnectionLog.countDocuments({ companyId: params.companyId }),
   ]);
 
+  // M09-D1: the configured (resolved) flags under the same keys; legacy companies keep their legacy flags.
+  const resolvedFlags = await adminFeatureFlagsOf(params.companyId);
+
   return {
     success: true as const,
     data: {
       company: {
         ...company,
-        featureFlags: normalizeFeatureFlags((company as { featureFlags?: Partial<CompanyFeatureFlagsDTO> }).featureFlags),
+        featureFlags: resolvedFlags ?? normalizeFeatureFlags((company as { featureFlags?: Partial<CompanyFeatureFlagsDTO> }).featureFlags),
       },
       users,
       auditLogs,
@@ -326,7 +341,12 @@ export async function updateCompanyFeatureFlags(params: {
     source: "api",
   });
 
-  return { success: true as const, data: company };
+  // M09-D1: a company with a subscription gets the submitted keys as overrides (Company.featureFlags is written as
+  // before: the rollback path); the response carries the configured flags under the same keys.
+  await applyLegacyFlagOverrides({ companyId: params.companyId, flags: params.featureFlags, performedBy: params.performedBy });
+  const resolvedFlags = await adminFeatureFlagsOf(params.companyId);
+
+  return { success: true as const, data: resolvedFlags ? { ...company, featureFlags: resolvedFlags } : company };
 }
 
 export async function listPlatformAuditLogs(params: { companyId?: string; entityType?: string; period?: string; page?: number; limit?: number }) {

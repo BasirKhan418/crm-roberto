@@ -11,12 +11,12 @@
 import mongoose from "mongoose";
 
 import ConnectDb from "@/db/connectDb";
-import Company from "@/db/models/Company";
+import { findCompaniesWithFeature } from "@/lib/modules/entitlements";
 import InvoiceSchedule from "@/db/models/InvoiceSchedule";
 import Project from "@/db/models/Project";
 import User from "@/db/models/User";
 import { businessToday, dayDate } from "@/lib/calendar/view";
-import { normalizeCompanyFeatureFlags, type CompanyFeatureFlags } from "@/lib/company-features";
+import type { CompanyFeatureFlags } from "@/lib/company-features";
 import { withOptionalLock } from "@/lib/cron/optional-lock";
 import { sendInvoiceProposalEmail } from "@/lib/email";
 import { translate } from "@/lib/i18n/messages";
@@ -149,13 +149,12 @@ export async function runInvoiceSchedulePass(params: { now?: Date } = {}): Promi
   const empty = (): InvoiceScheduleTotals => ({ companies: 0, schedules: 0, proposed: 0, notified: 0, emailed: 0 });
   const outcome = await withOptionalLock(INVOICE_SCHEDULE_LOCK_KEY, LOCK_TTL_SECONDS, async () => {
     const totals = empty();
-    const companies = await Company.find({ status: "active", "featureFlags.construction": true })
-      .select("_id name featureFlags")
-      .lean<Array<{ _id: ObjectIdT; name?: string | null; featureFlags?: Record<string, unknown> }>>();
-    for (const company of companies) {
+    // M09-D12: construction from the entitlements (legacy flag or subscription).
+    const companies = await findCompaniesWithFeature<{ name?: string | null }>({ feature: "construction", filter: { status: "active" }, select: "_id name", now });
+    for (const { company, featureFlags } of companies) {
       totals.companies += 1;
       try {
-        await runInvoiceSchedulePassForCompany({ companyId: company._id, companyName: company.name ?? null, featureFlags: normalizeCompanyFeatureFlags(company.featureFlags), now, totals });
+        await runInvoiceSchedulePassForCompany({ companyId: company._id, companyName: company.name ?? null, featureFlags, now, totals });
       } catch (error) {
         console.error("[invoice-schedule] company pass failed", { companyId: String(company._id), error });
       }

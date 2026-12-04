@@ -1,4 +1,5 @@
 import type { CompanyFeatureFlags } from '@/lib/company-features';
+import type { LicenceSummary } from '@/lib/modules/resolve-entitlements';
 import checkMe from '@/utils/middlewares/checkMe';
 
 export interface AuthorizedUser {
@@ -11,6 +12,10 @@ export interface AuthorizedUser {
   role?: string;
   companyId?: string | null;
   featureFlags?: CompanyFeatureFlags;
+  /** M09/B2: modules the company hid from its menus (hidden ≠ disabled: the API stays allowed). */
+  hiddenModules?: string[];
+  /** M09/B2: licence summary (lib/modules/resolve-entitlements.ts licenceSummary). */
+  licence?: LicenceSummary;
 }
 
 interface UseMeResult {

@@ -23,6 +23,7 @@ import { PROJECT_TRANSCRIPTION_QUEUE_NAME, VOICE_MAX_DURATION_SEC } from "@/lib/
 import { normalizeCompanyFeatureFlags, type CompanyFeatureFlags } from "@/lib/company-features";
 import { createBullMqConnection } from "@/lib/expenses/ocr-queue";
 import { getVoiceProvider, type VoiceProvider } from "@/lib/media/voice-provider";
+import { resolvedFeatureFlagsOf } from "@/lib/modules/entitlements";
 import { assertQuota, normalizeQuotas, QuotaExceededError, recordUsage } from "@/lib/usage/quotas";
 
 export { PROJECT_TRANSCRIPTION_QUEUE_NAME };
@@ -115,8 +116,12 @@ export async function processTranscriptionJob(data: TranscriptionJobData, deps: 
   const audio = message.attachments?.[0];
   try {
     if (!audio?.storageKey || !audio.mimeType) throw new Error("Voice message without audio");
-    const company = await Company.findOne({ _id: companyId }).select("featureFlags quotas").lean<{ featureFlags?: Partial<CompanyFeatureFlags>; quotas?: Record<string, unknown> } | null>();
-    const flags = normalizeCompanyFeatureFlags(company?.featureFlags);
+    // M09-D12: aiTranscription from the entitlements (legacy flags when the company has no subscription).
+    const company = await Company.findOne({ _id: companyId })
+      .select("status deletedAt featureFlags quotas")
+      .lean<{ _id: mongoose.Types.ObjectId; status?: string; deletedAt?: Date | null; featureFlags?: Partial<CompanyFeatureFlags>; quotas?: Record<string, unknown> } | null>();
+    const resolved = company ? await resolvedFeatureFlagsOf(company) : null;
+    const flags = resolved?.flagsIgnoringSuspension ?? normalizeCompanyFeatureFlags(company?.featureFlags);
     if (!flags.aiTranscription || normalizeQuotas(company?.quotas).transcriptionMinutesPerMonth <= 0) throw new Error("Transcription option switched off");
     const claimed = Math.ceil(audio.durationSec ?? 0);
     await assertQuota({ companyId, metric: "transcriptionSeconds", increment: Math.max(1, claimed), now: deps.now });

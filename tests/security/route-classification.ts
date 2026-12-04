@@ -425,6 +425,13 @@ export const ROUTE_CLASSIFICATION: Record<string, RouteClass> = {
   // with projectFinancials:view, field staff restricted to their projects). No id params.
   "/api/construction/dashboard": "company",
   // end M08/B3
+  // M09/B5 (agent A): company module settings (settings:view / settings:manage, PATCH administrator only), module
+  // discovery + module requests, and the Super Admin list of module requests (M09-D13). No id params.
+  "/api/settings/modules": "company",
+  "/api/settings/modules/catalogue": "company",
+  "/api/settings/modules/request": "company",
+  "/api/admin/module-requests": "admin",
+  // end M09/B5
 };
 
 /**

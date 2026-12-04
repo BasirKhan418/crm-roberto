@@ -11,6 +11,7 @@ import Company from "@/db/models/Company";
 import TenderDocument from "@/db/models/TenderDocument";
 import type { TenderRecord } from "@/db/repository/tender";
 import { normalizeCompanyFeatureFlags, type CompanyFeatureFlags } from "@/lib/company-features";
+import { resolvedFeatureFlagsOf } from "@/lib/modules/entitlements";
 import { getStorageDriver } from "@/lib/storage/driver";
 import { MAX_TENDER_ROWS } from "@/lib/tenders/constants";
 import { TenderExtractionError, userSafeTenderError } from "@/lib/tenders/errors";
@@ -61,8 +62,12 @@ export async function processTenderExtraction(params: {
       throw new TenderExtractionError("original_missing");
     }
 
-    const company = await Company.findOne({ _id: companyId }).select("featureFlags").lean<{ featureFlags?: Partial<CompanyFeatureFlags> } | null>();
-    const flags = normalizeCompanyFeatureFlags(company?.featureFlags);
+    // M09-D12: aiTenderImport from the entitlements (legacy flags when the company has no subscription).
+    const company = await Company.findOne({ _id: companyId })
+      .select("status deletedAt featureFlags")
+      .lean<{ _id: mongoose.Types.ObjectId; status?: string; deletedAt?: Date | null; featureFlags?: Partial<CompanyFeatureFlags> } | null>();
+    const resolved = company ? await resolvedFeatureFlagsOf(company) : null;
+    const flags = resolved?.flagsIgnoringSuspension ?? normalizeCompanyFeatureFlags(company?.featureFlags);
 
     const result = await runTenderPipeline({
       sourceType: claimed.sourceType,

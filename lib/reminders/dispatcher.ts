@@ -34,6 +34,7 @@ import { DEFAULT_TEMPLATE_ITEMS } from "@/lib/checklists/constants";
 import { withOptionalLock } from "@/lib/cron/optional-lock";
 import { sendConstructionReminder } from "@/lib/email";
 import { translate } from "@/lib/i18n/messages";
+import { findCompaniesWithFeature } from "@/lib/modules/entitlements";
 import { localeOf, notifyUsers } from "@/lib/notifications/notify";
 import { managerIdsFor } from "@/lib/notifications/recipients";
 import { dateToDay, dayToDate, eachDay } from "@/lib/planning/constants";
@@ -291,9 +292,10 @@ async function queueChecklistRemindersFor(companyId: ObjectIdT, now: Date): Prom
 }
 
 async function queueChecklistReminders(now: Date): Promise<number> {
-  const companies = await Company.find({ deletedAt: null, status: { $ne: "suspended" }, "featureFlags.construction": true })
-    .select("_id")
-    .lean<Array<{ _id: ObjectIdT }>>();
+  // M09-D12: construction from the entitlements (legacy flag or subscription).
+  const companies = (await findCompaniesWithFeature({ feature: "construction", filter: { deletedAt: null, status: { $ne: "suspended" } }, select: "_id", now })).map(
+    (row) => row.company
+  );
   let queued = 0;
   for (const company of companies) {
     try {

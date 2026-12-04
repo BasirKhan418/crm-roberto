@@ -33,7 +33,8 @@ import { appBaseUrl } from "@/lib/app-url";
 import { businessToday, dayDate } from "@/lib/calendar/view";
 import { generateExternalToken, hashExternalToken, isExternalTokenShape } from "@/lib/chat/token";
 import { loadTenantScope } from "@/lib/company-scope";
-import { normalizeCompanyFeatureFlags, type CompanyFeatureFlags } from "@/lib/company-features";
+import type { CompanyFeatureFlags } from "@/lib/company-features";
+import { resolvedFeatureFlagsOf } from "@/lib/modules/entitlements";
 import { completionSourceStatuses, completionTransition, remoteLinkState, type CompletionAction } from "@/lib/construction/completion-state";
 import { COMPLETION_TEXT_MAX, type CompletionStatus } from "@/lib/construction/constants";
 import { completionStorageKey } from "@/lib/construction/keys";
@@ -891,7 +892,10 @@ export async function resolveCompletionToken(token: string): Promise<PublicCompl
     .select("name status deletedAt featureFlags")
     .lean<{ _id: ObjectIdT; name?: string; status?: string; deletedAt?: Date | null; featureFlags?: Partial<CompanyFeatureFlags> } | null>();
   if (!company || company.deletedAt || (company.status ?? "active") !== "active") return null;
-  const featureFlags = normalizeCompanyFeatureFlags(company.featureFlags);
+  // M09-D12: construction from the entitlements (legacy flags when the company has no subscription).
+  const resolved = await resolvedFeatureFlagsOf(company);
+  if (!resolved || resolved.suspended) return null;
+  const featureFlags = resolved.featureFlags;
   if (!featureFlags.construction) return null;
   const project = await Project.findOne({ _id: report.projectId, companyId: report.companyId, deletedAt: null })
     .select("_id companyId number name clientId supervisorId siteAddress")

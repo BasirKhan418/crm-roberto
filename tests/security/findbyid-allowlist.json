@@ -12,7 +12,7 @@
     "findById": 1
   },
   "app/api/me/events/route.ts": {
-    "findById": 2
+    "findById": 1
   },
   "app/api/me/route.ts": {
     "findByIdAndUpdate": 1

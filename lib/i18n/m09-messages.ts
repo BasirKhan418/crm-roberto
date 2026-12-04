@@ -44,7 +44,44 @@ const lead: Block = {
 // ── end lead ─────────────────────────────────────────────────────────────────
 
 // ── M09/B2-B5 (agent A) ──────────────────────────────────────────────────────
-const agentA: Block = { en: {}, fr: {} };
+const agentA: Block = {
+  en: {
+    entitlements: {
+      errors: {
+        userLimitReached: 'User limit reached for your plan',
+      },
+    },
+    settingsModules: {
+      errors: {
+        unknownModule: 'Unknown module',
+        cannotHideCore: 'Core modules cannot be hidden',
+        cannotHideNotEntitled: 'Only modules included in your licence can be hidden',
+        alreadyEntitled: 'This module is already included in your licence',
+        notAvailable: 'This module is not available for your company',
+        requestSent: 'Your request was sent to the platform team',
+        hiddenUpdated: 'Module visibility updated',
+      },
+    },
+  },
+  fr: {
+    entitlements: {
+      errors: {
+        userLimitReached: "Limite d'utilisateurs atteinte pour votre formule",
+      },
+    },
+    settingsModules: {
+      errors: {
+        unknownModule: 'Module inconnu',
+        cannotHideCore: 'Les modules de base ne peuvent pas être masqués',
+        cannotHideNotEntitled: 'Seuls les modules inclus dans votre licence peuvent être masqués',
+        alreadyEntitled: 'Ce module est déjà inclus dans votre licence',
+        notAvailable: "Ce module n'est pas disponible pour votre entreprise",
+        requestSent: "Votre demande a été envoyée à l'équipe de la plateforme",
+        hiddenUpdated: 'Visibilité des modules mise à jour',
+      },
+    },
+  },
+};
 // ── end M09/B2-B5 (agent A) ──────────────────────────────────────────────────
 
 // ── M09/B4 (agent B) ─────────────────────────────────────────────────────────

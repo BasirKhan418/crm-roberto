@@ -9,7 +9,19 @@ import Company from "@/db/models/Company";
 import { recordAuditLog } from "@/db/repository/audit";
 import { normalizeCompanyFeatureFlags, type CompanyFeatureFlags } from "@/lib/company-features";
 import type { CompanyQuotas } from "@/lib/media/constants";
-import { getUsage, metricLimit, normalizeQuotas, usagePeriod, USAGE_METRICS, type CompanyUsageView, type UsageMetric } from "@/lib/usage/quotas";
+import { applyLegacyFlagOverrides } from "@/db/repository/legacy-flag-overrides";
+import { configuredFeatureFlags, loadEntitlementInputs } from "@/lib/modules/entitlements";
+import { resolveEntitlements } from "@/lib/modules/resolve-entitlements";
+import {
+  applyEntitlementStorageLimit,
+  getUsage,
+  metricLimit,
+  normalizeQuotas,
+  usagePeriod,
+  USAGE_METRICS,
+  type CompanyUsageView,
+  type UsageMetric,
+} from "@/lib/usage/quotas";
 import type { UpdateCompanyQuotasInput } from "@/validators/usage.schema";
 
 export const PAID_OPTION_KEYS = ["voiceMessages", "videoMessages", "aiTranscription"] as const;
@@ -34,12 +46,20 @@ function paidOptionsOf(flags: Partial<CompanyFeatureFlags> | null | undefined): 
   return { voiceMessages: normalized.voiceMessages, videoMessages: normalized.videoMessages, aiTranscription: normalized.aiTranscription };
 }
 
+/**
+ * M09-D1 / D11: paid options = the configured (resolved) flags (legacy flags for a company without a subscription);
+ * `quotas` stays the Super Admin's M06 quota (what PATCH edits) and `limits.storageBytes` is the effective limit
+ * min(quota, plan storage) the uploads enforce.
+ */
 async function overviewOf(row: CompanyRow, now: Date): Promise<CompanyQuotaOverview> {
   const quotas = normalizeQuotas(row.quotas ?? null);
   const period = usagePeriod(now);
-  const usage = await getUsage(row._id, period);
-  const limits = Object.fromEntries(USAGE_METRICS.map((metric) => [metric, metricLimit(quotas, metric)])) as Record<UsageMetric, number>;
-  return { companyId: String(row._id), period, quotas, limits, usage, paidOptions: paidOptionsOf(row.featureFlags) };
+  const [usage, inputs] = await Promise.all([getUsage(row._id, period), loadEntitlementInputs(row._id, now)]);
+  const resolved = inputs ? resolveEntitlements(inputs) : null;
+  const effective = applyEntitlementStorageLimit(quotas, resolved?.limits.storageGb);
+  const limits = Object.fromEntries(USAGE_METRICS.map((metric) => [metric, metricLimit(effective, metric)])) as Record<UsageMetric, number>;
+  const configured = inputs ? configuredFeatureFlags(inputs) : null;
+  return { companyId: String(row._id), period, quotas, limits, usage, paidOptions: paidOptionsOf(configured ?? row.featureFlags) };
 }
 
 export async function getCompanyQuotaOverview(companyId: string, now: Date = new Date()): Promise<CompanyQuotaOverview | null> {
@@ -78,6 +98,8 @@ export async function updateCompanyQuotas(params: {
 
   const after = await Company.findOneAndUpdate({ _id, deletedAt: null }, { $set: set }, { returnDocument: "after" }).select("_id quotas featureFlags").lean<CompanyRow | null>();
   if (!after) return null;
+  // M09-D1: with a subscription, the submitted paid options become overrides (Company.featureFlags written as before).
+  if (Object.keys(flags).length > 0) await applyLegacyFlagOverrides({ companyId: params.companyId, flags, performedBy: params.performedBy, now: params.now });
 
   await recordAuditLog({
     entityType: "user",

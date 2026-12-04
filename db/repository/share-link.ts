@@ -13,7 +13,7 @@ import ShareLink from "@/db/models/ShareLink";
 import User from "@/db/models/User";
 import { recordAuditLog } from "@/db/repository/audit";
 import { findVisibleDocument, type DocumentAccess, type DocumentRow, type DocumentVersionRow } from "@/db/repository/document";
-import { normalizeCompanyFeatureFlags } from "@/lib/company-features";
+import { resolvedFeatureFlagsOf } from "@/lib/modules/entitlements";
 import { createI18nKey, formatInvoiceDisplayNumber } from "@/lib/i18n/messages";
 import { generateShareToken, hashShareToken, isShareTokenShape, shareLinkStatus, type ShareLinkStatus, type ShareResourceType } from "@/lib/share/token";
 import { scopedFilter, type TenantScope } from "@/lib/tenant";
@@ -268,9 +268,11 @@ export async function resolvePublicShare(params: { token: string; scopeLoader: (
   if (!link || shareLinkStatus(link) !== "active") return null;
   const company = await Company.findOne({ _id: link.companyId })
     .select("name status deletedAt featureFlags")
-    .lean<{ name?: string; status?: string; deletedAt?: Date | null; featureFlags?: Record<string, boolean> } | null>();
+    .lean<{ _id: ObjectIdT; name?: string; status?: string; deletedAt?: Date | null; featureFlags?: Record<string, boolean> } | null>();
   if (!company || company.deletedAt || (company.status ?? "active") !== "active") return null;
-  if (!normalizeCompanyFeatureFlags(company.featureFlags).businessCenter) return null;
+  // M09-D12: Business Center from the entitlements (legacy flags when the company has no subscription).
+  const resolved = await resolvedFeatureFlagsOf(company);
+  if (!resolved || resolved.suspended || !resolved.featureFlags.businessCenter) return null;
   const scope = await params.scopeLoader(link.companyId);
   const resource = await loadResource({
     companyId: link.companyId,
