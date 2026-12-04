@@ -94,15 +94,17 @@ function ConstructionDashboardContent() {
 
   const { data, error, isValidating, mutate } = useConstructionDashboard(apiQuery, !authLoading && Boolean(user) && canView);
 
-  /** Applies an update to the filters CURRENTLY in the URL (never a stale render's copy); asOf is kept (M08-D12). */
-  const applyFilters = useCallback(
-    (update: (current: DashboardPageFilters) => DashboardPageFilters) => {
-      const current = parseDashboardPageParams(new URLSearchParams(window.location.search));
-      const query = buildDashboardPageParams(update(current)).toString();
-      router.replace(query ? `${PAGE_PATH}?${query}` : PAGE_PATH, { scroll: false });
-    },
-    [router]
-  );
+  /**
+   * Applies an update to the filters CURRENTLY in the URL (never a stale render's copy); asOf is kept (M08-D12).
+   * Native history.replaceState (integrated with useSearchParams by the Next router): a filter change is client-only,
+   * no RSC round-trip, and a link prefetch or refresh in flight can no longer swallow it (seen with router.replace:
+   * a click on "Delayed" right after the page settled left the URL unchanged).
+   */
+  const applyFilters = useCallback((update: (current: DashboardPageFilters) => DashboardPageFilters) => {
+    const current = parseDashboardPageParams(new URLSearchParams(window.location.search));
+    const query = buildDashboardPageParams(update(current)).toString();
+    window.history.replaceState(null, '', query ? `${PAGE_PATH}?${query}` : PAGE_PATH);
+  }, []);
 
   const echoedSort = data?.filters ? { sort: data.filters.sort, order: data.filters.order } : undefined;
 

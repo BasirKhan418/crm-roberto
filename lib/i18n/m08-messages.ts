@@ -146,7 +146,7 @@ const pageEn = {
   empty: {
     noProjects: 'No active or upcoming projects',
     noMatch: 'No project matches these filters',
-    noDelayed: 'No delayed project on this page of results',
+    noDelayed: 'No delayed project matches these filters',
     goToProjects: 'Go to projects',
     resetFilters: 'Reset the filters',
   },
@@ -232,7 +232,7 @@ const pageFr = {
   empty: {
     noProjects: 'Aucun chantier en cours ou à venir',
     noMatch: 'Aucun chantier ne correspond à ces filtres',
-    noDelayed: 'Aucun chantier en retard dans ces résultats',
+    noDelayed: 'Aucun chantier en retard ne correspond à ces filtres',
     goToProjects: 'Voir les chantiers',
     resetFilters: 'Réinitialiser les filtres',
   },

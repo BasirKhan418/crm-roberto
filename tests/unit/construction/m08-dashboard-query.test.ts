@@ -22,7 +22,6 @@ import {
   parseDashboardPageParams,
   parseStatusParam,
   progressBar,
-  projectsView,
   resetFilters,
   roundPct,
   rowsCarryMoney,
@@ -78,7 +77,7 @@ describe("parseDashboardPageParams", () => {
   });
 
   it("reads every key and validates ids, sort, order and page", () => {
-    const filters = parse(`period=quarter&year=2026&quarter=4&status=all&supervisorId=${ID}&clientId=${ID2}&search=%20Villa%20&sort=progressPct&order=desc&page=3&delayed=1&asOf=2026-12-15T12:00:00.000Z&upcomingDays=10&behindThresholdPts=5`);
+    const filters = parse(`period=quarter&year=2026&quarter=4&status=all&supervisorId=${ID}&clientId=${ID2}&search=%20Villa%20&sort=progressPct&order=desc&page=3&schedule=delayed&asOf=2026-12-15T12:00:00.000Z&upcomingDays=10&behindThresholdPts=5`);
     expect(filters).toEqual({
       period: { kind: "quarter", year: 2026, quarter: 4 },
       status: ["draft", "planned", "in_progress", "on_hold", "completed"],
@@ -94,7 +93,7 @@ describe("parseDashboardPageParams", () => {
   });
 
   it("drops malformed values", () => {
-    const filters = parse("supervisorId=nope&clientId=123&sort=price&order=up&page=-2&delayed=yes&search=%20%20");
+    const filters = parse("supervisorId=nope&clientId=123&sort=price&order=up&page=-2&schedule=late&search=%20%20");
     expect(filters.supervisorId).toBeNull();
     expect(filters.clientId).toBeNull();
     expect(filters.sort).toBeNull();
@@ -117,24 +116,26 @@ describe("page and API params", () => {
   });
 
   it("round-trips a full filter set through the page URL", () => {
-    const query = `period=month&year=2026&month=12&status=planned%2Ccancelled&supervisorId=${ID}&clientId=${ID2}&search=Villa&sort=name&order=asc&page=2&delayed=1&asOf=x&upcomingDays=7&behindThresholdPts=20`;
+    const query = `period=month&year=2026&month=12&status=planned%2Ccancelled&supervisorId=${ID}&clientId=${ID2}&search=Villa&sort=name&order=asc&page=2&schedule=delayed&asOf=x&upcomingDays=7&behindThresholdPts=20`;
     const filters = parse(query);
     expect(parse(buildDashboardPageParams(filters).toString())).toEqual(filters);
   });
 
-  it("the API query: page only when > 1, sort without order when order is unset, no delayed key", () => {
+  it("the API query: page only when > 1, sort without order when order is unset, no schedule key", () => {
     const api = buildDashboardApiParams({ ...DEFAULT_PAGE_FILTERS, page: 2, sort: "endDate" });
     expect(api.get("page")).toBe("2");
     expect(api.get("sort")).toBe("endDate");
     expect(api.has("order")).toBe(false);
-    expect(api.has("delayed")).toBe(false);
+    expect(api.has("schedule")).toBe(false);
     expect(api.has("limit")).toBe(false);
   });
 
-  it("Delayed mode asks the API for limit 100, page 1 (the page paginates the delayed rows itself)", () => {
+  it("Delayed mode sends schedule=delayed with the normal page (M08-D13: rows filtered server-side), no limit", () => {
     const api = buildDashboardApiParams({ ...DEFAULT_PAGE_FILTERS, page: 3, delayed: true });
-    expect(api.get("limit")).toBe("100");
-    expect(api.has("page")).toBe(false);
+    expect(api.get("schedule")).toBe("delayed");
+    expect(api.get("page")).toBe("3");
+    expect(api.has("limit")).toBe(false);
+    expect(buildDashboardPageParams({ ...DEFAULT_PAGE_FILTERS, delayed: true }).toString()).toBe("schedule=delayed");
   });
 
   it("custom period keys", () => {
@@ -238,25 +239,6 @@ describe("displayedPeriod", () => {
     expect(displayedPeriod(DEFAULT_PAGE_FILTERS, undefined, now)).toEqual(fallback);
     expect(displayedPeriod(DEFAULT_PAGE_FILTERS, echo("month", "garbage", ""), now)).toEqual(fallback);
     expect(displayedPeriod(DEFAULT_PAGE_FILTERS, echo("custom", "2026-01-05", "garbage"), now)).toEqual(fallback);
-  });
-});
-
-describe("projectsView", () => {
-  const rows = [row("a", "on_track"), row("b", "behind"), row("c", "overdue")];
-  const projects = { items: rows, pagination: { page: 2, total: 43, totalPages: 3 } };
-
-  it("normal mode: the API page as is", () => {
-    expect(projectsView(projects, { delayed: false, page: 2 })).toEqual({ items: rows, page: 2, totalPages: 3, total: 43 });
-  });
-
-  it("Delayed mode: behind + overdue rows only, paginated by 20 here", () => {
-    expect(projectsView(projects, { delayed: true, page: 1 })).toEqual({ items: [rows[1], rows[2]], page: 1, totalPages: 1, total: 2 });
-    const many = { items: Array.from({ length: 45 }, (_, index) => row(String(index), "behind")), pagination: { page: 1, total: 45, totalPages: 1 } };
-    const page3 = projectsView(many, { delayed: true, page: 3 });
-    expect(page3.items.map((item) => item.projectId)).toEqual(["40", "41", "42", "43", "44"]);
-    expect(page3.totalPages).toBe(3);
-    expect(projectsView(many, { delayed: true, page: 9 }).page).toBe(3);
-    expect(projectsView({ items: [], pagination: { page: 1, total: 0, totalPages: 0 } }, { delayed: true, page: 2 })).toEqual({ items: [], page: 1, totalPages: 0, total: 0 });
   });
 });
 
