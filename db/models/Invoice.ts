@@ -679,6 +679,9 @@ InvoiceSchema.index({ userId: 1, createdAt: -1 });
 InvoiceSchema.index({ userId: 1, status: 1 });
 InvoiceSchema.index({ userId: 1, quoteId: 1 });
 
+// M10/B2: scripts/migrations/20261206-finalize-company-scope.ts replaces this and the per-user uniques with the
+// non-partial unique_company_invoice_number_v2 in the DB. The schema keeps the M01 set until the frozen
+// backfill-company-id test is adapted (M10-D2 STOP rule, see the M10/B2 report).
 // M01: per-company numbering (legal: unique per company). Partial so legacy docs without
 // companyId don't collide until the backfill migration sets it.
 InvoiceSchema.index(
