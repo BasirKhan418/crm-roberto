@@ -237,3 +237,101 @@ export function tabOfIssuePath(path: string | ReadonlyArray<string | number>): E
       return "general";
   }
 }
+
+/** "{count} steps" → "4 steps" (same placeholder syntax as lib/i18n); unknown placeholders are left as they are. */
+export function fillPlaceholders(template: string, values: Record<string, string | number>): string {
+  return template.replace(/\{(\w+)\}/g, (match, key: string) => (Object.prototype.hasOwnProperty.call(values, key) ? String(values[key]) : match));
+}
+
+// ── Editor draft (whole template) ────────────────────────────────────────────
+
+type CustomFieldDraft = Record<string, unknown> & { entity: string; key: string; type: string; label: Localized };
+type WorkflowDraftItem = Record<string, unknown> & { entity: string; name: Localized; steps: unknown[] };
+
+/** The stored template as GET /api/admin/templates/[key] returns it (only what the editor reads). */
+export type TemplateRecordLike = {
+  name: Localized;
+  description?: { en?: string | null; fr?: string | null } | null;
+  icon?: string | null;
+  sortOrder?: number | null;
+  suggestedPlanKey?: string | null;
+  moduleKeys?: string[] | null;
+  terminology?: Record<string, { en?: string | null; fr?: string | null }> | null;
+  customFields?: CustomFieldDraft[] | null;
+  workflows?: WorkflowDraftItem[] | null;
+  productUnits?: Array<{ code: string; label: { en?: string | null; fr?: string | null } }> | null;
+  dashboardWidgets?: Array<{ key: string; order: number }> | null;
+  defaults?: { paymentTermsDays?: number | null; defaultVatRate?: number | null; legalMentions?: { en?: string | null; fr?: string | null } | null } | null;
+};
+
+export type EditorDraft = {
+  name: Localized;
+  description: Localized;
+  icon: string;
+  sortOrder: string;
+  suggestedPlanKey: string | null;
+  paymentTermsDays: string;
+  defaultVatRate: string;
+  legalMentions: Localized;
+  terms: TermRow[];
+  customFields: CustomFieldDraft[];
+  workflows: WorkflowDraftItem[];
+  units: UnitRow[];
+  widgets: WidgetRow[];
+  moduleKeys: string[];
+};
+
+const numberText = (value: number | null | undefined) => (typeof value === "number" && Number.isFinite(value) ? String(value) : "");
+
+export function draftFromTemplate(record: TemplateRecordLike): EditorDraft {
+  const defaults = record.defaults ?? {};
+  return {
+    name: { en: record.name.en, fr: record.name.fr },
+    description: { en: record.description?.en ?? "", fr: record.description?.fr ?? "" },
+    icon: record.icon ?? "",
+    sortOrder: numberText(record.sortOrder),
+    suggestedPlanKey: record.suggestedPlanKey ?? null,
+    paymentTermsDays: numberText(defaults.paymentTermsDays),
+    defaultVatRate: numberText(defaults.defaultVatRate),
+    legalMentions: { en: defaults.legalMentions?.en ?? "", fr: defaults.legalMentions?.fr ?? "" },
+    terms: terminologyToRows(record.terminology),
+    customFields: [...(record.customFields ?? [])],
+    workflows: [...(record.workflows ?? [])],
+    units: unitsToRows(record.productUnits),
+    widgets: widgetsToRows(record.dashboardWidgets),
+    moduleKeys: [...(record.moduleKeys ?? [])],
+  };
+}
+
+/** "" → null; "17,5" / "17.5" → 17.5; anything else → NaN (the Zod schema then reports it on its field). */
+export function parseOptionalNumber(text: string): number | null {
+  const trimmed = text.trim();
+  if (!trimmed) return null;
+  if (!/^-?\d+([.,]\d+)?$/.test(trimmed)) return Number.NaN;
+  return Number(trimmed.replace(",", "."));
+}
+
+/** Draft → PATCH /api/admin/templates/[key] body (every content part; the server bumps the version on a real change). */
+export function draftToUpdate(draft: EditorDraft) {
+  const sortOrder = parseOptionalNumber(draft.sortOrder);
+  const legalEn = draft.legalMentions.en.trim();
+  const legalFr = draft.legalMentions.fr.trim();
+  return {
+    name: { en: draft.name.en.trim(), fr: draft.name.fr.trim() },
+    description: { en: draft.description.en.trim(), fr: draft.description.fr.trim() },
+    icon: draft.icon.trim() || "Briefcase",
+    sortOrder: sortOrder ?? 0,
+    suggestedPlanKey: draft.suggestedPlanKey,
+    moduleKeys: [...draft.moduleKeys],
+    terminology: rowsToTerminology(draft.terms),
+    customFields: [...draft.customFields],
+    workflows: [...draft.workflows],
+    productUnits: rowsToUnits(draft.units),
+    dashboardWidgets: rowsToWidgets(draft.widgets),
+    defaults: {
+      paymentTermsDays: parseOptionalNumber(draft.paymentTermsDays),
+      defaultVatRate: parseOptionalNumber(draft.defaultVatRate),
+      legalMentions: legalEn || legalFr ? { en: legalEn, fr: legalFr } : null,
+    },
+  };
+}

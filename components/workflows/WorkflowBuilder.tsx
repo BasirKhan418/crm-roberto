@@ -17,6 +17,7 @@ import { arrayMove, SortableContext, sortableKeyboardCoordinates, useSortable, v
 import { CSS } from '@dnd-kit/utilities';
 import { GripVerticalIcon, Loader2Icon, PlusIcon, Trash2Icon } from 'lucide-react';
 import { toast } from 'sonner';
+import type { z } from 'zod';
 
 import { sortableAccessibility } from '@/components/dnd/sortable-accessibility';
 import { Button } from '@/components/ui/button';
@@ -554,6 +555,7 @@ export function WorkflowBuilder({
   taskModuleAvailable,
   onSaved,
   onCancel,
+  onTemplateSave,
 }: {
   entity: WorkflowEntity;
   workflow: WorkflowItem | null;
@@ -563,6 +565,12 @@ export function WorkflowBuilder({
   taskModuleAvailable: boolean;
   onSaved: (item: WorkflowItem, mode: 'create' | 'update') => void;
   onCancel: () => void;
+  /**
+   * M09/F5 "template mode" (Super Admin template builder): when given, a valid draft is handed to this callback
+   * (parsed by the same createWorkflowSchema) instead of being sent to /api/workflows; onSaved is not called.
+   * Omitted (the default, every company screen): unchanged M02 behaviour.
+   */
+  onTemplateSave?: (definition: z.output<typeof createWorkflowSchema>) => void;
 }) {
   const t = workflowText(locale);
   const uidCounter = useRef(0);
@@ -660,6 +668,10 @@ export function WorkflowBuilder({
       return;
     }
     setErrors({});
+    if (onTemplateSave) {
+      onTemplateSave(parsed.data);
+      return;
+    }
     setSaving(true);
     try {
       const result = workflow

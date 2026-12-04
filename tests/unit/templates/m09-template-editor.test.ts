@@ -5,9 +5,13 @@ import { describe, expect, it } from "vitest";
 
 import {
   canApplyPreview,
+  draftFromTemplate,
+  draftToUpdate,
   EDITOR_TERM_KEYS,
+  fillPlaceholders,
   KNOWN_DASHBOARD_WIDGETS,
   moveRow,
+  parseOptionalNumber,
   parseTemplateFile,
   previewGroups,
   rowsToTerminology,
@@ -205,5 +209,78 @@ describe("tabOfIssuePath", () => {
     expect(tabOfIssuePath("moduleKeys.2")).toBe("modules");
     expect(tabOfIssuePath("name.en")).toBe("general");
     expect(tabOfIssuePath([])).toBe("general");
+  });
+});
+
+describe("fillPlaceholders", () => {
+  it("fills known placeholders and leaves unknown ones", () => {
+    expect(fillPlaceholders("{count} steps of {name}", { count: 4, name: "Flow" })).toBe("4 steps of Flow");
+    expect(fillPlaceholders("{missing} {toString}", {})).toBe("{missing} {toString}");
+    expect(fillPlaceholders("no placeholder", { a: 1 })).toBe("no placeholder");
+  });
+});
+
+describe("editor draft", () => {
+  const record = {
+    name: label("Construction", "Construction"),
+    description: { en: "Builders", fr: null },
+    icon: "HardHat",
+    sortOrder: 10,
+    suggestedPlanKey: "business",
+    moduleKeys: ["construction"],
+    terminology: { project: label("Job site", "Chantier") },
+    customFields: [{ entity: "project", key: "permit", type: "text", label: label("Permit") }],
+    workflows: [{ entity: "project", name: label("Flow"), steps: [] }],
+    productUnits: [{ code: "m2", label: label("m²") }],
+    dashboardWidgets: [{ key: "construction.kpis", order: 0 }],
+    defaults: { paymentTermsDays: 30, defaultVatRate: 17, legalMentions: { en: "Legal", fr: null } },
+  };
+
+  it("round-trips a full template", () => {
+    const draft = draftFromTemplate(record);
+    expect(draft.sortOrder).toBe("10");
+    expect(draft.paymentTermsDays).toBe("30");
+    expect(draft.description).toEqual({ en: "Builders", fr: "" });
+    expect(draftToUpdate(draft)).toEqual({
+      name: label("Construction"),
+      description: { en: "Builders", fr: "" },
+      icon: "HardHat",
+      sortOrder: 10,
+      suggestedPlanKey: "business",
+      moduleKeys: ["construction"],
+      terminology: { project: label("Job site", "Chantier") },
+      customFields: record.customFields,
+      workflows: record.workflows,
+      productUnits: [{ code: "m2", label: label("m²") }],
+      dashboardWidgets: [{ key: "construction.kpis", order: 0 }],
+      defaults: { paymentTermsDays: 30, defaultVatRate: 17, legalMentions: { en: "Legal", fr: "" } },
+    });
+  });
+
+  it("fills empty values for a minimal template and maps them back to defaults", () => {
+    const draft = draftFromTemplate({ name: label("X") });
+    expect(draft).toMatchObject({ icon: "", sortOrder: "", suggestedPlanKey: null, paymentTermsDays: "", defaultVatRate: "", legalMentions: { en: "", fr: "" }, customFields: [], workflows: [], units: [], moduleKeys: [] });
+    expect(draftFromTemplate({ name: label("X"), defaults: null }).legalMentions).toEqual({ en: "", fr: "" });
+    const update = draftToUpdate(draft);
+    expect(update.icon).toBe("Briefcase");
+    expect(update.sortOrder).toBe(0);
+    expect(update.defaults).toEqual({ paymentTermsDays: null, defaultVatRate: null, legalMentions: null });
+    expect(update.description).toEqual({ en: "", fr: "" });
+  });
+
+  it("keeps a French-only legal mention", () => {
+    const draft = { ...draftFromTemplate({ name: label("X") }), legalMentions: { en: " ", fr: "Mentions" } };
+    expect(draftToUpdate(draft).defaults.legalMentions).toEqual({ en: "", fr: "Mentions" });
+  });
+});
+
+describe("parseOptionalNumber", () => {
+  it("empty → null, comma or dot decimals, garbage → NaN", () => {
+    expect(parseOptionalNumber("  ")).toBeNull();
+    expect(parseOptionalNumber("17,5")).toBe(17.5);
+    expect(parseOptionalNumber("30")).toBe(30);
+    expect(parseOptionalNumber("-2")).toBe(-2);
+    expect(parseOptionalNumber("1e3")).toBeNaN();
+    expect(parseOptionalNumber("abc")).toBeNaN();
   });
 });
