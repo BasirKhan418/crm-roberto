@@ -89,6 +89,7 @@ const responseSchema = z
         limit: z.number(),
         sort: z.string(),
         order: z.enum(["asc", "desc"]),
+        schedule: z.enum(["delayed"]).nullable(),
       })
       .strict(),
     kpis: z
@@ -177,6 +178,7 @@ test.describe("golden numbers (Delta Chantiers, M08 §5)", () => {
   test("administrator, default statuses: every KPI, rows, alerts", async ({ request }) => {
     const body = await dashboard(request, golden(), delta("administrator"));
     expect(body.asOf).toBe(ASOF);
+    expect(body.filters.schedule).toBeNull();
     expect(body.kpis.projects).toEqual({ activeCount: 1, upcomingCount: 1, delayedCount: 1 });
     expect(body.kpis.team).toEqual({ assignedEmployees: 4, absentToday: 1, available: 3 });
     expect(body.kpis.money).toMatchObject({
@@ -201,6 +203,8 @@ test.describe("golden numbers (Delta Chantiers, M08 §5)", () => {
     const delayed = await dashboard(request, golden("&schedule=delayed"), delta("administrator"));
     expect(delayed.projects.items.map((item) => item.projectId)).toEqual([G.projects.p1.id]);
     expect(delayed.projects.pagination.total).toBe(1);
+    expect(delayed.filters.schedule).toBe("delayed");
+    expect(all.filters.schedule).toBeNull();
     expect(delayed.kpis).toEqual(all.kpis);
     expect(delayed.alerts).toEqual(all.alerts);
   });
