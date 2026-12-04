@@ -189,3 +189,21 @@ export const PERF_CYCLE_BODY_BUILDERS: Record<string, (recordId: string, paramet
     };
   },
 };
+
+/**
+ * M08/T7 (append only): ids of the construction-dashboard volume added by tests/perf/seed-perf.ts seedPerfM08 on the
+ * Perf company (labels "…:perf:m08:…"): 7 more work items on each of the 300 perf projects, 400 material
+ * requirements, 135 open purchase orders (one line each, on a shortage requirement) and the payments of the perf
+ * project invoices.
+ */
+export const PERF_M08 = {
+  extraWorkItemsPerProject: 7,
+  firstExtraWorkItem: 60,
+  requirements: 400,
+  purchaseOrders: 135,
+} as const;
+export const perfM08WorkItemIdHex = (project: number, index: number) => perfObjectIdHex(`work-item:perf:m08:${project}:${index}`);
+export const perfM08RequirementIdHex = (index: number) => perfObjectIdHex(`requirement:perf:m08:${index}`);
+export const perfM08PurchaseOrderIdHex = (index: number) => perfObjectIdHex(`purchase-order:perf:m08:${index}`);
+export const perfM08PurchaseOrderLineIdHex = (index: number) => perfObjectIdHex(`purchase-order-line:perf:m08:${index}`);
+export const perfM08PaymentIdHex = (label: string) => perfObjectIdHex(`payment:perf:m08:${label}`);
