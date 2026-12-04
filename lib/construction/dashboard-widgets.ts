@@ -42,7 +42,7 @@ export function formatMoneyFull(locale: UiLocale, cents: number): string {
 
 /** "12 k€" / "€12K": chart axis ticks. */
 export function formatMoneyAxis(locale: UiLocale, cents: number): string {
-  return new Intl.NumberFormat(intlLocale(locale), { style: "currency", currency: "EUR", notation: "compact", maximumFractionDigits: 1 }).format(
+  return new Intl.NumberFormat(intlLocale(locale), { style: "currency", currency: "EUR", notation: "compact", minimumFractionDigits: 0, maximumFractionDigits: 1 }).format(
     safeNumber(cents) / 100
   );
 }
