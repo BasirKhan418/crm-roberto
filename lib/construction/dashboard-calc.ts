@@ -114,7 +114,28 @@ export function completedQuantityAt(history: readonly ProgressPoint[] | undefine
 /** Raw M07 symbols of a project as of `at` (everything dated after `at` is ignored). */
 export type ProjectSnapshot = { CT: number; W: number; I: number; INV_TTC: number; PAID: number; OUT: number };
 
+/**
+ * M08-D22: snapshots are memoised per inputs object and instant (the as-of snapshot and the period-end snapshot of
+ * the flows are usually the same instant). Pure: same inputs object + same instant → same numbers. Callers never
+ * mutate inputs after building them (the repository builds one inputs object per project per request).
+ */
+const snapshotMemo = new WeakMap<DashboardProjectInputs, Map<number, ProjectSnapshot>>();
+
 export function projectSnapshotAt(inputs: DashboardProjectInputs, at: Date): ProjectSnapshot {
+  const t = at.getTime();
+  let memo = snapshotMemo.get(inputs);
+  if (!memo) {
+    memo = new Map();
+    snapshotMemo.set(inputs, memo);
+  }
+  const known = memo.get(t);
+  if (known) return { ...known };
+  const snapshot = computeSnapshotAt(inputs, at);
+  memo.set(t, snapshot);
+  return { ...snapshot };
+}
+
+function computeSnapshotAt(inputs: DashboardProjectInputs, at: Date): ProjectSnapshot {
   const t = at.getTime();
   const workItems = inputs.workItems.map((wi) => {
     const asOf = completedQuantityAt(inputs.progress.get(wi.id), at);

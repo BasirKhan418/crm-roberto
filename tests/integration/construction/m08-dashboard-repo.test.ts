@@ -4,7 +4,7 @@
  * cross-tenant traps (the other company's invoice / payment / progress / assignment / absence pointing at the golden
  * project, work item, invoice and users). Expected values are §5 in integer cents (M08-D2).
  * Covers: default, status=all, supervisorId=S2, December period, field staff without money (recursive key scan),
- * isolation, a constant number of queries (≤ 12) whatever the project count, the indexes of the hot queries and
+ * isolation, a constant number of queries (≤ 12; ≤ 15 from 20 projects on, M08-D22) whatever the project count, the indexes of the hot queries and
  * the > 2,000 projects guard.
  */
 import mongoose from "mongoose";
@@ -16,6 +16,7 @@ import WorkItem from "@/db/models/WorkItem";
 import {
   DashboardError,
   dashboardProjectMatch,
+  PROGRESS_CHUNKS,
   getConstructionDashboard,
   progressMatch,
   resolveDashboardClock,
@@ -325,7 +326,7 @@ describe("tenant isolation", () => {
 });
 
 describe("query budget and indexes", () => {
-  it("a constant number of queries (≤ 12 with money, ≤ 8 without), whatever the number of projects", async () => {
+  it("a constant number of queries (≤ 12 with money, ≤ 8 without; + 3 progress parts from 20 projects, M08-D22), whatever the number of projects", async () => {
     const withMoney = await countQueries(() => dashboard(G.company.id));
     const withoutMoney = await countQueries(() => dashboard(G.company.id, {}, { includeFinancials: false }));
     expect(withMoney.count, withMoney.calls.join("\n")).toBe(12);
@@ -342,10 +343,19 @@ describe("query budget and indexes", () => {
       await makeProjectInvoice({ userId: admin, companyId: G.company.id, projectId: project._id, client, invoiceKind: "standard", invoiceNumber: `FAC-2026-${500 + index}`, sequence: 500 + index, date: new Date("2026-12-01T10:00:00.000Z"), totalExcludingTax: 500, totalVat: 85 });
     }
     const many = await countQueries(() => dashboard(G.company.id));
-    expect(many.count).toBe(withMoney.count);
+    // M08-D22: from 20 projects on, the progress aggregate runs as PROGRESS_CHUNKS parallel parts: a fixed +3, still
+    // independent of the project count (≤ 15 with money; the 52-project check below proves it stays constant).
+    expect(many.count, many.calls.join("\n")).toBe(withMoney.count + PROGRESS_CHUNKS - 1);
+    expect(many.count).toBeLessThanOrEqual(15);
     expect(many.result.projects.pagination.total).toBe(27);
     // The 25 on-hold projects add 25 × 10.00 € contract, 25 × 10.00 € completed and 25 × 5.00 € invoiced.
     expect(many.result.kpis.money).toMatchObject({ contractualHT: cents(21000 + 500), completedHT: cents(5500 + 250), invoicedHT: cents(4300 + 125) });
+    for (let index = 25; index < 50; index += 1) {
+      await makeProject({ companyId: G.company.id, createdBy: admin, clientId: client._id, number: `PRJ-Q-${index}`, status: "on_hold", startDate: new Date("2026-10-01T00:00:00.000Z"), endDate: new Date("2027-06-30T00:00:00.000Z") });
+    }
+    const more = await countQueries(() => dashboard(G.company.id));
+    expect(more.count).toBe(many.count);
+    expect(more.result.projects.pagination.total).toBe(52);
     await Project.updateMany({ companyId: G.company.id, number: /^PRJ-Q-/ }, { $set: { deletedAt: new Date() } });
   });
 

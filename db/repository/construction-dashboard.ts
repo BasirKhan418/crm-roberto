@@ -275,18 +275,40 @@ export function progressBucketExpression(boundaries: readonly number[]): unknown
   return tree(0, boundaries.length - 1);
 }
 
-async function loadProgress(companyId: ObjectIdT, projectIds: ObjectIdT[], asOf: Date, boundaries: number[]): Promise<Map<string, ProgressPoint[]>> {
+/**
+ * M08-D22: the progress aggregate runs in up to PROGRESS_CHUNKS parallel parts, each over its own projects. A work item
+ * belongs to exactly one project, so grouping per part gives exactly the rows of one big aggregate; the parts let
+ * MongoDB use several cores (the single $group over ~240k perf entries was ~350 ms, most of the cold budget).
+ */
+export const PROGRESS_CHUNKS = 4;
+const PROGRESS_CHUNK_MIN_PROJECTS = 20;
+
+export function progressChunks<T>(projectIds: readonly T[], parts = PROGRESS_CHUNKS): T[][] {
+  if (projectIds.length < PROGRESS_CHUNK_MIN_PROJECTS) return [projectIds.slice()];
+  const size = Math.ceil(projectIds.length / parts);
+  const chunks: T[][] = [];
+  for (let start = 0; start < projectIds.length; start += size) chunks.push(projectIds.slice(start, start + size));
+  return chunks;
+}
+
+export async function loadProgress(companyId: ObjectIdT, projectIds: ObjectIdT[], asOf: Date, boundaries: number[], parts = PROGRESS_CHUNKS): Promise<Map<string, ProgressPoint[]>> {
   const bucket = progressBucketExpression(boundaries);
-  const rows = await ProgressEntry.aggregate<{ _id: ObjectIdT; p: Array<{ at: Date; q: number }> }>([
-    { $match: progressMatch(companyId, projectIds, asOf) },
-    // Document $max compares field by field: the latest recordedAt, then the largest _id (M07's "latest" order).
-    { $group: { _id: { w: "$workItemId", b: bucket }, last: { $max: { at: "$recordedAt", id: "$_id", q: "$cumulativeQuantity" } } } },
-    // One small document per work item (its points) on the wire, instead of one per (work item, bucket).
-    { $group: { _id: "$_id.w", p: { $push: { at: "$last.at", q: "$last.q" } } } },
-  ]).allowDiskUse(true);
+  const results = await Promise.all(
+    progressChunks(projectIds, parts).map((chunk) =>
+      ProgressEntry.aggregate<{ _id: ObjectIdT; p: Array<{ at: Date; q: number }> }>([
+        { $match: progressMatch(companyId, chunk, asOf) },
+        // Document $max compares field by field: the latest recordedAt, then the largest _id (M07's "latest" order).
+        { $group: { _id: { w: "$workItemId", b: bucket }, last: { $max: { at: "$recordedAt", id: "$_id", q: "$cumulativeQuantity" } } } },
+        // One small document per work item (its points) on the wire, instead of one per (work item, bucket).
+        { $group: { _id: "$_id.w", p: { $push: { at: "$last.at", q: "$last.q" } } } },
+      ]).allowDiskUse(true)
+    )
+  );
   const byItem = new Map<string, ProgressPoint[]>();
-  for (const row of rows) {
-    byItem.set(String(row._id), row.p.map((point) => ({ at: new Date(point.at), cumulativeQuantity: Number(point.q ?? 0) })));
+  for (const rows of results) {
+    for (const row of rows) {
+      byItem.set(String(row._id), row.p.map((point) => ({ at: new Date(point.at), cumulativeQuantity: Number(point.q ?? 0) })));
+    }
   }
   return byItem;
 }
