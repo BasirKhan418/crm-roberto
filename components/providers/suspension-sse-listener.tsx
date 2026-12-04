@@ -4,7 +4,9 @@ import { useEffect, useRef } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import { toast } from "sonner";
 
+import { useLocale } from "@/components/providers/locale-provider";
 import { broadcastAuthRefresh } from "@/lib/auth-refresh";
+import { translate } from "@/lib/i18n/messages";
 
 type MeResponse = {
   success?: boolean;
@@ -14,6 +16,12 @@ export function SuspensionSseListener() {
   const router = useRouter();
   const pathname = usePathname();
   const hasHandledSuspension = useRef(false);
+  const { locale } = useLocale();
+  // Latest locale for the toast without re-opening the SSE connection when the language changes (M10/F2).
+  const localeRef = useRef(locale);
+  useEffect(() => {
+    localeRef.current = locale;
+  }, [locale]);
 
   useEffect(() => {
     if (pathname.startsWith("/admin")) {
@@ -27,7 +35,7 @@ export function SuspensionSseListener() {
       if (hasHandledSuspension.current) return;
       hasHandledSuspension.current = true;
 
-      toast.error("Your account has been suspended. Please contact support.");
+      toast.error(translate(localeRef.current, "auth.accountSuspended"));
 
       try {
         await fetch("/api/logout", {
