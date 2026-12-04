@@ -81,6 +81,25 @@
 - **Open items to consider for polish (F2):** no dark-mode switch (M08-D15); stock movements do not bump the
   dashboard version; the stale M07 perf budget name ("60 work items" while `project:perf:0` has 67 since M08).
 
+### 2.4 Built in M09 that this milestone uses (verified at tag `m09-done`; see `handoffs/HANDOFF-M09.md`)
+
+- **Production migration (B7 deploy, ask the project owner first):** backup → `npm run seed:catalogue` →
+  `npm run migrate:subscriptions` (dry run, must print `mismatches 0`) → `--apply --backup-path <dir> --pilot-slugs
+  <APPLUX, ZENITH, Faya Meubles Marques, AC Création slugs>` → `npm run verify:subscriptions` (read only, 0 mismatches)
+  → rollback with `--rollback <apply report>` if needed. Procedure and the test-data dry run:
+  `handoffs/M09-migration-dry-run/README.md`. Until it runs, every company resolves to its legacy flags (no change).
+- **Prices:** the seeded plans have no real prices; set Starter / Pro / Business monthly + yearly prices and the
+  14-day trial in `/admin/plans` before the demo (M09 §8). Payments stay manual until M11.
+- **Templates:** six seeded industry templates (`npm run seed:templates`, idempotent); the demo can show workspace
+  setup with "Construction" (sidebar "Chantiers" in FR) and the template builder (duplicate → edit → publish → apply).
+- **Licence cron:** runs inside the daily `/api/cron/reminders` and on `/api/cron/licences` (scheduler job
+  `licences` 15 6 * * * Europe/Luxembourg on EC2); emails + notifications for trial ending / overdue / ended.
+- **Security to re-test on production:** CRM cookies refused on every `/api/admin/*` route; `/api/public/templates`
+  rate limited; `/api/cron/licences` needs `CRON_SECRET`; suspended licence → 401 `auth.accountSuspended`.
+- **Perf:** M09 budgets in `tests/perf/budgets.json` (admin subscriptions p95 ≤ 400 ms on 1,000 subscribed companies,
+  `/api/clients` on a subscribed company ≤ baseline-m08 p95 × 1.10); baseline `tests/perf/baseline-m09.json`.
+- **KI-004 closed** (every server PDF through `renderPdfToBuffer`); the m06 chat toast race fixed (phones).
+
 ## 3. Read before coding
 
 `README.md` §4–§6; `00-GROUND-RULES.md` (all, especially §3, §9, §12); `01-TESTING-STRATEGY.md` §4, §7, §8; every `MXX` file's "Manual QA" and "Pitfalls"; `docs/milestones/known-issues.md`; `scripts/export-mongodb-json.ts`; `scripts/migrations/20261130-backfill-company-id.ts` and its latest staging report in `exports/migrations/`; `lib/tenant.ts`; `lib/company-route-access.ts`; `proxy.ts`; `lib/route-access.ts`; `vercel.json`; `.env.example`; `docs/deployment-guide.md`; `docs/technical-handover.md`; `docs/api-reference.md`; `docs/database-schema.md`; `db/repository/super-admin.ts`; `app/admin/companies/[id]/page.tsx`; `scripts/seed-test.ts`; `lib/storage/driver.ts`; `db/models/IndustryTemplate.ts`, `db/models/Plan.ts`, `db/models/CompanySubscription.ts` (M09).

@@ -352,6 +352,51 @@ Cron routes (all `cron` class, protected by `CRON_SECRET`, Redis-locked): `/api/
 - **Perf:** `tests/perf/route-js.ts` (route JS beyond the CRM shell from `.next/diagnostics/route-bundle-stats.json`);
   `seedPerfM08` in `tests/perf/seed-perf.ts`.
 
+**Built in M09** (tag `m09-done`, details in `handoffs/HANDOFF-M09.md`):
+- **Models:** `ModuleDefinition`, `Plan`, `CompanySubscription`, `IndustryTemplate`; additive `Company.industryKey` /
+  `appliedTemplates`, `CompanySettings.terminology` / `productUnits` / `dashboardWidgets`; AuditLog entity `module`,
+  `plan`, `subscription`, actions `module_requested`, `template_applied`, `template_apply_failed`.
+- **Entitlements = the single source of feature access.** `lib/modules/resolve-entitlements.ts` (pure, 100 %
+  branches) behind `lib/modules/entitlements.ts` (versioned cache `ent:ver:*`, Redis or in-process, TTL 300 s, the
+  Company row always fresh). `authorizeCompanyRoute` / `checkMe` / `getCompanyFeatureFlags` read it; a company WITHOUT a
+  subscription resolves to its legacy `Company.featureFlags` exactly (M09-D4). `featureFlags` stays the backward-
+  compatible output; **hidden never turns a flag off** (menus only). A suspended subscription = suspended company.
+- **Routes:** Super Admin `/api/admin/{modules,plans,subscriptions(+/[companyId], /preview, ?format=csv),templates
+  (+/[key], duplicate, export, import),companies/[id]/apply-template,module-requests}`; company
+  `/api/settings/modules` (+ `/catalogue`, `/request`), `/api/settings/templates` (+ `/preview`, `/apply` with
+  `planHash`); public `GET /api/public/templates` (rate limited); cron `/api/cron/licences` (also called from
+  `/api/cron/reminders`, no new vercel.json cron). `/api/me` gains `user.{hiddenModules, licence, terminology}`.
+- **Pages:** `/settings/modules` (administrators), `/admin/{modules,plans,subscriptions,templates,templates/[key]}`,
+  Licence card / Effective modules / Legacy flags (read only) / Apply template on `/admin/companies/[id]`, licence
+  banner in the CRM shell, workspace setup step "Your business".
+- **Seeds / scripts:** `npm run seed:catalogue`, `npm run seed:templates` (idempotent); test seed `scripts/seed-m09.ts`
+  (Alpha business, Beta starter + overrides, Gamma suspended, Delta legacy; ids under `m09`); migration
+  `npm run migrate:subscriptions` (dry run default) + read-only `npm run verify:subscriptions`.
+
+**Reusable M09 building blocks:**
+- `useTerm()` / `useTermFor()` (`hooks/useTerm.ts`, `lib/terminology-client.ts`) for entity words; `termOr` /
+  `termLabel` replace a label ONLY when a term is defined (defaults render today's text). Server PDFs:
+  `lib/terminology.ts`, `lib/pdf/project-billing-terms.ts`.
+- `isNavPathHidden(path, hiddenModules)` (`lib/route-access.ts`) for any new menu entry.
+- `getCompanyEntitlementContext` / `getManyCompanyEntitlements` / `findCompaniesWithFeature` for jobs and lists;
+  `invalidateEntitlements(companyId)` after any subscription / plan / module write.
+- Seats (`db/repository/user-limit.ts`, 409 `entitlements.errors.userLimitReached`) and storage
+  (`lib/usage/quotas.ts`, min(M06 quota, plan limit)).
+- `renderPdfToBuffer` (`lib/pdf/pdfkit-sync-deflate.ts`) for EVERY server PDF (KI-004 root cause, M09-D18).
+- `authorizeCompanyRoute({ …, allowAfterLicenceEnd: true })` only for read-only export routes (M09-D22).
+
+**Traps learned in M09:**
+- Never call `renderToBuffer` directly on the server: pdfkit's async per-operator deflate made renders 7–34 s under
+  load (KI-004). Use `renderPdfToBuffer`.
+- Tests that create companies push seeded ones off page 1 of `/admin/companies` (12 per page, newest first): find
+  seeded companies through the search box.
+- Phone toasts (sonner, top) slide over full-screen headers: mark full-screen views with `data-fullscreen-view` (see
+  `app/globals.css`).
+- `POST /api/cron/licences` processes every subscription on a shared test server at the real clock: never leave a
+  trialing / cancelled licence with a past date in a spec's own company after the spec.
+- Wait for toasts to disappear before an axe scan (sonner's success toast fails contrast mid-animation).
+- Merges of `lib/i18n/m09-messages.ts`: rebuild from both blocks (the BLOCKS line conflicts every wave).
+
 **Traps learned in M08:**
 - Freezing `Date` in an integration test (`vi.useFakeTimers({ toFake: ["Date"] })` + `vi.setSystemTime`) used to make
   Mongoose report the in-memory connection as stale (heartbeat heuristic) once the real clock passed the frozen
