@@ -35,7 +35,8 @@
     "backup:json": "tsx scripts/export-mongodb-json.ts --checksums",
     "restore:json": "tsx scripts/restore-mongodb-json.ts",
     "seed:demo": "tsx scripts/seed-demo.ts",
-    "setup:pilots": "tsx scripts/setup-pilot-companies.ts"
+    "setup:pilots": "tsx scripts/setup-pilot-companies.ts",
+    "audit:indexes": "tsx scripts/audit-indexes.ts"
   },
   "dependencies": {
     "@aws-sdk/client-s3": "^3.1019.0",
