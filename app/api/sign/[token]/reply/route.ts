@@ -82,7 +82,8 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
 
     // Notify the admin — awaited so serverless doesn't cut it off before the email sends
     try {
-      const adminUser = await User.findById(quote.user).select('email name').lean();
+      // M10/B1: the quote owner is looked up inside the quote's company (no findById on a record-derived id).
+      const adminUser = await User.findOne({ _id: quote.user, companyId: tenant.companyId }).select('email name').lean();
       const adminEmail = (adminUser as { email?: string } | null)?.email;
 
       if (adminEmail) {

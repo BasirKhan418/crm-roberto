@@ -1,0 +1,102 @@
+{
+  "rows": [
+    {
+      "kind": "note",
+      "number": null,
+      "description": "Commune de Metzeral - Réhabilitation du grand bâtiment « Bel’Air » - D.P.G.F. Lot n° 06 Travaux d’isolation et d’étanchéité de la toiture",
+      "unit": null,
+      "quantity": null
+    },
+    {
+      "kind": "note",
+      "number": null,
+      "description": "Les quantités ci-dessous sont des estimations. Les surfaces définitives seront à calculer par l’entreprise lors d’une visite avant dépôt des dossiers de candidature.",
+      "unit": null,
+      "quantity": null
+    },
+    {
+      "kind": "section",
+      "number": "6",
+      "description": "D.P.G.F. Travaux d’isolation et d’étanchéité",
+      "unit": null,
+      "quantity": null
+    },
+    {
+      "kind": "item",
+      "number": "6.1",
+      "description": "Découpe avec soins de l’étanchéité et remise en place après pose du chéneau (coté nouveau bâtiment)",
+      "unit": "ml",
+      "quantity": 57.5
+    },
+    {
+      "kind": "item",
+      "number": "6.2",
+      "description": "Nettoyage du support béton, fourniture et pose d’un pare-vapeur autocollant, y compris couche de primaire d’accrochage",
+      "unit": "m²",
+      "quantity": 733.13
+    },
+    {
+      "kind": "item",
+      "number": "6.3",
+      "description": "Fond de chéneau en panneaux CBTH épaisseur 22 mm, réglage de pente compris",
+      "unit": "ml",
+      "quantity": 57.5
+    },
+    {
+      "kind": "item",
+      "number": "6.4",
+      "description": "Cornière en tôle galvanisée épaisseur 1,2 mm pour raccord étanchéité – bâtiment principal.",
+      "unit": "ml",
+      "quantity": 57.5
+    },
+    {
+      "kind": "item",
+      "number": "6.5",
+      "description": "Isolant en mousse de polyuréthane collé sur le pare-vapeur. Epaisseur isolant : 100 mm.",
+      "unit": "m²",
+      "quantity": 733.13
+    },
+    {
+      "kind": "item",
+      "number": "6.6",
+      "description": "Bande périmétrique y compris fixation",
+      "unit": "ml",
+      "quantity": 83.5
+    },
+    {
+      "kind": "item",
+      "number": "6.7",
+      "description": "Chéneau en membrane EPDM Dév. 1.3 mètre épaisseur 1.52 mm.",
+      "unit": "ml",
+      "quantity": 57.5
+    },
+    {
+      "kind": "item",
+      "number": "6.8",
+      "description": "Bande périmétrique y compris fixation",
+      "unit": "ml",
+      "quantity": 115
+    },
+    {
+      "kind": "item",
+      "number": "6.9",
+      "description": "Platine d’évacuation EP, D. 200 mm",
+      "unit": "u",
+      "quantity": 3
+    },
+    {
+      "kind": "item",
+      "number": "6.10",
+      "description": "Fourniture et pose d’une étanchéité en membrane EPDM épaisseur 1.2 mm, collée sur isolant",
+      "unit": "m²",
+      "quantity": 733.13
+    },
+    {
+      "kind": "item",
+      "number": "6.11",
+      "description": "Traitement des rives",
+      "unit": "ml",
+      "quantity": 26
+    }
+  ]
+}

@@ -25,6 +25,7 @@ import {
 } from '@/components/ui/alert-dialog';
 import { useLocale } from '@/components/providers/locale-provider';
 import { ApplyTemplateDialog } from '@/components/admin/commercial/ApplyTemplateDialog';
+import { CompanyExportCard } from '@/components/admin/company-export/CompanyExportCard';
 import { EffectiveModulesCard, LicenceCard } from '@/components/admin/commercial/LicenceCard';
 import { commercialMessages } from '@/components/admin/commercial/messages';
 import { useAdminModules, useAdminPlans, useAdminSubscriptionDetail } from '@/hooks/useAdminCommercial';
@@ -415,6 +416,9 @@ export default function AdminCompanyDetailPage() {
 
               {/* M06/F5: paid chat options, quotas and current-month usage. */}
               <CompanyQuotasCard companyId={data.company._id} onSaved={() => void loadCompany()} />
+
+              {/* M10/F1: Super Admin per-company data export (GDPR-style ZIP). */}
+              <CompanyExportCard companyId={data.company._id} locale={locale} />
 
               <Card className="rounded-2xl border-slate-200/80 bg-white shadow-sm dark:border-slate-800/70 dark:bg-slate-950/40">
                 <CardHeader>

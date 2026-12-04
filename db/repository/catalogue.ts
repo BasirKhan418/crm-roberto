@@ -7,6 +7,7 @@ import type { CreateCatalogueItemDTO, UpdateCatalogueItemDTO } from '@/validator
 import type { ListQueryOptions, PaginationMeta } from '@/utils/api/query';
 import { buildPagination } from '@/utils/api/query';
 import { scopedFilter, type TenantScope } from '@/lib/tenant';
+import { escapeRegex } from "@/lib/custom-fields/values";
 
 export type CatalogueType = 'product' | 'service';
 
@@ -103,9 +104,9 @@ export const listCatalogueItems = async (
 
   if (options.search) {
     conditions.$or = [
-      { name: { $regex: options.search, $options: 'i' } },
-      { description: { $regex: options.search, $options: 'i' } },
-      { type: { $regex: options.search, $options: 'i' } },
+      { name: { $regex: escapeRegex(options.search), $options: 'i' } },
+      { description: { $regex: escapeRegex(options.search), $options: 'i' } },
+      { type: { $regex: escapeRegex(options.search), $options: 'i' } },
     ];
   }
 

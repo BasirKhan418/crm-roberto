@@ -57,8 +57,10 @@ ExpenseCategorySchema.index(
   { companyId: 1, canonicalKey: 1 },
   {
     unique: true,
+    // M10/B1: `$ne: ""` is not allowed in a partial index ("Expression not supported in partial index: $not"), so the
+    // index was never built. `$gt: ""` keeps the meaning (non-empty strings only) and is a supported operator.
     partialFilterExpression: {
-      canonicalKey: { $type: "string", $ne: "" },
+      canonicalKey: { $type: "string", $gt: "" },
     },
   }
 );

@@ -6,6 +6,7 @@ import User from "@/db/models/User";
 import { createDraftFromAttachment } from "@/db/repository/expense";
 import { expenseEmailIngestSchema } from "@/validators/expense.schema";
 import { buildValidationError } from "@/utils/api/validation";
+import { safeEqualSecret } from "@/lib/security/secret-compare";
 
 const INGEST_SECRET =
   process.env.EXPENSE_EMAIL_INGEST_SECRET || process.env.EXPENSE_INGEST_SECRET || "";
@@ -13,7 +14,7 @@ const INGEST_SECRET =
 function isAuthorizedIngestRequest(request: NextRequest): boolean {
   if (!INGEST_SECRET) return false;
   const headerSecret = request.headers.get("x-expense-ingest-secret") || "";
-  return headerSecret === INGEST_SECRET;
+  return safeEqualSecret(headerSecret, INGEST_SECRET);
 }
 
 export async function POST(request: NextRequest) {

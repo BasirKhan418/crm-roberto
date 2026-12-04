@@ -5,6 +5,7 @@ import { runInvoiceSchedulePass } from '@/lib/cron/invoice-schedule-pass';
 import { runLicencePass } from '@/lib/cron/licence-pass';
 import { runRecurrencePass } from '@/lib/cron/recurrence-pass';
 import { runReminderPass } from '@/lib/cron/reminder-pass';
+import { safeEqualSecret } from "@/lib/security/secret-compare";
 
 function readCronSecret(request: NextRequest): string {
   const explicitSecret = request.headers.get('x-cron-secret')?.trim();
@@ -23,7 +24,7 @@ function readCronSecret(request: NextRequest): string {
 async function runCron(request: NextRequest) {
   const cronSecret = readCronSecret(request);
 
-  if (!process.env.CRON_SECRET || cronSecret !== process.env.CRON_SECRET) {
+  if (!safeEqualSecret(cronSecret, process.env.CRON_SECRET || "")) {
     return NextResponse.json({ success: false, message: 'Unauthorized' }, { status: 401 });
   }
 

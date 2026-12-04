@@ -1,6 +1,7 @@
 /**
  * M05/B5: helpers of the reminder routes (server-only).
  */
+import { safeEqualSecret } from "@/lib/security/secret-compare";
 import { after } from "next/server";
 
 import { testOverrideEnv } from "@/lib/testing/test-routes";
@@ -13,6 +14,11 @@ export function dispatcherNow(asOf: string | null | undefined, now: Date = new D
   if (env !== "test" || !asOf) return now;
   const parsed = new Date(asOf);
   return Number.isNaN(parsed.getTime()) ? now : parsed;
+}
+
+/** M10 (A08): constant-time check of the cron secret read by readCronSecret(); false when CRON_SECRET is unset. */
+export function isCronSecretValid(headers: Headers): boolean {
+  return safeEqualSecret(readCronSecret(headers), process.env.CRON_SECRET || "");
 }
 
 /** Same secret handling as /api/cron/reminders: `x-cron-secret` header or `Authorization: Bearer <CRON_SECRET>`. */

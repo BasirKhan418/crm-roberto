@@ -183,10 +183,11 @@ const StatusHistorySchema = new mongoose.Schema(
 const QuoteSchema = new mongoose.Schema(
   {
     // M01: the company this record belongs to (owner field below stays "created by").
-    // Not required during the transition; M10 makes it required after production verification.
+    // Required since M10/B2 (scripts/migrations/20261206-finalize-company-scope.ts verifies no record lacks it).
     companyId: {
       type: mongoose.Schema.Types.ObjectId,
       ref: "Company",
+      required: true, // M10/B2: closes the M01 transition (every legacy record carries its company)
       default: null,
       index: true,
     },
@@ -496,29 +497,15 @@ QuoteSchema.pre('validate', function normalizeQuoteNumber() {
 
 QuoteSchema.index({ user: 1, createdAt: -1 });
 
-QuoteSchema.index({ user: 1, quoteNumber: 1 }, { unique: true, name: 'unique_user_quote_number' });
-
-QuoteSchema.index(
-  { user: 1, quoteNumberYear: 1, quoteNumberSequence: 1 },
-  {
-    unique: true,
-    name: 'unique_user_quote_number_sequence',
-    partialFilterExpression: {
-      quoteNumberYear: { $type: 'number' },
-      quoteNumberSequence: { $type: 'number' },
-    },
-  }
-);
+// M10/B2 (M10-D2): the per-user uniques unique_user_quote_number / unique_user_quote_number_sequence are dropped by
+// scripts/migrations/20261206-finalize-company-scope.ts; numbering is unique per company (unique_company_quote_number_v2).
 
 QuoteSchema.index({ user: 1, status: 1 });
 
 QuoteSchema.index({ user: 1, date: -1 });
 
-// M01: per-company numbering. Partial so legacy docs without companyId don't collide.
-QuoteSchema.index(
-  { companyId: 1, quoteNumber: 1 },
-  { unique: true, name: "unique_company_quote_number", partialFilterExpression: { companyId: { $type: "objectId" } } }
-);
+// M01 → M10/B2: per-company numbering. Non-partial since M10 (companyId is required).
+QuoteSchema.index({ companyId: 1, quoteNumber: 1 }, { unique: true, name: "unique_company_quote_number_v2" });
 QuoteSchema.index({ companyId: 1, status: 1, createdAt: -1 });
 // M03/B3: calendar feed (expiry of sent quotes).
 QuoteSchema.index({ companyId: 1, status: 1, date: 1 });

@@ -457,6 +457,11 @@ export const ROUTE_CLASSIFICATION: Record<string, RouteClass> = {
   "/api/settings/templates/apply": "company",
   "/api/public/templates": "public",
   // end M09/B6
+  // M10/B4 (agent B): Super Admin per-company data export (admin-token only; [id] = company id from the URL,
+  // [exportId] must belong to that company → else 404; download = 302 to a 300 s presigned URL).
+  "/api/admin/companies/[id]/exports": "admin",
+  "/api/admin/companies/[id]/exports/[exportId]/download": "admin",
+  // end M10/B4
 };
 
 /**

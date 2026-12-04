@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 
 import { runDeliveryRiskPass } from "@/lib/cron/delivery-risk-pass";
 import { dispatcherNow, readCronSecret } from "@/lib/reminders/http";
+import { safeEqualSecret } from "@/lib/security/secret-compare";
 
 export const maxDuration = 60;
 
@@ -11,7 +12,7 @@ export const maxDuration = 60;
  * tells the managers once per order and flag. Returns the run's counts.
  */
 async function runCron(request: NextRequest) {
-  if (!process.env.CRON_SECRET || readCronSecret(request.headers) !== process.env.CRON_SECRET) {
+  if (!safeEqualSecret(readCronSecret(request.headers), process.env.CRON_SECRET || "")) {
     return NextResponse.json({ success: false, message: "Unauthorized" }, { status: 401 });
   }
   try {

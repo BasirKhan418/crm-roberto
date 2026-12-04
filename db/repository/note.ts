@@ -9,6 +9,7 @@ import type { CreateNoteDTO, UpdateNoteDTO } from '@/validators/note.schema';
 import type { ListQueryOptions, PaginationMeta } from '@/utils/api/query';
 import { buildPagination } from '@/utils/api/query';
 import { scopedFilter, type TenantScope } from '@/lib/tenant';
+import { escapeRegex } from "@/lib/custom-fields/values";
 
 export interface NoteRecord {
   _id: string;
@@ -163,8 +164,8 @@ export const listNotes = async (
 
   if (options.search) {
     conditions.$or = [
-      { title: { $regex: options.search, $options: 'i' } },
-      { description: { $regex: options.search, $options: 'i' } },
+      { title: { $regex: escapeRegex(options.search), $options: 'i' } },
+      { description: { $regex: escapeRegex(options.search), $options: 'i' } },
     ];
   }
 

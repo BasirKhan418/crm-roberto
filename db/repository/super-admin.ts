@@ -9,6 +9,7 @@ import { recordAuditLog } from "@/db/repository/audit";
 import { adminFeatureFlagsOf, adminFeatureFlagsOfMany, applyLegacyFlagOverrides } from "@/db/repository/legacy-flag-overrides";
 import type { CompanyFeatureFlagsDTO } from "@/validators/super-admin.schema";
 import { buildPagination } from "@/utils/api/query";
+import { escapeRegex } from "@/lib/custom-fields/values";
 
 type MaybeObjectId = string | mongoose.Types.ObjectId | null | undefined;
 
@@ -111,8 +112,8 @@ export async function listCompanies(params: {
 
   if (params.search?.trim()) {
     query.$or = [
-      { name: { $regex: params.search.trim(), $options: "i" } },
-      { slug: { $regex: params.search.trim(), $options: "i" } },
+      { name: { $regex: escapeRegex(params.search.trim()), $options: "i" } },
+      { slug: { $regex: escapeRegex(params.search.trim()), $options: "i" } },
     ];
   }
 
@@ -397,9 +398,9 @@ export async function listConnectionLogs(params: { companyId?: string; search?: 
   }
   if (params.search?.trim()) {
     query.$or = [
-      { ipAddress: { $regex: params.search.trim(), $options: "i" } },
-      { deviceLabel: { $regex: params.search.trim(), $options: "i" } },
-      { userAgent: { $regex: params.search.trim(), $options: "i" } },
+      { ipAddress: { $regex: escapeRegex(params.search.trim()), $options: "i" } },
+      { deviceLabel: { $regex: escapeRegex(params.search.trim()), $options: "i" } },
+      { userAgent: { $regex: escapeRegex(params.search.trim()), $options: "i" } },
     ];
   }
   if (params.period && params.period !== "all") {

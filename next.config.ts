@@ -13,6 +13,17 @@ const nextConfig: NextConfig = {
   // M05/B4: the service worker is always revalidated and may control the whole origin (scope "/").
   async headers() {
     return [
+      // M10 security review (A05): baseline security headers on every response (the app is never framed by another
+      // origin; PDFs/previews are same-origin). HSTS is set by the hosting edge (Vercel / nginx), not here.
+      {
+        source: "/:path*",
+        headers: [
+          { key: "X-Content-Type-Options", value: "nosniff" },
+          { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
+          { key: "X-Frame-Options", value: "SAMEORIGIN" },
+          { key: "Content-Security-Policy", value: "frame-ancestors 'self'" },
+        ],
+      },
       {
         source: "/sw.js",
         headers: [

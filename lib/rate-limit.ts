@@ -66,6 +66,28 @@ export async function consumeRateLimit(params: { key: string; limit: number; win
   return { allowed: window.count <= params.limit, count: window.count, limit: params.limit, retryAfterSeconds: window.ttl };
 }
 
+/**
+ * M10: reads the current window WITHOUT counting a hit (login failure throttle). Redis when configured (same 300 ms
+ * timeout), otherwise the in-process window. Never throws; an unknown key reads as { count: 0 }.
+ */
+export async function peekRateLimit(params: { key: string; now?: number }): Promise<{ count: number; retryAfterSeconds: number }> {
+  const key = `ratelimit:${params.key}`;
+  if (redisConfigured()) {
+    try {
+      const redis = setConnectionRedis();
+      if (redis.status === "wait") await withTimeout(redis.connect(), REDIS_TIMEOUT_MS);
+      const [raw, ttl] = await withTimeout(Promise.all([redis.get(key), redis.ttl(key)]), REDIS_TIMEOUT_MS);
+      return { count: Number(raw ?? 0) || 0, retryAfterSeconds: ttl > 0 ? ttl : 0 };
+    } catch (error) {
+      console.warn("[rate-limit] Redis unavailable, using the in-process window", { error: error instanceof Error ? error.message : String(error) });
+    }
+  }
+  const now = params.now ?? Date.now();
+  const entry = memory.get(key);
+  if (!entry || entry.resetAt <= now) return { count: 0, retryAfterSeconds: 0 };
+  return { count: entry.count, retryAfterSeconds: Math.max(1, Math.ceil((entry.resetAt - now) / 1000)) };
+}
+
 /** Test helper: forget the in-process windows. */
 export function resetMemoryRateLimits() {
   memory.clear();

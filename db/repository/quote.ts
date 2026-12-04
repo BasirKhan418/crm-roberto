@@ -14,6 +14,7 @@ import mongoose from 'mongoose';
 import { computeQuoteLine, computeQuoteTotalsFromComputedLines, normalizeQuoteLineKind, type QuoteLineKind } from '@/lib/quote-calculations';
 import type { AddressDetails } from '@/lib/address';
 import type { CreateQuoteDTO, UpdateQuoteDTO, UpdateQuoteStatusDTO } from '@/validators/quote.schema';
+import { escapeRegex } from "@/lib/custom-fields/values";
 
 export type QuoteStatus = 'draft' | 'sent' | 'accepted' | 'refused' | 'rejected';
 export type QuoteSignedStatus = 'not_signed' | 'signed';
@@ -536,8 +537,8 @@ export const listQuotes = async (
 
   if (options.search) {
     conditions.$or = [
-      { quoteNumber: { $regex: options.search, $options: 'i' } },
-      { 'clientSnapshot.fullName': { $regex: options.search, $options: 'i' } },
+      { quoteNumber: { $regex: escapeRegex(options.search), $options: 'i' } },
+      { 'clientSnapshot.fullName': { $regex: escapeRegex(options.search), $options: 'i' } },
     ];
   }
 

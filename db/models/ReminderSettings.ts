@@ -55,10 +55,11 @@ const ReminderLegalRecoveryCourtSchema = new mongoose.Schema(
 const ReminderSettingsSchema = new mongoose.Schema(
   {
     // M01: the company this record belongs to (owner field below stays "created by").
-    // Not required during the transition; M10 makes it required after production verification.
+    // Required since M10/B2 (scripts/migrations/20261206-finalize-company-scope.ts verifies no record lacks it).
     companyId: {
       type: mongoose.Schema.Types.ObjectId,
       ref: "Company",
+      required: true, // M10/B2: closes the M01 transition (every legacy record carries its company)
       default: null,
       index: true,
     },

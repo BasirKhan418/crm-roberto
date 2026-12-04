@@ -9,6 +9,7 @@ import type { CreateSupplierDTO, UpdateSupplierDTO } from '@/validators/supplier
 import type { ListQueryOptions, PaginationMeta } from '@/utils/api/query';
 import { buildPagination } from '@/utils/api/query';
 import { scopedFilter, type TenantScope } from '@/lib/tenant';
+import { escapeRegex } from "@/lib/custom-fields/values";
 
 export interface SupplierRecord {
   _id: string;
@@ -100,18 +101,18 @@ export const listSuppliers = async (
 
   if (options.search) {
     conditions.$or = [
-      { fullName: { $regex: options.search, $options: 'i' } },
-      { email: { $regex: options.search, $options: 'i' } },
-      { phone: { $regex: options.search, $options: 'i' } },
-      { address: { $regex: options.search, $options: 'i' } },
-      { postalCode: { $regex: options.search, $options: 'i' } },
-      { city: { $regex: options.search, $options: 'i' } },
-      { country: { $regex: options.search, $options: 'i' } },
-      { contactName: { $regex: options.search, $options: 'i' } },
-      { companyName: { $regex: options.search, $options: 'i' } },
-      { vatNumber: { $regex: options.search, $options: 'i' } },
-      { iban: { $regex: options.search, $options: 'i' } },
-      { notes: { $regex: options.search, $options: 'i' } },
+      { fullName: { $regex: escapeRegex(options.search), $options: 'i' } },
+      { email: { $regex: escapeRegex(options.search), $options: 'i' } },
+      { phone: { $regex: escapeRegex(options.search), $options: 'i' } },
+      { address: { $regex: escapeRegex(options.search), $options: 'i' } },
+      { postalCode: { $regex: escapeRegex(options.search), $options: 'i' } },
+      { city: { $regex: escapeRegex(options.search), $options: 'i' } },
+      { country: { $regex: escapeRegex(options.search), $options: 'i' } },
+      { contactName: { $regex: escapeRegex(options.search), $options: 'i' } },
+      { companyName: { $regex: escapeRegex(options.search), $options: 'i' } },
+      { vatNumber: { $regex: escapeRegex(options.search), $options: 'i' } },
+      { iban: { $regex: escapeRegex(options.search), $options: 'i' } },
+      { notes: { $regex: escapeRegex(options.search), $options: 'i' } },
     ];
   }
 
@@ -198,8 +199,8 @@ export const listSupplierTimelineNotes = async (
 
   if (options.search) {
     conditions.$or = [
-      { title: { $regex: options.search, $options: 'i' } },
-      { description: { $regex: options.search, $options: 'i' } },
+      { title: { $regex: escapeRegex(options.search), $options: 'i' } },
+      { description: { $regex: escapeRegex(options.search), $options: 'i' } },
     ];
   }
 

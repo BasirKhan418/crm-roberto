@@ -174,7 +174,7 @@ export function TaskWorkspace({
             {t('quickAddLabel')}
           </Label>
           <Input id={`${testScope}-quick-add`} data-testid="task-quick-add" className="h-10" value={title} maxLength={200} placeholder={t('quickAddPlaceholder')} onChange={(event) => setTitle(event.target.value)} disabled={adding} />
-          <Button type="submit" className="h-10" disabled={adding || !title.trim()} aria-label={t('quickAddLabel')}>
+          <Button type="submit" className="h-10" disabled={adding || !title.trim()} aria-label={t('quickAddLabel')} data-testid="task-quick-add-submit">
             {adding ? <Loader2Icon className="size-4 animate-spin" aria-hidden /> : <PlusIcon className="size-4" aria-hidden />}
           </Button>
         </form>

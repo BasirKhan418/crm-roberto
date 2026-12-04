@@ -21,12 +21,6 @@
     "findById": 1,
     "findByIdAndUpdate": 2
   },
-  "app/api/sign/[token]/reply/route.ts": {
-    "findById": 1
-  },
-  "app/api/sign/[token]/route.ts": {
-    "findById": 1
-  },
   "db/repository/accountant-exports.ts": {
     "findById": 1
   },
@@ -41,9 +35,6 @@
   },
   "db/repository/company.ts": {
     "findById": 3
-  },
-  "db/repository/cprofile.ts": {
-    "findByIdAndUpdate": 1
   },
   "db/repository/super-admin.ts": {
     "findById": 1

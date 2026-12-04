@@ -7,7 +7,9 @@ const AuditLogSchema = new mongoose.Schema(
       // M02 appends: client, quote, catalogue, customField, workflow, companySettings (add only).
       enum: ["expense", "invoice", "supplier", "user", "ticket", "report", "client", "quote", "catalogue", "customField", "workflow", "companySettings", "project", "task", "calendarEvent", "document", "decision", "shareLink", "timeEntry", "tender", "workItem", "assignment", "absence", "checklist", "checklistTemplate", "reminderRule", "material", "materialRequirement", "purchaseOrder", "projectMedia", "progress", "amendment", "invoiceSchedule", "completionReport",
         // M09/B5 (agent A): module requests (M09-D13); M09/B4 (agent B): catalogue (platform rows use the zero companyId) + licences.
-        "module", "plan", "subscription"],
+        "module", "plan", "subscription",
+        // M10/B4 (agent B): Super Admin per-company data export.
+        "companyExport"],
       required: true,
       index: true,
     },
@@ -68,6 +70,9 @@ const AuditLogSchema = new mongoose.Schema(
         // M09/B6 (agent C, add only): industry template applied to a company / failed at workspace setup.
         "template_applied",
         "template_apply_failed",
+        // M10/B4 (agent B, add only): Super Admin per-company data export requested / downloaded.
+        "company_export.requested",
+        "company_export.downloaded",
       ],
       required: true,
       index: true,

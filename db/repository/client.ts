@@ -13,6 +13,7 @@ import type { ListQueryOptions, PaginationMeta } from '@/utils/api/query';
 import { buildPagination } from '@/utils/api/query';
 import { formatStructuredAddress } from '@/lib/address';
 import { scopedFilter, type TenantScope } from '@/lib/tenant';
+import { escapeRegex } from "@/lib/custom-fields/values";
 
 export type ClientLastQuoteStatus = 'draft' | 'sent' | 'accepted' | 'refused' | 'rejected';
 
@@ -182,16 +183,16 @@ export const listClients = async (
 
   if (options.search) {
     conditions.$or = [
-      { fullName: { $regex: options.search, $options: 'i' } },
-      { email: { $regex: options.search, $options: 'i' } },
-      { phone: { $regex: options.search, $options: 'i' } },
-      { address: { $regex: options.search, $options: 'i' } },
-      { companyName: { $regex: options.search, $options: 'i' } },
-      { vatNumber: { $regex: options.search, $options: 'i' } },
-      { firstName: { $regex: options.search, $options: 'i' } },
-      { lastName: { $regex: options.search, $options: 'i' } },
-      { rcsNumber: { $regex: options.search, $options: 'i' } },
-      { matriculeNumber: { $regex: options.search, $options: 'i' } },
+      { fullName: { $regex: escapeRegex(options.search), $options: 'i' } },
+      { email: { $regex: escapeRegex(options.search), $options: 'i' } },
+      { phone: { $regex: escapeRegex(options.search), $options: 'i' } },
+      { address: { $regex: escapeRegex(options.search), $options: 'i' } },
+      { companyName: { $regex: escapeRegex(options.search), $options: 'i' } },
+      { vatNumber: { $regex: escapeRegex(options.search), $options: 'i' } },
+      { firstName: { $regex: escapeRegex(options.search), $options: 'i' } },
+      { lastName: { $regex: escapeRegex(options.search), $options: 'i' } },
+      { rcsNumber: { $regex: escapeRegex(options.search), $options: 'i' } },
+      { matriculeNumber: { $regex: escapeRegex(options.search), $options: 'i' } },
     ];
   }
 
@@ -380,8 +381,8 @@ export const listClientTimelineNotes = async (
 
   if (options.search) {
     conditions.$or = [
-      { title: { $regex: options.search, $options: 'i' } },
-      { description: { $regex: options.search, $options: 'i' } },
+      { title: { $regex: escapeRegex(options.search), $options: 'i' } },
+      { description: { $regex: escapeRegex(options.search), $options: 'i' } },
     ];
   }
 

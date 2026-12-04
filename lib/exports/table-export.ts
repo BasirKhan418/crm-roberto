@@ -12,8 +12,21 @@ export type WorkbookSheet = {
   headers?: string[];
 };
 
+/**
+ * M10 security review (A03, CSV formula injection): a TEXT cell starting with = + - @ TAB or CR is prefixed with an
+ * apostrophe so spreadsheet apps show it as text instead of running it as a formula. Numbers (and numeric strings
+ * such as "-12.50") are left untouched so amounts keep their exact bytes.
+ */
+const FORMULA_START = /^[=+\-@\t\r]/;
+const NUMERIC_TEXT = /^[+-]?(\d+([.,]\d+)?|[.,]\d+)$/;
+
+export function neutralizeFormulaCell(value: unknown): unknown {
+  if (typeof value !== "string" || !FORMULA_START.test(value) || NUMERIC_TEXT.test(value.trim())) return value;
+  return `'${value}`;
+}
+
 export function escapeCsvCell(value: unknown) {
-  const normalized = String(value ?? "");
+  const normalized = String(neutralizeFormulaCell(value) ?? "");
   if (/[",\n;]/.test(normalized)) {
     return `"${normalized.replace(/"/g, '""')}"`;
   }

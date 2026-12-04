@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 
 import { runConstructionReminders } from "@/lib/reminders/dispatcher";
 import { dispatcherNow, readCronSecret } from "@/lib/reminders/http";
+import { safeEqualSecret } from "@/lib/security/secret-compare";
 
 // A run stops claiming after 40 s and must end within 50 s.
 export const maxDuration = 60;
@@ -11,7 +12,7 @@ export const maxDuration = 60;
  * the due site reminders (push, email, optional SMS, in-app) and the checklist reminders. Returns the run's counts.
  */
 async function runCron(request: NextRequest) {
-  if (!process.env.CRON_SECRET || readCronSecret(request.headers) !== process.env.CRON_SECRET) {
+  if (!safeEqualSecret(readCronSecret(request.headers), process.env.CRON_SECRET || "")) {
     return NextResponse.json({ success: false, message: "Unauthorized" }, { status: 401 });
   }
   try {
