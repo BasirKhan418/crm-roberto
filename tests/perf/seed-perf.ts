@@ -58,6 +58,10 @@ import PurchaseOrder from "@/db/models/PurchaseOrder";
 import StockMovement from "@/db/models/StockMovement";
 import Supplier from "@/db/models/Supplier";
 import { buildProjectMediaKeys } from "@/lib/media/keys";
+import ProgressEntry from "@/db/models/ProgressEntry";
+import { computeBillingDraft, type BillingDraft, type ProjectFinanceInputs } from "@/db/repository/project-billing";
+import { roundPercent, type FinanceInvoice, type FinanceWorkItem } from "@/lib/construction/project-finance";
+import { invoiceCounterKey } from "@/lib/invoice-number";
 import { hashFeedToken } from "@/db/repository/calendar";
 import { ensureSequenceAtLeast } from "@/db/repository/counter";
 import { computeQuoteLine, computeQuoteTotalsFromComputedLines } from "@/lib/quote-calculations";
@@ -77,6 +81,10 @@ import {
   perfTaskIdHex,
   perfTenderCsv,
   perfTenderRows,
+  PERF_M07_BATCH_ITEMS,
+  PERF_M07_BATCH_PROJECTS,
+  perfM07BatchProjectIdHex,
+  perfM07BatchWorkItemIdHex,
 } from "@/tests/perf/perf-ids";
 import {
   makeCompany,
@@ -371,6 +379,7 @@ export async function runPerfSeed(options: { reset?: boolean } = {}) {
   await seedPerfConstruction(companyId, adminId, clientIds);
   await seedPerfPlanning(companyId, adminId);
   await seedPerfM06(companyId, adminId);
+  await seedPerfM07(companyId, adminId, clientIds);
 }
 
 /** M03/T7: Business Center volume (see the header). Dates are relative to the seed time. */
@@ -979,3 +988,392 @@ async function seedPerfM06(companyId: mongoose.Types.ObjectId, adminId: mongoose
   );
 }
 
+
+/**
+ * M07/T7 (append only): progress + billing volume of M07 §8 T7 on the Perf company.
+ *  - 60 work items on each of the 300 perf projects (18,000; "work-item:perf:m07:<project>:<n>", all items, VAT 17 %
+ *    with every 12th at 8 %).
+ *  - "Active item" = an item (status ≠ removed, M07-D2) of a project where work has started: in_progress, on_hold or
+ *    completed (projects i % 6 ∈ {0, 2, 3}, 150 projects). Planned / draft / cancelled projects have no progress (an
+ *    entry on a project nobody works on is not a realistic shape). Each active item has 40 ProgressEntry rows
+ *    (cumulative quantities, oldest 120 days ago; 9,000 items → 360,000 entries) and caches equal to the last one:
+ *    completed projects 100 % ("done"), the others 40–90 % ("in_progress").
+ *  - 1,500 project invoices, 10 on each started project, computed by the real billing code (computeBillingDraft,
+ *    project-finance.ts) from the simulated progress, so every number is what the issue route would have written:
+ *    1 advance (20 % of CT) + 8 progress + 1 final on completed projects; 1 advance + 9 progress on the others, which
+ *    stop at 20 % of every item (each item is ≥ 40 % done: the billing preview always has work to bill).
+ *    WorkItem.invoicedQuantity = the last cumulative quantity invoiced. Numbers FAC-2026-02001…03500 (the M00 perf
+ *    invoices use 00001…02000); the company's invoice:2026 Counter is raised past them.
+ *  - Progress batch budget: PERF_M07_BATCH_PROJECTS projects with PERF_M07_BATCH_ITEMS untouched work items each
+ *    (tests/perf/perf-ids.ts ids).
+ *  - PDF budget: project "project:perf:m07:pdf" with 200 work items at 50 %, an advance (10 %) and one progress
+ *    invoice "invoice:perf:m07:pdf200" with 200 progress lines (and an advance recovery).
+ * The M03 standard invoices linked to the perf projects are left as they are (they stay out of the simulation).
+ */
+export const PERF_M07 = {
+  workItemsPerProject: 60,
+  entriesPerActiveItem: 40,
+  invoicesPerStartedProject: 10,
+  batchProjects: PERF_M07_BATCH_PROJECTS,
+  batchItems: PERF_M07_BATCH_ITEMS,
+  pdfLines: 200,
+  firstInvoiceSequence: 2_001,
+} as const;
+
+const PERF_M07_STARTED_STATUSES = new Set<string>(["in_progress", "on_hold", "completed"]);
+const roundQuantity = (value: number) => Math.round(value * 1000) / 1000;
+
+type PerfM07Item = FinanceWorkItem & { contractQuantity: number; order: number; lastProgressAt: Date | null; status: string };
+type PerfM07Step = { kind: "advance" | "progress" | "final"; advancePercent?: number; completedFraction?: number };
+
+function perfM07Item(params: { id: string; index: number; quantity: number; unitPrice: number; vatRate: number }): PerfM07Item {
+  const number = `${Math.floor(params.index / 10) + 1}.${(params.index % 10) + 1}`;
+  return {
+    id: params.id,
+    kind: "item",
+    status: "not_started",
+    source: "quote",
+    number,
+    description: `Ouvrage ${number} – maçonnerie, enduits et finitions (perf M07)`,
+    unit: (["m²", "ml", "m3", "U"] as const)[params.index % 4],
+    contractQuantity: params.quantity,
+    originalContractQuantity: params.quantity,
+    unitPriceExclTax: params.unitPrice,
+    vatRate: params.vatRate,
+    completedQuantity: 0,
+    invoicedQuantity: 0,
+    order: params.index,
+    lastProgressAt: null,
+  };
+}
+
+function perfM07WorkItemDoc(companyId: mongoose.Types.ObjectId, projectId: mongoose.Types.ObjectId, item: PerfM07Item, adminId: mongoose.Types.ObjectId) {
+  const completed = Number(item.completedQuantity ?? 0);
+  return {
+    _id: new mongoose.Types.ObjectId(item.id),
+    companyId,
+    projectId,
+    kind: "item",
+    number: item.number,
+    level: 0,
+    order: item.order,
+    description: item.description,
+    unit: item.unit,
+    contractQuantity: item.contractQuantity,
+    originalContractQuantity: item.originalContractQuantity,
+    source: "quote",
+    unitPriceExcludingTax: item.unitPriceExclTax,
+    vatRate: item.vatRate,
+    contractAmountExcludingTax: Math.round(item.contractQuantity * item.unitPriceExclTax),
+    completedQuantity: completed,
+    completedPercent: item.contractQuantity > 0 ? roundPercent((completed / item.contractQuantity) * 100) : 0,
+    invoicedQuantity: Number(item.invoicedQuantity ?? 0),
+    lastProgressAt: item.lastProgressAt,
+    status: item.status,
+    updatedBy: adminId,
+    deletedAt: null,
+  };
+}
+
+/** One issued project invoice from a draft of the real billing code (the fields issueProjectInvoice writes). */
+function perfM07InvoiceDoc(params: {
+  id: mongoose.Types.ObjectId;
+  sequence: number;
+  draft: BillingDraft;
+  progressSequence: number | null;
+  date: Date;
+  status: "paid" | "unpaid";
+  companyId: mongoose.Types.ObjectId;
+  adminId: mongoose.Types.ObjectId;
+  clientId: mongoose.Types.ObjectId;
+  clientName: string;
+  project: { _id: mongoose.Types.ObjectId; number: string; name: string };
+}) {
+  const { draft } = params;
+  const label = { advance: "Facture d'acompte", progress: "Situation de travaux", final: "Facture finale" }[draft.invoiceKind];
+  return {
+    _id: params.id,
+    userId: params.adminId,
+    companyId: params.companyId,
+    invoiceNumber: `FAC-2026-${String(params.sequence).padStart(5, "0")}`,
+    date: params.date,
+    dueDate: new Date(params.date.getTime() + 30 * DAY_MS),
+    subject: `${label} – ${params.project.name}`,
+    status: params.status,
+    clientId: params.clientId,
+    clientSnapshot: { fullName: params.clientName },
+    lineItems: draft.lineItems,
+    totalExcludingTax: draft.totals.totalExcludingTax,
+    totalVat: draft.totals.totalVat,
+    totalIncludingTax: draft.totals.totalIncludingTax,
+    projectId: params.project._id,
+    invoiceKind: draft.invoiceKind,
+    progressLines: draft.invoiceKind === "advance" ? undefined : draft.progressLines.map((line) => ({ ...line, workItemId: new mongoose.Types.ObjectId(line.workItemId) })),
+    advanceRecovery: draft.advanceRecovery,
+    advanceSettings: draft.advanceSettings,
+    scheduleEntryId: null,
+    billingSnapshot: {
+      projectNumber: params.project.number,
+      projectName: params.project.name,
+      sequence: params.progressSequence,
+      contractOriginal: draft.after.C0,
+      amendmentsTotal: draft.after.A,
+      contractTotal: draft.after.CT,
+      invoicedToDate: draft.after.I,
+      remainingToInvoice: draft.after.R,
+      workBilled: draft.invoiceKind === "advance" ? null : draft.workBilled,
+      originalInvoiceNumber: null,
+    },
+    ownerHasUnread: false,
+  };
+}
+
+/**
+ * Bills a project in memory: before each invoice the items' completed quantities move to `completedFraction`, the
+ * draft comes from computeBillingDraft on the invoices issued so far, and the invoiced quantities follow its lines.
+ */
+function simulatePerfM07Billing(params: { items: PerfM07Item[]; steps: PerfM07Step[]; projectName: string }): BillingDraft[] {
+  const issued: FinanceInvoice[] = [];
+  const drafts: BillingDraft[] = [];
+  const byId = new Map(params.items.map((item) => [item.id, item]));
+  for (const step of params.steps) {
+    if (step.completedFraction !== undefined) {
+      for (const item of params.items) item.completedQuantity = roundQuantity(item.contractQuantity * step.completedFraction);
+    }
+    const inputs = { workItems: params.items, amendments: [], invoices: issued, creditNotes: [], payments: [], rows: { invoices: [], creditNotes: [] } } as ProjectFinanceInputs;
+    const draft = computeBillingDraft({
+      inputs,
+      kind: step.kind,
+      ...(step.kind === "advance" ? { mode: "percent" as const, value: step.advancePercent ?? 20 } : {}),
+      recoveryMode: "prorata",
+      projectName: params.projectName,
+      locale: "fr",
+    });
+    for (const line of draft.progressLines) {
+      const item = byId.get(line.workItemId);
+      if (item) item.invoicedQuantity = line.cumulativeQuantity;
+    }
+    issued.push({
+      id: String(issued.length),
+      invoiceKind: draft.invoiceKind,
+      totalExcludingTax: draft.totals.totalExcludingTax,
+      totalIncludingTax: draft.totals.totalIncludingTax,
+      progressLines: draft.progressLines,
+      advanceRecovery: draft.advanceRecovery,
+    });
+    drafts.push(draft);
+  }
+  return drafts;
+}
+
+async function seedPerfM07(companyId: mongoose.Types.ObjectId, adminId: mongoose.Types.ObjectId, clientIds: mongoose.Types.ObjectId[]) {
+  const started = Date.now();
+  const now = started;
+  const perfProjectIds = Array.from({ length: PERF_COUNTS.projects }, (_, i) => projectOid(i));
+  const batchProjectIds = Array.from({ length: PERF_M07.batchProjects }, (_, k) => new mongoose.Types.ObjectId(perfM07BatchProjectIdHex(k)));
+  const pdfProjectId = seedObjectId("project:perf:m07:pdf");
+  const m07ProjectIds = [...batchProjectIds, pdfProjectId];
+  await Promise.all([
+    ProgressEntry.deleteMany({ companyId }),
+    WorkItem.deleteMany({ companyId, projectId: { $in: [...perfProjectIds, ...m07ProjectIds] } }),
+    Project.deleteMany({ companyId, _id: { $in: m07ProjectIds } }),
+    Invoice.deleteMany({ companyId, invoiceKind: { $in: ["advance", "progress", "final", "credit_note"] } }),
+  ]);
+  await Promise.all([ProgressEntry.init(), WorkItem.init(), Invoice.init()]);
+
+  const technicianId = (i: number) => seedObjectId(`user:perf:technician:${i % 10}`);
+  const managerId = seedObjectId("user:perf:manager");
+  const clientName = (i: number) => `Perf Client ${(i % PERF_COUNTS.clients) + 1}`;
+  const invoiceDate = (step: number, steps: number) => {
+    const date = new Date(now - (steps - step) * 10 * DAY_MS);
+    date.setUTCHours(9, 0, 0, 0);
+    return date;
+  };
+
+  // ── 300 perf projects: items, simulated billing, then the progress history ──
+  const itemsByProject: PerfM07Item[][] = [];
+  const invoiceDocs: Array<Record<string, unknown>> = [];
+  const startedProjects: number[] = [];
+  let sequence = PERF_M07.firstInvoiceSequence;
+  for (let i = 0; i < PERF_COUNTS.projects; i += 1) {
+    const items = Array.from({ length: PERF_M07.workItemsPerProject }, (_, n) =>
+      perfM07Item({
+        id: perfObjectIdHex(`work-item:perf:m07:${i}:${n}`),
+        index: n,
+        quantity: 10 + ((i * 7 + n * 13) % 90),
+        unitPrice: 1_000 + ((i * 31 + n * 97) % 20_000),
+        vatRate: n % 12 === 11 ? 8 : 17,
+      })
+    );
+    itemsByProject.push(items);
+    const status = PROJECT_STATUSES[i % PROJECT_STATUSES.length];
+    if (!PERF_M07_STARTED_STATUSES.has(status)) continue;
+    startedProjects.push(i);
+    const completedProject = status === "completed";
+    const progressSteps = PERF_M07.invoicesPerStartedProject - (completedProject ? 2 : 1);
+    const steps: PerfM07Step[] = [{ kind: "advance", advancePercent: 20 }];
+    for (let k = 1; k <= progressSteps; k += 1) {
+      // Completed projects: 10 % … 80 % then the final; the others: up to 20 % of every item (each item is ≥ 40 % done).
+      steps.push({ kind: "progress", completedFraction: completedProject ? k / 10 : (0.2 * k) / progressSteps });
+    }
+    if (completedProject) steps.push({ kind: "final", completedFraction: 1 });
+    const project = { _id: projectOid(i), number: `PRJ-2026-${String(i + 1).padStart(3, "0")}`, name: `Perf project ${i + 1}` };
+    const drafts = simulatePerfM07Billing({ items, steps, projectName: project.name });
+    let progressCount = 0;
+    drafts.forEach((draft, step) => {
+      if (draft.invoiceKind === "progress") progressCount += 1;
+      invoiceDocs.push(
+        perfM07InvoiceDoc({
+          id: seedObjectId(`invoice:perf:m07:${i}:${step}`),
+          sequence: sequence++,
+          draft,
+          progressSequence: draft.invoiceKind === "progress" ? progressCount : null,
+          date: invoiceDate(step, drafts.length),
+          status: step < drafts.length - 2 ? "paid" : "unpaid",
+          companyId,
+          adminId,
+          clientId: clientIds[i % PERF_COUNTS.clients],
+          clientName: clientName(i),
+          project,
+        })
+      );
+    });
+    // Final progress state (= the last of the 40 entries), never below what was invoiced.
+    items.forEach((item, n) => {
+      const fraction = completedProject ? 1 : 0.4 + ((i + n) % 6) * 0.1;
+      item.completedQuantity = roundQuantity(item.contractQuantity * fraction);
+      item.status = fraction >= 1 ? "done" : "in_progress";
+      item.lastProgressAt = new Date(now - 3 * DAY_MS + n * 60_000);
+    });
+  }
+
+  const allItems = itemsByProject.flatMap((items, i) => items.map((item) => ({ item, i })));
+  await insertInBatches(WorkItem, allItems.length, (index) => perfM07WorkItemDoc(companyId, projectOid(allItems[index].i), allItems[index].item, adminId), "m07 work items");
+  await insertInBatches(Invoice, invoiceDocs.length, (index) => invoiceDocs[index], "m07 invoices");
+
+  const perProject = PERF_M07.workItemsPerProject * PERF_M07.entriesPerActiveItem;
+  await insertInBatches(
+    ProgressEntry,
+    startedProjects.length * perProject,
+    (index) => {
+      const i = startedProjects[Math.floor(index / perProject)];
+      const n = Math.floor(index / PERF_M07.entriesPerActiveItem) % PERF_M07.workItemsPerProject;
+      const k = index % PERF_M07.entriesPerActiveItem;
+      const item = itemsByProject[i][n];
+      const final = Number(item.completedQuantity);
+      const cumulative = (step: number) => roundQuantity((final * (step + 1)) / PERF_M07.entriesPerActiveItem);
+      const value = cumulative(k);
+      const last = k === PERF_M07.entriesPerActiveItem - 1;
+      return {
+        companyId,
+        projectId: projectOid(i),
+        workItemId: new mongoose.Types.ObjectId(item.id),
+        mode: "quantity",
+        inputValue: value,
+        cumulativeQuantity: value,
+        cumulativePercent: roundPercent((value / item.contractQuantity) * 100),
+        previousCumulativeQuantity: k === 0 ? 0 : cumulative(k - 1),
+        // Every 3 days from 120 days ago; the last one is the item's lastProgressAt.
+        recordedAt: last ? item.lastProgressAt : new Date(now - 120 * DAY_MS + k * 3 * DAY_MS + n * 60_000),
+        recordedBy: k % 5 === 4 ? managerId : technicianId(i + k),
+        note: k % 10 === 9 ? `Perf: avancement semaine ${k + 1}` : null,
+        mediaIds: [],
+        isCorrection: false,
+        overrun: false,
+      };
+    },
+    "m07 progress entries"
+  );
+
+  // ── progress batch projects (untouched items) and the 200-line PDF project ──
+  const m07Project = (id: mongoose.Types.ObjectId, index: number, name: string) => ({
+    _id: id,
+    companyId,
+    number: `PRJ-2026-${String(PERF_COUNTS.projects + 2 + index).padStart(3, "0")}`,
+    name,
+    clientId: clientIds[index % PERF_COUNTS.clients],
+    status: "in_progress",
+    siteAddress: { street: `${index + 1} rue du Progrès`, postalCode: "1611", city: "Luxembourg", country: "LU", notes: null },
+    supervisorId: managerId,
+    teamUserIds: [technicianId(index)],
+    budget: { amountExclTax: 50_000, hours: 400 },
+    tags: [],
+    customFields: {},
+    workflowStep: null,
+    workflowHistory: [],
+    createdBy: adminId,
+    updatedBy: null,
+    completedAt: null,
+    deletedAt: null,
+  });
+  const pdfName = "Perf M07 PDF project (200 progress lines)";
+  await Project.insertMany([...batchProjectIds.map((id, k) => m07Project(id, k, `Perf M07 progress batch ${k + 1} (300 work items)`)), m07Project(pdfProjectId, PERF_M07.batchProjects, pdfName)]);
+  await ensureSequenceAtLeast({ companyId, key: "project:2026", value: PERF_COUNTS.projects + 1 + m07ProjectIds.length });
+  await insertInBatches(
+    WorkItem,
+    PERF_M07.batchProjects * PERF_M07.batchItems,
+    (index) => {
+      const k = Math.floor(index / PERF_M07.batchItems);
+      const n = index % PERF_M07.batchItems;
+      const item = perfM07Item({ id: perfM07BatchWorkItemIdHex(perfM07BatchProjectIdHex(k), n), index: n, quantity: 20 + (n % 50), unitPrice: 1_500 + ((n * 97) % 15_000), vatRate: 17 });
+      return perfM07WorkItemDoc(companyId, batchProjectIds[k], item, adminId);
+    },
+    "m07 batch work items"
+  );
+
+  const pdfItems = Array.from({ length: PERF_M07.pdfLines }, (_, n) =>
+    perfM07Item({ id: perfObjectIdHex(`work-item:perf:m07:pdf:${n}`), index: n, quantity: 10 + (n % 40), unitPrice: 2_000 + ((n * 131) % 30_000), vatRate: n % 12 === 11 ? 8 : 17 })
+  );
+  const pdfProject = { _id: pdfProjectId, number: `PRJ-2026-${String(PERF_COUNTS.projects + 2 + PERF_M07.batchProjects).padStart(3, "0")}`, name: pdfName };
+  const pdfDrafts = simulatePerfM07Billing({ items: pdfItems, steps: [{ kind: "advance", advancePercent: 10 }, { kind: "progress", completedFraction: 0.5 }], projectName: pdfName });
+  if (pdfDrafts[1].progressLines.length !== PERF_M07.pdfLines) throw new Error(`[seed-perf] the PDF invoice has ${pdfDrafts[1].progressLines.length} progress lines`);
+  const pdfLastProgress = new Date(now - DAY_MS);
+  for (const item of pdfItems) {
+    item.status = "in_progress";
+    item.lastProgressAt = pdfLastProgress;
+  }
+  await WorkItem.insertMany(pdfItems.map((item) => perfM07WorkItemDoc(companyId, pdfProjectId, item, adminId)));
+  await ProgressEntry.insertMany(
+    pdfItems.map((item) => ({
+      companyId,
+      projectId: pdfProjectId,
+      workItemId: new mongoose.Types.ObjectId(item.id),
+      mode: "percent",
+      inputValue: 50,
+      cumulativeQuantity: item.completedQuantity,
+      cumulativePercent: roundPercent((Number(item.completedQuantity) / item.contractQuantity) * 100),
+      previousCumulativeQuantity: 0,
+      recordedAt: pdfLastProgress,
+      recordedBy: technicianId(0),
+      note: null,
+      mediaIds: [],
+      isCorrection: false,
+      overrun: false,
+    }))
+  );
+  await Invoice.insertMany(
+    pdfDrafts.map((draft, step) =>
+      perfM07InvoiceDoc({
+        id: seedObjectId(step === 1 ? "invoice:perf:m07:pdf200" : "invoice:perf:m07:pdf-advance"),
+        sequence: sequence++,
+        draft,
+        progressSequence: draft.invoiceKind === "progress" ? 1 : null,
+        date: invoiceDate(step, pdfDrafts.length),
+        status: "unpaid",
+        companyId,
+        adminId,
+        clientId: clientIds[PERF_M07.batchProjects % PERF_COUNTS.clients],
+        clientName: clientName(PERF_M07.batchProjects),
+        project: pdfProject,
+      })
+    )
+  );
+  await ensureSequenceAtLeast({ companyId, key: invoiceCounterKey(2026), value: sequence - 1 });
+
+  const workItems = allItems.length + PERF_M07.batchProjects * PERF_M07.batchItems + pdfItems.length;
+  const entries = startedProjects.length * perProject + pdfItems.length;
+  console.log(
+    `[seed-perf] m07: ${workItems} work items, ${entries} progress entries, ${invoiceDocs.length + pdfDrafts.length} project invoices ` +
+      `(FAC-2026-${String(PERF_M07.firstInvoiceSequence).padStart(5, "0")}…${String(sequence - 1).padStart(5, "0")}) in ${((Date.now() - started) / 1000).toFixed(1)} s`
+  );
+}

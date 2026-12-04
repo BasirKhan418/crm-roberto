@@ -160,3 +160,32 @@ export function cumulativeLayoutShift(shifts: ReadonlyArray<{ startTime: number;
   }
   return best;
 }
+
+/**
+ * M07/T7 (append only): the progress-batch budget (POST /api/projects/[id]/progress/batch, 300 entries) cycles over
+ * PERF_M07_BATCH_PROJECTS dedicated projects with PERF_M07_BATCH_ITEMS work items each (one more project than the
+ * 20 connections of budgets.json, the cycle runner's warm-up record). Work-item ids derive from the project id, so
+ * the body builder below and tests/perf/seed-perf.ts seedPerfM07 agree without sharing state.
+ */
+export const PERF_M07_BATCH_PROJECTS = 21;
+export const PERF_M07_BATCH_ITEMS = 300;
+export const perfM07BatchProjectIdHex = (index: number) => perfObjectIdHex(`project:perf:m07:batch:${index}`);
+export const perfM07BatchWorkItemIdHex = (projectIdHex: string, index: number) => perfObjectIdHex(`work-item:perf:m07:batch:${projectIdHex}:${index}`);
+
+PERF_RECORD_SETS.m07BatchProjects = () => Array.from({ length: PERF_M07_BATCH_PROJECTS }, (_, index) => perfM07BatchProjectIdHex(index));
+
+/**
+ * M07/T7: a budget `cycle` may name a `bodyBuilder`: its `bodies` are then parameters, and the request body is
+ * PERF_CYCLE_BODY_BUILDERS[name](recordId, parameters) (bodies too large or too record-specific for a
+ * "{{recordId}}" template). m07ProgressBatch: every work item of the batch project at `percent` (cumulative), so
+ * alternating two percents keeps every request a valid change (the lower one is a correction, M07 §B3).
+ */
+export const PERF_CYCLE_BODY_BUILDERS: Record<string, (recordId: string, parameters: Record<string, unknown>) => Record<string, unknown>> = {
+  m07ProgressBatch: (recordId, parameters) => {
+    const percent = Number(parameters.percent);
+    if (!Number.isFinite(percent) || percent < 0 || percent > 100) throw new Error(`m07ProgressBatch needs a percent 0…100 (got ${String(parameters.percent)})`);
+    return {
+      entries: Array.from({ length: PERF_M07_BATCH_ITEMS }, (_, index) => ({ workItemId: perfM07BatchWorkItemIdHex(recordId, index), mode: "percent", value: percent })),
+    };
+  },
+};
