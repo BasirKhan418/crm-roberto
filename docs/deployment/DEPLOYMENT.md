@@ -128,7 +128,7 @@ Cross-checked against every `process.env.*` read in `app/ lib/ db/ utils/ worker
 ### Behaviour flags
 | Variable | Req. | Purpose |
 |---|---|---|
-| `LEGACY_SCOPE_FALLBACK` | ✅ `true` | Keep `true` until the M01 company backfill is verified in production (M10 sets `false`). |
+| `LEGACY_SCOPE_FALLBACK` | ✅ `false` (M10) | Since v1.0.0 (M10/B2): `false` = strict `companyId` filtering. `true` is a **rollback lever only** (legacy records without `companyId` visible to their owner's company again); see §8 and `docs/runbook-production-release.md` §f. |
 | `PRODUCTION_DB_HOSTS` | ✅ on machines that run migrations | Production DB host(s): migrations refuse them without `--i-know-this-is-production`. |
 | `LIST_EXPORT_MAX_ROWS` (10000), `ICS_RATE_LIMIT_PER_HOUR` (60) | ○ | Limits. |
 
@@ -228,3 +228,31 @@ docker run --env-file .env.production -e CRON_TARGET_URL=http://web:3000 roby-hu
 8. Profile → **Send test notification** on a phone with the app installed. The push arrives.
 9. `GET https://<domain>/api/__test__/outbox` → **404**. If it answers 200, `ENABLE_TEST_ROUTES` is set: remove it immediately.
 10. Import a small tender CSV. It reaches *Review* within seconds (worker or inline mode).
+
+## 8. M10 (v1.0.0) changes
+
+The full release procedure (pre-flight, backups, migrations, deploy, smoke test, rollback, demo day, sign-off) is in
+**`docs/runbook-production-release.md`**.
+
+| Change | What to do |
+|---|---|
+| New worker `npm run worker:company-export` (`workers/company-export-worker.ts`, BullMQ queue `company-export`, concurrency 1) | Run it on the worker host next to the other workers: `pm2 start npm --name roby-worker-company-export -- run worker:company-export && pm2 save` (not in `ecosystem.config.cjs` yet). Docker: `docker run --env-file .env.production roby-hub npm run worker:company-export`. Needs `VALKEY_URL`, `MONGO_URI` and the S3 settings; without `VALKEY_URL` it exits with `boot failed … VALKEY_URL is not configured`. |
+| New env `COMPANY_EXPORT_MODE` | Empty (default) = the Super Admin company export is queued when `VALKEY_URL` answers a PING, otherwise built in the API process after the 202 (M10-D5). `inline` = always in the API process: **only on a long-running host** (EC2 / Docker web). On Vercel a function may be frozen after its response, so keep it empty and make `VALKEY_URL` reachable from Vercel + run the worker; an export that never finishes is marked failed after 2 h (M10-D12). |
+| `LEGACY_SCOPE_FALLBACK=false` | Set on every environment (§4). |
+| New env `DEMO_SEED_PASSWORD` | Operator machine, **staging only**: password of the demo users of `npm run seed:demo`. Never on production. |
+| Security headers (M10-D10) | `next.config.ts` sends `X-Content-Type-Options: nosniff`, `Referrer-Policy: strict-origin-when-cross-origin`, `X-Frame-Options: SAMEORIGIN`, `Content-Security-Policy: frame-ancestors 'self'` on every path. HSTS stays at the edge (Vercel / nginx). Check with `curl -sI https://<domain>/login`. |
+| Super Admin login throttle (M10-D10) | 10 failed sign-ins per IP + email in 15 min → 429 + `Retry-After`. Shared across instances only with Redis (`REDIS_*`); without it each instance counts on its own. |
+
+New npm scripts (all in `package.json`):
+
+| Script | Command | Use |
+|---|---|---|
+| `worker:company-export` | `tsx workers/company-export-worker.ts` | worker (above) |
+| `migrate:finalize-company-scope` | `tsx scripts/migrations/20261206-finalize-company-scope.ts` | M10 index migration: dry run / `--apply --backup-path <dir>` / `--rollback <report>`; production needs `--i-know-this-is-production`. Run it **before** the v1.0.0 code serves traffic (runbook §c.4). |
+| `backup:json` | `tsx scripts/export-mongodb-json.ts --checksums` | JSON backup with SHA-256 checksums + index specs (`docs/backup-and-restore.md`) |
+| `restore:json` | `tsx scripts/restore-mongodb-json.ts` | `--from <dir> --to-uri <EMPTY db>` [`--collections a,b`] [`--drop-target`] [`--i-know-this-is-production`]; never over production |
+| `audit:indexes` | `tsx scripts/audit-indexes.ts` | READ-ONLY index audit (`Model.diffIndexes()` per model; exit 0 in sync, 2 drift); `--json`; production host needs `--i-know-this-is-production` |
+| `seed:demo` | `tsx scripts/seed-demo.ts` | demo company "Étanchéité & Rénovation Démo" (staging only, `DEMO_SEED_PASSWORD` required) |
+| `setup:pilots` | `tsx scripts/setup-pilot-companies.ts` | the 4 pilot companies: dry run by default, `--apply` after the client's OK (owner emails in the git-ignored `scripts/pilots/pilots.local.json`) |
+
+Crons: unchanged in M10 (no new route, no new `vercel.json` entry, no new scheduler job).
