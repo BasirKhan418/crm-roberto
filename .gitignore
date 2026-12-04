@@ -58,3 +58,6 @@ exports/migrations/
 
 # M05/pre: git worktrees of parallel agents
 .claude/worktrees/
+
+# M10/B6: real pilot owner emails (personal data, never committed)
+scripts/pilots/pilots.local.json

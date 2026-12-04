@@ -1,0 +1,42 @@
+[
+  {
+    "slug": "applux",
+    "name": "APPLUX",
+    "industryTemplate": "construction",
+    "plan": "business",
+    "features": { "businessCenter": true, "construction": true, "aiTenderImport": true },
+    "locale": "fr",
+    "ownerEmail": "TODO",
+    "ownerName": "TODO"
+  },
+  {
+    "slug": "zenith",
+    "name": "ZENITH",
+    "industryTemplate": "retail",
+    "plan": "pro",
+    "features": { "expenses": true, "tickets": true, "financialDashboard": true },
+    "locale": "fr",
+    "ownerEmail": "TODO",
+    "ownerName": "TODO"
+  },
+  {
+    "slug": "faya-meubles-marques",
+    "name": "Faya Meubles Marques",
+    "industryTemplate": "retail",
+    "plan": "pro",
+    "features": { "expenses": true, "tickets": true, "financialDashboard": true },
+    "locale": "fr",
+    "ownerEmail": "TODO",
+    "ownerName": "TODO"
+  },
+  {
+    "slug": "ac-creation",
+    "name": "AC Création",
+    "industryTemplate": "graphic_design",
+    "plan": "starter",
+    "features": { "businessCenter": true },
+    "locale": "fr",
+    "ownerEmail": "TODO",
+    "ownerName": "TODO"
+  }
+]
