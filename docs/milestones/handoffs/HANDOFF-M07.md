@@ -142,9 +142,10 @@ Backend (models, repositories, every API route, cron, worker, env vars, migratio
 - Unit: `tests/unit/construction/{ui-progress,ui-amendments,billing-ui,m07-d22-advance-guard,m07-t1-normalise-progress,m07-t1-multi-vat-lifecycle,m07-t1-property-credits-amendments}.test.ts`,
   `tests/unit/security/public-token-pages.test.ts`, `tests/unit/testing/m07-t7-perf-ids.test.ts`.
 - Integration: `tests/integration/construction/{f12-ui-additions,m07-t2-money-chain,m07-t2-progress-atomicity,m07-t2-cron-routes}.test.ts`,
-  `tests/integration/perf/m07-t7-indexes.test.ts`,
+  `tests/integration/perf/{m07-t7-indexes,m07-d30-invoice-list-index}.test.ts`,
   `tests/integration/regression/{m07-t8-standard-invoice-paths,m07-t8-credit-notes-routes}.test.ts`.
-- API: `tests/api/m07/{f3-credit-note-preview,m07-t3-include-params,m07-t3-route-gaps}.spec.ts` (+ `m07-t3-helpers.ts`).
+- API: `tests/api/m07/{f3-credit-note-preview,m07-t3-include-params,m07-t3-route-gaps}.spec.ts` (+ `m07-t3-helpers.ts`,
+  `m07-cleanup.ts`).
 - Security: `tests/security/{m07-t4-registration-tenant,m07-t4-tokens-mass}.spec.ts`; registration rows for the
   credit-note preview route in `tests/security/{route-classification,id-params}.ts` and `tenant-isolation.spec.ts`.
 - E2E: `tests/e2e/m07/{money-journey,amendment-refusal,technician-no-money}.spec.ts` (+ `helpers.ts`).
@@ -154,10 +155,29 @@ Backend (models, repositories, every API route, cron, worker, env vars, migratio
 
 **Gate (01-TESTING-STRATEGY §8):**
 ```
-<<GATE RESULTS>>
+Final gate on a285478 (lead, fresh servers per suite, load 2.6–7.5; nothing else of this project running):
+npm run lint            → exit 0
+npx tsc --noEmit        → exit 0
+npm run build           → exit 0
+npm run test:unit       → Test Files 133 passed (133)   Tests 3849 passed (3849)
+npm run test:int        → Test Files 107 passed (107)   Tests 1777 passed (1777)
+npm run test:api        → 744 passed (11.4s)
+npm run test:security   → 1304 passed (13.9s)
+npm run test:e2e        → 298 passed, 32 skipped (3.6m)   [desktop-chrome, mobile-chrome, mobile-safari; skips = M06 baseline]
+npm run test:a11y       → 277 passed (2.2m)
+CI-identical single server (CI=true npx playwright test --project=api --project=security --project=desktop-chrome
+  --project=mobile-chrome --project=mobile-safari --project=a11y) → 2623 passed, 32 skipped (8.6m), exit 0
+npm run test:perf       → 44/44 PASS, exit 0 (PERF_SEED=1 server alone, 3 min settle, after D30; tests/perf/baseline-m07.json)
+  M07: progress summary p95 27.1 ms · work-item history 20.9 · billing summary 63.5 · billing preview 71.9 ·
+  progress batch (300 entries, 5 conn) 186.9 · invoice PDF 200 lines (1 conn) 436.7 · invoices list 20.9
+Coverage (vitest, tests/unit/construction): project-finance.ts 217/217 branches, amendment-state.ts 16/16,
+  completion-state.ts 17/17 → 250/250 = 100 %
+GitHub CI (not waited on, user decision): run 47252183109 on bdcdd92 + D29: lint/typecheck/build pass, unit+int pass,
+  Playwright failed on single-server pollution → fixed by the approved cleanup (proved by the CI-identical run above).
+Vercel preview of the branch: Ready (crm-roberto-i61u5hf5r…, 3 min build); production not deployed.
 ```
 
-## 5. Deviations / decisions (M07-D1…D28)
+## 5. Deviations / decisions (M07-D1…D30)
 D1–D18 and the accepted Wave 1 agent decisions: `HANDOFF-M07-part1.md` §5. Added in session 2:
 - **D19, `/invoices/[id]/edit` redirects immutable invoices to their detail page** (advance / progress / final,
   credit notes, credited invoices). **Why:** the API already answers 409 `billing.immutable`; an edit form that can
@@ -195,6 +215,25 @@ D1–D18 and the accepted Wave 1 agent decisions: `HANDOFF-M07-part1.md` §5. Ad
 - **D28, "active item" in the perf seed = an item of a started project** (status in_progress / on_hold /
   completed): 40 entries each = 360k ProgressEntry rows. **Why:** planned projects have no progress; this is the
   realistic reading of "40 progress entries per active item".
+
+- **D29, CI lint gets a 4 GB Node heap** (`.github/workflows/ci.yml`, `NODE_OPTIONS=--max-old-space-size=4096` on
+  `npm run lint`). **Why:** ESLint ran out of memory on the GitHub runner ("JavaScript heap out of memory") since
+  85191a3 (part 1, unnoticed because CI waits were skipped); the default runner heap is ~2 GB, local ~4.3 GB. Same
+  limit as the test-server build (M06). CI run 47252183109: lint / typecheck / build pass again.
+- **D30, index `{companyId, invoiceNumberYear: -1, invoiceNumberSequence: -1, createdAt: -1}` on Invoice** (default
+  Mongo name, so the existing `index-usage` test's `companyId_1…` check still matches). **Why:** the official perf run
+  showed `GET /api/invoices` completing 0 requests on its first concurrent burst: the list's default sort (number desc)
+  had no index, so every request sorted ALL of a company's invoices in memory with full documents, and M07 project
+  invoices carry large `progressLines` + `billingSnapshot`. A real scalability bug (a company with years of progress
+  invoices). After the index: invoices list p95 20.9 ms, 44/44 budgets PASS. New test
+  `tests/integration/perf/m07-d30-invoice-list-index.test.ts` (index used, no SORT stage).
+- **User approval (2026-12-04): cleanup-only edits of 8 part-1 M07 specs** (`tests/api/m07/{b34-fixtures,
+  b4-amendments,b5-billing,b5-schedule-cron,b6-completion-api,b6-public-completion}`, `tests/security/m07-b{5,6}-security`;
+  +47/−9 lines, no assertion changed). **Why:** CI runs api + security + e2e + a11y against ONE server; quotes and
+  projects left by M07 specs pushed the seeded `PRJ-2026-001` / `DEV-2026-001` off page 1 and broke M03/M04
+  regression specs on CI (CI run 47252183109). M07 specs now delete their own quote after create-project and their own
+  project at the end (`tests/api/m07/m07-cleanup.ts`; DELETE works for draft / cancelled projects even with issued
+  invoices). The CI-identical single-server command is part of the gate (§4).
 
 **Session 2 agent decisions accepted:**
 - **A (F1 + F2):** opt-in `?include=settings` (progress summary) and `?include=contractPreview` (amendment GET /

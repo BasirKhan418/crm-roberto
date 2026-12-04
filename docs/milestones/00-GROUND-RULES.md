@@ -331,6 +331,13 @@ Cron routes (all `cron` class, protected by `CRON_SECRET`, Redis-locked): `/api/
   after create-project (`tests/e2e/m07/helpers.ts`).
 - Stop test servers by PID only; a command-line pattern kill also stops the parallel agents' servers.
 - Credit notes are dated the day they are issued (D26).
+- CI runs api + security + e2e + a11y against ONE server: a spec that leaves quotes / projects / current-year
+  invoices behind pushes seeded rows off page 1 of the lists (limit 10–20) and breaks older specs only on CI. Every new
+  spec deletes its own quote after create-project and its own project at the end (`tests/api/m07/m07-cleanup.ts`),
+  dates its own issued invoices in a past year, and the gate includes the CI-identical single-server command (M07).
+- A list whose default sort has no matching index sorts every company document in memory: with large documents
+  (M07 project invoices) it stalls under load. New list sorts need an index + `expectIndexUsed` with no SORT stage
+  (M07-D30).
 
 **Traps learned in M06:**
 - A unique **partial** index is only used when the query states the partial filter (`{ key: { $eq: x, $type: "string" } }`), otherwise MongoDB scans the company (T2 fix on the attached-once checks).
