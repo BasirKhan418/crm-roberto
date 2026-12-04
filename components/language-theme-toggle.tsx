@@ -24,7 +24,7 @@ export function LanguageThemeToggle({ className, compactOnMobile = false }: Lang
         variant="ghost"
         onClick={toggleLocale}
         className={cn(
-          "text-[11px] font-semibold uppercase tracking-wide text-zinc-600 hover:bg-zinc-100",
+          "text-[11px] font-semibold uppercase tracking-wide text-zinc-600 hover:bg-zinc-100 dark:text-zinc-300 dark:hover:bg-zinc-800",
           compactOnMobile
             ? "h-10 min-w-10 rounded-full border border-slate-200/80 bg-white/85 px-0 text-slate-700 shadow-sm hover:bg-slate-50 dark:border-slate-800 dark:bg-slate-950/80 dark:text-slate-200 dark:hover:bg-slate-900 sm:h-11 sm:min-w-11 sm:gap-1.5 sm:px-3"
             : "h-8 gap-1.5 px-3"
