@@ -7,7 +7,8 @@ const COUNT_BADGE_TONE_CLASSES: Record<CountBadgeTone, string> = {
   green: 'bg-emerald-700',
   orange: 'bg-amber-500 text-amber-950',
   red: 'bg-red-600',
-  blue: 'bg-sky-600',
+  // M09/T6: white 10 px text on sky-600 is 4.1:1 (axe color-contrast on the admin module-requests badge); sky-700 5.9:1.
+  blue: 'bg-sky-700',
   slate: 'bg-slate-600',
 };
 

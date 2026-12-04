@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useParams } from 'next/navigation';
-import { Activity, ChevronLeft, ChevronRight, Clock3, FileClock, Loader2, RefreshCw, Settings2, ShieldAlert, ShieldCheck, Users } from 'lucide-react';
+import { Activity, ChevronDown, ChevronLeft, ChevronRight, Clock3, FileClock, LayoutTemplate, RefreshCw, Settings2, ShieldAlert, ShieldCheck, Users } from 'lucide-react';
 import { toast } from 'sonner';
 
 import { getAuditActionLabel, getAuditDescription, getAuditSecondaryBadge, getAuditTargetLabel } from '@/lib/audit-log-presenter';
@@ -24,6 +24,10 @@ import {
   AlertDialogTitle,
 } from '@/components/ui/alert-dialog';
 import { useLocale } from '@/components/providers/locale-provider';
+import { ApplyTemplateDialog } from '@/components/admin/commercial/ApplyTemplateDialog';
+import { EffectiveModulesCard, LicenceCard } from '@/components/admin/commercial/LicenceCard';
+import { commercialMessages } from '@/components/admin/commercial/messages';
+import { useAdminModules, useAdminPlans, useAdminSubscriptionDetail } from '@/hooks/useAdminCommercial';
 
 type CompanyDetailPayload = {
   company: {
@@ -220,16 +224,20 @@ export default function AdminCompanyDetailPage() {
   const params = useParams<{ id: string }>();
   const { locale } = useLocale();
   const t = messages[locale];
+  const tc = commercialMessages[locale];
   const companyId = typeof params?.id === 'string' ? params.id : '';
+  // M09/F4: licence (subscription) detail + catalogue for the Licence / Effective modules cards.
+  const licence = useAdminSubscriptionDetail(companyId || null);
+  const { plans } = useAdminPlans();
+  const { modules } = useAdminModules();
+  const [templateOpen, setTemplateOpen] = useState(false);
 
   const [data, setData] = useState<CompanyDetailPayload | null>(null);
-  const [draftFlags, setDraftFlags] = useState<Record<string, boolean>>({});
   const [auditPage, setAuditPage] = useState(1);
   const [connectionPage, setConnectionPage] = useState(1);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [confirmStatus, setConfirmStatus] = useState(false);
-  const [confirmDisableFlags, setConfirmDisableFlags] = useState(false);
 
   const loadCompany = useCallback(async () => {
     if (!companyId) return;
@@ -247,7 +255,6 @@ export default function AdminCompanyDetailPage() {
         throw new Error(payload?.message || t.loadError);
       }
       setData(payload.data);
-      setDraftFlags(payload.data.company.featureFlags);
     } catch (error) {
       toast.error(error instanceof Error ? error.message : t.loadError);
       setData(null);
@@ -260,42 +267,9 @@ export default function AdminCompanyDetailPage() {
     void loadCompany();
   }, [loadCompany]);
 
-  const hasFlagChanges = useMemo(() => JSON.stringify(draftFlags) !== JSON.stringify(data?.company.featureFlags || {}), [data?.company.featureFlags, draftFlags]);
-  const disabledFlagKeys = useMemo(() => {
-    if (!data) {
-      return [] as string[];
-    }
-
-    return Object.entries(draftFlags)
-      .filter(([key, value]) => data.company.featureFlags[key] && !value)
-      .map(([key]) => key);
-  }, [data, draftFlags]);
-
   const activeUsers = useMemo(() => data?.users.filter((user) => user.account_status === 'active').length ?? 0, [data?.users]);
   const activeModules = useMemo(() => Object.values(data?.company.featureFlags || {}).filter(Boolean).length, [data?.company.featureFlags]);
   const ownerLabel = data?.company.ownerUserId?.name || data?.company.ownerUserId?.email || '-';
-
-  async function saveFlags() {
-    if (!data) return;
-    setSaving(true);
-    try {
-      const response = await fetch(`/api/admin/companies/${data.company._id}`, {
-        method: 'PATCH',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ featureFlags: draftFlags }),
-      });
-      const payload = (await response.json().catch(() => null)) as { success?: boolean; message?: string } | null;
-      if (!response.ok || !payload?.success) {
-        throw new Error(payload?.message || t.saveError);
-      }
-      toast.success(t.saveSuccess);
-      await loadCompany();
-    } catch (error) {
-      toast.error(error instanceof Error ? error.message : t.saveError);
-    } finally {
-      setSaving(false);
-    }
-  }
 
   async function updateStatus() {
     if (!data) return;
@@ -312,7 +286,7 @@ export default function AdminCompanyDetailPage() {
       }
       toast.success(t.statusSuccess);
       setConfirmStatus(false);
-      await loadCompany();
+      await Promise.all([loadCompany(), licence.mutate()]);
     } catch (error) {
       toast.error(error instanceof Error ? error.message : t.statusError);
     } finally {
@@ -335,21 +309,19 @@ export default function AdminCompanyDetailPage() {
         </AlertDialogContent>
       </AlertDialog>
 
-      <AlertDialog open={confirmDisableFlags} onOpenChange={setConfirmDisableFlags}>
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>{t.saveFlags}</AlertDialogTitle>
-            <AlertDialogDescription>{disabledFlagKeys.join(', ')}</AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel>{t.cancel}</AlertDialogCancel>
-            <AlertDialogAction onClick={() => {
-              setConfirmDisableFlags(false);
-              void saveFlags();
-            }}>{t.proceed}</AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
+      {data ? (
+        <ApplyTemplateDialog
+          companyId={data.company._id}
+          open={templateOpen}
+          onOpenChange={setTemplateOpen}
+          onApplied={() => {
+            setTemplateOpen(false);
+            void loadCompany();
+          }}
+          locale={locale}
+          t={tc}
+        />
+      ) : null}
 
       <div className="space-y-6">
         <div className="flex flex-col gap-3 rounded-2xl bg-card/70 p-3 shadow-sm sm:p-4 lg:flex-row lg:items-end lg:justify-between">
@@ -364,10 +336,16 @@ export default function AdminCompanyDetailPage() {
             </div>
           </div>
           <div className="flex flex-wrap gap-2">
-            <Button variant="outline" className="h-9 rounded-full px-3" onClick={() => void loadCompany()} disabled={loading}>
+            <Button variant="outline" className="h-9 rounded-full px-3" onClick={() => void Promise.all([loadCompany(), licence.mutate()])} disabled={loading}>
               <RefreshCw className={`size-4 ${loading ? 'animate-spin' : ''}`} />
               {t.refresh}
             </Button>
+            {data ? (
+              <Button variant="outline" className="h-9 rounded-full px-3" onClick={() => setTemplateOpen(true)} data-testid="apply-template-open">
+                <LayoutTemplate className="size-4" />
+                {tc.template.action}
+              </Button>
+            ) : null}
             {data ? (
               <Button className="h-9 rounded-full px-3" variant={data.company.status === 'active' ? 'destructive' : 'default'} onClick={() => setConfirmStatus(true)} disabled={saving}>
                 {data.company.status === 'active' ? t.suspend : t.activate}
@@ -393,33 +371,47 @@ export default function AdminCompanyDetailPage() {
         {loading && !data ? null : data ? (
           <div className="grid gap-4 xl:grid-cols-[1.02fr_0.98fr]">
             <div className="space-y-4">
-              <Card className="rounded-2xl border-slate-200/80 bg-white shadow-sm dark:border-slate-800/70 dark:bg-slate-950/40">
-                <CardHeader>
-                  <CardTitle className="font-heading text-xl">{t.featureFlags}</CardTitle>
-                  <CardDescription>{t.featureDescription}</CardDescription>
-                </CardHeader>
-                <CardContent className="space-y-3">
-                  {Object.entries(draftFlags).map(([key, enabled]) => (
-                    <div key={key} className="flex items-center justify-between rounded-xl border border-slate-200/80 bg-slate-50/70 px-3 py-3 dark:border-slate-800/70 dark:bg-slate-900/30">
-                      <div className="flex items-center gap-2">
-                        <span className={`size-2 rounded-full ${enabled ? 'bg-emerald-500' : 'bg-slate-300'}`} />
-                        <span className="text-sm font-medium text-slate-900 dark:text-slate-50">{getCompanyFeatureLabel(key, locale)}</span>
+              {/* M09/F4: licence editor + resolved entitlements (above the legacy feature flags). */}
+              <LicenceCard
+                companyId={data.company._id}
+                detail={licence.detail}
+                isLoading={licence.isLoading}
+                error={licence.error}
+                onRetry={() => void licence.mutate()}
+                plans={plans}
+                modules={modules}
+                onSaved={async () => {
+                  await Promise.all([licence.mutate(), loadCompany()]);
+                }}
+                locale={locale}
+                t={tc}
+              />
+              <EffectiveModulesCard detail={licence.detail} modules={modules} locale={locale} t={tc} />
+
+              {/* M09/F4: the pre-M09 feature toggle card, kept read only behind a collapsed section. */}
+              <details className="group rounded-2xl border border-slate-200/80 bg-white shadow-sm dark:border-slate-800/70 dark:bg-slate-950/40" data-testid="legacy-flags">
+                <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-2 px-4 py-3 text-sm font-medium [&::-webkit-details-marker]:hidden">
+                  {tc.legacy.summary}
+                  <ChevronDown className="size-4 transition-transform group-open:rotate-180" aria-hidden="true" />
+                </summary>
+                <Card className="rounded-2xl border-0 bg-transparent shadow-none">
+                  <CardHeader>
+                    <CardTitle className="font-heading text-xl">{t.featureFlags}</CardTitle>
+                    <CardDescription>{tc.legacy.description}</CardDescription>
+                  </CardHeader>
+                  <CardContent className="space-y-3">
+                    {Object.entries(data.company.featureFlags).map(([key, enabled]) => (
+                      <div key={key} className="flex items-center justify-between rounded-xl border border-slate-200/80 bg-slate-50/70 px-3 py-3 dark:border-slate-800/70 dark:bg-slate-900/30">
+                        <div className="flex items-center gap-2">
+                          <span className={`size-2 rounded-full ${enabled ? 'bg-emerald-500' : 'bg-slate-300'}`} />
+                          <span id={`legacy-flag-${key}`} className="text-sm font-medium text-slate-900 dark:text-slate-50">{getCompanyFeatureLabel(key, locale)}</span>
+                        </div>
+                        <Switch checked={enabled} disabled aria-labelledby={`legacy-flag-${key}`} />
                       </div>
-                      <Switch checked={enabled} onCheckedChange={(checked) => setDraftFlags((current) => ({ ...current, [key]: checked }))} />
-                    </div>
-                  ))}
-                  <Button className="h-10 rounded-full px-4" onClick={() => {
-                    if (disabledFlagKeys.length > 0) {
-                      setConfirmDisableFlags(true);
-                      return;
-                    }
-                    void saveFlags();
-                  }} disabled={!hasFlagChanges || saving}>
-                    {saving ? <Loader2 className="size-4 animate-spin" /> : null}
-                    {t.saveFlags}
-                  </Button>
-                </CardContent>
-              </Card>
+                    ))}
+                  </CardContent>
+                </Card>
+              </details>
 
               {/* M06/F5: paid chat options, quotas and current-month usage. */}
               <CompanyQuotasCard companyId={data.company._id} onSaved={() => void loadCompany()} />

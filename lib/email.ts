@@ -1254,12 +1254,15 @@ export async function sendAmendmentEmail({
   messageBody = null,
   locale = 'fr',
   pdfBuffer,
+  projectTermLabel = null,
 }: {
   to: string[];
   clientName: string;
   companyName: string;
   amendmentNumber: string;
   projectName: string;
+  /** M09/B7: company / template term for "project" (null = the built-in label). */
+  projectTermLabel?: string | null;
   totalInclTax: number;
   validUntil: Date | string;
   url: string;
@@ -1273,7 +1276,7 @@ export async function sendAmendmentEmail({
   const subject = translate(locale, 'amendments.email.subject', { number: amendmentNumber, project: projectName });
   const body = messageBody?.trim() ? messageBody.trim() : translate(locale, 'amendments.email.body', { number: amendmentNumber, project: projectName });
   const details = [
-    { label: translate(locale, 'amendments.email.projectLabel'), value: projectName },
+    { label: projectTermLabel || translate(locale, 'amendments.email.projectLabel'), value: projectName },
     { label: translate(locale, 'amendments.email.amountLabel'), value: formattedTotal },
     { label: translate(locale, 'amendments.email.validUntilLabel'), value: formatDay(validUntil) },
   ];
@@ -1368,3 +1371,64 @@ export async function sendCompletionEmail({
   });
 }
 // end M07/B6
+
+// M09/B4 (agent B)
+export type LicenceEmailEvent = 'trial_ended' | 'period_ended' | 'grace_ended' | 'expired' | 'renewal';
+
+/**
+ * M09/B4: licence notice to a company administrator (daily licence cron, lib/cron/licence-pass.ts): trial ended,
+ * grace period started, account suspended, cancelled licence ended, renewal in 7 days. `date` / `accessEndsAt` are
+ * already formatted in the recipient's locale. Texts in adminCommercial.licence.* (EN/FR by locale).
+ */
+export async function sendLicenceEmail({
+  to,
+  recipientName,
+  companyName,
+  event,
+  date,
+  accessEndsAt = '',
+  planLabel = '',
+  link,
+  locale = 'fr',
+}: {
+  to: string;
+  recipientName: string;
+  companyName: string;
+  event: LicenceEmailEvent;
+  date: string;
+  accessEndsAt?: string;
+  planLabel?: string;
+  link: string;
+  locale?: TranslationLocale;
+}) {
+  const subject = translate(locale, `adminCommercial.licence.subject_${event}`);
+  const messageBody = translate(locale, `adminCommercial.licence.${event}`, { date, accessEndsAt });
+  const details = [{ label: translate(locale, 'adminCommercial.licence.dateLabel'), value: date }];
+  if (planLabel) details.push({ label: translate(locale, 'adminCommercial.licence.planLabel'), value: planLabel });
+  const html = buildDocumentEmailTemplate({
+    subject,
+    companyName,
+    clientName: recipientName,
+    documentLabel: translate(locale, 'adminCommercial.licence.documentLabel'),
+    documentNumber: companyName,
+    details,
+    messageBody,
+    locale,
+    ctaLabel: translate(locale, 'adminCommercial.licence.openLabel'),
+    ctaUrl: link,
+    showPdfAttached: false,
+  });
+  const text = [messageBody, '', ...details.map((detail) => `${detail.label}: ${detail.value}`), '', `${translate(locale, 'adminCommercial.licence.openLabel')}: ${link}`].join('\n');
+  const emailTransporter = await ConnectEmailClient();
+  if (!emailTransporter) {
+    throw new Error('Failed to connect to email service');
+  }
+  await emailTransporter.sendMail({
+    from: `"ROBY HUB" <${process.env.EMAIL_USER_V2 || process.env.EMAIL_USER}>`,
+    to,
+    subject,
+    html,
+    text,
+  });
+}
+// end M09/B4

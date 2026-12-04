@@ -33,6 +33,11 @@ export const createWorkspaceSchema = z
     password: passwordSchema,
     confirmPassword: z.string().min(1, i18nKey('validation.confirmPasswordRequired')),
     bootstrapCode: z.string().trim().optional(),
+    // M09/B6: optional industry (a PUBLISHED IndustryTemplate key, checked by the route); "" / null = skipped.
+    industryKey: z
+      .union([z.literal(''), z.string().trim().regex(/^[a-z][a-z0-9_]{1,39}$/, i18nKey('templates.errors.unknownIndustry'))])
+      .nullish()
+      .transform((value) => (value ? value : null)),
   })
   .refine((data) => data.password === data.confirmPassword, {
     path: ['confirmPassword'],

@@ -425,6 +425,38 @@ export const ROUTE_CLASSIFICATION: Record<string, RouteClass> = {
   // with projectFinancials:view, field staff restricted to their projects). No id params.
   "/api/construction/dashboard": "company",
   // end M08/B3
+  // M09/B5 (agent A): company module settings (settings:view / settings:manage, PATCH administrator only), module
+  // discovery + module requests, and the Super Admin list of module requests (M09-D13). No id params.
+  "/api/settings/modules": "company",
+  "/api/settings/modules/catalogue": "company",
+  "/api/settings/modules/request": "company",
+  "/api/admin/module-requests": "admin",
+  // end M09/B5
+  // M09/B4 (agent B): Super Admin commercial APIs (getAdminSession; CRM cookies refused) + the daily licence cron.
+  "/api/admin/modules": "admin",
+  "/api/admin/modules/[key]": "admin",
+  "/api/admin/plans": "admin",
+  "/api/admin/plans/[key]": "admin",
+  "/api/admin/subscriptions": "admin",
+  "/api/admin/subscriptions/[companyId]": "admin",
+  "/api/admin/subscriptions/[companyId]/preview": "admin",
+  "/api/cron/licences": "cron",
+  // end M09/B4
+  // M09/B6 (agent C): industry templates. Super Admin CRUD / duplicate / export / import + apply to a company (admin-token
+  // only, [key] = template key, [id] = company id from the URL); the company's preview / apply (settings, apply =
+  // administrator only, company from the session; no id params); the workspace-setup industry list (public, rate limited,
+  // key / name / description / icon only).
+  "/api/admin/templates": "admin",
+  "/api/admin/templates/[key]": "admin",
+  "/api/admin/templates/[key]/duplicate": "admin",
+  "/api/admin/templates/[key]/export": "admin",
+  "/api/admin/templates/import": "admin",
+  "/api/admin/companies/[id]/apply-template": "admin",
+  "/api/settings/templates": "company",
+  "/api/settings/templates/preview": "company",
+  "/api/settings/templates/apply": "company",
+  "/api/public/templates": "public",
+  // end M09/B6
 };
 
 /**

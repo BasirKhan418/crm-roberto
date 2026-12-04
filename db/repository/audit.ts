@@ -36,7 +36,12 @@ export type AuditAction =
   | "cancelled"
   | "item_confirmed"
   | "item_unconfirmed"
-  | "completed";
+  | "completed"
+  // M09/B5 (agent A)
+  | "module_requested"
+  // M09/B6 (agent C, add only)
+  | "template_applied"
+  | "template_apply_failed";
 
 export type AuditEntity =
   | "expense"
@@ -75,7 +80,11 @@ export type AuditEntity =
   | "progress"
   | "amendment"
   // M07/B6 (agent C)
-  | "completionReport";
+  | "completionReport"
+  // M09/B5 (agent A): module requests (M09-D13); M09/B4 (agent B): catalogue, plans and company licences
+  | "module"
+  | "plan"
+  | "subscription";
 
 type AuditSource = "ui" | "api" | "system";
 

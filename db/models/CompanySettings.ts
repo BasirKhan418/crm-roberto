@@ -99,6 +99,26 @@ const CompanySettingsSchema = new mongoose.Schema(
       amendmentValidityDays: { type: Number, default: DEFAULT_BILLING_SETTINGS.amendmentValidityDays, min: 1, max: 365 },
       completionLinkValidityDays: { type: Number, default: DEFAULT_BILLING_SETTINGS.completionLinkValidityDays, min: 1, max: 365 },
     },
+    // M09 §4.4: company terminology overrides (termKey -> { en, fr }), on top of the applied template terminology.
+    terminology: {
+      type: Map,
+      of: new mongoose.Schema({ en: { type: String, default: "" }, fr: { type: String, default: "" } }, { _id: false }),
+      default: () => new Map(),
+    },
+    // M09-D7: product units and dashboard widgets a template adds (no other model stores them).
+    productUnits: {
+      type: [
+        new mongoose.Schema(
+          { code: { type: String, required: true }, label: { en: { type: String, default: "" }, fr: { type: String, default: "" } } },
+          { _id: false }
+        ),
+      ],
+      default: [],
+    },
+    dashboardWidgets: {
+      type: [new mongoose.Schema({ key: { type: String, required: true }, order: { type: Number, default: 0 } }, { _id: false })],
+      default: [],
+    },
     updatedBy: { type: mongoose.Schema.Types.ObjectId, ref: "User", default: null },
   },
   { timestamps: true }

@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 
 import { runAmendmentExpiryPass } from '@/lib/cron/amendment-expiry-pass';
 import { runInvoiceSchedulePass } from '@/lib/cron/invoice-schedule-pass';
+import { runLicencePass } from '@/lib/cron/licence-pass';
 import { runRecurrencePass } from '@/lib/cron/recurrence-pass';
 import { runReminderPass } from '@/lib/cron/reminder-pass';
 
@@ -35,12 +36,15 @@ async function runCron(request: NextRequest) {
     const amendmentExpiry = await runAmendmentExpiryPass();
     // M07/B5 (M07-D14): daily invoice-schedule proposals (never issues an invoice; idempotent).
     const invoiceSchedule = (await runInvoiceSchedulePass()).totals;
+    // M09/B4 (agent B, M09-D10): daily licence pass (trial end, grace, suspension, renewal reminders; idempotent).
+    const licences = (await runLicencePass()).totals;
 
     const totals = {
       reminder,
       recurrence,
       amendmentExpiry,
       invoiceSchedule,
+      licences,
     };
 
     console.info({ event: 'cron-run-end', timestamp: new Date().toISOString(), ...totals });

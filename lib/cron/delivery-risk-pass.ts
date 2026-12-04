@@ -9,12 +9,12 @@
 import mongoose from "mongoose";
 
 import ConnectDb from "@/db/connectDb";
-import Company from "@/db/models/Company";
+import { findCompaniesWithFeature } from "@/lib/modules/entitlements";
 import MaterialRequirement from "@/db/models/MaterialRequirement";
 import PurchaseOrder from "@/db/models/PurchaseOrder";
 import Supplier from "@/db/models/Supplier";
 import User from "@/db/models/User";
-import { normalizeCompanyFeatureFlags, type CompanyFeatureFlags } from "@/lib/company-features";
+import type { CompanyFeatureFlags } from "@/lib/company-features";
 import { withOptionalLock } from "@/lib/cron/optional-lock";
 import { translate } from "@/lib/i18n/messages";
 import type { PurchaseOrderRiskFlag, PurchaseOrderStatus } from "@/lib/materials/constants";
@@ -133,11 +133,12 @@ export async function runDeliveryRiskPass(params: { now?: Date } = {}): Promise<
   const now = params.now ?? new Date();
   const outcome = await withOptionalLock(DELIVERY_RISK_LOCK_KEY, LOCK_TTL_SECONDS, async () => {
     const totals: DeliveryRiskTotals = { companies: 0, orders: 0, flagged: 0, notified: 0 };
-    const companies = await Company.find({ status: "active", "featureFlags.construction": true }).select("_id featureFlags").lean<Array<{ _id: ObjectIdT; featureFlags?: Record<string, unknown> }>>();
-    for (const company of companies) {
+    // M09-D12: construction from the entitlements (legacy flag or subscription).
+    const companies = await findCompaniesWithFeature({ feature: "construction", filter: { status: "active" }, select: "_id", now });
+    for (const { company, featureFlags } of companies) {
       totals.companies += 1;
       try {
-        await runDeliveryRiskPassForCompany({ companyId: company._id, featureFlags: normalizeCompanyFeatureFlags(company.featureFlags), now, totals });
+        await runDeliveryRiskPassForCompany({ companyId: company._id, featureFlags, now, totals });
       } catch (error) {
         console.error("[delivery-risks] company pass failed", { companyId: String(company._id), error });
       }

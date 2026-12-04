@@ -14,6 +14,7 @@ import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
 import { replaceQueryParam } from '@/hooks/business-query';
 import { useAuthMe } from '@/hooks/useAuthMe';
+import { useTermFor } from '@/hooks/useTerm';
 import { useRefreshTasks } from '@/hooks/useTasks';
 import { translate } from '@/lib/i18n/messages';
 import type { PermissionModuleKey } from '@/lib/permissions';
@@ -28,6 +29,8 @@ function TasksPageContent() {
   const { locale } = useLocale();
   const t = (key: string, vars?: Record<string, string | number>) => translate(locale, `tasks.ui.${key}`, vars);
   const { user, loading: authLoading } = useAuthMe();
+  // M09/F1: company terminology (unchanged labels without one).
+  const { termOr } = useTermFor(user?.terminology);
   const access = (moduleKey: PermissionModuleKey, action: 'view' | 'create' | 'edit' | 'delete' | 'manage') =>
     hasModuleActionAccess({ role: user?.role, modulePermissions: user?.modulePermissions, moduleKey, action });
   const canView = access('tasks', 'view');
@@ -45,7 +48,7 @@ function TasksPageContent() {
 
   if (authLoading) {
     return (
-      <CrmShell title={translate(locale, 'tasks.entityNamePlural')}>
+      <CrmShell title={termOr(translate(locale, 'tasks.entityNamePlural'), 'task', { plural: true })}>
         <Skeleton className="h-72 w-full rounded-2xl" />
       </CrmShell>
     );
@@ -56,10 +59,10 @@ function TasksPageContent() {
   const labels: Record<Section, string> = { my: t('tabMy'), all: t('tabAll'), supervision: t('tabSupervision') };
 
   return (
-    <CrmShell title={translate(locale, 'tasks.entityNamePlural')}>
+    <CrmShell title={termOr(translate(locale, 'tasks.entityNamePlural'), 'task', { plural: true })}>
       <div className="space-y-4">
         <div>
-          <h1 className="font-heading text-2xl font-bold tracking-tight">{translate(locale, 'tasks.entityNamePlural')}</h1>
+          <h1 className="font-heading text-2xl font-bold tracking-tight">{termOr(translate(locale, 'tasks.entityNamePlural'), 'task', { plural: true })}</h1>
           <p className="mt-0.5 text-sm text-muted-foreground">{t('subtitle')}</p>
         </div>
 

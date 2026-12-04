@@ -52,6 +52,7 @@ const ProjectBillingTab = dynamic(() => import('@/components/projects/billing/Pr
 const ProjectCompletionTab = dynamic(() => import('@/components/projects/completion/ProjectCompletionTab').then((module) => module.ProjectCompletionTab), { ssr: false, loading: tabFallback });
 import { apiMessageText, replaceQueryParam, sendBusinessRequest } from '@/hooks/business-query';
 import { useAuthMe } from '@/hooks/useAuthMe';
+import { useTermFor } from '@/hooks/useTerm';
 import { useProject } from '@/hooks/useProject';
 import { useCompanyUsers } from '@/hooks/useCompanyUsers';
 import { useRefreshTasks, useTaskAssignees } from '@/hooks/useTasks';
@@ -84,6 +85,8 @@ export default function ProjectDetailPage() {
   const { locale } = useLocale();
   const t = (key: string, vars?: Record<string, string | number>) => translate(locale, `projects.ui.${key}`, vars);
   const { user, loading: authLoading } = useAuthMe();
+  // M09/F1: company terminology (unchanged labels without one).
+  const { termLabel, termOr } = useTermFor(user?.terminology);
   const access = (moduleKey: PermissionModuleKey, action: 'view' | 'create' | 'edit' | 'delete' | 'manage') =>
     hasModuleActionAccess({ role: user?.role, modulePermissions: user?.modulePermissions, moduleKey, action });
   const canView = access('projects', 'view');
@@ -152,7 +155,7 @@ export default function ProjectDetailPage() {
     router.push('/projects');
   }
 
-  const title = project ? `${project.number} · ${project.name}` : translate(locale, 'projects.entityName');
+  const title = project ? `${project.number} · ${project.name}` : termOr(translate(locale, 'projects.entityName'), 'project');
   // M04-D23: the "submitted quote" is the source quote itself (a link entry), never a priced PDF document.
   const sourceQuoteId = (project as { sourceQuoteId?: string | null } | null)?.sourceQuoteId ?? null;
   const sourceQuote: SubmittedQuote | null = sourceQuoteId
@@ -164,7 +167,7 @@ export default function ProjectDetailPage() {
 
   if (authLoading || (isLoading && !project)) {
     return (
-      <CrmShell title={translate(locale, 'projects.entityName')}>
+      <CrmShell title={termOr(translate(locale, 'projects.entityName'), 'project')}>
         <div className="space-y-4">
           <Skeleton className="h-10 w-64" />
           <Skeleton className="h-72 w-full rounded-2xl" />
@@ -176,11 +179,11 @@ export default function ProjectDetailPage() {
 
   if (!project) {
     return (
-      <CrmShell title={translate(locale, 'projects.entityName')}>
+      <CrmShell title={termOr(translate(locale, 'projects.entityName'), 'project')}>
         <div className="space-y-3">
           <Link href="/projects" className="inline-flex min-h-9 items-center gap-1 text-sm text-muted-foreground hover:text-foreground">
             <ArrowLeftIcon className="size-4" aria-hidden />
-            {t('backToList')}
+            {termLabel(t('backToList'), 'project')}
           </Link>
           {error?.status === 404 ? <EmptyState message={translate(locale, 'projects.notFound')} /> : <ErrorMessage message={error?.message} />}
         </div>
@@ -195,7 +198,7 @@ export default function ProjectDetailPage() {
           <div className="min-w-0 space-y-1">
             <Link href="/projects" className="inline-flex min-h-9 items-center gap-1 text-sm text-muted-foreground hover:text-foreground">
               <ArrowLeftIcon className="size-4" aria-hidden />
-              {t('backToList')}
+              {termLabel(t('backToList'), 'project')}
             </Link>
             <div className="flex flex-wrap items-center gap-2">
               <h1 className="font-heading text-2xl font-bold tracking-tight break-words" data-testid="project-title">
@@ -229,7 +232,7 @@ export default function ProjectDetailPage() {
             <TabsList className="w-max">
               {tabs.map((value) => (
                 <TabsTrigger key={value} value={value} data-testid={`project-tab-${value}`} className="min-h-9 px-3">
-                  {value === 'workItems' ? translate(locale, 'workItems.ui.tab') : M06_TAB_LABELS[value] ? translate(locale, M06_TAB_LABELS[value]) : t(`tabs.${value}`)}
+                  {value === 'workItems' ? termOr(translate(locale, 'workItems.ui.tab'), 'workItem', { plural: true }) : M06_TAB_LABELS[value] ? translate(locale, M06_TAB_LABELS[value]) : value === 'tasks' ? termOr(t(`tabs.${value}`), 'task', { plural: true }) : t(`tabs.${value}`)}
                 </TabsTrigger>
               ))}
             </TabsList>

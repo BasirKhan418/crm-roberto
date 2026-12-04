@@ -3,7 +3,7 @@
  * (moved unchanged from the route). Returns null when the quote is not in the tenant scope.
  */
 import type { DocumentProps } from '@react-pdf/renderer';
-import { renderToBuffer } from '@react-pdf/renderer';
+import { renderPdfToBuffer } from '@/lib/pdf/pdfkit-sync-deflate';
 import React from 'react';
 
 import QuoteSignature from '@/db/models/QuoteSignature';
@@ -158,14 +158,14 @@ export async function renderQuotePdf(params: {
 
     let pdfBuffer: Buffer;
     try {
-      pdfBuffer = await renderToBuffer(createPdfDocument());
+      pdfBuffer = await renderPdfToBuffer(createPdfDocument());
     } catch (error) {
       // Some remote logo URLs can fail fetch/decoding in Node PDF rendering.
       // Retry once without the logo so download still works.
       if (!baseCompanyData?.logoUrl) {
         throw error;
       }
-      pdfBuffer = await renderToBuffer(createPdfDocument(''));
+      pdfBuffer = await renderPdfToBuffer(createPdfDocument(''));
     }
 
     return { buffer: pdfBuffer, fileName: `${quote.quoteNumber}.pdf` };

@@ -6,18 +6,20 @@
  * A remote logo that fails to load is dropped and the render retried once (quote PDF pattern).
  */
 import type { DocumentProps } from "@react-pdf/renderer";
-import { renderToBuffer } from "@react-pdf/renderer";
+import { renderPdfToBuffer } from "@/lib/pdf/pdfkit-sync-deflate";
 import type mongoose from "mongoose";
 import React from "react";
 
 import { resolveCompanyOwnerUserId } from "@/db/repository/company-owner";
 import { getCompanyProfileByUserId } from "@/db/repository/cprofile";
+import { loadTerminologySources } from "@/db/repository/industry-templates";
 import { formatStructuredAddress } from "@/lib/address";
 import { loadTenantScope } from "@/lib/company-scope";
 import { COMPLETION_PDF_PHOTOS_MAX } from "@/lib/construction/constants";
 import { translate, type TranslationLocale } from "@/lib/i18n/messages";
 import { CompletionReportPdfTemplate, type CompletionPdfData, type CompletionPdfLabels } from "@/lib/pdf/CompletionReportPdfTemplate";
 import { getStorageDriver } from "@/lib/storage/driver";
+import { withTermLabels } from "@/lib/terminology";
 
 type ObjectIdT = mongoose.Types.ObjectId;
 
@@ -133,7 +135,12 @@ export async function renderCompletionReportPdf(params: {
 
   const site = params.project.siteAddress ? [params.project.siteAddress.street, [params.project.siteAddress.postalCode, params.project.siteAddress.city].filter(has).join(" ")].filter(has).join(", ") : "";
   const signature = params.signature;
-  const labels = Object.fromEntries(LABEL_KEYS.map((key) => [key, t(key)])) as CompletionPdfLabels;
+  // M09/B7: company / template terminology on the entity labels (labels only; a company without terms is unchanged).
+  const labels = withTermLabels(Object.fromEntries(LABEL_KEYS.map((key) => [key, t(key)])) as CompletionPdfLabels, await loadTerminologySources(report.companyId), locale, {
+    project: "project",
+    client: "client",
+    site: "site",
+  });
   const data = (logoUrl: string | null): CompletionPdfData => ({
     labels,
     preview: !signature,
@@ -185,9 +192,9 @@ export async function renderCompletionReportPdf(params: {
   const element = (logoUrl: string | null) => React.createElement(CompletionReportPdfTemplate, { data: data(logoUrl) }) as unknown as React.ReactElement<DocumentProps>;
   const logoUrl = profile?.logoUrl || null;
   try {
-    return await renderToBuffer(element(logoUrl));
+    return await renderPdfToBuffer(element(logoUrl));
   } catch (error) {
     if (!logoUrl) throw error;
-    return renderToBuffer(element(null));
+    return renderPdfToBuffer(element(null));
   }
 }

@@ -18,6 +18,7 @@ import CompanyUsage from "@/db/models/CompanyUsage";
 import { businessToday } from "@/lib/calendar/view";
 import { createI18nKey } from "@/lib/i18n/messages";
 import { DEFAULT_COMPANY_QUOTAS, type CompanyQuotas } from "@/lib/media/constants";
+import { getCompanyEntitlements } from "@/lib/modules/entitlements";
 
 export const USAGE_METRICS = ["storageBytes", "voiceSeconds", "videoBytes", "transcriptionSeconds"] as const;
 export type UsageMetric = (typeof USAGE_METRICS)[number];
@@ -81,10 +82,23 @@ export function isWithinQuota(params: { limit: number; used: number; increment: 
 
 const oid = (value: string | mongoose.Types.ObjectId) => (value instanceof mongoose.Types.ObjectId ? value : new mongoose.Types.ObjectId(String(value)));
 
+/**
+ * M09-D11: the storage limit is min(Company.quotas.storageGb (M06 Super Admin quota), entitlements.limits.storageGb
+ * (plan + extra + add-ons; null = unlimited)). Over the limit keeps the M06 402 usage.quotaExceeded contract.
+ * Pure.
+ */
+export function applyEntitlementStorageLimit(quotas: CompanyQuotas, entitlementStorageGb: number | null | undefined): CompanyQuotas {
+  if (typeof entitlementStorageGb !== "number" || !Number.isFinite(entitlementStorageGb) || entitlementStorageGb < 0) return quotas;
+  return { ...quotas, storageGb: Math.min(quotas.storageGb, entitlementStorageGb) };
+}
+
 export async function getCompanyQuotas(companyId: string | mongoose.Types.ObjectId): Promise<CompanyQuotas> {
   await ConnectDb();
-  const company = await Company.findOne({ _id: oid(companyId) }).select("quotas").lean<{ quotas?: Partial<CompanyQuotas> } | null>();
-  return normalizeQuotas(company?.quotas ?? null);
+  const [company, entitlements] = await Promise.all([
+    Company.findOne({ _id: oid(companyId) }).select("quotas").lean<{ quotas?: Partial<CompanyQuotas> } | null>(),
+    getCompanyEntitlements(oid(companyId)),
+  ]);
+  return applyEntitlementStorageLimit(normalizeQuotas(company?.quotas ?? null), entitlements?.limits.storageGb);
 }
 
 /** Creates the period's document if missing, carrying storageBytes forward from the latest earlier period. */

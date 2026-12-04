@@ -54,6 +54,12 @@ export type DefinitionFormProps = {
   /** Resolves to null on success, or the server error (field path + i18n message) to show. */
   onSubmit: (submit: DefinitionFormSubmit) => Promise<{ field?: string; message: string }[] | null>;
   onCancel: () => void;
+  /**
+   * M09/F5 "template mode" (Super Admin template builder): no stored records depend on the definition yet, so an
+   * existing definition is edited like a new one (key, type and options stay editable) and the submit is always
+   * `{ mode: 'create', body }` with the full definition. Default false: unchanged M02 behaviour for companies.
+   */
+  templateMode?: boolean;
 };
 
 function defaultsFrom(entity: CustomFieldEntity, definition?: CustomFieldDefinitionItem | null): FormInput {
@@ -81,8 +87,8 @@ function defaultsFrom(entity: CustomFieldEntity, definition?: CustomFieldDefinit
   };
 }
 
-export function CustomFieldDefinitionForm({ entity, locale, definition, onSubmit, onCancel }: DefinitionFormProps) {
-  const isEdit = Boolean(definition);
+export function CustomFieldDefinitionForm({ entity, locale, definition, onSubmit, onCancel, templateMode = false }: DefinitionFormProps) {
+  const isEdit = Boolean(definition) && !templateMode;
   const t = (key: string, replacements?: Record<string, string>) => translate(locale, `customFields.ui.${key}`, replacements);
   const tr = (message?: string) => (message ? resolveTranslatedText(locale, message.startsWith('__i18n__:') ? message : `__i18n__:${message}`, message) : null);
 
@@ -96,7 +102,7 @@ export function CustomFieldDefinitionForm({ entity, locale, definition, onSubmit
   const [keyTouched, setKeyTouched] = useState(isEdit);
   const [unitsText, setUnitsText] = useState((definition?.allowedUnits ?? []).join(', '));
   const [previewValue, setPreviewValue] = useState<CustomFieldValue>(null);
-  const originalOptionValues = useMemo(() => new Set((definition?.options ?? []).map((option) => option.value)), [definition]);
+  const originalOptionValues = useMemo(() => new Set(templateMode ? [] : (definition?.options ?? []).map((option) => option.value)), [definition, templateMode]);
 
   const watched = useWatch({ control }) as FormInput;
   const type = watched.type ?? 'text';

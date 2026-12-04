@@ -27,6 +27,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { useWorkflowStepColumn, WorkflowStepCardBadge, WorkflowStepCell, WorkflowStepHead } from '@/components/workflows/WorkflowStepColumn';
 import { useIsMobile } from '@/hooks/use-mobile';
 import { useAuthMe } from '@/hooks/useAuthMe';
+import { useTermFor } from '@/hooks/useTerm';
 import { apiMessageText, sendBusinessRequest } from '@/hooks/business-query';
 import { useClients } from '@/hooks/useClients';
 import { useCompanyUsers } from '@/hooks/useCompanyUsers';
@@ -146,6 +147,8 @@ export default function ProjectsPage() {
   const t = (key: string, vars?: Record<string, string | number>) => translate(locale, `projects.ui.${key}`, vars);
   const isMobile = useIsMobile();
   const { user, loading: authLoading } = useAuthMe();
+  // M09/F1: company terminology (unchanged labels without one).
+  const { termLabel, termOr } = useTermFor(user?.terminology);
   const access = (moduleKey: PermissionModuleKey, action: 'view' | 'create' | 'edit') =>
     hasModuleActionAccess({ role: user?.role, modulePermissions: user?.modulePermissions, moduleKey, action });
   const canView = access('projects', 'view');
@@ -238,7 +241,7 @@ export default function ProjectsPage() {
 
   if (authLoading) {
     return (
-      <CrmShell title={translate(locale, 'projects.entityNamePlural')}>
+      <CrmShell title={termOr(translate(locale, 'projects.entityNamePlural'), 'project', { plural: true })}>
         <div className="space-y-4">
           <Skeleton className="h-10 w-48" />
           <Skeleton className="h-72 w-full rounded-2xl" />
@@ -263,10 +266,10 @@ export default function ProjectsPage() {
       : t('notSet');
 
   return (
-    <CrmShell title={translate(locale, 'projects.entityNamePlural')}>
+    <CrmShell title={termOr(translate(locale, 'projects.entityNamePlural'), 'project', { plural: true })}>
       <div className="flex flex-col gap-3 pb-2 md:flex-row md:items-end md:justify-between">
         <div>
-          <h1 className="font-heading text-2xl font-bold tracking-tight">{translate(locale, 'projects.entityNamePlural')}</h1>
+          <h1 className="font-heading text-2xl font-bold tracking-tight">{termOr(translate(locale, 'projects.entityNamePlural'), 'project', { plural: true })}</h1>
           <p className="mt-0.5 text-sm text-muted-foreground">{t('subtitle')}</p>
         </div>
         <div className="flex flex-wrap gap-2">
@@ -281,7 +284,7 @@ export default function ProjectsPage() {
           {canCreate ? (
             <Button className="h-10" data-testid="project-create" onClick={() => setFormOpen(true)}>
               <PlusIcon aria-hidden />
-              {t('newProject')}
+              {termLabel(t('newProject'), 'project')}
             </Button>
           ) : null}
         </div>
@@ -354,7 +357,7 @@ export default function ProjectsPage() {
           ))}
         </div>
       ) : projects.length === 0 ? (
-        <EmptyState message={hasFilters ? t('emptyFiltered') : t('empty')} actionLabel={!hasFilters && canCreate ? t('newProject') : undefined} onAction={() => setFormOpen(true)} />
+        <EmptyState message={termLabel(hasFilters ? t('emptyFiltered') : t('empty'), 'project')} actionLabel={!hasFilters && canCreate ? termLabel(t('newProject'), 'project') : undefined} onAction={() => setFormOpen(true)} />
       ) : view === 'board' ? (
         <ProjectBoard projects={projects} role={user?.role} canEdit={canEdit} onMove={(project, to) => void moveProject(project, to)} />
       ) : (

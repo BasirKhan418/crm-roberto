@@ -201,7 +201,8 @@ export function ProjectMessagesWorkspace({ projectId }: { projectId: string }) {
         <ParticipantsPanel projectId={projectId} locale={locale} externalThreads={externalThreads} onThreadsChanged={() => void mutate()} />
       ) : isMobile ? (
         activeThread ? (
-          <div className="fixed inset-0 z-50 flex h-[var(--app-viewport-height,100dvh)] flex-col bg-background" data-testid="chat-mobile-conversation">
+          // data-fullscreen-view: app/globals.css opens toasts below this view's header (Back, Settings) on phones.
+          <div className="fixed inset-0 z-50 flex h-[var(--app-viewport-height,100dvh)] flex-col bg-background" data-fullscreen-view="chat" data-testid="chat-mobile-conversation">
             {conversation}
           </div>
         ) : (

@@ -39,6 +39,10 @@
  *    document, not for 20 at once; the "end of day" progress batch for a few technicians saving together).
  *  - `cycle.bodyBuilder`: the cycle's `bodies` are parameters of PERF_CYCLE_BODY_BUILDERS[bodyBuilder]
  *    (tests/perf/perf-ids.ts), which builds each request body from the record id (300-entry progress batches).
+ * M09/T7 (additive; budgets without it behave exactly as before):
+ *  - `auth: "admin"`: the route is a Super Admin route (app/api/admin/*, `admin-token` cookie). The runner logs in once
+ *    as the perf Super Admin (tests/perf/seed-perf.ts seedPerfM09) through /api/admin/login and sends that cookie
+ *    instead of the CRM one. Plain routes only (not with `cycle` / `uploads`).
  */
 import { promises as fs } from "fs";
 import path from "path";
@@ -46,7 +50,15 @@ import { gzipSync } from "zlib";
 
 import autocannon from "autocannon";
 
-import { PERF_CYCLE_BODY_BUILDERS, PERF_RECORD_SETS, perfUploadCsv, resolvePerfPath, splitAmongConnections } from "./perf-ids";
+import {
+  PERF_CYCLE_BODY_BUILDERS,
+  PERF_RECORD_SETS,
+  PERF_SUPER_ADMIN_EMAIL,
+  PERF_SUPER_ADMIN_PASSWORD,
+  perfUploadCsv,
+  resolvePerfPath,
+  splitAmongConnections,
+} from "./perf-ids";
 import { measurePageVitals, printPageTable, type PageBudget, type PageResult } from "./web-vitals";
 import { TEST_BASE_URL, TEST_CRON_SECRET } from "../setup/test-env";
 
@@ -75,6 +87,8 @@ type Budget = {
   body?: unknown;
   /** M07/T7: connections for this budget only (default: Budgets.connections). */
   connections?: number;
+  /** M09/T7: "admin" = a Super Admin route, sent with the perf Super Admin's `admin-token` cookie. */
+  auth?: "admin";
 };
 type Budgets = { connections: number; durationSeconds: number; routes: Budget[]; pages?: PageBudget[] };
 type RouteResult = Budget & {
@@ -156,6 +170,20 @@ async function login(): Promise<string> {
   const cookie = response.headers.getSetCookie().find((value) => value.startsWith("token="));
   if (!response.ok || !cookie) {
     throw new Error(`Perf login failed (${response.status}). Is the app on ${BASE_URL} running with the perf seed?`);
+  }
+  return cookie.split(";")[0];
+}
+
+/** M09/T7: the perf Super Admin's `admin-token` cookie (for `auth: "admin"` budgets). */
+async function adminLogin(): Promise<string> {
+  const response = await fetch(`${BASE_URL}/api/admin/login`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ email: PERF_SUPER_ADMIN_EMAIL, password: PERF_SUPER_ADMIN_PASSWORD }),
+  });
+  const cookie = response.headers.getSetCookie().find((value) => value.startsWith("admin-token="));
+  if (!response.ok || !cookie) {
+    throw new Error(`Perf Super Admin login failed (${response.status}). Is the app on ${BASE_URL} running with the M09 perf seed?`);
   }
   return cookie.split(";")[0];
 }
@@ -377,6 +405,14 @@ async function main() {
   for (const page of budgets.pages ?? []) page.path = resolvePerfPath(page.path);
 
   const cookie = await login();
+  // M09/T7: `auth: "admin"` budgets use the perf Super Admin's cookie (plain routes only).
+  for (const budget of budgets.routes) {
+    if (budget.auth !== undefined && (budget.auth !== "admin" || budget.cycle || budget.uploads)) {
+      throw new Error(`[perf] ${budget.name}: auth "${budget.auth}" is only supported as "admin" on plain routes`);
+    }
+  }
+  const adminCookie = budgets.routes.some((budget) => budget.auth === "admin") ? await adminLogin() : null;
+  const cookieOf = (budget: Budget) => (budget.auth === "admin" && adminCookie ? adminCookie : cookie);
 
   // Warm up each route once (compilation / caches) before measuring. Cycle routes are primed + warmed up; upload
   // routes get their objects (and one warm-up registration).
@@ -388,7 +424,7 @@ async function main() {
       const warmup = await fetch(`${BASE_URL}${budget.path}`, { method: budget.method, headers: { cookie, "content-type": "application/json" }, body: bodies.pop() });
       if (warmup.status !== 202) throw new Error(`[perf] warm-up ${budget.name} failed (${warmup.status}): ${await warmup.text()}`);
       uploadBodies.set(budget, bodies);
-    } else if (!budget.oneShot) await fetch(`${BASE_URL}${budget.path}`, { method: budget.method, headers: budgetHeaders(budget, cookie), body: budgetBody(budget) });
+    } else if (!budget.oneShot) await fetch(`${BASE_URL}${budget.path}`, { method: budget.method, headers: budgetHeaders(budget, cookieOf(budget)), body: budgetBody(budget) });
   }
 
   const pages: PageResult[] = [];
@@ -403,10 +439,10 @@ async function main() {
     let result: RouteResult;
     if (budget.cycle) result = await measureCycle(budget as Budget & { cycle: Cycle }, budgets, cookie);
     else if (budget.uploads) result = await measureUploads(budget as Budget & { uploads: Uploads }, budgets, cookie, uploadBodies.get(budget) ?? []);
-    else if (budget.oneShot) result = await measureOneShot(budget as Budget & { oneShot: OneShot }, cookie);
-    else result = await measure(budget, budgets, cookie);
+    else if (budget.oneShot) result = await measureOneShot(budget as Budget & { oneShot: OneShot }, cookieOf(budget));
+    else result = await measure(budget, budgets, cookieOf(budget));
     if (budget.maxGzipBytes !== undefined) {
-      const size = await measurePayload(budget, cookie);
+      const size = await measurePayload(budget, cookieOf(budget));
       result = { ...result, ...size, pass: result.pass && size.gzipBytes <= budget.maxGzipBytes };
     }
     results.push(result);

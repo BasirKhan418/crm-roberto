@@ -195,6 +195,19 @@ export const ID_PARAMS: Record<string, Record<string, Picker>> = {
   // M07/F3 (agent B): the credit-note dialog's read-only preview on an issued invoice.
   "/api/invoices/[id]/credit-note/preview": { id: (c) => c.invoices.issued },
   // end M07/F3
+  // M09/B4 (agent B): admin routes (Super Admin only; never company routes): the company id and catalogue keys.
+  "/api/admin/modules/[key]": { key: () => "construction" },
+  "/api/admin/plans/[key]": { key: () => "starter" },
+  "/api/admin/subscriptions/[companyId]": { companyId: (c) => c.id },
+  "/api/admin/subscriptions/[companyId]/preview": { companyId: (c) => c.id },
+  // end M09/B4
+  // M09/T4 (agent A): the M09/B6 admin template routes ([key] = a seeded industry template key, platform-level) and the
+  // Super Admin apply-template route ([id] = the company id). Admin-only routes; never company routes.
+  "/api/admin/templates/[key]": { key: () => "construction" },
+  "/api/admin/templates/[key]/duplicate": { key: () => "construction" },
+  "/api/admin/templates/[key]/export": { key: () => "construction" },
+  "/api/admin/companies/[id]/apply-template": { id: (c) => c.id },
+  // end M09/T4
 };
 
 /** Param names in a URL template, e.g. "/api/clients/[id]/notes" → ["id"]. */

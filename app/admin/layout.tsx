@@ -31,6 +31,11 @@ const adminMessages = {
       description: 'Review admin activity, access attempts, and platform signals in a more structured operations workspace.',
       tone: 'bg-[radial-gradient(circle_at_top,rgba(244,63,94,0.12),transparent_28%),linear-gradient(180deg,rgba(255,255,255,0.4),rgba(255,241,242,0.92))]',
     },
+    // M09/F3 + F4 (+ the F5 templates pages)
+    modules: { title: 'Modules', description: 'The module catalogue: prices, trials, visibility and dependencies.', tone: 'bg-[radial-gradient(circle_at_top,rgba(59,130,246,0.12),transparent_28%),linear-gradient(180deg,rgba(255,255,255,0.4),rgba(241,245,249,0.96))]' },
+    plans: { title: 'Plans', description: 'Plans group modules with limits, prices and a trial.', tone: 'bg-[radial-gradient(circle_at_top,rgba(59,130,246,0.12),transparent_28%),linear-gradient(180deg,rgba(255,255,255,0.4),rgba(241,245,249,0.96))]' },
+    subscriptions: { title: 'Subscriptions', description: 'Every company licence: plan, status, usage and key dates.', tone: 'bg-[radial-gradient(circle_at_top,rgba(59,130,246,0.12),transparent_28%),linear-gradient(180deg,rgba(255,255,255,0.4),rgba(241,245,249,0.96))]' },
+    templates: { title: 'Industry templates', description: 'Terminology, custom fields, workflows and defaults per industry.', tone: 'bg-[radial-gradient(circle_at_top,rgba(59,130,246,0.12),transparent_28%),linear-gradient(180deg,rgba(255,255,255,0.4),rgba(241,245,249,0.96))]' },
   },
   fr: {
     eyebrow: 'Super admin',
@@ -51,6 +56,11 @@ const adminMessages = {
       description: 'Analysez les actions admin et les tentatives d acces dans un espace operations plus clair.',
       tone: 'bg-[radial-gradient(circle_at_top,rgba(244,63,94,0.12),transparent_28%),linear-gradient(180deg,rgba(255,255,255,0.4),rgba(255,241,242,0.92))]',
     },
+    // M09/F3 + F4 (+ the F5 templates pages)
+    modules: { title: 'Modules', description: 'Le catalogue des modules : prix, essais, visibilité et dépendances.', tone: 'bg-[radial-gradient(circle_at_top,rgba(59,130,246,0.12),transparent_28%),linear-gradient(180deg,rgba(255,255,255,0.4),rgba(241,245,249,0.96))]' },
+    plans: { title: 'Formules', description: 'Les formules regroupent des modules avec des limites, des prix et un essai.', tone: 'bg-[radial-gradient(circle_at_top,rgba(59,130,246,0.12),transparent_28%),linear-gradient(180deg,rgba(255,255,255,0.4),rgba(241,245,249,0.96))]' },
+    subscriptions: { title: 'Abonnements', description: 'La licence de chaque entreprise : formule, statut, consommation et dates clés.', tone: 'bg-[radial-gradient(circle_at_top,rgba(59,130,246,0.12),transparent_28%),linear-gradient(180deg,rgba(255,255,255,0.4),rgba(241,245,249,0.96))]' },
+    templates: { title: 'Modèles métier', description: 'Terminologie, champs personnalisés, workflows et réglages par métier.', tone: 'bg-[radial-gradient(circle_at_top,rgba(59,130,246,0.12),transparent_28%),linear-gradient(180deg,rgba(255,255,255,0.4),rgba(241,245,249,0.96))]' },
   },
 } as const;
 
@@ -68,6 +78,11 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
     if (pathname.startsWith('/admin/logs')) {
       return t.logs;
     }
+
+    if (pathname.startsWith('/admin/modules')) return t.modules;
+    if (pathname.startsWith('/admin/plans')) return t.plans;
+    if (pathname.startsWith('/admin/subscriptions')) return t.subscriptions;
+    if (pathname.startsWith('/admin/templates')) return t.templates;
 
     return t.dashboard;
   }, [pathname, t]);

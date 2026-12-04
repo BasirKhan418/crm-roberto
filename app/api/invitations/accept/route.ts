@@ -4,6 +4,7 @@ import { cookies } from "next/headers";
 import argon2 from "argon2";
 
 import { acceptCompanyInvitation } from "@/db/repository/company";
+import { checkAcceptUserLimit, userLimitResponse } from "@/db/repository/user-limit";
 import { signAuthToken } from "@/lib/auth-session";
 import { createI18nKey as i18nKey } from "@/lib/i18n/messages";
 import { buildValidationError } from "@/utils/api/validation";
@@ -17,6 +18,10 @@ export async function POST(request: NextRequest) {
     if (!validation.success) {
       return NextResponse.json(buildValidationError(validation.error), { status: 400 });
     }
+
+    // M09/B2: the plan user limit is checked again on accept (another seat may have been taken meanwhile) → 409.
+    const seat = await checkAcceptUserLimit(validation.data.token);
+    if (!seat.allowed) return userLimitResponse(seat);
 
     const pepper = process.env.PASSWORD_PEPPER || "";
     const passwordHash = await argon2.hash(`${validation.data.password}${pepper}`);

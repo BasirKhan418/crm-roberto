@@ -15,12 +15,13 @@ const BASE_URL =
 const ENDPOINT = `${BASE_URL.replace(/\/$/, '')}/api/cron/reminders`;
 
 // Jobs this scheduler runs (comma list): reminders (daily invoice reminders 07:00 + 19:00 UTC), calendar (every 15
-// min), construction (every 5 min), delivery-risks (every 2 hours, M06), invoice-schedule (daily 06:00 Luxembourg, M07).
+// min), construction (every 5 min), delivery-risks (every 2 hours, M06), invoice-schedule (daily 06:00 Luxembourg, M07),
+// licences (daily 06:15 Luxembourg, M09).
 // Default: all. On Vercel Hobby, vercel.json only runs the daily invoice reminders (which also run the M07 daily passes),
 // so an external scheduler sets CRON_SCHEDULER_JOBS=calendar,construction,delivery-risks,invoice-schedule
 // (docs/deployment/DEPLOYMENT.md).
 const JOBS = new Set(
-  (process.env.CRON_SCHEDULER_JOBS || 'reminders,calendar,construction,delivery-risks,invoice-schedule')
+  (process.env.CRON_SCHEDULER_JOBS || 'reminders,calendar,construction,delivery-risks,invoice-schedule,licences')
     .split(',')
     .map((job) => job.trim())
     .filter(Boolean)
@@ -241,6 +242,42 @@ if (JOBS.has('invoice-schedule')) {
   );
 }
 
+// M09/B4 (M09-D10): licence pass (trial ended → past_due, grace, suspension, cancelled licences ending, renewal
+// reminders), daily at 06:15 Luxembourg time. Idempotent: /api/cron/reminders runs the same pass (no vercel.json entry).
+const LICENCES_ENDPOINT = `${BASE_URL.replace(/\/$/, '')}/api/cron/licences`;
+
+async function triggerLicencesCron() {
+  const startedAt = new Date().toISOString();
+  try {
+    const response = await fetch(LICENCES_ENDPOINT, {
+      method: 'GET',
+      headers: {
+        Authorization: `Bearer ${CRON_SECRET}`,
+        'x-cron-secret': CRON_SECRET,
+        'user-agent': 'ec2-cron-licences/1.0',
+      },
+    });
+    const text = await response.text();
+    if (!response.ok) {
+      console.error('[cron-licences] Request failed', { startedAt, status: response.status, payload: text.slice(0, 500) });
+      return;
+    }
+    console.info('[cron-licences] Request succeeded', { startedAt, status: response.status });
+  } catch (error) {
+    console.error('[cron-licences] Network/Runtime failure', { startedAt, error: error instanceof Error ? error.message : String(error) });
+  }
+}
+
+if (JOBS.has('licences')) {
+  cron.schedule(
+    '15 6 * * *',
+    () => {
+      void triggerLicencesCron();
+    },
+    { timezone: 'Europe/Luxembourg' }
+  );
+}
+
 console.info('[cron-reminders] Scheduler started', {
   jobs: [...JOBS],
   endpoint: ENDPOINT,
@@ -253,5 +290,7 @@ console.info('[cron-reminders] Scheduler started', {
   deliveryRisksSchedule: '10 */2 * * *',
   invoiceScheduleEndpoint: INVOICE_SCHEDULE_ENDPOINT,
   invoiceScheduleSchedule: '0 6 * * * (Europe/Luxembourg)',
+  licencesEndpoint: LICENCES_ENDPOINT,
+  licencesSchedule: '15 6 * * * (Europe/Luxembourg)',
   timezone: 'UTC',
 });

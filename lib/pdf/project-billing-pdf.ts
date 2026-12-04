@@ -27,6 +27,8 @@ export type ProjectBillingPdfData = {
   contract: { original: number; amendments: number; total: number; invoicedToDate: number; remaining: number } | null;
   originalInvoiceNumber: string | null;
   creditNoteReason: string | null;
+  /** M09/B7: company / template term for "project" (lib/pdf/project-billing-terms.ts); unset = built-in label. */
+  projectLabel?: string | null;
 };
 
 type StoredInvoice = {

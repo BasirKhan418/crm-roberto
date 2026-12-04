@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useForm } from "react-hook-form";
@@ -13,7 +13,9 @@ import { useLocale } from "@/components/providers/locale-provider";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { createI18nKey as i18nKey, resolveTranslatedText } from "@/lib/i18n/messages";
+import { IndustryStep } from "@/components/workspace-setup/industry-step";
+import { createI18nKey as i18nKey, resolveTranslatedText, translate } from "@/lib/i18n/messages";
+import { industryKeyForSubmit, type IndustryOption } from "@/lib/templates/industry-options";
 import { cn } from "@/lib/utils";
 
 const workspaceSetupSchema = z
@@ -75,12 +77,18 @@ export default function WorkspaceSetupPage() {
   const t = messages[locale];
 
   const [isSubmitting, setIsSubmitting] = useState(false);
+  // M09/F6: step 1 "Your business" (industry template, optional) → step 2 the existing form.
+  const [step, setStep] = useState<1 | 2>(1);
+  const [industry, setIndustry] = useState<string | null>(null);
+  const [industryOption, setIndustryOption] = useState<IndustryOption | null>(null);
+  const [returnedToIndustry, setReturnedToIndustry] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
 
   const {
     register,
     handleSubmit,
+    setFocus,
     formState: { errors },
   } = useForm<WorkspaceSetupValues>({
     resolver: zodResolver(workspaceSetupSchema),
@@ -94,6 +102,10 @@ export default function WorkspaceSetupPage() {
     },
   });
 
+  useEffect(() => {
+    if (step === 2) setFocus("companyName");
+  }, [step, setFocus]);
+
   async function onSubmit(values: WorkspaceSetupValues) {
     setIsSubmitting(true);
     try {
@@ -102,7 +114,7 @@ export default function WorkspaceSetupPage() {
         headers: {
           "Content-Type": "application/json",
         },
-        body: JSON.stringify(values),
+        body: JSON.stringify({ ...values, industryKey: industryKeyForSubmit(industry) }),
       });
 
       const result = await response.json();
@@ -128,6 +140,34 @@ export default function WorkspaceSetupPage() {
         <p className="text-xs text-muted-foreground">{t.subtitle}</p>
       </div>
 
+      {step === 1 ? (
+        <IndustryStep
+          value={industry}
+          onChange={(key, option) => {
+            setIndustry(key);
+            setIndustryOption(option);
+          }}
+          onContinue={() => setStep(2)}
+          autoFocus={returnedToIndustry}
+        />
+      ) : null}
+
+      {step === 2 ? (
+      <>
+      <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-zinc-200 bg-zinc-50 px-3 py-2 text-sm text-zinc-700" data-testid="industry-summary">
+        <div className="min-w-0">
+          <p className="text-xs text-zinc-600">{translate(locale, "industry.step.progress", { current: 2, total: 2 })}</p>
+          <p className="break-words font-medium text-zinc-900">
+            {industryOption ? translate(locale, "industry.step.chosen", { name: industryOption.name[locale] }) : translate(locale, "industry.step.chosenSkip")}
+          </p>
+        </div>
+        <Button type="button" variant="outline" size="sm" className="min-h-11 sm:min-h-8" onClick={() => {
+            setReturnedToIndustry(true);
+            setStep(1);
+          }} data-testid="industry-change">
+          {translate(locale, "industry.step.change")}
+        </Button>
+      </div>
       <form onSubmit={handleSubmit(onSubmit)} className="space-y-3">
         <div className="space-y-1">
           <Label htmlFor="companyName" className="text-xs font-semibold uppercase tracking-wider text-zinc-500">
@@ -268,6 +308,8 @@ export default function WorkspaceSetupPage() {
           )}
         </Button>
       </form>
+      </>
+      ) : null}
 
       <div className="space-y-2 text-center text-sm text-zinc-500">
         <p>

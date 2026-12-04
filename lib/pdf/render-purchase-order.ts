@@ -4,7 +4,7 @@
  * (roundMoney per line). A remote logo that fails to load is dropped and the render retried once (quote PDF pattern).
  */
 import type { DocumentProps } from "@react-pdf/renderer";
-import { renderToBuffer } from "@react-pdf/renderer";
+import { renderPdfToBuffer } from "@/lib/pdf/pdfkit-sync-deflate";
 import React from "react";
 
 import { resolveCompanyOwnerUserId } from "@/db/repository/company-owner";
@@ -114,9 +114,9 @@ export async function renderPurchaseOrderPdf(params: {
   const element = (logoUrl: string | null) => React.createElement(PurchaseOrderPdfTemplate, { data: data(logoUrl) }) as unknown as React.ReactElement<DocumentProps>;
   const logoUrl = profile?.logoUrl || null;
   try {
-    return await renderToBuffer(element(logoUrl));
+    return await renderPdfToBuffer(element(logoUrl));
   } catch (error) {
     if (!logoUrl) throw error;
-    return renderToBuffer(element(null));
+    return renderPdfToBuffer(element(null));
   }
 }

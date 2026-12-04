@@ -1,0 +1,18 @@
+{
+  "verification": "verify-feature-flags-to-subscriptions",
+  "startedAt": "2026-12-04T16:07:27.970Z",
+  "durationMs": 2,
+  "dbHost": "in-memory (test seed)",
+  "pilotSlugs": [],
+  "counts": {
+    "companies": 4,
+    "migrated": 0,
+    "legacy": 4,
+    "managed": 0,
+    "compared": 4,
+    "mismatches": 0
+  },
+  "managed": [],
+  "mismatches": [],
+  "message": "OK: 4 companies compared (0 migrated, 4 legacy), 0 mismatches; 0 managed by a plan / Super Admin (not compared)."
+}

@@ -9,6 +9,10 @@ import {
   ClipboardList,
   LogOut,
   ShieldCheck,
+  Boxes,
+  Layers,
+  CreditCard,
+  LayoutTemplate,
 } from 'lucide-react';
 
 import {
@@ -30,6 +34,11 @@ const adminNavItems = [
   { key: 'dashboard', url: '/admin', icon: <LayoutGrid /> },
   { key: 'companies', url: '/admin/companies', icon: <Building2 /> },
   { key: 'logs', url: '/admin/logs', icon: <ClipboardList /> },
+  // M09/F3 + F4 (Templates → M09/F5 page)
+  { key: 'modules', url: '/admin/modules', icon: <Boxes /> },
+  { key: 'plans', url: '/admin/plans', icon: <Layers /> },
+  { key: 'subscriptions', url: '/admin/subscriptions', icon: <CreditCard /> },
+  { key: 'templates', url: '/admin/templates', icon: <LayoutTemplate /> },
 ] as const;
 
 const sidebarMessages = {
@@ -39,6 +48,7 @@ const sidebarMessages = {
     badgeTitles: {
       suspendedCompanies: (n: number) => `${n} suspended companies`,
       failedAccess: (n: number) => `${n} failed sign-ins in the last 24h`,
+      moduleRequests: (n: number) => `${n} new module requests`,
     },
     management: 'Management',
     dashboard: 'Platform Dashboard',
@@ -54,6 +64,7 @@ const sidebarMessages = {
     badgeTitles: {
       suspendedCompanies: (n: number) => `${n} entreprise(s) suspendue(s)`,
       failedAccess: (n: number) => `${n} tentative(s) de connexion echouee(s) sur 24 h`,
+      moduleRequests: (n: number) => `${n} nouvelle(s) demande(s) de module`,
     },
     management: 'Gestion',
     dashboard: 'Tableau plateforme',
@@ -66,8 +77,8 @@ const sidebarMessages = {
 } as const;
 
 const navLabels = {
-  en: { dashboard: 'Platform Dashboard', companies: 'Companies', logs: 'Logs' },
-  fr: { dashboard: 'Tableau plateforme', companies: 'Entreprises', logs: 'Journaux' },
+  en: { dashboard: 'Platform Dashboard', companies: 'Companies', logs: 'Logs', modules: 'Modules', plans: 'Plans', subscriptions: 'Subscriptions', templates: 'Templates' },
+  fr: { dashboard: 'Tableau plateforme', companies: 'Entreprises', logs: 'Journaux', modules: 'Modules', plans: 'Formules', subscriptions: 'Abonnements', templates: 'Modèles' },
 } as const;
 
 export function AdminSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
@@ -140,6 +151,13 @@ export function AdminSidebar({ ...props }: React.ComponentProps<typeof Sidebar>)
                     <CountBadgeRow
                       items={[{ count: failedAccess, tone: 'red', title: t.badgeTitles.failedAccess(failedAccess) }]}
                     />
+                  );
+                }
+              } else if (item.key === 'modules') {
+                const requests = badges.modules.requests;
+                if (requests > 0) {
+                  badgeNode = (
+                    <CountBadgeRow items={[{ count: requests, tone: 'blue', title: t.badgeTitles.moduleRequests(requests) }]} />
                   );
                 }
               }

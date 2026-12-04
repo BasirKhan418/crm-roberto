@@ -25,7 +25,8 @@ import {
   isExternalTokenShape,
   type ExternalParticipantStatus,
 } from "@/lib/chat/token";
-import { normalizeCompanyFeatureFlags, type CompanyFeatureFlags } from "@/lib/company-features";
+import type { CompanyFeatureFlags } from "@/lib/company-features";
+import { resolvedFeatureFlagsOf } from "@/lib/modules/entitlements";
 import { createI18nKey } from "@/lib/i18n/messages";
 import type { ExternalParticipantRole } from "@/lib/media/constants";
 import { scopedFilter, type TenantScope } from "@/lib/tenant";
@@ -299,7 +300,10 @@ export async function resolveExternalToken(token: string, now: Date = new Date()
     .select("name status deletedAt featureFlags ownerUserId")
     .lean<{ _id: ObjectIdT; name?: string; status?: string; deletedAt?: Date | null; featureFlags?: Partial<CompanyFeatureFlags>; ownerUserId?: ObjectIdT | null } | null>();
   if (!company || company.deletedAt || (company.status ?? "active") !== "active") return null;
-  const featureFlags = normalizeCompanyFeatureFlags(company.featureFlags);
+  // M09-D12: construction from the entitlements (legacy flags when the company has no subscription).
+  const resolved = await resolvedFeatureFlagsOf(company);
+  if (!resolved || resolved.suspended) return null;
+  const featureFlags = resolved.featureFlags;
   if (!featureFlags.construction) return null;
   const project = await Project.findOne({ _id: participant.projectId, companyId: participant.companyId, deletedAt: null })
     .select("_id companyId name number siteAddress.city supervisorId teamUserIds")

@@ -77,6 +77,23 @@ const CompanySchema = new mongoose.Schema(
       type: Date,
       default: null,
     },
+    // M09 §4.4: industry chosen at workspace setup (published IndustryTemplate key) and the templates applied so far.
+    industryKey: { type: String, default: null },
+    appliedTemplates: {
+      type: [
+        new mongoose.Schema(
+          {
+            key: { type: String, required: true },
+            version: { type: Number, required: true },
+            appliedAt: { type: Date, required: true },
+            appliedBy: { type: mongoose.Schema.Types.ObjectId, default: null },
+            summary: { type: mongoose.Schema.Types.Mixed, default: null },
+          },
+          { _id: false }
+        ),
+      ],
+      default: [],
+    },
     deletedAt: {
       type: Date,
       default: null,

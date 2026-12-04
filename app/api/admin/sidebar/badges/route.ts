@@ -4,6 +4,7 @@ import ConnectDb from '@/db/connectDb';
 import Company from '@/db/models/Company';
 import ConnectionLog from '@/db/models/ConnectionLog';
 import { getAdminSession } from '@/app/api/admin/_shared';
+import { countRecentModuleRequests } from '@/db/repository/company-modules';
 
 export async function GET() {
   const session = await getAdminSession();
@@ -15,12 +16,14 @@ export async function GET() {
     await ConnectDb();
 
     const since = new Date(Date.now() - 24 * 60 * 60 * 1000);
-    const [suspendedCount, failedAccessCount] = await Promise.all([
+    const [suspendedCount, failedAccessCount, moduleRequestCount] = await Promise.all([
       Company.countDocuments({ deletedAt: null, status: 'suspended' }),
       ConnectionLog.countDocuments({
         eventType: { $in: ['login_failed', 'portal_login_failed'] },
         createdAt: { $gte: since },
       }),
+      // M09-D13 (agent A): module requests of the last 30 days (AuditLog "module_requested").
+      countRecentModuleRequests(),
     ]);
 
     return NextResponse.json({
@@ -31,6 +34,9 @@ export async function GET() {
         },
         logs: {
           failedAccessCount,
+        },
+        modules: {
+          requestCount: moduleRequestCount,
         },
       },
     });

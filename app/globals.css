@@ -189,3 +189,18 @@ input[type="number"]::-webkit-inner-spin-button,
   display: none !important;
   margin: 0;
 }
+/*
+ * Phones: while a full-screen view is open (the project conversation, components/projects/chat/
+ * ProjectMessagesWorkspace.tsx `data-fullscreen-view`), toasts open BELOW its header and never slide over it.
+ * Sonner's top toasts slide in from translateY(-100%) over the first ~56 px of the screen, i.e. exactly over the
+ * view's Back / Settings buttons: a tap right after "Conversation created." could start on Back and end on the toast
+ * (the click then fired on <body> and the conversation stayed open), and a settled toast blocked Back for its 4 s.
+ * The toaster moves under the header and is clipped at its own top edge, so a sliding toast is neither painted nor
+ * hit-testable over the header. Unlayered on purpose: it must beat Sonner's injected (unlayered) rule.
+ */
+@media (max-width: 600px) {
+  body:has([data-fullscreen-view]) [data-sonner-toaster][data-y-position="top"] {
+    top: calc(var(--mobile-offset-top, 16px) + 3.5rem);
+    clip-path: inset(0 -100vw -100vh -100vw);
+  }
+}

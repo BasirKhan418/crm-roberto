@@ -1,11 +1,11 @@
 import { NextRequest } from "next/server";
 
 import ConnectDb from "@/db/connectDb";
-import Company from "@/db/models/Company";
 import RoleMatrix from "@/db/models/RoleMatrix";
 import User from "@/db/models/User";
 import { onAccountStatusChanged } from "@/lib/account-status-events";
 import { createI18nKey as i18nKey } from "@/lib/i18n/messages";
+import { featureFlagsIgnoringSuspension, getCompanyEntitlementContext } from "@/lib/modules/entitlements";
 import { normalizeRole } from "@/lib/permissions";
 import { denyIfCompanyInactive } from "@/lib/company-route-access";
 import checkMe from "@/utils/middlewares/checkMe";
@@ -14,12 +14,6 @@ type StreamUserProjection = {
   account_status?: "active" | "suspended";
   role?: string;
   companyId?: string | null;
-};
-
-type CompanyProjection = {
-  featureFlags?: {
-    advancedRoles?: boolean;
-  } | null;
 };
 
 type PermissionSnapshot = {
@@ -45,11 +39,10 @@ async function getPermissionSnapshot(userId: string): Promise<PermissionSnapshot
   let latestRoleMatrixUpdateAt: string | null = null;
 
   if (companyId) {
-    const company = await Company.findById(companyId)
-      .select("featureFlags.advancedRoles")
-      .lean<CompanyProjection | null>();
-
-    advancedRoles = company?.featureFlags?.advancedRoles === true;
+    // M09-D12: advancedRoles from the entitlements, re-read on every poll (fresh: the stream outlives a request memo;
+    // the subscription inputs stay cached and are invalidated by version).
+    const context = await getCompanyEntitlementContext(companyId, { fresh: true });
+    advancedRoles = context ? featureFlagsIgnoringSuspension(context).advancedRoles === true : false;
 
     if (advancedRoles && role !== "super_admin") {
       const latestRoleMatrixRow = await RoleMatrix.findOne({ companyId, role })

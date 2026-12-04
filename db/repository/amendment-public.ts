@@ -43,7 +43,8 @@ import { createLinkedDocument } from "@/db/repository/document";
 import { progressStatus } from "@/db/repository/progress";
 import { formatStructuredAddress } from "@/lib/address";
 import { hashExternalToken, isExternalTokenShape } from "@/lib/chat/token";
-import { normalizeCompanyFeatureFlags, type CompanyFeatureFlags } from "@/lib/company-features";
+import type { CompanyFeatureFlags } from "@/lib/company-features";
+import { resolvedFeatureFlagsOf } from "@/lib/modules/entitlements";
 import { loadTenantScope } from "@/lib/company-scope";
 import { publicAmendmentState, type PublicAmendmentState } from "@/lib/construction/amendment-state";
 import { amendmentStorageKey } from "@/lib/construction/keys";
@@ -91,7 +92,10 @@ export async function resolvePublicAmendment(token: string): Promise<PublicConte
     .select("name status deletedAt featureFlags")
     .lean<{ _id: ObjectIdT; name?: string; status?: string; deletedAt?: Date | null; featureFlags?: Partial<CompanyFeatureFlags> } | null>();
   if (!company || company.deletedAt || (company.status ?? "active") !== "active") return null;
-  const featureFlags = normalizeCompanyFeatureFlags(company.featureFlags);
+  // M09-D12: construction from the entitlements (legacy flags when the company has no subscription).
+  const resolved = await resolvedFeatureFlagsOf(company);
+  if (!resolved || resolved.suspended) return null;
+  const featureFlags = resolved.featureFlags;
   if (!featureFlags.construction) return null;
   const project = await Project.findOne({ _id: amendment.projectId, companyId: amendment.companyId, deletedAt: null })
     .select("_id companyId number name clientId supervisorId")

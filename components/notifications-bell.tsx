@@ -154,6 +154,11 @@ function buildActivityPath(item: ActivityItem): string | null {
     return `/projects/${projectId}?tab=${tab}`;
   }
 
+  // M09/B4: licence notices (trial ended, grace, suspension, expiry, renewal) open the company Modules / licence page.
+  if (item.entityType === 'subscription') {
+    return '/settings/modules';
+  }
+
   const basePathByEntity: Record<string, string> = {
     quote: 'quotes',
     invoice: 'invoices',
