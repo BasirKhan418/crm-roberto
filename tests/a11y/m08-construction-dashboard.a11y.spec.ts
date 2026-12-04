@@ -7,6 +7,9 @@
  *  - progress bars expose role=progressbar + aria-valuenow (P1 = 61.1);
  *  - keyboard: Tab reaches filters → KPI tiles → alerts → project rows in that order; Enter on a row opens the project;
  *    Escape closes the phone filter sheet and gives the focus back to its "Filters" button.
+ * Delta stays read-only here: no role-matrix override and no write (M08-D20: the read_only row is shared with the api
+ * and security specs in the single CI run); the no-money view is audited as technician e1, whose money is stripped by
+ * default (M08-D1) and who sees only P1 (M08-D9).
  * The app forces the light theme (next-themes forcedTheme); dark mode is checked by putting the `dark` class on <html>,
  * which is exactly what the theme provider would do.
  */
@@ -52,10 +55,12 @@ async function expectPhoneLayout(page: Page, width: number) {
   await expectNoHorizontalScroll(page);
 }
 
-async function scanBothAlertTabs(page: Page, label: string) {
+/** `materials`: "golden" = P2's shortage alert is listed; "empty" = the per-tab empty state (field staff see only P1). */
+async function scanBothAlertTabs(page: Page, label: string, materials: "golden" | "empty") {
   await expectNoSeriousViolations(page, `${label} delays tab`);
   await page.getByTestId("cd-alerts-tab-materials").click();
-  await expect(page.getByTestId(`cd-alert-material-${golden().alerts.shortage}`)).toBeVisible();
+  if (materials === "golden") await expect(page.getByTestId(`cd-alert-material-${golden().alerts.shortage}`)).toBeVisible();
+  else await expect(page.getByTestId("cd-alerts-empty-materials")).toBeVisible();
   await expectNoSeriousViolations(page, `${label} materials tab`);
   await page.getByTestId("cd-alerts-tab-delays").click();
   await expect(page.getByTestId(`cd-alert-delay-${golden().projects.p1.id}`)).toBeVisible();
@@ -74,7 +79,7 @@ for (const viewport of A11Y_VIEWPORTS) {
         await expect(page.getByTestId("cd-kpis-money")).toBeVisible();
         await expect(page.getByTestId("cd-chart-monthly")).toBeVisible();
         await setTheme(page, theme);
-        await scanBothAlertTabs(page, `admin ${viewport.name} ${theme}`);
+        await scanBothAlertTabs(page, `admin ${viewport.name} ${theme}`, "golden");
         if (phone) await expectPhoneLayout(page, viewport.width);
 
         if (phone) {
@@ -97,8 +102,10 @@ for (const viewport of A11Y_VIEWPORTS) {
         await openDashboard(page);
         await expect(page.getByTestId("cd-kpis-money")).toHaveCount(0);
         await expect(page.getByTestId("cd-chart-monthly")).toHaveCount(0);
+        // M08-D9: field staff see only their own projects (e1 is assigned to P1 only, not to P2).
+        await expect(page.getByTestId(`cd-project-row-${golden().projects.p2.id}`)).toHaveCount(0);
         await setTheme(page, theme);
-        await scanBothAlertTabs(page, `technician ${viewport.name} ${theme}`);
+        await scanBothAlertTabs(page, `technician ${viewport.name} ${theme}`, "empty");
         if (phone) await expectPhoneLayout(page, viewport.width);
       });
     }
