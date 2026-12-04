@@ -27,7 +27,8 @@
     "migrate:company-id": "tsx scripts/migrations/20261130-backfill-company-id.ts",
     "migrate:invoice-kind": "tsx scripts/migrations/20261205-invoice-kind-standard.ts",
     "migrate:subscriptions": "tsx scripts/migrations/20261205-feature-flags-to-subscriptions.ts",
-    "seed:catalogue": "tsx scripts/seed-modules-and-plans.ts"
+    "seed:catalogue": "tsx scripts/seed-modules-and-plans.ts",
+    "seed:templates": "tsx scripts/seed-industry-templates.ts"
   },
   "dependencies": {
     "@aws-sdk/client-s3": "^3.1019.0",

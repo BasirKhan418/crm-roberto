@@ -24,6 +24,9 @@ export default defineConfig({
         "lib/construction/dashboard-widgets.ts": { branches: 100, functions: 100, lines: 100, statements: 100 },
         // M09 T1: the entitlement resolver (B2, lead contract) and the template plan/merge (B6).
         "lib/modules/resolve-entitlements.ts": { branches: 100, functions: 100, lines: 100, statements: 100 },
+        "lib/modules/subscription-state.ts": { branches: 100, functions: 100, lines: 100, statements: 100 },
+        "lib/templates/apply-template.ts": { branches: 100, functions: 100, lines: 100, statements: 100 },
+        "lib/terminology.ts": { branches: 100, functions: 100, lines: 100, statements: 100 },
       },
     },
   },

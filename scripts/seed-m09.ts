@@ -3,7 +3,7 @@
  * and `npm run seed:test`; runSeed() itself is unchanged so tests/integration/seed.test.ts keeps its exact counts.
  *
  * - the module catalogue and the starter / pro / business plans (seed:catalogue, idempotent);
- * - the industry templates (seed-industry-templates, idempotent) once that script exists (M09/B6);
+ * - the six industry templates (scripts/seed-industry-templates.ts, idempotent; M09/B6);
  * - M09-D2: subscriptions that resolve to EXACTLY the pre-M09 feature flags of the seeded companies, so every
  *   existing spec keeps the behaviour it was written for:
  *     Alpha = plan business (construction on), industryKey "construction" (the template is NOT applied: the seeded
@@ -23,6 +23,7 @@ import mongoose from "mongoose";
 
 import Company from "@/db/models/Company";
 import CompanySubscription from "@/db/models/CompanySubscription";
+import { seedIndustryTemplates } from "@/scripts/seed-industry-templates";
 import { seedModulesAndPlans } from "@/scripts/seed-modules-and-plans";
 import { seedObjectId } from "@/tests/setup/factories";
 
@@ -59,7 +60,8 @@ const SUBSCRIPTIONS: SeedSubscription[] = [
 
 export async function seedM09(): Promise<M09SeedIds> {
   await seedModulesAndPlans();
-  // M09/B6: seedIndustryTemplates() is called here once scripts/seed-industry-templates.ts exists (lead, Wave 1 merge).
+  // M09/B6: the six published industry templates (idempotent, admin edits survive).
+  await seedIndustryTemplates();
 
   const subscriptionIds = {} as M09SeedIds["subscriptions"];
   for (const row of SUBSCRIPTIONS) {
