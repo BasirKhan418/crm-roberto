@@ -5,6 +5,7 @@
  * Namespaces:
  *   adminCompanyExport → Super Admin per-company data export (B4 API messages + F1 panel)   (Wave 1 agent B)
  *   releasePolish      → strings added by the F2 polish pass (hard-coded English replaced)   (Wave 2)
+ *   releaseSecurity    → server messages of the M10 security-review fixes                    (lead)
  *
  * Parallel work: each block below is owned by ONE agent (EN and FR side by side, `// M10/<step> (agent X)` …
  * `// end M10/<step>`). Inside a namespace, each sub-object belongs to exactly one block.
@@ -14,6 +15,13 @@
 type Tree = { [key: string]: string | Tree };
 type Block = { en: Record<string, Tree>; fr: Record<string, Tree> };
 
+// ── lead (security review) ───────────────────────────────────────────────────
+const lead: Block = {
+  en: { releaseSecurity: { errors: { tooManyLoginAttempts: "Too many failed sign-in attempts. Try again later." } } },
+  fr: { releaseSecurity: { errors: { tooManyLoginAttempts: "Trop de tentatives de connexion échouées. Réessayez plus tard." } } },
+};
+// ── end lead ─────────────────────────────────────────────────────────────────
+
 // ── M10/B4 + F1 (Wave 1 agent B) ─────────────────────────────────────────────
 const agentB: Block = { en: {}, fr: {} };
 // ── end M10/B4 + F1 (Wave 1 agent B) ─────────────────────────────────────────
@@ -22,7 +30,7 @@ const agentB: Block = { en: {}, fr: {} };
 const polish: Block = { en: {}, fr: {} };
 // ── end M10/F2 (Wave 2) ──────────────────────────────────────────────────────
 
-const BLOCKS: Block[] = [agentB, polish];
+const BLOCKS: Block[] = [lead, agentB, polish];
 
 /** Merges the blocks one level deep (namespace → sub-objects); a sub-key owned by two blocks throws at import. */
 function mergeBlocks(locale: "en" | "fr"): Record<string, Tree> {

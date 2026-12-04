@@ -30,7 +30,7 @@ function flatten(value: unknown, prefix = "", out: Record<string, unknown> = {})
 const placeholders = (text: unknown) => (typeof text === "string" ? [...text.matchAll(/\{(\w+)\}/g)].map((match) => match[1]).sort() : []);
 const en = flatten(m10Messages.en);
 const fr = flatten(m10Messages.fr);
-const ALLOWED = ["adminCompanyExport", "releasePolish"];
+const ALLOWED = ["adminCompanyExport", "releasePolish", "releaseSecurity"];
 
 describe("m10Messages EN/FR parity", () => {
   it("declares only the M10 namespaces, the same in both languages", () => {

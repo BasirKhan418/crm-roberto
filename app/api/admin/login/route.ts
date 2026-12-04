@@ -5,6 +5,9 @@ import jwt from "jsonwebtoken";
 import argon2 from "argon2";
 import ConnectDb from "@/db/connectDb";
 import Admin from "@/db/models/Admin";
+import { createI18nKey } from "@/lib/i18n/messages";
+import { isLoginThrottled, recordLoginFailure } from "@/lib/security/login-throttle";
+import { getClientIp } from "@/utils/api/request";
 
 export async function POST(request: NextRequest) {
   try {
@@ -23,12 +26,23 @@ export async function POST(request: NextRequest) {
       );
     }
 
+    // M10 security review (A07): Super Admin sign-in had no lockout; failed attempts per IP + email are throttled.
+    const ip = getClientIp(request);
+    const throttle = await isLoginThrottled("admin", ip, email);
+    if (throttle.blocked) {
+      return NextResponse.json(
+        { message: createI18nKey("releaseSecurity.errors.tooManyLoginAttempts"), success: false },
+        { status: 429, headers: { "Retry-After": String(throttle.retryAfterSeconds || 60) } }
+      );
+    }
+
     await ConnectDb();
     const admin = await Admin.findOne({
       email: email.toLowerCase().trim(),
     }).select("+password");
 
     if (!admin) {
+      await recordLoginFailure("admin", ip, email);
       return NextResponse.json(
         { message: "Invalid credentials", success: false },
         { status: 401 }
@@ -49,6 +63,7 @@ export async function POST(request: NextRequest) {
     }
 
     if (!isValid) {
+      await recordLoginFailure("admin", ip, email);
       return NextResponse.json(
         { message: "Invalid credentials", success: false },
         { status: 401 }

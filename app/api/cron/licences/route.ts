@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 
 import { runLicencePass } from "@/lib/cron/licence-pass";
-import { dispatcherNow, readCronSecret } from "@/lib/reminders/http";
+import { dispatcherNow, isCronSecretValid } from "@/lib/reminders/http";
 
 export const maxDuration = 60;
 
@@ -12,7 +12,7 @@ export const maxDuration = 60;
  * entry. Idempotent. `asOf` (ISO) is honoured only on test servers (testOverrideEnv() === "test").
  */
 async function runCron(request: NextRequest) {
-  if (!process.env.CRON_SECRET || readCronSecret(request.headers) !== process.env.CRON_SECRET) {
+  if (!isCronSecretValid(request.headers)) {
     return NextResponse.json({ success: false, message: "Unauthorized" }, { status: 401 });
   }
   try {

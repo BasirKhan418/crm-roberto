@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 
 import { runInvoiceSchedulePass } from "@/lib/cron/invoice-schedule-pass";
-import { dispatcherNow, readCronSecret } from "@/lib/reminders/http";
+import { dispatcherNow, isCronSecretValid } from "@/lib/reminders/http";
 
 export const maxDuration = 60;
 
@@ -11,7 +11,7 @@ export const maxDuration = 60;
  * become "proposed" and the managers are notified. It never creates an invoice. Returns the run's counts.
  */
 async function runCron(request: NextRequest) {
-  if (!process.env.CRON_SECRET || readCronSecret(request.headers) !== process.env.CRON_SECRET) {
+  if (!isCronSecretValid(request.headers)) {
     return NextResponse.json({ success: false, message: "Unauthorized" }, { status: 401 });
   }
   try {
