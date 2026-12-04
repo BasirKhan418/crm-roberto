@@ -1722,7 +1722,7 @@ Indexes declared by the schema (field-level `index: true` / `unique` included; `
 - `{"companyId":1}`
 - `{"isEnabled":1}`
 - `{"companyId":1,"slug":1}` {"unique":true}
-- `{"companyId":1,"canonicalKey":1}` {"unique":true,"partialFilterExpression":{"canonicalKey":{"$type":"string","$ne":""}}}
+- `{"companyId":1,"canonicalKey":1}` {"unique":true,"partialFilterExpression":{"canonicalKey":{"$type":"string","$gt":""}}}
 - `{"companyId":1,"isEnabled":1,"sortOrder":1,"name":1}`
 
 #### ExpensePaymentLine
@@ -2867,7 +2867,6 @@ Indexes declared by the schema (field-level `index: true` / `unique` included; `
 - `{"userId":1}`
 - `{"token":1}` {"unique":true}
 - `{"isUsed":1}`
-- `unique_quote_signature_token` `{"token":1}` {"unique":true}
 - `{"quoteId":1,"userId":1,"createdAt":-1}`
 
 #### ReminderLog
@@ -3186,7 +3185,6 @@ Collection `stripeconnects`.
 Indexes declared by the schema (field-level `index: true` / `unique` included; `_id` not listed):
 - `{"companyId":1}`
 - `{"userId":1}` {"unique":true}
-- `unique_stripe_connect_user` `{"userId":1}` {"unique":true}
 - `unique_stripe_account_id` `{"stripeAccountId":1}` {"unique":true}
 
 #### Supplier
