@@ -686,6 +686,9 @@ InvoiceSchema.index(
 );
 InvoiceSchema.index({ companyId: 1, status: 1, createdAt: -1 });
 InvoiceSchema.index({ companyId: 1, createdAt: -1 });
+// M07-D30: the invoice list's default sort (number desc) was a blocking in-memory SORT over every invoice of the
+// company (full documents: M07 progress invoices carry progressLines + billingSnapshot). Index-served now.
+InvoiceSchema.index({ companyId: 1, invoiceNumberYear: -1, invoiceNumberSequence: -1, createdAt: -1 });
 InvoiceSchema.index({ "reminderState.nextScheduledAt": 1 }, { sparse: true });
 InvoiceSchema.index({ "recurrence.nextOccurrenceAt": 1 }, { sparse: true });
 InvoiceSchema.index(
