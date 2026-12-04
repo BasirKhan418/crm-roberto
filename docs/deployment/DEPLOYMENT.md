@@ -251,6 +251,7 @@ New npm scripts (all in `package.json`):
 | `migrate:finalize-company-scope` | `tsx scripts/migrations/20261206-finalize-company-scope.ts` | M10 index migration: dry run / `--apply --backup-path <dir>` / `--rollback <report>`; production needs `--i-know-this-is-production`. Run it **before** the v1.0.0 code serves traffic (runbook §c.4). |
 | `backup:json` | `tsx scripts/export-mongodb-json.ts --checksums` | JSON backup with SHA-256 checksums + index specs (`docs/backup-and-restore.md`) |
 | `restore:json` | `tsx scripts/restore-mongodb-json.ts` | `--from <dir> --to-uri <EMPTY db>` [`--collections a,b`] [`--drop-target`] [`--i-know-this-is-production`]; never over production |
+| `audit:indexes` | `tsx scripts/audit-indexes.ts` | READ-ONLY index audit (`Model.diffIndexes()` per model; exit 0 in sync, 2 drift); `--json`; production host needs `--i-know-this-is-production` |
 | `seed:demo` | `tsx scripts/seed-demo.ts` | demo company "Étanchéité & Rénovation Démo" (staging only, `DEMO_SEED_PASSWORD` required) |
 | `setup:pilots` | `tsx scripts/setup-pilot-companies.ts` | the 4 pilot companies: dry run by default, `--apply` after the client's OK (owner emails in the git-ignored `scripts/pilots/pilots.local.json`) |
 

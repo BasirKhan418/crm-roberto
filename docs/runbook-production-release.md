@@ -300,7 +300,14 @@ npm run migrate:finalize-company-scope -- [--i-know-this-is-production]
 1. Backups (§b).
 2. Migrations c.1 → c.2 → (c.3 only with the owner's OK) → c.4 dry run (gate) → c.4 apply.
 3. Deploy (d.1 web, d.2 workers, d.3 scheduler).
-4. c.4 dry run again (see c.4).
+4. c.4 dry run again (see c.4). Then run the read-only index audit:
+   ```bash
+   npm run audit:indexes -- [--i-know-this-is-production]
+   ```
+   - Exit 0 = every model's indexes match the database.
+   - Exit 2 = drift (`toCreate` / `toDrop` per model): send the output to the developer and **never** drop or create
+     an index by hand. Indexes listed as `toCreate` right after the deploy can simply still be building: wait 5
+     minutes and run it again.
 5. Smoke test (§e).
 
 ### d.1 Web: Vercel production deploy of the tagged commit
