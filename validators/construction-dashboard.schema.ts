@@ -196,10 +196,12 @@ export function constructionDashboardQuerySchema(options: { allowAsOf: boolean }
 
 /** Parses URLSearchParams (a repeated key is an array → 400 on that field, never silently merged). */
 export function parseConstructionDashboardQuery(searchParams: URLSearchParams, options: { allowAsOf: boolean }) {
-  const raw: Record<string, string | string[]> = {};
+  // A Map, then Object.fromEntries: every key becomes an OWN property, so `__proto__` / `constructor` / `toString`
+  // are seen (and rejected) as unknown keys instead of touching or reading Object.prototype (M08/T4).
+  const collected = new Map<string, string | string[]>();
   for (const [key, value] of searchParams.entries()) {
-    const existing = raw[key];
-    raw[key] = existing === undefined ? value : Array.isArray(existing) ? [...existing, value] : [existing, value];
+    const existing = collected.get(key);
+    collected.set(key, existing === undefined ? value : Array.isArray(existing) ? [...existing, value] : [existing, value]);
   }
-  return constructionDashboardQuerySchema(options).safeParse(raw);
+  return constructionDashboardQuerySchema(options).safeParse(Object.fromEntries(collected));
 }
