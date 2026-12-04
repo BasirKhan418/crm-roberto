@@ -5,16 +5,17 @@ import { useEffect } from 'react';
 
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
-import { BellIcon, BellRingIcon, ClipboardCheckIcon, CreditCardIcon, FileTextIcon, HashIcon, LayoutGridIcon, ListPlusIcon, ReceiptTextIcon, ShieldCheckIcon, UsersIcon, WorkflowIcon } from 'lucide-react';
+import { BellIcon, BellRingIcon, BlocksIcon, ClipboardCheckIcon, CreditCardIcon, FileTextIcon, HashIcon, LayoutGridIcon, ListPlusIcon, ReceiptTextIcon, ShieldCheckIcon, UsersIcon, WorkflowIcon } from 'lucide-react';
 
 import CrmShell from '@/components/crm-shell';
 import { useLocale } from '@/components/providers/locale-provider';
 import { useAuthMe } from '@/hooks/useAuthMe';
+import { normalizeRole } from '@/lib/permissions';
 import { canAccessCrmPath, canManageRoleMatrix, getDefaultCrmLandingPath, getSettingsLandingPath, hasModuleActionAccess } from '@/lib/route-access';
 import { cn } from '@/lib/utils';
 
 type SettingsNavItem = {
-  key: 'overview' | 'reminders' | 'stripe' | 'users' | 'expenses' | 'roles' | 'customFields' | 'numbering' | 'workflows' | 'companyDefaults' | 'siteReminders' | 'checklists';
+  key: 'overview' | 'reminders' | 'stripe' | 'users' | 'expenses' | 'roles' | 'customFields' | 'numbering' | 'workflows' | 'companyDefaults' | 'siteReminders' | 'checklists' | 'modules';
   href: string;
   icon: ReactNode;
   testId?: string;
@@ -91,6 +92,13 @@ const settingsNavItems: SettingsNavItem[] = [
     icon: <ClipboardCheckIcon className="size-4" />,
     testId: 'settings-nav-checklists',
   },
+  // M09/F2: modules, licence and industry template (administrators only).
+  {
+    key: 'modules',
+    href: '/settings/modules',
+    icon: <BlocksIcon className="size-4" />,
+    testId: 'settings-nav-modules',
+  },
 ];
 
 const settingsMessages = {
@@ -111,6 +119,7 @@ const settingsMessages = {
       companyDefaults: 'Company defaults',
       siteReminders: 'Reminders (sites)',
       checklists: 'Checklists',
+      modules: 'Modules',
     },
   },
   fr: {
@@ -130,6 +139,7 @@ const settingsMessages = {
       companyDefaults: 'Paramètres par défaut',
       siteReminders: 'Rappels (chantiers)',
       checklists: 'Check-lists',
+      modules: 'Modules',
     },
   },
 } as const;
@@ -146,6 +156,8 @@ export default function SettingsLayout({ children }: { children: ReactNode }) {
     user?.featureFlags?.expenses !== false &&
     hasModuleActionAccess({ role: user?.role, modulePermissions: user?.modulePermissions, moduleKey: 'expenses', action: 'view' });
   const canManageRoles = canManageRoleMatrix(user?.role, user?.featureFlags);
+  const normalizedRole = normalizeRole(user?.role);
+  const isAdministrator = normalizedRole === 'administrator' || normalizedRole === 'super_admin';
   const settingsLandingPath = getSettingsLandingPath(user?.role, user?.modulePermissions, user?.featureFlags);
 
   useEffect(() => {
@@ -163,7 +175,9 @@ export default function SettingsLayout({ children }: { children: ReactNode }) {
             ? !canViewExpenses
             : pathname.startsWith('/settings/roles')
               ? !canManageRoles
-              : settingsNavItems.some((item) => CONFIGURATION_KEYS.has(item.key) && pathname.startsWith(item.href))
+              : pathname.startsWith('/settings/modules')
+                ? !isAdministrator
+                : settingsNavItems.some((item) => CONFIGURATION_KEYS.has(item.key) && pathname.startsWith(item.href))
                 ? !canAccessCrmPath(pathname, user?.role, user?.modulePermissions, user?.featureFlags)
                 : false;
 
@@ -175,13 +189,14 @@ export default function SettingsLayout({ children }: { children: ReactNode }) {
     if (pathname === '/settings' && settingsLandingPath && settingsLandingPath !== pathname && !canViewSettings) {
       router.replace(settingsLandingPath);
     }
-  }, [canManageRoles, canViewExpenses, canViewSettings, canViewUsers, loading, pathname, router, settingsLandingPath, user?.featureFlags, user?.modulePermissions, user?.role]);
+  }, [canManageRoles, canViewExpenses, canViewSettings, canViewUsers, isAdministrator, loading, pathname, router, settingsLandingPath, user?.featureFlags, user?.modulePermissions, user?.role]);
 
   const visibleNavItems = settingsNavItems.filter((item) => {
     if (item.key === 'overview' || item.key === 'reminders' || item.key === 'stripe') return canViewSettings;
     if (item.key === 'users') return canViewUsers;
     if (item.key === 'expenses') return canViewExpenses;
     if (item.key === 'roles') return canManageRoles;
+    if (item.key === 'modules') return isAdministrator;
     if (CONFIGURATION_KEYS.has(item.key)) return canAccessCrmPath(item.href, user?.role, user?.modulePermissions, user?.featureFlags);
     return false;
   });
