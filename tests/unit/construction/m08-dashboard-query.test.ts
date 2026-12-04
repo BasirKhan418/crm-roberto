@@ -12,6 +12,9 @@ import {
   countActiveFilters,
   DEFAULT_PAGE_FILTERS,
   displayedPeriod,
+  formatDashboardDay,
+  formatDashboardInstant,
+  formatPeriodLabel,
   formatStatusParam,
   isQuickToggleOn,
   nextSort,
@@ -261,5 +264,34 @@ describe("presentation helpers", () => {
     expect(roundPct(61.2345)).toBe(61.2);
     expect(roundPct(72.96)).toBe(73);
     expect(roundPct(Number.POSITIVE_INFINITY)).toBe(0);
+  });
+});
+
+describe("date formatting", () => {
+  it("formats a stored day in UTC (no timezone shift) per locale; null / invalid → null", () => {
+    expect(formatDashboardDay("en", "2026-12-15")).toBe("15/12/2026");
+    expect(formatDashboardDay("fr", "2026-01-08")).toBe("08/01/2026");
+    expect(formatDashboardDay("en", "2026-12-15T00:00:00.000Z")).toBe("15/12/2026");
+    expect(formatDashboardDay("en", null)).toBeNull();
+    expect(formatDashboardDay("en", "garbage")).toBeNull();
+  });
+
+  it("formats the period chip label", () => {
+    expect(formatPeriodLabel("en", { kind: "month", year: 2026, month: 12 })).toBe("December 2026");
+    expect(formatPeriodLabel("fr", { kind: "month", year: 2026, month: 12 })).toBe("décembre 2026");
+    expect(formatPeriodLabel("en", { kind: "quarter", year: 2026, quarter: 4 })).toBe("Q4 2026");
+    expect(formatPeriodLabel("en", { kind: "year", year: 2026 })).toBe("2026");
+    expect(formatPeriodLabel("en", { kind: "custom", startDate: "2026-01-01", endDate: "2026-01-31" })).toBe("01/01/2026 → 31/01/2026");
+    expect(formatPeriodLabel("en", { kind: "custom" })).toBe("… → …");
+    expect(formatPeriodLabel("en", { kind: "month" })).toBe("…");
+    expect(formatPeriodLabel("en", { kind: "quarter", year: 2026 })).toBe("…");
+    expect(formatPeriodLabel("en", { kind: "year" })).toBe("…");
+  });
+
+  it("formats an instant in Luxembourg time", () => {
+    expect(formatDashboardInstant("en", "2026-12-15T23:30:00.000Z")).toEqual({ date: "16 December 2026", time: "00:30" });
+    expect(formatDashboardInstant("fr", "2026-07-01T10:05:00.000Z")).toEqual({ date: "1 juillet 2026", time: "12:05" });
+    expect(formatDashboardInstant("fr", undefined)).toBeNull();
+    expect(formatDashboardInstant("fr", "nope")).toBeNull();
   });
 });

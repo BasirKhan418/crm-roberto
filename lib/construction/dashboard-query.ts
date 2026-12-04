@@ -275,3 +275,37 @@ export function progressBar(progressPct: number, expectedPct: number | null): { 
 export function roundPct(value: number): number {
   return Math.round((Number.isFinite(value) ? value : 0) * 10) / 10;
 }
+
+const intlLocale = (locale: "en" | "fr") => (locale === "fr" ? "fr-FR" : "en-GB");
+
+/** "YYYY-MM-DD" (a Luxembourg day stored at 00:00 UTC) → "15/12/2026"; null / invalid → null. */
+export function formatDashboardDay(locale: "en" | "fr", day: string | null): string | null {
+  if (!day) return null;
+  const date = new Date(day.length === 10 ? `${day}T00:00:00.000Z` : day);
+  if (!Number.isFinite(date.getTime())) return null;
+  return new Intl.DateTimeFormat(intlLocale(locale), { day: "2-digit", month: "2-digit", year: "numeric", timeZone: "UTC" }).format(date);
+}
+
+/** The period chip: "December 2026" / "décembre 2026", "Q4 2026", "2026", "01/01/2026 → 31/01/2026". */
+export function formatPeriodLabel(locale: "en" | "fr", period: FinancialPeriodSelection): string {
+  if (period.kind === "month" && period.year && period.month) {
+    return new Intl.DateTimeFormat(intlLocale(locale), { month: "long", year: "numeric", timeZone: "UTC" }).format(new Date(Date.UTC(period.year, period.month - 1, 1)));
+  }
+  if (period.kind === "quarter" && period.year && period.quarter) return `Q${period.quarter} ${period.year}`;
+  if (period.kind === "year" && period.year) return String(period.year);
+  if (period.kind === "custom") {
+    return `${formatDashboardDay(locale, period.startDate ?? null) ?? "…"} → ${formatDashboardDay(locale, period.endDate ?? null) ?? "…"}`;
+  }
+  return "…";
+}
+
+/** An ISO instant shown in Luxembourg time: "15 December 2026" / "15 décembre 2026" and "14:05". */
+export function formatDashboardInstant(locale: "en" | "fr", iso: string | null | undefined): { date: string; time: string } | null {
+  if (!iso) return null;
+  const date = new Date(iso);
+  if (!Number.isFinite(date.getTime())) return null;
+  return {
+    date: new Intl.DateTimeFormat(intlLocale(locale), { day: "numeric", month: "long", year: "numeric", timeZone: "Europe/Luxembourg" }).format(date),
+    time: new Intl.DateTimeFormat(intlLocale(locale), { hour: "2-digit", minute: "2-digit", timeZone: "Europe/Luxembourg" }).format(date),
+  };
+}
