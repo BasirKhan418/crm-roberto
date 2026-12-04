@@ -201,6 +201,13 @@ export const ID_PARAMS: Record<string, Record<string, Picker>> = {
   "/api/admin/subscriptions/[companyId]": { companyId: (c) => c.id },
   "/api/admin/subscriptions/[companyId]/preview": { companyId: (c) => c.id },
   // end M09/B4
+  // M09/T4 (agent A): the M09/B6 admin template routes ([key] = a seeded industry template key, platform-level) and the
+  // Super Admin apply-template route ([id] = the company id). Admin-only routes; never company routes.
+  "/api/admin/templates/[key]": { key: () => "construction" },
+  "/api/admin/templates/[key]/duplicate": { key: () => "construction" },
+  "/api/admin/templates/[key]/export": { key: () => "construction" },
+  "/api/admin/companies/[id]/apply-template": { id: (c) => c.id },
+  // end M09/T4
 };
 
 /** Param names in a URL template, e.g. "/api/clients/[id]/notes" → ["id"]. */
