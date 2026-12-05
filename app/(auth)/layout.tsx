@@ -20,12 +20,12 @@ const authLayoutMessages = {
     terms: "Terms",
   },
   fr: {
-    headingLine1: "La Reference",
-    headingLine2: "Editoriale de la",
+    headingLine1: "La Référence",
+    headingLine2: "Éditoriale de la",
     headingHighlight: "Gestion.",
-    desc: "Un CRM professionnel pour les equipes gerant clients, fournisseurs et operations commerciales — au meme endroit.",
-    trust: "Approuve par des milliers d'equipes editoriales.",
-    privacy: "Confidentialite",
+    desc: "Un CRM professionnel pour les équipes gérant clients, fournisseurs et opérations commerciales — au même endroit.",
+    trust: "Approuvé par des milliers d'équipes éditoriales.",
+    privacy: "Confidentialité",
     terms: "Conditions",
   },
 } as const;

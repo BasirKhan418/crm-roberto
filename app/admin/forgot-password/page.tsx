@@ -21,12 +21,12 @@ const pageCopy = {
     terms: "Terms",
   },
   fr: {
-    sideHeadingLine1: "La Reference",
-    sideHeadingLine2: "Editoriale de la",
+    sideHeadingLine1: "La Référence",
+    sideHeadingLine2: "Éditoriale de la",
     sideHeadingHighlight: "Gestion.",
-    sideDescription: "Un CRM professionnel pour les equipes gerant clients, fournisseurs et operations commerciales — au meme endroit.",
-    sideTrust: "Approuve par des milliers d'equipes editoriales.",
-    privacy: "Confidentialite",
+    sideDescription: "Un CRM professionnel pour les équipes gérant clients, fournisseurs et opérations commerciales — au même endroit.",
+    sideTrust: "Approuvé par des milliers d'équipes éditoriales.",
+    privacy: "Confidentialité",
     terms: "Conditions",
   },
 } as const;

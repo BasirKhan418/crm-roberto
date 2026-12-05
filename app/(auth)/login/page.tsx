@@ -211,71 +211,44 @@ export default function LoginPage() {
         </Button>
       </form>
 
-      <div className="rounded-2xl border border-zinc-200 bg-zinc-50/80 p-3.5 shadow-sm">
-        <p className="mb-3 text-xs font-semibold uppercase tracking-[0.18em] text-zinc-500">
-          {t.actionsHeading}
-        </p>
-        <div className="grid gap-2.5 md:grid-cols-2">
-          <Button
-            asChild
-            variant="outline"
-            size="lg"
-            className="h-auto justify-between whitespace-normal border-zinc-200 bg-white px-4 py-3 text-left text-zinc-900 hover:bg-zinc-100"
-          >
-            <Link href="/signup">
-              <span className="flex min-w-0 items-center gap-3">
-                <span className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-[#001e3c]/5 text-[#001e3c] ring-1 ring-[#001e3c]/10">
-                  <MailCheck className="size-4" />
-                </span>
-                <span className="min-w-0">
-                  <span className="block font-semibold">{t.signupCta}</span>
-                  <span className="block text-xs text-zinc-500">{t.signupDescription}</span>
-                </span>
-              </span>
-              <ArrowRight className="size-4 shrink-0 text-zinc-400" />
-            </Link>
-          </Button>
-
-          <Button
-            asChild
-            variant="outline"
-            size="lg"
-            className="h-auto justify-between whitespace-normal border-zinc-200 bg-white px-4 py-3 text-left text-zinc-900 hover:bg-zinc-100"
-          >
-            <Link href="/workspace-setup">
-              <span className="flex min-w-0 items-center gap-3">
-                <span className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-[#001e3c]/5 text-[#001e3c] ring-1 ring-[#001e3c]/10">
-                  <Building2 className="size-4" />
-                </span>
-                <span className="min-w-0">
-                  <span className="block font-semibold">{t.workspaceCta}</span>
-                  <span className="block text-xs text-zinc-500">{t.workspaceDescription}</span>
-                </span>
-              </span>
-              <ArrowRight className="size-4 shrink-0 text-zinc-400" />
-            </Link>
-          </Button>
-
-          <Button
-            asChild
-            variant="outline"
-            size="lg"
-            className="h-auto justify-between whitespace-normal border-amber-200 bg-amber-50/80 px-4 py-3 text-left text-amber-950 hover:bg-amber-100/80 sm:col-span-2"
-          >
-            <Link href="/accountant-portal/login">
-              <span className="flex min-w-0 items-center gap-3">
-                <span className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-white text-amber-800 ring-1 ring-amber-200">
-                  <Calculator className="size-4" />
-                </span>
-                <span className="min-w-0">
-                  <span className="block font-semibold">{t.accountantCta}</span>
-                  <span className="block text-xs text-amber-800">{t.accountantDescription}</span>
-                </span>
-              </span>
-              <ArrowRight className="size-4 shrink-0 text-amber-700" />
-            </Link>
-          </Button>
+      <div className="mx-auto max-w-sm space-y-3">
+        <div className="flex items-center gap-3">
+          <span className="h-px flex-1 bg-zinc-200" />
+          <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-zinc-400">
+            {t.actionsHeading}
+          </p>
+          <span className="h-px flex-1 bg-zinc-200" />
         </div>
+
+        <nav className="divide-y divide-zinc-100 overflow-hidden rounded-xl border border-zinc-200 bg-white">
+          {[
+            { href: "/signup", icon: MailCheck, title: t.signupCta, description: t.signupDescription, accent: false },
+            { href: "/workspace-setup", icon: Building2, title: t.workspaceCta, description: t.workspaceDescription, accent: false },
+            { href: "/accountant-portal/login", icon: Calculator, title: t.accountantCta, description: t.accountantDescription, accent: true },
+          ].map(({ href, icon: Icon, title, description, accent }) => (
+            <Link
+              key={href}
+              href={href}
+              className="group flex items-center gap-3 px-4 py-3 transition-colors hover:bg-zinc-50 focus-visible:bg-zinc-50 focus-visible:outline-none"
+            >
+              <span
+                className={cn(
+                  "flex size-9 shrink-0 items-center justify-center rounded-lg ring-1",
+                  accent
+                    ? "bg-amber-50 text-amber-700 ring-amber-200"
+                    : "bg-[#001e3c]/5 text-[#001e3c] ring-[#001e3c]/10"
+                )}
+              >
+                <Icon className="size-4" />
+              </span>
+              <span className="min-w-0 flex-1">
+                <span className="block text-sm font-semibold text-zinc-900">{title}</span>
+                <span className="block text-xs text-zinc-500">{description}</span>
+              </span>
+              <ArrowRight className="size-4 shrink-0 text-zinc-300 transition-transform group-hover:translate-x-0.5 group-hover:text-zinc-500" />
+            </Link>
+          ))}
+        </nav>
       </div>
     </div>
   )
