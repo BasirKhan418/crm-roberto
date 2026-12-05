@@ -162,8 +162,11 @@ export function CustomFieldDefinitionForm({ entity, locale, definition, onSubmit
 
   return (
     <form onSubmit={submit} className="flex min-h-0 flex-1 flex-col" noValidate>
-      <div className="grid min-h-0 flex-1 gap-6 overflow-y-auto px-4 pb-4 lg:grid-cols-[minmax(0,1fr)_260px]">
-        <div className="space-y-5">
+      <div className="min-h-0 flex-1 space-y-6 overflow-y-auto px-4 pt-1 pb-5 sm:px-6">
+        <section className="space-y-4" aria-labelledby="cf-form-section-details">
+          <h3 id="cf-form-section-details" className="text-xs font-semibold tracking-wide text-muted-foreground uppercase">
+            {t('sectionDetails')}
+          </h3>
           <div className="grid gap-4 sm:grid-cols-2">
             <div className="space-y-1.5">
               <Label htmlFor="cf-form-label-en">{t('labelEn')}</Label>
@@ -351,39 +354,42 @@ export function CustomFieldDefinitionForm({ entity, locale, definition, onSubmit
               <Input id="cf-form-help-fr" maxLength={200} {...register('helpText.fr')} />
             </div>
           </div>
+        </section>
 
-          <fieldset className="space-y-2">
-            <legend className="text-sm font-medium">{t('settings')}</legend>
-            <div className="grid gap-2 sm:grid-cols-2">
-              {FLAG_FIELDS.filter((flag) => flag !== 'showOnPdf' || pdfAllowed).map((flag) => (
-                <div key={flag} className="flex min-h-11 items-center gap-2 rounded-md border border-border/50 px-3">
-                  <Controller
-                    control={control}
-                    name={flag}
-                    render={({ field }) => (
-                      <Switch id={`cf-form-${flag}`} data-testid={`cf-form-${flag}`} checked={Boolean(field.value)} onCheckedChange={field.onChange} />
-                    )}
-                  />
-                  <Label htmlFor={`cf-form-${flag}`} className="font-normal">
-                    {t(`${flag}Label`)}
-                  </Label>
-                </div>
-              ))}
-            </div>
-            {errorOf('required') ? <p className="text-xs text-destructive">{errorOf('required')}</p> : null}
-            {errorOf('showOnPdf') ? <p className="text-xs text-destructive">{errorOf('showOnPdf')}</p> : null}
-          </fieldset>
-        </div>
+        <fieldset className="space-y-3 border-t border-border/60 pt-5">
+          <legend className="float-left mb-3 w-full text-xs font-semibold tracking-wide text-muted-foreground uppercase">{t('settings')}</legend>
+          <div className="clear-both grid gap-2 sm:grid-cols-2">
+            {FLAG_FIELDS.filter((flag) => flag !== 'showOnPdf' || pdfAllowed).map((flag) => (
+              <div key={flag} className="flex min-h-11 items-center gap-2 rounded-md border border-border/50 px-3">
+                <Controller
+                  control={control}
+                  name={flag}
+                  render={({ field }) => (
+                    <Switch id={`cf-form-${flag}`} data-testid={`cf-form-${flag}`} checked={Boolean(field.value)} onCheckedChange={field.onChange} />
+                  )}
+                />
+                <Label htmlFor={`cf-form-${flag}`} className="font-normal">
+                  {t(`${flag}Label`)}
+                </Label>
+              </div>
+            ))}
+          </div>
+          {errorOf('required') ? <p className="text-xs text-destructive">{errorOf('required')}</p> : null}
+          {errorOf('showOnPdf') ? <p className="text-xs text-destructive">{errorOf('showOnPdf')}</p> : null}
+        </fieldset>
 
-        <aside className="space-y-2 lg:sticky lg:top-0" aria-label={t('preview')}>
-          <p className="text-sm font-medium">{t('preview')}</p>
-          <div className="rounded-lg border border-dashed border-border/80 bg-muted/20 p-3">
+        <section className="space-y-3 border-t border-border/60 pt-5" aria-label={t('preview')}>
+          <div className="space-y-0.5">
+            <p className="text-xs font-semibold tracking-wide text-muted-foreground uppercase">{t('preview')}</p>
+            <p className="text-xs text-muted-foreground">{t('previewHint')}</p>
+          </div>
+          <div className="rounded-lg border border-dashed border-border/80 bg-muted/20 p-4 sm:max-w-md">
             <CustomFieldInput definition={previewDefinition} value={previewValue} onChange={setPreviewValue} locale={locale} idPrefix="cf-preview" />
           </div>
-        </aside>
+        </section>
       </div>
 
-      <div className="flex justify-end gap-2 border-t border-border/60 px-4 py-3">
+      <div className="flex justify-end gap-2 border-t border-border/60 px-4 py-3 sm:px-6">
         <Button type="button" variant="ghost" onClick={onCancel}>
           {t('cancel')}
         </Button>

@@ -325,7 +325,7 @@ function EntityPanel({ entity, locale, canManage }: { entity: CustomFieldEntity;
         </Drawer>
       ) : (
         <Sheet open={formOpen} onOpenChange={(open) => !open && setEditing(undefined)}>
-          <SheetContent side="right" className="w-full gap-0 sm:max-w-3xl data-[side=right]:sm:max-w-3xl">
+          <SheetContent side="right" className="w-full gap-0 sm:max-w-2xl data-[side=right]:sm:max-w-2xl">
             <SheetHeader>
               <SheetTitle>{formTitle}</SheetTitle>
               <SheetDescription>{t('formDescription')}</SheetDescription>

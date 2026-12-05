@@ -1225,7 +1225,7 @@ export default function ClientDetailPage({ params }: { params: Promise<{ id: str
 
       {/* ── Add Note Sheet ───────────────────────────────────────────────── */}
       <Sheet open={isNoteOpen} onOpenChange={setIsNoteOpen}>
-        <SheetContent side="right" className="w-full sm:max-w-lg">
+        <SheetContent side="right" className="w-full sm:max-w-lg data-[side=right]:sm:max-w-lg">
           <SheetHeader>
             <SheetTitle>{t.addNoteTitle}</SheetTitle>
             <SheetDescription>{t.addNoteDesc}</SheetDescription>
@@ -1249,7 +1249,7 @@ export default function ClientDetailPage({ params }: { params: Promise<{ id: str
 
       {/* ── Edit Note Sheet ──────────────────────────────────────────────── */}
       <Sheet open={isNoteEditOpen} onOpenChange={(open) => { setIsNoteEditOpen(open); if (!open) setEditingNoteId(null); }}>
-        <SheetContent side="right" className="w-full sm:max-w-lg">
+        <SheetContent side="right" className="w-full sm:max-w-lg data-[side=right]:sm:max-w-lg">
           <SheetHeader>
             <SheetTitle>{t.editNote}</SheetTitle>
             <SheetDescription>{t.editNoteDesc}</SheetDescription>
@@ -1273,7 +1273,7 @@ export default function ClientDetailPage({ params }: { params: Promise<{ id: str
 
       {/* ── Add Interaction Sheet ────────────────────────────────────────── */}
       <Sheet open={isInteractionOpen} onOpenChange={setIsInteractionOpen}>
-        <SheetContent side="right" className="w-full sm:max-w-lg">
+        <SheetContent side="right" className="w-full sm:max-w-lg data-[side=right]:sm:max-w-lg">
           <SheetHeader>
             <SheetTitle>{t.addInteractionTitle}</SheetTitle>
             <SheetDescription>{t.addInteractionDesc}</SheetDescription>

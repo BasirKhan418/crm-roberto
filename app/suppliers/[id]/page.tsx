@@ -541,7 +541,7 @@ export default function SupplierDetailPage({ params }: { params: Promise<{ id: s
                   <SheetTrigger asChild>
                     <Button variant="outline" size="sm"><PencilIcon />{t.edit}</Button>
                   </SheetTrigger>
-                  <SheetContent side="right" className="w-full p-0 sm:max-w-xl">
+                  <SheetContent side="right" className="w-full p-0 sm:max-w-xl data-[side=right]:sm:max-w-xl">
                     <SheetHeader>
                       <SheetTitle>{t.editSupplier}</SheetTitle>
                       <SheetDescription>{t.editSupplierDesc}</SheetDescription>
@@ -696,7 +696,7 @@ export default function SupplierDetailPage({ params }: { params: Promise<{ id: s
                   <SheetTrigger asChild>
                     <Button size="sm"><PlusIcon />{t.addNote}</Button>
                   </SheetTrigger>
-                  <SheetContent side="right" className="w-full sm:max-w-lg">
+                  <SheetContent side="right" className="w-full sm:max-w-lg data-[side=right]:sm:max-w-lg">
                     <SheetHeader>
                       <SheetTitle>{t.addNoteTitle}</SheetTitle>
                       <SheetDescription>{t.addNoteDesc}</SheetDescription>
@@ -729,7 +729,7 @@ export default function SupplierDetailPage({ params }: { params: Promise<{ id: s
                     }
                   }}
                 >
-                  <SheetContent side="right" className="w-full sm:max-w-lg">
+                  <SheetContent side="right" className="w-full sm:max-w-lg data-[side=right]:sm:max-w-lg">
                     <SheetHeader>
                       <SheetTitle>{t.editNote}</SheetTitle>
                       <SheetDescription>{t.editNoteDesc}</SheetDescription>

@@ -133,7 +133,7 @@ export function TemplateCustomFieldsTab({
       <Sheet open={editing !== undefined} onOpenChange={(next) => !next && setEditing(undefined)}>
         <SheetContent
           side="right"
-          className="w-full gap-0 sm:max-w-3xl data-[side=right]:sm:max-w-3xl"
+          className="w-full gap-0 sm:max-w-2xl data-[side=right]:sm:max-w-2xl"
           data-testid="tpl-cf-sheet"
           onCloseAutoFocus={(event) => {
             event.preventDefault();

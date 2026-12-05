@@ -456,7 +456,7 @@ export default function SuppliersPage() {
               {t.addSupplier}
             </Button>
           </SheetTrigger>
-          <SheetContent side="right" className="w-full p-0 sm:max-w-lg">
+          <SheetContent side="right" className="w-full p-0 sm:max-w-lg data-[side=right]:sm:max-w-lg">
             <SheetHeader>
               <SheetTitle>{t.addTitle}</SheetTitle>
               <SheetDescription>{t.addDesc}</SheetDescription>

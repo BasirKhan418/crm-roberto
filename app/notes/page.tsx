@@ -552,7 +552,7 @@ export default function NotesPage() {
               {t.addNote}
             </Button>
           </SheetTrigger>
-          <SheetContent side="right" className="w-full p-0 sm:max-w-xl">
+          <SheetContent side="right" className="w-full p-0 sm:max-w-xl data-[side=right]:sm:max-w-xl">
             <SheetHeader>
               <SheetTitle>{t.createNote}</SheetTitle>
               <SheetDescription>{t.createDesc}</SheetDescription>
@@ -626,7 +626,7 @@ export default function NotesPage() {
             }
           }}
         >
-          <SheetContent side="right" className="w-full p-0 sm:max-w-xl">
+          <SheetContent side="right" className="w-full p-0 sm:max-w-xl data-[side=right]:sm:max-w-xl">
             <SheetHeader>
               <SheetTitle>{t.editNote}</SheetTitle>
               <SheetDescription>{t.editDesc}</SheetDescription>
@@ -955,7 +955,7 @@ export default function NotesPage() {
       </Card>
 
       <Sheet open={Boolean(detailsNote)} onOpenChange={(open) => { if (!open) { setDetailsNote(null); } }}>
-        <SheetContent side="right" className="w-full p-0 sm:max-w-xl">
+        <SheetContent side="right" className="w-full p-0 sm:max-w-xl data-[side=right]:sm:max-w-xl">
           <SheetHeader>
             <SheetTitle>{t.taskDetails}</SheetTitle>
             <SheetDescription>{t.taskDetailsDesc}</SheetDescription>
