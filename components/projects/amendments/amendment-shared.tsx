@@ -9,7 +9,7 @@ import { translate, type TranslationLocale } from '@/lib/i18n/messages';
 import { cn } from '@/lib/utils';
 
 /**
- * M07/F1–F2 (agent A): small shared pieces of the Progress / Amendments screens.
+ * M07/F1–F2: small shared pieces of the Progress / Amendments screens.
  *  - CentsOrHidden: an integer-cents amount ONLY when the API sent it (money keys are absent without
  *    projectFinancials:view → nothing is rendered, never "€0.00"). The UI formats; it never computes.
  *  - AmendmentStatusBadge: text + colour (colour is never the only signal).

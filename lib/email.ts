@@ -1069,7 +1069,7 @@ export async function sendShareLink({
   });
 }
 
-// ── M06/B6 (agent C): project chat emails ───────────────────────────────────
+// ── M06/B6: project chat emails ───────────────────────────────────
 
 /**
  * M06/B6: invitation of an external participant (customer, supplier, architect, subcontractor) to a project's
@@ -1177,7 +1177,7 @@ export async function sendExternalDigestEmail({
   });
 }
 
-// M07/B5 (agent B)
+// M07/B5
 /**
  * M07/B5: "an invoice is ready to issue" email to a manager (invoice-schedule pass, lib/cron/invoice-schedule-pass.ts).
  * ROBY never issues the invoice itself: the email links to the project's billing tab with the step preselected.
@@ -1236,7 +1236,7 @@ export async function sendInvoiceProposalEmail({
 }
 // end M07/B5
 
-// M07/B4 (agent A)
+// M07/B4
 /**
  * M07/B4: amendment approval email (pattern of sendSignLink): one message to every recipient with the amendment PDF
  * attached and the public link `${APP_URL}/amendment/<token>` (the raw token exists only here; only its SHA-256 is
@@ -1306,7 +1306,7 @@ export async function sendAmendmentEmail({
 }
 // end M07/B4
 
-// M07/B6 (agent C)
+// M07/B6
 /**
  * M07/B6: completion report emails. kind "request": the secure signing link (`${APP_URL}/completion/<token>`, the
  * raw token exists only here), no attachment. kind "signed": the signed PDF attached (copy for the customer).
@@ -1372,7 +1372,7 @@ export async function sendCompletionEmail({
 }
 // end M07/B6
 
-// M09/B4 (agent B)
+// M09/B4
 export type LicenceEmailEvent = 'trial_ended' | 'period_ended' | 'grace_ended' | 'expired' | 'renewal';
 
 /**

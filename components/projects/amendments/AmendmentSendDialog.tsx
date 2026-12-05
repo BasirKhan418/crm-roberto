@@ -18,7 +18,7 @@ import { translate } from '@/lib/i18n/messages';
 import { sendAmendmentSchema } from '@/validators/amendment.schema';
 
 /**
- * M07/F2 (agent A): "Send to the customer" dialog: recipients (several emails, comma separated; empty = the client's
+ * M07/F2: "Send to the customer" dialog: recipients (several emails, comma separated; empty = the client's
  * email, decided by the server), optional message, validity date. POST …/send allocates the number, renders the PDF
  * and emails the secure link. The trigger gets the focus back on close (DialogTrigger).
  */

@@ -14,7 +14,7 @@
  * Items: { type, id, at, actor {id, name}, summary, refs }. `summary` is the user's text for media and messages, an
  * i18n key (createI18nKey) for stock and audit items. Never a storage key.
  *
- * M07/B3–B4 (agent A): two more sources, each index-served and ending with _id: -1 (pinned with hint(), M06 trap):
+ * M07/B3–B4: two more sources, each index-served and ending with _id: -1 (pinned with hint(), M06 trap):
  * progress entries (with progress:view; at = recordedAt) and amendments (with amendments:view; at = createdAt, the
  * summary names the current status; refs.netExclTax only with projectFinancials:view).
  */
@@ -168,14 +168,14 @@ export function timelineQueries(companyId: ObjectIdT, projectId: ObjectIdT, curs
       filter: { companyId, entityType: "project", entityId: String(projectId), ...afterCursor("performedAt", cursor) },
       sort: { performedAt: -1, _id: -1 } as const,
     },
-    // M07/B3 (agent A): ProgressEntry {companyId, projectId, recordedAt:-1, _id:-1} (pinned: the workItem history
+    // M07/B3: ProgressEntry {companyId, projectId, recordedAt:-1, _id:-1} (pinned: the workItem history
     // index and the companyId index could also be picked).
     progress: {
       filter: { companyId, projectId, ...afterCursor("recordedAt", cursor) },
       sort: { recordedAt: -1, _id: -1 } as const,
       hint: "companyId_1_projectId_1_recordedAt_-1__id_-1",
     },
-    // M07/B4 (agent A): Amendment {companyId, projectId, createdAt:-1, _id:-1} (pinned: the status index shares the prefix).
+    // M07/B4: Amendment {companyId, projectId, createdAt:-1, _id:-1} (pinned: the status index shares the prefix).
     amendment: {
       filter: { companyId, projectId, deletedAt: null, ...afterCursor("createdAt", cursor) },
       sort: { createdAt: -1, _id: -1 } as const,
@@ -359,7 +359,7 @@ async function auditEntries(companyId: ObjectIdT, projectId: ObjectIdT, cursor: 
   });
 }
 
-// M07/B3 (agent A) ─────────────────────────────────────────────────────────────
+// M07/B3 ─────────────────────────────────────────────────────────────
 
 type ProgressRow = {
   _id: ObjectIdT;
@@ -418,7 +418,7 @@ async function progressEntries(companyId: ObjectIdT, projectId: ObjectIdT, curso
   });
 }
 
-// M07/B4 (agent A) ─────────────────────────────────────────────────────────────
+// M07/B4 ─────────────────────────────────────────────────────────────
 
 type AmendmentTimelineRow = {
   _id: ObjectIdT;

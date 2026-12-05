@@ -1,5 +1,5 @@
 /**
- * M09-D1 (agent A): the pre-M09 Super Admin flag writes (PATCH /api/admin/companies/[id] {featureFlags} and
+ * M09-D1: the pre-M09 Super Admin flag writes (PATCH /api/admin/companies/[id] {featureFlags} and
  * PATCH /api/admin/companies/[id]/quotas {featureFlags}) keep writing Company.featureFlags exactly as before AND,
  * when the company has a CompanySubscription, translate every SUBMITTED key into the subscription:
  * - the override is SET (reason "legacy featureFlags toggle") when the requested value differs from what the

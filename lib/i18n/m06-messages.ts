@@ -478,7 +478,7 @@ export const m06Messages = {
       entityNamePlural: 'Photos',
       historyTab: 'History',
       notFound: 'Photo not found.',
-      // M06/B5 (agent B)
+      // M06/B5
       fileNotFound: 'This file is not available.',
       storageKeyInUse: 'This file is already attached to another item.',
       deleteForbidden: 'Only a manager, or the person who added it within 24 hours, can delete this item.',
@@ -545,7 +545,7 @@ export const m06Messages = {
           other: 'Project activity',
         },
       },
-      // M06/F3 (agent B): Photos tab, History tab, uploader, /field buttons.
+      // M06/F3: Photos tab, History tab, uploader, /field buttons.
       ui: {
         loading: 'Loading photos…',
         loadFailed: 'Photos could not be loaded.',
@@ -1472,7 +1472,7 @@ export const m06Messages = {
       entityNamePlural: 'Photos',
       historyTab: 'Historique',
       notFound: 'Photo introuvable.',
-      // M06/B5 (agent B)
+      // M06/B5
       fileNotFound: 'Ce fichier n’est pas disponible.',
       storageKeyInUse: 'Ce fichier est déjà joint à un autre élément.',
       deleteForbidden: 'Seul un responsable, ou la personne qui l’a ajouté depuis moins de 24 heures, peut supprimer cet élément.',
@@ -1539,7 +1539,7 @@ export const m06Messages = {
           other: 'Activité du projet',
         },
       },
-      // M06/F3 (agent B) : onglet Photos, onglet Historique, envoi, boutons de /field.
+      // M06/F3 : onglet Photos, onglet Historique, envoi, boutons de /field.
       ui: {
         loading: 'Chargement des photos…',
         loadFailed: 'Les photos n’ont pas pu être chargées.',

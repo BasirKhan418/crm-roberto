@@ -8,7 +8,7 @@
  * - invalidateEntitlements(companyId?) → bump the company version (no arg = the catalogue version: every company).
  * The pure rules live in lib/modules/resolve-entitlements.ts (lead-owned, 100 % branches).
  *
- * Cache (agent A, M09 §4.5 / B2):
+ * Cache (M09 §4.5 / B2):
  * - What is cached: the M09 inputs only — { subscription, plan } per company (key ent:<companyId>:<ver>:<catVer>) and
  *   the ModuleDefinition rows (key ent:defs:<catVer>), TTL 300 s. Versions: ent:ver:<companyId> (INCR on every
  *   subscription change) and ent:ver:catalogue (INCR on every plan / module definition change; every company key

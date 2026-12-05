@@ -315,7 +315,7 @@ export const ROUTE_CLASSIFICATION: Record<string, RouteClass> = {
   // M05/B6: the caller's own work (assignments, today's checklists, tasks, absences); no money.
   "/api/me/work": "company-self",
   "/api/me/work/today": "company-self",
-  // M06/B3 (agent A): materials, stock ledger, project material requirements (feature construction)
+  // M06/B3: materials, stock ledger, project material requirements (feature construction)
   "/api/materials": "company",
   "/api/materials/[id]": "company",
   "/api/materials/[id]/movements": "company",
@@ -329,7 +329,7 @@ export const ROUTE_CLASSIFICATION: Record<string, RouteClass> = {
   "/api/projects/[id]/material-requirements/[reqId]/consume": "company",
   "/api/projects/[id]/materials/overview": "company",
   // end M06/B3
-  // M06/B4 (agent A): purchase orders (feature construction) + the delivery-risk cron (CRON_SECRET, scheduler only)
+  // M06/B4: purchase orders (feature construction) + the delivery-risk cron (CRON_SECRET, scheduler only)
   "/api/purchase-orders": "company",
   "/api/purchase-orders/from-shortages": "company",
   "/api/purchase-orders/[id]": "company",
@@ -343,7 +343,7 @@ export const ROUTE_CLASSIFICATION: Record<string, RouteClass> = {
   "/api/purchase-orders/[id]/close-short": "company",
   "/api/cron/delivery-risks": "cron",
   // end M06/B4
-  // M06/B5 (agent B): project media (presigned upload, finalisation, files, reprocess) + project timeline
+  // M06/B5: project media (presigned upload, finalisation, files, reprocess) + project timeline
   "/api/projects/[id]/media": "company",
   "/api/projects/[id]/media/presign": "company",
   "/api/projects/[id]/media/[mediaId]": "company",
@@ -351,7 +351,7 @@ export const ROUTE_CLASSIFICATION: Record<string, RouteClass> = {
   "/api/projects/[id]/media/[mediaId]/reprocess": "company",
   "/api/projects/[id]/timeline": "company",
   // end M06/B5
-  // M06/B6 (agent C): project threads, messages, external participants (feature construction, projectChat) and the
+  // M06/B6: project threads, messages, external participants (feature construction, projectChat) and the
   // public external portal (company resolved ONLY from the participant record, no session).
   "/api/projects/[id]/threads": "company",
   "/api/projects/[id]/threads/[threadId]": "company",
@@ -370,12 +370,12 @@ export const ROUTE_CLASSIFICATION: Record<string, RouteClass> = {
   "/api/external/[token]/files/[messageId]/[index]": "public-token",
   "/api/external/[token]/media/[mediaId]": "public-token",
   // end M06/B6
-  // M07/B3 (agent A): progress per work item (feature construction, module progress)
+  // M07/B3: progress per work item (feature construction, module progress)
   "/api/projects/[id]/work-items/[workItemId]/progress": "company",
   "/api/projects/[id]/progress/batch": "company",
   "/api/projects/[id]/progress/summary": "company",
   // end M07/B3
-  // M07/B4 (agent A): amendments (feature construction, module amendments) + the customer's public link (token only)
+  // M07/B4: amendments (feature construction, module amendments) + the customer's public link (token only)
   "/api/projects/[id]/amendments": "company",
   "/api/projects/[id]/amendments/report": "company",
   "/api/projects/[id]/amendments/[amendmentId]": "company",
@@ -394,7 +394,7 @@ export const ROUTE_CLASSIFICATION: Record<string, RouteClass> = {
   "/api/admin/companies/[id]/quotas": "admin",
   "/api/settings/usage": "company",
   // end M06/B7
-  // M07/B5 (agent B): project billing (feature construction; money behind projectFinancials:view), credit notes
+  // M07/B5: project billing (feature construction; money behind projectFinancials:view), credit notes
   // (invoices:manage, not feature-gated for standard invoices) and the invoice-schedule cron (CRON_SECRET).
   "/api/projects/[id]/billing/summary": "company",
   "/api/projects/[id]/billing/preview": "company",
@@ -404,10 +404,10 @@ export const ROUTE_CLASSIFICATION: Record<string, RouteClass> = {
   "/api/invoices/[id]/credit-note": "company",
   "/api/cron/invoice-schedule": "cron",
   // end M07/B5
-  // M07/F3 (agent B): read-only credit-note dialog context + preview (same access as the credit-note route).
+  // M07/F3: read-only credit-note dialog context + preview (same access as the credit-note route).
   "/api/invoices/[id]/credit-note/preview": "company",
   // end M07/F3
-  // M07/B6 (agent C): completion reports (feature construction, moduleKey completion) and the customer's public
+  // M07/B6: completion reports (feature construction, moduleKey completion) and the customer's public
   // acceptance link (company resolved ONLY from the report found by its token hash, no session).
   "/api/projects/[id]/completion-reports": "company",
   "/api/projects/[id]/completion-reports/[reportId]": "company",
@@ -421,18 +421,18 @@ export const ROUTE_CLASSIFICATION: Record<string, RouteClass> = {
   "/api/public/completion/[token]/sign": "public-token",
   "/api/public/completion/[token]/refuse": "public-token",
   // end M07/B6
-  // M08/B3 (agent A): global construction dashboard (feature construction, constructionDashboard:view; money only
+  // M08/B3: global construction dashboard (feature construction, constructionDashboard:view; money only
   // with projectFinancials:view, field staff restricted to their projects). No id params.
   "/api/construction/dashboard": "company",
   // end M08/B3
-  // M09/B5 (agent A): company module settings (settings:view / settings:manage, PATCH administrator only), module
+  // M09/B5: company module settings (settings:view / settings:manage, PATCH administrator only), module
   // discovery + module requests, and the Super Admin list of module requests (M09-D13). No id params.
   "/api/settings/modules": "company",
   "/api/settings/modules/catalogue": "company",
   "/api/settings/modules/request": "company",
   "/api/admin/module-requests": "admin",
   // end M09/B5
-  // M09/B4 (agent B): Super Admin commercial APIs (getAdminSession; CRM cookies refused) + the daily licence cron.
+  // M09/B4: Super Admin commercial APIs (getAdminSession; CRM cookies refused) + the daily licence cron.
   "/api/admin/modules": "admin",
   "/api/admin/modules/[key]": "admin",
   "/api/admin/plans": "admin",
@@ -442,7 +442,7 @@ export const ROUTE_CLASSIFICATION: Record<string, RouteClass> = {
   "/api/admin/subscriptions/[companyId]/preview": "admin",
   "/api/cron/licences": "cron",
   // end M09/B4
-  // M09/B6 (agent C): industry templates. Super Admin CRUD / duplicate / export / import + apply to a company (admin-token
+  // M09/B6: industry templates. Super Admin CRUD / duplicate / export / import + apply to a company (admin-token
   // only, [key] = template key, [id] = company id from the URL); the company's preview / apply (settings, apply =
   // administrator only, company from the session; no id params); the workspace-setup industry list (public, rate limited,
   // key / name / description / icon only).
@@ -457,7 +457,7 @@ export const ROUTE_CLASSIFICATION: Record<string, RouteClass> = {
   "/api/settings/templates/apply": "company",
   "/api/public/templates": "public",
   // end M09/B6
-  // M10/B4 (agent B): Super Admin per-company data export (admin-token only; [id] = company id from the URL,
+  // M10/B4: Super Admin per-company data export (admin-token only; [id] = company id from the URL,
   // [exportId] must belong to that company → else 404; download = 302 to a 300 s presigned URL).
   "/api/admin/companies/[id]/exports": "admin",
   "/api/admin/companies/[id]/exports/[exportId]/download": "admin",

@@ -1,5 +1,5 @@
 /**
- * M07/F2 (agent A): pure, client-safe helpers of the amendment screens (unit-tested in
+ * M07/F2: pure, client-safe helpers of the amendment screens (unit-tested in
  * tests/unit/construction/ui-amendments.test.ts): the line editor's text state ↔ the PATCH body of
  * validators/amendment.schema.ts, the Send dialog's recipient list, and the report form's suggested lines.
  * Prices typed in euros become integer cents (input parsing only); every total is computed by the server.

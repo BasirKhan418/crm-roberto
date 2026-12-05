@@ -1,5 +1,5 @@
 /**
- * M09/T4 (Wave 3, agent A): security of every M09 route (01-TESTING-STRATEGY §4.4), beyond the generic suites
+ * M09/T4 (Wave 3): security of every M09 route (01-TESTING-STRATEGY §4.4), beyond the generic suites
  * (auth-baseline: admin routes × a standard_user cookie with dummy params; tenant-isolation: Gamma × empty bodies) and
  * the per-step specs (tests/api/m09/*).
  * - registration: the M09 routes on disk are exactly the declared ones, with the declared class (admin / company /

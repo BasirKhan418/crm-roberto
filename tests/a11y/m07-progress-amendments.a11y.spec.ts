@@ -1,5 +1,5 @@
 /**
- * M07/F1–F2 (agent A) smoke a11y (01-TESTING-STRATEGY §4.6, M07 T6): axe, desktop + phone, 0 serious / critical on
+ * M07/F1–F2 smoke a11y (01-TESTING-STRATEGY §4.6, M07 T6): axe, desktop + phone, 0 serious / critical on
  *  - the Progress tab (manager: rows + value columns; technician: no amounts), its record drawer, its history drawer
  *    and the end-of-day form, on the seeded journey project (projects.inProgress) — opened and closed, nothing saved;
  *  - the Amendments tab and the seeded reported amendment's page (multiVatProject), the "Report extra work" form

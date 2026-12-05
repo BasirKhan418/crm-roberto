@@ -1,5 +1,5 @@
 /**
- * M07/T3 (agent B, Wave 3): the route × case cells Wave 1 left open (audit in the Wave 3 report), on records this
+ * M07/T3 (Wave 3): the route × case cells Wave 1 left open (audit in the Wave 3 report), on records this
  * spec creates on Alpha (own quote → draft project with the technician on the team; own completion project; all
  * deleted afterwards where the API allows it). Never the seeded projects; Beta ids are only read (404 expected).
  * - progress history GET: 404 for Beta's project / Beta's work item / another project's work item / a section;

@@ -1,5 +1,5 @@
 /**
- * M07/F1 (agent A): lib/construction/ui-progress.ts — grouping by section, comma decimals, the server's own rules
+ * M07/F1: lib/construction/ui-progress.ts — grouping by section, comma decimals, the server's own rules
  * (percent range, negative, below invoiced, overrun allowed / blocked), the end-of-day entries and error mapping.
  */
 import { describe, expect, it } from "vitest";

@@ -1,5 +1,5 @@
 /**
- * M07/F1–F2 (agent A): the two opt-in API additions the Progress and Amendments UI needs, through the REAL route
+ * M07/F1–F2: the two opt-in API additions the Progress and Amendments UI needs, through the REAL route
  * handlers (session mocked):
  *  - GET …/progress/summary?include=settings → settings.allowProgressOverrun (default false, company setting); the
  *    default response (no include) keeps its exact shape (no `settings` key);

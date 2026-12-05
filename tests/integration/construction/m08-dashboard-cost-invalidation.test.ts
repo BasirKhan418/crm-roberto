@@ -1,5 +1,5 @@
 /**
- * M08/T2 (agent A): the cost write paths bump the construction dashboard version directly (M08-D18), because the
+ * M08/T2: the cost write paths bump the construction dashboard version directly (M08-D18), because the
  * margin indicator (K17 = completed HT − costs) reads time entries and expenses:
  *  - time entries: createTimeEntry, updateTimeEntry, softDeleteTimeEntry;
  *  - expenses: createManualExpense, updateExpense, duplicateExpense, deleteDraftExpense, softDeleteExpense.

@@ -1,5 +1,5 @@
 /**
- * M09/B5 (agent A): company-side module settings (hide / show), licence summary, module discovery and module
+ * M09/B5: company-side module settings (hide / show), licence summary, module discovery and module
  * requests; the Super Admin list of module requests (M09-D13).
  *
  * - Every query filters { companyId } (the caller's company from the authorizer, never from input).

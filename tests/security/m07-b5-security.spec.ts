@@ -1,5 +1,5 @@
 /**
- * M07/T4 (B5, agent B): project billing, credit notes and the invoice-schedule cron, beyond the generic suites
+ * M07/T4 (B5): project billing, credit notes and the invoice-schedule cron, beyond the generic suites
  * (auth baseline, tenant-isolation matrix over id-params / ID_BODIES, feature-off CONSTRUCTION_CALLS):
  * - registration: every B5 route is classified as declared (company / cron), its [params] resolve to seed ids of both
  *   companies and its handlers use the matching guard (authorizeCompanyRoute with the right module + feature;

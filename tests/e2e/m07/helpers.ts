@@ -1,5 +1,5 @@
 /**
- * M07/T5 helpers (agent C): the journey's OWN Alpha project (an accepted quote with ONE item 100 m² × 100.00 € at
+ * M07/T5 helpers: the journey's OWN Alpha project (an accepted quote with ONE item 100 m² × 100.00 € at
  * 17 % → create-project, the technician on the team), phone contexts per role, the amendment link from the outbox,
  * the invoice PDF text, money formatting as rendered (seeded users are "en": en-GB, "€2,800.00") and signature
  * drawing with the mouse (desktop) or touch pointer events (phones). Setup only goes through the API; every step a

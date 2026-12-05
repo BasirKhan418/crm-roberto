@@ -1,5 +1,5 @@
 /**
- * M10/B1 (agent E): page audit. Every app/**\/page.tsx must be covered by EXACTLY ONE proxy category
+ * M10/B1: page audit. Every app/**\/page.tsx must be covered by EXACTLY ONE proxy category
  * (lib/proxy-routes.ts + lib/route-access.ts, used by proxy.ts): public token / public link pages, admin, accountant
  * portal, CRM (protected), public (exact), session utility (exact). A new CRM page that is not in
  * PROTECTED_ROUTE_PREFIXES fails here instead of silently skipping the proxy's login / permission redirect.

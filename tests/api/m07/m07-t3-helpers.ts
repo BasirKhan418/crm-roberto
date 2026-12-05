@@ -1,5 +1,5 @@
 /**
- * M07/T3–T4 (agent B, Wave 3): shared helpers of the m07-t3-* API specs and the m07-t4-* security specs.
+ * M07/T3–T4 (Wave 3): shared helpers of the m07-t3-* API specs and the m07-t4-* security specs.
  * - Strict Zod schemas of the amendment view (copied from b4-amendments.spec.ts: a spec file cannot be imported
  *   without registering its tests).
  * - Direct access to the TEST server's database (MONGO_URI written to .env.test.local by tests/setup/test-server.ts,

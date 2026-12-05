@@ -85,7 +85,7 @@ export const ID_PARAMS: Record<string, Record<string, Picker>> = {
   "/api/checklists/[checklistId]/complete": { checklistId: (c) => c.checklists.today },
   "/api/projects/[id]/checklists": { id: (c) => c.projects.inProgress },
   "/api/projects/[id]/reminder-rules": { id: (c) => c.projects.inProgress },
-  // M06/B3 (agent A)
+  // M06/B3
   "/api/materials/[id]": { id: (c) => c.materials.cement },
   "/api/materials/[id]/movements": { id: (c) => c.materials.cement },
   "/api/materials/[id]/adjust": { id: (c) => c.materials.cement },
@@ -98,7 +98,7 @@ export const ID_PARAMS: Record<string, Record<string, Picker>> = {
   "/api/projects/[id]/material-requirements/[reqId]/consume": { id: (c) => c.projects.inProgress, reqId: (c) => c.requirements.stocked },
   "/api/projects/[id]/materials/overview": { id: (c) => c.projects.inProgress },
   // end M06/B3
-  // M06/B4 (agent A)
+  // M06/B4
   "/api/purchase-orders/[id]": { id: (c) => c.purchaseOrders.draft },
   "/api/purchase-orders/[id]/submit": { id: (c) => c.purchaseOrders.draft },
   "/api/purchase-orders/[id]/approve": { id: (c) => c.purchaseOrders.pendingApproval },
@@ -109,7 +109,7 @@ export const ID_PARAMS: Record<string, Record<string, Picker>> = {
   "/api/purchase-orders/[id]/receipts": { id: (c) => c.purchaseOrders.sent },
   "/api/purchase-orders/[id]/close-short": { id: (c) => c.purchaseOrders.sent },
   // end M06/B4
-  // M06/B5 (agent B): the seeded media live on the in-progress project.
+  // M06/B5: the seeded media live on the in-progress project.
   "/api/projects/[id]/media": { id: (c) => c.projects.inProgress },
   "/api/projects/[id]/media/presign": { id: (c) => c.projects.inProgress },
   "/api/projects/[id]/media/[mediaId]": { id: (c) => c.projects.inProgress, mediaId: (c) => c.media.before },
@@ -117,7 +117,7 @@ export const ID_PARAMS: Record<string, Record<string, Picker>> = {
   "/api/projects/[id]/media/[mediaId]/reprocess": { id: (c) => c.projects.inProgress, mediaId: (c) => c.media.before },
   "/api/projects/[id]/timeline": { id: (c) => c.projects.inProgress },
   // end M06/B5
-  // M06/B6 (agent C): seeded chat of the in-progress project (internal thread + its first message, the active participant).
+  // M06/B6: seeded chat of the in-progress project (internal thread + its first message, the active participant).
   "/api/projects/[id]/threads": { id: (c) => c.projects.inProgress },
   "/api/projects/[id]/threads/[threadId]": { id: (c) => c.projects.inProgress, threadId: (c) => c.chat.internalThread },
   "/api/projects/[id]/threads/[threadId]/messages": { id: (c) => c.projects.inProgress, threadId: (c) => c.chat.internalThread },
@@ -130,12 +130,12 @@ export const ID_PARAMS: Record<string, Record<string, Picker>> = {
   "/api/projects/[id]/external-participants/[participantId]/revoke": { id: (c) => c.projects.inProgress, participantId: (c) => c.chat.participant },
   "/api/projects/[id]/external-participants/[participantId]/renew": { id: (c) => c.projects.inProgress, participantId: (c) => c.chat.participant },
   // end M06/B6
-  // M07/B3 (agent A): the seeded progress history lives on the multi-VAT project (projects.completed).
+  // M07/B3: the seeded progress history lives on the multi-VAT project (projects.completed).
   "/api/projects/[id]/work-items/[workItemId]/progress": { id: (c) => c.m07.multiVatProject, workItemId: (c) => c.m07.multiVatItems[0] },
   "/api/projects/[id]/progress/batch": { id: (c) => c.m07.multiVatProject },
   "/api/projects/[id]/progress/summary": { id: (c) => c.m07.multiVatProject },
   // end M07/B3
-  // M07/B4 (agent A): the seeded field report (reported amendment) of the multi-VAT project.
+  // M07/B4: the seeded field report (reported amendment) of the multi-VAT project.
   "/api/projects/[id]/amendments": { id: (c) => c.m07.multiVatProject },
   "/api/projects/[id]/amendments/report": { id: (c) => c.m07.multiVatProject },
   "/api/projects/[id]/amendments/[amendmentId]": { id: (c) => c.m07.multiVatProject, amendmentId: (c) => c.m07.reportedAmendment },
@@ -144,7 +144,7 @@ export const ID_PARAMS: Record<string, Record<string, Picker>> = {
   "/api/projects/[id]/amendments/[amendmentId]/reopen": { id: (c) => c.m07.multiVatProject, amendmentId: (c) => c.m07.reportedAmendment },
   "/api/projects/[id]/amendments/[amendmentId]/pdf": { id: (c) => c.m07.multiVatProject, amendmentId: (c) => c.m07.reportedAmendment },
   // end M07/B4
-  // M07/B6 (agent C; ids repointed by the lead to the seeded draft report SeedCompany.m07.completionReport and its
+  // M07/B6 (ids repointed to the seeded draft report SeedCompany.m07.completionReport and its
   // reservation on the multi-VAT project): Beta callers get 403 (construction OFF) / 404, never data.
   "/api/projects/[id]/completion-reports": { id: (c) => c.projects.inProgress },
   "/api/projects/[id]/completion-reports/[reportId]": { id: (c) => c.m07.multiVatProject, reportId: (c) => c.m07.completionReport },
@@ -184,7 +184,7 @@ export const ID_PARAMS: Record<string, Record<string, Picker>> = {
   "/api/workflows/[id]": { id: (c) => c.workflows.quote },
   "/api/workflows/[id]/activate": { id: (c) => c.workflows.supplier },
   "/api/workflows/[id]/deactivate": { id: (c) => c.workflows.supplier },
-  // M07/B5 (agent B): billing routes on the project that carries the seeded schedule; credit note on an issued invoice.
+  // M07/B5: billing routes on the project that carries the seeded schedule; credit note on an issued invoice.
   "/api/projects/[id]/billing/summary": { id: (c) => c.m07.multiVatProject },
   "/api/projects/[id]/billing/preview": { id: (c) => c.m07.multiVatProject },
   "/api/projects/[id]/billing/issue": { id: (c) => c.m07.multiVatProject },
@@ -192,23 +192,23 @@ export const ID_PARAMS: Record<string, Record<string, Picker>> = {
   "/api/projects/[id]/billing/schedule/[entryId]/skip": { id: (c) => c.m07.multiVatProject, entryId: (c) => c.m07.scheduleEntries[0] },
   "/api/invoices/[id]/credit-note": { id: (c) => c.invoices.issued },
   // end M07/B5
-  // M07/F3 (agent B): the credit-note dialog's read-only preview on an issued invoice.
+  // M07/F3: the credit-note dialog's read-only preview on an issued invoice.
   "/api/invoices/[id]/credit-note/preview": { id: (c) => c.invoices.issued },
   // end M07/F3
-  // M09/B4 (agent B): admin routes (Super Admin only; never company routes): the company id and catalogue keys.
+  // M09/B4: admin routes (Super Admin only; never company routes): the company id and catalogue keys.
   "/api/admin/modules/[key]": { key: () => "construction" },
   "/api/admin/plans/[key]": { key: () => "starter" },
   "/api/admin/subscriptions/[companyId]": { companyId: (c) => c.id },
   "/api/admin/subscriptions/[companyId]/preview": { companyId: (c) => c.id },
   // end M09/B4
-  // M09/T4 (agent A): the M09/B6 admin template routes ([key] = a seeded industry template key, platform-level) and the
+  // M09/T4: the M09/B6 admin template routes ([key] = a seeded industry template key, platform-level) and the
   // Super Admin apply-template route ([id] = the company id). Admin-only routes; never company routes.
   "/api/admin/templates/[key]": { key: () => "construction" },
   "/api/admin/templates/[key]/duplicate": { key: () => "construction" },
   "/api/admin/templates/[key]/export": { key: () => "construction" },
   "/api/admin/companies/[id]/apply-template": { id: (c) => c.id },
   // end M09/T4
-  // M10/B4 (agent B): admin-only export routes ([id] = the company id; [exportId] = a well-formed id that matches no
+  // M10/B4: admin-only export routes ([id] = the company id; [exportId] = a well-formed id that matches no
   // export, the route answers 404 for it even with an admin session).
   "/api/admin/companies/[id]/exports": { id: (c) => c.id },
   "/api/admin/companies/[id]/exports/[exportId]/download": { id: (c) => c.id, exportId: () => "64b0000000000000000e1001" },

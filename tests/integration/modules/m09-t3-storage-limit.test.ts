@@ -1,5 +1,5 @@
 /**
- * M09/T3 (Wave 3, agent A): the plan storage limit on the REAL upload routes (M09-D11). The HTTP spec
+ * M09/T3 (Wave 3): the plan storage limit on the REAL upload routes (M09-D11). The HTTP spec
  * (tests/api/m09/t3-limits-exports.spec.ts) proves the effective limit; a 402 needs more stored bytes than the 1 GB
  * plan minimum, so it is proven here with the usage counter seeded near the limit.
  *  - the M06 quota allows it (500 GB) but the plan does not (business = 100 GB) → presign and finalisation answer the

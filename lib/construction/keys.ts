@@ -16,7 +16,7 @@ function assertId(value: unknown, label: string): string {
 }
 
 export type AmendmentFile = "amendment.pdf" | "signature.png" | "amendment-signed.pdf";
-// M07/B6 (agent C): "preview.pdf" = the unsigned preview shown to the customer on the public link (overwritable).
+// M07/B6: "preview.pdf" = the unsigned preview shown to the customer on the public link (overwritable).
 export type CompletionFile = "report.pdf" | "signature.png" | "preview.pdf";
 
 export function amendmentStorageKey(params: { companyId: unknown; projectId: unknown; amendmentId: unknown; file: AmendmentFile }): string {

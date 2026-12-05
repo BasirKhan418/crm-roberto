@@ -1,5 +1,5 @@
 /**
- * M07/B3–B4 (agent A): shared setup of the progress / amendment integration tests (real route handlers, mocked
+ * M07/B3–B4: shared setup of the progress / amendment integration tests (real route handlers, mocked
  * session, in-memory replica set). Two companies with construction on, the M06 roles, a client, a project of A from an
  * accepted quote with the §5.1 work item (WI-1 100 m² × 100.00 € HT, 17 %) and two multi-VAT items, the technician on
  * the project team, and a project of B.

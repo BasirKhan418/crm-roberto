@@ -4,13 +4,13 @@
  * (adding `settings.modules` here would replace the whole existing `settings` namespace, M09-D8).
  *
  * Namespaces:
- *   entitlements     → server messages of the entitlement layer (limits, licence)       (Wave 1 agent A)
- *   settingsModules  → company Modules page + its API messages                          (agent A errors; Wave 2 UI)
- *   licence          → the CRM licence banner                                           (Wave 2 UI)
- *   adminCommercial  → server messages of the Super Admin commercial APIs               (Wave 1 agent B)
- *   templates        → industry templates (API messages, company preview / apply UI)    (Wave 1 agent C; Wave 2 UI)
- *   industry         → workspace setup "Your business" step                             (Wave 2 UI)
- *   terms            → default terminology labels (B7/F1 fallbacks: project, task, client, workItem, site) (lead)
+ *   entitlements     → server messages of the entitlement layer (limits, licence)
+ *   settingsModules  → company Modules page + its API messages
+ *   licence          → the CRM licence banner
+ *   adminCommercial  → server messages of the Super Admin commercial APIs
+ *   templates        → industry templates (API messages, company preview / apply UI)
+ *   industry         → workspace setup "Your business" step
+ *   terms            → default terminology labels (B7/F1 fallbacks: project, task, client, workItem, site)
  *
  * Parallel work: each block below is owned by ONE agent (EN and FR side by side, `// M09/<step> (agent X)` …
  * `// end M09/<step>`). Inside a namespace, each sub-object (e.g. `errors`, `page`) belongs to exactly one block.
@@ -43,7 +43,7 @@ const lead: Block = {
 };
 // ── end lead ─────────────────────────────────────────────────────────────────
 
-// ── M09/B2-B5 (agent A) ──────────────────────────────────────────────────────
+// ── M09/B2-B5 ──────────────────────────────────────────────────────
 const agentA: Block = {
   en: {
     entitlements: {
@@ -82,9 +82,9 @@ const agentA: Block = {
     },
   },
 };
-// ── end M09/B2-B5 (agent A) ──────────────────────────────────────────────────
+// ── end M09/B2-B5 ──────────────────────────────────────────────────
 
-// ── M09/B4 (agent B) ─────────────────────────────────────────────────────────
+// ── M09/B4 ─────────────────────────────────────────────────────────
 const agentB: Block = {
   en: {
     adminCommercial: {
@@ -221,9 +221,9 @@ const agentB: Block = {
     },
   },
 };
-// ── end M09/B4 (agent B) ─────────────────────────────────────────────────────
+// ── end M09/B4 ─────────────────────────────────────────────────────
 
-// ── M09/B6-B7 (agent C) ──────────────────────────────────────────────────────
+// ── M09/B6-B7 ──────────────────────────────────────────────────────
 const agentC: Block = {
   en: {
     templates: {
@@ -290,11 +290,11 @@ const agentC: Block = {
     },
   },
 };
-// ── end M09/B6-B7 (agent C) ──────────────────────────────────────────────────
+// ── end M09/B6-B7 ──────────────────────────────────────────────────
 
-// ── M09 Wave 2 UI blocks are appended below this line (one const per agent) ──
+// ── M09 Wave 2 UI blocks are appended below this line (one const per block) ──
 
-// ── M09/F1-F6 (Wave 2 agent A): licence banner + workspace setup "Your business" step ──
+// ── M09/F1-F6: licence banner + workspace setup "Your business" step ──
 const f1f6AgentA: Block = {
   en: {
     licence: {
@@ -361,9 +361,9 @@ const f1f6AgentA: Block = {
     },
   },
 };
-// ── end M09/F1-F6 (Wave 2 agent A) ───────────────────────────────────────────
+// ── end M09/F1-F6 ───────────────────────────────────────────
 
-// ── M09/F2 + F6 industry template section (Wave 2 agent C) ───────────────────
+// ── M09/F2 + F6 industry template section ───────────────────
 const wave2AgentC: Block = {
   en: {
     settingsModules: {
@@ -618,7 +618,7 @@ const wave2AgentC: Block = {
     },
   },
 };
-// ── end M09/F2 + F6 (Wave 2 agent C) ─────────────────────────────────────────
+// ── end M09/F2 + F6 ─────────────────────────────────────────
 
 const BLOCKS: Block[] = [lead, agentA, agentB, agentC, f1f6AgentA, wave2AgentC];
 

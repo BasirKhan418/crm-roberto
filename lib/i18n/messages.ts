@@ -276,7 +276,7 @@ const messages = {
         invoice_proposal_ready: 'Invoice ready to review',
         completion_signed: 'Completion report signed',
         completion_refused: 'Completion report refused',
-        // M09/B4 (agent B): licence cron notices.
+        // M09/B4: licence cron notices.
         licence_changed: 'Licence update',
         licence_renewal_reminder: 'Licence renewal soon',
         client_created: 'Client added',
@@ -1092,7 +1092,7 @@ const messages = {
         invoice_proposal_ready: 'Facture à vérifier',
         completion_signed: 'Procès-verbal de réception signé',
         completion_refused: 'Procès-verbal de réception refusé',
-        // M09/B4 (agent B): licence cron notices.
+        // M09/B4: licence cron notices.
         licence_changed: 'Mise à jour de la licence',
         licence_renewal_reminder: 'Renouvellement de la licence bientôt',
         client_created: 'Client ajouté',

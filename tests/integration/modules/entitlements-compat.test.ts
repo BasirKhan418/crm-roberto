@@ -1,5 +1,5 @@
 /**
- * M09/B2 + M09-D1 / D12 (agent A): backward compatibility of every feature reader with the entitlements.
+ * M09/B2 + M09-D1 / D12: backward compatibility of every feature reader with the entitlements.
  *
  * Three companies:
  *   L = legacy (no subscription), Company.featureFlags construction ON  → behaves exactly as before M09;

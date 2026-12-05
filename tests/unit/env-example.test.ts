@@ -1,5 +1,5 @@
 /**
- * M10/B1 (agent E): env audit. Every environment variable the code reads (process.env.X, process.env["X"],
+ * M10/B1: env audit. Every environment variable the code reads (process.env.X, process.env["X"],
  * `const { X } = process.env`, and `env.X` / `env["X"]` inside helpers that take `env = process.env`) must be listed in
  * .env.example (an assignment `X=` or a commented `# X=` line), so a production install knows every switch.
  */

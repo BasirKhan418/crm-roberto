@@ -1,5 +1,5 @@
 /**
- * M08/T4 (agent A, Wave 2): security of GET /api/construction/dashboard (M08 §8 T4, 01-TESTING-STRATEGY §4.4).
+ * M08/T4 (Wave 2): security of GET /api/construction/dashboard (M08 §8 T4, 01-TESTING-STRATEGY §4.4).
  *  - registration: the only M08 API route is classified "company", has no [param], exports GET only, and its handler
  *    goes through authorizeCompanyRoute({ constructionDashboard, view, feature construction }) and never reads
  *    companyId from the request; the test-only overrides (asOf, x-no-cache) follow testOverrideEnv() === "test".

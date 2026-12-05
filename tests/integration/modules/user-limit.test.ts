@@ -1,5 +1,5 @@
 /**
- * M09/B2 (agent A): plan user limit → 409 entitlements.errors.userLimitReached on the real route handlers:
+ * M09/B2: plan user limit → 409 entitlements.errors.userLimitReached on the real route handlers:
  * invitation create (POST /api/settings/users), invitation accept (POST /api/invitations/accept), user reactivation
  * / restored invitation (PATCH /api/settings/users) and the Super Admin activation (PATCH /api/admin/users).
  * Seats = active non-revoked users + pending unexpired invitations; a legacy company (no subscription) is unlimited.

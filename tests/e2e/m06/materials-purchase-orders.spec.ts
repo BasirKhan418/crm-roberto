@@ -158,7 +158,7 @@ test.describe("materials → purchase order → delivery → consumption (deskto
       await send.getByTestId("po-send-add-recipient").click();
       await expect(send.getByTestId("po-send-recipients")).toContainText(extraRecipient);
       await send.getByTestId("po-send-message").fill(`Please deliver to the site (T5 ${tag}).`);
-      // The PDF is rendered and emailed inside the request (M06 agent A decision, maxDuration 60): wait for the answer.
+      // The PDF is rendered and emailed inside the request (M06 decision, maxDuration 60): wait for the answer.
       const sent = page.waitForResponse((answer) => answer.url().endsWith(`/api/purchase-orders/${orderId}/send`) && answer.request().method() === "POST", { timeout: 60_000 });
       await send.getByTestId("po-send-confirm").click();
       expect((await sent).status()).toBe(200);

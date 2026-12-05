@@ -27,7 +27,7 @@ import { hasModuleActionAccess } from '@/lib/route-access';
 import { createAmendmentSchema } from '@/validators/amendment.schema';
 
 /**
- * M07/F2 (agent A): project "Amendments" tab: newest first, status filter, status badges (text + colour), number,
+ * M07/F2: project "Amendments" tab: newest first, status filter, status badges (text + colour), number,
  * net amount excl. VAT (only when the API sends it: projectFinancials:view), date. "New amendment" (amendments:manage)
  * creates a draft and opens its page; "Report extra work" (amendments:create, technicians too) opens the field report.
  */

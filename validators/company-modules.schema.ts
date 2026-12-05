@@ -1,5 +1,5 @@
 /**
- * M09/B5 (agent A): company module settings + module requests (company side) and the Super Admin module-request list.
+ * M09/B5: company module settings + module requests (company side) and the Super Admin module-request list.
  */
 import { z } from "zod";
 

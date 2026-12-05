@@ -9,7 +9,7 @@ import type { ProgressMode } from '@/lib/construction/constants';
 import type { ProgressSummaryRow } from '@/lib/construction/ui-progress';
 
 /**
- * M07/F1 (agent A): progress of a project (M07/B3 API).
+ * M07/F1: progress of a project (M07/B3 API).
  *  - useProjectProgress: GET /api/projects/[id]/progress/summary?include=settings — ordered work items with
  *    quantities and percent; the money keys (contractValue, completedValue, invoicedValue, notInvoicedValue,
  *    totals.W / CT, cents) are ABSENT without projectFinancials:view; settings.allowProgressOverrun.

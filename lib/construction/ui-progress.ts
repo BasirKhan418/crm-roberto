@@ -1,5 +1,5 @@
 /**
- * M07/F1 (agent A): pure, client-safe helpers of the Progress tab (unit-tested in tests/unit/construction/ui-progress.test.ts).
+ * M07/F1: pure, client-safe helpers of the Progress tab (unit-tested in tests/unit/construction/ui-progress.test.ts).
  *  - groupProgressItems: the summary's ordered work items grouped by section (a "section" row opens a group; items
  *    before any section go to an untitled group); notes are skipped.
  *  - checkProgressInput: what the drawer / end-of-day row may send. Parsing accepts "12,5" and "12.5"; the rules are

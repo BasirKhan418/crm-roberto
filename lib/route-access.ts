@@ -27,7 +27,7 @@ export function isPwaPublicPath(pathname: string): boolean {
 
 /**
  * Public token pages: no session, no CRM shell, never redirected by the proxy. /sign (quotes), and M07: /amendment
- * (customer accepts / refuses an amendment, agent A) and /completion (remote completion report signature, agent C).
+ * (customer accepts / refuses an amendment) and /completion (remote completion report signature).
  */
 export const PUBLIC_TOKEN_PAGE_PREFIXES = ["/sign", "/amendment", "/completion"] as const;
 

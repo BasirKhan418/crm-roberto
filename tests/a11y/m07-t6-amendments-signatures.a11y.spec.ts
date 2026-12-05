@@ -1,5 +1,5 @@
 /**
- * M07/T6 (agent C): accessibility the Wave 2 smoke specs do not cover, on records this spec CREATES (own accepted
+ * M07/T6: accessibility the Wave 2 smoke specs do not cover, on records this spec CREATES (own accepted
  * quote 100 m² × 100.00 € at 17 % → project; never a seeded project, never Beta's shared token):
  *  - amendment page (manager) in the DRAFT state with a priced line + the Send dialog open, and in the ACCEPTED /
  *    REFUSED states; the public amendment page in its "accepted" and "refused" states — axe 0 serious / critical,

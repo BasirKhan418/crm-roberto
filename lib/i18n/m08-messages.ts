@@ -2,15 +2,15 @@
  * M08 i18n: ONE new top-level namespace `construction` (00-GROUND-RULES §8; the merge in messages.ts is shallow, so
  * M08 adds no key to an earlier namespace, M04-D2). FR: "Tableau de bord chantiers", HT / TTC suffixes on money.
  *
- * Parallel work: each group of keys below is owned by ONE agent and lives in its own const (EN and FR side by side).
- * Add keys only inside your own block; tests/unit/i18n/m08-messages-parity.test.ts checks EN/FR parity.
- *   lead      → nav, title, subtitle, entityName
- *   agent A   → errors (server messages: createI18nKey("construction.errors.<key>"))
- *   agent B   → page, filters, table, empty, access
- *   agent C   → kpi, alerts, charts
+ * Each group of keys below lives in its own const (EN and FR side by side); tests/unit/i18n/m08-messages-parity.test.ts
+ * checks EN/FR parity.
+ *   shell     → nav, title, subtitle, entityName
+ *   errors    → server messages: createI18nKey("construction.errors.<key>")
+ *   page      → page, filters, table, empty, access
+ *   widgets   → kpi, alerts, charts
  */
 
-// ── lead ─────────────────────────────────────────────────────────────────────
+// ── shell ─────────────────────────────────────────────────────────────────────
 const leadEn = {
   nav: 'Construction',
   entityName: 'Construction dashboard',
@@ -24,7 +24,7 @@ const leadFr = {
   subtitle: 'Chantiers, équipes, avancement, alertes et montants en un coup d’œil',
 };
 
-// ── M08 agent A (backend): errors ────────────────────────────────────────────
+// ── M08 errors ────────────────────────────────────────────
 const backendEn = {
   errors: {
     invalidPeriod: 'Invalid period.',
@@ -67,9 +67,9 @@ const backendFr = {
     tooManyProjects: 'Trop de chantiers correspondent à ces filtres (plus de 2 000). Affinez les filtres.',
   },
 };
-// ── end M08 agent A ──────────────────────────────────────────────────────────
+// ── end M08 errors ──────────────────────────────────────────────────────────
 
-// ── M08 agent B (page, filters, table): page, filters, table, empty, access ──
+// ── M08 page: page, filters, table, empty, access ──
 const pageEn = {
   page: {
     asOf: 'As of {date}',
@@ -248,9 +248,9 @@ const pageFr = {
     back: 'Retour à l’accueil',
   },
 };
-// ── end M08 agent B ──────────────────────────────────────────────────────────
+// ── end M08 page ──────────────────────────────────────────────────────────
 
-// ── M08 agent C (widgets): kpi, alerts, charts ───────────────────────────────
+// ── M08 widgets: kpi, alerts, charts ───────────────────────────────
 const widgetsEn = {
   kpi: {
     sectionLabel: 'Key figures',
@@ -393,7 +393,7 @@ const widgetsFr = {
     empty: 'Aucun chantier à afficher.',
   },
 };
-// ── end M08 agent C ──────────────────────────────────────────────────────────
+// ── end M08 widgets ──────────────────────────────────────────────────────────
 
 export const m08Messages = {
   en: { construction: { ...leadEn, ...backendEn, ...pageEn, ...widgetsEn } },

@@ -1,5 +1,5 @@
 /**
- * M09 §7 T2 gap audit (Wave 3, agent C): integration cases the existing T2 files leave open.
+ * M09 §7 T2 gap audit (Wave 3): integration cases the existing T2 files leave open.
  *  1. Cached entitlements apply the date rules at CALL time (M09 §4.5 / entitlements.ts header): a cached trialing
  *     licence becomes read-only after trialEndsAt, a grace licence core-only after its grace days, a cancelled one keeps its
  *     modules until cancelAt then drops to core — without any invalidation or reload (load counters unchanged, inside

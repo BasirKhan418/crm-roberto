@@ -39,7 +39,7 @@ import { updateAmendmentSchema } from '@/validators/amendment.schema';
 export type AmendmentRights = { canEdit: boolean; canManage: boolean; canDelete: boolean; canViewFinancials: boolean; canViewProgress: boolean; canViewMedia: boolean };
 
 /**
- * M07/F2 (agent A): one amendment (app/(crm)/projects/[id]/amendments/[amendmentId]). Field report info + photos + suggested
+ * M07/F2: one amendment (app/(crm)/projects/[id]/amendments/[amendmentId]). Field report info + photos + suggested
  * lines; while reported / draft: title / description / validity editing and the line editor (prices need
  * projectFinancials:view; totals, line totals and the contract impact before → after come from the server's PATCH /
  * GET answers); afterwards read-only lines with the server's amounts and the sent contract snapshots. Action bar from

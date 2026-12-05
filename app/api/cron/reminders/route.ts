@@ -33,11 +33,11 @@ async function runCron(request: NextRequest) {
 
     const reminder = await runReminderPass();
     const recurrence = await runRecurrencePass();
-    // M07/B4 (agent A, M07-D14): sent amendments past their validity → expired (idempotent).
+    // M07/B4 (M07-D14): sent amendments past their validity → expired (idempotent).
     const amendmentExpiry = await runAmendmentExpiryPass();
     // M07/B5 (M07-D14): daily invoice-schedule proposals (never issues an invoice; idempotent).
     const invoiceSchedule = (await runInvoiceSchedulePass()).totals;
-    // M09/B4 (agent B, M09-D10): daily licence pass (trial end, grace, suspension, renewal reminders; idempotent).
+    // M09/B4 (M09-D10): daily licence pass (trial end, grace, suspension, renewal reminders; idempotent).
     const licences = (await runLicencePass()).totals;
 
     const totals = {

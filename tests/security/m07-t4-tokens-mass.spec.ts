@@ -1,5 +1,5 @@
 /**
- * M07/T4 (agent B, Wave 3): public tokens, limits and mass assignment — the cells the m07-b4/b5/b6 security specs
+ * M07/T4 (Wave 3): public tokens, limits and mass assignment — the cells the m07-b4/b5/b6 security specs
  * leave open (audit in the Wave 3 report). Records are this spec's own (Alpha: own quote → draft project, own
  * completion project); Beta's shared sentAmendmentToken is never used here.
  * - amendment link: validity passed (signing.tokenExpiresAt in the past, still "sent") → 410 "expired" on GET, accept

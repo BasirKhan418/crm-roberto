@@ -3,7 +3,7 @@
  * The spec's "admin.companyExport.*" keys live in the new namespace `adminCompanyExport` (M10-D3).
  *
  * Namespaces:
- *   adminCompanyExport → Super Admin per-company data export (B4 API messages + F1 panel)   (Wave 1 agent B)
+ *   adminCompanyExport → Super Admin per-company data export (B4 API messages + F1 panel)
  *   releasePolish      → strings added by the F2 polish pass (hard-coded English replaced)   (Wave 2)
  *   releaseSecurity    → server messages of the M10 security-review fixes                    (lead)
  *
@@ -22,7 +22,7 @@ const lead: Block = {
 };
 // ── end lead ─────────────────────────────────────────────────────────────────
 
-// ── M10/B4 + F1 (Wave 1 agent B) ─────────────────────────────────────────────
+// ── M10/B4 + F1 ─────────────────────────────────────────────
 const agentB: Block = {
   en: {
     adminCompanyExport: {
@@ -105,7 +105,7 @@ const agentB: Block = {
     },
   },
 };
-// ── end M10/B4 + F1 (Wave 1 agent B) ─────────────────────────────────────────
+// ── end M10/B4 + F1 ─────────────────────────────────────────
 
 // ── M10/F2 (Wave 2) ──────────────────────────────────────────────────────────
 const polish: Block = {

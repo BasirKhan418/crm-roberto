@@ -23,7 +23,7 @@ export async function GET() {
         eventType: { $in: ['login_failed', 'portal_login_failed'] },
         createdAt: { $gte: since },
       }),
-      // M09-D13 (agent A): module requests of the last 30 days (AuditLog "module_requested").
+      // M09-D13: module requests of the last 30 days (AuditLog "module_requested").
       countRecentModuleRequests(),
     ]);
 

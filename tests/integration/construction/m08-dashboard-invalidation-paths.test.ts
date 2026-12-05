@@ -1,5 +1,5 @@
 /**
- * M08/T2 (agent A, Wave 2): the remaining write paths that must bump the construction dashboard version directly (M08
+ * M08/T2 (Wave 2): the remaining write paths that must bump the construction dashboard version directly (M08
  * §B3.3, §10 "activity events are in-process only"), beyond m08-dashboard-cache.test.ts (project update / status,
  * work item update, progress, amendment create, project invoice, credit note, payment route, invoice PATCH / DELETE,
  * requirement create / reserve, PO create, assignment create, absence create):

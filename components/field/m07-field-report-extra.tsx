@@ -21,7 +21,7 @@ export function useCanReportExtraWork(): boolean {
 }
 
 /**
- * M07/F2 (agent A): the /field "Report extra work" button of an assigned project: title, description, photos and
+ * M07/F2: the /field "Report extra work" button of an assigned project: title, description, photos and
  * suggested lines without prices (POST …/amendments/report; the managers are notified). No money anywhere.
  */
 export function FieldReportExtraWork({ projectId, projectLabel, online }: { projectId: string; projectLabel: string; online: boolean }) {

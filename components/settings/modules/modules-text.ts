@@ -1,7 +1,7 @@
 import type { Locale } from '@/components/providers/locale-provider';
 import { translate } from '@/lib/i18n/messages';
 
-/** M09/F2: `settingsModules.page.*` strings (lib/i18n/m09-messages.ts, Wave 2 agent C block). */
+/** M09/F2: `settingsModules.page.*` strings (lib/i18n/m09-messages.ts). */
 export function modulesText(locale: Locale) {
   return (key: string, replacements?: Record<string, string | number>) => translate(locale, `settingsModules.page.${key}`, replacements);
 }

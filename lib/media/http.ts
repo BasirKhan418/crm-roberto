@@ -40,7 +40,7 @@ export async function timelineViewerOf(auth: Granted): Promise<TimelineViewer> {
     getEffectiveModulePermissions({ ...base, moduleKey: "projects" }),
     canViewMaterialCost(auth),
     canViewProjectFinancials(auth),
-    // M07/B3–B4 (agent A): progress entries and amendment events on the timeline.
+    // M07/B3–B4: progress entries and amendment events on the timeline.
     getEffectiveModulePermissions({ ...base, moduleKey: "progress" }),
     getEffectiveModulePermissions({ ...base, moduleKey: "amendments" }),
     // M07/B7 (lead): issued project invoices and credit notes (invoices:view AND projectFinancials:view).

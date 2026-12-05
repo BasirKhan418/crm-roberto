@@ -499,7 +499,7 @@ export async function getAmendment(params: { companyId: IdLike; projectId: Objec
 }
 
 /**
- * M07/F2 (agent A): contract impact of an editable (reported / draft) amendment, for the detail page, opt-in through
+ * M07/F2: contract impact of an editable (reported / draft) amendment, for the detail page, opt-in through
  * `?include=contractPreview` on GET / PATCH (projectFinancials:view only). A dry run of applyAmendment on the CURRENT
  * work items, exactly like the send snapshot: before = contract totals now, after = before + this amendment (cents,
  * excl. / incl. VAT). null for other statuses (their snapshots are contractTotalsBefore / After) and when the lines

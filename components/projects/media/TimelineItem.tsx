@@ -40,7 +40,7 @@ const ICONS: Record<TimelineIcon, typeof ImageIcon> = {
   audit: HistoryIcon,
 };
 
-// M07/F1–F2 (agent A): rows of the M07 sources (lib/projects/timeline.ts): progress entries, amendment events and
+// M07/F1–F2: rows of the M07 sources (lib/projects/timeline.ts): progress entries, amendment events and
 // project invoices / credit notes. Money (amendment netExclTax, invoice totalExcludingTax, cents) is only in `refs` for
 // viewers with projectFinancials (the API strips it otherwise; invoices are not sent at all): shown only when present.
 const M07_ICONS = { progress: TrendingUpIcon, amendment: FilePenLineIcon, invoice: ReceiptTextIcon } as const;

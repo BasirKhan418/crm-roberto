@@ -1,5 +1,5 @@
 /**
- * M09/F2 (Wave 2 agent C): pure, client-safe helpers of the company Modules page (/settings/modules).
+ * M09/F2: pure, client-safe helpers of the company Modules page (/settings/modules).
  * No I/O, no clock: the page passes `now` where a date matters.
  */
 

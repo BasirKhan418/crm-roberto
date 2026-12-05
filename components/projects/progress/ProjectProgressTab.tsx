@@ -30,7 +30,7 @@ import { cn } from '@/lib/utils';
 import { batchProgressSchema } from '@/validators/progress.schema';
 
 /**
- * M07/F1 (agent A): project "Progress" tab, mobile first. GET …/progress/summary?include=settings: work items grouped
+ * M07/F1: project "Progress" tab, mobile first. GET …/progress/summary?include=settings: work items grouped
  * by section; each row shows number, description, unit, contract quantity, a progress bar with its text
  * ("45 %" + "54 / 120 m²") and the last update. Tap → the record drawer; "History" → the item's history drawer.
  * "End of day": an editable % column for every active item and ONE save (POST …/progress/batch, all-or-nothing) with

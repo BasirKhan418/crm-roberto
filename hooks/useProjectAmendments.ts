@@ -8,7 +8,7 @@ import type { AmendmentLineAction, AmendmentStatus } from '@/lib/construction/co
 import type { AmendmentLineBody } from '@/lib/construction/ui-amendments';
 
 /**
- * M07/F2 (agent A): amendments of a project (M07/B4 API). Money keys (line prices / totals, totals,
+ * M07/F2: amendments of a project (M07/B4 API). Money keys (line prices / totals, totals,
  * contractTotalsBefore / After, contractPreview) are ABSENT without projectFinancials:view: render only what is there.
  *  - useProjectAmendments: GET /api/projects/[id]/amendments?status&limit (newest first);
  *  - useAmendment: GET …/amendments/[amendmentId]?include=contractPreview (server dry run of the contract impact);

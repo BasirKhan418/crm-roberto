@@ -37,12 +37,12 @@ export type AuditAction =
   | "item_confirmed"
   | "item_unconfirmed"
   | "completed"
-  // M09/B5 (agent A)
+  // M09/B5
   | "module_requested"
-  // M09/B6 (agent C, add only)
+  // M09/B6 (add only)
   | "template_applied"
   | "template_apply_failed"
-  // M10/B4 (agent B, add only)
+  // M10/B4 (add only)
   | "company_export.requested"
   | "company_export.downloaded";
 
@@ -79,16 +79,16 @@ export type AuditEntity =
   | "purchaseOrder"
   // M06/B5 (append only)
   | "projectMedia"
-  // M07/B3–B4 (agent A, append only; the AuditLog enum already has them)
+  // M07/B3–B4 (append only; the AuditLog enum already has them)
   | "progress"
   | "amendment"
-  // M07/B6 (agent C)
+  // M07/B6
   | "completionReport"
-  // M09/B5 (agent A): module requests (M09-D13); M09/B4 (agent B): catalogue, plans and company licences
+  // M09/B5: module requests (M09-D13); M09/B4: catalogue, plans and company licences
   | "module"
   | "plan"
   | "subscription"
-  // M10/B4 (agent B)
+  // M10/B4
   | "companyExport";
 
 type AuditSource = "ui" | "api" | "system";

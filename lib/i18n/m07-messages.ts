@@ -13,7 +13,7 @@ export const m07Messages = {
     progress: {
       entityName: 'Progress',
       tabLabel: 'Progress',
-      // M07/F1 (agent A): Progress tab UI.
+      // M07/F1: Progress tab UI.
       ui: {
         regionLabel: 'Work items and progress',
         loading: 'Loading the progress…',
@@ -113,7 +113,7 @@ export const m07Messages = {
       },
       timeline: {
         recorded: 'Progress recorded',
-        // M07/F1 (agent A): History tab row.
+        // M07/F1: History tab row.
         typeLabel: 'Progress',
         detail: '{number} {description}: {percent} % ({quantity})',
         correction: 'Correction',
@@ -124,7 +124,7 @@ export const m07Messages = {
       entityName: 'Amendment',
       entityNamePlural: 'Amendments',
       tabLabel: 'Amendments',
-      // M07/F2 (agent A): Amendments UI (tab, detail page, field report, public page).
+      // M07/F2: Amendments UI (tab, detail page, field report, public page).
       ui: {
         loading: 'Loading the amendments…',
         loadFailed: 'The amendments could not be loaded.',
@@ -237,7 +237,7 @@ export const m07Messages = {
         actionsLabel: 'Amendment actions',
         photoAlt: 'Photo {index} of the report',
       },
-      // M07/F2 (agent A): public page /amendment/[token].
+      // M07/F2: public page /amendment/[token].
       publicUi: {
         loading: 'Loading the amendment…',
         title: 'Amendment {number}',
@@ -260,7 +260,7 @@ export const m07Messages = {
         acceptTitle: 'Accept and sign',
         signerName: 'Your full name (typed signature)',
         signature: 'Draw your signature',
-        // M07/T6 (agent C): accessible name of the drawing area + the typed-name alternative to drawing.
+        // M07/T6: accessible name of the drawing area + the typed-name alternative to drawing.
         signatureBox: 'Signature box: draw your signature with a finger or the mouse',
         typedSignature: 'Or type your full name to sign',
         typedSignatureHint: 'Typing your name writes it in the signature box; it counts as your signature.',
@@ -411,7 +411,7 @@ export const m07Messages = {
         refused: 'Amendment refused',
         cancelled: 'Amendment cancelled',
         expired: 'Amendment expired',
-        // M07/F2 (agent A): History tab row.
+        // M07/F2: History tab row.
         typeLabel: 'Amendment',
       },
     },
@@ -487,7 +487,7 @@ export const m07Messages = {
         final: 'Final invoice',
         fixed: 'Fixed amount',
       },
-      // M07/F3 (agent B): Billing tab, invoice wizard, schedule editor, send dialog, accountant portal.
+      // M07/F3: Billing tab, invoice wizard, schedule editor, send dialog, accountant portal.
       ui: {
         loading: 'Loading the billing…',
         loadFailed: 'The billing could not be loaded.',
@@ -712,7 +712,7 @@ export const m07Messages = {
       reasonTooLong: 'The reason is too long (1,000 characters max).',
       amountOrLines: 'Enter either an amount or quantities per work item.',
       lineLabel: 'Credit on invoice {number}',
-      // M07/F3 (agent B): credit-note dialog.
+      // M07/F3: credit-note dialog.
       ui: {
         title: 'Credit note for {number}',
         description: 'A credit note corrects an issued invoice; the invoice itself never changes. The credit note gets its own number and cannot be changed.',
@@ -756,10 +756,10 @@ export const m07Messages = {
         expired: 'This link has expired. Please contact the company.',
         alreadyDecided: 'This report was already answered.',
         invalidSignature: 'Please sign in the box before confirming.',
-        // M07/B6 (agent C)
+        // M07/B6
         tooManyRequests: 'Too many attempts. Please try again in a minute.',
       },
-      // M07/B6 (agent C)
+      // M07/B6
       alreadyExists: 'This project already has a completion report. Create a new version instead.',
       latestOnly: 'Only the latest version can be changed.',
       signNotAllowed: 'Only the project supervisor, its assigned team or a manager can have the report signed on site.',
@@ -785,7 +785,7 @@ export const m07Messages = {
         tooManyRecipients: 'At most 10 recipients.',
         reasonRequired: 'Please give a reason.',
       },
-      // M07/F4 (agent C): Completion tab, on-site signing, public acceptance page.
+      // M07/F4: Completion tab, on-site signing, public acceptance page.
       ui: {
         loading: 'Loading the completion report…',
         loadFailed: 'The completion report could not be loaded.',
@@ -1000,7 +1000,7 @@ export const m07Messages = {
     progress: {
       entityName: 'Avancement',
       tabLabel: 'Avancement',
-      // M07/F1 (agent A): Progress tab UI.
+      // M07/F1: Progress tab UI.
       ui: {
         regionLabel: 'Postes et avancement',
         loading: 'Chargement de l’avancement…',
@@ -1100,7 +1100,7 @@ export const m07Messages = {
       },
       timeline: {
         recorded: 'Avancement saisi',
-        // M07/F1 (agent A): History tab row.
+        // M07/F1: History tab row.
         typeLabel: 'Avancement',
         detail: '{number} {description} : {percent} % ({quantity})',
         correction: 'Correction',
@@ -1111,7 +1111,7 @@ export const m07Messages = {
       entityName: 'Avenant',
       entityNamePlural: 'Avenants',
       tabLabel: 'Avenants',
-      // M07/F2 (agent A): Amendments UI (tab, detail page, field report, public page).
+      // M07/F2: Amendments UI (tab, detail page, field report, public page).
       ui: {
         loading: 'Chargement des avenants…',
         loadFailed: 'Les avenants n’ont pas pu être chargés.',
@@ -1224,7 +1224,7 @@ export const m07Messages = {
         actionsLabel: 'Actions de l’avenant',
         photoAlt: 'Photo {index} du signalement',
       },
-      // M07/F2 (agent A): public page /amendment/[token].
+      // M07/F2: public page /amendment/[token].
       publicUi: {
         loading: 'Chargement de l’avenant…',
         title: 'Avenant {number}',
@@ -1247,7 +1247,7 @@ export const m07Messages = {
         acceptTitle: 'Accepter et signer',
         signerName: 'Vos nom et prénom (signature saisie)',
         signature: 'Dessinez votre signature',
-        // M07/T6 (agent C)
+        // M07/T6
         signatureBox: 'Cadre de signature : signez avec le doigt ou la souris',
         typedSignature: 'Ou saisissez votre nom complet pour signer',
         typedSignatureHint: 'Votre nom saisi s’écrit dans le cadre de signature ; il vaut signature.',
@@ -1398,7 +1398,7 @@ export const m07Messages = {
         refused: 'Avenant refusé',
         cancelled: 'Avenant annulé',
         expired: 'Avenant expiré',
-        // M07/F2 (agent A): History tab row.
+        // M07/F2: History tab row.
         typeLabel: 'Avenant',
       },
     },
@@ -1474,7 +1474,7 @@ export const m07Messages = {
         final: 'Facture de solde',
         fixed: 'Montant fixe',
       },
-      // M07/F3 (agent B): onglet Facturation, assistant de facture, échéancier, envoi, portail comptable.
+      // M07/F3: onglet Facturation, assistant de facture, échéancier, envoi, portail comptable.
       ui: {
         loading: 'Chargement de la facturation…',
         loadFailed: 'La facturation n’a pas pu être chargée.',
@@ -1699,7 +1699,7 @@ export const m07Messages = {
       reasonTooLong: 'Le motif est trop long (1 000 caractères max.).',
       amountOrLines: 'Saisissez soit un montant, soit des quantités par poste.',
       lineLabel: 'Avoir sur la facture {number}',
-      // M07/F3 (agent B): fenêtre d’avoir.
+      // M07/F3: fenêtre d’avoir.
       ui: {
         title: 'Avoir sur {number}',
         description: 'Un avoir corrige une facture émise ; la facture elle-même ne change jamais. L’avoir reçoit son propre numéro et ne peut pas être modifié.',
@@ -1743,10 +1743,10 @@ export const m07Messages = {
         expired: 'Ce lien a expiré. Veuillez contacter l’entreprise.',
         alreadyDecided: 'Une réponse a déjà été donnée à ce procès-verbal.',
         invalidSignature: 'Veuillez signer dans le cadre avant de confirmer.',
-        // M07/B6 (agent C)
+        // M07/B6
         tooManyRequests: 'Trop de tentatives. Veuillez réessayer dans une minute.',
       },
-      // M07/B6 (agent C)
+      // M07/B6
       alreadyExists: 'Ce projet a déjà un procès-verbal de réception. Créez plutôt une nouvelle version.',
       latestOnly: 'Seule la dernière version peut être modifiée.',
       signNotAllowed: 'Seuls le chef de chantier, l’équipe affectée au projet ou un responsable peuvent faire signer le procès-verbal sur place.',
@@ -1772,7 +1772,7 @@ export const m07Messages = {
         tooManyRecipients: '10 destinataires au maximum.',
         reasonRequired: 'Veuillez indiquer un motif.',
       },
-      // M07/F4 (agent C): onglet Réception, signature sur place, page publique d’acceptation.
+      // M07/F4: onglet Réception, signature sur place, page publique d’acceptation.
       ui: {
         loading: 'Chargement du procès-verbal…',
         loadFailed: 'Le procès-verbal n’a pas pu être chargé.',

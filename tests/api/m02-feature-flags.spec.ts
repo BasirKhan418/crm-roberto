@@ -219,7 +219,7 @@ const CONSTRUCTION_CALLS: Array<["GET" | "POST" | "PUT" | "PATCH" | "DELETE", st
   ["PUT", "/api/reminder-rules"],
   ["GET", `/api/projects/${beta.projects.inProgress}/reminder-rules`],
   ["PUT", `/api/projects/${beta.projects.inProgress}/reminder-rules`],
-  // M06/B3 (agent A)
+  // M06/B3
   ["GET", "/api/materials"],
   ["POST", "/api/materials"],
   ["GET", `/api/materials/${beta.materials.cement}`],
@@ -238,7 +238,7 @@ const CONSTRUCTION_CALLS: Array<["GET" | "POST" | "PUT" | "PATCH" | "DELETE", st
   ["POST", `/api/projects/${beta.projects.inProgress}/material-requirements/${beta.requirements.stocked}/consume`],
   ["GET", `/api/projects/${beta.projects.inProgress}/materials/overview`],
   // end M06/B3
-  // M06/B4 (agent A)
+  // M06/B4
   ["GET", "/api/purchase-orders"],
   ["POST", "/api/purchase-orders"],
   ["POST", "/api/purchase-orders/from-shortages"],
@@ -254,7 +254,7 @@ const CONSTRUCTION_CALLS: Array<["GET" | "POST" | "PUT" | "PATCH" | "DELETE", st
   ["POST", `/api/purchase-orders/${beta.purchaseOrders.draft}/receipts`],
   ["POST", `/api/purchase-orders/${beta.purchaseOrders.draft}/close-short`],
   // end M06/B4
-  // M06/B5 (agent B)
+  // M06/B5
   ["GET", `/api/projects/${beta.projects.inProgress}/media`],
   ["POST", `/api/projects/${beta.projects.inProgress}/media`],
   ["POST", `/api/projects/${beta.projects.inProgress}/media/presign`],
@@ -265,7 +265,7 @@ const CONSTRUCTION_CALLS: Array<["GET" | "POST" | "PUT" | "PATCH" | "DELETE", st
   ["POST", `/api/projects/${beta.projects.inProgress}/media/${beta.media.before}/reprocess`],
   ["GET", `/api/projects/${beta.projects.inProgress}/timeline`],
   // end M06/B5
-  // M06/B6 (agent C)
+  // M06/B6
   ["GET", `/api/projects/${beta.projects.inProgress}/threads`],
   ["POST", `/api/projects/${beta.projects.inProgress}/threads`],
   ["GET", `/api/projects/${beta.projects.inProgress}/threads/${beta.chat.internalThread}`],
@@ -283,13 +283,13 @@ const CONSTRUCTION_CALLS: Array<["GET" | "POST" | "PUT" | "PATCH" | "DELETE", st
   ["POST", `/api/projects/${beta.projects.inProgress}/external-participants/${beta.chat.participant}/revoke`],
   ["POST", `/api/projects/${beta.projects.inProgress}/external-participants/${beta.chat.participant}/renew`],
   // end M06/B6
-  // M07/B3 (agent A)
+  // M07/B3
   ["GET", `/api/projects/${beta.m07.multiVatProject}/work-items/${beta.m07.multiVatItems[0]}/progress`],
   ["POST", `/api/projects/${beta.m07.multiVatProject}/work-items/${beta.m07.multiVatItems[0]}/progress`],
   ["POST", `/api/projects/${beta.m07.multiVatProject}/progress/batch`],
   ["GET", `/api/projects/${beta.m07.multiVatProject}/progress/summary`],
   // end M07/B3
-  // M07/B4 (agent A)
+  // M07/B4
   ["GET", `/api/projects/${beta.m07.multiVatProject}/amendments`],
   ["POST", `/api/projects/${beta.m07.multiVatProject}/amendments`],
   ["POST", `/api/projects/${beta.m07.multiVatProject}/amendments/report`],
@@ -301,7 +301,7 @@ const CONSTRUCTION_CALLS: Array<["GET" | "POST" | "PUT" | "PATCH" | "DELETE", st
   ["POST", `/api/projects/${beta.m07.multiVatProject}/amendments/${beta.m07.reportedAmendment}/reopen`],
   ["GET", `/api/projects/${beta.m07.multiVatProject}/amendments/${beta.m07.reportedAmendment}/pdf`],
   // end M07/B4
-  // M07/B5 (agent B): project billing (the credit-note route is not feature-gated: invoices are not, M07-D16)
+  // M07/B5: project billing (the credit-note route is not feature-gated: invoices are not, M07-D16)
   ["GET", `/api/projects/${beta.m07.multiVatProject}/billing/summary`],
   ["POST", `/api/projects/${beta.m07.multiVatProject}/billing/preview`],
   ["POST", `/api/projects/${beta.m07.multiVatProject}/billing/issue`],
@@ -309,7 +309,7 @@ const CONSTRUCTION_CALLS: Array<["GET" | "POST" | "PUT" | "PATCH" | "DELETE", st
   ["PUT", `/api/projects/${beta.m07.multiVatProject}/billing/schedule`],
   ["POST", `/api/projects/${beta.m07.multiVatProject}/billing/schedule/${beta.m07.scheduleEntries[0]}/skip`],
   // end M07/B5
-  // M07/B6 (agent C): Beta has construction OFF → every completion route answers 403 before any lookup (any id).
+  // M07/B6: Beta has construction OFF → every completion route answers 403 before any lookup (any id).
   ["GET", `/api/projects/${beta.projects.inProgress}/completion-reports`],
   ["POST", `/api/projects/${beta.projects.inProgress}/completion-reports`],
   ["GET", `/api/projects/${beta.m07.multiVatProject}/completion-reports/${beta.m07.completionReport}`],
@@ -320,7 +320,7 @@ const CONSTRUCTION_CALLS: Array<["GET" | "POST" | "PUT" | "PATCH" | "DELETE", st
   ["GET", `/api/projects/${beta.m07.multiVatProject}/completion-reports/${beta.m07.completionReport}/pdf`],
   ["PATCH", `/api/projects/${beta.m07.multiVatProject}/completion-reports/${beta.m07.completionReport}/reservations/${beta.m07.completionReservation}/resolve`],
   // end M07/B6
-  // M08/B3 (agent A): the construction dashboard answers 403 "Feature disabled" before any query parsing.
+  // M08/B3: the construction dashboard answers 403 "Feature disabled" before any query parsing.
   ["GET", "/api/construction/dashboard"],
   // end M08/B3
 ];

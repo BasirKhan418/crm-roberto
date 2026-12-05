@@ -1,5 +1,5 @@
 /**
- * M09/F5 (Wave 2 agent C): EN/FR strings of the Super Admin template builder (/admin/templates, /admin/templates/[key]).
+ * M09/F5: EN/FR strings of the Super Admin template builder (/admin/templates, /admin/templates/[key]).
  * Admin screens keep their translations local (pattern of app/admin/companies/[id]/page.tsx, M09 §6 F3); the server
  * messages (`templates.errors.*`) come from lib/i18n/m09-messages.ts through resolveTranslatedText.
  */

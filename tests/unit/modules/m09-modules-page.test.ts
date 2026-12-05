@@ -1,5 +1,5 @@
 /**
- * M09/F2 (Wave 2 agent C): pure helpers of the company Modules page (lib/modules/modules-page.ts), every branch.
+ * M09/F2: pure helpers of the company Modules page (lib/modules/modules-page.ts), every branch.
  */
 import { describe, expect, it } from "vitest";
 

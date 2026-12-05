@@ -23,7 +23,7 @@ const WorkSnapshotSchema = new mongoose.Schema(
     contractQuantity: { type: Number, default: 0 },
     completedQuantity: { type: Number, default: 0 },
     completedPercent: { type: Number, default: 0 },
-    // M07/B6 (agent C): contract amount of the line at snapshot time (cents; shown in the PDF unless
+    // M07/B6: contract amount of the line at snapshot time (cents; shown in the PDF unless
     // hideAmountsOnCompletion, stripped from API responses without projectFinancials:view).
     contractAmountExclTax: { type: Number, default: null },
   },

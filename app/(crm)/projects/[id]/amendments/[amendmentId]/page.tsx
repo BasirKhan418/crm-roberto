@@ -12,7 +12,7 @@ import { translate } from '@/lib/i18n/messages';
 import type { PermissionModuleKey } from '@/lib/permissions';
 import { getDefaultCrmLandingPath, hasModuleActionAccess } from '@/lib/route-access';
 
-/** M07/F2 (agent A): one amendment of a project (construction feature + amendments:view; the API checks project access). */
+/** M07/F2: one amendment of a project (construction feature + amendments:view; the API checks project access). */
 export default function AmendmentPage() {
   const router = useRouter();
   const params = useParams<{ id: string; amendmentId: string }>();

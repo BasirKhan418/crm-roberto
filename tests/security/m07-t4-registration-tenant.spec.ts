@@ -1,5 +1,5 @@
 /**
- * M07/T4 (agent B, Wave 3): registration and tenant isolation of EVERY M07 route (01-TESTING-STRATEGY §4.4), beyond
+ * M07/T4 (Wave 3): registration and tenant isolation of EVERY M07 route (01-TESTING-STRATEGY §4.4), beyond
  * the generic suites and the per-step m07-b4/b5/b6 specs:
  * - registration: the set of M07 routes discovered on disk equals the declared list (a new M07 route fails here until
  *   it is classified); each one has the declared class (company / public-token / cron); each company HANDLER calls

@@ -41,7 +41,7 @@ export const NOTIFICATION_TYPES = [
   'invoice_proposal_ready',
   'completion_signed',
   'completion_refused',
-  // M09/B4 (agent B): licence cron notices to the company administrators (append only)
+  // M09/B4: licence cron notices to the company administrators (append only)
   'licence_changed',
   'licence_renewal_reminder',
   // end M09/B4

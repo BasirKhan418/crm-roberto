@@ -1,5 +1,5 @@
 /**
- * M07/T3 (agent B, Wave 3): the Wave 2 opt-in query parameters, on the spec's OWN draft project (accepted quote →
+ * M07/T3 (Wave 3): the Wave 2 opt-in query parameters, on the spec's OWN draft project (accepted quote →
  * project, WI 1.1 100 m² × 100.00 € at 17 %, WI 1.2 8 u × 120.00 € at 8 %; deleted afterwards):
  * - GET /api/projects/[id]/progress/summary?include=settings → + settings { allowProgressOverrun } for every role
  *   that may read the summary; the money keys stay ABSENT for the technician; any other include value or none → the

@@ -64,7 +64,7 @@ function unavailableOf(status: number, error: unknown): Unavailable {
 }
 
 /**
- * M07/F2 (agent A): the customer's page of an amendment (/amendment/[token]), without session or CRM shell, branded
+ * M07/F2: the customer's page of an amendment (/amendment/[token]), without session or CRM shell, branded
  * with the company of the token's record. Summary, lines and totals as stored by the server, PDF link, then Accept
  * (full name — the typed alternative to the drawing —, SignatureCanvas, "I accept" checkbox) or Refuse (reason).
  * States mirror /sign/[token]: not found (404), expired / cancelled (410), already answered (409). Never shows

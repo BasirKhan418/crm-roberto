@@ -1,5 +1,5 @@
 /**
- * M10/B1 (agent E): index audit on the in-memory replica set. After every model's init() (which builds the declared
+ * M10/B1: index audit on the in-memory replica set. After every model's init() (which builds the declared
  * indexes) scripts/audit-indexes.ts must report no drift; it must report (never fix) a missing and an extra index;
  * and the ExpenseCategory partial unique index (canonicalKey) is now actually built and enforced.
  */

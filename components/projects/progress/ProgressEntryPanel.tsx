@@ -22,7 +22,7 @@ import { cn } from '@/lib/utils';
 import { recordProgressSchema } from '@/validators/progress.schema';
 
 /**
- * M07/F1 (agent A): the "record progress" bottom drawer (side sheet on desktop) of one work item. Segmented control
+ * M07/F1: the "record progress" bottom drawer (side sheet on desktop) of one work item. Segmented control
  * % | Quantity, a decimal input (inputMode decimal, "12,5" accepted), quick 25 / 50 / 75 / 100 %, the invoiced
  * quantity as a lower bound, an overrun warning (company allows it) or a block with the explanation (it does not),
  * an optional note and photos (M06 uploader; the created media are attached). POST …/work-items/[id]/progress.

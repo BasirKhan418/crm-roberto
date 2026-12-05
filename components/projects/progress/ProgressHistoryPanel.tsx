@@ -16,7 +16,7 @@ import { translate } from '@/lib/i18n/messages';
 import { formatQuantity, formatQuantityWithUnit } from '@/lib/materials/ui-format';
 
 /**
- * M07/F1 (agent A): progress history of one work item (GET …/work-items/[id]/progress, newest first, "Load more"):
+ * M07/F1: progress history of one work item (GET …/work-items/[id]/progress, newest first, "Load more"):
  * who, when, the cumulative value, what was typed, the note, photo count, correction / overrun badges (with text).
  */
 export function ProgressHistoryPanel({ projectId, item, onOpenChange }: { projectId: string; item: ProgressSummaryRow | null; onOpenChange: (open: boolean) => void }) {

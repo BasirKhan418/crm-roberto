@@ -25,7 +25,7 @@ const formSchema = reportAmendmentSchema.pick({ title: true, description: true }
 type FormValues = { title: string; description: string | null; lines: SuggestedLineText[] };
 
 /**
- * M07/F2 (agent A): "Report extra work" (from /field and from the project's Progress / Amendments tabs): title,
+ * M07/F2: "Report extra work" (from /field and from the project's Progress / Amendments tabs): title,
  * description, photos (the M06 uploader; the created media ids are attached), optional suggested lines
  * (description / unit / quantity, NO prices). POST /api/projects/[id]/amendments/report → status "reported" and the
  * managers are notified. Usable by technicians: nothing here shows or sends money.

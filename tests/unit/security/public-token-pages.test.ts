@@ -1,5 +1,5 @@
 /**
- * M07/F2 (agent A): the public token pages the proxy never redirects (lib/route-access.ts isPublicTokenPagePath):
+ * M07/F2: the public token pages the proxy never redirects (lib/route-access.ts isPublicTokenPagePath):
  * /sign (quotes), /amendment (amendment acceptance) and /completion (remote completion signature) — and nothing that
  * merely starts with the same letters (/signup, /amendments-report, /completions) or a CRM page.
  */

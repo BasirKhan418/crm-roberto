@@ -125,7 +125,7 @@ const ID_BODIES: Record<string, Record<string, unknown>> = {
   "POST /api/projects/[id]/checklists": { date: "2026-12-01" },
   // M05/B5: a valid override, so the answer proves the feature / ownership check.
   "PUT /api/projects/[id]/reminder-rules": { rules: [{ event: "assignment_start", offsetsMinutes: [60], channels: ["push"], recipients: "assignees", isActive: true }] },
-  // M06/B3 (agent A): valid bodies, so the answer proves the feature / ownership check, not the validation.
+  // M06/B3: valid bodies, so the answer proves the feature / ownership check, not the validation.
   "PATCH /api/materials/[id]": { name: "Cross-company rename" },
   "POST /api/materials/[id]/adjust": { quantity: 1, reason: "Cross-company" },
   "POST /api/materials/[id]/receive": { quantity: 1 },
@@ -136,7 +136,7 @@ const ID_BODIES: Record<string, Record<string, unknown>> = {
   "POST /api/projects/[id]/material-requirements/[reqId]/release": { quantity: 1 },
   "POST /api/projects/[id]/material-requirements/[reqId]/consume": { quantity: 1 },
   // end M06/B3
-  // M06/B4 (agent A)
+  // M06/B4
   "PATCH /api/purchase-orders/[id]": { notes: "Cross-company edit" },
   "POST /api/purchase-orders/[id]/reject": { reason: "Cross-company" },
   "POST /api/purchase-orders/[id]/cancel": { reason: "Cross-company" },
@@ -144,12 +144,12 @@ const ID_BODIES: Record<string, Record<string, unknown>> = {
   "POST /api/purchase-orders/[id]/receipts": { lines: [{ lineId: alpha.purchaseOrders.sentLine, quantity: 1 }] },
   "POST /api/purchase-orders/[id]/close-short": { reason: "Cross-company" },
   // end M06/B4
-  // M06/B5 (agent B): valid bodies, so the answer proves the feature / ownership check, not the validation.
+  // M06/B5: valid bodies, so the answer proves the feature / ownership check, not the validation.
   "POST /api/projects/[id]/media/presign": { fileName: "site.jpg", mimeType: "image/jpeg", sizeBytes: 1024, kind: "photo" },
   "POST /api/projects/[id]/media": { kind: "comment", comment: "Cross-company comment" },
   "PATCH /api/projects/[id]/media/[mediaId]": { title: "Cross-company rename" },
   // end M06/B5
-  // M06/B6 (agent C): valid bodies, so the answer proves the feature / ownership check (Beta roles: construction OFF).
+  // M06/B6: valid bodies, so the answer proves the feature / ownership check (Beta roles: construction OFF).
   "POST /api/projects/[id]/threads": { title: "Cross-company thread", visibility: "internal" },
   "PATCH /api/projects/[id]/threads/[threadId]": { title: "Cross-company rename" },
   "POST /api/projects/[id]/threads/[threadId]/messages": { body: "Cross-company message" },
@@ -158,26 +158,26 @@ const ID_BODIES: Record<string, Record<string, unknown>> = {
   "POST /api/projects/[id]/external-participants": { role: "customer", name: "Cross-company guest", email: "cross-company@example.test" },
   "PATCH /api/projects/[id]/external-participants/[participantId]": { permissions: { canPost: false } },
   // end M06/B6
-  // M07/B3 (agent A): valid bodies, so the answer proves the feature / ownership check (Beta roles: construction OFF).
+  // M07/B3: valid bodies, so the answer proves the feature / ownership check (Beta roles: construction OFF).
   "POST /api/projects/[id]/work-items/[workItemId]/progress": { mode: "percent", value: 10 },
   "POST /api/projects/[id]/progress/batch": { entries: [{ workItemId: alpha.m07.multiVatItems[0], mode: "percent", value: 10 }] },
   // end M07/B3
-  // M07/B4 (agent A)
+  // M07/B4
   "POST /api/projects/[id]/amendments": { title: "Cross-company amendment" },
   "POST /api/projects/[id]/amendments/report": { title: "Cross-company report" },
   "PATCH /api/projects/[id]/amendments/[amendmentId]": { title: "Cross-company rename" },
   "POST /api/projects/[id]/amendments/[amendmentId]/send": { recipients: ["cross-company@example.test"] },
   // end M07/B4
-  // M07/B5 (agent B): valid bodies, so the answer proves the feature / ownership check, not the validation.
+  // M07/B5: valid bodies, so the answer proves the feature / ownership check, not the validation.
   "POST /api/projects/[id]/billing/preview": { kind: "advance", mode: "percent", value: 10 },
   "POST /api/projects/[id]/billing/issue": { kind: "advance", mode: "percent", value: 10 },
   "PUT /api/projects/[id]/billing/schedule": { entries: [] },
   "POST /api/invoices/[id]/credit-note": { amountExclTax: 100, reason: "Cross-company credit" },
   // end M07/B5
-  // M07/F3 (agent B): valid body, so the answer proves the ownership check.
+  // M07/F3: valid body, so the answer proves the ownership check.
   "POST /api/invoices/[id]/credit-note/preview": { amountExclTax: 100 },
   // end M07/F3
-  // M07/B6 (agent C): valid bodies, so the answer proves the feature / ownership check (Beta roles: construction OFF).
+  // M07/B6: valid bodies, so the answer proves the feature / ownership check (Beta roles: construction OFF).
   "PATCH /api/projects/[id]/completion-reports/[reportId]": { summary: "Cross-company edit" },
   "POST /api/projects/[id]/completion-reports/[reportId]/sign-onsite": { signerName: "Cross-company", signatureDataUrl: "data:image/png;base64,iVBORw0KGgo=" },
   "POST /api/projects/[id]/completion-reports/[reportId]/send-remote": { recipients: ["cross-company@example.test"] },

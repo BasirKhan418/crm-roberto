@@ -1,5 +1,5 @@
 /**
- * M07/T6 (agent C): what the Wave 2 billing smoke (m07-billing.a11y.spec.ts: tab, schedule, wizard PREVIEW, credit
+ * M07/T6: what the Wave 2 billing smoke (m07-billing.a11y.spec.ts: tab, schedule, wizard PREVIEW, credit
  * note) does not cover, on a project this spec CREATES (own accepted quote 100 m² × 100.00 € at 17 %, the technician
  * on the team; never a seeded project):
  *  - axe 0 serious / critical on every OTHER wizard step — 1 (kind), 2 (parameters, also with a validation error),

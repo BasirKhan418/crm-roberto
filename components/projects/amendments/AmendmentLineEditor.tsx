@@ -24,7 +24,7 @@ const SAVE_DELAY_MS = 700;
 type SaveState = 'idle' | 'saving' | 'saved' | 'error';
 
 /**
- * M07/F2 (agent A): line editor of a reported / draft amendment (projectFinancials:view): add a new item (description,
+ * M07/F2: line editor of a reported / draft amendment (projectFinancials:view): add a new item (description,
  * unit, quantity, unit price excl. VAT, VAT), remove a quantity from an active work item (a select showing each item's
  * contract and invoiced quantities) or change its quantity (±). Every valid change is saved with a debounced PATCH
  * (?include=contractPreview); the totals, the line totals and the contract impact shown come from the SERVER's answer

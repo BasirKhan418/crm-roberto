@@ -1,5 +1,5 @@
 /**
- * M07/B3–B4 (agent A): API-spec fixtures. Every spec builds its OWN Alpha project (accepted quote → create-project as
+ * M07/B3–B4: API-spec fixtures. Every spec builds its OWN Alpha project (accepted quote → create-project as
  * a draft, the technician on the team), so the seeded projects are never changed (M07-D12). The project is deleted
  * in afterAll. Amounts are cents.
  */

@@ -6,9 +6,9 @@ const AuditLogSchema = new mongoose.Schema(
       type: String,
       // M02 appends: client, quote, catalogue, customField, workflow, companySettings (add only).
       enum: ["expense", "invoice", "supplier", "user", "ticket", "report", "client", "quote", "catalogue", "customField", "workflow", "companySettings", "project", "task", "calendarEvent", "document", "decision", "shareLink", "timeEntry", "tender", "workItem", "assignment", "absence", "checklist", "checklistTemplate", "reminderRule", "material", "materialRequirement", "purchaseOrder", "projectMedia", "progress", "amendment", "invoiceSchedule", "completionReport",
-        // M09/B5 (agent A): module requests (M09-D13); M09/B4 (agent B): catalogue (platform rows use the zero companyId) + licences.
+        // M09/B5: module requests (M09-D13); M09/B4: catalogue (platform rows use the zero companyId) + licences.
         "module", "plan", "subscription",
-        // M10/B4 (agent B): Super Admin per-company data export.
+        // M10/B4: Super Admin per-company data export.
         "companyExport"],
       required: true,
       index: true,
@@ -65,12 +65,12 @@ const AuditLogSchema = new mongoose.Schema(
         "item_confirmed",
         "item_unconfirmed",
         "completed",
-        // M09/B5 (agent A, add only): a company asked the platform for a module (M09-D13).
+        // M09/B5 (add only): a company asked the platform for a module (M09-D13).
         "module_requested",
-        // M09/B6 (agent C, add only): industry template applied to a company / failed at workspace setup.
+        // M09/B6 (add only): industry template applied to a company / failed at workspace setup.
         "template_applied",
         "template_apply_failed",
-        // M10/B4 (agent B, add only): Super Admin per-company data export requested / downloaded.
+        // M10/B4 (add only): Super Admin per-company data export requested / downloaded.
         "company_export.requested",
         "company_export.downloaded",
       ],
@@ -124,7 +124,7 @@ AuditLogSchema.index({ companyId: 1, action: 1, performedAt: -1 });
 AuditLogSchema.index({ companyId: 1, entityType: 1, performedAt: -1 });
 // M06/B5: project timeline (audit entries of one project, cursor (performedAt, _id) desc, served without a SORT stage).
 AuditLogSchema.index({ companyId: 1, entityType: 1, entityId: 1, performedAt: -1, _id: -1 }, { name: "audit_entity_timeline" });
-// M09/B5 (agent A): platform-wide list of one action, newest first (GET /api/admin/module-requests, admin badge).
+// M09/B5: platform-wide list of one action, newest first (GET /api/admin/module-requests, admin badge).
 AuditLogSchema.index({ action: 1, performedAt: -1, _id: -1 }, { name: "audit_action_recent" });
 
 export default mongoose.models.AuditLog || mongoose.model("AuditLog", AuditLogSchema);

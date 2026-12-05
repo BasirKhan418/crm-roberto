@@ -27,7 +27,7 @@ import { cn } from '@/lib/utils';
 const FIELD_STAFF = new Set(['technician', 'standard_user']);
 
 /**
- * M07/F4 (agent C): project "Completion" tab (procès-verbal de réception).
+ * M07/F4: project "Completion" tab (procès-verbal de réception).
  *  - versions list (newest first) and the selected version;
  *  - draft + completion:edit → editor (date, summary, read-only work snapshot with refresh, accepted amendments, photos
  *    Before / During / After ≤ 60, reservations, customer comments);

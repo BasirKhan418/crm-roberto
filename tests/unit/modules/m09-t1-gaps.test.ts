@@ -1,5 +1,5 @@
 /**
- * M09 §7 T1 gap audit (Wave 3, agent C). The existing T1 files cover each rule with chosen examples; these tests
+ * M09 §7 T1 gap audit (Wave 3). The existing T1 files cover each rule with chosen examples; these tests
  * close what they leave open:
  *  1. Every legacy flag combination (2^13 × 3 aiTenderImport states = 24,576 companies):
  *     - without a subscription the resolver returns the legacy flags exactly (M09-D4);

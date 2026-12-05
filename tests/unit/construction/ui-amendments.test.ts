@@ -1,5 +1,5 @@
 /**
- * M07/F2 (agent A): lib/construction/ui-amendments.ts — editor lines ↔ PATCH bodies (comma decimals, euros → cents,
+ * M07/F2: lib/construction/ui-amendments.ts — editor lines ↔ PATCH bodies (comma decimals, euros → cents,
  * remove sent negative, signed modify), recipients parsing, suggested lines and the action bar.
  */
 import { describe, expect, it } from "vitest";

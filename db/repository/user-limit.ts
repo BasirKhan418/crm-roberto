@@ -1,5 +1,5 @@
 /**
- * M09/B2 (agent A): plan user limit (entitlements.limits.maxUsers; null = unlimited, e.g. a company without a
+ * M09/B2: plan user limit (entitlements.limits.maxUsers; null = unlimited, e.g. a company without a
  * subscription). Seats in use = active, non-revoked users of the company (account_status "active",
  * accessRevokedAt null, invitation none/accepted) + pending, unexpired invitations (invitations are User rows with
  * invitationStatus "pending" and invitationExpiresAt in the future). Super admins never count.

@@ -1,5 +1,5 @@
 /**
- * M09/B5 (agent A): company module settings, module discovery, module requests and the Super Admin request list.
+ * M09/B5: company module settings, module discovery, module requests and the Super Admin request list.
  *  - GET /api/settings/modules + /catalogue shapes (no prices on the settings list, integer cents on the catalogue).
  *  - PATCH: standard_user / manager → 403; core module → 400; not entitled / unknown / duplicates / extra field → 400.
  *  - Hide ≠ disable: hiding "tickets" on Alpha (no other spec hides it) keeps GET /api/tickets at 200 and lists it

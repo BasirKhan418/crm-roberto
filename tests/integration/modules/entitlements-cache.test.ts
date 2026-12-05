@@ -1,5 +1,5 @@
 /**
- * M09/B2 (agent A): the entitlements cache of lib/modules/entitlements.ts (M09 §4.5).
+ * M09/B2: the entitlements cache of lib/modules/entitlements.ts (M09 §4.5).
  * Second call served from the cache; invalidateEntitlements(companyId) / invalidateEntitlements() (catalogue)
  * → recomputed; the Company row is always fresh; Redis down → still correct; the batch loader uses a constant
  * number of queries; T7 micro-benchmark (cached ≤ 5 ms in-process, uncached ≤ 50 ms).

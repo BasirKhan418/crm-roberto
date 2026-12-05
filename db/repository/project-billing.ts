@@ -945,7 +945,7 @@ export function scheduleToday(now: Date = new Date()): { today: string; tomorrow
   return { today, tomorrow: addDays(today, 1) };
 }
 
-// ── Credit-note dialog (M07/F3, agent B): context + preview, nothing saved ──
+// ── Credit-note dialog (M07/F3): context + preview, nothing saved ──
 
 export type CreditNoteContext = {
   invoiceId: string;

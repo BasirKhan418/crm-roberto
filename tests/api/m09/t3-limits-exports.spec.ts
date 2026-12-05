@@ -1,5 +1,5 @@
 /**
- * M09/T3 (Wave 3, agent A): the T3 lines no other M09 API spec covers, at the HTTP level.
+ * M09/T3 (Wave 3): the T3 lines no other M09 API spec covers, at the HTTP level.
  *  - user limit 409: the plan's maxUsers counts active users + pending invitations; the next invitation → 409
  *    entitlements.errors.userLimitReached {limit, used}; extraUsers raises the limit; accepting a pending invitation
  *    after the limit was lowered → 409 (nothing accepted), raised again → the same token is accepted.

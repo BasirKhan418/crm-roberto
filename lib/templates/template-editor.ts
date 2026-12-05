@@ -1,5 +1,5 @@
 /**
- * M09/F2 + F5 (Wave 2 agent C): pure, client-safe helpers of the template UIs: the company preview dialog
+ * M09/F2 + F5: pure, client-safe helpers of the template UIs: the company preview dialog
  * (create / skip / conflict lists of a TemplatePlan) and the Super Admin template builder (terminology rows, units,
  * dashboard widgets order, suggested modules, import file parsing, duplicate key suggestion).
  */

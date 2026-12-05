@@ -1,5 +1,5 @@
 /**
- * M08/T4 (agent A): the test-only overrides of GET /api/construction/dashboard and the query parser's handling of
+ * M08/T4: the test-only overrides of GET /api/construction/dashboard and the query parser's handling of
  * prototype keys.
  *  - asOf is accepted only when testOverrideEnv() === "test" (test routes enabled); in production it is an unknown key.
  *  - x-no-cache bypasses the cache only on test servers and only with the exact value "1".

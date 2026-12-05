@@ -2,7 +2,7 @@
  * M06/T3: 402 quota answers at the API level (M06-D9), set through the Super Admin quotas route
  * (/api/admin/companies/[id]/quotas), on a company this spec creates for itself.
  *
- * Why its own company (decision, M06/T3 agent B): the quota routes change company-wide state. Alpha's storage quota is
+ * Why its own company (decision, M06/T3): the quota routes change company-wide state. Alpha's storage quota is
  * used by every spec that uploads (media, chat, documents…) and Alpha's voiceMessages / videoMessages flags are
  * asserted OFF by chat-threads.spec.ts, m06-chat-security.spec.ts and the M06 E2E specs, which run in parallel
  * workers (CI runs every Playwright project in one invocation). Beta has construction OFF (m02-feature-flags.spec.ts).

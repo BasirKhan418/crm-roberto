@@ -1,5 +1,5 @@
 /**
- * M09/F2 + F5 (Wave 2 agent C): pure helpers of the template UIs (lib/templates/template-editor.ts), every branch.
+ * M09/F2 + F5: pure helpers of the template UIs (lib/templates/template-editor.ts), every branch.
  */
 import { describe, expect, it } from "vitest";
 
