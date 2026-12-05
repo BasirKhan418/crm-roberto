@@ -7,6 +7,7 @@ import { toast } from "sonner";
 import { useLocale } from "@/components/providers/locale-provider";
 import { broadcastAuthRefresh } from "@/lib/auth-refresh";
 import { translate } from "@/lib/i18n/messages";
+import { resetAuthMeCache } from "@/hooks/useAuthMe";
 
 type MeResponse = {
   success?: boolean;
@@ -43,6 +44,7 @@ export function SuspensionSseListener() {
           cache: "no-store",
         });
       } finally {
+        await resetAuthMeCache();
         router.replace("/login?suspended=1");
       }
     };

@@ -130,15 +130,24 @@ function computeCounts(items: SidebarBadgeItemsPayload, seen: SidebarSeenState):
   return next;
 }
 
+// Last answer, kept for the whole browser session. The sidebar mounts again on every page change (each page renders
+// its own CrmShell), so new mounts start from these values instead of blinking back to 0 until the fetch returns.
+let lastItems: SidebarBadgeItemsPayload = {
+  quotes: [],
+  invoices: [],
+  tickets: { unreadCount: 0 },
+  expenses: { unpaidCount: 0, overdueCount: 0 },
+};
+let lastBadges: SidebarBadges = EMPTY_BADGES;
+
 export function useSidebarBadges() {
-  const [badges, setBadges] = useState<SidebarBadges>(EMPTY_BADGES);
+  const [badges, setBadgesState] = useState<SidebarBadges>(() => lastBadges);
+  const setBadges = useCallback((next: SidebarBadges) => {
+    lastBadges = next;
+    setBadgesState(next);
+  }, []);
   const fetchRef = useRef<() => Promise<void>>(async () => {});
-  const itemsRef = useRef<SidebarBadgeItemsPayload>({
-    quotes: [],
-    invoices: [],
-    tickets: { unreadCount: 0 },
-    expenses: { unpaidCount: 0, overdueCount: 0 },
-  });
+  const itemsRef = useRef<SidebarBadgeItemsPayload>(lastItems);
   const pathname = usePathname();
 
   useEffect(() => {
@@ -164,6 +173,7 @@ export function useSidebarBadges() {
             pendingApprovalCount: payload.data.purchaseOrders?.pendingApprovalCount ?? 0,
           },
         };
+        lastItems = itemsRef.current;
         setBadges(computeCounts(itemsRef.current, readSeenState()));
       } catch {
         // Keep previous counts on transient errors.
@@ -205,7 +215,7 @@ export function useSidebarBadges() {
       source?.close();
       window.clearInterval(intervalId);
     };
-  }, []);
+  }, [setBadges]);
 
   const refresh = useCallback(() => fetchRef.current(), []);
 
@@ -245,7 +255,7 @@ export function useSidebarBadges() {
       window.removeEventListener('sidebar-badges:refresh', handleRefresh);
       window.removeEventListener('sidebar-badges:mark-read', handleMarkRead as EventListener);
     };
-  }, []);
+  }, [setBadges]);
 
   return { badges, refresh };
 }

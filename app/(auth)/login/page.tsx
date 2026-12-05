@@ -23,6 +23,7 @@ import { Label } from "@/components/ui/label"
 import { useLocale } from "@/components/providers/locale-provider"
 import { createI18nKey as i18nKey, resolveTranslatedText, translate } from "@/lib/i18n/messages"
 import { cn } from "@/lib/utils"
+import { resetAuthMeCache } from "@/hooks/useAuthMe";
 
 const loginSchema = z.object({
   email: z.string().email(i18nKey('validation.enterValidBusinessEmail')),
@@ -98,6 +99,7 @@ export default function LoginPage() {
       console.log("Login result:", result)
         setIsLoading(false)
         if(result.success){
+          await resetAuthMeCache()
           toast.success(resolveTranslatedText(locale, result.message, t.toastLoginSuccess))
           if(result.isOnboardingComplete){
             router.push("/dashboard")

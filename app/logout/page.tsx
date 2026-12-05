@@ -4,6 +4,7 @@ import { useRouter } from 'next/navigation';
 import { useEffect } from 'react';
 
 import { Loader2Icon } from 'lucide-react';
+import { resetAuthMeCache } from '@/hooks/useAuthMe';
 
 export default function LogoutPage() {
   const router = useRouter();
@@ -13,6 +14,7 @@ export default function LogoutPage() {
       try {
         await fetch('/api/logout', { method: 'POST' });
       } finally {
+        await resetAuthMeCache();
         router.replace('/login');
       }
     }

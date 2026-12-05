@@ -19,6 +19,7 @@ import {
   resolveTranslatedText,
 } from "@/lib/i18n/messages";
 import { cn } from "@/lib/utils";
+import { resetAuthMeCache } from "@/hooks/useAuthMe";
 
 const acceptSchema = z
   .object({
@@ -228,6 +229,7 @@ export default function SignupPage() {
         return;
       }
 
+      await resetAuthMeCache();
       toast.success(t.acceptSuccess);
       const redirectTo = typeof result?.data?.redirectTo === "string" ? result.data.redirectTo : "/dashboard";
       router.push(redirectTo);
