@@ -72,7 +72,7 @@ describe("M10/F2 polish", () => {
   it("the admin companies search and status filter have accessible names", () => {
     const source = read("app/admin/companies/page.tsx");
     expect(source).toContain("placeholder={t.search} aria-label={t.search}");
-    expect(source).toContain('<SelectTrigger className="h-11 w-full rounded-xl" aria-label={t.status}>');
+    expect(source).toMatch(/<SelectTrigger className="[^"]*" aria-label=\{t\.status\}>/);
   });
 
   it("the admin licence badge shares the company-side licence tone helper", () => {

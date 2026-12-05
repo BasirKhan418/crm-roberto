@@ -60,7 +60,7 @@ const sidebarMessages = {
   },
   fr: {
     brand: 'Roby',
-    tagline: 'Cockpit operations plateforme',
+    tagline: 'Cockpit des opérations plateforme',
     badgeTitles: {
       suspendedCompanies: (n: number) => `${n} entreprise(s) suspendue(s)`,
       failedAccess: (n: number) => `${n} tentative(s) de connexion echouee(s) sur 24 h`,

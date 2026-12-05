@@ -665,7 +665,7 @@ function TableCellViewer({ item }: { item: z.infer<typeof schema> }) {
             Showing total visitors for the last 6 months
           </DrawerDescription>
         </DrawerHeader>
-        <div className="min-h-0 flex-1 overflow-y-auto px-4 text-sm">
+        <div className="relative min-h-0 flex-1 overflow-y-auto px-4 text-sm">
           <div className="flex flex-col gap-4 pb-4">
           {!isMobile && (
             <>

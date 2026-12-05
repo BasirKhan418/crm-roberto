@@ -365,21 +365,24 @@ function LicenceForm({
         <fieldset className="space-y-2">
           <legend className="text-sm font-medium">{t.licence.overrides}</legend>
           <p className="text-xs text-muted-foreground">{t.licence.overridesHint}</p>
-          <ul className="space-y-2">
+          <ul className="grid gap-2 lg:grid-cols-2">
             {sellable.map((entry) => {
               const mode = overrideModeOf(draft, entry.key);
               const groupId = id(`override-${entry.key}`);
               const reasonError = errors[`override.${entry.key}`];
               return (
-                <li key={entry.key} className="space-y-2 rounded-lg border border-slate-200 px-3 py-2 dark:border-slate-800">
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <span id={`${groupId}-label`} className="text-sm font-medium">
+                <li
+                  key={entry.key}
+                  className={`space-y-2 rounded-lg border px-3 py-2 ${mode === 'default' ? 'border-slate-200 dark:border-slate-800' : 'border-amber-300 bg-amber-50/40 dark:border-amber-900/60 dark:bg-amber-950/20'}`}
+                >
+                  <div className="flex flex-col gap-1 sm:flex-row sm:items-center sm:justify-between sm:gap-3">
+                    <span id={`${groupId}-label`} className="min-w-0 text-sm font-medium sm:truncate">
                       {name(entry.key)}
                     </span>
                     <RadioGroup
                       value={mode}
                       aria-labelledby={`${groupId}-label`}
-                      className="flex flex-wrap gap-x-3 gap-y-1"
+                      className="flex shrink-0 flex-wrap gap-x-4 gap-y-0 sm:flex-nowrap sm:gap-x-3"
                       data-testid={`licence-override-${entry.key}`}
                       onValueChange={(value) =>
                         setDraft((current) => ({
@@ -389,7 +392,7 @@ function LicenceForm({
                       }
                     >
                       {(['default', 'on', 'off'] as const).map((option) => (
-                        <div key={option} className="flex min-h-11 items-center gap-1.5">
+                        <div key={option} className="flex min-h-11 items-center gap-1.5 whitespace-nowrap sm:min-h-9">
                           <RadioGroupItem id={`${groupId}-${option}`} value={option} />
                           <Label htmlFor={`${groupId}-${option}`} className="font-normal">
                             {option === 'default' ? t.licence.overrideDefault : option === 'on' ? t.licence.overrideOn : t.licence.overrideOff}
@@ -550,19 +553,19 @@ export function EffectiveModulesCard({ detail, modules, locale, t }: { detail: S
         {entries.length === 0 ? (
           <p className="text-sm text-muted-foreground">{t.effective.empty}</p>
         ) : (
-          <ul className="grid gap-2 sm:grid-cols-2">
+          <ul className="grid gap-2 sm:grid-cols-2 xl:grid-cols-3">
             {entries.map(([key, entry]) => (
               <li
                 key={key}
                 data-testid={`effective-module-${key}`}
                 data-entitled={entry.entitled ? 'true' : 'false'}
-                className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-200/80 bg-slate-50/70 px-3 py-2 dark:border-slate-800/70 dark:bg-slate-900/30"
+                className="flex min-w-0 items-center justify-between gap-2 rounded-xl border border-slate-200/80 bg-slate-50/70 px-3 py-2 dark:border-slate-800/70 dark:bg-slate-900/30"
               >
-                <span className="flex items-center gap-2 text-sm font-medium">
-                  <span className={`size-2 rounded-full ${entry.entitled ? 'bg-emerald-500' : 'bg-slate-400'}`} aria-hidden="true" />
-                  {moduleLabel(key, modules, locale)}
+                <span className="flex min-w-0 items-center gap-2 text-sm font-medium">
+                  <span className={`size-2 shrink-0 rounded-full ${entry.entitled ? 'bg-emerald-500' : 'bg-slate-400'}`} aria-hidden="true" />
+                  <span className="truncate">{moduleLabel(key, modules, locale)}</span>
                 </span>
-                <span className="flex flex-wrap gap-1">
+                <span className="flex shrink-0 flex-wrap justify-end gap-1">
                   <Badge variant={entry.entitled ? 'secondary' : 'outline'} className="rounded-full">
                     {entry.entitled ? t.effective.entitled : t.effective.notEntitled}
                   </Badge>

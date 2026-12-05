@@ -39,21 +39,21 @@ const adminMessages = {
   },
   fr: {
     eyebrow: 'Super admin',
-    badge: 'Acces plateforme',
+    badge: 'Accès plateforme',
     panelBadge: 'Panneau admin',
     dashboard: {
       title: 'Tableau plateforme',
-      description: 'Pilotez les entreprises, les modules et l activite plateforme dans un cadre aligne sur le CRM.',
+      description: 'Pilotez les entreprises, les modules et l’activité de la plateforme dans un cadre aligné sur le CRM.',
       tone: 'bg-[radial-gradient(circle_at_top,rgba(59,130,246,0.12),transparent_28%),linear-gradient(180deg,rgba(255,255,255,0.4),rgba(241,245,249,0.96))]',
     },
     companies: {
       title: 'Entreprises',
-      description: 'Suivez la sante des entreprises, leurs modules actifs et leur proprietaire avant de plonger dans les logs.',
+      description: 'Suivez la santé des entreprises, leurs modules actifs et leur propriétaire avant de consulter les journaux.',
       tone: 'bg-[radial-gradient(circle_at_top,rgba(16,185,129,0.12),transparent_28%),linear-gradient(180deg,rgba(255,255,255,0.4),rgba(236,253,245,0.92))]',
     },
     logs: {
       title: 'Journaux plateforme',
-      description: 'Analysez les actions admin et les tentatives d acces dans un espace operations plus clair.',
+      description: 'Analysez les actions admin et les tentatives d’accès dans un espace plus clair.',
       tone: 'bg-[radial-gradient(circle_at_top,rgba(244,63,94,0.12),transparent_28%),linear-gradient(180deg,rgba(255,255,255,0.4),rgba(255,241,242,0.92))]',
     },
     // M09/F3 + F4 (+ the F5 templates pages)

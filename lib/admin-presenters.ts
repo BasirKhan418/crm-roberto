@@ -24,15 +24,15 @@ const CONNECTION_EVENT_LABELS: Record<AdminPresenterLocale, Record<string, Conne
     impersonation_stop: { title: 'Support session ended', description: 'A support impersonation session was ended.', shortLabel: 'Support session end', tone: 'blue' },
   },
   fr: {
-    login_success: { title: 'Connexion CRM reussie', description: 'Un utilisateur entreprise s est connecte avec succes.', shortLabel: 'Connexion CRM reussie', tone: 'green' },
-    login_failed: { title: 'Connexion CRM echouee', description: 'Une tentative de connexion avec des identifiants invalides a ete bloquee.', shortLabel: 'Connexion CRM echouee', tone: 'red' },
-    logout: { title: 'Deconnexion utilisateur', description: 'Un utilisateur a mis fin a sa session.', shortLabel: 'Deconnexion', tone: 'slate' },
-    portal_login_success: { title: 'Connexion comptable reussie', description: 'Un comptable externe a accede au portail.', shortLabel: 'Connexion comptable reussie', tone: 'green' },
-    portal_login_failed: { title: 'Connexion comptable echouee', description: 'Une tentative de connexion au portail comptable a echoue.', shortLabel: 'Connexion comptable echouee', tone: 'red' },
-    force_logout: { title: 'Deconnexion forcee', description: 'Les acces ont change et la session active a ete interrompue.', shortLabel: 'Deconnexion forcee', tone: 'amber' },
-    revoke_access: { title: 'Acces revoque', description: 'Un acces utilisateur ou une invitation en attente a ete revoque.', shortLabel: 'Acces revoque', tone: 'amber' },
-    impersonation_start: { title: 'Session support demarree', description: 'Une session d assistance a ete ouverte.', shortLabel: 'Session support ouverte', tone: 'blue' },
-    impersonation_stop: { title: 'Session support terminee', description: 'Une session d assistance a ete fermee.', shortLabel: 'Session support fermee', tone: 'blue' },
+    login_success: { title: 'Connexion CRM réussie', description: 'Un utilisateur de l’entreprise s’est connecté avec succès.', shortLabel: 'Connexion CRM réussie', tone: 'green' },
+    login_failed: { title: 'Connexion CRM échouée', description: 'Une tentative de connexion avec des identifiants invalides a été bloquée.', shortLabel: 'Connexion CRM échouée', tone: 'red' },
+    logout: { title: 'Déconnexion utilisateur', description: 'Un utilisateur a mis fin à sa session.', shortLabel: 'Déconnexion', tone: 'slate' },
+    portal_login_success: { title: 'Connexion comptable réussie', description: 'Un comptable externe a accédé au portail.', shortLabel: 'Connexion comptable réussie', tone: 'green' },
+    portal_login_failed: { title: 'Connexion comptable échouée', description: 'Une tentative de connexion au portail comptable a échoué.', shortLabel: 'Connexion comptable échouée', tone: 'red' },
+    force_logout: { title: 'Déconnexion forcée', description: 'Les accès ont changé et la session active a été interrompue.', shortLabel: 'Déconnexion forcée', tone: 'amber' },
+    revoke_access: { title: 'Accès révoqué', description: 'Un accès utilisateur ou une invitation en attente a été révoqué.', shortLabel: 'Accès révoqué', tone: 'amber' },
+    impersonation_start: { title: 'Session support démarrée', description: 'Une session d’assistance a été ouverte.', shortLabel: 'Session support ouverte', tone: 'blue' },
+    impersonation_stop: { title: 'Session support terminée', description: 'Une session d’assistance a été fermée.', shortLabel: 'Session support fermée', tone: 'blue' },
   },
 };
 
@@ -54,12 +54,12 @@ const FEATURE_LABELS: Record<AdminPresenterLocale, Record<CompanyFeatureKey, str
     aiTranscription: 'AI voice-to-text',
   },
   fr: {
-    expenses: 'Depenses',
+    expenses: 'Dépenses',
     tickets: 'Tickets',
     financialDashboard: 'Tableau financier',
     accountantPortal: 'Portail comptable',
     exports: 'Exports',
-    advancedRoles: 'Roles avances',
+    advancedRoles: 'Rôles avancés',
     customFields: 'Champs personnalisés',
     workflows: 'Flux de validation',
     businessCenter: 'Centre d’affaires',
@@ -94,16 +94,16 @@ const USER_ACCOUNT_STATUS_LABELS: Record<AdminPresenterLocale, Record<string, st
   fr: {
     active: 'Actif',
     inactive: 'Inactif',
-    invited: 'Invitation envoyee',
+    invited: 'Invitation envoyée',
     suspended: 'Suspendu',
-    revoked: 'Revoque',
+    revoked: 'Révoqué',
     pending: 'En attente',
   },
 };
 
 export function getConnectionEventMeta(eventType: string | null | undefined, locale: AdminPresenterLocale): ConnectionEventMeta {
   const fallback = locale === 'fr'
-    ? { title: 'Evenement d acces', description: 'Un evenement de connexion ou d acces a ete enregistre.', shortLabel: 'Evenement d acces', tone: 'slate' as const }
+    ? { title: 'Évènement d’accès', description: 'Un évènement de connexion ou d’accès a été enregistré.', shortLabel: 'Évènement d’accès', tone: 'slate' as const }
     : { title: 'Access event', description: 'A sign-in or access event was recorded.', shortLabel: 'Access event', tone: 'slate' as const };
 
   if (!eventType) {
@@ -126,7 +126,7 @@ export function getCompanyFeatureLabel(featureKey: string, locale: AdminPresente
 
 export function getCompanyStatusLabel(status: string | null | undefined, locale: AdminPresenterLocale) {
   if (!status) {
-    return locale === 'fr' ? 'Non renseigne' : 'Not recorded';
+    return locale === 'fr' ? 'Non renseigné' : 'Not recorded';
   }
 
   return COMPANY_STATUS_LABELS[locale][status as keyof typeof COMPANY_STATUS_LABELS.en] || status;
@@ -134,7 +134,7 @@ export function getCompanyStatusLabel(status: string | null | undefined, locale:
 
 export function getUserAccountStatusLabel(status: string | null | undefined, locale: AdminPresenterLocale) {
   if (!status) {
-    return locale === 'fr' ? 'Non renseigne' : 'Not recorded';
+    return locale === 'fr' ? 'Non renseigné' : 'Not recorded';
   }
 
   return USER_ACCOUNT_STATUS_LABELS[locale][status] || status;

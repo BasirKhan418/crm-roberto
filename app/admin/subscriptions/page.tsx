@@ -138,25 +138,29 @@ export default function AdminSubscriptionsPage() {
 
   return (
     <div className="space-y-4">
-      <section aria-label={t.subscriptions.title} className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+      {/* Three headline numbers in a row, then the status breakdown across the full width (its list flows into as many
+          columns as fit), so no card is stretched to the height of another. */}
+      <section aria-label={t.subscriptions.title} className="space-y-3">
+        <div className="grid gap-3 sm:grid-cols-3">
+          <KpiTile label={t.subscriptions.kpiTrialsEnding} value={kpis?.trialsEnding ?? '—'} testId="admin-subscriptions-kpi-trials" />
+          <KpiTile label={t.subscriptions.kpiPastDue} value={kpis?.byStatus.past_due ?? '—'} testId="admin-subscriptions-kpi-past-due" />
+          <KpiTile label={t.subscriptions.kpiMrr} value={kpis ? formatEuroCents(kpis.mrrCents, locale) : '—'} hint={t.subscriptions.kpiMrrHint} testId="admin-subscriptions-kpi-mrr" />
+        </div>
         <div className="rounded-2xl border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-slate-950/40" data-testid="admin-subscriptions-kpi-status">
           <p className="text-xs font-medium uppercase tracking-wide text-slate-700 dark:text-slate-300">{t.subscriptions.kpiByStatus}</p>
           {kpisLoading && !kpis ? (
-            <Skeleton className="mt-2 h-12 rounded-lg" />
+            <Skeleton className="mt-3 h-20 rounded-lg" />
           ) : (
-            <ul className="mt-2 flex flex-wrap gap-1.5">
+            <ul className="mt-3 grid grid-cols-[repeat(auto-fill,minmax(15rem,1fr))] gap-2">
               {KPI_STATUSES.map((entry) => (
-                <li key={entry} className="inline-flex items-center gap-1 text-xs">
+                <li key={entry} className="flex min-w-0 items-center justify-between gap-3 rounded-lg bg-slate-50 px-2.5 py-1.5 text-xs dark:bg-slate-900/40">
                   <LicenceStatusBadge status={entry === 'legacy' ? null : entry} t={t} />
-                  <span className="font-semibold tabular-nums">{kpis?.byStatus[entry] ?? 0}</span>
+                  <span className="text-sm font-semibold tabular-nums text-slate-950 dark:text-slate-50">{kpis?.byStatus[entry] ?? 0}</span>
                 </li>
               ))}
             </ul>
           )}
         </div>
-        <KpiTile label={t.subscriptions.kpiTrialsEnding} value={kpis?.trialsEnding ?? '—'} testId="admin-subscriptions-kpi-trials" />
-        <KpiTile label={t.subscriptions.kpiPastDue} value={kpis?.byStatus.past_due ?? '—'} testId="admin-subscriptions-kpi-past-due" />
-        <KpiTile label={t.subscriptions.kpiMrr} value={kpis ? formatEuroCents(kpis.mrrCents, locale) : '—'} hint={t.subscriptions.kpiMrrHint} testId="admin-subscriptions-kpi-mrr" />
       </section>
 
       <Card className="rounded-2xl border-slate-200/80 bg-white shadow-sm dark:border-slate-800/70 dark:bg-slate-950/40">

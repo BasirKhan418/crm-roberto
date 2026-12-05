@@ -263,7 +263,7 @@ export default function LineItemsBuilder({ lineItems, onChange, mode = 'quote', 
             </div>
 
             {/* Product list — scrollable middle section */}
-            <div className="min-h-0 flex-1 overflow-y-auto px-4 pb-2">
+            <div className="relative min-h-0 flex-1 overflow-y-auto px-4 pb-2">
               {error ? <ErrorMessage message={error} /> : null}
               {filteredProducts.length === 0 && !error ? (
                 <p className="py-6 text-center text-sm text-muted-foreground">{t.pickerEmpty}</p>

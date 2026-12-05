@@ -1,17 +1,19 @@
 'use client';
 
-import { useEffect, useMemo, useState } from 'react';
-import { Activity, ChevronLeft, ChevronRight, Clock3, FileClock, Filter, Laptop, RefreshCw, Search, ShieldCheck, UserRound } from 'lucide-react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { Activity, Building2, ChevronLeft, ChevronRight, Clock3, FileClock, Laptop, RefreshCw, Search, ShieldCheck, UserRound, X } from 'lucide-react';
+
+import { useSearchParams } from 'next/navigation';
 
 import { useLocale } from '@/components/providers/locale-provider';
 import { getAuditActionLabel, getAuditDescription, getAuditEntityLabel, getAuditSecondaryBadge, getAuditTargetLabel } from '@/lib/audit-log-presenter';
 import { getConnectionEventLabel, getConnectionEventMeta } from '@/lib/admin-presenters';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Skeleton } from '@/components/ui/skeleton';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 
 type CompanyItem = { _id: string; name: string; slug?: string };
 
@@ -84,14 +86,14 @@ const messages = {
     last24Hours: 'Last 24 hours',
     last7Days: 'Last 7 days',
     last30Days: 'Last 30 days',
-    signInLogs: 'Sign-in and access logs',
+    signInLogs: 'Sign-ins and access',
     signInDescription: 'Who tried to enter the CRM or accountant portal, and whether access worked.',
     noSignInLogs: 'No sign-in or access logs match these filters.',
-    signInPagination: 'Sign-in logs',
-    activityLogs: 'Business activity logs',
+    signInPagination: 'Sign-ins',
+    activityLogs: 'Business activity',
     activityDescription: 'Important platform activity such as exports, downloads, edits, and status changes.',
     noActivityLogs: 'No business activity logs match these filters.',
-    activityPagination: 'Activity logs',
+    activityPagination: 'Activity',
     unknownUser: 'Unknown user',
     companyFallback: 'Company',
     dateNotRecorded: 'Date not recorded',
@@ -104,48 +106,56 @@ const messages = {
     page: 'Page',
     showing: 'showing',
     of: 'of',
+    sections: 'Log type',
+    tabSignIns: 'Sign-ins',
+    tabActivity: 'Activity',
+    searchHint: 'Search applies to sign-ins only.',
   },
   fr: {
-    eyebrow: 'Activite plateforme',
+    eyebrow: 'Activité plateforme',
     heading: 'Journaux',
-    subtitle: 'Consultez les connexions, acces bloques, exports, changements de fonctionnalites et activites importantes avec un libelle clair.',
+    subtitle: 'Consultez les connexions, les accès bloqués, les exports, les changements de fonctionnalités et les activités importantes, expliqués simplement.',
     clearFilters: 'Effacer les filtres',
     refresh: 'Actualiser',
     filters: 'Filtres',
-    filtersDescription: 'Utilisez ces controles pour filtrer les deux sections. La recherche s applique uniquement aux journaux de connexion.',
+    filtersDescription: 'Ces filtres s’appliquent aux deux journaux. La recherche ne concerne que les connexions.',
     activeFilters: (count: number) => `${count} actif${count > 1 ? 's' : ''}`,
     companyPlaceholder: 'Entreprise',
     allCompanies: 'Toutes les entreprises',
-    signInEventPlaceholder: 'Evenement de connexion',
-    activityTypePlaceholder: 'Type d activite',
-    periodPlaceholder: 'Periode',
-    searchPlaceholder: 'Rechercher IP, navigateur, appareil',
-    allLoginEvents: 'Tous les evenements de connexion',
-    allActivityTypes: 'Tous les types d activite',
-    allTime: 'Toute la periode',
-    last24Hours: 'Dernieres 24 heures',
+    signInEventPlaceholder: 'Évènement de connexion',
+    activityTypePlaceholder: 'Type d’activité',
+    periodPlaceholder: 'Période',
+    searchPlaceholder: 'Rechercher une IP, un navigateur, un appareil',
+    allLoginEvents: 'Tous les évènements de connexion',
+    allActivityTypes: 'Tous les types d’activité',
+    allTime: 'Toute la période',
+    last24Hours: 'Dernières 24 heures',
     last7Days: '7 derniers jours',
     last30Days: '30 derniers jours',
-    signInLogs: 'Journaux de connexion et d acces',
-    signInDescription: 'Qui a tente d entrer dans le CRM ou le portail comptable, et si l acces a fonctionne.',
-    noSignInLogs: 'Aucun journal de connexion ou d acces ne correspond a ces filtres.',
-    signInPagination: 'Journaux de connexion',
-    activityLogs: 'Journaux d activite metier',
-    activityDescription: 'Activites plateforme importantes, comme les exports, telechargements, modifications et changements de statut.',
-    noActivityLogs: 'Aucun journal d activite metier ne correspond a ces filtres.',
-    activityPagination: 'Journaux d activite',
+    signInLogs: 'Connexions et accès',
+    signInDescription: 'Qui a tenté d’entrer dans le CRM ou le portail comptable, et si l’accès a fonctionné.',
+    noSignInLogs: 'Aucune connexion ni aucun accès ne correspond à ces filtres.',
+    signInPagination: 'Connexions',
+    activityLogs: 'Activité métier',
+    activityDescription: 'Activités importantes de la plateforme : exports, téléchargements, modifications et changements de statut.',
+    noActivityLogs: 'Aucune activité métier ne correspond à ces filtres.',
+    activityPagination: 'Activité',
     unknownUser: 'Utilisateur inconnu',
     companyFallback: 'Entreprise',
     dateNotRecorded: 'Date indisponible',
-    roleNotRecorded: 'Role non renseigne',
-    deviceNotRecorded: 'Appareil non renseigne',
+    roleNotRecorded: 'Rôle non renseigné',
+    deviceNotRecorded: 'Appareil non renseigné',
     source: 'Source',
-    system: 'systeme',
-    previous: 'Precedent',
+    system: 'système',
+    previous: 'Précédent',
     next: 'Suivant',
     page: 'Page',
     showing: 'affichage',
     of: 'sur',
+    sections: 'Type de journal',
+    tabSignIns: 'Connexions',
+    tabActivity: 'Activité',
+    searchHint: 'La recherche ne concerne que les connexions.',
   },
 } as const;
 
@@ -210,7 +220,7 @@ function PaginationControls({
   return (
     <div className="flex flex-col gap-2 border-t border-slate-200/70 pt-3 text-sm text-muted-foreground dark:border-slate-800/70 sm:flex-row sm:items-center sm:justify-between">
       <span>{label}: {showingLabel} {start}-{end} {ofLabel} {pagination.total}</span>
-      <div className="flex items-center gap-2">
+      <div className="flex items-center justify-between gap-2 sm:justify-end">
         <Button type="button" variant="outline" size="sm" className="h-9 rounded-full" disabled={loading || !hasPrevious} onClick={() => onPageChange(pagination.page - 1)}>
           <ChevronLeft className="size-4" />
           {previousLabel}
@@ -250,6 +260,24 @@ export default function AdminLogsPage() {
   const [auditPagination, setAuditPagination] = useState<PaginationMeta>(emptyPagination);
   const [loading, setLoading] = useState(true);
   const [refreshKey, setRefreshKey] = useState(0);
+  // The open log type is kept in the URL (?tab=activity), so a reload or a shared link opens the same one.
+  const searchParams = useSearchParams();
+  const [tab, setTab] = useState<'signins' | 'activity'>(searchParams.get('tab') === 'activity' ? 'activity' : 'signins');
+  const changeTab = (value: string) => {
+    const next = value === 'activity' ? 'activity' : 'signins';
+    setTab(next);
+    const url = new URL(window.location.href);
+    if (next === 'signins') url.searchParams.delete('tab');
+    else url.searchParams.set('tab', next);
+    window.history.replaceState(null, '', url.pathname + url.search);
+  };
+  const topRef = useRef<HTMLDivElement>(null);
+  // Changing page scrolls back to the start of the list (only if it is above the screen).
+  const goToPage = (setter: (page: number) => void) => (page: number) => {
+    setter(page);
+    const top = topRef.current;
+    if (top && top.getBoundingClientRect().top < 0) top.scrollIntoView({ block: 'start', behavior: 'smooth' });
+  };
 
   const companyLookup = useMemo(() => new Map(companies.map((company) => [company._id, company.name])), [companies]);
   const eventFilterOptions = useMemo(() => [
@@ -347,172 +375,180 @@ export default function AdminLogsPage() {
     setSearch('');
   }
 
+  const selectClass = 'h-10 w-full min-w-0 rounded-xl [&>span]:truncate';
+
   return (
     <div className="space-y-4">
-      <div className="flex flex-col gap-3 rounded-2xl bg-card/70 p-3 shadow-sm sm:p-4 lg:flex-row lg:items-end lg:justify-between">
+      <div className="flex flex-col gap-4 rounded-2xl border border-slate-200/80 bg-white p-4 shadow-sm lg:flex-row lg:items-center lg:justify-between dark:border-slate-800/70 dark:bg-slate-950/40">
         <div className="min-w-0 space-y-2">
-          <div className="inline-flex items-center gap-2 rounded-full border border-blue-100 bg-blue-50 px-3 py-1 text-xs font-medium text-blue-700 dark:border-blue-900/50 dark:bg-blue-950/40 dark:text-blue-300">
+          <span className="inline-flex items-center gap-1.5 rounded-full border border-blue-100 bg-blue-50 px-2.5 py-0.5 text-xs font-medium text-blue-700 dark:border-blue-900/50 dark:bg-blue-950/40 dark:text-blue-300">
             <FileClock className="size-3.5" />
             {t.eyebrow}
-          </div>
-          <div>
-            <h1 className="font-heading text-2xl font-bold tracking-tight text-foreground">{t.heading}</h1>
-            <p className="text-sm text-muted-foreground">{t.subtitle}</p>
-          </div>
+          </span>
+          <h1 className="font-heading text-2xl font-bold tracking-tight text-foreground">{t.heading}</h1>
+          <p className="max-w-3xl text-sm text-muted-foreground">{t.subtitle}</p>
         </div>
-        <div className="flex flex-wrap gap-2">
-          <Button type="button" variant="outline" className="h-9 rounded-full px-3" onClick={resetFilters} disabled={loading || activeFilterCount === 0}>
+        <div className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap lg:justify-end">
+          <Button type="button" variant="outline" className="h-10 rounded-full px-3" onClick={resetFilters} disabled={loading || activeFilterCount === 0}>
+            <X className="size-4" />
             {t.clearFilters}
           </Button>
-          <Button type="button" variant="outline" className="h-9 rounded-full px-3" onClick={refreshLogs} disabled={loading}>
+          <Button type="button" variant="outline" className="h-10 rounded-full px-3" onClick={refreshLogs} disabled={loading}>
             <RefreshCw className={`size-4 ${loading ? 'animate-spin' : ''}`} />
             {t.refresh}
           </Button>
         </div>
       </div>
 
-      <Card className="rounded-2xl border-slate-200/80 bg-white shadow-sm dark:border-slate-800/70 dark:bg-slate-950/40">
-        <CardHeader className="pb-3">
-          <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-            <div>
-              <CardTitle className="flex items-center gap-2 font-heading text-xl">
-                <Filter className="size-5 text-blue-600" />
-                {t.filters}
-              </CardTitle>
-              <CardDescription>{t.filtersDescription}</CardDescription>
-            </div>
-            <Badge variant="secondary" className="w-fit rounded-full px-3 py-1">{t.activeFilters(activeFilterCount)}</Badge>
+      <Tabs value={tab} onValueChange={changeTab} className="gap-4">
+        <div ref={topRef} className="flex flex-col gap-3 rounded-2xl border border-slate-200/80 bg-white p-3 shadow-sm sm:p-4 dark:border-slate-800/70 dark:bg-slate-950/40">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <TabsList aria-label={t.sections} className="h-auto! w-full gap-1 rounded-xl p-1 sm:w-fit">
+              <TabsTrigger value="signins" className="h-9 gap-1.5 rounded-lg px-3">
+                <ShieldCheck className="size-4" aria-hidden="true" />
+                {t.tabSignIns}
+                <span className="rounded-full bg-muted px-1.5 text-xs tabular-nums text-muted-foreground">{connectionPagination.total}</span>
+              </TabsTrigger>
+              <TabsTrigger value="activity" className="h-9 gap-1.5 rounded-lg px-3">
+                <Activity className="size-4" aria-hidden="true" />
+                {t.tabActivity}
+                <span className="rounded-full bg-muted px-1.5 text-xs tabular-nums text-muted-foreground">{auditPagination.total}</span>
+              </TabsTrigger>
+            </TabsList>
+            <Badge variant="secondary" className="rounded-full px-3 py-1">{t.activeFilters(activeFilterCount)}</Badge>
           </div>
-        </CardHeader>
-        <CardContent>
-          <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-5">
+
+          {/* Company and period apply to both logs; the other filters only to the open one. */}
+          <div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-4">
             <Select value={companyId} onValueChange={setCompanyId}>
-              <SelectTrigger className="h-10 rounded-xl"><SelectValue placeholder={t.companyPlaceholder} /></SelectTrigger>
+              <SelectTrigger className={selectClass} aria-label={t.companyPlaceholder}><SelectValue placeholder={t.companyPlaceholder} /></SelectTrigger>
               <SelectContent>
                 <SelectItem value="all">{t.allCompanies}</SelectItem>
                 {companies.map((company) => <SelectItem key={company._id} value={company._id}>{company.name}</SelectItem>)}
               </SelectContent>
             </Select>
-            <Select value={eventType} onValueChange={setEventType}>
-              <SelectTrigger className="h-10 rounded-xl"><SelectValue placeholder={t.signInEventPlaceholder} /></SelectTrigger>
-              <SelectContent>
-                {eventFilterOptions.map((option) => <SelectItem key={option.value} value={option.value}>{option.label}</SelectItem>)}
-              </SelectContent>
-            </Select>
-            <Select value={entityType} onValueChange={setEntityType}>
-              <SelectTrigger className="h-10 rounded-xl"><SelectValue placeholder={t.activityTypePlaceholder} /></SelectTrigger>
-              <SelectContent>
-                {entityFilterOptions.map((option) => <SelectItem key={option.value} value={option.value}>{option.label}</SelectItem>)}
-              </SelectContent>
-            </Select>
             <Select value={period} onValueChange={setPeriod}>
-              <SelectTrigger className="h-10 rounded-xl"><SelectValue placeholder={t.periodPlaceholder} /></SelectTrigger>
+              <SelectTrigger className={selectClass} aria-label={t.periodPlaceholder}><SelectValue placeholder={t.periodPlaceholder} /></SelectTrigger>
               <SelectContent>
                 {periodOptions.map((option) => <SelectItem key={option.value} value={option.value}>{option.label}</SelectItem>)}
               </SelectContent>
             </Select>
-            <div className="relative md:col-span-2 xl:col-span-1">
-              <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
-              <Input className="h-10 rounded-xl pl-9" value={search} onChange={(event) => setSearch(event.target.value)} placeholder={t.searchPlaceholder} />
-            </div>
+            {tab === 'signins' ? (
+              <>
+                <Select value={eventType} onValueChange={setEventType}>
+                  <SelectTrigger className={selectClass} aria-label={t.signInEventPlaceholder}><SelectValue placeholder={t.signInEventPlaceholder} /></SelectTrigger>
+                  <SelectContent>
+                    {eventFilterOptions.map((option) => <SelectItem key={option.value} value={option.value}>{option.label}</SelectItem>)}
+                  </SelectContent>
+                </Select>
+                <div className="relative">
+                  <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
+                  <Input className="h-10 rounded-xl pl-9" value={search} onChange={(event) => setSearch(event.target.value)} placeholder={t.searchPlaceholder} aria-label={t.searchPlaceholder} />
+                </div>
+              </>
+            ) : (
+              <Select value={entityType} onValueChange={setEntityType}>
+                <SelectTrigger className={selectClass} aria-label={t.activityTypePlaceholder}><SelectValue placeholder={t.activityTypePlaceholder} /></SelectTrigger>
+                <SelectContent>
+                  {entityFilterOptions.map((option) => <SelectItem key={option.value} value={option.value}>{option.label}</SelectItem>)}
+                </SelectContent>
+              </Select>
+            )}
           </div>
-        </CardContent>
-      </Card>
+        </div>
 
-      <div className="grid gap-4 xl:grid-cols-2">
-        <Card className="rounded-2xl border-slate-200/80 bg-white shadow-sm dark:border-slate-800/70 dark:bg-slate-950/40">
-          <CardHeader>
-            <CardTitle className="flex items-center gap-2 font-heading text-xl">
-              <ShieldCheck className="size-5 text-emerald-600" />
-              {t.signInLogs}
-            </CardTitle>
-            <CardDescription>{t.signInDescription}</CardDescription>
-          </CardHeader>
-          <CardContent className="space-y-3">
-            {loading ? <LoadingRows /> : connectionLogs.length > 0 ? connectionLogs.map((log, index) => {
-              const event = getConnectionEventMeta(log.eventType, locale);
-              return (
-                <div key={String(log._id || index)} className="rounded-2xl border border-slate-200/80 bg-slate-50/70 p-4 transition-colors hover:bg-white dark:border-slate-800/70 dark:bg-slate-900/30 dark:hover:bg-slate-900/60">
-                  <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-                    <div className="flex min-w-0 gap-3">
-                      <div className="flex size-10 shrink-0 items-center justify-center rounded-2xl bg-white text-blue-600 shadow-sm dark:bg-slate-950">
-                        <UserRound className="size-5" />
+        <TabsContent value="signins">
+          <section className="space-y-3 rounded-2xl border border-slate-200/80 bg-white p-3 shadow-sm sm:p-4 dark:border-slate-800/70 dark:bg-slate-950/40" aria-labelledby="logs-signins-title">
+            <div>
+              <h2 id="logs-signins-title" className="font-heading text-lg font-semibold">{t.signInLogs}</h2>
+              <p className="text-sm text-muted-foreground">{t.signInDescription}</p>
+            </div>
+            {loading ? <LoadingRows /> : connectionLogs.length > 0 ? (
+              <ul className="divide-y divide-slate-200/70 overflow-hidden rounded-xl border border-slate-200/80 dark:divide-slate-800/70 dark:border-slate-800/70">
+                {connectionLogs.map((log, index) => {
+                  const event = getConnectionEventMeta(log.eventType, locale);
+                  const label = getConnectionEventLabel(log.eventType, locale);
+                  return (
+                    <li key={String(log._id || index)} className="flex gap-3 p-3 transition-colors hover:bg-slate-50 dark:hover:bg-slate-900/40">
+                      <div className={`mt-0.5 flex size-9 shrink-0 items-center justify-center rounded-xl border ${toneClass(event.tone)}`}>
+                        <UserRound className="size-4" />
                       </div>
-                      <div className="min-w-0 space-y-1">
-                        <div className="flex flex-wrap items-center gap-2">
-                          <h2 className="font-semibold text-slate-950 dark:text-slate-50">{event.title}</h2>
-                          <span className={`inline-flex rounded-full border px-2.5 py-0.5 text-xs font-medium ${toneClass(event.tone)}`}>{getConnectionEventLabel(log.eventType, locale)}</span>
+                      <div className="min-w-0 flex-1 space-y-1">
+                        <div className="flex flex-col gap-1 sm:flex-row sm:items-start sm:justify-between sm:gap-3">
+                          <div className="flex min-w-0 flex-wrap items-center gap-2">
+                            <h3 className="font-semibold text-slate-950 dark:text-slate-50">{event.title}</h3>
+                            {label !== event.title ? <span className={`inline-flex rounded-full border px-2 py-0.5 text-xs font-medium ${toneClass(event.tone)}`}>{label}</span> : null}
+                          </div>
+                          <span className="inline-flex shrink-0 items-center gap-1 text-xs text-muted-foreground">
+                            <Clock3 className="size-3.5" />
+                            {formatDateTime(log.createdAt, locale, t.dateNotRecorded)}
+                          </span>
                         </div>
                         <p className="text-sm text-muted-foreground">{event.description}</p>
-                        <p className="text-sm font-medium text-slate-800 dark:text-slate-100">{getPersonName(log.userId, t.unknownUser)}</p>
-                        <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground">
-                          <span>{getCompanyName(log.companyId, companyLookup, t.allCompanies, t.companyFallback)}</span>
+                        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
+                          <span className="font-medium text-slate-800 dark:text-slate-100">{getPersonName(log.userId, t.unknownUser)}</span>
+                          <span className="inline-flex items-center gap-1"><Building2 className="size-3.5" />{getCompanyName(log.companyId, companyLookup, t.allCompanies, t.companyFallback)}</span>
                           <span>{log.role || t.roleNotRecorded}</span>
-                          <span className="inline-flex items-center gap-1"><Laptop className="size-3.5" />{log.deviceLabel || log.ipAddress || t.deviceNotRecorded}</span>
+                          <span className="inline-flex min-w-0 items-center gap-1"><Laptop className="size-3.5 shrink-0" /><span className="truncate">{log.deviceLabel || log.ipAddress || t.deviceNotRecorded}</span></span>
                         </div>
                       </div>
-                    </div>
-                    <div className="inline-flex items-center gap-1 text-xs text-muted-foreground sm:justify-end">
-                      <Clock3 className="size-3.5" />
-                      {formatDateTime(log.createdAt, locale, t.dateNotRecorded)}
-                    </div>
-                  </div>
-                </div>
-              );
-            }) : (
-              <div className="rounded-2xl border border-dashed border-slate-200 p-6 text-center text-sm text-muted-foreground dark:border-slate-800">{t.noSignInLogs}</div>
+                    </li>
+                  );
+                })}
+              </ul>
+            ) : (
+              <div className="rounded-xl border border-dashed border-slate-200 p-6 text-center text-sm text-muted-foreground dark:border-slate-800">{t.noSignInLogs}</div>
             )}
-            <PaginationControls label={t.signInPagination} pagination={connectionPagination} loading={loading} previousLabel={t.previous} nextLabel={t.next} pageLabel={t.page} showingLabel={t.showing} ofLabel={t.of} onPageChange={setConnectionPage} />
-          </CardContent>
-        </Card>
+            <PaginationControls label={t.signInPagination} pagination={connectionPagination} loading={loading} previousLabel={t.previous} nextLabel={t.next} pageLabel={t.page} showingLabel={t.showing} ofLabel={t.of} onPageChange={goToPage(setConnectionPage)} />
+          </section>
+        </TabsContent>
 
-        <Card className="rounded-2xl border-slate-200/80 bg-white shadow-sm dark:border-slate-800/70 dark:bg-slate-950/40">
-          <CardHeader>
-            <CardTitle className="flex items-center gap-2 font-heading text-xl">
-              <Activity className="size-5 text-blue-600" />
-              {t.activityLogs}
-            </CardTitle>
-            <CardDescription>{t.activityDescription}</CardDescription>
-          </CardHeader>
-          <CardContent className="space-y-3">
-            {loading ? <LoadingRows /> : auditLogs.length > 0 ? auditLogs.map((log, index) => {
-              const action = getAuditActionLabel(log.action, locale);
-              const target = getAuditTargetLabel(log, locale);
-              const secondaryBadge = getAuditSecondaryBadge(log);
-              return (
-                <div key={String(log._id || index)} className="rounded-2xl border border-slate-200/80 bg-slate-50/70 p-4 transition-colors hover:bg-white dark:border-slate-800/70 dark:bg-slate-900/30 dark:hover:bg-slate-900/60">
-                  <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-                    <div className="flex min-w-0 gap-3">
-                      <div className="flex size-10 shrink-0 items-center justify-center rounded-2xl bg-white text-blue-600 shadow-sm dark:bg-slate-950">
-                        <FileClock className="size-5" />
+        <TabsContent value="activity">
+          <section className="space-y-3 rounded-2xl border border-slate-200/80 bg-white p-3 shadow-sm sm:p-4 dark:border-slate-800/70 dark:bg-slate-950/40" aria-labelledby="logs-activity-title">
+            <div>
+              <h2 id="logs-activity-title" className="font-heading text-lg font-semibold">{t.activityLogs}</h2>
+              <p className="text-sm text-muted-foreground">{t.activityDescription}</p>
+            </div>
+            {loading ? <LoadingRows /> : auditLogs.length > 0 ? (
+              <ul className="divide-y divide-slate-200/70 overflow-hidden rounded-xl border border-slate-200/80 dark:divide-slate-800/70 dark:border-slate-800/70">
+                {auditLogs.map((log, index) => {
+                  const action = getAuditActionLabel(log.action, locale);
+                  const target = getAuditTargetLabel(log, locale);
+                  const secondaryBadge = getAuditSecondaryBadge(log);
+                  return (
+                    <li key={String(log._id || index)} className="flex gap-3 p-3 transition-colors hover:bg-slate-50 dark:hover:bg-slate-900/40">
+                      <div className="mt-0.5 flex size-9 shrink-0 items-center justify-center rounded-xl border border-blue-200 bg-blue-50 text-blue-700 dark:border-blue-900/60 dark:bg-blue-950/40 dark:text-blue-300">
+                        <FileClock className="size-4" />
                       </div>
-                      <div className="min-w-0 space-y-1">
-                        <div className="flex flex-wrap items-center gap-2">
-                          <h2 className="font-semibold text-slate-950 dark:text-slate-50">{getPersonName(log.performedBy, t.unknownUser)} {action} {target}</h2>
-                          <span className="inline-flex rounded-full border border-blue-200 bg-blue-50 px-2.5 py-0.5 text-xs font-medium text-blue-700 dark:border-blue-900/60 dark:bg-blue-950/40 dark:text-blue-300">{getAuditEntityLabel(log.entityType, locale)}</span>
-                          {secondaryBadge ? <span className="inline-flex rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-0.5 text-xs font-medium text-emerald-700 dark:border-emerald-900/60 dark:bg-emerald-950/40 dark:text-emerald-300">{secondaryBadge}</span> : null}
+                      <div className="min-w-0 flex-1 space-y-1">
+                        <div className="flex flex-col gap-1 sm:flex-row sm:items-start sm:justify-between sm:gap-3">
+                          <h3 className="min-w-0 font-semibold text-slate-950 dark:text-slate-50">{getPersonName(log.performedBy, t.unknownUser)} {action} {target}</h3>
+                          <span className="inline-flex shrink-0 items-center gap-1 text-xs text-muted-foreground">
+                            <Clock3 className="size-3.5" />
+                            {formatDateTime(log.performedAt || log.createdAt, locale, t.dateNotRecorded)}
+                          </span>
                         </div>
-                        <p className="text-sm text-muted-foreground">{getAuditDescription(log, locale)}</p>
-                        <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground">
-                          <span>{getCompanyName(log.companyId, companyLookup, t.allCompanies, t.companyFallback)}</span>
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className="inline-flex rounded-full border border-blue-200 bg-blue-50 px-2 py-0.5 text-xs font-medium text-blue-700 dark:border-blue-900/60 dark:bg-blue-950/40 dark:text-blue-300">{getAuditEntityLabel(log.entityType, locale)}</span>
+                          {secondaryBadge ? <span className="inline-flex rounded-full border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-xs font-medium text-emerald-700 dark:border-emerald-900/60 dark:bg-emerald-950/40 dark:text-emerald-300">{secondaryBadge}</span> : null}
+                          <span className="text-sm text-muted-foreground">{getAuditDescription(log, locale)}</span>
+                        </div>
+                        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
+                          <span className="inline-flex min-w-0 items-center gap-1"><Building2 className="size-3.5 shrink-0" /><span className="truncate">{getCompanyName(log.companyId, companyLookup, t.allCompanies, t.companyFallback)}</span></span>
                           <span>{t.source}: {log.source || t.system}</span>
                         </div>
                       </div>
-                    </div>
-                    <div className="inline-flex items-center gap-1 text-xs text-muted-foreground sm:justify-end">
-                      <Clock3 className="size-3.5" />
-                      {formatDateTime(log.performedAt || log.createdAt, locale, t.dateNotRecorded)}
-                    </div>
-                  </div>
-                </div>
-              );
-            }) : (
-              <div className="rounded-2xl border border-dashed border-slate-200 p-6 text-center text-sm text-muted-foreground dark:border-slate-800">{t.noActivityLogs}</div>
+                    </li>
+                  );
+                })}
+              </ul>
+            ) : (
+              <div className="rounded-xl border border-dashed border-slate-200 p-6 text-center text-sm text-muted-foreground dark:border-slate-800">{t.noActivityLogs}</div>
             )}
-            <PaginationControls label={t.activityPagination} pagination={auditPagination} loading={loading} previousLabel={t.previous} nextLabel={t.next} pageLabel={t.page} showingLabel={t.showing} ofLabel={t.of} onPageChange={setAuditPage} />
-          </CardContent>
-        </Card>
-      </div>
+            <PaginationControls label={t.activityPagination} pagination={auditPagination} loading={loading} previousLabel={t.previous} nextLabel={t.next} pageLabel={t.page} showingLabel={t.showing} ofLabel={t.of} onPageChange={goToPage(setAuditPage)} />
+          </section>
+        </TabsContent>
+      </Tabs>
     </div>
   );
 }

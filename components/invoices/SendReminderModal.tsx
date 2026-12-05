@@ -560,7 +560,7 @@ export default function SendReminderModal({
             </div>
           </DialogHeader>
 
-          <div className="flex-1 overflow-y-auto">
+          <div className="relative flex-1 overflow-y-auto">
             <div className="mx-auto w-full max-w-2xl space-y-4 px-4 py-4 sm:px-6 sm:py-5">
               <div className="space-y-2">
             <Label>{t('reminders.collection.sendModal.level')}</Label>

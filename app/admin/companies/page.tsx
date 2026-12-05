@@ -3,12 +3,22 @@
 import Link from 'next/link';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { ArrowUpRight, BarChart3, Building2, ChevronLeft, ChevronRight, Loader2, RefreshCw, Search, UserRound, Users } from 'lucide-react';
+import { ArrowUpRight, BarChart3, Building2, ChevronLeft, ChevronRight, Loader2, PauseCircle, PlayCircle, RefreshCw, Search, UserRound, Users } from 'lucide-react';
 import { toast } from 'sonner';
 
 import { useLocale } from '@/components/providers/locale-provider';
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from '@/components/ui/alert-dialog';
 import { Badge } from '@/components/ui/badge';
-import { Button } from '@/components/ui/button';
+import { Button, buttonVariants } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
@@ -76,10 +86,15 @@ const messages = {
     next: 'Next',
     pagination: (start: number, end: number, total: number) => `Showing ${start}-${end} of ${total}`,
     pageLabel: (page: number, totalPages: number) => `Page ${page} / ${totalPages}`,
+    confirmSuspendTitle: (name: string) => `Suspend ${name}?`,
+    confirmSuspendText: 'All of its users are signed out at once and can no longer sign in, until the company is activated again. Its data is kept.',
+    confirmActivateTitle: (name: string) => `Activate ${name}?`,
+    confirmActivateText: 'Its users can sign in again straight away, with the modules of its licence.',
+    cancel: 'Cancel',
   },
   fr: {
     heading: 'Entreprises',
-    subtitle: 'Gerez les entreprises, les fonctionnalites actives et l activite plateforme depuis un seul espace.',
+    subtitle: 'Gérez les entreprises, leurs fonctionnalités et l’activité de la plateforme depuis un seul espace.',
     search: 'Rechercher une entreprise ou un slug',
     status: 'Statut',
     all: 'Tous',
@@ -89,23 +104,28 @@ const messages = {
     view: 'Ouvrir',
     suspend: 'Suspendre',
     activate: 'Activer',
-    owner: 'Utilisateur proprietaire',
+    owner: 'Propriétaire',
     users: 'Utilisateurs',
     accountants: 'Comptables',
     totalCompanies: 'Entreprises',
     activeCompanies: 'Entreprises actives',
     activeUsers: 'Utilisateurs actifs',
     activeAccountants: 'Comptables actifs',
-    loadError: 'Echec du chargement des donnees entreprise.',
-    updateError: 'Echec de mise a jour du statut entreprise.',
+    loadError: 'Échec du chargement des données des entreprises.',
+    updateError: 'Échec de la mise à jour du statut de l’entreprise.',
     updateSuccess: 'Statut entreprise mis a jour.',
     noCompanies: 'Aucune entreprise ne correspond aux filtres.',
-    enabled: 'Activee',
-    disabled: 'Desactivee',
-    previous: 'Precedent',
+    enabled: 'Activée',
+    disabled: 'Désactivée',
+    previous: 'Précédent',
     next: 'Suivant',
     pagination: (start: number, end: number, total: number) => `Affichage ${start}-${end} sur ${total}`,
     pageLabel: (page: number, totalPages: number) => `Page ${page} / ${totalPages}`,
+    confirmSuspendTitle: (name: string) => `Suspendre ${name} ?`,
+    confirmSuspendText: 'Tous ses utilisateurs sont déconnectés immédiatement et ne peuvent plus se connecter tant que l’entreprise n’est pas réactivée. Ses données sont conservées.',
+    confirmActivateTitle: (name: string) => `Réactiver ${name} ?`,
+    confirmActivateText: 'Ses utilisateurs peuvent se reconnecter immédiatement, avec les modules de sa licence.',
+    cancel: 'Annuler',
   },
 } as const;
 
@@ -152,6 +172,8 @@ export default function AdminCompaniesPage() {
   const [statusFilter, setStatusFilter] = useState<'all' | 'active' | 'suspended'>('all');
   const [page, setPage] = useState(1);
   const [mutatingId, setMutatingId] = useState<string | null>(null);
+  // Suspending or activating a company asks for confirmation first (it signs every user out, or lets them back in).
+  const [pendingStatus, setPendingStatus] = useState<CompanyListItem | null>(null);
 
   // Each search, filter or page change starts a new load: only the latest one may update the list (an earlier,
   // slower answer, e.g. the unfiltered first load, must not replace the results of the current search).
@@ -224,6 +246,7 @@ export default function AdminCompaniesPage() {
         throw new Error(localizeServerMessage(payload?.message || t.updateError));
       }
       toast.success(t.updateSuccess);
+      setPendingStatus(null);
       await loadData();
       if (typeof window !== 'undefined') {
         window.dispatchEvent(new Event('admin-sidebar-badges:refresh'));
@@ -238,8 +261,38 @@ export default function AdminCompaniesPage() {
   const start = pagination.total === 0 ? 0 : (pagination.page - 1) * pagination.limit + 1;
   const end = Math.min(pagination.page * pagination.limit, pagination.total);
 
+  const pendingSuspends = pendingStatus?.status === 'active';
+  const confirming = Boolean(pendingStatus && mutatingId === pendingStatus._id);
+
   return (
     <div className="space-y-4">
+      <AlertDialog open={pendingStatus !== null} onOpenChange={(open) => { if (!open && !confirming) setPendingStatus(null); }}>
+        <AlertDialogContent data-testid="company-status-confirm">
+          <AlertDialogHeader>
+            <AlertDialogTitle>
+              {pendingStatus ? (pendingSuspends ? t.confirmSuspendTitle(pendingStatus.name) : t.confirmActivateTitle(pendingStatus.name)) : ''}
+            </AlertDialogTitle>
+            <AlertDialogDescription>{pendingSuspends ? t.confirmSuspendText : t.confirmActivateText}</AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel disabled={confirming}>{t.cancel}</AlertDialogCancel>
+            <AlertDialogAction
+              className={pendingSuspends ? buttonVariants({ variant: 'destructive' }) : undefined}
+              disabled={confirming}
+              onClick={(event) => {
+                // Stay open while the change is saved; it closes once it succeeded.
+                event.preventDefault();
+                if (pendingStatus) void updateCompanyStatus(pendingStatus);
+              }}
+              data-testid="company-status-confirm-action"
+            >
+              {confirming ? <Loader2 className="size-4 animate-spin" /> : null}
+              {pendingSuspends ? t.suspend : t.activate}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+
       {loading && !stats ? (
         <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-4">
           {Array.from({ length: 4 }).map((_, index) => <Skeleton key={index} className="h-28 rounded-xl" />)}
@@ -254,28 +307,27 @@ export default function AdminCompaniesPage() {
       ) : null}
 
       <Card className="rounded-2xl border-slate-200/80 bg-white shadow-sm dark:border-slate-800/70 dark:bg-slate-950/40">
-        <CardHeader className="gap-4 lg:flex-row lg:items-start lg:justify-between">
-          <div className="lg:max-w-sm">
+        <CardHeader className="gap-4">
+          <div>
             <CardTitle className="font-heading text-xl">{t.heading}</CardTitle>
             <CardDescription>{t.subtitle}</CardDescription>
           </div>
-          <div className="grid w-full min-w-0 gap-2 sm:grid-cols-[minmax(0,1fr)_16rem_auto] lg:max-w-4xl lg:flex-1">
+          {/* Full-width toolbar under the title: the search gets the room it needs; all controls share one height. */}
+          <div className="grid w-full min-w-0 gap-2 sm:grid-cols-[minmax(0,1fr)_12rem_auto]">
             <div className="relative min-w-0">
               <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
               <Input className="h-11 w-full rounded-xl pl-9" value={search} onChange={(event) => setSearch(event.target.value)} placeholder={t.search} aria-label={t.search} />
             </div>
-            <div className="min-w-0">
-              <Select value={statusFilter} onValueChange={(value) => setStatusFilter(value as 'all' | 'active' | 'suspended')}>
-                <SelectTrigger className="h-11 w-full rounded-xl" aria-label={t.status}>
-                  <SelectValue placeholder={t.status} />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="all">{t.all}</SelectItem>
-                  <SelectItem value="active">{t.active}</SelectItem>
-                  <SelectItem value="suspended">{t.suspended}</SelectItem>
-                </SelectContent>
-              </Select>
-            </div>
+            <Select value={statusFilter} onValueChange={(value) => setStatusFilter(value as 'all' | 'active' | 'suspended')}>
+              <SelectTrigger className="h-11! w-full rounded-xl" aria-label={t.status}>
+                <SelectValue placeholder={t.status} />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all">{t.all}</SelectItem>
+                <SelectItem value="active">{t.active}</SelectItem>
+                <SelectItem value="suspended">{t.suspended}</SelectItem>
+              </SelectContent>
+            </Select>
             <Button variant="outline" className="h-11 rounded-xl px-4" onClick={() => void loadData()} disabled={loading}>
               <RefreshCw className={`size-4 ${loading ? 'animate-spin' : ''}`} />
               {t.refresh}
@@ -322,9 +374,9 @@ export default function AdminCompaniesPage() {
                       variant={company.status === 'active' ? 'destructive' : 'default'}
                       className="h-9 rounded-full px-3"
                       disabled={mutatingId === company._id}
-                      onClick={() => void updateCompanyStatus(company)}
+                      onClick={() => setPendingStatus(company)}
                     >
-                      {mutatingId === company._id ? <Loader2 className="size-4 animate-spin" /> : null}
+                      {mutatingId === company._id ? <Loader2 className="size-4 animate-spin" /> : company.status === 'active' ? <PauseCircle className="size-4" /> : <PlayCircle className="size-4" />}
                       {company.status === 'active' ? t.suspend : t.activate}
                     </Button>
                   </div>

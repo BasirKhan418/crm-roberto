@@ -1,18 +1,19 @@
 'use client';
 
-import { useCallback, useEffect, useMemo, useState } from 'react';
-import { useParams } from 'next/navigation';
-import { Activity, ChevronDown, ChevronLeft, ChevronRight, Clock3, FileClock, LayoutTemplate, RefreshCw, Settings2, ShieldAlert, ShieldCheck, Users } from 'lucide-react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useParams, useSearchParams } from 'next/navigation';
+import { Activity, ChevronDown, ChevronLeft, ChevronRight, Clock3, Download, FileClock, Gauge, KeyRound, LayoutTemplate, RefreshCw, Settings2, ShieldAlert, ShieldCheck, Users } from 'lucide-react';
 import { toast } from 'sonner';
 
 import { getAuditActionLabel, getAuditDescription, getAuditSecondaryBadge, getAuditTargetLabel } from '@/lib/audit-log-presenter';
 import { getCompanyFeatureLabel, getCompanyStatusLabel, getConnectionEventLabel, getConnectionEventMeta, getUserAccountStatusLabel } from '@/lib/admin-presenters';
 import { Badge } from '@/components/ui/badge';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
-import { Button } from '@/components/ui/button';
+import { Button, buttonVariants } from '@/components/ui/button';
 import { Switch } from '@/components/ui/switch';
 import { CompanyQuotasCard } from '@/components/usage/company-quotas-card';
 import { Skeleton } from '@/components/ui/skeleton';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import {
   AlertDialog,
   AlertDialogAction,
@@ -63,9 +64,9 @@ const messages = {
     refresh: 'Refresh',
     featureFlags: 'Feature access',
     companyUsers: 'Users',
-    auditLogs: 'Audit logs',
-    connectionLogs: 'Connection logs',
-    companyOverview: 'Company overview',
+    auditLogs: 'Activity log',
+    connectionLogs: 'Connection log',
+    companyOverview: 'Status',
     auditDescription: 'Recent business actions for this company.',
     connectionDescription: 'Recent sign-in and access activity for this company.',
     usersDescription: 'Assigned users and current account state.',
@@ -97,46 +98,66 @@ const messages = {
     proceed: 'Proceed',
     companyFallback: 'Company',
     system: 'System',
+    sections: 'Company sections',
+    tabLicence: 'Licence & modules',
+    tabOptions: 'Options & quotas',
+    tabUsers: 'Users',
+    tabActivity: 'Activity',
+    tabExport: 'Data export',
+    confirmSuspendTitle: (name: string) => `Suspend ${name}?`,
+    confirmSuspendText: 'All of its users are signed out at once and can no longer sign in, until the company is activated again. Its data is kept.',
+    confirmActivateTitle: (name: string) => `Activate ${name}?`,
+    confirmActivateText: 'Its users can sign in again straight away, with the modules of its licence.',
   },
   fr: {
     eyebrow: 'Espace entreprise',
     refresh: 'Actualiser',
-    featureFlags: 'Fonctionnalites',
+    featureFlags: 'Fonctionnalités',
     companyUsers: 'Utilisateurs',
-    auditLogs: 'Journaux d activite',
-    connectionLogs: 'Journaux de connexion',
-    companyOverview: 'Vue entreprise',
-    auditDescription: 'Dernieres actions metier enregistrees pour cette entreprise.',
-    connectionDescription: 'Historique recent des connexions et acces pour cette entreprise.',
-    usersDescription: 'Utilisateurs assignes et etat actuel du compte.',
-    featureDescription: 'Activez ou desactivez les modules disponibles pour cette entreprise.',
+    auditLogs: 'Journal d’activité',
+    connectionLogs: 'Journal de connexion',
+    companyOverview: 'Statut',
+    auditDescription: 'Dernières actions métier enregistrées pour cette entreprise.',
+    connectionDescription: 'Historique récent des connexions et accès pour cette entreprise.',
+    usersDescription: 'Utilisateurs rattachés et état actuel de leur compte.',
+    featureDescription: 'Activez ou désactivez les modules disponibles pour cette entreprise.',
     activeUsers: 'Utilisateurs actifs',
     activeModules: 'Modules actifs',
-    owner: 'Proprietaire',
+    owner: 'Propriétaire',
     slug: 'Slug',
     showing: 'affichage',
     of: 'sur',
-    previous: 'Precedent',
+    previous: 'Précédent',
     next: 'Suivant',
     page: 'Page',
-    noAuditLogs: 'Aucune activite metier enregistree pour cette entreprise.',
-    noConnectionLogs: 'Aucune activite de connexion enregistree pour cette entreprise.',
-    noUsers: 'Aucun utilisateur assigne a cette entreprise.',
-    changedArea: 'Zone modifiee',
+    noAuditLogs: 'Aucune activité métier enregistrée pour cette entreprise.',
+    noConnectionLogs: 'Aucune activité de connexion enregistrée pour cette entreprise.',
+    noUsers: 'Aucun utilisateur rattaché à cette entreprise.',
+    changedArea: 'Zone modifiée',
     source: 'Source',
-    notRecorded: 'non renseigne',
+    notRecorded: 'non renseigné',
     saveFlags: 'Enregistrer les modifications',
-    saveSuccess: 'Fonctionnalites mises a jour.',
-    saveError: 'Echec de la mise a jour des fonctionnalites.',
-    statusSuccess: 'Statut de l entreprise mis a jour.',
-    statusError: 'Echec de la mise a jour du statut.',
-    loadError: 'Echec du chargement de l entreprise.',
-    suspend: 'Suspendre l entreprise',
-    activate: 'Reactiver l entreprise',
+    saveSuccess: 'Fonctionnalités mises à jour.',
+    saveError: 'Échec de la mise à jour des fonctionnalités.',
+    statusSuccess: 'Statut de l’entreprise mis à jour.',
+    statusError: 'Échec de la mise à jour du statut.',
+    loadError: 'Échec du chargement de l’entreprise.',
+    suspend: 'Suspendre l’entreprise',
+    activate: 'Réactiver l’entreprise',
     cancel: 'Annuler',
     proceed: 'Confirmer',
     companyFallback: 'Entreprise',
-    system: 'Systeme',
+    system: 'Système',
+    sections: 'Sections de l’entreprise',
+    tabLicence: 'Licence et modules',
+    tabOptions: 'Options et quotas',
+    tabUsers: 'Utilisateurs',
+    tabActivity: 'Activité',
+    tabExport: 'Export des données',
+    confirmSuspendTitle: (name: string) => `Suspendre ${name} ?`,
+    confirmSuspendText: 'Tous ses utilisateurs sont déconnectés immédiatement et ne peuvent plus se connecter tant que l’entreprise n’est pas réactivée. Ses données sont conservées.',
+    confirmActivateTitle: (name: string) => `Réactiver ${name} ?`,
+    confirmActivateText: 'Ses utilisateurs peuvent se reconnecter immédiatement, avec les modules de sa licence.',
   },
 } as const;
 
@@ -207,20 +228,22 @@ function PaginationControls({
 
 function MetricCard({ title, value, icon: Icon }: { title: string; value: number | string; icon: typeof Users }) {
   return (
-    <Card className="overflow-hidden rounded-2xl border-slate-200/80 bg-white shadow-sm dark:border-slate-800/70 dark:bg-slate-950/40">
-      <CardContent className="relative flex items-center gap-3 p-4">
-        <div className="absolute inset-x-0 top-0 h-1 bg-linear-to-r from-sky-400 via-blue-500 to-indigo-500" />
-        <div className="rounded-2xl bg-blue-50 p-2.5 text-blue-700 ring-1 ring-blue-100 dark:bg-blue-950/40 dark:text-blue-300 dark:ring-blue-900/60">
+    <Card className="overflow-hidden rounded-2xl border-slate-200/80 bg-white py-0 shadow-sm dark:border-slate-800/70 dark:bg-slate-950/40">
+      <CardContent className="flex items-center gap-3 p-3 sm:p-4">
+        <div className="hidden rounded-xl bg-blue-50 p-2 text-blue-700 ring-1 ring-blue-100 sm:block dark:bg-blue-950/40 dark:text-blue-300 dark:ring-blue-900/60">
           <Icon className="size-5" />
         </div>
         <div className="min-w-0">
-          <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">{title}</p>
-          <p className="text-2xl font-semibold tracking-tight text-slate-950 dark:text-slate-50">{value}</p>
+          <p className="truncate text-[11px] font-medium uppercase tracking-wide text-muted-foreground sm:text-xs">{title}</p>
+          <p className="truncate text-xl font-semibold tracking-tight text-slate-950 sm:text-2xl dark:text-slate-50">{value}</p>
         </div>
       </CardContent>
     </Card>
   );
 }
+
+const TABS = ['licence', 'options', 'users', 'activity', 'export'] as const;
+type CompanyTab = (typeof TABS)[number];
 
 export default function AdminCompanyDetailPage() {
   const params = useParams<{ id: string }>();
@@ -233,6 +256,20 @@ export default function AdminCompanyDetailPage() {
   const { plans } = useAdminPlans();
   const { modules } = useAdminModules();
   const [templateOpen, setTemplateOpen] = useState(false);
+  // The open section is kept in the URL (?tab=), so a reload or a shared link opens the same one.
+  const searchParams = useSearchParams();
+  const requestedTab = searchParams.get('tab');
+  const [tab, setTab] = useState<CompanyTab>(TABS.includes(requestedTab as CompanyTab) ? (requestedTab as CompanyTab) : 'licence');
+  // Keep the open tab visible in the tab bar (it scrolls sideways on phones); only the bar scrolls, not the page.
+  const tabBarRef = useRef<HTMLDivElement>(null);
+  const changeTab = (value: string) => {
+    if (!TABS.includes(value as CompanyTab)) return;
+    setTab(value as CompanyTab);
+    const url = new URL(window.location.href);
+    if (value === 'licence') url.searchParams.delete('tab');
+    else url.searchParams.set('tab', value);
+    window.history.replaceState(null, '', url.pathname + url.search);
+  };
 
   const [data, setData] = useState<CompanyDetailPayload | null>(null);
   const [auditPage, setAuditPage] = useState(1);
@@ -240,6 +277,13 @@ export default function AdminCompanyDetailPage() {
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [confirmStatus, setConfirmStatus] = useState(false);
+  const hasData = Boolean(data);
+  useEffect(() => {
+    const bar = tabBarRef.current;
+    const active = bar?.querySelector<HTMLElement>('[role="tab"][data-state="active"]');
+    if (!bar || !active || bar.scrollWidth <= bar.clientWidth) return;
+    bar.scrollTo({ left: Math.max(0, active.offsetLeft - (bar.clientWidth - active.offsetWidth) / 2), behavior: 'smooth' });
+  }, [tab, hasData]);
 
   const loadCompany = useCallback(async () => {
     if (!companyId) return;
@@ -298,15 +342,28 @@ export default function AdminCompanyDetailPage() {
 
   return (
     <>
-      <AlertDialog open={confirmStatus} onOpenChange={setConfirmStatus}>
-        <AlertDialogContent>
+      <AlertDialog open={confirmStatus} onOpenChange={(open) => { if (!saving) setConfirmStatus(open); }}>
+        <AlertDialogContent data-testid="company-status-confirm">
           <AlertDialogHeader>
-            <AlertDialogTitle>{data?.company.status === 'active' ? t.suspend : t.activate}</AlertDialogTitle>
-            <AlertDialogDescription>{data?.company.name}</AlertDialogDescription>
+            <AlertDialogTitle>
+              {data?.company.status === 'active' ? t.confirmSuspendTitle(data?.company.name ?? '') : t.confirmActivateTitle(data?.company.name ?? '')}
+            </AlertDialogTitle>
+            <AlertDialogDescription>{data?.company.status === 'active' ? t.confirmSuspendText : t.confirmActivateText}</AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
-            <AlertDialogCancel>{t.cancel}</AlertDialogCancel>
-            <AlertDialogAction onClick={() => void updateStatus()}>{t.proceed}</AlertDialogAction>
+            <AlertDialogCancel disabled={saving}>{t.cancel}</AlertDialogCancel>
+            <AlertDialogAction
+              className={data?.company.status === 'active' ? buttonVariants({ variant: 'destructive' }) : undefined}
+              disabled={saving}
+              onClick={(event) => {
+                // Stay open while the change is saved; updateStatus closes it once it succeeded.
+                event.preventDefault();
+                void updateStatus();
+              }}
+              data-testid="company-status-confirm-action"
+            >
+              {data?.company.status === 'active' ? t.suspend : t.activate}
+            </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
@@ -326,30 +383,44 @@ export default function AdminCompanyDetailPage() {
       ) : null}
 
       <div className="space-y-6">
-        <div className="flex flex-col gap-3 rounded-2xl bg-card/70 p-3 shadow-sm sm:p-4 lg:flex-row lg:items-end lg:justify-between">
+        <div className="flex flex-col gap-4 rounded-2xl border border-slate-200/80 bg-white p-4 shadow-sm lg:flex-row lg:items-center lg:justify-between dark:border-slate-800/70 dark:bg-slate-950/40">
           <div className="min-w-0 space-y-2">
-            <div className="inline-flex items-center gap-2 rounded-full border border-blue-100 bg-blue-50 px-3 py-1 text-xs font-medium text-blue-700 dark:border-blue-900/50 dark:bg-blue-950/40 dark:text-blue-300">
-              <ShieldCheck className="size-3.5" />
-              {t.eyebrow}
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="inline-flex items-center gap-1.5 rounded-full border border-blue-100 bg-blue-50 px-2.5 py-0.5 text-xs font-medium text-blue-700 dark:border-blue-900/50 dark:bg-blue-950/40 dark:text-blue-300">
+                <ShieldCheck className="size-3.5" />
+                {t.eyebrow}
+              </span>
+              {data ? (
+                <span className={`inline-flex rounded-full border px-2.5 py-0.5 text-xs font-medium ${toneClass(data.company.status === 'active' ? 'green' : 'red')}`}>
+                  {getCompanyStatusLabel(data.company.status, locale)}
+                </span>
+              ) : null}
             </div>
-            <div>
-              <h1 className="font-heading text-2xl font-bold tracking-tight text-foreground">{data?.company.name || t.companyFallback}</h1>
-              <p className="text-sm text-muted-foreground">{t.slug}: {data?.company.slug || '-'} • {t.owner}: {ownerLabel}</p>
-            </div>
+            <h1 className="truncate font-heading text-2xl font-bold tracking-tight text-foreground">{data?.company.name || t.companyFallback}</h1>
+            <dl className="flex flex-wrap gap-x-4 gap-y-1 text-sm text-muted-foreground">
+              <div className="flex min-w-0 gap-1">
+                <dt>{t.slug}:</dt>
+                <dd className="truncate font-mono text-xs leading-5 text-slate-700 dark:text-slate-300">{data?.company.slug || '-'}</dd>
+              </div>
+              <div className="flex min-w-0 gap-1">
+                <dt>{t.owner}:</dt>
+                <dd className="truncate text-slate-700 dark:text-slate-300">{ownerLabel}</dd>
+              </div>
+            </dl>
           </div>
-          <div className="flex flex-wrap gap-2">
-            <Button variant="outline" className="h-9 rounded-full px-3" onClick={() => void Promise.all([loadCompany(), licence.mutate()])} disabled={loading}>
+          <div className="grid grid-cols-1 gap-2 min-[480px]:grid-cols-2 sm:flex sm:flex-wrap lg:justify-end">
+            <Button variant="outline" className="h-10 rounded-full px-3" onClick={() => void Promise.all([loadCompany(), licence.mutate()])} disabled={loading}>
               <RefreshCw className={`size-4 ${loading ? 'animate-spin' : ''}`} />
               {t.refresh}
             </Button>
             {data ? (
-              <Button variant="outline" className="h-9 rounded-full px-3" onClick={() => setTemplateOpen(true)} data-testid="apply-template-open">
+              <Button variant="outline" className="h-10 rounded-full px-3" onClick={() => setTemplateOpen(true)} data-testid="apply-template-open">
                 <LayoutTemplate className="size-4" />
-                {tc.template.action}
+                <span className="truncate">{tc.template.action}</span>
               </Button>
             ) : null}
             {data ? (
-              <Button className="h-9 rounded-full px-3" variant={data.company.status === 'active' ? 'destructive' : 'default'} onClick={() => setConfirmStatus(true)} disabled={saving}>
+              <Button className="h-10 rounded-full px-4 min-[480px]:col-span-2" variant={data.company.status === 'active' ? 'destructive' : 'default'} onClick={() => setConfirmStatus(true)} disabled={saving}>
                 {data.company.status === 'active' ? t.suspend : t.activate}
               </Button>
             ) : null}
@@ -362,7 +433,7 @@ export default function AdminCompanyDetailPage() {
             <Skeleton className="h-40 rounded-xl" />
           </div>
         ) : data ? (
-          <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-4">
+          <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
             <MetricCard title={t.companyOverview} value={getCompanyStatusLabel(data.company.status, locale)} icon={ShieldAlert} />
             <MetricCard title={t.companyUsers} value={data.users.length} icon={Users} />
             <MetricCard title={t.activeUsers} value={activeUsers} icon={Users} />
@@ -371,8 +442,34 @@ export default function AdminCompanyDetailPage() {
         ) : null}
 
         {loading && !data ? null : data ? (
-          <div className="grid gap-4 xl:grid-cols-[1.02fr_0.98fr]">
-            <div className="space-y-4">
+          <Tabs value={tab} onValueChange={changeTab} className="gap-4">
+            {/* One row that scrolls sideways on narrow screens instead of wrapping. */}
+            <div ref={tabBarRef} className="no-scrollbar relative -mx-1 overflow-x-auto px-1">
+              <TabsList aria-label={t.sections} className="h-auto! w-max min-w-full justify-start gap-1 rounded-xl p-1 sm:min-w-0">
+              <TabsTrigger value="licence" className="h-9 flex-none gap-1.5 rounded-lg px-3">
+                <KeyRound className="size-4" aria-hidden="true" />
+                {t.tabLicence}
+              </TabsTrigger>
+              <TabsTrigger value="options" className="h-9 flex-none gap-1.5 rounded-lg px-3">
+                <Gauge className="size-4" aria-hidden="true" />
+                {t.tabOptions}
+              </TabsTrigger>
+              <TabsTrigger value="users" className="h-9 flex-none gap-1.5 rounded-lg px-3">
+                <Users className="size-4" aria-hidden="true" />
+                {t.tabUsers} <span className="rounded-full bg-muted px-1.5 text-xs tabular-nums text-muted-foreground">{data.users.length}</span>
+              </TabsTrigger>
+              <TabsTrigger value="activity" className="h-9 flex-none gap-1.5 rounded-lg px-3">
+                <Activity className="size-4" aria-hidden="true" />
+                {t.tabActivity}
+              </TabsTrigger>
+              <TabsTrigger value="export" className="h-9 flex-none gap-1.5 rounded-lg px-3">
+                <Download className="size-4" aria-hidden="true" />
+                {t.tabExport}
+              </TabsTrigger>
+              </TabsList>
+            </div>
+
+            <TabsContent value="licence" className="space-y-4">
               {/* M09/F4: licence editor + resolved entitlements (above the legacy feature flags). */}
               <LicenceCard
                 companyId={data.company._id}
@@ -414,34 +511,35 @@ export default function AdminCompanyDetailPage() {
                   </CardContent>
                 </Card>
               </details>
+            </TabsContent>
 
+            <TabsContent value="options">
               {/* M06/F5: paid chat options, quotas and current-month usage. */}
               <CompanyQuotasCard companyId={data.company._id} onSaved={() => void loadCompany()} />
+            </TabsContent>
 
-              {/* M10/F1: Super Admin per-company data export (GDPR-style ZIP). */}
-              <CompanyExportCard companyId={data.company._id} locale={locale} />
-
+            <TabsContent value="users">
               <Card className="rounded-2xl border-slate-200/80 bg-white shadow-sm dark:border-slate-800/70 dark:bg-slate-950/40">
                 <CardHeader>
                   <CardTitle className="font-heading text-xl">{t.companyUsers}</CardTitle>
                   <CardDescription>{t.usersDescription}</CardDescription>
                 </CardHeader>
-                <CardContent className="space-y-2">
+                <CardContent className="grid gap-2 lg:grid-cols-2">
                   {data.users.length > 0 ? data.users.map((user) => (
-                    <div key={user._id} className="rounded-xl border border-slate-200/80 bg-slate-50/70 p-3 text-sm dark:border-slate-800/70 dark:bg-slate-900/30">
+                    <div key={user._id} className="min-w-0 rounded-xl border border-slate-200/80 bg-slate-50/70 p-3 text-sm dark:border-slate-800/70 dark:bg-slate-900/30">
                       <div className="flex flex-wrap items-center gap-2">
                         <div className="font-medium text-slate-950 dark:text-slate-50">{user.name || user.email}</div>
                         <Badge variant={user.account_status === 'active' ? 'default' : 'destructive'} className="rounded-full">{getUserAccountStatusLabel(user.account_status, locale)}</Badge>
                         <Badge variant="outline" className="rounded-full">{user.role || t.notRecorded}</Badge>
                       </div>
-                      <div className="mt-1 text-muted-foreground">{user.email}</div>
+                      <div className="mt-1 truncate text-muted-foreground">{user.email}</div>
                     </div>
-                  )) : <div className="rounded-xl border border-dashed border-slate-200 p-4 text-sm text-muted-foreground dark:border-slate-800">{t.noUsers}</div>}
+                  )) : <div className="rounded-xl border border-dashed lg:col-span-2 border-slate-200 p-4 text-sm text-muted-foreground dark:border-slate-800">{t.noUsers}</div>}
                 </CardContent>
               </Card>
-            </div>
+            </TabsContent>
 
-            <div className="space-y-4">
+            <TabsContent value="activity" className="grid items-start gap-4 xl:grid-cols-2">
               <Card className="rounded-2xl border-slate-200/80 bg-white shadow-sm dark:border-slate-800/70 dark:bg-slate-950/40">
                 <CardHeader>
                   <CardTitle className="flex items-center gap-2 font-heading text-xl"><Activity className="size-5 text-blue-600" />{t.auditLogs}</CardTitle>
@@ -519,8 +617,13 @@ export default function AdminCompanyDetailPage() {
                   />
                 </CardContent>
               </Card>
-            </div>
-          </div>
+            </TabsContent>
+
+            <TabsContent value="export">
+              {/* M10/F1: Super Admin per-company data export (GDPR-style ZIP). */}
+              <CompanyExportCard companyId={data.company._id} locale={locale} />
+            </TabsContent>
+          </Tabs>
         ) : null}
       </div>
     </>

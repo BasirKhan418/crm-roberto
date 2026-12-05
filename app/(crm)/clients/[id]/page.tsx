@@ -1230,7 +1230,7 @@ export default function ClientDetailPage({ params }: { params: Promise<{ id: str
             <SheetTitle>{t.addNoteTitle}</SheetTitle>
             <SheetDescription>{t.addNoteDesc}</SheetDescription>
           </SheetHeader>
-          <div className="flex-1 overflow-y-auto px-4 pb-4">
+          <div className="relative flex-1 overflow-y-auto px-4 pb-4">
             <div className="space-y-3">
               <div className="space-y-1.5"><Label>{t.title}</Label><Input value={noteForm.title} onChange={(e) => setNoteForm((p) => ({ ...p, title: e.target.value }))} /></div>
               <div className="space-y-1.5">
@@ -1254,7 +1254,7 @@ export default function ClientDetailPage({ params }: { params: Promise<{ id: str
             <SheetTitle>{t.editNote}</SheetTitle>
             <SheetDescription>{t.editNoteDesc}</SheetDescription>
           </SheetHeader>
-          <div className="flex-1 overflow-y-auto px-4 pb-4">
+          <div className="relative flex-1 overflow-y-auto px-4 pb-4">
             <div className="space-y-3">
               <div className="space-y-1.5"><Label>{t.title}</Label><Input value={editNoteForm.title} onChange={(e) => setEditNoteForm((p) => ({ ...p, title: e.target.value }))} /></div>
               <div className="space-y-1.5">
@@ -1278,7 +1278,7 @@ export default function ClientDetailPage({ params }: { params: Promise<{ id: str
             <SheetTitle>{t.addInteractionTitle}</SheetTitle>
             <SheetDescription>{t.addInteractionDesc}</SheetDescription>
           </SheetHeader>
-          <div className="flex-1 overflow-y-auto px-4 pb-4">
+          <div className="relative flex-1 overflow-y-auto px-4 pb-4">
             <div className="space-y-3">
               <div className="space-y-1.5">
                 <Label>{t.interactionType}</Label>

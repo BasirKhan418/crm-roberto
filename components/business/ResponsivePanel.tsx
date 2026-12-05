@@ -53,7 +53,9 @@ export function ResponsivePanel({
             <DrawerTitle>{title}</DrawerTitle>
             {description ? <DrawerDescription>{description}</DrawerDescription> : <DrawerDescription className="sr-only">{title}</DrawerDescription>}
           </DrawerHeader>
-          <div className="min-h-0 flex-1 overflow-y-auto px-4 pb-4">{children}</div>
+          {/* relative: hidden absolutely-positioned inputs (Radix checkbox/select) stay inside this scroll area instead of
+              stretching the panel itself (a second scrollbar and an empty area below the form). */}
+          <div className="relative min-h-0 flex-1 overflow-y-auto px-4 pb-4">{children}</div>
         </DrawerContent>
       </Drawer>
     );
@@ -65,7 +67,9 @@ export function ResponsivePanel({
           <SheetTitle>{title}</SheetTitle>
           {description ? <SheetDescription>{description}</SheetDescription> : <SheetDescription className="sr-only">{title}</SheetDescription>}
         </SheetHeader>
-        <div className="min-h-0 flex-1 overflow-y-auto px-4 pb-4">{children}</div>
+        {/* relative: hidden absolutely-positioned inputs (Radix checkbox/select) stay inside this scroll area instead of
+              stretching the panel itself (a second scrollbar and an empty area below the form). */}
+          <div className="relative min-h-0 flex-1 overflow-y-auto px-4 pb-4">{children}</div>
       </SheetContent>
     </Sheet>
   );

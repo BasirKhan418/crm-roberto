@@ -63,7 +63,8 @@ test.describe("M06 options & quotas card accessibility (axe, Super Admin)", () =
   for (const viewport of A11Y_VIEWPORTS) {
     test(`/admin/companies/[id] options & quotas card (${viewport.name}): 0 serious/critical`, async ({ page }) => {
       await page.setViewportSize({ width: viewport.width, height: viewport.height });
-      await page.goto(`/admin/companies/${alpha.id}`);
+      // The card is on the "Options & quotas" tab of the company page (opened through ?tab=options).
+      await page.goto(`/admin/companies/${alpha.id}?tab=options`);
       const card = page.getByTestId("admin-quota-card");
       await expect(card.getByTestId("admin-quota-save")).toBeVisible();
       await expect(card.getByRole("progressbar").first()).toBeVisible();

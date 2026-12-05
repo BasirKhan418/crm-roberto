@@ -240,7 +240,7 @@ export default function SendQuoteModal({
           </DialogDescription>
         </DialogHeader>
 
-        <div className="min-h-0 flex-1 overflow-y-auto pr-1 text-sm">
+        <div className="relative min-h-0 flex-1 overflow-y-auto pr-1 text-sm">
           {showSuccessState ? (
             <div className="space-y-3">
               <div className="rounded-lg border border-border bg-muted/30 p-3">
