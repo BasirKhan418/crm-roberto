@@ -3,8 +3,7 @@
  * - Credit notes (invoiceKind "credit_note") are POSITIVE documents with a NEGATIVE meaning: every revenue / VAT /
  *   KPI / export total counts them negative; they never get reminders, overdue marking, legal recovery, payment
  *   links or a Stripe deposit/checkout.
- * - Advance, progress and final invoices are revenue like any invoice (accounting standard; see
- *   docs/milestones/notes/m07-accounting-notes.md).
+ * - Advance, progress and final invoices are revenue like any invoice (accounting standard).
  * - A missing invoiceKind means "standard" (documents created before M07).
  * Client-safe (no imports).
  */

@@ -51,7 +51,7 @@ test.describe("expenses (regression)", () => {
     await expect(page.getByText(`€${amount}`).filter({ visible: true }).first()).toBeVisible();
   });
 
-  // KI-003 (docs/milestones/known-issues.md): the form sends amountExclVatCents derived from the
+  // KI-003 (known issue): the form sends amountExclVatCents derived from the
   // VAT-inclusive amount and the server recomputes the total, so €555.44 at 17% is saved as €555.45.
   test.fixme("keeps the exact VAT-inclusive amount the user typed (KI-003)", async ({ page }, testInfo) => {
     const note = `E2E expense KI-003 ${testInfo.project.name} ${Date.now()}`;

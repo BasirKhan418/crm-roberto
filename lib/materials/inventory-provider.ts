@@ -2,7 +2,7 @@
  * M06/B2 (M06 §4.4): inventory provider seam for ANCORA readiness. Business code (requirements, purchase orders)
  * talks to the ledger; an external stock system plugs in here later without touching it. Only the native "roby"
  * provider (lib/materials/stock-ledger.ts) exists. INVENTORY_PROVIDER selects it ("roby" when unset); "ancora"
- * throws InventoryProviderNotImplementedError with a clear message (docs/milestones/notes/ancora-medivoice-assessment.md).
+ * throws InventoryProviderNotImplementedError with a clear message.
  */
 import mongoose from "mongoose";
 

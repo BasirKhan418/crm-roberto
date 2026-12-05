@@ -7,8 +7,6 @@ different from the "Expected" line, **stop** and call the developer.
 Other references:
 - `docs/deployment/DEPLOYMENT.md`: hosts, workers, crons, every env var.
 - `docs/backup-and-restore.md`: backup and restore details.
-- `docs/milestones/known-issues.md`: what is known and accepted.
-- `docs/milestones/handoffs/M09-migration-dry-run/README.md`: the M09 subscription migration.
 
 | | |
 |---|---|
@@ -82,10 +80,10 @@ files fail there). That is expected.
 
 ### a.2 Gates green on the release commit
 
-- Paste the gate summary lines (tsc, lint, unit, integration, API, security) into `README.md` §5 and here:
+- Paste the gate summary lines (tsc, lint, unit, integration, API, security) here:
   `<paste>`.
-- M10 user decision M10-D1: E2E, a11y, perf and CI were **not** run in M10 (see known-issues). The manual staging run
-  of this runbook and the demo rehearsal replace them.
+- The end-to-end, accessibility and performance suites are not part of the v1.0.0 release gate. The manual staging
+  run of this runbook and the demo rehearsal replace them.
 
 ### a.3 Environment variables (staging vs production)
 
@@ -232,7 +230,7 @@ Rollback: `npm run migrate:invoice-kind -- --rollback exports/migrations/invoice
 ### c.3 M09: catalogue, templates, subscriptions
 
 > ⚠️ **ASK THE PROJECT OWNER FIRST. This step is NOT authorised yet.** Run it on **production** only with the
-> owner's written OK (HANDOFF-M09 §9).
+> owner's written OK.
 >
 > Until it runs, every company keeps resolving to its legacy feature flags: nothing changes for users.
 >

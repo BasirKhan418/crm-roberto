@@ -383,7 +383,7 @@ Shared building blocks used by every module: `lib/i18n/messages.ts` + `lib/i18n/
 | Tender extraction | `npm run worker:tenders` | `VALKEY_URL`, `OPENAI_API_KEY`, S3 | With `TENDER_EXTRACTION_MODE=queue` (default) imported tenders stay in extraction; `inline` runs the job in the request process instead. |
 | Project media | `npm run worker:project-media` | `VALKEY_URL`, S3 | Photo previews / thumbnails are not produced. |
 | Document delivery | `npm run worker:document-delivery` | `VALKEY_URL`, S3, SMTP | With `PDF_RENDER_MODE=queue` (default) quote / invoice emails are never sent; a host without the worker sets `PDF_RENDER_MODE=inline`. |
-| Company export | `npm run worker:company-export` | `VALKEY_URL`, S3 | The export runs in the web process right after the 202 (`COMPANY_EXPORT_MODE=inline`, or automatically when the queue does not answer a PING); on Vercel a large export can exceed the function time limit (`docs/milestones/known-issues.md`). |
+| Company export | `npm run worker:company-export` | `VALKEY_URL`, S3 | The export runs in the web process right after the 202 (`COMPANY_EXPORT_MODE=inline`, or automatically when the queue does not answer a PING); on Vercel a large export can exceed the function time limit, so run the worker there. |
 | Scheduler | `npm run cron:reminders` | `CRON_SECRET`, `CRON_TARGET_URL` (else `NEXT_PUBLIC_APP_URL`), `CRON_SCHEDULER_JOBS` | Only the two daily `vercel.json` runs happen. |
 
 Scheduler jobs (`cron/reminders-scheduler.js`; `CRON_SCHEDULER_JOBS`, default all six):
@@ -405,5 +405,3 @@ PM2 names, hosts and env vars: `docs/deployment/DEPLOYMENT.md` and `docs/runbook
 - `docs/api-reference.md` and `docs/database-schema.md`: every route and model.
 - `docs/backup-and-restore.md`: Atlas + JSON backup, restore drill, per-company export.
 - `docs/training/guide-en.md` / `docs/training/guide-fr.md`: end-user guide per role.
-- `docs/milestones/known-issues.md`: open items with severity and workaround.
-- `docs/milestones/handoffs/HANDOFF-M*.md`: decisions (Mxx-Dnn) per milestone.

@@ -1,5 +1,5 @@
 /**
- * M10 security review fixes (docs/milestones/security-review-m10.md): constant-time secret comparison (A08), the
+ * M10 security review fixes: constant-time secret comparison (A08), the
  * failed-login throttle key and window (A07), cron secret validation, and the baseline security headers (A05).
  */
 import { afterEach, describe, expect, it } from "vitest";
