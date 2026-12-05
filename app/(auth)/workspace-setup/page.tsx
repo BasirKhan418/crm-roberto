@@ -17,6 +17,7 @@ import { IndustryStep } from "@/components/workspace-setup/industry-step";
 import { createI18nKey as i18nKey, resolveTranslatedText, translate } from "@/lib/i18n/messages";
 import { industryKeyForSubmit, type IndustryOption } from "@/lib/templates/industry-options";
 import { cn } from "@/lib/utils";
+import { resetAuthMeCache } from "@/hooks/useAuthMe";
 
 const workspaceSetupSchema = z
   .object({
@@ -123,6 +124,7 @@ export default function WorkspaceSetupPage() {
         return;
       }
 
+      await resetAuthMeCache();
       toast.success(t.success);
       const redirectTo = typeof result?.data?.redirectTo === "string" ? result.data.redirectTo : "/onboarding";
       router.push(redirectTo);

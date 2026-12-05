@@ -15,6 +15,7 @@ import {
   SidebarMenuButton,
   SidebarMenuItem,
 } from "@/components/ui/sidebar"
+import { Skeleton } from "@/components/ui/skeleton"
 import { BoxesIcon, Building2Icon, CalendarIcon, CalendarOffIcon, CalendarRangeIcon, ClipboardListIcon, HardHatIcon, CheckSquareIcon, FileDownIcon, FileSpreadsheetIcon, FilesIcon, FileTextIcon, FolderKanbanIcon, LayoutDashboardIcon, MessageSquareIcon, NotebookPenIcon, PackageSearchIcon, ReceiptTextIcon, SettingsIcon, TruckIcon, UsersIcon, WalletCardsIcon } from "lucide-react"
 import { useLocale } from "@/components/providers/locale-provider"
 import { useAuthMe } from "@/hooks/useAuthMe"
@@ -107,6 +108,9 @@ const constructionNavItems: ReadonlyArray<{ key: ConstructionNavKey; url: string
   { key: "purchaseOrders", url: "/purchase-orders", icon: <ClipboardListIcon />, labelKey: "purchaseOrders.entityNamePlural" },
 ]
 
+// Fixed widths (no Math.random): the placeholder is rendered on the server too, so it must hydrate identically.
+const NAV_SKELETON_WIDTHS = ["55%", "48%", "62%", "44%", "58%", "50%", "66%", "46%", "60%", "52%"] as const
+
 const sidebarMessages = {
   en: {
     tagline: "Business context, always ready",
@@ -180,7 +184,7 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
   const pathname = usePathname()
   const { locale } = useLocale()
   const t = sidebarMessages[locale]
-  const { user } = useAuthMe()
+  const { user, loading: authLoading } = useAuthMe()
   const { termOr } = useTermFor(user?.terminology)
   const withTerm = (label: string, termKey: string | undefined) => (termKey ? termOr(label, termKey, { plural: true }) : label)
   const hiddenModules = user?.hiddenModules
@@ -189,8 +193,9 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
   const resolvedNavItems = navItems.map((item) =>
     item.key === "settings" && settingsUrl ? { ...item, url: settingsUrl } : item
   )
-  const { items: allBusinessCenterItems } = useBusinessCenterNav(Boolean(user))
+  const { items: allBusinessCenterItems, ready: businessCenterReady } = useBusinessCenterNav(Boolean(user))
   // M09/F1: modules the company hid leave the MENU only (hidden ≠ disabled: pages and APIs stay reachable).
+  const showNavPlaceholder = (authLoading && !user) || (Boolean(user) && !businessCenterReady)
   const businessCenterItems = allBusinessCenterItems.filter((entry) => !isNavPathHidden(entry.url, hiddenModules))
   const visibleNavItems = resolvedNavItems.filter((item) => {
     if (item.key === "settings" && !settingsUrl) {
@@ -240,7 +245,18 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
         <SidebarGroup className="pt-1">
           <SidebarGroupLabel>{t.workspace}</SidebarGroupLabel>
           <SidebarMenu className="px-2">
-            {visibleNavItems.flatMap((item) => {
+            {/* First load only (nothing cached yet): neutral placeholders instead of a menu that fills in piece by piece. */}
+            {showNavPlaceholder
+              ? NAV_SKELETON_WIDTHS.map((width, index) => (
+                  <SidebarMenuItem key={`nav-skeleton-${index}`} aria-hidden="true" data-testid="nav-skeleton">
+                    <div className="flex h-10 items-center gap-2 px-2">
+                      <Skeleton className="size-4 rounded-md" />
+                      <Skeleton className="h-4" style={{ width }} />
+                    </div>
+                  </SidebarMenuItem>
+                ))
+              : null}
+            {showNavPlaceholder ? null : visibleNavItems.flatMap((item) => {
               const businessEntries =
                 item.key === businessCenterAnchor
                   ? businessCenterItems.map((entry) => {
@@ -343,7 +359,7 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
             })}
           </SidebarMenu>
         </SidebarGroup>
-        {visibleConstructionItems.length > 0 ? (
+        {!showNavPlaceholder && visibleConstructionItems.length > 0 ? (
           <SidebarGroup className="pt-0">
             <SidebarGroupLabel>{translate(locale, "materials.ui.navGroup")}</SidebarGroupLabel>
             <SidebarMenu className="px-2">
