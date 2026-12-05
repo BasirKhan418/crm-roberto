@@ -5,7 +5,7 @@ import { useParams } from 'next/navigation';
 
 import CrmShell from '@/components/crm-shell';
 import { useLocale } from '@/components/providers/locale-provider';
-import QuoteForm, { type QuoteFormData } from '../../../../components/quotes/QuoteForm';
+import QuoteForm, { type QuoteFormData } from '@/components/quotes/QuoteForm';
 import ErrorMessage from '@/components/ui/ErrorMessage';
 import { structureFieldsOf } from '@/lib/quotes/structured-editor';
 import { localizeServerMessage } from "@/lib/i18n/client-locale";

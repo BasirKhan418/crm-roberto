@@ -24,8 +24,8 @@ import {
 } from 'lucide-react';
 import { toast } from 'sonner';
 
-import ReminderSettingsPage from '@/app/settings/reminders/page';
-import StripeSettingsPage from '@/app/settings/stripe/page';
+import ReminderSettingsPage from '@/app/(crm)/settings/reminders/page';
+import StripeSettingsPage from '@/app/(crm)/settings/stripe/page';
 import { useLocale } from '@/components/providers/locale-provider';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';

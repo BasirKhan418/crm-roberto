@@ -21,6 +21,7 @@ import { useLocale } from '@/components/providers/locale-provider';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import ErrorMessage from '@/components/ui/ErrorMessage';
+import { HorizontalScrollArea } from '@/components/ui/horizontal-scroll-area';
 import { localizeServerMessage } from "@/lib/i18n/client-locale";
 
 interface CatalogueApiResponse {
@@ -62,6 +63,8 @@ export default function LineItemsBuilder({ lineItems, onChange, mode = 'quote', 
       vat: 'VAT %',
       totalExclTax: 'Total HT',
       totalInclTax: 'Total TTC',
+      scrollLeft: 'Show previous columns',
+      scrollRight: 'Show more columns',
       noItemsTitle: 'No items yet',
       noItemsSubtitle: 'Click Add a line to start building this quote.',
       addLine: 'Add a line',
@@ -84,6 +87,8 @@ export default function LineItemsBuilder({ lineItems, onChange, mode = 'quote', 
       vat: 'TVA %',
       totalExclTax: 'Total HT',
       totalInclTax: 'Total TTC',
+      scrollLeft: 'Afficher les colonnes précédentes',
+      scrollRight: 'Afficher plus de colonnes',
       noItemsTitle: 'Aucune ligne',
       noItemsSubtitle: 'Cliquez sur Ajouter une ligne pour commencer ce devis.',
       addLine: 'Ajouter une ligne',
@@ -298,7 +303,16 @@ export default function LineItemsBuilder({ lineItems, onChange, mode = 'quote', 
       ) : null}
 
       <section className="space-y-3">
-        <div className={`hidden items-center gap-2 rounded-md border border-dashed border-border/70 bg-secondary/30 px-2 py-1.5 text-xs font-semibold uppercase text-muted-foreground md:grid ${structured ? STRUCTURED_LINE_GRID : LEGACY_LINE_GRID}`}>
+        {error && !pickerOpen ? <ErrorMessage message={error} /> : null}
+
+        {/* From md up the lines are a table: when it is wider than the page it scrolls sideways instead of squeezing the columns. */}
+        <HorizontalScrollArea
+          arrowsAt="top"
+          labels={{ left: t.scrollLeft, right: t.scrollRight }}
+          className="overflow-x-visible md:overflow-x-auto md:pb-1"
+          contentClassName={`space-y-3 ${structured ? 'md:min-w-[1060px]' : 'md:min-w-[920px]'}`}
+        >
+        <div className={`hidden items-center gap-2 whitespace-nowrap rounded-md border border-dashed border-border/70 bg-secondary/30 px-2 py-1.5 text-xs font-semibold uppercase text-muted-foreground md:grid ${structured ? STRUCTURED_LINE_GRID : LEGACY_LINE_GRID}`}>
           {structured ? <span>{s('editor.number')}</span> : null}
           <span>{t.product}</span>
           {structured ? <span>{s('editor.unit')}</span> : null}
@@ -311,8 +325,6 @@ export default function LineItemsBuilder({ lineItems, onChange, mode = 'quote', 
           <span className="text-right">{t.totalInclTax}</span>
           <span />
         </div>
-
-        {error && !pickerOpen ? <ErrorMessage message={error} /> : null}
 
         {lineItems.length === 0 ? (
           <div className="rounded-xl border border-dashed border-border/80 bg-linear-to-b from-background to-secondary/20 px-4 py-6 text-sm text-muted-foreground">
@@ -339,6 +351,7 @@ export default function LineItemsBuilder({ lineItems, onChange, mode = 'quote', 
             ))}
           </div>
         )}
+        </HorizontalScrollArea>
 
         {mode === 'invoice' ? (
           <div className="grid grid-cols-1 gap-2 pt-1 md:grid-cols-3 md:pt-0">

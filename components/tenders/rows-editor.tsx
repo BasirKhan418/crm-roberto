@@ -18,6 +18,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
+import { HorizontalScrollArea } from '@/components/ui/horizontal-scroll-area';
 import { Label } from '@/components/ui/label';
 import { translate } from '@/lib/i18n/messages';
 import type { TenderRowKind } from '@/lib/tenders/constants';
@@ -453,21 +454,30 @@ export function RowsEditor({
   const carets = useRef(new Map<string, number>());
   const height = compact ? REVIEW_CARD_HEIGHT : REVIEW_ROW_HEIGHT;
 
+  // The column headings sit (sticky) inside the scrolling area, above the rows: row positions start below them.
+  const headerRef = useRef<HTMLDivElement>(null);
+  const [headerHeight, setHeaderHeight] = useState(0);
+
   useEffect(() => {
     const element = scrollRef.current;
     if (!element) return;
-    const observer = new ResizeObserver(() => setViewport(element.clientHeight));
+    const observer = new ResizeObserver(() => {
+      setViewport(element.clientHeight);
+      setHeaderHeight(headerRef.current?.offsetHeight ?? 0);
+    });
     observer.observe(element);
+    if (headerRef.current) observer.observe(headerRef.current);
     return () => observer.disconnect();
-  }, []);
+  }, [compact]);
 
   const display = useMemo(
     () => (issuesOnly ? rows.filter((row) => !row.hidden && (row.issues.length > 0 || missingRowIds.has(row.rowId))) : rows),
     [issuesOnly, missingRowIds, rows]
   );
   const positions = useMemo(() => new Map(rows.map((row, index) => [row.rowId, index])), [rows]);
-  const start = Math.max(0, Math.floor(scrollTop / height) - OVERSCAN);
-  const end = Math.min(display.length, Math.ceil((scrollTop + viewport) / height) + OVERSCAN);
+  const rowsScrollTop = Math.max(0, scrollTop - headerHeight);
+  const start = Math.max(0, Math.floor(rowsScrollTop / height) - OVERSCAN);
+  const end = Math.min(display.length, Math.ceil((rowsScrollTop + viewport) / height) + OVERSCAN);
   const windowRows = display.slice(start, end);
   const draggable = editable && !issuesOnly;
 
@@ -478,10 +488,12 @@ export function RowsEditor({
       const index = list.findIndex((row) => row.rowId === rowId);
       if (!element || index < 0) return;
       const top = index * height;
-      if (top < element.scrollTop) element.scrollTop = top;
-      else if (top + height > element.scrollTop + element.clientHeight) element.scrollTop = top + height - element.clientHeight;
+      const visibleTop = element.scrollTop;
+      const visibleHeight = element.clientHeight - headerHeight;
+      if (top < visibleTop) element.scrollTop = top;
+      else if (top + height > visibleTop + visibleHeight) element.scrollTop = top + height - visibleHeight;
     },
-    [height]
+    [headerHeight, height]
   );
 
   const onEdit = useCallback((rowId: string, patch: Partial<EditorRow>, group: string) => onChange(updateRow(rows, rowId, patch), group), [onChange, rows]);
@@ -536,8 +548,19 @@ export function RowsEditor({
 
   return (
     <div role="grid" aria-rowcount={display.length + 1} aria-label={t('lines')} className="flex h-full min-h-0 flex-col" data-testid="review-rows">
+      {/* When the lines pane is narrow, the table keeps readable columns and scrolls sideways instead. */}
+      <HorizontalScrollArea
+        rootClassName="min-h-0 flex-1"
+        className="h-full overflow-auto overscroll-contain"
+        contentClassName={compact ? undefined : 'min-w-[720px]'}
+        arrowsAt="top"
+        labels={{ left: t('scrollLeft'), right: t('scrollRight') }}
+        viewportRef={scrollRef}
+        onScroll={(event) => setScrollTop(event.currentTarget.scrollTop)}
+        data-testid="review-rows-scroll"
+      >
       {compact ? null : (
-        <div role="row" aria-rowindex={1} className="grid grid-cols-[36px_64px_minmax(0,1fr)_60px_84px_92px_60px_36px] gap-1.5 border-b bg-muted/40 px-1 py-2 text-xs font-semibold text-muted-foreground">
+        <div ref={headerRef} role="row" aria-rowindex={1} className="sticky top-0 z-10 grid grid-cols-[36px_64px_minmax(0,1fr)_60px_84px_92px_60px_36px] gap-1.5 border-b bg-muted px-1 py-2 text-xs font-semibold whitespace-nowrap text-muted-foreground">
           <span role="columnheader" aria-hidden />
           <span role="columnheader">{t('colNumber')}</span>
           <span role="columnheader">{t('colDescription')}</span>
@@ -556,7 +579,7 @@ export function RowsEditor({
           </span>
         </div>
       )}
-      <div ref={scrollRef} className="relative min-h-0 flex-1 overflow-y-auto overscroll-contain" onScroll={(event) => setScrollTop(event.currentTarget.scrollTop)} data-testid="review-rows-scroll">
+      <div className="relative">
         {display.length === 0 ? (
           <p className="p-6 text-center text-sm text-muted-foreground">{issuesOnly ? t('noIssues') : t('empty')}</p>
         ) : (
@@ -610,6 +633,7 @@ export function RowsEditor({
           </DndContext>
         )}
       </div>
+      </HorizontalScrollArea>
     </div>
   );
 }

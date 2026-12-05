@@ -119,8 +119,14 @@ export async function retireCompany(admin: APIRequestContext, companyId: string)
 
 /** Opens the CRM sidebar (off-canvas on phones) and returns it. */
 export async function openSidebar(page: Page, testInfo: TestInfo): Promise<Locator> {
-  if (isMobileProject(testInfo.project.name)) await page.getByRole("button", { name: "Toggle Sidebar" }).first().click();
   const sidebar = page.locator('[data-sidebar="sidebar"]').filter({ visible: true });
+  if (isMobileProject(testInfo.project.name)) {
+    // A tap before the page has hydrated does nothing: tap again until the drawer is open.
+    await expect(async () => {
+      if (!(await sidebar.isVisible())) await page.getByRole("button", { name: "Toggle Sidebar" }).first().click();
+      await expect(sidebar).toBeVisible({ timeout: 2_000 });
+    }).toPass({ timeout: 20_000 });
+  }
   await expect(sidebar).toBeVisible();
   // The menu is built from /api/me: wait for an entry every company member has.
   await expect(sidebar.locator('a[href="/profile"]')).toBeVisible();

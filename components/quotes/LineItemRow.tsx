@@ -139,6 +139,8 @@ export default function LineItemRow({ row, index, products, onChange, onDelete, 
     open: isOpen,
     preferredMaxHeight: 240,
     gap: 4,
+    // The lines table scrolls sideways (LineItemsBuilder): a list placed in it would be cut off.
+    strategy: 'fixed',
   });
 
   const [isEditingDiscount, setIsEditingDiscount] = useState(false);

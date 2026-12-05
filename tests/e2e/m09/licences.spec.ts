@@ -2,8 +2,8 @@
  * M09/T5 (desktop-chrome, mobile-chrome, mobile-safari): Super Admin plans and licences, seen by the company.
  *  (1) Super Admin creates the plan "Pro test" (modules + dependency auto-check) on /admin/plans and assigns it on the
  *      company page (preview → confirm); the company administrator sees the new modules in the menu after a reload;
- *  (2) Super Admin forces construction OFF → the administrator loses the Construction menu and /construction shows the
- *      "not available" card; back to Default → the menu and the dashboard come back;
+ *  (2) Super Admin forces construction OFF → the administrator loses the Construction menu and /construction sends
+ *      them to the dashboard (M10/B1 proxy); back to Default → the menu and the dashboard come back;
  *  (4) Super Admin starts a trial that ended yesterday, the licence cron runs (test endpoint) → the "payment overdue"
  *      banner is shown to the company administrator (EN, then FR);
  *  (5) Super Admin suspends the licence → the company user is signed out and the login form says the account is
@@ -121,7 +121,7 @@ test.describe("M09 Super Admin licences (own companies)", () => {
     }
   });
 
-  test("(2) construction forced off: Construction menu gone and /construction 'not available'; Default brings it back", async ({ page, playwright }, testInfo) => {
+  test("(2) construction forced off: Construction menu gone and /construction sends to the dashboard; Default brings it back", async ({ page, playwright }, testInfo) => {
     const admin = await superAdminApi(playwright);
     // Stands for Alpha (spec): an own company on the Business plan (construction on). Its administrator plays the
     // manager of the spec (both see the construction dashboard by default, M08-D1).
@@ -150,9 +150,10 @@ test.describe("M09 Super Admin licences (own companies)", () => {
       await expect(nav.getByTestId("nav-construction")).toHaveCount(0);
       await expect(nav.getByTestId("nav-tenders")).toHaveCount(0);
       await closeSidebar(page, testInfo);
+      // M10/B1: /construction is a protected CRM page: without access the proxy sends the user to their landing
+      // page (like every other CRM page) instead of rendering the construction page's own "no access" card.
       await page.goto("/construction");
-      await expect(page.getByTestId("cd-access-denied")).toBeVisible();
-      await expect(page.getByTestId("cd-access-denied")).toContainText("You don’t have access");
+      await expect(page).toHaveURL(/\/dashboard/);
       await expect(page.getByTestId("cd-page")).toHaveCount(0);
 
       // Back to Default (the plan includes construction again).

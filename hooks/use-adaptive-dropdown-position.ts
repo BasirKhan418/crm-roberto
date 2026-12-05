@@ -8,6 +8,11 @@ interface AdaptiveDropdownOptions {
   viewportPadding?: number;
   gap?: number;
   allowUpward?: boolean;
+  /**
+   * 'fixed' places the list against the window instead of its parent, so a scrolling parent
+   * (e.g. a table that scrolls sideways) can't cut it off. Default 'absolute'.
+   */
+  strategy?: 'absolute' | 'fixed';
 }
 
 interface AdaptiveDropdownState {
@@ -25,6 +30,27 @@ function readSafeAreaInset(name: '--app-safe-area-top' | '--app-safe-area-bottom
   return Number.isFinite(parsed) ? parsed : 0;
 }
 
+/** The nearest ancestor that a `position: fixed` element is placed in instead of the window, if any. */
+function fixedContainingBlock(element: HTMLElement): HTMLElement | null {
+  for (let node = element.parentElement; node && node !== document.body; node = node.parentElement) {
+    const style = window.getComputedStyle(node);
+    if (
+      style.transform !== 'none' ||
+      style.translate !== 'none' ||
+      style.scale !== 'none' ||
+      style.rotate !== 'none' ||
+      style.perspective !== 'none' ||
+      style.filter !== 'none' ||
+      style.backdropFilter !== 'none' ||
+      /transform|filter|perspective/.test(style.willChange) ||
+      /paint|layout|strict|content/.test(style.contain)
+    ) {
+      return node;
+    }
+  }
+  return null;
+}
+
 export function useAdaptiveDropdownPosition(
   anchorRef: RefObject<HTMLElement | null>,
   {
@@ -33,6 +59,7 @@ export function useAdaptiveDropdownPosition(
     viewportPadding = 8,
     gap = 8,
     allowUpward = true,
+    strategy = 'absolute',
   }: AdaptiveDropdownOptions
 ): AdaptiveDropdownState {
   const [state, setState] = useState<AdaptiveDropdownState>({
@@ -70,6 +97,28 @@ export function useAdaptiveDropdownPosition(
       const availableSpace = openUpward ? spaceAbove : spaceBelow;
       const maxHeight = Math.max(0, Math.min(preferredMaxHeight, availableSpace));
 
+      if (strategy === 'fixed') {
+        // A transformed ancestor (e.g. a dialog) becomes the box a fixed element is placed in.
+        const box = fixedContainingBlock(anchor);
+        const boxLeft = box ? box.getBoundingClientRect().left : 0;
+        const boxTop = box ? box.getBoundingClientRect().top : 0;
+        const boxBottom = box ? box.getBoundingClientRect().bottom : window.innerHeight;
+        setState({
+          direction: openUpward ? 'up' : 'down',
+          style: {
+            position: 'fixed',
+            left: rect.left - boxLeft,
+            right: 'auto',
+            width: rect.width,
+            maxHeight,
+            ...(openUpward
+              ? { top: 'auto', bottom: boxBottom - rect.top + gap }
+              : { top: rect.bottom + gap - boxTop, bottom: 'auto' }),
+          },
+        });
+        return;
+      }
+
       setState({
         direction: openUpward ? 'up' : 'down',
         style: openUpward
@@ -103,7 +152,7 @@ export function useAdaptiveDropdownPosition(
       viewport?.removeEventListener('resize', updatePosition);
       viewport?.removeEventListener('scroll', updatePosition);
     };
-  }, [allowUpward, anchorRef, gap, open, preferredMaxHeight, viewportPadding]);
+  }, [allowUpward, anchorRef, gap, open, preferredMaxHeight, strategy, viewportPadding]);
 
   return state;
 }

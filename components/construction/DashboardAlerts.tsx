@@ -143,11 +143,11 @@ export default function DashboardAlerts({ alerts, asOf }: DashboardAlertsProps) 
         {t('title')}
       </h2>
       <Tabs defaultValue="delays">
-        <TabsList className="w-full sm:w-fit">
-          <TabsTrigger value="delays" data-testid="cd-alerts-tab-delays" className="min-h-8">
+        <TabsList className="h-auto! w-full gap-1 p-1 sm:w-fit">
+          <TabsTrigger value="delays" data-testid="cd-alerts-tab-delays" className="min-h-8 gap-2 px-3 py-1">
             {t('tabDelays')} {badge(delays.length, delays.length > 0 ? 'bg-red-700 text-white' : 'bg-muted text-foreground')}
           </TabsTrigger>
-          <TabsTrigger value="materials" data-testid="cd-alerts-tab-materials" className="min-h-8">
+          <TabsTrigger value="materials" data-testid="cd-alerts-tab-materials" className="min-h-8 gap-2 px-3 py-1">
             {t('tabMaterials')} {badge(materials.length, materials.length > 0 ? 'bg-amber-500 text-amber-950' : 'bg-muted text-foreground')}
           </TabsTrigger>
         </TabsList>

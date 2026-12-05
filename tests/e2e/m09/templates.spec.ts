@@ -31,11 +31,14 @@ import {
   waitForToastsGone,
 } from "./helpers";
 
-async function projectsLabel(page: Page, testInfo: Parameters<typeof openSidebar>[1]) {
+/**
+ * The projects entry of the sidebar shows `label`. Retried: the language starts as French on each page load and
+ * switches to the saved one a moment later (locale-provider), so a single read can catch the French label.
+ */
+async function expectProjectsLabel(page: Page, testInfo: Parameters<typeof openSidebar>[1], label: string) {
   const nav = await openSidebar(page, testInfo);
-  const label = (await nav.getByTestId("nav-projects").innerText()).trim();
+  await expect(nav.getByTestId("nav-projects")).toHaveText(label);
   await closeSidebar(page, testInfo);
-  return label;
 }
 
 test.describe("M09 workspace setup with an industry", () => {
@@ -74,7 +77,7 @@ test.describe("M09 workspace setup with an industry", () => {
       companyId = String((await expectOk(await page.request.get("/api/settings/usage"))).item.companyId);
 
       await page.goto("/dashboard");
-      expect(await projectsLabel(page, testInfo)).toBe("Job sites");
+      await expectProjectsLabel(page, testInfo, "Job sites");
 
       // The construction custom fields were created on projects.
       await page.goto("/settings/custom-fields");
@@ -85,7 +88,7 @@ test.describe("M09 workspace setup with an industry", () => {
 
       await useFrench(page);
       await page.goto("/dashboard");
-      expect(await projectsLabel(page, testInfo)).toBe("Chantiers");
+      await expectProjectsLabel(page, testInfo, "Chantiers");
       await page.unrouteAll({ behavior: "ignoreErrors" });
     } finally {
       if (companyId) await retireCompany(admin, companyId);
@@ -157,7 +160,7 @@ test.describe("M09 Super Admin template builder (own template, own company)", ()
       // The company administrator previews and applies it from Settings → Modules.
       await loginOwner(page, company);
       await page.goto("/dashboard");
-      expect(await projectsLabel(page, testInfo)).toBe("Projects");
+      await expectProjectsLabel(page, testInfo, "Projects");
       await page.goto("/settings/modules");
       await expect(page.getByTestId("industry-template-section")).toBeVisible();
       await chooseOption(page, page.getByTestId("template-select"), nameEn);
@@ -176,10 +179,10 @@ test.describe("M09 Super Admin template builder (own template, own company)", ()
       await expect(page.getByTestId("template-preview")).toBeFocused();
 
       await page.goto("/dashboard");
-      expect(await projectsLabel(page, testInfo)).toBe("Renovations");
+      await expectProjectsLabel(page, testInfo, "Renovations");
       await useFrench(page);
       await page.goto("/dashboard");
-      expect(await projectsLabel(page, testInfo)).toBe("Rénovations");
+      await expectProjectsLabel(page, testInfo, "Rénovations");
       await page.unrouteAll({ behavior: "ignoreErrors" });
     } finally {
       await expectOk(await admin.patch(`/api/admin/templates/${key}`, { data: { isPublished: false }, failOnStatusCode: false })).catch(() => undefined);

@@ -333,8 +333,9 @@ export default function InvoiceForm({ defaultClientId, defaultQuoteId, defaultDu
 
       {apiError ? <ErrorMessage message={apiError} /> : null}
 
-      <div className="grid gap-4 lg:grid-cols-[1.5fr_1fr]">
-        <div className="space-y-4">
+      {/* minmax(0, …): the lines table scrolls sideways instead of widening the page. */}
+      <div className="grid grid-cols-[minmax(0,1fr)] gap-4 lg:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)]">
+        <div className="min-w-0 space-y-4">
           {!convertFromQuote ? (
             <section data-tour-invoice-client-step className="rounded-xl border border-border/70 bg-card p-4 shadow-sm">
               <h2 className="mb-3 inline-flex items-center gap-2 font-heading text-base font-semibold">

@@ -31,7 +31,7 @@ const REMOVED: Array<[file: string, text: string]> = [
 const TESTIDS: Array<[file: string, testId: string]> = [
   ["components/tasks/TaskWorkspace.tsx", "task-quick-add-submit"],
   ["components/tasks/TaskDetailPanel.tsx", "task-comment-edit-save"],
-  ["app/tenders/[id]/review/page.tsx", "review-open-quote"],
+  ["app/(crm)/tenders/[id]/review/page.tsx", "review-open-quote"],
   ["components/projects/billing/ProjectBillingTab.tsx", "billing-over-invoiced-hint"],
 ];
 

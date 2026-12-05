@@ -21,7 +21,7 @@ function MessagesLoading() {
 }
 
 /**
- * M06/F4: project tab "Messages" (registered in app/projects/[id]/page.tsx). The chat UI is loaded only when the tab
+ * M06/F4: project tab "Messages" (registered in app/(crm)/projects/[id]/page.tsx). The chat UI is loaded only when the tab
  * opens, so it adds nothing to the First Load JS of the project page.
  */
 const ProjectMessagesWorkspace = dynamic(() => import('@/components/projects/chat/ProjectMessagesWorkspace').then((module) => module.ProjectMessagesWorkspace), {

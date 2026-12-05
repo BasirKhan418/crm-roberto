@@ -218,6 +218,21 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
     (item) => !isNavPathHidden(item.url, hiddenModules) && canAccessCrmPath(item.url, user?.role, user?.modulePermissions, user?.featureFlags)
   )
 
+  // Keep the current page's menu item in view (e.g. Settings, at the bottom of a long menu). The sidebar
+  // stays mounted between pages, so it scrolls only as far as needed and never jumps back to the top.
+  const contentRef = React.useRef<HTMLDivElement>(null)
+  React.useEffect(() => {
+    if (showNavPlaceholder) return
+    const container = contentRef.current
+    const active = container?.querySelector<HTMLElement>('[data-sidebar="menu-button"][data-active="true"]')
+    if (!container || !active) return
+    const box = container.getBoundingClientRect()
+    const item = active.getBoundingClientRect()
+    if (item.top < box.top || item.bottom > box.bottom) {
+      active.scrollIntoView({ block: "nearest" })
+    }
+  }, [pathname, showNavPlaceholder])
+
   return (
     <Sidebar collapsible="offcanvas" {...props}>
       <SidebarHeader>
@@ -241,7 +256,7 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
           </SidebarMenuItem>
         </SidebarMenu>
       </SidebarHeader>
-      <SidebarContent>
+      <SidebarContent ref={contentRef}>
         <SidebarGroup className="pt-1">
           <SidebarGroupLabel>{t.workspace}</SidebarGroupLabel>
           <SidebarMenu className="px-2">

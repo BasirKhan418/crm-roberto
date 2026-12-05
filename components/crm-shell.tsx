@@ -1,7 +1,7 @@
 'use client';
 
 import type { CSSProperties, ReactNode } from 'react';
-import { useMemo } from 'react';
+import { createContext, useCallback, useContext, useLayoutEffect, useMemo, useState } from 'react';
 import { usePathname } from 'next/navigation';
 
 import { AppSidebar } from '@/components/app-sidebar';
@@ -17,8 +17,26 @@ interface CrmShellProps {
   contentClassName?: string;
 }
 
-export default function CrmShell({ title, children, contentClassName }: CrmShellProps) {
+type CrmPageInfo = { title: string; contentClassName?: string };
+
+/** Set by CrmFrame: pages rendered inside it report their title instead of drawing a second frame. */
+const CrmFrameContext = createContext<((page: CrmPageInfo) => void) | null>(null);
+
+/**
+ * The app frame: sidebar, header and content panel. Rendered once by app/(crm)/layout.tsx so it stays
+ * mounted while the user moves between pages (the sidebar keeps its scroll position and never reloads);
+ * only the page content changes. `page` is used when the frame is rendered for a single page.
+ */
+export function CrmFrame({ children, page }: { children: ReactNode; page?: CrmPageInfo }) {
   const pathname = usePathname();
+  const [reportedPage, setReportedPage] = useState<CrmPageInfo>({ title: '' });
+  const reportPage = useCallback((next: CrmPageInfo) => {
+    setReportedPage((previous) =>
+      previous.title === next.title && previous.contentClassName === next.contentClassName ? previous : next
+    );
+  }, []);
+  const { title, contentClassName } = page ?? reportedPage;
+
   const shellTone = useMemo(() => {
     if (pathname.startsWith('/clients')) {
       return 'bg-[#eef4ff] dark:bg-slate-950/20';
@@ -51,36 +69,56 @@ export default function CrmShell({ title, children, contentClassName }: CrmShell
   const panelTone = 'rounded-2xl border border-slate-200/80 bg-white dark:border-slate-800/70 dark:bg-slate-950/40';
 
   return (
-    <SidebarProvider
-      style={
-        {
-          '--sidebar-width': 'calc(var(--spacing) * 72)',
-          '--header-height': 'calc(var(--spacing) * 12)',
-        } as CSSProperties
-      }
-    >
-      <AppSidebar variant="inset" />
-      <SidebarInset>
-        <SiteHeader title={title} />
-        <main className="flex min-h-0 flex-1 flex-col">
-          <div
-            className={cn(
-              '@container/main flex min-h-0 min-w-0 flex-1 flex-col gap-4 px-4 py-4 pb-[calc(1rem+var(--app-safe-area-bottom)+var(--app-keyboard-inset-height))] scroll-pb-[calc(5rem+var(--app-keyboard-inset-height))] lg:px-6 lg:py-6',
-              shellTone,
-              contentClassName,
-            )}
-          >
-            {/* M09/F1: licence banner (trial ending, payment overdue, cancelled in grace). */}
-            <LicenceBanner />
-            <div className={cn('min-w-0 overflow-x-clip p-3 sm:p-4', panelTone)}>
-              <div className="flex min-w-0 flex-col gap-4 *:min-w-0">
-                {children}
+    <CrmFrameContext.Provider value={reportPage}>
+      <SidebarProvider
+        style={
+          {
+            '--sidebar-width': 'calc(var(--spacing) * 72)',
+            '--header-height': 'calc(var(--spacing) * 12)',
+          } as CSSProperties
+        }
+      >
+        <AppSidebar variant="inset" />
+        <SidebarInset>
+          <SiteHeader title={title} />
+          <main className="flex min-h-0 flex-1 flex-col">
+            <div
+              className={cn(
+                '@container/main flex min-h-0 min-w-0 flex-1 flex-col gap-4 px-4 py-4 pb-[calc(1rem+var(--app-safe-area-bottom)+var(--app-keyboard-inset-height))] scroll-pb-[calc(5rem+var(--app-keyboard-inset-height))] lg:px-6 lg:py-6',
+                shellTone,
+                contentClassName,
+              )}
+            >
+              {/* M09/F1: licence banner (trial ending, payment overdue, cancelled in grace). */}
+              <LicenceBanner />
+              <div className={cn('min-w-0 overflow-x-clip p-3 sm:p-4', panelTone)}>
+                <div className="flex min-w-0 flex-col gap-4 *:min-w-0">
+                  {children}
+                </div>
               </div>
             </div>
-          </div>
-        </main>
-        <FirstVisitGuide />
-      </SidebarInset>
-    </SidebarProvider>
+          </main>
+          <FirstVisitGuide />
+        </SidebarInset>
+      </SidebarProvider>
+    </CrmFrameContext.Provider>
   );
+}
+
+/**
+ * Wraps a CRM page. Inside the shared frame (every page under app/(crm)) it only gives the frame the
+ * page's title and spacing; on its own it draws the whole frame.
+ */
+export default function CrmShell({ title, children, contentClassName }: CrmShellProps) {
+  const reportPage = useContext(CrmFrameContext);
+
+  // Before paint, so the header never shows the previous page's title.
+  useLayoutEffect(() => {
+    reportPage?.({ title, contentClassName });
+  }, [reportPage, title, contentClassName]);
+
+  if (reportPage) {
+    return <>{children}</>;
+  }
+  return <CrmFrame page={{ title, contentClassName }}>{children}</CrmFrame>;
 }

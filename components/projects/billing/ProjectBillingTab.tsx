@@ -25,7 +25,7 @@ import { hasModuleActionAccess } from '@/lib/route-access';
 type DialogState = { kind: 'wizard'; prefill: WizardPrefill | null } | { kind: 'creditNote'; invoice: BillingInvoiceRow } | null;
 
 /**
- * M07/F3 (agent B): project Billing tab, mounted by app/projects/[id]/page.tsx only with projectFinancials:view and
+ * M07/F3 (agent B): project Billing tab, mounted by app/(crm)/projects/[id]/page.tsx only with projectFinancials:view and
  * the construction feature (money is never rendered without it). KPI cards + stacked bar, invoices with their credit
  * notes, the "New invoice" wizard (invoices:create), credit notes (invoices:manage) and the invoicing schedule.
  * Every amount is the server's (summary / previews); issued invoices are immutable (no edit action here).

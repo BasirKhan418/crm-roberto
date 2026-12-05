@@ -1,7 +1,7 @@
 'use client';
 
 import Link from 'next/link';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { ArrowUpRight, BarChart3, Building2, ChevronLeft, ChevronRight, Loader2, RefreshCw, Search, UserRound, Users } from 'lucide-react';
 import { toast } from 'sonner';
@@ -153,7 +153,13 @@ export default function AdminCompaniesPage() {
   const [page, setPage] = useState(1);
   const [mutatingId, setMutatingId] = useState<string | null>(null);
 
+  // Each search, filter or page change starts a new load: only the latest one may update the list (an earlier,
+  // slower answer, e.g. the unfiltered first load, must not replace the results of the current search).
+  const latestLoad = useRef(0);
+
   const loadData = useCallback(async () => {
+    const loadId = ++latestLoad.current;
+    const isStale = () => loadId !== latestLoad.current;
     try {
       setLoading(true);
       const params = new URLSearchParams({ page: String(page), limit: String(COMPANY_LIMIT) });
@@ -172,6 +178,7 @@ export default function AdminCompaniesPage() {
 
       const statsPayload = (await statsResponse.json().catch(() => null)) as { success?: boolean; data?: PlatformStats } | null;
       const companiesPayload = (await companiesResponse.json().catch(() => null)) as { success?: boolean; data?: { items?: CompanyListItem[]; pagination?: PaginationMeta } } | null;
+      if (isStale()) return;
 
       if (!statsResponse.ok || !statsPayload?.success || !statsPayload.data) {
         throw new Error(t.loadError);
@@ -185,12 +192,13 @@ export default function AdminCompaniesPage() {
       setCompanies(companiesPayload.data?.items || []);
       setPagination(companiesPayload.data?.pagination || { page: 1, limit: COMPANY_LIMIT, total: 0, totalPages: 0 });
     } catch (error) {
+      if (isStale()) return;
       toast.error(error instanceof Error ? error.message : t.loadError);
       setStats(null);
       setCompanies([]);
       setPagination({ page: 1, limit: COMPANY_LIMIT, total: 0, totalPages: 0 });
     } finally {
-      setLoading(false);
+      if (!isStale()) setLoading(false);
     }
   }, [page, router, search, statusFilter, t.loadError]);
 

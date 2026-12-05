@@ -500,8 +500,9 @@ export default function QuoteForm({ mode, quote, defaultClientId }: QuoteFormPro
 
       {apiError ? <ErrorMessage message={apiError} /> : null}
 
-      <div className="grid gap-4 lg:grid-cols-[1.5fr_1fr]">
-        <div className="space-y-4">
+      {/* minmax(0, …): the lines table scrolls sideways instead of widening the page. */}
+      <div className="grid grid-cols-[minmax(0,1fr)] gap-4 lg:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)]">
+        <div className="min-w-0 space-y-4">
           <section data-tour-quote-items-step className="rounded-xl border border-border/70 bg-card p-4 shadow-sm">
             <h2 className="mb-3 inline-flex items-center gap-2 font-heading text-base font-semibold">
               <span className="flex size-6 items-center justify-center rounded-full bg-primary text-[11px] font-bold text-primary-foreground">{lineItems.length > 0 ? '✓' : '2'}</span>

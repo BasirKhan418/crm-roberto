@@ -98,14 +98,14 @@ export function FinancialPeriodSelector({ value, onChange }: FinancialPeriodSele
   );
 
   return (
-    <div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-4">
+    <div className="grid grid-cols-[repeat(auto-fill,minmax(8rem,1fr))] gap-3">
       <div className="space-y-1">
         <Label htmlFor={ids.kind} className="text-[11px] font-semibold uppercase tracking-[0.2em] text-muted-foreground">{t.period}</Label>
         <Select
           value={value.kind}
           onValueChange={(nextValue) => onChange(buildPeriodDefaults(nextValue as FinancialPeriodKind))}
         >
-          <SelectTrigger id={ids.kind}>
+          <SelectTrigger id={ids.kind} className="w-full">
             <SelectValue />
           </SelectTrigger>
           <SelectContent>
@@ -125,7 +125,7 @@ export function FinancialPeriodSelector({ value, onChange }: FinancialPeriodSele
               value={String(value.month ?? getDefaultFinancialPeriodSelection().month ?? 1)}
               onValueChange={(nextValue) => onChange({ ...value, month: Number(nextValue) })}
             >
-              <SelectTrigger id={ids.month}>
+              <SelectTrigger id={ids.month} className="w-full">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
@@ -160,7 +160,7 @@ export function FinancialPeriodSelector({ value, onChange }: FinancialPeriodSele
               value={String(value.quarter ?? 1)}
               onValueChange={(nextValue) => onChange({ ...value, quarter: Number(nextValue) })}
             >
-              <SelectTrigger id={ids.quarter}>
+              <SelectTrigger id={ids.quarter} className="w-full">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>

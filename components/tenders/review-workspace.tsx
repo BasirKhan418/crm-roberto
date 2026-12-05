@@ -108,7 +108,7 @@ export function ReviewWorkspace({
   const [selectedRowId, setSelectedRowId] = useState<string | null>(null);
   const [issuesOnly, setIssuesOnly] = useState(false);
   const [mobileTab, setMobileTab] = useState<'lines' | 'original'>('lines');
-  const [pane, setPane] = useState(45);
+  const [pane, setPane] = useState(38);
   const [validateOpen, setValidateOpen] = useState(false);
   const [validateBusy, setValidateBusy] = useState(false);
   const [validateErrors, setValidateErrors] = useState<Record<string, string>>({});

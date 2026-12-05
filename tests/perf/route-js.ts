@@ -81,8 +81,10 @@ function main() {
   if (!existsSync(statsFile)) throw new Error(`[route-js] ${statsFile} not found: run \`npm run build\` first (Next 16 writes it on every build)`);
   const stats = JSON.parse(readFileSync(statsFile, "utf8")) as RouteBundleStat[];
   const readPage = (pageRoute: string) => {
-    const file = path.join(root, "app", ...pageRoute.split("/").filter(Boolean), "page.tsx");
-    return existsSync(file) ? readFileSync(file, "utf8") : null;
+    // CRM pages live in the (crm) route group, which is not part of the URL.
+    const segments = pageRoute.split("/").filter(Boolean);
+    const file = [path.join(root, "app", ...segments, "page.tsx"), path.join(root, "app", "(crm)", ...segments, "page.tsx")].find(existsSync);
+    return file ? readFileSync(file, "utf8") : null;
   };
   const chunkFile = (chunk: string) => path.join(dir, chunk.replace(/^\.next[\\/]/, ""));
   const size = routeJsSize(stats, route, crmShellRoutes(stats, readPage), (chunk) => gzipSync(readFileSync(chunkFile(chunk))).length);
