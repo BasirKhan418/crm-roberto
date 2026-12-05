@@ -17,6 +17,7 @@ import {
 import { NOT_CREDIT_NOTE_FILTER, signedByInvoiceKind } from "@/lib/invoices/kind";
 import { hasPermission, normalizeRole } from "@/lib/permissions";
 import { isLegacyScopeFallbackEnabled, scopedFilter, type TenantScope } from "@/lib/tenant";
+import { createI18nKey } from "@/lib/i18n/messages";
 
 type RepositoryErrorResult = {
   success: false;
@@ -275,7 +276,7 @@ async function resolveFinancialAccessContext(params: {
   }
 
   if (!isValidObjectId(params.companyId ?? null)) {
-    return { success: false, status: 400, message: "Missing company context" };
+    return { success: false, status: 400, message: createI18nKey("serverMessages.missingCompanyContext") };
   }
 
   const normalizedRole = normalizeRole(params.role);
@@ -1067,7 +1068,7 @@ export async function getFinancialDashboardData(params: {
     return {
       success: false,
       status: 400,
-      message: error instanceof Error ? error.message : "Invalid financial period",
+      message: error instanceof Error ? error.message : createI18nKey("serverMessages.invalidFinancialPeriod"),
     };
   }
 

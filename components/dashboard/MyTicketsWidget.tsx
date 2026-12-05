@@ -8,6 +8,7 @@ import { useLocale } from '@/components/providers/locale-provider';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import ErrorMessage from '@/components/ui/ErrorMessage';
 import { Skeleton } from '@/components/ui/skeleton';
+import { localizeServerMessage } from "@/lib/i18n/client-locale";
 
 type TicketSummary = {
   open: number;
@@ -81,7 +82,7 @@ export default function MyTicketsWidget() {
         }
 
         if (!response.ok || !payload.success) {
-          throw new Error(payload.message || t.loadError);
+          throw new Error(localizeServerMessage(payload.message || t.loadError));
         }
 
         setSummary({

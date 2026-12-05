@@ -12,6 +12,7 @@ import { loadTenantScope } from "@/lib/company-scope";
 import { centsToEuros } from "@/lib/price";
 import { scopedFilter } from "@/lib/tenant";
 import { buildCsvBuffer, buildWorkbookXlsxBuffer, type ExportRow, type WorkbookSheet } from "@/lib/exports/table-export";
+import { createI18nKey } from "@/lib/i18n/messages";
 
 type ExportType = "all" | "purchase" | "sale";
 type ExportFormat = "csv" | "xlsx";
@@ -508,7 +509,7 @@ export async function loadRawAccountingRows(params: {
   await ConnectDb();
 
   if (!isValidObjectId(params.companyId)) {
-    return { success: false, status: 400, message: "Missing company context" };
+    return { success: false, status: 400, message: createI18nKey("serverMessages.missingCompanyContext") };
   }
 
   const range = buildRange(params.period);
@@ -643,7 +644,7 @@ export async function loadRawAccountingRows(params: {
   });
 
   if (result.length > MAX_EXPORT_ROWS) {
-    return { success: false, status: 400, message: `Export exceeds ${MAX_EXPORT_ROWS} rows. Narrow your filters.` };
+    return { success: false, status: 400, message: createI18nKey("serverMessages.exportExceedsRows", { max: MAX_EXPORT_ROWS }) };
   }
 
   return { success: true, data: result };
@@ -1249,12 +1250,12 @@ export async function buildPurchaseAttachmentBundleInput(params: {
   await ConnectDb();
 
   if (!isValidObjectId(params.companyId)) {
-    return { success: false, status: 400, message: "Missing company context" };
+    return { success: false, status: 400, message: createI18nKey("serverMessages.missingCompanyContext") };
   }
 
   const expenseIds = params.expenseIds.filter((value) => isValidObjectId(value)).slice(0, 50);
   if (expenseIds.length === 0) {
-    return { success: false, status: 400, message: "No valid expense ids supplied" };
+    return { success: false, status: 400, message: createI18nKey("serverMessages.noValidExpenseIdsSupplied") };
   }
 
   const expenses = await Expense.find({
@@ -1283,11 +1284,11 @@ export async function buildPurchaseAttachmentBundleInput(params: {
     .lean<Array<{ expenseId: mongoose.Types.ObjectId; displayName?: string; storageKey?: string }>>();
 
   if (attachments.length === 0) {
-    return { success: false, status: 404, message: "No attachments found for the selected purchase invoices" };
+    return { success: false, status: 404, message: createI18nKey("serverMessages.noAttachmentsFoundForTheSelectedPurchase") };
   }
 
   if (attachments.length >= MAX_ATTACHMENT_FILES) {
-    return { success: false, status: 400, message: `Attachment bundle exceeds ${MAX_ATTACHMENT_FILES} files. Narrow your selection.` };
+    return { success: false, status: 400, message: createI18nKey("serverMessages.attachmentBundleExceedsFiles", { max: MAX_ATTACHMENT_FILES }) };
   }
 
   const expenseById = new Map(

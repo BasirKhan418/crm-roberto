@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from 'react';
 
 import type { FinancialAccessScope, MyExpensesTodaySnapshot } from '@/hooks/useFinancialDashboard';
+import { localizeServerMessage } from "@/lib/i18n/client-locale";
 
 export type SmartAlertExpenseItem = {
   expenseId: string;
@@ -127,7 +128,7 @@ export function useSmartAlerts() {
 
         if (!response.ok || !payload.success || !payload.data) {
           setData(EMPTY_SMART_ALERTS_DATA);
-          setError(payload.message || 'Could not load smart alerts.');
+          setError(localizeServerMessage(payload.message || 'Could not load smart alerts.'));
           return;
         }
 

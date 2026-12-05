@@ -5,6 +5,7 @@ import { NextResponse } from "next/server";
 
 import type { ProjectAccess } from "@/db/repository/project";
 import type { CompanyRouteAccess } from "@/lib/company-route-access";
+import { createI18nKey } from "@/lib/i18n/messages";
 
 type Granted = Extract<CompanyRouteAccess, { success: true }>;
 
@@ -32,7 +33,7 @@ export function failureResponse(failure: { status: number; message: string; fiel
 
 export function internalError(label: string, error: unknown): NextResponse {
   console.error(`[${label}]`, error);
-  return NextResponse.json({ success: false, message: "Internal error" }, { status: 500 });
+  return NextResponse.json({ success: false, message: createI18nKey("serverMessages.internalError") }, { status: 500 });
 }
 
 export async function readJson(request: Request): Promise<unknown> {

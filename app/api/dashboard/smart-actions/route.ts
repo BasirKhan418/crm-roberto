@@ -20,6 +20,8 @@ import { createInvoiceWithUniqueNumber } from '@/lib/invoice-number';
 import { InvoicePdfTemplate } from '@/lib/pdf/InvoicePdfTemplate';
 import { NOT_CREDIT_NOTE_FILTER } from '@/lib/invoices/kind';
 import { scopedFilter, type TenantScope } from '@/lib/tenant';
+import { createI18nKey } from "@/lib/i18n/messages";
+import { unexpectedErrorMessage } from "@/lib/i18n/server-messages";
 
 export const runtime = 'nodejs';
 
@@ -358,12 +360,12 @@ async function createInvoiceFromQuote(userId: string, quoteId: string, tenant: T
   await ConnectDb();
 
   if (!mongoose.Types.ObjectId.isValid(quoteId)) {
-    return { ok: false, status: 400, message: 'Invalid quote id' };
+    return { ok: false, status: 400, message: createI18nKey("serverMessages.invalidQuoteId2") };
   }
 
   const quote = await Quote.findOne(scopedFilter(tenant, 'user', { _id: quoteId })).lean();
   if (!quote) {
-    return { ok: false, status: 404, message: 'Quote not found' };
+    return { ok: false, status: 404, message: createI18nKey("serverMessages.quoteNotFound") };
   }
 
   const quoteDoc = quote as {
@@ -404,11 +406,11 @@ async function createInvoiceFromQuote(userId: string, quoteId: string, tenant: T
   };
 
   if (quoteDoc.status !== 'accepted') {
-    return { ok: false, status: 400, message: 'Only accepted quotes can be invoiced' };
+    return { ok: false, status: 400, message: createI18nKey("serverMessages.onlyAcceptedQuotesCanBeInvoiced") };
   }
 
   if (quoteDoc.invoiceId) {
-    return { ok: false, status: 409, message: 'Quote already linked to an invoice' };
+    return { ok: false, status: 409, message: createI18nKey("serverMessages.quoteAlreadyLinkedToAnInvoice") };
   }
 
   const existing = await Invoice.findOne(scopedFilter(tenant, 'userId', { quoteId: quoteDoc._id })).select('_id').lean();
@@ -420,7 +422,7 @@ async function createInvoiceFromQuote(userId: string, quoteId: string, tenant: T
     return {
       ok: true,
       status: 200,
-      message: 'Invoice already exists for this quote',
+      message: createI18nKey("serverMessages.invoiceAlreadyExistsForThisQuote"),
       invoiceId: String((existing as { _id: mongoose.Types.ObjectId })._id),
       created: false,
     };
@@ -460,7 +462,7 @@ async function createInvoiceFromQuote(userId: string, quoteId: string, tenant: T
   return {
     ok: true,
     status: 201,
-    message: 'Invoice generated from accepted quote',
+    message: createI18nKey("serverMessages.invoiceGeneratedFromAcceptedQuote"),
     invoiceId: String(created._id),
     created: true,
   };
@@ -470,7 +472,7 @@ async function sendInvoiceReminder(userId: string, invoiceId: string, locale: Lo
   await ConnectDb();
 
   if (!mongoose.Types.ObjectId.isValid(invoiceId)) {
-    return { ok: false, status: 400, message: 'Invalid invoice id' };
+    return { ok: false, status: 400, message: createI18nKey("serverMessages.invalidInvoiceId") };
   }
 
   const invoice = await Invoice.findOne(scopedFilter(tenant, 'userId', { _id: invoiceId }))
@@ -480,7 +482,7 @@ async function sendInvoiceReminder(userId: string, invoiceId: string, locale: Lo
     .lean();
 
   if (!invoice) {
-    return { ok: false, status: 404, message: 'Invoice not found' };
+    return { ok: false, status: 404, message: createI18nKey("serverMessages.invoiceNotFound") };
   }
 
   const invoiceDoc = invoice as {
@@ -518,7 +520,7 @@ async function sendInvoiceReminder(userId: string, invoiceId: string, locale: Lo
   };
 
   if (invoiceDoc.status === 'paid') {
-    return { ok: false, status: 400, message: 'Invoice is already paid' };
+    return { ok: false, status: 400, message: createI18nKey("serverMessages.invoiceIsAlreadyPaid") };
   }
 
   const clientDoc = await Client.findOne(scopedFilter(tenant, 'user', { _id: invoiceDoc.clientId }))
@@ -527,7 +529,7 @@ async function sendInvoiceReminder(userId: string, invoiceId: string, locale: Lo
 
   const recipient = clientDoc?.billingEmail?.trim() || invoiceDoc.clientSnapshot.email?.trim();
   if (!recipient) {
-    return { ok: false, status: 400, message: 'Client email is required for reminder' };
+    return { ok: false, status: 400, message: createI18nKey("serverMessages.clientEmailIsRequiredForReminder") };
   }
 
   const appUrl = process.env.NEXT_PUBLIC_APP_URL || 'http://localhost:3000';
@@ -625,7 +627,7 @@ async function sendInvoiceReminder(userId: string, invoiceId: string, locale: Lo
     locale,
   });
 
-  return { ok: true, status: 200, message: 'Invoice reminder sent' };
+  return { ok: true, status: 200, message: createI18nKey("serverMessages.invoiceReminderSent") };
 }
 
 export async function GET() {
@@ -636,7 +638,7 @@ export async function GET() {
     const data = await buildSmartActions(auth.companyId, auth.tenant);
     return NextResponse.json({ success: true, data });
   } catch (error) {
-    return NextResponse.json({ success: false, message: `Error loading smart actions: ${String(error)}` }, { status: 500 });
+    return NextResponse.json({ success: false, message: unexpectedErrorMessage(error, "Error loading smart actions") }, { status: 500 });
   }
 }
 
@@ -683,8 +685,8 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ success: result.ok, message: result.message }, { status: result.status });
     }
 
-    return NextResponse.json({ success: false, message: 'Unsupported action' }, { status: 400 });
+    return NextResponse.json({ success: false, message: createI18nKey("serverMessages.unsupportedAction") }, { status: 400 });
   } catch (error) {
-    return NextResponse.json({ success: false, message: `Error applying smart action: ${String(error)}` }, { status: 500 });
+    return NextResponse.json({ success: false, message: unexpectedErrorMessage(error, "Error applying smart action") }, { status: 500 });
   }
 }

@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 
 import { getDashboardFollowUps } from '@/db/repository/dashboard';
 import { authorizeCompanyRoute } from '@/lib/company-route-access';
+import { unexpectedErrorMessage } from "@/lib/i18n/server-messages";
 
 export async function GET() {
   try {
@@ -12,7 +13,7 @@ export async function GET() {
     return NextResponse.json(followUps);
   } catch (error) {
     return NextResponse.json(
-      { message: `Error loading dashboard follow-ups: ${String(error)}`, success: false },
+      { message: unexpectedErrorMessage(error, "Error loading dashboard follow-ups"), success: false },
       { status: 500 }
     );
   }

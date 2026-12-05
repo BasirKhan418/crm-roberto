@@ -32,6 +32,6 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ success: true, message: createI18nKey("settingsModules.errors.requestSent"), item: result.item }, { status: 201 });
   } catch (error) {
     console.error("[POST /api/settings/modules/request]", error);
-    return NextResponse.json({ success: false, message: "Internal error" }, { status: 500 });
+    return NextResponse.json({ success: false, message: createI18nKey("serverMessages.internalError") }, { status: 500 });
   }
 }

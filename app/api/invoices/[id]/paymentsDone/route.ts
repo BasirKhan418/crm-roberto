@@ -6,6 +6,7 @@ import Invoice from '@/db/models/Invoice';
 import Payment from '@/db/models/Payment';
 import { authorizeCompanyRoute } from '@/lib/company-route-access';
 import { scopedFilter } from '@/lib/tenant';
+import { createI18nKey } from "@/lib/i18n/messages";
 
 interface RouteParams {
   params: Promise<{ id: string }>;
@@ -19,7 +20,7 @@ export async function GET(_req: NextRequest, { params }: RouteParams) {
 
     const { id } = await params;
     if (!mongoose.Types.ObjectId.isValid(id)) {
-      return NextResponse.json({ message: 'Not found' }, { status: 404 });
+      return NextResponse.json({ message: createI18nKey("serverMessages.notFound") }, { status: 404 });
     }
 
     await ConnectDb();
@@ -29,7 +30,7 @@ export async function GET(_req: NextRequest, { params }: RouteParams) {
       userId: mongoose.Types.ObjectId;
     }>();
     if (!invoice) {
-      return NextResponse.json({ message: 'Not found' }, { status: 404 });
+      return NextResponse.json({ message: createI18nKey("serverMessages.notFound") }, { status: 404 });
     }
 
     const payments = await Payment.find(scopedFilter(auth.tenant, 'userId', { invoiceId: invoice._id }))

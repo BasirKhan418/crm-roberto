@@ -12,13 +12,15 @@ import { authorizeExpenseRoute } from "@/app/api/expenses/_shared";
 import { expenseActionSchema } from "@/validators/expense.schema";
 import { buildValidationError } from "@/utils/api/validation";
 import { getClientIp } from "@/utils/api/request";
+import { createI18nKey, messageMatchText } from "@/lib/i18n/messages";
+import { unexpectedErrorMessage } from "@/lib/i18n/server-messages";
 
 interface RouteParams {
   params: Promise<{ id: string }>;
 }
 
 function resolveActionStatus(message?: string) {
-  const normalizedMessage = (message || "").toLowerCase();
+  const normalizedMessage = messageMatchText(message);
   if (normalizedMessage.includes("forbidden")) return 403;
   if (normalizedMessage.includes("not found")) return 404;
   return 400;
@@ -152,14 +154,14 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
     return NextResponse.json(
       {
         success: true,
-        message: "Attachment metadata saved",
+        message: createI18nKey("serverMessages.attachmentMetadataSaved"),
         attachment: attachmentResult.attachment,
       },
       { status: 201 }
     );
   } catch (error) {
     return NextResponse.json(
-      { success: false, message: `Error applying expense action: ${String(error)}` },
+      { success: false, message: unexpectedErrorMessage(error, "Error applying expense action") },
       { status: 500 }
     );
   }

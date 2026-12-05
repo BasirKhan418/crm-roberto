@@ -5,6 +5,7 @@ import { resolveRecordCompanyId } from '@/db/repository/company-owner';
 import Interaction from '@/db/models/Interaction';
 import Client from '@/db/models/Client';
 import { scopedFilter, type TenantScope } from '@/lib/tenant';
+import { createI18nKey } from "@/lib/i18n/messages";
 
 export type InteractionType = 'call' | 'meeting' | 'email' | 'discussion';
 
@@ -64,12 +65,12 @@ export async function createInteraction(
   await ConnectDb();
 
   if (!isValidObjectId(clientId)) {
-    throw new Error('Invalid client ID');
+    throw new Error(createI18nKey("serverMessages.invalidClientId"));
   }
 
   const client = await Client.exists(parentScopeFilter(userScope, { _id: clientId }));
   if (!client) {
-    throw new Error('Client not found');
+    throw new Error(createI18nKey("serverMessages.clientNotFound"));
   }
 
   const created = await Interaction.create({

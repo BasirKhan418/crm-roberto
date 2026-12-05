@@ -11,6 +11,7 @@ import { signAuthToken } from "@/lib/auth-session";
 import { resolveLocaleFromRequest } from "@/lib/i18n/locale";
 import { buildValidationError } from "@/utils/api/validation";
 import { createWorkspaceSchema } from "@/validators/auth.schema";
+import { unexpectedErrorMessage } from "@/lib/i18n/server-messages";
 
 export async function POST(request: NextRequest) {
   try {
@@ -28,7 +29,7 @@ export async function POST(request: NextRequest) {
       return NextResponse.json(
         {
           success: false,
-          message: "Company workspace setup is not configured. Contact support.",
+          message: createI18nKey("serverMessages.companyWorkspaceSetupIsNotConfiguredContact"),
         },
         { status: 503 }
       );
@@ -38,7 +39,7 @@ export async function POST(request: NextRequest) {
       return NextResponse.json(
         {
           success: false,
-          message: "Invalid company setup code. Contact support to create a new workspace.",
+          message: createI18nKey("serverMessages.invalidCompanySetupCodeContactSupportTo"),
         },
         { status: 403 }
       );
@@ -88,7 +89,7 @@ export async function POST(request: NextRequest) {
 
     return NextResponse.json({
       success: true,
-      message: "Workspace created successfully",
+      message: createI18nKey("serverMessages.workspaceCreatedSuccessfully"),
       data: {
         isOnboardingComplete: false,
         redirectTo: "/onboarding",
@@ -98,7 +99,7 @@ export async function POST(request: NextRequest) {
     return NextResponse.json(
       {
         success: false,
-        message: `Error creating workspace ${String(error)}`,
+        message: unexpectedErrorMessage(error, "Error creating workspace"),
       },
       { status: 500 }
     );

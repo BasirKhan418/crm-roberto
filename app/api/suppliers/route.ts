@@ -7,6 +7,8 @@ import { parseListQuery } from '@/utils/api/query';
 import { buildValidationError } from '@/utils/api/validation';
 import { createSupplierSchema } from '@/validators/supplier.schema';
 import { customFieldListConditions, customFieldsForCreate, withCustomFields } from '@/lib/custom-fields/route-helpers';
+import { createI18nKey } from "@/lib/i18n/messages";
+import { unexpectedErrorMessage } from "@/lib/i18n/server-messages";
 
 export async function GET(request: NextRequest) {
   try {
@@ -41,7 +43,7 @@ export async function GET(request: NextRequest) {
       pagination: result.pagination,
     });
   } catch (error) {
-    return NextResponse.json({ success: false, message: `Error fetching suppliers: ${String(error)}` }, { status: 500 });
+    return NextResponse.json({ success: false, message: unexpectedErrorMessage(error, "Error fetching suppliers") }, { status: 500 });
   }
 }
 
@@ -69,8 +71,8 @@ export async function POST(request: NextRequest) {
       entityId: created._id,
     });
 
-    return NextResponse.json({ success: true, message: 'Supplier created successfully', data: created }, { status: 201 });
+    return NextResponse.json({ success: true, message: createI18nKey("serverMessages.supplierCreatedSuccessfully"), data: created }, { status: 201 });
   } catch (error) {
-    return NextResponse.json({ success: false, message: `Error creating supplier: ${String(error)}` }, { status: 500 });
+    return NextResponse.json({ success: false, message: unexpectedErrorMessage(error, "Error creating supplier") }, { status: 500 });
   }
 }

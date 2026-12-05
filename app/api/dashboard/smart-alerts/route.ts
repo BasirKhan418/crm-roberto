@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 
 import { getFinancialSmartAlertsData } from "@/db/repository/financial-dashboard";
 import { authorizeCompanyRoute } from "@/lib/company-route-access";
+import { unexpectedErrorMessage } from "@/lib/i18n/server-messages";
 
 export async function GET() {
   try {
@@ -25,7 +26,7 @@ export async function GET() {
     return NextResponse.json(
       {
         success: false,
-        message: `Error loading smart alerts: ${String(error)}`,
+        message: unexpectedErrorMessage(error, "Error loading smart alerts"),
       },
       { status: 500 }
     );

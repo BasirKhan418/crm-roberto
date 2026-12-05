@@ -35,6 +35,8 @@ import {
 } from '@/lib/reminders/formal-notice';
 import { authorizeCompanyRoute } from '@/lib/company-route-access';
 import { scopedFilter } from '@/lib/tenant';
+import { createI18nKey } from "@/lib/i18n/messages";
+import { unexpectedErrorMessage } from "@/lib/i18n/server-messages";
 
 interface RouteParams {
   params: Promise<{ id: string }>;
@@ -146,7 +148,7 @@ export async function GET(request: NextRequest, { params }: RouteParams) {
     const { id } = await params;
     const allowBeforeDeadline = request.nextUrl.searchParams.get('allowBeforeDeadline') === '1';
     if (!mongoose.Types.ObjectId.isValid(id)) {
-      return NextResponse.json({ success: false, message: 'Invoice not found' }, { status: 404 });
+      return NextResponse.json({ success: false, message: createI18nKey("serverMessages.invoiceNotFound") }, { status: 404 });
     }
 
     await ConnectDb();
@@ -156,7 +158,7 @@ export async function GET(request: NextRequest, { params }: RouteParams) {
       .lean<InvoiceForLegalRecovery | null>();
 
     if (!invoice) {
-      return NextResponse.json({ success: false, message: 'Invoice not found' }, { status: 404 });
+      return NextResponse.json({ success: false, message: createI18nKey("serverMessages.invoiceNotFound") }, { status: 404 });
     }
 
     const [settingsDoc, companyProfile, totals, logs, paymentHistory] = await Promise.all([
@@ -194,7 +196,7 @@ export async function GET(request: NextRequest, { params }: RouteParams) {
       return NextResponse.json(
         {
           success: false,
-          message: 'Legal recovery is not available for this invoice',
+          message: createI18nKey("serverMessages.legalRecoveryIsNotAvailableForThis"),
           reason: eligibility.reason,
           claimAmountCents: eligibility.claimAmountCents,
           claimThresholdCents: eligibility.claimThresholdCents,
@@ -207,7 +209,7 @@ export async function GET(request: NextRequest, { params }: RouteParams) {
       return NextResponse.json(
         {
           success: false,
-          message: 'Formal notice deadline confirmation required before generating legal recovery documents',
+          message: createI18nKey("serverMessages.formalNoticeDeadlineConfirmationRequiredBeforeGenerating"),
           reason: eligibility.warningReason,
           claimAmountCents: eligibility.claimAmountCents,
           claimThresholdCents: eligibility.claimThresholdCents,
@@ -221,7 +223,7 @@ export async function GET(request: NextRequest, { params }: RouteParams) {
       return NextResponse.json(
         {
           success: false,
-          message: 'Please select a competent court on the invoice before generating legal recovery documents.',
+          message: createI18nKey("serverMessages.pleaseSelectACompetentCourtOnThe"),
           reason: 'court_not_selected',
         },
         { status: 400 }
@@ -233,7 +235,7 @@ export async function GET(request: NextRequest, { params }: RouteParams) {
       return NextResponse.json(
         {
           success: false,
-          message: 'Court details are not configured for the selected court. Update Settings → Reminders → Legal Recovery.',
+          message: createI18nKey("serverMessages.courtDetailsAreNotConfiguredForThe"),
           reason: 'court_not_configured',
           courtLocation: selectedCourtLocation,
         },
@@ -366,7 +368,7 @@ export async function GET(request: NextRequest, { params }: RouteParams) {
     });
   } catch (error) {
     return NextResponse.json(
-      { success: false, message: `Error generating payment order PDF: ${String(error)}` },
+      { success: false, message: unexpectedErrorMessage(error, "Error generating payment order PDF") },
       { status: 500 }
     );
   }

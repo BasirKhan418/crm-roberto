@@ -8,6 +8,8 @@ import { appendLegalRecoveryTrackingEntries, type ReminderLogEntry } from '@/lib
 import { logsQuerySchema } from '@/validators/reminder-actions.schema';
 import { authorizeCompanyRoute } from '@/lib/company-route-access';
 import { scopedFilter } from '@/lib/tenant';
+import { createI18nKey } from "@/lib/i18n/messages";
+import { unexpectedErrorMessage } from "@/lib/i18n/server-messages";
 
 interface RouteParams {
   params: Promise<{ id: string }>;
@@ -22,7 +24,7 @@ export async function GET(request: NextRequest, { params }: RouteParams) {
 
     const { id } = await params;
     if (!mongoose.Types.ObjectId.isValid(id)) {
-      return NextResponse.json({ success: false, message: 'Invoice not found' }, { status: 404 });
+      return NextResponse.json({ success: false, message: createI18nKey("serverMessages.invoiceNotFound") }, { status: 404 });
     }
 
     const parsed = logsQuerySchema.safeParse({
@@ -31,7 +33,7 @@ export async function GET(request: NextRequest, { params }: RouteParams) {
     });
 
     if (!parsed.success) {
-      return NextResponse.json({ success: false, message: 'Invalid pagination query' }, { status: 400 });
+      return NextResponse.json({ success: false, message: createI18nKey("serverMessages.invalidPaginationQuery") }, { status: 400 });
     }
 
     await ConnectDb();
@@ -53,7 +55,7 @@ export async function GET(request: NextRequest, { params }: RouteParams) {
     ]);
 
     if (!invoice) {
-      return NextResponse.json({ success: false, message: 'Invoice not found' }, { status: 404 });
+      return NextResponse.json({ success: false, message: createI18nKey("serverMessages.invoiceNotFound") }, { status: 404 });
     }
 
     const mergedItems = appendLegalRecoveryTrackingEntries(rawLogs, invoice.reminderState);
@@ -71,6 +73,6 @@ export async function GET(request: NextRequest, { params }: RouteParams) {
       },
     });
   } catch (error) {
-    return NextResponse.json({ success: false, message: `Error loading reminder logs: ${String(error)}` }, { status: 500 });
+    return NextResponse.json({ success: false, message: unexpectedErrorMessage(error, "Error loading reminder logs") }, { status: 500 });
   }
 }

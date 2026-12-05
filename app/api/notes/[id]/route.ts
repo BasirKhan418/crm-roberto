@@ -5,6 +5,8 @@ import { deleteNoteById, getNoteById, updateNoteById } from '@/db/repository/not
 import { authorizeCompanyRoute } from '@/lib/company-route-access';
 import { buildValidationError } from '@/utils/api/validation';
 import { updateNoteSchema } from '@/validators/note.schema';
+import { createI18nKey } from "@/lib/i18n/messages";
+import { unexpectedErrorMessage } from "@/lib/i18n/server-messages";
 
 interface RouteParams {
   params: Promise<{ id: string }>;
@@ -20,12 +22,12 @@ export async function GET(_request: NextRequest, { params }: RouteParams) {
     const note = await getNoteById(scope, id);
 
     if (!note) {
-      return NextResponse.json({ success: false, message: 'Note not found' }, { status: 404 });
+      return NextResponse.json({ success: false, message: createI18nKey("serverMessages.noteNotFound") }, { status: 404 });
     }
 
     return NextResponse.json({ success: true, data: note });
   } catch (error) {
-    return NextResponse.json({ success: false, message: `Error fetching note: ${String(error)}` }, { status: 500 });
+    return NextResponse.json({ success: false, message: unexpectedErrorMessage(error, "Error fetching note") }, { status: 500 });
   }
 }
 
@@ -46,7 +48,7 @@ export async function PATCH(request: NextRequest, { params }: RouteParams) {
     const updated = await updateNoteById(scope, id, parsed.data);
     if (!updated) {
       return NextResponse.json(
-        { success: false, message: 'Note not found or linked client/supplier inaccessible' },
+        { success: false, message: createI18nKey("serverMessages.noteNotFoundOrLinkedClientSupplier") },
         { status: 404 }
       );
     }
@@ -58,9 +60,9 @@ export async function PATCH(request: NextRequest, { params }: RouteParams) {
       entityId: updated._id,
     });
 
-    return NextResponse.json({ success: true, message: 'Note updated successfully', data: updated });
+    return NextResponse.json({ success: true, message: createI18nKey("serverMessages.noteUpdatedSuccessfully"), data: updated });
   } catch (error) {
-    return NextResponse.json({ success: false, message: `Error updating note: ${String(error)}` }, { status: 500 });
+    return NextResponse.json({ success: false, message: unexpectedErrorMessage(error, "Error updating note") }, { status: 500 });
   }
 }
 
@@ -74,12 +76,12 @@ export async function DELETE(_request: NextRequest, { params }: RouteParams) {
     const existing = await getNoteById(scope, id);
 
     if (!existing) {
-      return NextResponse.json({ success: false, message: 'Note not found' }, { status: 404 });
+      return NextResponse.json({ success: false, message: createI18nKey("serverMessages.noteNotFound") }, { status: 404 });
     }
 
     const removed = await deleteNoteById(scope, id);
     if (!removed) {
-      return NextResponse.json({ success: false, message: 'Note not found' }, { status: 404 });
+      return NextResponse.json({ success: false, message: createI18nKey("serverMessages.noteNotFound") }, { status: 404 });
     }
 
     await createActivityLog(auth.user.id, {
@@ -89,8 +91,8 @@ export async function DELETE(_request: NextRequest, { params }: RouteParams) {
       entityId: existing._id,
     });
 
-    return NextResponse.json({ success: true, message: 'Note deleted successfully' });
+    return NextResponse.json({ success: true, message: createI18nKey("serverMessages.noteDeletedSuccessfully") });
   } catch (error) {
-    return NextResponse.json({ success: false, message: `Error deleting note: ${String(error)}` }, { status: 500 });
+    return NextResponse.json({ success: false, message: unexpectedErrorMessage(error, "Error deleting note") }, { status: 500 });
   }
 }

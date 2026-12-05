@@ -18,6 +18,7 @@ import {
 } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { localizeServerMessage } from "@/lib/i18n/client-locale";
 
 type Locale = 'en' | 'fr';
 type QuoteStatus = 'draft' | 'sent' | 'accepted' | 'refused' | 'rejected';
@@ -209,7 +210,7 @@ export default function SendQuoteModal({
       const payload = (await response.json()) as { success?: boolean; message?: string; signUrl?: string };
 
       if (!response.ok || !payload.success) {
-        throw new Error(payload.message || t.error);
+        throw new Error(localizeServerMessage(payload.message || t.error));
       }
 
       setSignUrl(payload.signUrl ?? null);

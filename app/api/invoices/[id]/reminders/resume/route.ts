@@ -11,6 +11,8 @@ import { normalizeOffsets } from '@/lib/reminders/core';
 import { resolveCompanyOwnerUserId } from '@/db/repository/company-owner';
 import { authorizeCompanyRoute } from '@/lib/company-route-access';
 import { companyScopeFilter, scopedFilter } from '@/lib/tenant';
+import { createI18nKey } from "@/lib/i18n/messages";
+import { unexpectedErrorMessage } from "@/lib/i18n/server-messages";
 
 interface RouteParams {
   params: Promise<{ id: string }>;
@@ -37,7 +39,7 @@ export async function POST(_request: NextRequest, { params }: RouteParams) {
 
     const { id } = await params;
     if (!mongoose.Types.ObjectId.isValid(id)) {
-      return NextResponse.json({ success: false, message: 'Invoice not found' }, { status: 404 });
+      return NextResponse.json({ success: false, message: createI18nKey("serverMessages.invoiceNotFound") }, { status: 404 });
     }
 
     await ConnectDb();
@@ -62,7 +64,7 @@ export async function POST(_request: NextRequest, { params }: RouteParams) {
       } | null>();
 
     if (!invoice) {
-      return NextResponse.json({ success: false, message: 'Invoice not found' }, { status: 404 });
+      return NextResponse.json({ success: false, message: createI18nKey("serverMessages.invoiceNotFound") }, { status: 404 });
     }
 
     const settings = await ReminderSettings.findOne(scopedFilter(access.tenant, 'userId', { userId: await resolveCompanyOwnerUserId({ userId: user.id, companyId: user.companyId }) })).select('offsets').lean<{
@@ -95,7 +97,7 @@ export async function POST(_request: NextRequest, { params }: RouteParams) {
     ).lean();
 
     if (!updated) {
-      return NextResponse.json({ success: false, message: 'Invoice not found' }, { status: 404 });
+      return NextResponse.json({ success: false, message: createI18nKey("serverMessages.invoiceNotFound") }, { status: 404 });
     }
 
     const now = new Date();
@@ -130,6 +132,6 @@ export async function POST(_request: NextRequest, { params }: RouteParams) {
 
     return NextResponse.json({ success: true, data: updated });
   } catch (error) {
-    return NextResponse.json({ success: false, message: `Error resuming reminders: ${String(error)}` }, { status: 500 });
+    return NextResponse.json({ success: false, message: unexpectedErrorMessage(error, "Error resuming reminders") }, { status: 500 });
   }
 }

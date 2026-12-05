@@ -7,6 +7,7 @@ import { m07Messages } from './m07-messages';
 import { m08Messages } from './m08-messages';
 import { m09Messages } from './m09-messages';
 import { m10Messages } from './m10-messages';
+import { serverMessagesDictionary } from './server-messages-dictionary';
 
 export type TranslationLocale = 'en' | 'fr';
 
@@ -827,6 +828,7 @@ const messages = {
     ...m08Messages.en,
     ...m09Messages.en,
     ...m10Messages.en,
+    ...serverMessagesDictionary.en,
   },
   fr: {
     common: {
@@ -1642,6 +1644,7 @@ const messages = {
     ...m08Messages.fr,
     ...m09Messages.fr,
     ...m10Messages.fr,
+    ...serverMessagesDictionary.fr,
   },
 } as const;
 
@@ -1667,8 +1670,65 @@ function getMessage(locale: TranslationLocale, key: string): string | undefined 
   return typeof current === 'string' ? current : undefined;
 }
 
-export function createI18nKey(key: string): string {
+/** Separates a key from its JSON-encoded placeholder values: `__i18n__:ns.key|{"max":25}`. */
+const I18N_PARAMS_SEPARATOR = '|';
+
+type I18nParams = Record<string, string | number | null | undefined>;
+
+/**
+ * A translation key the UI resolves in the user's language. `params` fills the message's
+ * {placeholders} (e.g. `createI18nKey('serverMessages.fileTooLarge', { maxMb: 25 })`).
+ */
+export function createI18nKey(key: string, params?: I18nParams): string {
+  if (params && Object.keys(params).length > 0) {
+    return `${I18N_PREFIX}${key}${I18N_PARAMS_SEPARATOR}${JSON.stringify(params)}`;
+  }
   return `${I18N_PREFIX}${key}`;
+}
+
+function splitI18nKey(value: string): { key: string; params?: I18nParams } {
+  const body = value.slice(I18N_PREFIX.length);
+  const separator = body.indexOf(I18N_PARAMS_SEPARATOR);
+  if (separator === -1) {
+    return { key: body };
+  }
+  try {
+    const parsed = JSON.parse(body.slice(separator + 1)) as unknown;
+    const params = parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? (parsed as I18nParams) : undefined;
+    return { key: body.slice(0, separator), params };
+  } catch {
+    return { key: body.slice(0, separator) };
+  }
+}
+
+/**
+ * Status words some shared server helpers still return as plain text (they are compared in code
+ * and tests): the UI shows them translated.
+ */
+const LEGACY_SERVER_WORDS: Record<string, string> = {
+  Unauthorized: 'serverMessages.unauthorized',
+  Forbidden: 'serverMessages.forbidden',
+  'Feature disabled': 'serverMessages.featureDisabled',
+  'Company suspended': 'serverMessages.companySuspended',
+};
+
+/**
+ * Plain lower-case words of a message, for code that classifies messages by their wording
+ * (e.g. `includes('not found')`): `__i18n__:serverMessages.userNotFound` → `user not found`.
+ */
+export function messageMatchText(message: string | null | undefined): string {
+  if (!message) {
+    return '';
+  }
+  if (!message.startsWith(I18N_PREFIX)) {
+    return message.toLowerCase();
+  }
+  const { key } = splitI18nKey(message);
+  const lastSegment = key.split('.').pop() ?? key;
+  return lastSegment
+    .replace(/([a-z0-9])([A-Z])/g, '$1 $2')
+    .replace(/([A-Z])([A-Z][a-z])/g, '$1 $2')
+    .toLowerCase();
 }
 
 export function isI18nKey(value: string | null | undefined): value is string {
@@ -1692,7 +1752,13 @@ export function resolveTranslatedText(
   }
 
   if (isI18nKey(source)) {
-    return translate(locale, source.slice(I18N_PREFIX.length), replacements);
+    const { key, params } = splitI18nKey(source);
+    return translate(locale, key, params ? { ...params, ...replacements } : replacements);
+  }
+
+  const legacyKey = LEGACY_SERVER_WORDS[source];
+  if (legacyKey) {
+    return translate(locale, legacyKey, replacements);
   }
 
   return interpolate(source, replacements);

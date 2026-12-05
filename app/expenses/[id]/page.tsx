@@ -81,6 +81,7 @@ import {
 import { formatInvoiceDisplayNumber, getInvoiceStatusLabel } from '@/lib/i18n/messages';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
+import { localizeServerMessage } from "@/lib/i18n/client-locale";
 
 type GenericApiResponse = {
   success: boolean;
@@ -1169,7 +1170,7 @@ export default function ExpenseDetailPage() {
     const payload = (await response.json().catch(() => null)) as ExpenseAttachmentsListResponse | null;
 
     if (!response.ok || !payload?.success) {
-      throw new Error(payload?.message || t.actionFailed);
+      throw new Error(localizeServerMessage(payload?.message || t.actionFailed));
     }
 
     const nextAttachments = Array.isArray(payload.attachments) ? payload.attachments : [];
@@ -1267,7 +1268,7 @@ export default function ExpenseDetailPage() {
       const payload = (await response.json().catch(() => null)) as GenericApiResponse | null;
 
       if (!response.ok || !payload?.success) {
-        throw new Error(payload?.message || t.actionFailed);
+        throw new Error(localizeServerMessage(payload?.message || t.actionFailed));
       }
 
       if (action === 'duplicate') {
@@ -1341,7 +1342,7 @@ export default function ExpenseDetailPage() {
       const payload = (await response.json().catch(() => null)) as GenericApiResponse | null;
 
       if (!response.ok || !payload?.success) {
-        throw new Error(payload?.message || t.actionFailed);
+        throw new Error(localizeServerMessage(payload?.message || t.actionFailed));
       }
 
       setDeleteConfirmOpen(false);
@@ -1373,7 +1374,7 @@ export default function ExpenseDetailPage() {
       const payload = (await response.json().catch(() => null)) as GenericApiResponse | null;
 
       if (!response.ok || !payload?.success) {
-        throw new Error(payload?.message || t.actionFailed);
+        throw new Error(localizeServerMessage(payload?.message || t.actionFailed));
       }
 
       setDraftDeleteConfirmOpen(false);
@@ -1434,7 +1435,7 @@ export default function ExpenseDetailPage() {
       !presignPayload.fileUrl ||
       !presignPayload.key
     ) {
-      throw new Error(presignPayload?.message || t.uploadFailed);
+      throw new Error(localizeServerMessage(presignPayload?.message || t.uploadFailed));
     }
 
     const uploadResponse = await fetch(presignPayload.uploadUrl, {
@@ -1473,7 +1474,7 @@ export default function ExpenseDetailPage() {
       | null;
 
     if (!attachmentResponse.ok || !attachmentPayload?.success || !attachmentPayload.attachment?._id) {
-      throw new Error(attachmentPayload?.message || t.uploadFailed);
+      throw new Error(localizeServerMessage(attachmentPayload?.message || t.uploadFailed));
     }
 
     return attachmentPayload.attachment;
@@ -1576,7 +1577,7 @@ export default function ExpenseDetailPage() {
       const payload = (await response.json().catch(() => null)) as GenericApiResponse | null;
 
       if (!response.ok || !payload?.success) {
-        throw new Error(payload?.message || t.actionFailed);
+        throw new Error(localizeServerMessage(payload?.message || t.actionFailed));
       }
 
       await Promise.allSettled([refetch(), refreshAttachmentList()]);

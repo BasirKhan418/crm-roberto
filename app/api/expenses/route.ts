@@ -8,6 +8,8 @@ import {
 } from "@/validators/expense.schema";
 import { buildValidationError } from "@/utils/api/validation";
 import { getClientIp } from "@/utils/api/request";
+import { createI18nKey } from "@/lib/i18n/messages";
+import { unexpectedErrorMessage } from "@/lib/i18n/server-messages";
 
 export async function GET(request: NextRequest) {
   try {
@@ -77,7 +79,7 @@ export async function GET(request: NextRequest) {
     });
   } catch (error) {
     return NextResponse.json(
-      { success: false, message: `Error fetching expenses: ${String(error)}` },
+      { success: false, message: unexpectedErrorMessage(error, "Error fetching expenses") },
       { status: 500 }
     );
   }
@@ -111,14 +113,14 @@ export async function POST(request: NextRequest) {
     return NextResponse.json(
       {
         success: true,
-        message: "Expense created successfully",
+        message: createI18nKey("serverMessages.expenseCreatedSuccessfully"),
         expense: created.expense,
       },
       { status: 201 }
     );
   } catch (error) {
     return NextResponse.json(
-      { success: false, message: `Error creating expense: ${String(error)}` },
+      { success: false, message: unexpectedErrorMessage(error, "Error creating expense") },
       { status: 500 }
     );
   }

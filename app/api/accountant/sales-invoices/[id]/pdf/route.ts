@@ -12,6 +12,7 @@ import type { InvoiceForPdf, PaymentHistoryItem } from "@/lib/reminders/formal-n
 import { buildInvoicePayUrl, isTokenExpired } from "@/lib/tokens";
 import getAccountantSession from "@/utils/middlewares/accountantSession";
 import { buildPdfExtras } from "@/lib/custom-fields/pdf-server";
+import { unexpectedErrorMessage } from "@/lib/i18n/server-messages";
 
 export const runtime = "nodejs";
 
@@ -159,7 +160,7 @@ export async function GET(request: NextRequest, { params }: RouteParams) {
   } catch (error) {
     console.error("GET /api/accountant/sales-invoices/[id]/pdf failed", error);
     return NextResponse.json(
-      { success: false, message: `Error generating invoice PDF: ${String(error)}` },
+      { success: false, message: unexpectedErrorMessage(error, "Error generating invoice PDF") },
       { status: 500 }
     );
   }

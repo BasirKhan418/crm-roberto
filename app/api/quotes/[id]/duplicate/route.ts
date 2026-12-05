@@ -4,6 +4,8 @@ import { createActivityLog } from '@/db/repository/activity';
 import { duplicateQuoteById } from '@/db/repository/quote';
 import { authorizeCompanyRoute } from '@/lib/company-route-access';
 import { numberingConflictResponse } from '@/lib/numbering/http';
+import { createI18nKey } from "@/lib/i18n/messages";
+import { unexpectedErrorMessage } from "@/lib/i18n/server-messages";
 
 interface RouteParams {
   params: Promise<{ id: string }>;
@@ -19,7 +21,7 @@ export async function POST(_request: NextRequest, { params }: RouteParams) {
     const result = await duplicateQuoteById(auth.tenant, id, auth.user.id, auth.companyId);
 
     if (result.kind === 'not-found') {
-      return NextResponse.json({ success: false, message: 'Quote not found' }, { status: 404 });
+      return NextResponse.json({ success: false, message: createI18nKey("serverMessages.quoteNotFound") }, { status: 404 });
     }
 
     // Activity log should not block duplication if a stale runtime model is loaded.
@@ -41,6 +43,6 @@ export async function POST(_request: NextRequest, { params }: RouteParams) {
   } catch (error) {
     const conflict = numberingConflictResponse(error);
     if (conflict) return conflict;
-    return NextResponse.json({ success: false, message: `Error duplicating quote: ${String(error)}` }, { status: 500 });
+    return NextResponse.json({ success: false, message: unexpectedErrorMessage(error, "Error duplicating quote") }, { status: 500 });
   }
 }

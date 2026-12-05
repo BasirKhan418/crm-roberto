@@ -2,6 +2,7 @@
 import ConnectDb from "../connectDb";
 import User from "../models/User";
 import { ensureUserCompanyContext } from "@/db/repository/company";
+import { createI18nKey } from "@/lib/i18n/messages";
 const getUserByEmail = async (email: string) => {
     try{
         await ConnectDb();
@@ -9,7 +10,7 @@ const getUserByEmail = async (email: string) => {
             "name email locale isOnboardingComplete isEmailVerified role companyId"
         );
         if (!user) {
-            return { message: "User not found", success: false };
+            return { message: createI18nKey("serverMessages.userNotFound"), success: false };
         }
 
         const ensuredCompany = await ensureUserCompanyContext({
@@ -24,7 +25,7 @@ const getUserByEmail = async (email: string) => {
 
         user.role = ensuredCompany.role;
         user.companyId = ensuredCompany.companyId;
-        return { message: "User fetched successfully", success: true, user };
+        return { message: createI18nKey("serverMessages.userFetchedSuccessfully"), success: true, user };
     }
     catch(error){
         return { message: "Error fetching user by email"+error, success: false };

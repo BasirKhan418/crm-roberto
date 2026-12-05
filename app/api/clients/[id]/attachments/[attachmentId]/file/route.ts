@@ -3,6 +3,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { getClientAttachmentFile } from '@/db/repository/attachment';
 import { authorizeCompanyRoute } from '@/lib/company-route-access';
 import { authorizeFileDownload } from '@/lib/storage/authorize-file';
+import { createI18nKey } from "@/lib/i18n/messages";
 
 export const runtime = 'nodejs';
 
@@ -30,7 +31,7 @@ export async function GET(request: NextRequest, { params }: RouteParams) {
     const { id, attachmentId } = await params;
     const file = await getClientAttachmentFile(access.tenant, id, attachmentId);
     if (!file) {
-      return NextResponse.json({ success: false, message: 'Attachment not found' }, { status: 404 });
+      return NextResponse.json({ success: false, message: createI18nKey("serverMessages.attachmentNotFound") }, { status: 404 });
     }
 
     const download = await authorizeFileDownload({
@@ -45,6 +46,6 @@ export async function GET(request: NextRequest, { params }: RouteParams) {
     return download.response;
   } catch (error) {
     console.error('[GET /api/clients/[id]/attachments/[attachmentId]/file]', error);
-    return NextResponse.json({ success: false, message: 'Internal error' }, { status: 500 });
+    return NextResponse.json({ success: false, message: createI18nKey("serverMessages.internalError") }, { status: 500 });
   }
 }

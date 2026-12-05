@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 
 import { getDashboardStats } from '@/db/repository/dashboard';
 import { authorizeCompanyRoute } from '@/lib/company-route-access';
+import { unexpectedErrorMessage } from "@/lib/i18n/server-messages";
 
 export async function GET() {
   try {
@@ -12,7 +13,7 @@ export async function GET() {
     return NextResponse.json(stats);
   } catch (error) {
     return NextResponse.json(
-      { message: `Error loading dashboard stats: ${String(error)}`, success: false },
+      { message: unexpectedErrorMessage(error, "Error loading dashboard stats"), success: false },
       { status: 500 }
     );
   }

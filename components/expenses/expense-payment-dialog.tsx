@@ -30,6 +30,7 @@ import { Label } from '@/components/ui/label';
 import { EXPENSE_PAID_BY, EXPENSE_PAYMENT_METHODS } from '@/lib/expenses/constants';
 import { getExpensePaidByLabel, getExpensePaymentMethodLabel } from '@/lib/expenses/labels';
 import { cn } from '@/lib/utils';
+import { localizeServerMessage } from "@/lib/i18n/client-locale";
 
 type ExpensePaymentDialogAttachment = {
   displayName: string;
@@ -361,7 +362,7 @@ export function ExpensePaymentDialog({
         | null;
 
       if (!response.ok || !result?.success) {
-        throw new Error(result?.message || (isSettleMode ? t.failedSettle : t.failedAddPayment));
+        throw new Error(localizeServerMessage(result?.message || (isSettleMode ? t.failedSettle : t.failedAddPayment)));
       }
 
       await onSaved();

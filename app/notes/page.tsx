@@ -32,6 +32,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle, SheetTrigger } from '@/components/ui/sheet';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { localizeServerMessage } from "@/lib/i18n/client-locale";
 
 type NoteStatus = 'overdue' | 'today' | 'upcoming';
 const TAB_PAGE_SIZE = 6;
@@ -321,7 +322,7 @@ export default function NotesPage() {
       };
 
       if (!response.ok || !data.success) {
-        throw new Error(data.message || t.fetchFailed);
+        throw new Error(localizeServerMessage(data.message || t.fetchFailed));
       }
 
       setNotes(data.data ?? []);
@@ -410,7 +411,7 @@ export default function NotesPage() {
       });
       const data = (await response.json()) as { success: boolean; message?: string };
       if (!response.ok || !data.success) {
-        throw new Error(data.message || t.createFailed);
+        throw new Error(localizeServerMessage(data.message || t.createFailed));
       }
 
       toast.success(t.created);
@@ -434,7 +435,7 @@ export default function NotesPage() {
 
       const data = (await response.json()) as { success: boolean; message?: string };
       if (!response.ok || !data.success) {
-        throw new Error(data.message || 'Failed to delete note');
+        throw new Error(localizeServerMessage(data.message || 'Failed to delete note'));
       }
 
       setNotes((prev) => prev.filter((note) => note._id !== noteId));
@@ -458,7 +459,7 @@ export default function NotesPage() {
         body: JSON.stringify({ followUpDate: null }),
       });
       const data = (await response.json()) as { success: boolean; message?: string };
-      if (!response.ok || !data.success) throw new Error(data.message);
+      if (!response.ok || !data.success) throw new Error(localizeServerMessage(data.message));
       setNotes((prev) => prev.map((n) => n._id === noteId ? { ...n, followUpDate: null } : n));
       toast.success(translate(locale, 'notes.followUpDone'));
     } catch (err) {
@@ -509,7 +510,7 @@ export default function NotesPage() {
 
       const data = (await response.json()) as { success: boolean; message?: string };
       if (!response.ok || !data.success) {
-        throw new Error(data.message || t.updateFailed);
+        throw new Error(localizeServerMessage(data.message || t.updateFailed));
       }
 
       toast.success(t.updated);

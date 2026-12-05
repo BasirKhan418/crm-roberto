@@ -8,6 +8,7 @@ import {
   resolveExpenseCategoryCanonicalKey,
   toExpenseCategorySlug,
 } from "@/lib/expenses/category-i18n";
+import { createI18nKey } from "@/lib/i18n/messages";
 
 type CreateExpenseCategoryInput = {
   name?: string;
@@ -102,7 +103,7 @@ export async function ensureDefaultExpenseCategories(companyId: string) {
   await ConnectDb();
 
   if (!isValidObjectId(companyId)) {
-    return { success: false as const, message: "Invalid company" };
+    return { success: false as const, message: createI18nKey("serverMessages.invalidCompany") };
   }
 
   for (const [index, categoryDefinition] of DEFAULT_EXPENSE_CATEGORY_DEFINITIONS.entries()) {
@@ -144,7 +145,7 @@ export async function listExpenseCategories(companyId: string, includeDisabled =
   await ConnectDb();
 
   if (!isValidObjectId(companyId)) {
-    return { success: false as const, message: "Invalid company", categories: [] };
+    return { success: false as const, message: createI18nKey("serverMessages.invalidCompany"), categories: [] };
   }
 
   const query: Record<string, unknown> = { companyId };
@@ -160,12 +161,12 @@ export async function createExpenseCategory(companyId: string, input: CreateExpe
   await ConnectDb();
 
   if (!isValidObjectId(companyId)) {
-    return { success: false as const, message: "Invalid company" };
+    return { success: false as const, message: createI18nKey("serverMessages.invalidCompany") };
   }
 
   const names = buildNormalizedCategoryNames(input);
   if (!names.name) {
-    return { success: false as const, message: "Invalid category name" };
+    return { success: false as const, message: createI18nKey("serverMessages.invalidCategoryName") };
   }
 
   const canonicalKey = resolveExpenseCategoryCanonicalKey({
@@ -177,7 +178,7 @@ export async function createExpenseCategory(companyId: string, input: CreateExpe
   });
 
   if (!canonicalKey) {
-    return { success: false as const, message: "Invalid category name" };
+    return { success: false as const, message: createI18nKey("serverMessages.invalidCategoryName") };
   }
 
   const conflict = await findCategoryConflictByCanonicalKey({
@@ -191,12 +192,12 @@ export async function createExpenseCategory(companyId: string, input: CreateExpe
         success: false as const,
         code: "CATEGORY_EXISTS_DISABLED",
         message:
-          "Category already exists but is currently disabled. Do you want to reactivate it?",
+          createI18nKey("serverMessages.categoryAlreadyExistsButIsCurrentlyDisabled"),
         conflictCategory: conflict,
       };
     }
 
-    return { success: false as const, message: "Category already exists" };
+    return { success: false as const, message: createI18nKey("serverMessages.categoryAlreadyExists") };
   }
 
   const slug = toExpenseCategorySlug(input.slug || names.nameEn || names.nameFr || names.name) || canonicalKey;
@@ -224,7 +225,7 @@ export async function updateExpenseCategory(
   await ConnectDb();
 
   if (!isValidObjectId(companyId) || !isValidObjectId(categoryId)) {
-    return { success: false as const, message: "Invalid category context" };
+    return { success: false as const, message: createI18nKey("serverMessages.invalidCategoryContext") };
   }
 
   const current = await ExpenseCategory.findOne({ _id: categoryId, companyId })
@@ -232,7 +233,7 @@ export async function updateExpenseCategory(
     .lean<ExistingCategoryShape | null>();
 
   if (!current) {
-    return { success: false as const, message: "Category not found" };
+    return { success: false as const, message: createI18nKey("serverMessages.categoryNotFound") };
   }
 
   const updatePayload: Record<string, unknown> = {};
@@ -259,7 +260,7 @@ export async function updateExpenseCategory(
     const nextSlug = toExpenseCategorySlug(nextNameEn || nextNameFr || nextName) || nextCanonicalKey;
 
     if (!nextSlug || !nextCanonicalKey || !nextName) {
-      return { success: false as const, message: "Invalid category name" };
+      return { success: false as const, message: createI18nKey("serverMessages.invalidCategoryName") };
     }
 
     const conflict = await findCategoryConflictByCanonicalKey({
@@ -269,7 +270,7 @@ export async function updateExpenseCategory(
     });
 
     if (conflict) {
-      return { success: false as const, message: "Category already exists" };
+      return { success: false as const, message: createI18nKey("serverMessages.categoryAlreadyExists") };
     }
 
     updatePayload.name = nextName;
@@ -288,7 +289,7 @@ export async function updateExpenseCategory(
   }
 
   if (Object.keys(updatePayload).length === 0) {
-    return { success: false as const, message: "Nothing to update" };
+    return { success: false as const, message: createI18nKey("serverMessages.nothingToUpdate") };
   }
 
   const updated = await ExpenseCategory.findOneAndUpdate(
@@ -298,7 +299,7 @@ export async function updateExpenseCategory(
   ).lean();
 
   if (!updated) {
-    return { success: false as const, message: "Category not found" };
+    return { success: false as const, message: createI18nKey("serverMessages.categoryNotFound") };
   }
 
   return { success: true as const, category: updated };
@@ -308,7 +309,7 @@ export async function deleteExpenseCategory(companyId: string, categoryId: strin
   await ConnectDb();
 
   if (!isValidObjectId(companyId) || !isValidObjectId(categoryId)) {
-    return { success: false as const, message: "Invalid category context" };
+    return { success: false as const, message: createI18nKey("serverMessages.invalidCategoryContext") };
   }
 
   const category = await ExpenseCategory.findOne({ _id: categoryId, companyId })
@@ -316,18 +317,18 @@ export async function deleteExpenseCategory(companyId: string, categoryId: strin
     .lean<{ _id: mongoose.Types.ObjectId; isDefault?: boolean } | null>();
 
   if (!category) {
-    return { success: false as const, message: "Category not found" };
+    return { success: false as const, message: createI18nKey("serverMessages.categoryNotFound") };
   }
 
   if (category.isDefault) {
-    return { success: false as const, message: "Default categories cannot be deleted" };
+    return { success: false as const, message: createI18nKey("serverMessages.defaultCategoriesCannotBeDeleted") };
   }
 
   const usageCount = await Expense.countDocuments({ companyId, categoryId });
   if (usageCount > 0) {
     return {
       success: false as const,
-      message: "Category is already used by expenses and cannot be deleted",
+      message: createI18nKey("serverMessages.categoryIsAlreadyUsedByExpensesAnd"),
     };
   }
 

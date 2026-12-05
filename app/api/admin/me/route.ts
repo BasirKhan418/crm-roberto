@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 
 import { getAdminSession } from "@/app/api/admin/_shared";
+import { createI18nKey } from "@/lib/i18n/messages";
 
 export async function GET() {
   try {
@@ -19,7 +20,7 @@ export async function GET() {
     });
   } catch {
     return NextResponse.json(
-      { message: "Invalid admin token", success: false },
+      { message: createI18nKey("serverMessages.invalidAdminToken"), success: false },
       { status: 401 }
     );
   }

@@ -3,7 +3,7 @@ import { cookies } from "next/headers";
 
 import ConnectDb from "@/db/connectDb";
 import User from "@/db/models/User";
-import { createI18nKey as i18nKey } from "@/lib/i18n/messages";
+import { createI18nKey as i18nKey, messageMatchText } from "@/lib/i18n/messages";
 import { getEffectiveModulePermissions } from "@/lib/role-matrix";
 import type { ModulePermissionsMap, PermissionModuleKey } from "@/lib/permissions";
 import { denyIfCompanyInactive } from "@/lib/company-route-access";
@@ -24,7 +24,7 @@ const CLEAR_SESSION_MESSAGES = new Set([
 function shouldClearSessionCookie(message?: string) {
     if (!message) return false;
 
-    const lowerMessage = message.toLowerCase();
+    const lowerMessage = messageMatchText(message);
     return (
         CLEAR_SESSION_MESSAGES.has(message) ||
         lowerMessage.includes("invalid session") ||
@@ -69,7 +69,7 @@ export async function GET(request: NextRequest) {
                 i18nKey("auth.accountTemporarilyLocked"),
                 i18nKey("auth.externalAccountantPortalOnly"),
             ]);
-            const lowerMessage = typeof me.message === "string" ? me.message.toLowerCase() : "";
+            const lowerMessage = typeof me.message === "string" ? messageMatchText(me.message) : "";
             const isForbiddenState =
                 (typeof me.message === "string" && forbiddenStateMessages.has(me.message)) ||
                 lowerMessage.includes("suspended") ||
@@ -123,7 +123,7 @@ export async function GET(request: NextRequest) {
         const modulePermissions = Object.fromEntries(modulePermissionEntries) as ModulePermissionsMap;
 
         return NextResponse.json({
-            message: me.message || "User data fetched successfully",
+            message: me.message || i18nKey("serverMessages.userDataFetchedSuccessfully"),
             success: true,
             user: {
                 ...me.user,
@@ -154,14 +154,14 @@ export async function PATCH(request: NextRequest) {
         const nextLocale = payload?.locale;
 
         if (nextLocale !== "en" && nextLocale !== "fr") {
-            return NextResponse.json({ message: "Invalid locale", success: false }, { status: 400 });
+            return NextResponse.json({ message: i18nKey("serverMessages.invalidLocale"), success: false }, { status: 400 });
         }
 
         await ConnectDb();
         await User.findByIdAndUpdate(me.user.id, { locale: nextLocale });
 
         return NextResponse.json({
-            message: "Locale updated successfully",
+            message: i18nKey("serverMessages.localeUpdatedSuccessfully"),
             success: true,
             user: {
                 ...me.user,

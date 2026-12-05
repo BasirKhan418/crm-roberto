@@ -36,6 +36,7 @@ import type {
 } from "@/validators/expense.schema";
 import { listAuditLogsForEntity, recordAuditLog, recordEntityFieldDiff } from "@/db/repository/audit";
 import { invalidateConstructionDashboard } from "@/lib/construction/dashboard-cache";
+import { createI18nKey } from "@/lib/i18n/messages";
 
 type ExpenseListResult = {
   items: Array<Record<string, unknown>>;
@@ -589,7 +590,7 @@ export async function createDraftFromAttachment(params: {
   await ConnectDb();
 
   if (!isValidObjectId(params.companyId) || !isValidObjectId(params.createdBy)) {
-    return { success: false as const, message: "Invalid draft context" };
+    return { success: false as const, message: createI18nKey("serverMessages.invalidDraftContext") };
   }
 
   if (!isOwnExpenseStorageKey(params.companyId, params.payload.attachment.storageKey)) {
@@ -686,7 +687,7 @@ export async function createManualExpense(params: {
   await ConnectDb();
 
   if (!isValidObjectId(params.companyId) || !isValidObjectId(params.createdBy)) {
-    return { success: false as const, message: "Invalid expense context" };
+    return { success: false as const, message: createI18nKey("serverMessages.invalidExpenseContext") };
   }
 
   const referenceError = await validateExpenseReferences(params.companyId, params.payload);
@@ -1112,7 +1113,7 @@ export async function getExpenseById(params: {
   await ConnectDb();
 
   if (!isValidObjectId(params.companyId) || !isValidObjectId(params.expenseId)) {
-    return { success: false as const, message: "Invalid expense context" };
+    return { success: false as const, message: createI18nKey("serverMessages.invalidExpenseContext") };
   }
 
   const query: Record<string, unknown> = {
@@ -1135,7 +1136,7 @@ export async function getExpenseById(params: {
     .lean();
 
   if (!expense) {
-    return { success: false as const, message: "Expense not found" };
+    return { success: false as const, message: createI18nKey("serverMessages.expenseNotFound") };
   }
 
   await ensureLegacyPaymentLines({
@@ -1200,7 +1201,7 @@ export async function updateExpense(params: {
     !isValidObjectId(params.expenseId) ||
     !isValidObjectId(params.updatedBy)
   ) {
-    return { success: false as const, message: "Invalid expense update context" };
+    return { success: false as const, message: createI18nKey("serverMessages.invalidExpenseUpdateContext") };
   }
 
   const scopedQuery = addAccessScopeToQuery(
@@ -1215,13 +1216,13 @@ export async function updateExpense(params: {
   const existing = await Expense.findOne(scopedQuery).lean<Record<string, unknown> | null>();
 
   if (!existing) {
-    return { success: false as const, message: "Expense not found" };
+    return { success: false as const, message: createI18nKey("serverMessages.expenseNotFound") };
   }
 
   if (existing.status === "archived") {
     return {
       success: false as const,
-      message: "Archived expenses are read-only. Restore the expense before editing.",
+      message: createI18nKey("serverMessages.archivedExpensesAreReadOnlyRestoreThe"),
     };
   }
 
@@ -1311,14 +1312,14 @@ export async function updateExpense(params: {
     return {
       success: false as const,
       message:
-        "Financial values changed on a paid expense. Confirm this accounting-impacting update before saving.",
+        createI18nKey("serverMessages.financialValuesChangedOnAPaidExpense"),
     };
   }
 
   if (isDraftActivation && requestedPaymentStatus === "partial") {
     return {
       success: false as const,
-      message: "Draft activation only supports unpaid or fully paid. Use Add payment after activation for partial payments.",
+      message: createI18nKey("serverMessages.draftActivationOnlySupportsUnpaidOrFully"),
     };
   }
 
@@ -1331,7 +1332,7 @@ export async function updateExpense(params: {
   if (status === "active" && !canActivateExpense(activateCandidate)) {
     return {
       success: false as const,
-      message: "Draft cannot be activated until amount, date, and category are set",
+      message: createI18nKey("serverMessages.draftCannotBeActivatedUntilAmountDate"),
     };
   }
 
@@ -1343,7 +1344,7 @@ export async function updateExpense(params: {
     if (!paymentMethod) {
       return {
         success: false as const,
-        message: "Payment method is required when setting expense as paid",
+        message: createI18nKey("serverMessages.paymentMethodIsRequiredWhenSettingExpense"),
       };
     }
 
@@ -1351,7 +1352,7 @@ export async function updateExpense(params: {
     if (!paidBy) {
       return {
         success: false as const,
-        message: "Paid by is required when setting expense as paid",
+        message: createI18nKey("serverMessages.paidByIsRequiredWhenSettingExpense"),
       };
     }
 
@@ -1389,7 +1390,7 @@ export async function updateExpense(params: {
     if (effectivePaymentSummary.paymentStatus !== "paid") {
       return {
         success: false as const,
-        message: "Finalize and pay could not settle the expense balance completely",
+        message: createI18nKey("serverMessages.finalizeAndPayCouldNotSettleThe"),
       };
     }
   }
@@ -1437,7 +1438,7 @@ export async function updateExpense(params: {
         expenseId: params.expenseId,
       });
     }
-    return { success: false as const, message: "Expense not found after update" };
+    return { success: false as const, message: createI18nKey("serverMessages.expenseNotFoundAfterUpdate") };
   }
 
   await recordEntityFieldDiff({
@@ -1501,7 +1502,7 @@ export async function archiveExpense(params: {
   ).lean();
 
   if (!updated) {
-    return { success: false as const, message: "Expense not found" };
+    return { success: false as const, message: createI18nKey("serverMessages.expenseNotFound") };
   }
 
   await recordAuditLog({
@@ -1549,7 +1550,7 @@ export async function deleteDraftExpense(params: {
   ).lean();
 
   if (!deleted) {
-    return { success: false as const, message: "Draft expense not found" };
+    return { success: false as const, message: createI18nKey("serverMessages.draftExpenseNotFound") };
   }
   await invalidateConstructionDashboard(params.companyId); // M08-D18: margin indicator (K17) costs change; never throws.
 
@@ -1598,7 +1599,7 @@ export async function softDeleteExpense(params: {
   if (deleteReason.length < 10) {
     return {
       success: false as const,
-      message: "Deletion reason must contain at least 10 characters",
+      message: createI18nKey("serverMessages.deletionReasonMustContainAtLeast10"),
     };
   }
 
@@ -1620,7 +1621,7 @@ export async function softDeleteExpense(params: {
   ).lean();
 
   if (!deleted) {
-    return { success: false as const, message: "Expense not found" };
+    return { success: false as const, message: createI18nKey("serverMessages.expenseNotFound") };
   }
   await invalidateConstructionDashboard(params.companyId); // M08-D18: margin indicator (K17) costs change; never throws.
 
@@ -1678,13 +1679,13 @@ export async function duplicateExpense(params: {
   const source = await Expense.findOne(scopedQuery).lean<Record<string, unknown> | null>();
 
   if (!source) {
-    return { success: false as const, message: "Expense not found" };
+    return { success: false as const, message: createI18nKey("serverMessages.expenseNotFound") };
   }
 
   if (source.status === "archived") {
     return {
       success: false as const,
-      message: "Archived expenses are read-only and cannot be duplicated",
+      message: createI18nKey("serverMessages.archivedExpensesAreReadOnlyAndCannot"),
     };
   }
 
@@ -1806,13 +1807,13 @@ export async function markExpensePaid(params: {
   const expense = await Expense.findOne(scopedQuery);
 
   if (!expense) {
-    return { success: false as const, message: "Expense not found" };
+    return { success: false as const, message: createI18nKey("serverMessages.expenseNotFound") };
   }
 
   if (expense.status === "archived") {
     return {
       success: false as const,
-      message: "Archived expenses are read-only and cannot receive payments",
+      message: createI18nKey("serverMessages.archivedExpensesAreReadOnlyAndCannot3"),
     };
   }
 
@@ -1823,7 +1824,7 @@ export async function markExpensePaid(params: {
     expenseDate: expense.expenseDate ?? null,
     categoryId: expense.categoryId,
   })) {
-    return { success: false as const, message: "Please complete the expense first." };
+    return { success: false as const, message: createI18nKey("serverMessages.pleaseCompleteTheExpenseFirst") };
   }
 
   const paymentLines = await ensureLegacyPaymentLines({
@@ -1839,7 +1840,7 @@ export async function markExpensePaid(params: {
   const remainingCents = computeRemainingBalanceCents(totalAmountCents, currentSummary.amountPaidCents);
 
   if (remainingCents <= 0) {
-    return { success: false as const, message: "Expense is already fully paid" };
+    return { success: false as const, message: createI18nKey("serverMessages.expenseIsAlreadyFullyPaid") };
   }
 
   await ExpensePaymentLine.create({
@@ -1919,13 +1920,13 @@ export async function addExpensePayment(params: {
   const expense = await Expense.findOne(scopedQuery);
 
   if (!expense) {
-    return { success: false as const, message: "Expense not found" };
+    return { success: false as const, message: createI18nKey("serverMessages.expenseNotFound") };
   }
 
   if (expense.status === "archived") {
     return {
       success: false as const,
-      message: "Archived expenses are read-only and cannot receive payments",
+      message: createI18nKey("serverMessages.archivedExpensesAreReadOnlyAndCannot3"),
     };
   }
 
@@ -1936,7 +1937,7 @@ export async function addExpensePayment(params: {
     expenseDate: expense.expenseDate ?? null,
     categoryId: expense.categoryId,
   })) {
-    return { success: false as const, message: "Please complete the expense first." };
+    return { success: false as const, message: createI18nKey("serverMessages.pleaseCompleteTheExpenseFirst") };
   }
 
   const paymentLines = await ensureLegacyPaymentLines({
@@ -1952,16 +1953,16 @@ export async function addExpensePayment(params: {
   const remainingCents = computeRemainingBalanceCents(totalAmountCents, currentSummary.amountPaidCents);
 
   if (remainingCents <= 0) {
-    return { success: false as const, message: "Expense is already fully paid" };
+    return { success: false as const, message: createI18nKey("serverMessages.expenseIsAlreadyFullyPaid") };
   }
 
   const paymentAmountCents = toPositiveCents(params.payload.amountPaidCents);
   if (paymentAmountCents <= 0) {
-    return { success: false as const, message: "Payment amount must be greater than zero" };
+    return { success: false as const, message: createI18nKey("serverMessages.paymentAmountMustBeGreaterThanZero") };
   }
 
   if (paymentAmountCents > remainingCents) {
-    return { success: false as const, message: "Payment amount exceeds remaining balance" };
+    return { success: false as const, message: createI18nKey("serverMessages.paymentAmountExceedsRemainingBalance") };
   }
 
   await ExpensePaymentLine.create({
@@ -2027,7 +2028,7 @@ export async function listExpenseAttachments(params: {
   await ConnectDb();
 
   if (!isValidObjectId(params.companyId) || !isValidObjectId(params.expenseId)) {
-    return { success: false as const, message: "Invalid expense context" };
+    return { success: false as const, message: createI18nKey("serverMessages.invalidExpenseContext") };
   }
 
   const expenseQuery = addAccessScopeToQuery(
@@ -2041,7 +2042,7 @@ export async function listExpenseAttachments(params: {
 
   const expense = await Expense.findOne(expenseQuery).select("_id status").lean();
   if (!expense) {
-    return { success: false as const, message: "Expense not found" };
+    return { success: false as const, message: createI18nKey("serverMessages.expenseNotFound") };
   }
 
   const attachments = await ExpenseAttachment.find({
@@ -2072,7 +2073,7 @@ export async function createExpenseAttachment(params: {
     !isValidObjectId(params.expenseId) ||
     !isValidObjectId(params.uploadedBy)
   ) {
-    return { success: false as const, message: "Invalid attachment context" };
+    return { success: false as const, message: createI18nKey("serverMessages.invalidAttachmentContext") };
   }
 
   if (!isOwnExpenseStorageKey(params.companyId, params.payload.storageKey)) {
@@ -2093,13 +2094,13 @@ export async function createExpenseAttachment(params: {
     .lean<AttachmentNamingExpense | null>();
 
   if (!expense) {
-    return { success: false as const, message: "Expense not found" };
+    return { success: false as const, message: createI18nKey("serverMessages.expenseNotFound") };
   }
 
   if (expense.status === "archived") {
     return {
       success: false as const,
-      message: "Archived expenses are read-only and cannot receive new attachments",
+      message: createI18nKey("serverMessages.archivedExpensesAreReadOnlyAndCannot2"),
     };
   }
 
@@ -2173,19 +2174,19 @@ export async function deleteExpenseAttachment(params: {
     !isValidObjectId(params.attachmentId) ||
     !isValidObjectId(params.deletedBy)
   ) {
-    return { success: false as const, message: "Invalid attachment context" };
+    return { success: false as const, message: createI18nKey("serverMessages.invalidAttachmentContext") };
   }
 
   const reason = toValidAttachmentDeleteReason(params.reason);
   if (!reason) {
-    return { success: false as const, message: "Invalid attachment deletion reason" };
+    return { success: false as const, message: createI18nKey("serverMessages.invalidAttachmentDeletionReason") };
   }
 
   const reasonDetails = typeof params.reasonDetails === "string" ? params.reasonDetails.trim() : "";
   if (reason === "other" && reasonDetails.length < 10) {
     return {
       success: false as const,
-      message: "Reason details are required when attachment deletion reason is 'other'",
+      message: createI18nKey("serverMessages.reasonDetailsAreRequiredWhenAttachmentDeletion"),
     };
   }
 
@@ -2200,13 +2201,13 @@ export async function deleteExpenseAttachment(params: {
 
   const expense = await Expense.findOne(expenseQuery).select("_id status").lean();
   if (!expense) {
-    return { success: false as const, message: "Expense not found" };
+    return { success: false as const, message: createI18nKey("serverMessages.expenseNotFound") };
   }
 
   if ((expense as { status?: string | null }).status === "archived") {
     return {
       success: false as const,
-      message: "Archived expenses are read-only and attachments cannot be removed",
+      message: createI18nKey("serverMessages.archivedExpensesAreReadOnlyAndAttachments"),
     };
   }
 
@@ -2217,7 +2218,7 @@ export async function deleteExpenseAttachment(params: {
   }).lean();
 
   if (!deletedAttachment) {
-    return { success: false as const, message: "Attachment not found" };
+    return { success: false as const, message: createI18nKey("serverMessages.attachmentNotFound") };
   }
 
   await recordAuditLog({
@@ -2260,7 +2261,7 @@ export async function restoreArchivedExpense(params: {
     !isValidObjectId(params.expenseId) ||
     !isValidObjectId(params.updatedBy)
   ) {
-    return { success: false as const, message: "Invalid expense restore context" };
+    return { success: false as const, message: createI18nKey("serverMessages.invalidExpenseRestoreContext") };
   }
 
   if (!canRestoreArchivedWithRole(params.updatedByRole)) {
@@ -2290,7 +2291,7 @@ export async function restoreArchivedExpense(params: {
   ).lean();
 
   if (!restored) {
-    return { success: false as const, message: "Archived expense not found" };
+    return { success: false as const, message: createI18nKey("serverMessages.archivedExpenseNotFound") };
   }
 
   await recordAuditLog({

@@ -14,6 +14,7 @@ import { Input } from '@/components/ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Skeleton } from '@/components/ui/skeleton';
 import { getCompanyFeatureLabel, getCompanyStatusLabel } from '@/lib/admin-presenters';
+import { localizeServerMessage } from "@/lib/i18n/client-locale";
 
 type CompanyListItem = {
   _id: string;
@@ -212,7 +213,7 @@ export default function AdminCompaniesPage() {
       });
       const payload = (await response.json().catch(() => null)) as { success?: boolean; message?: string } | null;
       if (!response.ok || !payload?.success) {
-        throw new Error(payload?.message || t.updateError);
+        throw new Error(localizeServerMessage(payload?.message || t.updateError));
       }
       toast.success(t.updateSuccess);
       await loadData();

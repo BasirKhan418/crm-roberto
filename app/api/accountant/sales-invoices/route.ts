@@ -3,6 +3,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { listAccountantSalesInvoices } from "@/db/repository/accountant-portal";
 import { parseFinancialPeriodSearchParams } from "@/lib/financial-periods";
 import getAccountantSession from "@/utils/middlewares/accountantSession";
+import { unexpectedErrorMessage } from "@/lib/i18n/server-messages";
 
 function hasPeriodFilters(request: NextRequest) {
   const params = request.nextUrl.searchParams;
@@ -53,7 +54,7 @@ export async function GET(request: NextRequest) {
   } catch (error) {
     console.error("GET /api/accountant/sales-invoices failed", error);
     return NextResponse.json(
-      { success: false, message: `Error fetching sales invoices: ${String(error)}` },
+      { success: false, message: unexpectedErrorMessage(error, "Error fetching sales invoices") },
       { status: 500 }
     );
   }

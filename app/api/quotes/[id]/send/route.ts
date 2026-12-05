@@ -15,6 +15,8 @@ import { computeQuoteLine } from '@/lib/quote-calculations';
 import { enqueueDocumentDelivery, pdfRenderMode, renderPdfSpec, type PdfDocumentSpec } from '@/lib/pdf/delivery';
 import { buildSignUrl, generateSignToken, generateTokenExpiry } from '@/lib/tokens';
 import { buildPdfExtras } from '@/lib/custom-fields/pdf-server';
+import { createI18nKey } from "@/lib/i18n/messages";
+import { unexpectedErrorMessage } from "@/lib/i18n/server-messages";
 
 export const runtime = 'nodejs';
 
@@ -36,7 +38,7 @@ export async function GET(request: NextRequest, { params }: RouteParams) {
     const { id } = await params;
     const quote = /^[a-f0-9]{24}$/i.test(id) ? await getQuoteById(auth.tenant, id) : null;
     if (!quote) {
-      return NextResponse.json({ success: false, message: 'Quote not found' }, { status: 404 });
+      return NextResponse.json({ success: false, message: createI18nKey("serverMessages.quoteNotFound") }, { status: 404 });
     }
 
     const companyResult = await getCompanyProfileByUserId(auth.tenant, await resolveCompanyOwnerUserId({ userId: auth.user.id, companyId: auth.companyId }));
@@ -70,7 +72,7 @@ export async function GET(request: NextRequest, { params }: RouteParams) {
     return NextResponse.json({ success: true, subject: preview.subject, body: preview.body });
   } catch (error) {
     console.error('[GET /api/quotes/[id]/send]', error);
-    return NextResponse.json({ success: false, message: 'Internal error' }, { status: 500 });
+    return NextResponse.json({ success: false, message: createI18nKey("serverMessages.internalError") }, { status: 500 });
   }
 }
 
@@ -95,12 +97,12 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
     const quote = await getQuoteById(auth.tenant, id);
     timer.mark('load');
     if (!quote) {
-      return NextResponse.json({ success: false, message: 'Quote not found' }, { status: 404 });
+      return NextResponse.json({ success: false, message: createI18nKey("serverMessages.quoteNotFound") }, { status: 404 });
     }
 
     if (!['draft', 'sent', 'rejected'].includes(quote.status) || quote.signedStatus === 'signed') {
       return NextResponse.json(
-        { success: false, message: 'Cannot send a signed quote from its current status' },
+        { success: false, message: createI18nKey("serverMessages.cannotSendASignedQuoteFromIts") },
         { status: 403 }
       );
     }
@@ -110,13 +112,13 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
       : quote.clientSnapshot.email?.trim() ?? '';
 
     if (!recipientEmail) {
-      return NextResponse.json({ success: false, message: 'Client email is required' }, { status: 400 });
+      return NextResponse.json({ success: false, message: createI18nKey("serverMessages.clientEmailIsRequired") }, { status: 400 });
     }
 
     // Basic email format validation
     const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
     if (!emailRegex.test(recipientEmail)) {
-      return NextResponse.json({ success: false, message: 'Invalid email address' }, { status: 400 });
+      return NextResponse.json({ success: false, message: createI18nKey("serverMessages.invalidEmailAddress") }, { status: 400 });
     }
 
     const companyResult = await getCompanyProfileByUserId(auth.tenant, await resolveCompanyOwnerUserId({ userId: auth.user.id, companyId: auth.companyId }));
@@ -225,7 +227,7 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
         pdfBuffer = await renderPdfSpec(pdfSpec);
         timer.mark('pdf');
       } catch {
-        return NextResponse.json({ success: false, message: 'Failed to generate PDF' }, { status: 500 });
+        return NextResponse.json({ success: false, message: createI18nKey("serverMessages.failedToGeneratePdf") }, { status: 500 });
       }
     }
 
@@ -252,7 +254,7 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
     );
 
     if (tokenUpdateResult.matchedCount === 0) {
-      return NextResponse.json({ success: false, message: 'Quote not found' }, { status: 404 });
+      return NextResponse.json({ success: false, message: createI18nKey("serverMessages.quoteNotFound") }, { status: 404 });
     }
 
     // M02/B6: company email template (used when the subject / message is empty; link always kept).
@@ -318,14 +320,14 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
         timer.mark('enqueue');
         timer.report('POST /api/quotes/[id]/send', id);
         // Additive key: the email leaves from the worker; the quote turns "sent" once it did.
-        return NextResponse.json({ success: true, message: 'Quote sent for signing', signUrl, delivery: 'queued' });
+        return NextResponse.json({ success: true, message: createI18nKey("serverMessages.quoteSentForSigning"), signUrl, delivery: 'queued' });
       }
       // Valkey unreachable: deliver in this request (never lose the send).
       try {
         pdfBuffer = await renderPdfSpec(pdfSpec);
         timer.mark('pdf');
       } catch {
-        return NextResponse.json({ success: false, message: 'Failed to generate PDF' }, { status: 500 });
+        return NextResponse.json({ success: false, message: createI18nKey("serverMessages.failedToGeneratePdf") }, { status: 500 });
       }
     }
 
@@ -353,11 +355,11 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
     });
 
     timer.report('POST /api/quotes/[id]/send', id);
-    return NextResponse.json({ success: true, message: 'Quote sent for signing', signUrl });
+    return NextResponse.json({ success: true, message: createI18nKey("serverMessages.quoteSentForSigning"), signUrl });
   } catch (error) {
     console.error('Error sending quote:', error);
     return NextResponse.json(
-      { success: false, message: `Error sending quote: ${String(error)}` },
+      { success: false, message: unexpectedErrorMessage(error, "Error sending quote") },
       { status: 500 }
     );
   }

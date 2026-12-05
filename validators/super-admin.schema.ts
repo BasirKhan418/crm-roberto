@@ -1,5 +1,6 @@
 import { z } from "zod";
 
+import { createI18nKey } from "@/lib/i18n/messages";
 const objectIdPattern = /^[0-9a-fA-F]{24}$/;
 
 export const companyFeatureFlagsSchema = z.object({
@@ -32,7 +33,7 @@ export const listCompaniesQuerySchema = z.object({
 });
 
 export const companyIdParamsSchema = z.object({
-  id: z.string().trim().regex(objectIdPattern, "Invalid company id"),
+  id: z.string().trim().regex(objectIdPattern, createI18nKey("serverMessages.invalidCompanyId")),
 });
 
 export const companyDetailQuerySchema = z.object({
@@ -44,8 +45,8 @@ export const companyDetailQuerySchema = z.object({
 
 export const createCompanySchema = z.object({
   name: z.string().trim().min(2).max(140),
-  slug: z.string().trim().min(2).max(140).regex(/^[a-z0-9-]+$/, "Slug must use lowercase letters, numbers, and hyphens"),
-  ownerUserId: z.string().trim().regex(objectIdPattern, "Invalid owner user id"),
+  slug: z.string().trim().min(2).max(140).regex(/^[a-z0-9-]+$/, createI18nKey("serverMessages.slugFormat")),
+  ownerUserId: z.string().trim().regex(objectIdPattern, createI18nKey("serverMessages.invalidOwnerUserId")),
   featureFlags: companyFeatureFlagsSchema.partial().optional(),
 });
 
@@ -58,7 +59,7 @@ export const updateCompanyFeatureFlagsSchema = z.object({
 });
 
 export const connectionLogsQuerySchema = z.object({
-  companyId: z.string().trim().regex(objectIdPattern, "Invalid company id").optional(),
+  companyId: z.string().trim().regex(objectIdPattern, createI18nKey("serverMessages.invalidCompanyId")).optional(),
   search: z.string().trim().max(120).optional(),
   period: z.enum(["all", "24h", "7d", "30d"]).optional(),
   eventType: z.enum([
@@ -78,7 +79,7 @@ export const connectionLogsQuerySchema = z.object({
 });
 
 export const auditLogsQuerySchema = z.object({
-  companyId: z.string().trim().regex(objectIdPattern, "Invalid company id").optional(),
+  companyId: z.string().trim().regex(objectIdPattern, createI18nKey("serverMessages.invalidCompanyId")).optional(),
   entityType: z.enum(["all", "expense", "invoice", "supplier", "user", "ticket", "report"]).optional(),
   period: z.enum(["all", "24h", "7d", "30d"]).optional(),
   page: z.coerce.number().int().min(1).max(200).optional(),

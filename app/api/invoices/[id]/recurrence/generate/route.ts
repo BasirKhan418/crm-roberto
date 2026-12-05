@@ -13,6 +13,8 @@ import {
 } from '@/lib/recurrence/core';
 import { authorizeCompanyRoute } from '@/lib/company-route-access';
 import { scopedFilter } from '@/lib/tenant';
+import { createI18nKey } from "@/lib/i18n/messages";
+import { unexpectedErrorMessage } from "@/lib/i18n/server-messages";
 
 interface RouteParams {
   params: Promise<{ id: string }>;
@@ -28,7 +30,7 @@ export async function POST(_request: NextRequest, { params }: RouteParams) {
 
     const { id } = await params;
     if (!mongoose.Types.ObjectId.isValid(id)) {
-      return NextResponse.json({ success: false, message: 'Invoice not found' }, { status: 404 });
+      return NextResponse.json({ success: false, message: createI18nKey("serverMessages.invoiceNotFound") }, { status: 404 });
     }
 
     await ConnectDb();
@@ -40,7 +42,7 @@ export async function POST(_request: NextRequest, { params }: RouteParams) {
       .lean<RecurrenceInvoiceLike | null>();
 
     if (!sourceInvoice) {
-      return NextResponse.json({ success: false, message: 'Invoice not found' }, { status: 404 });
+      return NextResponse.json({ success: false, message: createI18nKey("serverMessages.invoiceNotFound") }, { status: 404 });
     }
 
     const recurrence = sourceInvoice.recurrence;
@@ -65,20 +67,20 @@ export async function POST(_request: NextRequest, { params }: RouteParams) {
         {
           success: false,
           message: recurrence.endDate
-            ? 'Recurrence has ended for this invoice'
-            : 'Recurrence schedule is unavailable for this invoice',
+            ? createI18nKey("serverMessages.recurrenceHasEndedForThisInvoice")
+            : createI18nKey("serverMessages.recurrenceScheduleIsUnavailableForThisInvoice"),
         },
         { status: 422 }
       );
     }
 
     if (!recurrence?.isActive) {
-      return NextResponse.json({ success: false, message: 'Recurrence is not active for this invoice' }, { status: 422 });
+      return NextResponse.json({ success: false, message: createI18nKey("serverMessages.recurrenceIsNotActiveForThisInvoice") }, { status: 422 });
     }
 
     if (!recurrenceNextOccurrenceAt) {
       return NextResponse.json(
-        { success: false, message: 'Recurrence schedule is unavailable for this invoice' },
+        { success: false, message: createI18nKey("serverMessages.recurrenceScheduleIsUnavailableForThisInvoice") },
         { status: 422 }
       );
     }
@@ -87,7 +89,7 @@ export async function POST(_request: NextRequest, { params }: RouteParams) {
     const lockAcquired = await acquireLock(lockKey, 600);
 
     if (!lockAcquired) {
-      return NextResponse.json({ success: false, message: 'Recurring generation is already in progress' }, { status: 409 });
+      return NextResponse.json({ success: false, message: createI18nKey("serverMessages.recurringGenerationIsAlreadyInProgress") }, { status: 409 });
     }
 
     try {
@@ -150,6 +152,6 @@ export async function POST(_request: NextRequest, { params }: RouteParams) {
       await releaseLock(lockKey);
     }
   } catch (error) {
-    return NextResponse.json({ success: false, message: `Error generating recurring invoice: ${String(error)}` }, { status: 500 });
+    return NextResponse.json({ success: false, message: unexpectedErrorMessage(error, "Error generating recurring invoice") }, { status: 500 });
   }
 }

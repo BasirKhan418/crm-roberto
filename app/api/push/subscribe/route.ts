@@ -5,6 +5,7 @@ import { authorizeSelfRoute } from "@/lib/company-route-access";
 import { internalError, readJson } from "@/lib/projects/http";
 import { buildValidationError } from "@/utils/api/validation";
 import { pushSubscribeSchema, pushUnsubscribeSchema } from "@/validators/push.schema";
+import { createI18nKey } from "@/lib/i18n/messages";
 
 /**
  * POST /api/push/subscribe {endpoint, keys: {p256dh, auth}} (company-self): stores the caller's browser subscription
@@ -36,7 +37,7 @@ export async function DELETE(request: NextRequest) {
     const parsed = pushUnsubscribeSchema.safeParse((await readJson(request)) ?? {});
     if (!parsed.success) return NextResponse.json(buildValidationError(parsed.error), { status: 400 });
     const deleted = await deletePushSubscription({ companyId: auth.companyObjectId, userId: auth.user.id, endpoint: parsed.data.endpoint });
-    if (!deleted) return NextResponse.json({ success: false, message: "Subscription not found" }, { status: 404 });
+    if (!deleted) return NextResponse.json({ success: false, message: createI18nKey("serverMessages.subscriptionNotFound") }, { status: 404 });
     return NextResponse.json({ success: true });
   } catch (error) {
     return internalError("DELETE /api/push/subscribe", error);

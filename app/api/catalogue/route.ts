@@ -8,6 +8,8 @@ import { buildValidationError } from '@/utils/api/validation';
 import { createCatalogueItemSchema } from '@/validators/catalogue.schema';
 import { customFieldListConditions, customFieldsForCreate, withCustomFields } from '@/lib/custom-fields/route-helpers';
 import { canViewCatalogueCost, presentCatalogueItem, withoutHiddenCatalogueCost } from '@/lib/financials/catalogue';
+import { createI18nKey } from "@/lib/i18n/messages";
+import { unexpectedErrorMessage } from "@/lib/i18n/server-messages";
 
 export async function GET(request: NextRequest) {
   try {
@@ -54,7 +56,7 @@ export async function GET(request: NextRequest) {
     });
   } catch (error) {
     return NextResponse.json(
-      { success: false, message: `Error fetching catalogue items: ${String(error)}` },
+      { success: false, message: unexpectedErrorMessage(error, "Error fetching catalogue items") },
       { status: 500 }
     );
   }
@@ -87,12 +89,12 @@ export async function POST(request: NextRequest) {
     });
 
     return NextResponse.json(
-      { success: true, message: 'Catalogue item created successfully', data: presentCatalogueItem(created, canViewCost) },
+      { success: true, message: createI18nKey("serverMessages.catalogueItemCreatedSuccessfully"), data: presentCatalogueItem(created, canViewCost) },
       { status: 201 }
     );
   } catch (error) {
     return NextResponse.json(
-      { success: false, message: `Error creating catalogue item: ${String(error)}` },
+      { success: false, message: unexpectedErrorMessage(error, "Error creating catalogue item") },
       { status: 500 }
     );
   }

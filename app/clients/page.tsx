@@ -26,6 +26,7 @@ import { useAuthMe } from '@/hooks/useAuthMe';
 import { useTermFor } from '@/hooks/useTerm';
 import { useCustomFieldFilters } from '@/hooks/useCustomFieldFilters';
 import { getDefaultCrmLandingPath, hasModuleActionAccess } from '@/lib/route-access';
+import { localizeServerMessage } from "@/lib/i18n/client-locale";
 
 interface Client {
   _id: string;
@@ -253,7 +254,7 @@ export default function ClientsPage() {
         data?: Client[];
         pagination?: Pagination;
       };
-      if (!response.ok || !data.success) throw new Error(data.message || t.fetchFailed);
+      if (!response.ok || !data.success) throw new Error(localizeServerMessage(data.message || t.fetchFailed));
       setClients(data.data ?? []);
       setPagination((prev) => data.pagination ?? prev);
     } catch (err) {

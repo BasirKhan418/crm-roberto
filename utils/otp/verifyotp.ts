@@ -1,4 +1,5 @@
 import setConnectionRedis from "./connectRedis";
+import { createI18nKey } from "@/lib/i18n/messages";
 
 // Maximum failed OTP attempts before the key is invalidated.
 const MAX_OTP_ATTEMPTS = 5;
@@ -34,7 +35,7 @@ export const verifyOtp = async (key: string, otp: string): Promise<VerifyOtpResu
             // Invalidate the OTP so it can't be used even if guessed.
             await Promise.all([redisClient.del(key), redisClient.del(attemptKey)]);
             return {
-                message: "Too many failed attempts. Please request a new OTP.",
+                message: createI18nKey("serverMessages.tooManyFailedAttemptsPleaseRequestA"),
                 success: false,
                 reason: "too_many_attempts",
             };
@@ -45,7 +46,7 @@ export const verifyOtp = async (key: string, otp: string): Promise<VerifyOtpResu
         if (!storedOtp) {
             await redisClient.del(attemptKey);
             return {
-                message: "OTP not found or expired",
+                message: createI18nKey("serverMessages.otpNotFoundOrExpired"),
                 success: false,
                 reason: "otp_expired",
             };
@@ -62,23 +63,23 @@ export const verifyOtp = async (key: string, otp: string): Promise<VerifyOtpResu
             if (nextAttempts >= MAX_OTP_ATTEMPTS) {
                 await Promise.all([redisClient.del(key), redisClient.del(attemptKey)]);
                 return {
-                    message: "Too many failed attempts. Please request a new OTP.",
+                    message: createI18nKey("serverMessages.tooManyFailedAttemptsPleaseRequestA"),
                     success: false,
                     reason: "too_many_attempts",
                 };
             }
 
-            return { message: "Invalid OTP", success: false, reason: "invalid_otp" };
+            return { message: createI18nKey("serverMessages.invalidOtp"), success: false, reason: "invalid_otp" };
         }
 
         // Clean up on success.
         await Promise.all([redisClient.del(key), redisClient.del(attemptKey)]);
-        return { message: "OTP verified successfully", success: true };
+        return { message: createI18nKey("serverMessages.otpVerifiedSuccessfully"), success: true };
     }
     catch(error){
         console.error("Error verifying OTP:", error);
         return {
-            message: "OTP verification service is temporarily unavailable. Please try again.",
+            message: createI18nKey("serverMessages.otpVerificationServiceIsTemporarilyUnavailablePlease"),
             success: false,
             reason: "store_unavailable",
         };

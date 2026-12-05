@@ -28,6 +28,7 @@ import { PROJECT_BILLING_PDF_FIELDS, projectBillingPdfDataOf } from '@/lib/pdf/p
 import { withProjectTermLabel } from '@/lib/pdf/project-billing-terms';
 import { scopedFilter, type TenantScope } from '@/lib/tenant';
 import { buildInvoicePayUrl, generatePaymentToken, generateTokenExpiry, isTokenExpired } from '@/lib/tokens';
+import { createI18nKey } from "@/lib/i18n/messages";
 
 export type InvoiceSendMode = 'normal' | 'online';
 
@@ -65,7 +66,7 @@ export async function sendInvoiceDocument(params: {
   await ConnectDb();
 
   if (!mongoose.Types.ObjectId.isValid(params.invoiceId)) {
-    return { ok: false, status: 404, message: 'Invoice not found' };
+    return { ok: false, status: 404, message: createI18nKey("serverMessages.invoiceNotFound") };
   }
 
   const invoice = await Invoice.findOne(scopedFilter(tenant, 'userId', { _id: params.invoiceId }))
@@ -76,12 +77,12 @@ export async function sendInvoiceDocument(params: {
   timer?.mark('load');
 
   if (!invoice) {
-    return { ok: false, status: 404, message: 'Invoice not found' };
+    return { ok: false, status: 404, message: createI18nKey("serverMessages.invoiceNotFound") };
   }
 
   const isCreditNote = (invoice as { invoiceKind?: string | null }).invoiceKind === 'credit_note';
   if (invoice.status === 'paid' && !isCreditNote) {
-    return { ok: false, status: 403, message: 'Cannot send a paid invoice' };
+    return { ok: false, status: 403, message: createI18nKey("serverMessages.cannotSendAPaidInvoice") };
   }
   // A credit note has nothing to collect: never a payment link.
   const sendMode: InvoiceSendMode = isCreditNote ? 'normal' : input.sendMode;
@@ -94,7 +95,7 @@ export async function sendInvoiceDocument(params: {
       .lean<{ onboardingComplete?: boolean; chargesEnabled?: boolean; payoutsEnabled?: boolean } | null>();
 
     if (!stripeConnect?.onboardingComplete || !stripeConnect?.chargesEnabled) {
-      return { ok: false, status: 422, message: 'Please connect Stripe before sending invoice with online payment.' };
+      return { ok: false, status: 422, message: createI18nKey("serverMessages.pleaseConnectStripeBeforeSendingInvoiceWith") };
     }
   }
 
@@ -123,11 +124,11 @@ export async function sendInvoiceDocument(params: {
     }
 
     if (!recipientEmail) {
-      return { ok: false, status: 400, message: 'Client email is required' };
+      return { ok: false, status: 400, message: createI18nKey("serverMessages.clientEmailIsRequired") };
     }
 
     if (!EMAIL_REGEX.test(recipientEmail)) {
-      return { ok: false, status: 400, message: 'Invalid email address' };
+      return { ok: false, status: 400, message: createI18nKey("serverMessages.invalidEmailAddress") };
     }
     to = [recipientEmail];
   }
@@ -329,7 +330,7 @@ export async function sendInvoiceDocument(params: {
   try {
     pdfBuffer = await renderPdfSpec(pdf);
   } catch (error) {
-    if (error instanceof PdfRenderError) return { ok: false, status: 500, message: 'Failed to generate PDF' };
+    if (error instanceof PdfRenderError) return { ok: false, status: 500, message: createI18nKey("serverMessages.failedToGeneratePdf") };
     throw error;
   }
   timer?.mark('pdf');

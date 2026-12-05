@@ -8,6 +8,7 @@ import { sendInvoiceDocument } from "@/lib/invoices/send-invoice";
 import { internalError, readJson } from "@/lib/projects/http";
 import { buildValidationError } from "@/utils/api/validation";
 import { billingIssueSchema } from "@/validators/project-billing.schema";
+import { createI18nKey } from "@/lib/i18n/messages";
 
 type RouteParams = { params: Promise<{ id: string }> };
 
@@ -77,7 +78,7 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
         appUrl: process.env.NEXT_PUBLIC_APP_URL || request.nextUrl.origin,
       }).catch((error) => {
         console.error("[POST /api/projects/[id]/billing/issue] send failed", error);
-        return { ok: false as const, status: 500, message: "Internal error" };
+        return { ok: false as const, status: 500, message: createI18nKey("serverMessages.internalError") };
       });
       send = result.ok ? { ok: true, delivery: result.delivery, to: result.to, cc: result.cc } : { ok: false, message: result.message };
     }

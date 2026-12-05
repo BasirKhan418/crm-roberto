@@ -14,6 +14,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { WorldMapBg } from '@/components/ui/WorldMapBg';
 import { translate } from '@/lib/i18n/messages';
+import { localizeServerMessage } from "@/lib/i18n/client-locale";
 
 const loginMessages = {
   en: {
@@ -85,7 +86,7 @@ export default function AdminLoginPage() {
         router.push('/admin');
         router.refresh();
       } else {
-        toast.error(data?.message || t.failed);
+        toast.error(localizeServerMessage(data?.message || t.failed));
       }
     } catch {
       toast.error(t.failed);

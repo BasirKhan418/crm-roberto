@@ -6,6 +6,7 @@ import { normalizeRole } from "@/lib/permissions";
 import { getClientIp } from "@/utils/api/request";
 import { buildValidationError } from "@/utils/api/validation";
 import { updateHiddenModulesSchema } from "@/validators/company-modules.schema";
+import { createI18nKey } from "@/lib/i18n/messages";
 
 /**
  * GET /api/settings/modules (company, settings:view): the company's modules (public / company-specific + entitled;
@@ -17,11 +18,11 @@ export async function GET() {
     const auth = await authorizeCompanyRoute({ moduleKey: "settings", action: "view" });
     if (!auth.success) return auth.response;
     const item = await getCompanyModulesView(auth.companyObjectId);
-    if (!item) return NextResponse.json({ success: false, message: "Company not found" }, { status: 404 });
+    if (!item) return NextResponse.json({ success: false, message: createI18nKey("serverMessages.companyNotFound") }, { status: 404 });
     return NextResponse.json({ success: true, item });
   } catch (error) {
     console.error("[GET /api/settings/modules]", error);
-    return NextResponse.json({ success: false, message: "Internal error" }, { status: 500 });
+    return NextResponse.json({ success: false, message: createI18nKey("serverMessages.internalError") }, { status: 500 });
   }
 }
 
@@ -50,6 +51,6 @@ export async function PATCH(request: NextRequest) {
     return NextResponse.json({ success: true, item: result.view });
   } catch (error) {
     console.error("[PATCH /api/settings/modules]", error);
-    return NextResponse.json({ success: false, message: "Internal error" }, { status: 500 });
+    return NextResponse.json({ success: false, message: createI18nKey("serverMessages.internalError") }, { status: 500 });
   }
 }

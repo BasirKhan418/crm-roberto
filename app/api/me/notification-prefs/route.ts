@@ -5,8 +5,9 @@ import { authorizeSelfRoute } from "@/lib/company-route-access";
 import { internalError, readJson } from "@/lib/projects/http";
 import { buildValidationError } from "@/utils/api/validation";
 import { notificationPrefsSchema } from "@/validators/push.schema";
+import { createI18nKey } from "@/lib/i18n/messages";
 
-const notFound = () => NextResponse.json({ success: false, message: "User not found" }, { status: 404 });
+const notFound = () => NextResponse.json({ success: false, message: createI18nKey("serverMessages.userNotFound") }, { status: 404 });
 
 /** GET /api/me/notification-prefs (company-self): {prefs: {push, email, sms, phone}} of the caller. */
 export async function GET() {

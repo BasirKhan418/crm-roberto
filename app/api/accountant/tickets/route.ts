@@ -13,6 +13,8 @@ import { buildValidationError } from "@/utils/api/validation";
 import { ticketAttachmentMetadataSchema, ticketListQuerySchema } from "@/validators/ticket.schema";
 import { ACCOUNTANT_PURCHASE_TICKET_REASONS } from "@/lib/tickets/accountant-purchase-ticket";
 import { ACCOUNTANT_SALES_TICKET_REASONS } from "@/lib/tickets/accountant-sales-ticket";
+import { createI18nKey } from "@/lib/i18n/messages";
+import { unexpectedErrorMessage } from "@/lib/i18n/server-messages";
 
 function mapTicketAttachmentUrls<T extends { _id?: unknown; url?: unknown }>(attachments: T[] | undefined) {
   if (!Array.isArray(attachments)) {
@@ -93,7 +95,7 @@ export async function GET(request: NextRequest) {
     return NextResponse.json({ success: true, items: result.items, pagination: result.pagination }, { status: 200 });
   } catch (error) {
     return NextResponse.json(
-      { success: false, message: `Error fetching accountant tickets: ${String(error)}` },
+      { success: false, message: unexpectedErrorMessage(error, "Error fetching accountant tickets") },
       { status: 500 }
     );
   }
@@ -132,7 +134,7 @@ export async function POST(request: NextRequest) {
       return NextResponse.json(
         {
           success: true,
-          message: "Invoice ticket created successfully",
+          message: createI18nKey("serverMessages.invoiceTicketCreatedSuccessfully"),
           ticket: result.data.ticket,
           initialMessage: result.data.initialMessage
             ? {
@@ -172,7 +174,7 @@ export async function POST(request: NextRequest) {
     return NextResponse.json(
       {
         success: true,
-        message: "Purchase ticket created successfully",
+        message: createI18nKey("serverMessages.purchaseTicketCreatedSuccessfully"),
         ticket: result.data.ticket,
         initialMessage: result.data.initialMessage
           ? {
@@ -189,7 +191,7 @@ export async function POST(request: NextRequest) {
     );
   } catch (error) {
     return NextResponse.json(
-      { success: false, message: `Error creating accountant ticket: ${String(error)}` },
+      { success: false, message: unexpectedErrorMessage(error, "Error creating accountant ticket") },
       { status: 500 }
     );
   }

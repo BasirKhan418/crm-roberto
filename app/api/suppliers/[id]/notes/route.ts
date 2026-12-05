@@ -7,6 +7,8 @@ import { parseListQuery } from '@/utils/api/query';
 import { buildValidationError } from '@/utils/api/validation';
 import { createNoteSchema } from '@/validators/note.schema';
 import { authorizeCompanyRoute } from '@/lib/company-route-access';
+import { createI18nKey } from "@/lib/i18n/messages";
+import { unexpectedErrorMessage } from "@/lib/i18n/server-messages";
 
 interface RouteParams {
   params: Promise<{ id: string }>;
@@ -24,7 +26,7 @@ export async function GET(request: NextRequest, { params }: RouteParams) {
     const existing = await getSupplierById(scope, id);
 
     if (!existing) {
-      return NextResponse.json({ success: false, message: 'Supplier not found' }, { status: 404 });
+      return NextResponse.json({ success: false, message: createI18nKey("serverMessages.supplierNotFound") }, { status: 404 });
     }
 
     const options = parseListQuery(request.nextUrl.searchParams, {
@@ -42,7 +44,7 @@ export async function GET(request: NextRequest, { params }: RouteParams) {
 
     return NextResponse.json({ success: true, data: timeline.notes, pagination: timeline.pagination });
   } catch (error) {
-    return NextResponse.json({ success: false, message: `Error fetching supplier notes: ${String(error)}` }, { status: 500 });
+    return NextResponse.json({ success: false, message: unexpectedErrorMessage(error, "Error fetching supplier notes") }, { status: 500 });
   }
 }
 
@@ -59,7 +61,7 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
     const existing = await getSupplierById(scope, id);
 
     if (!existing) {
-      return NextResponse.json({ success: false, message: 'Supplier not found' }, { status: 404 });
+      return NextResponse.json({ success: false, message: createI18nKey("serverMessages.supplierNotFound") }, { status: 404 });
     }
 
     const body = await request.json();
@@ -71,7 +73,7 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
 
     const created = await createNote(user.id, parsed.data, scope, access.companyId);
     if (!created) {
-      return NextResponse.json({ success: false, message: 'Unable to create note for this supplier' }, { status: 400 });
+      return NextResponse.json({ success: false, message: createI18nKey("serverMessages.unableToCreateNoteForThisSupplier") }, { status: 400 });
     }
 
     await createActivityLog(user.id, {
@@ -81,8 +83,8 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
       entityId: created._id,
     });
 
-    return NextResponse.json({ success: true, message: 'Supplier note created successfully', data: created }, { status: 201 });
+    return NextResponse.json({ success: true, message: createI18nKey("serverMessages.supplierNoteCreatedSuccessfully"), data: created }, { status: 201 });
   } catch (error) {
-    return NextResponse.json({ success: false, message: `Error creating supplier note: ${String(error)}` }, { status: 500 });
+    return NextResponse.json({ success: false, message: unexpectedErrorMessage(error, "Error creating supplier note") }, { status: 500 });
   }
 }

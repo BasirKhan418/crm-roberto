@@ -10,6 +10,7 @@ import { useLocale } from '@/components/providers/locale-provider';
 import SignatureCanvas from '@/components/sign/SignatureCanvas';
 import { PriceDisplay } from '@/components/ui/PriceDisplay';
 import { formatStructuredAddress as formatAddr } from '@/lib/address';
+import { localizeServerMessage } from "@/lib/i18n/client-locale";
 
 interface SignQuotePayload {
   state?: 'ready' | 'already_signed' | 'rejected';
@@ -617,7 +618,7 @@ export default function SignPage() {
         error?: string;
         conversationMessages?: Array<{ role: 'admin' | 'client'; text: string; sentAt?: string }>;
       };
-      if (!res.ok || !payload.success) throw new Error(payload.error);
+      if (!res.ok || !payload.success) throw new Error(localizeServerMessage(payload.error));
       setQuote(prev =>
         prev
           ? {

@@ -6,6 +6,8 @@ import { authorizeCompanyRoute } from '@/lib/company-route-access';
 import { parseListQuery } from '@/utils/api/query';
 import { buildValidationError } from '@/utils/api/validation';
 import { createNoteSchema } from '@/validators/note.schema';
+import { createI18nKey } from "@/lib/i18n/messages";
+import { unexpectedErrorMessage } from "@/lib/i18n/server-messages";
 
 export async function GET(request: NextRequest) {
   try {
@@ -37,7 +39,7 @@ export async function GET(request: NextRequest) {
       pagination: result.pagination,
     });
   } catch (error) {
-    return NextResponse.json({ success: false, message: `Error fetching notes: ${String(error)}` }, { status: 500 });
+    return NextResponse.json({ success: false, message: unexpectedErrorMessage(error, "Error fetching notes") }, { status: 500 });
   }
 }
 
@@ -58,7 +60,7 @@ export async function POST(request: NextRequest) {
 
     if (!created) {
       return NextResponse.json(
-        { success: false, message: 'Linked client/supplier not found or inaccessible' },
+        { success: false, message: createI18nKey("serverMessages.linkedClientSupplierNotFoundOrInaccessible") },
         { status: 404 }
       );
     }
@@ -70,8 +72,8 @@ export async function POST(request: NextRequest) {
       entityId: created._id,
     });
 
-    return NextResponse.json({ success: true, message: 'Note created successfully', data: created }, { status: 201 });
+    return NextResponse.json({ success: true, message: createI18nKey("serverMessages.noteCreatedSuccessfully"), data: created }, { status: 201 });
   } catch (error) {
-    return NextResponse.json({ success: false, message: `Error creating note: ${String(error)}` }, { status: 500 });
+    return NextResponse.json({ success: false, message: unexpectedErrorMessage(error, "Error creating note") }, { status: 500 });
   }
 }

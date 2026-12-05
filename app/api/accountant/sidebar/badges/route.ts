@@ -8,6 +8,7 @@ import Ticket from '@/db/models/Ticket';
 import { loadTenantScope } from '@/lib/company-scope';
 import { scopedFilter } from '@/lib/tenant';
 import getAccountantSession from '@/utils/middlewares/accountantSession';
+import { unexpectedErrorMessage } from "@/lib/i18n/server-messages";
 
 export async function GET() {
   try {
@@ -61,7 +62,7 @@ export async function GET() {
     });
   } catch (error) {
     return NextResponse.json(
-      { success: false, message: `Error fetching accountant sidebar badges: ${String(error)}` },
+      { success: false, message: unexpectedErrorMessage(error, "Error fetching accountant sidebar badges") },
       { status: 500 }
     );
   }

@@ -6,6 +6,8 @@ import ConnectDb from "@/db/connectDb";
 import Admin from "@/db/models/Admin";
 import { buildValidationError } from "@/utils/api/validation";
 import { resetPasswordSchema } from "@/validators/forgot.schema";
+import { createI18nKey } from "@/lib/i18n/messages";
+import { unexpectedErrorMessage } from "@/lib/i18n/server-messages";
 
 async function getAdmin(email: string) {
   await ConnectDb();
@@ -24,33 +26,33 @@ export async function POST(request: NextRequest) {
     const jwtSecret = process.env.JWT_SECRET;
     if (!jwtSecret) {
       console.error("[admin-reset] JWT_SECRET missing");
-      return NextResponse.json({ message: "Server configuration error", success: false }, { status: 500 });
+      return NextResponse.json({ message: createI18nKey("serverMessages.serverConfigurationError"), success: false }, { status: 500 });
     }
 
     try {
       const decoded = jwt.verify(token, jwtSecret) as { email: string; purpose?: string };
       if (decoded.email !== normalizedEmail || decoded.purpose !== "admin_password_reset") {
-        return NextResponse.json({ message: "Session expired, please request a new one", success: false }, { status: 400 });
+        return NextResponse.json({ message: createI18nKey("serverMessages.sessionExpiredPleaseRequestANewOne"), success: false }, { status: 400 });
       }
 
       const admin = await getAdmin(normalizedEmail);
       if (!admin) {
-        return NextResponse.json({ message: "Invalid reset session. Please request a new one.", success: false }, { status: 400 });
+        return NextResponse.json({ message: createI18nKey("serverMessages.invalidResetSessionPleaseRequestANew"), success: false }, { status: 400 });
       }
 
       const pepper = process.env.PASSWORD_PEPPER || "";
       admin.password = await argon2.hash(password + pepper);
       await admin.save();
 
-      return NextResponse.json({ message: "Password updated successfully", success: true }, { status: 200 });
+      return NextResponse.json({ message: createI18nKey("serverMessages.passwordUpdatedSuccessfully"), success: true }, { status: 200 });
     } catch (error) {
       if (error instanceof TokenExpiredError) {
-        return NextResponse.json({ message: "Your reset session has expired. Please request a new reset code.", success: false }, { status: 400 });
+        return NextResponse.json({ message: createI18nKey("serverMessages.yourResetSessionHasExpiredPleaseRequest"), success: false }, { status: 400 });
       }
 
-      return NextResponse.json({ message: "Invalid reset session. Please request a new one.", success: false }, { status: 400 });
+      return NextResponse.json({ message: createI18nKey("serverMessages.invalidResetSessionPleaseRequestANew"), success: false }, { status: 400 });
     }
   } catch (error) {
-    return NextResponse.json({ message: `Error occurred while processing reset password request: ${error}`, success: false }, { status: 500 });
+    return NextResponse.json({ message: unexpectedErrorMessage(error, "Error occurred while processing reset password request"), success: false }, { status: 500 });
   }
 }

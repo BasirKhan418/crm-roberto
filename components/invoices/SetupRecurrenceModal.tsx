@@ -25,6 +25,7 @@ import { Label } from '@/components/ui/label';
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
 import { Switch } from '@/components/ui/switch';
 import { Textarea } from '@/components/ui/textarea';
+import { localizeServerMessage } from "@/lib/i18n/client-locale";
 
 type Locale = 'en' | 'fr';
 type RecurrenceFrequency = 'monthly' | 'quarterly' | 'yearly' | 'custom';
@@ -333,7 +334,7 @@ export default function SetupRecurrenceModal({
 
       const payload = (await response.json()) as { success?: boolean; message?: string };
       if (!response.ok || !payload.success) {
-        throw new Error(payload.message || t('recurring.setup.saveFailed'));
+        throw new Error(localizeServerMessage(payload.message || t('recurring.setup.saveFailed')));
       }
 
       toast.success(t('recurring.setup.saved'));

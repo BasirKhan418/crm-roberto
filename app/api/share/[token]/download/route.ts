@@ -9,6 +9,7 @@ import { shareNotFound, shareRateLimited } from "@/lib/share/public";
 import { authorizeFileDownload } from "@/lib/storage/authorize-file";
 import { buildContentDisposition } from "@/lib/storage/driver";
 import { getClientIp } from "@/utils/api/request";
+import { createI18nKey } from "@/lib/i18n/messages";
 
 export const runtime = "nodejs";
 
@@ -59,6 +60,6 @@ export async function GET(request: NextRequest, { params }: RouteParams) {
     });
   } catch (error) {
     console.error("[GET /api/share/[token]/download]", error);
-    return NextResponse.json({ success: false, message: "Internal error" }, { status: 500 });
+    return NextResponse.json({ success: false, message: createI18nKey("serverMessages.internalError") }, { status: 500 });
   }
 }

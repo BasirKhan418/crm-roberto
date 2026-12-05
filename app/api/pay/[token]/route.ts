@@ -12,6 +12,7 @@ import { resolveLocaleFromRequest } from '@/lib/i18n/locale';
 import { getCheckoutLineItemLabel } from '@/lib/payments';
 import { stripe } from '@/lib/stripe';
 import { isTokenExpired } from '@/lib/tokens';
+import { createI18nKey } from "@/lib/i18n/messages";
 
 export const runtime = 'nodejs';
 
@@ -69,7 +70,7 @@ export async function GET(_request: NextRequest, { params }: RouteParams) {
   // M01: the company comes from the token's invoice, never from the request.
   const tenant = invoice ? await resolveInvoiceTenantScope(invoice) : null;
   if (!invoice || !tenant || isTokenExpired(invoice.paymentTokenExpiry ?? null)) {
-    return NextResponse.json({ message: 'Invalid or expired payment link' }, { status: 404 });
+    return NextResponse.json({ message: createI18nKey("serverMessages.invalidOrExpiredPaymentLink") }, { status: 404 });
   }
 
   const { totalPaid, totalAmount, remainingAmount } = await computePaidAndRemaining(
@@ -101,7 +102,7 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
     const invoice = await findInvoiceByPaymentToken(token);
     const tenant = invoice ? await resolveInvoiceTenantScope(invoice) : null;
     if (!invoice || !tenant || isTokenExpired(invoice.paymentTokenExpiry ?? null)) {
-      return NextResponse.json({ message: 'Invalid or expired payment link' }, { status: 404 });
+      return NextResponse.json({ message: createI18nKey("serverMessages.invalidOrExpiredPaymentLink") }, { status: 404 });
     }
 
     const body = (await request.json().catch(() => ({}))) as TokenCheckoutBody;
@@ -117,7 +118,7 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
     const locale = resolveLocaleFromRequest(request, { rawLocale: body.locale, fallback: 'fr' });
 
     if (paymentType !== 'full' && paymentType !== 'partial' && paymentType !== 'deposit') {
-      return NextResponse.json({ message: 'Invalid payment type' }, { status: 400 });
+      return NextResponse.json({ message: createI18nKey("serverMessages.invalidPaymentType") }, { status: 400 });
     }
 
     const connect = await StripeConnect.findOne(
@@ -127,13 +128,13 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
       .lean<{ stripeAccountId?: string; chargesEnabled?: boolean } | null>();
 
     if (!connect?.chargesEnabled || !connect?.stripeAccountId) {
-      return NextResponse.json({ message: 'Payments are not available for this invoice yet' }, { status: 422 });
+      return NextResponse.json({ message: createI18nKey("serverMessages.paymentsAreNotAvailableForThisInvoice") }, { status: 422 });
     }
 
     const { totalPaid, remainingAmount } = await computePaidAndRemaining(tenant, invoice._id, invoice.totalIncludingTax);
 
     if (remainingAmount <= 0 || invoice.status === 'paid') {
-      return NextResponse.json({ message: 'Invoice is already fully paid' }, { status: 422 });
+      return NextResponse.json({ message: createI18nKey("serverMessages.invoiceIsAlreadyFullyPaid") }, { status: 422 });
     }
 
     const configuredDeposit = Math.max(0, Math.round(invoice.depositAmount ?? 0));
@@ -145,25 +146,25 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
           : 0;
 
     if (paymentType === 'partial' && requestedAmount === null) {
-      return NextResponse.json({ message: 'Partial payment amount is required' }, { status: 400 });
+      return NextResponse.json({ message: createI18nKey("serverMessages.partialPaymentAmountIsRequired") }, { status: 400 });
     }
 
     if (paymentType === 'full' && requestedAmount !== null && requestedAmount !== remainingAmount) {
-      return NextResponse.json({ message: 'Full payment must match remaining balance' }, { status: 422 });
+      return NextResponse.json({ message: createI18nKey("serverMessages.fullPaymentMustMatchRemainingBalance") }, { status: 422 });
     }
 
     const amount = requestedAmount ?? defaultAmount;
 
     if (requestedAmount !== null && requestedAmount > remainingAmount) {
-      return NextResponse.json({ message: 'Requested amount exceeds remaining balance' }, { status: 422 });
+      return NextResponse.json({ message: createI18nKey("serverMessages.requestedAmountExceedsRemainingBalance") }, { status: 422 });
     }
 
     if (amount <= 0) {
-      return NextResponse.json({ message: 'Invoice amount must be greater than zero' }, { status: 422 });
+      return NextResponse.json({ message: createI18nKey("serverMessages.invoiceAmountMustBeGreaterThanZero") }, { status: 422 });
     }
 
     if (paymentType === 'partial' && amount >= remainingAmount) {
-      return NextResponse.json({ message: 'Partial payment must be less than remaining balance' }, { status: 422 });
+      return NextResponse.json({ message: createI18nKey("serverMessages.partialPaymentMustBeLessThanRemaining") }, { status: 422 });
     }
 
     const isSettlingAll = amount >= remainingAmount;

@@ -12,6 +12,8 @@ import { parseListQuery } from '@/utils/api/query';
 import { buildValidationError } from '@/utils/api/validation';
 import { updateSupplierSchema } from '@/validators/supplier.schema';
 import { customFieldsForUpdate, withCustomFields } from '@/lib/custom-fields/route-helpers';
+import { createI18nKey } from "@/lib/i18n/messages";
+import { unexpectedErrorMessage } from "@/lib/i18n/server-messages";
 
 interface RouteParams {
   params: Promise<{ id: string }>;
@@ -27,7 +29,7 @@ export async function GET(request: NextRequest, { params }: RouteParams) {
 
     const supplier = await getSupplierById(scope, id);
     if (!supplier) {
-      return NextResponse.json({ success: false, message: 'Supplier not found' }, { status: 404 });
+      return NextResponse.json({ success: false, message: createI18nKey("serverMessages.supplierNotFound") }, { status: 404 });
     }
 
     const timelineOptions = parseListQuery(request.nextUrl.searchParams, {
@@ -52,7 +54,7 @@ export async function GET(request: NextRequest, { params }: RouteParams) {
       pagination: timeline.pagination,
     });
   } catch (error) {
-    return NextResponse.json({ success: false, message: `Error fetching supplier detail: ${String(error)}` }, { status: 500 });
+    return NextResponse.json({ success: false, message: unexpectedErrorMessage(error, "Error fetching supplier detail") }, { status: 500 });
   }
 }
 
@@ -74,7 +76,7 @@ export async function PATCH(request: NextRequest, { params }: RouteParams) {
     if (!cf.ok) return cf.response;
     const updated = await updateSupplierById(scope, id, withCustomFields(parsed.data, cf.value));
     if (!updated) {
-      return NextResponse.json({ success: false, message: 'Supplier not found' }, { status: 404 });
+      return NextResponse.json({ success: false, message: createI18nKey("serverMessages.supplierNotFound") }, { status: 404 });
     }
 
     await createActivityLog(auth.user.id, {
@@ -84,9 +86,9 @@ export async function PATCH(request: NextRequest, { params }: RouteParams) {
       entityId: updated._id,
     });
 
-    return NextResponse.json({ success: true, message: 'Supplier updated successfully', data: updated });
+    return NextResponse.json({ success: true, message: createI18nKey("serverMessages.supplierUpdatedSuccessfully"), data: updated });
   } catch (error) {
-    return NextResponse.json({ success: false, message: `Error updating supplier: ${String(error)}` }, { status: 500 });
+    return NextResponse.json({ success: false, message: unexpectedErrorMessage(error, "Error updating supplier") }, { status: 500 });
   }
 }
 
@@ -100,12 +102,12 @@ export async function DELETE(_request: NextRequest, { params }: RouteParams) {
     const existing = await getSupplierById(scope, id);
 
     if (!existing) {
-      return NextResponse.json({ success: false, message: 'Supplier not found' }, { status: 404 });
+      return NextResponse.json({ success: false, message: createI18nKey("serverMessages.supplierNotFound") }, { status: 404 });
     }
 
     const removed = await deleteSupplierById(scope, id);
     if (!removed) {
-      return NextResponse.json({ success: false, message: 'Supplier not found' }, { status: 404 });
+      return NextResponse.json({ success: false, message: createI18nKey("serverMessages.supplierNotFound") }, { status: 404 });
     }
 
     await createActivityLog(auth.user.id, {
@@ -115,8 +117,8 @@ export async function DELETE(_request: NextRequest, { params }: RouteParams) {
       entityId: existing._id,
     });
 
-    return NextResponse.json({ success: true, message: 'Supplier deleted successfully' });
+    return NextResponse.json({ success: true, message: createI18nKey("serverMessages.supplierDeletedSuccessfully") });
   } catch (error) {
-    return NextResponse.json({ success: false, message: `Error deleting supplier: ${String(error)}` }, { status: 500 });
+    return NextResponse.json({ success: false, message: unexpectedErrorMessage(error, "Error deleting supplier") }, { status: 500 });
   }
 }

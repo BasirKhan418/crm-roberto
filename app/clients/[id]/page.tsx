@@ -66,6 +66,7 @@ import { Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetT
 import { Skeleton } from '@/components/ui/skeleton';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { hasStructuredAddress, formatStructuredAddress } from '@/lib/address';
+import { localizeServerMessage } from "@/lib/i18n/client-locale";
 
 
 interface ClientRecord {
@@ -521,7 +522,7 @@ export default function ClientDetailPage({ params }: { params: Promise<{ id: str
       const response = await fetch(`/api/clients/${clientId}`, { cache: 'no-store' });
       const data = (await response.json()) as DetailResponse;
       if (!response.ok || !data.success || !data.data) {
-        throw new Error(data.message || t.loadFailed);
+        throw new Error(localizeServerMessage(data.message || t.loadFailed));
       }
       const {
         client: c,
@@ -612,7 +613,7 @@ export default function ClientDetailPage({ params }: { params: Promise<{ id: str
     try {
       const res = await fetch(`/api/clients/${client._id}`, { method: 'DELETE' });
       const data = (await res.json()) as { success: boolean; message?: string };
-      if (!res.ok || !data.success) throw new Error(data.message || t.deleteFailed);
+      if (!res.ok || !data.success) throw new Error(localizeServerMessage(data.message || t.deleteFailed));
       toast.success(t.deleted);
       router.push('/clients');
     } catch (err) {
@@ -634,7 +635,7 @@ export default function ClientDetailPage({ params }: { params: Promise<{ id: str
         body: JSON.stringify({ title: noteForm.title, description: noteForm.description, followUpDate: noteForm.followUpDate || null }),
       });
       const data = (await res.json()) as { success: boolean; message?: string };
-      if (!res.ok || !data.success) throw new Error(data.message || t.noteAddFailed);
+      if (!res.ok || !data.success) throw new Error(localizeServerMessage(data.message || t.noteAddFailed));
       toast.success(t.noteAdded);
       setIsNoteOpen(false);
       setNoteForm({ title: '', description: '', followUpDate: '' });
@@ -663,7 +664,7 @@ export default function ClientDetailPage({ params }: { params: Promise<{ id: str
         body: JSON.stringify({ title: editNoteForm.title, description: editNoteForm.description, followUpDate: editNoteForm.followUpDate || null }),
       });
       const data = (await res.json()) as { success: boolean; message?: string };
-      if (!res.ok || !data.success) throw new Error(data.message || t.noteUpdateFailed);
+      if (!res.ok || !data.success) throw new Error(localizeServerMessage(data.message || t.noteUpdateFailed));
       toast.success(t.noteUpdated);
       setIsNoteEditOpen(false);
       setEditingNoteId(null);
@@ -686,7 +687,7 @@ export default function ClientDetailPage({ params }: { params: Promise<{ id: str
         body: JSON.stringify({ type: interactionForm.type, title: interactionForm.title, notes: interactionForm.notes || null, date: interactionForm.date, followUpDate: interactionForm.followUpDate || null }),
       });
       const data = (await res.json()) as { success: boolean; message?: string };
-      if (!res.ok || !data.success) throw new Error(data.message || t.interactionAddFailed);
+      if (!res.ok || !data.success) throw new Error(localizeServerMessage(data.message || t.interactionAddFailed));
       toast.success(t.interactionAdded);
       setIsInteractionOpen(false);
       setInteractionForm({ type: 'call', title: '', notes: '', date: new Date().toISOString().slice(0, 10), followUpDate: '' });
@@ -703,7 +704,7 @@ export default function ClientDetailPage({ params }: { params: Promise<{ id: str
     try {
       const res = await fetch(`/api/clients/${clientId}/interactions/${deletingInteractionId}`, { method: 'DELETE' });
       const data = (await res.json()) as { success: boolean; message?: string };
-      if (!res.ok || !data.success) throw new Error(data.message || t.interactionDeleteFailed);
+      if (!res.ok || !data.success) throw new Error(localizeServerMessage(data.message || t.interactionDeleteFailed));
       toast.success(t.interactionDeleted);
       await loadDetails();
     } catch (err) {
@@ -718,7 +719,7 @@ export default function ClientDetailPage({ params }: { params: Promise<{ id: str
     try {
       const res = await fetch(`/api/clients/${clientId}/attachments/${deletingAttachmentId}`, { method: 'DELETE' });
       const data = (await res.json()) as { success: boolean; message?: string };
-      if (!res.ok || !data.success) throw new Error(data.message || t.attachmentDeleteFailed);
+      if (!res.ok || !data.success) throw new Error(localizeServerMessage(data.message || t.attachmentDeleteFailed));
       toast.success(t.attachmentDeleted);
       await loadDetails();
     } catch (err) {
@@ -737,7 +738,7 @@ export default function ClientDetailPage({ params }: { params: Promise<{ id: str
         body: JSON.stringify({ fileName: file.name, fileType: file.type, fileSize: file.size, folder: `clients/${clientId}` }),
       });
       const presignData = (await presignRes.json()) as { success: boolean; uploadUrl?: string; fileUrl?: string; key?: string; message?: string };
-      if (!presignRes.ok || !presignData.success || !presignData.uploadUrl || !presignData.fileUrl) throw new Error(presignData.message || t.attachmentUploadFailed);
+      if (!presignRes.ok || !presignData.success || !presignData.uploadUrl || !presignData.fileUrl) throw new Error(localizeServerMessage(presignData.message || t.attachmentUploadFailed));
 
       const uploadRes = await fetch(presignData.uploadUrl, { method: 'PUT', body: file, headers: { 'Content-Type': file.type } });
       if (!uploadRes.ok) throw new Error(t.attachmentUploadFailed);
@@ -748,7 +749,7 @@ export default function ClientDetailPage({ params }: { params: Promise<{ id: str
         body: JSON.stringify({ fileName: file.name, fileUrl: presignData.fileUrl, fileType: file.type, fileSize: file.size, s3Key: presignData.key }),
       });
       const saveData = (await saveRes.json()) as { success: boolean; message?: string };
-      if (!saveRes.ok || !saveData.success) throw new Error(saveData.message || t.attachmentUploadFailed);
+      if (!saveRes.ok || !saveData.success) throw new Error(localizeServerMessage(saveData.message || t.attachmentUploadFailed));
 
       toast.success(t.attachmentUploaded);
       setActiveTab('attachments');

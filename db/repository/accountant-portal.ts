@@ -32,6 +32,7 @@ import { scopedFilter, type TenantScope } from "@/lib/tenant";
 import type { AccountantPurchaseTicketReason } from "@/lib/tickets/accountant-purchase-ticket";
 import type { AccountantSalesTicketReason } from "@/lib/tickets/accountant-sales-ticket";
 import type { TicketAttachmentMetadataDTO } from "@/validators/ticket.schema";
+import { createI18nKey } from "@/lib/i18n/messages";
 
 type RepositoryErrorResult = {
   success: false;
@@ -297,7 +298,7 @@ export async function listAccountantPortalLookups(params: {
   await ConnectDb();
 
   if (!isValidObjectId(params.companyId)) {
-    return { success: false, status: 400, message: "Missing company context" };
+    return { success: false, status: 400, message: createI18nKey("serverMessages.missingCompanyContext") };
   }
 
   const tenant = await loadTenantScope(params.companyId);
@@ -310,7 +311,7 @@ export async function listAccountantPortalLookups(params: {
   ]);
 
   if (!categoriesResult.success) {
-    return { success: false, status: 400, message: categoriesResult.message || "Failed to load lookups" };
+    return { success: false, status: 400, message: categoriesResult.message || createI18nKey("serverMessages.failedToLoadLookups") };
   }
 
   return {
@@ -346,7 +347,7 @@ export async function listAccountantPurchaseInvoices(params: {
   period?: FinancialPeriodSelection | null;
 }): Promise<RepositoryResult<AccountantPurchaseInvoicesData>> {
   if (!isValidObjectId(params.companyId)) {
-    return { success: false, status: 400, message: "Missing company context" };
+    return { success: false, status: 400, message: createI18nKey("serverMessages.missingCompanyContext") };
   }
 
   const periodRange = buildPeriodRange(params.period);
@@ -498,7 +499,7 @@ export async function listAccountantSalesInvoices(params: {
   await ConnectDb();
 
   if (!isValidObjectId(params.companyId)) {
-    return { success: false, status: 400, message: "Missing company context" };
+    return { success: false, status: 400, message: createI18nKey("serverMessages.missingCompanyContext") };
   }
 
   const tenant = await loadTenantScope(params.companyId);
@@ -667,7 +668,7 @@ export async function updateAccountantPurchaseInvoiceProcessed(params: {
   await ConnectDb();
 
   if (!isValidObjectId(params.companyId) || !isValidObjectId(params.expenseId)) {
-    return { success: false, status: 400, message: "Invalid purchase invoice context" };
+    return { success: false, status: 400, message: createI18nKey("serverMessages.invalidPurchaseInvoiceContext") };
   }
 
   const updated = await Expense.findOneAndUpdate(
@@ -690,7 +691,7 @@ export async function updateAccountantPurchaseInvoiceProcessed(params: {
   ).lean<{ _id: mongoose.Types.ObjectId; accountantProcessed?: boolean } | null>();
 
   if (!updated) {
-    return { success: false, status: 404, message: "Purchase invoice not found" };
+    return { success: false, status: 404, message: createI18nKey("serverMessages.purchaseInvoiceNotFound") };
   }
 
   return {
@@ -710,7 +711,7 @@ export async function updateAccountantSalesInvoiceProcessed(params: {
   await ConnectDb();
 
   if (!isValidObjectId(params.companyId) || !isValidObjectId(params.invoiceId)) {
-    return { success: false, status: 400, message: "Invalid sales invoice context" };
+    return { success: false, status: 400, message: createI18nKey("serverMessages.invalidSalesInvoiceContext") };
   }
 
   const tenant = await loadTenantScope(params.companyId);
@@ -729,7 +730,7 @@ export async function updateAccountantSalesInvoiceProcessed(params: {
   ).lean<{ _id: mongoose.Types.ObjectId; accountantProcessed?: boolean } | null>();
 
   if (!updated) {
-    return { success: false, status: 404, message: "Sales invoice not found" };
+    return { success: false, status: 404, message: createI18nKey("serverMessages.salesInvoiceNotFound") };
   }
 
   return {
@@ -783,7 +784,7 @@ export async function getAccountantSalesInvoicePdfData(params: {
   await ConnectDb();
 
   if (!isValidObjectId(params.companyId) || !isValidObjectId(params.invoiceId)) {
-    return { success: false, status: 400, message: "Invalid invoice context" };
+    return { success: false, status: 400, message: createI18nKey("serverMessages.invalidInvoiceContext") };
   }
 
   const tenant = await loadTenantScope(params.companyId);
@@ -821,7 +822,7 @@ export async function getAccountantSalesInvoicePdfData(params: {
     } | null>();
 
   if (!invoice) {
-    return { success: false, status: 404, message: "Invoice not found" };
+    return { success: false, status: 404, message: createI18nKey("serverMessages.invoiceNotFound") };
   }
 
   const [payments, profile] = await Promise.all([
@@ -1049,7 +1050,7 @@ export async function createAccountantPurchaseTicket(params: {
     !isValidObjectId(params.accountantUserId) ||
     !isValidObjectId(params.expenseId)
   ) {
-    return { success: false, status: 400, message: "Invalid ticket context" };
+    return { success: false, status: 400, message: createI18nKey("serverMessages.invalidTicketContext") };
   }
 
   await ConnectDb();
@@ -1079,11 +1080,11 @@ export async function createAccountantPurchaseTicket(params: {
     } | null>();
 
   if (!expense) {
-    return { success: false, status: 404, message: "Purchase not found" };
+    return { success: false, status: 404, message: createI18nKey("serverMessages.purchaseNotFound") };
   }
 
   if (expense.status && expense.status !== "active") {
-    return { success: false, status: 400, message: "Only active purchases can open a ticket" };
+    return { success: false, status: 400, message: createI18nKey("serverMessages.onlyActivePurchasesCanOpenATicket") };
   }
 
   const attachments = await ExpenseAttachment.find({
@@ -1198,7 +1199,7 @@ export async function createAccountantPurchaseTicket(params: {
   });
 
   if (!created.success || !created.ticket || !created.initialMessage) {
-    return { success: false, status: 400, message: created.message || "Unable to create ticket" };
+    return { success: false, status: 400, message: created.message || createI18nKey("serverMessages.unableToCreateTicket") };
   }
 
   return {
@@ -1227,7 +1228,7 @@ export async function createAccountantSalesTicket(params: {
     !isValidObjectId(params.accountantUserId) ||
     !isValidObjectId(params.invoiceId)
   ) {
-    return { success: false, status: 400, message: "Invalid ticket context" };
+    return { success: false, status: 400, message: createI18nKey("serverMessages.invalidTicketContext") };
   }
 
   await ConnectDb();
@@ -1256,7 +1257,7 @@ export async function createAccountantSalesTicket(params: {
     } | null>();
 
   if (!invoice) {
-    return { success: false, status: 404, message: "Invoice not found" };
+    return { success: false, status: 404, message: createI18nKey("serverMessages.invoiceNotFound") };
   }
 
   const succeededPayments = await Payment.find(scopedFilter(tenant, "userId", { invoiceId: invoice._id, status: "succeeded" }))
@@ -1355,7 +1356,7 @@ export async function createAccountantSalesTicket(params: {
   });
 
   if (!created.success || !created.ticket || !created.initialMessage) {
-    return { success: false, status: 400, message: created.message || "Unable to create ticket" };
+    return { success: false, status: 400, message: created.message || createI18nKey("serverMessages.unableToCreateTicket") };
   }
 
   return {

@@ -14,6 +14,7 @@ import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { buildFinancialPeriodSearchParams, getDefaultExportFinancialPeriodSelection, type FinancialPeriodSelection } from '@/lib/financial-periods';
 import { cn } from '@/lib/utils';
+import { localizeServerMessage } from "@/lib/i18n/client-locale";
 
 const STATUS_OPTIONS = {
   all: ['unpaid', 'partial', 'partial_paid', 'paid', 'overdue'],
@@ -189,7 +190,7 @@ export function AccountingExportsPage({ sessionEndpoint, lookupsEndpoint, downlo
         const response = await fetch(lookupsEndpoint, { cache: 'no-store', signal: controller.signal });
         const payload = (await response.json().catch(() => null)) as { success?: boolean; data?: LookupData; message?: string } | null;
         if (!response.ok || !payload?.success || !payload.data) {
-          throw new Error(payload?.message || 'Failed to load export lookups');
+          throw new Error(localizeServerMessage(payload?.message || 'Failed to load export lookups'));
         }
         setLookups(payload.data);
       } catch (error) {
@@ -218,7 +219,7 @@ export function AccountingExportsPage({ sessionEndpoint, lookupsEndpoint, downlo
       const response = await fetch(`${downloadBasePath}/${dataset}?${params.toString()}`);
       if (!response.ok) {
         const payload = (await response.json().catch(() => null)) as { message?: string } | null;
-        throw new Error(payload?.message || 'Export failed');
+        throw new Error(localizeServerMessage(payload?.message || 'Export failed'));
       }
 
       const blob = await response.blob();

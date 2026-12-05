@@ -8,6 +8,7 @@ import { SendForgotPasswordEmail } from "@/emails/auth/forgotEmail";
 import { buildValidationError } from "@/utils/api/validation";
 import { forgotPasswordSchema } from "@/validators/forgot.schema";
 import { resolveLocaleFromRequest } from "@/lib/i18n/locale";
+import { createI18nKey } from "@/lib/i18n/messages";
 
 export const runtime = 'nodejs';
 
@@ -34,7 +35,7 @@ export async function POST(request: NextRequest) {
         if(status === "forgot"){
             const userResult = await getUserByEmail(email);
             if(!userResult.success){
-                return NextResponse.json({ message: "If that email is registered, a reset code has been sent.", success: true },{ status: 200 });
+                return NextResponse.json({ message: createI18nKey("serverMessages.ifThatEmailIsRegisteredAReset"), success: true },{ status: 200 });
             }
 
             console.info('[forgot] request-received', {
@@ -88,7 +89,7 @@ export async function POST(request: NextRequest) {
                     locale,
                     appBaseUrl,
                 });
-                return NextResponse.json({ message: "Failed to send reset email. Please try again.", success: false }, { status: 500 });
+                return NextResponse.json({ message: createI18nKey("serverMessages.failedToSendResetEmailPleaseTry"), success: false }, { status: 500 });
             }
 
             console.info('[forgot] email-send-success', {
@@ -96,24 +97,24 @@ export async function POST(request: NextRequest) {
                 locale,
             });
 
-            return NextResponse.json({ message: "If that email is registered, a reset code has been sent.", success: true },{ status: 200 });
+            return NextResponse.json({ message: createI18nKey("serverMessages.ifThatEmailIsRegisteredAReset"), success: true },{ status: 200 });
         }
 
         if(status === "verify"){
             //handle otp verification for forgot password
             if (typeof otp !== "string" || !otp.trim()) {
-                return NextResponse.json({ message: "OTP is required", success: false },{ status: 400 });
+                return NextResponse.json({ message: createI18nKey("serverMessages.otpIsRequired"), success: false },{ status: 400 });
             }
             const verifyResult = await verifyOtp(`forgot:${email}`, otp);
             if(verifyResult.success){
                 const jwtSecret = process.env.JWT_SECRET;
                 if (!jwtSecret) {
                     console.error("[forgot] JWT_SECRET missing");
-                    return NextResponse.json({ message: "Server configuration error", success: false }, { status: 500 });
+                    return NextResponse.json({ message: createI18nKey("serverMessages.serverConfigurationError"), success: false }, { status: 500 });
                 }
 
                 const token = jwt.sign({ email, purpose: "password_reset" }, jwtSecret, { expiresIn: '15m' });
-                return NextResponse.json({ message: "OTP verified successfully", success: true, token },{ status: 200 });
+                return NextResponse.json({ message: createI18nKey("serverMessages.otpVerifiedSuccessfully"), success: true, token },{ status: 200 });
             }
             return NextResponse.json(
                 { message: verifyResult.message, success: false },
@@ -121,7 +122,7 @@ export async function POST(request: NextRequest) {
             );
         }
 
-        return NextResponse.json({ message: "Invalid status value", success: false }, { status: 400 });
+        return NextResponse.json({ message: createI18nKey("serverMessages.invalidStatusValue"), success: false }, { status: 400 });
         
     }
     catch(error){

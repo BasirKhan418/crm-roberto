@@ -16,6 +16,7 @@ import { useLocale } from '@/components/providers/locale-provider';
 import { broadcastAuthRefresh } from '@/lib/auth-refresh';
 import { COMPANY_ASSIGNABLE_ROLES, normalizeModulePermissionSet } from '@/lib/permissions';
 import type { PermissionModuleKey } from '@/lib/permissions';
+import { localizeServerMessage } from "@/lib/i18n/client-locale";
 
 type RoleMatrixRow = {
   moduleKey: PermissionModuleKey;
@@ -183,7 +184,7 @@ export default function SettingsRolesPage() {
       const response = await fetch(`/api/settings/role-matrix?role=${encodeURIComponent(nextRole)}`, { cache: 'no-store' });
       const payload = (await response.json().catch(() => null)) as { success?: boolean; rows?: RoleMatrixRow[]; message?: string } | null;
       if (!response.ok || !payload?.success || !payload.rows) {
-        throw new Error(payload?.message || t.loadError);
+        throw new Error(localizeServerMessage(payload?.message || t.loadError));
       }
       setRows(payload.rows.map((row) => ({ ...row, permissions: normalizeModulePermissionSet(row.permissions) })));
     } catch (error) {
@@ -212,7 +213,7 @@ export default function SettingsRolesPage() {
       });
       const payload = (await response.json().catch(() => null)) as { success?: boolean; message?: string } | null;
       if (!response.ok || !payload?.success) {
-        throw new Error(payload?.message || t.saveError);
+        throw new Error(localizeServerMessage(payload?.message || t.saveError));
       }
 
       broadcastAuthRefresh();

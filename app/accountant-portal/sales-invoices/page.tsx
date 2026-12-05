@@ -35,6 +35,7 @@ import { buildFinancialPeriodSearchParams, getDefaultFinancialPeriodSelection, t
 import { ACCOUNTANT_SALES_TICKET_REASONS, type AccountantSalesTicketReason } from '@/lib/tickets/accountant-sales-ticket';
 import { translate } from '@/lib/i18n/messages';
 import { cn } from '@/lib/utils';
+import { localizeServerMessage } from "@/lib/i18n/client-locale";
 
 type SalesInvoiceItem = {
   id: string;
@@ -282,7 +283,7 @@ export default function AccountantPortalSalesInvoicesPage() {
         const payload = (await response.json().catch(() => null)) as { success?: boolean; message?: string; data?: SalesInvoiceResponse } | null;
 
         if (!response.ok || !payload?.success || !payload.data) {
-          setError(payload?.message || 'Failed to load sales invoices');
+          setError(localizeServerMessage(payload?.message || 'Failed to load sales invoices'));
           setData(null);
           return;
         }

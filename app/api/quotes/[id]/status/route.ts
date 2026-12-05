@@ -5,6 +5,8 @@ import { updateQuoteStatusById } from '@/db/repository/quote';
 import { authorizeCompanyRoute } from '@/lib/company-route-access';
 import { buildValidationError } from '@/utils/api/validation';
 import { updateQuoteStatusSchema } from '@/validators/quote.schema';
+import { createI18nKey } from "@/lib/i18n/messages";
+import { unexpectedErrorMessage } from "@/lib/i18n/server-messages";
 
 interface RouteParams {
   params: Promise<{ id: string }>;
@@ -26,14 +28,14 @@ export async function PATCH(request: NextRequest, { params }: RouteParams) {
     const result = await updateQuoteStatusById(auth.tenant, id, parsed.data);
 
     if (result.kind === 'not-found') {
-      return NextResponse.json({ success: false, message: 'Quote not found' }, { status: 404 });
+      return NextResponse.json({ success: false, message: createI18nKey("serverMessages.quoteNotFound") }, { status: 404 });
     }
 
     if (result.kind === 'invalid-transition') {
       return NextResponse.json(
         {
           success: false,
-          message: `Cannot change status from "${result.from}" to "${result.to}"`,
+          message: createI18nKey("serverMessages.cannotChangeQuoteStatus", { from: result.from, to: result.to }),
         },
         { status: 422 }
       );
@@ -52,6 +54,6 @@ export async function PATCH(request: NextRequest, { params }: RouteParams) {
 
     return NextResponse.json({ success: true, data: result.quote });
   } catch (error) {
-    return NextResponse.json({ success: false, message: `Error changing quote status: ${String(error)}` }, { status: 500 });
+    return NextResponse.json({ success: false, message: unexpectedErrorMessage(error, "Error changing quote status") }, { status: 500 });
   }
 }

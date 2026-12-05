@@ -5,6 +5,8 @@ import { parseListQuery } from '@/utils/api/query';
 import { buildValidationError } from '@/utils/api/validation';
 import { authorizeSelfRoute } from '@/lib/company-route-access';
 import { createActivitySchema } from '@/validators/activity.schema';
+import { createI18nKey } from "@/lib/i18n/messages";
+import { unexpectedErrorMessage } from "@/lib/i18n/server-messages";
 
 export async function GET(request: NextRequest) {
   try {
@@ -33,7 +35,7 @@ export async function GET(request: NextRequest) {
       unreadCount: result.unreadCount,
     });
   } catch (error) {
-    return NextResponse.json({ success: false, message: `Error fetching activity logs: ${String(error)}` }, { status: 500 });
+    return NextResponse.json({ success: false, message: unexpectedErrorMessage(error, "Error fetching activity logs") }, { status: 500 });
   }
 }
 
@@ -51,8 +53,8 @@ export async function POST(request: NextRequest) {
 
     const created = await createActivityLog(auth.user.id, parsed.data, auth.companyId);
 
-    return NextResponse.json({ success: true, message: 'Activity log created', data: created }, { status: 201 });
+    return NextResponse.json({ success: true, message: createI18nKey("serverMessages.activityLogCreated"), data: created }, { status: 201 });
   } catch (error) {
-    return NextResponse.json({ success: false, message: `Error creating activity log: ${String(error)}` }, { status: 500 });
+    return NextResponse.json({ success: false, message: unexpectedErrorMessage(error, "Error creating activity log") }, { status: 500 });
   }
 }

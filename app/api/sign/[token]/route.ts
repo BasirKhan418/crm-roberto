@@ -12,6 +12,7 @@ import User from "@/db/models/User";
 import { sendQuoteRejectionNotification } from "@/lib/email";
 import { buildQuoteConversation } from '@/lib/quote-conversation';
 import { isTokenExpired } from "@/lib/tokens";
+import { createI18nKey } from "@/lib/i18n/messages";
 
 interface RouteParams {
   params: Promise<{ token: string }>;
@@ -325,7 +326,7 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
     // Notification failure must not block the signature confirmation flow.
   }
 
-  return NextResponse.json({ message: "Quote signed successfully", signedAt: signedAt.toISOString() });
+  return NextResponse.json({ message: createI18nKey("serverMessages.quoteSignedSuccessfully"), signedAt: signedAt.toISOString() });
 }
 
 export async function PATCH(request: NextRequest, { params }: RouteParams) {
@@ -423,5 +424,5 @@ export async function PATCH(request: NextRequest, { params }: RouteParams) {
     }
   })();
 
-  return NextResponse.json({ message: "Quote rejected" });
+  return NextResponse.json({ message: createI18nKey("serverMessages.quoteRejected") });
 }

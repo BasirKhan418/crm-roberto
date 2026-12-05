@@ -23,6 +23,7 @@ import {
 } from '@/lib/custom-fields/constants';
 import { resolveTranslatedText, translate } from '@/lib/i18n/messages';
 import { createCustomFieldSchema } from '@/validators/custom-field.schema';
+import { localizeServerMessage } from "@/lib/i18n/client-locale";
 
 type Locale = 'en' | 'fr';
 type FormInput = z.input<typeof createCustomFieldSchema>;
@@ -126,7 +127,7 @@ export function CustomFieldDefinitionForm({ entity, locale, definition, onSubmit
     const parts = path.split('.');
     let node: unknown = formState.errors;
     for (const part of parts) node = node && typeof node === 'object' ? (node as Record<string, unknown>)[part] : undefined;
-    const message = node && typeof node === 'object' ? (node as { message?: string }).message : undefined;
+    const message = localizeServerMessage(node && typeof node === 'object' ? (node as { message?: string }).message : undefined);
     return tr(message);
   };
 

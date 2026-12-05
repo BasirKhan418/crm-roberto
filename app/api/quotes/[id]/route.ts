@@ -11,6 +11,8 @@ import { buildQuoteConversation } from '@/lib/quote-conversation';
 import { buildValidationError } from '@/utils/api/validation';
 import { updateQuoteSchema } from '@/validators/quote.schema';
 import { customFieldsForUpdate, withCustomFields } from '@/lib/custom-fields/route-helpers';
+import { createI18nKey } from "@/lib/i18n/messages";
+import { unexpectedErrorMessage } from "@/lib/i18n/server-messages";
 
 interface RouteParams {
   params: Promise<{ id: string }>;
@@ -26,7 +28,7 @@ export async function GET(_request: NextRequest, { params }: RouteParams) {
     const quote = await getQuoteById(auth.tenant, id);
 
     if (!quote) {
-      return NextResponse.json({ success: false, message: 'Quote not found' }, { status: 404 });
+      return NextResponse.json({ success: false, message: createI18nKey("serverMessages.quoteNotFound") }, { status: 404 });
     }
 
     // Mark the quote as read by the owner. Fire-and-forget: we don't want
@@ -71,7 +73,7 @@ export async function GET(_request: NextRequest, { params }: RouteParams) {
       },
     });
   } catch (error) {
-    return NextResponse.json({ success: false, message: `Error loading quote: ${String(error)}` }, { status: 500 });
+    return NextResponse.json({ success: false, message: unexpectedErrorMessage(error, "Error loading quote") }, { status: 500 });
   }
 }
 
@@ -94,21 +96,21 @@ export async function PATCH(request: NextRequest, { params }: RouteParams) {
     const result = await updateQuoteById(auth.tenant, id, withCustomFields(parsed.data, cf.value));
 
     if (result.kind === 'not-found') {
-      return NextResponse.json({ success: false, message: 'Quote not found' }, { status: 404 });
+      return NextResponse.json({ success: false, message: createI18nKey("serverMessages.quoteNotFound") }, { status: 404 });
     }
 
     if (result.kind === 'locked') {
       return NextResponse.json(
         {
           success: false,
-          message: 'Accepted and refused quotes cannot be edited. Duplicate this quote to create a new one.',
+          message: createI18nKey("serverMessages.acceptedAndRefusedQuotesCannotBeEdited"),
         },
         { status: 403 }
       );
     }
 
     if (result.kind === 'client-not-found') {
-      return NextResponse.json({ success: false, message: 'Client not found' }, { status: 404 });
+      return NextResponse.json({ success: false, message: createI18nKey("serverMessages.clientNotFound") }, { status: 404 });
     }
 
     await createActivityLog(auth.user.id, {
@@ -120,7 +122,7 @@ export async function PATCH(request: NextRequest, { params }: RouteParams) {
 
     return NextResponse.json({ success: true, data: result.quote });
   } catch (error) {
-    return NextResponse.json({ success: false, message: `Error updating quote: ${String(error)}` }, { status: 500 });
+    return NextResponse.json({ success: false, message: unexpectedErrorMessage(error, "Error updating quote") }, { status: 500 });
   }
 }
 
@@ -134,7 +136,7 @@ export async function DELETE(_request: NextRequest, { params }: RouteParams) {
 
     const deleted = await deleteQuoteById(auth.tenant, id);
     if (!deleted) {
-      return NextResponse.json({ success: false, message: 'Quote not found' }, { status: 404 });
+      return NextResponse.json({ success: false, message: createI18nKey("serverMessages.quoteNotFound") }, { status: 404 });
     }
 
     await createActivityLog(auth.user.id, {
@@ -144,8 +146,8 @@ export async function DELETE(_request: NextRequest, { params }: RouteParams) {
       entityId: deleted._id,
     });
 
-    return NextResponse.json({ success: true, message: 'Quote deleted' });
+    return NextResponse.json({ success: true, message: createI18nKey("serverMessages.quoteDeleted") });
   } catch (error) {
-    return NextResponse.json({ success: false, message: `Error deleting quote: ${String(error)}` }, { status: 500 });
+    return NextResponse.json({ success: false, message: unexpectedErrorMessage(error, "Error deleting quote") }, { status: 500 });
   }
 }

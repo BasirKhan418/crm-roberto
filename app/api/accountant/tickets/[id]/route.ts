@@ -3,6 +3,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { authorizeAccountantTicketAccess } from "@/app/api/accountant/_shared/tickets";
 import { getTicketThread, markTicketRead } from "@/db/repository/ticket";
 import { buildAccountantTicketAttachmentFileUrl } from "@/lib/storage/private-file-urls";
+import { unexpectedErrorMessage } from "@/lib/i18n/server-messages";
 
 interface RouteParams {
   params: Promise<{ id: string }>;
@@ -75,7 +76,7 @@ export async function GET(_request: NextRequest, { params }: RouteParams) {
     );
   } catch (error) {
     return NextResponse.json(
-      { success: false, message: `Error fetching accountant ticket detail: ${String(error)}` },
+      { success: false, message: unexpectedErrorMessage(error, "Error fetching accountant ticket detail") },
       { status: 500 }
     );
   }

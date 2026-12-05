@@ -22,6 +22,8 @@ import {
   isExpenseMimeTypeAllowed,
 } from "@/lib/expenses/upload";
 import { buildPrivateStoragePlaceholderUrl } from "@/lib/storage/private-file-urls";
+import { createI18nKey, messageMatchText } from "@/lib/i18n/messages";
+import { unexpectedErrorMessage } from "@/lib/i18n/server-messages";
 
 interface RouteParams {
   params: Promise<{ id: string }>;
@@ -45,7 +47,7 @@ function inferUploadMimeType(
 }
 
 function resolveExpenseAttachmentStatus(message?: string) {
-  const normalized = (message || "").toLowerCase();
+  const normalized = messageMatchText(message);
   if (normalized.includes("not found")) return 404;
   if (normalized.includes("forbidden")) return 403;
   return 400;
@@ -72,7 +74,7 @@ export async function GET(_request: NextRequest, { params }: RouteParams) {
     return NextResponse.json({ success: true, attachments: result.attachments }, { status: 200 });
   } catch (error) {
     return NextResponse.json(
-      { success: false, message: `Error fetching expense attachments: ${String(error)}` },
+      { success: false, message: unexpectedErrorMessage(error, "Error fetching expense attachments") },
       { status: 500 }
     );
   }
@@ -94,7 +96,7 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
     if (contentType.includes("multipart/form-data")) {
       if (!BUCKET) {
         return NextResponse.json(
-          { success: false, message: "AWS_S3_BUCKET is not configured" },
+          { success: false, message: createI18nKey("serverMessages.awsS3BucketIsNotConfigured") },
           { status: 500 }
         );
       }
@@ -104,7 +106,7 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
 
       if (!(maybeFile instanceof File)) {
         return NextResponse.json(
-          { success: false, message: "File is required" },
+          { success: false, message: createI18nKey("serverMessages.fileIsRequired") },
           { status: 400 }
         );
       }
@@ -112,7 +114,7 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
       const mimeType = inferUploadMimeType(maybeFile.name || "", maybeFile.type || "");
       if (!mimeType) {
         return NextResponse.json(
-          { success: false, message: "Unsupported file type for expenses" },
+          { success: false, message: createI18nKey("serverMessages.unsupportedFileTypeForExpenses") },
           { status: 400 }
         );
       }
@@ -121,7 +123,7 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
         return NextResponse.json(
           {
             success: false,
-            message: `File too large. Max ${formatFileSizeMb(EXPENSE_MAX_FILE_SIZE_BYTES)} MB allowed`,
+            message: createI18nKey("serverMessages.fileTooLarge", { maxMb: formatFileSizeMb(EXPENSE_MAX_FILE_SIZE_BYTES) }),
           },
           { status: 400 }
         );
@@ -182,14 +184,14 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
     return NextResponse.json(
       {
         success: true,
-        message: "Attachment metadata saved",
+        message: createI18nKey("serverMessages.attachmentMetadataSaved"),
         attachment: created.attachment,
       },
       { status: 201 }
     );
   } catch (error) {
     return NextResponse.json(
-      { success: false, message: `Error creating expense attachment metadata: ${String(error)}` },
+      { success: false, message: unexpectedErrorMessage(error, "Error creating expense attachment metadata") },
       { status: 500 }
     );
   }
@@ -228,7 +230,7 @@ export async function DELETE(request: NextRequest, { params }: RouteParams) {
     return NextResponse.json({ success: true, attachment: deleted.attachment }, { status: 200 });
   } catch (error) {
     return NextResponse.json(
-      { success: false, message: `Error deleting expense attachment metadata: ${String(error)}` },
+      { success: false, message: unexpectedErrorMessage(error, "Error deleting expense attachment metadata") },
       { status: 500 }
     );
   }

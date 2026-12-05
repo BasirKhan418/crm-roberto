@@ -28,6 +28,7 @@ import type {
 } from '@/hooks/useFinancialDashboard';
 import { buildFinancialPeriodSearchParams, getDefaultFinancialPeriodSelection, type FinancialPeriodSelection } from '@/lib/financial-periods';
 import { formatCurrencyFromCents } from '@/lib/price';
+import { localizeServerMessage } from "@/lib/i18n/client-locale";
 
 const PIE_COLORS = ['#0f766e', '#0284c7', '#f59e0b', '#ef4444', '#6366f1', '#14b8a6', '#84cc16'];
 
@@ -436,7 +437,7 @@ export default function AccountantPortalDashboardPage() {
         const payload = (await response.json().catch(() => null)) as { success?: boolean; message?: string; data?: DashboardPayload } | null;
 
         if (!response.ok || !payload?.success || !payload.data) {
-          setError(payload?.message || 'Failed to load dashboard');
+          setError(localizeServerMessage(payload?.message || 'Failed to load dashboard'));
           setData(null);
           return;
         }

@@ -6,6 +6,8 @@ import Invoice from '@/db/models/Invoice';
 import { createActivityLog } from '@/db/repository/activity';
 import { authorizeCompanyRoute } from '@/lib/company-route-access';
 import { companyScopeFilter, scopedFilter } from '@/lib/tenant';
+import { createI18nKey } from "@/lib/i18n/messages";
+import { unexpectedErrorMessage } from "@/lib/i18n/server-messages";
 
 interface RouteParams {
   params: Promise<{ id: string }>;
@@ -33,7 +35,7 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
 
     const { id } = await params;
     if (!mongoose.Types.ObjectId.isValid(id)) {
-      return NextResponse.json({ success: false, message: 'Invoice not found' }, { status: 404 });
+      return NextResponse.json({ success: false, message: createI18nKey("serverMessages.invoiceNotFound") }, { status: 404 });
     }
 
     const body = (await request.json().catch(() => ({}))) as {
@@ -46,19 +48,19 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
 
     if (!rawNumber) {
       return NextResponse.json(
-        { success: false, message: 'Registered mail number is required.' },
+        { success: false, message: createI18nKey("serverMessages.registeredMailNumberIsRequired") },
         { status: 400 }
       );
     }
     if (rawNumber.length > 64) {
       return NextResponse.json(
-        { success: false, message: 'Registered mail number is too long.' },
+        { success: false, message: createI18nKey("serverMessages.registeredMailNumberIsTooLong") },
         { status: 400 }
       );
     }
     if (!rawDate) {
       return NextResponse.json(
-        { success: false, message: 'Registered mail date is required.' },
+        { success: false, message: createI18nKey("serverMessages.registeredMailDateIsRequired") },
         { status: 400 }
       );
     }
@@ -66,14 +68,14 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
     const parsedDate = new Date(rawDate);
     if (!Number.isFinite(parsedDate.getTime())) {
       return NextResponse.json(
-        { success: false, message: 'Invalid registered mail date.' },
+        { success: false, message: createI18nKey("serverMessages.invalidRegisteredMailDate") },
         { status: 400 }
       );
     }
     const now = new Date();
     if (parsedDate.getTime() > now.getTime() + 24 * 60 * 60 * 1000) {
       return NextResponse.json(
-        { success: false, message: 'Registered mail date cannot be in the future.' },
+        { success: false, message: createI18nKey("serverMessages.registeredMailDateCannotBeInThe") },
         { status: 400 }
       );
     }
@@ -85,14 +87,14 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
       .lean<InvoiceDoc>();
 
     if (!invoice) {
-      return NextResponse.json({ success: false, message: 'Invoice not found' }, { status: 404 });
+      return NextResponse.json({ success: false, message: createI18nKey("serverMessages.invoiceNotFound") }, { status: 404 });
     }
 
     if (!invoice.reminderState?.legalRecoveryInitiatedAt) {
       return NextResponse.json(
         {
           success: false,
-          message: 'Generate a legal recovery document before marking it as sent to court.',
+          message: createI18nKey("serverMessages.generateALegalRecoveryDocumentBeforeMarking"),
         },
         { status: 409 }
       );
@@ -162,7 +164,7 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
     });
   } catch (error) {
     return NextResponse.json(
-      { success: false, message: `Error updating legal recovery court status: ${String(error)}` },
+      { success: false, message: unexpectedErrorMessage(error, "Error updating legal recovery court status") },
       { status: 500 }
     );
   }

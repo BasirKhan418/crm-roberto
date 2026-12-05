@@ -10,6 +10,7 @@ import { loadTenantScope } from "@/lib/company-scope";
 import { scopedFilter } from "@/lib/tenant";
 import { computeAmountInclVatCents, computeVatAmountCents } from "@/lib/expense-calculations";
 import { DEFAULT_EXPENSE_TYPE, normalizeExpenseType, type ExpenseType } from "@/lib/expenses/constants";
+import { createI18nKey } from "@/lib/i18n/messages";
 
 export type ExpenseOcrStatus = "pending" | "queued" | "processing" | "completed" | "failed";
 
@@ -271,7 +272,7 @@ export async function getDraftExpenseOcrContext(params: {
   await ConnectDb();
 
   if (!isValidObjectId(params.companyId) || !isValidObjectId(params.expenseId)) {
-    return { success: false, message: "Invalid OCR draft context" };
+    return { success: false, message: createI18nKey("serverMessages.invalidOcrDraftContext") };
   }
 
   const expense = await Expense.findOne({
@@ -281,7 +282,7 @@ export async function getDraftExpenseOcrContext(params: {
   }).lean<Record<string, unknown> | null>();
 
   if (!expense) {
-    return { success: false, message: "Draft expense not found" };
+    return { success: false, message: createI18nKey("serverMessages.draftExpenseNotFound") };
   }
 
   const attachmentQuery: Record<string, unknown> = {
@@ -298,7 +299,7 @@ export async function getDraftExpenseOcrContext(params: {
     .lean<Record<string, unknown> | null>();
 
   if (!attachment) {
-    return { success: false, message: "Expense attachment not found" };
+    return { success: false, message: createI18nKey("serverMessages.expenseAttachmentNotFound") };
   }
 
   return {
@@ -322,7 +323,7 @@ export async function markExpenseOcrStatus(params: {
   await ConnectDb();
 
   if (!isValidObjectId(params.companyId) || !isValidObjectId(params.expenseId)) {
-    return { success: false as const, message: "Invalid OCR status context" };
+    return { success: false as const, message: createI18nKey("serverMessages.invalidOcrStatusContext") };
   }
 
   const now = new Date();
@@ -372,7 +373,7 @@ export async function markExpenseOcrStatus(params: {
   ).lean<Record<string, unknown> | null>();
 
   if (!expense) {
-    return { success: false as const, message: "Expense not found" };
+    return { success: false as const, message: createI18nKey("serverMessages.expenseNotFound") };
   }
 
   return { success: true as const, expense };
@@ -391,7 +392,7 @@ export async function applyDraftExpenseOcrSuggestion(params: {
     !isValidObjectId(params.expenseId) ||
     !isValidObjectId(params.updatedBy)
   ) {
-    return { success: false as const, message: "Invalid OCR apply context" };
+    return { success: false as const, message: createI18nKey("serverMessages.invalidOcrApplyContext") };
   }
 
   const existing = await Expense.findOne({
@@ -401,11 +402,11 @@ export async function applyDraftExpenseOcrSuggestion(params: {
   }).lean<Record<string, unknown> | null>();
 
   if (!existing) {
-    return { success: false as const, message: "Expense not found" };
+    return { success: false as const, message: createI18nKey("serverMessages.expenseNotFound") };
   }
 
   if (existing.status !== "draft") {
-    return { success: false as const, message: "Only draft expenses can be patched from OCR" };
+    return { success: false as const, message: createI18nKey("serverMessages.onlyDraftExpensesCanBePatchedFrom") };
   }
 
   const createdBy = toObjectIdString(existing.createdBy) || params.updatedBy;
@@ -490,7 +491,7 @@ export async function applyDraftExpenseOcrSuggestion(params: {
   ).lean<Record<string, unknown> | null>();
 
   if (!updated) {
-    return { success: false as const, message: "Expense not found while applying OCR suggestion" };
+    return { success: false as const, message: createI18nKey("serverMessages.expenseNotFoundWhileApplyingOcrSuggestion") };
   }
 
   await recordEntityFieldDiff({

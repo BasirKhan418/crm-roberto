@@ -6,6 +6,7 @@ import { resolveCompanyOwnerUserId } from '@/db/repository/company-owner';
 import { stripe } from '@/lib/stripe';
 import { authorizeSelfRoute } from '@/lib/company-route-access';
 import { scopedFilter } from '@/lib/tenant';
+import { createI18nKey } from "@/lib/i18n/messages";
 
 export const runtime = 'nodejs';
 
@@ -46,7 +47,7 @@ export async function GET() {
   try {
     return await getStatus();
   } catch {
-    return NextResponse.json({ connected: false, message: 'Failed to retrieve Stripe Connect status' }, { status: 500 });
+    return NextResponse.json({ connected: false, message: createI18nKey("serverMessages.failedToRetrieveStripeConnectStatus") }, { status: 500 });
   }
 }
 

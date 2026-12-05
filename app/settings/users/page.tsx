@@ -26,6 +26,7 @@ import { resolveTranslatedError, resolveTranslatedText } from '@/lib/i18n/messag
 import { hasModuleActionAccess } from '@/lib/route-access';
 import { COMPANY_ASSIGNABLE_ROLES } from '@/lib/permissions';
 import { UserCostRateCell } from '@/components/settings/UserCostRateCell';
+import { localizeServerMessage } from "@/lib/i18n/client-locale";
 
 type CompanyUser = {
   _id: string;
@@ -328,7 +329,7 @@ export default function SettingsUsersPage() {
       if (emailDelivery) {
         setLastInvitationEmailStatus({
           success: emailSent,
-          message: emailDelivery.message || '',
+          message: localizeServerMessage(emailDelivery.message || ''),
         });
       } else {
         setLastInvitationEmailStatus(null);

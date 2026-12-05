@@ -29,6 +29,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { useInvoices, type InvoiceListItem, type InvoiceStatusFilter } from '@/hooks/useInvoices';
 import { useInvoicesActionCount } from '@/hooks/useInvoicesActionCount';
+import { localizeServerMessage } from "@/lib/i18n/client-locale";
 
 interface ClientInvoicesPanelProps {
   clientId: string;
@@ -252,7 +253,7 @@ export default function ClientInvoicesPanel({ clientId }: ClientInvoicesPanelPro
       const payload = (await response.json()) as { success?: boolean; message?: string };
 
       if (!response.ok || !payload.success) {
-        throw new Error(payload.message || t.deleteFailed);
+        throw new Error(localizeServerMessage(payload.message || t.deleteFailed));
       }
 
       toast.success(t.deleted);
@@ -275,7 +276,7 @@ export default function ClientInvoicesPanel({ clientId }: ClientInvoicesPanelPro
       const response = await fetch(`/api/invoices/${invoice._id}/pdf?locale=${locale}`, { credentials: 'include' });
       if (!response.ok) {
         const payload = (await response.json().catch(() => null)) as { message?: string } | null;
-        throw new Error(payload?.message || t.downloadFailed);
+        throw new Error(localizeServerMessage(payload?.message || t.downloadFailed));
       }
 
       const blob = await response.blob();

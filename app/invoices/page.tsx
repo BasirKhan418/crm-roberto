@@ -43,6 +43,7 @@ import { ListExportMenu } from '@/components/custom-fields/ListExportMenu';
 import { useAuthMe } from '@/hooks/useAuthMe';
 import { useCustomFieldFilters } from '@/hooks/useCustomFieldFilters';
 import { getDefaultCrmLandingPath, hasModuleActionAccess } from '@/lib/route-access';
+import { localizeServerMessage } from "@/lib/i18n/client-locale";
 
 const COLUMN_STORAGE_KEY = 'crm.invoice.visibleColumns.v1';
 const VIEW_STORAGE_KEY = 'crm.invoice.viewConfig.v1';
@@ -503,7 +504,7 @@ function InvoicesPageContent() {
       const payload = (await response.json()) as { success?: boolean; message?: string };
 
       if (!response.ok || !payload.success) {
-        throw new Error(payload.message || t.deleteFailed);
+        throw new Error(localizeServerMessage(payload.message || t.deleteFailed));
       }
 
       toast.success(t.deleted);
@@ -526,7 +527,7 @@ function InvoicesPageContent() {
       const response = await fetch(`/api/invoices/${invoice._id}/pdf?locale=${locale}`, { credentials: 'include' });
       if (!response.ok) {
         const payload = (await response.json().catch(() => null)) as { message?: string } | null;
-        throw new Error(payload?.message || t.downloadFailed);
+        throw new Error(localizeServerMessage(payload?.message || t.downloadFailed));
       }
 
       const blob = await response.blob();
@@ -564,7 +565,7 @@ function InvoicesPageContent() {
       const responsePayload = (await response.json().catch(() => null)) as { success?: boolean; message?: string } | null;
 
       if (!response.ok || !responsePayload?.success) {
-        throw new Error(responsePayload?.message || t.markAsPaid);
+        throw new Error(localizeServerMessage(responsePayload?.message || t.markAsPaid));
       }
 
       setRecordPaymentTarget(null);
@@ -764,7 +765,7 @@ function InvoicesPageContent() {
 
         const payload = (await response.json().catch(() => null)) as { success?: boolean; message?: string } | null;
         if (!response.ok || !payload?.success) {
-          throw new Error(payload?.message || 'Failed to send reminder');
+          throw new Error(localizeServerMessage(payload?.message || 'Failed to send reminder'));
         }
 
         success += 1;

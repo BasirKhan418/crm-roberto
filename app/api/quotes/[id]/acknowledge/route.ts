@@ -5,6 +5,8 @@ import Quote from '@/db/models/Quote';
 import mongoose from 'mongoose';
 import { authorizeCompanyRoute } from '@/lib/company-route-access';
 import { scopedFilter } from '@/lib/tenant';
+import { createI18nKey } from "@/lib/i18n/messages";
+import { unexpectedErrorMessage } from "@/lib/i18n/server-messages";
 
 interface RouteParams {
   params: Promise<{ id: string }>;
@@ -30,7 +32,7 @@ export async function POST(_request: NextRequest, { params }: RouteParams) {
     const { id } = await params;
 
     if (!mongoose.Types.ObjectId.isValid(id)) {
-      return NextResponse.json({ success: false, message: 'Invalid quote ID' }, { status: 400 });
+      return NextResponse.json({ success: false, message: createI18nKey("serverMessages.invalidQuoteId") }, { status: 400 });
     }
 
     await ConnectDb();
@@ -51,7 +53,7 @@ export async function POST(_request: NextRequest, { params }: RouteParams) {
       // M01/B7: another company's (or a missing) quote is a 404, never a silent success.
       const exists = await Quote.exists(scopedFilter(access.tenant, 'user', { _id: id }));
       if (!exists) {
-        return NextResponse.json({ success: false, message: 'Quote not found' }, { status: 404 });
+        return NextResponse.json({ success: false, message: createI18nKey("serverMessages.quoteNotFound") }, { status: 404 });
       }
       // Wrong status or already acknowledged — safe to treat as success
       return NextResponse.json({ success: true, alreadyAcknowledged: true });
@@ -60,7 +62,7 @@ export async function POST(_request: NextRequest, { params }: RouteParams) {
     return NextResponse.json({ success: true, alreadyAcknowledged: false });
   } catch (error) {
     return NextResponse.json(
-      { success: false, message: `Error acknowledging quote: ${String(error)}` },
+      { success: false, message: unexpectedErrorMessage(error, "Error acknowledging quote") },
       { status: 500 }
     );
   }

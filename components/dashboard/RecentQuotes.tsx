@@ -15,6 +15,7 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { useLocale } from '@/components/providers/locale-provider';
 import type { QuoteStatus } from '@/components/ui/StatusBadge';
+import { localizeServerMessage } from "@/lib/i18n/client-locale";
 
 interface RecentQuotesProps {
   refreshKey?: number;
@@ -106,7 +107,7 @@ export default function RecentQuotes({ refreshKey = 0 }: RecentQuotesProps) {
 
         const payload = (await response.json()) as QuoteListResponse;
         if (!response.ok || !payload.success) {
-          throw new Error(payload.message || t.loadError);
+          throw new Error(localizeServerMessage(payload.message || t.loadError));
         }
 
         setItems(Array.isArray(payload.data) ? payload.data.slice(0, 5) : []);

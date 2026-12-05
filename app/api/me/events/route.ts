@@ -4,7 +4,7 @@ import ConnectDb from "@/db/connectDb";
 import RoleMatrix from "@/db/models/RoleMatrix";
 import User from "@/db/models/User";
 import { onAccountStatusChanged } from "@/lib/account-status-events";
-import { createI18nKey as i18nKey } from "@/lib/i18n/messages";
+import { createI18nKey as i18nKey, messageMatchText } from "@/lib/i18n/messages";
 import { featureFlagsIgnoringSuspension, getCompanyEntitlementContext } from "@/lib/modules/entitlements";
 import { normalizeRole } from "@/lib/permissions";
 import { denyIfCompanyInactive } from "@/lib/company-route-access";
@@ -74,7 +74,7 @@ export async function GET(request: NextRequest) {
       i18nKey("auth.accountTemporarilyLocked"),
       i18nKey("auth.externalAccountantPortalOnly"),
     ]);
-    const lowerMessage = typeof me.message === "string" ? me.message.toLowerCase() : "";
+    const lowerMessage = typeof me.message === "string" ? messageMatchText(me.message) : "";
     const isForbiddenState =
       (typeof me.message === "string" && forbiddenStateMessages.has(me.message)) ||
       lowerMessage.includes("suspended") ||

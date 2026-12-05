@@ -6,6 +6,7 @@ import useSWR from 'swr';
 import { useLocale } from '@/components/providers/locale-provider';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { translate } from '@/lib/i18n/messages';
+import { localizeServerMessage } from "@/lib/i18n/client-locale";
 
 interface DashboardRemindersPayload {
   success?: boolean;
@@ -42,7 +43,7 @@ const fetcher = async (url: string) => {
   const payload = (await response.json()) as DashboardRemindersPayload;
 
   if (!response.ok || !payload.success || !payload.data) {
-    throw new Error(payload.message || 'Failed to load collection KPIs');
+    throw new Error(localizeServerMessage(payload.message || 'Failed to load collection KPIs'));
   }
 
   return payload.data;

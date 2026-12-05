@@ -10,6 +10,7 @@ import { adminFeatureFlagsOf, adminFeatureFlagsOfMany, applyLegacyFlagOverrides 
 import type { CompanyFeatureFlagsDTO } from "@/validators/super-admin.schema";
 import { buildPagination } from "@/utils/api/query";
 import { escapeRegex } from "@/lib/custom-fields/values";
+import { createI18nKey } from "@/lib/i18n/messages";
 
 type MaybeObjectId = string | mongoose.Types.ObjectId | null | undefined;
 
@@ -175,7 +176,7 @@ export async function getCompanyDetail(params: {
 }) {
   await ConnectDb();
   if (!isValidObjectId(params.companyId)) {
-    return { success: false as const, status: 400, message: "Invalid company id" };
+    return { success: false as const, status: 400, message: createI18nKey("serverMessages.invalidCompanyId") };
   }
 
   const company = await Company.findOne({ _id: params.companyId, deletedAt: null })
@@ -183,7 +184,7 @@ export async function getCompanyDetail(params: {
     .lean();
 
   if (!company) {
-    return { success: false as const, status: 404, message: "Company not found" };
+    return { success: false as const, status: 404, message: createI18nKey("serverMessages.companyNotFound") };
   }
 
   const auditPage = params.auditPage || 1;
@@ -232,17 +233,17 @@ export async function createCompany(params: {
   await ConnectDb();
 
   if (!isValidObjectId(params.ownerUserId)) {
-    return { success: false as const, status: 400, message: "Invalid owner user id" };
+    return { success: false as const, status: 400, message: createI18nKey("serverMessages.invalidOwnerUserId") };
   }
 
   const existingCompany = await Company.findOne({ slug: params.slug.toLowerCase().trim(), deletedAt: null }).lean();
   if (existingCompany) {
-    return { success: false as const, status: 400, message: "Company slug already exists" };
+    return { success: false as const, status: 400, message: createI18nKey("serverMessages.companySlugAlreadyExists") };
   }
 
   const owner = await User.findById(params.ownerUserId).select("_id companyId").lean();
   if (!owner) {
-    return { success: false as const, status: 404, message: "Owner user not found" };
+    return { success: false as const, status: 404, message: createI18nKey("serverMessages.ownerUserNotFound") };
   }
 
   const company = await Company.create({
@@ -277,7 +278,7 @@ export async function updateCompanyStatus(params: {
 }) {
   await ConnectDb();
   if (!isValidObjectId(params.companyId)) {
-    return { success: false as const, status: 400, message: "Invalid company id" };
+    return { success: false as const, status: 400, message: createI18nKey("serverMessages.invalidCompanyId") };
   }
 
   const update = {
@@ -287,7 +288,7 @@ export async function updateCompanyStatus(params: {
 
   const company = await Company.findOneAndUpdate({ _id: params.companyId, deletedAt: null }, { $set: update }, { new: true }).lean();
   if (!company) {
-    return { success: false as const, status: 404, message: "Company not found" };
+    return { success: false as const, status: 404, message: createI18nKey("serverMessages.companyNotFound") };
   }
 
   if (params.status === "suspended") {
@@ -317,7 +318,7 @@ export async function updateCompanyFeatureFlags(params: {
 }) {
   await ConnectDb();
   if (!isValidObjectId(params.companyId)) {
-    return { success: false as const, status: 400, message: "Invalid company id" };
+    return { success: false as const, status: 400, message: createI18nKey("serverMessages.invalidCompanyId") };
   }
 
   const company = await Company.findOneAndUpdate(
@@ -327,7 +328,7 @@ export async function updateCompanyFeatureFlags(params: {
   ).lean();
 
   if (!company) {
-    return { success: false as const, status: 404, message: "Company not found" };
+    return { success: false as const, status: 404, message: createI18nKey("serverMessages.companyNotFound") };
   }
 
   await recordAuditLog({

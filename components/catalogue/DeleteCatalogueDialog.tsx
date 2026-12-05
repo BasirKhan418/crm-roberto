@@ -15,6 +15,7 @@ import {
 import { useLocale } from '@/components/providers/locale-provider';
 import { Button } from '@/components/ui/button';
 import ErrorMessage from '@/components/ui/ErrorMessage';
+import { localizeServerMessage } from "@/lib/i18n/client-locale";
 
 interface DeleteCatalogueDialogProps {
   open: boolean;
@@ -64,7 +65,7 @@ export default function DeleteCatalogueDialog({ open, item, onClose, onDeleted }
       const data = (await response.json()) as { success?: boolean; message?: string };
 
       if (!response.ok || !data.success) {
-        throw new Error(data.message || t.error);
+        throw new Error(localizeServerMessage(data.message || t.error));
       }
 
       await onDeleted();

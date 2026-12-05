@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { createI18nKey } from "@/lib/i18n/messages";
 
 const nonNegativeNumber = z.number().min(0);
 
@@ -32,15 +33,15 @@ const reminderOffsetsBaseSchema = z.object({
 
 export const reminderOffsetsSchema = reminderOffsetsBaseSchema
   .refine((data) => data.soft < data.medium, {
-    message: 'Soft offset must be less than medium offset',
+    message: createI18nKey("serverMessages.softOffsetMustBeLessThanMedium"),
     path: ['soft'],
   })
   .refine((data) => data.medium < data.firm, {
-    message: 'Medium offset must be less than firm offset',
+    message: createI18nKey("serverMessages.mediumOffsetMustBeLessThanFirm"),
     path: ['medium'],
   })
   .refine((data) => data.formalNotice >= data.firm, {
-    message: 'Formal notice offset must be greater than or equal to firm offset',
+    message: createI18nKey("serverMessages.formalNoticeOffsetMustBeGreaterThan"),
     path: ['formalNotice'],
   });
 
@@ -170,7 +171,7 @@ export const updateReminderSettingsSchema = z
       data.legalRecovery !== undefined ||
       data.channels !== undefined,
     {
-      message: 'At least one settings section must be provided',
+      message: createI18nKey("serverMessages.atLeastOneSettingsSectionMustBe"),
       path: ['general'],
     }
   );

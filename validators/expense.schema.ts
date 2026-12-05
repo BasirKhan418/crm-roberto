@@ -13,6 +13,7 @@ import {
   EXPENSE_ALLOWED_MIME_TYPES,
   EXPENSE_MAX_FILE_SIZE_BYTES,
 } from "@/lib/expenses/upload";
+import { createI18nKey } from "@/lib/i18n/messages";
 
 const toNumber = (value: unknown) => {
   if (typeof value === "number") return value;
@@ -34,7 +35,7 @@ const toNullableString = (value: unknown) => {
 };
 
 const moneyToCentsSchema = z
-  .preprocess(toNumber, z.number().finite().min(0, "Amount cannot be negative"))
+  .preprocess(toNumber, z.number().finite().min(0, createI18nKey("serverMessages.amountCannotBeNegative")))
   .transform((value) => Math.round(value * 100));
 
 const optionalMoneyToCentsSchema = z.preprocess(
@@ -42,7 +43,7 @@ const optionalMoneyToCentsSchema = z.preprocess(
     if (value === null || value === undefined || value === "") return undefined;
     return toNumber(value);
   },
-  z.number().finite().min(0, "Amount cannot be negative").optional()
+  z.number().finite().min(0, createI18nKey("serverMessages.amountCannotBeNegative")).optional()
 ).transform((value) => (typeof value === "number" ? Math.round(value * 100) : undefined));
 
 const optionalDateSchema = z.preprocess(
@@ -55,7 +56,7 @@ const optionalDateSchema = z.preprocess(
 
 const requiredDateSchema = z.coerce.date();
 
-const objectIdSchema = z.string().trim().min(1, "Invalid ID");
+const objectIdSchema = z.string().trim().min(1, createI18nKey("serverMessages.invalidId"));
 const optionalObjectIdSchema = z.preprocess(toNullableString, z.string().trim().min(1).nullable().optional());
 
 export const expenseAttachmentMetadataSchema = z.object({
@@ -103,7 +104,7 @@ export const createManualExpenseSchema = z
     if (input.paymentStatus === "unpaid" && hasPositivePayment) {
       context.addIssue({
         code: z.ZodIssueCode.custom,
-        message: "Amount paid must be zero when payment status is unpaid",
+        message: createI18nKey("serverMessages.amountPaidMustBeZeroWhenPayment"),
         path: ["amountPaidCents"],
       });
     }
@@ -111,7 +112,7 @@ export const createManualExpenseSchema = z
     if (input.paymentStatus === "partial" && !hasPositivePayment) {
       context.addIssue({
         code: z.ZodIssueCode.custom,
-        message: "Amount paid is required when payment status is partial",
+        message: createI18nKey("serverMessages.amountPaidIsRequiredWhenPaymentStatus"),
         path: ["amountPaidCents"],
       });
     }
@@ -119,7 +120,7 @@ export const createManualExpenseSchema = z
     if ((hasPositivePayment || wantsPaidStatus) && !input.paymentMethod) {
       context.addIssue({
         code: z.ZodIssueCode.custom,
-        message: "Payment method is required when an initial payment is recorded",
+        message: createI18nKey("serverMessages.paymentMethodIsRequiredWhenAnInitial"),
         path: ["paymentMethod"],
       });
     }
@@ -127,7 +128,7 @@ export const createManualExpenseSchema = z
     if ((hasPositivePayment || wantsPaidStatus) && !input.paidAt) {
       context.addIssue({
         code: z.ZodIssueCode.custom,
-        message: "Payment date is required when an initial payment is recorded",
+        message: createI18nKey("serverMessages.paymentDateIsRequiredWhenAnInitial"),
         path: ["paidAt"],
       });
     }
@@ -135,7 +136,7 @@ export const createManualExpenseSchema = z
     if ((hasPositivePayment || wantsPaidStatus) && !input.paidBy) {
       context.addIssue({
         code: z.ZodIssueCode.custom,
-        message: "Paid by is required when an initial payment is recorded",
+        message: createI18nKey("serverMessages.paidByIsRequiredWhenAnInitial"),
         path: ["paidBy"],
       });
     }
@@ -182,7 +183,7 @@ export const updateExpenseSchema = z
     if (!input.paymentMethod) {
       context.addIssue({
         code: z.ZodIssueCode.custom,
-        message: "Payment method is required when finalizing draft as paid",
+        message: createI18nKey("serverMessages.paymentMethodIsRequiredWhenFinalizingDraft"),
         path: ["paymentMethod"],
       });
     }
@@ -190,7 +191,7 @@ export const updateExpenseSchema = z
     if (!input.paidBy) {
       context.addIssue({
         code: z.ZodIssueCode.custom,
-        message: "Paid by is required when finalizing draft as paid",
+        message: createI18nKey("serverMessages.paidByIsRequiredWhenFinalizingDraft"),
         path: ["paidBy"],
       });
     }
@@ -198,13 +199,13 @@ export const updateExpenseSchema = z
     if (!input.paidAt) {
       context.addIssue({
         code: z.ZodIssueCode.custom,
-        message: "Payment date is required when finalizing draft as paid",
+        message: createI18nKey("serverMessages.paymentDateIsRequiredWhenFinalizingDraft"),
         path: ["paidAt"],
       });
     }
   })
   .refine((input) => Object.keys(input).some((key) => key !== "confirmPaidFinancialChange"), {
-    message: "At least one field must be provided",
+    message: createI18nKey("serverMessages.atLeastOneFieldMustBeProvided"),
   });
 
 export const expenseListFilterSchema = z.object({
@@ -238,7 +239,7 @@ export const createExpenseCategorySchema = z.object({
 
   context.addIssue({
     code: z.ZodIssueCode.custom,
-    message: "At least one category name (name, nameEn, or nameFr) is required",
+    message: createI18nKey("serverMessages.atLeastOneCategoryNameNameNameen"),
     path: ["name"],
   });
 });
@@ -252,7 +253,7 @@ export const updateExpenseCategorySchema = z
     sortOrder: z.preprocess(toNumber, z.number().int().optional()),
   })
   .refine((input) => Object.keys(input).length > 0, {
-    message: "At least one field must be provided",
+    message: createI18nKey("serverMessages.atLeastOneFieldMustBeProvided"),
   });
 
 export const markExpensePaidSchema = z.object({
@@ -285,15 +286,15 @@ export const deleteExpenseAttachmentSchema = z.object({
   if (details.length < 10) {
     context.addIssue({
       code: z.ZodIssueCode.custom,
-      message: "Reason details must contain at least 10 characters when reason is 'other'",
+      message: createI18nKey("serverMessages.reasonDetailsMustContainAtLeast10"),
       path: ["reasonDetails"],
     });
   }
 });
 
 export const permanentDeleteExpenseSchema = z.object({
-  password: z.string().trim().min(1, "Password confirmation is required").max(256),
-  deleteReason: z.string().trim().min(10, "Deletion reason must contain at least 10 characters").max(500),
+  password: z.string().trim().min(1, createI18nKey("serverMessages.passwordConfirmationIsRequired")).max(256),
+  deleteReason: z.string().trim().min(10, createI18nKey("serverMessages.deletionReasonMustContainAtLeast10")).max(500),
 });
 
 export const expenseActionSchema = z.discriminatedUnion("action", [

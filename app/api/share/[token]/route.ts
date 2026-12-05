@@ -4,6 +4,7 @@ import { recordShareAccess, resolvePublicShare } from "@/db/repository/share-lin
 import { loadTenantScope } from "@/lib/company-scope";
 import { SHARE_NO_STORE_HEADERS, shareNotFound, shareRateLimited } from "@/lib/share/public";
 import { getClientIp } from "@/utils/api/request";
+import { createI18nKey } from "@/lib/i18n/messages";
 
 type RouteParams = { params: Promise<{ token: string }> };
 
@@ -38,6 +39,6 @@ export async function GET(request: NextRequest, { params }: RouteParams) {
     );
   } catch (error) {
     console.error("[GET /api/share/[token]]", error);
-    return NextResponse.json({ success: false, message: "Internal error" }, { status: 500 });
+    return NextResponse.json({ success: false, message: createI18nKey("serverMessages.internalError") }, { status: 500 });
   }
 }

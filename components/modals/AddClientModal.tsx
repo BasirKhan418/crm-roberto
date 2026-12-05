@@ -13,6 +13,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { useLocale } from '@/components/providers/locale-provider';
 import type { CustomFieldValues } from '@/lib/custom-fields/constants';
 import { resolveTranslatedError } from '@/lib/i18n/messages';
+import { localizeServerMessage } from "@/lib/i18n/client-locale";
 
 type ClientType = 'company' | 'individual';
 
@@ -487,7 +488,7 @@ export default function AddClientModal({
       };
       if (!response.ok || !data.success) {
         setCustomFieldErrors(extractCustomFieldErrors(data));
-        throw new Error(data.message || (isEditMode ? t.failedUpdate : t.failedCreate));
+        throw new Error(localizeServerMessage(data.message || (isEditMode ? t.failedUpdate : t.failedCreate)));
       }
       setCustomFieldErrors(null);
 

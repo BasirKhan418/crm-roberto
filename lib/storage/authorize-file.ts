@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 
 import { DEFAULT_PRESIGN_EXPIRES_SECONDS, getStorageDriver } from "@/lib/storage/driver";
+import { createI18nKey } from "@/lib/i18n/messages";
 
 /** Presigned download URLs never live longer than this (00-GROUND-RULES §3.6). */
 export const MAX_DOWNLOAD_URL_SECONDS = DEFAULT_PRESIGN_EXPIRES_SECONDS;
@@ -12,7 +13,7 @@ export type FileDownloadResult =
 function notFound(): FileDownloadResult {
   return {
     ok: false,
-    response: NextResponse.json({ success: false, message: "Attachment not found" }, { status: 404 }),
+    response: NextResponse.json({ success: false, message: createI18nKey("serverMessages.attachmentNotFound") }, { status: 404 }),
   };
 }
 

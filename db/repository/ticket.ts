@@ -25,6 +25,7 @@ import type {
   TicketStatusChangeDTO,
 } from "@/validators/ticket.schema";
 import { isCompanyStorageKey } from "@/lib/storage/keys";
+import { createI18nKey } from "@/lib/i18n/messages";
 
 type TicketAccessScope = {
   ownOrAssignedOnly?: boolean;
@@ -346,7 +347,7 @@ export async function createTicket(params: {
   await ConnectDb();
 
   if (!isValidObjectId(params.companyId) || !isValidObjectId(params.createdBy)) {
-    return { success: false as const, message: "Invalid ticket context" };
+    return { success: false as const, message: createI18nKey("serverMessages.invalidTicketContext") };
   }
 
   if (!hasOnlyOwnTicketStorageKeys(params.companyId, params.payload.attachments ?? [])) {
@@ -596,7 +597,7 @@ export async function getTicketThread(params: {
   await ConnectDb();
 
   if (!isValidObjectId(params.companyId) || !isValidObjectId(params.ticketId)) {
-    return { success: false as const, message: "Invalid ticket context" };
+    return { success: false as const, message: createI18nKey("serverMessages.invalidTicketContext") };
   }
 
   const baseQuery: Record<string, unknown> = {
@@ -613,7 +614,7 @@ export async function getTicketThread(params: {
     .lean<Record<string, unknown> | null>();
 
   if (!ticket) {
-    return { success: false as const, message: "Ticket not found" };
+    return { success: false as const, message: createI18nKey("serverMessages.ticketNotFound") };
   }
 
   const [messages, attachments, auditLogs] = await Promise.all([
@@ -704,7 +705,7 @@ export async function addTicketMessage(params: {
     !isValidObjectId(params.ticketId) ||
     !isValidObjectId(params.authorId)
   ) {
-    return { success: false as const, message: "Invalid ticket message context" };
+    return { success: false as const, message: createI18nKey("serverMessages.invalidTicketMessageContext") };
   }
 
   if (!hasOnlyOwnTicketStorageKeys(params.companyId, params.payload.attachments ?? [])) {
@@ -733,11 +734,11 @@ export async function addTicketMessage(params: {
     } | null>();
 
   if (!ticket) {
-    return { success: false as const, message: "Ticket not found" };
+    return { success: false as const, message: createI18nKey("serverMessages.ticketNotFound") };
   }
 
   if (ticket.status === "archived") {
-    return { success: false as const, message: "Archived tickets cannot be replied to" };
+    return { success: false as const, message: createI18nKey("serverMessages.archivedTicketsCannotBeRepliedTo") };
   }
 
   const createdAttachments = await createTicketAttachments({
@@ -875,7 +876,7 @@ export async function changeTicketStatus(params: {
     !isValidObjectId(params.ticketId) ||
     !isValidObjectId(params.updatedBy)
   ) {
-    return { success: false as const, message: "Invalid ticket status context" };
+    return { success: false as const, message: createI18nKey("serverMessages.invalidTicketStatusContext") };
   }
 
   const baseQuery: Record<string, unknown> = {
@@ -900,7 +901,7 @@ export async function changeTicketStatus(params: {
     } | null>();
 
   if (!ticket) {
-    return { success: false as const, message: "Ticket not found" };
+    return { success: false as const, message: createI18nKey("serverMessages.ticketNotFound") };
   }
 
   const previousStatus = ticket.status;
@@ -1003,7 +1004,7 @@ export async function markTicketRead(params: {
     !isValidObjectId(params.ticketId) ||
     !isValidObjectId(params.userId)
   ) {
-    return { success: false as const, message: "Invalid ticket read context" };
+    return { success: false as const, message: createI18nKey("serverMessages.invalidTicketReadContext") };
   }
 
   const baseQuery: Record<string, unknown> = {
@@ -1025,7 +1026,7 @@ export async function markTicketRead(params: {
     .lean();
 
   if (!updated) {
-    return { success: false as const, message: "Ticket not found" };
+    return { success: false as const, message: createI18nKey("serverMessages.ticketNotFound") };
   }
 
   return {
@@ -1041,7 +1042,7 @@ export async function archiveResolvedOlderThan(params: {
   await ConnectDb();
 
   if (!isValidObjectId(params.companyId)) {
-    return { success: false as const, message: "Invalid company context", archivedCount: 0 };
+    return { success: false as const, message: createI18nKey("serverMessages.invalidCompanyContext"), archivedCount: 0 };
   }
 
   const olderThanDays = Math.max(1, params.olderThanDays || 30);
@@ -1078,7 +1079,7 @@ export async function listLinkedTickets(params: {
   await ConnectDb();
 
   if (!isValidObjectId(params.companyId) || !isValidObjectId(params.linkedId)) {
-    return { success: false as const, message: "Invalid linked ticket context", items: [] };
+    return { success: false as const, message: createI18nKey("serverMessages.invalidLinkedTicketContext"), items: [] };
   }
 
   const query: Record<string, unknown> = {
@@ -1122,7 +1123,7 @@ export async function listTicketRecipients(params: {
   await ConnectDb();
 
   if (!isValidObjectId(params.companyId)) {
-    return { success: false as const, message: "Invalid company context", users: [] };
+    return { success: false as const, message: createI18nKey("serverMessages.invalidCompanyContext"), users: [] };
   }
 
   const query: Record<string, unknown> = {
@@ -1159,7 +1160,7 @@ export async function listTicketsWithoutReplyForReminder(params: {
   await ConnectDb();
 
   if (!isValidObjectId(params.companyId)) {
-    return { success: false as const, message: "Invalid company context", items: [] };
+    return { success: false as const, message: createI18nKey("serverMessages.invalidCompanyContext"), items: [] };
   }
 
   const olderThanHours = Math.max(1, params.olderThanHours || 48);
@@ -1198,7 +1199,7 @@ export async function getMyTicketSummary(params: {
   if (!isValidObjectId(params.companyId) || !isValidObjectId(params.userId)) {
     return {
       success: false as const,
-      message: "Invalid ticket summary context",
+      message: createI18nKey("serverMessages.invalidTicketSummaryContext"),
       data: {
         open: 0,
         waiting: 0,

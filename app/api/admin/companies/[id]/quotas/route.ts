@@ -6,6 +6,7 @@ import { getClientIp } from "@/utils/api/request";
 import { buildValidationError } from "@/utils/api/validation";
 import { companyIdParamsSchema } from "@/validators/super-admin.schema";
 import { updateCompanyQuotasSchema } from "@/validators/usage.schema";
+import { createI18nKey } from "@/lib/i18n/messages";
 
 type RouteParams = { params: Promise<{ id: string }> };
 
@@ -17,11 +18,11 @@ export async function GET(_request: NextRequest, { params }: RouteParams) {
     const parsed = companyIdParamsSchema.safeParse(await params);
     if (!parsed.success) return NextResponse.json(buildValidationError(parsed.error), { status: 400 });
     const item = await getCompanyQuotaOverview(parsed.data.id);
-    if (!item) return NextResponse.json({ success: false, message: "Company not found" }, { status: 404 });
+    if (!item) return NextResponse.json({ success: false, message: createI18nKey("serverMessages.companyNotFound") }, { status: 404 });
     return NextResponse.json({ success: true, item });
   } catch (error) {
     console.error("[GET /api/admin/companies/[id]/quotas]", error);
-    return NextResponse.json({ success: false, message: "Internal error" }, { status: 500 });
+    return NextResponse.json({ success: false, message: createI18nKey("serverMessages.internalError") }, { status: 500 });
   }
 }
 
@@ -41,10 +42,10 @@ export async function PATCH(request: NextRequest, { params }: RouteParams) {
     const parsed = updateCompanyQuotasSchema.safeParse(body);
     if (!parsed.success) return NextResponse.json(buildValidationError(parsed.error), { status: 400 });
     const item = await updateCompanyQuotas({ companyId: parsedParams.data.id, input: parsed.data, performedBy: session.admin.sub, ipAddress: getClientIp(request) });
-    if (!item) return NextResponse.json({ success: false, message: "Company not found" }, { status: 404 });
+    if (!item) return NextResponse.json({ success: false, message: createI18nKey("serverMessages.companyNotFound") }, { status: 404 });
     return NextResponse.json({ success: true, item });
   } catch (error) {
     console.error("[PATCH /api/admin/companies/[id]/quotas]", error);
-    return NextResponse.json({ success: false, message: "Internal error" }, { status: 500 });
+    return NextResponse.json({ success: false, message: createI18nKey("serverMessages.internalError") }, { status: 500 });
   }
 }

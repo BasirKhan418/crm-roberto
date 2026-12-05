@@ -2,6 +2,7 @@
  * M09/B6: small HTTP helpers shared by the template routes (route files export handlers only).
  */
 import { NextResponse } from "next/server";
+import { createI18nKey } from "@/lib/i18n/messages";
 
 export async function readJsonBody(request: Request): Promise<unknown> {
   try {
@@ -25,5 +26,5 @@ export function templateFailure(result: { status: number; message: string; issue
 
 export function templateInternalError(label: string, error: unknown) {
   console.error(label, error);
-  return NextResponse.json({ success: false, message: "Internal error" }, { status: 500 });
+  return NextResponse.json({ success: false, message: createI18nKey("serverMessages.internalError") }, { status: 500 });
 }

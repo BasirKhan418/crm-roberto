@@ -14,6 +14,8 @@ import { parseListQuery } from '@/utils/api/query';
 import { buildValidationError } from '@/utils/api/validation';
 import { updateClientSchema } from '@/validators/client.schema';
 import { customFieldsForUpdate, withCustomFields } from '@/lib/custom-fields/route-helpers';
+import { createI18nKey } from "@/lib/i18n/messages";
+import { unexpectedErrorMessage } from "@/lib/i18n/server-messages";
 
 interface RouteParams {
   params: Promise<{ id: string }>;
@@ -28,7 +30,7 @@ export async function GET(request: NextRequest, { params }: RouteParams) {
     const scope = auth.tenant;
     const client = await getClientById(scope, id);
     if (!client) {
-      return NextResponse.json({ success: false, message: 'Client not found' }, { status: 404 });
+      return NextResponse.json({ success: false, message: createI18nKey("serverMessages.clientNotFound") }, { status: 404 });
     }
 
     const timelineOptions = parseListQuery(request.nextUrl.searchParams, {
@@ -61,7 +63,7 @@ export async function GET(request: NextRequest, { params }: RouteParams) {
       pagination: timeline.pagination,
     });
   } catch (error) {
-    return NextResponse.json({ success: false, message: `Error fetching client detail: ${String(error)}` }, { status: 500 });
+    return NextResponse.json({ success: false, message: unexpectedErrorMessage(error, "Error fetching client detail") }, { status: 500 });
   }
 }
 
@@ -83,7 +85,7 @@ export async function PATCH(request: NextRequest, { params }: RouteParams) {
     if (!cf.ok) return cf.response;
     const updated = await updateClientById(scope, id, withCustomFields(parsed.data, cf.value));
     if (!updated) {
-      return NextResponse.json({ success: false, message: 'Client not found' }, { status: 404 });
+      return NextResponse.json({ success: false, message: createI18nKey("serverMessages.clientNotFound") }, { status: 404 });
     }
 
     await createActivityLog(auth.user.id, {
@@ -93,9 +95,9 @@ export async function PATCH(request: NextRequest, { params }: RouteParams) {
       entityId: updated._id,
     });
 
-    return NextResponse.json({ success: true, message: 'Client updated successfully', data: updated });
+    return NextResponse.json({ success: true, message: createI18nKey("serverMessages.clientUpdatedSuccessfully"), data: updated });
   } catch (error) {
-    return NextResponse.json({ success: false, message: `Error updating client: ${String(error)}` }, { status: 500 });
+    return NextResponse.json({ success: false, message: unexpectedErrorMessage(error, "Error updating client") }, { status: 500 });
   }
 }
 
@@ -109,12 +111,12 @@ export async function DELETE(_request: NextRequest, { params }: RouteParams) {
     const existing = await getClientById(scope, id);
 
     if (!existing) {
-      return NextResponse.json({ success: false, message: 'Client not found' }, { status: 404 });
+      return NextResponse.json({ success: false, message: createI18nKey("serverMessages.clientNotFound") }, { status: 404 });
     }
 
     const removed = await deleteClientById(scope, id);
     if (!removed) {
-      return NextResponse.json({ success: false, message: 'Client not found' }, { status: 404 });
+      return NextResponse.json({ success: false, message: createI18nKey("serverMessages.clientNotFound") }, { status: 404 });
     }
 
     await createActivityLog(auth.user.id, {
@@ -124,8 +126,8 @@ export async function DELETE(_request: NextRequest, { params }: RouteParams) {
       entityId: existing._id,
     });
 
-    return NextResponse.json({ success: true, message: 'Client deleted successfully' });
+    return NextResponse.json({ success: true, message: createI18nKey("serverMessages.clientDeletedSuccessfully") });
   } catch (error) {
-    return NextResponse.json({ success: false, message: `Error deleting client: ${String(error)}` }, { status: 500 });
+    return NextResponse.json({ success: false, message: unexpectedErrorMessage(error, "Error deleting client") }, { status: 500 });
   }
 }

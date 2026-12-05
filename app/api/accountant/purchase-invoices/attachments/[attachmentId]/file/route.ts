@@ -6,6 +6,8 @@ import { authorizeFileDownload } from "@/lib/storage/authorize-file";
 import Expense from "@/db/models/Expense";
 import ExpenseAttachment from "@/db/models/ExpenseAttachment";
 import getAccountantSession from "@/utils/middlewares/accountantSession";
+import { createI18nKey } from "@/lib/i18n/messages";
+import { unexpectedErrorMessage } from "@/lib/i18n/server-messages";
 
 export const runtime = "nodejs";
 
@@ -38,7 +40,7 @@ export async function GET(request: NextRequest, { params }: RouteParams) {
 
     const { attachmentId } = await params;
     if (!isValidObjectId(attachmentId)) {
-      return NextResponse.json({ success: false, message: "Invalid attachment id" }, { status: 400 });
+      return NextResponse.json({ success: false, message: createI18nKey("serverMessages.invalidAttachmentId") }, { status: 400 });
     }
 
     await ConnectDb();
@@ -58,7 +60,7 @@ export async function GET(request: NextRequest, { params }: RouteParams) {
       } | null>();
 
     if (!attachment?.expenseId || !attachment.storageKey) {
-      return NextResponse.json({ success: false, message: "Attachment not found" }, { status: 404 });
+      return NextResponse.json({ success: false, message: createI18nKey("serverMessages.attachmentNotFound") }, { status: 404 });
     }
 
     const expense = await Expense.findOne({
@@ -71,7 +73,7 @@ export async function GET(request: NextRequest, { params }: RouteParams) {
       .lean();
 
     if (!expense) {
-      return NextResponse.json({ success: false, message: "Attachment not found" }, { status: 404 });
+      return NextResponse.json({ success: false, message: createI18nKey("serverMessages.attachmentNotFound") }, { status: 404 });
     }
 
     const download = await authorizeFileDownload({
@@ -85,7 +87,7 @@ export async function GET(request: NextRequest, { params }: RouteParams) {
     return download.response;
   } catch (error) {
     return NextResponse.json(
-      { success: false, message: `Error fetching purchase attachment: ${String(error)}` },
+      { success: false, message: unexpectedErrorMessage(error, "Error fetching purchase attachment") },
       { status: 500 }
     );
   }

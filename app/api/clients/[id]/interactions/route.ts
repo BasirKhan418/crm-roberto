@@ -6,6 +6,7 @@ import { getClientById } from '@/db/repository/client';
 import { buildValidationError } from '@/utils/api/validation';
 import { createI18nKey as i18nKey } from '@/lib/i18n/messages';
 import { authorizeCompanyRoute } from '@/lib/company-route-access';
+import { unexpectedErrorMessage } from "@/lib/i18n/server-messages";
 
 interface RouteParams {
   params: Promise<{ id: string }>;
@@ -31,7 +32,7 @@ export async function GET(_request: NextRequest, { params }: RouteParams) {
 
     const client = await getClientById(scope, id);
     if (!client) {
-      return NextResponse.json({ success: false, message: 'Client not found' }, { status: 404 });
+      return NextResponse.json({ success: false, message: i18nKey("serverMessages.clientNotFound") }, { status: 404 });
     }
 
     const interactions = await listClientInteractions(scope, id);
@@ -39,7 +40,7 @@ export async function GET(_request: NextRequest, { params }: RouteParams) {
     return NextResponse.json({ success: true, data: interactions });
   } catch (error) {
     return NextResponse.json(
-      { success: false, message: `Error fetching interactions: ${String(error)}` },
+      { success: false, message: unexpectedErrorMessage(error, "Error fetching interactions") },
       { status: 500 },
     );
   }
@@ -58,7 +59,7 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
 
     const client = await getClientById(scope, id);
     if (!client) {
-      return NextResponse.json({ success: false, message: 'Client not found' }, { status: 404 });
+      return NextResponse.json({ success: false, message: i18nKey("serverMessages.clientNotFound") }, { status: 404 });
     }
 
     const body = await request.json();
@@ -73,7 +74,7 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
     return NextResponse.json({ success: true, data: interaction }, { status: 201 });
   } catch (error) {
     return NextResponse.json(
-      { success: false, message: `Error creating interaction: ${String(error)}` },
+      { success: false, message: unexpectedErrorMessage(error, "Error creating interaction") },
       { status: 500 },
     );
   }

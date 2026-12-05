@@ -8,6 +8,7 @@ import {
   TICKET_STATUSES,
   TICKET_TYPES,
 } from "@/lib/tickets/constants";
+import { createI18nKey } from "@/lib/i18n/messages";
 
 const objectIdPattern = /^[0-9a-fA-F]{24}$/;
 
@@ -42,7 +43,7 @@ const toBoolean = (value: unknown) => {
   return value;
 };
 
-const objectIdSchema = z.string().trim().regex(objectIdPattern, "Invalid ID");
+const objectIdSchema = z.string().trim().regex(objectIdPattern, createI18nKey("serverMessages.invalidId"));
 
 export const ticketAttachmentMetadataSchema = z.object({
   originalName: z.string().trim().min(1),
@@ -73,7 +74,7 @@ export const createTicketSchema = z
     if (!input.body && input.attachments.length === 0) {
       context.addIssue({
         code: "custom",
-        message: "Either message body or at least one attachment is required",
+        message: createI18nKey("serverMessages.eitherMessageBodyOrAtLeastOne"),
         path: ["body"],
       });
     }
@@ -104,7 +105,7 @@ export const ticketReplySchema = z
     if (!input.body && input.attachments.length === 0) {
       context.addIssue({
         code: "custom",
-        message: "Either message body or at least one attachment is required",
+        message: createI18nKey("serverMessages.eitherMessageBodyOrAtLeastOne"),
         path: ["body"],
       });
     }

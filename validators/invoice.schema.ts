@@ -2,6 +2,7 @@ import { z } from 'zod';
 
 import { refineStructuredQuantity, structuredLineFields, zeroNonItemLine } from '@/validators/quote.schema';
 import { customFieldsInputSchema } from "@/validators/custom-field.schema";
+import { createI18nKey } from "@/lib/i18n/messages";
 
 const emptyToNull = (value: unknown) =>
   typeof value === 'string' && value.trim() === '' ? null : value;
@@ -37,7 +38,7 @@ const legalRecoveryCourtLocationSchema = z.enum(['luxembourg', 'esch_sur_alzette
 
 const invoiceLineItemSchema = z.object({
   lineType: z.enum(['catalog', 'custom', 'free_text', 'item']).optional(),
-  productId: z.string().regex(/^[0-9a-fA-F]{24}$/, 'Invalid product id').nullable().optional(),
+  productId: z.string().regex(/^[0-9a-fA-F]{24}$/, createI18nKey("serverMessages.invalidProductId")).nullable().optional(),
   productImageUrl: z.preprocess(emptyToNull, z.string().trim().url().nullable().optional()),
   name: z.string().trim().min(1),
   // M04/B1: structured invoice lines (copied from a structured quote) keep their kind; > 0 for items.
@@ -57,7 +58,7 @@ export const updateInvoiceSchema = z.object({
   dueDate: z
     .preprocess(emptyToUndefined, z.coerce.date().optional())
     .refine((value) => value === undefined || value >= getTodayStart(), {
-      message: 'Due date cannot be earlier than today',
+      message: createI18nKey("serverMessages.dueDateCannotBeEarlierThanToday"),
     }),
   legalRecoveryCourtLocation: z.preprocess(emptyToNull, legalRecoveryCourtLocationSchema.optional()),
 }).refine(
@@ -69,7 +70,7 @@ export const updateInvoiceSchema = z.object({
     value.legalRecoveryCourtLocation !== undefined ||
     value.customFields !== undefined,
   {
-    message: 'At least one field must be provided for update',
+    message: createI18nKey("serverMessages.atLeastOneFieldMustBeProvided2"),
     path: ['general'],
   }
 );

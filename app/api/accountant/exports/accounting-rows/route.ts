@@ -4,6 +4,7 @@ import { buildAccountingRowsExport, recordReportAudit } from "@/db/repository/ac
 import { parseAccountantExportRequest } from "@/app/api/accountant/exports/_shared";
 import getAccountantSession from "@/utils/middlewares/accountantSession";
 import { getClientIp } from "@/utils/api/request";
+import { unexpectedErrorMessage } from "@/lib/i18n/server-messages";
 
 export const runtime = "nodejs";
 
@@ -66,6 +67,6 @@ export async function GET(request: NextRequest) {
       },
     });
   } catch (error) {
-    return NextResponse.json({ success: false, message: `Error exporting accounting rows: ${String(error)}` }, { status: 500 });
+    return NextResponse.json({ success: false, message: unexpectedErrorMessage(error, "Error exporting accounting rows") }, { status: 500 });
   }
 }

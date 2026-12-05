@@ -11,6 +11,7 @@ import { createActivityLog } from '@/db/repository/activity';
 import { sendClientReplyNotificationToAdmin } from '@/lib/email';
 import type { TranslationLocale } from '@/lib/i18n/messages';
 import { buildQuoteConversation } from '@/lib/quote-conversation';
+import { createI18nKey } from "@/lib/i18n/messages";
 
 export const runtime = 'nodejs';
 
@@ -28,11 +29,11 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
     const locale: TranslationLocale = body.locale === 'fr' ? 'fr' : 'en';
 
     if (!message) {
-      return NextResponse.json({ success: false, error: 'Message is required' }, { status: 400 });
+      return NextResponse.json({ success: false, error: createI18nKey("serverMessages.messageIsRequired") }, { status: 400 });
     }
 
     if (message.length > 2000) {
-      return NextResponse.json({ success: false, error: 'Message cannot exceed 2000 characters' }, { status: 400 });
+      return NextResponse.json({ success: false, error: createI18nKey("serverMessages.messageCannotExceed2000Characters") }, { status: 400 });
     }
 
     const quote = await Quote.findOne({ rejectedSignToken: token });
@@ -65,7 +66,7 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
     );
 
     if (!updatedQuote) {
-      return NextResponse.json({ success: false, error: 'Quote could not be updated' }, { status: 404 });
+      return NextResponse.json({ success: false, error: createI18nKey("serverMessages.quoteCouldNotBeUpdated") }, { status: 404 });
     }
 
     await createActivityLog(String(quote.user), {
@@ -130,6 +131,6 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
     });
   } catch (error) {
     console.error('Error sending client reply:', error);
-    return NextResponse.json({ success: false, error: 'Failed to send reply' }, { status: 500 });
+    return NextResponse.json({ success: false, error: createI18nKey("serverMessages.failedToSendReply") }, { status: 500 });
   }
 }

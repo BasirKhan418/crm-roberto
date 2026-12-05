@@ -11,6 +11,7 @@ import { resolveTranslatedError } from '@/lib/i18n/messages';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from '@/components/ui/card';
+import { localizeServerMessage } from "@/lib/i18n/client-locale";
 
 type StripeConnectStatus = {
   connected: boolean;
@@ -211,7 +212,7 @@ export default function StripeSettingsPage({ embedded = false }: StripeSettingsP
       const response = await fetch('/api/stripe/connect', { method: 'DELETE' });
       const payload = (await response.json()) as { success?: boolean; message?: string };
       if (!response.ok || !payload.success) {
-        throw new Error(payload.message || t.disconnectFailed);
+        throw new Error(localizeServerMessage(payload.message || t.disconnectFailed));
       }
 
       setStatus({ connected: false, chargesEnabled: false, payoutsEnabled: false, onboardingComplete: false });

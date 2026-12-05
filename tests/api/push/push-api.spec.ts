@@ -64,10 +64,10 @@ test.describe("push subscriptions (company-self)", () => {
       expect(mine[0].payload).toMatchObject({ url: "/field", tag: "push-test", icon: "/icons/icon-192.png", badge: "/icons/badge-72.png" });
 
       for (const intruder of [as(alpha, "standard_user"), as(alpha, "administrator"), as(beta, "administrator")]) {
-        await expectStatus(await send(request, "DELETE", "/api/push/subscribe", intruder, { endpoint }), 404, "Subscription not found");
+        await expectStatus(await send(request, "DELETE", "/api/push/subscribe", intruder, { endpoint }), 404, "__i18n__:serverMessages.subscriptionNotFound");
       }
       await expectStatus(await send(request, "DELETE", "/api/push/subscribe", owner, { endpoint }), 200);
-      await expectStatus(await send(request, "DELETE", "/api/push/subscribe", owner, { endpoint }), 404, "Subscription not found");
+      await expectStatus(await send(request, "DELETE", "/api/push/subscribe", owner, { endpoint }), 404, "__i18n__:serverMessages.subscriptionNotFound");
     } finally {
       await send(request, "DELETE", "/api/push/subscribe", owner, { endpoint });
     }

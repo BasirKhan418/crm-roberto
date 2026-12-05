@@ -13,6 +13,8 @@ import {
   isExpenseMimeTypeAllowed,
 } from "@/lib/expenses/upload";
 import { buildPrivateStoragePlaceholderUrl } from "@/lib/storage/private-file-urls";
+import { createI18nKey } from "@/lib/i18n/messages";
+import { unexpectedErrorMessage } from "@/lib/i18n/server-messages";
 
 const URL_EXPIRES_IN_SECONDS = 60 * 5;
 
@@ -32,7 +34,7 @@ export async function POST(request: NextRequest) {
 
     if (!isExpenseMimeTypeAllowed(parsed.data.fileType)) {
       return NextResponse.json(
-        { success: false, message: "Unsupported file type for expenses" },
+        { success: false, message: createI18nKey("serverMessages.unsupportedFileTypeForExpenses") },
         { status: 400 }
       );
     }
@@ -41,7 +43,7 @@ export async function POST(request: NextRequest) {
       return NextResponse.json(
         {
           success: false,
-          message: `File too large. Max ${formatFileSizeMb(EXPENSE_MAX_FILE_SIZE_BYTES)} MB allowed`,
+          message: createI18nKey("serverMessages.fileTooLarge", { maxMb: formatFileSizeMb(EXPENSE_MAX_FILE_SIZE_BYTES) }),
         },
         { status: 400 }
       );
@@ -75,7 +77,7 @@ export async function POST(request: NextRequest) {
     );
   } catch (error) {
     return NextResponse.json(
-      { success: false, message: `Error generating expense upload url: ${String(error)}` },
+      { success: false, message: unexpectedErrorMessage(error, "Error generating expense upload url") },
       { status: 500 }
     );
   }

@@ -10,6 +10,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { useLocale } from '@/components/providers/locale-provider';
 import { resolveTranslatedError } from '@/lib/i18n/messages';
+import { localizeServerMessage } from "@/lib/i18n/client-locale";
 
 interface AddSupplierModalProps {
   onClose: () => void;
@@ -112,7 +113,7 @@ export default function AddSupplierModal({ onClose, onSuccess }: AddSupplierModa
 
       const data = (await response.json()) as { success: boolean; message?: string };
       if (!response.ok || !data.success) {
-        throw new Error(data.message || t.failedCreate);
+        throw new Error(localizeServerMessage(data.message || t.failedCreate));
       }
 
       toast.success(t.created);

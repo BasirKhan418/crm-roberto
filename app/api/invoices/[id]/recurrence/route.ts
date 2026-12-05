@@ -13,6 +13,7 @@ import { buildValidationError } from '@/utils/api/validation';
 import { stopRecurrenceSchema, upsertRecurrenceSchema } from '@/validators/recurrence.schema';
 import { authorizeCompanyRoute } from '@/lib/company-route-access';
 import { scopedFilter } from '@/lib/tenant';
+import { unexpectedErrorMessage } from "@/lib/i18n/server-messages";
 
 interface RouteParams {
   params: Promise<{ id: string }>;
@@ -28,7 +29,7 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
 
     const { id } = await params;
     if (!mongoose.Types.ObjectId.isValid(id)) {
-      return NextResponse.json({ success: false, message: 'Invoice not found' }, { status: 404 });
+      return NextResponse.json({ success: false, message: i18nKey("serverMessages.invoiceNotFound") }, { status: 404 });
     }
 
     const body = await request.json();
@@ -47,7 +48,7 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
     } | null>();
 
     if (!invoice) {
-      return NextResponse.json({ success: false, message: 'Invoice not found' }, { status: 404 });
+      return NextResponse.json({ success: false, message: i18nKey("serverMessages.invoiceNotFound") }, { status: 404 });
     }
 
     // M07/B7: only standard invoices recur (advance / progress / final invoices and credit notes are one-offs).
@@ -91,7 +92,7 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
     ).lean();
 
     if (!updated) {
-      return NextResponse.json({ success: false, message: 'Invoice not found' }, { status: 404 });
+      return NextResponse.json({ success: false, message: i18nKey("serverMessages.invoiceNotFound") }, { status: 404 });
     }
 
     await createActivityLog(user.id, {
@@ -107,7 +108,7 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
 
     return NextResponse.json({ success: true, data: updated });
   } catch (error) {
-    return NextResponse.json({ success: false, message: `Error updating recurrence: ${String(error)}` }, { status: 500 });
+    return NextResponse.json({ success: false, message: unexpectedErrorMessage(error, "Error updating recurrence") }, { status: 500 });
   }
 }
 
@@ -121,7 +122,7 @@ export async function DELETE(request: NextRequest, { params }: RouteParams) {
 
     const { id } = await params;
     if (!mongoose.Types.ObjectId.isValid(id)) {
-      return NextResponse.json({ success: false, message: 'Invoice not found' }, { status: 404 });
+      return NextResponse.json({ success: false, message: i18nKey("serverMessages.invoiceNotFound") }, { status: 404 });
     }
 
     const body = await request.json().catch(() => ({}));
@@ -149,7 +150,7 @@ export async function DELETE(request: NextRequest, { params }: RouteParams) {
     ).lean<{ _id: mongoose.Types.ObjectId; invoiceNumber: string } | null>();
 
     if (!updated) {
-      return NextResponse.json({ success: false, message: 'Invoice not found' }, { status: 404 });
+      return NextResponse.json({ success: false, message: i18nKey("serverMessages.invoiceNotFound") }, { status: 404 });
     }
 
     await createActivityLog(user.id, {
@@ -164,6 +165,6 @@ export async function DELETE(request: NextRequest, { params }: RouteParams) {
 
     return NextResponse.json({ success: true, data: updated });
   } catch (error) {
-    return NextResponse.json({ success: false, message: `Error stopping recurrence: ${String(error)}` }, { status: 500 });
+    return NextResponse.json({ success: false, message: unexpectedErrorMessage(error, "Error stopping recurrence") }, { status: 500 });
   }
 }

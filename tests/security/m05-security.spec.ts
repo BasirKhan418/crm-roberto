@@ -289,7 +289,7 @@ test.describe("push subscriptions and self routes", () => {
       const created = await send(request, "POST", "/api/push/subscribe", owner, { ...subscription(endpoint), userId: alpha.users.administrator!.id, companyId: beta.id, disabledAt: null, failureCount: 99 });
       await expectStatus(created, 201);
       for (const other of [as(alpha, "administrator"), as(beta, "administrator"), as(beta, "standard_user")]) {
-        await expectStatus(await send(request, "DELETE", "/api/push/subscribe", other, { endpoint }), 404, "Subscription not found");
+        await expectStatus(await send(request, "DELETE", "/api/push/subscribe", other, { endpoint }), 404, "__i18n__:serverMessages.subscriptionNotFound");
       }
       await expectStatus(await send(request, "DELETE", "/api/push/subscribe", owner, { endpoint, userId: alpha.users.administrator!.id }), 200);
     } finally {
@@ -305,9 +305,9 @@ test.describe("push subscriptions and self routes", () => {
     try {
       await expectStatus(await send(request, "POST", "/api/push/subscribe", first, subscription(endpoint)), 201);
       await expectStatus(await send(request, "POST", "/api/push/subscribe", second, subscription(endpoint)), 201);
-      await expectStatus(await send(request, "DELETE", "/api/push/subscribe", first, { endpoint }), 404, "Subscription not found");
+      await expectStatus(await send(request, "DELETE", "/api/push/subscribe", first, { endpoint }), 404, "__i18n__:serverMessages.subscriptionNotFound");
       await expectStatus(await send(request, "POST", "/api/push/subscribe", third, subscription(endpoint)), 201);
-      await expectStatus(await send(request, "DELETE", "/api/push/subscribe", second, { endpoint }), 404, "Subscription not found");
+      await expectStatus(await send(request, "DELETE", "/api/push/subscribe", second, { endpoint }), 404, "__i18n__:serverMessages.subscriptionNotFound");
 
       // Pushes for that endpoint now go to Beta's secretary only.
       const pushed = await send(request, "POST", "/api/push/test", third);

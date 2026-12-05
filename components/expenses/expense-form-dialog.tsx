@@ -57,6 +57,7 @@ import {
 import { resolveExpenseCategoryNameByLocale } from '@/lib/expenses/category-i18n';
 import { formatInvoiceDisplayNumber } from '@/lib/i18n/messages';
 import { cn } from '@/lib/utils';
+import { localizeServerMessage } from "@/lib/i18n/client-locale";
 
 type Mode = 'create' | 'edit';
 
@@ -624,7 +625,7 @@ export function ExpenseFormDialog({
         const payload = (await response.json().catch(() => null)) as ExpenseLookupSearchResponse | null;
 
         if (!response.ok || !payload?.success) {
-          throw new Error(payload?.message || 'Failed to load invoice lookups');
+          throw new Error(localizeServerMessage(payload?.message || 'Failed to load invoice lookups'));
         }
 
         if (!cancelled) {
@@ -1181,7 +1182,7 @@ export function ExpenseFormDialog({
       !presignPayload.fileUrl ||
       !presignPayload.key
     ) {
-      throw new Error(presignPayload?.message || t.cameraDraftFailed);
+      throw new Error(localizeServerMessage(presignPayload?.message || t.cameraDraftFailed));
     }
 
     const uploadResponse = await fetch(presignPayload.uploadUrl, {
@@ -1222,7 +1223,7 @@ export function ExpenseFormDialog({
       | null;
 
     if (!attachmentResponse.ok || !attachmentPayload?.success) {
-      throw new Error(attachmentPayload?.message || t.cameraCaptureAttachFailedAfterCreate);
+      throw new Error(localizeServerMessage(attachmentPayload?.message || t.cameraCaptureAttachFailedAfterCreate));
     }
   }
 
@@ -1246,7 +1247,7 @@ export function ExpenseFormDialog({
         | null;
 
       if (!draftResponse.ok || !draftPayload?.success || !draftPayload.expense) {
-        throw new Error(draftPayload?.message || t.cameraDraftFailed);
+        throw new Error(localizeServerMessage(draftPayload?.message || t.cameraDraftFailed));
       }
 
       const createdExpenseId = getExpenseIdFromPayload(draftPayload.expense);
@@ -1501,7 +1502,7 @@ export function ExpenseFormDialog({
           | null;
 
         if (!response.ok || !result?.success || !result.expense) {
-          throw new Error(result?.message || t.saveFailed);
+          throw new Error(localizeServerMessage(result?.message || t.saveFailed));
         }
 
         dispatchExpenseRefresh(getExpenseIdFromPayload(result.expense) || initialExpense._id);
@@ -1532,7 +1533,7 @@ export function ExpenseFormDialog({
         | null;
 
       if (!response.ok || !result?.success || !result.expense) {
-        throw new Error(result?.message || t.saveFailed);
+        throw new Error(localizeServerMessage(result?.message || t.saveFailed));
       }
 
       const createdExpenseId = getExpenseIdFromPayload(result.expense);

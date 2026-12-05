@@ -42,7 +42,7 @@ export const updateCompanyUserSchema = z.object({
     value.account_status !== undefined ||
     value.revokeAccess !== undefined,
   {
-    message: "At least one user update action is required",
+    message: i18nKey("serverMessages.atLeastOneUserUpdateActionIs"),
     path: ["userId"],
   }
 );

@@ -5,6 +5,7 @@ import { buildValidationError } from '@/utils/api/validation';
 import { denyIfCompanyInactive } from '@/lib/company-route-access';
 import getMe from '@/utils/middlewares/useMe';
 import { changePasswordSchema } from '@/validators/auth.schema';
+import { unexpectedErrorMessage } from "@/lib/i18n/server-messages";
 
 export async function POST(request: NextRequest) {
   try {
@@ -32,7 +33,7 @@ export async function POST(request: NextRequest) {
     return NextResponse.json(result, { status: result.success ? 200 : 400 });
   } catch (error) {
     return NextResponse.json(
-      { success: false, message: `Error changing password: ${String(error)}` },
+      { success: false, message: unexpectedErrorMessage(error, "Error changing password") },
       { status: 500 }
     );
   }

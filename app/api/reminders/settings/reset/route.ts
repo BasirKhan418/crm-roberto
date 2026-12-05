@@ -7,6 +7,7 @@ import { COMPANY_ADMIN_ONLY_MESSAGE, getCompanyOwnerAccess } from '@/lib/company
 import { authorizeSelfRoute } from '@/lib/company-route-access';
 import { resetReminderSettingsSchema } from '@/validators/reminder-settings.schema';
 import { scopedFilter } from '@/lib/tenant';
+import { unexpectedErrorMessage } from "@/lib/i18n/server-messages";
 
 type ResetSection = 'offsets' | 'templates' | 'lateFee' | 'legalNotice' | 'legalRecovery';
 
@@ -41,6 +42,6 @@ export const POST = async (request: NextRequest) => {
 
     return NextResponse.json({ success: true, data: updated });
   } catch (error) {
-    return NextResponse.json({ message: `Error resetting reminder settings: ${String(error)}`, success: false }, { status: 500 });
+    return NextResponse.json({ message: unexpectedErrorMessage(error, "Error resetting reminder settings"), success: false }, { status: 500 });
   }
 };

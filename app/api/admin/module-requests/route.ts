@@ -4,6 +4,7 @@ import { getAdminSession } from "@/app/api/admin/_shared";
 import { listModuleRequests } from "@/db/repository/company-modules";
 import { buildValidationError } from "@/utils/api/validation";
 import { moduleRequestsQuerySchema } from "@/validators/company-modules.schema";
+import { createI18nKey } from "@/lib/i18n/messages";
 
 /**
  * GET /api/admin/module-requests (admin): module requests of every company, newest first (?companyId, ?moduleKey,
@@ -20,6 +21,6 @@ export async function GET(request: NextRequest) {
     return NextResponse.json({ success: true, items: result.items, pagination: result.pagination });
   } catch (error) {
     console.error("[GET /api/admin/module-requests]", error);
-    return NextResponse.json({ success: false, message: "Internal error" }, { status: 500 });
+    return NextResponse.json({ success: false, message: createI18nKey("serverMessages.internalError") }, { status: 500 });
   }
 }

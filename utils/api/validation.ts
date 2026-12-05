@@ -1,6 +1,6 @@
 import { ZodError } from 'zod';
 
-import { createI18nKey } from '@/lib/i18n/messages';
+import { createI18nKey, isI18nKey, messageMatchText } from '@/lib/i18n/messages';
 
 export interface ValidationIssue {
   field: string;
@@ -40,14 +40,16 @@ export function buildValidationError(
   const missingFields = Array.from(
     new Set(
       errors
-        .filter((issue) => issue.field !== 'general' && /required|must be provided/i.test(issue.message))
+        .filter((issue) => issue.field !== 'general' && /required|must be provided/i.test(messageMatchText(issue.message)))
         .map((issue) => issue.field)
     )
   );
 
   return {
     success: false,
-    message: errors[0]?.message || fallbackMessage,
+    // The first issue is shown to the user: only a translation key can follow their language.
+    // Zod's built-in texts are English, so they give way to the translated fallback.
+    message: errors[0]?.message && isI18nKey(errors[0].message) ? errors[0].message : fallbackMessage,
     errors,
     fieldErrors,
     missingFields,

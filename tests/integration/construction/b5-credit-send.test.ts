@@ -183,7 +183,7 @@ describe("sending", () => {
     const response = await sendRoute(request(`/api/invoices/${progress._id}/send`, "POST", sendBody({ to, cc: ["boss@billing.test"], message: marker })), params({ id: progress._id }));
     const body = await response.json();
     expect(response.status, JSON.stringify(body)).toBe(200);
-    expect(body).toEqual({ success: true, message: "Invoice sent successfully", recipients: { to: ["a@billing.test", "b@billing.test", "c@billing.test"], cc: ["boss@billing.test"] } });
+    expect(body).toEqual({ success: true, message: "__i18n__:serverMessages.invoiceSentSuccessfully", recipients: { to: ["a@billing.test", "b@billing.test", "c@billing.test"], cc: ["boss@billing.test"] } });
     const mails = getOutbox().filter((mail) => mail.text?.includes(marker));
     expect(mails).toHaveLength(1);
     expect(mails[0].to).toEqual(["a@billing.test", "b@billing.test", "c@billing.test"]);
@@ -197,7 +197,7 @@ describe("sending", () => {
     const standard = await standardInvoice();
     const legacyMarker = `Legacy ${new mongoose.Types.ObjectId().toHexString()}`;
     const legacy = await sendRoute(request(`/api/invoices/${standard._id}/send`, "POST", sendBody({ message: legacyMarker })), params({ id: String(standard._id) }));
-    expect(await legacy.json()).toEqual({ success: true, message: "Invoice sent successfully" });
+    expect(await legacy.json()).toEqual({ success: true, message: "__i18n__:serverMessages.invoiceSentSuccessfully" });
     expect(getOutbox().filter((mail) => mail.text?.includes(legacyMarker)).map((mail) => mail.to)).toEqual([["client@billing.test"]]);
 
     // Validation: 11 recipients / a bad address → 400; a paid standard invoice → 403 as before.
@@ -206,7 +206,7 @@ describe("sending", () => {
     const paid = await makeInvoice({ userId: W.admin.id, companyId: W.companyId, client: W.client, sequence: 70, status: "paid" });
     const paidResponse = await sendRoute(request(`/api/invoices/${paid._id}/send`, "POST", sendBody({})), params({ id: String(paid._id) }));
     expect(paidResponse.status).toBe(403);
-    expect((await paidResponse.json()).message).toBe("Cannot send a paid invoice");
+    expect((await paidResponse.json()).message).toBe("__i18n__:serverMessages.cannotSendAPaidInvoice");
   });
 
   it("a credit note (status paid) is sendable as a document, never with a payment link", async () => {

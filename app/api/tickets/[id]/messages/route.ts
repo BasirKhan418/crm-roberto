@@ -6,6 +6,8 @@ import { buildTicketAttachmentFileUrl } from "@/lib/storage/private-file-urls";
 import { getClientIp } from "@/utils/api/request";
 import { buildValidationError } from "@/utils/api/validation";
 import { ticketReplySchema } from "@/validators/ticket.schema";
+import { createI18nKey } from "@/lib/i18n/messages";
+import { unexpectedErrorMessage } from "@/lib/i18n/server-messages";
 
 interface RouteParams {
   params: Promise<{ id: string }>;
@@ -59,13 +61,13 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
 
     if (!result.success) {
       // M01/B7: another company's (or a missing) ticket is a 404.
-      return NextResponse.json(result, { status: result.message === "Ticket not found" ? 404 : 400 });
+      return NextResponse.json(result, { status: result.message === createI18nKey("serverMessages.ticketNotFound") ? 404 : 400 });
     }
 
     return NextResponse.json(
       {
         success: true,
-        message: "Message added",
+        message: createI18nKey("serverMessages.messageAdded"),
         data: {
           message: {
             ...result.message,
@@ -78,7 +80,7 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
     );
   } catch (error) {
     return NextResponse.json(
-      { success: false, message: `Error posting ticket reply: ${String(error)}` },
+      { success: false, message: unexpectedErrorMessage(error, "Error posting ticket reply") },
       { status: 500 }
     );
   }

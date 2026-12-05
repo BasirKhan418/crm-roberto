@@ -99,7 +99,7 @@ describe("quote send", () => {
     const response = await sendQuoteRoute(post(`/api/quotes/${quote._id}/send`, { email: "client@delivery.test", locale: "fr" }), params(String(quote._id)));
     const body = await response.json();
     expect(response.status).toBe(200);
-    expect(body).toMatchObject({ success: true, message: "Quote sent for signing", delivery: "queued" });
+    expect(body).toMatchObject({ success: true, message: "__i18n__:serverMessages.quoteSentForSigning", delivery: "queued" });
     expect(typeof body.signUrl).toBe("string");
     expect(getOutbox()).toHaveLength(0);
     expect((await Quote.findOne({ _id: quote._id }).lean())?.status).toBe("draft");
@@ -149,7 +149,7 @@ describe("invoice send", () => {
     const invoice = await makeInvoice({ userId: world.admin._id, companyId: world.companyId, client: world.client, sequence: 7 });
     await Invoice.updateOne({ _id: invoice._id }, { $set: { sentAt: null } });
     const response = await sendInvoiceRoute(post(`/api/invoices/${invoice._id}/send`, { locale: "fr", to: ["a@delivery.test", "b@delivery.test"] }), params(String(invoice._id)));
-    expect(await response.json()).toMatchObject({ success: true, message: "Invoice sent successfully", delivery: "queued" });
+    expect(await response.json()).toMatchObject({ success: true, message: "__i18n__:serverMessages.invoiceSentSuccessfully", delivery: "queued" });
     expect(getOutbox()).toHaveLength(0);
     expect((await Invoice.findOne({ _id: invoice._id }).lean())?.sentAt).toBeNull();
 

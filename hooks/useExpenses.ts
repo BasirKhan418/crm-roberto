@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 import type { ExpensePaymentStatus, ExpenseStatus } from '@/lib/expenses/constants';
+import { localizeServerMessage } from "@/lib/i18n/client-locale";
 
 export type ExpenseListItem = {
   _id: string;
@@ -170,7 +171,7 @@ export function useExpenses(filters?: ExpensesFilters) {
       }
 
       if (!response.ok || !payload.success) {
-        throw new Error(payload.message || 'Failed to load expenses');
+        throw new Error(localizeServerMessage(payload.message || 'Failed to load expenses'));
       }
 
       setExpenses(payload.items || payload.data || []);
@@ -267,7 +268,7 @@ export function useExpenseCategories() {
       const payload = (await response.json()) as ExpensesApiResponse;
 
       if (!response.ok || !payload.success) {
-        throw new Error(payload.message || 'Failed to load categories');
+        throw new Error(localizeServerMessage(payload.message || 'Failed to load categories'));
       }
 
       setCategories(payload.categories || []);

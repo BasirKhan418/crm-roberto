@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { createI18nKey } from "@/lib/i18n/messages";
 
 /**
  * M06/B7: Super Admin quota + paid-option controls (PATCH /api/admin/companies/[id]/quotas). Strict objects: unknown
@@ -31,7 +32,7 @@ export const updateCompanyQuotasSchema = z
   })
   .strict()
   .refine((value) => Object.keys(value.quotas ?? {}).length + Object.keys(value.featureFlags ?? {}).length > 0, {
-    message: "Nothing to update",
+    message: createI18nKey("serverMessages.nothingToUpdate"),
     path: ["quotas"],
   });
 

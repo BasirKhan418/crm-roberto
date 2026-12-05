@@ -8,6 +8,8 @@ import { buildValidationError } from "@/utils/api/validation";
 import { accountantAttachmentZipSchema } from "@/validators/accountant-export.schema";
 import { getClientIp } from "@/utils/api/request";
 import { getS3Client } from "@/utils/s3/s3Client";
+import { createI18nKey } from "@/lib/i18n/messages";
+import { unexpectedErrorMessage } from "@/lib/i18n/server-messages";
 
 export const runtime = "nodejs";
 
@@ -20,7 +22,7 @@ function sanitizePathSegment(value: string) {
 export async function POST(request: NextRequest) {
   try {
     if (!BUCKET) {
-      return NextResponse.json({ success: false, message: "AWS_S3_BUCKET is not configured" }, { status: 500 });
+      return NextResponse.json({ success: false, message: createI18nKey("serverMessages.awsS3BucketIsNotConfigured") }, { status: 500 });
     }
 
     const auth = await authorizeAccountantTicketAccess();
@@ -106,7 +108,7 @@ export async function POST(request: NextRequest) {
     });
   } catch (error) {
     return NextResponse.json(
-      { success: false, message: `Error generating purchase attachment zip: ${String(error)}` },
+      { success: false, message: unexpectedErrorMessage(error, "Error generating purchase attachment zip") },
       { status: 500 }
     );
   }

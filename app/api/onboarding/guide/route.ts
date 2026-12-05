@@ -4,6 +4,8 @@ import ConnectDb from '@/db/connectDb';
 import User from '@/db/models/User';
 import { denyIfCompanyInactive } from '@/lib/company-route-access';
 import getMe from '@/utils/middlewares/useMe';
+import { createI18nKey } from "@/lib/i18n/messages";
+import { unexpectedErrorMessage } from "@/lib/i18n/server-messages";
 
 const PAGE_KEY_PATTERN = /^[a-z0-9/_:[\]-]{1,120}$/i;
 
@@ -37,7 +39,7 @@ export async function GET() {
       .lean<{ onboardingGuideSeenPages?: string[] } | null>();
 
     if (!user) {
-      return NextResponse.json({ success: false, message: 'User not found' }, { status: 404 });
+      return NextResponse.json({ success: false, message: createI18nKey("serverMessages.userNotFound") }, { status: 404 });
     }
 
     return NextResponse.json({
@@ -48,7 +50,7 @@ export async function GET() {
     });
   } catch (error) {
     return NextResponse.json(
-      { success: false, message: `Error fetching onboarding guide state: ${String(error)}` },
+      { success: false, message: unexpectedErrorMessage(error, "Error fetching onboarding guide state") },
       { status: 500 }
     );
   }
@@ -68,7 +70,7 @@ export async function POST(request: NextRequest) {
     const pageKey = normalizePageKey(body.pageKey);
 
     if (!pageKey) {
-      return NextResponse.json({ success: false, message: 'Invalid pageKey' }, { status: 400 });
+      return NextResponse.json({ success: false, message: createI18nKey("serverMessages.invalidPagekey") }, { status: 400 });
     }
 
     await ConnectDb();
@@ -77,10 +79,10 @@ export async function POST(request: NextRequest) {
       $addToSet: { onboardingGuideSeenPages: pageKey },
     });
 
-    return NextResponse.json({ success: true, message: 'Onboarding guide progress saved' });
+    return NextResponse.json({ success: true, message: createI18nKey("serverMessages.onboardingGuideProgressSaved") });
   } catch (error) {
     return NextResponse.json(
-      { success: false, message: `Error saving onboarding guide state: ${String(error)}` },
+      { success: false, message: unexpectedErrorMessage(error, "Error saving onboarding guide state") },
       { status: 500 }
     );
   }
@@ -102,10 +104,10 @@ export async function DELETE() {
       $set: { onboardingGuideSeenPages: [] },
     });
 
-    return NextResponse.json({ success: true, message: 'Onboarding guide progress reset' });
+    return NextResponse.json({ success: true, message: createI18nKey("serverMessages.onboardingGuideProgressReset") });
   } catch (error) {
     return NextResponse.json(
-      { success: false, message: `Error resetting onboarding guide state: ${String(error)}` },
+      { success: false, message: unexpectedErrorMessage(error, "Error resetting onboarding guide state") },
       { status: 500 }
     );
   }

@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 
 import { updateAccountantSalesInvoiceProcessed } from "@/db/repository/accountant-portal";
 import getAccountantSession from "@/utils/middlewares/accountantSession";
+import { unexpectedErrorMessage } from "@/lib/i18n/server-messages";
 
 interface RouteParams {
   params: Promise<{ id: string }>;
@@ -34,7 +35,7 @@ export async function PATCH(request: NextRequest, { params }: RouteParams) {
     return NextResponse.json({ success: true, data: result.data });
   } catch (error) {
     return NextResponse.json(
-      { success: false, message: `Error updating sales invoice process status: ${String(error)}` },
+      { success: false, message: unexpectedErrorMessage(error, "Error updating sales invoice process status") },
       { status: 500 }
     );
   }

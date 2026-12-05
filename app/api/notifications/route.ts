@@ -4,6 +4,7 @@ import ConnectDb from '@/db/connectDb';
 import Notification from '@/db/models/Notification';
 import { authorizeSelfRoute } from '@/lib/company-route-access';
 import { scopedFilter } from '@/lib/tenant';
+import { unexpectedErrorMessage } from "@/lib/i18n/server-messages";
 
 export async function GET() {
   try {
@@ -27,7 +28,7 @@ export async function GET() {
     });
   } catch (error) {
     return NextResponse.json(
-      { success: false, message: `Error fetching notifications: ${String(error)}` },
+      { success: false, message: unexpectedErrorMessage(error, "Error fetching notifications") },
       { status: 500 }
     );
   }

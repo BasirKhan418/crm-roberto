@@ -29,6 +29,7 @@ import ErrorMessage from '@/components/ui/ErrorMessage';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Skeleton } from '@/components/ui/skeleton';
+import { localizeServerMessage } from "@/lib/i18n/client-locale";
 
 type StripeConnectStatus = {
   connected: boolean;
@@ -264,7 +265,7 @@ export default function ProfilePage() {
       const response = await fetch('/api/onboarding/guide', { method: 'DELETE' });
       const payload = (await response.json()) as { success?: boolean; message?: string };
       if (!response.ok || !payload.success) {
-        throw new Error(payload.message || t.restartTourFailed);
+        throw new Error(localizeServerMessage(payload.message || t.restartTourFailed));
       }
 
       toast.success(t.restartTourSuccess);
@@ -409,7 +410,7 @@ export default function ProfilePage() {
       };
 
       if (!presignResponse.ok || !presignData.success || !presignData.uploadUrl || !presignData.fileUrl || !presignData.key) {
-        throw new Error(presignData.message || t.logoUploadFailed);
+        throw new Error(localizeServerMessage(presignData.message || t.logoUploadFailed));
       }
 
       const uploadResponse = await fetch(presignData.uploadUrl, {
@@ -430,7 +431,7 @@ export default function ProfilePage() {
       const updateData = (await updateResponse.json()) as { success: boolean; message?: string; logoUrl?: string };
 
       if (!updateResponse.ok || !updateData.success) {
-        throw new Error(updateData.message || t.logoUploadFailed);
+        throw new Error(localizeServerMessage(updateData.message || t.logoUploadFailed));
       }
 
       setLogoUrl(updateData.logoUrl ?? presignData.fileUrl ?? null);
@@ -447,7 +448,7 @@ export default function ProfilePage() {
     try {
       const response = await fetch('/api/cprofile/logo', { method: 'DELETE' });
       const data = (await response.json()) as { success: boolean; message?: string };
-      if (!response.ok || !data.success) throw new Error(data.message || t.logoDeleteFailed);
+      if (!response.ok || !data.success) throw new Error(localizeServerMessage(data.message || t.logoDeleteFailed));
       setLogoUrl(null);
       toast.success(t.logoDeleted);
     } catch (err) {
@@ -470,7 +471,7 @@ export default function ProfilePage() {
 
       const data = (await response.json()) as { success: boolean; message?: string };
       if (!response.ok || !data.success) {
-        throw new Error(data.message || 'Failed to save profile');
+        throw new Error(localizeServerMessage(data.message || 'Failed to save profile'));
       }
 
       setExists(true);
@@ -504,7 +505,7 @@ export default function ProfilePage() {
 
       const data = (await response.json()) as { success: boolean; message?: string };
       if (!response.ok || !data.success) {
-        throw new Error(data.message || t.passwordUpdateFailed);
+        throw new Error(localizeServerMessage(data.message || t.passwordUpdateFailed));
       }
 
       toast.success(t.passwordUpdated);

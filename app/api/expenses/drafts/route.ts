@@ -7,6 +7,8 @@ import { markExpenseOcrStatus } from "@/db/repository/expense-ocr";
 import { createDraftExpenseSchema } from "@/validators/expense.schema";
 import { buildValidationError } from "@/utils/api/validation";
 import { getClientIp } from "@/utils/api/request";
+import { createI18nKey } from "@/lib/i18n/messages";
+import { unexpectedErrorMessage } from "@/lib/i18n/server-messages";
 
 export async function POST(request: NextRequest) {
   try {
@@ -70,7 +72,7 @@ export async function POST(request: NextRequest) {
     return NextResponse.json(
       {
         success: true,
-        message: "Draft expense created",
+        message: createI18nKey("serverMessages.draftExpenseCreated"),
         expense: created.expense,
         attachment: created.attachment,
         ocrQueued,
@@ -80,7 +82,7 @@ export async function POST(request: NextRequest) {
     );
   } catch (error) {
     return NextResponse.json(
-      { success: false, message: `Error creating expense draft: ${String(error)}` },
+      { success: false, message: unexpectedErrorMessage(error, "Error creating expense draft") },
       { status: 500 }
     );
   }

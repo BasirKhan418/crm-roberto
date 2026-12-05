@@ -36,6 +36,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
 import { formatInvoiceDisplayNumber, resolveTranslatedError, translate } from '@/lib/i18n/messages';
 import { cn } from '@/lib/utils';
+import { localizeServerMessage } from "@/lib/i18n/client-locale";
 
 type Locale = 'en' | 'fr';
 type ReminderLevel = 0 | 1 | 2 | 3 | 4;
@@ -164,7 +165,7 @@ const fetcher = async (url: string): Promise<ReminderLogsResponse> => {
   const payload = (await response.json()) as ReminderLogsResponse;
 
   if (!response.ok || !payload.success) {
-    throw new Error(payload.message || 'Failed to load reminder logs');
+    throw new Error(localizeServerMessage(payload.message || 'Failed to load reminder logs'));
   }
 
   return payload;
@@ -180,7 +181,7 @@ const legalRecoveryFetcher = async (url: string): Promise<LegalRecoveryEligibili
   const response = await fetch(url, { cache: 'no-store' });
   const payload = (await response.json()) as LegalRecoveryEligibilityResponse;
   if (!response.ok || !payload.success) {
-    throw new Error(payload.message || 'Failed to load legal recovery eligibility');
+    throw new Error(localizeServerMessage(payload.message || 'Failed to load legal recovery eligibility'));
   }
   return payload;
 };
@@ -409,7 +410,7 @@ export default function CollectionTab({
       const response = await fetch(url, { method: 'POST' });
       const payload = (await response.json()) as { success?: boolean; message?: string };
       if (!response.ok || !payload.success) {
-        throw new Error(payload.message || t('reminders.collection.actionFailed'));
+        throw new Error(localizeServerMessage(payload.message || t('reminders.collection.actionFailed')));
       }
 
       toast.success(isDisabled ? t('reminders.simpleStatus.enableSuccess') : t('reminders.simpleStatus.disableSuccess'));
@@ -437,7 +438,7 @@ export default function CollectionTab({
       const response = await fetch(`/api/invoices/${invoiceId}/reminders/skip`, { method: 'POST' });
       const payload = (await response.json()) as { success?: boolean; message?: string };
       if (!response.ok || !payload.success) {
-        throw new Error(payload.message || t('reminders.collection.actionFailed'));
+        throw new Error(localizeServerMessage(payload.message || t('reminders.collection.actionFailed')));
       }
 
       toast.success(t('reminders.collection.skipSuccess'));
@@ -459,7 +460,7 @@ export default function CollectionTab({
       const response = await fetch(`/api/invoices/${invoiceId}/reminders/legal-notice/pdf?locale=${locale}`);
       if (!response.ok) {
         const payload = await response.json().catch(() => null);
-        throw new Error((payload as { message?: string } | null)?.message || 'Failed to download legal notice');
+        throw new Error(localizeServerMessage((payload as { message?: string } | null)?.message || 'Failed to download legal notice'));
       }
 
       const blob = await response.blob();
@@ -501,7 +502,7 @@ export default function CollectionTab({
           return;
         }
         throw new Error(
-          payload?.message || t('reminders.legalRecovery.downloadFailed')
+          localizeServerMessage(payload?.message || t('reminders.legalRecovery.downloadFailed'))
         );
       }
 
@@ -590,7 +591,7 @@ export default function CollectionTab({
       });
       const payload = (await response.json()) as { success?: boolean; message?: string };
       if (!response.ok || !payload.success) {
-        throw new Error(payload.message || t('reminders.legalRecovery.markSentToCourtFailed'));
+        throw new Error(localizeServerMessage(payload.message || t('reminders.legalRecovery.markSentToCourtFailed')));
       }
 
       toast.success(t('reminders.legalRecovery.markSentToCourtSuccess'));
@@ -634,7 +635,7 @@ export default function CollectionTab({
 
       const payload = (await response.json()) as { success?: boolean; message?: string };
       if (!response.ok || !payload.success) {
-        throw new Error(payload.message || t('reminders.collection.actionFailed'));
+        throw new Error(localizeServerMessage(payload.message || t('reminders.collection.actionFailed')));
       }
 
       // No need to call mutateLegalRecovery() here — the courts map already

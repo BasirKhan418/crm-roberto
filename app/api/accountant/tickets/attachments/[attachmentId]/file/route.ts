@@ -6,6 +6,8 @@ import ConnectDb from "@/db/connectDb";
 import { authorizeFileDownload } from "@/lib/storage/authorize-file";
 import Ticket from "@/db/models/Ticket";
 import TicketAttachment from "@/db/models/TicketAttachment";
+import { createI18nKey } from "@/lib/i18n/messages";
+import { unexpectedErrorMessage } from "@/lib/i18n/server-messages";
 
 export const runtime = "nodejs";
 
@@ -49,7 +51,7 @@ export async function GET(request: NextRequest, { params }: RouteParams) {
 
     const { attachmentId } = await params;
     if (!isValidObjectId(attachmentId)) {
-      return NextResponse.json({ success: false, message: "Invalid attachment id" }, { status: 400 });
+      return NextResponse.json({ success: false, message: createI18nKey("serverMessages.invalidAttachmentId") }, { status: 400 });
     }
 
     await ConnectDb();
@@ -69,7 +71,7 @@ export async function GET(request: NextRequest, { params }: RouteParams) {
       } | null>();
 
     if (!attachment?.ticketId || !attachment.storageKey) {
-      return NextResponse.json({ success: false, message: "Attachment not found" }, { status: 404 });
+      return NextResponse.json({ success: false, message: createI18nKey("serverMessages.attachmentNotFound") }, { status: 404 });
     }
 
     const ticket = await Ticket.findOne(
@@ -86,7 +88,7 @@ export async function GET(request: NextRequest, { params }: RouteParams) {
       .lean();
 
     if (!ticket) {
-      return NextResponse.json({ success: false, message: "Attachment not found" }, { status: 404 });
+      return NextResponse.json({ success: false, message: createI18nKey("serverMessages.attachmentNotFound") }, { status: 404 });
     }
 
     const download = await authorizeFileDownload({
@@ -100,7 +102,7 @@ export async function GET(request: NextRequest, { params }: RouteParams) {
     return download.response;
   } catch (error) {
     return NextResponse.json(
-      { success: false, message: `Error fetching accountant ticket attachment: ${String(error)}` },
+      { success: false, message: unexpectedErrorMessage(error, "Error fetching accountant ticket attachment") },
       { status: 500 }
     );
   }

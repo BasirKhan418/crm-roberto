@@ -7,6 +7,7 @@ import { toast } from 'sonner';
 import { useLocale } from '@/components/providers/locale-provider';
 import { Button } from '@/components/ui/button';
 import { translate } from '@/lib/i18n/messages';
+import { localizeServerMessage } from "@/lib/i18n/client-locale";
 
 interface PayNowButtonProps {
   invoiceId: string;
@@ -54,7 +55,7 @@ export function PayNowButton({
         return;
       }
 
-      toast.error(data?.message || translate(locale, 'payment.linkFailed'));
+      toast.error(localizeServerMessage(data?.message || translate(locale, 'payment.linkFailed')));
       setLoading(false);
     } catch {
       toast.error(translate(locale, 'payment.linkFailed'));

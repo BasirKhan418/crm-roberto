@@ -14,6 +14,7 @@ import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { resolveTranslatedError, translate } from '@/lib/i18n/messages';
 import { cn } from '@/lib/utils';
+import { localizeServerMessage } from "@/lib/i18n/client-locale";
 
 type Locale = 'en' | 'fr';
 type RecurrenceFrequency = 'monthly' | 'quarterly' | 'yearly' | 'custom';
@@ -142,7 +143,7 @@ export default function RecurrenceCard({
       const response = await fetch(`/api/invoices/${invoiceId}/recurrence/generate`, { method: 'POST' });
       const payload = (await response.json()) as { success?: boolean; message?: string };
       if (!response.ok || !payload.success) {
-        throw new Error(payload.message || t('recurring.generateFailed'));
+        throw new Error(localizeServerMessage(payload.message || t('recurring.generateFailed')));
       }
 
       toast.success(t('recurring.generated'));
@@ -170,7 +171,7 @@ export default function RecurrenceCard({
 
       const payload = (await response.json()) as { success?: boolean; message?: string };
       if (!response.ok || !payload.success) {
-        throw new Error(payload.message || t('recurring.stopFailed'));
+        throw new Error(localizeServerMessage(payload.message || t('recurring.stopFailed')));
       }
 
       toast.success(t('recurring.stopped'));

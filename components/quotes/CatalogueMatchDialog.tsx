@@ -16,6 +16,7 @@ import ErrorMessage from '@/components/ui/ErrorMessage';
 import { PriceDisplay } from '@/components/ui/PriceDisplay';
 import { translate } from '@/lib/i18n/messages';
 import { applyCatalogueMatches, matchCatalogueLines, type CatalogueOption } from '@/lib/quotes/structured-editor';
+import { localizeServerMessage } from "@/lib/i18n/client-locale";
 
 /** The catalogue list route caps `limit` at 100; 20 pages = 2,000 items is far above any pilot catalogue. */
 const PAGE_LIMIT = 100;
@@ -28,7 +29,7 @@ async function loadWholeCatalogue(signal: AbortSignal): Promise<CatalogueOption[
   for (let page = 1; page <= MAX_PAGES; page += 1) {
     const response = await fetch(`/api/catalogue?page=${page}&limit=${PAGE_LIMIT}&sortBy=name&sortOrder=asc`, { cache: 'no-store', signal });
     const payload = (await response.json()) as CataloguePage;
-    if (!response.ok || !payload.success) throw new Error(payload.message || 'catalogue');
+    if (!response.ok || !payload.success) throw new Error(localizeServerMessage(payload.message || 'catalogue'));
     items.push(...(payload.data ?? []));
     const totalPages = payload.pagination?.totalPages ?? 1;
     if (page >= totalPages) break;

@@ -3,7 +3,8 @@
  */
 import { z } from "zod";
 
-const moduleKey = z.string().trim().regex(/^[a-z][a-zA-Z0-9_]{1,40}$/, "Invalid module key");
+import { createI18nKey } from "@/lib/i18n/messages";
+const moduleKey = z.string().trim().regex(/^[a-z][a-zA-Z0-9_]{1,40}$/, createI18nKey("serverMessages.invalidModuleKey"));
 const objectId = /^[a-f0-9]{24}$/i;
 
 /** PATCH /api/settings/modules (administrator): the full list of hidden modules (replaces the previous one). */
@@ -29,7 +30,7 @@ export type ModuleRequestInput = z.infer<typeof moduleRequestSchema>;
 /** GET /api/admin/module-requests. */
 export const moduleRequestsQuerySchema = z
   .object({
-    companyId: z.string().trim().regex(objectId, "Invalid company id").optional(),
+    companyId: z.string().trim().regex(objectId, createI18nKey("serverMessages.invalidCompanyId")).optional(),
     moduleKey: moduleKey.optional(),
     page: z.coerce.number().int().min(1).max(500).optional(),
     limit: z.coerce.number().int().min(1).max(100).optional(),

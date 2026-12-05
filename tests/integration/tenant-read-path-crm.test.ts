@@ -301,7 +301,7 @@ describe.each([
       expect(await deleteInteraction(B.scope, String(clientA._id), String(interactionA._id))).toBe(false);
       await expect(
         createInteraction(String(B.owner._id), B.scope, String(clientA._id), { type: "call", title: "x", date: "2026-11-20" }, String(B.companyId))
-      ).rejects.toThrow("Client not found");
+      ).rejects.toThrow("__i18n__:serverMessages.clientNotFound");
       expect(await Interaction.countDocuments({})).toBe(1);
     });
 
@@ -312,7 +312,7 @@ describe.each([
       expect(await deleteAttachment(B.scope, String(clientA._id), String(attachmentA._id))).toBe(false);
       await expect(
         createAttachment(String(B.owner._id), B.scope, String(clientA._id), { fileName: "x.pdf", fileUrl: "https://x.test/x.pdf" }, String(B.companyId))
-      ).rejects.toThrow("Client not found");
+      ).rejects.toThrow("__i18n__:serverMessages.clientNotFound");
       expect(await ClientAttachment.countDocuments({})).toBe(1);
     });
   });

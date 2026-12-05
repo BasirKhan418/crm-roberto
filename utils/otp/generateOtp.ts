@@ -1,5 +1,6 @@
 
 import setConnectionRedis from "./connectRedis";
+import { createI18nKey } from "@/lib/i18n/messages";
 
 const RATE_LIMIT_WINDOW_SECONDS = 5 * 60;
 const MAX_OTP_REQUESTS_PER_WINDOW = 5;
@@ -41,7 +42,7 @@ export const generateOtp = async (key: string, otp: string, ttl: number): Promis
 
         if (cooldownTtl > 0) {
             return {
-                message: `Please wait ${cooldownTtl} seconds before requesting another OTP.`,
+                message: createI18nKey("serverMessages.otpCooldown", { seconds: cooldownTtl }),
                 success: false,
                 reason: "cooldown",
                 retryAfterSeconds: cooldownTtl,
@@ -54,7 +55,7 @@ export const generateOtp = async (key: string, otp: string, ttl: number): Promis
         if(currentCount >= MAX_OTP_REQUESTS_PER_WINDOW){
             const retryAfterSeconds = await redisClient.ttl(countKey);
             return {
-                message: "Too many OTP requests. Max 5 requests per 5 minutes. Please try again after 5 minutes.",
+                message: createI18nKey("serverMessages.tooManyOtpRequestsMax5Requests"),
                 success: false,
                 reason: "rate_limit",
                 retryAfterSeconds: retryAfterSeconds > 0 ? retryAfterSeconds : RATE_LIMIT_WINDOW_SECONDS,
@@ -75,12 +76,12 @@ export const generateOtp = async (key: string, otp: string, ttl: number): Promis
             redisClient.del(attemptKey),
         ]);
 
-        return { message: "OTP generated and stored successfully", success: true };
+        return { message: createI18nKey("serverMessages.otpGeneratedAndStoredSuccessfully"), success: true };
     }
     catch(error){
         console.error("Error generating OTP:", error);
         return {
-            message: "OTP service is temporarily unavailable. Please try again in a moment.",
+            message: createI18nKey("serverMessages.otpServiceIsTemporarilyUnavailablePleaseTry"),
             success: false,
             reason: "store_unavailable",
         };

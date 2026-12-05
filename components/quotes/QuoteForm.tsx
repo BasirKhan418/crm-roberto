@@ -28,6 +28,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { CustomFieldsSection, extractCustomFieldErrors, type CustomFieldErrors } from '@/components/custom-fields/CustomFieldsSection';
 import type { CustomFieldValues } from '@/lib/custom-fields/constants';
+import { localizeServerMessage } from "@/lib/i18n/client-locale";
 
 export interface QuoteFormData {
   _id: string;
@@ -396,7 +397,7 @@ export default function QuoteForm({ mode, quote, defaultClientId }: QuoteFormPro
 
       if (!response.ok || !result.success) {
         setCustomFieldErrors(extractCustomFieldErrors(result));
-        throw new Error(result.message || t.saveFailed);
+        throw new Error(localizeServerMessage(result.message || t.saveFailed));
       }
       setCustomFieldErrors(null);
 

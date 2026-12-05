@@ -2,6 +2,8 @@ import { NextRequest, NextResponse } from 'next/server';
 
 import { deleteInteraction } from '@/db/repository/interaction';
 import { authorizeCompanyRoute } from '@/lib/company-route-access';
+import { createI18nKey } from "@/lib/i18n/messages";
+import { unexpectedErrorMessage } from "@/lib/i18n/server-messages";
 
 interface RouteParams {
   params: Promise<{ id: string; interactionId: string }>;
@@ -18,13 +20,13 @@ export async function DELETE(_request: NextRequest, { params }: RouteParams) {
 
     const deleted = await deleteInteraction(access.tenant, id, interactionId);
     if (!deleted) {
-      return NextResponse.json({ success: false, message: 'Interaction not found' }, { status: 404 });
+      return NextResponse.json({ success: false, message: createI18nKey("serverMessages.interactionNotFound") }, { status: 404 });
     }
 
-    return NextResponse.json({ success: true, message: 'Interaction deleted' });
+    return NextResponse.json({ success: true, message: createI18nKey("serverMessages.interactionDeleted") });
   } catch (error) {
     return NextResponse.json(
-      { success: false, message: `Error deleting interaction: ${String(error)}` },
+      { success: false, message: unexpectedErrorMessage(error, "Error deleting interaction") },
       { status: 500 },
     );
   }

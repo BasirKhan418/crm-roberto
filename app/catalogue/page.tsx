@@ -37,6 +37,7 @@ import ErrorMessage from '@/components/ui/ErrorMessage';
 import { Input } from '@/components/ui/input';
 import { PriceDisplay } from '@/components/ui/PriceDisplay';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { localizeServerMessage } from "@/lib/i18n/client-locale";
 
 type CatalogueTypeFilter = 'all' | 'product' | 'service';
 
@@ -424,7 +425,7 @@ export default function CataloguePage() {
       const payload = (await response.json()) as CatalogueApiResponse;
 
       if (!response.ok || !payload.success) {
-        throw new Error(payload.message || t.loadingError);
+        throw new Error(localizeServerMessage(payload.message || t.loadingError));
       }
 
       setItems(payload.data ?? []);
@@ -521,7 +522,7 @@ export default function CataloguePage() {
 
       const payload = (await response.json()) as { success?: boolean; message?: string };
       if (!response.ok || !payload.success) {
-        throw new Error(payload.message || t.duplicateFailed);
+        throw new Error(localizeServerMessage(payload.message || t.duplicateFailed));
       }
 
       toast.success(t.duplicateSuccess);
@@ -560,7 +561,7 @@ export default function CataloguePage() {
 
       const payload = (await response.json()) as { success?: boolean; message?: string };
       if (!response.ok || !payload.success) {
-        throw new Error(payload.message || t.quickEditFailed);
+        throw new Error(localizeServerMessage(payload.message || t.quickEditFailed));
       }
 
       setQuickEditItem(null);
@@ -589,7 +590,7 @@ export default function CataloguePage() {
       };
 
       if (!response.ok || !payload.success || !payload.data) {
-        throw new Error(payload.message || t.loadItemFailed);
+        throw new Error(localizeServerMessage(payload.message || t.loadItemFailed));
       }
 
       const detail = payload.data;
@@ -663,7 +664,7 @@ export default function CataloguePage() {
 
       const payload = (await response.json()) as { success?: boolean; message?: string };
       if (!response.ok || !payload.success) {
-        throw new Error(payload.message || t.quickFailed);
+        throw new Error(localizeServerMessage(payload.message || t.quickFailed));
       }
 
       setQuickName('');

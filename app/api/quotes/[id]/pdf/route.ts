@@ -3,6 +3,8 @@ import { NextRequest, NextResponse } from 'next/server';
 import { authorizeCompanyRoute } from '@/lib/company-route-access';
 import { resolveLocaleFromRequest } from '@/lib/i18n/locale';
 import { renderQuotePdf } from '@/lib/pdf/render-quote';
+import { createI18nKey } from "@/lib/i18n/messages";
+import { unexpectedErrorMessage } from "@/lib/i18n/server-messages";
 
 export const runtime = 'nodejs';
 
@@ -21,7 +23,7 @@ export async function GET(request: NextRequest, { params }: RouteParams) {
     const { id } = await params;
     const rendered = await renderQuotePdf({ tenant: auth.tenant, companyId: auth.companyId, userId: auth.user.id, quoteId: id, locale });
     if (!rendered) {
-      return NextResponse.json({ success: false, message: 'Quote not found' }, { status: 404 });
+      return NextResponse.json({ success: false, message: createI18nKey("serverMessages.quoteNotFound") }, { status: 404 });
     }
     const { buffer: pdfBuffer, fileName } = rendered;
 
@@ -33,6 +35,6 @@ export async function GET(request: NextRequest, { params }: RouteParams) {
       },
     });
   } catch (error) {
-    return NextResponse.json({ success: false, message: `Error generating quote PDF: ${String(error)}` }, { status: 500 });
+    return NextResponse.json({ success: false, message: unexpectedErrorMessage(error, "Error generating quote PDF") }, { status: 500 });
   }
 }

@@ -4,6 +4,7 @@ import { authorizeTicketRoute } from "@/app/api/tickets/_shared";
 import { listTicketRecipients } from "@/db/repository/ticket";
 import { buildValidationError } from "@/utils/api/validation";
 import { ticketLookupQuerySchema } from "@/validators/ticket.schema";
+import { unexpectedErrorMessage } from "@/lib/i18n/server-messages";
 
 export async function GET(request: NextRequest) {
   try {
@@ -34,7 +35,7 @@ export async function GET(request: NextRequest) {
     return NextResponse.json({ success: true, users: result.users }, { status: 200 });
   } catch (error) {
     return NextResponse.json(
-      { success: false, message: `Error loading ticket lookups: ${String(error)}` },
+      { success: false, message: unexpectedErrorMessage(error, "Error loading ticket lookups") },
       { status: 500 }
     );
   }

@@ -36,6 +36,7 @@ import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import FinancialTotalsBar from '@/components/ui/FinancialTotalsBar';
 import KpiCards, { type KpiCard } from '@/components/ui/KpiCards';
 import { getDefaultCrmLandingPath, hasModuleActionAccess } from '@/lib/route-access';
+import { localizeServerMessage } from "@/lib/i18n/client-locale";
 
 const COLUMN_STORAGE_KEY = 'crm.quote.visibleColumns.v1';
 const VIEW_STORAGE_KEY = 'crm.quote.viewConfig.v1';
@@ -455,7 +456,7 @@ function QuotesPageContent() {
       const payload = (await response.json()) as { success?: boolean; message?: string };
 
       if (!response.ok || !payload.success) {
-        throw new Error(payload.message || t.deleteFailed);
+        throw new Error(localizeServerMessage(payload.message || t.deleteFailed));
       }
 
       toast.success(t.deleted);
@@ -478,7 +479,7 @@ function QuotesPageContent() {
       const response = await fetch(`/api/quotes/${quote._id}/pdf?locale=${locale}`, { credentials: 'include' });
       if (!response.ok) {
         const payload = (await response.json().catch(() => null)) as { message?: string } | null;
-        throw new Error(payload?.message || t.downloadFailed);
+        throw new Error(localizeServerMessage(payload?.message || t.downloadFailed));
       }
 
       const blob = await response.blob();
@@ -508,7 +509,7 @@ function QuotesPageContent() {
       };
 
       if (!response.ok || !payload.success || !payload.data?._id) {
-        throw new Error(payload.message || t.duplicateFailed);
+        throw new Error(localizeServerMessage(payload.message || t.duplicateFailed));
       }
 
       toast.success(t.duplicated);

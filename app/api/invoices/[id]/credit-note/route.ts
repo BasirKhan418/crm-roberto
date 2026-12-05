@@ -7,6 +7,7 @@ import { authorizeCompanyRoute } from "@/lib/company-route-access";
 import { internalError, readJson } from "@/lib/projects/http";
 import { buildValidationError } from "@/utils/api/validation";
 import { creditNoteSchema } from "@/validators/project-billing.schema";
+import { createI18nKey } from "@/lib/i18n/messages";
 
 type RouteParams = { params: Promise<{ id: string }> };
 
@@ -25,7 +26,7 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
     if (!auth.success) return auth.response;
     const { id } = await params;
     const original = await findCreditableInvoice({ tenant: auth.tenant, invoiceId: id });
-    if (!original) return NextResponse.json({ success: false, message: "Invoice not found" }, { status: 404 });
+    if (!original) return NextResponse.json({ success: false, message: createI18nKey("serverMessages.invoiceNotFound") }, { status: 404 });
     if (original.invoiceKind !== "standard" && original.invoiceKind !== "credit_note" && !auth.company.featureFlags.construction) {
       return NextResponse.json({ success: false, message: "Feature disabled" }, { status: 403 });
     }

@@ -2,6 +2,7 @@ import { cookies } from "next/headers";
 import { NextResponse } from "next/server";
 
 import getAccountantSession from "@/utils/middlewares/accountantSession";
+import { unexpectedErrorMessage } from "@/lib/i18n/server-messages";
 
 export async function GET() {
   try {
@@ -23,7 +24,7 @@ export async function GET() {
   } catch (error) {
     console.error("GET /api/accountant/auth/me failed", error);
     return NextResponse.json(
-      { success: false, message: `Error fetching accountant session: ${String(error)}` },
+      { success: false, message: unexpectedErrorMessage(error, "Error fetching accountant session") },
       { status: 500 }
     );
   }

@@ -5,6 +5,7 @@ import Company from '@/db/models/Company';
 import ConnectionLog from '@/db/models/ConnectionLog';
 import { getAdminSession } from '@/app/api/admin/_shared';
 import { countRecentModuleRequests } from '@/db/repository/company-modules';
+import { unexpectedErrorMessage } from "@/lib/i18n/server-messages";
 
 export async function GET() {
   const session = await getAdminSession();
@@ -42,7 +43,7 @@ export async function GET() {
     });
   } catch (error) {
     return NextResponse.json(
-      { success: false, message: `Error fetching admin sidebar badges: ${String(error)}` },
+      { success: false, message: unexpectedErrorMessage(error, "Error fetching admin sidebar badges") },
       { status: 500 }
     );
   }

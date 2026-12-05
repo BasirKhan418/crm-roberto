@@ -276,7 +276,7 @@ test("preview consumes nothing; advance → progress without progress 409 → fi
   const recipients = ["one@roby-b5.test", "two@roby-b5.test", "three@roby-b5.test"];
   const sent = await send(request, "POST", `/api/invoices/${final._id}/send`, admin(), { to: recipients, cc: ["copy@roby-b5.test"], message: marker, locale: "fr" });
   expect(sent.status(), await sent.text()).toBe(200);
-  expect(await sent.json()).toEqual({ success: true, message: "Invoice sent successfully", recipients: { to: recipients, cc: ["copy@roby-b5.test"] } });
+  expect(await sent.json()).toEqual({ success: true, message: "__i18n__:serverMessages.invoiceSentSuccessfully", recipients: { to: recipients, cc: ["copy@roby-b5.test"] } });
   const outbox = (await (await send(request, "GET", "/api/__test__/outbox")).json()) as { items: Array<{ to: string[]; cc: string[]; text: string | null; attachments: Array<{ filename?: string; contentType?: string; size?: number }> }> };
   const mails = outbox.items.filter((mail) => mail.text?.includes(marker));
   expect(mails).toHaveLength(1);

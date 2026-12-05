@@ -9,6 +9,8 @@ import { resolveLocaleFromRequest } from '@/lib/i18n/locale';
 import { buildValidationError } from '@/utils/api/validation';
 import { createQuoteSchema } from '@/validators/quote.schema';
 import { customFieldListConditions, customFieldsForCreate, withCustomFields } from '@/lib/custom-fields/route-helpers';
+import { createI18nKey } from "@/lib/i18n/messages";
+import { unexpectedErrorMessage } from "@/lib/i18n/server-messages";
 
 export async function GET(request: NextRequest) {
   try {
@@ -65,7 +67,7 @@ export async function GET(request: NextRequest) {
       },
     });
   } catch (error) {
-    return NextResponse.json({ success: false, message: `Error fetching quotes: ${String(error)}` }, { status: 500 });
+    return NextResponse.json({ success: false, message: unexpectedErrorMessage(error, "Error fetching quotes") }, { status: 500 });
   }
 }
 
@@ -95,7 +97,7 @@ export async function POST(request: NextRequest) {
 
     const result = await createQuote(auth.user.id, withCustomFields(payload, cf.value), auth.tenant, auth.companyId);
     if (result.kind === 'client-not-found') {
-      return NextResponse.json({ success: false, message: 'Client not found' }, { status: 404 });
+      return NextResponse.json({ success: false, message: createI18nKey("serverMessages.clientNotFound") }, { status: 404 });
     }
 
     await createActivityLog(auth.user.id, {
@@ -109,6 +111,6 @@ export async function POST(request: NextRequest) {
   } catch (error) {
     const conflict = numberingConflictResponse(error);
     if (conflict) return conflict;
-    return NextResponse.json({ success: false, message: `Error creating quote: ${String(error)}` }, { status: 500 });
+    return NextResponse.json({ success: false, message: unexpectedErrorMessage(error, "Error creating quote") }, { status: 500 });
   }
 }

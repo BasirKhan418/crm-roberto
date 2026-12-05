@@ -9,6 +9,7 @@ import { sendRejectionReplyToClient } from '@/lib/email';
 import { buildQuoteConversation } from '@/lib/quote-conversation';
 import { authorizeCompanyRoute } from '@/lib/company-route-access';
 import { scopedFilter } from '@/lib/tenant';
+import { createI18nKey } from "@/lib/i18n/messages";
 
 export const runtime = 'nodejs';
 
@@ -31,35 +32,35 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
     const locale: 'en' | 'fr' = body.locale === 'fr' ? 'fr' : 'en';
 
     if (!message) {
-      return NextResponse.json({ success: false, message: 'Message is required' }, { status: 400 });
+      return NextResponse.json({ success: false, message: createI18nKey("serverMessages.messageIsRequired") }, { status: 400 });
     }
 
     if (message.length > 2000) {
-      return NextResponse.json({ success: false, message: 'Message cannot exceed 2000 characters' }, { status: 400 });
+      return NextResponse.json({ success: false, message: createI18nKey("serverMessages.messageCannotExceed2000Characters") }, { status: 400 });
     }
 
     const { id } = await params;
 
     const quote = await getQuoteById(access.tenant, id);
     if (!quote) {
-      return NextResponse.json({ success: false, message: 'Quote not found' }, { status: 404 });
+      return NextResponse.json({ success: false, message: createI18nKey("serverMessages.quoteNotFound") }, { status: 404 });
     }
 
     if (quote.status !== 'rejected') {
       return NextResponse.json(
-        { success: false, message: 'Can only reply to rejected quotes' },
+        { success: false, message: createI18nKey("serverMessages.canOnlyReplyToRejectedQuotes") },
         { status: 403 }
       );
     }
 
     const clientEmail = quote.clientSnapshot?.email?.trim();
     if (!clientEmail) {
-      return NextResponse.json({ success: false, message: 'Client email is not available for this quote' }, { status: 400 });
+      return NextResponse.json({ success: false, message: createI18nKey("serverMessages.clientEmailIsNotAvailableForThis") }, { status: 400 });
     }
 
     const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
     if (!emailRegex.test(clientEmail)) {
-      return NextResponse.json({ success: false, message: 'Invalid client email address' }, { status: 400 });
+      return NextResponse.json({ success: false, message: createI18nKey("serverMessages.invalidClientEmailAddress") }, { status: 400 });
     }
 
     const companyResult = await getCompanyProfileByUserId(access.tenant, await resolveCompanyOwnerUserId({ userId: user.id, companyId: access.companyId }));
@@ -86,7 +87,7 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
     );
 
     if (!updated) {
-      return NextResponse.json({ success: false, message: 'Quote not found or could not be updated' }, { status: 404 });
+      return NextResponse.json({ success: false, message: createI18nKey("serverMessages.quoteNotFoundOrCouldNotBe") }, { status: 404 });
     }
 
     await Quote.updateOne(
@@ -106,7 +107,7 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
 
     return NextResponse.json({
       success: true,
-      message: 'Reply sent successfully',
+      message: createI18nKey("serverMessages.replySentSuccessfully"),
       conversationMessages: buildQuoteConversation(
         updated as unknown as {
           rejectionComment?: string | null;
@@ -118,7 +119,7 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
   } catch (error) {
     console.error('Error sending rejection reply:', error);
     return NextResponse.json(
-      { success: false, message: 'Failed to send reply' },
+      { success: false, message: createI18nKey("serverMessages.failedToSendReply") },
       { status: 500 }
     );
   }

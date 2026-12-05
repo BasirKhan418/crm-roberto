@@ -77,7 +77,7 @@ describe("POST /api/workspace-setup with an industry", () => {
     const payload = body({ industryKey: "construction" });
     const { status, json } = await setup(payload);
     expect(status).toBe(200);
-    expect(json).toEqual({ success: true, message: "Workspace created successfully", data: { isOnboardingComplete: false, redirectTo: "/onboarding" } });
+    expect(json).toEqual({ success: true, message: "__i18n__:serverMessages.workspaceCreatedSuccessfully", data: { isOnboardingComplete: false, redirectTo: "/onboarding" } });
     expect(cookieJar.get("token")).toBeTruthy();
 
     const company = await companyOf(payload.email);

@@ -11,6 +11,8 @@ import { isInvoiceDueOnOrBeforeToday } from '@/lib/invoices/overdue';
 import { sendPaymentReceiptForSucceededPayment } from '@/lib/payments/sendPaymentReceiptForSucceededPayment';
 import { resolveStoredPaymentMethod } from '@/lib/payments';
 import { type TenantScope, scopedFilter } from '@/lib/tenant';
+import { createI18nKey } from "@/lib/i18n/messages";
+import { unexpectedErrorMessage } from "@/lib/i18n/server-messages";
 
 interface RouteParams {
   params: Promise<{ id: string }>;
@@ -121,7 +123,7 @@ export async function GET(_request: NextRequest, { params }: RouteParams) {
 
     const { id } = await params;
     if (!mongoose.Types.ObjectId.isValid(id)) {
-      return NextResponse.json({ success: false, message: 'Invoice not found' }, { status: 404 });
+      return NextResponse.json({ success: false, message: createI18nKey("serverMessages.invoiceNotFound") }, { status: 404 });
     }
 
     await ConnectDb();
@@ -131,7 +133,7 @@ export async function GET(_request: NextRequest, { params }: RouteParams) {
       userId: mongoose.Types.ObjectId;
     }>();
     if (!invoice) {
-      return NextResponse.json({ success: false, message: 'Invoice not found' }, { status: 404 });
+      return NextResponse.json({ success: false, message: createI18nKey("serverMessages.invoiceNotFound") }, { status: 404 });
     }
 
     const payments = await Payment.find(
@@ -148,7 +150,7 @@ export async function GET(_request: NextRequest, { params }: RouteParams) {
       data: payments.map((payment) => serializePayment(payment as unknown as Record<string, unknown>)),
     });
   } catch (error) {
-    return NextResponse.json({ success: false, message: `Error loading payments: ${String(error)}` }, { status: 500 });
+    return NextResponse.json({ success: false, message: unexpectedErrorMessage(error, "Error loading payments") }, { status: 500 });
   }
 }
 
@@ -159,7 +161,7 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
 
     const { id } = await params;
     if (!mongoose.Types.ObjectId.isValid(id)) {
-      return NextResponse.json({ success: false, message: 'Invoice not found' }, { status: 404 });
+      return NextResponse.json({ success: false, message: createI18nKey("serverMessages.invoiceNotFound") }, { status: 404 });
     }
 
     const body = (await request.json().catch(() => ({}))) as {
@@ -173,11 +175,11 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
 
     const invoice = await Invoice.findOne(scopedFilter(auth.tenant, 'userId', { _id: id })).select('_id userId companyId invoiceNumber totalIncludingTax depositAmount status paymentToken paymentTokenExpiry');
     if (!invoice) {
-      return NextResponse.json({ success: false, message: 'Invoice not found' }, { status: 404 });
+      return NextResponse.json({ success: false, message: createI18nKey("serverMessages.invoiceNotFound") }, { status: 404 });
     }
 
     if (invoice.status === 'paid') {
-      return NextResponse.json({ success: false, message: 'Invoice is already marked as paid' }, { status: 409 });
+      return NextResponse.json({ success: false, message: createI18nKey("serverMessages.invoiceIsAlreadyMarkedAsPaid") }, { status: 409 });
     }
 
     const amount = typeof body.amount === 'number' && Number.isFinite(body.amount)
@@ -260,7 +262,7 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
 
     return NextResponse.json({
       success: true,
-      message: 'Payment added successfully',
+      message: createI18nKey("serverMessages.paymentAddedSuccessfully"),
       data: {
         payment: serializePayment(payment.toObject() as unknown as Record<string, unknown>),
         receiptEmailSent: receiptEmailResult.sent,
@@ -268,7 +270,7 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
       },
     });
   } catch (error) {
-    return NextResponse.json({ success: false, message: `Error creating payment: ${String(error)}` }, { status: 500 });
+    return NextResponse.json({ success: false, message: unexpectedErrorMessage(error, "Error creating payment") }, { status: 500 });
   }
 }
 
@@ -279,7 +281,7 @@ export async function PATCH(request: NextRequest, { params }: RouteParams) {
 
     const { id } = await params;
     if (!mongoose.Types.ObjectId.isValid(id)) {
-      return NextResponse.json({ success: false, message: 'Invoice not found' }, { status: 404 });
+      return NextResponse.json({ success: false, message: createI18nKey("serverMessages.invoiceNotFound") }, { status: 404 });
     }
 
     const body = (await request.json().catch(() => ({}))) as {
@@ -291,17 +293,17 @@ export async function PATCH(request: NextRequest, { params }: RouteParams) {
     };
 
     if (!body.paymentId || !mongoose.Types.ObjectId.isValid(body.paymentId)) {
-      return NextResponse.json({ success: false, message: 'Payment not found' }, { status: 404 });
+      return NextResponse.json({ success: false, message: createI18nKey("serverMessages.paymentNotFound") }, { status: 404 });
     }
 
     const nextAmount = parseAmountToCents(body.amount);
     if (nextAmount === null) {
-      return NextResponse.json({ success: false, message: 'Amount must be greater than zero' }, { status: 400 });
+      return NextResponse.json({ success: false, message: createI18nKey("serverMessages.amountMustBeGreaterThanZero") }, { status: 400 });
     }
 
     const nextPaidAt = parsePaidAtDate(body.paidAt);
     if (!nextPaidAt) {
-      return NextResponse.json({ success: false, message: 'Payment date is invalid' }, { status: 400 });
+      return NextResponse.json({ success: false, message: createI18nKey("serverMessages.paymentDateIsInvalid") }, { status: 400 });
     }
 
     const resolvedMethod = resolveStoredPaymentMethod(body.method, body.customMethod);
@@ -313,7 +315,7 @@ export async function PATCH(request: NextRequest, { params }: RouteParams) {
 
     const invoice = await Invoice.findOne(scopedFilter(auth.tenant, 'userId', { _id: id })).select('_id userId invoiceNumber totalIncludingTax dueDate status paymentToken paymentTokenExpiry');
     if (!invoice) {
-      return NextResponse.json({ success: false, message: 'Invoice not found' }, { status: 404 });
+      return NextResponse.json({ success: false, message: createI18nKey("serverMessages.invoiceNotFound") }, { status: 404 });
     }
 
     const payment = await Payment.findOne(
@@ -325,11 +327,11 @@ export async function PATCH(request: NextRequest, { params }: RouteParams) {
     );
 
     if (!payment) {
-      return NextResponse.json({ success: false, message: 'Payment not found' }, { status: 404 });
+      return NextResponse.json({ success: false, message: createI18nKey("serverMessages.paymentNotFound") }, { status: 404 });
     }
 
     if (!isManualPayment(payment.source, payment.stripePaymentId)) {
-      return NextResponse.json({ success: false, message: 'Stripe payments cannot be edited manually' }, { status: 403 });
+      return NextResponse.json({ success: false, message: createI18nKey("serverMessages.stripePaymentsCannotBeEditedManually") }, { status: 403 });
     }
 
     const previous = {
@@ -369,14 +371,14 @@ export async function PATCH(request: NextRequest, { params }: RouteParams) {
 
     return NextResponse.json({
       success: true,
-      message: 'Payment updated successfully',
+      message: createI18nKey("serverMessages.paymentUpdatedSuccessfully"),
       data: {
         payment: serializePayment(payment.toObject() as unknown as Record<string, unknown>),
         invoice: invoiceSnapshot,
       },
     });
   } catch (error) {
-    return NextResponse.json({ success: false, message: `Error updating payment: ${String(error)}` }, { status: 500 });
+    return NextResponse.json({ success: false, message: unexpectedErrorMessage(error, "Error updating payment") }, { status: 500 });
   }
 }
 
@@ -387,19 +389,19 @@ export async function DELETE(request: NextRequest, { params }: RouteParams) {
 
     const { id } = await params;
     if (!mongoose.Types.ObjectId.isValid(id)) {
-      return NextResponse.json({ success: false, message: 'Invoice not found' }, { status: 404 });
+      return NextResponse.json({ success: false, message: createI18nKey("serverMessages.invoiceNotFound") }, { status: 404 });
     }
 
     const body = (await request.json().catch(() => ({}))) as { paymentId?: string };
     if (!body.paymentId || !mongoose.Types.ObjectId.isValid(body.paymentId)) {
-      return NextResponse.json({ success: false, message: 'Payment not found' }, { status: 404 });
+      return NextResponse.json({ success: false, message: createI18nKey("serverMessages.paymentNotFound") }, { status: 404 });
     }
 
     await ConnectDb();
 
     const invoice = await Invoice.findOne(scopedFilter(auth.tenant, 'userId', { _id: id })).select('_id userId invoiceNumber totalIncludingTax dueDate status paymentToken paymentTokenExpiry');
     if (!invoice) {
-      return NextResponse.json({ success: false, message: 'Invoice not found' }, { status: 404 });
+      return NextResponse.json({ success: false, message: createI18nKey("serverMessages.invoiceNotFound") }, { status: 404 });
     }
 
     const payment = await Payment.findOne(
@@ -411,11 +413,11 @@ export async function DELETE(request: NextRequest, { params }: RouteParams) {
     );
 
     if (!payment) {
-      return NextResponse.json({ success: false, message: 'Payment not found' }, { status: 404 });
+      return NextResponse.json({ success: false, message: createI18nKey("serverMessages.paymentNotFound") }, { status: 404 });
     }
 
     if (!isManualPayment(payment.source, payment.stripePaymentId)) {
-      return NextResponse.json({ success: false, message: 'Stripe payments cannot be deleted manually' }, { status: 403 });
+      return NextResponse.json({ success: false, message: createI18nKey("serverMessages.stripePaymentsCannotBeDeletedManually") }, { status: 403 });
     }
 
     const removedPayment = {
@@ -446,12 +448,12 @@ export async function DELETE(request: NextRequest, { params }: RouteParams) {
 
     return NextResponse.json({
       success: true,
-      message: 'Payment deleted successfully',
+      message: createI18nKey("serverMessages.paymentDeletedSuccessfully"),
       data: {
         invoice: invoiceSnapshot,
       },
     });
   } catch (error) {
-    return NextResponse.json({ success: false, message: `Error deleting payment: ${String(error)}` }, { status: 500 });
+    return NextResponse.json({ success: false, message: unexpectedErrorMessage(error, "Error deleting payment") }, { status: 500 });
   }
 }

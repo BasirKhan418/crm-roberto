@@ -17,6 +17,7 @@ import ErrorMessage from '@/components/ui/ErrorMessage';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { PriceDisplay } from '@/components/ui/PriceDisplay';
+import { localizeServerMessage } from "@/lib/i18n/client-locale";
 
 type InvoiceStatus = 'unpaid' | 'partial_paid' | 'paid' | 'overdue';
 
@@ -158,7 +159,7 @@ export default function EditInvoicePage() {
         const response = await fetch(`/api/invoices/${params.id}`, { cache: 'no-store' });
         const payload = (await response.json()) as InvoiceApiResponse;
         if (!response.ok || !payload.success || !payload.data) {
-          throw new Error(payload.message || t.loadFailed);
+          throw new Error(localizeServerMessage(payload.message || t.loadFailed));
         }
 
         // M07-D19: an immutable invoice (project kind, credit note, or already credited) has no edit page: back to
@@ -246,7 +247,7 @@ export default function EditInvoicePage() {
 
       const payload = (await response.json()) as InvoiceApiResponse;
       if (!response.ok || !payload.success) {
-        throw new Error(payload.message || t.updateFailed);
+        throw new Error(localizeServerMessage(payload.message || t.updateFailed));
       }
 
       toast.success(t.saved);

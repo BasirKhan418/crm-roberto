@@ -17,6 +17,7 @@ import { Badge } from "@/components/ui/badge"
 import { WorldMapBg } from "@/components/ui/WorldMapBg"
 import { translate } from "@/lib/i18n/messages"
 import { cn } from "@/lib/utils"
+import { localizeServerMessage } from "@/lib/i18n/client-locale";
 
 const ONBOARDING_DRAFT_KEY = "onboarding_company_profile_draft"
 const ALLOWED_LOGO_TYPES = ['image/jpeg', 'image/png', 'image/webp', 'image/svg+xml']
@@ -270,12 +271,12 @@ export default function IdentitySetupPage() {
 
       if (result.success) {
         localStorage.removeItem(ONBOARDING_DRAFT_KEY)
-        toast.success(result.message || t.toastOnboardingSuccess)
+        toast.success(localizeServerMessage(result.message || t.toastOnboardingSuccess))
         setStep(2)
         return
       }
 
-      toast.error(result.message || t.toastOnboardingError)
+      toast.error(localizeServerMessage(result.message || t.toastOnboardingError))
     } catch {
       toast.error(t.toastOnboardingError)
     } finally {
@@ -315,7 +316,7 @@ export default function IdentitySetupPage() {
       }
 
       if (!presignRes.ok || !presignJson.success || !presignJson.uploadUrl || !presignJson.fileUrl || !presignJson.key) {
-        throw new Error(presignJson.message || t.step2UploadFailed)
+        throw new Error(localizeServerMessage(presignJson.message || t.step2UploadFailed))
       }
 
       const uploadRes = await fetch(presignJson.uploadUrl, {
@@ -339,7 +340,7 @@ export default function IdentitySetupPage() {
       const updateJson = (await updateRes.json()) as { success: boolean; message?: string }
 
       if (!updateRes.ok || !updateJson.success) {
-        throw new Error(updateJson.message || t.step2UploadFailed)
+        throw new Error(localizeServerMessage(updateJson.message || t.step2UploadFailed))
       }
 
       setLogoUrl(presignJson.fileUrl)

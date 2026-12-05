@@ -6,6 +6,8 @@ import { buildTicketAttachmentFileUrl } from "@/lib/storage/private-file-urls";
 import { getClientIp } from "@/utils/api/request";
 import { buildValidationError } from "@/utils/api/validation";
 import { createTicketSchema, ticketListQuerySchema } from "@/validators/ticket.schema";
+import { createI18nKey } from "@/lib/i18n/messages";
+import { unexpectedErrorMessage } from "@/lib/i18n/server-messages";
 
 function mapTicketAttachmentUrls<T extends { _id?: unknown; url?: unknown }>(attachments: T[] | undefined) {
   if (!Array.isArray(attachments)) {
@@ -80,7 +82,7 @@ export async function GET(request: NextRequest) {
     );
   } catch (error) {
     return NextResponse.json(
-      { success: false, message: `Error fetching tickets: ${String(error)}` },
+      { success: false, message: unexpectedErrorMessage(error, "Error fetching tickets") },
       { status: 500 }
     );
   }
@@ -114,7 +116,7 @@ export async function POST(request: NextRequest) {
     return NextResponse.json(
       {
         success: true,
-        message: "Ticket created successfully",
+        message: createI18nKey("serverMessages.ticketCreatedSuccessfully"),
         ticket: created.ticket,
         initialMessage: created.initialMessage
           ? {
@@ -127,7 +129,7 @@ export async function POST(request: NextRequest) {
     );
   } catch (error) {
     return NextResponse.json(
-      { success: false, message: `Error creating ticket: ${String(error)}` },
+      { success: false, message: unexpectedErrorMessage(error, "Error creating ticket") },
       { status: 500 }
     );
   }

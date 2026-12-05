@@ -11,6 +11,7 @@ import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { useLocale } from '@/components/providers/locale-provider';
 import { resolveTranslatedError } from '@/lib/i18n/messages';
+import { localizeServerMessage } from "@/lib/i18n/client-locale";
 
 interface LinkedEntity {
   _id: string;
@@ -162,7 +163,7 @@ export default function AddNoteModal({ onClose, onSuccess }: AddNoteModalProps) 
 
       const data = (await response.json()) as { success: boolean; message?: string };
       if (!response.ok || !data.success) {
-        throw new Error(data.message || t.failedCreate);
+        throw new Error(localizeServerMessage(data.message || t.failedCreate));
       }
 
       toast.success(t.created);

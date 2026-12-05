@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 
 import type { QuoteListItem } from '@/components/quotes/QuoteTable';
+import { localizeServerMessage } from "@/lib/i18n/client-locale";
 
 export type QuoteStatusFilter = 'all' | 'pending' | 'draft' | 'sent' | 'accepted' | 'rejected';
 export type QuoteSort = 'number_desc' | 'number_asc' | 'date' | 'amount';
@@ -76,7 +77,7 @@ export function useQuotes(
       const payload = (await response.json()) as QuotesApiResponse;
 
       if (!response.ok || !payload.success) {
-        throw new Error(payload.message || 'Failed to load quotes');
+        throw new Error(localizeServerMessage(payload.message || 'Failed to load quotes'));
       }
 
       setQuotes(payload.data ?? []);

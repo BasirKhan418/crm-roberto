@@ -7,6 +7,7 @@ import { getCompanyOwnerAccess } from '@/lib/company-owner-access';
 import { stripe } from '@/lib/stripe';
 import { authorizeSelfRoute } from '@/lib/company-route-access';
 import { scopedFilter } from '@/lib/tenant';
+import { createI18nKey } from "@/lib/i18n/messages";
 
 export const runtime = 'nodejs';
 
@@ -99,14 +100,14 @@ export async function DELETE() {
 
     const { ownerUserId, canManageCompany } = await getCompanyOwnerAccess(auth.user);
     if (!canManageCompany) {
-      return NextResponse.json({ success: false, message: 'Only company administrators can change company settings' }, { status: 403 });
+      return NextResponse.json({ success: false, message: createI18nKey("serverMessages.onlyCompanyAdministratorsCanChangeCompanySettings") }, { status: 403 });
     }
 
     await ConnectDb();
     await StripeConnect.deleteOne(scopedFilter(auth.tenant, 'userId', { userId: ownerUserId }));
 
-    return NextResponse.json({ success: true, message: 'Stripe disconnected' });
+    return NextResponse.json({ success: true, message: createI18nKey("serverMessages.stripeDisconnected") });
   } catch {
-    return NextResponse.json({ success: false, message: 'Failed to disconnect Stripe' }, { status: 500 });
+    return NextResponse.json({ success: false, message: createI18nKey("serverMessages.failedToDisconnectStripe") }, { status: 500 });
   }
 }

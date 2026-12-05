@@ -40,6 +40,7 @@ import ErrorMessage from '@/components/ui/ErrorMessage';
 import { Skeleton } from '@/components/ui/skeleton';
 import { formatStructuredAddress, hasStructuredAddress } from '@/lib/address';
 import { useAuthMe } from '@/hooks/useAuthMe';
+import { localizeServerMessage } from "@/lib/i18n/client-locale";
 
 type Locale = 'en' | 'fr';
 
@@ -387,7 +388,7 @@ export default function InvoiceDetailPage() {
 
       const invoicePayload = (await invoiceRes.json()) as { success?: boolean; message?: string; data?: InvoiceDetail };
       if (!invoiceRes.ok || !invoicePayload.success || !invoicePayload.data) {
-        throw new Error(invoicePayload.message || t.notFound);
+        throw new Error(localizeServerMessage(invoicePayload.message || t.notFound));
       }
 
       const companyPayload = (await companyRes.json()) as {
@@ -492,7 +493,7 @@ export default function InvoiceDetailPage() {
       const response = await fetch(`/api/invoices/${invoice._id}/pdf?locale=${locale}`, { credentials: 'include' });
       if (!response.ok) {
         const payload = (await response.json().catch(() => null)) as { message?: string } | null;
-        throw new Error(payload?.message || t.downloadFailed);
+        throw new Error(localizeServerMessage(payload?.message || t.downloadFailed));
       }
 
       const blob = await response.blob();
@@ -530,7 +531,7 @@ export default function InvoiceDetailPage() {
 
       const responsePayload = (await response.json()) as { success?: boolean; message?: string };
       if (!response.ok || !responsePayload.success) {
-        throw new Error(responsePayload.message || t.addPaymentFailed);
+        throw new Error(localizeServerMessage(responsePayload.message || t.addPaymentFailed));
       }
 
       toast.success(t.paymentAdded);
@@ -564,7 +565,7 @@ export default function InvoiceDetailPage() {
 
       const responsePayload = (await response.json()) as { success?: boolean; message?: string };
       if (!response.ok || !responsePayload.success) {
-        throw new Error(responsePayload.message || t.paymentUpdateFailed);
+        throw new Error(localizeServerMessage(responsePayload.message || t.paymentUpdateFailed));
       }
 
       toast.success(t.paymentUpdated);
@@ -592,7 +593,7 @@ export default function InvoiceDetailPage() {
 
       const responsePayload = (await response.json()) as { success?: boolean; message?: string };
       if (!response.ok || !responsePayload.success) {
-        throw new Error(responsePayload.message || t.paymentDeleteFailed);
+        throw new Error(localizeServerMessage(responsePayload.message || t.paymentDeleteFailed));
       }
 
       toast.success(t.paymentDeleted);
@@ -618,7 +619,7 @@ export default function InvoiceDetailPage() {
 
       const payload = (await response.json().catch(() => null)) as { success?: boolean; message?: string } | null;
       if (!response.ok || !payload?.success) {
-        throw new Error(payload?.message || t.invoiceDeleteFailed);
+        throw new Error(localizeServerMessage(payload?.message || t.invoiceDeleteFailed));
       }
 
       toast.success(t.invoiceDeleted);

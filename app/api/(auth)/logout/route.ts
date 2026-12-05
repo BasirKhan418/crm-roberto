@@ -4,6 +4,8 @@ import { cookies } from 'next/headers';
 import { createConnectionLog } from '@/db/repository/connection-log';
 import { getClientIp } from '@/utils/api/request';
 import getMe from '@/utils/middlewares/useMe';
+import { createI18nKey } from "@/lib/i18n/messages";
+import { unexpectedErrorMessage } from "@/lib/i18n/server-messages";
 
 export async function POST(request: NextRequest) {
   try {
@@ -22,8 +24,8 @@ export async function POST(request: NextRequest) {
       });
     }
 
-    return NextResponse.json({ success: true, message: 'Logged out successfully' });
+    return NextResponse.json({ success: true, message: createI18nKey("serverMessages.loggedOutSuccessfully") });
   } catch (error) {
-    return NextResponse.json({ success: false, message: `Logout failed: ${String(error)}` }, { status: 500 });
+    return NextResponse.json({ success: false, message: unexpectedErrorMessage(error, "Logout failed") }, { status: 500 });
   }
 }

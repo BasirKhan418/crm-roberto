@@ -4,6 +4,7 @@ import ConnectDb from '@/db/connectDb';
 import Quote from '@/db/models/Quote';
 import { authorizeCompanyRoute } from '@/lib/company-route-access';
 import { scopedFilter } from '@/lib/tenant';
+import { unexpectedErrorMessage } from "@/lib/i18n/server-messages";
 
 /**
  * GET /api/quotes/action-counts
@@ -41,7 +42,7 @@ export async function GET() {
     });
   } catch (error) {
     return NextResponse.json(
-      { success: false, message: `Error fetching action counts: ${String(error)}` },
+      { success: false, message: unexpectedErrorMessage(error, "Error fetching action counts") },
       { status: 500 }
     );
   }

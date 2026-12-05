@@ -8,6 +8,7 @@ import User from "@/db/models/User";
 import { createInvitationExpiry, generateInvitationToken, hashInvitationToken } from "@/lib/invitation-token";
 import { createI18nKey as i18nKey } from "@/lib/i18n/messages";
 import { normalizeRole } from "@/lib/permissions";
+import { unexpectedErrorMessage } from "@/lib/i18n/server-messages";
 
 function sanitizeSlug(value: string) {
   return value
@@ -40,7 +41,7 @@ export async function getCompanyInvitationBranding(companyId: string) {
 
   const companyObjectId = objectIdOrNull(companyId);
   if (!companyObjectId) {
-    return { success: false as const, message: "Invalid company" };
+    return { success: false as const, message: i18nKey("serverMessages.invalidCompany") };
   }
 
   const company = await Company.findById(companyObjectId)
@@ -55,7 +56,7 @@ export async function getCompanyInvitationBranding(companyId: string) {
     >();
 
   if (!company) {
-    return { success: false as const, message: "Company not found" };
+    return { success: false as const, message: i18nKey("serverMessages.companyNotFound") };
   }
 
   let profileCompanyName: string | null = null;
@@ -207,7 +208,7 @@ export async function createCompanyOwnerAccount(params: {
 
     return {
       success: true as const,
-      message: "Company owner account created",
+      message: i18nKey("serverMessages.companyOwnerAccountCreated"),
       user: {
         _id: ownerUser._id,
         name: ownerUser.name,
@@ -223,7 +224,7 @@ export async function createCompanyOwnerAccount(params: {
     await User.deleteOne({ _id: ownerUser._id });
     return {
       success: false,
-      message: `Failed to create company workspace: ${String(error)}`,
+      message: unexpectedErrorMessage(error, "Failed to create company workspace"),
     };
   }
 }
@@ -232,7 +233,7 @@ export async function listCompanyUsers(companyId: string) {
   await ConnectDb();
   const companyObjectId = objectIdOrNull(companyId);
   if (!companyObjectId) {
-    return { success: false, message: "Invalid company", users: [] };
+    return { success: false, message: i18nKey("serverMessages.invalidCompany"), users: [] };
   }
 
   const users = await User.find({ companyId: companyObjectId })

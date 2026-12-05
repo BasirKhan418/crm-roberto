@@ -1,6 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import { localizeServerMessage } from "@/lib/i18n/client-locale";
 
 export type InvoiceStatus = 'unpaid' | 'partial_paid' | 'paid' | 'overdue';
 export type InvoiceStatusFilter = 'all' | InvoiceStatus;
@@ -130,7 +131,7 @@ export function useInvoices(
       const payload = (await response.json()) as InvoicesApiResponse;
 
       if (!response.ok || !payload.success) {
-        throw new Error(payload.message || 'Failed to load invoices');
+        throw new Error(localizeServerMessage(payload.message || 'Failed to load invoices'));
       }
 
       setInvoices(payload.data ?? []);

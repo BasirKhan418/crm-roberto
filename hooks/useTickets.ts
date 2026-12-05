@@ -12,6 +12,7 @@ import {
 import {
   getExpenseFileExtension,
 } from '@/lib/expenses/upload';
+import { localizeServerMessage } from "@/lib/i18n/client-locale";
 
 export type TicketUser = {
   _id: string;
@@ -178,7 +179,7 @@ export function useTickets(filters?: TicketFilters, enabled = true) {
       const payload = (await response.json().catch(() => null)) as TicketListResponse | null;
 
       if (!response.ok || !payload?.success) {
-        throw new Error(payload?.message || 'Failed to load tickets');
+        throw new Error(localizeServerMessage(payload?.message || 'Failed to load tickets'));
       }
 
       setTickets(payload.items || []);
@@ -226,7 +227,7 @@ export function useTicketThread(ticketId?: string) {
       const payload = (await response.json().catch(() => null)) as TicketThreadResponse | null;
 
       if (!response.ok || !payload?.success || !payload.ticket) {
-        throw new Error(payload?.message || 'Failed to load ticket thread');
+        throw new Error(localizeServerMessage(payload?.message || 'Failed to load ticket thread'));
       }
 
       setTicket(payload.ticket);
@@ -273,7 +274,7 @@ export function useTicketRecipients(search?: string, limit = 30) {
       const payload = (await response.json().catch(() => null)) as TicketLookupsResponse | null;
 
       if (!response.ok || !payload?.success) {
-        throw new Error(payload?.message || 'Failed to load ticket recipients');
+        throw new Error(localizeServerMessage(payload?.message || 'Failed to load ticket recipients'));
       }
 
       setUsers(payload.users || []);
@@ -333,7 +334,7 @@ export async function uploadTicketFiles(files: File[]) {
       !presignPayload.fileUrl ||
       !presignPayload.key
     ) {
-      throw new Error(presignPayload?.message || `Unable to prepare upload for ${file.name}`);
+      throw new Error(localizeServerMessage(presignPayload?.message || `Unable to prepare upload for ${file.name}`));
     }
 
     const uploadResponse = await fetch(presignPayload.uploadUrl, {
@@ -381,7 +382,7 @@ export async function createTicket(input: {
   const payload = (await response.json().catch(() => null)) as TicketMutationResponse | null;
 
   if (!response.ok || !payload?.success) {
-    throw new Error(payload?.message || 'Failed to create ticket');
+    throw new Error(localizeServerMessage(payload?.message || 'Failed to create ticket'));
   }
 
   return payload;
@@ -404,7 +405,7 @@ export async function replyTicket(input: {
   const payload = (await response.json().catch(() => null)) as TicketMutationResponse | null;
 
   if (!response.ok || !payload?.success) {
-    throw new Error(payload?.message || 'Failed to send reply');
+    throw new Error(localizeServerMessage(payload?.message || 'Failed to send reply'));
   }
 
   return payload;
@@ -420,7 +421,7 @@ export async function changeTicketStatus(input: { ticketId: string; status: Tick
   const payload = (await response.json().catch(() => null)) as TicketMutationResponse | null;
 
   if (!response.ok || !payload?.success) {
-    throw new Error(payload?.message || 'Failed to update ticket status');
+    throw new Error(localizeServerMessage(payload?.message || 'Failed to update ticket status'));
   }
 
   return payload;
@@ -434,7 +435,7 @@ export async function markTicketRead(ticketId: string) {
   const payload = (await response.json().catch(() => null)) as TicketMutationResponse | null;
 
   if (!response.ok || !payload?.success) {
-    throw new Error(payload?.message || 'Failed to mark ticket as read');
+    throw new Error(localizeServerMessage(payload?.message || 'Failed to mark ticket as read'));
   }
 
   return payload;

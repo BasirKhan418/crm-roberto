@@ -1,6 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useState } from 'react';
+import { localizeServerMessage } from "@/lib/i18n/client-locale";
 
 export interface ClientOption {
   _id: string;
@@ -55,7 +56,7 @@ export function useClients() {
 
       const payload = (await response.json()) as ClientsApiResponse;
       if (!response.ok || !payload.success) {
-        throw new Error(payload.message || 'Failed to load clients');
+        throw new Error(localizeServerMessage(payload.message || 'Failed to load clients'));
       }
 
       setClients(payload.data ?? []);

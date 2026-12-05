@@ -26,6 +26,7 @@ import { Label } from '@/components/ui/label';
 import { Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle, SheetTrigger } from '@/components/ui/sheet';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
+import { localizeServerMessage } from "@/lib/i18n/client-locale";
 
 interface Supplier {
   _id: string;
@@ -353,7 +354,7 @@ export default function SuppliersPage() {
       };
 
       if (!response.ok || !data.success) {
-        throw new Error(data.message || t.fetchFailed);
+        throw new Error(localizeServerMessage(data.message || t.fetchFailed));
       }
 
       setSuppliers(data.data ?? []);
@@ -404,7 +405,7 @@ export default function SuppliersPage() {
       const data = (await response.json()) as { success: boolean; message?: string };
       if (!response.ok || !data.success) {
         setCustomFieldErrors(extractCustomFieldErrors(data));
-        throw new Error(data.message || t.createFailed);
+        throw new Error(localizeServerMessage(data.message || t.createFailed));
       }
       setCustomFieldErrors(null);
       setCustomFields({});

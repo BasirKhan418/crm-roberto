@@ -12,6 +12,8 @@ import {
   updateReminderSettingsSchema,
   type UpdateReminderSettingsDTO,
 } from '@/validators/reminder-settings.schema';
+import { createI18nKey } from "@/lib/i18n/messages";
+import { unexpectedErrorMessage } from "@/lib/i18n/server-messages";
 
 type Primitive = string | number | boolean | null | Date;
 
@@ -70,7 +72,7 @@ export const GET = async () => {
 
     return NextResponse.json({ success: true, data: settings });
   } catch (error) {
-    return NextResponse.json({ message: `Error fetching reminder settings: ${String(error)}`, success: false }, { status: 500 });
+    return NextResponse.json({ message: unexpectedErrorMessage(error, "Error fetching reminder settings"), success: false }, { status: 500 });
   }
 };
 
@@ -121,7 +123,7 @@ export const PATCH = async (request: NextRequest) => {
     }
 
     if (Object.keys(setDoc).length === 0) {
-      return NextResponse.json({ success: false, message: 'No valid fields provided for update' }, { status: 400 });
+      return NextResponse.json({ success: false, message: createI18nKey("serverMessages.noValidFieldsProvidedForUpdate") }, { status: 400 });
     }
 
     const updated = await ReminderSettings.findOneAndUpdate(
@@ -137,6 +139,6 @@ export const PATCH = async (request: NextRequest) => {
 
     return NextResponse.json({ success: true, data: updated });
   } catch (error) {
-    return NextResponse.json({ message: `Error updating reminder settings: ${String(error)}`, success: false }, { status: 500 });
+    return NextResponse.json({ message: unexpectedErrorMessage(error, "Error updating reminder settings"), success: false }, { status: 500 });
   }
 };

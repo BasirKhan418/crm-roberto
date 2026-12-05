@@ -10,6 +10,7 @@ import { Button } from '@/components/ui/button';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { getQuoteStatusLabel, resolveTranslatedError } from '@/lib/i18n/messages';
 import { cn } from '@/lib/utils';
+import { localizeServerMessage } from "@/lib/i18n/client-locale";
 
 const NEXT_STATUSES: Record<QuoteStatus, QuoteStatus[]> = {
   draft: ['sent'],
@@ -78,7 +79,7 @@ export default function StatusChanger({
 
       const payload = (await response.json()) as { success?: boolean; message?: string; data?: { status?: QuoteStatus } };
       if (!response.ok || !payload.success) {
-        throw new Error(payload.message || t.failed);
+        throw new Error(localizeServerMessage(payload.message || t.failed));
       }
 
       onStatusChanged((payload.data?.status as QuoteStatus | undefined) ?? nextStatus);

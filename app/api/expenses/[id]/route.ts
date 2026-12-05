@@ -17,6 +17,8 @@ import { buildValidationError } from "@/utils/api/validation";
 import { getClientIp } from "@/utils/api/request";
 import ConnectDb from "@/db/connectDb";
 import User from "@/db/models/User";
+import { createI18nKey, messageMatchText } from "@/lib/i18n/messages";
+import { unexpectedErrorMessage } from "@/lib/i18n/server-messages";
 
 interface RouteParams {
   params: Promise<{ id: string }>;
@@ -81,7 +83,7 @@ export async function GET(_request: NextRequest, { params }: RouteParams) {
     );
   } catch (error) {
     return NextResponse.json(
-      { success: false, message: `Error fetching expense detail: ${String(error)}` },
+      { success: false, message: unexpectedErrorMessage(error, "Error fetching expense detail") },
       { status: 500 }
     );
   }
@@ -112,13 +114,13 @@ export async function PATCH(request: NextRequest, { params }: RouteParams) {
     });
 
     if (!updated.success) {
-      return NextResponse.json(updated, { status: updated.message.includes("not found") ? 404 : 400 });
+      return NextResponse.json(updated, { status: messageMatchText(updated.message).includes("not found") ? 404 : 400 });
     }
 
     return NextResponse.json({ success: true, expense: updated.expense }, { status: 200 });
   } catch (error) {
     return NextResponse.json(
-      { success: false, message: `Error updating expense: ${String(error)}` },
+      { success: false, message: unexpectedErrorMessage(error, "Error updating expense") },
       { status: 500 }
     );
   }
@@ -137,7 +139,7 @@ export async function DELETE(request: NextRequest, { params }: RouteParams) {
     if (mode === "delete") {
       if (!canPermanentlyDeleteExpense(auth.context.user.role)) {
         return NextResponse.json(
-          { success: false, message: "Only Super Admin can permanently delete expenses" },
+          { success: false, message: createI18nKey("serverMessages.onlySuperAdminCanPermanentlyDeleteExpenses") },
           { status: 403 }
         );
       }
@@ -173,7 +175,7 @@ export async function DELETE(request: NextRequest, { params }: RouteParams) {
 
       if (!isPasswordValid) {
         return NextResponse.json(
-          { success: false, message: "Password confirmation failed" },
+          { success: false, message: createI18nKey("serverMessages.passwordConfirmationFailed") },
           { status: 403 }
         );
       }
@@ -188,7 +190,7 @@ export async function DELETE(request: NextRequest, { params }: RouteParams) {
       });
 
       if (!removed.success) {
-        return NextResponse.json(removed, { status: removed.message.includes("not found") ? 404 : 400 });
+        return NextResponse.json(removed, { status: messageMatchText(removed.message).includes("not found") ? 404 : 400 });
       }
 
       return NextResponse.json({ success: true, expense: removed.expense }, { status: 200 });
@@ -205,7 +207,7 @@ export async function DELETE(request: NextRequest, { params }: RouteParams) {
 
       if (!removedDraft.success) {
         return NextResponse.json(removedDraft, {
-          status: removedDraft.message.includes("not found") ? 404 : 400,
+          status: messageMatchText(removedDraft.message).includes("not found") ? 404 : 400,
         });
       }
 
@@ -228,10 +230,10 @@ export async function DELETE(request: NextRequest, { params }: RouteParams) {
       return NextResponse.json({ success: true, expense: archived.expense }, { status: 200 });
     }
 
-    return NextResponse.json({ success: false, message: "Unsupported delete mode" }, { status: 400 });
+    return NextResponse.json({ success: false, message: createI18nKey("serverMessages.unsupportedDeleteMode") }, { status: 400 });
   } catch (error) {
     return NextResponse.json(
-      { success: false, message: `Error removing expense: ${String(error)}` },
+      { success: false, message: unexpectedErrorMessage(error, "Error removing expense") },
       { status: 500 }
     );
   }

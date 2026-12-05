@@ -13,6 +13,8 @@ import { createStageTimer } from '@/lib/diagnostics/stage-timer';
 import { sendInvoiceDocument, type InvoiceSendMode } from '@/lib/invoices/send-invoice';
 import { buildValidationError } from '@/utils/api/validation';
 import { invoiceSendRecipientsSchema } from '@/validators/project-billing.schema';
+import { createI18nKey } from "@/lib/i18n/messages";
+import { unexpectedErrorMessage } from "@/lib/i18n/server-messages";
 
 export const runtime = 'nodejs';
 
@@ -33,7 +35,7 @@ export async function GET(request: NextRequest, { params }: RouteParams) {
     const locale = resolveLocaleFromValue(request.nextUrl.searchParams.get('locale') ?? undefined, resolveLocaleFromValue(auth.user.locale, 'fr'));
     const { id } = await params;
     if (!/^[a-f0-9]{24}$/i.test(id)) {
-      return NextResponse.json({ success: false, message: 'Invoice not found' }, { status: 404 });
+      return NextResponse.json({ success: false, message: createI18nKey("serverMessages.invoiceNotFound") }, { status: 404 });
     }
 
     await ConnectDb();
@@ -41,7 +43,7 @@ export async function GET(request: NextRequest, { params }: RouteParams) {
       .select('_id userId invoiceNumber dueDate totalIncludingTax clientSnapshot.fullName')
       .lean();
     if (!invoice) {
-      return NextResponse.json({ success: false, message: 'Invoice not found' }, { status: 404 });
+      return NextResponse.json({ success: false, message: createI18nKey("serverMessages.invoiceNotFound") }, { status: 404 });
     }
 
     const companyResult = await getCompanyProfileByUserId(
@@ -67,7 +69,7 @@ export async function GET(request: NextRequest, { params }: RouteParams) {
     return NextResponse.json({ success: true, subject: preview.subject, body: preview.body });
   } catch (error) {
     console.error('[GET /api/invoices/[id]/send]', error);
-    return NextResponse.json({ success: false, message: 'Internal error' }, { status: 500 });
+    return NextResponse.json({ success: false, message: createI18nKey("serverMessages.internalError") }, { status: 500 });
   }
 }
 
@@ -113,12 +115,12 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
 
     return NextResponse.json({
       success: true,
-      message: 'Invoice sent successfully',
+      message: createI18nKey("serverMessages.invoiceSentSuccessfully"),
       // Additive keys only: the queued delivery (KI-004) and the explicit recipients (M07/B5).
       ...(result.delivery === 'queued' ? { delivery: result.delivery } : {}),
       ...(recipients.data.to ? { recipients: { to: result.to, cc: result.cc } } : {}),
     });
   } catch (error) {
-    return NextResponse.json({ success: false, message: `Error sending invoice: ${String(error)}` }, { status: 500 });
+    return NextResponse.json({ success: false, message: unexpectedErrorMessage(error, "Error sending invoice") }, { status: 500 });
   }
 }

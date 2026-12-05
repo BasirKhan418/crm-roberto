@@ -7,6 +7,8 @@ import ReminderLog from '@/db/models/ReminderLog';
 import { createActivityLog } from '@/db/repository/activity';
 import { authorizeCompanyRoute } from '@/lib/company-route-access';
 import { companyScopeFilter, scopedFilter } from '@/lib/tenant';
+import { createI18nKey } from "@/lib/i18n/messages";
+import { unexpectedErrorMessage } from "@/lib/i18n/server-messages";
 
 interface RouteParams {
   params: Promise<{ id: string }>;
@@ -33,7 +35,7 @@ export async function POST(_request: NextRequest, { params }: RouteParams) {
 
     const { id } = await params;
     if (!mongoose.Types.ObjectId.isValid(id)) {
-      return NextResponse.json({ success: false, message: 'Invoice not found' }, { status: 404 });
+      return NextResponse.json({ success: false, message: createI18nKey("serverMessages.invoiceNotFound") }, { status: 404 });
     }
 
     await ConnectDb();
@@ -58,7 +60,7 @@ export async function POST(_request: NextRequest, { params }: RouteParams) {
     ).lean();
 
     if (!invoice) {
-      return NextResponse.json({ success: false, message: 'Invoice not found' }, { status: 404 });
+      return NextResponse.json({ success: false, message: createI18nKey("serverMessages.invoiceNotFound") }, { status: 404 });
     }
 
     const currentLevel = Math.max(
@@ -96,6 +98,6 @@ export async function POST(_request: NextRequest, { params }: RouteParams) {
 
     return NextResponse.json({ success: true, data: invoice });
   } catch (error) {
-    return NextResponse.json({ success: false, message: `Error pausing reminders: ${String(error)}` }, { status: 500 });
+    return NextResponse.json({ success: false, message: unexpectedErrorMessage(error, "Error pausing reminders") }, { status: 500 });
   }
 }

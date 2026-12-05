@@ -229,7 +229,7 @@ export async function updateHiddenModules(params: {
   await ConnectDb();
   const now = params.now ?? new Date();
   const context = await getCompanyEntitlementContext(params.companyId, { fresh: true });
-  if (!context) return { success: false, status: 404, message: "Company not found" };
+  if (!context) return { success: false, status: 404, message: createI18nKey("serverMessages.companyNotFound") };
   const modules = context.entitlements.modules;
   for (const key of params.hiddenModuleKeys) {
     if (!(key in modules)) return { success: false, status: 400, message: createI18nKey("settingsModules.errors.unknownModule"), field: "hiddenModuleKeys" };
@@ -270,7 +270,7 @@ export async function updateHiddenModules(params: {
     }
   }
   const view = await getCompanyModulesView(params.companyId, now);
-  if (!view) return { success: false, status: 404, message: "Company not found" };
+  if (!view) return { success: false, status: 404, message: createI18nKey("serverMessages.companyNotFound") };
   return { success: true, view };
 }
 
@@ -316,7 +316,7 @@ export async function requestModule(params: {
 }): Promise<{ success: true; item: { moduleKey: string; requestedAt: string } } | ModulesFailure> {
   await ConnectDb();
   const discoverable = await listDiscoverableModules(params.companyId);
-  if (!discoverable) return { success: false, status: 404, message: "Company not found" };
+  if (!discoverable) return { success: false, status: 404, message: createI18nKey("serverMessages.companyNotFound") };
   const context = await getCompanyEntitlementContext(params.companyId, { fresh: true });
   if (context?.entitlements.modules[params.moduleKey]?.entitled) {
     return { success: false, status: 409, message: createI18nKey("settingsModules.errors.alreadyEntitled"), field: "moduleKey" };

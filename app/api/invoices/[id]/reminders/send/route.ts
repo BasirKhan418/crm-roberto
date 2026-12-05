@@ -39,6 +39,8 @@ import { buildValidationError } from '@/utils/api/validation';
 import { sendReminderBodySchema } from '@/validators/reminder-actions.schema';
 import { authorizeCompanyRoute } from '@/lib/company-route-access';
 import { scopedFilter } from '@/lib/tenant';
+import { createI18nKey } from "@/lib/i18n/messages";
+import { unexpectedErrorMessage } from "@/lib/i18n/server-messages";
 
 interface RouteParams {
   params: Promise<{ id: string }>;
@@ -148,7 +150,7 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
 
     const { id } = await params;
     if (!mongoose.Types.ObjectId.isValid(id)) {
-      return NextResponse.json({ success: false, message: 'Invoice not found' }, { status: 404 });
+      return NextResponse.json({ success: false, message: createI18nKey("serverMessages.invoiceNotFound") }, { status: 404 });
     }
 
     const payload = await request.json();
@@ -164,7 +166,7 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
       .lean<InvoiceForReminder | null>();
 
     if (!invoice) {
-      return NextResponse.json({ success: false, message: 'Invoice not found' }, { status: 404 });
+      return NextResponse.json({ success: false, message: createI18nKey("serverMessages.invoiceNotFound") }, { status: 404 });
     }
 
     await Invoice.updateOne(
@@ -177,7 +179,7 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
     );
 
     if (invoice.status === 'paid') {
-      return NextResponse.json({ success: false, message: 'Invoice is already paid' }, { status: 400 });
+      return NextResponse.json({ success: false, message: createI18nKey("serverMessages.invoiceIsAlreadyPaid") }, { status: 400 });
     }
 
     const settingsDoc = await ReminderSettings.findOne(scopedFilter(access.tenant, 'userId', { userId: ownerUserId })).lean<Record<string, unknown> | null>();
@@ -264,7 +266,7 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
 
     const recipientEmail = invoice.clientSnapshot?.email?.trim() || '';
     if (!recipientEmail) {
-      return NextResponse.json({ success: false, message: 'Client email is required to send reminder' }, { status: 400 });
+      return NextResponse.json({ success: false, message: createI18nKey("serverMessages.clientEmailIsRequiredToSendReminder") }, { status: 400 });
     }
 
     const invoicePdfInput = toInvoicePdfInput(invoice);
@@ -354,7 +356,7 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
           metadata: { level: 4, channel: 'email', recipientEmail, error: String(sendError).slice(0, 500) },
         });
 
-        return NextResponse.json({ success: false, message: `Error sending formal notice: ${String(sendError)}` }, { status: 500 });
+        return NextResponse.json({ success: false, message: unexpectedErrorMessage(sendError, "Error sending formal notice") }, { status: 500 });
       }
 
       await Invoice.updateOne(
@@ -442,7 +444,7 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
           metadata: { level, channel: 'email', recipientEmail, error: String(sendError).slice(0, 500) },
         });
 
-        return NextResponse.json({ success: false, message: `Error sending reminder: ${String(sendError)}` }, { status: 500 });
+        return NextResponse.json({ success: false, message: unexpectedErrorMessage(sendError, "Error sending reminder") }, { status: 500 });
       }
 
       const nextScheduledAt = computeNextScheduledAt(invoice.dueDate, level, offsets);
@@ -493,6 +495,6 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
 
     return NextResponse.json({ success: true, log: log.toObject() });
   } catch (error) {
-    return NextResponse.json({ success: false, message: `Error sending reminder: ${String(error)}` }, { status: 500 });
+    return NextResponse.json({ success: false, message: unexpectedErrorMessage(error, "Error sending reminder") }, { status: 500 });
   }
 }

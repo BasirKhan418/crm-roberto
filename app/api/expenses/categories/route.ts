@@ -14,6 +14,8 @@ import {
   updateExpenseCategorySchema,
 } from "@/validators/expense.schema";
 import { buildValidationError } from "@/utils/api/validation";
+import { createI18nKey } from "@/lib/i18n/messages";
+import { unexpectedErrorMessage } from "@/lib/i18n/server-messages";
 
 const updateCategorySchema = updateExpenseCategorySchema.extend({
   categoryId: z.string().trim().min(1, "Category ID is required"),
@@ -42,7 +44,7 @@ export async function GET(request: NextRequest) {
     return NextResponse.json({ success: true, categories: result.categories }, { status: 200 });
   } catch (error) {
     return NextResponse.json(
-      { success: false, message: `Error fetching expense categories: ${String(error)}` },
+      { success: false, message: unexpectedErrorMessage(error, "Error fetching expense categories") },
       { status: 500 }
     );
   }
@@ -70,14 +72,14 @@ export async function POST(request: NextRequest) {
     return NextResponse.json(
       {
         success: true,
-        message: "Category created",
+        message: createI18nKey("serverMessages.categoryCreated"),
         category: result.category,
       },
       { status: 201 }
     );
   } catch (error) {
     return NextResponse.json(
-      { success: false, message: `Error creating expense category: ${String(error)}` },
+      { success: false, message: unexpectedErrorMessage(error, "Error creating expense category") },
       { status: 500 }
     );
   }
@@ -116,14 +118,14 @@ export async function PATCH(request: NextRequest) {
     return NextResponse.json(
       {
         success: true,
-        message: "Category updated",
+        message: createI18nKey("serverMessages.categoryUpdated"),
         category: result.category,
       },
       { status: 200 }
     );
   } catch (error) {
     return NextResponse.json(
-      { success: false, message: `Error updating expense category: ${String(error)}` },
+      { success: false, message: unexpectedErrorMessage(error, "Error updating expense category") },
       { status: 500 }
     );
   }
@@ -155,13 +157,13 @@ export async function DELETE(request: NextRequest) {
     return NextResponse.json(
       {
         success: true,
-        message: "Category deleted",
+        message: createI18nKey("serverMessages.categoryDeleted"),
       },
       { status: 200 }
     );
   } catch (error) {
     return NextResponse.json(
-      { success: false, message: `Error deleting expense category: ${String(error)}` },
+      { success: false, message: unexpectedErrorMessage(error, "Error deleting expense category") },
       { status: 500 }
     );
   }

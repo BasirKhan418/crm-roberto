@@ -40,6 +40,7 @@ import { Button } from '@/components/ui/button';
 import ErrorMessage from '@/components/ui/ErrorMessage';
 import { Skeleton } from '@/components/ui/skeleton';
 import { formatStructuredAddress, hasStructuredAddress } from '@/lib/address';
+import { localizeServerMessage } from "@/lib/i18n/client-locale";
 
 type Locale = 'en' | 'fr';
 
@@ -352,7 +353,7 @@ function QuoteDetailPageContent() {
 
       const quotePayload = (await quoteRes.json()) as { success?: boolean; message?: string; data?: QuoteDetail };
       if (!quoteRes.ok || !quotePayload.success || !quotePayload.data) {
-        throw new Error(quotePayload.message || t.notFound);
+        throw new Error(localizeServerMessage(quotePayload.message || t.notFound));
       }
 
       let nextConvertedInvoiceNumber: string | null = null;
@@ -413,7 +414,7 @@ function QuoteDetailPageContent() {
       const response = await fetch(`/api/quotes/${quote._id}/pdf?locale=${locale}`, { credentials: 'include' });
       if (!response.ok) {
         const payload = (await response.json().catch(() => null)) as { message?: string } | null;
-        throw new Error(payload?.message || t.downloadFailed);
+        throw new Error(localizeServerMessage(payload?.message || t.downloadFailed));
       }
 
       const blob = await response.blob();
@@ -442,7 +443,7 @@ function QuoteDetailPageContent() {
       const payload = (await response.json()) as { success?: boolean; message?: string };
 
       if (!response.ok || !payload.success) {
-        throw new Error(payload.message || t.deleteFailed);
+        throw new Error(localizeServerMessage(payload.message || t.deleteFailed));
       }
 
       toast.success(t.deleted);
@@ -470,7 +471,7 @@ function QuoteDetailPageContent() {
       };
 
       if (!response.ok || !payload.success || !payload.data?._id) {
-        throw new Error(payload.message || t.duplicateFailed);
+        throw new Error(localizeServerMessage(payload.message || t.duplicateFailed));
       }
 
       toast.success(t.duplicated);
@@ -518,7 +519,7 @@ function QuoteDetailPageContent() {
       };
 
       if (!response.ok || !payload.success) {
-        throw new Error(payload.message || t.replyFailed);
+        throw new Error(localizeServerMessage(payload.message || t.replyFailed));
       }
 
       setReplyMessage('');

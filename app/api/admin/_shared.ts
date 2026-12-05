@@ -4,6 +4,7 @@ import jwt from "jsonwebtoken";
 
 import ConnectDb from "@/db/connectDb";
 import Admin from "@/db/models/Admin";
+import { createI18nKey } from "@/lib/i18n/messages";
 
 export type AdminSessionPayload = {
   sub: string;
@@ -61,7 +62,7 @@ export async function getAdminSession(): Promise<
   } catch {
     return {
       success: false,
-      response: NextResponse.json({ success: false, message: "Invalid admin token" }, { status: 401 }),
+      response: NextResponse.json({ success: false, message: createI18nKey("serverMessages.invalidAdminToken") }, { status: 401 }),
     };
   }
 }

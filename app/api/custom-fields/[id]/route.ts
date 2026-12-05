@@ -6,6 +6,7 @@ import { internalError, readJson, repositoryFailure } from "@/lib/custom-fields/
 import { getClientIp } from "@/utils/api/request";
 import { buildValidationError } from "@/utils/api/validation";
 import { customFieldIdParamsSchema, updateCustomFieldSchema } from "@/validators/custom-field.schema";
+import { createI18nKey } from "@/lib/i18n/messages";
 
 type RouteParams = { params: Promise<{ id: string }> };
 
@@ -15,7 +16,7 @@ export async function PATCH(request: NextRequest, { params }: RouteParams) {
     if (!auth.success) return auth.response;
 
     const idParsed = customFieldIdParamsSchema.safeParse(await params);
-    if (!idParsed.success) return NextResponse.json({ success: false, message: "Custom field not found" }, { status: 404 });
+    if (!idParsed.success) return NextResponse.json({ success: false, message: createI18nKey("serverMessages.customFieldNotFound") }, { status: 404 });
 
     const parsed = updateCustomFieldSchema.safeParse(await readJson(request));
     if (!parsed.success) return NextResponse.json(buildValidationError(parsed.error), { status: 400 });

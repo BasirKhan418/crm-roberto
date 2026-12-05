@@ -8,6 +8,7 @@ import {
   type FinancialPeriodKind,
   type FinancialPeriodSelection,
 } from '@/lib/financial-periods';
+import { localizeServerMessage } from "@/lib/i18n/client-locale";
 
 export type FinancialAccessScope = 'company' | 'own';
 
@@ -180,7 +181,7 @@ export function useFinancialDashboard(
 
         if (!response.ok || !payload.success || !payload.data) {
           setData(EMPTY_FINANCIAL_DASHBOARD_DATA);
-          setError(payload.message || 'Could not load financial dashboard data.');
+          setError(localizeServerMessage(payload.message || 'Could not load financial dashboard data.'));
           return;
         }
 

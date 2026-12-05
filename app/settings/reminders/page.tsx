@@ -23,6 +23,7 @@ import { Textarea } from '@/components/ui/textarea';
 import { useAuthMe } from '@/hooks/useAuthMe';
 import { resolveTranslatedError, translate } from '@/lib/i18n/messages';
 import { cn } from '@/lib/utils';
+import { localizeServerMessage } from "@/lib/i18n/client-locale";
 
 type ReminderLevel = 'soft' | 'medium' | 'firm' | 'formalNotice';
 type ReminderLocale = 'en' | 'fr';
@@ -758,7 +759,7 @@ function ReminderSettingsPageContent({ embedded = false, lockedSection }: Remind
     const payload = (await response.json()) as ReminderSettingsApiResponse;
 
     if (!response.ok || !payload.success) {
-      throw new Error(payload.message || t('reminders.settings.loadFailed'));
+      throw new Error(localizeServerMessage(payload.message || t('reminders.settings.loadFailed')));
     }
 
     return normalizeSettings(payload.data);
@@ -806,7 +807,7 @@ function ReminderSettingsPageContent({ embedded = false, lockedSection }: Remind
     const payload = (await response.json()) as ReminderSettingsApiResponse;
 
     if (!response.ok || !payload.success) {
-      throw new Error(payload.message || t('reminders.settings.saveFailedGeneric'));
+      throw new Error(localizeServerMessage(payload.message || t('reminders.settings.saveFailedGeneric')));
     }
 
     const normalized = normalizeSettings(payload.data);
@@ -871,7 +872,7 @@ function ReminderSettingsPageContent({ embedded = false, lockedSection }: Remind
 
       const payload = (await response.json()) as ReminderSettingsApiResponse;
       if (!response.ok || !payload.success) {
-        throw new Error(payload.message || t('reminders.settings.templates.resetFailed'));
+        throw new Error(localizeServerMessage(payload.message || t('reminders.settings.templates.resetFailed')));
       }
 
       const normalized = normalizeSettings(payload.data);

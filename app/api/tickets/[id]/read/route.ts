@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 
 import { authorizeTicketRoute } from "@/app/api/tickets/_shared";
 import { markTicketRead } from "@/db/repository/ticket";
+import { unexpectedErrorMessage } from "@/lib/i18n/server-messages";
 
 interface RouteParams {
   params: Promise<{ id: string }>;
@@ -30,7 +31,7 @@ export async function POST(_request: NextRequest, { params }: RouteParams) {
     return NextResponse.json({ success: true, ticket: result.ticket }, { status: 200 });
   } catch (error) {
     return NextResponse.json(
-      { success: false, message: `Error marking ticket as read: ${String(error)}` },
+      { success: false, message: unexpectedErrorMessage(error, "Error marking ticket as read") },
       { status: 500 }
     );
   }

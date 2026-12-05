@@ -8,6 +8,7 @@ import { ShieldCheck, Lock, Wallet, ReceiptText, CreditCard, ArrowLeft, Loader2 
 import { useLocale } from '@/components/providers/locale-provider';
 import { PriceDisplay } from '@/components/ui/PriceDisplay';
 import { formatInvoiceDisplayNumber } from '@/lib/i18n/messages';
+import { localizeServerMessage } from "@/lib/i18n/client-locale";
 
 const Lottie = dynamic(() => import('lottie-react'), { ssr: false });
 
@@ -160,7 +161,7 @@ export default function PayByTokenPage() {
           | null;
 
         if (!response.ok || !payload?.success || !payload.data) {
-          setMessage(payload?.message || t.invalidLink);
+          setMessage(localizeServerMessage(payload?.message || t.invalidLink));
           setData(null);
           return;
         }
@@ -642,7 +643,7 @@ function PaymentSuccessStatus({
           | null;
 
         if (!response.ok || !payload?.success || !payload.data) {
-          throw new Error(payload?.message || fallbackError);
+          throw new Error(localizeServerMessage(payload?.message || fallbackError));
         }
 
         if (!cancelled) {

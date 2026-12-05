@@ -5,6 +5,7 @@ import { resolveRecordCompanyId } from '@/db/repository/company-owner';
 import ClientAttachment from '@/db/models/ClientAttachment';
 import Client from '@/db/models/Client';
 import { scopedFilter, type TenantScope } from '@/lib/tenant';
+import { createI18nKey } from "@/lib/i18n/messages";
 
 export interface AttachmentRecord {
   _id: string;
@@ -67,12 +68,12 @@ export async function createAttachment(
   await ConnectDb();
 
   if (!isValidObjectId(clientId)) {
-    throw new Error('Invalid client ID');
+    throw new Error(createI18nKey("serverMessages.invalidClientId"));
   }
 
   const client = await Client.exists(parentScopeFilter(userScope, { _id: clientId }));
   if (!client) {
-    throw new Error('Client not found');
+    throw new Error(createI18nKey("serverMessages.clientNotFound"));
   }
 
   const created = await ClientAttachment.create({

@@ -42,6 +42,7 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from '@/components/ui/alert-dialog';
+import { localizeServerMessage } from "@/lib/i18n/client-locale";
 
 type Locale = 'en' | 'fr';
 
@@ -251,7 +252,7 @@ const fetcher = async (url: string): Promise<ReminderSettingsResponse> => {
   const payload = (await response.json()) as ReminderSettingsResponse;
 
   if (!response.ok || !payload.success) {
-    throw new Error(payload.message || 'Failed to load templates');
+    throw new Error(localizeServerMessage(payload.message || 'Failed to load templates'));
   }
 
   return payload;
@@ -487,7 +488,7 @@ export default function SendReminderModal({
 
       const payload = (await response.json()) as { success?: boolean; message?: string };
       if (!response.ok || !payload.success) {
-        throw new Error(payload.message || t('reminders.collection.sendModal.sendFailed'));
+        throw new Error(localizeServerMessage(payload.message || t('reminders.collection.sendModal.sendFailed')));
       }
 
       toast.success(t('reminders.collection.sendModal.sendSuccess'));

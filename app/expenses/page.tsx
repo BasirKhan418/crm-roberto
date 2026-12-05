@@ -86,6 +86,7 @@ import {
   getExpenseFileExtension,
   isExpenseMimeTypeAllowed,
 } from '@/lib/expenses/upload';
+import { localizeServerMessage } from "@/lib/i18n/client-locale";
 
 type UploadStatus =
   | 'queued'
@@ -1348,7 +1349,7 @@ export default function ExpensesPage() {
         !presignPayload.fileUrl ||
         !presignPayload.key
       ) {
-        throw new Error(presignPayload?.message || t.failedPresign);
+        throw new Error(localizeServerMessage(presignPayload?.message || t.failedPresign));
       }
 
       updateUploadItem(uploadId, {
@@ -1394,7 +1395,7 @@ export default function ExpensesPage() {
 
       const draftPayload = (await draftResponse.json().catch(() => null)) as DraftResponse | null;
       if (!draftResponse.ok || !draftPayload?.success || !draftPayload.expense?._id) {
-        throw new Error(draftPayload?.message || t.failedDraft);
+        throw new Error(localizeServerMessage(draftPayload?.message || t.failedDraft));
       }
 
       updateUploadItem(uploadId, {
@@ -1457,8 +1458,8 @@ export default function ExpensesPage() {
 
     const validation = validateFile(selectedFile);
     if (validation.error) {
-      setFeedback('error', validation.error);
-      toast.error(validation.error);
+      setFeedback('error', localizeServerMessage(validation.error));
+      toast.error(localizeServerMessage(validation.error));
       return;
     }
 
@@ -1528,7 +1529,7 @@ export default function ExpensesPage() {
         | null;
 
       if (!response.ok || !payload?.success || !payload.expense) {
-        throw new Error(payload?.message || t.editLoadFailed);
+        throw new Error(localizeServerMessage(payload?.message || t.editLoadFailed));
       }
 
       setEditingExpense(payload.expense);
@@ -1562,7 +1563,7 @@ export default function ExpensesPage() {
         | null;
 
       if (!response.ok || !payload?.success || !payload.expense) {
-        throw new Error(payload?.message || t.paymentContextLoadFailed);
+        throw new Error(localizeServerMessage(payload?.message || t.paymentContextLoadFailed));
       }
 
       if (!isExpenseReadyForPayment(payload.expense)) {
@@ -1598,7 +1599,7 @@ export default function ExpensesPage() {
       const payload = (await response.json().catch(() => null)) as GenericApiResponse | null;
 
       if (!response.ok || !payload?.success) {
-        throw new Error(payload?.message || t.actionFailed);
+        throw new Error(localizeServerMessage(payload?.message || t.actionFailed));
       }
 
       const duplicatedExpenseId = resolveExpenseIdFromActionPayload(payload);
@@ -1641,7 +1642,7 @@ export default function ExpensesPage() {
       const payload = (await response.json().catch(() => null)) as GenericApiResponse | null;
 
       if (!response.ok || !payload?.success) {
-        throw new Error(payload?.message || t.actionFailed);
+        throw new Error(localizeServerMessage(payload?.message || t.actionFailed));
       }
 
       setArchiveTarget(null);
@@ -1668,7 +1669,7 @@ export default function ExpensesPage() {
       const payload = (await response.json().catch(() => null)) as GenericApiResponse | null;
 
       if (!response.ok || !payload?.success) {
-        throw new Error(payload?.message || t.actionFailed);
+        throw new Error(localizeServerMessage(payload?.message || t.actionFailed));
       }
 
       await Promise.all([refetch(), refetchDraftPanel()]);
@@ -1692,7 +1693,7 @@ export default function ExpensesPage() {
       const payload = (await response.json().catch(() => null)) as GenericApiResponse | null;
 
       if (!response.ok || !payload?.success) {
-        throw new Error(payload?.message || t.actionFailed);
+        throw new Error(localizeServerMessage(payload?.message || t.actionFailed));
       }
 
       await Promise.all([refetch(), refetchDraftPanel()]);
@@ -1723,7 +1724,7 @@ export default function ExpensesPage() {
       const payload = (await response.json().catch(() => null)) as GenericApiResponse | null;
 
       if (!response.ok || !payload?.success) {
-        throw new Error(payload?.message || t.actionFailed);
+        throw new Error(localizeServerMessage(payload?.message || t.actionFailed));
       }
 
       await Promise.all([refetch(), refetchDraftPanel()]);

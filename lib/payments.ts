@@ -1,4 +1,5 @@
 import { formatInvoiceDisplayNumber, type TranslationLocale } from '@/lib/i18n/messages';
+import { createI18nKey } from "@/lib/i18n/messages";
 
 export type PaymentLocale = 'en' | 'fr';
 export type StoredPaymentType = 'deposit' | 'full' | 'remaining_balance';
@@ -137,7 +138,7 @@ export function resolveStoredPaymentMethod(method: unknown, customMethod?: unkno
 
   if (canonicalMethod === 'other') {
     if (!sanitizedCustomMethod) {
-      return { ok: false, message: 'Custom payment method is required' };
+      return { ok: false, message: createI18nKey("serverMessages.customPaymentMethodIsRequired") };
     }
 
     return { ok: true, value: sanitizedCustomMethod };

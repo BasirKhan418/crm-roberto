@@ -6,6 +6,7 @@ import { authorizeSelfRoute } from '@/lib/company-route-access';
 import { createI18nKey as i18nKey } from '@/lib/i18n/messages';
 import { buildPublicObjectUrl, getStorageDriver } from '@/lib/storage/driver';
 import { isCompanyStorageKey } from '@/lib/storage/keys';
+import { unexpectedErrorMessage } from "@/lib/i18n/server-messages";
 
 /**
  * M01/B6: only keys of this company's logo area are accepted, and only the key stored on the
@@ -28,7 +29,7 @@ export async function POST(request: NextRequest) {
     const { ownerUserId: profileUserId, canManageCompany: canEdit } = await getCompanyOwnerAccess(auth.user);
     if (!canEdit) {
       return NextResponse.json(
-        { success: false, message: 'Only company administrators can modify the company profile' },
+        { success: false, message: i18nKey("serverMessages.onlyCompanyAdministratorsCanModifyTheCompany") },
         { status: 403 }
       );
     }
@@ -66,10 +67,10 @@ export async function POST(request: NextRequest) {
       return NextResponse.json(result, { status: 500 });
     }
 
-    return NextResponse.json({ success: true, message: 'Logo updated', logoUrl, logoKey });
+    return NextResponse.json({ success: true, message: i18nKey("serverMessages.logoUpdated"), logoUrl, logoKey });
   } catch (error) {
     return NextResponse.json(
-      { success: false, message: `Error updating logo: ${String(error)}` },
+      { success: false, message: unexpectedErrorMessage(error, "Error updating logo") },
       { status: 500 }
     );
   }
@@ -83,20 +84,20 @@ export async function DELETE() {
     const { ownerUserId: profileUserId, canManageCompany: canEdit } = await getCompanyOwnerAccess(auth.user);
     if (!canEdit) {
       return NextResponse.json(
-        { success: false, message: 'Only company administrators can modify the company profile' },
+        { success: false, message: i18nKey("serverMessages.onlyCompanyAdministratorsCanModifyTheCompany") },
         { status: 403 }
       );
     }
 
     const existing = await getCompanyProfileByUserId(auth.tenant, profileUserId);
     if (!existing.success || !existing.profile) {
-      return NextResponse.json({ success: false, message: 'Company profile not found' }, { status: 404 });
+      return NextResponse.json({ success: false, message: i18nKey("serverMessages.companyProfileNotFound") }, { status: 404 });
     }
 
     const logoKey = 'logoKey' in existing.profile ? (existing.profile.logoKey as string | null) : null;
 
     if (!logoKey) {
-      return NextResponse.json({ success: false, message: 'No logo to delete' }, { status: 400 });
+      return NextResponse.json({ success: false, message: i18nKey("serverMessages.noLogoToDelete") }, { status: 400 });
     }
 
     if (isDeletableStoredLogoKey(auth.companyId, logoKey)) {
@@ -108,10 +109,10 @@ export async function DELETE() {
       return NextResponse.json(result, { status: 500 });
     }
 
-    return NextResponse.json({ success: true, message: 'Logo deleted' });
+    return NextResponse.json({ success: true, message: i18nKey("serverMessages.logoDeleted") });
   } catch (error) {
     return NextResponse.json(
-      { success: false, message: `Error deleting logo: ${String(error)}` },
+      { success: false, message: unexpectedErrorMessage(error, "Error deleting logo") },
       { status: 500 }
     );
   }

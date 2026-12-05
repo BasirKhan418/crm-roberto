@@ -12,10 +12,11 @@ import { translate } from "@/lib/i18n/messages";
 import { resolvedFeatureFlagsOf } from "@/lib/modules/entitlements";
 import { consumeRateLimit } from "@/lib/rate-limit";
 import { dayStartOffset } from "@/lib/tasks/dates";
+import { createI18nKey } from "@/lib/i18n/messages";
 
 type RouteParams = { params: Promise<{ token: string }> };
 
-const notFound = () => NextResponse.json({ success: false, message: "Not found" }, { status: 404, headers: { "Cache-Control": "no-store" } });
+const notFound = () => NextResponse.json({ success: false, message: createI18nKey("serverMessages.notFound") }, { status: 404, headers: { "Cache-Control": "no-store" } });
 
 function rateLimitPerHour(): number {
   const value = Number(process.env.ICS_RATE_LIMIT_PER_HOUR);
@@ -47,7 +48,7 @@ export async function GET(request: NextRequest, { params }: RouteParams) {
 
     const limit = await consumeRateLimit({ key: `ics:${hashFeedToken(token)}`, limit: rateLimitPerHour(), windowSeconds: 3600 });
     if (!limit.allowed) {
-      return NextResponse.json({ success: false, message: "Too many requests" }, { status: 429, headers: { "Retry-After": String(limit.retryAfterSeconds) } });
+      return NextResponse.json({ success: false, message: createI18nKey("serverMessages.tooManyRequests") }, { status: 429, headers: { "Retry-After": String(limit.retryAfterSeconds) } });
     }
 
     const owner = await findCalendarFeedOwner(token);
@@ -111,6 +112,6 @@ export async function GET(request: NextRequest, { params }: RouteParams) {
     return icsResponse(body);
   } catch (error) {
     console.error("[GET /api/calendar/ics/[token]]", error);
-    return NextResponse.json({ success: false, message: "Internal error" }, { status: 500 });
+    return NextResponse.json({ success: false, message: createI18nKey("serverMessages.internalError") }, { status: 500 });
   }
 }

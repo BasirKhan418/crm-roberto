@@ -12,6 +12,7 @@ import { loadTenantScope } from '@/lib/company-scope';
 import { accessibleProjectIds } from '@/lib/projects/access';
 import { getEffectiveModulePermissions } from '@/lib/role-matrix';
 import { scopedFilter } from '@/lib/tenant';
+import { createI18nKey } from "@/lib/i18n/messages";
 
 interface QuoteSidebarItem {
   id: string;
@@ -135,6 +136,6 @@ export async function GET() {
   } catch (error) {
     // M06: never put error details in a response (00-GROUND-RULES §2); log them server-side.
     console.error("[GET /api/sidebar/badges]", error);
-    return NextResponse.json({ success: false, message: "Internal error" }, { status: 500 });
+    return NextResponse.json({ success: false, message: createI18nKey("serverMessages.internalError") }, { status: 500 });
   }
 }

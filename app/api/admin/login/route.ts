@@ -21,7 +21,7 @@ export async function POST(request: NextRequest) {
       typeof password !== "string"
     ) {
       return NextResponse.json(
-        { message: "Email and password are required", success: false },
+        { message: createI18nKey("serverMessages.emailAndPasswordAreRequired"), success: false },
         { status: 400 }
       );
     }
@@ -44,7 +44,7 @@ export async function POST(request: NextRequest) {
     if (!admin) {
       await recordLoginFailure("admin", ip, email);
       return NextResponse.json(
-        { message: "Invalid credentials", success: false },
+        { message: createI18nKey("serverMessages.invalidCredentials"), success: false },
         { status: 401 }
       );
     }
@@ -65,7 +65,7 @@ export async function POST(request: NextRequest) {
     if (!isValid) {
       await recordLoginFailure("admin", ip, email);
       return NextResponse.json(
-        { message: "Invalid credentials", success: false },
+        { message: createI18nKey("serverMessages.invalidCredentials"), success: false },
         { status: 401 }
       );
     }
@@ -85,7 +85,7 @@ export async function POST(request: NextRequest) {
     });
 
     return NextResponse.json({
-      message: "Login successful",
+      message: createI18nKey("serverMessages.loginSuccessful"),
       success: true,
     });
   } catch (error) {

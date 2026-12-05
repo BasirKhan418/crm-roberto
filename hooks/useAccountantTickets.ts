@@ -7,6 +7,7 @@ import { TICKET_ALLOWED_MIME_TYPES } from '@/lib/tickets/constants';
 import type { AccountantPurchaseTicketReason } from '@/lib/tickets/accountant-purchase-ticket';
 import type { AccountantSalesTicketReason } from '@/lib/tickets/accountant-sales-ticket';
 import { getExpenseFileExtension } from '@/lib/expenses/upload';
+import { localizeServerMessage } from "@/lib/i18n/client-locale";
 
 type TicketListResponse = {
   success: boolean;
@@ -82,7 +83,7 @@ export function useAccountantTickets(filters?: TicketFilters) {
       const payload = (await response.json().catch(() => null)) as TicketListResponse | null;
 
       if (!response.ok || !payload?.success) {
-        throw new Error(payload?.message || 'Failed to load accountant tickets');
+        throw new Error(localizeServerMessage(payload?.message || 'Failed to load accountant tickets'));
       }
 
       setTickets(payload.items || []);
@@ -124,7 +125,7 @@ export function useAccountantTicketThread(ticketId?: string) {
       const payload = (await response.json().catch(() => null)) as TicketThreadResponse | null;
 
       if (!response.ok || !payload?.success || !payload.ticket) {
-        throw new Error(payload?.message || 'Failed to load accountant ticket');
+        throw new Error(localizeServerMessage(payload?.message || 'Failed to load accountant ticket'));
       }
 
       setTicket(payload.ticket);
@@ -163,7 +164,7 @@ export async function uploadAccountantTicketFiles(files: File[]) {
       | null;
 
     if (!presignResponse.ok || !presignPayload?.success || !presignPayload.uploadUrl || !presignPayload.fileUrl || !presignPayload.key) {
-      throw new Error(presignPayload?.message || `Unable to prepare upload for ${file.name}`);
+      throw new Error(localizeServerMessage(presignPayload?.message || `Unable to prepare upload for ${file.name}`));
     }
 
     const uploadResponse = await fetch(presignPayload.uploadUrl, {
@@ -200,7 +201,7 @@ export async function replyAccountantTicket(input: { ticketId: string; body?: st
 
   const payload = (await response.json().catch(() => null)) as TicketMutationResponse | null;
   if (!response.ok || !payload?.success) {
-    throw new Error(payload?.message || 'Failed to send accountant ticket reply');
+    throw new Error(localizeServerMessage(payload?.message || 'Failed to send accountant ticket reply'));
   }
 
   return payload;
@@ -215,7 +216,7 @@ export async function changeAccountantTicketStatus(input: { ticketId: string; st
 
   const payload = (await response.json().catch(() => null)) as TicketMutationResponse | null;
   if (!response.ok || !payload?.success) {
-    throw new Error(payload?.message || 'Failed to update accountant ticket status');
+    throw new Error(localizeServerMessage(payload?.message || 'Failed to update accountant ticket status'));
   }
 
   return payload;
@@ -242,7 +243,7 @@ export async function createAccountantExpenseTicket(input: {
 
   const payload = (await response.json().catch(() => null)) as TicketMutationResponse | null;
   if (!response.ok || !payload?.success) {
-    throw new Error(payload?.message || 'Failed to create accountant ticket');
+    throw new Error(localizeServerMessage(payload?.message || 'Failed to create accountant ticket'));
   }
 
   return payload;
@@ -269,7 +270,7 @@ export async function createAccountantInvoiceTicket(input: {
 
   const payload = (await response.json().catch(() => null)) as TicketMutationResponse | null;
   if (!response.ok || !payload?.success) {
-    throw new Error(payload?.message || 'Failed to create accountant invoice ticket');
+    throw new Error(localizeServerMessage(payload?.message || 'Failed to create accountant invoice ticket'));
   }
 
   return payload;

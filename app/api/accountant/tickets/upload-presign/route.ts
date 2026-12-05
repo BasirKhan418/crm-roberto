@@ -15,6 +15,8 @@ import {
 import { buildPrivateStoragePlaceholderUrl } from "@/lib/storage/private-file-urls";
 import { buildValidationError } from "@/utils/api/validation";
 import { expenseUploadPresignSchema } from "@/validators/expense.schema";
+import { createI18nKey } from "@/lib/i18n/messages";
+import { unexpectedErrorMessage } from "@/lib/i18n/server-messages";
 
 const URL_EXPIRES_IN_SECONDS = 60 * 5;
 
@@ -34,14 +36,14 @@ export async function POST(request: NextRequest) {
 
     if (!isTicketMimeTypeAllowed(parsed.data.fileType)) {
       return NextResponse.json(
-        { success: false, message: "Unsupported file type for ticket attachments" },
+        { success: false, message: createI18nKey("serverMessages.unsupportedFileTypeForTicketAttachments") },
         { status: 400 }
       );
     }
 
     if (parsed.data.fileSize > TICKET_MAX_FILE_SIZE_BYTES) {
       return NextResponse.json(
-        { success: false, message: `File too large. Max ${formatFileSizeMb(TICKET_MAX_FILE_SIZE_BYTES)} MB allowed` },
+        { success: false, message: createI18nKey("serverMessages.fileTooLarge", { maxMb: formatFileSizeMb(TICKET_MAX_FILE_SIZE_BYTES) }) },
         { status: 400 }
       );
     }
@@ -65,7 +67,7 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ success: true, uploadUrl, fileUrl, key, expiresIn: URL_EXPIRES_IN_SECONDS }, { status: 200 });
   } catch (error) {
     return NextResponse.json(
-      { success: false, message: `Error generating accountant ticket upload url: ${String(error)}` },
+      { success: false, message: unexpectedErrorMessage(error, "Error generating accountant ticket upload url") },
       { status: 500 }
     );
   }

@@ -35,6 +35,7 @@ import { CompanyUsageCard } from '@/components/usage/company-usage-card';
 import { useAuthMe } from '@/hooks/useAuthMe';
 import { canAccessCrmPath } from '@/lib/route-access';
 import { resolveTranslatedError, formatInvoiceDisplayNumber } from '@/lib/i18n/messages';
+import { localizeServerMessage } from "@/lib/i18n/client-locale";
 
 type SettingsCenterSection = 'payments' | 'reminders' | 'templates' | 'recurrence' | 'company';
 
@@ -418,7 +419,7 @@ export default function SettingsHomePage() {
 
       const payload = (await response.json()) as { success?: boolean; message?: string };
       if (!response.ok || !payload.success) {
-        throw new Error(payload.message || t.companySaveFailed);
+        throw new Error(localizeServerMessage(payload.message || t.companySaveFailed));
       }
 
       setCompanyExists(true);

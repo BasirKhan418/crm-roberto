@@ -3,6 +3,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { getFinancialDashboardData } from "@/db/repository/financial-dashboard";
 import { authorizeCompanyRoute } from "@/lib/company-route-access";
 import { parseFinancialPeriodSearchParams } from "@/lib/financial-periods";
+import { unexpectedErrorMessage } from "@/lib/i18n/server-messages";
 
 export async function GET(request: NextRequest) {
   try {
@@ -27,7 +28,7 @@ export async function GET(request: NextRequest) {
     return NextResponse.json(
       {
         success: false,
-        message: `Error loading financial dashboard: ${String(error)}`,
+        message: unexpectedErrorMessage(error, "Error loading financial dashboard"),
       },
       { status: 500 }
     );

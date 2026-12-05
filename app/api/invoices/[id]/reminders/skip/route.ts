@@ -11,6 +11,8 @@ import { normalizeOffsets } from '@/lib/reminders/core';
 import { resolveCompanyOwnerUserId } from '@/db/repository/company-owner';
 import { authorizeCompanyRoute } from '@/lib/company-route-access';
 import { companyScopeFilter, scopedFilter } from '@/lib/tenant';
+import { createI18nKey } from "@/lib/i18n/messages";
+import { unexpectedErrorMessage } from "@/lib/i18n/server-messages";
 
 interface RouteParams {
   params: Promise<{ id: string }>;
@@ -37,7 +39,7 @@ export async function POST(_request: NextRequest, { params }: RouteParams) {
 
     const { id } = await params;
     if (!mongoose.Types.ObjectId.isValid(id)) {
-      return NextResponse.json({ success: false, message: 'Invoice not found' }, { status: 404 });
+      return NextResponse.json({ success: false, message: createI18nKey("serverMessages.invoiceNotFound") }, { status: 404 });
     }
 
     await ConnectDb();
@@ -62,12 +64,12 @@ export async function POST(_request: NextRequest, { params }: RouteParams) {
       } | null>();
 
     if (!invoice) {
-      return NextResponse.json({ success: false, message: 'Invoice not found' }, { status: 404 });
+      return NextResponse.json({ success: false, message: createI18nKey("serverMessages.invoiceNotFound") }, { status: 404 });
     }
 
     const currentLevel = Math.max(0, Math.min(4, Math.round(invoice.reminderState?.level ?? 0)));
     if (currentLevel >= 4) {
-      return NextResponse.json({ success: false, message: 'No next reminder to skip' }, { status: 400 });
+      return NextResponse.json({ success: false, message: createI18nKey("serverMessages.noNextReminderToSkip") }, { status: 400 });
     }
 
     const skippedLevel = Math.min(4, currentLevel + 1);
@@ -105,7 +107,7 @@ export async function POST(_request: NextRequest, { params }: RouteParams) {
     ).lean();
 
     if (!updated) {
-      return NextResponse.json({ success: false, message: 'Invoice not found' }, { status: 404 });
+      return NextResponse.json({ success: false, message: createI18nKey("serverMessages.invoiceNotFound") }, { status: 404 });
     }
 
     const recipientEmail = invoice.clientSnapshot?.email?.trim() || '';
@@ -139,6 +141,6 @@ export async function POST(_request: NextRequest, { params }: RouteParams) {
 
     return NextResponse.json({ success: true, data: updated, log });
   } catch (error) {
-    return NextResponse.json({ success: false, message: `Error skipping reminder: ${String(error)}` }, { status: 500 });
+    return NextResponse.json({ success: false, message: unexpectedErrorMessage(error, "Error skipping reminder") }, { status: 500 });
   }
 }

@@ -15,6 +15,8 @@ import { buildValidationError } from "@/utils/api/validation";
 import { loadTenantScope } from "@/lib/company-scope";
 import { scopedFilter } from "@/lib/tenant";
 import { escapeRegex } from "@/lib/custom-fields/values";
+import { createI18nKey } from "@/lib/i18n/messages";
+import { unexpectedErrorMessage } from "@/lib/i18n/server-messages";
 
 function escapeRegexForQuery(value: string) {
   return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
@@ -72,7 +74,7 @@ export async function GET(request: NextRequest) {
     // M01: lookups are company-scoped (companyId from the session).
     const companyId = auth.context.user.companyId || "";
     if (!mongoose.Types.ObjectId.isValid(companyId)) {
-      return NextResponse.json({ success: false, message: "Company context missing" }, { status: 400 });
+      return NextResponse.json({ success: false, message: createI18nKey("serverMessages.companyContextMissing") }, { status: 400 });
     }
     const tenant = await loadTenantScope(companyId);
 
@@ -167,7 +169,7 @@ export async function GET(request: NextRequest) {
 
     if (!categoriesResult.success) {
       return NextResponse.json(
-        { success: false, message: categoriesResult.message || "Failed to load categories" },
+        { success: false, message: categoriesResult.message || createI18nKey("serverMessages.failedToLoadCategories") },
         { status: 400 }
       );
     }
@@ -184,7 +186,7 @@ export async function GET(request: NextRequest) {
     );
   } catch (error) {
     return NextResponse.json(
-      { success: false, message: `Error loading expense lookups: ${String(error)}` },
+      { success: false, message: unexpectedErrorMessage(error, "Error loading expense lookups") },
       { status: 500 }
     );
   }
@@ -216,14 +218,14 @@ export async function POST(request: NextRequest) {
     return NextResponse.json(
       {
         success: true,
-        message: "Supplier created",
+        message: createI18nKey("serverMessages.supplierCreated"),
         supplier,
       },
       { status: 201 }
     );
   } catch (error) {
     return NextResponse.json(
-      { success: false, message: `Error creating inline supplier: ${String(error)}` },
+      { success: false, message: unexpectedErrorMessage(error, "Error creating inline supplier") },
       { status: 500 }
     );
   }

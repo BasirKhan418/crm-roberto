@@ -6,6 +6,7 @@ import { authorizeCompanyRoute } from '@/lib/company-route-access';
 import { CREDIT_NOTE_KIND, NOT_CREDIT_NOTE_FILTER, signedByInvoiceKind } from '@/lib/invoices/kind';
 import { getStartOfTomorrow } from '@/lib/invoices/overdue';
 import { scopedFilter } from '@/lib/tenant';
+import { unexpectedErrorMessage } from "@/lib/i18n/server-messages";
 
 
 export async function GET() {
@@ -126,7 +127,7 @@ export async function GET() {
     });
   } catch (error) {
     return NextResponse.json(
-      { success: false, message: `Error fetching invoice KPIs: ${String(error)}` },
+      { success: false, message: unexpectedErrorMessage(error, "Error fetching invoice KPIs") },
       { status: 500 },
     );
   }

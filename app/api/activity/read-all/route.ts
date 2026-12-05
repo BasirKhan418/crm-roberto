@@ -2,6 +2,8 @@ import { NextResponse } from 'next/server';
 
 import { markAllActivitiesAsRead } from '@/db/repository/activity';
 import { authorizeSelfRoute } from '@/lib/company-route-access';
+import { createI18nKey } from "@/lib/i18n/messages";
+import { unexpectedErrorMessage } from "@/lib/i18n/server-messages";
 
 export async function PATCH() {
   try {
@@ -12,10 +14,10 @@ export async function PATCH() {
 
     return NextResponse.json({
       success: true,
-      message: 'Notifications marked as read',
+      message: createI18nKey("serverMessages.notificationsMarkedAsRead"),
       modifiedCount,
     });
   } catch (error) {
-    return NextResponse.json({ success: false, message: `Error marking notifications as read: ${String(error)}` }, { status: 500 });
+    return NextResponse.json({ success: false, message: unexpectedErrorMessage(error, "Error marking notifications as read") }, { status: 500 });
   }
 }

@@ -22,6 +22,8 @@ import { buildValidationError } from '@/utils/api/validation';
 import { customFieldListConditions, customFieldsForCreate } from '@/lib/custom-fields/route-helpers';
 import { customFieldsInputSchema } from '@/validators/custom-field.schema';
 import { escapeRegex } from "@/lib/custom-fields/values";
+import { createI18nKey } from "@/lib/i18n/messages";
+import { unexpectedErrorMessage } from "@/lib/i18n/server-messages";
 
 const objectIdSchema = z.string().regex(/^[0-9a-fA-F]{24}$/, 'Invalid id');
 
@@ -210,7 +212,7 @@ export async function GET(request: NextRequest) {
     const skip = (page - 1) * limit;
 
     if (clientIdParam && !objectIdSchema.safeParse(clientIdParam).success) {
-      return NextResponse.json({ success: false, message: 'Invalid client id' }, { status: 400 });
+      return NextResponse.json({ success: false, message: createI18nKey("serverMessages.invalidClientId2") }, { status: 400 });
     }
 
     const tomorrowStart = getStartOfTomorrow();
@@ -397,7 +399,7 @@ export async function GET(request: NextRequest) {
       },
     });
   } catch (error) {
-    return NextResponse.json({ success: false, message: `Error fetching invoices: ${String(error)}` }, { status: 500 });
+    return NextResponse.json({ success: false, message: unexpectedErrorMessage(error, "Error fetching invoices") }, { status: 500 });
   }
 }
 
@@ -424,15 +426,15 @@ export async function POST(request: NextRequest) {
 
       const quote = await Quote.findOne(scopedFilter(auth.tenant, 'user', { _id: parsed.data.quoteId }));
       if (!quote) {
-        return NextResponse.json({ message: 'Quote not found' }, { status: 404 });
+        return NextResponse.json({ message: createI18nKey("serverMessages.quoteNotFound") }, { status: 404 });
       }
 
       if (quote.signedStatus !== 'signed') {
-        return NextResponse.json({ message: 'Only signed quotes can be converted to invoices' }, { status: 422 });
+        return NextResponse.json({ message: createI18nKey("serverMessages.onlySignedQuotesCanBeConvertedTo") }, { status: 422 });
       }
 
       if (quote.convertedToInvoice || quote.invoiceId) {
-        return NextResponse.json({ message: 'This quote has already been converted to an invoice' }, { status: 409 });
+        return NextResponse.json({ message: createI18nKey("serverMessages.thisQuoteHasAlreadyBeenConvertedTo") }, { status: 409 });
       }
 
       const existingInvoice = await Invoice.findOne(scopedFilter(auth.tenant, 'userId', { quoteId: quote._id })).select('_id');
@@ -440,7 +442,7 @@ export async function POST(request: NextRequest) {
         quote.convertedToInvoice = true;
         quote.invoiceId = existingInvoice._id;
         await quote.save();
-        return NextResponse.json({ message: 'This quote has already been converted to an invoice' }, { status: 409 });
+        return NextResponse.json({ message: createI18nKey("serverMessages.thisQuoteHasAlreadyBeenConvertedTo") }, { status: 409 });
       }
 
       const sourceClient = await Client.findOne(scopedFilter(auth.tenant, 'user', { _id: quote.clientId }))
@@ -522,7 +524,7 @@ export async function POST(request: NextRequest) {
     await ensureInvoiceIndexes();
 
     if (!mongoose.Types.ObjectId.isValid(parsed.data.clientId)) {
-      return NextResponse.json({ message: 'Client not found' }, { status: 404 });
+      return NextResponse.json({ message: createI18nKey("serverMessages.clientNotFound") }, { status: 404 });
     }
 
     const client = await Client.findOne(scopedFilter(auth.tenant, 'user', { _id: parsed.data.clientId }))
@@ -546,7 +548,7 @@ export async function POST(request: NextRequest) {
       } | null>();
 
     if (!client) {
-      return NextResponse.json({ message: 'Client not found' }, { status: 404 });
+      return NextResponse.json({ message: createI18nKey("serverMessages.clientNotFound") }, { status: 404 });
     }
 
     const standaloneCustomFields = await customFieldsForCreate({ companyId: auth.companyId, entity: 'invoice', input: parsed.data.customFields });
@@ -652,6 +654,6 @@ export async function POST(request: NextRequest) {
   } catch (error) {
     const conflict = numberingConflictResponse(error);
     if (conflict) return conflict;
-    return NextResponse.json({ message: `Error creating invoice: ${String(error)}` }, { status: 500 });
+    return NextResponse.json({ message: unexpectedErrorMessage(error, "Error creating invoice") }, { status: 500 });
   }
 }

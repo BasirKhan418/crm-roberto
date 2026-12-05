@@ -29,6 +29,7 @@ import { CompanyExportCard } from '@/components/admin/company-export/CompanyExpo
 import { EffectiveModulesCard, LicenceCard } from '@/components/admin/commercial/LicenceCard';
 import { commercialMessages } from '@/components/admin/commercial/messages';
 import { useAdminModules, useAdminPlans, useAdminSubscriptionDetail } from '@/hooks/useAdminCommercial';
+import { localizeServerMessage } from "@/lib/i18n/client-locale";
 
 type CompanyDetailPayload = {
   company: {
@@ -253,7 +254,7 @@ export default function AdminCompanyDetailPage() {
       const response = await fetch(`/api/admin/companies/${companyId}?${query.toString()}`, { cache: 'no-store' });
       const payload = (await response.json().catch(() => null)) as { success?: boolean; data?: CompanyDetailPayload; message?: string } | null;
       if (!response.ok || !payload?.success || !payload.data) {
-        throw new Error(payload?.message || t.loadError);
+        throw new Error(localizeServerMessage(payload?.message || t.loadError));
       }
       setData(payload.data);
     } catch (error) {
@@ -283,7 +284,7 @@ export default function AdminCompanyDetailPage() {
       });
       const payload = (await response.json().catch(() => null)) as { success?: boolean; message?: string } | null;
       if (!response.ok || !payload?.success) {
-        throw new Error(payload?.message || t.statusError);
+        throw new Error(localizeServerMessage(payload?.message || t.statusError));
       }
       toast.success(t.statusSuccess);
       setConfirmStatus(false);

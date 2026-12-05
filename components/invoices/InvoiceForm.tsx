@@ -22,6 +22,7 @@ import { Button } from '@/components/ui/button';
 import ErrorMessage from '@/components/ui/ErrorMessage';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { localizeServerMessage } from "@/lib/i18n/client-locale";
 
 interface InvoiceFormProps {
   defaultClientId?: string;
@@ -248,7 +249,7 @@ export default function InvoiceForm({ defaultClientId, defaultQuoteId, defaultDu
 
       if (!response.ok) {
         setCustomFieldErrors(extractCustomFieldErrors(result));
-        throw new Error(result.message || t.createFailed);
+        throw new Error(localizeServerMessage(result.message || t.createFailed));
       }
 
       const createdId = result._id || result.data?._id;

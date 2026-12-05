@@ -16,6 +16,7 @@ import { buildValidationError } from '@/utils/api/validation';
 import { updateInvoiceSchema } from '@/validators/invoice.schema';
 import { customFieldsForUpdate } from '@/lib/custom-fields/route-helpers';
 import { createI18nKey } from '@/lib/i18n/messages';
+import { unexpectedErrorMessage } from "@/lib/i18n/server-messages";
 
 interface RouteParams {
   params: Promise<{ id: string }>;
@@ -42,7 +43,7 @@ export async function GET(_request: NextRequest, { params }: RouteParams) {
 
     const { id } = await params;
     if (!mongoose.Types.ObjectId.isValid(id)) {
-      return NextResponse.json({ success: false, message: 'Invoice not found' }, { status: 404 });
+      return NextResponse.json({ success: false, message: createI18nKey("serverMessages.invoiceNotFound") }, { status: 404 });
     }
 
 
@@ -52,7 +53,7 @@ export async function GET(_request: NextRequest, { params }: RouteParams) {
 
     const invoice = await Invoice.findOne({ _id: id, ...userScope }).lean();
     if (!invoice) {
-      return NextResponse.json({ success: false, message: 'Invoice not found' }, { status: 404 });
+      return NextResponse.json({ success: false, message: createI18nKey("serverMessages.invoiceNotFound") }, { status: 404 });
     }
 
     // Mark the invoice as read by the owner. Fire-and-forget. Explicitly
@@ -86,7 +87,7 @@ export async function GET(_request: NextRequest, { params }: RouteParams) {
       },
     });
   } catch (error) {
-    return NextResponse.json({ success: false, message: `Error loading invoice: ${String(error)}` }, { status: 500 });
+    return NextResponse.json({ success: false, message: unexpectedErrorMessage(error, "Error loading invoice") }, { status: 500 });
   }
 }
 
@@ -103,7 +104,7 @@ export async function PATCH(request: NextRequest, { params }: RouteParams) {
 
     const { id } = await params;
     if (!mongoose.Types.ObjectId.isValid(id)) {
-      return NextResponse.json({ success: false, message: 'Invoice not found' }, { status: 404 });
+      return NextResponse.json({ success: false, message: createI18nKey("serverMessages.invoiceNotFound") }, { status: 404 });
     }
 
 
@@ -209,7 +210,7 @@ export async function PATCH(request: NextRequest, { params }: RouteParams) {
     const existing = await Invoice.findOne({ _id: id, ...userScope }).select('status quoteId sentAt invoiceKind').lean();
 
     if (!existing) {
-      return NextResponse.json({ success: false, message: 'Invoice not found' }, { status: 404 });
+      return NextResponse.json({ success: false, message: createI18nKey("serverMessages.invoiceNotFound") }, { status: 404 });
     }
 
     // M07/B5 (§4.1): advance / progress / final invoices and credit notes are immutable once issued (a credit note
@@ -224,7 +225,7 @@ export async function PATCH(request: NextRequest, { params }: RouteParams) {
     const isEditableManualInvoice = !isQuoteBasedInvoice && !isSentInvoice;
     if (updatesEditableFields && !isEditableManualInvoice) {
       return NextResponse.json(
-        { success: false, message: 'Only unsent manual invoices can be edited.' },
+        { success: false, message: createI18nKey("serverMessages.onlyUnsentManualInvoicesCanBeEdited") },
         { status: 403 }
       );
     }
@@ -243,7 +244,7 @@ export async function PATCH(request: NextRequest, { params }: RouteParams) {
 
     if ('legalRecoveryCourtLocation' in parsed.data && existing.status === 'paid') {
       return NextResponse.json(
-        { success: false, message: 'Paid invoices cannot be used for legal recovery.' },
+        { success: false, message: createI18nKey("serverMessages.paidInvoicesCannotBeUsedForLegal") },
         { status: 403 }
       );
     }
@@ -255,7 +256,7 @@ export async function PATCH(request: NextRequest, { params }: RouteParams) {
     ).lean();
 
     if (!updated) {
-      return NextResponse.json({ success: false, message: 'Invoice not found' }, { status: 404 });
+      return NextResponse.json({ success: false, message: createI18nKey("serverMessages.invoiceNotFound") }, { status: 404 });
     }
     await invalidateConstructionDashboard(auth.companyId); // M08/B3: dashboard version bump (never throws).
 
@@ -279,7 +280,7 @@ export async function PATCH(request: NextRequest, { params }: RouteParams) {
       },
     });
   } catch (error) {
-    return NextResponse.json({ success: false, message: `Error updating invoice: ${String(error)}` }, { status: 500 });
+    return NextResponse.json({ success: false, message: unexpectedErrorMessage(error, "Error updating invoice") }, { status: 500 });
   }
 }
 
@@ -290,7 +291,7 @@ export async function DELETE(_request: NextRequest, { params }: RouteParams) {
 
     const { id } = await params;
     if (!mongoose.Types.ObjectId.isValid(id)) {
-      return NextResponse.json({ success: false, message: 'Invoice not found' }, { status: 404 });
+      return NextResponse.json({ success: false, message: createI18nKey("serverMessages.invoiceNotFound") }, { status: 404 });
     }
 
 
@@ -299,7 +300,7 @@ export async function DELETE(_request: NextRequest, { params }: RouteParams) {
 
     const invoice = await Invoice.findOne({ _id: id, ...userScope }).select('_id quoteId invoiceNumber invoiceKind creditedAmountExclTax').lean();
     if (!invoice) {
-      return NextResponse.json({ success: false, message: 'Invoice not found' }, { status: 404 });
+      return NextResponse.json({ success: false, message: createI18nKey("serverMessages.invoiceNotFound") }, { status: 404 });
     }
 
     // M07/B5: project-billing invoices, credit notes and credited invoices are legal records tied to work-item
@@ -323,8 +324,8 @@ export async function DELETE(_request: NextRequest, { params }: RouteParams) {
       { $set: { convertedToInvoice: false, invoiceId: null, invoicepdfUrl: null } }
     );
 
-    return NextResponse.json({ success: true, message: 'Invoice deleted' });
+    return NextResponse.json({ success: true, message: createI18nKey("serverMessages.invoiceDeleted") });
   } catch (error) {
-    return NextResponse.json({ success: false, message: `Error deleting invoice: ${String(error)}` }, { status: 500 });
+    return NextResponse.json({ success: false, message: unexpectedErrorMessage(error, "Error deleting invoice") }, { status: 500 });
   }
 }

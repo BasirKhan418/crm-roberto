@@ -11,6 +11,7 @@ import { stripe } from '@/lib/stripe';
 import { resolveCompanyOwnerUserId } from '@/db/repository/company-owner';
 import { authorizeCompanyRoute } from '@/lib/company-route-access';
 import { scopedFilter } from '@/lib/tenant';
+import { createI18nKey } from "@/lib/i18n/messages";
 
 export const runtime = 'nodejs';
 
@@ -46,7 +47,7 @@ export async function POST(req: NextRequest) {
     const locale = resolveLocaleFromValue(body.locale, resolveLocaleFromValue(user.locale, 'fr'));
 
     if (!invoiceId || (paymentType !== 'full' && paymentType !== 'deposit')) {
-      return NextResponse.json({ message: 'Invalid request body' }, { status: 400 });
+      return NextResponse.json({ message: createI18nKey("serverMessages.invalidRequestBody") }, { status: 400 });
     }
 
     await ConnectDb();
@@ -63,7 +64,7 @@ export async function POST(req: NextRequest) {
       } | null>();
 
     if (!invoice) {
-      return NextResponse.json({ message: 'Invoice not found' }, { status: 404 });
+      return NextResponse.json({ message: createI18nKey("serverMessages.invoiceNotFound") }, { status: 404 });
     }
 
     const connect = await StripeConnect.findOne(scopedFilter(access.tenant, 'userId', { userId: await resolveCompanyOwnerUserId({ userId: user.id, companyId: access.companyId }) }))
@@ -71,7 +72,7 @@ export async function POST(req: NextRequest) {
       .lean<{ stripeAccountId?: string; chargesEnabled?: boolean } | null>();
 
     if (!connect?.chargesEnabled || !connect?.stripeAccountId) {
-      return NextResponse.json({ message: 'Stripe not connected or not verified yet' }, { status: 422 });
+      return NextResponse.json({ message: createI18nKey("serverMessages.stripeNotConnectedOrNotVerifiedYet") }, { status: 422 });
     }
 
     const totals = await Payment.aggregate<{ _id: null; paidTotal: number }>([
@@ -88,7 +89,7 @@ export async function POST(req: NextRequest) {
     const totalAmount = Math.max(0, Math.round(invoice.totalIncludingTax));
     const remainingAmount = Math.max(0, totalAmount - paidTotal);
     if (remainingAmount <= 0 || invoice.status === 'paid') {
-      return NextResponse.json({ message: 'Invoice is already fully paid' }, { status: 422 });
+      return NextResponse.json({ message: createI18nKey("serverMessages.invoiceIsAlreadyFullyPaid") }, { status: 422 });
     }
 
     const configuredDeposit = Math.max(0, Math.round(invoice.depositAmount ?? 0));
@@ -96,11 +97,11 @@ export async function POST(req: NextRequest) {
     const amount = requestedAmount ?? defaultAmount;
 
     if (requestedAmount !== null && requestedAmount > remainingAmount) {
-      return NextResponse.json({ message: 'Requested amount exceeds remaining balance' }, { status: 422 });
+      return NextResponse.json({ message: createI18nKey("serverMessages.requestedAmountExceedsRemainingBalance") }, { status: 422 });
     }
 
     if (amount <= 0) {
-      return NextResponse.json({ message: 'Invoice amount must be greater than zero' }, { status: 422 });
+      return NextResponse.json({ message: createI18nKey("serverMessages.invoiceAmountMustBeGreaterThanZero") }, { status: 422 });
     }
 
     const isSettlingAll = amount >= remainingAmount;

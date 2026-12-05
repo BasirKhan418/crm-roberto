@@ -9,6 +9,8 @@ import { buildValidationError } from "@/utils/api/validation";
 import { generateOtp } from "@/utils/otp/generateOtp";
 import { verifyOtp } from "@/utils/otp/verifyotp";
 import { forgotPasswordSchema } from "@/validators/forgot.schema";
+import { createI18nKey } from "@/lib/i18n/messages";
+import { unexpectedErrorMessage } from "@/lib/i18n/server-messages";
 
 export const runtime = "nodejs";
 
@@ -101,7 +103,7 @@ export async function POST(request: NextRequest) {
           locale,
           appBaseUrl,
         });
-        return NextResponse.json({ message: "Failed to send reset email. Please try again.", success: false }, { status: 500 });
+        return NextResponse.json({ message: createI18nKey("serverMessages.failedToSendResetEmailPleaseTry"), success: false }, { status: 500 });
       }
 
       console.info("[accountant-forgot] email-send-success", {
@@ -115,11 +117,11 @@ export async function POST(request: NextRequest) {
     if (status === "verify") {
       const accountantUser = await getAccountantUserByEmail(normalizedEmail);
       if (!accountantUser) {
-        return NextResponse.json({ message: "Invalid or expired reset code", success: false }, { status: 400 });
+        return NextResponse.json({ message: createI18nKey("serverMessages.invalidOrExpiredResetCode"), success: false }, { status: 400 });
       }
 
       if (typeof otp !== "string" || !otp.trim()) {
-        return NextResponse.json({ message: "OTP is required", success: false }, { status: 400 });
+        return NextResponse.json({ message: createI18nKey("serverMessages.otpIsRequired"), success: false }, { status: 400 });
       }
 
       const verifyResult = await verifyOtp(buildAccountantForgotKey(normalizedEmail), otp);
@@ -133,16 +135,16 @@ export async function POST(request: NextRequest) {
       const jwtSecret = process.env.JWT_SECRET;
       if (!jwtSecret) {
         console.error("[accountant-forgot] JWT_SECRET missing");
-        return NextResponse.json({ message: "Server configuration error", success: false }, { status: 500 });
+        return NextResponse.json({ message: createI18nKey("serverMessages.serverConfigurationError"), success: false }, { status: 500 });
       }
 
       const token = jwt.sign({ email: normalizedEmail, purpose: "accountant_password_reset" }, jwtSecret, { expiresIn: "15m" });
-      return NextResponse.json({ message: "OTP verified successfully", success: true, token }, { status: 200 });
+      return NextResponse.json({ message: createI18nKey("serverMessages.otpVerifiedSuccessfully"), success: true, token }, { status: 200 });
     }
 
-    return NextResponse.json({ message: "Invalid status value", success: false }, { status: 400 });
+    return NextResponse.json({ message: createI18nKey("serverMessages.invalidStatusValue"), success: false }, { status: 400 });
   } catch (error) {
     console.error("[accountant-forgot] unhandled-error", error);
-    return NextResponse.json({ message: `Error occurred while processing forgot password request: ${error}`, success: false }, { status: 500 });
+    return NextResponse.json({ message: unexpectedErrorMessage(error, "Error occurred while processing forgot password request"), success: false }, { status: 500 });
   }
 }

@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from 'react';
 
 import type { ExpensePaymentStatus, ExpenseStatus } from '@/lib/expenses/constants';
+import { localizeServerMessage } from "@/lib/i18n/client-locale";
 
 export type ExpenseAttachment = {
   _id: string;
@@ -147,7 +148,7 @@ export function useExpenseDetail(expenseId?: string) {
       const payload = (await response.json()) as ExpenseDetailResponse;
 
       if (!response.ok || !payload.success) {
-        throw new Error(payload.message || 'Failed to load expense');
+        throw new Error(localizeServerMessage(payload.message || 'Failed to load expense'));
       }
 
       setExpense(payload.expense || payload.data || null);

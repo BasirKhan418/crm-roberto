@@ -20,6 +20,7 @@ import type { FollowUpItem } from '@/hooks/useDashboard';
 import { useSmartAlerts } from '@/hooks/useSmartAlerts';
 import { formatInvoiceDisplayNumber } from '@/lib/i18n/messages';
 import { formatCurrencyFromCents } from '@/lib/price';
+import { localizeServerMessage } from "@/lib/i18n/client-locale";
 
 const DAY_IN_MS = 86_400_000;
 
@@ -505,7 +506,7 @@ export default function PriorityActionsPanel({
 
     const payload = (await response.json()) as SmartActionsResponse;
     if (!response.ok || !payload.success) {
-      throw new Error(payload.message || t.smartActionFailed);
+      throw new Error(localizeServerMessage(payload.message || t.smartActionFailed));
     }
 
     setSmartActionsData(payload.data ?? null);
@@ -551,7 +552,7 @@ export default function PriorityActionsPanel({
 
       const body = (await response.json()) as { success?: boolean; message?: string };
       if (!response.ok || !body.success) {
-        throw new Error(body.message || fallbackError);
+        throw new Error(localizeServerMessage(body.message || fallbackError));
       }
 
       toast.success(successMessage);
@@ -598,7 +599,7 @@ export default function PriorityActionsPanel({
       const payload = (await response.json().catch(() => null)) as { success?: boolean; message?: string } | null;
 
       if (!response.ok || !payload?.success) {
-        throw new Error(payload?.message || t.rowActionFailed);
+        throw new Error(localizeServerMessage(payload?.message || t.rowActionFailed));
       }
 
       toast.success(action === 'send-reminder' ? t.rowActionReminderSuccess : t.rowActionRecurrenceSuccess);

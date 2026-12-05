@@ -1,6 +1,7 @@
 import ConnectDb from "../connectDb";
 import User from "../models/User";
 import mongoose from "mongoose";
+import { createI18nKey } from "@/lib/i18n/messages";
 
 interface AdminUserListItem {
   _id: mongoose.Types.ObjectId | string;
@@ -37,22 +38,22 @@ export async function updateAccountStatus(
   try {
     await ConnectDb();
     if (!mongoose.Types.ObjectId.isValid(userId)) {
-      return { success: false, message: "Invalid user ID" };
+      return { success: false, message: createI18nKey("serverMessages.invalidUserId") };
     }
     const updateResult = await User.updateOne(
       { _id: userId },
       { $set: { account_status } }
     );
     if (updateResult.matchedCount === 0) {
-      return { success: false, message: "User not found" };
+      return { success: false, message: createI18nKey("serverMessages.userNotFound") };
     }
     if (updateResult.modifiedCount === 0) {
-      return { success: false, message: "Status is already set to that value or update failed" };
+      return { success: false, message: createI18nKey("serverMessages.statusIsAlreadySetToThatValue") };
     }
     const user = await User.findById(userId)
       .select("name email account_status isEmailVerified isOnboardingComplete createdAt")
       .lean();
-    return { success: true, message: "Account status updated", user };
+    return { success: true, message: createI18nKey("serverMessages.accountStatusUpdated"), user };
   } catch (error) {
     return { success: false, message: "Error updating account status: " + error };
   }

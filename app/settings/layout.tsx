@@ -1,11 +1,11 @@
 'use client';
 
 import type { ReactNode } from 'react';
-import { useEffect } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
-import { BellIcon, BellRingIcon, BlocksIcon, ClipboardCheckIcon, CreditCardIcon, FileTextIcon, HashIcon, LayoutGridIcon, ListPlusIcon, ReceiptTextIcon, ShieldCheckIcon, UsersIcon, WorkflowIcon } from 'lucide-react';
+import { BellIcon, BellRingIcon, ChevronLeftIcon, ChevronRightIcon, BlocksIcon, ClipboardCheckIcon, CreditCardIcon, FileTextIcon, HashIcon, LayoutGridIcon, ListPlusIcon, ReceiptTextIcon, ShieldCheckIcon, UsersIcon, WorkflowIcon } from 'lucide-react';
 
 import CrmShell from '@/components/crm-shell';
 import { useLocale } from '@/components/providers/locale-provider';
@@ -106,6 +106,8 @@ const settingsMessages = {
     shellTitle: 'Settings',
     heading: 'Settings',
     subtitle: 'Organize payments, reminders, templates, and recurring invoice workflows in one place.',
+    scrollLeft: 'Show previous settings',
+    scrollRight: 'Show more settings',
     nav: {
       overview: 'Overview',
       reminders: 'Reminders',
@@ -126,6 +128,8 @@ const settingsMessages = {
     shellTitle: 'Paramètres',
     heading: 'Paramètres',
     subtitle: 'Organisez les paiements, les relances, les modèles et les flux de facturation récurrente au même endroit.',
+    scrollLeft: 'Afficher les paramètres précédents',
+    scrollRight: 'Afficher plus de paramètres',
     nav: {
       overview: 'Vue d\'ensemble',
       reminders: 'Relances',
@@ -191,6 +195,34 @@ export default function SettingsLayout({ children }: { children: ReactNode }) {
     }
   }, [canManageRoles, canViewExpenses, canViewSettings, canViewUsers, isAdministrator, loading, pathname, router, settingsLandingPath, user?.featureFlags, user?.modulePermissions, user?.role]);
 
+  const navScrollRef = useRef<HTMLDivElement>(null);
+  const [navOverflow, setNavOverflow] = useState({ left: false, right: false });
+
+  // The tab bar is one row that scrolls sideways when the tabs don't fit: track whether there is
+  // more on either side, to show the arrow buttons and edge fades.
+  const updateNavOverflow = useCallback(() => {
+    const bar = navScrollRef.current;
+    if (!bar) return;
+    const left = bar.scrollLeft > 1;
+    const right = bar.scrollLeft + bar.clientWidth < bar.scrollWidth - 1;
+    setNavOverflow((previous) => (previous.left === left && previous.right === right ? previous : { left, right }));
+  }, []);
+
+
+  // Bring the current tab into view (only the bar scrolls, never the page).
+  useEffect(() => {
+    const bar = navScrollRef.current;
+    const active = bar?.querySelector<HTMLElement>('[aria-current="page"]');
+    if (!bar || !active || bar.scrollWidth <= bar.clientWidth) return;
+    bar.scrollTo({ left: Math.max(0, active.offsetLeft - (bar.clientWidth - active.offsetWidth) / 2), behavior: 'smooth' });
+  }, [pathname, loading]);
+
+  const scrollNav = (direction: 1 | -1) => {
+    const bar = navScrollRef.current;
+    if (!bar) return;
+    bar.scrollBy({ left: direction * Math.max(160, bar.clientWidth * 0.6), behavior: 'smooth' });
+  };
+
   const visibleNavItems = settingsNavItems.filter((item) => {
     // M09 (lead): a module the company hid leaves this sub-menu too (menus only; the page stays reachable).
     if (isNavPathHidden(item.href, user?.hiddenModules)) return false;
@@ -203,6 +235,24 @@ export default function SettingsLayout({ children }: { children: ReactNode }) {
     return false;
   });
 
+  const visibleNavCount = visibleNavItems.length;
+
+  useEffect(() => {
+    const bar = navScrollRef.current;
+    if (!bar) return;
+    updateNavOverflow();
+    bar.addEventListener('scroll', updateNavOverflow, { passive: true });
+    // Re-measure when the bar or any tab changes size (tabs appear once the user's rights load,
+    // labels change with the language, fonts finish loading).
+    const observer = new ResizeObserver(updateNavOverflow);
+    observer.observe(bar);
+    Array.from(bar.children).forEach((tab) => observer.observe(tab));
+    return () => {
+      bar.removeEventListener('scroll', updateNavOverflow);
+      observer.disconnect();
+    };
+  }, [updateNavOverflow, visibleNavCount, locale]);
+
   return (
     <CrmShell title={t.shellTitle}>
       <div className="space-y-6">
@@ -211,8 +261,15 @@ export default function SettingsLayout({ children }: { children: ReactNode }) {
           <p className="text-sm text-muted-foreground">{t.subtitle}</p>
         </div>
 
-        <nav className="w-full" aria-label={t.heading} data-tour-settings-nav>
-          <div className="no-scrollbar flex items-stretch gap-0.5 overflow-x-auto rounded-2xl border border-border/60 bg-muted/40 p-1.5 shadow-sm">
+        <nav
+          className="relative w-full overflow-hidden rounded-2xl border border-border/60 bg-muted/40 shadow-sm"
+          aria-label={t.heading}
+          data-tour-settings-nav
+        >
+          <div
+            ref={navScrollRef}
+            className="no-scrollbar flex items-center gap-1 overflow-x-auto scroll-smooth p-1.5"
+          >
             {visibleNavItems.map((item) => {
               const isActive =
                 item.href === '/settings'
@@ -225,18 +282,43 @@ export default function SettingsLayout({ children }: { children: ReactNode }) {
                   data-testid={item.testId}
                   aria-current={isActive ? 'page' : undefined}
                   className={cn(
-                    'flex min-w-[4.75rem] flex-1 shrink-0 flex-col items-center justify-center gap-1 rounded-xl px-2 py-2 text-center text-xs font-medium transition-all duration-150 sm:flex-row sm:gap-2 sm:px-3 sm:text-sm',
+                    'flex shrink-0 items-center gap-2 whitespace-nowrap rounded-xl px-3 py-2 text-sm font-medium transition-all duration-150 [&_svg]:shrink-0',
                     isActive
                       ? 'bg-background text-foreground shadow-sm ring-1 ring-border/40'
                       : 'text-muted-foreground hover:bg-background/60 hover:text-foreground'
                   )}
                 >
                   {item.icon}
-                  <span className="min-w-0 whitespace-normal leading-tight sm:text-left">{t.nav[item.key]}</span>
+                  <span className="leading-tight">{t.nav[item.key]}</span>
                 </Link>
               );
             })}
           </div>
+
+          {navOverflow.left ? (
+            <div className="pointer-events-none absolute inset-y-0 left-0 flex items-center bg-gradient-to-r from-muted from-55% to-transparent pl-1.5 pr-8">
+              <button
+                type="button"
+                onClick={() => scrollNav(-1)}
+                aria-label={t.scrollLeft}
+                className="pointer-events-auto flex size-8 items-center justify-center rounded-full border border-border/60 bg-background text-muted-foreground shadow-sm transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              >
+                <ChevronLeftIcon className="size-4" />
+              </button>
+            </div>
+          ) : null}
+          {navOverflow.right ? (
+            <div className="pointer-events-none absolute inset-y-0 right-0 flex items-center bg-gradient-to-l from-muted from-55% to-transparent pl-8 pr-1.5">
+              <button
+                type="button"
+                onClick={() => scrollNav(1)}
+                aria-label={t.scrollRight}
+                className="pointer-events-auto flex size-8 items-center justify-center rounded-full border border-border/60 bg-background text-muted-foreground shadow-sm transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              >
+                <ChevronRightIcon className="size-4" />
+              </button>
+            </div>
+          ) : null}
         </nav>
 
         {children}

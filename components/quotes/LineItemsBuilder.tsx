@@ -21,6 +21,7 @@ import { useLocale } from '@/components/providers/locale-provider';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import ErrorMessage from '@/components/ui/ErrorMessage';
+import { localizeServerMessage } from "@/lib/i18n/client-locale";
 
 interface CatalogueApiResponse {
   success: boolean;
@@ -136,7 +137,7 @@ export default function LineItemsBuilder({ lineItems, onChange, mode = 'quote', 
       const response = await fetch('/api/catalogue?page=1&limit=100&sortBy=name&sortOrder=asc', { cache: 'no-store' });
       const payload = (await response.json()) as CatalogueApiResponse;
       if (!response.ok || !payload.success) {
-        throw new Error(payload.message || t.loadError);
+        throw new Error(localizeServerMessage(payload.message || t.loadError));
       }
 
       setProducts(payload.data ?? []);

@@ -24,6 +24,7 @@ import { useAuthMe } from '@/hooks/useAuthMe';
 import { ExpenseCategoryItem, useExpenseCategories } from '@/hooks/useExpenses';
 import { resolveExpenseCategoryNameByLocale } from '@/lib/expenses/category-i18n';
 import { hasModuleActionAccess } from '@/lib/route-access';
+import { localizeServerMessage } from "@/lib/i18n/client-locale";
 
 type RowDraft = {
   nameEn: string;
@@ -249,7 +250,7 @@ export default function ExpenseCategoriesSettingsPage() {
 
       const result = (await response.json().catch(() => null)) as CategoryApiResponse | null;
       if (!response.ok || !result?.success) {
-        throw new Error(result?.message || t.updateFailed);
+        throw new Error(localizeServerMessage(result?.message || t.updateFailed));
       }
 
       await refetch();
@@ -303,11 +304,11 @@ export default function ExpenseCategoriesSettingsPage() {
       if (!response.ok || !result?.success) {
         if (result?.code === 'CATEGORY_EXISTS_DISABLED' && result.conflictCategory?._id) {
           setReactivateCandidate(result.conflictCategory);
-          setCreateError(result.message || t.createExistsDisabledPrompt);
+          setCreateError(localizeServerMessage(result.message || t.createExistsDisabledPrompt));
           return;
         }
 
-        throw new Error(result?.message || t.createFailed);
+        throw new Error(localizeServerMessage(result?.message || t.createFailed));
       }
 
       setReactivateCandidate(null);
@@ -456,7 +457,7 @@ export default function ExpenseCategoriesSettingsPage() {
       const result = (await response.json().catch(() => null)) as { success: boolean; message?: string } | null;
 
       if (!response.ok || !result?.success) {
-        throw new Error(result?.message || t.deleteFailed);
+        throw new Error(localizeServerMessage(result?.message || t.deleteFailed));
       }
 
       await refetch();

@@ -4,6 +4,7 @@ import { buildVatSummaryExport, recordReportAudit } from '@/db/repository/accoun
 import { parseAccountantExportRequest } from '@/app/api/accountant/exports/_shared';
 import { authorizeCompanyExportRoute } from '@/app/api/exports/_shared';
 import { getClientIp } from '@/utils/api/request';
+import { unexpectedErrorMessage } from "@/lib/i18n/server-messages";
 
 export const runtime = 'nodejs';
 
@@ -63,6 +64,6 @@ export async function GET(request: NextRequest) {
       },
     });
   } catch (error) {
-    return NextResponse.json({ success: false, message: `Error exporting VAT summary: ${String(error)}` }, { status: 500 });
+    return NextResponse.json({ success: false, message: unexpectedErrorMessage(error, "Error exporting VAT summary") }, { status: 500 });
   }
 }

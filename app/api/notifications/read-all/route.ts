@@ -4,6 +4,7 @@ import ConnectDb from '@/db/connectDb';
 import Notification from '@/db/models/Notification';
 import { authorizeSelfRoute } from '@/lib/company-route-access';
 import { scopedFilter } from '@/lib/tenant';
+import { unexpectedErrorMessage } from "@/lib/i18n/server-messages";
 
 export async function POST() {
   try {
@@ -23,7 +24,7 @@ export async function POST() {
     });
   } catch (error) {
     return NextResponse.json(
-      { success: false, message: `Error marking all notifications as read: ${String(error)}` },
+      { success: false, message: unexpectedErrorMessage(error, "Error marking all notifications as read") },
       { status: 500 }
     );
   }

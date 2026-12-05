@@ -6,6 +6,7 @@ import Invoice from '@/db/models/Invoice';
 import ReminderLog from '@/db/models/ReminderLog';
 import { authorizeCompanyRoute } from '@/lib/company-route-access';
 import { scopedFilter } from '@/lib/tenant';
+import { unexpectedErrorMessage } from "@/lib/i18n/server-messages";
 
 type LevelBucket = {
   _id: number | null;
@@ -173,7 +174,7 @@ export async function GET() {
     });
   } catch (error) {
     return NextResponse.json(
-      { message: `Error loading dashboard collection data: ${String(error)}`, success: false },
+      { message: unexpectedErrorMessage(error, "Error loading dashboard collection data"), success: false },
       { status: 500 }
     );
   }

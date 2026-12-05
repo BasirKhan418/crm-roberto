@@ -27,6 +27,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { useIsMobile } from '@/hooks/use-mobile';
 import { useAdminPlans, useAdminSubscriptions, type AdminPlan, type SubscriptionOverviewRow } from '@/hooks/useAdminCommercial';
 import { bytesToGb, estimateMrrCents, formatEuroCents, subscriptionsQuery, type UiLocale } from '@/lib/modules/admin-commercial-ui';
+import { localizeServerMessage } from "@/lib/i18n/client-locale";
 
 const STATUS_FILTERS = ['all', 'legacy', 'trialing', 'active', 'past_due', 'grace', 'cancelled', 'suspended'] as const;
 const KPI_STATUSES = ['trialing', 'active', 'past_due', 'grace', 'cancelled', 'suspended', 'legacy'] as const;
@@ -35,7 +36,7 @@ type SortKey = 'name' | 'status' | 'planKey' | 'trialEndsAt' | 'renewalDate' | '
 async function countRows(query: string): Promise<number> {
   const response = await fetch(`/api/admin/subscriptions?${query}`, { cache: 'no-store' });
   const payload = (await response.json().catch(() => null)) as { pagination?: { total?: number }; message?: string } | null;
-  if (!response.ok) throw new Error(payload?.message || `HTTP ${response.status}`);
+  if (!response.ok) throw new Error(localizeServerMessage(payload?.message || `HTTP ${response.status}`));
   return payload?.pagination?.total ?? 0;
 }
 

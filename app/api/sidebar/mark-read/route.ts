@@ -7,6 +7,8 @@ import Quote from '@/db/models/Quote';
 import { authorizeSelfRoute } from '@/lib/company-route-access';
 import { loadTenantScope } from '@/lib/company-scope';
 import { scopedFilter } from '@/lib/tenant';
+import { createI18nKey } from "@/lib/i18n/messages";
+import { unexpectedErrorMessage } from "@/lib/i18n/server-messages";
 
 type EntityType = 'quote' | 'invoice';
 
@@ -20,7 +22,7 @@ export async function POST(request: NextRequest) {
     const id = body?.id;
 
     if (!entityType || !id || !mongoose.Types.ObjectId.isValid(id)) {
-      return NextResponse.json({ success: false, message: 'Invalid payload' }, { status: 400 });
+      return NextResponse.json({ success: false, message: createI18nKey("serverMessages.invalidPayload") }, { status: 400 });
     }
 
     await ConnectDb();
@@ -45,7 +47,7 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ success: true });
   } catch (error) {
     return NextResponse.json(
-      { success: false, message: `Error marking sidebar item as read: ${String(error)}` },
+      { success: false, message: unexpectedErrorMessage(error, "Error marking sidebar item as read") },
       { status: 500 }
     );
   }

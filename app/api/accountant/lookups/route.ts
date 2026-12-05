@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 
 import { listAccountantPortalLookups } from "@/db/repository/accountant-portal";
 import getAccountantSession from "@/utils/middlewares/accountantSession";
+import { unexpectedErrorMessage } from "@/lib/i18n/server-messages";
 
 export async function GET() {
   try {
@@ -19,7 +20,7 @@ export async function GET() {
   } catch (error) {
     console.error("GET /api/accountant/lookups failed", error);
     return NextResponse.json(
-      { success: false, message: `Error fetching accountant lookups: ${String(error)}` },
+      { success: false, message: unexpectedErrorMessage(error, "Error fetching accountant lookups") },
       { status: 500 }
     );
   }

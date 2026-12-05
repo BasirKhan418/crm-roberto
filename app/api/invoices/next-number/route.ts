@@ -3,6 +3,7 @@ import { NextResponse } from 'next/server';
 import ConnectDb from '@/db/connectDb';
 import { authorizeCompanyRoute } from '@/lib/company-route-access';
 import { previewNextInvoiceNumber } from '@/lib/invoice-number';
+import { unexpectedErrorMessage } from "@/lib/i18n/server-messages";
 
 /** Preview of the company's next invoice number (does not consume a number). */
 export async function GET() {
@@ -18,7 +19,7 @@ export async function GET() {
     return NextResponse.json({ invoiceNumber });
   } catch (error) {
     return NextResponse.json(
-      { message: `Error generating next invoice number: ${String(error)}` },
+      { message: unexpectedErrorMessage(error, "Error generating next invoice number") },
       { status: 500 }
     );
   }

@@ -33,6 +33,7 @@ import { createAccountantExpenseTicket, uploadAccountantTicketFiles } from '@/ho
 import { buildFinancialPeriodSearchParams, getDefaultFinancialPeriodSelection, type FinancialPeriodSelection } from '@/lib/financial-periods';
 import { ACCOUNTANT_PURCHASE_TICKET_REASONS, type AccountantPurchaseTicketReason } from '@/lib/tickets/accountant-purchase-ticket';
 import { cn } from '@/lib/utils';
+import { localizeServerMessage } from "@/lib/i18n/client-locale";
 
 type LookupData = {
   suppliers: Array<{ id: string; fullName: string; companyName: string | null }>;
@@ -357,7 +358,7 @@ export default function AccountantPortalPurchaseInvoicesPage() {
         const payload = (await response.json().catch(() => null)) as { success?: boolean; message?: string; data?: PurchaseInvoiceResponse } | null;
 
         if (!response.ok || !payload?.success || !payload.data) {
-          setError(payload?.message || 'Failed to load purchase invoices');
+          setError(localizeServerMessage(payload?.message || 'Failed to load purchase invoices'));
           setData(null);
           return;
         }
@@ -404,7 +405,7 @@ export default function AccountantPortalPurchaseInvoicesPage() {
 
       if (!response.ok) {
         const payload = (await response.json().catch(() => null)) as { message?: string } | null;
-        throw new Error(payload?.message || t.zipFailed);
+        throw new Error(localizeServerMessage(payload?.message || t.zipFailed));
       }
 
       const blob = await response.blob();

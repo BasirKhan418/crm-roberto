@@ -20,6 +20,7 @@ import {
 } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { localizeServerMessage } from "@/lib/i18n/client-locale";
 
 type Locale = 'en' | 'fr';
 type InvoiceSendMode = 'normal' | 'online';
@@ -234,7 +235,7 @@ export default function SendInvoiceModal({
 
       const payload = (await response.json()) as { success?: boolean; message?: string };
       if (!response.ok || !payload.success) {
-        const resolvedMessage = payload.message || t.error;
+        const resolvedMessage = localizeServerMessage(payload.message || t.error);
         if (mode === 'online' && isStripeNotConnectedError(resolvedMessage)) {
           setShowStripeError(true);
           return;

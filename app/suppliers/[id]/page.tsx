@@ -32,6 +32,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle, SheetTrigger } from '@/components/ui/sheet';
 import { Skeleton } from '@/components/ui/skeleton';
+import { localizeServerMessage } from "@/lib/i18n/client-locale";
 
 interface SupplierRecord {
   _id: string;
@@ -281,7 +282,7 @@ export default function SupplierDetailPage({ params }: { params: Promise<{ id: s
       const data = (await response.json()) as DetailResponse;
 
       if (!response.ok || !data.success || !data.data) {
-        throw new Error(data.message || t.loadFailed);
+        throw new Error(localizeServerMessage(data.message || t.loadFailed));
       }
 
       setSupplier(data.data.supplier);
@@ -334,7 +335,7 @@ export default function SupplierDetailPage({ params }: { params: Promise<{ id: s
       const data = (await response.json()) as { success: boolean; message?: string };
       if (!response.ok || !data.success) {
         setCustomFieldErrors(extractCustomFieldErrors(data));
-        throw new Error(data.message || t.updateFailed);
+        throw new Error(localizeServerMessage(data.message || t.updateFailed));
       }
       setCustomFieldErrors(null);
 
@@ -358,7 +359,7 @@ export default function SupplierDetailPage({ params }: { params: Promise<{ id: s
       const response = await fetch(`/api/suppliers/${supplier._id}`, { method: 'DELETE' });
       const data = (await response.json()) as { success: boolean; message?: string };
       if (!response.ok || !data.success) {
-        throw new Error(data.message || t.deleteFailed);
+        throw new Error(localizeServerMessage(data.message || t.deleteFailed));
       }
       toast.success(t.deleted);
       router.push('/suppliers');
@@ -396,7 +397,7 @@ export default function SupplierDetailPage({ params }: { params: Promise<{ id: s
       });
       const data = (await response.json()) as { success: boolean; message?: string };
       if (!response.ok || !data.success) {
-        throw new Error(data.message || t.noteAddFailed);
+        throw new Error(localizeServerMessage(data.message || t.noteAddFailed));
       }
 
       toast.success(t.noteAdded);
@@ -446,7 +447,7 @@ export default function SupplierDetailPage({ params }: { params: Promise<{ id: s
       });
       const data = (await response.json()) as { success: boolean; message?: string };
       if (!response.ok || !data.success) {
-        throw new Error(data.message || t.noteUpdateFailed);
+        throw new Error(localizeServerMessage(data.message || t.noteUpdateFailed));
       }
 
       toast.success(t.noteUpdated);

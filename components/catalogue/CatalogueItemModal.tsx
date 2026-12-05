@@ -22,6 +22,7 @@ import {
 import ErrorMessage from '@/components/ui/ErrorMessage';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { localizeServerMessage } from "@/lib/i18n/client-locale";
 
 type CatalogueType = 'product' | 'service';
 type CatalogueCurrency = 'EUR';
@@ -365,7 +366,7 @@ export default function CatalogueItemModal({ open, mode, item, onClose, onSaved,
       };
 
       if (!presignRes.ok || !presignJson.success || !presignJson.uploadUrl || !presignJson.fileUrl || !presignJson.key) {
-        throw new Error(presignJson.message || t.attachmentUploadError);
+        throw new Error(localizeServerMessage(presignJson.message || t.attachmentUploadError));
       }
 
       const uploadRes = await fetch(presignJson.uploadUrl, {
@@ -483,7 +484,7 @@ export default function CatalogueItemModal({ open, mode, item, onClose, onSaved,
             prev.attachment,
         }));
         setCustomFieldErrors(extractCustomFieldErrors(data));
-        throw new Error(data.message || t.genericError);
+        throw new Error(localizeServerMessage(data.message || t.genericError));
       }
 
       await onSaved();

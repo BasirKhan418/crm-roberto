@@ -8,6 +8,7 @@ import { useLocale } from '@/components/providers/locale-provider';
 import QuoteForm, { type QuoteFormData } from '../../../../components/quotes/QuoteForm';
 import ErrorMessage from '@/components/ui/ErrorMessage';
 import { structureFieldsOf } from '@/lib/quotes/structured-editor';
+import { localizeServerMessage } from "@/lib/i18n/client-locale";
 
 interface QuoteApiResponse {
   success: boolean;
@@ -73,7 +74,7 @@ export default function EditQuotePage() {
         const response = await fetch(`/api/quotes/${params.id}`, { cache: 'no-store' });
         const payload = (await response.json()) as QuoteApiResponse;
         if (!response.ok || !payload.success || !payload.data) {
-          throw new Error(payload.message || t.loadFailed);
+          throw new Error(localizeServerMessage(payload.message || t.loadFailed));
         }
 
         if (!cancelled) {

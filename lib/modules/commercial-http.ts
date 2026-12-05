@@ -14,7 +14,7 @@ export function commercialErrorResponse(error: unknown, label: string): NextResp
     return NextResponse.json({ success: false, message: error.messageKey, ...error.extra }, { status: error.status });
   }
   console.error(`[${label}]`, error);
-  return NextResponse.json({ success: false, message: "Internal error" }, { status: 500 });
+  return NextResponse.json({ success: false, message: createI18nKey("serverMessages.internalError") }, { status: 500 });
 }
 
 /** The JSON body, or a 400 validation-shaped answer when it is not JSON. */

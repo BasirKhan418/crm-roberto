@@ -5,6 +5,7 @@ import Invoice from '@/db/models/Invoice';
 import { finalizeStripeInvoiceCheckoutSession } from '@/lib/payments/finalizeStripeInvoiceCheckoutSession';
 import { checkoutSessionInvoiceFilter } from '@/lib/payments/invoice-tenant';
 import { stripe } from '@/lib/stripe';
+import { createI18nKey } from "@/lib/i18n/messages";
 
 export const runtime = 'nodejs';
 
@@ -23,7 +24,7 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
     const sessionId = typeof body.sessionId === 'string' ? body.sessionId.trim() : '';
 
     if (!token || !sessionId) {
-      return NextResponse.json({ success: false, message: 'Missing payment confirmation details' }, { status: 400 });
+      return NextResponse.json({ success: false, message: createI18nKey("serverMessages.missingPaymentConfirmationDetails") }, { status: 400 });
     }
 
     const session = await stripe.checkout.sessions.retrieve(sessionId);
@@ -32,7 +33,7 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
     const invoiceId = session.metadata?.invoiceId?.trim();
 
     if (sessionSource !== 'invoice_token' || !invoiceId) {
-      return NextResponse.json({ success: false, message: 'Payment session not found' }, { status: 404 });
+      return NextResponse.json({ success: false, message: createI18nKey("serverMessages.paymentSessionNotFound") }, { status: 404 });
     }
 
     await ConnectDb();
@@ -40,7 +41,7 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
     // M01: resolved inside the invoice's company (session metadata), never by id alone.
     const invoiceFilter = await checkoutSessionInvoiceFilter(session);
     if (!invoiceFilter) {
-      return NextResponse.json({ success: false, message: 'Invoice not found' }, { status: 404 });
+      return NextResponse.json({ success: false, message: createI18nKey("serverMessages.invoiceNotFound") }, { status: 404 });
     }
 
     const invoice = await Invoice.findOne(invoiceFilter)
@@ -54,24 +55,24 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
       } | null>();
 
     if (!invoice) {
-      return NextResponse.json({ success: false, message: 'Invoice not found' }, { status: 404 });
+      return NextResponse.json({ success: false, message: createI18nKey("serverMessages.invoiceNotFound") }, { status: 404 });
     }
 
     if (sessionToken && sessionToken !== token) {
-      return NextResponse.json({ success: false, message: 'Payment session not found' }, { status: 404 });
+      return NextResponse.json({ success: false, message: createI18nKey("serverMessages.paymentSessionNotFound") }, { status: 404 });
     }
 
     if (!sessionToken && invoice.paymentToken && invoice.paymentToken !== token) {
-      return NextResponse.json({ success: false, message: 'Payment session not found' }, { status: 404 });
+      return NextResponse.json({ success: false, message: createI18nKey("serverMessages.paymentSessionNotFound") }, { status: 404 });
     }
 
     const finalized = await finalizeStripeInvoiceCheckoutSession(session, { sendReceipt: true });
     if (finalized.kind === 'not-paid') {
-      return NextResponse.json({ success: false, message: 'Payment has not been completed yet' }, { status: 409 });
+      return NextResponse.json({ success: false, message: createI18nKey("serverMessages.paymentHasNotBeenCompletedYet") }, { status: 409 });
     }
 
     if (finalized.kind !== 'ok') {
-      return NextResponse.json({ success: false, message: 'Invoice not found' }, { status: 404 });
+      return NextResponse.json({ success: false, message: createI18nKey("serverMessages.invoiceNotFound") }, { status: 404 });
     }
 
     return NextResponse.json({

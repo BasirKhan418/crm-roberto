@@ -3,6 +3,7 @@ import mongoose from "mongoose";
 import ConnectDb from "@/db/connectDb";
 import RoleMatrix from "@/db/models/RoleMatrix";
 import { normalizeModulePermissionSet, type AppRole } from "@/lib/permissions";
+import { createI18nKey } from "@/lib/i18n/messages";
 
 export const ROLE_MATRIX_MODULES = [
   "users",
@@ -75,7 +76,7 @@ export async function listCompanyRoleMatrix(companyId: string, role: AppRole) {
   await ConnectDb();
   const companyObjectId = objectIdOrNull(companyId);
   if (!companyObjectId) {
-    return { success: false as const, message: "Invalid company" };
+    return { success: false as const, message: createI18nKey("serverMessages.invalidCompany") };
   }
 
   const rows = await RoleMatrix.find({ companyId: companyObjectId, role })
@@ -104,7 +105,7 @@ export async function saveCompanyRoleMatrix(params: {
   const companyObjectId = objectIdOrNull(params.companyId);
   const updatedByObjectId = objectIdOrNull(params.updatedBy);
   if (!companyObjectId || !updatedByObjectId) {
-    return { success: false as const, message: "Invalid company or user" };
+    return { success: false as const, message: createI18nKey("serverMessages.invalidCompanyOrUser") };
   }
 
   await Promise.all(

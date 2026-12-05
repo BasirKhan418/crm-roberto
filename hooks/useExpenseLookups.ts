@@ -1,6 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import { localizeServerMessage } from "@/lib/i18n/client-locale";
 
 export type ExpenseLookupCategory = {
   _id: string;
@@ -73,7 +74,7 @@ export function useExpenseLookups(search?: string, limit = 30) {
       const payload = (await response.json().catch(() => null)) as ExpenseLookupPayload | null;
 
       if (!response.ok || !payload?.success) {
-        throw new Error(payload?.message || 'Failed to load expense lookups');
+        throw new Error(localizeServerMessage(payload?.message || 'Failed to load expense lookups'));
       }
 
       setCategories(payload.categories || []);
@@ -127,7 +128,7 @@ export async function createInlineExpenseSupplier(input: {
     | null;
 
   if (!response.ok || !payload?.success || !payload.supplier) {
-    throw new Error(payload?.message || 'Failed to create supplier');
+    throw new Error(localizeServerMessage(payload?.message || 'Failed to create supplier'));
   }
 
   return payload.supplier;
@@ -153,7 +154,7 @@ export async function createInlineExpenseCategory(input: {
     | null;
 
   if (!response.ok || !payload?.success || !payload.category) {
-    throw new Error(payload?.message || 'Failed to create category');
+    throw new Error(localizeServerMessage(payload?.message || 'Failed to create category'));
   }
 
   return payload.category;

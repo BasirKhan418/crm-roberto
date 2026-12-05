@@ -4,6 +4,7 @@ import argon2 from "argon2";
 import { buildValidationError } from "@/utils/api/validation";
 import { resetPasswordSchema } from "@/validators/forgot.schema";
 import updateUserPassword from "@/db/repository/updateUserPassword";
+import { createI18nKey } from "@/lib/i18n/messages";
 export async function POST(request: NextRequest) {
     try{
         const { email, password, token } = await request.json();
@@ -15,14 +16,14 @@ export async function POST(request: NextRequest) {
         const jwtSecret = process.env.JWT_SECRET;
         if (!jwtSecret) {
             console.error("[reset] JWT_SECRET missing");
-            return NextResponse.json({ message: "Server configuration error", success: false }, { status: 500 });
+            return NextResponse.json({ message: createI18nKey("serverMessages.serverConfigurationError"), success: false }, { status: 500 });
         }
 
         //verify token
         try{
             const decoded = jwt.verify(token, jwtSecret) as { email: string; purpose?: string };
             if(decoded.email !== email || decoded.purpose !== "password_reset"){
-                return NextResponse.json({ message: "Session expired, please request a new one", success: false },{ status: 400 });
+                return NextResponse.json({ message: createI18nKey("serverMessages.sessionExpiredPleaseRequestANewOne"), success: false },{ status: 400 });
             }
                 //update password in db
                 const pepper = process.env.PASSWORD_PEPPER || "";
@@ -35,9 +36,9 @@ export async function POST(request: NextRequest) {
         }
         catch(error){
             if (error instanceof TokenExpiredError) {
-                return NextResponse.json({ message: "Your reset session has expired. Please request a new reset code.", success: false },{ status: 400 });
+                return NextResponse.json({ message: createI18nKey("serverMessages.yourResetSessionHasExpiredPleaseRequest"), success: false },{ status: 400 });
             }
-            return NextResponse.json({ message: "Invalid reset session. Please request a new one.", success: false },{ status: 400 });
+            return NextResponse.json({ message: createI18nKey("serverMessages.invalidResetSessionPleaseRequestANew"), success: false },{ status: 400 });
         }
         
     }

@@ -11,9 +11,10 @@ import { cookies } from "next/headers";
 import { resolveLocaleFromRequest } from "@/lib/i18n/locale";
 import { signAuthToken } from "@/lib/auth-session";
 import { getCompanyOwnerAccess } from "@/lib/company-owner-access";
+import { createI18nKey } from "@/lib/i18n/messages";
 
 const forbiddenResponse = () =>
-    NextResponse.json({ message: "Only company administrators can modify the company profile", success: false }, { status: 403 });
+    NextResponse.json({ message: createI18nKey("serverMessages.onlyCompanyAdministratorsCanModifyTheCompany"), success: false }, { status: 403 });
 
 export const POST = async (request: NextRequest) => {
     try{
@@ -44,10 +45,10 @@ export const POST = async (request: NextRequest) => {
 
         const existing = await getCompanyProfileByUserId(auth.tenant, profileUserId);
         const profileExists = existing.success && !!existing.profile;
-        const isNotFound = !existing.success && existing.message === "Company profile not found";
+        const isNotFound = !existing.success && existing.message === createI18nKey("serverMessages.companyProfileNotFound");
 
         if (!profileExists && !isNotFound) {
-            return NextResponse.json({ message: existing.message || "Unable to verify company profile", success: false }, { status: 500 });
+            return NextResponse.json({ message: existing.message || createI18nKey("serverMessages.unableToVerifyCompanyProfile"), success: false }, { status: 500 });
         }
 
         let result;

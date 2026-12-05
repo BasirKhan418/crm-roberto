@@ -17,6 +17,7 @@ import {
 } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { localizeServerMessage } from "@/lib/i18n/client-locale";
 
 type Locale = 'en' | 'fr';
 
@@ -118,7 +119,7 @@ export default function ConvertToInvoiceModal({
         data?: { _id?: string | { toString?: () => string } };
       };
       if (!response.ok) {
-        throw new Error(payload.message || t.error);
+        throw new Error(localizeServerMessage(payload.message || t.error));
       }
 
       const rawId = payload.data?._id ?? payload._id;

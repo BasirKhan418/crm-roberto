@@ -10,6 +10,7 @@ import { useLocale } from '@/components/providers/locale-provider';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { formatInvoiceDisplayNumber, translate } from '@/lib/i18n/messages';
+import { localizeServerMessage } from "@/lib/i18n/client-locale";
 
 interface RecurrenceRow {
   id: string;
@@ -67,7 +68,7 @@ const fetcher = async (url: string): Promise<DashboardRemindersData> => {
   const payload = (await response.json()) as DashboardRemindersPayload;
 
   if (!response.ok || !payload.success || !payload.data) {
-    throw new Error(payload.message || 'Failed to load upcoming recurrences');
+    throw new Error(localizeServerMessage(payload.message || 'Failed to load upcoming recurrences'));
   }
 
   return payload.data;
@@ -91,13 +92,13 @@ export default function UpcomingRecurrencesWidget() {
       const payload = await parseActionResponse(response);
 
       if (!response.ok || !payload.success) {
-        throw new Error(payload.message || translate(locale, 'dashboard.recurrences.generateFailed'));
+        throw new Error(localizeServerMessage(payload.message || translate(locale, 'dashboard.recurrences.generateFailed')));
       }
 
       toast.success(translate(locale, 'dashboard.recurrences.generateSuccess'));
       await mutate();
     } catch (errorCaught) {
-      toast.error(errorCaught instanceof Error ? errorCaught.message : translate(locale, 'dashboard.recurrences.generateFailed'));
+      toast.error(localizeServerMessage(errorCaught instanceof Error ? errorCaught.message : translate(locale, 'dashboard.recurrences.generateFailed')));
     } finally {
       setGeneratingId(null);
     }

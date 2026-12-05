@@ -3,6 +3,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { getAccountantPortalDashboard } from "@/db/repository/accountant-portal";
 import { parseFinancialPeriodSearchParams } from "@/lib/financial-periods";
 import getAccountantSession from "@/utils/middlewares/accountantSession";
+import { unexpectedErrorMessage } from "@/lib/i18n/server-messages";
 
 export async function GET(request: NextRequest) {
   try {
@@ -28,7 +29,7 @@ export async function GET(request: NextRequest) {
   } catch (error) {
     console.error("GET /api/accountant/dashboard failed", error);
     return NextResponse.json(
-      { success: false, message: `Error fetching accountant dashboard: ${String(error)}` },
+      { success: false, message: unexpectedErrorMessage(error, "Error fetching accountant dashboard") },
       { status: 500 }
     );
   }
