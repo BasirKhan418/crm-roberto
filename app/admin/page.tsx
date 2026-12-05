@@ -39,6 +39,7 @@ type PlatformStats = {
     entityType: string;
     action: string;
     performedBy?: { name?: string; email?: string } | null;
+    performedAt?: string;
   }>;
 };
 
@@ -114,10 +115,10 @@ const messages = {
     moduleDescription: 'Nombre d espaces qui ont chaque fonctionnalite activee.',
     companyStatus: 'Repartition des entreprises',
     companyStatusDescription: 'Vue rapide des espaces actifs versus suspendus sur la plateforme.',
-    workforceMix: 'Repartition des acces',
-    workforceMixDescription: 'Comparez les comptes CRM internes avec les acces comptables externes.',
-    recentAuditEvents: 'Evenements audit recents',
-    recentAuditDescription: 'Dernieres actions plateforme visibles cote administration.',
+    workforceMix: 'Répartition des accès',
+    workforceMixDescription: 'Comparez les comptes CRM internes avec les accès comptables externes.',
+    recentAuditEvents: 'Évènements d’audit récents',
+    recentAuditDescription: 'Dernières actions plateforme visibles côté administration.',
     noAuditEvents: 'Aucun evenement audit recent.',
     platformPulse: 'Pulse plateforme',
     platformPulseDescription: 'Trois controles rapides pour detecter un risque avant de plonger dans le detail.',
@@ -448,38 +449,57 @@ export default function AdminPage() {
         {loading ? <Skeleton className="h-[26rem] rounded-2xl" /> : <CompanyStatusChart data={companyStatusData} title={t.companyStatus} description={t.companyStatusDescription} />}
       </div>
 
-      <div className="grid gap-4 xl:grid-cols-[0.9fr_1.1fr]">
+      <div className="grid gap-4 xl:grid-cols-[minmax(0,0.9fr)_minmax(0,1.1fr)]">
         {loading ? <Skeleton className="h-[26rem] rounded-2xl" /> : <UserMixChart data={userMixData} title={t.workforceMix} description={t.workforceMixDescription} />}
 
-        <Card className="rounded-2xl border-slate-200/80 bg-white shadow-sm dark:border-slate-800/70 dark:bg-slate-950/40">
-          <CardHeader>
-            <CardTitle className="flex items-center gap-2 font-heading text-xl"><Activity className="size-5 text-blue-600" />{t.recentAuditEvents}</CardTitle>
-            <CardDescription>{t.recentAuditDescription}</CardDescription>
+        <Card className="flex min-w-0 flex-col gap-0 overflow-hidden rounded-2xl border-slate-200/80 bg-white py-0 shadow-sm dark:border-slate-800/70 dark:bg-slate-950/40 xl:h-[28.5rem]">
+          <CardHeader className="flex flex-col gap-3 border-b border-slate-200/70 py-4 sm:flex-row sm:items-start sm:justify-between dark:border-slate-800/70">
+            <div className="min-w-0 space-y-1">
+              <CardTitle className="flex items-center gap-2 font-heading text-lg sm:text-xl">
+                <Activity className="size-5 shrink-0 text-blue-600" />
+                <span className="truncate">{t.recentAuditEvents}</span>
+                {stats?.recentAuditEvents?.length ? <Badge variant="secondary" className="rounded-full tabular-nums">{stats.recentAuditEvents.length}</Badge> : null}
+              </CardTitle>
+              <CardDescription>{t.recentAuditDescription}</CardDescription>
+            </div>
+            <Button asChild variant="outline" size="sm" className="h-8 shrink-0 self-start rounded-full px-3">
+              <Link href="/admin/logs?tab=activity">{locale === 'fr' ? 'Tout voir' : 'View all'}<ArrowUpRight className="size-3.5" /></Link>
+            </Button>
           </CardHeader>
-          <CardContent className="space-y-3">
+          <CardContent className="min-h-0 flex-1 px-0">
             {loading ? (
-              <div className="space-y-3">
-                {Array.from({ length: 5 }).map((_, index) => <Skeleton key={index} className="h-20 rounded-xl" />)}
+              <div className="space-y-2 p-4">
+                {Array.from({ length: 5 }).map((_, index) => <Skeleton key={index} className="h-12 rounded-lg" />)}
               </div>
             ) : stats?.recentAuditEvents?.length ? (
-              stats.recentAuditEvents.map((event) => (
-                <div key={event._id} className="flex items-start gap-3 rounded-xl border border-slate-200/70 bg-slate-50/70 p-3 text-sm dark:border-slate-800/70 dark:bg-slate-900/40">
-                  <div className="mt-0.5 rounded-full bg-white p-1.5 text-blue-600 shadow-sm dark:bg-slate-950">
-                    <TrendingUp className="size-3.5" />
-                  </div>
-                  <div className="min-w-0 space-y-1">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <span className="font-medium text-slate-900 dark:text-slate-50">
-                        {(event.performedBy?.name || event.performedBy?.email || (locale === 'fr' ? 'Systeme' : 'System'))} {getAuditActionLabel(event.action, locale)} {getAuditTargetLabel(event, locale)}
-                      </span>
-                      <Badge variant="outline" className="rounded-full">{getAuditEntityLabel(event.entityType, locale)}</Badge>
-                    </div>
-                    <p className="truncate text-muted-foreground">{locale === 'fr' ? 'Evenement recent de supervision plateforme.' : 'Recent platform supervision event.'}</p>
-                  </div>
-                </div>
-              ))
+              <ul data-testid="admin-recent-audit" className="max-h-[22rem] divide-y divide-slate-200/70 overflow-y-auto overscroll-contain xl:h-full xl:max-h-none dark:divide-slate-800/70">
+                {stats.recentAuditEvents.map((event) => {
+                  const actor = event.performedBy?.name || event.performedBy?.email || (locale === 'fr' ? 'Système' : 'System');
+                  const when = event.performedAt ? new Date(event.performedAt) : null;
+                  return (
+                    <li key={event._id} className="flex items-start gap-3 px-4 py-3 text-sm sm:px-6">
+                      <div className="mt-0.5 flex size-7 shrink-0 items-center justify-center rounded-full bg-blue-50 text-blue-600 dark:bg-blue-950/40">
+                        <TrendingUp className="size-3.5" />
+                      </div>
+                      <div className="min-w-0 flex-1 space-y-1">
+                        <p className="break-words text-slate-900 dark:text-slate-50">
+                          <span className="font-medium">{actor}</span> {getAuditActionLabel(event.action, locale)} {getAuditTargetLabel(event, locale)}
+                        </p>
+                        <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
+                          <Badge variant="outline" className="rounded-full px-2 py-0 text-[11px] font-normal">{getAuditEntityLabel(event.entityType, locale)}</Badge>
+                          {when && !Number.isNaN(when.getTime()) ? (
+                            <time dateTime={when.toISOString()} className="tabular-nums">
+                              {when.toLocaleString(locale === 'fr' ? 'fr-FR' : 'en-GB', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' })}
+                            </time>
+                          ) : null}
+                        </div>
+                      </div>
+                    </li>
+                  );
+                })}
+              </ul>
             ) : (
-              <p className="rounded-xl border border-dashed border-slate-200 p-4 text-sm text-muted-foreground dark:border-slate-800">{t.noAuditEvents}</p>
+              <p className="m-4 rounded-xl border border-dashed border-slate-200 p-4 text-sm text-muted-foreground dark:border-slate-800">{t.noAuditEvents}</p>
             )}
           </CardContent>
         </Card>
