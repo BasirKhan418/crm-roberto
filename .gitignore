@@ -30,11 +30,10 @@ yarn-debug.log*
 yarn-error.log*
 .pnpm-debug.log*
 
-# env files (can opt-in for committing if needed)
-.env
-.env.local
-.env.development.local
-.env.test.local
+# env files: every .env* file holds real values (.env.local, .env.production, .env.staging.local,
+# .env.production.local…); only the template is committed.
+.env*
+!.env.example
 
 # vercel
 .vercel

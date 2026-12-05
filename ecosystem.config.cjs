@@ -1,5 +1,5 @@
 /**
- * PM2 process file (EC2 or any Node ≥ 22 host). See docs/deployment/DEPLOYMENT.md §4.
+ * PM2 process file (EC2 or any Node ≥ 22 host). See docs/deployment/DEPLOYMENT.md §5.2 (env vars: §4 and .env.example).
  *   npm ci && npm run build && pm2 start ecosystem.config.cjs && pm2 save
  * Every process reads .env.local (Next.js, the workers and the scheduler all load it) or the host environment;
  * never commit it.

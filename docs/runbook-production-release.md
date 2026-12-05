@@ -43,6 +43,11 @@ cp .env.staging.local .env.local      # STAGING phase
 cp .env.production.local .env.local   # PRODUCTION phase
 ```
 
+Both files are git-ignored (`.gitignore` ignores every `.env*` except `.env.example`). If the operator machine is the
+worker host, run these commands from a **separate checkout**, never from the folder PM2 runs from: copying a file over
+that folder's `.env.local` changes what the workers and the scheduler read at their next restart, and `next build` /
+`next start` load `.env.production.local` ahead of `.env.local`.
+
 In **both** files set `PRODUCTION_DB_HOSTS=<production Atlas host, e.g. cluster0.abcd.mongodb.net>`:
 - the scripts then treat **only** that host as production, so staging runs need no override flag;
 - when the variable is unset, every non-local host counts as production.

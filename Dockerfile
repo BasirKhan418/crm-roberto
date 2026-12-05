@@ -1,5 +1,5 @@
 # syntax=docker/dockerfile:1
-# ROBY HUB production image (docs/deployment/DEPLOYMENT.md §5). One image runs the web app, the two workers and the
+# ROBY HUB production image (docs/deployment/DEPLOYMENT.md §5.3). One image runs the web app, the five workers and the
 # cron scheduler (docker-compose.example.yml picks the command). The build needs NO secret: runtime configuration
 # comes from the environment. NEXT_PUBLIC_* values are inlined into the browser bundle, so they are build args.
 

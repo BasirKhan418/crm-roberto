@@ -18,8 +18,8 @@ const ENDPOINT = `${BASE_URL.replace(/\/$/, '')}/api/cron/reminders`;
 // min), construction (every 5 min), delivery-risks (every 2 hours, M06), invoice-schedule (daily 06:00 Luxembourg, M07),
 // licences (daily 06:15 Luxembourg, M09).
 // Default: all. On Vercel Hobby, vercel.json only runs the daily invoice reminders (which also run the M07 daily passes),
-// so an external scheduler sets CRON_SCHEDULER_JOBS=calendar,construction,delivery-risks,invoice-schedule
-// (docs/deployment/DEPLOYMENT.md).
+// so an external scheduler sets CRON_SCHEDULER_JOBS=calendar,construction,delivery-risks,invoice-schedule,licences
+// (docs/deployment/DEPLOYMENT.md §3).
 const JOBS = new Set(
   (process.env.CRON_SCHEDULER_JOBS || 'reminders,calendar,construction,delivery-risks,invoice-schedule,licences')
     .split(',')

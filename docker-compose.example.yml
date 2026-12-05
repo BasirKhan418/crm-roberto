@@ -1,6 +1,9 @@
-# Example stack (docs/deployment/DEPLOYMENT.md §5). Copy to docker-compose.yml and create .env.production next to it
-# (never commit it). MongoDB (Atlas) and S3 are external. Valkey here serves the BullMQ queues (VALKEY_URL) only; the
-# OTP / lock Redis (REDIS_HOST, TLS + password) is external too (e.g. ElastiCache or Upstash).
+# Example stack (docs/deployment/DEPLOYMENT.md §5.3): web + 5 workers + scheduler + Valkey. Copy to docker-compose.yml
+# and create .env.production next to it from .env.example (never commit it). MongoDB (Atlas), S3 and SMTP are external.
+# Valkey here serves the BullMQ queues (VALKEY_URL, overridden below) only; the OTP / lock Redis (REDIS_HOST, TLS +
+# password) is external too (e.g. ElastiCache or Upstash). The NEXT_PUBLIC_* build args are read from the shell or
+# from a .env file next to this one (compose variable substitution), not from .env.production; put the same values in
+# .env.production too, because the workers and the scheduler read them at runtime.
 #   docker compose build && docker compose up -d
 x-app: &app
   build:
@@ -46,6 +49,13 @@ services:
   worker-document-delivery:
     <<: *app
     command: ["npm", "run", "worker:document-delivery"]
+    healthcheck:
+      disable: true
+
+  # M10/B4: Super Admin per-company export (queue "company-export"; COMPANY_EXPORT_MODE empty).
+  worker-company-export:
+    <<: *app
+    command: ["npm", "run", "worker:company-export"]
     healthcheck:
       disable: true
 

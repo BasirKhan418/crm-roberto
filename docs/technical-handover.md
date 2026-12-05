@@ -265,8 +265,10 @@ Cron endpoint: `/api/cron/reminders`.
 | Stripe | `lib/stripe.ts`, `app/api/stripe/*`, `app/api/pay/[token]/*` | Checkout sessions, connected account setup, webhook verification, payment finalization, receipts. |
 | AWS S3 | `utils/s3/s3Client.ts`, upload route handlers | Presigned uploads for general files, company logos, expense attachments, ticket attachments, and catalogue attachments. |
 | SMTP | `emails/connectEmailClient.ts`, `lib/email.ts`, `emails/*` | Transactional auth, quote, invoice, reminder, legal notice, ticket, recurrence, and receipt emails. |
-| Redis | `utils/otp/connectRedis.ts`, `lib/cron/redis-lock.ts` | OTP workflows and cron idempotency locks. |
-| Vercel Cron | `vercel.json`, `app/api/cron/reminders/route.ts` | Twice-daily reminder/recurrence execution. |
+| Redis (TLS, `REDIS_*`) | `utils/otp/connectRedis.ts`, `lib/cron/redis-lock.ts`, `lib/cron/optional-lock.ts`, `lib/rate-limit.ts`, `lib/planning/cache.ts`, `lib/construction/dashboard-cache.ts`, `lib/modules/entitlements.ts` | OTP workflows, cron idempotency locks, planning / construction-dashboard / entitlement caches, Super Admin login throttle. |
+| Valkey / BullMQ (`VALKEY_URL`) | `lib/expenses/ocr-queue.ts`, `lib/exports/company-export-queue.ts`, `workers/*.ts` | Queues of the five workers (tenders, expense OCR, project media, document delivery, company export); see §15. |
+| Vercel Cron + scheduler | `vercel.json`, `app/api/cron/*/route.ts`, `cron/reminders-scheduler.js` | `vercel.json` runs `/api/cron/reminders` twice daily (reminders, recurrence, amendment expiry, invoice schedule, licences); the scheduler runs the 15-minute, 5-minute and 2-hour jobs (§15). |
+| Web Push (VAPID) | `lib/push/send.ts`, `components/pwa/*` | PWA push notifications (`NEXT_PUBLIC_VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT`). |
 
 ## 9. Security And Audit Notes
 
@@ -311,7 +313,7 @@ Auditability already present:
 - Run `npm install`, `npm run lint`, and `npm run build` locally.
 - Create local `.env.local` from `.env.example` without real production secrets unless authorized.
 - Confirm MongoDB indexes for invoices, quotes, payments, expenses, tickets, reminders, and audit logs.
-- Verify all production environment variables in the hosting provider.
+- Verify all production environment variables in the hosting provider and on the worker host against `docs/deployment/DEPLOYMENT.md` §4 (template: `.env.example`; staging vs production values: `docs/runbook-production-release.md` §a.3).
 - Confirm Stripe webhook delivery and SMTP sending in staging.
 - Confirm S3 upload, read, delete, and lifecycle behavior in staging.
 - Verify reminder cron with a test invoice and non-production recipient.

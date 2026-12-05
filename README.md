@@ -11,8 +11,11 @@ This repository is now organized for technical handover. A new engineering team 
 | [docs/technical-handover.md](docs/technical-handover.md) | Executive technical overview, architecture diagrams, module ownership map, business flows, security notes, and roadmap. |
 | [docs/api-reference.md](docs/api-reference.md) | API route groups, public/private route behavior, key workflows, and integration callbacks. |
 | [docs/database-schema.md](docs/database-schema.md) | MongoDB/Mongoose collections, major fields, relationships, indexes, and state machines. |
-| [docs/deployment-guide.md](docs/deployment-guide.md) | Local setup, environment variables, build, hosting, Stripe, SMTP, S3, Redis, cron, GitHub, and ZIP backup guidance. |
-| [.env.example](.env.example) | Sanitized environment variable template. Never commit real credentials. |
+| [docs/deployment-guide.md](docs/deployment-guide.md) | Handover overview: local setup, env groups, hosting options, Stripe, SMTP, S3, MongoDB, Redis/Valkey, checklists, GitHub, and ZIP backup guidance. |
+| [docs/deployment/DEPLOYMENT.md](docs/deployment/DEPLOYMENT.md) | Operational deployment guide: Vercel, PM2 (EC2), Docker, workers, crons, and the reference table of every environment variable (§4). |
+| [docs/runbook-production-release.md](docs/runbook-production-release.md) | Step-by-step production release: backups, migrations, deploy, smoke test, rollback; staging vs production env values (§a.3). |
+| [docs/backup-and-restore.md](docs/backup-and-restore.md) | JSON backups with checksums, restore into an empty database, S3 copies. |
+| [.env.example](.env.example) | Environment template: every variable the code reads, grouped by purpose, with defaults. Never commit real credentials. |
 
 ## Product Scope
 
@@ -27,6 +30,7 @@ This repository is now organized for technical handover. A new engineering team 
 
 ## Technology Stack
 
+- Runtime: Node.js 22 LTS
 - Framework: Next.js 16 App Router and Route Handlers
 - Language: TypeScript with strict mode
 - UI: React 19, Tailwind CSS 4, shadcn-style components, Radix primitives, lucide-react, Recharts
@@ -36,15 +40,17 @@ This repository is now organized for technical handover. A new engineering team 
 - Payments: Stripe Checkout, Stripe webhook verification, payment records, receipts
 - Storage: AWS S3 with presigned uploads for documents and logos
 - Email: Nodemailer SMTP transactional email
-- Redis: OTP workflows and cron locking
-- Scheduling: Vercel Cron plus optional local Node scheduler
+- Redis (TLS): OTP workflows, cron locks, caches, and the Super Admin login throttle
+- Queues: BullMQ on Valkey/Redis (`VALKEY_URL`) with five workers (tenders, expense OCR, project media, document delivery, company export)
+- Scheduling: Vercel Cron (daily invoice reminders) plus the Node scheduler `cron/reminders-scheduler.js` for the frequent jobs
+- Push: Web Push (VAPID) for the PWA
 
 ## Quick Start
 
-1. Install dependencies:
+1. Install dependencies (Node.js 22):
 
 ```bash
-npm install
+npm ci
 ```
 
 2. Create a local environment file:
@@ -53,7 +59,7 @@ npm install
 cp .env.example .env.local
 ```
 
-3. Fill `.env.local` with development credentials. Do not reuse production secrets locally unless explicitly approved.
+3. Fill `.env.local` with development credentials. Do not reuse production secrets locally unless explicitly approved. The minimum per feature (database, OTP login, uploads, email, background jobs) is listed in [docs/deployment-guide.md §2](docs/deployment-guide.md#2-local-setup); every variable is described in [docs/deployment/DEPLOYMENT.md §4](docs/deployment/DEPLOYMENT.md#4-environment-variables).
 
 4. Run the development server:
 
@@ -65,6 +71,8 @@ npm run dev
 
 ```bash
 npm run lint
+npx tsc --noEmit
+npm run test
 npm run build
 ```
 
@@ -76,8 +84,15 @@ npm run build
 | `npm run build` | Build production application. |
 | `npm run start` | Serve production build. |
 | `npm run lint` | Run ESLint checks. |
-| `npm run cron:reminders` | Run the local reminder scheduler process. |
-| `npm run worker:expenses-ocr` | Start the BullMQ worker that OCRs draft expense attachments and patches draft fields. |
+| `npm run test` | Unit + integration tests (Vitest, in-memory MongoDB; no `.env.local` needed). |
+| `npm run cron:reminders` | Run the scheduler (`cron/reminders-scheduler.js`; jobs selected by `CRON_SCHEDULER_JOBS`). |
+| `npm run worker:tenders` | BullMQ worker: tender (bill of quantities) extraction (`TENDER_EXTRACTION_MODE=queue`). |
+| `npm run worker:expenses-ocr` | BullMQ worker: OCR of draft expense attachments, patches draft fields. |
+| `npm run worker:project-media` | BullMQ worker: project photos (thumbnails, EXIF strip, HEIC) and voice transcription (`MEDIA_PROCESSING_MODE=queue`). |
+| `npm run worker:document-delivery` | BullMQ worker: quote and invoice emails with their PDF (`PDF_RENDER_MODE=queue`). |
+| `npm run worker:company-export` | BullMQ worker: Super Admin per-company export (`COMPANY_EXPORT_MODE` empty). |
+| `npm run backup:json` / `npm run restore:json` | JSON backup with checksums / restore into an empty database (`docs/backup-and-restore.md`). |
+| `npm run audit:indexes` | Read-only MongoDB index audit. |
 
 ## Draft Expense OCR Worker
 
@@ -101,16 +116,16 @@ The worker will:
 
 Required environment variables for the worker path: `VALKEY_URL`, `OPENAI_API_KEY`, `AWS_S3_BUCKET`, `AWS_REGION`, `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, and `MONGO_URI`.
 
-Deployment shape:
+Deployment shape (all workers, not only this one: [docs/deployment/DEPLOYMENT.md §5](docs/deployment/DEPLOYMENT.md#5-targets)):
 
 - Run the Next.js app as the web process.
-- Run `npm run worker:expenses-ocr` as a separate long-running worker process.
-- Point both processes at the same MongoDB, Valkey, S3 bucket, and OpenAI credentials.
-- If the app is hosted on Vercel, keep the worker on a persistent Node host such as Railway, Render, Fly.io, a VPS, or Docker/PM2.
+- Run the five workers and the scheduler as separate long-running processes (`ecosystem.config.cjs` for PM2, `docker-compose.example.yml` for Docker).
+- Point every process at the same MongoDB, Valkey, S3 bucket, SMTP, and OpenAI credentials.
+- If the app is hosted on Vercel, keep the workers and the scheduler on a persistent Node host (EC2/PM2, a VPS, or Docker); `VALKEY_URL` must be reachable from Vercel and from that host.
 
 ## Security Handover Notice
 
-The local environment file is intentionally not part of the repository documentation. If any real keys have been shared through chat, screenshots, ZIP files, or commits, rotate them before final delivery. This includes MongoDB, Redis, AWS, SMTP, Stripe, JWT, password pepper, and cron secrets.
+Filled-in environment files (`.env`, `.env.local`, `.env.production`, `.env.*.local`) are git-ignored and never part of the repository; only `.env.example` is committed. If any real keys have been shared through chat, screenshots, ZIP files, or commits, rotate them before final delivery. This includes MongoDB, Redis, Valkey, AWS, SMTP, Stripe, OpenAI, VAPID private key, SMS gateway token, JWT, invitation token, bootstrap code, expense ingest, and cron secrets. The password pepper cannot be rotated after go-live without resetting every password.
 
 ## Repository Standards
 
@@ -118,7 +133,7 @@ The local environment file is intentionally not part of the repository documenta
 - Run `npm run lint` and `npm run build` before milestone validation.
 - Keep route handlers server-only; avoid importing database or Node-only modules into client components.
 - Prefer repository-layer access patterns and existing domain helpers over new ad hoc data logic.
-- Update the handover docs whenever API contracts, environment variables, schema fields, cron behavior, or deployment steps change.
+- Update the handover docs whenever API contracts, environment variables, schema fields, cron behavior, or deployment steps change. A new environment variable goes into `.env.example` (enforced by `tests/unit/env-example.test.ts`), `docs/deployment/DEPLOYMENT.md` §4, and `docs/runbook-production-release.md` §a.3.
 
 ## Ownership
 
