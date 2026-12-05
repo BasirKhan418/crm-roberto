@@ -32,7 +32,7 @@ export interface InventoryProvider {
 
 export class InventoryProviderNotImplementedError extends Error {
   constructor(name: string) {
-    super(`Inventory provider "${name}" is not implemented. Set INVENTORY_PROVIDER=roby (see docs/milestones/notes/ancora-medivoice-assessment.md).`);
+    super(`Inventory provider "${name}" is not implemented. Set INVENTORY_PROVIDER=roby (the native stock ledger).`);
     this.name = "InventoryProviderNotImplementedError";
   }
 }
