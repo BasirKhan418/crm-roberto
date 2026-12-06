@@ -5,7 +5,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
-import { BellIcon, BellRingIcon, ChevronLeftIcon, ChevronRightIcon, BlocksIcon, ClipboardCheckIcon, CreditCardIcon, FileTextIcon, HashIcon, LayoutGridIcon, ListPlusIcon, ReceiptTextIcon, ShieldCheckIcon, UsersIcon, WorkflowIcon } from 'lucide-react';
+import { BellIcon, BellRingIcon, ChevronLeftIcon, ChevronRightIcon, BlocksIcon, ClipboardCheckIcon, CreditCardIcon, FileTextIcon, HashIcon, LayoutGridIcon, ListPlusIcon, ReceiptTextIcon, ShieldCheckIcon, SparklesIcon, UsersIcon, WorkflowIcon } from 'lucide-react';
 
 import CrmShell from '@/components/crm-shell';
 import { useLocale } from '@/components/providers/locale-provider';
@@ -15,7 +15,7 @@ import { canAccessCrmPath, canManageRoleMatrix, getDefaultCrmLandingPath, getSet
 import { cn } from '@/lib/utils';
 
 type SettingsNavItem = {
-  key: 'overview' | 'reminders' | 'stripe' | 'users' | 'expenses' | 'roles' | 'customFields' | 'numbering' | 'workflows' | 'companyDefaults' | 'siteReminders' | 'checklists' | 'modules';
+  key: 'overview' | 'reminders' | 'stripe' | 'users' | 'expenses' | 'roles' | 'customFields' | 'numbering' | 'workflows' | 'companyDefaults' | 'siteReminders' | 'checklists' | 'modules' | 'subscription';
   href: string;
   icon: ReactNode;
   testId?: string;
@@ -99,6 +99,13 @@ const settingsNavItems: SettingsNavItem[] = [
     icon: <BlocksIcon className="size-4" />,
     testId: 'settings-nav-modules',
   },
+  // Free trial status, plans and the subscription request (administrators, and everyone during the trial).
+  {
+    key: 'subscription',
+    href: '/settings/subscription',
+    icon: <SparklesIcon className="size-4" />,
+    testId: 'settings-nav-subscription',
+  },
 ];
 
 const settingsMessages = {
@@ -122,6 +129,7 @@ const settingsMessages = {
       siteReminders: 'Reminders (sites)',
       checklists: 'Checklists',
       modules: 'Modules',
+      subscription: 'Subscription',
     },
   },
   fr: {
@@ -144,6 +152,7 @@ const settingsMessages = {
       siteReminders: 'Rappels (chantiers)',
       checklists: 'Check-lists',
       modules: 'Modules',
+      subscription: 'Abonnement',
     },
   },
 } as const;
@@ -231,6 +240,7 @@ export default function SettingsLayout({ children }: { children: ReactNode }) {
     if (item.key === 'expenses') return canViewExpenses;
     if (item.key === 'roles') return canManageRoles;
     if (item.key === 'modules') return isAdministrator;
+    if (item.key === 'subscription') return isAdministrator || Boolean(user?.trial);
     if (CONFIGURATION_KEYS.has(item.key)) return canAccessCrmPath(item.href, user?.role, user?.modulePermissions, user?.featureFlags);
     return false;
   });

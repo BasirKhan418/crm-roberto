@@ -9,6 +9,7 @@
  * Server-only.
  */
 import mongoose from 'mongoose';
+import type { NextResponse } from 'next/server';
 
 import ConnectDb from '@/db/connectDb';
 import Client from '@/db/models/Client';
@@ -17,6 +18,7 @@ import Payment from '@/db/models/Payment';
 import StripeConnect from '@/db/models/StripeConnect';
 import { resolveCompanyOwnerUserId } from '@/db/repository/company-owner';
 import { getCompanyProfileByUserId } from '@/db/repository/cprofile';
+import { trialEmailGate, trialFeatureGate, trialQuotaGate } from '@/db/repository/trial';
 import { extractClientSnapshot } from '@/lib/address';
 import { resolveSendMessage } from '@/lib/company-settings/server';
 import { buildPdfExtras } from '@/lib/custom-fields/pdf-server';
@@ -45,7 +47,7 @@ export type InvoiceSendInput = {
 
 export type InvoiceSendResult =
   | { ok: true; delivery: 'sent' | 'queued'; to: string[]; cc: string[] }
-  | { ok: false; status: number; message: string };
+  | { ok: false; status: number; message: string; /** Trial refusals (402): the complete answer, with its code. */ response?: NextResponse };
 
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
@@ -88,6 +90,13 @@ export async function sendInvoiceDocument(params: {
   const sendMode: InvoiceSendMode = isCreditNote ? 'normal' : input.sendMode;
 
   const invoiceOwnerId = String(invoice.userId);
+
+  // Trial: no online payment link, the PDF counts as a generated document (once per invoice), the send as an email.
+  const trialRefusal =
+    (sendMode === 'online' ? await trialFeatureGate(params.companyId, 'onlinePayments') : null) ??
+    (await trialQuotaGate(params.companyId, 'documents', `invoice:${String(invoice._id)}`)) ??
+    (await trialEmailGate(params.companyId));
+  if (trialRefusal) return { ok: false, status: 402, message: createI18nKey('trial.errors.sendBlocked'), response: trialRefusal };
 
   if (sendMode === 'online') {
     const stripeConnect = await StripeConnect.findOne(scopedFilter(tenant, 'userId', { userId: await resolveCompanyOwnerUserId({ userId: invoiceOwnerId, companyId: params.companyId }) }))
@@ -328,7 +337,7 @@ export async function sendInvoiceDocument(params: {
 
   let pdfBuffer: Buffer;
   try {
-    pdfBuffer = await renderPdfSpec(pdf);
+    pdfBuffer = await renderPdfSpec(pdf, { companyId: params.companyId, ...job.record });
   } catch (error) {
     if (error instanceof PdfRenderError) return { ok: false, status: 500, message: createI18nKey("serverMessages.failedToGeneratePdf") };
     throw error;

@@ -14,6 +14,10 @@ export interface AdminSidebarBadges {
   modules: {
     requests: number;
   };
+  /** Public registrations waiting for a Super Admin decision (always the live count). */
+  registrations: {
+    pending: number;
+  };
 }
 
 interface AdminSidebarBadgesPayload {
@@ -26,12 +30,16 @@ interface AdminSidebarBadgesPayload {
   modules?: {
     requestCount?: number;
   };
+  registrations?: {
+    pendingCount?: number;
+  };
 }
 
 const EMPTY_BADGES: AdminSidebarBadges = {
   companies: { suspended: 0 },
   logs: { failedAccess: 0 },
   modules: { requests: 0 },
+  registrations: { pending: 0 },
 };
 
 interface AdminSidebarSeenState {
@@ -52,6 +60,9 @@ function normalizeBadges(payload?: AdminSidebarBadgesPayload): AdminSidebarBadge
     },
     modules: {
       requests: Math.max(0, Number(payload?.modules?.requestCount || 0)),
+    },
+    registrations: {
+      pending: Math.max(0, Number(payload?.registrations?.pendingCount || 0)),
     },
   };
 }
@@ -97,6 +108,7 @@ function applySeenState(raw: AdminSidebarBadges, seen: AdminSidebarSeenState): A
     modules: {
       requests: Math.max(0, raw.modules.requests - Math.max(0, Number(seen.modules || 0))),
     },
+    registrations: raw.registrations,
   };
 }
 

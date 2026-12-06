@@ -4,6 +4,7 @@
  */
 import type { DocumentProps } from '@react-pdf/renderer';
 import { renderPdfToBuffer } from '@/lib/pdf/pdfkit-sync-deflate';
+import { finalizeCompanyPdf } from "@/db/repository/trial-documents";
 import React from 'react';
 
 import QuoteSignature from '@/db/models/QuoteSignature';
@@ -167,6 +168,14 @@ export async function renderQuotePdf(params: {
       }
       pdfBuffer = await renderPdfToBuffer(createPdfDocument(''));
     }
+
+    // Trial: counted against the documents quota and watermarked DEMO / TEST when created during the trial.
+    pdfBuffer = await finalizeCompanyPdf({
+      companyId: params.companyId,
+      documentKey: `quote:${String(quote._id)}`,
+      createdAt: (quote as { createdAt?: Date | string | null }).createdAt ?? null,
+      pdf: pdfBuffer,
+    });
 
     return { buffer: pdfBuffer, fileName: `${quote.quoteNumber}.pdf` };
 }

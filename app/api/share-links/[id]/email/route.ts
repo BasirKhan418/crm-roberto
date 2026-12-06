@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 
 import { findCompanyShareLink, prepareShareEmail, recordShareEmailed } from "@/db/repository/share-link";
+import { trialEmailGate } from "@/db/repository/trial";
 import { appBaseUrl } from "@/lib/app-url";
 import { authorizeCompanyRoute } from "@/lib/company-route-access";
 import { sendShareLink } from "@/lib/email";
@@ -37,6 +38,8 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
     const url = buildShareUrl(appBaseUrl(request.nextUrl.origin), parsed.data.token);
     const expiresAt = new Intl.DateTimeFormat(locale === "en" ? "en-GB" : "fr-FR", { dateStyle: "long", timeStyle: "short", timeZone: "Europe/Luxembourg" }).format(new Date(link.expiresAt));
     const recipients = [...new Set(parsed.data.to)];
+    const trialLimited = await trialEmailGate(auth.companyId, recipients.length);
+    if (trialLimited) return trialLimited;
     for (const to of recipients) {
       await sendShareLink({
         to,

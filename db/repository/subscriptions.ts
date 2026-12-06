@@ -27,6 +27,7 @@ import {
   type ModuleGraphNode,
 } from "@/db/repository/admin-commercial-common";
 import { recordAuditLog } from "@/db/repository/audit";
+import { syncTrialAfterLicenceChange } from "@/db/repository/trial-conversion";
 import { updateCompanyStatus } from "@/db/repository/super-admin";
 import type { CompanyFeatureFlags } from "@/lib/company-feature-keys";
 import { escapeRegex } from "@/lib/custom-fields/values";
@@ -479,6 +480,8 @@ export async function updateSubscription(companyId: string, change: Subscription
   });
   await invalidateEntitlements(company._id);
   if (result.storageAffected) await raiseStorageQuota(company, actor, now);
+  // A trial company given a paid plan is converted (quotas, restrictions and read-only mode stop).
+  await syncTrialAfterLicenceChange({ companyId: company._id, planKey: result.next.planKey ?? null, status: result.next.status, actorId: actor.adminId, now });
   return getSubscriptionDetail(companyId, now);
 }
 

@@ -1,6 +1,7 @@
 /**
- * M09/B6: idempotent seed of the six published industry templates (`npx tsx scripts/seed-industry-templates.ts`): construction, retail,
- * graphic_design, it_services, cleaning, professional_services (EN / FR). Upsert by key with $setOnInsert ONLY, so a
+ * M09/B6: idempotent seed of the published industry templates (`npx tsx scripts/seed-industry-templates.ts`): construction, retail,
+ * graphic_design, it_services, cleaning, professional_services, electrician, plumber, painter, garage, carpenter,
+ * gardener (EN / FR). Upsert by key with $setOnInsert ONLY, so a
  * Super Admin's edits (names, terminology, fields, publication…) survive every re-run. Never deletes anything.
  * Every template is validated with lib/templates/validate-template.ts (the M02 custom-field and workflow schemas)
  * before it is written: an invalid seed throws instead of storing something the app cannot render.
@@ -9,9 +10,8 @@
  * task): "product" fields live on catalogue items, work-item lot codes and IT "tickets" on tasks (work orders /
  * interventions), keys are snake_case (M02 key pattern).
  *
- * New industries need NO developer: renovation, electricians, plumbers, painters, garages, carpentry, gardening,
- * maintenance… are created in Super Admin → Templates with "Duplicate" (e.g. duplicate construction → renovation),
- * then edited (terminology, fields, workflow, units) and published.
+ * Further industries need NO developer: renovation, maintenance… are created in Super Admin → Templates with
+ * "Duplicate" (e.g. duplicate construction → renovation), then edited (terminology, fields, workflow, units) and published.
  *
  * Usage: npx tsx scripts/seed-industry-templates.ts   (prints the target host; refuses a production host unless
  * --i-know-this-is-production, same rule as seed:catalogue).
@@ -298,6 +298,245 @@ export const INDUSTRY_TEMPLATE_SEEDS: Array<Record<string, unknown>> = [
     ],
     productUnits: [unit("h", "h", "h"), unit("day", "day", "jour"), unit("lump_sum", "lump sum", "forfait")],
     dashboardWidgets: [{ key: "financial.overview", order: 0 }],
+    defaults: NO_DEFAULTS,
+  },
+  {
+    key: "electrician",
+    name: L("Electricians", "Électriciens"),
+    description: L("Electrical installations, compliance checks and service calls.", "Installations électriques, contrôles de conformité et dépannages."),
+    icon: "Zap",
+    sortOrder: 70,
+    suggestedPlanKey: "pro",
+    moduleKeys: ["businessCenter", "construction"],
+    terminology: {
+      project: L("Job", "Chantier"),
+      projects: L("Jobs", "Chantiers"),
+      task: L("Intervention", "Intervention"),
+      tasks: L("Interventions", "Interventions"),
+    },
+    customFields: [
+      field("project", "installation_type", "list", L("Installation type", "Type d'installation"), {
+        showInList: true,
+        options: options([
+          ["new_build", "New installation", "Installation neuve"],
+          ["renovation", "Renovation", "Rénovation"],
+          ["upgrade", "Compliance upgrade", "Mise en conformité"],
+          ["repair", "Repair / call-out", "Dépannage"],
+        ]),
+      }),
+      field("project", "power_kva", "amount_unit", L("Contracted power", "Puissance souscrite"), { unit: "kVA" }),
+      field("project", "inspection_required", "boolean", L("Inspection required", "Contrôle de conformité requis")),
+      field("task", "inspection_date", "date", L("Inspection date", "Date du contrôle")),
+      field("catalogue", "brand", "text", L("Brand", "Marque")),
+    ],
+    workflows: [
+      workflow("project", L("Job", "Chantier"), [
+        ["quote", "Quote", "Devis", "gray"],
+        ["planned", "Planned", "Planifié", "blue"],
+        ["in_progress", "In progress", "En cours", "amber"],
+        ["inspection", "Inspection", "Contrôle", "purple"],
+        ["done", "Done", "Terminé", "green"],
+      ]),
+    ],
+    productUnits: [unit("u", "u", "u"), unit("m", "m", "m"), unit("h", "h", "h"), unit("lump_sum", "lump sum", "forfait")],
+    dashboardWidgets: [{ key: "construction.kpis", order: 0 }],
+    defaults: NO_DEFAULTS,
+  },
+  {
+    key: "plumber",
+    name: L("Plumbing & heating", "Plomberie & chauffage"),
+    description: L("Installations, maintenance contracts and emergency call-outs.", "Installations, contrats d'entretien et dépannages urgents."),
+    icon: "Wrench",
+    sortOrder: 80,
+    suggestedPlanKey: "pro",
+    moduleKeys: ["businessCenter", "construction"],
+    terminology: {
+      project: L("Job", "Chantier"),
+      projects: L("Jobs", "Chantiers"),
+      task: L("Call-out", "Intervention"),
+      tasks: L("Call-outs", "Interventions"),
+    },
+    customFields: [
+      field("project", "work_type", "list", L("Work type", "Type de travaux"), {
+        showInList: true,
+        options: options([
+          ["bathroom", "Bathroom", "Salle de bain"],
+          ["heating", "Heating", "Chauffage"],
+          ["boiler", "Boiler", "Chaudière"],
+          ["leak", "Leak / emergency", "Fuite / urgence"],
+          ["maintenance", "Maintenance", "Entretien"],
+        ]),
+      }),
+      field("project", "boiler_model", "text", L("Boiler model", "Modèle de chaudière")),
+      field("task", "urgent", "boolean", L("Urgent", "Urgent"), { showInList: true }),
+      field("client", "maintenance_contract", "boolean", L("Maintenance contract", "Contrat d'entretien"), { showInList: true }),
+    ],
+    workflows: [
+      workflow("task", L("Call-out", "Intervention"), [
+        ["requested", "Requested", "Demandée", "gray"],
+        ["scheduled", "Scheduled", "Planifiée", "blue"],
+        ["done", "Done", "Réalisée", "amber"],
+        ["invoiced", "Invoiced", "Facturée", "green"],
+      ]),
+    ],
+    productUnits: [unit("u", "u", "u"), unit("m", "m", "m"), unit("h", "h", "h"), unit("lump_sum", "lump sum", "forfait")],
+    dashboardWidgets: [{ key: "construction.kpis", order: 0 }],
+    defaults: NO_DEFAULTS,
+  },
+  {
+    key: "painter",
+    name: L("Painting & decoration", "Peinture & décoration"),
+    description: L("Interior and exterior painting, surfaces and finishes.", "Peinture intérieure et extérieure, surfaces et finitions."),
+    icon: "PaintRoller",
+    sortOrder: 90,
+    suggestedPlanKey: "pro",
+    moduleKeys: ["businessCenter", "construction"],
+    terminology: {
+      project: L("Job", "Chantier"),
+      projects: L("Jobs", "Chantiers"),
+    },
+    customFields: [
+      field("project", "surface_m2", "amount_unit", L("Surface to paint", "Surface à peindre"), { unit: "m²", showInList: true }),
+      field("project", "location", "list", L("Location", "Emplacement"), {
+        options: options([
+          ["interior", "Interior", "Intérieur"],
+          ["exterior", "Exterior", "Extérieur"],
+          ["both", "Interior and exterior", "Intérieur et extérieur"],
+        ]),
+      }),
+      field("project", "colour_references", "text", L("Colour references", "Références couleurs")),
+      field("catalogue", "finish", "list", L("Finish", "Finition"), {
+        options: options([
+          ["matt", "Matt", "Mat"],
+          ["satin", "Satin", "Satiné"],
+          ["gloss", "Gloss", "Brillant"],
+        ]),
+      }),
+    ],
+    workflows: [
+      workflow("project", L("Job", "Chantier"), [
+        ["quote", "Quote", "Devis", "gray"],
+        ["preparation", "Surface preparation", "Préparation des supports", "purple"],
+        ["painting", "Painting", "Mise en peinture", "amber"],
+        ["acceptance", "Acceptance", "Réception", "green"],
+      ]),
+    ],
+    productUnits: [unit("m2", "m²", "m²"), unit("l", "l", "l"), unit("h", "h", "h"), unit("day", "day", "jour"), unit("lump_sum", "lump sum", "forfait")],
+    dashboardWidgets: [{ key: "construction.kpis", order: 0 }],
+    defaults: NO_DEFAULTS,
+  },
+  {
+    key: "garage",
+    name: L("Garages & car repair", "Garages & réparation automobile"),
+    description: L("Vehicles, repair orders and servicing.", "Véhicules, ordres de réparation et entretiens."),
+    icon: "Car",
+    sortOrder: 100,
+    suggestedPlanKey: "pro",
+    moduleKeys: ["businessCenter", "expenses"],
+    terminology: {
+      project: L("Vehicle file", "Dossier véhicule"),
+      projects: L("Vehicle files", "Dossiers véhicules"),
+      task: L("Repair order", "Ordre de réparation"),
+      tasks: L("Repair orders", "Ordres de réparation"),
+    },
+    customFields: [
+      field("project", "licence_plate", "text", L("Licence plate", "Immatriculation"), { showInList: true }),
+      field("project", "vin", "text", L("VIN", "Numéro de châssis (VIN)")),
+      field("project", "make_model", "text", L("Make and model", "Marque et modèle"), { showInList: true }),
+      field("project", "mileage_km", "amount_unit", L("Mileage", "Kilométrage"), { unit: "km" }),
+      field("project", "first_registration", "date", L("First registration", "Première immatriculation")),
+      field("catalogue", "part_number", "text", L("Part number", "Référence pièce")),
+    ],
+    workflows: [
+      workflow("task", L("Repair order", "Ordre de réparation"), [
+        ["received", "Vehicle received", "Véhicule reçu", "gray"],
+        ["diagnosis", "Diagnosis", "Diagnostic", "purple"],
+        ["waiting_parts", "Waiting for parts", "En attente de pièces", "amber"],
+        ["repairing", "Repairing", "En réparation", "blue"],
+        ["ready", "Ready for pickup", "Prêt à être récupéré", "green"],
+      ], [["diagnosis", "repairing"]]),
+    ],
+    productUnits: [unit("u", "u", "u"), unit("h", "h", "h"), unit("l", "l", "l"), unit("lump_sum", "lump sum", "forfait")],
+    dashboardWidgets: [],
+    defaults: NO_DEFAULTS,
+  },
+  {
+    key: "carpenter",
+    name: L("Carpentry & joinery", "Menuiserie & charpente"),
+    description: L("Made-to-measure work, workshop production and installation.", "Travaux sur mesure, fabrication en atelier et pose."),
+    icon: "Hammer",
+    sortOrder: 110,
+    suggestedPlanKey: "pro",
+    moduleKeys: ["businessCenter", "construction"],
+    terminology: {
+      project: L("Job", "Chantier"),
+      projects: L("Jobs", "Chantiers"),
+    },
+    customFields: [
+      field("project", "wood_species", "list", L("Wood / material", "Essence / matériau"), {
+        options: options([
+          ["oak", "Oak", "Chêne"],
+          ["pine", "Pine", "Pin"],
+          ["larch", "Larch", "Mélèze"],
+          ["mdf", "MDF", "MDF"],
+          ["aluminium", "Aluminium", "Aluminium"],
+          ["pvc", "PVC", "PVC"],
+        ]),
+      }),
+      field("project", "survey_date", "date", L("Measurement survey", "Prise de cotes")),
+      field("project", "installation_date", "date", L("Installation date", "Date de pose"), { showInList: true }),
+      field("task", "workshop_hours", "number", L("Workshop hours", "Heures d'atelier"), { decimals: 1 }),
+    ],
+    workflows: [
+      workflow("project", L("Job", "Chantier"), [
+        ["survey", "Survey", "Prise de cotes", "gray"],
+        ["quote_signed", "Quote signed", "Devis signé", "blue"],
+        ["workshop", "Workshop production", "Fabrication atelier", "purple"],
+        ["installation", "Installation", "Pose", "amber"],
+        ["acceptance", "Acceptance", "Réception", "green"],
+      ]),
+    ],
+    productUnits: [unit("u", "u", "u"), unit("m", "m", "m"), unit("m2", "m²", "m²"), unit("m3", "m³", "m³"), unit("h", "h", "h"), unit("lump_sum", "lump sum", "forfait")],
+    dashboardWidgets: [{ key: "construction.kpis", order: 0 }],
+    defaults: NO_DEFAULTS,
+  },
+  {
+    key: "gardener",
+    name: L("Gardening & landscaping", "Jardinage & paysagisme"),
+    description: L("Gardens, maintenance contracts and seasonal work.", "Jardins, contrats d'entretien et travaux saisonniers."),
+    icon: "Trees",
+    sortOrder: 120,
+    suggestedPlanKey: "pro",
+    moduleKeys: ["businessCenter"],
+    terminology: {
+      project: L("Garden", "Jardin"),
+      projects: L("Gardens", "Jardins"),
+      task: L("Visit", "Passage"),
+      tasks: L("Visits", "Passages"),
+    },
+    customFields: [
+      field("project", "garden_area_m2", "amount_unit", L("Garden area", "Surface du jardin"), { unit: "m²", showInList: true }),
+      field("project", "service_frequency", "list", L("Service frequency", "Fréquence d'entretien"), {
+        showInList: true,
+        options: options([
+          ["weekly", "Weekly", "Hebdomadaire"],
+          ["biweekly", "Every two weeks", "Toutes les deux semaines"],
+          ["monthly", "Monthly", "Mensuelle"],
+          ["seasonal", "Seasonal", "Saisonnière"],
+        ]),
+      }),
+      field("project", "green_waste_removal", "boolean", L("Green waste removal", "Évacuation des déchets verts")),
+      field("project", "access_info", "text", L("Access information", "Informations d'accès")),
+    ],
+    workflows: [
+      workflow("task", L("Visit", "Passage"), [
+        ["planned", "Planned", "Planifié", "blue"],
+        ["done", "Done", "Réalisé", "amber"],
+        ["invoiced", "Invoiced", "Facturé", "green"],
+      ]),
+    ],
+    productUnits: [unit("m2", "m²", "m²"), unit("h", "h", "h"), unit("visit", "visit", "passage"), unit("m3", "m³", "m³"), unit("lump_sum", "lump sum", "forfait")],
+    dashboardWidgets: [],
     defaults: NO_DEFAULTS,
   },
 ];

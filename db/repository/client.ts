@@ -14,6 +14,7 @@ import { buildPagination } from '@/utils/api/query';
 import { formatStructuredAddress } from '@/lib/address';
 import { scopedFilter, type TenantScope } from '@/lib/tenant';
 import { escapeRegex } from "@/lib/custom-fields/values";
+import { assertTrialCapacity, recordTrialUsage } from '@/db/repository/trial';
 
 export type ClientLastQuoteStatus = 'draft' | 'sent' | 'accepted' | 'refused' | 'rejected';
 
@@ -150,6 +151,8 @@ export const createClient = async (
   const normalizedPayload = normalizeClientPayload(payload, 'create');
 
   const recordCompanyId = await resolveRecordCompanyId({ companyId, userId });
+  // Free trial: the customers quota (TrialLimitError → 402 "subscribe").
+  await assertTrialCapacity(recordCompanyId, 'customers');
   // M02/B7: a new client enters the initial step of the company's active client workflow (if any).
   const created = await Client.create(
     await applyInitialWorkflowStep({
@@ -159,6 +162,7 @@ export const createClient = async (
       payload: { ...normalizedPayload, user: userId, companyId: recordCompanyId },
     })
   );
+  await recordTrialUsage(recordCompanyId, 'customers', String(created._id));
 
   return created.toObject() as ClientRecord;
 };

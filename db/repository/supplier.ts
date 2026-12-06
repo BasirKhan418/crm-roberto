@@ -10,6 +10,7 @@ import type { ListQueryOptions, PaginationMeta } from '@/utils/api/query';
 import { buildPagination } from '@/utils/api/query';
 import { scopedFilter, type TenantScope } from '@/lib/tenant';
 import { escapeRegex } from "@/lib/custom-fields/values";
+import { assertTrialCapacity, recordTrialUsage } from '@/db/repository/trial';
 
 export interface SupplierRecord {
   _id: string;
@@ -66,6 +67,8 @@ export const createSupplier = async (
   await ConnectDb();
 
   const recordCompanyId = await resolveRecordCompanyId({ companyId, userId });
+  // Free trial: the suppliers quota (TrialLimitError → 402 "subscribe").
+  await assertTrialCapacity(recordCompanyId, 'suppliers');
   // M02/B7: a new supplier enters the initial step of the company's active supplier workflow (if any).
   const created = await Supplier.create(
     await applyInitialWorkflowStep({
@@ -75,6 +78,7 @@ export const createSupplier = async (
       payload: { ...payload, user: userId, companyId: recordCompanyId },
     })
   );
+  await recordTrialUsage(recordCompanyId, 'suppliers', String(created._id));
 
   return created.toObject() as SupplierRecord;
 };

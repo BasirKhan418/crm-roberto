@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 
 import { runLicencePass } from "@/lib/cron/licence-pass";
+import { runTrialPass } from "@/lib/cron/trial-pass";
 import { dispatcherNow, readCronSecret } from "@/lib/reminders/http";
 import { safeEqualSecret } from "@/lib/security/secret-compare";
 
@@ -19,8 +20,10 @@ async function runCron(request: NextRequest) {
   try {
     const now = dispatcherNow(request.nextUrl.searchParams.get("asOf"));
     const result = await runLicencePass({ now });
-    console.info({ event: "cron-licences", now: now.toISOString(), ran: result.ran, ...result.totals });
-    return NextResponse.json({ success: true, ran: result.ran, totals: result.totals }, { status: 200 });
+    // Universal free trial: reminders, expiry (read-only workspace), retention, daily commercial snapshot.
+    const trials = await runTrialPass({ now });
+    console.info({ event: "cron-licences", now: now.toISOString(), ran: result.ran, ...result.totals, trials: trials.totals });
+    return NextResponse.json({ success: true, ran: result.ran, totals: result.totals, trials: trials.totals }, { status: 200 });
   } catch (error) {
     console.error("[cron licences]", error);
     return NextResponse.json({ success: false, message: "Internal error" }, { status: 500 });

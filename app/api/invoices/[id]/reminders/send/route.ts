@@ -41,6 +41,7 @@ import { authorizeCompanyRoute } from '@/lib/company-route-access';
 import { scopedFilter } from '@/lib/tenant';
 import { createI18nKey } from "@/lib/i18n/messages";
 import { unexpectedErrorMessage } from "@/lib/i18n/server-messages";
+import { recordTrialEmails, trialEmailPrecheck } from '@/db/repository/trial';
 
 interface RouteParams {
   params: Promise<{ id: string }>;
@@ -146,6 +147,8 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
       return access.response;
     }
     const { user } = access;
+    const trialLimited = await trialEmailPrecheck(access.companyId);
+    if (trialLimited) return trialLimited;
     const ownerUserId = await resolveCompanyOwnerUserId({ userId: user.id, companyId: user.companyId });
 
     const { id } = await params;
@@ -493,6 +496,7 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
       });
     }
 
+    await recordTrialEmails(access.companyId);
     return NextResponse.json({ success: true, log: log.toObject() });
   } catch (error) {
     return NextResponse.json({ success: false, message: unexpectedErrorMessage(error, "Error sending reminder") }, { status: 500 });

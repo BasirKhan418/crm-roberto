@@ -22,6 +22,9 @@ import { NOT_CREDIT_NOTE_FILTER } from '@/lib/invoices/kind';
 import { scopedFilter, type TenantScope } from '@/lib/tenant';
 import { createI18nKey } from "@/lib/i18n/messages";
 import { unexpectedErrorMessage } from "@/lib/i18n/server-messages";
+import { watermarkTestInvoicePdf } from '@/lib/trial/watermark';
+import { recordTrialEmails, trialEmailPrecheck } from '@/db/repository/trial';
+import { trialErrorResponse } from '@/lib/trial/http';
 
 export const runtime = 'nodejs';
 
@@ -614,7 +617,7 @@ async function sendInvoiceReminder(userId: string, invoiceId: string, locale: Lo
     locale,
   }) as unknown as React.ReactElement<DocumentProps>;
 
-  const pdfBuffer = await renderPdfToBuffer(invoicePdf);
+  const pdfBuffer = await watermarkTestInvoicePdf(invoiceDoc.invoiceNumber, await renderPdfToBuffer(invoicePdf));
 
   await sendInvoice({
     to: recipient,
@@ -681,12 +684,17 @@ export async function POST(request: NextRequest) {
       const auth = await authorizeCompanyRoute({ moduleKey: 'invoices', action: 'manage' });
       if (!auth.success) return auth.response;
 
+      const trialLimited = await trialEmailPrecheck(auth.companyId);
+      if (trialLimited) return trialLimited;
       const result = await sendInvoiceReminder(auth.user.id, invoiceId, locale, auth.tenant);
+      if (result.ok) await recordTrialEmails(auth.companyId);
       return NextResponse.json({ success: result.ok, message: result.message }, { status: result.status });
     }
 
     return NextResponse.json({ success: false, message: createI18nKey("serverMessages.unsupportedAction") }, { status: 400 });
   } catch (error) {
+    const trialAnswer = trialErrorResponse(error);
+    if (trialAnswer) return trialAnswer;
     return NextResponse.json({ success: false, message: unexpectedErrorMessage(error, "Error applying smart action") }, { status: 500 });
   }
 }

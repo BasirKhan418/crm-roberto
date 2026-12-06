@@ -25,6 +25,7 @@ import { createBullMqConnection } from "@/lib/expenses/ocr-queue";
 import { getVoiceProvider, type VoiceProvider } from "@/lib/media/voice-provider";
 import { resolvedFeatureFlagsOf } from "@/lib/modules/entitlements";
 import { assertQuota, normalizeQuotas, QuotaExceededError, recordUsage } from "@/lib/usage/quotas";
+import { recordAiCall } from "@/db/repository/trial";
 
 export { PROJECT_TRANSCRIPTION_QUEUE_NAME };
 
@@ -136,6 +137,7 @@ export async function processTranscriptionJob(data: TranscriptionJobData, deps: 
     if (updated.modifiedCount !== 1) return "skipped";
 
     if (actual > 0) await recordUsage({ companyId, metric: "transcriptionSeconds", increment: actual, now: deps.now });
+    await recordAiCall(companyId);
     if (verified > claimed) await recordUsage({ companyId, metric: "voiceSeconds", increment: verified - claimed, now: deps.now });
     return "ready";
   } catch (error) {

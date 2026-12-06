@@ -7,6 +7,7 @@ import { m07Messages } from './m07-messages';
 import { m08Messages } from './m08-messages';
 import { m09Messages } from './m09-messages';
 import { m10Messages } from './m10-messages';
+import { platformMessages } from './platform-messages';
 import { serverMessagesDictionary } from './server-messages-dictionary';
 
 export type TranslationLocale = 'en' | 'fr';
@@ -828,6 +829,7 @@ const messages = {
     ...m08Messages.en,
     ...m09Messages.en,
     ...m10Messages.en,
+    ...platformMessages.en,
     ...serverMessagesDictionary.en,
   },
   fr: {
@@ -1644,6 +1646,7 @@ const messages = {
     ...m08Messages.fr,
     ...m09Messages.fr,
     ...m10Messages.fr,
+    ...platformMessages.fr,
     ...serverMessagesDictionary.fr,
   },
 } as const;

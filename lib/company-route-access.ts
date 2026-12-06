@@ -12,6 +12,8 @@ import type { ModulePermissionSet, PermissionModuleAction } from "@/lib/permissi
 import { requireModulePermission } from "@/lib/role-matrix";
 import type { TenantScope } from "@/lib/tenant";
 import getMe, { type AuthorizedUser } from "@/utils/middlewares/useMe";
+import { trialPhase, type TrialState } from "@/lib/trial/config";
+import { trialExpiredResponse } from "@/lib/trial/http";
 
 /** The caller's company as loaded once by the authorizer. */
 export type AuthorizedCompany = {
@@ -69,6 +71,7 @@ type CompanyRow = {
   status?: string;
   deletedAt?: Date | null;
   featureFlags?: Partial<CompanyFeatureFlags>;
+  trial?: TrialState;
 };
 
 /**
@@ -79,7 +82,7 @@ type CompanyRow = {
 const loadCompanyForRequest = cache(async (companyId: string): Promise<CompanyRow | null> => {
   await ConnectDb();
   return Company.findOne({ _id: new mongoose.Types.ObjectId(companyId) })
-    .select("name status deletedAt featureFlags")
+    .select("name status deletedAt featureFlags trial")
     .lean<CompanyRow | null>();
 });
 
@@ -89,6 +92,10 @@ const loadCompanyForRequest = cache(async (companyId: string): Promise<CompanyRo
  * grace → export allowed", data never held hostage). Suspension is never bypassed (denied before this point).
  */
 const flagsBeforeLicenceEnd = new WeakMap<object, CompanyFeatureFlags>();
+
+/** Free trial over (not converted): the workspace is read-only (view / export) until the company subscribes. */
+const expiredTrialContexts = new WeakSet<object>();
+const READ_ONLY_ACTIONS = new Set<PermissionModuleAction>(["view", "export"]);
 
 /** Shared steps: session → company context → company exists → company active. */
 async function resolveCompanyContext(): Promise<Denied | ({ success: true } & CompanyContext)> {
@@ -143,6 +150,7 @@ async function resolveCompanyContext(): Promise<Denied | ({ success: true } & Co
     const configured = configuredFeatureFlags(resolved.inputs);
     if (configured) flagsBeforeLicenceEnd.set(context, configured);
   }
+  if (trialPhase(company.trial) === "expired") expiredTrialContexts.add(context);
   return context;
 }
 
@@ -165,7 +173,15 @@ export async function authorizeCompanyRoute(params: {
   const context = await resolveCompanyContext();
   if (!context.success) return context;
 
-  const featureFlags = (params.allowAfterLicenceEnd ? flagsBeforeLicenceEnd.get(context) : undefined) ?? context.company.featureFlags;
+  // Expired free trial: restricted, never deleted. Reads and exports keep working on the trial's modules; any
+  // change answers 402 TRIAL_EXPIRED (the CRM opens the "subscribe" dialog).
+  const trialExpired = expiredTrialContexts.has(context);
+  if (trialExpired && !READ_ONLY_ACTIONS.has(params.action)) {
+    return { success: false, response: trialExpiredResponse() };
+  }
+
+  const featureFlags =
+    (params.allowAfterLicenceEnd || (trialExpired && READ_ONLY_ACTIONS.has(params.action)) ? flagsBeforeLicenceEnd.get(context) : undefined) ?? context.company.featureFlags;
 
   if (params.feature && !featureFlags[params.feature]) {
     return deny(403, "Feature disabled");

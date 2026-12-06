@@ -18,7 +18,7 @@ function sanitizeSlug(value: string) {
     .slice(0, 48);
 }
 
-async function buildUniqueCompanySlug(name: string) {
+export async function buildUniqueCompanySlug(name: string) {
   const base = sanitizeSlug(name) || "company";
   let candidate = base;
   let suffix = 0;

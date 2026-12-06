@@ -24,6 +24,7 @@ import { customFieldsInputSchema } from '@/validators/custom-field.schema';
 import { escapeRegex } from "@/lib/custom-fields/values";
 import { createI18nKey } from "@/lib/i18n/messages";
 import { unexpectedErrorMessage } from "@/lib/i18n/server-messages";
+import { trialErrorResponse } from '@/lib/trial/http';
 
 const objectIdSchema = z.string().regex(/^[0-9a-fA-F]{24}$/, 'Invalid id');
 
@@ -652,6 +653,8 @@ export async function POST(request: NextRequest) {
       { status: 201 }
     );
   } catch (error) {
+    const trialAnswer = trialErrorResponse(error);
+    if (trialAnswer) return trialAnswer;
     const conflict = numberingConflictResponse(error);
     if (conflict) return conflict;
     return NextResponse.json({ message: unexpectedErrorMessage(error, "Error creating invoice") }, { status: 500 });

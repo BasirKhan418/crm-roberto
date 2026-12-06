@@ -99,11 +99,37 @@ const CompanySchema = new mongoose.Schema(
       default: null,
       index: true,
     },
+    // How the company was created: public sign-up, Super Admin "Create company", the setup-code page, or before this
+    // field existed (null).
+    signupSource: { type: String, enum: ["self_service", "admin", "bootstrap", null], default: null },
+    /**
+     * The universal free trial (db/repository/trial.ts). status: "active" while it runs, "expired" once it ended
+     * without a subscription (the workspace is read-only, data kept until retentionEndsAt), "converted" once the
+     * Super Admin gave the company a paid plan. Documents created between startedAt and convertedAt stay test
+     * documents (watermarked PDFs, TEST invoice numbers) for good. null = the company never had this trial.
+     */
+    trial: {
+      type: new mongoose.Schema(
+        {
+          status: { type: String, enum: ["active", "expired", "converted"], required: true },
+          startedAt: { type: Date, required: true },
+          endsAt: { type: Date, required: true },
+          expiredAt: { type: Date, default: null },
+          convertedAt: { type: Date, default: null },
+          retentionEndsAt: { type: Date, default: null },
+          remindersSent: { type: [Number], default: [] },
+          deletionWarningSentAt: { type: Date, default: null },
+        },
+        { _id: false }
+      ),
+      default: null,
+    },
   },
   { timestamps: true }
 );
 
 CompanySchema.index({ ownerUserId: 1, status: 1 });
+CompanySchema.index({ "trial.status": 1, "trial.endsAt": 1 }, { sparse: true });
 CompanySchema.index({ createdAt: -1 });
 
 export default mongoose.models.Company || mongoose.model("Company", CompanySchema);

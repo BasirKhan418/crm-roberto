@@ -15,6 +15,8 @@ import {
   EXPENSE_DRAFT_OCR_QUEUE_NAME,
   type ExpenseDraftOcrJobData,
 } from "../lib/expenses/ocr-queue";
+import { recordConsumption } from "../db/repository/consumption";
+import { assertTrialAiCall, recordAiCall } from "../db/repository/trial";
 import { normalizeOcrImage } from "../lib/media/heic";
 import { getS3Client } from "../utils/s3/s3Client";
 
@@ -385,11 +387,14 @@ async function processExpenseDraftOcr(job: Job<ExpenseDraftOcrJobData>) {
     throw new Error("OCR did not extract any text from the expense attachment");
   }
 
+  void recordConsumption(job.data.companyId, "ocrAnalyses");
+  await assertTrialAiCall(job.data.companyId);
   const aiExtraction = await extractExpenseFieldsWithAi({
     ocrText: extractedText.slice(0, MAX_OCR_TEXT_CHARS),
     mimeType,
     fileName,
   });
+  await recordAiCall(job.data.companyId);
 
   const applyResult = await applyDraftExpenseOcrSuggestion({
     companyId: job.data.companyId,

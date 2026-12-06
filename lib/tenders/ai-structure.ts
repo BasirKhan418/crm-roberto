@@ -57,7 +57,7 @@ function sanitizeRows(value: unknown): AiRow[] {
 }
 
 /** Calls the AI per chunk. A failed chunk is skipped (its lines keep the deterministic rows). */
-export async function structureWithAi(lines: readonly RawLine[], onProgress?: (done: number, total: number) => Promise<void> | void): Promise<{ chunks: AiChunk[]; failedChunks: number; model: string }> {
+export async function structureWithAi(lines: readonly RawLine[], onProgress?: (done: number, total: number) => Promise<void> | void, companyId?: string | null): Promise<{ chunks: AiChunk[]; failedChunks: number; model: string }> {
   const model = tenderAiModel();
   const ranges = chunkRanges(lines.length);
   const chunks: AiChunk[] = [];
@@ -72,6 +72,7 @@ export async function structureWithAi(lines: readonly RawLine[], onProgress?: (d
         schemaName: TENDER_ROWS_SCHEMA_NAME,
         jsonSchema: TENDER_ROWS_JSON_SCHEMA,
         model,
+        companyId: companyId ?? null,
       });
       chunks.push({ start, end, rows: sanitizeRows(answer) });
     } catch (error) {

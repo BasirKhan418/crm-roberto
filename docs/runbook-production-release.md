@@ -241,7 +241,7 @@ not matched.
 
 ```bash
 npm run seed:catalogue -- [--i-know-this-is-production]      # module catalogue + Starter/Pro/Business plans (idempotent; admin edits survive)
-npm run seed:templates -- [--i-know-this-is-production]      # the six industry templates (idempotent)
+npm run seed:templates -- [--i-know-this-is-production]      # the published industry templates, trades included (idempotent; admin edits survive)
 npm run migrate:subscriptions -- --pilot-slugs applux,zenith,faya-meubles-marques,ac-creation [--i-know-this-is-production]
 #   dry run: must print "mismatches 0" (exit 2 = a mismatch: STOP, nothing was written)
 npm run migrate:subscriptions -- --apply --backup-path <JSON backup path> --pilot-slugs applux,zenith,faya-meubles-marques,ac-creation [--i-know-this-is-production]

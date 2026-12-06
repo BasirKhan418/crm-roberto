@@ -1,6 +1,6 @@
 /**
  * M09/B6 (T1): lib/templates/validate-template.ts — a template goes through the SAME M02 Zod schemas as the company
- * routes (createCustomFieldSchema / createWorkflowSchema), plus the template-only rules; the six seeded templates
+ * routes (createCustomFieldSchema / createWorkflowSchema), plus the template-only rules; the seeded templates
  * validate; stored documents round-trip through templateDocumentToInput.
  */
 import { describe, expect, it } from "vitest";
@@ -112,9 +112,22 @@ describe("validateTemplate", () => {
   });
 
   it("every seeded template validates against the M02 schemas", () => {
-    expect(INDUSTRY_TEMPLATE_SEEDS).toHaveLength(6);
+    expect(INDUSTRY_TEMPLATE_SEEDS).toHaveLength(12);
     const templates = validatedIndustryTemplateSeeds();
-    expect(templates.map((template) => template.key)).toEqual(["construction", "retail", "graphic_design", "it_services", "cleaning", "professional_services"]);
+    expect(templates.map((template) => template.key)).toEqual([
+      "construction",
+      "retail",
+      "graphic_design",
+      "it_services",
+      "cleaning",
+      "professional_services",
+      "electrician",
+      "plumber",
+      "painter",
+      "garage",
+      "carpenter",
+      "gardener",
+    ]);
     const construction = templates[0];
     expect(construction.terminology.project).toEqual({ en: "Job site", fr: "Chantier" });
     expect(construction.customFields.map((field) => `${field.entity}.${field.key}:${field.type}`)).toEqual([

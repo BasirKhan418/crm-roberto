@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 
 import { sendAmendment } from "@/db/repository/amendment";
+import { recordTrialEmails, trialEmailPrecheck } from "@/db/repository/trial";
 import { authorizeCompanyRoute } from "@/lib/company-route-access";
 import { amendmentActorOf, constructionFailure, constructionProjectGate } from "@/lib/construction/progress-amendment-http";
 import { internalError, readJson } from "@/lib/projects/http";
@@ -29,6 +30,8 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
     if (!gate.ok) return gate.response;
     const parsed = sendAmendmentSchema.safeParse((await readJson(request)) ?? {});
     if (!parsed.success) return NextResponse.json(buildValidationError(parsed.error), { status: 400 });
+    const trialLimited = await trialEmailPrecheck(auth.companyId);
+    if (trialLimited) return trialLimited;
     const result = await sendAmendment({
       companyId: auth.companyObjectId,
       tenant: auth.tenant,
@@ -39,6 +42,7 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
       ipAddress: getClientIp(request),
     });
     if (!result.success) return constructionFailure(result);
+    await recordTrialEmails(auth.companyId);
     return NextResponse.json({ success: true, item: result.data });
   } catch (error) {
     return internalError("POST /api/projects/[id]/amendments/[amendmentId]/send", error);

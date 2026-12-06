@@ -13,6 +13,9 @@ import {
   Layers,
   CreditCard,
   LayoutTemplate,
+  TrendingUp,
+  UserPlus,
+  Timer,
 } from 'lucide-react';
 
 import {
@@ -32,7 +35,11 @@ import { useAdminSidebarBadges } from '@/hooks/useAdminSidebarBadges';
 
 const adminNavItems = [
   { key: 'dashboard', url: '/admin', icon: <LayoutGrid /> },
+  // Commercial dashboard, public registrations and the universal trial settings.
+  { key: 'commercial', url: '/admin/commercial', icon: <TrendingUp /> },
   { key: 'companies', url: '/admin/companies', icon: <Building2 /> },
+  { key: 'registrations', url: '/admin/registrations', icon: <UserPlus /> },
+  { key: 'trialSettings', url: '/admin/trial-settings', icon: <Timer /> },
   { key: 'logs', url: '/admin/logs', icon: <ClipboardList /> },
   // M09/F3 + F4 (Templates → M09/F5 page)
   { key: 'modules', url: '/admin/modules', icon: <Boxes /> },
@@ -49,6 +56,7 @@ const sidebarMessages = {
       suspendedCompanies: (n: number) => `${n} suspended companies`,
       failedAccess: (n: number) => `${n} failed sign-ins in the last 24h`,
       moduleRequests: (n: number) => `${n} new module requests`,
+      pendingRegistrations: (n: number) => `${n} registration(s) waiting for approval`,
     },
     management: 'Management',
     dashboard: 'Platform Dashboard',
@@ -65,6 +73,7 @@ const sidebarMessages = {
       suspendedCompanies: (n: number) => `${n} entreprise(s) suspendue(s)`,
       failedAccess: (n: number) => `${n} tentative(s) de connexion echouee(s) sur 24 h`,
       moduleRequests: (n: number) => `${n} nouvelle(s) demande(s) de module`,
+      pendingRegistrations: (n: number) => `${n} inscription(s) en attente de validation`,
     },
     management: 'Gestion',
     dashboard: 'Tableau plateforme',
@@ -77,8 +86,8 @@ const sidebarMessages = {
 } as const;
 
 const navLabels = {
-  en: { dashboard: 'Platform Dashboard', companies: 'Companies', logs: 'Logs', modules: 'Modules', plans: 'Plans', subscriptions: 'Subscriptions', templates: 'Templates' },
-  fr: { dashboard: 'Tableau plateforme', companies: 'Entreprises', logs: 'Journaux', modules: 'Modules', plans: 'Formules', subscriptions: 'Abonnements', templates: 'Modèles' },
+  en: { dashboard: 'Platform Dashboard', commercial: 'Commercial', companies: 'Companies', registrations: 'Registrations', trialSettings: 'Trial & registration', logs: 'Logs', modules: 'Modules', plans: 'Plans', subscriptions: 'Subscriptions', templates: 'Templates' },
+  fr: { dashboard: 'Tableau plateforme', commercial: 'Commercial', companies: 'Entreprises', registrations: 'Inscriptions', trialSettings: 'Essai & inscription', logs: 'Journaux', modules: 'Modules', plans: 'Formules', subscriptions: 'Abonnements', templates: 'Modèles' },
 } as const;
 
 export function AdminSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
@@ -152,6 +161,11 @@ export function AdminSidebar({ ...props }: React.ComponentProps<typeof Sidebar>)
                       items={[{ count: failedAccess, tone: 'red', title: t.badgeTitles.failedAccess(failedAccess) }]}
                     />
                   );
+                }
+              } else if (item.key === 'registrations') {
+                const pending = badges.registrations.pending;
+                if (pending > 0) {
+                  badgeNode = <CountBadgeRow items={[{ count: pending, tone: 'blue', title: t.badgeTitles.pendingRegistrations(pending) }]} />;
                 }
               } else if (item.key === 'modules') {
                 const requests = badges.modules.requests;

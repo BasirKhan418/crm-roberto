@@ -198,7 +198,7 @@ export default function IdentitySetupPage() {
 
         const payload = (await response.json()) as {
           success?: boolean
-          user?: { name?: string; email?: string }
+          user?: { name?: string; email?: string; signupPrefill?: { companyName?: string; phone?: string; vatNumber?: string; country?: string } }
         }
 
         if (cancelled || !payload.success || !payload.user) {
@@ -209,6 +209,11 @@ export default function IdentitySetupPage() {
           ...prev,
           ownerName: prev.ownerName.trim() ? prev.ownerName : (payload.user?.name ?? ""),
           businessEmail: prev.businessEmail.trim() ? prev.businessEmail : (payload.user?.email ?? ""),
+          // Self-service sign-up: what the company already typed on /signup.
+          companyName: prev.companyName.trim() ? prev.companyName : (payload.user?.signupPrefill?.companyName ?? ""),
+          phone: prev.phone.trim() ? prev.phone : (payload.user?.signupPrefill?.phone ?? ""),
+          vatNumber: prev.vatNumber.trim() ? prev.vatNumber : (payload.user?.signupPrefill?.vatNumber ?? ""),
+          country: prev.country.trim() ? prev.country : (payload.user?.signupPrefill?.country ?? ""),
         }))
       } catch {
         // Silent fallback: onboarding form remains manually editable.

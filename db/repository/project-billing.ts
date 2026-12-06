@@ -879,6 +879,7 @@ export async function createCreditNote(params: {
           companyId,
           invoiceNumber: number.number,
           invoiceNumberPattern: number.pattern,
+          isTestDocument: number.isTestDocument,
           date: now,
           dueDate: null,
           subject: `${translate(params.locale, "billing.kind.credit_note")} – ${original.invoiceNumber}`.slice(0, 200),

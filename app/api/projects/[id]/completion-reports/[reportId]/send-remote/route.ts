@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 
 import { sendCompletionRemote } from "@/db/repository/completion-report";
+import { recordTrialEmails, trialEmailPrecheck } from "@/db/repository/trial";
 import { authorizeCompanyRoute } from "@/lib/company-route-access";
 import { COMPLETION_MODULE, completionActorOf, completionGate } from "@/lib/construction/completion-http";
 import { failureResponse, internalError, readJson } from "@/lib/projects/http";
@@ -26,8 +27,11 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
     if (!gate.ok) return gate.response;
     const parsed = sendRemoteSchema.safeParse((await readJson(request)) ?? {});
     if (!parsed.success) return NextResponse.json(buildValidationError(parsed.error), { status: 400 });
+    const trialLimited = await trialEmailPrecheck(auth.companyId);
+    if (trialLimited) return trialLimited;
     const result = await sendCompletionRemote({ companyId: auth.companyObjectId, project: gate.project, reportId, actor: await completionActorOf(auth, request), input: parsed.data });
     if (!result.success) return failureResponse(result);
+    await recordTrialEmails(auth.companyId);
     return NextResponse.json({ success: true, item: result.data.item, link: result.data.link, emailSent: result.data.emailSent });
   } catch (error) {
     return internalError("POST /api/projects/[id]/completion-reports/[reportId]/send-remote", error);

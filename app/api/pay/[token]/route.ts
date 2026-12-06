@@ -13,6 +13,8 @@ import { getCheckoutLineItemLabel } from '@/lib/payments';
 import { stripe } from '@/lib/stripe';
 import { isTokenExpired } from '@/lib/tokens';
 import { createI18nKey } from "@/lib/i18n/messages";
+import { isTrialFeatureBlocked } from '@/db/repository/trial';
+import { isTestInvoiceNumber } from '@/lib/trial/config';
 
 export const runtime = 'nodejs';
 
@@ -70,6 +72,10 @@ export async function GET(_request: NextRequest, { params }: RouteParams) {
   // M01: the company comes from the token's invoice, never from the request.
   const tenant = invoice ? await resolveInvoiceTenantScope(invoice) : null;
   if (!invoice || !tenant || isTokenExpired(invoice.paymentTokenExpiry ?? null)) {
+    return NextResponse.json({ message: createI18nKey("serverMessages.invalidOrExpiredPaymentLink") }, { status: 404 });
+  }
+  // Free trial: test invoices are never paid online.
+  if (isTestInvoiceNumber(invoice.invoiceNumber) || (await isTrialFeatureBlocked(invoice.companyId, 'onlinePayments'))) {
     return NextResponse.json({ message: createI18nKey("serverMessages.invalidOrExpiredPaymentLink") }, { status: 404 });
   }
 

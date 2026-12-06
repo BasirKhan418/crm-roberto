@@ -17,6 +17,7 @@ import { scopedFilter } from "@/lib/tenant";
 import { escapeRegex } from "@/lib/custom-fields/values";
 import { createI18nKey } from "@/lib/i18n/messages";
 import { unexpectedErrorMessage } from "@/lib/i18n/server-messages";
+import { trialErrorResponse } from "@/lib/trial/http";
 
 function escapeRegexForQuery(value: string) {
   return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
@@ -224,6 +225,8 @@ export async function POST(request: NextRequest) {
       { status: 201 }
     );
   } catch (error) {
+    const trialAnswer = trialErrorResponse(error);
+    if (trialAnswer) return trialAnswer;
     return NextResponse.json(
       { success: false, message: unexpectedErrorMessage(error, "Error creating inline supplier") },
       { status: 500 }

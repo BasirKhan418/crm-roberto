@@ -16,6 +16,7 @@ import {
   type SiteReminderEvent,
 } from "@/lib/reminders/constants";
 import type { ReminderRuleInput } from "@/validators/reminder.schema";
+import { isTrialFeatureBlocked } from "@/db/repository/trial";
 
 type ObjectIdT = mongoose.Types.ObjectId;
 type IdLike = ObjectIdT | string;
@@ -121,7 +122,9 @@ export async function saveRules(params: { companyId: IdLike; projectId: IdLike |
 export async function isSmsEnabled(companyId: IdLike): Promise<boolean> {
   await ConnectDb();
   const row = await CompanySettings.findOne({ companyId: toObjectId(companyId) }).select("smsEnabled").lean<{ smsEnabled?: boolean } | null>();
-  return row?.smsEnabled === true;
+  if (row?.smsEnabled !== true) return false;
+  // Free trial: no SMS (Super Admin setting).
+  return !(await isTrialFeatureBlocked(companyId, "sms"));
 }
 
 /** True when the project exists in the company (not deleted); malformed ids → false. */

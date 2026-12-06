@@ -76,6 +76,7 @@ export async function processTenderExtraction(params: {
       bytes,
       aiEnabled: flags.aiTenderImport,
       onProgress: progress,
+      companyId: String(companyId),
     });
     if (result.rows.length === 0) throw new TenderExtractionError("no_rows");
     if (result.rows.length > MAX_TENDER_ROWS) throw new TenderExtractionError("too_many_rows");

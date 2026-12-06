@@ -110,6 +110,7 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
     });
     timer.report('POST /api/invoices/[id]/send', id);
     if (!result.ok) {
+      if (result.response) return result.response;
       return NextResponse.json({ success: false, message: result.message }, { status: result.status });
     }
 

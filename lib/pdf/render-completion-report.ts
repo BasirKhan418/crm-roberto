@@ -6,6 +6,7 @@
  * A remote logo that fails to load is dropped and the render retried once (quote PDF pattern).
  */
 import type { DocumentProps } from "@react-pdf/renderer";
+import { finalizeCompanyPdf } from "@/db/repository/trial-documents";
 import { renderPdfToBuffer } from "@/lib/pdf/pdfkit-sync-deflate";
 import type mongoose from "mongoose";
 import React from "react";
@@ -191,10 +192,14 @@ export async function renderCompletionReportPdf(params: {
   });
   const element = (logoUrl: string | null) => React.createElement(CompletionReportPdfTemplate, { data: data(logoUrl) }) as unknown as React.ReactElement<DocumentProps>;
   const logoUrl = profile?.logoUrl || null;
+  // The report's id carries its creation time (trial documents keep the watermark for good).
+  const finalize = (pdf: Buffer) =>
+    finalizeCompanyPdf({ companyId: report.companyId, documentKey: `completionReport:${String(report._id)}`, createdAt: report._id.getTimestamp(), pdf });
   try {
-    return await renderPdfToBuffer(element(logoUrl));
+    return await finalize(await renderPdfToBuffer(element(logoUrl)));
   } catch (error) {
+    if ((error as { name?: string } | null)?.name === "TrialLimitError") throw error;
     if (!logoUrl) throw error;
-    return renderPdfToBuffer(element(null));
+    return finalize(await renderPdfToBuffer(element(null)));
   }
 }

@@ -1,6 +1,8 @@
 import { promises as fs } from "fs";
 import path from "path";
 
+import { assertTrialAiCall, recordAiCall } from "@/db/repository/trial";
+
 /**
  * Single entry point for structured (JSON Schema) OpenAI calls. Same provider and request
  * shape as workers/expense-draft-ocr-worker.ts (chat completions + response_format json_schema).
@@ -12,6 +14,8 @@ export type CallOpenAIJsonParams = {
   schemaName: string;
   jsonSchema: Record<string, unknown>;
   model?: string;
+  /** The company the call is made for: checked against the trial AI quota and counted in the consumption. */
+  companyId?: string | null;
 };
 
 const DEFAULT_MODEL = "gpt-4.1-mini";
@@ -27,6 +31,13 @@ async function readMockFixture<T>(schemaName: string): Promise<T> {
 }
 
 export async function callOpenAIJson<T = unknown>(params: CallOpenAIJsonParams): Promise<T> {
+  await assertTrialAiCall(params.companyId);
+  const answer = await callOpenAIJsonUncounted<T>(params);
+  await recordAiCall(params.companyId);
+  return answer;
+}
+
+async function callOpenAIJsonUncounted<T>(params: CallOpenAIJsonParams): Promise<T> {
   if (process.env.AI_MOCK === "1") {
     return readMockFixture<T>(params.schemaName);
   }

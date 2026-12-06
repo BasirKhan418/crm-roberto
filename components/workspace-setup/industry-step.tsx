@@ -8,7 +8,7 @@
  */
 import { useEffect, useRef, type KeyboardEvent, type ReactNode } from 'react';
 import useSWR from 'swr';
-import { ArrowRight, BriefcaseIcon, CheckIcon, HardHatIcon, MonitorIcon, PaletteIcon, SkipForwardIcon, SparklesIcon, StoreIcon } from 'lucide-react';
+import { ArrowRight, BriefcaseIcon, CarIcon, CheckIcon, HammerIcon, HardHatIcon, MonitorIcon, PaintRollerIcon, PaletteIcon, SkipForwardIcon, SparklesIcon, StoreIcon, TreesIcon, WrenchIcon, ZapIcon } from 'lucide-react';
 
 import { useLocale } from '@/components/providers/locale-provider';
 import { Button } from '@/components/ui/button';
@@ -39,6 +39,18 @@ function IndustryIcon({ name }: { name: IndustryIconName | 'skip' }) {
       return <MonitorIcon className={className} aria-hidden />;
     case 'Sparkles':
       return <SparklesIcon className={className} aria-hidden />;
+    case 'Zap':
+      return <ZapIcon className={className} aria-hidden />;
+    case 'Wrench':
+      return <WrenchIcon className={className} aria-hidden />;
+    case 'PaintRoller':
+      return <PaintRollerIcon className={className} aria-hidden />;
+    case 'Car':
+      return <CarIcon className={className} aria-hidden />;
+    case 'Hammer':
+      return <HammerIcon className={className} aria-hidden />;
+    case 'Trees':
+      return <TreesIcon className={className} aria-hidden />;
     case 'skip':
       return <SkipForwardIcon className={className} aria-hidden />;
     default:

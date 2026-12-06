@@ -28,6 +28,7 @@ import { Queue } from "bullmq";
 import type IORedis from "ioredis";
 import React from "react";
 
+import { finalizeCompanyPdf } from "@/db/repository/trial-documents";
 import { createBullMqConnection } from "@/lib/expenses/ocr-queue";
 import type { sendInvoice, sendQuoteEmail } from "@/lib/email";
 import { InvoicePdfTemplate } from "@/lib/pdf/InvoicePdfTemplate";
@@ -90,17 +91,28 @@ export class PdfRenderError extends Error {
  * Renders a spec like the send routes always did: once with the company logo, and when that fails (a remote logo
  * that cannot be fetched / decoded) once more without it.
  */
-export async function renderPdfSpec(spec: PdfDocumentSpec): Promise<Buffer> {
+export async function renderPdfSpec(spec: PdfDocumentSpec, record?: { companyId: string; type: "quote" | "invoice"; id: string; number: string }): Promise<Buffer> {
+  let pdf: Buffer;
   try {
-    return await renderPdfToBuffer(elementOf(spec));
+    pdf = await renderPdfToBuffer(elementOf(spec));
   } catch (error) {
     if (!spec.props.company?.logoUrl) throw new PdfRenderError(error);
     try {
-      return await renderPdfToBuffer(elementOf(spec, ""));
+      pdf = await renderPdfToBuffer(elementOf(spec, ""));
     } catch (retryError) {
       throw new PdfRenderError(retryError);
     }
   }
+  if (!record) return pdf;
+  // Trial: one documents-quota unit per record (same key as the download) and the DEMO / TEST watermark on records
+  // of the trial period (the ObjectId carries the creation time; TEST-numbered invoices always).
+  return finalizeCompanyPdf({
+    companyId: record.companyId,
+    documentKey: `${record.type}:${record.id}`,
+    createdAt: /^[a-f0-9]{24}$/i.test(record.id) ? new Date(parseInt(record.id.slice(0, 8), 16) * 1000) : null,
+    isTestDocument: record.type === "invoice" && record.number.startsWith("TEST-"),
+    pdf,
+  });
 }
 
 let queueConnection: IORedis | null = null;

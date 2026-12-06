@@ -44,7 +44,14 @@ export type AuditAction =
   | "template_apply_failed"
   // M10/B4 (add only)
   | "company_export.requested"
-  | "company_export.downloaded";
+  | "company_export.downloaded"
+  // Platform: registrations, the universal trial and subscription requests (add only)
+  | "subscription_requested"
+  | "trial_started"
+  | "trial_reminder_sent"
+  | "trial_expired"
+  | "trial_converted"
+  | "company_purged";
 
 export type AuditEntity =
   | "expense"
@@ -89,7 +96,10 @@ export type AuditEntity =
   | "plan"
   | "subscription"
   // M10/B4
-  | "companyExport";
+  | "companyExport"
+  // Platform settings and public registrations (add only)
+  | "platform"
+  | "registration";
 
 type AuditSource = "ui" | "api" | "system";
 

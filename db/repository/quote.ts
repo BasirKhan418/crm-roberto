@@ -15,6 +15,7 @@ import { computeQuoteLine, computeQuoteTotalsFromComputedLines, normalizeQuoteLi
 import type { AddressDetails } from '@/lib/address';
 import type { CreateQuoteDTO, UpdateQuoteDTO, UpdateQuoteStatusDTO } from '@/validators/quote.schema';
 import { escapeRegex } from "@/lib/custom-fields/values";
+import { assertTrialCapacity, recordTrialUsage } from '@/db/repository/trial';
 
 export type QuoteStatus = 'draft' | 'sent' | 'accepted' | 'refused' | 'rejected';
 export type QuoteSignedStatus = 'not_signed' | 'signed';
@@ -457,6 +458,8 @@ async function createQuoteWithNextNumber(params: {
   build: (quoteNumber: string) => Record<string, unknown>;
 }) {
   const year = getCurrentQuoteYear();
+  // Free trial: the quotes quota (TrialLimitError → 402 "subscribe").
+  await assertTrialCapacity(params.companyId, 'quotes');
   const config = await getNumberingConfig(params.companyId, 'quote');
   const key = counterKey('quote', config.pattern, config.resetPolicy, year);
 
@@ -478,6 +481,7 @@ async function createQuoteWithNextNumber(params: {
       if (config.resetPolicy === 'yearly') {
         await mirrorLegacyQuoteSequence(params.companyId, params.userId, year, sequence);
       }
+      await recordTrialUsage(params.companyId, 'quotes', String(created._id));
       return created;
     } catch (error) {
       if (!isDuplicateKeyError(error)) throw error;

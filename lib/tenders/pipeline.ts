@@ -24,6 +24,8 @@ export type PipelineInput = {
   bytes: Buffer;
   aiEnabled: boolean;
   onProgress?: (percent: number) => Promise<void> | void;
+  /** For the AI quota / consumption of the company. */
+  companyId?: string | null;
 };
 
 export type PipelineResult = {
@@ -78,7 +80,7 @@ export async function runTenderPipeline(input: PipelineInput): Promise<PipelineR
   if (shouldUseAi({ aiEnabled: input.aiEnabled, sourceType: input.sourceType, drafts, headerDetected: engine.headerDetected })) {
     const ai = await structureWithAi(engine.lines, async (done, total) => {
       await input.onProgress?.(80 + (15 * done) / Math.max(1, total));
-    });
+    }, input.companyId ?? null);
     aiModel = ai.model;
     if (ai.chunks.length > 0) {
       const merged = mergeAiRows({ lines: engine.lines, deterministic: drafts, chunks: ai.chunks });

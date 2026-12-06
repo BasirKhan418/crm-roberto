@@ -11,6 +11,7 @@ import { formatInvoiceDisplayNumber } from '@/lib/i18n/messages';
 import { InvoicePdfTemplate } from '@/lib/pdf/InvoicePdfTemplate';
 import { type LegalNoticePdfProps, renderLegalNoticePdf } from '@/lib/pdf/LegalNoticePdfTemplate';
 import { buildPdfExtras } from '@/lib/custom-fields/pdf-server';
+import { watermarkTestInvoicePdf } from '@/lib/trial/watermark';
 
 export type ReminderLocale = 'en' | 'fr';
 
@@ -253,15 +254,18 @@ export async function renderInvoicePdfForReminder({
       locale,
     }) as unknown as React.ReactElement<DocumentProps>;
 
+  let pdf: Buffer;
   try {
-    return await renderPdfToBuffer(createPdfDocument());
+    pdf = await renderPdfToBuffer(createPdfDocument());
   } catch {
     if (!baseCompanyData?.logoUrl) {
       throw new Error('Failed to render invoice PDF');
     }
 
-    return renderPdfToBuffer(createPdfDocument(''));
+    pdf = await renderPdfToBuffer(createPdfDocument(''));
   }
+  // Trial: a TEST-numbered invoice keeps its DEMO / TEST watermark on every copy (reminders, receipts).
+  return watermarkTestInvoicePdf(invoice.invoiceNumber, pdf);
 }
 
 export async function renderLegalNoticePdfForReminder({

@@ -39,6 +39,8 @@ export function LicenceBanner() {
   const [dismissedDays, setDismissedDays] = useState<Record<string, string>>({});
 
   if (!user) return null;
+  // The free trial has its own banner (components/trial/trial-banner.tsx).
+  if (user.trial && (user.trial.phase === 'active' || user.trial.phase === 'expired')) return null;
   const now = new Date();
   const state = licenceBannerState(user.licence, now);
   if (!state) return null;

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useForm } from "react-hook-form";
@@ -20,6 +20,8 @@ import {
 } from "@/lib/i18n/messages";
 import { cn } from "@/lib/utils";
 import { resetAuthMeCache } from "@/hooks/useAuthMe";
+import { RegistrationWizard } from "@/components/auth/registration-wizard";
+import { translate } from "@/lib/i18n/messages";
 
 const acceptSchema = z
   .object({
@@ -149,6 +151,9 @@ export default function SignupPage() {
   const [isLoadingInvitation, setIsLoadingInvitation] = useState(false);
   const [invitation, setInvitation] = useState<InvitationDetails | null>(null);
   const [invitationError, setInvitationError] = useState<string | null>(null);
+  // Public registration closed by the Super Admin: back to the invitation-only notice.
+  const [registrationClosed, setRegistrationClosed] = useState(false);
+  const onRegistrationClosed = useCallback(() => setRegistrationClosed(true), []);
 
   const {
     register,
@@ -241,6 +246,7 @@ export default function SignupPage() {
   }
 
   const showInvitationAccept = Boolean(invitationToken);
+  const showRegistration = !showInvitationAccept && !registrationClosed;
   const workspaceName = invitation?.companyName || invitation?.companySlug || t.workspaceUnknown;
   const formattedExpiry = formatInvitationExpiry(invitation?.invitationExpiresAt, locale);
 
@@ -248,17 +254,21 @@ export default function SignupPage() {
     <div className="space-y-8">
       <div className="space-y-2">
         <Badge variant="outline" className="rounded-full px-2.5 py-1 text-xs">
-          {t.invitationPill}
+          {showRegistration ? translate(locale, "registration.badge") : t.invitationPill}
         </Badge>
         <h1 className="font-heading text-3xl font-semibold tracking-tight text-zinc-900">
-          {showInvitationAccept ? t.acceptTitle : t.title}
+          {showInvitationAccept ? t.acceptTitle : showRegistration ? translate(locale, "registration.title") : t.title}
         </h1>
-        <p className="text-sm text-muted-foreground">
-          {showInvitationAccept ? t.acceptSubtitle : t.subtitle}
-        </p>
+        {showRegistration ? null : (
+          <p className="text-sm text-muted-foreground">
+            {showInvitationAccept ? t.acceptSubtitle : t.subtitle}
+          </p>
+        )}
       </div>
 
-      {!showInvitationAccept ? (
+      {showRegistration ? (
+        <RegistrationWizard onClosed={onRegistrationClosed} />
+      ) : !showInvitationAccept ? (
         <div className="space-y-5 rounded-xl border border-zinc-200 bg-zinc-50 p-5">
           <div className="flex items-start gap-3">
             <div className="rounded-lg bg-zinc-900 p-2 text-white">
@@ -273,12 +283,6 @@ export default function SignupPage() {
             {t.alreadyAccount}{" "}
             <Link href="/login" className="font-semibold text-[#001e3c] hover:underline underline-offset-4">
               {t.loginCta}
-            </Link>
-          </p>
-          <p className="text-center text-sm text-zinc-500">
-            {t.newCompanyPrompt}{" "}
-            <Link href="/workspace-setup" className="font-semibold text-[#001e3c] hover:underline underline-offset-4">
-              {t.newCompanyCta}
             </Link>
           </p>
         </div>

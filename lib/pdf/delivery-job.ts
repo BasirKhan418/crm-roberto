@@ -47,7 +47,7 @@ export async function recordDelivery(params: { tenant: TenantScope; companyId: s
 
 export async function processDocumentDelivery(data: DocumentDeliveryJobData, options: { finalAttempt?: boolean } = {}): Promise<{ bytes: number }> {
   try {
-    const pdfBuffer = await renderPdfSpec(data.pdf);
+    const pdfBuffer = await renderPdfSpec(data.pdf, { companyId: data.companyId, ...data.record });
     await sendDeliveryEmail(data.email, pdfBuffer);
     const tenant = await loadTenantScope(data.companyId);
     await recordDelivery({ tenant, companyId: data.companyId, userId: data.userId, record: data.record, after: data.after });

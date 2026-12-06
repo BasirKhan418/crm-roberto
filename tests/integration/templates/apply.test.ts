@@ -251,7 +251,19 @@ describe("company routes", () => {
     const response = await listRoute();
     expect(response.status).toBe(200);
     const body = await response.json();
-    expect(body.items.map((item: { key: string }) => item.key)).toEqual(["construction", "graphic_design", "it_services", "cleaning", "professional_services"]);
+    expect(body.items.map((item: { key: string }) => item.key)).toEqual([
+      "construction",
+      "graphic_design",
+      "it_services",
+      "cleaning",
+      "professional_services",
+      "electrician",
+      "plumber",
+      "painter",
+      "garage",
+      "carpenter",
+      "gardener",
+    ]);
     expect(body.items[0]).toMatchObject({ icon: "HardHat", version: 1, counts: { customFields: 5, workflows: 1, terminology: 6, productUnits: 9, dashboardWidgets: 2 } });
     expect(body.current).toEqual({ industryKey: null, appliedTemplates: [] });
   });

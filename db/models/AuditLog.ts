@@ -9,7 +9,9 @@ const AuditLogSchema = new mongoose.Schema(
         // M09/B5: module requests (M09-D13); M09/B4: catalogue (platform rows use the zero companyId) + licences.
         "module", "plan", "subscription",
         // M10/B4: Super Admin per-company data export.
-        "companyExport"],
+        "companyExport",
+        // Platform settings and public registrations (add only).
+        "platform", "registration"],
       required: true,
       index: true,
     },
@@ -73,6 +75,13 @@ const AuditLogSchema = new mongoose.Schema(
         // M10/B4 (add only): Super Admin per-company data export requested / downloaded.
         "company_export.requested",
         "company_export.downloaded",
+        // Platform (add only): subscription requests, the universal trial, retention purge.
+        "subscription_requested",
+        "trial_started",
+        "trial_reminder_sent",
+        "trial_expired",
+        "trial_converted",
+        "company_purged",
       ],
       required: true,
       index: true,

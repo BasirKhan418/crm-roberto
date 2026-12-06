@@ -8,6 +8,7 @@ import { stripe } from '@/lib/stripe';
 import { authorizeSelfRoute } from '@/lib/company-route-access';
 import { scopedFilter } from '@/lib/tenant';
 import { createI18nKey } from "@/lib/i18n/messages";
+import { isTrialFeatureBlocked } from '@/db/repository/trial';
 
 export const runtime = 'nodejs';
 
@@ -34,6 +35,10 @@ async function startConnectOnboarding(request: NextRequest) {
   if (!auth.success) {
     // Unauthenticated keeps the historical redirect to login; suspended/missing company → JSON 4xx.
     return auth.response.status === 401 ? NextResponse.redirect(new URL('/login', request.url)) : auth.response;
+  }
+  // Free trial: online payments are not available (Super Admin setting).
+  if (await isTrialFeatureBlocked(auth.companyId, 'onlinePayments')) {
+    return NextResponse.redirect(new URL('/settings/subscription?restricted=onlinePayments', process.env.NEXT_PUBLIC_APP_URL || request.nextUrl.origin));
   }
 
   const { ownerUserId, canManageCompany } = await getCompanyOwnerAccess(auth.user);

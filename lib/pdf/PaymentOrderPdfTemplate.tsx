@@ -2,6 +2,7 @@ import { Document, Page, StyleSheet, Text, View } from '@react-pdf/renderer';
 import { renderPdfToBuffer } from '@/lib/pdf/pdfkit-sync-deflate';
 import type { DocumentProps } from '@react-pdf/renderer';
 import React from 'react';
+import { watermarkTestInvoicePdf } from "@/lib/trial/watermark";
 
 export interface PaymentOrderCompanyProfile {
   logo?: string | null;
@@ -926,6 +927,10 @@ export function PaymentOrderPdfTemplate(props: PaymentOrderPdfProps) {
 }
 
 export async function renderPaymentOrderPdf(props: PaymentOrderPdfProps): Promise<Buffer> {
+  return watermarkTestInvoicePdf(props.invoiceNumber, await renderPaymentOrderPdfRaw(props));
+}
+
+async function renderPaymentOrderPdfRaw(props: PaymentOrderPdfProps): Promise<Buffer> {
   const buildDocument = (nextProps: PaymentOrderPdfProps) =>
     React.createElement(PaymentOrderPdfTemplate, nextProps) as unknown as React.ReactElement<DocumentProps>;
 

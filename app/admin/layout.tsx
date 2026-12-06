@@ -36,6 +36,9 @@ const adminMessages = {
     plans: { title: 'Plans', description: 'Plans group modules with limits, prices and a trial.', tone: 'bg-[radial-gradient(circle_at_top,rgba(59,130,246,0.12),transparent_28%),linear-gradient(180deg,rgba(255,255,255,0.4),rgba(241,245,249,0.96))]' },
     subscriptions: { title: 'Subscriptions', description: 'Every company licence: plan, status, usage and key dates.', tone: 'bg-[radial-gradient(circle_at_top,rgba(59,130,246,0.12),transparent_28%),linear-gradient(180deg,rgba(255,255,255,0.4),rgba(241,245,249,0.96))]' },
     templates: { title: 'Industry templates', description: 'Terminology, custom fields, workflows and defaults per industry.', tone: 'bg-[radial-gradient(circle_at_top,rgba(59,130,246,0.12),transparent_28%),linear-gradient(180deg,rgba(255,255,255,0.4),rgba(241,245,249,0.96))]' },
+    commercial: { title: 'Commercial dashboard', description: 'Registrations, trials, conversions, recurring revenue, churn and consumption.', tone: 'bg-[radial-gradient(circle_at_top,rgba(16,185,129,0.12),transparent_28%),linear-gradient(180deg,rgba(255,255,255,0.4),rgba(236,253,245,0.92))]' },
+    registrations: { title: 'Registrations', description: 'Companies that signed up from the public registration page.', tone: 'bg-[radial-gradient(circle_at_top,rgba(59,130,246,0.12),transparent_28%),linear-gradient(180deg,rgba(255,255,255,0.4),rgba(241,245,249,0.96))]' },
+    trialSettings: { title: 'Trial & registration', description: 'Registration mode, free trial length, modules, limits, reminders and retention.', tone: 'bg-[radial-gradient(circle_at_top,rgba(245,158,11,0.12),transparent_28%),linear-gradient(180deg,rgba(255,255,255,0.4),rgba(255,251,235,0.92))]' },
   },
   fr: {
     eyebrow: 'Super admin',
@@ -61,6 +64,9 @@ const adminMessages = {
     plans: { title: 'Formules', description: 'Les formules regroupent des modules avec des limites, des prix et un essai.', tone: 'bg-[radial-gradient(circle_at_top,rgba(59,130,246,0.12),transparent_28%),linear-gradient(180deg,rgba(255,255,255,0.4),rgba(241,245,249,0.96))]' },
     subscriptions: { title: 'Abonnements', description: 'La licence de chaque entreprise : formule, statut, consommation et dates clés.', tone: 'bg-[radial-gradient(circle_at_top,rgba(59,130,246,0.12),transparent_28%),linear-gradient(180deg,rgba(255,255,255,0.4),rgba(241,245,249,0.96))]' },
     templates: { title: 'Modèles métier', description: 'Terminologie, champs personnalisés, workflows et réglages par métier.', tone: 'bg-[radial-gradient(circle_at_top,rgba(59,130,246,0.12),transparent_28%),linear-gradient(180deg,rgba(255,255,255,0.4),rgba(241,245,249,0.96))]' },
+    commercial: { title: 'Tableau commercial', description: 'Inscriptions, essais, conversions, revenu récurrent, résiliations et consommation.', tone: 'bg-[radial-gradient(circle_at_top,rgba(16,185,129,0.12),transparent_28%),linear-gradient(180deg,rgba(255,255,255,0.4),rgba(236,253,245,0.92))]' },
+    registrations: { title: 'Inscriptions', description: 'Les entreprises inscrites depuis la page d’inscription publique.', tone: 'bg-[radial-gradient(circle_at_top,rgba(59,130,246,0.12),transparent_28%),linear-gradient(180deg,rgba(255,255,255,0.4),rgba(241,245,249,0.96))]' },
+    trialSettings: { title: 'Essai & inscription', description: 'Mode d’inscription, durée de l’essai gratuit, modules, limites, rappels et conservation.', tone: 'bg-[radial-gradient(circle_at_top,rgba(245,158,11,0.12),transparent_28%),linear-gradient(180deg,rgba(255,255,255,0.4),rgba(255,251,235,0.92))]' },
   },
 } as const;
 
@@ -83,6 +89,9 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
     if (pathname.startsWith('/admin/plans')) return t.plans;
     if (pathname.startsWith('/admin/subscriptions')) return t.subscriptions;
     if (pathname.startsWith('/admin/templates')) return t.templates;
+    if (pathname.startsWith('/admin/commercial')) return t.commercial;
+    if (pathname.startsWith('/admin/registrations')) return t.registrations;
+    if (pathname.startsWith('/admin/trial-settings')) return t.trialSettings;
 
     return t.dashboard;
   }, [pathname, t]);

@@ -27,6 +27,8 @@ interface AuthUser {
   licence?: LicenceSummary;
   /** M09/F1: company terminology merged with the applied templates (useTerm). */
   terminology?: TerminologyMap;
+  /** Universal free trial (null / absent = the company never had it). */
+  trial?: { phase: 'active' | 'expired' | 'converted'; endsAt: string; daysLeft: number; retentionEndsAt: string | null } | null;
 }
 
 interface UseAuthMeResult {

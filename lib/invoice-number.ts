@@ -3,10 +3,11 @@ import type mongoose from 'mongoose';
 import Invoice from '@/db/models/Invoice';
 import { resolveRecordCompanyId } from '@/db/repository/company-owner';
 import { getNumberingConfig, previewNextNumber } from '@/db/repository/company-settings';
-import { ensureSequenceAtLeast, nextSequence } from '@/db/repository/counter';
+import { ensureSequenceAtLeast, nextSequence, peekSequence } from '@/db/repository/counter';
+import { assertTrialCapacity, companyTrialPhase, isUnderTrialRules, recordTrialUsage } from '@/db/repository/trial';
 import { initialWorkflowFields } from '@/db/repository/workflow';
 import { loadTenantScope } from '@/lib/company-scope';
-import { counterKey, renderNumber } from '@/lib/numbering/pattern';
+import { counterKey, renderNumber, type ResetPolicy } from '@/lib/numbering/pattern';
 import { scopedFilter, TenantContextError } from '@/lib/tenant';
 
 type IdLike = string | mongoose.Types.ObjectId;
@@ -57,6 +58,29 @@ export function parseInvoiceNumber(input: string | null | undefined): ParsedInvo
   };
 }
 
+/**
+ * Free trial: invoices get their own TEST series (TEST-YYYY-NNN, Counter "test:invoice:<year>"), flagged
+ * isTestDocument, so the company's real legal series starts untouched at its first paid invoice and the trial
+ * invoices stay identifiable for good.
+ */
+export const TEST_INVOICE_NUMBERING_PATTERN = 'TEST-{YYYY}-{SEQ:3}';
+export function testInvoiceCounterKey(year: number): string {
+  return `test:invoice:${year}`;
+}
+
+/** True when the company's new invoices go to the TEST series (trial running or expired, not converted). */
+export async function usesTestInvoiceSeries(companyId: IdLike): Promise<boolean> {
+  return isUnderTrialRules(await companyTrialPhase(companyId));
+}
+
+async function invoiceNumbering(companyId: mongoose.Types.ObjectId, year: number): Promise<{ pattern: string; resetPolicy: ResetPolicy; key: string; test: boolean }> {
+  if (await usesTestInvoiceSeries(companyId)) {
+    return { pattern: TEST_INVOICE_NUMBERING_PATTERN, resetPolicy: 'yearly', key: testInvoiceCounterKey(year), test: true };
+  }
+  const config = await getNumberingConfig(companyId, 'invoice');
+  return { pattern: config.pattern, resetPolicy: config.resetPolicy, key: counterKey('invoice', config.pattern, config.resetPolicy, year), test: false };
+}
+
 /** Counter key of the per-company invoice sequence for a year (default "yearly" policy). */
 export function invoiceCounterKey(year: number): string {
   return `invoice:${year}`;
@@ -82,14 +106,20 @@ export function isNumberingConflictError(error: unknown): error is NumberingConf
  * company's numbering pattern (M02/B5). Never consumes a number: two previews return the same value.
  */
 export async function previewNextInvoiceNumber(companyId: IdLike, year: number): Promise<string> {
+  if (await usesTestInvoiceSeries(companyId)) {
+    const date = year === new Date().getFullYear() ? new Date() : new Date(year, 0, 1);
+    const current = await peekSequence({ companyId, key: testInvoiceCounterKey(year) });
+    return renderNumber(TEST_INVOICE_NUMBERING_PATTERN, { date, seq: current + 1, year });
+  }
   return previewNextNumber(companyId, 'invoice', year);
 }
 
 /** Highest invoice sequence already used by the company in `year` (self-heal only, see below). */
-async function getMaxExistingInvoiceSequence(companyId: mongoose.Types.ObjectId, year: number): Promise<number> {
+async function getMaxExistingInvoiceSequence(companyId: mongoose.Types.ObjectId, year: number, test = false): Promise<number> {
   const scope = await loadTenantScope(companyId);
+  // The TEST series (trial) and the real series never heal each other.
   const latest = await Invoice.findOne(
-    scopedFilter(scope, 'userId', { invoiceNumberYear: year, invoiceNumberSequence: { $gt: 0 } })
+    scopedFilter(scope, 'userId', { invoiceNumberYear: year, invoiceNumberSequence: { $gt: 0 }, isTestDocument: test ? true : { $ne: true } })
   )
     .select('invoiceNumberSequence')
     .sort({ invoiceNumberSequence: -1 })
@@ -134,8 +164,11 @@ export async function createInvoiceWithUniqueNumber(params: {
     throw new TenantContextError('Company context missing for invoice numbering');
   }
 
-  const config = await getNumberingConfig(companyId, 'invoice');
-  const key = counterKey('invoice', config.pattern, config.resetPolicy, params.year);
+  // Free trial: the invoices quota (TrialLimitError → 402 "subscribe"; credit notes are not counted).
+  await assertTrialCapacity(companyId, 'invoices');
+  const config = await invoiceNumbering(companyId, params.year);
+  const key = config.key;
+  const testFields = config.test ? { isTestDocument: true } : {};
   const now = new Date();
   const renderDate = now.getFullYear() === params.year ? now : new Date(params.year, 0, 1);
   const maxAttempts = 3;
@@ -154,9 +187,11 @@ export async function createInvoiceWithUniqueNumber(params: {
       invoiceNumberYear: params.year,
       invoiceNumberSequence: sequence,
       invoiceNumberPattern: config.pattern,
+      ...testFields,
     };
     try {
       const [created] = await Invoice.create([payload], { session });
+      await recordTrialUsage(companyId, 'invoices', String(created._id));
       return created;
     } catch (creationError) {
       if (isInvoiceNumberDuplicateError(creationError)) throw new NumberingConflictError('invoice');
@@ -175,10 +210,13 @@ export async function createInvoiceWithUniqueNumber(params: {
       invoiceNumberYear: params.year,
       invoiceNumberSequence: sequence,
       invoiceNumberPattern: config.pattern,
+      ...testFields,
     };
 
     try {
-      return await Invoice.create(payload);
+      const created = await Invoice.create(payload);
+      await recordTrialUsage(companyId, 'invoices', String(created._id));
+      return created;
     } catch (creationError) {
       if (!isInvoiceNumberDuplicateError(creationError)) {
         throw creationError;
@@ -187,7 +225,7 @@ export async function createInvoiceWithUniqueNumber(params: {
         throw new NumberingConflictError('invoice');
       }
       if (config.resetPolicy === 'yearly') {
-        const maxExisting = await getMaxExistingInvoiceSequence(companyId, params.year);
+        const maxExisting = await getMaxExistingInvoiceSequence(companyId, params.year, config.test);
         await ensureSequenceAtLeast({ companyId, key, value: maxExisting });
       }
     }
@@ -204,10 +242,9 @@ export async function createInvoiceWithUniqueNumber(params: {
 export async function healInvoiceSequence(params: { companyId: IdLike; year: number }): Promise<void> {
   const companyId = await resolveRecordCompanyId({ companyId: params.companyId });
   if (!companyId) return;
-  const config = await getNumberingConfig(companyId, 'invoice');
+  const config = await invoiceNumbering(companyId, params.year);
   if (config.resetPolicy !== 'yearly') return;
-  const key = counterKey('invoice', config.pattern, config.resetPolicy, params.year);
-  await ensureSequenceAtLeast({ companyId, key, value: await getMaxExistingInvoiceSequence(companyId, params.year) });
+  await ensureSequenceAtLeast({ companyId, key: config.key, value: await getMaxExistingInvoiceSequence(companyId, params.year, config.test) });
 }
 
 type DuplicateKeyErrorLike = {

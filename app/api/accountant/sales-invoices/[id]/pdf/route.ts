@@ -13,6 +13,7 @@ import { buildInvoicePayUrl, isTokenExpired } from "@/lib/tokens";
 import getAccountantSession from "@/utils/middlewares/accountantSession";
 import { buildPdfExtras } from "@/lib/custom-fields/pdf-server";
 import { unexpectedErrorMessage } from "@/lib/i18n/server-messages";
+import { watermarkTestInvoicePdf } from "@/lib/trial/watermark";
 
 export const runtime = "nodejs";
 
@@ -147,7 +148,7 @@ export async function GET(request: NextRequest, { params }: RouteParams) {
       locale,
     }) as unknown as React.ReactElement<DocumentProps>;
 
-    const pdfBuffer = await renderPdfToBuffer(invoicePdf);
+    const pdfBuffer = await watermarkTestInvoicePdf(invoice.invoiceNumber, await renderPdfToBuffer(invoicePdf));
     const attachmentFilename = `${formatInvoiceDisplayNumber(locale, invoice.invoiceNumber)}.pdf`;
 
     return new NextResponse(new Uint8Array(pdfBuffer), {

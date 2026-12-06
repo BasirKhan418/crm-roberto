@@ -6,6 +6,7 @@ import { resolveCompanyOwnerUserId } from '@/db/repository/company-owner';
 import { getCompanyProfileByUserId } from '@/db/repository/cprofile';
 import { getQuoteById, updateQuoteStatusById } from '@/db/repository/quote';
 import { createActivityLog } from '@/db/repository/activity';
+import { trialEmailGate, trialQuotaGate } from '@/db/repository/trial';
 import { authorizeCompanyRoute } from '@/lib/company-route-access';
 import { previewSendEmailTemplate, resolveSendMessage } from '@/lib/company-settings/server';
 import { scopedFilter } from '@/lib/tenant';
@@ -121,6 +122,11 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
       return NextResponse.json({ success: false, message: createI18nKey("serverMessages.invalidEmailAddress") }, { status: 400 });
     }
 
+    // Trial: the PDF counts as a generated document (once per quote) and the send as an email.
+    const trialLimited = (await trialQuotaGate(auth.companyId, 'documents', `quote:${String(quote._id)}`)) ?? (await trialEmailGate(auth.companyId));
+    if (trialLimited) return trialLimited;
+    const deliveryRecord = { companyId: auth.companyId, type: 'quote' as const, id: String(quote._id), number: quote.quoteNumber };
+
     const companyResult = await getCompanyProfileByUserId(auth.tenant, await resolveCompanyOwnerUserId({ userId: auth.user.id, companyId: auth.companyId }));
     const company = companyResult.success ? (companyResult.profile as Record<string, unknown>) : null;
     timer.mark('profile');
@@ -224,7 +230,7 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
     let pdfBuffer: Buffer | null = null;
     if (!queued) {
       try {
-        pdfBuffer = await renderPdfSpec(pdfSpec);
+        pdfBuffer = await renderPdfSpec(pdfSpec, deliveryRecord);
         timer.mark('pdf');
       } catch {
         return NextResponse.json({ success: false, message: createI18nKey("serverMessages.failedToGeneratePdf") }, { status: 500 });
@@ -324,7 +330,7 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
       }
       // Valkey unreachable: deliver in this request (never lose the send).
       try {
-        pdfBuffer = await renderPdfSpec(pdfSpec);
+        pdfBuffer = await renderPdfSpec(pdfSpec, deliveryRecord);
         timer.mark('pdf');
       } catch {
         return NextResponse.json({ success: false, message: createI18nKey("serverMessages.failedToGeneratePdf") }, { status: 500 });

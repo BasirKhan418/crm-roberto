@@ -4,6 +4,7 @@
  * (roundMoney per line). A remote logo that fails to load is dropped and the render retried once (quote PDF pattern).
  */
 import type { DocumentProps } from "@react-pdf/renderer";
+import { finalizeCompanyPdf } from "@/db/repository/trial-documents";
 import { renderPdfToBuffer } from "@/lib/pdf/pdfkit-sync-deflate";
 import React from "react";
 
@@ -113,10 +114,13 @@ export async function renderPurchaseOrderPdf(params: {
   });
   const element = (logoUrl: string | null) => React.createElement(PurchaseOrderPdfTemplate, { data: data(logoUrl) }) as unknown as React.ReactElement<DocumentProps>;
   const logoUrl = profile?.logoUrl || null;
+  const finalize = (pdf: Buffer) =>
+    finalizeCompanyPdf({ companyId: params.companyId, documentKey: `purchaseOrder:${order.number}`, createdAt: order.createdAt, pdf });
   try {
-    return await renderPdfToBuffer(element(logoUrl));
+    return await finalize(await renderPdfToBuffer(element(logoUrl)));
   } catch (error) {
+    if ((error as { name?: string } | null)?.name === "TrialLimitError") throw error;
     if (!logoUrl) throw error;
-    return renderPdfToBuffer(element(null));
+    return finalize(await renderPdfToBuffer(element(null)));
   }
 }

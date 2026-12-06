@@ -9,11 +9,14 @@ import type mongoose from "mongoose";
 
 import { getCompanySettings } from "@/db/repository/company-settings";
 import { nextSequence } from "@/db/repository/counter";
+import { companyTrialPhase, isUnderTrialRules } from "@/db/repository/trial";
 import { businessToday } from "@/lib/calendar/view";
 import { DEFAULT_AMENDMENT_NUMBERING_PATTERN, DEFAULT_CREDIT_NOTE_NUMBERING_PATTERN } from "@/lib/construction/constants";
 import { renderNumber, validatePattern, type ResetPolicy } from "@/lib/numbering/pattern";
 
 export type ConstructionNumberingDocType = "amendment" | "creditNote";
+
+export const TEST_CREDIT_NOTE_NUMBERING_PATTERN = "TEST-AV-{YYYY}-{SEQ:3}";
 
 const DEFAULTS: Record<ConstructionNumberingDocType, string> = {
   amendment: DEFAULT_AMENDMENT_NUMBERING_PATTERN,
@@ -54,8 +57,13 @@ export async function allocateConstructionNumber(params: {
   docType: ConstructionNumberingDocType;
   date?: Date;
   session?: mongoose.ClientSession | null;
-}): Promise<{ number: string; pattern: string; sequence: number }> {
+}): Promise<{ number: string; pattern: string; sequence: number; isTestDocument: boolean }> {
   const date = params.date ?? new Date();
+  // Free trial: credit notes get their own TEST series, like the invoices (lib/invoice-number.ts).
+  if (params.docType === "creditNote" && isUnderTrialRules(await companyTrialPhase(params.companyId))) {
+    const sequence = await nextSequence({ companyId: params.companyId, key: `test:creditNote:${luxembourgYear(date)}`, session: params.session ?? null });
+    return { number: formatConstructionNumber(TEST_CREDIT_NOTE_NUMBERING_PATTERN, date, sequence), pattern: TEST_CREDIT_NOTE_NUMBERING_PATTERN, sequence, isTestDocument: true };
+  }
   const settings = await getCompanySettings(params.companyId);
   const { pattern, resetPolicy } = resolveConstructionNumbering(params.docType, settings.numbering?.[params.docType]);
   const sequence = await nextSequence({
@@ -63,5 +71,5 @@ export async function allocateConstructionNumber(params: {
     key: constructionCounterKey(params.docType, resetPolicy, date),
     session: params.session ?? null,
   });
-  return { number: formatConstructionNumber(pattern, date, sequence), pattern, sequence };
+  return { number: formatConstructionNumber(pattern, date, sequence), pattern, sequence, isTestDocument: false };
 }

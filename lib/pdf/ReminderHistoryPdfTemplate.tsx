@@ -2,6 +2,7 @@ import { Document, Page, StyleSheet, Text, View } from '@react-pdf/renderer';
 import { renderPdfToBuffer } from '@/lib/pdf/pdfkit-sync-deflate';
 import type { DocumentProps } from '@react-pdf/renderer';
 import React from 'react';
+import { watermarkTestInvoicePdf } from "@/lib/trial/watermark";
 
 export interface ReminderHistoryEntry {
   level: number;
@@ -307,5 +308,5 @@ export async function renderReminderHistoryPdf(
     ReminderHistoryPdfTemplate,
     props
   ) as unknown as React.ReactElement<DocumentProps>;
-  return renderPdfToBuffer(document);
+  return watermarkTestInvoicePdf(props.invoiceNumber, await renderPdfToBuffer(document));
 }

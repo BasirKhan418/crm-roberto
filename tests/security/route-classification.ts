@@ -457,6 +457,23 @@ export const ROUTE_CLASSIFICATION: Record<string, RouteClass> = {
   "/api/settings/templates/apply": "company",
   "/api/public/templates": "public",
   // end M09/B6
+  // Universal trial + public registration: the /signup wizard (public, rate limited, emailed 6-digit code; verify sets
+  // the session cookie of the new owner), the Super Admin trial / registration settings, registrations review, company
+  // provisioning and commercial dashboard (admin-token only), and the CRM trial status / subscription request
+  // (company from the session; the request is administrator only).
+  "/api/register": "public",
+  "/api/register/options": "public",
+  "/api/register/resend": "public",
+  "/api/register/verify": "public",
+  "/api/admin/platform-settings": "admin",
+  "/api/admin/registrations": "admin",
+  "/api/admin/registrations/[id]/approve": "admin",
+  "/api/admin/registrations/[id]/reject": "admin",
+  "/api/admin/companies/provision": "admin",
+  "/api/admin/commercial": "admin",
+  "/api/trial": "company-self",
+  "/api/settings/subscription-request": "company-self",
+  // end universal trial
   // M10/B4: Super Admin per-company data export (admin-token only; [id] = company id from the URL,
   // [exportId] must belong to that company → else 404; download = 302 to a 300 s presigned URL).
   "/api/admin/companies/[id]/exports": "admin",

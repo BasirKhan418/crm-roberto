@@ -6,6 +6,8 @@ import { usePathname } from 'next/navigation';
 
 import { AppSidebar } from '@/components/app-sidebar';
 import { LicenceBanner } from '@/components/licence-banner';
+import { TrialBanner } from '@/components/trial/trial-banner';
+import { TrialUpsellListener } from '@/components/trial/trial-upsell-listener';
 import FirstVisitGuide from '@/components/onboarding/first-visit-guide';
 import { SiteHeader } from '@/components/site-header';
 import { SidebarInset, SidebarProvider } from '@/components/ui/sidebar';
@@ -91,6 +93,9 @@ export function CrmFrame({ children, page }: { children: ReactNode; page?: CrmPa
             >
               {/* M09/F1: licence banner (trial ending, payment overdue, cancelled in grace). */}
               <LicenceBanner />
+              {/* Universal free trial: days left / read-only notice, and the "subscribe" dialog on any trial refusal. */}
+              <TrialBanner />
+              <TrialUpsellListener />
               <div className={cn('min-w-0 overflow-x-clip p-3 sm:p-4', panelTone)}>
                 <div className="flex min-w-0 flex-col gap-4 *:min-w-0">
                   {children}

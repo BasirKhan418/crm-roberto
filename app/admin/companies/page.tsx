@@ -6,6 +6,7 @@ import { useRouter } from 'next/navigation';
 import { ArrowUpRight, BarChart3, Building2, ChevronLeft, ChevronRight, Loader2, PauseCircle, PlayCircle, RefreshCw, Search, UserRound, Users } from 'lucide-react';
 import { toast } from 'sonner';
 
+import { ProvisionCompanyDialog } from '@/components/admin/platform/ProvisionCompanyDialog';
 import { useLocale } from '@/components/providers/locale-provider';
 import {
   AlertDialog,
@@ -313,7 +314,7 @@ export default function AdminCompaniesPage() {
             <CardDescription>{t.subtitle}</CardDescription>
           </div>
           {/* Full-width toolbar under the title: the search gets the room it needs; all controls share one height. */}
-          <div className="grid w-full min-w-0 gap-2 sm:grid-cols-[minmax(0,1fr)_12rem_auto]">
+          <div className="grid w-full min-w-0 gap-2 sm:grid-cols-[minmax(0,1fr)_12rem_auto_auto]">
             <div className="relative min-w-0">
               <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
               <Input className="h-11 w-full rounded-xl pl-9" value={search} onChange={(event) => setSearch(event.target.value)} placeholder={t.search} aria-label={t.search} />
@@ -332,6 +333,7 @@ export default function AdminCompaniesPage() {
               <RefreshCw className={`size-4 ${loading ? 'animate-spin' : ''}`} />
               {t.refresh}
             </Button>
+            <ProvisionCompanyDialog onCreated={() => void loadData()} />
           </div>
         </CardHeader>
         <CardContent className="space-y-3">

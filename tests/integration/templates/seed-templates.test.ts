@@ -1,5 +1,5 @@
 /**
- * M09/B6 (T2): scripts/seed-industry-templates.ts — the six templates are inserted published at version 1, each one
+ * M09/B6 (T2): scripts/seed-industry-templates.ts — the templates are inserted published at version 1, each one
  * validates against the M02 schemas (stored document → validator), a re-run changes nothing (except the upsert's updatedAt, like seed:catalogue), a Super Admin's edits
  * survive a re-run, and the public listing exposes key / name / description / icon only (index-backed query).
  */
@@ -14,7 +14,7 @@ import { clearDb, startMongo, stopMongo } from "@/tests/setup/mongo";
 import { createCustomFieldSchema } from "@/validators/custom-field.schema";
 import { createWorkflowSchema } from "@/validators/workflow.schema";
 
-const KEYS = ["construction", "retail", "graphic_design", "it_services", "cleaning", "professional_services"];
+const KEYS = ["construction", "retail", "graphic_design", "it_services", "cleaning", "professional_services", "electrician", "plumber", "painter", "garage", "carpenter", "gardener"];
 
 beforeAll(async () => {
   await startMongo();
@@ -27,8 +27,8 @@ beforeEach(async () => {
 });
 
 describe("seedIndustryTemplates", () => {
-  it("inserts the six published templates; every stored field and workflow passes the M02 schemas", async () => {
-    expect(await seedIndustryTemplates()).toEqual({ inserted: 6, matched: 0 });
+  it("inserts the published templates; every stored field and workflow passes the M02 schemas", async () => {
+    expect(await seedIndustryTemplates()).toEqual({ inserted: KEYS.length, matched: 0 });
     const docs = await IndustryTemplate.find().sort({ sortOrder: 1 }).lean<Array<Record<string, unknown>>>();
     expect(docs.map((doc) => doc.key)).toEqual(KEYS);
     for (const doc of docs) {
@@ -47,12 +47,12 @@ describe("seedIndustryTemplates", () => {
   it("is idempotent and keeps a Super Admin's edits on a re-run", async () => {
     await seedIndustryTemplates();
     const before = JSON.stringify(await IndustryTemplate.find().sort({ key: 1 }).select("-updatedAt").lean());
-    expect(await seedIndustryTemplates()).toEqual({ inserted: 0, matched: 6 });
+    expect(await seedIndustryTemplates()).toEqual({ inserted: 0, matched: KEYS.length });
     expect(JSON.stringify(await IndustryTemplate.find().sort({ key: 1 }).select("-updatedAt").lean())).toBe(before);
 
     await IndustryTemplate.updateOne({ key: "construction" }, { $set: { "name.fr": "Rénovation", "terminology.project": { en: "Site", fr: "Rénovation" }, isPublished: false, version: 3 } });
     await IndustryTemplate.deleteOne({ key: "retail" });
-    expect(await seedIndustryTemplates()).toEqual({ inserted: 1, matched: 5 });
+    expect(await seedIndustryTemplates()).toEqual({ inserted: 1, matched: KEYS.length - 1 });
     const construction = await IndustryTemplate.findOne({ key: "construction" }).lean<Record<string, unknown>>();
     expect(construction).toMatchObject({ name: { fr: "Rénovation" }, isPublished: false, version: 3 });
     expect((construction!.terminology as Record<string, unknown>).project).toEqual({ en: "Site", fr: "Rénovation" });

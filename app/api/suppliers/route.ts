@@ -9,6 +9,7 @@ import { createSupplierSchema } from '@/validators/supplier.schema';
 import { customFieldListConditions, customFieldsForCreate, withCustomFields } from '@/lib/custom-fields/route-helpers';
 import { createI18nKey } from "@/lib/i18n/messages";
 import { unexpectedErrorMessage } from "@/lib/i18n/server-messages";
+import { trialErrorResponse } from '@/lib/trial/http';
 
 export async function GET(request: NextRequest) {
   try {
@@ -73,6 +74,8 @@ export async function POST(request: NextRequest) {
 
     return NextResponse.json({ success: true, message: createI18nKey("serverMessages.supplierCreatedSuccessfully"), data: created }, { status: 201 });
   } catch (error) {
+    const trialAnswer = trialErrorResponse(error);
+    if (trialAnswer) return trialAnswer;
     return NextResponse.json({ success: false, message: unexpectedErrorMessage(error, "Error creating supplier") }, { status: 500 });
   }
 }

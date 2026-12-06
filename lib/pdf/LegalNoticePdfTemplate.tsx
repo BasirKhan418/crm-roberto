@@ -2,6 +2,7 @@ import { Document, Image, Page, StyleSheet, Text, View } from '@react-pdf/render
 import { renderPdfToBuffer } from '@/lib/pdf/pdfkit-sync-deflate';
 import type { DocumentProps } from '@react-pdf/renderer';
 import React from 'react';
+import { watermarkTestInvoicePdf } from "@/lib/trial/watermark";
 
 export interface LegalNoticeCompanyProfile {
   logo?: string | null;
@@ -339,5 +340,5 @@ export function LegalNoticePdfTemplate(props: LegalNoticePdfProps) {
 
 export async function renderLegalNoticePdf(props: LegalNoticePdfProps): Promise<Buffer> {
   const document = React.createElement(LegalNoticePdfTemplate, props) as unknown as React.ReactElement<DocumentProps>;
-  return renderPdfToBuffer(document);
+  return watermarkTestInvoicePdf(props.invoiceNumber, await renderPdfToBuffer(document));
 }

@@ -22,6 +22,7 @@ import { computeQuoteLine, computeQuoteTotalsFromComputedLines, isMoneyLine, nor
 import { resolveReminderLocalePreference } from '@/lib/reminders/formal-notice';
 import { buildInvoicePayUrl, generatePaymentToken, generateTokenExpiry, isTokenExpired } from '@/lib/tokens';
 import { buildPdfExtras } from '@/lib/custom-fields/pdf-server';
+import { watermarkTestInvoicePdf } from '@/lib/trial/watermark';
 
 export type RecurrenceFrequency = 'monthly' | 'quarterly' | 'yearly' | 'custom';
 
@@ -513,15 +514,17 @@ async function renderInvoicePdfForAutoSend({
       locale,
     }) as unknown as React.ReactElement<DocumentProps>;
 
+  let pdf: Buffer;
   try {
-    return await renderPdfToBuffer(createPdfDocument());
+    pdf = await renderPdfToBuffer(createPdfDocument());
   } catch {
     if (!companyProfile?.logoUrl) {
       throw new Error('Failed to generate recurring invoice PDF');
     }
 
-    return renderPdfToBuffer(createPdfDocument(''));
+    pdf = await renderPdfToBuffer(createPdfDocument(''));
   }
+  return watermarkTestInvoicePdf(invoice.invoiceNumber, pdf);
 }
 
 export async function autoSendRecurringInvoiceToClient({

@@ -10,6 +10,47 @@ import { denyIfCompanyInactive } from "@/lib/company-route-access";
 import { loadTerminologySources } from "@/db/repository/industry-templates";
 import { flattenTerminology, type TerminologyMap } from "@/lib/terminology-client";
 import checkMe from "@/utils/middlewares/checkMe";
+import ConnectDbForTrial from "@/db/connectDb";
+import CompanyRegistration from "@/db/models/CompanyRegistration";
+import { loadCompanyTrial } from "@/db/repository/trial";
+import { trialDaysLeft, trialPhase } from "@/lib/trial/config";
+
+/**
+ * Free trial (additive key `user.trial`): phase, end date and days left, for the banner and the "subscribe" prompts.
+ * null = the company never had the trial. Never throws.
+ */
+async function trialFor(companyId: string | null | undefined) {
+    if (!companyId) return null;
+    try {
+        const trial = await loadCompanyTrial(companyId);
+        const phase = trialPhase(trial);
+        if (phase === "none" || !trial) return null;
+        const now = new Date();
+        return {
+            phase,
+            endsAt: new Date(trial.endsAt).toISOString(),
+            daysLeft: phase === "active" ? trialDaysLeft(trial.endsAt, now) : 0,
+            retentionEndsAt: trial.retentionEndsAt ? new Date(trial.retentionEndsAt).toISOString() : null,
+        };
+    } catch (error) {
+        console.warn("GET /api/me: trial unavailable", { error: error instanceof Error ? error.message : String(error) });
+        return null;
+    }
+}
+
+/** Company details typed at sign-up (/signup), to pre-fill the onboarding form (additive key `user.signupPrefill`). */
+async function signupPrefillFor(companyId: string | null | undefined, isOnboardingComplete: boolean | undefined) {
+    if (!companyId || isOnboardingComplete) return null;
+    try {
+        await ConnectDbForTrial();
+        const row = await CompanyRegistration.findOne({ companyId, status: "approved" })
+            .select("companyName phone vatNumber country")
+            .lean<{ companyName?: string; phone?: string | null; vatNumber?: string | null; country?: string | null } | null>();
+        return row ? { companyName: row.companyName ?? "", phone: row.phone ?? "", vatNumber: row.vatNumber ?? "", country: row.country ?? "" } : null;
+    } catch {
+        return null;
+    }
+}
 
 const CLEAR_SESSION_MESSAGES = new Set([
     i18nKey("auth.invalidToken"),
@@ -120,6 +161,10 @@ export async function GET(request: NextRequest) {
             ),
             terminologyFor(me.user.companyId),
         ]);
+        const [trial, signupPrefill] = await Promise.all([
+            trialFor(me.user.companyId),
+            signupPrefillFor(me.user.companyId, (me.user as { isOnboardingComplete?: boolean }).isOnboardingComplete),
+        ]);
         const modulePermissions = Object.fromEntries(modulePermissionEntries) as ModulePermissionsMap;
 
         return NextResponse.json({
@@ -129,6 +174,8 @@ export async function GET(request: NextRequest) {
                 ...me.user,
                 modulePermissions,
                 terminology,
+                trial,
+                ...(signupPrefill ? { signupPrefill } : {}),
             },
         });
     } catch (error) {

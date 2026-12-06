@@ -12,6 +12,7 @@ import { resolveCompanyOwnerUserId } from '@/db/repository/company-owner';
 import { authorizeCompanyRoute } from '@/lib/company-route-access';
 import { scopedFilter } from '@/lib/tenant';
 import { createI18nKey } from "@/lib/i18n/messages";
+import { trialFeatureGate } from '@/db/repository/trial';
 
 export const runtime = 'nodejs';
 
@@ -32,6 +33,8 @@ export async function POST(req: NextRequest) {
       return access.response;
     }
     const { user } = access;
+    const trialRestricted = await trialFeatureGate(access.companyId, 'onlinePayments');
+    if (trialRestricted) return trialRestricted;
 
     const body = (await req.json()) as CheckoutBody;
     const invoiceId = typeof body.invoiceId === 'string' ? body.invoiceId.trim() : '';

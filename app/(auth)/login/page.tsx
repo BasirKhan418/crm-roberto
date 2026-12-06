@@ -14,7 +14,7 @@ import {
   Eye,
   EyeOff,
   Loader2,
-  MailCheck,
+  Sparkles,
 } from "lucide-react"
 
 import { Button } from "@/components/ui/button"
@@ -41,10 +41,10 @@ const loginMessages = {
     forgotPassword: "Forgot password?",
     loginButton: "Login",
     actionsHeading: "Choose how you want to continue",
-    signupDescription: "Join an existing company workspace.",
-    signupCta: "Accept Invitation",
-    workspaceDescription: "Set up a new company workspace.",
-    workspaceCta: "Create Company Space",
+    signupDescription: "Create your company workspace — free trial, no credit card.",
+    signupCta: "Start a free trial",
+    workspaceDescription: "You received a workspace setup code from ROBY HUB.",
+    workspaceCta: "I have a setup code",
     accountantDescription: "Use the dedicated external accountant access.",
     accountantCta: "Accountant Portal",
     toastLoginSuccess: "Login successful! Redirecting to dashboard...",
@@ -59,10 +59,10 @@ const loginMessages = {
     forgotPassword: "Mot de passe oubli\u00e9\u00a0?",
     loginButton: "Connexion",
     actionsHeading: "Choisissez comment continuer",
-    signupDescription: "Rejoignez un espace entreprise existant.",
-    signupCta: "Accepter l'invitation",
-    workspaceDescription: "Créez un nouvel espace entreprise.",
-    workspaceCta: "Créer l'espace entreprise",
+    signupDescription: "Créez l'espace de votre entreprise — essai gratuit, sans carte bancaire.",
+    signupCta: "Commencer l'essai gratuit",
+    workspaceDescription: "Vous avez reçu un code de création d'espace de ROBY HUB.",
+    workspaceCta: "J'ai un code de création",
     accountantDescription: "Utilisez l'accès dédié aux comptables externes.",
     accountantCta: "Portail comptable",
     toastLoginSuccess: "Connexion r\u00e9ussie\u00a0! Redirection vers le tableau de bord...",
@@ -224,7 +224,7 @@ export default function LoginPage() {
 
         <nav className="divide-y divide-zinc-100 overflow-hidden rounded-xl border border-zinc-200 bg-white">
           {[
-            { href: "/signup", icon: MailCheck, title: t.signupCta, description: t.signupDescription, accent: false },
+            { href: "/signup", icon: Sparkles, title: t.signupCta, description: t.signupDescription, accent: false },
             { href: "/workspace-setup", icon: Building2, title: t.workspaceCta, description: t.workspaceDescription, accent: false },
             { href: "/accountant-portal/login", icon: Calculator, title: t.accountantCta, description: t.accountantDescription, accent: true },
           ].map(({ href, icon: Icon, title, description, accent }) => (

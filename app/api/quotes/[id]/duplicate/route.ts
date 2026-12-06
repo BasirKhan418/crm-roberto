@@ -6,6 +6,7 @@ import { authorizeCompanyRoute } from '@/lib/company-route-access';
 import { numberingConflictResponse } from '@/lib/numbering/http';
 import { createI18nKey } from "@/lib/i18n/messages";
 import { unexpectedErrorMessage } from "@/lib/i18n/server-messages";
+import { trialErrorResponse } from '@/lib/trial/http';
 
 interface RouteParams {
   params: Promise<{ id: string }>;
@@ -41,6 +42,8 @@ export async function POST(_request: NextRequest, { params }: RouteParams) {
 
     return NextResponse.json({ success: true, data: result.quote }, { status: 201 });
   } catch (error) {
+    const trialAnswer = trialErrorResponse(error);
+    if (trialAnswer) return trialAnswer;
     const conflict = numberingConflictResponse(error);
     if (conflict) return conflict;
     return NextResponse.json({ success: false, message: unexpectedErrorMessage(error, "Error duplicating quote") }, { status: 500 });

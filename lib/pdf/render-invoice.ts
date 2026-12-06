@@ -3,6 +3,7 @@
  * (moved unchanged from the route). Returns null when the invoice is not in the tenant scope.
  */
 import type { DocumentProps } from '@react-pdf/renderer';
+import { finalizeCompanyPdf } from "@/db/repository/trial-documents";
 import { renderPdfToBuffer } from '@/lib/pdf/pdfkit-sync-deflate';
 import React from 'react';
 
@@ -176,7 +177,14 @@ export async function renderInvoicePdf(params: {
       locale,
     }) as unknown as React.ReactElement<DocumentProps>;
 
-    const pdfBuffer = await renderPdfToBuffer(invoicePdf);
+    // Trial: counted against the documents quota; trial and TEST-numbered invoices always carry the watermark.
+    const pdfBuffer = await finalizeCompanyPdf({
+      companyId: params.companyId,
+      documentKey: `invoice:${String(invoice._id)}`,
+      createdAt: (invoice as { createdAt?: Date | string | null }).createdAt ?? null,
+      isTestDocument: (invoice as { isTestDocument?: boolean | null }).isTestDocument ?? false,
+      pdf: await renderPdfToBuffer(invoicePdf),
+    });
     const attachmentFilename = `${formatInvoiceDisplayNumber(locale, invoice.invoiceNumber)}.pdf`;
 
     return { buffer: pdfBuffer, fileName: attachmentFilename };

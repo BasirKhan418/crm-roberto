@@ -6,6 +6,7 @@ import { runLicencePass } from '@/lib/cron/licence-pass';
 import { runRecurrencePass } from '@/lib/cron/recurrence-pass';
 import { runReminderPass } from '@/lib/cron/reminder-pass';
 import { safeEqualSecret } from "@/lib/security/secret-compare";
+import { runTrialPass } from '@/lib/cron/trial-pass';
 
 function readCronSecret(request: NextRequest): string {
   const explicitSecret = request.headers.get('x-cron-secret')?.trim();
@@ -39,6 +40,8 @@ async function runCron(request: NextRequest) {
     const invoiceSchedule = (await runInvoiceSchedulePass()).totals;
     // M09/B4 (M09-D10): daily licence pass (trial end, grace, suspension, renewal reminders; idempotent).
     const licences = (await runLicencePass()).totals;
+    // Universal free trial: reminders, expiry, retention, daily commercial snapshot (idempotent).
+    const trials = (await runTrialPass()).totals;
 
     const totals = {
       reminder,
@@ -46,6 +49,7 @@ async function runCron(request: NextRequest) {
       amendmentExpiry,
       invoiceSchedule,
       licences,
+      trials,
     };
 
     console.info({ event: 'cron-run-end', timestamp: new Date().toISOString(), ...totals });

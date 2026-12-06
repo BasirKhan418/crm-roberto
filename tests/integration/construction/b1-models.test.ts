@@ -220,7 +220,7 @@ describe("CompanySettings billing + numbering, and number allocation", () => {
       await session.endSession();
     }
     const next = await allocateConstructionNumber({ companyId, docType: "creditNote", date: june });
-    expect(next).toEqual({ number: "AV-2026-002", pattern: "AV-{YYYY}-{SEQ:3}", sequence: 2 });
+    expect(next).toEqual({ number: "AV-2026-002", pattern: "AV-{YYYY}-{SEQ:3}", sequence: 2, isTestDocument: false });
     expect((await allocateConstructionNumber({ companyId, docType: "creditNote", date: new Date("2026-12-31T23:30:00.000Z") })).number).toBe("AV-2027-001");
   });
 });

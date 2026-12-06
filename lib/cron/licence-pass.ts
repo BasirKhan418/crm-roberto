@@ -37,6 +37,7 @@ import {
   type LicenceCronInput,
 } from "@/lib/modules/subscription-state";
 import { localeOf, notifyUsers, type NotifyLocale } from "@/lib/notifications/notify";
+import { TRIAL_PLAN_KEY } from "@/lib/trial/config";
 
 type ObjectIdT = mongoose.Types.ObjectId;
 
@@ -220,6 +221,8 @@ export async function runLicencePass(params: { now?: Date } = {}): Promise<{ ran
     const totals = emptyTotals();
     const renewalWindowEnd = new Date(now.getTime() + RENEWAL_REMINDER_DAYS * DAY_MS);
     const candidates = await CompanySubscription.find({
+      // The universal free trial has its own pass (lib/cron/trial-pass.ts): read-only at the end, never suspended.
+      planKey: { $ne: TRIAL_PLAN_KEY },
       $or: [
         { status: "trialing", trialEndsAt: { $lte: now } },
         { status: { $in: ["past_due", "grace", "cancelled"] } },

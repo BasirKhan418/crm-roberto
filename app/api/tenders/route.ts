@@ -13,6 +13,8 @@ import { scheduleTenderExtraction } from "@/lib/tenders/schedule";
 import { getClientIp } from "@/utils/api/request";
 import { buildValidationError } from "@/utils/api/validation";
 import { createTenderSchema, tenderListQueryInput, tenderListQuerySchema } from "@/validators/tender.schema";
+import { recordConsumption } from "@/db/repository/consumption";
+import { recordTrialUsage, trialQuotaPrecheck } from "@/db/repository/trial";
 
 /** GET /api/tenders (tenders:view, feature construction): paginated list, newest first, without rows. */
 export async function GET(request: NextRequest) {
@@ -75,6 +77,9 @@ export async function POST(request: NextRequest) {
     }
     if (!detected) return invalidField("mimeType", "tenders.validation.fileTypeNotAllowed");
 
+    // Free trial: the AI tender imports quota.
+    const trialLimited = await trialQuotaPrecheck(auth.companyId, "aiTenderImports");
+    if (trialLimited) return trialLimited;
     const created = await createTender({
       companyId: auth.companyObjectId,
       scope: auth.tenant,
@@ -96,6 +101,8 @@ export async function POST(request: NextRequest) {
     if (!created.success) return failureResponse(created);
 
     const id = String(created.data.tender._id);
+    await recordTrialUsage(auth.companyId, "aiTenderImports", id);
+    void recordConsumption(auth.companyId, "aiTenderImports");
     const queued = await scheduleTenderExtraction({ companyId: auth.companyId, tenderId: id, attempt: 0 });
     return NextResponse.json(
       {

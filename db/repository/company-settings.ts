@@ -91,7 +91,7 @@ async function hasNumberedDocumentInYear(companyId: mongoose.Types.ObjectId, doc
   if ((await peekSequence({ companyId, key: `${docType}:${year}` })) > 0) return true;
   const scope = await loadTenantScope(companyId);
   if (docType === "invoice") {
-    return Boolean(await Invoice.exists(scopedFilter(scope, "userId", { invoiceNumberYear: year })));
+    return Boolean(await Invoice.exists(scopedFilter(scope, "userId", { invoiceNumberYear: year, isTestDocument: { $ne: true } })));
   }
   return Boolean(await Quote.exists(scopedFilter(scope, "user", { quoteNumberYear: year })));
 }

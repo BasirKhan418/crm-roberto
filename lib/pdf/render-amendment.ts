@@ -6,6 +6,7 @@
  * The company always comes from the amendment record (public flows: never from the request).
  */
 import type { DocumentProps } from "@react-pdf/renderer";
+import { finalizeCompanyPdf } from "@/db/repository/trial-documents";
 import { renderPdfToBuffer } from "@/lib/pdf/pdfkit-sync-deflate";
 import mongoose from "mongoose";
 import React from "react";
@@ -165,11 +166,14 @@ export async function renderAmendmentPdf(input: AmendmentPdfInput): Promise<Buff
   const element = (logoUrl: string | null, withPhotos: boolean) =>
     React.createElement(AmendmentPdfTemplate, { data: data(logoUrl, withPhotos) }) as unknown as React.ReactElement<DocumentProps>;
   const logoUrl = profile?.logoUrl || null;
+  const finalize = (pdf: Buffer) =>
+    finalizeCompanyPdf({ companyId, documentKey: `amendment:${amendment.number}`, createdAt: amendment.sentAt, pdf });
   try {
-    return await renderPdfToBuffer(element(logoUrl, true));
+    return await finalize(await renderPdfToBuffer(element(logoUrl, true)));
   } catch (error) {
+    if ((error as { name?: string } | null)?.name === "TrialLimitError") throw error;
     // A remote logo or an undecodable thumbnail: retry once without them (quote PDF pattern).
     if (!logoUrl && photos.length === 0) throw error;
-    return renderPdfToBuffer(element(null, false));
+    return finalize(await renderPdfToBuffer(element(null, false)));
   }
 }

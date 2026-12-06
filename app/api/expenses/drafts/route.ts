@@ -9,6 +9,7 @@ import { buildValidationError } from "@/utils/api/validation";
 import { getClientIp } from "@/utils/api/request";
 import { createI18nKey } from "@/lib/i18n/messages";
 import { unexpectedErrorMessage } from "@/lib/i18n/server-messages";
+import { recordTrialUsage, trialQuotaPrecheck } from "@/db/repository/trial";
 
 export async function POST(request: NextRequest) {
   try {
@@ -24,6 +25,9 @@ export async function POST(request: NextRequest) {
       return NextResponse.json(buildValidationError(parsed.error), { status: 400 });
     }
 
+    // Free trial: one OCR analysis per draft document.
+    const trialLimited = await trialQuotaPrecheck(auth.context.user.companyId || "", "ocrAnalyses");
+    if (trialLimited) return trialLimited;
     const created = await createDraftFromAttachment({
       companyId: auth.context.user.companyId || "",
       createdBy: auth.context.user.id,
@@ -35,6 +39,7 @@ export async function POST(request: NextRequest) {
       return NextResponse.json(created, { status: 400 });
     }
 
+    await recordTrialUsage(auth.context.user.companyId || "", "ocrAnalyses", String(created.expense._id));
     let ocrQueued = false;
     let ocrQueueMessage: string | null = null;
 

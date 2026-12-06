@@ -31,6 +31,7 @@ import { canDeleteProject, canTransitionProjectStatus, type ProjectStatusValue }
 import { scopedFilter, type TenantScope } from "@/lib/tenant";
 import { buildPagination, type PaginationMeta } from "@/utils/api/query";
 import type { CreateProjectInput, ProjectLinkType, ProjectListQuery } from "@/validators/project.schema";
+import { assertTrialCapacity, recordTrialUsage } from "@/db/repository/trial";
 
 type IdLike = string | mongoose.Types.ObjectId;
 type Failure = { success: false; status: number; message: string; field?: string };
@@ -304,11 +305,14 @@ export async function createProject(params: {
   };
   const payload = await applyInitialWorkflowStep({ companyId, entity: "project", userId: params.userId, payload: base });
 
+  // Free trial: the projects / sites quota (TrialLimitError → 402 "subscribe").
+  await assertTrialCapacity(companyId, "projects");
   let created: ProjectRow | null = null;
   if (params.session) {
     const number = await allocateProjectNumber(companyId, new Date());
     const [doc] = await Project.create([{ ...payload, number }], { session: params.session });
     created = doc.toObject() as ProjectRow;
+    await recordTrialUsage(companyId, "projects", String(created._id));
     const [view] = await enrich(companyId, params.scope, [created]);
     return { success: true, data: view };
   }
@@ -322,6 +326,7 @@ export async function createProject(params: {
     }
   }
   if (!created) return fail(409, "projects.numberConflict");
+  await recordTrialUsage(companyId, "projects", String(created._id));
 
   await announceCreatedProject({ companyId, project: created, userId: params.userId, ipAddress: params.ipAddress });
   const [view] = await enrich(companyId, params.scope, [created]);

@@ -73,6 +73,8 @@ import Ticket from "@/db/models/Ticket";
 import TicketAttachment from "@/db/models/TicketAttachment";
 import TicketMessage from "@/db/models/TicketMessage";
 import TimeEntry from "@/db/models/TimeEntry";
+import TrialUsage from "@/db/models/TrialUsage";
+import UsageCounter from "@/db/models/UsageCounter";
 import User from "@/db/models/User";
 import WorkItem from "@/db/models/WorkItem";
 import WorkflowDefinition from "@/db/models/WorkflowDefinition";
@@ -155,6 +157,8 @@ export const TENANT_COLLECTIONS: TenantCollectionEntry[] = [
   entry(TicketAttachment),
   entry(TicketMessage),
   entry(TimeEntry),
+  entry(TrialUsage),
+  entry(UsageCounter),
   // Users of the company: password, invitation / calendar-feed token hashes go via redactSecrets (any depth).
   entry(User, ["password", "invitationTokenHash", "calendarFeedTokenHash"]),
   entry(WorkItem),
@@ -171,6 +175,8 @@ export const COMPANY_COLLECTION: TenantCollectionEntry = entry(Company);
 export const TENANT_COLLECTION_EXCLUSIONS: Record<string, string> = {
   CompanyExport:
     "Export bookkeeping of the platform (status, storage key of earlier ZIPs); not company business data and would nest exports.",
+  CompanyRegistration:
+    "Pre-company sign-up record of the public registration (verification code and password hashes, review state); the company is linked only once created, and its data lives in Company / User.",
 };
 
 /** Model names covered by the registry (exported or excluded). */

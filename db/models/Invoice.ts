@@ -544,6 +544,9 @@ const InvoiceSchema = new mongoose.Schema(
     // are POSITIVE documents (status "paid", never a paymentToken) that every aggregate counts NEGATIVE (M07/B7).
     // projectId (above, M03) also links project-billing invoices. Money in cents, like the rest of the invoice.
     invoiceKind: { type: String, enum: INVOICE_KINDS, default: "standard" },
+    // Created during the company's free trial: numbered in the separate TEST series (never the official one) and
+    // its PDF always carries the DEMO / TEST watermark, even after the company subscribes.
+    isTestDocument: { type: Boolean, default: false },
     progressLines: { type: [InvoiceProgressLineSchema], default: undefined },
     advanceRecovery: { type: InvoiceAdvanceRecoverySchema, default: null },
     advanceSettings: { type: InvoiceAdvanceSettingsSchema, default: null },

@@ -17,7 +17,7 @@ export type IndustryOption = {
 export const INDUSTRY_SKIP = "__skip__";
 export const INDUSTRY_KEY_PATTERN = /^[a-z][a-z0-9_]{1,39}$/;
 
-export const INDUSTRY_ICON_NAMES = ["HardHat", "Store", "Palette", "Monitor", "Sparkles", "Briefcase"] as const;
+export const INDUSTRY_ICON_NAMES = ["HardHat", "Store", "Palette", "Monitor", "Sparkles", "Briefcase", "Zap", "Wrench", "PaintRoller", "Car", "Hammer", "Trees"] as const;
 export type IndustryIconName = (typeof INDUSTRY_ICON_NAMES)[number];
 
 export function industryIconName(icon: unknown): IndustryIconName {
