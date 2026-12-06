@@ -20,7 +20,7 @@ import ConnectDb from "@/db/connectDb";
 import Admin from "@/db/models/Admin";
 import Company from "@/db/models/Company";
 import CompanyRegistration, { REGISTRATION_STATUSES, type RegistrationStatus } from "@/db/models/CompanyRegistration";
-import User from "@/db/models/User";
+import { freeEmailForNewWorkspace, isEmailHeld } from "@/db/repository/account-recovery";
 import { recordAuditLog } from "@/db/repository/audit";
 import { createCompanyOwnerAccount } from "@/db/repository/company";
 import { applyIndustryAtWorkspaceSetup, isPublishedTemplateKey } from "@/db/repository/industry-templates";
@@ -109,7 +109,7 @@ export async function startRegistration(input: RegisterInput, context: { ip?: st
   if (input.industryKey && !(await isPublishedTemplateKey(input.industryKey))) {
     return { success: false, status: 400, message: createI18nKey("templates.errors.unknownIndustry"), field: "industryKey" };
   }
-  if (await User.exists({ email: input.email })) return fail(409, "emailInUse", { field: "email" });
+  if (await isEmailHeld(input.email)) return fail(409, "emailInUse", { field: "email" });
   if (await CompanyRegistration.exists({ email: input.email, status: "pending_approval" })) return fail(409, "pendingApproval", { field: "email" });
 
   const token = randomBytes(32).toString("base64url");
@@ -180,7 +180,7 @@ export async function verifyRegistration(params: { token: string; code: string; 
     await CompanyRegistration.updateOne({ _id: row._id }, { $inc: { codeAttempts: 1 } });
     return fail(400, "wrongCode", { field: "code" });
   }
-  if (await User.exists({ email: row.email })) return fail(409, "emailInUse");
+  if (await isEmailHeld(row.email)) return fail(409, "emailInUse");
 
   const settings = await getPlatformSettings({ fresh: true });
   const approval = settings.registration.mode === "approval";
@@ -209,6 +209,8 @@ export async function verifyRegistration(params: { token: string; code: string; 
 async function provisionRegistration(row: RegistrationRow, context: { actorAdminId: string | null; ip: string | null }): Promise<Result<{ user: Extract<VerifyOutcome, { status: "approved" }>["user"]; companyId: string }>> {
   const full = row.passwordHash ? row : await CompanyRegistration.findOne({ _id: row._id }).select("+passwordHash").lean<RegistrationRow | null>();
   if (!full?.passwordHash) return fail(409, "passwordMissing");
+  // The verified code proves the email belongs to the applicant: an orphaned account holding it is released.
+  if (!(await freeEmailForNewWorkspace(full.email, { adminId: context.actorAdminId, ip: context.ip, reason: "registration" }))) return fail(409, "emailInUse");
   const created = await createCompanyOwnerAccount({ companyName: full.companyName, ownerName: full.ownerName, email: full.email, passwordHash: full.passwordHash, locale: full.locale });
   if (!created.success || !created.user) return fail(409, "emailInUse");
   const companyId = created.user.companyId;

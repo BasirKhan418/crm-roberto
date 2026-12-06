@@ -467,6 +467,9 @@ export const ROUTE_CLASSIFICATION: Record<string, RouteClass> = {
   "/api/register/verify": "public",
   "/api/admin/platform-settings": "admin",
   "/api/admin/registrations": "admin",
+  // Account recovery: email lookup and release of accounts without a live workspace.
+  "/api/admin/accounts": "admin",
+  "/api/admin/accounts/[id]/release": "admin",
   "/api/admin/registrations/[id]/approve": "admin",
   "/api/admin/registrations/[id]/reject": "admin",
   "/api/admin/companies/provision": "admin",

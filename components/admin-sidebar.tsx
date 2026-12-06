@@ -16,6 +16,7 @@ import {
   TrendingUp,
   UserPlus,
   Timer,
+  UserSearch,
 } from 'lucide-react';
 
 import {
@@ -39,6 +40,7 @@ const adminNavItems = [
   { key: 'commercial', url: '/admin/commercial', icon: <TrendingUp /> },
   { key: 'companies', url: '/admin/companies', icon: <Building2 /> },
   { key: 'registrations', url: '/admin/registrations', icon: <UserPlus /> },
+  { key: 'accounts', url: '/admin/accounts', icon: <UserSearch /> },
   { key: 'trialSettings', url: '/admin/trial-settings', icon: <Timer /> },
   { key: 'logs', url: '/admin/logs', icon: <ClipboardList /> },
   // M09/F3 + F4 (Templates → M09/F5 page)
@@ -86,8 +88,8 @@ const sidebarMessages = {
 } as const;
 
 const navLabels = {
-  en: { dashboard: 'Platform Dashboard', commercial: 'Commercial', companies: 'Companies', registrations: 'Registrations', trialSettings: 'Trial & registration', logs: 'Logs', modules: 'Modules', plans: 'Plans', subscriptions: 'Subscriptions', templates: 'Templates' },
-  fr: { dashboard: 'Tableau plateforme', commercial: 'Commercial', companies: 'Entreprises', registrations: 'Inscriptions', trialSettings: 'Essai & inscription', logs: 'Journaux', modules: 'Modules', plans: 'Formules', subscriptions: 'Abonnements', templates: 'Modèles' },
+  en: { dashboard: 'Platform Dashboard', commercial: 'Commercial', companies: 'Companies', registrations: 'Registrations', accounts: 'Accounts', trialSettings: 'Trial & registration', logs: 'Logs', modules: 'Modules', plans: 'Plans', subscriptions: 'Subscriptions', templates: 'Templates' },
+  fr: { dashboard: 'Tableau plateforme', commercial: 'Commercial', companies: 'Entreprises', registrations: 'Inscriptions', accounts: 'Comptes', trialSettings: 'Essai & inscription', logs: 'Journaux', modules: 'Modules', plans: 'Formules', subscriptions: 'Abonnements', templates: 'Modèles' },
 } as const;
 
 export function AdminSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {

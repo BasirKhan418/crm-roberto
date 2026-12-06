@@ -8,6 +8,7 @@ import ConnectDb from "@/db/connectDb";
 import Company from "@/db/models/Company";
 import Plan from "@/db/models/Plan";
 import User from "@/db/models/User";
+import { freeEmailForNewWorkspace, isEmailHeld } from "@/db/repository/account-recovery";
 import { buildUniqueCompanySlug, createCompanyInvitation } from "@/db/repository/company";
 import { applyIndustryAtWorkspaceSetup, isPublishedTemplateKey } from "@/db/repository/industry-templates";
 import { createCompany } from "@/db/repository/super-admin";
@@ -34,8 +35,9 @@ export async function provisionCompany(
   actor: { adminId: string; ipAddress?: string | null; appUrl?: string | null }
 ): Promise<{ success: true; data: ProvisionedCompany } | Failure> {
   await ConnectDb();
-  if (await User.exists({ email: input.ownerEmail })) {
-    return { success: false, status: 409, message: createI18nKey("registration.errors.emailInUse"), field: "ownerEmail" };
+  // An account left without a live workspace (deleted company, interrupted registration…) gives its email back.
+  if (await isEmailHeld(input.ownerEmail)) {
+    return { success: false, status: 409, message: createI18nKey("registration.errors.emailInUseAdmin"), field: "ownerEmail" };
   }
   if (input.industryKey && !(await isPublishedTemplateKey(input.industryKey))) {
     return { success: false, status: 400, message: createI18nKey("templates.errors.unknownIndustry"), field: "industryKey" };
@@ -44,6 +46,10 @@ export async function provisionCompany(
     if (input.start.planKey === TRIAL_PLAN_KEY || !(await Plan.exists({ key: input.start.planKey, isActive: { $ne: false } }))) {
       return { success: false, status: 400, message: createI18nKey("adminCommercial.errors.planNotFound"), field: "planKey" };
     }
+  }
+
+  if (!(await freeEmailForNewWorkspace(input.ownerEmail, { adminId: actor.adminId, ip: actor.ipAddress ?? null, reason: "admin_create_company" }))) {
+    return { success: false, status: 409, message: createI18nKey("registration.errors.emailInUseAdmin"), field: "ownerEmail" };
   }
 
   // The owner is invited first (the company needs its owner id); the invitation is re-pointed by createCompany.

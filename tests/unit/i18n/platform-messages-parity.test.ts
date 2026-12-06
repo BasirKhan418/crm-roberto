@@ -36,7 +36,7 @@ const fr = flatten(platformMessages.fr);
 
 describe("platformMessages EN/FR parity", () => {
   it("declares only its namespaces and never shadows an earlier one", () => {
-    expect(Object.keys(platformMessages.en).sort()).toEqual(["platformEmail", "registration", "subscriptionPage", "trial"]);
+    expect(Object.keys(platformMessages.en).sort()).toEqual(["accountRecovery", "platformEmail", "registration", "subscriptionPage", "trial"]);
     expect(Object.keys(platformMessages.fr).sort()).toEqual(Object.keys(platformMessages.en).sort());
     const source = readFileSync(path.join(process.cwd(), "lib/i18n/messages.ts"), "utf8");
     const m00 = [...source.matchAll(/^    ([A-Za-z0-9_]+): \{/gm)].map((match) => match[1]);

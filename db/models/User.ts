@@ -131,6 +131,10 @@ const UserSchema = new mongoose.Schema({
       email: { type: Boolean, default: true },
       sms: { type: Boolean, default: false },
     },
+    // Account recovery: an account left without a live workspace gives its email back. The row is kept for history
+    // under a placeholder email; the original address is remembered here so a Super Admin can still find it.
+    releasedEmail: { type: String, lowercase: true, trim: true, default: null, index: true },
+    releasedAt: { type: Date, default: null },
 }, { timestamps: true })
 UserSchema.index({ companyId: 1, role: 1 });
 UserSchema.index(

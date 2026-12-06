@@ -17,6 +17,7 @@ const getUserByEmail = async (email: string) => {
             userId: String(user._id),
             fallbackName: user.name,
             fallbackEmail: user.email,
+            createIfMissing: false,
         });
 
         if (!ensuredCompany.success) {
@@ -24,7 +25,7 @@ const getUserByEmail = async (email: string) => {
         }
 
         user.role = ensuredCompany.role;
-        user.companyId = ensuredCompany.companyId;
+        if (ensuredCompany.companyId) user.companyId = ensuredCompany.companyId;
         return { message: createI18nKey("serverMessages.userFetchedSuccessfully"), success: true, user };
     }
     catch(error){

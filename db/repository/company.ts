@@ -5,6 +5,7 @@ import ConnectDb from "@/db/connectDb";
 import Company from "@/db/models/Company";
 import CompanyProfile from "@/db/models/CompanyProfile";
 import User from "@/db/models/User";
+import { freeEmailForNewWorkspace } from "@/db/repository/account-recovery";
 import { createInvitationExpiry, generateInvitationToken, hashInvitationToken } from "@/lib/invitation-token";
 import { createI18nKey as i18nKey } from "@/lib/i18n/messages";
 import { normalizeRole } from "@/lib/permissions";
@@ -93,12 +94,17 @@ export async function ensureUserCompanyContext(params: {
   userId: string;
   fallbackName?: string | null;
   fallbackEmail?: string | null;
+  /**
+   * Legacy self-heal: give a company-less user a workspace of their own. Off for read-only lookups (forgot password,
+   * OTP) — those used to create empty "<person name>" companies around orphaned accounts.
+   */
+  createIfMissing?: boolean;
 }) {
   await ConnectDb();
 
   const user = await User.findById(params.userId)
-    .select("_id name email role companyId")
-    .lean<CompanyScopedUser | null>();
+    .select("_id name email role companyId account_status")
+    .lean<(CompanyScopedUser & { account_status?: string }) | null>();
 
   if (!user) {
     return { success: false, message: i18nKey("auth.userNotFound") };
@@ -131,6 +137,14 @@ export async function ensureUserCompanyContext(params: {
       companyId: String(user.companyId),
       role: normalizedRole,
     };
+  }
+
+  if (params.createIfMissing === false) {
+    return { success: true, companyId: null, role: normalizeRole(user.role) };
+  }
+  // A suspended account never gets a new workspace silently: a Super Admin recovers it (Accounts page).
+  if (user.account_status === "suspended") {
+    return { success: false, message: i18nKey("auth.accountSuspended") };
   }
 
   const ownerName = user.name || params.fallbackName || user.email.split("@")[0] || "Company";
@@ -262,9 +276,15 @@ export async function createCompanyInvitation(params: {
     return { success: false, message: i18nKey("users.invalidInvitationContext") };
   }
 
-  const existing = await User.findOne({ email: params.email }).select(
+  let existing = await User.findOne({ email: params.email }).select(
     "_id email companyId invitationStatus account_status"
   );
+
+  // An account of another company that no longer has a live workspace does not lock the email: release it.
+  if (existing && String(existing.companyId || "") !== String(companyObjectId)) {
+    const freed = await freeEmailForNewWorkspace(params.email, { adminId: null, reason: "invitation" });
+    if (freed) existing = null;
+  }
 
   const token = generateInvitationToken();
   const invitationTokenHash = hashInvitationToken(token);

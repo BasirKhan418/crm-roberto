@@ -6,7 +6,7 @@
  * template. API: POST /api/admin/companies/provision.
  */
 import Link from 'next/link';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { ArrowUpRight, Building2, Copy, Loader2 } from 'lucide-react';
 import { toast } from 'sonner';
 
@@ -46,6 +46,7 @@ export function ProvisionCompanyDialog({ onCreated }: { onCreated?: () => void }
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState(false);
   const [created, setCreated] = useState<Created | null>(null);
+  const [emailConflict, setEmailConflict] = useState(false);
   const { plans } = useAdminPlans();
   const { templates } = useAdminTemplates(open);
   const planOptions = plans.filter((plan) => plan.isActive && plan.key !== TRIAL_PLAN_KEY);
@@ -53,7 +54,23 @@ export function ProvisionCompanyDialog({ onCreated }: { onCreated?: () => void }
 
   function update<K extends keyof typeof emptyForm>(key: K, value: (typeof emptyForm)[K]) {
     setForm((current) => ({ ...current, [key]: value }));
+    if (key === 'ownerEmail') setEmailConflict(false);
   }
+
+  // /admin/companies?create=1&email=… (from Accounts → "Create a company with this email") opens the dialog prefilled.
+  useEffect(() => {
+    const url = new URL(window.location.href);
+    if (url.searchParams.get('create') !== '1') return;
+    const email = url.searchParams.get('email') ?? '';
+    url.searchParams.delete('create');
+    url.searchParams.delete('email');
+    window.history.replaceState(null, '', url);
+    const timer = window.setTimeout(() => {
+      setForm((current) => ({ ...current, ownerEmail: email }));
+      setOpen(true);
+    }, 0);
+    return () => window.clearTimeout(timer);
+  }, []);
 
   function reset(nextOpen: boolean) {
     setOpen(nextOpen);
@@ -61,6 +78,7 @@ export function ProvisionCompanyDialog({ onCreated }: { onCreated?: () => void }
       setForm(emptyForm);
       setErrors({});
       setCreated(null);
+      setEmailConflict(false);
     }
   }
 
@@ -90,6 +108,7 @@ export function ProvisionCompanyDialog({ onCreated }: { onCreated?: () => void }
     } catch (requestError) {
       const message = resolveTranslatedText(locale, requestError instanceof Error ? requestError.message : undefined, t.common.saveError);
       if (requestError instanceof AdminRequestError) {
+        if (requestError.status === 409) setEmailConflict(true);
         const mapped: Record<string, string> = {};
         for (const [field, messages] of Object.entries(requestError.fieldErrors)) {
           const key = field.startsWith('start.') ? field.slice('start.'.length) : field;
@@ -171,6 +190,11 @@ export function ProvisionCompanyDialog({ onCreated }: { onCreated?: () => void }
                   <Label htmlFor="provision-owner-email">{t.provision.ownerEmail}</Label>
                   <Input id="provision-owner-email" type="email" value={form.ownerEmail} maxLength={200} onChange={(event) => update('ownerEmail', event.target.value)} aria-invalid={Boolean(errors.ownerEmail)} />
                   {fieldError('ownerEmail')}
+                  {emailConflict ? (
+                    <Link href={`/admin/accounts?q=${encodeURIComponent(form.ownerEmail.trim())}`} className="inline-flex text-xs font-medium text-blue-700 hover:underline dark:text-blue-300" data-testid="admin-company-provision-find-account">
+                      {locale === 'fr' ? 'Retrouver ce compte dans Comptes →' : 'Find this account in Accounts →'}
+                    </Link>
+                  ) : null}
                 </div>
               </div>
               <div className="grid gap-4 sm:grid-cols-2">

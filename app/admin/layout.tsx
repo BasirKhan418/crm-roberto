@@ -38,6 +38,7 @@ const adminMessages = {
     templates: { title: 'Industry templates', description: 'Terminology, custom fields, workflows and defaults per industry.', tone: 'bg-[radial-gradient(circle_at_top,rgba(59,130,246,0.12),transparent_28%),linear-gradient(180deg,rgba(255,255,255,0.4),rgba(241,245,249,0.96))]' },
     commercial: { title: 'Commercial dashboard', description: 'Registrations, trials, conversions, recurring revenue, churn and consumption.', tone: 'bg-[radial-gradient(circle_at_top,rgba(16,185,129,0.12),transparent_28%),linear-gradient(180deg,rgba(255,255,255,0.4),rgba(236,253,245,0.92))]' },
     registrations: { title: 'Registrations', description: 'Companies that signed up from the public registration page.', tone: 'bg-[radial-gradient(circle_at_top,rgba(59,130,246,0.12),transparent_28%),linear-gradient(180deg,rgba(255,255,255,0.4),rgba(241,245,249,0.96))]' },
+    accounts: { title: 'Accounts', description: 'Find any email address, see its company and status, and recover the account.', tone: 'bg-[radial-gradient(circle_at_top,rgba(59,130,246,0.12),transparent_28%),linear-gradient(180deg,rgba(255,255,255,0.4),rgba(241,245,249,0.96))]' },
     trialSettings: { title: 'Trial & registration', description: 'Registration mode, free trial length, modules, limits, reminders and retention.', tone: 'bg-[radial-gradient(circle_at_top,rgba(245,158,11,0.12),transparent_28%),linear-gradient(180deg,rgba(255,255,255,0.4),rgba(255,251,235,0.92))]' },
   },
   fr: {
@@ -66,6 +67,7 @@ const adminMessages = {
     templates: { title: 'Modèles métier', description: 'Terminologie, champs personnalisés, workflows et réglages par métier.', tone: 'bg-[radial-gradient(circle_at_top,rgba(59,130,246,0.12),transparent_28%),linear-gradient(180deg,rgba(255,255,255,0.4),rgba(241,245,249,0.96))]' },
     commercial: { title: 'Tableau commercial', description: 'Inscriptions, essais, conversions, revenu récurrent, résiliations et consommation.', tone: 'bg-[radial-gradient(circle_at_top,rgba(16,185,129,0.12),transparent_28%),linear-gradient(180deg,rgba(255,255,255,0.4),rgba(236,253,245,0.92))]' },
     registrations: { title: 'Inscriptions', description: 'Les entreprises inscrites depuis la page d’inscription publique.', tone: 'bg-[radial-gradient(circle_at_top,rgba(59,130,246,0.12),transparent_28%),linear-gradient(180deg,rgba(255,255,255,0.4),rgba(241,245,249,0.96))]' },
+    accounts: { title: 'Comptes', description: 'Retrouvez n’importe quelle adresse e-mail, voyez son entreprise et son statut, et récupérez le compte.', tone: 'bg-[radial-gradient(circle_at_top,rgba(59,130,246,0.12),transparent_28%),linear-gradient(180deg,rgba(255,255,255,0.4),rgba(241,245,249,0.96))]' },
     trialSettings: { title: 'Essai & inscription', description: 'Mode d’inscription, durée de l’essai gratuit, modules, limites, rappels et conservation.', tone: 'bg-[radial-gradient(circle_at_top,rgba(245,158,11,0.12),transparent_28%),linear-gradient(180deg,rgba(255,255,255,0.4),rgba(255,251,235,0.92))]' },
   },
 } as const;
@@ -91,6 +93,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
     if (pathname.startsWith('/admin/templates')) return t.templates;
     if (pathname.startsWith('/admin/commercial')) return t.commercial;
     if (pathname.startsWith('/admin/registrations')) return t.registrations;
+    if (pathname.startsWith('/admin/accounts')) return t.accounts;
     if (pathname.startsWith('/admin/trial-settings')) return t.trialSettings;
 
     return t.dashboard;
