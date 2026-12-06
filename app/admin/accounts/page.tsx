@@ -68,6 +68,8 @@ const messages = {
     active: 'Active',
     suspended: 'Suspended',
     released: 'Email released',
+    archived: 'Archived account (history only)',
+    freeNote: (email: string) => `${email} is free: no account uses it any more. This archived record cannot sign in; it is kept only for history.`,
     verified: 'Email verified',
     notVerified: 'Email not verified',
     owner: 'Owner',
@@ -115,6 +117,8 @@ const messages = {
     active: 'Actif',
     suspended: 'Suspendu',
     released: 'E-mail libéré',
+    archived: 'Compte archivé (historique uniquement)',
+    freeNote: (email: string) => `${email} est libre : plus aucun compte ne l’utilise. Cet enregistrement archivé ne peut pas se connecter ; il est conservé uniquement pour l’historique.`,
     verified: 'E-mail vérifié',
     notVerified: 'E-mail non vérifié',
     owner: 'Propriétaire',
@@ -295,25 +299,29 @@ function AccountsLookup() {
               const canReactivate = !account.releasedAt && account.accountStatus === 'suspended' && state === 'live' && company?.status === 'active';
               const shownEmail = account.releasedEmail ?? account.email;
               return (
-                <li key={account.id} data-testid="admin-account-row" className="flex min-w-0 flex-col gap-3 rounded-2xl border border-slate-200/80 bg-white p-4 shadow-sm dark:border-slate-800/70 dark:bg-slate-950/40">
+                <li key={account.id} data-testid="admin-account-row" data-released={account.releasedAt ? 'true' : undefined} className={`flex min-w-0 flex-col gap-3 rounded-2xl border p-4 dark:border-slate-800/70 ${account.releasedAt ? 'border-dashed border-slate-300 bg-slate-50/70 dark:bg-slate-900/30' : 'border-slate-200/80 bg-white shadow-sm dark:bg-slate-950/40'}`}>
                   <div className="flex min-w-0 items-start gap-3">
                     <div className="flex size-10 shrink-0 items-center justify-center rounded-full bg-slate-100 text-slate-600 dark:bg-slate-900">
                       <UserRound className="size-5" />
                     </div>
                     <div className="min-w-0 flex-1">
                       <p className="truncate font-medium text-slate-900 dark:text-slate-50">{account.name || '—'}</p>
-                      <p className="break-all text-sm text-muted-foreground">{shownEmail}</p>
+                      <p className={`break-all text-sm text-muted-foreground ${account.releasedAt ? 'line-through decoration-slate-400' : ''}`}>{shownEmail}</p>
                       <div className="mt-2 flex flex-wrap gap-1.5">
                         {account.releasedAt ? (
-                          <Badge variant="outline" className="rounded-full border-slate-300 bg-slate-100 text-slate-700">{t.released}</Badge>
+                          <Badge variant="outline" className="rounded-full border-slate-300 bg-slate-100 text-slate-700">{t.archived}</Badge>
                         ) : (
                           <Badge variant="outline" className={`rounded-full ${account.accountStatus === 'active' ? 'border-emerald-200 bg-emerald-50 text-emerald-800' : 'border-rose-200 bg-rose-50 text-rose-800'}`}>
                             {account.accountStatus === 'active' ? t.active : t.suspended}
                           </Badge>
                         )}
-                        <Badge variant="outline" className={`rounded-full ${stateTone[state]}`}>{t.workspace[state]}</Badge>
-                        <Badge variant="outline" className="rounded-full">{account.role}{account.isOwner ? ` · ${t.owner}` : ''}</Badge>
-                        <Badge variant="outline" className="rounded-full font-normal">{account.emailVerified ? t.verified : t.notVerified}</Badge>
+                        {!account.releasedAt ? (
+                          <>
+                            <Badge variant="outline" className={`rounded-full ${stateTone[state]}`}>{t.workspace[state]}</Badge>
+                            <Badge variant="outline" className="rounded-full">{account.role}{account.isOwner ? ` · ${t.owner}` : ''}</Badge>
+                            <Badge variant="outline" className="rounded-full font-normal">{account.emailVerified ? t.verified : t.notVerified}</Badge>
+                          </>
+                        ) : null}
                       </div>
                     </div>
                   </div>
@@ -342,6 +350,9 @@ function AccountsLookup() {
                     <div><dt className="text-xs text-muted-foreground">{account.releasedAt ? t.released : t.lastLogin}</dt><dd className="tabular-nums">{dateText(account.releasedAt ?? account.lastLoginAt)}</dd></div>
                   </dl>
 
+                  {account.releasedAt ? (
+                    <p className="rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-2 text-sm text-emerald-900 dark:border-emerald-900/50 dark:bg-emerald-950/30 dark:text-emerald-200" data-testid="admin-account-free-note">{t.freeNote(shownEmail)}</p>
+                  ) : null}
                   {!account.releasedAt && t.explain[state] ? (
                     <p className="rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900 dark:border-amber-900/50 dark:bg-amber-950/30 dark:text-amber-200">{t.explain[state]}</p>
                   ) : null}
