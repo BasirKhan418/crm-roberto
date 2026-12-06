@@ -445,7 +445,7 @@ const wave2AgentC: Block = {
     templates: {
       company: {
         title: 'Industry template',
-        description: 'Templates add custom fields, workflows, terminology and units for your trade. Nothing you already have is changed.',
+        description: 'Choosing a template sets your industry: menus, modules, wording, forms, workflows and the dashboard follow it. Your data and the fields you already use are kept, and you can still adjust everything afterwards.',
         current: 'Current industry',
         none: 'None',
         applied: 'Applied: {name} (v{version}) on {date}',
@@ -571,7 +571,7 @@ const wave2AgentC: Block = {
     templates: {
       company: {
         title: 'Modèle sectoriel',
-        description: 'Les modèles ajoutent des champs personnalisés, des workflows, une terminologie et des unités pour votre métier. Rien de ce que vous avez déjà n’est modifié.',
+        description: 'Choisir un modèle définit votre secteur : menus, modules, vocabulaire, formulaires, workflows et tableau de bord s’y adaptent. Vos données et les champs que vous utilisez déjà sont conservés, et vous pouvez tout ajuster ensuite.',
         current: 'Secteur actuel',
         none: 'Aucun',
         applied: 'Appliqué : {name} (v{version}) le {date}',

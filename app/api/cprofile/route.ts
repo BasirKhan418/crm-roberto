@@ -1,4 +1,4 @@
-import { shouldUseSecureCookies } from "@/lib/auth-cookie";
+import { SESSION_COOKIE_SAME_SITE, shouldUseSecureCookies } from "@/lib/auth-cookie";
 import { NextResponse,NextRequest } from "next/server";
 import { createCompanyProfileInputSchema, createCompanyProfileSchema, updateCompanyProfileSchema } from "@/validators/cprofile.schema";
 import { createCompanyProfile, getCompanyProfileByUserId, updateCompanyProfileByUserId } from "@/db/repository/cprofile";
@@ -83,7 +83,7 @@ export const POST = async (request: NextRequest) => {
         cookieStore.set("token", newToken, {
             httpOnly: true,
             secure: await shouldUseSecureCookies(),
-            sameSite: "strict",
+            sameSite: SESSION_COOKIE_SAME_SITE,
             maxAge: 7 * 24 * 60 * 60,
             path: "/",
         });

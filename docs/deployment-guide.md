@@ -88,6 +88,7 @@ Groups at a glance:
 | Redis (TLS) | `REDIS_HOST`, `REDIS_PORT`, `REDIS_USER`, `REDIS_PASSWORD` |
 | Queues and worker modes | `VALKEY_URL`, `TENDER_EXTRACTION_MODE`, `MEDIA_PROCESSING_MODE`, `PDF_RENDER_MODE`, `COMPANY_EXPORT_MODE` |
 | Email (SMTP) | `EMAIL_HOST`, `EMAIL_PORT`, `EMAIL_USER`, `EMAIL_PASSWORD`, `EMAIL_USER_V2` |
+| Support button | `FEEDBACK_NOTIFY_EMAILS` (inboxes that receive the support requests, comma- or semicolon-separated) |
 | Storage (S3) | `AWS_REGION` (`eu-west-3`), `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AWS_S3_BUCKET` |
 | Payments | `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET` |
 | Scheduled jobs | `CRON_SECRET`, `CRON_TARGET_URL`, `CRON_SCHEDULER_JOBS` |
@@ -150,6 +151,7 @@ the scheduler. Full schedule: [`DEPLOYMENT.md` §3](deployment/DEPLOYMENT.md#3-s
 
 1. Set `EMAIL_HOST`, `EMAIL_PORT` (587), `EMAIL_USER`, `EMAIL_PASSWORD` (SES SMTP credentials).
 2. Set `EMAIL_USER_V2` to the verified sender address (falls back to `EMAIL_USER`).
+   Set `FEEDBACK_NOTIFY_EMAILS` to the support inbox(es) of the in-app "Support" button.
 3. Verify SPF, DKIM and DMARC for the sender domain.
 4. With `PDF_RENDER_MODE=queue`, quote and invoice emails are sent by `worker:document-delivery`: the worker host
    needs the same `EMAIL_*` values.

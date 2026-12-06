@@ -320,8 +320,8 @@ function InvoicesPageContent() {
       return;
     }
 
-    router.replace(getDefaultCrmLandingPath(user?.role, user?.modulePermissions, user?.featureFlags));
-  }, [authLoading, canViewInvoices, router, user?.featureFlags, user?.modulePermissions, user?.role]);
+    router.replace(getDefaultCrmLandingPath(user?.role, user?.modulePermissions, user?.featureFlags, user?.hiddenModules));
+  }, [authLoading, canViewInvoices, router, user?.featureFlags, user?.hiddenModules, user?.modulePermissions, user?.role]);
 
   // ── KPI data ──────────────────────────────────────────────────────────────
   const [kpiData, setKpiData] = useState<{

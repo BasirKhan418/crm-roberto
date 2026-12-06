@@ -237,11 +237,13 @@ export async function updateHiddenModules(params: {
     if (!modules[key].entitled) return { success: false, status: 400, message: createI18nKey("settingsModules.errors.cannotHideNotEntitled"), field: "hiddenModuleKeys" };
   }
   const before = [...context.entitlements.hiddenModuleKeys].sort();
-  const after = [...params.hiddenModuleKeys].sort();
   const actorId = /^[a-f0-9]{24}$/i.test(params.actorId) ? new mongoose.Types.ObjectId(params.actorId) : null;
 
   const current = await CompanySubscription.findOne({ companyId: params.companyId }).select("hiddenModuleKeys").lean<{ hiddenModuleKeys?: string[] } | null>();
   const stored = [...(current?.hiddenModuleKeys ?? [])].sort();
+  // Modules outside the licence are not on the page: what was stored for them (industry) is kept for a later upgrade.
+  const unseen = stored.filter((key) => modules[key]?.entitled !== true);
+  const after = [...new Set([...params.hiddenModuleKeys, ...unseen])].sort();
   if (JSON.stringify(stored) !== JSON.stringify(after)) {
     if (!current && after.length === 0) {
       // Legacy company, nothing to hide: stay legacy.

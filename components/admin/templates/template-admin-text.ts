@@ -160,6 +160,7 @@ const en = {
     moveDown: 'Move {label} down',
     include: 'Include {label}',
     names: {
+      'operations.overview': 'Operations overview (projects, tasks, appointments)',
       'construction.kpis': 'Construction KPIs',
       'construction.alerts': 'Construction alerts',
       'construction.charts': 'Construction charts',
@@ -336,6 +337,7 @@ const fr: Messages = {
     moveDown: 'Descendre {label}',
     include: 'Inclure {label}',
     names: {
+      'operations.overview': "Vue d'activité (projets, tâches, rendez-vous)",
       'construction.kpis': 'Indicateurs chantier',
       'construction.alerts': 'Alertes chantier',
       'construction.charts': 'Graphiques chantier',

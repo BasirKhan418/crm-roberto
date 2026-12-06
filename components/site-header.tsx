@@ -4,12 +4,15 @@ import Link from "next/link"
 import { usePathname, useRouter } from "next/navigation"
 import { useEffect, useMemo } from "react"
 
-import { ArrowLeftIcon, CircleUserRoundIcon, KeyRoundIcon, LayoutDashboardIcon, LogOutIcon, PlusIcon } from "lucide-react"
+import { ArrowLeftIcon, CircleUserRoundIcon, KeyRoundIcon, LayoutDashboardIcon, LifeBuoyIcon, LogOutIcon, PlusIcon } from "lucide-react"
+import { useState } from "react"
 
 import { LanguageThemeToggle } from "@/components/language-theme-toggle"
 import { NotificationsBell } from "@/components/notifications-bell"
 import { useLocale } from "@/components/providers/locale-provider"
-import { GlobalTicketCreate } from "@/components/tickets/global-ticket-create"
+import { useOpenFeedback } from "@/components/feedback/feedback-dialog"
+import { CreateTicketDialog } from "@/components/tickets/create-ticket-dialog"
+import { GlobalTicketCreate, useCanCreateTicket } from "@/components/tickets/global-ticket-create"
 import { Avatar, AvatarFallback } from "@/components/ui/avatar"
 import { Button } from "@/components/ui/button"
 import {
@@ -40,6 +43,7 @@ const headerMessages = {
     userFallback: "User",
     newExpense: "New Expense",
     quickActions: "Quick Actions",
+    support: "Support",
   },
   fr: {
     back: "Retour",
@@ -52,6 +56,7 @@ const headerMessages = {
     userFallback: "Utilisateur",
     newExpense: "Nouvelle dépense",
     quickActions: "Actions rapides",
+    support: "Support",
   },
 } as const
 
@@ -103,6 +108,9 @@ export function SiteHeader({ title = "Documents" }: { title?: string }) {
   const { user } = useAuthMe()
   const { locale } = useLocale()
   const t = headerMessages[locale]
+  const openFeedback = useOpenFeedback()
+  const canCreateTicket = useCanCreateTicket()
+  const [ticketOpen, setTicketOpen] = useState(false)
   const isDashboard = pathname === "/dashboard"
   const canUseDashboard = canAccessCrmPath("/dashboard", user?.role, user?.modulePermissions, user?.featureFlags)
   const canUseExpenses = canAccessCrmPath("/expenses", user?.role, user?.modulePermissions, user?.featureFlags)
@@ -211,7 +219,8 @@ export function SiteHeader({ title = "Documents" }: { title?: string }) {
         ) : null}
 
         <div className="order-2 flex shrink-0 items-center gap-2 lg:order-3 lg:ml-auto">
-          <DropdownMenu>
+          {canCreateExpense || canCreateTicket ? (
+          <DropdownMenu modal={false}>
             <DropdownMenuTrigger asChild>
               <Button
                 type="button"
@@ -219,6 +228,7 @@ export function SiteHeader({ title = "Documents" }: { title?: string }) {
                 size="sm"
                 className="h-9 w-9 shrink-0 rounded-full p-0 lg:hidden"
                 aria-label={t.quickActions}
+                data-testid="header-quick-actions"
               >
                 <PlusIcon className="size-4" />
                 <span className="sr-only">{t.quickActions}</span>
@@ -226,16 +236,19 @@ export function SiteHeader({ title = "Documents" }: { title?: string }) {
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end" className="w-48 lg:hidden">
               <DropdownMenuGroup>
-                {canUseExpenses ? (
+                {canCreateExpense ? (
                   <DropdownMenuItem onSelect={handleCreateExpense}>
                     <PlusIcon className="size-4" />
                     {t.newExpense}
                   </DropdownMenuItem>
                 ) : null}
-                <GlobalTicketCreate trigger="menu-item" />
+                {/* The dialog lives outside the menu: the menu's content unmounts when it closes. */}
+                <GlobalTicketCreate trigger="menu-item" onSelect={() => window.setTimeout(() => setTicketOpen(true), 0)} />
               </DropdownMenuGroup>
             </DropdownMenuContent>
           </DropdownMenu>
+          ) : null}
+          {canCreateTicket ? <CreateTicketDialog open={ticketOpen} onOpenChange={setTicketOpen} locale={locale} /> : null}
 
           <div className="hidden items-center gap-2 lg:flex">
             {canCreateExpense ? (
@@ -251,7 +264,22 @@ export function SiteHeader({ title = "Documents" }: { title?: string }) {
               </Button>
             ) : null}
             <GlobalTicketCreate />
+            <Button type="button" variant="outline" size="sm" className="h-9 shrink-0 rounded-full px-3" onClick={openFeedback} data-testid="header-support">
+              <LifeBuoyIcon className="size-4" />
+              <span>{t.support}</span>
+            </Button>
           </div>
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            className="h-9 w-9 shrink-0 rounded-full p-0 lg:hidden"
+            onClick={openFeedback}
+            aria-label={t.support}
+            data-testid="header-support-mobile"
+          >
+            <LifeBuoyIcon className="size-4" />
+          </Button>
 
           <NotificationsBell />
           <DropdownMenu>
@@ -284,6 +312,10 @@ export function SiteHeader({ title = "Documents" }: { title?: string }) {
                   </Link>
                 </DropdownMenuItem>
               </DropdownMenuGroup>
+              <DropdownMenuItem onSelect={openFeedback}>
+                <LifeBuoyIcon className="size-4" />
+                {t.support}
+              </DropdownMenuItem>
               <DropdownMenuSeparator />
               <DropdownMenuItem asChild variant="destructive">
                 <Link href="/logout">

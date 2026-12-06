@@ -31,7 +31,7 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { AdminRequestError, sendAdminJson } from '@/hooks/useAdminCommercial';
 import { resolveTranslatedText } from '@/lib/i18n/messages';
 
-type WorkspaceState = 'live' | 'none' | 'missing' | 'deleted' | 'placeholder';
+type WorkspaceState = 'live' | 'none' | 'missing' | 'deleted' | 'abandoned' | 'placeholder';
 
 type AccountView = {
   id: string;
@@ -85,6 +85,7 @@ const messages = {
       none: 'No workspace',
       missing: 'Company missing',
       deleted: 'Company deleted',
+      abandoned: 'Never activated',
       placeholder: 'Empty placeholder workspace',
     } satisfies Record<WorkspaceState, string>,
     explain: {
@@ -92,6 +93,7 @@ const messages = {
       none: 'This account has no company. Its email blocks new registrations until it is released.',
       missing: 'The company of this account no longer exists. Its email blocks new registrations until it is released.',
       deleted: 'The company of this account was deleted. Its email blocks new registrations until it is released.',
+      abandoned: 'Nobody can sign in to this account: its invitation expired or was revoked, or its email was never verified. It does not block a new registration: its email is released automatically.',
       placeholder: 'This account only owns an empty workspace created automatically (no other user, no trial, no licence, no data).',
     } satisfies Record<WorkspaceState, string>,
     reactivate: 'Reactivate',
@@ -134,6 +136,7 @@ const messages = {
       none: 'Aucun espace',
       missing: 'Entreprise introuvable',
       deleted: 'Entreprise supprimée',
+      abandoned: 'Jamais activé',
       placeholder: 'Espace vide créé automatiquement',
     } satisfies Record<WorkspaceState, string>,
     explain: {
@@ -141,6 +144,7 @@ const messages = {
       none: 'Ce compte n’a aucune entreprise. Son e-mail bloque toute nouvelle inscription tant qu’il n’est pas libéré.',
       missing: 'L’entreprise de ce compte n’existe plus. Son e-mail bloque toute nouvelle inscription tant qu’il n’est pas libéré.',
       deleted: 'L’entreprise de ce compte a été supprimée. Son e-mail bloque toute nouvelle inscription tant qu’il n’est pas libéré.',
+      abandoned: 'Personne ne peut se connecter à ce compte : son invitation a expiré ou a été révoquée, ou son e-mail n’a jamais été vérifié. Il ne bloque pas une nouvelle inscription : son e-mail est libéré automatiquement.',
       placeholder: 'Ce compte ne possède qu’un espace vide créé automatiquement (aucun autre utilisateur, ni essai, ni licence, ni donnée).',
     } satisfies Record<WorkspaceState, string>,
     reactivate: 'Réactiver',
@@ -161,6 +165,7 @@ const stateTone: Record<WorkspaceState, string> = {
   none: 'border-amber-200 bg-amber-50 text-amber-800',
   missing: 'border-amber-200 bg-amber-50 text-amber-800',
   deleted: 'border-rose-200 bg-rose-50 text-rose-800',
+  abandoned: 'border-amber-200 bg-amber-50 text-amber-800',
   placeholder: 'border-amber-200 bg-amber-50 text-amber-800',
 };
 

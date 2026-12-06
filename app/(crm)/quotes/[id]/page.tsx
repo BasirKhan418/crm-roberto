@@ -20,6 +20,7 @@ import StructuredLinesTable from '@/components/quotes/StructuredLinesTable';
 import { CreateProjectPanel } from '@/components/quotes/CreateProjectPanel';
 import { useAuthMe } from '@/hooks/useAuthMe';
 import { fetchJson } from '@/hooks/useCustomFields';
+import { showsConstruction } from '@/lib/industry/modules';
 import { canAccessCrmPath, hasModuleActionAccess } from '@/lib/route-access';
 import { WorkflowStepControl } from '@/components/workflows/WorkflowStepControl';
 import { formatInvoiceDisplayNumber, getQuoteStatusLabel, resolveTranslatedError, translate } from '@/lib/i18n/messages';
@@ -604,7 +605,7 @@ function QuoteDetailPageContent() {
   // quote's project was created from it (project.sourceQuoteId = this quote).
   const projectAccess = (action: 'view' | 'create') =>
     hasModuleActionAccess({ role: authUser?.role, modulePermissions: authUser?.modulePermissions, moduleKey: 'projects', action });
-  const constructionOn = authUser?.featureFlags?.construction === true;
+  const constructionOn = showsConstruction(authUser);
   const quoteAccepted = quote ? quote.status === 'accepted' || quote.signedStatus === 'signed' : false;
   const linkedProject = useSWR<{ success: boolean; item: { _id: string; sourceQuoteId?: string | null } }>(
     quote?.projectId && constructionOn && projectAccess('view') ? `/api/projects/${quote.projectId}` : null,

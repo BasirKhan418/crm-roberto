@@ -11,6 +11,7 @@
  *   every existing label renders exactly as before (M09-D17: B7 replaces a label only when the term is defined).
  */
 import type { TranslationLocale } from "@/lib/i18n/messages";
+import { replaceTerms, type TermForm } from "@/lib/term-grammar";
 import { TERM_PLURAL_KEYS, defaultTerm, resolveTerm, resolveTermOverride, type TermLabel, type TerminologyMapLike, type TerminologySources } from "@/lib/terminology";
 
 /** Plain JSON terminology map ({ project: { en, fr }, projects: { en, fr }, … }). */
@@ -65,20 +66,30 @@ export function applyCase(label: string, capitalize: boolean | undefined): strin
   return first.toLocaleLowerCase() + label.slice(1);
 }
 
-function escapeRegExp(value: string): string {
-  return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-}
-
 /** Singular key of a term ("projects" → "project"); unknown keys are returned as given. */
 function singularKey(termKey: string): string {
   const entry = (Object.entries(TERM_PLURAL_KEYS) as Array<[string, string]>).find(([, plural]) => plural === termKey);
   return entry ? entry[0] : termKey;
 }
 
+function formsOf(terminology: TerminologySources | TerminologyMapLike, termKey: string, locale: TranslationLocale): TermForm[] {
+  const key = singularKey(termKey);
+  const forms: TermForm[] = [];
+  for (const count of ["other", "one"] as const) {
+    const override = resolveTermOverride(terminology, key, locale, count);
+    if (!override) continue;
+    const word = defaultTerm(key, locale, count);
+    if (word && word !== override && !forms.some((form) => form.word.toLocaleLowerCase() === word.toLocaleLowerCase())) {
+      forms.push({ word, override, plural: count === "other" });
+    }
+  }
+  return forms;
+}
+
 /**
  * Replaces the default word(s) of `termKey` (singular and plural, whole words, case-insensitive) inside `label` with
- * the override, keeping the case of the replaced word's first letter. Returns `label` unchanged when there is no
- * override for either form.
+ * the override, keeping the case of the replaced word's first letter and the grammar around it (lib/term-grammar.ts).
+ * Returns `label` unchanged when there is no override for either form.
  */
 export function replaceTermInLabel(
   label: string,
@@ -86,28 +97,23 @@ export function replaceTermInLabel(
   termKey: string,
   locale: TranslationLocale
 ): string {
-  if (!label) return label;
-  const key = singularKey(termKey);
-  const forms: Array<{ word: string; override: string }> = [];
-  for (const count of ["other", "one"] as const) {
-    const override = resolveTermOverride(terminology, key, locale, count);
-    if (!override) continue;
-    const word = defaultTerm(key, locale, count);
-    if (word && word !== override && !forms.some((form) => form.word.toLocaleLowerCase() === word.toLocaleLowerCase())) {
-      forms.push({ word, override });
-    }
-  }
-  if (forms.length === 0) return label;
-  // Longest word first so "projects" wins over "project"; one pass so a replacement is never replaced again.
-  const ordered = [...forms].sort((a, b) => b.word.length - a.word.length);
-  const pattern = new RegExp(`(?<![\\p{L}\\p{N}])(${ordered.map((form) => escapeRegExp(form.word)).join("|")})(?![\\p{L}\\p{N}])`, "giu");
-  return label.replace(pattern, (match: string) => {
-    const form = ordered.find((candidate) => candidate.word.toLocaleLowerCase() === match.toLocaleLowerCase());
-    if (!form) return match;
-    const first = match.charAt(0);
-    const startsUpper = first !== first.toLocaleLowerCase();
-    return applyCase(form.override, startsUpper);
-  });
+  return label ? replaceTerms(label, formsOf(terminology, termKey, locale), locale) : label;
+}
+
+/** Message groups that speak about the platform itself, or define the terms: never rewritten. */
+const PLATFORM_MESSAGES = /^(?:terms|templates|settingsModules|customFields|adminCommercial|registration|platformEmail|accountRecovery|validation|feedback)\./;
+
+/**
+ * The company's words for "project" and "task" in every translated message of the CRM (lib/i18n/messages.ts
+ * setTranslationAdapter). null without such a term: messages are then used exactly as written.
+ */
+export function createMessageAdapter(terminology: TerminologyMapLike): ((locale: TranslationLocale, key: string, message: string) => string) | null {
+  const forms = {
+    en: ["project", "task"].flatMap((key) => formsOf(terminology, key, "en")),
+    fr: ["project", "task"].flatMap((key) => formsOf(terminology, key, "fr")),
+  };
+  if (forms.en.length === 0 && forms.fr.length === 0) return null;
+  return (locale, key, message) => (PLATFORM_MESSAGES.test(key) ? message : replaceTerms(message, forms[locale], locale));
 }
 
 export type TermFormatter = {

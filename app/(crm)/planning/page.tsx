@@ -21,8 +21,8 @@ function PlanningPageContent() {
     hasModuleActionAccess({ role: user?.role, modulePermissions: user?.modulePermissions, moduleKey, action });
 
   useEffect(() => {
-    if (!authLoading && !canView) router.replace(getDefaultCrmLandingPath(user?.role, user?.modulePermissions, user?.featureFlags));
-  }, [authLoading, canView, router, user?.featureFlags, user?.modulePermissions, user?.role]);
+    if (!authLoading && !canView) router.replace(getDefaultCrmLandingPath(user?.role, user?.modulePermissions, user?.featureFlags, user?.hiddenModules));
+  }, [authLoading, canView, router, user?.featureFlags, user?.hiddenModules, user?.modulePermissions, user?.role]);
 
   const title = translate(locale, 'planning.ui.title');
   if (authLoading) {

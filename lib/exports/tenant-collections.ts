@@ -33,6 +33,7 @@ import CustomFieldDefinition from "@/db/models/CustomFieldDefinition";
 import DecisionLog from "@/db/models/DecisionLog";
 import Document from "@/db/models/Document";
 import Expense from "@/db/models/Expense";
+import Feedback from "@/db/models/Feedback";
 import ExpenseAttachment from "@/db/models/ExpenseAttachment";
 import ExpenseCategory from "@/db/models/ExpenseCategory";
 import ExpensePaymentLine from "@/db/models/ExpensePaymentLine";
@@ -120,6 +121,7 @@ export const TENANT_COLLECTIONS: TenantCollectionEntry[] = [
   entry(ExpenseCategory),
   entry(ExpensePaymentLine),
   entry(ExternalParticipant),
+  entry(Feedback),
   entry(Interaction),
   entry(Invoice),
   entry(InvoiceSchedule),

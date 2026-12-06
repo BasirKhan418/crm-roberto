@@ -55,8 +55,8 @@ export default function ProfitabilityPage() {
   const { rows, totals, isLoading, error, mutate } = useProfitability({ groupBy, from: range?.from, to: range?.to }, !authLoading && canView && range !== null);
 
   useEffect(() => {
-    if (!authLoading && !canView) router.replace(getDefaultCrmLandingPath(user?.role, user?.modulePermissions, user?.featureFlags));
-  }, [authLoading, canView, router, user?.featureFlags, user?.modulePermissions, user?.role]);
+    if (!authLoading && !canView) router.replace(getDefaultCrmLandingPath(user?.role, user?.modulePermissions, user?.featureFlags, user?.hiddenModules));
+  }, [authLoading, canView, router, user?.featureFlags, user?.hiddenModules, user?.modulePermissions, user?.role]);
 
   const title = p('title');
   if (authLoading) {

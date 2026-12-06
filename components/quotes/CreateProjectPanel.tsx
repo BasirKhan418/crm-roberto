@@ -18,6 +18,8 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { apiFieldErrors, apiMessageText, sendBusinessRequest } from '@/hooks/business-query';
 import { useCompanyUsers } from '@/hooks/useCompanyUsers';
+import { useAuthMe } from '@/hooks/useAuthMe';
+import { showsConstruction } from '@/lib/industry/modules';
 import { translate } from '@/lib/i18n/messages';
 import { QUOTE_PROJECT_START_STATUSES } from '@/validators/work-item.schema';
 
@@ -68,6 +70,7 @@ export function initialProjectForm(quote: QuoteForProject): FormState {
 export function CreateProjectPanel({ quote, open, onOpenChange }: { quote: QuoteForProject; open: boolean; onOpenChange: (open: boolean) => void }) {
   const router = useRouter();
   const { locale } = useLocale();
+  const { user: me } = useAuthMe();
   const t = (key: string, vars?: Record<string, string | number>) => translate(locale, `quoteProject.ui.${key}`, vars);
   const p = (key: string) => translate(locale, `projects.ui.${key}`);
   const [state, setState] = useState<FormState>(() => initialProjectForm(quote));
@@ -138,7 +141,7 @@ export function CreateProjectPanel({ quote, open, onOpenChange }: { quote: Quote
         </div>
 
         <fieldset className="space-y-2">
-          <legend className="text-sm font-medium">{t('siteAddress')}</legend>
+          <legend className="text-sm font-medium">{t(showsConstruction(me) ? 'siteAddressConstruction' : 'siteAddress')}</legend>
           <p className="text-xs text-muted-foreground">{t('siteHint')}</p>
           <div className="space-y-1.5">
             <Label htmlFor="quote-project-street">{p('street')}</Label>

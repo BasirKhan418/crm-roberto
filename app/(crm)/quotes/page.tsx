@@ -250,8 +250,8 @@ function QuotesPageContent() {
       return;
     }
 
-    router.replace(getDefaultCrmLandingPath(user?.role, user?.modulePermissions, user?.featureFlags));
-  }, [authLoading, canViewQuotes, router, user?.featureFlags, user?.modulePermissions, user?.role]);
+    router.replace(getDefaultCrmLandingPath(user?.role, user?.modulePermissions, user?.featureFlags, user?.hiddenModules));
+  }, [authLoading, canViewQuotes, router, user?.featureFlags, user?.hiddenModules, user?.modulePermissions, user?.role]);
 
   const { quotes, pagination, loading, error, refetch } = useQuotes(status, searchDebounced, sort, page, limit, cfFilters.appliedKey);
 

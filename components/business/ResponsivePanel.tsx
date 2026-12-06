@@ -2,7 +2,11 @@
 
 import { useRef, type ReactNode } from 'react';
 
-import { Drawer, DrawerContent, DrawerDescription, DrawerHeader, DrawerTitle } from '@/components/ui/drawer';
+import { XIcon } from 'lucide-react';
+
+import { useLocale } from '@/components/providers/locale-provider';
+import { Button } from '@/components/ui/button';
+import { Drawer, DrawerClose, DrawerContent, DrawerDescription, DrawerHeader, DrawerTitle } from '@/components/ui/drawer';
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/components/ui/sheet';
 import { useIsMobile } from '@/hooks/use-mobile';
 import { cn } from '@/lib/utils';
@@ -29,6 +33,7 @@ export function ResponsivePanel({
   testId?: string;
 }) {
   const isMobile = useIsMobile();
+  const { locale } = useLocale();
   // M04/T6: panels open from state (no DialogTrigger), so Radix would send focus to <body> on close. The element
   // focused when the panel opens (the opener) gets the focus back when it closes.
   const returnFocusRef = useRef<HTMLElement | null>(null);
@@ -49,7 +54,13 @@ export function ResponsivePanel({
     return (
       <Drawer open={open} onOpenChange={onOpenChange}>
         <DrawerContent {...focusHandlers} className={cn('max-h-[calc(var(--app-viewport-height)-0.75rem)]', className)} data-testid={testId}>
-          <DrawerHeader>
+          {/* Phones: an explicit close button (a swipe down is not obvious, and Android's back gesture leaves the page). */}
+          <DrawerClose asChild>
+            <Button type="button" variant="ghost" size="icon" className="absolute top-2 right-2 size-11 rounded-full" aria-label={locale === 'fr' ? 'Fermer' : 'Close'} data-testid="panel-close">
+              <XIcon className="size-5" aria-hidden />
+            </Button>
+          </DrawerClose>
+          <DrawerHeader className="px-14">
             <DrawerTitle>{title}</DrawerTitle>
             {description ? <DrawerDescription>{description}</DrawerDescription> : <DrawerDescription className="sr-only">{title}</DrawerDescription>}
           </DrawerHeader>

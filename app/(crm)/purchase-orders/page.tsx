@@ -23,8 +23,8 @@ function PurchaseOrdersContent() {
   const initialStatus = (PURCHASE_ORDER_STATUSES as readonly string[]).includes(requested) ? (requested as PurchaseOrderStatus) : '';
 
   useEffect(() => {
-    if (!authLoading && !canAccess) router.replace(getDefaultCrmLandingPath(user?.role, user?.modulePermissions, user?.featureFlags));
-  }, [authLoading, canAccess, router, user?.featureFlags, user?.modulePermissions, user?.role]);
+    if (!authLoading && !canAccess) router.replace(getDefaultCrmLandingPath(user?.role, user?.modulePermissions, user?.featureFlags, user?.hiddenModules));
+  }, [authLoading, canAccess, router, user?.featureFlags, user?.hiddenModules, user?.modulePermissions, user?.role]);
 
   const title = translate(locale, 'purchaseOrders.entityNamePlural');
   if (authLoading || !user) {

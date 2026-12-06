@@ -27,6 +27,8 @@ interface AuthUser {
   licence?: LicenceSummary;
   /** M09/F1: company terminology merged with the applied templates (useTerm). */
   terminology?: TerminologyMap;
+  /** Dashboard blocks of the company's industry, in order (lib/dashboard/blocks.ts). */
+  dashboardWidgets?: string[];
   /** Universal free trial (null / absent = the company never had it). */
   trial?: { phase: 'active' | 'expired' | 'converted'; endsAt: string; daysLeft: number; retentionEndsAt: string | null } | null;
 }
@@ -37,13 +39,17 @@ interface UseAuthMeResult {
 }
 
 /**
- * GET /api/me. Only an HTTP answer settles the session state (M05/pre, M05-D16): a 2xx gives the user, any other
- * status gives null. A thrown fetch (network blip, or the browser aborting in-flight requests while leaving the page,
- * e.g. WebKit) rethrows, so SWR keeps the last known user and page guards never redirect on a transient failure.
+ * GET /api/me. Only an answer about the session settles it (M05/pre, M05-D16): a 2xx gives the user, a 4xx gives
+ * null. A server error (5xx), a 429 or a failed fetch (network blip, or the browser aborting in-flight requests while
+ * leaving the page, e.g. WebKit) throws, so SWR keeps the last known user, retries, and page guards never redirect on a
+ * transient failure.
  */
 async function fetchAuthMe(url: string): Promise<AuthUser | null> {
   const response = await fetch(url, { cache: 'no-store' });
-  if (!response.ok) return null;
+  if (!response.ok) {
+    if (response.status >= 500 || response.status === 429) throw new Error(`GET /api/me: ${response.status}`);
+    return null;
+  }
   const data = (await response.json().catch(() => ({}))) as { user?: AuthUser };
   return data.user ?? null;
 }

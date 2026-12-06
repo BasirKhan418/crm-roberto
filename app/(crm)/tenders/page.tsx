@@ -49,8 +49,8 @@ export default function TendersPage() {
   const [uploadOpen, setUploadOpen] = useState(false);
 
   useEffect(() => {
-    if (!authLoading && !canView) router.replace(getDefaultCrmLandingPath(user?.role, user?.modulePermissions, user?.featureFlags));
-  }, [authLoading, canView, router, user?.featureFlags, user?.modulePermissions, user?.role]);
+    if (!authLoading && !canView) router.replace(getDefaultCrmLandingPath(user?.role, user?.modulePermissions, user?.featureFlags, user?.hiddenModules));
+  }, [authLoading, canView, router, user?.featureFlags, user?.hiddenModules, user?.modulePermissions, user?.role]);
 
   useEffect(() => {
     const timer = window.setTimeout(() => {

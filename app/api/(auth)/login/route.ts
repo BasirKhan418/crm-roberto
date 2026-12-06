@@ -1,4 +1,4 @@
-import { shouldUseSecureCookies } from "@/lib/auth-cookie";
+import { SESSION_COOKIE_SAME_SITE, shouldUseSecureCookies } from "@/lib/auth-cookie";
 import { NextResponse,NextRequest } from "next/server";
 import { createConnectionLog } from "@/db/repository/connection-log";
 import { loginSchema } from "@/validators/auth.schema";
@@ -26,7 +26,7 @@ export async function POST(request: NextRequest) {
             cookieStore.set("token", token, {
                 httpOnly: true,
                 secure: await shouldUseSecureCookies(),
-                sameSite: "strict",
+                sameSite: SESSION_COOKIE_SAME_SITE,
                 maxAge: 7 * 24 * 60 * 60,
                 path: "/",
             });

@@ -10,10 +10,12 @@ import Plan from "@/db/models/Plan";
 import User from "@/db/models/User";
 import { freeEmailForNewWorkspace, isEmailHeld } from "@/db/repository/account-recovery";
 import { buildUniqueCompanySlug, createCompanyInvitation } from "@/db/repository/company";
+import { ensureCompanyProfile } from "@/db/repository/cprofile";
 import { applyIndustryAtWorkspaceSetup, isPublishedTemplateKey } from "@/db/repository/industry-templates";
 import { createCompany } from "@/db/repository/super-admin";
 import { updateSubscription } from "@/db/repository/subscriptions";
 import { startCompanyTrial } from "@/db/repository/trial";
+import { discardNewWorkspace } from "@/db/repository/workspace-rollback";
 import { appBaseUrlFromEnv } from "@/emails/platform/platformEmails";
 import { sendInvitationEmail } from "@/emails/auth/sendInvitationEmail";
 import { createI18nKey } from "@/lib/i18n/messages";
@@ -64,17 +66,24 @@ export async function provisionCompany(
     return { success: false, status: created.status, message: created.message };
   }
   const companyId = String(created.data._id);
-  await Company.updateOne({ _id: created.data._id }, { $set: { signupSource: "admin" } });
-  await User.updateOne({ _id: new mongoose.Types.ObjectId(invitation.userId) }, { $set: { locale: input.locale, invitedBy: null } });
-
-  if (input.start.kind === "trial") {
-    await startCompanyTrial({ companyId, industryKey: input.industryKey, actorAdminId: actor.adminId });
-  } else {
-    await updateSubscription(companyId, { planKey: input.start.planKey, status: "active", billingCycle: input.start.billingCycle }, { adminId: actor.adminId, ipAddress: actor.ipAddress ?? undefined });
+  // From here on a failure removes what was created: the email stays free for the next attempt.
+  try {
+    await Company.updateOne({ _id: created.data._id }, { $set: { signupSource: "admin" } });
+    await User.updateOne({ _id: new mongoose.Types.ObjectId(invitation.userId) }, { $set: { locale: input.locale, invitedBy: null } });
+    if (input.start.kind === "trial") {
+      await startCompanyTrial({ companyId, industryKey: input.industryKey, actorAdminId: actor.adminId });
+    } else {
+      await updateSubscription(companyId, { planKey: input.start.planKey, status: "active", billingCycle: input.start.billingCycle }, { adminId: actor.adminId, ipAddress: actor.ipAddress ?? undefined });
+    }
+    if (input.industryKey) {
+      await applyIndustryAtWorkspaceSetup({ companyId, userId: invitation.userId, industryKey: input.industryKey, ipAddress: actor.ipAddress ?? null });
+    }
+  } catch (error) {
+    await discardNewWorkspace({ companyId, ownerUserId: invitation.userId, cause: error });
+    return { success: false, status: 500, message: createI18nKey("serverMessages.internalError") };
   }
-  if (input.industryKey) {
-    await applyIndustryAtWorkspaceSetup({ companyId, userId: invitation.userId, industryKey: input.industryKey, ipAddress: actor.ipAddress ?? null });
-  }
+  // An invited owner goes straight to the dashboard (no onboarding form): the company profile exists from the start.
+  await ensureCompanyProfile({ companyId: created.data._id, ownerUserId: new mongoose.Types.ObjectId(invitation.userId), beforeInvitationAccepted: true });
 
   const base = (actor.appUrl || appBaseUrlFromEnv()).replace(/\/$/, "");
   const invitationUrl = `${base}/signup?invitationToken=${encodeURIComponent(invitation.token)}`;

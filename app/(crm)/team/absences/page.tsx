@@ -22,8 +22,8 @@ function TeamAbsencesContent() {
     hasModuleActionAccess({ role: user?.role, modulePermissions: user?.modulePermissions, moduleKey, action });
 
   useEffect(() => {
-    if (!authLoading && !canAccess) router.replace(getDefaultCrmLandingPath(user?.role, user?.modulePermissions, user?.featureFlags));
-  }, [authLoading, canAccess, router, user?.featureFlags, user?.modulePermissions, user?.role]);
+    if (!authLoading && !canAccess) router.replace(getDefaultCrmLandingPath(user?.role, user?.modulePermissions, user?.featureFlags, user?.hiddenModules));
+  }, [authLoading, canAccess, router, user?.featureFlags, user?.hiddenModules, user?.modulePermissions, user?.role]);
 
   const title = translate(locale, 'absences.ui.title');
   if (authLoading || !user) {

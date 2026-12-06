@@ -1738,9 +1738,20 @@ export function isI18nKey(value: string | null | undefined): value is string {
   return typeof value === 'string' && value.startsWith(I18N_PREFIX);
 }
 
+type MessageAdapter = (locale: TranslationLocale, key: string, message: string) => string;
+let messageAdapter: MessageAdapter | null = null;
+
+/**
+ * Browser only: the signed-in company's own words (lib/terminology-client.ts createMessageAdapter) in every translated
+ * message, applied before the values are filled in. Ignored on the server, where one process serves every company.
+ */
+export function setTranslationAdapter(adapter: MessageAdapter | null): void {
+  messageAdapter = typeof window === 'undefined' ? null : adapter;
+}
+
 export function translate(locale: TranslationLocale, key: string, replacements?: Record<string, string | number | null | undefined>): string {
   const template = getMessage(locale, key) ?? getMessage('en', key) ?? key;
-  return interpolate(template, replacements);
+  return interpolate(messageAdapter ? messageAdapter(locale, key, template) : template, replacements);
 }
 
 export function resolveTranslatedText(

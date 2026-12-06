@@ -27,10 +27,12 @@ import {
   type ModuleGraphNode,
 } from "@/db/repository/admin-commercial-common";
 import { recordAuditLog } from "@/db/repository/audit";
+import { alignModulesWithIndustry } from "@/db/repository/industry-workspace";
 import { syncTrialAfterLicenceChange } from "@/db/repository/trial-conversion";
 import { updateCompanyStatus } from "@/db/repository/super-admin";
 import type { CompanyFeatureFlags } from "@/lib/company-feature-keys";
 import { escapeRegex } from "@/lib/custom-fields/values";
+import { CONSTRUCTION_FAMILY, isConstructionFamilyKey } from "@/lib/industry/modules";
 import { CORE_MODULE_KEYS } from "@/lib/modules/catalogue";
 import { invalidateEntitlements, loadEntitlementInputs } from "@/lib/modules/entitlements";
 import {
@@ -432,6 +434,14 @@ async function prepareChange(companyId: string, change: SubscriptionChange, acto
   return { now, company, doc, current, result };
 }
 
+/** The Super Admin added a construction module to this company on purpose (add-on or override), not through its plan. */
+function constructionSwitchedOn(before: SubscriptionState, after: SubscriptionState): boolean {
+  const chosen = (state: SubscriptionState) =>
+    new Set([...state.addons.map((addon) => addon.moduleKey), ...state.overrides.filter((override) => override.enabled).map((override) => override.moduleKey)].filter(isConstructionFamilyKey));
+  const had = chosen(before);
+  return [...chosen(after)].some((key) => !had.has(key));
+}
+
 /** PATCH /api/admin/subscriptions/[companyId]. */
 export async function updateSubscription(companyId: string, change: SubscriptionChange, actor: Actor) {
   await ConnectDb();
@@ -478,6 +488,10 @@ export async function updateSubscription(companyId: string, change: Subscription
     ipAddress: actor.ipAddress ?? null,
     source: "api",
   });
+  // The first licence of a company follows its industry; a construction module switched on by hand is shown.
+  if (!doc) await alignModulesWithIndustry({ companyId: company._id, actorId: actor.adminId, now });
+  const switchedOn = constructionSwitchedOn(current, result.next);
+  if (doc && switchedOn) await CompanySubscription.updateOne({ companyId: company._id }, { $pullAll: { hiddenModuleKeys: [...CONSTRUCTION_FAMILY] } });
   await invalidateEntitlements(company._id);
   if (result.storageAffected) await raiseStorageQuota(company, actor, now);
   // A trial company given a paid plan is converted (quotas, restrictions and read-only mode stop).

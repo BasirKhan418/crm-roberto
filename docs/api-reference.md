@@ -507,6 +507,7 @@ project membership for field staff inside the repositories (lib/projects/access.
 | GET | `/api/dashboard/tickets/summary` | company | session (authorizeSelfRoute) + checks in the handler | — |
 | GET | `/api/dashboard/today-tasks` | company | tasks:view | businessCenter |
 | GET | `/api/dashboard/upcoming` | company | calendar:view | businessCenter |
+| GET | `/api/dashboard/operations` | company-self | own session; each part needs view on its module (projects, tasks, calendar, quotes) | businessCenter for projects / tasks / appointments |
 
 #### documents
 
@@ -564,6 +565,13 @@ project membership for field staff inside the repositories (lib/projects/access.
 | GET | `/api/external/[token]/threads/[threadId]/messages` | public-token | token in URL / body | — |
 | POST | `/api/external/[token]/threads/[threadId]/messages` | public-token | token in URL / body | — |
 | POST | `/api/external/[token]/threads/[threadId]/upload-presign` | public-token | token in URL / body | — |
+
+#### feedback
+
+| Method | Path | Auth class | Permission (moduleKey:action) | Feature |
+|---|---|---|---|---|
+| POST | `/api/feedback` | company-self | own session (support request; emailed to `FEEDBACK_NOTIFY_EMAILS`) | — |
+| POST | `/api/feedback/upload-presign` | company-self | own session (one screenshot, image ≤ 10 MB) | — |
 
 #### invitations
 

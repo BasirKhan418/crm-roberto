@@ -1,8 +1,8 @@
 /**
  * M09/B6: idempotent seed of the published industry templates (`npx tsx scripts/seed-industry-templates.ts`): construction, retail,
  * graphic_design, it_services, cleaning, professional_services, electrician, plumber, painter, garage, carpenter,
- * gardener (EN / FR). Upsert by key with $setOnInsert ONLY, so a
- * Super Admin's edits (names, terminology, fields, publication…) survive every re-run. Never deletes anything.
+ * gardener (EN / FR). A missing template is inserted; one nobody edited is brought to the content below (new version
+ * when a company already applied it); a template a Super Admin edited is never touched. Never deletes anything.
  * Every template is validated with lib/templates/validate-template.ts (the M02 custom-field and workflow schemas)
  * before it is written: an invalid seed throws instead of storing something the app cannot render.
  *
@@ -16,11 +16,15 @@
  * Usage: npx tsx scripts/seed-industry-templates.ts   (prints the target host; refuses a production host unless
  * --i-know-this-is-production, same rule as seed:catalogue).
  */
+import { createHash } from "crypto";
+
 import dotenv from "dotenv";
 import mongoose from "mongoose";
 
+import Company from "@/db/models/Company";
 import IndustryTemplate from "@/db/models/IndustryTemplate";
-import { validateTemplate, type IndustryTemplateInput } from "@/lib/templates/validate-template";
+import { canonicalJson } from "@/lib/templates/apply-template";
+import { templateDocumentToInput, validateTemplate, type IndustryTemplateInput } from "@/lib/templates/validate-template";
 import { dbHostOf, isProductionUri } from "@/scripts/migrations/20261130-backfill-company-id";
 
 type Localized = { en: string; fr: string };
@@ -36,8 +40,20 @@ function options(values: Array<[string, string, string]>) {
   return values.map(([value, en, fr]) => ({ value, label: L(en, fr) }));
 }
 
-/** A linear workflow (first step initial, last step final) plus optional extra transitions. */
-function workflow(entity: string, name: Localized, steps: Array<[string, string, string, StepColor]>, extra: Array<[string, string]> = []) {
+/** In-app notification to the managers and administrators when a record reaches a step. */
+const notifyManagers = (step: string) => ({ trigger: { onEnterStep: step }, action: { type: "notify_roles", roles: ["administrator", "manager"] } });
+
+/** A follow-up task, due `days` after a record reaches a step. */
+const followUp = (step: string, title: Localized, days: number) => ({ trigger: { onEnterStep: step }, action: { type: "create_task", taskTitle: title, taskDueInDays: days } });
+
+/** A linear workflow (first step initial, last step final) plus optional extra transitions and automations. */
+function workflow(
+  entity: string,
+  name: Localized,
+  steps: Array<[string, string, string, StepColor]>,
+  extra: Array<[string, string]> = [],
+  automations: Array<Record<string, unknown>> = []
+) {
   return {
     entity,
     name,
@@ -46,9 +62,11 @@ function workflow(entity: string, name: Localized, steps: Array<[string, string,
       ...steps.slice(1).map(([to], index) => ({ from: steps[index][0], to })),
       ...extra.map(([from, to]) => ({ from, to })),
     ],
-    automations: [],
+    automations,
   };
 }
+
+const widgets = (...keys: string[]) => keys.map((key, order) => ({ key, order }));
 
 const unit = (code: string, en: string, fr: string) => ({ code, label: L(en, fr) });
 const NO_DEFAULTS = { paymentTermsDays: null, defaultVatRate: null, legalMentions: null };
@@ -92,7 +110,7 @@ export const INDUSTRY_TEMPLATE_SEEDS: Array<Record<string, unknown>> = [
         ["in_progress", "In progress", "En cours", "amber"],
         ["acceptance", "Acceptance", "Réception", "green"],
         ["closed", "Closed", "Clôturé", "gray"],
-      ]),
+      ], [], [notifyManagers("signed"), notifyManagers("acceptance")]),
     ],
     productUnits: [
       unit("m", "m", "m"),
@@ -105,10 +123,7 @@ export const INDUSTRY_TEMPLATE_SEEDS: Array<Record<string, unknown>> = [
       unit("lump_sum", "lump sum", "forfait"),
       unit("u", "u", "u"),
     ],
-    dashboardWidgets: [
-      { key: "construction.kpis", order: 0 },
-      { key: "construction.alerts", order: 1 },
-    ],
+    dashboardWidgets: widgets("construction.kpis", "construction.alerts", "operations.overview", "financial.overview"),
     defaults: NO_DEFAULTS,
   },
   {
@@ -118,12 +133,19 @@ export const INDUSTRY_TEMPLATE_SEEDS: Array<Record<string, unknown>> = [
     icon: "Store",
     sortOrder: 20,
     suggestedPlanKey: "pro",
-    moduleKeys: ["expenses", "tickets", "financialDashboard"],
-    terminology: { client: L("Customer", "Client"), clients: L("Customers", "Clients") },
+    moduleKeys: ["businessCenter", "expenses", "financialDashboard"],
+    terminology: {
+      project: L("Customer order", "Commande client"),
+      projects: L("Customer orders", "Commandes clients"),
+      client: L("Customer", "Client"),
+      clients: L("Customers", "Clients"),
+    },
     customFields: [
       field("catalogue", "brand", "text", L("Brand", "Marque"), { showInList: true }),
       field("catalogue", "collection", "text", L("Collection", "Collection")),
       field("catalogue", "supplier_ref", "text", L("Supplier reference", "Référence fournisseur")),
+      field("project", "delivery_slot", "text", L("Delivery slot", "Créneau de livraison"), { showInList: true }),
+      field("project", "assembly_required", "boolean", L("Assembly required", "Montage demandé")),
       field("quote", "delivery_date", "date", L("Delivery date", "Date de livraison"), { showOnPdf: true }),
     ],
     workflows: [
@@ -133,10 +155,10 @@ export const INDUSTRY_TEMPLATE_SEEDS: Array<Record<string, unknown>> = [
         ["accepted", "Accepted", "Accepté", "green"],
         ["ordered", "Ordered", "Commandé", "purple"],
         ["delivered", "Delivered", "Livré", "green"],
-      ]),
+      ], [], [followUp("ordered", L("Plan the delivery", "Planifier la livraison"), 3)]),
     ],
     productUnits: [unit("u", "unit", "unité"), unit("box", "box", "carton"), unit("set", "set", "lot")],
-    dashboardWidgets: [{ key: "financial.overview", order: 0 }],
+    dashboardWidgets: widgets("financial.overview", "operations.overview", "financial.collection"),
     defaults: NO_DEFAULTS,
   },
   {
@@ -147,7 +169,12 @@ export const INDUSTRY_TEMPLATE_SEEDS: Array<Record<string, unknown>> = [
     sortOrder: 30,
     suggestedPlanKey: "pro",
     moduleKeys: ["businessCenter"],
-    terminology: { project: L("Creative project", "Projet créatif"), projects: L("Creative projects", "Projets créatifs") },
+    terminology: {
+      project: L("Creative project", "Projet créatif"),
+      projects: L("Creative projects", "Projets créatifs"),
+      task: L("Deliverable", "Livrable"),
+      tasks: L("Deliverables", "Livrables"),
+    },
     customFields: [
       field("project", "brand_guide_url", "text", L("Brand guide URL", "Lien de la charte graphique")),
       field("project", "deliverables", "list", L("Deliverables", "Livrables"), {
@@ -169,10 +196,10 @@ export const INDUSTRY_TEMPLATE_SEEDS: Array<Record<string, unknown>> = [
         ["revisions", "Revisions", "Révisions", "amber"],
         ["approved", "Approved", "Validé", "green"],
         ["delivered", "Delivered", "Livré", "purple"],
-      ], [["revisions", "concept"]]),
+      ], [["revisions", "concept"]], [notifyManagers("approved")]),
     ],
     productUnits: [unit("h", "h", "h"), unit("day", "day", "jour"), unit("lump_sum", "lump sum", "forfait"), unit("revision", "revision round", "tour de révision")],
-    dashboardWidgets: [],
+    dashboardWidgets: widgets("operations.overview", "tasks.mine", "financial.overview"),
     defaults: NO_DEFAULTS,
   },
   {
@@ -183,7 +210,12 @@ export const INDUSTRY_TEMPLATE_SEEDS: Array<Record<string, unknown>> = [
     sortOrder: 40,
     suggestedPlanKey: "pro",
     moduleKeys: ["businessCenter", "tickets"],
-    terminology: {},
+    terminology: {
+      project: L("IT project", "Projet informatique"),
+      projects: L("IT projects", "Projets informatiques"),
+      task: L("Service job", "Intervention"),
+      tasks: L("Service jobs", "Interventions"),
+    },
     customFields: [
       field("client", "sla_level", "list", L("SLA level", "Niveau de SLA"), {
         showInList: true,
@@ -193,6 +225,8 @@ export const INDUSTRY_TEMPLATE_SEEDS: Array<Record<string, unknown>> = [
           ["gold", "Gold", "Or"],
         ]),
       }),
+      field("client", "contract_end", "date", L("Support contract end", "Fin du contrat de support")),
+      field("project", "go_live_date", "date", L("Go-live date", "Date de mise en production"), { showInList: true }),
       field("project", "environment", "list", L("Environment", "Environnement"), {
         options: options([
           ["production", "Production", "Production"],
@@ -216,10 +250,10 @@ export const INDUSTRY_TEMPLATE_SEEDS: Array<Record<string, unknown>> = [
         ["in_progress", "In progress", "En cours", "amber"],
         ["waiting_customer", "Waiting for customer", "En attente du client", "purple"],
         ["resolved", "Resolved", "Résolu", "green"],
-      ], [["waiting_customer", "in_progress"]]),
+      ], [["waiting_customer", "in_progress"]], [notifyManagers("new"), notifyManagers("resolved")]),
     ],
     productUnits: [unit("h", "h", "h"), unit("day", "day", "jour"), unit("licence_month", "licence / month", "licence / mois"), unit("user_month", "user / month", "utilisateur / mois")],
-    dashboardWidgets: [],
+    dashboardWidgets: widgets("operations.overview", "tickets.mine", "tasks.mine", "financial.overview"),
     defaults: NO_DEFAULTS,
   },
   {
@@ -253,10 +287,10 @@ export const INDUSTRY_TEMPLATE_SEEDS: Array<Record<string, unknown>> = [
         ["planned", "Planned", "Planifiée", "blue"],
         ["done", "Done", "Réalisée", "amber"],
         ["checked", "Checked", "Contrôlée", "green"],
-      ]),
+      ], [], [notifyManagers("done")]),
     ],
     productUnits: [unit("m2", "m²", "m²"), unit("h", "h", "h"), unit("visit", "visit", "passage")],
-    dashboardWidgets: [],
+    dashboardWidgets: widgets("operations.overview", "tasks.mine", "recurrences.upcoming", "financial.overview"),
     defaults: NO_DEFAULTS,
   },
   {
@@ -267,7 +301,10 @@ export const INDUSTRY_TEMPLATE_SEEDS: Array<Record<string, unknown>> = [
     sortOrder: 60,
     suggestedPlanKey: "pro",
     moduleKeys: ["businessCenter", "financialDashboard"],
-    terminology: {},
+    terminology: {
+      project: L("Engagement", "Mission"),
+      projects: L("Engagements", "Missions"),
+    },
     customFields: [
       field("client", "sector", "list", L("Sector", "Secteur"), {
         showInList: true,
@@ -294,10 +331,10 @@ export const INDUSTRY_TEMPLATE_SEEDS: Array<Record<string, unknown>> = [
         ["review", "Review", "Revue", "amber"],
         ["sent", "Sent", "Envoyé", "blue"],
         ["accepted", "Accepted", "Accepté", "green"],
-      ], [["review", "draft"]]),
+      ], [["review", "draft"]], [notifyManagers("review"), followUp("accepted", L("Open the engagement", "Ouvrir la mission"), 2)]),
     ],
     productUnits: [unit("h", "h", "h"), unit("day", "day", "jour"), unit("lump_sum", "lump sum", "forfait")],
-    dashboardWidgets: [{ key: "financial.overview", order: 0 }],
+    dashboardWidgets: widgets("operations.overview", "financial.overview", "recurrences.upcoming"),
     defaults: NO_DEFAULTS,
   },
   {
@@ -336,10 +373,10 @@ export const INDUSTRY_TEMPLATE_SEEDS: Array<Record<string, unknown>> = [
         ["in_progress", "In progress", "En cours", "amber"],
         ["inspection", "Inspection", "Contrôle", "purple"],
         ["done", "Done", "Terminé", "green"],
-      ]),
+      ], [], [followUp("inspection", L("Book the compliance inspection", "Réserver le contrôle de conformité"), 3), notifyManagers("done")]),
     ],
     productUnits: [unit("u", "u", "u"), unit("m", "m", "m"), unit("h", "h", "h"), unit("lump_sum", "lump sum", "forfait")],
-    dashboardWidgets: [{ key: "construction.kpis", order: 0 }],
+    dashboardWidgets: widgets("construction.kpis", "operations.overview", "financial.overview"),
     defaults: NO_DEFAULTS,
   },
   {
@@ -377,10 +414,10 @@ export const INDUSTRY_TEMPLATE_SEEDS: Array<Record<string, unknown>> = [
         ["scheduled", "Scheduled", "Planifiée", "blue"],
         ["done", "Done", "Réalisée", "amber"],
         ["invoiced", "Invoiced", "Facturée", "green"],
-      ]),
+      ], [], [notifyManagers("requested"), notifyManagers("done")]),
     ],
     productUnits: [unit("u", "u", "u"), unit("m", "m", "m"), unit("h", "h", "h"), unit("lump_sum", "lump sum", "forfait")],
-    dashboardWidgets: [{ key: "construction.kpis", order: 0 }],
+    dashboardWidgets: widgets("construction.kpis", "operations.overview", "financial.overview"),
     defaults: NO_DEFAULTS,
   },
   {
@@ -419,10 +456,10 @@ export const INDUSTRY_TEMPLATE_SEEDS: Array<Record<string, unknown>> = [
         ["preparation", "Surface preparation", "Préparation des supports", "purple"],
         ["painting", "Painting", "Mise en peinture", "amber"],
         ["acceptance", "Acceptance", "Réception", "green"],
-      ]),
+      ], [], [notifyManagers("acceptance")]),
     ],
     productUnits: [unit("m2", "m²", "m²"), unit("l", "l", "l"), unit("h", "h", "h"), unit("day", "day", "jour"), unit("lump_sum", "lump sum", "forfait")],
-    dashboardWidgets: [{ key: "construction.kpis", order: 0 }],
+    dashboardWidgets: widgets("construction.kpis", "operations.overview", "financial.overview"),
     defaults: NO_DEFAULTS,
   },
   {
@@ -454,10 +491,10 @@ export const INDUSTRY_TEMPLATE_SEEDS: Array<Record<string, unknown>> = [
         ["waiting_parts", "Waiting for parts", "En attente de pièces", "amber"],
         ["repairing", "Repairing", "En réparation", "blue"],
         ["ready", "Ready for pickup", "Prêt à être récupéré", "green"],
-      ], [["diagnosis", "repairing"]]),
+      ], [["diagnosis", "repairing"]], [notifyManagers("waiting_parts"), notifyManagers("ready")]),
     ],
     productUnits: [unit("u", "u", "u"), unit("h", "h", "h"), unit("l", "l", "l"), unit("lump_sum", "lump sum", "forfait")],
-    dashboardWidgets: [],
+    dashboardWidgets: widgets("operations.overview", "tasks.mine", "expenses.today", "financial.overview"),
     defaults: NO_DEFAULTS,
   },
   {
@@ -494,10 +531,10 @@ export const INDUSTRY_TEMPLATE_SEEDS: Array<Record<string, unknown>> = [
         ["workshop", "Workshop production", "Fabrication atelier", "purple"],
         ["installation", "Installation", "Pose", "amber"],
         ["acceptance", "Acceptance", "Réception", "green"],
-      ]),
+      ], [], [followUp("quote_signed", L("Order the materials", "Commander les matériaux"), 2), notifyManagers("installation")]),
     ],
     productUnits: [unit("u", "u", "u"), unit("m", "m", "m"), unit("m2", "m²", "m²"), unit("m3", "m³", "m³"), unit("h", "h", "h"), unit("lump_sum", "lump sum", "forfait")],
-    dashboardWidgets: [{ key: "construction.kpis", order: 0 }],
+    dashboardWidgets: widgets("construction.kpis", "operations.overview", "financial.overview"),
     defaults: NO_DEFAULTS,
   },
   {
@@ -533,10 +570,10 @@ export const INDUSTRY_TEMPLATE_SEEDS: Array<Record<string, unknown>> = [
         ["planned", "Planned", "Planifié", "blue"],
         ["done", "Done", "Réalisé", "amber"],
         ["invoiced", "Invoiced", "Facturé", "green"],
-      ]),
+      ], [], [notifyManagers("done")]),
     ],
     productUnits: [unit("m2", "m²", "m²"), unit("h", "h", "h"), unit("visit", "visit", "passage"), unit("m3", "m³", "m³"), unit("lump_sum", "lump sum", "forfait")],
-    dashboardWidgets: [],
+    dashboardWidgets: widgets("operations.overview", "tasks.mine", "recurrences.upcoming", "financial.overview"),
     defaults: NO_DEFAULTS,
   },
 ];
@@ -550,33 +587,62 @@ export function validatedIndustryTemplateSeeds(): IndustryTemplateInput[] {
   });
 }
 
-export type SeedTemplatesResult = { inserted: number; matched: number };
+export type SeedTemplatesResult = { inserted: number; updated: number; matched: number };
+
+type StoredTemplate = Record<string, unknown> & { key: string; version?: number; seedHash?: string | null; updatedBy?: unknown };
+
+/** The content as stored (no M02 `isActive` flag on workflows: activation is decided on apply). */
+function storedContent(template: IndustryTemplateInput) {
+  return {
+    ...template,
+    workflows: template.workflows.map((row) => {
+      const copy: Record<string, unknown> = { ...row };
+      delete copy.isActive;
+      return copy;
+    }),
+  };
+}
+
+/** Hash of a template's content in its validated form (null when the stored document no longer validates). */
+function contentHash(value: Record<string, unknown>): string | null {
+  const parsed = validateTemplate(value);
+  return parsed.ok ? createHash("sha256").update(canonicalJson(storedContent(parsed.data))).digest("hex") : null;
+}
+
+/**
+ * Nobody changed the template since it was seeded: its content still has the hash the seed stored. Templates seeded
+ * before that hash existed count as unchanged at version 1 without a Super Admin as last editor.
+ */
+function isUntouched(doc: StoredTemplate): boolean {
+  if (doc.seedHash) return contentHash(templateDocumentToInput(doc)) === doc.seedHash;
+  return (doc.version ?? 1) === 1 && !doc.updatedBy;
+}
 
 export async function seedIndustryTemplates(): Promise<SeedTemplatesResult> {
   const templates = validatedIndustryTemplateSeeds();
   await IndustryTemplate.init();
-  const ops = templates.map((template) => ({
-    updateOne: {
-      filter: { key: template.key },
-      update: {
-        $setOnInsert: {
-          ...template,
-          workflows: template.workflows.map((row) => {
-            const copy: Record<string, unknown> = { ...row };
-            delete copy.isActive;
-            return copy;
-          }),
-          version: 1,
-          isPublished: true,
-          createdBy: null,
-          updatedBy: null,
-        },
-      },
-      upsert: true,
-    },
-  }));
-  const result = await IndustryTemplate.bulkWrite(ops, { ordered: true });
-  return { inserted: result.upsertedCount, matched: result.matchedCount };
+  const result: SeedTemplatesResult = { inserted: 0, updated: 0, matched: 0 };
+  for (const template of templates) {
+    const seedHash = contentHash(template as unknown as Record<string, unknown>);
+    const doc = await IndustryTemplate.findOne({ key: template.key }).lean<StoredTemplate | null>();
+    if (!doc) {
+      const written = await IndustryTemplate.updateOne(
+        { key: template.key },
+        { $setOnInsert: { ...storedContent(template), version: 1, isPublished: true, createdBy: null, updatedBy: null, seedHash } },
+        { upsert: true }
+      );
+      result.inserted += written.upsertedCount;
+      continue;
+    }
+    result.matched += 1;
+    if (doc.seedHash === seedHash || !isUntouched(doc)) continue;
+    // Companies keep what they applied; the new version brings them the additions when it is applied.
+    const version = doc.version ?? 1;
+    const used = await Company.exists({ appliedTemplates: { $elemMatch: { key: template.key, version } } });
+    const written = await IndustryTemplate.updateOne({ key: template.key, version }, { $set: { ...storedContent(template), version: used ? version + 1 : version, seedHash } });
+    result.updated += written.modifiedCount;
+  }
+  return result;
 }
 
 async function main() {

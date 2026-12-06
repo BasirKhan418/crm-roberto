@@ -27,6 +27,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { useWorkflowStepColumn, WorkflowStepCardBadge, WorkflowStepCell, WorkflowStepHead } from '@/components/workflows/WorkflowStepColumn';
 import { useIsMobile } from '@/hooks/use-mobile';
 import { useAuthMe } from '@/hooks/useAuthMe';
+import { replaceQueryParam } from '@/hooks/business-query';
 import { useTermFor } from '@/hooks/useTerm';
 import { apiMessageText, sendBusinessRequest } from '@/hooks/business-query';
 import { useClients } from '@/hooks/useClients';
@@ -171,8 +172,16 @@ export default function ProjectsPage() {
   const { users } = useCompanyUsers(!authLoading && canView);
 
   useEffect(() => {
-    if (!authLoading && !canView) router.replace(getDefaultCrmLandingPath(user?.role, user?.modulePermissions, user?.featureFlags));
-  }, [authLoading, canView, router, user?.featureFlags, user?.modulePermissions, user?.role]);
+    if (!authLoading && !canView) router.replace(getDefaultCrmLandingPath(user?.role, user?.modulePermissions, user?.featureFlags, user?.hiddenModules));
+  }, [authLoading, canView, router, user?.featureFlags, user?.hiddenModules, user?.modulePermissions, user?.role]);
+
+  // `/projects?new=1` (dashboard quick action) opens the creation form once, then leaves the URL clean.
+  useEffect(() => {
+    if (authLoading || !canCreate) return;
+    if (new URLSearchParams(window.location.search).get('new') !== '1') return;
+    setFormOpen(true);
+    replaceQueryParam('new', null);
+  }, [authLoading, canCreate]);
 
   useEffect(() => {
     try {

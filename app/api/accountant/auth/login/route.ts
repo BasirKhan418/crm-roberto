@@ -1,4 +1,4 @@
-import { shouldUseSecureCookies } from "@/lib/auth-cookie";
+import { SESSION_COOKIE_SAME_SITE, shouldUseSecureCookies } from "@/lib/auth-cookie";
 import { cookies } from "next/headers";
 import { NextRequest, NextResponse } from "next/server";
 
@@ -59,7 +59,7 @@ export async function POST(request: NextRequest) {
     cookieStore.set("accountant-token", token, {
       httpOnly: true,
       secure: await shouldUseSecureCookies(),
-      sameSite: "strict",
+      sameSite: SESSION_COOKIE_SAME_SITE,
       maxAge: 7 * 24 * 60 * 60,
       path: "/",
     });

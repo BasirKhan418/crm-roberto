@@ -10,12 +10,15 @@ type LocaleContextValue = {
   locale: Locale
   setLocale: (locale: Locale) => void
   toggleLocale: () => void
+  /** Every component that reads the locale renders again (the company's own words changed). */
+  refreshLabels: () => void
 }
 
 const LocaleContext = React.createContext<LocaleContextValue | null>(null)
 
 export function LocaleProvider({ children }: { children: React.ReactNode }) {
   const [locale, setLocaleState] = React.useState<Locale>("fr")
+  const [labelsVersion, refreshLabels] = React.useReducer((version: number) => version + 1, 0)
 
   const applyLocale = React.useCallback((nextLocale: Locale) => {
     setLocaleState(nextLocale)
@@ -91,8 +94,11 @@ export function LocaleProvider({ children }: { children: React.ReactNode }) {
       locale,
       setLocale,
       toggleLocale,
+      refreshLabels,
     }),
-    [locale, setLocale, toggleLocale]
+    // labelsVersion: a new value object, so every consumer renders again.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [locale, setLocale, toggleLocale, labelsVersion]
   )
 
   return <LocaleContext.Provider value={value}>{children}</LocaleContext.Provider>

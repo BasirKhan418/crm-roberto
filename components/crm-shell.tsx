@@ -6,6 +6,8 @@ import { usePathname } from 'next/navigation';
 
 import { AppSidebar } from '@/components/app-sidebar';
 import { LicenceBanner } from '@/components/licence-banner';
+import { CompanyTerms } from '@/components/providers/company-terms';
+import { FeedbackProvider } from '@/components/feedback/feedback-dialog';
 import { TrialBanner } from '@/components/trial/trial-banner';
 import { TrialUpsellListener } from '@/components/trial/trial-upsell-listener';
 import FirstVisitGuide from '@/components/onboarding/first-visit-guide';
@@ -72,6 +74,8 @@ export function CrmFrame({ children, page }: { children: ReactNode; page?: CrmPa
 
   return (
     <CrmFrameContext.Provider value={reportPage}>
+      <CompanyTerms />
+      <FeedbackProvider>
       <SidebarProvider
         style={
           {
@@ -106,6 +110,7 @@ export function CrmFrame({ children, page }: { children: ReactNode; page?: CrmPa
           <FirstVisitGuide />
         </SidebarInset>
       </SidebarProvider>
+      </FeedbackProvider>
     </CrmFrameContext.Provider>
   );
 }

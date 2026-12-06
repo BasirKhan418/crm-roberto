@@ -56,6 +56,7 @@ import { useTermFor } from '@/hooks/useTerm';
 import { useProject } from '@/hooks/useProject';
 import { useCompanyUsers } from '@/hooks/useCompanyUsers';
 import { useRefreshTasks, useTaskAssignees } from '@/hooks/useTasks';
+import { showsConstruction } from '@/lib/industry/modules';
 import { translate } from '@/lib/i18n/messages';
 import type { PermissionModuleKey } from '@/lib/permissions';
 import { canDeleteProject } from '@/lib/projects/status';
@@ -102,21 +103,23 @@ export default function ProjectDetailPage() {
   const decisionUsers = companyUsers ?? assignees ?? null;
 
   useEffect(() => {
-    if (!authLoading && !canView) router.replace(getDefaultCrmLandingPath(user?.role, user?.modulePermissions, user?.featureFlags));
-  }, [authLoading, canView, router, user?.featureFlags, user?.modulePermissions, user?.role]);
+    if (!authLoading && !canView) router.replace(getDefaultCrmLandingPath(user?.role, user?.modulePermissions, user?.featureFlags, user?.hiddenModules));
+  }, [authLoading, canView, router, user?.featureFlags, user?.hiddenModules, user?.modulePermissions, user?.role]);
 
+  // Construction tabs belong to building trades: licensed and not hidden by the company's industry.
+  const constructionOn = showsConstruction(user);
   const available: Record<ProjectTab, boolean> = {
     overview: true,
     // M04/F4: work items exist only with the construction module (the API answers 403 otherwise).
-    workItems: user?.featureFlags?.construction === true,
-    progress: user?.featureFlags?.construction === true && access('progress', 'view'),
-    amendments: user?.featureFlags?.construction === true && access('amendments', 'view'),
-    billing: user?.featureFlags?.construction === true && canViewFinancials,
-    completion: user?.featureFlags?.construction === true && access('completion', 'view'),
-    materials: user?.featureFlags?.construction === true && access('materials', 'view'),
-    photos: user?.featureFlags?.construction === true && access('projectMedia', 'view'),
-    history: user?.featureFlags?.construction === true && access('projectMedia', 'view'),
-    messages: user?.featureFlags?.construction === true && access('projectChat', 'view'),
+    workItems: constructionOn,
+    progress: constructionOn && access('progress', 'view'),
+    amendments: constructionOn && access('amendments', 'view'),
+    billing: constructionOn && canViewFinancials,
+    completion: constructionOn && access('completion', 'view'),
+    materials: constructionOn && access('materials', 'view'),
+    photos: constructionOn && access('projectMedia', 'view'),
+    history: constructionOn && access('projectMedia', 'view'),
+    messages: constructionOn && access('projectChat', 'view'),
     tasks: access('tasks', 'view'),
     calendar: access('calendar', 'view'),
     documents: access('documents', 'view'),

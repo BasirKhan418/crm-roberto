@@ -24,9 +24,11 @@ const CompanyProfileSchema = new mongoose.Schema({
       required: [true, 'Owner name is required'],
       trim: true,
     },
+    // Phone and VAT number may still be empty on a profile created with the workspace (ensureCompanyProfile); the
+    // profile form requires both (validators/cprofile.schema.ts).
     phone: {
       type: String,
-      required: [true, 'Phone number is required'],
+      default: '',
       trim: true,
     },
 
@@ -69,7 +71,7 @@ const CompanyProfileSchema = new mongoose.Schema({
     },
     vatNumber: {
       type: String,
-      required: [true, 'VAT number is required'],
+      default: '',
       trim: true,
     },
     rcsNumber: {

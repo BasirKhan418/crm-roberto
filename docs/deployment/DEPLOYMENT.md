@@ -109,6 +109,7 @@ Columns:
 |---|---|---|
 | `EMAIL_HOST`, `EMAIL_PORT` (587), `EMAIL_USER`, `EMAIL_PASSWORD` | ✅ | SMTP credentials (SES SMTP user). |
 | `EMAIL_USER_V2` | ✅ | Sender ("From") address, verified in SES. Falls back to `EMAIL_USER` when unset. |
+| `FEEDBACK_NOTIFY_EMAILS` | recommended | Inboxes of the in-app "Support" button (comma- or semicolon-separated); each request arrives with its screenshots, and replying reaches the user. Empty = sent to the Super Admin notification addresses (Super Admin accounts + Platform settings → registration notification emails). Every request is also stored (collection `feedbacks`). |
 
 ### Storage (S3)
 | Variable | Req. | Purpose |

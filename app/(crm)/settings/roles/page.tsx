@@ -13,6 +13,7 @@ import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useLocale } from '@/components/providers/locale-provider';
+import { showsConstruction } from '@/lib/industry/modules';
 import { broadcastAuthRefresh } from '@/lib/auth-refresh';
 import { COMPANY_ASSIGNABLE_ROLES, normalizeModulePermissionSet } from '@/lib/permissions';
 import type { PermissionModuleKey } from '@/lib/permissions';
@@ -29,6 +30,9 @@ type RoleMatrixRow = {
     canManage: boolean;
   };
 };
+
+/** Rows that only exist with the construction module; hidden rows keep their saved permissions. */
+const CONSTRUCTION_ROWS = new Set<PermissionModuleKey>(['tenders', 'planning', 'absences', 'checklists', 'materials', 'purchaseOrders', 'projectMedia', 'projectChat', 'progress', 'amendments', 'completion', 'constructionDashboard']);
 
 const editableRoles = COMPANY_ASSIGNABLE_ROLES;
 const permissionKeys = ['canView', 'canCreate', 'canEdit', 'canDelete', 'canExport', 'canManage'] as const;
@@ -279,7 +283,7 @@ export default function SettingsRolesPage() {
                   </tr>
                 </thead>
                 <tbody>
-                  {rows.map((row) => (
+                  {rows.filter((row) => showsConstruction(user) || !CONSTRUCTION_ROWS.has(row.moduleKey)).map((row) => (
                     <tr key={row.moduleKey} className="border-t border-border/60">
                       <td className="px-3 py-3 font-medium">{t[row.moduleKey]}</td>
                       {permissionKeys.map((key) => (

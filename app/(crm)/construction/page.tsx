@@ -125,7 +125,7 @@ function ConstructionDashboardContent() {
     );
   }
 
-  const landing = getDefaultCrmLandingPath(user.role, user.modulePermissions, user.featureFlags);
+  const landing = getDefaultCrmLandingPath(user.role, user.modulePermissions, user.featureFlags, user.hiddenModules);
   if (!canView || error?.status === 403) {
     return (
       <CrmShell title={t('title')} contentClassName="gap-4 px-4 py-3 lg:px-6 lg:py-4">

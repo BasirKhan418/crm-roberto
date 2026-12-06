@@ -169,8 +169,8 @@ export default function TicketsPage() {
       return;
     }
 
-    router.replace(getDefaultCrmLandingPath(user?.role, user?.modulePermissions, user?.featureFlags));
-  }, [authLoading, canViewTickets, router, user?.featureFlags, user?.modulePermissions, user?.role]);
+    router.replace(getDefaultCrmLandingPath(user?.role, user?.modulePermissions, user?.featureFlags, user?.hiddenModules));
+  }, [authLoading, canViewTickets, router, user?.featureFlags, user?.hiddenModules, user?.modulePermissions, user?.role]);
 
   const { tickets, pagination, loading, error, refetch } = useTickets(
     {

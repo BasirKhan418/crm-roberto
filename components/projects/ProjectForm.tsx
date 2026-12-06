@@ -17,6 +17,8 @@ import { Textarea } from '@/components/ui/textarea';
 import { apiFieldErrors, apiMessageText, sendBusinessRequest } from '@/hooks/business-query';
 import { useCompanyUsers } from '@/hooks/useCompanyUsers';
 import type { ProjectListItem } from '@/hooks/useProjects';
+import { useAuthMe } from '@/hooks/useAuthMe';
+import { showsConstruction } from '@/lib/industry/modules';
 import type { CustomFieldValues } from '@/lib/custom-fields/constants';
 import { translate } from '@/lib/i18n/messages';
 
@@ -93,6 +95,7 @@ export function ProjectForm({
   onSaved: (project: ProjectListItem) => void | Promise<void>;
 }) {
   const { locale } = useLocale();
+  const { user: me } = useAuthMe();
   const t = (key: string, vars?: Record<string, string | number>) => translate(locale, `projects.ui.${key}`, vars);
   const [state, setState] = useState<FormState>(() => initialState(project));
   const [errors, setErrors] = useState<Record<string, string>>({});
@@ -206,7 +209,7 @@ export function ProjectForm({
         </div>
 
         <fieldset className="space-y-3">
-          <legend className="text-sm font-semibold">{t('siteAddress')}</legend>
+          <legend className="text-sm font-semibold">{t(showsConstruction(me) ? 'siteAddressConstruction' : 'siteAddress')}</legend>
           <div className="space-y-1.5">
             <Label htmlFor="project-form-street">{t('street')}</Label>
             <Input id="project-form-street" value={state.street} maxLength={200} onChange={(event) => set('street', event.target.value)} />

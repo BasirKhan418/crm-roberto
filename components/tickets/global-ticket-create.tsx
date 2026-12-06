@@ -13,23 +13,29 @@ import { hasModuleActionAccess } from '@/lib/route-access';
 
 type GlobalTicketCreateProps = {
   trigger?: 'button' | 'menu-item';
+  onSelect?: () => void;
 };
 
-export function GlobalTicketCreate({ trigger = 'button' }: GlobalTicketCreateProps) {
+/** The signed-in user may create tickets (tickets on, tickets:manage). */
+export function useCanCreateTicket(): boolean {
+  const { user, loading } = useAuthMe();
+  return (
+    !loading &&
+    user?.featureFlags?.tickets !== false &&
+    hasModuleActionAccess({ role: user?.role, modulePermissions: user?.modulePermissions, moduleKey: 'tickets', action: 'manage' })
+  );
+}
+
+/**
+ * "New ticket". As a menu item, pass `onSelect` and render the dialog outside the menu (a menu unmounts its content
+ * when it closes, which would close the dialog at once).
+ */
+export function GlobalTicketCreate({ trigger = 'button', onSelect }: GlobalTicketCreateProps) {
   const [open, setOpen] = useState(false);
   const { locale } = useLocale();
-  const { user, loading } = useAuthMe();
+  const canCreate = useCanCreateTicket();
 
-  if (
-    loading ||
-    user?.featureFlags?.tickets === false ||
-    !hasModuleActionAccess({
-      role: user?.role,
-      modulePermissions: user?.modulePermissions,
-      moduleKey: 'tickets',
-      action: 'manage',
-    })
-  ) {
+  if (!canCreate) {
     return null;
   }
 
@@ -38,7 +44,7 @@ export function GlobalTicketCreate({ trigger = 'button' }: GlobalTicketCreatePro
   return (
     <>
       {trigger === 'menu-item' ? (
-        <DropdownMenuItem onSelect={() => setOpen(true)}>
+        <DropdownMenuItem onSelect={() => (onSelect ? onSelect() : setOpen(true))} data-testid="menu-new-ticket">
           <MessageSquarePlusIcon className="size-4" />
           {label}
         </DropdownMenuItem>
@@ -56,7 +62,7 @@ export function GlobalTicketCreate({ trigger = 'button' }: GlobalTicketCreatePro
         </Button>
       )}
 
-      <CreateTicketDialog open={open} onOpenChange={setOpen} locale={locale} />
+      {trigger === 'button' || !onSelect ? <CreateTicketDialog open={open} onOpenChange={setOpen} locale={locale} /> : null}
     </>
   );
 }

@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { cookies } from "next/headers";
 
 import ConnectDb from "@/db/connectDb";
+import CompanySettings from "@/db/models/CompanySettings";
 import User from "@/db/models/User";
 import { createI18nKey as i18nKey, messageMatchText } from "@/lib/i18n/messages";
 import { getEffectiveModulePermissions } from "@/lib/role-matrix";
@@ -35,6 +36,19 @@ async function trialFor(companyId: string | null | undefined) {
     } catch (error) {
         console.warn("GET /api/me: trial unavailable", { error: error instanceof Error ? error.message : String(error) });
         return null;
+    }
+}
+
+/** Dashboard blocks of the company's industry, in order (additive key `user.dashboardWidgets`). Never throws. */
+async function dashboardWidgetsFor(companyId: string | null | undefined): Promise<string[]> {
+    if (!companyId) return [];
+    try {
+        await ConnectDb();
+        const settings = await CompanySettings.findOne({ companyId }).select("dashboardWidgets").lean<{ dashboardWidgets?: Array<{ key: string; order?: number }> } | null>();
+        return [...(settings?.dashboardWidgets ?? [])].sort((a, b) => (a.order ?? 0) - (b.order ?? 0)).map((widget) => widget.key);
+    } catch (error) {
+        console.warn("GET /api/me: dashboard widgets unavailable", { error: error instanceof Error ? error.message : String(error) });
+        return [];
     }
 }
 
@@ -104,6 +118,11 @@ export async function GET(request: NextRequest) {
                 cookieStore.delete("token");
             }
 
+            // A server problem says nothing about the session: 503, never 401 (the app keeps the signed-in user and retries).
+            if (me.message === i18nKey("auth.fetchUserError")) {
+                return NextResponse.json({ message: me.message, success: false }, { status: 503 });
+            }
+
             const forbiddenStateMessages = new Set([
                 i18nKey("auth.accountSuspended"),
                 i18nKey("auth.accountRevoked"),
@@ -161,8 +180,9 @@ export async function GET(request: NextRequest) {
             ),
             terminologyFor(me.user.companyId),
         ]);
-        const [trial, signupPrefill] = await Promise.all([
+        const [trial, dashboardWidgets, signupPrefill] = await Promise.all([
             trialFor(me.user.companyId),
+            dashboardWidgetsFor(me.user.companyId),
             signupPrefillFor(me.user.companyId, (me.user as { isOnboardingComplete?: boolean }).isOnboardingComplete),
         ]);
         const modulePermissions = Object.fromEntries(modulePermissionEntries) as ModulePermissionsMap;
@@ -175,6 +195,7 @@ export async function GET(request: NextRequest) {
                 modulePermissions,
                 terminology,
                 trial,
+                dashboardWidgets,
                 ...(signupPrefill ? { signupPrefill } : {}),
             },
         });

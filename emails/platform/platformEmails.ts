@@ -32,6 +32,10 @@ type PlatformEmail = {
   /** Label / value rows. */
   details?: Array<{ label: string; value: string }>;
   cta?: { url: string } | null;
+  /** Free text shown as typed (line breaks kept), after the details. */
+  message?: string | null;
+  replyTo?: string | null;
+  attachments?: Array<{ filename: string; content: Buffer; contentType?: string }>;
 };
 
 /** Sends one platform email. Throws when the transport is unavailable (callers decide whether to swallow). */
@@ -60,10 +64,13 @@ export async function sendPlatformEmail(email: PlatformEmail): Promise<void> {
   const cta = email.cta
     ? `<table cellpadding="0" cellspacing="0" style="margin:8px 0 8px;"><tr><td style="background:#1a2e44;"><a href="${escapeHtml(email.cta.url)}" style="display:inline-block;padding:12px 22px;font-size:14px;font-weight:600;color:#ffffff;text-decoration:none;">${escapeHtml(ctaLabel)}</a></td></tr></table>`
     : "";
+  const message = email.message
+    ? `<div style="margin:0 0 20px;padding:14px 16px;border:1px solid #e2e5e9;background:#fafbfc;font-size:14px;color:#111827;line-height:1.6;white-space:pre-wrap;">${escapeHtml(email.message)}</div>`
+    : "";
   const html = authEmailLayout({
     title: subject,
     locale: email.locale,
-    content: `<h2 style="margin:0 0 6px;font-size:18px;font-weight:700;color:#1a2e44;">${escapeHtml(heading)}</h2><div style="height:1px;background:#e2e5e9;margin:16px 0;"></div>${paragraphs}${codeBox}${details}${cta}`,
+    content: `<h2 style="margin:0 0 6px;font-size:18px;font-weight:700;color:#1a2e44;">${escapeHtml(heading)}</h2><div style="height:1px;background:#e2e5e9;margin:16px 0;"></div>${paragraphs}${codeBox}${details}${message}${cta}`,
   });
   const text = [
     heading,
@@ -71,9 +78,18 @@ export async function sendPlatformEmail(email: PlatformEmail): Promise<void> {
     body,
     ...(email.code ? ["", email.code] : []),
     ...(email.details ?? []).map((detail) => `${detail.label}: ${detail.value}`),
+    ...(email.message ? ["", email.message] : []),
     ...(email.cta ? ["", `${ctaLabel}: ${email.cta.url}`] : []),
   ].join("\n");
   const transporter = await ConnectEmailClient();
   if (!transporter) throw new Error("Failed to connect to email service");
-  await transporter.sendMail({ from: sender(), to: email.to, subject, html, text });
+  await transporter.sendMail({
+    from: sender(),
+    to: email.to,
+    subject,
+    html,
+    text,
+    ...(email.replyTo ? { replyTo: email.replyTo } : {}),
+    ...(email.attachments?.length ? { attachments: email.attachments } : {}),
+  });
 }

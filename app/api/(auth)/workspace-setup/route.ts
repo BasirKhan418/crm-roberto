@@ -1,4 +1,4 @@
-import { shouldUseSecureCookies } from "@/lib/auth-cookie";
+import { SESSION_COOKIE_SAME_SITE, shouldUseSecureCookies } from "@/lib/auth-cookie";
 import argon2 from "argon2";
 import { NextRequest, NextResponse } from "next/server";
 import { cookies } from "next/headers";
@@ -82,7 +82,7 @@ export async function POST(request: NextRequest) {
     cookieStore.set("token", token, {
       httpOnly: true,
       secure: await shouldUseSecureCookies(),
-      sameSite: "strict",
+      sameSite: SESSION_COOKIE_SAME_SITE,
       maxAge: 7 * 24 * 60 * 60,
       path: "/",
     });

@@ -8,6 +8,7 @@ import { MegaphoneIcon } from 'lucide-react';
 import { useLocale } from '@/components/providers/locale-provider';
 import { Button } from '@/components/ui/button';
 import { useAuthMe } from '@/hooks/useAuthMe';
+import { showsConstruction } from '@/lib/industry/modules';
 import { translate } from '@/lib/i18n/messages';
 import { hasModuleActionAccess } from '@/lib/route-access';
 
@@ -17,7 +18,7 @@ const ReportExtraWorkPanel = dynamic(() => import('@/components/projects/amendme
 /** amendments:create with the construction feature (technicians have it by default; the button is hidden otherwise). */
 export function useCanReportExtraWork(): boolean {
   const { user } = useAuthMe();
-  return user?.featureFlags?.construction === true && hasModuleActionAccess({ role: user?.role, modulePermissions: user?.modulePermissions, moduleKey: 'amendments', action: 'create' });
+  return showsConstruction(user) && hasModuleActionAccess({ role: user?.role, modulePermissions: user?.modulePermissions, moduleKey: 'amendments', action: 'create' });
 }
 
 /**

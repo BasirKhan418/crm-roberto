@@ -31,8 +31,8 @@ export default function CompanyExportsPage() {
       return;
     }
 
-    router.replace(getDefaultCrmLandingPath(user?.role, user?.modulePermissions, user?.featureFlags));
-  }, [canViewExports, loading, router, user?.featureFlags, user?.modulePermissions, user?.role]);
+    router.replace(getDefaultCrmLandingPath(user?.role, user?.modulePermissions, user?.featureFlags, user?.hiddenModules));
+  }, [canViewExports, loading, router, user?.featureFlags, user?.hiddenModules, user?.modulePermissions, user?.role]);
 
   if (loading || !canViewExports) {
     return (

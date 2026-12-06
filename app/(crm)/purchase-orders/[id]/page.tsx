@@ -8,6 +8,7 @@ import { PurchaseOrderDetail } from '@/components/purchase-orders/PurchaseOrderD
 import { useLocale } from '@/components/providers/locale-provider';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useAuthMe } from '@/hooks/useAuthMe';
+import { showsConstruction } from '@/lib/industry/modules';
 import { translate } from '@/lib/i18n/messages';
 import { purchaseOrdersUiAccess } from '@/lib/materials/ui-access';
 import { canAccessCrmPath, getDefaultCrmLandingPath, hasModuleActionAccess } from '@/lib/route-access';
@@ -21,8 +22,8 @@ export default function PurchaseOrderPage() {
   const canAccess = canAccessCrmPath('/purchase-orders', user?.role, user?.modulePermissions, user?.featureFlags);
 
   useEffect(() => {
-    if (!authLoading && !canAccess) router.replace(getDefaultCrmLandingPath(user?.role, user?.modulePermissions, user?.featureFlags));
-  }, [authLoading, canAccess, router, user?.featureFlags, user?.modulePermissions, user?.role]);
+    if (!authLoading && !canAccess) router.replace(getDefaultCrmLandingPath(user?.role, user?.modulePermissions, user?.featureFlags, user?.hiddenModules));
+  }, [authLoading, canAccess, router, user?.featureFlags, user?.hiddenModules, user?.modulePermissions, user?.role]);
 
   const title = translate(locale, 'purchaseOrders.entityName');
   if (authLoading || !user) {
@@ -41,7 +42,7 @@ export default function PurchaseOrderPage() {
         access={purchaseOrdersUiAccess(user)}
         userId={user.id}
         role={user.role ?? null}
-        canViewMedia={user.featureFlags?.construction === true && hasModuleActionAccess({ role: user.role, modulePermissions: user.modulePermissions, moduleKey: 'projectMedia', action: 'view' })}
+        canViewMedia={showsConstruction(user) && hasModuleActionAccess({ role: user.role, modulePermissions: user.modulePermissions, moduleKey: 'projectMedia', action: 'view' })}
       />
     </CrmShell>
   );

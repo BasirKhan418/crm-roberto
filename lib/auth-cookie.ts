@@ -19,6 +19,14 @@ export function secureCookieFor(host: string | null | undefined, nodeEnv: string
   return nodeEnv === "production" && !isLoopbackHost(host);
 }
 
+/**
+ * SameSite of every session cookie. "lax", not "strict": with "strict" the browser leaves the cookie out when the app
+ * is opened from another site (a link in an email, a webmail tab, the return from Stripe) and, in Safari, on every
+ * reload of a page reached that way, so F5 sent a signed-in user back to the login page. "lax" still keeps the cookie
+ * out of cross-site POST / PATCH / DELETE requests, iframes and fetches.
+ */
+export const SESSION_COOKIE_SAME_SITE = "lax" as const;
+
 /** Secure flag for a cookie set in the current route handler. */
 export async function shouldUseSecureCookies(): Promise<boolean> {
   return secureCookieFor((await headers()).get("host"));

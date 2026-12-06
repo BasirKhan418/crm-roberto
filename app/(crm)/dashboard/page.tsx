@@ -1,6 +1,6 @@
 'use client';
 
-import { Suspense, useEffect, useMemo, useRef, useState } from 'react';
+import { Suspense, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { ArrowDownIcon, ArrowUpIcon } from 'lucide-react';
 import { toast } from 'sonner';
@@ -10,6 +10,7 @@ import CollectionWidget from '@/components/dashboard/CollectionWidget';
 import { FinancialOverviewFoundation } from '@/components/dashboard/financial-overview';
 import MyExpensesTodayWidget from '@/components/dashboard/MyExpensesTodayWidget';
 import MyTicketsWidget from '@/components/dashboard/MyTicketsWidget';
+import OperationsWidget from '@/components/dashboard/OperationsWidget';
 import PriorityActionsPanel from '@/components/dashboard/PriorityActionsPanel';
 import QuickAddButtons from '@/components/dashboard/QuickAddButtons';
 import RecentQuotes from '@/components/dashboard/RecentQuotes';
@@ -22,70 +23,43 @@ import { Button } from '@/components/ui/button';
 import ErrorMessage from '@/components/ui/ErrorMessage';
 import { useDashboard } from '@/hooks/useDashboard';
 import { useAuthMe } from '@/hooks/useAuthMe';
+import { defaultDashboardPrefs, isCustomLegacyLayout, normalizeDashboardPrefs, type DashboardBlockKey } from '@/lib/dashboard/blocks';
+import { translate } from '@/lib/i18n/messages';
 import { canAccessCrmPath, getDefaultCrmLandingPath, hasModuleActionAccess } from '@/lib/route-access';
 
-type DashboardBlockKey = 'smartActions' | 'financialOverview' | 'stats' | 'expensesToday' | 'myTickets' | 'collection' | 'activity' | 'recentQuotes' | 'recurrences';
-type DashboardPrefs = {
-  order: DashboardBlockKey[];
-  visible: Record<DashboardBlockKey, boolean>;
-};
+/** One saved layout per company and browser, written only when the user customises the dashboard. */
+const prefsKey = (companyId: string | null | undefined) => `crm.dashboard.blocks.v5.${companyId ?? 'none'}`;
+const LEGACY_PREFS_KEYS = ['crm.dashboard.blocks.v4', 'crm.dashboard.blocks.v3', 'crm.dashboard.blocks.v2', 'crm.dashboard.blocks.v1'];
 
-const DASHBOARD_PREFS_KEY = 'crm.dashboard.blocks.v4';
-const LEGACY_DASHBOARD_PREFS_KEY_V3 = 'crm.dashboard.blocks.v3';
-const LEGACY_DASHBOARD_PREFS_KEY = 'crm.dashboard.blocks.v1';
-const LEGACY_DASHBOARD_PREFS_KEY_V2 = 'crm.dashboard.blocks.v2';
-const DEFAULT_BLOCK_ORDER: DashboardBlockKey[] = ['smartActions', 'financialOverview', 'stats', 'expensesToday', 'myTickets', 'collection', 'activity', 'recentQuotes', 'recurrences'];
-const DEFAULT_BLOCK_VISIBILITY: Record<DashboardBlockKey, boolean> = {
-  smartActions: true,
-  financialOverview: true,
-  stats: true,
-  expensesToday: true,
-  myTickets: true,
-  collection: true,
-  activity: true,
-  recentQuotes: true,
-  recurrences: true,
-};
+const PREFS_EVENT = 'crm:dashboard-prefs';
 
-function normalizeDashboardPrefs(raw: unknown): DashboardPrefs {
-  const parsed = (raw && typeof raw === 'object' ? raw : {}) as {
-    order?: unknown;
-    visible?: unknown;
-  };
-
-  const orderCandidate = Array.isArray(parsed.order)
-    ? parsed.order.filter((key): key is DashboardBlockKey => DEFAULT_BLOCK_ORDER.includes(key as DashboardBlockKey))
-    : [];
-
-  const dedupedOrder = Array.from(new Set(orderCandidate));
-  const normalizedOrder = dedupedOrder.length
-    ? [...dedupedOrder, ...DEFAULT_BLOCK_ORDER.filter((key) => !dedupedOrder.includes(key))]
-    : [...DEFAULT_BLOCK_ORDER];
-
-  const visibleCandidate = parsed.visible && typeof parsed.visible === 'object'
-    ? (parsed.visible as Partial<Record<DashboardBlockKey, unknown>>)
-    : {};
-
-  const visible: Record<DashboardBlockKey, boolean> = {
-    smartActions: typeof visibleCandidate.smartActions === 'boolean' ? visibleCandidate.smartActions : DEFAULT_BLOCK_VISIBILITY.smartActions,
-    financialOverview: typeof visibleCandidate.financialOverview === 'boolean' ? visibleCandidate.financialOverview : DEFAULT_BLOCK_VISIBILITY.financialOverview,
-    stats: typeof visibleCandidate.stats === 'boolean' ? visibleCandidate.stats : DEFAULT_BLOCK_VISIBILITY.stats,
-    expensesToday: typeof visibleCandidate.expensesToday === 'boolean' ? visibleCandidate.expensesToday : DEFAULT_BLOCK_VISIBILITY.expensesToday,
-    myTickets: typeof visibleCandidate.myTickets === 'boolean' ? visibleCandidate.myTickets : DEFAULT_BLOCK_VISIBILITY.myTickets,
-    collection: typeof visibleCandidate.collection === 'boolean' ? visibleCandidate.collection : DEFAULT_BLOCK_VISIBILITY.collection,
-    activity: typeof visibleCandidate.activity === 'boolean' ? visibleCandidate.activity : DEFAULT_BLOCK_VISIBILITY.activity,
-    recentQuotes: typeof visibleCandidate.recentQuotes === 'boolean' ? visibleCandidate.recentQuotes : DEFAULT_BLOCK_VISIBILITY.recentQuotes,
-    recurrences: typeof visibleCandidate.recurrences === 'boolean' ? visibleCandidate.recurrences : DEFAULT_BLOCK_VISIBILITY.recurrences,
-  };
-
-  return { order: normalizedOrder, visible };
+/** The saved layout (JSON) of this company, or an older one the user customised; null = the industry's layout. */
+function readSavedPrefs(companyId: string): string | null {
+  try {
+    const saved = window.localStorage.getItem(prefsKey(companyId));
+    if (saved) return saved;
+    const legacy = LEGACY_PREFS_KEYS.map((key) => window.localStorage.getItem(key)).find(Boolean) ?? null;
+    return legacy && isCustomLegacyLayout(JSON.parse(legacy)) ? legacy : null;
+  } catch {
+    return null;
+  }
 }
 
-function persistDashboardPrefs(prefs: DashboardPrefs) {
-  const payload = JSON.stringify(prefs);
-  window.localStorage.setItem(DASHBOARD_PREFS_KEY, payload);
-  window.localStorage.setItem(LEGACY_DASHBOARD_PREFS_KEY_V3, payload);
-  window.localStorage.setItem(LEGACY_DASHBOARD_PREFS_KEY, payload);
+function subscribePrefs(onChange: () => void) {
+  window.addEventListener('storage', onChange);
+  window.addEventListener(PREFS_EVENT, onChange);
+  return () => {
+    window.removeEventListener('storage', onChange);
+    window.removeEventListener(PREFS_EVENT, onChange);
+  };
+}
+
+function parsePrefs(raw: string | null): unknown {
+  try {
+    return raw ? JSON.parse(raw) : null;
+  } catch {
+    return null;
+  }
 }
 
 function DashboardPageContent() {
@@ -107,6 +81,7 @@ function DashboardPageContent() {
       moveUp: 'Move up',
       moveDown: 'Move down',
       blockSmartActions: 'Smart Actions',
+      blockOperations: translate('en', 'dashboardOperations.title'),
       blockFinancialOverview: 'Financial overview',
       blockStats: 'Top insights',
       blockExpensesToday: 'My expenses today',
@@ -130,9 +105,10 @@ function DashboardPageContent() {
       moveUp: 'Monter',
       moveDown: 'Descendre',
       blockSmartActions: 'Actions intelligentes',
-      blockFinancialOverview: 'Vue financiere',
+      blockOperations: translate('fr', 'dashboardOperations.title'),
+      blockFinancialOverview: 'Vue financière',
       blockStats: 'Indicateurs clés',
-      blockExpensesToday: 'Mes depenses aujourd hui',
+      blockExpensesToday: 'Mes dépenses du jour',
       blockMyTickets: 'Mes tickets',
       blockCollection: 'Recouvrement',
       blockActivity: 'Activité récente',
@@ -146,11 +122,15 @@ function DashboardPageContent() {
   const { activity, followUps, loading, error, activityError, followUpsError, refetch } = useDashboard();
   const [statsRefreshKey, setStatsRefreshKey] = useState(0);
   const [isCustomizeOpen, setIsCustomizeOpen] = useState(false);
-  const [visibleBlocks, setVisibleBlocks] = useState<Record<DashboardBlockKey, boolean>>(DEFAULT_BLOCK_VISIBILITY);
-  const [blockOrder, setBlockOrder] = useState<DashboardBlockKey[]>(DEFAULT_BLOCK_ORDER);
-  const [draftVisibleBlocks, setDraftVisibleBlocks] = useState<Record<DashboardBlockKey, boolean>>(DEFAULT_BLOCK_VISIBILITY);
-  const [draftBlockOrder, setDraftBlockOrder] = useState<DashboardBlockKey[]>(DEFAULT_BLOCK_ORDER);
-  const [hasLoadedPrefs, setHasLoadedPrefs] = useState(false);
+  // The layout of the company's industry, unless this user saved their own.
+  const widgetSignature = (user?.dashboardWidgets ?? []).join();
+  const defaults = useMemo(() => defaultDashboardPrefs(widgetSignature ? widgetSignature.split(',') : []), [widgetSignature]);
+  const companyId = user?.companyId;
+  const savedRaw = useSyncExternalStore(subscribePrefs, () => (companyId ? readSavedPrefs(companyId) : null), () => null);
+  const savedPrefs = useMemo(() => parsePrefs(savedRaw), [savedRaw]);
+  const { order: blockOrder, visible: visibleBlocks } = useMemo(() => normalizeDashboardPrefs(savedPrefs, defaults), [defaults, savedPrefs]);
+  const [draftVisibleBlocks, setDraftVisibleBlocks] = useState(visibleBlocks);
+  const [draftBlockOrder, setDraftBlockOrder] = useState(blockOrder);
   const canViewDashboard = canAccessCrmPath('/dashboard', user?.role, user?.modulePermissions, user?.featureFlags);
   const canViewExpenses = hasModuleActionAccess({ role: user?.role, modulePermissions: user?.modulePermissions, moduleKey: 'expenses', action: 'view' }) && user?.featureFlags?.expenses !== false;
   const canViewTickets = hasModuleActionAccess({ role: user?.role, modulePermissions: user?.modulePermissions, moduleKey: 'tickets', action: 'view' }) && user?.featureFlags?.tickets !== false;
@@ -161,12 +141,13 @@ function DashboardPageContent() {
       return;
     }
 
-    router.replace(getDefaultCrmLandingPath(user?.role, user?.modulePermissions, user?.featureFlags));
-  }, [authLoading, canViewDashboard, router, user?.featureFlags, user?.modulePermissions, user?.role]);
+    router.replace(getDefaultCrmLandingPath(user?.role, user?.modulePermissions, user?.featureFlags, user?.hiddenModules));
+  }, [authLoading, canViewDashboard, router, user?.featureFlags, user?.hiddenModules, user?.modulePermissions, user?.role]);
 
   const blockLabels: Record<DashboardBlockKey, string> = useMemo(
     () => ({
       smartActions: t.blockSmartActions,
+      operations: t.blockOperations,
       financialOverview: t.blockFinancialOverview,
       stats: t.blockStats,
       expensesToday: t.blockExpensesToday,
@@ -176,46 +157,8 @@ function DashboardPageContent() {
       recentQuotes: t.blockRecentQuotes,
       recurrences: t.blockRecurrences,
     }),
-    [t.blockActivity, t.blockCollection, t.blockExpensesToday, t.blockFinancialOverview, t.blockMyTickets, t.blockRecurrences, t.blockRecentQuotes, t.blockSmartActions, t.blockStats],
+    [t.blockActivity, t.blockCollection, t.blockExpensesToday, t.blockFinancialOverview, t.blockMyTickets, t.blockOperations, t.blockRecurrences, t.blockRecentQuotes, t.blockSmartActions, t.blockStats],
   );
-
-  useEffect(() => {
-    try {
-      const rawV3 = window.localStorage.getItem(DASHBOARD_PREFS_KEY);
-      const rawV3Legacy = window.localStorage.getItem(LEGACY_DASHBOARD_PREFS_KEY_V3);
-      const rawV2 = window.localStorage.getItem(LEGACY_DASHBOARD_PREFS_KEY_V2);
-      const rawV1 = window.localStorage.getItem(LEGACY_DASHBOARD_PREFS_KEY);
-      const raw = rawV3 ?? rawV3Legacy ?? rawV2 ?? rawV1;
-      if (!raw) return;
-      const normalized = normalizeDashboardPrefs(JSON.parse(raw));
-
-      setBlockOrder(normalized.order);
-      setVisibleBlocks(normalized.visible);
-      setDraftBlockOrder(normalized.order);
-      setDraftVisibleBlocks(normalized.visible);
-
-      persistDashboardPrefs(normalized);
-    } catch {
-      setBlockOrder(DEFAULT_BLOCK_ORDER);
-      setVisibleBlocks(DEFAULT_BLOCK_VISIBILITY);
-      setDraftBlockOrder(DEFAULT_BLOCK_ORDER);
-      setDraftVisibleBlocks(DEFAULT_BLOCK_VISIBILITY);
-    } finally {
-      setHasLoadedPrefs(true);
-    }
-  }, []);
-
-  useEffect(() => {
-    if (!hasLoadedPrefs) {
-      return;
-    }
-
-    try {
-      persistDashboardPrefs({ order: blockOrder, visible: visibleBlocks });
-    } catch {
-      // Ignore storage write failures.
-    }
-  }, [blockOrder, hasLoadedPrefs, visibleBlocks]);
 
   useEffect(() => {
     if (handledStripeReturnRef.current) {
@@ -256,10 +199,10 @@ function DashboardPageContent() {
   }
 
   function saveCustomize() {
-    setBlockOrder(draftBlockOrder);
-    setVisibleBlocks(draftVisibleBlocks);
+    const prefs = { order: draftBlockOrder, visible: draftVisibleBlocks };
     try {
-      persistDashboardPrefs({ order: draftBlockOrder, visible: draftVisibleBlocks });
+      window.localStorage.setItem(prefsKey(companyId), JSON.stringify(prefs));
+      window.dispatchEvent(new Event(PREFS_EVENT));
     } catch {
       // Ignore storage write failures.
     }
@@ -312,6 +255,10 @@ function DashboardPageContent() {
                 />
               </div>
             );
+          }
+
+          if (blockKey === 'operations') {
+            return <OperationsWidget key={blockKey} />;
           }
 
           if (blockKey === 'stats') {

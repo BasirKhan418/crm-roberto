@@ -80,7 +80,7 @@ export const m03Messages = {
         },
       },
       ui: {
-        subtitle: 'Follow each job from the first visit to completion.',
+        subtitle: 'Follow each project from first contact to completion.',
         newProject: 'New project',
         editProject: 'Edit project',
         searchPlaceholder: 'Search by number or name',
@@ -129,7 +129,8 @@ export const m03Messages = {
         columnLabel: '{status}, {count} projects',
         name: 'Name',
         description: 'Description',
-        siteAddress: 'Site address',
+        siteAddress: 'Address',
+        siteAddressConstruction: 'Site address',
         street: 'Street',
         postalCode: 'Postal code',
         city: 'City',
@@ -167,7 +168,7 @@ export const m03Messages = {
         statusChanged: 'Status changed to {status}.',
         hoursValue: '{hours} h',
         openInMaps: 'Open in Maps',
-        noAddress: 'No site address.',
+        noAddress: 'No address.',
         noTeam: 'No team member yet.',
         counts: {
           quotes: 'Quotes',
@@ -610,7 +611,7 @@ export const m03Messages = {
       },
       types: {
         appointment: 'Appointment',
-        site_visit: 'Site visit',
+        site_visit: 'On-site visit',
         meeting: 'Meeting',
         reminder: 'Reminder',
         other: 'Other',
@@ -924,7 +925,7 @@ export const m03Messages = {
         },
       },
       ui: {
-        subtitle: 'Suivez chaque chantier de la première visite à la fin des travaux.',
+        subtitle: 'Suivez chaque projet du premier contact à la clôture.',
         newProject: 'Nouveau projet',
         editProject: 'Modifier le projet',
         searchPlaceholder: 'Rechercher par numéro ou nom',
@@ -973,7 +974,8 @@ export const m03Messages = {
         columnLabel: '{status}, {count} projets',
         name: 'Nom',
         description: 'Description',
-        siteAddress: 'Adresse du chantier',
+        siteAddress: 'Adresse',
+        siteAddressConstruction: 'Adresse du chantier',
         street: 'Rue',
         postalCode: 'Code postal',
         city: 'Ville',
@@ -1011,7 +1013,7 @@ export const m03Messages = {
         statusChanged: 'Statut changé en {status}.',
         hoursValue: '{hours} h',
         openInMaps: 'Ouvrir dans Maps',
-        noAddress: 'Aucune adresse de chantier.',
+        noAddress: 'Aucune adresse.',
         noTeam: "Aucun membre dans l'équipe.",
         counts: {
           quotes: 'Devis',
@@ -1454,7 +1456,7 @@ export const m03Messages = {
       },
       types: {
         appointment: 'Rendez-vous',
-        site_visit: 'Visite de chantier',
+        site_visit: 'Visite sur place',
         meeting: 'Réunion',
         reminder: 'Rappel',
         other: 'Autre',

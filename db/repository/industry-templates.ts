@@ -6,8 +6,11 @@
  * - Application: the company state is loaded INSIDE a MongoDB transaction, the plan is recomputed there
  *   (lib/templates/apply-template.ts) and compared with the planHash the user confirmed (409 otherwise), then the
  *   additions are written with the M02 models (CustomFieldDefinition, WorkflowDefinition, CompanySettings) and
- *   Company.appliedTemplates gets one entry per template version. Nothing existing is ever modified or deleted.
- *   Idempotent per template version (the appliedTemplates entry is claimed with a conditional update first).
+ *   Company.appliedTemplates gets one entry per template version. What the company created or changed is never
+ *   modified or deleted. Idempotent per template version (the appliedTemplates entry is claimed with a conditional
+ *   update first).
+ * - Applying a template makes it the company's industry: the modules of the workspace follow it, and what the previous
+ *   industry's template brought and nobody used makes room (db/repository/industry-workspace.ts).
  * - Company data is always filtered by the companyId given by the caller (session / Super Admin route param).
  */
 import mongoose from "mongoose";
@@ -19,6 +22,7 @@ import CustomFieldDefinition from "@/db/models/CustomFieldDefinition";
 import IndustryTemplate from "@/db/models/IndustryTemplate";
 import WorkflowDefinition from "@/db/models/WorkflowDefinition";
 import { recordAuditLog } from "@/db/repository/audit";
+import { alignModulesWithIndustry, industryLeftovers, restoreIndustryItems, retireIndustryLeftovers } from "@/db/repository/industry-workspace";
 import { createI18nKey } from "@/lib/i18n/messages";
 import {
   canonicalJson,
@@ -381,8 +385,11 @@ type SettingsLean = {
   documentTexts?: { legalMentions?: { en?: string | null; fr?: string | null } | null } | null;
 };
 
-/** The company's current state as the planner needs it (null when the company does not exist / is deleted). */
-export async function loadCompanyTemplateState(companyId: IdLike, session?: mongoose.ClientSession | null): Promise<CompanyTemplateState | null> {
+/**
+ * The company's current state as the planner needs it (null when the company does not exist / is deleted). With
+ * `targetKey`, the state as it will be once the leftovers of the previous industry are put aside.
+ */
+export async function loadCompanyTemplateState(companyId: IdLike, session?: mongoose.ClientSession | null, targetKey?: string): Promise<CompanyTemplateState | null> {
   await ConnectDb();
   const id = oid(companyId);
   const company = await Company.findOne({ _id: id, deletedAt: null })
@@ -391,26 +398,35 @@ export async function loadCompanyTemplateState(companyId: IdLike, session?: mong
     .lean<{ appliedTemplates?: Array<{ key: string; version: number }> } | null>();
   if (!company) return null;
   const [fields, workflows, settings] = await Promise.all([
-    CustomFieldDefinition.find({ companyId: id }).select("entity key type archivedAt").session(session ?? null).lean<CompanyTemplateState["customFields"]>(),
-    WorkflowDefinition.find({ companyId: id }).select("entity name isActive").session(session ?? null).lean<CompanyTemplateState["workflows"]>(),
+    CustomFieldDefinition.find({ companyId: id }).select("entity key type archivedAt").session(session ?? null).lean<Array<CompanyTemplateState["customFields"][number] & { _id: mongoose.Types.ObjectId }>>(),
+    WorkflowDefinition.find({ companyId: id }).select("entity name isActive").session(session ?? null).lean<Array<CompanyTemplateState["workflows"][number] & { _id: mongoose.Types.ObjectId }>>(),
     CompanySettings.findOne({ companyId: id })
       .select("terminology productUnits dashboardWidgets defaults.paymentTermsDays defaults.defaultVatRate documentTexts.legalMentions")
       .session(session ?? null)
       .lean<SettingsLean | null>(),
   ]);
   const terminology = settings?.terminology instanceof Map ? Object.fromEntries(settings.terminology) : (settings?.terminology ?? {});
+  const leftovers = targetKey ? await industryLeftovers(id, targetKey, session) : null;
+  const retiredFields = new Set((leftovers?.fieldIds ?? []).map(String));
+  const retiredWorkflows = new Set((leftovers?.workflowIds ?? []).map(String));
   return {
-    customFields: fields.map((field) => ({ entity: field.entity, key: field.key, type: field.type, archivedAt: field.archivedAt ?? null })),
-    workflows: workflows.map((workflow) => ({ entity: workflow.entity, name: { en: workflow.name?.en ?? null, fr: workflow.name?.fr ?? null }, isActive: Boolean(workflow.isActive) })),
-    terminologyKeys: Object.keys(terminology),
+    // A retired definition still owns its key / name, but is archived / inactive.
+    customFields: fields.map((field) => ({ entity: field.entity, key: field.key, type: field.type, archivedAt: field.archivedAt ?? (retiredFields.has(String(field._id)) ? new Date(0) : null) })),
+    workflows: workflows.map((workflow) => ({
+      entity: workflow.entity,
+      name: { en: workflow.name?.en ?? null, fr: workflow.name?.fr ?? null },
+      isActive: Boolean(workflow.isActive) && !retiredWorkflows.has(String(workflow._id)),
+    })),
+    terminologyKeys: Object.keys(terminology).filter((key) => !leftovers?.terms.includes(key)),
     productUnitCodes: (settings?.productUnits ?? []).map((unit) => unit.code),
-    dashboardWidgetKeys: (settings?.dashboardWidgets ?? []).map((widget) => widget.key),
+    dashboardWidgetKeys: leftovers?.widgets ? [] : (settings?.dashboardWidgets ?? []).map((widget) => widget.key),
     defaults: {
       paymentTermsDays: settings?.defaults?.paymentTermsDays,
       defaultVatRate: settings?.defaults?.defaultVatRate,
       legalMentions: settings?.documentTexts?.legalMentions ?? null,
     },
-    appliedTemplates: (company.appliedTemplates ?? []).map((entry) => ({ key: entry.key, version: entry.version })),
+    // Coming back to an industry used before applies its template again.
+    appliedTemplates: (company.appliedTemplates ?? []).filter((entry) => !leftovers?.switching || entry.key !== targetKey).map((entry) => ({ key: entry.key, version: entry.version })),
   };
 }
 
@@ -437,7 +453,7 @@ export type TemplatePreview = { template: { key: string; version: number; name: 
 export async function previewTemplateForCompany(params: { companyId: IdLike; key: string; publishedOnly: boolean }): Promise<Result<TemplatePreview>> {
   const template = await loadValidTemplate(params.key, params.publishedOnly);
   if (!template.success) return template;
-  const state = await loadCompanyTemplateState(params.companyId);
+  const state = await loadCompanyTemplateState(params.companyId, null, params.key);
   if (!state) return fail(404, "companyNotFound");
   const plan = planFor(template.data, state);
   return { success: true, data: { template: { key: template.data.key, version: template.data.version, name: template.data.content.name }, plan, planHash: planHash(plan) } };
@@ -507,7 +523,7 @@ export async function applyTemplateToCompany(params: {
   try {
     await session.withTransaction(async () => {
       outcome = null;
-      const state = await loadCompanyTemplateState(companyId, session);
+      const state = await loadCompanyTemplateState(companyId, session, params.key);
       if (!state) throw new ApplyAbort(fail(404, "companyNotFound"));
       const plan = planFor(template.data, state);
       const hash = planHash(plan);
@@ -518,11 +534,19 @@ export async function applyTemplateToCompany(params: {
         return;
       }
 
+      const leftovers = await industryLeftovers(companyId, params.key, session);
+      if (leftovers.switching) {
+        await Company.updateOne({ _id: companyId, deletedAt: null }, { $pull: { appliedTemplates: { key: template.data.key, version: template.data.version } } }, { session });
+        await retireIndustryLeftovers(companyId, leftovers, actorId, session);
+        await restoreIndustryItems(companyId, template.data.content, actorId, session);
+      }
+
       // Claims this template version for the company (a concurrent apply conflicts here and is retried / sees it).
       const claim = await Company.updateOne(
         { _id: companyId, deletedAt: null, appliedTemplates: { $not: { $elemMatch: { key: template.data.key, version: template.data.version } } } },
         {
           $push: { appliedTemplates: { key: template.data.key, version: template.data.version, appliedAt: new Date(), appliedBy: actorId, summary: base.summary } },
+          $set: { industryKey: template.data.key },
         },
         { session }
       );
@@ -530,7 +554,6 @@ export async function applyTemplateToCompany(params: {
         outcome = { ...base, applied: false };
         return;
       }
-      await Company.updateOne({ _id: companyId, industryKey: null }, { $set: { industryKey: template.data.key } }, { session });
       await params.onStep?.("company");
 
       const fieldsToCreate = plan.customFields.filter((row) => row.action === "create");
@@ -599,6 +622,7 @@ export async function applyTemplateToCompany(params: {
 
   const result = outcome as TemplateApplyResult | null;
   if (!result) throw new Error("Template application ended without an outcome");
+  await alignModulesWithIndustry({ companyId, actorId: params.actorId });
   if (result.applied) {
     await recordAuditLog({
       entityType: "companySettings",
@@ -623,6 +647,8 @@ export async function applyIndustryAtWorkspaceSetup(params: { companyId: IdLike;
   try {
     await ConnectDb();
     await Company.updateOne({ _id: oid(params.companyId), deletedAt: null }, { $set: { industryKey: params.industryKey } });
+    // First, and on its own: the menus match the industry even when the template itself cannot be applied.
+    await alignModulesWithIndustry({ companyId: params.companyId, actorId: params.userId });
     const result = await applyTemplateToCompany({
       companyId: params.companyId,
       key: params.industryKey,
@@ -668,10 +694,13 @@ export async function loadTerminologySources(companyId: IdLike): Promise<Termino
     const id = oid(companyId);
     const [settings, company] = await Promise.all([
       CompanySettings.findOne({ companyId: id }).select("terminology").lean<{ terminology?: Record<string, unknown> | null } | null>(),
-      Company.findOne({ _id: id }).select("appliedTemplates").lean<{ appliedTemplates?: Array<{ key: string; appliedAt: Date }> } | null>(),
+      Company.findOne({ _id: id }).select("appliedTemplates industryKey").lean<{ industryKey?: string | null; appliedTemplates?: Array<{ key: string; appliedAt: Date }> } | null>(),
     ]);
     const applied = [...(company?.appliedTemplates ?? [])].sort((a, b) => new Date(b.appliedAt).getTime() - new Date(a.appliedAt).getTime());
-    const keys = [...new Set(applied.map((entry) => entry.key))];
+    const appliedKeys = [...new Set(applied.map((entry) => entry.key))];
+    // A company that changed industry speaks its current trade only, never a mix with the previous one.
+    const current = company?.industryKey;
+    const keys = current && appliedKeys.includes(current) ? [current] : appliedKeys;
     const templates = keys.length
       ? await IndustryTemplate.find({ key: { $in: keys } }).select("key terminology").lean<Array<{ key: string; terminology?: Record<string, unknown> | null }>>()
       : [];

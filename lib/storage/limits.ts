@@ -57,6 +57,8 @@ export const UPLOAD_LIMITS: Record<StorageArea, UploadLimit> = {
   // keys from lib/construction/keys.ts, downloads through the amendment / completion routes, 302 ≤ 300 s).
   amendments: { allowedContentTypes: ["application/pdf", "image/png"], maxBytes: 20 * 1024 * 1024 },
   completion: { allowedContentTypes: ["application/pdf", "image/png"], maxBytes: 40 * 1024 * 1024 },
+  // Support requests: screenshots attached to the email sent to FEEDBACK_NOTIFY_EMAILS (private).
+  feedback: { allowedContentTypes: ["image/jpeg", "image/png", "image/webp", "image/heic", "image/heif"], maxBytes: 10 * 1024 * 1024 },
 };
 
 export type UploadValidation =

@@ -36,7 +36,7 @@ const fr = flatten(platformMessages.fr);
 
 describe("platformMessages EN/FR parity", () => {
   it("declares only its namespaces and never shadows an earlier one", () => {
-    expect(Object.keys(platformMessages.en).sort()).toEqual(["accountRecovery", "platformEmail", "registration", "subscriptionPage", "trial"]);
+    expect(Object.keys(platformMessages.en).sort()).toEqual(["accountRecovery", "dashboardOperations", "feedback", "platformEmail", "registration", "subscriptionPage", "trial"]);
     expect(Object.keys(platformMessages.fr).sort()).toEqual(Object.keys(platformMessages.en).sort());
     const source = readFileSync(path.join(process.cwd(), "lib/i18n/messages.ts"), "utf8");
     const m00 = [...source.matchAll(/^    ([A-Za-z0-9_]+): \{/gm)].map((match) => match[1]);
@@ -62,9 +62,9 @@ describe("platformMessages EN/FR parity", () => {
     }
   });
 
-  it("has subject / heading / body / cta for every platform email kind", () => {
+  it("has subject / heading / body / cta for every platform email kind (the support request has no button: replying answers the user)", () => {
     for (const [kind, value] of Object.entries(platformMessages.en.platformEmail as Record<string, Record<string, string>>)) {
-      expect(Object.keys(value).sort(), kind).toEqual(["body", "cta", "heading", "subject"]);
+      expect(Object.keys(value).sort(), kind).toEqual(kind === "feedback" ? ["body", "heading", "subject"] : ["body", "cta", "heading", "subject"]);
     }
   });
 });

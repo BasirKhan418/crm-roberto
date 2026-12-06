@@ -8,15 +8,18 @@ import { usePathname } from "next/navigation"
 import {
   Sidebar,
   SidebarContent,
+  SidebarFooter,
   SidebarGroup,
   SidebarGroupLabel,
   SidebarHeader,
   SidebarMenu,
   SidebarMenuButton,
   SidebarMenuItem,
+  useSidebar,
 } from "@/components/ui/sidebar"
+import { useOpenFeedback } from "@/components/feedback/feedback-dialog"
 import { Skeleton } from "@/components/ui/skeleton"
-import { BoxesIcon, Building2Icon, CalendarIcon, CalendarOffIcon, CalendarRangeIcon, ClipboardListIcon, HardHatIcon, CheckSquareIcon, FileDownIcon, FileSpreadsheetIcon, FilesIcon, FileTextIcon, FolderKanbanIcon, LayoutDashboardIcon, MessageSquareIcon, NotebookPenIcon, PackageSearchIcon, ReceiptTextIcon, SettingsIcon, TruckIcon, UsersIcon, WalletCardsIcon } from "lucide-react"
+import { BoxesIcon, Building2Icon, LifeBuoyIcon, CalendarIcon, CalendarOffIcon, CalendarRangeIcon, ClipboardListIcon, HardHatIcon, CheckSquareIcon, FileDownIcon, FileSpreadsheetIcon, FilesIcon, FileTextIcon, FolderKanbanIcon, LayoutDashboardIcon, MessageSquareIcon, NotebookPenIcon, PackageSearchIcon, ReceiptTextIcon, SettingsIcon, TruckIcon, UsersIcon, WalletCardsIcon } from "lucide-react"
 import { useLocale } from "@/components/providers/locale-provider"
 import { useAuthMe } from "@/hooks/useAuthMe"
 import { canAccessCrmPath, getSettingsLandingPath, isNavPathHidden } from "@/lib/route-access"
@@ -114,6 +117,7 @@ const NAV_SKELETON_WIDTHS = ["55%", "48%", "62%", "44%", "58%", "50%", "66%", "4
 const sidebarMessages = {
   en: {
     tagline: "Business context, always ready",
+    support: "Support",
     workspace: "Workspace",
     badgeTitles: {
       accepted: (n: number) => `${n} new accepted`,
@@ -147,6 +151,7 @@ const sidebarMessages = {
   },
   fr: {
     tagline: "Contexte métier, toujours prêt",
+    support: "Support",
     workspace: "Espace de travail",
     badgeTitles: {
       accepted: (n: number) => `${n} nouveau(x) accepté(s)`,
@@ -189,6 +194,15 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
   const withTerm = (label: string, termKey: string | undefined) => (termKey ? termOr(label, termKey, { plural: true }) : label)
   const hiddenModules = user?.hiddenModules
   const { badges } = useSidebarBadges()
+  const openFeedback = useOpenFeedback()
+  // Phones: the menu is a sheet over the page; it closes once a page is chosen (also the current one).
+  const { isMobile, setOpenMobile } = useSidebar()
+  React.useEffect(() => {
+    setOpenMobile(false)
+  }, [pathname, setOpenMobile])
+  const closeOnLink = (event: React.MouseEvent<HTMLElement>) => {
+    if (isMobile && (event.target as HTMLElement).closest("a[href]")) setOpenMobile(false)
+  }
   const settingsUrl = getSettingsLandingPath(user?.role, user?.modulePermissions, user?.featureFlags)
   const resolvedNavItems = navItems.map((item) =>
     item.key === "settings" && settingsUrl ? { ...item, url: settingsUrl } : item
@@ -256,7 +270,7 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
           </SidebarMenuItem>
         </SidebarMenu>
       </SidebarHeader>
-      <SidebarContent ref={contentRef}>
+      <SidebarContent ref={contentRef} onClickCapture={closeOnLink}>
         <SidebarGroup className="pt-1">
           <SidebarGroupLabel>{t.workspace}</SidebarGroupLabel>
           <SidebarMenu className="px-2">
@@ -405,6 +419,24 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
           </SidebarGroup>
         ) : null}
       </SidebarContent>
+      <SidebarFooter>
+        <SidebarMenu className="px-1 pb-1">
+          <SidebarMenuItem>
+            <SidebarMenuButton
+              type="button"
+              className="h-10 text-(--color-text-secondary)"
+              onClick={() => {
+                if (isMobile) setOpenMobile(false)
+                openFeedback()
+              }}
+              data-testid="nav-support"
+            >
+              <LifeBuoyIcon />
+              <span>{t.support}</span>
+            </SidebarMenuButton>
+          </SidebarMenuItem>
+        </SidebarMenu>
+      </SidebarFooter>
     </Sidebar>
   )
 }

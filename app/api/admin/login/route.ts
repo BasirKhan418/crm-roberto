@@ -1,4 +1,4 @@
-import { shouldUseSecureCookies } from "@/lib/auth-cookie";
+import { SESSION_COOKIE_SAME_SITE, shouldUseSecureCookies } from "@/lib/auth-cookie";
 import { NextResponse, NextRequest } from "next/server";
 import { cookies } from "next/headers";
 import jwt from "jsonwebtoken";
@@ -79,7 +79,7 @@ export async function POST(request: NextRequest) {
     cookieStore.set("admin-token", token, {
       httpOnly: true,
       secure: await shouldUseSecureCookies(),
-      sameSite: "strict",
+      sameSite: SESSION_COOKIE_SAME_SITE,
       maxAge: 12 * 60 * 60,
       path: "/",
     });

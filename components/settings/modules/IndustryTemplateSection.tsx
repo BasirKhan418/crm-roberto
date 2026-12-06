@@ -15,6 +15,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Skeleton } from '@/components/ui/skeleton';
 import type { Locale } from '@/components/providers/locale-provider';
 import { apiMessageText } from '@/hooks/business-query';
+import { broadcastAuthRefresh } from '@/lib/auth-refresh';
 import { applyCompanyTemplate, previewCompanyTemplate, useCompanyTemplates, type TemplatePreviewItem } from '@/hooks/useCompanyTemplates';
 import { formatLicenceDate } from '@/lib/modules/modules-page';
 import { canApplyPreview, previewGroups, type PreviewLine } from '@/lib/templates/template-editor';
@@ -125,6 +126,8 @@ export function IndustryTemplateSection({ locale, canApply }: { locale: Locale; 
     else toast.info(t('nothingAppliedToast'));
     setOpen(false);
     await mutate();
+    // The industry changed: menus, modules, wording and dashboard of every open tab follow it.
+    broadcastAuthRefresh();
   }
 
   const groups = preview ? previewGroups(preview.plan) : null;

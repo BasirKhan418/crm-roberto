@@ -18,6 +18,7 @@ type ProxyAuthUser = {
   isOnboardingComplete?: boolean;
   featureFlags?: Record<string, boolean>;
   modulePermissions?: Record<string, unknown>;
+  hiddenModules?: string[] | null;
 };
 
 interface TokenPayload {
@@ -158,7 +159,7 @@ export default async function proxy(request: NextRequest) {
     }
     if (hasLiveModulePermissions(proxyAuthUser) && !canAccessCrmPath(pathname, resolvedRole, resolvedModulePermissions, resolvedFeatureFlags)) {
       return NextResponse.redirect(
-        new URL(getDefaultCrmLandingPath(resolvedRole, resolvedModulePermissions, resolvedFeatureFlags), request.url)
+        new URL(getDefaultCrmLandingPath(resolvedRole, resolvedModulePermissions, resolvedFeatureFlags, proxyAuthUser?.hiddenModules), request.url)
       );
     }
     return NextResponse.next();
@@ -181,7 +182,8 @@ export default async function proxy(request: NextRequest) {
           getDefaultCrmLandingPath(
             proxyAuthUser?.role ?? payload.role,
             proxyAuthUser?.modulePermissions,
-            proxyAuthUser?.featureFlags
+            proxyAuthUser?.featureFlags,
+            proxyAuthUser?.hiddenModules
           ),
           request.url
         )
@@ -208,7 +210,8 @@ export default async function proxy(request: NextRequest) {
           getDefaultCrmLandingPath(
             proxyAuthUser?.role ?? payload.role,
             proxyAuthUser?.modulePermissions,
-            proxyAuthUser?.featureFlags
+            proxyAuthUser?.featureFlags,
+            proxyAuthUser?.hiddenModules
           ),
           request.url
         )

@@ -47,7 +47,7 @@ const checkMe = async (fch:boolean) => {
                             const jwtSecret = process.env.JWT_SECRET;
                             if (!jwtSecret) {
                                 console.error("checkMe: JWT_SECRET is not set");
-                                return { message: i18nKey("auth.invalidToken"), success: false };
+                                return { message: i18nKey("auth.fetchUserError"), success: false };
                             }
                             const decoded = jwt.verify(token, jwtSecret) as JwtUserPayload;
 
@@ -146,8 +146,9 @@ const checkMe = async (fch:boolean) => {
                   // Expected: stale, tampered, or mismatched-secret token — silently reject
                   return { message: i18nKey("auth.invalidToken"), success: false };
               }
+              // Not a token problem (database unreachable, …): the session stays valid, so nothing may clear its cookie.
               console.error("checkMe token validation failed", error);
-              return { message: i18nKey("auth.invalidToken"), success: false };
+              return { message: i18nKey("auth.fetchUserError"), success: false };
           }
   
       }

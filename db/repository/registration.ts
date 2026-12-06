@@ -26,6 +26,7 @@ import { createCompanyOwnerAccount } from "@/db/repository/company";
 import { applyIndustryAtWorkspaceSetup, isPublishedTemplateKey } from "@/db/repository/industry-templates";
 import { getPlatformSettings } from "@/db/repository/platform-settings";
 import { startCompanyTrial } from "@/db/repository/trial";
+import { discardNewWorkspace } from "@/db/repository/workspace-rollback";
 import { appBaseUrlFromEnv, sendPlatformEmail } from "@/emails/platform/platformEmails";
 import { createI18nKey } from "@/lib/i18n/messages";
 import type { RegisterInput } from "@/validators/registration.schema";
@@ -110,7 +111,10 @@ export async function startRegistration(input: RegisterInput, context: { ip?: st
     return { success: false, status: 400, message: createI18nKey("templates.errors.unknownIndustry"), field: "industryKey" };
   }
   if (await isEmailHeld(input.email)) return fail(409, "emailInUse", { field: "email" });
-  if (await CompanyRegistration.exists({ email: input.email, status: "pending_approval" })) return fail(409, "pendingApproval", { field: "email" });
+  // Only a request that really waits for a Super Admin blocks a second one. With automatic registration, a request left
+  // "pending approval" is one whose workspace could not be created: the new attempt replaces it.
+  const approval = settings.registration.mode === "approval";
+  if (approval && (await CompanyRegistration.exists({ email: input.email, status: "pending_approval" }))) return fail(409, "pendingApproval", { field: "email" });
 
   const token = randomBytes(32).toString("base64url");
   const tokenHash = sha256(token);
@@ -118,7 +122,7 @@ export async function startRegistration(input: RegisterInput, context: { ip?: st
   const now = new Date();
   const passwordHash = await argon2.hash(`${input.password}${process.env.PASSWORD_PEPPER || ""}`);
   // A new attempt for the same email replaces an unfinished one.
-  await CompanyRegistration.deleteMany({ email: input.email, status: "pending_verification" });
+  await CompanyRegistration.deleteMany({ email: input.email, status: { $in: approval ? ["pending_verification"] : ["pending_verification", "pending_approval"] } });
   await CompanyRegistration.create({
     tokenHash,
     status: "pending_verification",
@@ -214,10 +218,16 @@ async function provisionRegistration(row: RegistrationRow, context: { actorAdmin
   const created = await createCompanyOwnerAccount({ companyName: full.companyName, ownerName: full.ownerName, email: full.email, passwordHash: full.passwordHash, locale: full.locale });
   if (!created.success || !created.user) return fail(409, "emailInUse");
   const companyId = created.user.companyId;
-  await Company.updateOne({ _id: new mongoose.Types.ObjectId(companyId) }, { $set: { signupSource: "self_service" } });
-  await startCompanyTrial({ companyId, industryKey: full.industryKey ?? null, actorAdminId: context.actorAdminId });
-  if (full.industryKey) {
-    await applyIndustryAtWorkspaceSetup({ companyId, userId: String(created.user._id), industryKey: full.industryKey, ipAddress: context.ip });
+  // A failure from here on removes the half-created workspace: the applicant can simply try again.
+  try {
+    await Company.updateOne({ _id: new mongoose.Types.ObjectId(companyId) }, { $set: { signupSource: "self_service" } });
+    await startCompanyTrial({ companyId, industryKey: full.industryKey ?? null, actorAdminId: context.actorAdminId });
+    if (full.industryKey) {
+      await applyIndustryAtWorkspaceSetup({ companyId, userId: String(created.user._id), industryKey: full.industryKey, ipAddress: context.ip });
+    }
+  } catch (error) {
+    await discardNewWorkspace({ companyId, ownerUserId: String(created.user._id), cause: error });
+    return { success: false, status: 500, message: createI18nKey("serverMessages.internalError") };
   }
   await CompanyRegistration.updateOne(
     { _id: full._id },

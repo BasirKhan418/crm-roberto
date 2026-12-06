@@ -97,7 +97,12 @@ describe("applyTemplateToCompany", () => {
       client: { en: "Client", fr: "Maître d'ouvrage" },
     });
     expect((settings!.productUnits as Array<{ code: string }>).map((unit) => unit.code)).toEqual(["m", "m2", "m3", "kg", "t", "h", "day", "lump_sum", "u"]);
-    expect(settings!.dashboardWidgets).toEqual([{ key: "construction.kpis", order: 0 }, { key: "construction.alerts", order: 1 }]);
+    expect(settings!.dashboardWidgets).toEqual([
+      { key: "construction.kpis", order: 0 },
+      { key: "construction.alerts", order: 1 },
+      { key: "operations.overview", order: 2 },
+      { key: "financial.overview", order: 3 },
+    ]);
     // Schema defaults of a settings document created by the apply.
     expect(settings!.defaults).toMatchObject({ paymentTermsDays: 30, defaultVatRate: 17 });
 
@@ -264,7 +269,7 @@ describe("company routes", () => {
       "carpenter",
       "gardener",
     ]);
-    expect(body.items[0]).toMatchObject({ icon: "HardHat", version: 1, counts: { customFields: 5, workflows: 1, terminology: 6, productUnits: 9, dashboardWidgets: 2 } });
+    expect(body.items[0]).toMatchObject({ icon: "HardHat", version: 1, counts: { customFields: 5, workflows: 1, terminology: 6, productUnits: 9, dashboardWidgets: 4 } });
     expect(body.current).toEqual({ industryKey: null, appliedTemplates: [] });
   });
 

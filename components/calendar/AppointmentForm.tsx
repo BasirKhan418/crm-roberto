@@ -445,12 +445,17 @@ export function AppointmentForm({
           ) : (
             <span />
           )}
-          {!readOnly ? (
-            <Button type="submit" className="min-h-11 sm:min-h-9" disabled={saving} data-testid="appointment-submit">
-              {saving ? <Loader2Icon className="size-4 animate-spin" aria-hidden /> : null}
-              {isEdit ? t('save') : t('create')}
+          <div className="flex flex-wrap gap-2">
+            <Button type="button" variant="outline" className="min-h-11 sm:min-h-9" onClick={() => onOpenChange(false)} data-testid="appointment-cancel">
+              {t('cancel')}
             </Button>
-          ) : null}
+            {!readOnly ? (
+              <Button type="submit" className="min-h-11 sm:min-h-9" disabled={saving} data-testid="appointment-submit">
+                {saving ? <Loader2Icon className="size-4 animate-spin" aria-hidden /> : null}
+                {isEdit ? t('save') : t('create')}
+              </Button>
+            ) : null}
+          </div>
         </div>
       </form>
 

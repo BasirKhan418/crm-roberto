@@ -352,8 +352,8 @@ export default function TicketDetailPage() {
       return;
     }
 
-    router.replace(getDefaultCrmLandingPath(user?.role, user?.modulePermissions, user?.featureFlags));
-  }, [authLoading, canViewTickets, router, user?.featureFlags, user?.modulePermissions, user?.role]);
+    router.replace(getDefaultCrmLandingPath(user?.role, user?.modulePermissions, user?.featureFlags, user?.hiddenModules));
+  }, [authLoading, canViewTickets, router, user?.featureFlags, user?.hiddenModules, user?.modulePermissions, user?.role]);
 
   useEffect(() => {
     if (!ticket?.status) {

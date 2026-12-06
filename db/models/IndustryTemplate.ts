@@ -34,6 +34,8 @@ const IndustryTemplateSchema = new mongoose.Schema(
       defaultVatRate: { type: Number, default: null },
       legalMentions: { type: LocalizedSchema, default: null },
     },
+    /** Content hash written by scripts/seed-industry-templates.ts: still equal = nobody edited the template since. */
+    seedHash: { type: String, default: null },
     createdBy: { type: mongoose.Schema.Types.ObjectId, default: null },
     updatedBy: { type: mongoose.Schema.Types.ObjectId, default: null },
   },

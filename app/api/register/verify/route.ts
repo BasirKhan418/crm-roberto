@@ -2,7 +2,7 @@ import { cookies } from "next/headers";
 import { NextRequest, NextResponse } from "next/server";
 
 import { verifyRegistration } from "@/db/repository/registration";
-import { shouldUseSecureCookies } from "@/lib/auth-cookie";
+import { SESSION_COOKIE_SAME_SITE, shouldUseSecureCookies } from "@/lib/auth-cookie";
 import { signAuthToken } from "@/lib/auth-session";
 import { createI18nKey } from "@/lib/i18n/messages";
 import { getClientIp } from "@/utils/api/request";
@@ -29,7 +29,7 @@ export async function POST(request: NextRequest) {
     }
     const token = signAuthToken(result.data.user);
     const cookieStore = await cookies();
-    cookieStore.set("token", token, { httpOnly: true, secure: await shouldUseSecureCookies(), sameSite: "strict", maxAge: 7 * 24 * 60 * 60, path: "/" });
+    cookieStore.set("token", token, { httpOnly: true, secure: await shouldUseSecureCookies(), sameSite: SESSION_COOKIE_SAME_SITE, maxAge: 7 * 24 * 60 * 60, path: "/" });
     return NextResponse.json({ success: true, status: "approved", message: createI18nKey("registration.created"), data: { redirectTo: "/onboarding" } });
   } catch (error) {
     console.error("[POST /api/register/verify]", error);

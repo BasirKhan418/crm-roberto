@@ -198,11 +198,12 @@ export function getSettingsLandingPath(
 export function getDefaultCrmLandingPath(
   role: string | null | undefined,
   modulePermissions?: ModulePermissionsMap | null,
-  featureFlags?: Partial<CompanyFeatureFlags> | null
+  featureFlags?: Partial<CompanyFeatureFlags> | null,
+  hiddenModules?: ReadonlyArray<string> | null
 ): string {
   const settingsLandingPath = getSettingsLandingPath(role, modulePermissions, featureFlags);
   // M05/F3: technicians of a construction company land on their day (/field); everyone else is unchanged.
-  const fieldFirst = role === "technician" && featureFlags?.construction === true ? ["/field"] : [];
+  const fieldFirst = role === "technician" && featureFlags?.construction === true && !isNavPathHidden("/field", hiddenModules) ? ["/field"] : [];
   const candidates = [
     ...fieldFirst,
     "/dashboard",

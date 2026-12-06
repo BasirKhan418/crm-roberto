@@ -299,8 +299,8 @@ export default function CataloguePage() {
       return;
     }
 
-    window.location.replace(getDefaultCrmLandingPath(user?.role, user?.modulePermissions, user?.featureFlags));
-  }, [authLoading, canViewCatalogue, user?.featureFlags, user?.modulePermissions, user?.role]);
+    window.location.replace(getDefaultCrmLandingPath(user?.role, user?.modulePermissions, user?.featureFlags, user?.hiddenModules));
+  }, [authLoading, canViewCatalogue, user?.featureFlags, user?.hiddenModules, user?.modulePermissions, user?.role]);
 
   useEffect(() => {
     try {

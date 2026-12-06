@@ -13,16 +13,13 @@ import type { NextResponse } from "next/server";
 
 import ConnectDb from "@/db/connectDb";
 import Company from "@/db/models/Company";
-import CompanySubscription from "@/db/models/CompanySubscription";
-import IndustryTemplate from "@/db/models/IndustryTemplate";
 import TrialUsage from "@/db/models/TrialUsage";
 import { SYSTEM_ACTOR_ID } from "@/db/repository/admin-commercial-common";
 import { recordConsumption } from "@/db/repository/consumption";
 import { clearTrialCache, TRIAL_CACHE_MS, trialCache } from "@/db/repository/trial-cache";
 import { recordAuditLog } from "@/db/repository/audit";
-import { ensurePlatformDefaults, getPlatformSettings, sanitizeTrialModuleKeys } from "@/db/repository/platform-settings";
+import { ensurePlatformDefaults, getPlatformSettings } from "@/db/repository/platform-settings";
 import { updateSubscription } from "@/db/repository/subscriptions";
-import { invalidateEntitlements } from "@/lib/modules/entitlements";
 import { TRIAL_PLAN_KEY, TRIAL_QUOTA_METRICS, isWithinTrialQuota, trialDaysLeft, trialPhase, type TrialPhase, type TrialQuotaMetric } from "@/lib/trial/config";
 import { TrialLimitError, trialLimitResponse, trialRestrictedResponse, type TrialFeature } from "@/lib/trial/http";
 
@@ -214,9 +211,8 @@ export async function trialFeatureGate(companyId: IdLike | null | undefined, fea
 }
 
 /**
- * Starts the universal trial: Company.trial, the "trial" licence (status trialing until the end date) and, when an
- * industry template suggests modules, the other trial modules hidden from the menus (still available: the company
- * can show them in Settings → Modules).
+ * Starts the universal trial: Company.trial and the "trial" licence (status trialing until the end date). The modules
+ * shown in the workspace follow the industry (db/repository/industry-workspace.ts).
  */
 export async function startCompanyTrial(params: { companyId: IdLike; industryKey?: string | null; actorAdminId?: string | null; now?: Date }): Promise<CompanyTrial> {
   await ConnectDb();
@@ -233,11 +229,6 @@ export async function startCompanyTrial(params: { companyId: IdLike; industryKey
     { planKey: TRIAL_PLAN_KEY, status: "trialing", billingCycle: "custom", trialEndsAt: endsAt, graceDays: 0 } as never,
     { adminId: actor, now }
   );
-  const hidden = await hiddenModulesForIndustry(params.industryKey ?? null, settings.trial.moduleKeys);
-  if (hidden.length > 0) {
-    await CompanySubscription.updateOne({ companyId }, { $set: { hiddenModuleKeys: hidden } });
-    await invalidateEntitlements(companyId);
-  }
   await recordAuditLog({
     entityType: "subscription",
     entityId: String(companyId),
@@ -249,22 +240,6 @@ export async function startCompanyTrial(params: { companyId: IdLike; industryKey
     source: "system",
   }).catch((error) => console.error("[trial] audit failed", error));
   return trial;
-}
-
-/** The trial modules the template does not suggest (hidden from menus); none when the template suggests nothing. */
-export async function hiddenModulesForIndustry(industryKey: string | null, trialModuleKeys: string[]): Promise<string[]> {
-  if (!industryKey) return [];
-  const template = await IndustryTemplate.findOne({ key: industryKey, isPublished: true }).select("moduleKeys").lean<{ moduleKeys?: string[] } | null>();
-  const suggested = new Set(template?.moduleKeys ?? []);
-  if (suggested.size === 0) return [];
-  // Keep a module when the template suggests it or something it needs (aiTenderImport needs construction, …).
-  const keep = new Set(suggested);
-  if (keep.has("construction")) keep.add("businessCenter");
-  if (keep.has("aiTenderImport")) {
-    keep.add("construction");
-    keep.add("businessCenter");
-  }
-  return sanitizeTrialModuleKeys(trialModuleKeys).filter((key) => !keep.has(key));
 }
 
 export type TrialSummary = {

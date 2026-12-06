@@ -17,6 +17,8 @@ import { WorkflowStepControl } from '@/components/workflows/WorkflowStepControl'
 import { apiMessageText, sendBusinessRequest } from '@/hooks/business-query';
 import type { ProjectSummary } from '@/hooks/useProject';
 import type { ProjectListItem, ProjectStatus } from '@/hooks/useProjects';
+import { useAuthMe } from '@/hooks/useAuthMe';
+import { showsConstruction } from '@/lib/industry/modules';
 import { formatDay, mapsUrl } from '@/lib/business-center/format';
 import { translate } from '@/lib/i18n/messages';
 import { allowedProjectStatuses } from '@/lib/projects/status';
@@ -45,6 +47,7 @@ export function ProjectOverviewTab({
   onChanged: () => Promise<void>;
 }) {
   const { locale } = useLocale();
+  const { user: me } = useAuthMe();
   const t = (key: string, vars?: Record<string, string | number>) => translate(locale, `projects.ui.${key}`, vars);
   const [pending, setPending] = useState(false);
   const targets = allowedProjectStatuses(project.status, role);
@@ -152,7 +155,7 @@ export function ProjectOverviewTab({
 
         <section className="space-y-2 rounded-2xl border bg-card p-4" aria-labelledby="project-site">
           <h2 id="project-site" className="text-base font-semibold">
-            {t('siteAddress')}
+            {t(showsConstruction(me) ? 'siteAddressConstruction' : 'siteAddress')}
           </h2>
           {site && (site.street || site.city) ? (
             <>

@@ -1,4 +1,4 @@
-import { shouldUseSecureCookies } from "@/lib/auth-cookie";
+import { SESSION_COOKIE_SAME_SITE, shouldUseSecureCookies } from "@/lib/auth-cookie";
 import { NextResponse,NextRequest } from "next/server";
 import { verifyOtp } from "@/utils/otp/verifyotp";
 import { markEmailAsVerified } from "@/db/repository/auth";
@@ -33,7 +33,7 @@ export async function POST(request: NextRequest) {
                 cookieStore.set("token", token, {
                     httpOnly: true,
                     secure: await shouldUseSecureCookies(),
-                    sameSite: "strict",
+                    sameSite: SESSION_COOKIE_SAME_SITE,
                     maxAge: 7 * 24 * 60 * 60,
                     path: "/",
                 });

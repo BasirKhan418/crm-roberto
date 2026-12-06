@@ -9,6 +9,7 @@ import { useLocale } from '@/components/providers/locale-provider';
 import type { UploaderMode } from '@/components/projects/media/MediaUploader';
 import { Button } from '@/components/ui/button';
 import { useAuthMe } from '@/hooks/useAuthMe';
+import { showsConstruction } from '@/lib/industry/modules';
 import { translate } from '@/lib/i18n/messages';
 import { hasModuleActionAccess } from '@/lib/route-access';
 
@@ -18,7 +19,7 @@ const MediaUploaderPanel = dynamic(() => import('@/components/projects/media/Med
 /** projectMedia:create with the construction feature (the buttons are hidden otherwise). */
 export function useCanCreateProjectMedia(): boolean {
   const { user } = useAuthMe();
-  return user?.featureFlags?.construction === true && hasModuleActionAccess({ role: user?.role, modulePermissions: user?.modulePermissions, moduleKey: 'projectMedia', action: 'create' });
+  return showsConstruction(user) && hasModuleActionAccess({ role: user?.role, modulePermissions: user?.modulePermissions, moduleKey: 'projectMedia', action: 'create' });
 }
 
 /**

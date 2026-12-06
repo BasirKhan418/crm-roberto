@@ -389,6 +389,9 @@ export const ROUTE_CLASSIFICATION: Record<string, RouteClass> = {
   // end M07/B4
   "/api/dashboard/today-tasks": "company",
   "/api/dashboard/upcoming": "company",
+  "/api/dashboard/operations": "company-self",
+  "/api/feedback": "company-self",
+  "/api/feedback/upload-presign": "company-self",
   "/api/clients/[id]/projects": "company",
   // M06/B7 (lead): Super Admin quotas + paid chat options; the company's own usage card (settings:view).
   "/api/admin/companies/[id]/quotas": "admin",

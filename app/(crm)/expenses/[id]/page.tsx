@@ -1003,8 +1003,8 @@ export default function ExpenseDetailPage() {
       return;
     }
 
-    router.replace(getDefaultCrmLandingPath(user?.role, user?.modulePermissions, user?.featureFlags));
-  }, [authLoading, router, user?.featureFlags, user?.modulePermissions, user?.role]);
+    router.replace(getDefaultCrmLandingPath(user?.role, user?.modulePermissions, user?.featureFlags, user?.hiddenModules));
+  }, [authLoading, router, user?.featureFlags, user?.hiddenModules, user?.modulePermissions, user?.role]);
 
   const {
     tickets: linkedTickets,

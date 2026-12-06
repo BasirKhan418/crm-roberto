@@ -10,6 +10,9 @@
  * - an account is "orphaned" when it is not a Super Admin and has no company, a company that no longer exists, or a
  *   company that was deleted → its email is released automatically when a new workspace is created for that email
  *   (Super Admin "Create company", a verified public registration, an invitation);
+ * - an "abandoned" account can never be signed in to: its invitation expired or was revoked, or its email was never
+ *   verified, and nobody ever used it → released automatically too. When it owns a workspace nobody ever opened (no
+ *   other member, no clients / quotes / invoices), that workspace is closed with it;
  * - an account whose only workspace is an empty placeholder (owned by it, no other member, no trial, no licence, no
  *   clients / quotes / invoices) can be released by a Super Admin, which also closes the placeholder;
  * - releasing never erases anything: the row is kept (suspended) under a placeholder address, and the original
@@ -32,10 +35,13 @@ const ZERO_COMPANY_ID = "000000000000000000000000";
 const RELEASED_DOMAIN = "released.robyhub.invalid";
 const LOOKUP_LIMIT = 25;
 
-export type WorkspaceState = "live" | "none" | "missing" | "deleted" | "placeholder";
+export type WorkspaceState = "live" | "none" | "missing" | "deleted" | "abandoned" | "placeholder";
 
 /** States whose email is released without asking: there is no workspace left to protect. */
-const AUTO_RELEASABLE: ReadonlySet<WorkspaceState> = new Set(["none", "missing", "deleted"]);
+const AUTO_RELEASABLE: ReadonlySet<WorkspaceState> = new Set(["none", "missing", "deleted", "abandoned"]);
+
+/** States whose (empty, never used) workspace is closed together with the account that owns it. */
+const CLOSES_WORKSPACE: ReadonlySet<WorkspaceState> = new Set(["placeholder", "abandoned"]);
 
 type UserRow = {
   _id: mongoose.Types.ObjectId;
@@ -45,6 +51,7 @@ type UserRow = {
   account_status?: "active" | "suspended";
   isEmailVerified?: boolean;
   invitationStatus?: string | null;
+  invitationExpiresAt?: Date | null;
   companyId?: mongoose.Types.ObjectId | null;
   lastLoginAt?: Date | null;
   createdAt?: Date;
@@ -95,7 +102,7 @@ export type RegistrationLookupView = {
   companyId: string | null;
 };
 
-const USER_FIELDS = "_id name email role account_status isEmailVerified invitationStatus companyId lastLoginAt createdAt releasedEmail releasedAt";
+const USER_FIELDS = "_id name email role account_status isEmailVerified invitationStatus invitationExpiresAt companyId lastLoginAt createdAt releasedEmail releasedAt";
 const COMPANY_FIELDS = "_id name slug status ownerUserId deletedAt signupSource trial createdAt";
 
 export function normalizeEmail(email: string): string {
@@ -110,18 +117,37 @@ function iso(value: Date | string | null | undefined): string | null {
   return value ? new Date(value).toISOString() : null;
 }
 
-/** An empty workspace auto-created around one user: nothing in it is worth protecting. */
-async function isPlaceholderCompany(company: CompanyRow, userId: mongoose.Types.ObjectId): Promise<boolean> {
-  if (!company.ownerUserId || String(company.ownerUserId) !== String(userId)) return false;
-  if (company.signupSource || company.trial) return false;
-  const [members, licence, clients, quotes, invoices] = await Promise.all([
+const owns = (company: CompanyRow, userId: mongoose.Types.ObjectId) => Boolean(company.ownerUserId && String(company.ownerUserId) === String(userId));
+
+/** Nobody but `userId` is in the company and it has no clients, quotes or invoices. */
+async function isUnusedCompany(company: CompanyRow, userId: mongoose.Types.ObjectId): Promise<boolean> {
+  const [members, clients, quotes, invoices] = await Promise.all([
     User.countDocuments({ companyId: company._id, _id: { $ne: userId } }),
-    CompanySubscription.exists({ companyId: company._id }),
     Client.exists({ companyId: company._id }),
     Quote.exists({ companyId: company._id }),
     Invoice.exists({ companyId: company._id }),
   ]);
-  return members === 0 && !licence && !clients && !quotes && !invoices;
+  return members === 0 && !clients && !quotes && !invoices;
+}
+
+/** An empty workspace auto-created around one user: nothing in it is worth protecting. */
+async function isPlaceholderCompany(company: CompanyRow, userId: mongoose.Types.ObjectId): Promise<boolean> {
+  if (!owns(company, userId) || company.signupSource || company.trial) return false;
+  if (await CompanySubscription.exists({ companyId: company._id })) return false;
+  return isUnusedCompany(company, userId);
+}
+
+/** Never used and impossible to sign in to: dead invitation (expired / revoked), or an email that was never verified. */
+function isInaccessible(user: UserRow, now: Date): boolean {
+  if (user.lastLoginAt || user.isEmailVerified) return false;
+  if (user.invitationStatus === "pending") return !user.invitationExpiresAt || new Date(user.invitationExpiresAt) < now;
+  return true;
+}
+
+async function isAbandoned(user: UserRow, company: CompanyRow): Promise<boolean> {
+  if (!isInaccessible(user, new Date())) return false;
+  // A team member who never joined: only the account goes, the company keeps working.
+  return owns(company, user._id) ? isUnusedCompany(company, user._id) : true;
 }
 
 async function workspaceStateOf(user: UserRow, company: CompanyRow | null | undefined): Promise<WorkspaceState> {
@@ -129,6 +155,7 @@ async function workspaceStateOf(user: UserRow, company: CompanyRow | null | unde
   if (!user.companyId) return "none";
   if (!company) return "missing";
   if (company.deletedAt) return "deleted";
+  if (await isAbandoned(user, company)) return "abandoned";
   return (await isPlaceholderCompany(company, user._id)) ? "placeholder" : "live";
 }
 
@@ -220,7 +247,8 @@ export async function releaseAccount(params: { userId: string; actor: Actor; all
   );
   if (claimed.modifiedCount !== 1) return { success: false, status: 409, message: createI18nKey("accountRecovery.errors.alreadyReleased") };
 
-  if (state === "placeholder" && company) {
+  const closesCompany = Boolean(company && CLOSES_WORKSPACE.has(state) && owns(company, user._id));
+  if (closesCompany && company) {
     await Company.updateOne({ _id: company._id, deletedAt: null }, { $set: { status: "suspended", suspendedAt: now, deletedAt: now } });
   }
 
@@ -232,7 +260,7 @@ export async function releaseAccount(params: { userId: string; actor: Actor; all
     performedBy: params.actor.adminId ?? String(user._id),
     fieldName: "account.releasedEmail",
     oldValue: { email: user.email, accountStatus: user.account_status ?? "active", workspace: state, companyId: company ? String(company._id) : null },
-    newValue: { email: placeholderEmail, reason: params.actor.reason, closedPlaceholderCompany: state === "placeholder" },
+    newValue: { email: placeholderEmail, reason: params.actor.reason, closedPlaceholderCompany: closesCompany },
     ipAddress: params.actor.ip ?? null,
     source: params.actor.adminId ? "api" : "system",
     performedAt: now,

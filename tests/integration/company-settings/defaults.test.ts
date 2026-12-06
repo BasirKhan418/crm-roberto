@@ -177,8 +177,8 @@ describe("email templates", () => {
     expect(response.status, await response.clone().text()).toBe(200);
 
     const [mail] = getOutbox();
-    // No company profile in this tenant: {{companyName}} renders empty.
-    expect(mail.subject).toBe("Votre devis DEV-2026-001 –");
+    // Every company has a profile (created with the company, or on first read), so {{companyName}} is the company name.
+    expect(mail.subject).toBe("Votre devis DEV-2026-001 – Alpha");
     const stored = await Quote.findOne({ _id: quote._id, companyId: tenant.companyId }).select("signatureToken").lean();
     expect(String(mail.text)).toContain("Bonjour");
     expect(String(mail.text)).toContain(String(stored?.signatureToken));

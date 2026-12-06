@@ -22,7 +22,7 @@ export default function AmendmentPage() {
   const canView = user?.featureFlags?.construction === true && access('amendments', 'view');
 
   useEffect(() => {
-    if (!authLoading && user && !canView) router.replace(getDefaultCrmLandingPath(user.role, user.modulePermissions, user.featureFlags));
+    if (!authLoading && user && !canView) router.replace(getDefaultCrmLandingPath(user.role, user.modulePermissions, user.featureFlags, user.hiddenModules));
   }, [authLoading, canView, router, user]);
 
   const title = translate(locale, 'amendments.entityName');

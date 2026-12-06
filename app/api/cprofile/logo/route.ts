@@ -51,20 +51,17 @@ export async function POST(request: NextRequest) {
     const logoUrl = buildPublicObjectUrl(logoKey);
 
     const existing = await getCompanyProfileByUserId(auth.tenant, profileUserId);
-    if (
-      existing.success &&
-      existing.profile &&
-      'logoKey' in existing.profile &&
-      existing.profile.logoKey &&
-      existing.profile.logoKey !== logoKey &&
-      isDeletableStoredLogoKey(auth.companyId, existing.profile.logoKey as string)
-    ) {
-      await getStorageDriver().deleteObject(existing.profile.logoKey as string);
-    }
+    const previousKey = existing.success && existing.profile && 'logoKey' in existing.profile ? (existing.profile.logoKey as string | null) : null;
 
     const result = await updateCompanyLogoByUserId(auth.tenant, profileUserId, logoUrl, logoKey);
     if (!result.success) {
       return NextResponse.json(result, { status: 500 });
+    }
+    // The replaced file is removed once the new logo is saved; a storage error never fails the upload.
+    if (previousKey && previousKey !== logoKey && isDeletableStoredLogoKey(auth.companyId, previousKey)) {
+      await getStorageDriver()
+        .deleteObject(previousKey)
+        .catch((error: unknown) => console.warn('[logo] previous file not deleted', error instanceof Error ? error.message : error));
     }
 
     return NextResponse.json({ success: true, message: i18nKey("serverMessages.logoUpdated"), logoUrl, logoKey });

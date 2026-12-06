@@ -178,7 +178,7 @@ export default function SettingsLayout({ children }: { children: ReactNode }) {
       return;
     }
 
-    const fallbackPath = settingsLandingPath || getDefaultCrmLandingPath(user?.role, user?.modulePermissions, user?.featureFlags);
+    const fallbackPath = settingsLandingPath || getDefaultCrmLandingPath(user?.role, user?.modulePermissions, user?.featureFlags, user?.hiddenModules);
     const cannotAccessCurrentPath =
       (pathname === '/settings' || pathname.startsWith('/settings/reminders') || pathname.startsWith('/settings/stripe'))
         ? !canViewSettings
@@ -202,7 +202,7 @@ export default function SettingsLayout({ children }: { children: ReactNode }) {
     if (pathname === '/settings' && settingsLandingPath && settingsLandingPath !== pathname && !canViewSettings) {
       router.replace(settingsLandingPath);
     }
-  }, [canManageRoles, canViewExpenses, canViewSettings, canViewUsers, isAdministrator, loading, pathname, router, settingsLandingPath, user?.featureFlags, user?.modulePermissions, user?.role]);
+  }, [canManageRoles, canViewExpenses, canViewSettings, canViewUsers, isAdministrator, loading, pathname, router, settingsLandingPath, user?.featureFlags, user?.hiddenModules, user?.modulePermissions, user?.role]);
 
   const navScrollRef = useRef<HTMLDivElement>(null);
   const [navOverflow, setNavOverflow] = useState({ left: false, right: false });

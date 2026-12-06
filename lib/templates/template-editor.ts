@@ -142,6 +142,7 @@ export function rowsToUnits(rows: readonly UnitRow[]): Array<{ code: string; lab
 
 /** Widget keys the app knows (labels in the admin page); a template may hold others (kept, shown by key). */
 export const KNOWN_DASHBOARD_WIDGETS = [
+  "operations.overview",
   "construction.kpis",
   "construction.alerts",
   "construction.charts",

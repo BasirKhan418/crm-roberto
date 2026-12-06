@@ -32,6 +32,7 @@
     "seed:catalogue": "tsx scripts/seed-modules-and-plans.ts",
     "seed:templates": "tsx scripts/seed-industry-templates.ts",
     "migrate:finalize-company-scope": "tsx scripts/migrations/20261206-finalize-company-scope.ts",
+    "migrate:industry-workspaces": "tsx scripts/migrations/20261207-industry-workspaces.ts",
     "backup:json": "tsx scripts/export-mongodb-json.ts --checksums",
     "restore:json": "tsx scripts/restore-mongodb-json.ts",
     "seed:demo": "tsx scripts/seed-demo.ts",
