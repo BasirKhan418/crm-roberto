@@ -36,6 +36,15 @@ export function SuspensionSseListener() {
       if (hasHandledSuspension.current) return;
       hasHandledSuspension.current = true;
 
+      // Only this company closed its door: /api/me opens another company of the person when there is one, and the
+      // workspace guard reloads the page on it.
+      const stillSignedIn = await fetch("/api/me", { cache: "no-store" }).then((response) => response.ok).catch(() => false);
+      if (stillSignedIn) {
+        hasHandledSuspension.current = false;
+        broadcastAuthRefresh();
+        return;
+      }
+
       toast.error(translate(localeRef.current, "auth.accountSuspended"));
 
       try {

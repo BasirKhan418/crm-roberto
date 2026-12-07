@@ -19,6 +19,7 @@ import mongoose from "mongoose";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import AbsenceRequest from "@/db/models/AbsenceRequest";
+import Account from "@/db/models/Account";
 import Amendment from "@/db/models/Amendment";
 import Company from "@/db/models/Company";
 import CompanySubscription from "@/db/models/CompanySubscription";
@@ -114,7 +115,7 @@ describe("M10/B5 seed:demo", () => {
     const users = await User.find({ companyId }).select("email role invitationStatus account_status").lean<Array<{ email: string; role: string; invitationStatus: string; account_status: string }>>();
     expect(users.map((user) => [user.email, user.role]).sort()).toEqual(DEMO_USERS.map((user) => [user.email, user.role]).sort());
     expect(users.every((user) => user.invitationStatus === "accepted" && user.account_status === "active")).toBe(true);
-    const admin = await User.findOne({ companyId, email: "demo.admin@roby.lu" }).select("+password").lean<{ password: string }>();
+    const admin = await Account.findOne({ email: "demo.admin@roby.lu" }).select("+password").lean<{ password: string }>();
     expect(await argon2.verify(admin!.password, `${PASSWORD}${process.env.PASSWORD_PEPPER || ""}`)).toBe(true);
     expect(await CompanySubscription.findOne({ companyId }).lean()).toMatchObject({ planKey: "business", status: "active", source: "manual" });
     expect(await Company.findOne({ _id: companyId }).lean()).toMatchObject({ name: "Étanchéité & Rénovation Démo", industryKey: "construction" });

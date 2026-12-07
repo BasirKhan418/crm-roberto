@@ -5,17 +5,11 @@
   "app/api/cprofile/route.ts": {
     "findByIdAndUpdate": 1
   },
-  "app/api/expenses/[id]/route.ts": {
-    "findById": 1
-  },
   "app/api/expenses/email-ingest/route.ts": {
     "findById": 1
   },
   "app/api/me/events/route.ts": {
     "findById": 1
-  },
-  "app/api/me/route.ts": {
-    "findByIdAndUpdate": 1
   },
   "app/api/onboarding/guide/route.ts": {
     "findById": 1,

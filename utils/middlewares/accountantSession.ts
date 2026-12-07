@@ -6,6 +6,7 @@ import User from "@/db/models/User";
 import type { CompanyFeatureFlags } from "@/lib/company-features";
 import { requireCompanyFeature } from "@/lib/company-features";
 import { createI18nKey as i18nKey } from "@/lib/i18n/messages";
+import { isOtherWorkspace } from "@/lib/workspace-header";
 
 type AccountantJwtPayload = {
   sub: string;
@@ -47,10 +48,11 @@ type AccountantSessionResult = {
   user?: AccountantSessionUser;
 };
 
-export default async function getAccountantSession(): Promise<AccountantSessionResult> {
+/** `sessionToken`: a token issued during this request (the cookie of the request is the previous one). */
+export default async function getAccountantSession(sessionToken?: string): Promise<AccountantSessionResult> {
   try {
     const cookieStore = await cookies();
-    const token = cookieStore.get("accountant-token")?.value;
+    const token = sessionToken ?? cookieStore.get("accountant-token")?.value;
 
     if (!token) {
       return { success: false, message: i18nKey("auth.noToken") };
@@ -98,6 +100,10 @@ export default async function getAccountantSession(): Promise<AccountantSessionR
 
       if (user.role !== "external_accountant" || !user.companyId) {
         return { success: false, message: "Forbidden" };
+      }
+
+      if (await isOtherWorkspace(String(user.companyId))) {
+        return { success: false, message: i18nKey("workspaces.errors.changed") };
       }
 
       const featureCheck = await requireCompanyFeature(String(user.companyId), "accountantPortal");

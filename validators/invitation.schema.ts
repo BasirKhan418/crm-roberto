@@ -15,12 +15,17 @@ export const acceptInvitationSchema = z
   .object({
     token: z.string().trim().min(20, i18nKey("validation.invalidInvitationToken")),
     name: z.string().trim().min(1, i18nKey("validation.nameRequired")).optional(),
-    password: z.string().min(8, i18nKey("validation.passwordMin8")),
-    confirmPassword: z.string().min(1, i18nKey("validation.confirmPasswordRequired")),
+    // Both for a new account; `password` alone for an existing one; neither when already signed in with it.
+    password: z.string().min(1, i18nKey("validation.passwordRequired")).optional(),
+    confirmPassword: z.string().min(1, i18nKey("validation.confirmPasswordRequired")).optional(),
   })
-  .refine((value) => value.password === value.confirmPassword, {
+  .refine((value) => value.confirmPassword === undefined || value.password === value.confirmPassword, {
     message: i18nKey("validation.passwordsDoNotMatch"),
     path: ["confirmPassword"],
+  })
+  .refine((value) => value.confirmPassword === undefined || (value.password ?? "").length >= 8, {
+    message: i18nKey("validation.passwordMin8"),
+    path: ["password"],
   });
 
 export const invitationLookupSchema = z.object({

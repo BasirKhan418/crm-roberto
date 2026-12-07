@@ -1,13 +1,11 @@
-import { SESSION_COOKIE_SAME_SITE, shouldUseSecureCookies } from "@/lib/auth-cookie";
 import argon2 from "argon2";
 import { NextRequest, NextResponse } from "next/server";
-import { cookies } from "next/headers";
 
 import { createCompanyOwnerAccount } from "@/db/repository/company";
 import { applyIndustryAtWorkspaceSetup, isPublishedTemplateKey } from "@/db/repository/industry-templates";
 import { createI18nKey } from "@/lib/i18n/messages";
 import { getClientIp } from "@/utils/api/request";
-import { signAuthToken } from "@/lib/auth-session";
+import { startSession } from "@/lib/session";
 import { resolveLocaleFromRequest } from "@/lib/i18n/locale";
 import { buildValidationError } from "@/utils/api/validation";
 import { createWorkspaceSchema } from "@/validators/auth.schema";
@@ -66,9 +64,11 @@ export async function POST(request: NextRequest) {
       email: validation.data.email,
       passwordHash,
       locale,
+      // No code was sent to this email: an existing login is only extended with its own password.
+      proof: { password: validation.data.password },
     });
 
-    if (!result.success || !result.user) {
+    if (!result.success) {
       return NextResponse.json(result, { status: 400 });
     }
 
@@ -77,15 +77,7 @@ export async function POST(request: NextRequest) {
       await applyIndustryAtWorkspaceSetup({ companyId: result.user.companyId, userId: String(result.user._id), industryKey, ipAddress: getClientIp(request) });
     }
 
-    const token = signAuthToken(result.user);
-    const cookieStore = await cookies();
-    cookieStore.set("token", token, {
-      httpOnly: true,
-      secure: await shouldUseSecureCookies(),
-      sameSite: SESSION_COOKIE_SAME_SITE,
-      maxAge: 7 * 24 * 60 * 60,
-      path: "/",
-    });
+    await startSession({ ...result.user, id: String(result.user._id) });
 
     return NextResponse.json({
       success: true,

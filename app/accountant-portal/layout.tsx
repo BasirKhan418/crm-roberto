@@ -11,6 +11,7 @@ export default async function AccountantPortalLayout({ children }: { children: R
       featureFlags={session.success && session.user ? session.user.featureFlags : undefined}
       userName={session.success && session.user ? session.user.name : undefined}
       userEmail={session.success && session.user ? session.user.email : undefined}
+      companyId={session.success && session.user ? session.user.companyId : undefined}
     >
       {children}
     </AccountantPortalShell>

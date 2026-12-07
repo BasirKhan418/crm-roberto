@@ -8,6 +8,7 @@ import { featureFlagsIgnoringSuspension, getCompanyEntitlementContext } from "@/
 import { licenceSummary } from "@/lib/modules/resolve-entitlements";
 import { createI18nKey as i18nKey } from "@/lib/i18n/messages";
 import { normalizeRole, type AppRole } from "@/lib/permissions";
+import { isOtherWorkspace } from "@/lib/workspace-header";
 
 interface JwtUserPayload {
     sub: string;
@@ -36,10 +37,11 @@ interface DbUserProjection {
     lockedUntil?: Date | null;
 }
 
-const checkMe = async (fch:boolean) => {
+/** `sessionToken`: a token issued during this request (the cookie of the request is the previous one). */
+const checkMe = async (fch:boolean, sessionToken?: string) => {
     try{
             const cookieStore = await cookies();
-          const token = cookieStore.get("token")?.value;
+          const token = sessionToken ?? cookieStore.get("token")?.value;
           if(!token){
               return { message: i18nKey("auth.noToken"), success: false }
           }
@@ -127,6 +129,10 @@ const checkMe = async (fch:boolean) => {
                                     role = "administrator";
                                     await User.updateOne({ _id: user._id }, { $set: { role } });
                                 }
+                            }
+
+                            if (await isOtherWorkspace(companyId)) {
+                                return { message: i18nKey("workspaces.errors.changed"), success: false };
                             }
 
                             // M09/B2: featureFlags from the entitlements (same map as before for companies without a

@@ -1,6 +1,7 @@
 /**
  * Super Admin → Companies → "Create company": the workspace, its owner (invited by email to set a password) and how
- * it starts — on the universal free trial or directly on a plan — plus the industry template.
+ * it starts — on the universal free trial or directly on a plan — plus the industry template. The owner may already work
+ * for, or own, other companies with the same email: they accept with their existing login.
  */
 import mongoose from "mongoose";
 
@@ -8,7 +9,6 @@ import ConnectDb from "@/db/connectDb";
 import Company from "@/db/models/Company";
 import Plan from "@/db/models/Plan";
 import User from "@/db/models/User";
-import { freeEmailForNewWorkspace, isEmailHeld } from "@/db/repository/account-recovery";
 import { buildUniqueCompanySlug, createCompanyInvitation } from "@/db/repository/company";
 import { ensureCompanyProfile } from "@/db/repository/cprofile";
 import { applyIndustryAtWorkspaceSetup, isPublishedTemplateKey } from "@/db/repository/industry-templates";
@@ -37,10 +37,6 @@ export async function provisionCompany(
   actor: { adminId: string; ipAddress?: string | null; appUrl?: string | null }
 ): Promise<{ success: true; data: ProvisionedCompany } | Failure> {
   await ConnectDb();
-  // An account left without a live workspace (deleted company, interrupted registration…) gives its email back.
-  if (await isEmailHeld(input.ownerEmail)) {
-    return { success: false, status: 409, message: createI18nKey("registration.errors.emailInUseAdmin"), field: "ownerEmail" };
-  }
   if (input.industryKey && !(await isPublishedTemplateKey(input.industryKey))) {
     return { success: false, status: 400, message: createI18nKey("templates.errors.unknownIndustry"), field: "industryKey" };
   }
@@ -48,10 +44,6 @@ export async function provisionCompany(
     if (input.start.planKey === TRIAL_PLAN_KEY || !(await Plan.exists({ key: input.start.planKey, isActive: { $ne: false } }))) {
       return { success: false, status: 400, message: createI18nKey("adminCommercial.errors.planNotFound"), field: "planKey" };
     }
-  }
-
-  if (!(await freeEmailForNewWorkspace(input.ownerEmail, { adminId: actor.adminId, ip: actor.ipAddress ?? null, reason: "admin_create_company" }))) {
-    return { success: false, status: 409, message: createI18nKey("registration.errors.emailInUseAdmin"), field: "ownerEmail" };
   }
 
   // The owner is invited first (the company needs its owner id); the invitation is re-pointed by createCompany.

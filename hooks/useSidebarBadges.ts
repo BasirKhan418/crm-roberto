@@ -3,6 +3,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { usePathname } from 'next/navigation';
 
+import { subscribeActivityEvents } from '@/lib/activity-events-client';
+
 export interface SidebarBadges {
   quotes: {
     accepted: number;
@@ -185,24 +187,11 @@ export function useSidebarBadges() {
 
     // Refresh on activity changes (e.g., when a new quote is sent,
     // a payment is received, etc.) using the existing SSE channel.
-    let source: EventSource | null = null;
-    let closedByUnmount = false;
-
-    const connect = () => {
-      source = new EventSource('/api/activity/events');
-      source.addEventListener('activity_changed', () => {
-        void fetchBadges();
-      });
-      source.onerror = () => {
-        if (closedByUnmount) {
-          source?.close();
-          return;
-        }
-        void fetchBadges();
-      };
-    };
-
-    connect();
+    const unsubscribe = subscribeActivityEvents({
+      onChange: () => void fetchBadges(),
+      onError: () => void fetchBadges(),
+      onResume: () => void fetchBadges(),
+    });
 
     // Polling safety net (1 min) in case SSE drops.
     const intervalId = window.setInterval(() => {
@@ -211,8 +200,7 @@ export function useSidebarBadges() {
 
     return () => {
       cancelled = true;
-      closedByUnmount = true;
-      source?.close();
+      unsubscribe();
       window.clearInterval(intervalId);
     };
   }, [setBadges]);

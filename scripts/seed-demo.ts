@@ -41,6 +41,7 @@ import Company from "@/db/models/Company";
 import Invoice from "@/db/models/Invoice";
 import Payment from "@/db/models/Payment";
 import Quote from "@/db/models/Quote";
+import Account from "@/db/models/Account";
 import User from "@/db/models/User";
 import WorkItem from "@/db/models/WorkItem";
 import { createActivityLog } from "@/db/repository/activity";
@@ -222,6 +223,8 @@ export async function deleteDemoCompany(log: (line: string) => void = () => unde
     }
   }
   deleted += (await User.deleteMany({ email: { $in: emails } })).deletedCount;
+  // The demo logins too: the next seed sets the password it was given.
+  deleted += (await Account.deleteMany({ email: { $in: emails } })).deletedCount;
   return deleted;
 }
 

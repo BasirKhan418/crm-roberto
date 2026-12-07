@@ -2,7 +2,7 @@ import { randomInt } from "crypto";
 import jwt from "jsonwebtoken";
 import { NextRequest, NextResponse } from "next/server";
 
-import getUserByEmail from "@/db/repository/getUserByEmail";
+import { canResetPortalPassword } from "@/db/repository/accounts";
 import { SendForgotPasswordEmail } from "@/emails/auth/forgotEmail";
 import { resolveLocaleFromRequest } from "@/lib/i18n/locale";
 import { buildValidationError } from "@/utils/api/validation";
@@ -28,15 +28,6 @@ function buildAccountantForgotKey(email: string) {
   return `${ACCOUNTANT_FORGOT_PREFIX}:${email.toLowerCase()}`;
 }
 
-async function getAccountantUserByEmail(email: string) {
-  const result = await getUserByEmail(email);
-  if (!result.success || !result.user || result.user.role !== "external_accountant") {
-    return null;
-  }
-
-  return result.user;
-}
-
 export async function POST(request: NextRequest) {
   try {
     const { email, status, otp, locale: rawLocale } = await request.json() as {
@@ -55,8 +46,7 @@ export async function POST(request: NextRequest) {
     const normalizedEmail = email.trim().toLowerCase();
 
     if (status === "forgot") {
-      const accountantUser = await getAccountantUserByEmail(normalizedEmail);
-      if (!accountantUser) {
+      if (!(await canResetPortalPassword(normalizedEmail))) {
         return NextResponse.json({ message: GENERIC_SUCCESS_MESSAGE, success: true }, { status: 200 });
       }
 
@@ -115,8 +105,7 @@ export async function POST(request: NextRequest) {
     }
 
     if (status === "verify") {
-      const accountantUser = await getAccountantUserByEmail(normalizedEmail);
-      if (!accountantUser) {
+      if (!(await canResetPortalPassword(normalizedEmail))) {
         return NextResponse.json({ message: createI18nKey("serverMessages.invalidOrExpiredResetCode"), success: false }, { status: 400 });
       }
 

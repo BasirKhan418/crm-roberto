@@ -220,8 +220,6 @@ export async function runPilotSetup(options: {
 
     // 1 + 2. Company and owner (invitation; never a password).
     if (!company) {
-      const other = await User.findOne({ email: pilot.ownerEmail }).select("_id companyId").lean<{ _id: mongoose.Types.ObjectId; companyId?: mongoose.Types.ObjectId | null } | null>();
-      if (other) throw new PilotSetupError(`${pilot.slug}: ${pilot.ownerEmail} already belongs to another account; fix pilots.local.json.`);
       record(pilot.slug, "company_created", { name: pilot.name });
       record(pilot.slug, "owner_invited", { role: "administrator" });
       if (options.apply) {
@@ -245,8 +243,7 @@ export async function runPilotSetup(options: {
       }
     } else {
       if (company.name !== pilot.name) log(`[setup-pilots] ${pilot.slug}: note: existing name "${company.name}" differs from "${pilot.name}" (left unchanged; rename in /admin).`);
-      const owner = await User.findOne({ email: pilot.ownerEmail }).select("_id companyId role invitationStatus").lean<{ _id: mongoose.Types.ObjectId; companyId?: mongoose.Types.ObjectId | null; invitationStatus?: string } | null>();
-      if (owner && String(owner.companyId ?? "") !== String(company._id)) throw new PilotSetupError(`${pilot.slug}: ${pilot.ownerEmail} belongs to another company.`);
+      const owner = await User.exists({ email: pilot.ownerEmail, companyId: company._id });
       if (!owner) {
         record(pilot.slug, "owner_invited", { role: "administrator" });
         if (options.apply) {

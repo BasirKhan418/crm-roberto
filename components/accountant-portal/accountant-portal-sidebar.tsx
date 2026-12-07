@@ -17,6 +17,7 @@ import {
   SidebarMenuButton,
   SidebarMenuItem,
 } from '@/components/ui/sidebar';
+import { WorkspaceSwitcher } from '@/components/workspace-switcher';
 import { CountBadgeRow } from '@/components/ui/count-badge';
 import type { CompanyFeatureFlags } from '@/lib/company-features';
 import { useAccountantSidebarBadges } from '@/hooks/useAccountantSidebarBadges';
@@ -124,6 +125,9 @@ export function AccountantPortalSidebar({ featureFlags, userName, userEmail, ...
             </SidebarMenuButton>
           </SidebarMenuItem>
         </SidebarMenu>
+        <div className="px-1 empty:hidden">
+          <WorkspaceSwitcher portal="accountant" />
+        </div>
       </SidebarHeader>
 
       <SidebarContent>

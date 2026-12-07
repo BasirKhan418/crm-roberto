@@ -3,6 +3,7 @@ import { cookies } from "next/headers";
 
 import ConnectDb from "@/db/connectDb";
 import CompanySettings from "@/db/models/CompanySettings";
+import Account from "@/db/models/Account";
 import User from "@/db/models/User";
 import { createI18nKey as i18nKey, messageMatchText } from "@/lib/i18n/messages";
 import { getEffectiveModulePermissions } from "@/lib/role-matrix";
@@ -10,6 +11,7 @@ import type { ModulePermissionsMap, PermissionModuleKey } from "@/lib/permission
 import { denyIfCompanyInactive } from "@/lib/company-route-access";
 import { loadTerminologySources } from "@/db/repository/industry-templates";
 import { flattenTerminology, type TerminologyMap } from "@/lib/terminology-client";
+import { moveToAnotherCompany } from "@/lib/session";
 import checkMe from "@/utils/middlewares/checkMe";
 import ConnectDbForTrial from "@/db/connectDb";
 import CompanyRegistration from "@/db/models/CompanyRegistration";
@@ -76,6 +78,15 @@ const CLEAR_SESSION_MESSAGES = new Set([
     i18nKey("auth.externalAccountantPortalOnly"),
 ]);
 
+/** The open company no longer lets this member in; a reset password is told apart in getSessionAccount. */
+const LOST_COMPANY_MESSAGES = new Set([
+    i18nKey("auth.userNotFound"),
+    i18nKey("auth.accountSuspended"),
+    i18nKey("auth.accountRevoked"),
+    i18nKey("auth.sessionExpired"),
+    i18nKey("auth.externalAccountantPortalOnly"),
+]);
+
 function shouldClearSessionCookie(message?: string) {
     if (!message) return false;
 
@@ -111,7 +122,13 @@ export async function GET(request: NextRequest) {
         const searchParams = request.nextUrl.searchParams;
         const withUserFetch = searchParams.get("fch") !== null;
 
-        const me = await checkMe(withUserFetch);
+        let me = await checkMe(withUserFetch);
+        if (!me.success && me.message && LOST_COMPANY_MESSAGES.has(me.message)) {
+            // Suspended in / removed from the open company: the person keeps their other companies, without signing in
+            // again. The app sees another companyId and reloads (components/workspace-guard.tsx).
+            const moved = await moveToAnotherCompany("crm");
+            if (moved) me = await checkMe(withUserFetch, moved.token);
+        }
         if (!me.success || !me.user) {
             if (shouldClearSessionCookie(me.message)) {
                 const cookieStore = await cookies();
@@ -226,7 +243,8 @@ export async function PATCH(request: NextRequest) {
         }
 
         await ConnectDb();
-        await User.findByIdAndUpdate(me.user.id, { locale: nextLocale });
+        // The language follows the person, in all their companies.
+        await Promise.all([User.updateMany({ email: me.user.email }, { $set: { locale: nextLocale } }), Account.updateOne({ email: me.user.email }, { $set: { locale: nextLocale } })]);
 
         return NextResponse.json({
             message: i18nKey("serverMessages.localeUpdatedSuccessfully"),

@@ -16,7 +16,7 @@ vi.mock("@/emails/auth/sendInvitationEmail", () => ({ sendInvitationEmail: vi.fn
 import Company from "@/db/models/Company";
 import User from "@/db/models/User";
 import { provisionCompany } from "@/db/repository/company-provisioning";
-import getUserByEmail from "@/db/repository/getUserByEmail";
+import { openCrmMembership } from "@/db/repository/auth";
 import { startRegistration } from "@/db/repository/registration";
 import { clearDb, startMongo, stopMongo } from "@/tests/setup/mongo";
 
@@ -47,9 +47,10 @@ describe("APPLUX: an account left without a company does not lock its email", ()
       { adminId: ADMIN_ID }
     );
     expect(result.success, JSON.stringify(result)).toBe(true);
-    const owner = await User.findOne({ email: EMAIL }).lean<{ companyId: unknown; account_status: string }>();
-    const company = await Company.findOne({ name: "APPLUX" }).lean<{ _id: unknown }>();
-    expect(String(owner?.companyId)).toBe(String(company?._id));
+    const company = await Company.findOne({ name: "APPLUX" }).lean<{ _id: unknown; ownerUserId: unknown }>();
+    const owner = await User.findOne({ email: EMAIL, companyId: company?._id }).lean<{ _id: unknown; account_status: string }>();
+    expect(String(company?.ownerUserId)).toBe(String(owner?._id));
+    expect(owner?.account_status).toBe("active");
   });
 
   it("the customer can start a public registration with that email", async () => {
@@ -61,7 +62,7 @@ describe("APPLUX: an account left without a company does not lock its email", ()
   });
 
   it("forgot password does not create a placeholder company", async () => {
-    await getUserByEmail(EMAIL);
+    await openCrmMembership(EMAIL, { createIfMissing: false });
     expect(await Company.countDocuments({})).toBe(0);
   });
 });

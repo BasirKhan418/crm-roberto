@@ -4,6 +4,7 @@
  *
  *   trial             → quota / restriction / expiry answers (402), banner, notices (bell), upsell dialog
  *   registration      → /signup wizard + its API messages
+ *   workspaces        → one account, several companies: switcher, invitation of an existing account
  *   platformEmail     → emails of emails/platform/platformEmails.ts (subject / heading / body / cta per kind)
  *   subscriptionPage  → Settings → Subscription (trial status, usage, plans, request to the Super Admin)
  *
@@ -99,6 +100,7 @@ const en = {
     resendIn: "New code in {seconds}s",
     codeResent: "A new code has been sent.",
     created: "Your workspace is ready. Redirecting…",
+    addedToAccount: "This company was added to your existing account. Its password is now the one you just chose.",
     pendingApproval: "Your email is confirmed. Your registration is now being reviewed: you will receive an email as soon as your workspace is ready.",
     pendingTitle: "Registration received",
     alreadyAccount: "Already have an account?",
@@ -115,14 +117,36 @@ const en = {
       tooManyCodes: "Too many codes sent. Please start the registration again later.",
       resendTooSoon: "Please wait a minute before asking for a new code.",
       closed: "Public registration is closed. Please contact us or ask for an invitation.",
-      emailInUse: "An account already exists with this email. Log in or reset your password.",
-      emailInUseAdmin: "An active account already uses this email. Search it in Accounts to see its company and status, or release it.",
       pendingApproval: "A registration with this email is already waiting for approval.",
       alreadyVerified: "This registration was already confirmed.",
       passwordMissing: "This registration can no longer be completed. Please register again.",
       notFound: "Registration not found.",
       notPending: "This registration is not waiting for a decision any more.",
       tooManyRequests: "Too many attempts. Please try again later.",
+    },
+  },
+  workspaces: {
+    title: "My companies",
+    switchTo: "Switch company",
+    current: "Open",
+    suspended: "Suspended",
+    moved: "You no longer have access to this company. Opening {company}.",
+    errors: {
+      noCompany: "Your account is not linked to any company at the moment. Ask for an invitation, or create a company.",
+      notMember: "You do not have access to this company.",
+      companySuspended: "This company is suspended.",
+      changed: "You switched company in another tab. Nothing was saved: this page is reloading.",
+      switchFailed: "Could not switch company. Please try again.",
+      passwordRequired: "You already have a ROBY HUB account with this email. Enter its password to join this company.",
+      existingAccountPassword: "You already have a ROBY HUB account with this email. Enter its password to add this company to it.",
+    },
+    invitation: {
+      existingTitle: "Join {company}",
+      existingHint: "You already have a ROBY HUB account with this email. Enter your password to add this company to it.",
+      signedInHint: "You are signed in with this email. This company will be added to your account; your other companies stay as they are.",
+      join: "Join the company",
+      forgot: "Forgot your password?",
+      forgotHint: "Reset it, then open the invitation link again.",
     },
   },
   accountRecovery: {
@@ -375,6 +399,7 @@ const fr: typeof en = {
     resendIn: "Nouveau code dans {seconds} s",
     codeResent: "Un nouveau code a été envoyé.",
     created: "Votre espace est prêt. Redirection…",
+    addedToAccount: "Cette entreprise a été ajoutée à votre compte existant. Son mot de passe est désormais celui que vous venez de choisir.",
     pendingApproval: "Votre e-mail est confirmé. Votre inscription est en cours de validation : vous recevrez un e-mail dès que votre espace sera prêt.",
     pendingTitle: "Inscription reçue",
     alreadyAccount: "Vous avez déjà un compte ?",
@@ -391,14 +416,36 @@ const fr: typeof en = {
       tooManyCodes: "Trop de codes envoyés. Veuillez recommencer l'inscription plus tard.",
       resendTooSoon: "Veuillez patienter une minute avant de demander un nouveau code.",
       closed: "L'inscription publique est fermée. Contactez-nous ou demandez une invitation.",
-      emailInUse: "Un compte existe déjà avec cet e-mail. Connectez-vous ou réinitialisez votre mot de passe.",
-      emailInUseAdmin: "Un compte actif utilise déjà cet e-mail. Recherchez-le dans Comptes pour voir son entreprise et son statut, ou libérez-le.",
       pendingApproval: "Une inscription avec cet e-mail est déjà en attente de validation.",
       alreadyVerified: "Cette inscription a déjà été confirmée.",
       passwordMissing: "Cette inscription ne peut plus être finalisée. Veuillez vous réinscrire.",
       notFound: "Inscription introuvable.",
       notPending: "Cette inscription n'attend plus de décision.",
       tooManyRequests: "Trop de tentatives. Veuillez réessayer plus tard.",
+    },
+  },
+  workspaces: {
+    title: "Mes entreprises",
+    switchTo: "Changer d'entreprise",
+    current: "Ouverte",
+    suspended: "Suspendue",
+    moved: "Vous n'avez plus accès à cette entreprise. Ouverture de {company}.",
+    errors: {
+      noCompany: "Votre compte n'est lié à aucune entreprise pour le moment. Demandez une invitation ou créez une entreprise.",
+      notMember: "Vous n'avez pas accès à cette entreprise.",
+      companySuspended: "Cette entreprise est suspendue.",
+      changed: "Vous avez changé d'entreprise dans un autre onglet. Rien n'a été enregistré : cette page se recharge.",
+      switchFailed: "Impossible de changer d'entreprise. Réessayez.",
+      passwordRequired: "Vous avez déjà un compte ROBY HUB avec cet e-mail. Saisissez son mot de passe pour rejoindre cette entreprise.",
+      existingAccountPassword: "Vous avez déjà un compte ROBY HUB avec cet e-mail. Saisissez son mot de passe pour y ajouter cette entreprise.",
+    },
+    invitation: {
+      existingTitle: "Rejoindre {company}",
+      existingHint: "Vous avez déjà un compte ROBY HUB avec cet e-mail. Saisissez votre mot de passe pour y ajouter cette entreprise.",
+      signedInHint: "Vous êtes connecté avec cet e-mail. Cette entreprise sera ajoutée à votre compte ; vos autres entreprises ne changent pas.",
+      join: "Rejoindre l'entreprise",
+      forgot: "Mot de passe oublié ?",
+      forgotHint: "Réinitialisez-le, puis ouvrez à nouveau le lien d'invitation.",
     },
   },
   accountRecovery: {

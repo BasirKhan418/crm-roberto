@@ -241,19 +241,42 @@ export async function createCompany(params: {
     return { success: false as const, status: 400, message: createI18nKey("serverMessages.companySlugAlreadyExists") };
   }
 
-  const owner = await User.findById(params.ownerUserId).select("_id companyId").lean();
+  const owner = await User.findById(params.ownerUserId)
+    .select("_id companyId name email locale")
+    .lean<{ _id: mongoose.Types.ObjectId; companyId?: mongoose.Types.ObjectId | null; name: string; email: string; locale?: string } | null>();
   if (!owner) {
     return { success: false as const, status: 404, message: createI18nKey("serverMessages.ownerUserNotFound") };
   }
 
+  // The owner already belongs to a company: they get a second membership, and stay where they are. (A row waiting in a
+  // reserved company id — provisionCompany — becomes the owner itself.)
+  const belongsElsewhere = Boolean(owner.companyId && (await Company.exists({ _id: owner.companyId })));
+  const companyId = new mongoose.Types.ObjectId();
+  const ownerUserId = belongsElsewhere ? new mongoose.Types.ObjectId() : owner._id;
+
   const company = await Company.create({
+    _id: companyId,
     name: params.name.trim(),
     slug: params.slug.toLowerCase().trim(),
-    ownerUserId: toObjectId(params.ownerUserId),
+    ownerUserId,
     featureFlags: normalizeFeatureFlags(params.featureFlags),
   });
 
-  await User.updateOne({ _id: owner._id }, { $set: { companyId: company._id, role: "administrator" } });
+  if (belongsElsewhere) {
+    await User.create({
+      _id: ownerUserId,
+      name: owner.name,
+      email: owner.email,
+      locale: owner.locale ?? "fr",
+      isEmailVerified: true,
+      role: "administrator",
+      companyId,
+      invitationStatus: "accepted",
+      isOnboardingComplete: true,
+    });
+  } else {
+    await User.updateOne({ _id: owner._id }, { $set: { companyId, role: "administrator" } });
+  }
 
   await recordAuditLog({
     entityType: "user",

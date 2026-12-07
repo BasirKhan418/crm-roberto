@@ -18,7 +18,7 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
   if (!session.success) return session.response;
   try {
     const { id } = await params;
-    const result = await releaseAccount({ userId: id, actor: { adminId: session.admin.sub, ip: clientIp(request), reason: "super_admin" }, allowPlaceholder: true });
+    const result = await releaseAccount({ userId: id, actor: { adminId: session.admin.sub, ip: clientIp(request), reason: "super_admin" } });
     if (!result.success) return NextResponse.json(result, { status: result.status });
     emitAccountStatusChanged({ userId: id, account_status: "suspended", at: Date.now() });
     return NextResponse.json({ success: true, message: createI18nKey("accountRecovery.released"), account: result.data });

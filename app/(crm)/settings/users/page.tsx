@@ -54,7 +54,9 @@ type UserActionType =
   | 'activate'
   | 'set_role'
   | 'revoke_invitation'
-  | 'unrevoke_invitation';
+  | 'unrevoke_invitation'
+  | 'remove_member'
+  | 'restore_member';
 
 type PendingUserAction = {
   userId: string;
@@ -113,6 +115,10 @@ const texts = {
     activate: 'Activate',
     revokeInvitation: 'Revoke invitation',
     unrevokeInvitation: 'Unrevoke invitation',
+    removeMember: 'Remove from company',
+    restoreMember: 'Restore access',
+    removed: 'Removed',
+    removedHelp: 'This person no longer has access to this company. Their other companies are not affected.',
     makeAdmin: 'Set admin',
     makeAccountant: 'Set accountant',
     changeRole: (role: string) => `Set role to ${role}`,
@@ -139,7 +145,7 @@ const texts = {
     invitationEmailStatusLabel: 'Email delivery',
     invitationEmailSentStatus: 'Sent',
     invitationEmailFailedStatus: 'Failed',
-    suspendedHelp: 'Sign-in is blocked while this account is suspended.',
+    suspendedHelp: 'No access to this company while suspended.',
     revokedHelp: 'This invitation is revoked and cannot be used until restored.',
     confirmActionDescription: (actionLabel: string, userEmail: string) =>
       `${actionLabel}: ${userEmail}`,
@@ -170,6 +176,10 @@ const texts = {
     activate: 'Activer',
     revokeInvitation: "Révoquer l'invitation",
     unrevokeInvitation: "Rétablir l'invitation",
+    removeMember: "Retirer de l'entreprise",
+    restoreMember: "Rétablir l'accès",
+    removed: 'Retiré',
+    removedHelp: "Cette personne n'a plus accès à cette entreprise. Ses autres entreprises ne sont pas concernées.",
     makeAdmin: 'Passer admin',
     makeAccountant: 'Passer comptable',
     changeRole: (role: string) => `Passer au rôle ${role}`,
@@ -197,20 +207,20 @@ const texts = {
     invitationEmailStatusLabel: "Envoi e-mail",
     invitationEmailSentStatus: 'Envoyé',
     invitationEmailFailedStatus: 'Échec',
-    suspendedHelp: 'La connexion est bloquée tant que ce compte est suspendu.',
+    suspendedHelp: "Pas d'accès à cette entreprise pendant la suspension.",
     revokedHelp: "Cette invitation est révoquée et inutilisable tant qu'elle n'est pas rétablie.",
     confirmActionDescription: (actionLabel: string, userEmail: string) =>
       `${actionLabel} : ${userEmail}`,
   },
 } as const;
 
-function InvitationBadge({ status, locale }: { status?: string; locale: 'en' | 'fr' }) {
+function InvitationBadge({ status, joined, locale }: { status?: string; joined?: boolean; locale: 'en' | 'fr' }) {
   const t = texts[locale];
   const normalized = status || 'none';
 
   if (normalized === 'pending') return <Badge variant="secondary">{t.pending}</Badge>;
   if (normalized === 'accepted') return <Badge>{t.accepted}</Badge>;
-  if (normalized === 'revoked') return <Badge variant="destructive">{t.revoked}</Badge>;
+  if (normalized === 'revoked') return <Badge variant="destructive">{joined ? t.removed : t.revoked}</Badge>;
 
   return <Badge variant="outline">-</Badge>;
 }
@@ -385,6 +395,8 @@ export default function SettingsUsersPage() {
       const role = typeof action.payload.role === 'string' ? action.payload.role : '';
       return t.changeRole(roleLabels[role as keyof typeof roleLabels] || role);
     }
+    if (action.type === 'remove_member') return t.removeMember;
+    if (action.type === 'restore_member') return t.restoreMember;
     if (action.type === 'unrevoke_invitation') return t.unrevokeInvitation;
     return t.revokeInvitation;
   }
@@ -539,8 +551,10 @@ export default function SettingsUsersPage() {
                     const isSuspended = companyUser.account_status === 'suspended';
                     const isCurrentUser = companyUser._id === user?.id;
                     const invitationStatus = companyUser.invitationStatus || 'none';
+                    // Joined this company (not just invited): the same switch removes / restores the member.
+                    const isMember = companyUser.isEmailVerified === true;
                     const canToggleInvitationRevocation =
-                      invitationStatus === 'pending' || invitationStatus === 'revoked';
+                      isMember || invitationStatus === 'pending' || invitationStatus === 'revoked';
                     const isInvitationRevoked = invitationStatus === 'revoked';
                     return (
                       <tr key={companyUser._id} className="border-b align-top">
@@ -556,9 +570,9 @@ export default function SettingsUsersPage() {
                           ) : null}
                         </td>
                         <td className="px-2 py-3">
-                          <InvitationBadge status={companyUser.invitationStatus} locale={locale} />
+                          <InvitationBadge status={companyUser.invitationStatus} joined={isMember} locale={locale} />
                           {isInvitationRevoked ? (
-                            <p className="mt-1 text-xs text-muted-foreground">{t.revokedHelp}</p>
+                            <p className="mt-1 text-xs text-muted-foreground">{isMember ? t.removedHelp : t.revokedHelp}</p>
                           ) : null}
                         </td>
                         {canEditCostRates ? (
@@ -628,13 +642,17 @@ export default function SettingsUsersPage() {
                                   queueUserAction({
                                     userId: companyUser._id,
                                     userEmail: companyUser.email,
-                                    type: isInvitationRevoked ? 'unrevoke_invitation' : 'revoke_invitation',
+                                    type: isMember
+                                      ? isInvitationRevoked ? 'restore_member' : 'remove_member'
+                                      : isInvitationRevoked ? 'unrevoke_invitation' : 'revoke_invitation',
                                     payload: { revokeAccess: !isInvitationRevoked },
                                     destructive: !isInvitationRevoked,
                                   })
                                 }
                               >
-                                {isInvitationRevoked ? t.unrevokeInvitation : t.revokeInvitation}
+                                {isMember
+                                  ? isInvitationRevoked ? t.restoreMember : t.removeMember
+                                  : isInvitationRevoked ? t.unrevokeInvitation : t.revokeInvitation}
                               </Button>
                             ) : null}
                           </div>

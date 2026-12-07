@@ -294,6 +294,24 @@ npm run migrate:finalize-company-scope -- [--i-know-this-is-production]
    between), run `--apply` once more. That second report lists only what was re-created. For any rollback, keep the
    **first** apply report.
 
+### c.5 `migrate:accounts` (one email = one account = several companies)
+
+Run it **after** the deploy of the release that contains `db/models/Account.ts` (an older process that starts later
+re-creates `users.email_1`).
+
+```bash
+npm run migrate:accounts -- [--i-know-this-is-production]            # dry run
+npm run migrate:accounts -- --apply [--i-know-this-is-production]    # apply (safe to run again)
+npm run migrate:accounts -- [--i-know-this-is-production]            # verify: 0 accounts to create, no index to drop
+```
+
+- Creates one `accounts` document per email from the existing login (same password, nobody is signed out) and drops the
+  unique indexes `users.email_1` and `push_subscription_endpoint`. No `users` document is changed.
+- Between the deploy and the apply the app works as before, but inviting an email that already belongs to another
+  company is refused.
+- Rollback to an older release: passwords set since the deploy are only in `accounts`, so those people must reset
+  their password, and people who joined a second company would have two `users` documents with the same email.
+
 ---
 
 ## d. Deploy

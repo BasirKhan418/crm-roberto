@@ -1,10 +1,16 @@
 import mongoose from "mongoose";
+
+/**
+ * A member of ONE company (role, status, invitation, cost rate…). A person who works for several companies has one row
+ * per company, all with the same email, and a single login: db/models/Account.ts. Never look a person up here by email
+ * alone to sign them in or to decide that an email is "taken" (db/repository/accounts.ts does both).
+ * `isEmailVerified` on this row = the person joined the company (invitation accepted / workspace created).
+ */
 const UserSchema = new mongoose.Schema({
     name: { type: String, required: true,trim: true, },
     email: {
       type: String,
       required: true,
-      unique: true,
       lowercase: true,
       trim: true,
     },
@@ -14,11 +20,10 @@ const UserSchema = new mongoose.Schema({
       default: 'fr',
       trim: true,
     },
-     password: {
+    // Legacy: rows created before accounts existed. Read once, to create the account (ensureAccount); never written.
+    password: {
       type: String,
-      required: true,
-      minlength: [8, 'Password must be at least 8 characters'],
-      select: false, 
+      select: false,
     },
      isOnboardingComplete: {
       type: Boolean,
@@ -137,6 +142,9 @@ const UserSchema = new mongoose.Schema({
     releasedAt: { type: Date, default: null },
 }, { timestamps: true })
 UserSchema.index({ companyId: 1, role: 1 });
+// One membership per email and company. Replaces the former unique index on `email` alone (email_1), dropped by
+// scripts/migrations/20261208-accounts.ts.
+UserSchema.index({ email: 1, companyId: 1 }, { unique: true, name: "user_email_company" });
 UserSchema.index(
   { calendarFeedTokenHash: 1 },
   { unique: true, name: "user_calendar_feed_token", partialFilterExpression: { calendarFeedTokenHash: { $type: "string" } } }

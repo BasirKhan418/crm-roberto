@@ -1,12 +1,18 @@
 import { cookies } from "next/headers";
 import { NextResponse } from "next/server";
 
+import { moveToAnotherCompany } from "@/lib/session";
 import getAccountantSession from "@/utils/middlewares/accountantSession";
 import { unexpectedErrorMessage } from "@/lib/i18n/server-messages";
 
 export async function GET() {
   try {
-    const session = await getAccountantSession();
+    let session = await getAccountantSession();
+    if (!session.success) {
+      // This company closed its door: open another company of the accountant rather than signing them out.
+      const moved = await moveToAnotherCompany("accountant");
+      if (moved) session = await getAccountantSession(moved.token);
+    }
     if (!session.success || !session.user) {
       const cookieStore = await cookies();
       cookieStore.delete("accountant-token");

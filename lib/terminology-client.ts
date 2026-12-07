@@ -101,7 +101,7 @@ export function replaceTermInLabel(
 }
 
 /** Message groups that speak about the platform itself, or define the terms: never rewritten. */
-const PLATFORM_MESSAGES = /^(?:terms|templates|settingsModules|customFields|adminCommercial|registration|platformEmail|accountRecovery|validation|feedback)\./;
+const PLATFORM_MESSAGES = /^(?:terms|templates|settingsModules|customFields|adminCommercial|registration|platformEmail|accountRecovery|workspaces|validation|feedback)\./;
 
 /**
  * The company's words for "project" and "task" in every translated message of the CRM (lib/i18n/messages.ts

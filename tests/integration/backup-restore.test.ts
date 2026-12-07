@@ -176,7 +176,7 @@ describe("restore into an empty second database", () => {
       expect(mongoose.connection.db!.databaseName).toBe(DB2);
       const result = await loginUser("administrator@alpha.test", TEST_PASSWORD);
       expect(result.success).toBe(true);
-      expect(String(result.user?.companyId)).toBe(seed.companies.alpha.id);
+      expect(result.success && String(result.user.companyId)).toBe(seed.companies.alpha.id);
       const wrong = await loginUser("administrator@alpha.test", "not-the-password");
       expect(wrong.success).toBe(false);
     } finally {

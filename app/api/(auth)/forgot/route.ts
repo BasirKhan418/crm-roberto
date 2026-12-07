@@ -3,7 +3,7 @@ import jwt from "jsonwebtoken";
 import { randomInt } from "crypto";
 import { generateOtp } from "@/utils/otp/generateOtp";
 import { verifyOtp } from "@/utils/otp/verifyotp";
-import getUserByEmail from "@/db/repository/getUserByEmail";
+import { canSignIn, ensureAccount } from "@/db/repository/accounts";
 import { SendForgotPasswordEmail } from "@/emails/auth/forgotEmail";
 import { buildValidationError } from "@/utils/api/validation";
 import { forgotPasswordSchema } from "@/validators/forgot.schema";
@@ -33,8 +33,7 @@ export async function POST(request: NextRequest) {
             return NextResponse.json(buildValidationError(parseResult.error), { status: 400 });
         }
         if(status === "forgot"){
-            const userResult = await getUserByEmail(email);
-            if(!userResult.success){
+            if(!canSignIn(await ensureAccount(email))){
                 return NextResponse.json({ message: createI18nKey("serverMessages.ifThatEmailIsRegisteredAReset"), success: true },{ status: 200 });
             }
 

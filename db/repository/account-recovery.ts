@@ -1,22 +1,15 @@
 /**
- * Account recovery: an email must never stay locked by an account that has no live workspace.
+ * Super Admin → Accounts: find every membership of an email (one per company) and clean up the dead ones.
  *
- * A user row can outlive its company: the company was deleted, closed at the end of a trial, never created (a
- * registration interrupted half-way), or was an empty placeholder auto-created around the user. Such a row used to
- * keep the email forever: "Create company" and the public sign-up both answered "email already in use", while the
- * Super Admin lists (built from companies) could not show it.
- *
- * Rules:
- * - an account is "orphaned" when it is not a Super Admin and has no company, a company that no longer exists, or a
- *   company that was deleted → its email is released automatically when a new workspace is created for that email
- *   (Super Admin "Create company", a verified public registration, an invitation);
- * - an "abandoned" account can never be signed in to: its invitation expired or was revoked, or its email was never
- *   verified, and nobody ever used it → released automatically too. When it owns a workspace nobody ever opened (no
- *   other member, no clients / quotes / invoices), that workspace is closed with it;
- * - an account whose only workspace is an empty placeholder (owned by it, no other member, no trial, no licence, no
- *   clients / quotes / invoices) can be released by a Super Admin, which also closes the placeholder;
- * - releasing never erases anything: the row is kept (suspended) under a placeholder address, and the original
- *   address stays searchable in `releasedEmail`. Every release is written to the audit log.
+ * An email never blocks anything: one login (db/repository/accounts.ts) opens as many companies as invite it, so a
+ * membership of a deleted, closed or never opened company needs no "release" before the person joins another one.
+ * Releasing stays as a manual clean-up by the Super Admin of a membership without a live workspace:
+ * - "none" / "missing" / "deleted": no company, a company that no longer exists, or that was deleted;
+ * - "abandoned": never used and impossible to sign in to (dead invitation, email never verified);
+ * - "placeholder": an empty workspace auto-created around one user (no other member, trial, licence or data).
+ * An unused workspace owned by it is closed with it. Nothing is erased: the row is kept (suspended) under a placeholder
+ * address, the original one stays searchable in `releasedEmail`, and the release is written to the audit log. The
+ * person's login and other companies are untouched.
  */
 import mongoose from "mongoose";
 
@@ -36,9 +29,6 @@ const RELEASED_DOMAIN = "released.robyhub.invalid";
 const LOOKUP_LIMIT = 25;
 
 export type WorkspaceState = "live" | "none" | "missing" | "deleted" | "abandoned" | "placeholder";
-
-/** States whose email is released without asking: there is no workspace left to protect. */
-const AUTO_RELEASABLE: ReadonlySet<WorkspaceState> = new Set(["none", "missing", "deleted", "abandoned"]);
 
 /** States whose (empty, never used) workspace is closed together with the account that owns it. */
 const CLOSES_WORKSPACE: ReadonlySet<WorkspaceState> = new Set(["placeholder", "abandoned"]);
@@ -104,10 +94,6 @@ export type RegistrationLookupView = {
 
 const USER_FIELDS = "_id name email role account_status isEmailVerified invitationStatus invitationExpiresAt companyId lastLoginAt createdAt releasedEmail releasedAt";
 const COMPANY_FIELDS = "_id name slug status ownerUserId deletedAt signupSource trial createdAt";
-
-export function normalizeEmail(email: string): string {
-  return email.trim().toLowerCase();
-}
 
 function escapeRegex(value: string): string {
   return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
@@ -191,31 +177,10 @@ async function companiesById(ids: Array<mongoose.Types.ObjectId | null | undefin
   return new Map(rows.map((row) => [String(row._id), row]));
 }
 
-/** The account currently holding `email`, with its workspace state, or null when the email is free. */
-export async function inspectEmail(email: string): Promise<AccountView | null> {
-  await ConnectDb();
-  const user = await User.findOne({ email: normalizeEmail(email) }).select(USER_FIELDS).lean<UserRow | null>();
-  if (!user) return null;
-  const company = user.companyId ? await Company.findOne({ _id: user.companyId }).select(COMPANY_FIELDS).lean<CompanyRow | null>() : null;
-  return toAccountView(user, company);
-}
-
-/**
- * True when `email` belongs to an account that must be kept (a live workspace, or an empty placeholder that only a
- * Super Admin may close). Orphaned accounts do not count: their email is released when the new workspace is created.
- */
-export async function isEmailHeld(email: string): Promise<boolean> {
-  const holder = await inspectEmail(email);
-  return Boolean(holder && !AUTO_RELEASABLE.has(holder.workspace.state));
-}
-
 type Actor = { adminId?: string | null; ip?: string | null; reason: string };
 
-/**
- * Releases the email of one account. The Super Admin may release any non-live account (a placeholder workspace is
- * closed with it); the automatic paths only release orphans (`allowPlaceholder: false`).
- */
-export async function releaseAccount(params: { userId: string; actor: Actor; allowPlaceholder: boolean; now?: Date }): Promise<
+/** Detaches one membership without a live workspace from its email (see the header). */
+export async function releaseAccount(params: { userId: string; actor: Actor; now?: Date }): Promise<
   | { success: true; data: AccountView }
   | { success: false; status: number; message: string }
 > {
@@ -227,7 +192,6 @@ export async function releaseAccount(params: { userId: string; actor: Actor; all
   const company = user.companyId ? await Company.findOne({ _id: user.companyId }).select(COMPANY_FIELDS).lean<CompanyRow | null>() : null;
   const state = await workspaceStateOf(user, company);
   if (state === "live") return { success: false, status: 409, message: createI18nKey("accountRecovery.errors.liveWorkspace") };
-  if (state === "placeholder" && !params.allowPlaceholder) return { success: false, status: 409, message: createI18nKey("accountRecovery.errors.liveWorkspace") };
 
   const now = params.now ?? new Date();
   const placeholderEmail = `released-${String(user._id)}-${now.getTime()}@${RELEASED_DOMAIN}`;
@@ -269,19 +233,6 @@ export async function releaseAccount(params: { userId: string; actor: Actor; all
   const updated = await User.findOne({ _id: user._id }).select(USER_FIELDS).lean<UserRow>();
   const updatedCompany = company ? await Company.findOne({ _id: company._id }).select(COMPANY_FIELDS).lean<CompanyRow | null>() : null;
   return { success: true, data: await toAccountView(updated as UserRow, updatedCompany) };
-}
-
-/**
- * Called right before a new workspace is created for `email`: an orphaned account holding it is released.
- * Returns true when the email is free afterwards.
- */
-export async function freeEmailForNewWorkspace(email: string, actor: Actor): Promise<boolean> {
-  const holder = await inspectEmail(email);
-  if (!holder) return true;
-  if (!AUTO_RELEASABLE.has(holder.workspace.state)) return false;
-  const released = await releaseAccount({ userId: holder.id, actor, allowPlaceholder: false });
-  if (!released.success) console.warn("[account-recovery] could not release orphaned account", holder.id, released.message);
-  return released.success;
 }
 
 /** Super Admin lookup: accounts whose email, former email or name contains the query, plus public registrations. */

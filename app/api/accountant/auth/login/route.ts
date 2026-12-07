@@ -1,11 +1,10 @@
-import { SESSION_COOKIE_SAME_SITE, shouldUseSecureCookies } from "@/lib/auth-cookie";
 import { cookies } from "next/headers";
 import { NextRequest, NextResponse } from "next/server";
 
 import { loginAccountantUser } from "@/db/repository/auth";
 import { createConnectionLog } from "@/db/repository/connection-log";
-import { signAuthToken } from "@/lib/auth-session";
 import { requireCompanyFeature } from "@/lib/company-features";
+import { startSession } from "@/lib/session";
 import { createI18nKey as i18nKey } from "@/lib/i18n/messages";
 import { buildValidationError } from "@/utils/api/validation";
 import { getClientIp } from "@/utils/api/request";
@@ -23,7 +22,7 @@ export async function POST(request: NextRequest) {
 
     const result = await loginAccountantUser(validation.data.email, validation.data.password);
 
-    if (!result.success || !result.user) {
+    if (!result.success) {
       cookieStore.delete("accountant-token");
       await createConnectionLog({
         eventType: "portal_login_failed",
@@ -43,30 +42,11 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    const token = signAuthToken({
-      _id: result.user._id,
-      name: result.user.name,
-      email: result.user.email,
-      locale: result.user.locale,
-      isOnboardingComplete: result.user.isOnboardingComplete,
-      isEmailVerified: result.user.isEmailVerified,
-      role: result.user.role,
-      companyId: result.user.companyId ? String(result.user.companyId) : null,
-      kind: "accountant_portal",
-    });
-
-    cookieStore.delete("token");
-    cookieStore.set("accountant-token", token, {
-      httpOnly: true,
-      secure: await shouldUseSecureCookies(),
-      sameSite: SESSION_COOKIE_SAME_SITE,
-      maxAge: 7 * 24 * 60 * 60,
-      path: "/",
-    });
+    await startSession(result.user);
 
     await createConnectionLog({
-      userId: String(result.user._id),
-      companyId: result.user.companyId ? String(result.user.companyId) : null,
+      userId: result.user.id,
+      companyId: result.user.companyId,
       role: result.user.role,
       eventType: "portal_login_success",
       ipAddress: getClientIp(request),

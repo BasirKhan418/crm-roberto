@@ -9,6 +9,9 @@
  *      owner is signed in;
  *    - "approval": the request waits for a Super Admin (approve → the same provisioning + an email; reject → email).
  *    Super Admins are told of every verified registration (notifySuperAdmins + extra notification emails).
+ *    An email that already has a login (the person works for, or owns, another company) is welcome: the new company is
+ *    added to that login. The code proves the mailbox, exactly like a password reset, so the password typed in the form
+ *    becomes the account's password and older sessions end.
  * 3. "closed": no public registration (invitation / Super Admin "Create company" only).
  */
 import { createHash, randomBytes, randomInt, timingSafeEqual } from "crypto";
@@ -20,7 +23,7 @@ import ConnectDb from "@/db/connectDb";
 import Admin from "@/db/models/Admin";
 import Company from "@/db/models/Company";
 import CompanyRegistration, { REGISTRATION_STATUSES, type RegistrationStatus } from "@/db/models/CompanyRegistration";
-import { freeEmailForNewWorkspace, isEmailHeld } from "@/db/repository/account-recovery";
+import { canSignIn, ensureAccount, setAccountPassword } from "@/db/repository/accounts";
 import { recordAuditLog } from "@/db/repository/audit";
 import { createCompanyOwnerAccount } from "@/db/repository/company";
 import { applyIndustryAtWorkspaceSetup, isPublishedTemplateKey } from "@/db/repository/industry-templates";
@@ -110,7 +113,6 @@ export async function startRegistration(input: RegisterInput, context: { ip?: st
   if (input.industryKey && !(await isPublishedTemplateKey(input.industryKey))) {
     return { success: false, status: 400, message: createI18nKey("templates.errors.unknownIndustry"), field: "industryKey" };
   }
-  if (await isEmailHeld(input.email)) return fail(409, "emailInUse", { field: "email" });
   // Only a request that really waits for a Super Admin blocks a second one. With automatic registration, a request left
   // "pending approval" is one whose workspace could not be created: the new attempt replaces it.
   const approval = settings.registration.mode === "approval";
@@ -170,7 +172,7 @@ export async function resendRegistrationCode(token: string, now: Date = new Date
 }
 
 export type VerifyOutcome =
-  | { status: "approved"; user: { _id: mongoose.Types.ObjectId; name: string; email: string; role: string; companyId: string; locale?: "en" | "fr"; isOnboardingComplete?: boolean; isEmailVerified?: boolean } }
+  | { status: "approved"; existingAccount: boolean; user: { _id: mongoose.Types.ObjectId; name: string; email: string; role: string; companyId: string; locale?: "en" | "fr"; isOnboardingComplete?: boolean; isEmailVerified?: boolean } }
   | { status: "pending_approval"; email: string };
 
 export async function verifyRegistration(params: { token: string; code: string; ip?: string | null; now?: Date }): Promise<Result<VerifyOutcome>> {
@@ -184,7 +186,6 @@ export async function verifyRegistration(params: { token: string; code: string; 
     await CompanyRegistration.updateOne({ _id: row._id }, { $inc: { codeAttempts: 1 } });
     return fail(400, "wrongCode", { field: "code" });
   }
-  if (await isEmailHeld(row.email)) return fail(409, "emailInUse");
 
   const settings = await getPlatformSettings({ fresh: true });
   const approval = settings.registration.mode === "approval";
@@ -193,6 +194,10 @@ export async function verifyRegistration(params: { token: string; code: string; 
     { $set: { status: approval ? "pending_approval" : "approved", verifiedAt: now, expiresAt: null, codeHash: null, codeExpiresAt: null } }
   );
   if (claimed.modifiedCount !== 1) return fail(409, "alreadyVerified");
+
+  // Now, not at approval time: a decision taken days later must not overwrite a newer password.
+  const existingAccount = canSignIn(await ensureAccount(row.email));
+  if (existingAccount && row.passwordHash) await setAccountPassword({ email: row.email, passwordHash: row.passwordHash, endSessions: true });
 
   if (approval) {
     await notifySuperAdminsOfRegistration({ ...row, status: "pending_approval" }, "pending");
@@ -206,17 +211,15 @@ export async function verifyRegistration(params: { token: string; code: string; 
     return provisioned;
   }
   await notifySuperAdminsOfRegistration({ ...row, status: "approved" }, "created");
-  return { success: true, data: { status: "approved", user: provisioned.data.user } };
+  return { success: true, data: { status: "approved", existingAccount, user: provisioned.data.user } };
 }
 
 /** Owner account + company + free trial + industry template, from a verified registration. */
 async function provisionRegistration(row: RegistrationRow, context: { actorAdminId: string | null; ip: string | null }): Promise<Result<{ user: Extract<VerifyOutcome, { status: "approved" }>["user"]; companyId: string }>> {
   const full = row.passwordHash ? row : await CompanyRegistration.findOne({ _id: row._id }).select("+passwordHash").lean<RegistrationRow | null>();
   if (!full?.passwordHash) return fail(409, "passwordMissing");
-  // The verified code proves the email belongs to the applicant: an orphaned account holding it is released.
-  if (!(await freeEmailForNewWorkspace(full.email, { adminId: context.actorAdminId, ip: context.ip, reason: "registration" }))) return fail(409, "emailInUse");
-  const created = await createCompanyOwnerAccount({ companyName: full.companyName, ownerName: full.ownerName, email: full.email, passwordHash: full.passwordHash, locale: full.locale });
-  if (!created.success || !created.user) return fail(409, "emailInUse");
+  const created = await createCompanyOwnerAccount({ companyName: full.companyName, ownerName: full.ownerName, email: full.email, passwordHash: full.passwordHash, locale: full.locale, proof: { mailboxVerified: true } });
+  if (!created.success) return { success: false, status: 409, message: created.message };
   const companyId = created.user.companyId;
   // A failure from here on removes the half-created workspace: the applicant can simply try again.
   try {

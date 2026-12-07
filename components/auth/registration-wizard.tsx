@@ -171,7 +171,7 @@ export function RegistrationWizard({ onClosed }: { onClosed: () => void }) {
         return;
       }
       await resetAuthMeCache();
-      toast.success(t('created'));
+      toast.success(resolveTranslatedText(locale, body.message, t('created')));
       router.push(typeof body?.data?.redirectTo === 'string' ? body.data.redirectTo : '/onboarding');
     } catch {
       toast.error(t('failed'));

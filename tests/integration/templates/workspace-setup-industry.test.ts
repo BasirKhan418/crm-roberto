@@ -24,7 +24,11 @@ import { clearDb, startMongo, stopMongo } from "@/tests/setup/mongo";
 
 const cookieJar = new Map<string, string>();
 vi.mock("next/headers", () => ({
-  cookies: async () => ({ set: (name: string, value: string) => cookieJar.set(name, value), get: (name: string) => (cookieJar.has(name) ? { value: cookieJar.get(name) } : undefined) }),
+  cookies: async () => ({
+    set: (name: string, value: string) => cookieJar.set(name, value),
+    get: (name: string) => (cookieJar.has(name) ? { value: cookieJar.get(name) } : undefined),
+    delete: (name: string) => cookieJar.delete(name),
+  }),
   headers: async () => new Headers({ host: "localhost:3000" }),
 }));
 

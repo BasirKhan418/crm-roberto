@@ -12,6 +12,7 @@ import checkMe from "@/utils/middlewares/checkMe";
 
 type StreamUserProjection = {
   account_status?: "active" | "suspended";
+  accessRevokedAt?: Date | null;
   role?: string;
   companyId?: string | null;
 };
@@ -26,7 +27,7 @@ type PermissionSnapshot = {
 
 async function getPermissionSnapshot(userId: string): Promise<PermissionSnapshot | null> {
   const user = await User.findById(userId)
-    .select("account_status role companyId")
+    .select("account_status accessRevokedAt role companyId")
     .lean<StreamUserProjection | null>();
 
   if (!user) {
@@ -55,7 +56,7 @@ async function getPermissionSnapshot(userId: string): Promise<PermissionSnapshot
   }
 
   return {
-    accountStatus: user.account_status ?? null,
+    accountStatus: user.accessRevokedAt && user.accessRevokedAt <= new Date() ? "suspended" : user.account_status ?? null,
     role,
     companyId,
     advancedRoles,

@@ -20,9 +20,10 @@ function isDuplicateKey(error: unknown): boolean {
 }
 
 /**
- * Upsert by endpoint for the caller (M05-D19). A browser endpoint belongs to the account that last subscribed on it:
- * a record of the same endpoint owned by anyone else (another user, another company) is removed first, never moved
- * (no companyId rewrite). Re-subscribing re-enables a disabled record. Returns whether it was created.
+ * Upsert by endpoint for the caller (M05-D19). A browser endpoint belongs to the person who last subscribed on it: a
+ * record of the same endpoint owned by someone else is removed first, never moved (no companyId rewrite). The caller's
+ * own memberships in other companies (same email) keep theirs. Re-subscribing re-enables a disabled record. Returns
+ * whether it was created.
  */
 export async function upsertPushSubscription(params: { companyId: ObjectIdT; userId: string; input: PushSubscribeInput; userAgent: string }): Promise<{ created: boolean; id: string }> {
   await ConnectDb();
@@ -36,15 +37,17 @@ export async function upsertPushSubscription(params: { companyId: ObjectIdT; use
       disabledAt: null,
     },
   };
+  const caller = await User.findOne({ _id: userId, companyId: params.companyId }).select("email").lean<{ email: string } | null>();
+  const ownIds = caller ? await User.find({ email: caller.email }).distinct("_id") : [userId];
   for (let attempt = 0; attempt < 2; attempt += 1) {
-    await PushSubscription.deleteMany({ endpoint: params.input.endpoint, $or: [{ companyId: { $ne: params.companyId } }, { userId: { $ne: userId } }] });
+    // Second attempt: the former unique index on the endpoint alone is still there (accounts migration not run yet).
+    await PushSubscription.deleteMany({ endpoint: params.input.endpoint, userId: attempt === 0 ? { $nin: ownIds } : { $ne: userId } });
     try {
       const result = await PushSubscription.updateOne(owner, update, { upsert: true });
       if (result.upsertedId) return { created: true, id: String(result.upsertedId) };
       const row = await PushSubscription.findOne(owner).select("_id").lean<{ _id: ObjectIdT } | null>();
       return { created: false, id: String(row?._id ?? "") };
     } catch (error) {
-      // A concurrent subscribe of the same endpoint by another account: remove it and retry once.
       if (!isDuplicateKey(error) || attempt === 1) throw error;
     }
   }

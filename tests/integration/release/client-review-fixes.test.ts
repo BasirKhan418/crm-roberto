@@ -3,8 +3,8 @@
  * - F5 logged the user out: a server or database problem while checking the session must never end it (/api/me 503,
  *   cookie kept), and the session cookie is SameSite=Lax (Strict dropped it when the app was opened from a link);
  * - "Company profile not found": the profile of an onboarded owner is created when missing, and the logo can be saved;
- * - incomplete registrations never block a new one: an account nobody can sign in to (dead invitation, email never
- *   verified, never used) gives its email back, and its empty workspace is closed with it.
+ * - incomplete registrations: an account nobody can sign in to (dead invitation, email never
+ *   verified, never used) can be archived, and its empty workspace is closed with it.
  */
 import { readFileSync } from "fs";
 import path from "path";
@@ -32,7 +32,7 @@ import { GET as meRoute } from "@/app/api/me/route";
 import Company from "@/db/models/Company";
 import CompanyProfile from "@/db/models/CompanyProfile";
 import User from "@/db/models/User";
-import { freeEmailForNewWorkspace, inspectEmail, isEmailHeld } from "@/db/repository/account-recovery";
+import { lookupAccounts, releaseAccount } from "@/db/repository/account-recovery";
 import { ensureCompanyProfile, getCompanyProfileByUserId, updateCompanyLogoByUserId } from "@/db/repository/cprofile";
 import { SESSION_COOKIE_SAME_SITE } from "@/lib/auth-cookie";
 import { clearDb, startMongo, stopMongo } from "@/tests/setup/mongo";
@@ -80,6 +80,7 @@ describe("F5 never ends the session because of a server problem", () => {
   it("every route that signs a user in sets the cookie SameSite=Lax", () => {
     expect(SESSION_COOKIE_SAME_SITE).toBe("lax");
     const routes = [
+      "lib/session.ts",
       "app/api/(auth)/login/route.ts",
       "app/api/(auth)/verify-otp/route.ts",
       "app/api/(auth)/workspace-setup/route.ts",
@@ -92,7 +93,8 @@ describe("F5 never ends the session because of a server problem", () => {
     for (const route of routes) {
       const source = readFileSync(path.join(process.cwd(), route), "utf8");
       expect(source, route).not.toMatch(/sameSite:\s*["']strict["']/i);
-      expect(source, route).toContain("SESSION_COOKIE_SAME_SITE");
+      // Member sessions are opened by one helper (lib/session.ts), which sets the cookie.
+      expect(source, route).toMatch(/SESSION_COOKIE_SAME_SITE|startSession\(/);
     }
   });
 });
@@ -120,25 +122,26 @@ describe("company profile and logo", () => {
   });
 });
 
-describe("incomplete registrations never block a new one", () => {
-  it("releases an owner who never signed in and whose invitation expired, and closes the empty workspace", async () => {
-    const { company } = await owner("abandoned@applux.lu", {
+describe("incomplete registrations", () => {
+  const find = async (email: string) => (await lookupAccounts(email)).accounts[0];
+
+  it("archives an owner who never signed in and whose invitation expired, and closes the empty workspace", async () => {
+    const { user, company } = await owner("abandoned@applux.lu", {
       isEmailVerified: false,
       isOnboardingComplete: false,
       invitationStatus: "pending",
       invitationExpiresAt: new Date(Date.now() - 86_400_000),
     });
-    expect((await inspectEmail("abandoned@applux.lu"))?.workspace.state).toBe("abandoned");
-    expect(await isEmailHeld("abandoned@applux.lu")).toBe(false);
-    expect(await freeEmailForNewWorkspace("abandoned@applux.lu", { reason: "registration" })).toBe(true);
+    expect((await find("abandoned@applux.lu")).workspace.state).toBe("abandoned");
+    expect((await releaseAccount({ userId: String(user._id), actor: { adminId: "65f000000000000000000001", reason: "super_admin" } })).success).toBe(true);
     expect(await User.exists({ email: "abandoned@applux.lu" })).toBeNull();
     expect(await Company.findById(company._id).lean<{ deletedAt: Date | null }>()).toMatchObject({ deletedAt: expect.any(Date) });
   });
 
-  it("keeps an account whose invitation is still valid, and any account that was used", async () => {
+  it("does not call abandoned an invitation that is still valid, nor an account that was used", async () => {
     await owner("pending@applux.lu", { isEmailVerified: false, invitationStatus: "pending", invitationExpiresAt: new Date(Date.now() + 86_400_000) });
     await owner("used@applux.lu", { isEmailVerified: false, lastLoginAt: new Date() });
-    expect(await isEmailHeld("pending@applux.lu")).toBe(true);
-    expect(await isEmailHeld("used@applux.lu")).toBe(true);
+    expect((await find("pending@applux.lu")).workspace.state).not.toBe("abandoned");
+    expect((await find("used@applux.lu")).workspace.state).not.toBe("abandoned");
   });
 });

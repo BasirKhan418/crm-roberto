@@ -26,7 +26,8 @@ test.describe("client review: phone layout", () => {
 
   test("the appointment panel opened from a date has a visible close button and a Cancel button", async ({ page }) => {
     await page.goto("/calendar?view=month");
-    const slot = page.locator('[data-testid^="cal-slot-"]').nth(10);
+    // A day without items: the seeded entries move with today's date, and a tap on one opens it instead of the slot.
+    const slot = page.getByRole("group", { name: /, no items$/ }).nth(1).locator('[data-testid^="cal-slot-"]');
     await slot.click();
     await expect(page.getByTestId("appointment-submit")).toBeVisible();
     await page.getByTestId("appointment-cancel").click();

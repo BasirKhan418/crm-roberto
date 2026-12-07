@@ -10,6 +10,7 @@ import { useLocale } from '@/components/providers/locale-provider';
 import { Avatar, AvatarFallback } from '@/components/ui/avatar';
 import { Button } from '@/components/ui/button';
 import { SidebarInset, SidebarProvider } from '@/components/ui/sidebar';
+import { PortalWorkspaceGuard } from '@/components/workspace-guard';
 import { WorkspaceHeader } from '@/components/workspace-header';
 import type { CompanyFeatureFlags } from '@/lib/company-features';
 import { cn } from '@/lib/utils';
@@ -80,9 +81,10 @@ type AccountantPortalShellProps = {
   featureFlags?: CompanyFeatureFlags;
   userName?: string;
   userEmail?: string;
+  companyId?: string | null;
 };
 
-export function AccountantPortalShell({ children, featureFlags, userName, userEmail }: AccountantPortalShellProps) {
+export function AccountantPortalShell({ children, featureFlags, userName, userEmail, companyId }: AccountantPortalShellProps) {
   const pathname = usePathname();
   const { locale } = useLocale();
   const isAuthPage = pathname === '/accountant-portal/login' || pathname === '/accountant-portal/forgot-password';
@@ -128,6 +130,7 @@ export function AccountantPortalShell({ children, featureFlags, userName, userEm
         } as CSSProperties
       }
     >
+      <PortalWorkspaceGuard companyId={companyId} />
       <AccountantPortalSidebar variant="inset" featureFlags={featureFlags} userName={userName} userEmail={userEmail} />
       <SidebarInset className="overflow-hidden bg-transparent">
         <div className="absolute inset-0 bg-[radial-gradient(circle_at_top_left,rgba(245,158,11,0.10),transparent_24%),radial-gradient(circle_at_bottom_right,rgba(15,23,42,0.06),transparent_28%),linear-gradient(180deg,rgba(255,255,255,0.94),rgba(248,250,252,1))] dark:bg-[radial-gradient(circle_at_top_left,rgba(245,158,11,0.12),transparent_22%),radial-gradient(circle_at_bottom_right,rgba(14,165,233,0.10),transparent_26%),linear-gradient(180deg,rgba(2,6,23,0.94),rgba(15,23,42,1))]" />

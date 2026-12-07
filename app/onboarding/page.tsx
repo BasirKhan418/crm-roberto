@@ -15,6 +15,7 @@ import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Badge } from "@/components/ui/badge"
 import { WorldMapBg } from "@/components/ui/WorldMapBg"
+import { WorkspaceSwitcher } from "@/components/workspace-switcher"
 import { translate } from "@/lib/i18n/messages"
 import { cn } from "@/lib/utils"
 import { localizeServerMessage } from "@/lib/i18n/client-locale";
@@ -426,7 +427,9 @@ export default function IdentitySetupPage() {
       </aside>
 
       <main className="flex min-h-0 flex-1 flex-col overflow-y-auto bg-[#f8fafc] scroll-pb-[calc(5rem+var(--app-keyboard-inset-height))]">
-        <div className="flex justify-end px-5 sm:px-8 pt-3 pb-1">
+        <div className="flex items-center justify-end gap-3 px-5 sm:px-8 pt-3 pb-1">
+          {/* A new company not set up yet must not lock its owner out of their other companies. */}
+          <WorkspaceSwitcher portal="crm" className="w-auto max-w-60" />
           <LanguageThemeToggle />
         </div>
 

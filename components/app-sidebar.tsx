@@ -19,6 +19,7 @@ import {
 } from "@/components/ui/sidebar"
 import { useOpenFeedback } from "@/components/feedback/feedback-dialog"
 import { Skeleton } from "@/components/ui/skeleton"
+import { WorkspaceSwitcher } from "@/components/workspace-switcher"
 import { BoxesIcon, Building2Icon, LifeBuoyIcon, CalendarIcon, CalendarOffIcon, CalendarRangeIcon, ClipboardListIcon, HardHatIcon, CheckSquareIcon, FileDownIcon, FileSpreadsheetIcon, FilesIcon, FileTextIcon, FolderKanbanIcon, LayoutDashboardIcon, MessageSquareIcon, NotebookPenIcon, PackageSearchIcon, ReceiptTextIcon, SettingsIcon, TruckIcon, UsersIcon, WalletCardsIcon } from "lucide-react"
 import { useLocale } from "@/components/providers/locale-provider"
 import { useAuthMe } from "@/hooks/useAuthMe"
@@ -269,6 +270,9 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
             </SidebarMenuButton>
           </SidebarMenuItem>
         </SidebarMenu>
+        <div className="px-1 empty:hidden">
+          <WorkspaceSwitcher portal="crm" />
+        </div>
       </SidebarHeader>
       <SidebarContent ref={contentRef} onClickCapture={closeOnLink}>
         <SidebarGroup className="pt-1">

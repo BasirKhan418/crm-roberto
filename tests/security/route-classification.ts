@@ -50,6 +50,9 @@ export const ROUTE_CLASSIFICATION: Record<string, RouteClass> = {
   // ── company-self: the caller's own session / profile ───────────────────
   "/api/me": "company-self",
   "/api/me/events": "company-self",
+  // The companies of the signed-in account (session cookie → account → its own memberships only, lib/session.ts).
+  "/api/workspaces": "company-self",
+  "/api/workspaces/switch": "company-self",
   "/api/change-password": "company-self",
   "/api/logout": "company-self",
   "/api/onboarding/guide": "company-self",

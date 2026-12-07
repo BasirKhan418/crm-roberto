@@ -50,7 +50,7 @@ async function pending(email: string, token: string, expiresInMs = 86_400_000) {
   const user = await makeUser({ companyId, role: "standard_user", email });
   await User.updateOne(
     { _id: user._id },
-    { $set: { invitationStatus: "pending", invitationTokenHash: hashInvitationToken(token), invitationExpiresAt: new Date(Date.now() + expiresInMs) } }
+    { $set: { isEmailVerified: false, invitationStatus: "pending", invitationTokenHash: hashInvitationToken(token), invitationExpiresAt: new Date(Date.now() + expiresInMs) } }
   );
   return user;
 }

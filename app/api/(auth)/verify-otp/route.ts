@@ -1,12 +1,9 @@
-import { SESSION_COOKIE_SAME_SITE, shouldUseSecureCookies } from "@/lib/auth-cookie";
 import { NextResponse,NextRequest } from "next/server";
 import { verifyOtp } from "@/utils/otp/verifyotp";
-import { markEmailAsVerified } from "@/db/repository/auth";
-import getUserByEmail from "@/db/repository/getUserByEmail";
+import { markEmailAsVerified, openCrmMembership } from "@/db/repository/auth";
 import { buildValidationError } from "@/utils/api/validation";
-import { cookies } from "next/headers";
 import { z } from "zod";
-import { signAuthToken } from "@/lib/auth-session";
+import { startSession } from "@/lib/session";
 
 const verifyOtpSchema = z.object({
     email: z.string().email("Invalid email"),
@@ -26,18 +23,8 @@ export async function POST(request: NextRequest) {
         if(result.success){
             await markEmailAsVerified(email);
 
-            const userResult = await getUserByEmail(email);
-            if (userResult.success && userResult.user) {
-                const token = signAuthToken(userResult.user);
-                const cookieStore = await cookies();
-                cookieStore.set("token", token, {
-                    httpOnly: true,
-                    secure: await shouldUseSecureCookies(),
-                    sameSite: SESSION_COOKIE_SAME_SITE,
-                    maxAge: 7 * 24 * 60 * 60,
-                    path: "/",
-                });
-            }
+            const opened = await openCrmMembership(email, { createIfMissing: false });
+            if (opened?.success) await startSession(opened.user);
         }
         return NextResponse.json(result,{ status: result.success ? 200 : 400 });
     }

@@ -3,8 +3,9 @@ import mongoose, { type Model } from "mongoose";
 import { PUSH_ENDPOINT_MAX, PUSH_KEY_MAX, PUSH_USER_AGENT_MAX } from "@/lib/push/constants";
 
 /**
- * M05 §4.4: one browser push subscription of a user (Web Push, VAPID). The endpoint is unique: a browser that logs in
- * with another account takes its subscription with it (the previous owner's record is removed, M05-D19).
+ * M05 §4.4: one browser push subscription of a user (Web Push, VAPID). One record per browser and membership: a person
+ * in several companies is notified by each of them on the same phone. A browser that logs in with another ACCOUNT takes
+ * its subscription with it (the previous person's records are removed, M05-D19).
  * Disabled after a 404/410 from the push service or 5 consecutive failures (lib/push/send.ts).
  */
 const ObjectId = mongoose.Schema.Types.ObjectId;
@@ -26,7 +27,7 @@ const PushSubscriptionSchema = new mongoose.Schema(
   { timestamps: true }
 );
 
-PushSubscriptionSchema.index({ endpoint: 1 }, { unique: true, name: "push_subscription_endpoint" });
+PushSubscriptionSchema.index({ endpoint: 1, userId: 1 }, { unique: true, name: "push_subscription_endpoint_user" });
 PushSubscriptionSchema.index({ companyId: 1, userId: 1 });
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any

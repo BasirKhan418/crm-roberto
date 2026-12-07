@@ -10,6 +10,7 @@ import { CompanyTerms } from '@/components/providers/company-terms';
 import { FeedbackProvider } from '@/components/feedback/feedback-dialog';
 import { TrialBanner } from '@/components/trial/trial-banner';
 import { TrialUpsellListener } from '@/components/trial/trial-upsell-listener';
+import { CrmWorkspaceGuard } from '@/components/workspace-guard';
 import FirstVisitGuide from '@/components/onboarding/first-visit-guide';
 import { SiteHeader } from '@/components/site-header';
 import { SidebarInset, SidebarProvider } from '@/components/ui/sidebar';
@@ -75,6 +76,7 @@ export function CrmFrame({ children, page }: { children: ReactNode; page?: CrmPa
   return (
     <CrmFrameContext.Provider value={reportPage}>
       <CompanyTerms />
+      <CrmWorkspaceGuard />
       <FeedbackProvider>
       <SidebarProvider
         style={

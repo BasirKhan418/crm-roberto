@@ -2,17 +2,12 @@ import argon2 from "argon2";
 import jwt, { TokenExpiredError } from "jsonwebtoken";
 import { NextRequest, NextResponse } from "next/server";
 
-import getUserByEmail from "@/db/repository/getUserByEmail";
+import { canResetPortalPassword } from "@/db/repository/accounts";
 import updateUserPassword from "@/db/repository/updateUserPassword";
 import { buildValidationError } from "@/utils/api/validation";
 import { resetPasswordSchema } from "@/validators/forgot.schema";
 import { createI18nKey } from "@/lib/i18n/messages";
 import { unexpectedErrorMessage } from "@/lib/i18n/server-messages";
-
-async function isExternalAccountant(email: string) {
-  const result = await getUserByEmail(email);
-  return Boolean(result.success && result.user && result.user.role === "external_accountant");
-}
 
 export async function POST(request: NextRequest) {
   try {
@@ -35,7 +30,7 @@ export async function POST(request: NextRequest) {
         return NextResponse.json({ message: createI18nKey("serverMessages.sessionExpiredPleaseRequestANewOne"), success: false }, { status: 400 });
       }
 
-      if (!(await isExternalAccountant(normalizedEmail))) {
+      if (!(await canResetPortalPassword(normalizedEmail))) {
         return NextResponse.json({ message: createI18nKey("serverMessages.invalidResetSessionPleaseRequestANew"), success: false }, { status: 400 });
       }
 

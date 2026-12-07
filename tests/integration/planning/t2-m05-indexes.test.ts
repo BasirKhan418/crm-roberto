@@ -212,6 +212,6 @@ describe("push subscriptions", () => {
     );
     const plan = await expectIndexUsed(PushSubscription, { companyId, userId: { $in: userIds.slice(0, 5) }, disabledAt: null });
     expect(plan.indexes.some((name) => name === "companyId_1_userId_1" || name === "userId_1")).toBe(true);
-    expect((await expectIndexUsed(PushSubscription, { endpoint: "https://fcm.googleapis.com/fcm/send/t2-1" })).indexes).toContain("push_subscription_endpoint");
+    expect((await expectIndexUsed(PushSubscription, { endpoint: "https://fcm.googleapis.com/fcm/send/t2-1" })).indexes).toContain("push_subscription_endpoint_user");
   });
 });

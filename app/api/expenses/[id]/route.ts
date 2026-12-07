@@ -17,6 +17,7 @@ import { buildValidationError } from "@/utils/api/validation";
 import { getClientIp } from "@/utils/api/request";
 import ConnectDb from "@/db/connectDb";
 import User from "@/db/models/User";
+import { canSignIn, ensureAccount } from "@/db/repository/accounts";
 import { createI18nKey, messageMatchText } from "@/lib/i18n/messages";
 import { unexpectedErrorMessage } from "@/lib/i18n/server-messages";
 
@@ -157,20 +158,24 @@ export async function DELETE(request: NextRequest, { params }: RouteParams) {
       }
 
       await ConnectDb();
-      const actor = await User.findById(auth.context.user.id).select("+password");
-      if (!actor) {
+      const actor = await User.findOne({ _id: auth.context.user.id, companyId: auth.context.user.companyId })
+        .select("email")
+        .lean<{ email: string } | null>();
+      // The password is the account's (one login for all the person's companies), not the membership row's.
+      const account = actor ? await ensureAccount(actor.email) : null;
+      if (!canSignIn(account)) {
         return NextResponse.json({ success: false, message: "Unauthorized" }, { status: 401 });
       }
 
       const pepper = process.env.PASSWORD_PEPPER || "";
       let isPasswordValid = await argon2.verify(
-        actor.password,
+        account.password,
         `${parsedDeleteRequest.data.password}${pepper}`
       );
 
       // Backward compatibility for accounts created before PASSWORD_PEPPER was configured.
       if (!isPasswordValid && pepper) {
-        isPasswordValid = await argon2.verify(actor.password, parsedDeleteRequest.data.password);
+        isPasswordValid = await argon2.verify(account.password, parsedDeleteRequest.data.password);
       }
 
       if (!isPasswordValid) {

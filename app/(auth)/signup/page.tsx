@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { useForm } from "react-hook-form";
+import { useForm, useWatch } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import * as z from "zod";
 import { ArrowRight, Loader2, Eye, EyeOff, MailCheck, Building2 } from "lucide-react";
@@ -20,18 +20,32 @@ import {
 } from "@/lib/i18n/messages";
 import { cn } from "@/lib/utils";
 import { resetAuthMeCache } from "@/hooks/useAuthMe";
+import { announceWorkspaceSwitch } from "@/lib/auth-refresh";
 import { RegistrationWizard } from "@/components/auth/registration-wizard";
 import { translate } from "@/lib/i18n/messages";
 
+/**
+ * new      = first company: name + new password.
+ * existing = the email already has an account: its password.
+ * signedIn = already signed in with this email: one click.
+ */
+type AcceptMode = "new" | "existing" | "signedIn";
+
 const acceptSchema = z
   .object({
-    name: z.string().min(1, i18nKey("validation.nameRequired")),
-    password: z.string().min(8, i18nKey("validation.passwordMin8")),
-    confirmPassword: z.string().min(1, i18nKey("validation.confirmPasswordRequired")),
+    mode: z.enum(["new", "existing", "signedIn"]),
+    name: z.string(),
+    password: z.string(),
+    confirmPassword: z.string(),
   })
-  .refine((value) => value.password === value.confirmPassword, {
-    path: ["confirmPassword"],
-    message: i18nKey("validation.passwordsDoNotMatch"),
+  .superRefine((value, ctx) => {
+    const issue = (path: "name" | "password" | "confirmPassword", key: string) => ctx.addIssue({ code: "custom", path: [path], message: i18nKey(key) });
+    if (value.mode === "existing" && !value.password) issue("password", "validation.passwordRequired");
+    if (value.mode !== "new") return;
+    if (!value.name.trim()) issue("name", "validation.nameRequired");
+    if (value.password.length < 8) issue("password", "validation.passwordMin8");
+    if (!value.confirmPassword) issue("confirmPassword", "validation.confirmPasswordRequired");
+    else if (value.password !== value.confirmPassword) issue("confirmPassword", "validation.passwordsDoNotMatch");
   });
 
 type AcceptValues = z.infer<typeof acceptSchema>;
@@ -44,6 +58,8 @@ type InvitationDetails = {
   companyName?: string | null;
   companySlug?: string | null;
   companyLogoUrl?: string | null;
+  hasAccount?: boolean;
+  signedIn?: boolean;
 };
 
 const roleLabels = {
@@ -159,15 +175,20 @@ export default function SignupPage() {
     register,
     handleSubmit,
     setValue,
+    setError,
+    control,
     formState: { errors },
   } = useForm<AcceptValues>({
     resolver: zodResolver(acceptSchema),
     defaultValues: {
+      mode: "new",
       name: "",
       password: "",
       confirmPassword: "",
     },
   });
+
+  const mode = useWatch({ control, name: "mode" });
 
   useEffect(() => {
     async function loadInvitation() {
@@ -193,8 +214,10 @@ export default function SignupPage() {
           return;
         }
 
-        setInvitation(result.invitation as InvitationDetails);
-        setValue("name", (result.invitation?.name as string | undefined) || "");
+        const details = result.invitation as InvitationDetails;
+        setInvitation(details);
+        setValue("name", details.name || "");
+        setValue("mode", !details.hasAccount ? "new" : details.signedIn ? "signedIn" : "existing");
       } catch {
         setInvitation(null);
         setInvitationError(t.invalidInvitation);
@@ -221,23 +244,35 @@ export default function SignupPage() {
         },
         body: JSON.stringify({
           token: invitationToken,
-          name: values.name,
-          password: values.password,
-          confirmPassword: values.confirmPassword,
+          ...(values.mode === "new" ? { name: values.name, password: values.password, confirmPassword: values.confirmPassword } : {}),
+          ...(values.mode === "existing" ? { password: values.password } : {}),
         }),
       });
 
       const result = await response.json();
 
       if (!response.ok || !result.success) {
-        toast.error(resolveTranslatedText(locale, result.message, t.acceptFailed));
+        const message = resolveTranslatedText(locale, result.message, t.acceptFailed);
+        if (result.passwordRequired) {
+          // Wrong password, or the account was created / the session ended since the page was opened.
+          setValue("mode", "existing" satisfies AcceptMode);
+          setError("password", { message });
+        } else {
+          toast.error(message);
+        }
         return;
       }
 
       await resetAuthMeCache();
       toast.success(t.acceptSuccess);
       const redirectTo = typeof result?.data?.redirectTo === "string" ? result.data.redirectTo : "/dashboard";
-      router.push(redirectTo);
+      if (values.mode === "new") {
+        router.push(redirectTo);
+        return;
+      }
+      // The account may be open on another company in other tabs: they reload, and this one starts from scratch.
+      announceWorkspaceSwitch();
+      window.location.assign(redirectTo);
     } catch {
       toast.error(t.acceptFailed);
     } finally {
@@ -257,11 +292,19 @@ export default function SignupPage() {
           {showRegistration ? translate(locale, "registration.badge") : t.invitationPill}
         </Badge>
         <h1 className="font-heading text-3xl font-semibold tracking-tight text-zinc-900">
-          {showInvitationAccept ? t.acceptTitle : showRegistration ? translate(locale, "registration.title") : t.title}
+          {showInvitationAccept
+            ? mode === "new" || !invitation
+              ? t.acceptTitle
+              : translate(locale, "workspaces.invitation.existingTitle", { company: workspaceName })
+            : showRegistration ? translate(locale, "registration.title") : t.title}
         </h1>
         {showRegistration ? null : (
           <p className="text-sm text-muted-foreground">
-            {showInvitationAccept ? t.acceptSubtitle : t.subtitle}
+            {!showInvitationAccept
+              ? t.subtitle
+              : mode === "new"
+                ? t.acceptSubtitle
+                : translate(locale, mode === "signedIn" ? "workspaces.invitation.signedInHint" : "workspaces.invitation.existingHint")}
           </p>
         )}
       </div>
@@ -337,9 +380,12 @@ export default function SignupPage() {
           </div>
 
           <form
+            data-testid="invitation-form"
+            data-mode={mode}
             onSubmit={handleSubmit(onAccept)}
             className="space-y-4 rounded-2xl border border-zinc-200 bg-white p-5 shadow-[0_14px_28px_-24px_rgba(0,0,0,0.75)]"
           >
+            {mode === "new" ? (
             <div className="space-y-1.5">
               <Label htmlFor="name" className="text-xs font-semibold uppercase tracking-wider text-zinc-500">
                 {t.fullName}
@@ -357,7 +403,9 @@ export default function SignupPage() {
                 <p className="text-xs font-medium text-red-600">{resolveTranslatedText(locale, errors.name.message)}</p>
               ) : null}
             </div>
+            ) : null}
 
+            {mode !== "signedIn" ? (
             <div className="space-y-1.5">
               <Label
                 htmlFor="password"
@@ -369,7 +417,7 @@ export default function SignupPage() {
                 <Input
                   id="password"
                   type={showPassword ? "text" : "password"}
-                  autoComplete="new-password"
+                  autoComplete={mode === "existing" ? "current-password" : "new-password"}
                   className={cn(
                     "h-11 bg-zinc-50 border-zinc-200 text-zinc-900 rounded-lg focus-visible:ring-2 focus-visible:ring-[#001e3c]/20 focus-visible:border-[#001e3c] transition-all placeholder:text-zinc-300 pr-10",
                     errors.password && "border-red-400 focus-visible:ring-red-200 focus-visible:border-red-400"
@@ -388,8 +436,18 @@ export default function SignupPage() {
               {errors.password ? (
                 <p className="text-xs font-medium text-red-600">{resolveTranslatedText(locale, errors.password.message)}</p>
               ) : null}
+              {mode === "existing" ? (
+                <p className="text-xs text-zinc-500">
+                  <Link href="/forgot-password" target="_blank" className="font-semibold text-[#001e3c] underline-offset-4 hover:underline">
+                    {translate(locale, "workspaces.invitation.forgot")}
+                  </Link>{" "}
+                  {translate(locale, "workspaces.invitation.forgotHint")}
+                </p>
+              ) : null}
             </div>
+            ) : null}
 
+            {mode === "new" ? (
             <div className="space-y-1.5">
               <Label
                 htmlFor="confirmPassword"
@@ -413,6 +471,7 @@ export default function SignupPage() {
                 </p>
               ) : null}
             </div>
+            ) : null}
 
             <Button
               className="w-full h-11 bg-[#001e3c] hover:bg-[#002b54] text-white rounded-lg text-sm font-semibold transition-all active:scale-[0.98] shadow-sm mt-2"
@@ -423,7 +482,7 @@ export default function SignupPage() {
                 <Loader2 className="h-4 w-4 animate-spin" />
               ) : (
                 <span className="flex items-center gap-2">
-                  {t.submitAccept}
+                  {mode === "new" ? t.submitAccept : translate(locale, "workspaces.invitation.join")}
                   <ArrowRight className="h-4 w-4" />
                 </span>
               )}
