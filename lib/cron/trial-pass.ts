@@ -177,7 +177,7 @@ export async function runTrialPassForCompany(company: TrialCompanyRow, now: Date
       if (claimed.modifiedCount === 1) {
         changed = true;
         totals.closed += 1;
-        await User.updateMany({ companyId: company._id, role: { $ne: "super_admin" } }, { $set: { account_status: "suspended" } });
+        await User.updateMany({ companyId: company._id, role: { $ne: "super_admin" }, account_status: { $ne: "suspended" } }, { $set: { account_status: "suspended", suspendedWithCompany: true } });
         clearTrialCache(company._id);
         await invalidateEntitlements(company._id);
         await audit(company._id, "company_purged", { retentionEndsAt: retentionEnd }, now);

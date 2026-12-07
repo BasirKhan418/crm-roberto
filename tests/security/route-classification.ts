@@ -53,6 +53,8 @@ export const ROUTE_CLASSIFICATION: Record<string, RouteClass> = {
   // The companies of the signed-in account (session cookie → account → its own memberships only, lib/session.ts).
   "/api/workspaces": "company-self",
   "/api/workspaces/switch": "company-self",
+  // Joins an invitation waiting for the signed-in account (its session proves the account; the row's email must match).
+  "/api/workspaces/join": "company-self",
   "/api/change-password": "company-self",
   "/api/logout": "company-self",
   "/api/onboarding/guide": "company-self",

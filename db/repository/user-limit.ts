@@ -55,14 +55,24 @@ export async function checkInvitationUserLimit(params: { companyId: string; emai
   return checkUserLimit({ companyId: params.companyId, targetUserId: existing ? String(existing._id) : null });
 }
 
-/** Invitation accept: the pending invitation of the token (null check result when the token is unusable). */
-export async function checkAcceptUserLimit(token: string): Promise<UserLimitCheck> {
+type PendingRow = { _id: mongoose.Types.ObjectId; companyId?: mongoose.Types.ObjectId | null; invitationStatus?: string };
+
+async function checkPendingInvitation(filter: Record<string, unknown>): Promise<UserLimitCheck> {
   await ConnectDb();
-  const invited = await User.findOne({ invitationTokenHash: hashInvitationToken(token) })
-    .select("_id companyId invitationStatus")
-    .lean<{ _id: mongoose.Types.ObjectId; companyId?: mongoose.Types.ObjectId | null; invitationStatus?: string } | null>();
+  const invited = await User.findOne(filter).select("_id companyId invitationStatus").lean<PendingRow | null>();
   if (!invited?.companyId || invited.invitationStatus !== "pending") return { allowed: true };
   return checkUserLimit({ companyId: String(invited.companyId), targetUserId: String(invited._id) });
+}
+
+/** Invitation accept: the pending invitation of the token (null check result when the token is unusable). */
+export async function checkAcceptUserLimit(token: string): Promise<UserLimitCheck> {
+  return checkPendingInvitation({ invitationTokenHash: hashInvitationToken(token) });
+}
+
+/** Joining from a proved account (sign-in, own session): the pending invitation row `userId`. */
+export async function checkJoinUserLimit(userId: string): Promise<UserLimitCheck> {
+  if (!/^[a-f0-9]{24}$/i.test(userId)) return { allowed: true };
+  return checkPendingInvitation({ _id: oid(userId) });
 }
 
 /**

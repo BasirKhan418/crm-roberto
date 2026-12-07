@@ -42,6 +42,12 @@ const UserSchema = new mongoose.Schema({
       enum: ['active', 'suspended'],
       default: 'active',
     },
+    // Suspended because the whole company was (Super Admin, licence, end of trial), not by a decision about this person:
+    // reactivating the company gives the access back.
+    suspendedWithCompany: {
+      type: Boolean,
+      default: false,
+    },
     companyId: {
       type: mongoose.Schema.Types.ObjectId,
       ref: 'Company',

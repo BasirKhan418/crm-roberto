@@ -40,6 +40,18 @@ export const SUSPENDED_EXCEPTIONS: Record<string, { expectedStatuses: number[]; 
     expectedStatuses: [200],
     reason: "The app shell reads the caller's own profile to render the session (and later the suspension notice). It returns only the caller's own user record, no company data.",
   },
+  "GET /api/workspaces": {
+    expectedStatuses: [200],
+    reason: "A member of a suspended company must still reach their other companies and invitations. It returns only the caller's own memberships and invitations, no data of the suspended company.",
+  },
+  "POST /api/workspaces/switch": {
+    expectedStatuses: [400],
+    reason: "Leaving a suspended company for another company of the same account must stay possible. The probe names no company (400); the target company is checked on its own (403 when suspended).",
+  },
+  "POST /api/workspaces/join": {
+    expectedStatuses: [400],
+    reason: "Joining another company that invited the caller's own email must stay possible. The probe names no invitation (400); the invited company is checked on its own (refused when suspended).",
+  },
 };
 
 function cookieOf(company: SeedCompany, role: string): string {

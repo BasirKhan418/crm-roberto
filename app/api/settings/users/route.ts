@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 
+import { canSignIn, ensureAccount } from "@/db/repository/accounts";
 import {
   createCompanyInvitation,
   getCompanyInvitationBranding,
@@ -142,6 +143,8 @@ export async function POST(request: NextRequest) {
     const brandingResult = await getCompanyInvitationBranding(me.user.companyId);
     const branding = brandingResult.success ? brandingResult.branding : null;
 
+    // Told to the invited person only (in the email), never in this response to the inviting company.
+    const hasAccount = canSignIn(await ensureAccount(validation.data.email));
     const emailDelivery = await sendInvitationEmail({
       email: validation.data.email,
       invitationUrl,
@@ -152,6 +155,7 @@ export async function POST(request: NextRequest) {
       companyName: branding?.companyName || undefined,
       companyLogoUrl: branding?.logoUrl || undefined,
       locale,
+      hasAccount,
     });
 
     const responseMessage = emailDelivery.success

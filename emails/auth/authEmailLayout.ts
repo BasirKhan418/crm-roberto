@@ -20,7 +20,7 @@ const footerText: Record<Locale, string> = {
 };
 
 export function authEmailLayout({ title, locale, content }: AuthEmailLayoutOptions): string {
-  const appName = 'CRM';
+  const appName = 'ROBY HUB';
   const year = new Date().getFullYear();
 
   return `<!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Transitional//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-transitional.dtd">

@@ -48,6 +48,8 @@ export const createWorkspaceSchema = z
 export const loginSchema = z.object({
   email: emailSchema,
   password: z.string().min(1, i18nKey('validation.passwordRequired')),
+  /** A pending invitation of this email to join while signing in (offered by a previous 409). */
+  joinInvitationId: z.string().regex(/^[a-f0-9]{24}$/i, i18nKey('users.invalidInvitationToken')).optional(),
 });
 
 // Authenticated Change Password Schema

@@ -7,6 +7,7 @@ import { useRouter } from 'next/navigation';
 import { ArrowRight, BadgeCheck, Eye, EyeOff, Loader2 } from 'lucide-react';
 import { toast } from 'sonner';
 
+import { PendingInvitations, type OfferedInvitation } from '@/components/auth/pending-invitations';
 import { LanguageThemeToggle } from '@/components/language-theme-toggle';
 import { useLocale } from '@/components/providers/locale-provider';
 import { Button } from '@/components/ui/button';
@@ -67,6 +68,39 @@ export default function AccountantPortalLoginPage() {
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
+  // Right password, no accountant access yet, invitations waiting: the credentials are sent again with the one to join.
+  const [offer, setOffer] = useState<{ email: string; password: string; invitations: OfferedInvitation[] } | null>(null);
+  const [joiningId, setJoiningId] = useState<string | null>(null);
+
+  async function signIn(credentials: { email: string; password: string; joinInvitationId?: string }) {
+    const response = await fetch('/api/accountant/auth/login', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(credentials),
+    });
+    const payload = (await response.json().catch(() => null)) as {
+      success?: boolean;
+      message?: string;
+      data?: { redirectTo?: string };
+      invitations?: OfferedInvitation[];
+    } | null;
+
+    if (payload?.invitations?.length) {
+      setOffer({ email: credentials.email, password: credentials.password, invitations: payload.invitations });
+      return;
+    }
+    if (!response.ok || !payload?.success) {
+      const errorMessage =
+        payload?.message === i18nKey('auth.loginError')
+          ? t.failed
+          : resolveTranslatedText(locale, payload?.message, t.failed);
+      toast.error(errorMessage);
+      return;
+    }
+
+    router.push(payload.data?.redirectTo || '/accountant-portal');
+    router.refresh();
+  }
 
   async function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -76,29 +110,25 @@ export default function AccountantPortalLoginPage() {
     }
 
     setLoading(true);
+    setOffer(null);
     try {
-      const response = await fetch('/api/accountant/auth/login', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ email: email.trim(), password }),
-      });
-      const payload = (await response.json().catch(() => null)) as { success?: boolean; message?: string; data?: { redirectTo?: string } } | null;
-
-      if (!response.ok || !payload?.success) {
-        const errorMessage =
-          payload?.message === i18nKey('auth.loginError')
-            ? t.failed
-            : resolveTranslatedText(locale, payload?.message, t.failed);
-        toast.error(errorMessage);
-        return;
-      }
-
-      router.push(payload.data?.redirectTo || '/accountant-portal');
-      router.refresh();
+      await signIn({ email: email.trim(), password });
     } catch {
       toast.error(t.failed);
     } finally {
       setLoading(false);
+    }
+  }
+
+  async function onJoin(invitationId: string) {
+    if (!offer) return;
+    setJoiningId(invitationId);
+    try {
+      await signIn({ email: offer.email, password: offer.password, joinInvitationId: invitationId });
+    } catch {
+      toast.error(t.failed);
+    } finally {
+      setJoiningId(null);
     }
   }
 
@@ -236,6 +266,8 @@ export default function AccountantPortalLoginPage() {
                     )}
                   </Button>
                 </form>
+
+                {offer ? <PendingInvitations invitations={offer.invitations} joiningId={joiningId} onJoin={onJoin} /> : null}
 
                 <p className="text-center text-sm text-zinc-500">
                   {t.crmLoginPrompt}{' '}

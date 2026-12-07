@@ -98,6 +98,11 @@ type ForgotPasswordFlowProps = {
   loginHref: string
 }
 
+/** `?next=` (the invitation the reset started from): a path of this site only. */
+function sameSitePath(value: string | null): string | null {
+  return value && value.startsWith("/") && !value.startsWith("//") && !value.startsWith("/\\") ? value : null
+}
+
 export function ForgotPasswordFlow({ forgotApiPath, resetApiPath, loginHref }: ForgotPasswordFlowProps) {
   const router = useRouter()
   const searchParams = useSearchParams()
@@ -105,6 +110,7 @@ export function ForgotPasswordFlow({ forgotApiPath, resetApiPath, loginHref }: F
   const t = forgotMessages[locale]
   const emailFromLink = searchParams.get("email")?.trim() ?? ""
   const otpFromLink = searchParams.get("otp")?.trim() ?? ""
+  const nextHref = sameSitePath(searchParams.get("next"))
   const hasDeepLinkOtp = Boolean(emailFromLink && otpFromLink)
   const [step, setStep] = useState<Step>(() => (hasDeepLinkOtp ? "otp" : "email"))
   const [isLoading, setIsLoading] = useState(() => hasDeepLinkOtp)
@@ -115,6 +121,7 @@ export function ForgotPasswordFlow({ forgotApiPath, resetApiPath, loginHref }: F
 
   const emailForm = useForm<{ email: string }>({
     resolver: zodResolver(emailSchema),
+    defaultValues: { email: emailFromLink },
   })
 
   const otpForm = useForm<{ otp: string }>({
@@ -422,19 +429,26 @@ export function ForgotPasswordFlow({ forgotApiPath, resetApiPath, loginHref }: F
             </div>
           </div>
           <Button
-            onClick={() => router.push(loginHref)}
+            onClick={() => (nextHref ? window.location.assign(nextHref) : router.push(loginHref))}
             className="w-full h-11 bg-[#001e3c] hover:bg-[#002b54] text-white rounded-lg text-sm font-semibold transition-all active:scale-[0.98] shadow-sm"
+            data-testid="forgot-continue"
           >
-            {t.goToLogin}
+            {nextHref ? translate(locale, "workspaces.invitation.backToInvitation") : t.goToLogin}
           </Button>
         </div>
       )}
 
       <p className="text-center text-sm text-zinc-500">
         {t.rememberPrompt}{" "}
-        <Link href={loginHref} className="font-semibold text-[#001e3c] hover:underline underline-offset-4">
-          {t.loginCta}
-        </Link>
+        {nextHref ? (
+          <a href={nextHref} className="font-semibold text-[#001e3c] hover:underline underline-offset-4">
+            {translate(locale, "workspaces.invitation.backToInvitation")}
+          </a>
+        ) : (
+          <Link href={loginHref} className="font-semibold text-[#001e3c] hover:underline underline-offset-4">
+            {t.loginCta}
+          </Link>
+        )}
       </p>
     </div>
   )

@@ -165,8 +165,11 @@ export default async function proxy(request: NextRequest) {
     return NextResponse.next();
   }
 
-  // An invitation to another company is opened while signed in: show it instead of the dashboard.
-  const isInvitation = pathname === '/signup' && request.nextUrl.searchParams.has('invitationToken');
+  // An invitation to another company is opened while signed in (or the invited email resets its password from it):
+  // show it instead of the dashboard.
+  const isInvitation =
+    (pathname === '/signup' && request.nextUrl.searchParams.has('invitationToken')) ||
+    (pathname === '/forgot-password' && (request.nextUrl.searchParams.get('next') ?? '').startsWith('/signup?invitationToken='));
   if (publicRoutes.includes(pathname) && !isInvitation) {
     const payload = token ? await verifyToken(token) : null;
     if (payload) {

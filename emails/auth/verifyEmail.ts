@@ -69,7 +69,7 @@ export const sendOtpEmail = async ({ email, otp, locale = 'fr' }: SendOtpEmailPa
     `;
 
     await emailTransporter.sendMail({
-      from: `"CRM" <${process.env.EMAIL_USER_V2}>`,
+      from: `"ROBY HUB" <${process.env.EMAIL_USER_V2}>`,
       to: email,
       subject: labels.subject,
       html: authEmailLayout({ title: labels.subject, locale, content }),

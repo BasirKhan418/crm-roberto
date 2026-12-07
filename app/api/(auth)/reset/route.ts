@@ -7,11 +7,12 @@ import updateUserPassword from "@/db/repository/updateUserPassword";
 import { createI18nKey } from "@/lib/i18n/messages";
 export async function POST(request: NextRequest) {
     try{
-        const { email, password, token } = await request.json();
-        const parseResult = resetPasswordSchema.safeParse({ email, password, token });
+        const body = await request.json();
+        const parseResult = resetPasswordSchema.safeParse({ email: body.email, password: body.password, token: body.token });
         if (!parseResult.success) {
             return NextResponse.json(buildValidationError(parseResult.error), { status: 400 });
         }
+        const { email, password, token } = parseResult.data;
 
         const jwtSecret = process.env.JWT_SECRET;
         if (!jwtSecret) {

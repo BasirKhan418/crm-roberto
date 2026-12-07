@@ -3,7 +3,7 @@ import jwt from "jsonwebtoken";
 import { randomInt } from "crypto";
 import { generateOtp } from "@/utils/otp/generateOtp";
 import { verifyOtp } from "@/utils/otp/verifyotp";
-import { canSignIn, ensureAccount } from "@/db/repository/accounts";
+import { canResetPassword } from "@/db/repository/accounts";
 import { SendForgotPasswordEmail } from "@/emails/auth/forgotEmail";
 import { buildValidationError } from "@/utils/api/validation";
 import { forgotPasswordSchema } from "@/validators/forgot.schema";
@@ -21,19 +21,20 @@ const maskEmail = (value: string) => {
 
 export async function POST(request: NextRequest) {
     try{
-        const { email ,status,otp, locale: rawLocale } = await request.json() as {
+        const { email: rawEmail ,status,otp, locale: rawLocale } = await request.json() as {
             email: string;
             status?: "forgot" | "verify";
             otp?: string;
             locale?: string;
         };
         const locale = resolveLocaleFromRequest(request, { rawLocale });
-        const parseResult = forgotPasswordSchema.safeParse({ email, status, otp });
+        const parseResult = forgotPasswordSchema.safeParse({ email: rawEmail, status, otp });
         if (!parseResult.success) {
             return NextResponse.json(buildValidationError(parseResult.error), { status: 400 });
         }
+        const { email } = parseResult.data;
         if(status === "forgot"){
-            if(!canSignIn(await ensureAccount(email))){
+            if(!(await canResetPassword(email))){
                 return NextResponse.json({ message: createI18nKey("serverMessages.ifThatEmailIsRegisteredAReset"), success: true },{ status: 200 });
             }
 

@@ -314,8 +314,12 @@ export async function updateCompanyStatus(params: {
     return { success: false as const, status: 404, message: createI18nKey("serverMessages.companyNotFound") };
   }
 
+  // Only the members the company suspension switches off come back with it; one the company had suspended stays so.
+  const companyId = toObjectId(params.companyId);
   if (params.status === "suspended") {
-    await User.updateMany({ companyId: toObjectId(params.companyId), role: { $ne: "super_admin" } }, { $set: { account_status: "suspended" } });
+    await User.updateMany({ companyId, role: { $ne: "super_admin" }, account_status: { $ne: "suspended" } }, { $set: { account_status: "suspended", suspendedWithCompany: true } });
+  } else {
+    await User.updateMany({ companyId, suspendedWithCompany: true }, { $set: { account_status: "active", suspendedWithCompany: false } });
   }
 
   await recordAuditLog({

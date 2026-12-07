@@ -98,7 +98,7 @@ export const sendWelcomeEmail = async ({ email, name, locale = 'fr' }: SendWelco
     `;
 
     await emailTransporter.sendMail({
-      from: `"CRM" <${process.env.EMAIL_USER_V2}>`,
+      from: `"ROBY HUB" <${process.env.EMAIL_USER_V2}>`,
       to: email,
       subject: labels.subject,
       html: authEmailLayout({ title: labels.subject, locale, content }),

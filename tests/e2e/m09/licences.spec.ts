@@ -218,7 +218,7 @@ test.describe("M09 Super Admin licences (own companies)", () => {
     }
   });
 
-  test("(5) licence suspended → the user is signed out and told the account is suspended; reactivated → signs in", async ({ page, playwright }, testInfo) => {
+  test("(5) licence suspended → the user is signed out and told the company is suspended; reactivated → signs in", async ({ page, playwright }, testInfo) => {
     const admin = await superAdminApi(playwright);
     // Stands for Beta (spec): an own company with an active Business licence.
     const company = await createOwnCompany(playwright, runTag(testInfo));
@@ -249,7 +249,7 @@ test.describe("M09 Super Admin licences (own companies)", () => {
       await page.locator("#email").fill(company.email);
       await page.locator("#password").fill("Owner1234!");
       await page.locator('form button[type="submit"]').click();
-      await expectToast(page, "Your account is suspended. Contact your administrator.");
+      await expectToast(page, /is suspended\. Contact its administrator or ROBY HUB support\./);
       await expect(page).toHaveURL(/\/login/);
 
       await openLicence(page, company.companyId);

@@ -42,7 +42,7 @@ export async function updateAccountStatus(
     }
     const updateResult = await User.updateOne(
       { _id: userId },
-      { $set: { account_status } }
+      { $set: { account_status, suspendedWithCompany: false } }
     );
     if (updateResult.matchedCount === 0) {
       return { success: false, message: createI18nKey("serverMessages.userNotFound") };

@@ -386,7 +386,7 @@ export async function syncCompanyStatusForLicence(params: { companyId: string; s
   const subscription = await CompanySubscription.findOne({ companyId }).select("suspendedUserIds").lean<{ suspendedUserIds?: ObjectIdT[] } | null>();
   const ids = subscription?.suspendedUserIds ?? [];
   if (ids.length > 0) {
-    await User.updateMany({ _id: { $in: ids }, companyId, account_status: "suspended" }, { $set: { account_status: "active" } });
+    await User.updateMany({ _id: { $in: ids }, companyId, account_status: "suspended" }, { $set: { account_status: "active", suspendedWithCompany: false } });
   }
   await CompanySubscription.updateOne({ companyId }, { $set: { suspendedUserIds: [] } });
 }

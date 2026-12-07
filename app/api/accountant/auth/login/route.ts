@@ -10,27 +10,31 @@ import { buildValidationError } from "@/utils/api/validation";
 import { getClientIp } from "@/utils/api/request";
 import { loginSchema } from "@/validators/auth.schema";
 
+/** POST /api/accountant/auth/login { email, password, joinInvitationId? }: same contract as /api/login. */
 export async function POST(request: NextRequest) {
   try {
     const cookieStore = await cookies();
-    const { email, password } = await request.json();
-    const validation = loginSchema.safeParse({ email, password });
+    const body = await request.json().catch(() => null);
+    const validation = loginSchema.safeParse({ email: body?.email, password: body?.password, joinInvitationId: body?.joinInvitationId });
 
     if (!validation.success) {
       return NextResponse.json(buildValidationError(validation.error), { status: 400 });
     }
 
-    const result = await loginAccountantUser(validation.data.email, validation.data.password);
+    const result = await loginAccountantUser(validation.data.email, validation.data.password, { joinInvitationId: validation.data.joinInvitationId });
 
     if (!result.success) {
       cookieStore.delete("accountant-token");
+      if (result.invitations) {
+        return NextResponse.json({ success: false, message: result.message, invitations: result.invitations }, { status: 409 });
+      }
       await createConnectionLog({
         eventType: "portal_login_failed",
         ipAddress: getClientIp(request),
         userAgent: request.headers.get("user-agent"),
       });
 
-      return NextResponse.json(result, { status: 401 });
+      return NextResponse.json({ success: false, message: result.message }, { status: result.status ?? 401 });
     }
 
     const featureCheck = await requireCompanyFeature(result.user.companyId, "accountantPortal");

@@ -4,7 +4,7 @@ import ConnectDb from "@/db/connectDb";
 import Company from "@/db/models/Company";
 import CompanyProfile from "@/db/models/CompanyProfile";
 import User from "@/db/models/User";
-import { authenticateAccount, canSignIn, claimAccount, deleteAccountWithoutCompany, ensureAccount, isDuplicateKey, normalizeEmail } from "@/db/repository/accounts";
+import { authenticateAccount, canSignIn, claimAccount, deleteAccountWithoutCompany, ensureAccount, isDuplicateKey, normalizeEmail, type AccountRow } from "@/db/repository/accounts";
 import { createInvitationExpiry, generateInvitationToken, hashInvitationToken } from "@/lib/invitation-token";
 import { createI18nKey as i18nKey } from "@/lib/i18n/messages";
 import { normalizeRole } from "@/lib/permissions";
@@ -308,6 +308,9 @@ export async function createCompanyInvitation(params: {
   );
 
   if (existing) {
+    if (existing.isEmailVerified && existing.account_status !== "suspended" && !existing.accessRevokedAt) {
+      return { success: false, message: i18nKey("users.alreadyMember") };
+    }
     // A member who was removed joins again by accepting, not by being invited.
     if (existing.accessRevokedAt) existing.isEmailVerified = false;
     existing.role = normalizeRole(params.role);
@@ -376,7 +379,7 @@ export async function acceptCompanyInvitation(params: {
   const invitationTokenHash = hashInvitationToken(params.token);
   const invited = await User.findOne({ invitationTokenHash })
     .select("name email locale invitationStatus invitationExpiresAt companyId")
-    .lean<{ _id: mongoose.Types.ObjectId; name: string; email: string; locale?: "en" | "fr"; invitationStatus?: string; invitationExpiresAt?: Date | null } | null>();
+    .lean<InvitedRow | null>();
 
   if (!invited) return refuse("users.invalidInvitationToken");
   if (invited.invitationStatus !== "pending") return refuse("users.invitationNoLongerValid");
@@ -384,6 +387,8 @@ export async function acceptCompanyInvitation(params: {
     await User.updateOne({ _id: invited._id, invitationTokenHash }, { $set: { invitationStatus: "expired" } });
     return refuse("users.invitationExpired");
   }
+
+  if (!(await isLiveCompany(invited.companyId))) return refuse("workspaces.errors.companySuspended");
 
   let account = await ensureAccount(invited.email);
   if (!canSignIn(account)) {
@@ -398,16 +403,37 @@ export async function acceptCompanyInvitation(params: {
     if (!auth.success) return { success: false, message: auth.message, passwordRequired: true } satisfies AcceptFailure;
   }
 
+  return joinInvitation({ _id: invited._id, invitationTokenHash }, invited, account, params.name);
+}
+
+type InvitedRow = {
+  _id: mongoose.Types.ObjectId;
+  name: string;
+  email: string;
+  locale?: "en" | "fr";
+  invitationStatus?: string;
+  invitationExpiresAt?: Date | null;
+  companyId?: mongoose.Types.ObjectId | null;
+};
+
+/** The company of an invitation can be joined: it exists, is not deleted and not suspended. */
+async function isLiveCompany(companyId: mongoose.Types.ObjectId | null | undefined): Promise<boolean> {
+  return Boolean(companyId && (await Company.exists({ _id: companyId, deletedAt: null, status: { $ne: "suspended" } })));
+}
+
+/** The account is proved: the invitation row (still pending) becomes an active member of its company. */
+async function joinInvitation(filter: Record<string, unknown>, invited: InvitedRow, account: AccountRow | null, chosenName?: string) {
   // Invited without a name: the person's own name rather than the start of their email.
-  const name = params.name || (invited.name === invited.email.split("@")[0] && account?.name) || invited.name;
+  const name = chosenName || (invited.name === invited.email.split("@")[0] && account?.name) || invited.name;
   const joined = await User.findOneAndUpdate(
-    { _id: invited._id, invitationTokenHash, invitationStatus: "pending" },
+    { ...filter, invitationStatus: "pending" },
     {
       $set: {
         name,
         locale: account?.locale ?? invited.locale ?? "fr",
         isEmailVerified: true,
         account_status: "active",
+        suspendedWithCompany: false,
         invitationStatus: "accepted",
         isOnboardingComplete: true,
         invitationTokenHash: null,
@@ -417,14 +443,14 @@ export async function acceptCompanyInvitation(params: {
     },
     { returnDocument: "after" }
   );
-  if (!joined) return refuse("users.invitationNoLongerValid");
+  if (!joined) return { success: false as const, message: i18nKey("users.invitationNoLongerValid") } satisfies AcceptFailure;
 
   const ensured = await ensureUserCompanyContext({
     userId: String(joined._id),
     fallbackName: joined.name,
     fallbackEmail: joined.email,
   });
-  if (!ensured.success) return { success: false, message: ensured.message ?? i18nKey("users.acceptInvitationError") } satisfies AcceptFailure;
+  if (!ensured.success) return { success: false as const, message: ensured.message ?? i18nKey("users.acceptInvitationError") } satisfies AcceptFailure;
 
   return {
     success: true as const,
@@ -439,6 +465,31 @@ export async function acceptCompanyInvitation(params: {
       locale: joined.locale as "en" | "fr" | undefined,
     },
   };
+}
+
+/**
+ * Joins an invitation of `email` without its link: the caller already proved the account (its password at sign-in,
+ * or its own session). The link is only needed by a person who has no login yet.
+ */
+export async function joinInvitedCompany(params: { email: string; invitationId: string; now?: Date }) {
+  await ConnectDb();
+  const email = normalizeEmail(params.email);
+  const now = params.now ?? new Date();
+  const refuse = (key: string): AcceptFailure => ({ success: false, message: i18nKey(key) });
+  if (!mongoose.isValidObjectId(params.invitationId)) return refuse("users.invalidInvitationToken");
+
+  const invited = await User.findOne({ _id: params.invitationId, email })
+    .select("name email locale invitationStatus invitationExpiresAt companyId")
+    .lean<InvitedRow | null>();
+  if (!invited) return refuse("users.invalidInvitationToken");
+  if (invited.invitationStatus !== "pending") return refuse("users.invitationNoLongerValid");
+  if (!invited.invitationExpiresAt || invited.invitationExpiresAt < now) {
+    await User.updateOne({ _id: invited._id, invitationStatus: "pending" }, { $set: { invitationStatus: "expired" } });
+    return refuse("users.invitationExpired");
+  }
+  if (!(await isLiveCompany(invited.companyId))) return refuse("workspaces.errors.companySuspended");
+
+  return joinInvitation({ _id: invited._id, email, invitationExpiresAt: { $gt: now } }, invited, await ensureAccount(email));
 }
 
 export async function getInvitationByToken(token: string) {
@@ -518,6 +569,7 @@ export async function updateCompanyUser(params: {
 
   if (params.account_status) {
     user.account_status = params.account_status;
+    user.suspendedWithCompany = false;
     if (params.account_status === "suspended") {
       user.forceLogoutAfter = new Date();
     }

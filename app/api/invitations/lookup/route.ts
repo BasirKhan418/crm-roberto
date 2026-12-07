@@ -17,10 +17,12 @@ export async function GET(request: NextRequest) {
 
     const result = await getInvitationByToken(validation.data.token);
     if (!result.success || !result.invitation) return NextResponse.json(result, { status: 400 });
-    // Already signed in with the invited email: one click joins the company.
+    // Already signed in with the invited email: one click joins the company. Signed in as someone else (this browser's
+    // own session): the page says that joining switches it to the invited email.
     const sessions = await Promise.all([getSessionAccount("crm"), getSessionAccount("accountant")]);
     const signedIn = sessions.some((session) => session?.email === result.invitation?.email);
-    return NextResponse.json({ ...result, invitation: { ...result.invitation, signedIn } });
+    const signedInAs = signedIn ? null : (sessions.find((session) => session)?.email ?? null);
+    return NextResponse.json({ ...result, invitation: { ...result.invitation, signedIn, signedInAs } });
   } catch (error) {
     console.error("GET /api/invitations/lookup failed", error);
     return NextResponse.json(

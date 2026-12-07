@@ -188,10 +188,20 @@ export async function deleteAccountWithoutCompany(rawEmail: string): Promise<voi
   if (!(await User.exists({ email }))) await Account.deleteOne({ email });
 }
 
-/** The accountant portal's reset page only serves people who are (or were) an accountant of some company. */
+/**
+ * A reset code may be sent to this email: it has a login, or an invitation waits for it (the code then sets the first
+ * password, exactly like the invitation link would). `portal` "accountant": accountants only.
+ */
+export async function canResetPassword(email: string, portal: Portal = "crm"): Promise<boolean> {
+  const invited = async () => (await listPendingInvitations(email)).some((invitation) => portal === "crm" || invitation.portal === "accountant");
+  if (!canSignIn(await ensureAccount(email))) return invited();
+  if (portal === "crm") return true;
+  return Boolean(await User.exists({ email: normalizeEmail(email), isEmailVerified: true, role: "external_accountant" })) || invited();
+}
+
+/** The accountant portal's reset page only serves people who are (or were, or are invited as) an accountant. */
 export async function canResetPortalPassword(email: string): Promise<boolean> {
-  if (!canSignIn(await ensureAccount(email))) return false;
-  return Boolean(await User.exists({ email: normalizeEmail(email), isEmailVerified: true, role: "external_accountant" }));
+  return canResetPassword(email, "accountant");
 }
 
 // ── Memberships ──────────────────────────────────────────────────────────────
@@ -204,11 +214,30 @@ type MemberRow = {
   role?: string;
   companyId?: ObjectIdT | null;
   account_status?: string;
+  suspendedWithCompany?: boolean;
   accessRevokedAt?: Date | null;
   isOnboardingComplete?: boolean;
   invitedBy?: ObjectIdT | null;
   lastLoginAt?: Date | null;
 };
+
+type CompanyRow = { _id: ObjectIdT; name?: string; status?: string };
+type ProfileRow = { companyId: ObjectIdT; companyName?: string; logoUrl?: string | null };
+
+/** Display name and logo of companies, by id (the profile's name first). Deleted companies are absent. */
+async function companyCards(companyIds: ObjectIdT[]): Promise<Map<string, { name: string; logoUrl: string | null; active: boolean }>> {
+  const [companies, profiles] = await Promise.all([
+    Company.find({ _id: { $in: companyIds }, deletedAt: null }).select("name status").lean<CompanyRow[]>(),
+    CompanyProfile.find({ companyId: { $in: companyIds } }).select("companyId companyName logoUrl").lean<ProfileRow[]>(),
+  ]);
+  const profileOf = new Map(profiles.map((profile) => [String(profile.companyId), profile]));
+  return new Map(
+    companies.map((company) => {
+      const profile = profileOf.get(String(company._id));
+      return [String(company._id), { name: profile?.companyName?.trim() || company.name?.trim() || "", logoUrl: profile?.logoUrl?.trim() || null, active: company.status !== "suspended" }];
+    })
+  );
+}
 
 /** The companies an email can open now: joined, not suspended, not removed. Never another person's. */
 export async function listMemberships(rawEmail: string): Promise<Membership[]> {
@@ -222,17 +251,10 @@ export async function listMemberships(rawEmail: string): Promise<Membership[]> {
   })
     .select("name email locale role companyId isOnboardingComplete invitedBy lastLoginAt")
     .lean<MemberRow[]>();
-  const companyIds = rows.flatMap((row) => (row.companyId ? [row.companyId] : []));
-  const [companies, profiles] = await Promise.all([
-    Company.find({ _id: { $in: companyIds }, deletedAt: null }).select("name status").lean<Array<{ _id: ObjectIdT; name?: string; status?: string }>>(),
-    CompanyProfile.find({ companyId: { $in: companyIds } }).select("companyId companyName logoUrl").lean<Array<{ companyId: ObjectIdT; companyName?: string; logoUrl?: string | null }>>(),
-  ]);
-  const companyOf = new Map(companies.map((company) => [String(company._id), company]));
-  const profileOf = new Map(profiles.map((profile) => [String(profile.companyId), profile]));
+  const cards = await companyCards(rows.flatMap((row) => (row.companyId ? [row.companyId] : [])));
   return rows.map((row) => {
     const companyId = row.companyId ? String(row.companyId) : null;
-    const company = companyId ? companyOf.get(companyId) : undefined;
-    const profile = companyId ? profileOf.get(companyId) : undefined;
+    const company = companyId ? cards.get(companyId) : undefined;
     const role = normalizeRole(row.role) as AppRole;
     return {
       userId: String(row._id),
@@ -245,24 +267,96 @@ export async function listMemberships(rawEmail: string): Promise<Membership[]> {
       isOnboardingComplete: Boolean(row.isOnboardingComplete),
       invited: Boolean(row.invitedBy),
       lastLoginAt: row.lastLoginAt ?? null,
-      company: company ? { name: profile?.companyName?.trim() || company.name?.trim() || "", logoUrl: profile?.logoUrl?.trim() || null, active: company.status !== "suspended" } : null,
+      company: company ?? null,
     };
   });
 }
 
-/** Where a session lands: the company opened last, else the most recently used; live companies first. */
+/**
+ * Where a session lands: the company opened last, else the most recently used; live companies first. Never a company
+ * that was deleted (a membership without any company yet is a legacy account: sign-in gives it one).
+ */
 export function pickMembership(memberships: Membership[], portal: Portal, lastUserId?: ObjectIdT | string | null): Membership | null {
   const score = (membership: Membership) => (membership.company?.active ? 4 : membership.company ? 2 : 0) + (lastUserId && membership.userId === String(lastUserId) ? 1 : 0);
   const time = (membership: Membership) => (membership.lastLoginAt ? new Date(membership.lastLoginAt).getTime() : 0);
-  return memberships.filter((membership) => membership.portal === portal).sort((a, b) => score(b) - score(a) || time(b) - time(a))[0] ?? null;
+  return (
+    memberships
+      .filter((membership) => membership.portal === portal && (membership.company || !membership.companyId))
+      .sort((a, b) => score(b) - score(a) || time(b) - time(a))[0] ?? null
+  );
 }
 
-/** Why an account with a right password cannot enter a portal. */
+export type PendingInvitation = {
+  /** The invitation's User row. */
+  id: string;
+  companyId: string;
+  companyName: string;
+  logoUrl: string | null;
+  role: AppRole;
+  portal: Portal;
+  invitedBy: string | null;
+  expiresAt: string;
+};
+
+type InvitationRow = { _id: ObjectIdT; role?: string; companyId: ObjectIdT; invitedBy?: ObjectIdT | null; invitationExpiresAt: Date; isEmailVerified?: boolean; account_status?: string };
+
+/**
+ * Invitations still waiting for this email, newest first: pending, not expired, not revoked, of a live company. Shown
+ * once the account is proved (sign-in, own session), so the person can join without the email link.
+ */
+export async function listPendingInvitations(rawEmail: string, now: Date = new Date()): Promise<PendingInvitation[]> {
+  await ConnectDb();
+  const email = normalizeEmail(rawEmail);
+  const rows = await User.find({ email, invitationStatus: "pending", invitationExpiresAt: { $gt: now }, accessRevokedAt: null, companyId: { $ne: null } })
+    .select("role companyId invitedBy invitationExpiresAt isEmailVerified account_status")
+    .sort({ invitationExpiresAt: -1 })
+    .lean<InvitationRow[]>();
+  // A member who is already in (invited again) simply opens the company.
+  const waiting = rows.filter((row) => !(row.isEmailVerified && row.account_status !== "suspended"));
+  if (waiting.length === 0) return [];
+  const [cards, inviters] = await Promise.all([
+    companyCards(waiting.map((row) => row.companyId)),
+    User.find({ _id: { $in: waiting.flatMap((row) => (row.invitedBy ? [row.invitedBy] : [])) } }).select("name").lean<Array<{ _id: ObjectIdT; name?: string }>>(),
+  ]);
+  const inviterOf = new Map(inviters.map((inviter) => [String(inviter._id), inviter.name?.trim() || null]));
+  return waiting.flatMap((row) => {
+    const company = cards.get(String(row.companyId));
+    if (!company?.active) return [];
+    const role = normalizeRole(row.role) as AppRole;
+    return [
+      {
+        id: String(row._id),
+        companyId: String(row.companyId),
+        companyName: company.name,
+        logoUrl: company.logoUrl,
+        role,
+        portal: role === "external_accountant" ? ("accountant" as const) : ("crm" as const),
+        invitedBy: row.invitedBy ? inviterOf.get(String(row.invitedBy)) ?? null : null,
+        expiresAt: new Date(row.invitationExpiresAt).toISOString(),
+      },
+    ];
+  });
+}
+
+/** Why an account with a right password cannot enter a portal, naming the company concerned. */
 export async function explainNoMembership(email: string, portal: Portal): Promise<string> {
-  const rows = await User.find({ email: normalizeEmail(email), isEmailVerified: true }).select("role account_status accessRevokedAt").lean<MemberRow[]>();
+  const rows = await User.find({ email: normalizeEmail(email), isEmailVerified: true, companyId: { $ne: null } })
+    .select("role companyId account_status suspendedWithCompany accessRevokedAt updatedAt")
+    .sort({ updatedAt: -1 })
+    .lean<MemberRow[]>();
   const own = rows.filter((row) => (row.role === "external_accountant") === (portal === "accountant"));
-  if (own.some((row) => row.account_status === "suspended")) return createI18nKey("auth.accountSuspended");
-  if (own.some((row) => row.accessRevokedAt)) return createI18nKey("auth.accountRevoked");
+  const cards = await companyCards(own.flatMap((row) => (row.companyId ? [row.companyId] : [])));
+  const named = (key: string, row: MemberRow) => {
+    const company = row.companyId ? cards.get(String(row.companyId))?.name : undefined;
+    return company ? createI18nKey(`${key}In`, { company }) : createI18nKey(key);
+  };
+  const live = own.filter((row) => row.companyId && cards.has(String(row.companyId)));
+  const companySuspended = live.find((row) => row.account_status === "suspended" && (row.suspendedWithCompany || !cards.get(String(row.companyId))?.active));
+  if (companySuspended) return named("auth.companySuspended", companySuspended);
+  const suspended = live.find((row) => row.account_status === "suspended");
+  if (suspended) return named("auth.accountSuspended", suspended);
+  const removed = live.find((row) => row.accessRevokedAt);
+  if (removed) return named("auth.accountRevoked", removed);
   return createI18nKey("workspaces.errors.noCompany");
 }
 

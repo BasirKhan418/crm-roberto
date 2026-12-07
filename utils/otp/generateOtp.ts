@@ -1,10 +1,12 @@
-
-import setConnectionRedis from "./connectRedis";
+import ConnectDb from "@/db/connectDb";
+import OneTimeCode from "@/db/models/OneTimeCode";
 import { createI18nKey } from "@/lib/i18n/messages";
+import { hashOneTimeCode } from "./codeHash";
 
 const RATE_LIMIT_WINDOW_SECONDS = 5 * 60;
 const MAX_OTP_REQUESTS_PER_WINDOW = 5;
 const RESEND_COOLDOWN_SECONDS = 30;
+const PURGE_GRACE_MS = 60 * 60_000;
 
 type GenerateOtpSuccessResult = {
     success: true;
@@ -22,59 +24,59 @@ type GenerateOtpErrorResult = {
 
 export type GenerateOtpResult = GenerateOtpSuccessResult | GenerateOtpErrorResult;
 
-export const generateOtp = async (key: string, otp: string, ttl: number): Promise<GenerateOtpResult> => {
-    try{
-        const redisClient = setConnectionRedis();
-        if (redisClient.status === "wait") {
-            await redisClient.connect();
+type CodeRow = { windowStartedAt: Date; windowCount?: number; cooldownUntil?: Date | null };
+
+const secondsUntil = (date: Date, now: Date) => Math.max(1, Math.ceil((date.getTime() - now.getTime()) / 1000));
+
+/**
+ * Stores a new code for `key` (it replaces the previous one), valid `ttl` seconds. At most 5 codes per 5 minutes and one
+ * every 30 seconds per key; a refused request does not count.
+ */
+export const generateOtp = async (key: string, otp: string, ttl: number, now: Date = new Date()): Promise<GenerateOtpResult> => {
+    try {
+        await ConnectDb();
+        const row = await OneTimeCode.findOne({ key }).select("windowStartedAt windowCount cooldownUntil").lean<CodeRow | null>();
+
+        if (row?.cooldownUntil && row.cooldownUntil > now) {
+            const seconds = secondsUntil(row.cooldownUntil, now);
+            return { message: createI18nKey("serverMessages.otpCooldown", { seconds }), success: false, reason: "cooldown", retryAfterSeconds: seconds };
         }
 
-        // Rate limiting: per user can request OTP only 5 times per 5-minute window.
-        // The counter key expires after 5 minutes so the window resets automatically.
-        const countKey = `otp_count:${key}`;
-        const cooldownKey = `otp_cooldown:${key}`;
-        const attemptKey = `otp_attempts:${key}`;
-
-        const [cooldownTtl, currentCountRaw] = await Promise.all([
-            redisClient.ttl(cooldownKey),
-            redisClient.get(countKey),
-        ]);
-
-        if (cooldownTtl > 0) {
-            return {
-                message: createI18nKey("serverMessages.otpCooldown", { seconds: cooldownTtl }),
-                success: false,
-                reason: "cooldown",
-                retryAfterSeconds: cooldownTtl,
-            };
-        }
-
-        const currentCount = Number.parseInt(currentCountRaw ?? "0", 10);
-
-        // IMPORTANT: do not increment on blocked requests; otherwise failures inflate the counter.
-        if(currentCount >= MAX_OTP_REQUESTS_PER_WINDOW){
-            const retryAfterSeconds = await redisClient.ttl(countKey);
+        const windowEnd = row ? new Date(row.windowStartedAt.getTime() + RATE_LIMIT_WINDOW_SECONDS * 1000) : null;
+        const windowOpen = Boolean(windowEnd && windowEnd > now);
+        if (windowOpen && windowEnd && (row?.windowCount ?? 0) >= MAX_OTP_REQUESTS_PER_WINDOW) {
             return {
                 message: createI18nKey("serverMessages.tooManyOtpRequestsMax5Requests"),
                 success: false,
                 reason: "rate_limit",
-                retryAfterSeconds: retryAfterSeconds > 0 ? retryAfterSeconds : RATE_LIMIT_WINDOW_SECONDS,
+                retryAfterSeconds: secondsUntil(windowEnd, now),
             };
         }
 
-        await redisClient.incr(countKey);
-        const countTtl = await redisClient.ttl(countKey);
-
-        // Self-heal if TTL is missing (-1) or key is unexpectedly gone (-2).
-        if (countTtl <= 0) {
-            await redisClient.expire(countKey, RATE_LIMIT_WINDOW_SECONDS);
+        const windowStartedAt = windowOpen && row ? row.windowStartedAt : now;
+        const expiresAt = new Date(now.getTime() + ttl * 1000);
+        const purgeAfter = Math.max(expiresAt.getTime(), windowStartedAt.getTime() + RATE_LIMIT_WINDOW_SECONDS * 1000);
+        try {
+            await OneTimeCode.updateOne(
+                { key },
+                {
+                    $set: {
+                        codeHash: hashOneTimeCode(key, otp),
+                        expiresAt,
+                        attempts: 0,
+                        windowStartedAt,
+                        windowCount: windowOpen ? (row?.windowCount ?? 0) + 1 : 1,
+                        cooldownUntil: new Date(now.getTime() + RESEND_COOLDOWN_SECONDS * 1000),
+                        purgeAt: new Date(purgeAfter + PURGE_GRACE_MS),
+                    },
+                },
+                { upsert: true }
+            );
+        } catch (error) {
+            if ((error as { code?: number } | null)?.code !== 11000) throw error;
+            // A simultaneous request for the same email just stored its own code.
+            return { message: createI18nKey("serverMessages.otpCooldown", { seconds: RESEND_COOLDOWN_SECONDS }), success: false, reason: "cooldown", retryAfterSeconds: RESEND_COOLDOWN_SECONDS };
         }
-
-        await Promise.all([
-            redisClient.set(key, otp, "EX", ttl),
-            redisClient.set(cooldownKey, "1", "EX", RESEND_COOLDOWN_SECONDS),
-            redisClient.del(attemptKey),
-        ]);
 
         return { message: createI18nKey("serverMessages.otpGeneratedAndStoredSuccessfully"), success: true };
     }

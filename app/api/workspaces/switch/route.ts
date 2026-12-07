@@ -15,10 +15,11 @@ const switchSchema = z.object({ companyId: z.string().regex(/^[a-f0-9]{24}$/i), 
  */
 export async function POST(request: NextRequest) {
   try {
-    const parsed = switchSchema.safeParse(await request.json().catch(() => null));
-    if (!parsed.success) return NextResponse.json({ success: false, message: createI18nKey("workspaces.errors.notMember") }, { status: 400 });
-    const session = await getSessionAccount(parsed.data.portal);
+    const body = await request.json().catch(() => null);
+    const session = await getSessionAccount(body?.portal === "accountant" ? "accountant" : "crm");
     if (!session) return NextResponse.json({ success: false, message: createI18nKey("auth.sessionExpired") }, { status: 401 });
+    const parsed = switchSchema.safeParse(body);
+    if (!parsed.success) return NextResponse.json({ success: false, message: createI18nKey("workspaces.errors.notMember") }, { status: 400 });
 
     const membership = (await listMemberships(session.email)).find((item) => item.companyId === parsed.data.companyId.toLowerCase() && item.company);
     if (!membership) return NextResponse.json({ success: false, message: createI18nKey("workspaces.errors.notMember") }, { status: 404 });

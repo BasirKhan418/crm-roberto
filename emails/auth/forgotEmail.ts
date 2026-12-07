@@ -85,7 +85,7 @@ export const SendForgotPasswordEmail = async ({ email, otp, locale = 'fr', reset
 
     const fromAddress = process.env.EMAIL_USER_V2 || process.env.EMAIL_USER;
     const info = await emailTransporter.sendMail({
-      from: `"CRM" <${process.env.EMAIL_USER_V2 || process.env.EMAIL_USER}>`,
+      from: `"ROBY HUB" <${process.env.EMAIL_USER_V2 || process.env.EMAIL_USER}>`,
       to: email,
       subject: labels.subject,
       html: authEmailLayout({ title: labels.subject, locale, content }),

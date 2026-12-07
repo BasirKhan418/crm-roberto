@@ -20,6 +20,7 @@ import {
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
+import { PendingInvitations, type OfferedInvitation } from "@/components/auth/pending-invitations"
 import { useLocale } from "@/components/providers/locale-provider"
 import { createI18nKey as i18nKey, resolveTranslatedText, translate } from "@/lib/i18n/messages"
 import { cn } from "@/lib/utils"
@@ -77,6 +78,9 @@ export default function LoginPage() {
   const t = loginMessages[locale]
   const [isLoading, setIsLoading] = useState(false)
   const [showPassword, setShowPassword] = useState(false)
+  // Right password, no company yet, invitations waiting: the credentials are sent again with the one to join.
+  const [offer, setOffer] = useState<{ credentials: LoginValues; invitations: OfferedInvitation[] } | null>(null)
+  const [joiningId, setJoiningId] = useState<string | null>(null)
   const {
     register,
     handleSubmit,
@@ -85,43 +89,56 @@ export default function LoginPage() {
     resolver: zodResolver(loginSchema),
   })
 
+  async function signIn(data: LoginValues & { joinInvitationId?: string }) {
+    const response = await fetch("/api/login", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify(data),
+    })
+    const result = await response.json()
+    if(result.success){
+      await resetAuthMeCache()
+      toast.success(resolveTranslatedText(locale, result.message, t.toastLoginSuccess))
+      router.push(result.isOnboardingComplete ? "/dashboard" : "/onboarding")
+      return
+    }
+    if (Array.isArray(result.invitations) && result.invitations.length > 0) {
+      setOffer({ credentials: { email: data.email, password: data.password }, invitations: result.invitations })
+      return
+    }
+    toast.error(resolveTranslatedText(locale, result.message, t.toastLoginFailed))
+  }
+
   async function onSubmit(data: LoginValues) {
     setIsLoading(true)
+    setOffer(null)
     try{
-      const response = await fetch("/api/login", {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify(data),
-      })
-      const result = await response.json()
-      console.log("Login result:", result)
-        setIsLoading(false)
-        if(result.success){
-          await resetAuthMeCache()
-          toast.success(resolveTranslatedText(locale, result.message, t.toastLoginSuccess))
-          if(result.isOnboardingComplete){
-            router.push("/dashboard")
-          }
-          else{
-          
-            router.push("/onboarding")
-          }
-        }
-        else{
-          toast.error(resolveTranslatedText(locale, result.message, t.toastLoginFailed))
-        }
+      await signIn(data)
     }
     catch(error){
       toast.error(t.toastLoginError)
       console.error("Login error:", error)
+    }
+    finally{
       setIsLoading(false)
     }
-    // setTimeout(() => {
-    //   setIsLoading(false)
-    //   router.push("/dashboard")
-    // }, 1500)
+  }
+
+  async function onJoin(invitationId: string) {
+    if (!offer) return
+    setJoiningId(invitationId)
+    try{
+      await signIn({ ...offer.credentials, joinInvitationId: invitationId })
+    }
+    catch(error){
+      toast.error(t.toastLoginError)
+      console.error("Join error:", error)
+    }
+    finally{
+      setJoiningId(null)
+    }
   }
 
   return (
@@ -212,6 +229,12 @@ export default function LoginPage() {
           )}
         </Button>
       </form>
+
+      {offer ? (
+        <div className="mx-auto max-w-sm">
+          <PendingInvitations invitations={offer.invitations} joiningId={joiningId} onJoin={onJoin} />
+        </div>
+      ) : null}
 
       <div className="mx-auto max-w-sm space-y-3">
         <div className="flex items-center gap-3">

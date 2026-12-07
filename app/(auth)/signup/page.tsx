@@ -60,6 +60,8 @@ type InvitationDetails = {
   companyLogoUrl?: string | null;
   hasAccount?: boolean;
   signedIn?: boolean;
+  /** This browser is signed in with another email. */
+  signedInAs?: string | null;
 };
 
 const roleLabels = {
@@ -379,6 +381,12 @@ export default function SignupPage() {
             ) : null}
           </div>
 
+          {invitation?.signedInAs ? (
+            <p data-testid="invitation-signed-in-as" className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">
+              {translate(locale, "workspaces.invitation.signedInAs", { current: invitation.signedInAs, invited: invitation.email })}
+            </p>
+          ) : null}
+
           <form
             data-testid="invitation-form"
             data-mode={mode}
@@ -436,9 +444,13 @@ export default function SignupPage() {
               {errors.password ? (
                 <p className="text-xs font-medium text-red-600">{resolveTranslatedText(locale, errors.password.message)}</p>
               ) : null}
-              {mode === "existing" ? (
+              {mode === "existing" && invitation ? (
                 <p className="text-xs text-zinc-500">
-                  <Link href="/forgot-password" target="_blank" className="font-semibold text-[#001e3c] underline-offset-4 hover:underline">
+                  <Link
+                    href={`/forgot-password?${new URLSearchParams({ email: invitation.email, next: `/signup?invitationToken=${invitationToken}` })}`}
+                    data-testid="invitation-forgot"
+                    className="font-semibold text-[#001e3c] underline-offset-4 hover:underline"
+                  >
                     {translate(locale, "workspaces.invitation.forgot")}
                   </Link>{" "}
                   {translate(locale, "workspaces.invitation.forgotHint")}
