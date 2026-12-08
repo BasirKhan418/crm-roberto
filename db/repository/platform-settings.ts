@@ -15,6 +15,7 @@ import { SYSTEM_ACTOR_ID } from "@/db/repository/admin-commercial-common";
 import { CATALOGUE_MODULE_KEYS, isCoreModuleKey } from "@/lib/modules/catalogue";
 import { invalidateEntitlements } from "@/lib/modules/entitlements";
 import {
+  DEFAULT_TRIAL_MODULE_KEYS,
   mergePlatformSettings,
   normalizePlatformSettings,
   TRIAL_PLAN_KEY,
@@ -100,13 +101,22 @@ export async function updatePlatformSettings(update: PlatformSettingsUpdate, act
   return saved;
 }
 
-/** Ensures the settings row and the trial plan exist (first start, tests). */
+/**
+ * Ensures the settings row and the trial plan exist (first start, tests, every trial start, the Super Admin page).
+ * A row that no Super Admin has saved yet and lists no trial module gets the default modules: rows created before the
+ * model had that default were stored with an empty list, which gave trial companies no modules at all.
+ */
 export async function ensurePlatformDefaults(): Promise<PlatformSettingsView> {
   await ConnectDb();
   await PlatformSettings.updateOne({ key: "default" }, { $setOnInsert: { key: "default" } }, { upsert: true });
+  const filled = await PlatformSettings.updateOne(
+    { key: "default", updatedByAdminId: null, "trial.moduleKeys": { $size: 0 } },
+    { $set: { "trial.moduleKeys": [...DEFAULT_TRIAL_MODULE_KEYS] } }
+  );
   clearPlatformSettingsCache();
   const settings = await getPlatformSettings({ fresh: true });
   const plan = await Plan.exists({ key: TRIAL_PLAN_KEY });
-  if (!plan) await syncTrialPlan(settings);
+  if (!plan || filled.modifiedCount > 0) await syncTrialPlan(settings);
+  if (filled.modifiedCount > 0) await invalidateEntitlements();
   return settings;
 }

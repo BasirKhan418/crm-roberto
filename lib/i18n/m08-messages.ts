@@ -18,7 +18,8 @@ const leadEn = {
   subtitle: 'Projects, teams, progress, alerts and money at a glance',
 };
 const leadFr = {
-  nav: 'Chantiers',
+  // Not "Chantiers": construction companies already have « Chantiers » (their projects) in the menu.
+  nav: 'Pilotage chantiers',
   entityName: 'Tableau de bord chantiers',
   title: 'Tableau de bord chantiers',
   subtitle: 'Chantiers, équipes, avancement, alertes et montants en un coup d’œil',

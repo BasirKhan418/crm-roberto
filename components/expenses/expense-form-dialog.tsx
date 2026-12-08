@@ -872,9 +872,9 @@ export function ExpenseFormDialog({
       confirmEditDescriptionActivate: 'Cette action finalise le brouillon et le rend exploitable.',
       confirmEditDescriptionActivateAndPay: 'Cette action finalise le brouillon et enregistre immédiatement le paiement complet.',
       confirmEditDescriptionPaidFinancialWarning:
-        'Attention : des valeurs financieres ont ete modifiees sur une depense payee. Cela peut impacter les totaux payes et la coherence comptable.',
+        'Attention : des valeurs financières ont été modifiées sur une dépense payée. Cela peut impacter les totaux payés et la cohérence comptable.',
       confirmEditDescriptionPaidFinancialSummary: (paid: string, remaining: string) =>
-        `Historique paye conserve a ${paid}. Nouveau solde restant projete : ${remaining}.`,
+        `Historique payé conservé à ${paid}. Nouveau solde restant projeté : ${remaining}.`,
       confirmEditCancel: 'Annuler',
       confirmEditAction: 'Confirmer',
       addSupplier: 'Ajout rapide fournisseur',

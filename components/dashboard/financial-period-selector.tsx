@@ -73,14 +73,14 @@ export function FinancialPeriodSelector({ value, onChange }: FinancialPeriodSele
       endDate: 'End date',
     },
     fr: {
-      period: 'Periode',
+      period: 'Période',
       month: 'Mois',
       quarter: 'Trimestre',
-      year: 'Annee',
+      year: 'Année',
       custom: 'Personnalisee',
-      yearLabel: 'Annee',
+      yearLabel: 'Année',
       quarterLabel: 'Trimestre',
-      startDate: 'Date debut',
+      startDate: 'Date début',
       endDate: 'Date fin',
     },
   }[locale];

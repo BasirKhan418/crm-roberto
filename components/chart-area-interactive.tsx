@@ -153,7 +153,7 @@ export function ChartAreaInteractive() {
       last3Months: "3 derniers mois",
       last30Days: "30 derniers jours",
       last7Days: "7 derniers jours",
-      selectValue: "Selectionner une periode",
+      selectValue: "Sélectionner une période",
       visitors: "Visiteurs",
       desktop: "Ordinateur",
       mobile: "Mobile",

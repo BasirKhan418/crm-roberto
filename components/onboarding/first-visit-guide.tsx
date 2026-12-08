@@ -107,7 +107,7 @@ const TOUR_BY_ROUTE: Record<string, (locale: Locale) => TourStep[]> = {
     {
       element: '[data-tour-catalogue-search]',
       title: locale === 'fr' ? 'Étape 4 - Recherche' : 'Step 4 - Search',
-      description: locale === 'fr' ? 'Retrouvez vite un element par nom ou description.' : 'Find any item quickly by name or description.',
+      description: locale === 'fr' ? 'Retrouvez vite un élément par nom ou description.' : 'Find any item quickly by name or description.',
     },
     {
       element: '[data-tour-catalogue-filters]',
@@ -361,7 +361,7 @@ const TOUR_BY_ROUTE: Record<string, (locale: Locale) => TourStep[]> = {
       title: locale === 'fr' ? 'Étape 1 - Espace notes' : 'Step 1 - Notes workspace',
       description:
         locale === 'fr'
-          ? 'Cette page centralise vos notes de suivi liees aux clients et fournisseurs.'
+          ? 'Cette page centralise vos notes de suivi liées aux clients et fournisseurs.'
           : 'This page centralizes follow-up notes linked to clients and suppliers.',
     },
     {
@@ -393,7 +393,7 @@ const TOUR_BY_ROUTE: Record<string, (locale: Locale) => TourStep[]> = {
       title: locale === 'fr' ? 'Étape 5 - Liste des notes' : 'Step 5 - Notes list',
       description:
         locale === 'fr'
-          ? 'Parcourez les cartes de notes et ouvrez les actions rapides pour modifier, supprimer ou marquer terminee.'
+          ? 'Parcourez les cartes de notes et ouvrez les actions rapides pour modifier, supprimer ou marquer terminée.'
           : 'Browse note cards and use quick actions to edit, delete, or mark done.',
     },
     {

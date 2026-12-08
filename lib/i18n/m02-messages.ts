@@ -663,8 +663,8 @@ export const m02Messages = {
       commentRequired: 'Un commentaire est obligatoire pour cette étape.',
       entityNames: { client: 'Client', supplier: 'Fournisseur', quote: 'Devis', invoice: 'Facture', project: 'Projet', task: 'Tâche', record: 'Fiche' },
       notification: {
-        headline: '{entity} passé(e) à l’étape « {step} »',
-        headlineNoStep: '{entity} passé(e) à une nouvelle étape',
+        headline: '{entity} : passage à l’étape « {step} »',
+        headlineNoStep: '{entity} : passage à une nouvelle étape',
       },
       invalidStepFilter: 'Choisissez une étape du flux actif.',
       ui: {

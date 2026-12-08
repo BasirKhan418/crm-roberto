@@ -103,10 +103,10 @@ export function AttachmentPreviewDialog({ open, onOpenChange, attachment, locale
       unsupported: 'Preview is not available for this file type.',
     },
     fr: {
-      title: 'Apercu piece jointe',
-      description: 'Visualisez la piece jointe avant telechargement.',
+      title: 'Aperçu pièce jointe',
+      description: 'Visualisez la pièce jointe avant téléchargement.',
       openInTab: 'Ouvrir dans un nouvel onglet',
-      unsupported: 'Apercu non disponible pour ce type de fichier.',
+      unsupported: 'Aperçu non disponible pour ce type de fichier.',
     },
   }[locale];
 

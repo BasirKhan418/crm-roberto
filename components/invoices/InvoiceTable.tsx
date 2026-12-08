@@ -374,7 +374,7 @@ export default function InvoiceTable({
           {canManageActions && onCreateTicket ? (
             <DropdownMenuItem onSelect={() => onCreateTicket(invoice)}>
               <MessageSquarePlusIcon className="size-4" />
-              {labels.createTicket ?? (locale === 'fr' ? 'Creer un ticket' : 'Create ticket')}
+              {labels.createTicket ?? (locale === 'fr' ? 'Créer un ticket' : 'Create ticket')}
             </DropdownMenuItem>
           ) : null}
           {canManageActions && onRecordPayment && invoice.status !== 'paid' ? (
@@ -555,7 +555,7 @@ export default function InvoiceTable({
                           size="icon"
                           variant="outline"
                           className="size-8 shrink-0"
-                          aria-label={labels.createTicket ?? (locale === 'fr' ? 'Creer un ticket' : 'Create ticket')}
+                          aria-label={labels.createTicket ?? (locale === 'fr' ? 'Créer un ticket' : 'Create ticket')}
                           onClick={() => onCreateTicket(invoice)}
                         >
                           <MessageSquarePlusIcon className="size-4" />
@@ -578,7 +578,7 @@ export default function InvoiceTable({
                   <Checkbox
                     checked={allVisibleSelected}
                     onCheckedChange={(checked) => onToggleSelectAllVisible?.(Boolean(checked))}
-                    aria-label={locale === 'fr' ? 'Tout selectionner' : 'Select all visible'}
+                    aria-label={locale === 'fr' ? 'Tout sélectionner' : 'Select all visible'}
                   />
                 </TableHead>
               ) : null}
@@ -757,7 +757,7 @@ export default function InvoiceTable({
                               size="icon"
                               variant="outline"
                               className="size-8"
-                              aria-label={labels.createTicket ?? (locale === 'fr' ? 'Creer un ticket' : 'Create ticket')}
+                              aria-label={labels.createTicket ?? (locale === 'fr' ? 'Créer un ticket' : 'Create ticket')}
                               onClick={() => onCreateTicket(invoice)}
                             >
                               <MessageSquarePlusIcon className="size-4" />

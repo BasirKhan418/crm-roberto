@@ -586,10 +586,13 @@ export default function ExpensesPage() {
   const {
     expenses: draftPanelExpenses,
     pagination: draftPanelPagination,
+    totals: draftPanelTotals,
     refetch: refetchDraftPanel,
   } = useExpenses({
     page: 1,
-    limit: 5000,
+    // The list API returns at most 100 rows; the KPI amount comes from the totals over every draft.
+    limit: 100,
+    includeTotals: true,
     status: 'draft',
     categoryId: categoryFilter || undefined,
     supplierId: supplierFilter || undefined,
@@ -907,7 +910,7 @@ export default function ExpensesPage() {
       archive: 'Archiver',
       settleExpense: 'Solder la dépense',
       addPayment: 'Ajouter un paiement',
-      createTicket: 'Creer un ticket',
+      createTicket: 'Créer un ticket',
       delete: 'Supprimer',
       deleteDraft: 'Supprimer brouillon',
       noReference: '-',
@@ -946,7 +949,7 @@ export default function ExpensesPage() {
       actionRestoreSuccess: 'Dépense restaurée',
       actionDeleteSuccess: 'Dépense supprimée',
       actionDeleteDraftSuccess: 'Brouillon supprimé',
-      ticketCreated: 'Ticket cree',
+      ticketCreated: 'Ticket créé',
       settleExpenseSuccess: 'Dépense soldée',
       addPaymentSuccess: 'Paiement ajouté',
       actionFailed: 'Échec action',
@@ -1160,7 +1163,9 @@ export default function ExpensesPage() {
         key: 'drafts',
         label: t.kpiDrafts,
         count: draftsCount,
-        amount: draftPanelExpenses.reduce((sum, expense) => sum + Math.max(0, Math.round(expense.amountInclVatCents || 0)), 0),
+        amount:
+          draftPanelTotals?.totalTtcCents ??
+          draftPanelExpenses.reduce((sum, expense) => sum + Math.max(0, Math.round(expense.amountInclVatCents || 0)), 0),
         variant: 'orange-bold',
         icon: 'clock',
         active: statusFilter === 'draft',
@@ -1211,6 +1216,7 @@ export default function ExpensesPage() {
     ],
     [
       draftPanelExpenses,
+      draftPanelTotals,
       draftsCount,
       paidCount,
       paidExpenses,

@@ -40,13 +40,13 @@ export default function MyExpensesTodayWidget() {
       loadError: 'Could not load today\'s expense snapshot.',
     },
     fr: {
-      title: 'Mes depenses aujourd hui',
-      description: 'Vue rapide du jour pour la saisie des depenses et le suivi en attente.',
-      enteredToday: 'Saisies aujourd hui',
-      dueThisWeek: 'Echeances cette semaine',
-      tickets: 'Tickets en attente de reponse',
-      quickExpense: 'Nouvelle depense',
-      loadError: 'Impossible de charger le resume du jour.',
+      title: 'Mes dépenses aujourd’hui',
+      description: 'Vue rapide du jour pour la saisie des dépenses et le suivi en attente.',
+      enteredToday: 'Saisies aujourd’hui',
+      dueThisWeek: 'Échéances cette semaine',
+      tickets: 'Tickets en attente de réponse',
+      quickExpense: 'Nouvelle dépense',
+      loadError: 'Impossible de charger le résumé du jour.',
     },
   }[locale];
 

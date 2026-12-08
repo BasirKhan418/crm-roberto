@@ -6,6 +6,9 @@ import { customFieldsInputSchema } from "@/validators/custom-field.schema";
 const emptyToUndefined = (val: unknown) =>
   typeof val === 'string' && val.trim() === '' ? undefined : val;
 
+// A new item has no stored value to clear: null (the form's "no file") means "not given".
+const blankToUndefined = (val: unknown) => (val === null ? undefined : emptyToUndefined(val));
+
 const emptyToNull = (val: unknown) =>
   typeof val === 'string' && val.trim() === '' ? null : val;
 
@@ -28,7 +31,7 @@ const toNumber = (val: unknown) => {
 };
 
 const createOptionalDescription = z.preprocess(
-  emptyToUndefined,
+  blankToUndefined,
   z.string().trim().min(1).max(1000, i18nKey('validation.descriptionMax1000')).optional()
 );
 
@@ -37,11 +40,11 @@ const updateOptionalDescription = z.preprocess(
   z.string().trim().min(1).max(1000, i18nKey('validation.descriptionMax1000')).nullable().optional()
 );
 
-const createOptionalString = z.preprocess(emptyToUndefined, z.string().trim().min(1).optional());
+const createOptionalString = z.preprocess(blankToUndefined, z.string().trim().min(1).optional());
 const updateOptionalNullableString = z.preprocess(emptyToNull, z.string().trim().min(1).nullable().optional());
 
 const createOptionalUrl = z.preprocess(
-  emptyToUndefined,
+  blankToUndefined,
   z.string().trim().url(i18nKey('validation.attachmentUrlInvalid')).optional()
 );
 const updateOptionalNullableUrl = z.preprocess(

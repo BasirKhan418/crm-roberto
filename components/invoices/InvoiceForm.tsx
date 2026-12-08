@@ -80,7 +80,7 @@ export default function InvoiceForm({ defaultClientId, defaultQuoteId, defaultDu
       dueDate: '\u00c9ch\u00e9ance',
       client: 'Client',
       subject: 'Objet',
-      subjectPlaceholder: 'Creation de site web, installation POS, maintenance...',
+      subjectPlaceholder: 'Création de site web, installation POS, maintenance...',
       lineItems: 'Produits / Services',
       notes: 'Notes',
       notesPlaceholder: 'Ajoutez des notes de paiement ou l\u00e9gales...',

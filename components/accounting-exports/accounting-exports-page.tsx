@@ -34,7 +34,7 @@ const STATUS_LABELS = {
     unpaid: 'Impaye',
     partial: 'Paiement partiel',
     partial_paid: 'Paiement partiel',
-    paid: 'Regle',
+    paid: 'Réglé',
     overdue: 'En retard',
   },
 } as const;
@@ -91,26 +91,26 @@ const copy = {
   },
   fr: {
     title: 'Exports',
-    subtitle: 'Telechargez les ecritures comptables, le resume TVA et le grand livre avec les memes filtres que le tableau.',
+    subtitle: 'Téléchargez les écritures comptables, le résumé TVA et le grand livre avec les mêmes filtres que le tableau.',
     type: 'Perimetre',
     status: 'Statut',
-    category: 'Categorie',
+    category: 'Catégorie',
     all: 'Tous',
     purchase: 'Achats seulement',
     sale: 'Ventes seulement',
-    accountingRows: 'Ecritures comptables',
-    accountingRowsHelp: 'Lignes detaillees achats et ventes avec tiers, reference, categorie et TVA.',
-    vatSummary: 'Resume TVA',
-    vatSummaryHelp: 'TVA collectee, TVA deductible et solde net pour la periode choisie.',
+    accountingRows: 'Écritures comptables',
+    accountingRowsHelp: 'Lignes détaillées achats et ventes avec tiers, référence, catégorie et TVA.',
+    vatSummary: 'Résumé TVA',
+    vatSummaryHelp: 'TVA collectée, TVA déductible et solde net pour la période choisie.',
     generalLedger: 'Grand livre',
-    generalLedgerHelp: 'Lignes debit et credit de style journal a partir des achats et ventes.',
+    generalLedgerHelp: 'Lignes débit et crédit de style journal à partir des achats et ventes.',
     csv: 'CSV',
     xlsx: 'XLSX',
     filterHint: 'Chaque carte export est coloree par dataset pour mieux distinguer les sorties comptables, TVA et grand livre.',
-    accountingRowsTone: 'Lignes operationnelles',
-    vatSummaryTone: 'Synthese TVA',
+    accountingRowsTone: 'Lignes opérationnelles',
+    vatSummaryTone: 'Synthèse TVA',
     generalLedgerTone: 'Pack grand livre',
-    preparing: 'Preparation...',
+    preparing: 'Préparation...',
   },
 } as const;
 
@@ -239,7 +239,7 @@ export function AccountingExportsPage({ sessionEndpoint, lookupsEndpoint, downlo
   }
 
   if (exportsEnabled === false) {
-    return <EmptyState message={locale === 'fr' ? 'Les exports sont desactives pour cette entreprise.' : 'Exports are disabled for this company.'} />;
+    return <EmptyState message={locale === 'fr' ? 'Les exports sont désactivés pour cette entreprise.' : 'Exports are disabled for this company.'} />;
   }
 
   return (

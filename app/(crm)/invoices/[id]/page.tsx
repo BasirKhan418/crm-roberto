@@ -208,6 +208,8 @@ export default function InvoiceDetailPage() {
       companyInfo: 'Company info',
       clientInfo: 'Client info',
       owner: 'Owner',
+      clientName: 'Name',
+      clientCompany: 'Company',
       phone: 'Phone',
       email: 'Email',
       address: 'Address',
@@ -277,7 +279,7 @@ export default function InvoiceDetailPage() {
       download: 'T\u00e9l\u00e9charger PDF',
       addPayment: 'Enregistrer un paiement',
       addingPayment: 'Ajout du paiement...',
-      paymentAdded: 'Paiement ajoute avec succes',
+      paymentAdded: 'Paiement ajouté avec succès',
       addPaymentFailed: 'Impossible d\'ajouter le paiement',
       paymentUpdated: 'Ligne de paiement modifiée',
       paymentDeleted: 'Ligne de paiement supprimée',
@@ -288,10 +290,12 @@ export default function InvoiceDetailPage() {
       date: 'Date',
       dueDate: '\u00c9ch\u00e9ance',
       status: 'Statut',
-      convertedFrom: 'Convert\u00ede depuis',
+      convertedFrom: 'Convertie depuis',
       companyInfo: 'Informations soci\u00e9t\u00e9',
       clientInfo: 'Informations client',
       owner: 'Responsable',
+      clientName: 'Nom',
+      clientCompany: 'Entreprise',
       phone: 'T\u00e9l\u00e9phone',
       email: 'E-mail',
       address: 'Adresse',
@@ -348,7 +352,7 @@ export default function InvoiceDetailPage() {
       deleteInvoiceDescription: 'Cette action supprime definitivement la facture et son historique de paiements.',
       deleteInvoiceAction: 'Supprimer la facture',
       deletingInvoice: 'Suppression de la facture...',
-      invoiceDeleted: 'Facture supprimee',
+      invoiceDeleted: 'Facture supprimée',
       invoiceDeleteFailed: 'Impossible de supprimer la facture',
       createTicket: 'Créer un ticket',
       ticketCreated: 'Ticket créé avec succès',
@@ -831,8 +835,8 @@ export default function InvoiceDetailPage() {
               <section className="rounded-xl border border-border/70 bg-card p-4">
                 <h2 className="mb-2 font-heading text-base font-semibold">{t.clientInfo}</h2>
                 <dl className="space-y-1.5 text-sm">
-                  <div className="flex justify-between gap-3"><dt className="text-muted-foreground">Name</dt><dd className="text-right font-medium">{invoice.clientSnapshot.fullName || t.noData}</dd></div>
-                  <div className="flex justify-between gap-3"><dt className="text-muted-foreground">Company</dt><dd className="text-right font-medium">{invoice.clientSnapshot.companyName || t.noData}</dd></div>
+                  <div className="flex justify-between gap-3"><dt className="text-muted-foreground">{t.clientName}</dt><dd className="text-right font-medium">{invoice.clientSnapshot.fullName || t.noData}</dd></div>
+                  <div className="flex justify-between gap-3"><dt className="text-muted-foreground">{t.clientCompany}</dt><dd className="text-right font-medium">{invoice.clientSnapshot.companyName || t.noData}</dd></div>
                   <div className="flex justify-between gap-3"><dt className="text-muted-foreground">{t.phone}</dt><dd className="text-right font-medium">{invoice.clientSnapshot.phone || t.noData}</dd></div>
                   <div className="flex justify-between gap-3"><dt className="text-muted-foreground">{t.email}</dt><dd className="text-right font-medium">{invoice.clientSnapshot.email || t.noData}</dd></div>
                   <div className="flex justify-between gap-3"><dt className="text-muted-foreground">{t.address}</dt><dd className="text-right font-medium whitespace-pre-line">{(hasStructuredAddress(invoice.clientSnapshot.addressDetails) ? formatStructuredAddress(invoice.clientSnapshot.addressDetails) : invoice.clientSnapshot.address) || t.noData}</dd></div>

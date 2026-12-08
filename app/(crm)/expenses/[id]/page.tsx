@@ -983,7 +983,7 @@ export default function ExpenseDetailPage() {
           heroAttachments: 'Fichiers joints',
           expandSection: 'Developper la section',
           collapseSection: 'Replier la section',
-          paginationPrevious: 'Precedent',
+          paginationPrevious: 'Précédent',
           paginationNext: 'Suivant',
           paginationPage: (page: number, total: number) => `Page ${page} sur ${total}`,
         },

@@ -47,17 +47,17 @@ const sidebarMessages = {
   },
   fr: {
     workspace: 'Espace comptable',
-    tagline: 'Meme shell, acces portail securise',
+    tagline: 'Accès sécurisé au portail comptable',
     badgeTitles: {
-      toProcessPurchases: (n: number) => `${n} facture(s) achat a traiter`,
-      toProcessSales: (n: number) => `${n} facture(s) vente a traiter`,
+      toProcessPurchases: (n: number) => `${n} facture(s) achat à traiter`,
+      toProcessSales: (n: number) => `${n} facture(s) vente à traiter`,
       unreadTickets: (n: number) => `${n} ticket(s) non lu(s)`,
       assignedTickets: (n: number) => `${n} ticket(s) ouvert(s) assignes`,
     },
     readOnly: 'Lecture seule',
     scope: 'Perimetre entreprise',
     session: 'Session',
-    logout: 'Deconnexion',
+    logout: 'Déconnexion',
     accountant: 'Comptable externe',
     nav: {
       dashboard: 'Tableau de bord',

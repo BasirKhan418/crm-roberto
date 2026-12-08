@@ -10,6 +10,9 @@ import { createCatalogueItemSchema, updateCatalogueItemSchema } from '@/validato
 import { resolveTranslatedText } from '@/lib/i18n/messages';
 import { centsToEuros, eurosToCents } from '@/lib/price';
 import { useLocale } from '@/components/providers/locale-provider';
+import { useAuthMe } from '@/hooks/useAuthMe';
+import { useCompanyDefaults } from '@/hooks/useCompanyDefaults';
+import { hasModuleActionAccess } from '@/lib/route-access';
 import { Button } from '@/components/ui/button';
 import {
   Dialog,
@@ -26,7 +29,9 @@ import { localizeServerMessage } from "@/lib/i18n/client-locale";
 
 type CatalogueType = 'product' | 'service';
 type CatalogueCurrency = 'EUR';
-const VAT_PRESET_OPTIONS = [17, 8, 3, 0, 20] as const;
+// Luxembourg rates, the company default (Settings → Company defaults may narrow or change them).
+const VAT_PRESET_OPTIONS: readonly number[] = [17, 14, 8, 3, 0];
+const DEFAULT_VAT_RATE = 17;
 const ALLOWED_ATTACHMENT_TYPES = [
   'image/png',
   'image/jpeg',
@@ -190,8 +195,20 @@ export default function CatalogueItemModal({ open, mode, item, onClose, onSaved,
   const [type, setType] = useState<CatalogueType | ''>('');
   const [priceInput, setPriceInput] = useState('');
   const [costInput, setCostInput] = useState('');
-  const [vatRate, setVatRate] = useState('17');
+  const { user } = useAuthMe();
+  const canReadDefaults = hasModuleActionAccess({ role: user?.role, modulePermissions: user?.modulePermissions, moduleKey: 'settings', action: 'view' });
+  const { data: companyDefaults } = useCompanyDefaults(canReadDefaults);
+  // The rates the company allows (Settings → Company defaults), highest first; the built-in list without access.
+  const vatPresets = useMemo<readonly number[]>(() => {
+    const allowed = companyDefaults?.defaults.allowedVatRates;
+    return allowed && allowed.length > 0 ? [...allowed].sort((a, b) => b - a) : VAT_PRESET_OPTIONS;
+  }, [companyDefaults]);
+  const newItemVatRate = companyDefaults?.defaults.defaultVatRate ?? DEFAULT_VAT_RATE;
+  const [vatRate, setVatRate] = useState(String(DEFAULT_VAT_RATE));
   const [vatMode, setVatMode] = useState<'preset' | 'custom'>('preset');
+  const vatTouchedRef = useRef(false);
+  // A rate outside the list (an older item, or one the company no longer offers) shows in the "Other" field.
+  const vatIsCustom = vatMode === 'custom' || !vatPresets.includes(Number(vatRate));
   const [currency, setCurrency] = useState<CatalogueCurrency>('EUR');
   const [attachmentUrl, setAttachmentUrl] = useState<string | null>(null);
   const [attachmentKey, setAttachmentKey] = useState<string | null>(null);
@@ -242,7 +259,7 @@ export default function CatalogueItemModal({ open, mode, item, onClose, onSaved,
       setPriceInput(centsToEuros(item.priceExcludingTax));
       setCostInput(typeof item.costPriceExcludingTax === 'number' ? centsToEuros(item.costPriceExcludingTax) : '');
       setVatRate(String(item.vatRate));
-      setVatMode(VAT_PRESET_OPTIONS.includes(item.vatRate as (typeof VAT_PRESET_OPTIONS)[number]) ? 'preset' : 'custom');
+      setVatMode('preset');
       setCurrency(item.currency ?? 'EUR');
       setAttachmentUrl(item.attachmentUrl ?? null);
       setAttachmentKey(item.attachmentKey ?? null);
@@ -255,7 +272,7 @@ export default function CatalogueItemModal({ open, mode, item, onClose, onSaved,
       setType('');
       setPriceInput('');
       setCostInput('');
-      setVatRate('17');
+      setVatRate(String(DEFAULT_VAT_RATE));
       setVatMode('preset');
       setCurrency('EUR');
       setAttachmentUrl(null);
@@ -266,10 +283,19 @@ export default function CatalogueItemModal({ open, mode, item, onClose, onSaved,
       setCustomFields({});
     }
 
+    vatTouchedRef.current = false;
     setCustomFieldErrors(null);
     setApiError(null);
     setErrors({});
   }, [open, mode, item]);
+
+  // A new item starts at the company's default VAT rate once the company defaults are known (unless changed by hand).
+  useEffect(() => {
+    if (open && mode === 'add' && !vatTouchedRef.current) {
+      setVatRate(String(newItemVatRate));
+      setVatMode('preset');
+    }
+  }, [open, mode, newItemVatRate]);
 
   useEffect(() => {
     if (!open) {
@@ -577,12 +603,13 @@ export default function CatalogueItemModal({ open, mode, item, onClose, onSaved,
               <select
                 id="catalogue-vat-select"
                 className="flex h-8 w-full rounded-md border border-input bg-transparent px-2.5 py-1 text-sm leading-none shadow-xs outline-none transition-[color,box-shadow] focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50"
-                value={vatMode === 'custom' ? 'other' : vatRate}
+                value={vatIsCustom ? 'other' : vatRate}
                 onChange={(event) => {
+                  vatTouchedRef.current = true;
                   const next = event.target.value;
                   if (next === 'other') {
                     setVatMode('custom');
-                    if (VAT_PRESET_OPTIONS.includes(Number(vatRate) as (typeof VAT_PRESET_OPTIONS)[number])) {
+                    if (vatPresets.includes(Number(vatRate))) {
                       setVatRate('');
                     }
                     return;
@@ -592,14 +619,14 @@ export default function CatalogueItemModal({ open, mode, item, onClose, onSaved,
                   setVatRate(next);
                 }}
               >
-                {VAT_PRESET_OPTIONS.map((value) => (
+                {vatPresets.map((value) => (
                   <option key={value} value={String(value)}>
                     {value}%
                   </option>
                 ))}
                 <option value="other">{t.vatOther}</option>
               </select>
-              {vatMode === 'custom' ? (
+              {vatIsCustom ? (
                 <div className="relative">
                   <Input
                     id="catalogue-vat-custom"
@@ -609,7 +636,11 @@ export default function CatalogueItemModal({ open, mode, item, onClose, onSaved,
                     step="0.1"
                     className="no-number-spinner pr-6.5 text-sm md:text-sm"
                     value={vatRate}
-                    onChange={(e) => setVatRate(e.target.value)}
+                    onChange={(e) => {
+                      vatTouchedRef.current = true;
+                      setVatMode('custom');
+                      setVatRate(e.target.value);
+                    }}
                     placeholder={t.vatCustom}
                     aria-invalid={Boolean(errors.vatRate)}
                   />

@@ -141,7 +141,7 @@ describe("serialisation, checksum, manifest", () => {
     const base = { exportedAt: "2026-12-05T08:00:00.000Z", companyId: "c1", schemaVersion: EXPORT_SCHEMA_VERSION } as const;
     const withFiles = buildReadme({ ...base, includeFiles: true });
     expect(withFiles).toContain("== English ==");
-    expect(withFiles).toContain("== Francais ==");
+    expect(withFiles).toContain("== Français ==");
     expect(withFiles).toContain("files/<storage key>");
     expect(buildReadme({ ...base, includeFiles: false })).toContain("NOT included");
   });

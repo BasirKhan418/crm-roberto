@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 
 import { getAdminSession } from "@/app/api/admin/_shared";
-import { getPlatformSettings, updatePlatformSettings } from "@/db/repository/platform-settings";
+import { ensurePlatformDefaults, updatePlatformSettings } from "@/db/repository/platform-settings";
 import { createI18nKey } from "@/lib/i18n/messages";
 import { readJsonBody } from "@/lib/modules/commercial-http";
 import { platformSettingsUpdateSchema } from "@/lib/trial/config";
@@ -13,7 +13,7 @@ export async function GET() {
   const session = await getAdminSession();
   if (!session.success) return session.response;
   try {
-    return NextResponse.json({ success: true, item: await getPlatformSettings({ fresh: true }) });
+    return NextResponse.json({ success: true, item: await ensurePlatformDefaults() });
   } catch (error) {
     console.error("[GET /api/admin/platform-settings]", error);
     return NextResponse.json({ success: false, message: createI18nKey("serverMessages.internalError") }, { status: 500 });

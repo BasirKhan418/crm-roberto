@@ -64,17 +64,17 @@ function FinancialMetricCards({ metrics, loading }: { metrics: FinancialMetrics;
     },
     fr: {
       revenue: 'Total revenus',
-      revenueHint: 'Factures de vente emises, hors TVA',
-      expenses: 'Total depenses',
+      revenueHint: 'Factures de vente émises, hors TVA',
+      expenses: 'Total dépenses',
       expensesHint: 'Factures achat actives, hors TVA',
       grossProfit: 'Marge brute',
-      grossProfitHint: 'Revenus moins depenses',
-      collectedVat: 'TVA collectee',
+      grossProfitHint: 'Revenus moins dépenses',
+      collectedVat: 'TVA collectée',
       collectedVatHint: 'TVA sur les ventes',
-      deductibleVat: 'TVA deductible',
+      deductibleVat: 'TVA déductible',
       deductibleVatHint: 'TVA recuperable sur les achats',
       vatBalance: 'Solde TVA',
-      vatBalanceHint: 'TVA collectee moins deductible',
+      vatBalanceHint: 'TVA collectée moins déductible',
     },
   }[locale];
 
@@ -131,9 +131,9 @@ function ExpensesByCategoryChart({ data, loading }: { data: FinancialCategorySpe
       empty: 'No category data for this period.',
     },
     fr: {
-      title: 'Depenses par categorie',
-      description: 'Repartition de la periode selectionnee',
-      empty: 'Aucune donnee categorie sur cette periode.',
+      title: 'Dépenses par catégorie',
+      description: 'Répartition de la période sélectionnée',
+      empty: 'Aucune donnée catégorie sur cette période.',
     },
   }[locale];
 
@@ -194,8 +194,8 @@ function MonthlyTrendChart({ data, loading }: { data: FinancialMonthlyTrendPoint
     },
     fr: {
       title: 'Tendance 12 mois',
-      description: 'Evolution glissante revenus et depenses',
-      expenses: 'Depenses',
+      description: 'Évolution glissante revenus et dépenses',
+      expenses: 'Dépenses',
       revenue: 'Revenus',
       empty: 'Aucune tendance mensuelle pour le moment.',
     },
@@ -259,10 +259,10 @@ function FinancialComparisonChart({ data, loading }: { data: FinancialComparison
       empty: 'No comparison available yet.',
     },
     fr: {
-      title: 'Periode actuelle vs precedente',
+      title: 'Période actuelle vs précédente',
       description: 'Comparaison rapide des principaux signaux',
       current: 'Actuelle',
-      previous: 'Precedente',
+      previous: 'Précédente',
       empty: 'Aucune comparaison disponible.',
     },
   }[locale];
@@ -323,10 +323,10 @@ function TopSuppliersChart({ data, loading }: { data: FinancialSupplierSpendPoin
       empty: 'No supplier spend data for this period.',
     },
     fr: {
-      title: 'Top fournisseurs par depense',
-      description: 'Plus forte exposition achat sur la periode',
-      spend: 'Depense',
-      empty: 'Aucune depense fournisseur sur cette periode.',
+      title: 'Top fournisseurs par dépense',
+      description: 'Plus forte exposition achat sur la période',
+      spend: 'Dépense',
+      empty: 'Aucune dépense fournisseur sur cette période.',
     },
   }[locale];
 
@@ -383,10 +383,10 @@ function TodaySnapshotCard({ data, loading }: { data: FinancialDashboardData['my
       tickets: 'Tickets awaiting reply',
     },
     fr: {
-      title: 'Mes depenses aujourd hui',
-      enteredToday: 'Saisies aujourd hui',
-      dueThisWeek: 'Echeances cette semaine',
-      tickets: 'Tickets en attente de reponse',
+      title: 'Mes dépenses aujourd’hui',
+      enteredToday: 'Saisies aujourd’hui',
+      dueThisWeek: 'Échéances cette semaine',
+      tickets: 'Tickets en attente de réponse',
     },
   }[locale];
 
@@ -449,12 +449,12 @@ export function FinancialOverviewFoundation({ showTodaySnapshot = true }: { show
       negative: 'Down',
     },
     fr: {
-      title: 'Vue financiere',
-      description: 'Totaux financiers, position TVA et tendances pour la periode selectionnee.',
+      title: 'Vue financière',
+      description: 'Totaux financiers, position TVA et tendances pour la période sélectionnée.',
       companyScope: 'Portee entreprise',
       ownScope: 'Ma portee',
-      currentPeriod: 'Periode actuelle',
-      previousPeriod: 'Periode precedente',
+      currentPeriod: 'Période actuelle',
+      previousPeriod: 'Période précédente',
       positive: 'Hausse',
       negative: 'Baisse',
     },

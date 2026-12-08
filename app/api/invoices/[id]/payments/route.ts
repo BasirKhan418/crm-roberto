@@ -85,7 +85,6 @@ async function recomputeInvoiceState(tenant: TenantScope, invoice: {
   status: 'paid' | 'partial_paid' | 'unpaid' | 'overdue';
   paymentToken?: string | null;
   paymentTokenExpiry?: Date | null;
-  save: () => Promise<unknown>;
 }) {
   // M08/B3: every payment write of this route (POST / PATCH / DELETE) recomputes here → dashboard version bump.
   await invalidateConstructionDashboard(tenant.companyId);
@@ -102,11 +101,16 @@ async function recomputeInvoiceState(tenant: TenantScope, invoice: {
   const totalPaid = Math.max(0, Math.round(totals[0]?.paidTotal ?? 0));
   const invoiceTotal = Math.max(0, Math.round(invoice.totalIncludingTax ?? 0));
   invoice.status = computeInvoiceStatus(invoiceTotal, totalPaid, invoice.dueDate ?? null);
+  const changes: Record<string, unknown> = { status: invoice.status };
   if (invoice.status === 'paid') {
     invoice.paymentToken = null;
     invoice.paymentTokenExpiry = null;
+    changes.paymentToken = null;
+    changes.paymentTokenExpiry = null;
   }
-  await invoice.save();
+  // Only the payment fields change. The invoice is loaded with a few fields, so a full save() would re-run the
+  // number and deposit checks without the fields they need (a TEST- or custom-pattern number failed them).
+  await Invoice.updateOne(scopedFilter(tenant, 'userId', { _id: invoice._id }), { $set: changes });
 
   return {
     totalPaid,
@@ -173,7 +177,7 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
 
     await ConnectDb();
 
-    const invoice = await Invoice.findOne(scopedFilter(auth.tenant, 'userId', { _id: id })).select('_id userId companyId invoiceNumber totalIncludingTax depositAmount status paymentToken paymentTokenExpiry');
+    const invoice = await Invoice.findOne(scopedFilter(auth.tenant, 'userId', { _id: id })).select('_id userId companyId invoiceNumber totalIncludingTax depositAmount dueDate status paymentToken paymentTokenExpiry');
     if (!invoice) {
       return NextResponse.json({ success: false, message: createI18nKey("serverMessages.invoiceNotFound") }, { status: 404 });
     }

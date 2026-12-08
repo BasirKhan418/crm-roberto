@@ -859,7 +859,7 @@ const messages = {
       signupInvitationOnly: "L'inscription se fait uniquement sur invitation. Demandez une invitation à votre administrateur.",
       registerError: "Impossible de traiter l'inscription pour le moment.",
       userNotFound: 'Utilisateur introuvable.',
-      externalAccountantPortalOnly: "L'acces comptable externe est disponible uniquement via le portail comptable dedie.",
+      externalAccountantPortalOnly: "L'accès comptable externe est disponible uniquement via le portail comptable dédié.",
       accountSuspended: 'Votre accès à cette entreprise est suspendu. Contactez son administrateur.',
       accountSuspendedIn: 'Votre accès à {company} est suspendu. Contactez son administrateur.',
       accountRevoked: 'Votre accès à cette entreprise a été révoqué. Contactez son administrateur.',

@@ -55,22 +55,22 @@ const shellMessages = {
     },
     purchaseInvoices: {
       title: 'Achats',
-      description: 'Relisez les couts fournisseurs, le statut de paiement et les pieces jointes dans le meme cadre que les ecrans CRM.',
+      description: 'Relisez les coûts fournisseurs, le statut de paiement et les pièces jointes dans le même cadre que les écrans CRM.',
       tone: 'bg-[radial-gradient(circle_at_top,rgba(16,185,129,0.12),transparent_28%),linear-gradient(180deg,rgba(255,255,255,0.4),rgba(236,253,245,0.88))]',
     },
     salesInvoices: {
       title: 'Ventes',
-      description: 'Suivez les creances, les statuts facture et les PDF securises dans une presentation plus claire et uniforme.',
+      description: 'Suivez les créances, les statuts facture et les PDF sécurisés dans une présentation plus claire et uniforme.',
       tone: 'bg-[radial-gradient(circle_at_top,rgba(59,130,246,0.12),transparent_28%),linear-gradient(180deg,rgba(255,255,255,0.4),rgba(239,246,255,0.92))]',
     },
     tickets: {
       title: 'Tickets comptables',
-      description: 'Retrouvez les echanges comptables dans le meme espace de travail structure que le CRM principal.',
+      description: 'Retrouvez les échanges comptables dans le même espace de travail structuré que le CRM principal.',
       tone: 'bg-[radial-gradient(circle_at_top,rgba(168,85,247,0.12),transparent_28%),linear-gradient(180deg,rgba(255,255,255,0.4),rgba(245,243,255,0.9))]',
     },
     exports: {
       title: 'Exports comptables',
-      description: 'Telechargez les ecritures et les syntheses dans un espace export aligne avec le nouveau chrome du portail.',
+      description: 'Téléchargez les écritures et les synthèses dans un espace export aligné avec le nouveau chrome du portail.',
       tone: 'bg-[radial-gradient(circle_at_top,rgba(245,158,11,0.14),transparent_28%),linear-gradient(180deg,rgba(255,255,255,0.4),rgba(255,251,235,0.92))]',
     },
   },

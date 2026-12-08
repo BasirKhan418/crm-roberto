@@ -114,7 +114,7 @@ const messages = {
     activeAccountants: 'Comptables actifs',
     loadError: 'Échec du chargement des données des entreprises.',
     updateError: 'Échec de la mise à jour du statut de l’entreprise.',
-    updateSuccess: 'Statut entreprise mis a jour.',
+    updateSuccess: 'Statut entreprise mis à jour.',
     noCompanies: 'Aucune entreprise ne correspond aux filtres.',
     enabled: 'Activée',
     disabled: 'Désactivée',

@@ -144,7 +144,7 @@ const settingsMessages = {
       stripe: 'Paiements',
       expenses: 'Dépenses',
       users: 'Utilisateurs',
-      roles: 'Matrice des roles',
+      roles: 'Matrice des rôles',
       customFields: 'Champs personnalisés',
       numbering: 'Numérotation',
       workflows: 'Flux de validation',

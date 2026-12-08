@@ -112,7 +112,7 @@ describe("notify_roles", () => {
     expect(notified).toEqual([String(managerA._id)]);
     expect(notified).not.toContain(String(secretaryA._id));
     expect(notified).not.toContain(String(managerB._id));
-    expect((await Notification.findOne({ userId: managerA._id }).lean())?.title).toBe("Devis passé(e) à l’étape « Validé »");
+    expect((await Notification.findOne({ userId: managerA._id }).lean())?.title).toBe("Devis : passage à l’étape « Validé »");
   });
 });
 
@@ -217,8 +217,8 @@ describe("failures and selection", () => {
 describe("bell headline", () => {
   it.each([
     ["en", { entity: "invoice", stepLabel: { en: "Checked", fr: "Vérifiée" } }, "Invoice moved to step “Checked”"],
-    ["fr", { entity: "client", stepLabel: { en: "Won", fr: "Gagné" } }, "Client passé(e) à l’étape « Gagné »"],
-    ["fr", { entity: "supplier", stepLabel: { en: "Only English" } }, "Fournisseur passé(e) à l’étape « Only English »"],
+    ["fr", { entity: "client", stepLabel: { en: "Won", fr: "Gagné" } }, "Client : passage à l’étape « Gagné »"],
+    ["fr", { entity: "supplier", stepLabel: { en: "Only English" } }, "Fournisseur : passage à l’étape « Only English »"],
     ["en", { entity: "unknown" }, "Record moved to a new step"],
     ["en", null, "Record moved to a new step"],
   ] as const)("%s %j", (locale, metadata, expected) => {

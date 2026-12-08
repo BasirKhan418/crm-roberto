@@ -110,7 +110,7 @@ export default function EditInvoicePage() {
       date: 'Date',
       dueDate: '\u00c9ch\u00e9ance',
       subject: 'Objet',
-      subjectPlaceholder: 'Creation de site web, installation POS, maintenance...',
+      subjectPlaceholder: 'Création de site web, installation POS, maintenance...',
       dueDateRequired: "L'\u00e9ch\u00e9ance est obligatoire",
       dueDateMin: "L'\u00e9ch\u00e9ance ne peut pas être antérieure à aujourd'hui",
       lineItems: 'Lignes',

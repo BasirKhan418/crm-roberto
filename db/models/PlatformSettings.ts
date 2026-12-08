@@ -1,5 +1,7 @@
 import mongoose, { type Model } from "mongoose";
 
+import { DEFAULT_TRIAL_MODULE_KEYS } from "@/lib/trial/config";
+
 /**
  * Platform settings (singleton, key "default"), edited by the Super Admin under Trial & registration.
  *
@@ -37,7 +39,9 @@ const PlatformSettingsSchema = new mongoose.Schema(
     },
     trial: {
       durationDays: { type: Number, default: 14, min: 1, max: 365 },
-      moduleKeys: { type: [String], default: [] },
+      // A new settings row starts with every sellable module, like DEFAULT_PLATFORM_SETTINGS (an empty list gave
+      // trial companies no modules at all).
+      moduleKeys: { type: [String], default: () => [...DEFAULT_TRIAL_MODULE_KEYS] },
       maxUsers: { type: Number, default: 3, min: 1 },
       storageGb: { type: Number, default: 1, min: 0 },
       quotas: { type: QuotaSchema, default: () => ({}) },

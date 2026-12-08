@@ -73,7 +73,7 @@ const sidebarMessages = {
     tagline: 'Cockpit des opérations plateforme',
     badgeTitles: {
       suspendedCompanies: (n: number) => `${n} entreprise(s) suspendue(s)`,
-      failedAccess: (n: number) => `${n} tentative(s) de connexion echouee(s) sur 24 h`,
+      failedAccess: (n: number) => `${n} tentative(s) de connexion échouée(s) sur 24 h`,
       moduleRequests: (n: number) => `${n} nouvelle(s) demande(s) de module`,
       pendingRegistrations: (n: number) => `${n} inscription(s) en attente de validation`,
     },

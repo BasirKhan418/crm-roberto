@@ -153,10 +153,10 @@ export function effectiveExportStatus<S extends string>(status: S, expiresAt: Da
 
 export function buildReadme(manifest: Pick<ExportManifest, "exportedAt" | "companyId" | "includeFiles" | "schemaVersion">): string {
   return [
-    "ROBY HUB - company data export / Export des donnees de l'entreprise",
+    "ROBY HUB - company data export / Export des données de l'entreprise",
     `Schema: ${manifest.schemaVersion}`,
     `Company / Entreprise: ${manifest.companyId}`,
-    `Exported at / Exporte le: ${manifest.exportedAt}`,
+    `Exported at / Exporté le : ${manifest.exportedAt}`,
     "",
     "== English ==",
     "This archive contains every record of the company stored in ROBY HUB at the export time.",
@@ -171,18 +171,18 @@ export function buildReadme(manifest: Pick<ExportManifest, "exportedAt" | "compa
     "Passwords, password hashes, access tokens, one-time codes, sessions and push-notification keys are never exported.",
     "This file contains personal data (GDPR): store it securely and delete it when it is no longer needed.",
     "",
-    "== Francais ==",
-    "Cette archive contient toutes les donnees de l'entreprise enregistrees dans ROBY HUB au moment de l'export.",
-    "- data/<collection>.json : les enregistrements d'une collection, en MongoDB Extended JSON (mode canonique), tries par _id.",
+    "== Français ==",
+    "Cette archive contient toutes les données de l'entreprise enregistrées dans ROBY HUB au moment de l'export.",
+    "- data/<collection>.json : les enregistrements d'une collection, en MongoDB Extended JSON (mode canonique), triés par _id.",
     "  Les ObjectId apparaissent sous la forme {\"$oid\": \"...\"} et les dates {\"$date\": ...} ; les montants sont en centimes entiers lorsque l'application stocke des centimes.",
     "- data/companies.json : la fiche de l'entreprise ; data/users.json : les utilisateurs de l'entreprise.",
-    "- manifest.json : nombre d'enregistrements par collection (counts), SHA-256 de chaque fichier de donnees (checksums), date d'export,",
-    "  version du schema et de l'application. Verifier un fichier : sha256sum data/<collection>.json",
+    "- manifest.json : nombre d'enregistrements par collection (counts), SHA-256 de chaque fichier de données (checksums), date d'export,",
+    "  version du schéma et de l'application. Vérifier un fichier : sha256sum data/<collection>.json",
     manifest.includeFiles
-      ? "- files/<cle de stockage> : les fichiers (pieces jointes, documents, photos, PDF) references par les enregistrements, sous leur chemin de stockage."
-      : "- Les fichiers (pieces jointes, documents, photos) ne sont PAS inclus dans cet export (export demande sans fichiers).",
-    "Les mots de passe, empreintes de mots de passe, jetons d'acces, codes a usage unique, sessions et cles de notification ne sont jamais exportes.",
-    "Ce fichier contient des donnees personnelles (RGPD) : conservez-le en lieu sur et supprimez-le lorsqu'il n'est plus utile.",
+      ? "- files/<clé de stockage> : les fichiers (pièces jointes, documents, photos, PDF) référencés par les enregistrements, sous leur chemin de stockage."
+      : "- Les fichiers (pièces jointes, documents, photos) ne sont PAS inclus dans cet export (export demandé sans fichiers).",
+    "Les mots de passe, empreintes de mots de passe, jetons d'accès, codes à usage unique, sessions et clés de notification ne sont jamais exportés.",
+    "Ce fichier contient des données personnelles (RGPD) : conservez-le en lieu sûr et supprimez-le lorsqu'il n'est plus utile.",
     "",
   ].join("\n");
 }

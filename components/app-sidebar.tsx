@@ -161,8 +161,8 @@ const sidebarMessages = {
       paid: (n: number) => `${n} nouvelle(s) payée(s)`,
       overdue: (n: number) => `${n} nouvelle(s) en retard`,
       unreadTickets: (n: number) => `${n} ticket(s) non lu(s)`,
-      unpaidExpenses: (n: number) => `${n} depense(s) impayee(s)`,
-      overdueExpenses: (n: number) => `${n} depense(s) en retard`,
+      unpaidExpenses: (n: number) => `${n} dépense(s) impayée(s)`,
+      overdueExpenses: (n: number) => `${n} dépense(s) en retard`,
     },
     nav: {
       field: "Ma journée",

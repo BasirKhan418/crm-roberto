@@ -55,7 +55,7 @@ const loginCopy = {
     crmLoginPrompt: 'Pas comptable ?',
     crmLoginCta: 'Retour connexion CRM',
     missingCredentials: 'Saisissez votre adresse e-mail et votre mot de passe.',
-    failed: 'Connexion impossible. Verifiez votre e-mail, votre mot de passe et que votre invitation comptable est toujours active.',
+    failed: 'Connexion impossible. Vérifiez votre e-mail, votre mot de passe et que votre invitation comptable est toujours active.',
   },
 } as const;
 

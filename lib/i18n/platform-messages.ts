@@ -615,7 +615,7 @@ const fr: typeof en = {
     },
     email: { userName: "Nom", userEmail: "E-mail", company: "Entreprise", type: "Type", module: "Module", date: "Date", screenshots: "Captures d'écran", none: "Aucune" },
     modules: {
-      dashboard: "Tableau de bord", construction: "Chantiers", field: "Ma journée", clients: "Clients", suppliers: "Fournisseurs",
+      dashboard: "Tableau de bord", construction: "Pilotage chantiers", field: "Ma journée", clients: "Clients", suppliers: "Fournisseurs",
       catalogue: "Produits & services", quotes: "Devis", invoices: "Factures", expenses: "Dépenses", tickets: "Tickets",
       projects: "Projets", tasks: "Tâches", calendar: "Agenda", documents: "Documents", profitability: "Rentabilité",
       tenders: "Appels d'offres", planning: "Planning", absences: "Absences", materials: "Matériaux", purchaseOrders: "Bons de commande",
