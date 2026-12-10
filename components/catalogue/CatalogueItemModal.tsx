@@ -117,7 +117,8 @@ export default function CatalogueItemModal({ open, mode, item, onClose, onSaved,
       service: 'Service',
       priceExcludingTax: 'Unit price excl. VAT',
       costPrice: 'Cost price excl. VAT',
-      marginPreview: (pct: string) => `Margin: ${pct}`,
+      // G-02: the rule is stated with the figure: margin on the sale price excl. VAT, not a markup on the cost.
+      marginPreview: (amount: string, pct: string) => `Margin: €${amount} excl. VAT per unit, ${pct} of the sale price`,
       marginUnknown: 'Margin shown once a cost price is entered.',
       invalidAmount: 'Enter an amount such as 120 or 120.50',
       priceIncludingTax: 'Unit price incl. VAT',
@@ -161,7 +162,7 @@ export default function CatalogueItemModal({ open, mode, item, onClose, onSaved,
       service: 'Service',
       priceExcludingTax: 'Prix unitaire HT',
       costPrice: 'Prix de revient HT',
-      marginPreview: (pct: string) => `Marge : ${pct}`,
+      marginPreview: (amount: string, pct: string) => `Marge : ${amount}\u00a0€ HT par unité, soit ${pct} du prix de vente`,
       marginUnknown: 'La marge s’affiche dès qu’un prix de revient est saisi.',
       invalidAmount: 'Saisissez un montant, par exemple 120 ou 120,50',
       priceIncludingTax: 'Prix unitaire TTC',
@@ -237,10 +238,13 @@ export default function CatalogueItemModal({ open, mode, item, onClose, onSaved,
 
   // M03/F6: live margin preview, same formula as lib/financials/catalogue.ts catalogueMarginPct.
   // G-02: a blank cost is "unknown" (no margin); 0 is a real cost (100 % margin).
-  const costMarginPct = useMemo(() => {
+  const costMargin = useMemo(() => {
     const cost = parseLocaleDecimal(costInput);
     if (cost === null || !Number.isFinite(cost) || cost < 0 || unitPriceExcludingTax <= 0) return null;
-    return ((unitPriceExcludingTax - cost) / unitPriceExcludingTax) * 100;
+    return {
+      pct: ((unitPriceExcludingTax - cost) / unitPriceExcludingTax) * 100,
+      cents: Math.round(unitPriceExcludingTax * 100) - Math.round(cost * 100),
+    };
   }, [costInput, unitPriceExcludingTax]);
 
   // Same rounding as the server (db/repository/catalogue.ts toPriceIncludingTax): from cents, so 120,50 € HT at 17 % shows 140,99 €.
@@ -730,9 +734,9 @@ export default function CatalogueItemModal({ open, mode, item, onClose, onSaved,
                 </div>
                 {errors.costInput ? <p className="text-xs text-destructive">{resolveTranslatedText(locale, errors.costInput)}</p> : null}
               </div>
-              {costMarginPct !== null ? (
+              {costMargin !== null ? (
                 <p className="self-end pb-1.5 text-xs text-muted-foreground" data-testid="catalogue-margin-preview">
-                  {t.marginPreview(formatPercentNumber(locale, costMarginPct, 1, 1))}
+                  {t.marginPreview(amountInputText(costMargin.cents, locale), formatPercentNumber(locale, costMargin.pct, 1, 1))}
                 </p>
               ) : !costInput.trim() ? (
                 <p className="self-end pb-1.5 text-xs text-muted-foreground" data-testid="catalogue-margin-unknown">

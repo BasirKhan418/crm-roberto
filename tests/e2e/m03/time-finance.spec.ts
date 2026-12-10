@@ -186,9 +186,9 @@ test.describe("profitability and cost settings (administrator)", () => {
     await expect(page.getByTestId("catalogue-margin-preview")).toHaveCount(0);
     await expect(page.getByTestId("catalogue-margin-unknown")).toBeVisible();
     await page.getByTestId("catalogue-cost-price").fill("0");
-    await expect(page.getByTestId("catalogue-margin-preview")).toHaveText("Margin: 100.0%");
+    await expect(page.getByTestId("catalogue-margin-preview")).toHaveText("Margin: €10.00 excl. VAT per unit, 100.0% of the sale price");
     await page.getByTestId("catalogue-cost-price").fill("6");
-    await expect(page.getByTestId("catalogue-margin-preview")).toHaveText("Margin: 40.0%");
+    await expect(page.getByTestId("catalogue-margin-preview")).toHaveText("Margin: €4.00 excl. VAT per unit, 40.0% of the sale price");
   });
 });
 
