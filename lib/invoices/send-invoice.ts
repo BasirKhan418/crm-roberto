@@ -182,11 +182,6 @@ export async function sendInvoiceDocument(params: {
 
   const companyName = profile?.companyName || profile?.ownerName || 'CRM';
 
-  const amount = new Intl.NumberFormat(locale === 'fr' ? 'fr-FR' : 'en-GB', {
-    style: 'currency',
-    currency: 'EUR',
-  }).format(invoice.totalIncludingTax / 100);
-
   const computedLineItems = invoice.lineItems.map((item) => ({
     name: item.name,
     quantity: item.quantity,
@@ -222,6 +217,13 @@ export async function sendInvoiceDocument(params: {
     .sort({ paidAt: -1, createdAt: -1 })
     .select('amount method type paidAt createdAt')
     .lean();
+
+  // R-03/R-04: the email's "Amount due" is what is left to pay, the same figure as "Reste à payer" in the attached PDF.
+  const totalPaid = payments.reduce((sum, payment) => sum + (payment.amount ?? 0), 0);
+  const amount = new Intl.NumberFormat(locale === 'fr' ? 'fr-FR' : 'en-GB', {
+    style: 'currency',
+    currency: 'EUR',
+  }).format(Math.max(0, invoice.totalIncludingTax - totalPaid) / 100);
 
   const baseCompanyData = profile
     ? {

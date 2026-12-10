@@ -156,12 +156,16 @@ const STANDARD_VARIANTS: Array<[string, Props]> = [
   ],
 ];
 
-/** Captured from the pre-M07 template (c4f7dd1) with the system time frozen at 2026-12-04T10:00:00Z. */
+/**
+ * Captured from the pre-M07 template (c4f7dd1) with the system time frozen at 2026-12-04T10:00:00Z; re-captured after
+ * the deliberate layout change of Roberto's review (R-01 logo, R-02 legal footer, R-03 payment summary), whose text is
+ * checked in tests/integration/pdf/invoice-pdf-layout.test.ts. Any other change to a standard invoice still fails here.
+ */
 const EXPECTED_SHA256: Record<string, string> = {
-  "plain-fr": "cdf3739ef08e87b49dc780b79640f8fbf4fc7632fb170d31860fd95eae47d9dd",
-  "structured-paid-fr": "4178fe7e9c16113053888d5c3e25b3d9e2d3d6833051f09fdb2f5d736f62f9ad",
-  "custom-fields-en": "9573552838be9ceff2554e3ff652b1d7f09ba0569dc1d7a12dc2900b30a8f00f",
-  "late-fees-en": "e2386b98c6490fe4186e42bba8fd28dba374660c9b8a890167a312a0230865ef",
+  "plain-fr": "dce1ba0c9a0631f43aa78a6590f8d7df56d557b7995852deb55273b77d7ad927",
+  "structured-paid-fr": "5cab765820ab54b09959edf9d6dcfb98449f50dfbb45bd778313ebcf2259c6af",
+  "custom-fields-en": "2699782800037727b3e5d07bacd6079f0f37ff2e2ad46ae5a4aa04b721c11e6b",
+  "late-fees-en": "1bf0301d1ef4d1cf7d872e5e22e4c57733b31ea091f663e3de0c8a4f23720c43",
 };
 
 async function render(props: Props): Promise<Buffer> {

@@ -6,6 +6,7 @@
  * user agent) and the page numbers repeat on every page.
  */
 import { Document, Image, Page, StyleSheet, Text, View } from "@react-pdf/renderer";
+import { PdfLogo } from "@/lib/pdf/PdfLogo";
 
 export type CompletionPdfLabels = Record<
   | "title"
@@ -61,7 +62,6 @@ export type CompletionPdfData = {
 const styles = StyleSheet.create({
   page: { fontFamily: "Helvetica", fontSize: 10, color: "#0f172a", paddingTop: 32, paddingBottom: 56, paddingHorizontal: 40, backgroundColor: "#ffffff" },
   topHeader: { flexDirection: "row", justifyContent: "space-between", alignItems: "flex-start", gap: 16, marginBottom: 12 },
-  logo: { width: 68, height: 68, objectFit: "contain", borderWidth: 1, borderColor: "#e2e8f0", borderRadius: 6, padding: 4 },
   companyName: { fontSize: 12, fontWeight: 700, color: "#0b1f5d", marginTop: 4 },
   companyRow: { fontSize: 8, color: "#475569" },
   identityCard: { width: "48%", borderWidth: 1, borderColor: "#e2e8f0", borderRadius: 8, paddingHorizontal: 14, paddingVertical: 11, backgroundColor: "#f8fafc" },
@@ -102,8 +102,9 @@ export function CompletionReportPdfTemplate({ data }: { data: CompletionPdfData 
         <View style={styles.topHeader}>
           <View style={{ width: "48%" }}>
             {data.company.logoUrl ? (
-              // eslint-disable-next-line jsx-a11y/alt-text -- react-pdf Image has no alt attribute
-              <Image style={styles.logo} src={data.company.logoUrl} />
+              <View style={{ marginBottom: 6 }}>
+                <PdfLogo logoUrl={data.company.logoUrl} />
+              </View>
             ) : null}
             <Text style={styles.companyName}>{data.company.name}</Text>
             {data.company.rows.map((row, index) => (

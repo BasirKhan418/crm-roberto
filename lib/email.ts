@@ -105,6 +105,17 @@ function capitalizeFirst(value: string, locale: TranslationLocale): string {
   return value ? value.charAt(0).toLocaleUpperCase(locale) + value.slice(1) : value;
 }
 
+/**
+ * R-04: the message already opens with a greeting ("Bonjour ZENITH,", "Dear Mr Smith,", "Madame, Monsieur,"): the
+ * prefilled send message, a company template or a typed one. The layout then adds no greeting of its own.
+ */
+const GREETING_START = /^(bonjour|bonsoir|salut|cher|ch[eè]re|chers|madame|monsieur|mesdames|messieurs|hello|hi|hey|dear|good (morning|afternoon|evening)|greetings)\b/i;
+
+export function messageStartsWithGreeting(messageBody: string | null | undefined): boolean {
+  const firstLine = (messageBody ?? '').trim().split('\n')[0]?.trim() ?? '';
+  return firstLine.length > 0 && firstLine.length <= 80 && GREETING_START.test(firstLine);
+}
+
 function buildDocumentEmailTemplate({
   subject,
   companyName,
@@ -197,7 +208,7 @@ function buildDocumentEmailTemplate({
       </tr>
       <tr>
         <td class="cell" style="padding:28px;">
-          ${includeGreeting ? `<p style="margin:0 0 18px;font-size:15px;font-weight:600;color:#1a2e44;">${safeGreeting}</p>` : ''}
+          ${includeGreeting && !messageStartsWithGreeting(messageBody) ? `<p style="margin:0 0 18px;font-size:15px;font-weight:600;color:#1a2e44;">${safeGreeting}</p>` : ''}
           <div style="font-size:14px;line-height:1.75;color:#374151;">${safeMessageBody}</div>
           ${ctaBlock}
         </td>

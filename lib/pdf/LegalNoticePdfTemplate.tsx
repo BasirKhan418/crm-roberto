@@ -1,4 +1,5 @@
-import { Document, Image, Page, StyleSheet, Text, View } from '@react-pdf/renderer';
+import { Document, Page, StyleSheet, Text, View } from '@react-pdf/renderer';
+import { PdfLogo } from '@/lib/pdf/PdfLogo';
 import { renderPdfToBuffer } from '@/lib/pdf/pdfkit-sync-deflate';
 import type { DocumentProps } from '@react-pdf/renderer';
 import React from 'react';
@@ -49,26 +50,6 @@ const styles = StyleSheet.create({
     alignItems: 'flex-start',
     gap: 16,
     marginBottom: 12,
-  },
-  logo: {
-    width: 68,
-    height: 68,
-    objectFit: 'contain',
-    borderWidth: 1,
-    borderColor: '#e2e8f0',
-    borderRadius: 6,
-    padding: 4,
-  },
-  logoPlaceholder: {
-    width: 68,
-    height: 68,
-    borderWidth: 1,
-    borderColor: '#e2e8f0',
-    borderRadius: 6,
-    justifyContent: 'center',
-    alignItems: 'center',
-    color: '#94a3b8',
-    fontSize: 9,
   },
   identityCard: {
     width: '62%',
@@ -222,10 +203,6 @@ function getInterestClause(locale: 'en' | 'fr'): string {
   return 'In accordance with applicable legal provisions, any delay in payment may result in statutory late interest and a fixed compensation for recovery costs.';
 }
 
-function getNoLogoLabel(locale: 'en' | 'fr'): string {
-  return locale === 'fr' ? 'AUCUN LOGO' : 'NO LOGO';
-}
-
 function getCityFromAddress(address?: string | null): string {
   if (!address) {
     return '';
@@ -253,14 +230,7 @@ export function LegalNoticePdfTemplate(props: LegalNoticePdfProps) {
     <Document>
       <Page size="A4" style={styles.page}>
         <View style={styles.topHeader}>
-          {props.companyProfile.logo ? (
-            // eslint-disable-next-line jsx-a11y/alt-text
-            <Image style={styles.logo} src={props.companyProfile.logo} />
-          ) : (
-            <View style={styles.logoPlaceholder}>
-              <Text>{getNoLogoLabel(props.locale)}</Text>
-            </View>
-          )}
+          <PdfLogo logoUrl={props.companyProfile.logo} companyName={props.companyProfile.name} />
 
           <View style={styles.identityCard}>
             <Text style={styles.companyName}>{notEmpty(props.companyProfile.name)}</Text>

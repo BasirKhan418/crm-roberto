@@ -122,11 +122,30 @@ describe("structured invoice PDF", () => {
   });
 });
 
+/**
+ * The part of a document the M04 structure work could change: from the document title to the "Total TTC" amount,
+ * without the invoice payment summary. The logo area (R-01), the payment summary (R-03) and the page footer (R-02)
+ * were redesigned after Roberto's review and are covered by tests/integration/pdf/invoice-pdf-layout.test.ts.
+ */
+function documentBody(pages: string[]): string[] {
+  const lines = pages.join("\n").split("\n");
+  const start = lines.findIndex((line) => line === "D E V I S" || line === "FA C T U R E");
+  const end = lines.indexOf("Total TTC") + 2;
+  const body = lines.slice(start, end);
+  const summaryStart = body.indexOf("RÉSUMÉ DES PAIEMENTS");
+  if (summaryStart < 0) return body;
+  const summaryEnd = body.indexOf("Total HT", summaryStart);
+  return [...body.slice(0, summaryStart), ...body.slice(summaryEnd)];
+}
+
 describe("legacy documents (no structure)", () => {
-  it("print exactly the same text as the pre-M04 templates (frozen fixture)", async () => {
+  it("print the same body text as the pre-M04 templates (frozen fixture)", async () => {
     const quote = await renderToBuffer(React.createElement(QuotePdfTemplate, { quote: legacyPdfQuote, company: null, locale: "fr" }) as unknown as React.ReactElement<DocumentProps>);
     const invoice = await renderToBuffer(React.createElement(InvoicePdfTemplate, { invoice: legacyPdfInvoice, company: null, locale: "fr" }) as unknown as React.ReactElement<DocumentProps>);
-    expect(await extractPdfText(quote)).toEqual(legacyPdfText.quote);
-    expect(await extractPdfText(invoice)).toEqual(legacyPdfText.invoice);
+    const quoteBody = documentBody(await extractPdfText(quote));
+    const invoiceBody = documentBody(await extractPdfText(invoice));
+    expect(quoteBody.length).toBeGreaterThan(40);
+    expect(quoteBody).toEqual(documentBody(legacyPdfText.quote));
+    expect(invoiceBody).toEqual(documentBody(legacyPdfText.invoice));
   });
 });

@@ -1,4 +1,6 @@
-import { Document, Image, Link, Page, StyleSheet, Text, View } from '@react-pdf/renderer';
+import { Document, Link, Page, StyleSheet, Text, View } from '@react-pdf/renderer';
+import { PdfLogo } from '@/lib/pdf/PdfLogo';
+import { PDF_FOOTER_NOTE_MAX, PDF_PAGE_FOOTER_RESERVE, PdfPageFooter } from '@/lib/pdf/PdfPageFooter';
 import { StructuredLineRows } from '@/lib/pdf/StructuredLineRows';
 import { isStructuredLineList } from '@/lib/quote-calculations';
 
@@ -157,7 +159,10 @@ const translations = {
     notes: 'Notes',
     additionalInfo: 'Additional information',
     legalMentions: 'Legal mentions',
-    noLogo: 'NO LOGO',
+    page: 'Page',
+    totalDue: 'Total due',
+    alreadyPaid: 'Already paid',
+    balanceDue: 'Balance due',
   },
   fr: {
     invoice: 'FACTURE',
@@ -191,7 +196,7 @@ const translations = {
     totalDiscount: 'Remise',
     totalNet: 'Total HT (net)',
     totalVat: 'TVA',
-    lateFees: 'Penalites de retard',
+    lateFees: 'Pénalités de retard',
     totalIncl: 'Total TTC',
     paymentSummary: 'R\u00e9sum\u00e9 des paiements',
     paymentStatus: 'Statut de paiement',
@@ -215,9 +220,14 @@ const translations = {
     notes: 'Notes',
     additionalInfo: 'Informations complémentaires',
     legalMentions: 'Mentions légales',
-    noLogo: 'AUCUN LOGO',
+    page: 'Page',
+    totalDue: 'Total dû',
+    alreadyPaid: 'Déjà payé',
+    balanceDue: 'Reste à payer',
   },
 } as const;
+
+const PAGE_INSET = 34;
 
 const styles = StyleSheet.create({
   page: {
@@ -225,8 +235,9 @@ const styles = StyleSheet.create({
     fontSize: 10,
     color: '#0f172a',
     paddingTop: 26,
-    paddingBottom: 28,
-    paddingHorizontal: 34,
+    // R-02: room for the footer printed at the bottom of every page.
+    paddingBottom: PDF_PAGE_FOOTER_RESERVE,
+    paddingHorizontal: PAGE_INSET,
     backgroundColor: '#ffffff',
   },
   topHeader: {
@@ -235,26 +246,6 @@ const styles = StyleSheet.create({
     alignItems: 'flex-start',
     gap: 16,
     marginBottom: 10,
-  },
-  logo: {
-    width: 68,
-    height: 68,
-    objectFit: 'contain',
-    borderWidth: 1,
-    borderColor: '#e2e8f0',
-    borderRadius: 6,
-    padding: 4,
-  },
-  logoPlaceholder: {
-    width: 68,
-    height: 68,
-    borderWidth: 1,
-    borderColor: '#e2e8f0',
-    borderRadius: 6,
-    justifyContent: 'center',
-    alignItems: 'center',
-    color: '#94a3b8',
-    fontSize: 9,
   },
   identityCard: {
     width: '48%',
@@ -439,55 +430,65 @@ const styles = StyleSheet.create({
     fontSize: 10,
     fontWeight: 700,
   },
+  // R-03: payment summary — status next to the title, the balance due stands out.
   paymentBox: {
     flex: 1,
     borderWidth: 1,
     borderColor: '#e2e8f0',
     borderRadius: 8,
     paddingHorizontal: 10,
-    paddingVertical: 7,
-    backgroundColor: '#f8fafc',
-  },
-  paymentRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    marginBottom: 4,
-  },
-  paymentSummaryStack: {
-    marginTop: 2,
-    borderWidth: 1,
-    borderColor: '#dbe4ef',
-    borderRadius: 6,
-    overflow: 'hidden',
+    paddingTop: 8,
+    paddingBottom: 9,
     backgroundColor: '#ffffff',
   },
-  paymentSummaryItem: {
+  paymentHeader: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    paddingHorizontal: 8,
-    paddingVertical: 5,
-    borderBottomWidth: 1,
-    borderBottomColor: '#e2e8f0',
+    marginBottom: 6,
   },
-  paymentSummaryItemLast: {
-    borderBottomWidth: 0,
+  paymentHeaderTitle: {
+    fontSize: 9,
+    fontWeight: 700,
+    letterSpacing: 0.6,
+    textTransform: 'uppercase',
+    color: '#334155',
   },
-  paymentSummaryLabel: {
+  paymentLine: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    paddingVertical: 3,
+  },
+  paymentLineLabel: {
     fontSize: 9,
     color: '#475569',
   },
-  paymentSummaryAmount: {
+  paymentLineAmount: {
+    fontSize: 9.5,
+    color: '#0f172a',
+  },
+  balanceRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginTop: 5,
+    paddingHorizontal: 8,
+    paddingVertical: 6,
+    borderRadius: 6,
+  },
+  balanceLabel: {
     fontSize: 10,
     fontWeight: 700,
-    color: '#0f172a',
+  },
+  balanceAmount: {
+    fontSize: 12.5,
+    fontWeight: 700,
   },
   statusBadge: {
     borderRadius: 10,
     paddingHorizontal: 8,
     paddingVertical: 3,
-    fontSize: 9,
+    fontSize: 8.5,
     fontWeight: 700,
   },
   paymentLink: {
@@ -532,28 +533,33 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: '#e2e8f0',
     borderRadius: 8,
-    padding: 8,
-    lineHeight: 1.4,
-    fontSize: 9,
-    color: '#334155',
+    paddingHorizontal: 9,
+    paddingVertical: 7,
   },
   notesText: {
+    fontSize: 9,
     lineHeight: 1.4,
+    color: '#334155',
   },
-  footer: {
+  // R-02: legal mentions — compact, readable small print under a rule (no heavy box).
+  legalSection: {
     marginTop: 10,
+    paddingTop: 6,
     borderTopWidth: 1,
     borderTopColor: '#e2e8f0',
-    paddingTop: 6,
   },
-  footerText: {
+  legalTitle: {
     fontSize: 8,
-    color: '#64748b',
-    textAlign: 'center',
-  },
-  footerLabel: {
     fontWeight: 700,
-    color: '#111827',
+    letterSpacing: 0.6,
+    textTransform: 'uppercase',
+    color: '#475569',
+    marginBottom: 3,
+  },
+  legalText: {
+    fontSize: 8,
+    lineHeight: 1.35,
+    color: '#475569',
   },
 });
 
@@ -1007,6 +1013,8 @@ export function InvoicePdfTemplate({ invoice, company, paymentUrl = null, locale
   const totalPaidAmount = payments.reduce((sum, payment) => sum + Math.max(0, Math.round(payment.amount || 0)), 0);
   const remainingAmount = Math.max(0, grandTotalWithLateFees - totalPaidAmount);
   const statusPresentation = getStatusPresentation(invoice.status, t);
+  const footerText = invoice.footerText?.trim() ?? '';
+  const shortFooterText = footerText && footerText.length <= PDF_FOOTER_NOTE_MAX ? footerText : null;
   const issuerAddressDetails = company
     ? { streetNumber: company.streetNumber, streetName: company.streetName, postalCode: company.postalCode, city: company.city, country: company.country }
     : null;
@@ -1034,14 +1042,7 @@ export function InvoicePdfTemplate({ invoice, company, paymentUrl = null, locale
     <Document>
       <Page size="A4" style={styles.page}>
         <View style={styles.topHeader}>
-          {company?.logoUrl ? (
-            // eslint-disable-next-line jsx-a11y/alt-text
-            <Image style={styles.logo} src={company.logoUrl} />
-          ) : (
-            <View style={styles.logoPlaceholder}>
-              <Text>{t.noLogo}</Text>
-            </View>
-          )}
+          <PdfLogo logoUrl={company?.logoUrl} companyName={company?.companyName || company?.ownerName} />
 
           <View style={styles.identityCard}>
             <Text style={styles.identityTitle}>{billing ? billingTitle(billing, locale) : t.invoice}</Text>
@@ -1180,9 +1181,8 @@ export function InvoicePdfTemplate({ invoice, company, paymentUrl = null, locale
         <View style={styles.financialRow} wrap={false}>
           {billing?.kind === 'credit_note' ? <View style={styles.paymentBox} /> : (
           <View style={styles.paymentBox}>
-            <Text style={styles.sectionTitle}>{t.paymentSummary}</Text>
-            <View style={styles.paymentRow}>
-              <Text style={styles.value}>{t.paymentStatus}</Text>
+            <View style={styles.paymentHeader}>
+              <Text style={styles.paymentHeaderTitle}>{t.paymentSummary}</Text>
               <Text
                 style={[
                   styles.statusBadge,
@@ -1195,19 +1195,18 @@ export function InvoicePdfTemplate({ invoice, company, paymentUrl = null, locale
                 {statusPresentation.label}
               </Text>
             </View>
-            <View style={styles.paymentSummaryStack}>
-              <View style={styles.paymentSummaryItem}>
-                <Text style={styles.paymentSummaryLabel}>{t.totalInvoiceAmount}</Text>
-                <Text style={styles.paymentSummaryAmount}>{formatPrice(invoice.totalIncludingTax)}</Text>
-              </View>
-              <View style={styles.paymentSummaryItem}>
-                <Text style={styles.paymentSummaryLabel}>{t.totalPaid}</Text>
-                <Text style={styles.paymentSummaryAmount}>{formatPrice(totalPaidAmount)}</Text>
-              </View>
-              <View style={[styles.paymentSummaryItem, styles.paymentSummaryItemLast]}>
-                <Text style={styles.paymentSummaryLabel}>{t.remaining}</Text>
-                <Text style={styles.paymentSummaryAmount}>{formatPrice(remainingAmount)}</Text>
-              </View>
+            {/* R-03: the same total as the last line of the totals (late fees included): total − paid = balance. */}
+            <View style={styles.paymentLine}>
+              <Text style={styles.paymentLineLabel}>{t.totalDue}</Text>
+              <Text style={styles.paymentLineAmount}>{formatPrice(grandTotalWithLateFees)}</Text>
+            </View>
+            <View style={styles.paymentLine}>
+              <Text style={styles.paymentLineLabel}>{t.alreadyPaid}</Text>
+              <Text style={styles.paymentLineAmount}>{totalPaidAmount > 0 ? `- ${formatPrice(totalPaidAmount)}` : formatPrice(0)}</Text>
+            </View>
+            <View style={[styles.balanceRow, { backgroundColor: remainingAmount > 0 ? '#fff7ed' : '#f0fdf4' }]}>
+              <Text style={[styles.balanceLabel, { color: remainingAmount > 0 ? '#9a3412' : '#166534' }]}>{t.balanceDue}</Text>
+              <Text style={[styles.balanceAmount, { color: remainingAmount > 0 ? '#9a3412' : '#166534' }]}>{formatPrice(remainingAmount)}</Text>
             </View>
             {paymentUrl ? <Link src={paymentUrl} style={styles.paymentLink}>{t.paymentLink}</Link> : null}
           </View>
@@ -1272,43 +1271,40 @@ export function InvoicePdfTemplate({ invoice, company, paymentUrl = null, locale
         {invoice.notes ? (
           <View style={styles.notesSection} wrap={false}>
             <Text style={styles.sectionTitle}>{t.notes}</Text>
-            <Text style={styles.notesBox}>
+            <View style={styles.notesBox}>
               <Text style={styles.notesText}>{invoice.notes}</Text>
-            </Text>
+            </View>
           </View>
         ) : null}
 
-{/* M02/B4: company document texts (B6), printed only when provided. */}
+        {/* M02/B4: company document texts (B6), printed only when provided. R-02: small print under a rule. */}
         {invoice.legalMentions ? (
-          <View style={styles.notesSection} wrap={false}>
-            <Text style={styles.sectionTitle}>{t.legalMentions}</Text>
-            <Text style={styles.notesBox}>
-              <Text style={styles.notesText}>{invoice.legalMentions}</Text>
-            </Text>
+          <View style={styles.legalSection} wrap={false}>
+            <Text style={styles.legalTitle}>{t.legalMentions}</Text>
+            <Text style={styles.legalText}>{invoice.legalMentions}</Text>
           </View>
         ) : null}
 
-        {invoice.footerText ? (
-          <View style={styles.notesSection} wrap={false}>
-            <Text style={styles.notesText}>{invoice.footerText}</Text>
+        {/* A long company footer text stays in the page flow; a short one is repeated in the footer of every page. */}
+        {invoice.footerText && !shortFooterText ? (
+          <View style={styles.legalSection} wrap={false}>
+            <Text style={styles.legalText}>{invoice.footerText}</Text>
           </View>
         ) : null}
 
-                <View style={styles.footer}>
-          <Text style={styles.footerText}>
-            <Text style={styles.footerLabel}>{`${t.vat}: `}</Text>
-            <Text>{notEmpty(company?.vatNumber)}</Text>
-            <Text>{' - '}</Text>
-            <Text style={styles.footerLabel}>{`${t.matricule}: `}</Text>
-            <Text>{notEmpty(company?.matriculeNumber)}</Text>
-            <Text>{' - '}</Text>
-            <Text style={styles.footerLabel}>{`${t.rcs}: `}</Text>
-            <Text>{notEmpty(company?.rcsNumber)}</Text>
-            <Text>{' - '}</Text>
-            <Text style={styles.footerLabel}>{`${t.businessAuthorization}: `}</Text>
-            <Text>{notEmpty(company?.businessAuthorizationNumber)}</Text>
-          </Text>
-        </View>
+        <PdfPageFooter
+          identifiers={[
+            [t.vat, company?.vatNumber],
+            [t.matricule, company?.matriculeNumber],
+            [t.rcs, company?.rcsNumber],
+            [t.businessAuthorization, company?.businessAuthorizationNumber],
+          ]}
+          notes={[shortFooterText]}
+          documentNumber={displayInvoiceNumber}
+          pageLabel={t.page}
+          locale={locale}
+          inset={PAGE_INSET}
+        />
       </Page>
     </Document>
   );

@@ -3,7 +3,8 @@
  * the layout and styles of the quote PDF (lib/pdf/QuotePdfTemplate.tsx, copied so the quote PDF stays byte-identical).
  * All texts come in already translated (lib/pdf/render-purchase-order.ts); money is euros, formatted here.
  */
-import { Document, Image, Page, StyleSheet, Text, View } from "@react-pdf/renderer";
+import { Document, Page, StyleSheet, Text, View } from "@react-pdf/renderer";
+import { PdfLogo } from "@/lib/pdf/PdfLogo";
 
 export type PurchaseOrderPdfLabels = Record<
   | "title"
@@ -45,8 +46,6 @@ export type PurchaseOrderPdfData = {
 const styles = StyleSheet.create({
   page: { fontFamily: "Helvetica", fontSize: 10, color: "#0f172a", paddingTop: 32, paddingBottom: 36, paddingHorizontal: 40, backgroundColor: "#ffffff" },
   topHeader: { flexDirection: "row", justifyContent: "space-between", alignItems: "flex-start", gap: 16, marginBottom: 12 },
-  logo: { width: 68, height: 68, objectFit: "contain", borderWidth: 1, borderColor: "#e2e8f0", borderRadius: 6, padding: 4 },
-  logoPlaceholder: { width: 68, height: 68, borderWidth: 1, borderColor: "#e2e8f0", borderRadius: 6, justifyContent: "center", alignItems: "center", color: "#94a3b8", fontSize: 9 },
   identityCard: { width: "48%", borderWidth: 1, borderColor: "#e2e8f0", borderRadius: 8, paddingHorizontal: 14, paddingVertical: 11, backgroundColor: "#f8fafc" },
   identityTitle: { fontSize: 9, letterSpacing: 1.5, color: "#475569", marginBottom: 2 },
   identityNumber: { fontSize: 20, fontWeight: 700, color: "#0b1f5d", marginBottom: 6 },
@@ -99,14 +98,7 @@ export function PurchaseOrderPdfTemplate({ data }: { data: PurchaseOrderPdfData 
     <Document title={data.number}>
       <Page size="A4" style={styles.page}>
         <View style={styles.topHeader}>
-          {data.company.logoUrl ? (
-            // eslint-disable-next-line jsx-a11y/alt-text
-            <Image style={styles.logo} src={data.company.logoUrl} />
-          ) : (
-            <View style={styles.logoPlaceholder}>
-              <Text>NO LOGO</Text>
-            </View>
-          )}
+          <PdfLogo logoUrl={data.company.logoUrl} companyName={data.company.name} />
           <View style={styles.identityCard}>
             <Text style={styles.identityTitle}>{t.title}</Text>
             <Text style={styles.identityNumber}>{data.number}</Text>

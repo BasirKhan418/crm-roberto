@@ -6,6 +6,8 @@ import {
   Text,
   View,
 } from '@react-pdf/renderer';
+import { PdfLogo } from '@/lib/pdf/PdfLogo';
+import { PDF_FOOTER_NOTE_MAX, PDF_PAGE_FOOTER_RESERVE, PdfPageFooter } from '@/lib/pdf/PdfPageFooter';
 import { StructuredLineRows } from '@/lib/pdf/StructuredLineRows';
 import { isStructuredLineList } from '@/lib/quote-calculations';
 import { hasStructuredAddress } from '@/lib/address';
@@ -141,6 +143,7 @@ const translations = {
     tncText2: 'in force.',
     footerValidity: 'Quote valid for',
     footerDays: 'days.',
+    page: 'Page',
     vatPrefix: 'VAT:',
     statusDraft: 'DRAFT',
     statusSent: 'SENT',
@@ -191,6 +194,7 @@ const translations = {
     tncText2: 'en vigueur.',
     footerValidity: 'Devis valable',
     footerDays: 'jours.',
+    page: 'Page',
     vatPrefix: 'TVA\u00a0:',
     statusDraft: 'BROUILLON',
     statusSent: 'ENVOY\u00c9',
@@ -200,14 +204,16 @@ const translations = {
   },
 } as const;
 
+const PAGE_INSET = 40;
+
 const styles = StyleSheet.create({
   page: {
     fontFamily: 'Helvetica',
     fontSize: 10,
     color: '#0f172a',
     paddingTop: 32,
-    paddingBottom: 36,
-    paddingHorizontal: 40,
+    paddingBottom: PDF_PAGE_FOOTER_RESERVE,
+    paddingHorizontal: PAGE_INSET,
     backgroundColor: '#ffffff',
   },
   topHeader: {
@@ -216,26 +222,6 @@ const styles = StyleSheet.create({
     alignItems: 'flex-start',
     gap: 16,
     marginBottom: 12,
-  },
-  logo: {
-    width: 68,
-    height: 68,
-    objectFit: 'contain',
-    borderWidth: 1,
-    borderColor: '#e2e8f0',
-    borderRadius: 6,
-    padding: 4,
-  },
-  logoPlaceholder: {
-    width: 68,
-    height: 68,
-    borderWidth: 1,
-    borderColor: '#e2e8f0',
-    borderRadius: 6,
-    justifyContent: 'center',
-    alignItems: 'center',
-    color: '#94a3b8',
-    fontSize: 9,
   },
   quoteIdentityCard: {
     width: '48%',
@@ -429,13 +415,32 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: '#e2e8f0',
     borderRadius: 8,
-    padding: 8,
-    lineHeight: 1.4,
-    fontSize: 9,
-    color: '#334155',
+    paddingVertical: 6,
+    paddingHorizontal: 8,
   },
   notesText: {
+    fontSize: 9,
     lineHeight: 1.4,
+    color: '#334155',
+  },
+  legalSection: {
+    marginTop: 10,
+    paddingTop: 6,
+    borderTopWidth: 1,
+    borderTopColor: '#e2e8f0',
+  },
+  legalTitle: {
+    fontSize: 8,
+    fontWeight: 700,
+    letterSpacing: 0.6,
+    textTransform: 'uppercase',
+    color: '#475569',
+    marginBottom: 3,
+  },
+  legalText: {
+    fontSize: 8,
+    lineHeight: 1.35,
+    color: '#475569',
   },
   agreementSection: {
     marginTop: 12,
@@ -532,24 +537,6 @@ const styles = StyleSheet.create({
     fontSize: 8,
     color: '#dc2626',
     textDecoration: 'none',
-  },
-  footer: {
-    marginTop: 10,
-    borderTopWidth: 1,
-    borderTopColor: '#e2e8f0',
-    paddingTop: 6,
-    fontSize: 8,
-    color: '#64748b',
-    textAlign: 'center',
-  },
-  footerLegal: {
-    marginTop: 4,
-    fontSize: 8,
-    color: '#111827',
-    textAlign: 'center',
-  },
-  footerLabel: {
-    fontWeight: 700,
   },
 });
 
@@ -702,6 +689,8 @@ function resolveAddressDisplay(details?: QuoteAddressDetails | null, legacyAddre
 
 export function QuotePdfTemplate({ quote, company, locale = 'en' }: QuotePdfTemplateProps) {
   const t = translations[locale];
+  const quoteFooterText = quote.footerText?.trim() ?? '';
+  const shortFooterText = quoteFooterText && quoteFooterText.length <= PDF_FOOTER_NOTE_MAX ? quoteFooterText : null;
   const isSigned = quote.signedStatus === 'signed';
   const signedClientName = isSigned ? notEmpty(quote.clientSnapshot.fullName) : '';
   const signedDate = isSigned && quote.signedAt ? formatDate(quote.signedAt) : '';
@@ -733,14 +722,7 @@ export function QuotePdfTemplate({ quote, company, locale = 'en' }: QuotePdfTemp
     <Document>
       <Page size="A4" style={styles.page}>
         <View style={styles.topHeader}>
-          {company?.logoUrl ? (
-            // eslint-disable-next-line jsx-a11y/alt-text
-            <Image style={styles.logo} src={company.logoUrl} />
-          ) : (
-            <View style={styles.logoPlaceholder}>
-              <Text>NO LOGO</Text>
-            </View>
-          )}
+          <PdfLogo logoUrl={company?.logoUrl} companyName={company?.companyName || company?.ownerName} />
 
           <View style={styles.quoteIdentityCard}>
             <Text style={styles.quoteTitle}>{t.quote}</Text>
@@ -895,29 +877,28 @@ export function QuotePdfTemplate({ quote, company, locale = 'en' }: QuotePdfTemp
         {quote.notes ? (
           <View style={styles.sectionCompact} wrap={false}>
             <Text style={styles.sectionTitle}>{t.notes}</Text>
-            <Text style={styles.notesBox}>
+            <View style={styles.notesBox}>
               <Text style={styles.notesText}>{quote.notes}</Text>
-            </Text>
+            </View>
           </View>
         ) : null}
 
-{/* M02/B4: company document texts (B6), printed only when provided. */}
+        {/* M02/B4: company document texts (B6), printed only when provided. R-02: legal mentions as small print. */}
         {quote.legalMentions ? (
-          <View style={styles.sectionCompact} wrap={false}>
-            <Text style={styles.sectionTitle}>{t.legalMentions}</Text>
-            <Text style={styles.notesBox}>
-              <Text style={styles.notesText}>{quote.legalMentions}</Text>
-            </Text>
+          <View style={styles.legalSection} wrap={false}>
+            <Text style={styles.legalTitle}>{t.legalMentions}</Text>
+            <Text style={styles.legalText}>{quote.legalMentions}</Text>
           </View>
         ) : null}
 
-        {quote.footerText ? (
-          <View style={styles.sectionCompact} wrap={false}>
-            <Text style={styles.notesText}>{quote.footerText}</Text>
+        {/* A long company footer text stays in the page flow; a short one is repeated in the footer of every page. */}
+        {quote.footerText && !shortFooterText ? (
+          <View style={styles.legalSection} wrap={false}>
+            <Text style={styles.legalText}>{quote.footerText}</Text>
           </View>
         ) : null}
 
-                <View style={styles.agreementSection} wrap={false}>
+        <View style={styles.agreementSection} wrap={false}>
           <Text style={styles.agreementTitle}>{t.agreementTitle}</Text>
           <View style={styles.agreementBox}>
             <View style={styles.agreementInputRow}>
@@ -955,22 +936,19 @@ export function QuotePdfTemplate({ quote, company, locale = 'en' }: QuotePdfTemp
           </View>
         </View>
 
-        <View style={styles.footer}>
-          <Text>{`${t.footerValidity} ${quote.validityDays ?? 30} ${t.footerDays}`}</Text>
-          <Text style={styles.footerLegal}>
-            <Text style={styles.footerLabel}>{`${t.vat}: `}</Text>
-            <Text>{notEmpty(company?.vatNumber)}</Text>
-            <Text>{' - '}</Text>
-            <Text style={styles.footerLabel}>{`${t.matricule}: `}</Text>
-            <Text>{notEmpty(company?.matriculeNumber)}</Text>
-            <Text>{' - '}</Text>
-            <Text style={styles.footerLabel}>{`${t.rcs}: `}</Text>
-            <Text>{notEmpty(company?.rcsNumber)}</Text>
-            <Text>{' - '}</Text>
-            <Text style={styles.footerLabel}>{`${t.businessAuthorization}: `}</Text>
-            <Text>{notEmpty(company?.businessAuthorizationNumber)}</Text>
-          </Text>
-        </View>
+        <PdfPageFooter
+          identifiers={[
+            [t.vat, company?.vatNumber],
+            [t.matricule, company?.matriculeNumber],
+            [t.rcs, company?.rcsNumber],
+            [t.businessAuthorization, company?.businessAuthorizationNumber],
+          ]}
+          notes={[`${t.footerValidity} ${quote.validityDays ?? 30} ${t.footerDays}`, shortFooterText]}
+          documentNumber={quote.quoteNumber}
+          pageLabel={t.page}
+          locale={locale}
+          inset={PAGE_INSET}
+        />
       </Page>
     </Document>
   );

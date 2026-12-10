@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 
 import ConnectDb from '@/db/connectDb';
 import Invoice from '@/db/models/Invoice';
+import Payment from '@/db/models/Payment';
 import { resolveCompanyOwnerUserId } from '@/db/repository/company-owner';
 import { getCompanyProfileByUserId } from '@/db/repository/cprofile';
 import { resolveLocaleFromValue } from '@/lib/i18n/locale';
@@ -46,6 +47,12 @@ export async function GET(request: NextRequest, { params }: RouteParams) {
       return NextResponse.json({ success: false, message: createI18nKey("serverMessages.invoiceNotFound") }, { status: 404 });
     }
 
+    // R-03/R-04: the amount offered in the message is what is left to pay, as in the PDF ("Reste à payer").
+    const payments = await Payment.find(scopedFilter(auth.tenant, 'userId', { invoiceId: invoice._id, status: 'succeeded' }))
+      .select('amount')
+      .lean();
+    const amountDue = Math.max(0, invoice.totalIncludingTax - payments.reduce((sum, payment) => sum + (payment.amount ?? 0), 0));
+
     const companyResult = await getCompanyProfileByUserId(
       auth.tenant,
       await resolveCompanyOwnerUserId({ userId: String(invoice.userId), companyId: auth.companyId })
@@ -60,7 +67,7 @@ export async function GET(request: NextRequest, { params }: RouteParams) {
         clientName: invoice.clientSnapshot?.fullName ?? '',
         documentNumber: formatInvoiceDisplayNumber(locale, invoice.invoiceNumber),
         amount: new Intl.NumberFormat(locale === 'fr' ? 'fr-FR' : 'en-GB', { style: 'currency', currency: 'EUR' }).format(
-          invoice.totalIncludingTax / 100
+          amountDue / 100
         ),
         dueDate: invoice.dueDate ? new Intl.DateTimeFormat(locale === 'fr' ? 'fr-FR' : 'en-GB').format(new Date(invoice.dueDate)) : '',
         companyName: profile?.companyName || profile?.ownerName || 'CRM',
