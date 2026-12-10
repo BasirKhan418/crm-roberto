@@ -36,8 +36,8 @@ test.describe("quotes (regression)", () => {
     await expect(page.locator("#quote-number")).not.toHaveValue("");
     const quoteNumber = await page.locator("#quote-number").inputValue();
 
-    await page.getByPlaceholder("Search client by name or company").click();
-    await page.getByPlaceholder("Search client by name or company").fill(clientName);
+    await page.getByPlaceholder("Search a client").click();
+    await page.getByPlaceholder("Search a client").fill(clientName);
     await page.getByRole("button", { name: new RegExp(clientName) }).first().click();
 
     await page.locator("#quote-subject").fill(`E2E quote ${testInfo.project.name}`);

@@ -29,6 +29,8 @@ interface AuthUser {
   terminology?: TerminologyMap;
   /** Dashboard blocks of the company's industry, in order (lib/dashboard/blocks.ts). */
   dashboardWidgets?: string[];
+  /** The company's trade (IndustryTemplate key), null when none was chosen. */
+  industryKey?: string | null;
   /** Universal free trial (null / absent = the company never had it). */
   trial?: { phase: 'active' | 'expired' | 'converted'; endsAt: string; daysLeft: number; retentionEndsAt: string | null } | null;
 }

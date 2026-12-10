@@ -53,6 +53,7 @@ export async function GET(request: NextRequest) {
       success: true,
       data: result.items.map((item) => presentCatalogueItem(item, canViewCost)),
       pagination: result.pagination,
+      summary: result.summary,
     });
   } catch (error) {
     return NextResponse.json(

@@ -6,6 +6,6 @@ type ExpenseMoneyDisplayProps = {
   className?: string;
 };
 
-export function ExpenseMoneyDisplay({ cents, locale = "fr-FR", className }: ExpenseMoneyDisplayProps) {
+export function ExpenseMoneyDisplay({ cents, locale, className }: ExpenseMoneyDisplayProps) {
   return <PriceDisplay cents={cents} locale={locale} className={className} />;
 }

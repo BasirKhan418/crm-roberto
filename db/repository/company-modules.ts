@@ -18,12 +18,14 @@ import ConnectDb from "@/db/connectDb";
 import AuditLog from "@/db/models/AuditLog";
 import Company from "@/db/models/Company";
 import CompanySubscription from "@/db/models/CompanySubscription";
+import IndustryTemplate from "@/db/models/IndustryTemplate";
 import ModuleDefinition from "@/db/models/ModuleDefinition";
 import Plan from "@/db/models/Plan";
 import "@/db/models/User"; // populate("performedBy")
 import { recordAuditLog } from "@/db/repository/audit";
 import { legacySubscriptionOverrides } from "@/db/repository/legacy-flag-overrides";
 import { countSeatsInUse } from "@/db/repository/user-limit";
+import { isBuildingTrade, isConstructionFamilyKey } from "@/lib/industry/modules";
 import { MODULE_CATALOGUE, isCoreModuleKey, type ModuleCategory } from "@/lib/modules/catalogue";
 import { getCompanyEntitlementContext, invalidateEntitlements, type CompanyEntitlements } from "@/lib/modules/entitlements";
 import { licenceSummary, mergeModuleDefinitions, type EntitlementReason, type LicenceSummary } from "@/lib/modules/resolve-entitlements";
@@ -284,17 +286,35 @@ export type DiscoverableModule = {
   dependsOn: string[];
   prices: { monthlyCents: number | null; yearlyCents: number | null; currency: string };
   trialDays: number;
+  /** G-09: the company's trade asks for this module (its industry template lists it). */
+  recommended: boolean;
 };
 
-/** GET /api/settings/modules/catalogue: active, non-core modules visible to the company and not yet entitled. */
+/** Modules the company's industry template lists (garage: businessCenter, expenses). Empty without an industry. */
+async function industryModuleKeys(companyId: ObjectIdT): Promise<Set<string>> {
+  const company = await Company.findOne({ _id: companyId }).select("industryKey").lean<{ industryKey?: string | null } | null>();
+  if (!company?.industryKey) return new Set();
+  const template = await IndustryTemplate.findOne({ key: company.industryKey }).select("moduleKeys").lean<{ moduleKeys?: string[] } | null>();
+  return new Set(template?.moduleKeys ?? []);
+}
+
+/**
+ * GET /api/settings/modules/catalogue: active, non-core modules visible to the company and not yet entitled.
+ * G-09: the modules of the company's trade come first (recommended); the construction family goes last for a trade
+ * that does not use it. Nothing is hidden: every module stays available to request.
+ */
 export async function listDiscoverableModules(companyId: ObjectIdT): Promise<DiscoverableModule[] | null> {
   await ConnectDb();
   const context = await getCompanyEntitlementContext(companyId, { fresh: true });
   if (!context) return null;
-  const catalogue = await catalogueFor(companyId);
+  const [catalogue, industryKeys] = await Promise.all([catalogueFor(companyId), industryModuleKeys(companyId)]);
+  const buildingTrade = isBuildingTrade([...industryKeys]);
+  const rank = (key: string) => (industryKeys.has(key) ? 0 : !buildingTrade && industryKeys.size > 0 && isConstructionFamilyKey(key) ? 2 : 1);
   return catalogue
     .filter((entry) => entry.category !== "core" && entry.isActive && entry.visibleToCompany && context.entitlements.modules[entry.key]?.entitled !== true)
-    .map((entry) => ({
+    .map((entry, index) => ({ entry, index }))
+    .sort((a, b) => rank(a.entry.key) - rank(b.entry.key) || a.index - b.index)
+    .map(({ entry }) => ({
       key: entry.key,
       name: entry.name,
       description: entry.description,
@@ -302,6 +322,7 @@ export async function listDiscoverableModules(companyId: ObjectIdT): Promise<Dis
       dependsOn: entry.dependsOn,
       prices: entry.prices,
       trialDays: entry.trialDays,
+      recommended: industryKeys.has(entry.key),
     }));
 }
 

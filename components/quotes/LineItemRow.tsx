@@ -12,6 +12,7 @@ import { formatCentsInput, formatDecimalInput, parseEuroInputToCents, parseQuant
 import { useLocale } from '@/components/providers/locale-provider';
 import { useAdaptiveDropdownPosition } from '@/hooks/use-adaptive-dropdown-position';
 import { PriceDisplay } from '@/components/ui/PriceDisplay';
+import { isImageAttachment, Thumbnail } from '@/components/ui/thumbnail';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 
@@ -52,21 +53,6 @@ interface LineItemRowProps {
   onPriceTab?: (index: number, backwards: boolean) => boolean;
 }
 
-function isImageMimeType(value?: string | null): boolean {
-  return Boolean(value && value.startsWith('image/'));
-}
-
-function isImageAttachment(url?: string | null, mime?: string | null): boolean {
-  if (isImageMimeType(mime)) {
-    return true;
-  }
-
-  if (!url) {
-    return false;
-  }
-
-  return /\.(png|jpe?g|webp|gif|svg)(\?.*)?$/i.test(url);
-}
 
 function getEffectiveBaseUnitPrice(row: QuoteLineItem): number {
   const base = row.baseUnitPriceExcludingTax;
@@ -99,7 +85,7 @@ export default function LineItemRow({ row, index, products, onChange, onDelete, 
       discount: 'Discount %',
       discountAmount: 'Discount HT',
       qty: 'Qty',
-      unitPrice: 'Unit price HT',
+      unitPrice: 'Unit price excl. VAT',
       vatRate: 'VAT %',
       totalExclTax: 'Total HT',
       totalInclTax: 'Total TTC',
@@ -389,14 +375,11 @@ export default function LineItemRow({ row, index, products, onChange, onDelete, 
           <p className="mb-1 text-[11px] font-medium uppercase tracking-wide text-muted-foreground md:hidden">{t.product}</p>
           <div className="relative">
             {row.productImageUrl ? (
-              // eslint-disable-next-line @next/next/no-img-element
-              <img
+              <Thumbnail
                 src={row.productImageUrl}
-                alt={row.name || 'Product'}
-                className="absolute left-2 top-1/2 h-5 w-5 -translate-y-1/2 rounded border border-border/60 object-cover"
-                onError={(event) => {
-                  event.currentTarget.style.display = 'none';
-                }}
+                alt={row.name || t.product}
+                knownImage
+                className="absolute left-2 top-1/2 z-10 size-5 -translate-y-1/2 rounded"
               />
             ) : null}
             <Input
@@ -438,17 +421,12 @@ export default function LineItemRow({ row, index, products, onChange, onDelete, 
                       onClick={() => handleProductSelect(product)}
                     >
                       <span className="inline-flex items-center gap-2">
-                        {product.attachmentUrl && isImageAttachment(product.attachmentUrl, product.attachmentMimeType) ? (
-                          // eslint-disable-next-line @next/next/no-img-element
-                          <img
-                            src={product.attachmentUrl}
-                            alt={product.name}
-                            className="h-6 w-6 rounded object-cover"
-                            onError={(event) => {
-                              event.currentTarget.style.display = 'none';
-                            }}
-                          />
-                        ) : null}
+                        <Thumbnail
+                          src={product.attachmentUrl}
+                          mimeType={product.attachmentMimeType}
+                          alt={product.name}
+                          className="size-6 rounded"
+                        />
                         <span className="font-medium">{product.name}</span>
                       </span>
                     </button>

@@ -1768,6 +1768,16 @@ export function translate(locale: TranslationLocale, key: string, replacements?:
   return interpolate(messageAdapter ? messageAdapter(locale, key, template) : template, replacements);
 }
 
+/**
+ * Zod's own English texts ("Invalid input: expected string, received null", "Too small: …"):
+ * a schema rule without a translated message. They never reach the user as they are.
+ */
+const ZOD_BUILTIN_MESSAGE = /^(Invalid (input|option|string|number|element|key|union|discriminator|type|date|format)\b|Too (small|big)\b|Unrecognized keys?\b|Required$|Expected [a-z]+, received [a-z]+$)/;
+
+export function isZodBuiltinMessage(value: string | null | undefined): boolean {
+  return typeof value === 'string' && ZOD_BUILTIN_MESSAGE.test(value);
+}
+
 export function resolveTranslatedText(
   locale: TranslationLocale,
   value: string | null | undefined,
@@ -1787,6 +1797,10 @@ export function resolveTranslatedText(
   const legacyKey = LEGACY_SERVER_WORDS[source];
   if (legacyKey) {
     return translate(locale, legacyKey, replacements);
+  }
+
+  if (isZodBuiltinMessage(source)) {
+    return translate(locale, 'validation.invalidInput');
   }
 
   return interpolate(source, replacements);

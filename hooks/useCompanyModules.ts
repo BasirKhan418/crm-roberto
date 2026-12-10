@@ -46,6 +46,8 @@ export type DiscoverableModuleItem = {
   dependsOn: string[];
   prices: { monthlyCents: number | null; yearlyCents: number | null; currency: string };
   trialDays: number;
+  /** G-09: listed by the company's industry template (shown first, with a badge). */
+  recommended?: boolean;
 };
 
 export const COMPANY_MODULES_KEY = '/api/settings/modules';

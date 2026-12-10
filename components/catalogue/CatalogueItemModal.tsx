@@ -8,12 +8,14 @@ import { Loader2, PaperclipIcon, UploadIcon } from 'lucide-react';
 
 import { createCatalogueItemSchema, updateCatalogueItemSchema } from '@/validators/catalogue.schema';
 import { resolveTranslatedText } from '@/lib/i18n/messages';
-import { centsToEuros, eurosToCents } from '@/lib/price';
+import { amountInputText, formatPercentNumber, parseLocaleDecimal } from '@/lib/i18n/number-format';
+import { eurosToCents } from '@/lib/price';
 import { useLocale } from '@/components/providers/locale-provider';
 import { useAuthMe } from '@/hooks/useAuthMe';
 import { useCompanyDefaults } from '@/hooks/useCompanyDefaults';
 import { hasModuleActionAccess } from '@/lib/route-access';
 import { Button } from '@/components/ui/button';
+import { Thumbnail } from '@/components/ui/thumbnail';
 import {
   Dialog,
   DialogContent,
@@ -40,10 +42,6 @@ const ALLOWED_ATTACHMENT_TYPES = [
   'application/pdf',
 ] as const;
 const MAX_ATTACHMENT_SIZE = 8 * 1024 * 1024;
-
-function isImageMimeType(value?: string | null): boolean {
-  return Boolean(value && value.startsWith('image/'));
-}
 
 export interface CatalogueItemFormValue {
   _id: string;
@@ -117,15 +115,18 @@ export default function CatalogueItemModal({ open, mode, item, onClose, onSaved,
       type: 'Type',
       product: 'Product',
       service: 'Service',
-      priceExcludingTax: 'Unit price HT',
-      costPrice: 'Cost price (excl. VAT)',
-      marginPreview: (pct: string) => `Margin: ${pct} %`,
-      priceIncludingTax: 'Unit price TTC',
+      priceExcludingTax: 'Unit price excl. VAT',
+      costPrice: 'Cost price excl. VAT',
+      marginPreview: (pct: string) => `Margin: ${pct}`,
+      marginUnknown: 'Margin shown once a cost price is entered.',
+      invalidAmount: 'Enter an amount such as 120 or 120.50',
+      priceIncludingTax: 'Unit price incl. VAT',
       vatRate: 'VAT rate',
       vatCustom: 'Custom VAT',
       vatOther: 'Other',
       currency: 'Currency',
-      currencyEur: 'EUR',
+      currencyEur: 'Euro (EUR, €)',
+      currencyHint: 'All catalogue prices are in euros.',
       attachment: 'Attachment',
       viewAttachment: 'View file',
       replaceAttachment: 'Replace file',
@@ -158,15 +159,18 @@ export default function CatalogueItemModal({ open, mode, item, onClose, onSaved,
       type: 'Type',
       product: 'Produit',
       service: 'Service',
-      priceExcludingTax: 'Prix Unitaire HT',
-      costPrice: 'Prix de revient (HT)',
-      marginPreview: (pct: string) => `Marge : ${pct} %`,
-      priceIncludingTax: 'Prix Unitaire TTC',
-      vatRate: 'Taux TVA',
+      priceExcludingTax: 'Prix unitaire HT',
+      costPrice: 'Prix de revient HT',
+      marginPreview: (pct: string) => `Marge : ${pct}`,
+      marginUnknown: 'La marge s’affiche dès qu’un prix de revient est saisi.',
+      invalidAmount: 'Saisissez un montant, par exemple 120 ou 120,50',
+      priceIncludingTax: 'Prix unitaire TTC',
+      vatRate: 'Taux de TVA',
       vatCustom: 'TVA personnalisée',
       vatOther: 'Autre',
       currency: 'Devise',
-      currencyEur: 'EUR',
+      currencyEur: 'Euro (EUR, €)',
+      currencyHint: 'Tous les prix du catalogue sont en euros.',
       attachment: 'Pièce jointe',
       viewAttachment: 'Voir le fichier',
       replaceAttachment: 'Remplacer le fichier',
@@ -217,6 +221,8 @@ export default function CatalogueItemModal({ open, mode, item, onClose, onSaved,
   const [uploadingAttachment, setUploadingAttachment] = useState(false);
   const [description, setDescription] = useState('');
   const [saving, setSaving] = useState(false);
+  // G-01: a second click before React re-renders with saving=true must not send a second POST.
+  const submittingRef = useRef(false);
   const [customFields, setCustomFields] = useState<CustomFieldValues>({});
   const [customFieldErrors, setCustomFieldErrors] = useState<CustomFieldErrors | null>(null);
   const [apiError, setApiError] = useState<string | null>(null);
@@ -225,19 +231,21 @@ export default function CatalogueItemModal({ open, mode, item, onClose, onSaved,
   const initializedSessionKeyRef = useRef<string | null>(null);
 
   const unitPriceExcludingTax = useMemo(() => {
-    const parsed = Number(priceInput);
-    return Number.isFinite(parsed) && parsed >= 0 ? parsed : 0;
+    const parsed = parseLocaleDecimal(priceInput);
+    return parsed !== null && Number.isFinite(parsed) && parsed >= 0 ? parsed : 0;
   }, [priceInput]);
 
   // M03/F6: live margin preview, same formula as lib/financials/catalogue.ts catalogueMarginPct.
+  // G-02: a blank cost is "unknown" (no margin); 0 is a real cost (100 % margin).
   const costMarginPct = useMemo(() => {
-    const cost = Number(costInput);
-    if (!costInput.trim() || !Number.isFinite(cost) || cost < 0 || unitPriceExcludingTax <= 0) return null;
+    const cost = parseLocaleDecimal(costInput);
+    if (cost === null || !Number.isFinite(cost) || cost < 0 || unitPriceExcludingTax <= 0) return null;
     return ((unitPriceExcludingTax - cost) / unitPriceExcludingTax) * 100;
   }, [costInput, unitPriceExcludingTax]);
 
-  const unitPriceIncludingTax = useMemo(
-    () => unitPriceExcludingTax * (1 + Number(vatRate || 0) / 100),
+  // Same rounding as the server (db/repository/catalogue.ts toPriceIncludingTax): from cents, so 120,50 € HT at 17 % shows 140,99 €.
+  const unitPriceIncludingTaxCents = useMemo(
+    () => Math.round(Math.round(unitPriceExcludingTax * 100) * (1 + Number(vatRate || 0) / 100)),
     [unitPriceExcludingTax, vatRate]
   );
 
@@ -256,8 +264,8 @@ export default function CatalogueItemModal({ open, mode, item, onClose, onSaved,
     if (mode === 'edit' && item) {
       setName(item.name);
       setType(item.type);
-      setPriceInput(centsToEuros(item.priceExcludingTax));
-      setCostInput(typeof item.costPriceExcludingTax === 'number' ? centsToEuros(item.costPriceExcludingTax) : '');
+      setPriceInput(amountInputText(item.priceExcludingTax, locale));
+      setCostInput(typeof item.costPriceExcludingTax === 'number' ? amountInputText(item.costPriceExcludingTax, locale) : '');
       setVatRate(String(item.vatRate));
       setVatMode('preset');
       setCurrency(item.currency ?? 'EUR');
@@ -287,7 +295,7 @@ export default function CatalogueItemModal({ open, mode, item, onClose, onSaved,
     setCustomFieldErrors(null);
     setApiError(null);
     setErrors({});
-  }, [open, mode, item]);
+  }, [open, mode, item, locale]);
 
   // A new item starts at the company's default VAT rate once the company defaults are known (unless changed by hand).
   useEffect(() => {
@@ -429,6 +437,9 @@ export default function CatalogueItemModal({ open, mode, item, onClose, onSaved,
   }
 
   async function handleSubmit() {
+    if (submittingRef.current) {
+      return;
+    }
     setErrors({});
     setApiError(null);
 
@@ -442,12 +453,22 @@ export default function CatalogueItemModal({ open, mode, item, onClose, onSaved,
       return;
     }
 
+    const priceCents = eurosToCents(priceInput);
+    const costCents = costInput.trim() ? eurosToCents(costInput) : null;
+    if (!Number.isFinite(priceCents) || priceCents < 0 || (costCents !== null && (!Number.isFinite(costCents) || costCents < 0))) {
+      setErrors({
+        priceInput: !Number.isFinite(priceCents) || priceCents < 0 ? t.invalidAmount : undefined,
+        costInput: costCents !== null && (!Number.isFinite(costCents) || costCents < 0) ? t.invalidAmount : undefined,
+      });
+      return;
+    }
+
     const payload = {
       name,
       type,
-      priceExcludingTax: eurosToCents(priceInput),
+      priceExcludingTax: priceCents,
       // M03/F6: empty clears the cost (null); the key is omitted when the user cannot see it.
-      ...(canViewCost ? { costPriceExcludingTax: costInput.trim() ? eurosToCents(costInput) : null } : {}),
+      ...(canViewCost ? { costPriceExcludingTax: costCents } : {}),
       vatRate: Number(vatRate),
       currency,
       attachmentUrl,
@@ -474,7 +495,9 @@ export default function CatalogueItemModal({ open, mode, item, onClose, onSaved,
       return;
     }
 
+    submittingRef.current = true;
     setSaving(true);
+    let saved = false;
     try {
       const endpoint = mode === 'add' ? '/api/catalogue' : `/api/catalogue/${item?._id}`;
       const method = mode === 'add' ? 'POST' : 'PATCH';
@@ -513,12 +536,22 @@ export default function CatalogueItemModal({ open, mode, item, onClose, onSaved,
         throw new Error(localizeServerMessage(data.message || t.genericError));
       }
 
-      await onSaved();
-      onClose();
+      saved = true;
     } catch (error) {
       setApiError(error instanceof Error ? error.message : t.genericError);
     } finally {
+      submittingRef.current = false;
       setSaving(false);
+    }
+
+    if (saved) {
+      // The item exists now: close even if the list refresh fails, so it cannot be saved twice.
+      onClose();
+      try {
+        await onSaved();
+      } catch {
+        // The list reloads on its next fetch.
+      }
     }
   }
 
@@ -585,10 +618,9 @@ export default function CatalogueItemModal({ open, mode, item, onClose, onSaved,
                 <span className="pointer-events-none absolute top-1/2 left-2.5 -translate-y-1/2 text-xs text-muted-foreground">€</span>
                 <Input
                   id="catalogue-price"
-                  type="number"
-                  min={0}
-                  step="0.01"
+                  type="text"
                   inputMode="decimal"
+                  autoComplete="off"
                   className="no-number-spinner pl-6.5 text-sm md:text-sm"
                   value={priceInput}
                   onChange={(e) => setPriceInput(e.target.value)}
@@ -656,7 +688,7 @@ export default function CatalogueItemModal({ open, mode, item, onClose, onSaved,
                 <span className="pointer-events-none absolute top-1/2 left-2.5 -translate-y-1/2 text-xs text-muted-foreground">€</span>
                 <Input
                   id="catalogue-price-ttc"
-                  value={unitPriceIncludingTax.toFixed(2)}
+                  value={amountInputText(unitPriceIncludingTaxCents, locale)}
                   readOnly
                   className="pl-6.5 text-sm md:text-sm bg-muted/30"
                 />
@@ -665,7 +697,15 @@ export default function CatalogueItemModal({ open, mode, item, onClose, onSaved,
 
             <div className="min-w-0 space-y-1.5">
               <Label htmlFor="catalogue-currency" className="text-xs">{t.currency}</Label>
-              <Input id="catalogue-currency" value={currency} readOnly className="text-sm md:text-sm bg-muted/30" />
+              {/* G-10: the currency spelled out (only euros today); the stored value stays the ISO code. */}
+              <Input
+                id="catalogue-currency"
+                value={currency === 'EUR' ? t.currencyEur : currency}
+                readOnly
+                aria-describedby="catalogue-currency-hint"
+                className="text-sm md:text-sm bg-muted/30"
+              />
+              <p id="catalogue-currency-hint" className="text-xs text-muted-foreground">{t.currencyHint}</p>
               {errors.currency ? <p className="text-xs text-destructive">{resolveTranslatedText(locale, errors.currency)}</p> : null}
             </div>
           </div>
@@ -678,10 +718,9 @@ export default function CatalogueItemModal({ open, mode, item, onClose, onSaved,
                   <span className="pointer-events-none absolute top-1/2 left-2.5 -translate-y-1/2 text-xs text-muted-foreground">€</span>
                   <Input
                     id="catalogue-cost-price"
-                    type="number"
-                    min={0}
-                    step="0.01"
+                    type="text"
                     inputMode="decimal"
+                    autoComplete="off"
                     className="no-number-spinner pl-6.5 text-sm md:text-sm"
                     value={costInput}
                     onChange={(e) => setCostInput(e.target.value)}
@@ -693,7 +732,11 @@ export default function CatalogueItemModal({ open, mode, item, onClose, onSaved,
               </div>
               {costMarginPct !== null ? (
                 <p className="self-end pb-1.5 text-xs text-muted-foreground" data-testid="catalogue-margin-preview">
-                  {t.marginPreview(costMarginPct.toFixed(1))}
+                  {t.marginPreview(formatPercentNumber(locale, costMarginPct, 1, 1))}
+                </p>
+              ) : !costInput.trim() ? (
+                <p className="self-end pb-1.5 text-xs text-muted-foreground" data-testid="catalogue-margin-unknown">
+                  {t.marginUnknown}
                 </p>
               ) : null}
             </div>
@@ -705,19 +748,13 @@ export default function CatalogueItemModal({ open, mode, item, onClose, onSaved,
               {attachmentUrl ? (
                 <div className="flex flex-col gap-2.5">
                   <div className="flex min-w-0 items-center gap-2">
-                    {isImageMimeType(attachmentMimeType) ? (
-                      // eslint-disable-next-line @next/next/no-img-element
-                      <img
-                        src={attachmentUrl}
-                        alt={attachmentName || 'Attachment preview'}
-                        className="h-10 w-10 rounded-md border border-border/70 object-cover"
-                        onError={(event) => {
-                          event.currentTarget.style.display = 'none';
-                        }}
-                      />
-                    ) : (
-                      <PaperclipIcon className="size-4 shrink-0 text-muted-foreground" />
-                    )}
+                    <Thumbnail
+                      src={attachmentUrl}
+                      mimeType={attachmentMimeType}
+                      alt={attachmentName || t.attachment}
+                      icon={PaperclipIcon}
+                      className="size-10"
+                    />
                     <p className="truncate text-xs text-foreground/90">{attachmentName || attachmentUrl}</p>
                   </div>
                   <div className="grid gap-2 sm:grid-cols-3">

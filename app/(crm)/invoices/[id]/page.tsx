@@ -35,6 +35,7 @@ import { getPaymentMethodLabel, getPaymentTypeLabel } from '@/lib/payments';
 import { computeQuoteLine } from '@/lib/quote-calculations';
 import { InvoiceStatusBadge, type InvoiceStatus } from '@/components/ui/InvoiceStatusBadge';
 import { PriceDisplay } from '@/components/ui/PriceDisplay';
+import { Thumbnail } from '@/components/ui/thumbnail';
 import { Button } from '@/components/ui/button';
 import ErrorMessage from '@/components/ui/ErrorMessage';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -880,17 +881,7 @@ export default function InvoiceDetailPage() {
                           <td className="px-3 py-2">{index + 1}</td>
                           <td className="px-3 py-2 font-medium">
                             <span className="inline-flex items-center gap-2">
-                              {item.productImageUrl ? (
-                                // eslint-disable-next-line @next/next/no-img-element
-                                <img
-                                  src={item.productImageUrl}
-                                  alt={item.name}
-                                  className="h-7 w-7 rounded border border-border/60 object-cover"
-                                  onError={(event) => {
-                                    event.currentTarget.style.display = 'none';
-                                  }}
-                                />
-                              ) : null}
+                              <Thumbnail src={item.productImageUrl} alt={item.name} knownImage fallback="none" className="size-7 rounded" />
                               <span>{item.name}</span>
                             </span>
                           </td>

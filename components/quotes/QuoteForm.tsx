@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 
-import { AlertTriangleIcon, ArrowLeftIcon, CalendarDaysIcon, NotebookTextIcon, PackageIcon, TagIcon, UserRoundIcon } from 'lucide-react';
+import { AlertTriangleIcon, ArrowLeftIcon, NotebookTextIcon, PackageIcon, TagIcon, UserRoundIcon } from 'lucide-react';
 import { toast } from 'sonner';
 
 import ClientPicker from '@/components/quotes/ClientPicker';
@@ -12,6 +12,7 @@ import type { QuoteLineItem } from '@/components/quotes/LineItemRow';
 import QuoteTotals from '@/components/quotes/QuoteTotals';
 import { useLocale } from '@/components/providers/locale-provider';
 import { useAuthMe } from '@/hooks/useAuthMe';
+import { quoteSubjectPlaceholder } from '@/lib/industry/quote-subject';
 import { useCompanyDefaults, type CompanyDefaultsResponse } from '@/hooks/useCompanyDefaults';
 import { hasModuleActionAccess } from '@/lib/route-access';
 import { Button } from '@/components/ui/button';
@@ -67,7 +68,6 @@ export default function QuoteForm({ mode, quote, defaultClientId }: QuoteFormPro
       client: 'Client',
       generalInformation: 'General information',
       subject: 'Object',
-      subjectPlaceholder: 'Website creation, POS installation, Maintenance...',
       lineItems: 'Products / Services',
       notes: 'Notes / Conditions',
       notesPlaceholder: 'Additional remarks or conditions...',
@@ -113,7 +113,6 @@ export default function QuoteForm({ mode, quote, defaultClientId }: QuoteFormPro
       client: 'Client',
       generalInformation: 'Informations générales',
       subject: 'Objet',
-      subjectPlaceholder: 'Création de site web, installation POS, maintenance...',
       lineItems: 'Produits / Services',
       notes: 'Notes / Conditions',
       notesPlaceholder: 'Remarques ou conditions suppl\u00e9mentaires...',
@@ -162,6 +161,8 @@ export default function QuoteForm({ mode, quote, defaultClientId }: QuoteFormPro
   const [customFieldErrors, setCustomFieldErrors] = useState<CustomFieldErrors | null>(null);
   // M02/F5: company defaults prefill VAT, payment terms and validity on NEW quotes only (non-admins: 403 → built-in defaults).
   const { user } = useAuthMe();
+  // G-08: an example from the company's trade (garage: servicing, brake pads…), never a fixed IT example.
+  const subjectPlaceholder = quoteSubjectPlaceholder({ locale, industryKey: user?.industryKey, terminology: user?.terminology });
   const canReadDefaults = mode === 'create' && hasModuleActionAccess({ role: user?.role, modulePermissions: user?.modulePermissions, moduleKey: 'settings', action: 'view' });
   const { data: companyDefaults } = useCompanyDefaults(canReadDefaults);
   const [appliedDefaults, setAppliedDefaults] = useState<CompanyDefaultsResponse | null>(null);
@@ -448,7 +449,8 @@ export default function QuoteForm({ mode, quote, defaultClientId }: QuoteFormPro
             {t.step1} - {t.generalInformation}
           </h2>
 
-          <div className="grid gap-3 lg:grid-cols-4">
+          {/* G-07: the subject column is the widest, so its example is not cut off. */}
+          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-[minmax(0,0.8fr)_minmax(0,0.8fr)_minmax(0,1.5fr)_minmax(0,1.3fr)]">
             <div className="space-y-1.5 rounded-lg border border-border/70 bg-background/80 p-3">
               <Label htmlFor="quote-number">{t.quoteNumber}</Label>
               <Input id="quote-number" value={quoteNumber} readOnly className="bg-muted/40" />
@@ -457,16 +459,13 @@ export default function QuoteForm({ mode, quote, defaultClientId }: QuoteFormPro
 
             <div className="space-y-1.5 rounded-lg border border-border/70 bg-background/80 p-3">
               <Label htmlFor="quote-date">{t.date}</Label>
-              <div className="relative">
-                <CalendarDaysIcon className="pointer-events-none absolute right-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
-                <Input
-                  id="quote-date"
-                  type="date"
-                  value={date}
-                  onChange={(event) => setDate(event.target.value)}
-                  className="pr-9"
-                />
-              </div>
+              {/* G-07: the browser's own date picker icon only (a second, decorative icon sat on top of it). */}
+              <Input
+                id="quote-date"
+                type="date"
+                value={date}
+                onChange={(event) => setDate(event.target.value)}
+              />
               {errors.date ? <p className="text-xs text-destructive">{errors.date}</p> : null}
             </div>
 
@@ -480,7 +479,8 @@ export default function QuoteForm({ mode, quote, defaultClientId }: QuoteFormPro
                 data-tour-quote-subject
                 value={subject}
                 onChange={(event) => setSubject(event.target.value)}
-                placeholder={t.subjectPlaceholder}
+                placeholder={subjectPlaceholder}
+                title={subject ? undefined : subjectPlaceholder}
                 maxLength={200}
               />
               {errors.subject ? <p className="text-xs text-destructive">{errors.subject}</p> : null}

@@ -1,6 +1,10 @@
 
+import { parseLocaleDecimal } from '@/lib/i18n/number-format';
+
+/** Euros (number, or text with a decimal comma or point: "12,50", "1 234.5") → cents; NaN when not a number. */
 export function eurosToCents(euros: string | number): number {
-  return Math.round(parseFloat(String(euros)) * 100);
+  const value = parseLocaleDecimal(euros);
+  return value === null ? Number.NaN : Math.round(value * 100);
 }
 
 

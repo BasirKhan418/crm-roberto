@@ -112,3 +112,8 @@ export function useLocale() {
 
   return context
 }
+
+/** The UI language, or null outside a LocaleProvider (shared display components rendered anywhere). */
+export function useOptionalLocale(): Locale | null {
+  return React.useContext(LocaleContext)?.locale ?? null
+}

@@ -100,6 +100,11 @@ export function DiscoverModulesSection({
                   <div className="flex flex-wrap items-center gap-2">
                     <h3 className="font-semibold">{name}</h3>
                     <Badge variant="outline">{t(`categories.${item.category}`)}</Badge>
+                    {item.recommended ? (
+                      <Badge className="bg-emerald-100 text-emerald-900 dark:bg-emerald-950 dark:text-emerald-200" data-testid={`module-recommended-${item.key}`}>
+                        {t('discover.recommended')}
+                      </Badge>
+                    ) : null}
                   </div>
                   {description ? <p className="text-sm text-muted-foreground">{description}</p> : null}
                   {price || item.trialDays > 0 ? (

@@ -182,8 +182,13 @@ test.describe("profitability and cost settings (administrator)", () => {
     }
     await page.getByRole("button", { name: "New item" }).first().click();
     await page.locator("#catalogue-price").fill("10");
+    // G-02: no cost yet → no margin, only the hint; an explicit 0 is a real cost (100 %).
+    await expect(page.getByTestId("catalogue-margin-preview")).toHaveCount(0);
+    await expect(page.getByTestId("catalogue-margin-unknown")).toBeVisible();
+    await page.getByTestId("catalogue-cost-price").fill("0");
+    await expect(page.getByTestId("catalogue-margin-preview")).toHaveText("Margin: 100.0%");
     await page.getByTestId("catalogue-cost-price").fill("6");
-    await expect(page.getByTestId("catalogue-margin-preview")).toHaveText("Margin: 40.0 %");
+    await expect(page.getByTestId("catalogue-margin-preview")).toHaveText("Margin: 40.0%");
   });
 });
 

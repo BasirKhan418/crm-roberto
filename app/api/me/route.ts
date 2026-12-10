@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { cookies } from "next/headers";
 
 import ConnectDb from "@/db/connectDb";
+import Company from "@/db/models/Company";
 import CompanySettings from "@/db/models/CompanySettings";
 import Account from "@/db/models/Account";
 import User from "@/db/models/User";
@@ -51,6 +52,18 @@ async function dashboardWidgetsFor(companyId: string | null | undefined): Promis
     } catch (error) {
         console.warn("GET /api/me: dashboard widgets unavailable", { error: error instanceof Error ? error.message : String(error) });
         return [];
+    }
+}
+
+/** The company's trade (published IndustryTemplate key; additive key `user.industryKey`): sector examples in forms. Never throws. */
+async function industryKeyFor(companyId: string | null | undefined): Promise<string | null> {
+    if (!companyId) return null;
+    try {
+        await ConnectDb();
+        const company = await Company.findOne({ _id: companyId }).select("industryKey").lean<{ industryKey?: string | null } | null>();
+        return company?.industryKey ?? null;
+    } catch {
+        return null;
     }
 }
 
@@ -197,10 +210,11 @@ export async function GET(request: NextRequest) {
             ),
             terminologyFor(me.user.companyId),
         ]);
-        const [trial, dashboardWidgets, signupPrefill] = await Promise.all([
+        const [trial, dashboardWidgets, signupPrefill, industryKey] = await Promise.all([
             trialFor(me.user.companyId),
             dashboardWidgetsFor(me.user.companyId),
             signupPrefillFor(me.user.companyId, (me.user as { isOnboardingComplete?: boolean }).isOnboardingComplete),
+            industryKeyFor(me.user.companyId),
         ]);
         const modulePermissions = Object.fromEntries(modulePermissionEntries) as ModulePermissionsMap;
 
@@ -213,6 +227,7 @@ export async function GET(request: NextRequest) {
                 terminology,
                 trial,
                 dashboardWidgets,
+                industryKey,
                 ...(signupPrefill ? { signupPrefill } : {}),
             },
         });

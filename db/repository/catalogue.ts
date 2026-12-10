@@ -31,9 +31,19 @@ export interface CatalogueRecord {
   updatedAt: Date;
 }
 
+/** G-04: figures over every item matching the list filters, not only the page on screen. */
+export interface CatalogueSummary {
+  total: number;
+  products: number;
+  services: number;
+  /** Mean unit price excl. VAT in cents (rounded), null when nothing matches. */
+  averagePriceExcludingTax: number | null;
+}
+
 export interface CatalogueListResult {
   items: CatalogueRecord[];
   pagination: PaginationMeta;
+  summary: CatalogueSummary;
 }
 
 
@@ -115,18 +125,35 @@ export const listCatalogueItems = async (
   const sortDirection = options.sortOrder === 'asc' ? 1 : -1;
   const skip = (options.page - 1) * options.limit;
 
-  const [items, total] = await Promise.all([
+  // aggregate() does not cast like find(): cast the same filter (ids, numbers) through the model first.
+  const castQuery = CatalogueItem.find().cast(CatalogueItem, query);
+
+  const [items, total, groups] = await Promise.all([
     CatalogueItem.find(query)
       .sort({ [options.sortBy]: sortDirection })
       .skip(skip)
       .limit(options.limit)
       .lean(),
     CatalogueItem.countDocuments(query),
+    CatalogueItem.aggregate<{ _id: CatalogueType; count: number; priceSum: number }>([
+      { $match: castQuery },
+      { $group: { _id: '$type', count: { $sum: 1 }, priceSum: { $sum: '$priceExcludingTax' } } },
+    ]),
   ]);
+
+  const byType = new Map(groups.map((group) => [group._id, group]));
+  const summaryCount = groups.reduce((sum, group) => sum + group.count, 0);
+  const priceSum = groups.reduce((sum, group) => sum + group.priceSum, 0);
 
   return {
     items: items as CatalogueRecord[],
     pagination: buildPagination(options.page, options.limit, total),
+    summary: {
+      total,
+      products: byType.get('product')?.count ?? 0,
+      services: byType.get('service')?.count ?? 0,
+      averagePriceExcludingTax: summaryCount > 0 ? Math.round(priceSum / summaryCount) : null,
+    },
   };
 };
 

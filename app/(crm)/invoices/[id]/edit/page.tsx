@@ -18,6 +18,8 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { PriceDisplay } from '@/components/ui/PriceDisplay';
 import { localizeServerMessage } from "@/lib/i18n/client-locale";
+import { useAuthMe } from '@/hooks/useAuthMe';
+import { quoteSubjectPlaceholder } from '@/lib/industry/quote-subject';
 
 type InvoiceStatus = 'unpaid' | 'partial_paid' | 'paid' | 'overdue';
 
@@ -69,6 +71,9 @@ export default function EditInvoicePage() {
   const params = useParams<{ id: string }>();
   const router = useRouter();
   const { locale } = useLocale();
+  const { user } = useAuthMe();
+  // G-08: an example from the company's trade, never a fixed IT example.
+  const subjectPlaceholder = quoteSubjectPlaceholder({ locale, industryKey: user?.industryKey, terminology: user?.terminology });
 
   const t = {
     en: {
@@ -80,7 +85,6 @@ export default function EditInvoicePage() {
       date: 'Date',
       dueDate: 'Due date',
       subject: 'Object',
-      subjectPlaceholder: 'Website creation, POS installation, Maintenance...',
       dueDateRequired: 'Due date is mandatory',
       dueDateMin: 'Due date cannot be earlier than today',
       lineItems: 'Line items',
@@ -110,7 +114,6 @@ export default function EditInvoicePage() {
       date: 'Date',
       dueDate: '\u00c9ch\u00e9ance',
       subject: 'Objet',
-      subjectPlaceholder: 'Création de site web, installation POS, maintenance...',
       dueDateRequired: "L'\u00e9ch\u00e9ance est obligatoire",
       dueDateMin: "L'\u00e9ch\u00e9ance ne peut pas être antérieure à aujourd'hui",
       lineItems: 'Lignes',
@@ -318,7 +321,7 @@ export default function EditInvoicePage() {
                   id="invoice-subject"
                   value={subject}
                   onChange={(event) => setSubject(event.target.value)}
-                  placeholder={t.subjectPlaceholder}
+                  placeholder={subjectPlaceholder}
                   disabled={!isEditable}
                   className={!isEditable ? 'bg-muted/40' : undefined}
                 />

@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 
 import { ArrowDown, ArrowUp, ArrowUpDown, Columns3Icon, PlusIcon, SearchIcon } from 'lucide-react';
 import { toast } from 'sonner';
@@ -20,6 +20,7 @@ import { ListExportMenu } from '@/components/custom-fields/ListExportMenu';
 import { useAuthMe } from '@/hooks/useAuthMe';
 import { useCustomFieldFilters } from '@/hooks/useCustomFieldFilters';
 import { resolveTranslatedError } from '@/lib/i18n/messages';
+import { amountInputText, parseLocaleDecimal } from '@/lib/i18n/number-format';
 import { eurosToCents } from '@/lib/price';
 import { getDefaultCrmLandingPath, hasModuleActionAccess } from '@/lib/route-access';
 import { Button } from '@/components/ui/button';
@@ -51,6 +52,15 @@ interface CatalogueApiResponse {
     total: number;
     totalPages: number;
   };
+  /** G-04: totals over every item matching the filters (not only this page). */
+  summary?: CatalogueSummary;
+}
+
+interface CatalogueSummary {
+  total: number;
+  products: number;
+  services: number;
+  averagePriceExcludingTax: number | null;
 }
 
 interface Pagination {
@@ -127,6 +137,14 @@ export default function CataloguePage() {
       loadItemFailed: 'Failed to load item details',
       searchPlaceholder: 'Search by name, type or description...',
       tabAll: 'All',
+      summaryTotal: 'Items',
+      summaryTotalHint: 'Products and services',
+      summaryProducts: 'Products',
+      summaryProductsHint: 'Physical items sold',
+      summaryServices: 'Services',
+      summaryServicesHint: 'Labour and services',
+      summaryAveragePrice: 'Average price excl. VAT',
+      summaryAveragePriceHint: 'Mean unit price of all matching items',
       tabProducts: 'Products',
       tabServices: 'Services',
       sortName: 'Name',
@@ -180,6 +198,7 @@ export default function CataloguePage() {
       noDescription: '—',
       addedDate: 'Date added',
       marginPct: 'Margin',
+      marginUnknown: 'No cost price yet: the margin is shown once a cost price is entered.',
       page: 'Page',
       of: 'of',
       total: 'total',
@@ -195,6 +214,14 @@ export default function CataloguePage() {
       loadItemFailed: 'Impossible de charger le détail de cet élément',
       searchPlaceholder: 'Rechercher par nom, type ou description...',
       tabAll: 'Tous',
+      summaryTotal: 'Éléments',
+      summaryTotalHint: 'Produits et services',
+      summaryProducts: 'Produits',
+      summaryProductsHint: 'Articles vendus',
+      summaryServices: 'Services',
+      summaryServicesHint: 'Main-d’œuvre et prestations',
+      summaryAveragePrice: 'Prix moyen HT',
+      summaryAveragePriceHint: 'Prix unitaire moyen des éléments filtrés',
       tabProducts: 'Produits',
       tabServices: 'Services',
       sortName: 'Nom',
@@ -248,6 +275,7 @@ export default function CataloguePage() {
       noDescription: '—',
       addedDate: "Date d'ajout",
       marginPct: 'Marge',
+      marginUnknown: 'Pas encore de prix de revient : la marge s’affiche dès qu’il est saisi.',
       page: 'Page',
       of: 'sur',
       total: 'au total',
@@ -257,6 +285,9 @@ export default function CataloguePage() {
   }[locale];
 
   const [items, setItems] = useState<CatalogueItem[]>([]);
+  const [summary, setSummary] = useState<CatalogueSummary | null>(null);
+  // G-01: a second Enter/click before React re-renders must not create the item twice.
+  const quickSubmittingRef = useRef(false);
   const [pagination, setPagination] = useState<Pagination>(initialPagination);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -397,13 +428,13 @@ export default function CataloguePage() {
     }
 
     const hasMinPrice = minPriceDebounced.trim().length > 0;
-    const minPriceNumeric = Number(minPriceDebounced);
+    const minPriceNumeric = parseLocaleDecimal(minPriceDebounced) ?? Number.NaN;
     if (hasMinPrice && Number.isFinite(minPriceNumeric) && minPriceNumeric >= 0) {
       params.set('minPrice', String(eurosToCents(minPriceNumeric)));
     }
 
     const hasMaxPrice = maxPriceDebounced.trim().length > 0;
-    const maxPriceNumeric = Number(maxPriceDebounced);
+    const maxPriceNumeric = parseLocaleDecimal(maxPriceDebounced) ?? Number.NaN;
     if (hasMaxPrice && Number.isFinite(maxPriceNumeric) && maxPriceNumeric >= 0) {
       params.set('maxPrice', String(eurosToCents(maxPriceNumeric)));
     }
@@ -429,9 +460,11 @@ export default function CataloguePage() {
       }
 
       setItems(payload.data ?? []);
+      setSummary(payload.summary ?? null);
       setPagination((prev) => payload.pagination ?? prev);
     } catch (loadError) {
       setItems([]);
+      setSummary(null);
       setPagination((prev) => ({ ...prev, total: 0, totalPages: 0 }));
       setError(loadError instanceof Error ? loadError.message : t.loadingError);
     } finally {
@@ -483,7 +516,7 @@ export default function CataloguePage() {
   function openQuickEdit(item: CatalogueItem) {
     setQuickEditItem(item);
     setQuickEditName(item.name);
-    setQuickEditPrice((item.priceExcludingTax / 100).toString());
+    setQuickEditPrice(amountInputText(item.priceExcludingTax, locale));
     setQuickEditVatRate(item.vatRate.toString());
   }
 
@@ -533,19 +566,20 @@ export default function CataloguePage() {
   }
 
   async function saveQuickEdit() {
-    if (!quickEditItem?._id) {
+    if (!quickEditItem?._id || quickSubmittingRef.current) {
       return;
     }
 
     const name = quickEditName.trim();
-    const price = Number(quickEditPrice.trim());
-    const vatRate = Number(quickEditVatRate.trim());
+    const price = parseLocaleDecimal(quickEditPrice) ?? Number.NaN;
+    const vatRate = parseLocaleDecimal(quickEditVatRate) ?? Number.NaN;
 
     if (!name || !Number.isFinite(price) || price < 0 || !Number.isFinite(vatRate) || vatRate < 0 || vatRate > 100) {
       toast.error(t.quickValidation);
       return;
     }
 
+    quickSubmittingRef.current = true;
     setQuickEditSaving(true);
     try {
       const response = await fetch(`/api/catalogue/${quickEditItem._id}`, {
@@ -569,6 +603,7 @@ export default function CataloguePage() {
     } catch (error) {
       toast.error(resolveTranslatedError(locale, error, t.quickEditFailed));
     } finally {
+      quickSubmittingRef.current = false;
       setQuickEditSaving(false);
     }
   }
@@ -635,6 +670,9 @@ export default function CataloguePage() {
   }
 
   async function handleQuickCreate() {
+    if (quickSubmittingRef.current) {
+      return;
+    }
     const name = quickName.trim();
     const price = quickPrice.trim();
     if (!name || !price) {
@@ -642,12 +680,13 @@ export default function CataloguePage() {
       return;
     }
 
-    const numericPrice = Number(price);
+    const numericPrice = parseLocaleDecimal(price) ?? Number.NaN;
     if (!Number.isFinite(numericPrice) || numericPrice < 0) {
       toast.error(t.quickValidation);
       return;
     }
 
+    quickSubmittingRef.current = true;
     setQuickSaving(true);
     try {
       const response = await fetch('/api/catalogue', {
@@ -673,14 +712,24 @@ export default function CataloguePage() {
     } catch (error) {
       toast.error(resolveTranslatedError(locale, error, t.quickFailed));
     } finally {
+      quickSubmittingRef.current = false;
       setQuickSaving(false);
     }
   }
 
-  const productCount = items.filter((item) => item.type === 'product').length;
-  const serviceCount = items.filter((item) => item.type === 'service').length;
-  const avgPriceExcludingTax =
-    items.length === 0 ? 0 : Math.round(items.reduce((sum, item) => sum + item.priceExcludingTax, 0) / items.length);
+  // G-04: figures over every item matching the filters, from the API (not the 10 rows on this page).
+  const summaryTotal = summary?.total ?? pagination.total;
+  const summaryCards: Array<{ key: string; label: string; value: ReactNode; hint: string }> = [
+    { key: 'total', label: t.summaryTotal, value: summaryTotal, hint: t.summaryTotalHint },
+    { key: 'products', label: t.summaryProducts, value: summary?.products ?? '–', hint: t.summaryProductsHint },
+    { key: 'services', label: t.summaryServices, value: summary?.services ?? '–', hint: t.summaryServicesHint },
+    {
+      key: 'average-price',
+      label: t.summaryAveragePrice,
+      value: typeof summary?.averagePriceExcludingTax === 'number' ? <PriceDisplay cents={summary.averagePriceExcludingTax} /> : '–',
+      hint: t.summaryAveragePriceHint,
+    },
+  ];
 
   const columnOptions: Array<{ key: CatalogueTableColumnKey; label: string }> = [
     { key: 'type', label: t.columnType },
@@ -712,21 +761,19 @@ export default function CataloguePage() {
           </div>
         </div>
 
-        <div className="grid gap-2.5 sm:grid-cols-3">
-          <div className="rounded-xl border border-border/70 bg-linear-to-br from-background via-background to-muted/40 p-3">
-            <p className="text-xs uppercase tracking-wide text-muted-foreground">{t.tabAll}</p>
-            <p className="mt-1 text-xl font-semibold tabular-nums">{pagination.total}</p>
-          </div>
-          <div className="rounded-xl border border-border/70 bg-linear-to-br from-background via-background to-muted/40 p-3">
-            <p className="text-xs uppercase tracking-wide text-muted-foreground">{t.type}</p>
-            <p className="mt-1 text-xl font-semibold tabular-nums">{productCount} / {serviceCount}</p>
-            <p className="text-xs text-muted-foreground">{t.product} / {t.service}</p>
-          </div>
-          <div className="rounded-xl border border-border/70 bg-linear-to-br from-background via-background to-muted/40 p-3">
-            <p className="text-xs uppercase tracking-wide text-muted-foreground">{t.sortPrice}</p>
-            <p className="mt-1 text-xl font-semibold"><PriceDisplay cents={avgPriceExcludingTax} /></p>
-          </div>
-        </div>
+        <dl className="grid grid-cols-2 gap-2.5 lg:grid-cols-4" data-testid="catalogue-summary">
+          {summaryCards.map((card) => (
+            <div
+              key={card.key}
+              data-testid={`catalogue-summary-${card.key}`}
+              className="rounded-xl border border-border/70 bg-linear-to-br from-background via-background to-muted/40 p-3"
+            >
+              <dt className="text-xs font-medium text-muted-foreground">{card.label}</dt>
+              <dd className="mt-1 text-xl font-semibold tabular-nums">{card.value}</dd>
+              <dd className="mt-0.5 text-xs text-muted-foreground">{card.hint}</dd>
+            </div>
+          ))}
+        </dl>
 
         <div className="space-y-3 rounded-xl border border-border/70 bg-card/50 p-3 shadow-sm sm:p-4">
           {canManageCatalogue ? (
@@ -918,6 +965,7 @@ export default function CataloguePage() {
                 noDescription: t.noDescription,
                 addedDate: t.addedDate,
                 marginPct: t.marginPct,
+                marginUnknown: t.marginUnknown,
               }}
             />
             </div>

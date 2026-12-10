@@ -1,9 +1,12 @@
 'use client';
 
-import { ArrowDown, ArrowUp, ArrowUpDown, CopyIcon, EllipsisVerticalIcon, PencilIcon, SquarePenIcon, Trash2Icon } from 'lucide-react';
+import { ArrowDown, ArrowUp, ArrowUpDown, CopyIcon, EllipsisVerticalIcon, PackageIcon, PencilIcon, SquarePenIcon, Trash2Icon, WrenchIcon } from 'lucide-react';
 
 import { CustomFieldCardValues, CustomFieldCells, CustomFieldHeads, useCustomFieldColumns } from '@/components/custom-fields/customFieldColumns';
+import { useLocale } from '@/components/providers/locale-provider';
 import { PriceDisplay } from '@/components/ui/PriceDisplay';
+import { Thumbnail } from '@/components/ui/thumbnail';
+import { formatPercentNumber, intlNumberLocale } from '@/lib/i18n/number-format';
 import { Button } from '@/components/ui/button';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -63,23 +66,13 @@ interface CatalogueTableProps {
     addedDate: string;
     /** M03/F6: header of the margin column (shown when the API sends margins). */
     marginPct?: string;
+    /** G-02: tooltip of "–" in the margin column (no cost price yet). */
+    marginUnknown?: string;
   };
 }
 
 const truncate = (str: string | null | undefined, n = 60) =>
   str && str.length > n ? `${str.slice(0, n)}...` : str ?? '—';
-
-function isImageAttachment(url?: string | null, mime?: string | null): boolean {
-  if (mime?.startsWith('image/')) {
-    return true;
-  }
-
-  if (!url) {
-    return false;
-  }
-
-  return /\.(png|jpe?g|webp|gif|svg)(\?.*)?$/i.test(url);
-}
 
 const typePill = (type: 'product' | 'service') => ({
   fontSize: '11px',
@@ -92,10 +85,18 @@ const typePill = (type: 'product' | 'service') => ({
 
 function SortIcon({ active, order }: { active: boolean; order: CatalogueSortOrder }) {
   if (!active) {
-    return <ArrowUpDown className="size-3.5" />;
+    return <ArrowUpDown aria-hidden className="size-3.5 opacity-50" />;
   }
 
-  return order === 'asc' ? <ArrowUp className="size-3.5" /> : <ArrowDown className="size-3.5" />;
+  return order === 'asc' ? <ArrowUp aria-hidden className="size-3.5" /> : <ArrowDown aria-hidden className="size-3.5" />;
+}
+
+/** G-05: every heading shares one style (size, weight, colour, sentence case); a sorted column is darker. */
+const HEADING_ROW_CLASS = '[&_th]:text-xs [&_th]:font-semibold [&_th]:text-muted-foreground';
+
+function ariaSort(column: CatalogueSortBy, sortBy: CatalogueSortBy, sortOrder: CatalogueSortOrder) {
+  if (column !== sortBy) return 'none' as const;
+  return sortOrder === 'asc' ? ('ascending' as const) : ('descending' as const);
 }
 
 function SortHeaderButton({
@@ -117,8 +118,8 @@ function SortHeaderButton({
     <Button
       type="button"
       variant="ghost"
-      className={`h-auto p-0 text-xs font-semibold uppercase tracking-wide ${
-        active ? 'text-(--color-text-info)' : 'text-muted-foreground'
+      className={`-ml-1 h-7 gap-1 px-1 text-xs font-semibold hover:bg-muted hover:text-foreground ${
+        active ? 'text-foreground' : 'text-muted-foreground'
       }`}
       onClick={() => onSort(column)}
     >
@@ -141,10 +142,15 @@ export default function CatalogueTable({
   onDelete,
   labels,
 }: CatalogueTableProps) {
+  const { locale } = useLocale();
   const isVisible = (column: CatalogueTableColumnKey) => visibleColumns?.[column] !== false;
   // M03/F6: margin column only when at least one item has both prices (marginPct is stripped otherwise).
   const showMargin = items.some((item) => typeof item.marginPct === 'number');
-  const marginText = (item: CatalogueItem) => (typeof item.marginPct === 'number' ? `${item.marginPct.toFixed(1)}%` : '–');
+  // G-03: percentages and dates in the UI language ("17 %", "12,5 %" in French; "17%", "12.5%" in English).
+  const marginText = (item: CatalogueItem) =>
+    typeof item.marginPct === 'number' ? formatPercentNumber(locale, item.marginPct, 1, 1) : '–';
+  const vatText = (item: CatalogueItem) => formatPercentNumber(locale, item.vatRate);
+  const dateText = (item: CatalogueItem) => new Date(item.createdAt).toLocaleDateString(intlNumberLocale(locale));
   const cfColumns = useCustomFieldColumns<CatalogueItem>('catalogue');
 
   function renderActions(item: CatalogueItem, align: 'start' | 'end' = 'end') {
@@ -207,17 +213,13 @@ export default function CatalogueTable({
                 {/* Header row: name + type badge */}
                 <div className="mb-3 flex items-start justify-between gap-2">
                   <div className="flex min-w-0 items-start gap-2">
-                    {item.attachmentUrl && isImageAttachment(item.attachmentUrl, item.attachmentMimeType) ? (
-                      // eslint-disable-next-line @next/next/no-img-element
-                      <img
-                        src={item.attachmentUrl}
-                        alt={item.attachmentName || item.name}
-                        className="h-9 w-9 shrink-0 rounded-md border border-border/70 object-cover"
-                        onError={(event) => {
-                          event.currentTarget.style.display = 'none';
-                        }}
-                      />
-                    ) : null}
+                    <Thumbnail
+                      src={item.attachmentUrl}
+                      mimeType={item.attachmentMimeType}
+                      alt={item.attachmentName || item.name}
+                      icon={item.type === 'service' ? WrenchIcon : PackageIcon}
+                      className="size-9"
+                    />
                     <h3 className="line-clamp-2 text-sm font-semibold leading-5">{item.name}</h3>
                   </div>
                   <span className="shrink-0" style={typePill(item.type)}>
@@ -250,13 +252,13 @@ export default function CatalogueTable({
                   {isVisible('vatRate') ? (
                     <div>
                       <p className="mb-0.5 text-muted-foreground">{labels.vatRate}</p>
-                      <p className="font-medium">{item.vatRate}%</p>
+                      <p className="font-medium">{vatText(item)}</p>
                     </div>
                   ) : null}
                   {isVisible('addedDate') ? (
                     <div className="col-span-2">
                       <p className="mb-0.5 text-muted-foreground">{labels.addedDate}</p>
-                      <p className="font-medium">{new Date(item.createdAt).toLocaleDateString()}</p>
+                      <p className="font-medium">{dateText(item)}</p>
                     </div>
                   ) : null}
                 </div>
@@ -283,13 +285,13 @@ export default function CatalogueTable({
       <div className="hidden overflow-x-auto rounded-xl border border-border/70 bg-card md:block">
         <Table className="min-w-160 table-fixed w-full">
           <TableHeader>
-            <TableRow>
-              <TableHead style={{ width: '26%' }}>
+            <TableRow className={HEADING_ROW_CLASS}>
+              <TableHead style={{ width: '26%' }} aria-sort={ariaSort('name', sortBy, sortOrder)}>
                 <SortHeaderButton label={labels.name} column="name" sortBy={sortBy} sortOrder={sortOrder} onSort={onSort} />
               </TableHead>
               {isVisible('type') ? <TableHead style={{ width: '10%' }}>{labels.type}</TableHead> : null}
               {isVisible('priceExcludingTax') ? (
-                <TableHead style={{ width: '14%' }}>
+                <TableHead style={{ width: '14%' }} aria-sort={ariaSort('priceExcludingTax', sortBy, sortOrder)}>
                   <SortHeaderButton label={labels.priceExcludingTax} column="priceExcludingTax" sortBy={sortBy} sortOrder={sortOrder} onSort={onSort} />
                 </TableHead>
               ) : null}
@@ -297,7 +299,7 @@ export default function CatalogueTable({
               {isVisible('vatRate') ? <TableHead style={{ width: '8%' }}>{labels.vatRate}</TableHead> : null}
               {showMargin ? <TableHead style={{ width: '8%' }}>{labels.marginPct ?? '%'}</TableHead> : null}
               {isVisible('addedDate') ? (
-                <TableHead style={{ width: '12%' }}>
+                <TableHead style={{ width: '12%' }} aria-sort={ariaSort('createdAt', sortBy, sortOrder)}>
                   <SortHeaderButton label={labels.addedDate} column="createdAt" sortBy={sortBy} sortOrder={sortOrder} onSort={onSort} />
                 </TableHead>
               ) : null}
@@ -325,17 +327,12 @@ export default function CatalogueTable({
                   <TableRow key={item._id}>
                     <TableCell className="font-medium" title={item.name}>
                       <div className="flex min-w-0 items-center gap-2">
-                        {item.attachmentUrl && isImageAttachment(item.attachmentUrl, item.attachmentMimeType) ? (
-                          // eslint-disable-next-line @next/next/no-img-element
-                          <img
-                            src={item.attachmentUrl}
-                            alt={item.attachmentName || item.name}
-                            className="h-8 w-8 shrink-0 rounded-md border border-border/70 object-cover"
-                            onError={(event) => {
-                              event.currentTarget.style.display = 'none';
-                            }}
-                          />
-                        ) : null}
+                        <Thumbnail
+                          src={item.attachmentUrl}
+                          mimeType={item.attachmentMimeType}
+                          alt={item.attachmentName || item.name}
+                          icon={item.type === 'service' ? WrenchIcon : PackageIcon}
+                        />
                         <span className="truncate">{item.name}</span>
                       </div>
                     </TableCell>
@@ -354,9 +351,16 @@ export default function CatalogueTable({
                         <PriceDisplay cents={item.priceIncludingTax ?? Math.round(item.priceExcludingTax * (1 + item.vatRate / 100))} />
                       </TableCell>
                     ) : null}
-                    {isVisible('vatRate') ? <TableCell>{item.vatRate}%</TableCell> : null}
-                    {showMargin ? <TableCell data-testid={`catalogue-margin-${item._id}`}>{marginText(item)}</TableCell> : null}
-                    {isVisible('addedDate') ? <TableCell>{new Date(item.createdAt).toLocaleDateString()}</TableCell> : null}
+                    {isVisible('vatRate') ? <TableCell>{vatText(item)}</TableCell> : null}
+                    {showMargin ? (
+                      <TableCell
+                        data-testid={`catalogue-margin-${item._id}`}
+                        title={typeof item.marginPct === 'number' ? undefined : labels.marginUnknown}
+                      >
+                        {marginText(item)}
+                      </TableCell>
+                    ) : null}
+                    {isVisible('addedDate') ? <TableCell>{dateText(item)}</TableCell> : null}
                     {isVisible('description') ? (
                       <TableCell className="truncate" title={item.description ?? labels.noDescription}>{truncate(item.description, 60) || labels.noDescription}</TableCell>
                     ) : null}

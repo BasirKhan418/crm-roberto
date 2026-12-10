@@ -26,6 +26,7 @@ import { WorkflowStepControl } from '@/components/workflows/WorkflowStepControl'
 import { formatInvoiceDisplayNumber, getQuoteStatusLabel, resolveTranslatedError, translate } from '@/lib/i18n/messages';
 import { computeQuoteLine, isStructuredLineList } from '@/lib/quote-calculations';
 import { PriceDisplay } from '@/components/ui/PriceDisplay';
+import { Thumbnail } from '@/components/ui/thumbnail';
 import { StatusBadge, type QuoteStatus } from '@/components/ui/StatusBadge';
 import {
   AlertDialog,
@@ -985,17 +986,7 @@ function QuoteDetailPageContent() {
                         <td className="px-3 py-2">{index + 1}</td>
                         <td className="px-3 py-2 font-medium">
                           <span className="inline-flex items-center gap-2">
-                            {item.productImageUrl ? (
-                              // eslint-disable-next-line @next/next/no-img-element
-                              <img
-                                src={item.productImageUrl}
-                                alt={item.name}
-                                className="h-7 w-7 rounded border border-border/60 object-cover"
-                                onError={(event) => {
-                                  event.currentTarget.style.display = 'none';
-                                }}
-                              />
-                            ) : null}
+                            <Thumbnail src={item.productImageUrl} alt={item.name} knownImage fallback="none" className="size-7 rounded" />
                             <span>{item.name}</span>
                           </span>
                         </td>

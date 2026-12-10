@@ -40,6 +40,7 @@ export default function ClientPicker({
   const t = {
     en: {
       searchPlaceholder: 'Search client by name or company',
+      searchPlaceholderShort: 'Search a client',
       loading: 'Loading...',
       noClients: 'No clients found',
       newClient: 'New client',
@@ -56,6 +57,7 @@ export default function ClientPicker({
     },
     fr: {
       searchPlaceholder: 'Rechercher un client par nom ou entreprise',
+      searchPlaceholderShort: 'Rechercher un client',
       loading: 'Chargement...',
       noClients: 'Aucun client trouv\u00e9',
       newClient: 'Nouveau client',
@@ -332,7 +334,9 @@ export default function ClientPicker({
             }
             openDropdown();
           }}
-          placeholder={t.searchPlaceholder}
+          // A compact (narrow) picker gets the short wording, so its placeholder is never cut off.
+          placeholder={compact ? t.searchPlaceholderShort : t.searchPlaceholder}
+          title={t.searchPlaceholder}
           className="pl-9"
         />
         {isOpen && inline ? dropdown : null}

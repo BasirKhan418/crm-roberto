@@ -6,7 +6,7 @@ import { CustomFieldsSection, extractCustomFieldErrors, type CustomFieldErrors }
 import type { CustomFieldValues } from '@/lib/custom-fields/constants';
 import { useRouter } from 'next/navigation';
 
-import { CalendarDaysIcon, FileTextIcon, NotebookTextIcon, UserRoundIcon } from 'lucide-react';
+import { FileTextIcon, NotebookTextIcon, UserRoundIcon } from 'lucide-react';
 import { toast } from 'sonner';
 
 import ClientPicker from '@/components/quotes/ClientPicker';
@@ -23,6 +23,7 @@ import ErrorMessage from '@/components/ui/ErrorMessage';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { localizeServerMessage } from "@/lib/i18n/client-locale";
+import { quoteSubjectPlaceholder } from '@/lib/industry/quote-subject';
 
 interface InvoiceFormProps {
   defaultClientId?: string;
@@ -45,7 +46,6 @@ export default function InvoiceForm({ defaultClientId, defaultQuoteId, defaultDu
       dueDate: 'Due date',
       client: 'Client',
       subject: 'Object',
-      subjectPlaceholder: 'Website creation, POS installation, Maintenance...',
       lineItems: 'Products / Services',
       notes: 'Notes',
       notesPlaceholder: 'Add payment or legal notes...',
@@ -80,7 +80,6 @@ export default function InvoiceForm({ defaultClientId, defaultQuoteId, defaultDu
       dueDate: '\u00c9ch\u00e9ance',
       client: 'Client',
       subject: 'Objet',
-      subjectPlaceholder: 'Création de site web, installation POS, maintenance...',
       lineItems: 'Produits / Services',
       notes: 'Notes',
       notesPlaceholder: 'Ajoutez des notes de paiement ou l\u00e9gales...',
@@ -123,6 +122,8 @@ export default function InvoiceForm({ defaultClientId, defaultQuoteId, defaultDu
   const [customFieldErrors, setCustomFieldErrors] = useState<CustomFieldErrors | null>(null);
   // M02/F5: company defaults prefill the due date (date + payment terms days) and the VAT of new lines.
   const { user } = useAuthMe();
+  // G-08: an example from the company's trade, never a fixed IT example.
+  const subjectPlaceholder = quoteSubjectPlaceholder({ locale, industryKey: user?.industryKey, terminology: user?.terminology });
   const canReadDefaults = hasModuleActionAccess({ role: user?.role, modulePermissions: user?.modulePermissions, moduleKey: 'settings', action: 'view' });
   const { data: companyDefaults } = useCompanyDefaults(canReadDefaults);
   const [appliedDefaults, setAppliedDefaults] = useState<CompanyDefaultsResponse | null>(null);
@@ -300,8 +301,8 @@ export default function InvoiceForm({ defaultClientId, defaultQuoteId, defaultDu
 
           <div className="space-y-1.5 rounded-lg border border-border/70 bg-background/80 p-3">
             <Label htmlFor="invoice-date">{t.date}</Label>
-            <div className="relative">
-              <CalendarDaysIcon className="pointer-events-none absolute right-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
+            {/* G-07: the browser's own date picker icon only. */}
+            <div>
               <Input
                 id="invoice-date"
                 type="date"
@@ -313,7 +314,7 @@ export default function InvoiceForm({ defaultClientId, defaultQuoteId, defaultDu
                     setDueDate(addDaysIso(event.target.value, companyDefaults.defaults.paymentTermsDays));
                   }
                 }}
-                className="pr-9"
+                
                 disabled={convertFromQuote}
               />
             </div>
@@ -361,7 +362,7 @@ export default function InvoiceForm({ defaultClientId, defaultQuoteId, defaultDu
                 id="invoice-subject"
                 value={subject}
                 onChange={(event) => setSubject(event.target.value)}
-                placeholder={t.subjectPlaceholder}
+                placeholder={subjectPlaceholder}
               />
               {errors.subject ? <p className="mt-2 text-xs text-destructive">{errors.subject}</p> : null}
             </section>
