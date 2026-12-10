@@ -16,6 +16,8 @@ export interface AttachmentRecord {
   fileType?: string | null;
   fileSize?: number | null;
   s3Key?: string | null;
+  vehicleId?: string | null;
+  category?: string | null;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -26,6 +28,9 @@ export interface CreateAttachmentDTO {
   fileType?: string | null;
   fileSize?: number | null;
   s3Key?: string | null;
+  /** Garage sector: the client's vehicle the file is about (checked against the client). */
+  vehicleId?: string | null;
+  category?: string | null;
 }
 
 type UserScope = string | string[];
@@ -85,6 +90,8 @@ export async function createAttachment(
     fileType: payload.fileType ?? null,
     fileSize: payload.fileSize ?? null,
     s3Key: payload.s3Key ?? null,
+    vehicleId: payload.vehicleId ?? null,
+    category: payload.category ?? null,
   });
 
   return withAuthorizedFileUrl(created.toObject() as AttachmentRecord);
@@ -93,14 +100,16 @@ export async function createAttachment(
 export async function listClientAttachments(
   scope: TenantScope,
   clientId: string,
+  /** Garage sector: only the files of this vehicle. */
+  options: { vehicleId?: string | null } = {},
 ): Promise<AttachmentRecord[]> {
   await ConnectDb();
 
-  if (!isValidObjectId(clientId)) {
+  if (!isValidObjectId(clientId) || (options.vehicleId && !isValidObjectId(options.vehicleId))) {
     return [];
   }
 
-  const items = await ClientAttachment.find(scopedFilter(scope, 'user', { clientId }))
+  const items = await ClientAttachment.find(scopedFilter(scope, 'user', { clientId, ...(options.vehicleId ? { vehicleId: options.vehicleId } : {}) }))
     .sort({ createdAt: -1 })
     .lean();
 

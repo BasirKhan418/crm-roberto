@@ -1,4 +1,5 @@
 import mongoose, { type InferSchemaType, type Model } from "mongoose";
+import { vehicleLinkFields } from "./vehicle-snapshot";
 
 import { normalizeQuoteLineKind, QUOTE_LINE_KINDS } from "@/lib/quote-calculations";
 
@@ -428,6 +429,8 @@ const QuoteSchema = new mongoose.Schema(
       type: String,
       default: null,
     },
+    // Garage sector: the vehicle this document is for (db/models/vehicle-snapshot.ts).
+    ...vehicleLinkFields,
     // M03 §4.1: the project this record is linked to (same company and same client; POST /api/projects/[id]/links).
     projectId: {
       type: mongoose.Schema.Types.ObjectId,
@@ -472,6 +475,7 @@ QuoteSchema.plugin(companyIdFromOwnerPlugin, { ownerField: "user" });
 // M02 §4.4: records per workflow step.
 QuoteSchema.index({ companyId: 1, workflowStep: 1, updatedAt: -1 });
 QuoteSchema.index({ companyId: 1, projectId: 1 });
+QuoteSchema.index({ companyId: 1, vehicleId: 1 }, { partialFilterExpression: { vehicleId: { $type: "objectId" } } });
 
 QuoteSchema.pre('validate', function normalizeQuoteNumber() {
   if (this.quoteNumberPattern) {

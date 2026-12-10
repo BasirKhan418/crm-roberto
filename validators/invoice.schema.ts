@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { refineStructuredQuantity, structuredLineFields, zeroNonItemLine } from '@/validators/quote.schema';
 import { customFieldsInputSchema } from "@/validators/custom-field.schema";
 import { createI18nKey } from "@/lib/i18n/messages";
+import { vehicleLinkInputSchema } from "@/validators/vehicle.schema";
 
 const emptyToNull = (value: unknown) =>
   typeof value === 'string' && value.trim() === '' ? null : value;
@@ -52,6 +53,8 @@ const invoiceLineItemSchema = z.object({
 
 export const updateInvoiceSchema = z.object({
   customFields: customFieldsInputSchema,
+  // Garage sector: the client's vehicle (only while the invoice is an unsent manual invoice: it is printed).
+  ...vehicleLinkInputSchema,
   subject: z.preprocess(emptyToNull, z.string().trim().max(200).nullable().optional()),
   notes: z.preprocess(emptyToNull, z.string().trim().max(2000).nullable().optional()),
   lineItems: z.array(invoiceLineItemSchema).min(1).optional(),
@@ -68,7 +71,9 @@ export const updateInvoiceSchema = z.object({
     value.lineItems !== undefined ||
     value.dueDate !== undefined ||
     value.legalRecoveryCourtLocation !== undefined ||
-    value.customFields !== undefined,
+    value.customFields !== undefined ||
+    value.vehicleId !== undefined ||
+    value.vehicleMileageKm !== undefined,
   {
     message: createI18nKey("serverMessages.atLeastOneFieldMustBeProvided2"),
     path: ['general'],

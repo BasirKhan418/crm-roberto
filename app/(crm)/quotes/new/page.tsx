@@ -12,11 +12,13 @@ function NewQuotePageContent() {
   const shellTitle = locale === 'fr' ? 'Nouveau devis' : 'New Quote';
   const searchParams = useSearchParams();
   const defaultClientId = searchParams.get('clientId') ?? undefined;
+  const defaultVehicleId = searchParams.get('vehicleId') ?? undefined;
+  const defaultProjectId = searchParams.get('projectId') ?? undefined;
 
   return (
     <CrmShell title={shellTitle}>
       <div data-tour-quote-form>
-        <QuoteForm mode="create" defaultClientId={defaultClientId} />
+        <QuoteForm mode="create" defaultClientId={defaultClientId} defaultVehicleId={defaultVehicleId} defaultProjectId={defaultProjectId} />
       </div>
     </CrmShell>
   );

@@ -5,6 +5,7 @@ import { z } from "zod";
 
 import { PROJECT_STATUSES } from "@/lib/projects/status";
 import { customFieldsInputSchema } from "@/validators/custom-field.schema";
+import { vehicleLinkInputSchema } from "@/validators/vehicle.schema";
 
 const objectId = z.string().trim().regex(/^[0-9a-fA-F]{24}$/, "projects.validation.invalidId");
 const emptyToNull = (value: unknown) => (typeof value === "string" && value.trim() === "" ? null : value);
@@ -42,6 +43,8 @@ const baseFields = {
   tags: z.array(z.string().trim().min(1).max(40)).max(20).optional(),
   color: z.preprocess(emptyToNull, z.string().trim().regex(/^#[0-9a-fA-F]{6}$/, "projects.validation.invalidColor").nullable().optional()),
   customFields: customFieldsInputSchema,
+  // Garage sector: the client's vehicle (repair order) and the mileage at reception.
+  ...vehicleLinkInputSchema,
 };
 
 function datesInOrder(value: { startDate?: Date | null; endDate?: Date | null }, context: z.RefinementCtx) {

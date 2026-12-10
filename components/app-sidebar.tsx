@@ -20,7 +20,7 @@ import {
 import { useOpenFeedback } from "@/components/feedback/feedback-dialog"
 import { Skeleton } from "@/components/ui/skeleton"
 import { WorkspaceSwitcher } from "@/components/workspace-switcher"
-import { BoxesIcon, Building2Icon, LifeBuoyIcon, CalendarIcon, CalendarOffIcon, CalendarRangeIcon, ClipboardListIcon, HardHatIcon, CheckSquareIcon, FileDownIcon, FileSpreadsheetIcon, FilesIcon, FileTextIcon, FolderKanbanIcon, LayoutDashboardIcon, MessageSquareIcon, NotebookPenIcon, PackageSearchIcon, ReceiptTextIcon, SettingsIcon, TruckIcon, UsersIcon, WalletCardsIcon } from "lucide-react"
+import { BoxesIcon, Building2Icon, CarFrontIcon, LifeBuoyIcon, CalendarIcon, CalendarOffIcon, CalendarRangeIcon, ClipboardListIcon, HardHatIcon, CheckSquareIcon, FileDownIcon, FileSpreadsheetIcon, FilesIcon, FileTextIcon, FolderKanbanIcon, LayoutDashboardIcon, MessageSquareIcon, NotebookPenIcon, PackageSearchIcon, ReceiptTextIcon, SettingsIcon, TruckIcon, UsersIcon, WalletCardsIcon } from "lucide-react"
 import { useLocale } from "@/components/providers/locale-provider"
 import { useAuthMe } from "@/hooks/useAuthMe"
 import { canAccessCrmPath, getSettingsLandingPath, isNavPathHidden } from "@/lib/route-access"
@@ -30,6 +30,7 @@ import { CountBadgeRow } from "@/components/ui/count-badge"
 import { useBusinessCenterNav } from "@/hooks/useBusinessCenterNav"
 import type { BusinessCenterNavKey } from "@/lib/business-center/nav"
 import { translate } from "@/lib/i18n/messages"
+import { isFieldServiceUser, usesVehicles } from "@/lib/industry/modules"
 
 // M03/F1: Business Center entries come from GET /api/sidebar (feature + view permission checked server-side).
 const BUSINESS_CENTER_ICONS: Record<BusinessCenterNavKey, React.ReactNode> = {
@@ -61,6 +62,7 @@ type NavKey =
   | "construction"
   | "field"
   | "clients"
+  | "vehicles"
   | "suppliers"
   | "catalogue"
   | "tenders"
@@ -86,6 +88,8 @@ const navItems: ReadonlyArray<{
   // M08/B4: global construction dashboard, right after Dashboard (construction feature AND constructionDashboard:view).
   { key: "construction", url: "/construction", icon: <HardHatIcon /> },
   { key: "clients", url: "/clients", icon: <UsersIcon /> },
+  // Garage sector: customer vehicles (trades whose template has the "vehicles" capability; clients:view).
+  { key: "vehicles", url: "/vehicles", icon: <CarFrontIcon /> },
   { key: "suppliers", url: "/suppliers", icon: <TruckIcon /> },
   { key: "catalogue", url: "/catalogue", icon: <PackageSearchIcon /> },
   // M04/F1: shown only with tenders:view AND the construction feature (canAccessCrmPath).
@@ -135,6 +139,7 @@ const sidebarMessages = {
       dashboard: "Dashboard",
       construction: translate("en", "construction.nav"),
       clients: "Clients",
+      vehicles: "Vehicles",
       suppliers: "Suppliers",
       catalogue: "Products & Services",
       tenders: "Tenders",
@@ -169,6 +174,7 @@ const sidebarMessages = {
       dashboard: "Tableau de bord",
       construction: translate("fr", "construction.nav"),
       clients: "Clients",
+      vehicles: "Véhicules",
       suppliers: "Fournisseurs",
       catalogue: "Produits & Services",
       tenders: "Appels d'offres",
@@ -220,6 +226,11 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
     if (item.key !== "settings" && item.key !== "companyProfile" && isNavPathHidden(item.url, hiddenModules)) {
       return false
     }
+
+    // Garage sector: the vehicles page for trades with vehicles only; field-service trades (garage) have no
+    // construction-site dashboard nor tenders.
+    if (item.key === "vehicles" && !usesVehicles(user)) return false
+    if ((item.key === "construction" || item.key === "tenders") && isFieldServiceUser(user)) return false
 
     return canAccessCrmPath(item.url, user?.role, user?.modulePermissions, user?.featureFlags)
   })

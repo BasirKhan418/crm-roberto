@@ -14,6 +14,7 @@ import { lineStructureOf } from '@/db/repository/quote';
 import { isInvoiceDueOnOrBeforeToday } from '@/lib/invoices/overdue';
 import { buildValidationError } from '@/utils/api/validation';
 import { updateInvoiceSchema } from '@/validators/invoice.schema';
+import { documentVehicle, vehicleSet } from '@/lib/vehicles/document-link';
 import { customFieldsForUpdate } from '@/lib/custom-fields/route-helpers';
 import { createI18nKey } from '@/lib/i18n/messages';
 import { unexpectedErrorMessage } from "@/lib/i18n/server-messages";
@@ -207,7 +208,15 @@ export async function PATCH(request: NextRequest, { params }: RouteParams) {
     if ('legalRecoveryCourtLocation' in parsed.data) {
       payload.legalRecoveryCourtLocation = parsed.data.legalRecoveryCourtLocation ?? null;
     }
-    const existing = await Invoice.findOne({ _id: id, ...userScope }).select('status quoteId sentAt invoiceKind').lean();
+    const existing = await Invoice.findOne({ _id: id, ...userScope }).select('status quoteId sentAt invoiceKind clientId vehicleId vehicleSnapshot.mileageKm').lean<{
+      status: string;
+      quoteId?: mongoose.Types.ObjectId | null;
+      sentAt?: Date | null;
+      invoiceKind?: string | null;
+      clientId: mongoose.Types.ObjectId;
+      vehicleId?: mongoose.Types.ObjectId | null;
+      vehicleSnapshot?: { mileageKm?: number | null } | null;
+    } | null>();
 
     if (!existing) {
       return NextResponse.json({ success: false, message: createI18nKey("serverMessages.invoiceNotFound") }, { status: 404 });
@@ -219,7 +228,8 @@ export async function PATCH(request: NextRequest, { params }: RouteParams) {
       return NextResponse.json({ success: false, message: createI18nKey('billing.immutable') }, { status: 409 });
     }
 
-    const updatesEditableFields = 'subject' in parsed.data || 'notes' in parsed.data || 'dueDate' in parsed.data || 'lineItems' in parsed.data;
+    const updatesVehicle = parsed.data.vehicleId !== undefined || parsed.data.vehicleMileageKm !== undefined;
+    const updatesEditableFields = 'subject' in parsed.data || 'notes' in parsed.data || 'dueDate' in parsed.data || 'lineItems' in parsed.data || updatesVehicle;
     const isQuoteBasedInvoice = Boolean(existing.quoteId);
     const isSentInvoice = Boolean(existing.sentAt);
     const isEditableManualInvoice = !isQuoteBasedInvoice && !isSentInvoice;
@@ -228,6 +238,19 @@ export async function PATCH(request: NextRequest, { params }: RouteParams) {
         { success: false, message: createI18nKey("serverMessages.onlyUnsentManualInvoicesCanBeEdited") },
         { status: 403 }
       );
+    }
+
+    // Garage sector: the vehicle printed on the invoice (an editable manual invoice only, checked above).
+    if (updatesVehicle) {
+      const vehicle = await documentVehicle({
+        companyId: auth.companyObjectId,
+        clientId: existing.clientId,
+        input: parsed.data,
+        current: { vehicleId: existing.vehicleId ?? null, clientId: existing.clientId, mileageKm: existing.vehicleSnapshot?.mileageKm ?? null },
+        source: { kind: 'invoice', id },
+      });
+      if (!vehicle.ok) return vehicle.response;
+      Object.assign(payload as Record<string, unknown>, vehicleSet(vehicle.value));
     }
 
     // M02/B3: custom values. An issued invoice (sent, or created from a quote: the same rule that locks its

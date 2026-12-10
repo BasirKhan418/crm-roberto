@@ -14,7 +14,7 @@ import CrmShell from '@/components/crm-shell';
 import { CustomFieldsFilterBar } from '@/components/custom-fields/CustomFieldsFilterBar';
 import { CustomFieldCardValues, CustomFieldCells, CustomFieldHeads, useCustomFieldColumns } from '@/components/custom-fields/customFieldColumns';
 import { ProjectBoard } from '@/components/projects/ProjectBoard';
-import { ProjectForm } from '@/components/projects/ProjectForm';
+import { ProjectForm, type ProjectFormDefaults } from '@/components/projects/ProjectForm';
 import { ProjectStatusBadge, projectStatusLabel } from '@/components/projects/ProjectStatusBadge';
 import { useLocale } from '@/components/providers/locale-provider';
 import { Button } from '@/components/ui/button';
@@ -165,6 +165,7 @@ export default function ProjectsPage() {
   const [page, setPage] = useState(1);
   const [filtersOpen, setFiltersOpen] = useState(false);
   const [formOpen, setFormOpen] = useState(false);
+  const [formDefaults, setFormDefaults] = useState<ProjectFormDefaults | undefined>(undefined);
   const cfFilters = useCustomFieldFilters();
   const cfColumns = useCustomFieldColumns<ProjectListItem>('project');
   const wfColumn = useWorkflowStepColumn('project');
@@ -178,9 +179,14 @@ export default function ProjectsPage() {
   // `/projects?new=1` (dashboard quick action) opens the creation form once, then leaves the URL clean.
   useEffect(() => {
     if (authLoading || !canCreate) return;
-    if (new URLSearchParams(window.location.search).get('new') !== '1') return;
+    const query = new URLSearchParams(window.location.search);
+    if (query.get('new') !== '1') return;
+    // Garage: "New repair order" from a vehicle page prefills its customer and vehicle.
+    setFormDefaults({ clientId: query.get('clientId'), vehicleId: query.get('vehicleId') });
     setFormOpen(true);
     replaceQueryParam('new', null);
+    replaceQueryParam('clientId', null);
+    replaceQueryParam('vehicleId', null);
   }, [authLoading, canCreate]);
 
   useEffect(() => {
@@ -291,7 +297,7 @@ export default function ProjectsPage() {
             </Button>
           ) : null}
           {canCreate ? (
-            <Button className="h-10" data-testid="project-create" onClick={() => setFormOpen(true)}>
+            <Button className="h-10" data-testid="project-create" onClick={() => { setFormDefaults(undefined); setFormOpen(true); }}>
               <PlusIcon aria-hidden />
               {termLabel(t('newProject'), 'project')}
             </Button>
@@ -366,7 +372,7 @@ export default function ProjectsPage() {
           ))}
         </div>
       ) : projects.length === 0 ? (
-        <EmptyState message={termLabel(hasFilters ? t('emptyFiltered') : t('empty'), 'project')} actionLabel={!hasFilters && canCreate ? termLabel(t('newProject'), 'project') : undefined} onAction={() => setFormOpen(true)} />
+        <EmptyState message={termLabel(hasFilters ? t('emptyFiltered') : t('empty'), 'project')} actionLabel={!hasFilters && canCreate ? termLabel(t('newProject'), 'project') : undefined} onAction={() => { setFormDefaults(undefined); setFormOpen(true); }} />
       ) : view === 'board' ? (
         <ProjectBoard projects={projects} role={user?.role} canEdit={canEdit} onMove={(project, to) => void moveProject(project, to)} />
       ) : (
@@ -487,6 +493,7 @@ export default function ProjectsPage() {
           open={formOpen}
           onOpenChange={setFormOpen}
           project={null}
+          defaults={formDefaults}
           canViewFinancials={canViewFinancials}
           onSaved={async (project) => {
             await mutate();

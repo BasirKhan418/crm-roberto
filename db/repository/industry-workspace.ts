@@ -31,7 +31,7 @@ import Task from "@/db/models/Task";
 import TenderDocument from "@/db/models/TenderDocument";
 import WorkflowDefinition from "@/db/models/WorkflowDefinition";
 import WorkItem from "@/db/models/WorkItem";
-import { hiddenModulesAfterIndustry, isBuildingTrade } from "@/lib/industry/modules";
+import { hiddenModulesAfterIndustry, usesConstructionModules } from "@/lib/industry/modules";
 import { invalidateEntitlements } from "@/lib/modules/entitlements";
 
 type ObjectId = mongoose.Types.ObjectId;
@@ -72,7 +72,7 @@ export async function alignModulesWithIndustry(params: { companyId: string | Obj
   const template = await IndustryTemplate.findOne({ key: company.industryKey }).select("moduleKeys").lean<{ moduleKeys?: string[] } | null>();
   if (!template) return { changed: false, hidden: current };
   const moduleKeys = template.moduleKeys ?? [];
-  if (!isBuildingTrade(moduleKeys) && (await usesConstruction(companyId))) return { changed: false, hidden: current };
+  if (!usesConstructionModules(moduleKeys) && (await usesConstruction(companyId))) return { changed: false, hidden: current };
 
   const hidden = hiddenModulesAfterIndustry(current, moduleKeys);
   if (JSON.stringify(hidden) === JSON.stringify(current)) return { changed: false, hidden };

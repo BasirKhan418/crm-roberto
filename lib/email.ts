@@ -941,6 +941,67 @@ export async function sendCalendarReminder({
 }
 
 /**
+ * Garage sector: maintenance reminder to the vehicle owner (servicing, inspection, tyres), document layout without
+ * attachment. Texts in vehicles.reminders.email.* (lib/i18n/vehicle-messages.ts); `kind`, `vehicle` and dates are
+ * already in the recipient's language.
+ */
+export async function sendVehicleReminderEmail({
+  to,
+  clientName,
+  companyName,
+  plate,
+  vehicle,
+  kind,
+  dueDate,
+  dueMileage,
+  locale = 'fr',
+}: {
+  to: string;
+  clientName: string;
+  companyName: string;
+  plate: string;
+  vehicle: string;
+  kind: string;
+  dueDate: string;
+  dueMileage?: string | null;
+  locale?: TranslationLocale;
+}) {
+  const subject = translate(locale, 'vehicles.reminders.email.subject', { kind, plate });
+  const messageBody = translate(locale, 'vehicles.reminders.email.body', {
+    plate,
+    vehicle: vehicle || plate,
+    kind: kind.toLowerCase(),
+    date: dueDate,
+    mileage: dueMileage ? translate(locale, 'vehicles.reminders.email.mileage', { km: dueMileage }) : '',
+  });
+  const html = buildDocumentEmailTemplate({
+    subject,
+    companyName,
+    clientName,
+    documentLabel: translate(locale, 'vehicles.reminders.email.documentLabel'),
+    documentNumber: plate,
+    details: [
+      { label: translate(locale, 'vehicles.reminders.email.vehicleLabel'), value: vehicle || plate },
+      { label: translate(locale, 'vehicles.reminders.email.dueLabel'), value: dueMileage ? `${dueDate} · ${dueMileage}` : dueDate },
+    ],
+    messageBody,
+    showPdfAttached: false,
+    locale,
+  });
+  const emailTransporter = await ConnectEmailClient();
+  if (!emailTransporter) {
+    throw new Error('Failed to connect to email service');
+  }
+  await emailTransporter.sendMail({
+    from: `"${companyName || 'CRM'}" <${process.env.EMAIL_USER_V2 || process.env.EMAIL_USER}>`,
+    to,
+    subject,
+    html,
+    text: messageBody,
+  });
+}
+
+/**
  * M05/B5: construction reminder (site start / departure, incomplete checklist), document email layout without
  * attachment. EN/FR by the recipient's locale; texts in siteReminders.email.* (lib/i18n/m05-messages.ts). The title
  * and body are the reminder's own texts (already in the recipient's language).

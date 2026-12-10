@@ -1,4 +1,5 @@
 import mongoose, { type InferSchemaType, type Model } from "mongoose";
+import { vehicleLinkFields } from "./vehicle-snapshot";
 
 import { companyIdFromOwnerPlugin } from "./plugins/company-id-from-owner";
 import { formatCanonicalInvoiceNumber, parseInvoiceNumber } from '@/lib/invoice-number';
@@ -534,6 +535,8 @@ const InvoiceSchema = new mongoose.Schema(
       default: true,
       index: true,
     },
+    // Garage sector: the vehicle this document is for (db/models/vehicle-snapshot.ts).
+    ...vehicleLinkFields,
     // M03 §4.1: the project this record is linked to (same company and same client; POST /api/projects/[id]/links).
     projectId: {
       type: mongoose.Schema.Types.ObjectId,
@@ -590,6 +593,7 @@ InvoiceSchema.plugin(companyIdFromOwnerPlugin, { ownerField: "userId" });
 // M02 §4.4: records per workflow step.
 InvoiceSchema.index({ companyId: 1, workflowStep: 1, updatedAt: -1 });
 InvoiceSchema.index({ companyId: 1, projectId: 1 });
+InvoiceSchema.index({ companyId: 1, vehicleId: 1 }, { partialFilterExpression: { vehicleId: { $type: "objectId" } } });
 // M07 §4.1: project billing (kinds by date) and the credit notes of an invoice.
 InvoiceSchema.index({ companyId: 1, projectId: 1, invoiceKind: 1, date: 1 });
 InvoiceSchema.index({ companyId: 1, creditNoteOfInvoiceId: 1 });

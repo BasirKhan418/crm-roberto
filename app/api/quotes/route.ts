@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 
 import { createActivityLog } from '@/db/repository/activity';
+import Quote from '@/db/models/Quote';
 import { createQuote, listQuotes, type QuoteStatus } from '@/db/repository/quote';
 import { authorizeCompanyRoute } from '@/lib/company-route-access';
 import { numberingConflictResponse } from '@/lib/numbering/http';
@@ -8,6 +9,7 @@ import { newQuoteDefaults } from '@/lib/company-settings/server';
 import { resolveLocaleFromRequest } from '@/lib/i18n/locale';
 import { buildValidationError } from '@/utils/api/validation';
 import { createQuoteSchema } from '@/validators/quote.schema';
+import { documentProject, documentVehicle, vehicleSet, withoutVehicleKeys } from '@/lib/vehicles/document-link';
 import { customFieldListConditions, customFieldsForCreate, withCustomFields } from '@/lib/custom-fields/route-helpers';
 import { createI18nKey } from "@/lib/i18n/messages";
 import { unexpectedErrorMessage } from "@/lib/i18n/server-messages";
@@ -94,11 +96,23 @@ export async function POST(request: NextRequest) {
       paymentTerms: parsed.data.paymentTerms,
       validityDays: parsed.data.validityDays,
     });
-    const payload = { ...parsed.data, ...quoteDefaults };
+    const { projectId: requestedProjectId, ...quoteInput } = parsed.data;
+    const payload = { ...withoutVehicleKeys(quoteInput), ...quoteDefaults };
+
+    // Garage sector: the vehicle is checked before the quote is written.
+    const vehicle = await documentVehicle({ companyId: auth.companyObjectId, clientId: parsed.data.clientId, input: parsed.data, source: { kind: 'quote' } });
+    if (!vehicle.ok) return vehicle.response;
+    const project = await documentProject({ companyId: auth.companyObjectId, clientId: parsed.data.clientId, projectId: requestedProjectId });
+    if (!project.ok) return project.response;
 
     const result = await createQuote(auth.user.id, withCustomFields(payload, cf.value), auth.tenant, auth.companyId);
     if (result.kind === 'client-not-found') {
       return NextResponse.json({ success: false, message: createI18nKey("serverMessages.clientNotFound") }, { status: 404 });
+    }
+    const vehicleFields: Record<string, unknown> = { ...vehicleSet(vehicle.value), ...(project.projectId ? { projectId: project.projectId } : {}) };
+    if (vehicleFields.vehicleId || vehicleFields.projectId) {
+      await Quote.updateOne({ _id: result.quote._id }, { $set: vehicleFields });
+      Object.assign(result.quote, vehicleFields);
     }
 
     await createActivityLog(auth.user.id, {

@@ -25,6 +25,8 @@ import { escapeRegex } from "@/lib/custom-fields/values";
 import { createI18nKey } from "@/lib/i18n/messages";
 import { unexpectedErrorMessage } from "@/lib/i18n/server-messages";
 import { trialErrorResponse } from '@/lib/trial/http';
+import { documentProject, documentVehicle, vehicleSet } from '@/lib/vehicles/document-link';
+import { vehicleLinkInputSchema } from '@/validators/vehicle.schema';
 
 const objectIdSchema = z.string().regex(/^[0-9a-fA-F]{24}$/, 'Invalid id');
 
@@ -67,6 +69,9 @@ const convertQuoteToInvoiceSchema = baseInvoiceSchema.extend({
 
 const standaloneInvoiceSchema = baseInvoiceSchema.extend({
   clientId: objectIdSchema,
+  // Garage sector: the client's vehicle, and the repair order (project) the invoice belongs to.
+  ...vehicleLinkInputSchema,
+  projectId: z.preprocess(emptyToNull, objectIdSchema.nullable().optional()),
   date: z.preprocess(emptyToUndefined, z.coerce.date().optional()),
   subject: z.preprocess(emptyToUndefined, z.string().trim().min(1).max(200)),
   lineItems: z
@@ -486,6 +491,9 @@ export async function POST(request: NextRequest) {
             totalIncludingTax: quote.totalIncludingTax,
             notes: parsed.data.notes ?? quote.notes ?? null,
             customFields: convertedCustomFields.value,
+            // Garage sector: the vehicle and the repair order of the quote follow it to the invoice.
+            ...(quote.vehicleId ? { vehicleId: quote.vehicleId, vehicleSnapshot: quote.vehicleSnapshot ?? null } : {}),
+            ...(quote.projectId ? { projectId: quote.projectId } : {}),
           }));
 
       quote.convertedToInvoice = true;
@@ -554,6 +562,12 @@ export async function POST(request: NextRequest) {
 
     const standaloneCustomFields = await customFieldsForCreate({ companyId: auth.companyId, entity: 'invoice', input: parsed.data.customFields });
     if (!standaloneCustomFields.ok) return standaloneCustomFields.response;
+
+    // Garage sector: the vehicle and the repair order must be this client's (checked before the invoice is written).
+    const standaloneVehicle = await documentVehicle({ companyId: auth.companyObjectId, clientId: client._id, input: parsed.data, source: { kind: 'invoice' } });
+    if (!standaloneVehicle.ok) return standaloneVehicle.response;
+    const standaloneProject = await documentProject({ companyId: auth.companyObjectId, clientId: client._id, projectId: parsed.data.projectId });
+    if (!standaloneProject.ok) return standaloneProject.response;
 
     const computedLineItems = parsed.data.lineItems.map((item) => {
       if (item.lineType === 'free_text') {
@@ -629,6 +643,8 @@ export async function POST(request: NextRequest) {
           totalIncludingTax: totals.totalIncludingTax,
           notes: parsed.data.notes ?? null,
           customFields: standaloneCustomFields.value,
+          ...vehicleSet(standaloneVehicle.value),
+          ...(standaloneProject.projectId ? { projectId: standaloneProject.projectId } : {}),
         }));
 
     await createActivityLog(userId, {

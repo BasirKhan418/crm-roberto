@@ -45,6 +45,8 @@ export const NOTIFICATION_TYPES = [
   'licence_changed',
   'licence_renewal_reminder',
   // end M09/B4
+  // Garage sector: vehicle maintenance reminder due (append only)
+  'vehicle_reminder',
 ] as const;
 
 const NotificationSchema = new mongoose.Schema(

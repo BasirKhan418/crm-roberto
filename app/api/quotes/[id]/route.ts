@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
+import mongoose from 'mongoose';
 
 import ConnectDb from '@/db/connectDb';
 import Invoice from '@/db/models/Invoice';
@@ -10,6 +11,7 @@ import { scopedFilter } from '@/lib/tenant';
 import { buildQuoteConversation } from '@/lib/quote-conversation';
 import { buildValidationError } from '@/utils/api/validation';
 import { updateQuoteSchema } from '@/validators/quote.schema';
+import { documentVehicle, vehicleSet, withoutVehicleKeys } from '@/lib/vehicles/document-link';
 import { customFieldsForUpdate, withCustomFields } from '@/lib/custom-fields/route-helpers';
 import { createI18nKey } from "@/lib/i18n/messages";
 import { unexpectedErrorMessage } from "@/lib/i18n/server-messages";
@@ -93,7 +95,28 @@ export async function PATCH(request: NextRequest, { params }: RouteParams) {
     const cf = await customFieldsForUpdate({ companyId: auth.companyId, entity: 'quote', scope: auth.tenant, id, input: parsed.data.customFields });
     if (!cf.ok) return cf.response;
 
-    const result = await updateQuoteById(auth.tenant, id, withCustomFields(parsed.data, cf.value));
+    // Garage sector: the vehicle is checked (against the final client) before the quote is written.
+    const existing = await Quote.findOne(scopedFilter(auth.tenant, 'user', { _id: id }))
+      .select('clientId vehicleId vehicleSnapshot.mileageKm')
+      .lean<{ clientId: mongoose.Types.ObjectId; vehicleId?: mongoose.Types.ObjectId | null; vehicleSnapshot?: { mileageKm?: number | null } | null } | null>();
+    let vehicleFields: Record<string, unknown> = {};
+    if (existing) {
+      const vehicle = await documentVehicle({
+        companyId: auth.companyObjectId,
+        clientId: parsed.data.clientId ?? String(existing.clientId),
+        input: parsed.data,
+        current: { vehicleId: existing.vehicleId ?? null, clientId: existing.clientId, mileageKm: existing.vehicleSnapshot?.mileageKm ?? null },
+        source: { kind: 'quote', id },
+      });
+      if (!vehicle.ok) return vehicle.response;
+      vehicleFields = vehicleSet(vehicle.value);
+    }
+
+    const result = await updateQuoteById(auth.tenant, id, withCustomFields(withoutVehicleKeys(parsed.data), cf.value));
+    if (result.kind === 'ok' && Object.keys(vehicleFields).length > 0) {
+      await Quote.updateOne({ _id: result.quote._id }, { $set: vehicleFields });
+      Object.assign(result.quote, vehicleFields);
+    }
 
     if (result.kind === 'not-found') {
       return NextResponse.json({ success: false, message: createI18nKey("serverMessages.quoteNotFound") }, { status: 404 });

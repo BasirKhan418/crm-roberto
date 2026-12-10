@@ -24,6 +24,7 @@ import { getManyCompanyEntitlements } from "@/lib/modules/entitlements";
 import { withOptionalLock } from "@/lib/cron/optional-lock";
 import { timeUntil, timeUntilTexts } from "@/lib/calendar/time-until";
 import { sendCalendarReminder } from "@/lib/email";
+import { runVehicleReminderPass } from "@/lib/vehicles/reminder-pass";
 import { translate } from "@/lib/i18n/messages";
 import { OPEN_TASK_STATUSES } from "@/lib/tasks/constants";
 import { BUSINESS_TIME_ZONE, dayBounds, zonedParts } from "@/lib/tasks/dates";
@@ -38,6 +39,7 @@ export type CalendarReminderTotals = {
   emails: number;
   dueSoon: number;
   overdue: number;
+  vehicleReminders?: number;
   failed: number;
 };
 
@@ -199,6 +201,10 @@ export async function runCalendarReminderPass(now: Date = new Date()): Promise<C
   const outcome = await withOptionalLock("cron:calendar-reminders", 600, async () => {
     await sendEventReminders(now, totals);
     await sendTaskReminders(now, totals);
+    // Garage sector: vehicle maintenance reminders (bell + optional customer email).
+    const vehicles = await runVehicleReminderPass(now);
+    totals.vehicleReminders = vehicles.company + vehicles.customer;
+    totals.failed += vehicles.failed;
   });
   if (!outcome.ran) totals.skippedLocked = true;
   else totals.locked = outcome.locked;

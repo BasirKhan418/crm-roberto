@@ -465,33 +465,41 @@ export const INDUSTRY_TEMPLATE_SEEDS: Array<Record<string, unknown>> = [
   {
     key: "garage",
     name: L("Garages & car repair", "Garages & réparation automobile"),
-    description: L("Vehicles, repair orders and servicing.", "Véhicules, ordres de réparation et entretiens."),
+    description: L(
+      "Customer vehicles, repair orders, maintenance reminders, workshop planning and parts.",
+      "Véhicules des clients, ordres de réparation, rappels d'entretien, planning atelier et pièces."
+    ),
     icon: "Car",
     sortOrder: 100,
-    suggestedPlanKey: "pro",
-    moduleKeys: ["businessCenter", "expenses"],
+    // The workshop modules (planning, mechanics, parts stock, supplier orders, photos) come with the
+    // "Construction & Field Service" licence, part of the Business plan.
+    suggestedPlanKey: "business",
+    // "fieldService": the workshop half of construction, without the building-site screens;
+    // "vehicles": customer vehicles on quotes, invoices and repair orders (lib/industry/modules.ts).
+    moduleKeys: ["businessCenter", "expenses", "construction", "fieldService", "vehicles"],
     terminology: {
-      project: L("Vehicle file", "Dossier véhicule"),
-      projects: L("Vehicle files", "Dossiers véhicules"),
-      task: L("Repair order", "Ordre de réparation"),
-      tasks: L("Repair orders", "Ordres de réparation"),
+      project: L("Repair order", "Ordre de réparation"),
+      projects: L("Repair orders", "Ordres de réparation"),
+      task: L("Workshop task", "Tâche atelier"),
+      tasks: L("Workshop tasks", "Tâches atelier"),
     },
     customFields: [
-      field("project", "licence_plate", "text", L("Licence plate", "Immatriculation"), { showInList: true }),
-      field("project", "vin", "text", L("VIN", "Numéro de châssis (VIN)")),
-      field("project", "make_model", "text", L("Make and model", "Marque et modèle"), { showInList: true }),
-      field("project", "mileage_km", "amount_unit", L("Mileage", "Kilométrage"), { unit: "km" }),
-      field("project", "first_registration", "date", L("First registration", "Première immatriculation")),
-      field("catalogue", "part_number", "text", L("Part number", "Référence pièce")),
+      field("project", "customer_request", "text", L("Customer request / symptoms", "Demande du client / symptômes"), { showInList: true }),
+      field("project", "keys_location", "text", L("Keys location", "Emplacement des clés")),
+      field("project", "courtesy_vehicle", "boolean", L("Courtesy vehicle lent", "Véhicule de courtoisie prêté")),
+      field("catalogue", "part_number", "text", L("Part number", "Référence pièce"), { showInList: true }),
+      field("catalogue", "oem_reference", "text", L("OEM reference", "Référence constructeur")),
     ],
     workflows: [
-      workflow("task", L("Repair order", "Ordre de réparation"), [
+      workflow("project", L("Repair order", "Ordre de réparation"), [
         ["received", "Vehicle received", "Véhicule reçu", "gray"],
         ["diagnosis", "Diagnosis", "Diagnostic", "purple"],
+        ["quote_sent", "Quote sent", "Devis envoyé", "blue"],
         ["waiting_parts", "Waiting for parts", "En attente de pièces", "amber"],
         ["repairing", "Repairing", "En réparation", "blue"],
         ["ready", "Ready for pickup", "Prêt à être récupéré", "green"],
-      ], [["diagnosis", "repairing"]], [notifyManagers("waiting_parts"), notifyManagers("ready")]),
+        ["delivered", "Delivered", "Restitué", "green"],
+      ], [["diagnosis", "repairing"], ["quote_sent", "repairing"], ["received", "repairing"]], [notifyManagers("waiting_parts"), notifyManagers("ready")]),
     ],
     productUnits: [unit("u", "u", "u"), unit("h", "h", "h"), unit("l", "l", "l"), unit("lump_sum", "lump sum", "forfait")],
     dashboardWidgets: widgets("operations.overview", "tasks.mine", "expenses.today", "financial.overview"),

@@ -31,6 +31,8 @@ interface AuthUser {
   dashboardWidgets?: string[];
   /** The company's trade (IndustryTemplate key), null when none was chosen. */
   industryKey?: string | null;
+  /** Industry template moduleKeys: capabilities such as "vehicles", "fieldService" (lib/industry/modules.ts). */
+  industryModules?: string[];
   /** Universal free trial (null / absent = the company never had it). */
   trial?: { phase: 'active' | 'expired' | 'converted'; endsAt: string; daysLeft: number; retentionEndsAt: string | null } | null;
 }

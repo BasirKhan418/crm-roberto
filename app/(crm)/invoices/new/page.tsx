@@ -15,11 +15,13 @@ function NewInvoicePageContent() {
   const defaultClientId = searchParams.get('clientId') ?? undefined;
   const defaultQuoteId = searchParams.get('quoteId') ?? undefined;
   const defaultDueDate = searchParams.get('dueDate') ?? undefined;
+  const defaultVehicleId = searchParams.get('vehicleId') ?? undefined;
+  const defaultProjectId = searchParams.get('projectId') ?? undefined;
 
   return (
     <CrmShell title={shellTitle}>
       <div data-tour-invoice-form>
-        <InvoiceForm defaultClientId={defaultClientId} defaultQuoteId={defaultQuoteId} defaultDueDate={defaultDueDate} />
+        <InvoiceForm defaultClientId={defaultClientId} defaultQuoteId={defaultQuoteId} defaultDueDate={defaultDueDate} defaultVehicleId={defaultVehicleId} defaultProjectId={defaultProjectId} />
       </div>
     </CrmShell>
   );

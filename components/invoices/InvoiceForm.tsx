@@ -10,6 +10,8 @@ import { FileTextIcon, NotebookTextIcon, UserRoundIcon } from 'lucide-react';
 import { toast } from 'sonner';
 
 import ClientPicker from '@/components/quotes/ClientPicker';
+import { VehiclePicker, vehiclePayload, type VehiclePickerValue } from '@/components/vehicles/VehiclePicker';
+import { usesVehicles } from '@/lib/industry/modules';
 import LineItemsBuilder from '@/components/quotes/LineItemsBuilder';
 import type { QuoteLineItem } from '@/components/quotes/LineItemRow';
 import QuoteTotals from '@/components/quotes/QuoteTotals';
@@ -29,9 +31,12 @@ interface InvoiceFormProps {
   defaultClientId?: string;
   defaultQuoteId?: string;
   defaultDueDate?: string;
+  /** Garage: "New invoice" from a vehicle / repair order prefills the vehicle and links the repair order. */
+  defaultVehicleId?: string;
+  defaultProjectId?: string;
 }
 
-export default function InvoiceForm({ defaultClientId, defaultQuoteId, defaultDueDate }: InvoiceFormProps) {
+export default function InvoiceForm({ defaultClientId, defaultQuoteId, defaultDueDate, defaultVehicleId, defaultProjectId }: InvoiceFormProps) {
   const router = useRouter();
   const { locale } = useLocale();
 
@@ -120,8 +125,10 @@ export default function InvoiceForm({ defaultClientId, defaultQuoteId, defaultDu
   const [submitting, setSubmitting] = useState(false);
   const [customFields, setCustomFields] = useState<CustomFieldValues>({});
   const [customFieldErrors, setCustomFieldErrors] = useState<CustomFieldErrors | null>(null);
+  const [vehicle, setVehicle] = useState<VehiclePickerValue>({ vehicleId: defaultVehicleId ?? null, mileageKm: '' });
   // M02/F5: company defaults prefill the due date (date + payment terms days) and the VAT of new lines.
   const { user } = useAuthMe();
+  const vehiclesOn = usesVehicles(user);
   // G-08: an example from the company's trade, never a fixed IT example.
   const subjectPlaceholder = quoteSubjectPlaceholder({ locale, industryKey: user?.industryKey, terminology: user?.terminology });
   const canReadDefaults = hasModuleActionAccess({ role: user?.role, modulePermissions: user?.modulePermissions, moduleKey: 'settings', action: 'view' });
@@ -233,6 +240,8 @@ export default function InvoiceForm({ defaultClientId, defaultQuoteId, defaultDu
             lineItems,
             notes: notes.trim() || null,
             customFields,
+            ...vehiclePayload(vehiclesOn, vehicle),
+            ...(defaultProjectId ? { projectId: defaultProjectId } : {}),
           };
 
       const response = await fetch('/api/invoices', {
@@ -352,6 +361,11 @@ export default function InvoiceForm({ defaultClientId, defaultQuoteId, defaultDu
                 emailDisplayMode="billing-first"
               />
               {errors.clientId ? <p className="mt-2 text-xs text-destructive">{errors.clientId}</p> : null}
+              {vehiclesOn ? (
+                <div className="mt-3">
+                  <VehiclePicker clientId={clientId} value={vehicle} onChange={setVehicle} idPrefix="invoice" />
+                </div>
+              ) : null}
             </section>
           ) : null}
 

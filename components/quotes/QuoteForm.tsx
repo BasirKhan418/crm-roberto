@@ -30,6 +30,9 @@ import { Label } from '@/components/ui/label';
 import { CustomFieldsSection, extractCustomFieldErrors, type CustomFieldErrors } from '@/components/custom-fields/CustomFieldsSection';
 import type { CustomFieldValues } from '@/lib/custom-fields/constants';
 import { localizeServerMessage } from "@/lib/i18n/client-locale";
+import { VehiclePicker, vehiclePayload, type VehiclePickerValue } from '@/components/vehicles/VehiclePicker';
+import { usesVehicles } from '@/lib/industry/modules';
+import type { VehicleSnapshot } from '@/lib/vehicles/format';
 
 export interface QuoteFormData {
   _id: string;
@@ -43,15 +46,26 @@ export interface QuoteFormData {
   validityDays?: number;
   customFields?: CustomFieldValues | null;
   status: 'draft' | 'sent' | 'accepted' | 'refused' | 'rejected';
+  /** Garage sector: the vehicle printed on the quote. */
+  vehicleId?: string | null;
+  vehicleSnapshot?: VehicleSnapshot | null;
 }
 
 interface QuoteFormProps {
   mode: 'create' | 'edit';
   quote?: QuoteFormData;
   defaultClientId?: string;
+  /** Garage: "New quote" from a vehicle / repair order prefills the vehicle and links the repair order. */
+  defaultVehicleId?: string;
+  defaultProjectId?: string;
 }
 
-export default function QuoteForm({ mode, quote, defaultClientId }: QuoteFormProps) {
+const vehicleValueOf = (quote: QuoteFormData | undefined, defaultVehicleId?: string): VehiclePickerValue =>
+  quote
+    ? { vehicleId: quote.vehicleId ? String(quote.vehicleId) : null, mileageKm: quote.vehicleSnapshot?.mileageKm != null ? String(quote.vehicleSnapshot.mileageKm) : '' }
+    : { vehicleId: defaultVehicleId ?? null, mileageKm: '' };
+
+export default function QuoteForm({ mode, quote, defaultClientId, defaultVehicleId, defaultProjectId }: QuoteFormProps) {
   const router = useRouter();
   const { locale } = useLocale();
 
@@ -159,8 +173,10 @@ export default function QuoteForm({ mode, quote, defaultClientId }: QuoteFormPro
   const [submitting, setSubmitting] = useState(false);
   const [customFields, setCustomFields] = useState<CustomFieldValues>(() => ({ ...(quote?.customFields ?? {}) }));
   const [customFieldErrors, setCustomFieldErrors] = useState<CustomFieldErrors | null>(null);
+  const [vehicle, setVehicle] = useState<VehiclePickerValue>(() => vehicleValueOf(quote, defaultVehicleId));
   // M02/F5: company defaults prefill VAT, payment terms and validity on NEW quotes only (non-admins: 403 → built-in defaults).
   const { user } = useAuthMe();
+  const vehiclesOn = usesVehicles(user);
   // G-08: an example from the company's trade (garage: servicing, brake pads…), never a fixed IT example.
   const subjectPlaceholder = quoteSubjectPlaceholder({ locale, industryKey: user?.industryKey, terminology: user?.terminology });
   const canReadDefaults = mode === 'create' && hasModuleActionAccess({ role: user?.role, modulePermissions: user?.modulePermissions, moduleKey: 'settings', action: 'view' });
@@ -181,6 +197,7 @@ export default function QuoteForm({ mode, quote, defaultClientId }: QuoteFormPro
     paymentTerms: quote?.paymentTerms ?? '',
     validityDaysInput: String(quote?.validityDays ?? 30),
     customFields: JSON.stringify(quote?.customFields ?? {}),
+    vehicle: JSON.stringify(vehicleValueOf(quote, defaultVehicleId)),
   });
 
   if (mode === 'create' && companyDefaults && companyDefaults !== appliedDefaults) {
@@ -248,6 +265,7 @@ export default function QuoteForm({ mode, quote, defaultClientId }: QuoteFormPro
     setValidityDaysInput(String(quote.validityDays ?? 30));
     setQuoteNumber(quote.quoteNumber);
     setCustomFields({ ...(quote.customFields ?? {}) });
+    setVehicle(vehicleValueOf(quote));
     // Reset the dirty baseline when quote data loads
     initialStateRef.current = {
       clientId: quote.clientId,
@@ -257,6 +275,7 @@ export default function QuoteForm({ mode, quote, defaultClientId }: QuoteFormPro
       paymentTerms: quote.paymentTerms ?? '',
       validityDaysInput: String(quote.validityDays ?? 30),
       customFields: JSON.stringify(quote.customFields ?? {}),
+      vehicle: JSON.stringify(vehicleValueOf(quote)),
     };
   }, [quote]);
 
@@ -282,8 +301,9 @@ export default function QuoteForm({ mode, quote, defaultClientId }: QuoteFormPro
     if (validityDaysInput !== init.validityDaysInput) return true;
     if (JSON.stringify(lineItems) !== init.lineItems) return true;
     if (JSON.stringify(customFields) !== init.customFields) return true;
+    if (JSON.stringify(vehicle) !== init.vehicle) return true;
     return false;
-  }, [clientId, subject, lineItems, notes, paymentTerms, validityDaysInput, customFields]);
+  }, [clientId, subject, lineItems, notes, paymentTerms, validityDaysInput, customFields, vehicle]);
 
   // Keep isDirtyRef in sync so event listeners always read latest value
   useEffect(() => {
@@ -378,6 +398,8 @@ export default function QuoteForm({ mode, quote, defaultClientId }: QuoteFormPro
         paymentTerms: paymentTerms.trim() || null,
         validityDays,
         customFields,
+        ...vehiclePayload(vehiclesOn, vehicle),
+        ...(mode === 'create' && defaultProjectId ? { projectId: defaultProjectId } : {}),
       };
 
       const isCreate = mode === 'create';
@@ -494,6 +516,7 @@ export default function QuoteForm({ mode, quote, defaultClientId }: QuoteFormPro
               <ClientPicker value={clientId} onChange={setClientId} onClientSelected={() => undefined} compact />
               {errors.clientId ? <p className="text-xs text-destructive">{errors.clientId}</p> : null}
             </div>
+            {vehiclesOn ? <VehiclePicker clientId={clientId} value={vehicle} onChange={setVehicle} idPrefix="quote" currentLabel={quote?.vehicleSnapshot?.plate ?? null} className="sm:col-span-2 lg:col-span-4" /> : null}
           </div>
         </section>
       </header>

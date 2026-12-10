@@ -25,7 +25,7 @@ import "@/db/models/User"; // populate("performedBy")
 import { recordAuditLog } from "@/db/repository/audit";
 import { legacySubscriptionOverrides } from "@/db/repository/legacy-flag-overrides";
 import { countSeatsInUse } from "@/db/repository/user-limit";
-import { isBuildingTrade, isConstructionFamilyKey } from "@/lib/industry/modules";
+import { modulesHiddenForIndustry } from "@/lib/industry/modules";
 import { MODULE_CATALOGUE, isCoreModuleKey, type ModuleCategory } from "@/lib/modules/catalogue";
 import { getCompanyEntitlementContext, invalidateEntitlements, type CompanyEntitlements } from "@/lib/modules/entitlements";
 import { licenceSummary, mergeModuleDefinitions, type EntitlementReason, type LicenceSummary } from "@/lib/modules/resolve-entitlements";
@@ -308,8 +308,10 @@ export async function listDiscoverableModules(companyId: ObjectIdT): Promise<Dis
   const context = await getCompanyEntitlementContext(companyId, { fresh: true });
   if (!context) return null;
   const [catalogue, industryKeys] = await Promise.all([catalogueFor(companyId), industryModuleKeys(companyId)]);
-  const buildingTrade = isBuildingTrade([...industryKeys]);
-  const rank = (key: string) => (industryKeys.has(key) ? 0 : !buildingTrade && industryKeys.size > 0 && isConstructionFamilyKey(key) ? 2 : 1);
+  // Modules the industry hides (construction family for other trades, tender import for field service) come last:
+  // still available to request, never pushed.
+  const hiddenByIndustry = new Set(industryKeys.size > 0 ? modulesHiddenForIndustry([...industryKeys]) : []);
+  const rank = (key: string) => (industryKeys.has(key) ? 0 : hiddenByIndustry.has(key) ? 2 : 1);
   return catalogue
     .filter((entry) => entry.category !== "core" && entry.isActive && entry.visibleToCompany && context.entitlements.modules[entry.key]?.entitled !== true)
     .map((entry, index) => ({ entry, index }))

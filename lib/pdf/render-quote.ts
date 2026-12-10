@@ -18,6 +18,8 @@ import { computeQuoteLine } from '@/lib/quote-calculations';
 import { scopedFilter, type TenantScope } from '@/lib/tenant';
 
 import type { RenderedPdf } from './render-invoice';
+import { supplySplitFor } from '@/lib/vehicles/supply-split-server';
+import type { VehicleSnapshot } from '@/lib/vehicles/format';
 
 export async function renderQuotePdf(params: {
   tenant: TenantScope;
@@ -96,7 +98,11 @@ export async function renderQuotePdf(params: {
       }
     );
 
+    // Garage sector: vehicle details and parts / labour (absent without a vehicle: layout unchanged).
+    const quoteVehicle = quote as { companyId?: unknown; vehicleId?: unknown; vehicleSnapshot?: VehicleSnapshot | null };
+    const vehicleExtras = quoteVehicle.vehicleId ? { vehicleSnapshot: quoteVehicle.vehicleSnapshot ?? null, supplySplit: await supplySplitFor({ companyId: quoteVehicle.companyId, vehicleId: quoteVehicle.vehicleId, lineItems: quote.lineItems }) } : {};
     const quoteData = {
+      ...vehicleExtras,
       quoteNumber: quote.quoteNumber,
       date: quote.date,
       status: quote.status,

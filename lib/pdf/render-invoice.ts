@@ -20,6 +20,7 @@ import { PROJECT_BILLING_PDF_FIELDS, projectBillingPdfDataOf } from '@/lib/pdf/p
 import { withProjectTermLabel } from '@/lib/pdf/project-billing-terms';
 import { scopedFilter, type TenantScope } from '@/lib/tenant';
 import { buildInvoicePayUrl, isTokenExpired } from '@/lib/tokens';
+import { supplySplitFor } from '@/lib/vehicles/supply-split-server';
 
 export type RenderedPdf = { buffer: Buffer; fileName: string };
 
@@ -36,7 +37,7 @@ export async function renderInvoicePdf(params: {
 
     const invoice = await Invoice.findOne(scopedFilter(params.tenant, 'userId', { _id: params.invoiceId }))
       .select(
-        `_id userId invoiceNumber quoteNumber date dueDate status lineItems totalExcludingTax totalVat totalIncludingTax depositPercentage notes paymentToken paymentTokenExpiry clientSnapshot customFields ${PROJECT_BILLING_PDF_FIELDS}`
+        `_id userId invoiceNumber quoteNumber date dueDate status lineItems totalExcludingTax totalVat totalIncludingTax depositPercentage notes paymentToken paymentTokenExpiry clientSnapshot customFields companyId vehicleId vehicleSnapshot ${PROJECT_BILLING_PDF_FIELDS}`
       )
       .lean();
 
@@ -128,6 +129,8 @@ export async function renderInvoicePdf(params: {
     const invoicePdf = React.createElement(InvoicePdfTemplate, {
       invoice: {
         ...pdfExtras,
+        // Garage sector: vehicle details and parts / labour (absent without a vehicle: layout unchanged).
+        ...(invoice.vehicleId ? { vehicleSnapshot: invoice.vehicleSnapshot ?? null, supplySplit: await supplySplitFor(invoice) } : {}),
         status: invoice.status,
         invoiceNumber: invoice.invoiceNumber,
         quoteNumber: invoice.quoteNumber ?? null,

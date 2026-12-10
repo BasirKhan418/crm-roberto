@@ -10,6 +10,9 @@ import { failureResponse, internalError, projectAccessOf, readJson } from "@/lib
 import { getClientIp } from "@/utils/api/request";
 import { buildValidationError } from "@/utils/api/validation";
 import { updateProjectSchema, type CreateProjectInput } from "@/validators/project.schema";
+import mongoose from "mongoose";
+import Project from "@/db/models/Project";
+import { documentVehicle, vehicleSet, withoutVehicleKeys } from "@/lib/vehicles/document-link";
 
 type RouteParams = { params: Promise<{ id: string }> };
 const notFound = () => NextResponse.json({ success: false, message: createI18nKey("projects.notFound") }, { status: 404 });
@@ -39,8 +42,28 @@ export async function PATCH(request: NextRequest, { params }: RouteParams) {
     const cf = await customFieldsForUpdate({ companyId: auth.companyId, entity: "project", scope: auth.tenant, id, input: data.customFields });
     if (!cf.ok) return cf.response;
 
+    // Garage sector: the repair order's vehicle (checked against the final client before anything is written).
+    const vehicleInput = parsed.data as { vehicleId?: string | null; vehicleMileageKm?: number | null; clientId?: string };
+    let vehicleFields: Record<string, unknown> = {};
+    const current = /^[a-f0-9]{24}$/i.test(id)
+      ? await Project.findOne({ _id: new mongoose.Types.ObjectId(id), companyId: auth.companyObjectId, deletedAt: null })
+          .select("clientId vehicleId vehicleSnapshot.mileageKm")
+          .lean<{ clientId: mongoose.Types.ObjectId; vehicleId?: mongoose.Types.ObjectId | null; vehicleSnapshot?: { mileageKm?: number | null } | null } | null>()
+      : null;
+    if (current) {
+      const vehicle = await documentVehicle({
+        companyId: auth.companyObjectId,
+        clientId: vehicleInput.clientId ?? String(current.clientId),
+        input: vehicleInput,
+        current: { vehicleId: current.vehicleId ?? null, clientId: current.clientId, mileageKm: current.vehicleSnapshot?.mileageKm ?? null },
+        source: { kind: "project", id },
+      });
+      if (!vehicle.ok) return vehicle.response;
+      vehicleFields = vehicleSet(vehicle.value);
+    }
+
     const canView = await canViewProjectFinancials(auth);
-    const input = { ...data };
+    const input = { ...withoutVehicleKeys(data as Partial<CreateProjectInput> & { vehicleId?: string | null; vehicleMileageKm?: number | null }) } as Partial<CreateProjectInput>;
     delete input.customFields;
     // The budget amount is only writable with projectFinancials (hours stay editable).
     if (!canView && input.budget) input.budget = { hours: input.budget.hours };
@@ -53,6 +76,7 @@ export async function PATCH(request: NextRequest, { params }: RouteParams) {
       input,
       customFields: cf.value,
       ipAddress: getClientIp(request),
+      vehicle: vehicleFields,
     });
     if (!result.success) return failureResponse(result);
     return NextResponse.json({ success: true, item: stripFinancials("project", result.data, canView) });

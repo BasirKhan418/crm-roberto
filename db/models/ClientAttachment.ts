@@ -61,6 +61,17 @@ const ClientAttachmentSchema = new mongoose.Schema(
       ref: "Project",
       default: null,
     },
+    // Garage sector: the client's vehicle this file is about (registration document, damage photo…).
+    vehicleId: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: "Vehicle",
+      default: null,
+    },
+    category: {
+      type: String,
+      enum: ["registration", "damage_photo", "photo", "inspection", "invoice", "other", null],
+      default: null,
+    },
   },
   { timestamps: true }
 );
@@ -70,6 +81,7 @@ ClientAttachmentSchema.plugin(companyIdFromOwnerPlugin, { ownerField: "user" });
 ClientAttachmentSchema.index({ user: 1, clientId: 1, createdAt: -1 });
 ClientAttachmentSchema.index({ companyId: 1, createdAt: -1 });
 ClientAttachmentSchema.index({ companyId: 1, projectId: 1 });
+ClientAttachmentSchema.index({ companyId: 1, vehicleId: 1 }, { partialFilterExpression: { vehicleId: { $type: "objectId" } } });
 
 export default mongoose.models.ClientAttachment ||
   mongoose.model("ClientAttachment", ClientAttachmentSchema);

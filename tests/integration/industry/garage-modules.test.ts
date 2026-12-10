@@ -2,8 +2,10 @@
  * Client QA G-09 (garage navigation): agenda, documents, projects and tasks come with the Business Center module,
  * tickets and expenses are their own modules. What a garage sees follows its licence, not its trade:
  * - a garage on the free trial gets all of them (the trial plan once had an empty module list: fixed in 3f597fca);
- * - a garage on Starter has expenses and tickets; Business Center is offered first, as recommended for its trade,
- *   and the construction family comes last (still available to request: nothing is hidden).
+ * - a garage on Starter has expenses and tickets; Business Center and the construction licence (its workshop part:
+ *   planning, mechanics, stock, supplier orders, photos) are the modules recommended for its trade.
+ * Garage sector (section 4): the garage is a field-service trade, so it keeps the construction licence's workshop
+ * modules and only the building-site tender import is hidden.
  */
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -12,7 +14,6 @@ vi.mock("@/emails/auth/sendInvitationEmail", () => ({ sendInvitationEmail: vi.fn
 import User from "@/db/models/User";
 import { listDiscoverableModules } from "@/db/repository/company-modules";
 import { provisionCompany } from "@/db/repository/company-provisioning";
-import { CONSTRUCTION_FAMILY } from "@/lib/industry/modules";
 import { getCompanyEntitlementContext } from "@/lib/modules/entitlements";
 import { seedIndustryTemplates } from "@/scripts/seed-industry-templates";
 import { seedModulesAndPlans } from "@/scripts/seed-modules-and-plans";
@@ -51,11 +52,11 @@ async function shown(companyId: mongoose.Types.ObjectId, key: string) {
 describe("G-09 garage modules", () => {
   it("a garage on the free trial has Business Center (agenda, documents, projects, tasks), tickets and expenses", async () => {
     const id = await garage({ kind: "trial" });
-    for (const key of ["businessCenter", "tickets", "expenses"]) expect(await shown(id, key), key).toBe(true);
-    expect(await shown(id, "construction")).toBe(false);
+    for (const key of ["businessCenter", "tickets", "expenses", "construction"]) expect(await shown(id, key), key).toBe(true);
+    expect(await shown(id, "aiTenderImport")).toBe(false);
   });
 
-  it("a garage on Starter has tickets and expenses, and is offered Business Center first, construction last", async () => {
+  it("a garage on Starter has tickets and expenses, and is offered Business Center and the workshop licence", async () => {
     const id = await garage({ kind: "plan", planKey: "starter", billingCycle: "monthly" });
     expect(await shown(id, "tickets")).toBe(true);
     expect(await shown(id, "expenses")).toBe(true);
@@ -63,9 +64,8 @@ describe("G-09 garage modules", () => {
 
     const offered = (await listDiscoverableModules(id))!;
     expect(offered[0]).toMatchObject({ key: "businessCenter", recommended: true });
-    expect(offered.filter((item) => item.recommended).map((item) => item.key)).toEqual(["businessCenter"]);
-    const keys = offered.map((item) => item.key);
-    const firstConstruction = Math.min(...CONSTRUCTION_FAMILY.map((key) => keys.indexOf(key)).filter((index) => index >= 0));
-    expect(keys.slice(firstConstruction).every((key) => (CONSTRUCTION_FAMILY as readonly string[]).includes(key))).toBe(true);
+    expect(offered.filter((item) => item.recommended).map((item) => item.key).sort()).toEqual(["businessCenter", "construction"]);
+    // The building-site tender import is hidden for the trade: still requestable, offered last.
+    expect(offered.at(-1)?.key).toBe("aiTenderImport");
   });
 });

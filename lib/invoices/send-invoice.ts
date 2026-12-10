@@ -31,6 +31,7 @@ import { withProjectTermLabel } from '@/lib/pdf/project-billing-terms';
 import { scopedFilter, type TenantScope } from '@/lib/tenant';
 import { buildInvoicePayUrl, generatePaymentToken, generateTokenExpiry, isTokenExpired } from '@/lib/tokens';
 import { createI18nKey } from "@/lib/i18n/messages";
+import { supplySplitFor } from '@/lib/vehicles/supply-split-server';
 
 export type InvoiceSendMode = 'normal' | 'online';
 
@@ -73,7 +74,7 @@ export async function sendInvoiceDocument(params: {
 
   const invoice = await Invoice.findOne(scopedFilter(tenant, 'userId', { _id: params.invoiceId }))
     .select(
-      `_id userId clientId invoiceNumber quoteNumber date dueDate status lineItems totalExcludingTax totalVat totalIncludingTax depositPercentage notes paymentToken paymentTokenExpiry clientSnapshot customFields ${PROJECT_BILLING_PDF_FIELDS}`
+      `_id userId clientId invoiceNumber quoteNumber date dueDate status lineItems totalExcludingTax totalVat totalIncludingTax depositPercentage notes paymentToken paymentTokenExpiry clientSnapshot customFields companyId vehicleId vehicleSnapshot ${PROJECT_BILLING_PDF_FIELDS}`
     )
     .lean();
   timer?.mark('load');
@@ -257,6 +258,8 @@ export async function sendInvoiceDocument(params: {
     props: {
       invoice: {
         ...pdfExtras,
+        // Garage sector: vehicle details and parts / labour (absent without a vehicle: layout unchanged).
+        ...(invoice.vehicleId ? { vehicleSnapshot: invoice.vehicleSnapshot ?? null, supplySplit: await supplySplitFor(invoice) } : {}),
         status: invoice.status,
         invoiceNumber: invoice.invoiceNumber,
         quoteNumber: invoice.quoteNumber ?? null,

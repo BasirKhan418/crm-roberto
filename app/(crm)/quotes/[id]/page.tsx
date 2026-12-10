@@ -1,6 +1,8 @@
 'use client';
 
 import { CustomFieldValuesList } from '@/components/custom-fields/CustomFieldValuesList';
+import { VehicleSnapshotCard } from '@/components/vehicles/VehicleSnapshotCard';
+import type { VehicleSnapshot } from '@/lib/vehicles/format';
 import { Suspense, useCallback, useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { useParams, useRouter, useSearchParams } from 'next/navigation';
@@ -99,6 +101,9 @@ interface QuoteDetail {
   totalIncludingTax: number;
   notes?: string | null;
   customFields?: Record<string, unknown> | null;
+  /** Garage sector: the vehicle printed on the document. */
+  vehicleId?: string | null;
+  vehicleSnapshot?: VehicleSnapshot | null;
   workflowStep?: string | null;
   workflowHistory?: Array<{ from?: string | null; to: string; by?: string | null; at?: string; comment?: string | null }>;
   paymentTerms?: string | null;
@@ -1063,6 +1068,8 @@ function QuoteDetailPageContent() {
                 <p className="whitespace-pre-wrap text-sm leading-relaxed text-foreground/90">{quote.notes}</p>
               </section>
             ) : null}
+
+            <VehicleSnapshotCard vehicleId={quote.vehicleId} snapshot={quote.vehicleSnapshot} className="mb-4" />
 
             <CustomFieldValuesList entity="quote" values={quote.customFields} className="mb-4 rounded-xl border border-border/70 bg-card p-4" />
 

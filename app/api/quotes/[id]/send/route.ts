@@ -18,6 +18,8 @@ import { buildSignUrl, generateSignToken, generateTokenExpiry } from '@/lib/toke
 import { buildPdfExtras } from '@/lib/custom-fields/pdf-server';
 import { createI18nKey } from "@/lib/i18n/messages";
 import { unexpectedErrorMessage } from "@/lib/i18n/server-messages";
+import { supplySplitFor } from '@/lib/vehicles/supply-split-server';
+import type { VehicleSnapshot } from '@/lib/vehicles/format';
 
 export const runtime = 'nodejs';
 
@@ -183,7 +185,11 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
       }
     );
 
+    // Garage sector: vehicle details and parts / labour (absent without a vehicle: layout unchanged).
+    const quoteVehicle = quote as { companyId?: unknown; vehicleId?: unknown; vehicleSnapshot?: VehicleSnapshot | null };
+    const vehicleExtras = quoteVehicle.vehicleId ? { vehicleSnapshot: quoteVehicle.vehicleSnapshot ?? null, supplySplit: await supplySplitFor({ companyId: quoteVehicle.companyId, vehicleId: quoteVehicle.vehicleId, lineItems: quote.lineItems }) } : {};
     const quoteData = {
+      ...vehicleExtras,
       quoteNumber: quote.quoteNumber,
       date: quote.date,
       status: quote.status,

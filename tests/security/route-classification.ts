@@ -128,6 +128,12 @@ export const ROUTE_CLASSIFICATION: Record<string, RouteClass> = {
   "/api/catalogue/[id]": "company",
   "/api/catalogue/export": "company", // M02/B3 list export
   "/api/clients": "company",
+  // Garage sector: customer vehicles and maintenance reminders (clients permissions).
+  "/api/vehicles": "company",
+  "/api/vehicles/[id]": "company",
+  "/api/vehicles/[id]/reminders": "company",
+  "/api/vehicles/[id]/reminders/[reminderId]": "company",
+  "/api/vehicles/reminders": "company",
   "/api/clients/[id]": "company",
   "/api/clients/export": "company", // M02/B3 list export
   "/api/clients/[id]/attachments": "company",

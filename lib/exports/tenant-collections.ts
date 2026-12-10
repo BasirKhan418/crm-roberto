@@ -21,6 +21,8 @@ import Catalogue from "@/db/models/Catelogue";
 import ChecklistTemplate from "@/db/models/ChecklistTemplate";
 import Client from "@/db/models/Client";
 import ClientAttachment from "@/db/models/ClientAttachment";
+import Vehicle from "@/db/models/Vehicle";
+import VehicleReminder from "@/db/models/VehicleReminder";
 import Company from "@/db/models/Company";
 import CompanyProfile from "@/db/models/CompanyProfile";
 import CompanySettings from "@/db/models/CompanySettings";
@@ -106,6 +108,9 @@ export const TENANT_COLLECTIONS: TenantCollectionEntry[] = [
   entry(ChecklistTemplate),
   entry(Client),
   entry(ClientAttachment),
+  // Garage sector: customer vehicles and their maintenance reminders.
+  entry(Vehicle),
+  entry(VehicleReminder),
   entry(CompanyProfile),
   entry(CompanySettings),
   entry(CompanySubscription),

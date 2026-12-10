@@ -1,6 +1,6 @@
 'use client';
 
-import { useMemo, useState, type FormEvent } from 'react';
+import { useCallback, useMemo, useState, type FormEvent } from 'react';
 
 import { Loader2Icon } from 'lucide-react';
 import { toast } from 'sonner';
@@ -18,7 +18,8 @@ import { apiFieldErrors, apiMessageText, sendBusinessRequest } from '@/hooks/bus
 import { useCompanyUsers } from '@/hooks/useCompanyUsers';
 import type { ProjectListItem } from '@/hooks/useProjects';
 import { useAuthMe } from '@/hooks/useAuthMe';
-import { showsConstruction } from '@/lib/industry/modules';
+import { showsConstruction, usesVehicles } from '@/lib/industry/modules';
+import { VehiclePicker, vehiclePayload, type VehiclePickerValue } from '@/components/vehicles/VehiclePicker';
 import type { CustomFieldValues } from '@/lib/custom-fields/constants';
 import { translate } from '@/lib/i18n/messages';
 
@@ -39,7 +40,11 @@ type FormState = {
   budgetHours: string;
   tags: string;
   customFields: CustomFieldValues;
+  vehicle: VehiclePickerValue;
 };
+
+/** Creation defaults (vehicle page "New repair order"). */
+export type ProjectFormDefaults = { clientId?: string | null; vehicleId?: string | null };
 
 /** "YYYY-MM-DD" of a stored date (dates are stored at 00:00 UTC of the chosen day). */
 export function toDayInput(value: string | null | undefined): string {
@@ -48,11 +53,11 @@ export function toDayInput(value: string | null | undefined): string {
   return Number.isNaN(date.getTime()) ? '' : date.toISOString().slice(0, 10);
 }
 
-function initialState(project: ProjectListItem | null): FormState {
+function initialState(project: ProjectListItem | null, defaults?: ProjectFormDefaults): FormState {
   const site = (project?.siteAddress ?? {}) as Record<string, string | null | undefined>;
   return {
     name: project?.name ?? '',
-    clientId: project?.clientId ? String(project.clientId) : '',
+    clientId: project?.clientId ? String(project.clientId) : defaults?.clientId ?? '',
     description: typeof project?.description === 'string' ? project.description : '',
     street: site.street ?? '',
     postalCode: site.postalCode ?? '',
@@ -67,6 +72,9 @@ function initialState(project: ProjectListItem | null): FormState {
     budgetHours: project?.budget?.hours != null ? String(project.budget.hours) : '',
     tags: (project?.tags ?? []).join(', '),
     customFields: (project?.customFields as CustomFieldValues | undefined) ?? {},
+    vehicle: project
+      ? { vehicleId: project.vehicleId ? String(project.vehicleId) : null, mileageKm: project.vehicleSnapshot?.mileageKm != null ? String(project.vehicleSnapshot.mileageKm) : '' }
+      : { vehicleId: defaults?.vehicleId ?? null, mileageKm: '' },
   };
 }
 
@@ -87,17 +95,21 @@ export function ProjectForm({
   project,
   canViewFinancials,
   onSaved,
+  defaults,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   project: ProjectListItem | null;
   canViewFinancials: boolean;
   onSaved: (project: ProjectListItem) => void | Promise<void>;
+  defaults?: ProjectFormDefaults;
 }) {
   const { locale } = useLocale();
   const { user: me } = useAuthMe();
   const t = (key: string, vars?: Record<string, string | number>) => translate(locale, `projects.ui.${key}`, vars);
-  const [state, setState] = useState<FormState>(() => initialState(project));
+  const [state, setState] = useState<FormState>(() => initialState(project, defaults));
+  const vehiclesOn = usesVehicles(me);
+  const setVehicle = useCallback((vehicle: VehiclePickerValue) => setState((prev) => ({ ...prev, vehicle })), []);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [cfErrors, setCfErrors] = useState<CustomFieldErrors | null>(null);
   const [saving, setSaving] = useState(false);
@@ -144,6 +156,7 @@ export function ProjectForm({
       budget,
       tags: state.tags.split(',').map((tag) => tag.trim()).filter(Boolean),
       customFields: state.customFields,
+      ...vehiclePayload(vehiclesOn, state.vehicle),
     };
     if (users) {
       body.supervisorId = state.supervisorId || null;
@@ -208,6 +221,10 @@ export function ProjectForm({
           <Textarea id="project-form-description" value={state.description} maxLength={5000} rows={3} onChange={(event) => set('description', event.target.value)} />
         </div>
 
+        <VehiclePicker clientId={state.clientId} value={state.vehicle} onChange={setVehicle} idPrefix="project-form" currentLabel={project?.vehicleSnapshot?.plate ?? null} />
+
+        {/* Garage: the work happens in the workshop; the address block only shows when one was already entered. */}
+        {!vehiclesOn || state.street || state.city ? (
         <fieldset className="space-y-3">
           <legend className="text-sm font-semibold">{t(showsConstruction(me) ? 'siteAddressConstruction' : 'siteAddress')}</legend>
           <div className="space-y-1.5">
@@ -233,6 +250,7 @@ export function ProjectForm({
             <Input id="project-form-site-notes" value={state.siteNotes} maxLength={1000} onChange={(event) => set('siteNotes', event.target.value)} />
           </div>
         </fieldset>
+        ) : null}
 
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
           <div className="space-y-1.5">

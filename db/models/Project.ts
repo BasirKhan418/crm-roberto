@@ -1,4 +1,5 @@
 import mongoose, { type Model } from "mongoose";
+import { vehicleLinkFields } from "./vehicle-snapshot";
 
 import { PROJECT_STATUSES } from "@/lib/projects/status";
 
@@ -45,6 +46,8 @@ const ProjectSchema = new mongoose.Schema(
       amountExclTax: { type: Number, default: null, min: 0 },
       hours: { type: Number, default: null, min: 0 },
     },
+    // Garage sector: the vehicle this document is for (db/models/vehicle-snapshot.ts).
+    ...vehicleLinkFields,
     sourceQuoteId: { type: ObjectId, ref: "Quote", default: null },
     tenderDocumentId: { type: ObjectId, ref: "TenderDocument", default: null },
     materialsPlan: {
@@ -67,6 +70,7 @@ const ProjectSchema = new mongoose.Schema(
 ProjectSchema.index({ companyId: 1, number: 1 }, { unique: true, name: "project_company_number" });
 ProjectSchema.index({ companyId: 1, status: 1, updatedAt: -1 });
 ProjectSchema.index({ companyId: 1, clientId: 1 });
+ProjectSchema.index({ companyId: 1, vehicleId: 1 }, { partialFilterExpression: { vehicleId: { $type: "objectId" } } });
 ProjectSchema.index({ companyId: 1, teamUserIds: 1 });
 ProjectSchema.index({ companyId: 1, supervisorId: 1 });
 ProjectSchema.index({ companyId: 1, startDate: 1, endDate: 1 });

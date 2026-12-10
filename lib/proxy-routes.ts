@@ -17,6 +17,8 @@
 export const PROTECTED_ROUTE_PREFIXES = [
   '/dashboard',
   '/clients',
+  // Garage sector: customer vehicles.
+  '/vehicles',
   '/suppliers',
   '/notes',
   '/follow-up-tracking',

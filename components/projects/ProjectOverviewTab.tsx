@@ -18,7 +18,8 @@ import { apiMessageText, sendBusinessRequest } from '@/hooks/business-query';
 import type { ProjectSummary } from '@/hooks/useProject';
 import type { ProjectListItem, ProjectStatus } from '@/hooks/useProjects';
 import { useAuthMe } from '@/hooks/useAuthMe';
-import { showsConstruction } from '@/lib/industry/modules';
+import { VehicleSnapshotCard } from '@/components/vehicles/VehicleSnapshotCard';
+import { showsConstruction, usesVehicles } from '@/lib/industry/modules';
 import { formatDay, mapsUrl } from '@/lib/business-center/format';
 import { translate } from '@/lib/i18n/messages';
 import { allowedProjectStatuses } from '@/lib/projects/status';
@@ -128,6 +129,7 @@ export function ProjectOverviewTab({
           <Info label={t('budgetHours')}>{project.budget?.hours != null ? t('hoursValue', { hours: project.budget.hours }) : notSet}</Info>
           {project.tags && project.tags.length > 0 ? <Info label={t('tags')}>{project.tags.join(', ')}</Info> : null}
         </dl>
+        <VehicleSnapshotCard vehicleId={project.vehicleId} snapshot={project.vehicleSnapshot} />
         {typeof project.description === 'string' && project.description ? (
           <p className="whitespace-pre-wrap text-sm text-foreground/90">{project.description}</p>
         ) : null}
@@ -153,6 +155,8 @@ export function ProjectOverviewTab({
           )}
         </section>
 
+        {/* Garage: work in the workshop, the address block only when one was entered. */}
+        {!usesVehicles(me) || (site && (site.street || site.city)) ? (
         <section className="space-y-2 rounded-2xl border bg-card p-4" aria-labelledby="project-site">
           <h2 id="project-site" className="text-base font-semibold">
             {t(showsConstruction(me) ? 'siteAddressConstruction' : 'siteAddress')}
@@ -176,6 +180,7 @@ export function ProjectOverviewTab({
             <p className="text-sm text-muted-foreground">{t('noAddress')}</p>
           )}
         </section>
+        ) : null}
       </div>
 
       <section className="rounded-2xl border bg-card p-4 lg:col-span-3" aria-label={t('keyInfo')} data-testid="project-summary-counts">

@@ -43,6 +43,7 @@ import {
   getActivityBadgeLabel,
   getActivityHeadline,
   resolveTranslatedError,
+  translate,
 } from '@/lib/i18n/messages';
 import { PriceDisplay } from '@/components/ui/PriceDisplay';
 import type { QuoteStatus } from '@/components/ui/StatusBadge';
@@ -67,6 +68,10 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { hasStructuredAddress, formatStructuredAddress } from '@/lib/address';
 import { localizeServerMessage } from "@/lib/i18n/client-locale";
+import { VehicleList } from '@/components/vehicles/VehicleList';
+import { useAuthMe } from '@/hooks/useAuthMe';
+import { usesVehicles } from '@/lib/industry/modules';
+import { hasModuleActionAccess } from '@/lib/route-access';
 
 
 interface ClientRecord {
@@ -496,6 +501,10 @@ export default function ClientDetailPage({ params }: { params: Promise<{ id: str
   const [editingNoteId, setEditingNoteId] = useState<string | null>(null);
   const [isDragging, setIsDragging] = useState(false);
   const [activeTab, setActiveTab] = useState('timeline');
+  // Garage sector: the customer's vehicles tab.
+  const { user: authUser } = useAuthMe();
+  const vehiclesOn = usesVehicles(authUser);
+  const canEditVehicles = hasModuleActionAccess({ role: authUser?.role, modulePermissions: authUser?.modulePermissions, moduleKey: 'clients', action: 'edit' });
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   const [noteForm, setNoteForm] = useState({ title: '', description: '', followUpDate: '' });
@@ -981,6 +990,7 @@ export default function ClientDetailPage({ params }: { params: Promise<{ id: str
                     <TabTriggerStyled value="interactions" badge={interactions.length > 0 ? interactions.length : undefined}>{t.interactions}</TabTriggerStyled>
                     <TabTriggerStyled value="invoices">{t.invoicesTab}</TabTriggerStyled>
                     <TabTriggerStyled value="quotes" badge={quotes.length > 0 ? quotes.length : undefined}>{t.quotesTab}</TabTriggerStyled>
+                    {vehiclesOn ? <TabTriggerStyled value="vehicles">{translate(locale, 'vehicles.entityNamePlural')}</TabTriggerStyled> : null}
                     <TabTriggerStyled value="attachments" badge={attachments.length > 0 ? attachments.length : undefined}>{t.attachments}</TabTriggerStyled>
                   </TabsList>
                 </div>
@@ -1153,6 +1163,12 @@ export default function ClientDetailPage({ params }: { params: Promise<{ id: str
                     </div>
                   )}
                 </TabsContent>
+
+                {vehiclesOn ? (
+                  <TabsContent value="vehicles">
+                    <VehicleList clientId={clientId} canCreate={canEditVehicles} />
+                  </TabsContent>
+                ) : null}
 
                 {/* ATTACHMENTS */}
                 <TabsContent value="attachments" className="space-y-4">

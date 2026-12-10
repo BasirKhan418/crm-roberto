@@ -1,6 +1,8 @@
 'use client';
 
 import { CustomFieldValuesList } from '@/components/custom-fields/CustomFieldValuesList';
+import { VehicleSnapshotCard } from '@/components/vehicles/VehicleSnapshotCard';
+import type { VehicleSnapshot } from '@/lib/vehicles/format';
 import { WorkflowStepControl } from '@/components/workflows/WorkflowStepControl';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
@@ -82,6 +84,9 @@ interface InvoiceDetail {
   depositPercentage?: number;
   depositAmount?: number;
   customFields?: Record<string, unknown> | null;
+  /** Garage sector: the vehicle printed on the document. */
+  vehicleId?: string | null;
+  vehicleSnapshot?: VehicleSnapshot | null;
   workflowStep?: string | null;
   workflowHistory?: Array<{ from?: string | null; to: string; by?: string | null; at?: string; comment?: string | null }>;
   notes?: string | null;
@@ -1119,6 +1124,8 @@ export default function InvoiceDetailPage() {
                 <p className="whitespace-pre-wrap text-sm leading-relaxed text-foreground/90">{invoice.notes}</p>
               </section>
             ) : null}
+
+            <VehicleSnapshotCard vehicleId={invoice.vehicleId} snapshot={invoice.vehicleSnapshot} className="mb-4" />
 
             <CustomFieldValuesList entity="invoice" values={invoice.customFields} className="mb-4 rounded-xl border border-border/70 bg-card p-4" />
           </article>

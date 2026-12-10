@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
 
+import Vehicle from '@/db/models/Vehicle';
 import { createAttachment, listClientAttachments } from '@/db/repository/attachment';
 import { getClientById } from '@/db/repository/client';
 import { buildValidationError } from '@/utils/api/validation';
@@ -19,9 +20,12 @@ const createAttachmentSchema = z.object({
   fileType: z.string().trim().optional().nullable(),
   fileSize: z.number().positive().optional().nullable(),
   s3Key: z.string().trim().optional().nullable(),
+  // Garage sector: a vehicle document (registration papers, damage photo…).
+  vehicleId: z.string().regex(/^[a-f0-9]{24}$/i).optional().nullable(),
+  category: z.enum(['registration', 'damage_photo', 'photo', 'inspection', 'invoice', 'other']).optional().nullable(),
 });
 
-export async function GET(_request: NextRequest, { params }: RouteParams) {
+export async function GET(request: NextRequest, { params }: RouteParams) {
   try {
     const access = await authorizeCompanyRoute({ moduleKey: 'clients', action: 'view' });
     if (!access.success) {
@@ -36,7 +40,8 @@ export async function GET(_request: NextRequest, { params }: RouteParams) {
       return NextResponse.json({ success: false, message: i18nKey("serverMessages.clientNotFound") }, { status: 404 });
     }
 
-    const attachments = await listClientAttachments(scope, id);
+    const vehicleId = request.nextUrl.searchParams.get('vehicleId');
+    const attachments = await listClientAttachments(scope, id, { vehicleId });
 
     return NextResponse.json({ success: true, data: attachments });
   } catch (error) {
@@ -74,6 +79,11 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
     // otherwise the download route could be pointed at another company's object.
     if (parsed.data.s3Key && !isCompanyStorageKey({ companyId: access.companyId, key: parsed.data.s3Key, area: 'client-attachments' })) {
       return NextResponse.json({ success: false, message: i18nKey('validation.invalidStorageKey') }, { status: 400 });
+    }
+
+    // Garage sector: the vehicle must be this client's.
+    if (parsed.data.vehicleId && !(await Vehicle.exists({ companyId: access.companyObjectId, clientId: id, _id: parsed.data.vehicleId }))) {
+      return NextResponse.json({ success: false, message: i18nKey('vehicles.errors.notFound') }, { status: 404 });
     }
 
     const attachment = await createAttachment(user.id, scope, id, parsed.data, access.companyId);

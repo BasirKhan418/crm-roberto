@@ -1,0 +1,355 @@
+'use client';
+
+import Link from 'next/link';
+import { useParams, useRouter, useSearchParams } from 'next/navigation';
+import { Suspense, useEffect, useState } from 'react';
+
+import { ArchiveIcon, ArrowLeftIcon, CarFrontIcon, FileTextIcon, PencilIcon, ReceiptTextIcon, WrenchIcon } from 'lucide-react';
+import { toast } from 'sonner';
+
+import CrmShell from '@/components/crm-shell';
+import { useLocale } from '@/components/providers/locale-provider';
+import { Button } from '@/components/ui/button';
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import EmptyState from '@/components/ui/EmptyState';
+import ErrorMessage from '@/components/ui/ErrorMessage';
+import { PriceDisplay } from '@/components/ui/PriceDisplay';
+import { Skeleton } from '@/components/ui/skeleton';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { ReminderDueBadge } from '@/components/vehicles/ReminderDueBadge';
+import { VehicleDocuments } from '@/components/vehicles/VehicleDocuments';
+import { VehicleFormDialog } from '@/components/vehicles/VehicleFormDialog';
+import { VehicleReminders } from '@/components/vehicles/VehicleReminders';
+import { apiMessageText, replaceQueryParam, sendBusinessRequest } from '@/hooks/business-query';
+import { useAuthMe } from '@/hooks/useAuthMe';
+import { useTermFor } from '@/hooks/useTerm';
+import { useVehicle, type VehicleHistoryItem, type VehicleItem } from '@/hooks/useVehicles';
+import { formatDay } from '@/lib/business-center/format';
+import { getInvoiceStatusLabel, getQuoteStatusLabel, translate } from '@/lib/i18n/messages';
+import { projectStatusLabel } from '@/components/projects/ProjectStatusBadge';
+import type { ProjectStatus } from '@/hooks/useProjects';
+import { usesVehicles } from '@/lib/industry/modules';
+import { canAccessCrmPath, getDefaultCrmLandingPath, hasModuleActionAccess } from '@/lib/route-access';
+import { formatMileage, vehicleLabel } from '@/lib/vehicles/format';
+
+const TABS = ['overview', 'history', 'reminders', 'documents'] as const;
+type VehicleTab = (typeof TABS)[number];
+
+function Info({ label, children }: { label: string; children: React.ReactNode }) {
+  return (
+    <div className="space-y-0.5">
+      <dt className="text-xs font-medium text-muted-foreground">{label}</dt>
+      <dd className="text-sm">{children}</dd>
+    </div>
+  );
+}
+
+/** Garage sector: one customer vehicle — details, maintenance history, reminders, documents and photos. */
+function VehiclePageContent() {
+  const params = useParams<{ id: string }>();
+  const id = params?.id ?? null;
+  const router = useRouter();
+  const searchParams = useSearchParams();
+  const { locale } = useLocale();
+  const { user, loading: authLoading } = useAuthMe();
+  const t = (key: string, vars?: Record<string, string | number>) => translate(locale, `vehicles.${key}`, vars);
+  const canAccess = canAccessCrmPath('/vehicles', user?.role, user?.modulePermissions, user?.featureFlags) && usesVehicles(user);
+  const access = (moduleKey: Parameters<typeof hasModuleActionAccess>[0]['moduleKey'], action: 'view' | 'create' | 'edit' | 'delete') => hasModuleActionAccess({ role: user?.role, modulePermissions: user?.modulePermissions, moduleKey, action });
+  const { vehicle, reminders, history, isLoading, error, mutate } = useVehicle(!authLoading && canAccess ? id : null);
+  const [editOpen, setEditOpen] = useState(false);
+  const [archiveOpen, setArchiveOpen] = useState(false);
+
+  useEffect(() => {
+    if (!authLoading && user && !canAccess) router.replace(getDefaultCrmLandingPath(user.role, user.modulePermissions, user.featureFlags, user.hiddenModules));
+  }, [authLoading, canAccess, router, user]);
+
+  const requested = searchParams?.get('tab') as VehicleTab | null;
+  const tab: VehicleTab = requested && TABS.includes(requested) ? requested : 'overview';
+  const title = vehicle ? vehicle.plate : t('entityName');
+
+  if (authLoading || (isLoading && !vehicle)) {
+    return (
+      <CrmShell title={title}>
+        <div className="space-y-4">
+          <Skeleton className="h-10 w-64" />
+          <Skeleton className="h-72 w-full rounded-2xl" />
+        </div>
+      </CrmShell>
+    );
+  }
+  if (!canAccess) return null;
+
+  if (!vehicle) {
+    return (
+      <CrmShell title={title}>
+        <div className="space-y-3">
+          <Link href="/vehicles" className="inline-flex min-h-9 items-center gap-1 text-sm text-muted-foreground hover:text-foreground">
+            <ArrowLeftIcon className="size-4" aria-hidden />
+            {t('backToList')}
+          </Link>
+          {error?.status === 404 ? <EmptyState message={t('notFound')} /> : <ErrorMessage message={error?.message} />}
+        </div>
+      </CrmShell>
+    );
+  }
+
+  const canEdit = access('clients', 'edit') && !vehicle.archivedAt;
+  const canArchive = access('clients', 'delete') && !vehicle.archivedAt;
+  const query = new URLSearchParams({ clientId: vehicle.clientId, vehicleId: vehicle._id }).toString();
+  const actions = [
+    access('projects', 'create') && user?.featureFlags?.businessCenter
+      ? { href: `/projects?new=1&${query}`, label: t('history.newRepairOrder'), icon: <WrenchIcon className="size-4" aria-hidden />, testId: 'vehicle-new-project' }
+      : null,
+    access('quotes', 'create') ? { href: `/quotes/new?${query}`, label: t('history.newQuote'), icon: <ReceiptTextIcon className="size-4" aria-hidden />, testId: 'vehicle-new-quote' } : null,
+    access('invoices', 'create') ? { href: `/invoices/new?${query}`, label: t('history.newInvoice'), icon: <FileTextIcon className="size-4" aria-hidden />, testId: 'vehicle-new-invoice' } : null,
+  ].filter((action): action is NonNullable<typeof action> => Boolean(action));
+
+  async function archive() {
+    setArchiveOpen(false);
+    const result = await sendBusinessRequest(`/api/vehicles/${vehicle!._id}`, 'DELETE');
+    if (!result.ok) {
+      toast.error(apiMessageText(locale, result.message));
+      return;
+    }
+    toast.success(t('archived'));
+    router.push('/vehicles');
+  }
+
+  return (
+    <CrmShell title={title}>
+      <div className="space-y-4">
+        <div className="flex flex-col gap-3 md:flex-row md:items-start md:justify-between">
+          <div className="min-w-0 space-y-1">
+            <Link href="/vehicles" className="inline-flex min-h-9 items-center gap-1 text-sm text-muted-foreground hover:text-foreground">
+              <ArrowLeftIcon className="size-4" aria-hidden />
+              {t('backToList')}
+            </Link>
+            <div className="flex flex-wrap items-center gap-2">
+              <CarFrontIcon className="size-6 text-muted-foreground" aria-hidden />
+              <h1 className="font-mono text-2xl font-bold tracking-tight" data-testid="vehicle-title">
+                {vehicle.plate}
+              </h1>
+              {vehicleLabel(vehicle) ? <span className="text-lg text-muted-foreground">{vehicleLabel(vehicle)}</span> : null}
+              {vehicle.archivedAt ? <span className="rounded-full border px-2 py-0.5 text-xs text-muted-foreground">{t('archived')}</span> : null}
+            </div>
+            <p className="text-sm text-muted-foreground">
+              {t('client')}:{' '}
+              <Link href={`/clients/${vehicle.clientId}`} className="font-medium text-foreground hover:underline">
+                {vehicle.clientName ?? '—'}
+              </Link>
+            </p>
+          </div>
+          <div className="flex flex-wrap gap-2">
+            {actions.map((action) => (
+              <Button key={action.href} type="button" variant="outline" asChild data-testid={action.testId}>
+                <Link href={action.href}>
+                  {action.icon}
+                  {action.label}
+                </Link>
+              </Button>
+            ))}
+            {canEdit ? (
+              <Button type="button" variant="outline" onClick={() => setEditOpen(true)} data-testid="vehicle-edit">
+                <PencilIcon className="size-4" aria-hidden />
+                {t('edit')}
+              </Button>
+            ) : null}
+            {canArchive ? (
+              <Button type="button" variant="outline" className="text-destructive" onClick={() => setArchiveOpen(true)} data-testid="vehicle-archive">
+                <ArchiveIcon className="size-4" aria-hidden />
+                {t('archive')}
+              </Button>
+            ) : null}
+          </div>
+        </div>
+
+        <Tabs value={tab} onValueChange={(next) => replaceQueryParam('tab', next === 'overview' ? null : next)} className="gap-4">
+          <div className="-mx-1 overflow-x-auto px-1">
+            <TabsList className="w-max">
+              {TABS.map((value) => (
+                <TabsTrigger key={value} value={value} className="min-h-9 px-3" data-testid={`vehicle-tab-${value}`}>
+                  {t(`tabs.${value}`)}
+                  {value === 'reminders' && reminders.some((reminder) => reminder.status === 'open') ? (
+                    <span className="ml-1 rounded-full bg-primary/10 px-1.5 text-[11px] text-primary">{reminders.filter((reminder) => reminder.status === 'open').length}</span>
+                  ) : null}
+                </TabsTrigger>
+              ))}
+            </TabsList>
+          </div>
+          <TabsContent value="overview">
+            <Overview vehicle={vehicle} />
+          </TabsContent>
+          <TabsContent value="history">
+            <History vehicle={vehicle} history={history} />
+          </TabsContent>
+          <TabsContent value="reminders">
+            <VehicleReminders vehicle={vehicle} reminders={reminders} canEdit={canEdit} onChanged={mutate} />
+          </TabsContent>
+          <TabsContent value="documents">
+            <VehicleDocuments vehicleId={vehicle._id} clientId={vehicle.clientId} canEdit={canEdit} />
+          </TabsContent>
+        </Tabs>
+      </div>
+
+      <VehicleFormDialog open={editOpen} onOpenChange={setEditOpen} vehicle={vehicle} onSaved={() => mutate()} />
+      <Dialog open={archiveOpen} onOpenChange={setArchiveOpen}>
+        <DialogContent className="sm:max-w-sm">
+          <DialogHeader>
+            <DialogTitle>{t('archive')}</DialogTitle>
+            <DialogDescription>{t('archiveConfirm')}</DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button type="button" variant="outline" onClick={() => setArchiveOpen(false)}>
+              {t('actions.cancel')}
+            </Button>
+            <Button type="button" variant="destructive" onClick={archive} data-testid="vehicle-archive-confirm">
+              {t('archive')}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+    </CrmShell>
+  );
+}
+
+function Overview({ vehicle }: { vehicle: VehicleItem }) {
+  const { locale } = useLocale();
+  const t = (key: string) => translate(locale, `vehicles.${key}`);
+  const readings = [...vehicle.mileageHistory].sort((a, b) => b.at.localeCompare(a.at));
+  return (
+    <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
+      <section className="space-y-4 rounded-2xl border bg-card p-4 lg:col-span-2" aria-label={t('entityName')}>
+        <dl className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+          <Info label={t('fields.plate')}>
+            <span className="font-mono">{vehicle.plate}</span>
+          </Info>
+          <Info label={t('fields.vin')}>
+            <span className="font-mono">{vehicle.vin ?? '—'}</span>
+          </Info>
+          <Info label={t('fields.make')}>{vehicle.make ?? '—'}</Info>
+          <Info label={t('fields.model')}>{vehicle.model ?? '—'}</Info>
+          <Info label={t('fields.firstRegistration')}>{vehicle.firstRegistration ? formatDay(locale, vehicle.firstRegistration) : '—'}</Info>
+          <Info label={t('fields.fuel')}>{vehicle.fuel ? t(`fuels.${vehicle.fuel}`) : '—'}</Info>
+          <Info label={t('fields.lastMileage')}>
+            {vehicle.mileageKm != null ? `${formatMileage(vehicle.mileageKm, locale)}${vehicle.mileageAt ? ` · ${formatDay(locale, vehicle.mileageAt)}` : ''}` : '—'}
+          </Info>
+          <Info label={t('fields.nextReminder')}>
+            {vehicle.nextReminder ? (
+              <span className="inline-flex flex-wrap items-center gap-1.5">
+                {t(`reminders.kinds.${vehicle.nextReminder.kind}`)}
+                <ReminderDueBadge dueDate={vehicle.nextReminder.dueDate} />
+              </span>
+            ) : (
+              '—'
+            )}
+          </Info>
+        </dl>
+        {vehicle.notes ? <p className="text-sm whitespace-pre-wrap text-foreground/90">{vehicle.notes}</p> : null}
+      </section>
+      <section className="space-y-2 rounded-2xl border bg-card p-4" aria-labelledby="vehicle-mileage-title">
+        <h2 id="vehicle-mileage-title" className="text-base font-semibold">
+          {t('history.mileage')}
+        </h2>
+        {readings.length === 0 ? (
+          <p className="text-sm text-muted-foreground">—</p>
+        ) : (
+          <ul className="divide-y text-sm" data-testid="vehicle-mileage-history">
+            {readings.slice(0, 12).map((reading, index) => (
+              <li key={`${reading.at}-${index}`} className="flex items-center justify-between gap-2 py-1.5">
+                <span className="tabular-nums">{formatMileage(reading.km, locale)}</span>
+                <span className="text-xs text-muted-foreground">
+                  {t(`history.sources.${reading.source}`)} · {formatDay(locale, reading.at)}
+                </span>
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
+    </div>
+  );
+}
+
+function History({ vehicle, history }: { vehicle: VehicleItem; history: VehicleHistoryItem | null }) {
+  const { locale } = useLocale();
+  const { user } = useAuthMe();
+  const { termOr } = useTermFor(user?.terminology);
+  const t = (key: string) => translate(locale, `vehicles.${key}`);
+  type Entry = { key: string; date: string | null; kind: string; href: string; number: string; title: string | null; status: string; mileageKm: number | null; amount: number | null };
+  const entries: Entry[] = [
+    ...(history?.projects ?? []).map((row) => ({
+      key: `p-${row._id}`,
+      date: row.startDate ?? row.createdAt,
+      kind: termOr(t('history.repairOrders'), 'project', { plural: true }),
+      href: `/projects/${row._id}`,
+      number: row.number,
+      title: row.name,
+      status: projectStatusLabel(locale, row.status as ProjectStatus),
+      mileageKm: row.mileageKm,
+      amount: null,
+    })),
+    ...(history?.quotes ?? []).map((row) => ({
+      key: `q-${row._id}`,
+      date: row.date,
+      kind: t('history.quotes'),
+      href: `/quotes/${row._id}`,
+      number: row.quoteNumber,
+      title: row.subject,
+      status: getQuoteStatusLabel(locale, row.status),
+      mileageKm: row.mileageKm,
+      amount: row.totalIncludingTax,
+    })),
+    ...(history?.invoices ?? []).map((row) => ({
+      key: `i-${row._id}`,
+      date: row.date,
+      kind: t('history.invoices'),
+      href: `/invoices/${row._id}`,
+      number: row.invoiceNumber,
+      title: row.subject,
+      status: getInvoiceStatusLabel(locale, row.status),
+      mileageKm: row.mileageKm,
+      amount: row.totalIncludingTax,
+    })),
+  ].sort((a, b) => (b.date ?? '').localeCompare(a.date ?? ''));
+
+  return (
+    <section className="space-y-3" aria-labelledby="vehicle-history-title" data-testid="vehicle-history">
+      <h2 id="vehicle-history-title" className="text-base font-semibold">
+        {t('history.title')} · <span className="font-mono">{vehicle.plate}</span>
+      </h2>
+      {entries.length === 0 ? (
+        <EmptyState message={t('history.empty')} />
+      ) : (
+        <ol className="relative space-y-2 border-l pl-4">
+          {entries.map((entry) => (
+            <li key={entry.key} className="relative">
+              <span className="absolute top-3 -left-[21px] size-2.5 rounded-full border-2 border-background bg-primary" aria-hidden />
+              <Link href={entry.href} className="flex flex-col gap-1 rounded-xl border bg-card p-3 hover:bg-secondary/40 sm:flex-row sm:items-center sm:gap-3">
+                <span className="w-24 shrink-0 text-xs text-muted-foreground">{entry.date ? formatDay(locale, entry.date) : '—'}</span>
+                <span className="min-w-0 flex-1">
+                  <span className="text-xs text-muted-foreground">{entry.kind}</span>
+                  <span className="block truncate text-sm font-medium">
+                    <span className="font-mono">{entry.number}</span>
+                    {entry.title ? ` · ${entry.title}` : ''}
+                  </span>
+                </span>
+                <span className="flex flex-wrap items-center gap-3 text-xs text-muted-foreground">
+                  {entry.mileageKm != null ? <span className="tabular-nums">{formatMileage(entry.mileageKm, locale)}</span> : null}
+                  <span>{entry.status}</span>
+                  {entry.amount != null ? <PriceDisplay cents={entry.amount} locale={locale === 'fr' ? 'fr-FR' : 'en-GB'} className="text-sm font-medium text-foreground" /> : null}
+                </span>
+              </Link>
+            </li>
+          ))}
+        </ol>
+      )}
+    </section>
+  );
+}
+
+export default function VehiclePage() {
+  return (
+    <Suspense fallback={null}>
+      <VehiclePageContent />
+    </Suspense>
+  );
+}

@@ -63,6 +63,9 @@ export type ProjectRow = {
   /** M04/B6: the accepted quote the project was created from, and its tender (both optional). */
   sourceQuoteId?: mongoose.Types.ObjectId | null;
   tenderDocumentId?: mongoose.Types.ObjectId | null;
+  /** Garage sector: the vehicle of a repair order (db/models/vehicle-snapshot.ts). */
+  vehicleId?: mongoose.Types.ObjectId | null;
+  vehicleSnapshot?: Record<string, unknown> | null;
   tags?: string[];
   customFields?: CustomFieldValues;
   color?: string | null;
@@ -251,6 +254,8 @@ export type ProjectCreationExtras = {
   sourceQuoteId?: mongoose.Types.ObjectId | null;
   tenderDocumentId?: mongoose.Types.ObjectId | null;
   materialsPlan?: Array<{ description: string; unit: string; quantity: number; note: string }>;
+  /** Garage sector: the vehicle resolved by the route (lib/vehicles/document-link.ts). */
+  vehicle?: Record<string, unknown>;
 };
 
 export async function createProject(params: {
@@ -302,6 +307,7 @@ export async function createProject(params: {
     ...(extras.sourceQuoteId ? { sourceQuoteId: extras.sourceQuoteId } : {}),
     ...(extras.tenderDocumentId ? { tenderDocumentId: extras.tenderDocumentId } : {}),
     ...(extras.materialsPlan ? { materialsPlan: extras.materialsPlan } : {}),
+    ...(extras.vehicle ?? {}),
   };
   const payload = await applyInitialWorkflowStep({ companyId, entity: "project", userId: params.userId, payload: base });
 
@@ -432,6 +438,8 @@ export async function updateProject(params: {
   input: Partial<CreateProjectInput>;
   customFields?: CustomFieldValues;
   ipAddress?: string | null;
+  /** Garage sector: the vehicle $set resolved by the route (empty = unchanged). */
+  vehicle?: Record<string, unknown>;
 }): Promise<ProjectResult<ProjectView>> {
   const companyId = oid(params.companyId);
   const existing = await findVisibleProject(params);
@@ -468,6 +476,7 @@ export async function updateProject(params: {
   if (input.tags !== undefined) set.tags = input.tags;
   if (input.color !== undefined) set.color = input.color ?? null;
   if (params.customFields !== undefined) set.customFields = params.customFields;
+  Object.assign(set, params.vehicle ?? {});
 
   const start = ("startDate" in set ? set.startDate : existing.startDate) as Date | null | undefined;
   const end = ("endDate" in set ? set.endDate : existing.endDate) as Date | null | undefined;

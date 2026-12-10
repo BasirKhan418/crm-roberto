@@ -89,6 +89,8 @@ export default function EditQuotePage() {
             paymentTerms: payload.data.paymentTerms ?? null,
             validityDays: payload.data.validityDays ?? 30,
             customFields: (payload.data as { customFields?: QuoteFormData['customFields'] }).customFields ?? null,
+            vehicleId: (payload.data as { vehicleId?: string | null }).vehicleId ?? null,
+            vehicleSnapshot: (payload.data as { vehicleSnapshot?: QuoteFormData['vehicleSnapshot'] }).vehicleSnapshot ?? null,
             lineItems: payload.data.lineItems.map((item) => {
               const base = item.baseUnitPriceExcludingTax > 0
                 ? item.baseUnitPriceExcludingTax

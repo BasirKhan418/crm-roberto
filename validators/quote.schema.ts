@@ -2,6 +2,7 @@ import { z } from 'zod';
 
 import { createI18nKey as i18nKey } from '@/lib/i18n/messages';
 import { customFieldsInputSchema } from "@/validators/custom-field.schema";
+import { vehicleLinkInputSchema } from "@/validators/vehicle.schema";
 
 const objectIdSchema = z.string().regex(/^[0-9a-fA-F]{24}$/, i18nKey('validation.invalidId'));
 
@@ -113,6 +114,9 @@ const dateFieldSchema = z.preprocess(emptyToUndefined, z.coerce.date().optional(
 
 export const createQuoteSchema = z.object({
   customFields: customFieldsInputSchema,
+  // Garage sector: the client's vehicle and the mileage read for this quote; the repair order (project) it is for.
+  ...vehicleLinkInputSchema,
+  projectId: z.preprocess(emptyToNull, objectIdSchema.nullable().optional()),
   clientId: objectIdSchema,
   date: dateFieldSchema,
   subject: z.preprocess(emptyToNull, z.string().trim().max(200, i18nKey("serverMessages.subjectCannotExceed200Characters")).nullable().optional()),
@@ -125,6 +129,7 @@ export const createQuoteSchema = z.object({
 export const updateQuoteSchema = z
   .object({
     customFields: customFieldsInputSchema,
+    ...vehicleLinkInputSchema,
     clientId: objectIdSchema.optional(),
     date: dateFieldSchema,
     subject: z.preprocess(emptyToNull, z.string().trim().max(200, i18nKey("serverMessages.subjectCannotExceed200Characters")).nullable().optional()),

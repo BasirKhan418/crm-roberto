@@ -2,6 +2,8 @@
 
 import useSWR from 'swr';
 
+import type { VehicleSnapshot } from '@/lib/vehicles/format';
+
 import { buildKey, type QueryValue } from '@/hooks/business-query';
 import { fetchJson, type ApiError } from '@/hooks/useCustomFields';
 
@@ -27,6 +29,9 @@ export type ProjectListItem = {
   tags?: string[];
   workflowStep?: string | null;
   customFields?: Record<string, unknown>;
+  /** Garage sector: the vehicle of the repair order and its details at that time. */
+  vehicleId?: string | null;
+  vehicleSnapshot?: VehicleSnapshot | null;
   createdBy: string;
   updatedAt?: string;
   [key: string]: unknown;

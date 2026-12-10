@@ -7,6 +7,7 @@ import { m07Messages } from './m07-messages';
 import { m08Messages } from './m08-messages';
 import { m09Messages } from './m09-messages';
 import { m10Messages } from './m10-messages';
+import { vehicleMessages } from './vehicle-messages';
 import { platformMessages } from './platform-messages';
 import { serverMessagesDictionary } from './server-messages-dictionary';
 
@@ -287,6 +288,7 @@ const messages = {
         // M09/B4: licence cron notices.
         licence_changed: 'Licence update',
         licence_renewal_reminder: 'Licence renewal soon',
+        vehicle_reminder: 'Vehicle maintenance due',
         client_created: 'Client added',
         client_updated: 'Client updated',
         client_deleted: 'Client removed',
@@ -836,6 +838,7 @@ const messages = {
     ...m08Messages.en,
     ...m09Messages.en,
     ...m10Messages.en,
+    ...vehicleMessages.en,
     ...platformMessages.en,
     ...serverMessagesDictionary.en,
   },
@@ -1111,6 +1114,7 @@ const messages = {
         // M09/B4: licence cron notices.
         licence_changed: 'Mise à jour de la licence',
         licence_renewal_reminder: 'Renouvellement de la licence bientôt',
+        vehicle_reminder: 'Entretien de véhicule à prévoir',
         client_created: 'Client ajouté',
         client_updated: 'Client mis à jour',
         client_deleted: 'Client supprimé',
@@ -1660,6 +1664,7 @@ const messages = {
     ...m08Messages.fr,
     ...m09Messages.fr,
     ...m10Messages.fr,
+    ...vehicleMessages.fr,
     ...platformMessages.fr,
     ...serverMessagesDictionary.fr,
   },

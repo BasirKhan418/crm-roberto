@@ -1,7 +1,7 @@
 /**
  * Client review (APPLUX, 2026-12-07): the industry chosen when a company is created must shape the whole workspace,
  * through BOTH creation paths (Super Admin "Create company" and the public sign-up), for all 12 templates:
- * industry key, modules (construction family only for the building trades; Dashboard and the general modules never
+ * industry key, modules (construction family for the building trades, its workshop part for field service; Dashboard and the general modules never
  * hidden), terminology, custom fields, workflows with their automations, dashboard blocks. Changing industry later
  * switches all of it, and the words of the previous industry never stay behind.
  */
@@ -27,7 +27,7 @@ import WorkflowDefinition from "@/db/models/WorkflowDefinition";
 import { provisionCompany } from "@/db/repository/company-provisioning";
 import { applyTemplateToCompany, loadTerminologySources } from "@/db/repository/industry-templates";
 import { startRegistration, verifyRegistration } from "@/db/repository/registration";
-import { CONSTRUCTION_FAMILY, isBuildingTrade } from "@/lib/industry/modules";
+import { CONSTRUCTION_FAMILY, modulesHiddenForIndustry } from "@/lib/industry/modules";
 import { resolveTerm } from "@/lib/terminology";
 import { seedIndustryTemplates, validatedIndustryTemplateSeeds } from "@/scripts/seed-industry-templates";
 import { clearDb, startMongo, stopMongo } from "@/tests/setup/mongo";
@@ -93,8 +93,11 @@ describe.each([
     expect(workspace.company?.industryKey).toBe(key);
     expect(workspace.company?.appliedTemplates?.map((entry) => entry.key)).toContain(key);
 
-    // Modules: only the construction family depends on the industry; general modules are never hidden.
-    for (const family of CONSTRUCTION_FAMILY) expect(workspace.hidden.includes(family), `${key} ${family}`).toBe(!isBuildingTrade(template.moduleKeys));
+    // Modules: only the construction family depends on the industry (building trades keep all of it, field-service
+    // trades such as the garage keep the workshop part, the others none); general modules are never hidden.
+    const hiddenFamily = modulesHiddenForIndustry(template.moduleKeys);
+    for (const family of CONSTRUCTION_FAMILY) expect(workspace.hidden.includes(family), `${key} ${family}`).toBe(hiddenFamily.includes(family));
+    if (key === "garage") expect(workspace.hidden).toEqual(["aiTenderImport"]);
     for (const general of ["financialDashboard", "businessCenter", "expenses", "tickets", "quotes", "invoices"]) expect(workspace.hidden).not.toContain(general);
 
     // Words, fields, workflows with automations, dashboard.

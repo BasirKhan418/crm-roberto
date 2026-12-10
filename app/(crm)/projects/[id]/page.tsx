@@ -5,7 +5,7 @@ import Link from 'next/link';
 import { useParams, useRouter, useSearchParams } from 'next/navigation';
 import { useEffect, useState } from 'react';
 
-import { ArrowLeftIcon, PencilIcon, Trash2Icon } from 'lucide-react';
+import { ArrowLeftIcon, FileTextIcon, PencilIcon, ReceiptTextIcon, Trash2Icon } from 'lucide-react';
 import { toast } from 'sonner';
 
 import { CalendarWorkspace } from '@/components/calendar/CalendarWorkspace';
@@ -56,7 +56,7 @@ import { useTermFor } from '@/hooks/useTerm';
 import { useProject } from '@/hooks/useProject';
 import { useCompanyUsers } from '@/hooks/useCompanyUsers';
 import { useRefreshTasks, useTaskAssignees } from '@/hooks/useTasks';
-import { showsConstruction } from '@/lib/industry/modules';
+import { showsConstruction, showsSiteWork, usesVehicles } from '@/lib/industry/modules';
 import { translate } from '@/lib/i18n/messages';
 import type { PermissionModuleKey } from '@/lib/permissions';
 import { canDeleteProject } from '@/lib/projects/status';
@@ -77,6 +77,13 @@ const M06_TAB_LABELS: Partial<Record<ProjectTab, string>> = {
   billing: 'billing.tabLabel',
   completion: 'completion.tabLabel',
 };
+
+/** Query of a new quote / invoice of the repair order: customer, repair order and its vehicle. */
+function documentQuery(project: { _id: string; clientId: string; vehicleId?: string | null }): string {
+  const query = new URLSearchParams({ clientId: String(project.clientId), projectId: project._id });
+  if (project.vehicleId) query.set('vehicleId', String(project.vehicleId));
+  return query.toString();
+}
 
 export default function ProjectDetailPage() {
   const params = useParams<{ id: string }>();
@@ -108,14 +115,17 @@ export default function ProjectDetailPage() {
 
   // Construction tabs belong to building trades: licensed and not hidden by the company's industry.
   const constructionOn = showsConstruction(user);
+  // Field-service trades (garage) keep the workshop tabs (materials, photos, history, messages) but not the site
+  // billing ones (work items, progress, amendments, invoice schedule, completion report).
+  const siteWorkOn = showsSiteWork(user);
   const available: Record<ProjectTab, boolean> = {
     overview: true,
     // M04/F4: work items exist only with the construction module (the API answers 403 otherwise).
-    workItems: constructionOn,
-    progress: constructionOn && access('progress', 'view'),
-    amendments: constructionOn && access('amendments', 'view'),
-    billing: constructionOn && canViewFinancials,
-    completion: constructionOn && access('completion', 'view'),
+    workItems: siteWorkOn,
+    progress: siteWorkOn && access('progress', 'view'),
+    amendments: siteWorkOn && access('amendments', 'view'),
+    billing: siteWorkOn && canViewFinancials,
+    completion: siteWorkOn && access('completion', 'view'),
     materials: constructionOn && access('materials', 'view'),
     photos: constructionOn && access('projectMedia', 'view'),
     history: constructionOn && access('projectMedia', 'view'),
@@ -214,7 +224,24 @@ export default function ProjectDetailPage() {
               {project.client?.name ? ` · ${project.client.name}` : ''}
             </p>
           </div>
-          <div className="flex gap-2">
+          <div className="flex flex-wrap gap-2">
+            {/* Garage: the repair order's quote / invoice, prefilled with its customer, vehicle and link. */}
+            {usesVehicles(user) && access('quotes', 'create') ? (
+              <Button type="button" variant="outline" asChild data-testid="project-new-quote">
+                <Link href={`/quotes/new?${documentQuery(project)}`}>
+                  <ReceiptTextIcon className="size-4" aria-hidden />
+                  {translate(locale, 'vehicles.history.newQuote')}
+                </Link>
+              </Button>
+            ) : null}
+            {usesVehicles(user) && access('invoices', 'create') ? (
+              <Button type="button" variant="outline" asChild data-testid="project-new-invoice">
+                <Link href={`/invoices/new?${documentQuery(project)}`}>
+                  <FileTextIcon className="size-4" aria-hidden />
+                  {translate(locale, 'vehicles.history.newInvoice')}
+                </Link>
+              </Button>
+            ) : null}
             {canEdit ? (
               <Button type="button" variant="outline" onClick={() => setFormOpen(true)} data-testid="project-edit">
                 <PencilIcon className="size-4" aria-hidden />

@@ -19,6 +19,9 @@ import { Label } from '@/components/ui/label';
 import { PriceDisplay } from '@/components/ui/PriceDisplay';
 import { localizeServerMessage } from "@/lib/i18n/client-locale";
 import { useAuthMe } from '@/hooks/useAuthMe';
+import { emptyVehicleValue, VehiclePicker, vehiclePayload, type VehiclePickerValue } from '@/components/vehicles/VehiclePicker';
+import { usesVehicles } from '@/lib/industry/modules';
+import type { VehicleSnapshot } from '@/lib/vehicles/format';
 import { quoteSubjectPlaceholder } from '@/lib/industry/quote-subject';
 
 type InvoiceStatus = 'unpaid' | 'partial_paid' | 'paid' | 'overdue';
@@ -26,6 +29,10 @@ type InvoiceStatus = 'unpaid' | 'partial_paid' | 'paid' | 'overdue';
 interface InvoiceEditData {
   _id: string;
   invoiceNumber: string;
+  clientId?: string | null;
+  /** Garage sector: the vehicle printed on the invoice. */
+  vehicleId?: string | null;
+  vehicleSnapshot?: VehicleSnapshot | null;
   quoteId?: string | null;
   date: string;
   dueDate?: string | null;
@@ -72,6 +79,7 @@ export default function EditInvoicePage() {
   const router = useRouter();
   const { locale } = useLocale();
   const { user } = useAuthMe();
+  const vehiclesOn = usesVehicles(user);
   // G-08: an example from the company's trade, never a fixed IT example.
   const subjectPlaceholder = quoteSubjectPlaceholder({ locale, industryKey: user?.industryKey, terminology: user?.terminology });
 
@@ -142,6 +150,7 @@ export default function EditInvoicePage() {
   const [dueDateError, setDueDateError] = useState<string | null>(null);
   const [lineItems, setLineItems] = useState<QuoteLineItem[]>([]);
   const [notes, setNotes] = useState('');
+  const [vehicle, setVehicle] = useState<VehiclePickerValue>(emptyVehicleValue);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -190,6 +199,10 @@ export default function EditInvoicePage() {
             }))
           );
           setNotes(payload.data.notes ?? '');
+          setVehicle({
+            vehicleId: payload.data.vehicleId ? String(payload.data.vehicleId) : null,
+            mileageKm: payload.data.vehicleSnapshot?.mileageKm != null ? String(payload.data.vehicleSnapshot.mileageKm) : '',
+          });
         }
       } catch (fetchError) {
         if (!cancelled) {
@@ -245,6 +258,7 @@ export default function EditInvoicePage() {
           dueDate,
           lineItems,
           notes: notes.trim() || null,
+          ...(isEditable ? vehiclePayload(vehiclesOn, vehicle) : {}),
         }),
       });
 
@@ -349,6 +363,12 @@ export default function EditInvoicePage() {
                 {dueDateError ? <p className="text-xs text-destructive">{dueDateError}</p> : null}
               </div>
             </div>
+
+            {vehiclesOn ? (
+              <div className="mt-4">
+                <VehiclePicker clientId={invoice.clientId ?? null} value={vehicle} onChange={setVehicle} disabled={!isEditable} idPrefix="invoice-edit" currentLabel={invoice.vehicleSnapshot?.plate ?? null} />
+              </div>
+            ) : null}
 
             <div className="mt-4 space-y-1.5">
               <Label htmlFor="invoice-notes">{t.notes}</Label>

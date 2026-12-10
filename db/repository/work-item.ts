@@ -86,6 +86,8 @@ type QuoteForProject = {
   tenderDocumentId?: ObjectIdT | null;
   totalExcludingTax: number;
   lineItems: Array<QuoteLineForWorkItem & { productId?: ObjectIdT | null }>;
+  vehicleId?: ObjectIdT | null;
+  vehicleSnapshot?: Record<string, unknown> | null;
 };
 
 export type QuoteProjectOutcome = { project: ProjectView; alreadyExisted: boolean; workItemCount: number };
@@ -172,7 +174,7 @@ export async function createProjectFromQuote(params: {
   if (!isValidId(params.quoteId)) return fail(404, "quoteProject.quoteNotFound");
   const companyId = oid(params.companyId);
   const quote = await Quote.findOne(scopedFilter(params.scope, "user", { _id: oid(params.quoteId) }))
-    .select("_id quoteNumber status signedStatus clientId clientSnapshot projectId tenderDocumentId totalExcludingTax lineItems")
+    .select("_id quoteNumber status signedStatus clientId clientSnapshot projectId tenderDocumentId totalExcludingTax lineItems vehicleId vehicleSnapshot")
     .lean<QuoteForProject | null>();
   if (!quote) return fail(404, "quoteProject.quoteNotFound");
 
@@ -255,7 +257,14 @@ export async function createProjectFromQuote(params: {
           },
           customFields: params.customFields,
           session,
-          extras: { status, sourceQuoteId: quote._id, tenderDocumentId: tender?._id ?? null, materialsPlan },
+          // Garage sector: the repair order takes the quote's vehicle (as recorded on the quote).
+          extras: {
+            status,
+            sourceQuoteId: quote._id,
+            tenderDocumentId: tender?._id ?? null,
+            materialsPlan,
+            ...(quote.vehicleId ? { vehicle: { vehicleId: quote.vehicleId, vehicleSnapshot: quote.vehicleSnapshot ?? null } } : {}),
+          },
         });
         if (!created.success) return { kind: "failure", failure: created };
         project = { ...created.data, _id: oid(String(created.data._id)), clientId: oid(String(created.data.clientId)) } as Created["project"];

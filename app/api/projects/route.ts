@@ -6,6 +6,7 @@ import { customFieldListConditions, customFieldsForCreate } from "@/lib/custom-f
 import { canViewProjectFinancials } from "@/lib/financials/access";
 import { stripFinancials } from "@/lib/financials/strip";
 import { failureResponse, internalError, projectAccessOf, readJson } from "@/lib/projects/http";
+import { documentVehicle, vehicleSet, withoutVehicleKeys } from "@/lib/vehicles/document-link";
 import { getClientIp } from "@/utils/api/request";
 import { buildValidationError } from "@/utils/api/validation";
 import { createProjectSchema, projectListQueryInput, projectListQuerySchema } from "@/validators/project.schema";
@@ -47,9 +48,14 @@ export async function POST(request: NextRequest) {
     const cf = await customFieldsForCreate({ companyId: auth.companyId, entity: "project", input: parsed.data.customFields });
     if (!cf.ok) return cf.response;
 
+    // Garage sector: the vehicle must be the client's (checked before the repair order is written).
+    const vehicle = await documentVehicle({ companyId: auth.companyObjectId, clientId: parsed.data.clientId, input: parsed.data, source: { kind: "project" } });
+    if (!vehicle.ok) return vehicle.response;
+
     const canView = await canViewProjectFinancials(auth);
     // Without projectFinancials the budget amount cannot be set either.
-    const input = canView ? parsed.data : { ...parsed.data, budget: { ...parsed.data.budget, amountExclTax: null } };
+    const data = withoutVehicleKeys(parsed.data);
+    const input = canView ? data : { ...data, budget: { ...data.budget, amountExclTax: null } };
     const result = await createProject({
       companyId: auth.companyObjectId,
       scope: auth.tenant,
@@ -57,6 +63,7 @@ export async function POST(request: NextRequest) {
       input,
       customFields: cf.value,
       ipAddress: getClientIp(request),
+      extras: { vehicle: vehicleSet(vehicle.value) },
     });
     if (!result.success) return failureResponse(result);
     return NextResponse.json({ success: true, item: stripFinancials("project", result.data, canView) }, { status: 201 });

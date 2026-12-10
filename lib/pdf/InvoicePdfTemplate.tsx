@@ -1,5 +1,9 @@
 import { Document, Link, Page, StyleSheet, Text, View } from '@react-pdf/renderer';
 import { PdfLogo } from '@/lib/pdf/PdfLogo';
+import { PdfSupplySplit } from '@/lib/pdf/PdfSupplySplit';
+import { PdfVehicleBlock } from '@/lib/pdf/PdfVehicleBlock';
+import type { SupplySplit } from '@/lib/vehicles/supply-split';
+import type { VehicleSnapshot } from '@/lib/vehicles/format';
 import { PDF_FOOTER_NOTE_MAX, PDF_PAGE_FOOTER_RESERVE, PdfPageFooter } from '@/lib/pdf/PdfPageFooter';
 import { StructuredLineRows } from '@/lib/pdf/StructuredLineRows';
 import { isStructuredLineList } from '@/lib/quote-calculations';
@@ -60,6 +64,9 @@ interface InvoicePaymentItem {
 interface InvoiceData {
   /** M02/B4: custom field values printed under the parties block (already formatted, definition order). */
   customFieldRows?: { label: string; value: string }[];
+  /** Garage sector: the vehicle printed under the parties, and parts / labour under the net total. */
+  vehicleSnapshot?: VehicleSnapshot | null;
+  supplySplit?: SupplySplit | null;
   /** M02/B4+B6: company legal mentions, printed only when provided. */
   legalMentions?: string | null;
   /** M02/B4+B6: company footer text, printed only when provided. */
@@ -1088,6 +1095,8 @@ export function InvoicePdfTemplate({ invoice, company, paymentUrl = null, locale
           </View>
         </View>
 
+        <PdfVehicleBlock vehicle={invoice.vehicleSnapshot} locale={locale} />
+
         {/* M02/B4: custom fields printed on the PDF (omitted when empty: layout unchanged). */}
         {invoice.customFieldRows && invoice.customFieldRows.length > 0 ? (
           <View style={styles.notesSection} wrap={false}>
@@ -1226,6 +1235,7 @@ export function InvoicePdfTemplate({ invoice, company, paymentUrl = null, locale
               <Text style={styles.totalLabel}>{t.totalNet}</Text>
               <Text style={styles.totalValue}>{formatPrice(invoice.totalExcludingTax)}</Text>
             </View>
+            <PdfSupplySplit split={invoice.supplySplit} locale={locale} formatPrice={formatPrice} />
             <View style={styles.totalRow}>
               <Text style={styles.totalLabel}>{t.totalVat}</Text>
               <Text style={styles.totalValue}>{formatPrice(invoice.totalVat)}</Text>

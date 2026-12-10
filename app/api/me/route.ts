@@ -4,6 +4,7 @@ import { cookies } from "next/headers";
 import ConnectDb from "@/db/connectDb";
 import Company from "@/db/models/Company";
 import CompanySettings from "@/db/models/CompanySettings";
+import IndustryTemplate from "@/db/models/IndustryTemplate";
 import Account from "@/db/models/Account";
 import User from "@/db/models/User";
 import { createI18nKey as i18nKey, messageMatchText } from "@/lib/i18n/messages";
@@ -55,15 +56,22 @@ async function dashboardWidgetsFor(companyId: string | null | undefined): Promis
     }
 }
 
-/** The company's trade (published IndustryTemplate key; additive key `user.industryKey`): sector examples in forms. Never throws. */
-async function industryKeyFor(companyId: string | null | undefined): Promise<string | null> {
-    if (!companyId) return null;
+/**
+ * The company's trade (published IndustryTemplate key; additive key `user.industryKey`): sector examples in forms;
+ * and the template's moduleKeys (additive key `user.industryModules`): industry capabilities such as "vehicles" and
+ * "fieldService" (lib/industry/modules.ts). Never throws.
+ */
+async function industryFor(companyId: string | null | undefined): Promise<{ industryKey: string | null; industryModules: string[] }> {
+    const none = { industryKey: null, industryModules: [] };
+    if (!companyId) return none;
     try {
         await ConnectDb();
         const company = await Company.findOne({ _id: companyId }).select("industryKey").lean<{ industryKey?: string | null } | null>();
-        return company?.industryKey ?? null;
+        if (!company?.industryKey) return none;
+        const template = await IndustryTemplate.findOne({ key: company.industryKey }).select("moduleKeys").lean<{ moduleKeys?: string[] } | null>();
+        return { industryKey: company.industryKey, industryModules: template?.moduleKeys ?? [] };
     } catch {
-        return null;
+        return none;
     }
 }
 
@@ -210,11 +218,11 @@ export async function GET(request: NextRequest) {
             ),
             terminologyFor(me.user.companyId),
         ]);
-        const [trial, dashboardWidgets, signupPrefill, industryKey] = await Promise.all([
+        const [trial, dashboardWidgets, signupPrefill, industry] = await Promise.all([
             trialFor(me.user.companyId),
             dashboardWidgetsFor(me.user.companyId),
             signupPrefillFor(me.user.companyId, (me.user as { isOnboardingComplete?: boolean }).isOnboardingComplete),
-            industryKeyFor(me.user.companyId),
+            industryFor(me.user.companyId),
         ]);
         const modulePermissions = Object.fromEntries(modulePermissionEntries) as ModulePermissionsMap;
 
@@ -227,7 +235,8 @@ export async function GET(request: NextRequest) {
                 terminology,
                 trial,
                 dashboardWidgets,
-                industryKey,
+                industryKey: industry.industryKey,
+                industryModules: industry.industryModules,
                 ...(signupPrefill ? { signupPrefill } : {}),
             },
         });
