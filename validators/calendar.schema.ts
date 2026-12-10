@@ -59,12 +59,14 @@ export const calendarFeedQuerySchema = z
     userId: objectId.optional(),
     /** M03-D59: items of one project only (project tab). */
     projectId: objectId.optional(),
+    /** QA group 1: the interface language of the computed titles ("Échéance tâche…"); default: the user's saved locale. */
+    locale: z.enum(["en", "fr"]).optional().catch(undefined),
   })
   .strip();
 
 export function calendarFeedQueryInput(params: URLSearchParams): Record<string, unknown> {
   const input: Record<string, unknown> = {};
-  for (const key of ["from", "to", "userId", "projectId"]) {
+  for (const key of ["from", "to", "userId", "projectId", "locale"]) {
     const value = params.get(key);
     if (value) input[key] = value;
   }

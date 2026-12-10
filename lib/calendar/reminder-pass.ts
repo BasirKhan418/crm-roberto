@@ -1,5 +1,5 @@
 /**
- * M03/B3: calendar reminder pass (cron every 15 minutes, GET /api/cron/calendar-reminders).
+ * M03/B3: calendar reminder pass (cron every minute, QA A-01, GET /api/cron/calendar-reminders).
  * - Appointment reminders: (start − minutesBefore) ≤ now and sentAt null → in-app (Notification calendar_reminder
  *   + bell ActivityLog) and/or email, to attendees and the creator. Events that started more than 24 h ago are ignored.
  * - Tasks due within 24 h: task_due_soon once (dueSoonNotifiedAt). Overdue tasks: task_overdue once per
@@ -22,6 +22,7 @@ import { notifyTaskUsers } from "@/db/repository/task";
 import { appBaseUrl } from "@/lib/app-url";
 import { getManyCompanyEntitlements } from "@/lib/modules/entitlements";
 import { withOptionalLock } from "@/lib/cron/optional-lock";
+import { timeUntil, timeUntilTexts } from "@/lib/calendar/time-until";
 import { sendCalendarReminder } from "@/lib/email";
 import { translate } from "@/lib/i18n/messages";
 import { OPEN_TASK_STATUSES } from "@/lib/tasks/constants";
@@ -98,12 +99,12 @@ async function sendEventReminders(now: Date, totals: CalendarReminderTotals) {
       );
       if (claim.modifiedCount !== 1) continue;
       totals.eventReminders += 1;
-      await deliverEventReminder(event, reminder.channels ?? [], companyName, totals);
+      await deliverEventReminder(event, reminder.channels ?? [], companyName, totals, now);
     }
   }
 }
 
-async function deliverEventReminder(event: CalendarEventRow, channels: string[], companyName: string, totals: CalendarReminderTotals) {
+async function deliverEventReminder(event: CalendarEventRow, channels: string[], companyName: string, totals: CalendarReminderTotals, sentAt: Date) {
   const recipients = await User.find({
     _id: { $in: uniqueIds([...(event.attendeeUserIds ?? []), event.createdBy]) },
     companyId: event.companyId,
@@ -117,6 +118,8 @@ async function deliverEventReminder(event: CalendarEventRow, channels: string[],
   for (const recipient of recipients) {
     const locale = recipient.locale === "en" ? "en" : "fr";
     const when = formatWhen(event, locale);
+    // QA A-11: time left from the moment this run sends (the pass runs every minute, so ≤ 1 minute late).
+    const startsIn = timeUntilTexts(timeUntil(event, sentAt, locale), locale);
     try {
       if (channels.includes("in_app")) {
         await createActivityLog(
@@ -129,7 +132,7 @@ async function deliverEventReminder(event: CalendarEventRow, channels: string[],
           userId: recipient._id,
           type: "calendar_reminder",
           title: translate(locale, "calendar.notification.reminderTitle", { title: event.title }),
-          message: when,
+          message: translate(locale, "calendar.notification.reminderMessage", { startsIn: startsIn.short, when }),
         });
         totals.inApp += 1;
       }
@@ -140,6 +143,7 @@ async function deliverEventReminder(event: CalendarEventRow, channels: string[],
           companyName,
           title: event.title,
           when,
+          startsIn,
           location: event.location ?? null,
           url,
           locale,

@@ -193,6 +193,18 @@ describe("GET /api/calendar", () => {
     expect((await feed(A.admin, `${RANGE}&projectId=nope`)).status).toBe(400);
   });
 
+  it("QA group 1: computed titles follow the interface language (?locale=), not only the saved one", async () => {
+    const title = (body: { items: Array<{ source: string; title: string }> }, source: string) => body.items.find((item) => item.source === source)?.title;
+    const fr = (await feed(A.admin, `${RANGE}&locale=fr`)).body;
+    expect(title(fr, "task_due")).toMatch(/^Échéance de tâche : Alpha /);
+    expect(title(fr, "project_start")).toMatch(/^Début du projet : /);
+    const en = (await feed(A.admin, `${RANGE}&locale=en`)).body;
+    expect(title(en, "task_due")).toMatch(/^Task due: Alpha /);
+    expect(title(en, "project_start")).toMatch(/^Project starts: /);
+    // An unknown value falls back to the saved locale instead of failing.
+    expect((await feed(A.admin, `${RANGE}&locale=de`)).status).toBe(200);
+  });
+
   it("400 for a range over 92 days, a reversed range, an unknown source, or missing dates", async () => {
     expect((await feed(A.admin, "from=2026-12-01&to=2027-03-15")).status).toBe(400);
     expect((await feed(A.admin, "from=2026-12-10&to=2026-12-01")).status).toBe(400);

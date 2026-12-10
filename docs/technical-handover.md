@@ -391,7 +391,7 @@ Scheduler jobs (`cron/reminders-scheduler.js`; `CRON_SCHEDULER_JOBS`, default al
 | Job | Endpoint | Schedule |
 |---|---|---|
 | `reminders` | `/api/cron/reminders` | `0 7 * * *` and `0 19 * * *` UTC (the same two runs are in `vercel.json`) |
-| `calendar` | `/api/cron/calendar-reminders` | `*/15 * * * *` UTC |
+| `calendar` | `/api/cron/calendar-reminders` | `* * * * *` UTC (every minute, QA A-01) |
 | `construction` | `/api/cron/construction-reminders` | `*/5 * * * *` UTC |
 | `delivery-risks` | `/api/cron/delivery-risks` | `10 */2 * * *` UTC |
 | `invoice-schedule` | `/api/cron/invoice-schedule` | `0 6 * * *` Europe/Luxembourg |

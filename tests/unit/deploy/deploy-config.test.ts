@@ -48,6 +48,11 @@ describe("PM2 / external scheduler", () => {
     expect(existsSync(routeFileFor(apiPath))).toBe(true);
   });
 
+  it("runs the calendar reminder pass every minute (QA A-01: a 5-minute reminder must not wait for a 15-minute tick)", () => {
+    expect(scheduler).toMatch(/const CALENDAR_SCHEDULE = '\* \* \* \* \*';/);
+    expect(scheduler).toMatch(/cron\.schedule\(\s*CALENDAR_SCHEDULE,\s*\(\) => \{\s*void triggerCalendarCron\(\);/);
+  });
+
   it("can run a subset of jobs (CRON_SCHEDULER_JOBS)", () => {
     expect(scheduler).toContain("CRON_SCHEDULER_JOBS");
   });

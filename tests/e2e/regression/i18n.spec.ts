@@ -37,7 +37,9 @@ test.describe("language switch (regression)", () => {
 
       // The locale is saved with PATCH /api/me; wait for it so the reload reads the saved value.
       const saved = page.waitForResponse((response) => response.url().includes("/api/me") && response.request().method() === "PATCH");
-      await page.getByRole("button", { name: "Toggle language" }).click();
+      // QA A-10: explicit selector; the button names the CURRENT language.
+      await page.getByRole("button", { name: "EN – Language: English" }).click();
+      await page.getByRole("menuitem", { name: /Français/ }).click();
       expect((await saved).status()).toBe(200);
       await expect(page.getByRole("heading", { name: "Vue d'affaires" })).toBeVisible();
 
@@ -51,7 +53,8 @@ test.describe("language switch (regression)", () => {
       await expect(page.getByRole("heading", { name: "Vue d'affaires" })).toBeVisible();
 
       const restored = page.waitForResponse((response) => response.url().includes("/api/me") && response.request().method() === "PATCH");
-      await page.getByRole("button", { name: "Changer la langue" }).click();
+      await page.getByRole("button", { name: "FR – Langue : Français" }).click();
+      await page.getByRole("menuitem", { name: /English/ }).click();
       expect((await restored).status()).toBe(200);
       await expect(page.getByRole("heading", { name: "Business Overview" })).toBeVisible();
       expect(errors, "browser console errors").toEqual([]);

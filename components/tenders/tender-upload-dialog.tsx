@@ -1,7 +1,7 @@
 'use client';
 
 import { useRouter } from 'next/navigation';
-import { useRef, useState, type DragEvent, type FormEvent } from 'react';
+import { useRef, useState, type FormEvent } from 'react';
 
 import { CameraIcon, Loader2Icon, UploadCloudIcon } from 'lucide-react';
 import { toast } from 'sonner';
@@ -10,6 +10,7 @@ import { ResponsivePanel } from '@/components/business/ResponsivePanel';
 import { useLocale } from '@/components/providers/locale-provider';
 import ClientPicker from '@/components/quotes/ClientPicker';
 import { Button } from '@/components/ui/button';
+import { FileDropZone } from '@/components/ui/file-drop-zone';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { apiFieldErrors, apiMessageText, sendBusinessRequest } from '@/hooks/business-query';
@@ -19,7 +20,6 @@ import { formatFileSize } from '@/lib/documents/format';
 import { translate } from '@/lib/i18n/messages';
 import { TENDER_ACCEPT_ATTRIBUTE } from '@/lib/tenders/constants';
 import { tenderFileMimeType, tenderFileProblem } from '@/lib/tenders/upload';
-import { cn } from '@/lib/utils';
 
 function putWithProgress(url: string, file: File, contentType: string, onProgress: (percent: number) => void): Promise<boolean> {
   return new Promise((resolve) => {
@@ -67,7 +67,6 @@ export function TenderUploadDialog({
   const [projectId, setProjectId] = useState('');
   const [phase, setPhase] = useState<Phase>({ kind: 'idle' });
   const [errors, setErrors] = useState<Record<string, string>>({});
-  const [dragging, setDragging] = useState(false);
 
   function problemText(problem: ReturnType<typeof tenderFileProblem>): string {
     if (problem === 'type') return translate(locale, 'tenders.validation.fileTypeNotAllowed');
@@ -85,12 +84,6 @@ export function TenderUploadDialog({
       autoTitle.current = next.name.replace(/\.[^.]+$/, '').slice(0, 200);
       setTitle(autoTitle.current);
     }
-  }
-
-  function onDrop(event: DragEvent<HTMLDivElement>) {
-    event.preventDefault();
-    setDragging(false);
-    pick(event.dataTransfer.files?.[0] ?? null);
   }
 
   async function submit(event: FormEvent<HTMLFormElement>) {
@@ -159,15 +152,7 @@ export function TenderUploadDialog({
   return (
     <ResponsivePanel open={open} onOpenChange={(next) => (busy ? undefined : onOpenChange(next))} title={t('dialogTitle')} description={t('dialogDescription')} testId="tender-upload-panel">
       <form onSubmit={(event) => void submit(event)} className="space-y-4 pt-2" noValidate>
-        <div
-          onDragOver={(event) => {
-            event.preventDefault();
-            setDragging(true);
-          }}
-          onDragLeave={() => setDragging(false)}
-          onDrop={onDrop}
-          className={cn('rounded-lg border-2 border-dashed p-4 text-center text-sm', dragging ? 'border-primary bg-primary/5' : 'border-border')}
-        >
+        <FileDropZone onFiles={(files) => pick(files?.[0] ?? null)} onPick={() => fileRef.current?.click()} disabled={busy} className="p-4" testId="tender-upload-dropzone">
           <UploadCloudIcon className="mx-auto mb-2 size-8 text-muted-foreground" aria-hidden />
           <p>
             {t('dropHere')}{' '}
@@ -218,7 +203,7 @@ export function TenderUploadDialog({
             </p>
           ) : null}
           {error('file')}
-        </div>
+        </FileDropZone>
 
         <div className="space-y-1.5">
           <Label htmlFor="tender-upload-title">{t('titleLabel')}</Label>

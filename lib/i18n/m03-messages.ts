@@ -618,13 +618,22 @@ export const m03Messages = {
       },
       notification: {
         reminderTitle: 'Reminder: {title}',
+        reminderMessage: '{startsIn} · {when}',
+      },
+      // QA A-11: the time left until the start, from the actual send time.
+      timeUntil: {
+        short: { upcoming: 'in {duration}', now: 'now', started: 'started {duration} ago', day: '{day}' },
+        phrase: { upcoming: 'starts in {duration}', now: 'starts now', started: 'started {duration} ago', day: 'takes place {day}' },
       },
       email: {
         subject: 'Reminder: {title}',
+        subjectTimed: 'Reminder: {title} · {startsIn}',
         documentLabel: 'Appointment',
+        startsLabel: 'Starts',
         whenLabel: 'When',
         locationLabel: 'Where',
         body: 'This is a reminder for “{title}” on {when}.',
+        bodyTimed: 'This is a reminder: “{title}” {phrase}, on {when}.',
         ctaLabel: 'Open the calendar',
       },
       ics: {
@@ -650,6 +659,7 @@ export const m03Messages = {
         allDay: 'All day',
         empty: 'Nothing planned in this period.',
         readOnly: 'Read-only',
+        lockedHint: 'Read-only: only the person who created this appointment, or a manager, can change it.',
         loading: 'Loading the calendar…',
         form: {
           newTitle: 'New appointment',
@@ -1463,13 +1473,22 @@ export const m03Messages = {
       },
       notification: {
         reminderTitle: 'Rappel : {title}',
+        reminderMessage: '{startsIn} · {when}',
+      },
+      // QA A-11 : le temps restant avant le début, calculé au moment réel de l’envoi.
+      timeUntil: {
+        short: { upcoming: 'dans {duration}', now: 'maintenant', started: 'commencé il y a {duration}', day: '{day}' },
+        phrase: { upcoming: 'commence dans {duration}', now: 'commence maintenant', started: 'a commencé il y a {duration}', day: 'a lieu {day}' },
       },
       email: {
         subject: 'Rappel : {title}',
+        subjectTimed: 'Rappel : {title} · {startsIn}',
         documentLabel: 'Rendez-vous',
+        startsLabel: 'Début',
         whenLabel: 'Quand',
         locationLabel: 'Où',
         body: 'Ceci est un rappel pour « {title} » le {when}.',
+        bodyTimed: 'Ceci est un rappel : « {title} » {phrase}, le {when}.',
         ctaLabel: 'Ouvrir l’agenda',
       },
       ics: {
@@ -1495,6 +1514,7 @@ export const m03Messages = {
         allDay: 'Toute la journée',
         empty: 'Rien de prévu sur cette période.',
         readOnly: 'Lecture seule',
+        lockedHint: 'Lecture seule : seule la personne qui a créé ce rendez-vous, ou un responsable, peut le modifier.',
         loading: 'Chargement de l’agenda…',
         form: {
           newTitle: 'Nouveau rendez-vous',

@@ -6,6 +6,7 @@ import {
   businessToday,
   fetchRange,
   gridPosition,
+  layoutTimedItems,
   isCalendarView,
   isDayString,
   itemDays,
@@ -99,7 +100,49 @@ describe("items", () => {
     expect(gridPosition(meeting, "2026-12-07")).toEqual({ top: 2, height: 1.5 });
     expect(gridPosition(lateEvening, "2026-12-07")).toEqual({ top: 12.5, height: 0.5 });
     expect(gridPosition({ ...meeting, start: "2026-12-07T04:00:00.000Z", end: "2026-12-07T05:00:00.000Z" }, "2026-12-07")).toEqual({ top: 0, height: 0.5 });
-    expect(gridPosition({ ...meeting, end: meeting.start }, "2026-12-07")).toEqual({ top: 2, height: 0.5 });
+    expect(gridPosition({ ...meeting, end: meeting.start }, "2026-12-07")).toEqual({ top: 2, height: 0 });
     expect(gridPosition(allDay, "2026-12-07")).toBeNull();
+  });
+
+  // 2026-12-07 is winter time: Luxembourg = UTC+1, so 09:00 Luxembourg = 08:00Z.
+  const at = (id: string, from: string, to: string) => ({ id, allDay: false, start: `2026-12-07T${from}:00.000Z`, end: `2026-12-07T${to}:00.000Z` });
+
+  it("QA A-08: short items keep their real duration; the minimum only applies below it, and never leaves the grid", () => {
+    expect(gridPosition(at("ten", "08:00", "08:10"), "2026-12-07")).toEqual({ top: 2, height: 1 / 6 });
+    expect(gridPosition(at("ten", "08:00", "08:10"), "2026-12-07", 0.25)).toEqual({ top: 2, height: 0.25 });
+    expect(gridPosition(at("hour", "08:00", "09:00"), "2026-12-07", 0.25)).toEqual({ top: 2, height: 1 });
+    // 19:55 Luxembourg with a 15-minute minimum: grows upwards to stay inside 20:00.
+    expect(gridPosition(at("late", "18:55", "19:00"), "2026-12-07", 0.25)).toEqual({ top: 12.75, height: 0.25 });
+  });
+
+  it("QA A-06: items that do not overlap take the full width; only overlapping ones share it", () => {
+    const layout = layoutTimedItems(
+      [at("a", "08:00", "09:00"), at("b", "09:00", "10:00"), at("c", "10:00", "11:00"), at("d", "10:30", "11:30"), at("e", "12:00", "12:30")],
+      "2026-12-07"
+    );
+    const byId = Object.fromEntries(layout.map((entry) => [entry.item.id, { column: entry.column, columns: entry.columns }]));
+    expect(byId).toEqual({
+      a: { column: 0, columns: 1 },
+      b: { column: 0, columns: 1 }, // starts when a ends: not an overlap
+      c: { column: 0, columns: 2 },
+      d: { column: 1, columns: 2 },
+      e: { column: 0, columns: 1 },
+    });
+  });
+
+  it("QA A-06: a group uses as many columns as its widest overlap and reuses freed columns", () => {
+    const layout = layoutTimedItems([at("long", "08:00", "11:00"), at("x", "08:00", "09:00"), at("y", "09:00", "10:00"), at("z", "08:30", "09:30")], "2026-12-07");
+    const byId = Object.fromEntries(layout.map((entry) => [entry.item.id, [entry.column, entry.columns]]));
+    expect(byId).toEqual({ long: [0, 3], x: [1, 3], z: [2, 3], y: [1, 3] });
+  });
+
+  it("QA A-08: two short items 5 minutes apart do not cover each other once the minimum height applies", () => {
+    const items = [at("p", "08:00", "08:05"), at("q", "08:05", "08:10")];
+    expect(layoutTimedItems(items, "2026-12-07").map((entry) => entry.columns)).toEqual([1, 1]);
+    // Drawn at least 20 minutes tall, they would overlap on screen: they share the width instead.
+    expect(layoutTimedItems(items, "2026-12-07", 1 / 3).map((entry) => [entry.column, entry.columns])).toEqual([
+      [0, 2],
+      [1, 2],
+    ]);
   });
 });

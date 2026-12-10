@@ -71,15 +71,42 @@ describe("appointment reminders", () => {
     expect(await ActivityLog.countDocuments({ action: "calendar_reminder", entityType: "calendar" })).toBe(2);
 
     const frMail = getOutbox().find((message) => message.to.includes("fr.tech@alpha.test"));
-    expect(frMail?.subject).toBe("Rappel : Réunion chantier");
+    // QA A-11: time left at the send time, plus the date and time.
+    const plain = (value: string | null | undefined) => (value ?? "").replace(/[\u00a0\u202f]/g, " ");
+    expect(plain(frMail?.subject)).toBe("Rappel : Réunion chantier · dans 10 minutes");
+    expect(plain(frMail?.html)).toContain("Dans 10 minutes");
+    expect(plain(frMail?.html)).toContain("« Réunion chantier » commence dans 10 minutes, le mardi 1 décembre 2026 à 10:00.");
+    expect(frMail?.html).toContain("Quand\u202f:");
+    expect(plain(frMail?.text)).toContain("commence dans 10 minutes");
+    expect(plain(notifications.find((item) => String(item.userId) === String(frUser))?.message)).toBe("dans 10 minutes · mardi 1 décembre 2026 à 10:00");
     expect(frMail?.html).toContain("Kirchberg");
     expect(frMail?.html).toContain(`/calendar?event=${String(event._id)}`);
     const enMail = getOutbox().find((message) => message.to.includes(A.admin.email));
-    expect(enMail?.subject).toBe("Reminder: Réunion chantier");
+    expect(plain(enMail?.subject)).toBe("Reminder: Réunion chantier · in 10 minutes");
+    expect(enMail?.html).toContain("“Réunion chantier” starts in 10 minutes, on Tuesday, 1 December 2026 at 10:00.");
 
     // Second run at the same time: nothing new. Five minutes before the start: the second reminder.
     expect(await runCalendarReminderPass(NOW)).toMatchObject({ eventReminders: 0, inApp: 0, emails: 0 });
     expect(await runCalendarReminderPass(new Date(NOW.getTime() + minutes(5)))).toMatchObject({ eventReminders: 1, inApp: 2, emails: 0 });
+    expect(getOutbox()).toHaveLength(2);
+  });
+
+  it.each([
+    ["reminder", 5],
+    ["reminder", 15],
+    ["appointment", 5],
+    ["appointment", 15],
+  ] as const)("QA A-01: a %s with a %i-minute reminder is sent at its due minute, not at the start", async (type, offset) => {
+    // 10:00 Luxembourg start; with the one-minute cron the pass runs at every minute up to the start.
+    const start = new Date("2026-12-01T09:00:00.000Z");
+    await makeCalendarEvent({ companyId: A.companyId, createdBy: A.admin.id, type, title: `A-01 ${type}`, start, attendeeUserIds: [frUser], reminders: [{ minutesBefore: offset, channels: ["in_app", "email"] }] });
+    const sentAtMinute: number[] = [];
+    for (let minute = 20; minute >= 0; minute--) {
+      const totals = await runCalendarReminderPass(new Date(start.getTime() - minutes(minute)));
+      if (totals.eventReminders > 0) sentAtMinute.push(minute);
+    }
+    expect(sentAtMinute).toEqual([offset]);
+    expect(await Notification.countDocuments({ type: "calendar_reminder" })).toBe(2);
     expect(getOutbox()).toHaveLength(2);
   });
 

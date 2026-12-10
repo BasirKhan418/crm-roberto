@@ -144,24 +144,73 @@ export function itemsByDay<T extends CalendarViewItem>(items: readonly T[], days
   return map;
 }
 
-/** Position of a timed item in the hourly grid of one day, in hours from GRID_START_HOUR (clamped). */
-export function gridPosition(item: CalendarViewItem, day: string): { top: number; height: number } | null {
+/**
+ * Position of a timed item in the hourly grid of one day, in hours from GRID_START_HOUR (clamped to 07:00–20:00).
+ * QA A-08: the height is the real duration; `minHours` only keeps a very short (or zero-length) item readable, it
+ * no longer stretches every item to 30 minutes.
+ */
+export function gridPosition(item: CalendarViewItem, day: string, minHours = 0): { top: number; height: number } | null {
   if (item.allDay) return null;
   const start = new Date(item.start);
   const end = new Date(item.end);
   const dayStart = zonedWallTimeToUtc(day, `${pad(GRID_START_HOUR)}:00`).getTime();
   const dayEnd = zonedWallTimeToUtc(day, `${pad(GRID_END_HOUR)}:00`).getTime();
-  const from = Math.max(start.getTime(), dayStart);
-  const to = Math.min(Math.max(end.getTime(), start.getTime() + 30 * 60 * 1000), dayEnd);
-  if (to <= dayStart || from >= dayEnd) {
+  const span = GRID_END_HOUR - GRID_START_HOUR;
+  const endTime = Math.max(end.getTime(), start.getTime());
+  if (endTime <= dayStart && start.getTime() < dayStart) return { top: 0, height: Math.max(minHours, 0.5) };
+  if (start.getTime() >= dayEnd) {
     // Outside 07:00–20:00: pin to the nearest edge so it is still visible.
-    const top = start.getTime() >= dayEnd ? GRID_END_HOUR - GRID_START_HOUR - 0.5 : 0;
-    return { top, height: 0.5 };
+    const height = Math.max(minHours, 0.5);
+    return { top: span - height, height };
   }
-  return { top: (from - dayStart) / 3_600_000, height: Math.max(0.5, (to - from) / 3_600_000) };
+  const from = Math.max(start.getTime(), dayStart);
+  const to = Math.min(endTime, dayEnd);
+  const top = (from - dayStart) / 3_600_000;
+  const height = Math.max(minHours, (to - from) / 3_600_000);
+  // A minimum height near 20:00 grows upwards instead of leaving the grid.
+  return { top: Math.min(top, span - height), height };
 }
 
-/** Grid hours 07…19 (each row is one hour). */
+export type TimedLayout<T> = { item: T; top: number; height: number; column: number; columns: number };
+
+/**
+ * QA A-06: side-by-side layout of one day's timed items. Items share the width only when they really overlap on
+ * screen (their drawn boxes, minimum height included, so two short items never cover each other — A-08); a group
+ * of overlapping items gets as many columns as it needs and every item of the group the same width. An item that
+ * overlaps nothing takes the full width.
+ */
+export function layoutTimedItems<T extends CalendarViewItem>(items: readonly T[], day: string, minHours = 0): TimedLayout<T>[] {
+  const placed = items
+    .map((item) => ({ item, position: gridPosition(item, day, minHours) }))
+    .filter((entry): entry is { item: T; position: { top: number; height: number } } => entry.position !== null)
+    .map(({ item, position }) => ({ item, top: position.top, height: position.height, column: 0, columns: 1 }))
+    .sort((a, b) => a.top - b.top || b.height - a.height);
+
+  const result: TimedLayout<T>[] = [];
+  let group: TimedLayout<T>[] = [];
+  let columnEnds: number[] = [];
+  let groupBottom = -Infinity;
+  const EPSILON = 1e-9;
+  const closeGroup = () => {
+    for (const entry of group) entry.columns = columnEnds.length;
+    result.push(...group);
+    group = [];
+    columnEnds = [];
+  };
+  for (const entry of placed) {
+    if (group.length > 0 && entry.top >= groupBottom - EPSILON) closeGroup();
+    let column = columnEnds.findIndex((bottom) => bottom <= entry.top + EPSILON);
+    if (column === -1) column = columnEnds.length;
+    columnEnds[column] = entry.top + entry.height;
+    entry.column = column;
+    group.push(entry);
+    groupBottom = group.length === 1 ? entry.top + entry.height : Math.max(groupBottom, entry.top + entry.height);
+  }
+  if (group.length > 0) closeGroup();
+  return result;
+}
+
+/** Grid hours 07…19 (each row is one hour; the 20:00 line closes the grid). */
 export function gridHours(): number[] {
   return Array.from({ length: GRID_END_HOUR - GRID_START_HOUR }, (_, index) => GRID_START_HOUR + index);
 }

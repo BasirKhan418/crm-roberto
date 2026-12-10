@@ -96,6 +96,15 @@ function escapeHtml(text: string): string {
     .replace(/'/g, "&#039;");
 }
 
+/** French typography puts a (narrow no-break) space before ":" ("Quand :"); English does not ("When:"). */
+function detailColon(locale: TranslationLocale): string {
+  return locale === 'fr' ? '\u202f:' : ':';
+}
+
+function capitalizeFirst(value: string, locale: TranslationLocale): string {
+  return value ? value.charAt(0).toLocaleUpperCase(locale) + value.slice(1) : value;
+}
+
 function buildDocumentEmailTemplate({
   subject,
   companyName,
@@ -136,7 +145,7 @@ function buildDocumentEmailTemplate({
   const rows = details
     .map(
       (item) =>
-        `<tr><td style="padding:2px 0;color:#6b7280;font-size:12px;">${escapeHtml(item.label)}:</td><td style="padding:2px 0;color:#1a2e44;font-size:12px;font-weight:600;text-align:right;">${escapeHtml(item.value)}</td></tr>`
+        `<tr><td style="padding:2px 0;color:#6b7280;font-size:12px;">${escapeHtml(item.label)}${detailColon(locale)}</td><td style="padding:2px 0;color:#1a2e44;font-size:12px;font-weight:600;text-align:right;">${escapeHtml(item.value)}</td></tr>`
     )
     .join("\n");
 
@@ -867,6 +876,7 @@ export async function sendCalendarReminder({
   companyName,
   title,
   when,
+  startsIn,
   location,
   url,
   locale = 'fr',
@@ -876,14 +886,23 @@ export async function sendCalendarReminder({
   companyName: string;
   title: string;
   when: string;
+  /** QA A-11: time left at the actual send time ("in 5 minutes" + "starts in 5 minutes"), lib/calendar/time-until.ts. */
+  startsIn?: { short: string; phrase: string } | null;
   location?: string | null;
   url: string;
   locale?: TranslationLocale;
 }) {
-  const subject = translate(locale, 'calendar.email.subject', { title });
-  const details = [{ label: translate(locale, 'calendar.email.whenLabel'), value: when }];
+  const subject = startsIn
+    ? translate(locale, 'calendar.email.subjectTimed', { title, startsIn: startsIn.short })
+    : translate(locale, 'calendar.email.subject', { title });
+  const details = [
+    ...(startsIn ? [{ label: translate(locale, 'calendar.email.startsLabel'), value: capitalizeFirst(startsIn.short, locale) }] : []),
+    { label: translate(locale, 'calendar.email.whenLabel'), value: capitalizeFirst(when, locale) },
+  ];
   if (location) details.push({ label: translate(locale, 'calendar.email.locationLabel'), value: location });
-  const messageBody = translate(locale, 'calendar.email.body', { title, when });
+  const messageBody = startsIn
+    ? translate(locale, 'calendar.email.bodyTimed', { title, when, phrase: startsIn.phrase })
+    : translate(locale, 'calendar.email.body', { title, when });
   const html = buildDocumentEmailTemplate({
     subject,
     companyName,

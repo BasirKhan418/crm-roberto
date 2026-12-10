@@ -44,7 +44,7 @@ All cron routes are protected by `CRON_SECRET`: header `Authorization: Bearer <C
 | Route | Schedule | What |
 |---|---|---|
 | `/api/cron/reminders` | 07:00 and 19:00 UTC | invoice payment reminders (+ recurring invoices) and, since M07 (M07-D14), the two daily passes below (so Vercel Hobby runs them through its one daily cron) |
-| `/api/cron/calendar-reminders` | every 15 min | appointment reminders, task due soon / overdue |
+| `/api/cron/calendar-reminders` | every minute | appointment reminders, task due soon / overdue |
 | `/api/cron/construction-reminders` | every 5 min | site reminders: start, departure, incomplete checklist (push, email, SMS) |
 | `/api/cron/delivery-risks` | every 2 h (minute 10) | purchase-order delivery risks (overdue, needed before the expected date, short delivery) → managers, once per order and flag. Scheduler job `delivery-risks` only, never `vercel.json` (M06-D2) |
 | `/api/cron/invoice-schedule` | daily 06:00 Luxembourg (+ every `/api/cron/reminders` run) | M07 invoicing schedule: planned steps due today (with auto-proposal) become "proposed" and the managers who may issue invoices get a bell / push / email "invoice ready to issue" linking to the project's billing tab. **Never issues an invoice.** Scheduler job `invoice-schedule`; no `vercel.json` entry (M07-D14) |
@@ -57,7 +57,7 @@ All cron routes are protected by `CRON_SECRET`: header `Authorization: Bearer <C
   - **Or an HTTP cron service** (e.g. cron-job.org, EasyCron) calling `/api/cron/calendar-reminders`, `/api/cron/construction-reminders` and `/api/cron/delivery-risks` (at least) with the Authorization header at the schedules above.
 - **Vercel Pro:** you may add the frequent crons to `vercel.json` instead:
   ```json
-  { "path": "/api/cron/calendar-reminders", "schedule": "*/15 * * * *" },
+  { "path": "/api/cron/calendar-reminders", "schedule": "* * * * *" },
   { "path": "/api/cron/construction-reminders", "schedule": "*/5 * * * *" }
   ```
   Never add them while the team is on Hobby: the whole deployment would be refused (§1).
@@ -266,7 +266,7 @@ compose file sets `VALKEY_URL=redis://valkey:6379` for every service):
 4. Upload a document on a project. It appears and downloads (S3 presign).
 5. `curl -H "Authorization: Bearer $CRON_SECRET" https://<domain>/api/cron/construction-reminders` → `{"success":true,"totals":{…}}`. Without the header → 401.
 6. Check the 15 / 5-minute crons:
-   - **PM2:** `pm2 logs roby-scheduler` shows `[cron-construction] Request succeeded` every 5 minutes and `[cron-calendar] Request succeeded` every 15.
+   - **PM2:** `pm2 logs roby-scheduler` shows `[cron-construction] Request succeeded` every 5 minutes and `[cron-calendar] Request succeeded` every minute.
    - **Vercel:** check the external scheduler's history instead.
 7. `GET https://<domain>/manifest.webmanifest` → 200 JSON. `GET https://<domain>/sw.js` → 200 with `Service-Worker-Allowed: /`.
 8. Profile → **Send test notification** on a phone with the app installed. The push arrives.

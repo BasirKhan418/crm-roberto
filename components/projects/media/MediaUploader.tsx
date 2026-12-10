@@ -1,6 +1,6 @@
 'use client';
 
-import { useMemo, useRef, useState, type DragEvent } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useForm, useWatch, type Resolver } from 'react-hook-form';
 
@@ -10,6 +10,7 @@ import { toast } from 'sonner';
 import { ResponsivePanel } from '@/components/business/ResponsivePanel';
 import { useLocale } from '@/components/providers/locale-provider';
 import { Button } from '@/components/ui/button';
+import { FileDropZone } from '@/components/ui/file-drop-zone';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
@@ -70,7 +71,6 @@ export function MediaUploader({
   const isPhone = useIsMobile();
   const pickerRef = useRef<HTMLInputElement>(null);
   const cameraRef = useRef<HTMLInputElement>(null);
-  const [dragging, setDragging] = useState(false);
   const [filesError, setFilesError] = useState<string | null>(null);
   const [workItemQuery, setWorkItemQuery] = useState('');
   const { items: workItems } = useWorkItems(projectId);
@@ -103,12 +103,6 @@ export function MediaUploader({
   function pick(files: FileList | null) {
     setFilesError(null);
     queue.addFiles(files);
-  }
-
-  function onDrop(event: DragEvent<HTMLDivElement>) {
-    event.preventDefault();
-    setDragging(false);
-    if (!busy) pick(event.dataTransfer.files);
   }
 
   async function finish(done: number, mediaIds: string[] = []) {
@@ -182,16 +176,7 @@ export function MediaUploader({
 
   return (
     <form onSubmit={(event) => void submit(event)} className="space-y-4 pt-2" noValidate data-testid="media-uploader" data-mode={mode}>
-      <div
-        onDragOver={(event) => {
-          event.preventDefault();
-          setDragging(true);
-        }}
-        onDragLeave={() => setDragging(false)}
-        onDrop={onDrop}
-        className={cn('space-y-3 rounded-lg border-2 border-dashed p-3 text-center text-sm', dragging ? 'border-primary bg-primary/5' : 'border-border')}
-        data-testid="media-upload-dropzone"
-      >
+      <FileDropZone onFiles={(files) => pick(files)} onPick={() => pickerRef.current?.click()} disabled={busy} className="space-y-3 p-3" testId="media-upload-dropzone">
         <UploadCloudIcon className="mx-auto hidden size-8 text-muted-foreground md:block" aria-hidden />
         <p className="hidden md:block">{t('dropHere')}</p>
         <div className="grid gap-2 sm:grid-cols-2">
@@ -234,7 +219,7 @@ export function MediaUploader({
           data-testid="media-upload-input"
         />
         <p className="text-xs text-muted-foreground">{t('hint')}</p>
-      </div>
+      </FileDropZone>
 
       {queue.chips.length > 0 ? (
         <section aria-labelledby="media-upload-files-title" className="space-y-2">

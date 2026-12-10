@@ -101,14 +101,15 @@ export function CalendarWorkspace({
   const { projects } = useProjects({ limit: 100, sortBy: 'number', sortOrder: 'desc' }, permissions.canViewProjects);
 
   const range = fetchRange(view, anchor);
-  const query = { ...range, userId: permissions.canFilterUsers && userId ? userId : null, projectId };
+  // locale in the key: deadline titles are translated by the server, so a language switch refetches them (QA group 1).
+  const query = { ...range, userId: permissions.canFilterUsers && userId ? userId : null, projectId, locale };
   const { items, sources, isLoading, error, mutate } = useCalendar(query);
 
   // Warm the next period (M03 §6 F4).
   const nextAnchor = shiftAnchor(view, anchor, 1);
   useEffect(() => {
-    prefetchCalendar({ ...fetchRange(view, nextAnchor), userId: query.userId, projectId });
-  }, [view, nextAnchor, query.userId, projectId]);
+    prefetchCalendar({ ...fetchRange(view, nextAnchor), userId: query.userId, projectId, locale });
+  }, [view, nextAnchor, query.userId, projectId, locale]);
 
   const days = useMemo(() => visibleDays(view, anchor), [view, anchor]);
   const visibleItems = useMemo(() => items.filter((item) => !hidden.includes(filterOfSource(item.source))), [items, hidden]);

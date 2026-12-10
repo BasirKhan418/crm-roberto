@@ -405,7 +405,7 @@ pm2 ls
 | Job | Route | Schedule |
 |---|---|---|
 | `reminders` | `/api/cron/reminders` | `0 7 * * *` and `0 19 * * *` UTC |
-| `calendar` | `/api/cron/calendar-reminders` | `*/15 * * * *` |
+| `calendar` | `/api/cron/calendar-reminders` | `* * * * *` (every minute) |
 | `construction` | `/api/cron/construction-reminders` | `*/5 * * * *` |
 | `delivery-risks` | `/api/cron/delivery-risks` | `10 */2 * * *` |
 | `invoice-schedule` | `/api/cron/invoice-schedule` | `0 6 * * *` Europe/Luxembourg |

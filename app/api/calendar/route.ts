@@ -51,7 +51,7 @@ export async function GET(request: NextRequest) {
       sources: parsed.data.sources,
       userFilter: parsed.data.userId ?? null,
       projectId: parsed.data.projectId ?? null,
-      locale: userLocale(auth),
+      locale: parsed.data.locale ?? userLocale(auth),
     });
     return NextResponse.json({
       success: true,

@@ -1,6 +1,6 @@
 'use client';
 
-import { useRef, useState, type DragEvent, type FormEvent } from 'react';
+import { useRef, useState, type FormEvent } from 'react';
 
 import { Loader2Icon, UploadCloudIcon } from 'lucide-react';
 import { toast } from 'sonner';
@@ -8,6 +8,7 @@ import { toast } from 'sonner';
 import { ResponsivePanel } from '@/components/business/ResponsivePanel';
 import { useLocale } from '@/components/providers/locale-provider';
 import { Button } from '@/components/ui/button';
+import { FileDropZone } from '@/components/ui/file-drop-zone';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
@@ -15,7 +16,6 @@ import { apiFieldErrors, apiMessageText, sendBusinessRequest } from '@/hooks/bus
 import { USER_DOCUMENT_CATEGORIES, guessDocumentMimeType } from '@/lib/documents/constants';
 import { formatFileSize } from '@/lib/documents/format';
 import { translate } from '@/lib/i18n/messages';
-import { cn } from '@/lib/utils';
 
 /** Browsers do not report a type for DWG/DXF and some Office files: fall back to the extension. */
 export function fileMimeType(file: File): string {
@@ -71,18 +71,11 @@ export function DocumentUploadPanel({
   const [note, setNote] = useState('');
   const [progress, setProgress] = useState<number | null>(null);
   const [errors, setErrors] = useState<Record<string, string>>({});
-  const [dragging, setDragging] = useState(false);
   const isVersion = Boolean(documentId);
 
   function pick(next: File | null) {
     setFile(next);
     if (next && !isVersion && !name.trim()) setName(next.name.replace(/\.[^.]+$/, '').slice(0, 200));
-  }
-
-  function onDrop(event: DragEvent<HTMLDivElement>) {
-    event.preventDefault();
-    setDragging(false);
-    pick(event.dataTransfer.files?.[0] ?? null);
   }
 
   async function submit(event: FormEvent<HTMLFormElement>) {
@@ -151,15 +144,7 @@ export function DocumentUploadPanel({
   return (
     <ResponsivePanel open={open} onOpenChange={onOpenChange} title={isVersion ? t('newVersionTitle') : t('uploadTitle')} description={documentName ?? undefined} testId="doc-upload-panel">
       <form onSubmit={(event) => void submit(event)} className="space-y-4 pt-2" noValidate>
-        <div
-          onDragOver={(event) => {
-            event.preventDefault();
-            setDragging(true);
-          }}
-          onDragLeave={() => setDragging(false)}
-          onDrop={onDrop}
-          className={cn('rounded-lg border-2 border-dashed p-4 text-center text-sm', dragging ? 'border-primary bg-primary/5' : 'border-border')}
-        >
+        <FileDropZone onFiles={(files) => pick(files?.[0] ?? null)} onPick={() => inputRef.current?.click()} disabled={busy} className="p-4" testId="doc-upload-dropzone">
           <UploadCloudIcon className="mx-auto mb-2 size-8 text-muted-foreground" aria-hidden />
           <p>
             {t('dropHere')}{' '}
@@ -189,7 +174,7 @@ export function DocumentUploadPanel({
             </p>
           ) : null}
           {error('file')}
-        </div>
+        </FileDropZone>
 
         {!isVersion ? (
           <>

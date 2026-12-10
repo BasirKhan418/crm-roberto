@@ -62,8 +62,10 @@ const pageMessages = {
     categoryNameEnPlaceholder: 'Example: Fuel',
     categoryNameFrPlaceholder: 'Example: Carburant',
     sortOrder: 'Sort order',
-    active: 'Active',
+    active: 'Active category',
     activeDescription: 'Active categories are available in expense forms and filters.',
+    enabledState: 'Enabled',
+    disabledState: 'Disabled',
     add: 'Add category',
     adding: 'Adding...',
     save: 'Save',
@@ -72,8 +74,8 @@ const pageMessages = {
     moveUp: 'Move up',
     moveDown: 'Move down',
     defaultTag: 'Default',
-    activeTag: 'Active',
-    inactiveTag: 'Archived',
+    activeTag: 'Enabled',
+    inactiveTag: 'Disabled',
     slugPrefix: 'Slug',
     canonicalPrefix: 'Canonical key',
     delete: 'Delete',
@@ -111,8 +113,10 @@ const pageMessages = {
     categoryNameEnPlaceholder: 'Exemple : Fuel',
     categoryNameFrPlaceholder: 'Exemple : Carburant',
     sortOrder: 'Ordre',
-    active: 'Active',
-    activeDescription: 'Les catégories actives sont disponibles dans les formulaires et filtres.',
+    active: 'Catégorie active',
+    activeDescription: 'Les catégories actives sont proposées dans les formulaires et les filtres de dépenses.',
+    enabledState: 'Activée',
+    disabledState: 'Désactivée',
     add: 'Ajouter catégorie',
     adding: 'Ajout...',
     save: 'Enregistrer',
@@ -121,8 +125,8 @@ const pageMessages = {
     moveUp: 'Monter',
     moveDown: 'Descendre',
     defaultTag: 'Défaut',
-    activeTag: 'Active',
-    inactiveTag: 'Archivée',
+    activeTag: 'Activée',
+    inactiveTag: 'Désactivée',
     slugPrefix: 'Slug',
     canonicalPrefix: 'Clé canonique',
     delete: 'Supprimer',
@@ -552,19 +556,28 @@ export default function ExpenseCategoriesSettingsPage() {
                 />
               </div>
 
-              <div className="space-y-1.5">
-                <Label>{t.active}</Label>
+              <div className="min-w-0 space-y-1.5">
+                <Label htmlFor="new-category-enabled">{t.active}</Label>
                 <div className="flex h-9 items-center gap-2 rounded-lg border border-border/70 px-2.5">
                   <Switch
+                    id="new-category-enabled"
                     checked={newCategoryEnabled}
                     onCheckedChange={setNewCategoryEnabled}
                     disabled={!canManageExpenses || isBusy('create')}
+                    aria-describedby="new-category-enabled-help"
                   />
-                  <span className="text-xs text-muted-foreground">{t.activeDescription}</span>
+                  <span className="text-xs text-muted-foreground">{newCategoryEnabled ? t.enabledState : t.disabledState}</span>
                 </div>
+                <p id="new-category-enabled-help" className="text-xs leading-snug break-words text-muted-foreground" data-testid="new-category-enabled-help">
+                  {t.activeDescription}
+                </p>
               </div>
 
-              <div className="flex items-end">
+              <div className="space-y-1.5">
+                {/* Same label line as the fields, so the button stays level with the inputs when the help text wraps. */}
+                <Label aria-hidden className="invisible hidden lg:flex">
+                  {t.add}
+                </Label>
                 <Button
                   type="button"
                   onClick={() => void handleCreateCategory()}
@@ -661,10 +674,11 @@ export default function ExpenseCategoriesSettingsPage() {
                         />
                       </div>
 
-                      <div className="space-y-1.5">
-                        <Label>{t.active}</Label>
+                      <div className="min-w-0 space-y-1.5">
+                        <Label htmlFor={`category-enabled-${category._id}`}>{t.active}</Label>
                         <div className="flex h-9 items-center gap-2 rounded-lg border border-border/70 px-2.5">
                           <Switch
+                            id={`category-enabled-${category._id}`}
                             checked={draft.isEnabled}
                             onCheckedChange={(nextChecked) => {
                               void handleToggleCategory(category, nextChecked);
@@ -672,7 +686,7 @@ export default function ExpenseCategoriesSettingsPage() {
                             disabled={!canManageExpenses || rowBusy}
                           />
                           <span className="text-xs text-muted-foreground">
-                            {draft.isEnabled ? t.activeTag : t.inactiveTag}
+                            {draft.isEnabled ? t.enabledState : t.disabledState}
                           </span>
                         </div>
                       </div>

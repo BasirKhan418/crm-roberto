@@ -14,8 +14,8 @@ const BASE_URL =
 
 const ENDPOINT = `${BASE_URL.replace(/\/$/, '')}/api/cron/reminders`;
 
-// Jobs this scheduler runs (comma list): reminders (daily invoice reminders 07:00 + 19:00 UTC), calendar (every 15
-// min), construction (every 5 min), delivery-risks (every 2 hours, M06), invoice-schedule (daily 06:00 Luxembourg, M07),
+// Jobs this scheduler runs (comma list): reminders (daily invoice reminders 07:00 + 19:00 UTC), calendar (every
+// minute), construction (every 5 min), delivery-risks (every 2 hours, M06), invoice-schedule (daily 06:00 Luxembourg, M07),
 // licences (daily 06:15 Luxembourg, M09).
 // Default: all. On Vercel Hobby, vercel.json only runs the daily invoice reminders (which also run the M07 daily passes),
 // so an external scheduler sets CRON_SCHEDULER_JOBS=calendar,construction,delivery-risks,invoice-schedule,licences
@@ -98,7 +98,7 @@ if (JOBS.has('reminders')) {
   );
 }
 
-// M03/B3: calendar appointment reminders + task due soon / overdue, every 15 minutes (not in vercel.json: Vercel Hobby
+// M03/B3: calendar appointment reminders + task due soon / overdue, every minute (not in vercel.json: Vercel Hobby
 // only allows daily crons; on Vercel Pro it can be added there instead, see DEPLOYMENT.md).
 const CALENDAR_ENDPOINT = `${BASE_URL.replace(/\/$/, '')}/api/cron/calendar-reminders`;
 
@@ -124,9 +124,14 @@ async function triggerCalendarCron() {
   }
 }
 
+// QA A-01: every MINUTE, not every 15. A reminder is sent by the first run after (start − minutesBefore); with a
+// 15-minute cadence a "5 minutes before" reminder for a 10:00 appointment (due 09:55) only left at 10:00. The pass is
+// idempotent (conditional sentAt claim) and Redis-locked, so a one-minute cadence never double-sends.
+const CALENDAR_SCHEDULE = '* * * * *';
+
 if (JOBS.has('calendar')) {
   cron.schedule(
-    '*/15 * * * *',
+    CALENDAR_SCHEDULE,
     () => {
       void triggerCalendarCron();
     },
@@ -283,7 +288,7 @@ console.info('[cron-reminders] Scheduler started', {
   endpoint: ENDPOINT,
   schedule: ['0 7 * * *', '0 19 * * *'],
   calendarEndpoint: CALENDAR_ENDPOINT,
-  calendarSchedule: '*/15 * * * *',
+  calendarSchedule: CALENDAR_SCHEDULE,
   constructionEndpoint: CONSTRUCTION_ENDPOINT,
   constructionSchedule: '*/5 * * * *',
   deliveryRisksEndpoint: DELIVERY_RISKS_ENDPOINT,
