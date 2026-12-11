@@ -16,6 +16,7 @@ import { buildValidationError } from '@/utils/api/validation';
 import { invoiceSendRecipientsSchema } from '@/validators/project-billing.schema';
 import { createI18nKey } from "@/lib/i18n/messages";
 import { unexpectedErrorMessage } from "@/lib/i18n/server-messages";
+import { payableTotalOf, type InvoiceRetention } from '@/lib/construction/retention';
 
 export const runtime = 'nodejs';
 
@@ -41,7 +42,7 @@ export async function GET(request: NextRequest, { params }: RouteParams) {
 
     await ConnectDb();
     const invoice = await Invoice.findOne(scopedFilter(auth.tenant, 'userId', { _id: id }))
-      .select('_id userId invoiceNumber dueDate totalIncludingTax clientSnapshot.fullName')
+      .select('_id userId invoiceNumber dueDate totalIncludingTax retention clientSnapshot.fullName')
       .lean();
     if (!invoice) {
       return NextResponse.json({ success: false, message: createI18nKey("serverMessages.invoiceNotFound") }, { status: 404 });
@@ -51,7 +52,8 @@ export async function GET(request: NextRequest, { params }: RouteParams) {
     const payments = await Payment.find(scopedFilter(auth.tenant, 'userId', { invoiceId: invoice._id, status: 'succeeded' }))
       .select('amount')
       .lean();
-    const amountDue = Math.max(0, invoice.totalIncludingTax - payments.reduce((sum, payment) => sum + (payment.amount ?? 0), 0));
+    // Test report C6: a retenue de garantie still withheld is not due yet.
+    const amountDue = Math.max(0, payableTotalOf(invoice as { totalIncludingTax?: number; retention?: InvoiceRetention | null }) - payments.reduce((sum, payment) => sum + (payment.amount ?? 0), 0));
 
     const companyResult = await getCompanyProfileByUserId(
       auth.tenant,

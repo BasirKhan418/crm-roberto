@@ -2,7 +2,7 @@
 
 import { useMemo, useState } from 'react';
 
-import { Columns3Icon, FilterIcon, ListIcon, Loader2Icon, PlusIcon, RotateCcwIcon } from 'lucide-react';
+import { Columns3Icon, FilterIcon, ListIcon, Loader2Icon, PlusIcon, RotateCcwIcon, XIcon } from 'lucide-react';
 import { toast } from 'sonner';
 
 import { ResponsivePanel } from '@/components/business/ResponsivePanel';
@@ -19,7 +19,7 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { useIsMobile } from '@/hooks/use-mobile';
 import { apiMessageText, sendBusinessRequest } from '@/hooks/business-query';
 import { useProjects } from '@/hooks/useProjects';
-import { useTasks, type TaskListItem } from '@/hooks/useTasks';
+import { useTaskAssignees, useTasks, type TaskListItem } from '@/hooks/useTasks';
 import { translate } from '@/lib/i18n/messages';
 import { OPEN_TASK_STATUSES, TASK_PRIORITIES, TASK_STATUSES, type TaskPriority, type TaskStatus } from '@/lib/tasks/constants';
 import { cn } from '@/lib/utils';
@@ -55,7 +55,10 @@ function Chips<T extends string>({ legend, values, selected, label, onChange, te
 
 /**
  * M03/F3: quick add + filters + grouped list or board of tasks. Used by /tasks (My / All) and by the project
- * Tasks tab (projectId). Quick add creates a task assigned to the current user (in the project when given).
+ * Tasks tab (projectId). Quick add creates a task assigned to the current user (or the person picked), in the
+ * project given or picked: where projects are visible, a task added from /tasks needs a project (test report C9).
+ * A task ticked in the list stays there, struck through, until the filters change, and the active filters are
+ * always listed above the tasks.
  */
 export function TaskWorkspace({
   assigneeId,
@@ -64,6 +67,7 @@ export function TaskWorkspace({
   canEdit,
   canCreate,
   canViewProjects,
+  canAssignOthers = false,
   onOpenTask,
   testScope = 'tasks',
 }: {
@@ -73,6 +77,8 @@ export function TaskWorkspace({
   canEdit: boolean;
   canCreate: boolean;
   canViewProjects: boolean;
+  /** tasks:manage: quick add may assign someone else (others are refused with 403 by POST /api/tasks). */
+  canAssignOthers?: boolean;
   onOpenTask: (id: string) => void;
   testScope?: string;
 }) {
@@ -84,7 +90,15 @@ export function TaskWorkspace({
   const [filtersOpen, setFiltersOpen] = useState(false);
   const [title, setTitle] = useState('');
   const [adding, setAdding] = useState(false);
-  const { projects } = useProjects({ limit: 100, sortBy: 'name', sortOrder: 'asc' }, canViewProjects && !projectId);
+  const [quickProjectId, setQuickProjectId] = useState('');
+  const [quickAssigneeId, setQuickAssigneeId] = useState('');
+  const [quickDueDate, setQuickDueDate] = useState('');
+  // Tasks ticked done here: kept on screen (struck through) even when the status filter hides done tasks.
+  const [kept, setKept] = useState<Record<string, TaskListItem>>({});
+  const { projects, isLoading: projectsLoading } = useProjects({ limit: 100, sortBy: 'name', sortOrder: 'asc' }, canViewProjects && !projectId);
+  const assignees = useTaskAssignees(canCreate && canAssignOthers);
+  const needsProject = !projectId && canViewProjects;
+  const quickProject = quickProjectId || (needsProject ? filters.projectId : '');
 
   const params = useMemo(() => {
     const out: Record<string, string | string[]> = { limit: String(LIST_LIMIT), sortBy: 'dueDate', sortOrder: 'asc' };
@@ -100,13 +114,70 @@ export function TaskWorkspace({
   }, [assigneeId, projectId, filters, view]);
   const { tasks, pagination, isLoading, error, mutate } = useTasks(params);
   const filtered = JSON.stringify(filters) !== JSON.stringify(DEFAULT_FILTERS);
+  const listTasks = useMemo(() => {
+    const ids = new Set(tasks.map((task) => task._id));
+    const extra = Object.values(kept).filter((task) => !ids.has(task._id));
+    return extra.length > 0 ? [...tasks, ...extra] : tasks;
+  }, [tasks, kept]);
+  const shownTasks = view === 'list' ? listTasks : tasks;
+
+  function updateFilters(next: Filters) {
+    setFilters(next);
+    setKept({});
+  }
+
+  function onToggled(task: TaskListItem, to: TaskStatus) {
+    setKept((current) => {
+      const next = { ...current };
+      if (to === 'done') next[task._id] = { ...task, status: 'done' };
+      else delete next[task._id];
+      return next;
+    });
+  }
+
+  const dayLabel = (value: string) => new Date(`${value}T12:00:00`).toLocaleDateString(locale === 'fr' ? 'fr-FR' : 'en-GB');
+  const activeFilters: Array<{ key: string; label: string; remove: () => void }> = [
+    ...(view === 'list'
+      ? filters.statuses.map((status) => ({
+          key: `status-${status}`,
+          label: taskStatusLabel(locale, status),
+          remove: () => updateFilters({ ...filters, statuses: filters.statuses.filter((item) => item !== status) }),
+        }))
+      : []),
+    ...filters.priorities.map((priority) => ({
+      key: `priority-${priority}`,
+      label: translate(locale, `tasks.priorities.${priority}`),
+      remove: () => updateFilters({ ...filters, priorities: filters.priorities.filter((item) => item !== priority) }),
+    })),
+    ...(!projectId && filters.projectId
+      ? [
+          {
+            key: 'project',
+            label: (() => {
+              const project = projects.find((item) => item._id === filters.projectId);
+              return project ? `${project.number} · ${project.name}` : t('project');
+            })(),
+            remove: () => updateFilters({ ...filters, projectId: '' }),
+          },
+        ]
+      : []),
+    ...(filters.dueAfter ? [{ key: 'due-after', label: `${t('dueFrom')} ${dayLabel(filters.dueAfter)}`, remove: () => updateFilters({ ...filters, dueAfter: '' }) }] : []),
+    ...(filters.dueBefore ? [{ key: 'due-before', label: `${t('dueTo')} ${dayLabel(filters.dueBefore)}`, remove: () => updateFilters({ ...filters, dueBefore: '' }) }] : []),
+  ];
+  const doneHidden = view === 'list' && filters.statuses.length > 0 && !filters.statuses.includes('done');
 
   async function quickAdd() {
     const value = title.trim();
     if (!value || adding) return;
+    if (needsProject && !quickProject) {
+      toast.error(t('quickAddProjectRequired'));
+      return;
+    }
     setAdding(true);
-    const body: Record<string, unknown> = { title: value, assigneeId: userId ?? null };
+    const body: Record<string, unknown> = { title: value, assigneeId: quickAssigneeId || userId || null };
     if (projectId) body.projectId = projectId;
+    else if (quickProject) body.projectId = quickProject;
+    if (quickDueDate) body.dueDate = quickDueDate;
     const result = await sendBusinessRequest('/api/tasks', 'POST', body);
     setAdding(false);
     if (!result.ok) {
@@ -114,6 +185,7 @@ export function TaskWorkspace({
       return;
     }
     setTitle('');
+    setQuickDueDate('');
     toast.success(t('created'));
     await mutate();
   }
@@ -131,14 +203,14 @@ export function TaskWorkspace({
   const filterFields = (
     <div className="space-y-3">
       {view === 'list' ? (
-        <Chips legend={t('status')} values={TASK_STATUSES} selected={filters.statuses} label={(value) => taskStatusLabel(locale, value)} onChange={(statuses) => setFilters({ ...filters, statuses })} testId={`${testScope}-filter-status`} />
+        <Chips legend={t('status')} values={TASK_STATUSES} selected={filters.statuses} label={(value) => taskStatusLabel(locale, value)} onChange={(statuses) => updateFilters({ ...filters, statuses })} testId={`${testScope}-filter-status`} />
       ) : null}
-      <Chips legend={t('priority')} values={TASK_PRIORITIES} selected={filters.priorities} label={(value) => translate(locale, `tasks.priorities.${value}`)} onChange={(priorities) => setFilters({ ...filters, priorities })} testId={`${testScope}-filter-priority`} />
+      <Chips legend={t('priority')} values={TASK_PRIORITIES} selected={filters.priorities} label={(value) => translate(locale, `tasks.priorities.${value}`)} onChange={(priorities) => updateFilters({ ...filters, priorities })} testId={`${testScope}-filter-priority`} />
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
         {!projectId && canViewProjects ? (
           <div className="space-y-1">
             <Label htmlFor={`${testScope}-filter-project`} className="text-xs">{t('project')}</Label>
-            <select id={`${testScope}-filter-project`} className="h-10 w-full rounded-md border bg-background px-2 text-sm" value={filters.projectId} onChange={(event) => setFilters({ ...filters, projectId: event.target.value })}>
+            <select id={`${testScope}-filter-project`} className="h-10 w-full rounded-md border bg-background px-2 text-sm" value={filters.projectId} onChange={(event) => updateFilters({ ...filters, projectId: event.target.value })}>
               <option value="">{t('allProjects')}</option>
               {projects.map((project) => (
                 <option key={project._id} value={project._id}>
@@ -150,11 +222,11 @@ export function TaskWorkspace({
         ) : null}
         <div className="space-y-1">
           <Label htmlFor={`${testScope}-filter-due-after`} className="text-xs">{t('dueFrom')}</Label>
-          <Input id={`${testScope}-filter-due-after`} type="date" value={filters.dueAfter} onChange={(event) => setFilters({ ...filters, dueAfter: event.target.value })} />
+          <Input id={`${testScope}-filter-due-after`} type="date" value={filters.dueAfter} onChange={(event) => updateFilters({ ...filters, dueAfter: event.target.value })} />
         </div>
         <div className="space-y-1">
           <Label htmlFor={`${testScope}-filter-due-before`} className="text-xs">{t('dueTo')}</Label>
-          <Input id={`${testScope}-filter-due-before`} type="date" value={filters.dueBefore} onChange={(event) => setFilters({ ...filters, dueBefore: event.target.value })} />
+          <Input id={`${testScope}-filter-due-before`} type="date" value={filters.dueBefore} onChange={(event) => updateFilters({ ...filters, dueBefore: event.target.value })} />
         </div>
       </div>
     </div>
@@ -164,19 +236,84 @@ export function TaskWorkspace({
     <div className="space-y-3">
       {canCreate ? (
         <form
-          className="flex gap-2"
+          className="space-y-1.5"
           onSubmit={(event) => {
             event.preventDefault();
             void quickAdd();
           }}
         >
-          <Label htmlFor={`${testScope}-quick-add`} className="sr-only">
-            {t('quickAddLabel')}
-          </Label>
-          <Input id={`${testScope}-quick-add`} data-testid="task-quick-add" className="h-10" value={title} maxLength={200} placeholder={t('quickAddPlaceholder')} onChange={(event) => setTitle(event.target.value)} disabled={adding} />
-          <Button type="submit" className="h-10" disabled={adding || !title.trim()} aria-label={t('quickAddLabel')} data-testid="task-quick-add-submit">
-            {adding ? <Loader2Icon className="size-4 animate-spin" aria-hidden /> : <PlusIcon className="size-4" aria-hidden />}
-          </Button>
+          <div className="flex flex-wrap gap-2">
+            <Label htmlFor={`${testScope}-quick-add`} className="sr-only">
+              {t('quickAddLabel')}
+            </Label>
+            <Input id={`${testScope}-quick-add`} data-testid="task-quick-add" className="h-10 min-w-0 flex-[1_1_14rem]" value={title} maxLength={200} placeholder={t('quickAddPlaceholder')} onChange={(event) => setTitle(event.target.value)} disabled={adding} />
+            {needsProject ? (
+              <>
+                <Label htmlFor={`${testScope}-quick-add-project`} className="sr-only">
+                  {t('project')}
+                </Label>
+                <select
+                  id={`${testScope}-quick-add-project`}
+                  data-testid="task-quick-add-project"
+                  className={cn('h-10 w-full min-w-0 rounded-md border bg-background px-2 text-sm sm:w-56', !quickProject && 'text-muted-foreground')}
+                  value={quickProject}
+                  required
+                  aria-required="true"
+                  onChange={(event) => setQuickProjectId(event.target.value)}
+                  disabled={adding}
+                >
+                  <option value="">{t('quickAddChooseProject')}</option>
+                  {projects.map((project) => (
+                    <option key={project._id} value={project._id}>
+                      {project.number} · {project.name}
+                    </option>
+                  ))}
+                </select>
+              </>
+            ) : null}
+            {assignees && assignees.length > 1 ? (
+              <>
+                <Label htmlFor={`${testScope}-quick-add-assignee`} className="sr-only">
+                  {t('assignee')}
+                </Label>
+                <select
+                  id={`${testScope}-quick-add-assignee`}
+                  data-testid="task-quick-add-assignee"
+                  className="h-10 w-[calc(50%-0.25rem)] min-w-0 rounded-md border bg-background px-2 text-sm sm:w-44"
+                  value={quickAssigneeId || userId || ''}
+                  onChange={(event) => setQuickAssigneeId(event.target.value)}
+                  disabled={adding}
+                >
+                  {assignees.map((person) => (
+                    <option key={person._id} value={person._id}>
+                      {person._id === userId ? t('quickAddMe', { name: person.name }) : person.name}
+                    </option>
+                  ))}
+                </select>
+              </>
+            ) : null}
+            <Label htmlFor={`${testScope}-quick-add-due`} className="sr-only">
+              {t('quickAddDue')}
+            </Label>
+            <Input
+              id={`${testScope}-quick-add-due`}
+              data-testid="task-quick-add-due"
+              type="date"
+              className="h-10 w-[calc(50%-0.25rem)] min-w-0 flex-1 sm:w-40 sm:flex-none"
+              value={quickDueDate}
+              title={t('quickAddDue')}
+              onChange={(event) => setQuickDueDate(event.target.value)}
+              disabled={adding}
+            />
+            <Button type="submit" className="h-10" disabled={adding || !title.trim() || (needsProject && !quickProject)} aria-label={t('quickAddLabel')} data-testid="task-quick-add-submit">
+              {adding ? <Loader2Icon className="size-4 animate-spin" aria-hidden /> : <PlusIcon className="size-4" aria-hidden />}
+            </Button>
+          </div>
+          {needsProject && !quickProject ? (
+            <p className="text-xs text-muted-foreground" data-testid="task-quick-add-hint">
+              {!projectsLoading && projects.length === 0 ? t('quickAddNoProject') : t('quickAddProjectHint')}
+            </p>
+          ) : null}
         </form>
       ) : null}
 
@@ -194,7 +331,7 @@ export function TaskWorkspace({
           </div>
           <div className="flex gap-2">
             {filtered ? (
-              <Button type="button" variant="ghost" size="sm" onClick={() => setFilters(DEFAULT_FILTERS)}>
+              <Button type="button" variant="ghost" size="sm" onClick={() => updateFilters(DEFAULT_FILTERS)}>
                 <RotateCcwIcon className="size-3.5" aria-hidden />
                 {t('clearFilters')}
               </Button>
@@ -203,11 +340,33 @@ export function TaskWorkspace({
               <Button type="button" variant="outline" size="sm" onClick={() => setFiltersOpen(true)} data-testid={`${testScope}-filters-open`}>
                 <FilterIcon className="size-3.5" aria-hidden />
                 {t('filters')}
+                {activeFilters.length > 0 ? <span className="rounded-full bg-primary px-1.5 text-[10px] font-semibold text-primary-foreground">{activeFilters.length}</span> : null}
               </Button>
             ) : null}
           </div>
         </div>
         {isMobile ? null : filterFields}
+        {activeFilters.length > 0 ? (
+          <div className="flex flex-wrap items-center gap-1.5 border-t pt-2.5 text-xs" data-testid={`${testScope}-active-filters`}>
+            <span className="font-medium text-muted-foreground">{t('activeFilters')}</span>
+            {activeFilters.map((filter) => (
+              <span key={filter.key} className="inline-flex items-center gap-1 rounded-full border border-primary/40 bg-primary/10 py-0.5 pl-2.5 pr-1 font-medium text-foreground" data-testid={`${testScope}-active-filter-${filter.key}`}>
+                {filter.label}
+                <button type="button" className="inline-flex size-6 items-center justify-center rounded-full hover:bg-primary/20" aria-label={t('removeFilter', { label: filter.label })} onClick={filter.remove}>
+                  <XIcon className="size-3" aria-hidden />
+                </button>
+              </span>
+            ))}
+            {doneHidden ? (
+              <span className="basis-full text-muted-foreground sm:basis-auto" data-testid={`${testScope}-done-hidden`}>
+                {t('doneHidden')}{' '}
+                <button type="button" className="font-medium text-primary underline-offset-2 hover:underline" onClick={() => updateFilters({ ...filters, statuses: [...filters.statuses, 'done'] })}>
+                  {t('showDone')}
+                </button>
+              </span>
+            ) : null}
+          </div>
+        ) : null}
       </div>
 
       {error ? (
@@ -217,14 +376,14 @@ export function TaskWorkspace({
             {t('retry')}
           </Button>
         </div>
-      ) : isLoading && tasks.length === 0 ? (
+      ) : isLoading && shownTasks.length === 0 ? (
         <Skeleton className="h-48 w-full rounded-2xl" />
-      ) : tasks.length === 0 ? (
+      ) : shownTasks.length === 0 ? (
         <EmptyState message={filtered ? t('emptyFiltered') : t('empty')} />
       ) : view === 'board' ? (
         <TaskBoard tasks={tasks} canEdit={canEdit} onOpen={onOpenTask} onMove={(task, to) => void move(task, to)} />
       ) : (
-        <TaskList tasks={tasks} canEdit={canEdit} showProject={!projectId} onOpen={onOpenTask} onChanged={mutate} />
+        <TaskList tasks={listTasks} canEdit={canEdit} showProject={!projectId} onOpen={onOpenTask} onChanged={mutate} onToggled={onToggled} />
       )}
       {pagination && pagination.total > tasks.length ? <p className="text-xs text-muted-foreground">{t('moreTasks', { shown: tasks.length, total: pagination.total })}</p> : null}
 

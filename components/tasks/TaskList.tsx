@@ -24,12 +24,14 @@ function TaskRow({
   showProject,
   onOpen,
   onChanged,
+  onToggled,
 }: {
   task: TaskListItem;
   canEdit: boolean;
   showProject: boolean;
   onOpen: (id: string) => void;
   onChanged: () => Promise<unknown>;
+  onToggled?: (task: TaskListItem, to: TaskListItem['status']) => void;
 }) {
   const { locale } = useLocale();
   const t = (key: string, vars?: Record<string, string | number>) => translate(locale, `tasks.ui.${key}`, vars);
@@ -47,8 +49,20 @@ function TaskRow({
       toast.error(apiMessageText(locale, result.message));
       return;
     }
-    toast.success(next ? t('completed') : t('reopened'));
-    await onChanged();
+    // A ticked task stays in the list, struck through, even when the status filter hides done tasks, and the
+    // message offers to undo it ("Done · Undo"), so it is never lost from sight.
+    if (next) {
+      onToggled?.(task, to);
+      toast.success(t('completed'), {
+        action: { label: t('undo'), onClick: () => void toggle(false) },
+      });
+      await onChanged();
+    } else {
+      toast.success(t('reopened'));
+      // Reloaded first, so a reopened task does not blink out of the list before the server list has it again.
+      await onChanged();
+      onToggled?.(task, to);
+    }
     setOptimistic(null);
   }
 
@@ -101,12 +115,14 @@ export function TaskList({
   showProject = true,
   onOpen,
   onChanged,
+  onToggled,
 }: {
   tasks: TaskListItem[];
   canEdit: boolean;
   showProject?: boolean;
   onOpen: (id: string) => void;
   onChanged: () => Promise<unknown>;
+  onToggled?: (task: TaskListItem, to: TaskListItem['status']) => void;
 }) {
   const { locale } = useLocale();
   const now = new Date();
@@ -124,7 +140,7 @@ export function TaskList({
           </h3>
           <ul className="divide-y rounded-xl border bg-card">
             {groups.get(group)!.map((task) => (
-              <TaskRow key={task._id} task={task} canEdit={canEdit} showProject={showProject} onOpen={onOpen} onChanged={onChanged} />
+              <TaskRow key={task._id} task={task} canEdit={canEdit} showProject={showProject} onOpen={onOpen} onChanged={onChanged} onToggled={onToggled} />
             ))}
           </ul>
         </section>

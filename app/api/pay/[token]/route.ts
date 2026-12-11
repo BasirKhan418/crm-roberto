@@ -15,6 +15,7 @@ import { isTokenExpired } from '@/lib/tokens';
 import { createI18nKey } from "@/lib/i18n/messages";
 import { isTrialFeatureBlocked } from '@/db/repository/trial';
 import { isTestInvoiceNumber } from '@/lib/trial/config';
+import { payableTotalOf, type InvoiceRetention } from '@/lib/construction/retention';
 
 export const runtime = 'nodejs';
 
@@ -33,20 +34,22 @@ interface TokenCheckoutBody {
 
 async function findInvoiceByPaymentToken(token: string) {
   return Invoice.findOne({ paymentToken: token })
-    .select('_id userId companyId invoiceNumber totalIncludingTax depositAmount status paymentTokenExpiry')
+    .select('_id userId companyId invoiceNumber totalIncludingTax retention depositAmount status paymentTokenExpiry')
     .lean<{
       _id: mongoose.Types.ObjectId;
       userId: mongoose.Types.ObjectId;
       companyId?: mongoose.Types.ObjectId | null;
       invoiceNumber: string;
       totalIncludingTax: number;
+      retention?: InvoiceRetention | null;
       depositAmount?: number;
       status?: string;
       paymentTokenExpiry?: Date | null;
     } | null>();
 }
 
-async function computePaidAndRemaining(tenant: TenantScope, invoiceId: mongoose.Types.ObjectId, totalIncludingTax: number) {
+// Test report C6: `payableTotal` is the total minus a retenue de garantie still withheld (what is due now).
+async function computePaidAndRemaining(tenant: TenantScope, invoiceId: mongoose.Types.ObjectId, totalIncludingTax: number, payableTotal: number = totalIncludingTax) {
   const totals = await Payment.aggregate<{ _id: null; paidTotal: number }>([
     {
       $match: scopedFilter(tenant, 'userId', {
@@ -59,7 +62,7 @@ async function computePaidAndRemaining(tenant: TenantScope, invoiceId: mongoose.
 
   const totalPaid = Math.max(0, Math.round(totals[0]?.paidTotal ?? 0));
   const totalAmount = Math.max(0, Math.round(totalIncludingTax));
-  const remainingAmount = Math.max(0, totalAmount - totalPaid);
+  const remainingAmount = Math.max(0, Math.min(totalAmount, Math.round(payableTotal)) - totalPaid);
 
   return { totalPaid, totalAmount, remainingAmount };
 }
@@ -82,7 +85,8 @@ export async function GET(_request: NextRequest, { params }: RouteParams) {
   const { totalPaid, totalAmount, remainingAmount } = await computePaidAndRemaining(
     tenant,
     invoice._id,
-    invoice.totalIncludingTax
+    invoice.totalIncludingTax,
+    payableTotalOf(invoice)
   );
 
   return NextResponse.json({
@@ -137,7 +141,7 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
       return NextResponse.json({ message: createI18nKey("serverMessages.paymentsAreNotAvailableForThisInvoice") }, { status: 422 });
     }
 
-    const { totalPaid, remainingAmount } = await computePaidAndRemaining(tenant, invoice._id, invoice.totalIncludingTax);
+    const { totalPaid, remainingAmount } = await computePaidAndRemaining(tenant, invoice._id, invoice.totalIncludingTax, payableTotalOf(invoice));
 
     if (remainingAmount <= 0 || invoice.status === 'paid') {
       return NextResponse.json({ message: createI18nKey("serverMessages.invoiceIsAlreadyFullyPaid") }, { status: 422 });

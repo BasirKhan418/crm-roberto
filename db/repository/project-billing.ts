@@ -47,9 +47,11 @@ import {
   type ProjectFinancials,
   type VatBreakdown,
 } from "@/lib/construction/project-finance";
+import { computeRetention, normaliseRetentionPercent, retentionTotals, type InvoiceRetention } from "@/lib/construction/retention";
 import { getBillingSettings } from "@/lib/construction/settings";
 import { createI18nKey, translate } from "@/lib/i18n/messages";
 import { createInvoiceWithUniqueNumber, healInvoiceSequence, isNumberingConflictError } from "@/lib/invoice-number";
+import { isInvoiceDueOnOrBeforeToday } from "@/lib/invoices/overdue";
 import { inTransaction } from "@/lib/materials/stock-ledger";
 import { roundQty } from "@/lib/money";
 import { scopedFilter, type TenantScope } from "@/lib/tenant";
@@ -113,6 +115,7 @@ export type ProjectInvoiceRow = {
   creditedAmountExclTax?: number | null;
   lineItems?: Array<{ kind?: string | null; vatRate?: number | null; totalExcludingTax?: number | null }>;
   scheduleEntryId?: ObjectIdT | null;
+  retention?: InvoiceRetention | null;
 };
 
 export type ProjectFinanceInputs = {
@@ -128,7 +131,7 @@ export type ProjectFinanceInputs = {
 const WORK_ITEM_FIELDS =
   "_id kind status source number description unit order contractQuantity originalContractQuantity unitPriceExcludingTax vatRate completedQuantity invoicedQuantity";
 const INVOICE_FIELDS =
-  "_id invoiceNumber invoiceKind date status totalExcludingTax totalVat totalIncludingTax progressLines advanceRecovery creditNoteOfInvoiceId creditNoteReason creditedAmountExclTax lineItems.kind lineItems.vatRate lineItems.totalExcludingTax scheduleEntryId";
+  "_id invoiceNumber invoiceKind date status totalExcludingTax totalVat totalIncludingTax progressLines advanceRecovery creditNoteOfInvoiceId creditNoteReason creditedAmountExclTax lineItems.kind lineItems.vatRate lineItems.totalExcludingTax scheduleEntryId retention";
 
 const byDateThenId = (a: ProjectInvoiceRow, b: ProjectInvoiceRow) =>
   new Date(a.date).getTime() - new Date(b.date).getTime() || String(a._id).localeCompare(String(b._id));
@@ -241,12 +244,18 @@ type ScheduleEntryRow = {
 type ScheduleRow = {
   _id: ObjectIdT;
   advanceRecoveryMode?: AdvanceRecoveryMode | null;
+  retentionPercent?: number | null;
+  retentionReleaseDate?: Date | null;
   entries?: ScheduleEntryRow[];
   updatedAt?: Date;
 };
 
 export type ScheduleView = {
   advanceRecoveryMode: AdvanceRecoveryMode;
+  /** Test report C6: retenue de garantie, percent of each progress / final invoice incl. VAT (0 = none). */
+  retentionPercent: number;
+  /** Planned release of the retention (YYYY-MM-DD), informative; null when not set. */
+  retentionReleaseDate: string | null;
   entries: Array<{
     _id: string;
     type: ScheduleEntryRow["type"];
@@ -265,6 +274,8 @@ export type ScheduleView = {
 function serializeSchedule(row: ScheduleRow | null, fallbackMode: AdvanceRecoveryMode): ScheduleView {
   return {
     advanceRecoveryMode: row?.advanceRecoveryMode === "final" ? "final" : row?.advanceRecoveryMode === "prorata" ? "prorata" : fallbackMode,
+    retentionPercent: normaliseRetentionPercent(row?.retentionPercent),
+    retentionReleaseDate: row?.retentionReleaseDate ? new Date(row.retentionReleaseDate).toISOString().slice(0, 10) : null,
     entries: [...(row?.entries ?? [])]
       .sort((a, b) => new Date(a.plannedDate).getTime() - new Date(b.plannedDate).getTime() || String(a._id).localeCompare(String(b._id)))
       .map((entry) => ({
@@ -360,9 +371,13 @@ export async function replaceProjectSchedule(params: {
     .reduce((sum, entry) => sum + Number(entry.value ?? 0), 0);
   if (percentAdvances > 100 + 1e-9) throw new BillingError(400, createI18nKey("billing.schedule.advancesOver100"), "entries");
 
+  const releaseDateInput = params.input.retentionReleaseDate;
   const set = {
     entries: next,
     advanceRecoveryMode: params.input.advanceRecoveryMode ?? current?.advanceRecoveryMode ?? settings.advanceRecoveryMode,
+    // Test report C6: omitted = unchanged. A new percentage applies to the invoices issued from now on.
+    retentionPercent: params.input.retentionPercent !== undefined ? normaliseRetentionPercent(params.input.retentionPercent) : normaliseRetentionPercent(current?.retentionPercent),
+    retentionReleaseDate: releaseDateInput === undefined ? current?.retentionReleaseDate ?? null : releaseDateInput === null ? null : dayDate(releaseDateInput),
     updatedBy: oid(params.userId),
   };
   if (current) {
@@ -398,13 +413,82 @@ export async function skipScheduleEntry(params: { companyId: ObjectIdT; projectI
   return getProjectSchedule({ companyId: params.companyId, projectId: params.projectId });
 }
 
+// ── Retention (test report C6) ──────────────────────────────────────────────
+
+export type RetentionRelease = { released: number; amount: number; invoiceIds: string[] };
+
+/**
+ * POST …/billing/retention/release: the retenue de garantie withheld on the project's progress / final invoices is
+ * released (releasedAt = now), so it becomes due: each invoice's payment status is recomputed on its full total
+ * (paid → partial_paid / overdue until the client pays the retention). Nothing withheld → 409.
+ */
+export async function releaseProjectRetention(params: {
+  companyId: ObjectIdT;
+  tenant: TenantScope;
+  projectId: ObjectIdT;
+  userId: string;
+  now?: Date;
+}): Promise<RetentionRelease> {
+  await ConnectDb();
+  const now = params.now ?? new Date();
+  const filter = scopedFilter(params.tenant, "userId", {
+    projectId: params.projectId,
+    invoiceKind: { $in: ["progress", "final"] },
+    "retention.amount": { $gt: 0 },
+    "retention.releasedAt": null,
+  });
+  const rows = await Invoice.find(filter).select("_id totalIncludingTax dueDate status retention").lean<
+    Array<{ _id: ObjectIdT; totalIncludingTax: number; dueDate?: Date | null; status: string; retention?: InvoiceRetention | null }>
+  >();
+  if (rows.length === 0) throw new BillingError(409, createI18nKey("billing.retention.nothingToRelease"));
+
+  const ids = rows.map((row) => row._id);
+  await Invoice.updateMany(
+    scopedFilter(params.tenant, "userId", { _id: { $in: ids }, "retention.releasedAt": null }),
+    { $set: { "retention.releasedAt": now, "retention.releasedBy": oid(params.userId) } }
+  );
+
+  const paid = await Payment.aggregate<{ _id: ObjectIdT; total: number }>([
+    { $match: scopedFilter(params.tenant, "userId", { invoiceId: { $in: ids }, status: "succeeded" }) },
+    { $group: { _id: "$invoiceId", total: { $sum: "$amount" } } },
+  ]);
+  const paidById = new Map<string, number>(paid.map((row) => [String(row._id), Math.max(0, Math.round(row.total ?? 0))]));
+  for (const row of rows) {
+    const total = Math.max(0, Math.round(row.totalIncludingTax ?? 0));
+    const totalPaid = paidById.get(String(row._id)) ?? 0;
+    // Same rule as the payments route: paid ≥ due → paid; due date passed → overdue; some paid → partial.
+    const status = totalPaid >= total ? "paid" : isInvoiceDueOnOrBeforeToday(row.dueDate ?? null) ? "overdue" : totalPaid > 0 ? "partial_paid" : "unpaid";
+    if (status !== row.status) await Invoice.updateOne(scopedFilter(params.tenant, "userId", { _id: row._id }), { $set: { status } });
+  }
+  await invalidateConstructionDashboard(params.companyId);
+  return {
+    released: rows.length,
+    amount: rows.reduce((sum, row) => sum + Math.max(0, Math.round(Number(row.retention?.amount ?? 0))), 0),
+    invoiceIds: ids.map(String),
+  };
+}
+
 // ── Summary ─────────────────────────────────────────────────────────────────
 
 export type BillingSummary = Omit<ProjectFinancials, "perWorkItem"> & {
   perWorkItem: ProjectFinancials["perWorkItem"];
-  invoices: Array<{ id: string; number: string; kind: string; date: string; ht: number; ttc: number; status: string; paid: number; credited: number }>;
+  invoices: Array<{
+    id: string;
+    number: string;
+    kind: string;
+    date: string;
+    ht: number;
+    ttc: number;
+    status: string;
+    paid: number;
+    credited: number;
+    /** Test report C6: retenue de garantie of the invoice (null when none). */
+    retention: { percent: number; amount: number; releasedAt: string | null } | null;
+  }>;
   creditNotes: Array<{ id: string; number: string; date: string; ht: number; ttc: number; originalInvoiceId: string | null; reason: string | null }>;
   schedule: ScheduleView;
+  /** Test report C6: the project's retenue de garantie (cents): still withheld, released, and both. */
+  retention: { percent: number; releaseDate: string | null; withheld: number; released: number; total: number };
 };
 
 export async function getBillingSummary(params: { companyId: ObjectIdT; tenant: TenantScope; projectId: ObjectIdT }): Promise<BillingSummary> {
@@ -424,6 +508,9 @@ export async function getBillingSummary(params: { companyId: ObjectIdT; tenant: 
       status: row.status,
       paid: paidById.get(String(row._id)) ?? 0,
       credited: Number(row.creditedAmountExclTax ?? 0),
+      retention: row.retention
+        ? { percent: Number(row.retention.percent ?? 0), amount: Number(row.retention.amount ?? 0), releasedAt: row.retention.releasedAt ? new Date(row.retention.releasedAt).toISOString() : null }
+        : null,
     })),
     creditNotes: inputs.rows.creditNotes.map((row) => ({
       id: String(row._id),
@@ -435,6 +522,7 @@ export async function getBillingSummary(params: { companyId: ObjectIdT; tenant: 
       reason: row.creditNoteReason ?? null,
     })),
     schedule,
+    retention: { percent: schedule.retentionPercent, releaseDate: schedule.retentionReleaseDate, ...retentionTotals(inputs.rows.invoices) },
   };
 }
 
@@ -473,6 +561,11 @@ export type BillingDraft = {
   /** The project after this invoice (what the PDF's contract summary box prints). */
   after: { C0: number; A: number; CT: number; I: number; R: number };
   recoveryMode: AdvanceRecoveryMode;
+  /**
+   * Test report C6: retenue de garantie withheld on this invoice (progress / final with a schedule percentage), and
+   * the net the client pays now (total incl. VAT − amount). null when nothing is withheld.
+   */
+  retention: { percent: number; amount: number; netToPay: number } | null;
 };
 
 function lineItem(params: { name: string; quantity: number; unitPrice: number; vatRate: number; amount: number; number?: string | null; unit?: string | null }): DraftLineItem {
@@ -512,6 +605,8 @@ export function computeBillingDraft(params: {
   value?: number;
   vatRate?: number;
   recoveryMode: AdvanceRecoveryMode;
+  /** Test report C6: the schedule's retention percentage (0 or omitted = none). */
+  retentionPercent?: number;
   projectName: string;
   locale: BillingLocale;
 }): BillingDraft {
@@ -539,6 +634,7 @@ export function computeBillingDraft(params: {
       warnings: [],
       after: afterOf(advance.totals.totalExcludingTax),
       recoveryMode: params.recoveryMode,
+      retention: null,
     };
   }
 
@@ -551,6 +647,8 @@ export function computeBillingDraft(params: {
     recoveryMode: params.recoveryMode,
     isFinal,
   });
+  const invoiceKind = isFinal ? "final" : "progress";
+  const retention = computeRetention({ invoiceKind, totalIncludingTax: progress.totals.totalIncludingTax, percent: params.retentionPercent });
   return {
     kind: params.kind,
     invoiceKind: isFinal ? "final" : "progress",
@@ -566,16 +664,27 @@ export function computeBillingDraft(params: {
     warnings: progress.warnings,
     after: afterOf(progress.totals.totalExcludingTax),
     recoveryMode: params.recoveryMode,
+    retention: retention ? { ...retention, netToPay: progress.totals.totalIncludingTax - retention.amount } : null,
   };
 }
 
-/** Recovery mode of a project: its schedule's, else the company setting. */
-async function recoveryModeOf(companyId: ObjectIdT, projectId: ObjectIdT, session: ClientSession | null = null): Promise<AdvanceRecoveryMode> {
+/** Recovery mode of a project (its schedule's, else the company setting) and its retention percentage (C6). */
+async function scheduleSettingsOf(
+  companyId: ObjectIdT,
+  projectId: ObjectIdT,
+  session: ClientSession | null = null
+): Promise<{ recoveryMode: AdvanceRecoveryMode; retentionPercent: number }> {
   const [row, settings] = await Promise.all([
-    InvoiceSchedule.findOne({ companyId, projectId }).select("advanceRecoveryMode").session(session).lean<{ advanceRecoveryMode?: AdvanceRecoveryMode | null } | null>(),
+    InvoiceSchedule.findOne({ companyId, projectId })
+      .select("advanceRecoveryMode retentionPercent")
+      .session(session)
+      .lean<{ advanceRecoveryMode?: AdvanceRecoveryMode | null; retentionPercent?: number | null } | null>(),
     getBillingSettings(companyId),
   ]);
-  return row?.advanceRecoveryMode === "final" || row?.advanceRecoveryMode === "prorata" ? row.advanceRecoveryMode : settings.advanceRecoveryMode;
+  return {
+    recoveryMode: row?.advanceRecoveryMode === "final" || row?.advanceRecoveryMode === "prorata" ? row.advanceRecoveryMode : settings.advanceRecoveryMode,
+    retentionPercent: normaliseRetentionPercent(row?.retentionPercent),
+  };
 }
 
 export type BillingProject = { _id: ObjectIdT; companyId: ObjectIdT; number?: string | null; name?: string | null; clientId?: ObjectIdT | null };
@@ -590,11 +699,11 @@ export async function previewProjectInvoice(params: {
   vatRate?: number;
   locale: BillingLocale;
 }): Promise<BillingDraft> {
-  const [inputs, recoveryMode] = await Promise.all([
+  const [inputs, scheduleSettings] = await Promise.all([
     loadProjectFinanceInputs({ companyId: params.companyId, tenant: params.tenant, projectId: params.project._id }),
-    recoveryModeOf(params.companyId, params.project._id),
+    scheduleSettingsOf(params.companyId, params.project._id),
   ]);
-  return computeBillingDraft({ ...params, inputs, recoveryMode, projectName: params.project.name ?? params.project.number ?? "" });
+  return computeBillingDraft({ ...params, inputs, ...scheduleSettings, projectName: params.project.name ?? params.project.number ?? "" });
 }
 
 /** Schedule entry → the issue request it stands for. */
@@ -692,7 +801,17 @@ export async function issueProjectInvoice(params: {
       const value = params.request.value ?? (sameKindAsEntry ? fromEntry?.value : undefined);
 
       const inputs = await loadProjectFinanceInputs({ companyId, tenant, projectId: project._id, session });
-      const draft = computeBillingDraft({ inputs, kind, mode, value, vatRate: params.request.vatRate, recoveryMode, projectName, locale: params.locale });
+      const draft = computeBillingDraft({
+        inputs,
+        kind,
+        mode,
+        value,
+        vatRate: params.request.vatRate,
+        recoveryMode,
+        retentionPercent: normaliseRetentionPercent(schedule?.retentionPercent),
+        projectName,
+        locale: params.locale,
+      });
       await params.hooks?.afterCompute?.(draft);
 
       const progressCount = inputs.rows.invoices.filter((row) => row.invoiceKind === "progress").length;
@@ -729,6 +848,7 @@ export async function issueProjectInvoice(params: {
           progressLines: draft.invoiceKind === "advance" ? undefined : draft.progressLines.map((line) => ({ ...line, workItemId: oid(line.workItemId) })),
           advanceRecovery: draft.advanceRecovery,
           advanceSettings: draft.advanceSettings,
+          retention: draft.retention ? { percent: draft.retention.percent, amount: draft.retention.amount, releasedAt: null, releasedBy: null } : null,
           scheduleEntryId: entry?._id ?? null,
           billingSnapshot: {
             projectNumber: project.number ?? null,

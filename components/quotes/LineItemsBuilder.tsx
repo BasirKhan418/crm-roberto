@@ -9,8 +9,10 @@ import LineItemRow, { type CatalogueItemOption, type QuoteLineItem } from '@/com
 import { translate } from '@/lib/i18n/messages';
 import { isStructuredLineList } from '@/lib/quote-calculations';
 import {
-  LEGACY_LINE_GRID,
-  STRUCTURED_LINE_GRID,
+  LINE_GRID,
+  lineCellClass,
+  lineLevels,
+  type LineCell,
   adjacentPriceIndex,
   editorSubtotals,
   hasPriceCell,
@@ -49,6 +51,8 @@ const EMPTY_ROW: QuoteLineItem = {
   vatRate: 17,
   lineType: 'custom',
 };
+
+const RIGHT_ALIGNED_CELLS = new Set<LineCell>(['unitPrice', 'discountPercent', 'discountAmount', 'vat', 'totalExclTax', 'totalInclTax']);
 
 export default function LineItemsBuilder({ lineItems, onChange, mode = 'quote', defaultVatRate }: LineItemsBuilderProps) {
   const { locale } = useLocale();
@@ -110,6 +114,20 @@ export default function LineItemsBuilder({ lineItems, onChange, mode = 'quote', 
   const [catalogueOpen, setCatalogueOpen] = useState(false);
   const linesRef = useRef<HTMLDivElement | null>(null);
   const s = (key: string) => translate(locale, `quoteStructure.${key}`);
+  const headerLabel = (name: LineCell): string =>
+    ({
+      number: s('editor.number'),
+      product: t.product,
+      unit: s('editor.unit'),
+      quantity: t.qty,
+      unitPrice: t.unitPrice,
+      discountPercent: t.discount,
+      discountAmount: t.discountAmount,
+      vat: t.vat,
+      totalExclTax: t.totalExclTax,
+      totalInclTax: t.totalInclTax,
+      remove: '',
+    })[name];
 
   // M04/F3 (M04-D32): number/unit columns, subtotals and price-to-price Tab only for structured quotes.
   const structured = useMemo(() => isStructuredLineList(lineItems), [lineItems]);
@@ -305,25 +323,23 @@ export default function LineItemsBuilder({ lineItems, onChange, mode = 'quote', 
       <section className="space-y-3">
         {error && !pickerOpen ? <ErrorMessage message={error} /> : null}
 
-        {/* From md up the lines are a table: when it is wider than the page it scrolls sideways instead of squeezing the columns. */}
+        {/* Test report C7: from md up each line is a two-level grid that fits the page width (no sideways scroll,
+            Total TTC always visible). The header uses the same grid, so each label sits over its cell. */}
         <HorizontalScrollArea
           arrowsAt="top"
           labels={{ left: t.scrollLeft, right: t.scrollRight }}
           className="overflow-x-visible md:overflow-x-auto md:pb-1"
-          contentClassName={`space-y-3 ${structured ? 'md:min-w-[1060px]' : 'md:min-w-[920px]'}`}
+          contentClassName="space-y-3"
         >
-        <div className={`hidden items-center gap-2 whitespace-nowrap rounded-md border border-dashed border-border/70 bg-secondary/30 px-2 py-1.5 text-xs font-semibold uppercase text-muted-foreground md:grid ${structured ? STRUCTURED_LINE_GRID : LEGACY_LINE_GRID}`}>
-          {structured ? <span>{s('editor.number')}</span> : null}
-          <span>{t.product}</span>
-          {structured ? <span>{s('editor.unit')}</span> : null}
-          <span>{t.qty}</span>
-          <span className="text-right">{t.unitPrice}</span>
-          <span className="text-right">{t.discount}</span>
-          <span className="text-right">{t.discountAmount}</span>
-          <span className="text-right">{t.vat}</span>
-          <span className="text-right">{t.totalExclTax}</span>
-          <span className="text-right">{t.totalInclTax}</span>
-          <span />
+        <div
+          className={`hidden items-center gap-x-2 gap-y-1 rounded-md border border-dashed border-border/70 bg-secondary/30 px-2 py-1.5 text-xs font-semibold uppercase text-muted-foreground md:grid ${LINE_GRID}`}
+          data-testid="quote-lines-header"
+        >
+          {lineLevels(structured).flat().map((name) => (
+            <span key={name} className={`truncate ${lineCellClass(name, structured)} ${RIGHT_ALIGNED_CELLS.has(name) ? 'text-right' : ''}`}>
+              {headerLabel(name)}
+            </span>
+          ))}
         </div>
 
         {lineItems.length === 0 ? (

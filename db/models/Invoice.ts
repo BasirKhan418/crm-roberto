@@ -331,6 +331,18 @@ const InvoiceAdvanceSettingsSchema = new mongoose.Schema(
   { _id: false }
 );
 
+// Test report C6 (additive): retenue de garantie withheld on a progress / final invoice (lib/construction/retention.ts).
+// The totals keep the full amounts and VAT; only `amount` (cents) is not due until `releasedAt` is set.
+const InvoiceRetentionSchema = new mongoose.Schema(
+  {
+    percent: { type: Number, required: true, min: 0, max: 100 },
+    amount: { type: Number, required: true, min: 0 },
+    releasedAt: { type: Date, default: null },
+    releasedBy: { type: mongoose.Schema.Types.ObjectId, ref: "User", default: null },
+  },
+  { _id: false }
+);
+
 // M07/B5 (additive): what the PDF of a project invoice prints besides its lines, frozen at issue so the document never
 // changes afterwards (contract summary box, "Situation de travaux n° X", the project, a credit note's original number).
 const InvoiceBillingSnapshotSchema = new mongoose.Schema(
@@ -553,6 +565,7 @@ const InvoiceSchema = new mongoose.Schema(
     progressLines: { type: [InvoiceProgressLineSchema], default: undefined },
     advanceRecovery: { type: InvoiceAdvanceRecoverySchema, default: null },
     advanceSettings: { type: InvoiceAdvanceSettingsSchema, default: null },
+    retention: { type: InvoiceRetentionSchema, default: null },
     creditNoteOfInvoiceId: { type: mongoose.Schema.Types.ObjectId, ref: "Invoice", default: null },
     creditNoteReason: { type: String, default: null, trim: true, maxlength: CREDIT_NOTE_REASON_MAX },
     creditedAmountExclTax: { type: Number, default: 0, min: 0 },

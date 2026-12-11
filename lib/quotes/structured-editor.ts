@@ -2,8 +2,8 @@
  * M04/F3: pure, client-safe helpers of the structure-aware quote editor (components/quotes/**).
  *
  * M04-D32: a quote whose lines carry no structure (no section/note/subtotal row, no number, no unit, i.e. every
- * quote created before M04) keeps the legacy column layout and keyboard order. The number and unit columns, the
- * section subtotals and the price-to-price Tab only appear when `isStructuredLineList` is true.
+ * quote created before M04) keeps the legacy keyboard order. The number column, the section subtotals and the
+ * price-to-price Tab only appear when `isStructuredLineList` is true (the unit column is always shown, C6).
  */
 import {
   buildStructuredRenderRows,
@@ -35,9 +35,59 @@ export type EditorLine = StructuredLineFields & {
   lineType?: "catalog" | "custom" | "free_text" | "item";
 };
 
-/** Legacy grid (unchanged since M00) and the structured grid with the N° and unit columns. */
-export const LEGACY_LINE_GRID = "md:grid-cols-[2fr_0.7fr_1.2fr_0.9fr_1.1fr_0.7fr_1fr_1fr_auto]";
-export const STRUCTURED_LINE_GRID = "md:grid-cols-[0.6fr_2fr_0.6fr_0.7fr_1.2fr_0.9fr_1.1fr_0.7fr_1fr_1fr_auto]";
+/**
+ * Test report C7: from md up an item line is a 12-column grid on two levels, so it always fits the width of the page
+ * (no sideways scroll, "Total TTC" never cut off). The header uses the same grid and spans, so each label sits over
+ * its cell.
+ *  - level 1: [N°] · description · unit · quantity · unit price
+ *  - level 2: discount % · discount · VAT % · total excl. VAT · total incl. VAT · delete
+ * Test report C6: the unit cell is shown on every quote and invoice (it used to need a structured quote). The N°
+ * column and the price-to-price Tab still only appear when `isStructuredLineList` is true (M04-D32).
+ */
+export const LINE_GRID = "md:grid-cols-12";
+
+export type LineCell = "number" | "product" | "unit" | "quantity" | "unitPrice" | "discountPercent" | "discountAmount" | "vat" | "totalExclTax" | "totalInclTax" | "remove";
+
+const LINE_CELL_SPANS: Record<LineCell, number> = {
+  number: 1,
+  product: 5,
+  unit: 2,
+  quantity: 2,
+  unitPrice: 2,
+  discountPercent: 2,
+  discountAmount: 2,
+  vat: 2,
+  totalExclTax: 2,
+  totalInclTax: 3,
+  remove: 1,
+};
+
+/** Literal class names (Tailwind only generates the classes it finds written out). */
+const MD_COL_SPAN: Record<number, string> = {
+  1: "md:col-span-1",
+  2: "md:col-span-2",
+  3: "md:col-span-3",
+  5: "md:col-span-5",
+  6: "md:col-span-6",
+};
+
+/** md+ column span of a cell; without the N° column the description takes its place. */
+export function lineCellSpan(cell: LineCell, structured: boolean): number {
+  if (cell === "product" && !structured) return LINE_CELL_SPANS.product + LINE_CELL_SPANS.number;
+  return LINE_CELL_SPANS[cell];
+}
+
+export function lineCellClass(cell: LineCell, structured: boolean): string {
+  return MD_COL_SPAN[lineCellSpan(cell, structured)];
+}
+
+/** The cells of each level, in order (the N° cell only on a structured list). */
+export function lineLevels(structured: boolean): [LineCell[], LineCell[]] {
+  return [
+    [...(structured ? (["number"] as LineCell[]) : []), "product", "unit", "quantity", "unitPrice"],
+    ["discountPercent", "discountAmount", "vat", "totalExclTax", "totalInclTax", "remove"],
+  ];
+}
 
 /** Copies only the structure fields of an API line (kind normalised, empty strings → null). */
 export function structureFieldsOf(line: { kind?: string | null; number?: string | null; level?: number | null; unit?: string | null; sourceRowId?: string | null }): Required<StructuredLineFields> {

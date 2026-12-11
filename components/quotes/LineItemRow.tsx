@@ -7,7 +7,7 @@ import { Trash2Icon } from 'lucide-react';
 import { centsToEuros, eurosToCents } from '@/lib/price';
 import { computeQuoteLine, deriveUnitPriceFromDiscount } from '@/lib/quote-calculations';
 import { translate } from '@/lib/i18n/messages';
-import { LEGACY_LINE_GRID, STRUCTURED_LINE_GRID, lineKind, sectionNumberPatch, type StructuredLineFields } from '@/lib/quotes/structured-editor';
+import { LINE_GRID, lineCellClass, lineKind, sectionNumberPatch, type LineCell, type StructuredLineFields } from '@/lib/quotes/structured-editor';
 import { formatCentsInput, formatDecimalInput, parseEuroInputToCents, parseQuantityInput } from '@/lib/tenders/review-editor';
 import { useLocale } from '@/components/providers/locale-provider';
 import { useAdaptiveDropdownPosition } from '@/hooks/use-adaptive-dropdown-position';
@@ -116,6 +116,7 @@ export default function LineItemRow({ row, index, products, onChange, onDelete, 
   const isCatalogRow = row.lineType === 'catalog';
   const kind = lineKind(row);
   const lineLabel = row.number?.trim() || String(index + 1);
+  const cell = (name: LineCell) => lineCellClass(name, structured);
   const s = (key: string, values?: Record<string, string | number>) => translate(locale, `quoteStructure.editor.${key}`, values);
 
   const [search, setSearch] = useState('');
@@ -357,9 +358,9 @@ export default function LineItemRow({ row, index, products, onChange, onDelete, 
 
   return (
     <div data-testid={structured ? `quote-line-${index}` : undefined} data-kind={structured ? kind : undefined} className="rounded-xl border border-border/70 bg-linear-to-b from-background to-secondary/25 p-3 md:p-3.5">
-      <div className={`grid grid-cols-3 items-center gap-x-2 gap-y-2 ${structured ? STRUCTURED_LINE_GRID : LEGACY_LINE_GRID} md:gap-2`}>
+      <div className={`grid grid-cols-3 items-center gap-x-2 gap-y-2 ${LINE_GRID} md:gap-2`}>
         {structured ? (
-          <div>
+          <div className={cell('number')}>
             <p className="mb-1 text-[11px] font-medium uppercase tracking-wide text-muted-foreground md:hidden" aria-hidden="true">{s('number')}</p>
             <Input
               data-testid="quote-line-number"
@@ -371,7 +372,7 @@ export default function LineItemRow({ row, index, products, onChange, onDelete, 
           </div>
         ) : null}
         {/* Product — full width on mobile (2 of 3 columns next to the N° in a structured quote) */}
-        <div ref={productFieldRef} className={`relative ${structured ? 'col-span-2' : 'col-span-3'} md:col-span-1`}>
+        <div ref={productFieldRef} className={`relative ${structured ? 'col-span-2' : 'col-span-3'} ${cell('product')}`}>
           <p className="mb-1 text-[11px] font-medium uppercase tracking-wide text-muted-foreground md:hidden">{t.product}</p>
           <div className="relative">
             {row.productImageUrl ? (
@@ -437,8 +438,8 @@ export default function LineItemRow({ row, index, products, onChange, onDelete, 
           ) : null}
         </div>
 
-        {structured ? (
-          <div>
+        {/* Test report C6: the unit on every line, structured or not. */}
+        <div className={cell('unit')}>
             <p className="mb-1 text-[11px] font-medium uppercase tracking-wide text-muted-foreground md:hidden" aria-hidden="true">{s('unit')}</p>
             <Input
               data-testid="quote-line-unit"
@@ -447,10 +448,9 @@ export default function LineItemRow({ row, index, products, onChange, onDelete, 
               maxLength={20}
               onChange={(event) => onChange(index, { unit: event.target.value.trim() === '' ? null : event.target.value })}
             />
-          </div>
-        ) : null}
+        </div>
 
-        <div>
+        <div className={cell('quantity')}>
           <p className="mb-1 text-[11px] font-medium uppercase tracking-wide text-muted-foreground md:hidden">{t.qty}</p>
           <Input
             data-testid="quote-line-qty"
@@ -477,7 +477,7 @@ export default function LineItemRow({ row, index, products, onChange, onDelete, 
           />
         </div>
 
-        <div data-testid={`quote-line-price-${index}`}>
+        <div data-testid={`quote-line-price-${index}`} className={cell('unitPrice')}>
           <p className="mb-1 text-[11px] font-medium uppercase tracking-wide text-muted-foreground md:hidden">{t.unitPrice}</p>
           <Input
             data-testid="quote-line-unit-price"
@@ -508,7 +508,7 @@ export default function LineItemRow({ row, index, products, onChange, onDelete, 
           />
         </div>
 
-        <div>
+        <div className={cell('discountPercent')}>
           <p className="mb-1 text-[11px] font-medium uppercase tracking-wide text-muted-foreground md:hidden">{t.discount}</p>
           <Input
             data-testid="quote-line-discount-pct"
@@ -531,7 +531,7 @@ export default function LineItemRow({ row, index, products, onChange, onDelete, 
           />
         </div>
 
-        <div>
+        <div className={cell('discountAmount')}>
           <p className="mb-1 text-[11px] font-medium uppercase tracking-wide text-muted-foreground md:hidden">{t.discountAmount}</p>
           <Input
             aria-label={`${t.discountAmount} ${lineLabel}`}
@@ -552,7 +552,7 @@ export default function LineItemRow({ row, index, products, onChange, onDelete, 
           />
         </div>
 
-        <div>
+        <div className={cell('vat')}>
           <p className="mb-1 text-[11px] font-medium uppercase tracking-wide text-muted-foreground md:hidden">{t.vatRate}</p>
           <Input
             data-testid="quote-line-vat"
@@ -567,14 +567,14 @@ export default function LineItemRow({ row, index, products, onChange, onDelete, 
           />
         </div>
 
-        <div>
+        <div className={cell('totalExclTax')}>
           <p className="mb-1 text-[11px] font-medium uppercase tracking-wide text-muted-foreground md:hidden">{t.totalExclTax}</p>
           <div className="flex h-9 items-center justify-end">
             <PriceDisplay cents={computed.totalExcludingTax} className="whitespace-nowrap text-sm font-semibold" />
           </div>
         </div>
 
-        <div>
+        <div className={cell('totalInclTax')}>
           <p className="mb-1 text-[11px] font-medium uppercase tracking-wide text-muted-foreground md:hidden">{t.totalInclTax}</p>
           <div className="flex h-9 items-center justify-end">
             <PriceDisplay cents={computed.totalIncludingTax} className="whitespace-nowrap text-sm font-semibold" />
@@ -586,7 +586,7 @@ export default function LineItemRow({ row, index, products, onChange, onDelete, 
           variant="ghost"
           size="icon"
           aria-label={structured ? s('removeLine', { line: lineLabel }) : undefined}
-          className="col-span-3 h-9 w-full shrink-0 text-destructive hover:bg-destructive/10 hover:text-destructive md:col-span-1 md:w-9"
+          className={`col-span-3 h-9 w-full shrink-0 text-destructive hover:bg-destructive/10 hover:text-destructive md:w-9 md:justify-self-end ${cell('remove')}`}
           onClick={() => onDelete(index)}
         >
           <Trash2Icon className="size-4" />

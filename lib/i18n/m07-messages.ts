@@ -19,7 +19,7 @@ export const m07Messages = {
         loading: 'Loading the progress…',
         loadFailed: 'The progress could not be loaded.',
         retry: 'Retry',
-        empty: 'No work items yet. They are created from the accepted quote.',
+        empty: 'No work items yet. They come from the accepted quote when the project is created from it, or you can add them by hand in the Work items tab.',
         overall: 'Overall progress',
         percentComplete: '{percent} % complete',
         otherWork: 'Other work',
@@ -441,6 +441,9 @@ export const m07Messages = {
         advancePercent: 'Advance {percent} – {project}',
         advanceFixed: 'Advance – {project}',
       },
+      retention: {
+        nothingToRelease: 'No retention guarantee is waiting to be released on this project.',
+      },
       schedule: {
         entryNotFound: 'This invoicing step no longer exists.',
         issuedImmutable: 'An invoiced step cannot be changed.',
@@ -468,6 +471,7 @@ export const m07Messages = {
         percentOutOfRange: 'Enter a percentage between 0 and 100.',
         invalidRecoveryMode: 'Choose how advances are recovered.',
         tooManyEntries: 'At most 50 steps.',
+        invalidRetention: 'Enter a retention between 0 and 10 % (2 decimals at most).',
       },
       notifications: {
         proposalTitle: 'Invoice ready to issue',
@@ -512,7 +516,7 @@ export const m07Messages = {
           invoiced: 'Invoiced: {amount} ({percent})',
           completedNotInvoiced: 'Completed, not yet invoiced: {amount}',
           remaining: 'Remaining to invoice: {amount}',
-          empty: 'No contract total yet: record the accepted quote’s work items first.',
+          empty: 'No contract total yet: it comes from the work items. Create the project from an accepted quote, or add the work items by hand in the Work items tab.',
         },
         invoices: {
           title: 'Invoices',
@@ -533,6 +537,8 @@ export const m07Messages = {
           reason: 'Reason: {reason}',
           paidAmount: 'Paid {amount}',
           credited: 'Credited {amount} excl. VAT',
+          retentionWithheld: 'Retention {amount} withheld',
+          retentionReleased: 'Retention {amount} released',
           status: {
             paid: 'Paid',
             partial: 'Partly paid',
@@ -583,6 +589,9 @@ export const m07Messages = {
         },
         preview: {
           title: 'Preview (nothing is issued yet)',
+          retention: 'Retention guarantee {percent}',
+          netToPay: 'Net to pay',
+          retentionHint: 'The retention is withheld from this invoice and becomes due when you release it.',
           totalHt: 'Total excl. VAT',
           vat: 'VAT {rate}',
           totalTtc: 'Total incl. VAT',
@@ -632,7 +641,21 @@ export const m07Messages = {
           issuedAndQueued: 'Invoice {number} issued; the email is on its way.',
           sendFailed: 'Invoice {number} was issued, but the email could not be sent. Send it again from the invoice.',
         },
+        retention: {
+          title: 'Retention guarantee {percent}',
+          releaseDate: 'Planned release: {date}',
+          noReleaseDate: 'No release date planned. Set it in the invoicing schedule.',
+          withheld: 'Withheld, not yet due',
+          releasedTotal: 'Released',
+          release: 'Release the retention',
+          confirm: 'Release {amount} of retention? It becomes due on the invoices concerned.',
+          released: '{amount} of retention released.',
+        },
         schedule: {
+          retentionLabel: 'Retention guarantee',
+          retentionReleaseLabel: 'Planned release',
+          retentionHint: 'Withheld on each progress and final invoice (usually {usual} %). Leave empty for none.',
+          retentionInvalid: 'Enter a retention between 0 and {max} %.',
           title: 'Invoicing schedule',
           description: 'Plan advances and invoices. On the planned date ROBY proposes the invoice; it is never issued without you.',
           region: 'Invoicing schedule entries',
@@ -1006,7 +1029,7 @@ export const m07Messages = {
         loading: 'Chargement de l’avancement…',
         loadFailed: 'L’avancement n’a pas pu être chargé.',
         retry: 'Réessayer',
-        empty: 'Aucun poste pour l’instant. Les postes sont créés depuis le devis accepté.',
+        empty: 'Aucun poste pour l’instant. Ils viennent du devis accepté quand le projet est créé depuis ce devis, ou vous pouvez les ajouter à la main dans l’onglet Ouvrages.',
         overall: 'Avancement global',
         percentComplete: '{percent} % réalisé',
         otherWork: 'Autres travaux',
@@ -1428,6 +1451,9 @@ export const m07Messages = {
         advancePercent: 'Acompte {percent} – {project}',
         advanceFixed: 'Acompte – {project}',
       },
+      retention: {
+        nothingToRelease: 'Aucune retenue de garantie n’est à libérer sur ce projet.',
+      },
       schedule: {
         entryNotFound: 'Cette échéance n’existe plus.',
         issuedImmutable: 'Une échéance déjà facturée ne peut pas être modifiée.',
@@ -1455,6 +1481,7 @@ export const m07Messages = {
         percentOutOfRange: 'Saisissez un pourcentage entre 0 et 100.',
         invalidRecoveryMode: 'Choisissez le mode de déduction des acomptes.',
         tooManyEntries: '50 échéances au maximum.',
+        invalidRetention: 'Saisissez une retenue de garantie entre 0 et 10 % (2 décimales au plus).',
       },
       notifications: {
         proposalTitle: 'Facture prête à émettre',
@@ -1499,7 +1526,7 @@ export const m07Messages = {
           invoiced: 'Facturé : {amount} ({percent})',
           completedNotInvoiced: 'Réalisé, pas encore facturé : {amount}',
           remaining: 'Reste à facturer : {amount}',
-          empty: 'Pas encore de total du marché : les postes du devis accepté doivent d’abord exister.',
+          empty: 'Pas encore de total du marché : il vient des ouvrages. Créez le projet depuis un devis accepté, ou ajoutez les ouvrages à la main dans l’onglet Ouvrages.',
         },
         invoices: {
           title: 'Factures',
@@ -1520,6 +1547,8 @@ export const m07Messages = {
           reason: 'Motif : {reason}',
           paidAmount: 'Encaissé {amount}',
           credited: 'Avoirs {amount} HT',
+          retentionWithheld: 'Retenue de garantie {amount} retenue',
+          retentionReleased: 'Retenue de garantie {amount} libérée',
           status: {
             paid: 'Payée',
             partial: 'Partiellement payée',
@@ -1570,6 +1599,9 @@ export const m07Messages = {
         },
         preview: {
           title: 'Aperçu (rien n’est encore émis)',
+          retention: 'Retenue de garantie {percent}',
+          netToPay: 'Net à payer',
+          retentionHint: 'La retenue est déduite de cette facture et devient exigible à sa libération.',
           totalHt: 'Total HT',
           vat: 'TVA {rate}',
           totalTtc: 'Total TTC',
@@ -1619,7 +1651,21 @@ export const m07Messages = {
           issuedAndQueued: 'Facture {number} émise ; l’e-mail est en cours d’envoi.',
           sendFailed: 'La facture {number} est émise, mais l’e-mail n’a pas pu partir. Renvoyez-la depuis la facture.',
         },
+        retention: {
+          title: 'Retenue de garantie {percent}',
+          releaseDate: 'Libération prévue : {date}',
+          noReleaseDate: 'Aucune date de libération prévue. Indiquez-la dans l’échéancier.',
+          withheld: 'Retenue, pas encore exigible',
+          releasedTotal: 'Libérée',
+          release: 'Libérer la retenue',
+          confirm: 'Libérer {amount} de retenue de garantie ? Le montant devient exigible sur les factures concernées.',
+          released: '{amount} de retenue de garantie libérés.',
+        },
         schedule: {
+          retentionLabel: 'Retenue de garantie',
+          retentionReleaseLabel: 'Libération prévue',
+          retentionHint: 'Retenue sur chaque situation et facture finale (en général {usual} %). Laissez vide pour aucune.',
+          retentionInvalid: 'Saisissez une retenue entre 0 et {max} %.',
           title: 'Échéancier de facturation',
           description: 'Planifiez acomptes et factures. À la date prévue ROBY propose la facture ; elle n’est jamais émise sans vous.',
           region: 'Étapes de l’échéancier',

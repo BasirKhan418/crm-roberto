@@ -29,6 +29,8 @@ export type ProjectBillingPdfData = {
   creditNoteReason: string | null;
   /** M09/B7: company / template term for "project" (lib/pdf/project-billing-terms.ts); unset = built-in label. */
   projectLabel?: string | null;
+  /** Test report C6: retenue de garantie withheld on a progress / final invoice (null when none). */
+  retention?: { percent: number; amount: number; released: boolean } | null;
 };
 
 type StoredInvoice = {
@@ -36,6 +38,7 @@ type StoredInvoice = {
   progressLines?: Array<Record<string, unknown>> | null;
   advanceRecovery?: { amountExclTax?: number | null; vatByRate?: Array<{ vatRate?: number | null; amountExclTax?: number | null; vatAmount?: number | null }> | null } | null;
   creditNoteReason?: string | null;
+  retention?: { percent?: number | null; amount?: number | null; releasedAt?: Date | string | null } | null;
   billingSnapshot?: {
     projectNumber?: string | null;
     projectName?: string | null;
@@ -54,7 +57,7 @@ const num = (value: unknown): number => (typeof value === "number" && Number.isF
 const text = (value: unknown): string | null => (typeof value === "string" && value ? value : null);
 
 /** Fields to add to the Invoice `.select()` of a PDF render. */
-export const PROJECT_BILLING_PDF_FIELDS = "invoiceKind progressLines advanceRecovery creditNoteReason billingSnapshot";
+export const PROJECT_BILLING_PDF_FIELDS = "invoiceKind progressLines advanceRecovery creditNoteReason billingSnapshot retention";
 
 export function projectBillingPdfDataOf(invoice: StoredInvoice): ProjectBillingPdfData | undefined {
   const kind = invoice.invoiceKind;
@@ -98,5 +101,9 @@ export function projectBillingPdfDataOf(invoice: StoredInvoice): ProjectBillingP
       : null,
     originalInvoiceNumber: text(snapshot?.originalInvoiceNumber),
     creditNoteReason: text(invoice.creditNoteReason),
+    retention:
+      (kind === "progress" || kind === "final") && invoice.retention && num(invoice.retention.amount) > 0
+        ? { percent: num(invoice.retention.percent), amount: num(invoice.retention.amount), released: Boolean(invoice.retention.releasedAt) }
+        : null,
   };
 }

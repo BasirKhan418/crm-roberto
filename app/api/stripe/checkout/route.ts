@@ -13,6 +13,7 @@ import { authorizeCompanyRoute } from '@/lib/company-route-access';
 import { scopedFilter } from '@/lib/tenant';
 import { createI18nKey } from "@/lib/i18n/messages";
 import { trialFeatureGate } from '@/db/repository/trial';
+import { payableTotalOf, type InvoiceRetention } from '@/lib/construction/retention';
 
 export const runtime = 'nodejs';
 
@@ -56,12 +57,13 @@ export async function POST(req: NextRequest) {
     await ConnectDb();
 
     const invoice = await Invoice.findOne(scopedFilter(access.tenant, 'userId', { _id: invoiceId }))
-      .select('_id userId invoiceNumber totalIncludingTax depositAmount status')
+      .select('_id userId invoiceNumber totalIncludingTax retention depositAmount status')
       .lean<{
         _id: string;
         userId: string;
         invoiceNumber: string;
         totalIncludingTax: number;
+        retention?: InvoiceRetention | null;
         depositAmount?: number;
         status?: string;
       } | null>();
@@ -89,7 +91,8 @@ export async function POST(req: NextRequest) {
     ]);
 
     const paidTotal = Math.max(0, Math.round(totals[0]?.paidTotal ?? 0));
-    const totalAmount = Math.max(0, Math.round(invoice.totalIncludingTax));
+    // Test report C6: a retenue de garantie still withheld is not due yet.
+    const totalAmount = payableTotalOf(invoice);
     const remainingAmount = Math.max(0, totalAmount - paidTotal);
     if (remainingAmount <= 0 || invoice.status === 'paid') {
       return NextResponse.json({ message: createI18nKey("serverMessages.invoiceIsAlreadyFullyPaid") }, { status: 422 });

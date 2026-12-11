@@ -415,6 +415,8 @@ export const ROUTE_CLASSIFICATION: Record<string, RouteClass> = {
   "/api/projects/[id]/billing/issue": "company",
   "/api/projects/[id]/billing/schedule": "company",
   "/api/projects/[id]/billing/schedule/[entryId]/skip": "company",
+  // Test report C6: release of the retenue de garantie.
+  "/api/projects/[id]/billing/retention/release": "company",
   "/api/invoices/[id]/credit-note": "company",
   "/api/cron/invoice-schedule": "cron",
   // end M07/B5

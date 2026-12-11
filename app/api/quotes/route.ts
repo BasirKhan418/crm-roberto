@@ -3,6 +3,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { createActivityLog } from '@/db/repository/activity';
 import Quote from '@/db/models/Quote';
 import { createQuote, listQuotes, type QuoteStatus } from '@/db/repository/quote';
+import { sourceProjectIdsByQuote } from '@/db/repository/quote-project';
 import { authorizeCompanyRoute } from '@/lib/company-route-access';
 import { numberingConflictResponse } from '@/lib/numbering/http';
 import { newQuoteDefaults } from '@/lib/company-settings/server';
@@ -59,9 +60,13 @@ export async function GET(request: NextRequest) {
       clientId: clientIdParam || undefined,
     });
 
+    // Test report C5: the project created from each quote, so the list menu offers "Create project" or not and
+    // hides "Convert to invoice" once the work is billed from the project.
+    const projects = await sourceProjectIdsByQuote(auth.companyObjectId, result.items.map((item) => item._id));
+
     return NextResponse.json({
       success: true,
-      data: result.items,
+      data: result.items.map((item) => ({ ...item, sourceProjectId: projects.get(String(item._id)) ?? null })),
       pagination: {
         page: result.page,
         limit: result.limit,

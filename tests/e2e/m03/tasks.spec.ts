@@ -1,7 +1,8 @@
 /**
  * M03/F3: /tasks (My tasks, All, Supervision), quick add + quick complete, the detail panel (?task=<id>) with
  * comments and delegation, and the project Tasks tab.
- *  - technician: the seeded overdue task is in the "Overdue" group; quick add → quick complete;
+ *  - technician: the seeded overdue task is in the "Overdue" group; quick add (with its project) → quick complete,
+ *    which keeps the task in sight with an Undo (test report C9);
  *  - technician: a task the manager assigned (due yesterday) is opened from ?task=, commented and delegated;
  *  - manager: supervision lists the technician with overdue tasks; clicking the row filters the All list.
  * Each browser project creates its own tasks and deletes them at the end (seeded tasks are only read; no task is
@@ -57,17 +58,31 @@ test.describe("tasks", () => {
       const title = `Buy screws ${testInfo.project.name}`;
       const createdResponse = page.waitForResponse((response) => response.url().endsWith("/api/tasks") && response.request().method() === "POST");
       await page.getByTestId("task-quick-add").fill(title);
+      // Test report C9: quick add asks for the project (submit stays disabled until one is chosen). The technician
+      // is on the team of the seeded "from quote" project, which no API test counts tasks on.
+      await expect(page.getByTestId("task-quick-add-submit")).toBeDisabled();
+      await expect(page.getByTestId("task-quick-add-hint")).toBeVisible();
+      await page.getByTestId("task-quick-add-project").selectOption(alpha.quoteProject.project);
       await page.getByTestId("task-quick-add").press("Enter");
-      const body = (await (await createdResponse).json()) as { item: { _id: string; assigneeId: string } };
+      const body = (await (await createdResponse).json()) as { item: { _id: string; assigneeId: string; projectId: string } };
       created.push(body.item._id);
       expect(body.item.assigneeId).toBe(technician.id);
+      expect(body.item.projectId).toBe(alpha.quoteProject.project);
       await expectToast(page, "Task created.");
       await expect(page.getByTestId("task-group-noDate").getByTestId(`task-row-${body.item._id}`)).toBeVisible();
+      // The active filters are listed above the tasks.
+      await expect(page.getByTestId("tasks-active-filters")).toContainText("To do");
+      await expect(page.getByTestId("tasks-done-hidden")).toBeVisible();
 
       await page.getByTestId(`task-complete-${body.item._id}`).click();
       await expectToast(page, "Task completed.");
-      // The default filter shows open tasks: the completed task leaves the list.
-      await expect(page.getByTestId(`task-row-${body.item._id}`)).toHaveCount(0);
+      // Test report C9: the default filter shows open tasks, yet the task just ticked stays, struck through, under
+      // "Done or cancelled", and the message offers to undo it.
+      await expect(page.getByTestId("task-group-closed").getByTestId(`task-row-${body.item._id}`)).toBeVisible();
+      await expect(page.getByTestId(`task-open-${body.item._id}`)).toHaveClass(/line-through/);
+      await page.getByRole("button", { name: "Undo" }).click();
+      await expectToast(page, "Task reopened.");
+      await expect(page.getByTestId("task-group-noDate").getByTestId(`task-row-${body.item._id}`)).toBeVisible();
       if (isMobileProject(testInfo.project.name)) await expectNoHorizontalScroll(page);
     });
 

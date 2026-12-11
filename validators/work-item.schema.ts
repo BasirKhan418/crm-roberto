@@ -66,5 +66,42 @@ export const updateWorkItemSchema = z
   .strip()
   .refine((value) => Object.values(value).some((entry) => entry !== undefined), { message: i18nKey("workItems.validation.nothingToUpdate") });
 
+/**
+ * Test report C4: POST /api/projects/[id]/work-items, a work item added by hand to a project created without a
+ * quote. Quantity is the contract quantity; money in cents (unit price, net) and dropped unless the caller may
+ * write project financials. A section only takes its description.
+ */
+export const WORK_ITEM_MANUAL_KINDS = ["item", "section"] as const;
+export const createWorkItemSchema = z
+  .object({
+    kind: z.enum(WORK_ITEM_MANUAL_KINDS, { message: i18nKey("workItems.validation.invalidKind") }).optional().default("item"),
+    description: z
+      .string({ message: i18nKey("workItems.validation.descriptionRequired") })
+      .trim()
+      .min(1, i18nKey("workItems.validation.descriptionRequired"))
+      .max(4000, i18nKey("workItems.validation.descriptionTooLong")),
+    unit: z.preprocess(emptyToNull, z.string().trim().max(20, i18nKey("workItems.validation.unitTooLong")).nullable().optional()),
+    contractQuantity: z
+      .number({ message: i18nKey("workItems.validation.quantityInvalid") })
+      .min(0, i18nKey("workItems.validation.quantityInvalid"))
+      .max(1_000_000_000, i18nKey("workItems.validation.quantityInvalid"))
+      .refine((value) => Math.abs(Math.round(value * 1000) - value * 1000) < 1e-6, { message: i18nKey("workItems.validation.quantityInvalid") })
+      .optional(),
+    unitPriceExcludingTax: z
+      .number({ message: i18nKey("workItems.validation.priceInvalid") })
+      .int(i18nKey("workItems.validation.priceInvalid"))
+      .min(0, i18nKey("workItems.validation.priceInvalid"))
+      .optional(),
+    vatRate: z.number({ message: i18nKey("workItems.validation.vatInvalid") }).min(0, i18nKey("workItems.validation.vatInvalid")).max(100, i18nKey("workItems.validation.vatInvalid")).optional(),
+    instructions: z.preprocess(emptyToNull, z.string().max(WORK_ITEM_INSTRUCTIONS_MAX, i18nKey("workItems.validation.instructionsTooLong")).nullable().optional()),
+  })
+  .strip()
+  .superRefine((value, context) => {
+    if (value.kind === "item" && (value.contractQuantity === undefined || value.contractQuantity <= 0)) {
+      context.addIssue({ code: "custom", path: ["contractQuantity"], message: i18nKey("workItems.validation.quantityInvalid") });
+    }
+  });
+
 export type CreateProjectFromQuoteInput = z.infer<typeof createProjectFromQuoteSchema>;
+export type CreateWorkItemInput = z.infer<typeof createWorkItemSchema>;
 export type UpdateWorkItemInput = z.infer<typeof updateWorkItemSchema>;

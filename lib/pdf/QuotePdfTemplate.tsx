@@ -847,7 +847,7 @@ export function QuotePdfTemplate({ quote, company, locale = 'en' }: QuotePdfTemp
                   <Text style={[styles.cell, styles.colDesc]}>
                     {item.name}
                   </Text>
-                  <Text style={[styles.cell, styles.colQty, styles.right]}>{item.quantity}</Text>
+                  <Text style={[styles.cell, styles.colQty, styles.right]}>{item.unit ? `${item.quantity} ${item.unit}` : item.quantity}</Text>
                   <Text style={[styles.cell, styles.colUnit, styles.right]}>{formatPrice(item.baseUnitPriceExcludingTax)}</Text>
                   <Text style={[styles.cell, styles.colDiscount, styles.right]}>
                     {item.discountAmountExcludingTax > 0

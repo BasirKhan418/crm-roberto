@@ -11,6 +11,7 @@ import Note from '@/db/models/Note';
 import Quote from '@/db/models/Quote';
 import { resolveCompanyOwnerUserId } from '@/db/repository/company-owner';
 import { getCompanyProfileByUserId } from '@/db/repository/cprofile';
+import { quoteIdsWithSourceProject, sourceProjectIdOf } from '@/db/repository/quote-project';
 import { listTicketsWithoutReplyForReminder } from '@/db/repository/ticket';
 import { extractClientSnapshot } from '@/lib/address';
 import { sendInvoice } from '@/lib/email';
@@ -147,6 +148,8 @@ async function buildSmartActions(
   const sevenDaysAgo = now - 7 * DAY_IN_MS;
   const thirtyDaysAgo = now - 30 * DAY_IN_MS;
 
+  // Test report C5: a quote a project was created from is billed from the project, not "accepted, not invoiced".
+  const quotesWithProject = await quoteIdsWithSourceProject(tenant.companyId);
   const [sentQuotesRaw, acceptedQuotesRaw, overdueInvoicesRaw, clientsRaw, quoteActivityRaw, invoiceActivityRaw, noteActivityRaw] = await Promise.all([
     Quote.find(scopedFilter(tenant, 'user', { status: 'sent' }))
       .select('_id quoteNumber clientSnapshot statusHistory.to statusHistory.changedAt updatedAt date')
@@ -158,6 +161,7 @@ async function buildSmartActions(
           { invoiceId: null },
           { invoiceId: { $exists: false } },
         ],
+        ...(quotesWithProject.length > 0 ? { _id: { $nin: quotesWithProject } } : {}),
       })
     )
       .select('_id quoteNumber clientId date')
@@ -414,6 +418,11 @@ async function createInvoiceFromQuote(userId: string, quoteId: string, tenant: T
 
   if (quoteDoc.invoiceId) {
     return { ok: false, status: 409, message: createI18nKey("serverMessages.quoteAlreadyLinkedToAnInvoice") };
+  }
+
+  // Test report C5: billed from its project (deposits and progress invoices), never as one full invoice too.
+  if (await sourceProjectIdOf(tenant.companyId, quoteDoc._id)) {
+    return { ok: false, status: 409, message: createI18nKey("serverMessages.quoteBilledFromProject") };
   }
 
   const existing = await Invoice.findOne(scopedFilter(tenant, 'userId', { quoteId: quoteDoc._id })).select('_id').lean();

@@ -32,6 +32,7 @@ import { scopedFilter, type TenantScope } from '@/lib/tenant';
 import { buildInvoicePayUrl, generatePaymentToken, generateTokenExpiry, isTokenExpired } from '@/lib/tokens';
 import { createI18nKey } from "@/lib/i18n/messages";
 import { supplySplitFor } from '@/lib/vehicles/supply-split-server';
+import { payableTotalOf, type InvoiceRetention } from '@/lib/construction/retention';
 
 export type InvoiceSendMode = 'normal' | 'online';
 
@@ -224,7 +225,7 @@ export async function sendInvoiceDocument(params: {
   const amount = new Intl.NumberFormat(locale === 'fr' ? 'fr-FR' : 'en-GB', {
     style: 'currency',
     currency: 'EUR',
-  }).format(Math.max(0, invoice.totalIncludingTax - totalPaid) / 100);
+  }).format(Math.max(0, payableTotalOf(invoice as { totalIncludingTax?: number; retention?: InvoiceRetention | null }) - totalPaid) / 100);
 
   const baseCompanyData = profile
     ? {

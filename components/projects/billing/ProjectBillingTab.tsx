@@ -2,7 +2,9 @@
 
 import { useState } from 'react';
 
-import { FilePlus2Icon, InfoIcon, TriangleAlertIcon } from 'lucide-react';
+import { toast } from 'sonner';
+
+import { FilePlus2Icon, InfoIcon, ShieldCheckIcon, TriangleAlertIcon } from 'lucide-react';
 
 import { BillingInvoicesList } from '@/components/projects/billing/BillingInvoicesList';
 import { BillingKpis } from '@/components/projects/billing/BillingKpis';
@@ -14,11 +16,12 @@ import { Button } from '@/components/ui/button';
 import ErrorMessage from '@/components/ui/ErrorMessage';
 import KpiCards from '@/components/ui/KpiCards';
 import { Skeleton } from '@/components/ui/skeleton';
+import { apiMessageText } from '@/hooks/business-query';
 import { useIsMobile } from '@/hooks/use-mobile';
 import { useAuthMe } from '@/hooks/useAuthMe';
 import { useProject } from '@/hooks/useProject';
-import { useClientEmail, useProjectBilling, type BillingInvoiceRow } from '@/hooks/useProjectBilling';
-import { wizardPrefillOfEntry } from '@/lib/construction/billing-ui';
+import { releaseRetention, useClientEmail, useProjectBilling, type BillingInvoiceRow, type BillingSummary } from '@/hooks/useProjectBilling';
+import { formatCents, formatPercent, wizardPrefillOfEntry, type UiLocale } from '@/lib/construction/billing-ui';
 import { translate } from '@/lib/i18n/messages';
 import { hasModuleActionAccess } from '@/lib/route-access';
 
@@ -88,6 +91,8 @@ export function ProjectBillingTab({ projectId }: { projectId: string }) {
             </p>
           ) : null}
 
+          <RetentionCard projectId={projectId} summary={summary} locale={locale} canRelease={canCreditNote} onReleased={refresh} />
+
           <section className="space-y-2" aria-labelledby="billing-invoices-title">
             <h3 id="billing-invoices-title" className="text-base font-semibold">
               {t('invoices.title')}
@@ -123,6 +128,77 @@ export function ProjectBillingTab({ projectId }: { projectId: string }) {
       {dialog?.kind === 'creditNote' ? (
         <CreditNoteDialog invoiceId={dialog.invoice.id} invoiceNumber={dialog.invoice.number} locale={locale} onOpenChange={(open) => (open ? undefined : close())} onIssued={refresh} />
       ) : null}
+    </section>
+  );
+}
+
+/**
+ * Test report C6: the project's retenue de garantie. Shows what is withheld on the issued invoices and lets a
+ * manager (invoices:manage) release it at the end of the guarantee period, after which it is due again.
+ */
+function RetentionCard({
+  projectId,
+  summary,
+  locale,
+  canRelease,
+  onReleased,
+}: {
+  projectId: string;
+  summary: BillingSummary;
+  locale: UiLocale;
+  canRelease: boolean;
+  onReleased: () => void;
+}) {
+  const t = (key: string, vars?: Record<string, string | number>) => translate(locale, `billing.ui.retention.${key}`, vars);
+  const [releasing, setReleasing] = useState(false);
+  const retention = summary.retention;
+  if (!retention || (retention.percent <= 0 && retention.total <= 0)) return null;
+
+  const release = async () => {
+    if (!window.confirm(t('confirm', { amount: formatCents(locale, retention.withheld) }))) return;
+    setReleasing(true);
+    const result = await releaseRetention(projectId);
+    setReleasing(false);
+    if (!result.ok) {
+      toast.error(apiMessageText(locale, result.message));
+      return;
+    }
+    toast.success(t('released', { amount: formatCents(locale, result.data.item.amount) }));
+    onReleased();
+  };
+
+  return (
+    <section className="space-y-2 rounded-xl border p-3 text-sm" aria-labelledby="billing-retention-title" data-testid="billing-retention">
+      <div className="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
+        <div className="min-w-0 space-y-0.5">
+          <h3 id="billing-retention-title" className="flex items-center gap-1.5 text-base font-semibold">
+            <ShieldCheckIcon className="size-4 shrink-0" aria-hidden />
+            {t('title', { percent: formatPercent(locale, retention.percent) })}
+          </h3>
+          <p className="text-xs text-muted-foreground">
+            {retention.releaseDate ? t('releaseDate', { date: new Date(`${retention.releaseDate}T00:00:00`).toLocaleDateString(locale === 'fr' ? 'fr-FR' : 'en-GB') }) : t('noReleaseDate')}
+          </p>
+        </div>
+        {canRelease && retention.withheld > 0 ? (
+          <Button type="button" variant="outline" className="min-h-11 sm:min-h-9" onClick={() => void release()} disabled={releasing} data-testid="billing-retention-release">
+            {t('release')}
+          </Button>
+        ) : null}
+      </div>
+      <dl className="grid grid-cols-1 gap-1 sm:grid-cols-2">
+        <div className="flex justify-between gap-3 sm:block">
+          <dt className="text-muted-foreground">{t('withheld')}</dt>
+          <dd className="tabular-nums font-medium" data-testid="billing-retention-withheld">
+            {formatCents(locale, retention.withheld)}
+          </dd>
+        </div>
+        <div className="flex justify-between gap-3 sm:block">
+          <dt className="text-muted-foreground">{t('releasedTotal')}</dt>
+          <dd className="tabular-nums font-medium" data-testid="billing-retention-released">
+            {formatCents(locale, retention.released)}
+          </dd>
+        </div>
+      </dl>
     </section>
   );
 }

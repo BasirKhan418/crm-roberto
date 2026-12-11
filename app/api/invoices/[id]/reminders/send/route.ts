@@ -42,6 +42,7 @@ import { scopedFilter } from '@/lib/tenant';
 import { createI18nKey } from "@/lib/i18n/messages";
 import { unexpectedErrorMessage } from "@/lib/i18n/server-messages";
 import { recordTrialEmails, trialEmailPrecheck } from '@/db/repository/trial';
+import { payableTotalOf, type InvoiceRetention } from '@/lib/construction/retention';
 
 interface RouteParams {
   params: Promise<{ id: string }>;
@@ -58,6 +59,7 @@ const DEFAULT_REMINDER_STATE = {
 };
 
 type InvoiceForReminder = {
+  retention?: InvoiceRetention | null;
   _id: mongoose.Types.ObjectId;
   userId: mongoose.Types.ObjectId;
   invoiceNumber: string;
@@ -165,7 +167,7 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
     await ConnectDb();
 
     const invoice = await Invoice.findOne(scopedFilter(access.tenant, 'userId', { _id: id }))
-      .select('_id userId invoiceNumber quoteNumber date dueDate status lineItems totalExcludingTax totalVat totalIncludingTax depositPercentage notes clientSnapshot paymentToken paymentTokenExpiry reminderState companyId customFields')
+      .select('_id userId invoiceNumber quoteNumber date dueDate status lineItems totalExcludingTax totalVat totalIncludingTax retention depositPercentage notes clientSnapshot paymentToken paymentTokenExpiry reminderState companyId customFields')
       .lean<InvoiceForReminder | null>();
 
     if (!invoice) {
@@ -210,7 +212,8 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
     ]);
 
     const totalPaid = Math.max(0, Math.round(totals[0]?.totalPaid ?? 0));
-    const remainingAmount = Math.max(0, Math.round(invoice.totalIncludingTax ?? 0) - totalPaid);
+    // Test report C6: a retenue de garantie still withheld is not chased before it is released.
+    const remainingAmount = Math.max(0, payableTotalOf(invoice) - totalPaid);
 
     const lateFeeAmount = computeLateFeeAmountCents(
       remainingAmount,

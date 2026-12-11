@@ -2,10 +2,13 @@
 
 import { useCallback, useState } from 'react';
 
-import { CheckIcon, CopyIcon, Loader2Icon, SendIcon } from 'lucide-react';
+import Link from 'next/link';
+
+import { AlertTriangleIcon, CheckIcon, CopyIcon, Loader2Icon, SendIcon } from 'lucide-react';
 import { toast } from 'sonner';
 
-import { useSendTemplatePreview, type SendTemplatePreview } from '@/hooks/useSendTemplatePreview';
+import { useQuoteSendCheck, useSendTemplatePreview, type SendTemplatePreview } from '@/hooks/useSendTemplatePreview';
+import { COMPANY_PROFILE_PATH } from '@/lib/quotes/company-info';
 import { resolveTranslatedError } from '@/lib/i18n/messages';
 import { Button } from '@/components/ui/button';
 import {
@@ -65,6 +68,10 @@ const translations = {
     copied: 'Copied',
     error: 'Failed to send quote',
     emailRequired: 'Client email is required',
+    companyInfoTitle: 'Your company details are incomplete',
+    companyInfoBody: (fields: string) => `The quote will show these details empty: ${fields}. A quote without the company address and VAT number is not compliant.`,
+    companyInfoFields: { phone: 'phone', address: 'address', vatNumber: 'VAT number' },
+    companyInfoLink: 'Complete the company profile',
     defaultSubject: (quoteNumber: string) => `Quote ${quoteNumber} - Please review and sign`,
     defaultMessage: (quoteNumber: string, clientName?: string | null, senderCompany?: string | null) => {
       const greeting = clientName ? `Dear ${clientName},` : 'Hello,';
@@ -96,6 +103,10 @@ const translations = {
     copied: 'Copi\u00e9',
     error: "Impossible d'envoyer le devis",
     emailRequired: "L'e-mail du client est requis",
+    companyInfoTitle: 'Les informations de votre entreprise sont incomplètes',
+    companyInfoBody: (fields: string) => `Le devis affichera ces informations vides : ${fields}. Un devis sans adresse ni numéro de TVA de l’entreprise n’est pas conforme.`,
+    companyInfoFields: { phone: 'téléphone', address: 'adresse', vatNumber: 'numéro de TVA' },
+    companyInfoLink: 'Compléter le profil d’entreprise',
     defaultSubject: (quoteNumber: string) => `Devis ${quoteNumber} - Merci de v\u00e9rifier et signer`,
     defaultMessage: (quoteNumber: string, clientName?: string | null, senderCompany?: string | null) => {
       const greeting = clientName ? `Bonjour ${clientName},` : 'Bonjour,';
@@ -167,6 +178,8 @@ export default function SendQuoteModal({
   const [edited, setEdited] = useState(false);
   const [appliedTemplate, setAppliedTemplate] = useState<SendTemplatePreview | null>(null);
   const template = useSendTemplatePreview('quotes', quoteId, locale, open && !initialSubject && !initialMessage);
+  // Test report C8: warn before sending while the company phone, address or VAT number is empty.
+  const missingCompanyInfo = useQuoteSendCheck(quoteId, locale, open);
   if (template && template !== appliedTemplate) {
     setAppliedTemplate(template);
     if (!edited) {
@@ -272,6 +285,18 @@ export default function SendQuoteModal({
             </div>
           ) : (
             <div className="space-y-3">
+              {missingCompanyInfo.length > 0 ? (
+                <div role="alert" className="rounded-lg border border-amber-300 bg-amber-50 p-3 text-amber-950 dark:border-amber-900/60 dark:bg-amber-950/30 dark:text-amber-100" data-testid="send-quote-company-info-warning">
+                  <p className="flex items-center gap-2 text-sm font-medium">
+                    <AlertTriangleIcon className="size-4 shrink-0" aria-hidden />
+                    {t.companyInfoTitle}
+                  </p>
+                  <p className="mt-1 text-xs">{t.companyInfoBody(missingCompanyInfo.map((field) => t.companyInfoFields[field]).join(', '))}</p>
+                  <Link href={COMPANY_PROFILE_PATH} className="mt-1.5 inline-block text-xs font-medium underline underline-offset-2" data-testid="send-quote-company-profile-link">
+                    {t.companyInfoLink}
+                  </Link>
+                </div>
+              ) : null}
               <div className="grid gap-3">
                 <div className="space-y-1.5">
                   <Label htmlFor="send-quote-email" className="text-xs">{t.emailLabel}</Label>

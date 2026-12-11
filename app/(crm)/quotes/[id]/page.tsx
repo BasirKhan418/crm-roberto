@@ -7,7 +7,7 @@ import { Suspense, useCallback, useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { useParams, useRouter, useSearchParams } from 'next/navigation';
 
-import { CopyIcon, DownloadIcon, FileSpreadsheetIcon, FileTextIcon, FolderKanbanIcon, PencilIcon, SendIcon, Trash2Icon } from 'lucide-react';
+import { CopyIcon, DownloadIcon, FileSpreadsheetIcon, FileTextIcon, FolderKanbanIcon, InfoIcon, PencilIcon, SendIcon, Trash2Icon } from 'lucide-react';
 import useSWR from 'swr';
 import { toast } from 'sonner';
 
@@ -46,6 +46,7 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { formatStructuredAddress, hasStructuredAddress } from '@/lib/address';
 import { localizeServerMessage } from "@/lib/i18n/client-locale";
 import { companyText } from '@/lib/i18n/company-text';
+import { COMPANY_PROFILE_PATH, missingCompanyInfo } from '@/lib/quotes/company-info';
 
 type Locale = 'en' | 'fr';
 
@@ -55,6 +56,8 @@ interface QuoteDetail {
   date: string;
   status: QuoteStatus;
   signedStatus?: 'not_signed' | 'signed';
+  /** Test report C5: the project created from this quote (GET /api/quotes/[id]), billed from the project. */
+  sourceProjectId?: string | null;
   convertedToInvoice?: boolean;
   invoiceId?: string | null;
   signatureToken?: string | null;
@@ -211,6 +214,7 @@ function QuoteDetailPageContent() {
       history: 'Status history',
       historyEmpty: 'No status transitions yet.',
       lockEdit: 'Accepted quotes cannot be edited',
+      companyInfoIncomplete: 'Phone, address or VAT number missing: complete the company profile',
       rejectionBannerTitle: 'This quote was rejected by the client',
       rejectionAlertTop: 'Quote rejected by client',
       rejectionBannerBody: 'The client has rejected this quote. Review the comment below, update the quote, and resend it.',
@@ -287,6 +291,7 @@ function QuoteDetailPageContent() {
       history: 'Historique des statuts',
       historyEmpty: 'Aucune transition de statut pour le moment.',
       lockEdit: 'Les devis accept\u00e9s ne peuvent pas \u00eatre modifi\u00e9s',
+      companyInfoIncomplete: 'Téléphone, adresse ou numéro de TVA manquant : complétez le profil d’entreprise',
       rejectionBannerTitle: 'Ce devis a \u00e9t\u00e9 refus\u00e9 par le client',
       rejectionAlertTop: 'Devis refus\u00e9 par le client',
       rejectionBannerBody: 'Le client a refus\u00e9 ce devis. Consultez le commentaire ci-dessous, mettez le devis \u00e0 jour et renvoyez-le.',
@@ -340,8 +345,12 @@ function QuoteDetailPageContent() {
       quote.status === 'accepted' &&
       quote.signedStatus === 'signed' &&
       !quote.convertedToInvoice &&
-      !quote.invoiceId
+      !quote.invoiceId &&
+      // Test report C5: a quote turned into a project is billed from the project (deposits, progress invoices).
+      !quote.sourceProjectId
   );
+  // Test report C5: a signed quote, or one a project was created from, cannot be deleted (the reason is shown).
+  const deleteLockKey = quote?.signedStatus === 'signed' ? 'deleteLockedSigned' : quote?.sourceProjectId ? 'deleteLockedProject' : null;
   const hasConvertedInvoice = Boolean(quote?.convertedToInvoice && quote?.invoiceId);
   const actionButtonClass = 'h-10 w-full justify-start sm:h-9 sm:w-auto sm:justify-center text-center';
 
@@ -619,8 +628,31 @@ function QuoteDetailPageContent() {
     fetchJson,
     { revalidateOnFocus: false, shouldRetryOnError: false }
   );
-  const ownProjectId = linkedProject.data?.item && quote && String(linkedProject.data.item.sourceQuoteId ?? '') === quote._id ? linkedProject.data.item._id : null;
-  const canCreateProject = Boolean(quote && quoteAccepted && constructionOn && projectAccess('create'));
+  const ownProjectId =
+    linkedProject.data?.item && quote && String(linkedProject.data.item.sourceQuoteId ?? '') === quote._id
+      ? linkedProject.data.item._id
+      : quote?.sourceProjectId && constructionOn && projectAccess('view')
+        ? quote.sourceProjectId
+        : null;
+  const canCreateProject = Boolean(quote && quoteAccepted && constructionOn && projectAccess('create') && !quote.sourceProjectId);
+  // Test report C5: for an accepted quote, "Create project" is the main action (works are billed by deposits and
+  // progress invoices from the project); "Convert to invoice" stays as a plain button for one-off jobs.
+  const projectIsPrimary = canCreateProject && !ownProjectId;
+  const lockNotes = quote
+    ? [
+        ...(quote.status !== 'rejected' && !canEdit ? [translate(locale, 'quoteProject.ui.editLocked', { status: statusLabel(quote.status, locale as Locale) })] : []),
+        ...(deleteLockKey ? [translate(locale, `quoteProject.ui.${deleteLockKey}`)] : []),
+        ...(quote.sourceProjectId && !quote.invoiceId ? [translate(locale, 'quoteProject.ui.billedFromProject')] : []),
+      ]
+    : [];
+
+  // Test report C5: "Create project" from the ⋮ menu of the quote list opens the panel here (?createProject=1).
+  useEffect(() => {
+    if (!loading && quote && searchParams.get('createProject') === '1' && canCreateProject && !ownProjectId) {
+      setProjectPanelOpen(true);
+      window.history.replaceState(null, '', `/quotes/${params?.id}`);
+    }
+  }, [loading, quote, searchParams, params?.id, canCreateProject, ownProjectId]);
 
   return (
     <CrmShell title={t.shellTitle}>
@@ -800,23 +832,6 @@ function QuoteDetailPageContent() {
               </Button>
             </div>
 
-            {canConvertToInvoice ? (
-              <div className="w-full sm:w-auto">
-                <Button
-                  type="button"
-                  variant="default"
-                  size="sm"
-                  data-tour-quote-convert
-                  className={`${actionButtonClass} bg-black text-white hover:bg-black/90 dark:bg-black dark:text-white dark:hover:bg-black/90`}
-                  disabled={convertingToInvoice}
-                  onClick={() => setConvertOpen(true)}
-                >
-                  <FileTextIcon className="size-3.5" />
-                  {convertingToInvoice ? t.convertingToInvoice : t.convertToInvoice}
-                </Button>
-              </div>
-            ) : null}
-
             {ownProjectId ? (
               <div className="w-full sm:w-auto">
                 <Button type="button" variant="outline" size="sm" className={actionButtonClass} asChild>
@@ -828,9 +843,36 @@ function QuoteDetailPageContent() {
               </div>
             ) : canCreateProject ? (
               <div className="w-full sm:w-auto">
-                <Button type="button" variant="outline" size="sm" className={actionButtonClass} data-testid="quote-create-project" data-state="create" onClick={() => setProjectPanelOpen(true)}>
+                <Button
+                  type="button"
+                  variant="default"
+                  size="sm"
+                  className={`${actionButtonClass} bg-black text-white hover:bg-black/90 dark:bg-black dark:text-white dark:hover:bg-black/90`}
+                  data-testid="quote-create-project"
+                  data-state="create"
+                  data-primary="true"
+                  onClick={() => setProjectPanelOpen(true)}
+                >
                   <FolderKanbanIcon className="size-3.5" />
                   {translate(locale, 'quoteProject.ui.create')}
+                </Button>
+              </div>
+            ) : null}
+
+            {canConvertToInvoice ? (
+              <div className="w-full sm:w-auto">
+                <Button
+                  type="button"
+                  variant={projectIsPrimary ? 'outline' : 'default'}
+                  size="sm"
+                  data-tour-quote-convert
+                  data-testid="quote-convert-to-invoice"
+                  className={projectIsPrimary ? actionButtonClass : `${actionButtonClass} bg-black text-white hover:bg-black/90 dark:bg-black dark:text-white dark:hover:bg-black/90`}
+                  disabled={convertingToInvoice}
+                  onClick={() => setConvertOpen(true)}
+                >
+                  <FileTextIcon className="size-3.5" />
+                  {convertingToInvoice ? t.convertingToInvoice : t.convertToInvoice}
                 </Button>
               </div>
             ) : null}
@@ -901,12 +943,32 @@ function QuoteDetailPageContent() {
             </div>
 
             <div className="w-full sm:w-auto">
-              <Button type="button" variant="destructive" size="sm" className={actionButtonClass} onClick={() => setDeleteOpen(true)}>
+              <Button
+                type="button"
+                variant="destructive"
+                size="sm"
+                className={actionButtonClass}
+                disabled={Boolean(deleteLockKey)}
+                title={deleteLockKey ? translate(locale, `quoteProject.ui.${deleteLockKey}`) : undefined}
+                data-testid="quote-delete"
+                onClick={() => setDeleteOpen(true)}
+              >
                 <Trash2Icon className="size-3.5" />
                 {t.delete}
               </Button>
             </div>
           </div>
+
+          {lockNotes.length > 0 ? (
+            <ul className="-mt-2 space-y-1 rounded-xl border border-border/60 bg-muted/40 px-3.5 py-2.5 text-xs text-muted-foreground print:hidden" data-testid="quote-lock-notes">
+              {lockNotes.map((note) => (
+                <li key={note} className="flex items-start gap-2">
+                  <InfoIcon className="mt-0.5 size-3.5 shrink-0" aria-hidden />
+                  <span>{note}</span>
+                </li>
+              ))}
+            </ul>
+          ) : null}
 
           <article data-tour-quote-document className="rounded-2xl border border-border/60 bg-white p-4 shadow-sm print:rounded-none print:border-0 print:p-0 print:shadow-none sm:p-6">
             <header className="mb-5 rounded-xl border border-border/60 bg-linear-to-b from-background to-secondary/15 p-4 sm:p-5">
@@ -943,6 +1005,13 @@ function QuoteDetailPageContent() {
                   <div className="flex justify-between gap-3"><dt className="text-muted-foreground">{t.address}</dt><dd className="text-right font-medium whitespace-pre-line">{(hasStructuredAddress(company) ? formatStructuredAddress(company) : company?.address) || t.noData}</dd></div>
                   <div className="flex justify-between gap-3"><dt className="text-muted-foreground">{t.vat}</dt><dd className="text-right font-medium">{company?.vatNumber || t.noData}</dd></div>
                 </dl>
+                {/* Test report C8: empty company details make the quote non-compliant; link to where they are set. */}
+                {missingCompanyInfo(company).length > 0 ? (
+                  <Link href={COMPANY_PROFILE_PATH} className="mt-3 inline-flex items-start gap-1.5 text-xs font-medium text-amber-800 underline underline-offset-2 print:hidden dark:text-amber-300" data-testid="quote-company-info-incomplete">
+                    <InfoIcon className="mt-0.5 size-3.5 shrink-0" aria-hidden />
+                    {t.companyInfoIncomplete}
+                  </Link>
+                ) : null}
               </section>
 
               <section className="rounded-xl border border-border/70 bg-card p-4">
@@ -976,6 +1045,7 @@ function QuoteDetailPageContent() {
                       <th className="px-3 py-2 text-left font-medium">{t.no}</th>
                       <th className="px-3 py-2 text-left font-medium">{t.description}</th>
                       <th className="px-3 py-2 text-right font-medium">{t.qty}</th>
+                      <th className="px-3 py-2 text-left font-medium">{translate(locale, 'quoteStructure.editor.unit')}</th>
                       <th className="px-3 py-2 text-right font-medium">{t.unitExcl}</th>
                       <th className="px-3 py-2 text-right font-medium">{t.discount}</th>
                       <th className="px-3 py-2 text-right font-medium">{t.discountHt}</th>
@@ -997,6 +1067,7 @@ function QuoteDetailPageContent() {
                           </span>
                         </td>
                         <td className="px-3 py-2 text-right">{item.quantity}</td>
+                        <td className="px-3 py-2" data-testid="line-unit">{item.unit ?? ''}</td>
                         <td className="px-3 py-2 text-right"><PriceDisplay cents={computed?.baseUnitPriceExcludingTax ?? item.baseUnitPriceExcludingTax} locale={locale === 'fr' ? 'fr-FR' : 'en-GB'} /></td>
                         <td className="px-3 py-2 text-right">{Number(computed?.discountPercentage ?? item.discountPercentage).toFixed(2)}%</td>
                         <td className="px-3 py-2 text-right text-destructive">- <PriceDisplay cents={computed?.discountAmountExcludingTax ?? item.discountAmountExcludingTax} locale={locale === 'fr' ? 'fr-FR' : 'en-GB'} /></td>
@@ -1094,7 +1165,7 @@ function QuoteDetailPageContent() {
               <Button type="button" variant="outline" disabled={deleting} >{t.cancel}</Button>
             </AlertDialogCancel>
             <AlertDialogAction asChild>
-              <Button type="button" variant="destructive" disabled={deleting} onClick={deleteQuote}>
+              <Button type="button" variant="destructive" disabled={deleting || Boolean(deleteLockKey)} onClick={deleteQuote}>
                 {deleting ? t.deleting : t.deleteConfirm}
               </Button>
             </AlertDialogAction>

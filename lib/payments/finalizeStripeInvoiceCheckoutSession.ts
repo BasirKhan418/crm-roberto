@@ -7,6 +7,7 @@ import { invalidateConstructionDashboard } from '@/lib/construction/dashboard-ca
 import { resolveInvoiceTenantScope, findInvoiceForCheckoutSession } from '@/lib/payments/invoice-tenant';
 import { sendPaymentReceiptForSucceededPayment } from '@/lib/payments/sendPaymentReceiptForSucceededPayment';
 import { scopedFilter } from '@/lib/tenant';
+import { payableTotalOf } from '@/lib/construction/retention';
 
 function isDuplicateKeyError(error: unknown): boolean {
   if (!error || typeof error !== 'object') {
@@ -118,10 +119,12 @@ export async function finalizeStripeInvoiceCheckoutSession(
   ]);
 
   const totalPaid = Math.max(0, Math.round(totals[0]?.paidTotal ?? 0));
+  // Test report C6: a retenue de garantie still withheld is not due yet (paid = the net is paid).
   const invoiceTotal = Math.max(0, Math.round(invoice.totalIncludingTax ?? 0));
-  const remainingAmount = Math.max(0, invoiceTotal - totalPaid);
+  const payableTotal = payableTotalOf(invoice);
+  const remainingAmount = Math.max(0, payableTotal - totalPaid);
 
-  if (totalPaid >= invoiceTotal) {
+  if (totalPaid >= payableTotal) {
     invoice.status = 'paid';
     invoice.paymentToken = null;
     invoice.paymentTokenExpiry = null;

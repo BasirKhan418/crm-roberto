@@ -10,6 +10,7 @@ import User from '@/db/models/User';
 import { loadTenantScope } from '@/lib/company-scope';
 import { sendPaymentReceipt } from '@/lib/email';
 import { scopedFilter } from '@/lib/tenant';
+import { payableTotalOf, type InvoiceRetention } from '@/lib/construction/retention';
 import {
   formatEurFromCents,
   renderInvoicePdfForReminder,
@@ -170,9 +171,9 @@ export async function sendPaymentReceiptForSucceededPayment({
   try {
     const invoice = await Invoice.findOne(scopedFilter(tenant, 'userId', { _id: claimedPayment.invoiceId }))
       .select(
-        '_id userId companyId clientId invoiceNumber quoteNumber date dueDate status lineItems totalExcludingTax totalVat totalIncludingTax depositPercentage notes clientSnapshot customFields'
+        '_id userId companyId clientId invoiceNumber quoteNumber date dueDate status lineItems totalExcludingTax totalVat totalIncludingTax retention depositPercentage notes clientSnapshot customFields'
       )
-      .lean<InvoiceForPaymentReceipt | null>();
+      .lean<(InvoiceForPaymentReceipt & { retention?: InvoiceRetention | null }) | null>();
 
     if (!invoice) {
       await releaseDispatchLock();
@@ -214,7 +215,8 @@ export async function sendPaymentReceiptForSucceededPayment({
 
     const invoiceTotal = Math.max(0, Math.round(invoice.totalIncludingTax ?? 0));
     const totalPaid = paymentHistory.reduce((sum, item) => sum + Math.max(0, Math.round(item.amount ?? 0)), 0);
-    const remainingAmount = Math.max(0, invoiceTotal - totalPaid);
+    // Test report C6: a retenue de garantie still withheld is not due yet.
+    const remainingAmount = Math.max(0, Math.min(invoiceTotal, payableTotalOf(invoice)) - totalPaid);
 
     const pdfBuffer = await renderInvoicePdfForReminder({
       invoice: toInvoicePdfInput(invoice),

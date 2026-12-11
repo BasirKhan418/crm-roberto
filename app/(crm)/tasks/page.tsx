@@ -113,6 +113,7 @@ function TasksPageContent() {
               canEdit={access('tasks', 'edit')}
               canCreate={access('tasks', 'create')}
               canViewProjects={access('projects', 'view')}
+              canAssignOthers={canManage}
               onOpenTask={setTaskParam}
             />
           </>

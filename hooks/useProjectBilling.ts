@@ -24,9 +24,27 @@ export type ScheduleEntryView = {
   autoPropose: boolean;
 };
 
-export type ScheduleView = { advanceRecoveryMode: 'prorata' | 'final'; entries: ScheduleEntryView[]; updatedAt: string | null };
+export type ScheduleView = {
+  advanceRecoveryMode: 'prorata' | 'final';
+  /** Test report C6: retenue de garantie (percent of each progress / final invoice incl. VAT, 0 = none). */
+  retentionPercent?: number;
+  retentionReleaseDate?: string | null;
+  entries: ScheduleEntryView[];
+  updatedAt: string | null;
+};
 
-export type BillingInvoiceRow = { id: string; number: string; kind: string; date: string; ht: number; ttc: number; status: string; paid: number; credited: number };
+export type BillingInvoiceRow = {
+  id: string;
+  number: string;
+  kind: string;
+  date: string;
+  ht: number;
+  ttc: number;
+  status: string;
+  paid: number;
+  credited: number;
+  retention?: { percent: number; amount: number; releasedAt: string | null } | null;
+};
 export type BillingCreditNoteRow = { id: string; number: string; date: string; ht: number; ttc: number; originalInvoiceId: string | null; reason: string | null };
 
 export type BillingSummary = {
@@ -48,6 +66,8 @@ export type BillingSummary = {
   invoices: BillingInvoiceRow[];
   creditNotes: BillingCreditNoteRow[];
   schedule: ScheduleView;
+  /** Test report C6: the project's retenue de garantie (cents). */
+  retention?: { percent: number; releaseDate: string | null; withheld: number; released: number; total: number };
 };
 
 export type BillingProgressLine = {
@@ -82,6 +102,8 @@ export type BillingDraft = {
   warnings: Array<{ code: string; workItemId: string; previousQuantity: number; cumulativeQuantity: number }>;
   after: { C0: number; A: number; CT: number; I: number; R: number };
   recoveryMode: 'prorata' | 'final';
+  /** Test report C6: retenue de garantie withheld on this invoice and the net the client pays now (null when none). */
+  retention?: { percent: number; amount: number; netToPay: number } | null;
 };
 
 export type IssueBody = BillingRequest & {
@@ -169,10 +191,18 @@ export function issueCreditNote(invoiceId: string, body: CreditNoteBody) {
 
 export type ScheduleEntryInput = { _id?: string; type: ScheduleEntryView['type']; mode: ScheduleEntryView['mode']; value: number | null; label?: string | null; plannedDate: string; autoPropose?: boolean };
 
-export function saveSchedule(projectId: string, body: { advanceRecoveryMode?: 'prorata' | 'final'; entries: ScheduleEntryInput[] }) {
+export function saveSchedule(
+  projectId: string,
+  body: { advanceRecoveryMode?: 'prorata' | 'final'; retentionPercent?: number; retentionReleaseDate?: string | null; entries: ScheduleEntryInput[] }
+) {
   return sendBusinessRequest<{ success: boolean; item: ScheduleView }>(`/api/projects/${projectId}/billing/schedule`, 'PUT', body);
 }
 
 export function skipScheduleEntry(projectId: string, entryId: string) {
   return sendBusinessRequest<{ success: boolean; item: ScheduleView }>(`/api/projects/${projectId}/billing/schedule/${entryId}/skip`, 'POST');
+}
+
+/** Test report C6: releases the project's retenue de garantie (it becomes due on its invoices). */
+export function releaseRetention(projectId: string) {
+  return sendBusinessRequest<{ success: boolean; item: { released: number; amount: number; invoiceIds: string[] } }>(`/api/projects/${projectId}/billing/retention/release`, 'POST');
 }
