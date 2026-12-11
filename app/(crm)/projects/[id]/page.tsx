@@ -305,7 +305,12 @@ export default function ProjectDetailPage() {
           </TabsContent>
           {available.workItems ? (
             <TabsContent value="workItems">
-              <WorkItemsTab projectId={project._id} canEdit={canEdit} />
+              <WorkItemsTab
+                projectId={project._id}
+                canEdit={canEdit}
+                canAdd={canEdit && !sourceQuoteId && project.status !== 'completed' && project.status !== 'cancelled'}
+                canSetPrices={canViewFinancials && access('projects', 'manage')}
+              />
             </TabsContent>
           ) : null}
           {available.tasks ? (
@@ -316,6 +321,7 @@ export default function ProjectDetailPage() {
                 canEdit={access('tasks', 'edit')}
                 canCreate={access('tasks', 'create')}
                 canViewProjects={false}
+                canAssignOthers={access('tasks', 'manage')}
                 onOpenTask={(taskId) => setQueryParam('task', taskId)}
                 testScope="project-tasks"
               />

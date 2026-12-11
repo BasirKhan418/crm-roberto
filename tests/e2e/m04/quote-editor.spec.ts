@@ -3,7 +3,8 @@
  *  - structured quote: N°/unit columns, section subtotals, "12,5"-style quantities, Tab from price to price
  *    (skipping sections and notes), "Apply catalogue prices" with confirmation, "Add section"; the saved quote keeps
  *    kinds, numbering, units and decimal quantities; the detail page prints sections and subtotals;
- *  - legacy quote: no N°/unit column and the M00 Tab order (M04-D32);
+ *  - legacy quote: no N° column (the unit column is shown on every quote since test report C6) and the M00 Tab
+ *    order (M04-D32);
  *  - quote validated from a tender: "Source tender" opens the original.
  * Every test creates its own quote (and tender) and deletes the quote afterwards.
  */
@@ -124,7 +125,8 @@ test.describe("structure-aware quote editor (administrator)", () => {
       await page.goto(`/quotes/${id}/edit`);
       await expect(page.getByTestId("quote-line-name")).toHaveCount(2);
       await expect(page.getByTestId("quote-line-number")).toHaveCount(0);
-      await expect(page.getByTestId("quote-line-unit")).toHaveCount(0);
+      // Test report C6: the unit column is shown on every quote, legacy ones included (the N° column is not).
+      await expect(page.getByTestId("quote-line-unit")).toHaveCount(2);
       await expect(page.getByTestId("quote-line-qty").first()).toHaveValue("2");
       await expect(page.getByTestId("quote-add-section")).toBeVisible();
       if (!isMobileProject(testInfo.project.name)) {

@@ -15,7 +15,8 @@ import { apiFieldErrors, apiMessageText } from '@/hooks/business-query';
 import { saveSchedule, skipScheduleEntry, type ScheduleEntryInput, type ScheduleEntryView, type ScheduleView } from '@/hooks/useProjectBilling';
 import { formatDay } from '@/lib/business-center/format';
 import { businessToday } from '@/lib/calendar/view';
-import { centsText, decimalText, formatCents, formatPercent, parseEurosToCents, parsePercentText, schedulePercentTotal, type UiLocale } from '@/lib/construction/billing-ui';
+import { centsText, decimalText, formatCents, formatPercent, parseEurosToCents, parsePercentText, parseVatRateText, schedulePercentTotal, type UiLocale } from '@/lib/construction/billing-ui';
+import { RETENTION_MAX_PERCENT, RETENTION_USUAL_PERCENT } from '@/lib/construction/retention';
 import { translate } from '@/lib/i18n/messages';
 import { cn } from '@/lib/utils';
 
@@ -102,13 +103,27 @@ export function ScheduleEditor({
   const [initialRows] = useState(() => rowsOf(schedule, locale));
   const [rows, setRows] = useState<Row[]>(initialRows);
   const [recoveryMode, setRecoveryMode] = useState(schedule.advanceRecoveryMode);
+  // Test report C6: retenue de garantie (percent of each progress / final invoice incl. VAT) and its planned release.
+  const initialRetentionText = schedule.retentionPercent ? decimalText(schedule.retentionPercent, locale) : '';
+  const [retentionText, setRetentionText] = useState(initialRetentionText);
+  const [retentionDate, setRetentionDate] = useState(schedule.retentionReleaseDate ?? '');
   const [saving, setSaving] = useState(false);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [formError, setFormError] = useState<string | null>(null);
   const today = businessToday();
 
   const comparable = (list: Row[]) => JSON.stringify(list.map((row) => [row._id ?? null, row.type, row.mode, row.valueText, row.label, row.plannedDate, row.status, row.autoPropose]));
-  const dirty = recoveryMode !== schedule.advanceRecoveryMode || comparable(rows) !== comparable(initialRows);
+  const dirty =
+    recoveryMode !== schedule.advanceRecoveryMode ||
+    retentionText !== initialRetentionText ||
+    retentionDate !== (schedule.retentionReleaseDate ?? '') ||
+    comparable(rows) !== comparable(initialRows);
+  /** The typed retention: '' → 0; 0–RETENTION_MAX_PERCENT with 2 decimals; undefined when invalid. */
+  const retentionValue = (): number | undefined => {
+    const parsed = parseVatRateText(retentionText);
+    if (parsed === null) return 0;
+    return parsed !== undefined && parsed <= RETENTION_MAX_PERCENT ? parsed : undefined;
+  };
   const percentTotal = schedulePercentTotal(rows.map((row) => ({ type: row.type, mode: row.mode, status: row.status, value: row.mode === 'percent' ? (parsePercentText(row.valueText) ?? 0) : null })));
   const byEntryId = new Map(schedule.entries.map((entry) => [entry._id, entry]));
 
@@ -156,12 +171,19 @@ export function ScheduleEditor({
       if (!row.plannedDate) nextErrors[`${row.key}.plannedDate`] = t('invalidDate', { n: index + 1 });
       entries.push({ ...(row._id ? { _id: row._id } : {}), type: row.type, mode: row.mode, value: value ?? null, label: row.label, plannedDate: row.plannedDate, autoPropose: row.autoPropose });
     });
+    const retentionPercent = retentionValue();
+    if (retentionPercent === undefined) nextErrors.retention = t('retentionInvalid', { max: RETENTION_MAX_PERCENT });
     if (Object.keys(nextErrors).length > 0) {
       setErrors(nextErrors);
       return;
     }
     setSaving(true);
-    const result = await saveSchedule(projectId, { advanceRecoveryMode: recoveryMode, entries });
+    const result = await saveSchedule(projectId, {
+      advanceRecoveryMode: recoveryMode,
+      retentionPercent: retentionPercent ?? 0,
+      retentionReleaseDate: retentionDate || null,
+      entries,
+    });
     setSaving(false);
     if (!result.ok) {
       const fields = apiFieldErrors(locale, result.errors);
@@ -170,6 +192,7 @@ export function ScheduleEditor({
         const match = /^entries\.(\d+)\.?(\w+)?/.exec(field);
         const row = match ? rows[Number(match[1])] : undefined;
         if (row) mapped[`${row.key}.${match?.[2] === 'plannedDate' ? 'plannedDate' : 'value'}`] = message;
+        else if (field === 'retentionPercent' || field === 'retentionReleaseDate') mapped.retention = message;
       }
       setErrors(mapped);
       setFormError(Object.keys(mapped).length === 0 ? apiMessageText(locale, result.message) : null);
@@ -372,10 +395,54 @@ export function ScheduleEditor({
             <option value="final">{t('recovery.final')}</option>
           </select>
         </div>
+        <div className="space-y-1">
+          <Label htmlFor="schedule-retention">{t('retentionLabel')}</Label>
+          <div className="flex items-center gap-1.5">
+            <Input
+              id="schedule-retention"
+              inputMode="decimal"
+              autoComplete="off"
+              className="h-10 w-20 sm:h-9"
+              placeholder="0"
+              value={retentionText}
+              onChange={(event) => {
+                setRetentionText(event.target.value);
+                setErrors({});
+              }}
+              disabled={!canEdit}
+              aria-invalid={Boolean(errors.retention)}
+              aria-describedby={errors.retention ? 'schedule-retention-error' : 'schedule-retention-hint'}
+              data-testid="schedule-retention-percent"
+            />
+            <span className="text-sm text-muted-foreground">%</span>
+          </div>
+        </div>
+        <div className="space-y-1">
+          <Label htmlFor="schedule-retention-release">{t('retentionReleaseLabel')}</Label>
+          <Input
+            id="schedule-retention-release"
+            type="date"
+            className="h-10 min-w-36 sm:h-9"
+            value={retentionDate}
+            onChange={(event) => setRetentionDate(event.target.value)}
+            disabled={!canEdit}
+            data-testid="schedule-retention-release"
+          />
+        </div>
         <p className={cn('rounded-md border px-2 py-1 text-xs font-medium', over ? 'border-red-300 bg-red-50 text-red-800 dark:border-red-800 dark:bg-red-950/40 dark:text-red-200' : 'text-foreground')} data-testid="schedule-percent-total" data-over={over}>
           {t(over ? 'totalOver' : 'totalPercent', { percent: formatPercent(locale, percentTotal) })}
         </p>
       </div>
+
+      {errors.retention ? (
+        <p id="schedule-retention-error" className="text-xs text-red-700 dark:text-red-300" role="alert">
+          {errors.retention}
+        </p>
+      ) : (
+        <p id="schedule-retention-hint" className="text-xs text-muted-foreground">
+          {t('retentionHint', { usual: RETENTION_USUAL_PERCENT })}
+        </p>
+      )}
 
       {rows.length === 0 ? (
         <EmptyState message={t('empty')} />
@@ -455,6 +522,8 @@ export function ScheduleEditor({
                 onClick={() => {
                   setRows(initialRows);
                   setRecoveryMode(schedule.advanceRecoveryMode);
+                  setRetentionText(initialRetentionText);
+                  setRetentionDate(schedule.retentionReleaseDate ?? '');
                   setErrors({});
                   setFormError(null);
                 }}

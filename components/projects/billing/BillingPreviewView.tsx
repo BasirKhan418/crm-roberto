@@ -135,6 +135,22 @@ export function BillingPreviewView({ draft, locale }: { draft: BillingDraft; loc
         totalTestId="billing-preview-total"
       />
 
+      {draft.retention ? (
+        <dl className="space-y-1 rounded-xl border p-3 text-sm" data-testid="billing-preview-retention">
+          <div className="flex justify-between gap-3">
+            <dt>{t('retention', { percent: formatPercent(locale, draft.retention.percent) })}</dt>
+            <dd className="tabular-nums">−{formatCents(locale, draft.retention.amount)}</dd>
+          </div>
+          <div className="flex justify-between gap-3 font-semibold">
+            <dt>{t('netToPay')}</dt>
+            <dd className="tabular-nums" data-testid="billing-preview-net-to-pay">
+              {formatCents(locale, draft.retention.netToPay)}
+            </dd>
+          </div>
+          <p className="text-xs text-muted-foreground">{t('retentionHint')}</p>
+        </dl>
+      ) : null}
+
       <section className="rounded-xl border p-3 text-sm" aria-labelledby="billing-preview-contract">
         <h3 id="billing-preview-contract" className="mb-1 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
           {t('contractSummary')}

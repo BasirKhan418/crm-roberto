@@ -13,6 +13,7 @@ import { scopedFilter } from '@/lib/tenant';
 import { sendQuoteEmail } from '@/lib/email';
 import { extractClientSnapshot } from '@/lib/address';
 import { computeQuoteLine } from '@/lib/quote-calculations';
+import { missingCompanyInfo, type CompanyInfoSource } from '@/lib/quotes/company-info';
 import { enqueueDocumentDelivery, pdfRenderMode, renderPdfSpec, type PdfDocumentSpec } from '@/lib/pdf/delivery';
 import { buildSignUrl, generateSignToken, generateTokenExpiry } from '@/lib/tokens';
 import { buildPdfExtras } from '@/lib/custom-fields/pdf-server';
@@ -31,6 +32,8 @@ interface RouteParams {
  * M02/F5: GET /api/quotes/[id]/send?locale=en|fr → the company's "quote send" email template rendered for
  * this quote, to prefill the send modal. {{link}} stays literal (the signing link only exists at send time).
  * Same authorization as POST. `subject` / `body` are null when the company has no template for that locale.
+ * `missingCompanyInfo` (test report C8): the company details the quote would show empty ("phone", "address",
+ * "vatNumber"), so the modal can warn before sending, with a link to the company profile.
  */
 export async function GET(request: NextRequest, { params }: RouteParams) {
   try {
@@ -72,7 +75,8 @@ export async function GET(request: NextRequest, { params }: RouteParams) {
         companyName: company?.companyName || company?.ownerName || '',
       },
     });
-    return NextResponse.json({ success: true, subject: preview.subject, body: preview.body });
+    const missing = missingCompanyInfo(companyResult.success ? (companyResult.profile as CompanyInfoSource) : null);
+    return NextResponse.json({ success: true, subject: preview.subject, body: preview.body, missingCompanyInfo: missing });
   } catch (error) {
     console.error('[GET /api/quotes/[id]/send]', error);
     return NextResponse.json({ success: false, message: createI18nKey("serverMessages.internalError") }, { status: 500 });

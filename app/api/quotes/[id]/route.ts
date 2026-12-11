@@ -6,6 +6,7 @@ import Invoice from '@/db/models/Invoice';
 import Quote from '@/db/models/Quote';
 import { createActivityLog } from '@/db/repository/activity';
 import { deleteQuoteById, getQuoteById, updateQuoteById } from '@/db/repository/quote';
+import { sourceProjectIdOf } from '@/db/repository/quote-project';
 import { authorizeCompanyRoute } from '@/lib/company-route-access';
 import { scopedFilter } from '@/lib/tenant';
 import { buildQuoteConversation } from '@/lib/quote-conversation';
@@ -57,6 +58,9 @@ export async function GET(_request: NextRequest, { params }: RouteParams) {
       convertedAt = linkedInvoice?.createdAt ?? linkedInvoice?.date ?? quote.updatedAt ?? null;
     }
 
+    // Test report C5: the project created from this quote (it is then billed from the project, not converted).
+    const sourceProjectId = await sourceProjectIdOf(auth.companyObjectId, quote._id);
+
     return NextResponse.json({
       success: true,
       data: {
@@ -68,6 +72,7 @@ export async function GET(_request: NextRequest, { params }: RouteParams) {
         convertedAt,
         convertedInvoiceNumber,
         signedStatus: quote.signedStatus ?? 'not_signed',
+        sourceProjectId,
         lineItems: quote.lineItems.map((line) => ({
           ...line,
           productId: line.productId ? String(line.productId) : null,

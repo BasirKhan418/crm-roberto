@@ -2,7 +2,9 @@
 
 import { useCallback, useMemo, useState, type FormEvent } from 'react';
 
-import { Loader2Icon } from 'lucide-react';
+import Link from 'next/link';
+
+import { InfoIcon, Loader2Icon } from 'lucide-react';
 import { toast } from 'sonner';
 
 import { CustomFieldsSection, type CustomFieldErrors } from '@/components/custom-fields/CustomFieldsSection';
@@ -196,6 +198,18 @@ export function ProjectForm({
   return (
     <ResponsivePanel open={open} onOpenChange={onOpenChange} title={isEdit ? t('editProject') : t('newProject')} testId="project-form">
       <form onSubmit={(event) => void submit(event)} className="space-y-5 pt-2" noValidate>
+        {!isEdit && showsConstruction(me) ? (
+          // Test report C4: say before creation that the work items, progress and contract total come from a quote.
+          <div className="flex gap-2 rounded-lg border border-sky-200 bg-sky-50 p-3 text-sm text-sky-900 dark:border-sky-900 dark:bg-sky-950/40 dark:text-sky-100" data-testid="project-form-quote-notice">
+            <InfoIcon className="mt-0.5 size-4 shrink-0" aria-hidden />
+            <div className="min-w-0 space-y-1">
+              <p>{t('fromQuoteNotice')}</p>
+              <Link href="/quotes?status=accepted" className="font-medium underline underline-offset-2" data-testid="project-form-quote-link">
+                {t('fromQuoteLink')}
+              </Link>
+            </div>
+          </div>
+        ) : null}
         <div className="space-y-1.5">
           <Label htmlFor="project-form-name">{t('name')}</Label>
           <Input

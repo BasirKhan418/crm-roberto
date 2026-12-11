@@ -253,6 +253,8 @@ test.describe("M03 keyboard", () => {
       await page.goto("/tasks");
       const input = page.getByTestId("task-quick-add");
       await expect(input).toBeVisible();
+      // Test report C9: a task added from /tasks needs a project (a seeded project no API test counts tasks on).
+      await page.getByTestId("task-quick-add-project").selectOption(seedIds().companies.alpha.quoteProject.project);
       await input.focus();
       await page.keyboard.type(title);
       const created = page.waitForResponse((response) => response.url().endsWith("/api/tasks") && response.request().method() === "POST");

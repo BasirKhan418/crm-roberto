@@ -2,13 +2,15 @@ import { describe, expect, it } from "vitest";
 
 import { computeQuoteTotals, isStructuredLineList } from "@/lib/quote-calculations";
 import {
-  LEGACY_LINE_GRID,
-  STRUCTURED_LINE_GRID,
+  LINE_GRID,
   adjacentPriceIndex,
   applyCatalogueMatches,
   catalogueMatchKey,
   editorSubtotals,
   hasPriceCell,
+  lineCellClass,
+  lineCellSpan,
+  lineLevels,
   matchCatalogueLines,
   newNoteLine,
   newSectionLine,
@@ -25,11 +27,19 @@ function section(number: string, level: number, name = `Section ${number}`): Edi
   return { ...newSectionLine(), number, level, name };
 }
 
-describe("quote editor layout (M04-D32)", () => {
-  it("keeps the exact M00 grid for legacy quotes", () => {
-    // Snapshot of the pre-M04 header/row template (components/quotes/LineItemsBuilder.tsx at 730e18a).
-    expect(LEGACY_LINE_GRID).toBe("md:grid-cols-[2fr_0.7fr_1.2fr_0.9fr_1.1fr_0.7fr_1fr_1fr_auto]");
-    expect(STRUCTURED_LINE_GRID.split("_")).toHaveLength(LEGACY_LINE_GRID.split("_").length + 2);
+describe("quote editor layout (M04-D32, test report C6/C7)", () => {
+  it("fits each line in two levels of 12 columns, with or without the N° column", () => {
+    expect(LINE_GRID).toBe("md:grid-cols-12");
+    for (const structured of [true, false]) {
+      const [first, second] = lineLevels(structured);
+      expect(first.reduce((sum, cell) => sum + lineCellSpan(cell, structured), 0)).toBe(12);
+      expect(second.reduce((sum, cell) => sum + lineCellSpan(cell, structured), 0)).toBe(12);
+      expect(first).toContain("unit");
+      expect(second).toContain("totalInclTax");
+      for (const cell of [...first, ...second]) expect(lineCellClass(cell, structured)).toMatch(/^md:col-span-\d+$/);
+    }
+    expect(lineLevels(true)[0][0]).toBe("number");
+    expect(lineLevels(false)[0]).not.toContain("number");
   });
 
   it("treats a legacy quote returned by the API (kind item, no number, no unit) as unstructured", () => {

@@ -38,6 +38,8 @@ import KpiCards, { type KpiCard } from '@/components/ui/KpiCards';
 import { getDefaultCrmLandingPath, hasModuleActionAccess } from '@/lib/route-access';
 import { localizeServerMessage } from "@/lib/i18n/client-locale";
 import { companyText } from '@/lib/i18n/company-text';
+import { translate } from '@/lib/i18n/messages';
+import { showsConstruction } from '@/lib/industry/modules';
 
 const COLUMN_STORAGE_KEY = 'crm.quote.visibleColumns.v1';
 const VIEW_STORAGE_KEY = 'crm.quote.viewConfig.v1';
@@ -129,7 +131,7 @@ function QuotesPageContent() {
       actionRejected: (n: number) => `${n} quote${n === 1 ? '' : 's'} declined — follow up or revise`,
       actionRejectedHint: 'Disappears when you mark each declined quote as “Reviewed”',
       actionAccepted: (n: number) => `${n} quote${n === 1 ? '' : 's'} accepted — ready to invoice`,
-      actionAcceptedHint: 'Disappears when you convert to invoice',
+      actionAcceptedHint: 'Disappears when you convert to invoice or create its project',
       seeRejected: 'See declined',
       seeAccepted: 'See accepted',
       kpiAll: 'Total quotes',
@@ -213,7 +215,7 @@ function QuotesPageContent() {
       actionRejected: (n: number) => `${n} devis refusé${n === 1 ? '' : 's'} par le client — à relancer ou réviser`,
       actionRejectedHint: 'Disparaît lorsque vous marquez chaque devis refusé comme « Traité »',
       actionAccepted: (n: number) => `${n} devis accepté${n === 1 ? '' : 's'} — prêt${n === 1 ? '' : 's'} à facturer`,
-      actionAcceptedHint: 'Disparaît lorsque vous convertissez en facture',
+      actionAcceptedHint: 'Disparaît lorsque vous convertissez en facture ou créez son projet',
       seeRejected: 'Voir refusés',
       seeAccepted: 'Voir acceptés',
       kpiAll: 'Total devis',
@@ -524,6 +526,13 @@ function QuotesPageContent() {
 
   function handleConvertFromList(quote: QuoteListItem) {
     router.push(`/quotes/${quote._id}?convert=1`);
+  }
+
+  // Test report C5: "Create project" from the ⋮ menu opens the quote with its create-project panel.
+  const canCreateProjects = showsConstruction(user) && hasModuleActionAccess({ role: user?.role, modulePermissions: user?.modulePermissions, moduleKey: 'projects', action: 'create' });
+  const canOpenProjects = showsConstruction(user) && hasModuleActionAccess({ role: user?.role, modulePermissions: user?.modulePermissions, moduleKey: 'projects', action: 'view' });
+  function handleCreateProjectFromList(quote: QuoteListItem) {
+    router.push(`/quotes/${quote._id}?createProject=1`);
   }
 
   const currentFilterLabel =
@@ -837,6 +846,9 @@ function QuotesPageContent() {
                 invoiced: t.invoiced,
                 markReviewed: t.markReviewed,
                 markReviewing: t.markReviewing,
+                createProject: canCreateProjects ? translate(locale, 'quoteProject.ui.create') : undefined,
+                openProject: canOpenProjects ? translate(locale, 'quoteProject.ui.open') : undefined,
+                deleteLocked: translate(locale, 'quoteProject.ui.deleteLockedShort'),
               }}
               locale={locale as 'en' | 'fr'}
               numberSortOrder={sort === 'number_asc' ? 'asc' : 'desc'}
@@ -844,6 +856,7 @@ function QuotesPageContent() {
               onDuplicate={handleDuplicateQuote}
               onSend={setSendTarget}
               onConvert={handleConvertFromList}
+              onCreateProject={canCreateProjects ? handleCreateProjectFromList : undefined}
               onAcknowledge={handleAcknowledgeRejection}
               duplicatingId={duplicatingId}
               acknowledgingId={acknowledgingId}

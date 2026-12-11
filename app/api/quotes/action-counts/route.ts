@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 
 import ConnectDb from '@/db/connectDb';
 import Quote from '@/db/models/Quote';
+import { quoteIdsWithSourceProject } from '@/db/repository/quote-project';
 import { authorizeCompanyRoute } from '@/lib/company-route-access';
 import { scopedFilter } from '@/lib/tenant';
 import { unexpectedErrorMessage } from "@/lib/i18n/server-messages";
@@ -10,7 +11,8 @@ import { unexpectedErrorMessage } from "@/lib/i18n/server-messages";
  * GET /api/quotes/action-counts
  *
  * Returns two actionable counts that drive sidebar badges and page banners:
- *  - pendingInvoice:          accepted quotes not yet converted to an invoice
+ *  - pendingInvoice:          accepted quotes not yet converted to an invoice, nor turned into a project (test
+ *                             report C5: a project is billed by deposits and progress invoices from the project)
  *  - unacknowledgedRejected:  rejected quotes the user hasn't reviewed yet
  *
  * These counts only decrease through specific actions, giving the user a clear
@@ -23,11 +25,13 @@ export async function GET() {
 
     await ConnectDb();
 
+    const withProject = await quoteIdsWithSourceProject(auth.companyObjectId);
     const [pendingInvoice, unacknowledgedRejected] = await Promise.all([
-      // Accepted quotes where the invoice hasn't been created yet
+      // Accepted quotes where the invoice hasn't been created yet (and no project was created from them)
       Quote.countDocuments(scopedFilter(auth.tenant, 'user', {
         status: 'accepted',
         convertedToInvoice: { $ne: true },
+        ...(withProject.length > 0 ? { _id: { $nin: withProject } } : {}),
       })),
       // Rejected (or refused) quotes the user has not acknowledged
       Quote.countDocuments(scopedFilter(auth.tenant, 'user', {

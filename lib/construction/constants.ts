@@ -4,7 +4,8 @@
  */
 
 // ── Work items (M07 §4.1 additions) ─────────────────────────────────────────
-export const WORK_ITEM_SOURCES = ["quote", "amendment"] as const;
+// "manual" (test report C4): added by hand to a project created without a quote; part of the original contract.
+export const WORK_ITEM_SOURCES = ["quote", "amendment", "manual"] as const;
 export type WorkItemSource = (typeof WORK_ITEM_SOURCES)[number];
 
 // ── Progress ────────────────────────────────────────────────────────────────

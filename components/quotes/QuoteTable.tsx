@@ -4,7 +4,7 @@ import { useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 
-import { ArrowDownIcon, ArrowUpIcon, CopyIcon, CheckCircle2Icon, DownloadIcon, EllipsisVerticalIcon, EyeIcon, FileTextIcon, HistoryIcon, PencilIcon, SendIcon, Trash2Icon } from 'lucide-react';
+import { ArrowDownIcon, ArrowUpIcon, CopyIcon, CheckCircle2Icon, DownloadIcon, EllipsisVerticalIcon, EyeIcon, FileTextIcon, FolderKanbanIcon, HistoryIcon, PencilIcon, SendIcon, Trash2Icon } from 'lucide-react';
 
 import { CustomFieldCardValues, CustomFieldCells, CustomFieldHeads, useCustomFieldColumns } from '@/components/custom-fields/customFieldColumns';
 import { useWorkflowStepColumn, WorkflowStepCardBadge, WorkflowStepCell, WorkflowStepHead } from '@/components/workflows/WorkflowStepColumn';
@@ -48,6 +48,8 @@ export interface QuoteListItem {
   totalIncludingTax: number;
   status: QuoteStatus;
   signedStatus?: 'not_signed' | 'signed';
+  /** Test report C5: the project created from this quote (GET /api/quotes), billed from the project. */
+  sourceProjectId?: string | null;
   convertedToInvoice?: boolean;
   invoiceId?: string | null;
   rejectionAcknowledgedAt?: string | Date | null;
@@ -84,6 +86,11 @@ interface QuoteTableProps {
     invoiced: string;
     markReviewed: string;
     markReviewing: string;
+    /** Test report C5: "Create project" in the ⋮ menu of an accepted quote (construction, projects:create). */
+    createProject?: string;
+    openProject?: string;
+    /** Label of the disabled Delete item of a signed quote or one a project was created from. */
+    deleteLocked?: string;
   };
   locale: 'en' | 'fr';
   formatDate: (value: string) => string;
@@ -92,6 +99,8 @@ interface QuoteTableProps {
   onDuplicate: (quote: QuoteListItem) => Promise<void>;
   onSend: (quote: QuoteListItem) => void;
   onConvert: (quote: QuoteListItem) => void;
+  /** Given when the user may create projects from quotes (construction family, projects:create). */
+  onCreateProject?: (quote: QuoteListItem) => void;
   onAcknowledge: (quote: QuoteListItem) => Promise<void>;
   duplicatingId?: string | null;
   acknowledgingId?: string | null;
@@ -101,7 +110,7 @@ interface QuoteTableProps {
 
 export type QuoteTableColumnKey = 'quoteNumber' | 'client' | 'subject' | 'date' | 'totalIncludingTax' | 'status' | 'invoiceLink';
 
-export default function QuoteTable({ items, loading, visibleColumns, labels, locale, formatDate, onDelete, onDownload, onDuplicate, onSend, onConvert, onAcknowledge, duplicatingId, acknowledgingId, numberSortOrder = 'desc', onToggleNumberSort }: QuoteTableProps) {
+export default function QuoteTable({ items, loading, visibleColumns, labels, locale, formatDate, onDelete, onDownload, onDuplicate, onSend, onConvert, onCreateProject, onAcknowledge, duplicatingId, acknowledgingId, numberSortOrder = 'desc', onToggleNumberSort }: QuoteTableProps) {
   const router = useRouter();
   const [historyTarget, setHistoryTarget] = useState<QuoteListItem | null>(null);
   const priceLocale = locale === 'fr' ? 'fr-FR' : 'en-GB';
@@ -181,7 +190,11 @@ export default function QuoteTable({ items, loading, visibleColumns, labels, loc
       quote.status === 'accepted' &&
       quote.signedStatus === 'signed' &&
       !quote.convertedToInvoice &&
-      !quote.invoiceId;
+      !quote.invoiceId &&
+      !quote.sourceProjectId;
+    const accepted = quote.status === 'accepted' || quote.signedStatus === 'signed';
+    const canCreateProject = Boolean(onCreateProject && labels.createProject && accepted && !quote.sourceProjectId);
+    const deleteLocked = quote.signedStatus === 'signed' || Boolean(quote.sourceProjectId);
     const moreActionsLabel = locale === 'fr' ? 'Plus d\'actions' : 'More actions';
 
     const isInvoiced = Boolean(quote.convertedToInvoice && quote.invoiceId);
@@ -221,6 +234,22 @@ export default function QuoteTable({ items, loading, visibleColumns, labels, loc
             <CopyIcon className="size-4" />
             {labels.duplicate}
           </DropdownMenuItem>
+
+          {canCreateProject ? (
+            <DropdownMenuItem onSelect={() => onCreateProject?.(quote)} data-testid={`quote-menu-create-project-${quote._id}`}>
+              <FolderKanbanIcon className="size-4" />
+              {labels.createProject}
+            </DropdownMenuItem>
+          ) : null}
+
+          {quote.sourceProjectId && labels.openProject ? (
+            <DropdownMenuItem asChild>
+              <Link href={`/projects/${quote.sourceProjectId}`}>
+                <FolderKanbanIcon className="size-4" />
+                {labels.openProject}
+              </Link>
+            </DropdownMenuItem>
+          ) : null}
 
           {canConvert ? (
             <DropdownMenuItem onSelect={() => onConvert(quote)}>
@@ -268,9 +297,9 @@ export default function QuoteTable({ items, loading, visibleColumns, labels, loc
 
           <DropdownMenuSeparator />
 
-          <DropdownMenuItem variant="destructive" onSelect={() => onDelete(quote)}>
+          <DropdownMenuItem variant="destructive" disabled={deleteLocked} onSelect={() => onDelete(quote)}>
             <Trash2Icon className="size-4" />
-            {labels.delete}
+            {deleteLocked ? (labels.deleteLocked ?? labels.delete) : labels.delete}
           </DropdownMenuItem>
         </DropdownMenuContent>
       </DropdownMenu>

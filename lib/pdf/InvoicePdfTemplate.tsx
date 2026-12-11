@@ -819,6 +819,10 @@ const billingTranslations = {
     invoicedToDate: 'Invoiced to date (incl. this invoice)',
     remainingToInvoice: 'Remaining to invoice',
     creditTotal: 'Credit note total',
+    retention: 'Retention money {percent}',
+    retentionReleased: 'Retention money {percent}, released',
+    netToPay: 'Net to pay',
+    retentionDueLater: 'Retention, due when released',
   },
   fr: {
     advance: "FACTURE D'ACOMPTE",
@@ -852,6 +856,10 @@ const billingTranslations = {
     invoicedToDate: 'Facturé à ce jour (cette facture incluse)',
     remainingToInvoice: 'Reste à facturer',
     creditTotal: "Total de l'avoir",
+    retention: 'Retenue de garantie {percent}',
+    retentionReleased: 'Retenue de garantie {percent}, libérée',
+    netToPay: 'Net à payer',
+    retentionDueLater: 'Retenue de garantie, due à la libération',
   },
 } as const;
 
@@ -1008,6 +1016,21 @@ function BillingTotals({ invoice, billing, locale }: { invoice: InvoiceData; bil
         <Text style={styles.totalLabel}>{billing.kind === 'credit_note' ? bt.creditTotal : t.totalIncl}</Text>
         <Text style={styles.totalValue}>{formatPrice(invoice.totalIncludingTax)}</Text>
       </View>
+      {billing.retention ? (
+        // Test report C6: retenue de garantie on the amount incl. VAT, then what the client pays now.
+        <>
+          <View style={styles.totalRow}>
+            <Text style={styles.totalLabel}>
+              {(billing.retention.released ? bt.retentionReleased : bt.retention).replace('{percent}', `${formatPercent(billing.retention.percent, locale)}`)}
+            </Text>
+            <Text style={styles.totalValue}>- {formatPrice(billing.retention.amount)}</Text>
+          </View>
+          <View style={[styles.totalRow, styles.grandTotal]}>
+            <Text style={styles.totalLabel}>{bt.netToPay}</Text>
+            <Text style={styles.totalValue}>{formatPrice(invoice.totalIncludingTax - billing.retention.amount)}</Text>
+          </View>
+        </>
+      ) : null}
     </View>
   );
 }
@@ -1021,7 +1044,9 @@ export function InvoicePdfTemplate({ invoice, company, paymentUrl = null, locale
   const lateFeeAmount = Math.max(0, Math.round(invoice.lateFeeAmountCents ?? 0));
   const grandTotalWithLateFees = invoice.totalIncludingTax + lateFeeAmount;
   const totalPaidAmount = payments.reduce((sum, payment) => sum + Math.max(0, Math.round(payment.amount || 0)), 0);
-  const remainingAmount = Math.max(0, grandTotalWithLateFees - totalPaidAmount);
+  // Test report C6: a retenue de garantie still withheld is not due yet (same figure as the online payment and emails).
+  const retainedAmount = billing?.retention && !billing.retention.released ? Math.max(0, Math.round(billing.retention.amount)) : 0;
+  const remainingAmount = Math.max(0, grandTotalWithLateFees - retainedAmount - totalPaidAmount);
   const statusPresentation = getStatusPresentation(invoice.status, t);
   const footerText = invoice.footerText?.trim() ?? '';
   const shortFooterText = footerText && footerText.length <= PDF_FOOTER_NOTE_MAX ? footerText : null;
@@ -1171,7 +1196,7 @@ export function InvoicePdfTemplate({ invoice, company, paymentUrl = null, locale
                   ]}
                 >
                   <Text style={[styles.cell, styles.colDesc]}>{item.name}</Text>
-                  <Text style={[styles.cell, styles.colQty, styles.right]}>{item.quantity}</Text>
+                  <Text style={[styles.cell, styles.colQty, styles.right]}>{item.unit ? `${item.quantity} ${item.unit}` : item.quantity}</Text>
                   <Text style={[styles.cell, styles.colUnit, styles.right]}>{formatPrice(item.baseUnitPriceExcludingTax)}</Text>
                   <Text style={[styles.cell, styles.colDiscount, styles.right]}>
                     {item.discountAmountExcludingTax > 0
@@ -1212,6 +1237,12 @@ export function InvoicePdfTemplate({ invoice, company, paymentUrl = null, locale
               <Text style={styles.paymentLineLabel}>{t.totalDue}</Text>
               <Text style={styles.paymentLineAmount}>{formatPrice(grandTotalWithLateFees)}</Text>
             </View>
+            {retainedAmount > 0 ? (
+              <View style={styles.paymentLine}>
+                <Text style={styles.paymentLineLabel}>{bt.retentionDueLater}</Text>
+                <Text style={styles.paymentLineAmount}>{`- ${formatPrice(retainedAmount)}`}</Text>
+              </View>
+            ) : null}
             <View style={styles.paymentLine}>
               <Text style={styles.paymentLineLabel}>{t.alreadyPaid}</Text>
               <Text style={styles.paymentLineAmount}>{totalPaidAmount > 0 ? `- ${formatPrice(totalPaidAmount)}` : formatPrice(0)}</Text>

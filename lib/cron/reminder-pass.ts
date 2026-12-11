@@ -42,6 +42,7 @@ import { buildReminderVars, ensureReminderBodyHasPaymentLink, substituteVariable
 import { normalizeReminderTemplates } from '@/lib/reminders/templates';
 
 import { acquireLock, releaseLock } from './redis-lock';
+import { payableTotalOf, type InvoiceRetention } from '@/lib/construction/retention';
 
 export interface ReminderPassTotals {
   processed: number;
@@ -52,6 +53,7 @@ export interface ReminderPassTotals {
 
 type InvoiceReminderCandidate = {
   _id: mongoose.Types.ObjectId;
+  retention?: InvoiceRetention | null;
   userId: mongoose.Types.ObjectId;
   companyId?: mongoose.Types.ObjectId | null;
   invoiceNumber: string;
@@ -336,7 +338,7 @@ export async function runReminderPass(): Promise<ReminderPassTotals> {
       .sort({ _id: 1 })
       .limit(100)
       .select(
-        '_id userId companyId invoiceNumber quoteNumber date dueDate status lineItems totalExcludingTax totalVat totalIncludingTax depositPercentage notes paymentToken paymentTokenExpiry clientSnapshot reminderState customFields'
+        '_id userId companyId invoiceNumber quoteNumber date dueDate status lineItems totalExcludingTax totalVat totalIncludingTax retention depositPercentage notes paymentToken paymentTokenExpiry clientSnapshot reminderState customFields'
       )
       .lean<InvoiceReminderCandidate[]>();
 
@@ -451,7 +453,8 @@ export async function runReminderPass(): Promise<ReminderPassTotals> {
         const levelKey = getReminderLevelKey(targetLevel);
         const template = settings.templates?.[locale]?.[levelKey] ?? settings.templates?.fr?.[levelKey] ?? settings.templates?.en?.[levelKey];
 
-        const remainingAmount = Math.max(0, Math.round(invoice.totalIncludingTax ?? 0) - paidTotalFor(paidMap, invoice._id, tenant));
+        // Test report C6: a retenue de garantie still withheld is not chased before it is released.
+        const remainingAmount = Math.max(0, payableTotalOf(invoice) - paidTotalFor(paidMap, invoice._id, tenant));
         const lateFeeAmount = computeLateFeeAmountCents(remainingAmount, targetLevel, settings.lateFee);
 
         let stripeConnected = stripeConnectedCache.get(userId);

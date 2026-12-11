@@ -7,6 +7,7 @@
 import { z } from "zod";
 
 import { ADVANCE_MODES, ADVANCE_RECOVERY_MODES, CREDIT_NOTE_REASON_MAX, INVOICE_RECIPIENTS_MAX, SCHEDULE_ENTRY_MODES, SCHEDULE_ENTRY_TYPES } from "@/lib/construction/constants";
+import { RETENTION_MAX_PERCENT } from "@/lib/construction/retention";
 import { createI18nKey as i18nKey } from "@/lib/i18n/messages";
 import { isDayString } from "@/lib/planning/constants";
 
@@ -138,6 +139,14 @@ export const scheduleUpdateSchema = z
   .object({
     advanceRecoveryMode: z.enum(ADVANCE_RECOVERY_MODES, { message: i18nKey("billing.validation.invalidRecoveryMode") }).optional(),
     entries: z.array(scheduleEntrySchema).max(SCHEDULE_ENTRIES_MAX, i18nKey("billing.validation.tooManyEntries")),
+    // Test report C6: retenue de garantie (percent of the amount incl. VAT of each progress / final invoice, 0 = none)
+    // and its planned release date. Omitted = unchanged.
+    retentionPercent: finiteNumber
+      .min(0, i18nKey("billing.validation.invalidRetention"))
+      .max(RETENTION_MAX_PERCENT, i18nKey("billing.validation.invalidRetention"))
+      .refine((value) => Math.abs(Math.round(value * 100) - value * 100) < 1e-6, { message: i18nKey("billing.validation.invalidRetention") })
+      .optional(),
+    retentionReleaseDate: z.preprocess(emptyToNull, day.nullable().optional()),
   })
   .strip();
 export type ScheduleUpdateInput = z.infer<typeof scheduleUpdateSchema>;

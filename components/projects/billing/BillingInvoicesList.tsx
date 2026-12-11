@@ -167,6 +167,11 @@ export function BillingInvoicesList({
                 <PaidBadge statusKey={paidStatusKey(invoice.status)} locale={locale} />
                 <span className="text-muted-foreground">{t('paidAmount', { amount: formatCents(locale, invoice.paid) })}</span>
                 {invoice.credited > 0 ? <span className="text-muted-foreground">{t('credited', { amount: formatCents(locale, invoice.credited) })}</span> : null}
+                {invoice.retention && invoice.retention.amount > 0 ? (
+                  <span className="text-muted-foreground" data-testid={`billing-invoice-retention-${invoice.id}`}>
+                    {t(invoice.retention.releasedAt ? 'retentionReleased' : 'retentionWithheld', { amount: formatCents(locale, invoice.retention.amount) })}
+                  </span>
+                ) : null}
               </div>
               <div className="flex flex-wrap gap-2">
                 {pdfLink(invoice.id, invoice.number, false)}
@@ -238,6 +243,11 @@ export function BillingInvoicesList({
                     <PaidBadge statusKey={paidStatusKey(invoice.status)} locale={locale} />
                     <span className="text-muted-foreground">{t('paidAmount', { amount: formatCents(locale, invoice.paid) })}</span>
                     {invoice.credited > 0 ? <span className="text-muted-foreground">{t('credited', { amount: formatCents(locale, invoice.credited) })}</span> : null}
+                {invoice.retention && invoice.retention.amount > 0 ? (
+                  <span className="text-muted-foreground" data-testid={`billing-invoice-retention-${invoice.id}`}>
+                    {t(invoice.retention.releasedAt ? 'retentionReleased' : 'retentionWithheld', { amount: formatCents(locale, invoice.retention.amount) })}
+                  </span>
+                ) : null}
                   </div>
                 </TableCell>
                 <TableCell className="align-top">

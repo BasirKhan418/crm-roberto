@@ -33,7 +33,7 @@ import type { ProjectStatusValue } from "@/lib/projects/status";
 import { scopedFilter, type TenantScope } from "@/lib/tenant";
 import { buildWorkItemsFromQuoteLines, materialsPlanFromQuoteLines, type QuoteLineForWorkItem } from "@/lib/work-items/from-quote";
 import type { WorkItemRecord } from "@/lib/projects/serialize-work-item";
-import type { CreateProjectFromQuoteInput, UpdateWorkItemInput } from "@/validators/work-item.schema";
+import type { CreateProjectFromQuoteInput, CreateWorkItemInput, UpdateWorkItemInput } from "@/validators/work-item.schema";
 import { getActiveWorkflow } from "@/db/repository/workflow";
 import { projectStep, stepForStatus } from "@/lib/projects/step-status";
 
@@ -379,6 +379,81 @@ export async function listProjectWorkItems(params: { companyId: IdLike; access: 
   const project = await findVisibleProject({ companyId, access: params.access, id: params.projectId });
   if (!project) return null;
   return WorkItem.find({ companyId, projectId: project._id, deletedAt: null }).sort({ order: 1, _id: 1 }).lean<WorkItemRecord[]>();
+}
+
+/**
+ * Test report C4: POST /api/projects/[id]/work-items, a work item (or section) added by hand. Only on a project
+ * created without a quote (a quote's project changes its contract through amendments, M07) that is not completed
+ * or cancelled. It joins the original contract (source "manual", originalContractQuantity = its quantity), so the
+ * Work items, Progress and Billing tabs and the contract total work as for a project made from a quote. Numbered
+ * after the last top-level number; money in cents, rounded once, and only with `canWriteFinancials`.
+ */
+export async function createManualWorkItem(params: {
+  companyId: IdLike;
+  access: ProjectAccess;
+  projectId: string;
+  userId: string;
+  input: CreateWorkItemInput;
+  canWriteFinancials: boolean;
+  ipAddress?: string | null;
+}): Promise<WorkItemResult<WorkItemRecord>> {
+  await ConnectDb();
+  const companyId = oid(params.companyId);
+  const project = await findVisibleProject({ companyId, access: params.access, id: params.projectId });
+  if (!project) return fail(404, "projects.notFound");
+  if (project.sourceQuoteId) return fail(409, "workItems.manualNotForQuoteProject");
+  if (project.status === "completed" || project.status === "cancelled") return fail(409, "workItems.projectClosed");
+
+  const existing = await WorkItem.find({ companyId, projectId: project._id, deletedAt: null })
+    .select("order number level")
+    .lean<Array<{ order: number; number?: string | null; level?: number | null }>>();
+  const order = existing.reduce((max, row) => Math.max(max, Number(row.order) || 0), 0) + 1;
+  const topNumbers = existing
+    .filter((row) => (row.level ?? 0) === 0 && /^\d+$/.test(String(row.number ?? "")))
+    .map((row) => Number(row.number));
+  const number = String((topNumbers.length > 0 ? Math.max(...topNumbers) : 0) + 1);
+
+  const input = params.input;
+  const isItem = input.kind === "item";
+  const quantity = isItem ? (input.contractQuantity ?? 0) : 0;
+  const unitPrice = isItem && params.canWriteFinancials ? (input.unitPriceExcludingTax ?? 0) : 0;
+  const vatRate = isItem && params.canWriteFinancials ? (input.vatRate ?? 0) : 0;
+  const created = await WorkItem.create({
+    companyId,
+    projectId: project._id,
+    sourceQuoteId: null,
+    sourceQuoteLineId: null,
+    kind: input.kind,
+    number,
+    level: 0,
+    order,
+    description: input.description,
+    unit: isItem ? (input.unit ?? null) : null,
+    contractQuantity: quantity,
+    originalContractQuantity: quantity,
+    unitPriceExcludingTax: unitPrice,
+    vatRate,
+    contractAmountExcludingTax: Math.round(quantity * unitPrice),
+    instructions: input.instructions ?? "",
+    source: "manual",
+    status: "not_started",
+    updatedBy: oid(params.userId),
+  });
+  const record = created.toObject() as WorkItemRecord;
+  await recordAuditLog({
+    entityType: "workItem",
+    entityId: String(record._id),
+    companyId: String(companyId),
+    action: "created",
+    performedBy: params.userId,
+    oldValue: null,
+    newValue: { projectId: String(project._id), kind: record.kind, number, description: record.description, unit: record.unit ?? null, contractQuantity: quantity },
+    ipAddress: params.ipAddress,
+  });
+  emitActivityChanged({ userId: params.userId, type: "created" });
+  await invalidatePlanningCache(companyId);
+  await invalidateConstructionDashboard(companyId);
+  return { success: true, data: record };
 }
 
 /**

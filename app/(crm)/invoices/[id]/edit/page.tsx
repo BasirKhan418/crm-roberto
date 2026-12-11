@@ -12,6 +12,7 @@ import QuoteTotals from '@/components/quotes/QuoteTotals';
 import type { QuoteLineItem } from '@/components/quotes/LineItemRow';
 import { formatInvoiceDisplayNumber } from '@/lib/i18n/messages';
 import { computeQuoteLine } from '@/lib/quote-calculations';
+import { structureFieldsOf } from '@/lib/quotes/structured-editor';
 import { Button } from '@/components/ui/button';
 import ErrorMessage from '@/components/ui/ErrorMessage';
 import { Input } from '@/components/ui/input';
@@ -57,6 +58,11 @@ interface InvoiceEditData {
     totalExcludingTax: number;
     vatAmount: number;
     totalIncludingTax: number;
+    kind?: string | null;
+    number?: string | null;
+    level?: number | null;
+    unit?: string | null;
+    sourceRowId?: string | null;
   }>;
 }
 
@@ -196,6 +202,8 @@ export default function EditInvoicePage() {
               unitPriceExcludingTax: item.unitPriceExcludingTax,
               discountPercentage: item.discountPercentage,
               vatRate: item.vatRate,
+              // Test report C6: keep the unit (and the line structure) when the invoice is edited.
+              ...structureFieldsOf(item),
             }))
           );
           setNotes(payload.data.notes ?? '');

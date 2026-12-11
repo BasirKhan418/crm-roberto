@@ -7,6 +7,7 @@ import Payment from '@/db/models/Payment';
 import { createActivityLog } from '@/db/repository/activity';
 import { authorizeCompanyRoute } from '@/lib/company-route-access';
 import { invalidateConstructionDashboard } from '@/lib/construction/dashboard-cache';
+import { payableTotalOf, type InvoiceRetention } from '@/lib/construction/retention';
 import { isInvoiceDueOnOrBeforeToday } from '@/lib/invoices/overdue';
 import { sendPaymentReceiptForSucceededPayment } from '@/lib/payments/sendPaymentReceiptForSucceededPayment';
 import { resolveStoredPaymentMethod } from '@/lib/payments';
@@ -81,6 +82,7 @@ function serializePayment(payment: Record<string, unknown>) {
 async function recomputeInvoiceState(tenant: TenantScope, invoice: {
   _id: mongoose.Types.ObjectId;
   totalIncludingTax?: number;
+  retention?: InvoiceRetention | null;
   dueDate?: Date | null;
   status: 'paid' | 'partial_paid' | 'unpaid' | 'overdue';
   paymentToken?: string | null;
@@ -100,7 +102,9 @@ async function recomputeInvoiceState(tenant: TenantScope, invoice: {
 
   const totalPaid = Math.max(0, Math.round(totals[0]?.paidTotal ?? 0));
   const invoiceTotal = Math.max(0, Math.round(invoice.totalIncludingTax ?? 0));
-  invoice.status = computeInvoiceStatus(invoiceTotal, totalPaid, invoice.dueDate ?? null);
+  // Test report C6: a retenue de garantie still withheld is not due yet (paid = the net is paid).
+  const payableTotal = payableTotalOf(invoice);
+  invoice.status = computeInvoiceStatus(payableTotal, totalPaid, invoice.dueDate ?? null);
   const changes: Record<string, unknown> = { status: invoice.status };
   if (invoice.status === 'paid') {
     invoice.paymentToken = null;
@@ -115,7 +119,7 @@ async function recomputeInvoiceState(tenant: TenantScope, invoice: {
   return {
     totalPaid,
     invoiceTotal,
-    remainingAmount: Math.max(0, invoiceTotal - totalPaid),
+    remainingAmount: Math.max(0, payableTotal - totalPaid),
     invoiceStatus: invoice.status,
   };
 }
@@ -177,7 +181,7 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
 
     await ConnectDb();
 
-    const invoice = await Invoice.findOne(scopedFilter(auth.tenant, 'userId', { _id: id })).select('_id userId companyId invoiceNumber totalIncludingTax depositAmount dueDate status paymentToken paymentTokenExpiry');
+    const invoice = await Invoice.findOne(scopedFilter(auth.tenant, 'userId', { _id: id })).select('_id userId companyId invoiceNumber totalIncludingTax retention depositAmount dueDate status paymentToken paymentTokenExpiry');
     if (!invoice) {
       return NextResponse.json({ success: false, message: createI18nKey("serverMessages.invoiceNotFound") }, { status: 404 });
     }
@@ -188,7 +192,7 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
 
     const amount = typeof body.amount === 'number' && Number.isFinite(body.amount)
       ? Math.max(0, Math.round(body.amount))
-      : Math.max(0, Math.round(invoice.totalIncludingTax));
+      : payableTotalOf(invoice);
 
     const resolvedMethod = resolveStoredPaymentMethod(body.method, body.customMethod);
     if (!resolvedMethod.ok) {
@@ -208,7 +212,7 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
       { $group: { _id: null, paidTotal: { $sum: '$amount' } } },
     ]);
     const alreadyPaid = Math.max(0, Math.round(existingTotals[0]?.paidTotal ?? 0));
-    const finalInvoiceTotal = Math.max(0, Math.round(invoice.totalIncludingTax ?? 0));
+    const finalInvoiceTotal = payableTotalOf(invoice);
     const configuredDeposit = Math.max(0, Math.round(invoice.depositAmount ?? 0));
     const remainingBeforePayment = Math.max(0, finalInvoiceTotal - alreadyPaid);
     const normalizedAmount = Math.min(amount, remainingBeforePayment || amount);
@@ -317,7 +321,7 @@ export async function PATCH(request: NextRequest, { params }: RouteParams) {
 
     await ConnectDb();
 
-    const invoice = await Invoice.findOne(scopedFilter(auth.tenant, 'userId', { _id: id })).select('_id userId invoiceNumber totalIncludingTax dueDate status paymentToken paymentTokenExpiry');
+    const invoice = await Invoice.findOne(scopedFilter(auth.tenant, 'userId', { _id: id })).select('_id userId invoiceNumber totalIncludingTax retention dueDate status paymentToken paymentTokenExpiry');
     if (!invoice) {
       return NextResponse.json({ success: false, message: createI18nKey("serverMessages.invoiceNotFound") }, { status: 404 });
     }
@@ -403,7 +407,7 @@ export async function DELETE(request: NextRequest, { params }: RouteParams) {
 
     await ConnectDb();
 
-    const invoice = await Invoice.findOne(scopedFilter(auth.tenant, 'userId', { _id: id })).select('_id userId invoiceNumber totalIncludingTax dueDate status paymentToken paymentTokenExpiry');
+    const invoice = await Invoice.findOne(scopedFilter(auth.tenant, 'userId', { _id: id })).select('_id userId invoiceNumber totalIncludingTax retention dueDate status paymentToken paymentTokenExpiry');
     if (!invoice) {
       return NextResponse.json({ success: false, message: createI18nKey("serverMessages.invoiceNotFound") }, { status: 404 });
     }

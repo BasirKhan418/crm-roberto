@@ -17,6 +17,7 @@ import { createInvoiceWithUniqueNumber as createInvoiceWithCompanyUniqueNumber }
 import { normalizeInvoiceNumberSearchTerm } from '@/lib/i18n/messages';
 import { computeQuoteLine, computeQuoteTotalsFromComputedLines } from '@/lib/quote-calculations';
 import { lineStructureOf } from '@/db/repository/quote';
+import { sourceProjectIdOf } from '@/db/repository/quote-project';
 import { type TenantScope, scopedFilter } from '@/lib/tenant';
 import { buildValidationError } from '@/utils/api/validation';
 import { customFieldListConditions, customFieldsForCreate } from '@/lib/custom-fields/route-helpers';
@@ -86,6 +87,8 @@ const standaloneInvoiceSchema = baseInvoiceSchema.extend({
         baseUnitPriceExcludingTax: z.preprocess(toNumber, z.number().min(0).optional()),
         discountPercentage: z.preprocess(toNumber, z.number().min(0).max(100).optional()),
         vatRate: z.preprocess(toNumber, z.number().min(0).max(100)),
+        // Test report C6: the unit (m², h, u, …) of a standalone invoice line.
+        unit: z.preprocess(emptyToNull, z.string().trim().max(20).nullable().optional()),
       })
     )
     .min(1),
@@ -443,6 +446,12 @@ export async function POST(request: NextRequest) {
         return NextResponse.json({ message: createI18nKey("serverMessages.thisQuoteHasAlreadyBeenConvertedTo") }, { status: 409 });
       }
 
+      // Test report C5: once a project was created from the quote, it is billed from the project (deposits and
+      // progress invoices); one full invoice of the quote on top would bill the work twice.
+      if (await sourceProjectIdOf(sessionCompanyId, quote._id)) {
+        return NextResponse.json({ message: createI18nKey("serverMessages.quoteBilledFromProject") }, { status: 409 });
+      }
+
       const existingInvoice = await Invoice.findOne(scopedFilter(auth.tenant, 'userId', { quoteId: quote._id })).select('_id');
       if (existingInvoice) {
         quote.convertedToInvoice = true;
@@ -612,6 +621,7 @@ export async function POST(request: NextRequest) {
         totalExcludingTax: computed.totalExcludingTax,
         vatAmount: computed.vatAmount,
         totalIncludingTax: computed.totalIncludingTax,
+        unit: item.unit ?? null,
       };
     });
 

@@ -35,6 +35,10 @@ const InvoiceScheduleSchema = new mongoose.Schema(
     companyId: { type: ObjectId, ref: "Company", required: true, index: true },
     projectId: { type: ObjectId, ref: "Project", required: true },
     advanceRecoveryMode: { type: String, enum: ADVANCE_RECOVERY_MODES, default: "prorata" },
+    // Test report C6 (additive): retenue de garantie withheld on each progress / final invoice (percent of the amount
+    // including VAT, 0 = none) and the planned release date (end of the guarantee period, informative).
+    retentionPercent: { type: Number, default: 0, min: 0, max: 100 },
+    retentionReleaseDate: { type: Date, default: null },
     entries: { type: [ScheduleEntrySchema], default: [] },
     updatedBy: { type: ObjectId, ref: "User", default: null },
   },

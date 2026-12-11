@@ -71,6 +71,8 @@ interface InvoiceDetail {
   creditedAmountExclTax?: number | null;
   creditNoteOfInvoiceId?: string | null;
   billingSnapshot?: { originalInvoiceNumber?: string | null } | null;
+  /** Test report C6: retenue de garantie of a progress / final invoice (null when none). */
+  retention?: { percent: number; amount: number; releasedAt?: string | null } | null;
   invoiceNumber: string;
   subject?: string | null;
   sentAt?: string | null;
@@ -112,6 +114,7 @@ interface InvoiceDetail {
     _id?: string;
     lineType?: 'catalog' | 'custom' | 'free_text' | 'item';
     productImageUrl?: string | null;
+    unit?: string | null;
     name: string;
     quantity: number;
     baseUnitPriceExcludingTax: number;
@@ -235,6 +238,9 @@ export default function InvoiceDetailPage() {
       totalNet: 'Total excl. tax (net)',
       totalVat: 'VAT',
       totalIncl: 'Total incl. tax',
+      retention: 'Retention money {percent} %',
+      retentionReleased: 'Retention money {percent} %, released',
+      netToPay: 'Net to pay',
       paymentSummary: 'Payment summary',
       totalInvoiceAmount: 'Total invoice amount',
       remaining: 'Remaining',
@@ -321,6 +327,9 @@ export default function InvoiceDetailPage() {
       totalNet: 'Total HT (net)',
       totalVat: 'TVA',
       totalIncl: 'Total TTC',
+      retention: 'Retenue de garantie {percent} %',
+      retentionReleased: 'Retenue de garantie {percent} %, libérée',
+      netToPay: 'Net à payer',
       paymentSummary: 'R\u00e9sum\u00e9 des paiements',
       totalInvoiceAmount: 'Montant total facture',
       remaining: 'Reste',
@@ -462,7 +471,10 @@ export default function InvoiceDetailPage() {
       .filter((payment) => payment.status === 'succeeded')
       .reduce((sum, payment) => sum + Math.max(0, Math.round(payment.amount || 0)), 0)
   );
-  const remainingAmount = Math.max(0, (invoice?.totalIncludingTax ?? 0) - totalPaidAmount);
+  // Test report C6: a retenue de garantie still withheld is not due yet (same figure as the PDF and online payment).
+  const retention = invoice?.retention && Number(invoice.retention.amount) > 0 ? invoice.retention : null;
+  const retainedAmount = retention && !retention.releasedAt ? Math.round(Number(retention.amount)) : 0;
+  const remainingAmount = Math.max(0, (invoice?.totalIncludingTax ?? 0) - retainedAmount - totalPaidAmount);
   // M07/F3: advance / progress / final invoices, credit notes and credited invoices are never edited or deleted
   // (the API answers 409 billing.immutable); corrections go through a credit note.
   const invoiceKind = invoice?.invoiceKind || 'standard';
@@ -861,6 +873,7 @@ export default function InvoiceDetailPage() {
                       <th className="px-3 py-2 text-left font-medium">{t.no}</th>
                       <th className="px-3 py-2 text-left font-medium">{t.description}</th>
                       <th className="px-3 py-2 text-right font-medium">{t.qty}</th>
+                      <th className="px-3 py-2 text-left font-medium">{translate(locale, 'quoteStructure.editor.unit')}</th>
                       <th className="px-3 py-2 text-right font-medium">{t.unitExcl}</th>
                       <th className="px-3 py-2 text-right font-medium">{t.discount}</th>
                       <th className="px-3 py-2 text-right font-medium">{t.discountHt}</th>
@@ -873,7 +886,7 @@ export default function InvoiceDetailPage() {
                       if (item.lineType === 'free_text') {
                         return (
                           <tr key={item._id || `free-text-${index}`} className="border-t border-border/60 bg-secondary/10">
-                            <td className="px-3 py-3 font-medium text-muted-foreground" colSpan={8}>
+                            <td className="px-3 py-3 font-medium text-muted-foreground" colSpan={9}>
                               {item.name}
                             </td>
                           </tr>
@@ -892,6 +905,7 @@ export default function InvoiceDetailPage() {
                             </span>
                           </td>
                           <td className="px-3 py-2 text-right">{item.quantity}</td>
+                          <td className="px-3 py-2" data-testid="line-unit">{item.unit ?? ''}</td>
                           <td className="px-3 py-2 text-right"><PriceDisplay cents={computed?.baseUnitPriceExcludingTax ?? item.baseUnitPriceExcludingTax} locale={locale === 'fr' ? 'fr-FR' : 'en-GB'} /></td>
                           <td className="px-3 py-2 text-right">{Number(computed?.discountPercentage ?? item.discountPercentage).toFixed(2)}%</td>
                           <td className="px-3 py-2 text-right text-destructive">- <PriceDisplay cents={computed?.discountAmountExcludingTax ?? item.discountAmountExcludingTax} locale={locale === 'fr' ? 'fr-FR' : 'en-GB'} /></td>
@@ -927,6 +941,20 @@ export default function InvoiceDetailPage() {
                   <span>{t.totalIncl}</span>
                   <PriceDisplay cents={derivedTotals?.totalIncludingTax ?? 0} locale={locale === 'fr' ? 'fr-FR' : 'en-GB'} className="whitespace-nowrap font-semibold tabular-nums" />
                 </div>
+                {retention ? (
+                  <>
+                    <div className="flex items-center justify-between gap-3 border-t border-border/60 py-2 text-sm" data-testid="invoice-retention">
+                      <span className="text-muted-foreground">
+                        {(retention.releasedAt ? t.retentionReleased : t.retention).replace('{percent}', new Intl.NumberFormat(locale === 'fr' ? 'fr-FR' : 'en-GB', { maximumFractionDigits: 2 }).format(retention.percent))}
+                      </span>
+                      <span className="whitespace-nowrap tabular-nums">- <PriceDisplay cents={retention.amount} locale={locale === 'fr' ? 'fr-FR' : 'en-GB'} /></span>
+                    </div>
+                    <div className="flex items-center justify-between gap-3 py-2 text-base font-semibold" data-testid="invoice-net-to-pay">
+                      <span>{t.netToPay}</span>
+                      <PriceDisplay cents={(invoice?.totalIncludingTax ?? 0) - retention.amount} locale={locale === 'fr' ? 'fr-FR' : 'en-GB'} className="whitespace-nowrap font-semibold tabular-nums" />
+                    </div>
+                  </>
+                ) : null}
               </div>
             </section>
 

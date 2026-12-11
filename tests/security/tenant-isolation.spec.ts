@@ -126,6 +126,8 @@ const ID_BODIES: Record<string, Record<string, unknown>> = {
   "POST /api/tenders/[id]/validate": { clientId: beta.clients[0], defaultVatRate: 17 },
   "POST /api/quotes/[id]/create-project": { name: "Cross-company project" },
   "PATCH /api/work-items/[id]": { status: "done" },
+  // C4: manual work item, a valid body so the 403/404 proves the ownership check.
+  "POST /api/projects/[id]/work-items": { description: "Cross-company work item", contractQuantity: 1 },
   // M05/B1: valid bodies (Beta roles are refused on the construction feature first, then on ownership).
   "POST /api/projects/[id]/assignments": { userId: beta.users.technician?.id ?? "", startDate: "2026-12-01", endDate: "2026-12-02" },
   "PATCH /api/projects/[id]/assignments/[assignmentId]": { instructions: "Cross-company edit" },

@@ -29,6 +29,7 @@ const B5_ROUTES: Array<[string, "company" | "cron", RegExp]> = [
   ["/api/projects/[id]/billing/issue", "company", /moduleKey: "invoices", action: "create", feature: "construction"/],
   ["/api/projects/[id]/billing/schedule", "company", /moduleKey: "invoices", action: "create", feature: "construction"/],
   ["/api/projects/[id]/billing/schedule/[entryId]/skip", "company", /moduleKey: "invoices", action: "create", feature: "construction"/],
+  ["/api/projects/[id]/billing/retention/release", "company", /moduleKey: "invoices", action: "manage", feature: "construction"/],
   ["/api/invoices/[id]/credit-note", "company", /moduleKey: "invoices", action: "manage"/],
   ["/api/cron/invoice-schedule", "cron", /process\.env\.CRON_SECRET/],
 ];
