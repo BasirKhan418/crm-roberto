@@ -193,8 +193,14 @@ test.describe("registration", () => {
       for (const company of [alpha, beta]) expect(fillWithSeedIds(route.url, company), `${route.url} ${company.key}`).not.toMatch(/\[|\]/);
     }
     // No company route of the whole app takes a company id or a licence in its URL.
+    // Exception: POST /api/settings/subscription-request (trial "subscribe" request) takes no id and no licence; it
+    // only sends a request for the session's own company to the Super Admins (administrators only).
+    const SUBSCRIPTION_REQUEST_URL = "/api/settings/subscription-request";
     const companyUrls = ROUTES.filter((route) => ["company", "company-self"].includes(ROUTE_CLASSIFICATION[route.url])).map((route) => route.url);
-    expect(companyUrls.filter((url) => /subscription|\[companyId\]/i.test(url))).toEqual([]);
+    expect(companyUrls).toContain(SUBSCRIPTION_REQUEST_URL);
+    expect(
+      companyUrls.filter((url) => url !== SUBSCRIPTION_REQUEST_URL && /subscription|\[companyId\]/i.test(url)),
+    ).toEqual([]);
   });
 });
 
