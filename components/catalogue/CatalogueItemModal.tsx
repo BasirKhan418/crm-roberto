@@ -28,6 +28,7 @@ import ErrorMessage from '@/components/ui/ErrorMessage';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { localizeServerMessage } from "@/lib/i18n/client-locale";
+import { companyText } from '@/lib/i18n/company-text';
 
 type CatalogueType = 'product' | 'service';
 type CatalogueCurrency = 'EUR';
@@ -104,7 +105,7 @@ function issueToField(path: PropertyKey[]): keyof FieldErrors | null {
 
 export default function CatalogueItemModal({ open, mode, item, onClose, onSaved, canViewCost = false }: CatalogueItemModalProps) {
   const { locale } = useLocale();
-  const t = {
+  const t = companyText({
     en: {
       newTitle: 'New product/service',
       editTitle: 'Edit',
@@ -194,7 +195,7 @@ export default function CatalogueItemModal({ open, mode, item, onClose, onSaved,
       attachmentSizeError: 'Le fichier est trop volumineux (max 8 Mo)',
       attachmentUploadError: 'Impossible de télécharger la pièce jointe',
     },
-  }[locale];
+  }[locale], locale);
 
   const [name, setName] = useState('');
   const [type, setType] = useState<CatalogueType | ''>('');

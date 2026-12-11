@@ -72,6 +72,7 @@ import { VehicleList } from '@/components/vehicles/VehicleList';
 import { useAuthMe } from '@/hooks/useAuthMe';
 import { usesVehicles } from '@/lib/industry/modules';
 import { hasModuleActionAccess } from '@/lib/route-access';
+import { companyText } from '@/lib/i18n/company-text';
 
 
 interface ClientRecord {
@@ -209,7 +210,7 @@ export default function ClientDetailPage({ params }: { params: Promise<{ id: str
   const router = useRouter();
   const { locale } = useLocale();
 
-  const t = {
+  const t = companyText({
     en: {
       shellTitle: 'Client',
       notFound: 'Client not found.',
@@ -415,7 +416,7 @@ export default function ClientDetailPage({ params }: { params: Promise<{ id: str
       followUpDate: 'Date de suivi',
       saveNote: 'Enregistrer la note',
       editNote: 'Modifier la note',
-      editNoteDesc: 'Mettez \u00e0 jour cette note client.',
+      editNoteDesc: 'Mettez \u00e0 jour cette note.',
       noTimeline: 'Aucune activit\u00e9. Cr\u00e9ez un devis, ajoutez une note ou enregistrez une interaction.',
       noNotes: 'Aucune note. Ajoutez une note pour suivre les t\u00e2ches et relances.',
       noInteractions: 'Aucune interaction. Enregistrez un appel, une r\u00e9union, un e-mail ou une discussion.',
@@ -468,7 +469,7 @@ export default function ClientDetailPage({ params }: { params: Promise<{ id: str
       noteBadge: 'Note',
       quoteBadge: 'Devis',
     },
-  }[locale];
+  }[locale], locale);
 
 
   const [clientId, setClientId] = useState('');

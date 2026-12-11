@@ -5,6 +5,7 @@ import { usePathname } from 'next/navigation';
 import { driver } from 'driver.js';
 
 import { useLocale } from '@/components/providers/locale-provider';
+import { companySentence } from '@/lib/i18n/company-text';
 
 type Locale = 'en' | 'fr';
 
@@ -29,7 +30,7 @@ const TOUR_BY_ROUTE: Record<string, (locale: Locale) => TourStep[]> = {
   ],
   '/dashboard': (locale) => [
     { element: '[data-tour-dashboard-header]', title: locale === 'fr' ? 'Vue globale' : 'Business overview', description: locale === 'fr' ? 'Ce bloc vous donne les actions rapides et la vue synthétique.' : 'This section gives your main overview and fast actions.' },
-    { element: '[data-tour-create-client]', title: locale === 'fr' ? 'Ajouter un client' : 'Add a client', description: locale === 'fr' ? 'Commencez ici pour créer votre base clients.' : 'Start here to create your client base.' },
+    { element: '[data-tour-create-client]', title: locale === 'fr' ? 'Ajouter un client' : 'Add a client', description: locale === 'fr' ? 'Commencez ici pour créer votre base de clients.' : 'Start here to create your client base.' },
     { element: '[data-tour-create-supplier]', title: locale === 'fr' ? 'Ajouter un fournisseur' : 'Add a supplier', description: locale === 'fr' ? 'Ajoutez vos fournisseurs pour organiser vos opérations.' : 'Add suppliers to structure your operations.' },
     { element: '[data-tour-create-note]', title: locale === 'fr' ? 'Créer une note' : 'Create a note', description: locale === 'fr' ? 'Capturez une tâche ou un suivi important.' : 'Capture an important task or follow-up.' },
     { element: '[data-tour-create-quote]', title: locale === 'fr' ? 'Créer un devis' : 'Create a quote', description: locale === 'fr' ? 'Créez rapidement un devis depuis le tableau de bord.' : 'Create a quote directly from the dashboard.' },
@@ -41,7 +42,7 @@ const TOUR_BY_ROUTE: Record<string, (locale: Locale) => TourStep[]> = {
       title: locale === 'fr' ? 'Statistiques clés' : 'Key stats',
       description:
         locale === 'fr'
-          ? 'Ces cartes montrent vos indicateurs principaux: clients, fournisseurs, notes, devis et revenu accepté.'
+          ? 'Ces cartes montrent vos indicateurs principaux : clients, fournisseurs, notes, devis et revenu accepté.'
           : 'These cards show your main business stats: clients, suppliers, notes, quotes, and accepted revenue.',
     },
     {
@@ -55,7 +56,7 @@ const TOUR_BY_ROUTE: Record<string, (locale: Locale) => TourStep[]> = {
     { element: '[data-tour-dashboard-recent-quotes]', title: locale === 'fr' ? 'Devis récents' : 'Recent quotes', description: locale === 'fr' ? 'Ouvrez un devis et convertissez-le en facture quand il est accepté et signé.' : 'Open a quote and convert it to invoice once accepted and signed.' },
   ],
   '/clients': (locale) => [
-    { element: '[data-tour-clients-header]', title: locale === 'fr' ? 'Gestion clients' : 'Client workspace', description: locale === 'fr' ? 'Cette page centralise tout le suivi client.' : 'This page centralizes all client management.' },
+    { element: '[data-tour-clients-header]', title: locale === 'fr' ? 'Gestion des clients' : 'Client workspace', description: locale === 'fr' ? 'Cette page centralise tout le suivi des clients.' : 'This page centralizes all client management.' },
     { element: '[data-tour-add-client]', title: locale === 'fr' ? 'Nouveau client' : 'New client', description: locale === 'fr' ? 'Ouvrez le formulaire pour créer un client.' : 'Open the form to create a client.' },
     { element: '[data-tour-clients-search]', title: locale === 'fr' ? 'Recherche' : 'Search', description: locale === 'fr' ? 'Filtrez rapidement vos clients.' : 'Filter your clients quickly.' },
     { element: '[data-tour-clients-grid]', title: locale === 'fr' ? 'Fiches clients' : 'Client cards', description: locale === 'fr' ? 'Ouvrez une fiche pour voir profil, notes, interactions et devis.' : 'Open a card to view profile, notes, interactions, and quotes.' },
@@ -176,7 +177,7 @@ const TOUR_BY_ROUTE: Record<string, (locale: Locale) => TourStep[]> = {
   '/quotes/new': (locale) => [
     {
       element: '[data-tour-quote-client-step]',
-      title: locale === 'fr' ? 'Sélection client' : 'Client selection',
+      title: locale === 'fr' ? 'Sélection du client' : 'Client selection',
       description:
         locale === 'fr'
           ? 'Choisissez ici le client du devis. Cette sélection alimente les informations du document final.'
@@ -218,7 +219,7 @@ const TOUR_BY_ROUTE: Record<string, (locale: Locale) => TourStep[]> = {
   '/quotes/[id]': (locale) => [
     { element: '[data-tour-quote-detail-actions]', title: locale === 'fr' ? 'Actions devis' : 'Quote actions', description: locale === 'fr' ? 'Modifier, envoyer, télécharger ou supprimer.' : 'Edit, send, download, or delete.' },
     { element: '[data-tour-quote-convert]', title: locale === 'fr' ? 'Convertir en facture' : 'Convert to invoice', description: locale === 'fr' ? 'Disponible quand le devis est accepté et signé.' : 'Available when the quote is accepted and signed.' },
-    { element: '[data-tour-quote-document]', title: locale === 'fr' ? 'Document devis' : 'Quote document', description: locale === 'fr' ? 'Détails client, lignes et totaux du devis.' : 'Client info, line items, and totals.' },
+    { element: '[data-tour-quote-document]', title: locale === 'fr' ? 'Document devis' : 'Quote document', description: locale === 'fr' ? 'Détails du client, lignes et totaux du devis.' : 'Client info, line items, and totals.' },
   ],
   '/invoices': (locale) => [
     {
@@ -284,7 +285,7 @@ const TOUR_BY_ROUTE: Record<string, (locale: Locale) => TourStep[]> = {
       title: locale === 'fr' ? 'Date d\'échéance' : 'Due date',
       description:
         locale === 'fr'
-          ? 'Définissez la date limite de paiement pour clarifier l\'échéance côté client.'
+          ? 'Définissez la date limite de paiement pour clarifier l\'échéance pour le client.'
           : 'Set the payment deadline here so the client sees the expected due date clearly.',
     },
     {
@@ -611,8 +612,8 @@ export default function FirstVisitGuide() {
         steps: validSteps.map((step) => ({
           element: step.element,
           popover: {
-            title: step.title,
-            description: step.description,
+            title: companySentence(step.title, localeKey),
+            description: companySentence(step.description, localeKey),
             side: step.side ?? 'bottom',
             align: step.align ?? 'start',
           },

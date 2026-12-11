@@ -104,7 +104,7 @@ function Card<T extends BoardItem>({
 function Column({ id, testId, label, tone, count, columnLabel, emptyText, children }: { id: string; testId: string; label: string; tone: string; count: number; columnLabel: string; emptyText: string; children: ReactNode }) {
   const { setNodeRef, isOver } = useDroppable({ id: `${COLUMN_PREFIX}${id}` });
   return (
-    <section ref={setNodeRef} className={cn('flex w-72 shrink-0 snap-start flex-col rounded-2xl border bg-muted/40 p-2', isOver && 'ring-2 ring-primary')} aria-label={columnLabel} data-testid={`${testId}-board-col-${id}`}>
+    <section ref={setNodeRef} className={cn('flex w-72 shrink-0 snap-start flex-col rounded-2xl border bg-muted/40 p-2 lg:w-auto lg:min-w-40 lg:flex-1 lg:shrink', isOver && 'ring-2 ring-primary')} aria-label={columnLabel} data-testid={`${testId}-board-col-${id}`}>
       <h3 className="flex items-center justify-between px-1 pb-2 text-sm font-semibold">
         <span className={cn('rounded-full px-2 py-0.5 text-[11px]', tone)}>{label}</span>
         <span className="text-xs text-muted-foreground">{count}</span>

@@ -14,6 +14,10 @@ import { loadTenantScope } from "@/lib/company-scope";
 import { recordModelFor } from "@/lib/custom-fields/entity-models";
 import { createI18nKey } from "@/lib/i18n/messages";
 import { scopedFilter, type TenantScope } from "@/lib/tenant";
+import { invalidateConstructionDashboard } from "@/lib/construction/dashboard-cache";
+import { invalidatePlanningCache } from "@/lib/planning/cache";
+import type { ProjectStatusValue } from "@/lib/projects/status";
+import { projectStep, statusForStep } from "@/lib/projects/step-status";
 import { runAutomations } from "@/lib/workflows/automations";
 import type {
   WorkflowAutomationLike,
@@ -119,13 +123,15 @@ export async function initialWorkflowFields(params: {
   companyId: IdLike | null | undefined;
   entity: WorkflowEntity;
   userId?: IdLike | null;
+  /** A record that starts further along (a project created from a signed quote): the step to start in, when there is one. */
+  startAt?: (def: WorkflowRecord) => string | null;
 }): Promise<{ workflowStep: string | null; workflowHistory: WorkflowHistoryEntry[] }> {
   if (!params.companyId) return { workflowStep: null, workflowHistory: [] };
   const def = await getActiveWorkflow(params.companyId, params.entity);
-  const initial = def ? initialStep(def) : null;
-  if (!initial) return { workflowStep: null, workflowHistory: [] };
+  const start = def ? ((params.startAt ? params.startAt(def) : null) ?? initialStep(def)?.key ?? null) : null;
+  if (!start) return { workflowStep: null, workflowHistory: [] };
   const by = params.userId && mongoose.Types.ObjectId.isValid(String(params.userId)) ? oid(String(params.userId)) : null;
-  return { workflowStep: initial.key, workflowHistory: [{ from: null, to: initial.key, by, at: new Date(), comment: null }] };
+  return { workflowStep: start, workflowHistory: [{ from: null, to: start, by, at: new Date(), comment: null }] };
 }
 
 /** M02/B7 shared create hook: returns `payload` with the workflow fields of a new record. */
@@ -134,6 +140,7 @@ export async function applyInitialWorkflowStep<T extends Record<string, unknown>
   entity: WorkflowEntity;
   payload: T;
   userId?: IdLike | null;
+  startAt?: (def: WorkflowRecord) => string | null;
 }): Promise<T & { workflowStep: string | null; workflowHistory: WorkflowHistoryEntry[] }> {
   const fields = await initialWorkflowFields(params);
   return { ...params.payload, ...fields };
@@ -396,6 +403,8 @@ type RecordRow = {
   companyName?: string | null;
   quoteNumber?: string | null;
   invoiceNumber?: string | null;
+  /** Projects: follows the step (lib/projects/step-status.ts). */
+  status?: ProjectStatusValue | null;
   /** M03: project number / task title. */
   number?: string | null;
   title?: string | null;
@@ -444,12 +453,15 @@ export async function transitionRecord(params: {
   const recordId = oid(params.recordId);
   const record = await model
     .findOne(scopedFilter(scope, ownerField, { _id: recordId }))
-    .select("_id workflowStep fullName companyName quoteNumber invoiceNumber number title")
+    .select("_id workflowStep status fullName companyName quoteNumber invoiceNumber number title")
     .lean<RecordRow | null>();
   if (!record) return fail(404, "workflow.recordNotFound");
 
   const stored = record.workflowStep ?? null;
-  const from = effectiveStep(def, stored);
+  const isProject = params.entity === "project";
+  // A cancelled project is over: its steps no longer move.
+  if (isProject && record.status === "cancelled") return fail(409, "projects.invalidTransition");
+  const from = isProject ? projectStep(def, record) : effectiveStep(def, stored);
   const check = canTransition({
     def,
     from,
@@ -469,8 +481,10 @@ export async function transitionRecord(params: {
     at: new Date(),
     comment: params.comment?.trim() || null,
   };
+  // A project's status follows its step (one path on screen; planning, reminders and dashboards read the status).
+  const status = isProject ? statusForStep(def, params.to) : null;
   const update = await model.updateOne(scopedFilter(scope, ownerField, { _id: record._id, workflowStep: stored }), {
-    $set: { workflowStep: params.to },
+    $set: { workflowStep: params.to, ...(status ? { status, completedAt: status === "completed" ? new Date() : null } : {}) },
     $push: { workflowHistory: entry },
   });
   if (update.modifiedCount !== 1) return fail(409, "workflow.concurrentChange");
@@ -486,6 +500,23 @@ export async function transitionRecord(params: {
     newValue: params.to,
     ipAddress: params.ipAddress,
   });
+  if (status && status !== record.status) {
+    await recordAuditLog({
+      entityType: "project",
+      entityId: String(record._id),
+      companyId: String(companyId),
+      action: "status_changed",
+      performedBy: params.userId,
+      fieldName: "status",
+      oldValue: record.status ?? null,
+      newValue: status,
+      ipAddress: params.ipAddress,
+    });
+  }
+  if (isProject) {
+    await invalidatePlanningCache(companyId);
+    await invalidateConstructionDashboard(companyId);
+  }
   emitActivityChanged({ userId: params.userId, type: "updated" });
 
   // M02/B8: automations of the entered step. Failures are logged and never undo the transition.

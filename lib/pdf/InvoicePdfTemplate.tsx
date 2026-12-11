@@ -13,6 +13,7 @@ import { getPaymentMethodLabel, getPaymentTypeLabel } from '@/lib/payments';
 import { hasStructuredAddress } from '@/lib/address';
 import type { AddressDetails as SharedAddressDetails } from '@/lib/address';
 import type { ProjectBillingPdfData } from '@/lib/pdf/project-billing-pdf';
+import { withClientWord } from '@/lib/terminology-client';
 
 type InvoiceAddressDetails = SharedAddressDetails;
 
@@ -71,6 +72,8 @@ interface InvoiceData {
   legalMentions?: string | null;
   /** M02/B4+B6: company footer text, printed only when provided. */
   footerText?: string | null;
+  /** The company's word for "client", when it uses another one. */
+  clientTerm?: { one: string; other: string } | null;
   status?: 'unpaid' | 'partial_paid' | 'paid' | 'overdue' | 'deposit_paid' | 'initial_paid';
   invoiceNumber: string;
   quoteNumber?: string | null;
@@ -1012,7 +1015,7 @@ function BillingTotals({ invoice, billing, locale }: { invoice: InvoiceData; bil
 export function InvoicePdfTemplate({ invoice, company, paymentUrl = null, locale = 'en' }: InvoicePdfTemplateProps) {
   const billing = invoice.projectBilling ?? null;
   const bt = billingTranslations[locale];
-  const t = translations[locale];
+  const t = withClientWord(translations[locale], invoice.clientTerm, locale);
   const displayInvoiceNumber = formatInvoiceDisplayNumber(locale, invoice.invoiceNumber);
   const payments = invoice.payments ?? [];
   const lateFeeAmount = Math.max(0, Math.round(invoice.lateFeeAmountCents ?? 0));

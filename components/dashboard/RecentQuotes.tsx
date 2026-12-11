@@ -16,6 +16,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { useLocale } from '@/components/providers/locale-provider';
 import type { QuoteStatus } from '@/components/ui/StatusBadge';
 import { localizeServerMessage } from "@/lib/i18n/client-locale";
+import { companyText } from '@/lib/i18n/company-text';
 
 interface RecentQuotesProps {
   refreshKey?: number;
@@ -59,7 +60,7 @@ function isAbortError(reason: unknown): boolean {
 export default function RecentQuotes({ refreshKey = 0 }: RecentQuotesProps) {
   const router = useRouter();
   const { locale } = useLocale();
-  const t = {
+  const t = companyText({
     en: {
       title: 'Recent Quotes',
       quoteNumber: 'Quote #',
@@ -86,7 +87,7 @@ export default function RecentQuotes({ refreshKey = 0 }: RecentQuotesProps) {
       viewAll: 'Voir tout →',
       createQuote: 'Créer un devis',
     },
-  }[locale];
+  }[locale], locale);
 
   const [items, setItems] = useState<RecentQuoteItem[]>([]);
   const [loading, setLoading] = useState(true);

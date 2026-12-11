@@ -34,6 +34,8 @@ import { scopedFilter, type TenantScope } from "@/lib/tenant";
 import { buildWorkItemsFromQuoteLines, materialsPlanFromQuoteLines, type QuoteLineForWorkItem } from "@/lib/work-items/from-quote";
 import type { WorkItemRecord } from "@/lib/projects/serialize-work-item";
 import type { CreateProjectFromQuoteInput, UpdateWorkItemInput } from "@/validators/work-item.schema";
+import { getActiveWorkflow } from "@/db/repository/workflow";
+import { projectStep, stepForStatus } from "@/lib/projects/step-status";
 
 type IdLike = string | mongoose.Types.ObjectId;
 type ObjectIdT = mongoose.Types.ObjectId;
@@ -153,6 +155,13 @@ async function visibleOutcome(params: {
   return { success: true, data: { project, alreadyExisted: params.alreadyExisted, workItemCount } };
 }
 
+/** The status and step of a project whose quote has been signed. */
+async function signedStartOf(companyId: ObjectIdT, project: { status: ProjectStatusValue; workflowStep?: string | null }): Promise<{ status: ProjectStatusValue; workflowStep?: string }> {
+  const workflow = await getActiveWorkflow(companyId, "project");
+  const step = workflow ? stepForStatus(workflow, "planned", { current: projectStep(workflow, project) }) : null;
+  return { status: "planned", ...(step ? { workflowStep: step } : {}) };
+}
+
 /**
  * POST /api/quotes/[id]/create-project. In ONE transaction: the project (or, M04-D28, the project the quote is
  * already linked to when it was not created from a quote), the work items (1:1, quote order, subtotals skipped),
@@ -189,8 +198,8 @@ export async function createProjectFromQuote(params: {
   // M04-D28: a quote already filed in a project (tender validated into it) fills that project instead.
   const linked = quote.projectId
     ? await Project.findOne({ _id: quote.projectId, companyId, deletedAt: null })
-        .select("_id sourceQuoteId budget tenderDocumentId")
-        .lean<{ _id: ObjectIdT; sourceQuoteId?: ObjectIdT | null; budget?: { amountExclTax?: number | null } | null; tenderDocumentId?: ObjectIdT | null } | null>()
+        .select("_id sourceQuoteId budget tenderDocumentId status workflowStep")
+        .lean<{ _id: ObjectIdT; status: ProjectStatusValue; workflowStep?: string | null; sourceQuoteId?: ObjectIdT | null; budget?: { amountExclTax?: number | null } | null; tenderDocumentId?: ObjectIdT | null } | null>()
     : null;
   if (linked?.sourceQuoteId && String(linked.sourceQuoteId) !== String(quote._id)) {
     return fail(409, "quoteProject.linkedToOtherProject", undefined, { projectId: String(linked._id) });
@@ -217,6 +226,8 @@ export async function createProjectFromQuote(params: {
   const budgetEuros = Math.round(quote.totalExcludingTax) / 100;
   const siteAddress = params.input.siteAddress ?? (await clientSiteAddress(params.scope, quote.clientId));
   const status: ProjectStatusValue = params.input.status ?? "planned";
+  // A project entered by hand that now gets its signed quote is no longer a prospect.
+  const linkedStart = linked?.status === "draft" ? await signedStartOf(companyId, linked) : null;
 
   type Created = { kind: "created" | "adopted"; project: { _id: ObjectIdT; number: string; name: string; clientId: ObjectIdT; supervisorId?: ObjectIdT | null; teamUserIds?: ObjectIdT[]; startDate?: Date | null; endDate?: Date | null }; workItemCount: number; documentId: string | null; documentCreated: boolean };
   type Outcome = Created | { kind: "existing"; projectId: ObjectIdT } | { kind: "failure"; failure: Failure };
@@ -234,6 +245,7 @@ export async function createProjectFromQuote(params: {
         if (!linked.tenderDocumentId && tender) set.tenderDocumentId = tender._id;
         if (linked.budget?.amountExclTax === null || linked.budget?.amountExclTax === undefined) set["budget.amountExclTax"] = budgetEuros;
         if (materialsPlan) set.materialsPlan = materialsPlan;
+        if (linkedStart) Object.assign(set, linkedStart);
         const adopted = await Project.findOneAndUpdate({ _id: linked._id, companyId, deletedAt: null, sourceQuoteId: null }, { $set: set }, { returnDocument: "after", session })
           .select("_id number name clientId supervisorId teamUserIds")
           .lean<Created["project"] | null>();

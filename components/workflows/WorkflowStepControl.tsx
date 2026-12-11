@@ -75,6 +75,7 @@ export function WorkflowStepControl({
   locale,
   onChanged,
   className,
+  label,
 }: {
   entity: RecordEntity;
   recordId: string;
@@ -82,6 +83,8 @@ export function WorkflowStepControl({
   locale: Locale;
   onChanged?: () => void | Promise<void>;
   className?: string;
+  /** Caption before the step; default "Internal step". */
+  label?: string;
 }) {
   const t = workflowText(locale);
   const { user } = useAuthMe();
@@ -159,7 +162,7 @@ export function WorkflowStepControl({
       data-testid="wf-control"
       className={cn('flex flex-wrap items-center gap-2 rounded-lg border border-dashed border-border bg-muted/30 px-2.5 py-1.5 print:hidden', className)}
     >
-      <span className="text-xs font-medium text-muted-foreground">{t('internalStep')}</span>
+      <span className="text-xs font-medium text-muted-foreground">{label ?? t('internalStep')}</span>
       <WorkflowStepBadge
         label={currentStep ? localizedName(currentStep.label, locale) || currentStep.key : '—'}
         color={currentStep?.color}

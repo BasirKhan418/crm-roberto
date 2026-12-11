@@ -148,6 +148,7 @@ type ProjectRow = {
   number: string;
   name: string;
   status: DashboardStatus;
+  workflowStep?: string | null;
   startDate?: Date | null;
   endDate?: Date | null;
   supervisorId?: ObjectIdT | null;
@@ -177,7 +178,7 @@ async function loadProjects(companyId: ObjectIdT, tenant: TenantScope, match: Re
   return Project.aggregate<ProjectRow>([
     { $match: match },
     { $limit: DASHBOARD_DEFAULTS.maxProjects + 1 },
-    { $project: { _id: 1, number: 1, name: 1, status: 1, clientId: 1, startDate: 1, endDate: 1, supervisorId: 1 } },
+    { $project: { _id: 1, number: 1, name: 1, status: 1, workflowStep: 1, clientId: 1, startDate: 1, endDate: 1, supervisorId: 1 } },
     {
       $lookup: {
         from: Client.collection.name,
@@ -200,6 +201,7 @@ async function loadProjects(companyId: ObjectIdT, tenant: TenantScope, match: Re
         number: 1,
         name: 1,
         status: 1,
+        workflowStep: 1,
         startDate: 1,
         endDate: 1,
         supervisorId: 1,
@@ -632,6 +634,7 @@ export async function getConstructionDashboard(params: {
       clientName: project.row.clientName || null,
       supervisor: project.row.supervisorId && project.row.supervisorName ? { id: String(project.row.supervisorId), name: project.row.supervisorName } : null,
       status: project.status,
+      ...(project.row.workflowStep ? { workflowStep: project.row.workflowStep } : {}),
       startDate: day(project.row.startDate),
       endDate: day(project.row.endDate),
       progressPct: project.progressPct,

@@ -7,6 +7,7 @@ import { CheckIcon, Loader2Icon, SearchIcon, XIcon } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { cn } from '@/lib/utils';
+import { noAutofill } from '@/lib/no-autofill';
 
 export type ComboboxOption = { id: string; label: string; hint?: string };
 
@@ -110,7 +111,7 @@ export function SearchCombobox({
         aria-activedescendant={open && activeIndex >= 0 ? `${listId}-${activeIndex}` : undefined}
         aria-invalid={invalid || undefined}
         aria-describedby={describedBy}
-        autoComplete="off"
+        {...noAutofill('records')}
         className="h-10 pl-9"
         value={query}
         placeholder={placeholder}

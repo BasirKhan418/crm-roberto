@@ -32,6 +32,7 @@ import { normalizeRole } from '@/lib/permissions';
 import { getDefaultCrmLandingPath, hasModuleActionAccess } from '@/lib/route-access';
 import { getTicketStatusLabel, getTicketTypeLabel } from '@/lib/tickets/i18n';
 import { TICKET_STATUSES, type TicketStatus } from '@/lib/tickets/constants';
+import { companyText } from '@/lib/i18n/company-text';
 
 const FILE_ACCEPT = '.pdf,.jpg,.jpeg,.png,.heic';
 
@@ -259,7 +260,7 @@ export default function TicketDetailPage() {
   const sendingReplyRef = useRef(false);
   const updatingStatusRef = useRef(false);
 
-  const t = {
+  const t = companyText({
     en: {
       shellTitle: 'Ticket Detail',
       heading: 'Ticket thread',
@@ -340,7 +341,7 @@ export default function TicketDetailPage() {
       accountantLabel: 'Comptable',
       clientLabel: 'Client',
     },
-  }[locale];
+  }[locale], locale);
 
   const canViewTickets = hasModuleActionAccess({ role: user?.role, modulePermissions: user?.modulePermissions, moduleKey: 'tickets', action: 'view' });
   const canManageTickets = hasModuleActionAccess({ role: user?.role, modulePermissions: user?.modulePermissions, moduleKey: 'tickets', action: 'manage' });

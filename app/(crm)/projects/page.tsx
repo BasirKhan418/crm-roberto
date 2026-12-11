@@ -4,7 +4,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useEffect, useMemo, useState } from 'react';
 
-import { Columns3Icon, FilterIcon, PlusIcon, RotateCcwIcon, SearchIcon, TableIcon, TrendingUpIcon } from 'lucide-react';
+import { ArrowDownIcon, ArrowUpDownIcon, ArrowUpIcon, Columns3Icon, FilterIcon, PlusIcon, RotateCcwIcon, SearchIcon, TableIcon, TrendingUpIcon } from 'lucide-react';
 import { toast } from 'sonner';
 
 import { MoneyOrHidden } from '@/components/business/MoneyOrHidden';
@@ -24,7 +24,8 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
-import { useWorkflowStepColumn, WorkflowStepCardBadge, WorkflowStepCell, WorkflowStepHead } from '@/components/workflows/WorkflowStepColumn';
+import { ProjectProgressBar } from '@/components/projects/ProjectProgressBar';
+import { WorkflowStepBadge } from '@/components/workflows/workflow-ui';
 import { useIsMobile } from '@/hooks/use-mobile';
 import { useAuthMe } from '@/hooks/useAuthMe';
 import { replaceQueryParam } from '@/hooks/business-query';
@@ -32,12 +33,13 @@ import { useTermFor } from '@/hooks/useTerm';
 import { apiMessageText, sendBusinessRequest } from '@/hooks/business-query';
 import { useClients } from '@/hooks/useClients';
 import { useCompanyUsers } from '@/hooks/useCompanyUsers';
-import { useCustomFieldFilters } from '@/hooks/useCustomFieldFilters';
+import { useCustomFieldFilters, WORKFLOW_STEP_FILTER } from '@/hooks/useCustomFieldFilters';
+import { SIDE_STATES, useProjectPath, type ProjectPath } from '@/hooks/useProjectPath';
 import { useProjects, type ProjectListItem, type ProjectStatus } from '@/hooks/useProjects';
 import { formatDay } from '@/lib/business-center/format';
 import { translate } from '@/lib/i18n/messages';
 import type { PermissionModuleKey } from '@/lib/permissions';
-import { allowedProjectStatuses, PROJECT_STATUSES } from '@/lib/projects/status';
+import { allowedProjectStatuses, PROJECT_STATUSES, type ProjectStatusValue } from '@/lib/projects/status';
 import { getDefaultCrmLandingPath, hasModuleActionAccess } from '@/lib/route-access';
 import { cn } from '@/lib/utils';
 
@@ -45,6 +47,7 @@ const VIEW_STORAGE_KEY = 'crm.projects.viewMode.v1';
 const PAGE_SIZE = 20;
 const BOARD_SIZE = 100;
 
+type SortField = 'updatedAt' | 'number' | 'name' | 'startDate' | 'endDate';
 type Filters = { statuses: ProjectStatus[]; clientId: string; supervisorId: string; memberId: string; dateFrom: string; dateTo: string };
 const EMPTY_FILTERS: Filters = { statuses: [], clientId: '', supervisorId: '', memberId: '', dateFrom: '', dateTo: '' };
 
@@ -53,9 +56,16 @@ function FilterFields({
   onChange,
   clients,
   users,
+  path,
+  step,
+  onStep,
 }: {
   filters: Filters;
   onChange: (next: Filters) => void;
+  /** The trade's project steps: they replace the statuses. */
+  path: ProjectPath | null;
+  step: string | null;
+  onStep: (step: string | null) => void;
   clients: Array<{ _id: string; fullName: string }> | null;
   users: Array<{ _id: string; name: string }> | null;
 }) {
@@ -65,9 +75,24 @@ function FilterFields({
   return (
     <div className="space-y-3">
       <fieldset>
-        <legend className="mb-1.5 text-xs font-medium text-muted-foreground">{t('status')}</legend>
+        <legend className="mb-1.5 text-xs font-medium text-muted-foreground">{t(path ? 'colStep' : 'status')}</legend>
         <div className="flex flex-wrap gap-1.5">
-          {PROJECT_STATUSES.map((status) => {
+          {(path?.steps ?? []).map((item) => {
+            const active = step === item.key;
+            return (
+              <button
+                key={item.key}
+                type="button"
+                aria-pressed={active}
+                data-testid={`project-filter-step-${item.key}`}
+                onClick={() => onStep(active ? null : item.key)}
+                className={cn('min-h-9 rounded-full border px-2 transition-colors', active ? 'border-primary bg-primary/10 ring-1 ring-primary' : 'bg-background hover:bg-muted')}
+              >
+                <WorkflowStepBadge label={path?.label(locale, item.key) ?? item.key} color={item.color} className="border-0 bg-transparent px-1 dark:bg-transparent" />
+              </button>
+            );
+          })}
+          {(path ? SIDE_STATES : PROJECT_STATUSES).map((status) => {
             const active = filters.statuses.includes(status);
             return (
               <button
@@ -142,6 +167,22 @@ function FilterFields({
   );
 }
 
+const cityOf = (project: ProjectListItem): string => (typeof project.siteAddress?.city === 'string' ? project.siteAddress.city : '');
+
+/** A column title that sorts the list: first click ascending, then descending. */
+function SortHead({ field, sort, onSort, label }: { field: SortField; sort: { by: SortField; order: 'asc' | 'desc' }; onSort: (field: SortField) => void; label: string }) {
+  const active = sort.by === field;
+  const Icon = !active ? ArrowUpDownIcon : sort.order === 'asc' ? ArrowUpIcon : ArrowDownIcon;
+  return (
+    <TableHead aria-sort={active ? (sort.order === 'asc' ? 'ascending' : 'descending') : 'none'}>
+      <button type="button" className="inline-flex min-h-9 items-center gap-1 font-medium hover:text-foreground" onClick={() => onSort(field)} data-testid={`project-sort-${field}`}>
+        {label}
+        <Icon className={cn('size-3.5', !active && 'opacity-40')} aria-hidden />
+      </button>
+    </TableHead>
+  );
+}
+
 export default function ProjectsPage() {
   const router = useRouter();
   const { locale } = useLocale();
@@ -168,7 +209,8 @@ export default function ProjectsPage() {
   const [formDefaults, setFormDefaults] = useState<ProjectFormDefaults | undefined>(undefined);
   const cfFilters = useCustomFieldFilters();
   const cfColumns = useCustomFieldColumns<ProjectListItem>('project');
-  const wfColumn = useWorkflowStepColumn('project');
+  const path = useProjectPath();
+  const [sort, setSort] = useState<{ by: SortField; order: 'asc' | 'desc' }>({ by: 'updatedAt', order: 'desc' });
   const { clients } = useClients();
   const { users } = useCompanyUsers(!authLoading && canView);
 
@@ -213,14 +255,14 @@ export default function ProjectsPage() {
     return () => window.clearTimeout(timer);
   }, [searchInput]);
 
-  useEffect(() => setPage(1), [search, filters, cfFilters.appliedKey]);
+  useEffect(() => setPage(1), [search, filters, sort, cfFilters.appliedKey]);
 
   const params = useMemo(() => {
     const out: Record<string, string | string[]> = {
       page: String(view === 'board' ? 1 : page),
       limit: String(view === 'board' ? BOARD_SIZE : PAGE_SIZE),
-      sortBy: 'updatedAt',
-      sortOrder: 'desc',
+      sortBy: sort.by,
+      sortOrder: sort.order,
     };
     if (search) out.search = search;
     if (filters.statuses.length > 0) out.status = filters.statuses;
@@ -233,13 +275,34 @@ export default function ProjectsPage() {
     return out;
     // cfFilters.appliedKey captures the custom-field filter values
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [view, page, search, filters, cfFilters.appliedKey]);
+  }, [view, page, search, filters, sort, cfFilters.appliedKey]);
 
   const { projects, pagination, isLoading, error, mutate } = useProjects(params, !authLoading && canView);
   const activeFilterCount =
     filters.statuses.length + ['clientId', 'supervisorId', 'memberId', 'dateFrom', 'dateTo'].filter((key) => filters[key as keyof Filters]).length + cfFilters.activeCount;
 
-  async function moveProject(project: ProjectListItem, to: ProjectStatus) {
+  function toggleSort(by: SortField) {
+    setSort((current) => (current.by === by ? { by, order: current.order === 'asc' ? 'desc' : 'asc' } : { by, order: 'asc' }));
+  }
+
+  async function moveProject(project: ProjectListItem, to: string) {
+    if (path) {
+      const side = SIDE_STATES.find((state) => to === `side:${state}`);
+      const label = side ? projectStatusLabel(locale, side) : (path.label(locale, to) ?? to);
+      if (!path.targets(project).includes(to)) {
+        toast.error(t('stepNotAllowed', { step: label }));
+        return;
+      }
+      const result = await path.move(project, to);
+      if (!result.ok) toast.error(apiMessageText(locale, result.message));
+      else toast.success(t('moved', { number: project.number, status: label }));
+      await mutate();
+      return;
+    }
+    await moveStatus(project, to as ProjectStatusValue);
+  }
+
+  async function moveStatus(project: ProjectListItem, to: ProjectStatus) {
     if (!allowedProjectStatuses(project.status, user?.role).includes(to)) {
       toast.error(translate(locale, project.status === 'completed' ? 'projects.reopenAdminOnly' : 'projects.invalidTransition'));
       return;
@@ -272,6 +335,9 @@ export default function ProjectsPage() {
       onChange={setFilters}
       clients={canViewClients ? clients.map((client) => ({ _id: client._id, fullName: client.fullName })) : null}
       users={users}
+      path={path}
+      step={cfFilters.filters[WORKFLOW_STEP_FILTER] ?? null}
+      onStep={(step) => cfFilters.setParam(WORKFLOW_STEP_FILTER, step)}
     />
   );
   const hasFilters = activeFilterCount > 0 || Boolean(search);
@@ -340,7 +406,7 @@ export default function ProjectsPage() {
           </div>
         </div>
         {isMobile ? null : filterPanel}
-        <CustomFieldsFilterBar entity="project" api={cfFilters} />
+        <CustomFieldsFilterBar entity="project" api={cfFilters} hideStepFilter />
         {hasFilters ? (
           <Button
             type="button"
@@ -390,15 +456,15 @@ export default function ProjectsPage() {
                           {project.client?.name ? ` · ${project.client.name}` : ''}
                         </p>
                       </div>
-                      <ProjectStatusBadge status={project.status} />
+                      <ProjectStatusBadge status={project.status} step={project.workflowStep} />
                     </div>
-                    <p className="text-xs text-muted-foreground">{dates(project)}</p>
+                    <p className="text-xs text-muted-foreground">{[cityOf(project), dates(project)].filter((value) => value && value !== t('notSet')).join(' · ') || t('notSet')}</p>
+                    {project.progressPercent != null ? <ProjectProgressBar percent={project.progressPercent} /> : null}
                     <div className="flex items-center justify-between gap-2">
                       <UserAvatarStack people={project.team ?? []} max={4} label={t('colTeam')} />
                       <MoneyOrHidden euros={project.budget?.amountExclTax} className="text-xs font-semibold" />
                     </div>
                     <CustomFieldCardValues columns={cfColumns} row={project} />
-                    <WorkflowStepCardBadge workflow={wfColumn} row={project} />
                   </Link>
                 </li>
               ))}
@@ -408,14 +474,14 @@ export default function ProjectsPage() {
               <Table>
                 <TableHeader>
                   <TableRow>
-                    <TableHead>{t('colNumber')}</TableHead>
-                    <TableHead>{t('colName')}</TableHead>
+                    <SortHead field="number" sort={sort} onSort={toggleSort} label={t('colNumber')} />
+                    <SortHead field="name" sort={sort} onSort={toggleSort} label={t('colName')} />
                     <TableHead>{t('colClient')}</TableHead>
-                    <TableHead>{t('colStatus')}</TableHead>
-                    <WorkflowStepHead workflow={wfColumn} />
+                    <TableHead>{t('city')}</TableHead>
+                    <TableHead>{t(path ? 'colStep' : 'colStatus')}</TableHead>
                     <TableHead>{t('colManager')}</TableHead>
                     <TableHead>{t('colTeam')}</TableHead>
-                    <TableHead>{t('colDates')}</TableHead>
+                    <SortHead field="startDate" sort={sort} onSort={toggleSort} label={t('colDates')} />
                     {canViewFinancials ? <TableHead className="text-right">{t('colBudget')}</TableHead> : null}
                     <TableHead>{t('colProgress')}</TableHead>
                     <CustomFieldHeads columns={cfColumns} />
@@ -425,16 +491,16 @@ export default function ProjectsPage() {
                   {projects.map((project) => (
                     <TableRow key={project._id} data-testid={`project-row-${project.number}`}>
                       <TableCell className="whitespace-nowrap font-mono text-xs">{project.number}</TableCell>
-                      <TableCell className="max-w-64">
-                        <Link href={`/projects/${project._id}`} className="block truncate font-semibold hover:text-primary">
+                      <TableCell className="min-w-44 max-w-64 whitespace-normal">
+                        <Link href={`/projects/${project._id}`} className="line-clamp-2 font-semibold hover:text-primary" title={project.name}>
                           {project.name}
                         </Link>
                       </TableCell>
-                      <TableCell className="max-w-48 truncate">{project.client?.name ?? t('notSet')}</TableCell>
+                      <TableCell className="max-w-48 truncate" title={project.client?.name ?? undefined}>{project.client?.name ?? t('notSet')}</TableCell>
+                      <TableCell className="max-w-36 truncate">{cityOf(project) || t('notSet')}</TableCell>
                       <TableCell>
-                        <ProjectStatusBadge status={project.status} />
+                        <ProjectStatusBadge status={project.status} step={project.workflowStep} />
                       </TableCell>
-                      <WorkflowStepCell workflow={wfColumn} row={project} />
                       <TableCell className="whitespace-nowrap">{project.supervisor?.name ?? t('notSet')}</TableCell>
                       <TableCell>
                         <UserAvatarStack people={project.team ?? []} max={4} label={t('colTeam')} />
@@ -445,7 +511,7 @@ export default function ProjectsPage() {
                           <MoneyOrHidden euros={project.budget?.amountExclTax} fallback={t('notSet')} />
                         </TableCell>
                       ) : null}
-                      <TableCell className="text-xs text-muted-foreground">{t('progressLater')}</TableCell>
+                      <TableCell className="min-w-28 text-xs text-muted-foreground">{project.progressPercent != null ? <ProjectProgressBar percent={project.progressPercent} /> : t('notSet')}</TableCell>
                       <CustomFieldCells columns={cfColumns} row={project} />
                     </TableRow>
                   ))}

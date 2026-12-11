@@ -28,6 +28,8 @@ export type ProjectListItem = {
   siteAddress?: Record<string, string | null> | null;
   tags?: string[];
   workflowStep?: string | null;
+  /** 0–100, only for a project with work items. */
+  progressPercent?: number;
   customFields?: Record<string, unknown>;
   /** Garage sector: the vehicle of the repair order and its details at that time. */
   vehicleId?: string | null;

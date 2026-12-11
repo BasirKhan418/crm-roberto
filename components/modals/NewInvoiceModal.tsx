@@ -7,6 +7,7 @@ import BaseAddModal from '@/components/modals/BaseAddModal';
 import { Button } from '@/components/ui/button';
 import { Label } from '@/components/ui/label';
 import { useLocale } from '@/components/providers/locale-provider';
+import { companyText } from '@/lib/i18n/company-text';
 
 interface ClientOption {
   _id: string;
@@ -21,7 +22,7 @@ export default function NewInvoiceModal({ onClose }: NewInvoiceModalProps) {
   const router = useRouter();
   const { locale } = useLocale();
 
-  const t = {
+  const t = companyText({
     en: {
       title: 'New invoice',
       description: 'Pick a client and a due date to start the invoice.',
@@ -48,7 +49,7 @@ export default function NewInvoiceModal({ onClose }: NewInvoiceModalProps) {
       clientRequired: 'Veuillez sélectionner un client',
       dueDateRequired: "L'échéance est requise",
     },
-  }[locale];
+  }[locale], locale);
 
   const [clients, setClients] = useState<ClientOption[]>([]);
   const [clientsLoading, setClientsLoading] = useState(true);

@@ -13,6 +13,7 @@ import ActivityLog from "@/db/models/Activity";
 import Notification, { NOTIFICATION_TYPES } from "@/db/models/Notification";
 import User from "@/db/models/User";
 import { emitActivityChanged } from "@/lib/activity-events";
+import { withCompanyTerms } from "@/lib/terminology-server";
 
 type ObjectIdT = mongoose.Types.ObjectId;
 export type NotifyLocale = "en" | "fr";
@@ -113,7 +114,7 @@ export async function notifyUsers(input: NotifyInput): Promise<{ notified: numbe
         metadata: input.metadata ?? null,
       }))
     );
-    await Notification.insertMany(
+    await withCompanyTerms(companyId, () => Notification.insertMany(
       recipients.map((recipient) => {
         const locale = localeOf(recipient.locale);
         return {
@@ -127,13 +128,13 @@ export async function notifyUsers(input: NotifyInput): Promise<{ notified: numbe
           entityId,
         };
       })
-    );
+    ));
     for (const recipient of recipients) emitActivityChanged({ userId: String(recipient._id), type: "created" });
 
     await loadBuiltInChannels();
     for (const channel of channels) {
       try {
-        await channel(input, recipients);
+        await withCompanyTerms(companyId, () => channel(input, recipients));
       } catch (error) {
         console.error("[notify] channel failed", { type: input.type, error });
       }

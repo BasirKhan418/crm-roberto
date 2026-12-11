@@ -1288,7 +1288,7 @@ const messages = {
         },
         templatesSectionDescription: 'Ajustez l\'e-mail que votre client reçoit pour chaque étape de relance.',
         templates: {
-          cardDescription: 'Les détails client et facture sont ajoutés automatiquement lors de l\'envoi.',
+          cardDescription: 'Les détails du client et de la facture sont ajoutés automatiquement lors de l\'envoi.',
           tab: {
             en: 'EN',
             fr: 'FR',
@@ -1757,7 +1757,7 @@ export function isI18nKey(value: string | null | undefined): value is string {
   return typeof value === 'string' && value.startsWith(I18N_PREFIX);
 }
 
-type MessageAdapter = (locale: TranslationLocale, key: string, message: string) => string;
+export type MessageAdapter = (locale: TranslationLocale, key: string, message: string) => string;
 let messageAdapter: MessageAdapter | null = null;
 
 /**
@@ -1768,9 +1768,27 @@ export function setTranslationAdapter(adapter: MessageAdapter | null): void {
   messageAdapter = typeof window === 'undefined' ? null : adapter;
 }
 
+let serverAdapter: (() => MessageAdapter | null) | null = null;
+
+/** Server only (lib/terminology-server.ts): the words of the company the current work is for, or null. */
+export function setServerTranslationAdapter(source: () => MessageAdapter | null): void {
+  serverAdapter = typeof window === 'undefined' ? source : null;
+}
+
+/** `message` in the company's own words (inside the CRM, or inside withCompanyTerms); unchanged everywhere else. */
+export function adaptMessage(locale: TranslationLocale, key: string, message: string): string {
+  const adapter = messageAdapter ?? serverAdapter?.() ?? null;
+  return adapter ? adapter(locale, key, message) : message;
+}
+
+/** Changes whenever the company's words change: a cache built on adaptMessage is only valid for one adapter. */
+export function currentMessageAdapter(): MessageAdapter | null {
+  return messageAdapter;
+}
+
 export function translate(locale: TranslationLocale, key: string, replacements?: Record<string, string | number | null | undefined>): string {
   const template = getMessage(locale, key) ?? getMessage('en', key) ?? key;
-  return interpolate(messageAdapter ? messageAdapter(locale, key, template) : template, replacements);
+  return interpolate(adaptMessage(locale, key, template), replacements);
 }
 
 /**
@@ -1917,7 +1935,8 @@ export function getQuoteStatusDateLabel(
 }
 
 export function getActivityBadgeLabel(locale: TranslationLocale, action: string): string {
-  return getMessage(locale, `activity.badges.${action}`) ?? action;
+  const badge = getMessage(locale, `activity.badges.${action}`);
+  return badge ? adaptMessage(locale, `activity.badges.${action}`, badge) : action;
 }
 
 export function getActivityHeadline(
@@ -1935,13 +1954,13 @@ export function getActivityHeadline(
     if (to) {
       const specific = getMessage(locale, `activity.headlines.quote_status.${to}`);
       if (specific) {
-        return specific;
+        return adaptMessage(locale, 'activity.headlines', specific);
       }
     }
   }
 
-  return getMessage(locale, `activity.headlines.${action}`)
-    ?? translate(locale, 'activity.fallbackHeadline');
+  const headline = getMessage(locale, `activity.headlines.${action}`);
+  return headline ? adaptMessage(locale, 'activity.headlines', headline) : translate(locale, 'activity.fallbackHeadline');
 }
 
 /** M02/B8: headline of a workflow notification from its metadata { entity, stepLabel: { en, fr } }. */

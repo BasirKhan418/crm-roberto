@@ -12,6 +12,7 @@ import { sendClientReplyNotificationToAdmin } from '@/lib/email';
 import type { TranslationLocale } from '@/lib/i18n/messages';
 import { buildQuoteConversation } from '@/lib/quote-conversation';
 import { createI18nKey } from "@/lib/i18n/messages";
+import { withCompanyTerms } from '@/lib/terminology-server';
 
 export const runtime = 'nodejs';
 
@@ -102,7 +103,7 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
         const appUrl = process.env.NEXT_PUBLIC_APP_URL ?? '';
         const quoteDetailUrl = appUrl ? `${appUrl}/quotes/${String(quote._id)}` : '';
 
-        await sendClientReplyNotificationToAdmin({
+        await withCompanyTerms(tenant.companyId, () => sendClientReplyNotificationToAdmin({
           to: adminEmail,
           adminName,
           companyName,
@@ -111,7 +112,7 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
           messageBody: message,
           quoteDetailUrl,
           locale,
-        });
+        }));
       }
     } catch {
       // email failure must not prevent the client from seeing their reply was saved

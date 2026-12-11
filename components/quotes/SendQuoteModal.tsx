@@ -19,6 +19,7 @@ import {
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { localizeServerMessage } from "@/lib/i18n/client-locale";
+import { companyText } from '@/lib/i18n/company-text';
 
 type Locale = 'en' | 'fr';
 type QuoteStatus = 'draft' | 'sent' | 'accepted' | 'refused' | 'rejected';
@@ -144,7 +145,7 @@ export default function SendQuoteModal({
   locale,
   onSent,
 }: SendQuoteModalProps) {
-  const t = translations[locale];
+  const t = companyText(translations[locale], locale);
 
   const getInitialSubject = useCallback(
     () => initialSubject?.trim() || t.defaultSubject(quoteNumber),

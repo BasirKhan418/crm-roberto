@@ -15,6 +15,7 @@ import { useAuthMe } from '@/hooks/useAuthMe';
 import { useTermFor } from '@/hooks/useTerm';
 import { translate } from '@/lib/i18n/messages';
 import { canAccessCrmPath, hasModuleActionAccess, isNavPathHidden } from '@/lib/route-access';
+import { companyText } from '@/lib/i18n/company-text';
 
 type OpenModal = 'client' | 'supplier' | 'note' | 'quote' | 'invoice' | null;
 
@@ -28,10 +29,10 @@ export default function QuickAddButtons({ onSuccess, onCustomize, customizeLabel
   const [open, setOpen] = useState<OpenModal>(null);
   const { locale } = useLocale();
   const { user } = useAuthMe();
-  const t = {
+  const t = companyText({
     en: { client: 'Add Client', supplier: 'Add Supplier', note: 'Add Note', quote: 'New Quote', invoice: 'New Invoice' },
     fr: { client: 'Ajouter Client', supplier: 'Ajouter Fournisseur', note: 'Ajouter Note', quote: 'Nouveau Devis', invoice: 'Nouvelle Facture' },
-  }[locale];
+  }[locale], locale);
   const canCreateClient = hasModuleActionAccess({ role: user?.role, modulePermissions: user?.modulePermissions, moduleKey: 'clients', action: 'create' });
   const canCreateSupplier = hasModuleActionAccess({ role: user?.role, modulePermissions: user?.modulePermissions, moduleKey: 'suppliers', action: 'create' });
   const canCreateInvoice = hasModuleActionAccess({ role: user?.role, modulePermissions: user?.modulePermissions, moduleKey: 'invoices', action: 'create' });

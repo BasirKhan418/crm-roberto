@@ -15,6 +15,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { type ManualPaymentMethodOption } from '@/lib/payments';
+import { companyText } from '@/lib/i18n/company-text';
 
 export type ManualPaymentType = 'full' | 'partial';
 
@@ -39,7 +40,7 @@ export default function ManualPaymentModal({
   remainingAmount,
   onConfirm,
 }: ManualPaymentModalProps) {
-  const t = {
+  const t = companyText({
     en: {
       title: 'Record payment',
       description: 'Capture the received amount and how the client paid it.',
@@ -90,7 +91,7 @@ export default function ManualPaymentModal({
       summaryPaid: 'Total payé',
       summaryRemaining: 'Montant restant',
     },
-  }[locale];
+  }[locale], locale);
 
   const [paymentType, setPaymentType] = useState<ManualPaymentType>('partial');
   const [amountInput, setAmountInput] = useState('');

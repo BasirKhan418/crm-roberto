@@ -27,7 +27,7 @@ function SiteCard({ t, project, assigned }: { t: Texts; project: PlanningProject
             <p className="truncate text-xs text-muted-foreground">{project.supervisor ? t('supervisorLabel', { name: project.supervisor.name }) : t('noSupervisor')}</p>
           </div>
           <div className="flex shrink-0 flex-col items-end gap-1">
-            <ProjectStatusBadge status={project.status} />
+            <ProjectStatusBadge status={project.status} step={project.workflowStep} />
             {project.isLate ? <LateBadge label={t('late')} /> : null}
           </div>
         </div>

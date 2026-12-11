@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 
-import { getProject, softDeleteProject, updateProject } from "@/db/repository/project";
+import { getProject, softDeleteProject, updateProject, withProjectProgress } from "@/db/repository/project";
 import { authorizeCompanyRoute } from "@/lib/company-route-access";
 import { customFieldsForUpdate } from "@/lib/custom-fields/route-helpers";
 import { canViewProjectFinancials } from "@/lib/financials/access";
@@ -24,7 +24,9 @@ export async function GET(_request: NextRequest, { params }: RouteParams) {
     const { id } = await params;
     const project = await getProject({ companyId: auth.companyObjectId, scope: auth.tenant, access: projectAccessOf(auth), id });
     if (!project) return notFound();
-    return NextResponse.json({ success: true, item: stripFinancials("project", project, await canViewProjectFinancials(auth)) });
+    const canView = await canViewProjectFinancials(auth);
+    const [item] = await withProjectProgress(auth.companyObjectId, [project], canView);
+    return NextResponse.json({ success: true, item: stripFinancials("project", item, canView) });
   } catch (error) {
     return internalError("GET /api/projects/[id]", error);
   }

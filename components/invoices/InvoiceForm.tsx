@@ -26,6 +26,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { localizeServerMessage } from "@/lib/i18n/client-locale";
 import { quoteSubjectPlaceholder } from '@/lib/industry/quote-subject';
+import { companyText } from '@/lib/i18n/company-text';
 
 interface InvoiceFormProps {
   defaultClientId?: string;
@@ -40,7 +41,7 @@ export default function InvoiceForm({ defaultClientId, defaultQuoteId, defaultDu
   const router = useRouter();
   const { locale } = useLocale();
 
-  const t = {
+  const t = companyText({
     en: {
       title: 'New invoice',
       subtitle: 'Create an invoice from line items or convert a signed quote.',
@@ -109,7 +110,7 @@ export default function InvoiceForm({ defaultClientId, defaultQuoteId, defaultDu
       step3: 'R\u00e9capitulatif',
       step4: 'D\u00e9tails',
     },
-  }[locale];
+  }[locale], locale);
 
   const todayIso = new Date().toISOString().slice(0, 10);
 

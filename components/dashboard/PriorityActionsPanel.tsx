@@ -21,6 +21,7 @@ import { useSmartAlerts } from '@/hooks/useSmartAlerts';
 import { formatInvoiceDisplayNumber } from '@/lib/i18n/messages';
 import { formatCurrencyFromCents } from '@/lib/price';
 import { localizeServerMessage } from "@/lib/i18n/client-locale";
+import { companyText } from '@/lib/i18n/company-text';
 
 const DAY_IN_MS = 86_400_000;
 
@@ -329,7 +330,7 @@ export default function PriorityActionsPanel({
   const { locale } = useLocale();
   const { data: financialAlertsData, loading: financialAlertsLoading } = useSmartAlerts();
 
-  const t = {
+  const t = companyText({
     en: {
       title: 'Smart Actions',
       subtitle: 'One focused block for urgent tasks, follow-ups, opportunities, and alerts.',
@@ -496,7 +497,7 @@ export default function PriorityActionsPanel({
       tomorrow: 'Demain',
       inDays: (count: number) => `Dans ${count} j`,
     },
-  }[locale];
+  }[locale], locale);
 
   const refreshSmartActions = useCallback(async (signal?: AbortSignal) => {
     const response = await fetch('/api/dashboard/smart-actions', {

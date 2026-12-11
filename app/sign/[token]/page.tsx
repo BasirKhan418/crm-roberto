@@ -11,10 +11,12 @@ import SignatureCanvas from '@/components/sign/SignatureCanvas';
 import { PriceDisplay } from '@/components/ui/PriceDisplay';
 import { formatStructuredAddress as formatAddr } from '@/lib/address';
 import { localizeServerMessage } from "@/lib/i18n/client-locale";
+import { withClientWord } from "@/lib/terminology-client";
 
 interface SignQuotePayload {
   state?: 'ready' | 'already_signed' | 'rejected';
   signedAt?: string | null;
+  clientTerm?: { fr: { one: string; other: string } | null; en: { one: string; other: string } | null } | null;
   rejectionComment?: string | null;
   adminReplyMessage?: string | null;
   conversationMessages?: Array<{ role: 'admin' | 'client'; text: string; sentAt?: string }>;
@@ -370,9 +372,9 @@ export default function SignPage() {
   const params = useParams<{ token: string }>();
   const token = params?.token;
   const localeKey = appLocale === 'fr' ? 'fr' : 'en';
-  const t = signMessages[localeKey];
-
   const [quote, setQuote] = useState<SignQuotePayload | null>(null);
+  // The company's own word for "client" ("Maître d'ouvrage"): this page has no signed-in user to read it from.
+  const t = useMemo(() => withClientWord(signMessages[localeKey], quote?.clientTerm?.[localeKey], localeKey), [localeKey, quote?.clientTerm]);
   const [error, setError] = useState<SignError | null>(null);
   const [errorCompanyName, setErrorCompanyName] = useState<string>('');
   const [isLoading, setIsLoading] = useState(true);

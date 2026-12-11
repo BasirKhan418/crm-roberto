@@ -13,6 +13,7 @@ import { sendQuoteRejectionNotification } from "@/lib/email";
 import { buildQuoteConversation } from '@/lib/quote-conversation';
 import { isTokenExpired } from "@/lib/tokens";
 import { createI18nKey } from "@/lib/i18n/messages";
+import { loadClientTerm, withCompanyTerms } from "@/lib/terminology-server";
 
 interface RouteParams {
   params: Promise<{ token: string }>;
@@ -61,7 +62,11 @@ async function buildQuotePayload(quote: QuoteDocument) {
     "Our Company";
   const logoUrl = (companyProfile?.logoUrl as string | null | undefined) ?? null;
 
+  const [fr, en] = await Promise.all([loadClientTerm(quote.companyId, "fr"), loadClientTerm(quote.companyId, "en")]);
+
   return {
+    /** The company's word for "client", when it uses another one. */
+    clientTerm: { fr, en },
     company: {
       companyName,
       logoUrl,
@@ -148,8 +153,11 @@ async function buildRejectedPayload(quote: QuoteDocument) {
     conversationMessages?: Array<{ role: string; text: string; sentAt: Date }>;
   };
 
+  const [fr, en] = await Promise.all([loadClientTerm(quote.companyId, "fr"), loadClientTerm(quote.companyId, "en")]);
+
   return {
     state: "rejected" as const,
+    clientTerm: { fr, en },
     company: {
       companyName,
       logoUrl,
@@ -410,7 +418,7 @@ export async function PATCH(request: NextRequest, { params }: RouteParams) {
       const appUrl = process.env.NEXT_PUBLIC_APP_URL || process.env.NEXTAUTH_URL || "";
       const quoteDetailUrl = appUrl ? `${appUrl}/quotes/${String(quote._id)}` : "";
 
-      await sendQuoteRejectionNotification({
+      await withCompanyTerms(quote.companyId, () => sendQuoteRejectionNotification({
         to: adminEmail,
         adminName,
         companyName,
@@ -418,7 +426,7 @@ export async function PATCH(request: NextRequest, { params }: RouteParams) {
         clientName: quote.clientSnapshot?.fullName ?? "Client",
         rejectionComment: comment,
         quoteDetailUrl,
-      });
+      }));
     } catch {
       // email failure must not affect the client response
     }

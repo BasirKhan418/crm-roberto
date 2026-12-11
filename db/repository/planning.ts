@@ -37,6 +37,7 @@ type ProjectRow = {
   number: string;
   name: string;
   status: ProjectStatusValue;
+  workflowStep?: string | null;
   clientId: ObjectIdT;
   siteAddress?: { city?: string | null } | null;
   startDate?: Date | null;
@@ -103,7 +104,7 @@ export async function loadPlanning(params: {
   }
 
   const [projects, assignments, absences, users] = await Promise.all([
-    Project.find(projectFilter).select("_id number name status clientId siteAddress.city startDate endDate supervisorId").limit(1000).lean<ProjectRow[]>(),
+    Project.find(projectFilter).select("_id number name status workflowStep clientId siteAddress.city startDate endDate supervisorId").limit(1000).lean<ProjectRow[]>(),
     ProjectAssignment.find({ companyId, startDate: { $lte: dayToDate(windowEnd) }, endDate: { $gte: dayToDate(windowStart) }, deletedAt: null })
       .select("_id projectId userId role startDate endDate")
       .lean<Array<{ _id: ObjectIdT; projectId: ObjectIdT; userId: ObjectIdT; role: AssignmentRole; startDate: Date; endDate: Date }>>(),
@@ -118,7 +119,7 @@ export async function loadPlanning(params: {
   const missing = [...new Set(assignments.map((row) => String(row.projectId)))].filter((id) => !known.has(id));
   const referenced = missing.length
     ? await Project.find({ _id: { $in: missing.map((id) => new mongoose.Types.ObjectId(id)) }, companyId, deletedAt: null })
-        .select("_id number name status clientId siteAddress.city startDate endDate supervisorId")
+        .select("_id number name status workflowStep clientId siteAddress.city startDate endDate supervisorId")
         .lean<ProjectRow[]>()
     : [];
   const liveProjectIds = new Set([...projects, ...referenced].map((row) => String(row._id)));
@@ -151,6 +152,7 @@ export async function loadPlanning(params: {
       number: row.number,
       name: row.name,
       status: row.status,
+      ...(row.workflowStep ? { workflowStep: row.workflowStep } : {}),
       clientName: clientNames.get(String(row.clientId)) || null,
       siteCity: row.siteAddress?.city ?? null,
       supervisor: row.supervisorId && userNames.has(String(row.supervisorId)) ? { id: String(row.supervisorId), name: userNames.get(String(row.supervisorId)) as string } : null,

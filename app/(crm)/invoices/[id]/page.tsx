@@ -44,6 +44,7 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { formatStructuredAddress, hasStructuredAddress } from '@/lib/address';
 import { useAuthMe } from '@/hooks/useAuthMe';
 import { localizeServerMessage } from "@/lib/i18n/client-locale";
+import { companyText } from '@/lib/i18n/company-text';
 
 type Locale = 'en' | 'fr';
 
@@ -190,7 +191,7 @@ export default function InvoiceDetailPage() {
   const { locale } = useLocale();
   const { user, loading: authLoading } = useAuthMe();
 
-  const t = {
+  const t = companyText({
     en: {
       shellTitle: 'Invoice Detail',
       back: 'Back to invoices',
@@ -363,7 +364,7 @@ export default function InvoiceDetailPage() {
       createTicket: 'Créer un ticket',
       ticketCreated: 'Ticket créé avec succès',
     },
-  }[locale as Locale];
+  }[locale as Locale], locale as Locale);
 
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);

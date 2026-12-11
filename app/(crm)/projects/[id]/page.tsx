@@ -17,7 +17,7 @@ import { ProjectFinanceTab } from '@/components/projects/ProjectFinanceTab';
 import { ProjectForm } from '@/components/projects/ProjectForm';
 import { ProjectLinksTab, type LinkType } from '@/components/projects/ProjectLinksTab';
 import { ProjectOverviewTab } from '@/components/projects/ProjectOverviewTab';
-import { ProjectStatusBadge } from '@/components/projects/ProjectStatusBadge';
+import { ProjectStatusControl } from '@/components/projects/ProjectStatusControl';
 import { ProjectTimeTab } from '@/components/projects/ProjectTimeTab';
 import { SubmittedQuoteEntry, type SubmittedQuote } from '@/components/projects/SubmittedQuoteEntry';
 import { WorkItemsTab } from '@/components/projects/work-items-tab';
@@ -58,15 +58,13 @@ import { useCompanyUsers } from '@/hooks/useCompanyUsers';
 import { useRefreshTasks, useTaskAssignees } from '@/hooks/useTasks';
 import { showsConstruction, showsSiteWork, usesVehicles } from '@/lib/industry/modules';
 import { translate } from '@/lib/i18n/messages';
+import { cn } from '@/lib/utils';
 import type { PermissionModuleKey } from '@/lib/permissions';
 import { canDeleteProject } from '@/lib/projects/status';
+import { PROJECT_TABS, projectTabGroups, type ProjectTab } from '@/lib/projects/tab-groups';
 import { getDefaultCrmLandingPath, hasModuleActionAccess } from '@/lib/route-access';
 
-/** Tab order of M03 §6 F2 (+ M04/F4 work items). Tabs whose module the user cannot use are not rendered. */
-// M06: materials, photos, history, messages (construction feature + the module's view permission).
-// M07: progress, amendments, billing (projectFinancials:view), completion.
-const PROJECT_TABS = ['overview', 'workItems', 'progress', 'amendments', 'billing', 'completion', 'materials', 'photos', 'history', 'messages', 'tasks', 'calendar', 'documents', 'decisions', 'time', 'finance', 'links'] as const;
-type ProjectTab = (typeof PROJECT_TABS)[number];
+// Tabs whose module the user cannot use are not rendered; order and groups in lib/projects/tab-groups.ts.
 const M06_TAB_LABELS: Partial<Record<ProjectTab, string>> = {
   materials: 'materials.entityNamePlural',
   photos: 'projectMedia.entityNamePlural',
@@ -141,6 +139,18 @@ export default function ProjectDetailPage() {
   const tabs = PROJECT_TABS.filter((tab) => available[tab]);
   const requested = searchParams?.get('tab') as ProjectTab | null;
   const tab: ProjectTab = requested && tabs.includes(requested) ? requested : 'overview';
+
+  const groups = projectTabGroups(tabs);
+  const group = groups?.find((item) => item.tabs.includes(tab)) ?? null;
+  const rowTabs = group ? group.tabs : tabs;
+  const tabLabel = (value: ProjectTab) =>
+    value === 'workItems'
+      ? termOr(translate(locale, 'workItems.ui.tab'), 'workItem', { plural: true })
+      : M06_TAB_LABELS[value]
+        ? translate(locale, M06_TAB_LABELS[value])
+        : value === 'tasks'
+          ? termOr(t(`tabs.${value}`), 'task', { plural: true })
+          : t(`tabs.${value}`);
 
   const setQueryParam = replaceQueryParam;
   const openTaskId = searchParams?.get('task') ?? null;
@@ -217,12 +227,12 @@ export default function ProjectDetailPage() {
               <h1 className="font-heading text-2xl font-bold tracking-tight break-words" data-testid="project-title">
                 {project.name}
               </h1>
-              <ProjectStatusBadge status={project.status} />
             </div>
             <p className="text-sm text-muted-foreground">
               <span className="font-mono">{project.number}</span>
               {project.client?.name ? ` · ${project.client.name}` : ''}
             </p>
+            <ProjectStatusControl project={project} role={user?.role} canEdit={canEdit} onChanged={mutate} />
           </div>
           <div className="flex flex-wrap gap-2">
             {/* Garage: the repair order's quote / invoice, prefilled with its customer, vehicle and link. */}
@@ -258,17 +268,40 @@ export default function ProjectDetailPage() {
         </div>
 
         <Tabs value={tab} onValueChange={selectTab} className="gap-4">
-          <div className="sticky top-0 z-10 -mx-1 overflow-x-auto bg-background/95 px-1 py-1 backdrop-blur supports-backdrop-filter:bg-background/80">
-            <TabsList className="w-max">
-              {tabs.map((value) => (
-                <TabsTrigger key={value} value={value} data-testid={`project-tab-${value}`} className="min-h-9 px-3">
-                  {value === 'workItems' ? termOr(translate(locale, 'workItems.ui.tab'), 'workItem', { plural: true }) : M06_TAB_LABELS[value] ? translate(locale, M06_TAB_LABELS[value]) : value === 'tasks' ? termOr(t(`tabs.${value}`), 'task', { plural: true }) : t(`tabs.${value}`)}
-                </TabsTrigger>
-              ))}
-            </TabsList>
+          <div className="sticky top-0 z-10 -mx-1 space-y-1.5 bg-background/95 px-1 py-1 backdrop-blur supports-backdrop-filter:bg-background/80">
+            {groups ? (
+              <nav aria-label={t('tabGroups.label')} className="flex flex-wrap gap-1 border-b">
+                {groups.map((item) => (
+                  <button
+                    key={item.key}
+                    type="button"
+                    aria-current={item === group ? 'true' : undefined}
+                    data-testid={`project-group-${item.key}`}
+                    onClick={() => selectTab(item.tabs[0])}
+                    className={cn(
+                      '-mb-px min-h-10 border-b-2 px-3 text-sm font-medium transition-colors',
+                      item === group ? 'border-primary text-foreground' : 'border-transparent text-muted-foreground hover:text-foreground'
+                    )}
+                  >
+                    {t(`tabGroups.${item.key}`)}
+                  </button>
+                ))}
+              </nav>
+            ) : null}
+            {rowTabs.length > 1 ? (
+              <div className="overflow-x-auto overflow-y-hidden">
+                <TabsList className="h-auto! w-max">
+                  {rowTabs.map((value) => (
+                    <TabsTrigger key={value} value={value} data-testid={`project-tab-${value}`} className="min-h-9 px-3">
+                      {tabLabel(value)}
+                    </TabsTrigger>
+                  ))}
+                </TabsList>
+              </div>
+            ) : null}
           </div>
           <TabsContent value="overview">
-            <ProjectOverviewTab project={project} summary={summary} role={user?.role} canEdit={canEdit} onChanged={mutate} />
+            <ProjectOverviewTab project={project} summary={summary} canViewFinancials={canViewFinancials} />
           </TabsContent>
           {available.workItems ? (
             <TabsContent value="workItems">

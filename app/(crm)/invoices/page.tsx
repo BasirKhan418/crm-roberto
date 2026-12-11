@@ -44,6 +44,7 @@ import { useAuthMe } from '@/hooks/useAuthMe';
 import { useCustomFieldFilters } from '@/hooks/useCustomFieldFilters';
 import { getDefaultCrmLandingPath, hasModuleActionAccess } from '@/lib/route-access';
 import { localizeServerMessage } from "@/lib/i18n/client-locale";
+import { companyText } from '@/lib/i18n/company-text';
 
 const COLUMN_STORAGE_KEY = 'crm.invoice.visibleColumns.v1';
 const VIEW_STORAGE_KEY = 'crm.invoice.viewConfig.v1';
@@ -65,7 +66,7 @@ function InvoicesPageContent() {
   const router = useRouter();
   const { locale } = useLocale();
   const { user, loading: authLoading } = useAuthMe();
-  const t = {
+  const t = companyText({
     en: {
       shellTitle: 'Invoices',
       heading: 'Invoices',
@@ -181,7 +182,7 @@ function InvoicesPageContent() {
       deleted: 'Facture supprimée',
       downloadFailed: 'Impossible de télécharger le PDF',
       newInvoice: 'Nouvelle facture',
-      search: 'Rechercher par numéro de facture ou nom client...',
+      search: 'Rechercher par numéro de facture ou nom du client...',
       columns: 'Colonnes',
       visibleColumns: 'Colonnes visibles',
       applyColumns: 'Appliquer',
@@ -264,8 +265,8 @@ function InvoicesPageContent() {
       bulkExport: 'Exporter la sélection',
       bulkDone: 'Relances envoyées',
       bulkPartial: (success: number, failed: number) => `${success} réussie(s), ${failed} échec(s)`,
-      bulkNoEligible: 'Aucune facture éligible dans la sélection (les factures payées ou sans e-mail client sont ignorées).',
-      bulkSkippedSummary: (skipped: number) => `${skipped} facture(s) ignorée(s) (payées ou e-mail client manquant).`,
+      bulkNoEligible: 'Aucune facture éligible dans la sélection (les factures payées ou sans e-mail sont ignorées).',
+      bulkSkippedSummary: (skipped: number) => `${skipped} facture(s) ignorée(s) (payées ou sans e-mail).`,
       kpiUnpaid: 'Impayées',
       kpiPaid: 'Payées',
       kpiOverdue: 'En retard',
@@ -274,7 +275,7 @@ function InvoicesPageContent() {
       kpiTotalHT: 'Total HT',
       kpiTotalVAT: 'Total TVA',
     },
-  }[locale];
+  }[locale], locale);
 
   const [searchInput, setSearchInput] = useState('');
   const [searchDebounced, setSearchDebounced] = useState('');

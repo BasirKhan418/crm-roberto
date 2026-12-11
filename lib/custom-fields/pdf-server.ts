@@ -3,6 +3,7 @@
  * and (B6) the company's document texts. Never throws: a PDF must still render if this fails.
  */
 import { documentTextExtras } from "@/lib/company-settings/server";
+import { loadClientTerm, type ClientTerm } from "@/lib/terminology-server";
 
 import type { CustomFieldEntity } from "./constants";
 import type { PdfCustomFieldRow } from "./pdf";
@@ -14,6 +15,8 @@ export type PdfExtras = {
   legalMentions?: string | null;
   footerText?: string | null;
   introText?: string | null;
+  /** The company's word for "client" ("Maître d'ouvrage"), when it uses another one. */
+  clientTerm?: ClientTerm | null;
 };
 
 export async function buildPdfExtras(params: {
@@ -37,6 +40,12 @@ export async function buildPdfExtras(params: {
     extras = { ...extras, ...(await documentTextExtras({ companyId, entity: params.entity, locale: params.locale })) };
   } catch (error) {
     console.error("[buildPdfExtras] document texts", error);
+  }
+  try {
+    const clientTerm = await loadClientTerm(companyId, params.locale);
+    if (clientTerm) extras = { ...extras, clientTerm };
+  } catch (error) {
+    console.error("[buildPdfExtras] terminology", error);
   }
   return extras;
 }

@@ -191,7 +191,7 @@ function FilterControl({ def, api, locale }: { def: CustomFieldDefinitionItem; a
  * useCustomFieldFilters (URL-synced, debounced 300 ms). M02/F6: plus a Step chip (`workflowStep`) when the
  * entity has an active workflow. Renders nothing when there is neither.
  */
-export function CustomFieldsFilterBar({ entity, api, className }: { entity: CustomFieldEntity; api: CustomFieldFiltersApi; className?: string }) {
+export function CustomFieldsFilterBar({ entity, api, className, hideStepFilter = false }: { entity: CustomFieldEntity; api: CustomFieldFiltersApi; className?: string; /** The page already filters by step. */ hideStepFilter?: boolean }) {
   const { locale } = useLocale();
   const { definitions } = useCustomFields(entity);
   const filterable = useMemo(
@@ -201,7 +201,7 @@ export function CustomFieldsFilterBar({ entity, api, className }: { entity: Cust
 
   const workflow = useWorkflowStepColumn(entity);
 
-  if (filterable.length === 0 && !workflow) return null;
+  if (filterable.length === 0 && (!workflow || hideStepFilter)) return null;
 
   return (
     <div className={cn('flex flex-wrap items-center gap-2', className)} data-testid={`cf-filter-bar-${entity}`}>
@@ -209,7 +209,7 @@ export function CustomFieldsFilterBar({ entity, api, className }: { entity: Cust
         <SlidersHorizontal className="size-3.5" aria-hidden />
         {translate(locale, 'customFields.ui.filters')}
       </span>
-      {workflow ? <WorkflowStepFilterChip workflow={workflow} api={api} /> : null}
+      {workflow && !hideStepFilter ? <WorkflowStepFilterChip workflow={workflow} api={api} /> : null}
       {filterable.map((def) => {
         const active = summary(def, api.filters, locale);
         return (

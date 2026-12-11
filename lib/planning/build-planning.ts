@@ -34,6 +34,8 @@ export type PlanningProjectInput = {
   number: string;
   name: string;
   status: ProjectStatusValue;
+  /** Step of the trade's project path, when it has one. */
+  workflowStep?: string | null;
   clientName: string | null;
   siteCity: string | null;
   supervisor: { id: string; name: string } | null;
@@ -82,6 +84,8 @@ export type PlanningProjectRow = {
   number: string;
   name: string;
   status: ProjectStatusValue;
+  /** Step of the trade's project path, when it has one. */
+  workflowStep?: string | null;
   clientName: string | null;
   siteCity: string | null;
   supervisor: { id: string; name: string } | null;
@@ -195,6 +199,7 @@ export function buildPlanning(input: PlanningInput): PlanningResult {
       number: project.number,
       name: project.name,
       status: project.status,
+      ...(project.workflowStep ? { workflowStep: project.workflowStep } : {}),
       clientName: project.clientName,
       siteCity: project.siteCity,
       supervisor: project.supervisor,

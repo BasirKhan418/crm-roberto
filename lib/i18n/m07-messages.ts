@@ -1869,7 +1869,7 @@ export const m07Messages = {
           legal: 'En signant, le client accepte les travaux réalisés avec les réserves indiquées.',
           confirm: 'Confirmer la signature',
           successTitle: 'Procès-verbal signé',
-          successBody: 'Merci {name}. Le PDF signé est archivé dans le projet et la fiche client.',
+          successBody: 'Merci {name}. Le PDF signé est archivé dans le projet et la fiche du client.',
         },
         send: {
           title: 'Envoyer pour signature à distance',

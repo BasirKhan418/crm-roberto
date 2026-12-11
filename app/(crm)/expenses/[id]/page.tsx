@@ -82,6 +82,7 @@ import { formatInvoiceDisplayNumber, getInvoiceStatusLabel } from '@/lib/i18n/me
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { localizeServerMessage } from "@/lib/i18n/client-locale";
+import { companyText } from '@/lib/i18n/company-text';
 
 type GenericApiResponse = {
   success: boolean;
@@ -704,7 +705,7 @@ export default function ExpenseDetailPage() {
     }
   }, [requestedTab]);
 
-  const t = useMemo(
+  const tTable = useMemo(
     () =>
       ({
         en: {
@@ -990,6 +991,7 @@ export default function ExpenseDetailPage() {
       })[locale],
     [locale]
   );
+  const t = companyText(tTable, locale);
 
   const canManageExpenses = hasModuleActionAccess({ role: user?.role, modulePermissions: user?.modulePermissions, moduleKey: 'expenses', action: 'manage' });
   const canDeleteExpenses = hasModuleActionAccess({ role: user?.role, modulePermissions: user?.modulePermissions, moduleKey: 'expenses', action: 'delete' });

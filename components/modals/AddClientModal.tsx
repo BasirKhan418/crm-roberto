@@ -14,6 +14,7 @@ import { useLocale } from '@/components/providers/locale-provider';
 import type { CustomFieldValues } from '@/lib/custom-fields/constants';
 import { resolveTranslatedError } from '@/lib/i18n/messages';
 import { localizeServerMessage } from "@/lib/i18n/client-locale";
+import { companyText } from '@/lib/i18n/company-text';
 
 type ClientType = 'company' | 'individual';
 
@@ -180,7 +181,7 @@ export default function AddClientModal({
 }: AddClientModalProps) {
   const isEditMode = mode === 'edit';
   const { locale } = useLocale();
-  const t = {
+  const t = companyText({
     en: {
       typeRequired: 'Client type is required',
       companyNameRequired: 'Company name is required',
@@ -234,7 +235,7 @@ export default function AddClientModal({
       companyNameRequired: "Le nom de l'entreprise est requis",
       firstNameRequired: 'Le pr\u00e9nom est requis',
       lastNameRequired: 'Le nom est requis',
-      missingClientId: 'Identifiant client manquant pour la modification',
+      missingClientId: 'Identifiant du client manquant pour la modification',
       failedCreate: 'Impossible de cr\u00e9er le client',
       failedUpdate: 'Impossible de modifier le client',
       created: 'Client cr\u00e9\u00e9',
@@ -277,7 +278,7 @@ export default function AddClientModal({
       saveCreate: 'Enregistrer le client',
       saveEdit: 'Enregistrer les modifications',
     },
-  }[locale];
+  }[locale], locale);
 
   const [loading, setLoading] = useState(false);
   const [customFields, setCustomFields] = useState<CustomFieldValues>(() => ({ ...(initialData?.customFields ?? {}) }));

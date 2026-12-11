@@ -18,6 +18,7 @@ import { broadcastAuthRefresh } from '@/lib/auth-refresh';
 import { COMPANY_ASSIGNABLE_ROLES, normalizeModulePermissionSet } from '@/lib/permissions';
 import type { PermissionModuleKey } from '@/lib/permissions';
 import { localizeServerMessage } from "@/lib/i18n/client-locale";
+import { companyText } from '@/lib/i18n/company-text';
 
 type RoleMatrixRow = {
   moduleKey: PermissionModuleKey;
@@ -165,7 +166,7 @@ const texts = {
 export default function SettingsRolesPage() {
   const { user, loading: authLoading } = useAuthMe();
   const { locale } = useLocale();
-  const t = texts[locale];
+  const t = companyText(texts[locale], locale);
 
   const [role, setRole] = useState<(typeof editableRoles)[number]>('administrator');
   const [rows, setRows] = useState<RoleMatrixRow[]>([]);

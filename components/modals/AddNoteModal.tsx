@@ -12,6 +12,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { useLocale } from '@/components/providers/locale-provider';
 import { resolveTranslatedError } from '@/lib/i18n/messages';
 import { localizeServerMessage } from "@/lib/i18n/client-locale";
+import { companyText } from '@/lib/i18n/company-text';
 
 interface LinkedEntity {
   _id: string;
@@ -25,7 +26,7 @@ interface AddNoteModalProps {
 
 export default function AddNoteModal({ onClose, onSuccess }: AddNoteModalProps) {
   const { locale } = useLocale();
-  const t = {
+  const t = companyText({
     en: {
       titleRequired: 'Note title is required',
       descriptionRequired: 'Description is required',
@@ -74,7 +75,7 @@ export default function AddNoteModal({ onClose, onSuccess }: AddNoteModalProps) 
       saving: 'Enregistrement...',
       save: 'Enregistrer la note',
     },
-  }[locale];
+  }[locale], locale);
 
   const [loading, setLoading] = useState(false);
   const [optionsLoading, setOptionsLoading] = useState(true);

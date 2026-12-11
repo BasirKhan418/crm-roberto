@@ -35,6 +35,7 @@ import {
   uploadTicketFiles,
   useTicketRecipients,
 } from '@/hooks/useTickets';
+import { companyText } from '@/lib/i18n/company-text';
 
 const FILE_ACCEPT = '.pdf,.jpg,.jpeg,.png,.heic,.docx';
 
@@ -195,7 +196,7 @@ export function CreateTicketDialog({
     };
   }, [linkedType, linkedRecordSearch, linkedId, locale]);
 
-  const t = useMemo(
+  const tTable = useMemo(
     () =>
       locale === 'fr'
         ? {
@@ -268,6 +269,7 @@ export function CreateTicketDialog({
           },
     [locale]
   );
+  const t = companyText(tTable, locale);
 
   useEffect(() => {
     if (!open) {

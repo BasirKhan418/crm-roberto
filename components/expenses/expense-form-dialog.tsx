@@ -58,6 +58,7 @@ import { resolveExpenseCategoryNameByLocale } from '@/lib/expenses/category-i18n
 import { formatInvoiceDisplayNumber } from '@/lib/i18n/messages';
 import { cn } from '@/lib/utils';
 import { localizeServerMessage } from "@/lib/i18n/client-locale";
+import { companyText } from '@/lib/i18n/company-text';
 
 type Mode = 'create' | 'edit';
 
@@ -653,7 +654,7 @@ export function ExpenseFormDialog({
     };
   }, [debouncedInvoiceSearch, invoices, open]);
 
-  const t = {
+  const t = companyText({
     en: {
       createTitle: 'Create Expense',
       editTitle: initialExpense?.status === 'draft' ? 'Edit Draft Expense' : 'Edit Expense',
@@ -823,8 +824,8 @@ export function ExpenseFormDialog({
       invoice: 'Facture liée (optionnelle)',
       financialSection: 'Champs financiers',
       relationSection: 'Fournisseur et liaisons',
-      relationHintSupplier: 'Le fournisseur est recommandé pour les dépenses fournisseur. Les liens client, facture et projet restent optionnels.',
-      relationHintManual: 'Pour les dépenses libres/notes de frais, le fournisseur est optionnel. Les liens client, facture et projet restent optionnels.',
+      relationHintSupplier: 'Le fournisseur est recommandé pour les dépenses fournisseur. Les liens vers le client, la facture et le projet restent optionnels.',
+      relationHintManual: 'Pour les dépenses libres/notes de frais, le fournisseur est optionnel. Les liens vers le client, la facture et le projet restent optionnels.',
       paymentSection: 'Suivi paiement',
       paymentEditHint: 'Les paiements sont enregistrés en lignes immuables. Utilisez Ajouter un paiement ou Solder la dépense depuis la liste/détail pour enregistrer un nouveau paiement.',
       receiptPreviewTitle: 'Aperçu du reçu',
@@ -915,8 +916,8 @@ export function ExpenseFormDialog({
       flowSupplierDesc: 'OVH, POST, équipement, abonnement, facture télécom...',
       flowManualTitle: 'Dépense libre / Note de frais',
       flowManualDesc: 'Carburant, parking, restaurant, péage, café, déplacement...',
-      flowClientTitle: 'Dépense client / Projet',
-      flowClientDesc: 'Achats liés à un projet client ou dépenses refacturables.',
+      flowClientTitle: 'Dépense pour un client / projet',
+      flowClientDesc: 'Achats liés à un projet ou dépenses refacturables.',
       back: 'Retour',
       moreOptions: 'Plus d\'options',
       hideAdvanced: 'Moins d\'options',
@@ -924,7 +925,7 @@ export function ExpenseFormDialog({
       hideOptionalSupplier: 'Masquer le fournisseur',
       selectedTypeLabel: 'Type sélectionné',
     },
-  }[locale];
+  }[locale], locale);
 
   const amountInclVat = toTwoDecimals(toNonNegativeNumber(values.amountInclVat));
   const vatRate = toNonNegativeNumber(values.vatRate);

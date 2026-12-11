@@ -27,6 +27,7 @@ import { useTermFor } from '@/hooks/useTerm';
 import { useCustomFieldFilters } from '@/hooks/useCustomFieldFilters';
 import { getDefaultCrmLandingPath, hasModuleActionAccess } from '@/lib/route-access';
 import { localizeServerMessage } from "@/lib/i18n/client-locale";
+import { companyText } from '@/lib/i18n/company-text';
 
 interface Client {
   _id: string;
@@ -97,7 +98,7 @@ export default function ClientsPage() {
   const { user, loading: authLoading } = useAuthMe();
   // M09/F1: company terminology (unchanged labels without one).
   const { termLabel, termOr } = useTermFor(user?.terminology);
-  const t = {
+  const t = companyText({
     en: {
       fetchFailed: 'Failed to fetch clients',
       shellTitle: 'Clients',
@@ -172,7 +173,7 @@ export default function ClientsPage() {
       statusActive: 'Actif',
       statusNew: 'Nouveau',
     },
-  }[locale];
+  }[locale], locale);
 
   const [clients, setClients] = useState<Client[]>([]);
   const [pagination, setPagination] = useState<Pagination>(initialPagination);

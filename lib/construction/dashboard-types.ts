@@ -86,6 +86,8 @@ export type DashboardProjectRow = {
   clientName: string | null;
   supervisor: { id: string; name: string } | null;
   status: DashboardStatus;
+  /** Step of the trade's project path, when it has one. */
+  workflowStep?: string | null;
   startDate: string | null; // "YYYY-MM-DD"
   endDate: string | null;
   progressPct: number;

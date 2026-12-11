@@ -43,6 +43,7 @@ import {
   AlertDialogTitle,
 } from '@/components/ui/alert-dialog';
 import { localizeServerMessage } from "@/lib/i18n/client-locale";
+import { companyText } from '@/lib/i18n/company-text';
 
 type Locale = 'en' | 'fr';
 
@@ -398,7 +399,7 @@ export default function SendReminderModal({
     totalWithLateFeeCents,
   ]);
 
-  const previewVariableLabels = useMemo<Record<string, string>>(() => REMINDER_VARIABLE_LABELS[locale], [locale]);
+  const previewVariableLabels = useMemo<Record<string, string>>(() => companyText(REMINDER_VARIABLE_LABELS[locale], locale), [locale]);
 
   const editableSubject = useMemo(
     () => toEditableTemplate(subject, previewVariableLabels),

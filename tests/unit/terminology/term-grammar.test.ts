@@ -81,11 +81,24 @@ describe("replaceTerms (en)", () => {
 });
 
 describe("createMessageAdapter", () => {
-  it("is absent without a project / task term and skips the platform's own messages", () => {
+  it("is absent without a renamed project / task / client and skips the platform's own messages", () => {
     expect(createMessageAdapter({})).toBeNull();
-    expect(createMessageAdapter({ client: { en: "Customer", fr: "Client" } })).toBeNull();
+    expect(createMessageAdapter({ client: { en: "Client", fr: "Client" }, site: { en: "Plot", fr: "Parcelle" } })).toBeNull();
     const adapt = createMessageAdapter({ project: { en: "Engagement", fr: "Mission" } })!;
     expect(adapt("fr", "projects.ui.newProject", "Nouveau projet")).toBe("Nouvelle mission");
     expect(adapt("fr", "terms.project.one", "Projet")).toBe("Projet");
+  });
+
+  it("says the trade's word for client everywhere (report C1)", () => {
+    const adapt = createMessageAdapter({ client: { en: "Client", fr: "Maître d'ouvrage" }, clients: { en: "Clients", fr: "Maîtres d'ouvrage" } })!;
+    const fr = (text: string) => adapt("fr", "activity.headlines.x", text);
+    expect(fr("Client ajouté")).toBe("Maître d'ouvrage ajouté");
+    expect(fr("Aucun client. Ajoutez votre premier client pour commencer.")).toBe("Aucun maître d'ouvrage. Ajoutez votre premier maître d'ouvrage pour commencer.");
+    expect(fr("Envoyer au client")).toBe("Envoyer au maître d'ouvrage");
+    expect(fr("Gérez les clients et conservez un historique contextuel.")).toBe("Gérez les maîtres d'ouvrage et conservez un historique contextuel.");
+    expect(fr("L'e-mail du client est requis")).toBe("L'e-mail du maître d'ouvrage est requis");
+    expect(fr("Tous les clients")).toBe("Tous les maîtres d'ouvrage");
+    expect(adapt("en", "x", "Add a client")).toBe("Add a client");
+    expect(fr(fr("Nouveau client"))).toBe("Nouveau maître d'ouvrage");
   });
 });

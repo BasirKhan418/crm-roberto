@@ -36,6 +36,7 @@ import { useAuthMe } from '@/hooks/useAuthMe';
 import { canAccessCrmPath } from '@/lib/route-access';
 import { resolveTranslatedError, formatInvoiceDisplayNumber } from '@/lib/i18n/messages';
 import { localizeServerMessage } from "@/lib/i18n/client-locale";
+import { companyText } from '@/lib/i18n/company-text';
 
 type SettingsCenterSection = 'payments' | 'reminders' | 'templates' | 'recurrence' | 'company';
 
@@ -352,7 +353,7 @@ function ConfigurationLinks({ title, sections }: { title: string; sections: Reco
 
 export default function SettingsHomePage() {
   const { locale } = useLocale();
-  const t = settingsCenterMessages[locale];
+  const t = companyText(settingsCenterMessages[locale], locale);
 
   const [activeSection, setActiveSection] = useState<SettingsCenterSection>('payments');
   const [companyForm, setCompanyForm] = useState<CompanySettingsForm>(EMPTY_COMPANY_FORM);

@@ -12,6 +12,7 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from '@/components/ui/card';
 import { localizeServerMessage } from "@/lib/i18n/client-locale";
+import { companyText } from '@/lib/i18n/company-text';
 
 type StripeConnectStatus = {
   connected: boolean;
@@ -29,7 +30,7 @@ export default function StripeSettingsPage({ embedded = false }: StripeSettingsP
   const [status, setStatus] = useState<StripeConnectStatus | null>(null);
   const [loading, setLoading] = useState(true);
   const [disconnecting, setDisconnecting] = useState(false);
-  const t = {
+  const t = companyText({
     en: {
       title: 'Stripe Connect',
       shellTitle: 'Stripe Payments',
@@ -110,7 +111,7 @@ export default function StripeSettingsPage({ embedded = false }: StripeSettingsP
       statusConnectError: "Impossible de d\u00e9marrer l'onboarding Stripe. Veuillez r\u00e9essayer.",
       statusForbidden: "Seuls les administrateurs de l'entreprise peuvent connecter ou d\u00e9connecter Stripe.",
     },
-  }[locale];
+  }[locale], locale);
 
   useEffect(() => {
     async function loadStatus() {

@@ -1,6 +1,8 @@
 'use client';
 
 import { useLocale } from '@/components/providers/locale-provider';
+import { WorkflowStepBadge } from '@/components/workflows/workflow-ui';
+import { useProjectPath } from '@/hooks/useProjectPath';
 import type { ProjectStatus } from '@/hooks/useProjects';
 import { translate } from '@/lib/i18n/messages';
 import { cn } from '@/lib/utils';
@@ -18,9 +20,16 @@ export function projectStatusLabel(locale: 'en' | 'fr', status: ProjectStatus): 
   return translate(locale, `projects.statuses.${status}`);
 }
 
-/** M03/F2: project status pill (colour + text, never colour alone). */
-export function ProjectStatusBadge({ status, className }: { status: ProjectStatus; className?: string }) {
+/**
+ * M03/F2: where a project is (colour + text, never colour alone): its step when the trade has project steps and the step
+ * is known, else its status. "On hold" and "cancelled" always win.
+ */
+export function ProjectStatusBadge({ status, step, className }: { status: ProjectStatus; step?: string | null; className?: string }) {
   const { locale } = useLocale();
+  const path = useProjectPath();
+  const place = path && status !== 'on_hold' && status !== 'cancelled' ? path.placeOf({ _id: '', status, workflowStep: step }) : null;
+  const label = place ? path?.label(locale, place) : null;
+  if (label && place) return <WorkflowStepBadge label={label} color={path?.color(place)} className={className} />;
   return (
     <span className={cn('inline-flex items-center whitespace-nowrap rounded-full px-2 py-0.5 text-[11px] font-semibold', PROJECT_STATUS_STYLES[status], className)}>
       {projectStatusLabel(locale, status)}

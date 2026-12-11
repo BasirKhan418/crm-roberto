@@ -101,19 +101,30 @@ export function replaceTermInLabel(
 }
 
 /** Message groups that speak about the platform itself, or define the terms: never rewritten. */
-const PLATFORM_MESSAGES = /^(?:terms|templates|settingsModules|customFields|adminCommercial|registration|platformEmail|accountRecovery|workspaces|validation|feedback)\./;
+const PLATFORM_MESSAGES = /^(?:terms|templates|settingsModules|customFields|adminCommercial|registration|platformEmail|accountRecovery|workspaces|feedback)\./;
+
+/** The terms rewritten inside the CRM's own sentences. */
+const MESSAGE_TERMS = ["project", "task", "client"] as const;
 
 /**
- * The company's words for "project" and "task" in every translated message of the CRM (lib/i18n/messages.ts
+ * The company's words for "project", "task" and "client" in every text of the CRM (lib/i18n/messages.ts
  * setTranslationAdapter). null without such a term: messages are then used exactly as written.
  */
 export function createMessageAdapter(terminology: TerminologyMapLike): ((locale: TranslationLocale, key: string, message: string) => string) | null {
   const forms = {
-    en: ["project", "task"].flatMap((key) => formsOf(terminology, key, "en")),
-    fr: ["project", "task"].flatMap((key) => formsOf(terminology, key, "fr")),
+    en: MESSAGE_TERMS.flatMap((key) => formsOf(terminology, key, "en")),
+    fr: MESSAGE_TERMS.flatMap((key) => formsOf(terminology, key, "fr")),
   };
   if (forms.en.length === 0 && forms.fr.length === 0) return null;
-  return (locale, key, message) => (PLATFORM_MESSAGES.test(key) ? message : replaceTerms(message, forms[locale], locale));
+  const cache = { en: new Map<string, string>(), fr: new Map<string, string>() };
+  return (locale, key, message) => {
+    if (PLATFORM_MESSAGES.test(key)) return message;
+    const known = cache[locale].get(message);
+    if (known !== undefined) return known;
+    const adapted = replaceTerms(message, forms[locale], locale);
+    cache[locale].set(message, adapted);
+    return adapted;
+  };
 }
 
 export type TermFormatter = {
@@ -143,4 +154,11 @@ export function createTermFormatter(terminology: TerminologySources | Terminolog
       return Boolean(resolveTermOverride(terminology ?? null, key, locale, "one") || resolveTermOverride(terminology ?? null, key, locale, "other"));
     },
   };
+}
+
+/** PDF and signature page labels with the company's word for "client" (lib/custom-fields/pdf-server.ts); unchanged without one. */
+export function withClientWord<T extends Record<string, unknown>>(labels: T, term: { one: string; other: string } | null | undefined, locale: TranslationLocale): T {
+  if (!term) return labels;
+  const terminology: TerminologyMap = { client: { [locale]: term.one }, clients: { [locale]: term.other } };
+  return Object.fromEntries(Object.entries(labels).map(([key, label]) => [key, typeof label === "string" ? replaceTermInLabel(label, terminology, "client", locale) : label])) as T;
 }

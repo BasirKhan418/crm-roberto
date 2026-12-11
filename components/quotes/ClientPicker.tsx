@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
+import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { createPortal } from 'react-dom';
 
 import { Building2Icon, ChevronDownIcon, PlusIcon, SearchIcon, XIcon } from 'lucide-react';
@@ -9,6 +9,8 @@ import AddClientModal from '@/components/modals/AddClientModal';
 import { useLocale } from '@/components/providers/locale-provider';
 import { useClients, type ClientOption } from '@/hooks/useClients';
 import { Input } from '@/components/ui/input';
+import { companyText } from '@/lib/i18n/company-text';
+import { noAutofill } from '@/lib/no-autofill';
 
 const INLINE_DROPDOWN_STYLE: CSSProperties = { position: 'absolute', top: 'calc(100% + 4px)', left: 0, right: 0, maxHeight: 288 };
 
@@ -37,7 +39,7 @@ export default function ClientPicker({
   inputId,
 }: ClientPickerProps) {
   const { locale } = useLocale();
-  const t = {
+  const t = companyText({
     en: {
       searchPlaceholder: 'Search client by name or company',
       searchPlaceholderShort: 'Search a client',
@@ -72,8 +74,9 @@ export default function ClientPicker({
       change: 'Changer',
       emptyField: '-',
     },
-  }[locale];
+  }[locale], locale);
 
+  const listId = useId();
   const { clients, loading, refetch } = useClients();
   const [search, setSearch] = useState('');
   const [isOpen, setIsOpen] = useState(false);
@@ -274,7 +277,7 @@ export default function ClientPicker({
               className="z-70 flex flex-col overflow-hidden rounded-lg border border-border bg-background p-1.5 shadow-lg"
               style={inline ? INLINE_DROPDOWN_STYLE : dropdownStyle ?? undefined}
             >
-              <div className="min-h-0 overflow-auto overscroll-contain">
+              <div id={listId} className="min-h-0 overflow-auto overscroll-contain">
                 {loading ? (
                   <p className="px-2 py-2 text-xs text-muted-foreground">{t.loading}</p>
                 ) : filtered.length === 0 ? (
@@ -320,6 +323,11 @@ export default function ClientPicker({
         <SearchIcon className="pointer-events-none absolute left-3 top-1/2 z-10 size-4 -translate-y-1/2 text-muted-foreground" />
         <Input
           id={inputId}
+          role="combobox"
+          aria-expanded={isOpen}
+          aria-controls={listId}
+          aria-autocomplete="list"
+          {...noAutofill('records')}
           value={inputValue}
           onFocus={() => {
             if (selectedClient) {

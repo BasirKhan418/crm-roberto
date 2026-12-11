@@ -24,6 +24,7 @@ import { useAuthMe } from '@/hooks/useAuthMe';
 import { resolveTranslatedError, translate } from '@/lib/i18n/messages';
 import { cn } from '@/lib/utils';
 import { localizeServerMessage } from "@/lib/i18n/client-locale";
+import { companyText } from '@/lib/i18n/company-text';
 
 type ReminderLevel = 'soft' | 'medium' | 'firm' | 'formalNotice';
 type ReminderLocale = 'en' | 'fr';
@@ -314,14 +315,14 @@ const reminderSettingsPageChrome = {
     templateLevelHelp: 'Choisissez l\'étape de relance et la langue que votre client recevra.',
     templateLocaleLabel: 'Langue de l\'e-mail',
     templateIntroTitle: 'A quoi sert cet e-mail',
-    templateIntroText: 'Ce message sera utilisé pour l\'étape de relance choisie. Les détails client et facture sont ajoutés automatiquement à chaque envoi.',
+    templateIntroText: 'Ce message sera utilisé pour l\'étape de relance choisie. Les détails du client et de la facture sont ajoutés automatiquement à chaque envoi.',
     smartFieldsButton: 'Ajouter ou retirer des détails automatiques',
     smartFieldsTitle: 'Gérer les détails automatiques',
     smartFieldsDescription: 'Utilisez ces boutons pour ajouter un détail à la fin du sujet ou du message, ou le retirer de l\'une de ces zones.',
     smartFieldsAddHelpTitle: 'Ce que fait “ajouter”',
     smartFieldsAddHelpText: 'Ajoute ce détail à la fin de la zone choisie afin qu\'il soit rempli automatiquement lors de l\'envoi.',
     smartFieldsRemoveHelpTitle: 'Ce que fait “retirer”',
-    smartFieldsRemoveHelpText: 'Retire ce détail de la zone choisie uniquement. Cela ne change pas les données client ou facture.',
+    smartFieldsRemoveHelpText: 'Retire ce détail de la zone choisie uniquement. Cela ne change pas les données du client ou de la facture.',
     addToSubject: 'Ajouter au sujet',
     addToBody: 'Ajouter au message',
     removeFromSubject: 'Retirer du sujet',
@@ -333,7 +334,7 @@ const reminderSettingsPageChrome = {
     templateFieldHelp: 'Vous pouvez modifier le texte. Les éléments entre crochets sont automatiques et ne peuvent pas être modifiés.',
     automaticFieldsInlineTitle: 'Détails automatiques inclus',
     automaticFieldsInlineText: 'Ces détails seront toujours envoyés dans l\'e-mail. Utilisez le bouton ci-dessous si vous voulez en ajouter un ou en retirer un clairement.',
-    previewTitle: 'Aperçu client',
+    previewTitle: 'Aperçu de l\'e-mail',
     previewText: 'Aperçu avec des exemples de client et de facture.',
     smartFieldLabels: {
       clientName: 'Nom du client',
@@ -752,7 +753,7 @@ function ReminderSettingsPageContent({ embedded = false, lockedSection }: Remind
 
   const t = (key: string, replacements?: Record<string, string | number | null | undefined>) =>
     translate(locale, key, replacements);
-  const pageChrome = reminderSettingsPageChrome[locale];
+  const pageChrome = companyText(reminderSettingsPageChrome[locale], locale);
 
   const fetchSettings = async (url: string) => {
     const response = await fetch(url, { cache: 'no-store' });

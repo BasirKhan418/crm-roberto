@@ -30,6 +30,7 @@ import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { useInvoices, type InvoiceListItem, type InvoiceStatusFilter } from '@/hooks/useInvoices';
 import { useInvoicesActionCount } from '@/hooks/useInvoicesActionCount';
 import { localizeServerMessage } from "@/lib/i18n/client-locale";
+import { companyText } from '@/lib/i18n/company-text';
 
 interface ClientInvoicesPanelProps {
   clientId: string;
@@ -37,7 +38,7 @@ interface ClientInvoicesPanelProps {
 
 export default function ClientInvoicesPanel({ clientId }: ClientInvoicesPanelProps) {
   const { locale } = useLocale();
-  const t = {
+  const t = companyText({
     en: {
       heading: 'Client invoices',
       subtitle: 'Track all invoices for this client with the same filters and actions as the main invoice workspace.',
@@ -148,7 +149,7 @@ export default function ClientInvoicesPanel({ clientId }: ClientInvoicesPanelPro
       totalPaid: 'Total payé',
       totalDue: 'Montant restant',
     },
-  }[locale];
+  }[locale], locale);
 
   const [searchInput, setSearchInput] = useState('');
   const [searchDebounced, setSearchDebounced] = useState('');

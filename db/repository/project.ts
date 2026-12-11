@@ -19,15 +19,18 @@ import { createActivityLog } from "@/db/repository/activity";
 import { recordAuditLog, recordEntityFieldDiff } from "@/db/repository/audit";
 import { getCompanySettings } from "@/db/repository/company-settings";
 import { nextSequence } from "@/db/repository/counter";
-import { applyInitialWorkflowStep } from "@/db/repository/workflow";
+import { applyInitialWorkflowStep, getActiveWorkflow } from "@/db/repository/workflow";
 import { emitActivityChanged } from "@/lib/activity-events";
 import { invalidateConstructionDashboard } from "@/lib/construction/dashboard-cache";
 import { invalidatePlanningCache } from "@/lib/planning/cache";
+import { projectProgress } from "@/lib/planning/build-planning";
+import { workItemProgressOf } from "@/db/repository/planning";
 import type { CustomFieldValues } from "@/lib/custom-fields/constants";
 import { escapeRegex } from "@/lib/custom-fields/values";
 import { createI18nKey, translate } from "@/lib/i18n/messages";
 import { DEFAULT_PROJECT_NUMBERING_PATTERN, renderNumber, validatePattern, type ResetPolicy } from "@/lib/numbering/pattern";
 import { canDeleteProject, canTransitionProjectStatus, type ProjectStatusValue } from "@/lib/projects/status";
+import { projectStep, statusForStep, stepForStatus } from "@/lib/projects/step-status";
 import { scopedFilter, type TenantScope } from "@/lib/tenant";
 import { buildPagination, type PaginationMeta } from "@/utils/api/query";
 import type { CreateProjectInput, ProjectLinkType, ProjectListQuery } from "@/validators/project.schema";
@@ -309,7 +312,14 @@ export async function createProject(params: {
     ...(extras.materialsPlan ? { materialsPlan: extras.materialsPlan } : {}),
     ...(extras.vehicle ?? {}),
   };
-  const payload = await applyInitialWorkflowStep({ companyId, entity: "project", userId: params.userId, payload: base });
+  // A project that starts further along (from a signed quote: "planned") starts in the step that goes with it.
+  const payload = await applyInitialWorkflowStep({
+    companyId,
+    entity: "project",
+    userId: params.userId,
+    payload: base,
+    ...(extras.status ? { startAt: (def) => stepForStatus(def, extras.status as ProjectStatusValue) } : {}),
+  });
 
   // Free trial: the projects / sites quota (TrialLimitError → 402 "subscribe").
   await assertTrialCapacity(companyId, "projects");
@@ -404,6 +414,15 @@ export async function listProjects(params: {
     Project.countDocuments(filter),
   ]);
   return { items: await enrich(companyId, params.scope, rows), pagination: buildPagination(query.page, query.limit, total) };
+}
+
+/** `progressPercent` (0–100) of the projects that have work items; the others have none to show. */
+export async function withProjectProgress<T extends { _id: unknown }>(companyId: IdLike, rows: T[], canViewFinancials: boolean): Promise<Array<T & { progressPercent?: number }>> {
+  const sums = new Map((await workItemProgressOf(oid(companyId), rows.map((row) => oid(String(row._id))))).map((sum) => [sum.projectId, sum]));
+  return rows.map((row) => {
+    const sum = sums.get(String(row._id));
+    return sum && sum.count > 0 ? { ...row, progressPercent: projectProgress(sum, canViewFinancials) } : row;
+  });
 }
 
 /** Raw visible project (no enrichment) or null. */
@@ -541,6 +560,23 @@ export async function setProjectStatus(params: {
 
   const now = new Date();
   const set: Record<string, unknown> = { status: params.to, updatedBy: oid(params.access.userId) };
+  // A trade with project steps has one path: the step moves with the status (lib/projects/step-status.ts).
+  const workflow = await getActiveWorkflow(companyId, "project");
+  let historyEntry: Record<string, unknown> | null = null;
+  if (workflow && params.to !== "on_hold" && params.to !== "cancelled") {
+    const current = projectStep(workflow, existing);
+    if (existing.status === "on_hold") {
+      // Back to work: the step it was paused in, and that step's status.
+      const resumed = statusForStep(workflow, current);
+      if (resumed && resumed !== "draft" && resumed !== "completed") set.status = resumed;
+    } else {
+      const step = stepForStatus(workflow, params.to, { current, pick: existing.status === "completed" ? "last" : "first" });
+      if (step && step !== existing.workflowStep) {
+        set.workflowStep = step;
+        historyEntry = { from: current, to: step, by: oid(params.access.userId), at: now, comment: null };
+      }
+    }
+  }
   if (params.to === "completed") set.completedAt = now;
   if (params.to === "cancelled") set.cancelledAt = now;
   if (existing.status === "completed") set.completedAt = null;
@@ -548,7 +584,7 @@ export async function setProjectStatus(params: {
   // Optimistic: only moves when nobody changed the status in between.
   const updated = await Project.findOneAndUpdate(
     { _id: existing._id, companyId, deletedAt: null, status: existing.status },
-    { $set: set },
+    { $set: set, ...(historyEntry ? { $push: { workflowHistory: historyEntry } } : {}) },
     { returnDocument: "after" }
   ).lean<ProjectRow | null>();
   if (!updated) return fail(409, "projects.concurrentChange");
@@ -561,7 +597,7 @@ export async function setProjectStatus(params: {
     performedBy: params.access.userId,
     fieldName: "status",
     oldValue: existing.status,
-    newValue: params.to,
+    newValue: String(set.status),
     ipAddress: params.ipAddress,
   });
   emitActivityChanged({ userId: params.access.userId, type: "updated" });

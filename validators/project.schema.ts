@@ -75,7 +75,7 @@ export const PROJECT_LINK_TYPES = ["quote", "invoice", "expense", "client_attach
 export type ProjectLinkType = (typeof PROJECT_LINK_TYPES)[number];
 export const projectLinkSchema = z.object({ type: z.enum(PROJECT_LINK_TYPES, { message: "projects.validation.invalidLinkType" }), id: objectId }).strip();
 
-export const PROJECT_SORT_FIELDS = ["updatedAt", "startDate", "name", "number"] as const;
+export const PROJECT_SORT_FIELDS = ["updatedAt", "startDate", "endDate", "name", "number", "status"] as const;
 
 /** List query. `status` accepts repeated params or a comma list. `cf.<key>` filters are parsed separately (M02). */
 export const projectListQuerySchema = z

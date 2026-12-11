@@ -33,6 +33,7 @@ import { localizeServerMessage } from "@/lib/i18n/client-locale";
 import { VehiclePicker, vehiclePayload, type VehiclePickerValue } from '@/components/vehicles/VehiclePicker';
 import { usesVehicles } from '@/lib/industry/modules';
 import type { VehicleSnapshot } from '@/lib/vehicles/format';
+import { companyText } from '@/lib/i18n/company-text';
 
 export interface QuoteFormData {
   _id: string;
@@ -69,7 +70,7 @@ export default function QuoteForm({ mode, quote, defaultClientId, defaultVehicle
   const router = useRouter();
   const { locale } = useLocale();
 
-  const t = {
+  const t = companyText({
     en: {
       builder: 'Quote Builder',
       editPrefix: 'Edit',
@@ -160,7 +161,7 @@ export default function QuoteForm({ mode, quote, defaultClientId, defaultVehicle
       step3: 'R\u00e9capitulatif',
       step4: 'D\u00e9tails',
     },
-  }[locale];
+  }[locale], locale);
 
   const [clientId, setClientId] = useState(quote?.clientId ?? defaultClientId ?? '');
   const [date, setDate] = useState(quote?.date ? quote.date.slice(0, 10) : new Date().toISOString().slice(0, 10));

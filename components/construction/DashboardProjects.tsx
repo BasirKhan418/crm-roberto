@@ -163,7 +163,7 @@ function buildColumns(locale: Locale, t: Translate, hasMoney: boolean): Array<Co
           <p className="truncate text-xs text-muted-foreground">
             <span className="font-mono">{row.original.number}</span> · {row.original.clientName ?? t('table.noClient')}
           </p>
-          <ProjectStatusBadge status={row.original.status} />
+          <ProjectStatusBadge status={row.original.status} step={row.original.workflowStep} />
         </div>
       ),
     },
@@ -296,7 +296,7 @@ function ProjectCards({ rows, locale, t }: { rows: DashboardProjectRow[]; locale
                   <span className="font-mono">{row.number}</span> · {row.clientName ?? t('table.noClient')}
                 </p>
               </div>
-              <ProjectStatusBadge status={row.status} />
+              <ProjectStatusBadge status={row.status} step={row.workflowStep} />
             </div>
             <ProjectProgress row={row} locale={locale} t={t} />
             <p className="text-xs text-muted-foreground">{dates(row, locale, t)}</p>

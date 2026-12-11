@@ -45,6 +45,7 @@ import ErrorMessage from '@/components/ui/ErrorMessage';
 import { Skeleton } from '@/components/ui/skeleton';
 import { formatStructuredAddress, hasStructuredAddress } from '@/lib/address';
 import { localizeServerMessage } from "@/lib/i18n/client-locale";
+import { companyText } from '@/lib/i18n/company-text';
 
 type Locale = 'en' | 'fr';
 
@@ -161,7 +162,7 @@ function QuoteDetailPageContent() {
   const { user: authUser } = useAuthMe();
   const [projectPanelOpen, setProjectPanelOpen] = useState(false);
 
-  const t = {
+  const t = companyText({
     en: {
       shellTitle: 'Quote Detail',
       backToDashboard: 'Dashboard',
@@ -314,7 +315,7 @@ function QuoteDetailPageContent() {
       downloadFailed: 'Impossible de t\u00e9l\u00e9charger le PDF',
       noData: '-',
     },
-  }[locale as Locale];
+  }[locale as Locale], locale as Locale);
 
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);

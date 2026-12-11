@@ -16,6 +16,7 @@ import { StructuredLineRows } from '@/lib/pdf/StructuredLineRows';
 import { isStructuredLineList } from '@/lib/quote-calculations';
 import { hasStructuredAddress } from '@/lib/address';
 import type { AddressDetails as SharedAddressDetails } from '@/lib/address';
+import { withClientWord } from '@/lib/terminology-client';
 
 type QuoteStatus = 'draft' | 'sent' | 'accepted' | 'refused' | 'rejected';
 
@@ -74,6 +75,8 @@ interface QuoteData {
   footerText?: string | null;
   /** M02/B6: company quote introduction text, printed above the lines only when provided. */
   introText?: string | null;
+  /** The company's word for "client", when it uses another one. */
+  clientTerm?: { one: string; other: string } | null;
   quoteNumber: string;
   date: string | Date;
   status: QuoteStatus;
@@ -695,7 +698,7 @@ function resolveAddressDisplay(details?: QuoteAddressDetails | null, legacyAddre
 }
 
 export function QuotePdfTemplate({ quote, company, locale = 'en' }: QuotePdfTemplateProps) {
-  const t = translations[locale];
+  const t = withClientWord(translations[locale], quote.clientTerm, locale);
   const quoteFooterText = quote.footerText?.trim() ?? '';
   const shortFooterText = quoteFooterText && quoteFooterText.length <= PDF_FOOTER_NOTE_MAX ? quoteFooterText : null;
   const isSigned = quote.signedStatus === 'signed';

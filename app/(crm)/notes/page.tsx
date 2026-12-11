@@ -33,6 +33,7 @@ import { Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetT
 import { Skeleton } from '@/components/ui/skeleton';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { localizeServerMessage } from "@/lib/i18n/client-locale";
+import { companyText } from '@/lib/i18n/company-text';
 
 type NoteStatus = 'overdue' | 'today' | 'upcoming';
 const TAB_PAGE_SIZE = 6;
@@ -85,7 +86,7 @@ export default function NotesPage() {
   const router = useRouter();
   const { user, loading: authLoading } = useAuthMe();
   const { locale } = useLocale();
-  const t = {
+  const t = companyText({
     en: {
       fetchFailed: 'Failed to fetch notes',
       validationRequired: 'Title, description, and linked record are required',
@@ -214,7 +215,7 @@ export default function NotesPage() {
       next: 'Suivant',
       tabPage: 'Page onglet',
     },
-  }[locale];
+  }[locale], locale);
 
   const [notes, setNotes] = useState<Note[]>([]);
   const [loading, setLoading] = useState(true);

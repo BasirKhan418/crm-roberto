@@ -37,6 +37,7 @@ import FinancialTotalsBar from '@/components/ui/FinancialTotalsBar';
 import KpiCards, { type KpiCard } from '@/components/ui/KpiCards';
 import { getDefaultCrmLandingPath, hasModuleActionAccess } from '@/lib/route-access';
 import { localizeServerMessage } from "@/lib/i18n/client-locale";
+import { companyText } from '@/lib/i18n/company-text';
 
 const COLUMN_STORAGE_KEY = 'crm.quote.visibleColumns.v1';
 const VIEW_STORAGE_KEY = 'crm.quote.viewConfig.v1';
@@ -55,7 +56,7 @@ function QuotesPageContent() {
   const searchParams = useSearchParams();
   const { locale } = useLocale();
   const { user, loading: authLoading } = useAuthMe();
-  const t = {
+  const t = companyText({
     en: {
       shellTitle: 'Quotes',
       heading: 'Quotes',
@@ -153,7 +154,7 @@ function QuotesPageContent() {
       duplicateFailed: 'Impossible de dupliquer le devis',
       downloadFailed: 'Impossible de télécharger le PDF',
       newQuote: 'Nouveau devis',
-      search: 'Rechercher par numéro de devis ou nom client...',
+      search: 'Rechercher par numéro de devis ou nom du client...',
       columns: 'Colonnes',
       visibleColumns: 'Colonnes visibles',
       applyColumns: 'Appliquer',
@@ -224,7 +225,7 @@ function QuotesPageContent() {
       kpiTotalVAT: 'Total TVA',
       kpiConversionRate: (accepted: number, total: number, rate: number) => `${accepted} acceptés / ${total} → ${rate}%`,
     },
-  }[locale];
+  }[locale], locale);
 
   const [searchInput, setSearchInput] = useState('');
   const [searchDebounced, setSearchDebounced] = useState('');

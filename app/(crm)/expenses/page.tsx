@@ -87,6 +87,7 @@ import {
   isExpenseMimeTypeAllowed,
 } from '@/lib/expenses/upload';
 import { localizeServerMessage } from "@/lib/i18n/client-locale";
+import { companyText } from '@/lib/i18n/company-text';
 
 type UploadStatus =
   | 'queued'
@@ -648,7 +649,7 @@ export default function ExpensesPage() {
     [totals, totalsInView.totalPaid, totalsInView.totalRemaining, totalsInView.totalTtc]
   );
 
-  const t = {
+  const t = companyText({
     en: {
       shellTitle: 'Expenses',
       forbiddenTitle: 'You do not have access to expenses',
@@ -983,7 +984,7 @@ export default function ExpensesPage() {
       lookupsLoading: 'Chargement des référentiels...',
       lookupsErrorTitle: 'Référentiels indisponibles',
     },
-  }[locale];
+  }[locale], locale);
 
   const sortByOptions = useMemo(() => getSortByOptions(locale), [locale]);
 

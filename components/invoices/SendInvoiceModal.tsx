@@ -21,6 +21,7 @@ import {
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { localizeServerMessage } from "@/lib/i18n/client-locale";
+import { companyText } from '@/lib/i18n/company-text';
 
 type Locale = 'en' | 'fr';
 type InvoiceSendMode = 'normal' | 'online';
@@ -109,7 +110,7 @@ export default function SendInvoiceModal({
   locale,
   onSent,
 }: SendInvoiceModalProps) {
-  const t = translations[locale];
+  const t = companyText(translations[locale], locale);
   const displayInvoiceNumber = formatInvoiceDisplayNumber(locale, invoiceNumber);
 
   const [resolvedCompanyName, setResolvedCompanyName] = useState<string | null>(companyName ?? null);

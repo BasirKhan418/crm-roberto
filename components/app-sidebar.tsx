@@ -31,6 +31,7 @@ import { useBusinessCenterNav } from "@/hooks/useBusinessCenterNav"
 import type { BusinessCenterNavKey } from "@/lib/business-center/nav"
 import { translate } from "@/lib/i18n/messages"
 import { isFieldServiceUser, usesVehicles } from "@/lib/industry/modules"
+import { companyText } from "@/lib/i18n/company-text"
 
 // M03/F1: Business Center entries come from GET /api/sidebar (feature + view permission checked server-side).
 const BUSINESS_CENTER_ICONS: Record<BusinessCenterNavKey, React.ReactNode> = {
@@ -195,7 +196,7 @@ const sidebarMessages = {
 export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
   const pathname = usePathname()
   const { locale } = useLocale()
-  const t = sidebarMessages[locale]
+  const t = companyText(sidebarMessages[locale], locale)
   const { user, loading: authLoading } = useAuthMe()
   const { termOr } = useTermFor(user?.terminology)
   const withTerm = (label: string, termKey: string | undefined) => (termKey ? termOr(label, termKey, { plural: true }) : label)

@@ -7,6 +7,7 @@ import BaseAddModal from '@/components/modals/BaseAddModal';
 import { Button } from '@/components/ui/button';
 import { Label } from '@/components/ui/label';
 import { useLocale } from '@/components/providers/locale-provider';
+import { companyText } from '@/lib/i18n/company-text';
 
 interface ClientOption {
   _id: string;
@@ -21,7 +22,7 @@ export default function NewQuoteModal({ onClose }: NewQuoteModalProps) {
   const router = useRouter();
   const { locale } = useLocale();
 
-  const t = {
+  const t = companyText({
     en: {
       title: 'New quote',
       description: 'Pick a client to start the quote.',
@@ -44,7 +45,7 @@ export default function NewQuoteModal({ onClose }: NewQuoteModalProps) {
       continue: 'Continuer',
       clientRequired: 'Veuillez sélectionner un client',
     },
-  }[locale];
+  }[locale], locale);
 
   const [clients, setClients] = useState<ClientOption[]>([]);
   const [clientsLoading, setClientsLoading] = useState(true);

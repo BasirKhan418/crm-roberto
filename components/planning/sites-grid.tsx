@@ -91,7 +91,7 @@ export function SitesGrid({
                       <span className="block truncate text-xs text-muted-foreground">{[project.clientName, project.siteCity].filter(Boolean).join(' · ') || t('noClient')}</span>
                     </Link>
                     <div className="flex shrink-0 flex-col items-end gap-1">
-                      <ProjectStatusBadge status={project.status} />
+                      <ProjectStatusBadge status={project.status} step={project.workflowStep} />
                       {project.isLate ? <LateBadge label={t('late')} /> : null}
                       {project.upcoming ? <span className="text-[10px] font-medium text-muted-foreground">{t('upcoming')}</span> : null}
                     </div>

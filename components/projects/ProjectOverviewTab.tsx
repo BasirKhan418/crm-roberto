@@ -1,28 +1,21 @@
 'use client';
 
 import Link from 'next/link';
-import { useState } from 'react';
-
-import { ExternalLinkIcon, Loader2Icon } from 'lucide-react';
-import { toast } from 'sonner';
+import { ExternalLinkIcon } from 'lucide-react';
 
 import { MoneyOrHidden } from '@/components/business/MoneyOrHidden';
 import { UserAvatarStack } from '@/components/business/UserAvatarStack';
 import { CustomFieldValuesList } from '@/components/custom-fields/CustomFieldValuesList';
-import { projectStatusLabel, ProjectStatusBadge } from '@/components/projects/ProjectStatusBadge';
+import { ProjectKeyFigures } from '@/components/projects/ProjectKeyFigures';
 import { useLocale } from '@/components/providers/locale-provider';
-import { Label } from '@/components/ui/label';
 import { Skeleton } from '@/components/ui/skeleton';
-import { WorkflowStepControl } from '@/components/workflows/WorkflowStepControl';
-import { apiMessageText, sendBusinessRequest } from '@/hooks/business-query';
 import type { ProjectSummary } from '@/hooks/useProject';
-import type { ProjectListItem, ProjectStatus } from '@/hooks/useProjects';
+import type { ProjectListItem } from '@/hooks/useProjects';
 import { useAuthMe } from '@/hooks/useAuthMe';
 import { VehicleSnapshotCard } from '@/components/vehicles/VehicleSnapshotCard';
 import { showsConstruction, usesVehicles } from '@/lib/industry/modules';
 import { formatDay, mapsUrl } from '@/lib/business-center/format';
 import { translate } from '@/lib/i18n/messages';
-import { allowedProjectStatuses } from '@/lib/projects/status';
 
 function Info({ label, children }: { label: string; children: React.ReactNode }) {
   return (
@@ -33,81 +26,32 @@ function Info({ label, children }: { label: string; children: React.ReactNode })
   );
 }
 
-/** M03/F2: key information, status control + workflow step, team, site address and summary counts. */
+/** M03/F2: key figures and information, team, site address and summary counts (the status is in the page header). */
 export function ProjectOverviewTab({
   project,
   summary,
-  role,
-  canEdit,
-  onChanged,
+  canViewFinancials,
 }: {
   project: ProjectListItem;
   summary: ProjectSummary | null;
-  role: string | undefined;
-  canEdit: boolean;
-  onChanged: () => Promise<void>;
+  canViewFinancials: boolean;
 }) {
   const { locale } = useLocale();
   const { user: me } = useAuthMe();
   const t = (key: string, vars?: Record<string, string | number>) => translate(locale, `projects.ui.${key}`, vars);
-  const [pending, setPending] = useState(false);
-  const targets = allowedProjectStatuses(project.status, role);
   const site = (project.siteAddress ?? null) as { street?: string | null; postalCode?: string | null; city?: string | null; country?: string | null; notes?: string | null } | null;
   const maps = mapsUrl(site);
   const notSet = t('notSet');
 
-  async function changeStatus(to: ProjectStatus) {
-    setPending(true);
-    const result = await sendBusinessRequest(`/api/projects/${project._id}/status`, 'POST', { to });
-    setPending(false);
-    if (!result.ok) {
-      toast.error(apiMessageText(locale, result.message));
-      return;
-    }
-    toast.success(t('statusChanged', { status: projectStatusLabel(locale, to) }));
-    await onChanged();
-  }
-
   const counts = summary?.counts;
   return (
-    <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
+    <div className="space-y-4">
+      <ProjectKeyFigures project={project} canViewFinancials={canViewFinancials} />
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
       <section className="space-y-4 rounded-2xl border bg-card p-4 lg:col-span-2" aria-labelledby="project-key-info">
         <h2 id="project-key-info" className="text-base font-semibold">
           {t('keyInfo')}
         </h2>
-        <div className="flex flex-wrap items-end gap-3">
-          <div className="space-y-1">
-            <Label htmlFor="project-status-select" className="text-xs">
-              {t('changeStatus')}
-            </Label>
-            <div className="flex items-center gap-2">
-              <ProjectStatusBadge status={project.status} />
-              {canEdit && targets.length > 0 ? (
-                <select
-                  id="project-status-select"
-                  data-testid="project-status-select"
-                  className="h-10 rounded-md border bg-background px-2 text-sm"
-                  value=""
-                  disabled={pending}
-                  onChange={(event) => {
-                    if (event.target.value) void changeStatus(event.target.value as ProjectStatus);
-                  }}
-                >
-                  <option value="">{t('changeStatus')}…</option>
-                  {targets.map((to) => (
-                    <option key={to} value={to}>
-                      {projectStatusLabel(locale, to)}
-                    </option>
-                  ))}
-                </select>
-              ) : (
-                <span className="text-xs text-muted-foreground">{t('noTransition')}</span>
-              )}
-              {pending ? <Loader2Icon className="size-4 animate-spin" aria-hidden /> : null}
-            </div>
-          </div>
-          <WorkflowStepControl entity="project" recordId={project._id} workflowStep={project.workflowStep} locale={locale} onChanged={onChanged} />
-        </div>
         <dl className="grid grid-cols-1 gap-4 sm:grid-cols-2">
           <Info label={t('client')}>
             {project.client ? (
@@ -127,13 +71,13 @@ export function ProjectOverviewTab({
             </Info>
           ) : null}
           <Info label={t('budgetHours')}>{project.budget?.hours != null ? t('hoursValue', { hours: project.budget.hours }) : notSet}</Info>
-          {project.tags && project.tags.length > 0 ? <Info label={t('tags')}>{project.tags.join(', ')}</Info> : null}
+          <Info label={t('tags')}>{project.tags && project.tags.length > 0 ? project.tags.join(', ') : notSet}</Info>
         </dl>
         <VehicleSnapshotCard vehicleId={project.vehicleId} snapshot={project.vehicleSnapshot} />
         {typeof project.description === 'string' && project.description ? (
           <p className="whitespace-pre-wrap text-sm text-foreground/90">{project.description}</p>
         ) : null}
-        <CustomFieldValuesList entity="project" values={(project.customFields as Record<string, unknown> | undefined) ?? {}} />
+        <CustomFieldValuesList entity="project" values={(project.customFields as Record<string, unknown> | undefined) ?? {}} showEmpty />
       </section>
 
       <div className="space-y-4">
@@ -199,6 +143,7 @@ export function ProjectOverviewTab({
           <Skeleton className="h-16 w-full" />
         )}
       </section>
+      </div>
     </div>
   );
 }
