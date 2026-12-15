@@ -12,7 +12,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { apiFieldErrors, apiMessageText, sendBusinessRequest } from '@/hooks/business-query';
-import type { PlanningProjectRow } from '@/lib/planning/build-planning';
+import type { PlanningSite } from '@/lib/planning/build-planning';
 import { translate } from '@/lib/i18n/messages';
 
 type Warning = { code: string; projectId?: string; projectNumber?: string; projectName?: string; startDate?: string; endDate?: string };
@@ -30,7 +30,7 @@ export function AssignDialog({
   onSaved,
 }: {
   draft: AssignDraft;
-  sites: readonly PlanningProjectRow[];
+  sites: readonly PlanningSite[];
   onOpenChange: (open: boolean) => void;
   onSaved: () => void;
 }) {

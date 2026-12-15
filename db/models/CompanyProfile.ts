@@ -104,6 +104,14 @@ const CompanyProfileSchema = new mongoose.Schema({
       trim: true,
       default: null,
     },
+    // Test report v3 I17: insurance and qualifications, printed on quotes and invoices when set.
+    decennaleInsurer: { type: String, trim: true, default: null },
+    decennalePolicyNumber: { type: String, trim: true, default: null },
+    decennaleValidUntil: { type: String, trim: true, default: null }, // "YYYY-MM-DD"
+    rcInsurer: { type: String, trim: true, default: null },
+    rcPolicyNumber: { type: String, trim: true, default: null },
+    rcValidUntil: { type: String, trim: true, default: null }, // "YYYY-MM-DD"
+    qualifications: { type: String, trim: true, default: null, maxlength: 500 },
     logoUrl: {
       type: String,
       default: null,

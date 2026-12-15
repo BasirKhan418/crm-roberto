@@ -7,7 +7,7 @@ import { sortableAccessibility } from '@/components/dnd/sortable-accessibility';
 import { AbsenceIcon, absenceTypeLabel, formatPlanningDay, PersonInitials } from '@/components/planning/planning-shared';
 import { DayHeader, gridTemplate } from '@/components/planning/sites-grid';
 import { Button } from '@/components/ui/button';
-import type { PlanningPersonRow, PlanningProjectRow, PlanningResult } from '@/lib/planning/build-planning';
+import type { PlanningPersonRow, PlanningResult, PlanningSite } from '@/lib/planning/build-planning';
 import type { PlanningGranularity } from '@/lib/planning/constants';
 import { translate, type TranslationLocale } from '@/lib/i18n/messages';
 import { cn } from '@/lib/utils';
@@ -40,8 +40,11 @@ function PersonCell({
   const type = person.absenceTypeByBucket[index] ?? null;
   const status = person.absenceStatusByBucket[index] ?? null;
   const projectIds = person.assignmentsByBucket[index] ?? [];
+  // Test report v3 I19: the chantier team shows on the chantier's days (outlined: not planned by an assignment).
+  const teamIds = availability === 'absent' ? [] : (person.teamByBucket?.[index] ?? []);
   const typeLabel = absenceTypeLabel(locale, type);
-  const projectNames = projectIds.map((id) => (labels[id] ? `${labels[id].number} ${labels[id].name}` : id));
+  const nameOf = (id: string) => (labels[id] ? `${labels[id].number} ${labels[id].name}` : id);
+  const projectNames = projectIds.map(nameOf);
   const date = formatPlanningDay(locale, day, { weekday: 'long', day: 'numeric', month: 'long' });
 
   const summary = (() => {
@@ -50,6 +53,7 @@ function PersonCell({
     if (status === 'pending') return t('cellPending', { type: typeLabel });
     return availability === 'assigned' ? t('cellAssigned', { sites: projectNames.join(', ') }) : t('available');
   })();
+  const teamSummary = teamIds.length > 0 ? `, ${t('cellTeam', { sites: teamIds.map(nameOf).join(', ') })}` : '';
 
   return (
     <div
@@ -57,7 +61,7 @@ function PersonCell({
       data-testid={`planning-cell-${person.id}-${day}`}
       data-state={availability}
     >
-      <span className="sr-only">{`${date}: ${summary}`}</span>
+      <span className="sr-only">{`${date}: ${summary}${teamSummary}`}</span>
       {compact ? (
         <span
           aria-hidden
@@ -66,11 +70,22 @@ function PersonCell({
             availability === 'absent' && 'bg-rose-100 text-rose-900 dark:bg-rose-900/60 dark:text-rose-100',
             availability === 'partial' && 'bg-amber-100 text-amber-900 dark:bg-amber-900/60 dark:text-amber-100',
             availability === 'assigned' && 'bg-sky-100 text-sky-900 dark:bg-sky-900/60 dark:text-sky-100',
-            status === 'pending' && 'border border-dashed border-amber-700'
+            status === 'pending' && 'border border-dashed border-amber-700',
+            availability === 'available' && status !== 'pending' && teamIds.length > 0 && 'border border-dashed border-sky-700 text-sky-900 dark:border-sky-300 dark:text-sky-100'
           )}
-          title={summary}
+          title={`${summary}${teamSummary}`}
         >
-          {availability === 'absent' || availability === 'partial' ? <AbsenceIcon type={type} className="size-3.5" /> : availability === 'assigned' ? projectIds.length : status === 'pending' ? '?' : ''}
+          {availability === 'absent' || availability === 'partial' ? (
+            <AbsenceIcon type={type} className="size-3.5" />
+          ) : availability === 'assigned' ? (
+            projectIds.length
+          ) : status === 'pending' ? (
+            '?'
+          ) : teamIds.length > 0 ? (
+            teamIds.length
+          ) : (
+            ''
+          )}
         </span>
       ) : (
         <div aria-hidden className="flex flex-wrap gap-1">
@@ -96,7 +111,17 @@ function PersonCell({
               {labels[id]?.number ?? id}
             </span>
           ))}
-          {availability === 'available' && status !== 'pending' ? <span className="text-[11px] text-muted-foreground">{t('available')}</span> : null}
+          {teamIds.map((id) => (
+            <span
+              key={`team-${id}`}
+              className="max-w-full truncate rounded border border-dashed border-sky-700 px-1.5 py-0.5 text-[11px] font-medium text-sky-900 dark:border-sky-300 dark:text-sky-100"
+              title={t('teamChip', { name: labels[id]?.name ?? id })}
+              data-testid={`planning-team-${person.id}-${day}-${id}`}
+            >
+              {labels[id]?.number ?? id}
+            </span>
+          ))}
+          {availability === 'available' && status !== 'pending' && teamIds.length === 0 ? <span className="text-[11px] text-muted-foreground">{t('available')}</span> : null}
         </div>
       )}
     </div>
@@ -142,7 +167,7 @@ function PersonInfo({ t, person, canAssign, onAssign }: { t: Texts; person: Plan
   );
 }
 
-function SiteDropTarget({ t, project }: { t: Texts; project: PlanningProjectRow }) {
+function SiteDropTarget({ t, project }: { t: Texts; project: PlanningSite }) {
   const { setNodeRef, isOver } = useDroppable({ id: `${SITE_PREFIX}${project.id}` });
   return (
     <li
@@ -176,7 +201,7 @@ export function PeopleGrid({
 }: {
   locale: TranslationLocale;
   people: readonly PlanningPersonRow[];
-  sites: readonly PlanningProjectRow[];
+  sites: readonly PlanningSite[];
   labels: PlanningResult['projectLabels'];
   days: readonly string[];
   today: string;

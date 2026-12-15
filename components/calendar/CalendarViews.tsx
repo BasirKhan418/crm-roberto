@@ -109,7 +109,7 @@ export function CalendarChip({
     );
   }
   return (
-    <Link href={item.link} className={classes} style={style} data-testid={`cal-event-${item.id}`} title={item.title}>
+    <Link href={item.link} className={classes} style={style} data-testid={`cal-event-${item.id}`} title={item.hint ? `${item.title} (${item.hint})` : item.title}>
       {content}
     </Link>
   );
@@ -484,7 +484,7 @@ export function AgendaView({ locale, today, days, byDay, onOpenEvent }: Omit<Vie
         const items = byDay.get(day) ?? [];
         return (
           <li key={day} aria-label={cellLabel(locale, day, items.length)}>
-            <h2 className={cn('mb-1.5 text-sm font-semibold capitalize', day === today && 'text-primary')}>{dayLabel(locale, day, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}</h2>
+            <h2 className={cn('mb-1.5 text-sm font-semibold first-letter:uppercase', day === today && 'text-primary')}>{dayLabel(locale, day, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}</h2>
             <ul className="space-y-1.5">
               {items.map((item) => (
                 <li key={`${item.id}-${day}`}>

@@ -7,6 +7,7 @@
 import mongoose from "mongoose";
 
 import ConnectDb from "@/db/connectDb";
+import { withCompanyTerms } from "@/lib/terminology-server";
 import CalendarEvent from "@/db/models/CalendarEvent";
 import Expense from "@/db/models/Expense";
 import Interaction from "@/db/models/Interaction";
@@ -44,6 +45,8 @@ export type CalendarItem = {
   allDay: boolean;
   /** In-app path of the underlying record. */
   link: string;
+  /** Longer text for the tooltip when the title is shortened (a project's number and full name). */
+  hint?: string;
   color: string;
   /** Computed deadlines are always read-only; events are editable by their creator or calendar:manage. */
   readOnly: boolean;
@@ -131,6 +134,18 @@ function deadlineItem(source: CalendarSource, recordId: unknown, title: string, 
 }
 
 const inRange = (ctx: Ctx) => ({ $gte: ctx.from, $lt: ctx.to });
+
+const SHORT_NAME_MAX = 32;
+
+/** A project name short enough for a calendar chip (cut at a word, with « … »). */
+export function shortName(name: string): string {
+  const text = name.replace(/\s+/g, " ").trim();
+  if (text.length <= SHORT_NAME_MAX) return text;
+  const cut = text.slice(0, SHORT_NAME_MAX);
+  // Cut ends a word when the next character is a space; otherwise go back to the last space (if not too far).
+  const space = text[SHORT_NAME_MAX] === " " ? SHORT_NAME_MAX : cut.lastIndexOf(" ");
+  return `${(space > SHORT_NAME_MAX / 2 ? cut.slice(0, space) : cut).replace(/[\s,;:·-]+$/, "")}…`;
+}
 
 async function eventItems(ctx: Ctx): Promise<CalendarItem[]> {
   const filter: Record<string, unknown> = { companyId: ctx.companyId, deletedAt: null, start: { $lt: ctx.to }, end: { $gte: ctx.from } };
@@ -268,12 +283,15 @@ async function projectItems(ctx: Ctx, sources: Set<CalendarSource>): Promise<Cal
   const items: CalendarItem[] = [];
   const within = (date?: Date | null) => Boolean(date) && new Date(date as Date) >= ctx.from && new Date(date as Date) < ctx.to;
   for (const row of rows) {
-    const label = `${row.number} · ${row.name}`;
+    // Test report v3 I13: a short name in the chip (« Début du chantier : Toiture Muller »), the number and full name
+    // in the tooltip.
+    const label = shortName(row.name || row.number);
+    const hint = `${row.number} · ${row.name}`;
     if (sources.has("project_start") && within(row.startDate)) {
-      items.push(deadlineItem("project_start", row._id, translate(ctx.locale, "calendar.items.projectStart", { name: label }), row.startDate as Date, `/projects/${String(row._id)}`));
+      items.push({ ...deadlineItem("project_start", row._id, translate(ctx.locale, "calendar.items.projectStart", { name: label }), row.startDate as Date, `/projects/${String(row._id)}`), hint });
     }
     if (sources.has("project_end") && within(row.endDate)) {
-      items.push(deadlineItem("project_end", row._id, translate(ctx.locale, "calendar.items.projectEnd", { name: label }), row.endDate as Date, `/projects/${String(row._id)}`));
+      items.push({ ...deadlineItem("project_end", row._id, translate(ctx.locale, "calendar.items.projectEnd", { name: label }), row.endDate as Date, `/projects/${String(row._id)}`), hint });
     }
   }
   return items;
@@ -313,15 +331,19 @@ export async function buildCalendarFeed(params: {
     locale: params.locale === "en" ? "en" : "fr",
   };
   const wanted = new Set(sources);
-  const jobs: Array<Promise<CalendarItem[]>> = [];
-  if (wanted.has("event")) jobs.push(eventItems(ctx));
-  if (wanted.has("quote_expiry")) jobs.push(quoteExpiryItems(ctx));
-  if (wanted.has("invoice_due")) jobs.push(invoiceDueItems(ctx));
-  if (wanted.has("task_due")) jobs.push(taskDueItems(ctx));
-  if (wanted.has("supplier_payment_due")) jobs.push(supplierPaymentItems(ctx));
-  if (wanted.has("follow_up")) jobs.push(followUpItems(ctx));
-  if (wanted.has("project_start") || wanted.has("project_end")) jobs.push(projectItems(ctx, wanted));
-  const items = (await Promise.all(jobs)).flat();
+  // Test report v3 I13: the texts in the company's own words (« Début du chantier », not « du projet »). The jobs start
+  // inside the terms context so every translate() they make sees it.
+  const items = await withCompanyTerms(ctx.companyId, async () => {
+    const jobs: Array<Promise<CalendarItem[]>> = [];
+    if (wanted.has("event")) jobs.push(eventItems(ctx));
+    if (wanted.has("quote_expiry")) jobs.push(quoteExpiryItems(ctx));
+    if (wanted.has("invoice_due")) jobs.push(invoiceDueItems(ctx));
+    if (wanted.has("task_due")) jobs.push(taskDueItems(ctx));
+    if (wanted.has("supplier_payment_due")) jobs.push(supplierPaymentItems(ctx));
+    if (wanted.has("follow_up")) jobs.push(followUpItems(ctx));
+    if (wanted.has("project_start") || wanted.has("project_end")) jobs.push(projectItems(ctx, wanted));
+    return (await Promise.all(jobs)).flat();
+  });
   items.sort((a, b) => compareAscii(a.start, b.start) || compareAscii(a.source, b.source) || compareAscii(a.id, b.id));
   return { items, sources };
 }

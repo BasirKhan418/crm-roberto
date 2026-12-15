@@ -42,8 +42,8 @@ function TeamAbsencesContent() {
   return (
     <CrmShell title={title}>
       <div className="space-y-4">
-        <h1 className="font-heading text-2xl font-bold tracking-tight">{title}</h1>
         <AbsencesWorkspace
+          title={title}
           currentUserId={user.id}
           initialTab={searchParams?.get('tab') ?? null}
           permissions={{ canCreate, canManage, canSeeTeam, canViewUsers: access('users', 'view') }}

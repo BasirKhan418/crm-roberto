@@ -13,6 +13,8 @@ export type CalendarFeedItem = {
   end: string;
   allDay: boolean;
   link: string;
+  /** Tooltip text when the title is shortened (a project's number and full name). */
+  hint?: string;
   color: string;
   readOnly: boolean;
   recordId: string;

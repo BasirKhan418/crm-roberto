@@ -69,6 +69,10 @@ export type ProjectRow = {
   /** Garage sector: the vehicle of a repair order (db/models/vehicle-snapshot.ts). */
   vehicleId?: mongoose.Types.ObjectId | null;
   vehicleSnapshot?: Record<string, unknown> | null;
+  /** Test report v3 I22: invoices' addressee (null = the client) and the optional architecte / maître d'œuvre. */
+  billToClientId?: mongoose.Types.ObjectId | null;
+  billToSnapshot?: Record<string, unknown> | null;
+  architectClientId?: mongoose.Types.ObjectId | null;
   tags?: string[];
   customFields?: CustomFieldValues;
   color?: string | null;
@@ -83,6 +87,9 @@ export type ProjectRow = {
 
 export type ProjectView = Omit<ProjectRow, "deletedAt"> & {
   client: { _id: string; name: string } | null;
+  /** Test report v3 I22: the bill-to and the architecte (null = none). */
+  billTo?: { _id: string; name: string } | null;
+  architect?: { _id: string; name: string } | null;
   supervisor: { _id: string; name: string } | null;
   team: Array<{ _id: string; name: string }>;
 };
@@ -136,6 +143,45 @@ async function clientExists(scope: TenantScope, clientId: string): Promise<boole
   return Boolean(await Client.exists(scopedFilter(scope, "user", { _id: oid(clientId) })));
 }
 
+/**
+ * Test report v3 I22: the bill-to / architecte of a chantier — undefined = unchanged, null = none (bill-to: the client
+ * itself), an id = a client of the company (its details frozen as the bill-to snapshot). A bad id fails the request.
+ */
+async function projectParties(
+  scope: TenantScope,
+  input: { clientId?: string; billToClientId?: string | null; architectClientId?: string | null },
+  clientId: string
+): Promise<{ ok: true; set: Record<string, unknown> } | { ok: false; failure: Failure }> {
+  const set: Record<string, unknown> = {};
+  if (input.billToClientId !== undefined) {
+    if (!input.billToClientId || input.billToClientId === clientId) {
+      set.billToClientId = null;
+      set.billToSnapshot = null;
+    } else {
+      const payer = await Client.findOne(scopedFilter(scope, "user", { _id: oid(input.billToClientId) }))
+        .select("_id fullName email billingEmail phone address addressDetails companyName vatNumber")
+        .lean<{ _id: mongoose.Types.ObjectId; fullName: string; email?: string | null; billingEmail?: string | null; phone?: string | null; address?: string | null; addressDetails?: unknown; companyName?: string | null; vatNumber?: string | null } | null>();
+      if (!payer) return { ok: false, failure: fail(400, "projects.invalidReference", "billToClientId") };
+      set.billToClientId = payer._id;
+      set.billToSnapshot = {
+        fullName: payer.fullName,
+        email: payer.billingEmail ?? payer.email ?? null,
+        phone: payer.phone ?? null,
+        address: payer.address ?? null,
+        addressDetails: payer.addressDetails ?? null,
+        companyName: payer.companyName ?? null,
+        vatNumber: payer.vatNumber ?? null,
+      };
+    }
+  }
+  if (input.architectClientId !== undefined) {
+    if (!input.architectClientId) set.architectClientId = null;
+    else if (!(await clientExists(scope, input.architectClientId))) return { ok: false, failure: fail(400, "projects.invalidReference", "architectClientId") };
+    else set.architectClientId = oid(input.architectClientId);
+  }
+  return { ok: true, set };
+}
+
 /** clientId / supervisorId / teamUserIds must belong to the company (00-GROUND-RULES §3.5). */
 async function validateReferences(params: {
   companyId: mongoose.Types.ObjectId;
@@ -182,7 +228,9 @@ type NameRow = { _id: mongoose.Types.ObjectId; name?: string | null; fullName?: 
 
 async function enrich(companyId: mongoose.Types.ObjectId, scope: TenantScope | null, rows: ProjectRow[]): Promise<ProjectView[]> {
   if (rows.length === 0) return [];
-  const clientIds = [...new Set(rows.map((row) => String(row.clientId)).filter(isValidId))];
+  const clientIds = [
+    ...new Set(rows.flatMap((row) => [row.clientId, row.billToClientId, row.architectClientId]).filter(Boolean).map(String).filter(isValidId)),
+  ];
   const userIds = [
     ...new Set(
       rows.flatMap((row) => [row.supervisorId, ...(row.teamUserIds ?? [])]).filter(Boolean).map(String).filter(isValidId)
@@ -207,6 +255,8 @@ async function enrich(companyId: mongoose.Types.ObjectId, scope: TenantScope | n
     return {
       ...rest,
       client: clientNames.has(String(row.clientId)) ? { _id: String(row.clientId), name: clientNames.get(String(row.clientId)) as string } : null,
+      billTo: row.billToClientId && clientNames.has(String(row.billToClientId)) ? { _id: String(row.billToClientId), name: clientNames.get(String(row.billToClientId)) as string } : null,
+      architect: row.architectClientId && clientNames.has(String(row.architectClientId)) ? { _id: String(row.architectClientId), name: clientNames.get(String(row.architectClientId)) as string } : null,
       supervisor: person(row.supervisorId),
       team: (row.teamUserIds ?? []).map(person).filter((value): value is { _id: string; name: string } => Boolean(value)),
     };
@@ -259,6 +309,8 @@ export type ProjectCreationExtras = {
   materialsPlan?: Array<{ description: string; unit: string; quantity: number; note: string }>;
   /** Garage sector: the vehicle resolved by the route (lib/vehicles/document-link.ts). */
   vehicle?: Record<string, unknown>;
+  /** Test report v3 I22: the bill-to taken from the signed quote. */
+  billTo?: { billToClientId: mongoose.Types.ObjectId; billToSnapshot: Record<string, unknown> | null } | null;
 };
 
 export async function createProject(params: {
@@ -288,6 +340,8 @@ export async function createProject(params: {
     teamUserIds: team,
   });
   if (refError) return refError;
+  const parties = await projectParties(params.scope, input, input.clientId);
+  if (!parties.ok) return parties.failure;
 
   const extras = params.extras ?? {};
   const base = {
@@ -310,6 +364,8 @@ export async function createProject(params: {
     ...(extras.sourceQuoteId ? { sourceQuoteId: extras.sourceQuoteId } : {}),
     ...(extras.tenderDocumentId ? { tenderDocumentId: extras.tenderDocumentId } : {}),
     ...(extras.materialsPlan ? { materialsPlan: extras.materialsPlan } : {}),
+    ...parties.set,
+    ...(extras.billTo ? extras.billTo : {}),
     ...(extras.vehicle ?? {}),
   };
   // A project that starts further along (from a signed quote: "planned") starts in the step that goes with it.
@@ -382,6 +438,8 @@ export async function listProjects(params: {
   query: ProjectListQuery;
   /** M02 cf.* / workflowStep conditions (customFieldListConditions). */
   customFilters?: Record<string, unknown>[];
+  /** projectFinancials:view: sorting by budget is only allowed with it (the order would reveal the amounts). */
+  canViewFinancials?: boolean;
 }): Promise<{ items: ProjectView[]; pagination: PaginationMeta }> {
   await ConnectDb();
   const companyId = oid(params.companyId);
@@ -403,7 +461,9 @@ export async function listProjects(params: {
 
   const filter = visibleProjectFilter(companyId, params.access, extra);
   const direction = query.sortOrder === "asc" ? 1 : -1;
-  const sort: Record<string, 1 | -1> = { [query.sortBy]: direction, _id: direction };
+  if (query.sortBy === "progress") return listProjectsByProgress(companyId, params.scope, filter, query, direction, Boolean(params.canViewFinancials));
+  const sortField = query.sortBy === "budget" ? (params.canViewFinancials ? "budget.amountExclTax" : "updatedAt") : query.sortBy;
+  const sort: Record<string, 1 | -1> = { [sortField]: direction, _id: direction };
   const [rows, total] = await Promise.all([
     Project.find(filter)
       .sort(sort)
@@ -414,6 +474,39 @@ export async function listProjects(params: {
     Project.countDocuments(filter),
   ]);
   return { items: await enrich(companyId, params.scope, rows), pagination: buildPagination(query.page, query.limit, total) };
+}
+
+/** Most projects a progress sort ranks (a company's live list stays far below; beyond, the newest ones). */
+const PROGRESS_SORT_MAX = 2000;
+
+/**
+ * Test report v3 I7: progress is computed from the work items, not stored, so the sort ranks the matching projects in
+ * memory (projects without work items last) and loads only the requested page.
+ */
+async function listProjectsByProgress(
+  companyId: mongoose.Types.ObjectId,
+  scope: TenantScope,
+  filter: Record<string, unknown>,
+  query: ProjectListQuery,
+  direction: 1 | -1,
+  canViewFinancials: boolean
+): Promise<{ items: ProjectView[]; pagination: PaginationMeta }> {
+  const ids = await Project.find(filter).sort({ updatedAt: -1, _id: -1 }).limit(PROGRESS_SORT_MAX).select("_id").lean<Array<{ _id: mongoose.Types.ObjectId }>>();
+  const sums = new Map((await workItemProgressOf(companyId, ids.map((row) => row._id))).map((sum) => [sum.projectId, sum]));
+  const ranked = ids
+    .map((row, index) => {
+      const sum = sums.get(String(row._id));
+      return { id: row._id, index, progress: sum && sum.count > 0 ? projectProgress(sum, canViewFinancials) : null };
+    })
+    .sort((a, b) => {
+      if (a.progress === null || b.progress === null) return a.progress === b.progress ? a.index - b.index : a.progress === null ? 1 : -1;
+      return a.progress === b.progress ? a.index - b.index : (a.progress - b.progress) * direction;
+    });
+  const pageIds = ranked.slice((query.page - 1) * query.limit, query.page * query.limit).map((row) => row.id);
+  const rows = pageIds.length ? await Project.find({ ...filter, _id: { $in: pageIds } }).select("-workflowHistory -materialsPlan -equipmentPlan -description").lean<ProjectRow[]>() : [];
+  const position = new Map(pageIds.map((id, index) => [String(id), index]));
+  rows.sort((a, b) => (position.get(String(a._id)) ?? 0) - (position.get(String(b._id)) ?? 0));
+  return { items: await enrich(companyId, scope, rows), pagination: buildPagination(query.page, query.limit, ids.length) };
 }
 
 /** `progressPercent` (0–100) of the projects that have work items; the others have none to show. */
@@ -476,6 +569,8 @@ export async function updateProject(params: {
   });
   if (refError) return refError;
   if (clientChanges && (await hasLinkedRecords(companyId, existing._id))) return fail(409, "projects.clientLocked", "clientId");
+  const parties = await projectParties(params.scope, input, clientChanges ? (input.clientId as string) : String(existing.clientId));
+  if (!parties.ok) return parties.failure;
 
   const set: Record<string, unknown> = { updatedBy: oid(params.access.userId) };
   if (input.name !== undefined) set.name = input.name;
@@ -495,6 +590,7 @@ export async function updateProject(params: {
   if (input.tags !== undefined) set.tags = input.tags;
   if (input.color !== undefined) set.color = input.color ?? null;
   if (params.customFields !== undefined) set.customFields = params.customFields;
+  Object.assign(set, parties.set);
   Object.assign(set, params.vehicle ?? {});
 
   const start = ("startDate" in set ? set.startDate : existing.startDate) as Date | null | undefined;
@@ -540,6 +636,8 @@ function auditable(row: ProjectRow): Record<string, unknown> {
     budget: row.budget ?? null,
     tags: row.tags ?? [],
     color: row.color ?? null,
+    billToClientId: row.billToClientId ? String(row.billToClientId) : null,
+    architectClientId: row.architectClientId ? String(row.architectClientId) : null,
     customFields: row.customFields ?? {},
   };
 }

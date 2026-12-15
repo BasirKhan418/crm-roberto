@@ -479,10 +479,13 @@ export async function updatePurchaseOrder(params: { companyId: IdLike; scope: Te
   const input = params.input;
   if (input.supplierId && !(await checkSupplier(params.scope, input.supplierId))) return fail(400, "purchaseOrders.invalidReference", "supplierId");
   let projectId = existing.projectId ?? null;
+  // Test report v3 I6: a draft moved to another chantier is delivered there unless an address is given.
+  let movedSiteAddress: string | null | undefined;
   if (input.projectId !== undefined) {
     const project = input.projectId ? await checkProject(companyId, params.actor, input.projectId) : null;
     if (input.projectId && !project) return fail(400, "purchaseOrders.invalidReference", "projectId");
     projectId = project?._id ?? null;
+    if (project && String(project._id) !== String(existing.projectId ?? "")) movedSiteAddress = siteAddressText(project.siteAddress);
   }
   let lines: LineRow[] | null = null;
   if (input.lines) {
@@ -496,7 +499,9 @@ export async function updatePurchaseOrder(params: { companyId: IdLike; scope: Te
   const set: Record<string, unknown> = { updatedBy: oid(params.actor.userId), projectId };
   if (input.supplierId) set.supplierId = oid(input.supplierId);
   if (input.expectedDeliveryDate !== undefined) set.expectedDeliveryDate = input.expectedDeliveryDate ? dayToDate(input.expectedDeliveryDate) : null;
-  if (input.deliveryAddress !== undefined) set.deliveryAddress = input.deliveryAddress ?? null;
+  if (input.deliveryAddress !== undefined && input.deliveryAddress !== null) set.deliveryAddress = input.deliveryAddress;
+  else if (movedSiteAddress !== undefined) set.deliveryAddress = movedSiteAddress;
+  else if (input.deliveryAddress === null) set.deliveryAddress = null;
   if (input.notes !== undefined) set.notes = input.notes ?? null;
   if (lines) {
     set.lines = lines;

@@ -207,8 +207,8 @@ export default function SettingsLayout({ children }: { children: ReactNode }) {
   const navScrollRef = useRef<HTMLDivElement>(null);
   const [navOverflow, setNavOverflow] = useState({ left: false, right: false });
 
-  // The tab bar is one row that scrolls sideways when the tabs don't fit: track whether there is
-  // more on either side, to show the arrow buttons and edge fades.
+  // Test report v3 I21: from 640 px the tabs wrap onto a second row; on a phone the bar is one row that scrolls
+  // sideways: track whether there is more on either side, to show the arrow buttons and edge fades.
   const updateNavOverflow = useCallback(() => {
     const bar = navScrollRef.current;
     if (!bar) return;
@@ -278,7 +278,7 @@ export default function SettingsLayout({ children }: { children: ReactNode }) {
         >
           <div
             ref={navScrollRef}
-            className="no-scrollbar flex items-center gap-1 overflow-x-auto scroll-smooth p-1.5"
+            className="no-scrollbar flex items-center gap-1 overflow-x-auto scroll-smooth p-1.5 sm:flex-wrap sm:overflow-x-visible"
           >
             {visibleNavItems.map((item) => {
               const isActive =

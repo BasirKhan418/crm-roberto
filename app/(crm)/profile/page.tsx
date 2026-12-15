@@ -1,15 +1,13 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
-import { useRouter } from 'next/navigation';
 
-import { ArrowUpRightIcon, BanknoteIcon, BuildingIcon, CompassIcon, CreditCardIcon, SaveIcon, ShieldCheckIcon, Trash2Icon, UploadIcon } from 'lucide-react';
+import { ArrowUpRightIcon, BanknoteIcon, BuildingIcon, CreditCardIcon, SaveIcon, ShieldCheckIcon, Trash2Icon, UploadIcon } from 'lucide-react';
 import Image from 'next/image';
 import Link from 'next/link';
 import { toast } from 'sonner';
 
 import CrmShell from '@/components/crm-shell';
-import { NotificationPrefsCard } from '@/components/profile/notification-prefs-card';
 import { useLocale } from '@/components/providers/locale-provider';
 import { resolveTranslatedError, translate } from '@/lib/i18n/messages';
 import {
@@ -26,6 +24,7 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import ErrorMessage from '@/components/ui/ErrorMessage';
+import { CountrySelect } from '@/components/ui/country-select';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -55,6 +54,13 @@ interface ProfileForm {
   iban: string;
   bankName: string;
   legalIdentifier: string;
+  decennaleInsurer: string;
+  decennalePolicyNumber: string;
+  decennaleValidUntil: string;
+  rcInsurer: string;
+  rcPolicyNumber: string;
+  rcValidUntil: string;
+  qualifications: string;
 }
 
 const ALLOWED_LOGO_TYPES = ['image/jpeg', 'image/png', 'image/webp', 'image/svg+xml'];
@@ -77,22 +83,35 @@ const emptyForm: ProfileForm = {
   iban: '',
   bankName: '',
   legalIdentifier: '',
+  decennaleInsurer: '',
+  decennalePolicyNumber: '',
+  decennaleValidUntil: '',
+  rcInsurer: '',
+  rcPolicyNumber: '',
+  rcValidUntil: '',
+  qualifications: '',
 };
 
 export default function ProfilePage() {
-  const router = useRouter();
   const { locale } = useLocale();
   const t = {
     en: {
       loadFailed: 'Failed to load profile',
+      accountHint: 'Your password, notifications and the platform tour are on',
+      accountLink: 'My account',
+      insuranceTitle: 'Insurance and qualifications',
+      insuranceHint: 'Printed on your quotes and invoices when filled in.',
+      decennale: 'Ten-year liability insurance',
+      rc: 'Professional liability insurance',
+      insurer: 'Insurer',
+      policyNumber: 'Policy number',
+      validUntil: 'Valid until',
+      qualifications: 'Qualifications and approvals',
+      qualificationsPlaceholder: 'e.g. Qualibat 3311, RGE…',
       saveFailed: 'Failed to save profile',
       saved: 'Company profile saved',
-      passwordRequired: 'All password fields are required',
-      passwordMismatch: 'New password and confirm password must match',
-      passwordUpdateFailed: 'Failed to update password',
-      passwordUpdated: 'Password updated successfully',
-      shellTitle: 'Company Profile',
-      heading: 'Company Profile',
+      shellTitle: 'Company profile',
+      heading: 'Company profile',
       subtitle: 'Configure your business identity and contact details.',
       updateTitle: 'Update company profile',
       createTitle: 'Create company profile',
@@ -118,12 +137,6 @@ export default function ProfilePage() {
       legalIdentifier: 'Additional legal identifier',
       saving: 'Saving...',
       saveProfile: 'Save profile',
-      updatePassword: 'Update password',
-      currentPassword: 'Current password',
-      newPassword: 'New password',
-      confirmPassword: 'Confirm password',
-      updating: 'Updating...',
-      updatePasswordBtn: 'Update password',
       logoTitle: 'Company Logo',
       logoSubtitle: 'Used on quotes and invoices. Max 5 MB — JPEG, PNG, WebP or SVG.',
       uploadLogo: 'Upload logo',
@@ -150,22 +163,24 @@ export default function ProfilePage() {
       stripeFeatureSettlement: 'Direct settlement to your bank account',
       stripeFeatureSecurity: 'Secure checkout hosted by Stripe',
       stripeFeatureAutomation: 'Automatic invoice payment tracking',
-      restartTour: 'Take a platform tour',
-      restartingTour: 'Preparing tour...',
-      restartTourHint: 'Resets all onboarding tips and starts the guided experience again from dashboard.',
-      restartTourSuccess: 'Tour reset. Redirecting to dashboard...',
-      restartTourFailed: 'Unable to restart platform tour',
     },
     fr: {
       loadFailed: 'Impossible de charger le profil',
+      accountHint: 'Votre mot de passe, vos notifications et la visite guidée sont dans',
+      accountLink: 'Mon compte',
+      insuranceTitle: 'Assurances et qualifications',
+      insuranceHint: 'Imprimées sur vos devis et factures lorsqu’elles sont renseignées.',
+      decennale: 'Assurance décennale',
+      rc: 'Responsabilité civile professionnelle',
+      insurer: 'Assureur',
+      policyNumber: 'N° de police',
+      validUntil: 'Valable jusqu’au',
+      qualifications: 'Qualifications et agréments',
+      qualificationsPlaceholder: 'ex. Qualibat 3311, RGE…',
       saveFailed: "Impossible d'enregistrer le profil",
-      saved: 'Profil entreprise enregistr\u00e9',
-      passwordRequired: 'Tous les champs de mot de passe sont requis',
-      passwordMismatch: 'Le nouveau mot de passe et la confirmation doivent correspondre',
-      passwordUpdateFailed: 'Impossible de mettre \u00e0 jour le mot de passe',
-      passwordUpdated: 'Mot de passe mis \u00e0 jour avec succ\u00e8s',
-      shellTitle: 'Profil entreprise',
-      heading: 'Profil entreprise',
+      saved: "Profil d'entreprise enregistr\u00e9",
+      shellTitle: "Profil d'entreprise",
+      heading: "Profil d'entreprise",
       subtitle: "Configurez l'identit\u00e9 de votre entreprise et les coordonn\u00e9es.",
       updateTitle: 'Mettre \u00e0 jour le profil entreprise',
       createTitle: 'Cr\u00e9er le profil entreprise',
@@ -191,12 +206,6 @@ export default function ProfilePage() {
       legalIdentifier: 'Identifiant l\u00e9gal suppl\u00e9mentaire',
       saving: 'Enregistrement...',
       saveProfile: 'Enregistrer le profil',
-      updatePassword: 'Mettre \u00e0 jour le mot de passe',
-      currentPassword: 'Mot de passe actuel',
-      newPassword: 'Nouveau mot de passe',
-      confirmPassword: 'Confirmer le mot de passe',
-      updating: 'Mise \u00e0 jour...',
-      updatePasswordBtn: 'Mettre \u00e0 jour le mot de passe',
       logoTitle: 'Logo entreprise',
       logoSubtitle: 'Utilis\u00e9 sur les devis et factures. Max 5 Mo \u2014 JPEG, PNG, WebP ou SVG.',
       uploadLogo: 'T\u00e9l\u00e9charger le logo',
@@ -223,32 +232,20 @@ export default function ProfilePage() {
       stripeFeatureSettlement: 'Versement direct vers votre compte bancaire',
       stripeFeatureSecurity: 'Paiement s\u00e9curis\u00e9 h\u00e9berg\u00e9 par Stripe',
       stripeFeatureAutomation: 'Suivi automatique des paiements de factures',
-      restartTour: 'Reprendre la visite de la plateforme',
-      restartingTour: 'Préparation de la visite...',
-      restartTourHint: 'Réinitialise tous les guides et relance l\'expérience guidée depuis le tableau de bord.',
-      restartTourSuccess: 'Visite réinitialisée. Redirection vers le tableau de bord...',
-      restartTourFailed: 'Impossible de relancer la visite de la plateforme',
     },
   }[locale];
 
   const [form, setForm] = useState<ProfileForm>(emptyForm);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
-  const [passwordSaving, setPasswordSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [exists, setExists] = useState(false);
   const [canEdit, setCanEdit] = useState(false);
-  const [passwordForm, setPasswordForm] = useState({
-    currentPassword: '',
-    newPassword: '',
-    confirmPassword: '',
-  });
 
   const [logoUrl, setLogoUrl] = useState<string | null>(null);
   const [logoUploading, setLogoUploading] = useState(false);
   const [logoDeleting, setLogoDeleting] = useState(false);
   const [showDeleteLogoDialog, setShowDeleteLogoDialog] = useState(false);
-  const [resettingTour, setResettingTour] = useState(false);
   const [stripeStatus, setStripeStatus] = useState<StripeConnectStatus | null>(null);
   const [stripeStatusLoading, setStripeStatusLoading] = useState(true);
   const logoInputRef = useRef<HTMLInputElement>(null);
@@ -259,23 +256,6 @@ export default function ProfilePage() {
       ? 'pending'
       : 'connected';
 
-  async function handleRestartPlatformTour() {
-    setResettingTour(true);
-    try {
-      const response = await fetch('/api/onboarding/guide', { method: 'DELETE' });
-      const payload = (await response.json()) as { success?: boolean; message?: string };
-      if (!response.ok || !payload.success) {
-        throw new Error(localizeServerMessage(payload.message || t.restartTourFailed));
-      }
-
-      toast.success(t.restartTourSuccess);
-      router.push('/dashboard');
-    } catch (error) {
-      toast.error(resolveTranslatedError(locale, error, t.restartTourFailed));
-    } finally {
-      setResettingTour(false);
-    }
-  }
 
   useEffect(() => {
     async function loadProfile() {
@@ -318,6 +298,13 @@ export default function ProfilePage() {
           iban: data.profile?.iban || '',
           bankName: data.profile?.bankName || '',
           legalIdentifier: data.profile?.legalIdentifier || '',
+          decennaleInsurer: data.profile?.decennaleInsurer || '',
+          decennalePolicyNumber: data.profile?.decennalePolicyNumber || '',
+          decennaleValidUntil: data.profile?.decennaleValidUntil || '',
+          rcInsurer: data.profile?.rcInsurer || '',
+          rcPolicyNumber: data.profile?.rcPolicyNumber || '',
+          rcValidUntil: data.profile?.rcValidUntil || '',
+          qualifications: data.profile?.qualifications || '',
         });
         setLogoUrl((data.profile as Record<string, unknown>)?.logoUrl as string | null ?? null);
       } catch (err) {
@@ -483,39 +470,6 @@ export default function ProfilePage() {
     }
   }
 
-  async function updatePassword() {
-    if (!passwordForm.currentPassword || !passwordForm.newPassword || !passwordForm.confirmPassword) {
-      toast.error(t.passwordRequired);
-      return;
-    }
-
-    if (passwordForm.newPassword !== passwordForm.confirmPassword) {
-      toast.error(t.passwordMismatch);
-      return;
-    }
-
-    setPasswordSaving(true);
-
-    try {
-      const response = await fetch('/api/change-password', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(passwordForm),
-      });
-
-      const data = (await response.json()) as { success: boolean; message?: string };
-      if (!response.ok || !data.success) {
-        throw new Error(localizeServerMessage(data.message || t.passwordUpdateFailed));
-      }
-
-      toast.success(t.passwordUpdated);
-      setPasswordForm({ currentPassword: '', newPassword: '', confirmPassword: '' });
-    } catch (err) {
-      toast.error(resolveTranslatedError(locale, err, t.passwordUpdateFailed));
-    } finally {
-      setPasswordSaving(false);
-    }
-  }
 
   return (
     <CrmShell title={t.shellTitle}>
@@ -591,20 +545,6 @@ export default function ProfilePage() {
               </div>
               ) : null}
 
-              <div className="w-full rounded-xl border border-sky-300/70 bg-sky-50/70 p-3 dark:border-sky-900/50 dark:bg-sky-950/20">
-                <p className="mb-2 text-xs text-sky-800 dark:text-sky-200">{t.restartTourHint}</p>
-                <Button
-                  type="button"
-                  variant="default"
-                  data-tour-profile-restart-tour
-                  className="h-10 w-full bg-sky-700 text-white hover:bg-sky-800 dark:bg-sky-600 dark:hover:bg-sky-500"
-                  disabled={resettingTour}
-                  onClick={() => void handleRestartPlatformTour()}
-                >
-                  <CompassIcon className="size-4" />
-                  {resettingTour ? t.restartingTour : t.restartTour}
-                </Button>
-              </div>
             </div>
           )}
         </CardContent>
@@ -753,7 +693,7 @@ export default function ProfilePage() {
               </div>
               <div className="space-y-1.5">
                 <Label htmlFor="profile-country">{t.country}</Label>
-                <Input id="profile-country" disabled={!canEdit} value={form.country} onChange={(e) => setForm((p) => ({ ...p, country: e.target.value }))} />
+                <CountrySelect id="profile-country" testId="profile-country" disabled={!canEdit} value={form.country} onChange={(country) => setForm((p) => ({ ...p, country }))} locale={locale === 'en' ? 'en' : 'fr'} mode="name" />
               </div>
               <div data-tour-profile-legal-fields className="grid grid-cols-1 gap-3 md:col-span-2 md:grid-cols-2">
                 <div className="space-y-1.5">
@@ -785,6 +725,35 @@ export default function ProfilePage() {
                   <Input id="profile-legal-identifier" disabled={!canEdit} value={form.legalIdentifier} onChange={(e) => setForm((p) => ({ ...p, legalIdentifier: e.target.value }))} />
                 </div>
               </div>
+              {/* Test report v3 I17: insurance and qualifications, printed on quotes and invoices. */}
+              <fieldset className="space-y-3 md:col-span-2" data-testid="profile-insurance">
+                <legend className="text-sm font-semibold">{t.insuranceTitle}</legend>
+                <p className="text-xs text-muted-foreground">{t.insuranceHint}</p>
+                {([
+                  ['decennale', t.decennale, 'decennaleInsurer', 'decennalePolicyNumber', 'decennaleValidUntil'],
+                  ['rc', t.rc, 'rcInsurer', 'rcPolicyNumber', 'rcValidUntil'],
+                ] as const).map(([key, label, insurer, policy, until]) => (
+                  <div key={key} className="grid grid-cols-1 gap-3 rounded-lg border border-border/70 p-3 md:grid-cols-3">
+                    <p className="text-sm font-medium md:col-span-3">{label}</p>
+                    <div className="space-y-1.5">
+                      <Label htmlFor={`profile-${key}-insurer`}>{t.insurer}</Label>
+                      <Input id={`profile-${key}-insurer`} disabled={!canEdit} value={form[insurer]} maxLength={120} onChange={(e) => setForm((p) => ({ ...p, [insurer]: e.target.value }))} />
+                    </div>
+                    <div className="space-y-1.5">
+                      <Label htmlFor={`profile-${key}-policy`}>{t.policyNumber}</Label>
+                      <Input id={`profile-${key}-policy`} disabled={!canEdit} value={form[policy]} maxLength={60} onChange={(e) => setForm((p) => ({ ...p, [policy]: e.target.value }))} />
+                    </div>
+                    <div className="space-y-1.5">
+                      <Label htmlFor={`profile-${key}-until`}>{t.validUntil}</Label>
+                      <Input id={`profile-${key}-until`} type="date" disabled={!canEdit} value={form[until]} onChange={(e) => setForm((p) => ({ ...p, [until]: e.target.value }))} />
+                    </div>
+                  </div>
+                ))}
+                <div className="space-y-1.5">
+                  <Label htmlFor="profile-qualifications">{t.qualifications}</Label>
+                  <Input id="profile-qualifications" disabled={!canEdit} value={form.qualifications} maxLength={500} placeholder={t.qualificationsPlaceholder} onChange={(e) => setForm((p) => ({ ...p, qualifications: e.target.value }))} />
+                </div>
+              </fieldset>
             </div>
           )}
 
@@ -799,49 +768,13 @@ export default function ProfilePage() {
         </CardContent>
       </Card>
 
-      {/* M05/F4: the caller's notification preferences (push / email / SMS, phone, test push). */}
-      <NotificationPrefsCard />
-
-      <Card id="password-security" data-tour-profile-password-card className="scroll-mt-20">
-        <CardHeader className="border-b">
-          <CardTitle>{t.updatePassword}</CardTitle>
-        </CardHeader>
-        <CardContent className="pt-4">
-          <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
-            <div className="space-y-1.5 md:col-span-2">
-              <Label htmlFor="profile-current-password">{t.currentPassword}</Label>
-              <Input id="profile-current-password"
-                type="password"
-                value={passwordForm.currentPassword}
-                onChange={(e) => setPasswordForm((p) => ({ ...p, currentPassword: e.target.value }))}
-              />
-            </div>
-            <div className="space-y-1.5">
-              <Label htmlFor="profile-new-password">{t.newPassword}</Label>
-              <Input id="profile-new-password"
-                type="password"
-                value={passwordForm.newPassword}
-                onChange={(e) => setPasswordForm((p) => ({ ...p, newPassword: e.target.value }))}
-              />
-            </div>
-            <div className="space-y-1.5">
-              <Label htmlFor="profile-confirm-password">{t.confirmPassword}</Label>
-              <Input id="profile-confirm-password"
-                type="password"
-                value={passwordForm.confirmPassword}
-                onChange={(e) => setPasswordForm((p) => ({ ...p, confirmPassword: e.target.value }))}
-              />
-            </div>
-          </div>
-
-          <div className="mt-4">
-            <Button onClick={updatePassword} disabled={passwordSaving} className='h-10 w-full lg:w-auto md:w-auto '>
-              <SaveIcon />
-              {passwordSaving ? t.updating : t.updatePasswordBtn}
-            </Button>
-          </div>
-        </CardContent>
-      </Card>
+      {/* Test report v3 I17: password, notifications and the tour are personal: they live on « Mon compte ». */}
+      <p className="text-sm text-muted-foreground" data-testid="profile-account-link">
+        {t.accountHint}{' '}
+        <Link href="/account" className="font-medium text-primary underline-offset-2 hover:underline">
+          {t.accountLink}
+        </Link>
+      </p>
     </CrmShell>
   );
 }

@@ -48,7 +48,7 @@ function Pager({ page, totalPages, onPage, label }: { page: number; totalPages: 
  * M05/F2: "My requests" (absences:create) and "Team requests" (team scope, M05-D2) tabs. The team tab lists pending
  * requests first (server order) with approve / reject, filters, and the month mini-view of approved absences.
  */
-export function AbsencesWorkspace({ permissions, currentUserId, initialTab }: { permissions: AbsencePermissions; currentUserId: string; initialTab: string | null }) {
+export function AbsencesWorkspace({ permissions, currentUserId, initialTab, title }: { permissions: AbsencePermissions; currentUserId: string; initialTab: string | null; title?: string }) {
   const { locale } = useLocale();
   const t = (key: string, vars?: Record<string, string | number>) => translate(locale, `absences.ui.${key}`, vars);
   const today = businessToday();
@@ -109,8 +109,12 @@ export function AbsencesWorkspace({ permissions, currentUserId, initialTab }: { 
 
   return (
     <div className="space-y-4" data-testid="absences-workspace">
+      {/* Test report v3 (display): the page title and its subtitle form one block, like the other pages. */}
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <p className="text-sm text-muted-foreground">{t('intro')}</p>
+        <div data-testid="absences-page-header">
+          {title ? <h1 className="font-heading text-2xl font-bold tracking-tight">{title}</h1> : null}
+          <p className={title ? 'mt-0.5 text-sm text-muted-foreground' : 'text-sm text-muted-foreground'}>{t('intro')}</p>
+        </div>
         {permissions.canCreate ? (
           <Button type="button" className="min-h-11 sm:min-h-9" onClick={() => setFormOpen(true)} data-testid="absence-new">
             <PlusIcon className="size-4" aria-hidden />

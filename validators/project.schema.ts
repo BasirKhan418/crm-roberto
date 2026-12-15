@@ -38,6 +38,9 @@ const baseFields = {
   startDate: nullableDate,
   endDate: nullableDate,
   supervisorId: z.preprocess(emptyToNull, objectId.nullable().optional()),
+  // Test report v3 I22: who the chantier's invoices go to (null = the client) and the optional architecte.
+  billToClientId: z.preprocess(emptyToNull, objectId.nullable().optional()),
+  architectClientId: z.preprocess(emptyToNull, objectId.nullable().optional()),
   teamUserIds: z.array(objectId).max(50, "projects.validation.teamTooLarge").optional(),
   budget: budgetSchema.optional(),
   tags: z.array(z.string().trim().min(1).max(40)).max(20).optional(),
@@ -75,7 +78,8 @@ export const PROJECT_LINK_TYPES = ["quote", "invoice", "expense", "client_attach
 export type ProjectLinkType = (typeof PROJECT_LINK_TYPES)[number];
 export const projectLinkSchema = z.object({ type: z.enum(PROJECT_LINK_TYPES, { message: "projects.validation.invalidLinkType" }), id: objectId }).strip();
 
-export const PROJECT_SORT_FIELDS = ["updatedAt", "startDate", "endDate", "name", "number", "status"] as const;
+/** Test report v3 I7: also by budget (with projectFinancials only) and by progress. */
+export const PROJECT_SORT_FIELDS = ["updatedAt", "startDate", "endDate", "name", "number", "status", "budget", "progress"] as const;
 
 /** List query. `status` accepts repeated params or a comma list. `cf.<key>` filters are parsed separately (M02). */
 export const projectListQuerySchema = z

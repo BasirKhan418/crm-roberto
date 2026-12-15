@@ -31,6 +31,7 @@ import { useInvoices, type InvoiceListItem, type InvoiceStatusFilter } from '@/h
 import { useInvoicesActionCount } from '@/hooks/useInvoicesActionCount';
 import { localizeServerMessage } from "@/lib/i18n/client-locale";
 import { companyText } from '@/lib/i18n/company-text';
+import { labelColon, totalResultsText } from '@/lib/i18n/punctuation';
 
 interface ClientInvoicesPanelProps {
   clientId: string;
@@ -313,10 +314,10 @@ export default function ClientInvoicesPanel({ clientId }: ClientInvoicesPanelPro
 
         <div className="flex flex-wrap items-center gap-2 text-xs">
           <span className="rounded-full border border-border/70 bg-background px-2.5 py-1 text-muted-foreground">
-            {pagination.total} {t.totalResults}
+            {totalResultsText(locale, pagination.total)}
           </span>
           <span className="rounded-full border border-border/70 bg-background px-2.5 py-1 text-muted-foreground">
-            {t.currentFilter}: {currentFilterLabel}
+            {t.currentFilter}{labelColon(locale)} {currentFilterLabel}
           </span>
         </div>
 

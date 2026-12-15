@@ -13,21 +13,27 @@ import { useLocale } from '@/components/providers/locale-provider';
 import ClientPicker from '@/components/quotes/ClientPicker';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
+import { CountrySelect } from '@/components/ui/country-select';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { TagInput } from '@/components/ui/tag-input';
 import { Textarea } from '@/components/ui/textarea';
 import { apiFieldErrors, apiMessageText, sendBusinessRequest } from '@/hooks/business-query';
 import { useCompanyUsers } from '@/hooks/useCompanyUsers';
-import type { ProjectListItem } from '@/hooks/useProjects';
+import { useProjects, type ProjectListItem } from '@/hooks/useProjects';
 import { useAuthMe } from '@/hooks/useAuthMe';
 import { showsConstruction, usesVehicles } from '@/lib/industry/modules';
 import { VehiclePicker, vehiclePayload, type VehiclePickerValue } from '@/components/vehicles/VehiclePicker';
 import type { CustomFieldValues } from '@/lib/custom-fields/constants';
 import { translate } from '@/lib/i18n/messages';
+import { noAutofill } from '@/lib/no-autofill';
 
 type FormState = {
   name: string;
   clientId: string;
+  /** Test report v3 I22 (building trades): invoices' addressee ('' = the client) and the optional architecte. */
+  billToClientId: string;
+  architectClientId: string;
   description: string;
   street: string;
   postalCode: string;
@@ -40,7 +46,7 @@ type FormState = {
   teamUserIds: string[];
   budgetAmount: string;
   budgetHours: string;
-  tags: string;
+  tags: string[];
   customFields: CustomFieldValues;
   vehicle: VehiclePickerValue;
 };
@@ -60,6 +66,8 @@ function initialState(project: ProjectListItem | null, defaults?: ProjectFormDef
   return {
     name: project?.name ?? '',
     clientId: project?.clientId ? String(project.clientId) : defaults?.clientId ?? '',
+    billToClientId: project?.billToClientId ? String(project.billToClientId) : '',
+    architectClientId: project?.architectClientId ? String(project.architectClientId) : '',
     description: typeof project?.description === 'string' ? project.description : '',
     street: site.street ?? '',
     postalCode: site.postalCode ?? '',
@@ -72,7 +80,7 @@ function initialState(project: ProjectListItem | null, defaults?: ProjectFormDef
     teamUserIds: (project?.teamUserIds ?? []).map(String),
     budgetAmount: project?.budget?.amountExclTax != null ? String(project.budget.amountExclTax) : '',
     budgetHours: project?.budget?.hours != null ? String(project.budget.hours) : '',
-    tags: (project?.tags ?? []).join(', '),
+    tags: [...(project?.tags ?? [])],
     customFields: (project?.customFields as CustomFieldValues | undefined) ?? {},
     vehicle: project
       ? { vehicleId: project.vehicleId ? String(project.vehicleId) : null, mileageKm: project.vehicleSnapshot?.mileageKm != null ? String(project.vehicleSnapshot.mileageKm) : '' }
@@ -116,6 +124,13 @@ export function ProjectForm({
   const [cfErrors, setCfErrors] = useState<CustomFieldErrors | null>(null);
   const [saving, setSaving] = useState(false);
   const { users } = useCompanyUsers(open);
+  // Test report v3 I8: the tags already used on the company's latest projects, offered as suggestions.
+  const { projects: recentProjects } = useProjects({ limit: 100 }, open);
+  const tagSuggestions = useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const item of recentProjects) for (const tag of item.tags ?? []) counts.set(tag, (counts.get(tag) ?? 0) + 1);
+    return [...counts.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).map(([tag]) => tag).slice(0, 30);
+  }, [recentProjects]);
   const isEdit = Boolean(project);
 
   const set = <K extends keyof FormState>(key: K, value: FormState[K]) => setState((prev) => ({ ...prev, [key]: value }));
@@ -156,10 +171,14 @@ export function ProjectForm({
       startDate: state.startDate || null,
       endDate: state.endDate || null,
       budget,
-      tags: state.tags.split(',').map((tag) => tag.trim()).filter(Boolean),
+      tags: state.tags,
       customFields: state.customFields,
       ...vehiclePayload(vehiclesOn, state.vehicle),
     };
+    if (showsConstruction(me)) {
+      body.billToClientId = state.billToClientId && state.billToClientId !== state.clientId ? state.billToClientId : null;
+      body.architectClientId = state.architectClientId || null;
+    }
     if (users) {
       body.supervisorId = state.supervisorId || null;
       body.teamUserIds = state.teamUserIds;
@@ -198,6 +217,10 @@ export function ProjectForm({
   return (
     <ResponsivePanel open={open} onOpenChange={onOpenChange} title={isEdit ? t('editProject') : t('newProject')} testId="project-form">
       <form onSubmit={(event) => void submit(event)} className="space-y-5 pt-2" noValidate>
+        {/* Test report v3 I8: required fields are marked. */}
+        <p className="text-xs text-muted-foreground" data-testid="project-form-required-legend">
+          <RequiredMark /> {t('requiredLegend')}
+        </p>
         {!isEdit && showsConstruction(me) ? (
           // Test report C4: say before creation that the work items, progress and contract total come from a quote.
           <div className="flex gap-2 rounded-lg border border-sky-200 bg-sky-50 p-3 text-sm text-sky-900 dark:border-sky-900 dark:bg-sky-950/40 dark:text-sky-100" data-testid="project-form-quote-notice">
@@ -211,10 +234,13 @@ export function ProjectForm({
           </div>
         ) : null}
         <div className="space-y-1.5">
-          <Label htmlFor="project-form-name">{t('name')}</Label>
+          <Label htmlFor="project-form-name">
+            {t('name')} <RequiredMark />
+          </Label>
           <Input
             id="project-form-name"
             data-testid="project-form-name"
+            aria-required
             value={state.name}
             maxLength={140}
             onChange={(event) => set('name', event.target.value)}
@@ -225,10 +251,40 @@ export function ProjectForm({
         </div>
 
         <div className="space-y-1.5" data-testid="project-form-client">
-          <Label htmlFor="project-form-client-input">{t('client')}</Label>
+          <Label htmlFor="project-form-client-input">
+            {t('client')} <RequiredMark />
+          </Label>
           <ClientPicker inputId="project-form-client-input" value={state.clientId} onChange={(clientId) => set('clientId', clientId)} onClientSelected={() => undefined} inline />
           {fieldError('clientId')}
         </div>
+
+        {showsConstruction(me) ? (
+          <div className="grid gap-4 sm:grid-cols-2">
+            <div className="space-y-1.5" data-testid="project-form-bill-to">
+              <Label htmlFor="project-form-bill-to-input">{translate(locale, 'quoteTerms.billTo')}</Label>
+              <ClientPicker
+                inputId="project-form-bill-to-input"
+                value={state.billToClientId}
+                onChange={(clientId) => set('billToClientId', clientId)}
+                onClientSelected={() => undefined}
+                inline
+              />
+              <p className="text-xs text-muted-foreground">{translate(locale, 'quoteTerms.billToHint')}</p>
+              {fieldError('billToClientId')}
+            </div>
+            <div className="space-y-1.5" data-testid="project-form-architect">
+              <Label htmlFor="project-form-architect-input">{translate(locale, 'quoteTerms.architect')}</Label>
+              <ClientPicker
+                inputId="project-form-architect-input"
+                value={state.architectClientId}
+                onChange={(clientId) => set('architectClientId', clientId)}
+                onClientSelected={() => undefined}
+                inline
+              />
+              {fieldError('architectClientId')}
+            </div>
+          </div>
+        ) : null}
 
         <div className="space-y-1.5">
           <Label htmlFor="project-form-description">{t('description')}</Label>
@@ -243,20 +299,20 @@ export function ProjectForm({
           <legend className="text-sm font-semibold">{t(showsConstruction(me) ? 'siteAddressConstruction' : 'siteAddress')}</legend>
           <div className="space-y-1.5">
             <Label htmlFor="project-form-street">{t('street')}</Label>
-            <Input id="project-form-street" value={state.street} maxLength={200} onChange={(event) => set('street', event.target.value)} />
+            <Input id="project-form-street" {...noAutofill('site-street')} value={state.street} maxLength={200} onChange={(event) => set('street', event.target.value)} />
           </div>
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
             <div className="space-y-1.5">
               <Label htmlFor="project-form-postal">{t('postalCode')}</Label>
-              <Input id="project-form-postal" value={state.postalCode} maxLength={20} onChange={(event) => set('postalCode', event.target.value)} />
+              <Input id="project-form-postal" {...noAutofill('site-postal')} value={state.postalCode} maxLength={20} onChange={(event) => set('postalCode', event.target.value)} />
             </div>
             <div className="space-y-1.5">
               <Label htmlFor="project-form-city">{t('city')}</Label>
-              <Input id="project-form-city" value={state.city} maxLength={120} onChange={(event) => set('city', event.target.value)} />
+              <Input id="project-form-city" {...noAutofill('site-city')} value={state.city} maxLength={120} onChange={(event) => set('city', event.target.value)} />
             </div>
             <div className="space-y-1.5">
               <Label htmlFor="project-form-country">{t('country')}</Label>
-              <Input id="project-form-country" value={state.country} maxLength={2} onChange={(event) => set('country', event.target.value)} />
+              <CountrySelect id="project-form-country" testId="project-form-country" value={state.country} onChange={(code) => set('country', code)} locale={locale === 'en' ? 'en' : 'fr'} mode="code" />
             </div>
           </div>
           <div className="space-y-1.5">
@@ -364,7 +420,15 @@ export function ProjectForm({
 
         <div className="space-y-1.5">
           <Label htmlFor="project-form-tags">{t('tags')}</Label>
-          <Input id="project-form-tags" value={state.tags} onChange={(event) => set('tags', event.target.value)} aria-describedby="project-form-tags-hint" />
+          <TagInput
+            id="project-form-tags"
+            testId="project-form-tags"
+            value={state.tags}
+            onChange={(tags) => set('tags', tags)}
+            suggestions={tagSuggestions}
+            removeLabel={(tag) => t('removeTag', { tag })}
+            describedBy="project-form-tags-hint"
+          />
           <p id="project-form-tags-hint" className="text-xs text-muted-foreground">
             {t('tagsHint')}
           </p>
@@ -383,5 +447,14 @@ export function ProjectForm({
         </div>
       </form>
     </ResponsivePanel>
+  );
+}
+
+/** « * » after the label of a required field (announced through aria-required on the input). */
+function RequiredMark() {
+  return (
+    <span className="text-destructive" aria-hidden>
+      *
+    </span>
   );
 }

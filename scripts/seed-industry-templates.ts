@@ -89,9 +89,34 @@ export const INDUSTRY_TEMPLATE_SEEDS: Array<Record<string, unknown>> = [
       clients: L("Clients", "Maîtres d'ouvrage"),
     },
     customFields: [
-      field("project", "site_access_info", "text", L("Site access information", "Informations d'accès au chantier")),
+      // Test report v3 (I8, I23): site access goes in the chantier's access notes and the validity in the quote's own
+      // field (scripts/migrations/20261216-template-fields.ts moves existing values and archives the old fields).
       field("project", "permit_number", "text", L("Permit number", "Numéro de permis"), { showInList: true }),
+      field("project", "work_type", "list", L("Type of work", "Type de travaux"), {
+        showInList: true,
+        filterable: true,
+        options: options([
+          ["new_build", "New build", "Construction neuve"],
+          ["extension", "Extension", "Extension"],
+          ["renovation", "Renovation", "Rénovation"],
+          ["roof_waterproofing", "Roof waterproofing", "Étanchéité toiture"],
+          ["basement_waterproofing", "Basement waterproofing", "Étanchéité sous-sol"],
+          ["repair", "Repair", "Réparation"],
+        ]),
+      }),
+      field("project", "surface_m2", "number", L("Surface (m²)", "Surface (m²)"), { decimals: 2, showInList: true }),
+      field("project", "substrate", "list", L("Substrate", "Support"), {
+        options: options([
+          ["concrete", "Concrete", "Béton"],
+          ["steel_deck", "Steel deck", "Bac acier"],
+          ["timber", "Timber", "Bois"],
+          ["masonry", "Masonry", "Maçonnerie"],
+          ["existing_membrane", "Existing membrane", "Ancienne étanchéité"],
+        ]),
+      }),
       field("project", "waterproofing_system", "list", L("Waterproofing system", "Système d'étanchéité"), {
+        showInList: true,
+        filterable: true,
         options: options([
           ["bitumen", "Bitumen", "Bitume"],
           ["epdm", "EPDM", "EPDM"],
@@ -99,7 +124,13 @@ export const INDUSTRY_TEMPLATE_SEEDS: Array<Record<string, unknown>> = [
           ["liquid", "Liquid membrane", "Membrane liquide"],
         ]),
       }),
-      field("quote", "validity_days", "number", L("Validity (days)", "Validité (jours)"), { decimals: 0 }),
+      field("project", "guarantee", "list", L("Guarantee", "Garantie"), {
+        options: options([
+          ["ten_year", "Ten-year (décennale)", "Décennale"],
+          ["two_year", "Two-year (biennale)", "Biennale"],
+          ["completion", "Completion (parfait achèvement)", "Parfait achèvement"],
+        ]),
+      }),
       field("task", "lot_code", "text", L("Lot code", "Code lot")),
     ],
     workflows: [

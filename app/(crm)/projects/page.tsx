@@ -47,7 +47,7 @@ const VIEW_STORAGE_KEY = 'crm.projects.viewMode.v1';
 const PAGE_SIZE = 20;
 const BOARD_SIZE = 100;
 
-type SortField = 'updatedAt' | 'number' | 'name' | 'startDate' | 'endDate';
+type SortField = 'updatedAt' | 'number' | 'name' | 'startDate' | 'endDate' | 'budget' | 'progress';
 type Filters = { statuses: ProjectStatus[]; clientId: string; supervisorId: string; memberId: string; dateFrom: string; dateTo: string };
 const EMPTY_FILTERS: Filters = { statuses: [], clientId: '', supervisorId: '', memberId: '', dateFrom: '', dateTo: '' };
 
@@ -170,11 +170,11 @@ function FilterFields({
 const cityOf = (project: ProjectListItem): string => (typeof project.siteAddress?.city === 'string' ? project.siteAddress.city : '');
 
 /** A column title that sorts the list: first click ascending, then descending. */
-function SortHead({ field, sort, onSort, label }: { field: SortField; sort: { by: SortField; order: 'asc' | 'desc' }; onSort: (field: SortField) => void; label: string }) {
+function SortHead({ field, sort, onSort, label, className }: { field: SortField; sort: { by: SortField; order: 'asc' | 'desc' }; onSort: (field: SortField) => void; label: string; className?: string }) {
   const active = sort.by === field;
   const Icon = !active ? ArrowUpDownIcon : sort.order === 'asc' ? ArrowUpIcon : ArrowDownIcon;
   return (
-    <TableHead aria-sort={active ? (sort.order === 'asc' ? 'ascending' : 'descending') : 'none'}>
+    <TableHead className={className} aria-sort={active ? (sort.order === 'asc' ? 'ascending' : 'descending') : 'none'}>
       <button type="button" className="inline-flex min-h-9 items-center gap-1 font-medium hover:text-foreground" onClick={() => onSort(field)} data-testid={`project-sort-${field}`}>
         {label}
         <Icon className={cn('size-3.5', !active && 'opacity-40')} aria-hidden />
@@ -482,8 +482,8 @@ export default function ProjectsPage() {
                     <TableHead>{t('colManager')}</TableHead>
                     <TableHead>{t('colTeam')}</TableHead>
                     <SortHead field="startDate" sort={sort} onSort={toggleSort} label={t('colDates')} />
-                    {canViewFinancials ? <TableHead className="text-right">{t('colBudget')}</TableHead> : null}
-                    <TableHead>{t('colProgress')}</TableHead>
+                    {canViewFinancials ? <SortHead field="budget" sort={sort} onSort={toggleSort} label={t('colBudget')} className="text-right" /> : null}
+                    <SortHead field="progress" sort={sort} onSort={toggleSort} label={t('colProgress')} />
                     <CustomFieldHeads columns={cfColumns} />
                   </TableRow>
                 </TableHeader>

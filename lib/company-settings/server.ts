@@ -43,22 +43,26 @@ export async function defaultInvoiceDueDate(params: { companyId: string; date: D
   return new Date(params.date.getTime() + defaults.paymentTermsDays * DAY_MS);
 }
 
-/** Legal block (legal mentions + terms and conditions) and footer of a quote / invoice PDF. */
+/**
+ * Legal block and footer of a quote / invoice PDF. Invoices print the legal mentions and the terms together; a quote
+ * gets its terms apart (v3 I27: "Conditions générales de vente", and the CGV sentence above the signature only then).
+ */
 export async function documentTextExtras(params: {
   companyId: string;
   entity: "quote" | "invoice";
   locale: Locale;
-}): Promise<{ legalMentions?: string; footerText?: string; introText?: string }> {
+}): Promise<{ legalMentions?: string; footerText?: string; introText?: string; termsText?: string }> {
   const { documentTexts } = await loadCompanySettingsView(params.companyId);
-  const legal = [localizedOrNull(documentTexts.legalMentions, params.locale), localizedOrNull(documentTexts.termsAndConditions, params.locale)]
-    .filter(Boolean)
-    .join("\n\n");
+  const mentions = localizedOrNull(documentTexts.legalMentions, params.locale);
+  const terms = localizedOrNull(documentTexts.termsAndConditions, params.locale);
+  const legal = params.entity === "quote" ? mentions : [mentions, terms].filter(Boolean).join("\n\n");
   const footer = localizedOrNull(params.entity === "quote" ? documentTexts.quoteFooter : documentTexts.invoiceFooter, params.locale);
   const intro = params.entity === "quote" ? localizedOrNull(documentTexts.quoteIntro, params.locale) : null;
   return {
     ...(legal ? { legalMentions: legal } : {}),
     ...(footer ? { footerText: footer } : {}),
     ...(intro ? { introText: intro } : {}),
+    ...(params.entity === "quote" && terms ? { termsText: terms } : {}),
   };
 }
 

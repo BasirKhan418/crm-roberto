@@ -17,6 +17,8 @@ import mongoose from "mongoose";
 import sharp from "sharp";
 
 import ConnectDb from "@/db/connectDb";
+import Vehicle from "@/db/models/Vehicle";
+import VehicleReminder from "@/db/models/VehicleReminder";
 import { hashFeedToken } from "@/db/repository/calendar";
 import { ensureDefaultTemplate } from "@/db/repository/checklist";
 import { ensureSequenceAtLeast } from "@/db/repository/counter";
@@ -160,6 +162,8 @@ export type SeedCompany = {
    * yesterday without a rate (hoursWithoutRate). Empty for Gamma.
    */
   timeEntries: { technician: string; manager: string; noRate: string };
+  /** Garage sector: a vehicle of client 1 with one open servicing reminder in 90 days (isolation matrix). Empty for Gamma. */
+  vehicles: { car: string; reminder: string };
   /**
    * M04/B2: tenders. review: "Seed DPGF" in status review, a CSV original (bytes written when STORAGE_DRIVER=local)
    * and 6 rows (section 1, items 1.1 / 1.2 with units m² / ml, section 2, item 2.1 in U, a note), linked to client 1.
@@ -390,6 +394,7 @@ async function seedCompany(def: (typeof COMPANY_DEFS)[number]): Promise<SeedComp
     decisions: { recent: "", old: "" },
     share: { active: "", activeToken: "", expired: "", expiredToken: "" },
     timeEntries: { technician: "", manager: "", noRate: "" },
+    vehicles: { car: "", reminder: "" },
     tenders: { review: "" },
     quoteProject: { quote: "", project: "", workItems: [] },
     planning: { technicianToday: "" },
@@ -903,6 +908,28 @@ async function seedCompany(def: (typeof COMPANY_DEFS)[number]): Promise<SeedComp
     costRateSnapshot: null,
   });
   result.timeEntries = { technician: String(technicianEntry._id), manager: String(managerEntry._id), noRate: String(noRateEntry._id) };
+
+  // Garage sector: one customer vehicle and its open servicing reminder.
+  const car = await Vehicle.create({
+    _id: seedObjectId(`vehicle:${def.key}:car`),
+    companyId,
+    clientId: result.clients[0],
+    plate: `${def.key.slice(0, 2).toUpperCase()} 1234`,
+    plateKey: `${def.key.slice(0, 2).toUpperCase()}1234`,
+    make: "Renault",
+    model: "Kangoo",
+    createdBy: ownerId,
+  });
+  const carReminder = await VehicleReminder.create({
+    _id: seedObjectId(`vehicle-reminder:${def.key}:service`),
+    companyId,
+    vehicleId: car._id,
+    clientId: result.clients[0],
+    kind: "service",
+    dueDate: dayOf(90),
+    createdBy: ownerId,
+  });
+  result.vehicles = { car: String(car._id), reminder: String(carReminder._id) };
 
   // M04/B2: one tender in review (CSV original + extracted rows).
   const tenderCsv = Buffer.from(

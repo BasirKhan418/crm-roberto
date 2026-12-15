@@ -15,6 +15,7 @@ import { useAuthMe } from '@/hooks/useAuthMe';
 import { VehicleSnapshotCard } from '@/components/vehicles/VehicleSnapshotCard';
 import { showsConstruction, usesVehicles } from '@/lib/industry/modules';
 import { formatDay, mapsUrl } from '@/lib/business-center/format';
+import { countryName } from '@/lib/countries';
 import { translate } from '@/lib/i18n/messages';
 
 function Info({ label, children }: { label: string; children: React.ReactNode }) {
@@ -62,6 +63,20 @@ export function ProjectOverviewTab({
               notSet
             )}
           </Info>
+          {project.billTo ? (
+            <Info label={translate(locale, 'quoteTerms.billTo')}>
+              <Link href={`/clients/${project.billTo._id}`} className="font-medium hover:text-primary" data-testid="project-bill-to">
+                {project.billTo.name}
+              </Link>
+            </Info>
+          ) : null}
+          {project.architect ? (
+            <Info label={translate(locale, 'quoteTerms.architect')}>
+              <Link href={`/clients/${project.architect._id}`} className="font-medium hover:text-primary" data-testid="project-architect">
+                {project.architect.name}
+              </Link>
+            </Info>
+          ) : null}
           <Info label={t('manager')}>{project.supervisor?.name ?? notSet}</Info>
           <Info label={t('startDate')}>{formatDay(locale, project.startDate) || notSet}</Info>
           <Info label={t('endDate')}>{formatDay(locale, project.endDate) || notSet}</Info>
@@ -110,7 +125,7 @@ export function ProjectOverviewTab({
               <address className="text-sm not-italic">
                 {site.street ? <span className="block">{site.street}</span> : null}
                 <span className="block">{[site.postalCode, site.city].filter(Boolean).join(' ')}</span>
-                {site.country ? <span className="block">{site.country}</span> : null}
+                {site.country ? <span className="block">{countryName(site.country, locale === 'en' ? 'en' : 'fr')}</span> : null}
               </address>
               {site.notes ? <p className="text-xs text-muted-foreground">{site.notes}</p> : null}
               {maps ? (

@@ -150,7 +150,7 @@ const texts = {
     progress: 'Avancement des travaux',
     amendments: 'Avenants',
     completion: 'Procès-verbaux de réception',
-    constructionDashboard: 'Tableau de bord chantiers',
+    constructionDashboard: 'Pilotage chantiers',
     canView: 'Voir',
     canCreate: 'Créer',
     canEdit: 'Modifier',

@@ -83,7 +83,6 @@ const copy = {
     generalLedgerHelp: 'Journal-style debit and credit rows built from purchase and sales documents.',
     csv: 'CSV',
     xlsx: 'XLSX',
-    filterHint: 'Each export card is color-coded by dataset so accounting, VAT, and ledger outputs are easier to distinguish.',
     accountingRowsTone: 'Operational rows',
     vatSummaryTone: 'Tax summary',
     generalLedgerTone: 'Ledger pack',
@@ -92,7 +91,7 @@ const copy = {
   fr: {
     title: 'Exports',
     subtitle: 'Téléchargez les écritures comptables, le résumé TVA et le grand livre avec les mêmes filtres que le tableau.',
-    type: 'Perimetre',
+    type: 'Périmètre',
     status: 'Statut',
     category: 'Catégorie',
     all: 'Tous',
@@ -106,7 +105,6 @@ const copy = {
     generalLedgerHelp: 'Lignes débit et crédit de style journal à partir des achats et ventes.',
     csv: 'CSV',
     xlsx: 'XLSX',
-    filterHint: 'Chaque carte export est coloree par dataset pour mieux distinguer les sorties comptables, TVA et grand livre.',
     accountingRowsTone: 'Lignes opérationnelles',
     vatSummaryTone: 'Synthèse TVA',
     generalLedgerTone: 'Pack grand livre',
@@ -244,14 +242,14 @@ export function AccountingExportsPage({ sessionEndpoint, lookupsEndpoint, downlo
 
   return (
     <div className="space-y-6">
-      <Card className="border-border/70 bg-white/90 py-0 shadow-sm">
-        <CardHeader className="pt-3 xl:pt-4">
-          <CardTitle>{t.title}</CardTitle>
-          <CardDescription>{t.subtitle}</CardDescription>
-        </CardHeader>
-        <CardContent className="space-y-4 pb-4 xl:pb-5">
+      {/* Test report v3 (section 7): the same title block as the other pages. */}
+      <div data-testid="exports-page-header">
+        <h1 className="font-heading text-2xl font-bold tracking-tight">{t.title}</h1>
+        <p className="mt-0.5 text-sm text-muted-foreground">{t.subtitle}</p>
+      </div>
+      <Card className="border-border/70 bg-white/90 py-0 shadow-sm dark:bg-card">
+        <CardContent className="space-y-4 pt-4 pb-4 xl:pb-5">
           <FinancialPeriodSelector value={period} onChange={setPeriod} />
-          <p className="text-sm text-muted-foreground">{t.filterHint}</p>
           <div className="grid gap-3 md:grid-cols-3">
             <div className="space-y-1.5">
               <Label>{t.type}</Label>

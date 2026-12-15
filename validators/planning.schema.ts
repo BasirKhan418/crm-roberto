@@ -73,6 +73,8 @@ export const planningQuerySchema = z
     granularity: z.enum(PLANNING_GRANULARITIES, { message: i18nKey("planning.validation.invalidGranularity") }),
     supervisorId: z.preprocess(emptyToNull, objectId.nullable().optional()),
     status: z.preprocess(emptyToNull, z.enum(PROJECT_STATUSES, { message: i18nKey("planning.validation.invalidStatus") }).nullable().optional()),
+    /** Test report v3 C3: a step of the company's chantier journey (key). */
+    step: z.preprocess(emptyToNull, z.string().trim().max(60).regex(/^[A-Za-z0-9_-]+$/, i18nKey("planning.validation.invalidStatus")).nullable().optional()),
     search: z.preprocess(emptyToNull, z.string().trim().max(100).nullable().optional()),
     /** Test-only "today" override (01-TESTING-STRATEGY §5): ignored unless NODE_ENV=test. */
     asOf: z.preprocess(emptyToNull, day.nullable().optional()),
