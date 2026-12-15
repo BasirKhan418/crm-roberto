@@ -45,7 +45,7 @@ test.describe("tender photo on a phone (administrator)", () => {
       tenderId = body.tender.id;
       expect(body.tender.sourceType).toBe("image");
       await expect(page).toHaveURL(new RegExp(`/tenders/${tenderId}/review$`));
-      await expect(page.getByTestId("review-status")).toHaveText("Review", { timeout: 90_000 });
+      await expect(page.getByTestId("review-status")).toHaveText("To check", { timeout: 90_000 });
 
       // OCR doubts are flagged, not silently corrected.
       const before = await tenderRows(page.request, tenderId);
@@ -83,6 +83,10 @@ test.describe("tender photo on a phone (administrator)", () => {
       await expect(counters).toContainText(`${stillFlagged} to check`);
       await page.getByTestId("review-issues-filter").click();
 
+      // Test report v3 (strict review): lines still to check block the validation until they are marked verified.
+      await expect(page.getByTestId("review-validate-open")).toBeDisabled();
+      await page.getByTestId("review-mark-all-verified").click();
+      await expect(page.getByTestId("review-validate-open")).toBeEnabled();
       await page.getByTestId("review-validate-open").click();
       const validated = page.waitForResponse((candidate) => candidate.url().endsWith(`/api/tenders/${tenderId}/validate`));
       await page.getByTestId("review-validate-submit").click();

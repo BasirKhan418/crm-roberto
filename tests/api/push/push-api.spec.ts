@@ -124,7 +124,7 @@ test.describe("PWA files", () => {
     expect(response.status()).toBe(200);
     expect(response.headers()["content-type"]).toContain("manifest+json");
     const manifest = await response.json();
-    expect(manifest).toMatchObject({ name: "ROBY HUB", short_name: "ROBY", display: "standalone", start_url: "/dashboard", scope: "/" });
+    expect(manifest).toMatchObject({ name: "ROBY HUB", short_name: "ROBY HUB", display: "standalone", start_url: "/dashboard", scope: "/" });
     const icons = manifest.icons as Array<{ src: string; sizes: string; purpose: string }>;
     for (const size of ["192x192", "512x512"]) {
       expect(icons.some((icon) => icon.sizes === size && icon.purpose === "any")).toBe(true);

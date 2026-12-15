@@ -141,8 +141,10 @@ describe("defaults on new documents", () => {
 describe("document texts on PDFs", () => {
   it("quote extras carry legal mentions + terms, footer and intro in the document locale", async () => {
     await configure(tenant);
+    // Report v3 I27: a quote prints its terms (CGV) in their own section, after the legal mentions.
     expect(await buildPdfExtras({ companyId: tenant.companyId, entity: "quote", locale: "fr" })).toEqual({
-      legalMentions: "RCS Luxembourg B123456\n\nCGV disponibles sur demande",
+      legalMentions: "RCS Luxembourg B123456",
+      termsText: "CGV disponibles sur demande",
       footerText: "Merci de votre confiance",
       introText: "Suite à notre visite",
     });

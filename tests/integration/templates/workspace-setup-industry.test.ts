@@ -88,7 +88,7 @@ describe("POST /api/workspace-setup with an industry", () => {
     expect(company).toMatchObject({ industryKey: "construction", appliedTemplates: [{ key: "construction", version: 1 }] });
     const fields = await CustomFieldDefinition.find({ companyId: company!._id }).lean();
     expect(fields.map((field) => `${field.entity}.${field.key}`).sort()).toEqual(
-      ["project.permit_number", "project.site_access_info", "project.waterproofing_system", "quote.validity_days", "task.lot_code"].sort()
+      ["project.permit_number", "project.work_type", "project.surface_m2", "project.substrate", "project.waterproofing_system", "project.guarantee", "task.lot_code"].sort()
     );
     expect(await WorkflowDefinition.countDocuments({ companyId: company!._id, entity: "project", isActive: true })).toBe(1);
     const settings = await CompanySettings.findOne({ companyId: company!._id }).lean<{ terminology: Record<string, { en: string; fr: string }> }>();

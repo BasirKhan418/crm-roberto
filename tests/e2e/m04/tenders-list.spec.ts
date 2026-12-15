@@ -31,7 +31,7 @@ test.describe("tenders list (administrator)", () => {
     await expect(page.locator("main main").getByRole("heading", { level: 1, name: "Tenders" })).toBeVisible();
     const row = page.getByTestId(`tender-row-${alpha.tenders.review}`);
     await expect(row).toContainText("Seed DPGF");
-    await expect(page.getByTestId(`tender-status-${alpha.tenders.review}`)).toHaveText("Review");
+    await expect(page.getByTestId(`tender-status-${alpha.tenders.review}`)).toHaveText("To check");
     await expect(row.getByRole("link", { name: "Review" })).toHaveAttribute("href", `/tenders/${alpha.tenders.review}/review`);
 
     await page.getByTestId("tender-search").fill(`no-such-tender-${randomUUID()}`);
@@ -68,10 +68,10 @@ test.describe("tenders list (administrator)", () => {
       await expect(page).toHaveURL(new RegExp(`/tenders/${tenderId}/review$`));
       // Let the review page finish loading: WebKit aborts its in-flight /api/me on navigation, and the page guard
       // then redirects (same guard as every CRM page), which would interrupt the next goto.
-      await expect(page.getByTestId("review-status")).toHaveText("Review");
+      await expect(page.getByTestId("review-status")).toHaveText("To check");
       await page.goto("/tenders");
       await page.getByTestId("tender-search").fill(title);
-      await expect(page.getByTestId(`tender-status-${tenderId}`)).toHaveText("Review");
+      await expect(page.getByTestId(`tender-status-${tenderId}`)).toHaveText("To check");
     } finally {
       expect((await page.request.delete(`/api/tenders/${tenderId}`)).status()).toBe(200);
     }

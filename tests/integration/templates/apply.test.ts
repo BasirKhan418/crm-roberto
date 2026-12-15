@@ -75,14 +75,16 @@ describe("applyTemplateToCompany", () => {
     expect(result.success).toBe(true);
     if (!result.success) return;
     expect(result.data.applied).toBe(true);
-    expect(result.data.summary).toMatchObject({ conflict: 0, customFields: ["project.site_access_info", "project.permit_number", "project.waterproofing_system", "quote.validity_days", "task.lot_code"] });
+    expect(result.data.summary).toMatchObject({ conflict: 0, customFields: ["project.permit_number", "project.work_type", "project.surface_m2", "project.substrate", "project.waterproofing_system", "project.guarantee", "task.lot_code"] });
 
     const fields = await CustomFieldDefinition.find({ companyId: tenant.companyId }).sort({ entity: 1, order: 1 }).lean();
     expect(fields.map((field) => `${field.entity}.${field.key}:${field.type}:${field.order}`)).toEqual([
-      "project.site_access_info:text:0",
-      "project.permit_number:text:1",
-      "project.waterproofing_system:list:2",
-      "quote.validity_days:number:0",
+      "project.permit_number:text:0",
+      "project.work_type:list:1",
+      "project.surface_m2:number:2",
+      "project.substrate:list:3",
+      "project.waterproofing_system:list:4",
+      "project.guarantee:list:5",
       "task.lot_code:text:0",
     ]);
     expect(fields.every((field) => String(field.createdBy) === tenant.admin.id)).toBe(true);
@@ -131,7 +133,7 @@ describe("applyTemplateToCompany", () => {
     expect(results.filter((result) => result.success && result.data.applied)).toHaveLength(1);
     expect(results.every((result) => result.success)).toBe(true);
     const after = await counts(tenant.companyId);
-    expect(after).toMatchObject({ fields: 5, workflows: 1, applied: 1 });
+    expect(after).toMatchObject({ fields: 7, workflows: 1, applied: 1 });
   });
 
   it("a new template version is applied again and only adds what is missing", async () => {
@@ -149,7 +151,7 @@ describe("applyTemplateToCompany", () => {
 
   it("never modifies existing fields, workflows, terminology or stored defaults", async () => {
     const sameType = await makeCustomFieldDefinition({ companyId: tenant.companyId, createdBy: tenant.admin.id, entity: "project", key: "permit_number", type: "text", label: L("Our permit", "Notre permis") });
-    const otherType = await makeCustomFieldDefinition({ companyId: tenant.companyId, createdBy: tenant.admin.id, entity: "project", key: "site_access_info", type: "number", label: L("Access", "Accès") });
+    const otherType = await makeCustomFieldDefinition({ companyId: tenant.companyId, createdBy: tenant.admin.id, entity: "project", key: "surface_m2", type: "text", label: L("Surface", "Surface") });
     const workflow = await makeWorkflowDefinition({
       companyId: tenant.companyId,
       createdBy: tenant.admin.id,
@@ -182,10 +184,12 @@ describe("applyTemplateToCompany", () => {
     expect(result.success).toBe(true);
     if (!result.success) return;
     expect(result.data.plan.customFields.map((row) => [row.key, row.action])).toEqual([
-      ["site_access_info", "conflict"],
       ["permit_number", "skip-existing"],
+      ["work_type", "create"],
+      ["surface_m2", "conflict"],
+      ["substrate", "create"],
       ["waterproofing_system", "create"],
-      ["validity_days", "create"],
+      ["guarantee", "create"],
       ["lot_code", "create"],
     ]);
     expect(result.data.plan.workflows[0]).toMatchObject({ action: "skip-existing", reason: "activeWorkflow" });
@@ -219,7 +223,7 @@ describe("applyTemplateToCompany", () => {
     expect(await counts(other.companyId)).toMatchObject({ fields: 0, workflows: 0, applied: 0 });
     // The same apply then succeeds normally.
     expect((await apply()).success).toBe(true);
-    expect(await counts(tenant.companyId)).toMatchObject({ fields: 5, workflows: 1, applied: 1 });
+    expect(await counts(tenant.companyId)).toMatchObject({ fields: 7, workflows: 1, applied: 1 });
   });
 
   it("a stale planHash → 409 planChanged, nothing written; a deleted company → 404", async () => {
@@ -269,7 +273,7 @@ describe("company routes", () => {
       "carpenter",
       "gardener",
     ]);
-    expect(body.items[0]).toMatchObject({ icon: "HardHat", version: 1, counts: { customFields: 5, workflows: 1, terminology: 6, productUnits: 9, dashboardWidgets: 4 } });
+    expect(body.items[0]).toMatchObject({ icon: "HardHat", version: 1, counts: { customFields: 7, workflows: 1, terminology: 6, productUnits: 9, dashboardWidgets: 4 } });
     expect(body.current).toEqual({ industryKey: null, appliedTemplates: [] });
   });
 

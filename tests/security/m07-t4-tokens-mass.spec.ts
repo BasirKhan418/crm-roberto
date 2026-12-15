@@ -286,7 +286,10 @@ test("standard invoice mass assignment: project-billing fields (invoiceKind, pro
       expect(stored).toMatchObject({ status: "unpaid", totalExcludingTax: 10000, companyId: alpha.id });
       expect(stored.invoiceNumber).not.toBe("FAC-1999-999");
       expect(stored.paymentToken).not.toBe("forged");
-      for (const key of ["progressLines", "creditNoteOfInvoiceId", "projectId", "scheduleEntryId"] as const) {
+      // projectId is a real field of a standard invoice since the garage sector (a repair order): it is kept when the
+      // project belongs to the same company and client (another company's is refused below).
+      expect(stored.projectId).toBe(own!.projectId);
+      for (const key of ["progressLines", "creditNoteOfInvoiceId", "scheduleEntryId"] as const) {
         const value = stored[key];
         expect(value === undefined || value === null || (Array.isArray(value) && value.length === 0), `${key}: ${JSON.stringify(value)}`).toBe(true);
       }
@@ -298,6 +301,14 @@ test("standard invoice mass assignment: project-billing fields (invoiceKind, pro
     const patched = await send(request, "PATCH", `/api/invoices/${invoiceId}`, as(alpha), { subject: "T4 patched", ...forged });
     expect(patched.status(), await patched.text()).toBe(200);
     await check();
+    // A project of another company cannot be linked.
+    const foreign = await send(request, "POST", "/api/invoices", as(alpha), {
+      clientId: alpha.clients[0],
+      dueDate: `${new Date().getUTCFullYear() + 1}-12-31`,
+      lineItems: [{ lineType: "custom", name: "Travaux", quantity: 1, unitPriceExcludingTax: 10000, vatRate: 17 }],
+      projectId: beta.projects.inProgress,
+    });
+    expect(foreign.status(), await foreign.text()).toBe(400);
     // Still a standard invoice: the project-billing immutability guard does not apply, the credit-note route treats it as standard.
     const context = (await (await send(request, "GET", `/api/invoices/${invoiceId}/credit-note/preview`, as(alpha))).json()).item as { invoiceKind: string; lines: unknown[] };
     expect(context).toMatchObject({ invoiceKind: "standard", lines: [] });

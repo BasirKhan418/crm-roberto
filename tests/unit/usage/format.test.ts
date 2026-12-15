@@ -1,7 +1,7 @@
 /** M06/F5: usage card helpers (bytes in EN/FR units, minutes rounded up, percent capped, 0 limit = 0 %). */
 import { describe, expect, it } from "vitest";
 
-import { formatBytes, secondsToMinutes, usagePercent } from "@/lib/usage/format";
+import { formatBytes, formatBytesAs, secondsToMinutes, usagePercent } from "@/lib/usage/format";
 
 describe("formatBytes", () => {
   it.each([
@@ -44,5 +44,16 @@ describe("usagePercent", () => {
     [-5, 100, 0],
   ])("%d of %d → %d %%", (used, limit, percent) => {
     expect(usagePercent(used, limit)).toBe(percent);
+  });
+});
+
+describe("formatBytesAs (test report v3 I21: one unit per meter)", () => {
+  it.each([
+    [0, 5 * 1024 ** 3, "fr", "0 Go"],
+    [200 * 1024 ** 2, 5 * 1024 ** 3, "fr", "0,2 Go"],
+    [1536, 0, "en", "1.5 KB"],
+    [0, 0, "fr", "0 o"],
+  ] as const)("%d bytes against %d → %s", (bytes, reference, locale, expected) => {
+    expect(formatBytesAs(bytes, reference, locale)).toBe(expected);
   });
 });

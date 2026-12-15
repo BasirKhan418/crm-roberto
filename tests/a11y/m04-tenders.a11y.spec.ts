@@ -43,7 +43,7 @@ const WORK_ITEM = alpha.quoteProject.workItems[1];
 
 async function openReview(page: Page) {
   await page.goto(`/tenders/${TENDER}/review`);
-  await expect(page.getByTestId("review-status")).toHaveText("Review");
+  await expect(page.getByTestId("review-status")).toHaveText("To check");
   await expect(page.locator('[role="row"][data-row-id]').first()).toBeVisible();
   await expect(page.getByTestId("review-save-state")).toHaveAttribute("data-state", "saved");
 }
@@ -149,7 +149,7 @@ test.describe("M04 accessibility (axe)", () => {
       try {
         await page.goto(`/quotes/${quoteId}/edit`);
         await expect(page.getByTestId("quote-line-0")).toHaveAttribute("data-kind", "section");
-        await expect(page.getByTestId("quote-line-subtotal-0")).toContainText("250,00");
+        await expect(page.getByTestId("quote-line-subtotal-0")).toContainText("250.00");
         await expectNoSeriousViolations(page, `structured quote editor (${viewport.name})`);
         await page.goto(`/quotes/${quoteId}`);
         await expect(page.getByTestId("quote-structured-lines")).toBeVisible();

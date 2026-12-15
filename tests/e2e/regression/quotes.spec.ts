@@ -36,8 +36,10 @@ test.describe("quotes (regression)", () => {
     await expect(page.locator("#quote-number")).not.toHaveValue("");
     const quoteNumber = await page.locator("#quote-number").inputValue();
 
-    await page.getByPlaceholder("Search a client").click();
-    await page.getByPlaceholder("Search a client").fill(clientName);
+    // Two client fields since report v3 I22: the client itself, then "Bill to".
+    const clientPicker = page.locator("#quote-client-input");
+    await clientPicker.click();
+    await clientPicker.fill(clientName);
     await page.getByRole("button", { name: new RegExp(clientName) }).first().click();
 
     await page.locator("#quote-subject").fill(`E2E quote ${testInfo.project.name}`);
@@ -77,7 +79,7 @@ test.describe("quotes (regression)", () => {
     const sendDialog = page.getByRole("dialog", { name: "Send quote by email" });
     await expect(sendDialog).toBeVisible();
     await sendDialog.locator("#send-quote-email").fill(clientEmail);
-    await sendDialog.getByRole("button", { name: /Send for signing|Resend signing link/ }).click();
+    await sendDialog.getByTestId("send-quote-submit").click();
     await expectToast(page, "Quote sent successfully");
 
     // ── email lands in the outbox with the public signing link ─────────
@@ -99,6 +101,9 @@ test.describe("quotes (regression)", () => {
       await clientPage.addInitScript(() => window.localStorage.setItem("crm-locale", "en"));
       await clientPage.goto(new URL(signUrl).pathname);
       await expect(clientPage.getByRole("heading", { name: "Complete the agreement" })).toBeVisible();
+      // Test report v3 I4/I26: the signer gives a name and ticks « Lu et approuvé » before signing.
+      await clientPage.getByTestId("sign-signer-name").fill("Client Signer");
+      await clientPage.getByTestId("sign-approval").click();
       await drawSignature(clientPage);
       await clientPage.getByRole("button", { name: "Sign and complete quote" }).click();
       await expect(clientPage.getByRole("heading", { name: "Quote signed successfully" })).toBeVisible();

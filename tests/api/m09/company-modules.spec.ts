@@ -51,6 +51,8 @@ const catalogueItem = z
     dependsOn: z.array(z.string()),
     prices: z.object({ monthlyCents: z.number().int().nullable(), yearlyCents: z.number().int().nullable(), currency: z.string() }).strict(),
     trialDays: z.number().int().min(0),
+    // G-09: the company's trade asks for this module.
+    recommended: z.boolean(),
   })
   .strict();
 const requestItem = z

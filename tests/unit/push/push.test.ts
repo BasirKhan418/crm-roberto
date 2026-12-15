@@ -165,7 +165,7 @@ describe("validators", () => {
 describe("manifest and public PWA paths", () => {
   it("describes an installable standalone app with 192/512 icons, maskable variants and /dashboard start", () => {
     const value = manifest();
-    expect(value).toMatchObject({ name: "ROBY HUB", short_name: "ROBY", display: "standalone", start_url: "/dashboard", scope: "/" });
+    expect(value).toMatchObject({ name: "ROBY HUB", short_name: "ROBY HUB", display: "standalone", start_url: "/dashboard", scope: "/" });
     const sizes = (value.icons ?? []).map((icon) => `${icon.sizes}:${icon.purpose}`);
     expect(sizes).toEqual(expect.arrayContaining(["192x192:any", "512x512:any", "192x192:maskable", "512x512:maskable"]));
     expect(value.theme_color).toMatch(/^#[0-9a-f]{6}$/);

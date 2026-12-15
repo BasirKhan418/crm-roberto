@@ -39,7 +39,7 @@ test.describe("tender review (administrator)", () => {
     const id = await createTender(page.request, fixtureFile("dpgf-gros-oeuvre.xlsx", XLSX_MIME), { title: `F2 xlsx ${randomUUID()}` });
     try {
       await page.goto(`/tenders/${id}/review`);
-      await expect(page.getByTestId("review-status")).toHaveText("Review");
+      await expect(page.getByTestId("review-status")).toHaveText("To check");
       const rows = rowLocator(page);
       await expect(rows.first()).toBeVisible();
       for (let index = 0; index < 5; index += 1) {

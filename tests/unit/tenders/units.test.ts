@@ -40,7 +40,7 @@ describe("normalizeUnit", () => {
     expect(isUnitToken(unit.trim())).toBe(true);
   });
 
-  it.each([["km"], ["j"], ["sac"], [""], ["   "], [null], [undefined]])("unknown %j → null", (unit) => {
+  it.each([["km"], ["zz"], ["palette"], [""], ["   "], [null], [undefined]])("unknown %j → null", (unit) => {
     expect(normalizeUnit(unit)).toBeNull();
   });
 });

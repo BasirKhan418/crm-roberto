@@ -309,3 +309,36 @@ describe("test-only overrides", () => {
     expect(bypassesCache(null, "test")).toBe(false);
   });
 });
+
+describe("test report v3 I19: chantier team and chantiers to plan", () => {
+  it("shows the team on the chantier's days without planning them", () => {
+    const result = buildPlanning(input({ projects: [project({ startDate: "2026-12-02", endDate: "2026-12-03", team: ["u1"] })] }));
+    const tom = result.people[0];
+    expect(tom.teamByBucket.map((ids) => ids.length)).toEqual([0, 0, 1, 1, 0, 0, 0]);
+    expect(tom.teamByBucket[2]).toEqual(["p1"]);
+    // Only an assignment plans someone: availability and today's totals are unchanged.
+    expect(tom.availabilityByBucket[2]).toBe("available");
+    expect(result.totals.assignedEmployees).toBe(0);
+  });
+
+  it("drops the team chip on days the person is planned on that chantier", () => {
+    const result = buildPlanning(
+      input({
+        projects: [project({ team: ["u1"] })],
+        assignments: [{ _id: "as1", projectId: "p1", userId: "u1", role: "worker", startDate: "2026-12-02", endDate: "2026-12-02" }],
+      })
+    );
+    expect(result.people[0].assignmentsByBucket[2]).toEqual(["p1"]);
+    expect(result.people[0].teamByBucket[2]).toEqual([]);
+    expect(result.people[0].teamByBucket[3]).toEqual(["p1"]);
+  });
+
+  it("offers every chantier to plan, not only the rows of the period", () => {
+    const sites = [
+      { id: "p1", number: "PRJ-2026-001", name: "Site", startDate: "2026-12-01" },
+      { id: "p9", number: "PRJ-2026-009", name: "Later", startDate: "2027-03-01" },
+    ];
+    expect(buildPlanning(input({ assignableSites: sites })).assignableSites).toEqual(sites);
+    expect(buildPlanning(input()).assignableSites).toEqual([{ id: "p1", number: "PRJ-2026-001", name: "Site", startDate: "2026-12-01" }]);
+  });
+});

@@ -21,6 +21,8 @@ const CLIENT_NAME = "Alpha Bâtiment Client 1";
 const CLIENT_EMAIL = "client1@alpha-clients.test";
 type ExpectedRow = { kind: string; number: string | null; description: string; unit: string | null; quantity: number | null };
 const expected = (JSON.parse(readFileSync(path.join(TENDER_FIXTURES, `${XLSX}.expected.json`), "utf8")) as { rows: ExpectedRow[] }).rows;
+/** Test report v3 I14: the document's title (first row) is kept hidden in the review and does not become a quote line. */
+const quoteRows = expected.slice(1);
 
 async function drawSignature(page: Page) {
   const canvas = page.getByLabel("Signature canvas");
@@ -61,7 +63,7 @@ test.describe("tender xlsx → quote → signature → project (administrator)",
       await expect(page).toHaveURL(new RegExp(`/tenders/${tenderId}/review$`));
 
       // ── review: exact order and numbering, one quantity edited ──────────
-      await expect(page.getByTestId("review-status")).toHaveText("Review", { timeout: 60_000 });
+      await expect(page.getByTestId("review-status")).toHaveText("To check", { timeout: 60_000 });
       const rows = page.locator('[role="row"][data-row-id]');
       await expect(rows.first()).toBeVisible();
       for (let index = 0; index < 6; index += 1) {
@@ -88,22 +90,22 @@ test.describe("tender xlsx → quote → signature → project (administrator)",
 
       // ── editor: sections + subtotals, 3 prices typed with Tab ────────────
       await page.goto(`/quotes/${quoteId}/edit`);
+      await expect(page.getByTestId("quote-line-0")).toHaveAttribute("data-kind", "section");
       await expect(page.getByTestId("quote-line-1")).toHaveAttribute("data-kind", "section");
-      await expect(page.getByTestId("quote-line-2")).toHaveAttribute("data-kind", "section");
-      await expect(page.getByTestId("quote-line-3")).toHaveAttribute("data-kind", "item");
+      await expect(page.getByTestId("quote-line-2")).toHaveAttribute("data-kind", "item");
       await expect(page.getByTestId("quote-line-qty").first()).toHaveValue("10.5");
       const price = (index: number) => page.getByTestId(`quote-line-price-${index}`).locator("input");
-      await price(3).fill("10");
+      await price(2).fill("10");
       await page.keyboard.press("Tab");
-      await expect(price(4)).toBeFocused();
+      await expect(price(3)).toBeFocused();
       await page.keyboard.type("20");
       await page.keyboard.press("Tab");
-      await expect(price(5)).toBeFocused();
+      await expect(price(4)).toBeFocused();
       await page.keyboard.type("5");
-      await price(5).blur();
+      await price(4).blur();
       // 10.5 × 10 + 18.76 × 20 + 16.4 × 5 = 105.00 + 375.20 + 82.00 = 562.20 (section 1.1 and its parent 1)
-      await expect(page.getByTestId("quote-line-subtotal-2")).toContainText("562,20");
-      await expect(page.getByTestId("quote-line-subtotal-1")).toContainText("562,20");
+      await expect(page.getByTestId("quote-line-subtotal-1")).toContainText("562.20");
+      await expect(page.getByTestId("quote-line-subtotal-0")).toContainText("562.20");
       if (mobile) await expectNoHorizontalScroll(page);
       const saved = page.waitForResponse((response) => response.url().endsWith(`/api/quotes/${quoteId}`) && response.request().method() === "PATCH");
       await page.getByRole("button", { name: "Save changes" }).first().click();
@@ -112,16 +114,16 @@ test.describe("tender xlsx → quote → signature → project (administrator)",
       await expect(page).toHaveURL(/\/quotes$/);
       const savedQuote = (await (await page.request.get(`/api/quotes/${quoteId}`)).json()) as { data: { totalExcludingTax: number; lineItems: Array<{ quantity: number }> } };
       expect(savedQuote.data.totalExcludingTax).toBe(56220);
-      expect(savedQuote.data.lineItems).toHaveLength(expected.length);
+      expect(savedQuote.data.lineItems).toHaveLength(quoteRows.length);
       await page.goto(`/quotes/${quoteId}`);
-      await expect(page.getByTestId("quote-structured-lines")).toContainText("Subtotal 1.1");
+      await expect(page.getByTestId("quote-structured-lines")).toContainText("Subtotal section 1.1");
 
       // ── send for signing → email in the outbox → client signs ────────────
       await page.getByRole("button", { name: "Send for signing" }).first().click();
       const sendDialog = page.getByRole("dialog", { name: "Send quote by email" });
       await expect(sendDialog).toBeVisible();
       await sendDialog.locator("#send-quote-email").fill(CLIENT_EMAIL);
-      await sendDialog.getByRole("button", { name: /Send for signing|Resend signing link/ }).click();
+      await sendDialog.getByTestId("send-quote-submit").click();
       await expectToast(page, "Quote sent successfully");
       let signUrl = "";
       await expect
@@ -137,6 +139,9 @@ test.describe("tender xlsx → quote → signature → project (administrator)",
         await clientPage.addInitScript(() => window.localStorage.setItem("crm-locale", "en"));
         await clientPage.goto(new URL(signUrl).pathname);
         await expect(clientPage.getByRole("heading", { name: "Complete the agreement" })).toBeVisible();
+        // Test report v3 I4/I26: the signer gives a name and ticks « Lu et approuvé » before signing.
+        await clientPage.getByTestId("sign-signer-name").fill("Client Signer");
+        await clientPage.getByTestId("sign-approval").click();
         await drawSignature(clientPage);
         await clientPage.getByRole("button", { name: "Sign and complete quote" }).click();
         await expect(clientPage.getByRole("heading", { name: "Quote signed successfully" })).toBeVisible();
@@ -161,12 +166,13 @@ test.describe("tender xlsx → quote → signature → project (administrator)",
       const body = (await projectResponse.json()) as { project: { _id: string }; workItemCount: number };
       projectId = body.project._id;
       // Every line but the 4 subtotal rows becomes a work item.
-      expect(body.workItemCount).toBe(expected.filter((row) => row.kind !== "subtotal").length);
+      expect(body.workItemCount).toBe(quoteRows.filter((row) => row.kind !== "subtotal").length);
       await expect(page).toHaveURL(new RegExp(`/projects/${projectId}`));
+      await page.getByTestId("project-group-followUp").click();
       await page.getByTestId("project-tab-workItems").click();
       const items = page.getByTestId("work-items-tab").locator('[data-testid^="work-item-"][data-kind]');
       await expect(items).toHaveCount(body.workItemCount);
-      const inOrder = expected.filter((row) => row.kind !== "subtotal");
+      const inOrder = quoteRows.filter((row) => row.kind !== "subtotal");
       for (let index = 0; index < 6; index += 1) {
         await expect(items.nth(index)).toHaveAttribute("data-kind", inOrder[index].kind);
         await expect(items.nth(index)).toContainText(inOrder[index].description);

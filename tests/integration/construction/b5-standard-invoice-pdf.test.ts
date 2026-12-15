@@ -159,11 +159,12 @@ const STANDARD_VARIANTS: Array<[string, Props]> = [
 /**
  * Captured from the pre-M07 template (c4f7dd1) with the system time frozen at 2026-12-04T10:00:00Z; re-captured after
  * the deliberate layout change of Roberto's review (R-01 logo, R-02 legal footer, R-03 payment summary), whose text is
- * checked in tests/integration/pdf/invoice-pdf-layout.test.ts. Any other change to a standard invoice still fails here.
+ * checked in tests/integration/pdf/invoice-pdf-layout.test.ts. "structured-paid-fr" re-captured once more for report v3
+ * I16 (subtotal rows read "Sous-total section 1"). Any other change to a standard invoice still fails here.
  */
 const EXPECTED_SHA256: Record<string, string> = {
   "plain-fr": "dce1ba0c9a0631f43aa78a6590f8d7df56d557b7995852deb55273b77d7ad927",
-  "structured-paid-fr": "5cab765820ab54b09959edf9d6dcfb98449f50dfbb45bd778313ebcf2259c6af",
+  "structured-paid-fr": "c704e33b3e4a82c490a33452c69ce32cd1ad028d740fcf59866c7b27fdba93af",
   "custom-fields-en": "2699782800037727b3e5d07bacd6079f0f37ff2e2ad46ae5a4aa04b721c11e6b",
   "late-fees-en": "1bf0301d1ef4d1cf7d872e5e22e4c57733b31ea091f663e3de0c8a4f23720c43",
 };

@@ -61,6 +61,7 @@ export const ROUTE_CLASSIFICATION: Record<string, RouteClass> = {
 
   // ── public-token ───────────────────────────────────────────────────────
   "/api/sign/[token]": "public-token",
+  "/api/sign/[token]/pdf": "public-token",
   "/api/calendar/ics/[token]": "public-token",
   // M03/B5: public share links (company resolved from the token record)
   "/api/share/[token]": "public-token",
@@ -282,6 +283,7 @@ export const ROUTE_CLASSIFICATION: Record<string, RouteClass> = {
   // M04/B2: tenders (bills of quantities)
   "/api/tenders": "company",
   "/api/tenders/upload-presign": "company",
+  "/api/tenders/duplicate": "company",
   "/api/tenders/[id]": "company",
   "/api/tenders/[id]/status": "company",
   "/api/tenders/[id]/original": "company",

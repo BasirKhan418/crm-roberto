@@ -70,6 +70,8 @@ const draftSchema = z
         warnings: z.array(z.object({ code: z.string(), workItemId: z.string(), previousQuantity: z.number(), cumulativeQuantity: z.number() }).strict()),
         after: z.object({ C0: money, A: money, CT: money, I: money, R: money }).strict(),
         recoveryMode: z.enum(["prorata", "final"]),
+        // Test report C6: withheld on progress / final invoices when the schedule carries a percentage.
+        retention: z.object({ percent: z.number(), amount: money, netToPay: money }).strict().nullable(),
       })
       .strict(),
   })
@@ -84,6 +86,9 @@ const issuedSchema = z
 const scheduleSchema = z
   .object({
     advanceRecoveryMode: z.enum(["prorata", "final"]),
+    // Test report C6: retenue de garantie.
+    retentionPercent: z.number().min(0),
+    retentionReleaseDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable(),
     entries: z.array(
       z
         .object({
@@ -123,9 +128,10 @@ const summarySchema = z
         WNI: money,
         percentComplete: z.number(),
         perWorkItem: z.array(z.object({ workItemId: z.string(), contractValue: money, completedValue: money, invoicedValue: money, notInvoicedValue: money }).strict()),
-        invoices: z.array(z.object({ id: z.string(), number: z.string(), kind: z.string(), date: z.string(), ht: money, ttc: money, status: z.string(), paid: money, credited: money }).strict()),
+        invoices: z.array(z.object({ id: z.string(), number: z.string(), kind: z.string(), date: z.string(), ht: money, ttc: money, status: z.string(), paid: money, credited: money, retention: z.object({ percent: z.number(), amount: money, releasedAt: z.string().nullable() }).strict().nullable() }).strict()),
         creditNotes: z.array(z.object({ id: z.string(), number: z.string(), date: z.string(), ht: money, ttc: money, originalInvoiceId: z.string().nullable(), reason: z.string().nullable() }).strict()),
         schedule: scheduleSchema,
+        retention: z.object({ percent: z.number(), releaseDate: z.string().nullable(), withheld: money, released: money, total: money }).strict(),
       })
       .strict(),
   })

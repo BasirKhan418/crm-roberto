@@ -200,7 +200,7 @@ describe("quote → sign → invoice → payment chain", () => {
       { $set: { status: "sent", signatureToken: token, signatureTokenExpiry: new Date(Date.now() + 86_400_000) } }
     );
     const { POST: signPost } = await import("@/app/api/sign/[token]/route");
-    const signResponse = await signPost(jsonRequest(`/api/sign/${token}`, { signatureDataUrl: PNG }), { params: Promise.resolve({ token }) });
+    const signResponse = await signPost(jsonRequest(`/api/sign/${token}`, { signatureDataUrl: PNG, signerName: "Client A", approved: true }), { params: Promise.resolve({ token }) });
     expect(signResponse.status).toBeLessThan(300);
     const signature = await QuoteSignature.findOne({ quoteId }).lean<{ companyId?: unknown } | null>();
     expect(String(signature?.companyId)).toBe(String(companyA));

@@ -82,6 +82,7 @@ test.describe("time and finance (manager)", () => {
     await expect(page.getByTestId("time-totals")).toContainText("7.5 h");
     await expectNoHorizontalScroll(page);
 
+    await page.getByTestId("project-group-finances").click();
     await page.getByTestId("project-tab-finance").click();
     await expect(page.getByTestId("finance-kpi-cost")).toContainText("€450.00");
     await expect(page.getByTestId("finance-kpi-margin")).toContainText("450.00");
@@ -90,6 +91,7 @@ test.describe("time and finance (manager)", () => {
     await expectNoHorizontalScroll(page);
 
     // Clear the day again (0 → DELETE).
+    await page.getByTestId("project-group-followUp").click();
     await page.getByTestId("project-tab-time").click();
     await page.getByTestId("time-prev-week").click();
     await page.getByTestId(`time-cell-${day}`).fill("");

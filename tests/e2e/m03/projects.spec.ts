@@ -88,6 +88,8 @@ test.describe("projects (manager)", () => {
     await expect(page.getByTestId("project-title")).toHaveText(name);
     await expect(page.getByTestId("project-team-list")).toContainText(alpha.users.technician!.name);
 
+    // The tabs are grouped (report I2): the group first, then its tab.
+    await page.getByTestId("project-group-documents").click();
     await page.getByTestId("project-tab-links").click();
     await page.getByTestId("project-link-existing").click();
     await page.getByTestId(`project-link-candidate-${quote._id}`).click();
@@ -140,6 +142,8 @@ test.describe("projects (technician)", () => {
     await expect(page.getByTestId("project-title")).toBeVisible();
     await expect(page.getByTestId("project-count-quotes")).toBeVisible();
     await expect(page.locator("main").first()).not.toContainText("€");
+    // The tabs are grouped (report I2): the group first, then its tab.
+    await page.getByTestId("project-group-documents").click();
     await page.getByTestId("project-tab-links").click();
     await expect(page.getByTestId("project-links-quote")).toBeVisible();
     await expect(page.locator("main").first()).not.toContainText("€");

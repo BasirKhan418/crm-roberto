@@ -57,6 +57,10 @@ export const ID_PARAMS: Record<string, Record<string, Picker>> = {
   "/api/share-links/[id]": { id: (c) => c.share.active },
   "/api/share-links/[id]/email": { id: (c) => c.share.active },
   "/api/time-entries/[id]": { id: (c) => c.timeEntries.manager },
+  // Garage sector: customer vehicles and their maintenance reminders.
+  "/api/vehicles/[id]": { id: (c) => c.vehicles.car },
+  "/api/vehicles/[id]/reminders": { id: (c) => c.vehicles.car },
+  "/api/vehicles/[id]/reminders/[reminderId]": { id: (c) => c.vehicles.car, reminderId: (c) => c.vehicles.reminder },
   // M04/B2: tenders
   "/api/tenders/[id]": { id: (c) => c.tenders.review },
   "/api/tenders/[id]/status": { id: (c) => c.tenders.review },

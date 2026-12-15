@@ -5,6 +5,10 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  autoNumbers,
+  importedTotals,
+  rowTotalCents,
+  uncheckedRowIds,
   canMergeWithNext,
   createHistory,
   editorCounts,
@@ -60,8 +64,8 @@ describe("payload", () => {
   it("non-item rows never carry quantity or prices; blank number/unit become null", () => {
     const rows = [row("a", { kind: "section", quantity: 3, unitPriceExcludingTax: 100, vatRate: 17, number: " 1 " }), row("b", { unit: "  ", unitPriceExcludingTax: 1250, vatRate: 17 })];
     expect(toRowEdits(rows)).toEqual([
-      { rowId: "a", kind: "section", number: "1", description: "Line a", unit: "m2", quantity: null, unitPriceExcludingTax: null, vatRate: null, hidden: false },
-      { rowId: "b", kind: "item", number: null, description: "Line b", unit: null, quantity: 1, unitPriceExcludingTax: 1250, vatRate: 17, hidden: false },
+      { rowId: "a", kind: "section", number: "1", description: "Line a", unit: "m2", quantity: null, unitPriceExcludingTax: null, vatRate: null, hidden: false, verified: false },
+      { rowId: "b", kind: "item", number: null, description: "Line b", unit: null, quantity: 1, unitPriceExcludingTax: 1250, vatRate: 17, hidden: false, verified: false },
     ]);
   });
 
@@ -69,6 +73,20 @@ describe("payload", () => {
     const rows = [row("s", { kind: "section", quantity: null }), row("a", { quantity: null, issues: ["qty_unparsed"] }), row("b", { quantity: 0 }), row("c"), row("h", { quantity: null, hidden: true })];
     expect(missingQuantityRowIds(rows)).toEqual(["a", "b"]);
     expect(editorCounts(rows)).toEqual({ items: 3, sections: 1, issues: 1, hidden: 1 });
+  });
+
+  it("v3 I24: checked rows no longer count as to check; v3 I15: totals and automatic numbers", () => {
+    const rows = [
+      row("s", { kind: "section", number: "1.", quantity: null }),
+      row("a", { quantity: 2, unitPriceExcludingTax: 1000, vatRate: 17, issues: ["unit_unknown"], verified: true }),
+      row("b", { quantity: 3, unitPriceExcludingTax: null, vatRate: null, issues: ["unit_unknown"] }),
+      row("h", { quantity: 1, unitPriceExcludingTax: 999, hidden: true }),
+    ];
+    expect(editorCounts(rows).issues).toBe(1);
+    expect(uncheckedRowIds(rows)).toEqual(["b"]);
+    expect(importedTotals(rows)).toEqual({ totalCents: 2000, unpriced: 1, withoutVat: 1 });
+    expect(rowTotalCents(rows[1])).toBe(2000);
+    expect([...autoNumbers(rows)]).toEqual([["a", "1.1"], ["b", "1.2"]]);
   });
 });
 

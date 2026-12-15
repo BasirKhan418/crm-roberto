@@ -52,9 +52,13 @@ const planningSchema = z
           absenceTypeByBucket: z.array(z.string().nullable()),
           absenceStatusByBucket: z.array(z.enum(["approved", "pending"]).nullable()),
           assignmentsByBucket: z.array(z.array(z.string())),
+          // Test report v3 I19: the sites whose team this person is on, per day.
+          teamByBucket: z.array(z.array(z.string())),
         })
         .strict()
     ),
+    // Test report v3 I19: every site someone can be planned on (the assign dialog), whatever the filters.
+    assignableSites: z.array(z.object({ id: z.string(), number: z.string(), name: z.string(), startDate: day.nullable() }).strict()),
     projectLabels: z.record(z.string(), z.object({ number: z.string(), name: z.string() }).strict()),
     totals: z.object({ activeSites: z.number().int(), upcomingSites: z.number().int(), assignedEmployees: z.number().int(), absentToday: z.number().int(), availableToday: z.number().int() }).strict(),
   })

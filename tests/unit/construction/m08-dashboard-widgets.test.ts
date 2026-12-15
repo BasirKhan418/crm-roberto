@@ -192,6 +192,11 @@ describe("F3 KPI tiles", () => {
     expect(rows.money?.find((tile) => tile.apiKey === "completedHT")?.footnote).toEqual({ apiKey: "marginIndicator", labelKey: "margin", cents: -5_000 });
   });
 
+  it("test report v3 I12: no progress ring without a contract amount (an empty ring read as a loader)", () => {
+    const rows = buildKpiTiles({ ...GOLDEN_KPIS, money: { ...GOLDEN_KPIS.money!, contractualHT: 0 } });
+    expect(rows.money?.find((tile) => tile.apiKey === "completedHT")?.ring).toBeUndefined();
+  });
+
   it("clamps the completed / contract ratio", () => {
     expect(completedRatio(0, 100)).toBe(0);
     expect(completedRatio(-10, 100)).toBe(0);

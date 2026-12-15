@@ -49,13 +49,13 @@ async function json(response: Response) {
 
 async function linkInvoice(tenant: Tenant, client: { _id: mongoose.Types.ObjectId; fullName: string }, sequence: number, projectId: string, total: number, date: string, extra: Record<string, unknown> = {}) {
   const invoice = await makeInvoice({ userId: tenant.admin.id, companyId: tenant.companyId, client, sequence, status: "paid" });
-  await Invoice.collection.updateOne({ _id: invoice._id }, { $set: { projectId: oid(projectId), totalExcludingTax: total, date: new Date(date), ...extra } });
+  await Invoice.collection.updateOne({ _id: invoice._id }, { $set: { projectId: oid(projectId), totalExcludingTax: total * 100, date: new Date(date), ...extra } });
   return invoice;
 }
 
 async function linkQuote(tenant: Tenant, client: { _id: mongoose.Types.ObjectId; fullName: string }, sequence: number, projectId: string, total: number, date: string, status: "accepted" | "draft") {
   const quote = await makeQuote({ userId: tenant.admin.id, companyId: tenant.companyId, client, sequence, status });
-  await Quote.collection.updateOne({ _id: quote._id }, { $set: { projectId: oid(projectId), totalExcludingTax: total, date: new Date(date) } });
+  await Quote.collection.updateOne({ _id: quote._id }, { $set: { projectId: oid(projectId), totalExcludingTax: total * 100, date: new Date(date) } });
 }
 
 async function linkExpense(tenant: Tenant, projectId: string, cents: number, date: string, deleted = false) {
@@ -157,13 +157,23 @@ describe("GET /api/projects/[id]/profitability", () => {
 });
 
 describe("GET /api/profitability", () => {
-  it("groups by project (active projects only, sorted by number) with company totals", async () => {
+  it("groups by project (every chantier of the period, sorted by number; report v3 C10) with company totals", async () => {
     const body = await json(await reportRoute(request("http://localhost/api/profitability?groupBy=project")));
     expect(body.groupBy).toBe("project");
-    expect(body.items!.map((row) => row.number)).toEqual(["PRJ-P-1", "PRJ-P-2"]);
+    expect(body.items!.map((row) => row.number)).toEqual(["PRJ-P-1", "PRJ-P-2", "PRJ-P-3"]);
+    expect(body.items![2]).toMatchObject({ label: "Idle", revenue: 0, totalCost: 0 });
     expect(body.items![0]).toMatchObject({ key: ctx.p1, label: "Kitchen", clientName: "Client One", revenue: 1200, budgetUsedPct: 28 });
-    expect(body.totals).toMatchObject({ revenue: 2000, revenueEstimated: true, labourCost: 480, expenses: 250, totalCost: 730, margin: 1270, hoursWithoutRate: 3, projectCount: 2 });
+    expect(body.totals).toMatchObject({ revenue: 2000, revenueEstimated: true, labourCost: 480, expenses: 250, totalCost: 730, margin: 1270, hoursWithoutRate: 3, projectCount: 3 });
     expect(JSON.stringify(body)).not.toContain("123456");
+  });
+
+  it("estimates a hand-made chantier at its contract amount and leaves cancelled ones out (report v3 C10)", async () => {
+    const client = await makeClient({ userId: A.admin.id, companyId: A.companyId, fullName: "Client Three" });
+    await makeProject({ companyId: A.companyId, createdBy: A.admin.id, clientId: client._id, number: "PRJ-P-4", name: "By hand", budgetAmountExclTax: 15000 });
+    await makeProject({ companyId: A.companyId, createdBy: A.admin.id, clientId: client._id, number: "PRJ-P-5", name: "Dropped", status: "cancelled" } as never);
+    const body = await json(await reportRoute(request("http://localhost/api/profitability?groupBy=project")));
+    expect(body.items!.map((row) => row.number)).toEqual(["PRJ-P-1", "PRJ-P-2", "PRJ-P-3", "PRJ-P-4"]);
+    expect(body.items![3]).toMatchObject({ label: "By hand", revenue: 15000, revenueEstimated: true, totalCost: 0 });
   });
 
   it("groups by client", async () => {

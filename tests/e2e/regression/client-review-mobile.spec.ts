@@ -43,17 +43,22 @@ test.describe("client review: phone layout", () => {
 
   test("dashboard: every quick action is fully visible and nothing scrolls sideways", async ({ page }) => {
     await page.goto("/dashboard");
-    const supplier = page.locator("[data-tour-create-supplier]");
-    await expect(supplier).toBeVisible();
+    await expect(page.getByTestId("quick-actions")).toBeVisible();
     const width = await page.evaluate(() => window.innerWidth);
-    for (const selector of ["[data-tour-create-client]", "[data-tour-create-supplier]", "[data-tour-create-note]", "[data-tour-create-quote]", "[data-tour-new-invoice]"]) {
+    const expectInside = async (selector: string) => {
       const box = await page.locator(selector).boundingBox();
       expect(box, selector).not.toBeNull();
       expect(box!.x, selector).toBeGreaterThanOrEqual(0);
       expect(box!.x + box!.width, selector).toBeLessThanOrEqual(width + 0.5);
       const clipped = await page.locator(selector).evaluate((element) => element.scrollWidth > element.clientWidth + 1);
       expect(clipped, `${selector} text is cut`).toBe(false);
-    }
+    };
+    for (const selector of ["[data-tour-create-quote]", "[data-tour-create-client]", "[data-tour-quick-more]"]) await expectInside(selector);
+    // Test report v3 I1: the main actions stay as buttons, the others are in the "More" menu.
+    await page.getByTestId("quick-more").click();
+    await expect(page.getByTestId("quick-add-supplier")).toBeVisible();
+    for (const selector of ["[data-tour-create-supplier]", "[data-tour-create-note]", "[data-tour-new-invoice]"]) await expectInside(selector);
+    await page.keyboard.press("Escape");
     await expect(page.getByTestId("dashboard-operations")).toBeVisible();
     await expectNoHorizontalScroll(page);
   });

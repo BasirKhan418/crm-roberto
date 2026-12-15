@@ -107,6 +107,11 @@ function asEdits(rows: readonly TenderRowRecord[]): TenderRowEdit[] {
   }));
 }
 
+/** Report v3 I24: flagged rows must be checked before validation — the review screen's « Tout marquer vérifié ». */
+function verifiedEdits(rows: TenderRowEdit[]): TenderRowEdit[] {
+  return rows.map((row) => ({ ...row, verified: true }));
+}
+
 async function save(tenant: Tenant, tender: TenderRecord, rows: TenderRowEdit[], baseUpdatedAt = tender.updatedAt) {
   return updateTenderRows({ companyId: tenant.companyId, id: String(tender._id), userId: tenant.admin.id, rows, baseUpdatedAt: new Date(baseUpdatedAt) });
 }
@@ -269,7 +274,7 @@ describe("POST validate (validateTender)", () => {
       [items[1].rowId, { unitPriceExcludingTax: 999, vatRate: 8 }],
       [items[2].rowId, { unitPriceExcludingTax: 12345, vatRate: null }],
     ]);
-    const saved = await save(A, tender, asEdits(tender.rows).map((row) => ({ ...row, ...(priced.get(row.rowId) ?? {}) })));
+    const saved = await save(A, tender, verifiedEdits(asEdits(tender.rows).map((row) => ({ ...row, ...(priced.get(row.rowId) ?? {}) }))));
     expect(saved.success).toBe(true);
     if (!saved.success) return;
 
@@ -277,14 +282,19 @@ describe("POST validate (validateTender)", () => {
     expect(result.success).toBe(true);
     if (!result.success) return;
     const quote = await Quote.findOne({ _id: result.data.quote._id, companyId: A.companyId }).lean<QuoteDoc>();
-    expect(quote).toMatchObject({ status: "draft", tenderDocumentId: tender._id, clientId: new mongoose.Types.ObjectId(clientA), subject: "DPGF Lot 02" });
+    // Report v3 I14: the subject is the title found in the document (the upload title is the fallback).
+    expect(quote).toMatchObject({ status: "draft", tenderDocumentId: tender._id, clientId: new mongoose.Types.ObjectId(clientA), subject: "Lot 02 Gros œuvre - Résidence Les Tilleuls" });
     const lines = quote!.lineItems;
+    // Report v3 I14: the document's own title (preamble) is hidden on import and never becomes a quote line.
+    const visibleRows = saved.data.rows.filter((row) => !row.hidden);
+    const visibleExpected = expected.filter((_, index) => !saved.data.rows[index].hidden);
+    expect(saved.data.rows.filter((row) => row.hidden).map((row) => row.hiddenReason)).toEqual(["document_header"]);
     expect(lines.map((line) => ({ kind: line.kind, number: line.number, description: line.name, unit: line.unit, quantity: line.kind === "item" ? line.quantity : null }))).toEqual(
-      expected.map((row) => ({ kind: row.kind, number: row.number, description: row.description, unit: row.unit, quantity: row.quantity }))
+      visibleExpected.map((row) => ({ kind: row.kind, number: row.number, description: row.description, unit: row.unit, quantity: row.quantity }))
     );
-    expect(lines.map((line) => line.sourceRowId)).toEqual(saved.data.rows.map((row) => row.rowId));
-    expect(lines.map((line) => line.level)).toEqual(saved.data.rows.map((row) => row.level));
-    expect(lines[saved.data.rows.indexOf(saved.data.rows.find((row) => row.rowId === items[1].rowId)!)]).toMatchObject({ unitPriceExcludingTax: 999, vatRate: 8 });
+    expect(lines.map((line) => line.sourceRowId)).toEqual(visibleRows.map((row) => row.rowId));
+    expect(lines.map((line) => line.level)).toEqual(visibleRows.map((row) => row.level));
+    expect(lines[visibleRows.indexOf(visibleRows.find((row) => row.rowId === items[1].rowId)!)]).toMatchObject({ unitPriceExcludingTax: 999, vatRate: 8 });
 
     const computed = lines.map((line) => computeQuoteLine({ kind: line.kind, quantity: line.quantity, unitPriceExcludingTax: line.unitPriceExcludingTax, baseUnitPriceExcludingTax: line.baseUnitPriceExcludingTax, discountPercentage: 0, vatRate: line.vatRate }));
     const totals = computeQuoteTotalsFromComputedLines(computed);
@@ -320,13 +330,24 @@ describe("POST validate (validateTender)", () => {
     expect(await validate(A, tender)).toMatchObject({ success: false, status: 400, field: "rows", details: { rowIds: ["i21"] } });
     const allHidden = await save(A, tender, asEdits(tender.rows).map((row) => ({ ...row, hidden: true })));
     if (!allHidden.success) throw new Error(allHidden.message);
-    expect(await validate(A, allHidden.data)).toMatchObject({ success: false, status: 400, message: "__i18n__:tenders.review.noLines" });
+    expect(await validate(A, allHidden.data)).toMatchObject({ success: false, status: 400, message: "__i18n__:tenders.review.noItems" });
     expect(await Quote.countDocuments({ companyId: A.companyId })).toBe(0);
+  });
+
+  it("refuses flagged rows nobody checked (report v3 I24) until they are marked verified", async () => {
+    const tender = await smallTender(A);
+    const withQuantity = await save(A, tender, asEdits(tender.rows).map((row) => (row.rowId === "i21" ? { ...row, quantity: 3 } : row)));
+    if (!withQuantity.success) throw new Error(withQuantity.message);
+    expect(await validate(A, withQuantity.data)).toMatchObject({ success: false, status: 400, message: "__i18n__:tenders.review.rowsToCheck", details: { rowIds: ["i12"] } });
+    const checked = await save(A, withQuantity.data, asEdits(withQuantity.data.rows).map((row) => (row.rowId === "i12" ? { ...row, verified: true } : row)));
+    if (!checked.success) throw new Error(checked.message);
+    expect(checked.data.rows.find((row) => row.rowId === "i12")).toMatchObject({ verified: true, issues: ["low_ocr_confidence"] });
+    expect(await validate(A, checked.data)).toMatchObject({ success: true });
   });
 
   it("is idempotent: a second call answers 409 with the same quoteId and creates nothing", async () => {
     const tender = await smallTender(A);
-    const saved = await save(A, tender, asEdits(tender.rows).map((row) => (row.rowId === "i21" ? { ...row, quantity: 3 } : row)));
+    const saved = await save(A, tender, verifiedEdits(asEdits(tender.rows).map((row) => (row.rowId === "i21" ? { ...row, quantity: 3 } : row))));
     if (!saved.success) throw new Error(saved.message);
     const first = await validate(A, saved.data);
     if (!first.success) throw new Error(first.message);
@@ -338,7 +359,7 @@ describe("POST validate (validateTender)", () => {
 
   it("concurrent validations create exactly one quote", async () => {
     const tender = await smallTender(A);
-    const saved = await save(A, tender, asEdits(tender.rows).map((row) => (row.rowId === "i21" ? { ...row, quantity: 3 } : row)));
+    const saved = await save(A, tender, verifiedEdits(asEdits(tender.rows).map((row) => (row.rowId === "i21" ? { ...row, quantity: 3 } : row))));
     if (!saved.success) throw new Error(saved.message);
     const results = await Promise.all([validate(A, saved.data), validate(A, saved.data), validate(A, saved.data)]);
     expect(results.filter((result) => result.success)).toHaveLength(1);
@@ -348,7 +369,7 @@ describe("POST validate (validateTender)", () => {
 
   it("refuses a client or a project of another company (404) and a client that is not the project's (400)", async () => {
     const tender = await smallTender(A);
-    const saved = await save(A, tender, asEdits(tender.rows).map((row) => (row.rowId === "i21" ? { ...row, quantity: 3 } : row)));
+    const saved = await save(A, tender, verifiedEdits(asEdits(tender.rows).map((row) => (row.rowId === "i21" ? { ...row, quantity: 3 } : row))));
     if (!saved.success) throw new Error(saved.message);
     const foreignClient = String((await makeClient({ userId: B.admin.id, companyId: B.companyId }))._id);
     expect(await validate(A, saved.data, { clientId: foreignClient })).toMatchObject({ success: false, status: 404, field: "clientId" });
@@ -365,7 +386,7 @@ describe("POST validate (validateTender)", () => {
   it("with a project: links the tender and the quote, and files the original as a 'tender_original' document (same object)", async () => {
     const project = String((await makeProject({ companyId: A.companyId, createdBy: A.admin.id, clientId: clientA, number: "PRJ-2026-903" }))._id);
     const tender = await smallTender(A);
-    const saved = await save(A, tender, asEdits(tender.rows).map((row) => (row.rowId === "i21" ? { ...row, quantity: 3 } : row)));
+    const saved = await save(A, tender, verifiedEdits(asEdits(tender.rows).map((row) => (row.rowId === "i21" ? { ...row, quantity: 3 } : row))));
     if (!saved.success) throw new Error(saved.message);
     const result = await validate(A, saved.data, { projectId: project });
     if (!result.success) throw new Error(result.message);
