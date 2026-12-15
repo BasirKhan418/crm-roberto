@@ -27,6 +27,8 @@ interface ClientPickerProps {
   inline?: boolean;
   /** M03/F2: id of the search input, so a <Label htmlFor> can name it. */
   inputId?: string;
+  /** v3 I14: change it to reload the client list (a client was created outside the picker). */
+  refreshKey?: number;
 }
 
 export default function ClientPicker({
@@ -37,6 +39,7 @@ export default function ClientPicker({
   emailDisplayMode = 'default',
   inline = false,
   inputId,
+  refreshKey = 0,
 }: ClientPickerProps) {
   const { locale } = useLocale();
   const t = companyText({
@@ -78,6 +81,9 @@ export default function ClientPicker({
 
   const listId = useId();
   const { clients, loading, refetch } = useClients();
+  useEffect(() => {
+    if (refreshKey > 0) void refetch();
+  }, [refreshKey, refetch]);
   const [search, setSearch] = useState('');
   const [isOpen, setIsOpen] = useState(false);
   const [showAddModal, setShowAddModal] = useState(false);

@@ -39,6 +39,25 @@ const QuoteSignatureSchema = new mongoose.Schema(
       type: String,
       required: true,
     },
+    // v3 I4/I26: who signed (typed by the signer), in what capacity, and the "Lu et approuvé" mention they ticked.
+    signerName: {
+      type: String,
+      default: null,
+      trim: true,
+      maxlength: 120,
+    },
+    signerRole: {
+      type: String,
+      default: null,
+      trim: true,
+      maxlength: 120,
+    },
+    approvalText: {
+      type: String,
+      default: null,
+      trim: true,
+      maxlength: 200,
+    },
     signedAt: {
       type: Date,
       default: () => new Date(),

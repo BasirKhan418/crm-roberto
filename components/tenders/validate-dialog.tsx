@@ -2,7 +2,8 @@
 
 import { useState, type FormEvent } from 'react';
 
-import { Loader2Icon } from 'lucide-react';
+import { AlertTriangleIcon, Loader2Icon } from 'lucide-react';
+import { toast } from 'sonner';
 
 import { ResponsivePanel } from '@/components/business/ResponsivePanel';
 import { useLocale } from '@/components/providers/locale-provider';
@@ -10,8 +11,11 @@ import ClientPicker from '@/components/quotes/ClientPicker';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { useClients } from '@/hooks/useClients';
 import { useProjects } from '@/hooks/useProjects';
+import { apiMessageText } from '@/hooks/business-query';
 import { translate } from '@/lib/i18n/messages';
+import { clientPayloadFromName, sameClientName } from '@/lib/tenders/document-info';
 
 /** Luxembourg standard VAT rate, used when the company has no default (M04/F2). */
 export const FALLBACK_VAT_RATE = 17;
@@ -26,6 +30,8 @@ function todayIso(): string {
 /**
  * M04/F2: "Validate and create quote" form (client preselected from the tender, date today, default VAT from the
  * company defaults or 17 %, optional project). The workspace saves pending edits, then POSTs /validate.
+ * v3 I14: the subject and VAT rate come from the document when it gives them; when the document names a maître
+ * d'ouvrage other than the chosen client, a warning offers to use the matching client or to create it.
  */
 export function ValidateDialog({
   open,
@@ -39,7 +45,7 @@ export function ValidateDialog({
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  initial: { clientId: string | null; projectId: string | null; title: string };
+  initial: { clientId: string | null; projectId: string | null; title: string; documentClientName?: string | null };
   defaultVatRate: number;
   canViewProjects: boolean;
   busy: boolean;
@@ -49,6 +55,9 @@ export function ValidateDialog({
   const { locale } = useLocale();
   const t = (key: string) => translate(locale, `tenders.review.ui.${key}`);
   const { projects } = useProjects({ limit: 100 }, open && canViewProjects);
+  const { clients, refetch: refetchClients } = useClients();
+  const [pickerRefresh, setPickerRefresh] = useState(0);
+  const [creatingClient, setCreatingClient] = useState(false);
   const [clientId, setClientId] = useState(initial.clientId ?? '');
   const [date, setDate] = useState(todayIso);
   const [vat, setVat] = useState(String(defaultVatRate));
@@ -68,6 +77,36 @@ export function ValidateDialog({
     onSubmit({ clientId, date, defaultVatRate: rate, title: title.trim(), projectId });
   }
 
+  const documentName = initial.documentClientName?.trim() || null;
+  const chosen = clients.find((client) => client._id === clientId) ?? null;
+  const match = documentName ? (clients.find((client) => sameClientName(client.fullName, documentName)) ?? null) : null;
+  const mismatch = documentName !== null && !(chosen && sameClientName(chosen.fullName, documentName));
+
+  async function createDocumentClient() {
+    if (!documentName) return;
+    setCreatingClient(true);
+    try {
+      const response = await fetch('/api/clients', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify(clientPayloadFromName(documentName)),
+      });
+      const body = (await response.json().catch(() => ({}))) as { data?: { _id?: string }; message?: string };
+      if (!response.ok || !body.data?._id) {
+        toast.error(body.message ? apiMessageText(locale, body.message) : translate(locale, 'tenderInfo.createFailed'));
+        return;
+      }
+      setClientId(body.data._id);
+      setPickerRefresh((value) => value + 1);
+      await refetchClients();
+      toast.success(translate(locale, 'tenderInfo.clientCreated', { name: documentName }));
+    } catch {
+      toast.error(translate(locale, 'tenderInfo.createFailed'));
+    } finally {
+      setCreatingClient(false);
+    }
+  }
+
   const error = (key: string) =>
     shown[key] ? (
       <p className="text-xs text-destructive" role="alert" id={`review-validate-${key}-error`}>
@@ -80,8 +119,28 @@ export function ValidateDialog({
       <form onSubmit={submit} className="space-y-4 pt-2" noValidate>
         <div className="space-y-1.5">
           <Label htmlFor="review-validate-client-input">{t('client')}</Label>
-          <ClientPicker inputId="review-validate-client-input" value={clientId} onChange={setClientId} onClientSelected={() => undefined} inline />
+          <ClientPicker inputId="review-validate-client-input" value={clientId} onChange={setClientId} onClientSelected={() => undefined} inline refreshKey={pickerRefresh} />
           {error('clientId')}
+          {mismatch && documentName ? (
+            <div className="flex flex-col gap-2 rounded-lg border border-amber-300 bg-amber-50/70 p-3 text-sm dark:bg-amber-950/30" data-testid="review-validate-client-mismatch">
+              <p className="flex items-start gap-2 text-amber-900 dark:text-amber-100">
+                <AlertTriangleIcon className="mt-0.5 size-4 shrink-0" aria-hidden />
+                {chosen ? translate(locale, 'tenderInfo.clientMismatch', { name: documentName }) : translate(locale, 'tenderInfo.clientNamed', { name: documentName })}
+              </p>
+              <div className="flex flex-wrap gap-2">
+                {match ? (
+                  <Button type="button" size="sm" variant="outline" onClick={() => setClientId(match._id)} data-testid="review-validate-use-client">
+                    {translate(locale, 'tenderInfo.useExisting', { name: match.fullName })}
+                  </Button>
+                ) : (
+                  <Button type="button" size="sm" variant="outline" disabled={creatingClient} onClick={() => void createDocumentClient()} data-testid="review-validate-create-client">
+                    {creatingClient ? <Loader2Icon className="size-4 animate-spin" aria-hidden /> : null}
+                    {translate(locale, 'tenderInfo.createClient', { name: documentName })}
+                  </Button>
+                )}
+              </div>
+            </div>
+          ) : null}
         </div>
         <div className="grid gap-4 sm:grid-cols-2">
           <div className="space-y-1.5">

@@ -54,9 +54,9 @@ function buildCompanyMonogram(name: string): string {
 const copy = {
   en: {
     subject: {
-      ticket_created: 'ROBY - New Ticket',
-      ticket_replied: 'ROBY - Ticket Updated',
-      ticket_resolved: 'ROBY - Ticket Resolved',
+      ticket_created: 'ROBY HUB - New Ticket',
+      ticket_replied: 'ROBY HUB - Ticket Updated',
+      ticket_resolved: 'ROBY HUB - Ticket Resolved',
     },
     eyebrow: {
       ticket_created: 'New ticket activity',
@@ -69,7 +69,7 @@ const copy = {
       ticket_resolved: 'A ticket was resolved',
     },
     summary: {
-      ticket_created: 'A new ROBY ticket has been created and shared with you.',
+      ticket_created: 'A new ROBY HUB ticket has been created and shared with you.',
       ticket_replied: 'The ticket conversation was updated with a new message.',
       ticket_resolved: 'The ticket status was updated to resolved.',
     },
@@ -85,11 +85,11 @@ const copy = {
     attachmentCount: (count: number) => `${count} attachment${count > 1 ? 's' : ''} included`,
     openTicket: 'Open Ticket',
     fallbackMessage: {
-      ticket_created: 'A new ticket was created in ROBY.',
+      ticket_created: 'A new ticket was created in ROBY HUB.',
       ticket_replied: 'A new reply was posted on this ticket.',
       ticket_resolved: 'This ticket was marked as resolved.',
     },
-    footer: 'This is an automated ROBY notification. Please do not reply directly to this email.',
+    footer: 'This is an automated ROBY HUB notification. Please do not reply directly to this email.',
     plainTextLabel: {
       company: 'Company',
       sender: 'Sender',
@@ -103,9 +103,9 @@ const copy = {
   },
   fr: {
     subject: {
-      ticket_created: 'ROBY - Nouveau ticket',
-      ticket_replied: 'ROBY - Ticket mis à jour',
-      ticket_resolved: 'ROBY - Ticket résolu',
+      ticket_created: 'ROBY HUB - Nouveau ticket',
+      ticket_replied: 'ROBY HUB - Ticket mis à jour',
+      ticket_resolved: 'ROBY HUB - Ticket résolu',
     },
     eyebrow: {
       ticket_created: 'Nouvelle activité ticket',
@@ -118,7 +118,7 @@ const copy = {
       ticket_resolved: 'Un ticket a été résolu',
     },
     summary: {
-      ticket_created: 'Un nouveau ticket ROBY a été créé et partagé avec vous.',
+      ticket_created: 'Un nouveau ticket ROBY HUB a été créé et partagé avec vous.',
       ticket_replied: 'La conversation du ticket a été mise à jour avec un nouveau message.',
       ticket_resolved: 'Le statut du ticket est passé à « Résolu ».',
     },
@@ -134,11 +134,11 @@ const copy = {
     attachmentCount: (count: number) => `${count} pièce${count > 1 ? 's' : ''} jointe${count > 1 ? 's' : ''}`,
     openTicket: 'Ouvrir le ticket',
     fallbackMessage: {
-      ticket_created: 'Un nouveau ticket a été créé dans ROBY.',
+      ticket_created: 'Un nouveau ticket a été créé dans ROBY HUB.',
       ticket_replied: 'Une nouvelle réponse a été publiée sur ce ticket.',
       ticket_resolved: 'Ce ticket a été marqué comme résolu.',
     },
-    footer: 'Ceci est une notification automatique ROBY. Merci de ne pas répondre directement à cet e-mail.',
+    footer: 'Ceci est une notification automatique ROBY HUB. Merci de ne pas répondre directement à cet e-mail.',
     plainTextLabel: {
       company: 'Entreprise',
       sender: 'Expéditeur',
@@ -154,8 +154,8 @@ const copy = {
 
 export function renderTicketNotificationEmail(input: RenderTicketNotificationEmailInput) {
   const labels = copy[input.locale];
-  const safeCompanyName = (input.companyName || 'ROBY').trim() || 'ROBY';
-  const safeSenderName = input.senderName.trim() || 'ROBY';
+  const safeCompanyName = (input.companyName || 'ROBY HUB').trim() || 'ROBY HUB';
+  const safeSenderName = input.senderName.trim() || 'ROBY HUB';
   const safeRecipientName = input.recipientName?.trim() || null;
   const safeTicketTitle = input.ticketTitle.trim() || 'Untitled ticket';
   const safeMessageBody = input.messageBody ? normalizeText(input.messageBody) : '';
@@ -238,7 +238,7 @@ export function renderTicketNotificationEmail(input: RenderTicketNotificationEma
                       <table cellpadding="0" cellspacing="0">
                         <tr>
                           <td style="padding:8px 10px;border-radius:14px;background:#ffffff;border:1px solid #e2e8f0;vertical-align:middle;">
-                            <img src="${escapeHtml(brandLogoUrl)}" alt="ROBY" width="112" style="width:112px;max-width:112px;height:auto;background:#ffffff;">
+                            <img src="${escapeHtml(brandLogoUrl)}" alt="ROBY HUB" width="112" style="width:112px;max-width:112px;height:auto;background:#ffffff;">
                           </td>
                           <td style="padding-left:12px;font-family:${fontFamily};color:#475569;font-size:12px;letter-spacing:0.16em;text-transform:uppercase;vertical-align:middle;white-space:nowrap;">
                             CRM platform

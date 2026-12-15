@@ -9,11 +9,14 @@ import Quote from "@/db/models/Quote";
 import QuoteSignature from "@/db/models/QuoteSignature";
 import { createActivityLog } from '@/db/repository/activity';
 import User from "@/db/models/User";
-import { sendQuoteRejectionNotification } from "@/lib/email";
+import { sendQuoteRejectionNotification, sendSignedQuoteCopy } from "@/lib/email";
+import { computeQuotePdfLines } from "@/lib/pdf/quote-pdf-data";
+import { renderQuotePdf } from "@/lib/pdf/render-quote";
 import { buildQuoteConversation } from '@/lib/quote-conversation';
 import { isTokenExpired } from "@/lib/tokens";
 import { createI18nKey } from "@/lib/i18n/messages";
 import { loadClientTerm, withCompanyTerms } from "@/lib/terminology-server";
+import { advanceLinkedProjectOnAcceptance } from "@/db/repository/work-item";
 
 interface RouteParams {
   params: Promise<{ token: string }>;
@@ -39,6 +42,43 @@ async function findRejectedQuoteByToken(token: string) {
 
 type QuoteDocument = NonNullable<Awaited<ReturnType<typeof findQuoteByToken>>>;
 
+/** v3 C11: a quote whose total is 0 € (or less) is not ready to be signed. */
+function quoteNotReady(quote: QuoteDocument): boolean {
+  const lines = (quote.lineItems ?? []) as unknown as Parameters<typeof computeQuotePdfLines>[0]["lineItems"];
+  return computeQuotePdfLines({ lineItems: lines }).totals.totalIncludingTax <= 0;
+}
+
+/** v3 I4/I26: the terms of the work shown on the signing page (same as the PDF). */
+function quoteTermsPayload(quote: QuoteDocument) {
+  const q = quote as unknown as {
+    subject?: string | null;
+    siteAddress?: string | null;
+    plannedStartDate?: Date | null;
+    plannedEndDate?: Date | null;
+    paymentTerms?: string | null;
+    paymentSchedule?: Array<{ label: string; percent: number }>;
+    retentionPercent?: number;
+    retentionMonths?: number;
+    validityDays?: number;
+    billToSnapshot?: { fullName?: string; companyName?: string | null } | null;
+    billToClientId?: unknown;
+    clientId?: unknown;
+  };
+  const billTo = q.billToSnapshot && q.billToClientId && String(q.billToClientId) !== String(q.clientId) ? q.billToSnapshot : null;
+  return {
+    subject: q.subject ?? null,
+    siteAddress: q.siteAddress ?? null,
+    plannedStartDate: q.plannedStartDate ?? null,
+    plannedEndDate: q.plannedEndDate ?? null,
+    paymentTerms: q.paymentTerms ?? null,
+    paymentSchedule: (q.paymentSchedule ?? []).map((step) => ({ label: step.label ?? "", percent: step.percent })),
+    retentionPercent: q.retentionPercent ?? 0,
+    retentionMonths: q.retentionMonths ?? 12,
+    validityDays: q.validityDays ?? 30,
+    billTo: billTo ? { fullName: billTo.fullName ?? "", companyName: billTo.companyName ?? null } : null,
+  };
+}
+
 /**
  * Company profile of the quote's company (owner-keyed record + company scope). The company comes
  * from the quote found by its token, never from the request. Null when it cannot be resolved.
@@ -54,7 +94,7 @@ async function findQuoteCompanyProfile(
 }
 
 async function buildQuotePayload(quote: QuoteDocument) {
-  const companyProfile = await findQuoteCompanyProfile(quote, { companyName: 1, ownerName: 1, logoUrl: 1, address: 1, streetNumber: 1, streetName: 1, postalCode: 1, city: 1, country: 1, phone: 1, businessEmail: 1, vatNumber: 1 });
+  const companyProfile = await findQuoteCompanyProfile(quote, { companyName: 1, ownerName: 1, logoUrl: 1, address: 1, streetNumber: 1, streetName: 1, postalCode: 1, city: 1, country: 1, phone: 1, businessEmail: 1, vatNumber: 1, rcsNumber: 1, matriculeNumber: 1, businessAuthorizationNumber: 1 });
 
   const companyName =
     (companyProfile?.companyName as string | undefined) ||
@@ -79,6 +119,9 @@ async function buildQuotePayload(quote: QuoteDocument) {
       phone: (companyProfile?.phone as string | undefined) || null,
       email: (companyProfile?.businessEmail as string | undefined) || null,
       vatNumber: (companyProfile?.vatNumber as string | undefined) || null,
+      rcsNumber: (companyProfile?.rcsNumber as string | undefined) || null,
+      matriculeNumber: (companyProfile?.matriculeNumber as string | undefined) || null,
+      businessAuthorizationNumber: (companyProfile?.businessAuthorizationNumber as string | undefined) || null,
     },
     quoteNumber: quote.quoteNumber,
     date: quote.date,
@@ -88,6 +131,9 @@ async function buildQuotePayload(quote: QuoteDocument) {
     totalVat: quote.totalVat,
     totalIncludingTax: quote.totalIncludingTax,
     notes: quote.notes,
+    ...quoteTermsPayload(quote),
+    // v3 C11: the page shows "not ready" instead of the signature form.
+    notReady: quoteNotReady(quote),
   };
 }
 
@@ -104,10 +150,17 @@ async function buildAlreadySignedPayload(quote: QuoteDocument, fallbackSignedAt?
             ? new Date(fallbackSignedAt)
             : null;
 
+  const signature = await QuoteSignature.findOne({ quoteId: quote._id, companyId: quote.companyId, isUsed: true })
+    .sort({ signedAt: -1 })
+    .select({ signerName: 1, signerRole: 1 })
+    .lean<{ signerName?: string | null; signerRole?: string | null } | null>();
+
   return {
     ...payload,
     state: "already_signed" as const,
     signedAt: signedAtValue?.toISOString() ?? null,
+    signerName: signature?.signerName ?? null,
+    signerRole: signature?.signerRole ?? null,
   };
 }
 
@@ -232,12 +285,26 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
   await ConnectDb();
 
   const { token } = await params;
-  const body = (await request.json()) as { signatureDataUrl?: string };
+  const body = (await request.json().catch(() => ({}))) as { signatureDataUrl?: string; signerName?: string; signerRole?: string; approved?: boolean; approvalText?: string; locale?: string };
   const signatureDataUrl = body.signatureDataUrl;
 
   if (!signatureDataUrl || !signatureDataUrl.startsWith("data:image/png;base64,")) {
     return NextResponse.json({ error: "invalid_signature" }, { status: 400 });
   }
+  // v3 I4/I26: the signer types their name and ticks "Lu et approuvé, bon pour accord"; the role is optional.
+  const signerName = typeof body.signerName === "string" ? body.signerName.replace(/\s+/g, " ").trim().slice(0, 120) : "";
+  const signerRole = typeof body.signerRole === "string" ? body.signerRole.replace(/\s+/g, " ").trim().slice(0, 120) || null : null;
+  if (signerName.length < 2) {
+    return NextResponse.json({ error: "signer_name_required" }, { status: 400 });
+  }
+  if (body.approved !== true) {
+    return NextResponse.json({ error: "approval_required" }, { status: 400 });
+  }
+  const signLocale: "en" | "fr" = body.locale === "en" ? "en" : "fr";
+  const approvalText = (typeof body.approvalText === "string" && body.approvalText.trim()
+    ? body.approvalText.trim()
+    : signLocale === "fr" ? "Lu et approuvé, bon pour accord" : "Read and approved, good for agreement"
+  ).slice(0, 200);
 
   const quote = await findQuoteByToken(token);
   if (!quote) {
@@ -269,6 +336,10 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
     return NextResponse.json({ error: "already_rejected" }, { status: 409 });
   }
 
+  if (quoteNotReady(quote)) {
+    return NextResponse.json({ error: "not_ready" }, { status: 409 });
+  }
+
   const signedAt = new Date();
   const clientIp = getClientIp(request);
   const clientUserAgent = request.headers.get("user-agent")?.trim() || "unknown";
@@ -282,6 +353,9 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
       token,
       tokenExpiry: quote.signatureTokenExpiry,
       signatureDataUrl,
+      signerName,
+      signerRole,
+      approvalText,
       signedAt,
       clientIp,
       clientUserAgent,
@@ -334,14 +408,53 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
     // Notification failure must not block the signature confirmation flow.
   }
 
-  return NextResponse.json({ message: createI18nKey("serverMessages.quoteSignedSuccessfully"), signedAt: signedAt.toISOString() });
+  // v3 C3: a chantier the quote is filed in moves from « Prospect » to « Signé ».
+  if (quote.companyId) await advanceLinkedProjectOnAcceptance({ companyId: String(quote.companyId), quoteId: String(quote._id) });
+
+  // v3 I26: the signed PDF goes to the client and to the company (never blocks the confirmation).
+  void sendSignedCopies(quote, { signedAt, signerName, locale: signLocale });
+
+  return NextResponse.json({ message: createI18nKey("serverMessages.quoteSignedSuccessfully"), signedAt: signedAt.toISOString(), signerName });
+}
+
+async function sendSignedCopies(quote: QuoteDocument, params: { signedAt: Date; signerName: string; locale: "en" | "fr" }) {
+  try {
+    const scope = await resolveQuoteTenantScope(quote as Parameters<typeof resolveQuoteTenantScope>[0]);
+    if (!scope) return;
+    const rendered = await renderQuotePdf({ tenant: scope, companyId: String(scope.companyId), userId: String(quote.user), quoteId: String(quote._id), locale: params.locale });
+    if (!rendered) return;
+    const profile = await findQuoteCompanyProfile(quote, { companyName: 1, ownerName: 1, businessEmail: 1 });
+    const companyName = (profile?.companyName as string | undefined) || (profile?.ownerName as string | undefined) || "CRM";
+    const companyEmail = (profile?.businessEmail as string | undefined)?.trim() || null;
+    const owner = companyEmail ? null : await User.findOne({ _id: quote.user, companyId: quote.companyId }).select("email").lean<{ email?: string } | null>();
+    const companyRecipient = companyEmail || owner?.email || null;
+    const clientEmail = quote.clientSnapshot?.email?.trim() || null;
+    const recipients = [...new Set([clientEmail, companyRecipient].filter((value): value is string => Boolean(value)))];
+    await withCompanyTerms(quote.companyId, async () => {
+      for (const to of recipients) {
+        await sendSignedQuoteCopy({
+          to,
+          clientName: quote.clientSnapshot?.fullName ?? "",
+          companyName,
+          quoteNumber: quote.quoteNumber,
+          signedAt: params.signedAt,
+          signerName: params.signerName,
+          locale: params.locale,
+          pdfBuffer: rendered.buffer,
+          replyTo: to === clientEmail ? companyRecipient : null,
+        });
+      }
+    });
+  } catch (error) {
+    console.error("[sign] signed copy e-mail failed", error);
+  }
 }
 
 export async function PATCH(request: NextRequest, { params }: RouteParams) {
   await ConnectDb();
 
   const { token } = await params;
-  const body = (await request.json()) as { comment?: string };
+  const body = (await request.json().catch(() => ({}))) as { comment?: string };
   const comment = typeof body.comment === "string" ? body.comment.trim().slice(0, 1000) : null;
 
   const quote = await findQuoteByToken(token);

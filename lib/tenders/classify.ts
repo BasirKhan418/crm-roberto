@@ -20,7 +20,7 @@ import type { TenderRowRecord } from "@/db/repository/tender";
 import type { TenderIssueCode, TenderRowKind } from "@/lib/tenders/constants";
 import { normalizeSpaces, type RawLine, type SourceRef } from "@/lib/tenders/extract/types";
 import { isNumberingGap, numberingLevel, numberingParts, splitNumbering } from "@/lib/tenders/numbering";
-import { isNumberToken, parseQuantity } from "@/lib/tenders/parse-number";
+import { isNumberToken, parseMoney, parsePercent, parseQuantity } from "@/lib/tenders/parse-number";
 import { isUnitToken, normalizeUnit } from "@/lib/tenders/units";
 
 export const LOW_OCR_CONFIDENCE = 0.75;
@@ -50,6 +50,10 @@ export type DraftRow = {
   quantityText: string | null;
   /** The quantity could be read several ways (thousands groups) and no total confirmed one: flagged. */
   ambiguousQuantity: boolean;
+  /** v3 C11: unit price excl. VAT in euros (column, or total ÷ quantity, or a consistent "qty price total" tail). */
+  unitPrice: number | null;
+  /** v3 C11: VAT rate in percent when the source gives one per line. */
+  vatRate: number | null;
 };
 
 type Fields = {
@@ -60,6 +64,8 @@ type Fields = {
   quantityText: string | null;
   descriptionX: number | null;
   ambiguousQuantity?: boolean;
+  unitPrice?: number | null;
+  vatRate?: number | null;
 };
 
 /** Every way to read number tokens as values, joining "1" + "234,50" into a thousands group "1 234,50". */
@@ -91,12 +97,20 @@ function consistent(values: number[]): boolean {
  * reading with the fewest values (largest thousands groups) is used and `ambiguous` is set (flagged qty_unparsed).
  * null when the text does not end with "<unit> <numbers>" after some description.
  */
-export function splitTrailingUnitQuantity(text: string): { description: string; unit: string; quantityText: string; ambiguous?: true } | null {
+export function splitTrailingUnitQuantity(text: string): { description: string; unit: string; quantityText: string; unitPrice?: number; ambiguous?: true } | null {
   const tokens = text.split(" ").filter(Boolean);
   let end = tokens.length;
   const numbers: string[] = [];
-  while (end > 0 && isNumberToken(tokens[end - 1])) {
-    numbers.unshift(tokens[end - 1]);
+  // Currency marks between the amounts ("18,40 € 2 309,20 €", "850€") are skipped, never kept as text.
+  while (end > 0) {
+    const token = tokens[end - 1];
+    if (CURRENCY_TOKEN.test(token)) {
+      end -= 1;
+      continue;
+    }
+    const bare = token.replace(/€$/, "");
+    if (!isNumberToken(bare)) break;
+    numbers.unshift(bare);
     end -= 1;
   }
   if (numbers.length === 0 || end <= 1 || !isUnitToken(tokens[end - 1])) return null;
@@ -104,8 +118,18 @@ export function splitTrailingUnitQuantity(text: string): { description: string; 
   const matching = readings.filter((reading) => consistent(reading.map((value) => parseQuantity(value) as number)));
   const chosen = matching.length > 0 ? matching[0] : [...readings].sort((a, b) => a.length - b.length)[0];
   const ambiguous = matching.length === 0 && new Set(readings.map((reading) => reading[0])).size > 1;
-  return { description: tokens.slice(0, end - 1).join(" "), unit: tokens[end - 1], quantityText: chosen[0], ...(ambiguous ? { ambiguous: true as const } : {}) };
+  // v3 C11: the unit price is only taken when quantity × price = total confirms the reading.
+  const unitPrice = matching.length > 0 ? parseMoney(chosen[1]) : null;
+  return {
+    description: tokens.slice(0, end - 1).join(" "),
+    unit: tokens[end - 1],
+    quantityText: chosen[0],
+    ...(unitPrice !== null ? { unitPrice } : {}),
+    ...(ambiguous ? { ambiguous: true as const } : {}),
+  };
 }
+
+const CURRENCY_TOKEN = /^(€|eur|euros?|chf|ht|h\.t\.|ttc)$/i;
 
 const OCR_NOISE_TOKEN = /^[,;:'‘’`"|.…°_\-–—]+$/;
 const OCR_EDGE_NOISE = /^[,;:'‘’`"|.…°_\-–—\s]+|[,;:'‘’`"|.…°_\-–—\s]+$/g;
@@ -184,7 +208,7 @@ function readRawFields(line: RawLine, hasNumberColumn: boolean): Fields {
     const quantityText = columns.quantity ? normalizeSpaces(columns.quantity) : null;
     const quantity = typeof line.quantityValue === "number" ? parseQuantity(line.quantityValue) : parseQuantity(quantityText);
     const unit = columns.unit ? normalizeSpaces(columns.unit) : null;
-    return { number, description, unit, quantity, quantityText, descriptionX: line.x ?? null };
+    return { number, description, unit, quantity, quantityText, descriptionX: line.x ?? null, ...priceFields(line, quantity) };
   }
 
   const text = normalizeSpaces(line.text);
@@ -205,7 +229,29 @@ function readRawFields(line: RawLine, hasNumberColumn: boolean): Fields {
     const index = line.cells.findIndex((cell) => normalizeSpaces(cell) !== split.number);
     if (index > 0) descriptionX = line.cellX[index] ?? descriptionX;
   }
-  return { number, description: rest, unit, quantity: parseQuantity(quantityText), quantityText, descriptionX, ...(trailing?.ambiguous ? { ambiguousQuantity: true } : {}) };
+  return {
+    number,
+    description: rest,
+    unit,
+    quantity: parseQuantity(quantityText),
+    quantityText,
+    descriptionX,
+    ...(trailing?.ambiguous ? { ambiguousQuantity: true } : {}),
+    ...(trailing?.unitPrice !== undefined ? { unitPrice: trailing.unitPrice } : {}),
+  };
+}
+
+/**
+ * v3 C11: unit price (euros) and VAT rate of a column-mapped line. The price column wins; otherwise the total
+ * divided by the quantity (rounded to the cent). XLSX numbers are read from the cell values.
+ */
+export function priceFields(line: RawLine, quantity: number | null): { unitPrice: number | null; vatRate: number | null } {
+  const columns = line.columns ?? {};
+  const unitPrice = typeof line.unitPriceValue === "number" ? parseMoney(line.unitPriceValue) : parseMoney(columns.unitPrice ? normalizeSpaces(columns.unitPrice) : null);
+  const total = typeof line.totalValue === "number" ? parseMoney(line.totalValue) : parseMoney(columns.total ? normalizeSpaces(columns.total) : null);
+  const vatRate = typeof line.vatValue === "number" ? parsePercent(line.vatValue) : parsePercent(columns.vat ? normalizeSpaces(columns.vat) : null);
+  const derived = unitPrice === null && total !== null && quantity !== null && quantity > 0 ? Math.round((total / quantity) * 100) / 100 : null;
+  return { unitPrice: unitPrice ?? derived, vatRate };
 }
 
 function kindOf(fields: Fields): TenderRowKind {
@@ -249,6 +295,8 @@ export function classifyLines(lines: readonly RawLine[], options: { hasNumberCol
       if (fields.quantity !== null) previous.quantity = fields.quantity;
       if (fields.quantityText) previous.quantityText = fields.quantityText;
       if (fields.ambiguousQuantity) previous.ambiguousQuantity = true;
+      if (fields.unitPrice != null && previous.unitPrice === null) previous.unitPrice = fields.unitPrice;
+      if (fields.vatRate != null && previous.vatRate === null) previous.vatRate = fields.vatRate;
       if (previous.quantity !== null || previous.unit) previous.kind = "item";
       return;
     }
@@ -271,6 +319,8 @@ export function classifyLines(lines: readonly RawLine[], options: { hasNumberCol
       physical: Boolean(line.physical),
       quantityText: fields.quantityText,
       ambiguousQuantity: Boolean(fields.ambiguousQuantity),
+      unitPrice: fields.unitPrice ?? null,
+      vatRate: fields.vatRate ?? null,
     });
   });
 
@@ -340,8 +390,9 @@ export function finalizeRows(drafts: readonly DraftRow[], makeId: () => string =
       unit: draft.unit ? draft.unit.slice(0, 20) : null,
       unitNormalized: draft.unitNormalized,
       quantity: draft.kind === "item" ? draft.quantity : null,
-      unitPriceExcludingTax: null,
-      vatRate: null,
+      // v3 C11: prices are stored in cents like quote lines; VAT in percent.
+      unitPriceExcludingTax: draft.kind === "item" && typeof draft.unitPrice === "number" ? Math.round(draft.unitPrice * 100) : null,
+      vatRate: draft.kind === "item" && typeof draft.vatRate === "number" ? draft.vatRate : null,
       sourceRef,
       confidence: Math.round(draft.confidence * 1000) / 1000,
       issues: draft.issues,

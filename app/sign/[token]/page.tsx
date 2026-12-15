@@ -8,8 +8,10 @@ import { toast } from 'sonner';
 
 import { useLocale } from '@/components/providers/locale-provider';
 import SignatureCanvas from '@/components/sign/SignatureCanvas';
+import StructuredLinesTable from '@/components/quotes/StructuredLinesTable';
 import { PriceDisplay } from '@/components/ui/PriceDisplay';
 import { formatStructuredAddress as formatAddr } from '@/lib/address';
+import { computeQuoteLine, isStructuredLineList, normalizeQuoteLineKind } from '@/lib/quote-calculations';
 import { localizeServerMessage } from "@/lib/i18n/client-locale";
 import { withClientWord } from "@/lib/terminology-client";
 
@@ -32,6 +34,9 @@ interface SignQuotePayload {
     phone?: string | null;
     email?: string | null;
     vatNumber?: string | null;
+    rcsNumber?: string | null;
+    matriculeNumber?: string | null;
+    businessAuthorizationNumber?: string | null;
   };
   quoteNumber: string;
   date: string;
@@ -62,11 +67,30 @@ interface SignQuotePayload {
     totalExcludingTaxBeforeDiscount?: number;
     vatAmount?: number;
     totalIncludingTax?: number;
+    kind?: string | null;
+    number?: string | null;
+    level?: number | null;
+    unit?: string | null;
   }>;
   totalExcludingTax: number;
   totalVat: number;
   totalIncludingTax: number;
   notes?: string | null;
+  /** v3 I4/I26: terms of the work, as on the PDF. */
+  subject?: string | null;
+  siteAddress?: string | null;
+  plannedStartDate?: string | null;
+  plannedEndDate?: string | null;
+  paymentTerms?: string | null;
+  paymentSchedule?: Array<{ label: string; percent: number }>;
+  retentionPercent?: number;
+  retentionMonths?: number;
+  validityDays?: number;
+  billTo?: { fullName: string; companyName?: string | null } | null;
+  /** v3 C11: total 0 € → no signature form. */
+  notReady?: boolean;
+  signerName?: string | null;
+  signerRole?: string | null;
 }
 
 type SignQuoteApiPayload = Partial<SignQuotePayload> & { error?: string; companyName?: string };
@@ -87,14 +111,17 @@ function DisclosureSection({
   description,
   openLabel,
   children,
+  defaultOpen = false,
 }: {
   title: string;
   description: string;
   openLabel: string;
   children: ReactNode;
+  /** v3 I26: the line detail is open by default. */
+  defaultOpen?: boolean;
 }) {
   return (
-    <details className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm sm:rounded-3xl">
+    <details open={defaultOpen} className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm sm:rounded-3xl">
       <summary className="cursor-pointer list-none px-4 py-3.5 sm:px-5 sm:py-4 md:px-6 md:py-5">
         <div className="flex items-start justify-between gap-3 sm:gap-4">
           <div className="min-w-0 flex-1">
@@ -115,7 +142,7 @@ function DetailRow({ label, value }: { label: string; value: ReactNode }) {
   return (
     <div className="flex items-start justify-between gap-3 border-b border-slate-100 py-2.5 last:border-b-0 last:pb-0 first:pt-0 sm:gap-4 sm:py-3">
       <span className="shrink-0 text-xs text-slate-500 sm:text-sm">{label}</span>
-      <span className="min-w-0 break-all text-right text-xs font-medium text-slate-900 sm:text-sm">{value}</span>
+      <span className="min-w-0 wrap-anywhere text-right text-xs font-medium text-slate-900 sm:text-sm">{value}</span>
     </div>
   );
 }
@@ -242,6 +269,33 @@ const signMessages = {
     address: 'Address',
     phone: 'Phone',
     email: 'Email',
+    signerNameLabel: 'Your full name',
+    signerRoleLabel: 'Capacity (optional)',
+    signerRolePlaceholder: 'e.g. Owner, Manager',
+    approvalLabel: 'Read and approved, good for agreement',
+    signerNameRequired: 'Enter your full name.',
+    approvalRequired: 'Tick "Read and approved, good for agreement".',
+    downloadPdf: 'Download the PDF',
+    termsTitle: 'Terms',
+    subjectLabel: 'Subject',
+    siteAddressLabel: 'Site address',
+    plannedDatesLabel: 'Planned dates',
+    datesRange: (start: string | null, end: string | null) => [start ? `from ${start}` : '', end ? `to ${end}` : ''].filter(Boolean).join(' '),
+    paymentLabel: 'Payment',
+    scheduleLabel: 'Payment schedule',
+    retentionLabel: 'Retention',
+    retentionValue: (percent: string, months: number) => `${percent}, released after ${months} months`,
+    validityLabel: 'Validity',
+    validityValue: (date: string) => `valid until ${date}`,
+    billToLabel: 'Bill to',
+    notReadyTitle: 'This quote is not ready to be signed',
+    notReadyBody: (companyName: string) => `Its total is 0.00 €. Contact ${companyName}.`,
+    rejectReasonLabel: 'Reason for refusal',
+    rejectReasonRequired: 'Explain briefly why you refuse this quote.',
+    signedByLine: (name: string, date: string | null) => `Signed by ${name}${date ? ` on ${date}` : ''}.`,
+    rcs: 'RCS',
+    matricule: 'Matricule',
+    businessAuthorization: 'Business authorisation',
   },
   fr: {
     open: 'Ouvrir',
@@ -364,6 +418,33 @@ const signMessages = {
     address: 'Adresse',
     phone: 'T\u00e9l\u00e9phone',
     email: 'E-mail',
+    signerNameLabel: 'Vos nom et pr\u00e9nom',
+    signerRoleLabel: 'Qualit\u00e9 (facultatif)',
+    signerRolePlaceholder: 'ex. Propri\u00e9taire, G\u00e9rant',
+    approvalLabel: 'Lu et approuv\u00e9, bon pour accord',
+    signerNameRequired: 'Saisissez vos nom et pr\u00e9nom.',
+    approvalRequired: 'Cochez \u00ab\u00a0Lu et approuv\u00e9, bon pour accord\u00a0\u00bb.',
+    downloadPdf: 'T\u00e9l\u00e9charger le PDF',
+    termsTitle: 'Conditions',
+    subjectLabel: 'Objet',
+    siteAddressLabel: 'Adresse du chantier',
+    plannedDatesLabel: 'Dates pr\u00e9vues',
+    datesRange: (start: string | null, end: string | null) => [start ? `du ${start}` : '', end ? `au ${end}` : ''].filter(Boolean).join(' '),
+    paymentLabel: 'Paiement',
+    scheduleLabel: '\u00c9ch\u00e9ancier',
+    retentionLabel: 'Retenue de garantie',
+    retentionValue: (percent: string, months: number) => `${percent}, lib\u00e9r\u00e9e apr\u00e8s ${months} mois`,
+    validityLabel: 'Validit\u00e9',
+    validityValue: (date: string) => `valable jusqu\u2019au ${date}`,
+    billToLabel: 'Facturer \u00e0',
+    notReadyTitle: "Ce devis n'est pas pr\u00eat \u00e0 \u00eatre sign\u00e9",
+    notReadyBody: (companyName: string) => `Son total est de 0,00\u00a0\u20ac. Contactez ${companyName}.`,
+    rejectReasonLabel: 'Motif du refus',
+    rejectReasonRequired: 'Expliquez en quelques mots pourquoi vous refusez ce devis.',
+    signedByLine: (name: string, date: string | null) => `Sign\u00e9 par ${name}${date ? ` le ${date}` : ''}.`,
+    rcs: 'RCS',
+    matricule: 'Matricule',
+    businessAuthorization: "Autorisation d'\u00e9tablissement",
   },
 } as const;
 
@@ -392,6 +473,11 @@ export default function SignPage() {
   const [clientReplyText, setClientReplyText] = useState('');
   const [isSendingClientReply, setIsSendingClientReply] = useState(false);
   const [conversationExpanded, setConversationExpanded] = useState(false);
+  // v3 I4/I26: who signs, in what capacity, and the "Lu et approuvé" box.
+  const [signerName, setSignerName] = useState<string | null>(null);
+  const [signerRole, setSignerRole] = useState('');
+  const [approved, setApproved] = useState(false);
+  const [signedBy, setSignedBy] = useState<string | null>(null);
 
   useEffect(() => {
     if (!token) {
@@ -445,6 +531,7 @@ export default function SignPage() {
 
         if (payload?.state === 'already_signed') {
           setSignedAt(payload.signedAt ?? null);
+          setSignedBy(payload.signerName ?? null);
           setAlreadySigned(true);
         }
 
@@ -534,11 +621,65 @@ export default function SignPage() {
     [locale],
   );
 
-  const itemCount = quote?.lineItems?.length ?? 0;
+  // v3 I4: articles only (sections, notes and subtotals are not counted).
+  const itemCount = (quote?.lineItems ?? []).filter((item) => normalizeQuoteLineKind(item.kind) === 'item').length;
+  const nameToSign = (signerName ?? quote?.clientSnapshot.fullName ?? '').trim();
+  const pdfUrl = token ? `/api/sign/${token}/pdf?locale=${localeKey}` : null;
+  const structured = isStructuredLineList(quote?.lineItems ?? []);
+  const computedLines = useMemo(
+    () =>
+      (quote?.lineItems ?? []).map((item) =>
+        computeQuoteLine({
+          kind: item.kind ?? undefined,
+          quantity: item.quantity,
+          unitPriceExcludingTax: item.unitPriceExcludingTax,
+          baseUnitPriceExcludingTax: item.baseUnitPriceExcludingTax ?? item.unitPriceExcludingTax,
+          discountPercentage: item.discountPercentage ?? 0,
+          vatRate: item.vatRate ?? 0,
+        })
+      ),
+    [quote?.lineItems]
+  );
+  const formatDay = (value?: string | null) =>
+    value ? new Intl.DateTimeFormat(locale, { day: '2-digit', month: '2-digit', year: 'numeric' }).format(new Date(value)) : null;
+  const formatPercent = (value: number) =>
+    localeKey === 'fr' ? `${String(Math.round(value * 100) / 100).replace('.', ',')}\u00a0%` : `${Math.round(value * 100) / 100}%`;
+  type TermRow = { label: string; value: string };
+  const termRows: TermRow[] = quote
+    ? ([
+        quote.subject ? { label: t.subjectLabel, value: quote.subject } : null,
+        quote.siteAddress ? { label: t.siteAddressLabel, value: quote.siteAddress } : null,
+        quote.plannedStartDate || quote.plannedEndDate
+          ? { label: t.plannedDatesLabel, value: t.datesRange(formatDay(quote.plannedStartDate), formatDay(quote.plannedEndDate)) }
+          : null,
+        quote.billTo ? { label: t.billToLabel, value: quote.billTo.companyName || quote.billTo.fullName } : null,
+        quote.paymentTerms ? { label: t.paymentLabel, value: quote.paymentTerms } : null,
+        quote.paymentSchedule && quote.paymentSchedule.length > 0
+          ? { label: t.scheduleLabel, value: quote.paymentSchedule.map((step) => `${formatPercent(step.percent)}${step.label ? ` ${step.label}` : ''}`).join(' · ') }
+          : null,
+        (quote.retentionPercent ?? 0) > 0
+          ? { label: t.retentionLabel, value: t.retentionValue(formatPercent(quote.retentionPercent ?? 0), quote.retentionMonths ?? 12) }
+          : null,
+        quote.date
+          ? {
+              label: t.validityLabel,
+              value: t.validityValue(formatDay(new Date(new Date(quote.date).getTime() + (quote.validityDays ?? 30) * 86_400_000).toISOString()) ?? ''),
+            }
+          : null,
+      ] as Array<TermRow | null>).filter((row): row is TermRow => row !== null)
+    : [];
 
   const handleSign = async () => {
     if (!signatureDataUrl || !token) {
       toast.error(t.signatureRequired);
+      return;
+    }
+    if (nameToSign.length < 2) {
+      toast.error(t.signerNameRequired);
+      return;
+    }
+    if (!approved) {
+      toast.error(t.approvalRequired);
       return;
     }
 
@@ -548,11 +689,12 @@ export default function SignPage() {
       const response = await fetch(`/api/sign/${token}`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ signatureDataUrl }),
+        body: JSON.stringify({ signatureDataUrl, signerName: nameToSign, signerRole: signerRole.trim() || null, approved, approvalText: t.approvalLabel, locale: localeKey }),
       });
       const payload = (await response.json().catch(() => null)) as SignQuoteApiPayload | null;
 
       if (response.ok) {
+        setSignedBy(payload?.signerName ?? nameToSign);
         setSignedAt(payload?.signedAt ?? new Date().toISOString());
         setAlreadySigned(false);
         setError(null);
@@ -585,12 +727,16 @@ export default function SignPage() {
 
   const handleReject = async () => {
     if (!token || !confirmRejectIntent) return;
+    if (rejectionComment.trim().length < 3) {
+      toast.error(t.rejectReasonRequired);
+      return;
+    }
     setIsRejecting(true);
     try {
       const response = await fetch(`/api/sign/${token}`, {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ comment: rejectionComment.trim() || null }),
+        body: JSON.stringify({ comment: rejectionComment.trim() }),
       });
       if (response.ok || response.status === 409) {
         setShowRejectDialog(false);
@@ -934,8 +1080,13 @@ export default function SignPage() {
               <p className="text-[10px] font-semibold uppercase tracking-[0.2em] text-emerald-700 sm:text-xs">{t.signatureCompletedBadge}</p>
               <h1 className="mt-2 text-2xl font-semibold tracking-tight text-emerald-950 sm:mt-3 sm:text-3xl md:text-4xl">{t.signatureCompletedTitle}</h1>
               <p className="mt-2 text-xs leading-5 text-emerald-900/80 sm:mt-3 sm:text-sm sm:leading-6 md:text-base">
-                {t.signatureCompletedBody(quote?.clientSnapshot.fullName || t.clientFallback, formattedSignedAt)}
+                {t.signatureCompletedBody(signedBy || quote?.clientSnapshot.fullName || t.clientFallback, formattedSignedAt)}
               </p>
+              {pdfUrl ? (
+                <a href={pdfUrl} className="mt-3 inline-flex h-10 items-center rounded-xl border border-emerald-300 bg-white px-4 text-sm font-semibold text-emerald-900 hover:bg-emerald-50" data-testid="sign-download-pdf">
+                  {t.downloadPdf}
+                </a>
+              ) : null}
             </div>
 
             <div className="grid gap-4 px-4 py-4 sm:px-6 sm:py-6 md:px-8 md:py-8 lg:grid-cols-[1fr_minmax(0,0.82fr)]">
@@ -1043,33 +1194,22 @@ export default function SignPage() {
                     </div>
                   </div>
 
-                  {/* Steps */}
-                  <div className="rounded-2xl border border-slate-200 bg-slate-50 p-3.5 sm:rounded-3xl sm:p-4 md:p-5">
-                    <p className="text-[10px] font-semibold uppercase tracking-[0.2em] text-slate-500 sm:text-xs">{t.beforeYouSign}</p>
-                    <div className="mt-3 space-y-2.5 sm:mt-4 sm:space-y-3">
-                      <div className="flex gap-2.5 rounded-xl border border-slate-200 bg-white p-3 sm:gap-3 sm:rounded-2xl sm:p-4">
-                        <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-slate-950 text-[10px] font-semibold text-white sm:h-8 sm:w-8 sm:text-xs">1</div>
-                        <div className="min-w-0">
-                          <p className="text-[13px] font-semibold text-slate-950 sm:text-sm">{t.beforeSignTitle1}</p>
-                          <p className="mt-0.5 text-xs leading-5 text-slate-600 sm:mt-1 sm:text-sm sm:leading-6">{t.beforeSignBody1}</p>
-                        </div>
-                      </div>
-                      <div className="flex gap-2.5 rounded-xl border border-slate-200 bg-white p-3 sm:gap-3 sm:rounded-2xl sm:p-4">
-                        <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-slate-950 text-[10px] font-semibold text-white sm:h-8 sm:w-8 sm:text-xs">2</div>
-                        <div className="min-w-0">
-                          <p className="text-[13px] font-semibold text-slate-950 sm:text-sm">{t.beforeSignTitle2}</p>
-                          <p className="mt-0.5 text-xs leading-5 text-slate-600 sm:mt-1 sm:text-sm sm:leading-6">{t.beforeSignBody2}</p>
-                        </div>
-                      </div>
-                      <div className="flex gap-2.5 rounded-xl border border-slate-200 bg-white p-3 sm:gap-3 sm:rounded-2xl sm:p-4">
-                        <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-slate-950 text-[10px] font-semibold text-white sm:h-8 sm:w-8 sm:text-xs">3</div>
-                        <div className="min-w-0">
-                          <p className="text-[13px] font-semibold text-slate-950 sm:text-sm">{t.beforeSignTitle3}</p>
-                          <p className="mt-0.5 text-xs leading-5 text-slate-600 sm:mt-1 sm:text-sm sm:leading-6">{t.beforeSignBody3}</p>
-                        </div>
+                  {/* v3 I4/I26: the terms of the work, as on the PDF. */}
+                  {termRows.length > 0 ? (
+                    <div className="rounded-2xl border border-slate-200 bg-slate-50 p-3.5 sm:rounded-3xl sm:p-4 md:p-5" data-testid="sign-terms">
+                      <p className="text-[10px] font-semibold uppercase tracking-[0.2em] text-slate-500 sm:text-xs">{t.termsTitle}</p>
+                      <div className="mt-2 space-y-1">
+                        {termRows.map((row) => (
+                          <DetailRow key={row.label} label={row.label} value={row.value} />
+                        ))}
                       </div>
                     </div>
-                  </div>
+                  ) : null}
+                  {pdfUrl ? (
+                    <a href={pdfUrl} className="inline-flex h-10 items-center rounded-xl border border-slate-300 bg-white px-4 text-sm font-semibold text-slate-900 hover:bg-slate-50" data-testid="sign-download-pdf">
+                      {t.downloadPdf}
+                    </a>
+                  ) : null}
                 </section>
 
                 <section className="min-w-0 lg:sticky lg:top-6">
@@ -1094,6 +1234,41 @@ export default function SignPage() {
                       </div>
                     </div>
 
+                    {quote.notReady ? (
+                      <div className="mt-4 rounded-2xl bg-white p-4 text-slate-950 sm:mt-5 sm:rounded-3xl" role="alert" data-testid="sign-not-ready">
+                        <p className="text-sm font-semibold">{t.notReadyTitle}</p>
+                        <p className="mt-1 text-sm text-slate-600">{t.notReadyBody(companyName)}</p>
+                      </div>
+                    ) : (
+                    <>
+                    <div className="mt-4 space-y-3 overflow-hidden rounded-2xl bg-white p-3 text-slate-950 sm:mt-5 sm:rounded-3xl sm:p-4 md:p-5">
+                      <div>
+                        <label htmlFor="sign-signer-name" className="text-[13px] font-semibold text-slate-950 sm:text-sm">{t.signerNameLabel}</label>
+                        <input
+                          id="sign-signer-name"
+                          value={signerName ?? quote.clientSnapshot.fullName ?? ''}
+                          onChange={(event) => setSignerName(event.target.value)}
+                          maxLength={120}
+                          autoComplete="name"
+                          required
+                          aria-required="true"
+                          className="mt-1.5 h-11 w-full rounded-xl border border-slate-300 bg-white px-3 text-sm text-slate-950 focus:border-slate-500 focus:outline-none"
+                          data-testid="sign-signer-name"
+                        />
+                      </div>
+                      <div>
+                        <label htmlFor="sign-signer-role" className="text-[13px] font-semibold text-slate-950 sm:text-sm">{t.signerRoleLabel}</label>
+                        <input
+                          id="sign-signer-role"
+                          value={signerRole}
+                          onChange={(event) => setSignerRole(event.target.value)}
+                          maxLength={120}
+                          placeholder={t.signerRolePlaceholder}
+                          className="mt-1.5 h-11 w-full rounded-xl border border-slate-300 bg-white px-3 text-sm text-slate-950 placeholder:text-slate-400 focus:border-slate-500 focus:outline-none"
+                          data-testid="sign-signer-role"
+                        />
+                      </div>
+                    </div>
                     <div className="mt-4 overflow-hidden rounded-2xl bg-white p-3 text-slate-950 sm:mt-5 sm:rounded-3xl sm:p-4 md:p-5">
                       <p className="text-[13px] font-semibold text-slate-950 sm:text-sm">{t.signature}</p>
                       <p className="mt-0.5 text-xs leading-5 text-slate-600 sm:mt-1 sm:text-sm sm:leading-6">
@@ -1104,6 +1279,19 @@ export default function SignPage() {
                       </div>
                     </div>
 
+                    <label className="mt-4 flex items-start gap-2.5 rounded-xl border border-white/15 bg-white/5 p-3 text-sm text-white sm:rounded-2xl">
+                      <input
+                        type="checkbox"
+                        checked={approved}
+                        onChange={(event) => setApproved(event.target.checked)}
+                        className="mt-0.5 size-5 shrink-0 rounded border-slate-300"
+                        required
+                        aria-required="true"
+                        data-testid="sign-approval"
+                      />
+                      <span className="font-semibold">{t.approvalLabel}</span>
+                    </label>
+
                     <p className="mt-3 text-[10px] leading-4 text-slate-400 sm:mt-4 sm:text-xs sm:leading-5">
                       {t.signatureConsent}
                     </p>
@@ -1112,7 +1300,8 @@ export default function SignPage() {
                     <button
                       type="button"
                       onClick={handleSign}
-                      disabled={isSigning || !signatureDataUrl}
+                      disabled={isSigning || !signatureDataUrl || !approved || nameToSign.length < 2}
+                      data-testid="sign-submit"
                       className="h-11 w-full rounded-xl bg-white px-4 text-[13px] font-semibold text-slate-950 transition active:scale-[0.98] hover:bg-slate-100 disabled:cursor-not-allowed disabled:bg-white/40 disabled:text-white sm:h-12 sm:flex-1 sm:rounded-2xl sm:text-sm"
                     >
                       {isSigning
@@ -1122,6 +1311,10 @@ export default function SignPage() {
                           : t.addSignatureToContinue}
                     </button>
 
+                    </div>
+                    </>
+                    )}
+                    {/* v3 I26: refusing stays possible but discreet; it asks for a reason. */}
                     <button
                       type="button"
                       onClick={() => {
@@ -1129,11 +1322,11 @@ export default function SignPage() {
                         setShowRejectDialog(true);
                       }}
                       disabled={isSigning}
-                      className="h-11 w-full rounded-xl bg-red-600 px-4 text-[13px] font-semibold text-white transition hover:bg-red-700 active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-50 sm:h-11 sm:w-auto sm:rounded-2xl sm:px-5 sm:text-sm"
+                      className="mt-4 min-h-11 w-full text-center text-xs font-medium text-slate-300 underline underline-offset-4 hover:text-white disabled:opacity-50"
+                      data-testid="sign-reject-open"
                     >
-                      {t.contestLabel}
+                      {t.rejectQuoteAction}
                     </button>
-                    </div>
                   </div>
                 </section>
               </div>
@@ -1162,7 +1355,7 @@ export default function SignPage() {
 
                       <div>
                         <label className="block text-[11px] font-semibold uppercase tracking-wide text-slate-500 sm:text-xs" htmlFor="rejection-comment">
-                          {t.commentOptional}
+                          {t.rejectReasonLabel}
                         </label>
                         <textarea
                           id="rejection-comment"
@@ -1171,6 +1364,8 @@ export default function SignPage() {
                           value={rejectionComment}
                           onChange={(e) => setRejectionComment(e.target.value)}
                           placeholder={t.commentPlaceholder}
+                          required
+                          aria-required="true"
                           className="mt-2 w-full resize-none rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-sm text-slate-950 placeholder:text-slate-400 focus:border-slate-400 focus:outline-none sm:rounded-2xl sm:px-4 sm:py-3"
                         />
                         <p className="mt-1 text-right text-[10px] text-slate-400 sm:text-xs">{rejectionComment.length}/1000</p>
@@ -1204,7 +1399,7 @@ export default function SignPage() {
                       <button
                         type="button"
                         onClick={handleReject}
-                        disabled={isRejecting || !confirmRejectIntent}
+                        disabled={isRejecting || !confirmRejectIntent || rejectionComment.trim().length < 3}
                         className="h-11 w-full rounded-xl bg-red-600 px-4 text-[13px] font-semibold text-white transition hover:bg-red-700 active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-60 sm:h-11 sm:flex-1 sm:rounded-2xl sm:text-sm"
                       >
                         {isRejecting ? t.submitting : t.rejectQuoteConfirm}
@@ -1220,7 +1415,19 @@ export default function SignPage() {
                 title={t.reviewFullQuoteDetails}
                 description={t.reviewFullQuoteDescription}
                 openLabel={t.open}
+                defaultOpen
               >
+                {structured ? (
+                  <div className="overflow-x-auto">
+                    <StructuredLinesTable
+                      lines={(quote.lineItems ?? []).map((item) => ({ ...item, vatRate: item.vatRate ?? 0 }))}
+                      computed={computedLines}
+                      locale={localeKey}
+                      labels={{ no: 'N°', description: t.description, qty: t.qty, unitExcl: t.unitExcl, discount: t.discount, discountHt: t.discount, vatRate: t.vat, lineTotal: t.lineTotal }}
+                    />
+                  </div>
+                ) : (
+                <>
                 <div className="space-y-3 md:hidden">
                   {(quote.lineItems ?? []).map((item, index) => {
                     const discountPct = item.discountPercentage ?? 0;
@@ -1288,6 +1495,8 @@ export default function SignPage() {
                     </tbody>
                   </table>
                 </div>
+                </>
+                )}
 
                 {/* Totals summary */}
                 <div className="mt-4 grid gap-2.5 rounded-xl border border-slate-200 bg-slate-50 p-3 sm:mt-5 sm:gap-3 sm:rounded-2xl sm:p-4 md:ml-auto md:max-w-sm">
@@ -1295,10 +1504,12 @@ export default function SignPage() {
                     <span>{t.totalExclTax}</span>
                     <PriceDisplay cents={quote.totalExcludingTax} locale={locale} />
                   </div>
-                  <div className="flex items-center justify-between text-xs text-slate-600 sm:text-sm">
-                    <span>{t.discount}</span>
-                    <span>- <PriceDisplay cents={totalDiscount} locale={locale} /></span>
-                  </div>
+                  {totalDiscount > 0 ? (
+                    <div className="flex items-center justify-between text-xs text-slate-600 sm:text-sm">
+                      <span>{t.discount}</span>
+                      <span>- <PriceDisplay cents={totalDiscount} locale={locale} /></span>
+                    </div>
+                  ) : null}
                   <div className="flex items-center justify-between text-xs text-slate-600 sm:text-sm">
                     <span>{t.vat}</span>
                     <PriceDisplay cents={quote.totalVat} locale={locale} />
@@ -1329,6 +1540,9 @@ export default function SignPage() {
                     {quote.company?.phone ? <DetailRow label={t.phone} value={quote.company.phone} /> : null}
                     {quote.company?.email ? <DetailRow label={t.email} value={quote.company.email} /> : null}
                     {quote.company?.vatNumber ? <DetailRow label={t.vat} value={quote.company.vatNumber} /> : null}
+                    {quote.company?.rcsNumber ? <DetailRow label={t.rcs} value={quote.company.rcsNumber} /> : null}
+                    {quote.company?.matriculeNumber ? <DetailRow label={t.matricule} value={quote.company.matriculeNumber} /> : null}
+                    {quote.company?.businessAuthorizationNumber ? <DetailRow label={t.businessAuthorization} value={quote.company.businessAuthorizationNumber} /> : null}
                   </div>
                 </DisclosureSection>
 

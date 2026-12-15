@@ -53,6 +53,7 @@ function sanitizeRows(value: unknown): AiRow[] {
       description: typeof row.description === "string" ? row.description : "",
       unit: typeof row.unit === "string" ? row.unit : null,
       quantity: typeof row.quantity === "number" ? row.quantity : null,
+      unitPrice: typeof row.unitPrice === "number" ? row.unitPrice : null,
     }));
 }
 

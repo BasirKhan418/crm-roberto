@@ -9,7 +9,7 @@ import { toast } from 'sonner';
 
 import { useQuoteSendCheck, useSendTemplatePreview, type SendTemplatePreview } from '@/hooks/useSendTemplatePreview';
 import { COMPANY_PROFILE_PATH } from '@/lib/quotes/company-info';
-import { resolveTranslatedError } from '@/lib/i18n/messages';
+import { resolveTranslatedError, translate } from '@/lib/i18n/messages';
 import { Button } from '@/components/ui/button';
 import {
   Dialog,
@@ -48,10 +48,8 @@ const translations = {
     title: 'Send quote by email',
     description: 'Send this quote as a PDF attachment to your client.',
     successTitle: 'Quote email sent',
-    successDescription: 'The email was sent successfully and this quote is ready for your client.',
-    resendSuccessDescription: 'The signing email was resent successfully to your client.',
-    nextStepLabel: 'Next step',
-    nextStep: 'Your client can now open the email and continue from the signing link inside it.',
+    successDescription: 'The quote was sent to your client with its signing link.',
+    resendSuccessDescription: 'The signing link was sent again to your client.',
     emailLabel: 'Client email',
     emailPlaceholder: 'client@example.com',
     subjectLabel: 'Subject',
@@ -72,21 +70,20 @@ const translations = {
     companyInfoBody: (fields: string) => `The quote will show these details empty: ${fields}. A quote without the company address and VAT number is not compliant.`,
     companyInfoFields: { phone: 'phone', address: 'address', vatNumber: 'VAT number' },
     companyInfoLink: 'Complete the company profile',
-    defaultSubject: (quoteNumber: string) => `Quote ${quoteNumber} - Please review and sign`,
-    defaultMessage: (quoteNumber: string, clientName?: string | null, senderCompany?: string | null) => {
-      const greeting = clientName ? `Dear ${clientName},` : 'Hello,';
-      const signOff = senderCompany ? `Best regards,\n${senderCompany}` : 'Best regards,';
-      return `${greeting}\n\nPlease find attached your quote ${quoteNumber}.\n\nWhen you are ready, use the secure button in this email to review the quote and sign online.\n\nFeel free to contact us if you have any questions before signing.\n\n${signOff}`;
+    defaultSubject: (quoteNumber: string, topic?: string | null) => (topic ? `Quote ${quoteNumber} – ${topic}` : `Quote ${quoteNumber} - Please review and sign`),
+    defaultMessage: (quoteNumber: string, clientName?: string | null, senderCompany?: string | null, topic?: string | null, senderName?: string | null) => {
+      const greeting = clientName ? `Hello ${clientName},` : 'Hello,';
+      const signOff = ['Best regards,', senderName, senderCompany].filter(Boolean).join('\n');
+      const about = topic ? ` for ${topic}` : '';
+      return `${greeting}\n\nPlease find our quote ${quoteNumber}${about} attached.\n\nYou can review it and sign it online with the button below.\n\nFeel free to contact us with any question.\n\n${signOff}`;
     },
   },
   fr: {
     title: 'Envoyer le devis par e-mail',
     description: 'Envoyer ce devis en pi\u00e8ce jointe PDF au client.',
     successTitle: 'E-mail du devis envoy\u00e9',
-    successDescription: "L'e-mail a \u00e9t\u00e9 envoy\u00e9 avec succ\u00e8s et ce devis est pr\u00eat pour votre client.",
-    resendSuccessDescription: "L'e-mail de signature a \u00e9t\u00e9 renvoy\u00e9 avec succ\u00e8s \u00e0 votre client.",
-    nextStepLabel: 'Prochaine \u00e9tape',
-    nextStep: "Votre client peut maintenant ouvrir l'e-mail et continuer \u00e0 partir du lien de signature qu'il contient.",
+    successDescription: 'Le devis a \u00e9t\u00e9 envoy\u00e9 \u00e0 votre client avec son lien de signature.',
+    resendSuccessDescription: 'Le lien de signature a \u00e9t\u00e9 renvoy\u00e9 \u00e0 votre client.',
     emailLabel: 'E-mail du client',
     emailPlaceholder: 'client@exemple.com',
     subjectLabel: 'Objet',
@@ -107,11 +104,12 @@ const translations = {
     companyInfoBody: (fields: string) => `Le devis affichera ces informations vides : ${fields}. Un devis sans adresse ni numéro de TVA de l’entreprise n’est pas conforme.`,
     companyInfoFields: { phone: 'téléphone', address: 'adresse', vatNumber: 'numéro de TVA' },
     companyInfoLink: 'Compléter le profil d’entreprise',
-    defaultSubject: (quoteNumber: string) => `Devis ${quoteNumber} - Merci de v\u00e9rifier et signer`,
-    defaultMessage: (quoteNumber: string, clientName?: string | null, senderCompany?: string | null) => {
+    defaultSubject: (quoteNumber: string, topic?: string | null) => (topic ? `Devis ${quoteNumber} \u2013 ${topic}` : `Devis ${quoteNumber} - Merci de v\u00e9rifier et signer`),
+    defaultMessage: (quoteNumber: string, clientName?: string | null, senderCompany?: string | null, topic?: string | null, senderName?: string | null) => {
       const greeting = clientName ? `Bonjour ${clientName},` : 'Bonjour,';
-      const signOff = senderCompany ? `Bien cordialement,\n${senderCompany}` : 'Bien cordialement,';
-      return `${greeting}\n\nVeuillez trouver ci-joint votre devis ${quoteNumber}.\n\nLorsque vous \u00eates pr\u00eat, utilisez le bouton s\u00e9curis\u00e9 de cet e-mail pour consulter le devis et signer en ligne.\n\nN'h\u00e9sitez pas \u00e0 revenir vers nous pour toute question avant signature.\n\n${signOff}`;
+      const signOff = ['Bien cordialement,', senderName, senderCompany].filter(Boolean).join('\n');
+      const about = topic ? ` pour ${topic}` : '';
+      return `${greeting}\n\nVeuillez trouver ci-joint notre devis ${quoteNumber}${about}.\n\nVous pouvez le consulter et le signer en ligne avec le bouton ci-dessous.\n\nN'h\u00e9sitez pas \u00e0 nous contacter pour toute question.\n\n${signOff}`;
     },
   },
 };
@@ -158,14 +156,18 @@ export default function SendQuoteModal({
 }: SendQuoteModalProps) {
   const t = companyText(translations[locale], locale);
 
+  // v3 I25: subject and manager's name come with the send check (GET /send); the defaults are rebuilt once it loads.
+  const check = useQuoteSendCheck(quoteId, locale, open);
+  const topic = check?.quoteSubject ?? null;
+  const senderName = check?.senderName ?? null;
   const getInitialSubject = useCallback(
-    () => initialSubject?.trim() || t.defaultSubject(quoteNumber),
-    [initialSubject, t, quoteNumber]
+    () => initialSubject?.trim() || t.defaultSubject(quoteNumber, topic),
+    [initialSubject, t, quoteNumber, topic]
   );
 
   const getInitialMessage = useCallback(
-    () => initialMessage?.trim() || t.defaultMessage(quoteNumber, clientName, companyName),
-    [initialMessage, t, quoteNumber, clientName, companyName]
+    () => initialMessage?.trim() || t.defaultMessage(quoteNumber, clientName, companyName, topic, senderName),
+    [initialMessage, t, quoteNumber, clientName, companyName, topic, senderName]
   );
 
   const [email, setEmail] = useState(clientEmail || '');
@@ -174,12 +176,22 @@ export default function SendQuoteModal({
   const [sending, setSending] = useState(false);
   const [signUrl, setSignUrl] = useState<string | null>(initialSignUrl ?? null);
   const [showSuccessState, setShowSuccessState] = useState(false);
+  // v3 I25: "renvoyer" only when the quote had already been sent when the dialog opened (not after this send).
+  const [wasSent, setWasSent] = useState(quoteStatus === 'sent' || Boolean(initialSignUrl));
+  const [appliedCheck, setAppliedCheck] = useState<typeof check>(null);
   // M02/F5: prefill subject / message from the company template (only until the user edits them).
   const [edited, setEdited] = useState(false);
   const [appliedTemplate, setAppliedTemplate] = useState<SendTemplatePreview | null>(null);
   const template = useSendTemplatePreview('quotes', quoteId, locale, open && !initialSubject && !initialMessage);
   // Test report C8: warn before sending while the company phone, address or VAT number is empty.
-  const missingCompanyInfo = useQuoteSendCheck(quoteId, locale, open);
+  const missingCompanyInfo = check?.missingCompanyInfo ?? [];
+  const zeroTotal = check?.zeroTotal === true;
+  const unpricedLines = check?.unpricedLines ?? 0;
+  if (check && check !== appliedCheck) {
+    setAppliedCheck(check);
+    if (!edited && !appliedTemplate?.subject) setSubject(getInitialSubject());
+    if (!edited && !appliedTemplate?.body) setMessage(getInitialMessage());
+  }
   if (template && template !== appliedTemplate) {
     setAppliedTemplate(template);
     if (!edited) {
@@ -197,6 +209,7 @@ export default function SendQuoteModal({
       setEdited(false);
       setSignUrl(initialSignUrl ?? null);
       setShowSuccessState(false);
+      setWasSent(quoteStatus === 'sent' || Boolean(initialSignUrl));
     }
     onOpenChange(nextOpen);
   };
@@ -238,7 +251,7 @@ export default function SendQuoteModal({
     }
   }
 
-  const isResend = quoteStatus === 'sent' || Boolean(signUrl);
+  const isResend = wasSent;
   const successDescription = isResend ? t.resendSuccessDescription : t.successDescription;
 
   return (
@@ -257,11 +270,6 @@ export default function SendQuoteModal({
         <div className="relative min-h-0 flex-1 overflow-y-auto pr-1 text-sm">
           {showSuccessState ? (
             <div className="space-y-3">
-              <div className="rounded-lg border border-border bg-muted/30 p-3">
-                <p className="text-sm font-medium text-foreground">{t.successTitle}</p>
-                <p className="mt-1 text-xs text-muted-foreground sm:text-sm">{successDescription}</p>
-              </div>
-
               {signUrl ? (
                 <div className="rounded-lg border border-border bg-background p-3">
                   <p className="mb-2 text-xs font-medium uppercase tracking-wide text-muted-foreground">{t.emailSentWithLink}</p>
@@ -277,14 +285,25 @@ export default function SendQuoteModal({
                 </div>
               ) : null}
 
-              <div className="rounded-lg border border-border bg-background p-3">
-                <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">{t.nextStepLabel}</p>
-                <p className="mt-1 text-sm text-foreground">{t.nextStep}</p>
-              </div>
-
             </div>
           ) : (
             <div className="space-y-3">
+              {zeroTotal ? (
+                <div role="alert" className="rounded-lg border border-rose-300 bg-rose-50 p-3 text-sm font-medium text-rose-900 dark:border-rose-900/60 dark:bg-rose-950/30 dark:text-rose-100" data-testid="send-quote-zero-total">
+                  <p className="flex items-center gap-2">
+                    <AlertTriangleIcon className="size-4 shrink-0" aria-hidden />
+                    {translate(locale, 'quoteSend.zeroTotal')}
+                  </p>
+                </div>
+              ) : unpricedLines > 0 ? (
+                <div role="alert" className="rounded-lg border border-amber-300 bg-amber-50 p-3 text-amber-950 dark:border-amber-900/60 dark:bg-amber-950/30 dark:text-amber-100" data-testid="send-quote-unpriced-warning">
+                  <p className="flex items-center gap-2 text-sm font-medium">
+                    <AlertTriangleIcon className="size-4 shrink-0" aria-hidden />
+                    {translate(locale, 'quoteSend.unpricedLines', { count: unpricedLines })}
+                  </p>
+                  <p className="mt-1 text-xs">{translate(locale, 'quoteSend.unpricedHint')}</p>
+                </div>
+              ) : null}
               {missingCompanyInfo.length > 0 ? (
                 <div role="alert" className="rounded-lg border border-amber-300 bg-amber-50 p-3 text-amber-950 dark:border-amber-900/60 dark:bg-amber-950/30 dark:text-amber-100" data-testid="send-quote-company-info-warning">
                   <p className="flex items-center gap-2 text-sm font-medium">
@@ -354,7 +373,7 @@ export default function SendQuoteModal({
               <Button type="button" variant="outline" className="h-10 text-sm sm:h-9" onClick={() => onOpenChange(false)} disabled={sending}>
                 {t.cancel}
               </Button>
-              <Button type="button" className="h-10 text-sm sm:h-9" onClick={handleSend} disabled={sending}>
+              <Button type="button" className="h-10 text-sm sm:h-9" onClick={handleSend} disabled={sending || zeroTotal} data-testid="send-quote-submit">
                 {sending ? (
                   <>
                     <Loader2Icon className="size-4 animate-spin" />
@@ -363,7 +382,7 @@ export default function SendQuoteModal({
                 ) : (
                   <>
                     <SendIcon className="size-4" />
-                    {isResend ? t.resendSigningLink : t.sendForSigning}
+                    {unpricedLines > 0 ? translate(locale, 'quoteSend.sendAnyway') : isResend ? t.resendSigningLink : t.sendForSigning}
                   </>
                 )}
               </Button>

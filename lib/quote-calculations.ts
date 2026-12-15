@@ -283,23 +283,29 @@ export type StructuredRenderRow =
   /** Automatic subtotal printed after the last row of a section that has no stored subtotal row. */
   | { type: 'autoSubtotal'; sectionIndex: number; number: string | null; amount: number };
 
+/** v3 I16: a section number as printed in "Sous-total section 1" ("1." → "1"). */
+export function sectionNumberLabel(number: string | null | undefined): string | null {
+  const cleaned = typeof number === 'string' ? number.trim().replace(/[.\s]+$/, '') : '';
+  return cleaned || null;
+}
+
 /**
  * M04/B1: the rows a structured document prints, in order: every line as stored, a stored "subtotal" row
  * showing its parent section's subtotal, and an automatic "Subtotal <number>" after the last row of each
  * section (innermost first) unless that section already has a stored subtotal row.
+ * v3 I16: a section without any article (titles, conditions, text only) gets no automatic subtotal.
  */
 export function buildStructuredRenderRows(lines: readonly StructuredLineLike[]): StructuredRenderRow[] {
   const subtotals = computeSectionSubtotals(lines);
   const rows: StructuredRenderRow[] = [];
-  const open: Array<{ index: number; level: number; hasStoredSubtotal: boolean }> = [];
+  const open: Array<{ index: number; level: number; hasStoredSubtotal: boolean; items: number }> = [];
 
-  const close = (section: { index: number; hasStoredSubtotal: boolean }) => {
-    if (section.hasStoredSubtotal) return;
-    const number = lines[section.index]?.number;
+  const close = (section: { index: number; hasStoredSubtotal: boolean; items: number }) => {
+    if (section.hasStoredSubtotal || section.items === 0) return;
     rows.push({
       type: 'autoSubtotal',
       sectionIndex: section.index,
-      number: typeof number === 'string' && number.trim() !== '' ? number.trim() : null,
+      number: sectionNumberLabel(lines[section.index]?.number),
       amount: subtotals.get(section.index) ?? 0,
     });
   };
@@ -309,10 +315,11 @@ export function buildStructuredRenderRows(lines: readonly StructuredLineLike[]):
     if (kind === 'section') {
       const level = lineLevel(line);
       while (open.length > 0 && open[open.length - 1].level >= level) close(open.pop()!);
-      open.push({ index, level, hasStoredSubtotal: false });
+      open.push({ index, level, hasStoredSubtotal: false, items: 0 });
       rows.push({ type: 'line', index });
       return;
     }
+    if (kind === 'item') for (const section of open) section.items += 1;
     if (kind === 'subtotal') {
       const parent = open.length > 0 ? open[open.length - 1] : null;
       if (parent) parent.hasStoredSubtotal = true;

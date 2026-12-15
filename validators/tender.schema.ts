@@ -108,6 +108,8 @@ export const tenderRowInputSchema = z
       message: i18nKey("tenders.validation.vatInvalid"),
     }),
     hidden: z.boolean().optional(),
+    // v3 I24: the row's alerts were checked by a person.
+    verified: z.boolean().optional(),
   })
   .strip();
 

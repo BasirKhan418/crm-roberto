@@ -15,15 +15,18 @@ import { emitActivityChanged } from "@/lib/activity-events";
 import { escapeRegex } from "@/lib/custom-fields/values";
 import { createI18nKey } from "@/lib/i18n/messages";
 import type { TenderSourceType, TenderStatus } from "@/lib/tenders/constants";
+import type { TenderDocumentInfo } from "@/lib/tenders/document-info";
 import {
   applyRowEdits,
   itemsMissingQuantity,
   recomputeTenderRows,
   resetRowFromSnapshot,
+  rowsToCheck,
   type RowEditFailureCode,
   type TenderRowEdit,
 } from "@/lib/tenders/review";
 import { computeTenderStats } from "@/lib/tenders/stats";
+import { autoNumbers } from "@/lib/tenders/review-editor";
 import { scopedFilter, type TenantScope } from "@/lib/tenant";
 import { buildPagination, type PaginationMeta } from "@/utils/api/query";
 import { createQuoteSchema } from "@/validators/quote.schema";
@@ -78,6 +81,10 @@ export type TenderRowRecord = {
   issues: string[];
   editedByUser: boolean;
   hidden: boolean;
+  /** v3 I14: why the extraction hid this row (document header, totals or conditions); null when visible. */
+  hiddenReason?: string | null;
+  /** v3 I24: a person marked this row's alerts as checked ("Vérifié"): they no longer block the quote. */
+  verified?: boolean;
 };
 
 export type TenderRecord = {
@@ -104,6 +111,8 @@ export type TenderRecord = {
   };
   rows: TenderRowRecord[];
   rowsOriginal?: TenderRowRecord[];
+  /** v3 I14: what the document says about the work (lib/tenders/document-info.ts); null for older imports. */
+  documentInfo?: TenderDocumentInfo | null;
   stats?: { rowCount?: number; itemCount?: number; sectionCount?: number; issueCount?: number } | null;
   quoteId: ObjectIdT | null;
   validatedAt: Date | null;
@@ -208,6 +217,19 @@ export async function createTender(params: {
   });
   emitActivityChanged({ userId: params.createdBy, type: "created" });
   return { success: true, data: { tender, duplicateOf: duplicate ? String(duplicate._id) : null } };
+}
+
+/**
+ * v3 I24: the latest tender of the company made from the same file (same sha256), so the upload dialog can warn
+ * before the file is imported a second time. Null when there is none.
+ */
+export async function findTenderDuplicate(params: { companyId: IdLike; sha256: string }): Promise<{ _id: string; title: string; status: TenderStatus; createdAt: Date } | null> {
+  await ConnectDb();
+  const found = await TenderDocument.findOne({ companyId: oid(params.companyId), "original.sha256": params.sha256, deletedAt: null })
+    .select("_id title status createdAt")
+    .sort({ createdAt: -1 })
+    .lean<{ _id: ObjectIdT; title: string; status: TenderStatus; createdAt: Date } | null>();
+  return found ? { _id: String(found._id), title: found.title, status: found.status, createdAt: found.createdAt } : null;
 }
 
 // ── read ─────────────────────────────────────────────────────────────────────
@@ -498,8 +520,29 @@ export type TenderQuoteDefaults = {
   customFields?: Record<string, unknown>;
 };
 
-/** Visible rows → quote lines, 1:1 in review order (prices in cents; empty price = 0, VAT = row or default). */
+/**
+ * v3 I14: the quote terms a tender's document gives (validity, payment terms and schedule, planned dates, site
+ * address, other conditions as notes); the company defaults fill what the document does not say.
+ */
+export function quoteTermsFromDocument(info: TenderDocumentInfo | null, defaults: TenderQuoteDefaults) {
+  const notes = info?.notes.filter(Boolean).join("\n").slice(0, 2000) || null;
+  return {
+    paymentTerms: info?.paymentTerms ?? defaults.paymentTerms,
+    validityDays: info?.validityDays ?? defaults.validityDays,
+    ...(notes ? { notes } : {}),
+    ...(info?.siteAddress ? { siteAddress: info.siteAddress.slice(0, 300) } : {}),
+    ...(info?.plannedStart ? { plannedStartDate: info.plannedStart } : {}),
+    ...(info?.plannedEnd && (!info.plannedStart || info.plannedEnd >= info.plannedStart) ? { plannedEndDate: info.plannedEnd } : {}),
+    ...(info?.paymentSchedule.length ? { paymentSchedule: info.paymentSchedule } : {}),
+  };
+}
+
+/**
+ * Visible rows → quote lines, 1:1 in review order (prices in cents; empty price = 0, VAT = row or default).
+ * v3 I15: sections and articles without a number get the "1, 1.1, 1.2" numbering shown in the review.
+ */
 export function tenderRowsToQuoteLines(rows: readonly TenderRowRecord[], defaultVatRate: number) {
+  const numbers = autoNumbers(rows);
   return rows
     .filter((row) => !row.hidden)
     .map((row) => {
@@ -508,7 +551,7 @@ export function tenderRowsToQuoteLines(rows: readonly TenderRowRecord[], default
       return {
         name: row.description,
         kind: row.kind,
-        number: row.number,
+        number: row.number ?? numbers.get(row.rowId) ?? null,
         level: row.level,
         unit: row.unit,
         sourceRowId: row.rowId,
@@ -544,8 +587,12 @@ export async function validateTender(params: {
   if (tender.status === "validated") return fail(409, "tenders.review.alreadyValidated", undefined, { quoteId: tender.quoteId ? String(tender.quoteId) : null });
   if (tender.status !== "review") return fail(409, "tenders.review.notEditable", undefined, { status: tender.status, quoteId: null });
 
+  // v3 I24: a tender without any article, or with alerts nobody checked, does not become a quote.
+  if (!tender.rows.some((row) => !row.hidden && row.kind === "item")) return fail(400, "tenders.review.noItems", "rows");
   const missing = itemsMissingQuantity(tender.rows);
   if (missing.length > 0) return fail(400, "tenders.review.missingQuantities", "rows", { rowIds: missing });
+  const unchecked = rowsToCheck(tender.rows);
+  if (unchecked.length > 0) return fail(400, "tenders.review.rowsToCheck", "rows", { rowIds: unchecked });
   const lines = tenderRowsToQuoteLines(tender.rows, params.input.defaultVatRate);
   if (lines.length === 0) return fail(400, "tenders.review.noLines", "rows");
 
@@ -564,10 +611,9 @@ export async function validateTender(params: {
   const parsed = createQuoteSchema.safeParse({
     clientId: params.input.clientId,
     date: params.input.date,
-    subject: (params.input.title ?? tender.title).slice(0, 200),
+    subject: (params.input.title ?? tender.documentInfo?.subject ?? tender.title).slice(0, 200),
     lineItems: lines,
-    paymentTerms: params.quoteDefaults.paymentTerms,
-    validityDays: params.quoteDefaults.validityDays,
+    ...quoteTermsFromDocument(tender.documentInfo ?? null, params.quoteDefaults),
   });
   if (!parsed.success) return fail(400, "tenders.review.linesInvalid", "rows");
 

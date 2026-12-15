@@ -60,6 +60,10 @@ interface SendQuoteEmailParams extends BaseSendParams {
     logoUrl?: string | null;
   } | null;
   clientCompanyName?: string | null;
+  /** v3 I25: the quote's subject (e-mail subject and summary). */
+  quoteSubject?: string | null;
+  /** v3 I25: replies go to the company (the sender address is the platform's). */
+  replyTo?: string | null;
 }
 
 interface SendPaymentReceiptParams extends BaseSendParams {
@@ -245,6 +249,17 @@ function formatDateTime(value: Date | string, locale: TranslationLocale): string
     .replace(/[\u00a0\u202f]/g, ' ');
 }
 
+/** v3 I25: a single valid address for Reply-To, or null. */
+export function replyAddress(value: string | null | undefined): string | null {
+  const address = value?.trim();
+  return address && /^[^\s@<>",;]+@[^\s@<>",;]+\.[^\s@<>",;]+$/.test(address) ? address : null;
+}
+
+/** v3 I25: the company's name as the sender's display name (quotes and line breaks removed). */
+export function senderDisplayName(companyName: string | null | undefined): string {
+  return (companyName ?? "").replace(/["\r\n\\]/g, "").trim() || "CRM";
+}
+
 async function sendDocumentEmail({
   to,
   subject,
@@ -254,6 +269,7 @@ async function sendDocumentEmail({
   attachmentFilename,
   pdfBuffer,
   cc,
+  replyTo,
 }: {
   to: string | string[];
   subject: string;
@@ -264,15 +280,19 @@ async function sendDocumentEmail({
   pdfBuffer?: Buffer;
   /** M07/B5: optional copies (multi-recipient invoice sending). */
   cc?: string[];
+  /** v3 I25: the company's own address, so the client's answer reaches the company. */
+  replyTo?: string | null;
 }) {
   const emailTransporter = await ConnectEmailClient();
   if (!emailTransporter) {
     throw new Error("Failed to connect to email service");
   }
 
+  const reply = replyAddress(replyTo);
   await emailTransporter.sendMail({
-    from: `"${companyName || "CRM"}" <${process.env.EMAIL_USER_V2 || process.env.EMAIL_USER}>`,
+    from: `"${senderDisplayName(companyName)}" <${process.env.EMAIL_USER_V2 || process.env.EMAIL_USER}>`,
     to,
+    ...(reply ? { replyTo: reply } : {}),
     ...(cc && cc.length > 0 ? { cc } : {}),
     subject,
     html,
@@ -397,10 +417,15 @@ export async function sendQuoteEmail({
   company = null,
   clientCompanyName = null,
   pdfBuffer,
+  quoteSubject = null,
+  replyTo = null,
 }: SendQuoteEmailParams) {
+  const topic = quoteSubject?.trim() || null;
   const resolvedSubject = subject?.trim()
     ? subject.trim()
-    : translate(locale, 'email.sendQuote.subject', { quoteNumber });
+    : topic
+      ? translate(locale, 'email.sendQuote.subjectWithTopic', { quoteNumber, subject: topic })
+      : translate(locale, 'email.sendQuote.subject', { quoteNumber });
 
   const resolvedMessageBody = messageBody?.trim()
     ? messageBody.trim()
@@ -439,9 +464,11 @@ export async function sendQuoteEmail({
       date: formattedDate,
       totalIncludingTax: formattedTotal,
       validityDays,
+      subject: topic,
     },
     locale,
     signLinkUrl: signUrl,
+    canReply: Boolean(replyAddress(replyTo ?? company?.email)),
   });
 
   const text = [
@@ -464,6 +491,51 @@ export async function sendQuoteEmail({
     companyName,
     attachmentFilename: `${quoteNumber}.pdf`,
     pdfBuffer,
+    replyTo: replyTo ?? company?.email ?? null,
+  });
+}
+
+/**
+ * v3 I26: the signed copy of a quote (PDF with the signature), sent to the client and to the company once the
+ * client has signed. One e-mail per recipient (each in the recipient's language is not known: the signing locale).
+ */
+export async function sendSignedQuoteCopy(params: {
+  to: string;
+  clientName: string;
+  companyName: string;
+  quoteNumber: string;
+  signedAt: Date;
+  signerName: string;
+  locale: "en" | "fr";
+  pdfBuffer: Buffer;
+  replyTo?: string | null;
+}) {
+  const locale = params.locale;
+  const subject = translate(locale, 'email.signedQuoteCopy.subject', { quoteNumber: params.quoteNumber });
+  const date = new Intl.DateTimeFormat(locale === "fr" ? "fr-FR" : "en-GB", { day: "2-digit", month: "2-digit", year: "numeric" }).format(params.signedAt);
+  const messageBody = translate(locale, 'email.signedQuoteCopy.body', { quoteNumber: params.quoteNumber, date, signer: params.signerName });
+  const html = buildDocumentEmailTemplate({
+    subject,
+    companyName: params.companyName || "CRM",
+    clientName: params.clientName,
+    documentLabel: translate(locale, 'email.signedQuoteCopy.documentLabel'),
+    documentNumber: params.quoteNumber,
+    details: [
+      { label: translate(locale, 'email.signedQuoteCopy.signedOn'), value: date },
+      { label: translate(locale, 'email.signedQuoteCopy.signedBy'), value: params.signerName },
+    ],
+    messageBody,
+    locale,
+  });
+  return sendDocumentEmail({
+    to: params.to,
+    subject,
+    html,
+    text: messageBody,
+    companyName: params.companyName,
+    attachmentFilename: `${params.quoteNumber}.pdf`,
+    pdfBuffer: params.pdfBuffer,
+    replyTo: params.replyTo ?? null,
   });
 }
 
@@ -497,7 +569,7 @@ export async function sendPurchaseOrder({
 }) {
   const formatDay = (value: Date | string) =>
     new Intl.DateTimeFormat(locale === 'fr' ? 'fr-FR' : 'en-GB', { timeZone: 'Europe/Luxembourg', day: '2-digit', month: '2-digit', year: 'numeric' }).format(new Date(value));
-  const subject = translate(locale, 'purchaseOrders.email.subject', { number: purchaseOrderNumber, company: companyName || 'ROBY' });
+  const subject = translate(locale, 'purchaseOrders.email.subject', { number: purchaseOrderNumber, company: companyName || 'ROBY HUB' });
   const body = messageBody?.trim() ? messageBody.trim() : translate(locale, 'purchaseOrders.email.body', { number: purchaseOrderNumber });
   const details = [{ label: translate(locale, 'purchaseOrders.email.dateLabel'), value: formatDay(orderDate) }];
   if (expectedDeliveryDate) details.push({ label: translate(locale, 'purchaseOrders.email.expectedLabel'), value: formatDay(expectedDeliveryDate) });
@@ -1131,7 +1203,7 @@ export async function sendShareLink({
   url: string;
   locale?: TranslationLocale;
 }) {
-  const subject = translate(locale, 'share.email.subject', { company: companyName || 'ROBY', fileName });
+  const subject = translate(locale, 'share.email.subject', { company: companyName || 'ROBY HUB', fileName });
   const intro = translate(locale, 'share.email.body', { sender: senderName, fileName, expiresAt });
   const messageBody = message ? `${intro}\n\n${message}` : intro;
   const html = buildDocumentEmailTemplate({
@@ -1187,8 +1259,8 @@ export async function sendExternalInviteEmail({
   locale?: TranslationLocale;
 }) {
   const expires = formatDateTime(expiresAt, locale);
-  const subject = translate(locale, 'external.email.invite.subject', { company: companyName || 'ROBY', project: projectName });
-  const messageBody = translate(locale, 'external.email.invite.body', { inviter: inviterName, company: companyName || 'ROBY', project: projectName });
+  const subject = translate(locale, 'external.email.invite.subject', { company: companyName || 'ROBY HUB', project: projectName });
+  const messageBody = translate(locale, 'external.email.invite.body', { inviter: inviterName, company: companyName || 'ROBY HUB', project: projectName });
   const html = buildDocumentEmailTemplate({
     subject,
     companyName,
@@ -1239,10 +1311,10 @@ export async function sendExternalDigestEmail({
   moreCount?: number;
   locale?: TranslationLocale;
 }) {
-  const subject = translate(locale, 'external.email.digest.subject', { company: companyName || 'ROBY', project: projectName });
+  const subject = translate(locale, 'external.email.digest.subject', { company: companyName || 'ROBY HUB', project: projectName });
   const lines = messages.map((message) => `${formatDateTime(message.at, locale)} · ${message.thread} · ${message.author}: ${message.excerpt}`);
   if (moreCount > 0) lines.push(translate(locale, 'external.email.digest.more', { count: moreCount }));
-  const intro = translate(locale, 'external.email.digest.body', { company: companyName || 'ROBY', project: projectName });
+  const intro = translate(locale, 'external.email.digest.body', { company: companyName || 'ROBY HUB', project: projectName });
   const messageBody = `${intro}\n\n${lines.join('\n')}\n\n${translate(locale, 'external.email.digest.useInviteLink')}`;
   const html = buildDocumentEmailTemplate({
     subject,
@@ -1430,7 +1502,7 @@ export async function sendCompletionEmail({
   attachmentFilename?: string;
   locale?: TranslationLocale;
 }) {
-  const vars = { company: companyName || 'ROBY', project: projectName };
+  const vars = { company: companyName || 'ROBY HUB', project: projectName };
   const subject = translate(locale, kind === 'request' ? 'completion.email.requestSubject' : 'completion.email.signedSubject', vars);
   const body = messageBody?.trim() ? messageBody.trim() : translate(locale, kind === 'request' ? 'completion.email.requestBody' : 'completion.email.signedBody', vars);
   const day = new Intl.DateTimeFormat(locale === 'fr' ? 'fr-FR' : 'en-GB', { timeZone: 'UTC', day: '2-digit', month: '2-digit', year: 'numeric' }).format(completionDate);

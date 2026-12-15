@@ -8,6 +8,8 @@
  *      price tokens: token-set similarity ≥ 0.97 AND every word of the description present in those lines —
  *      otherwise the row falls back to the deterministic row(s), flagged "text_mismatch";
  *  (c) the number must appear verbatim in the referenced lines;  (d) the quantity (and the unit) must appear there;
+ *  (e) v3 C11: a unit price must appear there too (as written, or as total ÷ quantity of the deterministic row);
+ *      an AI row without a price takes the price / VAT the deterministic pass read on the same lines;
  *  every source line is covered by exactly one row (rows overlapping an accepted row are dropped, overlap chunks are
  *  deduplicated); a line covered by nothing becomes a "note" flagged "unassigned".
  * Confidence of an AI row = min(OCR confidence of its lines, its token agreement).
@@ -26,6 +28,8 @@ export type AiRow = {
   description: string;
   unit: string | null;
   quantity: number | null;
+  /** v3 C11: unit price excl. VAT in euros, or null. */
+  unitPrice?: number | null;
 };
 
 export type AiChunk = { start: number; end: number; rows: AiRow[] };
@@ -104,6 +108,11 @@ export function checkAiRow(row: AiRow, lines: readonly RawLine[]): RowCheck {
     if (!Number.isFinite(row.quantity) || row.quantity < 0) return { ok: false };
     if (!quantitiesIn(source).some((value) => Math.abs(value - row.quantity!) < 1e-9)) return { ok: false };
   }
+  if (row.unitPrice !== null && row.unitPrice !== undefined) {
+    if (!Number.isFinite(row.unitPrice) || row.unitPrice < 0) return { ok: false };
+    const amounts = quantitiesIn(source.replace(/€/g, " "));
+    if (!amounts.some((value) => Math.abs(value - row.unitPrice!) < 0.005)) return { ok: false };
+  }
   return { ok: true, agreement: similarity };
 }
 
@@ -130,6 +139,8 @@ function aiDraft(row: AiRow, lines: readonly RawLine[], agreement: number): Draf
     physical: Boolean(first?.physical),
     quantityText: null,
     ambiguousQuantity: false,
+    unitPrice: kind === "item" && typeof row.unitPrice === "number" ? Math.round(row.unitPrice * 100) / 100 : null,
+    vatRate: null,
   };
 }
 
@@ -152,6 +163,8 @@ function unassignedDraft(line: RawLine, index: number): DraftRow {
     physical: Boolean(line.physical),
     quantityText: null,
     ambiguousQuantity: false,
+    unitPrice: null,
+    vatRate: null,
   };
 }
 
@@ -166,6 +179,8 @@ export function mergeAiRows(params: { lines: readonly RawLine[]; deterministic: 
   const covered = new Map<number, DraftRow>();
   const mismatchedLines = new Set<number>();
   const seenKeys = new Set<string>();
+  const deterministicByLine = new Map<number, DraftRow>();
+  for (const draft of deterministic) for (const index of draft.sourceLineIndexes) deterministicByLine.set(index, draft);
 
   for (const chunk of chunks) {
     if (!chunkIsOrdered(chunk.rows, lines.length)) {
@@ -184,6 +199,14 @@ export function mergeAiRows(params: { lines: readonly RawLine[]; deterministic: 
         continue;
       }
       const draft = aiDraft(row, lines, check.agreement);
+      if (draft.kind === "item") {
+        // v3 C11: prices the deterministic pass read on these lines are kept when the AI gave none.
+        const priced = row.sourceLineIndexes.map((index) => deterministicByLine.get(index)).find((source) => source && (source.unitPrice !== null || source.vatRate !== null));
+        if (priced) {
+          if (draft.unitPrice === null) draft.unitPrice = priced.unitPrice;
+          draft.vatRate = priced.vatRate;
+        }
+      }
       for (const index of row.sourceLineIndexes) covered.set(index, draft);
       report.acceptedRows += 1;
     }

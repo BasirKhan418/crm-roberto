@@ -362,7 +362,12 @@ function DocxViewer({ url, located, t }: { url: string; located: Located; t: (ke
     const element = container.querySelector(`[data-line="${line}"]`);
     if (element) {
       element.setAttribute('data-highlight', 'true');
-      element.scrollIntoView({ block: 'center', behavior: 'smooth' });
+      // v3 I15: only the document panel scrolls to the selected line (never the whole page).
+      const region = container.parentElement;
+      if (region) {
+        const top = element.getBoundingClientRect().top - region.getBoundingClientRect().top + region.scrollTop;
+        region.scrollTo({ top: Math.max(0, top - region.clientHeight / 3), behavior: 'smooth' });
+      }
     }
   }, [html, line]);
   if (error) return <ViewerFailed t={t} />;

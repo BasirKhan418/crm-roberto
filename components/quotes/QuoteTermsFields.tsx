@@ -1,0 +1,189 @@
+'use client';
+
+/**
+ * Test report v3 (I14, I22, I23, C6): the terms of the work on the quote form. Building trades get the site
+ * address, the planned dates and the retention; every trade gets the bill-to and the payment schedule.
+ */
+import { PlusIcon, Trash2Icon } from 'lucide-react';
+
+import ClientPicker from '@/components/quotes/ClientPicker';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
+import { formatPercentNumber } from '@/lib/i18n/number-format';
+import { translate } from '@/lib/i18n/messages';
+import { scheduleTotal, type QuoteTermsState } from '@/lib/quotes/terms';
+import { cn } from '@/lib/utils';
+import { noAutofill } from '@/lib/no-autofill';
+
+type Locale = 'en' | 'fr';
+
+export function QuoteSiteFields({
+  value,
+  onChange,
+  errors,
+  locale,
+}: {
+  value: QuoteTermsState;
+  onChange: (next: QuoteTermsState) => void;
+  errors: Record<string, string>;
+  locale: Locale;
+}) {
+  const t = (key: string, vars?: Record<string, string | number>) => translate(locale, `quoteTerms.${key}`, vars);
+  return (
+    <div className="grid gap-3 sm:grid-cols-[minmax(0,2fr)_minmax(0,1fr)_minmax(0,1fr)]">
+      <div className="space-y-1.5">
+        <Label htmlFor="quote-site-address">{t('siteAddress')}</Label>
+        <Input
+          id="quote-site-address"
+          {...noAutofill('quote-site-address')}
+          value={value.siteAddress}
+          maxLength={300}
+          placeholder={t('siteAddressPlaceholder')}
+          onChange={(event) => onChange({ ...value, siteAddress: event.target.value })}
+          aria-invalid={Boolean(errors.siteAddress)}
+          data-testid="quote-site-address"
+        />
+        {errors.siteAddress ? <p className="text-xs text-destructive">{translate(locale, errors.siteAddress)}</p> : null}
+      </div>
+      <div className="space-y-1.5">
+        <Label htmlFor="quote-planned-start">{t('plannedStart')}</Label>
+        <Input id="quote-planned-start" type="date" value={value.plannedStartDate} onChange={(event) => onChange({ ...value, plannedStartDate: event.target.value })} data-testid="quote-planned-start" />
+      </div>
+      <div className="space-y-1.5">
+        <Label htmlFor="quote-planned-end">{t('plannedEnd')}</Label>
+        <Input
+          id="quote-planned-end"
+          type="date"
+          value={value.plannedEndDate}
+          min={value.plannedStartDate || undefined}
+          onChange={(event) => onChange({ ...value, plannedEndDate: event.target.value })}
+          aria-invalid={Boolean(errors.plannedEndDate)}
+          data-testid="quote-planned-end"
+        />
+        {errors.plannedEndDate ? <p className="text-xs text-destructive">{translate(locale, errors.plannedEndDate)}</p> : null}
+      </div>
+    </div>
+  );
+}
+
+export function QuoteBillToField({ value, onChange, locale }: { value: QuoteTermsState; onChange: (next: QuoteTermsState) => void; locale: Locale }) {
+  return (
+    <div className="space-y-1.5">
+      <Label htmlFor="quote-bill-to-input">{translate(locale, 'quoteTerms.billTo')}</Label>
+      <ClientPicker inputId="quote-bill-to-input" value={value.billToClientId} onChange={(id) => onChange({ ...value, billToClientId: id })} onClientSelected={() => undefined} compact />
+      <p className="text-xs text-muted-foreground">{value.billToClientId ? translate(locale, 'quoteTerms.billToHint') : translate(locale, 'quoteTerms.billToSame')}</p>
+    </div>
+  );
+}
+
+export function QuotePaymentFields({
+  value,
+  onChange,
+  errors,
+  locale,
+  retention,
+}: {
+  value: QuoteTermsState;
+  onChange: (next: QuoteTermsState) => void;
+  errors: Record<string, string>;
+  locale: Locale;
+  /** Building trades: retention percent and duration. */
+  retention: boolean;
+}) {
+  const t = (key: string, vars?: Record<string, string | number>) => translate(locale, `quoteTerms.${key}`, vars);
+  const total = scheduleTotal(value);
+  const setStep = (index: number, patch: Partial<{ label: string; percent: string }>) =>
+    onChange({ ...value, paymentSchedule: value.paymentSchedule.map((step, position) => (position === index ? { ...step, ...patch } : step)) });
+
+  return (
+    <div className="space-y-4">
+      <fieldset className="space-y-2" data-testid="quote-payment-schedule-editor">
+        <legend className="text-sm font-medium">{t('paymentSchedule')}</legend>
+        <p className="text-xs text-muted-foreground">{t('paymentScheduleHint')}</p>
+        {value.paymentSchedule.map((step, index) => (
+          <div key={index} className="grid grid-cols-[minmax(0,1fr)_6rem_2.25rem] items-center gap-2">
+            <Input
+              aria-label={t('stepLabel', { n: index + 1 })}
+              value={step.label}
+              maxLength={80}
+              placeholder={t('stepLabelPlaceholder')}
+              onChange={(event) => setStep(index, { label: event.target.value })}
+            />
+            <div className="relative">
+              <Input
+                aria-label={t('stepPercent', { n: index + 1 })}
+                inputMode="decimal"
+                value={step.percent}
+                onChange={(event) => setStep(index, { percent: event.target.value })}
+                className="pr-7 text-right"
+              />
+              <span className="pointer-events-none absolute inset-y-0 right-2.5 flex items-center text-xs text-muted-foreground">%</span>
+            </div>
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon"
+              className="size-9"
+              aria-label={t('removeStep', { n: index + 1 })}
+              onClick={() => onChange({ ...value, paymentSchedule: value.paymentSchedule.filter((_, position) => position !== index) })}
+            >
+              <Trash2Icon className="size-4" aria-hidden />
+            </Button>
+          </div>
+        ))}
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            disabled={value.paymentSchedule.length >= 12}
+            onClick={() => onChange({ ...value, paymentSchedule: [...value.paymentSchedule, { label: '', percent: '' }] })}
+            data-testid="quote-add-payment-step"
+          >
+            <PlusIcon className="size-4" aria-hidden />
+            {t('addStep')}
+          </Button>
+          {value.paymentSchedule.length > 0 ? (
+            <span className={cn('text-xs font-medium', Math.abs(total - 100) > 0.01 ? 'text-destructive' : 'text-emerald-700 dark:text-emerald-300')}>
+              {t('scheduleTotal', { total: formatPercentNumber(locale, total, 2) })}
+            </span>
+          ) : null}
+        </div>
+        {errors.paymentSchedule ? <p className="text-xs text-destructive">{translate(locale, errors.paymentSchedule)}</p> : null}
+      </fieldset>
+
+      {retention ? (
+        <fieldset className="space-y-2">
+          <legend className="text-sm font-medium">{t('retention')}</legend>
+          <div className="grid grid-cols-2 gap-3">
+            <div className="space-y-1.5">
+              <Label htmlFor="quote-retention-percent" className="text-xs">{t('retentionPercent')}</Label>
+              <Input
+                id="quote-retention-percent"
+                inputMode="decimal"
+                value={value.retentionPercent}
+                onChange={(event) => onChange({ ...value, retentionPercent: event.target.value })}
+                aria-invalid={Boolean(errors.retentionPercent)}
+                data-testid="quote-retention-percent"
+              />
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="quote-retention-months" className="text-xs">{t('retentionMonths')}</Label>
+              <Input
+                id="quote-retention-months"
+                type="number"
+                min={0}
+                max={120}
+                value={value.retentionMonths}
+                onChange={(event) => onChange({ ...value, retentionMonths: event.target.value })}
+              />
+            </div>
+          </div>
+          <p className="text-xs text-muted-foreground">{t('retentionHint')}</p>
+          {errors.retentionPercent ? <p className="text-xs text-destructive">{translate(locale, errors.retentionPercent)}</p> : null}
+        </fieldset>
+      ) : null}
+    </div>
+  );
+}

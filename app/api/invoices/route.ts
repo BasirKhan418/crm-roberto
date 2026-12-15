@@ -465,6 +465,17 @@ export async function POST(request: NextRequest) {
         .lean<{ billingEmail?: string | null; email?: string | null } | null>();
 
       const preferredInvoiceEmail = sourceClient?.billingEmail ?? sourceClient?.email ?? quote.clientSnapshot.email ?? null;
+      // Test report v3 I22: a quote with a bill-to (client facturé) is invoiced to it; the maître d'ouvrage stays as owner.
+      const quoteBillToId = (quote as { billToClientId?: unknown }).billToClientId;
+      const billToClient =
+        quoteBillToId && String(quoteBillToId) !== String(quote.clientId)
+          ? await Client.findOne(scopedFilter(auth.tenant, 'user', { _id: quoteBillToId }))
+              .select('_id fullName email billingEmail phone address addressDetails companyName vatNumber')
+              .lean<{ _id: unknown; fullName: string; email?: string | null; billingEmail?: string | null; phone?: string | null; address?: string | null; addressDetails?: unknown; companyName?: string | null; vatNumber?: string | null } | null>()
+          : null;
+      const quoteClientSnapshot = (typeof (quote.clientSnapshot as { toObject?: () => unknown })?.toObject === 'function'
+        ? (quote.clientSnapshot as unknown as { toObject: () => Record<string, unknown> }).toObject()
+        : (quote.clientSnapshot as unknown as Record<string, unknown>));
 
       const convertedCustomFields = await customFieldsForCreate({ companyId: auth.companyId, entity: 'invoice', input: parsed.data.customFields });
       if (!convertedCustomFields.ok) return convertedCustomFields.response;
@@ -482,11 +493,22 @@ export async function POST(request: NextRequest) {
             dueDate: convertedDueDate,
           subject: parsed.data.subject ?? quote.subject ?? null,
             status: 'unpaid',
-            clientId: quote.clientId,
-            clientSnapshot: {
-              ...quote.clientSnapshot,
-              email: preferredInvoiceEmail,
-            },
+            clientId: billToClient ? billToClient._id : quote.clientId,
+            clientSnapshot: billToClient
+              ? {
+                  fullName: billToClient.fullName,
+                  email: billToClient.billingEmail ?? billToClient.email ?? null,
+                  phone: billToClient.phone ?? null,
+                  address: billToClient.address ?? null,
+                  addressDetails: billToClient.addressDetails ?? null,
+                  companyName: billToClient.companyName ?? null,
+                  vatNumber: billToClient.vatNumber ?? null,
+                }
+              : {
+                  ...quoteClientSnapshot,
+                  email: preferredInvoiceEmail,
+                },
+            ...(billToClient ? { ownerClientId: quote.clientId, ownerSnapshot: quoteClientSnapshot } : {}),
             // M04/B1: lines are copied with their structure (kind, number, level, unit, sourceRowId) in order;
             // sections/notes are zero-amount lines, so the invoice totals equal the quote totals.
             lineItems: quote.lineItems.map((line) => {

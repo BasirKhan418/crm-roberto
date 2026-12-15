@@ -49,8 +49,19 @@ export function gridToLines(rows: readonly GridRow[]): GridResult {
       const extra = texts.filter((text, column) => text && !mapped.has(column));
       if (extra.length > 0) columns.description = [columns.description, ...extra].filter(Boolean).join(" ");
       line.columns = columns;
-      const quantityCell = header.columns.quantity !== undefined ? row.cells[header.columns.quantity] : undefined;
-      if (quantityCell && typeof quantityCell.value === "number") line.quantityValue = quantityCell.value;
+      const numericCell = (role: ColumnRole): number | undefined => {
+        const column = header?.columns[role];
+        const cell = column !== undefined ? row.cells[column] : undefined;
+        return cell && typeof cell.value === "number" ? cell.value : undefined;
+      };
+      const quantityValue = numericCell("quantity");
+      if (quantityValue !== undefined) line.quantityValue = quantityValue;
+      const unitPriceValue = numericCell("unitPrice");
+      if (unitPriceValue !== undefined) line.unitPriceValue = unitPriceValue;
+      const totalValue = numericCell("total");
+      if (totalValue !== undefined) line.totalValue = totalValue;
+      const vatValue = numericCell("vat");
+      if (vatValue !== undefined) line.vatValue = vatValue;
       const cellRef = header.columns.description !== undefined ? row.cells[header.columns.description]?.ref : undefined;
       if (cellRef) line.sourceRef = { ...line.sourceRef, cell: cellRef };
     }

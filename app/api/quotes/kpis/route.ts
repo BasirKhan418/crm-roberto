@@ -15,6 +15,7 @@ export async function GET() {
 
     const [result] = await Quote.aggregate<{
       all: Array<{ count: number; totalTTC: number }>;
+      drafts: Array<{ count: number }>;
       accepted: Array<{ count: number; totalTTC: number }>;
       pending: Array<{ count: number; totalTTC: number }>;
       rejected: Array<{ count: number; totalTTC: number }>;
@@ -32,6 +33,10 @@ export async function GET() {
               },
             },
           ],
+          drafts: [
+            { $match: { status: 'draft' } },
+            { $group: { _id: null, count: { $sum: 1 } } },
+          ],
           accepted: [
             { $match: { status: 'accepted' } },
             {
@@ -42,8 +47,9 @@ export async function GET() {
               },
             },
           ],
+          // Report v3 I18: "awaiting reply" is the sent quotes only; drafts never enter the amounts.
           pending: [
-            { $match: { status: { $in: ['draft', 'sent'] } } },
+            { $match: { status: 'sent' } },
             {
               $group: {
                 _id: null,
@@ -63,6 +69,7 @@ export async function GET() {
             },
           ],
           totals: [
+            { $match: { status: { $in: ['sent', 'accepted'] } } },
             {
               $group: {
                 _id: null,
@@ -77,6 +84,7 @@ export async function GET() {
     ]);
 
     const all = result?.all[0] ?? { count: 0, totalTTC: 0 };
+    const drafts = { count: result?.drafts[0]?.count ?? 0 };
     const accepted = result?.accepted[0] ?? { count: 0, totalTTC: 0 };
     const pending = result?.pending[0] ?? { count: 0, totalTTC: 0 };
     const rejected = result?.rejected[0] ?? { count: 0, totalTTC: 0 };
@@ -86,6 +94,7 @@ export async function GET() {
       success: true,
       data: {
         all,
+        drafts,
         accepted,
         pending,
         rejected,

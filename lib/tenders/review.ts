@@ -36,6 +36,8 @@ export type TenderRowEdit = {
   unitPriceExcludingTax?: number | null;
   vatRate?: number | null;
   hidden?: boolean;
+  /** v3 I24: the row's alerts were checked by a person. */
+  verified?: boolean;
 };
 
 export type RowEditFailureCode = "duplicateRowId" | "sourceRowDeleted" | "rowIdReserved" | "tooManyRows";
@@ -70,7 +72,8 @@ function pricingChanged(before: TenderRowRecord, after: TenderRowEdit): boolean 
 function editedRow(base: TenderRowRecord, edit: TenderRowEdit, isNew: boolean): { row: TenderRowRecord; changed: boolean } {
   const item = edit.kind === "item";
   const content = isNew || contentChanged(base, edit);
-  const changed = content || pricingChanged(base, edit) || Boolean(base.hidden) !== Boolean(edit.hidden);
+  const verified = edit.verified === undefined ? Boolean(base.verified) : Boolean(edit.verified);
+  const changed = content || pricingChanged(base, edit) || Boolean(base.hidden) !== Boolean(edit.hidden) || Boolean(base.verified) !== verified;
   const row: TenderRowRecord = {
     ...base,
     rowId: edit.rowId,
@@ -83,6 +86,9 @@ function editedRow(base: TenderRowRecord, edit: TenderRowEdit, isNew: boolean): 
     unitPriceExcludingTax: item ? nullable(edit.unitPriceExcludingTax) : null,
     vatRate: item ? nullable(edit.vatRate) : null,
     hidden: Boolean(edit.hidden),
+    // v3 I14: the extraction's reason stays while the row is hidden; a restored row has none.
+    hiddenReason: edit.hidden ? (base.hiddenReason ?? null) : null,
+    verified,
     editedByUser: base.editedByUser || changed,
   };
   if (content) {
@@ -197,6 +203,8 @@ export function recomputeTenderRows(rows: readonly TenderRowRecord[]): TenderRow
     physical: false,
     quantityText: null,
     ambiguousQuantity: false,
+    unitPrice: null,
+    vatRate: null,
   }));
   assignLevelsAndIssues(drafts);
 
@@ -249,6 +257,11 @@ export function resetRowFromSnapshot(params: {
   const next = [...params.current];
   next.splice(insertAt < 0 ? next.length : insertAt, 0, restored);
   return next;
+}
+
+/** v3 I24: rowIds of the visible rows whose alerts nobody has checked yet (they block "Créer le devis"). */
+export function rowsToCheck(rows: readonly TenderRowRecord[]): string[] {
+  return rows.filter((row) => !row.hidden && (row.issues?.length ?? 0) > 0 && !row.verified).map((row) => row.rowId);
 }
 
 /** rowIds of the visible items that cannot become quote lines (quantity missing or 0). */

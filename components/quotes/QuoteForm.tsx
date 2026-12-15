@@ -3,13 +3,14 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 
-import { AlertTriangleIcon, ArrowLeftIcon, NotebookTextIcon, PackageIcon, TagIcon, UserRoundIcon } from 'lucide-react';
+import { AlertTriangleIcon, ArrowLeftIcon, NotebookTextIcon, PackageIcon, ReceiptTextIcon, TagIcon, UserRoundIcon } from 'lucide-react';
 import { toast } from 'sonner';
 
 import ClientPicker from '@/components/quotes/ClientPicker';
 import LineItemsBuilder from '@/components/quotes/LineItemsBuilder';
 import type { QuoteLineItem } from '@/components/quotes/LineItemRow';
 import QuoteTotals from '@/components/quotes/QuoteTotals';
+import { QuoteBillToField, QuotePaymentFields, QuoteSiteFields } from '@/components/quotes/QuoteTermsFields';
 import { useLocale } from '@/components/providers/locale-provider';
 import { useAuthMe } from '@/hooks/useAuthMe';
 import { quoteSubjectPlaceholder } from '@/lib/industry/quote-subject';
@@ -31,11 +32,12 @@ import { CustomFieldsSection, extractCustomFieldErrors, type CustomFieldErrors }
 import type { CustomFieldValues } from '@/lib/custom-fields/constants';
 import { localizeServerMessage } from "@/lib/i18n/client-locale";
 import { VehiclePicker, vehiclePayload, type VehiclePickerValue } from '@/components/vehicles/VehiclePicker';
-import { usesVehicles } from '@/lib/industry/modules';
+import { showsSiteWork, usesVehicles } from '@/lib/industry/modules';
+import { termsErrors, termsFromQuote, termsPayload, type QuoteTermsSource, type QuoteTermsState } from '@/lib/quotes/terms';
 import type { VehicleSnapshot } from '@/lib/vehicles/format';
 import { companyText } from '@/lib/i18n/company-text';
 
-export interface QuoteFormData {
+export interface QuoteFormData extends QuoteTermsSource {
   _id: string;
   quoteNumber: string;
   clientId: string;
@@ -111,9 +113,7 @@ export default function QuoteForm({ mode, quote, defaultClientId, defaultVehicle
       unsavedSaveDraft: 'Save as draft & leave',
       unsavedStay: 'Stay on page',
       unsavedLeave: 'Leave without saving',
-      step1: 'Step 1',
-      step2: 'Step 2',
-      step3: 'Review',
+      step3: 'Summary',
       step4: 'Details',
     },
     fr: {
@@ -156,8 +156,6 @@ export default function QuoteForm({ mode, quote, defaultClientId, defaultVehicle
       unsavedSaveDraft: 'Enregistrer en brouillon et quitter',
       unsavedStay: 'Rester sur la page',
       unsavedLeave: 'Quitter sans enregistrer',
-      step1: '\u00c9tape 1',
-      step2: '\u00c9tape 2',
       step3: 'R\u00e9capitulatif',
       step4: 'D\u00e9tails',
     },
@@ -175,9 +173,12 @@ export default function QuoteForm({ mode, quote, defaultClientId, defaultVehicle
   const [customFields, setCustomFields] = useState<CustomFieldValues>(() => ({ ...(quote?.customFields ?? {}) }));
   const [customFieldErrors, setCustomFieldErrors] = useState<CustomFieldErrors | null>(null);
   const [vehicle, setVehicle] = useState<VehiclePickerValue>(() => vehicleValueOf(quote, defaultVehicleId));
+  // v3 I14/I22/I23/C6: site address, dates, bill-to, payment schedule, retention.
+  const [terms, setTerms] = useState<QuoteTermsState>(() => termsFromQuote(quote));
   // M02/F5: company defaults prefill VAT, payment terms and validity on NEW quotes only (non-admins: 403 → built-in defaults).
   const { user } = useAuthMe();
   const vehiclesOn = usesVehicles(user);
+  const siteWork = showsSiteWork(user);
   // G-08: an example from the company's trade (garage: servicing, brake pads…), never a fixed IT example.
   const subjectPlaceholder = quoteSubjectPlaceholder({ locale, industryKey: user?.industryKey, terminology: user?.terminology });
   const canReadDefaults = mode === 'create' && hasModuleActionAccess({ role: user?.role, modulePermissions: user?.modulePermissions, moduleKey: 'settings', action: 'view' });
@@ -199,6 +200,7 @@ export default function QuoteForm({ mode, quote, defaultClientId, defaultVehicle
     validityDaysInput: String(quote?.validityDays ?? 30),
     customFields: JSON.stringify(quote?.customFields ?? {}),
     vehicle: JSON.stringify(vehicleValueOf(quote, defaultVehicleId)),
+    terms: JSON.stringify(termsFromQuote(quote)),
   });
 
   if (mode === 'create' && companyDefaults && companyDefaults !== appliedDefaults) {
@@ -267,6 +269,7 @@ export default function QuoteForm({ mode, quote, defaultClientId, defaultVehicle
     setQuoteNumber(quote.quoteNumber);
     setCustomFields({ ...(quote.customFields ?? {}) });
     setVehicle(vehicleValueOf(quote));
+    setTerms(termsFromQuote(quote));
     // Reset the dirty baseline when quote data loads
     initialStateRef.current = {
       clientId: quote.clientId,
@@ -277,6 +280,7 @@ export default function QuoteForm({ mode, quote, defaultClientId, defaultVehicle
       validityDaysInput: String(quote.validityDays ?? 30),
       customFields: JSON.stringify(quote.customFields ?? {}),
       vehicle: JSON.stringify(vehicleValueOf(quote)),
+      terms: JSON.stringify(termsFromQuote(quote)),
     };
   }, [quote]);
 
@@ -291,7 +295,6 @@ export default function QuoteForm({ mode, quote, defaultClientId, defaultVehicle
   const showResendAction =
     mode === 'edit' &&
     (quote?.status === 'rejected' || quote?.status === 'sent');
-  const hasSecondaryAction = mode === 'create' || showResendAction;
 
   const isDirty = useMemo(() => {
     const init = initialStateRef.current;
@@ -303,8 +306,9 @@ export default function QuoteForm({ mode, quote, defaultClientId, defaultVehicle
     if (JSON.stringify(lineItems) !== init.lineItems) return true;
     if (JSON.stringify(customFields) !== init.customFields) return true;
     if (JSON.stringify(vehicle) !== init.vehicle) return true;
+    if (JSON.stringify(terms) !== init.terms) return true;
     return false;
-  }, [clientId, subject, lineItems, notes, paymentTerms, validityDaysInput, customFields, vehicle]);
+  }, [clientId, subject, lineItems, notes, paymentTerms, validityDaysInput, customFields, vehicle, terms]);
 
   // Keep isDirtyRef in sync so event listeners always read latest value
   useEffect(() => {
@@ -376,9 +380,17 @@ export default function QuoteForm({ mode, quote, defaultClientId, defaultVehicle
       }
     }
 
+    for (const [field, key] of Object.entries(termsErrors(terms))) nextErrors[`terms.${field}`] = key;
+
     setErrors(nextErrors);
     return Object.keys(nextErrors).length === 0;
   }
+
+  const termErrors = Object.fromEntries(
+    Object.entries(errors)
+      .filter(([field]) => field.startsWith('terms.'))
+      .map(([field, key]) => [field.slice('terms.'.length), key])
+  );
 
   async function saveQuote(sendAfterSave: boolean) {
     if (!validate()) {
@@ -399,6 +411,7 @@ export default function QuoteForm({ mode, quote, defaultClientId, defaultVehicle
         paymentTerms: paymentTerms.trim() || null,
         validityDays,
         customFields,
+        ...termsPayload(terms),
         ...vehiclePayload(vehiclesOn, vehicle),
         ...(mode === 'create' && defaultProjectId ? { projectId: defaultProjectId } : {}),
       };
@@ -448,8 +461,11 @@ export default function QuoteForm({ mode, quote, defaultClientId, defaultVehicle
     }
   }
 
+  const saveButtonClass = 'min-h-11 h-auto rounded-xl px-4 py-2 text-center text-sm leading-tight whitespace-normal font-semibold';
+
   return (
-    <section data-tour-quote-form className="space-y-4 pb-24 lg:pb-6">
+    <section data-tour-quote-form className="space-y-4">
+      {/* v3 I23: one column — general information, lines at full width, then details and summary side by side. */}
       <header className="rounded-xl border border-border/70 bg-linear-to-b from-background to-secondary/30 p-4 sm:p-5">
         <div className="mb-4 flex items-start justify-between gap-3">
           <div className="space-y-1">
@@ -467,20 +483,18 @@ export default function QuoteForm({ mode, quote, defaultClientId, defaultVehicle
 
         <section className="space-y-3">
           <h2 className="inline-flex items-center gap-2 font-heading text-base font-semibold">
-            <span className="flex size-6 items-center justify-center rounded-full bg-primary text-[11px] font-bold text-primary-foreground">1</span>
             <TagIcon className="size-4 text-muted-foreground" />
-            {t.step1} - {t.generalInformation}
+            {t.generalInformation}
           </h2>
 
           {/* G-07: the subject column is the widest, so its example is not cut off. */}
-          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-[minmax(0,0.8fr)_minmax(0,0.8fr)_minmax(0,1.5fr)_minmax(0,1.3fr)]">
-            <div className="space-y-1.5 rounded-lg border border-border/70 bg-background/80 p-3">
+          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-[minmax(0,0.7fr)_minmax(0,0.7fr)_minmax(0,1.6fr)_minmax(0,1.3fr)]">
+            <div className="space-y-1.5">
               <Label htmlFor="quote-number">{t.quoteNumber}</Label>
-              <Input id="quote-number" value={quoteNumber} readOnly className="bg-muted/40" />
-              <p className="text-xs text-muted-foreground">{t.autoGenerated}</p>
+              <Input id="quote-number" value={quoteNumber} readOnly className="bg-muted/40" title={t.autoGenerated} />
             </div>
 
-            <div className="space-y-1.5 rounded-lg border border-border/70 bg-background/80 p-3">
+            <div className="space-y-1.5">
               <Label htmlFor="quote-date">{t.date}</Label>
               {/* G-07: the browser's own date picker icon only (a second, decorative icon sat on top of it). */}
               <Input
@@ -492,9 +506,8 @@ export default function QuoteForm({ mode, quote, defaultClientId, defaultVehicle
               {errors.date ? <p className="text-xs text-destructive">{errors.date}</p> : null}
             </div>
 
-            <div className="space-y-1.5 rounded-lg border border-border/70 bg-background/80 p-3">
-              <Label htmlFor="quote-subject" className="inline-flex items-center gap-1.5">
-                <TagIcon className="size-3.5 text-muted-foreground" />
+            <div className="space-y-1.5">
+              <Label htmlFor="quote-subject">
                 {t.subject} <span className="text-destructive">*</span>
               </Label>
               <Input
@@ -509,131 +522,127 @@ export default function QuoteForm({ mode, quote, defaultClientId, defaultVehicle
               {errors.subject ? <p className="text-xs text-destructive">{errors.subject}</p> : null}
             </div>
 
-            <div className="space-y-1.5 rounded-lg border border-border/70 bg-background/80 p-3">
-              <Label className="inline-flex items-center gap-1.5">
+            <div className="space-y-1.5">
+              <Label htmlFor="quote-client-input" className="inline-flex items-center gap-1.5">
                 <UserRoundIcon className="size-3.5 text-muted-foreground" />
                 {t.client} <span className="text-destructive">*</span>
               </Label>
-              <ClientPicker value={clientId} onChange={setClientId} onClientSelected={() => undefined} compact />
+              <ClientPicker inputId="quote-client-input" value={clientId} onChange={setClientId} onClientSelected={() => undefined} compact />
               {errors.clientId ? <p className="text-xs text-destructive">{errors.clientId}</p> : null}
             </div>
             {vehiclesOn ? <VehiclePicker clientId={clientId} value={vehicle} onChange={setVehicle} idPrefix="quote" currentLabel={quote?.vehicleSnapshot?.plate ?? null} className="sm:col-span-2 lg:col-span-4" /> : null}
+            {siteWork ? (
+              <div className="sm:col-span-2 lg:col-span-4">
+                <QuoteSiteFields value={terms} onChange={setTerms} errors={termErrors} locale={locale} />
+              </div>
+            ) : null}
           </div>
         </section>
       </header>
 
       {apiError ? <ErrorMessage message={apiError} /> : null}
 
-      {/* minmax(0, …): the lines table scrolls sideways instead of widening the page. */}
-      <div className="grid grid-cols-[minmax(0,1fr)] gap-4 lg:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)]">
-        <div className="min-w-0 space-y-4">
-          <section data-tour-quote-items-step className="rounded-xl border border-border/70 bg-card p-4 shadow-sm">
-            <h2 className="mb-3 inline-flex items-center gap-2 font-heading text-base font-semibold">
-              <span className="flex size-6 items-center justify-center rounded-full bg-primary text-[11px] font-bold text-primary-foreground">{lineItems.length > 0 ? '✓' : '2'}</span>
-              <PackageIcon className="size-4 text-muted-foreground" />
-              {t.lineItems}
-              <span className="text-xs font-normal text-muted-foreground">— {t.step2}</span>
-            </h2>
-            <LineItemsBuilder lineItems={lineItems} onChange={setLineItems} defaultVatRate={mode === 'create' ? companyDefaults?.defaults.defaultVatRate : undefined} />
-            {errors.lineItems ? <p className="mt-2 text-xs text-destructive">{errors.lineItems}</p> : null}
-          </section>
-        </div>
+      <section data-tour-quote-items-step className="min-w-0 rounded-xl border border-border/70 bg-card p-4 shadow-sm">
+        <h2 className="mb-3 inline-flex items-center gap-2 font-heading text-base font-semibold">
+          <PackageIcon className="size-4 text-muted-foreground" />
+          {t.lineItems}
+        </h2>
+        <LineItemsBuilder lineItems={lineItems} onChange={setLineItems} defaultVatRate={mode === 'create' ? companyDefaults?.defaults.defaultVatRate : undefined} />
+        {errors.lineItems ? <p className="mt-2 text-xs text-destructive">{errors.lineItems}</p> : null}
+      </section>
 
-        <aside className="space-y-4 lg:sticky lg:top-20 lg:self-start">
-
-          {/* ── Sticky save bar ─ compact on mobile, card on desktop ─── */}
-          <div
-            data-tour-quote-save-actions
-            className="fixed inset-x-3 bottom-2 z-30 rounded-2xl border border-border/70 bg-background/95 px-3 pt-3 shadow-[0_14px_36px_-18px_rgba(0,0,0,0.4)] backdrop-blur lg:static lg:rounded-xl lg:bg-background/95 lg:p-4 lg:shadow-sm"
-            style={{ paddingBottom: 'max(env(safe-area-inset-bottom, 0px), 12px)' }}
-          >
-            <div className={hasSecondaryAction ? 'grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-1' : 'grid grid-cols-1 gap-2'}>
-              {mode === 'edit' ? (
-                <>
-                  {showResendAction ? (
-                    <Button type="button" className="min-h-11 h-auto w-full rounded-xl px-3 py-2 text-center text-sm leading-tight whitespace-normal font-semibold lg:min-h-11" disabled={submitting} onClick={() => saveQuote(true)}>
-                      {submitting ? t.saving : t.saveAndResend}
-                    </Button>
-                  ) : null}
-                  <Button type="button" variant={showResendAction ? 'outline' : 'default'} className="min-h-11 h-auto w-full rounded-xl px-3 py-2 text-center text-sm leading-tight whitespace-normal font-semibold lg:min-h-11" disabled={submitting} onClick={() => saveQuote(false)}>
-                    {submitting ? t.saving : t.saveChanges}
-                  </Button>
-                </>
-              ) : (
-                <>
-                  <Button type="button" className="min-h-11 h-auto w-full rounded-xl px-3 py-2 text-center text-sm leading-tight whitespace-normal font-semibold lg:min-h-11" disabled={submitting} onClick={() => saveQuote(true)}>
-                    {submitting ? t.saving : t.saveAndSend}
-                  </Button>
-                  <Button type="button" variant="outline" className="min-h-11 h-auto w-full rounded-xl px-3 py-2 text-center text-sm leading-tight whitespace-normal font-semibold lg:min-h-11" disabled={submitting} onClick={() => saveQuote(false)}>
-                    {submitting ? t.saving : t.saveDraft}
-                  </Button>
-                </>
-              )}
-            </div>
-          </div>
-
-          <div data-tour-quote-totals-step>
-            <h2 className="mb-3 inline-flex items-center gap-2 font-heading text-base font-semibold">
-              <span className="flex size-6 items-center justify-center rounded-full bg-primary text-[11px] font-bold text-primary-foreground">3</span>
-              {t.step3}
-            </h2>
-            <QuoteTotals lineItems={lineItems} />
-          </div>
-
-          <section className="rounded-xl border border-border/70 bg-card p-4 shadow-sm space-y-4">
-            <h2 className="inline-flex items-center gap-2 font-heading text-base font-semibold">
-              <span className="flex size-6 items-center justify-center rounded-full bg-primary text-[11px] font-bold text-primary-foreground">4</span>
-              {t.step4}
-            </h2>
-            <div className="grid grid-cols-2 gap-3">
-              <div className="space-y-1.5">
-                <Label htmlFor="quote-payment-terms">
-                  {t.paymentTerms}
-                </Label>
-                <Input
-                  id="quote-payment-terms"
-                  value={paymentTerms}
-                  onChange={(event) => setPaymentTerms(event.target.value)}
-                  placeholder={t.paymentTermsPlaceholder}
-                />
-              </div>
-
-              <div className="space-y-1.5">
-                <Label htmlFor="quote-validity-days">
-                  {t.validityDays}
-                </Label>
-                <div className="flex items-center gap-2">
-                  <Input
-                    id="quote-validity-days"
-                    type="number"
-                    min={1}
-                    max={365}
-                    value={validityDaysInput}
-                    onChange={(event) => setValidityDaysInput(event.target.value)}
-                    onBlur={() => setValidityDaysInput(String(normalizeValidityDays(validityDaysInput)))}
-                    className="w-full"
-                  />
-                  <span className="text-sm text-muted-foreground">{t.validityDaysUnit}</span>
-                </div>
-              </div>
+      {/* minmax(0, …): long values wrap instead of widening the page. */}
+      <div className="grid grid-cols-[minmax(0,1fr)] gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,24rem)]">
+        <section className="space-y-4 rounded-xl border border-border/70 bg-card p-4 shadow-sm">
+          <h2 className="inline-flex items-center gap-2 font-heading text-base font-semibold">
+            <NotebookTextIcon className="size-4 text-muted-foreground" />
+            {t.step4}
+          </h2>
+          <div className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_10rem]">
+            <div className="space-y-1.5">
+              <Label htmlFor="quote-payment-terms">
+                {t.paymentTerms}
+              </Label>
+              <Input
+                id="quote-payment-terms"
+                value={paymentTerms}
+                onChange={(event) => setPaymentTerms(event.target.value)}
+                placeholder={t.paymentTermsPlaceholder}
+              />
             </div>
 
             <div className="space-y-1.5">
-              <Label htmlFor="quote-notes" className="inline-flex items-center gap-2">
-                <NotebookTextIcon className="size-4 text-muted-foreground" />
-                {t.notes}
+              <Label htmlFor="quote-validity-days">
+                {t.validityDays}
               </Label>
-              <textarea
-                id="quote-notes"
-                className="mt-1 min-h-28 w-full rounded-lg border border-input bg-background px-3 py-2 text-sm outline-none transition-colors focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50"
-                placeholder={t.notesPlaceholder}
-                value={notes}
-                onChange={(event) => setNotes(event.target.value)}
-              />
+              <div className="flex items-center gap-2">
+                <Input
+                  id="quote-validity-days"
+                  type="number"
+                  min={1}
+                  max={365}
+                  value={validityDaysInput}
+                  onChange={(event) => setValidityDaysInput(event.target.value)}
+                  onBlur={() => setValidityDaysInput(String(normalizeValidityDays(validityDaysInput)))}
+                  className="w-full"
+                />
+                <span className="text-sm text-muted-foreground">{t.validityDaysUnit}</span>
+              </div>
             </div>
-            <CustomFieldsSection entity="quote" value={customFields} onChange={setCustomFields} errors={customFieldErrors} disabled={submitting} />
-          </section>
+          </div>
+
+          <QuoteBillToField value={terms} onChange={setTerms} locale={locale} />
+          <QuotePaymentFields value={terms} onChange={setTerms} errors={termErrors} locale={locale} retention={siteWork} />
+
+          <div className="space-y-1.5">
+            <Label htmlFor="quote-notes">{t.notes}</Label>
+            <textarea
+              id="quote-notes"
+              className="mt-1 min-h-28 w-full rounded-lg border border-input bg-background px-3 py-2 text-sm outline-none transition-colors focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50"
+              placeholder={t.notesPlaceholder}
+              value={notes}
+              onChange={(event) => setNotes(event.target.value)}
+            />
+          </div>
+          <CustomFieldsSection entity="quote" value={customFields} onChange={setCustomFields} errors={customFieldErrors} disabled={submitting} />
+        </section>
+
+        <aside data-tour-quote-totals-step className="space-y-3 lg:sticky lg:top-20 lg:self-start">
+          <h2 className="inline-flex items-center gap-2 font-heading text-base font-semibold">
+            <ReceiptTextIcon className="size-4 text-muted-foreground" />
+            {t.step3}
+          </h2>
+          <QuoteTotals lineItems={lineItems} />
         </aside>
+      </div>
+
+      {/* v3 I23: one save bar, always at the bottom of the screen. */}
+      <div
+        data-tour-quote-save-actions
+        className="sticky bottom-2 z-30 flex flex-col gap-2 rounded-2xl border border-border/70 bg-background px-3 pt-3 shadow-[0_14px_36px_-18px_rgba(0,0,0,0.4)] sm:flex-row sm:items-center sm:justify-end"
+        style={{ paddingBottom: 'max(env(safe-area-inset-bottom, 0px), 12px)' }}
+      >
+        {mode === 'edit' ? (
+          <>
+            <Button type="button" variant={showResendAction ? 'outline' : 'default'} className={saveButtonClass} disabled={submitting} onClick={() => saveQuote(false)}>
+              {submitting ? t.saving : t.saveChanges}
+            </Button>
+            {showResendAction ? (
+              <Button type="button" className={saveButtonClass} disabled={submitting} onClick={() => saveQuote(true)}>
+                {submitting ? t.saving : t.saveAndResend}
+              </Button>
+            ) : null}
+          </>
+        ) : (
+          <>
+            <Button type="button" variant="outline" className={saveButtonClass} disabled={submitting} onClick={() => saveQuote(false)}>
+              {submitting ? t.saving : t.saveDraft}
+            </Button>
+            <Button type="button" className={saveButtonClass} disabled={submitting} onClick={() => saveQuote(true)}>
+              {submitting ? t.saving : t.saveAndSend}
+            </Button>
+          </>
+        )}
       </div>
 
       <Dialog open={leaveDialogOpen} onOpenChange={setLeaveDialogOpen}>

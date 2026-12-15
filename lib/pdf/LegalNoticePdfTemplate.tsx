@@ -235,9 +235,9 @@ export function LegalNoticePdfTemplate(props: LegalNoticePdfProps) {
           <View style={styles.identityCard}>
             <Text style={styles.companyName}>{notEmpty(props.companyProfile.name)}</Text>
             <Text style={styles.infoLine}>{companyAddress}</Text>
-            {props.companyProfile.vatNumber ? <Text style={styles.infoLine}>VAT: {props.companyProfile.vatNumber}</Text> : null}
-            {props.companyProfile.bankName ? <Text style={styles.infoLine}>Bank: {props.companyProfile.bankName}</Text> : null}
-            {props.companyProfile.iban ? <Text style={styles.infoLine}>IBAN: {props.companyProfile.iban}</Text> : null}
+            {props.companyProfile.vatNumber ? <Text style={styles.infoLine}>{props.locale === 'fr' ? 'TVA\u00a0: ' : 'VAT: '}{props.companyProfile.vatNumber}</Text> : null}
+            {props.companyProfile.bankName ? <Text style={styles.infoLine}>{props.locale === 'fr' ? 'Banque\u00a0: ' : 'Bank: '}{props.companyProfile.bankName}</Text> : null}
+            {props.companyProfile.iban ? <Text style={styles.infoLine}>{props.locale === 'fr' ? 'IBAN\u00a0: ' : 'IBAN: '}{props.companyProfile.iban}</Text> : null}
           </View>
         </View>
 

@@ -21,18 +21,48 @@ export function tenderStatusLabel(locale: 'en' | 'fr', status: TenderStatus, pro
   return translate(locale, `tenders.statuses.${status}`, { percent: Math.max(0, Math.min(100, Math.round(progress))) });
 }
 
+type TenderBadgeStats = { itemCount?: number; issueCount?: number; rowCount?: number } | null | undefined;
+
+/**
+ * v3 I24: what the list shows for a tender. A tender read without any article is a reading failure, not "to
+ * check"; a tender in review says how many lines still need a look ("À vérifier (3)").
+ */
+export function tenderDisplay(status: TenderStatus, stats: TenderBadgeStats): { style: TenderStatus; key: string; vars?: Record<string, number> } | null {
+  if (status !== 'review' || !stats) return null;
+  if ((stats.itemCount ?? 0) === 0) return { style: 'failed', key: 'tenders.ui.noArticles' };
+  if (stats.issueCount) return { style: 'review', key: 'tenders.ui.toCheckBadge', vars: { count: stats.issueCount } };
+  return null;
+}
+
 /** M04/F1: tender status pill (text + colour, never colour alone). "Extracting x%" while the job runs. */
-export function TenderStatusBadge({ status, progress = 0, testId, className }: { status: TenderStatus; progress?: number; testId?: string; className?: string }) {
+export function TenderStatusBadge({
+  status,
+  progress = 0,
+  stats,
+  testId,
+  className,
+}: {
+  status: TenderStatus;
+  progress?: number;
+  /** v3 I24: when given, "À vérifier (n)" and "Échec de lecture" (0 articles) replace the plain review label. */
+  stats?: TenderBadgeStats;
+  testId?: string;
+  className?: string;
+}) {
   const { locale } = useLocale();
   const running = status === 'uploaded' || status === 'queued' || status === 'extracting';
+  const display = tenderDisplay(status, stats);
+  const noArticles = display?.key === 'tenders.ui.noArticles';
   return (
     <span
-      className={cn('inline-flex items-center gap-1 whitespace-nowrap rounded-full px-2 py-0.5 text-[11px] font-semibold', STATUS_STYLES[status], className)}
+      className={cn('inline-flex items-center gap-1 whitespace-nowrap rounded-full px-2 py-0.5 text-[11px] font-semibold', STATUS_STYLES[display?.style ?? status], className)}
       data-testid={testId}
       data-status={status}
+      data-display={noArticles ? 'no_articles' : undefined}
+      title={noArticles ? translate(locale, 'tenders.ui.failedHint') : undefined}
     >
       {running ? <Loader2Icon className="size-3 animate-spin" aria-hidden /> : null}
-      {tenderStatusLabel(locale, status, progress)}
+      {display ? translate(locale, display.key, display.vars) : tenderStatusLabel(locale, status, progress)}
     </span>
   );
 }

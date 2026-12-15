@@ -24,7 +24,9 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import ErrorMessage from '@/components/ui/ErrorMessage';
 import { HorizontalScrollArea } from '@/components/ui/horizontal-scroll-area';
+import { UnitDatalist } from '@/components/ui/unit-datalist';
 import { localizeServerMessage } from "@/lib/i18n/client-locale";
+import { noAutofill } from '@/lib/no-autofill';
 
 interface CatalogueApiResponse {
   success: boolean;
@@ -70,7 +72,7 @@ export default function LineItemsBuilder({ lineItems, onChange, mode = 'quote', 
       scrollLeft: 'Show previous columns',
       scrollRight: 'Show more columns',
       noItemsTitle: 'No items yet',
-      noItemsSubtitle: 'Click Add a line to start building this quote.',
+      noItemsSubtitle: 'Click “Add a line” to start.',
       addLine: 'Add a line',
       addProductService: 'Add product / service',
       addFreeTextLine: 'Add free text',
@@ -94,7 +96,7 @@ export default function LineItemsBuilder({ lineItems, onChange, mode = 'quote', 
       scrollLeft: 'Afficher les colonnes précédentes',
       scrollRight: 'Afficher plus de colonnes',
       noItemsTitle: 'Aucune ligne',
-      noItemsSubtitle: 'Cliquez sur Ajouter une ligne pour commencer ce devis.',
+      noItemsSubtitle: 'Cliquez sur « Ajouter une ligne » pour commencer.',
       addLine: 'Ajouter une ligne',
       addProductService: 'Ajouter produit / service',
       addFreeTextLine: 'Ajouter texte libre',
@@ -276,6 +278,7 @@ export default function LineItemsBuilder({ lineItems, onChange, mode = 'quote', 
                 value={pickerSearch}
                 onChange={(e) => setPickerSearch(e.target.value)}
                 placeholder={t.pickerSearch}
+                {...noAutofill('catalogue')}
                 className="pl-9"
               />
             </div>
@@ -321,6 +324,8 @@ export default function LineItemsBuilder({ lineItems, onChange, mode = 'quote', 
       ) : null}
 
       <section className="space-y-3">
+        {/* v3 I23: unit suggestions (forfait, m², ml…) for every line's unit field. */}
+        <UnitDatalist locale={locale === 'fr' ? 'fr' : 'en'} />
         {error && !pickerOpen ? <ErrorMessage message={error} /> : null}
 
         {/* Test report C7: from md up each line is a two-level grid that fits the page width (no sideways scroll,

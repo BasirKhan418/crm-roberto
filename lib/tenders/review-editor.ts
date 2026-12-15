@@ -26,6 +26,10 @@ export type EditorRow = {
   issues: string[];
   editedByUser: boolean;
   hidden: boolean;
+  /** v3 I14: why the extraction hid the row (document header / totals / conditions). */
+  hiddenReason?: string | null;
+  /** v3 I24: the row's alerts were checked by a person. */
+  verified?: boolean;
 };
 
 /** Body row of PATCH /api/tenders/[id]/rows. Non-item rows never carry quantity or prices. */
@@ -39,6 +43,7 @@ export type RowEditPayload = {
   unitPriceExcludingTax: number | null;
   vatRate: number | null;
   hidden: boolean;
+  verified: boolean;
 };
 
 export function toRowEdits(rows: readonly EditorRow[]): RowEditPayload[] {
@@ -54,6 +59,7 @@ export function toRowEdits(rows: readonly EditorRow[]): RowEditPayload[] {
       unitPriceExcludingTax: item ? row.unitPriceExcludingTax : null,
       vatRate: item ? row.vatRate : null,
       hidden: row.hidden,
+      verified: Boolean(row.verified),
     };
   });
 }
@@ -74,9 +80,61 @@ export function editorCounts(rows: readonly EditorRow[]): EditorCounts {
     }
     if (row.kind === "item") counts.items += 1;
     if (row.kind === "section") counts.sections += 1;
-    if (row.issues.length > 0) counts.issues += 1;
+    if (row.issues.length > 0 && !row.verified) counts.issues += 1;
   }
   return counts;
+}
+
+/** v3 I24: visible rows with alerts nobody checked (same rule as the server's rowsToCheck). */
+export function uncheckedRowIds(rows: readonly EditorRow[]): string[] {
+  return rows.filter((row) => !row.hidden && row.issues.length > 0 && !row.verified).map((row) => row.rowId);
+}
+
+/** v3 I15: total excl. VAT of an article in cents (quantity × unit price), null when either is missing. */
+export function rowTotalCents(row: Pick<EditorRow, "kind" | "quantity" | "unitPriceExcludingTax" | "hidden">): number | null {
+  if (row.kind !== "item" || row.hidden) return null;
+  if (typeof row.quantity !== "number" || typeof row.unitPriceExcludingTax !== "number") return null;
+  return Math.round(row.quantity * row.unitPriceExcludingTax);
+}
+
+/** v3 I15: imported total excl. VAT (cents) and the number of visible articles without a price. */
+export function importedTotals(rows: readonly EditorRow[]): { totalCents: number; unpriced: number; withoutVat: number } {
+  let totalCents = 0;
+  let unpriced = 0;
+  let withoutVat = 0;
+  for (const row of rows) {
+    if (row.hidden || row.kind !== "item") continue;
+    const total = rowTotalCents(row);
+    if (total === null) unpriced += 1;
+    else totalCents += total;
+    if (row.vatRate === null || row.vatRate === undefined) withoutVat += 1;
+  }
+  return { totalCents, unpriced, withoutVat };
+}
+
+/**
+ * v3 I15: display numbers "1.1, 1.2…" for the visible rows that have none, from the open section's number
+ * (or the section's position). Rows that carry a number keep it. Pure: the stored rows are not changed.
+ */
+export function autoNumbers(rows: readonly Pick<EditorRow, "rowId" | "kind" | "number" | "hidden">[]): Map<string, string> {
+  const numbers = new Map<string, string>();
+  let sectionNumber: string | null = null;
+  let sectionCount = 0;
+  let itemCount = 0;
+  for (const row of rows) {
+    if (row.hidden) continue;
+    if (row.kind === "section") {
+      sectionCount += 1;
+      itemCount = 0;
+      sectionNumber = (row.number ?? "").replace(/[.\s]+$/, "") || String(sectionCount);
+      if (!row.number) numbers.set(row.rowId, sectionNumber);
+      continue;
+    }
+    if (row.kind !== "item") continue;
+    itemCount += 1;
+    if (!row.number) numbers.set(row.rowId, sectionNumber ? `${sectionNumber}.${itemCount}` : String(itemCount));
+  }
+  return numbers;
 }
 
 export function updateRow(rows: readonly EditorRow[], rowId: string, patch: Partial<Omit<EditorRow, "rowId">>): EditorRow[] {
@@ -214,7 +272,9 @@ export function mergeServerRows(local: readonly EditorRow[], server: readonly Ed
   const computed = new Map(server.map((row) => [row.rowId, row]));
   return local.map((row) => {
     const saved = computed.get(row.rowId);
-    return saved ? { ...row, level: saved.level, parentRowId: saved.parentRowId, issues: saved.issues, confidence: saved.confidence, editedByUser: saved.editedByUser } : row;
+    return saved
+      ? { ...row, level: saved.level, parentRowId: saved.parentRowId, issues: saved.issues, confidence: saved.confidence, editedByUser: saved.editedByUser, hiddenReason: saved.hiddenReason ?? null }
+      : row;
   });
 }
 

@@ -91,6 +91,14 @@ export default function EditQuotePage() {
             customFields: (payload.data as { customFields?: QuoteFormData['customFields'] }).customFields ?? null,
             vehicleId: (payload.data as { vehicleId?: string | null }).vehicleId ?? null,
             vehicleSnapshot: (payload.data as { vehicleSnapshot?: QuoteFormData['vehicleSnapshot'] }).vehicleSnapshot ?? null,
+            // v3 I23: terms of the work (site address, dates, bill-to, schedule, retention).
+            siteAddress: (payload.data as QuoteFormData).siteAddress ?? null,
+            plannedStartDate: (payload.data as QuoteFormData).plannedStartDate ?? null,
+            plannedEndDate: (payload.data as QuoteFormData).plannedEndDate ?? null,
+            paymentSchedule: (payload.data as QuoteFormData).paymentSchedule ?? [],
+            retentionPercent: (payload.data as QuoteFormData).retentionPercent ?? 0,
+            retentionMonths: (payload.data as QuoteFormData).retentionMonths ?? 12,
+            billToClientId: (payload.data as QuoteFormData).billToClientId ?? null,
             lineItems: payload.data.lineItems.map((item) => {
               const base = item.baseUnitPriceExcludingTax > 0
                 ? item.baseUnitPriceExcludingTax

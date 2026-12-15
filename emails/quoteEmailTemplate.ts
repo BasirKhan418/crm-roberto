@@ -20,40 +20,36 @@ interface QuoteEmailData {
     date: string;
     totalIncludingTax: string;
     validityDays: number;
+    /** v3 I25: the quote's subject, shown in the summary. */
+    subject?: string | null;
   };
   locale: 'en' | 'fr';
   signLinkUrl?: string | null;
+  /** v3 I25: Reply-To is the company: the footer says the client can answer this e-mail. */
+  canReply?: boolean;
+}
+
+/** v3 I25: the company's message already greets the client ("Bonjour Jean,"): no second greeting then. */
+export function startsWithGreeting(message: string): boolean {
+  return /^\s*(bonjour|bonsoir|madame|monsieur|mesdames|messieurs|cher|chère|chers|hello|hi|dear|good (morning|afternoon|evening))\b/i.test(message);
 }
 
 const t = {
   en: {
     greeting: 'Hello',
     preheader: 'Your quote is ready. Review the attached PDF and sign securely online.',
-    readyBadge: 'Quote ready for signature',
-    heroTitle: 'Please review and sign your quote',
-    heroBody: 'The full quote is attached as a PDF. Use the secure button below to open the signing page on mobile or desktop.',
     quoteLabel: 'Quote',
     dateLabel: 'Date',
     amountLabel: 'Total incl. tax',
-    validityLabel: 'Valid for',
+    validityLabel: 'Validity',
     days: 'days',
-    secureActionLabel: 'Main action',
-    secureActionTitle: 'Open the secure signing page',
-    secureActionBody: 'Review the quote summary, confirm the details, and sign in a few taps.',
-    ctaLabel: 'Review and Sign Quote',
-    ctaNote: 'Secure link. Expires in 30 days.',
-    fallbackLabel: 'If the button does not work, copy and paste this secure link into your browser:',
-    messageLabel: 'Message from the company',
-    stepsLabel: 'How it works',
-    step1Title: 'Open the secure page',
-    step1Body: 'Use the button below to continue from your phone or computer.',
-    step2Title: 'Review and sign',
-    step2Body: 'Check the quote summary and add your signature when you are ready.',
-    step3Title: 'Get instant confirmation',
-    step3Body: 'As soon as you sign, the quote is recorded as completed.',
-    pdfNoteTitle: 'Attached PDF',
-    pdfNote: 'A PDF copy of the quote is included for your records.',
-    contactLine: 'If you have any questions before signing, contact us using the details below.',
+    ctaLabel: 'Review and sign the quote',
+    ctaNote: 'Secure link, valid for 30 days.',
+    fallbackLabel: 'If the button does not work, open this link:',
+    pdfNote: 'The quote is attached to this e-mail as a PDF.',
+    subjectLabel: 'Subject',
+    colon: ':',
+    replyNote: 'You can reply directly to this e-mail.',
     sentBy: 'Sent by',
     phoneLabel: 'Phone',
     emailLabel: 'Email',
@@ -64,31 +60,18 @@ const t = {
   fr: {
     greeting: 'Bonjour',
     preheader: 'Votre devis est prêt. Consultez le PDF en pièce jointe et signez en ligne via un lien sécurisé.',
-    readyBadge: 'Devis prêt pour signature',
-    heroTitle: 'Merci de vérifier et de signer votre devis',
-    heroBody: 'Le devis complet est joint au format PDF. Utilisez le bouton sécurisé ci-dessous pour ouvrir la page de signature sur mobile ou sur ordinateur.',
     quoteLabel: 'Devis',
     dateLabel: 'Date',
     amountLabel: 'Total TTC',
-    validityLabel: 'Valable',
+    validityLabel: 'Validité',
     days: 'jours',
-    secureActionLabel: 'Action principale',
-    secureActionTitle: 'Ouvrir la page de signature sécurisée',
-    secureActionBody: 'Consultez le résumé du devis, confirmez les informations, puis signez en quelques instants.',
-    ctaLabel: 'Vérifier et signer le devis',
-    ctaNote: 'Lien sécurisé. Expire dans 30 jours.',
-    fallbackLabel: 'Si le bouton ne fonctionne pas, copiez et collez ce lien sécurisé dans votre navigateur :',
-    messageLabel: 'Message de l\'entreprise',
-    stepsLabel: 'Comment cela fonctionne',
-    step1Title: 'Ouvrir la page sécurisée',
-    step1Body: 'Utilisez le bouton ci-dessous pour continuer depuis votre téléphone ou votre ordinateur.',
-    step2Title: 'Vérifier et signer',
-    step2Body: 'Consultez le résumé du devis puis ajoutez votre signature lorsque vous êtes prêt.',
-    step3Title: 'Recevoir une confirmation immédiate',
-    step3Body: 'Dès que vous signez, le devis est enregistré comme signé.',
-    pdfNoteTitle: 'PDF joint',
-    pdfNote: 'Une copie PDF du devis est jointe pour vos archives.',
-    contactLine: 'Pour toute question avant signature, contactez-nous avec les coordonnées ci-dessous.',
+    ctaLabel: 'Consulter et signer le devis',
+    ctaNote: 'Lien sécurisé, valable 30 jours.',
+    fallbackLabel: 'Si le bouton ne fonctionne pas, ouvrez ce lien\u00a0:',
+    pdfNote: 'Le devis est joint à cet e-mail au format PDF.',
+    subjectLabel: 'Objet',
+    colon: '\u00a0:',
+    replyNote: 'Vous pouvez répondre directement à cet e-mail.',
     sentBy: 'Envoyé par',
     phoneLabel: 'Téléphone',
     emailLabel: 'E-mail',
@@ -124,7 +107,16 @@ export function getQuoteEmailTemplate(data: QuoteEmailData): string {
 
   const htmlBody = escapeHtml(data.messageBody).replace(/\n/g, '<br>');
   const signLinkUrl = data.signLinkUrl ? escapeHtml(data.signLinkUrl) : null;
-  const greetingLine = clientName ? `${labels.greeting} ${clientName},` : `${labels.greeting},`;
+  const greetingLine = startsWithGreeting(data.messageBody) ? '' : clientName ? `${labels.greeting} ${clientName},` : `${labels.greeting},`;
+  const summaryRow = (label: string, value: string) =>
+    `<tr><td style="padding:3px 12px 3px 0;font-size:13px;color:#64748b;white-space:nowrap;vertical-align:top;">${label}</td><td style="padding:3px 0;font-size:14px;font-weight:600;color:#0f172a;">${value}</td></tr>`;
+  const summaryRows = [
+    summaryRow(labels.quoteLabel, escapeHtml(quote.quoteNumber)),
+    quote.subject ? summaryRow(labels.subjectLabel, escapeHtml(quote.subject)) : '',
+    summaryRow(labels.dateLabel, escapeHtml(quote.date)),
+    summaryRow(labels.amountLabel, escapeHtml(quote.totalIncludingTax)),
+    summaryRow(labels.validityLabel, `${quote.validityDays} ${labels.days}`),
+  ].filter(Boolean).join('\n');
   const preheader = escapeHtml(`${labels.preheader} ${labels.quoteLabel} ${quote.quoteNumber}.`);
 
   const logoBlock = logoUrl
@@ -132,10 +124,10 @@ export function getQuoteEmailTemplate(data: QuoteEmailData): string {
     : `<div style="font-size:20px;font-weight:700;color:#1a2e44;letter-spacing:-0.3px;">${companyName}</div>`;
 
   const companyDetailsRows = [
-    companyPhone ? `<tr><td style="padding:2px 0;color:#6b7280;font-size:12px;">${labels.phoneLabel}: ${companyPhone}</td></tr>` : '',
-    companyEmail ? `<tr><td style="padding:2px 0;color:#6b7280;font-size:12px;">${labels.emailLabel}: ${companyEmail}</td></tr>` : '',
-    companyAddress ? `<tr><td style="padding:2px 0;color:#6b7280;font-size:12px;">${labels.addressLabel}: ${companyAddress}</td></tr>` : '',
-    companyVat ? `<tr><td style="padding:2px 0;color:#6b7280;font-size:12px;">${labels.vatLabel}: ${companyVat}</td></tr>` : '',
+    companyPhone ? `<tr><td style="padding:2px 0;color:#6b7280;font-size:12px;">${labels.phoneLabel}${labels.colon} ${companyPhone}</td></tr>` : '',
+    companyEmail ? `<tr><td style="padding:2px 0;color:#6b7280;font-size:12px;">${labels.emailLabel}${labels.colon} ${companyEmail}</td></tr>` : '',
+    companyAddress ? `<tr><td style="padding:2px 0;color:#6b7280;font-size:12px;">${labels.addressLabel}${labels.colon} ${companyAddress}</td></tr>` : '',
+    companyVat ? `<tr><td style="padding:2px 0;color:#6b7280;font-size:12px;">${labels.vatLabel}${labels.colon} ${companyVat}</td></tr>` : '',
   ].filter(Boolean).join('\n');
 
   return `<!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Transitional//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-transitional.dtd">
@@ -444,81 +436,25 @@ export function getQuoteEmailTemplate(data: QuoteEmailData): string {
             </td>
           </tr>
 
-          <!-- === HERO SECTION === -->
+          <!-- === MESSAGE (v3 I25: one greeting, the company's message first) === -->
           <tr>
-            <td class="section-pad" style="padding:0 32px 24px;">
+            <td class="section-pad" style="padding:24px 32px 8px;">
+              ${clientCompany ? `<p style="margin:0 0 4px;font-size:11px;font-weight:700;letter-spacing:1px;text-transform:uppercase;color:#64748b;">${clientCompany}</p>` : ''}
+              ${greetingLine ? `<p style="margin:0 0 16px;font-size:16px;font-weight:700;color:#0f172a;">${greetingLine}</p>` : ''}
+              <div class="message-body" style="font-size:15px;line-height:1.75;color:#334155;">
+                ${htmlBody}
+              </div>
+            </td>
+          </tr>
+
+          <!-- === SUMMARY === -->
+          <tr>
+            <td class="section-pad" style="padding:16px 32px 8px;">
               <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#f8fafc;border:1px solid #e2e8f0;">
                 <tr>
-                  <td class="hero-pad" style="padding:24px;">
-                    <div class="badge" style="display:inline-block;border-radius:999px;background:#0f172a;color:#ffffff;font-size:11px;font-weight:700;letter-spacing:1.1px;text-transform:uppercase;padding:7px 12px;">
-                      ${labels.readyBadge}
-                    </div>
-                    <h1 class="hero-title" style="margin:16px 0 0;font-size:28px;line-height:1.2;font-weight:700;color:#0f172a;letter-spacing:-0.6px;">
-                      ${labels.heroTitle}
-                    </h1>
-                    <p class="hero-body" style="margin:14px 0 0;font-size:15px;line-height:1.7;color:#475569;">
-                      ${labels.heroBody}
-                    </p>
-                  </td>
-                </tr>
-              </table>
-            </td>
-          </tr>
-
-          <!-- === QUOTE STATS GRID (2×2) === -->
-          <tr>
-            <td class="section-pad" style="padding:0 32px 24px;">
-              <table role="presentation" width="100%" cellpadding="0" cellspacing="0">
-                <!-- Row 1 -->
-                <tr>
-                  <td class="half-col" width="50%" style="padding-right:6px;vertical-align:top;">
-                    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#f8fafc;border:1px solid #e2e8f0;">
-                      <tr>
-                        <td class="inner-pad" style="padding:18px;">
-                          <p class="stat-label" style="margin:0;font-size:11px;font-weight:700;letter-spacing:1px;text-transform:uppercase;color:#64748b;">${labels.quoteLabel}</p>
-                          <p class="stat-value" style="margin:8px 0 0;font-size:18px;font-weight:700;color:#0f172a;word-break:break-word;">${escapeHtml(quote.quoteNumber)}</p>
-                        </td>
-                      </tr>
-                    </table>
-                  </td>
-                  <!--[if mso]></td><td><![endif]-->
-                  <td class="half-col-spacer" style="display:none;font-size:0;line-height:0;" aria-hidden="true">&nbsp;</td>
-                  <td class="half-col" width="50%" style="padding-left:6px;vertical-align:top;">
-                    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#f8fafc;border:1px solid #e2e8f0;">
-                      <tr>
-                        <td class="inner-pad" style="padding:18px;">
-                          <p class="stat-label" style="margin:0;font-size:11px;font-weight:700;letter-spacing:1px;text-transform:uppercase;color:#64748b;">${labels.dateLabel}</p>
-                          <p class="stat-value" style="margin:8px 0 0;font-size:18px;font-weight:700;color:#0f172a;">${escapeHtml(quote.date)}</p>
-                        </td>
-                      </tr>
-                    </table>
-                  </td>
-                </tr>
-                <!-- Row 1→2 spacer -->
-                <tr>
-                  <td colspan="3" style="height:12px;font-size:0;line-height:0;" aria-hidden="true">&nbsp;</td>
-                </tr>
-                <!-- Row 2 -->
-                <tr>
-                  <td class="half-col" width="50%" style="padding-right:6px;vertical-align:top;">
-                    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#f8fafc;border:1px solid #e2e8f0;">
-                      <tr>
-                        <td class="inner-pad" style="padding:18px;">
-                          <p class="stat-label" style="margin:0;font-size:11px;font-weight:700;letter-spacing:1px;text-transform:uppercase;color:#64748b;">${labels.amountLabel}</p>
-                          <p class="stat-value" style="margin:8px 0 0;font-size:18px;font-weight:700;color:#0f172a;">${escapeHtml(quote.totalIncludingTax)}</p>
-                        </td>
-                      </tr>
-                    </table>
-                  </td>
-                  <td class="half-col-spacer" style="display:none;font-size:0;line-height:0;" aria-hidden="true">&nbsp;</td>
-                  <td class="half-col" width="50%" style="padding-left:6px;vertical-align:top;">
-                    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#f8fafc;border:1px solid #e2e8f0;">
-                      <tr>
-                        <td class="inner-pad" style="padding:18px;">
-                          <p class="stat-label" style="margin:0;font-size:11px;font-weight:700;letter-spacing:1px;text-transform:uppercase;color:#64748b;">${labels.validityLabel}</p>
-                          <p class="stat-value" style="margin:8px 0 0;font-size:18px;font-weight:700;color:#0f172a;">${quote.validityDays} ${labels.days}</p>
-                        </td>
-                      </tr>
+                  <td class="inner-pad" style="padding:16px 18px;">
+                    <table role="presentation" width="100%" cellpadding="0" cellspacing="0">
+                      ${summaryRows}
                     </table>
                   </td>
                 </tr>
@@ -526,135 +462,31 @@ export function getQuoteEmailTemplate(data: QuoteEmailData): string {
             </td>
           </tr>
 
-          <!-- === CTA / SIGN LINK SECTION === -->
+          <!-- === BUTTON === -->
           ${signLinkUrl
             ? `<tr>
-                <td class="section-pad" style="padding:0 32px 24px;">
-                  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#0f172a;border-radius:0;">
-                    <tr>
-                      <td class="cta-section-pad" style="padding:24px;">
-                        <p style="margin:0;font-size:11px;font-weight:700;letter-spacing:1px;text-transform:uppercase;color:#cbd5e1;">${labels.secureActionLabel}</p>
-                        <h2 class="cta-title" style="margin:12px 0 0;font-size:24px;line-height:1.25;font-weight:700;color:#ffffff;letter-spacing:-0.3px;">${labels.secureActionTitle}</h2>
-                        <p style="margin:12px 0 0;font-size:14px;line-height:1.7;color:#cbd5e1;">${labels.secureActionBody}</p>
-                        <p style="margin:22px 0 0;">
-                          <!--[if mso]>
-                          <v:roundrect xmlns:v="urn:schemas-microsoft-com:vml" xmlns:w="urn:schemas-microsoft-com:office:word" href="${signLinkUrl}" style="height:48px;v-text-anchor:middle;width:260px;" arcsize="50%" fillcolor="#ffffff">
-                            <w:anchorlock/>
-                            <center style="color:#0f172a;font-family:'Segoe UI',Roboto,Arial,sans-serif;font-size:15px;font-weight:700;">${labels.ctaLabel}</center>
-                          </v:roundrect>
-                          <![endif]-->
-                          <!--[if !mso]><!-->
-                          <a href="${signLinkUrl}" class="cta-button" style="display:inline-block;background:#ffffff;color:#0f172a !important;padding:16px 28px;border-radius:999px;text-decoration:none;font-size:15px;font-weight:700;text-align:center;min-width:200px;-webkit-text-size-adjust:none;">${labels.ctaLabel}</a>
-                          <!--<![endif]-->
-                        </p>
-                        <p style="margin:14px 0 0;font-size:12px;color:#cbd5e1;">${labels.ctaNote}</p>
-                        <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin-top:16px;background:rgba(255,255,255,0.08);border:1px solid rgba(255,255,255,0.12);">
-                          <tr>
-                            <td class="fallback-box" style="padding:14px 16px;">
-                              <p style="margin:0 0 8px;font-size:12px;line-height:1.6;color:#cbd5e1;">${labels.fallbackLabel}</p>
-                              <p class="fallback-url" style="margin:0;font-size:13px;line-height:1.6;word-break:break-all;overflow-wrap:break-word;">
-                                <a href="${signLinkUrl}" style="color:#ffffff;text-decoration:underline;">${signLinkUrl}</a>
-                              </p>
-                            </td>
-                          </tr>
-                        </table>
-                      </td>
-                    </tr>
-                  </table>
+                <td class="section-pad" align="left" style="padding:16px 32px 4px;">
+                  <!--[if mso]>
+                  <v:roundrect xmlns:v="urn:schemas-microsoft-com:vml" xmlns:w="urn:schemas-microsoft-com:office:word" href="${signLinkUrl}" style="height:48px;v-text-anchor:middle;width:260px;" arcsize="50%" fillcolor="#0f172a">
+                    <w:anchorlock/>
+                    <center style="color:#ffffff;font-family:'Segoe UI',Roboto,Arial,sans-serif;font-size:15px;font-weight:700;">${labels.ctaLabel}</center>
+                  </v:roundrect>
+                  <![endif]-->
+                  <!--[if !mso]><!-->
+                  <a href="${signLinkUrl}" class="cta-button" style="display:inline-block;background:#0f172a;color:#ffffff !important;padding:15px 28px;border-radius:999px;text-decoration:none;font-size:15px;font-weight:700;text-align:center;min-width:200px;-webkit-text-size-adjust:none;">${labels.ctaLabel}</a>
+                  <!--<![endif]-->
+                  <p style="margin:10px 0 0;font-size:12px;color:#64748b;">${labels.ctaNote}</p>
+                  <p class="fallback-url" style="margin:6px 0 0;font-size:12px;line-height:1.6;color:#64748b;word-break:break-all;overflow-wrap:break-word;">
+                    ${labels.fallbackLabel} <a href="${signLinkUrl}" style="color:#0f172a;text-decoration:underline;">${signLinkUrl}</a>
+                  </p>
                 </td>
               </tr>`
             : ''}
 
-          <!-- === MESSAGE SECTION === -->
+          <!-- === PDF === -->
           <tr>
-            <td class="section-pad" style="padding:0 32px 24px;">
-              <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#ffffff;border:1px solid #e2e8f0;">
-                <tr>
-                  <td class="message-pad" style="padding:22px 24px;">
-                    ${clientCompany ? `<p style="margin:0 0 4px;font-size:11px;font-weight:700;letter-spacing:1px;text-transform:uppercase;color:#64748b;">${clientCompany}</p>` : ''}
-                    <p style="margin:0 0 16px;font-size:16px;font-weight:700;color:#0f172a;">${greetingLine}</p>
-                    <p style="margin:0 0 12px;font-size:11px;font-weight:700;letter-spacing:1px;text-transform:uppercase;color:#64748b;">${labels.messageLabel}</p>
-                    <div class="message-body" style="font-size:14px;line-height:1.8;color:#334155;">
-                      ${htmlBody}
-                    </div>
-                  </td>
-                </tr>
-              </table>
-            </td>
-          </tr>
-
-          <!-- === STEPS SECTION === -->
-          <tr>
-            <td class="section-pad" style="padding:0 32px 24px;">
-              <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#f8fafc;border:1px solid #e2e8f0;">
-                <tr>
-                  <td style="padding:22px 24px 22px;">
-                    <p style="margin:0 0 16px;font-size:11px;font-weight:700;letter-spacing:1px;text-transform:uppercase;color:#64748b;">${labels.stepsLabel}</p>
-                    <table role="presentation" width="100%" cellpadding="0" cellspacing="0">
-                      <tr>
-                        <td class="step-col" width="33.333%" style="padding-right:6px;vertical-align:top;">
-                          <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#ffffff;border:1px solid #e2e8f0;">
-                            <tr>
-                              <td class="step-inner" style="padding:16px;">
-                                <div class="step-num" style="width:28px;height:28px;line-height:28px;text-align:center;border-radius:999px;background:#0f172a;color:#ffffff;font-size:12px;font-weight:700;">1</div>
-                                <p class="step-title" style="margin:12px 0 0;font-size:14px;font-weight:700;color:#0f172a;">${labels.step1Title}</p>
-                                <p class="step-body" style="margin:8px 0 0;font-size:13px;line-height:1.7;color:#475569;">${labels.step1Body}</p>
-                              </td>
-                            </tr>
-                          </table>
-                        </td>
-                        <td class="step-spacer" style="display:none;font-size:0;line-height:0;" aria-hidden="true">&nbsp;</td>
-                        <td class="step-col" width="33.333%" style="padding-left:6px;padding-right:6px;vertical-align:top;">
-                          <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#ffffff;border:1px solid #e2e8f0;">
-                            <tr>
-                              <td class="step-inner" style="padding:16px;">
-                                <div class="step-num" style="width:28px;height:28px;line-height:28px;text-align:center;border-radius:999px;background:#0f172a;color:#ffffff;font-size:12px;font-weight:700;">2</div>
-                                <p class="step-title" style="margin:12px 0 0;font-size:14px;font-weight:700;color:#0f172a;">${labels.step2Title}</p>
-                                <p class="step-body" style="margin:8px 0 0;font-size:13px;line-height:1.7;color:#475569;">${labels.step2Body}</p>
-                              </td>
-                            </tr>
-                          </table>
-                        </td>
-                        <td class="step-spacer" style="display:none;font-size:0;line-height:0;" aria-hidden="true">&nbsp;</td>
-                        <td class="step-col" width="33.333%" style="padding-left:6px;vertical-align:top;">
-                          <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#ffffff;border:1px solid #e2e8f0;">
-                            <tr>
-                              <td class="step-inner" style="padding:16px;">
-                                <div class="step-num" style="width:28px;height:28px;line-height:28px;text-align:center;border-radius:999px;background:#0f172a;color:#ffffff;font-size:12px;font-weight:700;">3</div>
-                                <p class="step-title" style="margin:12px 0 0;font-size:14px;font-weight:700;color:#0f172a;">${labels.step3Title}</p>
-                                <p class="step-body" style="margin:8px 0 0;font-size:13px;line-height:1.7;color:#475569;">${labels.step3Body}</p>
-                              </td>
-                            </tr>
-                          </table>
-                        </td>
-                      </tr>
-                    </table>
-                  </td>
-                </tr>
-              </table>
-            </td>
-          </tr>
-
-          <!-- === PDF NOTE === -->
-          <tr>
-            <td class="section-pad" style="padding:0 32px 20px;">
-              <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#f8fafc;border:1px solid #e2e8f0;">
-                <tr>
-                  <td class="inner-pad" style="padding:16px 18px;">
-                    <p style="margin:0 0 4px;font-size:11px;font-weight:700;letter-spacing:1px;text-transform:uppercase;color:#64748b;">${labels.pdfNoteTitle}</p>
-                    <p style="margin:0;font-size:13px;line-height:1.7;color:#475569;">${labels.pdfNote}</p>
-                  </td>
-                </tr>
-              </table>
-            </td>
-          </tr>
-
-          <!-- === CONTACT LINE === -->
-          <tr>
-            <td class="section-pad" style="padding:0 32px 28px;">
-              <p style="margin:0;font-size:13px;line-height:1.7;color:#475569;">
-                ${labels.contactLine}
-              </p>
+            <td class="section-pad" style="padding:16px 32px 24px;">
+              <p style="margin:0;font-size:13px;line-height:1.7;color:#475569;">${labels.pdfNote}</p>
             </td>
           </tr>
 
@@ -697,7 +529,7 @@ export function getQuoteEmailTemplate(data: QuoteEmailData): string {
                 </tr>
                 <tr>
                   <td style="font-size:11px;line-height:1.6;color:#94a3b8;padding-top:6px;">
-                    ${labels.footerNote}
+                    ${data.canReply ? labels.replyNote : labels.footerNote}
                   </td>
                 </tr>
               </table>

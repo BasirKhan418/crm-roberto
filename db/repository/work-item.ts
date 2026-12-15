@@ -8,6 +8,7 @@ import mongoose from "mongoose";
 import ConnectDb from "@/db/connectDb";
 import CatalogueItem from "@/db/models/Catelogue";
 import Client from "@/db/models/Client";
+import InvoiceSchedule from "@/db/models/InvoiceSchedule";
 import Project from "@/db/models/Project";
 import Quote from "@/db/models/Quote";
 import TenderDocument from "@/db/models/TenderDocument";
@@ -26,6 +27,8 @@ import {
 } from "@/db/repository/project";
 import { emitActivityChanged } from "@/lib/activity-events";
 import { invalidateConstructionDashboard } from "@/lib/construction/dashboard-cache";
+import { normaliseRetentionPercent } from "@/lib/construction/retention";
+import { splitSiteAddress } from "@/lib/quotes/terms";
 import { invalidatePlanningCache } from "@/lib/planning/cache";
 import type { CustomFieldValues } from "@/lib/custom-fields/constants";
 import { createI18nKey } from "@/lib/i18n/messages";
@@ -90,6 +93,14 @@ type QuoteForProject = {
   lineItems: Array<QuoteLineForWorkItem & { productId?: ObjectIdT | null }>;
   vehicleId?: ObjectIdT | null;
   vehicleSnapshot?: Record<string, unknown> | null;
+  subject?: string | null;
+  siteAddress?: string | null;
+  plannedStartDate?: Date | null;
+  plannedEndDate?: Date | null;
+  retentionPercent?: number | null;
+  retentionMonths?: number | null;
+  billToClientId?: ObjectIdT | null;
+  billToSnapshot?: Record<string, unknown> | null;
 };
 
 export type QuoteProjectOutcome = { project: ProjectView; alreadyExisted: boolean; workItemCount: number };
@@ -163,6 +174,69 @@ async function signedStartOf(companyId: ObjectIdT, project: { status: ProjectSta
 }
 
 /**
+ * Test report v3 C3: a quote filed in a chantier still at « Prospect » (tender validated into it, or chantier entered
+ * by hand) moves that chantier to « Signé » as soon as the quote is accepted or signed. Never throws: the signature
+ * or the status change it follows must not fail because of it.
+ */
+export async function advanceLinkedProjectOnAcceptance(params: { companyId: IdLike; quoteId: IdLike }): Promise<void> {
+  try {
+    await ConnectDb();
+    const companyId = oid(params.companyId);
+    const quote = await Quote.findOne({ _id: oid(params.quoteId), companyId })
+      .select("projectId status signedStatus")
+      .lean<{ projectId?: ObjectIdT | null; status?: string; signedStatus?: string | null } | null>();
+    if (!quote?.projectId || !isQuoteAccepted(quote)) return;
+    const project = await Project.findOne({ _id: quote.projectId, companyId, deletedAt: null, status: "draft" })
+      .select("_id status workflowStep")
+      .lean<{ _id: ObjectIdT; status: ProjectStatusValue; workflowStep?: string | null } | null>();
+    if (!project) return;
+    const start = await signedStartOf(companyId, project);
+    const result = await Project.updateOne({ _id: project._id, companyId, status: "draft" }, { $set: start });
+    if (result.modifiedCount === 1) {
+      await invalidatePlanningCache(companyId);
+      await invalidateConstructionDashboard(companyId);
+    }
+  } catch (error) {
+    console.error("[advanceLinkedProjectOnAcceptance]", error instanceof Error ? error.message : error);
+  }
+}
+
+/**
+ * Test report v3 C6: the retention agreed on the quote becomes the chantier's billing-schedule retention (unless one
+ * is already set), released `retentionMonths` after the planned end when that is known.
+ */
+async function applyQuoteRetention(params: {
+  companyId: ObjectIdT;
+  projectId: ObjectIdT;
+  quote: QuoteForProject;
+  endDate: Date | null;
+  userId: string;
+  session: mongoose.ClientSession;
+}): Promise<void> {
+  const percent = normaliseRetentionPercent(params.quote.retentionPercent);
+  if (percent <= 0) return;
+  const months = Math.max(0, Math.round(Number(params.quote.retentionMonths ?? 12)));
+  let releaseDate: Date | null = null;
+  if (params.endDate) {
+    releaseDate = new Date(params.endDate);
+    releaseDate.setUTCMonth(releaseDate.getUTCMonth() + months);
+  }
+  const current = await InvoiceSchedule.findOne({ companyId: params.companyId, projectId: params.projectId })
+    .select("_id retentionPercent")
+    .session(params.session)
+    .lean<{ _id: ObjectIdT; retentionPercent?: number | null } | null>();
+  if (current) {
+    if (Number(current.retentionPercent ?? 0) > 0) return;
+    await InvoiceSchedule.updateOne({ _id: current._id }, { $set: { retentionPercent: percent, retentionReleaseDate: releaseDate, updatedBy: oid(params.userId) } }, { session: params.session });
+    return;
+  }
+  await InvoiceSchedule.create(
+    [{ companyId: params.companyId, projectId: params.projectId, entries: [], retentionPercent: percent, retentionReleaseDate: releaseDate, updatedBy: oid(params.userId) }],
+    { session: params.session }
+  );
+}
+
+/**
  * POST /api/quotes/[id]/create-project. In ONE transaction: the project (or, M04-D28, the project the quote is
  * already linked to when it was not created from a quote), the work items (1:1, quote order, subtotals skipped),
  * quote.projectId, the tender's projectId and its "tender_original" document. Idempotent through the unique
@@ -183,7 +257,7 @@ export async function createProjectFromQuote(params: {
   if (!isValidId(params.quoteId)) return fail(404, "quoteProject.quoteNotFound");
   const companyId = oid(params.companyId);
   const quote = await Quote.findOne(scopedFilter(params.scope, "user", { _id: oid(params.quoteId) }))
-    .select("_id quoteNumber status signedStatus clientId clientSnapshot projectId tenderDocumentId totalExcludingTax lineItems vehicleId vehicleSnapshot")
+    .select("_id quoteNumber status signedStatus clientId clientSnapshot projectId tenderDocumentId totalExcludingTax lineItems vehicleId vehicleSnapshot subject siteAddress plannedStartDate plannedEndDate retentionPercent retentionMonths billToClientId billToSnapshot")
     .lean<QuoteForProject | null>();
   if (!quote) return fail(404, "quoteProject.quoteNotFound");
 
@@ -224,7 +298,17 @@ export async function createProjectFromQuote(params: {
 
   const clientName = quote.clientSnapshot?.companyName || quote.clientSnapshot?.fullName || "";
   const budgetEuros = Math.round(quote.totalExcludingTax) / 100;
-  const siteAddress = params.input.siteAddress ?? (await clientSiteAddress(params.scope, quote.clientId));
+  // Test report v3 (I13, C6, I22): the chantier takes the quote's site address, dates, subject, retention and bill-to.
+  const quoteSite = splitSiteAddress(quote.siteAddress);
+  const siteAddress =
+    params.input.siteAddress ??
+    (quoteSite
+      ? { street: quoteSite.street.slice(0, 200) || null, postalCode: quoteSite.postalCode || null, city: quoteSite.city.slice(0, 120) || null, ...(quoteSite.country ? { country: quoteSite.country } : {}) }
+      : await clientSiteAddress(params.scope, quote.clientId));
+  const quoteName = quote.subject?.trim() || `${clientName} · ${quote.quoteNumber}`.trim();
+  const billTo = quote.billToClientId && String(quote.billToClientId) !== String(quote.clientId)
+    ? { billToClientId: quote.billToClientId, billToSnapshot: quote.billToSnapshot ?? null }
+    : null;
   const status: ProjectStatusValue = params.input.status ?? "planned";
   // A project entered by hand that now gets its signed quote is no longer a prospect.
   const linkedStart = linked?.status === "draft" ? await signedStartOf(companyId, linked) : null;
@@ -245,6 +329,7 @@ export async function createProjectFromQuote(params: {
         if (!linked.tenderDocumentId && tender) set.tenderDocumentId = tender._id;
         if (linked.budget?.amountExclTax === null || linked.budget?.amountExclTax === undefined) set["budget.amountExclTax"] = budgetEuros;
         if (materialsPlan) set.materialsPlan = materialsPlan;
+        if (billTo) Object.assign(set, billTo);
         if (linkedStart) Object.assign(set, linkedStart);
         const adopted = await Project.findOneAndUpdate({ _id: linked._id, companyId, deletedAt: null, sourceQuoteId: null }, { $set: set }, { returnDocument: "after", session })
           .select("_id number name clientId supervisorId teamUserIds")
@@ -257,12 +342,12 @@ export async function createProjectFromQuote(params: {
           scope: params.scope,
           userId: params.userId,
           input: {
-            name: (params.input.name ?? `${clientName} · ${quote.quoteNumber}`.trim()).slice(0, 140),
+            name: (params.input.name ?? quoteName).slice(0, 140),
             description: null,
             clientId: String(quote.clientId),
             siteAddress,
-            startDate: params.input.startDate ?? null,
-            endDate: params.input.endDate ?? null,
+            startDate: params.input.startDate !== undefined ? params.input.startDate : quote.plannedStartDate ?? null,
+            endDate: params.input.endDate !== undefined ? params.input.endDate : quote.plannedEndDate ?? null,
             supervisorId: params.input.supervisorId ?? null,
             teamUserIds: params.input.teamUserIds ?? [],
             budget: { amountExclTax: budgetEuros, hours: null },
@@ -275,6 +360,7 @@ export async function createProjectFromQuote(params: {
             sourceQuoteId: quote._id,
             tenderDocumentId: tender?._id ?? null,
             materialsPlan,
+            billTo,
             ...(quote.vehicleId ? { vehicle: { vehicleId: quote.vehicleId, vehicleSnapshot: quote.vehicleSnapshot ?? null } } : {}),
           },
         });
@@ -300,6 +386,7 @@ export async function createProjectFromQuote(params: {
         );
       }
       await Quote.updateOne(scopedFilter(params.scope, "user", { _id: quote._id }), { $set: { projectId: project._id } }, { session });
+      await applyQuoteRetention({ companyId, projectId: project._id, quote, endDate: project.endDate ? new Date(project.endDate) : quote.plannedEndDate ?? null, userId: params.userId, session });
 
       let documentId: string | null = null;
       let documentCreated = false;
