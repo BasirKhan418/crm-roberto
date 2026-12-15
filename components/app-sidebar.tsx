@@ -127,6 +127,9 @@ const sidebarMessages = {
     workspace: "Workspace",
     badgeTitles: {
       accepted: (n: number) => `${n} new accepted`,
+      quoteAccepted: (n: number) => `${n} accepted quote${n === 1 ? '' : 's'} not opened yet`,
+      quotePending: (n: number) => `${n} sent quote${n === 1 ? '' : 's'} awaiting the client's reply, not opened yet`,
+      quoteRejected: (n: number) => `${n} declined quote${n === 1 ? '' : 's'} not opened yet`,
       pending: (n: number) => `${n} new pending`,
       rejected: (n: number) => `${n} new rejected`,
       paid: (n: number) => `${n} new paid`,
@@ -162,6 +165,9 @@ const sidebarMessages = {
     workspace: "Espace de travail",
     badgeTitles: {
       accepted: (n: number) => `${n} nouveau(x) accepté(s)`,
+      quoteAccepted: (n: number) => `${n} devis accepté${n > 1 ? 's' : ''} pas encore ouvert${n > 1 ? 's' : ''}`,
+      quotePending: (n: number) => `${n} devis envoyé${n > 1 ? 's' : ''} en attente de réponse du client, pas encore ouvert${n > 1 ? 's' : ''}`,
+      quoteRejected: (n: number) => `${n} devis refusé${n > 1 ? 's' : ''} pas encore ouvert${n > 1 ? 's' : ''}`,
       pending: (n: number) => `${n} nouveau(x) en attente`,
       rejected: (n: number) => `${n} nouveau(x) refusé(s)`,
       paid: (n: number) => `${n} nouvelle(s) payée(s)`,
@@ -244,6 +250,32 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
   const visibleConstructionItems = constructionNavItems.filter(
     (item) => !isNavPathHidden(item.url, hiddenModules) && canAccessCrmPath(item.url, user?.role, user?.modulePermissions, user?.featureFlags)
   )
+  // Test report v3 (display): Materials and Purchase orders sat at the very bottom in a faint group of their own.
+  // They now follow the projects entry; the separate group is kept only when there is no projects entry.
+  const constructionFollowsProjects = businessCenterItems.some((entry) => entry.key === "projects")
+  const renderConstructionItem = (item: (typeof constructionNavItems)[number]) => {
+    const isActive = pathname === item.url || pathname.startsWith(`${item.url}/`)
+    const pendingApproval = item.key === "purchaseOrders" ? badges.purchaseOrders.pendingApproval : 0
+    return (
+      <SidebarMenuItem key={item.key}>
+        <SidebarMenuButton
+          asChild
+          isActive={isActive}
+          className="h-10 bg-transparent text-(--color-text-secondary) hover:bg-transparent hover:text-(--color-text-secondary) data-[active=true]:bg-(--color-background-info) data-[active=true]:text-(--color-text-info)"
+        >
+          <Link href={item.url} data-testid={`nav-${item.key}`}>
+            {item.icon}
+            <span>{translate(locale, item.labelKey)}</span>
+            {pendingApproval > 0 ? (
+              <CountBadgeRow
+                items={[{ count: pendingApproval, tone: "orange", title: translate(locale, "purchaseOrders.ui.pendingApprovalBadge", { count: pendingApproval }) }]}
+              />
+            ) : null}
+          </Link>
+        </SidebarMenuButton>
+      </SidebarMenuItem>
+    )
+  }
 
   // Keep the current page's menu item in view (e.g. Settings, at the bottom of a long menu). The sidebar
   // stays mounted between pages, so it scrolls only as far as needed and never jumps back to the top.
@@ -304,10 +336,11 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
             {showNavPlaceholder ? null : visibleNavItems.flatMap((item) => {
               const businessEntries =
                 item.key === businessCenterAnchor
-                  ? businessCenterItems.map((entry) => {
+                  ? businessCenterItems.flatMap((entry) => {
                       const isActive = pathname === entry.url || pathname.startsWith(`${entry.url}/`)
                       const badge = entry.badge
-                      return (
+                      const following = entry.key === "projects" ? visibleConstructionItems.map(renderConstructionItem) : []
+                      return [
                         <SidebarMenuItem key={entry.key}>
                           <SidebarMenuButton
                             asChild
@@ -327,8 +360,9 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
                               ) : null}
                             </Link>
                           </SidebarMenuButton>
-                        </SidebarMenuItem>
-                      )
+                        </SidebarMenuItem>,
+                        ...following,
+                      ]
                     })
                   : []
               const node = (() => {
@@ -341,9 +375,9 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
                   badgeNode = (
                     <CountBadgeRow
                       items={[
-                        { count: accepted, tone: "green", title: t.badgeTitles.accepted(accepted) },
-                        { count: pending, tone: "orange", title: t.badgeTitles.pending(pending) },
-                        { count: rejected, tone: "red", title: t.badgeTitles.rejected(rejected) },
+                        { count: accepted, tone: "green", title: t.badgeTitles.quoteAccepted(accepted) },
+                        { count: pending, tone: "orange", title: t.badgeTitles.quotePending(pending) },
+                        { count: rejected, tone: "red", title: t.badgeTitles.quoteRejected(rejected) },
                       ]}
                     />
                   )
@@ -404,34 +438,10 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
             })}
           </SidebarMenu>
         </SidebarGroup>
-        {!showNavPlaceholder && visibleConstructionItems.length > 0 ? (
+        {!showNavPlaceholder && !constructionFollowsProjects && visibleConstructionItems.length > 0 ? (
           <SidebarGroup className="pt-0">
             <SidebarGroupLabel>{translate(locale, "materials.ui.navGroup")}</SidebarGroupLabel>
-            <SidebarMenu className="px-2">
-              {visibleConstructionItems.map((item) => {
-                const isActive = pathname === item.url || pathname.startsWith(`${item.url}/`)
-                const pendingApproval = item.key === "purchaseOrders" ? badges.purchaseOrders.pendingApproval : 0
-                return (
-                  <SidebarMenuItem key={item.key}>
-                    <SidebarMenuButton
-                      asChild
-                      isActive={isActive}
-                      className="h-10 bg-transparent text-(--color-text-secondary) hover:bg-transparent hover:text-(--color-text-secondary) data-[active=true]:bg-(--color-background-info) data-[active=true]:text-(--color-text-info)"
-                    >
-                      <Link href={item.url} data-testid={`nav-${item.key}`}>
-                        {item.icon}
-                        <span>{translate(locale, item.labelKey)}</span>
-                        {pendingApproval > 0 ? (
-                          <CountBadgeRow
-                            items={[{ count: pendingApproval, tone: "orange", title: translate(locale, "purchaseOrders.ui.pendingApprovalBadge", { count: pendingApproval }) }]}
-                          />
-                        ) : null}
-                      </Link>
-                    </SidebarMenuButton>
-                  </SidebarMenuItem>
-                )
-              })}
-            </SidebarMenu>
+            <SidebarMenu className="px-2">{visibleConstructionItems.map(renderConstructionItem)}</SidebarMenu>
           </SidebarGroup>
         ) : null}
       </SidebarContent>

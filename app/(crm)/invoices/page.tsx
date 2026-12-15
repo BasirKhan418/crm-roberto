@@ -45,6 +45,7 @@ import { useCustomFieldFilters } from '@/hooks/useCustomFieldFilters';
 import { getDefaultCrmLandingPath, hasModuleActionAccess } from '@/lib/route-access';
 import { localizeServerMessage } from "@/lib/i18n/client-locale";
 import { companyText } from '@/lib/i18n/company-text';
+import { labelColon, totalResultsText } from '@/lib/i18n/punctuation';
 
 const COLUMN_STORAGE_KEY = 'crm.invoice.visibleColumns.v1';
 const VIEW_STORAGE_KEY = 'crm.invoice.viewConfig.v1';
@@ -88,7 +89,7 @@ function InvoicesPageContent() {
       tabInitialPaid: 'Partially paid',
       tabPaid: 'Paid',
       tabOverdue: 'Overdue',
-      empty: 'No invoices yet - create your first invoice',
+      empty: 'No invoices yet. Create your first invoice.',
       invoiceNumber: 'Invoice number',
       client: 'Client',
       date: 'Date',
@@ -192,7 +193,7 @@ function InvoicesPageContent() {
       tabInitialPaid: 'Partiellement payées',
       tabPaid: 'Payées',
       tabOverdue: 'En retard',
-      empty: 'Aucune facture - créez votre première facture',
+      empty: 'Aucune facture. Créez votre première facture.',
       invoiceNumber: 'Numéro',
       client: 'Client',
       date: 'Date',
@@ -839,10 +840,10 @@ function InvoicesPageContent() {
         <div data-tour-invoices-filters className="space-y-3 rounded-xl border border-border/70 bg-card/40 p-3 sm:p-4">
           <div className="flex flex-wrap items-center gap-2 text-xs">
             <span className="rounded-full border border-border/70 bg-background px-2.5 py-1 text-muted-foreground">
-              {pagination.total} {t.totalResults}
+              {totalResultsText(locale, pagination.total)}
             </span>
             <span className="rounded-full border border-border/70 bg-background px-2.5 py-1 text-muted-foreground">
-              {t.currentFilter}: {currentFilterLabel}
+              {t.currentFilter}{labelColon(locale)} {currentFilterLabel}
             </span>
           </div>
 

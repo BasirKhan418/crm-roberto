@@ -33,6 +33,7 @@ import { getDefaultCrmLandingPath, hasModuleActionAccess } from '@/lib/route-acc
 import { getTicketStatusLabel, getTicketTypeLabel } from '@/lib/tickets/i18n';
 import { TICKET_STATUSES, type TicketStatus } from '@/lib/tickets/constants';
 import { companyText } from '@/lib/i18n/company-text';
+import { labelColon } from '@/lib/i18n/punctuation';
 
 const FILE_ACCEPT = '.pdf,.jpg,.jpeg,.png,.heic';
 
@@ -536,7 +537,7 @@ export default function TicketDetailPage() {
                   {t.status}: <span className="font-medium text-foreground">{getTicketStatusLabel(ticket.status, locale)}</span>
               </p>
               <p>
-                {t.createdBy}: <span className="font-medium text-foreground">{resolveUserName(ticket.createdBy, '-')}</span>
+                {t.createdBy}{labelColon(locale)} <span className="font-medium text-foreground">{resolveUserName(ticket.createdBy, '-')}</span>
               </p>
               <p>
                 {t.assignedTo}: <span className="font-medium text-foreground">{participants}</span>

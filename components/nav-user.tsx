@@ -22,18 +22,23 @@ import {
   SidebarMenuItem,
   useSidebar,
 } from "@/components/ui/sidebar"
-import { EllipsisVerticalIcon, CircleUserRoundIcon, KeyRoundIcon, LogOutIcon } from "lucide-react"
+import { BuildingIcon, CompassIcon, EllipsisVerticalIcon, CircleUserRoundIcon, KeyRoundIcon, LogOutIcon } from "lucide-react"
 import { useLocale } from "@/components/providers/locale-provider"
+import { userInitials } from "@/lib/user-initials"
 
 const navUserMessages = {
   en: {
-    account: 'Account',
+    account: 'My account',
+    companyProfile: 'Company profile',
     changePassword: 'Change password',
+    tour: 'Platform tour',
     logOut: 'Log out',
   },
   fr: {
     account: 'Mon compte',
+    companyProfile: "Profil d'entreprise",
     changePassword: 'Changer le mot de passe',
+    tour: 'Visite guidée',
     logOut: 'Se déconnecter',
   },
 } as const
@@ -51,12 +56,7 @@ export function NavUser({
   const { locale } = useLocale()
   const t = navUserMessages[locale]
 
-  const initials = user.name
-    .split(" ")
-    .filter(Boolean)
-    .slice(0, 2)
-    .map((part) => part[0]?.toUpperCase() ?? "")
-    .join("") || "U"
+  const initials = userInitials(user.name)
 
   return (
     <SidebarMenu>
@@ -69,7 +69,7 @@ export function NavUser({
             >
               <Avatar className="h-8 w-8 rounded-full">
                 <AvatarImage src={user.avatar} alt={user.name} />
-                <AvatarFallback className="rounded-full">{initials}</AvatarFallback>
+                <AvatarFallback className="rounded-full bg-primary text-xs font-semibold tracking-wide text-primary-foreground">{initials}</AvatarFallback>
               </Avatar>
               <div className="grid flex-1 text-left text-sm leading-tight">
                 <span className="truncate font-medium">{user.name}</span>
@@ -90,7 +90,7 @@ export function NavUser({
               <div className="flex items-center gap-2 px-1 py-1.5 text-left text-sm">
                 <Avatar className="h-8 w-8 rounded-full">
                   <AvatarImage src={user.avatar} alt={user.name} />
-                  <AvatarFallback className="rounded-full">{initials}</AvatarFallback>
+                  <AvatarFallback className="rounded-full bg-primary text-xs font-semibold tracking-wide text-primary-foreground">{initials}</AvatarFallback>
                 </Avatar>
                 <div className="grid flex-1 text-left text-sm leading-tight">
                   <span className="truncate font-medium">{user.name}</span>
@@ -102,18 +102,29 @@ export function NavUser({
             </DropdownMenuLabel>
             <DropdownMenuSeparator />
             <DropdownMenuGroup>
+              {/* Test report v3 I17: the person's account apart from the company profile; the tour sits with them. */}
               <DropdownMenuItem asChild>
-                <Link href="/profile#company-profile">
-                <CircleUserRoundIcon
-                />
-                {t.account}
+                <Link href="/account" data-testid="nav-user-account">
+                  <CircleUserRoundIcon />
+                  {t.account}
                 </Link>
               </DropdownMenuItem>
               <DropdownMenuItem asChild>
-                <Link href="/profile#password-security">
-                  <KeyRoundIcon
-                  />
+                <Link href="/profile#company-profile" data-testid="nav-user-company-profile">
+                  <BuildingIcon />
+                  {t.companyProfile}
+                </Link>
+              </DropdownMenuItem>
+              <DropdownMenuItem asChild>
+                <Link href="/account#password-security">
+                  <KeyRoundIcon />
                   {t.changePassword}
+                </Link>
+              </DropdownMenuItem>
+              <DropdownMenuItem asChild>
+                <Link href="/account#platform-tour" data-testid="nav-user-tour">
+                  <CompassIcon />
+                  {t.tour}
                 </Link>
               </DropdownMenuItem>
             </DropdownMenuGroup>

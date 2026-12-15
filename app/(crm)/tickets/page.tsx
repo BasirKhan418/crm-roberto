@@ -30,6 +30,7 @@ import {
   type TicketType,
 } from '@/lib/tickets/constants';
 import { getDefaultCrmLandingPath, hasModuleActionAccess } from '@/lib/route-access';
+import { labelColon, totalResultsText } from '@/lib/i18n/punctuation';
 
 type TicketWorkspaceFilter = 'all' | 'open' | 'waiting' | 'replied' | 'resolved';
 
@@ -194,7 +195,7 @@ export default function TicketsPage() {
   const t = {
     en: {
       shellTitle: 'Tickets',
-      heading: 'Tickets Workspace',
+      heading: 'Tickets',
       subtitle: 'Track support threads, unblock waiting items, and keep internal communication moving.',
       forbiddenTitle: 'You do not have access to tickets',
       forbiddenHelp: 'Ask an administrator to grant tickets permissions.',
@@ -235,7 +236,7 @@ export default function TicketsPage() {
     },
     fr: {
       shellTitle: 'Tickets',
-      heading: 'Espace Tickets',
+      heading: 'Tickets',
       subtitle: 'Suivez les discussions, débloquez les attentes, et fluidifiez la communication interne.',
       forbiddenTitle: "Vous n'avez pas accès aux tickets",
       forbiddenHelp: "Demandez à un administrateur d'activer les permissions tickets.",
@@ -337,10 +338,10 @@ export default function TicketsPage() {
       <div className="space-y-3 rounded-xl border border-border/70 bg-card/40 p-3 sm:p-4" aria-label={t.filters} data-tour-tickets-filters>
         <div className="flex flex-wrap items-center gap-2 text-xs">
           <span className="rounded-full border border-border/70 bg-background px-2.5 py-1 text-muted-foreground">
-            {pagination.total} {t.totalResults}
+            {totalResultsText(locale, pagination.total)}
           </span>
           <span className="rounded-full border border-border/70 bg-background px-2.5 py-1 text-muted-foreground">
-            {t.currentFilter}: {currentFilterLabel}
+            {t.currentFilter}{labelColon(locale)} {currentFilterLabel}
           </span>
         </div>
 
@@ -554,7 +555,7 @@ export default function TicketsPage() {
                           {t.lastUpdate}: <span className="font-medium text-foreground">{formatDateTime(ticket.lastMessageAt || ticket.updatedAt, locale)}</span>
                         </p>
                         <p className="truncate">
-                          {t.createdBy}: <span className="font-medium text-foreground">{createdByLabel}</span>
+                          {t.createdBy}{labelColon(locale)} <span className="font-medium text-foreground">{createdByLabel}</span>
                         </p>
                         <p className="truncate">
                           {t.assigned}: <span className="font-medium text-foreground">{assignedNames}</span>

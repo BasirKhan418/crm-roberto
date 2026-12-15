@@ -10,7 +10,7 @@ export default function manifest(): MetadataRoute.Manifest {
   return {
     id: "/",
     name: "ROBY HUB",
-    short_name: "ROBY",
+    short_name: "ROBY HUB",
     description: "ROBY HUB: clients, quotes, projects, planning and site checklists.",
     start_url: "/dashboard",
     scope: "/",

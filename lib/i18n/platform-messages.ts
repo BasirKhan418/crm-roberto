@@ -293,7 +293,7 @@ const en = {
     cancel: "Cancel",
     submit: "Send",
     sending: "Sending…",
-    sent: "Your request was sent. Thank you for helping us improve ROBY.",
+    sent: "Your request was sent. Thank you for helping us improve ROBY HUB.",
     errors: {
       typeRequired: "Choose the type of request.",
       messageRequired: "Describe your request.",
@@ -603,7 +603,7 @@ const fr: typeof en = {
     cancel: "Annuler",
     submit: "Envoyer",
     sending: "Envoi…",
-    sent: "Votre demande a bien été envoyée. Merci de nous aider à améliorer ROBY.",
+    sent: "Votre demande a bien été envoyée. Merci de nous aider à améliorer ROBY HUB.",
     errors: {
       typeRequired: "Choisissez le type de demande.",
       messageRequired: "Décrivez votre demande.",

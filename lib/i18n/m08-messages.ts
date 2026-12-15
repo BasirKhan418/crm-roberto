@@ -16,13 +16,16 @@ const leadEn = {
   entityName: 'Construction dashboard',
   title: 'Construction dashboard',
   subtitle: 'Projects, teams, progress, alerts and money at a glance',
+  openDashboard: 'Open the construction dashboard',
 };
 const leadFr = {
   // Not "Chantiers": construction companies already have « Chantiers » (their projects) in the menu.
   nav: 'Pilotage chantiers',
-  entityName: 'Tableau de bord chantiers',
-  title: 'Tableau de bord chantiers',
+  // Test report v3 (section 6): one name for the page, the same as in the menu.
+  entityName: 'Pilotage chantiers',
+  title: 'Pilotage chantiers',
   subtitle: 'Chantiers, équipes, avancement, alertes et montants en un coup d’œil',
+  openDashboard: 'Ouvrir le pilotage',
 };
 
 // ── M08 errors ────────────────────────────────────────────
@@ -181,9 +184,9 @@ const pageFr = {
     statusAll: 'Tous les statuts',
     statusDefault: 'En cours, planifiés et en pause',
     statusCount: '{count} statuts',
-    supervisor: 'Conducteur de travaux',
+    supervisor: 'Chef de chantier',
     anySupervisor: 'Tous les conducteurs',
-    selectedSupervisor: 'Conducteur sélectionné',
+    selectedSupervisor: 'Chef de chantier sélectionné',
     client: 'Client',
     anyClient: 'Tous les clients',
     selectedClient: 'Client sélectionné',
@@ -201,10 +204,10 @@ const pageFr = {
   table: {
     caption: 'Chantiers du tableau de bord',
     project: 'Chantier',
-    supervisorTeam: 'Conducteur & équipe',
+    supervisorTeam: 'Chef de chantier et équipe',
     dates: 'Dates',
     progress: 'Avancement',
-    contractualHT: 'Contrat HT',
+    contractualHT: 'Marché HT',
     completedHT: 'Réalisé HT',
     invoicedHT: 'Facturé HT',
     notInvoicedHT: 'Non facturé HT',
@@ -316,6 +319,9 @@ const widgetsEn = {
     paymentsTTC: 'Payments (incl. VAT)',
     month: 'Month',
     statusTitle: 'Projects by status',
+    stepTitle: 'Projects by step',
+    step: 'Step',
+    allSteps: 'All steps',
     status: 'Status',
     projects: 'Projects',
     progressTitle: 'Progress distribution',
@@ -335,7 +341,7 @@ const widgetsFr = {
     assignedEmployees: 'Équipe affectée',
     absentToday: 'Absents aujourd’hui',
     available: 'Disponibles',
-    contractualHT: 'Montant contractuel HT',
+    contractualHT: 'Marché HT',
     completedHT: 'Travaux réalisés HT',
     invoicedHT: 'Facturé HT',
     paymentsReceivedTTC: 'Paiements reçus sur la période TTC',
@@ -345,7 +351,7 @@ const widgetsFr = {
     invoicedInPeriod: 'Sur la période HT : {amount}',
     paymentsToDate: 'À ce jour TTC : {amount}',
     margin: 'Marge HT : {amount}',
-    completedOfContract: '{pct} du contrat',
+    completedOfContract: '{pct} du marché',
   },
   alerts: {
     title: 'Alertes',
@@ -387,6 +393,9 @@ const widgetsFr = {
     paymentsTTC: 'Paiements TTC',
     month: 'Mois',
     statusTitle: 'Chantiers par statut',
+    stepTitle: 'Chantiers par étape',
+    step: 'Étape',
+    allSteps: 'Toutes les étapes',
     status: 'Statut',
     projects: 'Chantiers',
     progressTitle: 'Répartition de l’avancement',

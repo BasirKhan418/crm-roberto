@@ -3,7 +3,7 @@
 import { DueDateBadge } from '@/components/business/DueDateBadge';
 import { PriorityBadge } from '@/components/business/PriorityBadge';
 import { StatusBoard } from '@/components/business/StatusBoard';
-import { TASK_STATUS_STYLES, taskStatusLabel } from '@/components/tasks/TaskStatusBadge';
+import { TASK_STATUS_STYLES, useTaskStatusLabel } from '@/components/tasks/TaskStatusBadge';
 import { useLocale } from '@/components/providers/locale-provider';
 import type { TaskListItem } from '@/hooks/useTasks';
 import { translate } from '@/lib/i18n/messages';
@@ -22,12 +22,13 @@ export function TaskBoard({
   onMove: (task: TaskListItem, to: TaskStatus) => void;
 }) {
   const { locale } = useLocale();
+  const statusText = useTaskStatusLabel();
   const t = (key: string, vars?: Record<string, string | number>) => translate(locale, `tasks.ui.${key}`, vars);
   return (
     <StatusBoard
       items={tasks}
       statuses={TASK_STATUSES}
-      statusLabel={(status) => taskStatusLabel(locale, status as TaskStatus)}
+      statusLabel={(status) => statusText(status as TaskStatus)}
       statusTone={(status) => TASK_STATUS_STYLES[status as TaskStatus]}
       itemLabel={(task) => task.title}
       itemKey={(task) => task._id}

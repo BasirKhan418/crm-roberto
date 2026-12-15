@@ -31,9 +31,8 @@ const TOUR_BY_ROUTE: Record<string, (locale: Locale) => TourStep[]> = {
   '/dashboard': (locale) => [
     { element: '[data-tour-dashboard-header]', title: locale === 'fr' ? 'Vue globale' : 'Business overview', description: locale === 'fr' ? 'Ce bloc vous donne les actions rapides et la vue synthétique.' : 'This section gives your main overview and fast actions.' },
     { element: '[data-tour-create-client]', title: locale === 'fr' ? 'Ajouter un client' : 'Add a client', description: locale === 'fr' ? 'Commencez ici pour créer votre base de clients.' : 'Start here to create your client base.' },
-    { element: '[data-tour-create-supplier]', title: locale === 'fr' ? 'Ajouter un fournisseur' : 'Add a supplier', description: locale === 'fr' ? 'Ajoutez vos fournisseurs pour organiser vos opérations.' : 'Add suppliers to structure your operations.' },
-    { element: '[data-tour-create-note]', title: locale === 'fr' ? 'Créer une note' : 'Create a note', description: locale === 'fr' ? 'Capturez une tâche ou un suivi important.' : 'Capture an important task or follow-up.' },
     { element: '[data-tour-create-quote]', title: locale === 'fr' ? 'Créer un devis' : 'Create a quote', description: locale === 'fr' ? 'Créez rapidement un devis depuis le tableau de bord.' : 'Create a quote directly from the dashboard.' },
+    { element: '[data-tour-quick-more]', title: locale === 'fr' ? 'Autres actions' : 'More actions', description: locale === 'fr' ? 'Ajoutez un fournisseur, une note ou une facture depuis ce menu.' : 'Add a supplier, a note or an invoice from this menu.' },
     { element: '[data-tour-dashboard-priority]', title: locale === 'fr' ? 'Actions prioritaires' : 'Priority actions', description: locale === 'fr' ? 'Cette section met en avant ce qui doit être traité en premier.' : 'This section surfaces what requires attention first.' },
     { element: '[data-tour-dashboard-activity]', title: locale === 'fr' ? 'Flux activité' : 'Activity feed', description: locale === 'fr' ? 'Suivez les événements récents et ajoutez une note.' : 'Track recent events and add notes quickly.' },
     { element: '[data-tour-dashboard-followups]', title: locale === 'fr' ? 'Suivis' : 'Follow-ups', description: locale === 'fr' ? 'Traitez les échéances en retard ou à venir.' : 'Handle overdue and upcoming follow-ups.' },
@@ -326,7 +325,7 @@ const TOUR_BY_ROUTE: Record<string, (locale: Locale) => TourStep[]> = {
     },
   ],
   '/profile': (locale) => [
-    { element: '[data-tour-profile-company-card]', title: locale === 'fr' ? 'Profil entreprise' : 'Company profile', description: locale === 'fr' ? 'Mettez à jour vos informations société.' : 'Update your company information.' },
+    { element: '[data-tour-profile-company-card]', title: locale === 'fr' ? 'Profil d’entreprise' : 'Company profile', description: locale === 'fr' ? 'Mettez à jour vos informations société.' : 'Update your company information.' },
     { element: '[data-tour-profile-legal-fields]', title: locale === 'fr' ? 'Conformité légale' : 'Legal compliance fields', description: locale === 'fr' ? 'Renseignez RCS, autorisation, matricule, IBAN et identifiants légaux selon votre pays.' : 'Fill in RCS, authorization, matricule, IBAN, and legal identifiers based on your country.' },
     { element: '[data-tour-profile-save]', title: locale === 'fr' ? 'Enregistrer profil' : 'Save profile', description: locale === 'fr' ? 'Enregistrez les changements de votre identité société.' : 'Save company profile changes.' },
     { element: '[data-tour-profile-logo-card]', title: locale === 'fr' ? 'Logo entreprise' : 'Company logo', description: locale === 'fr' ? 'Ajoutez votre logo pour devis et factures.' : 'Upload your logo for quotes and invoices.' },

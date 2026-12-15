@@ -23,6 +23,8 @@ export const PROTECTED_ROUTE_PREFIXES = [
   '/notes',
   '/follow-up-tracking',
   '/profile',
+  // Test report v3 I17: « Mon compte » (password, notifications, tour).
+  '/account',
   '/products',
   '/quotes',
   '/invoices',

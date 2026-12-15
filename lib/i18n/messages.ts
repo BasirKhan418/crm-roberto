@@ -7,6 +7,7 @@ import { m07Messages } from './m07-messages';
 import { m08Messages } from './m08-messages';
 import { m09Messages } from './m09-messages';
 import { m10Messages } from './m10-messages';
+import { v3Messages } from './v3-messages';
 import { vehicleMessages } from './vehicle-messages';
 import { platformMessages } from './platform-messages';
 import { serverMessagesDictionary } from './server-messages-dictionary';
@@ -153,6 +154,7 @@ const messages = {
       costPriceNonNegative: 'Cost price cannot be negative',
       priceIncludingTaxNonNegative: 'Price including tax cannot be negative',
       invalidUserId: 'Invalid user ID',
+      invalidDate: 'Invalid date',
       invalidPhone:
         'Invalid phone number. Accepted formats include international numbers like +352 or 00352, and local numbers.',
       companyNameRequired: 'Company name is required',
@@ -339,7 +341,7 @@ const messages = {
         hoursAgo: '{count}h ago',
         yesterday: 'Yesterday',
       },
-      moreItems: '+{count} more items',
+      moreItems: '{count} more',
     },
     notes: {
       followUpDone: 'Follow-up marked as done',
@@ -359,8 +361,16 @@ const messages = {
         ctaLabel: 'Review and Sign Quote',
         ctaNote: 'This link expires in 30 days.',
       },
+      signedQuoteCopy: {
+        subject: 'Signed quote {quoteNumber}',
+        documentLabel: 'Signed quote',
+        body: 'Quote {quoteNumber} was signed on {date} by {signer}. The signed copy is attached.',
+        signedOn: 'Signed on',
+        signedBy: 'Signed by',
+      },
       sendQuote: {
         subject: 'Quote {quoteNumber} - Please review and sign',
+        subjectWithTopic: 'Quote {quoteNumber} – {subject}',
         defaultBody:
           'Hello,\n\nPlease find attached your quote {quoteNumber}.\n\nWhen you are ready, use the secure button in this email to review the quote and sign online.\n\nFeel free to contact us if you have any questions before signing.\n\nBest regards,',
         reference: 'Quote reference: {quoteNumber}',
@@ -838,6 +848,7 @@ const messages = {
     ...m08Messages.en,
     ...m09Messages.en,
     ...m10Messages.en,
+    ...v3Messages.en,
     ...vehicleMessages.en,
     ...platformMessages.en,
     ...serverMessagesDictionary.en,
@@ -979,6 +990,7 @@ const messages = {
       costPriceNonNegative: 'Le prix de revient ne peut pas être négatif',
       priceIncludingTaxNonNegative: 'Le prix TTC ne peut pas être négatif',
       invalidUserId: 'Identifiant utilisateur invalide',
+      invalidDate: 'Date invalide',
       invalidPhone:
         'Numéro de téléphone invalide. Formats acceptés : numéros internationaux comme +352 ou 00352, et numéros locaux.',
       companyNameRequired: "Le nom de l'entreprise est requis",
@@ -1165,7 +1177,7 @@ const messages = {
         hoursAgo: 'Il y a {count} h',
         yesterday: 'Hier',
       },
-      moreItems: '+{count} élément(s) supplémentaire(s)',
+      moreItems: '{count} autres',
     },
     notes: {
       followUpDone: 'Suivi marqué comme terminé',
@@ -1185,8 +1197,16 @@ const messages = {
         ctaLabel: 'Vérifier et signer le devis',
         ctaNote: 'Ce lien expire dans 30 jours.',
       },
+      signedQuoteCopy: {
+        subject: 'Devis {quoteNumber} signé',
+        documentLabel: 'Devis signé',
+        body: 'Le devis {quoteNumber} a été signé le {date} par {signer}. La copie signée est jointe.',
+        signedOn: 'Signé le',
+        signedBy: 'Signé par',
+      },
       sendQuote: {
         subject: 'Devis {quoteNumber} - Merci de vérifier et signer',
+        subjectWithTopic: 'Devis {quoteNumber} – {subject}',
         defaultBody:
           'Bonjour,\n\nVeuillez trouver ci-joint votre devis {quoteNumber}.\n\nLorsque vous êtes prêt, utilisez le bouton sécurisé de cet e-mail pour consulter le devis et signer en ligne.\n\nN\'hésitez pas à revenir vers nous pour toute question avant signature.\n\nBien cordialement,',
         reference: 'Référence du devis : {quoteNumber}',
@@ -1664,6 +1684,7 @@ const messages = {
     ...m08Messages.fr,
     ...m09Messages.fr,
     ...m10Messages.fr,
+    ...v3Messages.fr,
     ...vehicleMessages.fr,
     ...platformMessages.fr,
     ...serverMessagesDictionary.fr,

@@ -9,7 +9,7 @@ import { ResponsivePanel } from '@/components/business/ResponsivePanel';
 import { useLocale } from '@/components/providers/locale-provider';
 import { TaskBoard } from '@/components/tasks/TaskBoard';
 import { TaskList } from '@/components/tasks/TaskList';
-import { taskStatusLabel } from '@/components/tasks/TaskStatusBadge';
+import { useTaskStatusLabel } from '@/components/tasks/TaskStatusBadge';
 import { Button } from '@/components/ui/button';
 import EmptyState from '@/components/ui/EmptyState';
 import ErrorMessage from '@/components/ui/ErrorMessage';
@@ -83,6 +83,7 @@ export function TaskWorkspace({
   testScope?: string;
 }) {
   const { locale } = useLocale();
+  const statusText = useTaskStatusLabel();
   const t = (key: string, vars?: Record<string, string | number>) => translate(locale, `tasks.ui.${key}`, vars);
   const isMobile = useIsMobile();
   const [view, setView] = useState<'list' | 'board'>('list');
@@ -140,7 +141,7 @@ export function TaskWorkspace({
     ...(view === 'list'
       ? filters.statuses.map((status) => ({
           key: `status-${status}`,
-          label: taskStatusLabel(locale, status),
+          label: statusText(status),
           remove: () => updateFilters({ ...filters, statuses: filters.statuses.filter((item) => item !== status) }),
         }))
       : []),
@@ -196,14 +197,14 @@ export function TaskWorkspace({
       toast.error(apiMessageText(locale, result.message));
       return;
     }
-    toast.success(t('moved', { title: task.title, status: taskStatusLabel(locale, to) }));
+    toast.success(t('moved', { title: task.title, status: statusText(to) }));
     await mutate();
   }
 
   const filterFields = (
     <div className="space-y-3">
       {view === 'list' ? (
-        <Chips legend={t('status')} values={TASK_STATUSES} selected={filters.statuses} label={(value) => taskStatusLabel(locale, value)} onChange={(statuses) => updateFilters({ ...filters, statuses })} testId={`${testScope}-filter-status`} />
+        <Chips legend={t('status')} values={TASK_STATUSES} selected={filters.statuses} label={(value) => statusText(value)} onChange={(statuses) => updateFilters({ ...filters, statuses })} testId={`${testScope}-filter-status`} />
       ) : null}
       <Chips legend={t('priority')} values={TASK_PRIORITIES} selected={filters.priorities} label={(value) => translate(locale, `tasks.priorities.${value}`)} onChange={(priorities) => updateFilters({ ...filters, priorities })} testId={`${testScope}-filter-priority`} />
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">

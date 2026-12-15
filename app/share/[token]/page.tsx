@@ -6,7 +6,7 @@ import { preferredShareLocale } from '@/lib/share/locale';
 
 /** M03/F5: public page of a secure share link (no CRM shell, no login, never indexed). */
 export const metadata: Metadata = {
-  title: 'ROBY',
+  title: 'ROBY HUB',
   robots: { index: false, follow: false, nocache: true, googleBot: { index: false, follow: false } },
   referrer: 'no-referrer',
 };

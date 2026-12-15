@@ -187,7 +187,7 @@ export function FieldWorkspace({ userName, permissions }: { userName: string; pe
     <div className="mx-auto w-full max-w-2xl space-y-4" data-testid="field-workspace">
       <header className="space-y-1">
         <h1 className="font-heading text-2xl font-bold tracking-tight">{t(`greeting.${greeting}`, { name: firstName })}</h1>
-        <p className="text-sm text-muted-foreground capitalize" data-testid="field-date">
+        <p className="text-sm text-muted-foreground first-letter:uppercase" data-testid="field-date">
           {work ? formatPlanningDay(locale, work.today, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }) : ' '}
         </p>
       </header>

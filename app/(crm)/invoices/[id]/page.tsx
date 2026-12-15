@@ -45,6 +45,8 @@ import { formatStructuredAddress, hasStructuredAddress } from '@/lib/address';
 import { useAuthMe } from '@/hooks/useAuthMe';
 import { localizeServerMessage } from "@/lib/i18n/client-locale";
 import { companyText } from '@/lib/i18n/company-text';
+import { discountPercentText } from '@/components/quotes/StructuredLinesTable';
+import { formatPercentNumber } from '@/lib/i18n/number-format';
 
 type Locale = 'en' | 'fr';
 
@@ -907,9 +909,9 @@ export default function InvoiceDetailPage() {
                           <td className="px-3 py-2 text-right">{item.quantity}</td>
                           <td className="px-3 py-2" data-testid="line-unit">{item.unit ?? ''}</td>
                           <td className="px-3 py-2 text-right"><PriceDisplay cents={computed?.baseUnitPriceExcludingTax ?? item.baseUnitPriceExcludingTax} locale={locale === 'fr' ? 'fr-FR' : 'en-GB'} /></td>
-                          <td className="px-3 py-2 text-right">{Number(computed?.discountPercentage ?? item.discountPercentage).toFixed(2)}%</td>
-                          <td className="px-3 py-2 text-right text-destructive">- <PriceDisplay cents={computed?.discountAmountExcludingTax ?? item.discountAmountExcludingTax} locale={locale === 'fr' ? 'fr-FR' : 'en-GB'} /></td>
-                          <td className="px-3 py-2 text-right">{item.vatRate}%</td>
+                          <td className="px-3 py-2 text-right">{discountPercentText(computed?.discountPercentage ?? item.discountPercentage, locale)}</td>
+                          <td className="px-3 py-2 text-right text-destructive">{(computed?.discountAmountExcludingTax ?? item.discountAmountExcludingTax) > 0 ? <>- <PriceDisplay cents={computed?.discountAmountExcludingTax ?? item.discountAmountExcludingTax} locale={locale === 'fr' ? 'fr-FR' : 'en-GB'} /></> : <span className="text-muted-foreground">—</span>}</td>
+                          <td className="px-3 py-2 text-right">{formatPercentNumber(locale, Number(item.vatRate) || 0)}</td>
                           <td className="px-3 py-2 text-right font-semibold"><PriceDisplay cents={computed?.totalExcludingTax ?? item.totalExcludingTax} locale={locale === 'fr' ? 'fr-FR' : 'en-GB'} /></td>
                         </tr>
                       );
