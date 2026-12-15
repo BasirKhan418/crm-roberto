@@ -117,7 +117,7 @@ export default function DashboardKpis({ kpis, onAction, upcomingDays, activeActi
         variant={model.variant}
         emphasis={model.emphasis}
         icon={ICONS[model.apiKey]}
-        adornment={model.ring !== undefined ? <KpiProgressRing ratio={model.ring} /> : undefined}
+        adornment={model.ring ? <KpiProgressRing ratio={model.ring} /> : undefined}
         footnotes={footnotes}
         pressed={activeAction === undefined ? undefined : activeAction === model.action}
         onClick={() => onAction(model.action)}

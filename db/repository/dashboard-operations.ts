@@ -19,7 +19,6 @@ import { OPEN_TASK_STATUSES } from "@/lib/tasks/constants";
 import { scopedFilter, type TenantScope } from "@/lib/tenant";
 import { initialStep } from "@/lib/workflows/engine";
 
-const ACTIVE_PROJECT_STATUSES = ["planned", "in_progress", "on_hold"];
 
 type Filter = Record<string, unknown>;
 type Countable = { aggregate: (stages: PipelineStage[]) => PromiseLike<Array<{ _id: string | null; count: number }>> };
@@ -60,7 +59,11 @@ export async function getOperationsSummary(params: {
   const { start, end } = dayBounds(params.now ?? new Date());
   const projectFilter = params.projects ? withVisibility({ companyId, deletedAt: null }, projectVisibilityFilter(params.projects)) : null;
   const taskFilter = params.tasks ? withVisibility({ companyId, deletedAt: null }, await taskVisibilityFilter(companyId, params.tasks)) : null;
-  const activeProjects = projectFilter ? { ...projectFilter, status: { $in: ACTIVE_PROJECT_STATUSES } } : null;
+  // Test report v3 I10: « en cours » is the Pilotage chantiers rule (isActiveAt): status in progress and started
+  // (no start date, or one on or before today). Planned and on-hold projects are not counted.
+  const activeProjects = projectFilter
+    ? { ...projectFilter, status: "in_progress", $and: [...((projectFilter.$and as Filter[] | undefined) ?? []), { $or: [{ startDate: null }, { startDate: { $lt: end } }] }] }
+    : null;
   const openTasks = taskFilter ? { ...taskFilter, status: { $in: [...OPEN_TASK_STATUSES] } } : null;
 
   const [projects, tasks, pipelines] = await Promise.all([

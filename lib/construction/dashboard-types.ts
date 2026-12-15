@@ -7,6 +7,7 @@
  * not 0 (M08 §4, 00-GROUND-RULES §4.1).
  */
 import { PROJECT_STATUSES, type ProjectStatusValue } from "@/lib/projects/status";
+import type { DashboardStepCount } from "@/lib/construction/step-breakdown";
 
 export const DASHBOARD_STATUSES = PROJECT_STATUSES;
 export type DashboardStatus = ProjectStatusValue;
@@ -174,7 +175,13 @@ export type ConstructionDashboardResponse = {
   kpis: DashboardKpis;
   projects: { items: DashboardProjectRow[]; pagination: { page: number; limit: number; total: number; totalPages: number } };
   alerts: { delays: DashboardDelayAlert[]; materials: DashboardMaterialAlert[] };
-  charts: { monthly?: DashboardMonthlyPoint[]; statusBreakdown: DashboardStatusCount[]; progressDistribution: DashboardProgressBucket[] };
+  charts: {
+    monthly?: DashboardMonthlyPoint[];
+    statusBreakdown: DashboardStatusCount[];
+    /** Test report v3 C3: per step of the chantier journey (absent without one). */
+    stepBreakdown?: DashboardStepCount[];
+    progressDistribution: DashboardProgressBucket[];
+  };
   generatedAt: string;
   cached: boolean;
 };

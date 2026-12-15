@@ -141,7 +141,8 @@ export function buildKpiTiles(kpis: DashboardKpis): KpiTileRows {
   const contract = tile("contractualHT", "contract", "money", money.contractualHT);
   contract.footnote = { apiKey: "remainingToInvoiceOnContractHT", labelKey: "remainingToInvoice", cents: money.remainingToInvoiceOnContractHT };
   const completed = tile("completedHT", "completed", "money", money.completedHT);
-  completed.ring = completedRatio(money.contractualHT, money.completedHT);
+  // Test report v3 I12: no ring (nor « 0 % du marché ») without a contract amount — an empty ring read as a loader.
+  if (money.contractualHT > 0) completed.ring = completedRatio(money.contractualHT, money.completedHT);
   if (typeof money.marginIndicator === "number") {
     completed.footnote = { apiKey: "marginIndicator", labelKey: "margin", cents: money.marginIndicator };
   }

@@ -98,6 +98,11 @@ export type DashboardProjectInputs = {
   creditNotes: ReadonlyArray<FinanceInvoice & { date: Date }>;
   /** Payments of those invoices; paidAt = the payment date (the repository falls back to createdAt). */
   payments: ReadonlyArray<FinancePayment & { paidAt: Date }>;
+  /**
+   * Test report v3 I12: the project budget excl. VAT (cents). A chantier made by hand has no work item, so its contract
+   * is its budget; with work items, the contract stays their value.
+   */
+  budgetHT?: number | null;
 };
 
 /** Cumulative quantity of the latest history point ≤ at (0 when every point is later); null without history. */
@@ -174,17 +179,24 @@ export function progressPctOf(completedHT: number, contractualHT: number): numbe
 export function computeProjectDashboardFinancials(inputs: DashboardProjectInputs, asOf: Date): ProjectDashboardFinancials {
   const s = projectSnapshotAt(inputs, asOf);
   const invoicedHT = Math.max(0, s.I);
+  const contractualHT = contractOf(inputs, s.CT);
   return {
-    contractualHT: s.CT,
+    contractualHT,
     completedHT: s.W,
-    progressPct: progressPctOf(s.W, s.CT),
+    progressPct: progressPctOf(s.W, contractualHT),
     invoicedHT,
     invoicedTTC: Math.max(0, s.INV_TTC),
     paymentsToDateTTC: s.PAID,
     outstandingTTC: s.OUT,
     completedNotInvoicedHT: Math.max(0, s.W - invoicedHT),
-    remainingToInvoiceOnContractHT: Math.max(0, s.CT - invoicedHT),
+    remainingToInvoiceOnContractHT: Math.max(0, contractualHT - invoicedHT),
   };
+}
+
+/** The work items' contract value; the budget when the chantier has no work item at all (made by hand, I12). */
+export function contractOf(inputs: Pick<DashboardProjectInputs, "workItems" | "budgetHT">, workItemsCT: number): number {
+  if (inputs.workItems.length > 0 || workItemsCT > 0) return workItemsCT;
+  return typeof inputs.budgetHT === "number" && inputs.budgetHT > 0 ? inputs.budgetHT : workItemsCT;
 }
 
 export type ProjectFlows = { completedHT: number; invoicedHT: number; paymentsTTC: number };
@@ -227,7 +239,12 @@ export function computeScheduleStatus(input: {
   const gapPts = expectedPct === null ? null : round4(expectedPct - progressPct);
   const closed = input.status === "completed" || input.status === "cancelled";
   const overdue = !closed && endDate !== null && endDate < asOfDay && progressPct < 100;
-  const behind = input.status === "in_progress" && gapPts !== null && gapPts > input.behindThresholdPts;
+  // Test report v3 I12: a chantier that has started (its start date is reached) is behind when its progress is below
+  // the expected one by more than the threshold, or when nothing is done yet although it should be — whether its
+  // status already says "in progress" or still "planned". On hold, completed and cancelled ones are never behind.
+  const started = startDate !== null && startDate <= asOfDay;
+  const running = input.status === "in_progress" || input.status === "planned";
+  const behind = running && started && gapPts !== null && gapPts > 0 && (gapPts > input.behindThresholdPts || progressPct <= 0);
   return { expectedPct, gapPts, overdue, behind, scheduleStatus: overdue ? "overdue" : behind ? "behind" : "on_track" };
 }
 

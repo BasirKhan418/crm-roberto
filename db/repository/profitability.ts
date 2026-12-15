@@ -101,7 +101,16 @@ export const labourCostCentsExpression = {
   ],
 };
 
-type ProjectInfo = { _id: ObjectIdT; number: string; name: string; clientId: ObjectIdT; budget?: { amountExclTax?: number | null } | null };
+type ProjectInfo = {
+  _id: ObjectIdT;
+  number: string;
+  name: string;
+  clientId: ObjectIdT;
+  budget?: { amountExclTax?: number | null } | null;
+  status?: string | null;
+  startDate?: Date | null;
+  endDate?: Date | null;
+};
 
 /** One bucket of raw amounts (per project, and per month when the report groups by month; else month is ""). */
 type Bucket = { projectId: string; month: string; revenue: number; estimated: boolean; expenses: number; labour: LabourLine[]; materials: number };
@@ -169,11 +178,25 @@ async function collectBuckets(params: {
     }
     return value;
   };
-  for (const row of invoices) bucket(row._id.p, row._id.m).revenue += Number(row.total) || 0;
+  // Test report v3 C10: invoice and quote totals are stored in cents; the report is in euros like the costs.
+  for (const row of invoices) bucket(row._id.p, row._id.m).revenue += (Number(row.total) || 0) / 100;
   for (const row of quotes) {
     const target = bucket(row._id.p, row._id.m);
-    target.revenue += Number(row.total) || 0;
+    target.revenue += (Number(row.total) || 0) / 100;
     target.estimated = true;
+  }
+  // Test report v3 C10 / I12: a chantier entered by hand (no invoice, no accepted quote) is estimated at its contract
+  // amount (budget, euros excl. VAT). Not split per month: the contract has no date.
+  if (!byMonth) {
+    const quoted = new Set(quotes.map((row) => String(row._id.p)));
+    for (const project of projects) {
+      const id = String(project._id);
+      const budget = project.budget?.amountExclTax;
+      if (invoicedSet.has(id) || quoted.has(id) || typeof budget !== "number" || !Number.isFinite(budget) || budget <= 0) continue;
+      const target = bucket(project._id, undefined);
+      target.revenue += budget;
+      target.estimated = true;
+    }
   }
   for (const row of expenses) bucket(row._id.p, row._id.m).expenses += (Number(row.cents) || 0) / 100;
   for (const row of materials) bucket(row._id.p, row._id.m).materials += (Number(row.cents) || 0) / 100;
@@ -207,7 +230,17 @@ function budgetOf(project: ProjectInfo): number | null {
   return typeof amount === "number" && Number.isFinite(amount) ? amount : null;
 }
 
-const PROJECT_SELECT = "_id number name clientId budget";
+const PROJECT_SELECT = "_id number name clientId budget status startDate endDate";
+
+/** Test report v3 C10: a chantier belongs to the period unless cancelled or entirely outside it (no date = open). */
+function projectInPeriod(project: ProjectInfo, range: DayRange): boolean {
+  if (project.status === "cancelled") return false;
+  const start = project.startDate ? new Date(project.startDate).toISOString().slice(0, 10) : null;
+  const end = project.endDate ? new Date(project.endDate).toISOString().slice(0, 10) : null;
+  if (range.to && start && start > range.to) return false;
+  if (range.from && end && end < range.from) return false;
+  return true;
+}
 
 export type ProjectProfitability = ProfitabilityResult & {
   projectId: string;
@@ -355,7 +388,27 @@ export async function getProfitabilityReport(params: {
       items.push({ key, label: key, projectCount, ...combine(group) });
     }
   }
-  const active = items.filter((row) => row.revenue !== 0 || row.totalCost !== 0 || row.labourHours !== 0);
+  // Test report v3 C10: by project, every chantier of the period is listed, with or without figures yet.
+  if (params.groupBy === "project") {
+    const listed = new Set(items.map((row) => row.key));
+    for (const project of projects) {
+      if (listed.has(String(project._id)) || !projectInPeriod(project, range)) continue;
+      const client = clientOf.get(String(project.clientId));
+      items.push({
+        key: String(project._id),
+        label: project.name,
+        number: project.number,
+        clientId: String(project.clientId),
+        clientName: clientLabel(client),
+        projectCount: 1,
+        ...combine([], budgetOf(project)),
+      });
+    }
+  }
+  const active =
+    params.groupBy === "project"
+      ? items
+      : items.filter((row) => row.revenue !== 0 || row.totalCost !== 0 || row.labourHours !== 0);
   active.sort((a, b) =>
     params.groupBy === "month" ? a.key.localeCompare(b.key) : params.groupBy === "project" ? (a.number ?? "").localeCompare(b.number ?? "") : a.label.localeCompare(b.label)
   );
@@ -364,7 +417,7 @@ export async function getProfitabilityReport(params: {
     groupBy: params.groupBy,
     range,
     items: active,
-    totals: { ...combine(buckets), projectCount: new Set(buckets.map((item) => item.projectId)).size },
+    totals: { ...combine(buckets), projectCount: params.groupBy === "project" ? active.length : new Set(buckets.map((item) => item.projectId)).size },
   };
 }
 

@@ -1,9 +1,10 @@
 /**
  * M08/B2: data of GET /api/construction/dashboard (server-only).
  *
- * A CONSTANT number of queries whatever the number of projects (12 with money, 8 without; measured in
+ * A CONSTANT number of queries whatever the number of projects (13 with money, 9 without; measured in
  * tests/integration/construction/m08-dashboard-repo.test.ts), each starting with { companyId } and batched with $in
  * (no per-project query):
+ *   0 the project WorkflowDefinition (steps of the chart, test report v3 C3)
  *   1 Project aggregate ($match first, $lookup client + supervisor names)   · 2 WorkItem         · 3 ProgressEntry aggregate
  *   4 accepted Amendments · 5 ProjectAssignments on asOf · 6 approved AbsenceRequests on asOf
  *   7 MaterialRequirement aggregate ($lookup material) · 8 open PurchaseOrder aggregate ($lookup materials)
@@ -41,6 +42,7 @@ import User from "@/db/models/User";
 import WorkItem from "@/db/models/WorkItem";
 import MaterialRequirement from "@/db/models/MaterialRequirement";
 import { labourCostCentsExpression } from "@/db/repository/profitability";
+import { getActiveWorkflow } from "@/db/repository/workflow";
 import { businessToday, dayDate } from "@/lib/calendar/view";
 import {
   absentUsersOn,
@@ -77,7 +79,9 @@ import {
   type DashboardStatus,
 } from "@/lib/construction/dashboard-types";
 import type { FinanceInvoice, FinanceWorkItem } from "@/lib/construction/project-finance";
+import { stepBreakdown } from "@/lib/construction/step-breakdown";
 import { escapeRegex } from "@/lib/custom-fields/values";
+import type { WorkflowStepLike } from "@/lib/workflows/constants";
 import { buildRollingMonthRanges, getDefaultFinancialPeriodSelection, resolveFinancialPeriod, type FinancialPeriodRange } from "@/lib/financial-periods";
 import { createI18nKey } from "@/lib/i18n/messages";
 import { materialCostCentsExpression } from "@/lib/materials/overview";
@@ -154,6 +158,8 @@ type ProjectRow = {
   supervisorId?: ObjectIdT | null;
   clientName?: string | null;
   supervisorName?: string | null;
+  /** Budget excl. VAT in euros (Project.budget.amountExclTax), the contract of a chantier made without a quote. */
+  budgetExclTax?: number | null;
 };
 
 /** The Project $match (first stage): companyId first, filters of M08 §4, field-staff restriction (M08-D9). */
@@ -178,7 +184,7 @@ async function loadProjects(companyId: ObjectIdT, tenant: TenantScope, match: Re
   return Project.aggregate<ProjectRow>([
     { $match: match },
     { $limit: DASHBOARD_DEFAULTS.maxProjects + 1 },
-    { $project: { _id: 1, number: 1, name: 1, status: 1, workflowStep: 1, clientId: 1, startDate: 1, endDate: 1, supervisorId: 1 } },
+    { $project: { _id: 1, number: 1, name: 1, status: 1, workflowStep: 1, clientId: 1, startDate: 1, endDate: 1, supervisorId: 1, budget: 1 } },
     {
       $lookup: {
         from: Client.collection.name,
@@ -205,6 +211,7 @@ async function loadProjects(companyId: ObjectIdT, tenant: TenantScope, match: Re
         startDate: 1,
         endDate: 1,
         supervisorId: 1,
+        budgetExclTax: { $ifNull: ["$budget.amountExclTax", null] },
         clientName: { $let: { vars: { c: { $first: "$client" } }, in: { $ifNull: [{ $cond: [{ $gt: [{ $strLenCP: { $ifNull: ["$$c.companyName", ""] } }, 0] }, "$$c.companyName", "$$c.fullName"] }, null] } } },
         supervisorName: { $ifNull: [{ $first: "$supervisor.name" }, null] },
       },
@@ -362,13 +369,15 @@ export async function getConstructionDashboard(params: {
   const { asOf, asOfDay } = clock;
   const asOfDate = dayDate(asOfDay);
 
-  const [projects, absenceRows] = await Promise.all([
+  // Test report v3 C3: `journey` is the company's chantier steps, read with the first batch (one fixed query).
+  const [projects, absenceRows, journey] = await Promise.all([
     params.projectIds && params.projectIds.length === 0
       ? Promise.resolve([] as ProjectRow[])
       : loadProjects(companyId, tenant, dashboardProjectMatch({ companyId, query, projectIds: params.projectIds })),
     AbsenceRequest.find({ companyId, status: "approved", startDate: { $lte: asOfDate }, endDate: { $gte: asOfDate } })
       .select("userId startDate endDate")
       .lean<Array<{ userId: ObjectIdT; startDate: Date; endDate: Date }>>(),
+    getActiveWorkflow(companyId, "project"),
   ]);
   if (projects.length > DASHBOARD_DEFAULTS.maxProjects) throw new DashboardError(400, createI18nKey("construction.errors.tooManyProjects"));
 
@@ -596,6 +605,7 @@ export async function getConstructionDashboard(params: {
       invoices: invoicesByProject.get(id) ?? [],
       creditNotes: creditsByProject.get(id) ?? [],
       payments: paymentsByProject.get(id) ?? [],
+      budgetHT: typeof row.budgetExclTax === "number" ? Math.round(row.budgetExclTax * 100) : null,
     };
     const financials: ProjectDashboardFinancials = computeProjectDashboardFinancials(inputs, asOf);
     const flows = includeFinancials ? projectFlowsBetween(inputs, clock.period.startDate, clock.flowEndExclusive) : noFlows;
@@ -661,6 +671,12 @@ export async function getConstructionDashboard(params: {
   const money = includeFinancials ? { ...totals.money, marginIndicator: totals.money.completedHT - costs } : undefined;
   const months = includeFinancials ? buildRollingMonthRanges(new Date(asOf.getTime() + 1), DASHBOARD_DEFAULTS.monthlyPoints) : [];
 
+  // Test report v3 C3: the chart follows the chantier journey (steps), like the list and the chantier page.
+  const stepRows = stepBreakdown(
+    computed.map((project) => ({ status: project.row.status, workflowStep: project.row.workflowStep ?? null })),
+    journey ? { steps: (journey.steps ?? []) as WorkflowStepLike[] } : null
+  );
+
   const data: ConstructionDashboardData = {
     success: true,
     asOf: asOf.toISOString(),
@@ -684,6 +700,7 @@ export async function getConstructionDashboard(params: {
     charts: {
       ...(includeFinancials ? { monthly: monthlySeries(computed.map((project) => project.inputs), months, asOf) } : {}),
       statusBreakdown: statusBreakdown(computed),
+      ...(stepRows ? { stepBreakdown: stepRows } : {}),
       progressDistribution: progressDistribution(computed),
     },
   };

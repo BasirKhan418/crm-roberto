@@ -209,6 +209,12 @@ export default function DashboardCharts({ charts }: DashboardChartsProps) {
   }
 
   const statusRows = statusChartRows(charts.statusBreakdown).map((row) => ({ key: row.status, label: projectStatusLabel(locale, row.status), count: row.count }));
+  // Test report v3 C3: with a chantier journey the chart counts per step; « En pause » / « Annulé » stay apart.
+  const stepRows = charts.stepBreakdown?.map((row) => ({
+    key: row.key,
+    label: row.kind === 'step' && row.label ? row.label[locale] || row.label.fr : projectStatusLabel(locale, row.kind === 'step' ? 'planned' : row.kind),
+    count: row.count,
+  }));
   const progressRows = progressChartRows(charts.progressDistribution).map((row) => ({ key: row.bucket, label: progressBucketLabel(row.bucket), count: row.count }));
 
   return (
@@ -218,7 +224,11 @@ export default function DashboardCharts({ charts }: DashboardChartsProps) {
           <MonthlyChart data={charts.monthly} locale={locale} t={t} />
         </div>
       ) : null}
-      <CountChart testId="cd-chart-status" title={t('statusTitle')} rows={statusRows} columnLabel={t('status')} locale={locale} t={t} layout="horizontal" />
+      {stepRows ? (
+        <CountChart testId="cd-chart-status" title={t('stepTitle')} rows={stepRows} columnLabel={t('step')} locale={locale} t={t} layout="horizontal" />
+      ) : (
+        <CountChart testId="cd-chart-status" title={t('statusTitle')} rows={statusRows} columnLabel={t('status')} locale={locale} t={t} layout="horizontal" />
+      )}
       <CountChart testId="cd-chart-progress" title={t('progressTitle')} rows={progressRows} columnLabel={t('progress')} locale={locale} t={t} layout="vertical" />
     </section>
   );

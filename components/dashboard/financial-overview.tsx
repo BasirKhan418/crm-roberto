@@ -26,9 +26,11 @@ import type {
   FinancialMetrics,
 } from '@/hooks/useFinancialDashboard';
 import { useFinancialDashboard } from '@/hooks/useFinancialDashboard';
+import { comparisonLabel, fallbackLabel, isAllZero, itemCount, monthLabel } from '@/lib/dashboard/chart-labels';
 import { formatCurrencyFromCents } from '@/lib/price';
 
 import { FinancialPeriodSelector } from './financial-period-selector';
+import { labelColon } from '@/lib/i18n/punctuation';
 
 const PIE_COLORS = ['#0f766e', '#0284c7', '#f59e0b', '#ef4444', '#6366f1', '#14b8a6', '#84cc16'];
 
@@ -63,16 +65,16 @@ function FinancialMetricCards({ metrics, loading }: { metrics: FinancialMetrics;
       vatBalanceHint: 'Collected minus deductible VAT',
     },
     fr: {
-      revenue: 'Total revenus',
+      revenue: 'Chiffre d\'affaires',
       revenueHint: 'Factures de vente émises, hors TVA',
       expenses: 'Total dépenses',
       expensesHint: 'Factures achat actives, hors TVA',
       grossProfit: 'Marge brute',
-      grossProfitHint: 'Revenus moins dépenses',
+      grossProfitHint: 'Chiffre d\'affaires moins dépenses',
       collectedVat: 'TVA collectée',
       collectedVatHint: 'TVA sur les ventes',
       deductibleVat: 'TVA déductible',
-      deductibleVatHint: 'TVA recuperable sur les achats',
+      deductibleVatHint: 'TVA récupérable sur les achats',
       vatBalance: 'Solde TVA',
       vatBalanceHint: 'TVA collectée moins déductible',
     },
@@ -137,8 +139,9 @@ function ExpensesByCategoryChart({ data, loading }: { data: FinancialCategorySpe
     },
   }[locale];
 
+  const rows = data.map((row) => ({ ...row, label: fallbackLabel(locale, row.label) }));
   const chartConfig = Object.fromEntries(
-    data.map((row, index) => [row.label, { label: row.label, color: PIE_COLORS[index % PIE_COLORS.length] }])
+    rows.map((row, index) => [row.label, { label: row.label, color: PIE_COLORS[index % PIE_COLORS.length] }])
   ) satisfies ChartConfig;
 
   return (
@@ -150,7 +153,7 @@ function ExpensesByCategoryChart({ data, loading }: { data: FinancialCategorySpe
       <CardContent>
         {loading ? (
           <Skeleton className="h-65 w-full" />
-        ) : data.length === 0 ? (
+        ) : isAllZero(rows, (row) => [row.totalCents]) ? (
           <div className="rounded-xl border border-dashed border-border px-4 py-10 text-center text-sm text-muted-foreground">{t.empty}</div>
         ) : (
           <ChartContainer className="h-65 w-full" config={chartConfig}>
@@ -167,8 +170,8 @@ function ExpensesByCategoryChart({ data, loading }: { data: FinancialCategorySpe
                   />
                 }
               />
-              <Pie data={data} dataKey="totalCents" nameKey="label" innerRadius={62} outerRadius={88} paddingAngle={3}>
-                {data.map((entry, index) => (
+              <Pie data={rows} dataKey="totalCents" nameKey="label" innerRadius={62} outerRadius={88} paddingAngle={3}>
+                {rows.map((entry, index) => (
                   <Cell key={entry.label} fill={PIE_COLORS[index % PIE_COLORS.length]} />
                 ))}
               </Pie>
@@ -190,16 +193,17 @@ function MonthlyTrendChart({ data, loading }: { data: FinancialMonthlyTrendPoint
       description: 'Rolling revenue and expense movement',
       expenses: 'Expenses',
       revenue: 'Revenue',
-      empty: 'No monthly trend yet.',
+      empty: 'No data yet.',
     },
     fr: {
       title: 'Tendance 12 mois',
-      description: 'Évolution glissante revenus et dépenses',
+      description: 'Évolution glissante du chiffre d\'affaires et des dépenses',
       expenses: 'Dépenses',
-      revenue: 'Revenus',
-      empty: 'Aucune tendance mensuelle pour le moment.',
+      revenue: 'Chiffre d\'affaires',
+      empty: 'Pas encore de données.',
     },
   }[locale];
+  const rows = data.map((row) => ({ ...row, label: monthLabel(locale, row.key, row.label) }));
 
   const chartConfig = {
     revenueExclVatCents: { label: t.revenue, color: '#0f766e' },
@@ -215,11 +219,11 @@ function MonthlyTrendChart({ data, loading }: { data: FinancialMonthlyTrendPoint
       <CardContent>
         {loading ? (
           <Skeleton className="h-65 w-full" />
-        ) : data.length === 0 ? (
+        ) : isAllZero(rows, (row) => [row.revenueExclVatCents, row.expensesExclVatCents]) ? (
           <div className="rounded-xl border border-dashed border-border px-4 py-10 text-center text-sm text-muted-foreground">{t.empty}</div>
         ) : (
           <ChartContainer className="h-65 w-full" config={chartConfig}>
-            <LineChart data={data} margin={{ left: 8, right: 8, top: 8 }}>
+            <LineChart data={rows} margin={{ left: 8, right: 8, top: 8 }}>
               <CartesianGrid vertical={false} />
               <XAxis dataKey="label" tickLine={false} axisLine={false} minTickGap={28} />
               <YAxis tickLine={false} axisLine={false} tickFormatter={(value) => formatCurrencyFromCents(Number(value), priceLocale, 'EUR', { notation: 'compact', maximumFractionDigits: 1 })} />
@@ -256,16 +260,17 @@ function FinancialComparisonChart({ data, loading }: { data: FinancialComparison
       description: 'Quick comparison on the main financial signals',
       current: 'Current',
       previous: 'Previous',
-      empty: 'No comparison available yet.',
+      empty: 'No data yet.',
     },
     fr: {
-      title: 'Période actuelle vs précédente',
-      description: 'Comparaison rapide des principaux signaux',
+      title: 'Période actuelle et précédente',
+      description: 'Comparaison rapide des principaux indicateurs',
       current: 'Actuelle',
       previous: 'Précédente',
-      empty: 'Aucune comparaison disponible.',
+      empty: 'Pas encore de données.',
     },
   }[locale];
+  const rows = data.map((row) => ({ ...row, label: comparisonLabel(locale, row.key, row.label) }));
 
   const chartConfig = {
     currentCents: { label: t.current, color: '#0f766e' },
@@ -281,11 +286,11 @@ function FinancialComparisonChart({ data, loading }: { data: FinancialComparison
       <CardContent>
         {loading ? (
           <Skeleton className="h-65 w-full" />
-        ) : data.length === 0 ? (
+        ) : isAllZero(rows, (row) => [row.currentCents, row.previousCents]) ? (
           <div className="rounded-xl border border-dashed border-border px-4 py-10 text-center text-sm text-muted-foreground">{t.empty}</div>
         ) : (
           <ChartContainer className="h-65 w-full" config={chartConfig}>
-            <BarChart data={data} margin={{ left: 8, right: 8, top: 8 }}>
+            <BarChart data={rows} margin={{ left: 8, right: 8, top: 8 }}>
               <CartesianGrid vertical={false} />
               <XAxis dataKey="label" tickLine={false} axisLine={false} />
               <YAxis tickLine={false} axisLine={false} tickFormatter={(value) => formatCurrencyFromCents(Number(value), priceLocale, 'EUR', { notation: 'compact', maximumFractionDigits: 1 })} />
@@ -343,11 +348,11 @@ function TopSuppliersChart({ data, loading }: { data: FinancialSupplierSpendPoin
       <CardContent>
         {loading ? (
           <Skeleton className="h-65 w-full" />
-        ) : data.length === 0 ? (
+        ) : isAllZero(data, (row) => [row.totalCents]) ? (
           <div className="rounded-xl border border-dashed border-border px-4 py-10 text-center text-sm text-muted-foreground">{t.empty}</div>
         ) : (
           <ChartContainer className="h-65 w-full" config={chartConfig}>
-            <BarChart data={data} layout="vertical" margin={{ left: 8, right: 8, top: 8 }}>
+            <BarChart data={data.map((row) => ({ ...row, label: fallbackLabel(locale, row.label) }))} layout="vertical" margin={{ left: 8, right: 8, top: 8 }}>
               <CartesianGrid horizontal={false} />
               <XAxis type="number" tickLine={false} axisLine={false} tickFormatter={(value) => formatCurrencyFromCents(Number(value), priceLocale, 'EUR', { notation: 'compact', maximumFractionDigits: 1 })} />
               <YAxis type="category" dataKey="label" width={110} tickLine={false} axisLine={false} />
@@ -418,7 +423,7 @@ function TodaySnapshotCard({ data, loading }: { data: FinancialDashboardData['my
           <div key={row.label} className="flex items-center justify-between gap-3 rounded-xl border border-border/60 bg-muted/30 px-3 py-2.5">
             <div>
               <p className="text-sm font-medium text-foreground">{row.label}</p>
-              <p className="text-xs text-muted-foreground">{row.count} item(s)</p>
+              <p className="text-xs text-muted-foreground">{itemCount(locale, row.count)}</p>
             </div>
             {loading ? (
               <Skeleton className="h-6 w-20" />
@@ -451,8 +456,8 @@ export function FinancialOverviewFoundation({ showTodaySnapshot = true }: { show
     fr: {
       title: 'Vue financière',
       description: 'Totaux financiers, position TVA et tendances pour la période sélectionnée.',
-      companyScope: 'Portee entreprise',
-      ownScope: 'Ma portee',
+      companyScope: 'Toute l’entreprise',
+      ownScope: 'Mes données',
       currentPeriod: 'Période actuelle',
       previousPeriod: 'Période précédente',
       positive: 'Hausse',
@@ -505,9 +510,9 @@ export function FinancialOverviewFoundation({ showTodaySnapshot = true }: { show
 
           <Card className="border shadow-sm">
             <CardHeader>
-              <CardTitle>{biggestDelta?.label || t.currentPeriod}</CardTitle>
+              <CardTitle>{biggestDelta ? comparisonLabel(locale, biggestDelta.key, biggestDelta.label) : t.currentPeriod}</CardTitle>
               <CardDescription>
-                {data.period.previousStartDate ? `${t.previousPeriod}: ${new Date(data.period.previousStartDate).toLocaleDateString(locale === 'fr' ? 'fr-FR' : 'en-GB')}` : ''}
+                {data.period.previousStartDate ? `${t.previousPeriod}${labelColon(locale)} ${new Date(data.period.previousStartDate).toLocaleDateString(locale === 'fr' ? 'fr-FR' : 'en-GB')}` : ''}
               </CardDescription>
             </CardHeader>
             <CardContent>
@@ -517,7 +522,7 @@ export function FinancialOverviewFoundation({ showTodaySnapshot = true }: { show
                 <div className="rounded-xl border border-border/60 bg-muted/30 p-4">
                   <div className="flex items-center justify-between gap-3">
                     <div>
-                      <p className="text-sm font-medium text-foreground">{biggestDelta.label}</p>
+                      <p className="text-sm font-medium text-foreground">{comparisonLabel(locale, biggestDelta.key, biggestDelta.label)}</p>
                       <p className="mt-1 text-xs text-muted-foreground">{t.currentPeriod}</p>
                     </div>
                     <div className="flex items-center gap-2 text-sm font-semibold text-foreground">
@@ -528,7 +533,7 @@ export function FinancialOverviewFoundation({ showTodaySnapshot = true }: { show
                   <div className="mt-3 flex items-center justify-between rounded-lg bg-background px-3 py-2">
                     <span className="text-xs text-muted-foreground">{biggestDelta.deltaCents >= 0 ? t.positive : t.negative}</span>
                     <span className="text-sm font-semibold tabular-nums text-foreground">
-                      {biggestDelta.deltaPercent === null ? 'n/a' : `${biggestDelta.deltaPercent}%`}
+                      {biggestDelta.deltaPercent === null ? '—' : `${biggestDelta.deltaPercent}\u00a0%`}
                     </span>
                   </div>
                 </div>

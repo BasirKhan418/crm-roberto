@@ -91,7 +91,7 @@ export function KpiTile({ testId, label, value, title, rawValue, variant, emphas
       {footnotes.length > 0 ? (
         <span className={cn('mt-1 flex w-full min-w-0 flex-col text-[11px] font-medium leading-snug tabular-nums', styles.label)}>
           {footnotes.map((line) => (
-            <span key={line.key} className="block min-w-0 truncate" title={line.text} data-testid={line.testId} data-value={line.rawValue}>
+            <span key={line.key} className="block min-w-0 break-words" title={line.text} data-testid={line.testId} data-value={line.rawValue}>
               {line.text}
             </span>
           ))}

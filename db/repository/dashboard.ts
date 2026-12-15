@@ -5,6 +5,7 @@ import Invoice from '@/db/models/Invoice';
 import Note from '@/db/models/Note';
 import Quote from '@/db/models/Quote';
 import Supplier from '@/db/models/Supplier';
+import { quoteIdsWithSourceProject } from '@/db/repository/quote-project';
 import { NOT_CREDIT_NOTE_FILTER } from '@/lib/invoices/kind';
 import { scopedFilter, type TenantScope } from '@/lib/tenant';
 
@@ -108,6 +109,9 @@ export const getDashboardStats = async (scope: TenantScope): Promise<DashboardSt
   await ConnectDb();
 
   const now = new Date();
+  // Test report v3 I10: same rule as the smart actions — a quote a chantier was created from is billed from the
+  // chantier, so it is not "accepted, not invoiced".
+  const quotesWithProject = await quoteIdsWithSourceProject(scope.companyId);
 
   const [
     totalClients,
@@ -143,6 +147,7 @@ export const getDashboardStats = async (scope: TenantScope): Promise<DashboardSt
       scopedFilter(scope, 'user', {
         status: 'accepted',
         $or: [{ invoiceId: null }, { invoiceId: { $exists: false } }],
+        ...(quotesWithProject.length > 0 ? { _id: { $nin: quotesWithProject } } : {}),
       })
     ),
     Invoice.countDocuments(scopedFilter(scope, 'userId', { status: { $in: ['unpaid', 'partial_paid', 'overdue'] }, ...NOT_CREDIT_NOTE_FILTER })),
