@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 
 import { createActivityLog } from '@/db/repository/activity';
 import { updateQuoteStatusById } from '@/db/repository/quote';
+import { advanceLinkedProjectOnAcceptance } from '@/db/repository/work-item';
 import { authorizeCompanyRoute } from '@/lib/company-route-access';
 import { buildValidationError } from '@/utils/api/validation';
 import { updateQuoteStatusSchema } from '@/validators/quote.schema';
@@ -40,6 +41,9 @@ export async function PATCH(request: NextRequest, { params }: RouteParams) {
         { status: 422 }
       );
     }
+
+    // v3 C3: accepting a quote filed in a chantier at « Prospect » moves the chantier to « Signé ».
+    if (parsed.data.to === 'accepted') await advanceLinkedProjectOnAcceptance({ companyId: auth.companyId, quoteId: id });
 
     await createActivityLog(auth.user.id, {
       action: 'quote_status_changed',

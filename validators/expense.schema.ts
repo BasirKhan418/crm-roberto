@@ -214,6 +214,8 @@ export const expenseListFilterSchema = z.object({
   paymentStatusGroup: z.enum(["open"]).optional(),
   categoryId: z.string().trim().optional(),
   supplierId: z.string().trim().optional(),
+  /** Test report v3 I20: expenses of one chantier. */
+  projectId: z.string().trim().max(120).optional(),
   periodStart: z.coerce.date().optional(),
   periodEnd: z.coerce.date().optional(),
   dueStart: z.coerce.date().optional(),

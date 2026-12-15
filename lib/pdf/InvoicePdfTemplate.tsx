@@ -4,6 +4,7 @@ import { PdfSupplySplit } from '@/lib/pdf/PdfSupplySplit';
 import { PdfVehicleBlock } from '@/lib/pdf/PdfVehicleBlock';
 import type { SupplySplit } from '@/lib/vehicles/supply-split';
 import type { VehicleSnapshot } from '@/lib/vehicles/format';
+import { insuranceLines } from '@/lib/pdf/company-data';
 import { PDF_FOOTER_NOTE_MAX, PDF_PAGE_FOOTER_RESERVE, PdfPageFooter } from '@/lib/pdf/PdfPageFooter';
 import { StructuredLineRows } from '@/lib/pdf/StructuredLineRows';
 import { isStructuredLineList } from '@/lib/quote-calculations';
@@ -36,6 +37,14 @@ interface InvoiceCompanyData {
   bankName?: string | null;
   legalIdentifier?: string | null;
   logoUrl?: string | null;
+  /** v3 I17: insurance and qualifications, printed in the body when set (lib/pdf/company-data.ts). */
+  decennaleInsurer?: string | null;
+  decennalePolicyNumber?: string | null;
+  decennaleValidUntil?: string | null;
+  rcInsurer?: string | null;
+  rcPolicyNumber?: string | null;
+  rcValidUntil?: string | null;
+  qualifications?: string | null;
 }
 
 interface InvoiceLineItem {
@@ -88,6 +97,8 @@ interface InvoiceData {
     phone?: string | null;
     vatNumber?: string | null;
   };
+  /** Test report v3 I22: the maître d'ouvrage of an invoice made out to a bill-to (null otherwise). */
+  ownerSnapshot?: { fullName: string; companyName?: string | null } | null;
   lineItems: InvoiceLineItem[];
   totalExcludingTaxBeforeDiscount: number;
   totalDiscountExcludingTax: number;
@@ -120,6 +131,8 @@ const translations = {
     dueInline: 'Due',
     issuerInfo: 'Issuer',
     clientInfo: 'Client',
+    billedTo: 'Billed to',
+    ownerLine: 'Project owner',
     name: 'Name',
     company: 'Company',
     phone: 'Phone',
@@ -181,6 +194,8 @@ const translations = {
     dueInline: '\u00c9ch\u00e9ance',
     issuerInfo: '\u00c9metteur',
     clientInfo: 'Client',
+    billedTo: 'Factur\u00e9 \u00e0',
+    ownerLine: "Ma\u00eetre d'ouvrage",
     name: 'Nom',
     company: 'Soci\u00e9t\u00e9',
     phone: 'T\u00e9l\u00e9phone',
@@ -1050,6 +1065,7 @@ export function InvoicePdfTemplate({ invoice, company, paymentUrl = null, locale
   const statusPresentation = getStatusPresentation(invoice.status, t);
   const footerText = invoice.footerText?.trim() ?? '';
   const shortFooterText = footerText && footerText.length <= PDF_FOOTER_NOTE_MAX ? footerText : null;
+  const insurance = insuranceLines(company, locale);
   const issuerAddressDetails = company
     ? { streetNumber: company.streetNumber, streetName: company.streetName, postalCode: company.postalCode, city: company.city, country: company.country }
     : null;
@@ -1072,6 +1088,7 @@ export function InvoicePdfTemplate({ invoice, company, paymentUrl = null, locale
     { value: invoice.clientSnapshot.phone },
     { value: invoice.clientSnapshot.email },
   ]);
+  const ownerName = invoice.ownerSnapshot ? invoice.ownerSnapshot.companyName?.trim() || invoice.ownerSnapshot.fullName : null;
 
   return (
     <Document>
@@ -1110,15 +1127,20 @@ export function InvoicePdfTemplate({ invoice, company, paymentUrl = null, locale
             </View>
 
             <View style={styles.partyBox}>
-              <Text style={styles.sectionTitle}>{t.clientInfo}</Text>
+              <Text style={styles.sectionTitle}>{ownerName ? t.billedTo : t.clientInfo}</Text>
               {clientRows.map((row, index) => (
                 <View
                   key={`client-${index}`}
-                  style={index === clientRows.length - 1 ? [styles.infoRow, styles.infoRowLast] : styles.infoRow}
+                  style={index === clientRows.length - 1 && !ownerName ? [styles.infoRow, styles.infoRowLast] : styles.infoRow}
                 >
                   <Text style={styles.infoValueFull}>{row}</Text>
                 </View>
               ))}
+              {ownerName ? (
+                <View style={[styles.infoRow, styles.infoRowLast]}>
+                  <Text style={styles.infoValueFull}>{`${t.ownerLine}${locale === 'fr' ? '\u00a0:' : ':'} ${ownerName}`}</Text>
+                </View>
+              ) : null}
             </View>
           </View>
         </View>
@@ -1318,6 +1340,18 @@ export function InvoicePdfTemplate({ invoice, company, paymentUrl = null, locale
             <View style={styles.notesBox}>
               <Text style={styles.notesText}>{invoice.notes}</Text>
             </View>
+          </View>
+        ) : null}
+
+        {/* v3 I17: the company's insurance (décennale, civil liability) and qualifications, when set. */}
+        {insurance.lines.length > 0 ? (
+          <View style={styles.legalSection} wrap={false}>
+            <Text style={styles.legalTitle}>{insurance.title}</Text>
+            {insurance.lines.map((line) => (
+              <Text key={line} style={styles.legalText}>
+                {line}
+              </Text>
+            ))}
           </View>
         ) : null}
 

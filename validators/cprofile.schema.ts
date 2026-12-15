@@ -39,6 +39,17 @@ const updatableOptionalText = z.preprocess(
   z.string().trim().min(1).nullable().optional()
 );
 
+/** "YYYY-MM-DD" (an insurance validity date); empty = not set. */
+const optionalDay = z.preprocess(
+  (value) => (typeof value === 'string' && value.trim() === '' ? undefined : value),
+  z.string().trim().regex(/^\d{4}-\d{2}-\d{2}$/, i18nKey('validation.invalidDate')).optional()
+);
+
+const updatableDay = z.preprocess(
+  (value) => (typeof value === 'string' && value.trim() === '' ? null : value),
+  z.string().trim().regex(/^\d{4}-\d{2}-\d{2}$/, i18nKey('validation.invalidDate')).nullable().optional()
+);
+
 const companyProfileFieldsSchema = z.object({
   companyName: z
     .string()
@@ -71,6 +82,18 @@ const companyProfileFieldsSchema = z.object({
   iban: optionalText,
   bankName: optionalText,
   legalIdentifier: optionalText,
+
+  // Test report v3 I17: insurance (ten-year / civil liability) and qualifications, printed on quotes and invoices.
+  decennaleInsurer: optionalText,
+  decennalePolicyNumber: optionalText,
+  decennaleValidUntil: optionalDay,
+  rcInsurer: optionalText,
+  rcPolicyNumber: optionalText,
+  rcValidUntil: optionalDay,
+  qualifications: z.preprocess(
+    (value) => (typeof value === 'string' && value.trim() === '' ? undefined : value),
+    z.string().trim().max(500).optional()
+  ),
 });
 
 export const createCompanyProfileSchema = z.object({
@@ -87,6 +110,16 @@ export const updateCompanyProfileSchema = companyProfileFieldsSchema
     iban: updatableOptionalText,
     bankName: updatableOptionalText,
     legalIdentifier: updatableOptionalText,
+    decennaleInsurer: updatableOptionalText,
+    decennalePolicyNumber: updatableOptionalText,
+    decennaleValidUntil: updatableDay,
+    rcInsurer: updatableOptionalText,
+    rcPolicyNumber: updatableOptionalText,
+    rcValidUntil: updatableDay,
+    qualifications: z.preprocess(
+      (value) => (typeof value === 'string' && value.trim() === '' ? null : value),
+      z.string().trim().max(500).nullable().optional()
+    ),
   })
   .partial()
   .refine((data) => Object.keys(data).length > 0, {

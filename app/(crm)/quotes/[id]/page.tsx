@@ -18,7 +18,7 @@ import QuoteHistoryBar from '@/components/quotes/QuoteHistoryBar';
 import SendQuoteModal from '@/components/quotes/SendQuoteModal';
 import { ShareLinkButton } from '@/components/share/ShareLinkButton';
 import StatusChanger from '@/components/quotes/StatusChanger';
-import StructuredLinesTable from '@/components/quotes/StructuredLinesTable';
+import StructuredLinesTable, { discountPercentText } from '@/components/quotes/StructuredLinesTable';
 import { CreateProjectPanel } from '@/components/quotes/CreateProjectPanel';
 import { useAuthMe } from '@/hooks/useAuthMe';
 import { fetchJson } from '@/hooks/useCustomFields';
@@ -47,6 +47,7 @@ import { formatStructuredAddress, hasStructuredAddress } from '@/lib/address';
 import { localizeServerMessage } from "@/lib/i18n/client-locale";
 import { companyText } from '@/lib/i18n/company-text';
 import { COMPANY_PROFILE_PATH, missingCompanyInfo } from '@/lib/quotes/company-info';
+import { formatPercentNumber } from '@/lib/i18n/number-format';
 
 type Locale = 'en' | 'fr';
 
@@ -112,6 +113,17 @@ interface QuoteDetail {
   workflowHistory?: Array<{ from?: string | null; to: string; by?: string | null; at?: string; comment?: string | null }>;
   paymentTerms?: string | null;
   validityDays?: number;
+  /** v3 I14/I16/I22/C6: subject and terms of the work. */
+  subject?: string | null;
+  siteAddress?: string | null;
+  plannedStartDate?: string | null;
+  plannedEndDate?: string | null;
+  paymentSchedule?: Array<{ label: string; percent: number }>;
+  retentionPercent?: number;
+  retentionMonths?: number;
+  clientId?: string | null;
+  billToClientId?: string | null;
+  billToSnapshot?: { fullName: string; companyName?: string | null } | null;
   rejectionComment?: string | null;
   adminReplyMessage?: string | null;
   conversationMessages?: Array<{ role: 'admin' | 'client'; text: string; sentAt?: string }>;
@@ -638,6 +650,8 @@ function QuoteDetailPageContent() {
   // Test report C5: for an accepted quote, "Create project" is the main action (works are billed by deposits and
   // progress invoices from the project); "Convert to invoice" stays as a plain button for one-off jobs.
   const projectIsPrimary = canCreateProject && !ownProjectId;
+  // v3 I22: shown only when the invoices go to someone other than the client.
+  const billTo = quote?.billToSnapshot && quote.billToClientId && quote.billToClientId !== quote.clientId ? quote.billToSnapshot : null;
   const lockNotes = quote
     ? [
         ...(quote.status !== 'rejected' && !canEdit ? [translate(locale, 'quoteProject.ui.editLocked', { status: statusLabel(quote.status, locale as Locale) })] : []),
@@ -979,15 +993,18 @@ function QuoteDetailPageContent() {
                 </div>
                 <StatusBadge status={quote.status} className="px-3 py-1 text-xs" />
               </div>
-              <div className="mt-4 grid gap-3 sm:grid-cols-2">
+              {/* v3 I16: the status is the badge above (shown once); the subject says what the quote is for. */}
+              <div className="mt-4 grid gap-3 sm:grid-cols-[auto_minmax(0,1fr)] sm:gap-x-8">
                 <div>
                   <p className="text-xs text-muted-foreground">{t.date}</p>
                   <p className="font-medium">{formatDate(quote.date, locale as Locale)}</p>
                 </div>
-                <div>
-                  <p className="text-xs text-muted-foreground">{t.status}</p>
-                  <p className="font-medium">{statusLabel(quote.status, locale as Locale)}</p>
-                </div>
+                {quote.subject ? (
+                  <div className="min-w-0">
+                    <p className="text-xs text-muted-foreground">{translate(locale, 'quoteTerms.subject')}</p>
+                    <p className="font-medium wrap-break-word" data-testid="quote-subject">{quote.subject}</p>
+                  </div>
+                ) : null}
               </div>
             </header>
 
@@ -1069,9 +1086,9 @@ function QuoteDetailPageContent() {
                         <td className="px-3 py-2 text-right">{item.quantity}</td>
                         <td className="px-3 py-2" data-testid="line-unit">{item.unit ?? ''}</td>
                         <td className="px-3 py-2 text-right"><PriceDisplay cents={computed?.baseUnitPriceExcludingTax ?? item.baseUnitPriceExcludingTax} locale={locale === 'fr' ? 'fr-FR' : 'en-GB'} /></td>
-                        <td className="px-3 py-2 text-right">{Number(computed?.discountPercentage ?? item.discountPercentage).toFixed(2)}%</td>
-                        <td className="px-3 py-2 text-right text-destructive">- <PriceDisplay cents={computed?.discountAmountExcludingTax ?? item.discountAmountExcludingTax} locale={locale === 'fr' ? 'fr-FR' : 'en-GB'} /></td>
-                        <td className="px-3 py-2 text-right">{item.vatRate}%</td>
+                        <td className="px-3 py-2 text-right">{discountPercentText(computed?.discountPercentage ?? item.discountPercentage, locale)}</td>
+                        <td className="px-3 py-2 text-right text-destructive">{(computed?.discountAmountExcludingTax ?? item.discountAmountExcludingTax) > 0 ? <>- <PriceDisplay cents={computed?.discountAmountExcludingTax ?? item.discountAmountExcludingTax} locale={locale === 'fr' ? 'fr-FR' : 'en-GB'} /></> : <span className="text-muted-foreground">—</span>}</td>
+                        <td className="px-3 py-2 text-right">{formatPercentNumber(locale, Number(item.vatRate) || 0)}</td>
                         <td className="px-3 py-2 text-right font-semibold"><PriceDisplay cents={computed?.totalExcludingTax ?? item.totalExcludingTax} locale={locale === 'fr' ? 'fr-FR' : 'en-GB'} /></td>
                       </tr>
                         );
@@ -1091,7 +1108,7 @@ function QuoteDetailPageContent() {
                 </div>
                 <div className="flex items-center justify-between border-b border-border/60 py-2 text-sm">
                   <span className="text-muted-foreground">{t.discountAmount}</span>
-                  <span className="text-destructive">- <PriceDisplay cents={derivedTotals?.totalDiscountExcludingTax ?? 0} locale={locale === 'fr' ? 'fr-FR' : 'en-GB'} /></span>
+                  {(derivedTotals?.totalDiscountExcludingTax ?? 0) > 0 ? <span className="text-destructive">- <PriceDisplay cents={derivedTotals?.totalDiscountExcludingTax ?? 0} locale={locale === 'fr' ? 'fr-FR' : 'en-GB'} /></span> : <span className="text-muted-foreground">—</span>}
                 </div>
                 <div className="flex items-center justify-between border-b border-border/60 py-2 text-sm">
                   <span className="text-muted-foreground">{t.totalNet}</span>
@@ -1108,9 +1125,45 @@ function QuoteDetailPageContent() {
               </div>
             </section>
 
-            {(quote.paymentTerms || quote.validityDays) ? (
-              <section className="mb-4 rounded-xl border border-border/70 bg-card p-4">
+            {(quote.paymentTerms || quote.validityDays || quote.siteAddress || quote.plannedStartDate || quote.plannedEndDate || quote.paymentSchedule?.length || quote.retentionPercent || billTo) ? (
+              <section className="mb-4 rounded-xl border border-border/70 bg-card p-4" data-testid="quote-terms">
                 <dl className="space-y-2 text-sm">
+                  {quote.siteAddress ? (
+                    <div className="flex justify-between gap-3">
+                      <dt className="text-muted-foreground">{translate(locale, 'quoteTerms.siteAddress')}</dt>
+                      <dd className="text-right font-medium whitespace-pre-line">{quote.siteAddress}</dd>
+                    </div>
+                  ) : null}
+                  {quote.plannedStartDate || quote.plannedEndDate ? (
+                    <div className="flex justify-between gap-3">
+                      <dt className="text-muted-foreground">{translate(locale, 'quoteTerms.plannedDates')}</dt>
+                      <dd className="text-right font-medium">
+                        {[quote.plannedStartDate ? formatDate(quote.plannedStartDate, locale as Locale) : null, quote.plannedEndDate ? formatDate(quote.plannedEndDate, locale as Locale) : null].filter(Boolean).join(' → ')}
+                      </dd>
+                    </div>
+                  ) : null}
+                  {billTo ? (
+                    <div className="flex justify-between gap-3">
+                      <dt className="text-muted-foreground">{translate(locale, 'quoteTerms.billTo')}</dt>
+                      <dd className="text-right font-medium" data-testid="quote-bill-to">{billTo.companyName || billTo.fullName}</dd>
+                    </div>
+                  ) : null}
+                  {quote.paymentSchedule && quote.paymentSchedule.length > 0 ? (
+                    <div className="flex justify-between gap-3">
+                      <dt className="text-muted-foreground">{translate(locale, 'quoteTerms.paymentSchedule')}</dt>
+                      <dd className="text-right font-medium" data-testid="quote-payment-schedule">
+                        {quote.paymentSchedule.map((step) => `${formatPercentNumber(locale as Locale, step.percent, 2)}${step.label ? ` ${step.label}` : ''}`).join(' · ')}
+                      </dd>
+                    </div>
+                  ) : null}
+                  {quote.retentionPercent ? (
+                    <div className="flex justify-between gap-3">
+                      <dt className="text-muted-foreground">{translate(locale, 'quoteTerms.retention')}</dt>
+                      <dd className="text-right font-medium" data-testid="quote-retention">
+                        {translate(locale, 'quoteTerms.retentionLine', { percent: formatPercentNumber(locale as Locale, quote.retentionPercent, 2), months: quote.retentionMonths ?? 12 })}
+                      </dd>
+                    </div>
+                  ) : null}
                   {quote.paymentTerms ? (
                     <div className="flex justify-between gap-3">
                       <dt className="text-muted-foreground">{t.paymentTerms}</dt>

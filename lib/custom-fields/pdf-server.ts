@@ -15,6 +15,8 @@ export type PdfExtras = {
   legalMentions?: string | null;
   footerText?: string | null;
   introText?: string | null;
+  /** v3 I27: the company's general terms on a quote (printed apart from the legal mentions). */
+  termsText?: string | null;
   /** The company's word for "client" ("Maître d'ouvrage"), when it uses another one. */
   clientTerm?: ClientTerm | null;
 };

@@ -11,21 +11,26 @@ import { authorizeCompanyRoute } from '@/lib/company-route-access';
 import { previewSendEmailTemplate, resolveSendMessage } from '@/lib/company-settings/server';
 import { scopedFilter } from '@/lib/tenant';
 import { sendQuoteEmail } from '@/lib/email';
-import { extractClientSnapshot } from '@/lib/address';
-import { computeQuoteLine } from '@/lib/quote-calculations';
 import { missingCompanyInfo, type CompanyInfoSource } from '@/lib/quotes/company-info';
 import { enqueueDocumentDelivery, pdfRenderMode, renderPdfSpec, type PdfDocumentSpec } from '@/lib/pdf/delivery';
+import { buildQuotePdfProps, computeQuotePdfLines, unpricedItemCount } from '@/lib/pdf/quote-pdf-data';
 import { buildSignUrl, generateSignToken, generateTokenExpiry } from '@/lib/tokens';
-import { buildPdfExtras } from '@/lib/custom-fields/pdf-server';
 import { createI18nKey } from "@/lib/i18n/messages";
 import { unexpectedErrorMessage } from "@/lib/i18n/server-messages";
-import { supplySplitFor } from '@/lib/vehicles/supply-split-server';
-import type { VehicleSnapshot } from '@/lib/vehicles/format';
 
 export const runtime = 'nodejs';
 
 interface RouteParams {
   params: Promise<{ id: string }>;
+}
+
+/** One line for the e-mail footer: the stored address, or street + postal code + city. */
+function companyAddressLine(company: { address?: string | null; streetNumber?: string | null; streetName?: string | null; postalCode?: string | null; city?: string | null } | null): string | null {
+  if (!company) return null;
+  if (company.address?.trim()) return company.address.replace(/\s*\n\s*/g, ', ').trim();
+  const street = [company.streetNumber, company.streetName].filter(Boolean).join(' ');
+  const town = [company.postalCode, company.city].filter(Boolean).join(' ');
+  return [street, town].filter(Boolean).join(', ') || null;
 }
 
 /**
@@ -49,18 +54,7 @@ export async function GET(request: NextRequest, { params }: RouteParams) {
 
     const companyResult = await getCompanyProfileByUserId(auth.tenant, await resolveCompanyOwnerUserId({ userId: auth.user.id, companyId: auth.companyId }));
     const company = companyResult.success ? (companyResult.profile as { companyName?: string | null; ownerName?: string | null }) : null;
-    const total = quote.lineItems
-      .map((item) =>
-        computeQuoteLine({
-          kind: item.kind,
-          quantity: item.quantity,
-          unitPriceExcludingTax: item.unitPriceExcludingTax,
-          baseUnitPriceExcludingTax: item.baseUnitPriceExcludingTax,
-          discountPercentage: item.discountPercentage,
-          vatRate: item.vatRate,
-        })
-      )
-      .reduce((sum, line) => sum + line.totalIncludingTax, 0);
+    const total = computeQuotePdfLines(quote).totals.totalIncludingTax;
     const validUntil = new Date(new Date(quote.date).getTime() + (quote.validityDays ?? 30) * 24 * 60 * 60 * 1000);
 
     const preview = await previewSendEmailTemplate({
@@ -76,7 +70,18 @@ export async function GET(request: NextRequest, { params }: RouteParams) {
       },
     });
     const missing = missingCompanyInfo(companyResult.success ? (companyResult.profile as CompanyInfoSource) : null);
-    return NextResponse.json({ success: true, subject: preview.subject, body: preview.body, missingCompanyInfo: missing });
+    // v3 C11/I25: the send dialog blocks a 0 € quote, warns about lines without a price, and writes its default
+    // message with the quote's subject, signed with the manager's name.
+    return NextResponse.json({
+      success: true,
+      subject: preview.subject,
+      body: preview.body,
+      missingCompanyInfo: missing,
+      zeroTotal: total <= 0,
+      unpricedLines: unpricedItemCount(quote),
+      quoteSubject: quote.subject ?? null,
+      senderName: company?.ownerName?.trim() || null,
+    });
   } catch (error) {
     console.error('[GET /api/quotes/[id]/send]', error);
     return NextResponse.json({ success: false, message: createI18nKey("serverMessages.internalError") }, { status: 500 });
@@ -114,6 +119,11 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
       );
     }
 
+    // v3 C11: a quote at 0 € is never sent (an imported tender without prices gave one).
+    if (computeQuotePdfLines(quote).totals.totalIncludingTax <= 0) {
+      return NextResponse.json({ success: false, message: createI18nKey('quoteSend.zeroTotal') }, { status: 400 });
+    }
+
     const recipientEmail = typeof email === 'string' && email.trim()
       ? email.trim()
       : quote.clientSnapshot.email?.trim() ?? '';
@@ -137,102 +147,12 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
     const company = companyResult.success ? (companyResult.profile as Record<string, unknown>) : null;
     timer.mark('profile');
 
- // gen pdf
-    const computedLines = quote.lineItems.map((item) =>
-      computeQuoteLine({
-        kind: item.kind,
-        quantity: item.quantity,
-        unitPriceExcludingTax: item.unitPriceExcludingTax,
-        baseUnitPriceExcludingTax: item.baseUnitPriceExcludingTax,
-        discountPercentage: item.discountPercentage,
-        vatRate: item.vatRate,
-      })
-    );
-
-    const lineItems = quote.lineItems.map((item, idx) => {
-      const computed = computedLines[idx];
-      return {
-        name: item.name,
-        quantity: computed.quantity,
-        baseUnitPriceExcludingTax: computed.baseUnitPriceExcludingTax,
-        unitPriceExcludingTax: computed.unitPriceExcludingTax,
-        discountPercentage: computed.discountPercentage,
-        vatRate: computed.vatRate,
-        totalExcludingTaxBeforeDiscount: computed.totalExcludingTaxBeforeDiscount,
-        discountAmountExcludingTax: computed.discountAmountExcludingTax,
-        totalExcludingTax: computed.totalExcludingTax,
-        vatAmount: computed.vatAmount,
-        totalIncludingTax: computed.totalIncludingTax,
-        // M04/B1: structure for the structured line table (absent on legacy quotes).
-        kind: item.kind ?? 'item',
-        number: item.number ?? null,
-        level: item.level ?? 0,
-        unit: item.unit ?? null,
-      };
-    });
-
-    const derivedTotals = computedLines.reduce(
-      (acc, item) => {
-        acc.totalExcludingTaxBeforeDiscount += item.totalExcludingTaxBeforeDiscount;
-        acc.totalDiscountExcludingTax += item.discountAmountExcludingTax;
-        acc.totalExcludingTax += item.totalExcludingTax;
-        acc.totalVat += item.vatAmount;
-        acc.totalIncludingTax += item.totalIncludingTax;
-        return acc;
-      },
-      {
-        totalExcludingTaxBeforeDiscount: 0,
-        totalDiscountExcludingTax: 0,
-        totalExcludingTax: 0,
-        totalVat: 0,
-        totalIncludingTax: 0,
-      }
-    );
-
-    // Garage sector: vehicle details and parts / labour (absent without a vehicle: layout unchanged).
-    const quoteVehicle = quote as { companyId?: unknown; vehicleId?: unknown; vehicleSnapshot?: VehicleSnapshot | null };
-    const vehicleExtras = quoteVehicle.vehicleId ? { vehicleSnapshot: quoteVehicle.vehicleSnapshot ?? null, supplySplit: await supplySplitFor({ companyId: quoteVehicle.companyId, vehicleId: quoteVehicle.vehicleId, lineItems: quote.lineItems }) } : {};
-    const quoteData = {
-      ...vehicleExtras,
-      quoteNumber: quote.quoteNumber,
-      date: quote.date,
-      status: quote.status,
-      clientSnapshot: extractClientSnapshot(quote.clientSnapshot),
-      lineItems,
-      totalExcludingTaxBeforeDiscount: derivedTotals.totalExcludingTaxBeforeDiscount,
-      totalDiscountExcludingTax: derivedTotals.totalDiscountExcludingTax,
-      totalExcludingTax: derivedTotals.totalExcludingTax,
-      totalVat: derivedTotals.totalVat,
-      totalIncludingTax: derivedTotals.totalIncludingTax,
-      notes: quote.notes ?? null,
-      paymentTerms: quote.paymentTerms ?? null,
-      validityDays: quote.validityDays ?? 30,
-      // M02/B4: custom fields printed on the PDF (+ company document texts from B6).
-      ...(await buildPdfExtras({
-        companyId: auth.companyId,
-        entity: 'quote',
-        customFields: (quote as { customFields?: Record<string, unknown> | null }).customFields,
-        locale,
-      })),
-    };
+    // v3 I27: the attached PDF comes from the same builder as the downloaded one (company footer, terms, no status).
+    const pdfProps = await buildQuotePdfProps({ tenant: auth.tenant, companyId: auth.companyId, userId: auth.user.id, quote, locale, profile: company });
+    const derivedTotals = pdfProps.totals;
+    const quoteData = pdfProps.quote;
+    const baseCompanyData = pdfProps.company;
     timer.mark('extras');
-
-    const baseCompanyData = company
-      ? {
-          companyName: (company.companyName as string) || '',
-          ownerName: (company.ownerName as string) || '',
-          address: (company.address as string | null) ?? null,
-          streetNumber: (company.streetNumber as string | null) ?? null,
-          streetName: (company.streetName as string | null) ?? null,
-          postalCode: (company.postalCode as string | null) ?? null,
-          city: (company.city as string | null) ?? null,
-          country: (company.country as string | null) ?? null,
-          phone: (company.phone as string) || '',
-          businessEmail: (company.businessEmail as string) || '',
-          vatNumber: (company.vatNumber as string) || '',
-          logoUrl: (company.logoUrl as string | null) ?? null,
-        }
-      : null;
 
     // KI-004 (M07-D15): PDF_RENDER_MODE=queue renders + emails in the document-delivery worker; inline renders here.
     const pdfSpec: PdfDocumentSpec = { template: 'quote', props: { quote: quoteData, company: baseCompanyData, locale } };
@@ -309,13 +229,16 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
       company: {
         companyName: baseCompanyData?.companyName,
         ownerName: baseCompanyData?.ownerName,
-        address: baseCompanyData?.address ?? undefined,
-        phone: baseCompanyData?.phone,
-        email: baseCompanyData?.businessEmail,
-        vatNumber: baseCompanyData?.vatNumber,
+        address: companyAddressLine(baseCompanyData) ?? undefined,
+        phone: baseCompanyData?.phone ?? undefined,
+        email: baseCompanyData?.businessEmail ?? undefined,
+        vatNumber: baseCompanyData?.vatNumber ?? undefined,
         logoUrl: baseCompanyData?.logoUrl,
       },
       clientCompanyName: quote.clientSnapshot.companyName ?? null,
+      // v3 I25: the quote's subject in the e-mail subject and summary; replies go to the company.
+      quoteSubject: quote.subject ?? null,
+      replyTo: baseCompanyData?.businessEmail || null,
     };
 
     if (queued) {

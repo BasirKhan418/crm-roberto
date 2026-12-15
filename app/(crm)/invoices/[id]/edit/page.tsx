@@ -24,6 +24,8 @@ import { emptyVehicleValue, VehiclePicker, vehiclePayload, type VehiclePickerVal
 import { usesVehicles } from '@/lib/industry/modules';
 import type { VehicleSnapshot } from '@/lib/vehicles/format';
 import { quoteSubjectPlaceholder } from '@/lib/industry/quote-subject';
+import { discountPercentText } from '@/components/quotes/StructuredLinesTable';
+import { formatPercentNumber } from '@/lib/i18n/number-format';
 
 type InvoiceStatus = 'unpaid' | 'partial_paid' | 'paid' | 'overdue';
 
@@ -433,8 +435,8 @@ export default function EditInvoicePage() {
                             <td className="px-3 py-2 font-medium">{item.name}</td>
                             <td className="px-3 py-2 text-right">{item.quantity}</td>
                             <td className="px-3 py-2 text-right"><PriceDisplay cents={computed?.baseUnitPriceExcludingTax ?? item.baseUnitPriceExcludingTax} locale={locale === 'fr' ? 'fr-FR' : 'en-GB'} /></td>
-                            <td className="px-3 py-2 text-right">{Number(computed?.discountPercentage ?? item.discountPercentage).toFixed(2)}%</td>
-                            <td className="px-3 py-2 text-right">{item.vatRate}%</td>
+                            <td className="px-3 py-2 text-right">{discountPercentText(computed?.discountPercentage ?? item.discountPercentage, locale)}</td>
+                            <td className="px-3 py-2 text-right">{formatPercentNumber(locale, Number(item.vatRate) || 0)}</td>
                             <td className="px-3 py-2 text-right font-semibold"><PriceDisplay cents={computed?.totalExcludingTax ?? item.totalExcludingTax} locale={locale === 'fr' ? 'fr-FR' : 'en-GB'} /></td>
                           </tr>
                         );

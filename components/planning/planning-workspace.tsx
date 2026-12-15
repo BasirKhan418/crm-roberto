@@ -7,7 +7,7 @@ import { ChevronDownIcon, ChevronLeftIcon, ChevronRightIcon, SearchIcon } from '
 import { AssignDialog, type AssignDraft } from '@/components/planning/assign-dialog';
 import { PeopleGrid } from '@/components/planning/people-grid';
 import { PlanningAgenda } from '@/components/planning/planning-agenda';
-import { formatPlanningDay } from '@/components/planning/planning-shared';
+import { formatPlanningDay, formatPlanningRange } from '@/components/planning/planning-shared';
 import { SitesGrid } from '@/components/planning/sites-grid';
 import { useLocale } from '@/components/providers/locale-provider';
 import { Button } from '@/components/ui/button';
@@ -27,6 +27,7 @@ import { translate } from '@/lib/i18n/messages';
 import { PLANNING_GRANULARITIES, type PlanningGranularity } from '@/lib/planning/constants';
 import { defaultAssignmentDay, planningRange, readPlanningQuery, shiftPlanningAnchor, type PlanningMode } from '@/lib/planning/view';
 import { PROJECT_STATUSES } from '@/lib/projects/status';
+import { useActiveWorkflow } from '@/hooks/useWorkflows';
 
 const MOBILE_QUERY = '(max-width: 767px)';
 
@@ -49,6 +50,10 @@ export function PlanningWorkspace({ permissions, initialQuery }: { permissions: 
   const [mode, setMode] = useState<PlanningMode>(initial.mode);
   const [supervisorId, setSupervisorId] = useState('');
   const [status, setStatus] = useState('');
+  // Test report v3 C3: with a chantier journey the filter lists its steps (plus « En pause » / « Annulé »).
+  const [step, setStep] = useState('');
+  const { workflow: journey } = useActiveWorkflow('project');
+  const journeySteps = useMemo(() => [...(journey?.steps ?? [])].sort((a, b) => a.order - b.order), [journey]);
   const [searchInput, setSearchInput] = useState('');
   const [search, setSearch] = useState('');
   const [draft, setDraft] = useState<AssignDraft | null>(null);
@@ -69,6 +74,7 @@ export function PlanningWorkspace({ permissions, initialQuery }: { permissions: 
     granularity,
     supervisorId: supervisorId || null,
     status: status || null,
+    step: step || null,
     search: search || null,
   });
   const days = useMemo(() => planning?.buckets.map((bucket) => bucket.start) ?? [], [planning]);
@@ -89,7 +95,7 @@ export function PlanningWorkspace({ permissions, initialQuery }: { permissions: 
   const periodLabel = (() => {
     if (granularity === 'day') return formatPlanningDay(locale, range.from, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
     if (granularity === 'month') return formatPlanningDay(locale, range.from, { month: 'long', year: 'numeric' });
-    return `${formatPlanningDay(locale, range.from, { day: 'numeric', month: 'short' })} – ${formatPlanningDay(locale, range.to, { day: 'numeric', month: 'short', year: 'numeric' })}`;
+    return formatPlanningRange(locale, range.from, range.to);
   })();
 
   function openAssign(personId: string, projectId: string | null) {
@@ -99,7 +105,7 @@ export function PlanningWorkspace({ permissions, initialQuery }: { permissions: 
   }
 
   const totals = planning?.totals;
-  const hasFilters = Boolean(supervisorId || status || search);
+  const hasFilters = Boolean(supervisorId || status || step || search);
   const empty = planning ? (mode === 'people' && !isMobile ? planning.people.length === 0 : planning.projects.length === 0) : false;
 
   return (
@@ -131,7 +137,7 @@ export function PlanningWorkspace({ permissions, initialQuery }: { permissions: 
               <ChevronRightIcon className="size-4" aria-hidden />
             </Button>
           </div>
-          <h2 className="text-base font-semibold capitalize" aria-live="polite" data-testid="planning-period">
+          <h2 className="text-base font-semibold first-letter:uppercase" aria-live="polite" data-testid="planning-period">
             {periodLabel}
           </h2>
         </div>
@@ -213,17 +219,43 @@ export function PlanningWorkspace({ permissions, initialQuery }: { permissions: 
             ))}
           </select>
         </div>
-        <div className="space-y-1.5">
-          <Label htmlFor="planning-status">{t('statusFilter')}</Label>
-          <select id="planning-status" className="h-10 w-full rounded-md border bg-background px-2 text-sm" value={status} onChange={(event) => setStatus(event.target.value)} data-testid="planning-status">
-            <option value="">{t('allStatuses')}</option>
-            {PROJECT_STATUSES.map((value) => (
-              <option key={value} value={value}>
-                {translate(locale, `projects.statuses.${value}`)}
-              </option>
-            ))}
-          </select>
-        </div>
+        {journeySteps.length > 0 ? (
+          <div className="space-y-1.5">
+            <Label htmlFor="planning-status">{translate(locale, 'construction.charts.step')}</Label>
+            <select
+              id="planning-status"
+              className="h-10 w-full rounded-md border bg-background px-2 text-sm"
+              value={step ? `step:${step}` : status ? `status:${status}` : ''}
+              onChange={(event) => {
+                const [kind, value = ''] = event.target.value.split(':');
+                setStep(kind === 'step' ? value : '');
+                setStatus(kind === 'status' ? value : '');
+              }}
+              data-testid="planning-status"
+            >
+              <option value="">{translate(locale, 'construction.charts.allSteps')}</option>
+              {journeySteps.map((item) => (
+                <option key={item.key} value={`step:${item.key}`}>
+                  {item.label[locale] || item.label.fr || item.key}
+                </option>
+              ))}
+              <option value="status:on_hold">{translate(locale, 'projects.statuses.on_hold')}</option>
+              <option value="status:cancelled">{translate(locale, 'projects.statuses.cancelled')}</option>
+            </select>
+          </div>
+        ) : (
+          <div className="space-y-1.5">
+            <Label htmlFor="planning-status">{t('statusFilter')}</Label>
+            <select id="planning-status" className="h-10 w-full rounded-md border bg-background px-2 text-sm" value={status} onChange={(event) => setStatus(event.target.value)} data-testid="planning-status">
+              <option value="">{t('allStatuses')}</option>
+              {PROJECT_STATUSES.map((value) => (
+                <option key={value} value={value}>
+                  {translate(locale, `projects.statuses.${value}`)}
+                </option>
+              ))}
+            </select>
+          </div>
+        )}
         <div className="space-y-1.5">
           <Label htmlFor="planning-search">{t('search')}</Label>
           <div className="relative">
@@ -265,7 +297,7 @@ export function PlanningWorkspace({ permissions, initialQuery }: { permissions: 
             <PeopleGrid
               locale={locale}
               people={planning.people}
-              sites={planning.projects}
+              sites={planning.assignableSites ?? planning.projects}
               labels={planning.projectLabels}
               days={days}
               today={dataToday}
@@ -282,7 +314,7 @@ export function PlanningWorkspace({ permissions, initialQuery }: { permissions: 
       {draft && planning ? (
         <AssignDialog
           draft={draft}
-          sites={planning.projects}
+          sites={planning.assignableSites ?? planning.projects}
           onOpenChange={(open) => {
             if (!open) setDraft(null);
           }}

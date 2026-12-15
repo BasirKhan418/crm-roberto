@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { CirclePlusIcon, MessageSquareIcon, ReceiptTextIcon, WalletCardsIcon } from 'lucide-react';
 
 import { useLocale } from '@/components/providers/locale-provider';
+import { itemCount } from '@/lib/dashboard/chart-labels';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { PriceDisplay } from '@/components/ui/PriceDisplay';
@@ -106,7 +107,7 @@ export default function MyExpensesTodayWidget() {
                 </div>
                 <div className="min-w-0">
                   <p className="text-sm font-medium text-foreground">{item.label}</p>
-                  {loading ? <Skeleton className="mt-1 h-3.5 w-16" /> : <p className="text-xs text-muted-foreground">{item.count} item(s)</p>}
+                  {loading ? <Skeleton className="mt-1 h-3.5 w-16" /> : <p className="text-xs text-muted-foreground">{itemCount(locale, item.count)}</p>}
                 </div>
               </div>
               <div className="text-right">

@@ -4,7 +4,7 @@ import Link from "next/link"
 import { usePathname, useRouter } from "next/navigation"
 import { useEffect, useMemo } from "react"
 
-import { ArrowLeftIcon, CircleUserRoundIcon, KeyRoundIcon, LayoutDashboardIcon, LifeBuoyIcon, LogOutIcon, PlusIcon } from "lucide-react"
+import { ArrowLeftIcon, BuildingIcon, CircleUserRoundIcon, KeyRoundIcon, LifeBuoyIcon, LogOutIcon, PlusIcon } from "lucide-react"
 import { useState } from "react"
 
 import { LanguageThemeToggle } from "@/components/language-theme-toggle"
@@ -26,7 +26,7 @@ import {
 import { Separator } from "@/components/ui/separator"
 import { SidebarTrigger } from "@/components/ui/sidebar"
 import { useAuthMe } from "@/hooks/useAuthMe"
-import { canAccessCrmPath, hasModuleActionAccess } from "@/lib/route-access"
+import { userInitials as initialsOf } from "@/lib/user-initials"
 
 const NAVIGATION_STACK_KEY = "crm-navigation-stack"
 const MAX_STACK_LENGTH = 24
@@ -35,26 +35,22 @@ const headerMessages = {
   en: {
     back: "Back",
     backLabel: "Go to the previous page",
-    dashboard: "Back to Dashboard",
-    dashboardLabel: "Go to dashboard",
-    account: "My Account",
-    changePassword: "Change Password",
+    account: "My account",
+    companyProfile: "Company profile",
+    changePassword: "Change password",
     logout: "Logout",
     userFallback: "User",
-    newExpense: "New Expense",
-    quickActions: "Quick Actions",
+    quickActions: "Quick actions",
     support: "Support",
   },
   fr: {
     back: "Retour",
     backLabel: "Revenir à la page précédente",
-    dashboard: "Retour au tableau de bord",
-    dashboardLabel: "Aller au tableau de bord",
     account: "Mon compte",
+    companyProfile: "Profil d’entreprise",
     changePassword: "Changer le mot de passe",
     logout: "Déconnexion",
     userFallback: "Utilisateur",
-    newExpense: "Nouvelle dépense",
     quickActions: "Actions rapides",
     support: "Support",
   },
@@ -112,25 +108,10 @@ export function SiteHeader({ title = "Documents" }: { title?: string }) {
   const canCreateTicket = useCanCreateTicket()
   const [ticketOpen, setTicketOpen] = useState(false)
   const isDashboard = pathname === "/dashboard"
-  const canUseDashboard = canAccessCrmPath("/dashboard", user?.role, user?.modulePermissions, user?.featureFlags)
-  const canUseExpenses = canAccessCrmPath("/expenses", user?.role, user?.modulePermissions, user?.featureFlags)
-  const canCreateExpense =
-    canUseExpenses &&
-    hasModuleActionAccess({
-      role: user?.role,
-      modulePermissions: user?.modulePermissions,
-      moduleKey: "expenses",
-      action: "manage",
-    })
 
   const backFallbackHref = useMemo(() => getBackFallbackHref(pathname), [pathname])
   const userDisplayName = user?.name?.trim() || t.userFallback
-  const userInitials = userDisplayName
-    .split(" ")
-    .filter(Boolean)
-    .slice(0, 2)
-    .map((part) => part[0]?.toUpperCase() ?? "")
-    .join("") || "U"
+  const userInitials = initialsOf(userDisplayName)
 
   useEffect(() => {
     // Compute the current route inside the effect so the first client render
@@ -168,19 +149,6 @@ export function SiteHeader({ title = "Documents" }: { title?: string }) {
     router.push(backFallbackHref)
   }
 
-  function handleCreateExpense() {
-    if (!canCreateExpense) {
-      return
-    }
-
-    if (pathname === "/expenses") {
-      window.dispatchEvent(new CustomEvent("expenses:new"))
-      return
-    }
-
-    router.push("/expenses?newExpense=1")
-  }
-
   return (
     <header className="shrink-0 border-b bg-background/95 transition-[width,height] ease-linear supports-backdrop-filter:bg-background/80">
       <div className="flex min-h-(--header-height) w-full flex-wrap items-center gap-2 px-4 py-3 lg:gap-3 lg:px-6">
@@ -206,20 +174,12 @@ export function SiteHeader({ title = "Documents" }: { title?: string }) {
               <ArrowLeftIcon />
               <span>{t.back}</span>
             </Button>
-
-            {canUseDashboard ? (
-              <Button asChild variant="secondary" size="sm" className="h-9 shrink-0 rounded-full px-3">
-                <Link href="/dashboard" title={t.dashboardLabel}>
-                  <LayoutDashboardIcon />
-                  <span>{t.dashboard}</span>
-                </Link>
-              </Button>
-            ) : null}
           </div>
         ) : null}
 
         <div className="order-2 flex shrink-0 items-center gap-2 lg:order-3 lg:ml-auto">
-          {canCreateExpense || canCreateTicket ? (
+          {/* Test report v3 (display): one back link, and no « Nouvelle dépense » shortcut on every page. */}
+          {canCreateTicket ? (
           <DropdownMenu modal={false}>
             <DropdownMenuTrigger asChild>
               <Button
@@ -236,12 +196,6 @@ export function SiteHeader({ title = "Documents" }: { title?: string }) {
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end" className="w-48 lg:hidden">
               <DropdownMenuGroup>
-                {canCreateExpense ? (
-                  <DropdownMenuItem onSelect={handleCreateExpense}>
-                    <PlusIcon className="size-4" />
-                    {t.newExpense}
-                  </DropdownMenuItem>
-                ) : null}
                 {/* The dialog lives outside the menu: the menu's content unmounts when it closes. */}
                 <GlobalTicketCreate trigger="menu-item" onSelect={() => window.setTimeout(() => setTicketOpen(true), 0)} />
               </DropdownMenuGroup>
@@ -251,18 +205,6 @@ export function SiteHeader({ title = "Documents" }: { title?: string }) {
           {canCreateTicket ? <CreateTicketDialog open={ticketOpen} onOpenChange={setTicketOpen} locale={locale} /> : null}
 
           <div className="hidden items-center gap-2 lg:flex">
-            {canCreateExpense ? (
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                className="h-9 shrink-0 rounded-full px-3"
-                onClick={handleCreateExpense}
-              >
-                <PlusIcon className="size-4" />
-                <span>{t.newExpense}</span>
-              </Button>
-            ) : null}
             <GlobalTicketCreate />
             <Button type="button" variant="outline" size="sm" className="h-9 shrink-0 rounded-full px-3" onClick={openFeedback} data-testid="header-support">
               <LifeBuoyIcon className="size-4" />
@@ -290,23 +232,27 @@ export function SiteHeader({ title = "Documents" }: { title?: string }) {
                 className="h-10 w-10 rounded-full border border-border bg-background p-0 hover:bg-muted"
               >
                 <span className="sr-only">{userDisplayName}</span>
-                <span aria-hidden="true" className="grid size-8 shrink-0 place-items-center rounded-full border border-border/70 bg-background">
-                  <Avatar className="size-6 rounded-full">
-                    <AvatarFallback className="text-[11px] font-semibold text-foreground">{userInitials}</AvatarFallback>
-                  </Avatar>
-                </span>
+                <Avatar aria-hidden="true" className="size-8 rounded-full" data-testid="header-avatar">
+                  <AvatarFallback className="bg-primary text-xs font-semibold tracking-wide text-primary-foreground">{userInitials}</AvatarFallback>
+                </Avatar>
               </Button>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end" className="w-52">
               <DropdownMenuGroup>
                 <DropdownMenuItem asChild>
-                  <Link href="/profile#company-profile">
+                  <Link href="/account">
                     <CircleUserRoundIcon className="size-4" />
                     {t.account}
                   </Link>
                 </DropdownMenuItem>
                 <DropdownMenuItem asChild>
-                  <Link href="/profile#password-security">
+                  <Link href="/profile#company-profile">
+                    <BuildingIcon className="size-4" />
+                    {t.companyProfile}
+                  </Link>
+                </DropdownMenuItem>
+                <DropdownMenuItem asChild>
+                  <Link href="/account#password-security">
                     <KeyRoundIcon className="size-4" />
                     {t.changePassword}
                   </Link>

@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 import { Building2, ChevronRight, LayoutGrid, List, Mail, MapPin, Phone, PlusIcon, SearchIcon, User, Users } from 'lucide-react';
 
@@ -23,6 +23,9 @@ import { StatusBadge } from '@/components/ui/StatusBadge';
 import type { QuoteStatus } from '@/components/ui/StatusBadge';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { useAuthMe } from '@/hooks/useAuthMe';
+import { CLIENT_ROLES, type ClientRole } from '@/lib/clients/roles';
+import { translate } from '@/lib/i18n/messages';
+import { showsConstruction } from '@/lib/industry/modules';
 import { useTermFor } from '@/hooks/useTerm';
 import { useCustomFieldFilters } from '@/hooks/useCustomFieldFilters';
 import { getDefaultCrmLandingPath, hasModuleActionAccess } from '@/lib/route-access';
@@ -42,6 +45,7 @@ interface Client {
   lastQuoteStatus?: QuoteStatus | null;
   lastQuoteDate?: string | null;
   totalRevenue?: number;
+  projectCount?: number;
   totalInvoiced?: number;
   totalDue?: number;
   lastActivityAt?: string | null;
@@ -58,6 +62,12 @@ interface Pagination {
 
 const initialPagination: Pagination = { page: 1, limit: 12, total: 0, totalPages: 0 };
 const CLIENTS_VIEW_STORAGE_KEY = 'crm.clients.viewMode.v1';
+
+/** Same name once spaces and case are ignored ("ACME SA" and "Acme SA"): no need to print it twice. */
+function sameName(a: string, b: string): boolean {
+  const key = (value: string) => value.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/\s+/g, ' ').trim().toLowerCase();
+  return key(a) === key(b);
+}
 
 function getInitials(name: string): string {
   return name
@@ -135,6 +145,9 @@ export default function ClientsPage() {
       statusPaid: 'Paid',
       statusActive: 'Active',
       statusNew: 'New',
+      acceptedRevenue: 'Accepted revenue',
+      projectCount: (count: number) => (count === 1 ? '1 project' : `${count} projects`),
+      lastQuote: 'Last quote:',
     },
     fr: {
       fetchFailed: 'Impossible de récupérer les clients',
@@ -172,6 +185,9 @@ export default function ClientsPage() {
       statusPaid: 'Réglé',
       statusActive: 'Actif',
       statusNew: 'Nouveau',
+      acceptedRevenue: 'Chiffre accepté',
+      projectCount: (count: number) => (count <= 1 ? `${count} projet` : `${count} projets`),
+      lastQuote: 'Dernier devis :',
     },
   }[locale], locale);
 
@@ -183,6 +199,8 @@ export default function ClientsPage() {
   const [searchInput, setSearchInput] = useState('');
   const [search, setSearch] = useState('');
   const [typeFilter, setTypeFilter] = useState<'all' | 'company' | 'individual'>('all');
+  // Test report v3 I22: building trades filter contacts by their role on the chantier.
+  const [roleFilter, setRoleFilter] = useState<ClientRole | 'all'>('all');
   const [viewMode, setViewMode] = useState<'card' | 'list'>('card');
 
   const [isAddOpen, setIsAddOpen] = useState(false);
@@ -236,15 +254,19 @@ export default function ClientsPage() {
     params.set('sortOrder', 'desc');
     if (search) params.set('search', search);
     if (typeFilter !== 'all') params.set('clientType', typeFilter);
+    if (roleFilter !== 'all') params.set('role', roleFilter);
     cfFilters.appendTo(params);
     return params.toString();
-  }, [pagination.page, pagination.limit, search, typeFilter, cfFilters]);
+  }, [pagination.page, pagination.limit, search, typeFilter, roleFilter, cfFilters]);
 
   useEffect(() => {
     setPagination((prev) => (prev.page === 1 ? prev : { ...prev, page: 1 }));
   }, [cfFilters.appliedKey]);
 
+  // Filters changed quickly: only the latest request may fill the list (a slow older answer must not replace it).
+  const latestRequest = useRef(0);
   const loadClients = useCallback(async () => {
+    const request = ++latestRequest.current;
     setLoading(true);
     setError(null);
     try {
@@ -255,15 +277,17 @@ export default function ClientsPage() {
         data?: Client[];
         pagination?: Pagination;
       };
+      if (request !== latestRequest.current) return;
       if (!response.ok || !data.success) throw new Error(localizeServerMessage(data.message || t.fetchFailed));
       setClients(data.data ?? []);
       setPagination((prev) => data.pagination ?? prev);
     } catch (err) {
+      if (request !== latestRequest.current) return;
       setError(err instanceof Error ? err.message : t.fetchFailed);
       setClients([]);
       setPagination((prev) => ({ ...prev, total: 0, totalPages: 0 }));
     } finally {
-      setLoading(false);
+      if (request === latestRequest.current) setLoading(false);
     }
   }, [query, t.fetchFailed]);
 
@@ -394,6 +418,30 @@ export default function ClientsPage() {
             );
           })}
         </div>
+        {showsConstruction(user) ? (
+          <div className="flex flex-wrap items-center gap-2" data-testid="client-role-filter">
+            {(['all', ...CLIENT_ROLES] as const).map((role) => {
+              const active = roleFilter === role;
+              return (
+                <button
+                  key={role}
+                  type="button"
+                  aria-pressed={active}
+                  data-testid={`client-role-filter-${role}`}
+                  onClick={() => {
+                    setRoleFilter(role);
+                    setPagination((prev) => ({ ...prev, page: 1 }));
+                  }}
+                  className={`rounded-full border px-3 py-1 text-xs font-medium whitespace-nowrap transition-colors ${
+                    active ? 'border-primary bg-primary text-primary-foreground' : 'border-border/70 bg-background text-muted-foreground hover:bg-muted hover:text-foreground'
+                  }`}
+                >
+                  {translate(locale, role === 'all' ? 'clientRoles.all' : `clientRoles.${role}`)}
+                </button>
+              );
+            })}
+          </div>
+        ) : null}
         <CustomFieldsFilterBar entity="client" api={cfFilters} />
       </div>
 
@@ -574,7 +622,8 @@ export default function ClientsPage() {
                               : <><Building2 className="size-2.5" />{t.typeCompany}</>}
                           </span>
                         </div>
-                        {client.companyName ? (
+                        {/* Test report v3 I11: the company name only when it adds something to the name above. */}
+                        {client.companyName && !sameName(client.companyName, client.fullName) ? (
                           <p className="mt-0.5 flex items-center gap-1 truncate text-xs text-muted-foreground">
                             <Building2 className="size-3 shrink-0" strokeWidth={1.75} />
                             {client.companyName}
@@ -607,15 +656,23 @@ export default function ClientsPage() {
 
                     <CustomFieldCardValues columns={cfColumns} row={client} /><WorkflowStepCardBadge workflow={wfColumn} row={client} />
 
-                    {/* Quote status + revenue badge row */}
-                    {(client.lastQuoteStatus || (client.totalRevenue && client.totalRevenue > 0)) ? (
-                      <div className="flex items-center justify-between gap-2">
-                        {client.lastQuoteStatus ? <StatusBadge status={client.lastQuoteStatus} /> : <span />}
-                        {client.totalRevenue && client.totalRevenue > 0 ? (
-                          <span className="text-[11px] font-semibold text-emerald-700 dark:text-emerald-400">
-                            <PriceDisplay cents={client.totalRevenue} locale={locale === 'fr' ? 'fr-FR' : 'en-GB'} />
+                    {/* Test report v3 I11: accepted revenue and projects, and the last quote's status said as such. */}
+                    {(client.lastQuoteStatus || (client.totalRevenue ?? 0) > 0 || (client.projectCount ?? 0) > 0) ? (
+                      <div className="space-y-1.5 rounded-lg border border-border/60 px-2.5 py-2 text-[11px]" data-testid={`client-card-figures-${client._id}`}>
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-muted-foreground">{t.acceptedRevenue}</span>
+                          <span className="font-semibold text-emerald-700 dark:text-emerald-400">
+                            <PriceDisplay cents={client.totalRevenue ?? 0} locale={locale === 'fr' ? 'fr-FR' : 'en-GB'} />
                           </span>
-                        ) : null}
+                        </div>
+                        <div className="flex items-center justify-between gap-2">
+                          {client.lastQuoteStatus ? (
+                            <span className="flex items-center gap-1.5 text-muted-foreground">
+                              {t.lastQuote} <StatusBadge status={client.lastQuoteStatus} />
+                            </span>
+                          ) : <span />}
+                          <span className="font-medium text-foreground">{termLabel(t.projectCount(client.projectCount ?? 0), 'project')}</span>
+                        </div>
                       </div>
                     ) : null}
 

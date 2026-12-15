@@ -94,7 +94,8 @@ export async function GET() {
       let bucket: QuoteSidebarItem['bucket'] | null = null;
 
       if (quote.status === 'accepted') bucket = 'accepted';
-      else if (quote.status === 'draft' || quote.status === 'sent') bucket = 'pending';
+      // Report v3 I18: the badge counts quotes waiting on the client, not the company's own drafts.
+      else if (quote.status === 'sent') bucket = 'pending';
       else if (quote.status === 'rejected' || quote.status === 'refused') bucket = 'rejected';
 
       if (!bucket) return [];

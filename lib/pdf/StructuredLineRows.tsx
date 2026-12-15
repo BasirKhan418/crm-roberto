@@ -9,7 +9,8 @@ import { StyleSheet, Text, View } from '@react-pdf/renderer';
 import type { Style } from '@react-pdf/types';
 import React from 'react';
 
-import { buildStructuredRenderRows, formatLineQuantity, normalizeQuoteLineKind } from '@/lib/quote-calculations';
+import { formatPdfPercent } from '@/lib/pdf/pdf-format';
+import { buildStructuredRenderRows, formatLineQuantity, normalizeQuoteLineKind, sectionNumberLabel } from '@/lib/quote-calculations';
 
 export type StructuredPdfLine = {
   name: string;
@@ -36,6 +37,8 @@ type TableStyles = {
   colDesc: Style;
   colQty: Style;
   colUnit: Style;
+  /** v3 I27: when given, the unit gets its own column (otherwise "<quantity> <unit>"). */
+  colUnitName?: Style;
   colDiscount: Style;
   colVat: Style;
   colTotal: Style;
@@ -72,7 +75,8 @@ const local = StyleSheet.create({
     fontSize: 9,
     fontWeight: 'bold',
     textAlign: 'right',
-    width: '79%',
+    flexGrow: 1,
+    flexShrink: 1,
   },
   subtotalValue: {
     paddingHorizontal: 6,
@@ -80,13 +84,12 @@ const local = StyleSheet.create({
     fontSize: 9,
     fontWeight: 'bold',
     textAlign: 'right',
-    width: '21%',
   },
 });
 
 const LABELS = {
-  en: { subtotal: 'Subtotal' },
-  fr: { subtotal: 'Sous-total' },
+  en: { subtotal: 'Subtotal', subtotalOf: 'Subtotal section' },
+  fr: { subtotal: 'Sous-total', subtotalOf: 'Sous-total section' },
 } as const;
 
 function withNumber(number: string | null | undefined, text: string): string {
@@ -104,11 +107,14 @@ export function StructuredLineRows({
   styles,
   locale,
   formatPrice,
+  lastRowPresenceAhead,
 }: {
   lines: StructuredPdfLine[];
   styles: TableStyles;
   locale: 'en' | 'fr';
   formatPrice: (cents: number) => string;
+  /** v3 I27: keeps the last row on the page of what follows it in the same parent (the totals). */
+  lastRowPresenceAhead?: number;
 }) {
   const labels = LABELS[locale] ?? LABELS.en;
   const rows = buildStructuredRenderRows(lines);
@@ -118,18 +124,21 @@ export function StructuredLineRows({
       {rows.map((row, position) => {
         const isLast = position === rows.length - 1;
         const last = isLast ? [styles.rowLast] : [];
+        const presence = isLast && lastRowPresenceAhead ? { minPresenceAhead: lastRowPresenceAhead } : {};
 
         if (row.type === 'autoSubtotal' || row.type === 'storedSubtotal') {
           const label =
             row.type === 'storedSubtotal'
               ? lines[row.index].name
               : row.number
-                ? `${labels.subtotal} ${row.number}`
+                ? `${labels.subtotalOf} ${sectionNumberLabel(row.number)}`
                 : labels.subtotal;
+          // A stored subtotal row outside any priced section has no amount to show (v3 I16).
+          const amount = row.type === 'storedSubtotal' && row.sectionIndex === null ? '' : formatPrice(row.amount);
           return (
-            <View key={`subtotal-${position}`} wrap={false} style={[local.subtotalRow, ...last]}>
+            <View key={`subtotal-${position}`} wrap={false} style={[local.subtotalRow, ...last]} {...presence}>
               <Text style={local.subtotalLabel}>{label}</Text>
-              <Text style={local.subtotalValue}>{formatPrice(row.amount)}</Text>
+              <Text style={[local.subtotalValue, styles.colTotal]}>{amount}</Text>
             </View>
           );
         }
@@ -139,7 +148,7 @@ export function StructuredLineRows({
 
         if (kind === 'section') {
           return (
-            <View key={`section-${row.index}`} wrap={false} style={[local.sectionRow, ...last]}>
+            <View key={`section-${row.index}`} wrap={false} style={[local.sectionRow, ...last]} {...presence}>
               <Text style={[local.sectionText, indent(item.level)]}>{withNumber(item.number, item.name)}</Text>
             </View>
           );
@@ -147,7 +156,7 @@ export function StructuredLineRows({
 
         if (kind === 'note' || item.lineType === 'free_text') {
           return (
-            <View key={`note-${row.index}`} wrap={false} style={[styles.freeTextRow, ...last]}>
+            <View key={`note-${row.index}`} wrap={false} style={[styles.freeTextRow, ...last]} {...presence}>
               <Text style={[styles.freeTextCell, indent(item.level)]}>{withNumber(item.number, item.name)}</Text>
             </View>
           );
@@ -159,16 +168,26 @@ export function StructuredLineRows({
             key={`item-${row.index}`}
             wrap={false}
             style={[styles.tableRow, ...(row.index % 2 === 1 ? [styles.rowAlt] : []), ...last]}
+            {...presence}
           >
             <Text style={[styles.cell, styles.colDesc]}>{withNumber(item.number, item.name)}</Text>
-            <Text style={[styles.cell, styles.colQty, styles.right]}>{item.unit ? `${quantity} ${item.unit}` : quantity}</Text>
+            {styles.colUnitName ? (
+              <>
+                <Text style={[styles.cell, styles.colQty, styles.right]}>{quantity}</Text>
+                <Text style={[styles.cell, styles.colUnitName]}>{item.unit ?? ''}</Text>
+              </>
+            ) : (
+              <Text style={[styles.cell, styles.colQty, styles.right]}>{item.unit ? `${quantity} ${item.unit}` : quantity}</Text>
+            )}
             <Text style={[styles.cell, styles.colUnit, styles.right]}>{formatPrice(item.baseUnitPriceExcludingTax)}</Text>
             <Text style={[styles.cell, styles.colDiscount, styles.right]}>
               {item.discountAmountExcludingTax > 0
-                ? `${item.discountPercentage.toFixed(2)}% (- ${formatPrice(item.discountAmountExcludingTax)})`
-                : '-'}
+                ? styles.colUnitName
+                  ? formatPdfPercent(item.discountPercentage, locale)
+                  : `${formatPdfPercent(item.discountPercentage, locale)} (- ${formatPrice(item.discountAmountExcludingTax)})`
+                : '\u2014'}
             </Text>
-            <Text style={[styles.cell, styles.colVat, styles.right]}>{item.vatRate}%</Text>
+            <Text style={[styles.cell, styles.colVat, styles.right]}>{formatPdfPercent(item.vatRate, locale)}</Text>
             <Text style={[styles.cell, styles.colTotal, styles.right]}>{formatPrice(item.totalExcludingTax)}</Text>
           </View>
         );

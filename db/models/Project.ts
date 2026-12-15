@@ -49,6 +49,11 @@ const ProjectSchema = new mongoose.Schema(
     // Garage sector: the vehicle this document is for (db/models/vehicle-snapshot.ts).
     ...vehicleLinkFields,
     sourceQuoteId: { type: ObjectId, ref: "Quote", default: null },
+    // Test report v3 I22: who the chantier's invoices are addressed to (null = the client, i.e. the maître d'ouvrage),
+    // with its details as on the signed quote, and the optional architecte / maître d'œuvre.
+    billToClientId: { type: ObjectId, ref: "Client", default: null },
+    billToSnapshot: { type: mongoose.Schema.Types.Mixed, default: null },
+    architectClientId: { type: ObjectId, ref: "Client", default: null },
     tenderDocumentId: { type: ObjectId, ref: "TenderDocument", default: null },
     materialsPlan: {
       type: [{ _id: false, description: String, unit: String, quantity: Number, note: String }],

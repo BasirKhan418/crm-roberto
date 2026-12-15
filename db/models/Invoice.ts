@@ -454,6 +454,10 @@ const InvoiceSchema = new mongoose.Schema(
       type: InvoiceClientSnapshotSchema,
       required: true,
     },
+    // Test report v3 I22: an invoice made out to a bill-to (client facturé) keeps the maître d'ouvrage it is for.
+    // clientId / clientSnapshot are always who the invoice is addressed to (e-mails, reminders, payment).
+    ownerClientId: { type: mongoose.Schema.Types.ObjectId, ref: "Client", default: null },
+    ownerSnapshot: { type: InvoiceClientSnapshotSchema, default: null },
     lineItems: {
       type: [InvoiceLineItemSchema],
       required: true,

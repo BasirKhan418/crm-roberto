@@ -2,7 +2,7 @@
 
 import { useLocale } from '@/components/providers/locale-provider';
 import { translate } from '@/lib/i18n/messages';
-import { formatBytes, secondsToMinutes, usagePercent } from '@/lib/usage/format';
+import { formatBytes, formatBytesAs, secondsToMinutes, usagePercent } from '@/lib/usage/format';
 import { cn } from '@/lib/utils';
 
 /** M06/F5: the four usage meters shared by the company usage card and the Super Admin quotas card. */
@@ -21,29 +21,31 @@ export function UsageMeters({ overview, idPrefix }: { overview: UsageOverview; i
   const { locale } = useLocale();
   const t = (key: string, vars?: Record<string, string | number>) => translate(locale, `usage.ui.${key}`, vars);
   const minutes = (seconds: number) => t('minutes', { value: secondsToMinutes(seconds) });
-  const describe = (used: string, limit: number, limitText: string) => (limit > 0 ? t('usedOf', { used, limit: limitText }) : `${used} · ${t('off')}`);
+  // Test report v3 I21: an option that is off reads « Désactivé » alone (its usage only when there is some).
+  const describe = (used: string, limit: number, limitText: string, usedAmount: number) =>
+    limit > 0 ? t('usedOf', { used, limit: limitText }) : usedAmount > 0 ? `${used} · ${t('off')}` : t('off');
   const meters: Meter[] = [
     {
       key: 'storage',
       label: t('storage'),
       used: overview.usage.storageBytes,
       limit: overview.limits.storageBytes,
-      text: describe(formatBytes(overview.usage.storageBytes, locale), overview.limits.storageBytes, formatBytes(overview.limits.storageBytes, locale)),
+      text: describe(formatBytesAs(overview.usage.storageBytes, overview.limits.storageBytes, locale), overview.limits.storageBytes, formatBytes(overview.limits.storageBytes, locale), overview.usage.storageBytes),
     },
-    { key: 'voice', label: t('voice'), used: overview.usage.voiceSeconds, limit: overview.limits.voiceSeconds, text: describe(minutes(overview.usage.voiceSeconds), overview.limits.voiceSeconds, minutes(overview.limits.voiceSeconds)) },
+    { key: 'voice', label: t('voice'), used: overview.usage.voiceSeconds, limit: overview.limits.voiceSeconds, text: describe(minutes(overview.usage.voiceSeconds), overview.limits.voiceSeconds, minutes(overview.limits.voiceSeconds), overview.usage.voiceSeconds) },
     {
       key: 'video',
       label: t('video'),
       used: overview.usage.videoBytes,
       limit: overview.limits.videoBytes,
-      text: describe(formatBytes(overview.usage.videoBytes, locale), overview.limits.videoBytes, formatBytes(overview.limits.videoBytes, locale)),
+      text: describe(formatBytesAs(overview.usage.videoBytes, overview.limits.videoBytes, locale), overview.limits.videoBytes, formatBytes(overview.limits.videoBytes, locale), overview.usage.videoBytes),
     },
     {
       key: 'transcription',
       label: t('transcription'),
       used: overview.usage.transcriptionSeconds,
       limit: overview.limits.transcriptionSeconds,
-      text: describe(minutes(overview.usage.transcriptionSeconds), overview.limits.transcriptionSeconds, minutes(overview.limits.transcriptionSeconds)),
+      text: describe(minutes(overview.usage.transcriptionSeconds), overview.limits.transcriptionSeconds, minutes(overview.limits.transcriptionSeconds), overview.usage.transcriptionSeconds),
     },
   ];
   return (

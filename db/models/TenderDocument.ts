@@ -37,6 +37,10 @@ export const TenderRowSchema = new mongoose.Schema(
     issues: { type: [String], default: [] },
     editedByUser: { type: Boolean, default: false },
     hidden: { type: Boolean, default: false },
+    // v3 I14: why the extraction hid the row (document_header / document_totals / document_conditions).
+    hiddenReason: { type: String, default: null },
+    // v3 I24: alerts checked by a person ("Vérifié").
+    verified: { type: Boolean, default: false },
   },
   { _id: false }
 );
@@ -71,6 +75,8 @@ const TenderDocumentSchema = new mongoose.Schema(
       removedHeaders: { type: [String], default: [] },
     },
     rows: { type: [TenderRowSchema], default: [] },
+    // v3 I14: header / totals / conditions found in the document (lib/tenders/document-info.ts).
+    documentInfo: { type: mongoose.Schema.Types.Mixed, default: null },
     rowsOriginal: { type: [TenderRowSchema], default: [] },
     stats: { rowCount: Number, itemCount: Number, sectionCount: Number, issueCount: Number },
     quoteId: { type: ObjectId, ref: "Quote", default: null },

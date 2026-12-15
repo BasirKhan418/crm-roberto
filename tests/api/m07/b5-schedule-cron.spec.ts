@@ -30,7 +30,7 @@ const entrySchema = z
     autoPropose: z.boolean(),
   })
   .strict();
-const scheduleSchema = z.object({ success: z.literal(true), item: z.object({ advanceRecoveryMode: z.enum(["prorata", "final"]), entries: z.array(entrySchema), updatedAt: z.string().nullable() }).strict() }).strict();
+const scheduleSchema = z.object({ success: z.literal(true), item: z.object({ advanceRecoveryMode: z.enum(["prorata", "final"]), retentionPercent: z.number().min(0), retentionReleaseDate: z.string().nullable(), entries: z.array(entrySchema), updatedAt: z.string().nullable() }).strict() }).strict();
 
 const CRON = "/api/cron/invoice-schedule";
 const luxembourgDay = (offsetDays = 0) => new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Luxembourg" }).format(new Date(Date.now() + offsetDays * 24 * 60 * 60 * 1000));

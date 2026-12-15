@@ -2,12 +2,13 @@
 
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
-import { AlertTriangleIcon, CalendarClockIcon, FileText, ReceiptTextIcon, TrendingUp } from 'lucide-react';
+import { AlertTriangleIcon, CalendarClockIcon, FileText, FileWarning, ReceiptTextIcon, TrendingUp } from 'lucide-react';
 
 import ErrorMessage from '@/components/ui/ErrorMessage';
 import { PriceDisplay } from '@/components/ui/PriceDisplay';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useLocale } from '@/components/providers/locale-provider';
+import { useConstructionDashboard } from '@/hooks/useConstructionDashboard';
 
 interface DashboardStats {
   totalClients?: number;
@@ -32,48 +33,55 @@ function toWholeNumber(value: unknown): number {
   return Math.trunc(parsed);
 }
 
-export default function StatCards() {
+/**
+ * Key figures of the main dashboard. Test report v3 I10: six cards so the grid has no card alone on its row (the next
+ * action date is already in the smart actions), and building trades (`siteWork`) see « Réalisé non facturé » from the
+ * Pilotage chantiers instead of "accepted, not invoiced" — a chantier is billed by situations, not by converting the
+ * quote.
+ */
+export default function StatCards({ siteWork = false }: { siteWork?: boolean }) {
   const { locale } = useLocale();
   const t = {
     en: {
       loadError: 'Could not load stats.',
-      acceptedValue: 'Accepted Revenue',
-      overdueFollowUps: 'Overdue Follow-ups',
-      overdueInvoices: 'Overdue Invoices',
-      acceptedNotInvoiced: 'Accepted Not Invoiced',
-      unpaidInvoices: 'Open Invoices',
-      nextActionDate: 'Next action date',
+      acceptedValue: 'Accepted revenue',
+      overdueFollowUps: 'Overdue follow-ups',
+      overdueInvoices: 'Overdue invoices',
+      acceptedNotInvoiced: 'Accepted, not invoiced',
+      completedNotInvoiced: 'Completed, not invoiced',
+      unpaidInvoices: 'Open invoices',
       aria: 'Dashboard key metrics',
       subRevenue: 'Validated deal value',
       subOverdueFollowUps: 'Needs immediate follow-up',
       subOverdueInvoices: 'Payment risk right now',
       subAcceptedNotInvoiced: 'Ready to convert to invoice',
+      subCompletedNotInvoiced: 'Work done on chantiers, to invoice',
       subUnpaidInvoices: 'Awaiting full payment',
-      subNextActionDate: 'Most urgent upcoming date',
-      noDate: 'No action date',
       riskLevel: 'Risk level',
-      subRiskLevel: 'Combined overdue follow-ups and invoices',
+      subRiskLevel: 'Overdue follow-ups and invoices',
     },
     fr: {
       loadError: 'Impossible de charger les statistiques.',
-      acceptedValue: 'Chiffre Accepté',
+      acceptedValue: 'Chiffre accepté',
       overdueFollowUps: 'Suivis en retard',
       overdueInvoices: 'Factures en retard',
       acceptedNotInvoiced: 'Acceptés non facturés',
+      completedNotInvoiced: 'Réalisé non facturé',
       unpaidInvoices: 'Factures ouvertes',
-      nextActionDate: 'Prochaine date d\'action',
       aria: 'Indicateurs clés',
       subRevenue: 'Valeur des affaires validées',
-      subOverdueFollowUps: 'Relance immediate nécessaire',
-      subOverdueInvoices: 'Risque encaissement actuel',
+      subOverdueFollowUps: 'Relance immédiate nécessaire',
+      subOverdueInvoices: 'Risque d\'encaissement actuel',
       subAcceptedNotInvoiced: 'À convertir en facture',
+      subCompletedNotInvoiced: 'Travaux réalisés sur les chantiers, à facturer',
       subUnpaidInvoices: 'En attente de paiement complet',
-      subNextActionDate: 'Date prioritaire à venir',
-      noDate: 'Aucune date d\'action',
       riskLevel: 'Niveau de risque',
-      subRiskLevel: 'Combinaison suivis + factures en retard',
+      subRiskLevel: 'Suivis et factures en retard',
     },
   }[locale];
+  // Same request (SWR key) as the Pilotage block above it, so the figure is the Pilotage's own.
+  const construction = useConstructionDashboard('', siteWork);
+  const completedNotInvoiced = construction.data?.kpis.money?.completedNotInvoicedHT;
 
   const [stats, setStats] = useState<DashboardStats | null>(null);
   const [loading, setLoading] = useState<boolean>(true);
@@ -106,12 +114,6 @@ export default function StatCards() {
   const hasStats = stats !== null;
   const showError = Boolean(fetchError) && !hasStats;
   const priceLocale = locale === 'fr' ? 'fr-FR' : 'en-IE';
-  const dateLocale = locale === 'fr' ? 'fr-FR' : 'en-GB';
-
-  const nextActionLabel = stats?.nextActionDate
-    ? new Date(stats.nextActionDate).toLocaleDateString(dateLocale, { day: '2-digit', month: 'short', year: 'numeric' })
-    : t.noDate;
-
   const riskCount = toWholeNumber(stats?.overdueFollowUps) + toWholeNumber(stats?.overdueInvoices);
 
   const CARDS = [
@@ -151,18 +153,33 @@ export default function StatCards() {
       numColor: 'text-rose-700 dark:text-rose-300',
       href: '/invoices?status=overdue',
     },
-    {
-      label: t.acceptedNotInvoiced,
-      value: toWholeNumber(stats?.acceptedNotInvoiced),
-      type: 'count' as const,
-      subLabel: t.subAcceptedNotInvoiced,
-      Icon: FileText,
-      border: 'border border-amber-200/70 dark:border-amber-900/50',
-      iconBg: 'bg-amber-50 dark:bg-amber-950/35',
-      iconColor: 'text-amber-600 dark:text-amber-300',
-      numColor: 'text-amber-700 dark:text-amber-300',
-      href: '/quotes?status=accepted',
-    },
+    siteWork
+      ? {
+          label: t.completedNotInvoiced,
+          value: toWholeNumber(completedNotInvoiced),
+          type: 'currency' as const,
+          subLabel: t.subCompletedNotInvoiced,
+          Icon: FileWarning,
+          border: 'border border-amber-200/70 dark:border-amber-900/50',
+          iconBg: 'bg-amber-50 dark:bg-amber-950/35',
+          iconColor: 'text-amber-600 dark:text-amber-300',
+          numColor: 'text-amber-700 dark:text-amber-300',
+          href: '/construction',
+          pending: construction.isLoading,
+          hidden: !construction.isLoading && (Boolean(construction.error) || typeof completedNotInvoiced !== 'number'),
+        }
+      : {
+          label: t.acceptedNotInvoiced,
+          value: toWholeNumber(stats?.acceptedNotInvoiced),
+          type: 'count' as const,
+          subLabel: t.subAcceptedNotInvoiced,
+          Icon: FileText,
+          border: 'border border-amber-200/70 dark:border-amber-900/50',
+          iconBg: 'bg-amber-50 dark:bg-amber-950/35',
+          iconColor: 'text-amber-600 dark:text-amber-300',
+          numColor: 'text-amber-700 dark:text-amber-300',
+          href: '/quotes?status=accepted',
+        },
     {
       label: t.unpaidInvoices,
       value: toWholeNumber(stats?.unpaidInvoices),
@@ -176,18 +193,6 @@ export default function StatCards() {
       href: '/invoices',
     },
     {
-      label: t.nextActionDate,
-      value: nextActionLabel,
-      type: 'text' as const,
-      subLabel: t.subNextActionDate,
-      Icon: TrendingUp,
-      border: 'border border-violet-200/70 dark:border-violet-900/50',
-      iconBg: 'bg-violet-50 dark:bg-violet-950/35',
-      iconColor: 'text-violet-600 dark:text-violet-300',
-      numColor: 'text-violet-700 dark:text-violet-300',
-      href: '/notes',
-    },
-    {
       label: t.riskLevel,
       value: riskCount,
       type: 'count' as const,
@@ -199,21 +204,24 @@ export default function StatCards() {
       numColor: 'text-amber-700 dark:text-amber-300',
       href: '/dashboard',
     },
-  ] as const;
+  ];
+  const visibleCards = CARDS.filter((card) => !('hidden' in card && card.hidden));
+  // Six cards fill 2 × 3 and 3 × 2; five fill one row of five on wide screens, and the last one spans two columns below.
+  const grid = visibleCards.length === 6 ? 'sm:grid-cols-2 2xl:grid-cols-3' : 'sm:grid-cols-2 2xl:grid-cols-5';
 
   return (
-    <section className="mb-2 grid grid-cols-1 gap-3 sm:grid-cols-2 2xl:grid-cols-3" aria-label={t.aria}>
+    <section className={`mb-2 grid grid-cols-1 gap-3 ${grid}`} aria-label={t.aria} data-testid="dashboard-stat-cards">
       {showError ? (
-        <div className="sm:col-span-2 xl:col-span-3">
+        <div className="sm:col-span-2 2xl:col-span-full">
           <ErrorMessage message={fetchError ?? undefined} />
         </div>
       ) : null}
 
-      {CARDS.map((card) => (
+      {visibleCards.map((card, index) => (
         <Link
           key={card.label}
           href={card.href}
-          className={`rounded-2xl bg-card px-4 py-3.5 shadow-sm transition-all hover:-translate-y-0.5 hover:shadow-md sm:px-5 sm:py-4 ${card.border}`}
+          className={`rounded-2xl bg-card px-4 py-3.5 shadow-sm transition-all hover:-translate-y-0.5 hover:shadow-md sm:px-5 sm:py-4 ${card.border} ${visibleCards.length % 2 === 1 && index === visibleCards.length - 1 ? 'sm:col-span-2 2xl:col-span-1' : ''}`}
         >
           <div className="flex items-start justify-between gap-3">
             <div className="min-w-0 flex-1">
@@ -221,7 +229,7 @@ export default function StatCards() {
                 {card.label}
               </p>
               <div className="mt-2">
-                {loading ? (
+                {loading || ('pending' in card && card.pending) ? (
                   <Skeleton className="h-9 w-20" />
                 ) : card.type === 'currency' ? (
                   <PriceDisplay
@@ -229,8 +237,6 @@ export default function StatCards() {
                     locale={priceLocale}
                     className={`text-3xl font-bold tabular-nums ${card.numColor}`}
                   />
-                ) : card.type === 'text' ? (
-                  <p className={`text-xl font-bold ${card.numColor}`}>{card.value}</p>
                 ) : (
                   <p className={`text-2xl font-bold tabular-nums sm:text-3xl ${card.numColor}`}>{card.value}</p>
                 )}

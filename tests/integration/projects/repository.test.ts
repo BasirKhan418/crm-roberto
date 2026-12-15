@@ -22,7 +22,7 @@ import {
 import { GET as listRoute, POST as createRoute } from "@/app/api/projects/route";
 import { GET as summaryRoute } from "@/app/api/projects/[id]/summary/route";
 import { POST as transitionRoute } from "@/app/api/workflows/transition/route";
-import { makeClient, makeExpense, makeInvoice, makeQuote, makeUser, makeWorkflowDefinition } from "@/tests/setup/factories";
+import { makeClient, makeExpense, makeInvoice, makeQuote, makeUser, makeWorkflowDefinition, makeWorkItem } from "@/tests/setup/factories";
 import { clearDb, startMongo, stopMongo } from "@/tests/setup/mongo";
 import { projectListQuerySchema, type CreateProjectInput } from "@/validators/project.schema";
 
@@ -279,5 +279,28 @@ describe("routes", () => {
     const ok = await transitionRoute(request("/api/workflows/transition", "POST", { entity: "project", recordId: String(hidden._id), to: "works" }));
     expect(ok.status).toBe(200);
     expect((await Project.findOne({ _id: hidden._id }).lean())?.workflowStep).toBe("works");
+  });
+});
+
+describe("test report v3 I7: sorting by budget and progress", () => {
+  it("orders by progress (chantiers without work items last) and by budget only with the financial right", async () => {
+    const half = await create(A, { name: "Half", budget: { amountExclTax: 5000 } } as Partial<CreateProjectInput>);
+    const done = await create(A, { name: "Done", budget: { amountExclTax: 20000 } } as Partial<CreateProjectInput>);
+    await create(A, { name: "None", budget: { amountExclTax: 100 } } as Partial<CreateProjectInput>);
+    await makeWorkItem({ companyId: A.companyId, projectId: half._id, order: 0, description: "Membrane", completedPercent: 50, status: "in_progress" });
+    await makeWorkItem({ companyId: A.companyId, projectId: done._id, order: 0, description: "Membrane", completedPercent: 100, status: "done" });
+
+    const names = (result: Awaited<ReturnType<typeof list>>) => result.items.map((item) => item.name);
+    expect(names(await list(A, admin(A), { sortBy: "progress", sortOrder: "desc" }))).toEqual(["Done", "Half", "None"]);
+    expect(names(await list(A, admin(A), { sortBy: "progress", sortOrder: "asc" }))).toEqual(["Half", "Done", "None"]);
+    const page2 = await list(A, admin(A), { sortBy: "progress", sortOrder: "desc", limit: 1, page: 2 });
+    expect(names(page2)).toEqual(["Half"]);
+    expect(page2.pagination.total).toBe(3);
+
+    const byBudget = await listProjects({ companyId: A.companyId, scope: A.scope, access: admin(A), query: projectListQuerySchema.parse({ sortBy: "budget", sortOrder: "desc" }), canViewFinancials: true });
+    expect(names(byBudget)).toEqual(["Done", "Half", "None"]);
+    // Without the financial right the budget order would reveal the amounts: it falls back to the last update.
+    const hidden = await list(A, admin(A), { sortBy: "budget", sortOrder: "desc" });
+    expect(names(hidden)).toEqual(["None", "Done", "Half"]);
   });
 });

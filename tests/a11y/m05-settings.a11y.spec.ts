@@ -39,11 +39,12 @@ const SCENARIOS: Scenario[] = [
     },
   },
   {
-    name: "profile notification preferences",
+    name: "account notification preferences",
     role: "administrator",
     include: PREFS_CARD,
     open: async (page) => {
-      await page.goto("/profile");
+      // Test report v3 I17: notifications, password and tour moved from the company profile to « Mon compte ».
+      await page.goto("/account");
       const card = page.getByTestId("notification-prefs");
       await card.scrollIntoViewIfNeeded();
       await expect(card.getByTestId("prefs-push")).toBeVisible();
@@ -51,20 +52,28 @@ const SCENARIOS: Scenario[] = [
     },
   },
   {
-    name: "profile (whole page)",
+    name: "account (whole page)",
     role: "administrator",
     open: async (page) => {
-      await page.goto("/profile");
+      await page.goto("/account");
       await expect(page.getByLabel(/current password|mot de passe actuel/i)).toBeVisible();
       await expect(page.getByTestId("notification-prefs").getByTestId("prefs-push")).toBeVisible();
     },
   },
   {
-    name: "profile notification preferences (technician)",
+    name: "company profile (whole page)",
+    role: "administrator",
+    open: async (page) => {
+      await page.goto("/profile");
+      await expect(page.getByTestId("profile-insurance")).toBeVisible();
+    },
+  },
+  {
+    name: "account notification preferences (technician)",
     role: "technician",
     include: PREFS_CARD,
     open: async (page) => {
-      await page.goto("/profile");
+      await page.goto("/account");
       await expect(page.getByTestId("notification-prefs").getByTestId("prefs-push")).toBeVisible();
     },
   },

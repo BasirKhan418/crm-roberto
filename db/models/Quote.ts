@@ -347,6 +347,30 @@ const QuoteSchema = new mongoose.Schema(
       maxlength: [200, "Subject cannot exceed 200 characters"],
     },
 
+    // Test report v3 I23 / I14: address of the works (building trades), printed on the quote and the signing page.
+    siteAddress: { type: String, trim: true, default: null, maxlength: [300, "Site address cannot exceed 300 characters"] },
+    // v3 I14: planned dates of the works (from the tender's conditions or typed), copied to the chantier.
+    plannedStartDate: { type: Date, default: null },
+    plannedEndDate: { type: Date, default: null },
+    // v3 I14: payment schedule ("30 % à la commande, 40 %…, 30 %…"); percentages add up to 100 (or empty).
+    paymentSchedule: {
+      type: [
+        {
+          _id: false,
+          label: { type: String, trim: true, default: "", maxlength: 120 },
+          percent: { type: Number, required: true, min: 0, max: 100 },
+        },
+      ],
+      default: [],
+    },
+    // v3 C6: retenue de garantie announced on the quote (percent of each situation incl. VAT, 0 = none) and how long
+    // it is held; copied to the chantier's billing schedule (lib/construction/retention.ts).
+    retentionPercent: { type: Number, default: 0, min: 0, max: 10 },
+    retentionMonths: { type: Number, default: 12, min: 0, max: 120 },
+    // v3 I22: who the invoices go to when it is not the maître d'ouvrage (null = the client itself).
+    billToClientId: { type: mongoose.Schema.Types.ObjectId, ref: "Client", default: null },
+    billToSnapshot: { type: ClientSnapshotSchema, default: null },
+
     signatureToken: {
       type: String,
       default: null,

@@ -12,6 +12,7 @@ import {
   assignedUsersByProject,
   completedQuantityAt,
   computeProjectDashboardFinancials,
+  contractOf,
   computeScheduleStatus,
   computeTeam,
   computeWorkItemCompleted,
@@ -128,6 +129,15 @@ describe("golden dataset M08 §5", () => {
       completedNotInvoicedHT: EUR(1200),
       remainingToInvoiceOnContractHT: EUR(4700),
     });
+  });
+
+  it("a chantier made by hand (no work item) takes its budget as contract (report v3 I12)", () => {
+    const handMade: DashboardProjectInputs = { workItems: [], progress: new Map(), amendments: [], invoices: [], creditNotes: [], payments: [], budgetHT: EUR(12000) };
+    expect(computeProjectDashboardFinancials(handMade, ASOF)).toMatchObject({ contractualHT: EUR(12000), completedHT: 0, progressPct: 0, remainingToInvoiceOnContractHT: EUR(12000) });
+    // With work items, their value stays the contract; without budget either, the contract is 0.
+    expect(computeProjectDashboardFinancials({ ...P1, budgetHT: EUR(1) }, ASOF).contractualHT).toBe(EUR(9000));
+    expect(computeProjectDashboardFinancials({ ...handMade, budgetHT: null }, ASOF).contractualHT).toBe(0);
+    expect(contractOf({ workItems: [], budgetHT: 0 }, 0)).toBe(0);
   });
 
   it("P1 is behind schedule (expected 73.3333, gap 12.2222 > 10) and not overdue", () => {
@@ -341,7 +351,11 @@ describe("K19 computeScheduleStatus", () => {
     { name: "after end but 100 → not overdue", patch: { asOfDay: "2027-01-05", progressPct: 100 }, expected: { expectedPct: 100, gapPts: 0, overdue: false, behind: false, scheduleStatus: "on_track" } },
     { name: "overdue and behind → overdue wins", patch: { asOfDay: "2027-01-05", progressPct: 10 }, expected: { expectedPct: 100, gapPts: 90, overdue: true, behind: true, scheduleStatus: "overdue" } },
     { name: "gap exactly at threshold is not behind", patch: { asOfDay: "2026-12-01", progressPct: 40 }, expected: { expectedPct: 50, gapPts: 10, overdue: false, behind: false, scheduleStatus: "on_track" } },
-    { name: "planned project is never behind", patch: { status: "planned", asOfDay: "2026-12-01", progressPct: 0 }, expected: { expectedPct: 50, gapPts: 50, overdue: false, behind: false, scheduleStatus: "on_track" } },
+    { name: "planned but started and nothing done → behind (report v3 I12)", patch: { status: "planned", asOfDay: "2026-12-01", progressPct: 0 }, expected: { expectedPct: 50, gapPts: 50, overdue: false, behind: true, scheduleStatus: "behind" } },
+    { name: "planned, not started yet → on track", patch: { status: "planned", asOfDay: "2026-10-20", progressPct: 0 }, expected: { expectedPct: 0, gapPts: 0, overdue: false, behind: false, scheduleStatus: "on_track" } },
+    { name: "started, expected 7.4 % and 0 % done → behind (report v3 I12)", patch: { startDate: "2026-12-10", endDate: "2027-03-28", asOfDay: "2026-12-18", progressPct: 0 }, expected: { expectedPct: 7.4074, gapPts: 7.4074, overdue: false, behind: true, scheduleStatus: "behind" } },
+    { name: "started, a little done, gap under the threshold → on track", patch: { startDate: "2026-12-10", endDate: "2027-03-28", asOfDay: "2026-12-18", progressPct: 2 }, expected: { expectedPct: 7.4074, gapPts: 5.4074, overdue: false, behind: false, scheduleStatus: "on_track" } },
+    { name: "on hold is never behind", patch: { status: "on_hold", asOfDay: "2026-12-01", progressPct: 0 }, expected: { expectedPct: 50, gapPts: 50, overdue: false, behind: false, scheduleStatus: "on_track" } },
     { name: "completed project is never overdue", patch: { status: "completed", asOfDay: "2027-02-01", progressPct: 80 }, expected: { expectedPct: 100, gapPts: 20, overdue: false, behind: false, scheduleStatus: "on_track" } },
     { name: "cancelled project is never overdue", patch: { status: "cancelled", asOfDay: "2027-02-01", progressPct: 80 }, expected: { expectedPct: 100, gapPts: 20, overdue: false, behind: false, scheduleStatus: "on_track" } },
     { name: "start = end, on that day → 100", patch: { startDate: "2026-12-15", endDate: "2026-12-15", progressPct: 100 }, expected: { expectedPct: 100, gapPts: 0, overdue: false, behind: false, scheduleStatus: "on_track" } },

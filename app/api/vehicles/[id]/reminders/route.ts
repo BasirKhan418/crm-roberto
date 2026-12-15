@@ -1,8 +1,9 @@
 import { NextRequest, NextResponse } from "next/server";
 
-import { createVehicleReminder, listVehicleReminders } from "@/db/repository/vehicle";
+import { createVehicleReminder, getVehicle, listVehicleReminders } from "@/db/repository/vehicle";
 import { authorizeCompanyRoute } from "@/lib/company-route-access";
 import { failureResponse, internalError, readJson } from "@/lib/projects/http";
+import { createI18nKey } from "@/lib/i18n/messages";
 import { buildValidationError } from "@/utils/api/validation";
 import { createVehicleReminderSchema } from "@/validators/vehicle.schema";
 
@@ -14,6 +15,9 @@ export async function GET(_request: NextRequest, { params }: RouteParams) {
     const auth = await authorizeCompanyRoute({ moduleKey: "clients", action: "view" });
     if (!auth.success) return auth.response;
     const { id } = await params;
+    // Unknown or another company's vehicle: 404, like the vehicle itself (not an empty list).
+    const vehicle = await getVehicle({ companyId: auth.companyObjectId, scope: auth.tenant, id });
+    if (!vehicle) return NextResponse.json({ success: false, message: createI18nKey("vehicles.errors.notFound") }, { status: 404 });
     return NextResponse.json({ success: true, items: await listVehicleReminders({ companyId: auth.companyObjectId, vehicleId: id }) });
   } catch (error) {
     return internalError("GET /api/vehicles/[id]/reminders", error);

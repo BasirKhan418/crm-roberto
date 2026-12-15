@@ -7,14 +7,20 @@ import { toast } from 'sonner';
 import { CustomFieldsSection, extractCustomFieldErrors, type CustomFieldErrors } from '@/components/custom-fields/CustomFieldsSection';
 import BaseAddModal from '@/components/modals/BaseAddModal';
 import { Button } from '@/components/ui/button';
+import { CountrySelect } from '@/components/ui/country-select';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { useLocale } from '@/components/providers/locale-provider';
+import { useAuthMe } from '@/hooks/useAuthMe';
+import { translate } from '@/lib/i18n/messages';
+import { CLIENT_ROLES, clientRolesOf, type ClientRole } from '@/lib/clients/roles';
+import { showsConstruction } from '@/lib/industry/modules';
 import type { CustomFieldValues } from '@/lib/custom-fields/constants';
 import { resolveTranslatedError } from '@/lib/i18n/messages';
 import { localizeServerMessage } from "@/lib/i18n/client-locale";
 import { companyText } from '@/lib/i18n/company-text';
+import { noAutofill } from '@/lib/no-autofill';
 
 type ClientType = 'company' | 'individual';
 
@@ -81,6 +87,8 @@ interface AddClientModalProps {
   initialData?: {
     customFields?: CustomFieldValues | null;
     clientType?: ClientType | null;
+    /** Test report v3 I22: roles on building jobs. */
+    roles?: string[] | null;
     title?: string | null;
     firstName?: string | null;
     lastName?: string | null;
@@ -285,6 +293,9 @@ export default function AddClientModal({
   const [customFieldErrors, setCustomFieldErrors] = useState<CustomFieldErrors | null>(null);
   const [titleSelection, setTitleSelection] = useState<TitleSelectValue>('Mr');
   const [customTitle, setCustomTitle] = useState('');
+  const { user: me } = useAuthMe();
+  const siteRoles = showsConstruction(me);
+  const [roles, setRoles] = useState<ClientRole[]>(() => clientRolesOf(initialData?.roles));
   const [form, setForm] = useState({
     clientType: '' as '' | ClientType,
     title: 'Mr',
@@ -439,6 +450,7 @@ export default function AddClientModal({
         privatePhone: form.clientType === 'individual' ? valueOr(form.privatePhone, emptyValue) : emptyValue,
         mobilePhone: valueOr(form.mobilePhone, emptyValue),
         additionalDescription: valueOr(form.additionalDescription, emptyValue),
+        ...(siteRoles ? { roles } : {}),
         billingAddress: isEditMode ? (initialData?.billingAddress ?? null) : undefined,
         customFields,
       };
@@ -546,7 +558,7 @@ export default function AddClientModal({
 
         {form.clientType === 'company' ? (
           <>
-            <div className="space-y-1.5"><FieldLabel text={t.companyName} required htmlFor="client-field-companyName" /><Input id="client-field-companyName" value={form.companyName} onChange={(e) => setForm((p) => ({ ...p, companyName: e.target.value }))} /></div>
+            <div className="space-y-1.5"><FieldLabel text={t.companyName} required htmlFor="client-field-companyName" /><Input id="client-field-companyName" {...noAutofill('client-companyName')} value={form.companyName} onChange={(e) => setForm((p) => ({ ...p, companyName: e.target.value }))} /></div>
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
               <div className="space-y-1.5"><FieldLabel text={t.vatNumber} htmlFor="client-field-vatNumber" /><Input id="client-field-vatNumber" value={form.vatNumber} onChange={(e) => setForm((p) => ({ ...p, vatNumber: e.target.value }))} /></div>
               <div className="space-y-1.5"><FieldLabel text={t.rcsNumber} htmlFor="client-field-rcsNumber" /><Input id="client-field-rcsNumber" value={form.rcsNumber} onChange={(e) => setForm((p) => ({ ...p, rcsNumber: e.target.value }))} /></div>
@@ -583,8 +595,8 @@ export default function AddClientModal({
               </div>
             ) : null}
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-              <div className="space-y-1.5"><FieldLabel text={t.firstName} required htmlFor="client-field-firstName" /><Input id="client-field-firstName" value={form.firstName} onChange={(e) => setForm((p) => ({ ...p, firstName: e.target.value }))} /></div>
-              <div className="space-y-1.5"><FieldLabel text={t.lastName} required htmlFor="client-field-lastName" /><Input id="client-field-lastName" value={form.lastName} onChange={(e) => setForm((p) => ({ ...p, lastName: e.target.value }))} /></div>
+              <div className="space-y-1.5"><FieldLabel text={t.firstName} required htmlFor="client-field-firstName" /><Input id="client-field-firstName" {...noAutofill('client-firstName')} value={form.firstName} onChange={(e) => setForm((p) => ({ ...p, firstName: e.target.value }))} /></div>
+              <div className="space-y-1.5"><FieldLabel text={t.lastName} required htmlFor="client-field-lastName" /><Input id="client-field-lastName" {...noAutofill('client-lastName')} value={form.lastName} onChange={(e) => setForm((p) => ({ ...p, lastName: e.target.value }))} /></div>
             </div>
           </>
         ) : null}
@@ -592,11 +604,11 @@ export default function AddClientModal({
         {form.clientType ? (
           <>
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-              <div className="space-y-1.5"><FieldLabel text={t.streetNumber} htmlFor="client-field-streetNumber" /><Input id="client-field-streetNumber" value={form.streetNumber} onChange={(e) => setForm((p) => ({ ...p, streetNumber: e.target.value }))} /></div>
-              <div className="space-y-1.5"><FieldLabel text={t.streetName} htmlFor="client-field-streetName" /><Input id="client-field-streetName" value={form.streetName} onChange={(e) => setForm((p) => ({ ...p, streetName: e.target.value }))} /></div>
-              <div className="space-y-1.5"><FieldLabel text={t.postalCode} htmlFor="client-field-postalCode" /><Input id="client-field-postalCode" value={form.postalCode} onChange={(e) => setForm((p) => ({ ...p, postalCode: e.target.value }))} /></div>
-              <div className="space-y-1.5"><FieldLabel text={t.city} htmlFor="client-field-city" /><Input id="client-field-city" value={form.city} onChange={(e) => setForm((p) => ({ ...p, city: e.target.value }))} /></div>
-              <div className="space-y-1.5 sm:col-span-2"><FieldLabel text={t.country} htmlFor="client-field-country" /><Input id="client-field-country" value={form.country} onChange={(e) => setForm((p) => ({ ...p, country: e.target.value }))} /></div>
+              <div className="space-y-1.5"><FieldLabel text={t.streetNumber} htmlFor="client-field-streetNumber" /><Input id="client-field-streetNumber" {...noAutofill('client-streetNumber')} value={form.streetNumber} onChange={(e) => setForm((p) => ({ ...p, streetNumber: e.target.value }))} /></div>
+              <div className="space-y-1.5"><FieldLabel text={t.streetName} htmlFor="client-field-streetName" /><Input id="client-field-streetName" {...noAutofill('client-streetName')} value={form.streetName} onChange={(e) => setForm((p) => ({ ...p, streetName: e.target.value }))} /></div>
+              <div className="space-y-1.5"><FieldLabel text={t.postalCode} htmlFor="client-field-postalCode" /><Input id="client-field-postalCode" {...noAutofill('client-postalCode')} value={form.postalCode} onChange={(e) => setForm((p) => ({ ...p, postalCode: e.target.value }))} /></div>
+              <div className="space-y-1.5"><FieldLabel text={t.city} htmlFor="client-field-city" /><Input id="client-field-city" {...noAutofill('client-city')} value={form.city} onChange={(e) => setForm((p) => ({ ...p, city: e.target.value }))} /></div>
+              <div className="space-y-1.5 sm:col-span-2"><FieldLabel text={t.country} htmlFor="client-field-country" /><CountrySelect id="client-field-country" testId="client-field-country" value={form.country} onChange={(country) => setForm((p) => ({ ...p, country }))} locale={locale === 'en' ? 'en' : 'fr'} mode="name" /></div>
             </div>
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
               <div className="space-y-1.5"><FieldLabel text={t.bankName} htmlFor="client-field-bankName" /><Input id="client-field-bankName" value={form.bankName} onChange={(e) => setForm((p) => ({ ...p, bankName: e.target.value }))} /></div>
@@ -666,6 +678,29 @@ export default function AddClientModal({
               />
             </div>
           </>
+        ) : null}
+        {form.clientType && siteRoles ? (
+          <fieldset className="space-y-2" data-testid="client-roles">
+            <legend className="text-sm font-medium">{translate(locale, 'clientRoles.label')}</legend>
+            <div className="flex flex-wrap gap-2">
+              {CLIENT_ROLES.map((role) => {
+                const active = roles.includes(role);
+                return (
+                  <button
+                    key={role}
+                    type="button"
+                    aria-pressed={active}
+                    data-testid={`client-role-${role}`}
+                    onClick={() => setRoles((prev) => (prev.includes(role) ? prev.filter((item) => item !== role) : clientRolesOf([...prev, role])))}
+                    className={`rounded-full border px-3 py-1 text-xs font-medium transition-colors ${active ? 'border-primary bg-primary text-primary-foreground' : 'border-border bg-background text-muted-foreground hover:bg-muted hover:text-foreground'}`}
+                  >
+                    {translate(locale, `clientRoles.${role}`)}
+                  </button>
+                );
+              })}
+            </div>
+            <p className="text-xs text-muted-foreground">{translate(locale, 'clientRoles.hint')}</p>
+          </fieldset>
         ) : null}
         {form.clientType ? (
           <CustomFieldsSection entity="client" value={customFields} onChange={setCustomFields} errors={customFieldErrors} disabled={loading} />

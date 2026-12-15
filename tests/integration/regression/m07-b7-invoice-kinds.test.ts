@@ -148,7 +148,8 @@ describe("reminders and recurrence", () => {
 describe("profitability", () => {
   it("project revenue subtracts credit notes (M03-D40, M07/B7)", async () => {
     const profitability = await getProjectProfitability({ companyId: W.companyId, access: { userId: String(W.ownerId), role: "administrator", canManage: true }, id: String(W.projectId) });
-    expect(profitability?.revenue).toBe(660000);
+    // Invoice totals are cents; profitability reports euros (report v3 C10).
+    expect(profitability?.revenue).toBe(6600);
     expect(profitability?.revenueEstimated).toBe(false);
   });
 });

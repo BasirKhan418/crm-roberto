@@ -28,12 +28,15 @@ type Result = { items: PurchaseOrderItem[]; unassigned: Unassigned[] };
 export function ShortageOrdersDialog({
   projectId,
   shortages,
+  requirementIds,
   canViewPurchaseOrders,
   onOpenChange,
   onDone,
 }: {
   projectId: string;
   shortages: readonly RequirementItem[];
+  /** Test report v3 I6: « Commander » on one row orders only that requirement. */
+  requirementIds?: string[];
   canViewPurchaseOrders: boolean;
   onOpenChange: (open: boolean) => void;
   onDone: () => void;
@@ -48,7 +51,7 @@ export function ShortageOrdersDialog({
   async function create() {
     setSaving(true);
     setError(null);
-    const response = await sendBusinessRequest<Result>('/api/purchase-orders/from-shortages', 'POST', { projectId });
+    const response = await sendBusinessRequest<Result>('/api/purchase-orders/from-shortages', 'POST', requirementIds?.length ? { projectId, requirementIds } : { projectId });
     setSaving(false);
     if (!response.ok) {
       setError(apiMessageText(locale, response.message));

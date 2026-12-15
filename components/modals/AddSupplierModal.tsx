@@ -11,6 +11,7 @@ import { Label } from '@/components/ui/label';
 import { useLocale } from '@/components/providers/locale-provider';
 import { resolveTranslatedError } from '@/lib/i18n/messages';
 import { localizeServerMessage } from "@/lib/i18n/client-locale";
+import { noAutofill } from '@/lib/no-autofill';
 
 interface AddSupplierModalProps {
   onClose: () => void;
@@ -151,20 +152,20 @@ export default function AddSupplierModal({ onClose, onSuccess }: AddSupplierModa
         </div>
         <div className="space-y-1.5">
           <Label>{t.streetNumber}</Label>
-          <Input value={form.streetNumber} onChange={(e) => setForm((p) => ({ ...p, streetNumber: e.target.value }))} />
+          <Input {...noAutofill('supplier-streetNumber')} value={form.streetNumber} onChange={(e) => setForm((p) => ({ ...p, streetNumber: e.target.value }))} />
         </div>
         <div className="space-y-1.5">
           <Label>{t.streetName}</Label>
-          <Input value={form.streetName} onChange={(e) => setForm((p) => ({ ...p, streetName: e.target.value }))} />
+          <Input {...noAutofill('supplier-streetName')} value={form.streetName} onChange={(e) => setForm((p) => ({ ...p, streetName: e.target.value }))} />
         </div>
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
           <div className="space-y-1.5">
             <Label>{t.postalCode}</Label>
-            <Input value={form.postalCode} onChange={(e) => setForm((p) => ({ ...p, postalCode: e.target.value }))} />
+            <Input {...noAutofill('supplier-postalCode')} value={form.postalCode} onChange={(e) => setForm((p) => ({ ...p, postalCode: e.target.value }))} />
           </div>
           <div className="space-y-1.5">
             <Label>{t.city}</Label>
-            <Input value={form.city} onChange={(e) => setForm((p) => ({ ...p, city: e.target.value }))} />
+            <Input {...noAutofill('supplier-city')} value={form.city} onChange={(e) => setForm((p) => ({ ...p, city: e.target.value }))} />
           </div>
         </div>
         <div className="space-y-1.5">

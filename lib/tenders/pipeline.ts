@@ -7,6 +7,7 @@
 import type { TenderRowRecord } from "@/db/repository/tender";
 import { shouldUseAi, structureWithAi } from "@/lib/tenders/ai-structure";
 import { classifyLines, finalizeRows } from "@/lib/tenders/classify";
+import { detectDocumentInfo, type TenderDocumentInfo } from "@/lib/tenders/document-info";
 import type { TenderSourceType } from "@/lib/tenders/constants";
 import { TenderExtractionError } from "@/lib/tenders/errors";
 import { extractCsv } from "@/lib/tenders/extract/csv";
@@ -37,7 +38,27 @@ export type PipelineResult = {
   aiModel: string | null;
   /** Present when the AI step ran: what the validator accepted / refused. */
   aiReport?: ValidationReport & { failedChunks: number };
+  /** v3 I14: header / totals / conditions found in the document (their rows are hidden). */
+  documentInfo: TenderDocumentInfo;
 };
+
+/**
+ * v3 I14 + C11: hides the header / totals / conditions rows (kept, restorable, with the reason) and gives the
+ * articles without a VAT rate the document's rate ("TVA (17 %)"). Pure.
+ */
+export function applyDocumentInfo(rows: TenderRowRecord[]): { rows: TenderRowRecord[]; documentInfo: TenderDocumentInfo } {
+  const { info, hidden } = detectDocumentInfo(rows);
+  const vatRate = info.totals.vatRate;
+  return {
+    documentInfo: info,
+    rows: rows.map((row, index) => {
+      const reason = hidden.get(index);
+      const next: TenderRowRecord = reason ? { ...row, hidden: true, hiddenReason: reason } : row;
+      if (next.kind === "item" && next.vatRate === null && vatRate !== null) return { ...next, vatRate };
+      return next;
+    }),
+  };
+}
 
 /** Runs the engine of `sourceType`; reading progress is reported between 5 and 80 %. */
 export async function runEngine(input: PipelineInput): Promise<EngineResult> {
@@ -93,8 +114,10 @@ export async function runTenderPipeline(input: PipelineInput): Promise<PipelineR
   }
 
   await input.onProgress?.(95);
+  const { rows, documentInfo } = applyDocumentInfo(finalizeRows(drafts));
   return {
-    rows: finalizeRows(drafts),
+    rows,
+    documentInfo,
     method,
     columnMap: engine.columnMap,
     removedHeaders: engine.removedHeaders,

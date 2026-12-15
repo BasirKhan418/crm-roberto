@@ -97,7 +97,9 @@ describe("tender extraction accuracy", () => {
   for (const fixture of FIXTURES.filter((entry) => !entry.native)) {
     it(`${fixture.file}: ≥ 95 % rows matched in order, ≥ 95 % exact quantities, every mismatch flagged`, async () => {
       const { expected, result, detected, durationMs } = await run(fixture);
-      const actual = result.rows.filter((row) => !row.hidden);
+      // Rows the document-info step hides (title, summary, conditions: report v3 I14) are still extracted and can be
+      // restored in review, so they count; rows hidden for any other reason do not.
+      const actual = result.rows.filter((row) => !row.hidden || Boolean(row.hiddenReason));
       let cursor = 0;
       const matches: Array<{ expected: ExpectedRow; actual: TenderRowRecord; actualIndex: number }> = [];
       for (const row of expected) {

@@ -32,6 +32,7 @@ export async function GET(request: NextRequest) {
       granularity: query.granularity,
       supervisorId: query.supervisorId ?? null,
       status: query.status ?? null,
+      step: query.step ?? null,
       search: query.search ?? null,
       today,
       canViewFinancials,

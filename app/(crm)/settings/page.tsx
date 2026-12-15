@@ -1,7 +1,7 @@
 'use client';
 
 import type { ReactNode } from 'react';
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 
 import Link from 'next/link';
 import {
@@ -10,51 +10,32 @@ import {
   Building2Icon,
   CheckCircle2Icon,
   CreditCardIcon,
-  FileStackIcon,
   FileTextIcon,
   GlobeIcon,
   HashIcon,
   ListPlusIcon,
-  Loader2Icon,
   MailIcon,
   Repeat2Icon,
   ShieldCheckIcon,
   SmartphoneIcon,
   WorkflowIcon,
 } from 'lucide-react';
-import { toast } from 'sonner';
 
 import ReminderSettingsPage from '@/app/(crm)/settings/reminders/page';
 import StripeSettingsPage from '@/app/(crm)/settings/stripe/page';
 import { useLocale } from '@/components/providers/locale-provider';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
-import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
 import { CompanyUsageCard } from '@/components/usage/company-usage-card';
 import { useAuthMe } from '@/hooks/useAuthMe';
 import { canAccessCrmPath } from '@/lib/route-access';
-import { resolveTranslatedError, formatInvoiceDisplayNumber } from '@/lib/i18n/messages';
-import { localizeServerMessage } from "@/lib/i18n/client-locale";
 import { companyText } from '@/lib/i18n/company-text';
 
-type SettingsCenterSection = 'payments' | 'reminders' | 'templates' | 'recurrence' | 'company';
-
-type CompanySettingsForm = {
-  companyName: string;
-  ownerName: string;
-  businessEmail: string;
-  phone: string;
-  vatNumber: string;
-};
-
-const EMPTY_COMPANY_FORM: CompanySettingsForm = {
-  companyName: '',
-  ownerName: '',
-  businessEmail: '',
-  phone: '',
-  vatNumber: '',
-};
+/**
+ * Test report v3 I21: the company details live in the company profile only; this overview links to it instead of
+ * repeating a smaller form.
+ */
+type SettingsCenterSection = 'payments' | 'reminders' | 'templates' | 'recurrence';
 
 const settingsCenterMessages = {
   en: {
@@ -75,9 +56,9 @@ const settingsCenterMessages = {
         title: 'Recurrence',
         description: 'Automatically repeat invoices on a schedule.',
       },
-      company: {
-        title: 'Company & Invoice',
-        description: 'Your business name, VAT, and contact details.',
+      profile: {
+        title: 'Company profile',
+        description: 'Name, address, legal details, bank, insurance and logo printed on your documents.',
       },
       customFields: {
         title: 'Custom fields',
@@ -125,28 +106,6 @@ const settingsCenterMessages = {
     recurrenceCapabilities: ['Auto-generate each cycle', 'Auto-send to client', 'Monthly / quarterly / yearly', 'Custom intervals'],
     recurrencePrimary: 'Open invoice list',
     recurrenceSecondary: 'Create new invoice',
-    companyTitle: 'Your business details',
-    companyDescription: 'This information appears on invoices and reminder emails sent to your clients.',
-    companyLoading: 'Loading company settings...',
-    companyLoadFailed: 'Failed to load company settings',
-    companySaveFailed: 'Failed to save company settings',
-    companySaved: 'Company settings saved',
-    companyFields: {
-      companyName: 'Company name',
-      ownerName: 'Owner name',
-      businessEmail: 'Business email',
-      phone: 'Phone number',
-      vatNumber: 'VAT number',
-    },
-    saveCompany: 'Save changes',
-    savingCompany: 'Saving...',
-    numberingTitle: 'Invoice numbering',
-    numberingDescription:
-      'Invoice numbers are assigned automatically in sequence. The format shown below is how they appear on documents.',
-    numberingPattern: 'Example invoice number',
-    numberingSystem: 'Sequential, automatic numbering',
-    numberingSystemHelp: 'Numbers are managed by the system and cannot be manually changed.',
-    openFullProfile: 'Edit full company profile',
   },
   fr: {
     sections: {
@@ -166,9 +125,9 @@ const settingsCenterMessages = {
         title: 'Récurrence',
         description: 'Répétez automatiquement les factures selon un calendrier.',
       },
-      company: {
-        title: 'Société & Facture',
-        description: 'Nom, TVA et coordonnées de votre entreprise.',
+      profile: {
+        title: 'Profil d’entreprise',
+        description: 'Nom, adresse, mentions légales, banque, assurances et logo imprimés sur vos documents.',
       },
       customFields: {
         title: 'Champs personnalisés',
@@ -216,28 +175,6 @@ const settingsCenterMessages = {
     recurrenceCapabilities: ['Génération automatique', 'Envoi automatique', 'Mensuel / trimestriel / annuel', 'Intervalles personnalisés'],
     recurrencePrimary: 'Ouvrir la liste des factures',
     recurrenceSecondary: 'Créer une facture',
-    companyTitle: 'Informations de votre entreprise',
-    companyDescription: 'Ces informations apparaissent sur les factures et les e-mails de relance envoyés à vos clients.',
-    companyLoading: 'Chargement des paramètres société...',
-    companyLoadFailed: 'Impossible de charger les paramètres société',
-    companySaveFailed: 'Impossible d\'enregistrer les paramètres société',
-    companySaved: 'Paramètres société enregistrés',
-    companyFields: {
-      companyName: 'Nom de l\'entreprise',
-      ownerName: 'Nom du propriétaire',
-      businessEmail: 'E-mail professionnel',
-      phone: 'Numéro de téléphone',
-      vatNumber: 'Numéro de TVA',
-    },
-    saveCompany: 'Enregistrer',
-    savingCompany: 'Enregistrement...',
-    numberingTitle: 'Numérotation des factures',
-    numberingDescription:
-      'Les numéros de facture sont attribués automatiquement en séquence. Le format ci-dessous correspond à leur affichage sur les documents.',
-    numberingPattern: 'Exemple de numéro de facture',
-    numberingSystem: 'Numérotation séquentielle automatique',
-    numberingSystemHelp: 'Les numéros sont gérés par le système et ne peuvent pas être modifiés manuellement.',
-    openFullProfile: 'Modifier le profil complet',
   },
 } as const;
 
@@ -307,10 +244,11 @@ function UtilityCard({
   );
 }
 
-type ConfigurationKey = 'customFields' | 'numbering' | 'workflows' | 'companyDefaults';
+type ConfigurationKey = 'profile' | 'customFields' | 'numbering' | 'workflows' | 'companyDefaults';
 
 /** M02/F1: links to the company configuration pages (shown only with permission AND feature). */
 const CONFIGURATION_LINKS: Array<{ key: ConfigurationKey; href: string; testId: string; icon: ReactNode }> = [
+  { key: 'profile', href: '/profile', testId: 'settings-card-profile', icon: <Building2Icon className="size-5" /> },
   { key: 'customFields', href: '/settings/custom-fields', testId: 'settings-card-custom-fields', icon: <ListPlusIcon className="size-5" /> },
   { key: 'numbering', href: '/settings/numbering', testId: 'settings-card-numbering', icon: <HashIcon className="size-5" /> },
   { key: 'workflows', href: '/settings/workflows', testId: 'settings-card-workflows', icon: <WorkflowIcon className="size-5" /> },
@@ -327,7 +265,7 @@ function ConfigurationLinks({ title, sections }: { title: string; sections: Reco
       <h2 id="settings-configuration-title" className="text-sm font-semibold text-muted-foreground">
         {title}
       </h2>
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3">
         {visible.map((link) => (
           <Link key={link.key} href={link.href} data-testid={link.testId} className="group rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
             <Card className="h-full border-border/60 bg-card shadow-sm transition-colors group-hover:border-primary/40">
@@ -356,84 +294,6 @@ export default function SettingsHomePage() {
   const t = companyText(settingsCenterMessages[locale], locale);
 
   const [activeSection, setActiveSection] = useState<SettingsCenterSection>('payments');
-  const [companyForm, setCompanyForm] = useState<CompanySettingsForm>(EMPTY_COMPANY_FORM);
-  const [companyExists, setCompanyExists] = useState(false);
-  const [companyLoading, setCompanyLoading] = useState(true);
-  const [companySaving, setCompanySaving] = useState(false);
-
-  useEffect(() => {
-    let cancelled = false;
-
-    const loadCompanyProfile = async () => {
-      setCompanyLoading(true);
-      try {
-        const response = await fetch('/api/cprofile', { cache: 'no-store' });
-        const payload = (await response.json()) as {
-          success?: boolean;
-          profile?: Partial<CompanySettingsForm>;
-        };
-
-        if (cancelled) {
-          return;
-        }
-
-        if (!response.ok || !payload.success || !payload.profile) {
-          setCompanyExists(false);
-          setCompanyForm(EMPTY_COMPANY_FORM);
-          return;
-        }
-
-        setCompanyExists(true);
-        setCompanyForm({
-          companyName: payload.profile.companyName ?? '',
-          ownerName: payload.profile.ownerName ?? '',
-          businessEmail: payload.profile.businessEmail ?? '',
-          phone: payload.profile.phone ?? '',
-          vatNumber: payload.profile.vatNumber ?? '',
-        });
-      } catch (error) {
-        if (!cancelled) {
-          toast.error(resolveTranslatedError(locale, error, t.companyLoadFailed));
-        }
-      } finally {
-        if (!cancelled) {
-          setCompanyLoading(false);
-        }
-      }
-    };
-
-    void loadCompanyProfile();
-
-    return () => {
-      cancelled = true;
-    };
-  }, [locale, t.companyLoadFailed]);
-
-  async function handleSaveCompany() {
-    setCompanySaving(true);
-    try {
-      const response = await fetch('/api/cprofile', {
-        method: companyExists ? 'PATCH' : 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ ...companyForm, locale }),
-      });
-
-      const payload = (await response.json()) as { success?: boolean; message?: string };
-      if (!response.ok || !payload.success) {
-        throw new Error(localizeServerMessage(payload.message || t.companySaveFailed));
-      }
-
-      setCompanyExists(true);
-      toast.success(t.companySaved);
-    } catch (error) {
-      toast.error(resolveTranslatedError(locale, error, t.companySaveFailed));
-    } finally {
-      setCompanySaving(false);
-    }
-  }
-
-  const invoiceNumberExample = formatInvoiceDisplayNumber(locale, '2026-0007');
-
   return (
     <div className="space-y-5 sm:space-y-6">
       <ConfigurationLinks title={t.configurationTitle} sections={t.sections} />
@@ -441,7 +301,7 @@ export default function SettingsHomePage() {
       {/* M06/F5: read-only usage of the company (administrators). */}
       <CompanyUsageCard />
 
-      <div className="no-scrollbar -mx-1 flex snap-x gap-2.5 overflow-x-auto px-1 pb-2 sm:grid sm:grid-cols-2 sm:overflow-visible sm:pb-0 xl:grid-cols-5">
+      <div className="no-scrollbar -mx-1 flex snap-x gap-2.5 overflow-x-auto px-1 pb-2 sm:grid sm:grid-cols-2 sm:overflow-visible sm:pb-0 xl:grid-cols-4">
         <SectionSwitchButton
           title={t.sections.payments.title}
           description={t.sections.payments.description}
@@ -469,13 +329,6 @@ export default function SettingsHomePage() {
           active={activeSection === 'recurrence'}
           icon={<Repeat2Icon className="size-5" />}
           onClick={() => setActiveSection('recurrence')}
-        />
-        <SectionSwitchButton
-          title={t.sections.company.title}
-          description={t.sections.company.description}
-          active={activeSection === 'company'}
-          icon={<Building2Icon className="size-5" />}
-          onClick={() => setActiveSection('company')}
         />
       </div>
 
@@ -560,67 +413,6 @@ export default function SettingsHomePage() {
         </div>
       ) : null}
 
-      {activeSection === 'company' ? (
-        <div className="grid grid-cols-1 gap-4 xl:grid-cols-[minmax(0,1.3fr)_minmax(18rem,0.8fr)]">
-          <UtilityCard title={t.companyTitle} description={t.companyDescription} icon={<Building2Icon className="size-5" />}>
-            {companyLoading ? (
-              <div className="flex items-center gap-2 text-sm text-muted-foreground">
-                <Loader2Icon className="size-4 animate-spin" />
-                {t.companyLoading}
-              </div>
-            ) : (
-              <>
-                <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                  <div className="space-y-2">
-                    <Label htmlFor="company-name">{t.companyFields.companyName}</Label>
-                    <Input id="company-name" value={companyForm.companyName} onChange={(event) => setCompanyForm((prev) => ({ ...prev, companyName: event.target.value }))} />
-                  </div>
-                  <div className="space-y-2">
-                    <Label htmlFor="owner-name">{t.companyFields.ownerName}</Label>
-                    <Input id="owner-name" value={companyForm.ownerName} onChange={(event) => setCompanyForm((prev) => ({ ...prev, ownerName: event.target.value }))} />
-                  </div>
-                  <div className="space-y-2">
-                    <Label htmlFor="business-email">{t.companyFields.businessEmail}</Label>
-                    <Input id="business-email" type="email" value={companyForm.businessEmail} onChange={(event) => setCompanyForm((prev) => ({ ...prev, businessEmail: event.target.value }))} />
-                  </div>
-                  <div className="space-y-2">
-                    <Label htmlFor="company-phone">{t.companyFields.phone}</Label>
-                    <Input id="company-phone" value={companyForm.phone} onChange={(event) => setCompanyForm((prev) => ({ ...prev, phone: event.target.value }))} />
-                  </div>
-                </div>
-
-                <div className="space-y-2">
-                  <Label htmlFor="vat-number">{t.companyFields.vatNumber}</Label>
-                  <Input id="vat-number" value={companyForm.vatNumber} onChange={(event) => setCompanyForm((prev) => ({ ...prev, vatNumber: event.target.value }))} />
-                </div>
-
-                <div className="flex flex-col gap-3 sm:flex-row">
-                  <Button type="button" className="w-full sm:w-auto" disabled={companySaving} onClick={() => void handleSaveCompany()}>
-                    {companySaving ? <Loader2Icon className="size-4 animate-spin" /> : null}
-                    {companySaving ? t.savingCompany : t.saveCompany}
-                  </Button>
-                  <Button asChild variant="outline" className="w-full sm:w-auto">
-                    <Link href="/profile">{t.openFullProfile}</Link>
-                  </Button>
-                </div>
-              </>
-            )}
-          </UtilityCard>
-
-          <UtilityCard title={t.numberingTitle} description={t.numberingDescription} icon={<FileStackIcon className="size-5" />}>
-            <div className="space-y-4 rounded-xl border border-border/60 bg-muted/30 p-4">
-              <div>
-                <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">{t.numberingPattern}</p>
-                <p className="mt-1.5 font-mono text-xl font-bold tracking-tight text-foreground">{invoiceNumberExample}</p>
-              </div>
-              <div className="border-t border-border/40 pt-3">
-                <p className="text-sm font-medium text-foreground">{t.numberingSystem}</p>
-                <p className="mt-0.5 text-sm text-muted-foreground">{t.numberingSystemHelp}</p>
-              </div>
-            </div>
-          </UtilityCard>
-        </div>
-      ) : null}
     </div>
   );
 }

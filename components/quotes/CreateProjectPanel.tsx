@@ -20,6 +20,7 @@ import { apiFieldErrors, apiMessageText, sendBusinessRequest } from '@/hooks/bus
 import { useCompanyUsers } from '@/hooks/useCompanyUsers';
 import { useAuthMe } from '@/hooks/useAuthMe';
 import { showsConstruction } from '@/lib/industry/modules';
+import { splitSiteAddress } from '@/lib/quotes/terms';
 import { translate } from '@/lib/i18n/messages';
 import { QUOTE_PROJECT_START_STATUSES } from '@/validators/work-item.schema';
 
@@ -31,6 +32,11 @@ export type QuoteForProject = {
     companyName?: string | null;
     addressDetails?: { streetNumber?: string | null; streetName?: string | null; postalCode?: string | null; city?: string | null; country?: string | null } | null;
   };
+  /** Test report v3 (I13, C6): the chantier takes the quote's subject, site address and planned dates. */
+  subject?: string | null;
+  siteAddress?: string | null;
+  plannedStartDate?: string | null;
+  plannedEndDate?: string | null;
 };
 
 type FormState = {
@@ -47,20 +53,24 @@ type FormState = {
   includeMaterialsFromQuote: boolean;
 };
 
-/** Name = "<client> · <quote number>"; site = the client's address (country only when it is a 2-letter code). */
+/**
+ * Name = the quote's subject, else "<client> · <quote number>"; site = the quote's site address, else the client's
+ * address (country only when it is a 2-letter code); dates = the quote's planned dates.
+ */
 export function initialProjectForm(quote: QuoteForProject): FormState {
   const client = quote.clientSnapshot.companyName?.trim() || quote.clientSnapshot.fullName.trim();
   const address = quote.clientSnapshot.addressDetails ?? {};
-  const country = (address.country ?? '').trim();
+  const site = splitSiteAddress(quote.siteAddress);
+  const country = (site ? site.country : address.country ?? '').trim();
   return {
-    name: `${client} · ${quote.quoteNumber}`.slice(0, 140),
+    name: (quote.subject?.trim() || `${client} · ${quote.quoteNumber}`).slice(0, 140),
     status: 'planned',
-    street: [address.streetNumber, address.streetName].map((part) => (part ?? '').trim()).filter(Boolean).join(' '),
-    postalCode: (address.postalCode ?? '').trim(),
-    city: (address.city ?? '').trim(),
+    street: site ? site.street : [address.streetNumber, address.streetName].map((part) => (part ?? '').trim()).filter(Boolean).join(' '),
+    postalCode: site ? site.postalCode : (address.postalCode ?? '').trim(),
+    city: site ? site.city : (address.city ?? '').trim(),
     country: /^[A-Za-z]{2}$/.test(country) ? country.toUpperCase() : '',
-    startDate: '',
-    endDate: '',
+    startDate: quote.plannedStartDate ? String(quote.plannedStartDate).slice(0, 10) : '',
+    endDate: quote.plannedEndDate ? String(quote.plannedEndDate).slice(0, 10) : '',
     supervisorId: '',
     teamUserIds: [],
     includeMaterialsFromQuote: true,

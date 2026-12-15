@@ -9,7 +9,7 @@ import { toast } from 'sonner';
 import { ResponsivePanel } from '@/components/business/ResponsivePanel';
 import { CustomFieldsSection } from '@/components/custom-fields/CustomFieldsSection';
 import { useLocale } from '@/components/providers/locale-provider';
-import { taskStatusLabel } from '@/components/tasks/TaskStatusBadge';
+import { useTaskStatusLabel } from '@/components/tasks/TaskStatusBadge';
 import {
   AlertDialog,
   AlertDialogAction,
@@ -75,6 +75,7 @@ export function TaskDetailPanel({
   onChanged: () => Promise<unknown>;
 }) {
   const { locale } = useLocale();
+  const statusText = useTaskStatusLabel();
   const t = (key: string, vars?: Record<string, string | number>) => translate(locale, `tasks.ui.detail.${key}`, vars);
   const { task, isLoading, error, mutate } = useTask(taskId);
   const assignees = useTaskAssignees(canEdit);
@@ -186,12 +187,12 @@ export function TaskDetailPanel({
               disabled={!canEdit || busy}
               onChange={(event) => {
                 const to = event.target.value as TaskStatus;
-                void run(`/api/tasks/${task._id}/status`, 'POST', { to }, t('statusChanged', { status: taskStatusLabel(locale, to) }));
+                void run(`/api/tasks/${task._id}/status`, 'POST', { to }, t('statusChanged', { status: statusText(to) }));
               }}
             >
               {TASK_STATUSES.map((status) => (
                 <option key={status} value={status}>
-                  {taskStatusLabel(locale, status)}
+                  {statusText(status)}
                 </option>
               ))}
             </select>

@@ -1,9 +1,9 @@
 /**
  * M04/B3: units of a bill of quantities. The unit is kept VERBATIM on the row ("m²", "M2", "ens"); the
- * normalised code is only used for maths and the UI: m2, ml, u, m3, ens, fft, kg, t, l, h, m. Unknown → null
- * (issue "unit_unknown"). Pure and client-safe.
+ * normalised code is only used for maths and the UI: m2, ml, u, m3, ens, fft, kg, t, l, h, m, and (test report v3)
+ * j (day), voy (truckload), sac (bag), rlx (roll). Unknown → null (issue "unit_unknown"). Pure and client-safe.
  */
-export const UNIT_CODES = ["m2", "ml", "u", "m3", "ens", "fft", "kg", "t", "l", "h", "m"] as const;
+export const UNIT_CODES = ["m2", "ml", "u", "m3", "ens", "fft", "kg", "t", "l", "h", "m", "j", "voy", "sac", "rlx"] as const;
 export type UnitCode = (typeof UNIT_CODES)[number];
 
 const ALIASES: Record<string, UnitCode> = {
@@ -50,6 +50,36 @@ const ALIASES: Record<string, UnitCode> = {
   heures: "h",
   hr: "h",
   m: "m",
+  // v3 I15: units the tester's documents use.
+  j: "j",
+  jour: "j",
+  jours: "j",
+  day: "j",
+  days: "j",
+  camion: "voy",
+  camions: "voy",
+  voyage: "voy",
+  voyages: "voy",
+  rotation: "voy",
+  rotations: "voy",
+  truck: "voy",
+  sac: "sac",
+  sacs: "sac",
+  bag: "sac",
+  rouleau: "rlx",
+  rouleaux: "rlx",
+  roll: "rlx",
+  lot: "ens",
+  pcs: "u",
+  forfaits: "fft",
+  "m².": "m2",
+  // English labels of lib/units/catalog.ts.
+  "lin.m": "ml",
+  lumpsum: "fft",
+  hour: "h",
+  hours: "h",
+  set: "ens",
+  truckload: "voy",
 };
 
 function key(unit: string): string {

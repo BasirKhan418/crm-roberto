@@ -1,6 +1,7 @@
 import mongoose from "mongoose";
 
 import { companyIdFromOwnerPlugin } from "./plugins/company-id-from-owner";
+import { CLIENT_ROLES } from "@/lib/clients/roles";
 
 const AddressDetailsSchema = new mongoose.Schema(
   {
@@ -37,6 +38,12 @@ const ClientSchema = new mongoose.Schema(
       default: "company",
       required: true,
       index: true,
+    },
+
+    // Test report v3 I22: maître d'ouvrage, client facturé, architecte, entreprise générale (several allowed).
+    roles: {
+      type: [{ type: String, enum: CLIENT_ROLES }],
+      default: [],
     },
 
     fullName: {

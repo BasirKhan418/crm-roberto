@@ -834,6 +834,10 @@ export async function listExpenses(params: {
     query.supplierId = params.filters.supplierId;
   }
 
+  if (params.filters?.projectId) {
+    query.projectId = params.filters.projectId;
+  }
+
   if (params.filters?.periodStart || params.filters?.periodEnd) {
     const dateQuery: Record<string, Date> = {};
     if (params.filters.periodStart) {

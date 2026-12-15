@@ -18,6 +18,11 @@ export type ProjectListItem = {
   status: ProjectStatus;
   clientId: string;
   client?: { _id: string; name: string } | null;
+  /** Test report v3 I22: invoices' addressee and the architecte (ids and names; null = none). */
+  billToClientId?: string | null;
+  billTo?: { _id: string; name: string } | null;
+  architectClientId?: string | null;
+  architect?: { _id: string; name: string } | null;
   supervisorId?: string | null;
   supervisor?: PersonRef | null;
   teamUserIds: string[];

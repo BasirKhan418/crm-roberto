@@ -120,6 +120,12 @@ interface PriorityActionsPanelProps {
   loading?: boolean;
   error?: string | null;
   onActionSuccess?: () => void;
+  /**
+   * Building trades (test report v3 I10 / C5): an accepted quote becomes a chantier, billed by situations, so the
+   * opportunity is "accepted quotes without a chantier" and opens the quote, where « Créer le chantier » is the main
+   * action — never "convert to invoice".
+   */
+  siteWork?: boolean;
 }
 
 interface PriorityItem {
@@ -317,6 +323,7 @@ export default function PriorityActionsPanel({
   loading = false,
   error = null,
   onActionSuccess,
+  siteWork = false,
 }: PriorityActionsPanelProps) {
   const router = useRouter();
   const [isFollowUpModalOpen, setIsFollowUpModalOpen] = useState(false);
@@ -333,13 +340,12 @@ export default function PriorityActionsPanel({
   const t = companyText({
     en: {
       title: 'Smart Actions',
-      subtitle: 'One focused block for urgent tasks, follow-ups, opportunities, and alerts.',
+      subtitle: 'What needs your attention today.',
       urgentTasks: 'Urgent tasks',
       followUps: 'Follow-ups',
       opportunities: 'Opportunities',
       alerts: 'Alerts',
       nextAction: 'Next action date',
-      noNextAction: 'No next action pending',
       unknown: 'Unknown record',
       noPriority: 'No urgent items right now.',
       addNote: 'Add Note',
@@ -353,6 +359,10 @@ export default function PriorityActionsPanel({
       acceptedNotInvoicedDescription: 'Turn accepted work into invoices and keep cash flow moving.',
       createInvoiceActionButton: 'Choose quote',
       reviewAcceptedQuotesAction: 'Review quotes',
+      acceptedWithoutSite: (count: number) => (count === 1 ? '1 accepted quote without a chantier' : `${count} accepted quotes without a chantier`),
+      noAcceptedWithoutSite: 'Every accepted quote has its chantier',
+      acceptedWithoutSiteDescription: 'Create the chantier: it is then invoiced by progress (situations).',
+      createSiteAction: 'Create the chantier',
       pickInvoiceTitle: 'Choose quote to convert',
       pickInvoiceDescription: 'Select one accepted quote and confirm. No automatic bulk conversion is performed.',
       selectedQuoteLabel: 'Selected quote',
@@ -416,13 +426,12 @@ export default function PriorityActionsPanel({
     },
     fr: {
       title: 'Actions intelligentes',
-      subtitle: 'Un bloc unique pour les urgences, suivis, opportunités et alertes.',
+      subtitle: 'Ce qui demande votre attention aujourd’hui.',
       urgentTasks: 'Tâches urgentes',
       followUps: 'Suivis',
-      opportunities: 'Opportunites',
+      opportunities: 'Opportunités',
       alerts: 'Alertes',
       nextAction: 'Prochaine date d\'action',
-      noNextAction: 'Aucune action à venir',
       unknown: '\u00c9l\u00e9ment inconnu',
       noPriority: 'Aucun élément urgent pour le moment.',
       addNote: 'Ajouter une note',
@@ -436,6 +445,10 @@ export default function PriorityActionsPanel({
       acceptedNotInvoicedDescription: "Transformez les devis accept\u00e9s en factures pour acc\u00e9l\u00e9rer l'encaissement.",
       createInvoiceActionButton: 'Choisir devis',
       reviewAcceptedQuotesAction: 'Voir devis',
+      acceptedWithoutSite: (count: number) => (count === 1 ? '1 devis accepté sans chantier' : `${count} devis acceptés sans chantier`),
+      noAcceptedWithoutSite: 'Chaque devis accepté a son chantier',
+      acceptedWithoutSiteDescription: 'Créez le chantier : il sera ensuite facturé par situations.',
+      createSiteAction: 'Créer le chantier',
       pickInvoiceTitle: 'Choisir le devis à convertir',
       pickInvoiceDescription: 'Sélectionnez un devis accepté puis confirmez. Aucune conversion automatique en masse.',
       selectedQuoteLabel: 'Devis sélectionné',
@@ -732,18 +745,24 @@ export default function PriorityActionsPanel({
 
           {!loading && !showError ? (
             <>
-              <div className="rounded-2xl border border-red-200/80 bg-red-50/70 p-3 dark:border-red-900/40 dark:bg-red-950/20">
-                <p className="text-[11px] font-bold uppercase tracking-wider text-red-700 dark:text-red-300">{t.nextAction}</p>
-                {nextAction ? (
-                  <div className="mt-1 flex flex-wrap items-center gap-2 text-sm font-semibold text-red-800 dark:text-red-200">
+              {/* Test report v3 I1: no red block when nothing is due; red only for an action due today or late. */}
+              {nextAction ? (
+                <div
+                  data-testid="dashboard-next-action"
+                  className={
+                    nextAction.tone === 'overdue' || nextAction.tone === 'today'
+                      ? 'rounded-2xl border border-red-200/80 bg-red-50/70 p-3 text-red-800 dark:border-red-900/40 dark:bg-red-950/20 dark:text-red-200'
+                      : 'rounded-2xl border border-border/70 bg-muted/30 p-3 text-foreground'
+                  }
+                >
+                  <p className="text-[11px] font-bold uppercase tracking-wider opacity-80">{t.nextAction}</p>
+                  <div className="mt-1 flex flex-wrap items-center gap-2 text-sm font-semibold">
                     <span>{nextAction.item.title ?? t.addNote}</span>
                     <span className={`rounded-full px-2 py-0.5 text-[11px] ${nextAction.badgeClass}`}>{nextAction.badge}</span>
                     <span className="text-xs font-medium">{nextAction.dateLabel}</span>
                   </div>
-                ) : (
-                  <p className="mt-1 text-sm text-red-700/90 dark:text-red-300">{t.noNextAction}</p>
-                )}
-              </div>
+                </div>
+              ) : null}
 
               <div className="space-y-3">
                 <div className="min-w-0 rounded-2xl border border-border/60 bg-card p-2.5 sm:p-3">
@@ -795,21 +814,33 @@ export default function PriorityActionsPanel({
 
                   <div className="min-w-0 space-y-2 rounded-2xl border border-border/60 bg-card p-2.5 sm:p-3">
                     <p className="text-xs font-bold uppercase tracking-wider text-muted-foreground">{t.opportunities}</p>
-                    <SmartActionRow
-                      title={acceptedCount > 0 ? t.acceptedNotInvoiced(acceptedCount) : t.noAcceptedNotInvoiced}
-                      description={t.acceptedNotInvoicedDescription}
-                      buttonLabel={acceptedCount > 0 ? t.createInvoiceActionButton : t.reviewAcceptedQuotesAction}
-                      tone="medium"
-                      Icon={ReceiptTextIcon}
-                      onClick={() => {
-                        if (!acceptedItems.length) {
-                          router.push('/quotes?status=accepted');
-                          return;
-                        }
-                        setIsInvoicePickerOpen(true);
-                      }}
-                      disabled={smartActionsLoading || isAcceptedInvoiceLoading}
-                    />
+                    {siteWork ? (
+                      <SmartActionRow
+                        title={acceptedCount > 0 ? t.acceptedWithoutSite(acceptedCount) : t.noAcceptedWithoutSite}
+                        description={t.acceptedWithoutSiteDescription}
+                        buttonLabel={acceptedCount > 0 ? t.createSiteAction : t.reviewAcceptedQuotesAction}
+                        tone="medium"
+                        Icon={ReceiptTextIcon}
+                        onClick={() => router.push(acceptedItems.length ? `/quotes/${acceptedItems[0]._id}` : '/quotes?status=accepted')}
+                        disabled={smartActionsLoading}
+                      />
+                    ) : (
+                      <SmartActionRow
+                        title={acceptedCount > 0 ? t.acceptedNotInvoiced(acceptedCount) : t.noAcceptedNotInvoiced}
+                        description={t.acceptedNotInvoicedDescription}
+                        buttonLabel={acceptedCount > 0 ? t.createInvoiceActionButton : t.reviewAcceptedQuotesAction}
+                        tone="medium"
+                        Icon={ReceiptTextIcon}
+                        onClick={() => {
+                          if (!acceptedItems.length) {
+                            router.push('/quotes?status=accepted');
+                            return;
+                          }
+                          setIsInvoicePickerOpen(true);
+                        }}
+                        disabled={smartActionsLoading || isAcceptedInvoiceLoading}
+                      />
+                    )}
                     <SmartActionRow
                       title={inactiveCount > 0 ? t.inactiveClients(inactiveCount) : t.noInactiveClients}
                       description={t.inactiveClientsDescription}

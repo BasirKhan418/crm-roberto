@@ -4,9 +4,10 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type KeyboardEvent, type PointerEvent } from 'react';
 
-import { ArrowLeftIcon, CheckCircle2Icon, Loader2Icon, Redo2Icon, Undo2Icon } from 'lucide-react';
+import { AlertTriangleIcon, ArrowLeftIcon, CheckCheckIcon, CheckCircle2Icon, Loader2Icon, Redo2Icon, Undo2Icon } from 'lucide-react';
 import { toast } from 'sonner';
 
+import { DocumentInfoCard } from '@/components/tenders/document-info-card';
 import { OriginalViewer } from '@/components/tenders/original-viewer';
 import { RowsEditor } from '@/components/tenders/rows-editor';
 import { TenderStatusBadge } from '@/components/tenders/TenderStatusBadge';
@@ -23,18 +24,24 @@ import {
 import { Button } from '@/components/ui/button';
 import { Label } from '@/components/ui/label';
 import { Switch } from '@/components/ui/switch';
+import { UnitDatalist } from '@/components/ui/unit-datalist';
 import { apiFieldErrors, apiMessageText } from '@/hooks/business-query';
+import { useClients } from '@/hooks/useClients';
 import type { TenderDetail } from '@/hooks/useTender';
+import { formatCents } from '@/lib/construction/billing-ui';
 import { translate } from '@/lib/i18n/messages';
+import { documentVatRate } from '@/lib/tenders/document-info';
 import {
   createHistory,
   editorCounts,
+  importedTotals,
   mergeServerRows,
   missingQuantityRowIds,
   pushHistory,
   redo,
   rowIdOfFieldPath,
   toRowEdits,
+  uncheckedRowIds,
   undo,
   type EditorRow,
   type History,
@@ -120,7 +127,23 @@ export function ReviewWorkspace({
   const missing = useMemo(() => missingQuantityRowIds(rows), [rows]);
   const missingSet = useMemo(() => new Set(missing), [missing]);
   const counts = useMemo(() => editorCounts(rows), [rows]);
+  const unchecked = useMemo(() => uncheckedRowIds(rows), [rows]);
+  const totals = useMemo(() => importedTotals(rows), [rows]);
   const located = rows.find((row) => row.rowId === selectedRowId) ?? null;
+  const info = tender.documentInfo ?? null;
+  const { clients } = useClients();
+  const clientName = clients.find((client) => client._id === tender.clientId)?.fullName ?? null;
+  const documentTotalCents = typeof info?.totals.excludingTax === 'number' ? Math.round(info.totals.excludingTax * 100) : null;
+  const totalsDiff = documentTotalCents === null ? null : totals.totalCents - documentTotalCents;
+  // v3 I24: "Créer le devis" needs at least one article, every quantity, and every alert fixed or checked.
+  const blockReason =
+    counts.items === 0
+      ? t('validateBlockedItems')
+      : missing.length > 0
+        ? t('validateDisabled', { count: missing.length })
+        : unchecked.length > 0
+          ? t('validateBlockedChecks', { count: unchecked.length })
+          : null;
 
   const change = useCallback((next: EditorRow[], group: string | null = null) => setHistory((current) => pushHistory(current, next, group)), []);
 
@@ -203,6 +226,14 @@ export function ReviewWorkspace({
     setHistory(createHistory(next));
     setSavedJson(JSON.stringify(toRowEdits(next)));
     toast.success(t('resetDone'));
+  }
+
+  /** v3 I24: marks every visible row with an alert as checked (one undo step). */
+  function markAllVerified() {
+    if (unchecked.length === 0) return;
+    const ids = new Set(unchecked);
+    change(rows.map((row) => (ids.has(row.rowId) ? { ...row, verified: true } : row)));
+    toast.success(t('markAllVerifiedDone', { count: ids.size }));
   }
 
   function locate(rowId: string) {
@@ -301,7 +332,7 @@ export function ReviewWorkspace({
             <TenderStatusBadge status={tender.status} testId="review-status" />
           </div>
           <p className="text-xs text-muted-foreground" data-testid="review-counters">
-            {t('counters', { items: counts.items, sections: counts.sections, issues: counts.issues })}
+            {t(counts.sections === 1 ? 'countersOneSection' : 'counters', { items: counts.items, sections: counts.sections, issues: counts.issues })}
             {counts.hidden > 0 ? ` · ${t('hiddenCount', { count: counts.hidden })}` : ''}
           </p>
         </div>
@@ -331,6 +362,8 @@ export function ReviewWorkspace({
         </div>
       </div>
       {editable ? <p className="hidden text-xs text-muted-foreground lg:block">{t('shortcuts')}</p> : canEdit ? null : <p className="text-xs text-muted-foreground">{t('readOnly')}</p>}
+      <UnitDatalist locale={locale} />
+      <DocumentInfoCard info={info} locale={locale} clientName={clientName} />
 
       {wide ? (
         <div className="flex h-[calc(100dvh-15rem)] min-h-[520px] gap-0">
@@ -384,23 +417,72 @@ export function ReviewWorkspace({
         </div>
       )}
 
-      {canValidate && tender.status === 'review' ? (
-        <div className="sticky bottom-0 z-20 -mx-1 flex flex-col gap-2 border-t bg-background/95 px-1 py-3 backdrop-blur sm:flex-row sm:items-center sm:justify-end">
-          {missing.length > 0 ? (
-            <p id="review-validate-reason" className="text-xs font-medium text-rose-700 dark:text-rose-300" data-testid="review-validate-reason">
-              {t('validateDisabled', { count: missing.length })}
+      {tender.status === 'review' ? (
+        <div
+          className="sticky bottom-0 z-20 -mx-1 flex flex-col gap-3 border-t bg-background px-3 py-3 shadow-[0_-6px_16px_-10px_rgba(15,23,42,0.25)] lg:flex-row lg:items-center lg:justify-between"
+          data-testid="review-bottom-bar"
+        >
+          <div className="flex min-w-0 flex-col gap-1 text-xs">
+            <p className="flex flex-wrap items-center gap-x-3 gap-y-1">
+              {unchecked.length > 0 ? (
+                <span className="inline-flex items-center gap-1 font-semibold text-amber-700 dark:text-amber-300" data-testid="review-to-check">
+                  <AlertTriangleIcon className="size-3.5" aria-hidden />
+                  {t('toCheckCount', { count: unchecked.length })}
+                </span>
+              ) : (
+                <span className="inline-flex items-center gap-1 font-semibold text-emerald-700 dark:text-emerald-300" data-testid="review-to-check">
+                  <CheckCircle2Icon className="size-3.5" aria-hidden />
+                  {t('allChecked')}
+                </span>
+              )}
+              {totals.unpriced > 0 ? <span className="text-rose-700 dark:text-rose-300" data-testid="review-unpriced">{t('unpricedCount', { count: totals.unpriced })}</span> : null}
+              {totals.withoutVat > 0 ? <span className="text-muted-foreground" data-testid="review-without-vat">{t('withoutVatCount', { count: totals.withoutVat })}</span> : null}
             </p>
-          ) : null}
-          <Button
-            type="button"
-            className="min-h-11 sm:min-h-9"
-            disabled={missing.length > 0 || validateBusy}
-            aria-describedby={missing.length > 0 ? 'review-validate-reason' : undefined}
-            onClick={() => setValidateOpen(true)}
-            data-testid="review-validate-open"
-          >
-            {t('validateOpen')}
-          </Button>
+            <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-muted-foreground" data-testid="review-totals" title={t('totalsHint')}>
+              <span className="font-medium text-foreground">{t('totalsImported', { amount: formatCents(locale, totals.totalCents) })}</span>
+              {documentTotalCents !== null ? (
+                <>
+                  <span>{t('totalsDoc', { amount: formatCents(locale, documentTotalCents) })}</span>
+                  {totalsDiff !== null && Math.abs(totalsDiff) <= 1 ? (
+                    <span className="font-medium text-emerald-700 dark:text-emerald-300" data-testid="review-totals-state" data-state="match">
+                      {t('totalsMatch')}
+                    </span>
+                  ) : (
+                    <span className="font-medium text-rose-700 dark:text-rose-300" data-testid="review-totals-state" data-state="diff">
+                      {t('totalsDiff', { amount: formatCents(locale, totalsDiff ?? 0) })}
+                    </span>
+                  )}
+                </>
+              ) : (
+                <span>{t('totalsNoDoc')}</span>
+              )}
+            </p>
+          </div>
+          <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-end">
+            {canValidate && blockReason ? (
+              <p id="review-validate-reason" className="text-xs font-medium text-rose-700 sm:max-w-xs sm:text-right dark:text-rose-300" data-testid="review-validate-reason">
+                {blockReason}
+              </p>
+            ) : null}
+            {editable && unchecked.length > 0 ? (
+              <Button type="button" variant="outline" className="min-h-11 sm:min-h-9" onClick={markAllVerified} data-testid="review-mark-all-verified">
+                <CheckCheckIcon className="size-4" aria-hidden />
+                {t('markAllVerified')}
+              </Button>
+            ) : null}
+            {canValidate ? (
+              <Button
+                type="button"
+                className="min-h-11 sm:min-h-9"
+                disabled={blockReason !== null || validateBusy}
+                aria-describedby={blockReason ? 'review-validate-reason' : undefined}
+                onClick={() => setValidateOpen(true)}
+                data-testid="review-validate-open"
+              >
+                {t('validateOpen')}
+              </Button>
+            ) : null}
+          </div>
         </div>
       ) : null}
 
@@ -408,8 +490,8 @@ export function ReviewWorkspace({
         <ValidateDialog
           open={validateOpen}
           onOpenChange={setValidateOpen}
-          initial={{ clientId: tender.clientId, projectId: tender.projectId, title: tender.title }}
-          defaultVatRate={defaultVatRate}
+          initial={{ clientId: tender.clientId, projectId: tender.projectId, title: info?.subject ?? tender.title, documentClientName: info?.clientName ?? null }}
+          defaultVatRate={documentVatRate(info) ?? defaultVatRate}
           canViewProjects={canViewProjects}
           busy={validateBusy}
           errors={validateErrors}

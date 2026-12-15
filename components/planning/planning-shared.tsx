@@ -38,6 +38,15 @@ export function formatPlanningDay(locale: TranslationLocale, day: string, option
   return new Intl.DateTimeFormat(intl(locale), { ...options, timeZone: 'UTC' }).format(dayDate(day));
 }
 
+/**
+ * A week as « 14 – 20 déc. 2026 » (test report v3): the month is written once when both days share it, and the
+ * dash keeps a space on each side in every language.
+ */
+export function formatPlanningRange(locale: TranslationLocale, from: string, to: string): string {
+  const format = new Intl.DateTimeFormat(intl(locale), { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
+  return format.formatRange(dayDate(from), dayDate(to)).replace(/\s*[–-]\s*/u, ' – ');
+}
+
 /** Progress bar with its percentage as text (never colour alone). */
 export function ProgressBar({ value, label, className }: { value: number; label: string; className?: string }) {
   const clamped = Math.max(0, Math.min(100, value));

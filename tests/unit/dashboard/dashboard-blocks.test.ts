@@ -19,8 +19,13 @@ describe("dashboard blocks", () => {
     expect(prefs.visible.operations).toBe(true);
   });
 
+  it("building trades open on the Pilotage indicators, then smart actions", () => {
+    expect(defaultBlockOrder(["construction.kpis", "operations.overview"]).slice(0, 3)).toEqual(["construction", "smartActions", "operations"]);
+    expect(defaultBlockOrder(["operations.overview"])[0]).toBe("smartActions");
+  });
+
   it("an older layout counts as the user's own only when something was hidden or moved", () => {
-    const legacyDefault = DASHBOARD_BLOCKS.filter((key) => key !== "operations");
+    const legacyDefault = DASHBOARD_BLOCKS.filter((key) => key !== "operations" && key !== "construction");
     expect(isCustomLegacyLayout({ order: legacyDefault, visible: Object.fromEntries(legacyDefault.map((key) => [key, true])) })).toBe(false);
     expect(isCustomLegacyLayout({ order: [...legacyDefault].reverse(), visible: {} })).toBe(true);
     expect(isCustomLegacyLayout({ order: legacyDefault, visible: { recentQuotes: false } })).toBe(true);

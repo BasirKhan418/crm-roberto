@@ -8,7 +8,21 @@ import { z } from "zod";
 
 import { alpha, as, beta, expectStatus, send, UNKNOWN_ID } from "./helpers";
 
-const previewSchema = z.object({ success: z.literal(true), subject: z.string().nullable(), body: z.string().nullable() }).strict();
+const basePreview = { success: z.literal(true), subject: z.string().nullable(), body: z.string().nullable() };
+/** Quotes also carry what the send dialog warns about (test report C8, v3 C11 / I25). */
+const PREVIEW_SCHEMAS = {
+  quotes: z
+    .object({
+      ...basePreview,
+      missingCompanyInfo: z.array(z.string()),
+      zeroTotal: z.boolean(),
+      unpricedLines: z.number().int().min(0),
+      quoteSubject: z.string().nullable(),
+      senderName: z.string().nullable(),
+    })
+    .strict(),
+  invoices: z.object(basePreview).strict(),
+};
 const DEFAULTS_URL = "/api/settings/company-defaults";
 
 type Kind = "quoteSend" | "invoiceSend";
@@ -21,12 +35,13 @@ async function currentTemplates(request: APIRequestContext): Promise<Templates> 
 }
 
 const CASES = [
-  { doc: "quotes", kind: "quoteSend" as const, id: alpha.quotes.draft, foreign: beta.quotes.draft },
-  { doc: "invoices", kind: "invoiceSend" as const, id: alpha.invoices.issued, foreign: beta.invoices.issued },
+  { doc: "quotes" as const, kind: "quoteSend" as const, id: alpha.quotes.draft, foreign: beta.quotes.draft },
+  { doc: "invoices" as const, kind: "invoiceSend" as const, id: alpha.invoices.issued, foreign: beta.invoices.issued },
 ];
 
 for (const item of CASES) {
   test.describe(`GET /api/${item.doc}/[id]/send`, () => {
+    const previewSchema = PREVIEW_SCHEMAS[item.doc];
     const url = (id: string, locale = "en") => `/api/${item.doc}/${id}/send?locale=${locale}`;
 
     test("401 without a session", async ({ request }) => {
@@ -50,7 +65,7 @@ for (const item of CASES) {
       test.skip(Boolean(templates[item.kind].subject.en || templates[item.kind].body.en), "Alpha has an English template");
       const response = await send(request, "GET", url(item.id), as(alpha));
       expect(response.status()).toBe(200);
-      expect(previewSchema.parse(await response.json())).toEqual({ success: true, subject: null, body: null });
+      expect(previewSchema.parse(await response.json())).toMatchObject({ success: true, subject: null, body: null });
     });
 
     test("200 renders the French template; {{link}} stays literal until sending", async ({ request }) => {

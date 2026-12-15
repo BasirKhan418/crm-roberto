@@ -180,7 +180,7 @@ export function CalendarWorkspace({
               <ChevronRightIcon className="size-4" aria-hidden />
             </Button>
           </div>
-          <h2 className="text-base font-semibold capitalize" aria-live="polite" data-testid="cal-period">
+          <h2 className="text-base font-semibold first-letter:uppercase" aria-live="polite" data-testid="cal-period">
             {periodLabel}
           </h2>
         </div>

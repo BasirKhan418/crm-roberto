@@ -1209,6 +1209,7 @@ export default function ClientDetailPage({ params }: { params: Promise<{ id: str
           clientId={client._id}
           initialData={{
             clientType: client.clientType,
+            roles: (client as { roles?: string[] | null }).roles ?? null,
             title: client.title,
             firstName: client.firstName,
             lastName: client.lastName,

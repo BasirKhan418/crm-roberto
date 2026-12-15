@@ -30,6 +30,7 @@ import {
 import { AttachmentPreviewDialog, type AttachmentPreview } from '@/components/expenses/attachment-preview-dialog';
 import { InteractiveReceiptImage } from '@/components/expenses/interactive-receipt-image';
 import { Input } from '@/components/ui/input';
+import { ProjectSelect, useCanPickProject } from '@/components/projects/ProjectSelect';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import type { ExpenseLookupCategory, ExpenseLookupClient, ExpenseLookupInvoice, ExpenseLookupSupplier } from '@/hooks/useExpenseLookups';
@@ -1574,6 +1575,7 @@ export function ExpenseFormDialog({
 
   const title = mode === 'create' ? t.createTitle : t.editTitle;
   const selectClassName = 'h-10 w-full rounded-lg border border-input bg-background px-2.5 text-sm';
+  const canPickProject = useCanPickProject();
   const receiptPreviewAttachment: ExpenseReceiptAttachment | null =
     mode === 'edit' ? initialExpense?.attachments?.[0] ?? null : null;
   const hasReceiptPreviewAttachment = Boolean(receiptPreviewAttachment);
@@ -2098,6 +2100,21 @@ export function ExpenseFormDialog({
             </div>
           </div>
 
+          {/* Test report v3 I20: every expense can be put on a chantier (profitability costs). */}
+          {canPickProject ? (
+            <div className="space-y-1.5">
+              <Label htmlFor="expense-project">{t.project}</Label>
+              <ProjectSelect
+                id="expense-project"
+                value={values.projectId}
+                onChange={(value) => updateField('projectId', value)}
+                noneLabel={t.noneOption}
+                enabled={open}
+                testId="expense-project"
+              />
+            </div>
+          ) : null}
+
           {/* === Supplier flow: supplier === */}
           {isSupplierFlow ? (
             <div className="space-y-1.5">
@@ -2253,31 +2270,20 @@ export function ExpenseFormDialog({
 
           {/* === Client/Project flow: client + project === */}
           {isClientProjectFlow ? (
-            <div className="space-y-3">
-              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                <div className="space-y-1.5">
-                  <Label>{t.client}</Label>
-                  <select
-                    className={selectClassName}
-                    value={values.clientId}
-                    onChange={(event) => updateField('clientId', event.target.value)}
-                  >
-                    <option value="">{t.noneOption}</option>
-                    {clients.map((client) => (
-                      <option key={client._id} value={client._id}>
-                        {client.fullName}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-                <div className="space-y-1.5">
-                  <Label>{t.project}</Label>
-                  <Input
-                    value={values.projectId}
-                    onChange={(event) => updateField('projectId', event.target.value)}
-                  />
-                </div>
-              </div>
+            <div className="space-y-1.5">
+              <Label>{t.client}</Label>
+              <select
+                className={selectClassName}
+                value={values.clientId}
+                onChange={(event) => updateField('clientId', event.target.value)}
+              >
+                <option value="">{t.noneOption}</option>
+                {clients.map((client) => (
+                  <option key={client._id} value={client._id}>
+                    {client.fullName}
+                  </option>
+                ))}
+              </select>
             </div>
           ) : null}
 
@@ -2325,29 +2331,20 @@ export function ExpenseFormDialog({
                     </div>
                   </div>
 
-                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                    <div className="space-y-1.5">
-                      <Label>{t.client}</Label>
-                      <select
-                        className={selectClassName}
-                        value={values.clientId}
-                        onChange={(event) => updateField('clientId', event.target.value)}
-                      >
-                        <option value="">{t.noneOption}</option>
-                        {clients.map((client) => (
-                          <option key={client._id} value={client._id}>
-                            {client.fullName}
-                          </option>
-                        ))}
-                      </select>
-                    </div>
-                    <div className="space-y-1.5">
-                      <Label>{t.project}</Label>
-                      <Input
-                        value={values.projectId}
-                        onChange={(event) => updateField('projectId', event.target.value)}
-                      />
-                    </div>
+                  <div className="space-y-1.5">
+                    <Label>{t.client}</Label>
+                    <select
+                      className={selectClassName}
+                      value={values.clientId}
+                      onChange={(event) => updateField('clientId', event.target.value)}
+                    >
+                      <option value="">{t.noneOption}</option>
+                      {clients.map((client) => (
+                        <option key={client._id} value={client._id}>
+                          {client.fullName}
+                        </option>
+                      ))}
+                    </select>
                   </div>
 
                   <div className="space-y-1.5">

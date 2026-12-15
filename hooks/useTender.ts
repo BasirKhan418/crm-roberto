@@ -5,6 +5,7 @@ import useSWR from 'swr';
 import { fetchJson, type ApiError } from '@/hooks/useCustomFields';
 import { isTenderPolling, TENDER_POLL_MS } from '@/hooks/useTenders';
 import type { TenderIssueCode, TenderRowKind, TenderSourceType, TenderStatus } from '@/lib/tenders/constants';
+import type { TenderDocumentInfo } from '@/lib/tenders/document-info';
 
 /** One line of a tender, as returned by GET /api/tenders/[id] (prices in integer cents, M04-D20). */
 export type TenderRow = {
@@ -26,6 +27,10 @@ export type TenderRow = {
   issues: TenderIssueCode[];
   editedByUser: boolean;
   hidden: boolean;
+  /** v3 I14: why the extraction hid the row (document_header / document_totals / document_conditions). */
+  hiddenReason?: string | null;
+  /** v3 I24: alerts checked by a person. */
+  verified?: boolean;
 };
 
 /** GET /api/tenders/[id] (toTenderView: no storage key, no extraction snapshot). */
@@ -47,6 +52,8 @@ export type TenderDetail = {
     ocrMeanConfidence: number | null;
   };
   rows: TenderRow[];
+  /** v3 I14: header / totals / conditions found in the document (null for imports made before it existed). */
+  documentInfo?: TenderDocumentInfo | null;
   stats?: { rowCount?: number; itemCount?: number; sectionCount?: number; issueCount?: number } | null;
   quoteId: string | null;
   validatedAt: string | null;

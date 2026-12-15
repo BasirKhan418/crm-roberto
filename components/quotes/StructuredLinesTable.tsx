@@ -6,7 +6,14 @@
  */
 import { PriceDisplay } from '@/components/ui/PriceDisplay';
 import { translate } from '@/lib/i18n/messages';
-import { buildStructuredRenderRows, formatLineQuantity, normalizeQuoteLineKind, type QuoteLineComputed } from '@/lib/quote-calculations';
+import { formatPercentNumber } from '@/lib/i18n/number-format';
+import { buildStructuredRenderRows, formatLineQuantity, normalizeQuoteLineKind, sectionNumberLabel, type QuoteLineComputed } from '@/lib/quote-calculations';
+
+/** v3 I16: "—" for no discount, otherwise "5,00 %" / "5.00%". */
+export function discountPercentText(value: number | null | undefined, locale: 'en' | 'fr'): string {
+  const percent = Number(value ?? 0);
+  return percent > 0 ? formatPercentNumber(locale, percent, 2, 2) : '—';
+}
 
 export interface StructuredDetailLine {
   _id?: string;
@@ -37,13 +44,15 @@ interface StructuredLinesTableProps {
   labels: StructuredLinesLabels;
 }
 
-const COLUMN_COUNT = 9;
 
 export default function StructuredLinesTable({ lines, computed, locale, labels }: StructuredLinesTableProps) {
   const priceLocale = locale === 'fr' ? 'fr-FR' : 'en-GB';
   const rows = buildStructuredRenderRows(
     lines.map((line, index) => ({ kind: line.kind, level: line.level, number: line.number, totalExcludingTax: computed[index]?.totalExcludingTax ?? 0 }))
   );
+  // The two discount columns only take room when a line has a discount (they pushed the total out of view).
+  const showDiscount = computed.some((line) => (line?.discountPercentage ?? 0) > 0 || (line?.discountAmountExcludingTax ?? 0) > 0);
+  const columnCount = showDiscount ? 9 : 7;
   const subtotalLabel = (number: string | null) =>
     number ? translate(locale, 'quoteStructure.subtotalOf', { number }) : translate(locale, 'quoteStructure.subtotal');
 
@@ -56,8 +65,12 @@ export default function StructuredLinesTable({ lines, computed, locale, labels }
           <th className="px-3 py-2 text-left font-medium">{translate(locale, 'quoteStructure.editor.unit')}</th>
           <th className="px-3 py-2 text-right font-medium">{labels.qty}</th>
           <th className="px-3 py-2 text-right font-medium">{labels.unitExcl}</th>
-          <th className="px-3 py-2 text-right font-medium">{labels.discount}</th>
-          <th className="px-3 py-2 text-right font-medium">{labels.discountHt}</th>
+          {showDiscount ? (
+            <>
+              <th className="px-3 py-2 text-right font-medium">{labels.discount}</th>
+              <th className="px-3 py-2 text-right font-medium">{labels.discountHt}</th>
+            </>
+          ) : null}
           <th className="px-3 py-2 text-right font-medium">{labels.vatRate}</th>
           <th className="px-3 py-2 text-right font-medium">{labels.lineTotal}</th>
         </tr>
@@ -65,13 +78,15 @@ export default function StructuredLinesTable({ lines, computed, locale, labels }
       <tbody>
         {rows.map((row, position) => {
           if (row.type === 'autoSubtotal' || row.type === 'storedSubtotal') {
-            const number = row.type === 'autoSubtotal' ? row.number : lines[row.sectionIndex ?? -1]?.number?.trim() || null;
+            const number = row.type === 'autoSubtotal' ? row.number : sectionNumberLabel(lines[row.sectionIndex ?? -1]?.number);
             const stored = row.type === 'storedSubtotal' ? lines[row.index]?.name?.trim() : '';
+            // v3 I16: a stored subtotal outside any section has nothing to add up: it prints as text only.
+            const orphan = row.type === 'storedSubtotal' && row.sectionIndex === null;
             return (
               <tr key={`subtotal-${position}`} className="border-t border-border/60 bg-secondary/20" data-row-type="subtotal">
                 <td className="px-3 py-2" />
-                <td className="px-3 py-2 font-medium italic" colSpan={COLUMN_COUNT - 2}>{stored || subtotalLabel(number)}</td>
-                <td className="px-3 py-2 text-right font-semibold"><PriceDisplay cents={row.amount} locale={priceLocale} /></td>
+                <td className="px-3 py-2 font-medium italic" colSpan={columnCount - 2}>{stored || subtotalLabel(number)}</td>
+                <td className="px-3 py-2 text-right font-semibold">{orphan ? null : <PriceDisplay cents={row.amount} locale={priceLocale} />}</td>
               </tr>
             );
           }
@@ -82,7 +97,7 @@ export default function StructuredLinesTable({ lines, computed, locale, labels }
             return (
               <tr key={line._id || `line-${row.index}`} className={`border-t border-border/60 ${kind === 'section' ? 'bg-secondary/30' : ''}`} data-row-type={kind}>
                 <td className={`px-3 py-2 ${kind === 'section' ? 'font-semibold' : ''}`}>{line.number ?? ''}</td>
-                <td className={`px-3 py-2 ${kind === 'section' ? 'font-semibold' : 'italic text-muted-foreground'}`} colSpan={COLUMN_COUNT - 1} style={{ paddingLeft: `${12 + level * 12}px` }}>
+                <td className={`px-3 py-2 ${kind === 'section' ? 'font-semibold' : 'italic text-muted-foreground'}`} colSpan={columnCount - 1} style={{ paddingLeft: `${12 + level * 12}px` }}>
                   {line.name}
                 </td>
               </tr>
@@ -96,9 +111,15 @@ export default function StructuredLinesTable({ lines, computed, locale, labels }
                 <td className="px-3 py-2">{line.unit ?? ''}</td>
                 <td className="px-3 py-2 text-right">{formatLineQuantity(line.quantity, locale)}</td>
                 <td className="px-3 py-2 text-right"><PriceDisplay cents={lineComputed?.baseUnitPriceExcludingTax ?? 0} locale={priceLocale} /></td>
-                <td className="px-3 py-2 text-right">{Number(lineComputed?.discountPercentage ?? 0).toFixed(2)}%</td>
-                <td className="px-3 py-2 text-right text-destructive">- <PriceDisplay cents={lineComputed?.discountAmountExcludingTax ?? 0} locale={priceLocale} /></td>
-                <td className="px-3 py-2 text-right">{line.vatRate}%</td>
+                {showDiscount ? (
+                  <>
+                    <td className="px-3 py-2 text-right">{discountPercentText(lineComputed?.discountPercentage, locale)}</td>
+                    <td className="px-3 py-2 text-right text-destructive">
+                      {(lineComputed?.discountAmountExcludingTax ?? 0) > 0 ? <>- <PriceDisplay cents={lineComputed?.discountAmountExcludingTax ?? 0} locale={priceLocale} /></> : <span className="text-muted-foreground">—</span>}
+                    </td>
+                  </>
+                ) : null}
+                <td className="px-3 py-2 text-right">{formatPercentNumber(locale, Number(line.vatRate) || 0)}</td>
                 <td className="px-3 py-2 text-right font-semibold"><PriceDisplay cents={lineComputed?.totalExcludingTax ?? 0} locale={priceLocale} /></td>
               </tr>
           );

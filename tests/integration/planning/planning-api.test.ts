@@ -17,7 +17,7 @@ import User from "@/db/models/User";
 import WorkItem from "@/db/models/WorkItem";
 import { createProjectFromQuote } from "@/db/repository/work-item";
 import { memoryPlanningCacheSize } from "@/lib/planning/cache";
-import { makeAbsence, makeAssignment, makeClient, makeProject, makeQuote, makeUser } from "@/tests/setup/factories";
+import { makeAbsence, makeAssignment, makeClient, makeProject, makeQuote, makeUser, makeWorkflowDefinition } from "@/tests/setup/factories";
 import { expectIndexUsed } from "@/tests/setup/index-usage";
 import { clearDb, startMongo, stopMongo } from "@/tests/setup/mongo";
 
@@ -266,6 +266,16 @@ describe("GET /api/planning", () => {
     expect((await (await planning(`${q}&status=planned`, { "x-no-cache": "1" })).json()).projects).toHaveLength(0);
     expect((await (await planning(`${q}&search=alpha`, { "x-no-cache": "1" })).json()).projects).toHaveLength(1);
     expect((await (await planning(`${q}&search=.*`, { "x-no-cache": "1" })).json()).projects).toHaveLength(0);
+  });
+
+  it("filters by a step of the chantier journey (report v3 C3)", async () => {
+    const steps = ["prospect", "signed", "in_progress"].map((key, order) => ({ key, label: { en: key, fr: key }, color: "gray", order, isInitial: order === 0, isFinal: order === 2 }));
+    await makeWorkflowDefinition({ companyId: A.companyId, createdBy: A.admin.id, entity: "project", isActive: true, steps, transitions: [] } as never);
+    await mongoose.model("Project").updateOne({ _id: projectA }, { $set: { workflowStep: "in_progress" } });
+    const q = "from=2026-11-30&to=2026-12-06&granularity=week";
+    expect((await (await planning(`${q}&step=in_progress`, { "x-no-cache": "1" })).json()).projects).toHaveLength(1);
+    expect((await (await planning(`${q}&step=signed`, { "x-no-cache": "1" })).json()).projects).toHaveLength(0);
+    expect((await planning(`${q}&step=${encodeURIComponent("bad step")}`, { "x-no-cache": "1" })).status).toBe(400);
   });
 
   it.each([

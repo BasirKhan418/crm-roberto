@@ -55,6 +55,7 @@ import {
 import EmptyState from '@/components/ui/EmptyState';
 import ErrorMessage from '@/components/ui/ErrorMessage';
 import { Input } from '@/components/ui/input';
+import { ProjectReference } from '@/components/projects/ProjectSelect';
 import { useAuthMe } from '@/hooks/useAuthMe';
 import { useExpenseDetail } from '@/hooks/useExpenseDetail';
 import { createInlineExpenseCategory, createInlineExpenseSupplier, useExpenseLookups } from '@/hooks/useExpenseLookups';
@@ -2311,7 +2312,9 @@ export default function ExpenseDetailPage() {
                     </div>
                     <div className="rounded-md border border-border/60 p-2">
                       <p className="text-xs text-muted-foreground">{t.project}</p>
-                      <p className="font-medium">{expense.projectId || '-'}</p>
+                      <p className="font-medium">
+                        <ProjectReference value={expense.projectId} />
+                      </p>
                     </div>
                     <div className="rounded-md border border-border/60 p-2 sm:col-span-2">
                       <p className="text-xs text-muted-foreground">{t.type}</p>

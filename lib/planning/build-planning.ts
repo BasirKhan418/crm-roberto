@@ -13,7 +13,8 @@
  * upcoming = planned / in progress, not active, starting within 30 days after the range start.
  * Availability per person and day: approved full-day absence → "absent", approved half day → "partial",
  * otherwise assigned to a site → "assigned", else "available". Pending absences are shown (absenceStatusByBucket)
- * but do not change availability until approved.
+ * but do not change availability until approved. The chantier's team (supervisor and members) shows on the chantier's
+ * days in the people view (teamByBucket) without changing availability: only an assignment plans someone.
  */
 import type { ProjectStatusValue } from "@/lib/projects/status";
 
@@ -42,7 +43,12 @@ export type PlanningProjectInput = {
   /** Day strings; null = open bound. */
   startDate: string | null;
   endDate: string | null;
+  /** Test report v3 I19: the chantier's team (supervisor and members), shown in the people view on its days. */
+  team?: string[];
 };
+
+/** A chantier people can be planned on (side list and assign dialog): every planned / in-progress one not yet over. */
+export type PlanningSite = { id: string; number: string; name: string; startDate: string | null };
 
 export type PlanningAssignmentInput = { _id: string; projectId: string; userId: string; role: AssignmentRole; startDate: string; endDate: string };
 
@@ -75,6 +81,8 @@ export type PlanningInput = {
   workItemProgress: WorkItemProgressInput[];
   /** Labels of projects that are only referenced by an assignment (not rows of the sites view). */
   extraProjectLabels?: Record<string, { number: string; name: string }>;
+  /** Every chantier people can be planned on; defaults to the rows of the sites view. */
+  assignableSites?: PlanningSite[];
 };
 
 export type PlanningBucket = { start: string; end: string; label: string };
@@ -106,6 +114,8 @@ export type PlanningPersonRow = {
   absenceTypeByBucket: (string | null)[];
   absenceStatusByBucket: ("approved" | "pending" | null)[];
   assignmentsByBucket: string[][];
+  /** Test report v3 I19: chantiers whose team the person belongs to on that day, without an assignment there. */
+  teamByBucket: string[][];
 };
 
 export type PlanningResult = {
@@ -115,6 +125,8 @@ export type PlanningResult = {
   people: PlanningPersonRow[];
   /** Number and name of every project an assignment points at (people view chips). */
   projectLabels: Record<string, { number: string; name: string }>;
+  /** Chantiers people can be planned on (people view side list, assign dialog). */
+  assignableSites: PlanningSite[];
   totals: { activeSites: number; upcomingSites: number; assignedEmployees: number; absentToday: number; availableToday: number };
 };
 
@@ -216,6 +228,16 @@ export function buildPlanning(input: PlanningInput): PlanningResult {
   const labels: PlanningResult["projectLabels"] = { ...(input.extraProjectLabels ?? {}) };
   for (const project of input.projects) labels[project._id] = { number: project.number, name: project.name };
 
+  // The team of a shown chantier is on it every day of its dates inside the range (open bounds = the whole range).
+  const teamProjects = new Map<string, PlanningProjectInput[]>();
+  for (const { project } of shown) {
+    for (const userId of new Set(project.team ?? [])) {
+      const list = teamProjects.get(userId);
+      if (list) list.push(project);
+      else teamProjects.set(userId, [project]);
+    }
+  }
+
   let assignedToday = 0;
   let absentToday = 0;
   let availableToday = 0;
@@ -235,6 +257,13 @@ export function buildPlanning(input: PlanningInput): PlanningResult {
     else availableToday += 1;
 
     const assignmentsByBucket = days.map(projectsOn);
+    const teams = teamProjects.get(user._id) ?? [];
+    const teamByBucket = days.map((day, index) =>
+      teams
+        .filter((project) => (project.startDate === null || project.startDate <= day) && (project.endDate === null || project.endDate >= day))
+        .map((project) => project._id)
+        .filter((id) => !assignmentsByBucket[index].includes(id))
+    );
     return {
       id: user._id,
       name: user.name,
@@ -243,6 +272,7 @@ export function buildPlanning(input: PlanningInput): PlanningResult {
       absenceTypeByBucket: days.map((day) => absenceOn(day)?.type ?? null),
       absenceStatusByBucket: days.map((day) => absenceOn(day)?.status ?? null),
       assignmentsByBucket,
+      teamByBucket,
     };
   });
 
@@ -252,6 +282,7 @@ export function buildPlanning(input: PlanningInput): PlanningResult {
     projects,
     people,
     projectLabels: labels,
+    assignableSites: input.assignableSites ?? projects.map((row) => ({ id: row.id, number: row.number, name: row.name, startDate: row.startDate })),
     totals: {
       activeSites: projects.filter((row) => !row.upcoming).length,
       upcomingSites: projects.filter((row) => row.upcoming).length,

@@ -2,6 +2,7 @@ import { z } from 'zod';
 
 import { createI18nKey as i18nKey } from '@/lib/i18n/messages';
 import { customFieldsInputSchema } from "@/validators/custom-field.schema";
+import { CLIENT_ROLES } from '@/lib/clients/roles';
 
 const emptyToUndefined = (val: unknown) =>
   typeof val === 'string' && val.trim() === '' ? undefined : val;
@@ -45,9 +46,12 @@ const addressUpdateSchema = z
   })
   .optional();
 
+const clientRolesSchema = z.array(z.enum(CLIENT_ROLES)).max(CLIENT_ROLES.length);
+
 export const createClientSchema = z.object({
   customFields: customFieldsInputSchema,
   clientType: clientTypeSchema,
+  roles: clientRolesSchema.optional(),
   fullName: z.string().trim().min(1, i18nKey('validation.clientNameRequired')).optional(),
   email: optionalEmail,
   phone: optionalText,
@@ -100,6 +104,7 @@ export const createClientSchema = z.object({
 export const updateClientSchema = z.object({
   customFields: customFieldsInputSchema,
   clientType: clientTypeSchema.optional(),
+  roles: clientRolesSchema.optional(),
   fullName: z.string().trim().min(1, i18nKey('validation.clientNameRequired')).optional(),
   email: updatableOptionalEmail,
   phone: updatableOptionalText,

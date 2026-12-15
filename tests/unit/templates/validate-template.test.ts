@@ -131,10 +131,12 @@ describe("validateTemplate", () => {
     const construction = templates[0];
     expect(construction.terminology.project).toEqual({ en: "Job site", fr: "Chantier" });
     expect(construction.customFields.map((field) => `${field.entity}.${field.key}:${field.type}`)).toEqual([
-      "project.site_access_info:text",
       "project.permit_number:text",
+      "project.work_type:list",
+      "project.surface_m2:number",
+      "project.substrate:list",
       "project.waterproofing_system:list",
-      "quote.validity_days:number",
+      "project.guarantee:list",
       "task.lot_code:text",
     ]);
     expect(construction.workflows[0].steps.map((step) => step.key)).toEqual(["prospect", "signed", "preparation", "in_progress", "acceptance", "closed"]);

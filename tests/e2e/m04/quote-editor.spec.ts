@@ -69,8 +69,8 @@ test.describe("structure-aware quote editor (administrator)", () => {
       await page.keyboard.press("Shift+Tab");
       await expect(priceInput(page, 2)).toBeFocused();
       await priceInput(page, 2).blur();
-      // 12.5 × 20.00 + 2.5 × 15.00 = 287.50 (the editor prints amounts like its line totals: fr-FR PriceDisplay)
-      await expect(page.getByTestId("quote-line-subtotal-0")).toContainText("287,50");
+      // 12.5 × 20.00 + 2.5 × 15.00 = 287.50 (amounts follow the interface language)
+      await expect(page.getByTestId("quote-line-subtotal-0")).toContainText("287.50");
 
       // Catalogue price, listed before it is applied.
       await page.getByTestId("quote-apply-catalogue").click();
@@ -80,7 +80,7 @@ test.describe("structure-aware quote editor (administrator)", () => {
       await dialog.getByTestId("quote-catalogue-apply").click();
       await expect(dialog).toHaveCount(0);
       await expect(priceInput(page, 5)).toHaveValue("30.00");
-      await expect(page.getByTestId("quote-line-subtotal-4")).toContainText("30,00");
+      await expect(page.getByTestId("quote-line-subtotal-4")).toContainText("30.00");
 
       await page.getByTestId("quote-add-section").click();
       await expect(page.getByTestId("quote-line-6")).toHaveAttribute("data-kind", "section");
@@ -108,7 +108,7 @@ test.describe("structure-aware quote editor (administrator)", () => {
       await page.goto(`/quotes/${id}`);
       const table = page.getByTestId("quote-structured-lines");
       await expect(table).toBeVisible();
-      await expect(table.locator('[data-row-type="subtotal"]').first()).toContainText("Subtotal 1");
+      await expect(table.locator('[data-row-type="subtotal"]').first()).toContainText("Subtotal section 1");
       await expect(table.locator('[data-row-type="subtotal"]').first()).toContainText("287.50");
       await expect(page.getByTestId("quote-source-tender-link")).toHaveCount(0);
     } finally {

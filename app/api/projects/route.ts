@@ -23,14 +23,15 @@ export async function GET(request: NextRequest) {
     const cf = await customFieldListConditions({ companyId: auth.companyId, entity: "project", searchParams: params });
     if (!cf.ok) return cf.response;
 
+    const canView = await canViewProjectFinancials(auth);
     const result = await listProjects({
       companyId: auth.companyObjectId,
       scope: auth.tenant,
       access: projectAccessOf(auth),
       query: parsed.data,
       customFilters: cf.conditions,
+      canViewFinancials: canView,
     });
-    const canView = await canViewProjectFinancials(auth);
     const items = await withProjectProgress(auth.companyObjectId, result.items, canView);
     return NextResponse.json({ success: true, items: stripFinancials("project", items, canView), pagination: result.pagination });
   } catch (error) {

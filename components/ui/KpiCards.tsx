@@ -180,6 +180,22 @@ function SkeletonCard({ compact = false, hasCount = true }: SkeletonCardProps) {
   );
 }
 
+const GRID_BY_COLS: Record<3 | 4, string> = { 3: 'grid-cols-2 sm:grid-cols-3', 4: 'grid-cols-2 sm:grid-cols-4' };
+
+/**
+ * Test report v3 I10/I19: the columns follow the number of cards, so no card is left alone on its row (five cards
+ * sit on one row on wide screens, six fill 3 × 2). Literal class names, for Tailwind.
+ */
+function gridColumns(count: number, cols: 3 | 4): string {
+  if (count === 1) return 'grid-cols-1';
+  if (count === 2) return 'grid-cols-2';
+  if (count === 3) return 'grid-cols-2 sm:grid-cols-3';
+  if (count === 4) return 'grid-cols-2 sm:grid-cols-4';
+  if (count === 5) return 'grid-cols-2 sm:grid-cols-3 lg:grid-cols-5';
+  if (count === 6) return 'grid-cols-2 sm:grid-cols-3';
+  return GRID_BY_COLS[cols];
+}
+
 export default function KpiCards({
   cards,
   locale,
@@ -190,10 +206,9 @@ export default function KpiCards({
 }: KpiCardGroupProps) {
   const priceLocale = locale === 'fr' ? 'fr-FR' : 'en-GB';
   const gridGap = compact ? 'gap-2' : 'gap-4';
-  const gridClass =
-    cols === 3
-      ? cn('grid grid-cols-2 sm:grid-cols-3', gridGap)
-      : cn('grid grid-cols-2 sm:grid-cols-4', gridGap);
+  const gridClass = cn('grid', gridColumns(loading ? skeletonCount : cards.length, cols), gridGap);
+  // An odd number of cards on the two-column phone grid: the last one takes the whole row instead of a half one.
+  const lastSpans = !loading && cards.length % 2 === 1 && cards.length > 1;
 
   if (loading) {
     return (
@@ -207,7 +222,7 @@ export default function KpiCards({
 
   return (
     <div className={gridClass}>
-      {cards.map((card) => {
+      {cards.map((card, index) => {
         const s = variantStyles[card.variant];
         const isClickable = Boolean(card.onClick);
         const IconComponent = card.icon ? ICONS[card.icon] : undefined;
@@ -225,6 +240,7 @@ export default function KpiCards({
             data-testid={card.testId}
             className={cn(
               'flex flex-col rounded-lg border text-left shadow-sm transition-all duration-150',
+              lastSpans && index === cards.length - 1 && 'col-span-2 sm:col-span-1',
               compact ? 'min-h-14 px-2.5 py-2' : 'min-h-27.5 rounded-xl p-4',
               s.base,
               isClickable && [

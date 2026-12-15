@@ -18,6 +18,7 @@ import Payment from '@/db/models/Payment';
 import StripeConnect from '@/db/models/StripeConnect';
 import { resolveCompanyOwnerUserId } from '@/db/repository/company-owner';
 import { getCompanyProfileByUserId } from '@/db/repository/cprofile';
+import { insuranceFields, type PdfCompanyData } from '@/lib/pdf/company-data';
 import { trialEmailGate, trialFeatureGate, trialQuotaGate } from '@/db/repository/trial';
 import { extractClientSnapshot } from '@/lib/address';
 import { resolveSendMessage } from '@/lib/company-settings/server';
@@ -75,7 +76,7 @@ export async function sendInvoiceDocument(params: {
 
   const invoice = await Invoice.findOne(scopedFilter(tenant, 'userId', { _id: params.invoiceId }))
     .select(
-      `_id userId clientId invoiceNumber quoteNumber date dueDate status lineItems totalExcludingTax totalVat totalIncludingTax depositPercentage notes paymentToken paymentTokenExpiry clientSnapshot customFields companyId vehicleId vehicleSnapshot ${PROJECT_BILLING_PDF_FIELDS}`
+      `_id userId clientId invoiceNumber quoteNumber date dueDate status lineItems totalExcludingTax totalVat totalIncludingTax depositPercentage notes paymentToken paymentTokenExpiry clientSnapshot ownerSnapshot customFields companyId vehicleId vehicleSnapshot ${PROJECT_BILLING_PDF_FIELDS}`
     )
     .lean();
   timer?.mark('load');
@@ -166,20 +167,7 @@ export async function sendInvoiceDocument(params: {
   const companyResult = await getCompanyProfileByUserId(tenant, await resolveCompanyOwnerUserId({ userId: invoiceOwnerId, companyId: params.companyId }));
   timer?.mark('profile');
   const profile = companyResult.success
-    ? (companyResult.profile as {
-        companyName?: string | null;
-        ownerName?: string | null;
-        address?: string | null;
-        streetNumber?: string | null;
-        streetName?: string | null;
-        postalCode?: string | null;
-        city?: string | null;
-        country?: string | null;
-        phone?: string | null;
-        businessEmail?: string | null;
-        vatNumber?: string | null;
-        logoUrl?: string | null;
-      })
+    ? (companyResult.profile as PdfCompanyData)
     : null;
 
   const companyName = profile?.companyName || profile?.ownerName || 'CRM';
@@ -240,7 +228,15 @@ export async function sendInvoiceDocument(params: {
         phone: profile.phone ?? null,
         businessEmail: profile.businessEmail ?? null,
         vatNumber: profile.vatNumber ?? null,
+        // Test report v3 I27: the e-mailed PDF carries the same legal identifiers and bank details as the download.
+        rcsNumber: profile.rcsNumber ?? null,
+        businessAuthorizationNumber: profile.businessAuthorizationNumber ?? null,
+        matriculeNumber: profile.matriculeNumber ?? null,
+        iban: profile.iban ?? null,
+        bankName: profile.bankName ?? null,
+        legalIdentifier: profile.legalIdentifier ?? null,
         logoUrl: profile.logoUrl ?? null,
+        ...insuranceFields(profile as Record<string, unknown>),
       }
     : null;
 
@@ -267,6 +263,7 @@ export async function sendInvoiceDocument(params: {
         date: invoice.date,
         dueDate: invoice.dueDate ?? null,
         clientSnapshot: extractClientSnapshot(invoice.clientSnapshot),
+        ownerSnapshot: invoice.ownerSnapshot?.fullName ? { fullName: String(invoice.ownerSnapshot.fullName), companyName: invoice.ownerSnapshot.companyName ?? null } : null,
         lineItems: computedLineItems,
         totalExcludingTaxBeforeDiscount,
         totalDiscountExcludingTax,

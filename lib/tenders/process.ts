@@ -90,6 +90,7 @@ export async function processTenderExtraction(params: {
           status: "review",
           rows: result.rows,
           rowsOriginal: result.rows,
+          documentInfo: result.documentInfo,
           stats: computeTenderStats(result.rows),
           "extraction.method": result.method,
           "extraction.columnMap": result.columnMap,

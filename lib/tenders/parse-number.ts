@@ -62,3 +62,39 @@ export function parseQuantity(input: unknown): number | null {
 export function isNumberToken(token: string): boolean {
   return parseQuantity(token) !== null;
 }
+
+/** Currency marks and "HT"/"TTC" around an amount: "2 600 €", "€ 850,00", "850,00 EUR HT", "CHF 12.50". */
+const MONEY_NOISE = /^(?:€|eur|euros?|chf|\$)\s*|\s*(?:€|eur|euros?|chf|\$)?\s*(?:h\.?\s?t\.?|t\.?t\.?c\.?)?\s*$/gi;
+
+/**
+ * M04 (v3 C11): an amount as written in a bill of quantities ("850 €", "2 600,00 €", "1.234,50 EUR HT") → euros
+ * (2 decimals), or null when the text is not one amount. Negative amounts are refused like quantities.
+ */
+export function parseMoney(input: unknown): number | null {
+  if (typeof input === "number") return Number.isFinite(input) && input >= 0 ? Math.round(input * 100) / 100 : null;
+  if (typeof input !== "string") return null;
+  const text = input.trim().replace(MONEY_NOISE, "").trim();
+  if (!text) return null;
+  const value = parseQuantity(text);
+  return value === null ? null : Math.round(value * 100) / 100;
+}
+
+/**
+ * M04 (v3 C11): a VAT rate as written ("17 %", "17%", "8,5", "0,17" → 17 / 8.5 / 17) in percent, or null when it is
+ * not a rate between 0 and 100. A fraction below 1 without a % sign is read as a ratio (0,17 → 17 %).
+ */
+export function parsePercent(input: unknown): number | null {
+  if (typeof input === "number") {
+    if (!Number.isFinite(input) || input < 0) return null;
+    const value = input > 0 && input < 1 ? input * 100 : input;
+    return value <= 100 ? Math.round(value * 100) / 100 : null;
+  }
+  if (typeof input !== "string") return null;
+  const raw = input.trim();
+  if (!raw) return null;
+  const hasSign = raw.includes("%");
+  const value = parseQuantity(raw.replace(/%/g, "").replace(/^(?:tva|vat)\s*/i, "").trim());
+  if (value === null) return null;
+  const percent = !hasSign && value > 0 && value < 1 ? value * 100 : value;
+  return percent <= 100 ? Math.round(percent * 100) / 100 : null;
+}

@@ -22,6 +22,7 @@ import {
 import { hasAtMostThreeDecimals } from "@/lib/materials/ledger-rules";
 import { roundMoney } from "@/lib/money";
 import { isDayString } from "@/lib/planning/constants";
+import { looksLikeQuantity } from "@/lib/units/catalog";
 
 /** Largest quantity / amount accepted (keeps sums far from float trouble). */
 export const MATERIAL_MAX_QUANTITY = 1_000_000_000;
@@ -64,7 +65,13 @@ const materialFields = {
   sku: optionalText(MATERIAL_SKU_MAX, "materials.validation.skuTooLong"),
   name: z.string().trim().min(1, i18nKey("materials.validation.nameRequired")).max(MATERIAL_NAME_MAX, i18nKey("materials.validation.nameTooLong")),
   description: optionalText(MATERIAL_DESCRIPTION_MAX, "materials.validation.descriptionTooLong"),
-  unit: z.string().trim().min(1, i18nKey("materials.validation.unitRequired")).max(MATERIAL_UNIT_MAX, i18nKey("materials.validation.unitTooLong")),
+  // Test report v3 I6: "30" typed in the unit field is a quantity, not a unit.
+  unit: z
+    .string()
+    .trim()
+    .min(1, i18nKey("materials.validation.unitRequired"))
+    .max(MATERIAL_UNIT_MAX, i18nKey("materials.validation.unitTooLong"))
+    .refine((value) => !looksLikeQuantity(value), i18nKey("materials.validation.unitIsQuantity")),
   category: optionalText(MATERIAL_CATEGORY_MAX, "materials.validation.categoryTooLong"),
   catalogueItemId: nullableObjectId.optional(),
   defaultSupplierId: nullableObjectId.optional(),

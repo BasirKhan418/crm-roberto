@@ -26,7 +26,7 @@ import { formatQuantity, formatQuantityWithUnit, requirementProgress } from '@/l
 import { hasModuleActionAccess } from '@/lib/route-access';
 import { cn } from '@/lib/utils';
 
-type Dialog = { kind: 'add' } | { kind: 'shortages' } | { kind: RequirementStockAction; requirement: RequirementItem } | null;
+type Dialog = { kind: 'add' } | { kind: 'shortages' } | { kind: 'order'; requirement: RequirementItem } | { kind: RequirementStockAction; requirement: RequirementItem } | null;
 
 /** The five quantities of a requirement as labelled chips (text, never colour only). */
 function ProgressChips({ locale, requirement }: { locale: TranslationLocale; requirement: RequirementItem }) {
@@ -38,7 +38,7 @@ function ProgressChips({ locale, requirement }: { locale: TranslationLocale; req
         {chips.map((chip) => (
           <li key={chip.key} className={cn('rounded-md border px-1.5 py-0.5 text-[11px] whitespace-nowrap', chip.key === 'requiredQty' ? 'bg-muted font-semibold' : 'bg-background')}>
             {translate(locale, `materials.ui.progress.${chip.key}`)} {formatQuantity(locale, chip.value)}
-            {chip.key === 'requiredQty' && unit ? ` ${unit}` : ''}
+            {unit ? ` ${unit}` : ''}
           </li>
         ))}
       </ul>
@@ -84,9 +84,24 @@ export function ProjectMaterialsTab({ projectId }: { projectId: string }) {
 
   const actionButtons = (requirement: RequirementItem, mobile: boolean) => {
     const actions = requirementActionsFor(requirement, access);
-    if (actions.length === 0) return null;
+    const canOrder = access.canOrderShortages && requirement.status !== 'cancelled' && requirement.shortage > 0;
+    if (actions.length === 0 && !canOrder) return null;
     return (
       <div className={cn('flex flex-wrap gap-2', mobile ? '' : 'justify-end')}>
+        {canOrder ? (
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            className="min-h-11 sm:min-h-8"
+            onClick={() => setDialog({ kind: 'order', requirement })}
+            aria-label={t('orderNamed', { name: requirement.material?.name ?? '' })}
+            data-testid={`req-order-${requirement._id}`}
+          >
+            <ShoppingCartIcon className="size-4" aria-hidden />
+            {t('order')}
+          </Button>
+        ) : null}
         {actions.map((action) => {
           const Icon = ACTION_ICONS[action];
           return (
@@ -237,6 +252,16 @@ export function ProjectMaterialsTab({ projectId }: { projectId: string }) {
 
       {dialog?.kind === 'add' ? (
         <AddRequirementDialog projectId={projectId} canCreateMaterial={access.canCreate} canViewCost={access.canViewCost} canPickSupplier={canPickSupplier} onOpenChange={close} onDone={() => void refresh()} />
+      ) : null}
+      {dialog?.kind === 'order' ? (
+        <ShortageOrdersDialog
+          projectId={projectId}
+          shortages={[dialog.requirement]}
+          requirementIds={[dialog.requirement._id]}
+          canViewPurchaseOrders={access.canViewPurchaseOrders}
+          onOpenChange={close}
+          onDone={() => void refresh()}
+        />
       ) : null}
       {dialog?.kind === 'shortages' ? (
         <ShortageOrdersDialog projectId={projectId} shortages={shortages} canViewPurchaseOrders={access.canViewPurchaseOrders} onOpenChange={close} onDone={() => void refresh()} />

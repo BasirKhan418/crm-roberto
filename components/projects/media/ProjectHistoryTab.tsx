@@ -83,7 +83,7 @@ export function ProjectHistoryTab({ projectId }: { projectId: string }) {
     <section className="space-y-4" aria-label={t('regionLabel')} data-testid="project-history-tab">
       {groups.map((group) => (
         <div key={group.day ?? 'unknown'} className="space-y-1">
-          <h3 className="sticky top-12 z-[5] -mx-1 bg-background px-1 py-1.5 text-sm font-semibold capitalize" data-testid={`timeline-day-${group.day ?? 'unknown'}`}>
+          <h3 className="sticky top-12 z-[5] -mx-1 bg-background px-1 py-1.5 text-sm font-semibold first-letter:uppercase" data-testid={`timeline-day-${group.day ?? 'unknown'}`}>
             {group.day ? formatPlanningDay(locale, group.day, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }) : translate(locale, 'projectMedia.ui.unknownDay')}
           </h3>
           <ol className="relative space-y-1 before:absolute before:top-2 before:bottom-2 before:left-[1.625rem] before:w-px before:bg-border">

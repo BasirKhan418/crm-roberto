@@ -4,7 +4,7 @@
  * cross-tenant traps (the other company's invoice / payment / progress / assignment / absence pointing at the golden
  * project, work item, invoice and users). Expected values are §5 in integer cents (M08-D2).
  * Covers: default, status=all, supervisorId=S2, December period, field staff without money (recursive key scan),
- * isolation, a constant number of queries (≤ 12; ≤ 15 from 20 projects on, M08-D22) whatever the project count, the indexes of the hot queries and
+ * isolation, a constant number of queries (≤ 13; ≤ 16 from 20 projects on, M08-D22; +1 for the chantier steps, v3 C3) whatever the project count, the indexes of the hot queries and
  * the > 2,000 projects guard.
  */
 import mongoose from "mongoose";
@@ -326,11 +326,11 @@ describe("tenant isolation", () => {
 });
 
 describe("query budget and indexes", () => {
-  it("a constant number of queries (≤ 12 with money, ≤ 8 without; + 3 progress parts from 20 projects, M08-D22), whatever the number of projects", async () => {
+  it("a constant number of queries (≤ 13 with money, ≤ 9 without; + 3 progress parts from 20 projects, M08-D22), whatever the number of projects", async () => {
     const withMoney = await countQueries(() => dashboard(G.company.id));
     const withoutMoney = await countQueries(() => dashboard(G.company.id, {}, { includeFinancials: false }));
-    expect(withMoney.count, withMoney.calls.join("\n")).toBe(12);
-    expect(withoutMoney.count, withoutMoney.calls.join("\n")).toBe(8);
+    expect(withMoney.count, withMoney.calls.join("\n")).toBe(13);
+    expect(withoutMoney.count, withoutMoney.calls.join("\n")).toBe(9);
     expect(withoutMoney.calls.some((call) => /invoices|payments|timeentries/.test(call))).toBe(false);
 
     // 25 more projects with work items, progress and invoices: same number of queries.
@@ -344,9 +344,9 @@ describe("query budget and indexes", () => {
     }
     const many = await countQueries(() => dashboard(G.company.id));
     // M08-D22: from 20 projects on, the progress aggregate runs as PROGRESS_CHUNKS parallel parts: a fixed +3, still
-    // independent of the project count (≤ 15 with money; the 52-project check below proves it stays constant).
+    // independent of the project count (≤ 16 with money; the 52-project check below proves it stays constant).
     expect(many.count, many.calls.join("\n")).toBe(withMoney.count + PROGRESS_CHUNKS - 1);
-    expect(many.count).toBeLessThanOrEqual(15);
+    expect(many.count).toBeLessThanOrEqual(16);
     expect(many.result.projects.pagination.total).toBe(27);
     // The 25 on-hold projects add 25 × 10.00 € contract, 25 × 10.00 € completed and 25 × 5.00 € invoiced.
     expect(many.result.kpis.money).toMatchObject({ contractualHT: cents(21000 + 500), completedHT: cents(5500 + 250), invoicedHT: cents(4300 + 125) });

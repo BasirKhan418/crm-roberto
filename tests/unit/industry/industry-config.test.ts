@@ -4,7 +4,7 @@
  */
 import { describe, expect, it } from "vitest";
 
-import { defaultBlockOrder } from "@/lib/dashboard/blocks";
+import { DASHBOARD_BLOCKS, defaultBlockOrder } from "@/lib/dashboard/blocks";
 import { CONSTRUCTION_FAMILY, hiddenModulesAfterIndustry, isBuildingTrade, modulesHiddenForIndustry, showsConstruction } from "@/lib/industry/modules";
 import { getDefaultCrmLandingPath } from "@/lib/route-access";
 import { KNOWN_DASHBOARD_WIDGETS } from "@/lib/templates/template-editor";
@@ -77,7 +77,7 @@ describe("dashboard layout per industry", () => {
     const order = defaultBlockOrder(it.dashboardWidgets.map((widget) => widget.key));
     expect(order.slice(0, 3)).toEqual(["smartActions", "operations", "myTickets"]);
     expect(new Set(order).size).toBe(order.length);
-    expect(order).toHaveLength(10);
+    expect(order).toHaveLength(DASHBOARD_BLOCKS.length);
     const retail = templates.find((template) => template.key === "retail")!;
     expect(defaultBlockOrder(retail.dashboardWidgets.map((widget) => widget.key))[1]).toBe("financialOverview");
   });

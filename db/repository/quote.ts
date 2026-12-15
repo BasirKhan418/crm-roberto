@@ -15,6 +15,7 @@ import { computeQuoteLine, computeQuoteTotalsFromComputedLines, normalizeQuoteLi
 import type { AddressDetails } from '@/lib/address';
 import type { CreateQuoteDTO, UpdateQuoteDTO, UpdateQuoteStatusDTO } from '@/validators/quote.schema';
 import { escapeRegex } from "@/lib/custom-fields/values";
+import { normaliseRetentionPercent } from '@/lib/construction/retention';
 import { assertTrialCapacity, recordTrialUsage } from '@/db/repository/trial';
 
 export type QuoteStatus = 'draft' | 'sent' | 'accepted' | 'refused' | 'rejected';
@@ -175,6 +176,14 @@ interface QuoteRecord {
   validityDays?: number;
   rejectionComment?: string | null;
   subject?: string | null;
+  siteAddress?: string | null;
+  plannedStartDate?: Date | null;
+  plannedEndDate?: Date | null;
+  paymentSchedule?: Array<{ label: string; percent: number }>;
+  retentionPercent?: number;
+  retentionMonths?: number;
+  billToClientId?: string | null;
+  billToSnapshot?: ClientSnapshotRecord | null;
   rejectedSignToken?: string | null;
   adminReplyMessage?: string | null;
   conversationMessages?: Array<{
@@ -192,9 +201,10 @@ type QuoteLineItemSource = Omit<QuoteLineItemRecord, 'productId'> & {
   productId?: mongoose.Types.ObjectId | string | null;
 };
 
-type QuoteRecordSource = Omit<QuoteRecord, '_id' | 'clientId' | 'invoiceId' | 'lineItems'> & {
+type QuoteRecordSource = Omit<QuoteRecord, '_id' | 'clientId' | 'invoiceId' | 'lineItems' | 'billToClientId'> & {
   _id: mongoose.Types.ObjectId | string;
   clientId: mongoose.Types.ObjectId | string;
+  billToClientId?: mongoose.Types.ObjectId | string | null;
   invoiceId?: mongoose.Types.ObjectId | string | null;
   lineItems: QuoteLineItemSource[];
 };
@@ -276,6 +286,7 @@ function toQuoteRecord(quote: QuoteRecordSource): QuoteRecord {
     _id: String(quote._id),
     clientId: String(quote.clientId),
     invoiceId: stringifyObjectId(quote.invoiceId),
+    billToClientId: stringifyObjectId(quote.billToClientId),
     lineItems: quote.lineItems.map((item) => ({
       productId: stringifyObjectId(item.productId),
       productImageUrl: item.productImageUrl ?? null,
@@ -643,6 +654,33 @@ export const getQuoteById = async (scope: TenantScope, quoteId: string): Promise
   return quote ? toQuoteRecord(quote as QuoteRecordSource) : null;
 };
 
+/** v3 I14 / C6 / I23: the optional terms of a create / update payload (only the keys that were sent). */
+function quoteTermsOf(payload: Partial<CreateQuoteDTO>): Record<string, unknown> {
+  const terms: Record<string, unknown> = {};
+  if (payload.siteAddress !== undefined) terms.siteAddress = payload.siteAddress ?? null;
+  if (payload.plannedStartDate !== undefined) terms.plannedStartDate = payload.plannedStartDate ?? null;
+  if (payload.plannedEndDate !== undefined) terms.plannedEndDate = payload.plannedEndDate ?? null;
+  if (payload.paymentSchedule !== undefined) terms.paymentSchedule = payload.paymentSchedule.map((step) => ({ label: step.label ?? '', percent: step.percent }));
+  if (payload.retentionPercent !== undefined) terms.retentionPercent = normaliseRetentionPercent(payload.retentionPercent);
+  if (payload.retentionMonths !== undefined) terms.retentionMonths = payload.retentionMonths;
+  return terms;
+}
+
+/**
+ * v3 I22: the bill-to contact of a quote. null / the client itself → null (the client is billed); another contact
+ * of the company → its id and snapshot; unknown → 'not-found'.
+ */
+async function resolveBillTo(
+  scope: TenantScope,
+  clientId: string,
+  billToClientId: string | null | undefined
+): Promise<{ clientId: mongoose.Types.ObjectId; snapshot: ClientSnapshotRecord } | null | 'not-found'> {
+  if (!billToClientId || billToClientId === clientId) return null;
+  const snapshot = await getClientSnapshot(scope, billToClientId);
+  if (!snapshot) return 'not-found';
+  return { clientId: new mongoose.Types.ObjectId(billToClientId), snapshot };
+}
+
 async function getClientSnapshot(scope: TenantScope, clientId: string): Promise<ClientSnapshotRecord | null> {
   if (!isValidObjectId(clientId)) {
     return null;
@@ -717,6 +755,10 @@ export const createQuote = async (
 
   const totals = computeQuoteTotalsFromComputedLines(computedLines);
   const quoteCompanyId = scope.companyId;
+  const billTo = await resolveBillTo(scope, payload.clientId, payload.billToClientId);
+  if (billTo === 'not-found') {
+    return { kind: 'client-not-found' };
+  }
 
   const created = await createQuoteWithNextNumber({
     companyId: quoteCompanyId,
@@ -735,6 +777,9 @@ export const createQuote = async (
         paymentTerms: payload.paymentTerms ?? null,
         validityDays: payload.validityDays ?? 30,
         subject: payload.subject ?? null,
+        ...quoteTermsOf(payload),
+        billToClientId: billTo ? billTo.clientId : null,
+        billToSnapshot: billTo ? billTo.snapshot : null,
         statusHistory: [{ to: 'draft', changedAt: new Date() }],
         customFields: payload.customFields ?? {},
         ...(links?.tenderDocumentId ? { tenderDocumentId: links.tenderDocumentId } : {}),
@@ -797,6 +842,20 @@ export const updateQuoteById = async (
 
   if (payload.subject !== undefined) {
     quote.subject = payload.subject;
+  }
+
+  for (const [key, value] of Object.entries(quoteTermsOf(payload))) {
+    quote.set(key, value);
+  }
+
+  if (payload.billToClientId !== undefined || (payload.clientId && payload.clientId !== String(quote.clientId))) {
+    const requested = payload.billToClientId !== undefined ? payload.billToClientId : quote.billToClientId ? String(quote.billToClientId) : null;
+    const billTo = await resolveBillTo(scope, String(quote.clientId), requested);
+    if (billTo === 'not-found') {
+      return { kind: 'client-not-found' };
+    }
+    quote.billToClientId = billTo ? billTo.clientId : null;
+    quote.billToSnapshot = billTo ? billTo.snapshot : null;
   }
 
   if (payload.customFields !== undefined) {

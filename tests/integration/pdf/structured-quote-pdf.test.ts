@@ -1,7 +1,8 @@
 /**
  * M04/B1: the quote and invoice PDFs print a structured document in its stored order: sections in bold with
- * their number and no amounts, "<number> <description>", "<quantity> <unit>", and "Sous-total <number>" after
- * the last row of each section. A legacy quote (no structure) prints exactly the same text as before.
+ * their number and no amounts, "<number> <description>", "<quantity> <unit>", and "Sous-total section <number>"
+ * after the last row of each section (report v3 I16). A legacy document (no structure) prints the frozen text; the
+ * quote part of that fixture was refreshed for the v3 quote layout (unit column, no status, French percentages).
  */
 import { renderToBuffer, type DocumentProps } from "@react-pdf/renderer";
 import React from "react";
@@ -78,16 +79,16 @@ describe("structured quote PDF", () => {
       "1.1.1  Decapage",
       "12,5 m2",
       "1.1.2  Fouilles",
-      "Sous-total 1.1",
+      "Sous-total section 1.1",
       "1.2  Fondations",
       "1.2.1  Beton de proprete",
       "Evacuation comprise",
-      "Sous-total 1.2",
-      "Sous-total 1",
+      "Sous-total section 1.2",
+      "Sous-total section 1",
       "2  ETANCHEITE",
       "2.1  Membrane",
       "4 ml",
-      "Sous-total 2",
+      "Sous-total section 2",
     ]);
     expect(order.every((index) => index >= 0)).toBe(true);
     expect([...order].sort((a, b) => a - b)).toEqual(order);
@@ -95,14 +96,14 @@ describe("structured quote PDF", () => {
 
   it("prints the computed subtotal amounts (230 + 100 = 330; 120; 450; 100)", async () => {
     const text = (await quoteText(structured)).replace(/\s/g, " ");
-    expect(text).toMatch(/Sous-total 1\.1\s+330,00/);
-    expect(text).toMatch(/Sous-total 1\.2\s+120,00/);
-    expect(text).toMatch(/Sous-total 1\s+450,00/);
-    expect(text).toMatch(/Sous-total 2\s+100,00/);
+    expect(text).toMatch(/Sous-total section 1\.1\s+330,00/);
+    expect(text).toMatch(/Sous-total section 1\.2\s+120,00/);
+    expect(text).toMatch(/Sous-total section 1\s+450,00/);
+    expect(text).toMatch(/Sous-total section 2\s+100,00/);
   });
 
   it("labels subtotals in English for an English quote", async () => {
-    expect(await quoteText(structured, "en")).toContain("Subtotal 1.1");
+    expect(await quoteText(structured, "en")).toContain("Subtotal section 1.1");
   });
 
   it("prints a legacy quote without any structure text (same rows as before M04)", async () => {
@@ -116,7 +117,7 @@ describe("structured quote PDF", () => {
 describe("structured invoice PDF", () => {
   it("prints the same structure and subtotals as the quote", async () => {
     const text = await invoiceText(structured);
-    const order = positions(text, ["1  GROS OEUVRE", "1.1.1  Decapage", "Sous-total 1.1", "Sous-total 1", "2.1  Membrane", "Sous-total 2"]);
+    const order = positions(text, ["1  GROS OEUVRE", "1.1.1  Decapage", "Sous-total section 1.1", "Sous-total section 1", "2.1  Membrane", "Sous-total section 2"]);
     expect(order.every((index) => index >= 0)).toBe(true);
     expect([...order].sort((a, b) => a - b)).toEqual(order);
   });

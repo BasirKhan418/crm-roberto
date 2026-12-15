@@ -17,23 +17,6 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSepara
 import { Skeleton } from '@/components/ui/skeleton';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 
-const STATUS_ACCENT: Record<QuoteStatus, string> = {
-  draft: 'var(--color-text-secondary)',
-  sent: 'var(--color-text-info)',
-  accepted: 'var(--color-text-success)',
-  refused: 'var(--color-text-danger)',
-  rejected: '#c2410c',
-};
-
-const STATUS_ROW_BG: Record<QuoteStatus, string> = {
-  draft: 'rgba(100, 116, 139, 0.04)',
-  sent: 'rgba(14, 165, 233, 0.04)',
-  accepted: 'rgba(34, 197, 94, 0.045)',
-  refused: 'rgba(239, 68, 68, 0.04)',
-  rejected: 'rgba(239, 68, 68, 0.07)',
-};
-
-
 export interface QuoteListItem {
   _id: string;
   quoteNumber: string;
@@ -91,7 +74,14 @@ interface QuoteTableProps {
     openProject?: string;
     /** Label of the disabled Delete item of a signed quote or one a project was created from. */
     deleteLocked?: string;
+    /** Report v3 I18: one action per state. */
+    complete?: string;
+    followUp?: string;
+    openInvoice?: string;
+    declineHandled?: string;
   };
+  /** Report v3 I18: building trades show the chantier instead of the invoice link. */
+  linkColumn?: 'invoice' | 'project';
   locale: 'en' | 'fr';
   formatDate: (value: string) => string;
   onDelete: (quote: QuoteListItem) => void;
@@ -110,7 +100,7 @@ interface QuoteTableProps {
 
 export type QuoteTableColumnKey = 'quoteNumber' | 'client' | 'subject' | 'date' | 'totalIncludingTax' | 'status' | 'invoiceLink';
 
-export default function QuoteTable({ items, loading, visibleColumns, labels, locale, formatDate, onDelete, onDownload, onDuplicate, onSend, onConvert, onCreateProject, onAcknowledge, duplicatingId, acknowledgingId, numberSortOrder = 'desc', onToggleNumberSort }: QuoteTableProps) {
+export default function QuoteTable({ items, loading, visibleColumns, labels, linkColumn = 'invoice', locale, formatDate, onDelete, onDownload, onDuplicate, onSend, onConvert, onCreateProject, onAcknowledge, duplicatingId, acknowledgingId, numberSortOrder = 'desc', onToggleNumberSort }: QuoteTableProps) {
   const router = useRouter();
   const [historyTarget, setHistoryTarget] = useState<QuoteListItem | null>(null);
   const priceLocale = locale === 'fr' ? 'fr-FR' : 'en-GB';
@@ -150,37 +140,124 @@ export default function QuoteTable({ items, loading, visibleColumns, labels, loc
   }
 
   function renderPrimaryAction(quote: QuoteListItem, className?: string) {
-    if (quote.status === 'draft') {
-      return (
-        <Button
-          type="button"
-          size="sm"
-          className={className}
-          onClick={(event) => {
-            event.stopPropagation();
-            onSend(quote);
-          }}
-        >
-          <SendIcon className="size-3.5" />
-          {labels.sendForSignature}
-        </Button>
-      );
-    }
-
-    return (
-      <Button type="button" size="sm" className={className} asChild>
+    const accepted = quote.status === 'accepted' || quote.signedStatus === 'signed';
+    const isInvoiced = Boolean(quote.convertedToInvoice && quote.invoiceId);
+    const canConvert = accepted && quote.signedStatus === 'signed' && !isInvoiced && !quote.sourceProjectId;
+    const actionButton = (
+      label: string,
+      icon: React.ReactNode,
+      onClick: () => void,
+      action: string,
+      disabled = false,
+    ) => (
+      <Button
+        type="button"
+        size="sm"
+        className={className}
+        disabled={disabled}
+        data-testid={`quote-primary-${action}-${quote._id}`}
+        onClick={(event) => {
+          event.stopPropagation();
+          onClick();
+        }}
+      >
+        {icon}
+        {label}
+      </Button>
+    );
+    const actionLink = (label: string, icon: React.ReactNode, href: string, action: string, onNavigate?: () => void) => (
+      <Button type="button" size="sm" variant={action === 'view' ? 'outline' : 'default'} className={className} asChild>
         <Link
-          href={`/quotes/${quote._id}`}
+          href={href}
+          data-testid={`quote-primary-${action}-${quote._id}`}
           onClick={(event) => {
-            event.preventDefault();
             event.stopPropagation();
-            void openQuote(quote);
+            if (onNavigate) {
+              event.preventDefault();
+              onNavigate();
+            }
           }}
         >
-          <EyeIcon className="size-3.5" />
-          {labels.view}
+          {icon}
+          {label}
         </Link>
       </Button>
+    );
+
+    // Report v3 I18 / C11: a quote with nothing to charge is completed before it is sent.
+    if (quote.status === 'draft') {
+      if ((quote.totalIncludingTax ?? 0) <= 0 && labels.complete) {
+        return actionLink(labels.complete, <PencilIcon className="size-3.5" />, `/quotes/${quote._id}/edit`, 'complete');
+      }
+      return actionButton(labels.send, <SendIcon className="size-3.5" />, () => onSend(quote), 'send');
+    }
+    if (quote.status === 'sent' && labels.followUp) {
+      return actionButton(labels.followUp, <SendIcon className="size-3.5" />, () => onSend(quote), 'follow-up');
+    }
+    if (accepted) {
+      if (quote.sourceProjectId && labels.openProject) {
+        return actionLink(labels.openProject, <FolderKanbanIcon className="size-3.5" />, `/projects/${quote.sourceProjectId}`, 'open-project');
+      }
+      if (onCreateProject && labels.createProject) {
+        return actionButton(labels.createProject, <FolderKanbanIcon className="size-3.5" />, () => onCreateProject(quote), 'create-project');
+      }
+      if (isInvoiced && quote.invoiceId) {
+        const invoiceId = quote.invoiceId;
+        return actionLink(labels.openInvoice ?? labels.invoiced, <FileTextIcon className="size-3.5" />, `/invoices/${invoiceId}`, 'open-invoice', () => void openInvoice(invoiceId));
+      }
+      if (canConvert) {
+        return actionButton(labels.convertToInvoice, <FileTextIcon className="size-3.5" />, () => onConvert(quote), 'convert');
+      }
+    }
+    if (isNeedsReview(quote)) {
+      return actionButton(
+        acknowledgingId === quote._id ? labels.markReviewing : labels.markReviewed,
+        <CheckCircle2Icon className="size-3.5" />,
+        () => void onAcknowledge(quote),
+        'acknowledge',
+        acknowledgingId === quote._id,
+      );
+    }
+    return actionLink(labels.view, <EyeIcon className="size-3.5" />, `/quotes/${quote._id}`, 'view', () => void openQuote(quote));
+  }
+
+  function renderLinkCell(quote: QuoteListItem) {
+    if (linkColumn === 'project') {
+      return quote.sourceProjectId && labels.openProject ? (
+        <Link
+          href={`/projects/${quote.sourceProjectId}`}
+          className="text-sm font-medium text-(--color-text-info) hover:underline"
+          onClick={(event) => event.stopPropagation()}
+        >
+          {labels.openProject}
+        </Link>
+      ) : (
+        <span className="text-muted-foreground">—</span>
+      );
+    }
+    return quote.convertedToInvoice && quote.invoiceId ? (
+      <Link
+        href={`/invoices/${quote.invoiceId}`}
+        className="text-sm font-medium text-(--color-text-info) hover:underline"
+        onClick={(event) => {
+          event.preventDefault();
+          event.stopPropagation();
+          void openInvoice(quote.invoiceId!);
+        }}
+      >
+        {labels.invoiced}
+      </Link>
+    ) : (
+      <span className="text-muted-foreground">—</span>
+    );
+  }
+
+  function renderDeclineQuestion(quote: QuoteListItem) {
+    if (!isNeedsReview(quote)) return null;
+    return (
+      <span className="text-[11px] font-medium text-amber-700 dark:text-amber-400" data-testid={`quote-decline-question-${quote._id}`}>
+        {labels.declineHandled ?? (locale === 'fr' ? 'Refus traité ?' : 'Decline handled?')}
+      </span>
     );
   }
 
@@ -330,16 +407,10 @@ export default function QuoteTable({ items, loading, visibleColumns, labels, loc
               </div>
             ))
           : items.map((quote) => {
-              const isInvoiced = Boolean(quote.convertedToInvoice && quote.invoiceId);
               return (
               <article
                 key={quote._id}
                 className="cursor-pointer rounded-xl border border-border/60 bg-card shadow-xs"
-                style={{
-                  borderLeftWidth: '3px',
-                  borderLeftColor: STATUS_ACCENT[quote.status],
-                  backgroundColor: isInvoiced ? 'rgba(16, 185, 129, 0.08)' : STATUS_ROW_BG[quote.status],
-                }}
                 onClick={() => {
                   void openQuote(quote);
                 }}
@@ -360,27 +431,13 @@ export default function QuoteTable({ items, loading, visibleColumns, labels, loc
                       </Link>
                     ) : null}
                     {isVisible('subject') && quote.subject ? (
-                      <p className="mt-0.5 truncate text-[11px] font-medium text-muted-foreground">{quote.subject}</p>
+                      <p className="mt-0.5 line-clamp-2 text-[12px] text-foreground/80">{quote.subject}</p>
                     ) : null}
                     {isVisible('date') ? <p className="mt-1 text-[11px] text-muted-foreground">{formatDate(quote.date)}</p> : null}
                     <div className="mt-1"><CustomFieldCardValues columns={cfColumns} row={quote} /><WorkflowStepCardBadge workflow={wfColumn} row={quote} /></div>
                   </div>
                   <div className="flex flex-col items-end gap-1.5 shrink-0">
-                    {isVisible('invoiceLink') && isInvoiced ? (
-                      <span className="inline-flex items-center gap-1 rounded-full border border-emerald-300 bg-emerald-50 px-2 py-0.5 text-[10px] font-semibold leading-none text-emerald-700">
-                        <FileTextIcon className="size-3" />
-                        {labels.invoiced}
-                      </span>
-                    ) : null}
-                    {isVisible('status') && isNeedsReview(quote) ? (
-                      <span className="inline-flex items-center gap-1 rounded-full bg-orange-500 px-2 py-0.5 text-[10px] font-bold leading-none text-white">
-                        <span className="relative flex size-1.5">
-                          <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-white opacity-70" />
-                          <span className="relative inline-flex size-1.5 rounded-full bg-white" />
-                        </span>
-                        {locale === 'fr' ? 'REVU ?' : 'REVIEW'}
-                      </span>
-                    ) : null}
+                    {isVisible('status') ? renderDeclineQuestion(quote) : null}
                     {isVisible('status') ? <QuoteStatusSummary status={quote.status} statusChangedAt={quote.statusChangedAt} locale={locale} className="items-end" /> : null}
                   </div>
                 </div>
@@ -395,20 +452,6 @@ export default function QuoteTable({ items, loading, visibleColumns, labels, loc
                     />
                   ) : <span className="text-sm text-muted-foreground">{quote.quoteNumber}</span>}
                   <div className="flex items-center gap-1.5" onClick={(event) => event.stopPropagation()}>
-                    {isVisible('invoiceLink') && isInvoiced && quote.invoiceId ? (
-                      <Button type="button" variant="outline" size="sm" asChild>
-                        <Link
-                          href={`/invoices/${quote.invoiceId}`}
-                          onClick={(event) => {
-                            event.preventDefault();
-                            event.stopPropagation();
-                            void openInvoice(quote.invoiceId!);
-                          }}
-                        >
-                          {labels.invoiced}
-                        </Link>
-                      </Button>
-                    ) : null}
                     {renderPrimaryAction(quote, 'h-8 px-3 text-xs')}
                     {renderSecondaryActions(quote, 'end', 'mobile')}
                   </div>
@@ -475,12 +518,10 @@ export default function QuoteTable({ items, loading, visibleColumns, labels, loc
                   </TableRow>
                 ))
               : items.map((quote) => {
-                  const isInvoiced = Boolean(quote.convertedToInvoice && quote.invoiceId);
                   return (
                   <TableRow
                     key={quote._id}
-                    className="group cursor-pointer border-b border-border/45 transition-colors last:border-0 hover:bg-muted/20"
-                    style={{ backgroundColor: isInvoiced ? 'rgba(16, 185, 129, 0.06)' : STATUS_ROW_BG[quote.status] }}
+                    className="group cursor-pointer border-b border-border/45 bg-white transition-colors last:border-0 hover:bg-muted/20 dark:bg-card"
                     onClick={() => {
                       void openQuote(quote);
                     }}
@@ -490,7 +531,6 @@ export default function QuoteTable({ items, loading, visibleColumns, labels, loc
                     {isVisible('quoteNumber') ? (
                       <TableCell
                         className="py-4 pl-5 align-middle text-sm font-semibold text-foreground"
-                        style={{ borderLeft: `3px solid ${STATUS_ACCENT[quote.status]}` }}
                       >
                         {quote.quoteNumber}
                       </TableCell>
@@ -511,31 +551,13 @@ export default function QuoteTable({ items, loading, visibleColumns, labels, loc
 
                     {/* Subject */}
                     {isVisible('subject') ? (
-                    <TableCell className="py-4 align-middle">
-                      {quote.subject ? (
-                        <div className="flex flex-wrap items-center gap-1.5">
-                          <span className="inline-block max-w-35 truncate rounded-full border border-border/60 bg-muted/50 px-2 py-0.5 text-xs font-medium text-foreground/80">
-                            {quote.subject}
-                          </span>
-                          {isInvoiced ? (
-                            <span className="inline-flex items-center gap-1 rounded-full border border-emerald-300 bg-emerald-50 px-2 py-0.5 text-[10px] font-semibold leading-none text-emerald-700">
-                              <FileTextIcon className="size-3" />
-                              {labels.invoiced}
-                            </span>
-                          ) : null}
-                        </div>
-                      ) : (
-                        <div className="flex flex-wrap items-center gap-1.5">
-                          <span className="text-xs text-muted-foreground/40">—</span>
-                          {isInvoiced ? (
-                            <span className="inline-flex items-center gap-1 rounded-full border border-emerald-300 bg-emerald-50 px-2 py-0.5 text-[10px] font-semibold leading-none text-emerald-700">
-                              <FileTextIcon className="size-3" />
-                              {labels.invoiced}
-                            </span>
-                          ) : null}
-                        </div>
-                      )}
-                    </TableCell>
+                      <TableCell className="max-w-[22rem] py-4 align-middle whitespace-normal">
+                        {quote.subject ? (
+                          <span className="line-clamp-2 text-sm text-foreground/85" title={quote.subject}>{quote.subject}</span>
+                        ) : (
+                          <span className="text-xs text-muted-foreground/60">—</span>
+                        )}
+                      </TableCell>
                     ) : null}
 
                     {/* Date */}
@@ -560,39 +582,14 @@ export default function QuoteTable({ items, loading, visibleColumns, labels, loc
                     {isVisible('status') ? (
                     <TableCell className="py-4 align-middle">
                       <div className="flex flex-col items-start gap-1">
-                        {isNeedsReview(quote) ? (
-                          <span className="inline-flex items-center gap-1 rounded-full bg-orange-500 px-2 py-0.5 text-[10px] font-bold leading-none text-white">
-                            <span className="relative flex size-1.5">
-                              <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-white opacity-70" />
-                              <span className="relative inline-flex size-1.5 rounded-full bg-white" />
-                            </span>
-                            {locale === 'fr' ? 'REVU ?' : 'REVIEW'}
-                          </span>
-                        ) : null}
                         <QuoteStatusSummary status={quote.status} statusChangedAt={quote.statusChangedAt} locale={locale} />
+                        {renderDeclineQuestion(quote)}
                       </div>
                     </TableCell>
                     ) : null}
 
                     {isVisible('invoiceLink') ? (
-                      <TableCell className="py-4 align-middle text-sm">
-                        {isInvoiced && quote.invoiceId ? (
-                          <Button type="button" variant="outline" size="sm" asChild>
-                            <Link
-                              href={`/invoices/${quote.invoiceId}`}
-                              onClick={(event) => {
-                                event.preventDefault();
-                                event.stopPropagation();
-                                void openInvoice(quote.invoiceId!);
-                              }}
-                            >
-                              {labels.invoiced}
-                            </Link>
-                          </Button>
-                        ) : (
-                          <span className="text-muted-foreground">-</span>
-                        )}
-                      </TableCell>
+                      <TableCell className="py-4 align-middle text-sm">{renderLinkCell(quote)}</TableCell>
                     ) : null}
 
                     <CustomFieldCells columns={cfColumns} row={quote} />

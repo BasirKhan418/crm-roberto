@@ -7,6 +7,7 @@ import { toast } from 'sonner';
 
 import ActivityFeed from '@/components/dashboard/ActivityFeed';
 import CollectionWidget from '@/components/dashboard/CollectionWidget';
+import ConstructionKpisBlock from '@/components/dashboard/ConstructionKpisBlock';
 import { FinancialOverviewFoundation } from '@/components/dashboard/financial-overview';
 import MyExpensesTodayWidget from '@/components/dashboard/MyExpensesTodayWidget';
 import MyTicketsWidget from '@/components/dashboard/MyTicketsWidget';
@@ -24,6 +25,7 @@ import ErrorMessage from '@/components/ui/ErrorMessage';
 import { useDashboard } from '@/hooks/useDashboard';
 import { useAuthMe } from '@/hooks/useAuthMe';
 import { defaultDashboardPrefs, isCustomLegacyLayout, normalizeDashboardPrefs, type DashboardBlockKey } from '@/lib/dashboard/blocks';
+import { showsConstruction } from '@/lib/industry/modules';
 import { translate } from '@/lib/i18n/messages';
 import { canAccessCrmPath, getDefaultCrmLandingPath, hasModuleActionAccess } from '@/lib/route-access';
 
@@ -71,25 +73,26 @@ function DashboardPageContent() {
   const t = {
     en: {
       title: 'Dashboard',
-      heading: 'Business Overview',
+      heading: 'Business overview',
       subtitle: `Key metrics and activity as of ${new Date().toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' })}`,
       customizeDashboard: 'Customize dashboard',
-      customizeTitle: 'Customize Dashboard',
+      customizeTitle: 'Customize dashboard',
       customizeDescription: 'Choose visible blocks and reorder them for your workflow.',
       saveLayout: 'Save layout',
       cancel: 'Cancel',
       moveUp: 'Move up',
       moveDown: 'Move down',
-      blockSmartActions: 'Smart Actions',
+      blockConstruction: translate('en', 'construction.nav'),
+      blockSmartActions: 'Smart actions',
       blockOperations: translate('en', 'dashboardOperations.title'),
       blockFinancialOverview: 'Financial overview',
       blockStats: 'Top insights',
       blockExpensesToday: 'My expenses today',
       blockMyTickets: 'My tickets',
       blockCollection: 'Collection',
-      blockActivity: 'Recent Activity',
-      blockRecentQuotes: 'Recent Quotes',
-      blockRecurrences: 'Upcoming Recurrences',
+      blockActivity: 'Recent activity',
+      blockRecentQuotes: 'Recent quotes',
+      blockRecurrences: 'Upcoming recurrences',
       sectionAria: 'Dashboard content',
       stripeConnected: 'Stripe connected successfully',
     },
@@ -104,6 +107,7 @@ function DashboardPageContent() {
       cancel: 'Annuler',
       moveUp: 'Monter',
       moveDown: 'Descendre',
+      blockConstruction: translate('fr', 'construction.nav'),
       blockSmartActions: 'Actions intelligentes',
       blockOperations: translate('fr', 'dashboardOperations.title'),
       blockFinancialOverview: 'Vue financière',
@@ -132,6 +136,7 @@ function DashboardPageContent() {
   const [draftVisibleBlocks, setDraftVisibleBlocks] = useState(visibleBlocks);
   const [draftBlockOrder, setDraftBlockOrder] = useState(blockOrder);
   const canViewDashboard = canAccessCrmPath('/dashboard', user?.role, user?.modulePermissions, user?.featureFlags);
+  const canViewConstruction = showsConstruction(user) && hasModuleActionAccess({ role: user?.role, modulePermissions: user?.modulePermissions, moduleKey: 'constructionDashboard', action: 'view' });
   const canViewExpenses = hasModuleActionAccess({ role: user?.role, modulePermissions: user?.modulePermissions, moduleKey: 'expenses', action: 'view' }) && user?.featureFlags?.expenses !== false;
   const canViewTickets = hasModuleActionAccess({ role: user?.role, modulePermissions: user?.modulePermissions, moduleKey: 'tickets', action: 'view' }) && user?.featureFlags?.tickets !== false;
   const canViewQuotes = hasModuleActionAccess({ role: user?.role, modulePermissions: user?.modulePermissions, moduleKey: 'quotes', action: 'view' });
@@ -146,6 +151,7 @@ function DashboardPageContent() {
 
   const blockLabels: Record<DashboardBlockKey, string> = useMemo(
     () => ({
+      construction: t.blockConstruction,
       smartActions: t.blockSmartActions,
       operations: t.blockOperations,
       financialOverview: t.blockFinancialOverview,
@@ -157,7 +163,7 @@ function DashboardPageContent() {
       recentQuotes: t.blockRecentQuotes,
       recurrences: t.blockRecurrences,
     }),
-    [t.blockActivity, t.blockCollection, t.blockExpensesToday, t.blockFinancialOverview, t.blockMyTickets, t.blockOperations, t.blockRecurrences, t.blockRecentQuotes, t.blockSmartActions, t.blockStats],
+    [t.blockConstruction, t.blockActivity, t.blockCollection, t.blockExpensesToday, t.blockFinancialOverview, t.blockMyTickets, t.blockOperations, t.blockRecurrences, t.blockRecentQuotes, t.blockSmartActions, t.blockStats],
   );
 
   useEffect(() => {
@@ -214,6 +220,10 @@ function DashboardPageContent() {
       return false;
     }
 
+    if (key === 'construction') {
+      return canViewConstruction;
+    }
+
     if (key === 'expensesToday') {
       return canViewExpenses;
     }
@@ -252,9 +262,14 @@ function DashboardPageContent() {
                   loading={loading}
                   error={followUpsError}
                   onActionSuccess={handleQuickAddSuccess}
+                  siteWork={showsConstruction(user)}
                 />
               </div>
             );
+          }
+
+          if (blockKey === 'construction') {
+            return <ConstructionKpisBlock key={blockKey} />;
           }
 
           if (blockKey === 'operations') {
@@ -264,7 +279,7 @@ function DashboardPageContent() {
           if (blockKey === 'stats') {
             return (
               <div key={blockKey} data-tour-dashboard-stats>
-                <StatCards key={statsRefreshKey} />
+                <StatCards key={statsRefreshKey} siteWork={canViewConstruction} />
               </div>
             );
           }

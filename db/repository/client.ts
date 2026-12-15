@@ -7,6 +7,7 @@ import Client from '@/db/models/Client';
 import Invoice from '@/db/models/Invoice';
 import Note from '@/db/models/Note';
 import Payment from '@/db/models/Payment';
+import Project from '@/db/models/Project';
 import Quote from '@/db/models/Quote';
 import type { CreateClientDTO, UpdateClientDTO } from '@/validators/client.schema';
 import type { ListQueryOptions, PaginationMeta } from '@/utils/api/query';
@@ -15,6 +16,7 @@ import { formatStructuredAddress } from '@/lib/address';
 import { scopedFilter, type TenantScope } from '@/lib/tenant';
 import { escapeRegex } from "@/lib/custom-fields/values";
 import { assertTrialCapacity, recordTrialUsage } from '@/db/repository/trial';
+import type { ClientRole } from '@/lib/clients/roles';
 
 export type ClientLastQuoteStatus = 'draft' | 'sent' | 'accepted' | 'refused' | 'rejected';
 
@@ -55,6 +57,7 @@ export interface ClientRecord {
   lastQuoteStatus?: ClientLastQuoteStatus | null;
   lastQuoteDate?: Date | null;
   totalRevenue?: number;
+  projectCount?: number;
   totalInvoiced?: number;
   totalDue?: number;
   lastActivityAt?: Date | null;
@@ -172,7 +175,9 @@ export const listClients = async (
   options: ListQueryOptions,
   clientType?: 'company' | 'individual',
   /** M02: custom-field conditions (lib/custom-fields/server.ts), combined with $and. */
-  customFilters: Record<string, unknown>[] = []
+  customFilters: Record<string, unknown>[] = [],
+  /** Test report v3 I22: only contacts holding this role. */
+  role?: ClientRole
 ): Promise<ClientListResult> => {
   await ConnectDb();
 
@@ -183,6 +188,10 @@ export const listClients = async (
 
   if (clientType) {
     conditions.clientType = clientType;
+  }
+
+  if (role) {
+    conditions.roles = role;
   }
 
   if (options.search) {
@@ -231,12 +240,20 @@ export const listClients = async (
         _id: '$clientId',
         lastStatus: { $first: '$status' },
         lastDate: { $first: '$date' },
-        totalRevenue: { $sum: '$totalIncludingTax' },
+        // Test report v3 I11: « Chiffre accepté » — accepted quotes only (not drafts, sent or refused ones).
+        totalRevenue: { $sum: { $cond: [{ $eq: ['$status', 'accepted'] }, '$totalIncludingTax', 0] } },
       },
     },
   ]);
 
   const quoteMap = new Map(quoteAgg.map((r) => [r._id.toString(), r]));
+
+  // Test report v3 I11: number of projects (chantiers) of each client, cancelled ones left out.
+  const projectAgg = await Project.aggregate<{ _id: mongoose.Types.ObjectId; count: number }>([
+    { $match: { companyId: scope.companyId, deletedAt: null, status: { $ne: 'cancelled' }, clientId: { $in: clientIds } } },
+    { $group: { _id: '$clientId', count: { $sum: 1 } } },
+  ]);
+  const projectCounts = new Map(projectAgg.map((r) => [r._id.toString(), r.count]));
 
   const invoiceAgg = await Invoice.aggregate<{
     _id: mongoose.Types.ObjectId;
@@ -304,6 +321,7 @@ export const listClients = async (
       lastQuoteStatus: (q?.lastStatus ?? null) as ClientLastQuoteStatus | null,
       lastQuoteDate: q?.lastDate ?? null,
       totalRevenue: q?.totalRevenue ?? 0,
+      projectCount: projectCounts.get(key) ?? 0,
       totalInvoiced: invoiceMetrics?.totalInvoiced ?? 0,
       totalDue: invoiceMetrics?.totalDue ?? 0,
       lastActivityAt,

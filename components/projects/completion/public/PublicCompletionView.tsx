@@ -34,7 +34,7 @@ function Shell({ children, locale, onLocale, company }: { children: ReactNode; l
       <header className="border-b bg-white dark:bg-slate-900">
         <div className="mx-auto flex max-w-4xl items-center justify-between gap-3 px-4 py-3">
           <p className="min-w-0 truncate font-semibold" data-testid="public-completion-company">
-            {company ?? 'ROBY'}
+            {company ?? 'ROBY HUB'}
           </p>
           <div className="flex gap-1" role="group" aria-label={t('public.language')}>
             {(['fr', 'en'] as const).map((value) => (

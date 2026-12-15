@@ -2,7 +2,7 @@
  * M04/B3: output of every extraction engine: the lines of the source IN SOURCE ORDER, never reordered and never
  * dropping a non-empty line (a detected table header row is not a BOQ line: it becomes the column map instead).
  */
-export type ColumnRole = "number" | "description" | "unit" | "quantity" | "unitPrice" | "total";
+export type ColumnRole = "number" | "description" | "unit" | "quantity" | "unitPrice" | "total" | "vat";
 
 export type SourceRef = {
   page?: number | null;
@@ -22,6 +22,10 @@ export type RawLine = {
   columns?: Partial<Record<ColumnRole, string>>;
   /** Raw numeric value of the quantity cell when the source stores numbers (XLSX). */
   quantityValue?: number | null;
+  /** Raw numeric values of the unit price / total / VAT cells when the source stores numbers (XLSX). */
+  unitPriceValue?: number | null;
+  totalValue?: number | null;
+  vatValue?: number | null;
   /** Left edge of the line / of its description, used to merge wrapped continuation lines (PDF, OCR). */
   x?: number | null;
   /** Left edge of each cell (same order as `cells`), physical lines only. */

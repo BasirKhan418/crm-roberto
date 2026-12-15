@@ -26,7 +26,7 @@ function project(overrides: Partial<PlanningProjectRow>): PlanningProjectRow {
 }
 
 function person(overrides: Partial<PlanningPersonRow>): PlanningPersonRow {
-  return { id: "u1", name: "Ana", jobTitle: null, availabilityByBucket: [], absenceTypeByBucket: [], absenceStatusByBucket: [], assignmentsByBucket: [], ...overrides };
+  return { id: "u1", name: "Ana", jobTitle: null, availabilityByBucket: [], absenceTypeByBucket: [], absenceStatusByBucket: [], assignmentsByBucket: [], teamByBucket: [], ...overrides };
 }
 
 describe("planningRange", () => {

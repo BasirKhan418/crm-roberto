@@ -12,6 +12,7 @@ import Invoice from '@/db/models/Invoice';
 import Payment from '@/db/models/Payment';
 import { resolveCompanyOwnerUserId } from '@/db/repository/company-owner';
 import { getCompanyProfileByUserId } from '@/db/repository/cprofile';
+import { insuranceFields } from '@/lib/pdf/company-data';
 import { extractClientSnapshot } from '@/lib/address';
 import { buildPdfExtras } from '@/lib/custom-fields/pdf-server';
 import { formatInvoiceDisplayNumber } from '@/lib/i18n/messages';
@@ -37,7 +38,7 @@ export async function renderInvoicePdf(params: {
 
     const invoice = await Invoice.findOne(scopedFilter(params.tenant, 'userId', { _id: params.invoiceId }))
       .select(
-        `_id userId invoiceNumber quoteNumber date dueDate status lineItems totalExcludingTax totalVat totalIncludingTax depositPercentage notes paymentToken paymentTokenExpiry clientSnapshot customFields companyId vehicleId vehicleSnapshot ${PROJECT_BILLING_PDF_FIELDS}`
+        `_id userId invoiceNumber quoteNumber date dueDate status lineItems totalExcludingTax totalVat totalIncludingTax depositPercentage notes paymentToken paymentTokenExpiry clientSnapshot ownerSnapshot customFields companyId vehicleId vehicleSnapshot ${PROJECT_BILLING_PDF_FIELDS}`
       )
       .lean();
 
@@ -137,6 +138,7 @@ export async function renderInvoicePdf(params: {
         date: invoice.date,
         dueDate: invoice.dueDate ?? null,
         clientSnapshot: extractClientSnapshot(invoice.clientSnapshot),
+        ownerSnapshot: invoice.ownerSnapshot?.fullName ? { fullName: String(invoice.ownerSnapshot.fullName), companyName: invoice.ownerSnapshot.companyName ?? null } : null,
         lineItems: computedLineItems,
         totalExcludingTaxBeforeDiscount,
         totalDiscountExcludingTax,
@@ -174,6 +176,7 @@ export async function renderInvoicePdf(params: {
             bankName: profile.bankName ?? null,
             legalIdentifier: profile.legalIdentifier ?? null,
             logoUrl: profile.logoUrl ?? null,
+            ...insuranceFields(profile as Record<string, unknown>),
           }
         : null,
       paymentUrl: pdfPaymentUrl,

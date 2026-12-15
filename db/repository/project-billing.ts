@@ -22,6 +22,7 @@ import Client from "@/db/models/Client";
 import Invoice from "@/db/models/Invoice";
 import InvoiceSchedule from "@/db/models/InvoiceSchedule";
 import Payment from "@/db/models/Payment";
+import Project from "@/db/models/Project";
 import WorkItem from "@/db/models/WorkItem";
 import { addDays, businessToday, dayDate } from "@/lib/calendar/view";
 import { defaultInvoiceDueDate } from "@/lib/company-settings/server";
@@ -771,6 +772,18 @@ export async function issueProjectInvoice(params: {
     .select("fullName email billingEmail phone address addressDetails companyName vatNumber")
     .lean<ClientRow | null>();
   if (!client) throw new BillingError(409, createI18nKey("billing.noClient"));
+  // Test report v3 I22: a chantier with a bill-to (client facturé) has its invoices made out to it; the invoice
+  // keeps the maître d'ouvrage (the project's client) as its owner.
+  const billing = await Project.findOne({ _id: project._id, companyId })
+    .select("billToClientId")
+    .lean<{ billToClientId?: ObjectIdT | null } | null>();
+  const payer =
+    billing?.billToClientId && String(billing.billToClientId) !== String(client._id)
+      ? await Client.findOne(scopedFilter(tenant, "user", { _id: billing.billToClientId }))
+          .select("fullName email billingEmail phone address addressDetails companyName vatNumber")
+          .lean<ClientRow | null>()
+      : null;
+  const billed = payer ?? client;
   const settings = await getBillingSettings(companyId);
   const dueDate = params.request.dueDate ? dayDate(params.request.dueDate) : await defaultInvoiceDueDate({ companyId: String(companyId), date });
   const projectName = project.name ?? project.number ?? "";
@@ -828,16 +841,30 @@ export async function issueProjectInvoice(params: {
           dueDate,
           subject: params.request.subject ?? `${translate(params.locale, `billing.kind.${draft.invoiceKind}`)} – ${projectName}`.slice(0, 200),
           status: "unpaid",
-          clientId: client._id,
+          clientId: billed._id,
           clientSnapshot: {
-            fullName: client.fullName,
-            email: client.billingEmail ?? client.email ?? null,
-            phone: client.phone ?? null,
-            address: client.address ?? null,
-            addressDetails: client.addressDetails ?? null,
-            companyName: client.companyName ?? null,
-            vatNumber: client.vatNumber ?? null,
+            fullName: billed.fullName,
+            email: billed.billingEmail ?? billed.email ?? null,
+            phone: billed.phone ?? null,
+            address: billed.address ?? null,
+            addressDetails: billed.addressDetails ?? null,
+            companyName: billed.companyName ?? null,
+            vatNumber: billed.vatNumber ?? null,
           },
+          ...(payer
+            ? {
+                ownerClientId: client._id,
+                ownerSnapshot: {
+                  fullName: client.fullName,
+                  email: client.email ?? null,
+                  phone: client.phone ?? null,
+                  address: client.address ?? null,
+                  addressDetails: client.addressDetails ?? null,
+                  companyName: client.companyName ?? null,
+                  vatNumber: client.vatNumber ?? null,
+                },
+              }
+            : {}),
           lineItems: draft.lineItems,
           totalExcludingTax: draft.totals.totalExcludingTax,
           totalVat: draft.totals.totalVat,

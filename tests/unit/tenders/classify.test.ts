@@ -52,7 +52,7 @@ describe("kinds from mapped columns", () => {
   it("flags unknown units, unreadable quantities and items without a unit", () => {
     expect(
       summary([
-        mapped({ number: "1", description: "Item", unit: "sac", quantity: "4" }, 1),
+        mapped({ number: "1", description: "Item", unit: "palette", quantity: "4" }, 1),
         mapped({ number: "2", description: "Item", unit: "m²", quantity: "beaucoup" }, 2),
         mapped({ number: "3", description: "Item", quantity: "7" }, 3),
         mapped({ number: "4", description: "Item à chiffrer", unit: "ens" }, 4),
@@ -102,8 +102,10 @@ describe("kinds from mapped columns", () => {
 describe("text-only lines (PDF / OCR without a header)", () => {
   it.each([
     ["Décapage de la terre végétale m² 125,50", { description: "Décapage de la terre végétale", unit: "m²", quantityText: "125,50" }],
-    ["Décapage m² 1 234,50 18,40 22 714,80", { description: "Décapage", unit: "m²", quantityText: "1 234,50" }],
-    ["Regard 40x40 U 3 250,00 750,00", { description: "Regard 40x40", unit: "U", quantityText: "3" }],
+    ["Décapage m² 1 234,50 18,40 22 714,80", { description: "Décapage", unit: "m²", quantityText: "1 234,50", unitPrice: 18.4 }],
+    ["Regard 40x40 U 3 250,00 750,00", { description: "Regard 40x40", unit: "U", quantityText: "3", unitPrice: 250 }],
+    // v3 C11: currency marks between the amounts are skipped.
+    ["Membrane EPDM m² 320 38,00 € 12 160,00 €", { description: "Membrane EPDM", unit: "m²", quantityText: "320", unitPrice: 38 }],
     ["Installation de chantier ens 1", { description: "Installation de chantier", unit: "ens", quantityText: "1" }],
   ])("%j → trailing unit and quantity", (text, expected) => {
     expect(splitTrailingUnitQuantity(text)).toEqual(expected);
@@ -120,9 +122,9 @@ describe("text-only lines (PDF / OCR without a header)", () => {
   });
 
   it("uses quantity × unit price = total to read thousands groups", () => {
-    expect(splitTrailingUnitQuantity("Enduit m² 1 234,50 18,40 22 714,80")).toEqual({ description: "Enduit", unit: "m²", quantityText: "1 234,50" });
-    expect(splitTrailingUnitQuantity("Regard U 3 250,00 750,00")).toEqual({ description: "Regard", unit: "U", quantityText: "3" });
-    expect(splitTrailingUnitQuantity("Bloc u 1 1 250 1 250")).toEqual({ description: "Bloc", unit: "u", quantityText: "1" });
+    expect(splitTrailingUnitQuantity("Enduit m² 1 234,50 18,40 22 714,80")).toEqual({ description: "Enduit", unit: "m²", quantityText: "1 234,50", unitPrice: 18.4 });
+    expect(splitTrailingUnitQuantity("Regard U 3 250,00 750,00")).toEqual({ description: "Regard", unit: "U", quantityText: "3", unitPrice: 250 });
+    expect(splitTrailingUnitQuantity("Bloc u 1 1 250 1 250")).toEqual({ description: "Bloc", unit: "u", quantityText: "1", unitPrice: 1250 });
   });
 
   it("classifies numbered text lines", () => {

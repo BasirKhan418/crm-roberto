@@ -74,7 +74,7 @@ export default function TendersPage() {
   if (!canView) return null;
 
   const rowsText = (tender: TenderListItem) =>
-    tender.stats?.rowCount ? t('rowsCount', { items: tender.stats.itemCount ?? 0, sections: tender.stats.sectionCount ?? 0 }) : t('notSet');
+    tender.stats?.rowCount ? t(tender.stats.sectionCount === 1 ? 'rowsCountOneSection' : 'rowsCount', { items: tender.stats.itemCount ?? 0, sections: tender.stats.sectionCount ?? 0 }) : t('notSet');
   const originalLink = (tender: TenderListItem) => (
     <Button asChild variant="ghost" size="sm" className="min-h-11 sm:min-h-8">
       <a href={`/api/tenders/${tender._id}/original?download=1`} aria-label={t('downloadOriginalLabel', { title: tender.title })} data-testid={`tender-original-${tender._id}`}>
@@ -164,7 +164,7 @@ export default function TendersPage() {
                         <p className="truncate text-sm font-semibold">{tender.title}</p>
                         <p className="truncate text-xs text-muted-foreground">{tender.client?.name || tender.original.fileName}</p>
                       </Link>
-                      <TenderStatusBadge status={tender.status} progress={tender.extraction?.progress} testId={`tender-status-${tender._id}`} />
+                      <TenderStatusBadge status={tender.status} progress={tender.extraction?.progress} stats={tender.stats ?? null} testId={`tender-status-${tender._id}`} />
                     </div>
                     <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
                       <TenderSourceLabel sourceType={tender.sourceType} />
@@ -209,7 +209,7 @@ export default function TendersPage() {
                           <TenderSourceLabel sourceType={tender.sourceType} />
                         </TableCell>
                         <TableCell>
-                          <TenderStatusBadge status={tender.status} progress={tender.extraction?.progress} testId={`tender-status-${tender._id}`} />
+                          <TenderStatusBadge status={tender.status} progress={tender.extraction?.progress} stats={tender.stats ?? null} testId={`tender-status-${tender._id}`} />
                         </TableCell>
                         <TableCell className="whitespace-nowrap text-xs">
                           {rowsText(tender)}

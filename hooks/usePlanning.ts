@@ -13,6 +13,8 @@ export type PlanningQueryParams = {
   granularity: PlanningGranularity;
   supervisorId?: string | null;
   status?: string | null;
+  /** Test report v3 C3: filter on a step of the chantier journey. */
+  step?: string | null;
   search?: string | null;
 };
 

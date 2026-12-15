@@ -216,10 +216,30 @@ describe("buildStructuredRenderRows", () => {
   });
 
   it("gives a stored subtotal outside any section an amount of 0 and no number to unnumbered sections", () => {
-    expect(buildStructuredRenderRows([{ kind: "subtotal", totalExcludingTax: 0 }, { kind: "section", number: " ", totalExcludingTax: 0 }])).toEqual([
+    expect(
+      buildStructuredRenderRows([{ kind: "subtotal", totalExcludingTax: 0 }, { kind: "section", number: " ", totalExcludingTax: 0 }, { kind: "item", level: 1, totalExcludingTax: 0 }])
+    ).toEqual([
       { type: "storedSubtotal", index: 0, sectionIndex: null, amount: 0 },
       { type: "line", index: 1 },
+      { type: "line", index: 2 },
       { type: "autoSubtotal", sectionIndex: 1, number: null, amount: 0 },
+    ]);
+  });
+
+  it("v3 I16: no subtotal for a section without articles; 'Sous-total section 1' without the trailing dot", () => {
+    expect(
+      buildStructuredRenderRows([
+        { kind: "section", number: "1.", level: 0, totalExcludingTax: 0 },
+        { kind: "item", level: 1, totalExcludingTax: 500 },
+        { kind: "section", number: "2.", level: 0, totalExcludingTax: 0 },
+        { kind: "note", level: 1, totalExcludingTax: 0 },
+      ])
+    ).toEqual([
+      { type: "line", index: 0 },
+      { type: "line", index: 1 },
+      { type: "autoSubtotal", sectionIndex: 0, number: "1", amount: 500 },
+      { type: "line", index: 2 },
+      { type: "line", index: 3 },
     ]);
   });
 });

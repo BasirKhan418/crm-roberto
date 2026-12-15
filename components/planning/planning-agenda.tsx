@@ -136,7 +136,7 @@ export function PlanningAgenda({
       ) : null}
       {entries.map((entry) => (
         <section key={entry.day} className="space-y-2" aria-labelledby={`planning-day-${entry.day}`} data-testid={`planning-day-${entry.day}`}>
-          <h3 id={`planning-day-${entry.day}`} className={cn('text-sm font-semibold capitalize', entry.day === today && 'text-sky-800 dark:text-sky-200')}>
+          <h3 id={`planning-day-${entry.day}`} className={cn('text-sm font-semibold first-letter:uppercase', entry.day === today && 'text-sky-800 dark:text-sky-200')}>
             {formatPlanningDay(locale, entry.day, { weekday: 'long', day: 'numeric', month: 'long' })}
             {entry.day === today ? ` · ${t('today')}` : ''}
           </h3>

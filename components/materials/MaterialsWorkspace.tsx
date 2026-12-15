@@ -24,6 +24,7 @@ import { translate } from '@/lib/i18n/messages';
 import type { MaterialsUiAccess } from '@/lib/materials/ui-access';
 import { formatQuantity, formatQuantityWithUnit } from '@/lib/materials/ui-format';
 import { cn } from '@/lib/utils';
+import { looksLikeQuantity } from '@/lib/units/catalog';
 
 const PAGE_SIZE = 20;
 
@@ -227,7 +228,14 @@ export function MaterialsWorkspace({ access, canPickSupplier }: { access: Materi
                         ) : null}
                       </TableCell>
                       <TableCell className="text-xs">{material.sku ?? '–'}</TableCell>
-                      <TableCell className="text-xs">{material.unit}</TableCell>
+                      <TableCell className="text-xs">
+                        {material.unit}
+                        {looksLikeQuantity(material.unit) ? (
+                          <span className="mt-0.5 block text-[11px] font-medium text-amber-800 dark:text-amber-200" data-testid={`materials-unit-warning-${material._id}`}>
+                            {t('unitIsQuantityWarning', { unit: material.unit })}
+                          </span>
+                        ) : null}
+                      </TableCell>
                       <TableCell className="text-right tabular-nums">{formatQuantity(locale, material.stockOnHand)}</TableCell>
                       <TableCell className="text-right tabular-nums">{formatQuantity(locale, material.stockReserved)}</TableCell>
                       <TableCell>{availableCell(material)}</TableCell>

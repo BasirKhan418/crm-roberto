@@ -11,18 +11,21 @@ import { PdfSupplySplit } from '@/lib/pdf/PdfSupplySplit';
 import { PdfVehicleBlock } from '@/lib/pdf/PdfVehicleBlock';
 import type { SupplySplit } from '@/lib/vehicles/supply-split';
 import type { VehicleSnapshot } from '@/lib/vehicles/format';
+import { insuranceLines } from '@/lib/pdf/company-data';
 import { PDF_FOOTER_NOTE_MAX, PDF_PAGE_FOOTER_RESERVE, PdfPageFooter } from '@/lib/pdf/PdfPageFooter';
+import { formatPdfPercent } from '@/lib/pdf/pdf-format';
 import { StructuredLineRows } from '@/lib/pdf/StructuredLineRows';
 import { isStructuredLineList } from '@/lib/quote-calculations';
 import { hasStructuredAddress } from '@/lib/address';
 import type { AddressDetails as SharedAddressDetails } from '@/lib/address';
 import { withClientWord } from '@/lib/terminology-client';
 
+/** Kept on the data for callers; v3 I27: the PDF no longer prints it (only « Signé le … » once signed). */
 type QuoteStatus = 'draft' | 'sent' | 'accepted' | 'refused' | 'rejected';
 
 type QuoteAddressDetails = SharedAddressDetails;
 
-interface CompanyData {
+export interface QuotePdfCompany {
   companyName?: string;
   ownerName?: string;
   address?: string | null;
@@ -41,6 +44,14 @@ interface CompanyData {
   bankName?: string | null;
   legalIdentifier?: string | null;
   logoUrl?: string | null;
+  /** v3 I17: insurance and qualifications, printed in the body when set (lib/pdf/company-data.ts). */
+  decennaleInsurer?: string | null;
+  decennalePolicyNumber?: string | null;
+  decennaleValidUntil?: string | null;
+  rcInsurer?: string | null;
+  rcPolicyNumber?: string | null;
+  rcValidUntil?: string | null;
+  qualifications?: string | null;
 }
 
 interface QuoteLineItem {
@@ -63,7 +74,7 @@ interface QuoteLineItem {
   unit?: string | null;
 }
 
-interface QuoteData {
+export interface QuotePdfQuote {
   /** M02/B4: custom field values printed under the parties block (already formatted, definition order). */
   customFieldRows?: { label: string; value: string }[];
   /** Garage sector: the vehicle printed under the parties, and parts / labour under the net total. */
@@ -98,14 +109,29 @@ interface QuoteData {
   signedStatus?: 'not_signed' | 'signed';
   signedAt?: string | Date | null;
   signatureDataUrl?: string | null;
+  /** v3 I26: the signer's typed name, capacity and the "Lu et approuvé" mention. */
+  signerName?: string | null;
+  signerRole?: string | null;
+  approvalText?: string | null;
   notes?: string | null;
   paymentTerms?: string | null;
   validityDays?: number;
+  /** v3 I27: terms of the work, printed only when set. */
+  subject?: string | null;
+  siteAddress?: string | null;
+  plannedStartDate?: string | Date | null;
+  plannedEndDate?: string | Date | null;
+  paymentSchedule?: Array<{ label: string; percent: number }>;
+  retentionPercent?: number;
+  retentionMonths?: number;
+  billToSnapshot?: QuotePdfQuote['clientSnapshot'] | null;
+  /** v3 I27: the company's general terms (CGV), appended; the CGV sentence is printed only with them. */
+  termsText?: string | null;
 }
 
 interface QuotePdfTemplateProps {
-  quote: QuoteData;
-  company: CompanyData | null;
+  quote: QuotePdfQuote;
+  company: QuotePdfCompany | null;
   locale?: 'en' | 'fr';
 }
 
@@ -160,6 +186,27 @@ const translations = {
     statusAccepted: 'ACCEPTED',
     statusRefused: 'REFUSED',
     statusRejected: 'REJECTED',
+    validUntil: 'Valid until',
+    signedOn: 'Signed on',
+    work: 'Work',
+    subject: 'Subject',
+    siteAddress: 'Site address',
+    plannedDates: 'Planned dates',
+    datesFrom: 'from',
+    datesTo: 'to',
+    billTo: 'Bill to',
+    conditions: 'Terms',
+    paymentTerms: 'Payment',
+    schedule: 'Payment schedule',
+    retention: 'Retention',
+    retentionReleased: 'released after',
+    months: 'months',
+    validity: 'Validity',
+    colUnitName: 'Unit',
+    colDiscountShort: 'Disc.',
+    terms: 'General terms and conditions',
+    signedBy: 'Signed by',
+    approvalDefault: 'Read and approved, good for agreement',
   },
   fr: {
     quote: 'DEVIS',
@@ -211,10 +258,33 @@ const translations = {
     statusAccepted: 'ACCEPT\u00c9',
     statusRefused: 'REFUS\u00c9',
     statusRejected: 'REFUS\u00c9 (CLIENT)',
+    validUntil: "Valable jusqu'au",
+    signedOn: 'Sign\u00e9 le',
+    work: 'Travaux',
+    subject: 'Objet',
+    siteAddress: 'Adresse du chantier',
+    plannedDates: 'Dates pr\u00e9vues',
+    datesFrom: 'du',
+    datesTo: 'au',
+    billTo: 'Facturer \u00e0',
+    conditions: 'Conditions',
+    paymentTerms: 'Paiement',
+    schedule: '\u00c9ch\u00e9ancier',
+    retention: 'Retenue de garantie',
+    retentionReleased: 'lib\u00e9r\u00e9e apr\u00e8s',
+    months: 'mois',
+    validity: 'Validit\u00e9',
+    colUnitName: 'Unit\u00e9',
+    colDiscountShort: 'Remise',
+    terms: 'Conditions g\u00e9n\u00e9rales de vente',
+    signedBy: 'Sign\u00e9 par',
+    approvalDefault: 'Lu et approuv\u00e9, bon pour accord',
   },
 } as const;
 
 const PAGE_INSET = 40;
+/** v3 I27: room the totals need after the last line; with less, the last line moves to the next page with them. */
+const TOTALS_PRESENCE = 120;
 
 const styles = StyleSheet.create({
   page: {
@@ -334,10 +404,8 @@ const styles = StyleSheet.create({
     fontSize: 10,
   },
   table: {
-    borderWidth: 1,
-    borderColor: '#cbd5e1',
-    borderRadius: 8,
-    overflow: 'hidden',
+    borderTopWidth: 1,
+    borderTopColor: '#cbd5e1',
   },
   tableHeader: {
     flexDirection: 'row',
@@ -381,12 +449,14 @@ const styles = StyleSheet.create({
     paddingVertical: 3,
     fontSize: 9,
   },
-  colDesc: { width: '28%' },
+  colDesc: { width: '34%' },
   colQty: { width: '8%' },
+  colUnitName: { width: '8%' },
   colUnit: { width: '14%' },
-  colDiscount: { width: '20%' },
+  colDiscount: { width: '8%' },
+  // Wide enough for « TVA % » on one line next to the unit column (v3 I27).
   colVat: { width: '9%' },
-  colTotal: { width: '21%' },
+  colTotal: { width: '19%' },
   right: {
     textAlign: 'right',
   },
@@ -570,15 +640,43 @@ function formatPrice(cents: number): string {
   return `${intFormatted},${decPart} €`;
 }
 
-function formatStatus(status: QuoteStatus, t: (typeof translations)[keyof typeof translations]): string {
-  const map: Record<QuoteStatus, string> = {
-    draft: t.statusDraft,
-    sent: t.statusSent,
-    accepted: t.statusAccepted,
-    refused: t.statusRefused,
-    rejected: t.statusRejected,
-  };
-  return map[status];
+
+/** v3 I27: the work rows printed under the parties (subject, site address, dates, bill-to); empty rows are left out. */
+export function quoteWorkRows(quote: QuotePdfQuote, t: { subject: string; siteAddress: string; plannedDates: string; datesFrom: string; datesTo: string; billTo: string }): Array<{ label: string; value: string }> {
+  const rows: Array<{ label: string; value: string }> = [];
+  if (hasContent(quote.subject)) rows.push({ label: t.subject, value: quote.subject.trim() });
+  if (hasContent(quote.siteAddress)) rows.push({ label: t.siteAddress, value: quote.siteAddress.trim() });
+  const start = quote.plannedStartDate ? formatDate(quote.plannedStartDate) : '';
+  const end = quote.plannedEndDate ? formatDate(quote.plannedEndDate) : '';
+  if (start || end) rows.push({ label: t.plannedDates, value: [start ? `${t.datesFrom} ${start}` : '', end ? `${t.datesTo} ${end}` : ''].filter(Boolean).join(' ') });
+  if (quote.billToSnapshot) {
+    const address = resolveAddressDisplay(quote.billToSnapshot.addressDetails, quote.billToSnapshot.address);
+    rows.push({ label: t.billTo, value: [quote.billToSnapshot.fullName, address !== '-' ? address.replace(/\n/g, ', ') : ''].filter(Boolean).join(', ') });
+  }
+  return rows;
+}
+
+/** v3 I27: payment terms, schedule, retention and validity printed after the totals; empty rows are left out. */
+export function quoteConditionRows(
+  quote: QuotePdfQuote,
+  locale: 'en' | 'fr',
+  t: { paymentTerms: string; schedule: string; retention: string; retentionReleased: string; months: string; validity: string; validUntil: string }
+): Array<{ label: string; value: string }> {
+  const rows: Array<{ label: string; value: string }> = [];
+  if (hasContent(quote.paymentTerms)) rows.push({ label: t.paymentTerms, value: quote.paymentTerms.trim() });
+  const schedule = (quote.paymentSchedule ?? []).filter((step) => step.percent > 0);
+  if (schedule.length > 0) {
+    rows.push({
+      label: t.schedule,
+      value: schedule.map((step) => `${formatPdfPercent(step.percent, locale)}${hasContent(step.label) ? ` ${step.label.trim()}` : ''}`).join(' \u00b7 '),
+    });
+  }
+  if ((quote.retentionPercent ?? 0) > 0) {
+    rows.push({ label: t.retention, value: `${formatPdfPercent(quote.retentionPercent ?? 0, locale)}, ${t.retentionReleased} ${quote.retentionMonths ?? 12} ${t.months}` });
+  }
+  const validUntil = new Date(new Date(quote.date).getTime() + (quote.validityDays ?? 30) * 24 * 60 * 60 * 1000);
+  rows.push({ label: t.validity, value: `${t.validUntil} ${formatDate(validUntil)}` });
+  return rows;
 }
 
 function notEmpty(value?: string | null): string {
@@ -702,7 +800,7 @@ export function QuotePdfTemplate({ quote, company, locale = 'en' }: QuotePdfTemp
   const quoteFooterText = quote.footerText?.trim() ?? '';
   const shortFooterText = quoteFooterText && quoteFooterText.length <= PDF_FOOTER_NOTE_MAX ? quoteFooterText : null;
   const isSigned = quote.signedStatus === 'signed';
-  const signedClientName = isSigned ? notEmpty(quote.clientSnapshot.fullName) : '';
+  const signedClientName = isSigned ? notEmpty(quote.signerName || quote.clientSnapshot.fullName) : '';
   const signedDate = isSigned && quote.signedAt ? formatDate(quote.signedAt) : '';
   const signatureDataUrl = isSigned ? quote.signatureDataUrl ?? null : null;
   const issuerAddressDetails = company
@@ -713,14 +811,20 @@ export function QuotePdfTemplate({ quote, company, locale = 'en' }: QuotePdfTemp
     quote.clientSnapshot.addressDetails,
     quote.clientSnapshot.address
   );
+  // v3 I27: empty sender lines are left out (no "-" rows).
   const issuerRows = compactValueRows([
-    { value: company?.companyName, always: true },
-    { value: issuerAddress, always: true },
-    { value: company?.phone, always: true },
-    { value: company?.businessEmail, always: true },
-    { value: company?.bankName, always: true },
-    { value: company?.iban, always: true },
+    { value: company?.companyName || company?.ownerName, always: true },
+    { value: issuerAddress === '-' ? null : issuerAddress },
+    { value: company?.phone },
+    { value: company?.businessEmail },
+    { value: company?.bankName },
+    { value: hasContent(company?.iban) ? `${t.iban} ${company!.iban!.trim()}` : null },
   ]);
+  const workRows = quoteWorkRows(quote, t);
+  const conditionRows = quoteConditionRows(quote, locale, t);
+  const hasDiscount = quote.totalDiscountExcludingTax > 0;
+  const hasTerms = hasContent(quote.termsText);
+  const insurance = insuranceLines(company, locale);
   const clientRows = compactValueRows([
     { value: quote.clientSnapshot.fullName, always: true },
     { value: clientAddress, always: true },
@@ -743,8 +847,10 @@ export function QuotePdfTemplate({ quote, company, locale = 'en' }: QuotePdfTemp
                 <Text style={styles.value}>{formatDate(quote.date)}</Text>
               </View>
               <View style={styles.quoteMetaCol}>
-                <Text style={styles.label}>{t.status}</Text>
-                <Text style={styles.value}>{formatStatus(quote.status, t)}</Text>
+                <Text style={styles.label}>{isSigned && signedDate ? t.signedOn : t.validUntil}</Text>
+                <Text style={styles.value}>
+                  {isSigned && signedDate ? signedDate : formatDate(new Date(new Date(quote.date).getTime() + (quote.validityDays ?? 30) * 24 * 60 * 60 * 1000))}
+                </Text>
               </View>
             </View>
           </View>
@@ -778,6 +884,18 @@ export function QuotePdfTemplate({ quote, company, locale = 'en' }: QuotePdfTemp
           </View>
         </View>
 
+        {workRows.length > 0 ? (
+          <View style={styles.sectionCompact} wrap={false}>
+            <Text style={styles.sectionTitle}>{t.work}</Text>
+            {workRows.map((row, index) => (
+              <View key={`work-${index}`} style={index === workRows.length - 1 ? [styles.infoRow, styles.infoRowLast] : styles.infoRow}>
+                <Text style={styles.infoKey}>{row.label}</Text>
+                <Text style={[styles.infoValue, { textAlign: 'left' }]}>{row.value}</Text>
+              </View>
+            ))}
+          </View>
+        ) : null}
+
         <PdfVehicleBlock vehicle={quote.vehicleSnapshot} locale={locale} />
 
         {/* M02/B4: custom fields printed on the PDF (omitted when empty: layout unchanged). */}
@@ -809,14 +927,15 @@ export function QuotePdfTemplate({ quote, company, locale = 'en' }: QuotePdfTemp
             <View style={styles.tableHeader} fixed>
               <Text style={[styles.cell, styles.colDesc]}>{t.colDesc}</Text>
               <Text style={[styles.cell, styles.colQty, styles.right]}>{t.colQty}</Text>
+              <Text style={[styles.cell, styles.colUnitName]}>{t.colUnitName}</Text>
               <Text style={[styles.cell, styles.colUnit, styles.right]}>{t.colUnit}</Text>
-              <Text style={[styles.cell, styles.colDiscount, styles.right]}>{t.discount}</Text>
+              <Text style={[styles.cell, styles.colDiscount, styles.right]}>{t.colDiscountShort}</Text>
               <Text style={[styles.cell, styles.colVat, styles.right]}>{t.colVat}</Text>
               <Text style={[styles.cell, styles.colTotal, styles.right]}>{t.colTotal}</Text>
             </View>
 
             {isStructuredLineList(quote.lineItems) ? (
-              <StructuredLineRows lines={quote.lineItems} styles={styles} locale={locale} formatPrice={formatPrice} />
+              <StructuredLineRows lines={quote.lineItems} styles={styles} locale={locale} formatPrice={formatPrice} lastRowPresenceAhead={TOTALS_PRESENCE} />
             ) : (
               quote.lineItems.map((item, index) => {
               const isLast = index === quote.lineItems.length - 1;
@@ -838,6 +957,7 @@ export function QuotePdfTemplate({ quote, company, locale = 'en' }: QuotePdfTemp
                 <View
                   key={`${item.name}-${index}`}
                   wrap={false}
+                  minPresenceAhead={isLast ? TOTALS_PRESENCE : undefined}
                   style={[
                     styles.tableRow,
                     ...(index % 2 === 1 ? [styles.rowAlt] : []),
@@ -847,45 +967,61 @@ export function QuotePdfTemplate({ quote, company, locale = 'en' }: QuotePdfTemp
                   <Text style={[styles.cell, styles.colDesc]}>
                     {item.name}
                   </Text>
-                  <Text style={[styles.cell, styles.colQty, styles.right]}>{item.unit ? `${item.quantity} ${item.unit}` : item.quantity}</Text>
+                  <Text style={[styles.cell, styles.colQty, styles.right]}>{item.quantity}</Text>
+                  <Text style={[styles.cell, styles.colUnitName]}>{item.unit ?? ''}</Text>
                   <Text style={[styles.cell, styles.colUnit, styles.right]}>{formatPrice(item.baseUnitPriceExcludingTax)}</Text>
                   <Text style={[styles.cell, styles.colDiscount, styles.right]}>
-                    {item.discountAmountExcludingTax > 0
-                      ? `${item.discountPercentage.toFixed(2)}% (- ${formatPrice(item.discountAmountExcludingTax)})`
-                      : '-'}
+                    {item.discountAmountExcludingTax > 0 ? formatPdfPercent(item.discountPercentage, locale) : '\u2014'}
                   </Text>
-                  <Text style={[styles.cell, styles.colVat, styles.right]}>{item.vatRate}%</Text>
+                  <Text style={[styles.cell, styles.colVat, styles.right]}>{formatPdfPercent(item.vatRate, locale)}</Text>
                   <Text style={[styles.cell, styles.colTotal, styles.right]}>{formatPrice(item.totalExcludingTax)}</Text>
                 </View>
               );
             })
             )}
+
+            {/* v3 I27: the totals share the rows' parent, so the last row moves with them (minPresenceAhead). */}
+            <View style={styles.totalsSection} wrap={false}>
+              {hasDiscount ? (
+                <>
+                  <View style={styles.totalRow}>
+                    <Text style={styles.totalLabel}>{t.totalExcl}</Text>
+                    <Text style={styles.totalValue}>{formatPrice(quote.totalExcludingTaxBeforeDiscount)}</Text>
+                  </View>
+                  <View style={styles.totalRow}>
+                    <Text style={styles.totalLabel}>{t.discount}</Text>
+                    <Text style={styles.totalValue}>- {formatPrice(quote.totalDiscountExcludingTax)}</Text>
+                  </View>
+                </>
+              ) : null}
+              <View style={styles.totalRow}>
+                <Text style={styles.totalLabel}>{hasDiscount ? t.totalNet : t.totalExcl}</Text>
+                <Text style={styles.totalValue}>{formatPrice(quote.totalExcludingTax)}</Text>
+              </View>
+              <PdfSupplySplit split={quote.supplySplit} locale={locale} formatPrice={formatPrice} />
+              <View style={styles.totalRow}>
+                <Text style={styles.totalLabel}>{t.totalVat}</Text>
+                <Text style={styles.totalValue}>{formatPrice(quote.totalVat)}</Text>
+              </View>
+              <View style={[styles.totalRow, styles.grandTotal]}>
+                <Text style={styles.totalLabel}>{t.totalIncl}</Text>
+                <Text style={styles.totalValue}>{formatPrice(quote.totalIncludingTax)}</Text>
+              </View>
+            </View>
           </View>
         </View>
 
-        <View style={styles.totalsSection} wrap={false}>
-          <View style={styles.totalRow}>
-            <Text style={styles.totalLabel}>{t.totalExcl}</Text>
-            <Text style={styles.totalValue}>{formatPrice(quote.totalExcludingTaxBeforeDiscount)}</Text>
+        {conditionRows.length > 0 ? (
+          <View style={styles.sectionCompact} wrap={false}>
+            <Text style={styles.sectionTitle}>{t.conditions}</Text>
+            {conditionRows.map((row, index) => (
+              <View key={`condition-${index}`} style={index === conditionRows.length - 1 ? [styles.infoRow, styles.infoRowLast] : styles.infoRow}>
+                <Text style={styles.infoKey}>{row.label}</Text>
+                <Text style={[styles.infoValue, { textAlign: 'left' }]}>{row.value}</Text>
+              </View>
+            ))}
           </View>
-          <View style={styles.totalRow}>
-            <Text style={styles.totalLabel}>{t.discount}</Text>
-            <Text style={styles.totalValue}>- {formatPrice(quote.totalDiscountExcludingTax)}</Text>
-          </View>
-          <View style={styles.totalRow}>
-            <Text style={styles.totalLabel}>{t.totalNet}</Text>
-            <Text style={styles.totalValue}>{formatPrice(quote.totalExcludingTax)}</Text>
-          </View>
-          <PdfSupplySplit split={quote.supplySplit} locale={locale} formatPrice={formatPrice} />
-          <View style={styles.totalRow}>
-            <Text style={styles.totalLabel}>{t.totalVat}</Text>
-            <Text style={styles.totalValue}>{formatPrice(quote.totalVat)}</Text>
-          </View>
-          <View style={[styles.totalRow, styles.grandTotal]}>
-            <Text style={styles.totalLabel}>{t.totalIncl}</Text>
-            <Text style={styles.totalValue}>{formatPrice(quote.totalIncludingTax)}</Text>
-          </View>
-        </View>
+        ) : null}
 
         {quote.notes ? (
           <View style={styles.sectionCompact} wrap={false}>
@@ -896,11 +1032,31 @@ export function QuotePdfTemplate({ quote, company, locale = 'en' }: QuotePdfTemp
           </View>
         ) : null}
 
+        {/* v3 I17: the company's insurance (décennale, civil liability) and qualifications, when set. */}
+        {insurance.lines.length > 0 ? (
+          <View style={styles.legalSection} wrap={false} data-testid="pdf-insurance">
+            <Text style={styles.legalTitle}>{insurance.title}</Text>
+            {insurance.lines.map((line) => (
+              <Text key={line} style={styles.legalText}>
+                {line}
+              </Text>
+            ))}
+          </View>
+        ) : null}
+
         {/* M02/B4: company document texts (B6), printed only when provided. R-02: legal mentions as small print. */}
         {quote.legalMentions ? (
           <View style={styles.legalSection} wrap={false}>
             <Text style={styles.legalTitle}>{t.legalMentions}</Text>
             <Text style={styles.legalText}>{quote.legalMentions}</Text>
+          </View>
+        ) : null}
+
+        {/* v3 I27: the company's general terms (CGV), appended when set. */}
+        {hasTerms ? (
+          <View style={styles.legalSection}>
+            <Text style={styles.legalTitle}>{t.terms}</Text>
+            <Text style={styles.legalText}>{quote.termsText}</Text>
           </View>
         ) : null}
 
@@ -942,11 +1098,18 @@ export function QuotePdfTemplate({ quote, company, locale = 'en' }: QuotePdfTemp
             </View>
           </View>
 
-          <View style={styles.tncRow}>
-            <Text style={styles.tncText}>{t.tncText1}</Text>
-            <Text style={styles.tncLink}>{t.tncLink}</Text>
-            <Text style={styles.tncText}>{t.tncText2}</Text>
-          </View>
+          {isSigned ? (
+            <Text style={styles.tncText}>
+              {[quote.approvalText || t.approvalDefault, quote.signerRole ? `${t.signedBy} ${signedClientName} (${quote.signerRole})` : null].filter(Boolean).join(' \u00b7 ')}
+            </Text>
+          ) : null}
+          {hasTerms ? (
+            <View style={styles.tncRow}>
+              <Text style={styles.tncText}>{t.tncText1}</Text>
+              <Text style={styles.tncLink}>{t.tncLink}</Text>
+              <Text style={styles.tncText}>{t.tncText2}</Text>
+            </View>
+          ) : null}
         </View>
 
         <PdfPageFooter

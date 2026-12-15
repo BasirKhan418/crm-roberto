@@ -40,6 +40,7 @@ import { localizeServerMessage } from "@/lib/i18n/client-locale";
 import { companyText } from '@/lib/i18n/company-text';
 import { translate } from '@/lib/i18n/messages';
 import { showsConstruction } from '@/lib/industry/modules';
+import { labelColon, totalResultsText } from '@/lib/i18n/punctuation';
 
 const COLUMN_STORAGE_KEY = 'crm.quote.visibleColumns.v1';
 const VIEW_STORAGE_KEY = 'crm.quote.viewConfig.v1';
@@ -78,11 +79,10 @@ function QuotesPageContent() {
       applyColumns: 'Apply',
       cancelColumns: 'Cancel',
       tabAll: 'All',
-      tabDraft: 'Draft',
+      tabDraft: 'Drafts',
       tabSent: 'Sent',
-      tabPending: 'Pending',
       tabAccepted: 'Accepted',
-      tabRejected: 'Rejected',
+      tabRejected: 'Declined',
       empty: 'No quotes yet - create your first quote',
       quoteNumber: 'Quote N°',
       client: 'Client',
@@ -90,14 +90,16 @@ function QuotesPageContent() {
       date: 'Date',
       totalIncludingTax: 'Total incl. tax',
       status: 'Status',
-      invoiceLink: 'Invoice link',
+      invoiceLink: 'Invoice',
+      projectLink: 'Project',
       columnQuoteNumber: 'Quote N°',
       columnClient: 'Client',
       columnSubject: 'Subject',
       columnDate: 'Date',
       columnTotal: 'Total',
       columnStatus: 'Status',
-      columnInvoiceLink: 'Invoice link',
+      columnInvoiceLink: 'Invoice',
+      columnProjectLink: 'Project',
       actions: 'Main action',
       quickActions: 'Quick actions',
       view: 'View',
@@ -111,7 +113,11 @@ function QuotesPageContent() {
       history: 'History',
       convertToInvoice: 'Convert to invoice',
       invoiced: 'Invoiced',
-      markReviewed: 'Mark as reviewed',
+      markReviewed: 'Mark as handled',
+      complete: 'Complete',
+      followUp: 'Follow up',
+      openInvoice: 'View invoice',
+      declineHandled: 'Decline handled?',
       markReviewing: 'Marking...',
       deleteTitle: 'Delete quote?',
       deleteDescription: 'Are you sure you want to delete this quote?',
@@ -129,19 +135,20 @@ function QuotesPageContent() {
       totalTTC: 'Total TTC',
       totalAccepted: 'Total accepted',
       actionRejected: (n: number) => `${n} quote${n === 1 ? '' : 's'} declined — follow up or revise`,
-      actionRejectedHint: 'Disappears when you mark each declined quote as “Reviewed”',
+      actionRejectedHint: 'Disappears when you mark each declined quote as handled',
       actionAccepted: (n: number) => `${n} quote${n === 1 ? '' : 's'} accepted — ready to invoice`,
       actionAcceptedHint: 'Disappears when you convert to invoice or create its project',
+      actionAcceptedProject: (n: number) => `${n} quote${n === 1 ? '' : 's'} accepted — create the project`,
+      actionAcceptedProjectHint: 'Disappears when you create the project',
       seeRejected: 'See declined',
       seeAccepted: 'See accepted',
-      kpiAll: 'Total quotes',
+      kpiDrafts: 'Drafts',
+      kpiDraftsNote: 'Not counted in the amounts',
       kpiAccepted: 'Accepted',
-      kpiPending: 'Pending',
-      kpiRejected: 'Rejected',
-      kpiTotalTTC: 'Total TTC',
-      kpiTotalHT: 'Total HT',
-      kpiTotalVAT: 'Total VAT',
-      kpiConversionRate: (accepted: number, total: number, rate: number) => `${accepted} accepted / ${total} → ${rate}%`,
+      kpiPending: 'Awaiting reply',
+      kpiRejected: 'Declined',
+      kpiConversionRate: (accepted: number, total: number) => `${accepted} accepted out of ${total} sent`,
+      totalsScope: 'Amounts exclude drafts and declined quotes',
     },
     fr: {
       shellTitle: 'Devis',
@@ -162,11 +169,10 @@ function QuotesPageContent() {
       applyColumns: 'Appliquer',
       cancelColumns: 'Annuler',
       tabAll: 'Tous',
-      tabDraft: 'Brouillon',
-      tabSent: 'Envoyé',
-      tabPending: 'En attente',
-      tabAccepted: 'Accepté',
-      tabRejected: 'Refusé',
+      tabDraft: 'Brouillons',
+      tabSent: 'Envoyés',
+      tabAccepted: 'Acceptés',
+      tabRejected: 'Refusés',
       empty: 'Aucun devis - créez votre premier devis',
       quoteNumber: 'N° Devis',
       client: 'Client',
@@ -174,14 +180,16 @@ function QuotesPageContent() {
       date: 'Date',
       totalIncludingTax: 'Total TTC',
       status: 'Statut',
-      invoiceLink: 'Lien facture',
+      invoiceLink: 'Facture',
+      projectLink: 'Chantier',
       columnQuoteNumber: 'N° Devis',
       columnClient: 'Client',
       columnSubject: 'Objet',
       columnDate: 'Date',
       columnTotal: 'Total',
       columnStatus: 'Statut',
-      columnInvoiceLink: 'Lien facture',
+      columnInvoiceLink: 'Facture',
+      columnProjectLink: 'Chantier',
       actions: 'Action principale',
       quickActions: 'Actions rapides',
       view: 'Voir',
@@ -195,7 +203,11 @@ function QuotesPageContent() {
       history: 'Historique',
       convertToInvoice: 'Convertir en facture',
       invoiced: 'Facture créée',
-      markReviewed: 'Marquer comme traité',
+      markReviewed: 'Marquer traité',
+      complete: 'Compléter',
+      followUp: 'Relancer',
+      openInvoice: 'Voir la facture',
+      declineHandled: 'Refus traité ?',
       markReviewing: 'Enregistrement...',
       deleteTitle: 'Supprimer le devis ?',
       deleteDescription: 'Voulez-vous vraiment supprimer ce devis ?',
@@ -213,19 +225,20 @@ function QuotesPageContent() {
       totalTTC: 'Total TTC',
       totalAccepted: 'Total accepté',
       actionRejected: (n: number) => `${n} devis refusé${n === 1 ? '' : 's'} par le client — à relancer ou réviser`,
-      actionRejectedHint: 'Disparaît lorsque vous marquez chaque devis refusé comme « Traité »',
+      actionRejectedHint: 'Disparaît lorsque vous marquez chaque devis refusé comme traité',
       actionAccepted: (n: number) => `${n} devis accepté${n === 1 ? '' : 's'} — prêt${n === 1 ? '' : 's'} à facturer`,
-      actionAcceptedHint: 'Disparaît lorsque vous convertissez en facture ou créez son projet',
+      actionAcceptedHint: 'Disparaît lorsque vous convertissez en facture ou créez son chantier',
+      actionAcceptedProject: (n: number) => `${n} devis accepté${n === 1 ? '' : 's'} — chantier à créer`,
+      actionAcceptedProjectHint: 'Disparaît lorsque vous créez le chantier',
       seeRejected: 'Voir refusés',
       seeAccepted: 'Voir acceptés',
-      kpiAll: 'Total devis',
+      kpiDrafts: 'Brouillons',
+      kpiDraftsNote: 'Non comptés dans les montants',
       kpiAccepted: 'Acceptés',
-      kpiPending: 'En attente',
+      kpiPending: 'En attente de réponse',
       kpiRejected: 'Refusés',
-      kpiTotalTTC: 'Total TTC',
-      kpiTotalHT: 'Total HT',
-      kpiTotalVAT: 'Total TVA',
-      kpiConversionRate: (accepted: number, total: number, rate: number) => `${accepted} acceptés / ${total} → ${rate}%`,
+      kpiConversionRate: (accepted: number, total: number) => `${accepted} accepté${accepted > 1 ? 's' : ''} sur ${total} envoyé${total > 1 ? 's' : ''}`,
+      totalsScope: 'Montants hors brouillons et devis refusés',
     },
   }[locale], locale);
 
@@ -247,6 +260,8 @@ function QuotesPageContent() {
   const canManageQuotes = hasModuleActionAccess({ role: user?.role, modulePermissions: user?.modulePermissions, moduleKey: 'quotes', action: 'manage' });
   const canExportQuotes = hasModuleActionAccess({ role: user?.role, modulePermissions: user?.modulePermissions, moduleKey: 'quotes', action: 'export' });
   const cfFilters = useCustomFieldFilters();
+  // Report v3 I18: building trades follow the quote into a chantier, not straight into an invoice.
+  const siteWork = showsConstruction(user);
 
   useEffect(() => {
     if (authLoading || canViewQuotes) {
@@ -260,6 +275,7 @@ function QuotesPageContent() {
 
   const [kpiData, setKpiData] = useState<{
     all: { count: number; totalTTC: number };
+    drafts: { count: number };
     accepted: { count: number; totalTTC: number };
     pending: { count: number; totalTTC: number };
     rejected: { count: number; totalTTC: number };
@@ -322,9 +338,11 @@ function QuotesPageContent() {
 
       const nextSearchInput = typeof parsed.searchInput === 'string' ? parsed.searchInput : '';
       const nextStatus: QuoteStatusFilter =
-        parsed.status === 'pending' || parsed.status === 'draft' || parsed.status === 'sent' || parsed.status === 'accepted' || parsed.status === 'rejected'
+        parsed.status === 'draft' || parsed.status === 'sent' || parsed.status === 'accepted' || parsed.status === 'rejected'
           ? parsed.status
-          : 'all';
+          : parsed.status === 'pending'
+            ? 'sent'
+            : 'all';
       const nextSort: 'number_desc' | 'number_asc' = parsed.sort === 'number_asc' ? 'number_asc' : 'number_desc';
 
       setSearchInput(nextSearchInput);
@@ -369,11 +387,13 @@ function QuotesPageContent() {
     }
 
     const normalizedStatus: QuoteStatusFilter =
-      rawStatus === 'pending' || rawStatus === 'draft' || rawStatus === 'sent' || rawStatus === 'accepted' || rawStatus === 'rejected'
+      rawStatus === 'draft' || rawStatus === 'sent' || rawStatus === 'accepted' || rawStatus === 'rejected'
         ? rawStatus
-        : rawStatus === 'refused' || rawStatus === 'refuse'
-          ? 'rejected'
-          : 'all';
+        : rawStatus === 'pending'
+          ? 'sent'
+          : rawStatus === 'refused' || rawStatus === 'refuse'
+            ? 'rejected'
+            : 'all';
 
     setStatus(normalizedStatus);
   }, [searchParams]);
@@ -437,7 +457,7 @@ function QuotesPageContent() {
     { key: 'date', label: t.columnDate },
     { key: 'totalIncludingTax', label: t.columnTotal },
     { key: 'status', label: t.columnStatus },
-    { key: 'invoiceLink', label: t.columnInvoiceLink },
+    { key: 'invoiceLink', label: siteWork ? t.columnProjectLink : t.columnInvoiceLink },
   ];
 
   const formatDate = useCallback(
@@ -536,22 +556,22 @@ function QuotesPageContent() {
   }
 
   const currentFilterLabel =
-    status === 'all'
-      ? t.tabAll
-      : status === 'pending'
-        ? t.tabPending
-        : status === 'draft'
-          ? t.tabDraft
-          : status === 'sent'
-            ? t.tabSent
-            : status === 'accepted'
-              ? t.tabAccepted
-              : t.tabRejected;
+    status === 'draft'
+      ? t.tabDraft
+      : status === 'sent' || status === 'pending'
+        ? t.tabSent
+        : status === 'accepted'
+          ? t.tabAccepted
+          : status === 'rejected'
+            ? t.tabRejected
+            : t.tabAll;
 
+  // Report v3 I18: drafts and declined quotes are never added into the amounts.
   const quoteMetrics = useMemo(() => {
-    const totalHT = quotes.reduce((sum, quote) => sum + Math.max(0, Math.round(quote.totalExcludingTax ?? 0)), 0);
-    const totalTVA = quotes.reduce((sum, quote) => sum + Math.max(0, Math.round(quote.totalVat ?? 0)), 0);
-    const totalTTC = quotes.reduce((sum, quote) => sum + Math.max(0, Math.round(quote.totalIncludingTax ?? 0)), 0);
+    const counted = quotes.filter((quote) => quote.status === 'sent' || quote.status === 'accepted');
+    const totalHT = counted.reduce((sum, quote) => sum + Math.max(0, Math.round(quote.totalExcludingTax ?? 0)), 0);
+    const totalTVA = counted.reduce((sum, quote) => sum + Math.max(0, Math.round(quote.totalVat ?? 0)), 0);
+    const totalTTC = counted.reduce((sum, quote) => sum + Math.max(0, Math.round(quote.totalIncludingTax ?? 0)), 0);
     const totalAccepted = quotes.reduce(
       (sum, quote) => sum + (quote.status === 'accepted' ? Math.max(0, Math.round(quote.totalIncludingTax ?? 0)) : 0),
       0
@@ -568,31 +588,17 @@ function QuotesPageContent() {
 
   const quoteKpiCards = useMemo<KpiCard[]>(() => {
     if (!kpiData) return [];
-    const conversionRate =
-      kpiData.all.count > 0
-        ? Math.round((kpiData.accepted.count / kpiData.all.count) * 100)
-        : 0;
+    const decided = kpiData.pending.count + kpiData.accepted.count + kpiData.rejected.count;
     return [
       {
-        key: 'kpi-all',
-        label: t.kpiAll,
-        count: kpiData.all.count,
-        amount: kpiData.all.totalTTC,
+        key: 'kpi-drafts',
+        label: t.kpiDrafts,
+        count: kpiData.drafts.count,
         variant: 'default',
         icon: 'file-text',
-        active: status === 'all',
-        onClick: () => setStatus('all'),
-      },
-      {
-        key: 'kpi-accepted',
-        label: t.kpiAccepted,
-        count: kpiData.accepted.count,
-        amount: kpiData.accepted.totalTTC,
-        variant: 'green-bold',
-        icon: 'thumbs-up',
-        footnote: t.kpiConversionRate(kpiData.accepted.count, kpiData.all.count, conversionRate),
-        active: status === 'accepted',
-        onClick: () => setStatus('accepted'),
+        footnote: t.kpiDraftsNote,
+        active: status === 'draft',
+        onClick: () => setStatus('draft'),
       },
       {
         key: 'kpi-pending',
@@ -601,8 +607,19 @@ function QuotesPageContent() {
         amount: kpiData.pending.totalTTC,
         variant: 'orange-bold',
         icon: 'clock',
-        active: status === 'pending',
-        onClick: () => setStatus('pending'),
+        active: status === 'sent',
+        onClick: () => setStatus('sent'),
+      },
+      {
+        key: 'kpi-accepted',
+        label: t.kpiAccepted,
+        count: kpiData.accepted.count,
+        amount: kpiData.accepted.totalTTC,
+        variant: 'green-bold',
+        icon: 'thumbs-up',
+        footnote: t.kpiConversionRate(kpiData.accepted.count, decided),
+        active: status === 'accepted',
+        onClick: () => setStatus('accepted'),
       },
       {
         key: 'kpi-rejected',
@@ -617,16 +634,6 @@ function QuotesPageContent() {
     ];
   }, [kpiData, status, t]);
 
-  const quoteKpiTotalsCards = useMemo<KpiCard[]>(() => {
-    if (!kpiData) return [];
-    return [
-      { key: 'kpi-ttc', label: t.kpiTotalTTC, amount: kpiData.totals.totalTTC, variant: 'slate' as const, icon: 'dollar' as const },
-      { key: 'kpi-ht', label: t.kpiTotalHT, amount: kpiData.totals.totalHT, variant: 'slate' as const, icon: 'bar-chart' as const },
-      { key: 'kpi-vat', label: t.kpiTotalVAT, amount: kpiData.totals.totalVat, variant: 'slate' as const },
-    ];
-  }, [kpiData, t]);
-
-  const pendingCount = draftCount + sentCount;
 
   return (
     <CrmShell title={t.shellTitle}>
@@ -662,16 +669,15 @@ function QuotesPageContent() {
 
         <div className="space-y-2">
           <KpiCards cards={quoteKpiCards} locale={locale as 'en' | 'fr'} loading={kpiLoading} />
-          {!kpiLoading && quoteKpiTotalsCards.length > 0 ? <KpiCards cards={quoteKpiTotalsCards} locale={locale as 'en' | 'fr'} cols={3} /> : null}
         </div>
 
         <div data-tour-quotes-filters className="space-y-3 rounded-xl border border-border/70 bg-card/40 p-3 sm:p-4">
           <div className="flex flex-wrap items-center gap-2 text-xs">
             <span className="rounded-full border border-border/70 bg-background px-2.5 py-1 text-muted-foreground">
-              {pagination.total} {t.totalResults}
+              {totalResultsText(locale, pagination.total)}
             </span>
             <span className="rounded-full border border-border/70 bg-background px-2.5 py-1 text-muted-foreground">
-              {t.currentFilter}: {currentFilterLabel}
+              {t.currentFilter}{labelColon(locale)} {currentFilterLabel}
             </span>
           </div>
 
@@ -739,12 +745,6 @@ function QuotesPageContent() {
                     {sentCount > 99 ? '99+' : sentCount}
                   </span>
                 </TabsTrigger>
-                <TabsTrigger value="pending" className="min-h-6 rounded-md border border-border/80 px-3 py-1.5 text-sm font-medium text-foreground/85 hover:bg-muted/60 hover:text-foreground data-active:border-primary/10 data-active:bg-primary data-active:text-primary-foreground data-active:shadow-sm">
-                  <span>{t.tabPending}</span>
-                  <span className="ml-1.5 inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-amber-600 px-1.5 text-[10px] font-semibold leading-none text-white shadow-sm">
-                    {pendingCount > 99 ? '99+' : pendingCount}
-                  </span>
-                </TabsTrigger>
                 <TabsTrigger value="accepted" className="min-h-6 rounded-md border border-border/80 px-3 py-1.5 text-sm font-medium text-foreground/85 hover:bg-muted/60 hover:text-foreground data-active:border-primary/10 data-active:bg-primary data-active:text-primary-foreground data-active:shadow-sm">
                   <span>{t.tabAccepted}</span>
                   <span className="ml-1.5 inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-green-600 px-1.5 text-[10px] font-semibold leading-none text-white shadow-sm">
@@ -797,8 +797,8 @@ function QuotesPageContent() {
                     <span className="relative inline-flex size-2.5 rounded-full bg-green-500" />
                   </span>
                   <div>
-                    <span className="block text-sm font-semibold text-green-800 dark:text-green-300">{t.actionAccepted(pendingInvoiceCount)}</span>
-                    <span className="mt-0.5 block text-[11px] text-green-600/80 dark:text-green-400/70">{t.actionAcceptedHint}</span>
+                    <span className="block text-sm font-semibold text-green-800 dark:text-green-300">{siteWork ? t.actionAcceptedProject(pendingInvoiceCount) : t.actionAccepted(pendingInvoiceCount)}</span>
+                    <span className="mt-0.5 block text-[11px] text-green-600/80 dark:text-green-400/70">{siteWork ? t.actionAcceptedProjectHint : t.actionAcceptedHint}</span>
                   </div>
                 </div>
                 <span className="shrink-0 text-xs font-semibold text-green-700 underline underline-offset-2 dark:text-green-400">{t.seeAccepted} →</span>
@@ -830,7 +830,7 @@ function QuotesPageContent() {
                 date: t.date,
                 totalIncludingTax: t.totalIncludingTax,
                 status: t.status,
-                invoiceLink: t.invoiceLink,
+                invoiceLink: siteWork ? t.projectLink : t.invoiceLink,
                 actions: t.actions,
                 quickActions: t.quickActions,
                 view: t.view,
@@ -849,7 +849,12 @@ function QuotesPageContent() {
                 createProject: canCreateProjects ? translate(locale, 'quoteProject.ui.create') : undefined,
                 openProject: canOpenProjects ? translate(locale, 'quoteProject.ui.open') : undefined,
                 deleteLocked: translate(locale, 'quoteProject.ui.deleteLockedShort'),
+                complete: t.complete,
+                followUp: t.followUp,
+                openInvoice: t.openInvoice,
+                declineHandled: t.declineHandled,
               }}
+              linkColumn={siteWork ? 'project' : 'invoice'}
               locale={locale as 'en' | 'fr'}
               numberSortOrder={sort === 'number_asc' ? 'asc' : 'desc'}
               onToggleNumberSort={() => setSort((prev) => (prev === 'number_desc' ? 'number_asc' : 'number_desc'))}
@@ -865,6 +870,7 @@ function QuotesPageContent() {
 
             <div data-tour-quotes-totals>
               <FinancialTotalsBar metrics={quoteMetrics} locale={locale as 'en' | 'fr'} />
+              <p className="mt-1 px-1 text-[11px] text-muted-foreground">{t.totalsScope}</p>
             </div>
 
             <div className="flex flex-col gap-2 rounded-lg border border-border/70 px-3 py-2 sm:flex-row sm:items-center sm:justify-between">

@@ -35,6 +35,7 @@
     "migrate:industry-workspaces": "tsx scripts/migrations/20261207-industry-workspaces.ts",
     "migrate:accounts": "tsx scripts/migrations/20261208-accounts.ts",
     "migrate:project-steps": "tsx scripts/migrations/20261211-project-steps.ts",
+    "migrate:template-fields": "tsx scripts/migrations/20261216-template-fields.ts",
     "backup:json": "tsx scripts/export-mongodb-json.ts --checksums",
     "restore:json": "tsx scripts/restore-mongodb-json.ts",
     "seed:demo": "tsx scripts/seed-demo.ts",

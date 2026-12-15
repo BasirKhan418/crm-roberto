@@ -136,12 +136,18 @@ export function NotificationPrefsCard() {
                   aria-invalid={Boolean(phoneError)}
                   aria-describedby={phoneError ? 'prefs-phone-error prefs-phone-hint' : 'prefs-phone-hint'}
                   onChange={(event) => {
-                    setPhone(event.target.value);
+                    // Test report v3 I17: only phone characters are kept (an e-mail address cannot be typed in), and
+                    // the format is checked as soon as the field is left.
+                    setPhone(event.target.value.replace(/[^\d\s()+.-]/g, ''));
                     setPhoneError(null);
+                  }}
+                  onBlur={() => {
+                    const normalized = toE164(phoneValue);
+                    if (phone !== null && normalized && !E164_PATTERN.test(normalized)) setPhoneError(translate(locale, 'notificationPrefs.validation.invalidPhone'));
                   }}
                   data-testid="prefs-phone"
                 />
-                <Button type="button" variant="outline" className="min-h-10 shrink-0" disabled={saving !== null || phone === null} onClick={() => void savePhone()} data-testid="prefs-phone-save">
+                <Button type="button" variant="outline" className="min-h-10 shrink-0" disabled={saving !== null || phone === null || Boolean(phoneError)} onClick={() => void savePhone()} data-testid="prefs-phone-save">
                   {saving === 'phone' ? <Loader2Icon className="size-4 animate-spin" aria-hidden /> : null}
                   {t('savePhone')}
                 </Button>

@@ -14,6 +14,10 @@ export const TENDER_STRUCTURE_SYSTEM_PROMPT = [
   "referencing all its lines. Every input line must belong to exactly one row.",
   "description = the line text without its number, unit and quantity/price columns. unit = the unit exactly as written",
   "(m², ml, U, ens, forfait…) or null. quantity = the quantity as a number (French '12,5' → 12.5) or null.",
+  "unitPrice = the unit price excluding VAT as written in the line (column 'PU', 'Prix unit. HT'…), as a number in",
+  "euros (French '2 600,00 €' → 2600), or null when the line has no unit price. Never compute or guess a price.",
+  "Document headers (title, client, address, project), summaries (Total HT, TVA, TTC) and conditions (validity,",
+  "payment, dates) are 'note' rows.",
   "Vous structurez des métrés et bordereaux de prix du BTP : n'inventez rien, ne traduisez pas, ne corrigez pas,",
   "ne réordonnez pas ; gardez la numérotation telle qu'écrite.",
 ].join("\n");
@@ -28,7 +32,7 @@ export const TENDER_ROWS_JSON_SCHEMA: Record<string, unknown> = {
       items: {
         type: "object",
         additionalProperties: false,
-        required: ["sourceLineIndexes", "kind", "number", "description", "unit", "quantity"],
+        required: ["sourceLineIndexes", "kind", "number", "description", "unit", "quantity", "unitPrice"],
         properties: {
           sourceLineIndexes: { type: "array", items: { type: "integer" } },
           kind: { type: "string", enum: ["section", "item", "note", "subtotal"] },
@@ -36,6 +40,7 @@ export const TENDER_ROWS_JSON_SCHEMA: Record<string, unknown> = {
           description: { type: "string" },
           unit: { type: ["string", "null"] },
           quantity: { type: ["number", "null"] },
+          unitPrice: { type: ["number", "null"] },
         },
       },
     },

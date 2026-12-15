@@ -10,7 +10,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 
 import Project from "@/db/models/Project";
 import { createProject, setProjectStatus, type ProjectAccess } from "@/db/repository/project";
-import { createProjectFromQuote } from "@/db/repository/work-item";
+import { advanceLinkedProjectOnAcceptance, createProjectFromQuote } from "@/db/repository/work-item";
 import { transitionRecord } from "@/db/repository/workflow";
 import { runProjectSteps } from "@/scripts/migrations/20261211-project-steps";
 import { makeClient, makeProject, makeQuote, makeWorkflowDefinition } from "@/tests/setup/factories";
@@ -119,6 +119,25 @@ describe("a project from a signed quote", () => {
     const result = await createProjectFromQuote({ companyId: B.companyId, scope: B.scope, access: { ...admin, userId: B.admin.id }, userId: B.admin.id, quoteId: String(quote._id), input: {}, customFields: {} });
     expect(result.success).toBe(true);
     if (result.success) expect(await row(result.data.project._id)).toMatchObject({ status: "planned", workflowStep: null });
+  });
+});
+
+describe("a quote filed in a chantier at Prospect (report v3 C3)", () => {
+  it("moves the chantier to Signé when the quote is accepted, and leaves later steps alone", async () => {
+    const id = await manual();
+    const quote = await makeQuote({ userId: A.admin.id, companyId: A.companyId, client, status: "sent", sequence: 7 });
+    const { default: Quote } = await import("@/db/models/Quote");
+    await Quote.updateOne({ _id: quote._id }, { $set: { projectId: id } });
+    await advanceLinkedProjectOnAcceptance({ companyId: A.companyId, quoteId: quote._id });
+    expect(await row(id)).toMatchObject({ status: "draft", workflowStep: "prospect" });
+
+    await Quote.updateOne({ _id: quote._id }, { $set: { status: "accepted", signedStatus: "signed" } });
+    await advanceLinkedProjectOnAcceptance({ companyId: A.companyId, quoteId: quote._id });
+    expect(await row(id)).toMatchObject({ status: "planned", workflowStep: "signed" });
+
+    await move(id, "preparation");
+    await advanceLinkedProjectOnAcceptance({ companyId: A.companyId, quoteId: quote._id });
+    expect(await row(id)).toMatchObject({ status: "planned", workflowStep: "preparation" });
   });
 });
 

@@ -93,7 +93,9 @@ const SCENARIOS: Scenario[] = [
     open: async (page) => {
       await page.goto(`/projects/${PROJECT_ID}?tab=${tab}`);
       await expect(page.getByTestId("project-title")).toBeVisible();
-      await expect(page.getByTestId(`project-tab-${tab}`)).toHaveAttribute("data-state", "active");
+      // Tabs are grouped (report I2): "Overview" is a group on its own, without a second row of tabs.
+      if (tab === "overview") await expect(page.getByTestId("project-group-overview")).toHaveAttribute("aria-current", "true");
+      else await expect(page.getByTestId(`project-tab-${tab}`)).toHaveAttribute("data-state", "active");
       await ready(page);
     },
   })),

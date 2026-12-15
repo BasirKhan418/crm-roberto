@@ -13,11 +13,13 @@ import { Button } from '@/components/ui/button';
 import { DialogFooter } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { Textarea } from '@/components/ui/textarea';
+import { ProjectSelect, useCanPickProject } from '@/components/projects/ProjectSelect';
 import { apiFieldErrors, apiMessageText, sendBusinessRequest } from '@/hooks/business-query';
 import type { PurchaseOrderItem } from '@/hooks/usePurchaseOrders';
 import { translate } from '@/lib/i18n/messages';
 import { parseQuantityText } from '@/lib/materials/ui-format';
-import { createPurchaseOrderSchema } from '@/validators/purchase-order.schema';
+import { createPurchaseOrderSchema, PURCHASE_ORDER_ADDRESS_MAX } from '@/validators/purchase-order.schema';
 
 /**
  * M06/F2: a new draft purchase order (POST /api/purchase-orders, purchaseOrders:create) with its supplier, a first line
@@ -32,6 +34,10 @@ export function NewPurchaseOrderDialog({ onOpenChange }: { onOpenChange: (open: 
   const [material, setMaterial] = useState<PickedMaterial | null>(null);
   const [quantityText, setQuantityText] = useState('');
   const [expected, setExpected] = useState('');
+  // Test report v3 I6: the chantier and where to deliver (empty = the chantier's site address, filled by the server).
+  const canPickProject = useCanPickProject();
+  const [projectId, setProjectId] = useState('');
+  const [address, setAddress] = useState('');
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [formError, setFormError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
@@ -45,6 +51,8 @@ export function NewPurchaseOrderDialog({ onOpenChange }: { onOpenChange: (open: 
       supplierId: supplier?.id ?? '',
       lines: [{ materialId: material?._id ?? '', quantity: typeof parsed === 'number' ? parsed : quantityText }],
       expectedDeliveryDate: expected,
+      projectId: projectId || null,
+      deliveryAddress: address,
     };
     const check = createPurchaseOrderSchema.safeParse(body);
     if (!check.success) {
@@ -111,6 +119,29 @@ export function NewPurchaseOrderDialog({ onOpenChange }: { onOpenChange: (open: 
             <Input id="po-new-expected" type="date" value={expected} onChange={(event) => setExpected(event.target.value)} aria-describedby={errors.expectedDeliveryDate ? 'po-new-expected-error' : undefined} />
             {error('expectedDeliveryDate', 'po-new-expected-error')}
           </div>
+        </div>
+        {canPickProject ? (
+          <div className="space-y-1.5">
+            <Label htmlFor="po-new-project">{t('project')}</Label>
+            <ProjectSelect id="po-new-project" value={projectId} onChange={setProjectId} noneLabel={t('noProject')} testId="po-new-project" />
+            {error('projectId', 'po-new-project-error')}
+          </div>
+        ) : null}
+        <div className="space-y-1.5">
+          <Label htmlFor="po-new-address">{t('deliveryAddress')}</Label>
+          <Textarea
+            id="po-new-address"
+            rows={2}
+            maxLength={PURCHASE_ORDER_ADDRESS_MAX}
+            value={address}
+            onChange={(event) => setAddress(event.target.value)}
+            aria-describedby="po-new-address-hint"
+            data-testid="po-new-address"
+          />
+          <p id="po-new-address-hint" className="text-xs text-muted-foreground">
+            {t('deliveryAddressHint')}
+          </p>
+          {error('deliveryAddress', 'po-new-address-error')}
         </div>
         {formError ? (
           <p className="text-sm text-red-700 dark:text-red-300" role="alert">

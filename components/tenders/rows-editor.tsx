@@ -6,7 +6,7 @@ import { DndContext, KeyboardSensor, PointerSensor, closestCenter, useSensor, us
 import { restrictToVerticalAxis } from '@dnd-kit/modifiers';
 import { SortableContext, sortableKeyboardCoordinates, useSortable, verticalListSortingStrategy } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
-import { AlertTriangleIcon, ArrowDownIcon, ArrowUpIcon, EyeIcon, EyeOffIcon, GripVerticalIcon, LocateIcon, MergeIcon, MoreHorizontalIcon, RotateCcwIcon, ScissorsIcon, Trash2Icon } from 'lucide-react';
+import { AlertTriangleIcon, ArrowDownIcon, ArrowUpIcon, CheckCircle2Icon, EyeIcon, EyeOffIcon, GripVerticalIcon, LocateIcon, MergeIcon, MoreHorizontalIcon, RotateCcwIcon, ScissorsIcon, Trash2Icon } from 'lucide-react';
 
 import { sortableAccessibility } from '@/components/dnd/sortable-accessibility';
 import { Button } from '@/components/ui/button';
@@ -20,9 +20,12 @@ import {
 } from '@/components/ui/dropdown-menu';
 import { HorizontalScrollArea } from '@/components/ui/horizontal-scroll-area';
 import { Label } from '@/components/ui/label';
+import { UNIT_DATALIST_ID } from '@/components/ui/unit-datalist';
 import { translate } from '@/lib/i18n/messages';
+import { formatCents } from '@/lib/construction/billing-ui';
 import type { TenderRowKind } from '@/lib/tenders/constants';
 import {
+  autoNumbers,
   canMergeWithNext,
   formatCentsInput,
   formatDecimalInput,
@@ -33,6 +36,7 @@ import {
   parseQuantityInput,
   parseVatInput,
   removeRow,
+  rowTotalCents,
   setRowKind,
   splitPoint,
   splitRow,
@@ -43,9 +47,20 @@ import { cn } from '@/lib/utils';
 
 type Locale = 'en' | 'fr';
 
-/** Fixed row heights of the virtualised list (table layout / stacked cards below 640 px). */
-export const REVIEW_ROW_HEIGHT = 88;
+/**
+ * Row heights of the virtualised list (table layout / stacked cards below 640 px). v3 I15: one line of text per
+ * row; a row with alerts (or hidden by the extraction) gets a second line for them.
+ */
+export const REVIEW_ROW_HEIGHT = 44;
+export const REVIEW_ROW_NOTE_HEIGHT = 66;
 export const REVIEW_CARD_HEIGHT = 232;
+
+/** Height of one row in the table layout: one line, plus one when it shows alerts or a hidden reason. */
+export function reviewRowHeight(row: Pick<EditorRow, 'issues' | 'hidden'>, missingQuantity: boolean): number {
+  return row.issues.length > 0 || row.hidden || missingQuantity ? REVIEW_ROW_NOTE_HEIGHT : REVIEW_ROW_HEIGHT;
+}
+
+const GRID_COLUMNS = 'grid-cols-[32px_60px_minmax(0,1fr)_104px_72px_92px_56px_96px_36px]';
 const OVERSCAN = 8;
 const EDITABLE_KINDS: TenderRowKind[] = ['item', 'section', 'note'];
 
@@ -96,7 +111,7 @@ function NumberCell({
 }
 
 const inputClass =
-  'h-9 w-full min-w-0 rounded-md border border-input bg-background px-2 text-sm outline-none focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/50 disabled:opacity-60 aria-invalid:border-destructive';
+  'h-8 w-full min-w-0 rounded-md border border-input bg-background px-2 text-sm outline-none focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/50 disabled:opacity-60 aria-invalid:border-destructive';
 
 type RowProps = {
   row: EditorRow;
@@ -110,6 +125,8 @@ type RowProps = {
   selected: boolean;
   invalid: boolean;
   missingQuantity: boolean;
+  /** v3 I15: "1.1" shown when the row has no number of its own. */
+  autoNumber: string | null;
   canMerge: boolean;
   isFirst: boolean;
   isLast: boolean;
@@ -119,7 +136,7 @@ type RowProps = {
   onCaret: (rowId: string, caret: number) => void;
 };
 
-export type RowAction = { type: 'kind'; kind: TenderRowKind } | { type: 'split' | 'merge' | 'up' | 'down' | 'hide' | 'restore' | 'remove' | 'reset' | 'locate' };
+export type RowAction = { type: 'kind'; kind: TenderRowKind } | { type: 'split' | 'merge' | 'up' | 'down' | 'hide' | 'restore' | 'remove' | 'reset' | 'locate' | 'verify' | 'unverify' };
 
 const ReviewRow = memo(function ReviewRow(props: RowProps) {
   const { row, index, compact, editable, locale } = props;
@@ -130,6 +147,18 @@ const ReviewRow = memo(function ReviewRow(props: RowProps) {
   const disabled = !editable || row.hidden;
   const indent = Math.min(row.level, 6) * 12;
   const id = (field: string) => `review-${field}-${row.rowId}`;
+  const total = rowTotalCents(row);
+  const openUnitList = () => {
+    const input = document.getElementById(id('unit')) as (HTMLInputElement & { showPicker?: () => void }) | null;
+    if (!input) return;
+    input.focus();
+    input.select();
+    try {
+      input.showPicker?.();
+    } catch {
+      // Older browsers: the focused field still offers the list while typing.
+    }
+  };
 
   function onKeyDown(event: KeyboardEvent<HTMLDivElement>) {
     if (!editable || !event.altKey) return;
@@ -154,6 +183,7 @@ const ReviewRow = memo(function ReviewRow(props: RowProps) {
       id={id('number')}
       className={cn(inputClass, 'font-mono text-xs', row.kind === 'section' && 'font-semibold')}
       value={row.number ?? ''}
+      placeholder={props.autoNumber ?? ''}
       maxLength={40}
       disabled={disabled}
       aria-label={t('numberOf', { n })}
@@ -161,7 +191,7 @@ const ReviewRow = memo(function ReviewRow(props: RowProps) {
       data-testid={`review-row-number-${row.rowId}`}
     />
   );
-  const description = (
+  const description = compact ? (
     <textarea
       id={id('description')}
       className={cn(inputClass, 'h-12 resize-none py-1 leading-tight', row.kind === 'section' && 'font-semibold', row.hidden && 'line-through')}
@@ -174,12 +204,28 @@ const ReviewRow = memo(function ReviewRow(props: RowProps) {
       onSelect={(event) => props.onCaret(row.rowId, event.currentTarget.selectionStart)}
       data-testid={`review-row-desc-${row.rowId}`}
     />
+  ) : (
+    // v3 I15: one line of text per row; the full text shows on hover and while editing.
+    <input
+      id={id('description')}
+      className={cn(inputClass, 'h-8', row.kind === 'section' && 'font-semibold', row.hidden && 'line-through')}
+      value={row.description}
+      title={row.description}
+      maxLength={4000}
+      disabled={disabled}
+      aria-label={t('descriptionOf', { n })}
+      aria-invalid={props.invalid}
+      onChange={(event) => props.onEdit(row.rowId, { description: event.target.value }, `${row.rowId}:description`)}
+      onSelect={(event) => props.onCaret(row.rowId, event.currentTarget.selectionStart ?? 0)}
+      data-testid={`review-row-desc-${row.rowId}`}
+    />
   );
   const unit = (
     <input
       id={id('unit')}
       className={inputClass}
       value={row.unit ?? ''}
+      list={UNIT_DATALIST_ID}
       maxLength={20}
       disabled={disabled || !item}
       aria-label={t('unitOf', { n })}
@@ -231,31 +277,71 @@ const ReviewRow = memo(function ReviewRow(props: RowProps) {
     />
   ) : null;
 
+  const totalCell = item ? (
+    <span className={cn('block truncate text-right text-sm font-semibold tabular-nums', total === null && 'font-normal text-muted-foreground')} data-testid={`review-row-total-${row.rowId}`}>
+      {total === null ? '—' : formatCents(locale, total)}
+    </span>
+  ) : null;
+
+  const verified = Boolean(row.verified) && row.issues.length > 0;
   const issues: ReactNode =
     row.issues.length > 0 || props.missingQuantity || row.hidden ? (
-      <div className="flex min-w-0 flex-wrap items-center gap-1 overflow-hidden" data-testid={`review-row-issues-${row.rowId}`}>
-        {row.hidden ? <span className="rounded bg-muted px-1.5 text-[11px] font-medium text-muted-foreground">{t('hiddenBadge')}</span> : null}
+      <div className="flex min-w-0 items-center gap-1 overflow-hidden whitespace-nowrap" data-testid={`review-row-issues-${row.rowId}`}>
+        {row.hidden ? (
+          <span className="truncate rounded bg-muted px-1.5 text-[11px] font-medium text-foreground/80">
+            {row.hiddenReason ? t(`hiddenReason_${row.hiddenReason}`) : t('hiddenBadge')}
+          </span>
+        ) : null}
+        {verified && !row.hidden ? (
+          <span className="inline-flex items-center gap-1 rounded bg-emerald-100 px-1.5 text-[11px] font-medium text-emerald-900 dark:bg-emerald-900/60 dark:text-emerald-100" data-testid={`review-row-verified-${row.rowId}`}>
+            <CheckCircle2Icon className="size-3" aria-hidden />
+            {t('verifiedBadge')}
+          </span>
+        ) : null}
         {props.missingQuantity && !row.hidden ? (
           <span className="inline-flex items-center gap-1 rounded bg-rose-100 px-1.5 text-[11px] font-medium text-rose-900 dark:bg-rose-900/60 dark:text-rose-100">
             <AlertTriangleIcon className="size-3" aria-hidden />
             {t('missingQuantity')}
           </span>
         ) : null}
-        {row.issues
-          .filter((code) => !(props.missingQuantity && code === 'qty_unparsed'))
-          .map((code) => (
-            <span key={code} className="inline-flex items-center gap-1 rounded bg-amber-100 px-1.5 text-[11px] font-medium text-amber-900 dark:bg-amber-900/60 dark:text-amber-100">
-              <AlertTriangleIcon className="size-3" aria-hidden />
-              {translate(locale, `tenders.issues.${code}`)}
-            </span>
-          ))}
+        {row.hidden
+          ? null
+          : row.issues
+              .filter((code) => !(props.missingQuantity && code === 'qty_unparsed'))
+              .map((code) => (
+                <span
+                  key={code}
+                  className={cn(
+                    'inline-flex min-w-0 items-center gap-1 rounded px-1.5 text-[11px] font-medium',
+                    verified ? 'bg-muted text-foreground/80 line-through' : 'bg-amber-100 text-amber-900 dark:bg-amber-900/60 dark:text-amber-100'
+                  )}
+                >
+                  <AlertTriangleIcon className="size-3 shrink-0" aria-hidden />
+                  <span className="truncate">{code === 'unit_unknown' && row.unit ? t('unitHint', { unit: row.unit }) : translate(locale, `tenders.issues.${code}`)}</span>
+                </span>
+              ))}
+        {!row.hidden && !verified && row.issues.includes('unit_unknown') && editable && item ? (
+          <button type="button" className="shrink-0 rounded border border-amber-400 px-1.5 text-[11px] font-medium text-amber-900 hover:bg-amber-50 dark:text-amber-100" onClick={openUnitList} data-testid={`review-row-choose-unit-${row.rowId}`}>
+            {t('chooseUnit')}
+          </button>
+        ) : null}
+        {!row.hidden && row.issues.length > 0 && editable && !compact ? (
+          <button
+            type="button"
+            className="shrink-0 rounded px-1.5 text-[11px] font-medium text-muted-foreground underline-offset-2 hover:underline"
+            onClick={() => props.onAction(row.rowId, { type: verified ? 'unverify' : 'verify' })}
+            data-testid={`review-row-verify-${row.rowId}`}
+          >
+            {verified ? t('unmarkVerified') : t('markVerified')}
+          </button>
+        ) : null}
       </div>
     ) : null;
 
   const handle = props.draggable ? (
     <button
       type="button"
-      className="flex size-9 shrink-0 cursor-grab items-center justify-center rounded-md text-muted-foreground hover:bg-muted active:cursor-grabbing"
+      className="flex size-8 shrink-0 cursor-grab items-center justify-center rounded-md text-muted-foreground hover:bg-muted active:cursor-grabbing"
       aria-label={t('dragOf', { n })}
       {...attributes}
       {...listeners}
@@ -263,13 +349,13 @@ const ReviewRow = memo(function ReviewRow(props: RowProps) {
       <GripVerticalIcon className="size-4" aria-hidden />
     </button>
   ) : (
-    <span className="size-9 shrink-0" aria-hidden />
+    <span className="size-8 shrink-0" aria-hidden />
   );
 
   const menu = (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
-        <Button type="button" variant="ghost" size="icon" className="size-9 shrink-0" aria-label={t('actionsOf', { n })} data-testid={`review-row-menu-${row.rowId}`}>
+        <Button type="button" variant="ghost" size="icon" className="size-8 shrink-0" aria-label={t('actionsOf', { n })} data-testid={`review-row-menu-${row.rowId}`}>
           <MoreHorizontalIcon className="size-4" aria-hidden />
         </Button>
       </DropdownMenuTrigger>
@@ -304,6 +390,12 @@ const ReviewRow = memo(function ReviewRow(props: RowProps) {
               <ArrowDownIcon aria-hidden />
               {t('moveDown')}
             </DropdownMenuItem>
+            {row.issues.length > 0 && !row.hidden ? (
+              <DropdownMenuItem onSelect={() => props.onAction(row.rowId, { type: verified ? 'unverify' : 'verify' })} data-testid="review-action-verify">
+                <CheckCircle2Icon aria-hidden />
+                {verified ? t('unmarkVerified') : t('markVerified')}
+              </DropdownMenuItem>
+            ) : null}
             <DropdownMenuSeparator />
             {row.hidden ? (
               <DropdownMenuItem onSelect={() => props.onAction(row.rowId, { type: 'restore' })} data-testid="review-action-restore">
@@ -355,6 +447,7 @@ const ReviewRow = memo(function ReviewRow(props: RowProps) {
         props.invalid && 'bg-rose-50 dark:bg-rose-950/30'
       )}
       onFocusCapture={() => props.onSelect(row.rowId)}
+      onClick={() => props.onSelect(row.rowId)}
       onKeyDown={onKeyDown}
       data-testid={`review-row-${row.rowId}`}
       data-row-id={row.rowId}
@@ -393,7 +486,7 @@ const ReviewRow = memo(function ReviewRow(props: RowProps) {
           {issues}
         </div>
       ) : (
-        <div className="grid h-full grid-cols-[36px_64px_minmax(0,1fr)_60px_84px_92px_60px_36px] items-start gap-1.5 py-1.5">
+        <div className={cn('grid h-full items-start gap-1.5 py-1.5', GRID_COLUMNS)}>
           <div role="gridcell">{handle}</div>
           <div role="gridcell">{numberInput}</div>
           <div role="gridcell" className="min-w-0 space-y-1" style={{ paddingLeft: indent }}>
@@ -404,6 +497,7 @@ const ReviewRow = memo(function ReviewRow(props: RowProps) {
           <div role="gridcell">{quantity}</div>
           <div role="gridcell">{price}</div>
           <div role="gridcell">{vat}</div>
+          <div role="gridcell" className="pt-1.5">{totalCell}</div>
           <div role="gridcell">{menu}</div>
         </div>
       )}
@@ -452,7 +546,6 @@ export function RowsEditor({
   const [scrollTop, setScrollTop] = useState(0);
   const [viewport, setViewport] = useState(600);
   const carets = useRef(new Map<string, number>());
-  const height = compact ? REVIEW_CARD_HEIGHT : REVIEW_ROW_HEIGHT;
 
   // The column headings sit (sticky) inside the scrolling area, above the rows: row positions start below them.
   const headerRef = useRef<HTMLDivElement>(null);
@@ -471,13 +564,38 @@ export function RowsEditor({
   }, [compact]);
 
   const display = useMemo(
-    () => (issuesOnly ? rows.filter((row) => !row.hidden && (row.issues.length > 0 || missingRowIds.has(row.rowId))) : rows),
+    () => (issuesOnly ? rows.filter((row) => !row.hidden && ((row.issues.length > 0 && !row.verified) || missingRowIds.has(row.rowId))) : rows),
     [issuesOnly, missingRowIds, rows]
   );
   const positions = useMemo(() => new Map(rows.map((row, index) => [row.rowId, index])), [rows]);
+  const autoNumberOf = useMemo(() => autoNumbers(rows), [rows]);
+  // v3 I15: rows are one line high; a row with alerts gets a second line (offsets[i] = top of display row i).
+  const heightOf = useCallback(
+    (row: EditorRow) => (compact ? REVIEW_CARD_HEIGHT : reviewRowHeight(row, missingRowIds.has(row.rowId))),
+    [compact, missingRowIds]
+  );
+  const offsets = useMemo(() => {
+    const tops = new Array<number>(display.length + 1);
+    tops[0] = 0;
+    display.forEach((row, index) => {
+      tops[index + 1] = tops[index] + heightOf(row);
+    });
+    return tops;
+  }, [display, heightOf]);
+  const totalHeight = offsets[display.length] ?? 0;
   const rowsScrollTop = Math.max(0, scrollTop - headerHeight);
-  const start = Math.max(0, Math.floor(rowsScrollTop / height) - OVERSCAN);
-  const end = Math.min(display.length, Math.ceil((rowsScrollTop + viewport) / height) + OVERSCAN);
+  const firstAt = (top: number) => {
+    let low = 0;
+    let high = display.length;
+    while (low < high) {
+      const middle = (low + high) >> 1;
+      if (offsets[middle + 1] <= top) low = middle + 1;
+      else high = middle;
+    }
+    return low;
+  };
+  const start = Math.max(0, firstAt(rowsScrollTop) - OVERSCAN);
+  const end = Math.min(display.length, firstAt(rowsScrollTop + viewport) + 1 + OVERSCAN);
   const windowRows = display.slice(start, end);
   const draggable = editable && !issuesOnly;
 
@@ -487,13 +605,15 @@ export function RowsEditor({
       const element = scrollRef.current;
       const index = list.findIndex((row) => row.rowId === rowId);
       if (!element || index < 0) return;
-      const top = index * height;
+      let top = 0;
+      for (let position = 0; position < index; position += 1) top += heightOf(list[position]);
+      const height = heightOf(list[index]);
       const visibleTop = element.scrollTop;
       const visibleHeight = element.clientHeight - headerHeight;
       if (top < visibleTop) element.scrollTop = top;
       else if (top + height > visibleTop + visibleHeight) element.scrollTop = top + height - visibleHeight;
     },
-    [headerHeight, height]
+    [headerHeight, heightOf]
   );
 
   const onEdit = useCallback((rowId: string, patch: Partial<EditorRow>, group: string) => onChange(updateRow(rows, rowId, patch), group), [onChange, rows]);
@@ -524,6 +644,10 @@ export function RowsEditor({
           return onChange(updateRow(current, rowId, { hidden: true }));
         case 'restore':
           return onChange(updateRow(current, rowId, { hidden: false }));
+        case 'verify':
+          return onChange(updateRow(current, rowId, { verified: true }));
+        case 'unverify':
+          return onChange(updateRow(current, rowId, { verified: false }));
         case 'remove':
           return onChange(removeRow(current, rowId, sessionRowIds));
         case 'reset':
@@ -547,20 +671,22 @@ export function RowsEditor({
   }
 
   return (
-    <div role="grid" aria-rowcount={display.length + 1} aria-label={t('lines')} className="flex h-full min-h-0 flex-col" data-testid="review-rows">
+    <div className="flex h-full min-h-0 flex-col" data-testid="review-rows">
       {/* When the lines pane is narrow, the table keeps readable columns and scrolls sideways instead. */}
       <HorizontalScrollArea
         rootClassName="min-h-0 flex-1"
         className="h-full overflow-auto overscroll-contain"
-        contentClassName={compact ? undefined : 'min-w-[720px]'}
+        contentClassName={compact ? undefined : 'min-w-[820px]'}
         arrowsAt="top"
         labels={{ left: t('scrollLeft'), right: t('scrollRight') }}
         viewportRef={scrollRef}
         onScroll={(event) => setScrollTop(event.currentTarget.scrollTop)}
         data-testid="review-rows-scroll"
       >
+      {/* The grid role sits inside the scroll area: its arrow buttons may not be children of a grid. */}
+      <div role="grid" aria-rowcount={display.length + 1} aria-label={t('lines')}>
       {compact ? null : (
-        <div ref={headerRef} role="row" aria-rowindex={1} className="sticky top-0 z-10 grid grid-cols-[36px_64px_minmax(0,1fr)_60px_84px_92px_60px_36px] gap-1.5 border-b bg-muted px-1 py-2 text-xs font-semibold whitespace-nowrap text-muted-foreground">
+        <div ref={headerRef} role="row" aria-rowindex={1} className={cn('sticky top-0 z-10 grid gap-1.5 border-b bg-muted px-1 py-2 text-xs font-semibold whitespace-nowrap text-foreground/80', GRID_COLUMNS)}>
           <span role="columnheader" aria-hidden />
           <span role="columnheader">{t('colNumber')}</span>
           <span role="columnheader">{t('colDescription')}</span>
@@ -573,6 +699,9 @@ export function RowsEditor({
           </span>
           <span role="columnheader" className="text-right">
             {t('colVat')}
+          </span>
+          <span role="columnheader" className="text-right">
+            {t('colTotal')}
           </span>
           <span role="columnheader" className="sr-only">
             {t('colActions')}
@@ -600,7 +729,7 @@ export function RowsEditor({
             }}
           >
             <SortableContext items={windowRows.map((row) => row.rowId)} strategy={verticalListSortingStrategy}>
-              <div style={{ height: display.length * height, position: 'relative' }}>
+              <div style={{ height: totalHeight + 48, position: 'relative' }}>
                 {windowRows.map((row, offset) => {
                   const displayIndex = start + offset;
                   const index = positions.get(row.rowId) ?? displayIndex;
@@ -609,8 +738,8 @@ export function RowsEditor({
                       key={row.rowId}
                       row={row}
                       index={index}
-                      top={displayIndex * height}
-                      height={height}
+                      top={offsets[displayIndex]}
+                      height={heightOf(row)}
                       compact={compact}
                       editable={editable}
                       draggable={draggable}
@@ -618,6 +747,7 @@ export function RowsEditor({
                       selected={row.rowId === selectedRowId}
                       invalid={invalidRowIds.has(row.rowId)}
                       missingQuantity={missingRowIds.has(row.rowId)}
+                      autoNumber={autoNumberOf.get(row.rowId) ?? null}
                       canMerge={canMergeWithNext(rows, row.rowId)}
                       isFirst={index === 0}
                       isLast={index === rows.length - 1}
@@ -632,6 +762,7 @@ export function RowsEditor({
             </SortableContext>
           </DndContext>
         )}
+      </div>
       </div>
       </HorizontalScrollArea>
     </div>

@@ -111,6 +111,38 @@ const lineItemSchema = z.object({
 }));
 
 const dateFieldSchema = z.preprocess(emptyToUndefined, z.coerce.date().optional());
+const nullableDateSchema = z.preprocess((value) => (value === '' ? null : value), z.coerce.date().nullable().optional());
+
+/** v3 I14: one step of the payment schedule; the steps add up to 100 % (checked by refinePaymentSchedule). */
+const paymentStepSchema = z.object({
+  label: z.string().trim().max(120).default(''),
+  percent: z.preprocess(toNumber, z.number().gt(0, i18nKey('quoteTerms.validation.schedulePercent')).max(100, i18nKey('quoteTerms.validation.schedulePercent'))),
+});
+
+/** v3 I14 / C6 / I22 / I23: terms shared by create and update (all optional). */
+const quoteTermsFields = {
+  siteAddress: z.preprocess(emptyToNull, z.string().trim().max(300, i18nKey('quoteTerms.validation.siteAddressMax')).nullable().optional()),
+  plannedStartDate: nullableDateSchema,
+  plannedEndDate: nullableDateSchema,
+  paymentSchedule: z.array(paymentStepSchema).max(12).optional(),
+  retentionPercent: z.preprocess(toNumber, z.number().min(0, i18nKey('quoteTerms.validation.retentionRange')).max(10, i18nKey('quoteTerms.validation.retentionRange')).optional()),
+  retentionMonths: z.preprocess(toNumber, z.number().int().min(0).max(120).optional()),
+  billToClientId: z.preprocess(emptyToNull, objectIdSchema.nullable().optional()),
+};
+
+export function refineQuoteTerms(
+  data: { paymentSchedule?: Array<{ percent: number }>; plannedStartDate?: Date | null; plannedEndDate?: Date | null },
+  ctx: z.RefinementCtx
+): void {
+  const steps = data.paymentSchedule ?? [];
+  if (steps.length > 0) {
+    const total = steps.reduce((sum, step) => sum + step.percent, 0);
+    if (Math.abs(total - 100) > 0.01) ctx.addIssue({ code: 'custom', path: ['paymentSchedule'], message: i18nKey('quoteTerms.validation.scheduleTotal') });
+  }
+  if (data.plannedStartDate && data.plannedEndDate && data.plannedEndDate < data.plannedStartDate) {
+    ctx.addIssue({ code: 'custom', path: ['plannedEndDate'], message: i18nKey('quoteTerms.validation.endBeforeStart') });
+  }
+}
 
 export const createQuoteSchema = z.object({
   customFields: customFieldsInputSchema,
@@ -124,7 +156,8 @@ export const createQuoteSchema = z.object({
   notes: z.preprocess(emptyToNull, z.string().trim().max(2000, i18nKey('validation.notesMax2000')).nullable().optional()),
   paymentTerms: z.preprocess(emptyToNull, z.string().trim().max(500, i18nKey('validation.paymentTermsMax500')).nullable().optional()),
   validityDays: z.preprocess(toNumber, z.number().min(1, i18nKey('validation.validityMin')).max(365).optional()),
-});
+  ...quoteTermsFields,
+}).superRefine(refineQuoteTerms);
 
 export const updateQuoteSchema = z
   .object({
@@ -137,7 +170,9 @@ export const updateQuoteSchema = z
     notes: z.preprocess(emptyToNull, z.string().trim().max(2000, i18nKey('validation.notesMax2000')).nullable().optional()),
     paymentTerms: z.preprocess(emptyToNull, z.string().trim().max(500, i18nKey('validation.paymentTermsMax500')).nullable().optional()),
     validityDays: z.preprocess(toNumber, z.number().min(1, i18nKey('validation.validityMin')).max(365).optional()),
+    ...quoteTermsFields,
   })
+  .superRefine(refineQuoteTerms)
   .refine(
     (data) => Object.keys(data).length > 0,
     { message: i18nKey('validation.updateAtLeastOneField') }

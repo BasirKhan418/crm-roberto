@@ -1,9 +1,10 @@
 'use client';
 
+import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useRef, useState, type FormEvent } from 'react';
 
-import { CameraIcon, Loader2Icon, UploadCloudIcon } from 'lucide-react';
+import { AlertTriangleIcon, CameraIcon, Loader2Icon, UploadCloudIcon } from 'lucide-react';
 import { toast } from 'sonner';
 
 import { ResponsivePanel } from '@/components/business/ResponsivePanel';
@@ -16,6 +17,7 @@ import { Label } from '@/components/ui/label';
 import { apiFieldErrors, apiMessageText, sendBusinessRequest } from '@/hooks/business-query';
 import { useIsMobile } from '@/hooks/use-mobile';
 import { useProjects } from '@/hooks/useProjects';
+import { formatDay } from '@/lib/business-center/format';
 import { formatFileSize } from '@/lib/documents/format';
 import { translate } from '@/lib/i18n/messages';
 import { TENDER_ACCEPT_ATTRIBUTE } from '@/lib/tenders/constants';
@@ -37,6 +39,32 @@ function putWithProgress(url: string, file: File, contentType: string, onProgres
 }
 
 type Phase = { kind: 'idle' } | { kind: 'uploading'; percent: number } | { kind: 'registering' };
+type Duplicate = { _id: string; title: string; createdAt: string };
+
+/** v3 I24: hex SHA-256 of the file (same fingerprint as the server's original.sha256); null when unavailable. */
+async function sha256Hex(file: File): Promise<string | null> {
+  try {
+    if (!globalThis.crypto?.subtle) return null;
+    const digest = await crypto.subtle.digest('SHA-256', await file.arrayBuffer());
+    return Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, '0')).join('');
+  } catch {
+    return null;
+  }
+}
+
+/** v3 I24: the latest import of the same file by the company, or null (never blocks the upload on error). */
+async function findDuplicate(file: File): Promise<Duplicate | null> {
+  const hash = await sha256Hex(file);
+  if (!hash) return null;
+  try {
+    const response = await fetch(`/api/tenders/duplicate?sha256=${hash}`, { cache: 'no-store' });
+    if (!response.ok) return null;
+    const body = (await response.json()) as { item?: Duplicate | null };
+    return body.item ?? null;
+  } catch {
+    return null;
+  }
+}
 
 /**
  * M04/F1: import a tender. Flow: POST /api/tenders/upload-presign → PUT the file (progress bar) → POST /api/tenders
@@ -67,6 +95,8 @@ export function TenderUploadDialog({
   const [projectId, setProjectId] = useState('');
   const [phase, setPhase] = useState<Phase>({ kind: 'idle' });
   const [errors, setErrors] = useState<Record<string, string>>({});
+  const [duplicate, setDuplicate] = useState<Duplicate | null>(null);
+  const pickedFile = useRef<File | null>(null);
 
   function problemText(problem: ReturnType<typeof tenderFileProblem>): string {
     if (problem === 'type') return translate(locale, 'tenders.validation.fileTypeNotAllowed');
@@ -77,7 +107,14 @@ export function TenderUploadDialog({
 
   function pick(next: File | null) {
     setFile(next);
+    setDuplicate(null);
+    pickedFile.current = next;
     const problem = next ? tenderFileProblem(next) : null;
+    if (next && !problem) {
+      void findDuplicate(next).then((found) => {
+        if (pickedFile.current === next) setDuplicate(found);
+      });
+    }
     setErrors((current) => ({ ...current, file: problemText(problem) }));
     // A refused file never names the tender; a later file replaces a title that was only filled automatically.
     if (next && !problem && (!title.trim() || title === autoTitle.current)) {
@@ -132,7 +169,7 @@ export function TenderUploadDialog({
       toast.error(apiMessageText(locale, created.message));
       return;
     }
-    if (created.data.warning === 'duplicate_upload') toast.warning(t('duplicate'));
+    if (created.data.warning === 'duplicate_upload' && !duplicate) toast.warning(t('duplicate'));
     toast.success(t('uploaded'));
     await onUploaded?.();
     onOpenChange(false);
@@ -205,6 +242,20 @@ export function TenderUploadDialog({
           {error('file')}
         </FileDropZone>
 
+        {duplicate ? (
+          <div className="flex flex-col gap-2 rounded-lg border border-amber-300 bg-amber-50/70 p-3 text-sm dark:bg-amber-950/30" role="status" data-testid="tender-upload-duplicate">
+            <p className="flex items-start gap-2 text-amber-900 dark:text-amber-100">
+              <AlertTriangleIcon className="mt-0.5 size-4 shrink-0" aria-hidden />
+              {t('duplicateFound', { title: duplicate.title, date: formatDay(locale, duplicate.createdAt) })}
+            </p>
+            <Button asChild type="button" size="sm" variant="outline" className="self-start">
+              <Link href={`/tenders/${duplicate._id}/review`} onClick={() => onOpenChange(false)} data-testid="tender-upload-duplicate-open">
+                {t('duplicateOpen')}
+              </Link>
+            </Button>
+          </div>
+        ) : null}
+
         <div className="space-y-1.5">
           <Label htmlFor="tender-upload-title">{t('titleLabel')}</Label>
           <Input
@@ -258,7 +309,7 @@ export function TenderUploadDialog({
         <div className="flex justify-end border-t pt-4">
           <Button type="submit" className="min-h-11 sm:min-h-9" disabled={busy} data-testid="tender-upload-submit">
             {busy ? <Loader2Icon className="size-4 animate-spin" aria-hidden /> : null}
-            {t('submit')}
+            {duplicate ? t('duplicateImportAgain') : t('submit')}
           </Button>
         </div>
       </form>

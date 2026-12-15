@@ -90,11 +90,14 @@ function TaskRow({
           <PriorityBadge priority={task.priority} />
           <DueDateBadge dueDate={task.dueDate} done={done || status === 'cancelled'} />
           {showProject && task.project ? (
+            // Test report v3 I13: the chip shows the name (the number only when there is no name), wider, with the
+            // number and full name as tooltip.
             <Link
               href={`/projects/${task.project._id}`}
-              className="inline-flex max-w-48 items-center truncate rounded-full border px-2 py-0.5 text-[11px] text-muted-foreground hover:text-foreground"
+              title={`${task.project.number} · ${task.project.name}`}
+              className="inline-block max-w-64 truncate rounded-full border px-2 py-0.5 text-[11px] text-muted-foreground hover:text-foreground"
             >
-              {task.project.number} · {task.project.name}
+              {task.project.name || task.project.number}
             </Link>
           ) : null}
         </div>

@@ -82,7 +82,7 @@ test.describe("M09 workspace setup with an industry", () => {
       // The construction custom fields were created on projects.
       await page.goto("/settings/custom-fields");
       await page.getByTestId("cf-tab-project").click();
-      for (const key of ["site_access_info", "permit_number", "waterproofing_system"]) await expect(page.getByTestId(`cf-row-${key}`)).toBeVisible();
+      for (const key of ["permit_number", "work_type", "surface_m2", "waterproofing_system"]) await expect(page.getByTestId(`cf-row-${key}`)).toBeVisible();
       await page.goto("/settings/modules");
       await expect(page.getByTestId("industry-template-current")).toHaveAttribute("data-key", "construction");
 

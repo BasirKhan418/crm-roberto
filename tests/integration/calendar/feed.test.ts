@@ -7,11 +7,13 @@ import mongoose from "mongoose";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 import CalendarEvent from "@/db/models/CalendarEvent";
+import CompanySettings from "@/db/models/CompanySettings";
 import Expense from "@/db/models/Expense";
 import Interaction from "@/db/models/Interaction";
 import Invoice from "@/db/models/Invoice";
 import Quote from "@/db/models/Quote";
 import { GET as feedRoute, POST as createRoute } from "@/app/api/calendar/route";
+import { shortName } from "@/lib/calendar/feed";
 import { DELETE as deleteRoute, PATCH as patchRoute } from "@/app/api/calendar/[id]/route";
 import { GET as summaryRoute } from "@/app/api/projects/[id]/summary/route";
 import {
@@ -259,5 +261,27 @@ describe("events: create, edit, delete", () => {
     await expectIndexUsed(Invoice, { companyId: A.companyId, status: { $in: ["unpaid", "partial_paid", "overdue"] }, dueDate: { $gte: new Date("2026-12-01"), $lt: new Date("2027-01-01") } }, { dueDate: 1 });
     await expectIndexUsed(Expense, { companyId: A.companyId, deletedAt: null, paymentStatus: "unpaid", dueDate: { $gte: new Date("2026-12-01"), $lt: new Date("2027-01-01") } }, { dueDate: 1 });
     await expectIndexUsed(Interaction, { companyId: A.companyId, followUpDate: { $gte: new Date("2026-12-01"), $lt: new Date("2027-01-01") } }, { followUpDate: 1 });
+  });
+});
+
+describe("project dates in the company's words (report v3 I13)", () => {
+  it("« Début du chantier » and « Fin prévue du chantier » with a short name; number and full name in the hint", async () => {
+    await CompanySettings.updateOne(
+      { companyId: A.companyId },
+      { $set: { "terminology.project": { en: "Job site", fr: "Chantier" } } },
+      { upsert: true }
+    );
+    const { body } = await feed(A.admin);
+    const start = body.items.find((item: { source: string; recordId: string }) => item.source === "project_start" && item.recordId === String(alphaRecords.project._id));
+    const end = body.items.find((item: { source: string }) => item.source === "project_end");
+    expect(start).toMatchObject({ title: "Début du chantier : Alpha team project", hint: "Alpha-PRJ-1 · Alpha team project" });
+    expect(end).toMatchObject({ title: "Fin prévue du chantier : Alpha team project" });
+    // Other sources keep their own words.
+    expect(body.items.find((item: { source: string }) => item.source === "supplier_payment_due").title).toBe("Paiement fournisseur dû : Alpha Supplies");
+  });
+
+  it("shortens a long name at a word", () => {
+    expect(shortName("Réfection complète de la toiture terrasse du bâtiment B")).toBe("Réfection complète de la toiture…");
+    expect(shortName("  Toiture   Muller ")).toBe("Toiture Muller");
   });
 });

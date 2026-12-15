@@ -205,7 +205,7 @@ export function ProjectPhotosTab({ projectId }: { projectId: string }) {
           {groups.map((group, groupIndex) => (
             <section key={group.day ?? 'unknown'} aria-labelledby={`media-day-${group.day ?? 'unknown'}`} className="space-y-2">
               <h3 id={`media-day-${group.day ?? 'unknown'}`} className="flex items-baseline justify-between gap-2 text-sm font-semibold">
-                <span className="capitalize">{group.day ? formatPlanningDay(locale, group.day, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }) : t('unknownDay')}</span>
+                <span className="inline-block first-letter:uppercase">{group.day ? formatPlanningDay(locale, group.day, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }) : t('unknownDay')}</span>
                 <span className="text-xs font-normal text-muted-foreground">{t('dayCount', { count: group.items.length })}</span>
               </h3>
               <ul className="grid grid-cols-3 gap-1.5 sm:grid-cols-4 lg:grid-cols-6">

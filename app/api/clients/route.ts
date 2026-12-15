@@ -10,6 +10,7 @@ import { customFieldListConditions, customFieldsForCreate, withCustomFields } fr
 import { createI18nKey } from "@/lib/i18n/messages";
 import { unexpectedErrorMessage } from "@/lib/i18n/server-messages";
 import { trialErrorResponse } from '@/lib/trial/http';
+import { isClientRole } from '@/lib/clients/roles';
 
 export async function GET(request: NextRequest) {
   try {
@@ -29,7 +30,10 @@ export async function GET(request: NextRequest) {
     const cf = await customFieldListConditions({ companyId: auth.companyId, entity: 'client', searchParams: request.nextUrl.searchParams });
     if (!cf.ok) return cf.response;
 
-    const result = await listClients(auth.tenant, options, clientType, cf.conditions);
+    const roleRaw = request.nextUrl.searchParams.get('role');
+    const role = isClientRole(roleRaw) ? roleRaw : undefined;
+
+    const result = await listClients(auth.tenant, options, clientType, cf.conditions, role);
 
     return NextResponse.json({
       success: true,

@@ -72,8 +72,9 @@ test.describe("accepted quote → project (administrator)", () => {
       "2;Maçonnerie;;",
       "2.1;Mur en blocs béton;m2;40",
     ]);
+    const title = `F4 ${randomUUID()}`;
     const tenderId = await createTender(page.request, csv, {
-      title: `F4 ${randomUUID()}`,
+      title,
       clientId: alpha.clients[0],
     });
     const validated = await page.request.post(
@@ -100,9 +101,8 @@ test.describe("accepted quote → project (administrator)", () => {
       await expect(button).toHaveAttribute("data-state", "create");
       await button.click();
       const panel = page.getByTestId("quote-project-panel");
-      await expect(panel.getByTestId("quote-project-name")).toHaveValue(
-        new RegExp(`· ${quote.quoteNumber}$`),
-      );
+      // Test report v3 I13: the chantier is named after the quote's subject (here the tender's title).
+      await expect(panel.getByTestId("quote-project-name")).toHaveValue(title);
       await expect(panel.getByTestId("quote-project-status")).toHaveValue(
         "planned",
       );
@@ -135,6 +135,7 @@ test.describe("accepted quote → project (administrator)", () => {
       ).toHaveText(name);
 
       // Work items in the quote order, sections included, money shown to the administrator.
+      await page.getByTestId("project-group-followUp").click();
       await page.getByTestId("project-tab-workItems").click();
       const tab = page.getByTestId("work-items-tab");
       const rows = tab.locator('[data-testid^="work-item-"][data-kind]');
@@ -163,6 +164,7 @@ test.describe("accepted quote → project (administrator)", () => {
       await expectNoHorizontalScroll(page);
 
       // Documents tab: the original tender (badge) and the submitted quote (link entry, D23).
+      await page.getByTestId("project-group-documents").click();
       await page.getByTestId("project-tab-documents").click();
       await expect(page.getByTestId("project-submitted-quote-link")).toHaveText(
         `Quote ${quote.quoteNumber}`,

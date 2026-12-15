@@ -56,6 +56,7 @@ import EmptyState from '@/components/ui/EmptyState';
 import ErrorMessage from '@/components/ui/ErrorMessage';
 import FinancialTotalsBar from '@/components/ui/FinancialTotalsBar';
 import { Input } from '@/components/ui/input';
+import { ProjectSelect, useCanPickProject } from '@/components/projects/ProjectSelect';
 import { Label } from '@/components/ui/label';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Textarea } from '@/components/ui/textarea';
@@ -88,6 +89,7 @@ import {
 } from '@/lib/expenses/upload';
 import { localizeServerMessage } from "@/lib/i18n/client-locale";
 import { companyText } from '@/lib/i18n/company-text';
+import { labelColon, totalResultsText } from '@/lib/i18n/punctuation';
 
 type UploadStatus =
   | 'queued'
@@ -356,6 +358,8 @@ export default function ExpensesPage() {
   const [paymentStatusGroupFilter, setPaymentStatusGroupFilter] = useState<'open' | ''>('');
   const [categoryFilter, setCategoryFilter] = useState('');
   const [supplierFilter, setSupplierFilter] = useState('');
+  // Test report v3 I20: expenses of one chantier.
+  const [projectFilter, setProjectFilter] = useState('');
   const [periodStart, setPeriodStart] = useState('');
   const [periodEnd, setPeriodEnd] = useState('');
   const [dueStart, setDueStart] = useState('');
@@ -516,9 +520,10 @@ export default function ExpensesPage() {
 
   useEffect(() => {
     setPage(1);
-  }, [debouncedSearch, statusFilter, paymentStatusFilter, paymentStatusGroupFilter, categoryFilter, supplierFilter, periodStart, periodEnd, dueStart, dueEnd, dueBefore, sortBy, sortOrder, limit]);
+  }, [debouncedSearch, statusFilter, paymentStatusFilter, paymentStatusGroupFilter, categoryFilter, supplierFilter, projectFilter, periodStart, periodEnd, dueStart, dueEnd, dueBefore, sortBy, sortOrder, limit]);
 
   const canViewExpenses = hasModuleActionAccess({ role: user?.role, modulePermissions: user?.modulePermissions, moduleKey: 'expenses', action: 'view' });
+  const canPickProject = useCanPickProject();
   const canManageExpenses = hasModuleActionAccess({ role: user?.role, modulePermissions: user?.modulePermissions, moduleKey: 'expenses', action: 'manage' });
   const canManageTickets = hasModuleActionAccess({ role: user?.role, modulePermissions: user?.modulePermissions, moduleKey: 'tickets', action: 'manage' });
   const canDeleteExpenses = hasModuleActionAccess({ role: user?.role, modulePermissions: user?.modulePermissions, moduleKey: 'expenses', action: 'delete' });
@@ -573,6 +578,7 @@ export default function ExpensesPage() {
     paymentStatusGroup: paymentStatusGroupFilter || undefined,
     categoryId: categoryFilter || undefined,
     supplierId: supplierFilter || undefined,
+    projectId: projectFilter || undefined,
     periodStart: periodStart || undefined,
     periodEnd: periodEnd || undefined,
     dueStart: dueStart || undefined,
@@ -597,6 +603,7 @@ export default function ExpensesPage() {
     status: 'draft',
     categoryId: categoryFilter || undefined,
     supplierId: supplierFilter || undefined,
+    projectId: projectFilter || undefined,
     periodStart: periodStart || undefined,
     periodEnd: periodEnd || undefined,
     search: debouncedSearch || undefined,
@@ -652,17 +659,19 @@ export default function ExpensesPage() {
   const t = companyText({
     en: {
       shellTitle: 'Expenses',
+      pageSubtitle: 'Receipts, supplier invoices and expense notes, with their payments.',
       forbiddenTitle: 'You do not have access to expenses',
       forbiddenHelp: 'Ask an administrator to grant expenses permissions.',
       takePhoto: 'Take photo',
       takePhotoHint: 'Mobile-first capture for receipts.',
       importFile: 'Import file',
-      importFileHint: 'Upload PDF/JPEG/PNG/HEIC and create one draft per file.',
+      importFileHint: 'PDF, JPEG, PNG or HEIC: one draft per file.',
       forwardEmail: 'Forward email',
-      forwardEmailHint: 'Mailbox ingestion endpoint is ready for phase integration.',
+      forwardEmailHint: 'Copy the address to send supplier invoices by email.',
       dragDrop: 'Drag and drop',
-      dragDropHint: 'Drop files here on desktop to create draft expenses quickly.',
-      dragDropMobileHint: 'Desktop entry point. Use Import or Take photo on mobile.',
+      dragDropHint: 'From your computer: one draft per file.',
+      dragDropZone: 'Drop files here',
+      dragDropMobileHint: 'On a computer. On a phone, use Import or Take photo.',
       createManual: 'Create manually',
       createManualHint: 'Open the full manual expense form.',
       copy: 'Copy',
@@ -670,7 +679,7 @@ export default function ExpensesPage() {
       pendingSetup: 'Setup pending',
       browseFiles: 'Browse files',
       choosePhoto: 'Capture photo',
-      uploadQueueTitle: 'Upload Queue',
+      uploadQueueTitle: 'Files being uploaded',
       uploadQueueSubtitle: 'Track progress, processing stage, retry failures, and open created drafts.',
       retry: 'Retry',
       openDraft: 'Open draft',
@@ -703,6 +712,7 @@ export default function ExpensesPage() {
       paymentStatusLabel: 'Payment status',
       categoryLabel: 'Category',
       supplierLabel: 'Supplier',
+      projectLabel: 'Project',
       periodStartLabel: 'Period start',
       periodEndLabel: 'Period end',
       sortByLabel: 'Sort by',
@@ -715,15 +725,15 @@ export default function ExpensesPage() {
       listTitle: 'Expenses list',
       listSubtitle: 'Complete list with actions, drill-down, and payment controls.',
       paymentStatusLabels: { paid: 'Paid', unpaid: 'Unpaid', partial: 'Partial' },
-      statusLabels: { draft: 'Draft', active: 'Active', archived: 'Archived' },
+      statusLabels: { draft: 'Drafts', active: 'Active', archived: 'Archived' },
       kpiDrafts: 'Drafts',
       kpiUnpaid: 'Unpaid',
       kpiPartial: 'Partially paid',
       kpiPaid: 'Paid',
-      kpiTotalTtc: 'Total incl. VAT in view',
-      kpiTotalPaid: 'Paid in view',
-      kpiTotalRemaining: 'Remaining in view',
-      kpiScopeFootnote: (count: number, total: number) => `${count} shown / ${total} total`,
+      kpiTotalTtc: 'Total incl. VAT (filtered list)',
+      kpiTotalPaid: 'Paid (filtered list)',
+      kpiTotalRemaining: 'Left to pay (filtered list)',
+      kpiScopeFootnote: (count: number, total: number) => (total === 0 ? 'No expense' : `${count} of ${total} expense${total > 1 ? 's' : ''}`),
       tableRemaining: 'Remaining',
       refresh: 'Refresh',
       noExpenses: 'No expenses found for the selected filters.',
@@ -749,7 +759,7 @@ export default function ExpensesPage() {
       deleteDraft: 'Delete draft',
       noReference: '-',
       totalsFooterTitle: 'Footer totals',
-      totalsFooterScope: (shown: number, total: number) => `${shown} shown on this page / ${total} in filtered results`,
+      totalsFooterScope: (shown: number, total: number) => `${shown} on this page, ${total} in the filtered list`,
       totalsMetricDocuments: 'Documents',
       totalsMetricTtc: 'Total TTC',
       totalsMetricPaid: 'Total Paid',
@@ -759,7 +769,7 @@ export default function ExpensesPage() {
       next: 'Next',
       fileTooLarge: `File too large. Maximum ${formatFileSizeMb(EXPENSE_MAX_FILE_SIZE_BYTES)} MB`,
       unsupportedFile: 'Unsupported file type. Allowed: PDF, JPEG, PNG, HEIC.',
-      failedPresign: 'Unable to create upload URL',
+      failedPresign: 'Unable to prepare the upload',
       failedUpload: 'File upload failed',
       failedDraft: 'Unable to create draft expense',
       copiedEmail: 'Forward address copied',
@@ -790,7 +800,7 @@ export default function ExpensesPage() {
       editLoadFailed: 'Failed to load expense detail for editing',
       paymentContextLoadFailed: 'Failed to load expense receipt and payment context',
       restore: 'Restore',
-      archivedHiddenHint: 'Archived expenses are hidden by default. Select Status = Archived to view them.',
+      archivedHiddenHint: 'Archived expenses are hidden by default. Open the Archived tab to see them.',
       archivedReadOnlyHint: 'Archived expenses are read-only. Restore first to edit, pay, attach files, or duplicate.',
       confirmArchive: 'Archive this expense?',
       confirmArchiveTitle: 'Archive expense',
@@ -819,17 +829,19 @@ export default function ExpensesPage() {
     },
     fr: {
       shellTitle: 'Dépenses',
+      pageSubtitle: 'Tickets, factures fournisseurs et notes de frais, avec leurs paiements.',
       forbiddenTitle: "Vous n'avez pas accès aux dépenses",
       forbiddenHelp: "Demandez à un administrateur d'activer les permissions dépenses.",
       takePhoto: 'Prendre une photo',
       takePhotoHint: 'Capture mobile pour les reçus.',
       importFile: 'Importer un fichier',
-      importFileHint: "Upload PDF/JPEG/PNG/HEIC et création d'un brouillon par fichier.",
+      importFileHint: 'Téléversez un PDF, JPEG, PNG ou HEIC : un brouillon par fichier.',
       forwardEmail: 'Transférer par email',
-      forwardEmailHint: "Le point d'ingestion est prêt pour la phase suivante.",
+      forwardEmailHint: 'Copiez l’adresse pour envoyer vos factures fournisseurs par e-mail.',
       dragDrop: 'Glisser-déposer',
-      dragDropHint: 'Déposez des fichiers ici sur desktop pour créer des brouillons.',
-      dragDropMobileHint: "Point d'entrée desktop. Utilisez Importer ou Photo sur mobile.",
+      dragDropHint: 'Depuis votre ordinateur : un brouillon par fichier.',
+      dragDropZone: 'Déposez vos fichiers ici',
+      dragDropMobileHint: 'Sur ordinateur. Sur téléphone, utilisez Importer ou Photo.',
       createManual: 'Créer manuellement',
       createManualHint: 'Ouvre le formulaire complet de dépense.',
       copy: 'Copier',
@@ -837,7 +849,7 @@ export default function ExpensesPage() {
       pendingSetup: 'Configuration en attente',
       browseFiles: 'Parcourir',
       choosePhoto: 'Capturer',
-      uploadQueueTitle: "File d'upload",
+      uploadQueueTitle: 'Fichiers en cours de téléversement',
       uploadQueueSubtitle: 'Suivez la progression, le statut de traitement, relancez les échecs, et ouvrez les brouillons créés.',
       retry: 'Relancer',
       openDraft: 'Ouvrir brouillon',
@@ -848,8 +860,8 @@ export default function ExpensesPage() {
       ocrReviewHint: 'Création du brouillon terminée. Vérifiez les valeurs dans le brouillon.',
       uploadStatusLabels: {
         queued: 'En file',
-        presigning: "Préparation URL d'upload",
-        uploading: 'Upload en cours',
+        presigning: 'Préparation du téléversement',
+        uploading: 'Téléversement en cours',
         creating_draft: 'Traitement du fichier + création brouillon',
         success: 'Brouillon prêt',
         error: 'Échec',
@@ -870,6 +882,7 @@ export default function ExpensesPage() {
       paymentStatusLabel: 'Paiement',
       categoryLabel: 'Catégorie',
       supplierLabel: 'Fournisseur',
+      projectLabel: 'Projet',
       periodStartLabel: 'Début période',
       periodEndLabel: 'Fin période',
       sortByLabel: 'Trier par',
@@ -882,15 +895,15 @@ export default function ExpensesPage() {
       listTitle: 'Liste des dépenses',
       listSubtitle: 'Liste complète avec actions, détail et contrôle paiement.',
       paymentStatusLabels: { paid: 'Payée', unpaid: 'Impayée', partial: 'Partiel' },
-      statusLabels: { draft: 'Brouillon', active: 'Active', archived: 'Archivée' },
+      statusLabels: { draft: 'Brouillons', active: 'Actives', archived: 'Archivées' },
       kpiDrafts: 'Brouillons',
       kpiUnpaid: 'Impayées',
       kpiPartial: 'Paiement partiel',
       kpiPaid: 'Payées',
-      kpiTotalTtc: 'Total TTC affiché',
-      kpiTotalPaid: 'Payé affiché',
-      kpiTotalRemaining: 'Reste affiché',
-      kpiScopeFootnote: (count: number, total: number) => `${count} affichées / ${total} total`,
+      kpiTotalTtc: 'Total TTC (liste filtrée)',
+      kpiTotalPaid: 'Payé (liste filtrée)',
+      kpiTotalRemaining: 'Reste à payer (liste filtrée)',
+      kpiScopeFootnote: (count: number, total: number) => (total === 0 ? 'Aucune dépense' : `${count} sur ${total} dépense${total > 1 ? 's' : ''}`),
       tableRemaining: 'Restant',
       refresh: 'Actualiser',
       noExpenses: 'Aucune dépense pour ces filtres.',
@@ -916,7 +929,7 @@ export default function ExpensesPage() {
       deleteDraft: 'Supprimer brouillon',
       noReference: '-',
       totalsFooterTitle: 'Totaux de pied de page',
-      totalsFooterScope: (shown: number, total: number) => `${shown} affichées sur cette page / ${total} dans les résultats filtrés`,
+      totalsFooterScope: (shown: number, total: number) => `${shown} sur cette page, ${total} dans la liste filtrée`,
       totalsMetricDocuments: 'Documents',
       totalsMetricTtc: 'Total TTC',
       totalsMetricPaid: 'Total payé',
@@ -924,10 +937,10 @@ export default function ExpensesPage() {
       pageInfo: (current: number, total: number, count: number) => `Page ${current}/${total || 1} - ${count} éléments`,
       previous: 'Précédent',
       next: 'Suivant',
-      fileTooLarge: `Fichier trop volumineux. Maximum ${formatFileSizeMb(EXPENSE_MAX_FILE_SIZE_BYTES)} MB`,
+      fileTooLarge: `Fichier trop volumineux. Maximum ${formatFileSizeMb(EXPENSE_MAX_FILE_SIZE_BYTES)} Mo`,
       unsupportedFile: 'Type non supporté. Autorisés : PDF, JPEG, PNG, HEIC.',
-      failedPresign: "Impossible de générer l'URL d'upload",
-      failedUpload: "Échec de l'upload",
+      failedPresign: 'Impossible de préparer le téléversement',
+      failedUpload: 'Échec du téléversement',
       failedDraft: 'Impossible de créer le brouillon',
       copiedEmail: 'Adresse de transfert copiée',
       mobileQuickActionsTitle: 'Capture rapide',
@@ -957,7 +970,7 @@ export default function ExpensesPage() {
       editLoadFailed: 'Impossible de charger la dépense pour modification',
       paymentContextLoadFailed: 'Impossible de charger le reçu et le contexte paiement',
       restore: 'Restaurer',
-      archivedHiddenHint: "Les dépenses archivées sont masquées par défaut. Choisissez Statut = Archivée pour les afficher.",
+      archivedHiddenHint: "Les dépenses archivées sont masquées par défaut. Choisissez l’onglet « Archivées » pour les afficher.",
       archivedReadOnlyHint: "Les dépenses archivées sont en lecture seule. Restaurez d'abord pour modifier, payer, ajouter des pièces ou dupliquer.",
       confirmArchive: 'Archiver cette dépense ?',
       confirmArchiveTitle: 'Archiver la dépense',
@@ -997,6 +1010,7 @@ export default function ExpensesPage() {
         paymentStatusGroupFilter,
         categoryFilter,
         supplierFilter,
+        projectFilter,
         periodStart,
         periodEnd,
         dueStart,
@@ -1005,7 +1019,7 @@ export default function ExpensesPage() {
         sortBy !== 'expenseDate' ? sortBy : '',
         sortOrder !== 'desc' ? sortOrder : '',
       ].filter(Boolean).length,
-    [debouncedSearch, statusFilter, paymentStatusFilter, paymentStatusGroupFilter, categoryFilter, supplierFilter, periodStart, periodEnd, dueStart, dueEnd, dueBefore, sortBy, sortOrder]
+    [debouncedSearch, statusFilter, paymentStatusFilter, paymentStatusGroupFilter, categoryFilter, supplierFilter, projectFilter, periodStart, periodEnd, dueStart, dueEnd, dueBefore, sortBy, sortOrder]
   );
 
   const expenseCountsRefreshKey = countsRefreshNonce;
@@ -1756,6 +1770,7 @@ export default function ExpensesPage() {
     setPaymentStatusGroupFilter('');
     setCategoryFilter('');
     setSupplierFilter('');
+    setProjectFilter('');
     setPeriodStart('');
     setPeriodEnd('');
     setDueStart('');
@@ -1793,6 +1808,10 @@ export default function ExpensesPage() {
   return (
     <CrmShell title={t.shellTitle}>
       <div className="space-y-4 sm:space-y-5 [overflow-anchor:none]">
+        <div data-testid="expenses-page-header">
+          <h1 className="font-heading text-2xl font-bold tracking-tight">{t.shellTitle}</h1>
+          <p className="mt-0.5 text-sm text-muted-foreground">{t.pageSubtitle}</p>
+        </div>
         {isMobile ? (
           <section
             className="mx-auto grid w-full max-w-md grid-cols-3 gap-2.5 justify-items-center"
@@ -1901,7 +1920,7 @@ export default function ExpensesPage() {
                           : 'border-slate-300 bg-slate-100/70 text-slate-600 dark:border-slate-700 dark:bg-slate-900/50 dark:text-slate-300'
                       }`}
                     >
-                      {t.dragDropHint}
+                      {t.dragDropZone}
                     </div>
                   </CardContent>
                 </Card>
@@ -2226,10 +2245,10 @@ export default function ExpensesPage() {
         <div className="space-y-3 rounded-xl border border-border/70 bg-card/40 p-3 sm:p-4" data-tour-expenses-filters>
           <div className="flex flex-wrap items-center gap-2 text-xs">
             <span className="rounded-full border border-border/70 bg-background px-2.5 py-1 text-muted-foreground">
-              {pagination.total || expenses.length} {t.totalResults}
+              {totalResultsText(locale, pagination.total || expenses.length)}
             </span>
             <span className="rounded-full border border-border/70 bg-background px-2.5 py-1 text-muted-foreground">
-              {t.currentFilter}: {currentFilterLabel}
+              {t.currentFilter}{labelColon(locale)} {currentFilterLabel}
             </span>
           </div>
 
@@ -2385,6 +2404,20 @@ export default function ExpensesPage() {
                       ))}
                     </select>
                   </div>
+
+                  {canPickProject ? (
+                    <div className="space-y-1.5">
+                      <Label htmlFor="expenses-project-filter">{t.projectLabel}</Label>
+                      <ProjectSelect
+                        id="expenses-project-filter"
+                        className="bg-transparent"
+                        value={projectFilter}
+                        onChange={setProjectFilter}
+                        noneLabel={t.all}
+                        testId="expenses-project-filter"
+                      />
+                    </div>
+                  ) : null}
 
                   <div className="space-y-1.5">
                     <Label>{t.periodStartLabel}</Label>

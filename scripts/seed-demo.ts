@@ -258,13 +258,19 @@ async function markQuoteSent(ctx: Ctx, quoteId: string, recipient: string): Prom
   return token;
 }
 
-/** The customer signs on the public page: the real public route handler POST /api/sign/[token]. */
+/**
+ * The customer signs on the public page: the real public route handler POST /api/sign/[token]. Since report v3 I26
+ * the page requires the signer's name and the « Lu et approuvé, bon pour accord » box; the seed signs as the quote's
+ * client.
+ */
 async function signQuotePublicly(token: string) {
+  const quote = await Quote.findOne({ signatureToken: token }).select({ "clientSnapshot.fullName": 1 }).lean<{ clientSnapshot?: { fullName?: string | null } | null } | null>();
+  const signerName = quote?.clientSnapshot?.fullName?.trim() || "Client";
   const { POST } = await import("@/app/api/sign/[token]/route");
   const request = new NextRequest(new URL(`/api/sign/${token}`, "http://localhost"), {
     method: "POST",
     headers: { "content-type": "application/json", "user-agent": "ROBY demo seed", "x-forwarded-for": "127.0.0.1" },
-    body: JSON.stringify({ signatureDataUrl: SIGNATURE_DATA_URL }),
+    body: JSON.stringify({ signatureDataUrl: SIGNATURE_DATA_URL, signerName, approved: true }),
   });
   const response = await POST(request, { params: Promise.resolve({ token }) });
   if (response.status !== 200) throw new DemoSeedError(`public quote signature failed: ${response.status} ${await response.text()}`);

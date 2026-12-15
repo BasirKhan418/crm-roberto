@@ -78,6 +78,7 @@ type ExpensesFilters = {
   paymentStatusGroup?: 'open';
   categoryId?: string;
   supplierId?: string;
+  projectId?: string;
   periodStart?: string;
   periodEnd?: string;
   dueStart?: string;
@@ -123,6 +124,7 @@ export function useExpenses(filters?: ExpensesFilters) {
     if (filters?.paymentStatusGroup) params.set('paymentStatusGroup', filters.paymentStatusGroup);
     if (filters?.categoryId) params.set('categoryId', filters.categoryId);
     if (filters?.supplierId) params.set('supplierId', filters.supplierId);
+    if (filters?.projectId) params.set('projectId', filters.projectId);
     if (filters?.periodStart) params.set('periodStart', filters.periodStart);
     if (filters?.periodEnd) params.set('periodEnd', filters.periodEnd);
     if (filters?.dueStart) params.set('dueStart', filters.dueStart);

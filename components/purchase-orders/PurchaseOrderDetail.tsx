@@ -315,6 +315,12 @@ export function PurchaseOrderDetail({ id, access, userId, role, canViewMedia }: 
             <dt className="text-xs text-muted-foreground">{t('expectedDate')}</dt>
             <dd data-testid="po-expected-date">{order.expectedDeliveryDate ? formatDay(locale, order.expectedDeliveryDate) : t('notSet')}</dd>
           </div>
+          <div className="sm:col-span-3">
+            <dt className="text-xs text-muted-foreground">{t('deliveryAddress')}</dt>
+            <dd className="whitespace-pre-line" data-testid="po-delivery-address">
+              {order.deliveryAddress || t('notSet')}
+            </dd>
+          </div>
           <div>
             <dt className="text-xs text-muted-foreground">{t('requestedBy')}</dt>
             <dd>{order.requestedBy?.name ?? '–'}</dd>

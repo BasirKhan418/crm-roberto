@@ -18,6 +18,9 @@ import { addDays, dateToDay, dayToDate, PLANNING_ACTIVE_STATUSES, PLANNING_UPCOM
 import type { ProjectStatusValue } from "@/lib/projects/status";
 import { scopedFilter, type TenantScope } from "@/lib/tenant";
 import type { PlanningQuery } from "@/validators/planning.schema";
+import { getActiveWorkflow } from "@/db/repository/workflow";
+import { projectStep } from "@/lib/projects/step-status";
+import type { WorkflowStepLike } from "@/lib/workflows/constants";
 
 type ObjectIdT = mongoose.Types.ObjectId;
 
@@ -43,6 +46,7 @@ type ProjectRow = {
   startDate?: Date | null;
   endDate?: Date | null;
   supervisorId?: ObjectIdT | null;
+  teamUserIds?: ObjectIdT[] | null;
 };
 
 /** Work-item progress sums per project (items only, removed excluded; "done" counts as 100 %). */
@@ -69,7 +73,7 @@ export async function workItemProgressOf(companyId: ObjectIdT, projectIds: Objec
 export async function loadPlanning(params: {
   companyId: string;
   scope: TenantScope;
-  query: Pick<PlanningQuery, "from" | "to" | "granularity" | "supervisorId" | "status" | "search">;
+  query: Pick<PlanningQuery, "from" | "to" | "granularity" | "supervisorId" | "status" | "search"> & { step?: string | null };
   today: string;
   canViewFinancials: boolean;
 }): Promise<PlanningResult> {
@@ -103,8 +107,8 @@ export async function loadPlanning(params: {
     (projectFilter.$and as unknown[]).push({ $or: [{ name: pattern }, { number: pattern }] });
   }
 
-  const [projects, assignments, absences, users] = await Promise.all([
-    Project.find(projectFilter).select("_id number name status workflowStep clientId siteAddress.city startDate endDate supervisorId").limit(1000).lean<ProjectRow[]>(),
+  const [allProjects, assignments, absences, users, assignable] = await Promise.all([
+    Project.find(projectFilter).select("_id number name status workflowStep clientId siteAddress.city startDate endDate supervisorId teamUserIds").limit(1000).lean<ProjectRow[]>(),
     ProjectAssignment.find({ companyId, startDate: { $lte: dayToDate(windowEnd) }, endDate: { $gte: dayToDate(windowStart) }, deletedAt: null })
       .select("_id projectId userId role startDate endDate")
       .lean<Array<{ _id: ObjectIdT; projectId: ObjectIdT; userId: ObjectIdT; role: AssignmentRole; startDate: Date; endDate: Date }>>(),
@@ -112,7 +116,18 @@ export async function loadPlanning(params: {
       .select("_id userId type status startDate endDate halfDayStart halfDayEnd")
       .lean<Array<{ _id: ObjectIdT; userId: ObjectIdT; type: string; status: "pending" | "approved"; startDate: Date; endDate: Date; halfDayStart?: boolean; halfDayEnd?: boolean }>>(),
     User.find(plannableUserFilter(companyId)).select("_id name jobTitle").sort({ name: 1, _id: 1 }).limit(1000).lean<Array<{ _id: ObjectIdT; name: string; jobTitle?: string | null }>>(),
+    // Test report v3 I19: people can be planned on every chantier that is not over, whatever the filters or the 30 days.
+    Project.find({ companyId, deletedAt: null, status: { $in: [...PLANNING_ACTIVE_STATUSES] }, $or: [{ endDate: null }, { endDate: { $gte: dayToDate(from) } }] })
+      .select("_id number name startDate")
+      .sort({ startDate: 1, number: 1 })
+      .limit(300)
+      .lean<Array<{ _id: ObjectIdT; number: string; name: string; startDate?: Date | null }>>(),
   ]);
+  // Test report v3 C3: the step filter follows the chantier journey (the step the list and the chantier page show).
+  const journey = params.query.step ? await getActiveWorkflow(companyId, "project") : null;
+  const projects = params.query.step
+    ? allProjects.filter((project) => journey !== null && projectStep({ steps: (journey.steps ?? []) as WorkflowStepLike[] }, project) === params.query.step)
+    : allProjects;
 
   // Projects only referenced by an assignment (e.g. on hold) still need a label in the people view.
   const known = new Set(projects.map((row) => String(row._id)));
@@ -158,7 +173,9 @@ export async function loadPlanning(params: {
       supervisor: row.supervisorId && userNames.has(String(row.supervisorId)) ? { id: String(row.supervisorId), name: userNames.get(String(row.supervisorId)) as string } : null,
       startDate: row.startDate ? dateToDay(row.startDate) : null,
       endDate: row.endDate ? dateToDay(row.endDate) : null,
+      team: [...(row.supervisorId ? [String(row.supervisorId)] : []), ...(row.teamUserIds ?? []).map(String)],
     })),
+    assignableSites: assignable.map((row) => ({ id: String(row._id), number: row.number, name: row.name, startDate: row.startDate ? dateToDay(row.startDate) : null })),
     extraProjectLabels: Object.fromEntries(referenced.map((row) => [String(row._id), { number: row.number, name: row.name }])),
     assignments: assignments
       .filter((row) => liveProjectIds.has(String(row.projectId)))

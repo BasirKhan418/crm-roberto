@@ -20,6 +20,7 @@ import { useAccountantTickets } from '@/hooks/useAccountantTickets';
 import { formatInvoiceReferencesInText } from '@/lib/i18n/messages';
 import { getTicketStatusLabel, getTicketTypeLabel } from '@/lib/tickets/i18n';
 import { type TicketStatus, type TicketStatusBucket } from '@/lib/tickets/constants';
+import { labelColon } from '@/lib/i18n/punctuation';
 
 type TicketWorkspaceFilter = 'all' | 'open' | 'waiting' | 'replied' | 'resolved';
 
@@ -244,7 +245,7 @@ export default function AccountantPortalTicketsPage() {
                           <TicketUnreadIndicator unreadCount={ticket.unreadCount} locale={locale} />
                         </div>
                         <div className="grid gap-2 text-sm text-muted-foreground md:grid-cols-2">
-                          <span><span className="font-medium text-slate-700 dark:text-slate-200">{t.createdBy}:</span> {resolveUserName(ticket.createdBy, '-')}</span>
+                          <span><span className="font-medium text-slate-700 dark:text-slate-200">{t.createdBy}{labelColon(locale)}</span> {resolveUserName(ticket.createdBy, '-')}</span>
                           <span><span className="font-medium text-slate-700 dark:text-slate-200">{t.assignedTo}:</span> {assignedNames || '-'}</span>
                           <span><span className="font-medium text-slate-700 dark:text-slate-200">{t.messages}:</span> {ticket.messageCount || 0}</span>
                           <span><span className="font-medium text-slate-700 dark:text-slate-200">{t.updatedAt}:</span> {formatDateTime(ticket.updatedAt || ticket.lastMessageAt, locale)}</span>

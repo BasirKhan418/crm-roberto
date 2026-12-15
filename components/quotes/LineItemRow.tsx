@@ -15,6 +15,8 @@ import { PriceDisplay } from '@/components/ui/PriceDisplay';
 import { isImageAttachment, Thumbnail } from '@/components/ui/thumbnail';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { UNIT_DATALIST_ID } from '@/components/ui/unit-datalist';
+import { noAutofill } from '@/lib/no-autofill';
 
 export interface CatalogueItemOption {
   _id: string;
@@ -399,6 +401,7 @@ export default function LineItemRow({ row, index, products, onChange, onDelete, 
                 onChange(index, { name: next, productId: null, productImageUrl: null, lineType: 'custom' });
               }}
               placeholder={t.searchPlaceholder}
+              {...noAutofill(`line-${index}`)}
               className={`${row.productImageUrl ? 'pl-9' : ''} ${row.productId ? 'border-emerald-500/50 ring-1 ring-emerald-500/20' : ''}`}
             />
           </div>
@@ -446,6 +449,7 @@ export default function LineItemRow({ row, index, products, onChange, onDelete, 
               aria-label={s('unitLabel', { line: lineLabel })}
               value={row.unit ?? ''}
               maxLength={20}
+              list={UNIT_DATALIST_ID}
               onChange={(event) => onChange(index, { unit: event.target.value.trim() === '' ? null : event.target.value })}
             />
         </div>

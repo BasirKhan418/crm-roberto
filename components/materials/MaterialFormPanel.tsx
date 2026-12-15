@@ -14,6 +14,9 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Switch } from '@/components/ui/switch';
 import { Textarea } from '@/components/ui/textarea';
+import { UNIT_DATALIST_ID, UnitDatalist } from '@/components/ui/unit-datalist';
+import { useMaterials } from '@/hooks/useMaterials';
+import { materialCategoryOptions } from '@/lib/materials/categories';
 import { apiFieldErrors, apiMessageText, sendBusinessRequest } from '@/hooks/business-query';
 import type { MaterialItem } from '@/hooks/useMaterials';
 import { translate } from '@/lib/i18n/messages';
@@ -53,6 +56,8 @@ export function MaterialFormPanel({
   const mode = material ? 'edit' : 'create';
   const schema = material ? updateMaterialSchema : createMaterialSchema;
   const [formError, setFormError] = useState<string | null>(null);
+  const { materials: knownMaterials } = useMaterials({ limit: 100 }, open);
+  const categoryOptions = materialCategoryOptions(locale === 'fr' ? 'fr' : 'en', knownMaterials.map((item) => item.category));
   const [supplier, setSupplier] = useState<{ id: string; label: string } | null>(material?.supplier ? { id: material.supplier._id, label: material.supplier.name } : null);
 
   const resolver: Resolver<MaterialFormValues> = async (values) => {
@@ -129,13 +134,29 @@ export function MaterialFormPanel({
           </div>
           <div className="space-y-1.5">
             <Label htmlFor="material-unit">{t('fieldUnit')}</Label>
-            <Input id="material-unit" maxLength={MATERIAL_UNIT_MAX} placeholder={t('unitPlaceholder')} aria-invalid={Boolean(formState.errors.unit)} aria-describedby={describedBy('unit')} {...register('unit')} data-testid="material-unit" />
+            <Input id="material-unit" list={UNIT_DATALIST_ID} autoComplete="off" maxLength={MATERIAL_UNIT_MAX} placeholder={t('unitPlaceholder')} aria-invalid={Boolean(formState.errors.unit)} aria-describedby={describedBy('unit')} {...register('unit')} data-testid="material-unit" />
             {fieldError('unit')}
           </div>
         </div>
         <div className="space-y-1.5">
           <Label htmlFor="material-category">{t('fieldCategory')}</Label>
-          <Input id="material-category" maxLength={MATERIAL_CATEGORY_MAX} aria-invalid={Boolean(formState.errors.category)} aria-describedby={describedBy('category')} {...register('category')} />
+          <Input
+            id="material-category"
+            list="material-category-options"
+            autoComplete="off"
+            maxLength={MATERIAL_CATEGORY_MAX}
+            aria-invalid={Boolean(formState.errors.category)}
+            aria-describedby={describedBy('category')}
+            {...register('category')}
+            data-testid="material-category"
+          />
+          {/* Test report v3 I6: the categories already used, then common ones (the field stays free text). */}
+          <datalist id="material-category-options">
+            {categoryOptions.map((category) => (
+              <option key={category} value={category} />
+            ))}
+          </datalist>
+          <UnitDatalist locale={locale === 'fr' ? 'fr' : 'en'} />
           {fieldError('category')}
         </div>
         {canPickSupplier ? (

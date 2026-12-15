@@ -71,7 +71,7 @@ test.describe("M08 construction dashboard (golden company)", () => {
     await useFrench(page);
     await loginDelta(page, "administrator");
     await openGolden(page);
-    await expect(page.locator("main main").getByRole("heading", { level: 1, name: "Tableau de bord chantiers" })).toBeVisible();
+    await expect(page.locator("main main").getByRole("heading", { level: 1, name: "Pilotage chantiers" })).toBeVisible();
     await expectGoldenTiles(page, "fr");
     await page.unrouteAll({ behavior: "ignoreErrors" });
   });
