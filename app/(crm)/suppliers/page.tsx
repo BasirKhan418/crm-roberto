@@ -11,9 +11,12 @@ import { useWorkflowStepColumn, WorkflowStepCardBadge, WorkflowStepCell, Workflo
 import { CustomFieldsFilterBar } from '@/components/custom-fields/CustomFieldsFilterBar';
 import { CustomFieldsSection, extractCustomFieldErrors, type CustomFieldErrors } from '@/components/custom-fields/CustomFieldsSection';
 import { ListExportMenu } from '@/components/custom-fields/ListExportMenu';
+import { ContactCategoryNav } from '@/components/contacts/ContactCategoryNav';
+import { DuplicateContactNotice } from '@/components/contacts/DuplicateContactNotice';
 import CrmShell from '@/components/crm-shell';
 import { useAuthMe } from '@/hooks/useAuthMe';
 import { useCustomFieldFilters } from '@/hooks/useCustomFieldFilters';
+import type { ClientRole } from '@/lib/clients/roles';
 import type { CustomFieldValues } from '@/lib/custom-fields/constants';
 import { hasModuleActionAccess } from '@/lib/route-access';
 import { useLocale } from '@/components/providers/locale-provider';
@@ -47,6 +50,8 @@ interface Supplier {
   createdAt: string;
   customFields?: Record<string, unknown> | null;
   workflowStep?: string | null;
+  /** The contact of the same company, when it has other roles too: its full profile is the one to open. */
+  clientId?: string | null;
 }
 
 interface Pagination {
@@ -57,6 +62,8 @@ interface Pagination {
 }
 
 const initialPagination: Pagination = { page: 1, limit: 12, total: 0, totalPages: 0 };
+/** What this page adds: a company already known as a client gets this role instead of a second record. */
+const SUPPLIER_ROLE: ClientRole[] = ['supplier'];
 const SUPPLIERS_VIEW_STORAGE_KEY = 'crm.suppliers.viewMode.v1';
 
 function getInitials(name: string): string {
@@ -260,6 +267,8 @@ export default function SuppliersPage() {
   const [customFieldErrors, setCustomFieldErrors] = useState<CustomFieldErrors | null>(null);
   const { user } = useAuthMe();
   const canExportSuppliers = hasModuleActionAccess({ role: user?.role, modulePermissions: user?.modulePermissions, moduleKey: 'suppliers', action: 'export' });
+  const canViewClients = hasModuleActionAccess({ role: user?.role, modulePermissions: user?.modulePermissions, moduleKey: 'clients', action: 'view' });
+  const recordUrl = (supplier: Supplier) => (supplier.clientId && canViewClients ? `/clients/${supplier.clientId}` : `/suppliers/${supplier._id}`);
   const cfFilters = useCustomFieldFilters();
   const cfColumns = useCustomFieldColumns<Supplier>('supplier');
   const wfColumn = useWorkflowStepColumn('supplier');
@@ -308,6 +317,8 @@ export default function SuppliersPage() {
     }
     // Removed category filter
     cfFilters.appendTo(params);
+    // « Fournisseurs » only: the subcontractors have their own list.
+    params.set('directory', '1');
     return params.toString();
   }, [pagination.page, pagination.limit, search, cfFilters]);
 
@@ -466,6 +477,7 @@ export default function SuppliersPage() {
                 <Label htmlFor="supplier-full-name">{t.legalName}</Label>
                 <Input id="supplier-full-name" data-tour-supplier-modal-name value={form.fullName} onChange={(e) => setForm((p) => ({ ...p, fullName: e.target.value }))} />
               </div>
+              {isAddOpen ? <DuplicateContactNotice name={form.fullName} vatNumber={form.vatNumber} roles={SUPPLIER_ROLE} onDone={() => setIsAddOpen(false)} /> : null}
               <div className="space-y-1.5">
                 <Label htmlFor="supplier-contact-name">{t.contactName}</Label>
                 <Input id="supplier-contact-name" value={form.contactName} onChange={(e) => setForm((p) => ({ ...p, contactName: e.target.value }))} />
@@ -559,6 +571,8 @@ export default function SuppliersPage() {
         </Sheet>
         </div>
       </div>
+
+      <ContactCategoryNav active="suppliers" />
 
       {/* Stat bar */}
       {!loading && !error ? (
@@ -693,7 +707,7 @@ export default function SuppliersPage() {
                     return (
                       <TableRow key={supplier._id}>
                         <TableCell>
-                          <Link href={`/suppliers/${supplier._id}`} className="font-semibold hover:text-primary">
+                          <Link href={recordUrl(supplier)} className="font-semibold hover:text-primary">
                             {supplier.fullName}
                           </Link>
                         </TableCell>
@@ -739,7 +753,7 @@ export default function SuppliersPage() {
                 return (
                   <Link
                     key={supplier._id}
-                    href={`/suppliers/${supplier._id}`}
+                    href={recordUrl(supplier)}
                     className="group relative flex flex-col gap-4 rounded-2xl bg-card p-4 shadow-sm transition-all hover:shadow-md sm:p-5"
                   >
                     {/* Avatar + name */}

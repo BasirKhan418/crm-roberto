@@ -156,8 +156,8 @@ export function canAccessCrmPath(
     return isFeatureEnabled(featureFlags, "businessCenter") && hasModuleActionAccess({ role, modulePermissions, moduleKey: businessCenterModule, action: "view" });
   }
 
-  // Garage sector: customer vehicles are client records (clients:view).
-  if (matchesRoutePrefix(pathname, "/clients") || matchesRoutePrefix(pathname, "/vehicles")) {
+  // Garage sector: customer vehicles are client records (clients:view). /contacts: the same records, by role.
+  if (["/clients", "/contacts", "/vehicles"].some((prefix) => matchesRoutePrefix(pathname, prefix))) {
     return hasModuleActionAccess({ role, modulePermissions, moduleKey: "clients", action: "view" });
   }
 
@@ -257,6 +257,7 @@ const NAV_PATH_MODULES: ReadonlyArray<readonly [string, string]> = [
   ["/documents", "businessCenter"],
   ["/profitability", "businessCenter"],
   ["/clients", "clients"],
+  ["/contacts", "clients"],
   ["/vehicles", "clients"],
   ["/suppliers", "suppliers"],
   ["/catalogue", "catalogue"],

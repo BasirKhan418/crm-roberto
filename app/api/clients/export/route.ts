@@ -3,6 +3,7 @@ import { NextRequest } from "next/server";
 import Client from "@/db/models/Client";
 import { authorizeCompanyRoute } from "@/lib/company-route-access";
 import { internalError } from "@/lib/custom-fields/http";
+import { contactCategoryCondition, isContactCategory } from "@/lib/contacts/categories";
 import { handleListExport, isoDate } from "@/lib/exports/list-export";
 import type { ExportRow } from "@/lib/exports/table-export";
 
@@ -20,8 +21,14 @@ export async function GET(request: NextRequest) {
       searchFields: ["fullName", "email", "phone", "companyName", "vatNumber"],
       filters: (params) => {
         const clientType = params.get("clientType");
-        if (!clientType) return {};
-        return clientType === "company" || clientType === "individual" ? { clientType } : { error: "clientType" };
+        const category = params.get("category");
+        if (clientType && clientType !== "company" && clientType !== "individual") return { error: "clientType" };
+        if (category && !isContactCategory(category)) return { error: "category" };
+        return {
+          ...(clientType ? { clientType } : {}),
+          // The search also writes $or: the category goes in $and.
+          ...(category && isContactCategory(category) ? { $and: [contactCategoryCondition(category)] } : {}),
+        };
       },
       columns: (record, locale): ExportRow =>
         locale === "fr"

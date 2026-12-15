@@ -48,6 +48,7 @@ export function DocumentUploadPanel({
   documentId = null,
   documentName = null,
   projectId = null,
+  supplierId = null,
   projects,
   onUploaded,
 }: {
@@ -58,6 +59,8 @@ export function DocumentUploadPanel({
   documentName?: string | null;
   /** Fixed project (project tab). */
   projectId?: string | null;
+  /** Document of a supplier (supplier profile). */
+  supplierId?: string | null;
   projects: Array<{ _id: string; number: string; name: string }> | null;
   onUploaded: () => Promise<unknown> | void;
 }) {
@@ -118,6 +121,7 @@ export function DocumentUploadPanel({
           name: name.trim(),
           category,
           projectId: project || null,
+          supplierId,
           fileName: file.name,
           mimeType,
           note,

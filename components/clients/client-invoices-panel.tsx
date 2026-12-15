@@ -162,7 +162,7 @@ export default function ClientInvoicesPanel({ clientId }: ClientInvoicesPanelPro
   const [sendTarget, setSendTarget] = useState<InvoiceListItem | null>(null);
   const limit = 10;
 
-  const { invoices, pagination, loading, error, refetch } = useInvoices(status, searchDebounced, sort, page, limit, { clientId });
+  const { invoices, pagination, loading, error, refetch } = useInvoices(status, searchDebounced, sort, page, limit, { contactId: clientId });
   const { allCount, unpaidCount, partialPaidCount, paidCount, overdueCount } = useInvoicesActionCount(
     pagination.total + invoices.length + Number(loading),
     { clientId }

@@ -100,8 +100,8 @@ export function replaceTermInLabel(
   return label ? replaceTerms(label, formsOf(terminology, termKey, locale), locale) : label;
 }
 
-/** Message groups that speak about the platform itself, or define the terms: never rewritten. */
-const PLATFORM_MESSAGES = /^(?:terms|templates|settingsModules|customFields|adminCommercial|registration|platformEmail|accountRecovery|workspaces|feedback)\./;
+/** Message groups that speak about the platform itself, define the terms or name the contact roles: never rewritten. */
+const PLATFORM_MESSAGES = /^(?:terms|templates|settingsModules|customFields|adminCommercial|registration|platformEmail|accountRecovery|workspaces|feedback|clientRoles|contacts)\./;
 
 /** The terms rewritten inside the CRM's own sentences. */
 const MESSAGE_TERMS = ["project", "task", "client"] as const;

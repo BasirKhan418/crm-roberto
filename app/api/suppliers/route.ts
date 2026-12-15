@@ -36,7 +36,9 @@ export async function GET(request: NextRequest) {
     const scope = auth.tenant;
     const cf = await customFieldListConditions({ companyId: auth.companyId, entity: 'supplier', searchParams: request.nextUrl.searchParams });
     if (!cf.ok) return cf.response;
-    const result = await listSuppliers(scope, options, { category, customFilters: cf.conditions });
+    // « Fournisseurs » page (directory=1): without the contacts that are only subcontractors.
+    const directory = request.nextUrl.searchParams.get('directory') === '1';
+    const result = await listSuppliers(scope, options, { category, customFilters: cf.conditions, directory });
 
     return NextResponse.json({
       success: true,

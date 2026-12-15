@@ -26,6 +26,8 @@ export async function GET(request: NextRequest) {
     const searchParam = request.nextUrl.searchParams.get('search')?.trim();
     const sortParam = request.nextUrl.searchParams.get('sort');
     const clientIdParam = request.nextUrl.searchParams.get('clientId')?.trim();
+    // 360° profile: the quotes addressed to this contact, or billed to it.
+    const contactIdParam = request.nextUrl.searchParams.get('contactId')?.trim();
     const pageParam = Number(request.nextUrl.searchParams.get('page') ?? '1');
     const limitParam = Number(request.nextUrl.searchParams.get('limit') ?? '10');
 
@@ -58,6 +60,7 @@ export async function GET(request: NextRequest) {
       page,
       limit,
       clientId: clientIdParam || undefined,
+      contactId: contactIdParam || undefined,
     });
 
     // Test report C5: the project created from each quote, so the list menu offers "Create project" or not and

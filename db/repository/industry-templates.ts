@@ -40,7 +40,7 @@ import {
   type IndustryTemplateInput,
   type UpdateIndustryTemplateInput,
 } from "@/lib/templates/validate-template";
-import type { TerminologySources } from "@/lib/terminology";
+import { withoutOwnerAsClient, type TerminologySources } from "@/lib/terminology";
 
 type IdLike = string | mongoose.Types.ObjectId;
 type Failure = { success: false; status: number; message: string; issues?: Array<{ path: string; message: string }> };
@@ -706,8 +706,8 @@ export async function loadTerminologySources(companyId: IdLike): Promise<Termino
       : [];
     const byKey = new Map(templates.map((template) => [template.key, template.terminology ?? null]));
     return {
-      company: (settings?.terminology ?? null) as TerminologySources["company"],
-      templates: keys.map((key) => (byKey.get(key) ?? null) as TerminologySources["company"]),
+      company: withoutOwnerAsClient((settings?.terminology ?? null) as TerminologySources["company"]),
+      templates: keys.map((key) => withoutOwnerAsClient((byKey.get(key) ?? null) as TerminologySources["company"])),
     };
   } catch (error) {
     console.warn("[terminology] could not load the company terminology", { error: error instanceof Error ? error.message : String(error) });

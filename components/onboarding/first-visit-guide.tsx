@@ -64,7 +64,7 @@ const TOUR_BY_ROUTE: Record<string, (locale: Locale) => TourStep[]> = {
     { element: '[data-tour-client-actions]', title: locale === 'fr' ? 'Actions rapides' : 'Quick actions', description: locale === 'fr' ? 'Créez un devis, une facture, une note ou une interaction.' : 'Create a quote, invoice, note, or interaction.' },
     { element: '[data-tour-client-profile-card]', title: locale === 'fr' ? 'Profil client' : 'Client profile', description: locale === 'fr' ? 'Coordonnées, statut, et édition du client.' : 'Contact data, status, and edit controls.' },
     { element: '[data-tour-client-billing-card]', title: locale === 'fr' ? 'Facturation' : 'Billing', description: locale === 'fr' ? 'Vérifiez les données de facturation.' : 'Check billing details here.' },
-    { element: '[data-tour-client-tabs]', title: locale === 'fr' ? 'Sections détaillées' : 'Detailed sections', description: locale === 'fr' ? 'Naviguez entre timeline, notes, interactions, devis et pièces jointes.' : 'Switch between timeline, notes, interactions, quotes, and attachments.' },
+    { element: '[data-tour-client-tabs]', title: locale === 'fr' ? 'Sections détaillées' : 'Detailed sections', description: locale === 'fr' ? 'Tout ce qui est lié à ce contact : chronologie, notes, interactions, projets, rendez-vous, devis, factures, documents…' : 'Everything linked to this contact: timeline, notes, interactions, projects, appointments, quotes, invoices, documents…' },
   ],
   '/suppliers': (locale) => [
     { element: '[data-tour-suppliers-header]', title: locale === 'fr' ? 'Gestion fournisseurs' : 'Supplier workspace', description: locale === 'fr' ? 'Gérez vos fournisseurs et centralisez vos relations opérationnelles.' : 'Manage suppliers and centralize your operational relationships.' },
@@ -77,7 +77,7 @@ const TOUR_BY_ROUTE: Record<string, (locale: Locale) => TourStep[]> = {
   '/suppliers/[id]': (locale) => [
     { element: '[data-tour-supplier-actions]', title: locale === 'fr' ? 'Actions fournisseur' : 'Supplier actions', description: locale === 'fr' ? 'Modifiez, supprimez ou ajoutez une note.' : 'Edit, delete, or add supplier notes.' },
     { element: '[data-tour-supplier-profile]', title: locale === 'fr' ? 'Profil fournisseur' : 'Supplier profile', description: locale === 'fr' ? 'Retrouvez coordonnées et informations légales.' : 'See contact and legal information.' },
-    { element: '[data-tour-supplier-timeline]', title: locale === 'fr' ? 'Timeline fournisseur' : 'Supplier timeline', description: locale === 'fr' ? 'Historique des notes et suivis.' : 'History of notes and follow-ups.' },
+    { element: '[data-tour-supplier-timeline]', title: locale === 'fr' ? 'Activités du fournisseur' : 'Supplier activities', description: locale === 'fr' ? 'Notes, interactions, bons de commande, dépenses et documents.' : 'Notes, interactions, purchase orders, expenses and documents.' },
   ],
   '/catalogue': (locale) => [
     {

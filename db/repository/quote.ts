@@ -525,6 +525,8 @@ export const listQuotes = async (
     page?: number;
     limit?: number;
     clientId?: string;
+    /** The quotes addressed to this contact or billed to it (360° profile). */
+    contactId?: string;
     /** M02: custom-field conditions (lib/custom-fields/server.ts), combined with $and. */
     customFilters?: Record<string, unknown>[];
   }
@@ -539,6 +541,10 @@ export const listQuotes = async (
 
   if (options.clientId && mongoose.Types.ObjectId.isValid(options.clientId)) {
     conditions.clientId = new mongoose.Types.ObjectId(options.clientId);
+  }
+  if (options.contactId && mongoose.Types.ObjectId.isValid(options.contactId)) {
+    const contactId = new mongoose.Types.ObjectId(options.contactId);
+    conditions.$and = [...((conditions.$and as unknown[] | undefined) ?? []), { $or: [{ clientId: contactId }, { billToClientId: contactId }] }];
   }
 
   if (options.status) {

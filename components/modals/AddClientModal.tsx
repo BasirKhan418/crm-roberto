@@ -5,6 +5,8 @@ import { useEffect, useRef, useState, type ChangeEvent, type ReactNode } from 'r
 import { toast } from 'sonner';
 
 import { CustomFieldsSection, extractCustomFieldErrors, type CustomFieldErrors } from '@/components/custom-fields/CustomFieldsSection';
+import { DuplicateContactNotice } from '@/components/contacts/DuplicateContactNotice';
+import { RolePicker } from '@/components/contacts/RolePicker';
 import BaseAddModal from '@/components/modals/BaseAddModal';
 import { Button } from '@/components/ui/button';
 import { CountrySelect } from '@/components/ui/country-select';
@@ -12,10 +14,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { useLocale } from '@/components/providers/locale-provider';
-import { useAuthMe } from '@/hooks/useAuthMe';
-import { translate } from '@/lib/i18n/messages';
-import { CLIENT_ROLES, clientRolesOf, type ClientRole } from '@/lib/clients/roles';
-import { showsConstruction } from '@/lib/industry/modules';
+import { clientRolesOf, type ClientRole } from '@/lib/clients/roles';
 import type { CustomFieldValues } from '@/lib/custom-fields/constants';
 import { resolveTranslatedError } from '@/lib/i18n/messages';
 import { localizeServerMessage } from "@/lib/i18n/client-locale";
@@ -84,10 +83,16 @@ interface AddClientModalProps {
   onSuccess?: () => void;
   mode?: 'create' | 'edit';
   clientId?: string;
+  /** New contact: the role of the category it is added from (« Prospects », « Architectes »…). */
+  defaultRole?: ClientRole;
+  /** Title of the form for that category. */
+  createTitle?: string;
+  /** The contact already exists and is used instead (client picker of a quote). */
+  onUseExisting?: (clientId: string) => void;
   initialData?: {
     customFields?: CustomFieldValues | null;
     clientType?: ClientType | null;
-    /** Test report v3 I22: roles on building jobs. */
+    /** What the contact is for the company (lib/clients/roles.ts); several are possible. */
     roles?: string[] | null;
     title?: string | null;
     firstName?: string | null;
@@ -183,6 +188,9 @@ export default function AddClientModal({
   onSuccess,
   mode = 'create',
   clientId,
+  defaultRole,
+  createTitle,
+  onUseExisting,
   initialData,
   onCreated,
   onUpdated,
@@ -198,10 +206,10 @@ export default function AddClientModal({
       missingClientId: 'Client id is missing for edit',
       failedCreate: 'Failed to create client',
       failedUpdate: 'Failed to update client',
-      created: 'Client created',
-      updated: 'Client updated',
+      created: 'Contact created',
+      updated: 'Contact updated',
       addTitle: 'Add client',
-      addDescription: 'Create a client from dashboard quick actions.',
+      addDescription: 'Create the record once, then give it its roles.',
       editTitle: 'Edit client',
       editDescription: 'Update this client information.',
       type: 'Client type',
@@ -235,7 +243,7 @@ export default function AddClientModal({
       additionalDescription: 'Additional Description',
       cancel: 'Cancel',
       saving: 'Saving...',
-      saveCreate: 'Save client',
+      saveCreate: 'Save contact',
       saveEdit: 'Save changes',
     },
     fr: {
@@ -246,10 +254,10 @@ export default function AddClientModal({
       missingClientId: 'Identifiant du client manquant pour la modification',
       failedCreate: 'Impossible de cr\u00e9er le client',
       failedUpdate: 'Impossible de modifier le client',
-      created: 'Client cr\u00e9\u00e9',
-      updated: 'Client mis \u00e0 jour',
+      created: 'Contact cr\u00e9\u00e9',
+      updated: 'Contact mis \u00e0 jour',
       addTitle: 'Ajouter un client',
-      addDescription: 'Cr\u00e9ez un client depuis les actions rapides du tableau de bord.',
+      addDescription: 'Cr\u00e9ez la fiche une seule fois, puis donnez-lui ses r\u00f4les.',
       editTitle: 'Modifier le client',
       editDescription: 'Mettez \u00e0 jour les informations de ce client.',
       type: 'Type de client',
@@ -283,7 +291,7 @@ export default function AddClientModal({
       additionalDescription: 'Description compl\u00e9mentaire',
       cancel: 'Annuler',
       saving: 'Enregistrement...',
-      saveCreate: 'Enregistrer le client',
+      saveCreate: 'Enregistrer le contact',
       saveEdit: 'Enregistrer les modifications',
     },
   }[locale], locale);
@@ -293,9 +301,11 @@ export default function AddClientModal({
   const [customFieldErrors, setCustomFieldErrors] = useState<CustomFieldErrors | null>(null);
   const [titleSelection, setTitleSelection] = useState<TitleSelectValue>('Mr');
   const [customTitle, setCustomTitle] = useState('');
-  const { user: me } = useAuthMe();
-  const siteRoles = showsConstruction(me);
-  const [roles, setRoles] = useState<ClientRole[]>(() => clientRolesOf(initialData?.roles));
+  // An existing contact without a role is an ordinary client: the form says so.
+  const [roles, setRoles] = useState<ClientRole[]>(() => {
+    const current = clientRolesOf(initialData?.roles);
+    return current.length > 0 ? current : [isEditMode ? 'client' : (defaultRole ?? 'client')];
+  });
   const [form, setForm] = useState({
     clientType: '' as '' | ClientType,
     title: 'Mr',
@@ -450,7 +460,7 @@ export default function AddClientModal({
         privatePhone: form.clientType === 'individual' ? valueOr(form.privatePhone, emptyValue) : emptyValue,
         mobilePhone: valueOr(form.mobilePhone, emptyValue),
         additionalDescription: valueOr(form.additionalDescription, emptyValue),
-        ...(siteRoles ? { roles } : {}),
+        roles,
         billingAddress: isEditMode ? (initialData?.billingAddress ?? null) : undefined,
         customFields,
       };
@@ -528,7 +538,7 @@ export default function AddClientModal({
 
   return (
     <BaseAddModal
-      title={isEditMode ? t.editTitle : t.addTitle}
+      title={isEditMode ? t.editTitle : (createTitle ?? t.addTitle)}
       description={isEditMode ? t.editDescription : t.addDescription}
       onClose={onClose}
       panelClassName="max-w-3xl"
@@ -555,6 +565,17 @@ export default function AddClientModal({
             </Button>
           </div>
         </div>
+
+        {form.clientType ? <RolePicker value={roles} onChange={setRoles} disabled={loading} /> : null}
+        {!isEditMode && form.clientType ? (
+          <DuplicateContactNotice
+            name={form.clientType === 'company' ? form.companyName : `${form.firstName} ${form.lastName}`.trim()}
+            vatNumber={form.clientType === 'company' ? form.vatNumber : undefined}
+            roles={roles}
+            onDone={onClose}
+            onUseExisting={onUseExisting}
+          />
+        ) : null}
 
         {form.clientType === 'company' ? (
           <>
@@ -678,29 +699,6 @@ export default function AddClientModal({
               />
             </div>
           </>
-        ) : null}
-        {form.clientType && siteRoles ? (
-          <fieldset className="space-y-2" data-testid="client-roles">
-            <legend className="text-sm font-medium">{translate(locale, 'clientRoles.label')}</legend>
-            <div className="flex flex-wrap gap-2">
-              {CLIENT_ROLES.map((role) => {
-                const active = roles.includes(role);
-                return (
-                  <button
-                    key={role}
-                    type="button"
-                    aria-pressed={active}
-                    data-testid={`client-role-${role}`}
-                    onClick={() => setRoles((prev) => (prev.includes(role) ? prev.filter((item) => item !== role) : clientRolesOf([...prev, role])))}
-                    className={`rounded-full border px-3 py-1 text-xs font-medium transition-colors ${active ? 'border-primary bg-primary text-primary-foreground' : 'border-border bg-background text-muted-foreground hover:bg-muted hover:text-foreground'}`}
-                  >
-                    {translate(locale, `clientRoles.${role}`)}
-                  </button>
-                );
-              })}
-            </div>
-            <p className="text-xs text-muted-foreground">{translate(locale, 'clientRoles.hint')}</p>
-          </fieldset>
         ) : null}
         {form.clientType ? (
           <CustomFieldsSection entity="client" value={customFields} onChange={setCustomFields} errors={customFieldErrors} disabled={loading} />

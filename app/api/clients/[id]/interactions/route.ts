@@ -1,24 +1,16 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { z } from 'zod';
 
 import { createInteraction, listClientInteractions } from '@/db/repository/interaction';
 import { getClientById } from '@/db/repository/client';
 import { buildValidationError } from '@/utils/api/validation';
 import { createI18nKey as i18nKey } from '@/lib/i18n/messages';
+import { createInteractionSchema } from '@/validators/interaction.schema';
 import { authorizeCompanyRoute } from '@/lib/company-route-access';
 import { unexpectedErrorMessage } from "@/lib/i18n/server-messages";
 
 interface RouteParams {
   params: Promise<{ id: string }>;
 }
-
-const createInteractionSchema = z.object({
-  type: z.enum(['call', 'meeting', 'email', 'discussion']),
-  title: z.string().trim().min(1, i18nKey('validation.titleRequired')),
-  notes: z.string().trim().optional().nullable(),
-  date: z.string().min(1, i18nKey('validation.dateRequired')),
-  followUpDate: z.string().optional().nullable(),
-});
 
 export async function GET(_request: NextRequest, { params }: RouteParams) {
   try {

@@ -68,6 +68,8 @@ interface InvoicesPagination {
 
 interface UseInvoicesOptions {
   clientId?: string;
+  /** Billed to this contact, or sent for its projects to someone else (360° profile). */
+  contactId?: string;
   /** M02: extra query string appended as-is (custom-field filters `cf.<key>=…`). */
   extraQuery?: string;
 }
@@ -117,10 +119,14 @@ export function useInvoices(
       params.set('clientId', options.clientId);
     }
 
+    if (options?.contactId) {
+      params.set('contactId', options.contactId);
+    }
+
     for (const [name, value] of new URLSearchParams(options?.extraQuery ?? '').entries()) params.set(name, value);
 
     return params.toString();
-  }, [filter, search, sort, page, limit, options?.clientId, options?.extraQuery]);
+  }, [filter, search, sort, page, limit, options?.clientId, options?.contactId, options?.extraQuery]);
 
   const fetchInvoices = useCallback(async () => {
     setLoading(true);

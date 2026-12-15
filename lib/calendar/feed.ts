@@ -67,6 +67,8 @@ export type CalendarItem = {
 export type CalendarAccessContext = {
   view: Record<CalendarModuleKey, boolean>;
   manage: Record<CalendarModuleKey, boolean>;
+  /** Follow-ups of a supplier without a contact record. */
+  viewSuppliers?: boolean;
 };
 
 const MODULES: CalendarModuleKey[] = ["calendar", "quotes", "invoices", "tasks", "expenses", "clients", "projects"];
@@ -86,7 +88,8 @@ export async function resolveCalendarAccess(params: { companyId: string; role: s
     view[moduleKey] = Boolean(permissions.canView);
     manage[moduleKey] = Boolean(permissions.canManage);
   }
-  return { view, manage };
+  const suppliers = await getEffectiveModulePermissions({ companyId: params.companyId, role: params.role, moduleKey: "suppliers", featureFlags: params.featureFlags });
+  return { view, manage, viewSuppliers: Boolean(suppliers.canView) };
 }
 
 type Ctx = {
@@ -250,18 +253,19 @@ async function supplierPaymentItems(ctx: Ctx): Promise<CalendarItem[]> {
 }
 
 async function followUpItems(ctx: Ctx): Promise<CalendarItem[]> {
-  const rows = await Interaction.find(scopedFilter(ctx.scope, "user", { followUpDate: inRange(ctx) }))
+  const readable = ctx.access.viewSuppliers ? {} : { clientId: { $ne: null } };
+  const rows = await Interaction.find(scopedFilter(ctx.scope, "user", { followUpDate: inRange(ctx), ...readable }))
     .sort({ followUpDate: 1 })
     .limit(SOURCE_LIMIT)
-    .select("_id title clientId followUpDate")
-    .lean<Array<{ _id: ObjectIdT; title?: string; clientId?: ObjectIdT; followUpDate: Date }>>();
+    .select("_id title clientId supplierId followUpDate")
+    .lean<Array<{ _id: ObjectIdT; title?: string; clientId?: ObjectIdT | null; supplierId?: ObjectIdT | null; followUpDate: Date }>>();
   return rows.map((row) =>
     deadlineItem(
       "follow_up",
       row._id,
       translate(ctx.locale, "calendar.items.followUp", { title: row.title ?? "" }),
       row.followUpDate,
-      row.clientId ? `/clients/${String(row.clientId)}` : "/clients"
+      row.clientId ? `/clients/${String(row.clientId)}` : row.supplierId ? `/suppliers/${String(row.supplierId)}` : "/clients"
     )
   );
 }

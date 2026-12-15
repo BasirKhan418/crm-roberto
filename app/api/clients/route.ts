@@ -11,6 +11,9 @@ import { createI18nKey } from "@/lib/i18n/messages";
 import { unexpectedErrorMessage } from "@/lib/i18n/server-messages";
 import { trialErrorResponse } from '@/lib/trial/http';
 import { isClientRole } from '@/lib/clients/roles';
+import { isContactCategory } from '@/lib/contacts/categories';
+import { refuseSupplierRoles } from '@/lib/contacts/http';
+import { contactCategoryFilter, syncSupplierOfContact } from '@/db/repository/contact';
 
 export async function GET(request: NextRequest) {
   try {
@@ -33,7 +36,11 @@ export async function GET(request: NextRequest) {
     const roleRaw = request.nextUrl.searchParams.get('role');
     const role = isClientRole(roleRaw) ? roleRaw : undefined;
 
-    const result = await listClients(auth.tenant, options, clientType, cf.conditions, role);
+    // « Contacts & Entreprises »: one category of the menu (lib/contacts/categories.ts).
+    const categoryRaw = request.nextUrl.searchParams.get('category');
+    const category = isContactCategory(categoryRaw) ? categoryRaw : undefined;
+
+    const result = await listClients(auth.tenant, options, clientType, [...cf.conditions, ...contactCategoryFilter(category)], role);
 
     return NextResponse.json({
       success: true,
@@ -60,7 +67,11 @@ export async function POST(request: NextRequest) {
     const cf = await customFieldsForCreate({ companyId: auth.companyId, entity: 'client', input: parsed.data.customFields });
     if (!cf.ok) return cf.response;
 
+    const refused = await refuseSupplierRoles(auth, { roles: parsed.data.roles, name: parsed.data.companyName ?? parsed.data.fullName, vatNumber: parsed.data.vatNumber });
+    if (refused) return refused;
+
     const created = await createClient(auth.user.id, withCustomFields(parsed.data, cf.value), auth.companyId);
+    await syncSupplierOfContact({ scope: auth.tenant, companyId: auth.companyId, userId: auth.user.id }, String(created._id));
 
     await createActivityLog(auth.user.id, {
       action: 'client_created',

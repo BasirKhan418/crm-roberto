@@ -1,14 +1,34 @@
 'use client';
 
+import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 
-import { PencilIcon, PlusIcon, Trash2Icon } from 'lucide-react';
+import { PencilIcon, PhoneCallIcon, PlusIcon, Trash2Icon } from 'lucide-react';
 import { toast } from 'sonner';
 
+import { ContactActivityList } from '@/components/contacts/ContactActivityList';
+import { ContactProfileTabs, type ProfileTab } from '@/components/contacts/ContactProfileTabs';
+import { ContactTimeline, TimelineInteraction, TimelineNote, overviewTimeline } from '@/components/contacts/ContactTimeline';
+import { DeleteInteractionDialog, InteractionSheet, InteractionsPanel, type InteractionItem } from '@/components/contacts/interactions';
+import { ProfileNotes, type NoteItem } from '@/components/contacts/ProfileNotes';
+import { RoleBadges } from '@/components/contacts/RoleBadges';
+import { RolePicker } from '@/components/contacts/RolePicker';
 import CrmShell from '@/components/crm-shell';
+import { DocumentUploadPanel } from '@/components/documents/DocumentUploadPanel';
 import { useLocale } from '@/components/providers/locale-provider';
-import { resolveTranslatedError } from '@/lib/i18n/messages';
+import { replaceQueryParam } from '@/hooks/business-query';
+import { useActivityLabels } from '@/hooks/useActivityLabels';
+import { useAuthMe } from '@/hooks/useAuthMe';
+import { useContactOverview } from '@/hooks/useContactOverview';
+import { clientRolesOf, supplierSideRolesOf, type ClientRole } from '@/lib/clients/roles';
+import type { OverviewSection } from '@/lib/contacts/overview';
+import { profileSections } from '@/lib/contacts/profile-tabs';
+import { resolveTranslatedError, translate } from '@/lib/i18n/messages';
+import { labelColon } from '@/lib/i18n/punctuation';
+import { showsSiteWork } from '@/lib/industry/modules';
+import type { PermissionModuleKey } from '@/lib/permissions';
+import { hasModuleActionAccess, isNavPathHidden } from '@/lib/route-access';
 import { hasStructuredAddress, formatStructuredAddress } from '@/lib/address';
 import {
   AlertDialog,
@@ -53,14 +73,9 @@ interface SupplierRecord {
   notes?: string | null;
   customFields?: CustomFieldValues | null;
   workflowStep?: string | null;
-}
-
-interface NoteItem {
-  _id: string;
-  title: string;
-  description: string;
-  createdAt: string;
-  followUpDate?: string | null;
+  /** The contact of the same company, when it has other roles too. */
+  clientId?: string | null;
+  contactRoles?: string[] | null;
 }
 
 interface DetailResponse {
@@ -69,7 +84,9 @@ interface DetailResponse {
   data?: {
     supplier: SupplierRecord;
     timeline: NoteItem[];
+    interactions?: InteractionItem[];
   };
+  pagination?: { total: number };
 }
 
 type SupplierTag = 'important' | 'pending' | 'partner';
@@ -85,6 +102,12 @@ function tagBadgeClass(tag: SupplierTag): string {
   }
 
   return 'border border-emerald-200 bg-emerald-100 text-emerald-700 dark:border-emerald-800/60 dark:bg-emerald-900/40 dark:text-emerald-300';
+}
+
+/** A plain supplier record is a supplier, whatever its age. */
+function recordRoles(supplier: SupplierRecord): ClientRole[] {
+  const roles = supplierSideRolesOf(supplier.contactRoles);
+  return roles.length > 0 ? roles : ['supplier'];
 }
 
 export default function SupplierDetailPage({ params }: { params: Promise<{ id: string }> }) {
@@ -103,12 +126,10 @@ export default function SupplierDetailPage({ params }: { params: Promise<{ id: s
       noteAdded: 'Note added',
       noteUpdateFailed: 'Failed to update note',
       noteUpdated: 'Note updated',
-      shellTitle: 'Supplier detail',
       notFound: 'Supplier not found.',
-      profileSubtitle: 'Supplier profile and relationship details.',
       email: 'Email',
       phone: 'Phone',
-      address: 'Legacy address',
+      address: 'Address',
       streetNumber: 'Street number',
       streetName: 'Street name',
       contactName: 'Contact name',
@@ -152,10 +173,6 @@ export default function SupplierDetailPage({ params }: { params: Promise<{ id: s
       saveNote: 'Save note',
       editNote: 'Edit note',
       editNoteDesc: 'Update this supplier note.',
-      timeline: 'Interaction timeline',
-      timelineDesc: 'See full supplier history in one place.',
-      timelineEmpty: 'No notes yet. Add your first note from this profile.',
-      followUp: 'Follow-up',
     },
     fr: {
       loadFailed: 'Impossible de charger les d\u00e9tails du fournisseur',
@@ -169,12 +186,10 @@ export default function SupplierDetailPage({ params }: { params: Promise<{ id: s
       noteAdded: 'Note ajout\u00e9e',
       noteUpdateFailed: 'Impossible de mettre \u00e0 jour la note',
       noteUpdated: 'Note mise \u00e0 jour',
-      shellTitle: 'D\u00e9tail fournisseur',
       notFound: 'Fournisseur introuvable.',
-      profileSubtitle: 'Profil fournisseur et d\u00e9tails de la relation.',
       email: 'E-mail',
       phone: 'T\u00e9l\u00e9phone',
-      address: 'Adresse (ancien)',
+      address: 'Adresse',
       streetNumber: 'Numéro de rue',
       streetName: 'Nom de rue',
       contactName: 'Nom du contact',
@@ -218,16 +233,20 @@ export default function SupplierDetailPage({ params }: { params: Promise<{ id: s
       saveNote: 'Enregistrer la note',
       editNote: 'Modifier la note',
       editNoteDesc: 'Mettez \u00e0 jour cette note fournisseur.',
-      timeline: 'Chronologie des interactions',
-      timelineDesc: "Consultez tout l'historique fournisseur en un seul endroit.",
-      timelineEmpty: 'Aucune note. Ajoutez votre premi\u00e8re note depuis ce profil.',
-      followUp: 'Suivi',
     },
   }[locale];
 
   const [supplierId, setSupplierId] = useState('');
   const [supplier, setSupplier] = useState<SupplierRecord | null>(null);
   const [timeline, setTimeline] = useState<NoteItem[]>([]);
+  const [notesTotal, setNotesTotal] = useState(0);
+  const [interactions, setInteractions] = useState<InteractionItem[]>([]);
+  const [roles, setRoles] = useState<ClientRole[]>([]);
+  const [savingRoles, setSavingRoles] = useState(false);
+  const [activeTab, setActiveTab] = useState('timeline');
+  const [isInteractionOpen, setIsInteractionOpen] = useState(false);
+  const [deletingInteractionId, setDeletingInteractionId] = useState<string | null>(null);
+  const [isUploadOpen, setIsUploadOpen] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -263,9 +282,24 @@ export default function SupplierDetailPage({ params }: { params: Promise<{ id: s
   const [noteForm, setNoteForm] = useState({ title: '', description: '', followUpDate: '' });
   const [editNoteForm, setEditNoteForm] = useState({ title: '', description: '', followUpDate: '' });
 
+  const { user: authUser } = useAuthMe();
+  const allowed = (moduleKey: PermissionModuleKey, action: 'view' | 'create' | 'edit') => hasModuleActionAccess({ role: authUser?.role, modulePermissions: authUser?.modulePermissions, moduleKey, action });
+  const { overview, error: overviewError, mutate: reloadOverview } = useContactOverview('suppliers', supplierId || null);
+  const activityLabels = useActivityLabels(authUser?.terminology);
+
   useEffect(() => {
-    params.then((resolved) => setSupplierId(resolved.id));
+    params.then((resolved) => {
+      setSupplierId(resolved.id);
+      const tab = new URLSearchParams(window.location.search).get('tab');
+      if (tab) setActiveTab(tab);
+    });
   }, [params]);
+
+  /** The tab is kept in the address: a reload or the browser's back button returns to it. */
+  const openTab = useCallback((tab: string) => {
+    setActiveTab(tab);
+    replaceQueryParam('tab', tab === 'timeline' ? null : tab);
+  }, []);
 
   const endpoint = useMemo(() => (supplierId ? `/api/suppliers/${supplierId}` : ''), [supplierId]);
 
@@ -278,7 +312,7 @@ export default function SupplierDetailPage({ params }: { params: Promise<{ id: s
     setError(null);
 
     try {
-      const response = await fetch(endpoint, { cache: 'no-store' });
+      const response = await fetch(`${endpoint}?limit=100`, { cache: 'no-store' });
       const data = (await response.json()) as DetailResponse;
 
       if (!response.ok || !data.success || !data.data) {
@@ -287,6 +321,9 @@ export default function SupplierDetailPage({ params }: { params: Promise<{ id: s
 
       setSupplier(data.data.supplier);
       setTimeline(data.data.timeline);
+      setNotesTotal(data.pagination?.total ?? data.data.timeline.length);
+      setInteractions(data.data.interactions ?? []);
+      setRoles(recordRoles(data.data.supplier));
       setEditForm({
         fullName: data.data.supplier.fullName || '',
         contactName: data.data.supplier.contactName || '',
@@ -346,6 +383,22 @@ export default function SupplierDetailPage({ params }: { params: Promise<{ id: s
       toast.error(resolveTranslatedError(locale, err, t.updateFailed));
     } finally {
       setIsSaving(false);
+    }
+  }
+
+  async function saveRoles() {
+    if (!supplier) return;
+    setSavingRoles(true);
+    try {
+      const response = await fetch(`/api/suppliers/${supplier._id}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ roles }) });
+      const data = (await response.json()) as { success: boolean; message?: string };
+      if (!response.ok || !data.success) throw new Error(localizeServerMessage(data.message || t.updateFailed));
+      toast.success(translate(locale, 'contacts.rolesSaved'));
+      await loadDetails();
+    } catch (err) {
+      toast.error(resolveTranslatedError(locale, err, t.updateFailed));
+    } finally {
+      setSavingRoles(false);
     }
   }
 
@@ -461,8 +514,53 @@ export default function SupplierDetailPage({ params }: { params: Promise<{ id: s
     }
   }
 
+  const dateFormatter = new Intl.DateTimeFormat(locale === 'fr' ? 'fr-FR' : 'en-GB', { day: '2-digit', month: 'short', year: 'numeric' });
+  const sections = profileSections({ overview, roles: clientRolesOf(supplier ? recordRoles(supplier) : ['supplier']), siteWork: showsSiteWork(authUser), isHidden: (url) => isNavPathHidden(url, authUser?.hiddenModules) });
+  const sectionAction = (section: OverviewSection) =>
+    section === 'documents' && allowed('documents', 'create') ? (
+      <Button size="sm" variant="outline" onClick={() => setIsUploadOpen(true)}><PlusIcon />{translate(locale, 'contacts.uploadDocument')}</Button>
+    ) : null;
+  const tabs: ProfileTab[] = [
+    {
+      value: 'timeline',
+      label: translate(locale, 'contacts.sections.timeline'),
+      content: (
+        <ContactTimeline
+          empty={translate(locale, 'contacts.timelineEmpty')}
+          entries={[
+            ...timeline.map((note) => ({ key: `note-${note._id}`, date: new Date(note.createdAt), node: <TimelineNote note={note} dateFormatter={dateFormatter} onEdit={() => openNoteEdit(note)} /> })),
+            ...interactions.map((interaction) => ({
+              key: `interaction-${interaction._id}`,
+              date: new Date(interaction.date),
+              node: <TimelineInteraction interaction={interaction} dateFormatter={dateFormatter} onDelete={() => setDeletingInteractionId(interaction._id)} />,
+            })),
+            ...overviewTimeline(overview, sections, activityLabels.singular),
+          ]}
+        />
+      ),
+    },
+    {
+      value: 'notes',
+      label: translate(locale, 'contacts.sections.notes'),
+      count: notesTotal,
+      content: <ProfileNotes notes={timeline} total={notesTotal} dateFormatter={dateFormatter} onAdd={() => setIsNoteOpen(true)} onEdit={openNoteEdit} />,
+    },
+    {
+      value: 'interactions',
+      label: translate(locale, 'contacts.sections.interactions'),
+      count: interactions.length,
+      content: <InteractionsPanel interactions={interactions} dateFormatter={dateFormatter} onAdd={allowed('suppliers', 'edit') ? () => setIsInteractionOpen(true) : undefined} onDelete={setDeletingInteractionId} />,
+    },
+    ...sections.map((section) => ({
+      value: section,
+      label: activityLabels.plural(section),
+      count: overview?.[section]?.total,
+      content: <ContactActivityList section={section} list={overview![section]!} action={sectionAction(section)} />,
+    })),
+  ];
+
   return (
-    <CrmShell title={t.shellTitle}>
+    <CrmShell title={translate(locale, 'contacts.title')}>
       {error ? <ErrorMessage message={error} /> : null}
 
       {loading ? (
@@ -473,7 +571,9 @@ export default function SupplierDetailPage({ params }: { params: Promise<{ id: s
       ) : !supplier ? (
         <EmptyState message={t.notFound} />
       ) : (
-        <div className="grid grid-cols-1 gap-4 xl:grid-cols-[1fr_1.2fr]">
+        <div className="grid grid-cols-1 gap-4 xl:grid-cols-[360px_1fr]">
+          {/* On a phone: the supplier, then its activities, then its other roles. */}
+          <div className="space-y-4 max-xl:contents">
           <Card data-tour-supplier-profile>
             <CardHeader className="border-b">
               <div className="flex items-center gap-3">
@@ -482,7 +582,7 @@ export default function SupplierDetailPage({ params }: { params: Promise<{ id: s
                 </div>
                 <div>
                   <CardTitle className="text-xl">{supplier.fullName}</CardTitle>
-                  <p className="text-sm text-muted-foreground">{t.profileSubtitle}</p>
+                  <RoleBadges roles={recordRoles(supplier)} className="mt-1" />
                 </div>
               </div>
               <WorkflowStepControl
@@ -495,9 +595,9 @@ export default function SupplierDetailPage({ params }: { params: Promise<{ id: s
               />
             </CardHeader>
             <CardContent className="space-y-2 pt-4 text-sm">
-              <p><span className="text-muted-foreground">{t.email}:</span> {supplier.email || '-'}</p>
-              <p><span className="text-muted-foreground">{t.phone}:</span> {supplier.phone || '-'}</p>
-              <p className="whitespace-pre-line"><span className="text-muted-foreground">{t.address}:</span>{' '}
+              <p><span className="text-muted-foreground">{t.email}{labelColon(locale)}</span> {supplier.email || '-'}</p>
+              <p><span className="text-muted-foreground">{t.phone}{labelColon(locale)}</span> {supplier.phone || '-'}</p>
+              <p className="whitespace-pre-line"><span className="text-muted-foreground">{t.address}{labelColon(locale)}</span>{' '}
                 {(() => {
                   const structured = hasStructuredAddress({ streetNumber: supplier.streetNumber, streetName: supplier.streetName, postalCode: supplier.postalCode, city: supplier.city, country: supplier.country });
                   return structured
@@ -505,7 +605,7 @@ export default function SupplierDetailPage({ params }: { params: Promise<{ id: s
                     : supplier.address || '-';
                 })()}
               </p>
-              <p><span className="text-muted-foreground">{t.category}:</span> {
+              <p><span className="text-muted-foreground">{t.category}{labelColon(locale)}</span> {
                 supplier.category === 'materials'
                   ? t.materials
                   : supplier.category === 'logistics'
@@ -516,10 +616,10 @@ export default function SupplierDetailPage({ params }: { params: Promise<{ id: s
                   ? t.technology
                   : t.other
               }</p>
-              <p><span className="text-muted-foreground">{t.vat}:</span> {supplier.vatNumber || '-'}</p>
-                  <p><span className="text-muted-foreground">{t.iban}:</span> <span className="font-mono text-xs break-all">{supplier.iban || '-'}</span></p>
+              <p><span className="text-muted-foreground">{t.vat}{labelColon(locale)}</span> {supplier.vatNumber || '-'}</p>
+                  <p><span className="text-muted-foreground">{t.iban}{labelColon(locale)}</span> <span className="font-mono text-xs break-all">{supplier.iban || '-'}</span></p>
                   <p>
-                    <span className="text-muted-foreground">{t.tags}:</span>{' '}
+                    <span className="text-muted-foreground">{t.tags}{labelColon(locale)}</span>{' '}
                     {(supplier.tags?.length ?? 0) > 0 ? (
                       <span className="inline-flex flex-wrap gap-1 align-middle">
                         {(supplier.tags ?? []).map((tag) => (
@@ -531,7 +631,7 @@ export default function SupplierDetailPage({ params }: { params: Promise<{ id: s
                     ) : '-'}
                   </p>
                   <p>
-                    <span className="text-muted-foreground">{t.notes}:</span>{' '}
+                    <span className="text-muted-foreground">{t.notes}{labelColon(locale)}</span>{' '}
                     <span className="whitespace-pre-wrap wrap-break-word">{supplier.notes || '-'}</span>
                   </p>
                   <CustomFieldValuesList entity="supplier" values={supplier.customFields} className="border-t pt-3" />
@@ -692,6 +792,10 @@ export default function SupplierDetailPage({ params }: { params: Promise<{ id: s
                   </AlertDialogContent>
                 </AlertDialog>
 
+                {allowed('suppliers', 'edit') ? (
+                  <Button size="sm" variant="outline" onClick={() => setIsInteractionOpen(true)}><PhoneCallIcon />{translate(locale, 'contacts.interactionForm.add')}</Button>
+                ) : null}
+
                 <Sheet open={isNoteOpen} onOpenChange={setIsNoteOpen}>
                   <SheetTrigger asChild>
                     <Button size="sm"><PlusIcon />{t.addNote}</Button>
@@ -756,37 +860,48 @@ export default function SupplierDetailPage({ params }: { params: Promise<{ id: s
             </CardContent>
           </Card>
 
-          <Card data-tour-supplier-timeline>
-            <CardHeader className="border-b">
-              <CardTitle>{t.timeline}</CardTitle>
-              <p className="text-sm text-muted-foreground">{t.timelineDesc}</p>
-            </CardHeader>
-            <CardContent className="space-y-3 pt-4">
-              {timeline.length === 0 ? (
-                <EmptyState message={t.timelineEmpty} />
-              ) : (
-                timeline.map((note) => (
-                  <div key={note._id} className="rounded-lg border border-l-4 border-border/70 border-l-amber-400 p-3">
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <h3 className="text-sm font-semibold">{note.title}</h3>
-                      <div className="flex items-center gap-2">
-                        <span className="text-xs text-muted-foreground">{new Date(note.createdAt).toLocaleString(locale === 'fr' ? 'fr-FR' : 'en-GB')}</span>
-                        <Button type="button" variant="ghost" size="icon-sm" onClick={() => openNoteEdit(note)}>
-                          <PencilIcon />
-                        </Button>
-                      </div>
-                    </div>
-                    <p className="mt-1 text-sm text-muted-foreground">{note.description}</p>
-                    {note.followUpDate ? (
-                      <p className="mt-2 text-xs text-sky-600 dark:text-sky-400">{t.followUp}: {new Date(note.followUpDate).toLocaleDateString(locale === 'fr' ? 'fr-FR' : 'en-GB')}</p>
-                    ) : null}
-                  </div>
-                ))
-              )}
-            </CardContent>
-          </Card>
+          {supplier.clientId ? (
+            allowed('clients', 'view') ? (
+              <Card data-testid="supplier-full-profile">
+                <CardContent className="space-y-3 pt-4 text-sm">
+                  <p className="text-muted-foreground">{translate(locale, 'contacts.fullProfileHint')}</p>
+                  <Button size="sm" asChild>
+                    <Link href={`/clients/${supplier.clientId}`}>{translate(locale, 'contacts.openFullProfile')}</Link>
+                  </Button>
+                </CardContent>
+              </Card>
+            ) : null
+          ) : allowed('suppliers', 'edit') && allowed('clients', 'create') ? (
+            <Card data-testid="supplier-roles" className="max-xl:order-last">
+              <CardContent className="space-y-3 pt-4">
+                <RolePicker value={roles} onChange={setRoles} legend={translate(locale, 'contacts.otherRoles')} hint={translate(locale, 'contacts.otherRolesHint')} disabled={savingRoles} />
+                <Button size="sm" onClick={() => void saveRoles()} disabled={savingRoles || roles.join() === recordRoles(supplier).join()} data-testid="supplier-roles-save">
+                  {savingRoles ? t.saving : translate(locale, 'contacts.saveRoles')}
+                </Button>
+              </CardContent>
+            </Card>
+          ) : null}
+          </div>
+
+          <div className="min-w-0 space-y-4">
+            {overviewError ? (
+              <div role="alert" className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-950 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-100">
+                {translate(locale, 'contacts.loadFailed')}
+                <Button size="sm" variant="outline" onClick={() => void reloadOverview()}>{translate(locale, 'contacts.retry')}</Button>
+              </div>
+            ) : null}
+            <ContactProfileTabs tabs={tabs} active={activeTab} onChange={openTab} data-tour-supplier-timeline />
+          </div>
         </div>
       )}
+
+      {supplierId ? (
+        <>
+          <InteractionSheet endpoint={`/api/suppliers/${supplierId}/interactions`} open={isInteractionOpen} onOpenChange={setIsInteractionOpen} onSaved={loadDetails} />
+          <DeleteInteractionDialog endpoint={`/api/suppliers/${supplierId}/interactions`} interactionId={deletingInteractionId} onClose={() => setDeletingInteractionId(null)} onDeleted={loadDetails} />
+        </>
+      ) : null}
+      {isUploadOpen ? <DocumentUploadPanel open onOpenChange={setIsUploadOpen} supplierId={supplierId} projects={null} onUploaded={() => reloadOverview()} /> : null}
     </CrmShell>
   );
 }

@@ -13,6 +13,7 @@ test.describe("client review: phone layout", () => {
     await page.goto("/dashboard");
     await page.locator('[data-sidebar="trigger"]').click();
     const clients = page.locator('[data-mobile="true"]').getByRole("link", { name: /^Clients$/ });
+    await page.locator('[data-mobile="true"]').getByTestId("nav-group-contacts").click();
     await expect(clients).toBeVisible();
     await clients.click();
     await expect(page).toHaveURL(/\/clients/);

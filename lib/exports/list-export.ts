@@ -79,7 +79,8 @@ export async function handleListExport(
     }
     Object.assign(conditions, extra);
   }
-  const and: Record<string, unknown>[] = [...cf.conditions];
+  // A filter may bring its own $and: keep it.
+  const and: Record<string, unknown>[] = [...((conditions.$and as Record<string, unknown>[] | undefined) ?? []), ...cf.conditions];
   if (parsed.data.search) {
     const regex = { $regex: escapeRegex(parsed.data.search), $options: "i" };
     and.push({ $or: definition.searchFields.map((field) => ({ [field]: regex })) });
