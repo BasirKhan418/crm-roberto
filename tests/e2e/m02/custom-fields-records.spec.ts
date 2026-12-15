@@ -26,8 +26,8 @@ test.describe("custom fields on records", () => {
     await page.getByRole("option", { name: "Professional" }).click();
     await page.getByTestId("cf-input-surface").fill("42.5");
     if (isMobileProject(testInfo.project.name)) await expectNoHorizontalScroll(page);
-    await page.getByRole("button", { name: "Save client" }).click();
-    await expectToast(page, "Client created");
+    await page.getByRole("button", { name: "Save contact" }).click();
+    await expectToast(page, "Contact created");
 
     // List view shows the custom columns.
     await page.getByRole("button", { name: "List view" }).click();

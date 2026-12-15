@@ -43,7 +43,7 @@ export function CrmFrame({ children, page }: { children: ReactNode; page?: CrmPa
   const { title, contentClassName } = page ?? reportedPage;
 
   const shellTone = useMemo(() => {
-    if (pathname.startsWith('/clients')) {
+    if (pathname.startsWith('/clients') || pathname.startsWith('/contacts')) {
       return 'bg-[#eef4ff] dark:bg-slate-950/20';
     }
     if (pathname.startsWith('/suppliers')) {

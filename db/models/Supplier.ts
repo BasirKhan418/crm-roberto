@@ -20,6 +20,12 @@ const SupplierSchema = new mongoose.Schema(
       index: true,
     },
 
+    // The contact this supplier is also known as (« Contacts & Entreprises »: one company, several roles). null = a
+    // plain supplier. contactRoles: the supplier-side roles of that contact (supplier / subcontractor), kept in step by
+    // db/repository/contact.ts; a linked supplier without any is no longer bought from and leaves the lists.
+    clientId: { type: mongoose.Schema.Types.ObjectId, ref: "Client", default: null },
+    contactRoles: { type: [String], default: undefined },
+
     fullName: {
       type: String,
       required: [true, "Supplier name is required"],
@@ -170,6 +176,7 @@ SupplierSchema.index({ user: 1, createdAt: -1 });
 SupplierSchema.index({ user: 1, category: 1, createdAt: -1 });
 SupplierSchema.index({ user: 1, tags: 1, createdAt: -1 });
 SupplierSchema.index({ companyId: 1, createdAt: -1 });
+SupplierSchema.index({ companyId: 1, clientId: 1 }, { partialFilterExpression: { clientId: { $type: "objectId" } } });
 
 
 SupplierSchema.virtual("timelineNotes", {

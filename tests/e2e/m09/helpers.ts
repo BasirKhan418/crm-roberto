@@ -117,7 +117,16 @@ export async function retireCompany(admin: APIRequestContext, companyId: string)
   expect(response.status(), await response.text()).toBe(200);
 }
 
-/** Opens the CRM sidebar (off-canvas on phones) and returns it. */
+/** The menu is made of collapsible groups: opens the closed ones. */
+export async function openNavGroups(sidebar: Locator) {
+  const closed = sidebar.locator('[data-testid^="nav-group-"][aria-expanded="false"]');
+  await expect(async () => {
+    if ((await closed.count()) > 0) await closed.first().click();
+    expect(await closed.count()).toBe(0);
+  }).toPass({ timeout: 15_000 });
+}
+
+/** Opens the CRM sidebar (off-canvas on phones), every group open, and returns it. */
 export async function openSidebar(page: Page, testInfo: TestInfo): Promise<Locator> {
   const sidebar = page.locator('[data-sidebar="sidebar"]').filter({ visible: true });
   if (isMobileProject(testInfo.project.name)) {
@@ -128,7 +137,9 @@ export async function openSidebar(page: Page, testInfo: TestInfo): Promise<Locat
     }).toPass({ timeout: 20_000 });
   }
   await expect(sidebar).toBeVisible();
-  // The menu is built from /api/me: wait for an entry every company member has.
+  // The menu is built from /api/me: wait for a group every company member has, then open every group.
+  await expect(sidebar.getByTestId("nav-group-configuration")).toBeVisible();
+  await openNavGroups(sidebar);
   await expect(sidebar.locator('a[href="/profile"]')).toBeVisible();
   return sidebar;
 }

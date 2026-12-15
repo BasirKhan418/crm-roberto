@@ -16,7 +16,7 @@ import { formatStructuredAddress } from '@/lib/address';
 import { scopedFilter, type TenantScope } from '@/lib/tenant';
 import { escapeRegex } from "@/lib/custom-fields/values";
 import { assertTrialCapacity, recordTrialUsage } from '@/db/repository/trial';
-import type { ClientRole } from '@/lib/clients/roles';
+import { clientRolesOf, type ClientRole } from '@/lib/clients/roles';
 
 export type ClientLastQuoteStatus = 'draft' | 'sent' | 'accepted' | 'refused' | 'rejected';
 
@@ -51,6 +51,7 @@ export interface ClientRecord {
   mobilePhone?: string | null;
   additionalDescription?: string | null;
   billingAddress?: string | null;
+  roles?: string[] | null;
   createdAt: Date;
   updatedAt: Date;
   // enriched fields (only present on list results)
@@ -120,6 +121,8 @@ function normalizeClientPayload(
       : [firstName, lastName].filter(Boolean).join(' ').trim() || null;
     next.fullName = (payload.fullName?.trim() || computedFullName || 'Client');
   }
+
+  if (payload.roles !== undefined) next.roles = clientRolesOf(payload.roles);
 
   if (mode === 'create' || 'addressDetails' in payload || 'address' in payload) {
     const addressDetails = payload.addressDetails ?? null;
@@ -385,7 +388,9 @@ export const deleteClientById = async (scope: TenantScope, clientId: string): Pr
 export const listClientTimelineNotes = async (
   scope: TenantScope,
   clientId: string,
-  options: Pick<ListQueryOptions, 'page' | 'limit' | 'search'>
+  options: Pick<ListQueryOptions, 'page' | 'limit' | 'search'>,
+  /** The linked supplier record, when the contact has one: its notes belong to the same company. */
+  supplierId?: string | null
 ): Promise<ClientTimelineResult> => {
   await ConnectDb();
 
@@ -396,10 +401,10 @@ export const listClientTimelineNotes = async (
     };
   }
 
-  const conditions: Record<string, unknown> = {
-    linkedType: 'client',
-    linkedId: clientId,
-  };
+  const conditions: Record<string, unknown> =
+    supplierId && isValidObjectId(supplierId)
+      ? { $and: [{ $or: [{ linkedType: 'client', linkedId: clientId }, { linkedType: 'supplier', linkedId: supplierId }] }] }
+      : { linkedType: 'client', linkedId: clientId };
 
   if (options.search) {
     conditions.$or = [

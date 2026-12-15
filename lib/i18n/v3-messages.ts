@@ -12,15 +12,6 @@ type Tree = { [key: string]: string | Tree };
 
 export const v3Messages: { en: Record<string, Tree>; fr: Record<string, Tree> } = {
   en: {
-    clientRoles: {
-      label: 'Role on building jobs',
-      hint: 'Optional. Several roles are possible.',
-      all: 'All roles',
-      owner: 'Project owner',
-      bill_to: 'Billed client',
-      architect: 'Architect / project manager',
-      general_contractor: 'General contractor',
-    },
     quoteTerms: {
       siteAddress: 'Site address',
       siteAddressPlaceholder: 'Street, town',
@@ -43,7 +34,7 @@ export const v3Messages: { en: Record<string, Tree>; fr: Record<string, Tree> } 
       retentionNone: 'No retention',
       billTo: 'Bill to',
       billToSame: 'Same as the client',
-      billToHint: 'Who receives the invoices, when it is not the client (general contractor, property manager…).',
+      billToHint: 'Who receives the invoices, when it is not the client (project owner, general contractor, property manager…).',
       architect: 'Architect / project manager',
       validity: 'Validity (days)',
       validUntil: 'Valid until {date}',
@@ -93,15 +84,6 @@ export const v3Messages: { en: Record<string, Tree>; fr: Record<string, Tree> } 
     },
   },
   fr: {
-    clientRoles: {
-      label: 'Rôle sur les chantiers',
-      hint: 'Facultatif. Plusieurs rôles sont possibles.',
-      all: 'Tous les rôles',
-      owner: "Maître d'ouvrage",
-      bill_to: 'Client facturé',
-      architect: "Architecte / maître d'œuvre",
-      general_contractor: 'Entreprise générale',
-    },
     quoteTerms: {
       siteAddress: 'Adresse du chantier',
       siteAddressPlaceholder: 'Rue, ville',
@@ -123,8 +105,8 @@ export const v3Messages: { en: Record<string, Tree>; fr: Record<string, Tree> } 
       retentionLine: 'Retenue de garantie {percent}, libérée après {months} mois',
       retentionNone: 'Pas de retenue de garantie',
       billTo: 'Facturer à',
-      billToSame: 'Le maître d’ouvrage',
-      billToHint: "Qui reçoit les factures, quand ce n'est pas le maître d'ouvrage (entreprise générale, syndic…).",
+      billToSame: 'Le client',
+      billToHint: "Qui reçoit les factures, quand ce n'est pas le client (maître d'ouvrage, entreprise générale, syndic…).",
       architect: "Maître d'œuvre / Architecte",
       validity: 'Validité (jours)',
       validUntil: "Valable jusqu'au {date}",
@@ -144,7 +126,7 @@ export const v3Messages: { en: Record<string, Tree>; fr: Record<string, Tree> } 
       subjectTarget: 'Objet du devis',
       client: "Maître d'ouvrage",
       clientTarget: 'Existant : choisir · ou créer',
-      clientMismatch: "Le document indique « {name} », pas le maître d'ouvrage choisi pour cet import.",
+      clientMismatch: "Le document indique « {name} », pas le client choisi pour cet import.",
       siteAddress: 'Adresse du chantier',
       siteAddressTarget: 'Adresse du chantier du devis',
       validity: 'Validité',

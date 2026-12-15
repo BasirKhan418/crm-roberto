@@ -16,6 +16,7 @@ import { buildQuoteConversation } from '@/lib/quote-conversation';
 import { isTokenExpired } from "@/lib/tokens";
 import { createI18nKey } from "@/lib/i18n/messages";
 import { loadClientTerm, withCompanyTerms } from "@/lib/terminology-server";
+import { promoteProspectOnAcceptance } from "@/db/repository/contact";
 import { advanceLinkedProjectOnAcceptance } from "@/db/repository/work-item";
 
 interface RouteParams {
@@ -410,6 +411,8 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
 
   // v3 C3: a chantier the quote is filed in moves from « Prospect » to « Signé ».
   if (quote.companyId) await advanceLinkedProjectOnAcceptance({ companyId: String(quote.companyId), quoteId: String(quote._id) });
+  // « Contacts & Entreprises »: a prospect that signs is a client.
+  if (quote.companyId) await promoteProspectOnAcceptance({ companyId: String(quote.companyId), quoteId: String(quote._id) });
 
   // v3 I26: the signed PDF goes to the client and to the company (never blocks the confirmation).
   void sendSignedCopies(quote, { signedAt, signerName, locale: signLocale });

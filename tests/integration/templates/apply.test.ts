@@ -96,8 +96,9 @@ describe("applyTemplateToCompany", () => {
     const settings = await CompanySettings.findOne({ companyId: tenant.companyId }).lean<Record<string, unknown>>();
     expect(Object.fromEntries(Object.entries(settings!.terminology as Record<string, unknown>).map(([key, value]) => [key, value]))).toMatchObject({
       project: { en: "Job site", fr: "Chantier" },
-      client: { en: "Client", fr: "Maître d'ouvrage" },
     });
+    // A client and a project owner are two roles: the template no longer renames the one into the other.
+    expect(settings!.terminology).not.toHaveProperty("client");
     expect((settings!.productUnits as Array<{ code: string }>).map((unit) => unit.code)).toEqual(["m", "m2", "m3", "kg", "t", "h", "day", "lump_sum", "u"]);
     expect(settings!.dashboardWidgets).toEqual([
       { key: "construction.kpis", order: 0 },
@@ -273,7 +274,7 @@ describe("company routes", () => {
       "carpenter",
       "gardener",
     ]);
-    expect(body.items[0]).toMatchObject({ icon: "HardHat", version: 1, counts: { customFields: 7, workflows: 1, terminology: 6, productUnits: 9, dashboardWidgets: 4 } });
+    expect(body.items[0]).toMatchObject({ icon: "HardHat", version: 1, counts: { customFields: 7, workflows: 1, terminology: 4, productUnits: 9, dashboardWidgets: 4 } });
     expect(body.current).toEqual({ industryKey: null, appliedTemplates: [] });
   });
 
@@ -327,7 +328,7 @@ describe("B7 terminology on server documents", () => {
   const render = (companyId: mongoose.Types.ObjectId, locale: "en" | "fr") =>
     renderCompletionReportPdf({ locale, report: report(companyId), project: { number: "P-1", name: "Roof" }, client: { name: "ACME", rows: [] }, photos: [], showAmounts: false, signature: null });
 
-  it("a company without terminology keeps the built-in labels; after the construction template the PDF says Job site / Maître d'ouvrage", async () => {
+  it("a company without terminology keeps the built-in labels; after the construction template the PDF says Job site, and a client stays a client", async () => {
     const plain = (await extractPdfText(await render(tenant.companyId, "en"))).join("\n");
     expect(plain).toMatch(/Project/i);
     expect(plain).not.toMatch(/Job site/i);
@@ -337,7 +338,18 @@ describe("B7 terminology on server documents", () => {
     expect(english).toMatch(/Job site/i);
     const french = (await extractPdfText(await render(tenant.companyId, "fr"))).join("\n");
     expect(french).toMatch(/Chantier/i);
-    expect(french).toMatch(/Maître d'ouvrage/i);
+    expect(french).not.toMatch(/Maître d'ouvrage/i);
+  });
+
+  it("a company that applied the former construction template reads 'Client' again, without a migration", async () => {
+    await CompanySettings.updateOne({ companyId: tenant.companyId }, { $set: { terminology: { client: { en: "Client", fr: "Maître d'ouvrage" }, clients: { en: "Clients", fr: "Maîtres d'ouvrage" }, project: { en: "Job site", fr: "Chantier" } } } }, { upsert: true });
+    const sources = await loadTerminologySources(tenant.companyId);
+    expect(resolveTerm(sources, "client", "fr")).toBe("Client");
+    expect(resolveTerm(sources, "clients", "fr")).toBe("Clients");
+    expect(resolveTerm(sources, "project", "fr")).toBe("Chantier");
+    // A word the company chose itself is kept.
+    await CompanySettings.updateOne({ companyId: tenant.companyId }, { $set: { "terminology.client": { en: "Customer", fr: "Donneur d'ordre" } } });
+    expect(resolveTerm(await loadTerminologySources(tenant.companyId), "client", "fr")).toBe("Donneur d'ordre");
   });
 
   it("terminology sources: company renames win over the applied template; project-invoice label follows", async () => {

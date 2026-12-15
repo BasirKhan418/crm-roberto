@@ -85,8 +85,6 @@ export const INDUSTRY_TEMPLATE_SEEDS: Array<Record<string, unknown>> = [
       projects: L("Job sites", "Chantiers"),
       task: L("Work order", "Ordre de travail"),
       tasks: L("Work orders", "Ordres de travail"),
-      client: L("Client", "Maître d'ouvrage"),
-      clients: L("Clients", "Maîtres d'ouvrage"),
     },
     customFields: [
       // Test report v3 (I8, I23): site access goes in the chantier's access notes and the validity in the quote's own

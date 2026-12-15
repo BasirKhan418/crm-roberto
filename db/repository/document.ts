@@ -508,6 +508,8 @@ export async function listDocuments(params: {
   scope: TenantScope;
   access: DocumentAccess;
   query: DocumentListQuery;
+  /** 360° profile: the documents of the contact itself, of its supplier record or of its projects. */
+  contact?: { clientId: string | null; supplierId: string | null; projectIds: ReadonlyArray<ObjectIdT> };
 }): Promise<{ items: DocumentListItem[]; pagination: PaginationMeta }> {
   await ConnectDb();
   const companyId = oid(params.companyId);
@@ -522,8 +524,16 @@ export async function listDocuments(params: {
   if (query.category) documentMatch.category = query.category;
   if (search) documentMatch.name = search;
   if (projectScope) documentMatch.$and = [projectScope];
+  if (params.contact) {
+    const { clientId, supplierId, projectIds } = params.contact;
+    const anyOf: Record<string, unknown>[] = [{ projectId: { $in: [...projectIds] } }];
+    if (clientId) anyOf.push({ clientId: oid(clientId) });
+    if (supplierId) anyOf.push({ supplierId: oid(supplierId) });
+    documentMatch.$and = [...((documentMatch.$and as unknown[]) ?? []), { $or: anyOf }];
+  }
 
-  const includeLegacy = params.access.canViewClients && !query.category && !query.supplierId;
+  // A contact's own attachments have their list on the profile; a supplier record never has any.
+  const includeLegacy = params.access.canViewClients && !query.category && !query.supplierId && !params.contact;
   const legacyExtra: Record<string, unknown> = {};
   if (query.projectId) legacyExtra.projectId = oid(query.projectId);
   if (query.clientId) legacyExtra.clientId = oid(query.clientId);

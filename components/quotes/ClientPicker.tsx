@@ -277,6 +277,13 @@ export default function ClientPicker({
     setIsOpen(false);
   }
 
+  /** The contact typed in the form already exists: it is chosen instead of being created twice. */
+  async function handleExistingClient(clientId: string) {
+    const response = await fetch(`/api/clients/${clientId}`, { cache: 'no-store' });
+    const body = (await response.json()) as { data?: { client?: ClientOption } };
+    if (body.data?.client) await handleClientCreated(body.data.client);
+  }
+
   const dropdown = (
             <div
               ref={dropdownRef}
@@ -503,6 +510,7 @@ export default function ClientPicker({
         <AddClientModal
           onClose={() => setShowAddModal(false)}
           onCreated={handleClientCreated}
+          onUseExisting={(clientId) => void handleExistingClient(clientId)}
         />
       ) : null}
     </div>

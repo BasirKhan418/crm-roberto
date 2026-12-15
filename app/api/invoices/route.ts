@@ -195,6 +195,8 @@ export async function GET(request: NextRequest) {
     const searchParam = request.nextUrl.searchParams.get('search')?.trim();
     const sortParam = request.nextUrl.searchParams.get('sort');
     const clientIdParam = request.nextUrl.searchParams.get('clientId')?.trim();
+    // 360° profile: the invoices billed to this contact, or sent for its projects to someone else.
+    const contactIdParam = request.nextUrl.searchParams.get('contactId')?.trim();
     const pageParam = Number(request.nextUrl.searchParams.get('page') ?? '1');
     const limitParam = Number(request.nextUrl.searchParams.get('limit') ?? '10');
 
@@ -220,7 +222,7 @@ export async function GET(request: NextRequest) {
     const limit = Number.isFinite(limitParam) ? Math.max(1, Math.min(100, limitParam)) : 10;
     const skip = (page - 1) * limit;
 
-    if (clientIdParam && !objectIdSchema.safeParse(clientIdParam).success) {
+    if ([clientIdParam, contactIdParam].some((id) => id && !objectIdSchema.safeParse(id).success)) {
       return NextResponse.json({ success: false, message: createI18nKey("serverMessages.invalidClientId2") }, { status: 400 });
     }
 
@@ -297,6 +299,11 @@ export async function GET(request: NextRequest) {
     if (!cfFilters.ok) return cfFilters.response;
     if (cfFilters.conditions.length > 0) {
       query.$and = [...((query.$and as unknown[] | undefined) ?? []), ...cfFilters.conditions];
+    }
+
+    if (contactIdParam) {
+      const contactId = new mongoose.Types.ObjectId(contactIdParam);
+      query.$and = [...((query.$and as unknown[] | undefined) ?? []), { $or: [{ clientId: contactId }, { ownerClientId: contactId }] }];
     }
 
     const scopedQuery = scopedFilter(auth.tenant, 'userId', query);

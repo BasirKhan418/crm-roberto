@@ -1,6 +1,7 @@
 import { z } from 'zod';
 
 import { createI18nKey as i18nKey } from '@/lib/i18n/messages';
+import { CLIENT_ROLES } from '@/lib/clients/roles';
 import { customFieldsInputSchema } from "@/validators/custom-field.schema";
 
 const emptyToUndefined = (val: unknown) =>
@@ -71,6 +72,8 @@ export const updateSupplierSchema = z.object({
   iban: updatableOptionalText,
   notes: updatableOptionalText,
   tags: optionalSupplierTags,
+  /** Every role of this company as a contact (« Contacts & Entreprises »): joins or creates its contact record. */
+  roles: z.array(z.enum(CLIENT_ROLES)).min(1).max(CLIENT_ROLES.length).optional(),
 }).refine((data) => Object.keys(data).length > 0, {
   message: i18nKey('validation.updateAtLeastOneField'),
 });

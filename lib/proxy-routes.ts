@@ -17,6 +17,8 @@
 export const PROTECTED_ROUTE_PREFIXES = [
   '/dashboard',
   '/clients',
+  // « Contacts & Entreprises »: every contact and the categories that have no page of their own.
+  '/contacts',
   // Garage sector: customer vehicles.
   '/vehicles',
   '/suppliers',

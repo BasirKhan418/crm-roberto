@@ -1,6 +1,7 @@
 import { NextRequest } from "next/server";
 
 import Supplier from "@/db/models/Supplier";
+import { supplierListCondition } from "@/db/repository/supplier";
 import { authorizeCompanyRoute } from "@/lib/company-route-access";
 import { internalError } from "@/lib/custom-fields/http";
 import { handleListExport, isoDate } from "@/lib/exports/list-export";
@@ -22,8 +23,8 @@ export async function GET(request: NextRequest) {
       searchFields: ["fullName", "email", "phone", "city", "contactName"],
       filters: (params) => {
         const category = params.get("category");
-        if (!category) return {};
-        return CATEGORIES.includes(category) ? { category } : { error: "category" };
+        if (category && !CATEGORIES.includes(category)) return { error: "category" };
+        return { $and: [supplierListCondition(params.get("directory") === "1")], ...(category ? { category } : {}) };
       },
       columns: (record, locale): ExportRow =>
         locale === "fr"

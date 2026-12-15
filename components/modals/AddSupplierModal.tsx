@@ -4,6 +4,7 @@ import { useState } from 'react';
 
 import { toast } from 'sonner';
 
+import { DuplicateContactNotice } from '@/components/contacts/DuplicateContactNotice';
 import BaseAddModal from '@/components/modals/BaseAddModal';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -12,6 +13,9 @@ import { useLocale } from '@/components/providers/locale-provider';
 import { resolveTranslatedError } from '@/lib/i18n/messages';
 import { localizeServerMessage } from "@/lib/i18n/client-locale";
 import { noAutofill } from '@/lib/no-autofill';
+import type { ClientRole } from '@/lib/clients/roles';
+
+const SUPPLIER_ROLE: ClientRole[] = ['supplier'];
 
 interface AddSupplierModalProps {
   onClose: () => void;
@@ -138,6 +142,7 @@ export default function AddSupplierModal({ onClose, onSuccess }: AddSupplierModa
           <Label>{t.legalName}</Label>
           <Input value={form.fullName} onChange={(e) => setForm((p) => ({ ...p, fullName: e.target.value }))} />
         </div>
+        <DuplicateContactNotice name={form.fullName} vatNumber={form.vatNumber} roles={SUPPLIER_ROLE} onDone={onClose} />
         <div className="space-y-1.5">
           <Label>{t.contactName}</Label>
           <Input value={form.contactName} onChange={(e) => setForm((p) => ({ ...p, contactName: e.target.value }))} />

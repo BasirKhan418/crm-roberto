@@ -28,6 +28,9 @@ export interface SupplierRecord {
   vatNumber?: string | null;
   iban?: string | null;
   notes?: string | null;
+  /** The contact this supplier is linked to (several roles), if any. */
+  clientId?: string | null;
+  contactRoles?: string[] | null;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -83,6 +86,11 @@ export const createSupplier = async (
   return created.toObject() as SupplierRecord;
 };
 
+/** Suppliers to show: plain ones, and linked contacts that (still) have a supplier role. */
+export function supplierListCondition(directory: boolean): Record<string, unknown> {
+  return { $or: [{ clientId: null }, directory ? { contactRoles: 'supplier' } : { contactRoles: { $in: ['supplier', 'subcontractor'] } }] };
+}
+
 export const listSuppliers = async (
   scope: TenantScope,
   options: ListQueryOptions,
@@ -90,14 +98,16 @@ export const listSuppliers = async (
     category?: 'materials' | 'logistics' | 'services' | 'technology' | 'other';
     /** M02: custom-field conditions (lib/custom-fields/server.ts), combined with $and. */
     customFilters?: Record<string, unknown>[];
+    /** « Fournisseurs » page: suppliers only, without the contacts that are just subcontractors. */
+    directory?: boolean;
   }
 ): Promise<SupplierListResult> => {
   await ConnectDb();
 
-  const conditions: Record<string, unknown> = {};
-  if (filters?.customFilters?.length) {
-    conditions.$and = [...filters.customFilters];
-  }
+  const conditions: Record<string, unknown> = {
+    // A contact that is no longer a supplier keeps its record for its past orders, out of the lists.
+    $and: [supplierListCondition(Boolean(filters?.directory)), ...(filters?.customFilters ?? [])],
+  };
 
   if (filters?.category) {
     conditions.category = filters.category;

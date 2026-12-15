@@ -20,12 +20,17 @@ const InteractionSchema = new mongoose.Schema(
       index: true,
     },
 
+    // Exactly one of clientId / supplierId (a supplier without another role has no contact record).
     clientId: {
       type: mongoose.Schema.Types.ObjectId,
       ref: "Client",
-      required: true,
+      default: null,
+      required: function (this: { supplierId?: unknown }) {
+        return !this.supplierId;
+      },
       index: true,
     },
+    supplierId: { type: mongoose.Schema.Types.ObjectId, ref: "Supplier", default: null },
 
     type: {
       type: String,
@@ -62,6 +67,7 @@ InteractionSchema.plugin(companyIdFromOwnerPlugin, { ownerField: "user" });
 
 InteractionSchema.index({ user: 1, clientId: 1, date: -1 });
 InteractionSchema.index({ companyId: 1, createdAt: -1 });
+InteractionSchema.index({ companyId: 1, supplierId: 1, date: -1 }, { partialFilterExpression: { supplierId: { $type: "objectId" } } });
 // M03/B3: calendar feed (follow-up dates).
 InteractionSchema.index({ companyId: 1, followUpDate: 1 });
 

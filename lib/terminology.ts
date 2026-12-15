@@ -100,6 +100,20 @@ export function resolveTermOverride(
   return null;
 }
 
+const OWNER_LABEL = /^ma[iî]tres? d['’]ouvrage$/i;
+
+/**
+ * A customer and a project owner are two roles of a contact (lib/clients/roles.ts). The construction template used to
+ * rename "client" to « Maître d'ouvrage »: that rename is dropped when the terminology is read, so companies that
+ * applied the template say "Client" again without any data change. Other names ("Patient", "Copropriété"…) are kept.
+ */
+export function withoutOwnerAsClient(map: TerminologyMapLike): TerminologyMapLike {
+  if (!map) return map;
+  const entries = map instanceof Map ? [...map.entries()] : Object.entries(map);
+  const kept = entries.filter(([key, label]) => !((key === "client" || key === "clients") && OWNER_LABEL.test(label?.fr?.trim() ?? "")));
+  return kept.length === entries.length ? map : Object.fromEntries(kept);
+}
+
 /** The default label of a term (`terms.<key>.<count>`); an unknown key without a default returns the key itself. */
 export function defaultTerm(termKey: string, locale: TranslationLocale, count: TermCount = "one"): string {
   const normalized = normalizeKey(termKey, count);

@@ -10,7 +10,6 @@ import {
   SidebarContent,
   SidebarFooter,
   SidebarGroup,
-  SidebarGroupLabel,
   SidebarHeader,
   SidebarMenu,
   SidebarMenuButton,
@@ -20,102 +19,91 @@ import {
 import { useOpenFeedback } from "@/components/feedback/feedback-dialog"
 import { Skeleton } from "@/components/ui/skeleton"
 import { WorkspaceSwitcher } from "@/components/workspace-switcher"
-import { BoxesIcon, Building2Icon, CarFrontIcon, LifeBuoyIcon, CalendarIcon, CalendarOffIcon, CalendarRangeIcon, ClipboardListIcon, HardHatIcon, CheckSquareIcon, FileDownIcon, FileSpreadsheetIcon, FilesIcon, FileTextIcon, FolderKanbanIcon, LayoutDashboardIcon, MessageSquareIcon, NotebookPenIcon, PackageSearchIcon, ReceiptTextIcon, SettingsIcon, TruckIcon, UsersIcon, WalletCardsIcon } from "lucide-react"
+import { BoxesIcon, Building2Icon, CarFrontIcon, ChevronRightIcon, LifeBuoyIcon, CalendarIcon, CalendarOffIcon, CalendarRangeIcon, ClipboardListIcon, CompassIcon, DraftingCompassIcon, HandshakeIcon, HardHatIcon, CheckSquareIcon, FileDownIcon, FileSpreadsheetIcon, FilesIcon, FileTextIcon, FolderKanbanIcon, LandmarkIcon, LayoutDashboardIcon, MessageSquareIcon, NotebookPenIcon, PackageSearchIcon, ReceiptTextIcon, SettingsIcon, SunriseIcon, TruckIcon, UserPlusIcon, UsersIcon, WalletCardsIcon, WrenchIcon } from "lucide-react"
 import { useLocale } from "@/components/providers/locale-provider"
 import { useAuthMe } from "@/hooks/useAuthMe"
 import { canAccessCrmPath, getSettingsLandingPath, isNavPathHidden } from "@/lib/route-access"
 import { useTermFor } from "@/hooks/useTerm"
 import { useSidebarBadges } from "@/hooks/useSidebarBadges"
-import { CountBadgeRow } from "@/components/ui/count-badge"
+import { CountBadge, CountBadgeRow, type CountBadgeTone } from "@/components/ui/count-badge"
 import { useBusinessCenterNav } from "@/hooks/useBusinessCenterNav"
-import type { BusinessCenterNavKey } from "@/lib/business-center/nav"
+import { useContactCategories } from "@/hooks/useContactCategories"
+import { ALL_CONTACTS_URL, CONTACT_CATEGORY_URLS, isContactCategory } from "@/lib/contacts/categories"
 import { translate } from "@/lib/i18n/messages"
-import { isFieldServiceUser, usesVehicles } from "@/lib/industry/modules"
+import { isFieldServiceUser, showsSiteWork, usesVehicles } from "@/lib/industry/modules"
 import { companyText } from "@/lib/i18n/company-text"
+import { NAV_GROUPS, NAV_GROUPS_STORAGE_KEY, activeNavUrl, isGroupOpen, parseNavGroupState, type NavEntryKey, type NavGroupKey, type NavGroupState } from "@/lib/navigation/sidebar-groups"
+import { cn } from "@/lib/utils"
 
-// M03/F1: Business Center entries come from GET /api/sidebar (feature + view permission checked server-side).
-const BUSINESS_CENTER_ICONS: Record<BusinessCenterNavKey, React.ReactNode> = {
-  projects: <FolderKanbanIcon />,
-  tasks: <CheckSquareIcon />,
+const ICONS: Record<NavEntryKey, React.ReactNode> = {
+  field: <SunriseIcon />,
+  dashboard: <LayoutDashboardIcon />,
   calendar: <CalendarIcon />,
+  prospects: <UserPlusIcon />,
+  clients: <UsersIcon />,
+  owners: <LandmarkIcon />,
+  project_managers: <CompassIcon />,
+  architects: <DraftingCompassIcon />,
+  suppliers: <TruckIcon />,
+  subcontractors: <WrenchIcon />,
+  partners: <HandshakeIcon />,
+  vehicles: <CarFrontIcon />,
+  construction: <HardHatIcon />,
+  projects: <FolderKanbanIcon />,
+  tenders: <FileSpreadsheetIcon />,
+  tasks: <CheckSquareIcon />,
+  planning: <CalendarRangeIcon />,
+  catalogue: <PackageSearchIcon />,
+  quotes: <ReceiptTextIcon />,
+  invoices: <FileTextIcon />,
+  materials: <BoxesIcon />,
+  purchaseOrders: <ClipboardListIcon />,
+  expenses: <WalletCardsIcon />,
   documents: <FilesIcon />,
+  tickets: <MessageSquareIcon />,
+  absences: <CalendarOffIcon />,
+  notes: <NotebookPenIcon />,
+  exports: <FileDownIcon />,
+  settings: <SettingsIcon />,
+  companyProfile: <Building2Icon />,
 }
 
-// Label keys: projects.entityNamePlural is the single entity-name key M09 terminology wraps (termOr below).
-const BUSINESS_CENTER_LABEL_KEYS: Record<BusinessCenterNavKey, string> = {
-  projects: "projects.entityNamePlural",
-  tasks: "tasks.entityNamePlural",
+/**
+ * Entries opened by canAccessCrmPath (permission, plus the licence where the module needs one). The contact categories
+ * come from useContactCategories; projects, tasks, calendar and documents from GET /api/sidebar (checked server-side).
+ */
+const PATH_ENTRIES: ReadonlyArray<{ key: NavEntryKey; url: string }> = [
+  { key: "field", url: "/field" },
+  { key: "dashboard", url: "/dashboard" },
+  { key: "construction", url: "/construction" },
+  { key: "vehicles", url: "/vehicles" },
+  { key: "catalogue", url: "/catalogue" },
+  { key: "tenders", url: "/tenders" },
+  { key: "planning", url: "/planning" },
+  { key: "absences", url: "/team/absences" },
+  { key: "quotes", url: "/quotes" },
+  { key: "invoices", url: "/invoices" },
+  { key: "materials", url: "/materials" },
+  { key: "purchaseOrders", url: "/purchase-orders" },
+  { key: "tickets", url: "/tickets" },
+  { key: "expenses", url: "/expenses" },
+  { key: "exports", url: "/exports" },
+  { key: "notes", url: "/notes" },
+]
+
+/** Entries whose label is a company term (useTerm termOr: unchanged without terminology). */
+const TERM_LABELS: Partial<Record<NavEntryKey, { labelKey: string; term: string }>> = {
+  projects: { labelKey: "projects.entityNamePlural", term: "project" },
+  tasks: { labelKey: "tasks.entityNamePlural", term: "task" },
+}
+const MODULE_LABELS: Partial<Record<NavEntryKey, string>> = {
   calendar: "calendar.title",
   documents: "documents.entityNamePlural",
+  materials: "materials.entityNamePlural",
+  purchaseOrders: "purchaseOrders.entityNamePlural",
 }
 
-// M09/F1: entries whose label is a company term (useTerm termOr: unchanged without terminology).
-const BUSINESS_CENTER_TERM_KEYS: Partial<Record<BusinessCenterNavKey, string>> = {
-  projects: "project",
-  tasks: "task",
-}
-const NAV_TERM_KEYS: Partial<Record<NavKey, string>> = {
-  clients: "client",
-}
-
-type NavKey =
-  | "dashboard"
-  | "construction"
-  | "field"
-  | "clients"
-  | "vehicles"
-  | "suppliers"
-  | "catalogue"
-  | "tenders"
-  | "planning"
-  | "absences"
-  | "quotes"
-  | "invoices"
-  | "tickets"
-  | "expenses"
-  | "exports"
-  | "notes"
-  | "settings"
-  | "companyProfile"
-
-const navItems: ReadonlyArray<{
-  key: NavKey
-  url: string
-  icon: React.ReactNode
-}> = [
-  // M05/F3: "My day" (/field) for construction companies (canAccessCrmPath).
-  { key: "field", url: "/field", icon: <HardHatIcon /> },
-  { key: "dashboard", url: "/dashboard", icon: <LayoutDashboardIcon /> },
-  // M08/B4: global construction dashboard, right after Dashboard (construction feature AND constructionDashboard:view).
-  { key: "construction", url: "/construction", icon: <HardHatIcon /> },
-  { key: "clients", url: "/clients", icon: <UsersIcon /> },
-  // Garage sector: customer vehicles (trades whose template has the "vehicles" capability; clients:view).
-  { key: "vehicles", url: "/vehicles", icon: <CarFrontIcon /> },
-  { key: "suppliers", url: "/suppliers", icon: <TruckIcon /> },
-  { key: "catalogue", url: "/catalogue", icon: <PackageSearchIcon /> },
-  // M04/F1: shown only with tenders:view AND the construction feature (canAccessCrmPath).
-  { key: "tenders", url: "/tenders", icon: <FileSpreadsheetIcon /> },
-  // M05/F1: planning:view AND the construction feature (canAccessCrmPath), like tenders (M04-D29).
-  { key: "planning", url: "/planning", icon: <CalendarRangeIcon /> },
-  // M05/F2: absences:view AND the construction feature.
-  { key: "absences", url: "/team/absences", icon: <CalendarOffIcon /> },
-  { key: "quotes", url: "/quotes", icon: <ReceiptTextIcon /> },
-  { key: "invoices", url: "/invoices", icon: <FileTextIcon /> },
-  { key: "tickets", url: "/tickets", icon: <MessageSquareIcon /> },
-  { key: "expenses", url: "/expenses", icon: <WalletCardsIcon /> },
-  { key: "exports", url: "/exports", icon: <FileDownIcon /> },
-  { key: "notes", url: "/notes", icon: <NotebookPenIcon /> },
-  { key: "settings", url: "/settings", icon: <SettingsIcon /> },
-  { key: "companyProfile", url: "/profile", icon: <Building2Icon /> },
-]
-
-// M06/F1–F2: "Construction" group. Each entry needs the construction feature AND the module's view permission
-// (canAccessCrmPath); labels come from the materials / purchaseOrders i18n namespaces.
-type ConstructionNavKey = "materials" | "purchaseOrders"
-const constructionNavItems: ReadonlyArray<{ key: ConstructionNavKey; url: string; icon: React.ReactNode; labelKey: string }> = [
-  { key: "materials", url: "/materials", icon: <BoxesIcon />, labelKey: "materials.entityNamePlural" },
-  { key: "purchaseOrders", url: "/purchase-orders", icon: <ClipboardListIcon />, labelKey: "purchaseOrders.entityNamePlural" },
-]
+type BadgeItem = { count: number; tone: CountBadgeTone; title: string }
 
 // Fixed widths (no Math.random): the placeholder is rendered on the server too, so it must hydrate identically.
 const NAV_SKELETON_WIDTHS = ["55%", "48%", "62%", "44%", "58%", "50%", "66%", "46%", "60%", "52%"] as const
@@ -124,7 +112,6 @@ const sidebarMessages = {
   en: {
     tagline: "Business context, always ready",
     support: "Support",
-    workspace: "Workspace",
     badgeTitles: {
       accepted: (n: number) => `${n} new accepted`,
       quoteAccepted: (n: number) => `${n} accepted quote${n === 1 ? '' : 's'} not opened yet`,
@@ -142,9 +129,7 @@ const sidebarMessages = {
       field: "My day",
       dashboard: "Dashboard",
       construction: translate("en", "construction.nav"),
-      clients: "Clients",
       vehicles: "Vehicles",
-      suppliers: "Suppliers",
       catalogue: "Products & Services",
       tenders: "Tenders",
       planning: "Planning",
@@ -162,7 +147,6 @@ const sidebarMessages = {
   fr: {
     tagline: "Contexte métier, toujours prêt",
     support: "Support",
-    workspace: "Espace de travail",
     badgeTitles: {
       accepted: (n: number) => `${n} nouveau(x) accepté(s)`,
       quoteAccepted: (n: number) => `${n} devis accepté${n > 1 ? 's' : ''} pas encore ouvert${n > 1 ? 's' : ''}`,
@@ -180,9 +164,7 @@ const sidebarMessages = {
       field: "Ma journée",
       dashboard: "Tableau de bord",
       construction: translate("fr", "construction.nav"),
-      clients: "Clients",
       vehicles: "Véhicules",
-      suppliers: "Fournisseurs",
       catalogue: "Produits & Services",
       tenders: "Appels d'offres",
       planning: "Planning",
@@ -199,16 +181,43 @@ const sidebarMessages = {
   },
 } as const
 
+/** Open and closed groups, kept on the device. Read after the first render, so the server and the browser agree. */
+function useNavGroups() {
+  const [state, setState] = React.useState<NavGroupState>({})
+  React.useEffect(() => {
+    let stored: NavGroupState = {}
+    try {
+      stored = parseNavGroupState(window.localStorage.getItem(NAV_GROUPS_STORAGE_KEY))
+    } catch {
+      // Storage refused: the default groups are used.
+    }
+    if (Object.keys(stored).length > 0) setState((current) => ({ ...stored, ...current }))
+  }, [])
+  const setOpen = React.useCallback((group: NavGroupKey, open: boolean) => {
+    setState((current) => {
+      if (isGroupOpen(current, group) === open) return current
+      const next = { ...current, [group]: open }
+      try {
+        window.localStorage.setItem(NAV_GROUPS_STORAGE_KEY, JSON.stringify(next))
+      } catch {
+        // Storage refused: the choice lasts until the page is reloaded.
+      }
+      return next
+    })
+  }, [])
+  return { state, setOpen }
+}
+
 export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
   const pathname = usePathname()
   const { locale } = useLocale()
   const t = companyText(sidebarMessages[locale], locale)
   const { user, loading: authLoading } = useAuthMe()
   const { termOr } = useTermFor(user?.terminology)
-  const withTerm = (label: string, termKey: string | undefined) => (termKey ? termOr(label, termKey, { plural: true }) : label)
   const hiddenModules = user?.hiddenModules
   const { badges } = useSidebarBadges()
   const openFeedback = useOpenFeedback()
+  const contactCategories = useContactCategories()
   // Phones: the menu is a sheet over the page; it closes once a page is chosen (also the current one).
   const { isMobile, setOpenMobile } = useSidebar()
   React.useEffect(() => {
@@ -218,63 +227,112 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
     if (isMobile && (event.target as HTMLElement).closest("a[href]")) setOpenMobile(false)
   }
   const settingsUrl = getSettingsLandingPath(user?.role, user?.modulePermissions, user?.featureFlags)
-  const resolvedNavItems = navItems.map((item) =>
-    item.key === "settings" && settingsUrl ? { ...item, url: settingsUrl } : item
-  )
-  const { items: allBusinessCenterItems, ready: businessCenterReady } = useBusinessCenterNav(Boolean(user))
-  // M09/F1: modules the company hid leave the MENU only (hidden ≠ disabled: pages and APIs stay reachable).
+  const { items: businessCenterItems, ready: businessCenterReady } = useBusinessCenterNav(Boolean(user))
   const showNavPlaceholder = (authLoading && !user) || (Boolean(user) && !businessCenterReady)
-  const businessCenterItems = allBusinessCenterItems.filter((entry) => !isNavPathHidden(entry.url, hiddenModules))
-  const visibleNavItems = resolvedNavItems.filter((item) => {
-    if (item.key === "settings" && !settingsUrl) {
-      return false
-    }
 
-    if (item.key !== "settings" && item.key !== "companyProfile" && isNavPathHidden(item.url, hiddenModules)) {
-      return false
-    }
-
+  // ── what this user may open ────────────────────────────────────────────────
+  // M09/F1: modules the company hid leave the MENU only (hidden ≠ disabled: pages and APIs stay reachable).
+  const urls = new Map<NavEntryKey, string>()
+  for (const category of contactCategories) urls.set(category, CONTACT_CATEGORY_URLS[category])
+  for (const entry of businessCenterItems) if (!isNavPathHidden(entry.url, hiddenModules)) urls.set(entry.key, entry.url)
+  for (const { key, url } of PATH_ENTRIES) {
+    if (isNavPathHidden(url, hiddenModules)) continue
     // Garage sector: the vehicles page for trades with vehicles only; field-service trades (garage) have no
     // construction-site dashboard nor tenders.
-    if (item.key === "vehicles" && !usesVehicles(user)) return false
-    if ((item.key === "construction" || item.key === "tenders") && isFieldServiceUser(user)) return false
+    if (key === "vehicles" && !usesVehicles(user)) continue
+    if ((key === "construction" || key === "tenders") && isFieldServiceUser(user)) continue
+    if (canAccessCrmPath(url, user?.role, user?.modulePermissions, user?.featureFlags)) urls.set(key, url)
+  }
+  if (settingsUrl) urls.set("settings", settingsUrl)
+  urls.set("companyProfile", "/profile")
 
-    return canAccessCrmPath(item.url, user?.role, user?.modulePermissions, user?.featureFlags)
-  })
-  // Business Center entries follow the construction dashboard (M08/B4), else the dashboard, else they open the list.
-  const businessCenterAnchor: NavKey = visibleNavItems.some((entry) => entry.key === "construction")
-    ? "construction"
-    : visibleNavItems.some((entry) => entry.key === "dashboard")
-      ? "dashboard"
-      : "clients"
-  const visibleConstructionItems = constructionNavItems.filter(
-    (item) => !isNavPathHidden(item.url, hiddenModules) && canAccessCrmPath(item.url, user?.role, user?.modulePermissions, user?.featureFlags)
-  )
-  // Test report v3 (display): Materials and Purchase orders sat at the very bottom in a faint group of their own.
-  // They now follow the projects entry; the separate group is kept only when there is no projects entry.
-  const constructionFollowsProjects = businessCenterItems.some((entry) => entry.key === "projects")
-  const renderConstructionItem = (item: (typeof constructionNavItems)[number]) => {
-    const isActive = pathname === item.url || pathname.startsWith(`${item.url}/`)
-    const pendingApproval = item.key === "purchaseOrders" ? badges.purchaseOrders.pendingApproval : 0
-    return (
-      <SidebarMenuItem key={item.key}>
-        <SidebarMenuButton
-          asChild
-          isActive={isActive}
-          className="h-10 bg-transparent text-(--color-text-secondary) hover:bg-transparent hover:text-(--color-text-secondary) data-[active=true]:bg-(--color-background-info) data-[active=true]:text-(--color-text-info)"
-        >
-          <Link href={item.url} data-testid={`nav-${item.key}`}>
-            {item.icon}
-            <span>{translate(locale, item.labelKey)}</span>
-            {pendingApproval > 0 ? (
-              <CountBadgeRow
-                items={[{ count: pendingApproval, tone: "orange", title: translate(locale, "purchaseOrders.ui.pendingApprovalBadge", { count: pendingApproval }) }]}
-              />
-            ) : null}
-          </Link>
-        </SidebarMenuButton>
-      </SidebarMenuItem>
-    )
+  // ── current page ───────────────────────────────────────────────────────────
+  // A contact opens on one page whatever its role: the menu stays on the category it was opened from.
+  const [visited, setVisited] = React.useState<{ pathname: string; categoryUrl: string | null }>({ pathname: "", categoryUrl: null })
+  if (visited.pathname !== pathname) {
+    const isCategoryPage = Object.values(CONTACT_CATEGORY_URLS).includes(pathname)
+    const isRecord = pathname.startsWith("/clients/") || pathname.startsWith("/suppliers/")
+    setVisited({ pathname, categoryUrl: isCategoryPage ? pathname : isRecord ? visited.categoryUrl : null })
+  }
+  const settingsPage = settingsUrl !== null && (pathname === "/settings" || pathname.startsWith("/settings/"))
+  const activeUrl = settingsPage ? settingsUrl : (visited.categoryUrl ?? activeNavUrl(pathname, [...urls.values()]))
+
+  // ── labels and badges ──────────────────────────────────────────────────────
+  const labelOf = (key: NavEntryKey): string => {
+    if (isContactCategory(key)) return translate(locale, `contacts.categories.${key}`)
+    const term = TERM_LABELS[key]
+    if (term) return termOr(translate(locale, term.labelKey), term.term, { plural: true })
+    const moduleLabel = MODULE_LABELS[key]
+    return moduleLabel ? translate(locale, moduleLabel) : t.nav[key as keyof typeof t.nav]
+  }
+  const badgesOf = (key: NavEntryKey): BadgeItem[] => {
+    const list: BadgeItem[] = (() => {
+      switch (key) {
+        case "quotes":
+          return [
+            { count: badges.quotes.accepted, tone: "green", title: t.badgeTitles.quoteAccepted(badges.quotes.accepted) },
+            { count: badges.quotes.pending, tone: "orange", title: t.badgeTitles.quotePending(badges.quotes.pending) },
+            { count: badges.quotes.rejected, tone: "red", title: t.badgeTitles.quoteRejected(badges.quotes.rejected) },
+          ]
+        case "invoices":
+          return [
+            { count: badges.invoices.paid, tone: "green", title: t.badgeTitles.paid(badges.invoices.paid) },
+            { count: badges.invoices.pending, tone: "orange", title: t.badgeTitles.pending(badges.invoices.pending) },
+            { count: badges.invoices.overdue, tone: "red", title: t.badgeTitles.overdue(badges.invoices.overdue) },
+          ]
+        case "tickets":
+          return [{ count: badges.tickets.unread, tone: "red", title: t.badgeTitles.unreadTickets(badges.tickets.unread) }]
+        case "expenses":
+          return [
+            { count: badges.expenses.unpaid, tone: "orange", title: t.badgeTitles.unpaidExpenses(badges.expenses.unpaid) },
+            { count: badges.expenses.overdue, tone: "red", title: t.badgeTitles.overdueExpenses(badges.expenses.overdue) },
+          ]
+        case "purchaseOrders": {
+          const count = badges.purchaseOrders.pendingApproval
+          return [{ count, tone: "orange", title: translate(locale, "purchaseOrders.ui.pendingApprovalBadge", { count }) }]
+        }
+        case "tasks": {
+          const badge = businessCenterItems.find((entry) => entry.key === "tasks")?.badge
+          if (!badge) return []
+          return [
+            { count: badge.open - badge.overdue, tone: "blue", title: translate(locale, "tasks.badge.open", { count: badge.open }) },
+            { count: badge.overdue, tone: "red", title: translate(locale, "tasks.badge.overdue", { count: badge.overdue }) },
+          ]
+        }
+        default:
+          return []
+      }
+    })()
+    return list.filter((item) => item.count > 0)
+  }
+  const groupLabel = (key: NavGroupKey): string => {
+    if (key === "contacts") return translate(locale, "contacts.title")
+    if (key !== "projects") return translate(locale, `contacts.menu.${key}`)
+    if (showsSiteWork(user)) return translate(locale, "contacts.menu.sites")
+    const names = { projects: labelOf("projects"), tasks: labelOf("tasks") }
+    return translate(locale, urls.has("planning") ? "contacts.menu.withPlanning" : "contacts.menu.withTasks", names)
+  }
+
+  const groups = NAV_GROUPS.map((group) => {
+    const entries = (group.entries as ReadonlyArray<NavEntryKey>).flatMap((key) => {
+      const url = urls.get(key)
+      return url ? [{ key, url, active: url === activeUrl, badges: badgesOf(key) }] : []
+    })
+    return { key: group.key, entries, pending: entries.flatMap((entry) => entry.badges).reduce((sum, item) => sum + item.count, 0) }
+  }).filter((group) => group.entries.length > 0)
+
+  // ── open groups ────────────────────────────────────────────────────────────
+  // The group of the current page is open, unless the user closes it while on that page; the others stay as the user
+  // left them. A group opened only by going to its page closes again afterwards, so the menu stays short on a phone.
+  const { state: groupState, setOpen } = useNavGroups()
+  const [closedOnPage, setClosedOnPage] = React.useState<string | null>(null)
+  // « Tous les contacts » has no entry of its own, but belongs to the contacts.
+  const activeGroup = groups.find((group) => group.entries.some((entry) => entry.active))?.key ?? (pathname.startsWith(ALL_CONTACTS_URL) ? "contacts" : null)
+  const isOpen = (key: NavGroupKey) => (key === activeGroup ? closedOnPage !== pathname : isGroupOpen(groupState, key))
+  const toggleGroup = (key: NavGroupKey) => {
+    const next = !isOpen(key)
+    if (key === activeGroup) setClosedOnPage(next ? null : pathname)
+    setOpen(key, next)
   }
 
   // Keep the current page's menu item in view (e.g. Settings, at the bottom of a long menu). The sidebar
@@ -290,7 +348,7 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
     if (item.top < box.top || item.bottom > box.bottom) {
       active.scrollIntoView({ block: "nearest" })
     }
-  }, [pathname, showNavPlaceholder])
+  }, [pathname, activeGroup, showNavPlaceholder])
 
   return (
     <Sidebar collapsible="offcanvas" {...props}>
@@ -318,132 +376,66 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
           <WorkspaceSwitcher portal="crm" />
         </div>
       </SidebarHeader>
-      <SidebarContent ref={contentRef} onClickCapture={closeOnLink}>
-        <SidebarGroup className="pt-1">
-          <SidebarGroupLabel>{t.workspace}</SidebarGroupLabel>
-          <SidebarMenu className="px-2">
-            {/* First load only (nothing cached yet): neutral placeholders instead of a menu that fills in piece by piece. */}
-            {showNavPlaceholder
-              ? NAV_SKELETON_WIDTHS.map((width, index) => (
-                  <SidebarMenuItem key={`nav-skeleton-${index}`} aria-hidden="true" data-testid="nav-skeleton">
-                    <div className="flex h-10 items-center gap-2 px-2">
-                      <Skeleton className="size-4 rounded-md" />
-                      <Skeleton className="h-4" style={{ width }} />
-                    </div>
-                  </SidebarMenuItem>
-                ))
-              : null}
-            {showNavPlaceholder ? null : visibleNavItems.flatMap((item) => {
-              const businessEntries =
-                item.key === businessCenterAnchor
-                  ? businessCenterItems.flatMap((entry) => {
-                      const isActive = pathname === entry.url || pathname.startsWith(`${entry.url}/`)
-                      const badge = entry.badge
-                      const following = entry.key === "projects" ? visibleConstructionItems.map(renderConstructionItem) : []
-                      return [
-                        <SidebarMenuItem key={entry.key}>
-                          <SidebarMenuButton
-                            asChild
-                            isActive={isActive}
-                            className="h-10 bg-transparent text-(--color-text-secondary) hover:bg-transparent hover:text-(--color-text-secondary) data-[active=true]:bg-(--color-background-info) data-[active=true]:text-(--color-text-info)"
-                          >
-                            <Link href={entry.url} data-testid={`nav-${entry.key}`}>
-                              {BUSINESS_CENTER_ICONS[entry.key]}
-                              <span>{withTerm(translate(locale, BUSINESS_CENTER_LABEL_KEYS[entry.key]), BUSINESS_CENTER_TERM_KEYS[entry.key])}</span>
-                              {badge && badge.open > 0 ? (
-                                <CountBadgeRow
-                                  items={[
-                                    { count: badge.open - badge.overdue, tone: "blue", title: translate(locale, "tasks.badge.open", { count: badge.open }) },
-                                    { count: badge.overdue, tone: "red", title: translate(locale, "tasks.badge.overdue", { count: badge.overdue }) },
-                                  ]}
-                                />
-                              ) : null}
-                            </Link>
-                          </SidebarMenuButton>
-                        </SidebarMenuItem>,
-                        ...following,
-                      ]
-                    })
-                  : []
-              const node = (() => {
-              const isActive = pathname === item.url || pathname.startsWith(`${item.url}/`)
-
-              let badgeNode: React.ReactNode = null
-              if (item.key === "quotes") {
-                const { accepted, pending, rejected } = badges.quotes
-                if (accepted + pending + rejected > 0) {
-                  badgeNode = (
-                    <CountBadgeRow
-                      items={[
-                        { count: accepted, tone: "green", title: t.badgeTitles.quoteAccepted(accepted) },
-                        { count: pending, tone: "orange", title: t.badgeTitles.quotePending(pending) },
-                        { count: rejected, tone: "red", title: t.badgeTitles.quoteRejected(rejected) },
-                      ]}
-                    />
-                  )
-                }
-              } else if (item.key === "invoices") {
-                const { paid, pending, overdue } = badges.invoices
-                if (paid + pending + overdue > 0) {
-                  badgeNode = (
-                    <CountBadgeRow
-                      items={[
-                        { count: paid, tone: "green", title: t.badgeTitles.paid(paid) },
-                        { count: pending, tone: "orange", title: t.badgeTitles.pending(pending) },
-                        { count: overdue, tone: "red", title: t.badgeTitles.overdue(overdue) },
-                      ]}
-                    />
-                  )
-                }
-              } else if (item.key === "tickets") {
-                const unread = badges.tickets.unread
-                if (unread > 0) {
-                  badgeNode = (
-                    <CountBadgeRow items={[{ count: unread, tone: "red", title: t.badgeTitles.unreadTickets(unread) }]} />
-                  )
-                }
-              } else if (item.key === "expenses") {
-                const { unpaid, overdue } = badges.expenses
-                if (unpaid + overdue > 0) {
-                  badgeNode = (
-                    <CountBadgeRow
-                      items={[
-                        { count: unpaid, tone: "orange", title: t.badgeTitles.unpaidExpenses(unpaid) },
-                        { count: overdue, tone: "red", title: t.badgeTitles.overdueExpenses(overdue) },
-                      ]}
-                    />
-                  )
-                }
-              }
-
-              return (
-                <SidebarMenuItem key={item.key}>
-                  <SidebarMenuButton
-                    asChild
-                    isActive={isActive}
-                    className="h-10 bg-transparent text-(--color-text-secondary) hover:bg-transparent hover:text-(--color-text-secondary) data-[active=true]:bg-(--color-background-info) data-[active=true]:text-(--color-text-info)"
-                  >
-                    <Link href={item.url} data-testid={item.key === "tenders" || item.key === "planning" || item.key === "absences" || item.key === "field" || item.key === "construction" ? `nav-${item.key}` : undefined}>
-                      {item.icon}
-                      <span>{withTerm(t.nav[item.key], NAV_TERM_KEYS[item.key])}</span>
-                      {badgeNode}
-                    </Link>
-                  </SidebarMenuButton>
+      <SidebarContent ref={contentRef} onClickCapture={closeOnLink} className="gap-0">
+        {/* First load only (nothing cached yet): neutral placeholders instead of a menu that fills in piece by piece. */}
+        {showNavPlaceholder ? (
+          <SidebarGroup className="pt-1">
+            <SidebarMenu className="px-2">
+              {NAV_SKELETON_WIDTHS.map((width, index) => (
+                <SidebarMenuItem key={`nav-skeleton-${index}`} aria-hidden="true" data-testid="nav-skeleton">
+                  <div className="flex h-10 items-center gap-2 px-2">
+                    <Skeleton className="size-4 rounded-md" />
+                    <Skeleton className="h-4" style={{ width }} />
+                  </div>
                 </SidebarMenuItem>
-              )
-              })()
-              // Business Center entries follow the dashboard (or open the list when there is no dashboard). M08/B4: the
-              // construction dashboard sits right after Dashboard, so the Business Center entries follow it instead.
-              return item.key === "clients" ? [...businessEntries, node] : [node, ...businessEntries]
-            })}
-          </SidebarMenu>
-        </SidebarGroup>
-        {!showNavPlaceholder && !constructionFollowsProjects && visibleConstructionItems.length > 0 ? (
-          <SidebarGroup className="pt-0">
-            <SidebarGroupLabel>{translate(locale, "materials.ui.navGroup")}</SidebarGroupLabel>
-            <SidebarMenu className="px-2">{visibleConstructionItems.map(renderConstructionItem)}</SidebarMenu>
+              ))}
+            </SidebarMenu>
           </SidebarGroup>
-        ) : null}
+        ) : (
+          groups.map((group) => {
+            const open = isOpen(group.key)
+            const panelId = `nav-group-panel-${group.key}`
+            return (
+              <SidebarGroup key={group.key} className="py-0.5">
+                <button
+                  type="button"
+                  aria-expanded={open}
+                  aria-controls={panelId}
+                  data-testid={`nav-group-${group.key}`}
+                  onClick={() => toggleGroup(group.key)}
+                  className={cn(
+                    "flex min-h-10 w-full items-center gap-2 rounded-md px-2 text-left text-[13px] font-semibold text-sidebar-foreground outline-hidden ring-sidebar-ring transition-colors hover:bg-sidebar-accent focus-visible:ring-2",
+                    group.key === activeGroup && !open && "text-(--color-text-info)"
+                  )}
+                >
+                  <ChevronRightIcon aria-hidden="true" className={cn("size-4 shrink-0 text-muted-foreground transition-transform duration-200 motion-reduce:transition-none", open && "rotate-90")} />
+                  <span className="min-w-0 flex-1 truncate">{groupLabel(group.key)}</span>
+                  {/* A closed group still says that something inside is waiting. */}
+                  {!open ? <CountBadge count={group.pending} tone="slate" title={translate(locale, "contacts.menu.pending", { count: group.pending })} /> : null}
+                </button>
+                <div id={panelId} hidden={!open}>
+                  <SidebarMenu className="mt-0.5 ml-4 w-auto border-l border-sidebar-border pl-2">
+                    {group.entries.map((entry) => (
+                      <SidebarMenuItem key={entry.key}>
+                        <SidebarMenuButton
+                          asChild
+                          isActive={entry.active}
+                          className="h-9 bg-transparent text-(--color-text-secondary) hover:bg-transparent hover:text-(--color-text-secondary) data-[active=true]:bg-(--color-background-info) data-[active=true]:text-(--color-text-info)"
+                        >
+                          <Link href={entry.url} aria-current={entry.active ? "page" : undefined} data-testid={`nav-${entry.key}`}>
+                            {ICONS[entry.key]}
+                            <span>{labelOf(entry.key)}</span>
+                            <CountBadgeRow items={entry.badges} />
+                          </Link>
+                        </SidebarMenuButton>
+                      </SidebarMenuItem>
+                    ))}
+                  </SidebarMenu>
+                </div>
+              </SidebarGroup>
+            )
+          })
+        )}
       </SidebarContent>
       <SidebarFooter>
         <SidebarMenu className="px-1 pb-1">

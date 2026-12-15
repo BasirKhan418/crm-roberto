@@ -23,6 +23,7 @@ test.describe("tenders list (administrator)", () => {
     // Mobile: the sidebar is off-canvas and /dashboard redirects on its own, so open the page directly.
     if (!isMobileProject(testInfo.project.name)) {
       await page.goto("/dashboard");
+      await page.getByTestId("nav-group-projects").click();
       await page.getByTestId("nav-tenders").click();
       await expect(page).toHaveURL(/\/tenders$/);
     } else {
