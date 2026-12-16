@@ -74,6 +74,17 @@ const SignatureSchema = new mongoose.Schema(
   { _id: false }
 );
 
+/** Garage sector (automotive requirements §14): restitution data of a repair order's quality-control report. */
+const GarageRestitutionSchema = new mongoose.Schema(
+  {
+    finalMileageKm: { type: Number, default: null, min: 0, max: 5_000_000 },
+    testDrive: { type: Boolean, default: null },
+    testDriveNotes: { type: String, default: null, maxlength: 2000 },
+    recommendations: { type: String, default: null, maxlength: COMPLETION_TEXT_MAX },
+  },
+  { _id: false }
+);
+
 const CompletionReportSchema = new mongoose.Schema(
   {
     companyId: { type: ObjectId, ref: "Company", required: true, index: true },
@@ -89,6 +100,7 @@ const CompletionReportSchema = new mongoose.Schema(
     mediaIds: { type: [{ type: ObjectId, ref: "ProjectMedia" }], default: [] },
     reservations: { type: [ReservationSchema], default: [] },
     customerComments: { type: String, default: null, maxlength: COMPLETION_TEXT_MAX },
+    garage: { type: GarageRestitutionSchema, default: null },
     signature: { type: SignatureSchema, default: () => ({}) },
     sentAt: { type: Date, default: null },
     sentTo: { type: [String], default: [] },

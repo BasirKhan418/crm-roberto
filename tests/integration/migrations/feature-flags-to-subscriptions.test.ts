@@ -1,7 +1,7 @@
 /**
  * M09/B3: scripts/migrations/20261205-feature-flags-to-subscriptions.ts on the in-memory DB (00-GROUND-RULES §9):
  * companies with varied legacy flags (+ one suspended, one deleted) → dry run writes nothing → apply → every
- * company's resolved featureFlags (all 14 keys) equal the legacy flags → second apply creates 0 → pilot gets
+ * company's resolved featureFlags (all 15 keys) equal the legacy flags → second apply creates 0 → pilot gets
  * construction → a verification mismatch exits 2 and writes nothing → rollback deletes exactly the created
  * subscriptions and the resolution falls back to the legacy flags (M09-D4).
  */
@@ -88,7 +88,7 @@ describe("M09/B3 feature flags → subscriptions migration", () => {
     expect(await CompanySubscription.countDocuments()).toBe(0);
   });
 
-  it("apply → every company resolves to its legacy flags (14 keys), suspended mirrored, pilot gets construction; idempotent; rollback restores the legacy resolution", async () => {
+  it("apply → every company resolves to its legacy flags (15 keys), suspended mirrored, pilot gets construction; idempotent; rollback restores the legacy resolution", async () => {
     const legacyBefore = new Map<string, unknown>();
     for (const fixture of live()) legacyBefore.set(fixture.slug, await resolvedFlags(fixture.id));
     const companiesBefore = await Company.find({}).sort({ _id: 1 }).lean();
@@ -105,7 +105,7 @@ describe("M09/B3 feature flags → subscriptions migration", () => {
     for (const fixture of live()) {
       const subscription = await CompanySubscription.findOne({ companyId: fixture.id }).lean<{ planKey: string | null; status: string; source: string; billingCycle: string; overrides: Array<{ moduleKey: string; enabled: boolean; reason: string }> }>();
       expect(subscription).toMatchObject({ planKey: null, source: "manual", billingCycle: "custom", status: fixture.status === "suspended" ? "suspended" : "active" });
-      expect(subscription!.overrides).toHaveLength(14);
+      expect(subscription!.overrides).toHaveLength(15);
       const entitlements = await getCompanyEntitlements(fixture.id);
       expect(entitlements?.source).toBe("subscription");
       if (fixture.status === "suspended") {
@@ -156,7 +156,7 @@ describe("M09/B3 feature flags → subscriptions migration", () => {
     expect(report.mismatches).toContainEqual({ companyId: String(fixtures.allOff.id), slug: "all-off-co", key: "construction", expected: true, resolved: false });
     expect(await snapshot()).toEqual(before);
 
-    // A retired module that a company still has on is a mismatch too (every one of the 14 keys is compared).
+    // A retired module that a company still has on is a mismatch too (every one of the 15 keys is compared).
     await Company.updateOne({ _id: fixtures.allOff.id }, { $set: { "featureFlags.construction": false } });
     await mongoose.connection.db!.collection("moduledefinitions").updateOne({ key: "tickets" }, { $set: { isActive: false } });
     const retired = await runFeatureFlagsToSubscriptions({ mode: "dry-run", reportDir, now: NOW });

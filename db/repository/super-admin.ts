@@ -39,6 +39,7 @@ function normalizeFeatureFlags(flags?: Partial<CompanyFeatureFlagsDTO> | null) {
     voiceMessages: flags?.voiceMessages ?? false,
     videoMessages: flags?.videoMessages ?? false,
     aiTranscription: flags?.aiTranscription ?? false,
+    aiGarageAssist: flags?.aiGarageAssist ?? false,
   };
 }
 

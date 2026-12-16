@@ -25,6 +25,12 @@ const VehicleReminderSchema = new mongoose.Schema(
     label: { type: String, default: null, trim: true, maxlength: 120 },
     dueDate: { type: Date, required: true },
     dueMileageKm: { type: Number, default: null, min: 0 },
+    /**
+     * When the vehicle should reach `dueMileageKm` at the pace of its mileage readings, only when that comes before
+     * `dueDate` (requirements §13: "whichever comes first"). Refreshed when the mileage or the reminder changes; the
+     * notifications use it instead of the due date when set.
+     */
+    estimatedDueDate: { type: Date, default: null },
     intervalMonths: { type: Number, default: null, min: 1, max: 120 },
     intervalKm: { type: Number, default: null, min: 100, max: 500000 },
     /** Days before the due date when the company (and the customer) are told. */
@@ -47,6 +53,7 @@ const VehicleReminderSchema = new mongoose.Schema(
 
 VehicleReminderSchema.index({ companyId: 1, vehicleId: 1, status: 1, dueDate: 1 });
 VehicleReminderSchema.index({ status: 1, dueDate: 1, companyNotifiedAt: 1 });
+VehicleReminderSchema.index({ status: 1, estimatedDueDate: 1 }, { partialFilterExpression: { estimatedDueDate: { $type: "date" } } });
 
 export type VehicleReminderDocument = mongoose.InferSchemaType<typeof VehicleReminderSchema> & { _id: mongoose.Types.ObjectId };
 

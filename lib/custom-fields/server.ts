@@ -141,6 +141,7 @@ const OWNER_FIELD: Record<CustomFieldEntity, string> = {
   invoice: "userId",
   project: "createdBy",
   task: "createdBy",
+  vehicle: "createdBy",
 };
 
 /** The record's stored custom values (company-scoped), or null when the record is not visible. */

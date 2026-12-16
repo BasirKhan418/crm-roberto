@@ -6,6 +6,7 @@ import { useEffect, useState } from 'react';
 import { CarFrontIcon, PlusIcon, SearchIcon } from 'lucide-react';
 
 import { useLocale } from '@/components/providers/locale-provider';
+import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import EmptyState from '@/components/ui/EmptyState';
 import ErrorMessage from '@/components/ui/ErrorMessage';
@@ -17,13 +18,24 @@ import { VehicleFormDialog } from '@/components/vehicles/VehicleFormDialog';
 import { useIsMobile } from '@/hooks/use-mobile';
 import { useVehicles, type VehicleItem } from '@/hooks/useVehicles';
 import { translate } from '@/lib/i18n/messages';
-import { formatMileage, vehicleLabel } from '@/lib/vehicles/format';
+import { formatMileage, vehicleContactRoles, vehicleLabel } from '@/lib/vehicles/format';
 
 /**
  * Garage sector: vehicles of the company (vehicles page) or of one customer (client page tab), with search, the
  * last mileage and the next maintenance. Rows open /vehicles/[id].
  */
-export function VehicleList({ clientId, canCreate, showClient = !clientId }: { clientId?: string; canCreate: boolean; showClient?: boolean }) {
+export function VehicleList({
+  clientId,
+  contactId,
+  canCreate,
+  showClient = !clientId && !contactId,
+}: {
+  clientId?: string;
+  /** Client 360°: the vehicles this contact owns, is billed for, leases or insures (with the role of each). */
+  contactId?: string;
+  canCreate: boolean;
+  showClient?: boolean;
+}) {
   const { locale } = useLocale();
   const isMobile = useIsMobile();
   const t = (key: string, vars?: Record<string, string | number>) => translate(locale, `vehicles.${key}`, vars);
@@ -38,8 +50,29 @@ export function VehicleList({ clientId, canCreate, showClient = !clientId }: { c
 
   const { vehicles, isLoading, error, mutate } = useVehicles({
     clientId,
+    contactId,
     q: search,
   });
+  const ownerFor = clientId ?? contactId;
+
+  const roles = (vehicle: VehicleItem) => {
+    if (!contactId) return null;
+    const list = vehicleContactRoles(vehicle, contactId);
+    return (
+      <span className="inline-flex flex-wrap items-center gap-1">
+        {list.map((role) => (
+          <Badge key={role} variant={role === 'owner' ? 'secondary' : 'outline'} data-testid={`vehicle-role-${role}`}>
+            {t(`contactRoles.${role}`)}
+          </Badge>
+        ))}
+        {!list.includes('owner') && vehicle.clientName ? (
+          <Link href={`/clients/${vehicle.clientId}`} className="text-xs text-muted-foreground hover:underline">
+            {t('ownedBy', { name: vehicle.clientName })}
+          </Link>
+        ) : null}
+      </span>
+    );
+  };
 
   const nextMaintenance = (vehicle: VehicleItem) =>
     vehicle.nextReminder ? (
@@ -52,7 +85,7 @@ export function VehicleList({ clientId, canCreate, showClient = !clientId }: { c
     );
 
   return (
-    <div className="space-y-3" data-testid={clientId ? 'client-vehicles' : 'vehicles-list'}>
+    <div className="space-y-3" data-testid={ownerFor ? 'client-vehicles' : 'vehicles-list'}>
       <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
         <div className="relative sm:w-80">
           <SearchIcon className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden />
@@ -78,7 +111,7 @@ export function VehicleList({ clientId, canCreate, showClient = !clientId }: { c
       {isLoading && !vehicles ? (
         <Skeleton className="h-40 w-full rounded-xl" />
       ) : !vehicles || vehicles.length === 0 ? (
-        <EmptyState message={search ? t('emptySearch') : clientId ? t('emptyClient') : t('empty')} />
+        <EmptyState message={search ? t('emptySearch') : ownerFor ? t('emptyClient') : t('empty')} />
       ) : isMobile ? (
         <ul className="space-y-2">
           {vehicles.map((vehicle) => (
@@ -90,6 +123,7 @@ export function VehicleList({ clientId, canCreate, showClient = !clientId }: { c
                   <span className="truncate text-sm text-muted-foreground">{vehicleLabel(vehicle)}</span>
                 </div>
                 {showClient && vehicle.clientName ? <p className="mt-1 text-sm">{vehicle.clientName}</p> : null}
+                {contactId ? <div className="mt-1">{roles(vehicle)}</div> : null}
                 <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
                   {vehicle.mileageKm != null ? <span>{formatMileage(vehicle.mileageKm, locale)}</span> : null}
                   {nextMaintenance(vehicle)}
@@ -108,6 +142,7 @@ export function VehicleList({ clientId, canCreate, showClient = !clientId }: { c
                   {t('fields.make')} / {t('fields.model')}
                 </TableHead>
                 {showClient ? <TableHead>{t('client')}</TableHead> : null}
+                {contactId ? <TableHead>{t('contactRole')}</TableHead> : null}
                 <TableHead>{t('fields.vin')}</TableHead>
                 <TableHead className="text-right">{t('fields.lastMileage')}</TableHead>
                 <TableHead>{t('fields.nextReminder')}</TableHead>
@@ -133,6 +168,7 @@ export function VehicleList({ clientId, canCreate, showClient = !clientId }: { c
                       )}
                     </TableCell>
                   ) : null}
+                  {contactId ? <TableCell>{roles(vehicle)}</TableCell> : null}
                   <TableCell className="font-mono text-xs">{vehicle.vin ?? '—'}</TableCell>
                   <TableCell className="text-right tabular-nums">{vehicle.mileageKm != null ? formatMileage(vehicle.mileageKm, locale) : '—'}</TableCell>
                   <TableCell>{nextMaintenance(vehicle)}</TableCell>
@@ -143,7 +179,7 @@ export function VehicleList({ clientId, canCreate, showClient = !clientId }: { c
         </div>
       )}
 
-      <VehicleFormDialog open={createOpen} onOpenChange={setCreateOpen} clientId={clientId ?? null} onSaved={() => mutate()} />
+      <VehicleFormDialog open={createOpen} onOpenChange={setCreateOpen} clientId={ownerFor ?? null} onSaved={() => mutate()} />
     </div>
   );
 }

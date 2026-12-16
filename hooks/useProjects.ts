@@ -11,6 +11,15 @@ export type ProjectStatus = 'draft' | 'planned' | 'in_progress' | 'on_hold' | 'c
 export type PersonRef = { _id: string; name: string };
 
 /** A project as returned by GET /api/projects (money keys absent without projectFinancials). */
+export type RepairOrderItem = {
+  priority?: string | null;
+  diagnosis?: string | null;
+  arrivalAt?: string | null;
+  expectedCompletionAt?: string | null;
+  pickupAt?: string | null;
+  resourceId?: string | null;
+};
+
 export type ProjectListItem = {
   _id: string;
   number: string;
@@ -39,6 +48,8 @@ export type ProjectListItem = {
   /** Garage sector: the vehicle of the repair order and its details at that time. */
   vehicleId?: string | null;
   vehicleSnapshot?: VehicleSnapshot | null;
+  /** Garage sector: priority, diagnosis, arrival / expected completion / pickup and the workshop resource. */
+  repairOrder?: RepairOrderItem | null;
   createdBy: string;
   updatedAt?: string;
   [key: string]: unknown;

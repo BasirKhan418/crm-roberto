@@ -16,7 +16,8 @@ export function projectAccessOf(auth: Granted, canManage = auth.permissions.canM
 }
 
 /** Repository failure → JSON response (validation-like shape when the failure names a field). */
-export function failureResponse(failure: { status: number; message: string; field?: string }): NextResponse {
+/** `details`: extra payload of the failure (e.g. the existing record of a 409 duplicate). */
+export function failureResponse(failure: { status: number; message: string; field?: string; details?: Record<string, unknown> }): NextResponse {
   if (failure.field && failure.status === 400) {
     return NextResponse.json(
       {
@@ -29,7 +30,7 @@ export function failureResponse(failure: { status: number; message: string; fiel
       { status: 400 }
     );
   }
-  return NextResponse.json({ success: false, message: failure.message, ...(failure.field ? { field: failure.field } : {}) }, { status: failure.status });
+  return NextResponse.json({ success: false, message: failure.message, ...(failure.field ? { field: failure.field } : {}), ...(failure.details ?? {}) }, { status: failure.status });
 }
 
 export function internalError(label: string, error: unknown): NextResponse {

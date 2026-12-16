@@ -59,6 +59,11 @@ export type CalendarItem = {
     attendeeUserIds: string[];
     clientId: string | null;
     projectId: string | null;
+    /** Garage sector: vehicle, bay / lift, intervention, last confirmation sent to the customer. */
+    vehicleId?: string | null;
+    resourceId?: string | null;
+    interventionType?: string | null;
+    confirmationSentAt?: string | null;
     reminders: Array<{ minutesBefore: number; channels: string[] }>;
     createdBy: string;
   };
@@ -165,7 +170,7 @@ async function eventItems(ctx: Ctx): Promise<CalendarItem[]> {
   const rows = await CalendarEvent.find(filter)
     .sort({ start: 1 })
     .limit(SOURCE_LIMIT)
-    .select("_id title description location type start end allDay attendeeUserIds clientId projectId reminders createdBy")
+    .select("_id title description location type start end allDay attendeeUserIds clientId projectId vehicleId resourceId interventionType confirmationSentAt reminders createdBy")
     .lean<CalendarEventRow[]>();
   return rows.map((row) => ({
     id: `event-${String(row._id)}`,
@@ -185,6 +190,10 @@ async function eventItems(ctx: Ctx): Promise<CalendarItem[]> {
       attendeeUserIds: (row.attendeeUserIds ?? []).map(String),
       clientId: row.clientId ? String(row.clientId) : null,
       projectId: row.projectId ? String(row.projectId) : null,
+      vehicleId: row.vehicleId ? String(row.vehicleId) : null,
+      resourceId: row.resourceId ? String(row.resourceId) : null,
+      interventionType: row.interventionType ?? null,
+      confirmationSentAt: row.confirmationSentAt ? new Date(row.confirmationSentAt).toISOString() : null,
       reminders: (row.reminders ?? []).map((reminder) => ({ minutesBefore: reminder.minutesBefore, channels: [...reminder.channels] })),
       createdBy: String(row.createdBy),
     },

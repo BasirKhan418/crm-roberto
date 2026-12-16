@@ -5,6 +5,7 @@ import ConnectDb from '@/db/connectDb';
 import Invoice from '@/db/models/Invoice';
 import Payment from '@/db/models/Payment';
 import { createActivityLog } from '@/db/repository/activity';
+import { syncClaimOfInvoice } from '@/db/repository/claim-billing';
 import { authorizeCompanyRoute } from '@/lib/company-route-access';
 import { invalidateConstructionDashboard } from '@/lib/construction/dashboard-cache';
 import { payableTotalOf, type InvoiceRetention } from '@/lib/construction/retention';
@@ -79,7 +80,7 @@ function serializePayment(payment: Record<string, unknown>) {
   };
 }
 
-async function recomputeInvoiceState(tenant: TenantScope, invoice: {
+async function recomputeInvoiceState(tenant: TenantScope, userId: string, invoice: {
   _id: mongoose.Types.ObjectId;
   totalIncludingTax?: number;
   retention?: InvoiceRetention | null;
@@ -115,6 +116,8 @@ async function recomputeInvoiceState(tenant: TenantScope, invoice: {
   // Only the payment fields change. The invoice is loaded with a few fields, so a full save() would re-run the
   // number and deposit checks without the fields they need (a TEST- or custom-pattern number failed them).
   await Invoice.updateOne(scopedFilter(tenant, 'userId', { _id: invoice._id }), { $set: changes });
+  // Garage sector (§15): an insurance claim whose invoices are all paid is settled.
+  await syncClaimOfInvoice(tenant.companyId, invoice._id, userId);
 
   return {
     totalPaid,
@@ -242,7 +245,7 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
       paidAt: new Date(),
     });
 
-    const invoiceSnapshot = await recomputeInvoiceState(auth.tenant, invoice);
+    const invoiceSnapshot = await recomputeInvoiceState(auth.tenant, auth.user.id, invoice);
 
     await createActivityLog(auth.user.id, {
       action: 'invoice_payment_received',
@@ -354,7 +357,7 @@ export async function PATCH(request: NextRequest, { params }: RouteParams) {
     payment.source = 'manual';
     await payment.save();
 
-    const invoiceSnapshot = await recomputeInvoiceState(auth.tenant, invoice);
+    const invoiceSnapshot = await recomputeInvoiceState(auth.tenant, auth.user.id, invoice);
 
     await createActivityLog(auth.user.id, {
       action: 'invoice_payment_updated',
@@ -437,7 +440,7 @@ export async function DELETE(request: NextRequest, { params }: RouteParams) {
     };
 
     await payment.deleteOne();
-    const invoiceSnapshot = await recomputeInvoiceState(auth.tenant, invoice);
+    const invoiceSnapshot = await recomputeInvoiceState(auth.tenant, auth.user.id, invoice);
 
     await createActivityLog(auth.user.id, {
       action: 'invoice_payment_deleted',

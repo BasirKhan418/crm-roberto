@@ -1,6 +1,7 @@
 import mongoose, { type Model } from "mongoose";
 import { vehicleLinkFields } from "./vehicle-snapshot";
 
+import { REPAIR_PRIORITIES } from "@/lib/garage/constants";
 import { PROJECT_STATUSES } from "@/lib/projects/status";
 
 /**
@@ -17,6 +18,22 @@ const WorkflowHistoryEntrySchema = new mongoose.Schema(
     by: { type: ObjectId, ref: "User" },
     at: { type: Date, default: Date.now },
     comment: { type: String, default: null, maxlength: 1000 },
+  },
+  { _id: false }
+);
+
+/**
+ * Garage sector (automotive requirements §5, §7): the workshop data of a repair order. The requested work is the
+ * project description; estimated labour is budget.hours and actual labour the time entries.
+ */
+const RepairOrderSchema = new mongoose.Schema(
+  {
+    priority: { type: String, enum: REPAIR_PRIORITIES, default: "normal" },
+    diagnosis: { type: String, default: null, maxlength: 5000 },
+    arrivalAt: { type: Date, default: null },
+    expectedCompletionAt: { type: Date, default: null },
+    pickupAt: { type: Date, default: null },
+    resourceId: { type: ObjectId, ref: "WorkshopResource", default: null },
   },
   { _id: false }
 );
@@ -48,6 +65,7 @@ const ProjectSchema = new mongoose.Schema(
     },
     // Garage sector: the vehicle this document is for (db/models/vehicle-snapshot.ts).
     ...vehicleLinkFields,
+    repairOrder: { type: RepairOrderSchema, default: null },
     sourceQuoteId: { type: ObjectId, ref: "Quote", default: null },
     // Test report v3 I22: who the chantier's invoices are addressed to (null = the client, i.e. the maître d'ouvrage),
     // with its details as on the signed quote, and the optional architecte / maître d'œuvre.
@@ -84,6 +102,10 @@ ProjectSchema.index(
   { unique: true, name: "project_company_source_quote", partialFilterExpression: { sourceQuoteId: { $type: "objectId" } } }
 );
 ProjectSchema.index({ companyId: 1, workflowStep: 1, updatedAt: -1 });
+ProjectSchema.index(
+  { companyId: 1, "repairOrder.resourceId": 1, "repairOrder.arrivalAt": 1 },
+  { partialFilterExpression: { "repairOrder.resourceId": { $type: "objectId" } } }
+);
 
 export type ProjectStatus = (typeof PROJECT_STATUSES)[number];
 

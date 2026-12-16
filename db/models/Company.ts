@@ -20,6 +20,8 @@ const CompanyFeatureFlagsSchema = new mongoose.Schema(
     voiceMessages: { type: Boolean, default: false },
     videoMessages: { type: Boolean, default: false },
     aiTranscription: { type: Boolean, default: false },
+    // Garage sector (§19): AI step of scans and assisted reports (paid option, off by default).
+    aiGarageAssist: { type: Boolean, default: false },
   },
   { _id: false }
 );

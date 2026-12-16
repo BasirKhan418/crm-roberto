@@ -16,10 +16,10 @@ import { Textarea } from '@/components/ui/textarea';
 import { ReminderDueBadge } from '@/components/vehicles/ReminderDueBadge';
 import { nativeSelectClass } from '@/components/vehicles/VehicleFormDialog';
 import { apiFieldErrors, apiMessageText, sendBusinessRequest } from '@/hooks/business-query';
-import type { VehicleItem, VehicleReminderItem } from '@/hooks/useVehicles';
+import { useMaintenancePresets, type MaintenancePresetItem, type VehicleItem, type VehicleReminderItem } from '@/hooks/useVehicles';
 import { formatDay } from '@/lib/business-center/format';
 import { translate } from '@/lib/i18n/messages';
-import { addMonths, formatMileage, VEHICLE_REMINDER_KINDS } from '@/lib/vehicles/format';
+import { addMonths, formatMileage, VEHICLE_REMINDER_KIND_ORDER } from '@/lib/vehicles/format';
 import { cn } from '@/lib/utils';
 
 type FormState = {
@@ -34,23 +34,22 @@ type FormState = {
   notes: string;
 };
 
-const DEFAULT_INTERVAL: Record<string, string> = {
-  service: '12',
-  inspection: '12',
-  tyres: '6',
-  other: '',
-};
-
-function defaultState(): FormState {
+/**
+ * A new reminder: no interval is assumed (automotive requirements §13). When the garage set one for the type in
+ * Settings → Maintenance, it is filled in and the form says so; the user confirms it by saving.
+ */
+function defaultState(kind: string, presets: ReadonlyArray<MaintenancePresetItem>): FormState {
+  const preset = presets.find((item) => item.kind === kind);
+  const str = (value: number | null | undefined) => (value == null ? '' : String(value));
   return {
-    kind: 'service',
+    kind,
     label: '',
-    dueDate: addMonths(new Date(), 12).toISOString().slice(0, 10),
+    dueDate: addMonths(new Date(), preset?.intervalMonths ?? 12).toISOString().slice(0, 10),
     dueMileageKm: '',
-    intervalMonths: DEFAULT_INTERVAL.service,
-    intervalKm: '',
-    leadDays: '14',
-    notifyCustomer: false,
+    intervalMonths: str(preset?.intervalMonths),
+    intervalKm: str(preset?.intervalKm),
+    leadDays: str(preset?.leadDays ?? 14),
+    notifyCustomer: preset?.notifyCustomer ?? false,
     notes: '',
   };
 }
@@ -244,11 +243,24 @@ function ReminderFormDialog({ vehicleId, state, onClose, onSaved }: { vehicleId:
 function ReminderFormBody({ vehicleId, editing, onClose, onSaved }: { vehicleId: string; editing: VehicleReminderItem | null; onClose: () => void; onSaved: () => Promise<void> }) {
   const { locale } = useLocale();
   const t = (key: string) => translate(locale, `vehicles.reminders.${key}`);
-  const [form, setForm] = useState<FormState>(() => (editing ? fromReminder(editing) : defaultState()));
+  const { presets } = useMaintenancePresets(!editing);
+  const [form, setForm] = useState<FormState>(() => (editing ? fromReminder(editing) : defaultState('service', [])));
+  // The presets arrive after the first render: fill them in once, unless the user already changed the form.
+  const [presetsApplied, setPresetsApplied] = useState(false);
+  const [touched, setTouched] = useState(false);
+  if (!editing && presets && !presetsApplied) {
+    setPresetsApplied(true);
+    if (!touched) setForm((current) => defaultState(current.kind, presets));
+  }
+  const presetFor = (kind: string) => (editing ? undefined : presets?.find((item) => item.kind === kind));
+  const usedPreset = presetFor(form.kind);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [pending, setPending] = useState(false);
 
-  const set = <K extends keyof FormState>(key: K, value: FormState[K]) => setForm((current) => ({ ...current, [key]: value }));
+  const set = <K extends keyof FormState>(key: K, value: FormState[K]) => {
+    setTouched(true);
+    setForm((current) => ({ ...current, [key]: value }));
+  };
 
   async function submit(event: React.FormEvent) {
     event.preventDefault();
@@ -297,15 +309,13 @@ function ReminderFormBody({ vehicleId, editing, onClose, onSaved }: { vehicleId:
             value={form.kind}
             onChange={(event) => {
               const kind = event.target.value;
-              setForm((current) => ({
-                ...current,
-                kind,
-                intervalMonths: editing ? current.intervalMonths : (DEFAULT_INTERVAL[kind] ?? ''),
-              }));
+              setTouched(true);
+              // A new reminder takes the garage's interval for the type (or none); an edited one keeps its own.
+              setForm((current) => (editing ? { ...current, kind } : { ...defaultState(kind, presets ?? []), label: current.label, notes: current.notes, dueMileageKm: current.dueMileageKm }));
             }}
             data-testid="reminder-kind"
           >
-            {VEHICLE_REMINDER_KINDS.map((kind) => (
+            {VEHICLE_REMINDER_KIND_ORDER.map((kind) => (
               <option key={kind} value={kind}>
                 {t(`kinds.${kind}`)}
               </option>
@@ -351,6 +361,12 @@ function ReminderFormBody({ vehicleId, editing, onClose, onSaved }: { vehicleId:
           {error('leadDays')}
         </div>
       </div>
+      {usedPreset ? (
+        <p className="text-xs text-muted-foreground" data-testid="reminder-preset-applied">
+          {t('presetApplied')}
+        </p>
+      ) : null}
+      {form.dueMileageKm.trim() !== '' ? <p className="text-xs text-muted-foreground">{t('whicheverFirst')}</p> : null}
       <div className="flex items-start gap-2 rounded-lg border p-3">
         <Checkbox id="reminder-notifyCustomer" checked={form.notifyCustomer} onCheckedChange={(value) => set('notifyCustomer', value === true)} data-testid="reminder-notify-customer" />
         <div className="space-y-0.5">

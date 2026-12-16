@@ -162,6 +162,7 @@ const en = {
     names: {
       'operations.overview': 'Operations overview (projects, tasks, appointments)',
       'construction.kpis': 'Construction KPIs',
+      'garage.kpis': 'Workshop KPIs',
       'construction.alerts': 'Construction alerts',
       'construction.charts': 'Construction charts',
       'financial.overview': 'Financial overview',
@@ -339,6 +340,7 @@ const fr: Messages = {
     names: {
       'operations.overview': "Vue d'activité (projets, tâches, rendez-vous)",
       'construction.kpis': 'Indicateurs chantier',
+      'garage.kpis': 'Indicateurs atelier',
       'construction.alerts': 'Alertes chantier',
       'construction.charts': 'Graphiques chantier',
       'financial.overview': 'Vue financière',

@@ -35,6 +35,7 @@ import { scopedFilter, type TenantScope } from "@/lib/tenant";
 import { buildPagination, type PaginationMeta } from "@/utils/api/query";
 import type { CreateProjectInput, ProjectLinkType, ProjectListQuery } from "@/validators/project.schema";
 import { assertTrialCapacity, recordTrialUsage } from "@/db/repository/trial";
+import { resolveRepairOrder, type RepairOrderValue } from "@/db/repository/workshop";
 
 type IdLike = string | mongoose.Types.ObjectId;
 type Failure = { success: false; status: number; message: string; field?: string };
@@ -69,6 +70,8 @@ export type ProjectRow = {
   /** Garage sector: the vehicle of a repair order (db/models/vehicle-snapshot.ts). */
   vehicleId?: mongoose.Types.ObjectId | null;
   vehicleSnapshot?: Record<string, unknown> | null;
+  /** Garage sector: priority, diagnosis, arrival / expected completion / pickup and the workshop resource. */
+  repairOrder?: Partial<RepairOrderValue> | null;
   /** Test report v3 I22: invoices' addressee (null = the client) and the optional architecte / maître d'œuvre. */
   billToClientId?: mongoose.Types.ObjectId | null;
   billToSnapshot?: Record<string, unknown> | null;
@@ -342,6 +345,8 @@ export async function createProject(params: {
   if (refError) return refError;
   const parties = await projectParties(params.scope, input, input.clientId);
   if (!parties.ok) return parties.failure;
+  const repairOrder = await resolveRepairOrder({ companyId, input: input.repairOrder });
+  if (!repairOrder.success) return repairOrder;
 
   const extras = params.extras ?? {};
   const base = {
@@ -367,6 +372,7 @@ export async function createProject(params: {
     ...parties.set,
     ...(extras.billTo ? extras.billTo : {}),
     ...(extras.vehicle ?? {}),
+    ...(repairOrder.data ? { repairOrder: repairOrder.data } : {}),
   };
   // A project that starts further along (from a signed quote: "planned") starts in the step that goes with it.
   const payload = await applyInitialWorkflowStep({
@@ -571,8 +577,11 @@ export async function updateProject(params: {
   if (clientChanges && (await hasLinkedRecords(companyId, existing._id))) return fail(409, "projects.clientLocked", "clientId");
   const parties = await projectParties(params.scope, input, clientChanges ? (input.clientId as string) : String(existing.clientId));
   if (!parties.ok) return parties.failure;
+  const repairOrder = await resolveRepairOrder({ companyId, input: input.repairOrder, existing: existing.repairOrder ?? null });
+  if (!repairOrder.success) return repairOrder;
 
   const set: Record<string, unknown> = { updatedBy: oid(params.access.userId) };
+  if (repairOrder.data !== undefined) set.repairOrder = repairOrder.data;
   if (input.name !== undefined) set.name = input.name;
   if (input.description !== undefined) set.description = input.description ?? null;
   if (clientChanges) set.clientId = oid(input.clientId as string);
@@ -639,6 +648,16 @@ function auditable(row: ProjectRow): Record<string, unknown> {
     billToClientId: row.billToClientId ? String(row.billToClientId) : null,
     architectClientId: row.architectClientId ? String(row.architectClientId) : null,
     customFields: row.customFields ?? {},
+    repairOrder: row.repairOrder
+      ? {
+          priority: row.repairOrder.priority ?? "normal",
+          diagnosis: row.repairOrder.diagnosis ?? null,
+          arrivalAt: row.repairOrder.arrivalAt ? new Date(row.repairOrder.arrivalAt).toISOString() : null,
+          expectedCompletionAt: row.repairOrder.expectedCompletionAt ? new Date(row.repairOrder.expectedCompletionAt).toISOString() : null,
+          pickupAt: row.repairOrder.pickupAt ? new Date(row.repairOrder.pickupAt).toISOString() : null,
+          resourceId: row.repairOrder.resourceId ? String(row.repairOrder.resourceId) : null,
+        }
+      : null,
   };
 }
 

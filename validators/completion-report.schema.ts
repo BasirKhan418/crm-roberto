@@ -55,6 +55,16 @@ export const updateCompletionReportSchema = z
     customerComments: longText,
     /** true = re-read the work items and accepted amendments into the snapshots (draft only). */
     refreshSnapshot: z.boolean().optional(),
+    /** Garage sector (§14): final mileage, test drive and recommendations; merged into the stored block. */
+    garage: z
+      .object({
+        finalMileageKm: z.preprocess((value) => (value === "" ? null : value), z.number().int(i18nKey("garage.validation.invalidNumber")).min(0, i18nKey("garage.validation.invalidNumber")).max(5_000_000, i18nKey("garage.validation.invalidNumber")).nullable().optional()),
+        testDrive: z.boolean().nullable().optional(),
+        testDriveNotes: z.preprocess(emptyToNull, z.string().trim().max(2000, i18nKey("completion.validation.textTooLong")).nullable().optional()),
+        recommendations: longText,
+      })
+      .strip()
+      .optional(),
   })
   .strip();
 export type UpdateCompletionReportInput = z.infer<typeof updateCompletionReportSchema>;

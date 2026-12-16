@@ -3,6 +3,7 @@ import type Stripe from 'stripe';
 import ConnectDb from '@/db/connectDb';
 import Payment from '@/db/models/Payment';
 import { createActivityLog } from '@/db/repository/activity';
+import { syncClaimOfInvoice } from '@/db/repository/claim-billing';
 import { invalidateConstructionDashboard } from '@/lib/construction/dashboard-cache';
 import { resolveInvoiceTenantScope, findInvoiceForCheckoutSession } from '@/lib/payments/invoice-tenant';
 import { sendPaymentReceiptForSucceededPayment } from '@/lib/payments/sendPaymentReceiptForSucceededPayment';
@@ -135,6 +136,8 @@ export async function finalizeStripeInvoiceCheckoutSession(
   }
 
   await invoice.save();
+  // Garage sector (§15): an insurance claim whose invoices are all paid is settled.
+  await syncClaimOfInvoice(tenant.companyId, invoice._id, String(invoice.userId));
 
   if (paymentInserted && paymentRecord) {
     await createActivityLog(String(invoice.userId), {

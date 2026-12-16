@@ -23,6 +23,7 @@ import Company from "@/db/models/Company";
 import DocumentModel from "@/db/models/Document";
 import Project from "@/db/models/Project";
 import WorkItem from "@/db/models/WorkItem";
+import { isFieldServiceCompany } from "@/lib/industry/company-industry";
 import {
   amendmentFinanceFailure,
   auditAmendment,
@@ -311,6 +312,9 @@ export async function acceptPublicAmendment(params: {
 
   const amendment = context.amendment;
   const signatureKey = amendmentStorageKey({ companyId: amendment.companyId, projectId: amendment.projectId, amendmentId: amendment._id, file: "signature.png" });
+  // Garages (field-service trades) have no work items: the accepted additional work stays on the amendment, where the
+  // repair order's final invoice picks it up (automotive requirements §8). Building trades get their work items.
+  const fieldService = await isFieldServiceCompany(amendment.companyId);
   const session = await mongoose.startSession();
   try {
     await session.withTransaction(async () => {
@@ -335,7 +339,7 @@ export async function acceptPublicAmendment(params: {
       await getStorageDriver().putObject({ key: signatureKey, body: signature.png, contentType: "image/png" });
       let applied: AppliedAmendment;
       try {
-        applied = await applyAmendmentToWorkItems({ session, amendment: claimed, now });
+        applied = fieldService ? applyAmendment({ workItems: [], lines: toAmendmentLineInputs(claimed.lines) }) : await applyAmendmentToWorkItems({ session, amendment: claimed, now });
       } catch (error) {
         throw new DecisionAbort(amendmentFinanceFailure(error));
       }

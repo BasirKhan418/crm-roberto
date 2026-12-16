@@ -11,7 +11,7 @@ import { Button } from '@/components/ui/button';
 import { apiMessageText } from '@/hooks/business-query';
 import { completionApi, type CompletionReport } from '@/hooks/useCompletionReports';
 import { COMPLETION_MEDIA_MAX } from '@/lib/construction/constants';
-import type { TranslationLocale } from '@/lib/i18n/messages';
+import { translate, type TranslationLocale } from '@/lib/i18n/messages';
 
 /**
  * M07/F4: read-only report (sent, signed, refused, superseded, or a draft for a user without completion:edit). A SIGNED
@@ -84,9 +84,35 @@ export function CompletionReportView({
         </div>
       ) : null}
 
-      <CompletionSection title={t('work.title')} id={`completion-view-work-${report._id}`}>
-        <CompletionWorkTable lines={report.workSnapshot} locale={locale} idPrefix="completion-view" />
-      </CompletionSection>
+      {report.garage ? (
+        <CompletionSection title={translate(locale, 'garage.completion.section')} id={`completion-view-garage-${report._id}`}>
+          <dl className="grid gap-3 text-sm sm:grid-cols-2" data-testid="completion-view-garage">
+            <div>
+              <dt className="text-xs text-muted-foreground">{translate(locale, 'garage.completion.finalMileage')}</dt>
+              <dd className="font-medium">{report.garage.finalMileageKm != null ? `${report.garage.finalMileageKm.toLocaleString(locale === 'en' ? 'en-GB' : 'fr-FR')} km` : '—'}</dd>
+            </div>
+            <div>
+              <dt className="text-xs text-muted-foreground">{translate(locale, 'garage.completion.testDrive')}</dt>
+              <dd className="font-medium">
+                {report.garage.testDrive == null ? '—' : translate(locale, report.garage.testDrive ? 'garage.completion.testDriveDone' : 'garage.completion.testDriveNotDone')}
+                {report.garage.testDriveNotes ? <span className="block text-xs font-normal text-muted-foreground">{report.garage.testDriveNotes}</span> : null}
+              </dd>
+            </div>
+            {report.garage.recommendations ? (
+              <div className="sm:col-span-2">
+                <dt className="text-xs text-muted-foreground">{translate(locale, 'garage.completion.recommendations')}</dt>
+                <dd className="whitespace-pre-wrap">{report.garage.recommendations}</dd>
+              </div>
+            ) : null}
+          </dl>
+        </CompletionSection>
+      ) : null}
+
+      {report.workSnapshot.length > 0 || !report.garage ? (
+        <CompletionSection title={t('work.title')} id={`completion-view-work-${report._id}`}>
+          <CompletionWorkTable lines={report.workSnapshot} locale={locale} idPrefix="completion-view" />
+        </CompletionSection>
+      ) : null}
 
       <CompletionSection title={t('amendments.title')} id={`completion-view-amendments-${report._id}`}>
         <CompletionAmendmentList lines={report.amendmentSnapshot} locale={locale} />

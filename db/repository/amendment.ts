@@ -28,6 +28,7 @@ import Client from "@/db/models/Client";
 import Company from "@/db/models/Company";
 import ProjectMedia from "@/db/models/ProjectMedia";
 import User from "@/db/models/User";
+import Quote from "@/db/models/Quote";
 import WorkItem from "@/db/models/WorkItem";
 import { loadTerminologySources } from "@/db/repository/industry-templates";
 import { emitActivityChanged } from "@/lib/activity-events";
@@ -125,6 +126,7 @@ export type AmendmentRow = {
   suggestedLines?: Array<{ description: string; unit?: string | null; quantity?: number | null }>;
   status: AmendmentStatus;
   lines: AmendmentLineRow[];
+  invoiceId?: ObjectIdT | null;
   totals?: { netExclTax?: number; vat?: number; netInclTax?: number } | null;
   contractTotalsBefore?: { exclTax?: number | null; inclTax?: number | null } | null;
   contractTotalsAfter?: { exclTax?: number | null; inclTax?: number | null } | null;
@@ -197,6 +199,8 @@ export type AmendmentView = {
   signedPdfUrl: string | null;
   appliedAt: string | null;
   cancelledAt: string | null;
+  /** Garage sector: the invoice of this accepted additional work, once invoiced. */
+  invoiceId: string | null;
   createdBy: Person;
   createdAt: string | null;
   updatedAt: string | null;
@@ -267,6 +271,7 @@ export function amendmentView(row: AmendmentRow, options: { canViewFinancials: b
     signedPdfUrl: row.signedPdfStorageKey ? `${base}?version=signed` : null,
     appliedAt: iso(row.appliedAt),
     cancelledAt: iso(row.cancelledAt),
+    invoiceId: row.invoiceId ? String(row.invoiceId) : null,
     createdBy: person(row.createdBy),
     createdAt: iso(row.createdAt),
     updatedAt: iso(row.updatedAt),
@@ -333,6 +338,23 @@ export function contractTotalsOf(items: readonly FinanceWorkItem[]): { exclTax: 
   const exclTax = contractTotalFromWorkItems(items);
   const vat = items.filter(isBillableItem).reduce((sum, wi) => sum + vatOf(lineValue(wi.unitPriceExclTax, wi.contractQuantity), wi.vatRate), 0);
   return { exclTax, inclTax: exclTax + vat };
+}
+
+/**
+ * The contract an amendment changes. With work items (building trades): their contract totals. Without (garage repair
+ * orders, automotive requirements §8): the accepted quotes of the project plus the amendments already accepted, so the
+ * customer sees the original agreement and what the additional work adds to it.
+ */
+export async function projectContractTotals(companyId: ObjectIdT, projectId: ObjectIdT, items: readonly FinanceWorkItem[]): Promise<{ exclTax: number; inclTax: number }> {
+  if (items.length > 0) return contractTotalsOf(items);
+  const [quotes, accepted] = await Promise.all([
+    Quote.find({ companyId, projectId, status: "accepted" }).select("totalExcludingTax totalIncludingTax").lean<Array<{ totalExcludingTax?: number | null; totalIncludingTax?: number | null }>>(),
+    Amendment.find({ companyId, projectId, status: "accepted", deletedAt: null }).select("totals").lean<Array<{ totals?: { netExclTax?: number | null; netInclTax?: number | null } | null }>>(),
+  ]);
+  return {
+    exclTax: quotes.reduce((sum, quote) => sum + (quote.totalExcludingTax ?? 0), 0) + accepted.reduce((sum, row) => sum + (row.totals?.netExclTax ?? 0), 0),
+    inclTax: quotes.reduce((sum, quote) => sum + (quote.totalIncludingTax ?? 0), 0) + accepted.reduce((sum, row) => sum + (row.totals?.netInclTax ?? 0), 0),
+  };
 }
 
 /** FinanceError of applyAmendment → HTTP failure on the offending line (`lines.<i>.…`). */
@@ -513,7 +535,7 @@ export async function amendmentContractPreview(params: { companyId: IdLike; proj
   const row = await findAmendment(companyId, params.projectId, params.amendmentId);
   if (!row || (row.status !== "reported" && row.status !== "draft")) return null;
   const items = (await projectWorkItems(companyId, params.projectId)).map(financeWorkItem);
-  const before = contractTotalsOf(items);
+  const before = await projectContractTotals(companyId, params.projectId, items);
   if ((row.lines ?? []).length === 0) return { before, after: { ...before } };
   try {
     const applied = applyAmendment({ workItems: items, lines: toAmendmentLineInputs(row.lines) });
@@ -815,7 +837,7 @@ export async function sendAmendment(params: {
   } catch (error) {
     return amendmentFinanceFailure(error);
   }
-  const before = contractTotalsOf(items);
+  const before = await projectContractTotals(companyId, projectId, items);
   const after = { exclTax: before.exclTax + applied.totals.netExclTax, inclTax: before.inclTax + applied.totals.netInclTax };
 
   const token = generateExternalToken();

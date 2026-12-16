@@ -1,6 +1,7 @@
 /**
  * Garage sector: maintenance reminder pass (run with the calendar cron, every minute).
- * An open reminder is notified once (dueDate − leadDays ≤ now): the bell entry to the company members who manage
+ * An open reminder is notified once (effective due date − leadDays ≤ now; the effective due date is the estimated
+ * date of the due mileage when it comes before the due date, requirements §13 "whichever comes first"): the bell entry to the company members who manage
  * clients (companyNotifiedAt claim), and, when notifyCustomer is set and the client has an email, one email to the
  * customer (customerNotifiedAt claim). Every send is claimed first with a conditional update, so repeated or
  * concurrent runs never double-send. Archived vehicles and suspended / deleted companies are skipped.
@@ -52,12 +53,15 @@ function kindText(locale: NotifyLocale, reminder: Pick<ReminderRow, "kind" | "la
 
 export async function runVehicleReminderPass(now: Date = new Date()): Promise<VehicleReminderTotals> {
   const totals: VehicleReminderTotals = { company: 0, customer: 0, failed: 0 };
+  const horizon = new Date(now.getTime() + MAX_LEAD_DAYS * DAY_MS);
   const candidates = await VehicleReminder.find({
     status: "open",
-    dueDate: { $lte: new Date(now.getTime() + MAX_LEAD_DAYS * DAY_MS) },
-    $or: [{ companyNotifiedAt: null }, { notifyCustomer: true, customerNotifiedAt: null, customerSkippedAt: null }],
-    // Notification day reached: dueDate − leadDays ≤ now.
-    $expr: { $lte: ["$dueDate", { $add: [now, { $multiply: [{ $ifNull: ["$leadDays", 14] }, DAY_MS] }] }] },
+    $and: [
+      { $or: [{ dueDate: { $lte: horizon } }, { estimatedDueDate: { $lte: horizon } }] },
+      { $or: [{ companyNotifiedAt: null }, { notifyCustomer: true, customerNotifiedAt: null, customerSkippedAt: null }] },
+    ],
+    // Notification day reached: (estimatedDueDate ?? dueDate) − leadDays ≤ now.
+    $expr: { $lte: [{ $ifNull: ["$estimatedDueDate", "$dueDate"] }, { $add: [now, { $multiply: [{ $ifNull: ["$leadDays", 14] }, DAY_MS] }] }] },
   })
     .sort({ dueDate: 1 })
     .limit(BATCH)

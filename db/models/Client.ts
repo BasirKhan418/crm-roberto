@@ -46,6 +46,25 @@ const ClientSchema = new mongoose.Schema(
       default: [],
     },
 
+    // Garage sector (automotive requirements §16): the fleet maintenance agreement of a company customer.
+    fleetAgreement: {
+      type: new mongoose.Schema(
+        {
+          reference: { type: String, default: null, trim: true, maxlength: 80 },
+          startsAt: { type: Date, default: null },
+          endsAt: { type: Date, default: null },
+          labourDiscountPercent: { type: Number, default: null, min: 0, max: 100 },
+          partsDiscountPercent: { type: Number, default: null, min: 0, max: 100 },
+          includedServices: { type: String, default: null, trim: true, maxlength: 2000 },
+          notes: { type: String, default: null, trim: true, maxlength: 2000 },
+          updatedAt: { type: Date, default: null },
+          updatedBy: { type: mongoose.Schema.Types.ObjectId, ref: "User", default: null },
+        },
+        { _id: false }
+      ),
+      default: null,
+    },
+
     fullName: {
       type: String,
       required: [true, "Client name is required"],

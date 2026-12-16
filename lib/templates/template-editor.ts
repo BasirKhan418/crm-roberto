@@ -146,6 +146,7 @@ export const KNOWN_DASHBOARD_WIDGETS = [
   "construction.kpis",
   "construction.alerts",
   "construction.charts",
+  "garage.kpis",
   "financial.overview",
   "financial.collection",
   "tasks.mine",

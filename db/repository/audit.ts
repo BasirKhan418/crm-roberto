@@ -99,7 +99,13 @@ export type AuditEntity =
   | "companyExport"
   // Platform settings and public registrations (add only)
   | "platform"
-  | "registration";
+  | "registration"
+  // Garage sector (add only)
+  | "workshopResource"
+  | "vehicleReception"
+  | "insuranceClaim"
+  | "tyreSet"
+  | "portalAccess";
 
 type AuditSource = "ui" | "api" | "system";
 

@@ -23,7 +23,10 @@ export function buildKey(path: string, params: Record<string, QueryValue> = {}):
   return query ? `${path}?${query}` : path;
 }
 
-export type BusinessRequestResult<T> = { ok: true; status: number; data: T } | { ok: false; status: number; message: string; errors?: Array<{ field: string; message: string }> };
+/** A failure keeps the whole JSON body in `payload` (extra details such as the existing record of a 409). */
+export type BusinessRequestResult<T> =
+  | { ok: true; status: number; data: T }
+  | { ok: false; status: number; message: string; errors?: Array<{ field: string; message: string }>; payload?: Record<string, unknown> };
 
 /** JSON request; never throws for HTTP errors (the caller shows the translated message). */
 export async function sendBusinessRequest<T = Record<string, unknown>>(url: string, method: 'POST' | 'PUT' | 'PATCH' | 'DELETE', body?: unknown): Promise<BusinessRequestResult<T>> {
@@ -34,7 +37,7 @@ export async function sendBusinessRequest<T = Record<string, unknown>>(url: stri
       body: body === undefined ? undefined : JSON.stringify(body),
     });
     const payload = (await response.json().catch(() => ({}))) as T & { message?: string; errors?: Array<{ field: string; message: string }> };
-    if (!response.ok) return { ok: false, status: response.status, message: payload.message ?? `HTTP ${response.status}`, errors: payload.errors };
+    if (!response.ok) return { ok: false, status: response.status, message: payload.message ?? `HTTP ${response.status}`, errors: payload.errors, payload: payload as Record<string, unknown> };
     return { ok: true, status: response.status, data: payload };
   } catch {
     return { ok: false, status: 0, message: 'common.genericErrorRefresh' };

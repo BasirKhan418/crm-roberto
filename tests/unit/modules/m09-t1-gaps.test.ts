@@ -1,11 +1,11 @@
 /**
  * M09 §7 T1 gap audit (Wave 3). The existing T1 files cover each rule with chosen examples; these tests
  * close what they leave open:
- *  1. Every legacy flag combination (2^13 × 3 aiTenderImport states = 24,576 companies):
+ *  1. Every legacy flag combination (2^14 × 3 aiTenderImport states = 49,152 companies):
  *     - without a subscription the resolver returns the legacy flags exactly (M09-D4);
  *     - with the licence the B3 migration plans (planKey null, one override per key) it returns the legacy flags
  *       minus what the catalogue dependencies switch off (construction → businessCenter; voice / video / AI tender →
- *       construction; AI transcription → voice), and the migration's verification reports a mismatch for exactly
+ *       construction; AI transcription → voice; garage AI assistance → construction), and the migration's verification reports a mismatch for exactly
  *       those combinations (so --apply can never silently change a company's modules);
  *     - the same planned licence, suspended, keeps the flags of the active one once reactivated (no data loss).
  *  2. Cents: every euro amount the Super Admin UI accepts round-trips to the same integer cents (no float drift:
@@ -68,7 +68,7 @@ const companyOf = (featureFlags: Partial<CompanyFeatureFlags>, status = "active"
 });
 
 describe("T1 gap: legacy flags ↔ the migrated licence, every combination", () => {
-  it("covers 24,576 legacy shapes: legacy resolution is exact; the migrated licence = legacy minus dependencies; verification flags exactly the differences", () => {
+  it("covers 49,152 legacy shapes: legacy resolution is exact; the migrated licence = legacy minus dependencies; verification flags exactly the differences", () => {
     let combinations = 0;
     let dependencyBlocked = 0;
     for (const flags of legacyCombinations()) {
@@ -90,7 +90,7 @@ describe("T1 gap: legacy flags ↔ the migrated licence, every combination", () 
       expect(mismatch).toBe(blocked);
       if (blocked) dependencyBlocked += 1;
     }
-    expect(combinations).toBe(24_576);
+    expect(combinations).toBe(49_152);
     // Sanity: both outcomes occur (dependency-consistent companies migrate silently, the others are reported).
     expect(dependencyBlocked).toBeGreaterThan(0);
     expect(dependencyBlocked).toBeLessThan(combinations);

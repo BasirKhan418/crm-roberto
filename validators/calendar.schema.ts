@@ -29,6 +29,12 @@ const baseFields = {
   clientId: z.preprocess(emptyToNull, objectId.nullable().optional()),
   projectId: z.preprocess(emptyToNull, objectId.nullable().optional()),
   reminders: z.array(reminderSchema).max(5, "calendar.validation.tooManyReminders").optional(),
+  // Garage sector (automotive requirements §5): vehicle, intervention and bay / lift of a workshop appointment.
+  vehicleId: z.preprocess(emptyToNull, objectId.nullable().optional()),
+  resourceId: z.preprocess(emptyToNull, objectId.nullable().optional()),
+  interventionType: nullableText(120, "garage.validation.interventionTooLong"),
+  /** Not stored: email the appointment's customer a confirmation after saving. */
+  notifyCustomer: z.boolean().optional(),
 };
 
 function endAfterStart(value: { start?: Date; end?: Date }, context: z.RefinementCtx) {

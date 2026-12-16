@@ -13,6 +13,7 @@ import type { ProjectSummary } from '@/hooks/useProject';
 import type { ProjectListItem } from '@/hooks/useProjects';
 import { useAuthMe } from '@/hooks/useAuthMe';
 import { VehicleSnapshotCard } from '@/components/vehicles/VehicleSnapshotCard';
+import { RepairOrderSummary } from '@/components/garage/RepairOrderSummary';
 import { showsConstruction, usesVehicles } from '@/lib/industry/modules';
 import { formatDay, mapsUrl } from '@/lib/business-center/format';
 import { countryName } from '@/lib/countries';
@@ -96,6 +97,7 @@ export function ProjectOverviewTab({
       </section>
 
       <div className="space-y-4">
+        {usesVehicles(me) ? <RepairOrderSummary repairOrder={project.repairOrder} /> : null}
         <section className="space-y-2 rounded-2xl border bg-card p-4" aria-labelledby="project-team">
           <h2 id="project-team" className="text-base font-semibold">
             {t('team')}

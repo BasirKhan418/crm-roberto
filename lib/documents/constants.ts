@@ -57,6 +57,9 @@ export const MIME_BY_EXTENSION: Record<string, string> = {
   zip: "application/zip",
   dwg: "image/vnd.dwg",
   dxf: "application/dxf",
+  // Garage sector (§9): imported e-mails.
+  eml: "message/rfc822",
+  msg: "application/vnd.ms-outlook",
 };
 
 export function guessDocumentMimeType(fileName: string): string | null {

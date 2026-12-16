@@ -10,6 +10,7 @@ import { m10Messages } from './m10-messages';
 import { contactsMessages } from './contacts-messages';
 import { v3Messages } from './v3-messages';
 import { vehicleMessages } from './vehicle-messages';
+import { garageMessages } from './garage-messages';
 import { platformMessages } from './platform-messages';
 import { serverMessagesDictionary } from './server-messages-dictionary';
 
@@ -852,6 +853,7 @@ const messages = {
     ...v3Messages.en,
     ...contactsMessages.en,
     ...vehicleMessages.en,
+    ...garageMessages.en,
     ...platformMessages.en,
     ...serverMessagesDictionary.en,
   },
@@ -1689,6 +1691,7 @@ const messages = {
     ...v3Messages.fr,
     ...contactsMessages.fr,
     ...vehicleMessages.fr,
+    ...garageMessages.fr,
     ...platformMessages.fr,
     ...serverMessagesDictionary.fr,
   },

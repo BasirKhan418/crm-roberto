@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 
 import { softDeleteCalendarEvent, updateCalendarEvent } from "@/db/repository/calendar";
 import { calendarAccessOf } from "@/lib/calendar/http";
+import { sendAppointmentConfirmation } from "@/lib/garage/appointments";
 import { authorizeCompanyRoute } from "@/lib/company-route-access";
 import { failureResponse, internalError, readJson } from "@/lib/projects/http";
 import { getClientIp } from "@/utils/api/request";
@@ -27,7 +28,11 @@ export async function PATCH(request: NextRequest, { params }: RouteParams) {
       ipAddress: getClientIp(request),
     });
     if (!result.success) return failureResponse(result);
-    return NextResponse.json({ success: true, item: result.data });
+    // Garage (automotive requirements §5): optional (re)confirmation email to the appointment's customer.
+    const confirmation = (parsed.data as { notifyCustomer?: boolean }).notifyCustomer
+      ? await sendAppointmentConfirmation({ companyId: auth.companyObjectId, scope: auth.tenant, eventId: result.data._id, userId: auth.user.id })
+      : null;
+    return NextResponse.json({ success: true, item: result.data, ...(confirmation ? { confirmation } : {}) });
   } catch (error) {
     return internalError("PATCH /api/calendar/[id]", error);
   }

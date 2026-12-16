@@ -32,6 +32,8 @@ const DocumentSchema = new mongoose.Schema(
     projectId: { type: ObjectId, ref: "Project", default: null },
     clientId: { type: ObjectId, ref: "Client", default: null },
     supplierId: { type: ObjectId, ref: "Supplier", default: null },
+    // Garage sector (§9): the insurance claim this file belongs to (also linked to the customer and the repair order).
+    claimId: { type: ObjectId, ref: "InsuranceClaim", default: null },
     versions: { type: [VersionSchema], default: [] },
     currentVersion: { type: Number, default: 1 },
     tags: { type: [String], default: [] },
@@ -48,6 +50,7 @@ const DocumentSchema = new mongoose.Schema(
 DocumentSchema.index({ companyId: 1, projectId: 1, updatedAt: -1 });
 DocumentSchema.index({ companyId: 1, clientId: 1, updatedAt: -1 });
 DocumentSchema.index({ companyId: 1, category: 1 });
+DocumentSchema.index({ companyId: 1, claimId: 1, updatedAt: -1 }, { partialFilterExpression: { claimId: { $type: "objectId" } } });
 // M03-D29 (additive): the global Documents list (sorted by updatedAt) and the "storage key used once" check.
 DocumentSchema.index({ companyId: 1, updatedAt: -1 });
 DocumentSchema.index({ companyId: 1, "versions.storageKey": 1 });

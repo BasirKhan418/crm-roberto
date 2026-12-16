@@ -94,6 +94,7 @@ describe("proxy page categories (M10/B1)", () => {
     ["/external/[token]", "publicToken"],
     ["/pay/[token]", "publicToken"],
     ["/payment/success", "publicToken"],
+    ["/portal/[token]", "publicToken"],
     ["/admin/companies/[id]", "admin"],
     ["/admin/login", "admin"],
     ["/accountant-portal/tickets/[id]", "accountantPortal"],

@@ -2,7 +2,8 @@
  * One path for a project whose trade has project steps (Prospect → Signé → … → Clôturé): the STEP is what people see and
  * move; Project.status follows it, because the planning, the reminders and the dashboards read the status.
  *
- *   first step → draft · last step(s) → completed · a "signed / planned / preparation" step → planned · others → in progress
+ *   first step → draft · last step(s) and "delivered" → completed · a "signed / planned / preparation" step → planned ·
+ *   others → in progress
  *
  * "On hold" and "cancelled" are side states: they do not change the step. Pure and client-safe. A company without project
  * steps keeps the status machine of lib/projects/status.ts and never reaches this file.
@@ -16,11 +17,17 @@ type Definition = Pick<WorkflowDefinitionLike, "steps">;
 /** Steps of the trade templates where the work is agreed but has not started on site. */
 const PLANNED_STEPS = new Set(["signed", "quote_signed", "planned", "preparation"]);
 
+/**
+ * Steps where the work is finished although the workflow goes on (garage: the vehicle is "delivered", the order is
+ * "closed" afterwards). A final step cannot have a next step, so these are not marked final.
+ */
+const COMPLETED_STEPS = new Set(["delivered"]);
+
 /** The status a project has in this step. null for a step the workflow does not know. */
 export function statusForStep(def: Definition, stepKey: string | null | undefined): ProjectStatusValue | null {
   const step = findStep(def, stepKey);
   if (!step) return null;
-  if (step.isFinal) return "completed";
+  if (step.isFinal || COMPLETED_STEPS.has(step.key)) return "completed";
   if (PLANNED_STEPS.has(step.key)) return "planned";
   return step.isInitial ? "draft" : "in_progress";
 }

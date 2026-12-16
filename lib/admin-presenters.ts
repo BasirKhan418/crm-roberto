@@ -52,6 +52,7 @@ const FEATURE_LABELS: Record<AdminPresenterLocale, Record<CompanyFeatureKey, str
     voiceMessages: 'Voice messages',
     videoMessages: 'Video messages',
     aiTranscription: 'AI voice-to-text',
+    aiGarageAssist: 'Garage AI assistant',
   },
   fr: {
     expenses: 'Dépenses',
@@ -68,6 +69,7 @@ const FEATURE_LABELS: Record<AdminPresenterLocale, Record<CompanyFeatureKey, str
     voiceMessages: 'Messages vocaux',
     videoMessages: 'Messages vidéo',
     aiTranscription: 'Transcription vocale IA',
+    aiGarageAssist: 'Assistant IA garage',
   },
 };
 

@@ -38,6 +38,8 @@ export function isPublicTokenPagePath(pathname: string): boolean {
 /** M03/B7: Business Center page prefix → the module whose `view` opens it (/profitability needs projectFinancials). */
 const BUSINESS_CENTER_PATHS = [
   ["/projects", "projects"],
+  // Garage sector (§9): insurance claims are part of the repair-order work.
+  ["/claims", "projects"],
   ["/tasks", "tasks"],
   ["/calendar", "calendar"],
   ["/documents", "documents"],
@@ -102,7 +104,10 @@ export function canAccessCrmPath(
   if (
     pathname === "/settings" ||
     matchesRoutePrefix(pathname, "/settings/reminders") ||
-    matchesRoutePrefix(pathname, "/settings/stripe")
+    matchesRoutePrefix(pathname, "/settings/stripe") ||
+    // Garages: maintenance intervals (the page itself is shown to garages only).
+    matchesRoutePrefix(pathname, "/settings/maintenance") ||
+    matchesRoutePrefix(pathname, "/settings/workshop")
   ) {
     return hasModuleActionAccess({ role, modulePermissions, moduleKey: "settings", action: "view" });
   }
@@ -252,6 +257,7 @@ const NAV_PATH_MODULES: ReadonlyArray<readonly [string, string]> = [
   ["/materials", "construction"],
   ["/purchase-orders", "construction"],
   ["/projects", "businessCenter"],
+  ["/claims", "businessCenter"],
   ["/tasks", "businessCenter"],
   ["/calendar", "businessCenter"],
   ["/documents", "businessCenter"],

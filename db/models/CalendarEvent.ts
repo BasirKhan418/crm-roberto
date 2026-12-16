@@ -31,6 +31,12 @@ const CalendarEventSchema = new mongoose.Schema(
     attendeeUserIds: { type: [{ type: ObjectId, ref: "User" }], default: [] },
     clientId: { type: ObjectId, ref: "Client", default: null },
     projectId: { type: ObjectId, ref: "Project", default: null },
+    // Garage sector (automotive requirements §5): the customer's vehicle, the intervention and the bay / lift booked,
+    // and when the customer was last sent a confirmation of the appointment.
+    vehicleId: { type: ObjectId, ref: "Vehicle", default: null },
+    resourceId: { type: ObjectId, ref: "WorkshopResource", default: null },
+    interventionType: { type: String, default: null, maxlength: 120, trim: true },
+    confirmationSentAt: { type: Date, default: null },
     reminders: { type: [ReminderSchema], default: [] },
     createdBy: { type: ObjectId, ref: "User", required: true },
     updatedBy: { type: ObjectId, ref: "User", default: null },
@@ -42,6 +48,8 @@ const CalendarEventSchema = new mongoose.Schema(
 CalendarEventSchema.index({ companyId: 1, start: 1 });
 CalendarEventSchema.index({ companyId: 1, attendeeUserIds: 1, start: 1 });
 CalendarEventSchema.index({ companyId: 1, projectId: 1, start: 1 });
+CalendarEventSchema.index({ companyId: 1, resourceId: 1, start: 1 }, { partialFilterExpression: { resourceId: { $type: "objectId" } } });
+CalendarEventSchema.index({ companyId: 1, vehicleId: 1, start: -1 }, { partialFilterExpression: { vehicleId: { $type: "objectId" } } });
 CalendarEventSchema.index({ "reminders.sentAt": 1, start: 1 }, { partialFilterExpression: { deletedAt: { $type: "null" } } });
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any

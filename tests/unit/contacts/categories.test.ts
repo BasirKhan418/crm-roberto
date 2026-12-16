@@ -4,12 +4,21 @@ import { CONTACT_CATEGORIES, CONTACT_CATEGORY_URLS, contactCategoryCondition, co
 
 describe('contact categories', () => {
   it('follows the order asked for the menu', () => {
-    expect([...CONTACT_CATEGORIES]).toEqual(['prospects', 'clients', 'owners', 'project_managers', 'architects', 'suppliers', 'subcontractors', 'partners']);
+    expect([...CONTACT_CATEGORIES]).toEqual(['prospects', 'clients', 'owners', 'project_managers', 'architects', 'insurers', 'experts', 'leasing_companies', 'suppliers', 'subcontractors', 'partners']);
   });
 
   it('a building trade sees every category; another trade does not see the building ones', () => {
-    expect(visibleContactCategories({ buildingTrade: true, canViewClients: true, canViewSuppliers: true })).toEqual([...CONTACT_CATEGORIES]);
+    expect(visibleContactCategories({ buildingTrade: true, canViewClients: true, canViewSuppliers: true })).toEqual(['prospects', 'clients', 'owners', 'project_managers', 'architects', 'suppliers', 'subcontractors', 'partners']);
     expect(visibleContactCategories({ buildingTrade: false, canViewClients: true, canViewSuppliers: true })).toEqual(['prospects', 'clients', 'suppliers', 'subcontractors', 'partners']);
+  });
+
+  it('a garage sees the automotive categories (requirements §1), not the building ones', () => {
+    expect(visibleContactCategories({ buildingTrade: false, garageTrade: true, canViewClients: true, canViewSuppliers: true })).toEqual(['prospects', 'clients', 'insurers', 'experts', 'leasing_companies', 'suppliers', 'subcontractors', 'partners']);
+    expect(visibleContactCategories({ buildingTrade: false, garageTrade: true, canViewClients: false, canViewSuppliers: true })).toEqual(['suppliers']);
+    expect(contactCategoryFromSlug('leasing-companies')).toBe('leasing_companies');
+    expect(contactCategoryCondition('experts')).toEqual({ roles: { $in: ['automotive_expert'] } });
+    // Fleet managers are « Autres partenaires ».
+    expect(contactCategoryCondition('partners')).toEqual({ roles: { $in: ['partner', 'general_contractor', 'fleet_manager'] } });
   });
 
   it('follows the permissions on clients and suppliers', () => {

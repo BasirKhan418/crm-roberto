@@ -21,6 +21,7 @@ import { translate, type TranslationLocale } from "@/lib/i18n/messages";
 import { CompletionReportPdfTemplate, type CompletionPdfData, type CompletionPdfLabels } from "@/lib/pdf/CompletionReportPdfTemplate";
 import { getStorageDriver } from "@/lib/storage/driver";
 import { withTermLabels } from "@/lib/terminology";
+import { usesVehiclesCompany } from "@/lib/industry/company-industry";
 
 type ObjectIdT = mongoose.Types.ObjectId;
 
@@ -35,6 +36,8 @@ export type CompletionPdfReport = {
   amendmentSnapshot: Array<{ number?: string | null; title?: string | null; netExclTax?: number | null }>;
   reservations: Array<{ description: string; addedBy?: string | null; dueDate?: Date | null }>;
   customerComments?: string | null;
+  /** Garage sector (§14): restitution data of a repair order. */
+  garage?: { finalMileageKm?: number | null; testDrive?: boolean | null; testDriveNotes?: string | null; recommendations?: string | null } | null;
 };
 
 export type CompletionPdfPhoto = { displayKey: string | null; name: string; phase: string };
@@ -136,6 +139,22 @@ export async function renderCompletionReportPdf(params: {
 
   const site = params.project.siteAddress ? [params.project.siteAddress.street, [params.project.siteAddress.postalCode, params.project.siteAddress.city].filter(has).join(" ")].filter(has).join(", ") : "";
   const signature = params.signature;
+  // Garages (automotive requirements §14): "quality control & restitution" title, the restitution block, and no empty
+  // work-item table (repair orders have no work items).
+  const garageMode = await usesVehiclesCompany(report.companyId);
+  const g = (key: string, vars?: Record<string, string | number>) => translate(locale, `garage.completion.pdf.${key}`, vars);
+  const garageBlock = garageMode
+    ? {
+        title: g("restitution"),
+        rows: [
+          { label: g("finalMileage"), value: report.garage?.finalMileageKm != null ? `${String(report.garage.finalMileageKm).replace(/\B(?=(\d{3})+(?!\d))/g, " ")} km` : g("none") },
+          { label: g("testDrive"), value: report.garage?.testDrive == null ? g("none") : report.garage.testDrive ? g("yes") : g("no") },
+          ...(report.garage?.testDriveNotes?.trim() ? [{ label: g("testDriveNotes"), value: report.garage.testDriveNotes.trim() }] : []),
+        ],
+        recommendationsTitle: g("recommendations"),
+        recommendations: report.garage?.recommendations?.trim() || null,
+      }
+    : null;
   // M09/B7: company / template terminology on the entity labels (labels only; a company without terms is unchanged).
   const labels = withTermLabels(Object.fromEntries(LABEL_KEYS.map((key) => [key, t(key)])) as CompletionPdfLabels, await loadTerminologySources(report.companyId), locale, {
     project: "project",
@@ -143,7 +162,9 @@ export async function renderCompletionReportPdf(params: {
     site: "site",
   });
   const data = (logoUrl: string | null): CompletionPdfData => ({
-    labels,
+    labels: garageMode ? { ...labels, title: g("title"), amendments: g("additionalWork"), project: g("order") } : labels,
+    garage: garageBlock,
+    hideWork: garageMode && report.workSnapshot.length === 0,
     preview: !signature,
     company: {
       name: profile?.companyName || "",

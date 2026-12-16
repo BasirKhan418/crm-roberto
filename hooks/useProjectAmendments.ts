@@ -54,6 +54,7 @@ export type AmendmentView = {
   signedPdfUrl: string | null;
   appliedAt: string | null;
   cancelledAt: string | null;
+  invoiceId: string | null;
   createdBy: { _id: string; name: string } | null;
   createdAt: string | null;
   updatedAt: string | null;
@@ -119,4 +120,9 @@ export function amendmentAction(projectId: string, amendmentId: string, action: 
 
 export function deleteAmendment(projectId: string, amendmentId: string) {
   return sendBusinessRequest(`/api/projects/${projectId}/amendments/${amendmentId}`, 'DELETE');
+}
+
+/** Garage sector: invoice an accepted additional-work amendment (201 { item: { invoiceId, invoiceNumber } }). */
+export function invoiceAmendment(projectId: string, amendmentId: string) {
+  return sendBusinessRequest<{ item: { invoiceId: string; invoiceNumber: string } }>(`/api/projects/${projectId}/amendments/${amendmentId}/invoice`, 'POST', {});
 }

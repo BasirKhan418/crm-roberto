@@ -19,8 +19,9 @@ export const PROTECTED_ROUTE_PREFIXES = [
   '/clients',
   // « Contacts & Entreprises »: every contact and the categories that have no page of their own.
   '/contacts',
-  // Garage sector: customer vehicles.
+  // Garage sector: customer vehicles and insurance claims.
   '/vehicles',
+  '/claims',
   '/suppliers',
   '/notes',
   '/follow-up-tracking',
@@ -64,9 +65,10 @@ export const PUBLIC_ROUTES = ['/', '/login', '/signup', '/workspace-setup', '/fo
 /**
  * M10/B1: public link pages that need no session (they already fell through the proxy untouched; listing them makes
  * the category explicit, no behaviour change): M03 project share links (/share/[token]), M06 external participant
- * portal (/external/[token]), the invoice payment link (/pay/[token]) and the Stripe return page (/payment/success).
+ * portal (/external/[token]), the invoice payment link (/pay/[token]), the Stripe return page (/payment/success) and
+ * the garage customer / insurer portal (/portal/[token]).
  */
-export const PUBLIC_LINK_PAGE_PREFIXES = ['/share', '/external', '/pay', '/payment'] as const;
+export const PUBLIC_LINK_PAGE_PREFIXES = ['/share', '/external', '/pay', '/payment', '/portal'] as const;
 
 /** Exact session pages outside the CRM shell: /onboarding (gated in proxy.ts) and /logout (always reachable). */
 export const SESSION_UTILITY_ROUTES = ['/onboarding', '/logout'] as const;

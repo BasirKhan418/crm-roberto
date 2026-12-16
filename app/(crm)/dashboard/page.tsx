@@ -8,6 +8,7 @@ import { toast } from 'sonner';
 import ActivityFeed from '@/components/dashboard/ActivityFeed';
 import CollectionWidget from '@/components/dashboard/CollectionWidget';
 import ConstructionKpisBlock from '@/components/dashboard/ConstructionKpisBlock';
+import GarageKpisBlock from '@/components/dashboard/GarageKpisBlock';
 import { FinancialOverviewFoundation } from '@/components/dashboard/financial-overview';
 import MyExpensesTodayWidget from '@/components/dashboard/MyExpensesTodayWidget';
 import MyTicketsWidget from '@/components/dashboard/MyTicketsWidget';
@@ -25,7 +26,7 @@ import ErrorMessage from '@/components/ui/ErrorMessage';
 import { useDashboard } from '@/hooks/useDashboard';
 import { useAuthMe } from '@/hooks/useAuthMe';
 import { defaultDashboardPrefs, isCustomLegacyLayout, normalizeDashboardPrefs, type DashboardBlockKey } from '@/lib/dashboard/blocks';
-import { showsConstruction } from '@/lib/industry/modules';
+import { showsConstruction, usesVehicles } from '@/lib/industry/modules';
 import { translate } from '@/lib/i18n/messages';
 import { canAccessCrmPath, getDefaultCrmLandingPath, hasModuleActionAccess } from '@/lib/route-access';
 
@@ -83,6 +84,7 @@ function DashboardPageContent() {
       moveUp: 'Move up',
       moveDown: 'Move down',
       blockConstruction: translate('en', 'construction.nav'),
+      blockGarage: translate('en', 'garage.dashboard.title'),
       blockSmartActions: 'Smart actions',
       blockOperations: translate('en', 'dashboardOperations.title'),
       blockFinancialOverview: 'Financial overview',
@@ -108,6 +110,7 @@ function DashboardPageContent() {
       moveUp: 'Monter',
       moveDown: 'Descendre',
       blockConstruction: translate('fr', 'construction.nav'),
+      blockGarage: translate('fr', 'garage.dashboard.title'),
       blockSmartActions: 'Actions intelligentes',
       blockOperations: translate('fr', 'dashboardOperations.title'),
       blockFinancialOverview: 'Vue financière',
@@ -128,7 +131,12 @@ function DashboardPageContent() {
   const [isCustomizeOpen, setIsCustomizeOpen] = useState(false);
   // The layout of the company's industry, unless this user saved their own.
   const widgetSignature = (user?.dashboardWidgets ?? []).join();
-  const defaults = useMemo(() => defaultDashboardPrefs(widgetSignature ? widgetSignature.split(',') : []), [widgetSignature]);
+  // Garage sector: the workshop indicators lead for garages, also when the company's template predates them.
+  const garage = usesVehicles(user);
+  const defaults = useMemo(() => {
+    const keys = widgetSignature ? widgetSignature.split(',') : [];
+    return defaultDashboardPrefs(garage && !keys.includes('garage.kpis') ? ['garage.kpis', ...keys] : keys);
+  }, [garage, widgetSignature]);
   const companyId = user?.companyId;
   const savedRaw = useSyncExternalStore(subscribePrefs, () => (companyId ? readSavedPrefs(companyId) : null), () => null);
   const savedPrefs = useMemo(() => parsePrefs(savedRaw), [savedRaw]);
@@ -152,6 +160,7 @@ function DashboardPageContent() {
   const blockLabels: Record<DashboardBlockKey, string> = useMemo(
     () => ({
       construction: t.blockConstruction,
+      garage: t.blockGarage,
       smartActions: t.blockSmartActions,
       operations: t.blockOperations,
       financialOverview: t.blockFinancialOverview,
@@ -163,7 +172,7 @@ function DashboardPageContent() {
       recentQuotes: t.blockRecentQuotes,
       recurrences: t.blockRecurrences,
     }),
-    [t.blockConstruction, t.blockActivity, t.blockCollection, t.blockExpensesToday, t.blockFinancialOverview, t.blockMyTickets, t.blockOperations, t.blockRecurrences, t.blockRecentQuotes, t.blockSmartActions, t.blockStats],
+    [t.blockConstruction, t.blockGarage, t.blockActivity, t.blockCollection, t.blockExpensesToday, t.blockFinancialOverview, t.blockMyTickets, t.blockOperations, t.blockRecurrences, t.blockRecentQuotes, t.blockSmartActions, t.blockStats],
   );
 
   useEffect(() => {
@@ -224,6 +233,10 @@ function DashboardPageContent() {
       return canViewConstruction;
     }
 
+    if (key === 'garage') {
+      return garage;
+    }
+
     if (key === 'expensesToday') {
       return canViewExpenses;
     }
@@ -270,6 +283,10 @@ function DashboardPageContent() {
 
           if (blockKey === 'construction') {
             return <ConstructionKpisBlock key={blockKey} />;
+          }
+
+          if (blockKey === 'garage') {
+            return <GarageKpisBlock key={blockKey} />;
           }
 
           if (blockKey === 'operations') {

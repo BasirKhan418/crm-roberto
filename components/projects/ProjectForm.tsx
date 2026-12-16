@@ -24,6 +24,7 @@ import { useProjects, type ProjectListItem } from '@/hooks/useProjects';
 import { useAuthMe } from '@/hooks/useAuthMe';
 import { showsConstruction, usesVehicles } from '@/lib/industry/modules';
 import { VehiclePicker, vehiclePayload, type VehiclePickerValue } from '@/components/vehicles/VehiclePicker';
+import { RepairOrderFields, repairOrderFormValue, repairOrderPayload, type RepairOrderFormValue } from '@/components/garage/RepairOrderFields';
 import type { CustomFieldValues } from '@/lib/custom-fields/constants';
 import { translate } from '@/lib/i18n/messages';
 import { noAutofill } from '@/lib/no-autofill';
@@ -49,10 +50,12 @@ type FormState = {
   tags: string[];
   customFields: CustomFieldValues;
   vehicle: VehiclePickerValue;
+  /** Garage sector: the workshop block of a repair order. */
+  repairOrder: RepairOrderFormValue;
 };
 
 /** Creation defaults (vehicle page "New repair order"). */
-export type ProjectFormDefaults = { clientId?: string | null; vehicleId?: string | null };
+export type ProjectFormDefaults = { clientId?: string | null; vehicleId?: string | null; repairOrder?: Partial<RepairOrderFormValue> };
 
 /** "YYYY-MM-DD" of a stored date (dates are stored at 00:00 UTC of the chosen day). */
 export function toDayInput(value: string | null | undefined): string {
@@ -85,6 +88,7 @@ function initialState(project: ProjectListItem | null, defaults?: ProjectFormDef
     vehicle: project
       ? { vehicleId: project.vehicleId ? String(project.vehicleId) : null, mileageKm: project.vehicleSnapshot?.mileageKm != null ? String(project.vehicleSnapshot.mileageKm) : '' }
       : { vehicleId: defaults?.vehicleId ?? null, mileageKm: '' },
+    repairOrder: { ...repairOrderFormValue(project?.repairOrder ?? null), ...(project ? {} : defaults?.repairOrder ?? {}) },
   };
 }
 
@@ -175,6 +179,7 @@ export function ProjectForm({
       customFields: state.customFields,
       ...vehiclePayload(vehiclesOn, state.vehicle),
     };
+    if (vehiclesOn) body.repairOrder = repairOrderPayload(state.repairOrder);
     if (showsConstruction(me)) {
       body.billToClientId = state.billToClientId && state.billToClientId !== state.clientId ? state.billToClientId : null;
       body.architectClientId = state.architectClientId || null;
@@ -194,6 +199,7 @@ export function ProjectForm({
         if (field.startsWith('customFields.')) cf[field.slice('customFields.'.length)] = message;
         else if (field === 'budget.amountExclTax') mapped.budgetAmount = message;
         else if (field === 'budget.hours') mapped.budgetHours = message;
+        else if (field.startsWith('repairOrder.')) mapped[`ro.${field.slice('repairOrder.'.length)}`] = message;
         else mapped[field.split('.').pop() ?? field] = message;
       }
       setErrors(mapped);
@@ -292,6 +298,16 @@ export function ProjectForm({
         </div>
 
         <VehiclePicker clientId={state.clientId} value={state.vehicle} onChange={setVehicle} idPrefix="project-form" currentLabel={project?.vehicleSnapshot?.plate ?? null} />
+
+        {vehiclesOn ? (
+          <RepairOrderFields
+            value={state.repairOrder}
+            onChange={(repairOrder) => set('repairOrder', repairOrder)}
+            teamUserIds={[...new Set([state.supervisorId, ...state.teamUserIds].filter(Boolean))]}
+            projectId={project?._id ?? null}
+            errors={Object.fromEntries(Object.entries(errors).filter(([key]) => key.startsWith('ro.')).map(([key, message]) => [key.slice(3), message]))}
+          />
+        ) : null}
 
         {/* Garage: the work happens in the workshop; the address block only shows when one was already entered. */}
         {!vehiclesOn || state.street || state.city ? (

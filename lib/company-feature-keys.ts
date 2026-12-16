@@ -19,6 +19,8 @@ export const COMPANY_FEATURE_KEYS = [
   "voiceMessages",
   "videoMessages",
   "aiTranscription",
+  // Garage sector (automotive requirements §19): AI step of the registration / document scans and assisted reports.
+  "aiGarageAssist",
 ] as const;
 
 export type CompanyFeatureKey = (typeof COMPANY_FEATURE_KEYS)[number];
@@ -43,6 +45,7 @@ export const DEFAULT_COMPANY_FEATURE_FLAGS: CompanyFeatureFlags = {
   voiceMessages: false,
   videoMessages: false,
   aiTranscription: false,
+  aiGarageAssist: false,
 };
 
 export function normalizeCompanyFeatureFlags(
@@ -63,5 +66,6 @@ export function normalizeCompanyFeatureFlags(
     voiceMessages: flags?.voiceMessages ?? DEFAULT_COMPANY_FEATURE_FLAGS.voiceMessages,
     videoMessages: flags?.videoMessages ?? DEFAULT_COMPANY_FEATURE_FLAGS.videoMessages,
     aiTranscription: flags?.aiTranscription ?? DEFAULT_COMPANY_FEATURE_FLAGS.aiTranscription,
+    aiGarageAssist: flags?.aiGarageAssist ?? DEFAULT_COMPANY_FEATURE_FLAGS.aiGarageAssist,
   };
 }

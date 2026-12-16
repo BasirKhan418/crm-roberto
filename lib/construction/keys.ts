@@ -25,6 +25,15 @@ export function amendmentStorageKey(params: { companyId: unknown; projectId: unk
   return `${companyStoragePrefix(params.companyId, "amendments")}${projectId}/${amendmentId}/${params.file}`;
 }
 
+/** Garage sector: companies/<cid>/garage/receptions/<projectId>/<receptionId>/{reception.pdf, signature.png}. */
+export type ReceptionFile = "reception.pdf" | "signature.png";
+
+export function receptionStorageKey(params: { companyId: unknown; projectId: unknown; receptionId: unknown; file: ReceptionFile }): string {
+  const projectId = assertId(params.projectId, "projectId");
+  const receptionId = assertId(params.receptionId, "receptionId");
+  return `${companyStoragePrefix(params.companyId, "garage")}receptions/${projectId}/${receptionId}/${params.file}`;
+}
+
 export function completionStorageKey(params: { companyId: unknown; projectId: unknown; reportId: unknown; file: CompletionFile }): string {
   const projectId = assertId(params.projectId, "projectId");
   const reportId = assertId(params.reportId, "reportId");

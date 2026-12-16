@@ -36,6 +36,9 @@ import { DeleteInteractionDialog, InteractionSheet, InteractionsPanel, type Inte
 import { ProfileNotes, pendingNotesOf, type NoteItem } from '@/components/contacts/ProfileNotes';
 import { RoleBadges } from '@/components/contacts/RoleBadges';
 import { CustomFieldValuesList } from '@/components/custom-fields/CustomFieldValuesList';
+import { FleetOverview } from '@/components/garage/FleetOverview';
+import { PortalAccessPanel } from '@/components/garage/portal/PortalAccessPanel';
+import { ClaimsList } from '@/components/garage/claims/ClaimsList';
 import { WorkflowStepControl } from '@/components/workflows/WorkflowStepControl';
 import AddClientModal from '@/components/modals/AddClientModal';
 import type { CustomFieldValues } from '@/lib/custom-fields/constants';
@@ -81,7 +84,7 @@ import { clientRolesOf, isSupplierSideOnly } from '@/lib/clients/roles';
 import type { OverviewSection } from '@/lib/contacts/overview';
 import { profileSections } from '@/lib/contacts/profile-tabs';
 import { showsSiteWork, usesVehicles } from '@/lib/industry/modules';
-import { hasModuleActionAccess, isNavPathHidden } from '@/lib/route-access';
+import { canAccessCrmPath, hasModuleActionAccess, isNavPathHidden } from '@/lib/route-access';
 import type { PermissionModuleKey } from '@/lib/permissions';
 import { companyText } from '@/lib/i18n/company-text';
 
@@ -417,6 +420,8 @@ export default function ClientDetailPage({ params }: { params: Promise<{ id: str
   const vehiclesOn = usesVehicles(authUser);
   const allowed = (moduleKey: PermissionModuleKey, action: 'view' | 'create' | 'edit') => hasModuleActionAccess({ role: authUser?.role, modulePermissions: authUser?.modulePermissions, moduleKey, action });
   const canEditVehicles = allowed('clients', 'edit');
+  const claimsOn = vehiclesOn && canAccessCrmPath('/claims', authUser?.role, authUser?.modulePermissions, authUser?.featureFlags);
+  const canCreateClaims = allowed('projects', 'create');
   const canViewQuotes = allowed('quotes', 'view');
   // 360° profile: everything linked to this contact, with what its roles, the trade and the permissions call for.
   const { overview, error: overviewError, mutate: reloadOverview } = useContactOverview('clients', clientId || null);
@@ -783,7 +788,31 @@ export default function ClientDetailPage({ params }: { params: Promise<{ id: str
       .filter((section) => section !== 'documents')
       .map((section) => ({ value: section, label: activityLabels.plural(section), count: overview?.[section]?.total, content: sectionContent(section) })),
     ...(vehiclesOn && !onlyBoughtFrom
-      ? [{ value: 'vehicles', label: translate(locale, 'vehicles.entityNamePlural'), content: <VehicleList clientId={clientId} canCreate={canEditVehicles} /> }]
+      ? [{ value: 'vehicles', label: translate(locale, 'vehicles.entityNamePlural'), content: <VehicleList contactId={clientId} canCreate={canEditVehicles} /> }]
+      : []),
+    // Garage sector (§16): the fleet of a company customer (vehicles, drivers, maintenance, costs, agreement).
+    ...(vehiclesOn && !onlyBoughtFrom && client?.clientType !== 'individual' && !roles.includes('insurer') && !roles.includes('automotive_expert')
+      ? [{ value: 'fleet', label: translate(locale, 'garage.fleet.title'), content: <FleetOverview clientId={clientId} canEdit={canEditVehicles} /> }]
+      : []),
+    // Garage sector (§18): links to the customer portal (vehicles, repairs, quotes, additional work, invoices).
+    ...(vehiclesOn && !onlyBoughtFrom && !roles.includes('insurer') && !roles.includes('automotive_expert')
+      ? [{ value: 'portal', label: translate(locale, 'garage.portal.title'), content: <PortalAccessPanel target={{ kind: 'customer', clientId }} canEdit={canEditVehicles} /> }]
+      : []),
+    // Garage sector (§9): claims where this contact is the customer, the insurer or the expert.
+    ...(claimsOn && !onlyBoughtFrom
+      ? [
+          {
+            value: 'claims',
+            label: translate(locale, 'garage.claims.title'),
+            content: (
+              <ClaimsList
+                scope={{ contactId: clientId }}
+                canCreate={canCreateClaims}
+                createDefaults={roles.includes('insurer') || roles.includes('automotive_expert') ? undefined : { clientId }}
+              />
+            ),
+          },
+        ]
       : []),
     { value: 'documents', label: translate(locale, 'contacts.sections.documents'), count: attachments.length + (sections.includes('documents') ? (overview?.documents?.total ?? 0) : 0), content: documentsPanel },
   ];

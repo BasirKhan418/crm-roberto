@@ -8,6 +8,8 @@ import { ArchiveIcon, ArrowLeftIcon, CarFrontIcon, FileTextIcon, PencilIcon, Rec
 import { toast } from 'sonner';
 
 import CrmShell from '@/components/crm-shell';
+import { ClaimsList } from '@/components/garage/claims/ClaimsList';
+import { TyreList } from '@/components/garage/tyres/TyreList';
 import { useLocale } from '@/components/providers/locale-provider';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
@@ -16,6 +18,7 @@ import ErrorMessage from '@/components/ui/ErrorMessage';
 import { PriceDisplay } from '@/components/ui/PriceDisplay';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { CustomFieldValuesList } from '@/components/custom-fields/CustomFieldValuesList';
 import { ReminderDueBadge } from '@/components/vehicles/ReminderDueBadge';
 import { VehicleDocuments } from '@/components/vehicles/VehicleDocuments';
 import { VehicleFormDialog } from '@/components/vehicles/VehicleFormDialog';
@@ -32,7 +35,7 @@ import { usesVehicles } from '@/lib/industry/modules';
 import { canAccessCrmPath, getDefaultCrmLandingPath, hasModuleActionAccess } from '@/lib/route-access';
 import { formatMileage, vehicleLabel } from '@/lib/vehicles/format';
 
-const TABS = ['overview', 'history', 'reminders', 'documents'] as const;
+const TABS = ['overview', 'history', 'reminders', 'tyres', 'claims', 'documents'] as const;
 type VehicleTab = (typeof TABS)[number];
 
 function Info({ label, children }: { label: string; children: React.ReactNode }) {
@@ -94,6 +97,8 @@ function VehiclePageContent() {
   }
 
   const canEdit = access('clients', 'edit') && !vehicle.archivedAt;
+  // Garage sector (§9): the vehicle's insurance claims (projects module + Business Center).
+  const claimsOn = canAccessCrmPath('/claims', user?.role, user?.modulePermissions, user?.featureFlags);
   const canArchive = access('clients', 'delete') && !vehicle.archivedAt;
   const query = new URLSearchParams({ clientId: vehicle.clientId, vehicleId: vehicle._id }).toString();
   const actions = [
@@ -166,7 +171,7 @@ function VehiclePageContent() {
         <Tabs value={tab} onValueChange={(next) => replaceQueryParam('tab', next === 'overview' ? null : next)} className="gap-4">
           <div className="-mx-1 overflow-x-auto px-1">
             <TabsList className="w-max">
-              {TABS.map((value) => (
+              {TABS.filter((value) => value !== 'claims' || claimsOn).map((value) => (
                 <TabsTrigger key={value} value={value} className="min-h-9 px-3" data-testid={`vehicle-tab-${value}`}>
                   {t(`tabs.${value}`)}
                   {value === 'reminders' && reminders.some((reminder) => reminder.status === 'open') ? (
@@ -185,6 +190,14 @@ function VehiclePageContent() {
           <TabsContent value="reminders">
             <VehicleReminders vehicle={vehicle} reminders={reminders} canEdit={canEdit} onChanged={mutate} />
           </TabsContent>
+          <TabsContent value="tyres">
+            <TyreList scope={{ vehicleId: vehicle._id }} rights={{ canEdit, canDelete: access('clients', 'delete') }} createDefaults={{ clientId: vehicle.clientId, vehicleId: vehicle._id }} />
+          </TabsContent>
+          {claimsOn ? (
+            <TabsContent value="claims">
+              <ClaimsList scope={{ vehicleId: vehicle._id }} canCreate={access('projects', 'create') && !vehicle.archivedAt} createDefaults={{ clientId: vehicle.clientId, vehicleId: vehicle._id }} />
+            </TabsContent>
+          ) : null}
           <TabsContent value="documents">
             <VehicleDocuments vehicleId={vehicle._id} clientId={vehicle.clientId} canEdit={canEdit} />
           </TabsContent>
@@ -216,55 +229,121 @@ function Overview({ vehicle }: { vehicle: VehicleItem }) {
   const { locale } = useLocale();
   const t = (key: string) => translate(locale, `vehicles.${key}`);
   const readings = [...vehicle.mileageHistory].sort((a, b) => b.at.localeCompare(a.at));
+  const dash = (value: string | number | null | undefined) => (value == null || value === '' ? '—' : value);
+  const contact = (ref: VehicleItem['insurer']) =>
+    ref ? (
+      <Link href={`/clients/${ref._id}`} className="font-medium hover:underline">
+        {ref.name}
+      </Link>
+    ) : (
+      '—'
+    );
+  const reminder = (item: VehicleItem['nextReminder']) =>
+    item ? (
+      <span className="inline-flex flex-wrap items-center gap-1.5">
+        {t(`reminders.kinds.${item.kind}`)}
+        <ReminderDueBadge dueDate={item.dueDate} />
+      </span>
+    ) : (
+      '—'
+    );
   return (
     <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
-      <section className="space-y-4 rounded-2xl border bg-card p-4 lg:col-span-2" aria-label={t('entityName')}>
-        <dl className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-          <Info label={t('fields.plate')}>
-            <span className="font-mono">{vehicle.plate}</span>
-          </Info>
-          <Info label={t('fields.vin')}>
-            <span className="font-mono">{vehicle.vin ?? '—'}</span>
-          </Info>
-          <Info label={t('fields.make')}>{vehicle.make ?? '—'}</Info>
-          <Info label={t('fields.model')}>{vehicle.model ?? '—'}</Info>
-          <Info label={t('fields.firstRegistration')}>{vehicle.firstRegistration ? formatDay(locale, vehicle.firstRegistration) : '—'}</Info>
-          <Info label={t('fields.fuel')}>{vehicle.fuel ? t(`fuels.${vehicle.fuel}`) : '—'}</Info>
-          <Info label={t('fields.lastMileage')}>
-            {vehicle.mileageKm != null ? `${formatMileage(vehicle.mileageKm, locale)}${vehicle.mileageAt ? ` · ${formatDay(locale, vehicle.mileageAt)}` : ''}` : '—'}
-          </Info>
-          <Info label={t('fields.nextReminder')}>
-            {vehicle.nextReminder ? (
-              <span className="inline-flex flex-wrap items-center gap-1.5">
-                {t(`reminders.kinds.${vehicle.nextReminder.kind}`)}
-                <ReminderDueBadge dueDate={vehicle.nextReminder.dueDate} />
-              </span>
-            ) : (
-              '—'
-            )}
-          </Info>
-        </dl>
-        {vehicle.notes ? <p className="text-sm whitespace-pre-wrap text-foreground/90">{vehicle.notes}</p> : null}
-      </section>
-      <section className="space-y-2 rounded-2xl border bg-card p-4" aria-labelledby="vehicle-mileage-title">
-        <h2 id="vehicle-mileage-title" className="text-base font-semibold">
-          {t('history.mileage')}
-        </h2>
-        {readings.length === 0 ? (
-          <p className="text-sm text-muted-foreground">—</p>
-        ) : (
-          <ul className="divide-y text-sm" data-testid="vehicle-mileage-history">
-            {readings.slice(0, 12).map((reading, index) => (
-              <li key={`${reading.at}-${index}`} className="flex items-center justify-between gap-2 py-1.5">
-                <span className="tabular-nums">{formatMileage(reading.km, locale)}</span>
-                <span className="text-xs text-muted-foreground">
-                  {t(`history.sources.${reading.source}`)} · {formatDay(locale, reading.at)}
+      <div className="space-y-4 lg:col-span-2">
+        <section className="space-y-3 rounded-2xl border bg-card p-4" aria-labelledby="vehicle-identification-title">
+          <h2 id="vehicle-identification-title" className="text-base font-semibold">
+            {t('sections.identification')}
+          </h2>
+          <dl className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+            <Info label={t('fields.plate')}>
+              <span className="font-mono">{vehicle.plate}</span>
+              {vehicle.registrationCountry ? <span className="ml-2 rounded border px-1 font-mono text-xs text-muted-foreground">{vehicle.registrationCountry}</span> : null}
+            </Info>
+            <Info label={t('fields.vin')}>
+              <span className="font-mono">{dash(vehicle.vin)}</span>
+            </Info>
+            <Info label={t('fields.make')}>{dash(vehicle.make)}</Info>
+            <Info label={t('fields.model')}>{[vehicle.model, vehicle.version].filter(Boolean).join(' · ') || '—'}</Info>
+            <Info label={t('fields.firstRegistration')}>{vehicle.firstRegistration ? formatDay(locale, vehicle.firstRegistration) : '—'}</Info>
+            <Info label={t('fields.manufactureYear')}>{dash(vehicle.manufactureYear)}</Info>
+          </dl>
+        </section>
+        <section className="space-y-3 rounded-2xl border bg-card p-4" aria-labelledby="vehicle-technical-title">
+          <h2 id="vehicle-technical-title" className="text-base font-semibold">
+            {t('sections.technical')}
+          </h2>
+          <dl className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+            <Info label={t('fields.fuel')}>{vehicle.fuel ? t(`fuels.${vehicle.fuel}`) : '—'}</Info>
+            <Info label={t('fields.engine')}>{dash(vehicle.engine)}</Info>
+            <Info label={t('fields.powerKw')}>{vehicle.powerKw != null ? `${vehicle.powerKw} kW` : '—'}</Info>
+            <Info label={t('fields.transmission')}>{vehicle.transmission ? t(`transmissions.${vehicle.transmission}`) : '—'}</Info>
+            <Info label={t('fields.colour')}>{dash(vehicle.colour)}</Info>
+            <Info label={t('fields.lastMileage')}>
+              {vehicle.mileageKm != null ? `${formatMileage(vehicle.mileageKm, locale)}${vehicle.mileageAt ? ` · ${formatDay(locale, vehicle.mileageAt)}` : ''}` : '—'}
+            </Info>
+          </dl>
+        </section>
+        <section className="space-y-3 rounded-2xl border bg-card p-4" aria-labelledby="vehicle-people-title">
+          <h2 id="vehicle-people-title" className="text-base font-semibold">
+            {t('sections.people')}
+          </h2>
+          <dl className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+            <Info label={t('fields.driverName')}>
+              {vehicle.driverName ? (
+                <span>
+                  {vehicle.driverName}
+                  {vehicle.driverPhone ? (
+                    <a href={`tel:${vehicle.driverPhone}`} className="ml-2 text-muted-foreground hover:underline">
+                      {vehicle.driverPhone}
+                    </a>
+                  ) : null}
                 </span>
-              </li>
-            ))}
-          </ul>
-        )}
-      </section>
+              ) : (
+                '—'
+              )}
+            </Info>
+            <Info label={t('fields.billingClient')}>{vehicle.billingClient ? contact(vehicle.billingClient) : (vehicle.clientName ?? '—')}</Info>
+            <Info label={t('fields.leasingCompany')}>{contact(vehicle.leasingCompany)}</Info>
+            <Info label={t('fields.insurer')}>
+              {contact(vehicle.insurer)}
+              {vehicle.insurancePolicyNumber ? <span className="ml-2 font-mono text-xs text-muted-foreground">{vehicle.insurancePolicyNumber}</span> : null}
+            </Info>
+          </dl>
+        </section>
+        <CustomFieldValuesList entity="vehicle" values={vehicle.customFields} className="rounded-2xl border bg-card p-4" />
+        {vehicle.notes ? <p className="rounded-2xl border bg-card p-4 text-sm whitespace-pre-wrap text-foreground/90">{vehicle.notes}</p> : null}
+      </div>
+      <div className="space-y-4">
+        <section className="space-y-3 rounded-2xl border bg-card p-4" aria-labelledby="vehicle-maintenance-title">
+          <h2 id="vehicle-maintenance-title" className="text-base font-semibold">
+            {t('sections.maintenance')}
+          </h2>
+          <dl className="space-y-3">
+            <Info label={t('fields.nextInspection')}>{vehicle.nextInspection ? <ReminderDueBadge dueDate={vehicle.nextInspection.dueDate} /> : '—'}</Info>
+            <Info label={t('fields.nextService')}>{vehicle.nextService ? <ReminderDueBadge dueDate={vehicle.nextService.dueDate} /> : '—'}</Info>
+            <Info label={t('fields.nextReminder')}>{reminder(vehicle.nextReminder)}</Info>
+          </dl>
+        </section>
+        <section className="space-y-2 rounded-2xl border bg-card p-4" aria-labelledby="vehicle-mileage-title">
+          <h2 id="vehicle-mileage-title" className="text-base font-semibold">
+            {t('history.mileage')}
+          </h2>
+          {readings.length === 0 ? (
+            <p className="text-sm text-muted-foreground">—</p>
+          ) : (
+            <ul className="divide-y text-sm" data-testid="vehicle-mileage-history">
+              {readings.slice(0, 12).map((reading, index) => (
+                <li key={`${reading.at}-${index}`} className="flex items-center justify-between gap-2 py-1.5">
+                  <span className="tabular-nums">{formatMileage(reading.km, locale)}</span>
+                  <span className="text-xs text-muted-foreground">
+                    {t(`history.sources.${reading.source}`)} · {formatDay(locale, reading.at)}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
+      </div>
     </div>
   );
 }

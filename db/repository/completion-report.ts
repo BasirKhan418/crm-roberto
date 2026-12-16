@@ -45,6 +45,7 @@ import { normalizeMediaSettings } from "@/lib/media/upload-rules";
 import { notifyUsers } from "@/lib/notifications/notify";
 import { renderCompletionReportPdf, type CompletionPdfPhoto, type CompletionPdfReport } from "@/lib/pdf/render-completion-report";
 import { recordSecurityEvent } from "@/lib/security/security-event";
+import { resolveVehicleLink } from "@/db/repository/vehicle";
 import { parseSignatureDataUrl } from "@/lib/signing/signature-image";
 import { getStorageDriver } from "@/lib/storage/driver";
 import { scopedFilter } from "@/lib/tenant";
@@ -99,6 +100,8 @@ export type CompletionRow = {
   mediaIds: ObjectIdT[];
   reservations: ReservationRow[];
   customerComments: string | null;
+  /** Garage sector (§14): final mileage, test drive and recommendations. */
+  garage?: { finalMileageKm?: number | null; testDrive?: boolean | null; testDriveNotes?: string | null; recommendations?: string | null } | null;
   signature: SignatureRow;
   sentAt: Date | null;
   sentTo: string[];
@@ -168,6 +171,9 @@ export function serializeCompletionReport(row: CompletionRow, canViewMoney: bool
       resolvedBy: str(reservation.resolvedBy),
     })),
     customerComments: row.customerComments ?? null,
+    garage: row.garage
+      ? { finalMileageKm: row.garage.finalMileageKm ?? null, testDrive: row.garage.testDrive ?? null, testDriveNotes: row.garage.testDriveNotes ?? null, recommendations: row.garage.recommendations ?? null }
+      : null,
     signature: {
       method: signature.method ?? null,
       signerName: signature.signerName ?? null,
@@ -362,6 +368,12 @@ export async function updateCompletionReport(params: {
   if (input.completionDate !== undefined) set.completionDate = dayDate(input.completionDate);
   if (input.summary !== undefined) set.summary = input.summary;
   if (input.customerComments !== undefined) set.customerComments = input.customerComments;
+  if (input.garage !== undefined) {
+    const current = existing.garage ?? {};
+    const merged = { ...current } as Record<string, unknown>;
+    for (const [key, value] of Object.entries(input.garage)) if (value !== undefined) merged[key] = value;
+    set.garage = { finalMileageKm: merged.finalMileageKm ?? null, testDrive: merged.testDrive ?? null, testDriveNotes: merged.testDriveNotes ?? null, recommendations: merged.recommendations ?? null };
+  }
   const referenced = [...(input.mediaIds ?? []), ...(input.reservations ?? []).flatMap((reservation) => reservation.mediaIds ?? [])];
   const media = await validMediaIds(companyId, project._id, referenced);
   if (!media) return fail(400, "completion.validation.invalidMedia", { field: "mediaIds" });
@@ -428,7 +440,7 @@ async function loadPdfContext(report: CompletionRow): Promise<PdfContext> {
   };
 }
 
-function pdfReportOf(report: Pick<CompletionRow, "_id" | "companyId" | "version" | "completionDate" | "summary" | "workSnapshot" | "amendmentSnapshot" | "reservations" | "customerComments">, supersedesVersion: number | null): CompletionPdfReport {
+function pdfReportOf(report: Pick<CompletionRow, "_id" | "companyId" | "version" | "completionDate" | "summary" | "workSnapshot" | "amendmentSnapshot" | "reservations" | "customerComments" | "garage">, supersedesVersion: number | null): CompletionPdfReport {
   return {
     _id: report._id,
     companyId: report.companyId,
@@ -440,6 +452,7 @@ function pdfReportOf(report: Pick<CompletionRow, "_id" | "companyId" | "version"
     amendmentSnapshot: report.amendmentSnapshot ?? [],
     reservations: report.reservations ?? [],
     customerComments: report.customerComments,
+    garage: report.garage ?? null,
   };
 }
 
@@ -695,6 +708,19 @@ async function notifyDecision(report: CompletionRow, kind: "signed" | "refused",
   });
 }
 
+/** Garage sector (§14): the final mileage of a signed restitution report goes to the vehicle (never fails the signature). */
+async function recordGarageFinalMileage(report: CompletionRow) {
+  const km = report.garage?.finalMileageKm;
+  if (km == null) return;
+  try {
+    const order = await Project.findOne({ _id: report.projectId, companyId: report.companyId }).select("clientId vehicleId").lean<{ clientId: ObjectIdT; vehicleId?: ObjectIdT | null } | null>();
+    if (!order?.vehicleId) return;
+    await resolveVehicleLink({ companyId: report.companyId, clientId: order.clientId, vehicleId: String(order.vehicleId), mileageKm: km, source: { kind: "project", id: report.projectId } });
+  } catch (error) {
+    console.error("[completion] recording the final mileage failed", error);
+  }
+}
+
 /** Test seam: called after the PDF is rendered and before the claim (deterministic concurrency tests). */
 export const completionFinalizeHooks: { beforeClaim: null | (() => Promise<void>) } = { beforeClaim: null };
 
@@ -795,6 +821,7 @@ async function finalizeSignature(input: FinalizeInput): Promise<CompletionResult
     }
   }
   await notifyDecision(claimed, "signed", { project: projectLabel(context.project), signer: input.signerName }, input.action === "sign_onsite" ? input.actorUserId : null);
+  await recordGarageFinalMileage(claimed);
   await audit(claimed, "approved", input.actorUserId, {
     fieldName: input.action,
     oldValue: { status: report.status },

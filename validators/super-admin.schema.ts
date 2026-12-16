@@ -23,6 +23,8 @@ export const companyFeatureFlagsSchema = z.object({
   voiceMessages: z.boolean().optional(),
   videoMessages: z.boolean().optional(),
   aiTranscription: z.boolean().optional(),
+  // Garage sector (§19): AI step of scans and assisted reports; optional, missing → false.
+  aiGarageAssist: z.boolean().optional(),
 });
 
 export const listCompaniesQuerySchema = z.object({

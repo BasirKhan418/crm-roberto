@@ -1,5 +1,8 @@
 import mongoose, { type Model } from "mongoose";
 
+import { CLAIM_VAT_TREATMENTS } from "@/lib/garage/claims";
+import { VEHICLE_REMINDER_KINDS } from "@/lib/vehicles/format";
+
 import {
   ADVANCE_RECOVERY_MODES,
   DEFAULT_AMENDMENT_NUMBERING_PATTERN,
@@ -118,6 +121,28 @@ const CompanySettingsSchema = new mongoose.Schema(
     dashboardWidgets: {
       type: [new mongoose.Schema({ key: { type: String, required: true }, order: { type: Number, default: 0 } }, { _id: false })],
       default: [],
+    },
+    // Garages (automotive requirements §13): the maintenance intervals the garage confirmed, per reminder type. Only
+    // offered as a starting point in the reminder form (never applied without the user seeing them). Empty = none.
+    garage: {
+      maintenancePresets: {
+        type: [
+          new mongoose.Schema(
+            {
+              kind: { type: String, enum: VEHICLE_REMINDER_KINDS, required: true },
+              intervalMonths: { type: Number, default: null, min: 1, max: 120 },
+              intervalKm: { type: Number, default: null, min: 100, max: 500000 },
+              leadDays: { type: Number, default: null, min: 0, max: 90 },
+              notifyCustomer: { type: Boolean, default: false },
+            },
+            { _id: false }
+          ),
+        ],
+        default: [],
+      },
+      // Insurance claims (§9, §15): who pays the VAT of the insurer's share by default (per-claim override). To be
+      // validated with the company's Luxembourg accountant.
+      claimVatTreatment: { type: String, enum: CLAIM_VAT_TREATMENTS, default: "insurer_pays_vat" },
     },
     updatedBy: { type: mongoose.Schema.Types.ObjectId, ref: "User", default: null },
   },

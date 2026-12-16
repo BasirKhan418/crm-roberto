@@ -116,6 +116,8 @@ const AmendmentSchema = new mongoose.Schema(
     // M07/B4: the immutable "contract" Document archiving the signed PDF (null until archived; the daily pass retries).
     archivedDocumentId: { type: ObjectId, ref: "Document", default: null },
     cancelledAt: { type: Date, default: null },
+    // Garage sector (§8): the invoice billing this accepted additional work (field-service trades have no work items).
+    invoiceId: { type: ObjectId, ref: "Invoice", default: null },
     createdBy: { type: ObjectId, ref: "User", required: true },
     updatedBy: { type: ObjectId, ref: "User", default: null },
     deletedAt: { type: Date, default: null },

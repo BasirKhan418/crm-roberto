@@ -5,17 +5,18 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
-import { BellIcon, BellRingIcon, ChevronLeftIcon, ChevronRightIcon, BlocksIcon, ClipboardCheckIcon, CreditCardIcon, FileTextIcon, HashIcon, LayoutGridIcon, ListPlusIcon, ReceiptTextIcon, ShieldCheckIcon, SparklesIcon, UsersIcon, WorkflowIcon } from 'lucide-react';
+import { BellIcon, BellRingIcon, CarFrontIcon, ChevronLeftIcon, ChevronRightIcon, BlocksIcon, ClipboardCheckIcon, CreditCardIcon, FileTextIcon, HashIcon, LayoutGridIcon, ListPlusIcon, ReceiptTextIcon, ShieldCheckIcon, SparklesIcon, UsersIcon, WorkflowIcon, WrenchIcon } from 'lucide-react';
 
 import CrmShell from '@/components/crm-shell';
 import { useLocale } from '@/components/providers/locale-provider';
 import { useAuthMe } from '@/hooks/useAuthMe';
+import { usesVehicles } from '@/lib/industry/modules';
 import { normalizeRole } from '@/lib/permissions';
 import { canAccessCrmPath, canManageRoleMatrix, getDefaultCrmLandingPath, getSettingsLandingPath, hasModuleActionAccess, isNavPathHidden } from '@/lib/route-access';
 import { cn } from '@/lib/utils';
 
 type SettingsNavItem = {
-  key: 'overview' | 'reminders' | 'stripe' | 'users' | 'expenses' | 'roles' | 'customFields' | 'numbering' | 'workflows' | 'companyDefaults' | 'siteReminders' | 'checklists' | 'modules' | 'subscription';
+  key: 'overview' | 'reminders' | 'stripe' | 'users' | 'expenses' | 'roles' | 'customFields' | 'numbering' | 'workflows' | 'companyDefaults' | 'siteReminders' | 'checklists' | 'maintenance' | 'workshop' | 'modules' | 'subscription';
   href: string;
   icon: ReactNode;
   testId?: string;
@@ -92,6 +93,20 @@ const settingsNavItems: SettingsNavItem[] = [
     icon: <ClipboardCheckIcon className="size-4" />,
     testId: 'settings-nav-checklists',
   },
+  // Garages (automotive requirements §13): the maintenance intervals the garage confirmed (settings:view, garages).
+  {
+    key: 'maintenance',
+    href: '/settings/maintenance',
+    icon: <CarFrontIcon className="size-4" />,
+    testId: 'settings-nav-maintenance',
+  },
+  // Garages (automotive requirements §5): bays, lifts and workstations (settings:view, garages).
+  {
+    key: 'workshop',
+    href: '/settings/workshop',
+    icon: <WrenchIcon className="size-4" />,
+    testId: 'settings-nav-workshop',
+  },
   // M09/F2: modules, licence and industry template (administrators only).
   {
     key: 'modules',
@@ -128,6 +143,8 @@ const settingsMessages = {
       companyDefaults: 'Company defaults',
       siteReminders: 'Reminders (sites)',
       checklists: 'Checklists',
+      maintenance: 'Maintenance',
+      workshop: 'Workshop',
       modules: 'Modules',
       subscription: 'Subscription',
     },
@@ -151,6 +168,8 @@ const settingsMessages = {
       companyDefaults: 'Paramètres par défaut',
       siteReminders: 'Rappels (chantiers)',
       checklists: 'Check-lists',
+      maintenance: 'Entretien',
+      workshop: 'Atelier',
       modules: 'Modules',
       subscription: 'Abonnement',
     },
@@ -172,6 +191,7 @@ export default function SettingsLayout({ children }: { children: ReactNode }) {
   const normalizedRole = normalizeRole(user?.role);
   const isAdministrator = normalizedRole === 'administrator' || normalizedRole === 'super_admin';
   const settingsLandingPath = getSettingsLandingPath(user?.role, user?.modulePermissions, user?.featureFlags);
+  const garage = usesVehicles(user);
 
   useEffect(() => {
     if (loading) {
@@ -188,6 +208,8 @@ export default function SettingsLayout({ children }: { children: ReactNode }) {
             ? !canViewExpenses
             : pathname.startsWith('/settings/roles')
               ? !canManageRoles
+              : pathname.startsWith('/settings/maintenance') || pathname.startsWith('/settings/workshop')
+                ? !canViewSettings || !garage
               : pathname.startsWith('/settings/modules')
                 ? !isAdministrator
                 : settingsNavItems.some((item) => CONFIGURATION_KEYS.has(item.key) && pathname.startsWith(item.href))
@@ -202,7 +224,7 @@ export default function SettingsLayout({ children }: { children: ReactNode }) {
     if (pathname === '/settings' && settingsLandingPath && settingsLandingPath !== pathname && !canViewSettings) {
       router.replace(settingsLandingPath);
     }
-  }, [canManageRoles, canViewExpenses, canViewSettings, canViewUsers, isAdministrator, loading, pathname, router, settingsLandingPath, user?.featureFlags, user?.hiddenModules, user?.modulePermissions, user?.role]);
+  }, [canManageRoles, canViewExpenses, canViewSettings, canViewUsers, garage, isAdministrator, loading, pathname, router, settingsLandingPath, user?.featureFlags, user?.hiddenModules, user?.modulePermissions, user?.role]);
 
   const navScrollRef = useRef<HTMLDivElement>(null);
   const [navOverflow, setNavOverflow] = useState({ left: false, right: false });
@@ -236,6 +258,7 @@ export default function SettingsLayout({ children }: { children: ReactNode }) {
     // M09 (lead): a module the company hid leaves this sub-menu too (menus only; the page stays reachable).
     if (isNavPathHidden(item.href, user?.hiddenModules)) return false;
     if (item.key === 'overview' || item.key === 'reminders' || item.key === 'stripe') return canViewSettings;
+    if (item.key === 'maintenance' || item.key === 'workshop') return canViewSettings && garage;
     if (item.key === 'users') return canViewUsers;
     if (item.key === 'expenses') return canViewExpenses;
     if (item.key === 'roles') return canManageRoles;

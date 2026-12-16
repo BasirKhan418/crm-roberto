@@ -13,12 +13,19 @@ export const CLIENT_ROLES = [
   'supplier',
   'subcontractor',
   'general_contractor',
+  'insurer',
+  'automotive_expert',
+  'leasing_company',
+  'fleet_manager',
   'partner',
 ] as const;
 export type ClientRole = (typeof CLIENT_ROLES)[number];
 
 /** Roles that only exist on building jobs. */
 const SITE_ROLES: ReadonlyArray<ClientRole> = ['bill_to', 'owner', 'project_manager', 'architect', 'general_contractor'];
+
+/** Roles that only exist in the garage trade (insurance claims, leasing, fleets). */
+const GARAGE_ROLES: ReadonlyArray<ClientRole> = ['insurer', 'automotive_expert', 'leasing_company', 'fleet_manager'];
 
 /** Roles whose contact is bought from: they get a linked supplier record (purchase orders, expenses). */
 export const SUPPLIER_SIDE_ROLES = ['supplier', 'subcontractor'] as const satisfies ReadonlyArray<ClientRole>;
@@ -53,11 +60,15 @@ export function toggleClientRole(roles: ReadonlyArray<ClientRole>, role: ClientR
   return clientRolesOf([...kept, role]);
 }
 
-/** The roles offered in the form: building trades see all of them, the others the general ones. */
-export function offeredClientRoles(params: { buildingTrade: boolean; canUseSuppliers: boolean; current?: ReadonlyArray<ClientRole> }): ClientRole[] {
+/**
+ * The roles offered in the form: building trades see the building roles, garages the garage roles (insurer, expert,
+ * leasing company, fleet manager), every trade the general ones.
+ */
+export function offeredClientRoles(params: { buildingTrade: boolean; garageTrade?: boolean; canUseSuppliers: boolean; current?: ReadonlyArray<ClientRole> }): ClientRole[] {
   return CLIENT_ROLES.filter((role) => {
     if (params.current?.includes(role)) return true;
     if (!params.buildingTrade && SITE_ROLES.includes(role)) return false;
+    if (!params.garageTrade && GARAGE_ROLES.includes(role)) return false;
     return params.canUseSuppliers || !(SUPPLIER_SIDE_ROLES as readonly string[]).includes(role);
   });
 }

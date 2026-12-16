@@ -19,7 +19,8 @@ import { useAuthMe } from '@/hooks/useAuthMe';
 import { useProjectMedia, useProjectMediaChanged, useProjectMediaItem, type MediaFilters } from '@/hooks/useProjectMedia';
 import { useWorkItems } from '@/hooks/useWorkItems';
 import { translate } from '@/lib/i18n/messages';
-import { ALERT_MEDIA_CATEGORIES, PROJECT_MEDIA_CATEGORIES, PROJECT_MEDIA_PHASES } from '@/lib/media/constants';
+import { ALERT_MEDIA_CATEGORIES, mediaCategoriesFor, PROJECT_MEDIA_PHASES } from '@/lib/media/constants';
+import { usesVehicles } from '@/lib/industry/modules';
 import { groupByLuxembourgDay, mediaTitle, neighbours, thumbDimensions, tileState, type MediaItem } from '@/lib/media/ui-gallery';
 import { hasModuleActionAccess } from '@/lib/route-access';
 
@@ -151,7 +152,7 @@ export function ProjectPhotosTab({ projectId }: { projectId: string }) {
             <Label htmlFor="media-filter-category">{t('filters.category')}</Label>
             <select id="media-filter-category" className="h-11 w-full rounded-md border bg-background px-2 text-sm md:h-9 md:w-44" value={filters.category ?? ''} onChange={(event) => setFilter('category', event.target.value)} data-testid="media-filter-category">
               <option value="">{t('filters.allCategories')}</option>
-              {PROJECT_MEDIA_CATEGORIES.map((value) => (
+              {mediaCategoriesFor({ garage: usesVehicles(user) }).map((value) => (
                 <option key={value} value={value}>
                   {translate(locale, `projectMedia.categories.${value}`)}
                 </option>

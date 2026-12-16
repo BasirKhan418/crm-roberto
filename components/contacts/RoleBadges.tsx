@@ -15,6 +15,10 @@ const ROLE_STYLES: Record<ClientRole, string> = {
   supplier: 'bg-teal-100 text-teal-900 dark:bg-teal-900/50 dark:text-teal-100',
   subcontractor: 'bg-teal-100 text-teal-900 dark:bg-teal-900/50 dark:text-teal-100',
   general_contractor: 'bg-slate-200 text-slate-900 dark:bg-slate-700 dark:text-slate-100',
+  insurer: 'bg-emerald-100 text-emerald-900 dark:bg-emerald-900/50 dark:text-emerald-100',
+  automotive_expert: 'bg-orange-100 text-orange-900 dark:bg-orange-900/50 dark:text-orange-100',
+  leasing_company: 'bg-cyan-100 text-cyan-900 dark:bg-cyan-900/50 dark:text-cyan-100',
+  fleet_manager: 'bg-slate-200 text-slate-900 dark:bg-slate-700 dark:text-slate-100',
   partner: 'bg-slate-200 text-slate-900 dark:bg-slate-700 dark:text-slate-100',
 };
 

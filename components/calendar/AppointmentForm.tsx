@@ -2,7 +2,9 @@
 
 import { useState, type FormEvent } from 'react';
 
-import { Loader2Icon, PlusIcon, Trash2Icon, XIcon } from 'lucide-react';
+import { useRouter } from 'next/navigation';
+
+import { Loader2Icon, PlusIcon, Trash2Icon, WrenchIcon, XIcon } from 'lucide-react';
 import { toast } from 'sonner';
 
 import { ResponsivePanel } from '@/components/business/ResponsivePanel';
@@ -23,7 +25,11 @@ import { Checkbox } from '@/components/ui/checkbox';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
+import { AppointmentGarageFields, emptyAppointmentGarage, type AppointmentGarageValue } from '@/components/garage/AppointmentGarageFields';
 import { apiFieldErrors, apiMessageText, sendBusinessRequest } from '@/hooks/business-query';
+import { useAuthMe } from '@/hooks/useAuthMe';
+import { usesVehicles } from '@/lib/industry/modules';
+import { hasModuleActionAccess } from '@/lib/route-access';
 import type { CalendarFeedItem } from '@/hooks/useCalendar';
 import { CALENDAR_EVENT_TYPES } from '@/lib/calendar/feed-rules';
 import { zonedDay, zonedTime, zonedWallTimeToUtc } from '@/lib/calendar/view';
@@ -47,6 +53,8 @@ type FormState = {
   clientId: string;
   projectId: string;
   reminders: Reminder[];
+  /** Garage sector: vehicle, bay, intervention and the confirmation email. */
+  garage: AppointmentGarageValue;
 };
 
 export type AppointmentDraft = { day: string; time: string | null; projectId?: string | null };
@@ -70,6 +78,9 @@ function initialState(item: CalendarFeedItem | null, draft: AppointmentDraft | n
       clientId?: string | null;
       projectId?: string | null;
       reminders?: Array<{ minutesBefore: number; channels: string[] }>;
+      vehicleId?: string | null;
+      resourceId?: string | null;
+      interventionType?: string | null;
     };
     return {
       title: item.title,
@@ -89,6 +100,7 @@ function initialState(item: CalendarFeedItem | null, draft: AppointmentDraft | n
         inApp: reminder.channels.includes('in_app'),
         email: reminder.channels.includes('email'),
       })),
+      garage: { vehicleId: event.vehicleId ?? '', resourceId: event.resourceId ?? '', interventionType: event.interventionType ?? '', notifyCustomer: false },
     };
   }
   const day = draft?.day ?? new Date().toISOString().slice(0, 10);
@@ -107,6 +119,7 @@ function initialState(item: CalendarFeedItem | null, draft: AppointmentDraft | n
     clientId: '',
     projectId: draft?.projectId ?? '',
     reminders: [],
+    garage: emptyAppointmentGarage,
   };
 }
 
@@ -142,6 +155,13 @@ export function AppointmentForm({
   const [confirmDelete, setConfirmDelete] = useState(false);
   const isEdit = Boolean(item);
   const readOnly = isEdit && (!canEdit || Boolean(item?.readOnly));
+  const router = useRouter();
+  const { user: me } = useAuthMe();
+  const garage = usesVehicles(me);
+  const canCreateOrders = hasModuleActionAccess({ role: me?.role, modulePermissions: me?.modulePermissions, moduleKey: 'projects', action: 'create' });
+  const [creatingOrder, setCreatingOrder] = useState(false);
+  const eventMeta = (item?.event ?? null) as { clientId?: string | null; projectId?: string | null; confirmationSentAt?: string | null } | null;
+  const tg = (key: string, vars?: Record<string, string>) => translate(locale, `garage.appointments.${key}`, vars);
 
   const set = <K extends keyof FormState>(key: K, value: FormState[K]) => setState((prev) => ({ ...prev, [key]: value }));
   const setReminder = (index: number, patch: Partial<Reminder>) =>
@@ -195,7 +215,13 @@ export function AppointmentForm({
     };
     if (users) body.attendeeUserIds = state.attendeeUserIds;
     if (canViewClients) body.clientId = state.clientId || null;
-    const result = await sendBusinessRequest(isEdit ? `/api/calendar/${item!.recordId}` : '/api/calendar', isEdit ? 'PATCH' : 'POST', body);
+    if (garage) {
+      body.vehicleId = state.clientId ? state.garage.vehicleId || null : null;
+      body.resourceId = state.garage.resourceId || null;
+      body.interventionType = state.garage.interventionType;
+      if (state.garage.notifyCustomer && state.clientId) body.notifyCustomer = true;
+    }
+    const result = await sendBusinessRequest<{ confirmation?: string }>(isEdit ? `/api/calendar/${item!.recordId}` : '/api/calendar', isEdit ? 'PATCH' : 'POST', body);
     setSaving(false);
     if (!result.ok) {
       const mapped: Record<string, string> = {};
@@ -207,8 +233,26 @@ export function AppointmentForm({
       return;
     }
     toast.success(isEdit ? t('saved') : t('created'));
+    const confirmation = result.data.confirmation;
+    if (confirmation) (confirmation === 'sent' ? toast.success : toast.warning)(tg(`outcomes.${confirmation}`));
     await onSaved();
     onOpenChange(false);
+  }
+
+  /** Garage: the repair order of this appointment (customer, vehicle, times, bay and mechanics carried over). */
+  async function createRepairOrder() {
+    if (!item) return;
+    setCreatingOrder(true);
+    const result = await sendBusinessRequest<{ item: { _id: string; number: string } }>(`/api/calendar/${item.recordId}/repair-order`, 'POST', {});
+    setCreatingOrder(false);
+    if (!result.ok) {
+      toast.error(apiMessageText(locale, result.message));
+      return;
+    }
+    toast.success(tg('repairOrderCreated', { number: result.data.item.number }));
+    await onSaved();
+    onOpenChange(false);
+    router.push(`/projects/${result.data.item._id}`);
   }
 
   async function remove() {
@@ -357,6 +401,19 @@ export function AppointmentForm({
             </div>
           ) : null}
 
+          {garage ? (
+            <AppointmentGarageFields
+              value={state.garage}
+              onChange={(next) => set('garage', next)}
+              clientId={state.clientId}
+              start={state.startDate ? instants().start : null}
+              end={state.startDate ? instants().end : null}
+              attendeeUserIds={state.attendeeUserIds}
+              eventId={item?.recordId ?? null}
+              confirmationSentAt={eventMeta?.confirmationSentAt ?? null}
+            />
+          ) : null}
+
           {projects ? (
             <div className="space-y-1.5">
               <Label htmlFor="appointment-project">{t('project')}</Label>
@@ -446,6 +503,12 @@ export function AppointmentForm({
             <span />
           )}
           <div className="flex flex-wrap gap-2">
+            {garage && isEdit && canCreateOrders && eventMeta?.clientId && !eventMeta?.projectId ? (
+              <Button type="button" variant="secondary" className="min-h-11 sm:min-h-9" onClick={() => void createRepairOrder()} disabled={creatingOrder} data-testid="appointment-create-repair-order">
+                {creatingOrder ? <Loader2Icon className="size-4 animate-spin" aria-hidden /> : <WrenchIcon className="size-4" aria-hidden />}
+                {tg('createRepairOrder')}
+              </Button>
+            ) : null}
             <Button type="button" variant="outline" className="min-h-11 sm:min-h-9" onClick={() => onOpenChange(false)} data-testid="appointment-cancel">
               {t('cancel')}
             </Button>

@@ -37,7 +37,8 @@ export const UPLOAD_LIMITS: Record<StorageArea, UploadLimit> = {
   uploads: { allowedContentTypes: [...IMAGE_TYPES, "application/pdf", ...OFFICE_TYPES], maxBytes: DEFAULT_MAX_UPLOAD_BYTES },
   // M03/B4: Business Center documents (private; downloads through /api/documents/[id]/versions/[versionId]/download).
   documents: {
-    allowedContentTypes: [...IMAGE_TYPES, "application/pdf", ...OFFICE_TYPES, "application/zip", "image/vnd.dwg", "application/acad", "application/dxf"],
+    // Garage sector (§9): imported e-mails (.eml, Outlook .msg) are kept as claim correspondence.
+    allowedContentTypes: [...IMAGE_TYPES, "application/pdf", ...OFFICE_TYPES, "application/zip", "image/vnd.dwg", "application/acad", "application/dxf", "message/rfc822", "application/vnd.ms-outlook"],
     maxBytes: DEFAULT_MAX_UPLOAD_BYTES,
   },
   // M04/B2: tender originals (bills of quantities), private; downloads through /api/tenders/[id]/original.
@@ -57,6 +58,8 @@ export const UPLOAD_LIMITS: Record<StorageArea, UploadLimit> = {
   // keys from lib/construction/keys.ts, downloads through the amendment / completion routes, 302 ≤ 300 s).
   amendments: { allowedContentTypes: ["application/pdf", "image/png"], maxBytes: 20 * 1024 * 1024 },
   completion: { allowedContentTypes: ["application/pdf", "image/png"], maxBytes: 40 * 1024 * 1024 },
+  // Garage sector: vehicle reception reports (PDF + customer signature), written by the server only (private).
+  garage: { allowedContentTypes: ["application/pdf", "image/png"], maxBytes: 40 * 1024 * 1024 },
   // Support requests: screenshots attached to the email sent to FEEDBACK_NOTIFY_EMAILS (private).
   feedback: { allowedContentTypes: ["image/jpeg", "image/png", "image/webp", "image/heic", "image/heif"], maxBytes: 10 * 1024 * 1024 },
 };

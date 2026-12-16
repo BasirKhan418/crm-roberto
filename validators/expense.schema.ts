@@ -150,6 +150,8 @@ export const createDraftExpenseSchema = z.object({
   vatRate: z.preprocess(toNumber, z.number().min(0).max(100).optional()).default(17),
   supplierRef: z.preprocess(toNullableString, z.string().trim().max(140).nullable().optional()),
   notes: z.preprocess(toNullableString, z.string().trim().max(4000).nullable().optional()),
+  // Garage sector, phase 5 (§19): a supplier invoice scanned from a purchase order (supplier and project follow).
+  purchaseOrderId: optionalObjectIdSchema,
   attachment: expenseAttachmentMetadataSchema,
 });
 

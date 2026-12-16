@@ -53,6 +53,10 @@ export type CompletionPdfData = {
   morePhotos: string | null;
   reservations: Array<{ description: string; meta: string | null }>;
   comments: string | null;
+  /** Garage sector (§14): restitution block (final mileage, test drive, recommendations), or null. */
+  garage?: { title: string; rows: Array<{ label: string; value: string }>; recommendationsTitle: string; recommendations: string | null } | null;
+  /** Garage repair orders have no work items: the empty work table is left out. */
+  hideWork?: boolean;
   signature: { imageDataUrl: string; signedBy: string; signedAt: string; method: string } | null;
   /** Repeated at the bottom of every page (signed timestamp + IP / user agent), or null on a preview. */
   footer: string | null;
@@ -153,7 +157,28 @@ export function CompletionReportPdfTemplate({ data }: { data: CompletionPdfData 
           </View>
         ) : null}
 
-        <Text style={styles.sectionTitle}>{labels.work}</Text>
+        {data.garage ? (
+          <View wrap={false}>
+            <Text style={styles.sectionTitle}>{data.garage.title}</Text>
+            <View style={styles.partyRow}>
+              {data.garage.rows.map((row, index) => (
+                <View key={index} style={styles.partyBox}>
+                  <Text style={styles.label}>{row.label}</Text>
+                  <Text style={styles.value}>{row.value}</Text>
+                </View>
+              ))}
+            </View>
+            {data.garage.recommendations ? (
+              <View>
+                <Text style={styles.sectionTitle}>{data.garage.recommendationsTitle}</Text>
+                <Text style={styles.paragraph}>{data.garage.recommendations}</Text>
+              </View>
+            ) : null}
+          </View>
+        ) : null}
+
+        {data.hideWork ? null : <Text style={styles.sectionTitle}>{labels.work}</Text>}
+        {data.hideWork ? null : (
         <View style={styles.table}>
           <View style={styles.tableHeader} fixed>
             <Text style={[styles.th, styles.colNumber]}>{labels.number}</Text>
@@ -182,6 +207,7 @@ export function CompletionReportPdfTemplate({ data }: { data: CompletionPdfData 
             ))
           )}
         </View>
+        )}
 
         {data.amendments.length > 0 ? (
           <View>

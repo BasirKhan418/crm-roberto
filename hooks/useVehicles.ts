@@ -14,6 +14,7 @@ export type VehicleReminderItem = {
   label: string | null;
   dueDate: string;
   dueMileageKm: number | null;
+  estimatedDueDate?: string | null;
   intervalMonths: number | null;
   intervalKm: number | null;
   leadDays: number;
@@ -27,6 +28,7 @@ export type VehicleReminderItem = {
   plate?: string | null;
   vehicleLabel?: string | null;
   clientName?: string | null;
+  mileageKm?: number | null;
 };
 
 export type VehicleItem = {
@@ -37,17 +39,38 @@ export type VehicleItem = {
   make: string | null;
   model: string | null;
   vin: string | null;
+  registrationCountry: string | null;
+  version: string | null;
+  manufactureYear: number | null;
   firstRegistration: string | null;
   fuel: string | null;
+  engine: string | null;
+  powerKw: number | null;
+  transmission: string | null;
+  colour: string | null;
   mileageKm: number | null;
   mileageAt: string | null;
   mileageHistory: Array<{ km: number; at: string; source: string; sourceId: string | null }>;
+  driverName: string | null;
+  driverPhone: string | null;
+  billingClient: VehicleContactRef;
+  leasingCompany: VehicleContactRef;
+  insurer: VehicleContactRef;
+  insurancePolicyNumber: string | null;
   notes: string | null;
+  customFields: Record<string, unknown>;
   archivedAt: string | null;
   createdAt: string | null;
   updatedAt: string | null;
   nextReminder: VehicleReminderItem | null;
+  nextInspection: VehicleReminderItem | null;
+  nextService: VehicleReminderItem | null;
 };
+
+export type VehicleContactRef = { _id: string; name: string } | null;
+
+/** An active vehicle with the same plate or VIN (GET /api/vehicles/lookup, or the 409 of a save). */
+export type ExistingVehicleItem = { _id: string; plate: string; vin: string | null; clientId: string; clientName: string | null; match: 'plate' | 'vin' };
 
 export type VehicleHistoryItem = {
   projects: Array<{ _id: string; number: string; name: string; status: string; workflowStep: string | null; startDate: string | null; createdAt: string | null; mileageKm: number | null }>;
@@ -57,10 +80,10 @@ export type VehicleHistoryItem = {
 
 
 /** GET /api/vehicles (clientId / q filters). `enabled` false: no request. */
-export function useVehicles(params: { clientId?: string | null; q?: string; archived?: boolean; enabled?: boolean }) {
-  const enabled = params.enabled !== false && (params.clientId === undefined || Boolean(params.clientId));
+export function useVehicles(params: { clientId?: string | null; contactId?: string | null; q?: string; archived?: boolean; enabled?: boolean }) {
+  const enabled = params.enabled !== false && (params.clientId === undefined || Boolean(params.clientId)) && (params.contactId === undefined || Boolean(params.contactId));
   const key = enabled
-    ? buildKey('/api/vehicles', { clientId: params.clientId ?? undefined, q: params.q?.trim() || undefined, archived: params.archived ? 'true' : undefined })
+    ? buildKey('/api/vehicles', { clientId: params.clientId ?? undefined, contactId: params.contactId ?? undefined, q: params.q?.trim() || undefined, archived: params.archived ? 'true' : undefined })
     : null;
   const query = useSWR<{ success: boolean; items: VehicleItem[] }>(key, fetchJson, { revalidateOnFocus: false, keepPreviousData: true });
   return {
@@ -91,7 +114,18 @@ export function useVehicle(id: string | null) {
 }
 
 /** GET /api/vehicles/reminders?days=N: open reminders due within N days (overdue included). */
-export function useDueVehicleReminders(days = 30, enabled = true) {
-  const query = useSWR<{ success: boolean; items: VehicleReminderItem[] }>(enabled ? `/api/vehicles/reminders?days=${days}` : null, fetchJson, { revalidateOnFocus: false });
-  return { reminders: query.data?.items ?? null, isLoading: query.isLoading, mutate: query.mutate };
+export function useDueVehicleReminders(days: number | 'all' = 30, enabled = true, filters: { kind?: string | null; overdue?: boolean; q?: string } = {}) {
+  const key = enabled
+    ? buildKey('/api/vehicles/reminders', { days: String(days), kind: filters.kind || undefined, overdue: filters.overdue ? 'true' : undefined, q: filters.q?.trim() || undefined })
+    : null;
+  const query = useSWR<{ success: boolean; items: VehicleReminderItem[] }>(key, fetchJson, { revalidateOnFocus: false, keepPreviousData: true });
+  return { reminders: query.data?.items ?? null, isLoading: query.isLoading, error: query.error as ApiError | undefined, mutate: query.mutate };
+}
+
+export type MaintenancePresetItem = { kind: string; intervalMonths: number | null; intervalKm: number | null; leadDays: number | null; notifyCustomer: boolean };
+
+/** GET /api/vehicles/maintenance-presets: the intervals the garage confirmed, per reminder type. */
+export function useMaintenancePresets(enabled = true) {
+  const query = useSWR<{ success: boolean; presets: MaintenancePresetItem[] }>(enabled ? '/api/vehicles/maintenance-presets' : null, fetchJson, { revalidateOnFocus: false });
+  return { presets: query.data?.presets ?? null, isLoading: query.isLoading, mutate: query.mutate };
 }

@@ -7,6 +7,7 @@ import { useState } from 'react';
 import { ArrowLeftIcon, DownloadIcon, FileTextIcon, Loader2Icon, RotateCcwIcon, Trash2Icon, XCircleIcon } from 'lucide-react';
 import { toast } from 'sonner';
 
+import { AmendmentInvoiceAction } from '@/components/garage/AmendmentInvoiceAction';
 import { AmendmentLineEditor } from '@/components/projects/amendments/AmendmentLineEditor';
 import { AmendmentSendDialog } from '@/components/projects/amendments/AmendmentSendDialog';
 import { AmendmentStatusBadge, MediaThumbs, SignedCents, formatDateTime, formatDay } from '@/components/projects/amendments/amendment-shared';
@@ -145,6 +146,7 @@ export function AmendmentDetail({ projectId, amendmentId, rights }: { projectId:
             </a>
           </Button>
         ) : null}
+        <AmendmentInvoiceAction projectId={projectId} item={item} onInvoiced={() => void mutate()} />
         {buttons.reopen ? (
           <Button type="button" variant="outline" className="min-h-11" disabled={busy !== null} onClick={() => void runAction('reopen')} data-testid="amendment-reopen">
             {busy === 'reopen' ? <Loader2Icon className="size-4 animate-spin" aria-hidden /> : <RotateCcwIcon className="size-4" aria-hidden />}

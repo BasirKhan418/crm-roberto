@@ -12,6 +12,8 @@ import CalendarEvent from "@/db/models/CalendarEvent";
 import Client from "@/db/models/Client";
 import Project from "@/db/models/Project";
 import User from "@/db/models/User";
+import Vehicle from "@/db/models/Vehicle";
+import WorkshopResource from "@/db/models/WorkshopResource";
 import { recordAuditLog, recordEntityFieldDiff } from "@/db/repository/audit";
 import { projectVisibilityFilter } from "@/db/repository/project";
 import { emitActivityChanged } from "@/lib/activity-events";
@@ -48,6 +50,11 @@ export type CalendarEventRow = {
   attendeeUserIds: ObjectIdT[];
   clientId?: ObjectIdT | null;
   projectId?: ObjectIdT | null;
+  /** Garage sector: vehicle, bay / lift, intervention and the last confirmation sent to the customer. */
+  vehicleId?: ObjectIdT | null;
+  resourceId?: ObjectIdT | null;
+  interventionType?: string | null;
+  confirmationSentAt?: Date | null;
   reminders: CalendarReminder[];
   createdBy: ObjectIdT;
   updatedBy?: ObjectIdT | null;
@@ -90,6 +97,10 @@ async function validateReferences(params: {
   attendeeUserIds?: string[];
   clientId?: string | null;
   projectId?: string | null;
+  vehicleId?: string | null;
+  resourceId?: string | null;
+  /** The appointment's customer after the save (the vehicle must be theirs). */
+  ownerClientId?: string | null;
 }): Promise<Failure | null> {
   const attendees = [...new Set(params.attendeeUserIds ?? [])];
   if (attendees.length > 0) {
@@ -104,6 +115,16 @@ async function validateReferences(params: {
     const visibility = projectVisibilityFilter({ userId: params.access.userId, role: params.access.role, canManage: Boolean(params.access.canManageProjects) });
     if (visibility) filter.$and = [visibility];
     if (!(await Project.exists(filter))) return fail(400, "calendar.invalidReference", "projectId");
+  }
+  // Garage: the vehicle of the company (and of the appointment's customer when one is set), an active bay.
+  if (params.vehicleId) {
+    const vehicle = await Vehicle.findOne({ _id: oid(params.vehicleId), companyId: params.companyId, archivedAt: null }).select("clientId").lean<{ clientId: ObjectIdT } | null>();
+    if (!vehicle) return fail(400, "calendar.invalidReference", "vehicleId");
+    const owner = params.ownerClientId !== undefined ? params.ownerClientId : params.clientId;
+    if (owner && String(vehicle.clientId) !== owner) return fail(400, "vehicles.errors.otherClient", "vehicleId");
+  }
+  if (params.resourceId && !(await WorkshopResource.exists({ _id: oid(params.resourceId), companyId: params.companyId, archivedAt: null }))) {
+    return fail(400, "garage.resources.errors.notFound", "resourceId");
   }
   return null;
 }
@@ -129,6 +150,8 @@ export async function createCalendarEvent(params: {
     attendeeUserIds: input.attendeeUserIds,
     clientId: input.clientId ?? null,
     projectId: input.projectId ?? null,
+    vehicleId: input.vehicleId ?? null,
+    resourceId: input.resourceId ?? null,
   });
   if (refError) return refError;
   const actor = oid(params.access.userId);
@@ -145,6 +168,9 @@ export async function createCalendarEvent(params: {
       attendeeUserIds: [...new Set(input.attendeeUserIds ?? [])].map(oid),
       clientId: input.clientId ? oid(input.clientId) : null,
       projectId: input.projectId ? oid(input.projectId) : null,
+      vehicleId: input.vehicleId ? oid(input.vehicleId) : null,
+      resourceId: input.resourceId ? oid(input.resourceId) : null,
+      interventionType: input.interventionType ?? null,
       reminders: normalizeReminders(input.reminders),
       createdBy: actor,
       updatedBy: actor,
@@ -175,6 +201,9 @@ function auditable(row: CalendarEventRow): Record<string, unknown> {
     attendeeUserIds: (row.attendeeUserIds ?? []).map(String),
     clientId: row.clientId ? String(row.clientId) : null,
     projectId: row.projectId ? String(row.projectId) : null,
+    vehicleId: row.vehicleId ? String(row.vehicleId) : null,
+    resourceId: row.resourceId ? String(row.resourceId) : null,
+    interventionType: row.interventionType ?? null,
     reminders: (row.reminders ?? []).map((reminder) => ({ minutesBefore: reminder.minutesBefore, channels: reminder.channels })),
   };
 }
@@ -200,6 +229,11 @@ export async function updateCalendarEvent(params: {
     attendeeUserIds: input.attendeeUserIds,
     clientId: input.clientId ?? null,
     projectId: input.projectId !== undefined && (input.projectId ?? null) !== (existing.projectId ? String(existing.projectId) : null) ? input.projectId : null,
+    // The vehicle is checked against the customer it will have after the update.
+    vehicleId:
+      input.vehicleId !== undefined ? input.vehicleId ?? null : input.clientId !== undefined && existing.vehicleId ? String(existing.vehicleId) : null,
+    resourceId: input.resourceId !== undefined && (input.resourceId ?? null) !== (existing.resourceId ? String(existing.resourceId) : null) ? input.resourceId : null,
+    ownerClientId: input.clientId !== undefined ? input.clientId ?? null : existing.clientId ? String(existing.clientId) : null,
   });
   if (refError) return refError;
 
@@ -214,6 +248,9 @@ export async function updateCalendarEvent(params: {
   if (input.attendeeUserIds !== undefined) set.attendeeUserIds = [...new Set(input.attendeeUserIds)].map(oid);
   if (input.clientId !== undefined) set.clientId = input.clientId ? oid(input.clientId) : null;
   if (input.projectId !== undefined) set.projectId = input.projectId ? oid(input.projectId) : null;
+  if (input.vehicleId !== undefined) set.vehicleId = input.vehicleId ? oid(input.vehicleId) : null;
+  if (input.resourceId !== undefined) set.resourceId = input.resourceId ? oid(input.resourceId) : null;
+  if (input.interventionType !== undefined) set.interventionType = input.interventionType ?? null;
 
   const start = (set.start ?? existing.start) as Date;
   const end = (set.end ?? existing.end) as Date;

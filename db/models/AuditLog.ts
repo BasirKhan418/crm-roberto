@@ -11,7 +11,11 @@ const AuditLogSchema = new mongoose.Schema(
         // M10/B4: Super Admin per-company data export.
         "companyExport",
         // Platform settings and public registrations (add only).
-        "platform", "registration"],
+        "platform", "registration",
+        // Garage sector (add only): workshop resources, reception reports, insurance claims, tyre sets.
+        "workshopResource", "vehicleReception", "insuranceClaim", "tyreSet",
+        // Garage sector: customer / insurer portal access links.
+        "portalAccess"],
       required: true,
       index: true,
     },

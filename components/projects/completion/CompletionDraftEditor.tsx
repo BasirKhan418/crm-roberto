@@ -5,6 +5,8 @@ import { useState, type FormEvent } from 'react';
 import { Loader2Icon, RefreshCwIcon } from 'lucide-react';
 import { toast } from 'sonner';
 
+import { AssistedReportButton } from '@/components/garage/AssistedReportButton';
+import { appendDictation, DictationButton } from '@/components/garage/DictationButton';
 import { CompletionPhotoPicker, type PhotoGroups } from '@/components/projects/completion/CompletionPhotoPicker';
 import { CompletionReservationsEditor, type ReservationDraft } from '@/components/projects/completion/CompletionReservationsEditor';
 import { CompletionAmendmentList, CompletionSection, CompletionWorkTable, completionT } from '@/components/projects/completion/completion-shared';
@@ -16,13 +18,24 @@ import { Textarea } from '@/components/ui/textarea';
 import { apiFieldErrors, apiMessageText } from '@/hooks/business-query';
 import { completionApi, type CompletionReport } from '@/hooks/useCompletionReports';
 import { COMPLETION_MEDIA_MAX, COMPLETION_TEXT_MAX } from '@/lib/construction/constants';
-import type { TranslationLocale } from '@/lib/i18n/messages';
+import { useAuthMe } from '@/hooks/useAuthMe';
+import { translate, type TranslationLocale } from '@/lib/i18n/messages';
+import { usesVehicles } from '@/lib/industry/modules';
 import { updateCompletionReportSchema } from '@/validators/completion-report.schema';
 
-type FormState = { completionDate: string; summary: string; customerComments: string; mediaIds: string[]; reservations: ReservationDraft[] };
+type GarageState = { finalMileageKm: string; testDrive: '' | 'yes' | 'no'; testDriveNotes: string; recommendations: string };
+type FormState = { completionDate: string; summary: string; customerComments: string; mediaIds: string[]; reservations: ReservationDraft[]; garage: GarageState | null };
 
-function initialState(report: CompletionReport): FormState {
+function initialState(report: CompletionReport, garage: boolean): FormState {
   return {
+    garage: garage
+      ? {
+          finalMileageKm: report.garage?.finalMileageKm != null ? String(report.garage.finalMileageKm) : '',
+          testDrive: report.garage?.testDrive == null ? '' : report.garage.testDrive ? 'yes' : 'no',
+          testDriveNotes: report.garage?.testDriveNotes ?? '',
+          recommendations: report.garage?.recommendations ?? '',
+        }
+      : null,
     completionDate: report.completionDate ?? '',
     summary: report.summary ?? '',
     customerComments: report.customerComments ?? '',
@@ -44,6 +57,16 @@ function bodyOf(state: FormState) {
     customerComments: state.customerComments,
     mediaIds: state.mediaIds,
     reservations: state.reservations.map((row) => ({ ...(row._id ? { _id: row._id } : {}), description: row.description, dueDate: row.dueDate, mediaIds: row.mediaIds })),
+    ...(state.garage
+      ? {
+          garage: {
+            finalMileageKm: state.garage.finalMileageKm.trim() === '' ? null : Number(state.garage.finalMileageKm.replace(/\s/g, '')),
+            testDrive: state.garage.testDrive === '' ? null : state.garage.testDrive === 'yes',
+            testDriveNotes: state.garage.testDriveNotes,
+            recommendations: state.garage.recommendations,
+          },
+        }
+      : {}),
   };
 }
 
@@ -69,7 +92,10 @@ export function CompletionDraftEditor({
   onDirtyChange: (dirty: boolean) => void;
 }) {
   const t = completionT(locale);
-  const [initial] = useState(() => initialState(report));
+  const { user } = useAuthMe();
+  const garageMode = usesVehicles(user);
+  const tg = (key: string) => translate(locale, `garage.completion.${key}`);
+  const [initial] = useState(() => initialState(report, garageMode));
   const [state, setState] = useState<FormState>(initial);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [formError, setFormError] = useState<string | null>(null);
@@ -188,6 +214,61 @@ export function CompletionDraftEditor({
       <CompletionSection title={t('reservations.title')} id="completion-reservations-heading">
         <CompletionReservationsEditor value={state.reservations} onChange={(reservations) => change({ reservations })} groups={groups} errors={errors} locale={locale} />
       </CompletionSection>
+
+      {state.garage ? (
+        <CompletionSection title={tg('section')} id="completion-garage-heading">
+          <div className="grid gap-3 sm:grid-cols-2" data-testid="completion-garage">
+            <div className="space-y-1">
+              <Label htmlFor="completion-final-mileage">{tg('finalMileage')}</Label>
+              <Input
+                id="completion-final-mileage"
+                inputMode="numeric"
+                value={state.garage.finalMileageKm}
+                onChange={(event) => change({ garage: { ...state.garage!, finalMileageKm: event.target.value } })}
+                aria-invalid={errors['garage.finalMileageKm'] ? true : undefined}
+                data-testid="completion-final-mileage"
+              />
+              {fieldError('garage.finalMileageKm')}
+            </div>
+            <div className="space-y-1">
+              <Label htmlFor="completion-test-drive">{tg('testDrive')}</Label>
+              <select
+                id="completion-test-drive"
+                className="h-12 w-full rounded-md border bg-background px-2 text-sm md:h-9"
+                value={state.garage.testDrive}
+                onChange={(event) => change({ garage: { ...state.garage!, testDrive: event.target.value as GarageState['testDrive'] } })}
+                data-testid="completion-test-drive"
+              >
+                <option value="">{tg('testDriveUnknown')}</option>
+                <option value="yes">{tg('testDriveDone')}</option>
+                <option value="no">{tg('testDriveNotDone')}</option>
+              </select>
+            </div>
+            <div className="space-y-1 sm:col-span-2">
+              <Label htmlFor="completion-test-drive-notes">{tg('testDriveNotes')}</Label>
+              <Input id="completion-test-drive-notes" maxLength={2000} value={state.garage.testDriveNotes} onChange={(event) => change({ garage: { ...state.garage!, testDriveNotes: event.target.value } })} />
+            </div>
+            <div className="space-y-1 sm:col-span-2">
+              <div className="flex items-center justify-between gap-2">
+                <Label htmlFor="completion-recommendations">{tg('recommendations')}</Label>
+                <div className="flex flex-wrap gap-2">
+                  <AssistedReportButton projectId={projectId} testDriveNotes={state.garage.testDriveNotes} onText={(text) => change({ garage: { ...state.garage!, recommendations: appendDictation(state.garage!.recommendations, text).slice(0, COMPLETION_TEXT_MAX) } })} />
+                  <DictationButton projectId={projectId} onText={(text) => change({ garage: { ...state.garage!, recommendations: appendDictation(state.garage!.recommendations, text).slice(0, COMPLETION_TEXT_MAX) } })} />
+                </div>
+              </div>
+              <Textarea
+                id="completion-recommendations"
+                rows={3}
+                maxLength={COMPLETION_TEXT_MAX}
+                placeholder={tg('recommendationsPlaceholder')}
+                value={state.garage.recommendations}
+                onChange={(event) => change({ garage: { ...state.garage!, recommendations: event.target.value } })}
+                data-testid="completion-recommendations"
+              />
+            </div>
+          </div>
+        </CompletionSection>
+      ) : null}
 
       <div className="space-y-1">
         <Label htmlFor="completion-comments">{t('fields.customerComments')}</Label>

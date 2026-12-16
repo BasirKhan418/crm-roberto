@@ -66,6 +66,35 @@ function workflow(
   };
 }
 
+/** Garage repair orders (automotive requirements §7), in order. Shared with the migration of existing garages. */
+export const GARAGE_REPAIR_ORDER_STEPS: Array<[string, string, string, StepColor]> = [
+  ["scheduled", "Appointment scheduled", "Rendez-vous planifié", "gray"],
+  ["received", "Vehicle received", "Véhicule reçu", "gray"],
+  ["diagnosis", "Diagnosis in progress", "Diagnostic en cours", "purple"],
+  ["quote_sent", "Waiting for customer approval", "En attente d'accord client", "blue"],
+  ["awaiting_insurance", "Waiting for insurance approval", "En attente d'accord assurance", "blue"],
+  ["waiting_parts", "Waiting for parts", "En attente de pièces", "amber"],
+  ["repairing", "Repair in progress", "Réparation en cours", "blue"],
+  ["quality_control", "Quality control", "Contrôle qualité", "purple"],
+  ["ready", "Ready for collection", "Prêt à être récupéré", "green"],
+  ["delivered", "Delivered", "Restitué", "green"],
+  ["closed", "Closed", "Clôturé", "green"],
+];
+
+/** Shortcuts and returns besides the next step (an order often skips insurance or parts, or goes back for extra work). */
+export const GARAGE_REPAIR_ORDER_EXTRA_TRANSITIONS: Array<[string, string]> = [
+  ["received", "repairing"],
+  ["diagnosis", "repairing"],
+  ["diagnosis", "awaiting_insurance"],
+  ["diagnosis", "waiting_parts"],
+  ["quote_sent", "repairing"],
+  ["quote_sent", "waiting_parts"],
+  ["awaiting_insurance", "repairing"],
+  ["repairing", "waiting_parts"],
+  ["repairing", "quote_sent"],
+  ["quality_control", "repairing"],
+];
+
 const widgets = (...keys: string[]) => keys.map((key, order) => ({ key, order }));
 
 const unit = (code: string, en: string, fr: string) => ({ code, label: L(en, fr) });
@@ -520,18 +549,18 @@ export const INDUSTRY_TEMPLATE_SEEDS: Array<Record<string, unknown>> = [
       field("catalogue", "oem_reference", "text", L("OEM reference", "Référence constructeur")),
     ],
     workflows: [
-      workflow("project", L("Repair order", "Ordre de réparation"), [
-        ["received", "Vehicle received", "Véhicule reçu", "gray"],
-        ["diagnosis", "Diagnosis", "Diagnostic", "purple"],
-        ["quote_sent", "Quote sent", "Devis envoyé", "blue"],
-        ["waiting_parts", "Waiting for parts", "En attente de pièces", "amber"],
-        ["repairing", "Repairing", "En réparation", "blue"],
-        ["ready", "Ready for pickup", "Prêt à être récupéré", "green"],
-        ["delivered", "Delivered", "Restitué", "green"],
-      ], [["diagnosis", "repairing"], ["quote_sent", "repairing"], ["received", "repairing"]], [notifyManagers("waiting_parts"), notifyManagers("ready")]),
+      // The repair-order statuses of the automotive requirements §7 ("cancelled" is the project status, a side state).
+      // Keys of the first version are kept (received, diagnosis, quote_sent, waiting_parts, repairing, ready, delivered):
+      // scripts/migrations/20261217-garage-repair-order-steps.ts brings existing garages to this list.
+      workflow("project", L("Repair order", "Ordre de réparation"), GARAGE_REPAIR_ORDER_STEPS, GARAGE_REPAIR_ORDER_EXTRA_TRANSITIONS, [
+        notifyManagers("quote_sent"),
+        notifyManagers("waiting_parts"),
+        notifyManagers("quality_control"),
+        notifyManagers("ready"),
+      ]),
     ],
     productUnits: [unit("u", "u", "u"), unit("h", "h", "h"), unit("l", "l", "l"), unit("lump_sum", "lump sum", "forfait")],
-    dashboardWidgets: widgets("operations.overview", "tasks.mine", "expenses.today", "financial.overview"),
+    dashboardWidgets: widgets("garage.kpis", "operations.overview", "tasks.mine", "expenses.today", "financial.overview"),
     defaults: NO_DEFAULTS,
   },
   {

@@ -46,6 +46,7 @@ import { useBusinessCenterAvailable } from '@/hooks/useBusinessCenterAvailable';
 import { useAuthMe } from '@/hooks/useAuthMe';
 import { useCustomFields, type CustomFieldDefinitionItem } from '@/hooks/useCustomFields';
 import { CUSTOM_FIELD_ENTITIES, type CustomFieldEntity } from '@/lib/custom-fields/constants';
+import { usesVehicles } from '@/lib/industry/modules';
 import { resolveTranslatedText, translate } from '@/lib/i18n/messages';
 import { hasModuleActionAccess } from '@/lib/route-access';
 import { cn } from '@/lib/utils';
@@ -366,6 +367,8 @@ export default function CustomFieldsSettingsPage() {
   const canManage = hasModuleActionAccess({ role: user?.role, modulePermissions: user?.modulePermissions, moduleKey: 'customFields', action: 'manage' });
   const [entity, setEntity] = useState<CustomFieldEntity>('client');
   const businessCenter = useBusinessCenterAvailable(BUSINESS_CENTER_ENTITIES.has(entity));
+  // Vehicle fields: garages only (industry capability "vehicles").
+  const entities = CUSTOM_FIELD_ENTITIES.filter((item) => item !== 'vehicle' || usesVehicles(user));
 
   return (
     <div className="space-y-5">
@@ -382,14 +385,14 @@ export default function CustomFieldsSettingsPage() {
       <Tabs value={entity} onValueChange={(value) => setEntity(value as CustomFieldEntity)}>
         <div className="no-scrollbar -mx-1 overflow-x-auto px-1">
           <TabsList className="w-max">
-            {CUSTOM_FIELD_ENTITIES.map((item) => (
+            {entities.map((item) => (
               <TabsTrigger key={item} value={item} data-testid={`cf-tab-${item}`}>
                 {t(`entities.${item}`)}
               </TabsTrigger>
             ))}
           </TabsList>
         </div>
-        {CUSTOM_FIELD_ENTITIES.map((item) => (
+        {entities.map((item) => (
           <TabsContent key={item} value={item} className="pt-3">
             {BUSINESS_CENTER_ENTITIES.has(item) && businessCenter !== true ? (
               businessCenter === null ? (

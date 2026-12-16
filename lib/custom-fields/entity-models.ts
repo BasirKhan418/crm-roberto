@@ -11,6 +11,7 @@ import Project from "@/db/models/Project";
 import Quote from "@/db/models/Quote";
 import Supplier from "@/db/models/Supplier";
 import Task from "@/db/models/Task";
+import Vehicle from "@/db/models/Vehicle";
 
 import type { CustomFieldEntity } from "./constants";
 
@@ -33,6 +34,8 @@ export function recordModelFor(entity: CustomFieldEntity): AnyModel | null {
       return Project as AnyModel;
     case "task":
       return Task as AnyModel;
+    case "vehicle":
+      return Vehicle as unknown as AnyModel;
     default:
       return null;
   }

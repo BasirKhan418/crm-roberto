@@ -5,6 +5,7 @@ import { findVisibleProject } from "@/db/repository/project";
 import { buildCalendarFeed, resolveCalendarAccess } from "@/lib/calendar/feed";
 import { checkCalendarRange } from "@/lib/calendar/feed-rules";
 import { calendarAccessOf, userLocale } from "@/lib/calendar/http";
+import { sendAppointmentConfirmation } from "@/lib/garage/appointments";
 import { authorizeCompanyRoute } from "@/lib/company-route-access";
 import { stripFinancials } from "@/lib/financials/strip";
 import { createI18nKey } from "@/lib/i18n/messages";
@@ -79,7 +80,11 @@ export async function POST(request: NextRequest) {
       ipAddress: getClientIp(request),
     });
     if (!result.success) return failureResponse(result);
-    return NextResponse.json({ success: true, item: result.data }, { status: 201 });
+    // Garage (automotive requirements §5): optional confirmation email to the appointment's customer.
+    const confirmation = parsed.data.notifyCustomer
+      ? await sendAppointmentConfirmation({ companyId: auth.companyObjectId, scope: auth.tenant, eventId: result.data._id, userId: auth.user.id })
+      : null;
+    return NextResponse.json({ success: true, item: result.data, ...(confirmation ? { confirmation } : {}) }, { status: 201 });
   } catch (error) {
     return internalError("POST /api/calendar", error);
   }

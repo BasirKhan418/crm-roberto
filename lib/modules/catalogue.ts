@@ -66,6 +66,7 @@ const CATALOGUE_ROWS: Array<Omit<CatalogueModule, "sortOrder">> = [
   { key: "videoMessages", category: "premium", moduleKeys: [], dependsOn: ["construction"], name: { en: "Video messages", fr: "Messages vidéo" }, description: { en: "Videos in project chat.", fr: "Vidéos dans la messagerie projet." } },
   { key: "aiTranscription", category: "premium", moduleKeys: [], dependsOn: ["voiceMessages"], name: { en: "AI transcription", fr: "Transcription IA" }, description: { en: "Voice-to-text for voice notes.", fr: "Transcription des notes vocales." } },
   { key: "aiTenderImport", category: "premium", moduleKeys: [], dependsOn: ["construction"], name: { en: "AI tender import", fr: "Import IA des appels d'offres" }, description: { en: "AI step of tender extraction.", fr: "Étape IA de l'extraction des appels d'offres." } },
+  { key: "aiGarageAssist", category: "premium", moduleKeys: [], dependsOn: ["construction"], name: { en: "Garage AI assistant", fr: "Assistant IA garage" }, description: { en: "AI reading of registration certificates and claim documents, assisted repair reports.", fr: "Lecture IA des certificats d'immatriculation et des documents de sinistre, rapports de réparation assistés." } },
 ];
 
 export const MODULE_CATALOGUE: ReadonlyArray<CatalogueModule> = CATALOGUE_ROWS.map((row, index) => ({ ...row, sortOrder: (index + 1) * 10 }));

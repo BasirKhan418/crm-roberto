@@ -25,10 +25,17 @@ describe("dashboard blocks", () => {
   });
 
   it("an older layout counts as the user's own only when something was hidden or moved", () => {
-    const legacyDefault = DASHBOARD_BLOCKS.filter((key) => key !== "operations" && key !== "construction");
+    const legacyDefault = DASHBOARD_BLOCKS.filter((key) => key !== "operations" && key !== "construction" && key !== "garage");
     expect(isCustomLegacyLayout({ order: legacyDefault, visible: Object.fromEntries(legacyDefault.map((key) => [key, true])) })).toBe(false);
     expect(isCustomLegacyLayout({ order: [...legacyDefault].reverse(), visible: {} })).toBe(true);
     expect(isCustomLegacyLayout({ order: legacyDefault, visible: { recentQuotes: false } })).toBe(true);
     expect(isCustomLegacyLayout(null)).toBe(false);
+  });
+});
+
+describe("garage dashboard block", () => {
+  it("leads the default order when the trade lists the workshop indicators", () => {
+    expect(defaultBlockOrder(["garage.kpis", "operations.overview"]).slice(0, 3)).toEqual(["garage", "smartActions", "operations"]);
+    expect(defaultBlockOrder(["operations.overview"])[0]).toBe("smartActions");
   });
 });

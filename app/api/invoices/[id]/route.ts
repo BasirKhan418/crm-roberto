@@ -3,6 +3,8 @@ import { NextRequest, NextResponse } from 'next/server';
 
 import ConnectDb from '@/db/connectDb';
 import Client from '@/db/models/Client';
+import { releaseAmendmentInvoice } from '@/db/repository/amendment-invoice';
+import { releaseClaimInvoice } from '@/db/repository/claim-billing';
 import Invoice from '@/db/models/Invoice';
 import Payment from '@/db/models/Payment';
 import Quote from '@/db/models/Quote';
@@ -321,7 +323,7 @@ export async function DELETE(_request: NextRequest, { params }: RouteParams) {
     await ConnectDb();
     const userScope = companyScopeFilter({ ...auth.tenant, ownerField: 'userId' });
 
-    const invoice = await Invoice.findOne({ _id: id, ...userScope }).select('_id quoteId invoiceNumber invoiceKind creditedAmountExclTax').lean();
+    const invoice = await Invoice.findOne({ _id: id, ...userScope }).select('_id quoteId invoiceNumber invoiceKind creditedAmountExclTax claimId claimPayer').lean();
     if (!invoice) {
       return NextResponse.json({ success: false, message: createI18nKey("serverMessages.invoiceNotFound") }, { status: 404 });
     }
@@ -346,6 +348,10 @@ export async function DELETE(_request: NextRequest, { params }: RouteParams) {
       }),
       { $set: { convertedToInvoice: false, invoiceId: null, invoicepdfUrl: null } }
     );
+    // Garage sector: the accepted additional work it billed can be invoiced again.
+    await releaseAmendmentInvoice(auth.companyObjectId, invoice._id as mongoose.Types.ObjectId);
+    // Garage sector (§15): the claim payer it billed can be invoiced again.
+    await releaseClaimInvoice(auth.companyObjectId, invoice as unknown as { _id: mongoose.Types.ObjectId; invoiceNumber?: string; claimId?: mongoose.Types.ObjectId | null; claimPayer?: string | null }, auth.user.id);
 
     return NextResponse.json({ success: true, message: createI18nKey("serverMessages.invoiceDeleted") });
   } catch (error) {

@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 
 import { archiveVehicle, getVehicle, listVehicleReminders, updateVehicle, vehicleHistory } from "@/db/repository/vehicle";
 import { authorizeCompanyRoute } from "@/lib/company-route-access";
+import { customFieldsForUpdate, withCustomFields } from "@/lib/custom-fields/route-helpers";
 import { failureResponse, internalError, readJson } from "@/lib/projects/http";
 import { requireModulePermission } from "@/lib/role-matrix";
 import { createI18nKey } from "@/lib/i18n/messages";
@@ -54,7 +55,9 @@ export async function PATCH(request: NextRequest, { params }: RouteParams) {
     const parsed = updateVehicleSchema.safeParse(await readJson(request));
     if (!parsed.success) return NextResponse.json(buildValidationError(parsed.error), { status: 400 });
     const { id } = await params;
-    const result = await updateVehicle({ companyId: auth.companyObjectId, scope: auth.tenant, userId: auth.user.id, id, input: parsed.data });
+    const cf = await customFieldsForUpdate({ companyId: auth.companyId, entity: "vehicle", scope: auth.tenant, id, input: parsed.data.customFields });
+    if (!cf.ok) return cf.response;
+    const result = await updateVehicle({ companyId: auth.companyObjectId, scope: auth.tenant, userId: auth.user.id, id, input: withCustomFields(parsed.data, cf.value) });
     if (!result.success) return failureResponse(result);
     return NextResponse.json({ success: true, item: result.data });
   } catch (error) {

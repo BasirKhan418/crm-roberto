@@ -19,7 +19,7 @@ import {
 import { useOpenFeedback } from "@/components/feedback/feedback-dialog"
 import { Skeleton } from "@/components/ui/skeleton"
 import { WorkspaceSwitcher } from "@/components/workspace-switcher"
-import { BoxesIcon, Building2Icon, CarFrontIcon, ChevronRightIcon, LifeBuoyIcon, CalendarIcon, CalendarOffIcon, CalendarRangeIcon, ClipboardListIcon, CompassIcon, DraftingCompassIcon, HandshakeIcon, HardHatIcon, CheckSquareIcon, FileDownIcon, FileSpreadsheetIcon, FilesIcon, FileTextIcon, FolderKanbanIcon, LandmarkIcon, LayoutDashboardIcon, MessageSquareIcon, NotebookPenIcon, PackageSearchIcon, ReceiptTextIcon, SettingsIcon, SunriseIcon, TruckIcon, UserPlusIcon, UsersIcon, WalletCardsIcon, WrenchIcon } from "lucide-react"
+import { BoxesIcon, Building2Icon, CarFrontIcon, ChevronRightIcon, LifeBuoyIcon, CalendarIcon, CalendarClockIcon, CalendarOffIcon, ClipboardCheckIcon, CalendarRangeIcon, ClipboardListIcon, CompassIcon, DiscIcon, DraftingCompassIcon, HandshakeIcon, HardHatIcon, KeyRoundIcon, SearchCheckIcon, ShieldCheckIcon, CheckSquareIcon, FileDownIcon, FileSpreadsheetIcon, FilesIcon, FileTextIcon, FolderKanbanIcon, LandmarkIcon, LayoutDashboardIcon, LayoutGridIcon, MessageSquareIcon, NotebookPenIcon, PackageSearchIcon, ReceiptTextIcon, SettingsIcon, ShieldAlertIcon, SunriseIcon, TruckIcon, UserPlusIcon, UsersIcon, WalletCardsIcon, WrenchIcon } from "lucide-react"
 import { useLocale } from "@/components/providers/locale-provider"
 import { useAuthMe } from "@/hooks/useAuthMe"
 import { canAccessCrmPath, getSettingsLandingPath, isNavPathHidden } from "@/lib/route-access"
@@ -32,7 +32,7 @@ import { ALL_CONTACTS_URL, CONTACT_CATEGORY_URLS, isContactCategory } from "@/li
 import { translate } from "@/lib/i18n/messages"
 import { isFieldServiceUser, showsSiteWork, usesVehicles } from "@/lib/industry/modules"
 import { companyText } from "@/lib/i18n/company-text"
-import { NAV_GROUPS, NAV_GROUPS_STORAGE_KEY, activeNavUrl, isGroupOpen, parseNavGroupState, type NavEntryKey, type NavGroupKey, type NavGroupState } from "@/lib/navigation/sidebar-groups"
+import { NAV_GROUPS_STORAGE_KEY, navGroupsFor, activeNavUrl, isGroupOpen, parseNavGroupState, type NavEntryKey, type NavGroupKey, type NavGroupState } from "@/lib/navigation/sidebar-groups"
 import { cn } from "@/lib/utils"
 
 const ICONS: Record<NavEntryKey, React.ReactNode> = {
@@ -44,10 +44,18 @@ const ICONS: Record<NavEntryKey, React.ReactNode> = {
   owners: <LandmarkIcon />,
   project_managers: <CompassIcon />,
   architects: <DraftingCompassIcon />,
+  insurers: <ShieldCheckIcon />,
+  experts: <SearchCheckIcon />,
+  leasing_companies: <KeyRoundIcon />,
   suppliers: <TruckIcon />,
   subcontractors: <WrenchIcon />,
   partners: <HandshakeIcon />,
   vehicles: <CarFrontIcon />,
+  maintenance: <CalendarClockIcon />,
+  tyres: <DiscIcon />,
+  inspections: <ClipboardCheckIcon />,
+  workshopBoard: <LayoutGridIcon />,
+  claims: <ShieldAlertIcon />,
   construction: <HardHatIcon />,
   projects: <FolderKanbanIcon />,
   tenders: <FileSpreadsheetIcon />,
@@ -77,6 +85,11 @@ const PATH_ENTRIES: ReadonlyArray<{ key: NavEntryKey; url: string }> = [
   { key: "dashboard", url: "/dashboard" },
   { key: "construction", url: "/construction" },
   { key: "vehicles", url: "/vehicles" },
+  { key: "tyres", url: "/vehicles/tyres" },
+  { key: "maintenance", url: "/vehicles/maintenance" },
+  { key: "inspections", url: "/vehicles/inspections" },
+  { key: "workshopBoard", url: "/planning/workshop" },
+  { key: "claims", url: "/claims" },
   { key: "catalogue", url: "/catalogue" },
   { key: "tenders", url: "/tenders" },
   { key: "planning", url: "/planning" },
@@ -95,6 +108,16 @@ const PATH_ENTRIES: ReadonlyArray<{ key: NavEntryKey; url: string }> = [
 const TERM_LABELS: Partial<Record<NavEntryKey, { labelKey: string; term: string }>> = {
   projects: { labelKey: "projects.entityNamePlural", term: "project" },
   tasks: { labelKey: "tasks.entityNamePlural", term: "task" },
+}
+/** Garages: the automotive name of an entry (i18n key), instead of the general one. */
+const GARAGE_LABELS: Partial<Record<NavEntryKey, string>> = {
+  planning: "garage.nav.planning",
+  materials: "garage.nav.materials",
+  maintenance: "garage.nav.maintenance",
+  tyres: "garage.nav.tyres",
+  inspections: "garage.nav.inspections",
+  workshopBoard: "garage.nav.workshopBoard",
+  claims: "garage.nav.claims",
 }
 const MODULE_LABELS: Partial<Record<NavEntryKey, string>> = {
   calendar: "calendar.title",
@@ -239,7 +262,7 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
     if (isNavPathHidden(url, hiddenModules)) continue
     // Garage sector: the vehicles page for trades with vehicles only; field-service trades (garage) have no
     // construction-site dashboard nor tenders.
-    if (key === "vehicles" && !usesVehicles(user)) continue
+    if ((key === "vehicles" || key === "tyres" || key === "maintenance" || key === "inspections" || key === "workshopBoard" || key === "claims") && !usesVehicles(user)) continue
     if ((key === "construction" || key === "tenders") && isFieldServiceUser(user)) continue
     if (canAccessCrmPath(url, user?.role, user?.modulePermissions, user?.featureFlags)) urls.set(key, url)
   }
@@ -258,8 +281,11 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
   const activeUrl = settingsPage ? settingsUrl : (visited.categoryUrl ?? activeNavUrl(pathname, [...urls.values()]))
 
   // ── labels and badges ──────────────────────────────────────────────────────
+  const garage = usesVehicles(user)
   const labelOf = (key: NavEntryKey): string => {
     if (isContactCategory(key)) return translate(locale, `contacts.categories.${key}`)
+    // Garages: the automotive names of the shared screens (requirements §1).
+    if (garage && GARAGE_LABELS[key]) return translate(locale, GARAGE_LABELS[key])
     const term = TERM_LABELS[key]
     if (term) return termOr(translate(locale, term.labelKey), term.term, { plural: true })
     const moduleLabel = MODULE_LABELS[key]
@@ -307,13 +333,14 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
   }
   const groupLabel = (key: NavGroupKey): string => {
     if (key === "contacts") return translate(locale, "contacts.title")
+    if (key === "workshop" || key === "maintenance" || key === "claims" || (garage && key === "purchasing")) return translate(locale, `garage.menu.${key}`)
     if (key !== "projects") return translate(locale, `contacts.menu.${key}`)
     if (showsSiteWork(user)) return translate(locale, "contacts.menu.sites")
     const names = { projects: labelOf("projects"), tasks: labelOf("tasks") }
     return translate(locale, urls.has("planning") ? "contacts.menu.withPlanning" : "contacts.menu.withTasks", names)
   }
 
-  const groups = NAV_GROUPS.map((group) => {
+  const groups = navGroupsFor({ garage }).map((group) => {
     const entries = (group.entries as ReadonlyArray<NavEntryKey>).flatMap((key) => {
       const url = urls.get(key)
       return url ? [{ key, url, active: url === activeUrl, badges: badgesOf(key) }] : []

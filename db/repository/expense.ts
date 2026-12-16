@@ -7,6 +7,7 @@ import ExpenseAttachment from "@/db/models/ExpenseAttachment";
 import ExpensePaymentLine from "@/db/models/ExpensePaymentLine";
 import ExpenseCategory from "@/db/models/ExpenseCategory";
 import Project from "@/db/models/Project";
+import PurchaseOrder from "@/db/models/PurchaseOrder";
 import Invoice from "@/db/models/Invoice";
 import Supplier from "@/db/models/Supplier";
 import "@/db/models/User";
@@ -597,6 +598,16 @@ export async function createDraftFromAttachment(params: {
     return { success: false as const, message: INVALID_STORAGE_KEY_MESSAGE };
   }
 
+  // Garage sector, phase 5 (§19): from a purchase order, the supplier and the project come from the order.
+  let purchaseOrder: { _id: mongoose.Types.ObjectId; number: string; supplierId: mongoose.Types.ObjectId; projectId?: mongoose.Types.ObjectId | null } | null = null;
+  if (params.payload.purchaseOrderId) {
+    purchaseOrder = await PurchaseOrder.findOne({ _id: params.payload.purchaseOrderId, companyId: params.companyId, deletedAt: null })
+      .select("number supplierId projectId")
+      .lean<{ _id: mongoose.Types.ObjectId; number: string; supplierId: mongoose.Types.ObjectId; projectId?: mongoose.Types.ObjectId | null } | null>();
+    if (!purchaseOrder) return { success: false as const, message: createI18nKey("serverMessages.notFound") };
+    params = { ...params, payload: { ...params.payload, supplierId: params.payload.supplierId ?? String(purchaseOrder.supplierId) } };
+  }
+
   const draftReferenceError = await validateExpenseReferences(params.companyId, {
     supplierId: params.payload.supplierId,
     categoryId: (params.payload as { categoryId?: unknown }).categoryId,
@@ -638,7 +649,8 @@ export async function createDraftFromAttachment(params: {
     supplierId: params.payload.supplierId || null,
     categoryId: params.payload.categoryId || null,
     supplierRef: params.payload.supplierRef ?? null,
-    notes: params.payload.notes ?? null,
+    notes: params.payload.notes ?? (purchaseOrder ? purchaseOrder.number : null),
+    ...(purchaseOrder ? { purchaseOrderId: purchaseOrder._id, projectId: purchaseOrder.projectId ? String(purchaseOrder.projectId) : null } : {}),
     createdBy: params.createdBy,
     updatedBy: params.createdBy,
     ocrStatus: "pending",

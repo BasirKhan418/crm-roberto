@@ -132,6 +132,7 @@ function buildDocumentEmailTemplate({
   ctaLabel,
   ctaUrl,
   ctaNote,
+  links,
   showPdfAttached = true,
   includeGreeting = true,
 }: {
@@ -146,6 +147,8 @@ function buildDocumentEmailTemplate({
   ctaLabel?: string;
   ctaUrl?: string;
   ctaNote?: string;
+  /** A list of links under the message (e.g. several shared documents). */
+  links?: Array<{ label: string; url: string; note?: string | null }>;
   showPdfAttached?: boolean;
   includeGreeting?: boolean;
 }): string {
@@ -173,6 +176,15 @@ function buildDocumentEmailTemplate({
          </p>
          ${ctaNote ? `<p style="margin:0;font-size:12px;color:#6b7280;">${escapeHtml(ctaNote)}</p>` : ""}`
       : "";
+
+  const linksBlock = links?.length
+    ? `<ul style="margin:20px 0 0;padding:0;list-style:none;">${links
+        .map(
+          (link) =>
+            `<li style="margin:0 0 10px;padding:10px 12px;background:#f6f7f9;border:1px solid #e2e5e9;"><a href="${escapeHtml(link.url)}" style="color:#1a2e44;font-weight:600;text-decoration:underline;">${escapeHtml(link.label)}</a>${link.note ? `<div style="font-size:12px;color:#6b7280;margin-top:2px;">${escapeHtml(link.note)}</div>` : ""}</li>`
+        )
+        .join("")}</ul>`
+    : "";
 
   return `<!DOCTYPE html>
 <html lang="${escapeHtml(getDocumentEmailLanguage(locale))}">
@@ -214,6 +226,7 @@ function buildDocumentEmailTemplate({
         <td class="cell" style="padding:28px;">
           ${includeGreeting && !messageStartsWithGreeting(messageBody) ? `<p style="margin:0 0 18px;font-size:15px;font-weight:600;color:#1a2e44;">${safeGreeting}</p>` : ''}
           <div style="font-size:14px;line-height:1.75;color:#374151;">${safeMessageBody}</div>
+          ${linksBlock}
           ${ctaBlock}
         </td>
       </tr>
@@ -1070,6 +1083,189 @@ export async function sendVehicleReminderEmail({
     subject,
     html,
     text: messageBody,
+  });
+}
+
+/**
+ * Garage sector (automotive requirements §5): confirmation of a workshop appointment to the customer, document email
+ * layout without attachment. Texts in garage.appointments.email.* (lib/i18n/garage-messages.ts).
+ */
+export async function sendAppointmentConfirmationEmail({
+  to,
+  clientName,
+  companyName,
+  when,
+  vehicle,
+  intervention,
+  location,
+  locale = 'fr',
+}: {
+  to: string;
+  clientName: string;
+  companyName: string;
+  when: string;
+  vehicle?: string | null;
+  intervention?: string | null;
+  location?: string | null;
+  locale?: TranslationLocale;
+}) {
+  const subject = translate(locale, 'garage.appointments.email.subject', { company: companyName || 'CRM', when });
+  const messageBody = translate(locale, 'garage.appointments.email.body', { when, vehicle: vehicle || '—' });
+  const details = [
+    { label: translate(locale, 'garage.appointments.email.whenLabel'), value: when },
+    ...(vehicle ? [{ label: translate(locale, 'garage.appointments.email.vehicleLabel'), value: vehicle }] : []),
+    ...(intervention ? [{ label: translate(locale, 'garage.appointments.email.interventionLabel'), value: intervention }] : []),
+    ...(location ? [{ label: translate(locale, 'garage.appointments.email.locationLabel'), value: location }] : []),
+  ];
+  const html = buildDocumentEmailTemplate({
+    subject,
+    companyName,
+    clientName,
+    documentLabel: translate(locale, 'garage.appointments.email.documentLabel'),
+    documentNumber: when,
+    details,
+    messageBody,
+    showPdfAttached: false,
+    locale,
+  });
+  const emailTransporter = await ConnectEmailClient();
+  if (!emailTransporter) {
+    throw new Error('Failed to connect to email service');
+  }
+  await emailTransporter.sendMail({
+    from: `"${companyName || 'CRM'}" <${process.env.EMAIL_USER_V2 || process.env.EMAIL_USER}>`,
+    to,
+    subject,
+    html,
+    text: messageBody,
+  });
+}
+
+/**
+ * Garage sector (automotive requirements §9): documents of an insurance claim sent to the insurer or the expert.
+ * Each document is a secure expiring link (share links); small files may also be attached. Texts in
+ * garage.claims.send.email.* (lib/i18n/garage-messages.ts).
+ */
+/** Garage portal (automotive requirements §18): the customer or insurer / expert portal link. */
+export async function sendPortalAccessEmail({
+  to,
+  kind,
+  companyName,
+  senderName,
+  recipientName,
+  claimNumber,
+  vehicle,
+  url,
+  expiresAt,
+  message,
+  locale = 'fr',
+}: {
+  to: string;
+  kind: 'customer' | 'claim';
+  companyName: string;
+  senderName: string;
+  recipientName?: string | null;
+  claimNumber?: string | null;
+  vehicle?: string | null;
+  url: string;
+  expiresAt: string;
+  message?: string | null;
+  locale?: TranslationLocale;
+}) {
+  const subject = translate(locale, `garage.portal.email.${kind}Subject`, { company: companyName || 'CRM', claim: claimNumber || '' });
+  const intro = translate(locale, `garage.portal.email.${kind}Body`, { sender: senderName, company: companyName || 'CRM', expiresAt });
+  const messageBody = message ? `${intro}\n\n${message}` : intro;
+  const details = [
+    ...(claimNumber ? [{ label: translate(locale, 'garage.claims.send.email.claimLabel'), value: claimNumber }] : []),
+    ...(vehicle ? [{ label: translate(locale, 'garage.claims.send.email.vehicleLabel'), value: vehicle }] : []),
+    { label: translate(locale, 'share.email.expiresLabel'), value: expiresAt },
+  ];
+  const links = [{ label: translate(locale, 'garage.portal.email.open'), url }];
+  const html = buildDocumentEmailTemplate({
+    subject,
+    companyName,
+    clientName: recipientName || to,
+    documentLabel: translate(locale, 'garage.portal.email.documentLabel'),
+    documentNumber: claimNumber || companyName || '',
+    details,
+    messageBody,
+    links,
+    showPdfAttached: false,
+    includeGreeting: Boolean(recipientName),
+    locale,
+  });
+  const emailTransporter = await ConnectEmailClient();
+  if (!emailTransporter) {
+    throw new Error('Failed to connect to email service');
+  }
+  await emailTransporter.sendMail({
+    from: `"${companyName || 'CRM'}" <${process.env.EMAIL_USER_V2 || process.env.EMAIL_USER}>`,
+    to,
+    subject,
+    html,
+    text: `${messageBody}\n\n${links[0].label}: ${url}`,
+  });
+}
+
+export async function sendClaimDocumentsEmail({
+  to,
+  companyName,
+  senderName,
+  claimNumber,
+  claimReference,
+  vehicle,
+  expiresAt,
+  message,
+  links,
+  attachments,
+  locale = 'fr',
+}: {
+  to: string;
+  companyName: string;
+  senderName: string;
+  claimNumber: string;
+  claimReference?: string | null;
+  vehicle?: string | null;
+  expiresAt: string;
+  message?: string | null;
+  links: Array<{ label: string; url: string; note?: string | null }>;
+  attachments?: Array<{ filename: string; content: Buffer; contentType: string }>;
+  locale?: TranslationLocale;
+}) {
+  const reference = claimReference || claimNumber;
+  const subject = translate(locale, 'garage.claims.send.email.subject', { company: companyName || 'CRM', reference, vehicle: vehicle || '' }).replace(/\s+[–-]\s*$/, '');
+  const intro = translate(locale, 'garage.claims.send.email.body', { sender: senderName, count: links.length, expiresAt });
+  const messageBody = message ? `${intro}\n\n${message}` : intro;
+  const details = [
+    { label: translate(locale, 'garage.claims.send.email.claimLabel'), value: claimNumber },
+    ...(claimReference ? [{ label: translate(locale, 'garage.claims.send.email.referenceLabel'), value: claimReference }] : []),
+    ...(vehicle ? [{ label: translate(locale, 'garage.claims.send.email.vehicleLabel'), value: vehicle }] : []),
+    { label: translate(locale, 'share.email.expiresLabel'), value: expiresAt },
+  ];
+  const html = buildDocumentEmailTemplate({
+    subject,
+    companyName,
+    clientName: to,
+    documentLabel: translate(locale, 'garage.claims.send.email.documentLabel'),
+    documentNumber: reference,
+    details,
+    messageBody,
+    links,
+    showPdfAttached: false,
+    includeGreeting: false,
+    locale,
+  });
+  const emailTransporter = await ConnectEmailClient();
+  if (!emailTransporter) {
+    throw new Error('Failed to connect to email service');
+  }
+  await emailTransporter.sendMail({
+    from: `"${companyName || 'CRM'}" <${process.env.EMAIL_USER_V2 || process.env.EMAIL_USER}>`,
+    to,
+    subject,
+    html,
+    text: `${messageBody}\n\n${links.map((link) => `${link.label}: ${link.url}`).join('\n')}`,
+    ...(attachments?.length ? { attachments } : {}),
   });
 }
 

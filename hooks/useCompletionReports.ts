@@ -52,6 +52,8 @@ export type CompletionReport = {
   mediaIds: string[];
   reservations: CompletionReservation[];
   customerComments: string | null;
+  /** Garage sector (§14): restitution data. */
+  garage?: { finalMileageKm: number | null; testDrive: boolean | null; testDriveNotes: string | null; recommendations: string | null } | null;
   signature: {
     method: 'onsite' | 'remote' | null;
     signerName: string | null;

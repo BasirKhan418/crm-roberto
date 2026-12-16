@@ -1,7 +1,8 @@
 /**
  * M02 §4.1 custom-field constants. Pure (no mongoose import) so client components can use them.
  */
-export const CUSTOM_FIELD_ENTITIES = ["client", "supplier", "catalogue", "quote", "invoice", "project", "task"] as const;
+/** Append-only. "vehicle": garages only (industry capability "vehicles"). */
+export const CUSTOM_FIELD_ENTITIES = ["client", "supplier", "catalogue", "quote", "invoice", "project", "task", "vehicle"] as const;
 export const CUSTOM_FIELD_TYPES = ["text", "number", "date", "list", "boolean", "amount_unit"] as const;
 export const CUSTOM_FIELD_KEY_PATTERN = /^[a-z][a-z0-9_]{1,39}$/;
 /** Entities whose documents have a PDF (M02 §4.1 showOnPdf: quote/invoice/project only). */
@@ -22,6 +23,8 @@ export const CUSTOM_FIELD_ENTITY_MODULE = {
   invoice: "invoices",
   project: "projects",
   task: "tasks",
+  // A vehicle is part of the customer record (same permissions as the vehicles pages).
+  vehicle: "clients",
 } as const satisfies Record<CustomFieldEntity, string>;
 
 export type LocalizedText = { en?: string | null; fr?: string | null };

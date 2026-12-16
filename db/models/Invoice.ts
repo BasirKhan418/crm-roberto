@@ -5,6 +5,7 @@ import { companyIdFromOwnerPlugin } from "./plugins/company-id-from-owner";
 import { formatCanonicalInvoiceNumber, parseInvoiceNumber } from '@/lib/invoice-number';
 import { normalizeQuoteLineKind, QUOTE_LINE_KINDS } from '@/lib/quote-calculations';
 import { ADVANCE_MODES, CREDIT_NOTE_REASON_MAX, INVOICE_KINDS } from '@/lib/construction/constants';
+import { CLAIM_PAYERS } from '@/lib/garage/claims';
 
 export const INVOICE_STATUS = ["unpaid", "partial_paid", "paid", "overdue"] as const;
 
@@ -571,6 +572,12 @@ const InvoiceSchema = new mongoose.Schema(
     advanceSettings: { type: InvoiceAdvanceSettingsSchema, default: null },
     retention: { type: InvoiceRetentionSchema, default: null },
     creditNoteOfInvoiceId: { type: mongoose.Schema.Types.ObjectId, ref: "Invoice", default: null },
+    // Garage sector (requirements §8): the accepted additional work (amendment) this invoice bills; one invoice per amendment.
+    amendmentId: { type: mongoose.Schema.Types.ObjectId, ref: "Amendment", default: null },
+    // Garage sector (requirements §9, §15): the insurance claim this invoice bills and the payer (insurer share /
+    // customer share); one invoice per payer and claim.
+    claimId: { type: mongoose.Schema.Types.ObjectId, ref: "InsuranceClaim", default: null },
+    claimPayer: { type: String, enum: [...CLAIM_PAYERS, null], default: null },
     creditNoteReason: { type: String, default: null, trim: true, maxlength: CREDIT_NOTE_REASON_MAX },
     creditedAmountExclTax: { type: Number, default: 0, min: 0 },
     recipients: { type: [{ type: String, lowercase: true, trim: true }], default: undefined },
@@ -614,6 +621,9 @@ InvoiceSchema.index({ companyId: 1, vehicleId: 1 }, { partialFilterExpression: {
 // M07 §4.1: project billing (kinds by date) and the credit notes of an invoice.
 InvoiceSchema.index({ companyId: 1, projectId: 1, invoiceKind: 1, date: 1 });
 InvoiceSchema.index({ companyId: 1, creditNoteOfInvoiceId: 1 });
+// Garage sector: an accepted amendment is invoiced once (double-billing guard).
+InvoiceSchema.index({ companyId: 1, amendmentId: 1 }, { unique: true, name: "invoice_company_amendment", partialFilterExpression: { amendmentId: { $type: "objectId" } } });
+InvoiceSchema.index({ companyId: 1, claimId: 1, claimPayer: 1 }, { unique: true, name: "invoice_company_claim_payer", partialFilterExpression: { claimId: { $type: "objectId" } } });
 // M07/B7: project timeline (date desc, _id desc; lib/projects/timeline.ts pins it).
 InvoiceSchema.index({ companyId: 1, projectId: 1, date: -1, _id: -1 }, { name: "invoice_project_timeline" });
 

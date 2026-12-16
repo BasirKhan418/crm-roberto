@@ -2,7 +2,7 @@
  * Blocks of the main dashboard (pure, client-safe): the default order follows the company's industry
  * (CompanySettings.dashboardWidgets, filled by the industry template), and each user can then rearrange it.
  */
-export const DASHBOARD_BLOCKS = ["smartActions", "operations", "financialOverview", "stats", "expensesToday", "myTickets", "collection", "activity", "recentQuotes", "recurrences", "construction"] as const;
+export const DASHBOARD_BLOCKS = ["smartActions", "operations", "financialOverview", "stats", "expensesToday", "myTickets", "collection", "activity", "recentQuotes", "recurrences", "construction", "garage"] as const;
 export type DashboardBlockKey = (typeof DASHBOARD_BLOCKS)[number];
 export type DashboardPrefs = { order: DashboardBlockKey[]; visible: Record<DashboardBlockKey, boolean> };
 
@@ -10,6 +10,8 @@ const WIDGET_BLOCKS: Record<string, DashboardBlockKey> = {
   "operations.overview": "operations",
   // Test report v3 I1: building trades open the dashboard with the Pilotage chantiers indicators.
   "construction.kpis": "construction",
+  // Garage sector (§17): garages open the dashboard with the workshop indicators.
+  "garage.kpis": "garage",
   "construction.alerts": "operations",
   "construction.charts": "operations",
   "tasks.mine": "operations",
@@ -28,7 +30,7 @@ const isBlock = (value: unknown): value is DashboardBlockKey => (DASHBOARD_BLOCK
  */
 export function defaultBlockOrder(widgetKeys: ReadonlyArray<string> | null | undefined): DashboardBlockKey[] {
   const industry = (widgetKeys ?? []).map((key) => WIDGET_BLOCKS[key]).filter(isBlock);
-  const lead: DashboardBlockKey[] = industry.includes("construction") ? ["construction", "smartActions"] : ["smartActions"];
+  const lead: DashboardBlockKey[] = industry.includes("construction") ? ["construction", "smartActions"] : industry.includes("garage") ? ["garage", "smartActions"] : ["smartActions"];
   return [...new Set<DashboardBlockKey>([...lead, ...industry, ...DASHBOARD_BLOCKS])];
 }
 
@@ -55,7 +57,7 @@ export function normalizeDashboardPrefs(raw: unknown, defaults: DashboardPrefs):
 }
 
 /** Layout saved before industries had one (it was stored on every visit, changed or not). */
-const LEGACY_ORDER = DASHBOARD_BLOCKS.filter((key) => key !== "operations" && key !== "construction");
+const LEGACY_ORDER = DASHBOARD_BLOCKS.filter((key) => key !== "operations" && key !== "construction" && key !== "garage");
 
 /** True when an older saved layout is the user's own choice, not the former default written automatically. */
 export function isCustomLegacyLayout(raw: unknown): boolean {

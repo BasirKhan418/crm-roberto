@@ -13,6 +13,7 @@ import { PoRiskBadges, PoStatusBadge } from '@/components/purchase-orders/po-bad
 import { PoLinesEditor } from '@/components/purchase-orders/PoLinesEditor';
 import { PoReasonDialog, type PoReasonAction } from '@/components/purchase-orders/PoReasonDialog';
 import { PoReceiveDialog } from '@/components/purchase-orders/PoReceiveDialog';
+import { PoSupplierInvoices } from '@/components/purchase-orders/PoSupplierInvoices';
 import { PoSendDialog } from '@/components/purchase-orders/PoSendDialog';
 import { useLocale } from '@/components/providers/locale-provider';
 import { Button } from '@/components/ui/button';
@@ -410,6 +411,7 @@ export function PurchaseOrderDetail({ id, access, userId, role, canViewMedia }: 
         </section>
       ) : null}
       <ReceiptsTimeline locale={locale} order={order} canViewMedia={canViewMedia} />
+      {order.status !== 'draft' && order.status !== 'cancelled' ? <PoSupplierInvoices orderId={order._id} /> : null}
 
       {dialog?.kind === 'reason' ? <PoReasonDialog order={order} action={dialog.action} onOpenChange={close} onDone={applyOrder} /> : null}
       {dialog?.kind === 'send' ? <PoSendDialog order={order} onOpenChange={close} onDone={applyOrder} /> : null}

@@ -11,6 +11,11 @@ export type NavEntryKey =
   | 'calendar'
   | ContactCategory
   | 'vehicles'
+  | 'maintenance'
+  | 'tyres'
+  | 'inspections'
+  | 'workshopBoard'
+  | 'claims'
   | 'construction'
   | 'projects'
   | 'tenders'
@@ -40,7 +45,30 @@ export const NAV_GROUPS = [
   { key: 'configuration', entries: ['settings', 'companyProfile'] },
 ] as const satisfies ReadonlyArray<{ key: string; entries: ReadonlyArray<NavEntryKey> }>;
 
-export type NavGroupKey = (typeof NAV_GROUPS)[number]['key'];
+/**
+ * Garages (industry capability "vehicles"): the menu of the automotive requirements §1. Repair orders are the projects
+ * (company terminology), the workshop planning is the planning, spare parts are the materials. Entries without a page
+ * yet (reception, claims, tyres…) are added with their screens.
+ */
+export const GARAGE_NAV_GROUPS = [
+  { key: 'workspace', entries: ['field', 'dashboard', 'calendar'] },
+  { key: 'contacts', entries: CONTACT_CATEGORIES },
+  { key: 'workshop', entries: ['vehicles', 'tyres', 'projects', 'planning', 'workshopBoard', 'tasks'] },
+  { key: 'claims', entries: ['claims'] },
+  { key: 'sales', entries: ['catalogue', 'quotes', 'invoices'] },
+  { key: 'purchasing', entries: ['materials', 'purchaseOrders', 'expenses'] },
+  { key: 'maintenance', entries: ['maintenance', 'inspections'] },
+  { key: 'internal', entries: ['documents', 'tickets', 'absences', 'notes', 'exports'] },
+  { key: 'configuration', entries: ['settings', 'companyProfile'] },
+] as const satisfies ReadonlyArray<{ key: string; entries: ReadonlyArray<NavEntryKey> }>;
+
+export type NavGroupKey = (typeof NAV_GROUPS)[number]['key'] | (typeof GARAGE_NAV_GROUPS)[number]['key'];
+export type NavGroup = { key: NavGroupKey; entries: ReadonlyArray<NavEntryKey> };
+
+/** The menu of a company: the garage one for trades with vehicles, the general one otherwise. */
+export function navGroupsFor(params: { garage: boolean }): ReadonlyArray<NavGroup> {
+  return params.garage ? GARAGE_NAV_GROUPS : NAV_GROUPS;
+}
 
 /** Open at the first visit, in addition to the group of the current page. */
 export const DEFAULT_OPEN_GROUPS: ReadonlyArray<NavGroupKey> = ['workspace'];
@@ -49,7 +77,7 @@ export const DEFAULT_OPEN_GROUPS: ReadonlyArray<NavGroupKey> = ['workspace'];
 export const NAV_GROUPS_STORAGE_KEY = 'crm.sidebar.groups.v1';
 export type NavGroupState = Partial<Record<NavGroupKey, boolean>>;
 
-const GROUP_KEYS = new Set<string>(NAV_GROUPS.map((group) => group.key));
+const GROUP_KEYS = new Set<string>([...NAV_GROUPS, ...GARAGE_NAV_GROUPS].map((group) => group.key));
 
 /** The stored choices, unknown or damaged values left out. */
 export function parseNavGroupState(raw: string | null): NavGroupState {

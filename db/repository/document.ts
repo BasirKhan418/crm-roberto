@@ -799,3 +799,92 @@ export async function createLinkedDocument(params: {
   emitActivityChanged({ userId: params.userId, type: "created" });
   return { _id: String(created._id), created: true };
 }
+
+// ── garage sector: insurance claim documents (§9) ────────────────────────────
+
+/**
+ * A claim file uploaded through the documents presign (area "documents"): checked like any document (company key,
+ * stored once, real size and sha256, allowed type), linked to the claim, its customer and its repair order.
+ */
+export async function createClaimDocument(params: {
+  companyId: ObjectIdT;
+  userId: string;
+  claimId: ObjectIdT;
+  clientId: ObjectIdT;
+  projectId: ObjectIdT | null;
+  name: string;
+  category: DocumentCategory;
+  storageKey: string;
+  fileName?: string;
+  mimeType?: string;
+  ipAddress?: string | null;
+}): Promise<DocumentResult<{ _id: string; name: string; fileName: string; mimeType: string; size: number }>> {
+  await ConnectDb();
+  const stored = await inspectUploadedObject({ companyId: params.companyId, storageKey: params.storageKey, fileName: params.fileName, mimeType: params.mimeType });
+  if (!stored.ok) return stored.failure;
+  return { success: true, data: await insertClaimDocument({ ...params, version: stored.version }) };
+}
+
+/** Bytes produced by the server (an attachment of an imported e-mail): stored under the documents area, then linked. */
+export async function storeClaimDocumentBytes(params: {
+  companyId: ObjectIdT;
+  userId: string;
+  claimId: ObjectIdT;
+  clientId: ObjectIdT;
+  projectId: ObjectIdT | null;
+  name: string;
+  category: DocumentCategory;
+  fileName: string;
+  mimeType: string;
+  bytes: Uint8Array;
+  ipAddress?: string | null;
+}): Promise<DocumentResult<{ _id: string; name: string; fileName: string; mimeType: string; size: number }>> {
+  await ConnectDb();
+  const fileName = params.fileName.trim().slice(0, 255) || "file";
+  const mimeType = params.mimeType.toLowerCase();
+  const check = validateUpload({ area: "documents", contentType: mimeType, sizeBytes: params.bytes.byteLength });
+  if (!check.ok) return { success: false, status: 400, message: check.message, field: "file" };
+  const storageKey = buildCompanyStorageKey({ companyId: params.companyId, area: "documents", fileName });
+  await getStorageDriver().putObject({ key: storageKey, body: Buffer.from(params.bytes), contentType: mimeType });
+  const sha256 = createHash("sha256").update(params.bytes).digest("hex");
+  return { success: true, data: await insertClaimDocument({ ...params, version: { storageKey, fileName, mimeType, size: params.bytes.byteLength, sha256 } }) };
+}
+
+async function insertClaimDocument(params: {
+  companyId: ObjectIdT;
+  userId: string;
+  claimId: ObjectIdT;
+  clientId: ObjectIdT;
+  projectId: ObjectIdT | null;
+  name: string;
+  category: DocumentCategory;
+  version: StoredVersion;
+  ipAddress?: string | null;
+}) {
+  const actor = oid(params.userId);
+  const now = new Date();
+  const created = (await DocumentModel.create({
+    companyId: params.companyId,
+    name: params.name.slice(0, 200) || params.version.fileName.slice(0, 200),
+    category: params.category,
+    projectId: params.projectId,
+    clientId: params.clientId,
+    claimId: params.claimId,
+    versions: [{ version: 1, ...params.version, uploadedBy: actor, uploadedAt: now, note: null }],
+    currentVersion: 1,
+    tags: [],
+    createdBy: actor,
+    updatedBy: actor,
+  })) as { _id: ObjectIdT; name: string };
+  await recordAuditLog({
+    entityType: "document",
+    entityId: String(created._id),
+    companyId: String(params.companyId),
+    action: "created",
+    performedBy: params.userId,
+    newValue: { name: created.name, category: params.category, version: 1, fileName: params.version.fileName, size: params.version.size, sha256: params.version.sha256, claimId: String(params.claimId) },
+    ipAddress: params.ipAddress ?? null,
+  });
+  emitActivityChanged({ userId: params.userId, type: "created" });
+  return { _id: String(created._id), name: created.name, fileName: params.version.fileName, mimeType: params.version.mimeType, size: params.version.size };
+}

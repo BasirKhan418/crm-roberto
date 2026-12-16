@@ -910,25 +910,38 @@ async function seedCompany(def: (typeof COMPANY_DEFS)[number]): Promise<SeedComp
   result.timeEntries = { technician: String(technicianEntry._id), manager: String(managerEntry._id), noRate: String(noRateEntry._id) };
 
   // Garage sector: one customer vehicle and its open servicing reminder.
-  const car = await Vehicle.create({
-    _id: seedObjectId(`vehicle:${def.key}:car`),
-    companyId,
+  // Upserts (not create): the seed is re-run on the same database and must stay idempotent.
+  const carId = seedObjectId(`vehicle:${def.key}:car`);
+  const car = await Vehicle.findOneAndUpdate(
+    { _id: carId, companyId },
+    {
+      $set: {
+        companyId,
     clientId: result.clients[0],
     plate: `${def.key.slice(0, 2).toUpperCase()} 1234`,
     plateKey: `${def.key.slice(0, 2).toUpperCase()}1234`,
     make: "Renault",
     model: "Kangoo",
     createdBy: ownerId,
-  });
-  const carReminder = await VehicleReminder.create({
-    _id: seedObjectId(`vehicle-reminder:${def.key}:service`),
-    companyId,
+      },
+    },
+    { upsert: true, new: true, setDefaultsOnInsert: true }
+  );
+  const reminderId = seedObjectId(`vehicle-reminder:${def.key}:service`);
+  const carReminder = await VehicleReminder.findOneAndUpdate(
+    { _id: reminderId, companyId },
+    {
+      $set: {
+        companyId,
     vehicleId: car._id,
     clientId: result.clients[0],
     kind: "service",
     dueDate: dayOf(90),
     createdBy: ownerId,
-  });
+      },
+    },
+    { upsert: true, new: true, setDefaultsOnInsert: true }
+  );
   result.vehicles = { car: String(car._id), reminder: String(carReminder._id) };
 
   // M04/B2: one tender in review (CSV original + extracted rows).

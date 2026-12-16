@@ -5,7 +5,6 @@
  */
 import { createI18nKey as i18nKey } from '@/lib/i18n/messages';
 import {
-  ALERT_MEDIA_CATEGORIES,
   MEDIA_ALLOWED_MIME_TYPES,
   MEDIA_IMAGE_MIME_TYPES,
   MEDIA_VIDEO_MIME_TYPES,
@@ -106,34 +105,46 @@ export function captureHint(file: { lastModified?: number }, kind: UploadFileKin
 }
 
 /** Problem reports (/field "Report a problem"): only these categories, and the comment is required. */
-export const PROBLEM_CATEGORIES: readonly ProjectMediaCategory[] = ALERT_MEDIA_CATEGORIES;
+export const PROBLEM_CATEGORIES: readonly ProjectMediaCategory[] = ["defect", "incident", "unexpected"];
+
+/** Garages: a problem found on the vehicle during the repair (requirements §8) or an incident in the workshop. */
+export const GARAGE_PROBLEM_CATEGORIES: readonly ProjectMediaCategory[] = ["additional_defect", "incident"];
+
+export function problemCategoriesFor(garage: boolean): readonly ProjectMediaCategory[] {
+  return garage ? GARAGE_PROBLEM_CATEGORIES : PROBLEM_CATEGORIES;
+}
 
 /**
  * Details form of the uploader: the API's own field rules (validators/project-media.schema.ts
  * updateProjectMediaSchema: phase, category, workItemId, comment) plus, in problem mode, an alert category and a
  * required comment. Messages are i18n keys.
  */
-export function uploaderDetailsSchema(mode: 'standard' | 'problem') {
+export function uploaderDetailsSchema(mode: 'standard' | 'problem', garage = false) {
+  const problemCategories = problemCategoriesFor(garage);
   return updateProjectMediaSchema.superRefine((value, ctx) => {
     if (mode !== 'problem') return;
-    if (!value.category || !PROBLEM_CATEGORIES.includes(value.category)) ctx.addIssue({ code: 'custom', path: ['category'], message: i18nKey('projectMedia.validation.invalidCategory') });
+    if (!value.category || !problemCategories.includes(value.category)) ctx.addIssue({ code: 'custom', path: ['category'], message: i18nKey('projectMedia.validation.invalidCategory') });
     if (!value.comment) ctx.addIssue({ code: 'custom', path: ['comment'], message: i18nKey('projectMedia.validation.commentRequired') });
   });
 }
 
 export type UploaderDetails = { phase: ProjectMediaPhase; category: ProjectMediaCategory; workItemId: string; comment: string };
 
-/** Defaults of the details form: "during" + "progress", or "during" + "defect" for a problem report. */
-export function defaultUploaderDetails(mode: 'standard' | 'problem'): UploaderDetails {
-  return { phase: 'during', category: mode === 'problem' ? 'defect' : 'progress', workItemId: '', comment: '' };
+/**
+ * Defaults of the details form: "during" + "progress", or "during" + "defect" for a problem report; garages
+ * "during repair", or "additional defect" for a problem report.
+ */
+export function defaultUploaderDetails(mode: 'standard' | 'problem', garage = false): UploaderDetails {
+  const category: ProjectMediaCategory = garage ? (mode === 'problem' ? 'additional_defect' : 'during_repair') : mode === 'problem' ? 'defect' : 'progress';
+  return { phase: 'during', category, workItemId: '', comment: '' };
 }
 
 /**
  * The details form's values after its resolver: the API schema turns "" into null (comment, workItemId), so the
  * submit handler normalises them back to the form shape before building bodies.
  */
-export function normalizeUploaderDetails(raw: { phase?: unknown; category?: unknown; workItemId?: unknown; comment?: unknown }, mode: 'standard' | 'problem'): UploaderDetails {
-  const fallback = defaultUploaderDetails(mode);
+export function normalizeUploaderDetails(raw: { phase?: unknown; category?: unknown; workItemId?: unknown; comment?: unknown }, mode: 'standard' | 'problem', garage = false): UploaderDetails {
+  const fallback = defaultUploaderDetails(mode, garage);
   return {
     phase: typeof raw.phase === 'string' ? (raw.phase as ProjectMediaPhase) : fallback.phase,
     category: typeof raw.category === 'string' ? (raw.category as ProjectMediaCategory) : fallback.category,

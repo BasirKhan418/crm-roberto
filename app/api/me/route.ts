@@ -1,10 +1,9 @@
 import { NextRequest, NextResponse } from "next/server";
 import { cookies } from "next/headers";
 
+import { companyIndustry } from "@/lib/industry/company-industry";
 import ConnectDb from "@/db/connectDb";
-import Company from "@/db/models/Company";
 import CompanySettings from "@/db/models/CompanySettings";
-import IndustryTemplate from "@/db/models/IndustryTemplate";
 import Account from "@/db/models/Account";
 import User from "@/db/models/User";
 import { createI18nKey as i18nKey, messageMatchText } from "@/lib/i18n/messages";
@@ -62,17 +61,7 @@ async function dashboardWidgetsFor(companyId: string | null | undefined): Promis
  * "fieldService" (lib/industry/modules.ts). Never throws.
  */
 async function industryFor(companyId: string | null | undefined): Promise<{ industryKey: string | null; industryModules: string[] }> {
-    const none = { industryKey: null, industryModules: [] };
-    if (!companyId) return none;
-    try {
-        await ConnectDb();
-        const company = await Company.findOne({ _id: companyId }).select("industryKey").lean<{ industryKey?: string | null } | null>();
-        if (!company?.industryKey) return none;
-        const template = await IndustryTemplate.findOne({ key: company.industryKey }).select("moduleKeys").lean<{ moduleKeys?: string[] } | null>();
-        return { industryKey: company.industryKey, industryModules: template?.moduleKeys ?? [] };
-    } catch {
-        return none;
-    }
+    return companyIndustry(companyId);
 }
 
 /** Company details typed at sign-up (/signup), to pre-fill the onboarding form (additive key `user.signupPrefill`). */

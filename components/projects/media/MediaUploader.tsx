@@ -20,11 +20,13 @@ import { useMediaUploadQueue, type UploadChip } from '@/hooks/useMediaUploadQueu
 import { notifyProjectMediaChanged } from '@/hooks/useProjectMedia';
 import { useWorkItems } from '@/hooks/useWorkItems';
 import { translate } from '@/lib/i18n/messages';
-import { PROJECT_MEDIA_CATEGORIES, PROJECT_MEDIA_COMMENT_MAX, PROJECT_MEDIA_PHASES } from '@/lib/media/constants';
+import { mediaCategoriesFor, PROJECT_MEDIA_COMMENT_MAX, PROJECT_MEDIA_PHASES } from '@/lib/media/constants';
+import { usesVehicles } from '@/lib/industry/modules';
+import { useAuthMe } from '@/hooks/useAuthMe';
 import {
   MEDIA_CAMERA_ACCEPT,
   MEDIA_PICKER_ACCEPT,
-  PROBLEM_CATEGORIES,
+  problemCategoriesFor,
   buildCreateMediaBody,
   isAcceptedMediaType,
   normalizeUploaderDetails,
@@ -76,15 +78,18 @@ export function MediaUploader({
   const { items: workItems } = useWorkItems(projectId);
   const queue = useMediaUploadQueue({ projectId, locale, notAcceptedText: t('notAccepted'), uploadFailedText: t('uploadFailed') });
 
-  const schema = useMemo(() => uploaderDetailsSchema(mode), [mode]);
+  // Garages (automotive requirements §10): the workshop categories (reception, damage, diagnosis, repair, QC…).
+  const { user } = useAuthMe();
+  const garage = usesVehicles(user);
+  const schema = useMemo(() => uploaderDetailsSchema(mode, garage), [mode, garage]);
   const form = useForm<UploaderDetails>({
     resolver: zodResolver(schema) as unknown as Resolver<UploaderDetails>,
-    defaultValues: defaultUploaderDetails(mode),
+    defaultValues: defaultUploaderDetails(mode, garage),
   });
   const { register, handleSubmit, formState, control, reset } = form;
   const phase = useWatch({ control, name: 'phase' });
   const workItemId = useWatch({ control, name: 'workItemId' });
-  const categories = mode === 'problem' ? PROBLEM_CATEGORIES : PROJECT_MEDIA_CATEGORIES;
+  const categories = mode === 'problem' ? problemCategoriesFor(garage) : mediaCategoriesFor({ garage });
   const fieldError = (name: keyof UploaderDetails) => {
     const message = formState.errors[name]?.message;
     return message ? apiMessageText(locale, String(message)) : null;
@@ -110,13 +115,13 @@ export function MediaUploader({
     notifyProjectMediaChanged(projectId);
     toast.success(mode === 'problem' ? t('problemReported') : t('uploaded', { count: done }));
     queue.clear();
-    reset(defaultUploaderDetails(mode));
+    reset(defaultUploaderDetails(mode, garage));
     setWorkItemQuery('');
     onDone?.();
   }
 
   const submit = handleSubmit(async (values) => {
-    const details = normalizeUploaderDetails(values, mode);
+    const details = normalizeUploaderDetails(values, mode, garage);
     setFilesError(null);
     if (pending.length === 0) {
       // No file: a comment-only entry (or nothing to do).
@@ -138,7 +143,7 @@ export function MediaUploader({
       if (payload?.item?._id) onUploaded?.([payload.item._id]);
       notifyProjectMediaChanged(projectId);
       toast.success(mode === 'problem' ? t('problemReported') : t('commentAdded'));
-      reset(defaultUploaderDetails(mode));
+      reset(defaultUploaderDetails(mode, garage));
       setWorkItemQuery('');
       onDone?.();
       return;
@@ -161,7 +166,7 @@ export function MediaUploader({
   async function retry(chip: UploadChip) {
     const othersDone = queue.chips.every((row) => row.id === chip.id || row.status === 'done');
     await handleSubmit(async (values) => {
-      const result = await queue.run([chip], normalizeUploaderDetails(values, mode), 1);
+      const result = await queue.run([chip], normalizeUploaderDetails(values, mode, garage), 1);
       if (result.quota) toast.error(t('quotaExceeded', quotaNumbers(result.quota, locale)));
       if (result.done > 0) {
         notifyProjectMediaChanged(projectId);

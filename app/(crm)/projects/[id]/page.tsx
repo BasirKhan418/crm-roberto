@@ -49,6 +49,8 @@ const ProjectHistoryTab = dynamic(() => import('@/components/projects/media/Proj
 const ProjectProgressTab = dynamic(() => import('@/components/projects/progress/ProjectProgressTab').then((module) => module.ProjectProgressTab), { ssr: false, loading: tabFallback });
 const ProjectAmendmentsTab = dynamic(() => import('@/components/projects/amendments/ProjectAmendmentsTab').then((module) => module.ProjectAmendmentsTab), { ssr: false, loading: tabFallback });
 const ProjectBillingTab = dynamic(() => import('@/components/projects/billing/ProjectBillingTab').then((module) => module.ProjectBillingTab), { ssr: false, loading: tabFallback });
+const ClaimsList = dynamic(() => import('@/components/garage/claims/ClaimsList').then((module) => module.ClaimsList), { ssr: false, loading: tabFallback });
+const ReceptionTab = dynamic(() => import('@/components/garage/ReceptionTab').then((module) => module.ReceptionTab), { ssr: false, loading: tabFallback });
 const ProjectCompletionTab = dynamic(() => import('@/components/projects/completion/ProjectCompletionTab').then((module) => module.ProjectCompletionTab), { ssr: false, loading: tabFallback });
 import { apiMessageText, replaceQueryParam, sendBusinessRequest } from '@/hooks/business-query';
 import { useAuthMe } from '@/hooks/useAuthMe';
@@ -62,9 +64,17 @@ import { cn } from '@/lib/utils';
 import type { PermissionModuleKey } from '@/lib/permissions';
 import { canDeleteProject } from '@/lib/projects/status';
 import { PROJECT_TABS, projectTabGroups, type ProjectTab } from '@/lib/projects/tab-groups';
-import { getDefaultCrmLandingPath, hasModuleActionAccess } from '@/lib/route-access';
+import { canAccessCrmPath, getDefaultCrmLandingPath, hasModuleActionAccess } from '@/lib/route-access';
 
 // Tabs whose module the user cannot use are not rendered; order and groups in lib/projects/tab-groups.ts.
+/** Garages: the workshop names of the shared tabs (automotive requirements §8 and §14). */
+const GARAGE_TAB_LABELS: Partial<Record<ProjectTab, string>> = {
+  amendments: 'garage.repairOrder.tabs.amendments',
+  completion: 'garage.repairOrder.tabs.completion',
+  reception: 'garage.repairOrder.tabs.reception',
+  claims: 'garage.repairOrder.tabs.claims',
+};
+
 const M06_TAB_LABELS: Partial<Record<ProjectTab, string>> = {
   materials: 'materials.entityNamePlural',
   photos: 'projectMedia.entityNamePlural',
@@ -114,16 +124,22 @@ export default function ProjectDetailPage() {
   // Construction tabs belong to building trades: licensed and not hidden by the company's industry.
   const constructionOn = showsConstruction(user);
   // Field-service trades (garage) keep the workshop tabs (materials, photos, history, messages) but not the site
-  // billing ones (work items, progress, amendments, invoice schedule, completion report).
+  // billing ones (work items, progress, invoice schedule). Garages also get the additional work (amendments, signed by
+  // the customer, requirements §8) and the quality control / restitution report (completion report, §14).
   const siteWorkOn = showsSiteWork(user);
+  const garage = constructionOn && usesVehicles(user);
   const available: Record<ProjectTab, boolean> = {
     overview: true,
+    // Garages: the vehicle reception report (automotive requirements §6).
+    reception: garage,
+    // Garages: the insurance claims of the repair order (§9).
+    claims: garage && canAccessCrmPath('/claims', user?.role, user?.modulePermissions, user?.featureFlags),
     // M04/F4: work items exist only with the construction module (the API answers 403 otherwise).
     workItems: siteWorkOn,
     progress: siteWorkOn && access('progress', 'view'),
-    amendments: siteWorkOn && access('amendments', 'view'),
+    amendments: (siteWorkOn || garage) && access('amendments', 'view'),
     billing: siteWorkOn && canViewFinancials,
-    completion: siteWorkOn && access('completion', 'view'),
+    completion: (siteWorkOn || garage) && access('completion', 'view'),
     materials: constructionOn && access('materials', 'view'),
     photos: constructionOn && access('projectMedia', 'view'),
     history: constructionOn && access('projectMedia', 'view'),
@@ -144,7 +160,9 @@ export default function ProjectDetailPage() {
   const group = groups?.find((item) => item.tabs.includes(tab)) ?? null;
   const rowTabs = group ? group.tabs : tabs;
   const tabLabel = (value: ProjectTab) =>
-    value === 'workItems'
+    garage && GARAGE_TAB_LABELS[value]
+      ? translate(locale, GARAGE_TAB_LABELS[value])
+      : value === 'workItems'
       ? termOr(translate(locale, 'workItems.ui.tab'), 'workItem', { plural: true })
       : M06_TAB_LABELS[value]
         ? translate(locale, M06_TAB_LABELS[value])
@@ -374,6 +392,20 @@ export default function ProjectDetailPage() {
           {available.billing ? (
             <TabsContent value="billing">
               <ProjectBillingTab projectId={project._id} />
+            </TabsContent>
+          ) : null}
+          {available.reception ? (
+            <TabsContent value="reception">
+              <ReceptionTab projectId={project._id} />
+            </TabsContent>
+          ) : null}
+          {available.claims ? (
+            <TabsContent value="claims">
+              <ClaimsList
+                scope={{ projectId: project._id }}
+                canCreate={access('projects', 'create')}
+                createDefaults={{ clientId: String(project.clientId), vehicleId: project.vehicleId ? String(project.vehicleId) : null, projectId: project._id }}
+              />
             </TabsContent>
           ) : null}
           {available.completion ? (

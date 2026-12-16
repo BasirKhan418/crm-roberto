@@ -124,6 +124,12 @@ const ExpenseSchema = new mongoose.Schema(
       default: null,
       trim: true,
     },
+    // Garage sector, phase 5 (§19): the purchase order a scanned supplier invoice belongs to.
+    purchaseOrderId: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: "PurchaseOrder",
+      default: null,
+    },
     invoiceId: {
       type: mongoose.Schema.Types.ObjectId,
       ref: "Invoice",
@@ -212,6 +218,7 @@ const ExpenseSchema = new mongoose.Schema(
 ExpenseSchema.index({ companyId: 1, expenseDate: -1 });
 ExpenseSchema.index({ companyId: 1, status: 1, createdAt: -1 });
 ExpenseSchema.index({ companyId: 1, supplierId: 1, expenseDate: -1 });
+ExpenseSchema.index({ companyId: 1, purchaseOrderId: 1, createdAt: -1 }, { partialFilterExpression: { purchaseOrderId: { $type: "objectId" } } });
 ExpenseSchema.index({ companyId: 1, categoryId: 1, expenseDate: -1 });
 ExpenseSchema.index({ companyId: 1, paymentStatus: 1, expenseDate: -1 });
 ExpenseSchema.index({ companyId: 1, status: 1, paymentStatus: 1, expenseDate: -1 });

@@ -1,9 +1,10 @@
 /** Tabs of the project page, in display order, and the groups that hold them when there are too many for one row. */
-export const PROJECT_TABS = ['overview', 'workItems', 'progress', 'tasks', 'calendar', 'time', 'amendments', 'billing', 'finance', 'materials', 'documents', 'photos', 'completion', 'links', 'messages', 'decisions', 'history'] as const;
+export const PROJECT_TABS = ['overview', 'reception', 'claims', 'workItems', 'progress', 'tasks', 'calendar', 'time', 'amendments', 'billing', 'finance', 'materials', 'documents', 'photos', 'completion', 'links', 'messages', 'decisions', 'history'] as const;
 export type ProjectTab = (typeof PROJECT_TABS)[number];
 
 export const PROJECT_TAB_GROUPS = [
-  { key: 'overview', tabs: ['overview'] },
+  // Garages: the vehicle reception report (§6) and the insurance claims (§9) sit next to the overview.
+  { key: 'overview', tabs: ['overview', 'reception', 'claims'] },
   { key: 'followUp', tabs: ['workItems', 'progress', 'tasks', 'calendar', 'time'] },
   { key: 'finances', tabs: ['billing', 'amendments', 'finance'] },
   { key: 'materials', tabs: ['materials'] },

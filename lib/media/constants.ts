@@ -8,11 +8,53 @@ export type ProjectMediaKind = (typeof PROJECT_MEDIA_KINDS)[number];
 export const PROJECT_MEDIA_PHASES = ["before", "during", "after"] as const;
 export type ProjectMediaPhase = (typeof PROJECT_MEDIA_PHASES)[number];
 
-export const PROJECT_MEDIA_CATEGORIES = ["progress", "defect", "incident", "unexpected", "delivery", "document", "other"] as const;
+export const PROJECT_MEDIA_CATEGORIES = [
+  "progress",
+  "defect",
+  "incident",
+  "unexpected",
+  "delivery",
+  "document",
+  "other",
+  // Garages (automotive requirements §10): the stages of a vehicle in the workshop.
+  "reception",
+  "existing_damage",
+  "accident_damage",
+  "diagnosis",
+  "during_repair",
+  "additional_defect",
+  "after_repair",
+  "final_qc",
+] as const;
 export type ProjectMediaCategory = (typeof PROJECT_MEDIA_CATEGORIES)[number];
 
-/** Categories that notify the project managers when a media item is added (M06 B5.6). */
-export const ALERT_MEDIA_CATEGORIES: readonly ProjectMediaCategory[] = ["defect", "incident", "unexpected"];
+/** The categories of building trades and other non-garage trades. */
+export const GENERAL_MEDIA_CATEGORIES: readonly ProjectMediaCategory[] = ["progress", "defect", "incident", "unexpected", "delivery", "document", "other"];
+
+/** The categories offered to garages (requirements §10), in the order of a repair, then documents and other. */
+export const GARAGE_MEDIA_CATEGORIES: readonly ProjectMediaCategory[] = [
+  "reception",
+  "existing_damage",
+  "accident_damage",
+  "diagnosis",
+  "during_repair",
+  "additional_defect",
+  "after_repair",
+  "final_qc",
+  "document",
+  "other",
+];
+
+/** The categories a company works with (stored values of the other list stay readable). */
+export function mediaCategoriesFor(params: { garage: boolean }): readonly ProjectMediaCategory[] {
+  return params.garage ? GARAGE_MEDIA_CATEGORIES : GENERAL_MEDIA_CATEGORIES;
+}
+
+/**
+ * Categories that notify the project managers when a media item is added (M06 B5.6). Garages: an additional defect
+ * found during the repair (requirements §8: "notify manager").
+ */
+export const ALERT_MEDIA_CATEGORIES: readonly ProjectMediaCategory[] = ["defect", "incident", "unexpected", "additional_defect"];
 
 export const MEDIA_PROCESSING_STATUSES = ["pending", "ready", "failed"] as const;
 export type MediaProcessingStatus = (typeof MEDIA_PROCESSING_STATUSES)[number];
