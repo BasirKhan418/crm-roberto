@@ -288,7 +288,8 @@ describe("POST validate (validateTender)", () => {
     // Report v3 I14: the document's own title (preamble) is hidden on import and never becomes a quote line.
     const visibleRows = saved.data.rows.filter((row) => !row.hidden);
     const visibleExpected = expected.filter((_, index) => !saved.data.rows[index].hidden);
-    expect(saved.data.rows.filter((row) => row.hidden).map((row) => row.hiddenReason)).toEqual(["document_header"]);
+    // Client report 16 Dec 2026 (B3): sub-totals and the closing instruction note are not quote lines either.
+    expect(saved.data.rows.filter((row) => row.hidden).map((row) => row.hiddenReason)).toEqual(["document_header", "document_subtotal", "document_subtotal", "document_subtotal", "document_subtotal", "document_note"]);
     expect(lines.map((line) => ({ kind: line.kind, number: line.number, description: line.name, unit: line.unit, quantity: line.kind === "item" ? line.quantity : null }))).toEqual(
       visibleExpected.map((row) => ({ kind: row.kind, number: row.number, description: row.description, unit: row.unit, quantity: row.quantity }))
     );

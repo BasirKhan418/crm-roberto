@@ -1,7 +1,7 @@
 /** M04/B3: BOQ quantities in French and English formats (lib/tenders/parse-number.ts). */
 import { describe, expect, it } from "vitest";
 
-import { isNumberToken, parseQuantity } from "@/lib/tenders/parse-number";
+import { isIncludedToken, isMemoToken, isNumberToken, parseQuantity, parseSignedMoney } from "@/lib/tenders/parse-number";
 
 describe("parseQuantity", () => {
   it.each([
@@ -53,5 +53,32 @@ describe("parseQuantity", () => {
   it("isNumberToken mirrors parseQuantity", () => {
     expect(isNumberToken("125,50")).toBe(true);
     expect(isNumberToken("m²")).toBe(false);
+  });
+});
+
+describe("client report 16 Dec 2026 B3: signed prices, PM and Inclus", () => {
+  it.each([
+    ["-12,00", -12],
+    ["− 1 250,50 €", -1250.5],
+    ["(12,00)", -12],
+    ["12,00", 12],
+    ["-0,00", 0],
+    ["abc", null],
+    [-3.456, -3.46],
+  ])("parseSignedMoney(%j) = %j", (input, expected) => {
+    expect(parseSignedMoney(input)).toBe(expected);
+  });
+
+  it.each(["PM", "p.m.", "P.M", "(PM)", "pour mémoire", "Pour memoire"])("%j is « pour mémoire »", (token) => {
+    expect(isMemoToken(token)).toBe(true);
+  });
+  it.each(["PME", "pm2", "12", "", null])("%j is not « pour mémoire »", (token) => {
+    expect(isMemoToken(token)).toBe(false);
+  });
+  it.each(["Inclus", "inclus", "compris", "Comprise", "offert", "(inclus)", "included"])("%j is included at 0 €", (token) => {
+    expect(isIncludedToken(token)).toBe(true);
+  });
+  it.each(["inclusion", "non compris", "12,00", null])("%j is not « inclus »", (token) => {
+    expect(isIncludedToken(token)).toBe(false);
   });
 });

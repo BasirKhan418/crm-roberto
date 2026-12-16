@@ -78,7 +78,7 @@ describe("document information", () => {
     expect(info.title).toBeNull();
   });
 
-  it("keeps the articles' own subtotals and text visible", () => {
+  it("keeps the article's own note visible; hides the sub-total and what follows it (client report B3)", () => {
     const { hidden } = detectDocumentInfo([
       { kind: "section", number: "3", level: 1, description: "MENUISERIES" },
       { kind: "item", number: "3.1", level: 2, description: "Portes", },
@@ -86,7 +86,10 @@ describe("document information", () => {
       { kind: "subtotal", number: null, level: 2, description: "Sous-total lot 03" },
       { kind: "note", number: null, level: 0, description: "Fin du bordereau" },
     ]);
-    expect(hidden.size).toBe(0);
+    expect([...hidden.entries()]).toEqual([
+      [3, "document_subtotal"],
+      [4, "document_note"],
+    ]);
   });
 });
 

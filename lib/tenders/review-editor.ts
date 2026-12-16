@@ -30,6 +30,8 @@ export type EditorRow = {
   hiddenReason?: string | null;
   /** v3 I24: the row's alerts were checked by a person. */
   verified?: boolean;
+  /** Client report B3: option / variant « non comprise dans le total »: a text line of the quote, out of the total. */
+  option?: boolean;
 };
 
 /** Body row of PATCH /api/tenders/[id]/rows. Non-item rows never carry quantity or prices. */
@@ -44,6 +46,7 @@ export type RowEditPayload = {
   vatRate: number | null;
   hidden: boolean;
   verified: boolean;
+  option: boolean;
 };
 
 export function toRowEdits(rows: readonly EditorRow[]): RowEditPayload[] {
@@ -60,13 +63,14 @@ export function toRowEdits(rows: readonly EditorRow[]): RowEditPayload[] {
       vatRate: item ? row.vatRate : null,
       hidden: row.hidden,
       verified: Boolean(row.verified),
+      option: item && Boolean(row.option),
     };
   });
 }
 
 /** rowIds of the visible items that cannot become quote lines (same rule as the server's itemsMissingQuantity). */
 export function missingQuantityRowIds(rows: readonly EditorRow[]): string[] {
-  return rows.filter((row) => !row.hidden && row.kind === "item" && !(typeof row.quantity === "number" && row.quantity > 0)).map((row) => row.rowId);
+  return rows.filter((row) => !row.hidden && row.kind === "item" && !row.option && !(typeof row.quantity === "number" && row.quantity > 0)).map((row) => row.rowId);
 }
 
 export type EditorCounts = { items: number; sections: number; issues: number; hidden: number };
@@ -87,7 +91,14 @@ export function editorCounts(rows: readonly EditorRow[]): EditorCounts {
 
 /** v3 I24: visible rows with alerts nobody checked (same rule as the server's rowsToCheck). */
 export function uncheckedRowIds(rows: readonly EditorRow[]): string[] {
-  return rows.filter((row) => !row.hidden && row.issues.length > 0 && !row.verified).map((row) => row.rowId);
+  const missing = new Set(missingQuantityRowIds(rows));
+  // Client report I9: an article without a quantity is never « checked ».
+  return rows.filter((row) => !row.hidden && ((row.issues.length > 0 && !row.verified) || missing.has(row.rowId))).map((row) => row.rowId);
+}
+
+/** Client report I9: the « Vérifié » badge only for a row that is complete (an article needs its quantity). */
+export function isVerifiedComplete(row: EditorRow): boolean {
+  return Boolean(row.verified) && !(row.kind === "item" && !row.option && !(typeof row.quantity === "number" && row.quantity > 0));
 }
 
 /** v3 I15: total excl. VAT of an article in cents (quantity × unit price), null when either is missing. */
@@ -98,18 +109,27 @@ export function rowTotalCents(row: Pick<EditorRow, "kind" | "quantity" | "unitPr
 }
 
 /** v3 I15: imported total excl. VAT (cents) and the number of visible articles without a price. */
-export function importedTotals(rows: readonly EditorRow[]): { totalCents: number; unpriced: number; withoutVat: number } {
+export function importedTotals(rows: readonly EditorRow[]): { totalCents: number; unpriced: number; withoutVat: number; optionsCents: number; options: number } {
   let totalCents = 0;
   let unpriced = 0;
   let withoutVat = 0;
+  let optionsCents = 0;
+  let options = 0;
   for (const row of rows) {
     if (row.hidden || row.kind !== "item") continue;
     const total = rowTotalCents(row);
+    if (row.option) {
+      // Client report B3: options and variants are never counted in the offer's total.
+      options += 1;
+      // A variant often has a price and no quantity (« moins-value : -12,00 € »): it counts once.
+      optionsCents += total ?? (typeof row.unitPriceExcludingTax === "number" ? row.unitPriceExcludingTax : 0);
+      continue;
+    }
     if (total === null) unpriced += 1;
     else totalCents += total;
     if (row.vatRate === null || row.vatRate === undefined) withoutVat += 1;
   }
-  return { totalCents, unpriced, withoutVat };
+  return { totalCents, unpriced, withoutVat, optionsCents, options };
 }
 
 /**

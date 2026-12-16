@@ -7,6 +7,7 @@ import { describe, expect, it } from "vitest";
 import {
   autoNumbers,
   importedTotals,
+  isVerifiedComplete,
   rowTotalCents,
   uncheckedRowIds,
   canMergeWithNext,
@@ -64,8 +65,8 @@ describe("payload", () => {
   it("non-item rows never carry quantity or prices; blank number/unit become null", () => {
     const rows = [row("a", { kind: "section", quantity: 3, unitPriceExcludingTax: 100, vatRate: 17, number: " 1 " }), row("b", { unit: "  ", unitPriceExcludingTax: 1250, vatRate: 17 })];
     expect(toRowEdits(rows)).toEqual([
-      { rowId: "a", kind: "section", number: "1", description: "Line a", unit: "m2", quantity: null, unitPriceExcludingTax: null, vatRate: null, hidden: false, verified: false },
-      { rowId: "b", kind: "item", number: null, description: "Line b", unit: null, quantity: 1, unitPriceExcludingTax: 1250, vatRate: 17, hidden: false, verified: false },
+      { rowId: "a", kind: "section", number: "1", description: "Line a", unit: "m2", quantity: null, unitPriceExcludingTax: null, vatRate: null, hidden: false, verified: false, option: false },
+      { rowId: "b", kind: "item", number: null, description: "Line b", unit: null, quantity: 1, unitPriceExcludingTax: 1250, vatRate: 17, hidden: false, verified: false, option: false },
     ]);
   });
 
@@ -84,9 +85,28 @@ describe("payload", () => {
     ];
     expect(editorCounts(rows).issues).toBe(1);
     expect(uncheckedRowIds(rows)).toEqual(["b"]);
-    expect(importedTotals(rows)).toEqual({ totalCents: 2000, unpriced: 1, withoutVat: 1 });
+    expect(importedTotals(rows)).toEqual({ totalCents: 2000, unpriced: 1, withoutVat: 1, options: 0, optionsCents: 0 });
     expect(rowTotalCents(rows[1])).toBe(2000);
     expect([...autoNumbers(rows)]).toEqual([["a", "1.1"], ["b", "1.2"]]);
+  });
+});
+
+describe("client report 16 Dec 2026: options and checked lines without quantity", () => {
+  it("B3: an option is outside the total and needs no quantity", () => {
+    const rows = [
+      row("a", { quantity: 2, unitPriceExcludingTax: 1000, vatRate: 17 }),
+      row("o", { quantity: 1, unitPriceExcludingTax: 5000, vatRate: 17, option: true }),
+      row("v", { quantity: null, unitPriceExcludingTax: -1200, vatRate: 17, option: true }),
+    ];
+    expect(importedTotals(rows)).toMatchObject({ totalCents: 2000, options: 2, optionsCents: 5000 - 1200 });
+    expect(missingQuantityRowIds(rows)).toEqual([]);
+  });
+
+  it("I9: an article without a quantity stays to check even when ticked", () => {
+    const rows = [row("a", { quantity: null, verified: true }), row("b", { quantity: 1, verified: true })];
+    expect(isVerifiedComplete(rows[0])).toBe(false);
+    expect(isVerifiedComplete(rows[1])).toBe(true);
+    expect(uncheckedRowIds(rows)).toEqual(["a"]);
   });
 });
 

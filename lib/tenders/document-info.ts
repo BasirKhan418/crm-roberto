@@ -10,7 +10,7 @@
  * the quote (subject, validity, payment terms and schedule, planned dates, site address, notes) and the document's
  * total is only used to check the imported total. Nothing is detected in a document without any article.
  */
-export type TenderHiddenReason = "document_header" | "document_totals" | "document_conditions";
+export type TenderHiddenReason = "document_header" | "document_totals" | "document_conditions" | "document_subtotal" | "document_note";
 
 export type TenderPaymentStep = { label: string; percent: number };
 
@@ -33,10 +33,22 @@ export type TenderDocumentInfo = {
   /** Other condition lines, as written. */
   notes: string[];
   /** Euros as written in the document's summary (a check only, never imported). */
-  totals: { excludingTax: number | null; vatRate: number | null; vat: number | null; includingTax: number | null };
+  totals: {
+    /** Total excl. VAT the client pays: after the commercial discount when there is one. */
+    excludingTax: number | null;
+    vatRate: number | null;
+    vat: number | null;
+    includingTax: number | null;
+    /** Client report B3: the document's commercial discount (« Remise commerciale 3 % »), applied to the quote. */
+    discountPercent?: number | null;
+    discountAmount?: number | null;
+    /** Total excl. VAT before that discount (what the imported articles add up to). */
+    beforeDiscount?: number | null;
+  };
 };
 
-export type DocumentInfoRow = { kind: string; number: string | null; level: number; description: string };
+/** `text`: the whole source line, amounts included (a total in the amount column is not in the description). */
+export type DocumentInfoRow = { kind: string; number: string | null; level: number; description: string; text?: string | null; option?: boolean };
 
 export function emptyDocumentInfo(): TenderDocumentInfo {
   return {
@@ -53,7 +65,7 @@ export function emptyDocumentInfo(): TenderDocumentInfo {
     plannedStart: null,
     plannedEnd: null,
     notes: [],
-    totals: { excludingTax: null, vatRate: null, vat: null, includingTax: null },
+    totals: { excludingTax: null, vatRate: null, vat: null, includingTax: null, discountPercent: null, discountAmount: null, beforeDiscount: null },
   };
 }
 
@@ -104,6 +116,17 @@ export function labelledValues(text: string): Partial<Record<HeaderKey, string>>
     if (value && !values[entry.key]) values[entry.key] = value;
   });
   return values;
+}
+
+const LEADING_LABEL = new RegExp(`^(${HEADER_LABELS.map(([, pattern]) => `(?:${pattern})`).join("|")})\\s*:?\\s+(.+)$`, "iu");
+
+/** Client report B3: "Maître d'ouvrage  Copropriété …" (a two-column cover table, no colon) → one labelled value. */
+export function leadingLabel(text: string): Partial<Record<HeaderKey, string>> {
+  const match = LEADING_LABEL.exec(text.trim());
+  if (!match) return {};
+  const key = HEADER_LABELS.find(([, pattern]) => new RegExp(`^(?:${pattern})$`, "iu").test(match[1]))?.[0];
+  const value = cleanValue(match[2]);
+  return key && value ? { [key]: value } : {};
 }
 
 function cleanValue(text: string): string {
@@ -224,108 +247,196 @@ function isSectionLike(row: DocumentInfoRow): boolean {
   return row.kind === "section" || (row.kind !== "item" && Boolean(row.number) && row.description.length < 120);
 }
 
+/** Client report B3: a footnote of the BOQ ("(1) …", "* …", "Nota : …"). */
+const FOOTNOTE = /^(?:\(\d{1,2}\)|\d{1,2}\)|\*{1,3})\s|^(?:nota|n\.\s?b\.?)\s*[:.]/iu;
+const DISCOUNT_LINE = /^(?:remise|rabais|escompte|r[ée]duction)\b/iu;
+/** Totals that are not the offer's total: a lot, the options, a sub-total. */
+const PARTIAL_TOTAL = /\blot\b|\boptions?\b|\bvariantes?\b|\bsous[- ]?total\b|\bpse\b/iu;
+const SIGNATURE_LINE = /^(?:fait [àa]\b|le soussign[ée]|cachet|signature|lu et approuv[ée]|bon pour accord|date et signature)/iu;
+
+/** First group of a numbering as a number ("LOT 01" → 1, "01.2" → 1, "B.3" → "B"); null without one. */
+function numberingRoot(number: string | null): string | null {
+  if (!number) return null;
+  const group = number.trim().replace(/^lot\s*/i, "").split(/[.\-\s]/)[0];
+  if (!group) return null;
+  return /^\d+$/.test(group) ? String(Number(group)) : group.toUpperCase();
+}
+
+/**
+ * Client report B3: where the bill of quantities starts. The title of the first article's lot (the closest section
+ * before it with the same first numbering group, the highest one when several), else the sections right above it.
+ * Everything before is the cover page: title, labelled values, list of documents, instructions.
+ */
+function bodyStart(rows: readonly DocumentInfoRow[], firstItem: number): number {
+  const root = numberingRoot(rows[firstItem].number);
+  let best: number | null = null;
+  if (root) {
+    for (let index = firstItem - 1; index >= 0; index -= 1) {
+      const row = rows[index];
+      if (row.kind !== "section" || !row.number) continue;
+      if (numberingRoot(row.number) !== root) break;
+      if (best === null || row.level < rows[best].level) best = index;
+    }
+  }
+  if (best !== null) return best;
+  let start = firstItem;
+  while (start > 0 && rows[start - 1].kind === "section") start -= 1;
+  return start;
+}
+
+/** The amount on a row: in its text, else in its whole source line (amount column). */
+function amountOf(row: DocumentInfoRow): number | null {
+  return trailingAmount(row.description) ?? (row.text ? trailingAmount(row.text) : null);
+}
+
+function applyCondition(info: TenderDocumentInfo, kind: ConditionKind | null, text: string): void {
+  const value = valueAfterLabel(text);
+  switch (kind) {
+    case "validity":
+      info.validityDays = validityDaysIn(text) ?? info.validityDays;
+      break;
+    case "payment":
+      info.paymentTerms = info.paymentTerms ? `${info.paymentTerms} ${value}` : value;
+      if (info.paymentSchedule.length === 0) info.paymentSchedule = paymentScheduleIn(value);
+      break;
+    case "delay":
+      info.delay = value;
+      info.notes.push(cleanValue(text));
+      break;
+    case "start":
+      info.plannedStart = dateIn(text, "start") ?? info.plannedStart;
+      if (!info.plannedStart) info.notes.push(cleanValue(text));
+      break;
+    case "end":
+      info.plannedEnd = dateIn(text, "end") ?? info.plannedEnd;
+      if (!info.plannedEnd) info.notes.push(cleanValue(text));
+      break;
+    default:
+      info.notes.push(cleanValue(text));
+  }
+}
+
+/** A cover line that can be the quote's subject: a sentence (lower-case letters), not a generic tender title. */
+function subjectCandidate(text: string): boolean {
+  const clean = cleanValue(text);
+  return clean.length >= 10 && clean.length <= 200 && /\p{Ll}/u.test(clean) && !TITLE_PREFIX.test(clean) && !/[:;]$/.test(clean);
+}
+
 /**
  * Detects the document information of a classified tender. Returns the info and, per row index, why the row
- * should be hidden. Rows that are not recognised stay where they are.
+ * should be hidden. Only the articles and the lot / section titles stay visible (client report B3).
  */
 export function detectDocumentInfo(rows: readonly DocumentInfoRow[]): { info: TenderDocumentInfo; hidden: Map<number, TenderHiddenReason> } {
   const info = emptyDocumentInfo();
   const hidden = new Map<number, TenderHiddenReason>();
   const lastItem = rows.reduce((last, row, index) => (row.kind === "item" ? index : last), -1);
   if (lastItem < 0) return { info, hidden };
+  const firstItem = rows.findIndex((row) => row.kind === "item");
 
-  // ── header: lines before the first section / article ──
-  const firstStructured = rows.findIndex((row) => row.kind === "item" || row.kind === "section");
+  // ── cover page: everything before the first lot ──
+  const start = bodyStart(rows, firstItem);
   const header: Partial<Record<HeaderKey, string>> = {};
-  for (let index = 0; index < Math.max(0, firstStructured); index += 1) {
+  const titles: string[] = [];
+  for (let index = 0; index < start; index += 1) {
     const row = rows[index];
-    if (row.kind !== "note") continue;
-    const values = labelledValues(row.description);
-    if (Object.keys(values).length > 0) {
-      for (const [key, value] of Object.entries(values) as Array<[HeaderKey, string]>) if (!header[key]) header[key] = value;
-      // Text before the first label on the same line ("Appel d'offres – X Maître d'ouvrage : …") is the title.
-      const firstLabel = row.description.search(LABEL_PATTERN);
+    hidden.set(index, "document_header");
+    const text = row.description.trim();
+    const values = labelledValues(text);
+    const leading = Object.keys(values).length > 0 ? {} : leadingLabel(text);
+    const found = { ...leading, ...values };
+    if (Object.keys(found).length > 0) {
+      for (const [key, value] of Object.entries(found) as Array<[HeaderKey, string]>) if (!header[key]) header[key] = value;
+      // Text before the first label on the same line ("Appel d'offres – X Maître d'ouvrage : …") is a title.
+      const firstLabel = text.search(LABEL_PATTERN);
       LABEL_PATTERN.lastIndex = 0;
-      const before = firstLabel > 0 ? cleanValue(row.description.slice(0, firstLabel)) : "";
-      if (before && !info.title) info.title = before;
-      hidden.set(index, "document_header");
-    } else if (!info.title) {
-      info.title = cleanValue(row.description).slice(0, 200) || null;
-      hidden.set(index, "document_header");
+      const before = firstLabel > 0 ? cleanValue(text.slice(0, firstLabel)) : "";
+      if (before) titles.push(before);
+      continue;
     }
+    const kind = conditionKind(text);
+    if (kind && kind !== "other") {
+      applyCondition(info, kind, text);
+      continue;
+    }
+    if (row.kind === "note" && !FOOTNOTE.test(text)) titles.push(cleanValue(text));
   }
+  info.title = titles[0]?.slice(0, 200) ?? null;
   info.clientName = header.clientName ?? null;
   info.architect = header.architect ?? null;
   info.siteAddress = header.siteAddress ?? null;
   info.reference = header.reference ?? null;
-  info.subject = (header.project ?? subjectFromTitle(info.title))?.slice(0, 200) ?? null;
+  // The project / object label; else the first sentence of the cover (not « RÉSIDENCE X », not « Appel d'offres »).
+  const sentence = titles.slice(0, 4).find(subjectCandidate) ?? null;
+  info.subject = (header.project ?? sentence ?? subjectFromTitle(info.title))?.slice(0, 200) ?? null;
 
-  // ── after the last article: summary and conditions ──
+  // ── between the articles: sub-totals, lot totals and footnotes are not quote lines ──
+  for (let index = start; index <= lastItem; index += 1) {
+    const row = rows[index];
+    if (row.kind === "subtotal") hidden.set(index, "document_subtotal");
+    else if (row.kind === "note" && FOOTNOTE.test(row.description.trim())) hidden.set(index, "document_note");
+  }
+
+  // ── after the last article: recap, totals, discount, conditions, signature (all hidden) ──
   let block: "totals" | "conditions" | null = null;
-  let blockLevel = 0;
+  // Notes right after the last article (« Quincaillerie comprise… ») describe it: they stay until the summary starts.
+  let trailing = true;
   for (let index = lastItem + 1; index < rows.length; index += 1) {
     const row = rows[index];
     const text = row.description.trim();
-    if (isSectionLike(row)) {
-      if (RECAP_SECTION.test(text)) {
-        block = "totals";
-        blockLevel = row.level;
-        hidden.set(index, "document_totals");
-        continue;
-      }
-      if (CONDITIONS_SECTION.test(text)) {
-        block = "conditions";
-        blockLevel = row.level;
-        hidden.set(index, "document_conditions");
-        continue;
-      }
-      if (row.level <= blockLevel) block = null;
+    if (trailing && row.kind === "note" && !RECAP_SECTION.test(text) && !CONDITIONS_SECTION.test(text) && !DISCOUNT_LINE.test(text) && !TOTAL_LINE.test(text) && !SIGNATURE_LINE.test(text) && !FOOTNOTE.test(text) && !conditionKind(text)) continue;
+    trailing = false;
+    if (row.kind !== "item" && RECAP_SECTION.test(text) && (isSectionLike(row) || text.length < 80)) {
+      block = "totals";
+      hidden.set(index, "document_totals");
+      continue;
+    }
+    if (row.kind !== "item" && CONDITIONS_SECTION.test(text) && isSectionLike(row)) {
+      block = "conditions";
+      hidden.set(index, "document_conditions");
+      continue;
     }
 
+    if (row.kind !== "item" && DISCOUNT_LINE.test(text)) {
+      info.totals.discountPercent = percentIn(text) ?? info.totals.discountPercent ?? null;
+      info.totals.discountAmount = amountOf(row) ?? info.totals.discountAmount ?? null;
+      if (info.totals.beforeDiscount == null) info.totals.beforeDiscount = info.totals.excludingTax;
+      hidden.set(index, "document_totals");
+      continue;
+    }
     if (TOTAL_LINE.test(text) && row.kind !== "item") {
-      const amount = trailingAmount(text);
+      const amount = amountOf(row);
       if (/ttc|t\.\s?t\.\s?c|toutes taxes/iu.test(text)) info.totals.includingTax = amount;
       else if (/^(?:t\.?\s?v\.?\s?a\.?|vat)\b/iu.test(text) || /\btva\b/iu.test(text)) {
         info.totals.vat = amount;
         info.totals.vatRate = percentIn(text) ?? info.totals.vatRate;
-      } else info.totals.excludingTax = amount;
+      } else if (!PARTIAL_TOTAL.test(text)) info.totals.excludingTax = amount;
       hidden.set(index, "document_totals");
       continue;
     }
-    if (block === "totals" && row.kind !== "item") {
+    if (block === "totals" && row.kind !== "item" && !conditionKind(text)) {
+      // Recap rows (« LOT 01 — INSTALLATION … 16 630,00 ») are never lots of their own.
       hidden.set(index, "document_totals");
       continue;
     }
-
-    const kind = row.kind === "item" ? null : conditionKind(text);
+    if (row.kind === "item") continue;
+    if (SIGNATURE_LINE.test(text) || FOOTNOTE.test(text) || row.kind === "subtotal") {
+      hidden.set(index, row.kind === "subtotal" ? "document_subtotal" : "document_note");
+      continue;
+    }
+    const kind = conditionKind(text);
     if (block === "conditions" || kind) {
-      if (row.kind === "item") continue;
-      const value = valueAfterLabel(text);
-      switch (kind) {
-        case "validity":
-          info.validityDays = validityDaysIn(text) ?? info.validityDays;
-          break;
-        case "payment":
-          info.paymentTerms = info.paymentTerms ? `${info.paymentTerms} ${value}` : value;
-          if (info.paymentSchedule.length === 0) info.paymentSchedule = paymentScheduleIn(value);
-          break;
-        case "delay":
-          info.delay = value;
-          info.notes.push(cleanValue(text));
-          break;
-        case "start":
-          info.plannedStart = dateIn(text, "start") ?? info.plannedStart;
-          if (!info.plannedStart) info.notes.push(cleanValue(text));
-          break;
-        case "end":
-          info.plannedEnd = dateIn(text, "end") ?? info.plannedEnd;
-          if (!info.plannedEnd) info.notes.push(cleanValue(text));
-          break;
-        default:
-          info.notes.push(cleanValue(text));
-      }
+      applyCondition(info, kind, text);
       hidden.set(index, "document_conditions");
+      continue;
     }
+    hidden.set(index, "document_note");
+  }
+  // A total « after discount » read before the discount line: the first excl. VAT total is the one before it.
+  if (info.totals.discountPercent != null || info.totals.discountAmount != null) {
+    const gross = info.totals.beforeDiscount;
+    const net = info.totals.excludingTax;
+    if (gross != null && net != null && gross === net && info.totals.discountAmount != null) info.totals.excludingTax = Math.round((gross - info.totals.discountAmount) * 100) / 100;
+    if (info.totals.discountPercent == null && gross && info.totals.discountAmount != null) info.totals.discountPercent = Math.round((info.totals.discountAmount / gross) * 100000) / 1000;
   }
   if (info.paymentTerms) info.paymentTerms = info.paymentTerms.slice(0, 500);
   return { info, hidden };

@@ -136,7 +136,9 @@ type RowProps = {
   onCaret: (rowId: string, caret: number) => void;
 };
 
-export type RowAction = { type: 'kind'; kind: TenderRowKind } | { type: 'split' | 'merge' | 'up' | 'down' | 'hide' | 'restore' | 'remove' | 'reset' | 'locate' | 'verify' | 'unverify' };
+export type RowAction =
+  | { type: 'kind'; kind: TenderRowKind }
+  | { type: 'split' | 'merge' | 'up' | 'down' | 'hide' | 'restore' | 'remove' | 'reset' | 'locate' | 'verify' | 'unverify' | 'option' | 'unoption' };
 
 const ReviewRow = memo(function ReviewRow(props: RowProps) {
   const { row, index, compact, editable, locale } = props;
@@ -283,13 +285,20 @@ const ReviewRow = memo(function ReviewRow(props: RowProps) {
     </span>
   ) : null;
 
-  const verified = Boolean(row.verified) && row.issues.length > 0;
+  // Client report I9: an article without its quantity is never shown as « Vérifié ».
+  const verified = Boolean(row.verified) && row.issues.length > 0 && !props.missingQuantity;
+  const option = item && Boolean(row.option) && !row.hidden;
   const issues: ReactNode =
-    row.issues.length > 0 || props.missingQuantity || row.hidden ? (
+    row.issues.length > 0 || props.missingQuantity || row.hidden || option ? (
       <div className="flex min-w-0 items-center gap-1 overflow-hidden whitespace-nowrap" data-testid={`review-row-issues-${row.rowId}`}>
         {row.hidden ? (
           <span className="truncate rounded bg-muted px-1.5 text-[11px] font-medium text-foreground/80">
             {row.hiddenReason ? t(`hiddenReason_${row.hiddenReason}`) : t('hiddenBadge')}
+          </span>
+        ) : null}
+        {option ? (
+          <span className="inline-flex items-center gap-1 rounded bg-sky-100 px-1.5 text-[11px] font-medium text-sky-900 dark:bg-sky-900/60 dark:text-sky-100" title={t('optionHint')} data-testid={`review-row-option-${row.rowId}`}>
+            {t('optionBadge')}
           </span>
         ) : null}
         {verified && !row.hidden ? (
@@ -325,7 +334,7 @@ const ReviewRow = memo(function ReviewRow(props: RowProps) {
             {t('chooseUnit')}
           </button>
         ) : null}
-        {!row.hidden && row.issues.length > 0 && editable && !compact ? (
+        {!row.hidden && row.issues.length > 0 && !props.missingQuantity && editable && !compact ? (
           <button
             type="button"
             className="shrink-0 rounded px-1.5 text-[11px] font-medium text-muted-foreground underline-offset-2 hover:underline"
@@ -390,7 +399,12 @@ const ReviewRow = memo(function ReviewRow(props: RowProps) {
               <ArrowDownIcon aria-hidden />
               {t('moveDown')}
             </DropdownMenuItem>
-            {row.issues.length > 0 && !row.hidden ? (
+            {item && !row.hidden ? (
+              <DropdownMenuItem onSelect={() => props.onAction(row.rowId, { type: row.option ? 'unoption' : 'option' })} data-testid="review-action-option">
+                {row.option ? t('unmarkOption') : t('markOption')}
+              </DropdownMenuItem>
+            ) : null}
+            {row.issues.length > 0 && !row.hidden && !props.missingQuantity ? (
               <DropdownMenuItem onSelect={() => props.onAction(row.rowId, { type: verified ? 'unverify' : 'verify' })} data-testid="review-action-verify">
                 <CheckCircle2Icon aria-hidden />
                 {verified ? t('unmarkVerified') : t('markVerified')}
@@ -648,6 +662,10 @@ export function RowsEditor({
           return onChange(updateRow(current, rowId, { verified: true }));
         case 'unverify':
           return onChange(updateRow(current, rowId, { verified: false }));
+        case 'option':
+          return onChange(updateRow(current, rowId, { option: true }));
+        case 'unoption':
+          return onChange(updateRow(current, rowId, { option: false }));
         case 'remove':
           return onChange(removeRow(current, rowId, sessionRowIds));
         case 'reset':

@@ -38,6 +38,8 @@ export type TenderRowEdit = {
   hidden?: boolean;
   /** v3 I24: the row's alerts were checked by a person. */
   verified?: boolean;
+  /** Client report B3: option / variant, out of the total. */
+  option?: boolean;
 };
 
 export type RowEditFailureCode = "duplicateRowId" | "sourceRowDeleted" | "rowIdReserved" | "tooManyRows";
@@ -73,7 +75,9 @@ function editedRow(base: TenderRowRecord, edit: TenderRowEdit, isNew: boolean): 
   const item = edit.kind === "item";
   const content = isNew || contentChanged(base, edit);
   const verified = edit.verified === undefined ? Boolean(base.verified) : Boolean(edit.verified);
-  const changed = content || pricingChanged(base, edit) || Boolean(base.hidden) !== Boolean(edit.hidden) || Boolean(base.verified) !== verified;
+  const option = item && (edit.option === undefined ? Boolean(base.option) : Boolean(edit.option));
+  const changed =
+    content || pricingChanged(base, edit) || Boolean(base.hidden) !== Boolean(edit.hidden) || Boolean(base.verified) !== verified || Boolean(base.option) !== option;
   const row: TenderRowRecord = {
     ...base,
     rowId: edit.rowId,
@@ -89,6 +93,7 @@ function editedRow(base: TenderRowRecord, edit: TenderRowEdit, isNew: boolean): 
     // v3 I14: the extraction's reason stays while the row is hidden; a restored row has none.
     hiddenReason: edit.hidden ? (base.hiddenReason ?? null) : null,
     verified,
+    option,
     editedByUser: base.editedByUser || changed,
   };
   if (content) {
@@ -259,12 +264,20 @@ export function resetRowFromSnapshot(params: {
   return next;
 }
 
-/** v3 I24: rowIds of the visible rows whose alerts nobody has checked yet (they block "Créer le devis"). */
+/** An article that cannot become a quote line yet (quantity missing or 0); an option becomes a text line. */
+export function lacksQuantity(row: Pick<TenderRowRecord, "hidden" | "kind" | "quantity" | "option">): boolean {
+  return !row.hidden && row.kind === "item" && !row.option && !(typeof row.quantity === "number" && row.quantity > 0);
+}
+
+/**
+ * v3 I24: rowIds of the visible rows whose alerts nobody has checked yet (they block "Créer le devis").
+ * Client report I9: an article without a quantity is never « checked », whatever its badge says.
+ */
 export function rowsToCheck(rows: readonly TenderRowRecord[]): string[] {
-  return rows.filter((row) => !row.hidden && (row.issues?.length ?? 0) > 0 && !row.verified).map((row) => row.rowId);
+  return rows.filter((row) => !row.hidden && (((row.issues?.length ?? 0) > 0 && !row.verified) || lacksQuantity(row))).map((row) => row.rowId);
 }
 
 /** rowIds of the visible items that cannot become quote lines (quantity missing or 0). */
 export function itemsMissingQuantity(rows: readonly TenderRowRecord[]): string[] {
-  return rows.filter((row) => !row.hidden && row.kind === "item" && !(typeof row.quantity === "number" && row.quantity > 0)).map((row) => row.rowId);
+  return rows.filter(lacksQuantity).map((row) => row.rowId);
 }

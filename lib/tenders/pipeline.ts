@@ -46,8 +46,9 @@ export type PipelineResult = {
  * v3 I14 + C11: hides the header / totals / conditions rows (kept, restorable, with the reason) and gives the
  * articles without a VAT rate the document's rate ("TVA (17 %)"). Pure.
  */
-export function applyDocumentInfo(rows: TenderRowRecord[]): { rows: TenderRowRecord[]; documentInfo: TenderDocumentInfo } {
-  const { info, hidden } = detectDocumentInfo(rows);
+export function applyDocumentInfo(rows: TenderRowRecord[], sourceTexts?: ReadonlyArray<string | null>): { rows: TenderRowRecord[]; documentInfo: TenderDocumentInfo } {
+  // Client report B4: a total printed in the amount column is only in the whole source line.
+  const { info, hidden } = detectDocumentInfo(rows.map((row, index) => ({ ...row, text: sourceTexts?.[index] ?? null })));
   const vatRate = info.totals.vatRate;
   return {
     documentInfo: info,
@@ -114,7 +115,8 @@ export async function runTenderPipeline(input: PipelineInput): Promise<PipelineR
   }
 
   await input.onProgress?.(95);
-  const { rows, documentInfo } = applyDocumentInfo(finalizeRows(drafts));
+  const sourceTexts = drafts.map((draft) => draft.sourceLineIndexes.map((index) => engine.lines[index]?.text ?? "").join(" ") || null);
+  const { rows, documentInfo } = applyDocumentInfo(finalizeRows(drafts), sourceTexts);
   return {
     rows,
     documentInfo,

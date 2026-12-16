@@ -14,6 +14,7 @@ import { TenderStatusBadge } from '@/components/tenders/TenderStatusBadge';
 import { ValidateDialog, type ValidateValues } from '@/components/tenders/validate-dialog';
 import {
   AlertDialog,
+  AlertDialogAction,
   AlertDialogCancel,
   AlertDialogContent,
   AlertDialogDescription,
@@ -133,8 +134,18 @@ export function ReviewWorkspace({
   const info = tender.documentInfo ?? null;
   const { clients } = useClients();
   const clientName = clients.find((client) => client._id === tender.clientId)?.fullName ?? null;
-  const documentTotalCents = typeof info?.totals.excludingTax === 'number' ? Math.round(info.totals.excludingTax * 100) : null;
+  // Client report B3: the articles add up to the total BEFORE the document's commercial discount (applied to the quote).
+  const discountPercent = typeof info?.totals.discountPercent === 'number' && info.totals.discountPercent > 0 ? info.totals.discountPercent : null;
+  const grossTotal =
+    typeof info?.totals.beforeDiscount === 'number'
+      ? info.totals.beforeDiscount
+      : typeof info?.totals.excludingTax === 'number' && typeof info?.totals.discountAmount === 'number'
+        ? info.totals.excludingTax + info.totals.discountAmount
+        : (info?.totals.excludingTax ?? null);
+  const documentTotalCents = typeof grossTotal === 'number' ? Math.round(grossTotal * 100) : null;
   const totalsDiff = documentTotalCents === null ? null : totals.totalCents - documentTotalCents;
+  const hasGap = totalsDiff !== null && Math.abs(totalsDiff) > 1;
+  const [gapConfirmOpen, setGapConfirmOpen] = useState(false);
   // v3 I24: "Créer le devis" needs at least one article, every quantity, and every alert fixed or checked.
   const blockReason =
     counts.items === 0
@@ -229,9 +240,11 @@ export function ReviewWorkspace({
   }
 
   /** v3 I24: marks every visible row with an alert as checked (one undo step). */
+  // Client report I9: an article without its quantity cannot be marked checked: it must be completed.
+  const verifiable = useMemo(() => unchecked.filter((rowId) => !missingSet.has(rowId)), [missingSet, unchecked]);
   function markAllVerified() {
-    if (unchecked.length === 0) return;
-    const ids = new Set(unchecked);
+    if (verifiable.length === 0) return;
+    const ids = new Set(verifiable);
     change(rows.map((row) => (ids.has(row.rowId) ? { ...row, verified: true } : row)));
     toast.success(t('markAllVerifiedDone', { count: ids.size }));
   }
@@ -442,7 +455,7 @@ export function ReviewWorkspace({
               <span className="font-medium text-foreground">{t('totalsImported', { amount: formatCents(locale, totals.totalCents) })}</span>
               {documentTotalCents !== null ? (
                 <>
-                  <span>{t('totalsDoc', { amount: formatCents(locale, documentTotalCents) })}</span>
+                  <span>{t(discountPercent ? 'totalsBeforeDiscount' : 'totalsDoc', { amount: formatCents(locale, documentTotalCents) })}</span>
                   {totalsDiff !== null && Math.abs(totalsDiff) <= 1 ? (
                     <span className="font-medium text-emerald-700 dark:text-emerald-300" data-testid="review-totals-state" data-state="match">
                       {t('totalsMatch')}
@@ -457,6 +470,19 @@ export function ReviewWorkspace({
                 <span>{t('totalsNoDoc')}</span>
               )}
             </p>
+            {discountPercent || totals.options > 0 ? (
+              <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-muted-foreground" data-testid="review-totals-extra">
+                {discountPercent ? (
+                  <span data-testid="review-totals-discount">
+                    {t('totalsDiscount', {
+                      percent: new Intl.NumberFormat(locale === 'fr' ? 'fr-FR' : 'en-GB', { maximumFractionDigits: 3 }).format(discountPercent),
+                      amount: formatCents(locale, Math.round(totals.totalCents * (1 - discountPercent / 100))),
+                    })}
+                  </span>
+                ) : null}
+                {totals.options > 0 ? <span data-testid="review-totals-options">{t('totalsOptions', { count: totals.options, amount: formatCents(locale, totals.optionsCents) })}</span> : null}
+              </p>
+            ) : null}
           </div>
           <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-end">
             {canValidate && blockReason ? (
@@ -464,7 +490,7 @@ export function ReviewWorkspace({
                 {blockReason}
               </p>
             ) : null}
-            {editable && unchecked.length > 0 ? (
+            {editable && verifiable.length > 0 ? (
               <Button type="button" variant="outline" className="min-h-11 sm:min-h-9" onClick={markAllVerified} data-testid="review-mark-all-verified">
                 <CheckCheckIcon className="size-4" aria-hidden />
                 {t('markAllVerified')}
@@ -476,7 +502,8 @@ export function ReviewWorkspace({
                 className="min-h-11 sm:min-h-9"
                 disabled={blockReason !== null || validateBusy}
                 aria-describedby={blockReason ? 'review-validate-reason' : undefined}
-                onClick={() => setValidateOpen(true)}
+                // Client report I9: a total that does not match the document asks first.
+                onClick={() => (hasGap ? setGapConfirmOpen(true) : setValidateOpen(true))}
                 data-testid="review-validate-open"
               >
                 {t('validateOpen')}
@@ -498,6 +525,33 @@ export function ReviewWorkspace({
           onSubmit={(values) => void validate(values)}
         />
       ) : null}
+
+      <AlertDialog open={gapConfirmOpen} onOpenChange={setGapConfirmOpen}>
+        <AlertDialogContent data-testid="review-gap-confirm">
+          <AlertDialogHeader>
+            <AlertDialogTitle>{t('gapTitle')}</AlertDialogTitle>
+            <AlertDialogDescription>
+              {t('gapBody', {
+                imported: formatCents(locale, totals.totalCents),
+                document: formatCents(locale, documentTotalCents ?? 0),
+                amount: formatCents(locale, totalsDiff ?? 0),
+              })}
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel data-testid="review-gap-review">{t('gapReview')}</AlertDialogCancel>
+            <AlertDialogAction
+              data-testid="review-gap-continue"
+              onClick={() => {
+                setGapConfirmOpen(false);
+                setValidateOpen(true);
+              }}
+            >
+              {t('gapContinue')}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
 
       <AlertDialog open={conflict !== null}>
         <AlertDialogContent data-testid="review-conflict">

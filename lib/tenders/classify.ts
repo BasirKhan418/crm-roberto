@@ -20,7 +20,7 @@ import type { TenderRowRecord } from "@/db/repository/tender";
 import type { TenderIssueCode, TenderRowKind } from "@/lib/tenders/constants";
 import { normalizeSpaces, type RawLine, type SourceRef } from "@/lib/tenders/extract/types";
 import { isNumberingGap, numberingLevel, numberingParts, splitNumbering } from "@/lib/tenders/numbering";
-import { isNumberToken, parseMoney, parsePercent, parseQuantity } from "@/lib/tenders/parse-number";
+import { isIncludedToken, isMemoToken, isNumberToken, parseMoney, parsePercent, parseQuantity, parseSignedMoney } from "@/lib/tenders/parse-number";
 import { isUnitToken, normalizeUnit } from "@/lib/tenders/units";
 
 export const LOW_OCR_CONFIDENCE = 0.75;
@@ -28,6 +28,14 @@ export const LOW_OCR_CONFIDENCE = 0.75;
 export const WRAP_X_TOLERANCE = 6;
 
 const SUBTOTAL_PATTERN = /^(sous[- ]?total|total|report)\b/i;
+/** Client report B3/B4: a footnote of the BOQ ("(1) …", "* …", "Nota : …"). */
+export const FOOTNOTE_PATTERN = /^(?:\(\d{1,2}\)|\d{1,2}\)|\*{1,3})\s|^(?:nota|n\.\s?b\.?)\s*[:.]/iu;
+/** Client report B4: a lot title ("LOT 03 — FAÇADES") even when it runs across the columns. */
+export const LOT_TITLE_PATTERN = /^lot\s*[0-9A-Z]{1,3}\b/i;
+/** Client report B3: options and variants are read but kept out of the total. */
+export const OPTION_NUMBER_PATTERN = /^(?:opt(?:ion)?|var(?:iante)?|pse)[\s.\-]*\d*$/i;
+export const OPTION_TEXT_PATTERN = /^(?:option|variante|pse\b|prestation suppl[ée]mentaire [ée]ventuelle|plus[- ]value optionnelle)/iu;
+export const OPTION_SECTION_PATTERN = /\boptions?\b|\bvariantes?\b|non compris|\bpse\b|prestations? suppl[ée]mentaires? [ée]ventuelles?/iu;
 
 export type DraftRow = {
   kind: TenderRowKind;
@@ -46,6 +54,9 @@ export type DraftRow = {
   wrapX: number | null;
   page: number | null;
   lastLine: number | null;
+  /** Top and height of the last merged physical line (bbox), to tell a wrapped line from the next paragraph. */
+  lastTop?: number | null;
+  lastHeight?: number | null;
   physical: boolean;
   quantityText: string | null;
   /** The quantity could be read several ways (thousands groups) and no total confirmed one: flagged. */
@@ -54,6 +65,10 @@ export type DraftRow = {
   unitPrice: number | null;
   /** v3 C11: VAT rate in percent when the source gives one per line. */
   vatRate: number | null;
+  /** Client report B3: « PM » line (pour mémoire): quantity 1 at 0 €, never flagged. */
+  memo?: boolean;
+  /** Client report B3: option / variant, out of the total (becomes a text line of the quote). */
+  option?: boolean;
 };
 
 type Fields = {
@@ -66,6 +81,11 @@ type Fields = {
   ambiguousQuantity?: boolean;
   unitPrice?: number | null;
   vatRate?: number | null;
+  memo?: boolean;
+  /** The line only fills the description column (a wrapped designation, a title, a note). */
+  descriptionOnly?: boolean;
+  /** The line carries an amount (price or total column) without a quantity: a total, a recap row. */
+  amountOnly?: boolean;
 };
 
 /** Every way to read number tokens as values, joining "1" + "234,50" into a thousands group "1 234,50". */
@@ -188,6 +208,14 @@ function readRawFields(line: RawLine, hasNumberColumn: boolean): Fields {
     const columns = line.columns;
     let number = columns.number ? normalizeSpaces(columns.number) : null;
     let description = columns.description ? normalizeSpaces(columns.description) : "";
+    if (!number && description && LOT_TITLE_PATTERN.test(description)) {
+      // Client report B4: a lot title running from the number column across the table.
+      const split = splitNumbering(description);
+      if (split && split.rest) {
+        number = split.number;
+        description = split.rest;
+      }
+    }
     if (number && !description) {
       // "LOT 01 - GROS OEUVRE" in the number column (merged title cell).
       const split = splitNumbering(number);
@@ -205,10 +233,27 @@ function readRawFields(line: RawLine, hasNumberColumn: boolean): Fields {
         description = split.rest;
       }
     }
+    // "LOT 01 | — INSTALLATION" in two cells: the dash between the number and the title is not part of the title.
+    if (number) description = description.replace(/^[—–-]\s+/, "");
     const quantityText = columns.quantity ? normalizeSpaces(columns.quantity) : null;
-    const quantity = typeof line.quantityValue === "number" ? parseQuantity(line.quantityValue) : parseQuantity(quantityText);
+    // Client report B3: « PM » (pour mémoire) is a valid line at 0 €: quantity 1, price 0.
+    const memo = isMemoToken(quantityText) || (!quantityText && isMemoToken(columns.total ?? null) && Boolean(columns.unit));
+    const quantity = memo ? 1 : typeof line.quantityValue === "number" ? parseQuantity(line.quantityValue) : parseQuantity(quantityText);
     const unit = columns.unit ? normalizeSpaces(columns.unit) : null;
-    return { number, description, unit, quantity, quantityText, descriptionX: line.x ?? null, ...priceFields(line, quantity) };
+    const prices = priceFields(line, quantity);
+    const roles = Object.keys(columns);
+    return {
+      number,
+      description,
+      unit,
+      quantity,
+      quantityText,
+      descriptionX: line.x ?? null,
+      ...prices,
+      ...(memo ? { memo: true, unitPrice: 0 } : {}),
+      descriptionOnly: roles.every((role) => role === "description"),
+      amountOnly: !quantityText && !unit && Boolean(columns.total || columns.unitPrice),
+    };
   }
 
   const text = normalizeSpaces(line.text);
@@ -247,8 +292,12 @@ function readRawFields(line: RawLine, hasNumberColumn: boolean): Fields {
  */
 export function priceFields(line: RawLine, quantity: number | null): { unitPrice: number | null; vatRate: number | null } {
   const columns = line.columns ?? {};
-  const unitPrice = typeof line.unitPriceValue === "number" ? parseMoney(line.unitPriceValue) : parseMoney(columns.unitPrice ? normalizeSpaces(columns.unitPrice) : null);
-  const total = typeof line.totalValue === "number" ? parseMoney(line.totalValue) : parseMoney(columns.total ? normalizeSpaces(columns.total) : null);
+  const priceText = columns.unitPrice ? normalizeSpaces(columns.unitPrice) : null;
+  const totalText = columns.total ? normalizeSpaces(columns.total) : null;
+  // Client report B3: « Inclus » is a free line (0 €); a « moins-value » has a negative price.
+  const included = isIncludedToken(priceText) || (!priceText && isIncludedToken(totalText));
+  const unitPrice = included ? 0 : typeof line.unitPriceValue === "number" ? parseSignedMoney(line.unitPriceValue) : parseSignedMoney(priceText);
+  const total = isIncludedToken(totalText) ? 0 : typeof line.totalValue === "number" ? parseSignedMoney(line.totalValue) : parseSignedMoney(totalText);
   const vatRate = typeof line.vatValue === "number" ? parsePercent(line.vatValue) : parsePercent(columns.vat ? normalizeSpaces(columns.vat) : null);
   const derived = unitPrice === null && total !== null && quantity !== null && quantity > 0 ? Math.round((total / quantity) * 100) / 100 : null;
   return { unitPrice: unitPrice ?? derived, vatRate };
@@ -258,6 +307,13 @@ function kindOf(fields: Fields): TenderRowKind {
   if (SUBTOTAL_PATTERN.test(fields.description)) return "subtotal";
   if (fields.quantity !== null || fields.unit) return "item";
   return fields.number ? "section" : "note";
+}
+
+/** A description line that continues the previous one: lowercase / digit / bracket start, or an unfinished sentence. */
+function continuesSentence(previous: string, next: string): boolean {
+  if (/^[\p{Ll}\d(«"'’]/u.test(next)) return true;
+  const open = (previous.match(/\(/g) ?? []).length > (previous.match(/\)/g) ?? []).length;
+  return open || !/[.;:!?)»]$/.test(previous.trim());
 }
 
 /** Raw lines → draft rows (no ids yet). `hasNumberColumn`: the source maps a numbering column. */
@@ -271,25 +327,53 @@ export function classifyLines(lines: readonly RawLine[], options: { hasNumberCol
     const lineNumber = line.sourceRef.line ?? null;
     const confidence = typeof line.ocrConfidence === "number" ? Math.max(0, Math.min(1, line.ocrConfidence)) : 1;
 
-    const isContinuation =
+    const top = line.sourceRef.bbox?.[1] ?? null;
+    const height = line.sourceRef.bbox?.[3] ?? null;
+    const nextLine =
+      previous !== undefined &&
+      previous.page === page &&
+      previous.lastLine !== null &&
+      lineNumber === previous.lastLine + 1 &&
+      // A blank space between the two lines makes them two paragraphs.
+      (top === null || previous.lastTop == null || !previous.lastHeight || top - previous.lastTop <= previous.lastHeight * 1.9);
+    // Client report B4: a designation that wraps over a page break continues on the first line of the next page.
+    const nextPage =
+      previous !== undefined &&
+      previous.page !== null &&
+      page === previous.page + 1 &&
+      index > 0 &&
+      lines[index - 1].sourceRef.page === previous.page &&
+      previous.sourceLineIndexes[previous.sourceLineIndexes.length - 1] === index - 1;
+    const aligned =
       Boolean(line.physical) &&
       previous !== undefined &&
       previous.physical &&
       !fields.number &&
-      previous.quantity === null &&
       previous.kind !== "subtotal" &&
       !SUBTOTAL_PATTERN.test(description) &&
-      previous.page === page &&
-      previous.lastLine !== null &&
-      lineNumber === previous.lastLine + 1 &&
+      !FOOTNOTE_PATTERN.test(description) &&
+      !LOT_TITLE_PATTERN.test(description) &&
+      (nextLine || nextPage) &&
       previous.wrapX !== null &&
       fields.descriptionX !== null &&
       Math.abs(fields.descriptionX - previous.wrapX) <= WRAP_X_TOLERANCE;
+    // Wrapped designation printed with its quantity on the LAST line (the row has no quantity yet). Outside a table
+    // (no columns) two text lines are two paragraphs, and an amount alone (a recap row) is never a continuation.
+    const wrapsBeforeQuantity =
+      aligned && previous !== undefined && previous.quantity === null && !fields.amountOnly && (line.columns !== undefined || previous.kind !== "note");
+    // Client report B4: wrapped designation printed with its quantity on the FIRST line: the next lines only fill the
+    // description column and continue the sentence.
+    const wrapsAfterQuantity =
+      aligned && previous !== undefined && previous.kind === "item" && previous.quantity !== null && Boolean(fields.descriptionOnly) && continuesSentence(previous.description, description);
+    const isContinuation = wrapsBeforeQuantity || wrapsAfterQuantity;
 
     if (isContinuation && previous) {
       previous.description = normalizeSpaces(`${previous.description} ${description}`);
       previous.sourceLineIndexes.push(index);
       previous.lastLine = lineNumber;
+      previous.page = page;
+      previous.lastTop = top;
+      previous.lastHeight = height;
       previous.confidence = Math.min(previous.confidence, confidence);
       if (fields.unit && !previous.unit) previous.unit = fields.unit;
       if (fields.quantity !== null) previous.quantity = fields.quantity;
@@ -316,15 +400,19 @@ export function classifyLines(lines: readonly RawLine[], options: { hasNumberCol
       wrapX: fields.descriptionX,
       page,
       lastLine: lineNumber,
+      lastTop: top,
+      lastHeight: height,
       physical: Boolean(line.physical),
       quantityText: fields.quantityText,
       ambiguousQuantity: Boolean(fields.ambiguousQuantity),
       unitPrice: fields.unitPrice ?? null,
       vatRate: fields.vatRate ?? null,
+      ...(fields.memo ? { memo: true } : {}),
     });
   });
 
   assignLevelsAndIssues(rows);
+  markOptions(rows);
   return rows;
 }
 
@@ -363,6 +451,29 @@ export function assignLevelsAndIssues(rows: DraftRow[]): void {
   }
 }
 
+/**
+ * Client report B3: options and variants (« non comprises dans le total »): an article numbered OPT-/VAR-/PSE, one
+ * whose text starts with « Option », « Variante », one under a section titled so (until the next section of the same
+ * or a higher level), and a « moins-value » (negative price, a quote line cannot hold one). Mutates `rows`.
+ */
+export function markOptions(rows: DraftRow[]): void {
+  let optionLevel: number | null = null;
+  for (const row of rows) {
+    if (row.kind === "section") {
+      if (optionLevel !== null && row.level <= optionLevel) optionLevel = null;
+      if (OPTION_SECTION_PATTERN.test(row.description)) optionLevel = row.level;
+      continue;
+    }
+    if (row.kind !== "item") continue;
+    const option =
+      optionLevel !== null ||
+      OPTION_NUMBER_PATTERN.test(row.number ?? "") ||
+      OPTION_TEXT_PATTERN.test(row.description) ||
+      (typeof row.unitPrice === "number" && row.unitPrice < 0);
+    if (option) row.option = true;
+  }
+}
+
 /** Final rows: stable ids, original order, parents from levels (innermost open section). */
 export function finalizeRows(drafts: readonly DraftRow[], makeId: () => string = randomUUID): TenderRowRecord[] {
   const open: Array<{ level: number; rowId: string }> = [];
@@ -393,6 +504,7 @@ export function finalizeRows(drafts: readonly DraftRow[], makeId: () => string =
       // v3 C11: prices are stored in cents like quote lines; VAT in percent.
       unitPriceExcludingTax: draft.kind === "item" && typeof draft.unitPrice === "number" ? Math.round(draft.unitPrice * 100) : null,
       vatRate: draft.kind === "item" && typeof draft.vatRate === "number" ? draft.vatRate : null,
+      ...(draft.kind === "item" && draft.option ? { option: true } : {}),
       sourceRef,
       confidence: Math.round(draft.confidence * 1000) / 1000,
       issues: draft.issues,

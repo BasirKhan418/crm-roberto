@@ -4,7 +4,7 @@ import Link from 'next/link';
 import { useParams, useRouter } from 'next/navigation';
 import { useEffect, useState } from 'react';
 
-import { ArrowLeftIcon, DownloadIcon, Loader2Icon, RotateCcwIcon } from 'lucide-react';
+import { ArrowLeftIcon, DownloadIcon, Loader2Icon, RotateCcwIcon, Trash2Icon } from 'lucide-react';
 import { toast } from 'sonner';
 
 import CrmShell from '@/components/crm-shell';
@@ -12,6 +12,16 @@ import { useLocale } from '@/components/providers/locale-provider';
 import { ReviewWorkspace } from '@/components/tenders/review-workspace';
 import { TenderStatusBadge } from '@/components/tenders/TenderStatusBadge';
 import { FALLBACK_VAT_RATE } from '@/components/tenders/validate-dialog';
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from '@/components/ui/alert-dialog';
 import { Button } from '@/components/ui/button';
 import ErrorMessage from '@/components/ui/ErrorMessage';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -30,13 +40,15 @@ export default function TenderReviewPage() {
   const { locale } = useLocale();
   const t = (key: string, vars?: Record<string, string | number>) => translate(locale, `tenders.review.ui.${key}`, vars);
   const { user, loading: authLoading } = useAuthMe();
-  const access = (moduleKey: 'tenders' | 'quotes' | 'projects' | 'settings', action: 'view' | 'create' | 'edit') =>
+  const access = (moduleKey: 'tenders' | 'quotes' | 'projects' | 'settings', action: 'view' | 'create' | 'edit' | 'delete') =>
     hasModuleActionAccess({ role: user?.role, modulePermissions: user?.modulePermissions, moduleKey, action });
   const canView = canAccessCrmPath('/tenders', user?.role, user?.modulePermissions, user?.featureFlags);
   const { tender, liveStatus, progress, isLoading, error, mutate } = useTender(canView && !authLoading ? id : null);
   const { data: defaults } = useCompanyDefaults(canView && access('settings', 'view'));
   const [reloads, setReloads] = useState(0);
   const [retrying, setRetrying] = useState(false);
+  const [deleteOpen, setDeleteOpen] = useState(false);
+  const [deleting, setDeleting] = useState(false);
 
   useEffect(() => {
     if (!authLoading && !canView) router.replace(getDefaultCrmLandingPath(user?.role, user?.modulePermissions, user?.featureFlags, user?.hiddenModules));
@@ -86,6 +98,50 @@ export default function TenderReviewPage() {
     );
   }
 
+  // Client report I9: an import can be deleted (a validated one cannot: it made a quote).
+  async function removeImport() {
+    setDeleting(true);
+    const result = await sendBusinessRequest(`/api/tenders/${id}`, 'DELETE');
+    setDeleting(false);
+    setDeleteOpen(false);
+    if (!result.ok) {
+      toast.error(apiMessageText(locale, result.message));
+      return;
+    }
+    toast.success(t('deleted'));
+    router.push('/tenders');
+  }
+
+  const canDelete = access('tenders', 'delete') && tender.status !== 'validated';
+  const deleteButton = canDelete ? (
+    <Button type="button" variant="outline" className="min-h-11 text-destructive sm:min-h-9" disabled={deleting} onClick={() => setDeleteOpen(true)} data-testid="review-delete">
+      <Trash2Icon className="size-4" aria-hidden />
+      {t('deleteImport')}
+    </Button>
+  ) : null;
+  const deleteDialog = (
+    <AlertDialog open={deleteOpen} onOpenChange={setDeleteOpen}>
+      <AlertDialogContent data-testid="review-delete-dialog">
+        <AlertDialogHeader>
+          <AlertDialogTitle>{t('deleteImportTitle')}</AlertDialogTitle>
+          <AlertDialogDescription>{t('deleteImportBody')}</AlertDialogDescription>
+        </AlertDialogHeader>
+        <AlertDialogFooter>
+          <AlertDialogCancel>{t('deleteImportCancel')}</AlertDialogCancel>
+          <AlertDialogAction
+            data-testid="review-delete-confirm"
+            onClick={(event) => {
+              event.preventDefault();
+              void removeImport();
+            }}
+          >
+            {t('deleteImportConfirm')}
+          </AlertDialogAction>
+        </AlertDialogFooter>
+      </AlertDialogContent>
+    </AlertDialog>
+  );
+
   async function retry() {
     setRetrying(true);
     const result = await sendBusinessRequest(`/api/tenders/${id}/retry`, 'POST', {});
@@ -126,15 +182,19 @@ export default function TenderReviewPage() {
     );
   }
 
-  if (tender.status === 'failed') {
+  // Client report I9: read without any article (« Échec de lecture » in the list) = a failure, not an empty review.
+  const noArticles = tender.status === 'review' && !tender.rows.some((row) => row.kind === 'item');
+  if (tender.status === 'failed' || noArticles) {
     return (
       <CrmShell title={title}>
         <div className="mx-auto max-w-xl space-y-4 py-6">
           {back}
           <h1 className="font-heading text-xl font-bold tracking-tight">{tender.title}</h1>
           <div className="space-y-2 rounded-2xl border border-rose-200 bg-rose-50 p-5 dark:border-rose-900 dark:bg-rose-950/40" data-testid="review-failed">
-            <h2 className="text-sm font-semibold">{t('failedTitle')}</h2>
-            <p className="text-sm">{resolveTranslatedText(locale, tender.extraction.error, translate(locale, 'tenders.errors.extraction_failed'))}</p>
+            <h2 className="text-sm font-semibold">{noArticles ? t('noArticlesTitle') : t('failedTitle')}</h2>
+            <p className="text-sm">
+              {noArticles ? t('noArticlesBody') : resolveTranslatedText(locale, tender.extraction.error, translate(locale, 'tenders.errors.extraction_failed'))}
+            </p>
           </div>
           <div className="flex flex-wrap gap-2">
             {access('tenders', 'edit') ? (
@@ -144,7 +204,9 @@ export default function TenderReviewPage() {
               </Button>
             ) : null}
             {download}
+            {deleteButton}
           </div>
+          {deleteDialog}
         </div>
       </CrmShell>
     );
@@ -152,6 +214,8 @@ export default function TenderReviewPage() {
 
   return (
     <CrmShell title={title}>
+      {deleteButton ? <div className="mb-2 flex justify-end">{deleteButton}</div> : null}
+      {deleteDialog}
       {tender.status === 'validated' ? (
         <div className="mb-3 flex flex-col gap-2 rounded-2xl border border-emerald-200 bg-emerald-50 p-4 sm:flex-row sm:items-center sm:justify-between dark:border-emerald-900 dark:bg-emerald-950/40" data-testid="review-validated">
           <div>

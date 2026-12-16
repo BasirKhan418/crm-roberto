@@ -101,7 +101,8 @@ export const tenderRowInputSchema = z
       message: i18nKey("tenders.validation.quantityInvalid"),
     }),
     // M04-D20: integer cents, like quote lines (the review screen converts the euros typed by the user).
-    unitPriceExcludingTax: optionalNumber.refine((value) => value === null || value === undefined || (Number.isInteger(value) && value >= 0), {
+    // Client report B3: negative only for an option (a « moins-value » variant), checked below.
+    unitPriceExcludingTax: optionalNumber.refine((value) => value === null || value === undefined || Number.isInteger(value), {
       message: i18nKey("tenders.validation.priceInvalid"),
     }),
     vatRate: optionalNumber.refine((value) => value === null || value === undefined || (value >= 0 && value <= 100), {
@@ -110,8 +111,15 @@ export const tenderRowInputSchema = z
     hidden: z.boolean().optional(),
     // v3 I24: the row's alerts were checked by a person.
     verified: z.boolean().optional(),
+    // Client report B3: option / variant « non comprise dans le total ».
+    option: z.boolean().optional(),
   })
-  .strip();
+  .strip()
+  .superRefine((row, context) => {
+    if (typeof row.unitPriceExcludingTax === "number" && row.unitPriceExcludingTax < 0 && !row.option) {
+      context.addIssue({ code: "custom", path: ["unitPriceExcludingTax"], message: i18nKey("tenders.validation.priceInvalid") });
+    }
+  });
 
 export const updateTenderRowsSchema = z
   .object({

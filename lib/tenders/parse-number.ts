@@ -80,6 +80,31 @@ export function parseMoney(input: unknown): number | null {
 }
 
 /**
+ * Client report B3: a price that may be negative (a « moins-value » variant): "-12,00", "− 1 200,00 €", "(1 200,00)".
+ * Euros (2 decimals), or null when the text is not one amount.
+ */
+export function parseSignedMoney(input: unknown): number | null {
+  if (typeof input === "number") return Number.isFinite(input) ? Math.round(input * 100) / 100 : null;
+  if (typeof input !== "string") return null;
+  const text = input.trim();
+  const negative = /^[-−–]\s*/.exec(text) ?? (/^\((.*)\)$/.test(text) ? ["("] : null);
+  if (!negative) return parseMoney(text);
+  const body = negative[0] === "(" ? text.slice(1, -1) : text.slice(negative[0].length);
+  const value = parseMoney(body);
+  return value === null ? null : value === 0 ? 0 : -value;
+}
+
+/** Client report B3: « PM » (pour mémoire) in a quantity or price cell: a valid line at 0 €. */
+export function isMemoToken(input: string | null | undefined): boolean {
+  return typeof input === "string" && /^\(?\s*(?:p\.?\s?m\.?|pour m[ée]moire)\s*\)?$/iu.test(input.trim());
+}
+
+/** Client report B3: « Inclus », « compris », « offert » in a price cell: the line is free (0 €). */
+export function isIncludedToken(input: string | null | undefined): boolean {
+  return typeof input === "string" && /^\(?\s*(?:inclus|incluse?s?|compris(?:e|es)?|offerte?s?|included)\s*\)?$/iu.test(input.trim());
+}
+
+/**
  * M04 (v3 C11): a VAT rate as written ("17 %", "17%", "8,5", "0,17" → 17 / 8.5 / 17) in percent, or null when it is
  * not a rate between 0 and 100. A fraction below 1 without a % sign is read as a ratio (0,17 → 17 %).
  */

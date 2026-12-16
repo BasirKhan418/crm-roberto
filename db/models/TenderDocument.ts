@@ -24,7 +24,8 @@ export const TenderRowSchema = new mongoose.Schema(
     unit: { type: String, default: null, trim: true, maxlength: 20 },
     unitNormalized: { type: String, default: null },
     quantity: { type: Number, default: null, min: 0 },
-    unitPriceExcludingTax: { type: Number, default: null, min: 0 },
+    // Client report B3: a « moins-value » variant has a negative price (options only, checked by the row validator).
+    unitPriceExcludingTax: { type: Number, default: null },
     vatRate: { type: Number, default: null, min: 0, max: 100 },
     sourceRef: {
       page: { type: Number, default: null },
@@ -41,6 +42,8 @@ export const TenderRowSchema = new mongoose.Schema(
     hiddenReason: { type: String, default: null },
     // v3 I24: alerts checked by a person ("Vérifié").
     verified: { type: Boolean, default: false },
+    // Client report B3: option / variant, out of the total; becomes a text line of the quote.
+    option: { type: Boolean, default: false },
   },
   { _id: false }
 );

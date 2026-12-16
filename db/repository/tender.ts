@@ -29,6 +29,7 @@ import { computeTenderStats } from "@/lib/tenders/stats";
 import { autoNumbers } from "@/lib/tenders/review-editor";
 import { scopedFilter, type TenantScope } from "@/lib/tenant";
 import { buildPagination, type PaginationMeta } from "@/utils/api/query";
+import { deriveUnitPriceFromDiscount } from "@/lib/quote-calculations";
 import { createQuoteSchema } from "@/validators/quote.schema";
 import type { TenderListQuery } from "@/validators/tender.schema";
 
@@ -85,6 +86,8 @@ export type TenderRowRecord = {
   hiddenReason?: string | null;
   /** v3 I24: a person marked this row's alerts as checked ("Vérifié"): they no longer block the quote. */
   verified?: boolean;
+  /** Client report B3: option / variant « non comprise dans le total »: out of the total, a text line of the quote. */
+  option?: boolean;
 };
 
 export type TenderRecord = {
@@ -327,7 +330,10 @@ export async function setTenderStatus(params: {
   return result.modifiedCount === 1;
 }
 
-/** POST /api/tenders/[id]/retry: only a failed tender goes back to "queued". */
+/**
+ * POST /api/tenders/[id]/retry: a failed tender goes back to "queued", and so does one read without any article
+ * (client report I9: shown as « Échec de lecture », its Retry button must work too).
+ */
 export async function requeueFailedTender(params: {
   companyId: IdLike;
   id: string;
@@ -338,7 +344,7 @@ export async function requeueFailedTender(params: {
   if (!isValidTenderId(params.id)) return fail(404, "tenders.notFound");
   const companyId = oid(params.companyId);
   const updated = await TenderDocument.findOneAndUpdate(
-    { _id: oid(params.id), companyId, deletedAt: null, status: "failed" },
+    { _id: oid(params.id), companyId, deletedAt: null, $or: [{ status: "failed" }, { status: "review", "stats.itemCount": { $in: [0, null] } }] },
     { $set: { status: "queued", "extraction.error": null, "extraction.progress": 0 } },
     { returnDocument: "after" }
   )
@@ -541,27 +547,62 @@ export function quoteTermsFromDocument(info: TenderDocumentInfo | null, defaults
  * Visible rows → quote lines, 1:1 in review order (prices in cents; empty price = 0, VAT = row or default).
  * v3 I15: sections and articles without a number get the "1, 1.1, 1.2" numbering shown in the review.
  */
-export function tenderRowsToQuoteLines(rows: readonly TenderRowRecord[], defaultVatRate: number) {
+export function tenderRowsToQuoteLines(rows: readonly TenderRowRecord[], defaultVatRate: number, discountPercent: number | null = null) {
   const numbers = autoNumbers(rows);
+  // Client report B3: the document's commercial discount applies to every article (the quote then matches its total).
+  const discount = typeof discountPercent === "number" && discountPercent > 0 && discountPercent < 100 ? Math.round(discountPercent * 1000) / 1000 : 0;
   return rows
     .filter((row) => !row.hidden)
     .map((row) => {
+      const number = row.number ?? numbers.get(row.rowId) ?? null;
+      if (row.kind === "item" && row.option) {
+        // Client report B3: an option / variant is shown on the quote with its price, outside the total.
+        return { name: optionLineText(row).slice(0, 4000), kind: "note" as const, number, level: row.level, unit: null, sourceRowId: row.rowId, quantity: 0, unitPriceExcludingTax: 0, baseUnitPriceExcludingTax: 0, discountPercentage: 0, vatRate: 0 };
+      }
       const item = row.kind === "item";
-      const unitPrice = item ? (row.unitPriceExcludingTax ?? 0) : 0;
+      const base = item ? Math.max(0, row.unitPriceExcludingTax ?? 0) : 0;
+      const lineDiscount = item && base > 0 ? discount : 0;
       return {
         name: row.description,
         kind: row.kind,
-        number: row.number ?? numbers.get(row.rowId) ?? null,
+        number,
         level: row.level,
         unit: row.unit,
         sourceRowId: row.rowId,
         quantity: item ? (row.quantity ?? 0) : 0,
-        unitPriceExcludingTax: unitPrice,
-        baseUnitPriceExcludingTax: unitPrice,
-        discountPercentage: 0,
+        unitPriceExcludingTax: lineDiscount ? deriveUnitPriceFromDiscount(base, lineDiscount) : base,
+        baseUnitPriceExcludingTax: base,
+        discountPercentage: lineDiscount,
         vatRate: item ? (row.vatRate ?? defaultVatRate) : 0,
       };
     });
+}
+
+const euros = (cents: number) => new Intl.NumberFormat("fr-FR", { style: "currency", currency: "EUR" }).format(cents / 100);
+const quantityText = (value: number) => new Intl.NumberFormat("fr-FR", { maximumFractionDigits: 3 }).format(value);
+
+/** "Option : … — 420 m² × 64,00 € = 26 880,00 € HT (non comprise dans le total)". */
+export function optionLineText(row: Pick<TenderRowRecord, "description" | "quantity" | "unit" | "unitPriceExcludingTax">): string {
+  const price = row.unitPriceExcludingTax;
+  const quantity = row.quantity;
+  const amount =
+    typeof price === "number" && typeof quantity === "number"
+      ? ` — ${quantityText(quantity)}${row.unit ? ` ${row.unit}` : ""} × ${euros(price)} = ${euros(Math.round(quantity * price))} HT`
+      : typeof price === "number"
+        ? ` — ${euros(price)} HT`
+        : "";
+  return `${row.description}${amount} (non comprise dans le total)`;
+}
+
+/** Client report B3: the document's discount as a percentage (« Remise 3 % », or its amount over the gross total). */
+export function documentDiscountPercent(info: TenderDocumentInfo | null | undefined): number | null {
+  const totals = info?.totals;
+  if (!totals) return null;
+  if (typeof totals.discountPercent === "number" && totals.discountPercent > 0) return totals.discountPercent;
+  if (typeof totals.discountAmount === "number" && totals.discountAmount > 0 && typeof totals.beforeDiscount === "number" && totals.beforeDiscount > 0) {
+    return Math.round((totals.discountAmount / totals.beforeDiscount) * 100000) / 1000;
+  }
+  return null;
 }
 
 /**
@@ -593,7 +634,7 @@ export async function validateTender(params: {
   if (missing.length > 0) return fail(400, "tenders.review.missingQuantities", "rows", { rowIds: missing });
   const unchecked = rowsToCheck(tender.rows);
   if (unchecked.length > 0) return fail(400, "tenders.review.rowsToCheck", "rows", { rowIds: unchecked });
-  const lines = tenderRowsToQuoteLines(tender.rows, params.input.defaultVatRate);
+  const lines = tenderRowsToQuoteLines(tender.rows, params.input.defaultVatRate, documentDiscountPercent(tender.documentInfo ?? null));
   if (lines.length === 0) return fail(400, "tenders.review.noLines", "rows");
 
   const clientId = oid(params.input.clientId);
