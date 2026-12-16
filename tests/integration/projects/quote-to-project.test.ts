@@ -64,7 +64,8 @@ describe("createProjectFromQuote", () => {
     if (!result.success) return;
     const { project, alreadyExisted, workItemCount } = result.data;
     expect(alreadyExisted).toBe(false);
-    expect(workItemCount).toBe(6);
+    // Client report I7: the count shown is the articles (3), not the sections and notes (6 work items).
+    expect(workItemCount).toBe(3);
     expect(project).toMatchObject({ status: "planned", number: "PRJ-2026-001", siteAddress: { street: "12 rue des Bains", postalCode: "1212", city: "Luxembourg", country: "LU" } });
     expect(project.name).toContain(quote.quoteNumber);
     expect(project.budget?.amountExclTax).toBe(quote.totalExcludingTax / 100);
@@ -101,7 +102,7 @@ describe("createProjectFromQuote", () => {
     const second = await create(A, quote._id, { name: "Other name" });
     expect(first.success && second.success).toBe(true);
     if (!first.success || !second.success) return;
-    expect(second.data).toMatchObject({ alreadyExisted: true, workItemCount: 6 });
+    expect(second.data).toMatchObject({ alreadyExisted: true, workItemCount: 3 });
     expect(String(second.data.project._id)).toBe(String(first.data.project._id));
     expect(await Project.countDocuments({ companyId: A.companyId })).toBe(1);
     expect(await WorkItem.countDocuments({ companyId: A.companyId })).toBe(6);
@@ -171,7 +172,7 @@ describe("createProjectFromQuote", () => {
     const result = await create(A, quote._id, { name: "ignored" });
     if (!result.success) throw new Error(result.message);
     expect(String(result.data.project._id)).toBe(String(existing._id));
-    expect(result.data).toMatchObject({ alreadyExisted: false, workItemCount: 6 });
+    expect(result.data).toMatchObject({ alreadyExisted: false, workItemCount: 3 });
     expect(await Project.countDocuments({ companyId: A.companyId })).toBe(1);
     expect(String(result.data.project.sourceQuoteId)).toBe(String(quote._id));
     expect((await create(A, quote._id)).success && (await create(A, quote._id))).toMatchObject({ success: true, data: { alreadyExisted: true } });

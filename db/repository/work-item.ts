@@ -550,7 +550,8 @@ export async function createProjectFromQuote(params: {
         documentId = document._id;
         documentCreated = document.created;
       }
-      return { kind, project, workItemCount: drafts.filter((draft) => draft.kind === "item").length, documentId, documentCreated };
+      // The audit records every work item created; the count shown to people is the articles (visibleOutcome).
+      return { kind, project, workItemCount: drafts.length, documentId, documentCreated };
     });
 
   let outcome: Outcome | null = null;
