@@ -111,6 +111,8 @@ export type FinanceInvoice = {
   advanceRecovery?: { amountExclTax?: number | null } | null;
   /** Credit notes only. */
   creditNoteOfInvoiceId?: string | null;
+  /** Retenue de garantie withheld on a progress / final invoice (cents); not due until released. */
+  retention?: { amount?: number | null; releasedAt?: Date | string | null } | null;
 };
 
 export type FinancePayment = { invoiceId: string; amount: number; status?: string | null };
@@ -281,6 +283,13 @@ export function computeProjectFinancials(input: ComputeProjectFinancialsInput): 
     .filter((payment) => (payment.status ?? "succeeded") === "succeeded" && invoiceIds.has(String(payment.invoiceId)))
     .reduce((sum, payment) => sum + Math.max(0, finiteOr(payment.amount, 0)), 0);
 
+  // Client report I2: the retention still withheld is not owed yet; it is shown in its own block, so it is not part
+  // of « Reste à encaisser » (which then equals the sum of the invoices' « Net à payer » minus payments).
+  const RET_WITHHELD = invoices.reduce(
+    (sum, invoice) => sum + (invoice.retention && !invoice.retention.releasedAt ? Math.max(0, finiteOr(invoice.retention.amount ?? 0, 0)) : 0),
+    0
+  );
+
   const I = ADV + WB - REC;
   return {
     C0,
@@ -293,7 +302,7 @@ export function computeProjectFinancials(input: ComputeProjectFinancialsInput): 
     I,
     INV_TTC,
     PAID,
-    OUT: Math.max(0, INV_TTC - PAID),
+    OUT: Math.max(0, INV_TTC - RET_WITHHELD - PAID),
     R: CT - I,
     WNI: Math.max(0, W - WB),
     percentComplete: CT > 0 ? roundPercent((W / CT) * 100) : 0,

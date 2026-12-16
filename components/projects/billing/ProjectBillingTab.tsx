@@ -20,7 +20,7 @@ import { apiMessageText } from '@/hooks/business-query';
 import { useIsMobile } from '@/hooks/use-mobile';
 import { useAuthMe } from '@/hooks/useAuthMe';
 import { useProject } from '@/hooks/useProject';
-import { releaseRetention, useClientEmail, useProjectBilling, type BillingInvoiceRow, type BillingSummary } from '@/hooks/useProjectBilling';
+import { releaseRetention, useClientBillingContact, useProjectBilling, type BillingInvoiceRow, type BillingSummary } from '@/hooks/useProjectBilling';
 import { formatCents, formatPercent, wizardPrefillOfEntry, type UiLocale } from '@/lib/construction/billing-ui';
 import { translate } from '@/lib/i18n/messages';
 import { hasModuleActionAccess } from '@/lib/route-access';
@@ -43,7 +43,9 @@ export function ProjectBillingTab({ projectId }: { projectId: string }) {
   const canCreditNote = access('invoices', 'manage');
   const { summary, isLoading, error, mutate } = useProjectBilling(projectId);
   const { project } = useProject(projectId);
-  const defaultRecipient = useClientEmail(canIssue && project?.clientId ? project.clientId : null);
+  // Client report I8 / I11: the invoice goes to the « Facturer à » client when one is set, else the maître d'ouvrage.
+  const billedClientId = project?.billToClientId || project?.clientId || null;
+  const { email: defaultRecipient, hasAddress: billedClientHasAddress } = useClientBillingContact(canIssue ? billedClientId : null);
   const [dialog, setDialog] = useState<DialogState>(null);
   const close = () => setDialog(null);
   const refresh = () => void mutate();
@@ -124,7 +126,7 @@ export function ProjectBillingTab({ projectId }: { projectId: string }) {
         </>
       )}
 
-      {dialog?.kind === 'wizard' ? <NewInvoiceWizard projectId={projectId} locale={locale} defaultRecipient={defaultRecipient} prefill={dialog.prefill} onOpenChange={(open) => (open ? undefined : close())} onIssued={refresh} /> : null}
+      {dialog?.kind === 'wizard' ? <NewInvoiceWizard projectId={projectId} locale={locale} defaultRecipient={defaultRecipient} clientHasAddress={billedClientHasAddress} billedClientId={billedClientId} prefill={dialog.prefill} onOpenChange={(open) => (open ? undefined : close())} onIssued={refresh} /> : null}
       {dialog?.kind === 'creditNote' ? (
         <CreditNoteDialog invoiceId={dialog.invoice.id} invoiceNumber={dialog.invoice.number} locale={locale} onOpenChange={(open) => (open ? undefined : close())} onIssued={refresh} />
       ) : null}

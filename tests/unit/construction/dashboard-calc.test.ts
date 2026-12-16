@@ -371,7 +371,8 @@ describe("K1 / K2", () => {
   it.each([
     { project: { status: "in_progress", startDate: "2026-12-15" }, active: true, upcoming: false },
     { project: { status: "in_progress", startDate: null }, active: true, upcoming: false },
-    { project: { status: "in_progress", startDate: "2026-12-20" }, active: false, upcoming: true },
+    // Client report B6: one « en cours » rule (status in_progress), even when the planned start is later.
+    { project: { status: "in_progress", startDate: "2026-12-20" }, active: true, upcoming: false },
     { project: { status: "planned", startDate: "2027-01-14" }, active: false, upcoming: true },
     { project: { status: "planned", startDate: "2027-01-15" }, active: false, upcoming: false },
     { project: { status: "planned", startDate: null }, active: false, upcoming: false },

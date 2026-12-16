@@ -13,7 +13,7 @@ export const DEFAULT_REMINDER_TEMPLATES: ReminderTemplates = {
     soft: {
       subject: 'Friendly reminder - invoice {{invoiceNumber}}',
       body:
-        'Hello {{clientName}},\n\nThis is a friendly reminder that invoice {{invoiceNumber}} dated {{invoiceDate}} was due on {{dueDate}}.\n\nAmount due: {{amountDue}}.\nLate fees: {{lateFees}}\n\nIf payment has already been made, please ignore this message. Otherwise, you can use the following payment link: {{paymentLink}}\n\nThank you for your business.\n\nBest regards,\n{{companyName}}',
+        'Hello {{clientName}},\n\nThis is a friendly reminder that invoice {{invoiceNumber}} dated {{invoiceDate}} has a due date of {{dueDate}}.\n\nAmount due: {{amountDue}}.\nLate fees: {{lateFees}}\n\nIf payment has already been made, please ignore this message. Otherwise, you can use the following payment link: {{paymentLink}}\n\nThank you for your business.\n\nBest regards,\n{{companyName}}',
     },
     medium: {
       subject: 'Payment follow-up - invoice {{invoiceNumber}}',
@@ -35,7 +35,7 @@ export const DEFAULT_REMINDER_TEMPLATES: ReminderTemplates = {
     soft: {
       subject: 'Rappel amical - facture {{invoiceNumber}}',
       body:
-        "Bonjour {{clientName}},\n\nNous vous rappelons aimablement que la facture {{invoiceNumber}} du {{invoiceDate}} est arrivée à échéance le {{dueDate}}.\n\nMontant restant dû : {{amountDue}}.\nPénalités de retard : {{lateFees}}\n\nSi le paiement a déjà été effectué, merci d'ignorer ce message. Sinon, vous pouvez régler ici : {{paymentLink}}\n\nCordialement,\n{{companyName}}",
+        "Bonjour {{clientName}},\n\nNous vous rappelons aimablement que la facture {{invoiceNumber}} du {{invoiceDate}} a pour date d'échéance le {{dueDate}}.\n\nMontant restant dû : {{amountDue}}.\nPénalités de retard : {{lateFees}}\n\nSi le paiement a déjà été effectué, merci d'ignorer ce message. Sinon, vous pouvez régler ici : {{paymentLink}}\n\nCordialement,\n{{companyName}}",
     },
     medium: {
       subject: 'Relance de paiement - facture {{invoiceNumber}}',
@@ -61,6 +61,8 @@ type PartialReminderTemplates = Partial<Record<'en' | 'fr', PartialReminderLocal
 type ReminderTemplateField = keyof ReminderTemplate;
 
 const FRENCH_TEXT_REPAIRS: Array<[RegExp, string]> = [
+  // Client report I10: the default friendly reminder said « est arrivée à échéance » even before the due date.
+  [/du \{\{invoiceDate\}\} est arriv[ée]e [àa] [ée]ch[ée]ance le \{\{dueDate\}\}/gi, "du {{invoiceDate}} a pour date d'échéance le {{dueDate}}"],
   [/arrivee a echeance/gi, 'arrivée à échéance'],
   [/Montant restant du\b/gi, 'Montant restant dû'],
   [/Solde restant du\b/gi, 'Solde restant dû'],

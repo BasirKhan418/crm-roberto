@@ -344,7 +344,7 @@ function Decision({
             <SignatureCanvas
               onSignatureChange={setSignature}
               label={t('signatureBox')}
-              typedName={{ inputId: 'public-amendment-typed', label: t('typedSignature'), hint: t('typedSignatureHint'), testId: 'public-amendment-signature-typed' }}
+              typedFromName={{ value: signerName, label: t('typedSignature'), hint: t('typedSignatureHint'), testId: 'public-amendment-signature-typed' }}
               canvasTestId="public-amendment-signature-canvas"
               clearTestId="public-amendment-signature-clear"
             />

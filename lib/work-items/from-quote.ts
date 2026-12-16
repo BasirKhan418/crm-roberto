@@ -36,10 +36,38 @@ export type WorkItemDraft<Id> = {
   contractAmountExcludingTax: number;
 };
 
+/**
+ * Client report I7: a quote typed without line numbers gave work items an empty « N° » column. When NO line carries a
+ * number, sections and items are numbered by position (1, 1.1, 1.2, 2, 2.1…); notes stay unnumbered. A quote with
+ * its own numbering keeps it untouched.
+ */
+export function autoNumbersOf(lines: readonly QuoteLineForWorkItem[]): Array<string | null> {
+  if (lines.some((line) => (line.number ?? "").trim() !== "")) return lines.map((line) => line.number ?? null);
+  const counters: number[] = [];
+  const sectionLevels: number[] = [];
+  return lines.map((line) => {
+    const kind = normalizeQuoteLineKind(line.kind);
+    if (kind === "subtotal" || kind === "note") return null;
+    const level = typeof line.level === "number" && Number.isFinite(line.level) ? Math.min(6, Math.max(0, Math.trunc(line.level))) : 0;
+    // A section closes the sections at its level or deeper; an item belongs to the latest section unless it is
+    // shallower (hand-typed quotes keep every line at level 0: « Section, item, item » → 1, 1.1, 1.2).
+    const closes = kind === "section" ? (top: number) => top >= level : (top: number) => top > level;
+    while (sectionLevels.length > 0 && closes(sectionLevels[sectionLevels.length - 1])) sectionLevels.pop();
+    const depth = sectionLevels.length;
+    counters.length = depth + 1;
+    counters[depth] = (counters[depth] ?? 0) + 1;
+    if (kind === "section") sectionLevels.push(level);
+    return counters.slice(0, depth + 1).join(".");
+  });
+}
+
 export function buildWorkItemsFromQuoteLines<Id>(lines: readonly QuoteLineForWorkItem[], newId: () => Id): WorkItemDraft<Id>[] {
   const open: Array<{ level: number; id: Id }> = [];
   const drafts: WorkItemDraft<Id>[] = [];
+  const numbers = autoNumbersOf(lines);
+  let lineIndex = -1;
   for (const line of lines) {
+    lineIndex += 1;
     const kind = normalizeQuoteLineKind(line.kind);
     if (kind === "subtotal") continue;
     const level = typeof line.level === "number" && Number.isFinite(line.level) ? Math.min(6, Math.max(0, Math.trunc(line.level))) : 0;
@@ -52,7 +80,7 @@ export function buildWorkItemsFromQuoteLines<Id>(lines: readonly QuoteLineForWor
       _id: id,
       sourceQuoteLineId: String(line._id),
       kind,
-      number: line.number ?? null,
+      number: numbers[lineIndex] ?? null,
       level,
       parentId,
       order: drafts.length,

@@ -2,6 +2,7 @@ import dayjs from 'dayjs';
 import mongoose from 'mongoose';
 
 import { NOT_CREDIT_NOTE_FILTER } from '@/lib/invoices/kind';
+import { INVOICE_RECIPIENT_FIELDS, resolveInvoiceRecipientEmail, type InvoiceRecipientSource } from '@/lib/invoices/recipient';
 import ConnectDb from '@/db/connectDb';
 import CompanyProfile from '@/db/models/CompanyProfile';
 import { resolveCompanyOwnerUserId } from '@/db/repository/company-owner';
@@ -338,9 +339,9 @@ export async function runReminderPass(): Promise<ReminderPassTotals> {
       .sort({ _id: 1 })
       .limit(100)
       .select(
-        '_id userId companyId invoiceNumber quoteNumber date dueDate status lineItems totalExcludingTax totalVat totalIncludingTax retention depositPercentage notes paymentToken paymentTokenExpiry clientSnapshot reminderState customFields'
+        `_id userId companyId invoiceNumber quoteNumber date dueDate status lineItems totalExcludingTax totalVat totalIncludingTax retention depositPercentage notes paymentToken paymentTokenExpiry clientSnapshot reminderState customFields ${INVOICE_RECIPIENT_FIELDS}`
       )
-      .lean<InvoiceReminderCandidate[]>();
+      .lean<Array<InvoiceReminderCandidate & InvoiceRecipientSource>>();
 
     if (invoices.length === 0) {
       break;
@@ -485,7 +486,8 @@ export async function runReminderPass(): Promise<ReminderPassTotals> {
           paymentLink = buildInvoicePayUrl(paymentToken, appUrl);
         }
 
-        const recipientEmail = invoice.clientSnapshot?.email?.trim() || '';
+        // Client report B2: same recipient rule as the manual reminder (last send address, then current client e-mail).
+        const recipientEmail = await resolveInvoiceRecipientEmail(invoice);
         if (!recipientEmail) {
           await buildSkipLog({
             userId: invoice.userId,

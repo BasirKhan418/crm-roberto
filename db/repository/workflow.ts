@@ -27,7 +27,7 @@ import type {
   WorkflowStepLike,
   WorkflowTransitionLike,
 } from "@/lib/workflows/constants";
-import { canTransition, effectiveStep, initialStep, validateDefinition } from "@/lib/workflows/engine";
+import { canTransition, effectiveStep, initialStep, validateDefinition, withFreeMoves } from "@/lib/workflows/engine";
 import type { CreateWorkflowInput, UpdateWorkflowInput } from "@/validators/workflow.schema";
 
 export type WorkflowRecord = WorkflowDefinitionLike & {
@@ -463,7 +463,7 @@ export async function transitionRecord(params: {
   if (isProject && record.status === "cancelled") return fail(409, "projects.invalidTransition");
   const from = isProject ? projectStep(def, record) : effectiveStep(def, stored);
   const check = canTransition({
-    def,
+    def: isProject ? withFreeMoves(def) : def,
     from,
     to: params.to,
     role: params.role,

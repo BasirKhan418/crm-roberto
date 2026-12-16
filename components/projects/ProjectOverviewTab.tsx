@@ -83,7 +83,18 @@ export function ProjectOverviewTab({
           <Info label={t('endDate')}>{formatDay(locale, project.endDate) || notSet}</Info>
           {project.budget?.amountExclTax !== undefined ? (
             <Info label={t('budgetAmount')}>
-              <MoneyOrHidden euros={project.budget?.amountExclTax} fallback={notSet} />
+              {typeof project.budget?.amountExclTax === 'number' && project.budget.amendmentsExclTax ? (
+                <span className="block" data-testid="project-budget-with-amendments">
+                  <MoneyOrHidden euros={project.budget.amountExclTax + project.budget.amendmentsExclTax} />
+                  <span className="block text-xs text-muted-foreground">
+                    {locale === 'fr' ? 'Initial' : 'Initial'} <MoneyOrHidden euros={project.budget.amountExclTax} />{' '}
+                    {project.budget.amendmentsExclTax > 0 ? '+' : '−'} {locale === 'fr' ? 'avenants' : 'amendments'}{' '}
+                    <MoneyOrHidden euros={Math.abs(project.budget.amendmentsExclTax)} />
+                  </span>
+                </span>
+              ) : (
+                <MoneyOrHidden euros={project.budget?.amountExclTax} fallback={notSet} />
+              )}
             </Info>
           ) : null}
           <Info label={t('budgetHours')}>{project.budget?.hours != null ? t('hoursValue', { hours: project.budget.hours }) : notSet}</Info>

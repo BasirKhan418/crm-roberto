@@ -38,3 +38,10 @@ export function isInvoiceDueOnOrBeforeToday(value?: string | Date | null, now = 
   const dueDayOffset = getInvoiceDueDayOffset(value, now);
   return dueDayOffset !== null && dueDayOffset >= 0;
 }
+/**
+ * Client report B6: the ONE "overdue invoice" rule for Mongo queries (dashboard alert, KPI card): not fully paid and
+ * the due date is before today (an invoice due today is not late yet). Credit notes are excluded by the caller.
+ */
+export function overdueInvoiceMongoFilter(now = new Date()): Record<string, unknown> {
+  return { status: { $in: ['unpaid', 'partial_paid', 'overdue'] }, dueDate: { $ne: null, $lt: startOfDay(now) } };
+}

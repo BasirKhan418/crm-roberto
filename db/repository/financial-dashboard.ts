@@ -1011,7 +1011,8 @@ async function buildMyExpensesToday(context: FinancialAccessContext, now: Date =
         $group: {
           _id: null,
           count: { $sum: 1 },
-          totalCents: { $sum: buildExpenseOutstandingCentsExpression() },
+          // Client report B6: « entered today » is the amount entered (TTC), not what is still unpaid on it.
+          totalCents: { $sum: { $ifNull: ["$amountInclVatCents", 0] } },
         },
       },
     ]),

@@ -179,6 +179,44 @@ export function dashboardProjectMatch(params: {
   return match;
 }
 
+/**
+ * Client report B6: closed chantiers (matching the other filters) that still have an invoice not fully paid. One
+ * aggregate (a fixed +1 query, whatever the number of projects).
+ */
+async function loadCollectionOnlyProjects(tenant: TenantScope, match: Record<string, unknown>): Promise<ProjectRow[]> {
+  return Project.aggregate<ProjectRow>([
+    { $match: match },
+    { $limit: DASHBOARD_DEFAULTS.maxProjects },
+    {
+      $lookup: {
+        from: Invoice.collection.name,
+        let: { projectId: "$_id" },
+        pipeline: [
+          { $match: { $expr: { $eq: ["$projectId", "$$projectId"] } } },
+          { $match: scopedFilter(tenant, "userId", { status: { $in: ["unpaid", "partial_paid", "overdue"] }, invoiceKind: { $ne: "credit_note" } }) },
+          { $limit: 1 },
+          { $project: { _id: 1 } },
+        ],
+        as: "openInvoices",
+      },
+    },
+    { $match: { "openInvoices.0": { $exists: true } } },
+    {
+      $project: {
+        _id: 1,
+        number: 1,
+        name: 1,
+        status: 1,
+        workflowStep: 1,
+        startDate: 1,
+        endDate: 1,
+        supervisorId: 1,
+        budgetExclTax: { $ifNull: ["$budget.amountExclTax", null] },
+      },
+    },
+  ]);
+}
+
 async function loadProjects(companyId: ObjectIdT, tenant: TenantScope, match: Record<string, unknown>): Promise<ProjectRow[]> {
   const clientScope = scopedFilter(tenant, "user", {});
   return Project.aggregate<ProjectRow>([
@@ -332,8 +370,9 @@ type InvoiceRow = {
   progressLines?: Array<{ thisAmountExclTax: number }> | null;
   advanceRecovery?: { amountExclTax?: number | null } | null;
   creditNoteOfInvoiceId?: ObjectIdT | null;
+  retention?: { amount?: number | null; releasedAt?: Date | null } | null;
 };
-const INVOICE_FIELDS = "_id projectId invoiceKind date totalExcludingTax totalIncludingTax progressLines.thisAmountExclTax advanceRecovery.amountExclTax creditNoteOfInvoiceId";
+const INVOICE_FIELDS = "_id projectId invoiceKind date totalExcludingTax totalIncludingTax progressLines.thisAmountExclTax advanceRecovery.amountExclTax creditNoteOfInvoiceId retention.amount retention.releasedAt";
 
 function toFinanceInvoice(row: InvoiceRow): FinanceInvoice & { date: Date } {
   return {
@@ -344,6 +383,7 @@ function toFinanceInvoice(row: InvoiceRow): FinanceInvoice & { date: Date } {
     progressLines: row.progressLines ?? null,
     advanceRecovery: row.advanceRecovery ?? null,
     creditNoteOfInvoiceId: row.creditNoteOfInvoiceId ? String(row.creditNoteOfInvoiceId) : null,
+    retention: row.retention ?? null,
     date: new Date(row.date),
   };
 }
@@ -386,13 +426,22 @@ export async function getConstructionDashboard(params: {
   const any = projectIds.length > 0;
   const boundaries = progressBoundaries(clock, includeFinancials);
 
+  // Client report B6: a closed chantier leaves the default list, but its invoices are still owed. Its invoiced /
+  // received / outstanding amounts keep counting in the money KPIs (never in the counts, the table or the charts).
+  const collectionOnly: ProjectRow[] =
+    includeFinancials && !query.status.includes("completed") && !(params.projectIds && params.projectIds.length === 0)
+      ? await loadCollectionOnlyProjects(tenant, dashboardProjectMatch({ companyId, query: { ...query, status: ["completed"] }, projectIds: params.projectIds }))
+      : [];
+  const financeIds = [...projectIds, ...collectionOnly.map((row) => row._id)];
+  const anyFinance = financeIds.length > 0;
+
   const [workItemRows, progress, amendmentRows, assignmentRows, requirementRows, orderRows, invoiceRows, costRows] = await Promise.all([
-    any
-      ? WorkItem.find({ companyId, projectId: { $in: projectIds }, deletedAt: null }).select(WORK_ITEM_FIELDS).lean<WorkItemRow[]>()
+    anyFinance
+      ? WorkItem.find({ companyId, projectId: { $in: financeIds }, deletedAt: null }).select(WORK_ITEM_FIELDS).lean<WorkItemRow[]>()
       : Promise.resolve([] as WorkItemRow[]),
-    any ? loadProgress(companyId, projectIds, asOf, boundaries) : Promise.resolve(new Map<string, ProgressPoint[]>()),
-    any
-      ? Amendment.find({ companyId, projectId: { $in: projectIds }, status: "accepted", deletedAt: null })
+    anyFinance ? loadProgress(companyId, financeIds, asOf, boundaries) : Promise.resolve(new Map<string, ProgressPoint[]>()),
+    anyFinance
+      ? Amendment.find({ companyId, projectId: { $in: financeIds }, status: "accepted", deletedAt: null })
           .select("_id projectId status totals.netExclTax signing.signedAt appliedAt")
           .lean<Array<{ _id: ObjectIdT; projectId: ObjectIdT; status: string; totals?: { netExclTax?: number | null } | null; signing?: { signedAt?: Date | null } | null; appliedAt?: Date | null }>>()
       : Promise.resolve([]),
@@ -451,8 +500,8 @@ export async function getConstructionDashboard(params: {
           },
         ])
       : Promise.resolve([]),
-    any && includeFinancials
-      ? Invoice.find(scopedFilter(tenant, "userId", { projectId: { $in: projectIds } })).select(INVOICE_FIELDS).lean<InvoiceRow[]>()
+    anyFinance && includeFinancials
+      ? Invoice.find(scopedFilter(tenant, "userId", { projectId: { $in: financeIds } })).select(INVOICE_FIELDS).lean<InvoiceRow[]>()
       : Promise.resolve([] as InvoiceRow[]),
     any && includeFinancials
       ? TimeEntry.aggregate<{ cents: number }>([
@@ -629,6 +678,25 @@ export async function getConstructionDashboard(params: {
   }
 
   const totals = aggregateDashboard(computed);
+  for (const row of collectionOnly) {
+    const id = String(row._id);
+    const inputs: DashboardProjectInputs = {
+      workItems: workItemsByProject.get(id) ?? [],
+      progress,
+      amendments: amendmentsByProject.get(id) ?? [],
+      invoices: invoicesByProject.get(id) ?? [],
+      creditNotes: creditsByProject.get(id) ?? [],
+      payments: paymentsByProject.get(id) ?? [],
+      budgetHT: typeof row.budgetExclTax === "number" ? Math.round(row.budgetExclTax * 100) : null,
+    };
+    const financials = computeProjectDashboardFinancials(inputs, asOf);
+    const flows = projectFlowsBetween(inputs, clock.period.startDate, clock.flowEndExclusive);
+    totals.money.invoicedHT += financials.invoicedHT;
+    totals.money.paymentsReceivedToDateTTC += financials.paymentsToDateTTC;
+    totals.money.outstandingTTC += financials.outstandingTTC;
+    totals.money.invoicedInPeriodHT += flows.invoicedHT;
+    totals.money.paymentsReceivedTTC += flows.paymentsTTC;
+  }
   const team = computeTeam(assigned, absent);
   const alertsByProject = new Map<string, number>();
   for (const alert of [...delays, ...materials]) alertsByProject.set(alert.projectId, (alertsByProject.get(alert.projectId) ?? 0) + 1);

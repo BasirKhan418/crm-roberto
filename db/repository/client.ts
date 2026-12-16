@@ -9,6 +9,9 @@ import Note from '@/db/models/Note';
 import Payment from '@/db/models/Payment';
 import Project from '@/db/models/Project';
 import Quote from '@/db/models/Quote';
+import TenderDocument from '@/db/models/TenderDocument';
+import Vehicle from '@/db/models/Vehicle';
+import InsuranceClaim from '@/db/models/InsuranceClaim';
 import type { CreateClientDTO, UpdateClientDTO } from '@/validators/client.schema';
 import type { ListQueryOptions, PaginationMeta } from '@/utils/api/query';
 import { buildPagination } from '@/utils/api/query';
@@ -372,6 +375,32 @@ export const updateClientById = async (
 
   return (updated as ClientRecord | null) || null;
 };
+
+export type ClientLinkedRecords = { quotes: number; invoices: number; tenders: number; projects: number; vehicles: number; claims: number };
+
+/**
+ * Client report B7: what still points to a contact. A contact with any of these cannot be deleted (its quotes would
+ * show « Client introuvable » and its tenders lose their client); the confirmation lists them.
+ */
+export const clientLinkedRecords = async (scope: TenantScope, clientId: string): Promise<ClientLinkedRecords> => {
+  await ConnectDb();
+  const empty = { quotes: 0, invoices: 0, tenders: 0, projects: 0, vehicles: 0, claims: 0 };
+  if (!isValidObjectId(clientId)) return empty;
+  const id = new mongoose.Types.ObjectId(clientId);
+  const companyId = scope.companyId ? new mongoose.Types.ObjectId(String(scope.companyId)) : null;
+  const inCompany = companyId ? { companyId } : null;
+  const [quotes, invoices, tenders, projects, vehicles, claims] = await Promise.all([
+    Quote.countDocuments(scopedFilter(scope, 'user', { $or: [{ clientId: id }, { billToClientId: id }] })),
+    Invoice.countDocuments(scopedFilter(scope, 'userId', { $or: [{ clientId: id }, { ownerClientId: id }] })),
+    inCompany ? TenderDocument.countDocuments({ ...inCompany, clientId: id, deletedAt: null }) : 0,
+    inCompany ? Project.countDocuments({ ...inCompany, deletedAt: null, $or: [{ clientId: id }, { billToClientId: id }, { architectClientId: id }] }) : 0,
+    inCompany ? Vehicle.countDocuments({ ...inCompany, clientId: id }) : 0,
+    inCompany ? InsuranceClaim.countDocuments({ ...inCompany, clientId: id, deletedAt: null }) : 0,
+  ]);
+  return { quotes, invoices, tenders, projects, vehicles, claims };
+};
+
+export const hasClientLinkedRecords = (linked: ClientLinkedRecords): boolean => Object.values(linked).some((count) => count > 0);
 
 export const deleteClientById = async (scope: TenantScope, clientId: string): Promise<boolean> => {
   await ConnectDb();

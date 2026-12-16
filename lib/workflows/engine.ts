@@ -118,6 +118,23 @@ export function canTransition(params: {
   return { ok: true, transition };
 }
 
+/**
+ * Client report B8: a job site does not always follow its steps one by one (a signed job may start at once, a step may
+ * need to be undone). For projects every step can be reached from every other one; a transition the company defined
+ * keeps its own rules (roles, required comment). Other entities keep their strict transitions.
+ */
+export function withFreeMoves<T extends Pick<WorkflowDefinitionLike, "steps" | "transitions">>(def: T): T {
+  const transitions = [...(def.transitions ?? [])];
+  const known = new Set(transitions.map((item) => `${item.from}\u0000${item.to}`));
+  for (const from of def.steps ?? []) {
+    for (const to of def.steps ?? []) {
+      if (from.key === to.key || known.has(`${from.key}\u0000${to.key}`)) continue;
+      transitions.push({ from: from.key, to: to.key } as (typeof transitions)[number]);
+    }
+  }
+  return { ...def, transitions };
+}
+
 /** Next steps the role may move a record to from `from` (the step control only offers these). */
 export function allowedNextSteps(params: {
   def: Pick<WorkflowDefinitionLike, "steps" | "transitions">;

@@ -25,9 +25,11 @@ export function neutralizeFormulaCell(value: unknown): unknown {
   return `'${value}`;
 }
 
-export function escapeCsvCell(value: unknown) {
+export function escapeCsvCell(value: unknown, delimiter: "," | ";" = ",") {
   const normalized = String(neutralizeFormulaCell(value) ?? "");
-  if (/[",\n;]/.test(normalized)) {
+  // With the ";" delimiter a decimal comma ("12,50") needs no quotes; text with ";", quotes or new lines still does.
+  const needsQuotes = delimiter === ";" ? /[";\n\r]/ : /[",\n;]/;
+  if (needsQuotes.test(normalized)) {
     return `"${normalized.replace(/"/g, '""')}"`;
   }
 
@@ -108,10 +110,20 @@ export function buildWorkbookXlsxBuffer(sheets: WorkbookSheet[]) {
  * M02: CSV with explicit headers (written even when there are no rows) and a UTF-8 BOM so Excel
  * reads accented French headers correctly. Used by the list exports only.
  */
-export function buildTableCsvBuffer(headers: string[], rows: ExportRow[]) {
-  const lines = [headers.map((header) => escapeCsvCell(header)).join(",")];
+export function buildTableCsvBuffer(headers: string[], rows: ExportRow[], options: CsvOptions = {}) {
+  const delimiter = options.delimiter ?? ",";
+  const cell = (value: unknown) =>
+    escapeCsvCell(options.decimalComma && typeof value === "number" && Number.isFinite(value) ? String(value).replace(".", ",") : value, delimiter);
+  const lines = [headers.map((header) => escapeCsvCell(header, delimiter)).join(delimiter)];
   for (const row of rows) {
-    lines.push(headers.map((header) => escapeCsvCell(row[header])).join(","));
+    lines.push(headers.map((header) => cell(row[header])).join(delimiter));
   }
   return Buffer.from(`﻿${lines.join("\n")}`, "utf-8");
 }
+
+/**
+ * Client report I5: Excel in French (and most European locales) splits CSV on ";" and reads "12,50" as a number;
+ * with "," it shows everything in column A. French list exports use these options.
+ */
+export type CsvOptions = { delimiter?: "," | ";"; decimalComma?: boolean };
+export const FRENCH_CSV_OPTIONS: CsvOptions = { delimiter: ";", decimalComma: true };

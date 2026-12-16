@@ -35,6 +35,8 @@ export const createProjectFromQuoteSchema = z
     supervisorId: z.preprocess(emptyToNull, objectId.nullable().optional()),
     teamUserIds: z.array(objectId).max(50, i18nKey("quoteProject.validation.teamTooLarge")).optional(),
     status: z.enum(QUOTE_PROJECT_START_STATUSES, { message: i18nKey("quoteProject.validation.invalidStatus") }).optional(),
+    /** Client report B8: a trade with project steps picks the step itself (its status follows). */
+    workflowStep: z.preprocess(emptyToNull, z.string().trim().min(1).max(60).nullable().optional()),
     includeMaterialsFromQuote: z.boolean().optional(),
     customFields: customFieldsInputSchema,
   })

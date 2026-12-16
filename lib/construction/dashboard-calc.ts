@@ -250,14 +250,18 @@ export function computeScheduleStatus(input: {
 
 // ── K1 / K2 ──────────────────────────────────────────────────────────────────
 
-/** K1: status in_progress and started (startDate ≤ asOf, or no start date). */
-export function isActiveAt(project: { status: string; startDate: string | null }, asOfDay: string): boolean {
-  return project.status === "in_progress" && (project.startDate === null || project.startDate <= asOfDay);
+/**
+ * K1: status in_progress. Client report B6: one definition of « en cours » everywhere (this card, the « Activité »
+ * card and the « En cours » step chip); a chantier moved to « En cours » counts even if its planned start is later.
+ */
+// eslint-disable-next-line @typescript-eslint/no-unused-vars -- kept so every caller passes the same clock
+export function isActiveAt(project: { status: string; startDate: string | null }, _asOfDay: string): boolean {
+  return project.status === "in_progress";
 }
 
-/** K2: status planned / in_progress and asOf < startDate ≤ asOf + upcomingDays. */
+/** K2: status planned and asOf < startDate ≤ asOf + upcomingDays (an in-progress chantier is already « en cours »). */
 export function isUpcomingAt(project: { status: string; startDate: string | null }, asOfDay: string, upcomingDays: number): boolean {
-  if (project.status !== "planned" && project.status !== "in_progress") return false;
+  if (project.status !== "planned") return false;
   if (!project.startDate) return false;
   return project.startDate > asOfDay && project.startDate <= addDayString(asOfDay, upcomingDays);
 }

@@ -7,6 +7,7 @@ import { toast } from 'sonner';
 import { useSWRConfig } from 'swr';
 
 import { Button } from '@/components/ui/button';
+import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from '@/components/ui/alert-dialog';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { Label } from '@/components/ui/label';
@@ -14,10 +15,12 @@ import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover
 import { Skeleton } from '@/components/ui/skeleton';
 import { Textarea } from '@/components/ui/textarea';
 import { useAuthMe } from '@/hooks/useAuthMe';
+import { useProjectBilling } from '@/hooks/useProjectBilling';
+import { formatCents } from '@/lib/construction/billing-ui';
 import { sendWorkflowRequest, useActiveWorkflow, useWorkflowHistory, workflowHistoryKey, type WorkflowItem } from '@/hooks/useWorkflows';
 import { hasModuleActionAccess } from '@/lib/route-access';
 import { MAX_WORKFLOW_COMMENT_LENGTH, WORKFLOW_ENTITY_MODULE, type WorkflowEntity } from '@/lib/workflows/constants';
-import { allowedNextSteps, effectiveStep, findStep } from '@/lib/workflows/engine';
+import { allowedNextSteps, effectiveStep, findStep, withFreeMoves } from '@/lib/workflows/engine';
 import { cn } from '@/lib/utils';
 
 import { localizedName, resolveWorkflowMessage, workflowText, WorkflowStepBadge, type Locale } from './workflow-ui';
@@ -97,6 +100,9 @@ export function WorkflowStepControl({
   const [comment, setComment] = useState('');
   const [commentError, setCommentError] = useState<string | null>(null);
   const [historyOpen, setHistoryOpen] = useState(false);
+  // Client report B8: closing a project is confirmed, with what is still unpaid or not invoiced.
+  const [closeFor, setCloseFor] = useState<{ to: string; requireComment: boolean } | null>(null);
+  const { summary: closeBilling } = useProjectBilling(entity === 'project' && closeFor ? recordId : null);
 
   if (!workflow) return null;
 
@@ -109,7 +115,7 @@ export function WorkflowStepControl({
     moduleKey: WORKFLOW_ENTITY_MODULE[entity],
     action: 'edit',
   });
-  const options = user ? allowedNextSteps({ def: workflow, from: current, role: user.role, hasEditPermission }) : [];
+  const options = user ? allowedNextSteps({ def: entity === 'project' ? withFreeMoves(workflow) : workflow, from: current, role: user.role, hasEditPermission }) : [];
 
   async function move(to: string, text: string | null) {
     setPending(true);
@@ -145,7 +151,11 @@ export function WorkflowStepControl({
     }
   }
 
-  function choose(to: string, requireComment: boolean) {
+  function choose(to: string, requireComment: boolean, confirmed = false) {
+    if (!confirmed && entity === 'project' && findStep(workflow!, to)?.isFinal) {
+      setCloseFor({ to, requireComment });
+      return;
+    }
     if (requireComment) {
       setComment('');
       setCommentError(null);
@@ -201,6 +211,35 @@ export function WorkflowStepControl({
           {historyOpen ? <HistoryList entity={entity} recordId={recordId} workflow={workflow} locale={locale} /> : null}
         </PopoverContent>
       </Popover>
+
+      <AlertDialog open={closeFor !== null} onOpenChange={(open) => !open && setCloseFor(null)}>
+        <AlertDialogContent data-testid="wf-close-dialog">
+          <AlertDialogHeader>
+            <AlertDialogTitle>{t('closeTitle')}</AlertDialogTitle>
+            <AlertDialogDescription>{t('closeDescription', { step: closeFor ? stepLabel(workflow, closeFor.to, locale) : '' })}</AlertDialogDescription>
+          </AlertDialogHeader>
+          {closeBilling ? (
+            <ul className="space-y-1 text-sm" data-testid="wf-close-billing">
+              {closeBilling.OUT > 0 ? <li className="font-medium text-destructive">{t('closeUnpaid', { amount: formatCents(locale, closeBilling.OUT) })}</li> : null}
+              {closeBilling.WNI > 0 ? <li className="font-medium text-amber-700 dark:text-amber-400">{t('closeNotInvoiced', { amount: formatCents(locale, closeBilling.WNI) })}</li> : null}
+              {closeBilling.OUT <= 0 && closeBilling.WNI <= 0 ? <li className="text-muted-foreground">{t('closeAllSettled')}</li> : null}
+            </ul>
+          ) : null}
+          <AlertDialogFooter>
+            <AlertDialogCancel>{t('closeKeep')}</AlertDialogCancel>
+            <AlertDialogAction
+              data-testid="wf-close-confirm"
+              onClick={() => {
+                const target = closeFor;
+                setCloseFor(null);
+                if (target) choose(target.to, target.requireComment, true);
+              }}
+            >
+              {t('closeConfirm')}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
 
       <Dialog open={commentFor !== null} onOpenChange={(open) => !open && !pending && setCommentFor(null)}>
         <DialogContent>

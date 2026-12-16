@@ -17,6 +17,7 @@ import { ProjectBoard } from '@/components/projects/ProjectBoard';
 import { ProjectForm, type ProjectFormDefaults } from '@/components/projects/ProjectForm';
 import { ProjectStatusBadge, projectStatusLabel } from '@/components/projects/ProjectStatusBadge';
 import { useLocale } from '@/components/providers/locale-provider';
+import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from '@/components/ui/alert-dialog';
 import { Button } from '@/components/ui/button';
 import EmptyState from '@/components/ui/EmptyState';
 import ErrorMessage from '@/components/ui/ErrorMessage';
@@ -36,6 +37,7 @@ import { useCompanyUsers } from '@/hooks/useCompanyUsers';
 import { useCustomFieldFilters, WORKFLOW_STEP_FILTER } from '@/hooks/useCustomFieldFilters';
 import { SIDE_STATES, useProjectPath, type ProjectPath } from '@/hooks/useProjectPath';
 import { useProjects, type ProjectListItem, type ProjectStatus } from '@/hooks/useProjects';
+import { findStep } from '@/lib/workflows/engine';
 import { formatDay } from '@/lib/business-center/format';
 import { translate } from '@/lib/i18n/messages';
 import type { PermissionModuleKey } from '@/lib/permissions';
@@ -211,6 +213,8 @@ export default function ProjectsPage() {
   const cfColumns = useCustomFieldColumns<ProjectListItem>('project');
   const path = useProjectPath();
   const [sort, setSort] = useState<{ by: SortField; order: 'asc' | 'desc' }>({ by: 'updatedAt', order: 'desc' });
+  // Client report B8: dropping a project on the final step (Clôturé) asks first.
+  const [closing, setClosing] = useState<{ project: ProjectListItem; to: string } | null>(null);
   const { clients } = useClients();
   const { users } = useCompanyUsers(!authLoading && canView);
 
@@ -285,8 +289,12 @@ export default function ProjectsPage() {
     setSort((current) => (current.by === by ? { by, order: current.order === 'asc' ? 'desc' : 'asc' } : { by, order: 'asc' }));
   }
 
-  async function moveProject(project: ProjectListItem, to: string) {
+  async function moveProject(project: ProjectListItem, to: string, confirmed = false) {
     if (path) {
+      if (!confirmed && findStep(path.workflow, to)?.isFinal && path.targets(project).includes(to)) {
+        setClosing({ project, to });
+        return;
+      }
       const side = SIDE_STATES.find((state) => to === `side:${state}`);
       const label = side ? projectStatusLabel(locale, side) : (path.label(locale, to) ?? to);
       if (!path.targets(project).includes(to)) {
@@ -440,7 +448,33 @@ export default function ProjectsPage() {
       ) : projects.length === 0 ? (
         <EmptyState message={termLabel(hasFilters ? t('emptyFiltered') : t('empty'), 'project')} actionLabel={!hasFilters && canCreate ? termLabel(t('newProject'), 'project') : undefined} onAction={() => { setFormDefaults(undefined); setFormOpen(true); }} />
       ) : view === 'board' ? (
-        <ProjectBoard projects={projects} role={user?.role} canEdit={canEdit} onMove={(project, to) => void moveProject(project, to)} />
+        <>
+          <ProjectBoard projects={projects} role={user?.role} canEdit={canEdit} onMove={(project, to) => void moveProject(project, to)} />
+          <AlertDialog open={closing !== null} onOpenChange={(open) => !open && setClosing(null)}>
+            <AlertDialogContent data-testid="project-close-dialog">
+              <AlertDialogHeader>
+                <AlertDialogTitle>{translate(locale, 'workflow.ui.closeTitle')}</AlertDialogTitle>
+                <AlertDialogDescription>
+                  {closing ? `${closing.project.number} · ${closing.project.name}. ` : ''}
+                  {translate(locale, 'workflow.ui.closeDescription', { step: closing && path ? (path.label(locale, closing.to) ?? closing.to) : '' })}
+                </AlertDialogDescription>
+              </AlertDialogHeader>
+              <AlertDialogFooter>
+                <AlertDialogCancel>{translate(locale, 'workflow.ui.closeKeep')}</AlertDialogCancel>
+                <AlertDialogAction
+                  data-testid="project-close-confirm"
+                  onClick={() => {
+                    const target = closing;
+                    setClosing(null);
+                    if (target) void moveProject(target.project, target.to, true);
+                  }}
+                >
+                  {translate(locale, 'workflow.ui.closeConfirm')}
+                </AlertDialogAction>
+              </AlertDialogFooter>
+            </AlertDialogContent>
+          </AlertDialog>
+        </>
       ) : (
         <>
           {isMobile ? (

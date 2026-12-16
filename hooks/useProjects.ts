@@ -38,7 +38,7 @@ export type ProjectListItem = {
   team?: PersonRef[];
   startDate?: string | null;
   endDate?: string | null;
-  budget?: { amountExclTax?: number | null; hours?: number | null } | null;
+  budget?: { amountExclTax?: number | null; hours?: number | null; amendmentsExclTax?: number | null } | null;
   siteAddress?: Record<string, string | null> | null;
   tags?: string[];
   workflowStep?: string | null;

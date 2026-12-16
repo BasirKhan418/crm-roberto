@@ -164,6 +164,7 @@ function toFinanceInvoice(row: ProjectInvoiceRow): FinanceInvoice {
     progressLines: row.progressLines ?? null,
     advanceRecovery: row.advanceRecovery ?? null,
     creditNoteOfInvoiceId: row.creditNoteOfInvoiceId ? String(row.creditNoteOfInvoiceId) : null,
+    retention: row.retention ?? null,
   };
 }
 
@@ -708,6 +709,20 @@ export async function previewProjectInvoice(params: {
 }
 
 /** Schedule entry → the issue request it stands for. */
+export function matchingOpenEntry(entries: readonly ScheduleEntryRow[], request: { kind: BillingKind; mode?: string; value?: number }): ScheduleEntryRow | null {
+  const open = entries
+    .filter((row) => row.status === "planned" || row.status === "proposed")
+    .sort((a, b) => new Date(a.plannedDate).getTime() - new Date(b.plannedDate).getTime());
+  for (const row of open) {
+    const wanted = requestOfEntry(row);
+    if (wanted.kind !== request.kind) continue;
+    if (wanted.kind !== "advance") return row;
+    if (wanted.mode !== (request.mode ?? "percent") || typeof wanted.value !== "number" || typeof request.value !== "number") continue;
+    if (Math.abs(wanted.value - request.value) < (wanted.mode === "percent" ? 0.001 : 1)) return row;
+  }
+  return null;
+}
+
 function requestOfEntry(entry: ScheduleEntryRow): { kind: BillingKind; mode?: "percent" | "fixed"; value?: number } {
   if (entry.type === "progress") return { kind: "progress" };
   if (entry.type === "final") return { kind: "final" };
@@ -812,6 +827,10 @@ export async function issueProjectInvoice(params: {
       const sameKindAsEntry = fromEntry && fromEntry.kind === kind;
       const mode = params.request.mode ?? (sameKindAsEntry ? fromEntry?.mode : undefined);
       const value = params.request.value ?? (sameKindAsEntry ? fromEntry?.value : undefined);
+      // Client report B5: an invoice issued from « Nouvelle facture » (not « Vérifier et émettre ») still settles the
+      // planned step it corresponds to, so the schedule never proposes to bill it a second time: the earliest open
+      // step of the same kind (and, for a deposit, the same mode and value).
+      if (!entry) entry = matchingOpenEntry(schedule?.entries ?? [], { kind, mode, value });
 
       const inputs = await loadProjectFinanceInputs({ companyId, tenant, projectId: project._id, session });
       const draft = computeBillingDraft({

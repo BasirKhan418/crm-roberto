@@ -176,7 +176,8 @@ function LinkSection({
           {rows.map((row) => {
             const label = linkLabel(locale, type, row);
             const amount = amountKey ? row[amountKey] : undefined;
-            const euros = typeof amount === 'number' ? (amountKey === 'amountExclVatCents' ? amount / 100 : amount) : undefined;
+            // Client report I1: quote / invoice totals and expense amounts are all stored in cents.
+            const euros = typeof amount === 'number' ? amount / 100 : undefined;
             return (
               <li key={String(row._id)} className="flex items-center justify-between gap-2 px-3 py-2 text-sm">
                 <div className="min-w-0">

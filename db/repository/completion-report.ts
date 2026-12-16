@@ -51,6 +51,7 @@ import { resolveVehicleLink } from "@/db/repository/vehicle";
 import { parseSignatureDataUrl } from "@/lib/signing/signature-image";
 import { getStorageDriver } from "@/lib/storage/driver";
 import { scopedFilter } from "@/lib/tenant";
+import { advanceProjectStep } from "@/db/repository/project-auto-step";
 import type { CompletionReservationInput, CreateCompletionReportInput, PublicRefuseInput, PublicSignInput, SendRemoteInput, SignOnsiteInput, UpdateCompletionReportInput } from "@/validators/completion-report.schema";
 
 type ObjectIdT = mongoose.Types.ObjectId;
@@ -832,6 +833,8 @@ async function finalizeSignature(input: FinalizeInput): Promise<CompletionResult
   }
   await notifyDecision(claimed, "signed", { project: projectLabel(context.project), signer: input.signerName }, input.action === "sign_onsite" ? input.actorUserId : null);
   await recordGarageFinalMileage(claimed);
+  // Client report B8: a signed reception report moves the job to its "Réception" step (never throws, only forward).
+  await advanceProjectStep({ companyId, projectId: claimed.projectId, target: "acceptance", userId: input.actorUserId });
   await audit(claimed, "approved", input.actorUserId, {
     fieldName: input.action,
     oldValue: { status: report.status },

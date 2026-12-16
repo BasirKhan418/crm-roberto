@@ -313,6 +313,9 @@ export default function SendReminderModal({
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [subjectTouched, setSubjectTouched] = useState(false);
   const [bodyTouched, setBodyTouched] = useState(false);
+  // Client report B2: shown only when the server knows no address for this invoice/client.
+  const [needsRecipientEmail, setNeedsRecipientEmail] = useState(false);
+  const [recipientEmail, setRecipientEmail] = useState('');
 
   const t = (key: string, replacements?: Record<string, string | number | null | undefined>) =>
     translate(locale, key, replacements);
@@ -484,10 +487,12 @@ export default function SendReminderModal({
           subject: subject.trim(),
           body: body.trim(),
           locale,
+          ...(needsRecipientEmail && recipientEmail.trim() ? { email: recipientEmail.trim() } : {}),
         }),
       });
 
-      const payload = (await response.json()) as { success?: boolean; message?: string };
+      const payload = (await response.json()) as { success?: boolean; message?: string; code?: string };
+      if (payload.code === 'recipient_email_required') setNeedsRecipientEmail(true);
       if (!response.ok || !payload.success) {
         throw new Error(localizeServerMessage(payload.message || t('reminders.collection.sendModal.sendFailed')));
       }
@@ -645,6 +650,27 @@ export default function SendReminderModal({
             <div className="rounded-lg border border-dashed bg-amber-50 p-3 text-xs text-amber-900 dark:bg-amber-950 dark:text-amber-100">
               <p className="font-medium">{t('reminders.collection.sendModal.templateMissingTitle')}</p>
               <p className="mt-1">{t('reminders.collection.sendModal.templateMissingBody')}</p>
+            </div>
+          ) : null}
+
+          {needsRecipientEmail ? (
+            <div className="space-y-2 rounded-md border border-amber-300 bg-amber-50 p-3 dark:border-amber-700 dark:bg-amber-950/40">
+              <Label htmlFor="send-reminder-email">
+                {locale === 'fr' ? 'E-mail du destinataire' : 'Recipient e-mail'}
+              </Label>
+              <p className="text-xs text-muted-foreground">
+                {locale === 'fr'
+                  ? "Aucune adresse e-mail n'est connue pour ce client. Saisissez l'adresse à laquelle envoyer la relance."
+                  : 'No e-mail address is known for this client. Enter the address to send the reminder to.'}
+              </p>
+              <Input
+                id="send-reminder-email"
+                type="email"
+                autoComplete="email"
+                value={recipientEmail}
+                className="text-sm"
+                onChange={(event) => setRecipientEmail(event.target.value)}
+              />
             </div>
           ) : null}
 

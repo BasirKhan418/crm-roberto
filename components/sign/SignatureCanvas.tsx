@@ -18,6 +18,11 @@ interface SignatureCanvasProps {
    * drawing area (the signature image sent is that rendering); drawing again clears it. Unset: no input.
    */
   typedName?: { inputId: string; label: string; hint?: string; testId?: string };
+  /**
+   * Client report I11: the page already asks for the signer's name, so instead of a second name input the accessible
+   * alternative is a button that writes THAT name in the signature box (empty name = disabled).
+   */
+  typedFromName?: { value: string; label: string; hint?: string; testId?: string };
   /** M07/F4: data-testid of the canvas / of the Clear button. */
   canvasTestId?: string;
   clearTestId?: string;
@@ -41,7 +46,7 @@ function applyCtxStyles(ctx: CanvasRenderingContext2D, dpr: number) {
   ctx.lineWidth = 2;
 }
 
-export default function SignatureCanvas({ onSignatureChange, label, height, typedName, canvasTestId, clearTestId }: SignatureCanvasProps) {
+export default function SignatureCanvas({ onSignatureChange, label, height, typedName, typedFromName, canvasTestId, clearTestId }: SignatureCanvasProps) {
   const { locale } = useLocale();
   const t = {
     en: {
@@ -351,6 +356,26 @@ export default function SignatureCanvas({ onSignatureChange, label, height, type
             data-testid={typedName.testId}
             className="min-h-11 w-full rounded-xl border border-slate-300 bg-white px-3 text-sm text-slate-900 focus-visible:ring-2 focus-visible:ring-slate-400 focus-visible:outline-none"
           />
+        </div>
+      ) : null}
+
+      {typedFromName ? (
+        <div className="space-y-1.5">
+          {typedFromName.hint ? (
+            <p id="signature-typed-from-name-hint" className="text-xs text-slate-600">
+              {typedFromName.hint}
+            </p>
+          ) : null}
+          <button
+            type="button"
+            disabled={!typedFromName.value.trim()}
+            onClick={() => handleTypedName(typedFromName.value)}
+            aria-describedby={typedFromName.hint ? 'signature-typed-from-name-hint' : undefined}
+            {...(typedFromName.testId ? { 'data-testid': typedFromName.testId } : {})}
+            className="inline-flex min-h-11 items-center rounded-xl border border-slate-300 bg-white px-3 text-sm font-medium text-slate-900 hover:bg-slate-50 focus-visible:ring-2 focus-visible:ring-slate-400 focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-50"
+          >
+            {typedFromName.label}
+          </button>
         </div>
       ) : null}
 

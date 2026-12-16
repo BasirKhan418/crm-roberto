@@ -43,6 +43,7 @@ import { createI18nKey } from "@/lib/i18n/messages";
 import { unexpectedErrorMessage } from "@/lib/i18n/server-messages";
 import { recordTrialEmails, trialEmailPrecheck } from '@/db/repository/trial';
 import { payableTotalOf, type InvoiceRetention } from '@/lib/construction/retention';
+import { INVOICE_RECIPIENT_FIELDS, resolveInvoiceRecipientEmail, type InvoiceRecipientSource } from '@/lib/invoices/recipient';
 
 interface RouteParams {
   params: Promise<{ id: string }>;
@@ -167,8 +168,8 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
     await ConnectDb();
 
     const invoice = await Invoice.findOne(scopedFilter(access.tenant, 'userId', { _id: id }))
-      .select('_id userId invoiceNumber quoteNumber date dueDate status lineItems totalExcludingTax totalVat totalIncludingTax retention depositPercentage notes clientSnapshot paymentToken paymentTokenExpiry reminderState companyId customFields')
-      .lean<InvoiceForReminder | null>();
+      .select(`_id userId invoiceNumber quoteNumber date dueDate status lineItems totalExcludingTax totalVat totalIncludingTax retention depositPercentage notes clientSnapshot paymentToken paymentTokenExpiry reminderState companyId customFields ${INVOICE_RECIPIENT_FIELDS}`)
+      .lean<(InvoiceForReminder & InvoiceRecipientSource) | null>();
 
     if (!invoice) {
       return NextResponse.json({ success: false, message: createI18nKey("serverMessages.invoiceNotFound") }, { status: 404 });
@@ -270,9 +271,13 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
       ? parsed.data.body.trim()
       : template?.body || '';
 
-    const recipientEmail = invoice.clientSnapshot?.email?.trim() || '';
+    // Client report B2: same recipient as the invoice send (or the client's current e-mail), not only the frozen snapshot.
+    const recipientEmail = await resolveInvoiceRecipientEmail(invoice, parsed.data.email);
     if (!recipientEmail) {
-      return NextResponse.json({ success: false, message: createI18nKey("serverMessages.clientEmailIsRequiredToSendReminder") }, { status: 400 });
+      return NextResponse.json(
+        { success: false, code: 'recipient_email_required', message: createI18nKey("serverMessages.clientEmailIsRequiredToSendReminder") },
+        { status: 400 }
+      );
     }
 
     const invoicePdfInput = toInvoicePdfInput(invoice);

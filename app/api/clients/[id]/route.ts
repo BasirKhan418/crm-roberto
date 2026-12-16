@@ -2,7 +2,9 @@ import { NextRequest, NextResponse } from 'next/server';
 
 import { createActivityLog, listClientActivities } from '@/db/repository/activity';
 import {
+  clientLinkedRecords,
   deleteClientById,
+  hasClientLinkedRecords,
   getClientById,
   listClientTimelineNotes,
   updateClientById,
@@ -147,6 +149,15 @@ export async function DELETE(_request: NextRequest, { params }: RouteParams) {
 
     if (!existing) {
       return NextResponse.json({ success: false, message: createI18nKey("serverMessages.clientNotFound") }, { status: 404 });
+    }
+
+    // Client report B7: never orphan quotes, invoices, tenders or chantiers.
+    const linked = await clientLinkedRecords(scope, id);
+    if (hasClientLinkedRecords(linked)) {
+      return NextResponse.json(
+        { success: false, code: 'client_has_linked_records', linked, message: createI18nKey("serverMessages.clientHasLinkedRecords") },
+        { status: 409 }
+      );
     }
 
     await releaseSupplierOfContact(scope, id);

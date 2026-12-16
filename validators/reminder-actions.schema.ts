@@ -5,6 +5,8 @@ export const sendReminderBodySchema = z.object({
   subject: z.string().trim().max(200).optional(),
   body: z.string().trim().max(4000).optional(),
   locale: z.enum(['en', 'fr']).optional(),
+  // Client report B2: address typed in the reminder dialog when the invoice/client has none.
+  email: z.string().trim().email().max(254).optional(),
 });
 
 export const logsQuerySchema = z.object({

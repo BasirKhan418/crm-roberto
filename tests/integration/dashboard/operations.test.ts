@@ -49,7 +49,8 @@ beforeEach(async () => {
   await makeProject({ ...base, number: "P-1", status: "in_progress" });
   await makeProject({ ...base, number: "P-2", status: "planned", endDate: noonIn(-3) } as never);
   await makeProject({ ...base, number: "P-3", status: "completed" });
-  // Report v3 I10: same rule as the Pilotage — in progress and started; not started yet → not counted.
+  // Client report B6 (16 Dec 2026): one « en cours » rule everywhere — status in progress, even if the planned start is
+  // later (the « En cours » step chip counts it too).
   await makeProject({ ...base, number: "P-4", status: "in_progress", startDate: noonIn(5) } as never);
   await makeProject({ ...base, number: "P-5", status: "in_progress", startDate: noonIn(-10), endDate: noonIn(-3) } as never);
   await makeProject({ ...base, number: "P-6", status: "on_hold", startDate: noonIn(-10) } as never);
@@ -77,8 +78,8 @@ beforeEach(async () => {
 describe("GET /api/dashboard/operations", () => {
   it("counts the company's work and its workflow steps (records without a step are in the first one)", async () => {
     const result = await summary();
-    // P-1 and P-5 (P-2 is planned, P-4 starts later, P-6 is on hold); P-5 is past its end date.
-    expect(result.projects).toEqual({ active: 2, late: 1 });
+    // P-1, P-4 and P-5 (P-2 is planned, P-6 is on hold); P-5 is past its end date.
+    expect(result.projects).toEqual({ active: 3, late: 1 });
     expect(result.tasks).toEqual({ open: 3, today: 1, overdue: 1 });
     expect(result.appointments).toEqual({ today: 0 });
     const tasks = result.pipelines.find((pipeline) => pipeline.entity === "task")!;

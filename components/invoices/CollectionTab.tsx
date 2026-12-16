@@ -1,5 +1,6 @@
 'use client';
 
+import { getInvoiceDueDayOffset } from '@/lib/invoices/overdue';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 
 import Link from 'next/link';
@@ -283,9 +284,20 @@ export default function CollectionTab({
     setShowSendModal(true);
   }, [formalNoticeAlreadySent]);
 
+  // Client report I10: before the due date nothing is late, so reminders are « waiting for the due date », not
+  // « Actif » next to « Non planifié ».
+  const dueDayOffset = getInvoiceDueDayOffset(dueDate ?? null);
+  const isOverdue = dueDayOffset !== null && dueDayOffset > 0;
+  const awaitingDueDate = !isDisabled && dueDayOffset !== null && dueDayOffset <= 0 && currentLevel < 1;
+  const dueDateLabel = dueDate ? formatSentDate(dueDate) : '';
+
   const statusLabel = isDisabled
     ? t('reminders.simpleStatus.inactive')
-    : t('reminders.simpleStatus.active');
+    : awaitingDueDate
+      ? locale === 'fr'
+        ? "En attente de l'échéance"
+        : 'Waiting for the due date'
+      : t('reminders.simpleStatus.active');
 
   const statusBadgeClass = isDisabled
     ? 'bg-slate-100 text-slate-700'
@@ -320,12 +332,17 @@ export default function CollectionTab({
 
     const nextDate = reminderState?.nextScheduledAt ? new Date(reminderState.nextScheduledAt) : null;
     if (!nextDate || !Number.isFinite(nextDate.getTime())) {
+      if (awaitingDueDate && dueDateLabel) {
+        return locale === 'fr'
+          ? `Les relances démarreront après l'échéance du ${dueDateLabel}.`
+          : `Reminders will start after the due date (${dueDateLabel}).`;
+      }
       return t('reminders.collection.notScheduled');
     }
 
     const diffDays = Math.max(0, Math.ceil((nextDate.getTime() - Date.now()) / 86400000));
     return t('reminders.nextScheduled', { days: diffDays });
-  }, [currentLevel, isDisabled, reminderState?.nextScheduledAt, t]);
+  }, [awaitingDueDate, currentLevel, dueDateLabel, isDisabled, locale, reminderState?.nextScheduledAt, t]);
 
   const statusDetailsNode = (
     <div className="min-w-0 space-y-1">
@@ -854,7 +871,8 @@ export default function CollectionTab({
   );
 
   const legalRecoveryNode = (() => {
-    if (!showControls || !legalRecovery) {
+    // Client report I10: judicial recovery only concerns an overdue invoice.
+    if (!showControls || !legalRecovery || !isOverdue) {
       return null;
     }
 

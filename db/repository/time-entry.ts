@@ -297,6 +297,12 @@ export async function updateTimeEntry(params: {
   if (input.note !== undefined) set.note = input.note ?? null;
   if (input.billable !== undefined) set.billable = input.billable;
   if (input.taskId !== undefined) set.taskId = input.taskId ? oid(input.taskId) : null;
+  // Client report B1: the weekly grid edits the day's existing entry, so an entry created before the worker had a
+  // rate must pick up the current rate when it is edited (an existing snapshot is never rewritten).
+  if (typeof existing.costRateSnapshot !== "number") {
+    const worker = await User.findOne({ _id: existing.userId, companyId }).select("hourlyCostRate").lean<{ hourlyCostRate?: number | null } | null>();
+    if (typeof worker?.hourlyCostRate === "number") set.costRateSnapshot = worker.hourlyCostRate;
+  }
 
   const updated = await TimeEntry.findOneAndUpdate({ _id: existing._id, companyId, deletedAt: null }, { $set: set }, { returnDocument: "after", runValidators: true }).lean<TimeEntryRow | null>();
   if (!updated) return fail(404, "time.notFound");

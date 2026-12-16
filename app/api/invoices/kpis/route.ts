@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 
 import ConnectDb from '@/db/connectDb';
 import Invoice from '@/db/models/Invoice';
+import Payment from '@/db/models/Payment';
 import { authorizeCompanyRoute } from '@/lib/company-route-access';
 import { CREDIT_NOTE_KIND, NOT_CREDIT_NOTE_FILTER, signedByInvoiceKind } from '@/lib/invoices/kind';
 import { getStartOfTomorrow } from '@/lib/invoices/overdue';
@@ -16,7 +17,41 @@ export async function GET() {
 
     await ConnectDb();
 
-    const tomorrowStart = getStartOfTomorrow();
+    const todayStart = new Date(getStartOfTomorrow().getTime() - 24 * 60 * 60 * 1000);
+    // Client report I8: what is still owed on each invoice = TTC − retention still withheld − succeeded payments.
+    const remainingStages = [
+      {
+        $lookup: {
+          from: Payment.collection.name,
+          let: { invoiceId: '$_id' },
+          pipeline: [
+            { $match: { $expr: { $eq: ['$invoiceId', '$$invoiceId'] }, status: 'succeeded' } },
+            { $group: { _id: null, paid: { $sum: '$amount' } } },
+          ],
+          as: 'paidRows',
+        },
+      },
+      {
+        $set: {
+          remainingTTC: {
+            $max: [
+              0,
+              {
+                $subtract: [
+                  {
+                    $subtract: [
+                      { $ifNull: ['$totalIncludingTax', 0] },
+                      { $cond: [{ $and: [{ $gt: ['$retention.amount', 0] }, { $not: ['$retention.releasedAt'] }] }, '$retention.amount', 0] },
+                    ],
+                  },
+                  { $ifNull: [{ $first: '$paidRows.paid' }, 0] },
+                ],
+              },
+            ],
+          },
+        },
+      },
+    ];
 
     const [result] = await Invoice.aggregate<{
       all: Array<{ count: number; totalTTC: number }>;
@@ -41,22 +76,24 @@ export async function GET() {
           unpaid: [
             {
               $match: {
-                status: 'unpaid',
+                // Client report I8: a partially paid invoice is still unpaid for its remaining amount.
+                status: { $in: ['unpaid', 'partial_paid'] },
                 ...NOT_CREDIT_NOTE_FILTER,
                 // Exclude invoices already counted as overdue so the KPI
                 // buckets (unpaid / overdue) are mutually exclusive.
                 $or: [
                   { dueDate: null },
                   { dueDate: { $exists: false } },
-                  { dueDate: { $gte: tomorrowStart } },
+                  { dueDate: { $gte: todayStart } },
                 ],
               },
             },
+            ...remainingStages,
             {
               $group: {
                 _id: null,
                 count: { $sum: 1 },
-                totalTTC: { $sum: { $ifNull: ['$totalIncludingTax', 0] } },
+                totalTTC: { $sum: '$remainingTTC' },
               },
             },
           ],
@@ -74,20 +111,22 @@ export async function GET() {
             {
               $match: {
                 ...NOT_CREDIT_NOTE_FILTER,
+                // Client report B6/I8: late = not paid and due before today (same rule as the dashboard).
                 $or: [
                   { status: 'overdue' },
                   {
                     status: { $in: ['unpaid', 'partial_paid'] },
-                    dueDate: { $lt: tomorrowStart },
+                    dueDate: { $lt: todayStart },
                   },
                 ],
               },
             },
+            ...remainingStages,
             {
               $group: {
                 _id: null,
                 count: { $sum: 1 },
-                totalTTC: { $sum: { $ifNull: ['$totalIncludingTax', 0] } },
+                totalTTC: { $sum: '$remainingTTC' },
               },
             },
           ],

@@ -9,6 +9,8 @@ import ConnectDb from "@/db/connectDb";
 import CatalogueItem from "@/db/models/Catelogue";
 import Client from "@/db/models/Client";
 import InvoiceSchedule from "@/db/models/InvoiceSchedule";
+import Material from "@/db/models/Material";
+import MaterialRequirement from "@/db/models/MaterialRequirement";
 import Project from "@/db/models/Project";
 import Quote from "@/db/models/Quote";
 import TenderDocument from "@/db/models/TenderDocument";
@@ -30,6 +32,8 @@ import { invalidateConstructionDashboard } from "@/lib/construction/dashboard-ca
 import { normaliseRetentionPercent } from "@/lib/construction/retention";
 import { splitSiteAddress } from "@/lib/quotes/terms";
 import { invalidatePlanningCache } from "@/lib/planning/cache";
+import { normalizeQuoteLineKind } from "@/lib/quote-calculations";
+import { MATERIAL_NAME_MAX, MATERIAL_UNIT_MAX } from "@/lib/materials/constants";
 import type { CustomFieldValues } from "@/lib/custom-fields/constants";
 import { createI18nKey } from "@/lib/i18n/messages";
 import type { ProjectStatusValue } from "@/lib/projects/status";
@@ -38,7 +42,8 @@ import { buildWorkItemsFromQuoteLines, materialsPlanFromQuoteLines, type QuoteLi
 import type { WorkItemRecord } from "@/lib/projects/serialize-work-item";
 import type { CreateProjectFromQuoteInput, CreateWorkItemInput, UpdateWorkItemInput } from "@/validators/work-item.schema";
 import { getActiveWorkflow } from "@/db/repository/workflow";
-import { projectStep, stepForStatus } from "@/lib/projects/step-status";
+import { projectStep, statusForStep, stepForStatus } from "@/lib/projects/step-status";
+import { findStep } from "@/lib/workflows/engine";
 
 type IdLike = string | mongoose.Types.ObjectId;
 type ObjectIdT = mongoose.Types.ObjectId;
@@ -101,6 +106,7 @@ type QuoteForProject = {
   retentionMonths?: number | null;
   billToClientId?: ObjectIdT | null;
   billToSnapshot?: Record<string, unknown> | null;
+  paymentSchedule?: Array<{ label?: string | null; percent?: number | null }> | null;
 };
 
 export type QuoteProjectOutcome = { project: ProjectView; alreadyExisted: boolean; workItemCount: number };
@@ -162,7 +168,8 @@ async function visibleOutcome(params: {
 }): Promise<WorkItemResult<QuoteProjectOutcome>> {
   const project = await getProject({ companyId: params.companyId, scope: params.scope, access: params.access, id: String(params.projectId) });
   if (!project) return fail(409, "quoteProject.existsNotVisible");
-  const workItemCount = await WorkItem.countDocuments({ companyId: params.companyId, projectId: params.projectId, deletedAt: null });
+  // Client report I7: « N ouvrages » counts the work items, not the section titles or notes.
+  const workItemCount = await WorkItem.countDocuments({ companyId: params.companyId, projectId: params.projectId, deletedAt: null, kind: { $nin: ["section", "note"] } });
   return { success: true, data: { project, alreadyExisted: params.alreadyExisted, workItemCount } };
 }
 
@@ -237,6 +244,119 @@ async function applyQuoteRetention(params: {
 }
 
 /**
+ * Client report B9: « Ajouter les produits du catalogue au plan de matériaux » fills the chantier's Matériel tab (the
+ * MaterialRequirement records it reads): one need per quote line selling a catalogue PRODUCT, on its work item, for
+ * the quoted quantity. The stock material is the one linked to that catalogue product, created from it when missing.
+ */
+async function addQuoteProductsToMaterialPlan(params: {
+  companyId: ObjectIdT;
+  projectId: ObjectIdT;
+  quote: QuoteForProject;
+  drafts: ReadonlyArray<{ _id: ObjectIdT; sourceQuoteLineId: string }>;
+  productIds: ObjectIdT[];
+  userId: string;
+  session: mongoose.ClientSession;
+}): Promise<void> {
+  const productSet = new Set(params.productIds.map(String));
+  const workItemOfLine = new Map(params.drafts.map((draft) => [draft.sourceQuoteLineId, draft._id]));
+  const lines = params.quote.lineItems.filter(
+    (line) => normalizeQuoteLineKind(line.kind) === "item" && line.productId && productSet.has(String(line.productId)) && Number(line.quantity) > 0
+  );
+  if (lines.length === 0) return;
+
+  const [catalogue, existing] = await Promise.all([
+    CatalogueItem.find({ _id: { $in: params.productIds } })
+      .select("_id name costPriceExcludingTax")
+      .session(params.session)
+      .lean<Array<{ _id: ObjectIdT; name?: string; costPriceExcludingTax?: number | null }>>(),
+    Material.find({ companyId: params.companyId, catalogueItemId: { $in: params.productIds }, deletedAt: null })
+      .select("_id catalogueItemId")
+      .session(params.session)
+      .lean<Array<{ _id: ObjectIdT; catalogueItemId: ObjectIdT }>>(),
+  ]);
+  const catalogueById = new Map(catalogue.map((row) => [String(row._id), row]));
+  const materialOf = new Map(existing.map((row) => [String(row.catalogueItemId), row._id]));
+  const userId = oid(params.userId);
+
+  const requirements: Array<Record<string, unknown>> = [];
+  for (const line of lines) {
+    const productId = String(line.productId);
+    let materialId = materialOf.get(productId);
+    if (!materialId) {
+      const item = catalogueById.get(productId);
+      const [created] = await Material.create(
+        [
+          {
+            companyId: params.companyId,
+            name: (item?.name || line.name || "").slice(0, MATERIAL_NAME_MAX) || "—",
+            unit: (line.unit || "u").slice(0, MATERIAL_UNIT_MAX),
+            catalogueItemId: oid(productId),
+            purchasePriceExclTax: Math.max(0, Number(item?.costPriceExcludingTax ?? 0)) / 100,
+            createdBy: userId,
+            updatedBy: userId,
+          },
+        ],
+        { session: params.session }
+      );
+      materialId = created._id as ObjectIdT;
+      materialOf.set(productId, materialId);
+    }
+    requirements.push({
+      companyId: params.companyId,
+      projectId: params.projectId,
+      workItemId: workItemOfLine.get(String(line._id)) ?? null,
+      materialId,
+      requiredQty: Number(line.quantity),
+      status: "open",
+      notes: line.number ? `Devis ${params.quote.quoteNumber} · ${line.number}` : `Devis ${params.quote.quoteNumber}`,
+      createdBy: userId,
+      updatedBy: userId,
+    });
+  }
+  await MaterialRequirement.insertMany(requirements, { session: params.session });
+}
+
+/**
+ * Client report B5: the payment schedule signed on the quote (« 30 % à la commande, 40 %…, 30 %… ») becomes the
+ * chantier's billing schedule: one « Acompte, % du marché » step per line with its label, planned from the start
+ * date to the end date (spread evenly in between). Skipped when the chantier already has steps.
+ */
+async function applyQuotePaymentSchedule(params: {
+  companyId: ObjectIdT;
+  projectId: ObjectIdT;
+  quote: QuoteForProject;
+  startDate: Date | null;
+  endDate: Date | null;
+  userId: string;
+  session: mongoose.ClientSession;
+}): Promise<void> {
+  const lines = (params.quote.paymentSchedule ?? []).filter((line) => Number(line?.percent) > 0);
+  if (lines.length === 0) return;
+  const start = params.startDate ?? new Date();
+  const end = params.endDate && params.endDate.getTime() > start.getTime() ? params.endDate : start;
+  const span = end.getTime() - start.getTime();
+  const entries = lines.map((line, index) => ({
+    type: "advance",
+    mode: "percent",
+    value: Math.round(Number(line.percent) * 1000) / 1000,
+    label: line.label?.trim() ? line.label.trim().slice(0, 200) : null,
+    plannedDate: new Date(lines.length === 1 ? start.getTime() : start.getTime() + Math.round((span * index) / (lines.length - 1))),
+    status: "planned",
+    autoPropose: true,
+  }));
+  const current = await InvoiceSchedule.findOne({ companyId: params.companyId, projectId: params.projectId })
+    .select("_id entries")
+    .session(params.session)
+    .lean<{ _id: ObjectIdT; entries?: unknown[] } | null>();
+  if (current) {
+    if ((current.entries ?? []).length > 0) return;
+    await InvoiceSchedule.updateOne({ _id: current._id }, { $set: { entries, updatedBy: oid(params.userId) } }, { session: params.session, runValidators: true });
+    return;
+  }
+  await InvoiceSchedule.create([{ companyId: params.companyId, projectId: params.projectId, entries, updatedBy: oid(params.userId) }], { session: params.session });
+}
+
+/**
  * POST /api/quotes/[id]/create-project. In ONE transaction: the project (or, M04-D28, the project the quote is
  * already linked to when it was not created from a quote), the work items (1:1, quote order, subtotals skipped),
  * quote.projectId, the tender's projectId and its "tender_original" document. Idempotent through the unique
@@ -257,7 +377,7 @@ export async function createProjectFromQuote(params: {
   if (!isValidId(params.quoteId)) return fail(404, "quoteProject.quoteNotFound");
   const companyId = oid(params.companyId);
   const quote = await Quote.findOne(scopedFilter(params.scope, "user", { _id: oid(params.quoteId) }))
-    .select("_id quoteNumber status signedStatus clientId clientSnapshot projectId tenderDocumentId totalExcludingTax lineItems vehicleId vehicleSnapshot subject siteAddress plannedStartDate plannedEndDate retentionPercent retentionMonths billToClientId billToSnapshot")
+    .select("_id quoteNumber status signedStatus clientId clientSnapshot projectId tenderDocumentId totalExcludingTax lineItems vehicleId vehicleSnapshot subject siteAddress plannedStartDate plannedEndDate retentionPercent retentionMonths billToClientId billToSnapshot paymentSchedule")
     .lean<QuoteForProject | null>();
   if (!quote) return fail(404, "quoteProject.quoteNotFound");
 
@@ -286,6 +406,7 @@ export async function createProjectFromQuote(params: {
     : null;
 
   let materialsPlan: ReturnType<typeof materialsPlanFromQuoteLines> | undefined;
+  let catalogueProductIds: ObjectIdT[] = [];
   if (params.input.includeMaterialsFromQuote) {
     const productIds = [...new Set(quote.lineItems.map((line) => (line.productId ? String(line.productId) : "")).filter(isValidId))];
     const products = productIds.length
@@ -294,6 +415,7 @@ export async function createProjectFromQuote(params: {
           .lean<Array<{ _id: ObjectIdT }>>()
       : [];
     materialsPlan = materialsPlanFromQuoteLines(quote.lineItems, new Set(products.map((row) => String(row._id))));
+    catalogueProductIds = products.map((row) => row._id);
   }
 
   const clientName = quote.clientSnapshot?.companyName || quote.clientSnapshot?.fullName || "";
@@ -309,7 +431,17 @@ export async function createProjectFromQuote(params: {
   const billTo = quote.billToClientId && String(quote.billToClientId) !== String(quote.clientId)
     ? { billToClientId: quote.billToClientId, billToSnapshot: quote.billToSnapshot ?? null }
     : null;
-  const status: ProjectStatusValue = params.input.status ?? "planned";
+  let status: ProjectStatusValue = params.input.status ?? "planned";
+  // Client report B8: with project steps, the step picked in the dialog decides (its status follows it).
+  let chosenStep: string | null = null;
+  if (params.input.workflowStep) {
+    const workflow = await getActiveWorkflow(companyId, "project");
+    const step = workflow ? findStep(workflow, params.input.workflowStep) : null;
+    const stepStatus = workflow && step ? statusForStep(workflow, step.key) : null;
+    if (!step || !stepStatus || stepStatus === "completed") return fail(400, "quoteProject.validation.invalidStatus", "workflowStep");
+    chosenStep = step.key;
+    status = stepStatus;
+  }
   // A project entered by hand that now gets its signed quote is no longer a prospect.
   const linkedStart = linked?.status === "draft" ? await signedStartOf(companyId, linked) : null;
 
@@ -357,6 +489,7 @@ export async function createProjectFromQuote(params: {
           // Garage sector: the repair order takes the quote's vehicle (as recorded on the quote).
           extras: {
             status,
+            ...(chosenStep ? { workflowStep: chosenStep } : {}),
             sourceQuoteId: quote._id,
             tenderDocumentId: tender?._id ?? null,
             materialsPlan,
@@ -385,8 +518,20 @@ export async function createProjectFromQuote(params: {
           { session }
         );
       }
+      if (catalogueProductIds.length > 0) {
+        await addQuoteProductsToMaterialPlan({ companyId, projectId: project._id, quote, drafts, productIds: catalogueProductIds, userId: params.userId, session });
+      }
       await Quote.updateOne(scopedFilter(params.scope, "user", { _id: quote._id }), { $set: { projectId: project._id } }, { session });
       await applyQuoteRetention({ companyId, projectId: project._id, quote, endDate: project.endDate ? new Date(project.endDate) : quote.plannedEndDate ?? null, userId: params.userId, session });
+      await applyQuotePaymentSchedule({
+        companyId,
+        projectId: project._id,
+        quote,
+        startDate: project.startDate ? new Date(project.startDate) : quote.plannedStartDate ? new Date(quote.plannedStartDate) : null,
+        endDate: project.endDate ? new Date(project.endDate) : quote.plannedEndDate ? new Date(quote.plannedEndDate) : null,
+        userId: params.userId,
+        session,
+      });
 
       let documentId: string | null = null;
       let documentCreated = false;
@@ -405,7 +550,7 @@ export async function createProjectFromQuote(params: {
         documentId = document._id;
         documentCreated = document.created;
       }
-      return { kind, project, workItemCount: drafts.length, documentId, documentCreated };
+      return { kind, project, workItemCount: drafts.filter((draft) => draft.kind === "item").length, documentId, documentCreated };
     });
 
   let outcome: Outcome | null = null;

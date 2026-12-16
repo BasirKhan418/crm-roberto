@@ -38,6 +38,7 @@ import { createI18nKey, translate } from "@/lib/i18n/messages";
 import { notifyUsers } from "@/lib/notifications/notify";
 import { managerIdsFor } from "@/lib/notifications/recipients";
 import { claimNotificationSlot } from "@/lib/notifications/throttle";
+import { advanceProjectStep } from "@/db/repository/project-auto-step";
 import type { ProjectAccessRow } from "@/lib/projects/access";
 import { buildPagination, type PaginationMeta } from "@/utils/api/query";
 import type { BatchProgressInput, ProgressHistoryQuery, RecordProgressInput } from "@/validators/progress.schema";
@@ -354,6 +355,10 @@ async function afterWrite(params: {
   now: Date;
 }): Promise<void> {
   await invalidateConstructionDashboard(params.companyId); // M08/B3: dashboard version bump (never throws).
+  // Client report B8: the first progress entered starts the job (never throws, only moves forward).
+  if (params.entries.some((entry) => Number(entry.cumulativeQuantity) > 0)) {
+    await advanceProjectStep({ companyId: params.companyId, projectId: params.project._id, target: "in_progress", userId: params.actor.userId });
+  }
   // One insert for the whole batch (a 300-entry "end of day" save stays fast). Never blocks the answer.
   await AuditLog.insertMany(
     params.entries.map((entry) => ({

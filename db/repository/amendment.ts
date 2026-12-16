@@ -28,6 +28,7 @@ import Client from "@/db/models/Client";
 import Company from "@/db/models/Company";
 import ProjectMedia from "@/db/models/ProjectMedia";
 import User from "@/db/models/User";
+import Project from "@/db/models/Project";
 import Quote from "@/db/models/Quote";
 import WorkItem from "@/db/models/WorkItem";
 import { loadTerminologySources } from "@/db/repository/industry-templates";
@@ -809,14 +810,20 @@ export async function sendAmendment(params: {
   if (!params.actor.canViewFinancials) return fail(403, "amendments.financialsRequired");
   if ((existing.lines ?? []).length === 0) return fail(409, "amendments.empty");
 
-  // Recipients: the body's, else the project's client email.
+  // Recipients: the body's, else (client report I11) the « Facturer à » client chosen on the quote when there is one
+  // (same recipient as the quote and the invoices), else the maître d'ouvrage.
   let recipients = params.input.recipients ?? [];
   let clientName = "";
-  const client = params.project.clientId
-    ? await Client.findOne(scopedFilter(params.tenant, "user", { _id: params.project.clientId })).select("fullName companyName email").lean<{ fullName?: string; companyName?: string; email?: string | null } | null>()
+  const billing = await Project.findOne({ _id: projectId, companyId }).select("billToClientId").lean<{ billToClientId?: ObjectIdT | null } | null>();
+  const recipientClientId = billing?.billToClientId ?? params.project.clientId ?? null;
+  const client = recipientClientId
+    ? await Client.findOne(scopedFilter(params.tenant, "user", { _id: recipientClientId }))
+        .select("fullName companyName email billingEmail")
+        .lean<{ fullName?: string; companyName?: string; email?: string | null; billingEmail?: string | null } | null>()
     : null;
   clientName = client?.companyName || client?.fullName || "";
-  if (recipients.length === 0 && client?.email) recipients = [String(client.email).trim().toLowerCase()];
+  const defaultEmail = client?.billingEmail?.trim() || client?.email?.trim() || "";
+  if (recipients.length === 0 && defaultEmail) recipients = [defaultEmail.toLowerCase()];
   if (recipients.length === 0) return fail(400, "amendments.noRecipient", "recipients");
 
   // Validity: body → stored (if not past) → today + amendmentValidityDays.

@@ -62,7 +62,7 @@ import { showsConstruction, showsSiteWork, usesVehicles } from '@/lib/industry/m
 import { translate } from '@/lib/i18n/messages';
 import { cn } from '@/lib/utils';
 import type { PermissionModuleKey } from '@/lib/permissions';
-import { canDeleteProject } from '@/lib/projects/status';
+import { canDeleteProject, isReadOnlyProjectStatus } from '@/lib/projects/status';
 import { PROJECT_TABS, projectTabGroups, type ProjectTab } from '@/lib/projects/tab-groups';
 import { canAccessCrmPath, getDefaultCrmLandingPath, hasModuleActionAccess } from '@/lib/route-access';
 
@@ -270,7 +270,7 @@ export default function ProjectDetailPage() {
                 </Link>
               </Button>
             ) : null}
-            {canEdit ? (
+            {canEdit && !isReadOnlyProjectStatus(project.status) ? (
               <Button type="button" variant="outline" onClick={() => setFormOpen(true)} data-testid="project-edit">
                 <PencilIcon className="size-4" aria-hidden />
                 {t('edit')}

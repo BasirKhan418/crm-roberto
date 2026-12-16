@@ -8,7 +8,7 @@ import { useActiveWorkflow, type WorkflowItem } from '@/hooks/useWorkflows';
 import { allowedProjectStatuses, type ProjectStatusValue } from '@/lib/projects/status';
 import { projectStep } from '@/lib/projects/step-status';
 import { hasModuleActionAccess } from '@/lib/route-access';
-import { allowedNextSteps, findStep } from '@/lib/workflows/engine';
+import { allowedNextSteps, findStep, withFreeMoves } from '@/lib/workflows/engine';
 import { localizedName } from '@/components/workflows/workflow-ui';
 
 /** A place on the path: a step of the trade, or one of the two side states. */
@@ -61,7 +61,7 @@ export function useProjectPath(): ProjectPath | null {
       targets: (project) => {
         if (!canEdit || !user || project.status === 'cancelled') return [];
         const current = stepOf(project);
-        const next = allowedNextSteps({ def: workflow, from: current, role: user.role, hasEditPermission: canEdit }).map((option) => option.step.key);
+        const next = allowedNextSteps({ def: withFreeMoves(workflow), from: current, role: user.role, hasEditPermission: canEdit }).map((option) => option.step.key);
         const statuses = allowedProjectStatuses(project.status, user.role);
         const sides = SIDE_STATES.filter((state) => statuses.includes(state)).map(sideId);
         // On hold: back to the step it was paused in. Finished: back to the last working step (administrator only).

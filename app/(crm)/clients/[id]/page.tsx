@@ -219,7 +219,7 @@ export default function ClientDetailPage({ params }: { params: Promise<{ id: str
       saving: 'Saving...',
       saveChanges: 'Save changes',
       deleteTitle: 'Delete client?',
-      deleteDesc: 'This permanently deletes the client and all linked notes.',
+      deleteDesc: 'This permanently deletes the client and its notes. A client with quotes, invoices, tenders or projects cannot be deleted.',
       deleting: 'Deleting...',
       deleteClient: 'Delete client',
       editClient: 'Edit Client',
@@ -312,7 +312,7 @@ export default function ClientDetailPage({ params }: { params: Promise<{ id: str
       saving: 'Enregistrement...',
       saveChanges: 'Enregistrer',
       deleteTitle: 'Supprimer le client\u00a0?',
-      deleteDesc: 'Cette action supprimera d\u00e9finitivement ce client et ses notes li\u00e9es.',
+      deleteDesc: 'Cette action supprimera d\u00e9finitivement ce client et ses notes. Un client avec des devis, factures, appels d\u2019offres ou chantiers ne peut pas \u00eatre supprim\u00e9.',
       deleting: 'Suppression...',
       deleteClient: 'Supprimer le client',
       editClient: 'Modifier le client',
@@ -406,6 +406,7 @@ export default function ClientDetailPage({ params }: { params: Promise<{ id: str
 
   const [isSaving, setIsSaving] = useState(false);
   const [isDeletingClient, setIsDeletingClient] = useState(false);
+  const [blockedLinks, setBlockedLinks] = useState<Record<string, number> | null>(null);
   const [isNoteUpdating, setIsNoteUpdating] = useState(false);
   const [isUploading, setIsUploading] = useState(false);
 
@@ -528,12 +529,34 @@ export default function ClientDetailPage({ params }: { params: Promise<{ id: str
   const onlyBoughtFrom = isSupplierSideOnly(roles);
   const sections = profileSections({ overview, roles, siteWork: showsSiteWork(authUser), isHidden: (url) => isNavPathHidden(url, authUser?.hiddenModules) });
 
+  // Client report B7: what still points to this contact (from the 360° overview, or the server's refusal).
+  const linkedRows = (() => {
+    const fromServer = blockedLinks;
+    const count = (section: 'quotes' | 'invoices' | 'tenders' | 'projects', server: number | undefined) => Math.max(overview?.[section]?.total ?? 0, server ?? 0);
+    const fr = locale === 'fr';
+    const rows = [
+      { key: 'quotes', label: fr ? 'devis' : 'quotes', count: count('quotes', fromServer?.quotes) },
+      { key: 'invoices', label: fr ? 'factures' : 'invoices', count: count('invoices', fromServer?.invoices) },
+      { key: 'tenders', label: fr ? "appels d'offres" : 'tenders', count: count('tenders', fromServer?.tenders) },
+      { key: 'projects', label: fr ? 'chantiers / projets' : 'projects', count: count('projects', fromServer?.projects) },
+      { key: 'vehicles', label: fr ? 'véhicules' : 'vehicles', count: fromServer?.vehicles ?? 0 },
+      { key: 'claims', label: fr ? 'sinistres' : 'claims', count: fromServer?.claims ?? 0 },
+    ];
+    return rows.filter((row) => row.count > 0);
+  })();
+  const deleteBlocked = linkedRows.length > 0;
+
   async function removeClient() {
     if (!client) return;
     setIsDeletingClient(true);
     try {
       const res = await fetch(`/api/clients/${client._id}`, { method: 'DELETE' });
-      const data = (await res.json()) as { success: boolean; message?: string };
+      const data = (await res.json()) as { success: boolean; message?: string; code?: string; linked?: Record<string, number> };
+      if (data.code === 'client_has_linked_records' && data.linked) {
+        setBlockedLinks(data.linked);
+        setIsDeletingClient(false);
+        return;
+      }
       if (!res.ok || !data.success) throw new Error(localizeServerMessage(data.message || t.deleteFailed));
       toast.success(t.deleted);
       router.push('/clients');
@@ -1169,14 +1192,31 @@ export default function ClientDetailPage({ params }: { params: Promise<{ id: str
       <AlertDialog open={isDeleteConfirmOpen} onOpenChange={setIsDeleteConfirmOpen}>
         <AlertDialogContent>
           <AlertDialogHeader>
-            <AlertDialogTitle>{t.deleteTitle}</AlertDialogTitle>
-            <AlertDialogDescription>{t.deleteDesc}</AlertDialogDescription>
+            <AlertDialogTitle>{deleteBlocked ? (locale === 'fr' ? 'Impossible de supprimer ce contact' : 'This contact cannot be deleted') : t.deleteTitle}</AlertDialogTitle>
+            <AlertDialogDescription>
+              {deleteBlocked
+                ? locale === 'fr'
+                  ? 'Ce contact est utilisé par les éléments ci-dessous. Les supprimer laisserait des documents sans client.'
+                  : 'This contact is used by the records below. Deleting it would leave documents without a client.'
+                : t.deleteDesc}
+            </AlertDialogDescription>
           </AlertDialogHeader>
+          {deleteBlocked ? (
+            <ul className="list-disc space-y-0.5 pl-5 text-sm" data-testid="client-delete-linked">
+              {linkedRows.map((row) => (
+                <li key={row.key}>
+                  <span className="font-semibold tabular-nums">{row.count}</span> {row.label}
+                </li>
+              ))}
+            </ul>
+          ) : null}
           <AlertDialogFooter>
-            <AlertDialogCancel asChild><Button variant="outline">{t.cancel}</Button></AlertDialogCancel>
-            <AlertDialogAction asChild onClick={(e) => { e.preventDefault(); if (!isDeletingClient) void removeClient(); }}>
-              <Button variant="destructive" disabled={isDeletingClient}>{isDeletingClient ? t.deleting : t.deleteClient}</Button>
-            </AlertDialogAction>
+            <AlertDialogCancel asChild><Button variant="outline">{deleteBlocked ? (locale === 'fr' ? 'Fermer' : 'Close') : t.cancel}</Button></AlertDialogCancel>
+            {deleteBlocked ? null : (
+              <AlertDialogAction asChild onClick={(e) => { e.preventDefault(); if (!isDeletingClient) void removeClient(); }}>
+                <Button variant="destructive" disabled={isDeletingClient}>{isDeletingClient ? t.deleting : t.deleteClient}</Button>
+              </AlertDialogAction>
+            )}
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>

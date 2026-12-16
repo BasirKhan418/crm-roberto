@@ -38,6 +38,11 @@ export function allowedProjectStatuses(from: ProjectStatusValue, role: string | 
   return TRANSITIONS[from].filter((to) => canTransitionProjectStatus(from, to, role).ok);
 }
 
+/** Client report I4: cancelled and closed projects are read-only (no field edit; status change only). */
+export function isReadOnlyProjectStatus(status: ProjectStatusValue | string | null | undefined): boolean {
+  return status === "cancelled" || status === "completed";
+}
+
 /** Only draft or cancelled projects can be deleted (soft). */
 export function canDeleteProject(status: ProjectStatusValue): boolean {
   return status === "draft" || status === "cancelled";

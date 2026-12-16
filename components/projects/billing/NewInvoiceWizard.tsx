@@ -34,6 +34,8 @@ export function NewInvoiceWizard({
   projectId,
   locale,
   defaultRecipient,
+  clientHasAddress = null,
+  billedClientId = null,
   prefill,
   onOpenChange,
   onIssued,
@@ -41,6 +43,9 @@ export function NewInvoiceWizard({
   projectId: string;
   locale: UiLocale;
   defaultRecipient: string | null;
+  /** Client report I8: false = the billed client has no postal address (warn before issuing). */
+  clientHasAddress?: boolean | null;
+  billedClientId?: string | null;
   prefill?: WizardPrefill | null;
   onOpenChange: (open: boolean) => void;
   onIssued: () => void;
@@ -402,6 +407,24 @@ export function NewInvoiceWizard({
             <EmailChipsInput id="billing-wizard-cc" label={t('issue.ccLabel')} hint={t('issue.ccHint')} value={cc} onChange={setCc} locale={locale} disabled={issuing !== null} testId="billing-cc" />
             {errorText('cc')}
 
+            {clientHasAddress === false ? (
+              <div className="flex items-start gap-2 rounded-xl border border-red-300 bg-red-50 p-3 text-sm text-red-950 dark:border-red-800 dark:bg-red-950/40 dark:text-red-100" role="alert" data-testid="billing-missing-address-warning">
+                <AlertTriangleIcon className="mt-0.5 size-4 shrink-0" aria-hidden />
+                <div>
+                  <p className="font-semibold">{locale === 'fr' ? "Adresse du client manquante" : 'Client address missing'}</p>
+                  <p>
+                    {locale === 'fr'
+                      ? "Le client facturé n'a pas d'adresse. Une facture émise ne peut plus être modifiée : complétez la fiche client avant d'émettre."
+                      : 'The billed client has no postal address. An issued invoice cannot be changed: complete the client record before issuing.'}
+                  </p>
+                  {billedClientId ? (
+                    <a href={`/clients/${billedClientId}`} target="_blank" rel="noreferrer" className="font-medium underline">
+                      {locale === 'fr' ? 'Ouvrir la fiche client' : 'Open the client record'}
+                    </a>
+                  ) : null}
+                </div>
+              </div>
+            ) : null}
             <div className="flex items-start gap-2 rounded-xl border border-amber-300 bg-amber-50 p-3 text-sm text-amber-950 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-100" role="note" data-testid="billing-immutable-warning">
               <AlertTriangleIcon className="mt-0.5 size-4 shrink-0" aria-hidden />
               <div>

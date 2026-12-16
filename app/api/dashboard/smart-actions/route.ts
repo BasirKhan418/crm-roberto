@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { overdueInvoiceMongoFilter } from '@/lib/invoices/overdue';
 import mongoose from 'mongoose';
 import React from 'react';
 import type { DocumentProps } from '@react-pdf/renderer';
@@ -168,7 +169,8 @@ async function buildSmartActions(
       .lean(),
     Invoice.find(
       scopedFilter(tenant, 'userId', {
-        status: { $in: ['unpaid', 'overdue'] },
+        // Client report B6: only invoices whose due date has passed (same rule as the « Factures en retard » card).
+        ...overdueInvoiceMongoFilter(),
         // M07/B7: credit notes are never "to collect".
         ...NOT_CREDIT_NOTE_FILTER,
       })

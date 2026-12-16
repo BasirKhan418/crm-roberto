@@ -29,7 +29,7 @@ import type { CustomFieldValues } from "@/lib/custom-fields/constants";
 import { escapeRegex } from "@/lib/custom-fields/values";
 import { createI18nKey, translate } from "@/lib/i18n/messages";
 import { DEFAULT_PROJECT_NUMBERING_PATTERN, renderNumber, validatePattern, type ResetPolicy } from "@/lib/numbering/pattern";
-import { canDeleteProject, canTransitionProjectStatus, type ProjectStatusValue } from "@/lib/projects/status";
+import { canDeleteProject, canTransitionProjectStatus, isReadOnlyProjectStatus, type ProjectStatusValue } from "@/lib/projects/status";
 import { projectStep, statusForStep, stepForStatus } from "@/lib/projects/step-status";
 import { scopedFilter, type TenantScope } from "@/lib/tenant";
 import { buildPagination, type PaginationMeta } from "@/utils/api/query";
@@ -63,7 +63,7 @@ export type ProjectRow = {
   endDate?: Date | null;
   supervisorId?: mongoose.Types.ObjectId | null;
   teamUserIds?: mongoose.Types.ObjectId[];
-  budget?: { amountExclTax?: number | null; hours?: number | null } | null;
+  budget?: { amountExclTax?: number | null; hours?: number | null; amendmentsExclTax?: number | null } | null;
   /** M04/B6: the accepted quote the project was created from, and its tender (both optional). */
   sourceQuoteId?: mongoose.Types.ObjectId | null;
   tenderDocumentId?: mongoose.Types.ObjectId | null;
@@ -307,6 +307,8 @@ async function notifyAssigned(params: { companyId: mongoose.Types.ObjectId; proj
 /** Server-set fields of a project created from an accepted quote (M04/B6); never from the request body. */
 export type ProjectCreationExtras = {
   status?: ProjectStatusValue;
+  /** Client report B8: the step chosen at creation (already checked against the trade's steps). */
+  workflowStep?: string | null;
   sourceQuoteId?: mongoose.Types.ObjectId | null;
   tenderDocumentId?: mongoose.Types.ObjectId | null;
   materialsPlan?: Array<{ description: string; unit: string; quantity: number; note: string }>;
@@ -380,7 +382,11 @@ export async function createProject(params: {
     entity: "project",
     userId: params.userId,
     payload: base,
-    ...(extras.status ? { startAt: (def) => stepForStatus(def, extras.status as ProjectStatusValue) } : {}),
+    ...(extras.workflowStep
+      ? { startAt: () => extras.workflowStep ?? null }
+      : extras.status
+        ? { startAt: (def) => stepForStatus(def, extras.status as ProjectStatusValue) }
+        : {}),
   });
 
   // Free trial: the projects / sites quota (TrialLimitError → 402 "subscribe").
@@ -562,6 +568,8 @@ export async function updateProject(params: {
   const companyId = oid(params.companyId);
   const existing = await findVisibleProject(params);
   if (!existing) return fail(404, "projects.notFound");
+  // Client report I4: a cancelled or closed chantier is read-only (reopen it through its status first).
+  if (isReadOnlyProjectStatus(existing.status)) return fail(409, "projects.readOnlyClosed", "status");
   const input = params.input;
 
   const clientChanges = input.clientId !== undefined && input.clientId !== String(existing.clientId);
@@ -821,8 +829,8 @@ export async function getProjectSummary(params: {
     counts: { quotes: quoteCount, invoices: invoiceCount, expenses: expenseCount, documents: documents + attachmentCount, openTasks, upcomingEvents },
     links: { quotes, invoices, expenses, attachments },
     totals: {
-      quotesExclTax: sum(quotes, "totalExcludingTax"),
-      invoicesExclTax: sum(invoices, "totalExcludingTax"),
+      quotesExclTax: sum(quotes, "totalExcludingTax", 100),
+      invoicesExclTax: sum(invoices, "totalExcludingTax", 100),
       expensesExclTax: sum(expenses, "amountExclVatCents", 100),
     },
   };

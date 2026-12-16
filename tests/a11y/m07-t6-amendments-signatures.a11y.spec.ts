@@ -151,13 +151,22 @@ test.describe("M07/T6 public amendment page (no session)", () => {
   test("signature pad: accessible name, typed alternative and Clear; accepted with the KEYBOARD only", async ({ page }) => {
     await page.goto(`/amendment/${acceptedToken}`);
     await expect(page.getByTestId("public-amendment-page")).toContainText("T6 accepted amendment");
-    await expectAccessiblePad(page, { canvas: "public-amendment-signature-canvas", typed: "public-amendment-signature-typed", clear: "public-amendment-signature-clear" }, null);
+    // Client report I11: one name field; the accessible alternative to drawing signs with that name (a button).
+    const canvas = page.getByTestId("public-amendment-signature-canvas");
+    await expect(canvas).toHaveAccessibleName(/Signature box/);
+    await expect(canvas).toHaveAttribute("role", "img");
+    const signWithName = page.getByTestId("public-amendment-signature-typed");
+    await expect(signWithName).toHaveAccessibleName("Sign with the name entered above");
+    await expect(signWithName).toHaveAccessibleDescription(/counts as your signature/);
+    await expect(signWithName).toBeDisabled();
+    await expect(page.getByTestId("public-amendment-signature-clear")).toHaveAccessibleName("Clear and start again");
 
     await page.locator("body").focus();
     expect(await tabUntilFocused(page, "public-amendment-name", 60), "Tab reaches the name").toBe(true);
     await page.keyboard.type("Keyboard Customer");
-    expect(await tabUntilFocused(page, "public-amendment-signature-typed"), "Tab reaches the typed signature").toBe(true);
-    await page.keyboard.type("Keyboard Customer");
+    expect(await tabUntilFocused(page, "public-amendment-signature-typed"), "Tab reaches « sign with my name »").toBe(true);
+    await page.keyboard.press("Enter");
+    await expect(page.getByText("Draw your signature here")).toHaveCount(0);
     expect(await tabUntilFocused(page, "public-amendment-checkbox"), "Tab reaches the acceptance box").toBe(true);
     await page.keyboard.press("Space");
     await expect(page.getByTestId("public-amendment-checkbox")).toBeChecked();

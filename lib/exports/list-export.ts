@@ -14,7 +14,7 @@ import { appendCustomFieldColumns } from "@/lib/custom-fields/export";
 import { loadActiveDefinitions } from "@/lib/custom-fields/server";
 import { customFieldListConditions } from "@/lib/custom-fields/route-helpers";
 import { escapeRegex, type CustomFieldLocale } from "@/lib/custom-fields/values";
-import { buildTableCsvBuffer, buildWorkbookXlsxBuffer, type ExportRow } from "@/lib/exports/table-export";
+import { buildTableCsvBuffer, buildWorkbookXlsxBuffer, FRENCH_CSV_OPTIONS, type ExportRow } from "@/lib/exports/table-export";
 import { createI18nKey } from "@/lib/i18n/messages";
 import { scopedFilter } from "@/lib/tenant";
 import { getClientIp } from "@/utils/api/request";
@@ -104,7 +104,7 @@ export async function handleListExport(
   const fileName = `${definition.fileBase[locale]}_${new Date().toISOString().slice(0, 10)}.${parsed.data.format}`;
   const body =
     parsed.data.format === "csv"
-      ? buildTableCsvBuffer(headers, rows)
+      ? buildTableCsvBuffer(headers, rows, locale === "fr" ? FRENCH_CSV_OPTIONS : {})
       : buildWorkbookXlsxBuffer([{ name: definition.fileBase[locale], rows, headers }]);
 
   await recordAuditLog({

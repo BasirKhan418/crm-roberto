@@ -19,6 +19,9 @@ import { Label } from '@/components/ui/label';
 import { apiFieldErrors, apiMessageText, sendBusinessRequest } from '@/hooks/business-query';
 import { useCompanyUsers } from '@/hooks/useCompanyUsers';
 import { useAuthMe } from '@/hooks/useAuthMe';
+import { useActiveWorkflow } from '@/hooks/useWorkflows';
+import { localizedName } from '@/components/workflows/workflow-ui';
+import { statusForStep, stepForStatus } from '@/lib/projects/step-status';
 import { showsConstruction } from '@/lib/industry/modules';
 import { splitSiteAddress } from '@/lib/quotes/terms';
 import { translate } from '@/lib/i18n/messages';
@@ -88,8 +91,28 @@ export function CreateProjectPanel({ quote, open, onOpenChange }: { quote: Quote
   const [saving, setSaving] = useState(false);
   const { users } = useCompanyUsers(open);
   const team = useMemo(() => users ?? [], [users]);
+  // Client report: the site manager defaults to the person creating the project when they are in the team.
+  const meInTeam = Boolean(me?.id && team.some((member) => member._id === me.id));
+  const [supervisorTouched, setSupervisorTouched] = useState(false);
+  const supervisorValue = supervisorTouched || state.supervisorId ? state.supervisorId : meInTeam && me ? me.id : '';
 
   const set = <K extends keyof FormState>(key: K, value: FormState[K]) => setState((prev) => ({ ...prev, [key]: value }));
+  // Client report B8: a trade with project steps picks the step people will see (Signé, Préparation, En cours…).
+  const { workflow } = useActiveWorkflow('project');
+  const stepOptions = useMemo(
+    () =>
+      workflow
+        ? [...workflow.steps]
+            .sort((a, b) => a.order - b.order)
+            .filter((step) => {
+              const status = statusForStep(workflow, step.key);
+              return status === 'draft' || status === 'planned' || status === 'in_progress';
+            })
+        : [],
+    [workflow]
+  );
+  const [chosenStep, setChosenStep] = useState<string>('');
+  const stepValue = chosenStep || (workflow ? (stepForStatus(workflow, state.status) ?? '') : '');
   const fieldError = (key: string) => (errors[key] ? <p className="text-xs text-destructive">{errors[key]}</p> : null);
 
   async function submit(event: React.FormEvent) {
@@ -100,12 +123,13 @@ export function CreateProjectPanel({ quote, open, onOpenChange }: { quote: Quote
     const body: Record<string, unknown> = {
       name: state.name,
       status: state.status,
+      ...(workflow && stepValue ? { workflowStep: stepValue } : {}),
       startDate: state.startDate || null,
       endDate: state.endDate || null,
       includeMaterialsFromQuote: state.includeMaterialsFromQuote,
       // Without a typed address the server takes the client's (same values as the prefill).
       ...(Object.values(site).some((value) => value.trim() !== '') ? { siteAddress: site } : {}),
-      ...(users ? { supervisorId: state.supervisorId || null, teamUserIds: state.teamUserIds } : {}),
+      ...(users ? { supervisorId: supervisorValue || null, teamUserIds: state.teamUserIds } : {}),
     };
     const result = await sendBusinessRequest<{ project: { _id: string; number: string }; alreadyExisted: boolean; workItemCount: number }>(
       `/api/quotes/${quote._id}/create-project`,
@@ -134,7 +158,27 @@ export function CreateProjectPanel({ quote, open, onOpenChange }: { quote: Quote
         </div>
 
         <div className="space-y-1.5">
-          <Label htmlFor="quote-project-status">{t('status')}</Label>
+          <Label htmlFor="quote-project-status">{workflow && stepOptions.length > 0 ? (locale === 'fr' ? 'Étape de départ' : 'Starting step') : t('status')}</Label>
+          {workflow && stepOptions.length > 0 ? (
+            <select
+              id="quote-project-status"
+              data-testid="quote-project-step"
+              className="h-10 w-full rounded-md border bg-background px-2 text-sm"
+              value={stepValue}
+              onChange={(event) => {
+                const key = event.target.value;
+                setChosenStep(key);
+                const status = statusForStep(workflow, key);
+                if (status === 'draft' || status === 'planned' || status === 'in_progress') set('status', status);
+              }}
+            >
+              {stepOptions.map((step) => (
+                <option key={step.key} value={step.key}>
+                  {localizedName(step.label, locale) || step.key}
+                </option>
+              ))}
+            </select>
+          ) : (
           <select
             id="quote-project-status"
             data-testid="quote-project-status"
@@ -148,11 +192,21 @@ export function CreateProjectPanel({ quote, open, onOpenChange }: { quote: Quote
               </option>
             ))}
           </select>
+          )}
+          {fieldError('workflowStep')}
         </div>
 
         <fieldset className="space-y-2">
           <legend className="text-sm font-medium">{t(showsConstruction(me) ? 'siteAddressConstruction' : 'siteAddress')}</legend>
           <p className="text-xs text-muted-foreground">{t('siteHint')}</p>
+          {!quote.siteAddress?.trim() ? (
+            // Client report I7: say where the prefilled address comes from when the quote has no site address.
+            <p className="rounded-md border border-amber-300 bg-amber-50 px-2 py-1.5 text-xs text-amber-950 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-100" data-testid="quote-project-site-from-client">
+              {locale === 'fr'
+                ? "Le devis n'a pas d'adresse de chantier : l'adresse du client est reprise. Corrigez-la si les travaux ont lieu ailleurs."
+                : 'The quote has no site address: the client address is used. Change it if the works take place elsewhere.'}
+            </p>
+          ) : null}
           <div className="space-y-1.5">
             <Label htmlFor="quote-project-street">{p('street')}</Label>
             <Input id="quote-project-street" data-testid="quote-project-street" value={state.street} maxLength={200} onChange={(event) => set('street', event.target.value)} />
@@ -194,8 +248,11 @@ export function CreateProjectPanel({ quote, open, onOpenChange }: { quote: Quote
                 id="quote-project-supervisor"
                 data-testid="quote-project-supervisor"
                 className="h-10 w-full rounded-md border bg-background px-2 text-sm"
-                value={state.supervisorId}
-                onChange={(event) => set('supervisorId', event.target.value)}
+                value={supervisorValue}
+                onChange={(event) => {
+                  setSupervisorTouched(true);
+                  set('supervisorId', event.target.value);
+                }}
               >
                 <option value="">{p('noManager')}</option>
                 {team.map((user) => (

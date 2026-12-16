@@ -1,4 +1,5 @@
 import ConnectDb from '@/db/connectDb';
+import { overdueInvoiceMongoFilter } from '@/lib/invoices/overdue';
 import ActivityLog from '@/db/models/Activity';
 import Client from '@/db/models/Client';
 import Invoice from '@/db/models/Invoice';
@@ -142,7 +143,7 @@ export const getDashboardStats = async (scope: TenantScope): Promise<DashboardSt
     ]),
     Note.countDocuments(scopedFilter(scope, 'user', { followUpDate: { $ne: null, $lt: now } })),
     // M07/B7: credit notes never count as overdue / unpaid invoices.
-    Invoice.countDocuments(scopedFilter(scope, 'userId', { dueDate: { $lt: now }, status: { $ne: 'paid' }, ...NOT_CREDIT_NOTE_FILTER })),
+    Invoice.countDocuments(scopedFilter(scope, 'userId', { ...overdueInvoiceMongoFilter(now), ...NOT_CREDIT_NOTE_FILTER })),
     Quote.countDocuments(
       scopedFilter(scope, 'user', {
         status: 'accepted',

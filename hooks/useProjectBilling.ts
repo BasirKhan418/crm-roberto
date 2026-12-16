@@ -162,15 +162,31 @@ export function useCreditNoteContext(invoiceId: string | null) {
 }
 
 /** The client's email (billing email first, like the server's default recipient); null when unknown / not readable. */
-export function useClientEmail(clientId: string | null) {
+type ClientContact = {
+  email?: string | null;
+  billingEmail?: string | null;
+  address?: string | null;
+  addressDetails?: { street?: string | null; streetName?: string | null; postalCode?: string | null; city?: string | null } | null;
+};
+
+/** The billed client's e-mail (default recipient) and whether it has a postal address (client report I8). */
+export function useClientBillingContact(clientId: string | null): { email: string | null; hasAddress: boolean | null } {
   const key = clientId ? `/api/clients/${clientId}` : null;
-  const { data } = useSWR<{ data?: { client?: { email?: string | null; billingEmail?: string | null } } }>(key, fetchJson, {
+  const { data } = useSWR<{ data?: { client?: ClientContact } }>(key, fetchJson, {
     revalidateOnFocus: false,
     shouldRetryOnError: false,
   });
   const client = data?.data?.client;
   const email = (client?.billingEmail || client?.email || '').trim().toLowerCase();
-  return email || null;
+  const details = client?.addressDetails;
+  const hasAddress = client
+    ? Boolean(client.address?.trim() || details?.street?.trim() || details?.streetName?.trim() || (details?.postalCode?.trim() && details?.city?.trim()))
+    : null;
+  return { email: email || null, hasAddress };
+}
+
+export function useClientEmail(clientId: string | null) {
+  return useClientBillingContact(clientId).email;
 }
 
 export function previewBilling(projectId: string, body: BillingRequest) {

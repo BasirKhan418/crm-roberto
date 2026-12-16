@@ -17,6 +17,7 @@ import mongoose from "mongoose";
 
 import ConnectDb from "@/db/connectDb";
 import { signedByInvoiceKind } from "@/lib/invoices/kind";
+import Amendment from "@/db/models/Amendment";
 import Client from "@/db/models/Client";
 import Expense from "@/db/models/Expense";
 import Invoice from "@/db/models/Invoice";
@@ -31,6 +32,7 @@ import { createI18nKey } from "@/lib/i18n/messages";
 import { materialCostCentsExpression } from "@/lib/materials/overview";
 import { computeProjectProfitability, type LabourLine, type ProfitabilityResult } from "@/lib/profitability/compute";
 import { roundedCentsExpression, roundQty } from "@/lib/money";
+import { invalidateConstructionDashboard } from "@/lib/construction/dashboard-cache";
 import { BUSINESS_TIME_ZONE, zonedMidnight } from "@/lib/tasks/dates";
 import { dayToDate } from "@/lib/time-entries/rules";
 
@@ -225,6 +227,26 @@ function combine(buckets: Bucket[], budgetExclTax: number | null = null): Profit
   });
 }
 
+/**
+ * Client report I3: the budget (euros HT, frozen at creation from the quote) plus the accepted amendments (cents), so
+ * « Budget consommé » follows the contract like the Billing tab's « Total du marché ».
+ */
+async function withAcceptedAmendments<T extends ProjectInfo>(companyId: ObjectIdT, projects: T[]): Promise<T[]> {
+  const budgeted = projects.filter((project) => typeof project.budget?.amountExclTax === "number");
+  if (budgeted.length === 0) return projects;
+  const rows = await Amendment.aggregate<{ _id: ObjectIdT; cents: number }>([
+    { $match: { companyId, projectId: { $in: budgeted.map((project) => project._id) }, status: "accepted", deletedAt: null } },
+    { $group: { _id: "$projectId", cents: { $sum: { $ifNull: ["$totals.netExclTax", 0] } } } },
+  ]);
+  if (rows.length === 0) return projects;
+  const extra = new Map(rows.map((row) => [String(row._id), (Number(row.cents) || 0) / 100]));
+  return projects.map((project) => {
+    const add = extra.get(String(project._id));
+    if (!add || typeof project.budget?.amountExclTax !== "number") return project;
+    return { ...project, budget: { ...project.budget, amountExclTax: Math.round((project.budget.amountExclTax + add) * 100) / 100 } };
+  });
+}
+
 function budgetOf(project: ProjectInfo): number | null {
   const amount = project.budget?.amountExclTax;
   return typeof amount === "number" && Number.isFinite(amount) ? amount : null;
@@ -262,10 +284,11 @@ export async function getProjectProfitability(params: {
   await ConnectDb();
   const companyId = oid(params.companyId);
   const visibility = projectVisibilityFilter(params.access);
-  const project = await Project.findOne({ _id: oid(params.id), companyId, deletedAt: null, ...(visibility ?? {}) })
+  const found = await Project.findOne({ _id: oid(params.id), companyId, deletedAt: null, ...(visibility ?? {}) })
     .select(PROJECT_SELECT)
     .lean<ProjectInfo | null>();
-  if (!project) return null;
+  if (!found) return null;
+  const [project] = await withAcceptedAmendments(companyId, [found]);
   const range = params.range ?? {};
   const calendarDays = calendarDayFilter(range);
 
@@ -347,7 +370,10 @@ export async function getProfitabilityReport(params: {
   const companyId = oid(params.companyId);
   const range = params.range ?? {};
   const visibility = projectVisibilityFilter(params.access);
-  const projects = await Project.find({ companyId, deletedAt: null, ...(visibility ?? {}) }).select(PROJECT_SELECT).lean<ProjectInfo[]>();
+  const projects = await withAcceptedAmendments(
+    companyId,
+    await Project.find({ companyId, deletedAt: null, ...(visibility ?? {}) }).select(PROJECT_SELECT).lean<ProjectInfo[]>()
+  );
   const projectOf = new Map(projects.map((project) => [String(project._id), project]));
   const buckets = await collectBuckets({ companyId, projects, range, byMonth: params.groupBy === "month" });
 
@@ -437,6 +463,15 @@ export async function setUserHourlyCostRate(params: {
   const previous = typeof existing.hourlyCostRate === "number" ? existing.hourlyCostRate : null;
   if (previous !== params.hourlyCostRate) {
     await User.updateOne({ _id: existing._id, companyId }, { $set: { hourlyCostRate: params.hourlyCostRate } }, { runValidators: true });
+    // Client report B1: hours logged before the rate existed kept a null snapshot forever (labour = 0, margin ~100 %).
+    // Fill only the entries that never had a rate; entries with a rate keep their historical snapshot.
+    if (typeof params.hourlyCostRate === "number") {
+      await TimeEntry.updateMany(
+        { companyId, userId: existing._id, deletedAt: null, $or: [{ costRateSnapshot: null }, { costRateSnapshot: { $exists: false } }] },
+        { $set: { costRateSnapshot: params.hourlyCostRate } }
+      );
+      await invalidateConstructionDashboard(companyId); // margin indicator costs change; never throws.
+    }
     await recordAuditLog({
       entityType: "user",
       entityId: String(existing._id),
