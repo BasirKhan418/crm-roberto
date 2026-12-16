@@ -47,6 +47,13 @@ describe("registration certificate", () => {
     expect(parseRegistrationText("")).toEqual({});
   });
 
+  it("reads a plate glued to the code A by the OCR on a certificate only", () => {
+    const certificate = parseRegistrationText("CERTIFICAT D IMMATRICULATION\nARB 4821\n\nB 14/03/2019\nD.1 PEUGEOT\nE VF3LBYHZRKS123456");
+    expect(certificate.plate).toEqual({ value: "RB 4821", source: "certificate", confidence: "medium" });
+    // A photo of a plate starting with A keeps the whole plate.
+    expect(parseRegistrationText("AB-123-CD").plate?.value).toBe("AB-123-CD");
+  });
+
   it("helpers: VIN rules, dates, fuels, text evidence", () => {
     expect(isVin("WVWZZZAUZKW123456")).toBe(true);
     expect(isVin("WVWZZZAUZKW12345O")).toBe(false); // O is not allowed
@@ -78,7 +85,10 @@ describe("AI answer", () => {
 
 describe("claim document classification", () => {
   it("photos, e-mails, file names, then the first page; unsure → other", () => {
-    expect(classifyClaimDocument({ fileName: "IMG_2001.HEIC", mimeType: "image/heic" })).toMatchObject({ kind: "photo", confidence: "high" });
+    expect(classifyClaimDocument({ fileName: "IMG_2001.HEIC", mimeType: "image/heic" })).toMatchObject({ kind: "photo", confidence: "medium" });
+    expect(classifyClaimDocument({ fileName: "IMG_2001.HEIC", mimeType: "image/heic", text: "" })).toMatchObject({ kind: "photo", confidence: "high" });
+    // A phone photo of a paper document is classified from its text.
+    expect(classifyClaimDocument({ fileName: "scan-001.png", mimeType: "image/png", text: "CONSTAT AMIABLE\nD ACCIDENT AUTOMOBILE" })).toMatchObject({ kind: "accident_report", confidence: "medium" });
     expect(classifyClaimDocument({ fileName: "mail.eml", mimeType: "message/rfc822" }).kind).toBe("correspondence");
     expect(classifyClaimDocument({ fileName: "constat_amiable_scan.pdf", mimeType: "application/pdf" })).toMatchObject({ kind: "accident_report", confidence: "high" });
     expect(classifyClaimDocument({ fileName: "Devis-carrosserie-778.pdf", mimeType: "application/pdf" }).kind).toBe("quotation");

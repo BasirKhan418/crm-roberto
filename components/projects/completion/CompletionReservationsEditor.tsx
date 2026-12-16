@@ -5,7 +5,7 @@ import { useState } from 'react';
 import { PlusIcon, Trash2Icon } from 'lucide-react';
 
 import { CompletionPhotoPicker, type PhotoGroups } from '@/components/projects/completion/CompletionPhotoPicker';
-import { completionT } from '@/components/projects/completion/completion-shared';
+import { useCompletionT } from '@/components/projects/completion/completion-shared';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -35,7 +35,7 @@ export function CompletionReservationsEditor({
   errors: Record<string, string>;
   locale: TranslationLocale;
 }) {
-  const t = completionT(locale);
+  const t = useCompletionT(locale);
   const [photosOpen, setPhotosOpen] = useState<string | null>(null);
   const update = (key: string, patch: Partial<ReservationDraft>) => onChange(value.map((row) => (row.key === key ? { ...row, ...patch } : row)));
 

@@ -94,6 +94,8 @@ export type ReminderRow = {
   status: string;
   companyNotifiedAt: string | null;
   customerNotifiedAt: string | null;
+  /** The customer email was due but the customer had no email address (requirements §13, « Rappels clients »). */
+  customerSkippedAt: string | null;
   completedAt: string | null;
   completedMileageKm: number | null;
   notes: string | null;
@@ -147,6 +149,7 @@ type ReminderLean = {
   status: string;
   companyNotifiedAt?: Date | null;
   customerNotifiedAt?: Date | null;
+  customerSkippedAt?: Date | null;
   completedAt?: Date | null;
   completedMileageKm?: number | null;
   notes?: string | null;
@@ -171,6 +174,7 @@ export function reminderRow(row: ReminderLean): ReminderRow {
     status: row.status,
     companyNotifiedAt: iso(row.companyNotifiedAt),
     customerNotifiedAt: iso(row.customerNotifiedAt),
+    customerSkippedAt: iso(row.customerSkippedAt),
     completedAt: iso(row.completedAt),
     completedMileageKm: row.completedMileageKm ?? null,
     notes: row.notes ?? null,
@@ -642,7 +646,8 @@ export type DueReminderRow = ReminderRow & { plate: string | null; vehicleLabel:
 /**
  * Open reminders of the company due by `until` (workshop overview, maintenance pages), by their effective date (the
  * estimated mileage date when it comes first). `until` null: every open reminder. `overdueOnly`: due before `now`.
- * `kind` filters one type; `q` a plate or a customer name.
+ * `kind` filters one type; `q` a plate or a customer name; `customerOnly` keeps the reminders the customer is told about
+ * (« Rappels clients »).
  */
 export async function listDueVehicleReminders(params: {
   companyId: ObjectId;
@@ -650,6 +655,7 @@ export async function listDueVehicleReminders(params: {
   until: Date | null;
   kind?: string | null;
   overdueOnly?: boolean;
+  customerOnly?: boolean;
   q?: string | null;
   limit?: number;
   now?: Date;
@@ -672,7 +678,7 @@ export async function listDueVehicleReminders(params: {
     and.push({ $or: [{ vehicleId: { $in: vehicles.map((row) => row._id) } }, { clientId: { $in: customers.map((row) => row._id) } }] });
   }
   const rows = await VehicleReminder.aggregate<ReminderLean>([
-    { $match: { companyId: params.companyId, status: "open", ...(params.kind ? { kind: params.kind } : {}), ...(and.length > 0 ? { $and: and } : {}) } },
+    { $match: { companyId: params.companyId, status: "open", ...(params.kind ? { kind: params.kind } : {}), ...(params.customerOnly ? { notifyCustomer: true } : {}), ...(and.length > 0 ? { $and: and } : {}) } },
     { $addFields: { effectiveDate: { $ifNull: ["$estimatedDueDate", "$dueDate"] } } },
     ...(params.overdueOnly ? [{ $match: { effectiveDate: { $lt: now } } }] : []),
     { $sort: { effectiveDate: 1, _id: 1 } },

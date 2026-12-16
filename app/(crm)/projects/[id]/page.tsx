@@ -396,7 +396,14 @@ export default function ProjectDetailPage() {
           ) : null}
           {available.reception ? (
             <TabsContent value="reception">
-              <ReceptionTab projectId={project._id} />
+              <ReceptionTab
+                projectId={project._id}
+                defaults={{
+                  arrivalAt: project.repairOrder?.arrivalAt ?? null,
+                  expectedPickupAt: project.repairOrder?.pickupAt ?? project.repairOrder?.expectedCompletionAt ?? null,
+                  mileageKm: project.vehicleSnapshot?.mileageKm ?? null,
+                }}
+              />
             </TabsContent>
           ) : null}
           {available.claims ? (

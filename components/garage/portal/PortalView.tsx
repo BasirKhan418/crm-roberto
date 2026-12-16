@@ -5,7 +5,7 @@ import { useEffect, useState, type ReactNode } from 'react';
 
 import { formatCents } from '@/lib/construction/billing-ui';
 import { formatFileSize } from '@/lib/documents/format';
-import { translate } from '@/lib/i18n/messages';
+import { formatInvoiceDisplayNumber, translate } from '@/lib/i18n/messages';
 import { cn } from '@/lib/utils';
 
 type Locale = 'en' | 'fr';
@@ -233,6 +233,8 @@ function CustomerSections({ item, token, locale, date }: { item: CustomerView; t
                   <PenLineIcon className="size-4" aria-hidden />
                   {t('quote.sign')}
                 </a>
+              ) : quote.status === 'sent' ? (
+                <p className="w-full text-xs text-muted-foreground sm:w-auto">{t('quote.signUnavailable')}</p>
               ) : null}
             </div>
           </li>
@@ -244,7 +246,7 @@ function CustomerSections({ item, token, locale, date }: { item: CustomerView; t
           <li key={invoice._id} className="flex flex-wrap items-center justify-between gap-3 px-4 py-3">
             <div className="min-w-0 space-y-1">
               <p className="text-sm font-medium">
-                {invoice.number}
+                {formatInvoiceDisplayNumber(locale, invoice.number)}
                 {invoice.creditNote ? <span className="ml-2 text-xs text-muted-foreground">{t('invoice.creditNote')}</span> : null}
               </p>
               <p className="text-xs text-muted-foreground">

@@ -34,13 +34,15 @@ import { businessToday, dayDate } from "@/lib/calendar/view";
 import { generateExternalToken, hashExternalToken, isExternalTokenShape } from "@/lib/chat/token";
 import { loadTenantScope } from "@/lib/company-scope";
 import type { CompanyFeatureFlags } from "@/lib/company-features";
+import { completionText } from "@/lib/garage/additional-work";
+import { usesVehiclesCompany } from "@/lib/industry/company-industry";
 import { resolvedFeatureFlagsOf } from "@/lib/modules/entitlements";
 import { completionSourceStatuses, completionTransition, remoteLinkState, type CompletionAction } from "@/lib/construction/completion-state";
 import { COMPLETION_TEXT_MAX, type CompletionStatus } from "@/lib/construction/constants";
 import { completionStorageKey } from "@/lib/construction/keys";
 import { getBillingSettings } from "@/lib/construction/settings";
 import { sendCompletionEmail } from "@/lib/email";
-import { createI18nKey, translate, type TranslationLocale } from "@/lib/i18n/messages";
+import { createI18nKey, type TranslationLocale } from "@/lib/i18n/messages";
 import { normalizeMediaSettings } from "@/lib/media/upload-rules";
 import { notifyUsers } from "@/lib/notifications/notify";
 import { renderCompletionReportPdf, type CompletionPdfPhoto, type CompletionPdfReport } from "@/lib/pdf/render-completion-report";
@@ -522,6 +524,7 @@ export async function sendCompletionRemote(params: {
   let emailSent = true;
   try {
     await sendCompletionEmail({
+      garage: await usesVehiclesCompany(companyId),
       kind: "request",
       to: recipients,
       clientName: context.client.name,
@@ -661,7 +664,7 @@ function mergeComments(existing: string | null, added: string | null | undefined
 }
 
 async function archiveDocuments(report: CompletionRow, file: { storageKey: string; fileName: string; size: number; sha256: string }, actorUserId: string, locale: TranslationLocale, project: { number?: string | null; name?: string | null }) {
-  const name = translate(locale, "completion.archiveName", { version: report.version, project: projectLabel(project) }).slice(0, 200);
+  const name = completionText(locale, "completion.archiveName", await usesVehiclesCompany(report.companyId), { version: report.version, project: projectLabel(project) }).slice(0, 200);
   const version = { version: 1, storageKey: file.storageKey, fileName: file.fileName, mimeType: "application/pdf", size: file.size, sha256: file.sha256, uploadedBy: oid(actorUserId), uploadedAt: new Date(), note: null };
   const base = { companyId: report.companyId, name, category: "report", supplierId: null, versions: [version], currentVersion: 1, tags: [], immutable: true, createdBy: oid(actorUserId), updatedBy: oid(actorUserId) };
   // M07-D17: ONE immutable Document carrying projectId AND clientId (like signed amendments): it shows in the project's
@@ -686,8 +689,14 @@ async function archiveDocuments(report: CompletionRow, file: { storageKey: strin
   return { project: projectDoc._id as ObjectIdT, client: clientDoc._id as ObjectIdT };
 }
 
+/** File name of the PDF: garages hand over a « restitution » report (§14). */
+async function completionFileName(companyId: ObjectIdT, version: number): Promise<string> {
+  return `${(await usesVehiclesCompany(companyId)) ? "restitution-report" : "completion-report"}-v${version}.pdf`;
+}
+
 async function notifyDecision(report: CompletionRow, kind: "signed" | "refused", vars: { project: string; signer?: string; reason?: string }, excludeUserId: string | null) {
   const companyId = report.companyId;
+  const garage = await usesVehiclesCompany(companyId);
   const [project, managers] = await Promise.all([
     Project.findOne({ _id: report.projectId, companyId }).select("supervisorId").lean<{ supervisorId?: ObjectIdT | null } | null>(),
     User.find({ companyId, role: { $in: ["administrator", "manager"] } }).select("_id").limit(50).lean<Array<{ _id: ObjectIdT }>>(),
@@ -702,8 +711,8 @@ async function notifyDecision(report: CompletionRow, kind: "signed" | "refused",
     entityName: vars.project,
     metadata: { projectId: String(report.projectId), version: report.version },
     link: `/projects/${String(report.projectId)}?tab=completion`,
-    title: (locale) => translate(locale, kind === "signed" ? "completion.notify.signedTitle" : "completion.notify.refusedTitle"),
-    message: (locale) => translate(locale, kind === "signed" ? "completion.notify.signedMessage" : "completion.notify.refusedMessage", { project: vars.project, signer: vars.signer ?? "", reason: (vars.reason ?? "").slice(0, 200) }),
+    title: (locale) => completionText(locale, kind === "signed" ? "completion.notify.signedTitle" : "completion.notify.refusedTitle", garage),
+    message: (locale) => completionText(locale, kind === "signed" ? "completion.notify.signedMessage" : "completion.notify.refusedMessage", garage, { project: vars.project, signer: vars.signer ?? "", reason: (vars.reason ?? "").slice(0, 200) }),
     push: true,
   });
 }
@@ -794,7 +803,7 @@ async function finalizeSignature(input: FinalizeInput): Promise<CompletionResult
     throw error;
   }
 
-  const fileName = `completion-report-v${report.version}.pdf`;
+  const fileName = await completionFileName(companyId, report.version);
   let archived: CompletionRow["archivedDocumentIds"] = claimed.archivedDocumentIds;
   try {
     archived = await archiveDocuments(claimed, { storageKey: pdfKey, fileName, size: pdf.length, sha256 }, input.actorUserId, input.locale, context.project);
@@ -806,6 +815,7 @@ async function finalizeSignature(input: FinalizeInput): Promise<CompletionResult
   if (copyTo.length > 0) {
     try {
       await sendCompletionEmail({
+        garage: await usesVehiclesCompany(companyId),
         kind: "signed",
         to: [...new Set(copyTo.map((value) => value.toLowerCase()))],
         clientName: context.client.name,
@@ -894,7 +904,7 @@ export async function verifiedSignedPdf(params: { companyId: ObjectIdT; projectI
     return fail(500, "completion.pdfIntegrity");
   }
   await audit(row, "downloaded", params.actorUserId, { fieldName: "pdf", ipAddress: params.ip });
-  return { success: true, data: { row, key: row.pdfStorageKey, fileName: `completion-report-v${row.version}.pdf` } };
+  return { success: true, data: { row, key: row.pdfStorageKey, fileName: await completionFileName(row.companyId, row.version) } };
 }
 
 // ── public (token) flows ─────────────────────────────────────────────────────
@@ -948,8 +958,14 @@ export async function publicCompletionView(ctx: PublicCompletionContext, token: 
   ]);
   const showAmounts = !billing.hideAmountsOnCompletion;
   const site = ctx.project.siteAddress as { city?: string | null } | null | undefined;
+  const garage = await usesVehiclesCompany(report.companyId);
   return {
     company: { name: ctx.company.name },
+    /** Garage trade (§14): the page reads the « Contrôle et restitution » wording and shows the restitution block. */
+    garage,
+    restitution: garage && report.garage
+      ? { finalMileageKm: report.garage.finalMileageKm ?? null, testDrive: report.garage.testDrive ?? null, testDriveNotes: report.garage.testDriveNotes ?? null, recommendations: report.garage.recommendations ?? null }
+      : null,
     project: { number: ctx.project.number ?? null, name: ctx.project.name ?? null, city: site?.city ?? null },
     client: { name: client?.companyName || client?.fullName || "" },
     version: report.version,
@@ -982,7 +998,7 @@ export async function publicPreviewUrl(ctx: PublicCompletionContext): Promise<st
   return getStorageDriver().presignGet({
     key: completionStorageKey({ companyId: report.companyId, projectId: report.projectId, reportId: report._id, file: "preview.pdf" }),
     expiresIn: 300,
-    downloadFileName: `completion-report-v${report.version}.pdf`,
+    downloadFileName: await completionFileName(report.companyId, report.version),
     disposition: "inline",
     contentType: "application/pdf",
   });

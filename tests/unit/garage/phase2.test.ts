@@ -7,10 +7,13 @@ import { availabilityConflicts, fromLocalInput, toLocalInput } from "@/lib/garag
 import { repairOrderInputSchema, workshopAvailabilityQuerySchema } from "@/validators/workshop.schema";
 
 describe("repair-order form dates", () => {
-  it("round-trips local datetime inputs", () => {
-    const iso = new Date(2026, 11, 17, 8, 30).toISOString();
+  it("round-trips datetime inputs in Luxembourg time, whatever the browser's time zone", () => {
+    // 07:30 UTC = 08:30 in Luxembourg in winter (CET), 06:30 UTC = 08:30 in summer (CEST).
+    const iso = "2026-12-17T07:30:00.000Z";
     expect(toLocalInput(iso)).toBe("2026-12-17T08:30");
     expect(fromLocalInput("2026-12-17T08:30")).toBe(iso);
+    expect(fromLocalInput("2026-07-01T08:30")).toBe("2026-07-01T06:30:00.000Z");
+    expect(fromLocalInput("nope")).toBeNull();
     expect(toLocalInput(null)).toBe("");
     expect(toLocalInput("nope")).toBe("");
     expect(fromLocalInput("")).toBeNull();

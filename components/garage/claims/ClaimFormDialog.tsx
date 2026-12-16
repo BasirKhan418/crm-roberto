@@ -114,6 +114,7 @@ export function ClaimFormDialog({ open, onOpenChange, defaults }: { open: boolea
                   setProjectId('');
                 }}
                 onClientSelected={() => undefined}
+                inline
                 compact
               />,
               errors.clientId

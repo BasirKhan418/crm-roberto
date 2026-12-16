@@ -8,7 +8,8 @@ import { AmendmentDetail } from '@/components/projects/amendments/AmendmentDetai
 import { useLocale } from '@/components/providers/locale-provider';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useAuthMe } from '@/hooks/useAuthMe';
-import { translate } from '@/lib/i18n/messages';
+import { amendmentText } from '@/lib/garage/additional-work';
+import { usesVehicles } from '@/lib/industry/modules';
 import type { PermissionModuleKey } from '@/lib/permissions';
 import { getDefaultCrmLandingPath, hasModuleActionAccess } from '@/lib/route-access';
 
@@ -25,7 +26,8 @@ export default function AmendmentPage() {
     if (!authLoading && user && !canView) router.replace(getDefaultCrmLandingPath(user.role, user.modulePermissions, user.featureFlags, user.hiddenModules));
   }, [authLoading, canView, router, user]);
 
-  const title = translate(locale, 'amendments.entityName');
+  // Garages: « Travaux supplémentaires » (automotive requirements §8).
+  const title = amendmentText(locale, 'amendments.entityName', usesVehicles(user));
   if (authLoading || !user) {
     return (
       <CrmShell title={title}>

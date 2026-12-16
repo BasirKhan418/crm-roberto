@@ -25,6 +25,7 @@ import { Button } from '@/components/ui/button';
 import ErrorMessage from '@/components/ui/ErrorMessage';
 import { useDashboard } from '@/hooks/useDashboard';
 import { useAuthMe } from '@/hooks/useAuthMe';
+import { BUSINESS_TIME_ZONE } from '@/lib/business-center/format';
 import { defaultDashboardPrefs, isCustomLegacyLayout, normalizeDashboardPrefs, type DashboardBlockKey } from '@/lib/dashboard/blocks';
 import { showsConstruction, usesVehicles } from '@/lib/industry/modules';
 import { translate } from '@/lib/i18n/messages';
@@ -75,7 +76,7 @@ function DashboardPageContent() {
     en: {
       title: 'Dashboard',
       heading: 'Business overview',
-      subtitle: `Key metrics and activity as of ${new Date().toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' })}`,
+      subtitle: `Key metrics and activity as of ${new Date().toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric', timeZone: BUSINESS_TIME_ZONE })}`,
       customizeDashboard: 'Customize dashboard',
       customizeTitle: 'Customize dashboard',
       customizeDescription: 'Choose visible blocks and reorder them for your workflow.',
@@ -101,7 +102,7 @@ function DashboardPageContent() {
     fr: {
       title: 'Tableau de bord',
       heading: 'Vue d\'affaires',
-      subtitle: `Indicateurs clés au ${new Date().toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric' })}`,
+      subtitle: `Indicateurs clés au ${new Date().toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric', timeZone: BUSINESS_TIME_ZONE })}`,
       customizeDashboard: 'Personnaliser le tableau de bord',
       customizeTitle: 'Personnaliser le tableau de bord',
       customizeDescription: 'Choisissez les blocs visibles et réorganisez-les selon votre travail.',

@@ -17,6 +17,7 @@ import { Textarea } from '@/components/ui/textarea';
 import { apiFieldErrors, apiMessageText } from '@/hooks/business-query';
 import { reportAmendment } from '@/hooks/useProjectAmendments';
 import { newLineKey, suggestedLineBodies, type SuggestedLineText } from '@/lib/construction/ui-amendments';
+import { useAmendmentUiText } from '@/components/projects/amendments/amendment-shared';
 import { translate } from '@/lib/i18n/messages';
 import { reportAmendmentSchema } from '@/validators/amendment.schema';
 
@@ -32,7 +33,7 @@ type FormValues = { title: string; description: string | null; lines: SuggestedL
  */
 export function ReportExtraWorkPanel({ open, onOpenChange, projectId, projectLabel, onReported }: { open: boolean; onOpenChange: (open: boolean) => void; projectId: string; projectLabel?: string | null; onReported?: () => void }) {
   const { locale } = useLocale();
-  const t = (key: string, vars?: Record<string, string | number>) => translate(locale, `amendments.ui.${key}`, vars);
+  const t = useAmendmentUiText(locale);
   return (
     <ResponsivePanel open={open} onOpenChange={onOpenChange} title={t('reportTitle')} description={projectLabel ? `${projectLabel} · ${t('reportDescription')}` : t('reportDescription')} testId="amendment-report-panel">
       {open ? (
@@ -50,7 +51,7 @@ export function ReportExtraWorkPanel({ open, onOpenChange, projectId, projectLab
 
 function ReportForm({ projectId, onDone }: { projectId: string; onDone: () => void }) {
   const { locale } = useLocale();
-  const t = (key: string, vars?: Record<string, string | number>) => translate(locale, `amendments.ui.${key}`, vars);
+  const t = useAmendmentUiText(locale);
   const [mediaIds, setMediaIds] = useState<string[]>([]);
   const [showUploader, setShowUploader] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);

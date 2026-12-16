@@ -5,6 +5,7 @@ import { Badge } from '@/components/ui/badge';
 import type { RepairOrderItem } from '@/hooks/useProjects';
 import { useWorkshopResources } from '@/hooks/useWorkshop';
 import { translate } from '@/lib/i18n/messages';
+import { BUSINESS_TIME_ZONE } from '@/lib/business-center/format';
 
 const PRIORITY_STYLES: Record<string, string> = {
   low: 'bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-200',
@@ -27,7 +28,7 @@ function when(locale: string, value: string | null | undefined): string | null {
   if (!value) return null;
   const date = new Date(value);
   if (Number.isNaN(date.getTime())) return null;
-  return new Intl.DateTimeFormat(locale === 'en' ? 'en-GB' : 'fr-LU', { dateStyle: 'medium', timeStyle: 'short' }).format(date);
+  return new Intl.DateTimeFormat(locale === 'en' ? 'en-GB' : 'fr-LU', { dateStyle: 'medium', timeStyle: 'short', timeZone: BUSINESS_TIME_ZONE }).format(date);
 }
 
 /** Garage overview card of a repair order: priority, bay, arrival / expected completion / collection, diagnosis. */

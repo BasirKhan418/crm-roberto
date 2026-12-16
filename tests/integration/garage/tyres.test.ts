@@ -109,6 +109,10 @@ describe("tyre sets", () => {
     expect(body.mounted).toMatchObject({ _id: winter.item._id, status: "mounted" });
     expect(body.stored).toMatchObject({ _id: summer.item._id, status: "stored", location: "C-02" });
     expect(body.reminderId).toBeTruthy();
+    // The winter set left C-02 in the same swap: no "location already holds" warning about it.
+    expect(body.sharedLocation).toEqual([]);
+    // The mileage read at the swap goes to the vehicle.
+    expect((await Vehicle.findById(clio).select("mileageKm").lean<{ mileageKm?: number }>())?.mileageKm).toBe(42000);
     expect(await TyreSet.countDocuments({ companyId: A.companyId, status: "mounted" })).toBe(1);
   });
 

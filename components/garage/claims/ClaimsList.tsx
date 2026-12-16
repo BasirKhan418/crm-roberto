@@ -17,7 +17,7 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { useIsMobile } from '@/hooks/use-mobile';
 import { useClaims } from '@/hooks/useClaims';
-import { CLAIM_STATUSES } from '@/lib/garage/claims';
+import { CLAIM_STAGE_KEYS, CLAIM_STATUSES, isClaimStage } from '@/lib/garage/claims';
 
 /**
  * Garage sector (§9): claims of the company (claims page), of a vehicle, a customer or a repair order (tabs), with
@@ -31,7 +31,7 @@ export function ClaimsList({
   initialStatus,
 }: {
   scope?: { vehicleId?: string; clientId?: string; contactId?: string; projectId?: string };
-  /** A status from a link (the dashboard's "awaiting the insurer"); "pending" = in progress. */
+  /** A status from a link (the dashboard's "awaiting the insurer"); "pending" = in progress; or a stage of the menu. */
   initialStatus?: string | null;
   canCreate: boolean;
   createDefaults?: ClaimFormDefaults;
@@ -41,7 +41,7 @@ export function ClaimsList({
   const t = claimText(locale);
   const isMobile = useIsMobile();
   const scoped = Boolean(scope?.vehicleId || scope?.clientId || scope?.contactId || scope?.projectId);
-  const [status, setStatus] = useState(initialStatus && (initialStatus === 'pending' || (CLAIM_STATUSES as readonly string[]).includes(initialStatus)) ? initialStatus : scoped ? '' : 'pending');
+  const [status, setStatus] = useState(initialStatus && (initialStatus === 'pending' || isClaimStage(initialStatus) || (CLAIM_STATUSES as readonly string[]).includes(initialStatus)) ? initialStatus : scoped ? '' : 'pending');
   const [searchInput, setSearchInput] = useState('');
   const [search, setSearch] = useState('');
   const [createOpen, setCreateOpen] = useState(openCreate);
@@ -64,6 +64,11 @@ export function ClaimsList({
           <select className={`${nativeSelectClass} sm:w-56`} value={status} onChange={(event) => setStatus(event.target.value)} aria-label={t('columns.status')} data-testid="claims-status-filter">
             <option value="">{t('allStatuses')}</option>
             <option value="pending">{t('pendingOnly')}</option>
+            {CLAIM_STAGE_KEYS.map((value) => (
+              <option key={value} value={value}>
+                {t(`stages.${value}.filter`)}
+              </option>
+            ))}
             {CLAIM_STATUSES.map((value) => (
               <option key={value} value={value}>
                 {t(`statuses.${value}`)}

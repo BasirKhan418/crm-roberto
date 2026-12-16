@@ -21,6 +21,8 @@ import { translate } from "@/lib/i18n/messages";
 import { AmendmentPdfTemplate, type AmendmentPdfData, type AmendmentPdfLabels } from "@/lib/pdf/AmendmentPdfTemplate";
 import { formatEuros, formatPdfDate, formatQuantity } from "@/lib/pdf/render-purchase-order";
 import { getStorageDriver } from "@/lib/storage/driver";
+import { amendmentText } from "@/lib/garage/additional-work";
+import { usesVehiclesCompany } from "@/lib/industry/company-industry";
 import { withTermLabels } from "@/lib/terminology";
 import { scopedFilter } from "@/lib/tenant";
 
@@ -122,8 +124,10 @@ export async function renderAmendmentPdf(input: AmendmentPdfInput): Promise<Buff
   }
 
   // M09/B7: company / template terminology on the entity labels (labels only; a company without terms is unchanged).
+  // Garages: « Travaux supplémentaires » instead of « Avenant » (automotive requirements §8).
+  const garage = await usesVehiclesCompany(companyId);
   const labels = withTermLabels(
-    Object.fromEntries(LABEL_KEYS.map((key) => [key, translate(locale, `amendments.pdf.${key}`)])) as AmendmentPdfLabels,
+    Object.fromEntries(LABEL_KEYS.map((key) => [key, amendmentText(locale, `amendments.pdf.${key}`, garage)])) as AmendmentPdfLabels,
     await loadTerminologySources(companyId),
     locale,
     { project: "project", client: "client" }

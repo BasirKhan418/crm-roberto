@@ -22,6 +22,7 @@ export type VehicleReminderItem = {
   status: string;
   companyNotifiedAt: string | null;
   customerNotifiedAt: string | null;
+  customerSkippedAt?: string | null;
   completedAt: string | null;
   completedMileageKm: number | null;
   notes: string | null;
@@ -114,9 +115,9 @@ export function useVehicle(id: string | null) {
 }
 
 /** GET /api/vehicles/reminders?days=N: open reminders due within N days (overdue included). */
-export function useDueVehicleReminders(days: number | 'all' = 30, enabled = true, filters: { kind?: string | null; overdue?: boolean; q?: string } = {}) {
+export function useDueVehicleReminders(days: number | 'all' = 30, enabled = true, filters: { kind?: string | null; overdue?: boolean; q?: string; customer?: boolean } = {}) {
   const key = enabled
-    ? buildKey('/api/vehicles/reminders', { days: String(days), kind: filters.kind || undefined, overdue: filters.overdue ? 'true' : undefined, q: filters.q?.trim() || undefined })
+    ? buildKey('/api/vehicles/reminders', { days: String(days), kind: filters.kind || undefined, overdue: filters.overdue ? 'true' : undefined, q: filters.q?.trim() || undefined, customer: filters.customer ? 'true' : undefined })
     : null;
   const query = useSWR<{ success: boolean; items: VehicleReminderItem[] }>(key, fetchJson, { revalidateOnFocus: false, keepPreviousData: true });
   return { reminders: query.data?.items ?? null, isLoading: query.isLoading, error: query.error as ApiError | undefined, mutate: query.mutate };

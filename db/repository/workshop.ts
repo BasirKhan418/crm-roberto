@@ -9,13 +9,15 @@ import ConnectDb from "@/db/connectDb";
 import AbsenceRequest from "@/db/models/AbsenceRequest";
 import CalendarEvent from "@/db/models/CalendarEvent";
 import Client from "@/db/models/Client";
+import CompletionReport from "@/db/models/CompletionReport";
 import Project from "@/db/models/Project";
 import User from "@/db/models/User";
 import Vehicle from "@/db/models/Vehicle";
+import VehicleReception from "@/db/models/VehicleReception";
 import WorkshopResource from "@/db/models/WorkshopResource";
 import { recordAuditLog } from "@/db/repository/audit";
 import type { RepairPriority, WorkshopResourceKind } from "@/lib/garage/constants";
-import { WORKSHOP_RESOURCE_MAX } from "@/lib/garage/constants";
+import { GARAGE_DONE_STEPS, WORKSHOP_RESOURCE_MAX } from "@/lib/garage/constants";
 import { createI18nKey } from "@/lib/i18n/messages";
 import type { RepairOrderInput, WorkshopResourceInput } from "@/validators/workshop.schema";
 
@@ -379,4 +381,103 @@ export async function workshopBoard(params: { companyId: ObjectId; from: Date; t
     projectId: event.projectId ? String(event.projectId) : null,
   }));
   return { resources, orders, appointments };
+}
+
+// ── workshop lists (§1 menu: Réception des véhicules, Suivi des réparations, Contrôle et restitution) ─────────────
+
+export const WORKSHOP_ORDER_VIEWS = ["reception", "tracking", "quality"] as const;
+export type WorkshopOrderView = (typeof WORKSHOP_ORDER_VIEWS)[number];
+
+/** Steps shown by each list (garage template steps); a repair order without a step counts as "scheduled". */
+const RECEPTION_STEPS = ["scheduled", "received"];
+const QUALITY_STEPS = ["quality_control", "ready", "delivered"];
+const WORKSHOP_ORDERS_MAX = 300;
+
+export type WorkshopOrderRow = {
+  _id: string;
+  number: string;
+  name: string;
+  status: string;
+  step: string | null;
+  priority: RepairPriority;
+  plate: string | null;
+  vehicle: string | null;
+  clientName: string | null;
+  arrivalAt: string | null;
+  expectedCompletionAt: string | null;
+  pickupAt: string | null;
+  /** Past the promised date and not ready yet. */
+  late: boolean;
+  /** The vehicle reception report (§6), when one was started. */
+  reception: { status: string; signedAt: string | null } | null;
+  /** The latest quality control and restitution report (§14), when one exists. */
+  completion: { status: string; version: number; signedAt: string | null } | null;
+};
+
+/**
+ * The repair orders of one workshop list (garages): `reception` = vehicles expected or just received with their
+ * reception report; `tracking` = every open order with its step; `quality` = orders in quality control, ready or
+ * delivered with their restitution report. Field staff see only their own orders (`projectIds`). Counts no money.
+ */
+export async function workshopOrders(params: { companyId: ObjectId; view: WorkshopOrderView; projectIds: ObjectId[] | null; now?: Date }): Promise<WorkshopOrderRow[]> {
+  await ConnectDb();
+  const { companyId, view } = params;
+  const now = params.now ?? new Date();
+  const filter: Record<string, unknown> = { companyId, deletedAt: null };
+  if (view === "reception") {
+    filter.status = { $in: ACTIVE_PROJECT_STATUSES };
+    filter.$or = [{ workflowStep: { $in: RECEPTION_STEPS } }, { workflowStep: null }];
+  } else if (view === "tracking") {
+    filter.status = { $in: ACTIVE_PROJECT_STATUSES };
+    filter.workflowStep = { $nin: ["delivered", "closed"] };
+  } else {
+    filter.status = { $in: [...ACTIVE_PROJECT_STATUSES, "completed"] };
+    filter.workflowStep = { $in: QUALITY_STEPS };
+  }
+  if (params.projectIds) filter._id = { $in: params.projectIds };
+  const sort: Record<string, 1 | -1> = view === "quality" ? { updatedAt: -1 } : { "repairOrder.arrivalAt": 1, createdAt: 1 };
+  const projects = await Project.find(filter).select("number name clientId status workflowStep vehicleSnapshot repairOrder").sort(sort).limit(WORKSHOP_ORDERS_MAX).lean<BoardProjectDoc[]>();
+  if (projects.length === 0) return [];
+
+  const ids = projects.map((project) => project._id);
+  const clientIds = [...new Set(projects.map((project) => project.clientId).filter(Boolean).map(String))].map(toId);
+  const [clients, receptions, reports] = await Promise.all([
+    clientIds.length ? Client.find({ _id: { $in: clientIds }, companyId }).select("fullName companyName").lean<Array<{ _id: ObjectId; fullName?: string; companyName?: string | null }>>() : [],
+    view === "quality" ? [] : VehicleReception.find({ companyId, projectId: { $in: ids } }).select("projectId status signedAt").lean<Array<{ projectId: ObjectId; status: string; signedAt?: Date | null }>>(),
+    view === "reception"
+      ? []
+      : CompletionReport.aggregate<{ _id: ObjectId; status: string; version: number; signedAt?: Date | null }>([
+          { $match: { companyId, projectId: { $in: ids } } },
+          { $sort: { version: -1 } },
+          { $group: { _id: "$projectId", status: { $first: "$status" }, version: { $first: "$version" }, signedAt: { $first: "$signedAt" } } },
+        ]),
+  ]);
+  const clientName = new Map(clients.map((client) => [String(client._id), client.companyName || client.fullName || ""]));
+  const receptionOf = new Map(receptions.map((row) => [String(row.projectId), { status: row.status, signedAt: row.signedAt ? new Date(row.signedAt).toISOString() : null }]));
+  const reportOf = new Map(reports.map((row) => [String(row._id), { status: row.status, version: row.version ?? 1, signedAt: row.signedAt ? new Date(row.signedAt).toISOString() : null }]));
+  const iso = (value: Date | null | undefined) => (value ? new Date(value).toISOString() : null);
+
+  return projects.map((project) => {
+    const ro = project.repairOrder ?? null;
+    const snapshot = project.vehicleSnapshot ?? null;
+    const step = project.workflowStep ?? null;
+    const done = step ? (GARAGE_DONE_STEPS as readonly string[]).includes(step) : false;
+    return {
+      _id: String(project._id),
+      number: project.number,
+      name: project.name,
+      status: project.status,
+      step,
+      priority: ro?.priority ?? "normal",
+      plate: snapshot?.plate ?? null,
+      vehicle: [snapshot?.make, snapshot?.model].filter(Boolean).join(" ") || null,
+      clientName: project.clientId ? (clientName.get(String(project.clientId)) ?? null) : null,
+      arrivalAt: iso(ro?.arrivalAt),
+      expectedCompletionAt: iso(ro?.expectedCompletionAt),
+      pickupAt: iso(ro?.pickupAt),
+      late: Boolean(ro?.expectedCompletionAt && new Date(ro.expectedCompletionAt).getTime() < now.getTime() && !done),
+      reception: receptionOf.get(String(project._id)) ?? null,
+      completion: reportOf.get(String(project._id)) ?? null,
+    };
+  });
 }

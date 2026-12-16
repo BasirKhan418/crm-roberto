@@ -19,8 +19,8 @@ export function claimDocumentClassifier(options: { companyId: string; aiEnabled:
     const byName = classifyClaimDocument({ fileName, mimeType: mime });
     if (byName.confidence === "high") return byName.kind;
     let text = "";
-    // Photos are already classified by their type; the first page of a PDF is read.
-    if (bytes && mime === "application/pdf") {
+    // The first page of a PDF is read, and images too (a photographed accident report or letter).
+    if (bytes && (mime === "application/pdf" || mime.startsWith("image/"))) {
       try {
         text = await recognizeScanText(new Uint8Array(bytes), mime, 1);
       } catch (error) {

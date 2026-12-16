@@ -2,7 +2,7 @@
 
 import { CheckIcon, ImageIcon } from 'lucide-react';
 
-import { completionT } from '@/components/projects/completion/completion-shared';
+import { useCompletionT } from '@/components/projects/completion/completion-shared';
 import { Button } from '@/components/ui/button';
 import EmptyState from '@/components/ui/EmptyState';
 import ErrorMessage from '@/components/ui/ErrorMessage';
@@ -16,7 +16,7 @@ export type PhotoGroups = ReturnType<typeof useCompletionPhotoGroups>;
 
 /** One selectable photo: a real checkbox (keyboard + screen readers) over the thumbnail. */
 function PhotoToggle({ item, checked, disabled, onToggle, locale, idPrefix }: { item: MediaItem; checked: boolean; disabled: boolean; onToggle: () => void; locale: TranslationLocale; idPrefix: string }) {
-  const t = completionT(locale);
+  const t = useCompletionT(locale);
   const id = `${idPrefix}-${item._id}`;
   const name = mediaTitle(locale, item) || t('photos.untitled');
   return (
@@ -49,7 +49,8 @@ function PhotoToggle({ item, checked, disabled, onToggle, locale, idPrefix }: { 
 }
 
 function ReadOnlyPhoto({ item, locale }: { item: MediaItem; locale: TranslationLocale }) {
-  const name = mediaTitle(locale, item) || completionT(locale)('photos.untitled');
+  const t = useCompletionT(locale);
+  const name = mediaTitle(locale, item) || t('photos.untitled');
   return (
     <li className="aspect-square min-w-0 overflow-hidden rounded-md bg-muted">
       {item.urls.thumb ? (
@@ -83,7 +84,7 @@ export function CompletionPhotoPicker({
   idPrefix: string;
   readOnly?: boolean;
 }) {
-  const t = completionT(locale);
+  const t = useCompletionT(locale);
   const chosen = new Set(selected);
   const full = selected.length >= max;
   const toggle = (id: string) => onChange(chosen.has(id) ? selected.filter((value) => value !== id) : [...selected, id]);

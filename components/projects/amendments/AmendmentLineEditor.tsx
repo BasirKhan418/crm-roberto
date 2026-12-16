@@ -4,7 +4,7 @@ import { useRef, useState } from 'react';
 
 import { CheckIcon, Loader2Icon, PlusIcon, Trash2Icon } from 'lucide-react';
 
-import { SignedCents } from '@/components/projects/amendments/amendment-shared';
+import { SignedCents, useAmendmentUiText } from '@/components/projects/amendments/amendment-shared';
 import { useLocale } from '@/components/providers/locale-provider';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -44,7 +44,7 @@ export function AmendmentLineEditor({
   onStateChange: (state: SaveState) => void;
 }) {
   const { locale } = useLocale();
-  const t = (key: string, vars?: Record<string, string | number>) => translate(locale, `amendments.ui.${key}`, vars);
+  const t = useAmendmentUiText(locale);
   const [lines, setLines] = useState<EditorLine[]>(() => linesFromView(amendment.lines, locale));
   const [serverLines, setServerLines] = useState<AmendmentLineView[]>(amendment.lines);
   const [state, setState] = useState<SaveState>('idle');
@@ -239,7 +239,7 @@ function Field({ id, label, error, className, children }: { id: string; label: s
 
 function SaveIndicator({ state }: { state: SaveState }) {
   const { locale } = useLocale();
-  const t = (key: string) => translate(locale, `amendments.ui.${key}`);
+  const t = useAmendmentUiText(locale);
   if (state === 'idle') return null;
   return (
     <span role="status" className={cn('flex items-center gap-1 text-sm', state === 'error' ? 'text-destructive' : 'text-muted-foreground')} data-testid="amendment-save-state" data-state={state}>

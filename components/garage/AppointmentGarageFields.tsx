@@ -11,6 +11,7 @@ import { useWorkshopResources } from '@/hooks/useWorkshop';
 import { toLocalInput } from '@/lib/garage/repair-order';
 import { translate } from '@/lib/i18n/messages';
 import { vehicleLabel } from '@/lib/vehicles/format';
+import { BUSINESS_TIME_ZONE } from '@/lib/business-center/format';
 
 export type AppointmentGarageValue = { vehicleId: string; resourceId: string; interventionType: string; notifyCustomer: boolean };
 
@@ -116,7 +117,7 @@ export function AppointmentGarageFields({
         <span>
           {t('notifyCustomer')}
           <span className="block text-xs text-muted-foreground">
-            {confirmationSentAt ? t('confirmationSentAt', { date: new Date(confirmationSentAt).toLocaleString(locale === 'en' ? 'en-GB' : 'fr-LU') }) : t('notifyHint')}
+            {confirmationSentAt ? t('confirmationSentAt', { date: new Date(confirmationSentAt).toLocaleString(locale === 'en' ? 'en-GB' : 'fr-LU', { timeZone: BUSINESS_TIME_ZONE }) }) : t('notifyHint')}
           </span>
         </span>
       </label>

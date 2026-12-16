@@ -56,6 +56,7 @@ import {
 } from "@/lib/construction/project-finance";
 import { getBillingSettings } from "@/lib/construction/settings";
 import { sendAmendmentEmail } from "@/lib/email";
+import { usesVehiclesCompany } from "@/lib/industry/company-industry";
 import { createI18nKey, translate } from "@/lib/i18n/messages";
 import { notifyUsers } from "@/lib/notifications/notify";
 import { managerIdsFor } from "@/lib/notifications/recipients";
@@ -926,6 +927,7 @@ export async function sendAmendment(params: {
       pdfBuffer: pdf,
       // M09/B7: the company's term for "project" on the email's detail label (null = built-in label).
       projectTermLabel: resolveTermOverride(await loadTerminologySources(companyId), "project", locale),
+      garage: await usesVehiclesCompany(companyId),
     });
     updated = await Amendment.findOneAndUpdate({ _id: sent._id, companyId, projectId }, { $set: { pdfStorageKey: key, pdfSha256: sha256(pdf) } }, { returnDocument: "after" }).lean<AmendmentRow | null>();
   } catch (error) {

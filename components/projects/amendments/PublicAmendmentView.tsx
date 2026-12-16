@@ -14,11 +14,13 @@ import { Label } from '@/components/ui/label';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Textarea } from '@/components/ui/textarea';
 import { apiMessageText } from '@/hooks/business-query';
+import { amendmentText } from '@/lib/garage/additional-work';
 import { translate, type TranslationLocale } from '@/lib/i18n/messages';
 import { formatQuantityWithUnit } from '@/lib/materials/ui-format';
 import { publicAcceptAmendmentSchema, publicRefuseAmendmentSchema } from '@/validators/amendment.schema';
 
 type Payload = {
+  garage?: boolean;
   state: 'open' | 'accepted' | 'refused';
   company: { name: string; logoUrl: string | null; rows: string[] };
   project: { number: string | null; name: string | null };
@@ -112,7 +114,8 @@ function UnavailableCard({ reason, companyName, locale, onRetry }: { reason: Una
 }
 
 function Ready({ token, data, locale, onDecided, onUnavailable }: { token: string; data: Payload; locale: TranslationLocale; onDecided: (data: Payload) => void; onUnavailable: (reason: Unavailable, companyName: string | null) => void }) {
-  const t = (key: string, vars?: Record<string, string | number>) => translate(locale, `amendments.publicUi.${key}`, vars);
+  // Garages: « Travaux supplémentaires » (garage.amendmentWording.publicUi.*, automotive requirements §8).
+  const t = (key: string, vars?: Record<string, string | number>) => amendmentText(locale, `amendments.publicUi.${key}`, data.garage === true, vars);
   const amendment = data.amendment;
   const title = amendment.number ? t('title', { number: amendment.number }) : t('titleNoNumber');
   const actionLabel = { add: t('actionAdd'), remove: t('actionRemove'), modify_quantity: t('actionModify') } as const;
@@ -250,14 +253,26 @@ function Ready({ token, data, locale, onDecided, onUnavailable }: { token: strin
           <p className="mt-1 text-sm text-orange-950">{t('refusedBody', { company: data.company.name })}</p>
         </section>
       ) : (
-        <Decision token={token} locale={locale} onDecided={onDecided} onUnavailable={onUnavailable} />
+        <Decision token={token} locale={locale} garage={data.garage === true} onDecided={onDecided} onUnavailable={onUnavailable} />
       )}
     </>
   );
 }
 
-function Decision({ token, locale, onDecided, onUnavailable }: { token: string; locale: TranslationLocale; onDecided: (data: Payload) => void; onUnavailable: (reason: Unavailable, companyName: string | null) => void }) {
-  const t = (key: string, vars?: Record<string, string | number>) => translate(locale, `amendments.publicUi.${key}`, vars);
+function Decision({
+  token,
+  locale,
+  garage,
+  onDecided,
+  onUnavailable,
+}: {
+  token: string;
+  locale: TranslationLocale;
+  garage: boolean;
+  onDecided: (data: Payload) => void;
+  onUnavailable: (reason: Unavailable, companyName: string | null) => void;
+}) {
+  const t = (key: string, vars?: Record<string, string | number>) => amendmentText(locale, `amendments.publicUi.${key}`, garage, vars);
   const [signerName, setSignerName] = useState('');
   const [signature, setSignature] = useState<string | null>(null);
   const [accepted, setAccepted] = useState(false);

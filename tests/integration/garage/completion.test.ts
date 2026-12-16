@@ -100,7 +100,7 @@ describe("garage quality control and restitution", () => {
     const stored = await CompletionReport.findOne({ _id: reportId, companyId: A.companyId }).lean<{ pdfStorageKey: string }>();
     const bytes = await readStored(stored!.pdfStorageKey);
     const text = (await extractPdfText(bytes)).join("\n");
-    expect(text).toContain("Rapport de contrôle et restitution");
+    expect(text).toContain("Contrôle et restitution");
     expect(text).toContain("40");
     expect(text).toContain("Vidange dans 5000 km");
   });

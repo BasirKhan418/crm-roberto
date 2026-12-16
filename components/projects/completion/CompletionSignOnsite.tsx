@@ -4,7 +4,7 @@ import { useEffect, useRef, useState, type FormEvent } from 'react';
 
 import { CheckCircle2Icon, FileDownIcon, Loader2Icon, PlusIcon, SmartphoneIcon, XIcon } from 'lucide-react';
 
-import { CompletionAmendmentList, CompletionSection, CompletionWorkTable, completionT, formatCompletionDay } from '@/components/projects/completion/completion-shared';
+import { CompletionAmendmentList, CompletionRestitution, CompletionSection, CompletionWorkTable, useCompletionT, formatCompletionDay } from '@/components/projects/completion/completion-shared';
 import SignatureCanvas from '@/components/sign/SignatureCanvas';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog';
@@ -46,7 +46,7 @@ export function CompletionSignOnsite({
   locale: TranslationLocale;
   onSigned: () => Promise<unknown> | void;
 }) {
-  const t = completionT(locale);
+  const t = useCompletionT(locale);
   const [signerName, setSignerName] = useState('');
   const [signerEmail, setSignerEmail] = useState('');
   const [comments, setComments] = useState('');
@@ -198,12 +198,15 @@ export function CompletionSignOnsite({
                   <span className="font-medium">{formatCompletionDay(locale, report.completionDate)}</span>
                 </p>
                 {report.summary ? <p className="text-sm whitespace-pre-wrap break-words">{report.summary}</p> : null}
-                <CompletionSection title={t('work.title')} id="completion-onsite-work">
-                  <CompletionWorkTable lines={report.workSnapshot} locale={locale} idPrefix="completion-onsite" />
-                </CompletionSection>
+                {report.garage && report.workSnapshot.length === 0 ? null : (
+                  <CompletionSection title={t('work.title')} id="completion-onsite-work">
+                    <CompletionWorkTable lines={report.workSnapshot} locale={locale} idPrefix="completion-onsite" />
+                  </CompletionSection>
+                )}
                 <CompletionSection title={t('amendments.title')} id="completion-onsite-amendments">
                   <CompletionAmendmentList lines={report.amendmentSnapshot} locale={locale} />
                 </CompletionSection>
+                {report.garage ? <CompletionRestitution restitution={report.garage} locale={locale} idPrefix="completion-onsite-restitution" testId="completion-onsite-restitution" /> : null}
                 <p className="text-sm">{t('photos.count', { count: report.mediaIds.length })}</p>
                 <CompletionSection title={t('reservations.title')} id="completion-onsite-existing-reservations">
                   {report.reservations.length === 0 ? (

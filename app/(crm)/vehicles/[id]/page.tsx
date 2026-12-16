@@ -28,7 +28,7 @@ import { useAuthMe } from '@/hooks/useAuthMe';
 import { useTermFor } from '@/hooks/useTerm';
 import { useVehicle, type VehicleHistoryItem, type VehicleItem } from '@/hooks/useVehicles';
 import { formatDay } from '@/lib/business-center/format';
-import { getInvoiceStatusLabel, getQuoteStatusLabel, translate } from '@/lib/i18n/messages';
+import { formatInvoiceDisplayNumber, getInvoiceStatusLabel, getQuoteStatusLabel, translate } from '@/lib/i18n/messages';
 import { projectStatusLabel } from '@/components/projects/ProjectStatusBadge';
 import type { ProjectStatus } from '@/hooks/useProjects';
 import { usesVehicles } from '@/lib/industry/modules';
@@ -382,7 +382,7 @@ function History({ vehicle, history }: { vehicle: VehicleItem; history: VehicleH
       date: row.date,
       kind: t('history.invoices'),
       href: `/invoices/${row._id}`,
-      number: row.invoiceNumber,
+      number: formatInvoiceDisplayNumber(locale, row.invoiceNumber),
       title: row.subject,
       status: getInvoiceStatusLabel(locale, row.status),
       mileageKm: row.mileageKm,

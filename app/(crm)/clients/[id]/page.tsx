@@ -87,6 +87,7 @@ import { showsSiteWork, usesVehicles } from '@/lib/industry/modules';
 import { canAccessCrmPath, hasModuleActionAccess, isNavPathHidden } from '@/lib/route-access';
 import type { PermissionModuleKey } from '@/lib/permissions';
 import { companyText } from '@/lib/i18n/company-text';
+import { BUSINESS_TIME_ZONE } from '@/lib/business-center/format';
 
 
 interface ClientRecord {
@@ -518,7 +519,7 @@ export default function ClientDetailPage({ params }: { params: Promise<{ id: str
   const overdueNotes = useMemo(() => pendingNotesOf(timeline, today).overdue, [timeline, today]);
 
   const dateFormatter = useMemo(
-    () => new Intl.DateTimeFormat(locale === 'fr' ? 'fr-FR' : 'en-GB', { day: '2-digit', month: 'short', year: 'numeric' }),
+    () => new Intl.DateTimeFormat(locale === 'fr' ? 'fr-FR' : 'en-GB', { day: '2-digit', month: 'short', year: 'numeric', timeZone: BUSINESS_TIME_ZONE }),
     [locale],
   );
 

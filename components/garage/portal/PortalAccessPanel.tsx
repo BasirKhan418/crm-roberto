@@ -22,9 +22,10 @@ import { apiFieldErrors, apiMessageText } from '@/hooks/business-query';
 import { createPortalAccess, revokePortalAccess, usePortalAccess, type PortalAccessItem, type PortalTarget } from '@/hooks/usePortalAccess';
 import { PORTAL_CLAIM_DEFAULT_DAYS, PORTAL_CUSTOMER_DEFAULT_DAYS } from '@/lib/garage/portal';
 import { translate } from '@/lib/i18n/messages';
+import { BUSINESS_TIME_ZONE } from '@/lib/business-center/format';
 
 type Recipient = 'insurer' | 'expert' | 'other';
-export type PortalClaimContext = { documents: Array<{ _id: string; name: string }>; insurerEmail: string | null; expertEmail: string | null; hasInsurer: boolean; hasExpert: boolean };
+export type PortalClaimContext = { documents: Array<{ _id: string; name: string; kind?: string | null }>; insurerEmail: string | null; expertEmail: string | null; hasInsurer: boolean; hasExpert: boolean };
 
 const STATUS_VARIANT: Record<PortalAccessItem['status'], 'default' | 'secondary' | 'outline'> = { active: 'default', revoked: 'outline', expired: 'secondary' };
 
@@ -40,7 +41,7 @@ export function PortalAccessPanel({ target, canEdit, claim }: { target: PortalTa
   const [open, setOpen] = useState(false);
   const [createdUrl, setCreatedUrl] = useState<string | null>(null);
   const [revoking, setRevoking] = useState<PortalAccessItem | null>(null);
-  const dateFormat = new Intl.DateTimeFormat(locale === 'fr' ? 'fr-FR' : 'en-GB', { dateStyle: 'medium' });
+  const dateFormat = new Intl.DateTimeFormat(locale === 'fr' ? 'fr-FR' : 'en-GB', { dateStyle: 'medium', timeZone: BUSINESS_TIME_ZONE });
   const isClaim = target.kind === 'claim';
 
   const copy = async (url: string) => {
@@ -256,6 +257,7 @@ function PortalCreateDialog({ target, claim, onClose, onCreated }: { target: Por
                             onCheckedChange={(value) => setDocumentIds((current) => (value === true ? [...current, document._id] : current.filter((id) => id !== document._id)))}
                           />
                           <span className="truncate">{document.name}</span>
+                          {document.kind ? <span className="ml-auto shrink-0 text-xs text-muted-foreground">{translate(locale, `garage.claims.documents.kinds.${document.kind}`)}</span> : null}
                         </label>
                       </li>
                     ))}

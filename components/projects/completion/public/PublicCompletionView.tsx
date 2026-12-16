@@ -6,7 +6,7 @@ import { CheckCircle2Icon, FileTextIcon, Loader2Icon, PlusIcon, XCircleIcon } fr
 import { toast } from 'sonner';
 
 import { useLocale } from '@/components/providers/locale-provider';
-import { CompletionAmendmentList, CompletionSection, CompletionWorkTable, completionT, formatCompletionDay, formatInstant } from '@/components/projects/completion/completion-shared';
+import { CompletionAmendmentList, CompletionSection, CompletionGarageContext, CompletionRestitution, CompletionWorkTable, completionT, useCompletionT, formatCompletionDay, formatInstant } from '@/components/projects/completion/completion-shared';
 import SignatureCanvas from '@/components/sign/SignatureCanvas';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -28,7 +28,7 @@ import {
 type Outcome = { kind: 'signed'; signedAt: string | null } | { kind: 'refused' } | null;
 
 function Shell({ children, locale, onLocale, company }: { children: ReactNode; locale: TranslationLocale; onLocale: (locale: TranslationLocale) => void; company: string | null }) {
-  const t = completionT(locale);
+  const t = useCompletionT(locale);
   return (
     <div className="min-h-dvh bg-slate-50 text-slate-900 dark:bg-slate-950 dark:text-slate-50">
       <header className="border-b bg-white dark:bg-slate-900">
@@ -73,7 +73,7 @@ function StatePanel({ tone, title, body, testState, action }: { tone: 'info' | '
 
 /** The report, the customer's additions and the sign / refuse actions (link usable). */
 function ReadyView({ token, item, locale, onOutcome, onGone }: { token: string; item: PublicCompletion; locale: TranslationLocale; onOutcome: (outcome: Outcome) => void; onGone: () => void }) {
-  const t = completionT(locale);
+  const t = useCompletionT(locale);
   const [reservationDraft, setReservationDraft] = useState('');
   const [reservations, setReservations] = useState<string[]>([]);
   const [comments, setComments] = useState('');
@@ -191,12 +191,15 @@ function ReadyView({ token, item, locale, onOutcome, onGone }: { token: string; 
             <p className="text-sm whitespace-pre-wrap break-words">{item.summary}</p>
           </CompletionSection>
         ) : null}
-        <CompletionSection title={t('work.title')} id="public-completion-work">
-          <CompletionWorkTable lines={item.workSnapshot} locale={locale} idPrefix="public-completion" />
-        </CompletionSection>
+        {item.garage && item.workSnapshot.length === 0 ? null : (
+          <CompletionSection title={t('work.title')} id="public-completion-work">
+            <CompletionWorkTable lines={item.workSnapshot} locale={locale} idPrefix="public-completion" />
+          </CompletionSection>
+        )}
         <CompletionSection title={t('amendments.title')} id="public-completion-amendments">
           <CompletionAmendmentList lines={item.amendments} locale={locale} />
         </CompletionSection>
+        {item.restitution ? <CompletionRestitution restitution={item.restitution} locale={locale} idPrefix="public-completion-restitution" testId="public-completion-restitution" /> : null}
         <p className="text-sm">{t('public.photoCount', { count: item.photoCount })}</p>
         <CompletionSection title={t('reservations.title')} id="public-completion-reservations">
           {item.reservations.length === 0 ? (
@@ -333,8 +336,11 @@ function ReadyView({ token, item, locale, onOutcome, onGone }: { token: string; 
  */
 export function PublicCompletionView({ token }: { token: string }) {
   const { locale, setLocale } = useLocale();
-  const t = completionT(locale);
   const { state, mutate } = usePublicCompletion(token);
+  // Garage wording (§14) from the payload; kept once known so the thank-you panels after signing keep it too.
+  const [garage, setGarage] = useState(false);
+  if (!garage && state?.kind === 'ready' && state.item.garage === true) setGarage(true);
+  const t = completionT(locale, garage);
   const [outcome, setOutcome] = useState<Outcome>(null);
   const company = state?.kind === 'ready' ? state.item.company.name : null;
 
@@ -382,9 +388,11 @@ export function PublicCompletionView({ token }: { token: string }) {
   }
 
   return (
-    <Shell locale={locale} onLocale={setLocale} company={company}>
-      {content}
-    </Shell>
+    <CompletionGarageContext.Provider value={garage}>
+      <Shell locale={locale} onLocale={setLocale} company={company}>
+        {content}
+      </Shell>
+    </CompletionGarageContext.Provider>
   );
 }
 

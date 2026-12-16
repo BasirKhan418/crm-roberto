@@ -4,8 +4,11 @@ import { useState } from 'react';
 
 import { Badge } from '@/components/ui/badge';
 import { PriceDisplay } from '@/components/ui/PriceDisplay';
+import { useAuthMe } from '@/hooks/useAuthMe';
 import type { AmendmentStatus } from '@/lib/construction/constants';
+import { amendmentText } from '@/lib/garage/additional-work';
 import { translate, type TranslationLocale } from '@/lib/i18n/messages';
+import { usesVehicles } from '@/lib/industry/modules';
 import { cn } from '@/lib/utils';
 
 /**
@@ -15,6 +18,16 @@ import { cn } from '@/lib/utils';
  *  - AmendmentStatusBadge: text + colour (colour is never the only signal).
  *  - formatDateTime / formatDay: Luxembourg time in the user's locale.
  */
+/**
+ * The `amendments.ui.*` texts of the CRM screens; garages read « Travaux supplémentaires » / "Additional work"
+ * (garage.amendmentWording.ui.*, automotive requirements §8) where they have their own wording.
+ */
+export function useAmendmentUiText(locale: TranslationLocale) {
+  const { user } = useAuthMe();
+  const garage = usesVehicles(user);
+  return (key: string, vars?: Record<string, string | number>) => amendmentText(locale, `amendments.ui.${key}`, garage, vars);
+}
+
 export function CentsOrHidden({ cents, locale, className }: { cents: number | null | undefined; locale: TranslationLocale; className?: string }) {
   if (cents === undefined || cents === null || !Number.isFinite(cents)) return null;
   return <PriceDisplay cents={cents} locale={locale === 'fr' ? 'fr-FR' : 'en-GB'} className={cn('tabular-nums', className)} />;

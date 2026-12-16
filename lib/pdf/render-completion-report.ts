@@ -21,6 +21,7 @@ import { translate, type TranslationLocale } from "@/lib/i18n/messages";
 import { CompletionReportPdfTemplate, type CompletionPdfData, type CompletionPdfLabels } from "@/lib/pdf/CompletionReportPdfTemplate";
 import { getStorageDriver } from "@/lib/storage/driver";
 import { withTermLabels } from "@/lib/terminology";
+import { completionText } from "@/lib/garage/additional-work";
 import { usesVehiclesCompany } from "@/lib/industry/company-industry";
 
 type ObjectIdT = mongoose.Types.ObjectId;
@@ -119,7 +120,9 @@ export async function renderCompletionReportPdf(params: {
   signature: CompletionPdfSignature | null;
 }): Promise<Buffer> {
   const { locale, report } = params;
-  const t = (key: string, vars?: Record<string, string | number>) => translate(locale, `completion.pdf.${key}`, vars);
+  // Garages (automotive requirements §14) read the « Contrôle et restitution » wording.
+  const garageMode = await usesVehiclesCompany(report.companyId);
+  const t = (key: string, vars?: Record<string, string | number>) => completionText(locale, `completion.pdf.${key}`, garageMode, vars);
 
   const scope = await loadTenantScope(report.companyId);
   const owner = await resolveCompanyOwnerUserId({ userId: String(report.companyId), companyId: report.companyId });
@@ -141,7 +144,6 @@ export async function renderCompletionReportPdf(params: {
   const signature = params.signature;
   // Garages (automotive requirements §14): "quality control & restitution" title, the restitution block, and no empty
   // work-item table (repair orders have no work items).
-  const garageMode = await usesVehiclesCompany(report.companyId);
   const g = (key: string, vars?: Record<string, string | number>) => translate(locale, `garage.completion.pdf.${key}`, vars);
   const garageBlock = garageMode
     ? {

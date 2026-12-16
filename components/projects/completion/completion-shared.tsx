@@ -1,11 +1,12 @@
 'use client';
 
-import type { ReactNode } from 'react';
+import { createContext, useContext, type ReactNode } from 'react';
 
 import { formatPlanningDay } from '@/components/planning/planning-shared';
 import { PriceDisplay } from '@/components/ui/PriceDisplay';
 import type { CompletionAmendmentLine, CompletionWorkLine } from '@/hooks/useCompletionReports';
 import type { CompletionStatus } from '@/lib/construction/constants';
+import { completionText } from '@/lib/garage/additional-work';
 import { translate, type TranslationLocale } from '@/lib/i18n/messages';
 import { cn } from '@/lib/utils';
 
@@ -13,8 +14,15 @@ import { cn } from '@/lib/utils';
 
 export const intlLocale = (locale: TranslationLocale) => (locale === 'fr' ? 'fr-FR' : 'en-GB');
 
-export function completionT(locale: TranslationLocale) {
-  return (key: string, vars?: Record<string, string | number>) => translate(locale, `completion.ui.${key}`, vars);
+export function completionT(locale: TranslationLocale, garage = false) {
+  return (key: string, vars?: Record<string, string | number>) => completionText(locale, `completion.ui.${key}`, garage, vars);
+}
+
+/** Garages read the « Contrôle et restitution » wording (§14): set by the Completion tab and the public page. */
+export const CompletionGarageContext = createContext(false);
+
+export function useCompletionT(locale: TranslationLocale) {
+  return completionT(locale, useContext(CompletionGarageContext));
 }
 
 /** "YYYY-MM-DD" → long day label in the user locale (UTC: days are calendar days). */
@@ -38,9 +46,10 @@ const STATUS_CLASSES: Record<CompletionStatus, string> = {
 
 /** Status as text (never colour alone). */
 export function CompletionStatusBadge({ status, locale, className }: { status: CompletionStatus; locale: TranslationLocale; className?: string }) {
+  const t = useCompletionT(locale);
   return (
     <span className={cn('inline-flex items-center rounded-full border px-2 py-0.5 text-xs font-medium', STATUS_CLASSES[status], className)} data-testid="completion-status" data-status={status}>
-      {completionT(locale)(`status.${status}`)}
+      {t(`status.${status}`)}
     </span>
   );
 }
@@ -53,7 +62,7 @@ const percent = (locale: TranslationLocale, value: number) => `${new Intl.Number
  * exists only when the API sent amounts (technicians / hidden amounts: no column at all, never "€0.00").
  */
 export function CompletionWorkTable({ lines, locale, idPrefix }: { lines: CompletionWorkLine[]; locale: TranslationLocale; idPrefix: string }) {
-  const t = completionT(locale);
+  const t = useCompletionT(locale);
   const showAmounts = lines.some((line) => typeof line.contractAmountExclTax === 'number');
   if (lines.length === 0) return <p className="text-sm text-muted-foreground">{t('work.empty')}</p>;
   return (
@@ -131,7 +140,7 @@ export function CompletionWorkTable({ lines, locale, idPrefix }: { lines: Comple
 
 /** Accepted amendments (number, title; the amount only when the API sent it). */
 export function CompletionAmendmentList({ lines, locale }: { lines: CompletionAmendmentLine[]; locale: TranslationLocale }) {
-  const t = completionT(locale);
+  const t = useCompletionT(locale);
   if (lines.length === 0) return <p className="text-sm text-muted-foreground">{t('amendments.empty')}</p>;
   return (
     <ul className="divide-y rounded-md border text-sm">
@@ -164,5 +173,35 @@ export function CompletionSection({ title, id, children, actions }: { title: str
       </div>
       {children}
     </section>
+  );
+}
+
+type Restitution = { finalMileageKm?: number | null; testDrive?: boolean | null; testDriveNotes?: string | null; recommendations?: string | null };
+
+/** Garage « Restitution » block (§14): final mileage, test drive, recommendations (internal view and public page). */
+export function CompletionRestitution({ restitution, locale, idPrefix, testId }: { restitution: Restitution; locale: TranslationLocale; idPrefix: string; testId: string }) {
+  const g = (key: string) => translate(locale, `garage.completion.${key}`);
+  return (
+    <CompletionSection title={g('section')} id={idPrefix}>
+      <dl className="grid gap-3 text-sm sm:grid-cols-2" data-testid={testId}>
+        <div>
+          <dt className="text-xs text-muted-foreground">{g('finalMileage')}</dt>
+          <dd className="font-medium">{restitution.finalMileageKm != null ? `${restitution.finalMileageKm.toLocaleString(intlLocale(locale))} km` : '—'}</dd>
+        </div>
+        <div>
+          <dt className="text-xs text-muted-foreground">{g('testDrive')}</dt>
+          <dd className="font-medium">
+            {restitution.testDrive == null ? '—' : g(restitution.testDrive ? 'testDriveDone' : 'testDriveNotDone')}
+            {restitution.testDriveNotes ? <span className="block text-xs font-normal text-muted-foreground">{restitution.testDriveNotes}</span> : null}
+          </dd>
+        </div>
+        {restitution.recommendations ? (
+          <div className="sm:col-span-2">
+            <dt className="text-xs text-muted-foreground">{g('recommendations')}</dt>
+            <dd className="whitespace-pre-wrap break-words">{restitution.recommendations}</dd>
+          </div>
+        ) : null}
+      </dl>
+    </CompletionSection>
   );
 }

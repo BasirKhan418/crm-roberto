@@ -19,7 +19,7 @@ import {
 import { useOpenFeedback } from "@/components/feedback/feedback-dialog"
 import { Skeleton } from "@/components/ui/skeleton"
 import { WorkspaceSwitcher } from "@/components/workspace-switcher"
-import { BoxesIcon, Building2Icon, CarFrontIcon, ChevronRightIcon, LifeBuoyIcon, CalendarIcon, CalendarClockIcon, CalendarOffIcon, ClipboardCheckIcon, CalendarRangeIcon, ClipboardListIcon, CompassIcon, DiscIcon, DraftingCompassIcon, HandshakeIcon, HardHatIcon, KeyRoundIcon, SearchCheckIcon, ShieldCheckIcon, CheckSquareIcon, FileDownIcon, FileSpreadsheetIcon, FilesIcon, FileTextIcon, FolderKanbanIcon, LandmarkIcon, LayoutDashboardIcon, LayoutGridIcon, MessageSquareIcon, NotebookPenIcon, PackageSearchIcon, ReceiptTextIcon, SettingsIcon, ShieldAlertIcon, SunriseIcon, TruckIcon, UserPlusIcon, UsersIcon, WalletCardsIcon, WrenchIcon } from "lucide-react"
+import { ActivityIcon, BadgeCheckIcon, BellRingIcon, ClipboardPenIcon, FileQuestionIcon, ScaleIcon, ScanSearchIcon, BoxesIcon, Building2Icon, CarFrontIcon, ChevronRightIcon, LifeBuoyIcon, CalendarIcon, CalendarClockIcon, CalendarOffIcon, ClipboardCheckIcon, CalendarRangeIcon, ClipboardListIcon, CompassIcon, DiscIcon, DraftingCompassIcon, HandshakeIcon, HardHatIcon, KeyRoundIcon, SearchCheckIcon, ShieldCheckIcon, CheckSquareIcon, FileDownIcon, FileSpreadsheetIcon, FilesIcon, FileTextIcon, FolderKanbanIcon, LandmarkIcon, LayoutDashboardIcon, LayoutGridIcon, MessageSquareIcon, NotebookPenIcon, PackageSearchIcon, ReceiptTextIcon, SettingsIcon, ShieldAlertIcon, SunriseIcon, TruckIcon, UserPlusIcon, UsersIcon, WalletCardsIcon, WrenchIcon } from "lucide-react"
 import { useLocale } from "@/components/providers/locale-provider"
 import { useAuthMe } from "@/hooks/useAuthMe"
 import { canAccessCrmPath, getSettingsLandingPath, isNavPathHidden } from "@/lib/route-access"
@@ -56,6 +56,13 @@ const ICONS: Record<NavEntryKey, React.ReactNode> = {
   inspections: <ClipboardCheckIcon />,
   workshopBoard: <LayoutGridIcon />,
   claims: <ShieldAlertIcon />,
+  receptions: <ClipboardPenIcon />,
+  repairTracking: <ActivityIcon />,
+  qualityControl: <BadgeCheckIcon />,
+  customerReminders: <BellRingIcon />,
+  expertises: <ScanSearchIcon />,
+  coverageRequests: <FileQuestionIcon />,
+  claimDecisions: <ScaleIcon />,
   construction: <HardHatIcon />,
   projects: <FolderKanbanIcon />,
   tenders: <FileSpreadsheetIcon />,
@@ -89,7 +96,14 @@ const PATH_ENTRIES: ReadonlyArray<{ key: NavEntryKey; url: string }> = [
   { key: "maintenance", url: "/vehicles/maintenance" },
   { key: "inspections", url: "/vehicles/inspections" },
   { key: "workshopBoard", url: "/planning/workshop" },
+  { key: "receptions", url: "/projects/receptions" },
+  { key: "repairTracking", url: "/projects/tracking" },
+  { key: "qualityControl", url: "/projects/quality" },
+  { key: "customerReminders", url: "/vehicles/customer-reminders" },
   { key: "claims", url: "/claims" },
+  { key: "expertises", url: "/claims/expertises" },
+  { key: "coverageRequests", url: "/claims/coverage" },
+  { key: "claimDecisions", url: "/claims/decisions" },
   { key: "catalogue", url: "/catalogue" },
   { key: "tenders", url: "/tenders" },
   { key: "planning", url: "/planning" },
@@ -104,6 +118,9 @@ const PATH_ENTRIES: ReadonlyArray<{ key: NavEntryKey; url: string }> = [
   { key: "notes", url: "/notes" },
 ]
 
+/** Entries of trades with vehicles (garages) only. */
+const GARAGE_ONLY_ENTRIES = new Set<NavEntryKey>(["vehicles", "tyres", "maintenance", "inspections", "customerReminders", "workshopBoard", "receptions", "repairTracking", "qualityControl", "claims", "expertises", "coverageRequests", "claimDecisions"])
+
 /** Entries whose label is a company term (useTerm termOr: unchanged without terminology). */
 const TERM_LABELS: Partial<Record<NavEntryKey, { labelKey: string; term: string }>> = {
   projects: { labelKey: "projects.entityNamePlural", term: "project" },
@@ -117,7 +134,14 @@ const GARAGE_LABELS: Partial<Record<NavEntryKey, string>> = {
   tyres: "garage.nav.tyres",
   inspections: "garage.nav.inspections",
   workshopBoard: "garage.nav.workshopBoard",
+  receptions: "garage.nav.receptions",
+  repairTracking: "garage.nav.repairTracking",
+  qualityControl: "garage.nav.qualityControl",
+  customerReminders: "garage.nav.customerReminders",
   claims: "garage.nav.claims",
+  expertises: "garage.nav.expertises",
+  coverageRequests: "garage.nav.coverageRequests",
+  claimDecisions: "garage.nav.claimDecisions",
 }
 const MODULE_LABELS: Partial<Record<NavEntryKey, string>> = {
   calendar: "calendar.title",
@@ -262,7 +286,9 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
     if (isNavPathHidden(url, hiddenModules)) continue
     // Garage sector: the vehicles page for trades with vehicles only; field-service trades (garage) have no
     // construction-site dashboard nor tenders.
-    if ((key === "vehicles" || key === "tyres" || key === "maintenance" || key === "inspections" || key === "workshopBoard" || key === "claims") && !usesVehicles(user)) continue
+    if (GARAGE_ONLY_ENTRIES.has(key) && !usesVehicles(user)) continue
+    // Workshop lists of repair orders: the construction module too (repair orders are construction projects).
+    if ((key === "receptions" || key === "repairTracking" || key === "qualityControl") && user?.featureFlags?.construction !== true) continue
     if ((key === "construction" || key === "tenders") && isFieldServiceUser(user)) continue
     if (canAccessCrmPath(url, user?.role, user?.modulePermissions, user?.featureFlags)) urls.set(key, url)
   }

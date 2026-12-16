@@ -12,7 +12,7 @@ import { Button } from '@/components/ui/button';
 import { apiMessageText } from '@/hooks/business-query';
 import { useAuthMe } from '@/hooks/useAuthMe';
 import { invoiceAmendment, type AmendmentView } from '@/hooks/useProjectAmendments';
-import { translate } from '@/lib/i18n/messages';
+import { formatInvoiceDisplayNumber, translate } from '@/lib/i18n/messages';
 import { usesVehicles } from '@/lib/industry/modules';
 import { hasModuleActionAccess } from '@/lib/route-access';
 
@@ -51,7 +51,7 @@ export function AmendmentInvoiceAction({ projectId, item, onInvoiced }: { projec
       if (existing) onInvoiced();
       return;
     }
-    toast.success(t('invoiced', { number: result.data.item.invoiceNumber }));
+    toast.success(t('invoiced', { number: formatInvoiceDisplayNumber(locale, result.data.item.invoiceNumber) }));
     onInvoiced();
     router.push(`/invoices/${result.data.item.invoiceId}`);
   }

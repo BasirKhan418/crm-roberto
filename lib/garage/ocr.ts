@@ -11,6 +11,18 @@ import { convertHeicToPng } from "@/lib/media/heic";
 
 export const GARAGE_OCR_MAX_PAGES = 2;
 const OCR_DPI = 200;
+/** Phone photos (12 MP and more) are reduced first: enough for printed text, and far quicker to read. */
+const OCR_MAX_SIDE = 2400;
+
+async function fitImage(image: Buffer): Promise<Buffer> {
+  try {
+    // Loaded on demand like everywhere else (native module, never imported at top level).
+    const sharp = (await import("sharp")).default;
+    return await sharp(image).rotate().resize({ width: OCR_MAX_SIDE, height: OCR_MAX_SIDE, fit: "inside", withoutEnlargement: true }).png().toBuffer();
+  } catch {
+    return image;
+  }
+}
 
 async function pagesOf(bytes: Uint8Array, mimeType: string, maxPages: number): Promise<Buffer[]> {
   if (mimeType === "application/pdf") {
@@ -23,8 +35,8 @@ async function pagesOf(bytes: Uint8Array, mimeType: string, maxPages: number): P
     }
     return pages;
   }
-  if (mimeType === "image/heic") return [await convertHeicToPng(bytes)];
-  return [Buffer.from(bytes)];
+  if (mimeType === "image/heic") return [await fitImage(await convertHeicToPng(bytes))];
+  return [await fitImage(Buffer.from(bytes))];
 }
 
 /** The text of the first pages (lines kept), or "" when nothing is read. */

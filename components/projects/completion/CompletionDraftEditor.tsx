@@ -9,7 +9,7 @@ import { AssistedReportButton } from '@/components/garage/AssistedReportButton';
 import { appendDictation, DictationButton } from '@/components/garage/DictationButton';
 import { CompletionPhotoPicker, type PhotoGroups } from '@/components/projects/completion/CompletionPhotoPicker';
 import { CompletionReservationsEditor, type ReservationDraft } from '@/components/projects/completion/CompletionReservationsEditor';
-import { CompletionAmendmentList, CompletionSection, CompletionWorkTable, completionT } from '@/components/projects/completion/completion-shared';
+import { CompletionAmendmentList, CompletionSection, CompletionWorkTable, useCompletionT } from '@/components/projects/completion/completion-shared';
 import { Button } from '@/components/ui/button';
 import ErrorMessage from '@/components/ui/ErrorMessage';
 import { Input } from '@/components/ui/input';
@@ -91,7 +91,7 @@ export function CompletionDraftEditor({
   onSaved: () => Promise<unknown> | void;
   onDirtyChange: (dirty: boolean) => void;
 }) {
-  const t = completionT(locale);
+  const t = useCompletionT(locale);
   const { user } = useAuthMe();
   const garageMode = usesVehicles(user);
   const tg = (key: string) => translate(locale, `garage.completion.${key}`);

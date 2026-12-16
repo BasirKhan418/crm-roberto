@@ -10,13 +10,14 @@ import { CompletionDraftEditor } from '@/components/projects/completion/Completi
 import { CompletionReportView } from '@/components/projects/completion/CompletionReportView';
 import { CompletionSendRemoteDialog } from '@/components/projects/completion/CompletionSendRemoteDialog';
 import { CompletionSignOnsite } from '@/components/projects/completion/CompletionSignOnsite';
-import { CompletionStatusBadge, completionT, formatCompletionDay } from '@/components/projects/completion/completion-shared';
+import { CompletionGarageContext, CompletionStatusBadge, useCompletionT, formatCompletionDay } from '@/components/projects/completion/completion-shared';
 import { Button } from '@/components/ui/button';
 import EmptyState from '@/components/ui/EmptyState';
 import ErrorMessage from '@/components/ui/ErrorMessage';
 import { Skeleton } from '@/components/ui/skeleton';
 import { apiMessageText } from '@/hooks/business-query';
 import { useAuthMe } from '@/hooks/useAuthMe';
+import { usesVehicles } from '@/lib/industry/modules';
 import { completionApi, useCompletionPhotoGroups, useCompletionReports, type CompletionReport } from '@/hooks/useCompletionReports';
 import { useProject } from '@/hooks/useProject';
 import { normalizeRole } from '@/lib/permissions';
@@ -37,8 +38,17 @@ const FIELD_STAFF = new Set(['technician', 'standard_user']);
  *    signature (completion:manage), new version (completion:manage; sent / refused / signed).
  */
 export function ProjectCompletionTab({ projectId }: { projectId: string }) {
+  const { user } = useAuthMe();
+  return (
+    <CompletionGarageContext.Provider value={usesVehicles(user)}>
+      <CompletionTabContent projectId={projectId} />
+    </CompletionGarageContext.Provider>
+  );
+}
+
+function CompletionTabContent({ projectId }: { projectId: string }) {
   const { locale } = useLocale();
-  const t = completionT(locale);
+  const t = useCompletionT(locale);
   const { user } = useAuthMe();
   const access = (action: 'create' | 'edit' | 'manage') => hasModuleActionAccess({ role: user?.role, modulePermissions: user?.modulePermissions, moduleKey: 'completion', action });
   const canCreate = access('create');

@@ -29,6 +29,21 @@ export type ClaimStatus = (typeof CLAIM_STATUSES)[number];
 export const CLAIM_DECISION_STATUSES = ["partially_approved", "approved", "refused"] as const satisfies ReadonlyArray<ClaimStatus>;
 export type ClaimDecision = (typeof CLAIM_DECISION_STATUSES)[number];
 
+/**
+ * Groups of statuses behind the « Sinistres & Assurances » menu entries (§1): « Expertises », « Demandes de prise en
+ * charge » and « Suivi des accords et refus ». Used as the list's `status` filter, like "pending".
+ */
+export const CLAIM_STAGES = {
+  expertise: ["expert_appointed", "expertise_scheduled"],
+  coverage: ["documents_pending", "quotation_submitted", "waiting_approval"],
+  decisions: ["partially_approved", "approved", "refused"],
+} as const satisfies Record<string, ReadonlyArray<ClaimStatus>>;
+export type ClaimStage = keyof typeof CLAIM_STAGES;
+export const CLAIM_STAGE_KEYS = Object.keys(CLAIM_STAGES) as ClaimStage[];
+export function isClaimStage(value: string | null | undefined): value is ClaimStage {
+  return Boolean(value) && Object.prototype.hasOwnProperty.call(CLAIM_STAGES, value as string);
+}
+
 /** Statuses after which the claim no longer counts as pending on the dashboard. */
 export const CLAIM_DONE_STATUSES = ["refused", "settled", "closed"] as const satisfies ReadonlyArray<ClaimStatus>;
 

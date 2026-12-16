@@ -142,6 +142,7 @@ const settingsMessages = {
       workflows: 'Workflows',
       companyDefaults: 'Company defaults',
       siteReminders: 'Reminders (sites)',
+      siteRemindersGarage: 'Reminders (team)',
       checklists: 'Checklists',
       maintenance: 'Maintenance',
       workshop: 'Workshop',
@@ -167,6 +168,7 @@ const settingsMessages = {
       workflows: 'Flux de validation',
       companyDefaults: 'Paramètres par défaut',
       siteReminders: 'Rappels (chantiers)',
+      siteRemindersGarage: 'Rappels (équipe)',
       checklists: 'Check-lists',
       maintenance: 'Entretien',
       workshop: 'Atelier',
@@ -322,7 +324,7 @@ export default function SettingsLayout({ children }: { children: ReactNode }) {
                   )}
                 >
                   {item.icon}
-                  <span className="leading-tight">{t.nav[item.key]}</span>
+                  <span className="leading-tight">{item.key === 'siteReminders' && garage ? t.nav.siteRemindersGarage : t.nav[item.key]}</span>
                 </Link>
               );
             })}

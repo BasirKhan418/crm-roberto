@@ -13,6 +13,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { Skeleton } from '@/components/ui/skeleton';
 import { Table, TableBody, TableCell, TableFooter, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { apiMessageText } from '@/hooks/business-query';
+import { formatInvoiceDisplayNumber } from '@/lib/i18n/messages';
 import { invoiceClaimPayer, useClaimBilling, type ClaimItem, type ClaimPayerRow } from '@/hooks/useClaims';
 import { formatCents } from '@/lib/construction/billing-ui';
 
@@ -32,7 +33,7 @@ export function ClaimBillingTab({ claim, canInvoice, onChanged }: { claim: Claim
     const result = await invoiceClaimPayer(claim._id, payer, locale === 'en' ? 'en' : 'fr');
     setBusy(null);
     if (!result.ok) return void toast.error(apiMessageText(locale, result.message));
-    toast.success(t('billing.created', { number: result.data.item.invoiceNumber }));
+    toast.success(t('billing.created', { number: formatInvoiceDisplayNumber(locale, result.data.item.invoiceNumber) }));
     void mutate();
     onChanged();
   }
@@ -77,7 +78,7 @@ export function ClaimBillingTab({ claim, canInvoice, onChanged }: { claim: Claim
                       {row.invoice ? (
                         <div className="flex flex-wrap items-center gap-2">
                           <Link href={`/invoices/${row.invoice._id}`} className="font-medium underline-offset-4 hover:underline">
-                            {row.invoice.invoiceNumber}
+                            {formatInvoiceDisplayNumber(locale, row.invoice.invoiceNumber)}
                           </Link>
                           <InvoiceStatusBadge status={row.invoice.status as InvoiceStatus} locale={locale} />
                         </div>

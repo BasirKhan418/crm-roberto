@@ -24,6 +24,7 @@ import type { ProjectStatusValue } from '@/lib/projects/status';
 import type { TaskStatus } from '@/lib/tasks/constants';
 import type { TenderStatus } from '@/lib/tenders/constants';
 import type { TicketStatus } from '@/lib/tickets/constants';
+import { BUSINESS_TIME_ZONE } from '@/lib/business-center/format';
 
 const intlLocale = (locale: TranslationLocale) => (locale === 'fr' ? 'fr-FR' : 'en-GB');
 
@@ -56,8 +57,9 @@ export function OverviewStatus({ section, row }: { section: OverviewSection; row
 
 /** "12 déc. 2026", "14 déc. 2026, 09:00 – 10:30", "1 déc. 2026 – 20 déc. 2026", "… · échéance 31 déc. 2026". */
 export function overviewDates(section: OverviewSection, row: OverviewRow, locale: TranslationLocale): string {
-  const day = new Intl.DateTimeFormat(intlLocale(locale), { day: 'numeric', month: 'short', year: 'numeric' });
-  const time = new Intl.DateTimeFormat(intlLocale(locale), { hour: '2-digit', minute: '2-digit' });
+  // Luxembourg wall time, like the calendar and the planning (whatever the viewer's time zone).
+  const day = new Intl.DateTimeFormat(intlLocale(locale), { day: 'numeric', month: 'short', year: 'numeric', timeZone: BUSINESS_TIME_ZONE });
+  const time = new Intl.DateTimeFormat(intlLocale(locale), { hour: '2-digit', minute: '2-digit', timeZone: BUSINESS_TIME_ZONE });
   const start = row.date ? new Date(row.date) : null;
   const end = row.endDate ? new Date(row.endDate) : null;
   if (section === 'planning' && start && end && !row.allDay && day.format(start) === day.format(end)) {

@@ -20,6 +20,7 @@ import { apiMessageText } from '@/hooks/business-query';
 import { deleteTyreSet, useTyreSet, useTyreSets, type TyreSetItem } from '@/hooks/useTyres';
 import { formatCents } from '@/lib/construction/billing-ui';
 import { TYRE_SEASONS, TYRE_SET_STATUSES, TYRE_TRANSITIONS, type TyreAction } from '@/lib/garage/tyres';
+import { BUSINESS_TIME_ZONE } from '@/lib/business-center/format';
 
 export type TyreRights = { canEdit: boolean; canDelete: boolean };
 
@@ -135,8 +136,9 @@ function TyreDetailSheet({ id, rights, onOpenChange, onChanged }: { id: string |
   const [action, setAction] = useState<TyreAction | null>(null);
   const [editOpen, setEditOpen] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
-  const dateFormat = new Intl.DateTimeFormat(locale === 'fr' ? 'fr-FR' : 'en-GB', { dateStyle: 'medium' });
-  const dateTimeFormat = new Intl.DateTimeFormat(locale === 'fr' ? 'fr-FR' : 'en-GB', { dateStyle: 'medium', timeStyle: 'short' });
+  const [swapOpen, setSwapOpen] = useState(false);
+  const dateFormat = new Intl.DateTimeFormat(locale === 'fr' ? 'fr-FR' : 'en-GB', { dateStyle: 'medium', timeZone: BUSINESS_TIME_ZONE });
+  const dateTimeFormat = new Intl.DateTimeFormat(locale === 'fr' ? 'fr-FR' : 'en-GB', { dateStyle: 'medium', timeStyle: 'short', timeZone: BUSINESS_TIME_ZONE });
 
   const refresh = (item?: TyreSetItem) => {
     if (item) void mutate({ success: true, item }, { revalidate: false });
@@ -165,7 +167,10 @@ function TyreDetailSheet({ id, rights, onOpenChange, onChanged }: { id: string |
     <Sheet open={id !== null} onOpenChange={onOpenChange}>
       <SheetContent className="w-full overflow-y-auto sm:max-w-lg" data-testid="tyre-detail">
         {!set ? (
-          <Skeleton className="m-4 h-64" />
+          <>
+            <SheetTitle className="sr-only">{t('title')}</SheetTitle>
+            <Skeleton className="m-4 h-64" />
+          </>
         ) : (
           <>
             <SheetHeader>
@@ -208,6 +213,12 @@ function TyreDetailSheet({ id, rights, onOpenChange, onChanged }: { id: string |
                       {t(`actions.${value}`)}
                     </Button>
                   ))}
+                  {set.status === 'stored' && set.vehicle ? (
+                    <Button type="button" size="sm" variant="secondary" className="min-h-9" onClick={() => setSwapOpen(true)} data-testid="tyre-detail-swap">
+                      <ArrowLeftRightIcon className="size-4" aria-hidden />
+                      {t('actions.swap')}
+                    </Button>
+                  ) : null}
                   <Button type="button" size="sm" variant="outline" className="min-h-9" onClick={() => setEditOpen(true)}>
                     <PencilIcon className="size-4" aria-hidden />
                     {t('actions.edit')}
@@ -244,6 +255,9 @@ function TyreDetailSheet({ id, rights, onOpenChange, onChanged }: { id: string |
               </section>
             </div>
             <TyreActionDialog key={`${set._id}:${action ?? ''}`} set={set} action={action} onOpenChange={(open) => !open && setAction(null)} onDone={refresh} />
+            {set.vehicle ? (
+              <TyreSwapDialog key={swapOpen ? `swap-${set._id}` : 'swap-closed'} vehicleId={set.vehicle._id} initialMountId={set._id} open={swapOpen} onOpenChange={setSwapOpen} onDone={() => refresh()} />
+            ) : null}
             <TyreFormDialog key={`edit:${set._id}:${editOpen}`} open={editOpen} onOpenChange={setEditOpen} set={set} onSaved={refresh} />
             <AlertDialog open={confirmDelete} onOpenChange={setConfirmDelete}>
               <AlertDialogContent>

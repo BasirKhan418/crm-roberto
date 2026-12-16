@@ -15,7 +15,14 @@ export type NavEntryKey =
   | 'tyres'
   | 'inspections'
   | 'workshopBoard'
+  | 'receptions'
+  | 'repairTracking'
+  | 'qualityControl'
+  | 'customerReminders'
   | 'claims'
+  | 'expertises'
+  | 'coverageRequests'
+  | 'claimDecisions'
   | 'construction'
   | 'projects'
   | 'tenders'
@@ -47,17 +54,18 @@ export const NAV_GROUPS = [
 
 /**
  * Garages (industry capability "vehicles"): the menu of the automotive requirements §1. Repair orders are the projects
- * (company terminology), the workshop planning is the planning, spare parts are the materials. Entries without a page
- * yet (reception, claims, tyres…) are added with their screens.
+ * (company terminology), the workshop planning is the planning, spare parts are the materials. Reception, repair
+ * tracking and quality control are lists of repair orders; expertises, coverage requests and decisions are the claims
+ * of a group of statuses. The workshop board and tasks are kept next to the planning.
  */
 export const GARAGE_NAV_GROUPS = [
   { key: 'workspace', entries: ['field', 'dashboard', 'calendar'] },
   { key: 'contacts', entries: CONTACT_CATEGORIES },
-  { key: 'workshop', entries: ['vehicles', 'tyres', 'projects', 'planning', 'workshopBoard', 'tasks'] },
-  { key: 'claims', entries: ['claims'] },
+  { key: 'workshop', entries: ['vehicles', 'receptions', 'projects', 'planning', 'repairTracking', 'qualityControl', 'workshopBoard', 'tasks'] },
+  { key: 'claims', entries: ['claims', 'expertises', 'coverageRequests', 'claimDecisions'] },
   { key: 'sales', entries: ['catalogue', 'quotes', 'invoices'] },
-  { key: 'purchasing', entries: ['materials', 'purchaseOrders', 'expenses'] },
-  { key: 'maintenance', entries: ['maintenance', 'inspections'] },
+  { key: 'purchasing', entries: ['materials', 'tyres', 'purchaseOrders', 'expenses'] },
+  { key: 'maintenance', entries: ['maintenance', 'inspections', 'customerReminders'] },
   { key: 'internal', entries: ['documents', 'tickets', 'absences', 'notes', 'exports'] },
   { key: 'configuration', entries: ['settings', 'companyProfile'] },
 ] as const satisfies ReadonlyArray<{ key: string; entries: ReadonlyArray<NavEntryKey> }>;

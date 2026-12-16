@@ -20,6 +20,7 @@ import { saveFleetAgreement, useFleet, type FleetAgreement } from '@/hooks/useFl
 import { formatCents } from '@/lib/construction/billing-ui';
 import { translate } from '@/lib/i18n/messages';
 import { cn } from '@/lib/utils';
+import { BUSINESS_TIME_ZONE } from '@/lib/business-center/format';
 
 const toDateInput = (value: string | null) => (value ? value.slice(0, 10) : '');
 
@@ -33,7 +34,7 @@ export function FleetOverview({ clientId, canEdit }: { clientId: string; canEdit
   const t = (key: string, vars?: Record<string, string | number>) => translate(locale, `garage.fleet.${key}`, vars);
   const { fleet, isLoading, error, mutate } = useFleet(clientId);
   const money = (cents: number) => formatCents(locale === 'en' ? 'en' : 'fr', cents);
-  const dateFormat = new Intl.DateTimeFormat(locale === 'fr' ? 'fr-FR' : 'en-GB', { dateStyle: 'medium' });
+  const dateFormat = new Intl.DateTimeFormat(locale === 'fr' ? 'fr-FR' : 'en-GB', { dateStyle: 'medium', timeZone: BUSINESS_TIME_ZONE });
 
   if (error && !fleet) return <ErrorMessage message={t('loadFailed')} />;
   if (isLoading || !fleet) return <Skeleton className="h-64 w-full rounded-2xl" />;
@@ -130,7 +131,7 @@ function AgreementCard({ clientId, agreement, canEdit, onSaved }: { clientId: st
   const [form, setForm] = useState({ reference: '', startsAt: '', endsAt: '', labourDiscountPercent: '', partsDiscountPercent: '', includedServices: '', notes: '' });
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [pending, setPending] = useState(false);
-  const dateFormat = new Intl.DateTimeFormat(locale === 'fr' ? 'fr-FR' : 'en-GB', { dateStyle: 'medium' });
+  const dateFormat = new Intl.DateTimeFormat(locale === 'fr' ? 'fr-FR' : 'en-GB', { dateStyle: 'medium', timeZone: BUSINESS_TIME_ZONE });
   const expired = agreement?.endsAt ? new Date(agreement.endsAt) < new Date() : false;
 
   function open() {

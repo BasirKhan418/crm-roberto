@@ -10,7 +10,7 @@ import { toast } from 'sonner';
 import { AmendmentInvoiceAction } from '@/components/garage/AmendmentInvoiceAction';
 import { AmendmentLineEditor } from '@/components/projects/amendments/AmendmentLineEditor';
 import { AmendmentSendDialog } from '@/components/projects/amendments/AmendmentSendDialog';
-import { AmendmentStatusBadge, MediaThumbs, SignedCents, formatDateTime, formatDay } from '@/components/projects/amendments/amendment-shared';
+import { AmendmentStatusBadge, formatDateTime, formatDay, MediaThumbs, SignedCents, useAmendmentUiText } from '@/components/projects/amendments/amendment-shared';
 import { useLocale } from '@/components/providers/locale-provider';
 import {
   AlertDialog,
@@ -49,7 +49,7 @@ export type AmendmentRights = { canEdit: boolean; canManage: boolean; canDelete:
  */
 export function AmendmentDetail({ projectId, amendmentId, rights }: { projectId: string; amendmentId: string; rights: AmendmentRights }) {
   const { locale } = useLocale();
-  const t = (key: string, vars?: Record<string, string | number>) => translate(locale, `amendments.ui.${key}`, vars);
+  const t = useAmendmentUiText(locale);
   const router = useRouter();
   const { item, contractPreview, isLoading, error, mutate } = useAmendment(projectId, amendmentId);
   const { data: progress } = useProjectProgress(rights.canViewProgress ? projectId : null);
@@ -187,7 +187,7 @@ export function AmendmentDetail({ projectId, amendmentId, rights }: { projectId:
         ) : null}
       </section>
 
-      {buttons.edit ? <DetailsForm key={item._id} projectId={projectId} item={item} onSaved={applyServer} /> : <ReadOnlyDetails item={item} locale={locale} />}
+      {buttons.edit ? <DetailsForm key={`details-${item._id}`} projectId={projectId} item={item} onSaved={applyServer} /> : <ReadOnlyDetails item={item} locale={locale} />}
 
       {item.origin === 'field_report' || item.reportMediaIds.length > 0 || item.suggestedLines.length > 0 ? (
         <section className="space-y-2 rounded-lg border p-3" aria-labelledby="amendment-report-title" data-testid="amendment-report-info">
@@ -217,7 +217,7 @@ export function AmendmentDetail({ projectId, amendmentId, rights }: { projectId:
       ) : null}
 
       {editableLines ? (
-        <AmendmentLineEditor key={item._id} projectId={projectId} amendment={item} workItems={progress?.items ?? []} onServer={applyServer} onStateChange={setSaveState} />
+        <AmendmentLineEditor key={`lines-${item._id}`} projectId={projectId} amendment={item} workItems={progress?.items ?? []} onServer={applyServer} onStateChange={setSaveState} />
       ) : (
         <ReadOnlyLines item={item} locale={locale} />
       )}
@@ -296,7 +296,7 @@ function Amount({ label, cents, locale, testId }: { label: string; cents: number
 }
 
 function DecisionInfo({ item, locale }: { item: AmendmentView; locale: TranslationLocale }) {
-  const t = (key: string, vars?: Record<string, string | number>) => translate(locale, `amendments.ui.${key}`, vars);
+  const t = useAmendmentUiText(locale);
   return (
     <div className="space-y-1 text-sm" data-testid="amendment-decision">
       {item.validUntil ? (
@@ -327,7 +327,7 @@ function ReadOnlyDetails({ item, locale }: { item: AmendmentView; locale: Transl
 }
 
 function ReadOnlyLines({ item, locale }: { item: AmendmentView; locale: TranslationLocale }) {
-  const t = (key: string, vars?: Record<string, string | number>) => translate(locale, `amendments.ui.${key}`, vars);
+  const t = useAmendmentUiText(locale);
   const actionLabel = { add: t('actionAdd'), remove: t('actionRemove'), modify_quantity: t('actionModify') } as const;
   return (
     <section className="space-y-2" aria-labelledby="amendment-lines-title" data-testid="amendment-lines">
@@ -359,7 +359,7 @@ function ReadOnlyLines({ item, locale }: { item: AmendmentView; locale: Translat
 
 function DetailsForm({ projectId, item, onSaved }: { projectId: string; item: AmendmentView; onSaved: (item: AmendmentView, preview: ContractPreview | undefined) => void }) {
   const { locale } = useLocale();
-  const t = (key: string, vars?: Record<string, string | number>) => translate(locale, `amendments.ui.${key}`, vars);
+  const t = useAmendmentUiText(locale);
   const [title, setTitle] = useState(item.title);
   const [description, setDescription] = useState(item.description ?? '');
   const [validUntil, setValidUntil] = useState(item.validUntil ?? '');

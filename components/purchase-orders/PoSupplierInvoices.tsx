@@ -14,6 +14,7 @@ import { formatCents } from '@/lib/construction/billing-ui';
 import { EXPENSE_ALLOWED_MIME_TYPES, EXPENSE_MAX_FILE_SIZE_BYTES, getExpenseFileExtension } from '@/lib/expenses/upload';
 import { apiMessageText } from '@/hooks/business-query';
 import { translate } from '@/lib/i18n/messages';
+import { BUSINESS_TIME_ZONE } from '@/lib/business-center/format';
 
 type SupplierInvoice = { _id: string; status: string; ocrStatus: string | null; supplierRef: string | null; amountInclVatCents: number; expenseDate: string | null; createdAt: string };
 
@@ -45,9 +46,10 @@ export function PoSupplierInvoices({ orderId }: { orderId: string }) {
       if (!put.ok) throw new Error(t('failed'));
       const attachment = { originalName: file.name, displayName: file.name, mimeType, extension: getExpenseFileExtension(file.name, mimeType), sizeBytes: file.size, storageKey: signed.key, url: signed.fileUrl, checksum: null };
       const draft = await fetch('/api/expenses/drafts', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ attachment, purchaseOrderId: orderId }) });
-      const created = (await draft.json().catch(() => null)) as { success?: boolean; message?: string } | null;
+      const created = (await draft.json().catch(() => null)) as { success?: boolean; message?: string; ocrQueued?: boolean } | null;
       if (!draft.ok || !created?.success) throw new Error(apiMessageText(locale, created?.message ?? null, 'garage.supplierInvoices.failed'));
-      toast.success(t('created'));
+      if (created.ocrQueued === false) toast.warning(t('createdNotRead'));
+      else toast.success(t('created'));
       await mutate();
     } catch (failure) {
       toast.error(failure instanceof Error ? failure.message : t('failed'));
@@ -90,8 +92,8 @@ export function PoSupplierInvoices({ orderId }: { orderId: string }) {
           {data.items.map((item) => (
             <li key={item._id} className="flex flex-wrap items-center justify-between gap-2 py-2">
               <Link href={`/expenses/${item._id}`} className="min-w-0 text-sm font-medium underline-offset-2 hover:underline">
-                {item.supplierRef || t('untitled')}
-                <span className="ml-2 text-xs font-normal text-muted-foreground">{new Date(item.expenseDate ?? item.createdAt).toLocaleDateString(locale === 'fr' ? 'fr-FR' : 'en-GB')}</span>
+                {item.supplierRef || t(item.ocrStatus && ['pending', 'queued', 'processing'].includes(item.ocrStatus) ? 'untitled' : 'unnamed')}
+                <span className="ml-2 text-xs font-normal text-muted-foreground">{new Date(item.expenseDate ?? item.createdAt).toLocaleDateString(locale === 'fr' ? 'fr-FR' : 'en-GB', { timeZone: BUSINESS_TIME_ZONE })}</span>
               </Link>
               <div className="flex items-center gap-2">
                 {item.amountInclVatCents > 0 ? <span className="text-sm tabular-nums">{formatCents(locale === 'en' ? 'en' : 'fr', item.amountInclVatCents)}</span> : null}

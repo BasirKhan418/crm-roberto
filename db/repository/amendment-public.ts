@@ -23,7 +23,7 @@ import Company from "@/db/models/Company";
 import DocumentModel from "@/db/models/Document";
 import Project from "@/db/models/Project";
 import WorkItem from "@/db/models/WorkItem";
-import { isFieldServiceCompany } from "@/lib/industry/company-industry";
+import { isFieldServiceCompany, usesVehiclesCompany } from "@/lib/industry/company-industry";
 import {
   amendmentFinanceFailure,
   auditAmendment,
@@ -115,6 +115,8 @@ function stateFailure(state: Exclude<PublicAmendmentState, "open">, companyName:
 
 export type PublicAmendmentPayload = {
   state: "open" | "accepted" | "refused";
+  /** Garages: the page reads « Travaux supplémentaires » (automotive requirements §8). */
+  garage: boolean;
   company: { name: string; logoUrl: string | null; rows: string[] };
   project: { number: string | null; name: string | null };
   amendment: {
@@ -155,6 +157,7 @@ async function publicPayload(context: PublicContext, amendment: AmendmentRow): P
     : null;
   return {
     state: amendment.status === "accepted" ? "accepted" : amendment.status === "refused" ? "refused" : "open",
+    garage: await usesVehiclesCompany(context.company._id),
     company: await companyBranding(context.company._id, amendment.createdBy, context.company.name),
     project: { number: context.project.number ?? null, name: context.project.name ?? null },
     amendment: {

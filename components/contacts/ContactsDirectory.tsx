@@ -33,6 +33,7 @@ import { useCustomFieldFilters } from '@/hooks/useCustomFieldFilters';
 import { getDefaultCrmLandingPath, hasModuleActionAccess } from '@/lib/route-access';
 import { localizeServerMessage } from "@/lib/i18n/client-locale";
 import { companyText } from '@/lib/i18n/company-text';
+import { BUSINESS_TIME_ZONE } from '@/lib/business-center/format';
 
 interface Client {
   _id: string;
@@ -535,6 +536,7 @@ export function ContactsDirectory({ category }: { category: Exclude<ContactCateg
                             day: 'numeric',
                             month: 'short',
                             year: 'numeric',
+                            timeZone: BUSINESS_TIME_ZONE,
                           })}
                         </TableCell>
                         <TableCell>
@@ -652,7 +654,7 @@ export function ContactsDirectory({ category }: { category: Exclude<ContactCateg
                     {/* Footer */}
                     <div className="flex items-center justify-between pt-3">
                       <p className="text-[11px] text-muted-foreground">
-                        {new Date(client.createdAt).toLocaleDateString(locale === 'fr' ? 'fr-FR' : 'en-US', { day: 'numeric', month: 'short', year: 'numeric' })}
+                        {new Date(client.createdAt).toLocaleDateString(locale === 'fr' ? 'fr-FR' : 'en-US', { day: 'numeric', month: 'short', year: 'numeric', timeZone: BUSINESS_TIME_ZONE })}
                       </p>
                       <span className="flex items-center gap-0.5 text-[11px] font-medium text-muted-foreground transition-colors group-hover:text-primary/80 dark:group-hover:text-primary/70">
                         {t.viewProfile} <ChevronRight className="size-3 shrink-0" />

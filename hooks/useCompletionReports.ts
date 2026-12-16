@@ -133,6 +133,8 @@ export const completionApi = {
 
 export type PublicCompletion = {
   company: { name: string };
+  garage?: boolean;
+  restitution?: { finalMileageKm: number | null; testDrive: boolean | null; testDriveNotes: string | null; recommendations: string | null } | null;
   project: { number: string | null; name: string | null; city: string | null };
   client: { name: string };
   version: number;

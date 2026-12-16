@@ -8,7 +8,7 @@ import { ArrowLeftIcon, Loader2Icon, Trash2Icon } from 'lucide-react';
 import { toast } from 'sonner';
 
 import { ContactSelect, nativeSelectClass } from '@/components/contacts/ContactSelect';
-import { ClaimStatusBadge, claimText, dayInput, formatDateTime, formatDay } from '@/components/garage/claims/claim-ui';
+import { ClaimStatusBadge, claimText, dayInput, formatDateTime } from '@/components/garage/claims/claim-ui';
 import { useLocale } from '@/components/providers/locale-provider';
 import {
   AlertDialog,
@@ -33,7 +33,7 @@ import { apiFieldErrors, apiMessageText } from '@/hooks/business-query';
 import { addClaimNote, decideClaim, deleteClaim, moveClaim, updateClaim, useClaim, type ClaimInput, type ClaimItem } from '@/hooks/useClaims';
 import { formatCents } from '@/lib/construction/billing-ui';
 import { CLAIM_DECISION_STATUSES, CLAIM_STATUSES, CLAIM_TYPES, CLAIM_VAT_TREATMENTS, claimAllocation, type ClaimDecision, type ClaimStatus, type ClaimType, type ClaimVatTreatment } from '@/lib/garage/claims';
-import type { TranslationLocale } from '@/lib/i18n/messages';
+import { formatInvoiceDisplayNumber, type TranslationLocale } from '@/lib/i18n/messages';
 import { formatCentsInput, parseEuroInputToCents } from '@/lib/tenders/review-editor';
 
 export type ClaimRights = { canEdit: boolean; canDelete: boolean };
@@ -548,6 +548,7 @@ function History({ claim, canEdit, onSaved }: { claim: ClaimItem; canEdit: boole
     onSaved(result.data.item);
   }
 
+  const docKind = (value: string | null) => (value ? t(`documents.kinds.${value}`) : '—');
   const label = (value: string | null) => (value ? (CLAIM_STATUSES as readonly string[]).includes(value) ? t(`statuses.${value}`) : value : '—');
 
   return (
@@ -569,11 +570,17 @@ function History({ claim, canEdit, onSaved }: { claim: ClaimItem; canEdit: boole
             <li key={entry._id} className="relative">
               <span className="absolute top-1.5 -left-[21px] size-2.5 rounded-full bg-primary" aria-hidden />
               <p className="text-sm font-medium">
-                {t(`history.kinds.${entry.kind}`)}
-                {entry.kind === 'status' || entry.kind === 'decision' ? (
+                {entry.kind === 'document' && entry.data?.kindChanged ? t(entry.from === entry.to ? 'history.kinds.documentKindConfirmed' : 'history.kinds.documentKind') : t(`history.kinds.${entry.kind}`)}
+                {entry.kind === 'status' || entry.kind === 'decision' || (entry.kind === 'invoice' && entry.to) ? (
                   <span className="font-normal">
                     {' '}
                     {label(entry.from)} → {label(entry.to)}
+                  </span>
+                ) : null}
+                {entry.kind === 'document' && entry.data?.kindChanged ? (
+                  <span className="font-normal">
+                    {' '}
+                    {entry.from === entry.to ? docKind(entry.to) : `${docKind(entry.from)} → ${docKind(entry.to)}`}
                   </span>
                 ) : null}
               </p>
@@ -581,12 +588,11 @@ function History({ claim, canEdit, onSaved }: { claim: ClaimItem; canEdit: boole
                 {formatDateTime(entry.at, locale)}
                 {entry.by ? ` · ${entry.by.name}` : ''}
               </p>
-              {entry.note ? <p className="mt-1 text-sm whitespace-pre-wrap">{entry.note}</p> : null}
+              {entry.note ? <p className="mt-1 text-sm whitespace-pre-wrap">{entry.kind === 'invoice' ? formatInvoiceDisplayNumber(locale, entry.note) : entry.note}</p> : null}
             </li>
           ))}
         </ol>
       )}
-      <p className="text-xs text-muted-foreground">{formatDay(claim.createdAt, locale)}</p>
     </div>
   );
 }

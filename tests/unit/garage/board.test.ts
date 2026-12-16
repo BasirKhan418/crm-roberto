@@ -1,8 +1,11 @@
 import { describe, expect, it } from "vitest";
 
-import { boardDays, boardLanes, dayParam, itemsOnDay, laneOf, parseDayParam, spansDays, UNASSIGNED_LANE, weekStart } from "@/lib/garage/board";
+import { zonedWallTimeToUtc } from "@/lib/calendar/view";
+import { boardDays, boardLanes, businessDayStart, dayParam, itemsOnDay, laneOf, parseDayParam, spansDays, UNASSIGNED_LANE, weekStart } from "@/lib/garage/board";
 
-const iso = (y: number, m: number, d: number, h = 0, min = 0) => new Date(y, m - 1, d, h, min).toISOString();
+/** An instant given in Luxembourg wall time (the board's days are Luxembourg days). */
+const pad = (value: number) => String(value).padStart(2, "0");
+const iso = (y: number, m: number, d: number, h = 0, min = 0) => zonedWallTimeToUtc(`${y}-${pad(m)}-${pad(d)}`, `${pad(h)}:${pad(min)}`).toISOString();
 
 describe("workshop board helpers", () => {
   it("weeks start on Monday and days are consecutive local days", () => {
@@ -24,6 +27,14 @@ describe("workshop board helpers", () => {
     expect(spansDays(order)).toBe(true);
     expect(spansDays(appointment)).toBe(false);
     expect(spansDays(endsAtMidnight)).toBe(false);
+  });
+
+  it("uses Luxembourg days whatever the viewer's time zone", () => {
+    expect(businessDayStart(new Date(2026, 11, 17)).toISOString()).toBe("2026-12-16T23:00:00.000Z");
+    // 23:30 in Luxembourg is still the same Luxembourg day.
+    const late = { start: iso(2026, 12, 17, 23, 30), end: iso(2026, 12, 17, 23, 45) };
+    expect(itemsOnDay([late], new Date(2026, 11, 17))).toHaveLength(1);
+    expect(itemsOnDay([late], new Date(2026, 11, 18))).toHaveLength(0);
   });
 
   it("adds the unassigned lane only when needed", () => {

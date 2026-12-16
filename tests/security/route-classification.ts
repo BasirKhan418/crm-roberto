@@ -146,6 +146,7 @@ export const ROUTE_CLASSIFICATION: Record<string, RouteClass> = {
   "/api/workshop/resources/[id]": "company",
   "/api/workshop/availability": "company",
   "/api/workshop/board": "company",
+  "/api/workshop/orders": "company",
   "/api/claims": "company",
   "/api/tyres": "company",
   "/api/clients/[id]/fleet": "company",

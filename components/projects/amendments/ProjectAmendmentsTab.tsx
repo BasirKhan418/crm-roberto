@@ -7,7 +7,7 @@ import { useState } from 'react';
 import { ChevronRightIcon, Loader2Icon, MegaphoneIcon, PlusIcon } from 'lucide-react';
 import { toast } from 'sonner';
 
-import { AmendmentStatusBadge, CentsOrHidden, formatDay } from '@/components/projects/amendments/amendment-shared';
+import { AmendmentStatusBadge, CentsOrHidden, formatDay, useAmendmentUiText } from '@/components/projects/amendments/amendment-shared';
 import { ReportExtraWorkPanel } from '@/components/projects/amendments/ReportExtraWorkPanel';
 import { useLocale } from '@/components/providers/locale-provider';
 import { Button } from '@/components/ui/button';
@@ -33,7 +33,7 @@ import { createAmendmentSchema } from '@/validators/amendment.schema';
  */
 export function ProjectAmendmentsTab({ projectId }: { projectId: string }) {
   const { locale } = useLocale();
-  const t = (key: string, vars?: Record<string, string | number>) => translate(locale, `amendments.ui.${key}`, vars);
+  const t = useAmendmentUiText(locale);
   const { user } = useAuthMe();
   const can = (action: 'create' | 'manage') => hasModuleActionAccess({ role: user?.role, modulePermissions: user?.modulePermissions, moduleKey: 'amendments', action });
   const [status, setStatus] = useState('');
@@ -124,7 +124,7 @@ export function ProjectAmendmentsTab({ projectId }: { projectId: string }) {
 
 function NewAmendmentDialog({ projectId }: { projectId: string }) {
   const { locale } = useLocale();
-  const t = (key: string, vars?: Record<string, string | number>) => translate(locale, `amendments.ui.${key}`, vars);
+  const t = useAmendmentUiText(locale);
   const router = useRouter();
   const [open, setOpen] = useState(false);
   const [title, setTitle] = useState('');

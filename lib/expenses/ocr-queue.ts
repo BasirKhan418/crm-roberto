@@ -63,10 +63,32 @@ export function getExpenseDraftOcrQueue() {
   return expenseDraftOcrQueue;
 }
 
+/** An unreachable Valkey must fail fast (the connection retries forever): same 5 s rule as PDF delivery and transcription. */
+export const EXPENSE_OCR_ENQUEUE_TIMEOUT_MS = 5_000;
+
+function withTimeout<T>(promise: Promise<T>, ms: number): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    const timer = setTimeout(() => reject(new Error("enqueue timeout")), ms);
+    promise.then(
+      (value) => {
+        clearTimeout(timer);
+        resolve(value);
+      },
+      (error: unknown) => {
+        clearTimeout(timer);
+        reject(error);
+      }
+    );
+  });
+}
+
 export async function enqueueExpenseDraftOcrJob(data: ExpenseDraftOcrJobData) {
   const queue = getExpenseDraftOcrQueue();
 
-  return queue.add("process-expense-draft-ocr", data, {
-    jobId: data.expenseId,
-  });
+  return withTimeout(
+    queue.add("process-expense-draft-ocr", data, {
+      jobId: data.expenseId,
+    }),
+    EXPENSE_OCR_ENQUEUE_TIMEOUT_MS
+  );
 }

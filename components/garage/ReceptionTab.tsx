@@ -23,6 +23,7 @@ import { RECEPTION_ACCESSORIES, RECEPTION_DAMAGE_KINDS, RECEPTION_WARNING_LIGHTS
 import { translate } from '@/lib/i18n/messages';
 import { hasModuleActionAccess } from '@/lib/route-access';
 import { cn } from '@/lib/utils';
+import { BUSINESS_TIME_ZONE } from '@/lib/business-center/format';
 
 type Draft = {
   arrivalAt: string;
@@ -41,10 +42,15 @@ type Draft = {
   notes: string;
 };
 
-function draftOf(item: VehicleReceptionItem | null): Draft {
+/** What a new reception starts from: the repair order's planned times and the vehicle's last known mileage. */
+export type ReceptionDefaults = { arrivalAt?: string | null; expectedPickupAt?: string | null; mileageKm?: number | null };
+
+function draftOf(item: VehicleReceptionItem | null, defaults: ReceptionDefaults = {}): Draft {
+  const fresh = item === null;
+  const mileage = item?.mileageKm ?? (fresh ? defaults.mileageKm : null);
   return {
-    arrivalAt: toLocalInput(item?.arrivalAt),
-    mileageKm: item?.mileageKm != null ? String(item.mileageKm) : '',
+    arrivalAt: toLocalInput(item?.arrivalAt ?? (fresh ? defaults.arrivalAt : null)),
+    mileageKm: mileage != null ? String(mileage) : '',
     fuelEighths: item?.fuelEighths ?? null,
     batteryPercent: item?.batteryPercent != null ? String(item.batteryPercent) : '',
     warningLights: item?.warningLights ?? [],
@@ -55,7 +61,7 @@ function draftOf(item: VehicleReceptionItem | null): Draft {
     belongings: item?.belongings ?? '',
     keysCount: item?.keysCount != null ? String(item.keysCount) : '',
     keysLocation: item?.keysLocation ?? '',
-    expectedPickupAt: toLocalInput(item?.expectedPickupAt),
+    expectedPickupAt: toLocalInput(item?.expectedPickupAt ?? (fresh ? defaults.expectedPickupAt : null)),
     notes: item?.notes ?? '',
   };
 }
@@ -85,25 +91,32 @@ function payloadOf(draft: Draft) {
  * Garage repair order → "Reception" tab (automotive requirements §6): the vehicle reception report, mobile first.
  * Draft saved on demand; the customer signs on this device (full-screen dialog); the signed PDF is then archived.
  */
-export function ReceptionTab({ projectId }: { projectId: string }) {
+export function ReceptionTab({ projectId, defaults }: { projectId: string; defaults?: ReceptionDefaults }) {
   const { locale } = useLocale();
   const { user } = useAuthMe();
   const t = (key: string, vars?: Record<string, string | number>) => translate(locale, `garage.reception.${key}`, vars);
   const { reception, mutate } = useVehicleReception(projectId);
   const canEdit = hasModuleActionAccess({ role: user?.role, modulePermissions: user?.modulePermissions, moduleKey: 'projects', action: 'edit' });
+  // Kept here: saving before the signature reloads the reception, which remounts the form (key = updatedAt).
+  const [signOpen, setSignOpen] = useState(false);
 
   if (reception === undefined) return <Skeleton className="h-96 w-full rounded-2xl" />;
   if (reception?.status === 'signed') return <SignedReception reception={reception} projectId={projectId} />;
   if (!reception && !canEdit) {
     return <p className="rounded-2xl border border-dashed p-6 text-center text-sm text-muted-foreground">{t('errors.notFound')}</p>;
   }
-  return <ReceptionForm key={reception?.updatedAt ?? 'new'} projectId={projectId} reception={reception ?? null} canEdit={canEdit} onSaved={() => mutate()} />;
+  return (
+    <>
+      <ReceptionForm key={reception?.updatedAt ?? 'new'} projectId={projectId} reception={reception ?? null} defaults={defaults} canEdit={canEdit} onSaved={() => mutate()} onSign={() => setSignOpen(true)} />
+      {signOpen ? <ReceptionSignDialog projectId={projectId} open={signOpen} onOpenChange={setSignOpen} onSigned={() => mutate()} /> : null}
+    </>
+  );
 }
 
 function SignedReception({ reception, projectId }: { reception: VehicleReceptionItem; projectId: string }) {
   const { locale } = useLocale();
   const t = (key: string, vars?: Record<string, string | number>) => translate(locale, `garage.reception.${key}`, vars);
-  const signedAt = reception.signature?.signedAt ? new Date(reception.signature.signedAt).toLocaleString(locale === 'en' ? 'en-GB' : 'fr-LU') : '';
+  const signedAt = reception.signature?.signedAt ? new Date(reception.signature.signedAt).toLocaleString(locale === 'en' ? 'en-GB' : 'fr-LU', { timeZone: BUSINESS_TIME_ZONE }) : '';
   return (
     <div className="space-y-4" data-testid="reception-signed">
       <div className="flex flex-col gap-3 rounded-2xl border border-emerald-200 bg-emerald-50 p-4 text-emerald-900 sm:flex-row sm:items-center sm:justify-between dark:border-emerald-900 dark:bg-emerald-950/40 dark:text-emerald-100">
@@ -125,14 +138,27 @@ function SignedReception({ reception, projectId }: { reception: VehicleReception
   );
 }
 
-function ReceptionForm({ projectId, reception, canEdit, onSaved }: { projectId: string; reception: VehicleReceptionItem | null; canEdit: boolean; onSaved: () => Promise<unknown> }) {
+function ReceptionForm({
+  projectId,
+  reception,
+  defaults,
+  canEdit,
+  onSaved,
+  onSign,
+}: {
+  projectId: string;
+  reception: VehicleReceptionItem | null;
+  defaults?: ReceptionDefaults;
+  canEdit: boolean;
+  onSaved: () => Promise<unknown>;
+  onSign?: () => void;
+}) {
   const { locale } = useLocale();
   const t = (key: string, vars?: Record<string, string | number>) => translate(locale, `garage.reception.${key}`, vars);
-  const initial = useMemo(() => draftOf(reception), [reception]);
+  const initial = useMemo(() => draftOf(reception, defaults), [reception, defaults]);
   const [draft, setDraft] = useState<Draft>(initial);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [saving, setSaving] = useState(false);
-  const [signOpen, setSignOpen] = useState(false);
   const signed = reception?.status === 'signed';
   const readOnly = !canEdit || signed;
   const dirty = JSON.stringify(draft) !== JSON.stringify(initial);
@@ -327,7 +353,7 @@ function ReceptionForm({ projectId, reception, canEdit, onSaved }: { projectId: 
               if (dirty || !reception) {
                 if (!(await save())) return;
               }
-              setSignOpen(true);
+              onSign?.();
             }}
             disabled={saving}
             data-testid="reception-sign"
@@ -338,7 +364,6 @@ function ReceptionForm({ projectId, reception, canEdit, onSaved }: { projectId: 
         </div>
       ) : null}
 
-      {signOpen ? <ReceptionSignDialog projectId={projectId} open={signOpen} onOpenChange={setSignOpen} onSigned={onSaved} /> : null}
     </div>
   );
 }

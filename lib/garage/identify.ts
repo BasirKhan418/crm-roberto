@@ -84,6 +84,9 @@ export function mapFuel(value: string): (typeof VEHICLE_FUELS)[number] | null {
 
 const CODE_RE = /^\s*\(?(A|B|D\.?1|D\.?2|D\.?3|E|P\.?1|P\.?2|P\.?3|R)\)?(?:[\s.:)\-]+)(.+)$/i;
 
+/** Code A glued to a plate of letters and digits ("ARB 4821", "AAB1234"): the plate is the rest of the line. */
+const GLUED_PLATE_RE = /^A([A-Z]{1,3}[ -]?\d{1,5}|\d{1,6}|[A-Z]{1,3}[ -]?\d{1,4}[ -]?[A-Z]{1,3})$/;
+
 const clean = (value: string) => value.replace(/\s+/g, " ").replace(/^[\s:.\-]+|[\s:.\-]+$/g, "").trim();
 
 /** Deterministic reading of the OCR text: certificate codes first, then VIN / plate patterns. */
@@ -93,9 +96,16 @@ export function parseRegistrationText(text: string): IdentifyResult {
     if (value && !result[field]) result[field] = { value, source, confidence };
   };
 
+  // OCR often glues the code A to the plate ("ARB 4821" for "A  RB 4821"). Only trusted on a certificate (two other
+  // codes read with a valid value), never on a photo of a plate where "AB-123-CD" is the plate itself. Medium confidence: the user checks it.
+  let gluedPlate: string | null = null;
   for (const rawLine of text.split(/\r?\n/)) {
     const match = rawLine.match(CODE_RE);
-    if (!match) continue;
+    if (!match) {
+      const glued = rawLine.trim().match(GLUED_PLATE_RE);
+      if (glued && !gluedPlate && looksLikePlate(glued[1])) gluedPlate = clean(glued[1]).toUpperCase();
+      continue;
+    }
     const code = match[1].toUpperCase().replace(".", "");
     const value = clean(match[2]);
     if (!value) continue;
@@ -142,6 +152,8 @@ export function parseRegistrationText(text: string): IdentifyResult {
         break;
     }
   }
+  const codesRead = Object.values(result).filter((field) => field?.source === "certificate").length;
+  if (gluedPlate && codesRead >= 2) put("plate", gluedPlate, "certificate", "medium");
 
   // Outside the codes: a VIN anywhere, then a plate.
   if (!result.vin) {

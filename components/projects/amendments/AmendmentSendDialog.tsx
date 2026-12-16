@@ -14,7 +14,7 @@ import { Textarea } from '@/components/ui/textarea';
 import { apiFieldErrors, apiMessageText } from '@/hooks/business-query';
 import { sendAmendment, type AmendmentView } from '@/hooks/useProjectAmendments';
 import { parseRecipients } from '@/lib/construction/ui-amendments';
-import { translate } from '@/lib/i18n/messages';
+import { useAmendmentUiText } from '@/components/projects/amendments/amendment-shared';
 import { sendAmendmentSchema } from '@/validators/amendment.schema';
 
 /**
@@ -24,7 +24,7 @@ import { sendAmendmentSchema } from '@/validators/amendment.schema';
  */
 export function AmendmentSendDialog({ projectId, amendment, disabled, onSent }: { projectId: string; amendment: AmendmentView; disabled: boolean; onSent: (item: AmendmentView) => void }) {
   const { locale } = useLocale();
-  const t = (key: string, vars?: Record<string, string | number>) => translate(locale, `amendments.ui.${key}`, vars);
+  const t = useAmendmentUiText(locale);
   const [open, setOpen] = useState(false);
   const [recipients, setRecipients] = useState('');
   const [message, setMessage] = useState('');

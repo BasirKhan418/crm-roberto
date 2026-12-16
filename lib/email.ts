@@ -1,6 +1,7 @@
 import ConnectEmailClient from "@/emails/connectEmailClient";
 import { getQuoteEmailTemplate } from "@/emails/quoteEmailTemplate";
 import { formatInvoiceDisplayNumber, getDocumentEmailLanguage, translate, type TranslationLocale } from '@/lib/i18n/messages';
+import { amendmentText, completionText } from '@/lib/garage/additional-work';
 import { getPaymentMethodLabel, getPaymentTypeLabel, type StoredPaymentType } from '@/lib/payments';
 
 interface BaseSendParams {
@@ -1614,11 +1615,14 @@ export async function sendAmendmentEmail({
   locale = 'fr',
   pdfBuffer,
   projectTermLabel = null,
+  garage = false,
 }: {
   to: string[];
   clientName: string;
   companyName: string;
   amendmentNumber: string;
+  /** Garages: « Travaux supplémentaires » wording (garage.amendmentWording.email.*, automotive requirements §8). */
+  garage?: boolean;
   projectName: string;
   /** M09/B7: company / template term for "project" (null = the built-in label). */
   projectTermLabel?: string | null;
@@ -1632,8 +1636,8 @@ export async function sendAmendmentEmail({
   const formatDay = (value: Date | string) =>
     new Intl.DateTimeFormat(locale === 'fr' ? 'fr-FR' : 'en-GB', { timeZone: 'UTC', day: '2-digit', month: '2-digit', year: 'numeric' }).format(new Date(value));
   const formattedTotal = new Intl.NumberFormat(locale === 'fr' ? 'fr-FR' : 'en-US', { style: 'currency', currency: 'EUR' }).format(totalInclTax / 100);
-  const subject = translate(locale, 'amendments.email.subject', { number: amendmentNumber, project: projectName });
-  const body = messageBody?.trim() ? messageBody.trim() : translate(locale, 'amendments.email.body', { number: amendmentNumber, project: projectName });
+  const subject = amendmentText(locale, 'amendments.email.subject', garage, { number: amendmentNumber, project: projectName });
+  const body = messageBody?.trim() ? messageBody.trim() : amendmentText(locale, 'amendments.email.body', garage, { number: amendmentNumber, project: projectName });
   const details = [
     { label: projectTermLabel || translate(locale, 'amendments.email.projectLabel'), value: projectName },
     { label: translate(locale, 'amendments.email.amountLabel'), value: formattedTotal },
@@ -1643,12 +1647,12 @@ export async function sendAmendmentEmail({
     subject,
     companyName,
     clientName,
-    documentLabel: translate(locale, 'amendments.email.documentLabel'),
+    documentLabel: amendmentText(locale, 'amendments.email.documentLabel', garage),
     documentNumber: amendmentNumber,
     details,
     messageBody: body,
     locale,
-    ctaLabel: translate(locale, 'amendments.email.ctaLabel'),
+    ctaLabel: amendmentText(locale, 'amendments.email.ctaLabel', garage),
     ctaUrl: url,
     ctaNote: translate(locale, 'amendments.email.ctaNote'),
   });
@@ -1684,6 +1688,7 @@ export async function sendCompletionEmail({
   pdfBuffer = null,
   attachmentFilename = 'completion-report.pdf',
   locale = 'fr',
+  garage = false,
 }: {
   kind: 'request' | 'signed';
   to: string[];
@@ -1697,23 +1702,26 @@ export async function sendCompletionEmail({
   pdfBuffer?: Buffer | null;
   attachmentFilename?: string;
   locale?: TranslationLocale;
+  /** Garage trade (§14): « Contrôle et restitution » wording. */
+  garage?: boolean;
 }) {
+  const ct = (key: string, vars?: Record<string, string | number>) => completionText(locale, `completion.email.${key}`, garage, vars);
   const vars = { company: companyName || 'ROBY HUB', project: projectName };
-  const subject = translate(locale, kind === 'request' ? 'completion.email.requestSubject' : 'completion.email.signedSubject', vars);
-  const body = messageBody?.trim() ? messageBody.trim() : translate(locale, kind === 'request' ? 'completion.email.requestBody' : 'completion.email.signedBody', vars);
+  const subject = ct(kind === 'request' ? 'requestSubject' : 'signedSubject', vars);
+  const body = messageBody?.trim() ? messageBody.trim() : ct(kind === 'request' ? 'requestBody' : 'signedBody', vars);
   const day = new Intl.DateTimeFormat(locale === 'fr' ? 'fr-FR' : 'en-GB', { timeZone: 'UTC', day: '2-digit', month: '2-digit', year: 'numeric' }).format(completionDate);
-  const details = [{ label: translate(locale, 'completion.email.dateLabel'), value: day }];
-  if (kind === 'request' && expiresAt) details.push({ label: translate(locale, 'completion.email.expiresLabel'), value: formatDateTime(expiresAt, locale) });
+  const details = [{ label: ct('dateLabel'), value: day }];
+  if (kind === 'request' && expiresAt) details.push({ label: ct('expiresLabel'), value: formatDateTime(expiresAt, locale) });
   const html = buildDocumentEmailTemplate({
     subject,
     companyName,
     clientName,
-    documentLabel: translate(locale, 'completion.email.documentLabel'),
+    documentLabel: ct('documentLabel'),
     documentNumber: projectName,
     details,
     messageBody: body,
     ...(kind === 'request' && url
-      ? { ctaLabel: translate(locale, 'completion.email.ctaLabel'), ctaUrl: url, ctaNote: translate(locale, 'completion.email.ctaNote') }
+      ? { ctaLabel: ct('ctaLabel'), ctaUrl: url, ctaNote: ct('ctaNote') }
       : {}),
     showPdfAttached: kind === 'signed',
     locale,

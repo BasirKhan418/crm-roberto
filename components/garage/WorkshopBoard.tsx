@@ -13,9 +13,10 @@ import { Button } from '@/components/ui/button';
 import ErrorMessage from '@/components/ui/ErrorMessage';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useWorkshopBoard, type BoardAppointment, type BoardOrder } from '@/hooks/useWorkshop';
-import { addDaysLocal, BOARD_DAYS, boardDays, boardLanes, dayParam, itemsOnDay, laneOf, parseDayParam, spansDays, weekStart } from '@/lib/garage/board';
+import { addDaysLocal, BOARD_DAYS, boardDays, boardLanes, businessDayStart, businessTodayParam, dayParam, itemsOnDay, laneOf, parseDayParam, spansDays, weekStart } from '@/lib/garage/board';
 import { translate } from '@/lib/i18n/messages';
 import { cn } from '@/lib/utils';
+import { BUSINESS_TIME_ZONE } from '@/lib/business-center/format';
 
 /**
  * Garage sector (§5): the workshop board. Rows = bays / lifts / workstations (+ "no resource"), columns = the 7 days of
@@ -27,12 +28,12 @@ export function WorkshopBoard() {
   const t = (key: string, vars?: Record<string, string | number>) => translate(locale, `garage.board.${key}`, vars);
   const router = useRouter();
   const searchParams = useSearchParams();
-  const start = useMemo(() => weekStart(parseDayParam(searchParams.get('week')) ?? new Date()), [searchParams]);
+  const start = useMemo(() => weekStart(parseDayParam(searchParams.get('week') ?? businessTodayParam())!), [searchParams]);
   const days = useMemo(() => boardDays(start), [start]);
-  const range = useMemo(() => ({ from: start.toISOString(), to: addDaysLocal(start, BOARD_DAYS).toISOString() }), [start]);
+  const range = useMemo(() => ({ from: businessDayStart(start).toISOString(), to: businessDayStart(addDaysLocal(start, BOARD_DAYS)).toISOString() }), [start]);
   const { board, isLoading, error, mutate } = useWorkshopBoard(range);
   const dateLocale = locale === 'fr' ? 'fr-FR' : 'en-GB';
-  const today = dayParam(new Date());
+  const today = businessTodayParam();
 
   const goTo = (date: Date) => {
     const params = new URLSearchParams(searchParams.toString());
@@ -100,6 +101,7 @@ export function WorkshopBoard() {
                     </th>
                     {days.map((day) => (
                       <th key={dayParam(day)} scope="col" className={cn('p-2 text-left font-medium', dayParam(day) === today && 'text-primary')}>
+                        {/* A board day is a calendar day (local Date): format it as is, never through a time zone. */}
                         {day.toLocaleDateString(dateLocale, { weekday: 'short', day: 'numeric', month: 'short' })}
                       </th>
                     ))}
@@ -163,13 +165,13 @@ function OrderChip({ order, dateLocale, until }: { order: BoardOrder; dateLocale
         {order.priority !== 'normal' ? <PriorityBadge priority={order.priority} /> : null}
         <ProjectStatusBadge status={order.status} step={order.step} className="text-[10px]" />
       </span>
-      {spansDays(order) ? <span className="mt-0.5 block text-[11px] text-muted-foreground">{until(new Date(order.end).toLocaleDateString(dateLocale, { day: 'numeric', month: 'short' }))}</span> : null}
+      {spansDays(order) ? <span className="mt-0.5 block text-[11px] text-muted-foreground">{until(new Date(order.end).toLocaleDateString(dateLocale, { day: 'numeric', month: 'short', timeZone: BUSINESS_TIME_ZONE }))}</span> : null}
     </Link>
   );
 }
 
 function AppointmentChip({ appointment, dateLocale, label }: { appointment: BoardAppointment; dateLocale: string; label: string }) {
-  const time = `${new Date(appointment.start).toLocaleTimeString(dateLocale, { hour: '2-digit', minute: '2-digit' })}–${new Date(appointment.end).toLocaleTimeString(dateLocale, { hour: '2-digit', minute: '2-digit' })}`;
+  const time = `${new Date(appointment.start).toLocaleTimeString(dateLocale, { hour: '2-digit', minute: '2-digit', timeZone: BUSINESS_TIME_ZONE })}–${new Date(appointment.end).toLocaleTimeString(dateLocale, { hour: '2-digit', minute: '2-digit', timeZone: BUSINESS_TIME_ZONE })}`;
   const body = (
     <>
       <span className="flex items-center gap-1 font-medium">

@@ -20,6 +20,7 @@ import Vehicle from "@/db/models/Vehicle";
 import VehicleReminder from "@/db/models/VehicleReminder";
 import { recordAuditLog } from "@/db/repository/audit";
 import { nextSequence } from "@/db/repository/counter";
+import { resolveVehicleLink } from "@/db/repository/vehicle";
 import { luxembourgYear } from "@/lib/construction/numbering";
 import { searchKey, TYRE_HISTORY_MAX, TYRE_TRANSITIONS, type TyreAction, type TyreCondition, type TyreHistoryKind, type TyreSeason, type TyreSetStatus } from "@/lib/garage/tyres";
 import { createI18nKey } from "@/lib/i18n/messages";
@@ -426,7 +427,19 @@ async function applyAction(params: { companyId: ObjectId; userId: string; row: T
     return fail(409, "garage.tyres.errors.changedMeanwhile");
   }
   await audit(companyId, row._id, params.userId, input.action === "inspect" ? "updated" : "status_changed", "status", row.status, to, params.ip);
+  if (input.mileageKm != null && row.vehicleId) await recordTyreMileage(companyId, row.vehicleId, input.mileageKm, input.projectId ?? null);
   return { success: true, data: { item: await viewOf(companyId, updated), sharedLocation, reminderId } };
+}
+
+/** The mileage read at a tyre action also goes to the vehicle (only ever upwards), like reception and restitution. */
+async function recordTyreMileage(companyId: ObjectId, vehicleId: ObjectId, mileageKm: number, projectId: string | null) {
+  try {
+    const vehicle = await Vehicle.findOne({ companyId, _id: vehicleId }).select("clientId").lean<{ clientId: ObjectId } | null>();
+    if (!vehicle) return;
+    await resolveVehicleLink({ companyId, clientId: vehicle.clientId, vehicleId: String(vehicleId), mileageKm, ...(projectId ? { source: { kind: "project" as const, id: projectId } } : {}) });
+  } catch (error) {
+    console.error("[tyres] recording the mileage on the vehicle failed", error);
+  }
 }
 
 export async function tyreAction(params: { companyId: ObjectId; userId: string; id: string; input: TyreActionInput; ip?: string | null }): Promise<TyreResult<TyreWrite>> {
@@ -463,7 +476,8 @@ export async function swapTyreSets(params: { companyId: ObjectId; userId: string
     if (!result.success) return result;
     stored = result.data.item;
     reminderId = result.data.reminderId ?? null;
-    sharedLocation = result.data.sharedLocation;
+    // The set being mounted leaves its slot in the same swap: it does not share the location.
+    sharedLocation = result.data.sharedLocation.filter((number) => number !== mount.number);
   }
   const mounted = await applyAction({ companyId, userId: params.userId, row: mount, input: { action: "mount", mileageKm: input.mileageKm, projectId: input.projectId }, ip: params.ip });
   if (!mounted.success) return mounted;

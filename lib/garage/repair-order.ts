@@ -2,20 +2,24 @@
  * Garage sector (automotive requirements §5): pure helpers of the repair-order form and the availability warning.
  */
 import type { BusyItem, WorkshopAvailabilityData } from '@/hooks/useWorkshop';
+import { zonedDay, zonedTime, zonedWallTimeToUtc } from '@/lib/calendar/view';
 
-/** "YYYY-MM-DDTHH:mm" in local time of an ISO date ('' when none). */
+/**
+ * "YYYY-MM-DDTHH:mm" (datetime-local input) of an ISO instant, in Luxembourg time like the calendar and the rest of
+ * the platform (BUSINESS_TIME_ZONE), whatever the browser's time zone ('' when none or invalid).
+ */
 export function toLocalInput(value: string | null | undefined): string {
   if (!value) return '';
   const date = new Date(value);
   if (Number.isNaN(date.getTime())) return '';
-  const pad = (part: number) => String(part).padStart(2, '0');
-  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`;
+  return `${zonedDay(date)}T${zonedTime(date)}`;
 }
 
-/** Local "YYYY-MM-DDTHH:mm" → ISO string (null when empty or invalid). */
+/** Luxembourg "YYYY-MM-DDTHH:mm" (datetime-local input) → ISO instant (null when empty or invalid). */
 export function fromLocalInput(value: string): string | null {
-  if (!value) return null;
-  const date = new Date(value);
+  const match = value?.match(/^(\d{4}-\d{2}-\d{2})T(\d{2}:\d{2})/);
+  if (!match) return null;
+  const date = zonedWallTimeToUtc(match[1], match[2]);
   return Number.isNaN(date.getTime()) ? null : date.toISOString();
 }
 

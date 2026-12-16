@@ -146,13 +146,13 @@ export function TyreActionDialog({ set, action, onOpenChange, onDone }: { set: T
 }
 
 /** Garage sector (§12): seasonal swap on a vehicle (mount a stored set, store the mounted one). */
-export function TyreSwapDialog({ vehicleId, open, onOpenChange, onDone }: { vehicleId: string; open: boolean; onOpenChange: (open: boolean) => void; onDone: () => void }) {
+export function TyreSwapDialog({ vehicleId, open, onOpenChange, onDone, initialMountId = '' }: { vehicleId: string; open: boolean; onOpenChange: (open: boolean) => void; onDone: () => void; initialMountId?: string }) {
   const { locale } = useLocale();
   const t = tyreText(locale);
   const { sets } = useTyreSets({ vehicleId, status: 'active', limit: 50 }, open);
   const mounted = (sets ?? []).find((set) => set.status === 'mounted') ?? null;
   const candidates = (sets ?? []).filter((set) => set.status === 'stored');
-  const [mountId, setMountId] = useState('');
+  const [mountId, setMountId] = useState(initialMountId);
   const [location, setLocation] = useState('');
   const [mileage, setMileage] = useState('');
   const [reminderDate, setReminderDate] = useState('');

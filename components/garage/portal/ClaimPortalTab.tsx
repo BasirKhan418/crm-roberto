@@ -14,7 +14,7 @@ export function ClaimPortalTab({ claim, canEdit }: { claim: ClaimItem; canEdit: 
       target={{ kind: 'claim', claimId: claim._id }}
       canEdit={canEdit}
       claim={{
-        documents: (documents ?? []).map((document) => ({ _id: document._id, name: document.name })),
+        documents: (documents ?? []).map((document) => ({ _id: document._id, name: document.name, kind: document.kind })),
         insurerEmail: claim.insurerEmail,
         expertEmail: claim.expertEmail,
         hasInsurer: Boolean(claim.insurer),

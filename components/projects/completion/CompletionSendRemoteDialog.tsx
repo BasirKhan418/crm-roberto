@@ -6,7 +6,7 @@ import { CopyIcon, Loader2Icon, PlusIcon, XIcon } from 'lucide-react';
 import { toast } from 'sonner';
 
 import { StateDialog } from '@/components/materials/StateDialog';
-import { completionT } from '@/components/projects/completion/completion-shared';
+import { useCompletionT } from '@/components/projects/completion/completion-shared';
 import { Button } from '@/components/ui/button';
 import { DialogFooter } from '@/components/ui/dialog';
 import ErrorMessage from '@/components/ui/ErrorMessage';
@@ -38,7 +38,7 @@ export function CompletionSendRemoteDialog({
   locale: TranslationLocale;
   onSent: () => Promise<unknown> | void;
 }) {
-  const t = completionT(locale);
+  const t = useCompletionT(locale);
   const [recipients, setRecipients] = useState<string[]>(report.sentTo);
   const [draft, setDraft] = useState('');
   const [message, setMessage] = useState('');

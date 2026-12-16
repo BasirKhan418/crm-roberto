@@ -19,6 +19,7 @@ import { apiMessageText } from '@/hooks/business-query';
 import { addClaimDocument, importClaimEmail, setClaimDocumentKind, setClaimMedia, uploadClaimFile, useClaimDocuments, type ClaimItem } from '@/hooks/useClaims';
 import { useProjectMedia } from '@/hooks/useProjectMedia';
 import { CLAIM_DOCUMENT_KINDS, type ClaimDocumentKind } from '@/lib/garage/claims';
+import { BUSINESS_TIME_ZONE } from '@/lib/business-center/format';
 
 const formatSize = (bytes: number) => (bytes >= 1024 * 1024 ? `${(bytes / 1024 / 1024).toFixed(1)} MB` : `${Math.max(1, Math.round(bytes / 1024))} KB`);
 
@@ -155,7 +156,7 @@ export function ClaimDocumentsTab({ claim, canEdit, onChanged }: { claim: ClaimI
                   <div className="min-w-0 flex-1">
                     <p className="truncate text-sm font-medium">{document.name}</p>
                     <p className="truncate text-xs text-muted-foreground">
-                      {document.fileName} · {formatSize(document.size)} · {new Date(document.addedAt).toLocaleDateString(locale)}
+                      {document.fileName} · {formatSize(document.size)} · {new Date(document.addedAt).toLocaleDateString(locale, { timeZone: BUSINESS_TIME_ZONE })}
                     </p>
                   </div>
                   {canEdit && document.suggested ? (

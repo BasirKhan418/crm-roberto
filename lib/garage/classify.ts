@@ -1,7 +1,7 @@
 /**
  * Garage sector, phase 5 slice 2 (automotive requirements §19): suggested kind of an insurance-claim document.
- * Deterministic first: a photo is a photo; then keywords (FR / EN / DE) in the file name and the OCR text of the first
- * page. The optional AI step (Garage AI assistant) only chooses among the claim document kinds. The kind is always a
+ * Deterministic first: keywords (FR / EN / DE) in the file name, then in the OCR text of the first page (a PDF, or an
+ * image: an accident report or a letter is often a phone photo); an image without any document keyword is a photo. The optional AI step (Garage AI assistant) only chooses among the claim document kinds. The kind is always a
  * suggestion, marked as such until a user confirms or changes it.
  */
 import { CLAIM_DOCUMENT_KINDS, type ClaimDocumentKind } from "@/lib/garage/claims";
@@ -19,12 +19,13 @@ const RULES: Array<{ kind: ClaimDocumentKind; rule: string; pattern: RegExp }> =
 
 export function classifyClaimDocument(input: { fileName?: string | null; mimeType?: string | null; text?: string | null }): Classification {
   const mime = (input.mimeType ?? "").toLowerCase();
-  if (mime.startsWith("image/")) return { kind: "photo", confidence: "high", rule: "image" };
   if (mime === "message/rfc822" || mime === "application/vnd.ms-outlook") return { kind: "correspondence", confidence: "high", rule: "email" };
   const name = (input.fileName ?? "").replace(/[_\-.]+/g, " ");
   for (const rule of RULES) if (rule.pattern.test(name)) return { kind: rule.kind, confidence: "high", rule: `${rule.rule}:name` };
   const text = (input.text ?? "").slice(0, 6000);
   for (const rule of RULES) if (rule.pattern.test(text)) return { kind: rule.kind, confidence: "medium", rule: `${rule.rule}:text` };
+  // An image is a photo unless its text says otherwise ("medium" while the text was not read yet).
+  if (mime.startsWith("image/")) return { kind: "photo", confidence: input.text == null ? "medium" : "high", rule: "image" };
   return { kind: "other", confidence: "low", rule: null };
 }
 

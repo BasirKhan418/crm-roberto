@@ -18,7 +18,9 @@ import { luxembourgYear } from "@/lib/construction/numbering";
 import {
   CLAIM_DONE_STATUSES,
   CLAIM_HISTORY_MAX,
+  CLAIM_STAGES,
   claimAllocation,
+  isClaimStage,
   type ClaimDecision,
   type ClaimDocumentKind,
   type ClaimHistoryKind,
@@ -311,6 +313,7 @@ export async function listClaims(params: { companyId: ObjectId; actor: ClaimActo
   const { companyId, query } = params;
   const filter = scopeFilter(companyId, params.actor);
   if (query.status === "pending") filter.status = { $nin: [...CLAIM_DONE_STATUSES] };
+  else if (isClaimStage(query.status)) filter.status = { $in: [...CLAIM_STAGES[query.status]] };
   else if (query.status) filter.status = query.status;
   for (const key of ["vehicleId", "clientId", "insurerId"] as const) if (query[key]) filter[key] = toId(query[key] as string);
   if (query.contactId) {

@@ -4,7 +4,7 @@
  */
 import { z } from "zod";
 
-import { CLAIM_DECISION_STATUSES, CLAIM_DOCUMENT_KINDS, CLAIM_PAYERS, CLAIM_STATUSES, CLAIM_TEXT_MAX, CLAIM_TYPES, CLAIM_VAT_TREATMENTS } from "@/lib/garage/claims";
+import { CLAIM_DECISION_STATUSES, CLAIM_DOCUMENT_KINDS, CLAIM_PAYERS, CLAIM_STAGE_KEYS, CLAIM_STATUSES, CLAIM_TEXT_MAX, CLAIM_TYPES, CLAIM_VAT_TREATMENTS } from "@/lib/garage/claims";
 import { SHARE_DEFAULT_EXPIRY_HOURS, SHARE_MAX_EMAIL_RECIPIENTS, SHARE_MAX_EXPIRY_HOURS } from "@/lib/share/token";
 
 const objectId = z.string().trim().regex(/^[0-9a-fA-F]{24}$/, "garage.validation.invalidId");
@@ -73,7 +73,8 @@ export const claimNoteSchema = z.object({ note: z.string({ message: "garage.clai
 
 export const claimListQuerySchema = z
   .object({
-    status: z.enum([...CLAIM_STATUSES, "pending"] as [string, ...string[]]).optional(),
+    /** A status, "pending" (in progress) or a stage of the menu (CLAIM_STAGES: expertise, coverage, decisions). */
+    status: z.enum([...CLAIM_STATUSES, "pending", ...CLAIM_STAGE_KEYS] as [string, ...string[]]).optional(),
     q: z.string().trim().max(80).optional(),
     vehicleId: objectId.optional(),
     clientId: objectId.optional(),

@@ -4,6 +4,7 @@ import { Badge } from '@/components/ui/badge';
 import type { ClaimStatus } from '@/lib/garage/claims';
 import { translate, type TranslationLocale } from '@/lib/i18n/messages';
 import { cn } from '@/lib/utils';
+import { BUSINESS_TIME_ZONE } from '@/lib/business-center/format';
 
 /** Garage sector (§9): shared bits of the claim screens. Colour always comes with the status text. */
 const STATUS_TONES: Record<ClaimStatus, string> = {
@@ -35,12 +36,13 @@ export const claimText = (locale: TranslationLocale) => (key: string, vars?: Rec
 
 export function formatDay(value: string | null | undefined, locale: TranslationLocale): string {
   if (!value) return '—';
-  return new Date(value).toLocaleDateString(locale === 'fr' ? 'fr-FR' : 'en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
+  // Luxembourg days (UTC+1/+2): a day stored at UTC midnight and an instant both read as the business day.
+  return new Date(value).toLocaleDateString(locale === 'fr' ? 'fr-FR' : 'en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: BUSINESS_TIME_ZONE });
 }
 
 export function formatDateTime(value: string | null | undefined, locale: TranslationLocale): string {
   if (!value) return '—';
-  return new Date(value).toLocaleString(locale === 'fr' ? 'fr-FR' : 'en-GB', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
+  return new Date(value).toLocaleString(locale === 'fr' ? 'fr-FR' : 'en-GB', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit', timeZone: BUSINESS_TIME_ZONE });
 }
 
 /** yyyy-mm-dd of an ISO date for <input type="date"> (local day). */

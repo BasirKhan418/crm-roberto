@@ -177,7 +177,7 @@ export function WorkflowStepControl({
               <ChevronDownIcon className="size-3.5" aria-hidden />
             </Button>
           </DropdownMenuTrigger>
-          <DropdownMenuContent align="start">
+          <DropdownMenuContent align="start" className="w-auto min-w-48">
             {options.map((option) => (
               <DropdownMenuItem key={option.step.key} data-testid={`wf-next-${option.step.key}`} onSelect={() => choose(option.step.key, option.requireComment)}>
                 <WorkflowStepBadge label={localizedName(option.step.label, locale) || option.step.key} color={option.step.color} />

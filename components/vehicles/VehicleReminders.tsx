@@ -17,7 +17,7 @@ import { ReminderDueBadge } from '@/components/vehicles/ReminderDueBadge';
 import { nativeSelectClass } from '@/components/vehicles/VehicleFormDialog';
 import { apiFieldErrors, apiMessageText, sendBusinessRequest } from '@/hooks/business-query';
 import { useMaintenancePresets, type MaintenancePresetItem, type VehicleItem, type VehicleReminderItem } from '@/hooks/useVehicles';
-import { formatDay } from '@/lib/business-center/format';
+import { BUSINESS_TIME_ZONE, formatDay } from '@/lib/business-center/format';
 import { translate } from '@/lib/i18n/messages';
 import { addMonths, formatMileage, VEHICLE_REMINDER_KIND_ORDER } from '@/lib/vehicles/format';
 import { cn } from '@/lib/utils';
@@ -38,14 +38,25 @@ type FormState = {
  * A new reminder: no interval is assumed (automotive requirements §13). When the garage set one for the type in
  * Settings → Maintenance, it is filled in and the form says so; the user confirms it by saving.
  */
-function defaultState(kind: string, presets: ReadonlyArray<MaintenancePresetItem>): FormState {
+/** Today in Luxembourg as a UTC midnight, so the due date never slips a day in the viewer's time zone. */
+function businessToday(): Date {
+  const [year, month, day] = new Intl.DateTimeFormat('en-CA', { timeZone: BUSINESS_TIME_ZONE, year: 'numeric', month: '2-digit', day: '2-digit' })
+    .format(new Date())
+    .split('-')
+    .map(Number);
+  return new Date(Date.UTC(year, month - 1, day));
+}
+
+function defaultState(kind: string, presets: ReadonlyArray<MaintenancePresetItem>, currentMileageKm: number | null = null): FormState {
   const preset = presets.find((item) => item.kind === kind);
   const str = (value: number | null | undefined) => (value == null ? '' : String(value));
+  // With a kilometre interval and a known odometer, the first mileage due point follows from them ("whichever first").
+  const dueKm = preset?.intervalKm && currentMileageKm != null ? currentMileageKm + preset.intervalKm : null;
   return {
     kind,
     label: '',
-    dueDate: addMonths(new Date(), preset?.intervalMonths ?? 12).toISOString().slice(0, 10),
-    dueMileageKm: '',
+    dueDate: addMonths(businessToday(), preset?.intervalMonths ?? 12).toISOString().slice(0, 10),
+    dueMileageKm: str(dueKm),
     intervalMonths: str(preset?.intervalMonths),
     intervalKm: str(preset?.intervalKm),
     leadDays: str(preset?.leadDays ?? 14),
@@ -201,7 +212,7 @@ export function VehicleReminders({ vehicle, reminders, canEdit, onChanged }: { v
       {open.length > 0 ? <ul className="space-y-2">{open.map(row)}</ul> : null}
       {closed.length > 0 ? <ul className="space-y-2">{closed.map(row)}</ul> : null}
 
-      <ReminderFormDialog vehicleId={vehicle._id} state={form} onClose={() => setForm(null)} onSaved={onChanged} />
+      <ReminderFormDialog vehicleId={vehicle._id} currentMileageKm={vehicle.mileageKm ?? null} state={form} onClose={() => setForm(null)} onSaved={onChanged} />
       <CompleteDialog vehicle={vehicle} reminder={completing} onClose={() => setCompleting(null)} onSaved={onChanged} />
       <Dialog open={Boolean(deleting)} onOpenChange={(value) => (!value ? setDeleting(null) : undefined)}>
         <DialogContent className="sm:max-w-sm">
@@ -223,7 +234,7 @@ export function VehicleReminders({ vehicle, reminders, canEdit, onChanged }: { v
   );
 }
 
-function ReminderFormDialog({ vehicleId, state, onClose, onSaved }: { vehicleId: string; state: { reminder: VehicleReminderItem | null } | null; onClose: () => void; onSaved: () => Promise<void> }) {
+function ReminderFormDialog({ vehicleId, currentMileageKm, state, onClose, onSaved }: { vehicleId: string; currentMileageKm: number | null; state: { reminder: VehicleReminderItem | null } | null; onClose: () => void; onSaved: () => Promise<void> }) {
   const { locale } = useLocale();
   const t = (key: string) => translate(locale, `vehicles.reminders.${key}`);
   return (
@@ -234,13 +245,13 @@ function ReminderFormDialog({ vehicleId, state, onClose, onSaved }: { vehicleId:
           <DialogDescription>{t('recurringHint')}</DialogDescription>
         </DialogHeader>
         {/* The content unmounts when closed: each opening starts from the reminder (or the defaults). */}
-        {state ? <ReminderFormBody vehicleId={vehicleId} editing={state.reminder} onClose={onClose} onSaved={onSaved} /> : null}
+        {state ? <ReminderFormBody vehicleId={vehicleId} currentMileageKm={currentMileageKm} editing={state.reminder} onClose={onClose} onSaved={onSaved} /> : null}
       </DialogContent>
     </Dialog>
   );
 }
 
-function ReminderFormBody({ vehicleId, editing, onClose, onSaved }: { vehicleId: string; editing: VehicleReminderItem | null; onClose: () => void; onSaved: () => Promise<void> }) {
+function ReminderFormBody({ vehicleId, currentMileageKm, editing, onClose, onSaved }: { vehicleId: string; currentMileageKm: number | null; editing: VehicleReminderItem | null; onClose: () => void; onSaved: () => Promise<void> }) {
   const { locale } = useLocale();
   const t = (key: string) => translate(locale, `vehicles.reminders.${key}`);
   const { presets } = useMaintenancePresets(!editing);
@@ -250,7 +261,7 @@ function ReminderFormBody({ vehicleId, editing, onClose, onSaved }: { vehicleId:
   const [touched, setTouched] = useState(false);
   if (!editing && presets && !presetsApplied) {
     setPresetsApplied(true);
-    if (!touched) setForm((current) => defaultState(current.kind, presets));
+    if (!touched) setForm((current) => defaultState(current.kind, presets, currentMileageKm));
   }
   const presetFor = (kind: string) => (editing ? undefined : presets?.find((item) => item.kind === kind));
   const usedPreset = presetFor(form.kind);
@@ -311,7 +322,7 @@ function ReminderFormBody({ vehicleId, editing, onClose, onSaved }: { vehicleId:
               const kind = event.target.value;
               setTouched(true);
               // A new reminder takes the garage's interval for the type (or none); an edited one keeps its own.
-              setForm((current) => (editing ? { ...current, kind } : { ...defaultState(kind, presets ?? []), label: current.label, notes: current.notes, dueMileageKm: current.dueMileageKm }));
+              setForm((current) => (editing ? { ...current, kind } : { ...defaultState(kind, presets ?? [], currentMileageKm), label: current.label, notes: current.notes }));
             }}
             data-testid="reminder-kind"
           >

@@ -31,7 +31,7 @@ type WindowKey = keyof typeof WINDOWS;
  * Garages (automotive requirements §13): every open maintenance reminder of the company, soonest first, by type and
  * due window. `kind` fixes the type (« Contrôles techniques »). Rows open the vehicle on its maintenance tab.
  */
-export function MaintenanceList({ kind: fixedKind }: { kind?: string }) {
+export function MaintenanceList({ kind: fixedKind, customer = false }: { kind?: string; customer?: boolean }) {
   const { locale } = useLocale();
   const isMobile = useIsMobile();
   const t = (key: string, vars?: Record<string, string | number>) => translate(locale, `garage.maintenance.${key}`, vars);
@@ -39,6 +39,8 @@ export function MaintenanceList({ kind: fixedKind }: { kind?: string }) {
   const [dueWindow, setDueWindow] = useState<WindowKey>('d90');
   const [kind, setKind] = useState<string>('');
   const [searchInput, setSearchInput] = useState('');
+  // Read once per visit: whether a customer email is still to come or already due.
+  const [now] = useState(() => Date.now());
   const [search, setSearch] = useState('');
 
   useEffect(() => {
@@ -51,7 +53,18 @@ export function MaintenanceList({ kind: fixedKind }: { kind?: string }) {
     kind: fixedKind ?? (kind || null),
     overdue: range === 'overdue',
     q: search,
+    customer,
   });
+
+  /** « Rappels clients »: whether the customer email went out, could not (no address) or when it is planned. */
+  const customerState = (reminder: VehicleReminderItem) => {
+    if (reminder.customerNotifiedAt) return t('customerSent', { date: formatDay(locale, reminder.customerNotifiedAt) });
+    if (reminder.customerSkippedAt) return t('customerSkipped');
+    const effective = new Date(reminder.estimatedDueDate ?? reminder.dueDate);
+    const planned = new Date(effective.getTime() - reminder.leadDays * 24 * 60 * 60 * 1000);
+    return planned.getTime() <= now ? t('customerPending') : t('customerPlanned', { date: formatDay(locale, planned.toISOString()) });
+  };
+  const notifiedText = (reminder: VehicleReminderItem) => (customer ? customerState(reminder) : reminder.customerNotifiedAt ? t('notified') : t('notNotified'));
 
   const due = (reminder: VehicleReminderItem) => (
     <span className="inline-flex flex-col items-start gap-0.5">
@@ -63,7 +76,7 @@ export function MaintenanceList({ kind: fixedKind }: { kind?: string }) {
     reminder.dueMileageKm != null ? (
       <span className="tabular-nums">
         {formatMileage(reminder.dueMileageKm, locale)}
-        {reminder.mileageKm != null ? <span className="block text-xs text-muted-foreground">{formatMileage(reminder.mileageKm, locale)}</span> : null}
+        {reminder.mileageKm != null ? <span className="block text-xs text-muted-foreground">{t('currentMileage', { km: formatMileage(reminder.mileageKm, locale) })}</span> : null}
       </span>
     ) : (
       <span className="text-muted-foreground">—</span>
@@ -107,7 +120,7 @@ export function MaintenanceList({ kind: fixedKind }: { kind?: string }) {
       ) : isLoading && !reminders ? (
         <Skeleton className="h-64 w-full rounded-2xl" />
       ) : !reminders || reminders.length === 0 ? (
-        <EmptyState message={t(fixedKind === 'inspection' ? 'emptyInspections' : 'empty')} />
+        <EmptyState message={t(customer ? 'emptyCustomer' : fixedKind === 'inspection' ? 'emptyInspections' : 'empty')} />
       ) : isMobile ? (
         <ul className="space-y-2">
           {reminders.map((reminder) => (
@@ -125,6 +138,7 @@ export function MaintenanceList({ kind: fixedKind }: { kind?: string }) {
                   {[reminder.clientName, reminder.vehicleLabel].filter(Boolean).join(' · ')}
                   {reminder.dueMileageKm != null ? ` · ${formatMileage(reminder.dueMileageKm, locale)}` : ''}
                 </p>
+                {customer ? <p className="text-xs text-muted-foreground">{customerState(reminder)}</p> : null}
               </Link>
             </li>
           ))}
@@ -139,7 +153,7 @@ export function MaintenanceList({ kind: fixedKind }: { kind?: string }) {
                 {!fixedKind ? <TableHead>{t('columns.kind')}</TableHead> : null}
                 <TableHead>{t('columns.due')}</TableHead>
                 <TableHead>{t('columns.mileage')}</TableHead>
-                <TableHead>{t('columns.notified')}</TableHead>
+                <TableHead>{t(customer ? 'columns.customerReminder' : 'columns.notified')}</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
@@ -160,7 +174,7 @@ export function MaintenanceList({ kind: fixedKind }: { kind?: string }) {
                   ) : null}
                   <TableCell>{due(reminder)}</TableCell>
                   <TableCell>{mileage(reminder)}</TableCell>
-                  <TableCell className="text-xs text-muted-foreground">{reminder.customerNotifiedAt ? t('notified') : t('notNotified')}</TableCell>
+                  <TableCell className="text-xs text-muted-foreground">{notifiedText(reminder)}</TableCell>
                 </TableRow>
               ))}
             </TableBody>
@@ -172,7 +186,7 @@ export function MaintenanceList({ kind: fixedKind }: { kind?: string }) {
 }
 
 /** The page around the list (« Entretiens périodiques », « Contrôles techniques »): garages with clients:view only. */
-export function MaintenancePage({ kind }: { kind?: string }) {
+export function MaintenancePage({ kind, customer = false }: { kind?: string; customer?: boolean }) {
   const router = useRouter();
   const { locale } = useLocale();
   const { user, loading: authLoading } = useAuthMe();
@@ -183,7 +197,7 @@ export function MaintenancePage({ kind }: { kind?: string }) {
   }, [authLoading, canAccess, router, user]);
 
   const inspections = kind === 'inspection';
-  const title = translate(locale, inspections ? 'garage.maintenance.inspectionsTitle' : 'garage.maintenance.title');
+  const title = translate(locale, customer ? 'garage.maintenance.customerTitle' : inspections ? 'garage.maintenance.inspectionsTitle' : 'garage.maintenance.title');
   if (authLoading || !user) {
     return (
       <CrmShell title={title}>
@@ -197,9 +211,9 @@ export function MaintenancePage({ kind }: { kind?: string }) {
       <div className="space-y-4">
         <div>
           <h1 className="font-heading text-2xl font-bold tracking-tight">{title}</h1>
-          <p className="mt-0.5 text-sm text-muted-foreground">{translate(locale, inspections ? 'garage.maintenance.inspectionsDescription' : 'garage.maintenance.description')}</p>
+          <p className="mt-0.5 text-sm text-muted-foreground">{translate(locale, customer ? 'garage.maintenance.customerDescription' : inspections ? 'garage.maintenance.inspectionsDescription' : 'garage.maintenance.description')}</p>
         </div>
-        <MaintenanceList kind={kind} />
+        <MaintenanceList kind={kind} customer={customer} />
       </div>
     </CrmShell>
   );

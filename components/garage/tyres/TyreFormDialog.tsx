@@ -136,6 +136,7 @@ export function TyreFormDialog({ open, onOpenChange, set, defaults, onSaved }: {
                     setVehicleId('');
                   }}
                   onClientSelected={() => undefined}
+                  inline
                   compact
                 />,
                 'clientId'
