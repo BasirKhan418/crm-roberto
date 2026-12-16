@@ -22,7 +22,7 @@ import { useMaterialRequirements, useRefreshMaterialRequirements, type Requireme
 import { formatDay } from '@/lib/business-center/format';
 import { translate, type TranslationLocale } from '@/lib/i18n/messages';
 import { materialsUiAccess, requirementActionsFor, type RequirementStockAction } from '@/lib/materials/ui-access';
-import { formatQuantity, formatQuantityWithUnit, requirementProgress } from '@/lib/materials/ui-format';
+import { displayUnit, formatQuantity, formatQuantityWithUnit, requirementProgress } from '@/lib/materials/ui-format';
 import { hasModuleActionAccess } from '@/lib/route-access';
 import { cn } from '@/lib/utils';
 
@@ -31,7 +31,7 @@ type Dialog = { kind: 'add' } | { kind: 'shortages' } | { kind: 'order'; require
 /** The five quantities of a requirement as labelled chips (text, never colour only). */
 function ProgressChips({ locale, requirement }: { locale: TranslationLocale; requirement: RequirementItem }) {
   const { chips, coveredPercent } = requirementProgress(requirement);
-  const unit = requirement.material?.unit ?? '';
+  const unit = displayUnit(requirement.material?.unit);
   return (
     <div className="space-y-1.5">
       <ul className="flex flex-wrap gap-1" aria-label={translate(locale, 'materials.ui.progressLabel')}>
@@ -53,7 +53,7 @@ function ShortagePill({ locale, requirement }: { locale: TranslationLocale; requ
   if (requirement.shortage <= 0 || requirement.status === 'cancelled') return null;
   return (
     <span className="inline-flex items-center whitespace-nowrap rounded-full bg-red-100 px-2 py-0.5 text-[11px] font-semibold text-red-900 dark:bg-red-950 dark:text-red-100" data-testid={`req-shortage-${requirement._id}`}>
-      {translate(locale, 'materials.ui.shortageOf', { quantity: formatQuantityWithUnit(locale, requirement.shortage, requirement.material?.unit) })}
+      {translate(locale, 'materials.ui.shortageOf', { quantity: formatQuantityWithUnit(locale, requirement.shortage, displayUnit(requirement.material?.unit)) })}
     </span>
   );
 }

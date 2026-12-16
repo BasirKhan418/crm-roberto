@@ -65,12 +65,13 @@ const SCENARIOS: Scenario[] = [
     },
   },
   {
-    name: "wizard step 2 (full invoice, no parameter)",
+    // Client report 16 Dec 2026: a kind without parameter skips the empty step 2 and opens the preview.
+    name: "wizard step 3 (full invoice, no parameter: step 2 skipped)",
     open: async (page) => {
       const wizard = await openWizard(page);
       await wizard.getByTestId("billing-kind-full").check();
       await wizard.getByTestId("billing-wizard-next").click();
-      await expect(wizard.getByTestId("billing-wizard-step")).toHaveAttribute("data-step", "2");
+      await expect(wizard.getByTestId("billing-wizard-step")).toHaveAttribute("data-step", "3");
     },
   },
   {

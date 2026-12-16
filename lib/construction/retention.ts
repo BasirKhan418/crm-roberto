@@ -10,7 +10,7 @@
  *
  * Pure and shared by the server and the UI. Money is integer cents, rounded once.
  */
-import { roundCents } from "@/lib/construction/project-finance";
+import { creditedIncludingTaxByInvoice, retentionAfterCredits, roundCents } from "@/lib/construction/project-finance";
 
 export const RETENTION_MAX_PERCENT = 10;
 export const RETENTION_USUAL_PERCENT = 5;
@@ -67,12 +67,20 @@ export function payableTotalOf(invoice: { totalIncludingTax?: number | null; ret
   return Math.max(0, total - retainedAmountOf(invoice));
 }
 
-/** Totals of a project's retention: withheld now, released, and their sum. */
-export function retentionTotals(invoices: ReadonlyArray<{ retention?: InvoiceRetention | null }>): { withheld: number; released: number; total: number } {
+/**
+ * Totals of a project's retention: withheld now, released, and their sum. Client report 16 Dec 2026: with the
+ * project's credit notes, each invoice's retention is reduced in proportion to the TTC credited on it.
+ */
+export function retentionTotals(
+  invoices: ReadonlyArray<{ id?: string; _id?: unknown; totalIncludingTax?: number | null; retention?: InvoiceRetention | null }>,
+  creditNotes: ReadonlyArray<{ creditNoteOfInvoiceId?: unknown; totalIncludingTax?: number | null }> = []
+): { withheld: number; released: number; total: number } {
+  const creditedTtc = creditedIncludingTaxByInvoice(creditNotes);
   let withheld = 0;
   let released = 0;
   for (const invoice of invoices) {
-    const amount = Math.max(0, Math.round(finite(invoice.retention?.amount)));
+    const key = invoice.id ?? (invoice._id ? String(invoice._id) : "");
+    const amount = retentionAfterCredits(finite(invoice.retention?.amount), finite(invoice.totalIncludingTax), key ? creditedTtc.get(key) ?? 0 : 0);
     if (amount === 0) continue;
     if (invoice.retention?.releasedAt) released += amount;
     else withheld += amount;

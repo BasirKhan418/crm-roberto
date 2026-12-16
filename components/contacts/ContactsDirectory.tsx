@@ -4,7 +4,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
-import { Building2, ChevronRight, LayoutGrid, List, Mail, MapPin, Phone, PlusIcon, SearchIcon, User, Users } from 'lucide-react';
+import { Building2, ChevronRight, LayoutGrid, List, Mail, MapPin, Phone, PlusIcon, SearchIcon, UploadIcon, User, Users } from 'lucide-react';
 
 import { CustomFieldCardValues, CustomFieldCells, CustomFieldHeads, useCustomFieldColumns } from '@/components/custom-fields/customFieldColumns';
 import { useWorkflowStepColumn, WorkflowStepCardBadge, WorkflowStepCell, WorkflowStepHead } from '@/components/workflows/WorkflowStepColumn';
@@ -13,6 +13,7 @@ import { ListExportMenu } from '@/components/custom-fields/ListExportMenu';
 import { ContactCategoryNav } from '@/components/contacts/ContactCategoryNav';
 import { RoleBadges } from '@/components/contacts/RoleBadges';
 import AddClientModal from '@/components/modals/AddClientModal';
+import { ClientImportDialog } from '@/components/contacts/ClientImportDialog';
 import CrmShell from '@/components/crm-shell';
 import { useLocale } from '@/components/providers/locale-provider';
 import { Button } from '@/components/ui/button';
@@ -196,9 +197,11 @@ export function ContactsDirectory({ category }: { category: Exclude<ContactCateg
   const [viewMode, setViewMode] = useState<'card' | 'list'>('card');
 
   const [isAddOpen, setIsAddOpen] = useState(false);
+  const [isImportOpen, setIsImportOpen] = useState(false);
   const canViewClients = hasModuleActionAccess({ role: user?.role, modulePermissions: user?.modulePermissions, moduleKey: 'clients', action: 'view' });
   const canManageClients = hasModuleActionAccess({ role: user?.role, modulePermissions: user?.modulePermissions, moduleKey: 'clients', action: 'manage' });
   const canExportClients = hasModuleActionAccess({ role: user?.role, modulePermissions: user?.modulePermissions, moduleKey: 'clients', action: 'export' });
+  const canCreateClients = hasModuleActionAccess({ role: user?.role, modulePermissions: user?.modulePermissions, moduleKey: 'clients', action: 'create' });
   const cfFilters = useCustomFieldFilters();
   const cfColumns = useCustomFieldColumns<Client>('client');
   const wfColumn = useWorkflowStepColumn('client');
@@ -319,6 +322,12 @@ export function ContactsDirectory({ category }: { category: Exclude<ContactCateg
         <div className="flex flex-wrap gap-2">
           {canExportClients ? (
             <ListExportMenu path="/api/clients/export" fileBase={category === 'clients' ? 'clients' : `contacts-${category.replaceAll('_', '-')}`} buildParams={() => new URLSearchParams(query)} />
+          ) : null}
+          {canCreateClients ? (
+            <Button variant="outline" className="h-10" onClick={() => setIsImportOpen(true)} data-testid="client-import-open">
+              <UploadIcon />
+              {locale === 'fr' ? 'Importer' : 'Import'}
+            </Button>
           ) : null}
           <Button className="h-10" data-tour-add-client onClick={() => setIsAddOpen(true)} disabled={!canManageClients}>
             <PlusIcon />
@@ -694,6 +703,18 @@ export function ContactsDirectory({ category }: { category: Exclude<ContactCateg
           </div>
         </>
       )}
+
+      {canCreateClients ? (
+        <ClientImportDialog
+          open={isImportOpen}
+          onOpenChange={setIsImportOpen}
+          defaultRole={CATEGORY_DEFAULT_ROLE[category]}
+          onImported={async () => {
+            setPagination((prev) => ({ ...prev, page: 1 }));
+            await loadClients();
+          }}
+        />
+      ) : null}
 
       {isAddOpen && canManageClients ? (
         <AddClientModal

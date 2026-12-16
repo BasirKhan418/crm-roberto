@@ -5,6 +5,7 @@
  */
 import { roundQty } from "@/lib/money";
 import { parseDecimalInput } from "@/lib/tenders/review-editor";
+import { looksLikeQuantity } from "@/lib/units/catalog";
 
 export type UiLocale = "en" | "fr";
 
@@ -48,6 +49,15 @@ export function toDecimalText(value: number | null | undefined, locale: UiLocale
 export function formatQuantity(locale: UiLocale, value: number | null | undefined): string {
   const number = typeof value === "number" && Number.isFinite(value) ? value : 0;
   return new Intl.NumberFormat(intlLocale(locale), { maximumFractionDigits: 3 }).format(number);
+}
+
+/**
+ * The unit of a material as shown next to a quantity: "" when the stored unit is really a quantity typed in the unit
+ * field ("30", older materials, test report v3 I6), so a chip never reads « Nécessaire 30 30 » (client report 16 Dec 2026).
+ */
+export function displayUnit(unit: string | null | undefined): string {
+  if (typeof unit !== "string" || looksLikeQuantity(unit)) return "";
+  return unit.trim();
 }
 
 /** "12,5 m²": quantity and unit. */

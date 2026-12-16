@@ -133,6 +133,14 @@ export function NewInvoiceWizard({
     }
     setFieldErrors({});
     setFormError(null);
+    // Client report 16 Dec 2026: a situation / final / single invoice has no parameter — skip the empty step and
+    // go straight to the preview (the parameters step only reappears to show an error).
+    if (kind !== 'advance_percent' && kind !== 'advance_fixed') {
+      setDraft(null);
+      setStep(3);
+      void runPreview(kind, '', '');
+      return;
+    }
     setStep(2);
   }
 
@@ -343,7 +351,7 @@ export function NewInvoiceWizard({
             {footer(
               <>
                 {cancelButton}
-                {backButton(2)}
+                {backButton(isAdvance ? 2 : 1)}
                 <Button type="submit" className="min-h-11 sm:min-h-9" disabled={!draft || previewing} data-testid="billing-wizard-next">
                   {t('wizard.next')}
                 </Button>

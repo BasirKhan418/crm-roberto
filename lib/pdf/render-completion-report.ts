@@ -68,6 +68,9 @@ const LABEL_KEYS: Array<keyof CompletionPdfLabels> = [
   "noReservations",
   "comments",
   "signature",
+  "companySignature",
+  "clientSignature",
+  "companySignatureSpace",
   "none",
 ];
 
@@ -163,6 +166,8 @@ export async function renderCompletionReportPdf(params: {
     client: "client",
     site: "site",
   });
+  // Client report 16 Dec 2026: « CHANTIER » printed twice when the company calls its projects « chantiers ».
+  if (labels.site.trim().toLowerCase() === labels.project.trim().toLowerCase()) labels.site = t("address");
   const data = (logoUrl: string | null): CompletionPdfData => ({
     labels: garageMode ? { ...labels, title: g("title"), amendments: g("additionalWork"), project: g("order") } : labels,
     garage: garageBlock,
@@ -210,6 +215,13 @@ export async function renderCompletionReportPdf(params: {
           method: t(`method_${signature.method}`),
         }
       : null,
+    receptionStatement: garageMode ? null : t(report.reservations.length > 0 ? "acceptedWithReservations" : "acceptedWithoutReservations"),
+    companySignature: garageMode
+      ? null
+      : {
+          name: profile?.companyName || "",
+          representative: has(profile?.ownerName) ? t("companyRepresentative", { name: String(profile?.ownerName) }) : null,
+        },
     footer: signature ? t("footer", { date: formatInstant(signature.signedAt), ip: signature.ip || "-", userAgent: (signature.userAgent || "-").slice(0, 160) }) : null,
     pageLabel: (page, total) => t("page", { page, total }),
   });

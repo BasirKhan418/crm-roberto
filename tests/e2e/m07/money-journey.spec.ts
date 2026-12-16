@@ -62,9 +62,12 @@ async function wizardToPreview(page: Page, kind: WizardKind, value?: string) {
   await expect(wizard.getByTestId("billing-wizard-step")).toHaveAttribute("data-step", "1");
   await wizard.getByTestId(`billing-kind-${kind}`).check();
   await wizard.getByTestId("billing-wizard-next").click();
-  await expect(wizard.getByTestId("billing-wizard-step")).toHaveAttribute("data-step", "2");
-  if (value !== undefined) await wizard.getByTestId("billing-wizard-value").fill(value);
-  await wizard.getByTestId("billing-wizard-next").click();
+  // Client report 16 Dec 2026: a kind without parameter (progress, final, full) skips step 2.
+  if (value !== undefined) {
+    await expect(wizard.getByTestId("billing-wizard-step")).toHaveAttribute("data-step", "2");
+    await wizard.getByTestId("billing-wizard-value").fill(value);
+    await wizard.getByTestId("billing-wizard-next").click();
+  }
   await expect(wizard.getByTestId("billing-wizard-step")).toHaveAttribute("data-step", "3");
   await expect(wizard.getByTestId("billing-preview-total")).toBeVisible();
   return wizard;

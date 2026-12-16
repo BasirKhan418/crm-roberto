@@ -206,10 +206,12 @@ export function getQuoteEmailTemplate(data: QuoteEmailData): string {
       border: 1px solid #d8dee6;
     }
 
+    /* Client report 16 Dec 2026: this rule said white background and dark text (#0f172a !important); mail apps
+       that keep the class over the inline style drew dark text on the dark button. Same colours as the inline style. */
     .cta-button {
       display: inline-block;
-      background: #ffffff;
-      color: #0f172a !important;
+      background: #0f172a;
+      color: #ffffff !important;
       padding: 16px 28px;
       border-radius: 999px;
       text-decoration: none;
@@ -473,7 +475,7 @@ export function getQuoteEmailTemplate(data: QuoteEmailData): string {
                   </v:roundrect>
                   <![endif]-->
                   <!--[if !mso]><!-->
-                  <a href="${signLinkUrl}" class="cta-button" style="display:inline-block;background:#0f172a;color:#ffffff !important;padding:15px 28px;border-radius:999px;text-decoration:none;font-size:15px;font-weight:700;text-align:center;min-width:200px;-webkit-text-size-adjust:none;">${labels.ctaLabel}</a>
+                  <a href="${signLinkUrl}" class="cta-button" style="display:inline-block;background:#0f172a;color:#ffffff !important;padding:15px 28px;border-radius:999px;text-decoration:none;font-size:15px;font-weight:700;text-align:center;min-width:200px;-webkit-text-size-adjust:none;"><span style="color:#ffffff !important;">${labels.ctaLabel}</span></a>
                   <!--<![endif]-->
                   <p style="margin:10px 0 0;font-size:12px;color:#64748b;">${labels.ctaNote}</p>
                   <p class="fallback-url" style="margin:6px 0 0;font-size:12px;line-height:1.6;color:#64748b;word-break:break-all;overflow-wrap:break-word;">

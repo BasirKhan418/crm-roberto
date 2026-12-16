@@ -80,6 +80,8 @@ export const v3Messages: { en: Record<string, Tree>; fr: Record<string, Tree> } 
       unpricedLines: '{count} lines have no price.',
       unpricedHint: 'They will show 0.00 € on the quote.',
       sendAnyway: 'Send anyway',
+      // Client report 16 Dec 2026: the label of the disabled button on a 0 € quote.
+      sendImpossibleZero: 'Cannot send: quote at 0 €',
       complete: 'Complete the prices',
     },
   },
@@ -152,6 +154,7 @@ export const v3Messages: { en: Record<string, Tree>; fr: Record<string, Tree> } 
       unpricedLines: '{count} lignes n’ont pas de prix.',
       unpricedHint: 'Elles apparaîtront à 0,00 € sur le devis.',
       sendAnyway: 'Envoyer quand même',
+      sendImpossibleZero: 'Envoi impossible : devis à 0 €',
       complete: 'Compléter les prix',
     },
   },

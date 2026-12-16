@@ -39,6 +39,7 @@ import { createI18nKey } from "@/lib/i18n/messages";
 import type { ProjectStatusValue } from "@/lib/projects/status";
 import { scopedFilter, type TenantScope } from "@/lib/tenant";
 import { buildWorkItemsFromQuoteLines, materialsPlanFromQuoteLines, type QuoteLineForWorkItem } from "@/lib/work-items/from-quote";
+import { withDisplayNumbers } from "@/lib/work-items/display-numbers";
 import type { WorkItemRecord } from "@/lib/projects/serialize-work-item";
 import type { CreateProjectFromQuoteInput, CreateWorkItemInput, UpdateWorkItemInput } from "@/validators/work-item.schema";
 import { getActiveWorkflow } from "@/db/repository/workflow";
@@ -133,6 +134,15 @@ async function checkProjectPeople(companyId: ObjectIdT, input: CreateProjectFrom
   if (input.supervisorId && !found.has(input.supervisorId)) return fail(400, "quoteProject.invalidPerson", "supervisorId");
   if ((input.teamUserIds ?? []).some((id) => !found.has(id))) return fail(400, "quoteProject.invalidPerson", "teamUserIds");
   return null;
+}
+
+/** The default site manager of a project made from a quote: the acting user when they may be one (same rules as above). */
+async function defaultSupervisorId(companyId: ObjectIdT, userId: string): Promise<string | null> {
+  if (!isValidId(userId)) return null;
+  const row = await User.findOne({ _id: oid(userId), companyId, role: { $ne: "external_accountant" }, account_status: { $ne: "suspended" }, accessRevokedAt: null })
+    .select("_id")
+    .lean<{ _id: ObjectIdT } | null>();
+  return row ? String(row._id) : null;
 }
 
 /** Site address default: the client's structured address (country kept only when it is a 2-letter code). */
@@ -388,6 +398,9 @@ export async function createProjectFromQuote(params: {
 
   const peopleError = await checkProjectPeople(companyId, params.input);
   if (peopleError) return peopleError;
+  // Client report 16 Dec 2026: no site manager sent (the form could not list the users) → the person creating the
+  // project, like the form's default; an explicit null (« Aucun ») is kept.
+  const supervisorId = params.input.supervisorId !== undefined ? params.input.supervisorId : await defaultSupervisorId(companyId, params.userId);
 
   // M04-D28: a quote already filed in a project (tender validated into it) fills that project instead.
   const linked = quote.projectId
@@ -480,7 +493,7 @@ export async function createProjectFromQuote(params: {
             siteAddress,
             startDate: params.input.startDate !== undefined ? params.input.startDate : quote.plannedStartDate ?? null,
             endDate: params.input.endDate !== undefined ? params.input.endDate : quote.plannedEndDate ?? null,
-            supervisorId: params.input.supervisorId ?? null,
+            supervisorId: supervisorId ?? null,
             teamUserIds: params.input.teamUserIds ?? [],
             budget: { amountExclTax: budgetEuros, hours: null },
           },
@@ -611,7 +624,41 @@ export async function listProjectWorkItems(params: { companyId: IdLike; access: 
   const companyId = oid(params.companyId);
   const project = await findVisibleProject({ companyId, access: params.access, id: params.projectId });
   if (!project) return null;
-  return WorkItem.find({ companyId, projectId: project._id, deletedAt: null }).sort({ order: 1, _id: 1 }).lean<WorkItemRecord[]>();
+  const rows = await WorkItem.find({ companyId, projectId: project._id, deletedAt: null }).sort({ order: 1, _id: 1 }).lean<WorkItemRecord[]>();
+  // Client report 16 Dec 2026: an older project's original works show display numbers (like the amendment screens).
+  return withDisplayNumbers(await withUnitsFromQuoteLines(companyId, rows));
+}
+
+/**
+ * Client report 16 Dec 2026: older projects have work items without a unit although the quote line they came from has
+ * one. The unit is filled for display from that line (by sourceQuoteLineId, else by the same description in the source
+ * quote); nothing is written. Items with a unit, or without a source line, are returned unchanged (the tab shows « — »).
+ */
+export async function withUnitsFromQuoteLines(companyId: ObjectIdT, rows: WorkItemRecord[]): Promise<WorkItemRecord[]> {
+  const blank = (value: unknown) => typeof value !== "string" || value.trim() === "";
+  const missing = rows.filter((row) => (row.kind ?? "item") === "item" && blank(row.unit) && row.sourceQuoteId);
+  if (missing.length === 0) return rows;
+  const quoteIds = [...new Set(missing.map((row) => String(row.sourceQuoteId)))].map((id) => oid(id));
+  const quotes = await Quote.find({ _id: { $in: quoteIds }, companyId })
+    .select("_id lineItems._id lineItems.name lineItems.unit")
+    .lean<Array<{ _id: ObjectIdT; lineItems?: Array<{ _id?: ObjectIdT; name?: string | null; unit?: string | null }> }>>();
+  const byLineId = new Map<string, string>();
+  const byName = new Map<string, string>();
+  for (const quote of quotes) {
+    for (const line of quote.lineItems ?? []) {
+      if (blank(line.unit)) continue;
+      const unit = String(line.unit).trim();
+      if (line._id) byLineId.set(String(line._id), unit);
+      if (line.name) byName.set(`${String(quote._id)}|${line.name.trim()}`, unit);
+    }
+  }
+  return rows.map((row) => {
+    if ((row.kind ?? "item") !== "item" || !blank(row.unit) || !row.sourceQuoteId) return row;
+    const unit =
+      (row.sourceQuoteLineId ? byLineId.get(String(row.sourceQuoteLineId)) : undefined) ??
+      byName.get(`${String(row.sourceQuoteId)}|${String(row.description ?? "").trim()}`);
+    return unit ? { ...row, unit } : row;
+  });
 }
 
 /**

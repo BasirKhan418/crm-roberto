@@ -2,11 +2,20 @@
 
 import { useState } from 'react';
 
-import { CheckCircle2Icon, Loader2Icon } from 'lucide-react';
+import { CheckCircle2Icon, Loader2Icon, Undo2Icon } from 'lucide-react';
 import { toast } from 'sonner';
 
 import { CompletionPhotoPicker, type PhotoGroups } from '@/components/projects/completion/CompletionPhotoPicker';
 import { CompletionAmendmentList, CompletionSection, CompletionRestitution, CompletionWorkTable, useCompletionT, formatCompletionDay, formatInstant } from '@/components/projects/completion/completion-shared';
+import {
+  AlertDialog,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from '@/components/ui/alert-dialog';
 import { Button } from '@/components/ui/button';
 import { apiMessageText } from '@/hooks/business-query';
 import { completionApi, type CompletionReport } from '@/hooks/useCompletionReports';
@@ -34,16 +43,23 @@ export function CompletionReportView({
 }) {
   const t = useCompletionT(locale);
   const [resolving, setResolving] = useState<string | null>(null);
+  // Client report 16 Dec 2026: lifting a reservation (or undoing it) is confirmed first, and can be undone.
+  const [pending, setPending] = useState<{ id: string; description: string; undo: boolean } | null>(null);
 
-  async function resolve(reservationId: string) {
-    setResolving(reservationId);
-    const result = await completionApi.resolveReservation(projectId, report._id, reservationId);
+  async function applyPending() {
+    if (!pending) return;
+    const { id, undo } = pending;
+    setResolving(id);
+    const result = undo
+      ? await completionApi.reopenReservation(projectId, report._id, id)
+      : await completionApi.resolveReservation(projectId, report._id, id);
     setResolving(null);
+    setPending(null);
     if (!result.ok) {
       toast.error(apiMessageText(locale, result.message));
       return;
     }
-    toast.success(t('reservations.resolvedToast'));
+    toast.success(t(undo ? 'reservations.unresolvedToast' : 'reservations.resolvedToast'));
     await onChanged();
   }
 
@@ -124,12 +140,30 @@ export function CompletionReportView({
                   </p>
                 </div>
                 {reservation.resolvedAt ? (
-                  <span className="inline-flex items-center gap-1 rounded-full border border-emerald-300 bg-emerald-50 px-2 py-0.5 text-xs font-medium text-emerald-900 dark:border-emerald-800 dark:bg-emerald-950 dark:text-emerald-100">
-                    <CheckCircle2Icon className="size-3.5" aria-hidden />
-                    {t('reservations.resolvedOn', { date: formatInstant(locale, reservation.resolvedAt) })}
+                  <span className="inline-flex flex-wrap items-center gap-2">
+                    <span className="inline-flex items-center gap-1 rounded-full border border-emerald-300 bg-emerald-50 px-2 py-0.5 text-xs font-medium text-emerald-900 dark:border-emerald-800 dark:bg-emerald-950 dark:text-emerald-100">
+                      <CheckCircle2Icon className="size-3.5" aria-hidden />
+                      {t('reservations.resolvedOn', { date: formatInstant(locale, reservation.resolvedAt) })}
+                    </span>
+                    {report.status === 'signed' && canResolve ? (
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="sm"
+                        className="min-h-11 md:min-h-8"
+                        title={t('reservations.unresolveTitle')}
+                        disabled={resolving !== null}
+                        onClick={() => setPending({ id: reservation._id, description: reservation.description, undo: true })}
+                        data-testid={`completion-reservation-unresolve-${reservation._id}`}
+                      >
+                        {resolving === reservation._id ? <Loader2Icon className="size-4 animate-spin" aria-hidden /> : <Undo2Icon className="size-4" aria-hidden />}
+                        {t('reservations.unresolve')}
+                        <span className="sr-only">{`: ${reservation.description.slice(0, 80)}`}</span>
+                      </Button>
+                    ) : null}
                   </span>
                 ) : report.status === 'signed' && canResolve ? (
-                  <Button type="button" variant="outline" size="sm" className="min-h-11 md:min-h-8" disabled={resolving !== null} onClick={() => void resolve(reservation._id)} data-testid={`completion-reservation-resolve-${reservation._id}`}>
+                  <Button type="button" variant="outline" size="sm" className="min-h-11 md:min-h-8" disabled={resolving !== null} onClick={() => setPending({ id: reservation._id, description: reservation.description, undo: false })} data-testid={`completion-reservation-resolve-${reservation._id}`}>
                     {resolving === reservation._id ? <Loader2Icon className="size-4 animate-spin" aria-hidden /> : null}
                     {t('reservations.resolve')}
                     <span className="sr-only">{`: ${reservation.description.slice(0, 80)}`}</span>
@@ -146,6 +180,29 @@ export function CompletionReportView({
       <CompletionSection title={t('fields.customerComments')} id={`completion-view-comments-${report._id}`}>
         <p className="text-sm whitespace-pre-wrap break-words">{report.customerComments || '—'}</p>
       </CompletionSection>
+
+      <AlertDialog open={pending !== null} onOpenChange={(open) => (open || resolving ? undefined : setPending(null))}>
+        <AlertDialogContent data-testid="completion-reservation-confirm-dialog">
+          <AlertDialogHeader>
+            <AlertDialogTitle>{t(pending?.undo ? 'reservations.unresolveConfirmTitle' : 'reservations.resolveConfirmTitle')}</AlertDialogTitle>
+            <AlertDialogDescription>
+              {pending
+                ? t(pending.undo ? 'reservations.unresolveConfirmBody' : 'reservations.resolveConfirmBody', {
+                    description: pending.description.slice(0, 160),
+                    date: formatInstant(locale, new Date().toISOString()),
+                  })
+                : null}
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel disabled={resolving !== null}>{t('reservations.cancel')}</AlertDialogCancel>
+            <Button type="button" onClick={() => void applyPending()} disabled={resolving !== null} data-testid="completion-reservation-confirm">
+              {resolving ? <Loader2Icon className="size-4 animate-spin" aria-hidden /> : null}
+              {t(pending?.undo ? 'reservations.unresolveConfirm' : 'reservations.resolveConfirm')}
+            </Button>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
   );
 }

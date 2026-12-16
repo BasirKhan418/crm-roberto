@@ -254,6 +254,7 @@ function QuoteDetailPageContent() {
       duplicateFailed: 'Failed to duplicate quote',
       downloadFailed: 'Failed to download PDF',
       noData: '-',
+      noReasonGiven: 'No reason given',
     },
     fr: {
       shellTitle: 'D\u00e9tail du devis',
@@ -331,6 +332,7 @@ function QuoteDetailPageContent() {
       duplicateFailed: 'Impossible de dupliquer le devis',
       downloadFailed: 'Impossible de t\u00e9l\u00e9charger le PDF',
       noData: '-',
+      noReasonGiven: 'Aucun motif indiqu\u00e9',
     },
   }[locale as Locale], locale as Locale);
 
@@ -696,8 +698,10 @@ function QuoteDetailPageContent() {
               {/* Rejection comment */}
               <div className="border-b border-red-200 px-4 py-3 sm:px-5">
                 <p className="text-[11px] font-semibold uppercase tracking-wide text-red-700">{t.rejectionComment}</p>
-                <p className="mt-1 whitespace-pre-wrap text-sm leading-relaxed text-red-950">
-                  {quote.rejectionComment || t.noData}
+                {/* Client report 16 Dec 2026: a refusal recorded without a reason (before the reason was required) says
+                    so instead of « - ». */}
+                <p className={`mt-1 whitespace-pre-wrap text-sm leading-relaxed ${quote.rejectionComment?.trim() ? 'text-red-950' : 'italic text-red-900/70'}`}>
+                  {quote.rejectionComment?.trim() || t.noReasonGiven}
                 </p>
               </div>
 

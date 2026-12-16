@@ -70,7 +70,7 @@ const M07_ROUTES: Record<string, Declared> = {
   "/api/projects/[id]/completion-reports/[reportId]/send-remote": { kind: "company", gate: "completionGate", handlers: { POST: g("completion", "manage") } },
   "/api/projects/[id]/completion-reports/[reportId]/new-version": { kind: "company", gate: "completionGate", handlers: { POST: g("completion", "manage") } },
   "/api/projects/[id]/completion-reports/[reportId]/pdf": { kind: "company", gate: "completionGate", handlers: { GET: g("completion", "view") } },
-  "/api/projects/[id]/completion-reports/[reportId]/reservations/[reservationId]/resolve": { kind: "company", gate: "completionGate", handlers: { PATCH: g("completion", "manage") } },
+  "/api/projects/[id]/completion-reports/[reportId]/reservations/[reservationId]/resolve": { kind: "company", gate: "completionGate", handlers: { PATCH: g("completion", "manage"), DELETE: g("completion", "manage") } },
   "/api/public/completion/[token]": { kind: "public-token", limiter: "completionPublicGuard", methods: ["GET"] },
   "/api/public/completion/[token]/preview": { kind: "public-token", limiter: "completionPublicGuard", methods: ["GET"] },
   "/api/public/completion/[token]/sign": { kind: "public-token", limiter: "completionPublicGuard", methods: ["POST"] },

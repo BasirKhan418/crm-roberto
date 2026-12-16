@@ -12,6 +12,7 @@ import ErrorMessage from '@/components/ui/ErrorMessage';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useProjectProfitability } from '@/hooks/useProfitability';
 import { translate } from '@/lib/i18n/messages';
+import { formatProfitabilityPercent } from '@/lib/profitability/format';
 
 const BREAKDOWN = [
   { key: 'labourCost', color: 'var(--chart-1)' },
@@ -21,8 +22,7 @@ const BREAKDOWN = [
 ] as const;
 
 function percentText(value: number | null, locale: 'en' | 'fr', empty: string) {
-  if (value === null || !Number.isFinite(value)) return empty;
-  return new Intl.NumberFormat(locale === 'fr' ? 'fr-FR' : 'en-GB', { maximumFractionDigits: 1 }).format(value) + ' %';
+  return formatProfitabilityPercent(locale, value, empty);
 }
 
 function euroText(value: number, locale: 'en' | 'fr') {

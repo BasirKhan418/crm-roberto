@@ -127,6 +127,9 @@ export const completionApi = {
   newVersion: (projectId: string, reportId: string) => sendBusinessRequest<ItemResponse>(reportUrl(projectId, reportId, '/new-version'), 'POST'),
   resolveReservation: (projectId: string, reportId: string, reservationId: string) =>
     sendBusinessRequest<ItemResponse>(reportUrl(projectId, reportId, `/reservations/${reservationId}/resolve`), 'PATCH'),
+  /** Client report 16 Dec 2026: « Annuler la levée » (DELETE on the same resource). */
+  reopenReservation: (projectId: string, reportId: string, reservationId: string) =>
+    sendBusinessRequest<ItemResponse>(reportUrl(projectId, reportId, `/reservations/${reservationId}/resolve`), 'DELETE'),
 };
 
 // ── public page (/completion/[token]) ───────────────────────────────────────────────────────────────────────────

@@ -638,6 +638,7 @@ export default function CataloguePage() {
         vatRate: detail.vatRate,
         currency: detail.currency ?? 'EUR',
         description: detail.description ?? null,
+        unit: detail.unit ?? null,
         attachmentUrl: detail.attachmentUrl ?? detail.fileUrl ?? detail.imageUrl ?? null,
         attachmentKey: detail.attachmentKey ?? detail.fileKey ?? detail.imageKey ?? null,
         attachmentMimeType: detail.attachmentMimeType ?? detail.fileMimeType ?? null,

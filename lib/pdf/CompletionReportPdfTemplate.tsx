@@ -31,6 +31,9 @@ export type CompletionPdfLabels = Record<
   | "noReservations"
   | "comments"
   | "signature"
+  | "companySignature"
+  | "clientSignature"
+  | "companySignatureSpace"
   | "none",
   string
 >;
@@ -58,6 +61,10 @@ export type CompletionPdfData = {
   /** Garage repair orders have no work items: the empty work table is left out. */
   hideWork?: boolean;
   signature: { imageDataUrl: string; signedBy: string; signedAt: string; method: string } | null;
+  /** Client report 16 Dec 2026: « Réception prononcée avec / sans réserves » (null in garage mode). */
+  receptionStatement?: string | null;
+  /** Client report 16 Dec 2026: the contractor's signature block (company name and representative). */
+  companySignature?: { name: string; representative: string | null } | null;
   /** Repeated at the bottom of every page (signed timestamp + IP / user agent), or null on a preview. */
   footer: string | null;
   pageLabel: (page: number, total: number) => string;
@@ -93,8 +100,10 @@ const styles = StyleSheet.create({
   photo: { width: "100%", height: 90, objectFit: "cover", borderRadius: 4 },
   photoCaption: { fontSize: 7, color: "#64748b", marginTop: 2 },
   reservation: { flexDirection: "row", gap: 6, marginBottom: 3 },
-  signatureBox: { marginTop: 12, borderWidth: 1, borderColor: "#cbd5e1", borderRadius: 8, padding: 10, flexDirection: "row", gap: 12, alignItems: "center" },
-  signatureImage: { width: 180, height: 80, objectFit: "contain" },
+  statement: { marginTop: 12, borderWidth: 1, borderColor: "#0b1f5d", borderRadius: 6, paddingHorizontal: 10, paddingVertical: 7, fontSize: 10, fontWeight: 700, color: "#0b1f5d", lineHeight: 1.4 },
+  signatureRow: { marginTop: 12, flexDirection: "row", gap: 12 },
+  signatureBox: { flex: 1, borderWidth: 1, borderColor: "#cbd5e1", borderRadius: 8, padding: 10, minHeight: 150 },
+  signatureImage: { width: "100%", height: 120, objectFit: "contain", marginVertical: 4 },
   footer: { position: "absolute", bottom: 20, left: 40, right: 40, flexDirection: "row", justifyContent: "space-between", fontSize: 7, color: "#64748b" },
 });
 
@@ -262,15 +271,34 @@ export function CompletionReportPdfTemplate({ data }: { data: CompletionPdfData 
           </View>
         ) : null}
 
-        {data.signature ? (
-          <View style={styles.signatureBox} wrap={false}>
-            {/* eslint-disable-next-line jsx-a11y/alt-text -- react-pdf Image has no alt attribute */}
-            <Image style={styles.signatureImage} src={data.signature.imageDataUrl} />
-            <View>
-              <Text style={styles.label}>{labels.signature}</Text>
-              <Text style={styles.value}>{data.signature.signedBy}</Text>
-              <Text style={styles.paragraph}>{data.signature.signedAt}</Text>
-              <Text style={styles.paragraph}>{data.signature.method}</Text>
+        {/* Client report 16 Dec 2026: the reception statement, then both signatures side by side (the customer's large). */}
+        {data.receptionStatement ? (
+          <Text style={styles.statement} wrap={false}>
+            {data.receptionStatement}
+          </Text>
+        ) : null}
+
+        {data.signature || data.companySignature ? (
+          <View style={styles.signatureRow} wrap={false}>
+            {data.companySignature ? (
+              <View style={styles.signatureBox}>
+                <Text style={styles.label}>{labels.companySignature}</Text>
+                <Text style={styles.value}>{data.companySignature.name}</Text>
+                {data.companySignature.representative ? <Text style={styles.paragraph}>{data.companySignature.representative}</Text> : null}
+                <Text style={[styles.photoCaption, { marginTop: 8 }]}>{labels.companySignatureSpace}</Text>
+              </View>
+            ) : null}
+            <View style={styles.signatureBox}>
+              <Text style={styles.label}>{data.companySignature ? labels.clientSignature : labels.signature}</Text>
+              {data.signature ? (
+                <>
+                  {/* eslint-disable-next-line jsx-a11y/alt-text -- react-pdf Image has no alt attribute */}
+                  <Image style={styles.signatureImage} src={data.signature.imageDataUrl} />
+                  <Text style={styles.value}>{data.signature.signedBy}</Text>
+                  <Text style={styles.paragraph}>{data.signature.signedAt}</Text>
+                  <Text style={styles.paragraph}>{data.signature.method}</Text>
+                </>
+              ) : null}
             </View>
           </View>
         ) : null}

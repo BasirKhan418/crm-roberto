@@ -47,6 +47,8 @@ export type ListExportDefinition = {
   searchFields: string[];
   /** Extra list filters from the query string (already validated by the caller's rules). */
   filters?: (searchParams: URLSearchParams) => Record<string, unknown> | { error: string };
+  /** Adds computed fields (payments, linked records…) to the page of records before `columns` reads them. */
+  enrich?: (records: LeanRecord[], auth: Extract<CompanyRouteAccess, { success: true }>) => Promise<LeanRecord[]>;
   columns: (record: LeanRecord, locale: CustomFieldLocale) => ExportRow;
 };
 
@@ -95,7 +97,8 @@ export async function handleListExport(
     return NextResponse.json({ success: false, message: createI18nKey("exports.tooManyRows"), total, max }, { status: 413 });
   }
 
-  const records: LeanRecord[] = await definition.model.find(query).sort(definition.sort).limit(max).lean();
+  const found: LeanRecord[] = await definition.model.find(query).sort(definition.sort).limit(max).lean();
+  const records = definition.enrich ? await definition.enrich(found, auth) : found;
   const baseRows = records.map((record) => definition.columns(record, locale));
   const baseHeaders = Object.keys(definition.columns({}, locale));
   const definitions = await loadActiveDefinitions(auth.companyId, definition.entity);

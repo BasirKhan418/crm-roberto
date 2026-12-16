@@ -54,6 +54,10 @@ const updateOptionalNullableUrl = z.preprocess(
 
 const currencySchema = z.enum(['EUR']);
 
+// Client report 16 Dec 2026: the unit a quote line takes when the item is picked (same limit as a quote line's unit).
+const createUnitSchema = z.preprocess(blankToUndefined, z.string().trim().max(20).optional());
+const updateUnitSchema = z.preprocess(emptyToNull, z.string().trim().max(20).nullable().optional());
+
 // M03/B6: cost price excl. VAT in cents (like priceExcludingTax); null clears it.
 const costPriceSchema = z.preprocess(
   (val) => (val === null ? null : emptyToUndefined(toNumber(val))),
@@ -75,6 +79,7 @@ export const createCatalogueItemSchema = z.object({
     )
     .default(17),
   costPriceExcludingTax: costPriceSchema,
+  unit: createUnitSchema,
   currency: currencySchema.default('EUR'),
   attachmentUrl: createOptionalUrl,
   attachmentKey: createOptionalString,
@@ -100,6 +105,7 @@ export const updateCatalogueItemSchema = z.object({
     )
     .optional(),
   costPriceExcludingTax: costPriceSchema,
+  unit: updateUnitSchema,
   currency: currencySchema.optional(),
   attachmentUrl: updateOptionalNullableUrl,
   attachmentKey: updateOptionalNullableString,

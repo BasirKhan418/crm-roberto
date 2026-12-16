@@ -68,6 +68,32 @@ function finiteOr(value: unknown, fallback: number): number {
   return typeof value === "number" && Number.isFinite(value) ? value : fallback;
 }
 
+/**
+ * Client report 16 Dec 2026: a credit note reduces the base of the retention withheld on the invoice it credits, in
+ * proportion: retention × (TTC − TTC credited) / TTC, rounded once (0 when fully credited). Cents.
+ */
+export function retentionAfterCredits(amount: number, totalIncludingTax: number, creditedIncludingTax: number): number {
+  const retention = Math.max(0, Math.round(finiteOr(amount, 0)));
+  const total = Math.max(0, finiteOr(totalIncludingTax, 0));
+  const credited = Math.max(0, finiteOr(creditedIncludingTax, 0));
+  if (retention === 0 || credited === 0 || total === 0) return retention;
+  if (credited >= total) return 0;
+  return Math.min(retention, Math.max(0, roundCents((retention * (total - credited)) / total)));
+}
+
+/** TTC credited per original invoice id (credit notes' totalIncludingTax summed by creditNoteOfInvoiceId). */
+export function creditedIncludingTaxByInvoice(
+  creditNotes: ReadonlyArray<{ creditNoteOfInvoiceId?: unknown; totalIncludingTax?: number | null }>
+): Map<string, number> {
+  const credited = new Map<string, number>();
+  for (const note of creditNotes) {
+    if (!note.creditNoteOfInvoiceId) continue;
+    const key = String(note.creditNoteOfInvoiceId);
+    credited.set(key, (credited.get(key) ?? 0) + Math.max(0, finiteOr(note.totalIncludingTax, 0)));
+  }
+  return credited;
+}
+
 /** §5 lineValue(wi, qty) = round(qty × unit price), cents. */
 export function lineValue(unitPriceExclTax: number, quantity: number): number {
   return roundCents(roundQty(finiteOr(quantity, 0)) * finiteOr(unitPriceExclTax, 0));
@@ -285,8 +311,14 @@ export function computeProjectFinancials(input: ComputeProjectFinancialsInput): 
 
   // Client report I2: the retention still withheld is not owed yet; it is shown in its own block, so it is not part
   // of « Reste à encaisser » (which then equals the sum of the invoices' « Net à payer » minus payments).
+  // Client report 16 Dec 2026: on the base left after the invoice's credit notes.
+  const creditedTtc = creditedIncludingTaxByInvoice(input.creditNotes);
   const RET_WITHHELD = invoices.reduce(
-    (sum, invoice) => sum + (invoice.retention && !invoice.retention.releasedAt ? Math.max(0, finiteOr(invoice.retention.amount ?? 0, 0)) : 0),
+    (sum, invoice) =>
+      sum +
+      (invoice.retention && !invoice.retention.releasedAt
+        ? retentionAfterCredits(finiteOr(invoice.retention.amount ?? 0, 0), invoice.totalIncludingTax, creditedTtc.get(invoice.id) ?? 0)
+        : 0),
     0
   );
 

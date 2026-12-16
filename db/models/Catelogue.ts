@@ -45,6 +45,14 @@ const CatalogueItemSchema = new mongoose.Schema(
       required: [true, "Price including tax is required"],
       min: [0, "Price including tax cannot be negative"],
     },
+    // Client report 16 Dec 2026: the unit the item is sold in (m², heure…), copied onto a quote line when the item is
+    // picked. Free text like the quote line's unit (lib/units/catalog.ts suggests); null = no unit.
+    unit: {
+      type: String,
+      trim: true,
+      default: null,
+      maxlength: [20, "Unit cannot exceed 20 characters"],
+    },
     vatRate: {
       type: Number,
       required: [true, "VAT rate is required"],

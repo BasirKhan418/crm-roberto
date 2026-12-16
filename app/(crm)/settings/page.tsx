@@ -9,6 +9,7 @@ import {
   BellIcon,
   Building2Icon,
   CheckCircle2Icon,
+  CircleDashedIcon,
   CreditCardIcon,
   FileTextIcon,
   GlobeIcon,
@@ -22,7 +23,7 @@ import {
 } from 'lucide-react';
 
 import ReminderSettingsPage from '@/app/(crm)/settings/reminders/page';
-import StripeSettingsPage from '@/app/(crm)/settings/stripe/page';
+import StripeSettingsPage, { type StripeConnectStatus } from '@/app/(crm)/settings/stripe/page';
 import { useLocale } from '@/components/providers/locale-provider';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
@@ -82,8 +83,12 @@ const settingsCenterMessages = {
     paymentsDescription:
       'Connect your Stripe account so clients can pay invoices with a card. Once connected, Apple Pay and Google Pay are also available on supported devices.',
     walletTitle: 'Apple Pay & Google Pay',
-    walletDescription: 'These payment methods are automatically offered to your clients when their device and browser support them — no extra setup needed.',
+    walletDescription: 'Once Stripe is connected, these payment methods are automatically offered to your clients when their device and browser support them — no extra setup needed.',
     walletBrowserNote: 'Availability depends on the client\'s device and browser.',
+    walletActive: 'Active',
+    walletInactive: 'Inactive',
+    walletNeedsStripe: 'Not available yet: connect your Stripe account first. Apple Pay and Google Pay go through Stripe.',
+    walletNeedsVerification: 'Not available yet: Stripe is still verifying your account. Apple Pay and Google Pay go through Stripe.',
     walletMethods: {
       applePay: 'Apple Pay',
       googlePay: 'Google Pay',
@@ -151,8 +156,12 @@ const settingsCenterMessages = {
     paymentsDescription:
       'Connectez votre compte Stripe pour que vos clients puissent régler les factures par carte. Apple Pay et Google Pay sont aussi disponibles sur les appareils compatibles.',
     walletTitle: 'Apple Pay & Google Pay',
-    walletDescription: 'Ces moyens de paiement sont proposés automatiquement aux clients lorsque leur appareil et navigateur les prennent en charge — aucune configuration supplémentaire requise.',
+    walletDescription: 'Une fois Stripe connecté, ces moyens de paiement sont proposés automatiquement aux clients lorsque leur appareil et navigateur les prennent en charge — aucune configuration supplémentaire requise.',
     walletBrowserNote: 'La disponibilité dépend de l\'appareil et du navigateur du client.',
+    walletActive: 'Actif',
+    walletInactive: 'Inactif',
+    walletNeedsStripe: 'Pas encore disponible : connectez d\'abord votre compte Stripe. Apple Pay et Google Pay passent par Stripe.',
+    walletNeedsVerification: 'Pas encore disponible : Stripe vérifie encore votre compte. Apple Pay et Google Pay passent par Stripe.',
     walletMethods: {
       applePay: 'Apple Pay',
       googlePay: 'Google Pay',
@@ -294,6 +303,10 @@ export default function SettingsHomePage() {
   const t = companyText(settingsCenterMessages[locale], locale);
 
   const [activeSection, setActiveSection] = useState<SettingsCenterSection>('payments');
+  // Client report 16 Dec 2026: Apple Pay / Google Pay go through Stripe → active only once Stripe accepts payments.
+  const [stripeStatus, setStripeStatus] = useState<StripeConnectStatus | null>(null);
+  const walletsActive = Boolean(stripeStatus?.connected && stripeStatus.chargesEnabled);
+  const walletHint = !stripeStatus || walletsActive ? null : stripeStatus.connected ? t.walletNeedsVerification : t.walletNeedsStripe;
   return (
     <div className="space-y-5 sm:space-y-6">
       <ConfigurationLinks title={t.configurationTitle} sections={t.sections} />
@@ -335,19 +348,27 @@ export default function SettingsHomePage() {
       {activeSection === 'payments' ? (
         <div className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1fr)_280px]">
           <div className="min-w-0">
-            <StripeSettingsPage embedded />
+            <StripeSettingsPage embedded onStatusChange={setStripeStatus} />
           </div>
           <div className="flex min-w-0 flex-col gap-4">
             <UtilityCard title={t.walletTitle} description={t.walletDescription} icon={<SmartphoneIcon className="size-5" />}>
-              <div className="space-y-1.5">
-                <div className="flex items-center gap-2.5 rounded-lg border border-border/50 bg-muted/20 px-3 py-2">
-                  <CheckCircle2Icon className="size-3.5 text-green-500" />
-                  <p className="text-sm font-medium">{t.walletMethods.applePay}</p>
-                </div>
-                <div className="flex items-center gap-2.5 rounded-lg border border-border/50 bg-muted/20 px-3 py-2">
-                  <CheckCircle2Icon className="size-3.5 text-green-500" />
-                  <p className="text-sm font-medium">{t.walletMethods.googlePay}</p>
-                </div>
+              <div className="space-y-1.5" data-testid="wallet-methods" data-active={walletsActive ? 'true' : 'false'}>
+                {[t.walletMethods.applePay, t.walletMethods.googlePay].map((label) => (
+                  <div key={label} className="flex items-center gap-2.5 rounded-lg border border-border/50 bg-muted/20 px-3 py-2">
+                    {walletsActive ? (
+                      <CheckCircle2Icon className="size-3.5 text-green-500" aria-hidden />
+                    ) : (
+                      <CircleDashedIcon className="size-3.5 text-muted-foreground" aria-hidden />
+                    )}
+                    <p className={`text-sm font-medium ${walletsActive ? '' : 'text-muted-foreground'}`}>{label}</p>
+                    {stripeStatus ? (
+                      <span className={`ml-auto text-xs ${walletsActive ? 'text-green-600' : 'text-muted-foreground'}`}>
+                        {walletsActive ? t.walletActive : t.walletInactive}
+                      </span>
+                    ) : null}
+                  </div>
+                ))}
+                {walletHint ? <p className="pt-1 text-xs text-amber-700 dark:text-amber-400">{walletHint}</p> : null}
                 <p className="pt-1 text-xs text-muted-foreground">{t.walletBrowserNote}</p>
               </div>
             </UtilityCard>

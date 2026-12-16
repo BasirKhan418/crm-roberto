@@ -65,6 +65,7 @@ import { renderAmendmentPdf } from "@/lib/pdf/render-amendment";
 import type { ProjectAccessRow } from "@/lib/projects/access";
 import { getStorageDriver } from "@/lib/storage/driver";
 import { scopedFilter, type TenantScope } from "@/lib/tenant";
+import { withDisplayNumbers } from "@/lib/work-items/display-numbers";
 import { resolveTermOverride } from "@/lib/terminology";
 import { buildPagination, type PaginationMeta } from "@/utils/api/query";
 import type { AmendmentLineBody, AmendmentListQuery, CreateAmendmentInput, ReportAmendmentInput, SendAmendmentInput, UpdateAmendmentInput } from "@/validators/amendment.schema";
@@ -331,8 +332,28 @@ export function financeWorkItem(row: WorkItemFinanceRow): FinanceWorkItem {
   };
 }
 
+/**
+ * The project's work items in order. Client report 16 Dec 2026: original works of an older project without numbers get
+ * their display numbers (lib/work-items/display-numbers.ts), so remove / modify lines, the editor and the PDF show them.
+ */
 export async function projectWorkItems(companyId: ObjectIdT, projectId: ObjectIdT, session: mongoose.ClientSession | null = null): Promise<WorkItemFinanceRow[]> {
-  return WorkItem.find({ companyId, projectId, deletedAt: null }).sort({ order: 1 }).select(WORK_ITEM_FINANCE_FIELDS).session(session).lean<WorkItemFinanceRow[]>();
+  const rows = await WorkItem.find({ companyId, projectId, deletedAt: null })
+    .sort({ order: 1 })
+    .select(`${WORK_ITEM_FINANCE_FIELDS} level`)
+    .session(session)
+    .lean<Array<WorkItemFinanceRow & { level?: number | null }>>();
+  return withDisplayNumbers(rows);
+}
+
+/** Remove / modify lines stored without a number (older amendments): the work item's display number, for the view. */
+async function withLineNumbers(companyId: ObjectIdT, row: AmendmentRow): Promise<AmendmentRow> {
+  const missing = (row.lines ?? []).some((line) => line.action !== "add" && line.workItemId && !(line.number ?? "").trim());
+  if (!missing) return row;
+  const numbers = new Map((await projectWorkItems(companyId, row.projectId)).map((item) => [String(item._id), item.number ?? null]));
+  return {
+    ...row,
+    lines: row.lines.map((line) => (line.action !== "add" && line.workItemId && !(line.number ?? "").trim() ? { ...line, number: numbers.get(String(line.workItemId)) ?? null } : line)),
+  };
 }
 
 /** Contract totals of the current work items (§5: Σ active lineValue(contract), and the same incl. VAT per item). */
@@ -518,8 +539,9 @@ export async function findAmendment(companyId: ObjectIdT, projectId: ObjectIdT, 
 
 export async function getAmendment(params: { companyId: IdLike; projectId: ObjectIdT; amendmentId: string; canViewFinancials: boolean }): Promise<AmendmentView | null> {
   await ConnectDb();
-  const row = await findAmendment(oid(params.companyId), params.projectId, params.amendmentId);
-  return row ? viewOf(row, params.canViewFinancials) : null;
+  const companyId = oid(params.companyId);
+  const row = await findAmendment(companyId, params.projectId, params.amendmentId);
+  return row ? viewOf(await withLineNumbers(companyId, row), params.canViewFinancials) : null;
 }
 
 /**

@@ -43,8 +43,10 @@ export type EditorLine = StructuredLineFields & {
  *  - level 2: discount % · discount · VAT % · total excl. VAT · total incl. VAT · delete
  * Test report C6: the unit cell is shown on every quote and invoice (it used to need a structured quote). The N°
  * column and the price-to-price Tab still only appear when `isStructuredLineList` is true (M04-D32).
+ * Client report 16 Dec 2026: on a wide screen (1680 px and up) the grid has 24 columns, so both levels sit on one
+ * line (the spans of each level add up to 12) and the header reads as a single row.
  */
-export const LINE_GRID = "md:grid-cols-12";
+export const LINE_GRID = "md:grid-cols-12 min-[1680px]:grid-cols-24";
 
 export type LineCell = "number" | "product" | "unit" | "quantity" | "unitPrice" | "discountPercent" | "discountAmount" | "vat" | "totalExclTax" | "totalInclTax" | "remove";
 
@@ -135,6 +137,8 @@ export function sectionNumberPatch(number: string): { number: string | null; lev
 /**
  * Amount shown on each section row (its computed subtotal) and on each stored subtotal row (its parent section's
  * subtotal), keyed by line index, in cents excl. VAT. Uses the same maths as the PDF (buildStructuredRenderRows).
+ * Client report 16 Dec 2026: a section without any article under it (nothing to add up yet) has no entry, so the
+ * editor shows no amount instead of "0,00 €"; the same for a stored subtotal outside a section or in such a section.
  */
 export function editorSubtotals(lines: readonly EditorLine[]): Map<number, number> {
   const computed = lines.map((line) => ({
@@ -150,11 +154,32 @@ export function editorSubtotals(lines: readonly EditorLine[]): Map<number, numbe
       vatRate: line.vatRate,
     }).totalExcludingTax,
   }));
-  const amounts = new Map<number, number>(computeSectionSubtotals(computed));
+  const withItems = sectionsWithItems(computed);
+  const amounts = new Map<number, number>();
+  for (const [index, amount] of computeSectionSubtotals(computed)) {
+    if (withItems.has(index)) amounts.set(index, amount);
+  }
   for (const row of buildStructuredRenderRows(computed)) {
-    if (row.type === "storedSubtotal") amounts.set(row.index, row.amount);
+    if (row.type === "storedSubtotal" && row.sectionIndex !== null && withItems.has(row.sectionIndex)) amounts.set(row.index, row.amount);
   }
   return amounts;
+}
+
+/** Indexes of the sections that cover at least one article (same nesting rule as computeSectionSubtotals). */
+function sectionsWithItems(lines: readonly { kind?: string | null; level?: number | null }[]): Set<number> {
+  const result = new Set<number>();
+  const open: Array<{ index: number; level: number }> = [];
+  lines.forEach((line, index) => {
+    const kind = normalizeQuoteLineKind(line.kind);
+    if (kind === "section") {
+      const level = Math.min(6, Math.max(0, Math.trunc(Number(line.level) || 0)));
+      while (open.length > 0 && open[open.length - 1].level >= level) open.pop();
+      open.push({ index, level });
+      return;
+    }
+    if (kind === "item") for (const section of open) result.add(section.index);
+  });
+  return result;
 }
 
 // ── "Apply catalogue price" (M04/F3) ─────────────────────────────────────────

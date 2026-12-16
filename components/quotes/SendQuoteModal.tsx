@@ -382,7 +382,14 @@ export default function SendQuoteModal({
                 ) : (
                   <>
                     <SendIcon className="size-4" />
-                    {unpricedLines > 0 ? translate(locale, 'quoteSend.sendAnyway') : isResend ? t.resendSigningLink : t.sendForSigning}
+                    {/* Client report 16 Dec 2026: the disabled button of a 0 € quote says why, not « Send anyway ». */}
+                    {zeroTotal
+                      ? translate(locale, 'quoteSend.sendImpossibleZero')
+                      : unpricedLines > 0
+                        ? translate(locale, 'quoteSend.sendAnyway')
+                        : isResend
+                          ? t.resendSigningLink
+                          : t.sendForSigning}
                   </>
                 )}
               </Button>

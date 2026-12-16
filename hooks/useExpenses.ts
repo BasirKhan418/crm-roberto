@@ -38,6 +38,12 @@ export type ExpenseListItem = {
         companyName?: string | null;
       };
   attachmentsCount?: number;
+  /** Method / payer of the latest payment (kept on the expense by the payment summary). */
+  paymentMethod?: string | null;
+  paidBy?: string | null;
+  notes?: string | null;
+  /** Raw OCR extraction (supplierName etc.) of a receipt; used to title an expense whose supplier is not linked. */
+  ocrExtraction?: { supplierName?: string | null } | null;
   createdAt: string;
 };
 

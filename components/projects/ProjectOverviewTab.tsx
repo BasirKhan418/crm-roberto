@@ -55,7 +55,7 @@ export function ProjectOverviewTab({
           {t('keyInfo')}
         </h2>
         <dl className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-          <Info label={t('client')}>
+          <Info label={t(showsConstruction(me) ? 'projectOwner' : 'client')}>
             {project.client ? (
               <Link href={`/clients/${project.client._id}`} className="font-medium hover:text-primary">
                 {project.client.name}

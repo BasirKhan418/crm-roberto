@@ -58,6 +58,7 @@ import ProgressEntry from "@/db/models/ProgressEntry";
 import Project from "@/db/models/Project";
 import ProjectAssignment from "@/db/models/ProjectAssignment";
 import ProjectChecklist from "@/db/models/ProjectChecklist";
+import ProjectDailyReport from "@/db/models/ProjectDailyReport";
 import ProjectMedia from "@/db/models/ProjectMedia";
 import ProjectMessage from "@/db/models/ProjectMessage";
 import ProjectThread from "@/db/models/ProjectThread";
@@ -150,6 +151,7 @@ export const TENANT_COLLECTIONS: TenantCollectionEntry[] = [
   entry(Project),
   entry(ProjectAssignment),
   entry(ProjectChecklist),
+  entry(ProjectDailyReport),
   entry(ProjectMedia),
   entry(ProjectMessage),
   entry(ProjectThread),

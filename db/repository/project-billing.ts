@@ -463,9 +463,16 @@ export async function releaseProjectRetention(params: {
     if (status !== row.status) await Invoice.updateOne(scopedFilter(params.tenant, "userId", { _id: row._id }), { $set: { status } });
   }
   await invalidateConstructionDashboard(params.companyId);
+  // Client report 16 Dec 2026: what is released is the retention left after the credit notes of those invoices.
+  const credits = await Invoice.find(creditNotesOfFilter(params.tenant, ids))
+    .select("creditNoteOfInvoiceId totalIncludingTax")
+    .lean<Array<{ creditNoteOfInvoiceId?: ObjectIdT | null; totalIncludingTax?: number | null }>>();
   return {
     released: rows.length,
-    amount: rows.reduce((sum, row) => sum + Math.max(0, Math.round(Number(row.retention?.amount ?? 0))), 0),
+    amount: retentionTotals(
+      rows.map((row) => ({ id: String(row._id), totalIncludingTax: row.totalIncludingTax, retention: { ...(row.retention as InvoiceRetention), releasedAt: null } })),
+      credits
+    ).withheld,
     invoiceIds: ids.map(String),
   };
 }
@@ -524,7 +531,8 @@ export async function getBillingSummary(params: { companyId: ObjectIdT; tenant: 
       reason: row.creditNoteReason ?? null,
     })),
     schedule,
-    retention: { percent: schedule.retentionPercent, releaseDate: schedule.retentionReleaseDate, ...retentionTotals(inputs.rows.invoices) },
+    // Client report 16 Dec 2026: a credit note reduces the retention base of the invoice it credits.
+    retention: { percent: schedule.retentionPercent, releaseDate: schedule.retentionReleaseDate, ...retentionTotals(inputs.rows.invoices, inputs.rows.creditNotes) },
   };
 }
 
@@ -958,9 +966,11 @@ type CreditOriginalRow = ProjectInvoiceRow & {
   ownerHasUnread?: boolean;
   billingSnapshot?: { projectNumber?: string | null; projectName?: string | null } | null;
   lineItems?: Array<{ kind?: string | null; vatRate?: number | null; totalExcludingTax?: number | null }>;
+  ownerClientId?: ObjectIdT | null;
+  ownerSnapshot?: Record<string, unknown> | null;
 };
 
-const CREDIT_ORIGINAL_FIELDS = `${INVOICE_FIELDS} userId clientId clientSnapshot projectId ownerHasUnread billingSnapshot`;
+const CREDIT_ORIGINAL_FIELDS = `${INVOICE_FIELDS} userId clientId clientSnapshot projectId ownerHasUnread billingSnapshot ownerClientId ownerSnapshot`;
 
 /** The original invoice of a credit note (null when not in the tenant). Routes use it for the feature gate. */
 export async function findCreditableInvoice(params: { tenant: TenantScope; invoiceId: string }): Promise<{ _id: ObjectIdT; invoiceKind: string; projectId: ObjectIdT | null } | null> {
@@ -1052,6 +1062,8 @@ export async function createCreditNote(params: {
           status: "paid",
           clientId: original.clientId,
           clientSnapshot: original.clientSnapshot,
+          // Client report 16 Dec 2026: the credit note names the same maître d'ouvrage as the invoice it credits.
+          ...(original.ownerSnapshot ? { ownerClientId: original.ownerClientId ?? null, ownerSnapshot: original.ownerSnapshot } : {}),
           lineItems,
           totalExcludingTax: note.totals.totalExcludingTax,
           totalVat: note.totals.totalVat,

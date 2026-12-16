@@ -280,8 +280,11 @@ export type StructuredRenderRow =
   | { type: 'line'; index: number }
   /** Stored subtotal row (display-only): `amount` is its parent section's computed subtotal (0 without one). */
   | { type: 'storedSubtotal'; index: number; sectionIndex: number | null; amount: number }
-  /** Automatic subtotal printed after the last row of a section that has no stored subtotal row. */
-  | { type: 'autoSubtotal'; sectionIndex: number; number: string | null; amount: number };
+  /**
+   * Automatic subtotal printed after the last row of a section that has no stored subtotal row. `sectionIndex` is
+   * null for the unnamed group of articles placed before the first section (client report 16 Dec 2026).
+   */
+  | { type: 'autoSubtotal'; sectionIndex: number | null; number: string | null; amount: number };
 
 /** v3 I16: a section number as printed in "Sous-total section 1" ("1." → "1"). */
 export function sectionNumberLabel(number: string | null | undefined): string | null {
@@ -294,11 +297,16 @@ export function sectionNumberLabel(number: string | null | undefined): string | 
  * showing its parent section's subtotal, and an automatic "Subtotal <number>" after the last row of each
  * section (innermost first) unless that section already has a stored subtotal row.
  * v3 I16: a section without any article (titles, conditions, text only) gets no automatic subtotal.
+ * Client report 16 Dec 2026: articles placed before the first section form an unnamed group, so they get a plain
+ * "Subtotal" row just before that section too (unless the group has its own stored subtotal row). A list without
+ * any section gets none (the total says it all).
  */
 export function buildStructuredRenderRows(lines: readonly StructuredLineLike[]): StructuredRenderRow[] {
   const subtotals = computeSectionSubtotals(lines);
   const rows: StructuredRenderRow[] = [];
   const open: Array<{ index: number; level: number; hasStoredSubtotal: boolean; items: number }> = [];
+  // The articles before the first section (null once that section is reached).
+  let leading: { items: number; amount: number; hasStoredSubtotal: boolean } | null = { items: 0, amount: 0, hasStoredSubtotal: false };
 
   const close = (section: { index: number; hasStoredSubtotal: boolean; items: number }) => {
     if (section.hasStoredSubtotal || section.items === 0) return;
@@ -313,6 +321,10 @@ export function buildStructuredRenderRows(lines: readonly StructuredLineLike[]):
   lines.forEach((line, index) => {
     const kind = normalizeQuoteLineKind(line.kind);
     if (kind === 'section') {
+      if (leading) {
+        if (leading.items > 0 && !leading.hasStoredSubtotal) rows.push({ type: 'autoSubtotal', sectionIndex: null, number: null, amount: leading.amount });
+        leading = null;
+      }
       const level = lineLevel(line);
       while (open.length > 0 && open[open.length - 1].level >= level) close(open.pop()!);
       open.push({ index, level, hasStoredSubtotal: false, items: 0 });
@@ -320,9 +332,14 @@ export function buildStructuredRenderRows(lines: readonly StructuredLineLike[]):
       return;
     }
     if (kind === 'item') for (const section of open) section.items += 1;
+    if (kind === 'item' && leading) {
+      leading.items += 1;
+      leading.amount += typeof line.totalExcludingTax === 'number' && Number.isFinite(line.totalExcludingTax) ? line.totalExcludingTax : 0;
+    }
     if (kind === 'subtotal') {
       const parent = open.length > 0 ? open[open.length - 1] : null;
       if (parent) parent.hasStoredSubtotal = true;
+      if (leading) leading.hasStoredSubtotal = true;
       rows.push({
         type: 'storedSubtotal',
         index,

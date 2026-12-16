@@ -42,6 +42,8 @@ export interface QuotePdfCompany {
   matriculeNumber?: string | null;
   iban?: string | null;
   bankName?: string | null;
+  /** Client report 16 Dec 2026: printed as « BIC : … » under the IBAN when the profile has one. */
+  bic?: string | null;
   legalIdentifier?: string | null;
   logoUrl?: string | null;
   /** v3 I17: insurance and qualifications, printed in the body when set (lib/pdf/company-data.ts). */
@@ -155,6 +157,10 @@ const translations = {
     matricule: 'Matricule',
     iban: 'IBAN',
     bankName: 'Bank',
+    // Client report 16 Dec 2026: the sender's bank details carry their labels.
+    bankLabel: 'Bank:',
+    ibanLabel: 'IBAN:',
+    bicLabel: 'BIC:',
     legalIdentifier: 'Legal ID',
     lineItems: 'Line Items',
     colDesc: 'Description',
@@ -177,8 +183,6 @@ const translations = {
     tncText1: 'By signing this quote, the client acknowledges having read and accepted the',
     tncLink: 'general terms and conditions (T&C)',
     tncText2: 'in force.',
-    footerValidity: 'Quote valid for',
-    footerDays: 'days.',
     page: 'Page',
     vatPrefix: 'VAT:',
     statusDraft: 'DRAFT',
@@ -227,6 +231,9 @@ const translations = {
     matricule: 'Matricule',
     iban: 'IBAN',
     bankName: 'Banque',
+    bankLabel: 'Banque\u00a0:',
+    ibanLabel: 'IBAN\u00a0:',
+    bicLabel: 'BIC\u00a0:',
     legalIdentifier: 'Identifiant légal',
     lineItems: 'Lignes du devis',
     colDesc: 'Description',
@@ -249,8 +256,6 @@ const translations = {
     tncText1: 'En signant ce devis, le client reconna\u00eet accepter les',
     tncLink: 'conditions g\u00e9n\u00e9rales de vente (CGV)',
     tncText2: 'en vigueur.',
-    footerValidity: 'Devis valable',
-    footerDays: 'jours.',
     page: 'Page',
     vatPrefix: 'TVA\u00a0:',
     statusDraft: 'BROUILLON',
@@ -285,6 +290,11 @@ const translations = {
 const PAGE_INSET = 40;
 /** v3 I27: room the totals need after the last line; with less, the last line moves to the next page with them. */
 const TOTALS_PRESENCE = 120;
+/**
+ * Client report 16 Dec 2026: height of the « Bon pour accord » block. Every block printed before it asks for this
+ * much room after itself, so the signature never starts a page alone: the block before it moves along.
+ */
+const AGREEMENT_PRESENCE = 200;
 
 const styles = StyleSheet.create({
   page: {
@@ -538,7 +548,7 @@ const styles = StyleSheet.create({
     marginBottom: 8,
   },
   agreementBox: {
-    width: '55%',
+    width: '60%',
     alignSelf: 'center',
     borderWidth: 1,
     borderColor: '#cbd5e1',
@@ -580,21 +590,29 @@ const styles = StyleSheet.create({
     textAlign: 'left',
     paddingTop: 1,
   },
+  // Client report 16 Dec 2026: room for a readable signature (it was 30 pt high).
   signatureBox: {
     borderWidth: 1,
     borderColor: '#cbd5e1',
     borderRadius: 4,
     borderStyle: 'dashed',
-    height: 44,
+    height: 80,
     justifyContent: 'center',
     alignItems: 'center',
     paddingHorizontal: 8,
     paddingBottom: 0,
   },
   signatureImage: {
-    width: '92%',
-    height: 30,
+    width: '100%',
+    height: 72,
     objectFit: 'contain',
+  },
+  // The « Lu et approuvé » mention, inside the frame under the signature, in the text colour.
+  approvalText: {
+    marginTop: 6,
+    fontSize: 8.5,
+    color: '#0f172a',
+    textAlign: 'center',
   },
   signatureBoxHint: {
     fontSize: 8,
@@ -677,6 +695,21 @@ export function quoteConditionRows(
   const validUntil = new Date(new Date(quote.date).getTime() + (quote.validityDays ?? 30) * 24 * 60 * 60 * 1000);
   rows.push({ label: t.validity, value: `${t.validUntil} ${formatDate(validUntil)}` });
   return rows;
+}
+
+/**
+ * Client report 16 Dec 2026: the VAT of the totals block, one entry per rate (ascending), from the priced articles.
+ * Their sum is the quote's VAT (each line's VAT is already rounded). Empty when no article has an amount.
+ */
+export function quoteVatRows(lines: ReadonlyArray<Pick<QuoteLineItem, 'kind' | 'lineType' | 'vatRate' | 'vatAmount' | 'totalExcludingTax'>>): Array<{ rate: number; vatAmount: number }> {
+  const byRate = new Map<number, number>();
+  for (const line of lines) {
+    if ((line.kind ?? 'item') !== 'item' || line.lineType === 'free_text') continue;
+    if (!(line.totalExcludingTax > 0) && !(line.vatAmount > 0)) continue;
+    const rate = Number.isFinite(line.vatRate) ? Math.round(line.vatRate * 100) / 100 : 0;
+    byRate.set(rate, (byRate.get(rate) ?? 0) + (Number.isFinite(line.vatAmount) ? line.vatAmount : 0));
+  }
+  return [...byRate.entries()].sort(([a], [b]) => a - b).map(([rate, vatAmount]) => ({ rate, vatAmount }));
 }
 
 function notEmpty(value?: string | null): string {
@@ -817,11 +850,13 @@ export function QuotePdfTemplate({ quote, company, locale = 'en' }: QuotePdfTemp
     { value: issuerAddress === '-' ? null : issuerAddress },
     { value: company?.phone },
     { value: company?.businessEmail },
-    { value: company?.bankName },
-    { value: hasContent(company?.iban) ? `${t.iban} ${company!.iban!.trim()}` : null },
+    { value: hasContent(company?.bankName) ? `${t.bankLabel} ${company!.bankName!.trim()}` : null },
+    { value: hasContent(company?.iban) ? `${t.ibanLabel} ${company!.iban!.trim()}` : null },
+    { value: hasContent(company?.bic) ? `${t.bicLabel} ${company!.bic!.trim()}` : null },
   ]);
   const workRows = quoteWorkRows(quote, t);
   const conditionRows = quoteConditionRows(quote, locale, t);
+  const vatRows = quoteVatRows(quote.lineItems);
   const hasDiscount = quote.totalDiscountExcludingTax > 0;
   const hasTerms = hasContent(quote.termsText);
   const insurance = insuranceLines(company, locale);
@@ -999,10 +1034,20 @@ export function QuotePdfTemplate({ quote, company, locale = 'en' }: QuotePdfTemp
                 <Text style={styles.totalValue}>{formatPrice(quote.totalExcludingTax)}</Text>
               </View>
               <PdfSupplySplit split={quote.supplySplit} locale={locale} formatPrice={formatPrice} />
-              <View style={styles.totalRow}>
-                <Text style={styles.totalLabel}>{t.totalVat}</Text>
-                <Text style={styles.totalValue}>{formatPrice(quote.totalVat)}</Text>
-              </View>
+              {/* Client report 16 Dec 2026: « TVA 17 % », one line per rate. */}
+              {vatRows.length > 0 ? (
+                vatRows.map((row) => (
+                  <View key={`vat-${row.rate}`} style={styles.totalRow}>
+                    <Text style={styles.totalLabel}>{`${t.totalVat} ${formatPdfPercent(row.rate, locale)}`}</Text>
+                    <Text style={styles.totalValue}>{formatPrice(row.vatAmount)}</Text>
+                  </View>
+                ))
+              ) : (
+                <View style={styles.totalRow}>
+                  <Text style={styles.totalLabel}>{t.totalVat}</Text>
+                  <Text style={styles.totalValue}>{formatPrice(quote.totalVat)}</Text>
+                </View>
+              )}
               <View style={[styles.totalRow, styles.grandTotal]}>
                 <Text style={styles.totalLabel}>{t.totalIncl}</Text>
                 <Text style={styles.totalValue}>{formatPrice(quote.totalIncludingTax)}</Text>
@@ -1012,7 +1057,7 @@ export function QuotePdfTemplate({ quote, company, locale = 'en' }: QuotePdfTemp
         </View>
 
         {conditionRows.length > 0 ? (
-          <View style={styles.sectionCompact} wrap={false}>
+          <View style={styles.sectionCompact} wrap={false} minPresenceAhead={AGREEMENT_PRESENCE}>
             <Text style={styles.sectionTitle}>{t.conditions}</Text>
             {conditionRows.map((row, index) => (
               <View key={`condition-${index}`} style={index === conditionRows.length - 1 ? [styles.infoRow, styles.infoRowLast] : styles.infoRow}>
@@ -1024,7 +1069,7 @@ export function QuotePdfTemplate({ quote, company, locale = 'en' }: QuotePdfTemp
         ) : null}
 
         {quote.notes ? (
-          <View style={styles.sectionCompact} wrap={false}>
+          <View style={styles.sectionCompact} wrap={false} minPresenceAhead={AGREEMENT_PRESENCE}>
             <Text style={styles.sectionTitle}>{t.notes}</Text>
             <View style={styles.notesBox}>
               <Text style={styles.notesText}>{quote.notes}</Text>
@@ -1034,7 +1079,7 @@ export function QuotePdfTemplate({ quote, company, locale = 'en' }: QuotePdfTemp
 
         {/* v3 I17: the company's insurance (décennale, civil liability) and qualifications, when set. */}
         {insurance.lines.length > 0 ? (
-          <View style={styles.legalSection} wrap={false} data-testid="pdf-insurance">
+          <View style={styles.legalSection} wrap={false} minPresenceAhead={AGREEMENT_PRESENCE} data-testid="pdf-insurance">
             <Text style={styles.legalTitle}>{insurance.title}</Text>
             {insurance.lines.map((line) => (
               <Text key={line} style={styles.legalText}>
@@ -1046,7 +1091,7 @@ export function QuotePdfTemplate({ quote, company, locale = 'en' }: QuotePdfTemp
 
         {/* M02/B4: company document texts (B6), printed only when provided. R-02: legal mentions as small print. */}
         {quote.legalMentions ? (
-          <View style={styles.legalSection} wrap={false}>
+          <View style={styles.legalSection} wrap={false} minPresenceAhead={AGREEMENT_PRESENCE}>
             <Text style={styles.legalTitle}>{t.legalMentions}</Text>
             <Text style={styles.legalText}>{quote.legalMentions}</Text>
           </View>
@@ -1054,7 +1099,7 @@ export function QuotePdfTemplate({ quote, company, locale = 'en' }: QuotePdfTemp
 
         {/* v3 I27: the company's general terms (CGV), appended when set. */}
         {hasTerms ? (
-          <View style={styles.legalSection}>
+          <View style={styles.legalSection} minPresenceAhead={AGREEMENT_PRESENCE}>
             <Text style={styles.legalTitle}>{t.terms}</Text>
             <Text style={styles.legalText}>{quote.termsText}</Text>
           </View>
@@ -1062,7 +1107,7 @@ export function QuotePdfTemplate({ quote, company, locale = 'en' }: QuotePdfTemp
 
         {/* A long company footer text stays in the page flow; a short one is repeated in the footer of every page. */}
         {quote.footerText && !shortFooterText ? (
-          <View style={styles.legalSection} wrap={false}>
+          <View style={styles.legalSection} wrap={false} minPresenceAhead={AGREEMENT_PRESENCE}>
             <Text style={styles.legalText}>{quote.footerText}</Text>
           </View>
         ) : null}
@@ -1096,13 +1141,13 @@ export function QuotePdfTemplate({ quote, company, locale = 'en' }: QuotePdfTemp
                 <Text style={styles.signatureBoxHint}>{t.signatureLabel}</Text>
               )}
             </View>
-          </View>
 
-          {isSigned ? (
-            <Text style={styles.tncText}>
-              {[quote.approvalText || t.approvalDefault, quote.signerRole ? `${t.signedBy} ${signedClientName} (${quote.signerRole})` : null].filter(Boolean).join(' \u00b7 ')}
-            </Text>
-          ) : null}
+            {isSigned ? (
+              <Text style={styles.approvalText}>
+                {[quote.approvalText || t.approvalDefault, quote.signerRole ? `${t.signedBy} ${signedClientName} (${quote.signerRole})` : null].filter(Boolean).join(' \u00b7 ')}
+              </Text>
+            ) : null}
+          </View>
           {hasTerms ? (
             <View style={styles.tncRow}>
               <Text style={styles.tncText}>{t.tncText1}</Text>
@@ -1119,7 +1164,8 @@ export function QuotePdfTemplate({ quote, company, locale = 'en' }: QuotePdfTemp
             [t.rcs, company?.rcsNumber],
             [t.businessAuthorization, company?.businessAuthorizationNumber],
           ]}
-          notes={[`${t.footerValidity} ${quote.validityDays ?? 30} ${t.footerDays}`, shortFooterText]}
+          // Client report 16 Dec 2026: the validity is printed once, in the conditions (no repeat in the footer).
+          notes={[shortFooterText]}
           documentNumber={quote.quoteNumber}
           pageLabel={t.page}
           locale={locale}

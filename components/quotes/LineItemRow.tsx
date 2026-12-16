@@ -24,6 +24,8 @@ export interface CatalogueItemOption {
   type: 'product' | 'service';
   priceExcludingTax: number;
   vatRate: number;
+  /** Client report 16 Dec 2026: the item's unit, copied onto the line (none → the line keeps its own). */
+  unit?: string | null;
   attachmentUrl?: string | null;
   attachmentMimeType?: string | null;
   description?: string | null;
@@ -49,7 +51,7 @@ interface LineItemRowProps {
   onDelete: (index: number) => void;
   /** M04/F3: show the N° and unit columns (the quote uses the M04 structure). */
   structured?: boolean;
-  /** M04/F3: section subtotal / stored subtotal amount in cents excl. VAT. */
+  /** M04/F3: section subtotal / stored subtotal amount in cents excl. VAT; undefined when there is nothing to add up. */
   subtotalCents?: number;
   /** M04/F3: Tab / Shift+Tab on a price cell; returns true when it moved the focus itself. */
   onPriceTab?: (index: number, backwards: boolean) => boolean;
@@ -79,7 +81,7 @@ function toEditableNumberString(value: number): string {
   return String(value);
 }
 
-export default function LineItemRow({ row, index, products, onChange, onDelete, structured = false, subtotalCents = 0, onPriceTab }: LineItemRowProps) {
+export default function LineItemRow({ row, index, products, onChange, onDelete, structured = false, subtotalCents, onPriceTab }: LineItemRowProps) {
   const { locale } = useLocale();
   const t = {
     en: {
@@ -197,6 +199,7 @@ export default function LineItemRow({ row, index, products, onChange, onDelete, 
       unitPriceExcludingTax: product.priceExcludingTax,
       discountPercentage: 0,
       vatRate: product.vatRate,
+      ...(product.unit?.trim() ? { unit: product.unit.trim() } : {}),
     });
     setSearch(product.name);
     setIsOpen(false);
@@ -280,9 +283,14 @@ export default function LineItemRow({ row, index, products, onChange, onDelete, 
               {row.name?.trim() || translate(locale, row.number ? 'quoteStructure.subtotalOf' : 'quoteStructure.subtotal', { number: row.number ?? '' })}
             </p>
           )}
+          {/* Client report 16 Dec 2026: no "0,00 €" on a section that has no article yet. */}
           <div className="col-span-2 flex items-center justify-between gap-2 md:col-span-1 md:justify-end" data-testid={`quote-line-subtotal-${index}`}>
-            <span className="text-xs text-muted-foreground md:sr-only">{s('sectionSubtotal')}</span>
-            <PriceDisplay cents={subtotalCents} className="whitespace-nowrap text-sm font-semibold" />
+            {subtotalCents === undefined ? null : (
+              <>
+                <span className="text-xs text-muted-foreground md:sr-only">{s('sectionSubtotal')}</span>
+                <PriceDisplay cents={subtotalCents} className="whitespace-nowrap text-sm font-semibold" />
+              </>
+            )}
           </div>
           <Button
             type="button"

@@ -1005,6 +1005,8 @@ function BillingTotals({ invoice, billing, locale }: { invoice: InvoiceData; bil
   const t = translations[locale];
   const bt = billingTranslations[locale];
   const recovery = billing.advanceRecovery?.amountExclTax ?? 0;
+  // Client report 16 Dec 2026: a credit note's amounts are stored positive but print negative (they reduce what is owed).
+  const signed = (cents: number) => formatPrice(billing.kind === 'credit_note' ? -Math.abs(cents) : cents);
   return (
     <View style={styles.totalsSection}>
       {billing.workBilled !== null && (billing.kind === 'progress' || billing.kind === 'final') ? (
@@ -1021,15 +1023,15 @@ function BillingTotals({ invoice, billing, locale }: { invoice: InvoiceData; bil
       ) : null}
       <View style={styles.totalRow}>
         <Text style={styles.totalLabel}>{t.totalNet}</Text>
-        <Text style={styles.totalValue}>{formatPrice(invoice.totalExcludingTax)}</Text>
+        <Text style={styles.totalValue}>{signed(invoice.totalExcludingTax)}</Text>
       </View>
       <View style={styles.totalRow}>
         <Text style={styles.totalLabel}>{t.totalVat}</Text>
-        <Text style={styles.totalValue}>{formatPrice(invoice.totalVat)}</Text>
+        <Text style={styles.totalValue}>{signed(invoice.totalVat)}</Text>
       </View>
       <View style={[styles.totalRow, styles.grandTotal]}>
         <Text style={styles.totalLabel}>{billing.kind === 'credit_note' ? bt.creditTotal : t.totalIncl}</Text>
-        <Text style={styles.totalValue}>{formatPrice(invoice.totalIncludingTax)}</Text>
+        <Text style={styles.totalValue}>{signed(invoice.totalIncludingTax)}</Text>
       </View>
       {billing.retention ? (
         // Test report C6: retenue de garantie on the amount incl. VAT, then what the client pays now.
@@ -1089,6 +1091,9 @@ export function InvoicePdfTemplate({ invoice, company, paymentUrl = null, locale
     { value: invoice.clientSnapshot.email },
   ]);
   const ownerName = invoice.ownerSnapshot ? invoice.ownerSnapshot.companyName?.trim() || invoice.ownerSnapshot.fullName : null;
+  // Client report 16 Dec 2026: credit-note lines print negative, like its totals.
+  const isCreditNote = billing?.kind === 'credit_note';
+  const linePrice = isCreditNote ? (cents: number) => formatPrice(-Math.abs(cents)) : formatPrice;
 
   return (
     <Document>
@@ -1189,7 +1194,7 @@ export function InvoicePdfTemplate({ invoice, company, paymentUrl = null, locale
             </View>
 
             {isStructuredLineList(invoice.lineItems) ? (
-              <StructuredLineRows lines={invoice.lineItems} styles={styles} locale={locale} formatPrice={formatPrice} />
+              <StructuredLineRows lines={invoice.lineItems} styles={styles} locale={locale} formatPrice={linePrice} />
             ) : (
               invoice.lineItems.map((item, index) => {
               const isLast = index === invoice.lineItems.length - 1;
@@ -1219,14 +1224,14 @@ export function InvoicePdfTemplate({ invoice, company, paymentUrl = null, locale
                 >
                   <Text style={[styles.cell, styles.colDesc]}>{item.name}</Text>
                   <Text style={[styles.cell, styles.colQty, styles.right]}>{item.unit ? `${item.quantity} ${item.unit}` : item.quantity}</Text>
-                  <Text style={[styles.cell, styles.colUnit, styles.right]}>{formatPrice(item.baseUnitPriceExcludingTax)}</Text>
+                  <Text style={[styles.cell, styles.colUnit, styles.right]}>{linePrice(item.baseUnitPriceExcludingTax)}</Text>
                   <Text style={[styles.cell, styles.colDiscount, styles.right]}>
                     {item.discountAmountExcludingTax > 0
                       ? `${item.discountPercentage.toFixed(2)}% (- ${formatPrice(item.discountAmountExcludingTax)})`
                       : '-'}
                   </Text>
                   <Text style={[styles.cell, styles.colVat, styles.right]}>{item.vatRate}%</Text>
-                  <Text style={[styles.cell, styles.colTotal, styles.right]}>{formatPrice(item.totalExcludingTax)}</Text>
+                  <Text style={[styles.cell, styles.colTotal, styles.right]}>{linePrice(item.totalExcludingTax)}</Text>
                 </View>
               );
             })
@@ -1238,7 +1243,8 @@ export function InvoicePdfTemplate({ invoice, company, paymentUrl = null, locale
         {billing ? <AdvanceDeduction billing={billing} locale={locale} /> : null}
 
         <View style={styles.financialRow} wrap={false}>
-          {billing?.kind === 'credit_note' ? <View style={styles.paymentBox} /> : (
+          {/* Client report 16 Dec 2026: no empty bordered box beside a credit note's totals (nothing to collect). */}
+          {billing?.kind === 'credit_note' ? <View style={{ flex: 1 }} /> : (
           <View style={styles.paymentBox}>
             <View style={styles.paymentHeader}>
               <Text style={styles.paymentHeaderTitle}>{t.paymentSummary}</Text>

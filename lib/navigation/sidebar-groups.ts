@@ -31,6 +31,7 @@ export type NavEntryKey =
   | 'catalogue'
   | 'quotes'
   | 'invoices'
+  | 'creditNotes'
   | 'materials'
   | 'purchaseOrders'
   | 'expenses'
@@ -46,7 +47,7 @@ export const NAV_GROUPS = [
   { key: 'workspace', entries: ['field', 'dashboard', 'calendar'] },
   { key: 'contacts', entries: CONTACT_CATEGORIES },
   { key: 'projects', entries: ['construction', 'vehicles', 'projects', 'tenders', 'tasks', 'planning'] },
-  { key: 'sales', entries: ['catalogue', 'quotes', 'invoices'] },
+  { key: 'sales', entries: ['catalogue', 'quotes', 'invoices', 'creditNotes'] },
   { key: 'purchasing', entries: ['materials', 'purchaseOrders', 'expenses'] },
   { key: 'internal', entries: ['documents', 'tickets', 'absences', 'notes', 'exports'] },
   { key: 'configuration', entries: ['settings', 'companyProfile'] },
@@ -63,7 +64,7 @@ export const GARAGE_NAV_GROUPS = [
   { key: 'contacts', entries: CONTACT_CATEGORIES },
   { key: 'workshop', entries: ['vehicles', 'receptions', 'projects', 'planning', 'repairTracking', 'qualityControl', 'workshopBoard', 'tasks'] },
   { key: 'claims', entries: ['claims', 'expertises', 'coverageRequests', 'claimDecisions'] },
-  { key: 'sales', entries: ['catalogue', 'quotes', 'invoices'] },
+  { key: 'sales', entries: ['catalogue', 'quotes', 'invoices', 'creditNotes'] },
   { key: 'purchasing', entries: ['materials', 'tyres', 'purchaseOrders', 'expenses'] },
   { key: 'maintenance', entries: ['maintenance', 'inspections', 'customerReminders'] },
   { key: 'internal', entries: ['documents', 'tickets', 'absences', 'notes', 'exports'] },

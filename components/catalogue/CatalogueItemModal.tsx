@@ -27,6 +27,7 @@ import {
 import ErrorMessage from '@/components/ui/ErrorMessage';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { UNIT_DATALIST_ID, UnitDatalist } from '@/components/ui/unit-datalist';
 import { localizeServerMessage } from "@/lib/i18n/client-locale";
 import { companyText } from '@/lib/i18n/company-text';
 
@@ -53,6 +54,7 @@ export interface CatalogueItemFormValue {
   vatRate: number;
   currency: CatalogueCurrency;
   description?: string | null;
+  unit?: string | null;
   attachmentUrl?: string | null;
   attachmentKey?: string | null;
   attachmentMimeType?: string | null;
@@ -81,6 +83,7 @@ interface FieldErrors {
   vatRate?: string;
   currency?: string;
   description?: string;
+  unit?: string;
   attachment?: string;
 }
 
@@ -94,6 +97,7 @@ function issueToField(path: PropertyKey[]): keyof FieldErrors | null {
   if (first === 'type') return 'type';
   if (first === 'vatRate') return 'vatRate';
   if (first === 'description') return 'description';
+  if (first === 'unit') return 'unit';
   if (first === 'priceExcludingTax') return 'priceInput';
   if (first === 'costPriceExcludingTax') return 'costInput';
   if (first === 'currency') return 'currency';
@@ -138,6 +142,8 @@ export default function CatalogueItemModal({ open, mode, item, onClose, onSaved,
       attachmentHint: 'PNG, JPG, WEBP, GIF or PDF (max 8 MB)',
       description: 'Description',
       descriptionPlaceholder: 'Optional details about this item',
+      unit: 'Unit',
+      unitHint: 'Used on quote lines (m², hour, lump sum…)',
       cancel: 'Cancel',
       saveAdd: 'Save item',
       saveEdit: 'Save changes',
@@ -182,6 +188,8 @@ export default function CatalogueItemModal({ open, mode, item, onClose, onSaved,
       attachmentHint: 'PNG, JPG, WEBP, GIF ou PDF (max 8 Mo)',
       description: 'Description',
       descriptionPlaceholder: 'Détails optionnels sur cet élément',
+      unit: 'Unité',
+      unitHint: 'Reprise sur les lignes de devis (m², heure, forfait…)',
       cancel: 'Annuler',
       saveAdd: "Enregistrer l'élément",
       saveEdit: 'Enregistrer les modifications',
@@ -222,6 +230,7 @@ export default function CatalogueItemModal({ open, mode, item, onClose, onSaved,
   const [attachmentName, setAttachmentName] = useState<string | null>(null);
   const [uploadingAttachment, setUploadingAttachment] = useState(false);
   const [description, setDescription] = useState('');
+  const [unit, setUnit] = useState('');
   const [saving, setSaving] = useState(false);
   // G-01: a second click before React re-renders with saving=true must not send a second POST.
   const submittingRef = useRef(false);
@@ -279,6 +288,7 @@ export default function CatalogueItemModal({ open, mode, item, onClose, onSaved,
       setAttachmentMimeType(item.attachmentMimeType ?? null);
       setAttachmentName(item.attachmentName ?? null);
       setDescription(item.description ?? '');
+      setUnit(item.unit ?? '');
       setCustomFields({ ...(item.customFields ?? {}) });
     } else {
       setName('');
@@ -293,6 +303,7 @@ export default function CatalogueItemModal({ open, mode, item, onClose, onSaved,
       setAttachmentMimeType(null);
       setAttachmentName(null);
       setDescription('');
+      setUnit('');
       setCustomFields({});
     }
 
@@ -481,6 +492,8 @@ export default function CatalogueItemModal({ open, mode, item, onClose, onSaved,
       attachmentMimeType,
       attachmentName,
       description: description.trim() ? description : undefined,
+      // Client report 16 Dec 2026: blank clears it on edit (null) and omits it on create.
+      unit,
       customFields,
     };
 
@@ -571,16 +584,35 @@ export default function CatalogueItemModal({ open, mode, item, onClose, onSaved,
         {apiError ? <ErrorMessage message={apiError} /> : null}
 
         <div ref={modalBodyRef} className="min-h-0 flex-1 space-y-2.5 overflow-y-auto px-1 pt-0.5 text-sm">
-          <div className="space-y-1.5">
-            <Label htmlFor="catalogue-name" className="text-xs">{t.name}</Label>
-            <Input
-              id="catalogue-name"
-              className="text-sm md:text-sm"
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-              aria-invalid={Boolean(errors.name)}
-            />
-            {errors.name ? <p className="text-xs text-destructive">{resolveTranslatedText(locale, errors.name)}</p> : null}
+          <div className="grid grid-cols-[minmax(0,1fr)_8rem] gap-2.5 sm:gap-3">
+            <div className="min-w-0 space-y-1.5">
+              <Label htmlFor="catalogue-name" className="text-xs">{t.name}</Label>
+              <Input
+                id="catalogue-name"
+                className="text-sm md:text-sm"
+                value={name}
+                onChange={(e) => setName(e.target.value)}
+                aria-invalid={Boolean(errors.name)}
+              />
+              {errors.name ? <p className="text-xs text-destructive">{resolveTranslatedText(locale, errors.name)}</p> : null}
+            </div>
+            {/* Client report 16 Dec 2026: the unit a quote line takes when this item is picked. */}
+            <div className="min-w-0 space-y-1.5">
+              <Label htmlFor="catalogue-unit" className="text-xs">{t.unit}</Label>
+              <UnitDatalist locale={locale === 'fr' ? 'fr' : 'en'} />
+              <Input
+                id="catalogue-unit"
+                className="text-sm md:text-sm"
+                value={unit}
+                maxLength={20}
+                list={UNIT_DATALIST_ID}
+                title={t.unitHint}
+                autoComplete="off"
+                onChange={(e) => setUnit(e.target.value)}
+                aria-invalid={Boolean(errors.unit)}
+              />
+              {errors.unit ? <p className="text-xs text-destructive">{resolveTranslatedText(locale, errors.unit)}</p> : null}
+            </div>
           </div>
 
           <div className="space-y-1.5">

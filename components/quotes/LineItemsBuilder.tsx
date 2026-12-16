@@ -224,6 +224,8 @@ export default function LineItemsBuilder({ lineItems, onChange, mode = 'quote', 
         unitPriceExcludingTax: product.priceExcludingTax,
         discountPercentage: 0,
         vatRate: product.vatRate,
+        // Client report 16 Dec 2026: the line takes the catalogue item's unit.
+        unit: product.unit?.trim() || null,
       };
       onChange([...lineItems, newRow]);
       setPickerOpen(false);
@@ -329,7 +331,8 @@ export default function LineItemsBuilder({ lineItems, onChange, mode = 'quote', 
         {error && !pickerOpen ? <ErrorMessage message={error} /> : null}
 
         {/* Test report C7: from md up each line is a two-level grid that fits the page width (no sideways scroll,
-            Total TTC always visible). The header uses the same grid, so each label sits over its cell. */}
+            Total TTC always visible), on one line from 1680 px. The header uses the same grid and the same side
+            padding as a line (px-3.5 + 1 px border, client report 16 Dec 2026), so each label sits over its cell. */}
         <HorizontalScrollArea
           arrowsAt="top"
           labels={{ left: t.scrollLeft, right: t.scrollRight }}
@@ -337,7 +340,7 @@ export default function LineItemsBuilder({ lineItems, onChange, mode = 'quote', 
           contentClassName="space-y-3"
         >
         <div
-          className={`hidden items-center gap-x-2 gap-y-1 rounded-md border border-dashed border-border/70 bg-secondary/30 px-2 py-1.5 text-xs font-semibold uppercase text-muted-foreground md:grid ${LINE_GRID}`}
+          className={`hidden items-center gap-x-2 gap-y-1 rounded-md border border-dashed border-border/70 bg-secondary/30 px-3.5 py-1.5 text-xs font-semibold uppercase text-muted-foreground md:grid ${LINE_GRID}`}
           data-testid="quote-lines-header"
         >
           {lineLevels(structured).flat().map((name) => (
@@ -366,7 +369,7 @@ export default function LineItemsBuilder({ lineItems, onChange, mode = 'quote', 
                 onChange={updateRow}
                 onDelete={removeRow}
                 structured={structured}
-                subtotalCents={subtotals.get(index) ?? 0}
+                subtotalCents={subtotals.get(index)}
                 onPriceTab={structured ? focusPrice : undefined}
               />
             ))}

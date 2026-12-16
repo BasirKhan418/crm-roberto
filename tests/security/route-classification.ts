@@ -172,6 +172,7 @@ export const ROUTE_CLASSIFICATION: Record<string, RouteClass> = {
   "/api/claims/[id]/invoices": "company",
   "/api/clients/[id]": "company",
   "/api/clients/export": "company", // M02/B3 list export
+  "/api/clients/import": "company", // client report 16 Dec 2026: contact import (clients:create)
   "/api/clients/[id]/attachments": "company",
   "/api/clients/[id]/attachments/[attachmentId]": "company",
   "/api/clients/[id]/attachments/[attachmentId]/file": "company",
@@ -223,6 +224,7 @@ export const ROUTE_CLASSIFICATION: Record<string, RouteClass> = {
   "/api/invoices/[id]/reminders/send": "company",
   "/api/invoices/[id]/reminders/skip": "company",
   "/api/invoices/[id]/send": "company",
+  "/api/invoices/credit-notes": "company",
   "/api/invoices/kpis": "company",
   "/api/invoices/next-number": "company",
   "/api/notes": "company",
@@ -430,6 +432,13 @@ export const ROUTE_CLASSIFICATION: Record<string, RouteClass> = {
   "/api/projects/[id]/work-items/[workItemId]/progress": "company",
   "/api/projects/[id]/progress/batch": "company",
   "/api/projects/[id]/progress/summary": "company",
+  // Site journal (daily site reports): progress permissions + project gate.
+  "/api/projects/[id]/daily-reports": "company",
+  "/api/projects/[id]/daily-reports/pdf": "company",
+  "/api/projects/[id]/daily-reports/[date]": "company",
+  "/api/projects/[id]/daily-reports/[date]/pdf": "company",
+  "/api/projects/[id]/daily-reports/[date]/validate": "company",
+  "/api/projects/[id]/daily-reports/[date]/unlock": "company",
   // end M07/B3
   // M07/B4: amendments (feature construction, module amendments) + the customer's public link (token only)
   "/api/projects/[id]/amendments": "company",

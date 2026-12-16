@@ -21,6 +21,7 @@ import {
 } from 'lucide-react';
 
 import { useLocale } from '@/components/providers/locale-provider';
+import { useProjectPath } from '@/hooks/useProjectPath';
 import { apiMessageText } from '@/hooks/business-query';
 import { zonedTime } from '@/lib/calendar/view';
 import { translate, type TranslationLocale } from '@/lib/i18n/messages';
@@ -106,6 +107,7 @@ export function TimelineItem({ item, target: givenTarget, onOpenTab }: { item: T
   const { locale } = useLocale();
   const t = (key: string, vars?: Record<string, string | number>) => translate(locale, `projectMedia.ui.history.${key}`, vars);
   const routeParams = useParams<{ id?: string }>();
+  const path = useProjectPath();
   const m07 = isM07Type(item.type) ? item.type : null;
   const target = givenTarget ?? (m07 ? m07Target(item, typeof routeParams?.id === 'string' ? routeParams.id : null) : null);
   const icon = timelineIcon(item);
@@ -122,8 +124,11 @@ export function TimelineItem({ item, target: givenTarget, onOpenTab }: { item: T
       : item.type === 'stock'
         ? stockQuantityLine(item, locale)
         : item.type === 'audit'
-          ? auditChangeLine(item)
+          ? auditChangeLine(item, { locale, stepLabel: (key) => path?.label(locale, key) ?? null })
           : [phase, category].filter(Boolean).join(' · ') || null;
+
+  // Client report 16 Dec 2026: the day's note typed in « Avancement du jour » shows in the project history too.
+  const progressNote = item.type === 'progress' ? refText(item.refs.note) : null;
 
   const body: ReactNode = (
     <>
@@ -140,6 +145,11 @@ export function TimelineItem({ item, target: givenTarget, onOpenTab }: { item: T
         <span className="block text-xs font-medium text-muted-foreground">{m07 ? m07TypeLabel(locale, item) : t(`types.${item.type}`)}</span>
         <span className="block text-sm font-medium break-words">{summaryText(locale, item)}</span>
         {detail ? <span className="block text-xs break-words text-muted-foreground">{detail}</span> : null}
+        {progressNote ? (
+          <span className="block text-xs whitespace-pre-wrap break-words text-foreground/80" data-testid={`timeline-note-${item.id}`}>
+            {translate(locale, 'progress.timeline.note', { note: progressNote })}
+          </span>
+        ) : null}
         <span className="block text-xs text-muted-foreground">{t('byline', { name: item.actor.name || t('unknownActor'), time })}</span>
       </span>
       {thumbUrl ? (

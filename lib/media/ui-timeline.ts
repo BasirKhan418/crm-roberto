@@ -3,6 +3,9 @@
  * keys, detail lines. Unit-tested in tests/unit/media/ui-timeline.test.ts.
  */
 
+import { formatDay } from '@/lib/business-center/format';
+import { translate } from '@/lib/i18n/messages';
+
 /** Client shape of GET /api/projects/[id]/timeline items. */
 export type TimelineEntry = {
   type: 'media' | 'message' | 'stock' | 'audit' | string;
@@ -72,16 +75,102 @@ export function stockQuantityLine(item: TimelineEntry, locale: 'en' | 'fr'): str
   return [amount, unit, name].filter(Boolean).join(' ');
 }
 
-/** "field: from → to" of an audit item when the API returned primitive values (money values are stripped server-side). */
-export function auditChangeLine(item: TimelineEntry): string | null {
+/**
+ * Client report 16 Dec 2026: how the History tab shows an audited project field.
+ *  - step / status / date / text / list: "Label : from → to" with the values in words;
+ *  - label: the label only (ids, addresses, budgets and other structured values mean nothing as raw text).
+ * Prefixed fields ("message:<id>", "thread:<id>", "externalParticipant:<id>") use the prefix.
+ */
+type AuditFieldKind = 'step' | 'status' | 'date' | 'text' | 'list' | 'label';
+const AUDIT_FIELD_KINDS: Record<string, AuditFieldKind> = {
+  workflowStep: 'step',
+  status: 'status',
+  startDate: 'date',
+  endDate: 'date',
+  name: 'text',
+  description: 'text',
+  color: 'text',
+  tags: 'list',
+  clientId: 'label',
+  siteAddress: 'label',
+  supervisorId: 'label',
+  teamUserIds: 'label',
+  budget: 'label',
+  billToClientId: 'label',
+  architectClientId: 'label',
+  customFields: 'label',
+  repairOrder: 'label',
+  processingStatus: 'label',
+  message: 'label',
+  thread: 'label',
+  externalParticipant: 'label',
+  quote: 'label',
+  invoice: 'label',
+  expense: 'label',
+  client_attachment: 'label',
+};
+
+export type AuditLineOptions = {
+  locale: 'en' | 'fr';
+  /** The company's name of a project workflow step ("signed" → "Signé"); null when unknown. */
+  stepLabel?: (key: string) => string | null;
+};
+
+function auditValueText(kind: AuditFieldKind, value: unknown, options: AuditLineOptions): string {
+  if (value === null || value === undefined || value === '') return '–';
+  const text = String(value);
+  if (kind === 'step') return options.stepLabel?.(text) ?? text;
+  if (kind === 'status') {
+    const key = `projects.statuses.${text}`;
+    const label = translate(options.locale, key);
+    return label === key ? text : label;
+  }
+  if (kind === 'date') return formatDay(options.locale, text) || text;
+  if (kind === 'list') {
+    try {
+      const parsed: unknown = JSON.parse(text);
+      if (Array.isArray(parsed)) return parsed.length ? parsed.map(String).join(', ') : '–';
+    } catch {
+      // not JSON: shown as it is
+    }
+  }
+  return text;
+}
+
+/**
+ * "field: from → to" of an audit item when the API returned primitive values (money values are stripped server-side).
+ * Without `options` the storage key and raw values are returned (kept for callers that have no locale); with them the
+ * field and its values are named in the user's language.
+ */
+export function auditChangeLine(item: TimelineEntry, options?: AuditLineOptions): string | null {
   if (item.type !== 'audit') return null;
   const field = str(item.refs.field);
   if (!field) return null;
-  const show = (value: unknown) => (value === null || value === undefined || value === '' ? '–' : String(value));
   const hasFrom = 'from' in item.refs;
   const hasTo = 'to' in item.refs;
-  if (!hasFrom && !hasTo) return field;
-  return `${field}: ${show(item.refs.from)} → ${show(item.refs.to)}`;
+  if (!options) {
+    const show = (value: unknown) => (value === null || value === undefined || value === '' ? '–' : String(value));
+    if (!hasFrom && !hasTo) return field;
+    return `${field}: ${show(item.refs.from)} → ${show(item.refs.to)}`;
+  }
+  const root = field.split(/[:.]/)[0];
+  if (root === 'dailyReport') {
+    // Client report 16 Dec 2026 (site journal): the day of the report, a link-free line.
+    const event = field.endsWith('.validated') ? 'validated' : 'created';
+    return translate(options.locale, `projectMedia.ui.history.dailyReport_${event}`, { date: auditValueText('date', item.refs.to, options) });
+  }
+  const kind = AUDIT_FIELD_KINDS[root];
+  if (!kind) {
+    // A field this screen does not know yet: its key, without values that may be technical.
+    return field;
+  }
+  const label = translate(options.locale, `projectMedia.ui.history.fields.${root}`);
+  if (kind === 'label' || (!hasFrom && !hasTo)) return label;
+  return translate(options.locale, 'projectMedia.ui.history.change', {
+    field: label,
+    from: auditValueText(kind, item.refs.from, options),
+    to: auditValueText(kind, item.refs.to, options),
+  });
 }
 
 /** Flattens SWR-infinite pages into one list without duplicates (by type + id), keeping order. */

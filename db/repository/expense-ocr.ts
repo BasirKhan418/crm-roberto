@@ -4,17 +4,22 @@ import ConnectDb from "@/db/connectDb";
 import Expense from "@/db/models/Expense";
 import ExpenseAttachment from "@/db/models/ExpenseAttachment";
 import ExpenseCategory from "@/db/models/ExpenseCategory";
+import Project from "@/db/models/Project";
 import Supplier from "@/db/models/Supplier";
 import { recordEntityFieldDiff } from "@/db/repository/audit";
+import { getCompanySettings } from "@/db/repository/company-settings";
 import { loadTenantScope } from "@/lib/company-scope";
 import { scopedFilter } from "@/lib/tenant";
 import { computeAmountInclVatCents, computeVatAmountCents } from "@/lib/expense-calculations";
 import { DEFAULT_EXPENSE_TYPE, normalizeExpenseType, type ExpenseType } from "@/lib/expenses/constants";
+import { projectInText, reconcileOcrAmounts, type OcrAmountInput } from "@/lib/expenses/ocr-amounts";
 import { createI18nKey } from "@/lib/i18n/messages";
 
 export type ExpenseOcrStatus = "pending" | "queued" | "processing" | "completed" | "failed";
 
 export type ExpenseDraftOcrSuggestion = {
+  /** Client report I6: the amounts as the AI read them (HT, TVA, TTC, rate), reconciled with the receipt's text here. */
+  aiAmounts?: OcrAmountInput | null;
   amountExclVatCents?: number | null;
   vatRate?: number | null;
   expenseDate?: Date | null;
@@ -169,7 +174,8 @@ async function resolveSupplierId(params: {
     return null;
   }
 
-  const suppliers = await Supplier.find(scopedFilter(tenant, "user", { user: params.createdBy }))
+  // Client report I6: any supplier of the company, not only the ones the uploader created.
+  const suppliers = await Supplier.find(scopedFilter(tenant, "user", {}))
     .select("_id fullName companyName contactName")
     .lean<Array<Record<string, unknown>>>();
 
@@ -438,8 +444,24 @@ export async function applyDraftExpenseOcrSuggestion(params: {
 
   const suggestedAmountExclVatCents = toPositiveInteger(params.suggestion.amountExclVatCents);
   const suggestedVatRate = toVatRate(params.suggestion.vatRate);
+  const amountsMissing = (Number(existing.amountInclVatCents) || 0) <= 0;
+  const settings = params.suggestion.aiAmounts ? await getCompanySettings(params.companyId) : null;
+  const reconciled = params.suggestion.aiAmounts
+    ? reconcileOcrAmounts({
+        ai: params.suggestion.aiAmounts,
+        ocrText: params.suggestion.extractedText ?? "",
+        defaultVatRate: settings?.defaults?.defaultVatRate ?? 17,
+        allowedVatRates: settings?.defaults?.allowedVatRates ?? [],
+      })
+    : null;
 
-  if ((Number(existing.amountInclVatCents) || 0) <= 0 && suggestedAmountExclVatCents !== null) {
+  if (amountsMissing && reconciled) {
+    // I6: the total incl. VAT as read (never the net), the VAT apart; an unknown rate is the company's default, not 0 %.
+    updatePayload.amountExclVatCents = reconciled.amountExclVatCents;
+    updatePayload.vatRate = reconciled.vatRate;
+    updatePayload.vatAmountCents = reconciled.vatAmountCents;
+    updatePayload.amountInclVatCents = reconciled.amountInclVatCents;
+  } else if (amountsMissing && suggestedAmountExclVatCents !== null) {
     const vatRate = suggestedVatRate ?? 0;
     const vatAmountCents = computeVatAmountCents(suggestedAmountExclVatCents, vatRate);
     updatePayload.amountExclVatCents = suggestedAmountExclVatCents;
@@ -462,6 +484,17 @@ export async function applyDraftExpenseOcrSuggestion(params: {
 
   if (!existing.categoryId && resolvedCategoryId) {
     updatePayload.categoryId = toObjectId(resolvedCategoryId);
+  }
+
+  // I6: the project (chantier) whose number or site address is on the invoice, when the expense has none yet.
+  const text = params.suggestion.extractedText?.trim();
+  if (!existing.projectId && text) {
+    const projects = await Project.find({ companyId: toObjectId(params.companyId), deletedAt: null, status: { $nin: ["cancelled"] } })
+      .select("_id number name siteAddress")
+      .limit(2000)
+      .lean<Array<{ _id: mongoose.Types.ObjectId; number?: string; name?: string; siteAddress?: { street?: string | null; postalCode?: string | null } }>>();
+    const projectId = projectInText(text, projects.map((project) => ({ ...project, id: String(project._id) })));
+    if (projectId) updatePayload.projectId = projectId;
   }
 
   if (isBlank(existing.supplierRef) && params.suggestion.supplierRef) {
@@ -511,6 +544,7 @@ export async function applyDraftExpenseOcrSuggestion(params: {
       supplierRef: existing.supplierRef,
       notes: existing.notes,
       expenseType: existing.expenseType,
+      projectId: existing.projectId,
     },
     next: {
       amountExclVatCents: updated.amountExclVatCents,
@@ -524,6 +558,7 @@ export async function applyDraftExpenseOcrSuggestion(params: {
       supplierRef: updated.supplierRef,
       notes: updated.notes,
       expenseType: updated.expenseType,
+      projectId: updated.projectId,
     },
     source: "system",
   });

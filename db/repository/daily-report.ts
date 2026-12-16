@@ -1,0 +1,781 @@
+/**
+ * Site journal (« Journal de chantier »): daily site reports of a project. companyId first, always.
+ *
+ * - One report per project and day (unique index). PUT of a day = upsert: the first save creates the draft (author =
+ *   the caller), later saves update it. The write is one findOneAndUpdate on { …, status: "draft" } with upsert, so a
+ *   VALIDATED report is never changed: the upsert then hits the unique index (E11000) and the caller gets 409 locked.
+ * - Days: today or earlier (Luxembourg); a future day → 400 field "date".
+ * - References: staff users of the company (their names are snapshotted), work items of THIS project (not deleted),
+ *   live ProjectMedia of THIS project (photos from the M06 uploader / storage). Anything else → 400 on the field.
+ * - Validate: draft → validated (who / when), locked. Unlock: validated → draft, progress:manage only (403 otherwise).
+ * - Delete: drafts only (validated → 409), by their author or a progress:manage holder (403 otherwise). Hard delete.
+ * - AuditLog entityType "dailyReport": created / updated / validated / status_changed (unlock) / deleted / exported.
+ * Route permissions (progress module, construction feature) and the project gate (field staff on their projects
+ * only) are applied by the routes (app/api/projects/[id]/daily-reports/**).
+ */
+import mongoose from "mongoose";
+
+import ConnectDb from "@/db/connectDb";
+import Project from "@/db/models/Project";
+import ProjectDailyReport from "@/db/models/ProjectDailyReport";
+import ProjectMedia from "@/db/models/ProjectMedia";
+import User from "@/db/models/User";
+import WorkItem from "@/db/models/WorkItem";
+import { recordAuditLog, type AuditAction } from "@/db/repository/audit";
+import {
+  serializeMedia,
+  type ProjectMediaRow,
+  type ProjectMediaView,
+} from "@/db/repository/project-media";
+import { emitActivityChanged } from "@/lib/activity-events";
+import { businessToday, dayDate } from "@/lib/calendar/view";
+import type {
+  DailyReportStatus,
+  DailyReportWeather,
+} from "@/lib/daily-reports/constants";
+import {
+  canDeleteReport,
+  canEditReport,
+  canUnlockReport,
+  checkRange,
+  cleanText,
+  hasProblems,
+  isFutureDay,
+  staffCount,
+} from "@/lib/daily-reports/helpers";
+import { createI18nKey } from "@/lib/i18n/messages";
+import type { UpsertDailyReportInput } from "@/validators/daily-report.schema";
+
+type ObjectIdT = mongoose.Types.ObjectId;
+type IdLike = string | ObjectIdT;
+export type DailyReportFailure = {
+  success: false;
+  status: number;
+  message: string;
+  field?: string;
+};
+export type DailyReportResult<T> =
+  { success: true; data: T } | DailyReportFailure;
+
+export type DailyReportActor = {
+  userId: string;
+  canManage: boolean;
+  ipAddress?: string | null;
+};
+
+const oid = (value: IdLike): ObjectIdT =>
+  typeof value === "string" ? new mongoose.Types.ObjectId(value) : value;
+const isId = (value: unknown): value is string =>
+  typeof value === "string" && /^[a-f\d]{24}$/i.test(value);
+const iso = (value: Date | null | undefined) =>
+  value ? new Date(value).toISOString() : null;
+const dayOf = (value: Date) => new Date(value).toISOString().slice(0, 10);
+const uniqueIds = (ids: readonly string[]) => [
+  ...new Set(ids.map((id) => id.toLowerCase())),
+];
+const fail = (
+  status: number,
+  key: string,
+  field?: string,
+): DailyReportFailure => ({
+  success: false,
+  status,
+  message: createI18nKey(key),
+  ...(field ? { field } : {}),
+});
+
+export type DailyReportRow = {
+  _id: ObjectIdT;
+  companyId: ObjectIdT;
+  projectId: ObjectIdT;
+  date: Date;
+  weather?: {
+    condition?: DailyReportWeather | null;
+    temperatureMin?: number | null;
+    temperatureMax?: number | null;
+  } | null;
+  weatherStoppage?: { stopped?: boolean | null; hours?: number | null } | null;
+  staff?: Array<{ userId: ObjectIdT; name?: string | null }>;
+  subcontractors?: Array<{ name: string; headcount: number }>;
+  workDone?: string | null;
+  workItemIds?: ObjectIdT[];
+  problems?: string | null;
+  deliveries?: string | null;
+  visitors?: string | null;
+  mediaIds?: ObjectIdT[];
+  status: DailyReportStatus;
+  authorId: ObjectIdT;
+  updatedBy?: ObjectIdT | null;
+  validatedAt?: Date | null;
+  validatedBy?: ObjectIdT | null;
+  unlockedAt?: Date | null;
+  unlockedBy?: ObjectIdT | null;
+  createdAt?: Date;
+  updatedAt?: Date;
+};
+
+type Person = { _id: string; name: string } | null;
+
+export type DailyReportView = {
+  _id: string;
+  projectId: string;
+  /** "YYYY-MM-DD". */
+  date: string;
+  weather: {
+    condition: DailyReportWeather | null;
+    temperatureMin: number | null;
+    temperatureMax: number | null;
+  };
+  weatherStoppage: { stopped: boolean; hours: number | null };
+  staff: Array<{ userId: string; name: string }>;
+  subcontractors: Array<{ name: string; headcount: number }>;
+  staffCount: { company: number; subcontractors: number; total: number };
+  workDone: string | null;
+  workItems: Array<{ _id: string; number: string | null; description: string }>;
+  problems: string | null;
+  deliveries: string | null;
+  visitors: string | null;
+  hasProblems: boolean;
+  mediaIds: string[];
+  status: DailyReportStatus;
+  author: Person;
+  updatedBy: Person;
+  validatedAt: string | null;
+  validatedBy: Person;
+  unlockedAt: string | null;
+  unlockedBy: Person;
+  createdAt: string | null;
+  updatedAt: string | null;
+  /** What the caller may do now. */
+  can: { edit: boolean; validate: boolean; unlock: boolean; delete: boolean };
+};
+
+export type DailyReportDetail = DailyReportView & {
+  photos: ProjectMediaView[];
+};
+
+// ── serialization ────────────────────────────────────────────────────────────
+
+async function enrich(
+  companyId: ObjectIdT,
+  rows: DailyReportRow[],
+  actor: DailyReportActor,
+): Promise<DailyReportView[]> {
+  if (rows.length === 0) return [];
+  const userIds = uniqueIds(
+    rows
+      .flatMap((row) => [
+        row.authorId,
+        row.updatedBy,
+        row.validatedBy,
+        row.unlockedBy,
+      ])
+      .filter(Boolean)
+      .map(String),
+  ).filter(isId);
+  const workItemIds = uniqueIds(
+    rows.flatMap((row) => row.workItemIds ?? []).map(String),
+  );
+  const [users, workItems] = await Promise.all([
+    userIds.length
+      ? User.find({ _id: { $in: userIds.map(oid) }, companyId })
+          .select("_id name")
+          .lean<Array<{ _id: ObjectIdT; name?: string }>>()
+      : Promise.resolve([]),
+    workItemIds.length
+      ? WorkItem.find({ _id: { $in: workItemIds.map(oid) }, companyId })
+          .select("_id number description")
+          .lean<
+            Array<{
+              _id: ObjectIdT;
+              number?: string | null;
+              description?: string;
+            }>
+          >()
+      : Promise.resolve([]),
+  ]);
+  const names = new Map(
+    users.map((user) => [String(user._id), user.name ?? ""]),
+  );
+  const items = new Map(workItems.map((item) => [String(item._id), item]));
+  const person = (id: ObjectIdT | null | undefined): Person =>
+    id ? { _id: String(id), name: names.get(String(id)) ?? "" } : null;
+  return rows.map((row) => {
+    const rules = { status: row.status, authorId: String(row.authorId) };
+    return {
+      _id: String(row._id),
+      projectId: String(row.projectId),
+      date: dayOf(row.date),
+      weather: {
+        condition: row.weather?.condition ?? null,
+        temperatureMin: row.weather?.temperatureMin ?? null,
+        temperatureMax: row.weather?.temperatureMax ?? null,
+      },
+      weatherStoppage: {
+        stopped: row.weatherStoppage?.stopped === true,
+        hours: row.weatherStoppage?.stopped
+          ? (row.weatherStoppage?.hours ?? null)
+          : null,
+      },
+      staff: (row.staff ?? []).map((member) => ({
+        userId: String(member.userId),
+        name: member.name ?? "",
+      })),
+      subcontractors: (row.subcontractors ?? []).map((sub) => ({
+        name: sub.name,
+        headcount: sub.headcount,
+      })),
+      staffCount: staffCount(row),
+      workDone: row.workDone ?? null,
+      workItems: (row.workItemIds ?? [])
+        .map((id) => items.get(String(id)))
+        .filter((item): item is NonNullable<typeof item> => Boolean(item))
+        .map((item) => ({
+          _id: String(item._id),
+          number: item.number ?? null,
+          description: item.description ?? "",
+        })),
+      problems: row.problems ?? null,
+      deliveries: row.deliveries ?? null,
+      visitors: row.visitors ?? null,
+      hasProblems: hasProblems(row),
+      mediaIds: (row.mediaIds ?? []).map(String),
+      status: row.status,
+      author: person(row.authorId),
+      updatedBy: person(row.updatedBy),
+      validatedAt: iso(row.validatedAt),
+      validatedBy: person(row.validatedBy),
+      unlockedAt: iso(row.unlockedAt),
+      unlockedBy: person(row.unlockedBy),
+      createdAt: iso(row.createdAt),
+      updatedAt: iso(row.updatedAt),
+      can: {
+        edit: canEditReport(rules),
+        validate: row.status === "draft",
+        unlock: canUnlockReport(rules, actor),
+        delete: canDeleteReport(rules, actor),
+      },
+    };
+  });
+}
+
+async function audit(
+  row: Pick<DailyReportRow, "_id" | "companyId" | "projectId" | "date">,
+  action: AuditAction,
+  actor: DailyReportActor,
+  extra: { fieldName?: string; oldValue?: unknown; newValue?: unknown } = {},
+) {
+  await recordAuditLog({
+    entityType: "dailyReport",
+    entityId: String(row._id),
+    companyId: String(row.companyId),
+    action,
+    performedBy: actor.userId,
+    fieldName: extra.fieldName ?? null,
+    oldValue: extra.oldValue ?? null,
+    newValue: {
+      projectId: String(row.projectId),
+      date: dayOf(row.date),
+      ...(extra.newValue && typeof extra.newValue === "object"
+        ? (extra.newValue as Record<string, unknown>)
+        : {}),
+    },
+    ipAddress: actor.ipAddress ?? null,
+    source: "api",
+  }).catch((error) => console.error("[daily-report] audit failed", error));
+  // Échanges › Historique lists the project's audit entries: a report written or validated shows there with its day.
+  if (action === "created" || action === "validated") {
+    await recordAuditLog({
+      entityType: "project",
+      entityId: String(row.projectId),
+      companyId: String(row.companyId),
+      action: action === "created" ? "created" : "updated",
+      performedBy: actor.userId,
+      fieldName: action === "created" ? "dailyReport.created" : "dailyReport.validated",
+      oldValue: null,
+      newValue: dayOf(row.date),
+      ipAddress: actor.ipAddress ?? null,
+      source: "api",
+    }).catch((error) => console.error("[daily-report] project audit failed", error));
+  }
+  emitActivityChanged({
+    userId: actor.userId,
+    type:
+      action === "created"
+        ? "created"
+        : action === "deleted"
+          ? "deleted"
+          : "updated",
+  });
+}
+
+// ── reads ────────────────────────────────────────────────────────────────────
+
+/** Reports of a project between two days (inclusive), newest day first. Range rules: lib/daily-reports/helpers.ts. */
+export async function listDailyReports(params: {
+  companyId: IdLike;
+  projectId: IdLike;
+  from: string;
+  to: string;
+  actor: DailyReportActor;
+}): Promise<DailyReportResult<DailyReportView[]>> {
+  const range = checkRange(params.from, params.to);
+  if (!range.ok)
+    return fail(
+      400,
+      range.reason === "tooLong"
+        ? "dailyReports.validation.rangeTooLong"
+        : "dailyReports.validation.invalidRange",
+      "from",
+    );
+  await ConnectDb();
+  const companyId = oid(params.companyId);
+  const rows = await ProjectDailyReport.find({
+    companyId,
+    projectId: oid(params.projectId),
+    date: { $gte: dayDate(range.from), $lte: dayDate(range.to) },
+  })
+    .sort({ date: -1 })
+    .lean<DailyReportRow[]>();
+  return { success: true, data: await enrich(companyId, rows, params.actor) };
+}
+
+async function findRow(
+  companyId: ObjectIdT,
+  projectId: ObjectIdT,
+  day: string,
+): Promise<DailyReportRow | null> {
+  return ProjectDailyReport.findOne({
+    companyId,
+    projectId,
+    date: dayDate(day),
+  }).lean<DailyReportRow | null>();
+}
+
+async function photosOf(
+  companyId: ObjectIdT,
+  row: DailyReportRow,
+): Promise<ProjectMediaView[]> {
+  const ids = row.mediaIds ?? [];
+  if (ids.length === 0) return [];
+  const media = await ProjectMedia.find({
+    companyId,
+    projectId: row.projectId,
+    _id: { $in: ids },
+    deletedAt: null,
+  }).lean<ProjectMediaRow[]>();
+  const byId = new Map(media.map((item) => [String(item._id), item]));
+  const ordered = ids
+    .map((id) => byId.get(String(id)))
+    .filter((item): item is ProjectMediaRow => Boolean(item));
+  return serializeMedia(companyId, ordered);
+}
+
+/** The report of one day (with its photos), or null. */
+export async function getDailyReport(params: {
+  companyId: IdLike;
+  projectId: IdLike;
+  day: string;
+  actor: DailyReportActor;
+}): Promise<DailyReportDetail | null> {
+  await ConnectDb();
+  const companyId = oid(params.companyId);
+  const row = await findRow(companyId, oid(params.projectId), params.day);
+  if (!row) return null;
+  const [view] = await enrich(companyId, [row], params.actor);
+  return { ...view, photos: await photosOf(companyId, row) };
+}
+
+// ── writes ───────────────────────────────────────────────────────────────────
+
+async function checkReferences(
+  companyId: ObjectIdT,
+  projectId: ObjectIdT,
+  input: UpsertDailyReportInput,
+): Promise<
+  | { ok: true; staff: Array<{ userId: ObjectIdT; name: string }> }
+  | { ok: false; failure: DailyReportFailure }
+> {
+  const staffIds = uniqueIds(input.staffUserIds);
+  const workItemIds = uniqueIds(input.workItemIds);
+  const mediaIds = uniqueIds(input.mediaIds);
+  const [users, workItemCount, mediaCount] = await Promise.all([
+    staffIds.length
+      ? User.find({ _id: { $in: staffIds.map(oid) }, companyId })
+          .select("_id name")
+          .lean<Array<{ _id: ObjectIdT; name?: string }>>()
+      : Promise.resolve([]),
+    workItemIds.length
+      ? WorkItem.countDocuments({
+          _id: { $in: workItemIds.map(oid) },
+          companyId,
+          projectId,
+          deletedAt: null,
+        })
+      : Promise.resolve(0),
+    mediaIds.length
+      ? ProjectMedia.countDocuments({
+          _id: { $in: mediaIds.map(oid) },
+          companyId,
+          projectId,
+          deletedAt: null,
+        })
+      : Promise.resolve(0),
+  ]);
+  if (users.length !== staffIds.length)
+    return {
+      ok: false,
+      failure: fail(
+        400,
+        "dailyReports.validation.invalidStaff",
+        "staffUserIds",
+      ),
+    };
+  if (workItemCount !== workItemIds.length)
+    return {
+      ok: false,
+      failure: fail(
+        400,
+        "dailyReports.validation.invalidWorkItems",
+        "workItemIds",
+      ),
+    };
+  if (mediaCount !== mediaIds.length)
+    return {
+      ok: false,
+      failure: fail(400, "dailyReports.validation.invalidMedia", "mediaIds"),
+    };
+  const names = new Map(
+    users.map((user) => [String(user._id), user.name ?? ""]),
+  );
+  // Keep the order chosen in the form.
+  return {
+    ok: true,
+    staff: staffIds.map((id) => ({
+      userId: oid(id),
+      name: names.get(id) ?? "",
+    })),
+  };
+}
+
+const isDuplicateKey = (error: unknown) =>
+  (error as { code?: number } | null)?.code === 11000;
+
+/**
+ * Creates the day's draft or updates it (upsert by day). Validated → 409 dailyReports.locked. 201-like `created`
+ * tells the route which status to answer.
+ */
+export async function upsertDailyReport(params: {
+  companyId: IdLike;
+  projectId: IdLike;
+  day: string;
+  input: UpsertDailyReportInput;
+  actor: DailyReportActor;
+  now?: Date;
+}): Promise<DailyReportResult<{ created: boolean; report: DailyReportView }>> {
+  const now = params.now ?? new Date();
+  if (isFutureDay(params.day, businessToday(now)))
+    return fail(400, "dailyReports.validation.futureDate", "date");
+  await ConnectDb();
+  const companyId = oid(params.companyId);
+  const projectId = oid(params.projectId);
+  if (!(await Project.exists({ _id: projectId, companyId, deletedAt: null })))
+    return fail(404, "projects.notFound");
+  const references = await checkReferences(companyId, projectId, params.input);
+  if (!references.ok) return references.failure;
+
+  const input = params.input;
+  const set = {
+    weather: {
+      condition: input.weather.condition ?? null,
+      temperatureMin: input.weather.temperatureMin ?? null,
+      temperatureMax: input.weather.temperatureMax ?? null,
+    },
+    weatherStoppage: {
+      stopped: input.weatherStoppage.stopped,
+      hours: input.weatherStoppage.stopped
+        ? (input.weatherStoppage.hours ?? null)
+        : null,
+    },
+    staff: references.staff,
+    subcontractors: input.subcontractors.map((sub) => ({
+      name: sub.name.trim(),
+      headcount: sub.headcount,
+    })),
+    workDone: cleanText(input.workDone),
+    workItemIds: uniqueIds(input.workItemIds).map(oid),
+    problems: cleanText(input.problems),
+    deliveries: cleanText(input.deliveries),
+    visitors: cleanText(input.visitors),
+    mediaIds: uniqueIds(input.mediaIds).map(oid),
+    updatedBy: oid(params.actor.userId),
+  };
+  const filter = {
+    companyId,
+    projectId,
+    date: dayDate(params.day),
+    status: "draft",
+  };
+  const existing = await findRow(companyId, projectId, params.day);
+  if (existing && existing.status !== "draft")
+    return fail(409, "dailyReports.locked");
+
+  let row: DailyReportRow | null = null;
+  // A concurrent first save of the same day makes one upsert fail on the unique index: retry once as an update.
+  for (let attempt = 0; attempt < 2 && !row; attempt += 1) {
+    try {
+      row = await ProjectDailyReport.findOneAndUpdate(
+        filter,
+        { $set: set, $setOnInsert: { authorId: oid(params.actor.userId) } },
+        {
+          upsert: true,
+          returnDocument: "after",
+          setDefaultsOnInsert: true,
+          runValidators: true,
+        },
+      ).lean<DailyReportRow | null>();
+    } catch (error) {
+      if (!isDuplicateKey(error)) throw error;
+      const current = await findRow(companyId, projectId, params.day);
+      if (current && current.status !== "draft")
+        return fail(409, "dailyReports.locked");
+    }
+  }
+  if (!row) return fail(409, "dailyReports.locked");
+  const created = !existing;
+  const counts = staffCount(row);
+  await audit(row, created ? "created" : "updated", params.actor, {
+    newValue: {
+      weather: row.weather?.condition ?? null,
+      staff: counts.total,
+      photos: (row.mediaIds ?? []).length,
+      problems: hasProblems(row),
+    },
+  });
+  const [view] = await enrich(companyId, [row], params.actor);
+  return { success: true, data: { created, report: view } };
+}
+
+/** draft → validated (locked). Missing → 404; already validated → 409. */
+export async function validateDailyReport(params: {
+  companyId: IdLike;
+  projectId: IdLike;
+  day: string;
+  actor: DailyReportActor;
+  now?: Date;
+}): Promise<DailyReportResult<DailyReportView>> {
+  await ConnectDb();
+  const companyId = oid(params.companyId);
+  const projectId = oid(params.projectId);
+  const now = params.now ?? new Date();
+  const row = await ProjectDailyReport.findOneAndUpdate(
+    { companyId, projectId, date: dayDate(params.day), status: "draft" },
+    {
+      $set: {
+        status: "validated",
+        validatedAt: now,
+        validatedBy: oid(params.actor.userId),
+      },
+    },
+    { returnDocument: "after" },
+  ).lean<DailyReportRow | null>();
+  if (!row) {
+    const existing = await findRow(companyId, projectId, params.day);
+    return existing
+      ? fail(409, "dailyReports.alreadyValidated")
+      : fail(404, "dailyReports.notFound");
+  }
+  await audit(row, "validated", params.actor, {
+    fieldName: "status",
+    oldValue: "draft",
+    newValue: { status: "validated" },
+  });
+  const [view] = await enrich(companyId, [row], params.actor);
+  return { success: true, data: view };
+}
+
+/** validated → draft, progress:manage only (403). Missing → 404; not validated → 409. */
+export async function unlockDailyReport(params: {
+  companyId: IdLike;
+  projectId: IdLike;
+  day: string;
+  actor: DailyReportActor;
+  now?: Date;
+}): Promise<DailyReportResult<DailyReportView>> {
+  if (!params.actor.canManage) return fail(403, "dailyReports.unlockForbidden");
+  await ConnectDb();
+  const companyId = oid(params.companyId);
+  const projectId = oid(params.projectId);
+  const now = params.now ?? new Date();
+  const before = await findRow(companyId, projectId, params.day);
+  if (!before) return fail(404, "dailyReports.notFound");
+  const row = await ProjectDailyReport.findOneAndUpdate(
+    { _id: before._id, companyId, status: "validated" },
+    {
+      $set: {
+        status: "draft",
+        validatedAt: null,
+        validatedBy: null,
+        unlockedAt: now,
+        unlockedBy: oid(params.actor.userId),
+      },
+    },
+    { returnDocument: "after" },
+  ).lean<DailyReportRow | null>();
+  if (!row) return fail(409, "dailyReports.notValidated");
+  await audit(row, "status_changed", params.actor, {
+    fieldName: "status",
+    oldValue: {
+      status: "validated",
+      validatedAt: iso(before.validatedAt),
+      validatedBy: before.validatedBy ? String(before.validatedBy) : null,
+    },
+    newValue: { status: "draft" },
+  });
+  const [view] = await enrich(companyId, [row], params.actor);
+  return { success: true, data: view };
+}
+
+/** Drafts only (409), by their author or a manager (403). Missing → 404. */
+export async function deleteDailyReport(params: {
+  companyId: IdLike;
+  projectId: IdLike;
+  day: string;
+  actor: DailyReportActor;
+}): Promise<DailyReportResult<{ _id: string; date: string }>> {
+  await ConnectDb();
+  const companyId = oid(params.companyId);
+  const projectId = oid(params.projectId);
+  const row = await findRow(companyId, projectId, params.day);
+  if (!row) return fail(404, "dailyReports.notFound");
+  if (row.status !== "draft") return fail(409, "dailyReports.locked");
+  if (
+    !canDeleteReport(
+      { status: row.status, authorId: String(row.authorId) },
+      params.actor,
+    )
+  )
+    return fail(403, "dailyReports.deleteForbidden");
+  const deleted = await ProjectDailyReport.deleteOne({
+    _id: row._id,
+    companyId,
+    status: "draft",
+  });
+  // Validated between the read and the delete.
+  if (deleted.deletedCount !== 1) return fail(409, "dailyReports.locked");
+  await audit(row, "deleted", params.actor, {
+    oldValue: { status: row.status, authorId: String(row.authorId) },
+  });
+  return {
+    success: true,
+    data: { _id: String(row._id), date: dayOf(row.date) },
+  };
+}
+
+// ── PDF inputs ───────────────────────────────────────────────────────────────
+
+export type DailyReportPdfSource = {
+  project: {
+    _id: ObjectIdT;
+    number: string | null;
+    name: string | null;
+    siteAddress: {
+      street?: string | null;
+      postalCode?: string | null;
+      city?: string | null;
+    } | null;
+  };
+  reports: Array<
+    DailyReportView & {
+      photos: Array<{ displayKey: string | null; name: string }>;
+    }
+  >;
+};
+
+/** Reports of the range (oldest first) with their photos' display keys, for the PDF. Range rules as the list. */
+export async function loadDailyReportsForPdf(params: {
+  companyId: IdLike;
+  projectId: IdLike;
+  from: string;
+  to: string;
+  actor: DailyReportActor;
+  limit: number;
+}): Promise<DailyReportResult<DailyReportPdfSource>> {
+  const range = checkRange(params.from, params.to);
+  if (!range.ok)
+    return fail(
+      400,
+      range.reason === "tooLong"
+        ? "dailyReports.validation.rangeTooLong"
+        : "dailyReports.validation.invalidRange",
+      "from",
+    );
+  await ConnectDb();
+  const companyId = oid(params.companyId);
+  const projectId = oid(params.projectId);
+  const [project, rows] = await Promise.all([
+    Project.findOne({ _id: projectId, companyId, deletedAt: null })
+      .select("_id number name siteAddress")
+      .lean<{
+        _id: ObjectIdT;
+        number?: string | null;
+        name?: string | null;
+        siteAddress?: DailyReportPdfSource["project"]["siteAddress"];
+      } | null>(),
+    ProjectDailyReport.find({
+      companyId,
+      projectId,
+      date: { $gte: dayDate(range.from), $lte: dayDate(range.to) },
+    })
+      .sort({ date: 1 })
+      .limit(params.limit)
+      .lean<DailyReportRow[]>(),
+  ]);
+  if (!project) return fail(404, "projects.notFound");
+  if (rows.length === 0) return fail(404, "dailyReports.notFound");
+  const mediaIds = rows.flatMap((row) => row.mediaIds ?? []);
+  const media = mediaIds.length
+    ? await ProjectMedia.find({
+        companyId,
+        projectId,
+        _id: { $in: mediaIds },
+        kind: "photo",
+        deletedAt: null,
+      })
+        .select("_id title original.originalName display.storageKey")
+        .lean<
+          Array<{
+            _id: ObjectIdT;
+            title?: string | null;
+            original?: { originalName?: string | null };
+            display?: { storageKey?: string | null };
+          }>
+        >()
+    : [];
+  const byId = new Map(media.map((item) => [String(item._id), item]));
+  const views = await enrich(companyId, rows, params.actor);
+  const reports = views.map((view, index) => ({
+    ...view,
+    photos: (rows[index].mediaIds ?? [])
+      .map((id) => byId.get(String(id)))
+      .filter((item): item is NonNullable<typeof item> => Boolean(item))
+      .map((item, position) => ({
+        displayKey: item.display?.storageKey ?? null,
+        name: item.title || item.original?.originalName || `#${position + 1}`,
+      })),
+  }));
+  for (const row of rows)
+    await audit(row, "exported", params.actor, { fieldName: "pdf" });
+  return {
+    success: true,
+    data: {
+      project: {
+        _id: project._id,
+        number: project.number ?? null,
+        name: project.name ?? null,
+        siteAddress: project.siteAddress ?? null,
+      },
+      reports,
+    },
+  };
+}

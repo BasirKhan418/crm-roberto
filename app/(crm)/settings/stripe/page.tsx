@@ -14,7 +14,7 @@ import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle }
 import { localizeServerMessage } from "@/lib/i18n/client-locale";
 import { companyText } from '@/lib/i18n/company-text';
 
-type StripeConnectStatus = {
+export type StripeConnectStatus = {
   connected: boolean;
   chargesEnabled: boolean;
   payoutsEnabled: boolean;
@@ -23,9 +23,11 @@ type StripeConnectStatus = {
 
 interface StripeSettingsPageProps {
   embedded?: boolean;
+  /** The settings centre shows Apple Pay / Google Pay as available only once Stripe accepts payments. */
+  onStatusChange?: (status: StripeConnectStatus | null) => void;
 }
 
-export default function StripeSettingsPage({ embedded = false }: StripeSettingsPageProps = {}) {
+export default function StripeSettingsPage({ embedded = false, onStatusChange }: StripeSettingsPageProps = {}) {
   const { locale } = useLocale();
   const [status, setStatus] = useState<StripeConnectStatus | null>(null);
   const [loading, setLoading] = useState(true);
@@ -192,6 +194,10 @@ export default function StripeSettingsPage({ embedded = false }: StripeSettingsP
     t.statusPending,
     t.statusRefresh,
   ]);
+
+  useEffect(() => {
+    onStatusChange?.(status);
+  }, [onStatusChange, status]);
 
   const mode = useMemo(() => {
     if (!status?.connected) {

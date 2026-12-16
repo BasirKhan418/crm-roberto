@@ -80,6 +80,7 @@ import { resolveExpenseCategoryNameByLocale } from '@/lib/expenses/category-i18n
 import { EXPENSE_PAYMENT_STATUS, EXPENSE_STATUS } from '@/lib/expenses/constants';
 import { canPermanentlyDeleteExpense, canRestoreArchivedExpense } from '@/lib/expenses/access';
 import { isExpenseReadyForPayment } from '@/lib/expenses/payment-readiness';
+import { resolveExpenseDisplayTitle } from '@/lib/expenses/display-label';
 import {
   EXPENSE_ALLOWED_MIME_TYPES,
   EXPENSE_MAX_FILE_SIZE_BYTES,
@@ -181,16 +182,27 @@ function formatDateDisplay(value?: string | null) {
   return date.toLocaleDateString('fr-FR');
 }
 
-function getSupplierName(expense: ExpenseListItem, supplierNameById?: Record<string, string>) {
-  if (typeof expense.supplierId === 'object' && expense.supplierId) {
-    return expense.supplierId.fullName || expense.supplierId.companyName || '-';
-  }
+function getSupplierName(expense: ExpenseListItem, locale: 'en' | 'fr', supplierNameById?: Record<string, string>) {
+  // Client report 16 Dec 2026: never « - »; the receipt's supplier name, the notes, the reference or the date.
+  return resolveExpenseDisplayTitle(expense, locale, supplierNameById).title;
+}
 
-  if (typeof expense.supplierId === 'string' && expense.supplierId) {
-    return supplierNameById?.[expense.supplierId] || '-';
-  }
-
-  return '-';
+function UnlinkedSupplierBadge({ expense, locale }: { expense: ExpenseListItem; locale: 'en' | 'fr' }) {
+  const { unlinkedSupplierName } = resolveExpenseDisplayTitle(expense, locale);
+  if (!unlinkedSupplierName) return null;
+  const label = locale === 'fr' ? 'Fournisseur à créer' : 'Supplier to create';
+  const hint =
+    locale === 'fr'
+      ? `« ${unlinkedSupplierName} » a été lu sur le justificatif mais n'existe pas encore dans vos fournisseurs. Ouvrez la dépense pour le créer en un clic.`
+      : `"${unlinkedSupplierName}" was read on the receipt but is not in your suppliers yet. Open the expense to create it in one click.`;
+  return (
+    <span
+      title={hint}
+      className="inline-flex h-5 shrink-0 items-center rounded-full border border-amber-300/80 bg-amber-50 px-1.5 text-[10px] font-semibold tracking-wide text-amber-800 dark:border-amber-800/70 dark:bg-amber-950/35 dark:text-amber-200"
+    >
+      {label}
+    </span>
+  );
 }
 
 function isDuplicatedExpense(expense: Pick<ExpenseListItem, 'isDuplicate' | 'duplicatedFromExpenseId'>) {
@@ -558,7 +570,7 @@ export default function ExpensesPage() {
   );
 
   const getExpenseSupplierLabel = (expense: ExpenseListItem) => {
-    const baseLabel = getSupplierName(expense, supplierNameById);
+    const baseLabel = getSupplierName(expense, locale, supplierNameById);
     if (!isDuplicatedExpense(expense)) {
       return baseLabel;
     }
@@ -703,7 +715,8 @@ export default function ExpensesPage() {
       },
       draftsSectionTitle: 'Drafts to complete',
       draftsSectionSubtitle: 'Quick access to draft expenses that still need review and completion.',
-      newBadge: 'NEW',
+      newBadge: 'Just added',
+      newBadgeHint: 'Added less than an hour ago',
       draftsCountLabel: (count: number) => `${count} Draft${count > 1 ? 's' : ''}`,
       totalResults: 'total results',
       currentFilter: 'Current filter',
@@ -873,7 +886,8 @@ export default function ExpensesPage() {
       },
       draftsSectionTitle: 'Brouillons à compléter',
       draftsSectionSubtitle: 'Accès rapide aux brouillons qui doivent encore être vérifiés et complétés.',
-      newBadge: 'NOUVEAU',
+      newBadge: 'Ajoutée récemment',
+      newBadgeHint: "Ajoutée il y a moins d'une heure",
       draftsCountLabel: (count: number) => `${count} brouillon${count > 1 ? 's' : ''}`,
       totalResults: 'résultats au total',
       currentFilter: 'Filtre actuel',
@@ -2172,10 +2186,12 @@ export default function ExpensesPage() {
                               <Badge
                                 variant="secondary"
                                 className="h-5 shrink-0 rounded-full border border-emerald-300/80 bg-emerald-50 px-1.5 text-[10px] font-bold uppercase tracking-wide text-emerald-700 dark:border-emerald-800/70 dark:bg-emerald-950/35 dark:text-emerald-200"
+                                title={t.newBadgeHint}
                               >
                                 {t.newBadge}
                               </Badge>
                             ) : null}
+                            <UnlinkedSupplierBadge expense={expense} locale={locale} />
                           </div>
                           <p className="text-xs text-muted-foreground">
                             {formatDateDisplay(expense.expenseDate)} · {getCategoryName(expense, locale)}
@@ -2559,10 +2575,12 @@ export default function ExpensesPage() {
                               <Badge
                                 variant="secondary"
                                 className="h-5 shrink-0 rounded-full border border-emerald-300/80 bg-emerald-50 px-1.5 text-[10px] font-bold uppercase tracking-wide text-emerald-700 dark:border-emerald-800/70 dark:bg-emerald-950/35 dark:text-emerald-200"
+                                title={t.newBadgeHint}
                               >
                                 {t.newBadge}
                               </Badge>
                             ) : null}
+                            <UnlinkedSupplierBadge expense={expense} locale={locale} />
                           </div>
                           <div className="mt-1 flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
                             <span>{formatDateDisplay(expense.expenseDate)}</span>
@@ -2804,10 +2822,12 @@ export default function ExpensesPage() {
                               <Badge
                                 variant="secondary"
                                 className="h-5 shrink-0 rounded-full border border-emerald-300/80 bg-emerald-50 px-1.5 text-[10px] font-bold uppercase tracking-wide text-emerald-700 dark:border-emerald-800/70 dark:bg-emerald-950/35 dark:text-emerald-200"
+                                title={t.newBadgeHint}
                               >
                                 {t.newBadge}
                               </Badge>
                             ) : null}
+                            <UnlinkedSupplierBadge expense={expense} locale={locale} />
                           </div>
                         </TableCell>
                         <TableCell className="max-w-44 truncate">{getCategoryName(expense, locale)}</TableCell>
@@ -3145,6 +3165,8 @@ export default function ExpensesPage() {
         expenseDate={paymentExpenseDetail?.expenseDate ?? settleExpenseTarget?.expenseDate ?? null}
         supplierRef={paymentExpenseDetail?.supplierRef ?? settleExpenseTarget?.supplierRef ?? null}
         receiptAttachment={paymentExpenseDetail?.attachments?.[0] ?? null}
+        defaultPaymentMethod={paymentExpenseDetail?.paymentMethod ?? settleExpenseTarget?.paymentMethod ?? null}
+        defaultPaidBy={paymentExpenseDetail?.paidBy ?? settleExpenseTarget?.paidBy ?? null}
         blockedReason={
           settleExpenseTarget && !isExpenseReadyForPayment(paymentExpenseDetail ?? settleExpenseTarget)
             ? t.completeExpenseFirst
@@ -3182,6 +3204,8 @@ export default function ExpensesPage() {
         expenseDate={paymentExpenseDetail?.expenseDate ?? addPaymentTarget?.expenseDate ?? null}
         supplierRef={paymentExpenseDetail?.supplierRef ?? addPaymentTarget?.supplierRef ?? null}
         receiptAttachment={paymentExpenseDetail?.attachments?.[0] ?? null}
+        defaultPaymentMethod={paymentExpenseDetail?.paymentMethod ?? addPaymentTarget?.paymentMethod ?? null}
+        defaultPaidBy={paymentExpenseDetail?.paidBy ?? addPaymentTarget?.paidBy ?? null}
         blockedReason={
           addPaymentTarget && !isExpenseReadyForPayment(paymentExpenseDetail ?? addPaymentTarget)
             ? t.completeExpenseFirst

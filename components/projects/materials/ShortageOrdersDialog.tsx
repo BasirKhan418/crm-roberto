@@ -15,7 +15,7 @@ import { apiMessageText, sendBusinessRequest } from '@/hooks/business-query';
 import type { RequirementItem } from '@/hooks/useMaterialRequirements';
 import type { PurchaseOrderItem } from '@/hooks/usePurchaseOrders';
 import { translate } from '@/lib/i18n/messages';
-import { formatQuantityWithUnit } from '@/lib/materials/ui-format';
+import { displayUnit, formatQuantityWithUnit } from '@/lib/materials/ui-format';
 
 type Unassigned = { requirementId: string; materialId: string; materialName: string; shortage: number };
 type Result = { items: PurchaseOrderItem[]; unassigned: Unassigned[] };
@@ -46,7 +46,7 @@ export function ShortageOrdersDialog({
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [result, setResult] = useState<Result | null>(null);
-  const unitOf = new Map(shortages.map((item) => [item._id, item.material?.unit ?? '']));
+  const unitOf = new Map(shortages.map((item) => [item._id, displayUnit(item.material?.unit)]));
 
   async function create() {
     setSaving(true);
@@ -121,7 +121,7 @@ export function ShortageOrdersDialog({
               {shortages.map((item) => (
                 <li key={item._id} className="flex justify-between gap-2">
                   <span className="min-w-0 truncate">{item.material?.name ?? t('unknownMaterial')}</span>
-                  <span className="font-semibold whitespace-nowrap text-red-700 dark:text-red-300">{formatQuantityWithUnit(locale, item.shortage, item.material?.unit)}</span>
+                  <span className="font-semibold whitespace-nowrap text-red-700 dark:text-red-300">{formatQuantityWithUnit(locale, item.shortage, displayUnit(item.material?.unit))}</span>
                 </li>
               ))}
             </ul>

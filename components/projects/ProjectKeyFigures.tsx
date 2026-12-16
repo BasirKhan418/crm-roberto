@@ -5,7 +5,7 @@ import { ProjectProgressBar } from '@/components/projects/ProjectProgressBar';
 import { useLocale } from '@/components/providers/locale-provider';
 import { useProjectProfitability } from '@/hooks/useProfitability';
 import type { ProjectListItem } from '@/hooks/useProjects';
-import { formatPercentNumber } from '@/lib/i18n/number-format';
+import { formatProfitabilityPercent } from '@/lib/profitability/format';
 import { translate } from '@/lib/i18n/messages';
 
 /** Progress, budget used and margin of a project, at the top of its overview. Each figure shows only when it exists. */
@@ -22,7 +22,7 @@ export function ProjectKeyFigures({ project, canViewFinancials }: { project: Pro
     figures.push({
       key: 'budget',
       label: t('figures.budgetUsed'),
-      value: profitability.budgetExclTax === null ? t('figures.noBudget') : formatPercentNumber(locale, profitability.budgetUsedPct ?? 0, 0),
+      value: profitability.budgetExclTax === null ? t('figures.noBudget') : formatProfitabilityPercent(locale, profitability.budgetUsedPct ?? 0),
       hint:
         profitability.budgetExclTax === null ? null : (
           <>
@@ -34,7 +34,7 @@ export function ProjectKeyFigures({ project, canViewFinancials }: { project: Pro
       key: 'margin',
       label: t('figures.margin'),
       value: <MoneyOrHidden euros={profitability.margin} className={profitability.margin < 0 ? 'text-destructive' : undefined} />,
-      hint: profitability.marginPct === null ? null : formatPercentNumber(locale, profitability.marginPct, 1),
+      hint: profitability.marginPct === null ? null : formatProfitabilityPercent(locale, profitability.marginPct),
     });
   }
   if (figures.length === 0) return null;

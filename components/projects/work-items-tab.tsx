@@ -333,7 +333,7 @@ export function WorkItemsTab({ projectId, canEdit, canAdd = false, canSetPrices 
                   {item.description}
                 </p>
                 <p className="text-sm text-muted-foreground">
-                  {formatLineQuantity(item.contractQuantity, locale)} {item.unit ?? ''}
+                  {formatLineQuantity(item.contractQuantity, locale)} {item.unit?.trim() || '—'}
                   {showMoney && item.unitPriceExcludingTax !== undefined ? (
                     <>
                       {' × '}
@@ -375,7 +375,7 @@ export function WorkItemsTab({ projectId, canEdit, canAdd = false, canSetPrices 
                   <TableRow key={item._id} data-testid={`work-item-${item._id}`} data-kind={item.kind}>
                     <TableCell className="font-mono text-xs">{item.number ?? ''}</TableCell>
                     <TableCell className="max-w-md whitespace-normal break-words" style={indent(item)}>{item.description}</TableCell>
-                    <TableCell>{item.unit ?? ''}</TableCell>
+                    <TableCell>{item.unit?.trim() || '—'}</TableCell>
                     <TableCell className="text-right">{formatLineQuantity(item.contractQuantity, locale)}</TableCell>
                     {showMoney ? (
                       <TableCell className="text-right">{item.unitPriceExcludingTax !== undefined ? <PriceDisplay cents={item.unitPriceExcludingTax} locale={priceLocale} /> : null}</TableCell>

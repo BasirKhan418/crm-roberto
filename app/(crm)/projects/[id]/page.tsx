@@ -47,6 +47,8 @@ const ProjectPhotosTab = dynamic(() => import('@/components/projects/media/Proje
 const ProjectHistoryTab = dynamic(() => import('@/components/projects/media/ProjectHistoryTab').then((module) => module.ProjectHistoryTab), { ssr: false, loading: tabFallback });
 // M07: progress, amendments, billing, completion tabs (lazy, like M06-D13).
 const ProjectProgressTab = dynamic(() => import('@/components/projects/progress/ProjectProgressTab').then((module) => module.ProjectProgressTab), { ssr: false, loading: tabFallback });
+// Site journal: the daily site reports (lazy, like the M07 tabs).
+const ProjectJournalTab = dynamic(() => import('@/components/projects/journal/ProjectJournalTab').then((module) => module.ProjectJournalTab), { ssr: false, loading: tabFallback });
 const ProjectAmendmentsTab = dynamic(() => import('@/components/projects/amendments/ProjectAmendmentsTab').then((module) => module.ProjectAmendmentsTab), { ssr: false, loading: tabFallback });
 const ProjectBillingTab = dynamic(() => import('@/components/projects/billing/ProjectBillingTab').then((module) => module.ProjectBillingTab), { ssr: false, loading: tabFallback });
 const ClaimsList = dynamic(() => import('@/components/garage/claims/ClaimsList').then((module) => module.ClaimsList), { ssr: false, loading: tabFallback });
@@ -81,6 +83,7 @@ const M06_TAB_LABELS: Partial<Record<ProjectTab, string>> = {
   history: 'projectMedia.historyTab',
   messages: 'projectChat.messagesTab',
   progress: 'progress.tabLabel',
+  journal: 'dailyReports.tabLabel',
   amendments: 'amendments.tabLabel',
   billing: 'billing.tabLabel',
   completion: 'completion.tabLabel',
@@ -137,6 +140,8 @@ export default function ProjectDetailPage() {
     // M04/F4: work items exist only with the construction module (the API answers 403 otherwise).
     workItems: siteWorkOn,
     progress: siteWorkOn && access('progress', 'view'),
+    // Site journal: same permission as the progress (daily site reports of building trades).
+    journal: siteWorkOn && access('progress', 'view'),
     amendments: (siteWorkOn || garage) && access('amendments', 'view'),
     billing: siteWorkOn && canViewFinancials,
     completion: (siteWorkOn || garage) && access('completion', 'view'),
@@ -382,6 +387,11 @@ export default function ProjectDetailPage() {
           {available.progress ? (
             <TabsContent value="progress">
               <ProjectProgressTab projectId={project._id} />
+            </TabsContent>
+          ) : null}
+          {available.journal ? (
+            <TabsContent value="journal">
+              <ProjectJournalTab projectId={project._id} users={decisionUsers} />
             </TabsContent>
           ) : null}
           {available.amendments ? (

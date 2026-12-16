@@ -56,6 +56,7 @@ import {
   isExpenseMimeTypeAllowed,
 } from '@/lib/expenses/upload';
 import { resolveExpenseCategoryNameByLocale } from '@/lib/expenses/category-i18n';
+import { readOcrSupplierName } from '@/lib/expenses/display-label';
 import { formatInvoiceDisplayNumber } from '@/lib/i18n/messages';
 import { cn } from '@/lib/utils';
 import { localizeServerMessage } from "@/lib/i18n/client-locale";
@@ -246,9 +247,16 @@ function resolveEntityId(value: unknown): string {
   return '';
 }
 
-function toDecimalFromCents(cents?: number) {
+/** Client report I6: an amount put back in an input, with the decimal comma in French (« 4550,88 », no grouping so it stays editable). */
+function toDecimalFromCents(cents: number | undefined, locale: 'en' | 'fr') {
   if (typeof cents !== 'number') return '';
-  return (cents / 100).toFixed(2);
+  const text = (cents / 100).toFixed(2);
+  return locale === 'fr' ? text.replace('.', ',') : text;
+}
+
+/** Client report I6: a read-only amount in the user's format (« 4 550,88 » in French). */
+function formatDecimal(value: number, locale: 'en' | 'fr') {
+  return new Intl.NumberFormat(locale === 'fr' ? 'fr-FR' : 'en-GB', { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(value);
 }
 
 function toTwoDecimals(value: number) {
@@ -421,7 +429,7 @@ function dispatchExpenseRefresh(expenseId?: string | null) {
   );
 }
 
-function buildInitialValues(expense?: ExpenseDetail | null): FormValues {
+function buildInitialValues(expense: ExpenseDetail | null | undefined, locale: 'en' | 'fr'): FormValues {
   if (!expense) {
     return buildDefaultFormValues();
   }
@@ -431,7 +439,7 @@ function buildInitialValues(expense?: ExpenseDetail | null): FormValues {
 
   return {
     ...buildDefaultFormValues(),
-    amountInclVat: toDecimalFromCents(expense.amountInclVatCents),
+    amountInclVat: toDecimalFromCents(expense.amountInclVatCents, locale),
     vatRate: String(typeof expense.vatRate === 'number' ? expense.vatRate : 17),
     expenseDate,
     supplierId: resolveEntityId(expense.supplierId),
@@ -439,7 +447,7 @@ function buildInitialValues(expense?: ExpenseDetail | null): FormValues {
     paymentMethod: expense.paymentMethod || '',
     paidBy: expense.paidBy || '',
     paymentStatus: expense.paymentStatus || 'unpaid',
-    amountPaid: toDecimalFromCents(expense.amountPaidCents),
+    amountPaid: toDecimalFromCents(expense.amountPaidCents, locale),
     paidAt: toInputDate(expense.paidAt),
     dueDate,
     supplierRef: expense.supplierRef || '',
@@ -519,7 +527,7 @@ export function ExpenseFormDialog({
     }
     initializedSessionKeyRef.current = sessionKey;
 
-    const initialValues = buildInitialValues(initialExpense);
+    const initialValues = buildInitialValues(initialExpense, locale);
     setValues(initialValues);
     setError(null);
     setSaving(false);
@@ -571,7 +579,7 @@ export function ExpenseFormDialog({
       setUiFlow(flow);
       setShowAdvanced(hasAdvancedData(initialValues, flow));
     }
-  }, [expenseIdentity, initialExpense, initialReceiptFile, mode, open, receiptIdentity]);
+  }, [expenseIdentity, initialExpense, initialReceiptFile, locale, mode, open, receiptIdentity]);
 
   useEffect(() => {
     const previewUrl = pendingCameraCapture?.previewUrl;
@@ -672,7 +680,11 @@ export function ExpenseFormDialog({
       category: 'Category',
       requiredBadge: 'Required',
       categoryRequiredTitle: 'Expense Category ',
-      categoryRequiredHint: 'Choose a category now. This is required to finalize a draft.',
+      categoryRequiredHint:
+        'What kind of spending is it? Examples: Materials, Subcontracting, Fuel, Equipment rental, Tools, Meals, Office supplies. Required to finalize a draft.',
+      ocrSupplierRead: (name: string) => `Supplier read on the receipt: "${name}" (not linked yet).`,
+      ocrSupplierCreate: (name: string) => `Create "${name}"`,
+      ocrSupplierSelect: 'Select this supplier',
       paymentMethod: 'Payment method',
       paidBy: 'Paid by',
       paymentStatus: 'Payment status',
@@ -755,7 +767,7 @@ export function ExpenseFormDialog({
       quickAddSupplierCancel: 'Cancel',
       quickAddSupplierSave: 'Save supplier',
       quickAddSupplierSuccess: 'Supplier created and selected',
-      addCategoryPlaceholder: 'Category name',
+      addCategoryPlaceholder: 'e.g. Materials, Subcontracting, Fuel, Equipment rental',
       addCategoryOption: ' New category',
       addCategoryInlineAction: 'New category',
       quickAddCategoryTitle: 'Add category',
@@ -765,6 +777,7 @@ export function ExpenseFormDialog({
       quickAddCategorySave: 'Save category',
       quickAddCategorySuccess: 'Category created and selected',
       selectPlaceholder: 'Select',
+      categorySelectPlaceholder: 'Choose (Materials, Fuel, Subcontracting…)',
       noneOption: 'None',
       invoiceSearch: 'Search linked invoice',
       invoiceSearchPlaceholder: 'Search by invoice number, client name, or amount...',
@@ -807,7 +820,11 @@ export function ExpenseFormDialog({
       category: 'Catégorie',
       requiredBadge: 'Requise',
       categoryRequiredTitle: 'Catégorie de dépense ',
-      categoryRequiredHint: 'Sélectionnez la catégorie maintenant. Ce champ est obligatoire pour finaliser un brouillon.',
+      categoryRequiredHint:
+        'De quel type de dépense s’agit-il ? Exemples : Matériaux, Sous-traitance, Carburant, Location de matériel, Outillage, Repas, Fournitures de bureau. Obligatoire pour finaliser un brouillon.',
+      ocrSupplierRead: (name: string) => `Fournisseur lu sur le justificatif : « ${name} » (pas encore lié).`,
+      ocrSupplierCreate: (name: string) => `Créer « ${name} »`,
+      ocrSupplierSelect: 'Sélectionner ce fournisseur',
       paymentMethod: 'Mode de paiement',
       paidBy: 'Payé par',
       paymentStatus: 'Statut paiement',
@@ -890,7 +907,7 @@ export function ExpenseFormDialog({
       quickAddSupplierCancel: 'Annuler',
       quickAddSupplierSave: 'Enregistrer',
       quickAddSupplierSuccess: 'Fournisseur créé et sélectionné',
-      addCategoryPlaceholder: 'Nom de la catégorie',
+      addCategoryPlaceholder: 'Ex. : Matériaux, Sous-traitance, Carburant, Location de matériel',
       addCategoryOption: '+ Nouvelle catégorie',
       addCategoryInlineAction: '+ Nouvelle catégorie',
       quickAddCategoryTitle: 'Ajouter une catégorie',
@@ -900,6 +917,7 @@ export function ExpenseFormDialog({
       quickAddCategorySave: 'Enregistrer la catégorie',
       quickAddCategorySuccess: 'Catégorie créée et sélectionnée',
       selectPlaceholder: 'Sélectionner',
+      categorySelectPlaceholder: 'Choisir (Matériaux, Carburant, Sous-traitance…)',
       noneOption: 'Aucun',
       invoiceSearch: 'Recherche facture liée',
       invoiceSearchPlaceholder: 'Rechercher par numéro, client ou montant...',
@@ -997,6 +1015,39 @@ export function ExpenseFormDialog({
 
     return [inlineCreatedSupplier, ...suppliers];
   }, [inlineCreatedSupplier, suppliers]);
+
+  const ocrSupplierName = values.supplierId ? '' : readOcrSupplierName(initialExpense?.ocrExtraction);
+  const ocrSupplierMatch = ocrSupplierName
+    ? supplierOptions.find((supplier) => supplier.fullName?.trim().toLowerCase() === ocrSupplierName.toLowerCase())
+    : undefined;
+  const ocrSupplierHint = ocrSupplierName ? (
+    <div className="flex flex-col gap-2 rounded-md border border-amber-300/70 bg-amber-50/70 px-2.5 py-2 text-xs text-amber-900 sm:flex-row sm:items-center sm:justify-between dark:border-amber-900/50 dark:bg-amber-950/25 dark:text-amber-200">
+      <span>{t.ocrSupplierRead(ocrSupplierName)}</span>
+      {ocrSupplierMatch ? (
+        <Button
+          type="button"
+          size="sm"
+          variant="outline"
+          className="h-7 shrink-0"
+          onClick={() => updateField('supplierId', ocrSupplierMatch._id)}
+        >
+          {t.ocrSupplierSelect}
+        </Button>
+      ) : (
+        <Button
+          type="button"
+          size="sm"
+          variant="outline"
+          className="h-7 shrink-0"
+          disabled={supplierCreating || saving}
+          onClick={() => void handleCreateOcrSupplier(ocrSupplierName)}
+        >
+          {supplierCreating ? <Loader2Icon className="size-3.5 animate-spin" /> : <PlusIcon className="size-3.5" />}
+          {t.ocrSupplierCreate(ocrSupplierName)}
+        </Button>
+      )}
+    </div>
+  ) : null;
 
   const categoryOptions = useMemo(() => {
     if (!inlineCreatedCategory) {
@@ -1324,6 +1375,23 @@ export function ExpenseFormDialog({
     }
 
     updateField('categoryId', nextValue);
+  }
+
+  // Client report 16 Dec 2026: the supplier read on the receipt is created and selected in one click.
+  async function handleCreateOcrSupplier(supplierName: string) {
+    if (!supplierName || supplierCreating) return;
+    setSupplierCreating(true);
+    setError(null);
+    try {
+      const created = await onCreateSupplier({ fullName: supplierName });
+      setInlineCreatedSupplier(created);
+      updateField('supplierId', created._id);
+      toast.success(t.quickAddSupplierSuccess);
+    } catch (creationError) {
+      toast.error(creationError instanceof Error ? creationError.message : t.createSupplierFailed);
+    } finally {
+      setSupplierCreating(false);
+    }
   }
 
   async function handleCreateSupplier() {
@@ -2016,8 +2084,7 @@ export function ExpenseFormDialog({
             <div className="space-y-1.5 sm:col-span-2">
               <Label>{t.amountExclVat}</Label>
               <Input
-                type="number"
-                value={values.amountInclVat ? amountExclVat.toFixed(2) : ''}
+                value={values.amountInclVat ? formatDecimal(amountExclVat, locale) : ''}
                 readOnly
                 className="bg-muted/30 font-medium"
               />
@@ -2026,7 +2093,7 @@ export function ExpenseFormDialog({
             <div className="rounded-lg border border-border/70 bg-muted/30 px-3 py-2.5 sm:col-span-1">
               <p className="text-xs text-muted-foreground">{t.vatAmountPreview}</p>
               <p className="mt-1 text-sm font-semibold">
-                {values.amountInclVat ? vatAmount.toFixed(2) : '-'}
+                {values.amountInclVat ? formatDecimal(vatAmount, locale) : '-'}
               </p>
             </div>
           </div>
@@ -2079,7 +2146,7 @@ export function ExpenseFormDialog({
                 value={values.categoryId}
                 onChange={(event) => handleCategorySelectionChange(event.target.value)}
               >
-                <option value="">{t.selectPlaceholder}</option>
+                <option value="">{t.categorySelectPlaceholder}</option>
                 <option value={ADD_CATEGORY_OPTION_VALUE}>{t.addCategoryOption}</option>
                 {categoryOptions.map((category) => (
                   <option key={category._id} value={category._id}>
@@ -2144,6 +2211,7 @@ export function ExpenseFormDialog({
                   {t.addSupplierInlineAction}
                 </Button>
               </div>
+              {ocrSupplierHint}
             </div>
           ) : null}
 
@@ -2236,11 +2304,11 @@ export function ExpenseFormDialog({
                     </div>
                     <div>
                       <p className="text-xs text-muted-foreground">{t.amountPaid}</p>
-                      <p className="text-sm font-medium">{amountPaidFromHistory.toFixed(2)}</p>
+                      <p className="text-sm font-medium">{formatDecimal(amountPaidFromHistory, locale)}</p>
                     </div>
                     <div>
                       <p className="text-xs text-muted-foreground">{t.remainingPreview}</p>
-                      <p className="text-sm font-medium">{remaining.toFixed(2)}</p>
+                      <p className="text-sm font-medium">{formatDecimal(remaining, locale)}</p>
                     </div>
                     <div>
                       <p className="text-xs text-muted-foreground">{t.paymentMethod}</p>
@@ -2462,11 +2530,11 @@ export function ExpenseFormDialog({
                         </div>
                         <div>
                           <p className="text-xs text-muted-foreground">{t.amountPaid}</p>
-                          <p className="text-sm font-medium">{amountPaidFromHistory.toFixed(2)}</p>
+                          <p className="text-sm font-medium">{formatDecimal(amountPaidFromHistory, locale)}</p>
                         </div>
                         <div>
                           <p className="text-xs text-muted-foreground">{t.remainingPreview}</p>
-                          <p className="text-sm font-medium">{remaining.toFixed(2)}</p>
+                          <p className="text-sm font-medium">{formatDecimal(remaining, locale)}</p>
                         </div>
                         <div>
                           <p className="text-xs text-muted-foreground">{t.paymentMethod}</p>
@@ -2524,6 +2592,7 @@ export function ExpenseFormDialog({
                         {t.addSupplierInlineAction}
                       </Button>
                     </div>
+                    {ocrSupplierHint}
                   </div>
                 </div>
               ) : null}
@@ -2584,6 +2653,7 @@ export function ExpenseFormDialog({
                           {t.addSupplierInlineAction}
                         </Button>
                       </div>
+                      {ocrSupplierHint}
                     </div>
                     <div className="space-y-1.5">
                       <Label>{t.supplierRef}</Label>
@@ -2684,11 +2754,11 @@ export function ExpenseFormDialog({
                         </div>
                         <div>
                           <p className="text-xs text-muted-foreground">{t.amountPaid}</p>
-                          <p className="text-sm font-medium">{amountPaidFromHistory.toFixed(2)}</p>
+                          <p className="text-sm font-medium">{formatDecimal(amountPaidFromHistory, locale)}</p>
                         </div>
                         <div>
                           <p className="text-xs text-muted-foreground">{t.remainingPreview}</p>
-                          <p className="text-sm font-medium">{remaining.toFixed(2)}</p>
+                          <p className="text-sm font-medium">{formatDecimal(remaining, locale)}</p>
                         </div>
                         <div>
                           <p className="text-xs text-muted-foreground">{t.paymentMethod}</p>

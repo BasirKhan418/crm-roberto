@@ -51,9 +51,16 @@ type ExpensePaymentDialogProps = {
   supplierRef?: string | null;
   receiptAttachment?: ExpensePaymentDialogAttachment | null;
   blockedReason?: string | null;
+  /** Prefill: the method / payer of the previous payment of this expense (or the expense's own values). */
+  defaultPaymentMethod?: string | null;
+  defaultPaidBy?: string | null;
   onCompleteExpense?: () => void;
   onSaved: () => Promise<void> | void;
 };
+
+function pickAllowed(value: string | null | undefined, allowed: readonly string[]) {
+  return value && allowed.includes(value) ? value : '';
+}
 
 function isImageMimeType(mimeType?: string) {
   return typeof mimeType === 'string' && mimeType.startsWith('image/');
@@ -90,6 +97,8 @@ export function ExpensePaymentDialog({
   supplierRef,
   receiptAttachment,
   blockedReason,
+  defaultPaymentMethod,
+  defaultPaidBy,
   onCompleteExpense,
   onSaved,
 }: ExpensePaymentDialogProps) {
@@ -106,13 +115,14 @@ export function ExpensePaymentDialog({
   useEffect(() => {
     if (!open) return;
 
-    setPaymentMethod('');
-    setPaidBy('');
+    // Client report 16 Dec 2026: paying the balance reuses the previous payment's method and payer.
+    setPaymentMethod(pickAllowed(defaultPaymentMethod, EXPENSE_PAYMENT_METHODS));
+    setPaidBy(pickAllowed(defaultPaidBy, EXPENSE_PAID_BY));
     setPaidAt(toInputDateFromDate(new Date()));
     setPaymentAmount(mode === 'add' && remainingCents > 0 ? (remainingCents / 100).toFixed(2) : '');
     setError(null);
     setConfirmOpen(false);
-  }, [mode, open, remainingCents]);
+  }, [defaultPaidBy, defaultPaymentMethod, mode, open, remainingCents]);
 
   const t = {
     en: {

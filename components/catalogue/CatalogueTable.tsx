@@ -21,6 +21,8 @@ export interface CatalogueItem {
   vatRate: number;
   currency?: 'EUR';
   description?: string | null;
+  /** Client report 16 Dec 2026: unit copied onto a quote line (m², heure…). */
+  unit?: string | null;
   attachmentUrl?: string | null;
   attachmentKey?: string | null;
   attachmentMimeType?: string | null;

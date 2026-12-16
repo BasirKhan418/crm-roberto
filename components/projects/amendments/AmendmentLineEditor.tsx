@@ -52,6 +52,7 @@ export function AmendmentLineEditor({
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const sequence = useRef(0);
 
+  const actionLabel: Record<AmendmentLineAction, string> = { add: t('actionAdd'), remove: t('actionRemove'), modify_quantity: t('actionModify') };
   const active = workItems.filter((item) => item.kind === 'item' && item.status !== 'removed');
   const itemLabel = (item: ProgressSummaryRow) =>
     t('workItemOption', {
@@ -132,7 +133,13 @@ export function AmendmentLineEditor({
             <li key={line.key} className="space-y-3 rounded-lg border p-3" data-testid={`amendment-line-${index}`}>
               <div className="flex flex-wrap items-end gap-2">
                 <div className="min-w-0 flex-1 space-y-1">
-                  <Label htmlFor={`${id}-action`}>{t('lineNumber', { index: index + 1 })} · {t('lineAction')}</Label>
+                  {/* Client report 16 Dec 2026: the line is titled by its real type (« Ligne 1 · Nouveau poste »). */}
+                  <h3 className="text-sm font-semibold" data-testid={`${id}-title`}>
+                    {t('lineNumber', { index: index + 1 })} · {actionLabel[line.action]}
+                  </h3>
+                  <Label htmlFor={`${id}-action`} className="text-xs text-muted-foreground">
+                    {t('lineAction')}
+                  </Label>
                   <select
                     id={`${id}-action`}
                     className="h-11 w-full rounded-md border bg-background px-2 text-sm"

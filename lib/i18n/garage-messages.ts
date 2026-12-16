@@ -867,6 +867,7 @@ const en = {
       archiveName: 'Quality control & restitution v{version} – {project}',
       reservationNotFound: 'Remark not found.',
       alreadyResolved: 'This remark is already resolved.',
+      notResolved: 'This remark is not marked as resolved.',
       validation: { reservationRequired: 'Describe the remark.', tooManyReservations: 'Too many remarks.', invalidMedia: 'A photo does not belong to this repair order.' },
       ui: {
         loading: 'Loading the quality control & restitution report…',
@@ -893,6 +894,13 @@ const en = {
           description: 'Remark {number}',
           numbered: 'remark {number}',
           resolvedToast: 'Remark marked as resolved.',
+          resolveConfirmTitle: 'Mark this remark as resolved?',
+          resolveConfirmBody: '« {description} » will be shown as resolved on {date}. You can undo it afterwards.',
+          unresolveTitle: 'Undo: the remark is open again',
+          unresolveConfirmTitle: 'Reopen this remark?',
+          unresolveConfirmBody: '« {description} » will be open again (the resolution date is removed).',
+          unresolveConfirm: 'Reopen the remark',
+          unresolvedToast: 'Remark open again.',
         },
         onsite: {
           description: 'Hand the phone to the customer: they check the report, add any remark and sign at vehicle handover.',
@@ -1857,6 +1865,7 @@ const fr: typeof en = {
       archiveName: 'Contrôle et restitution v{version} – {project}',
       reservationNotFound: 'Remarque introuvable.',
       alreadyResolved: 'Cette remarque est déjà résolue.',
+      notResolved: 'Cette remarque n’est pas marquée comme résolue.',
       validation: { reservationRequired: 'Décrivez la remarque.', tooManyReservations: 'Trop de remarques.', invalidMedia: 'Une photo n’appartient pas à cet ordre de réparation.' },
       ui: {
         loading: 'Chargement du rapport de contrôle et restitution…',
@@ -1883,6 +1892,13 @@ const fr: typeof en = {
           description: 'Remarque {number}',
           numbered: 'remarque {number}',
           resolvedToast: 'Remarque marquée comme résolue.',
+          resolveConfirmTitle: 'Marquer cette remarque comme résolue ?',
+          resolveConfirmBody: '« {description} » apparaîtra comme résolue le {date}. Vous pourrez annuler ensuite.',
+          unresolveTitle: 'Annuler : la remarque redevient ouverte',
+          unresolveConfirmTitle: 'Rouvrir cette remarque ?',
+          unresolveConfirmBody: '« {description} » redeviendra ouverte (la date de résolution est supprimée).',
+          unresolveConfirm: 'Rouvrir la remarque',
+          unresolvedToast: 'Remarque de nouveau ouverte.',
         },
         onsite: {
           description: 'Tendez le téléphone au client : il vérifie le rapport, ajoute une remarque s’il le souhaite et signe à la remise du véhicule.',

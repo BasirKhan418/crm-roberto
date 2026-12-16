@@ -639,6 +639,31 @@ export async function resolveCompletionReservation(params: { companyId: ObjectId
   return { success: true, data: serializeCompletionReport(updated, params.actor.canViewMoney) };
 }
 
+/**
+ * Client report 16 Dec 2026: « Annuler la levée » — a reservation marked as lifted by mistake is open again
+ * (resolvedAt / resolvedBy back to null, audited). Same rules as resolving: signed report only; 409 when not lifted.
+ */
+export async function reopenCompletionReservation(params: { companyId: ObjectIdT; project: CompletionProject; reportId: string; reservationId: string; actor: CompletionActor }): Promise<CompletionResult<CompletionReportView>> {
+  await ConnectDb();
+  const { companyId, project } = params;
+  const existing = await findReport(companyId, project._id, params.reportId);
+  if (!existing) return NOT_FOUND();
+  const reservation = isId(params.reservationId) ? (existing.reservations ?? []).find((entry) => String(entry._id) === params.reservationId.toLowerCase()) : undefined;
+  if (!reservation) return fail(404, "completion.reservationNotFound");
+  const transition = completionTransition(existing.status, "resolve_reservation");
+  if (!transition.ok) return fail(409, "completion.invalidTransition");
+  if (!reservation.resolvedAt) return fail(409, "completion.notResolved");
+  const updated = await CompletionReport.findOneAndUpdate(
+    { _id: existing._id, companyId, status: "signed", reservations: { $elemMatch: { _id: reservation._id, resolvedAt: { $ne: null } } } },
+    { $set: { "reservations.$.resolvedAt": null, "reservations.$.resolvedBy": null } },
+    { returnDocument: "after" }
+  ).lean<CompletionRow | null>();
+  if (!updated) return fail(409, "completion.notResolved");
+  await audit(updated, "updated", params.actor.userId, { fieldName: `reservation:${String(reservation._id)}`, oldValue: { resolvedAt: reservation.resolvedAt }, newValue: { resolvedAt: null }, ipAddress: params.actor.ip });
+  emitActivityChanged({ userId: params.actor.userId, type: "updated" });
+  return { success: true, data: serializeCompletionReport(updated, params.actor.canViewMoney) };
+}
+
 // ── finalisation (on-site and remote) ────────────────────────────────────────
 
 type FinalizeInput = {

@@ -112,6 +112,8 @@ interface InvoiceDetail {
     phone?: string | null;
     vatNumber?: string | null;
   };
+  /** Test report v3 I22: the maître d'ouvrage of an invoice made out to another party (bill-to); null otherwise. */
+  ownerSnapshot?: { fullName?: string | null; companyName?: string | null } | null;
   lineItems: Array<{
     _id?: string;
     lineType?: 'catalog' | 'custom' | 'free_text' | 'item';
@@ -219,6 +221,8 @@ export default function InvoiceDetailPage() {
       convertedFrom: 'Converted from',
       companyInfo: 'Company info',
       clientInfo: 'Client info',
+      billedTo: 'Billed to',
+      projectOwner: 'Project owner',
       owner: 'Owner',
       clientName: 'Name',
       clientCompany: 'Company',
@@ -308,6 +312,8 @@ export default function InvoiceDetailPage() {
       convertedFrom: 'Convertie depuis',
       companyInfo: 'Informations soci\u00e9t\u00e9',
       clientInfo: 'Informations client',
+      billedTo: 'Factur\u00e9 \u00e0',
+      projectOwner: "Ma\u00eetre d'ouvrage",
       owner: 'Responsable',
       clientName: 'Nom',
       clientCompany: 'Entreprise',
@@ -473,6 +479,11 @@ export default function InvoiceDetailPage() {
       .filter((payment) => payment.status === 'succeeded')
       .reduce((sum, payment) => sum + Math.max(0, Math.round(payment.amount || 0)), 0)
   );
+  // Client report 16 Dec 2026: the unit column only when a line has a unit; the maître d'ouvrage as on the PDF.
+  const hasLineUnits = Boolean(invoice?.lineItems.some((item) => item.lineType !== 'free_text' && item.unit?.trim()));
+  const ownerDisplayName = invoice?.ownerSnapshot
+    ? invoice.ownerSnapshot.companyName?.trim() || invoice.ownerSnapshot.fullName?.trim() || null
+    : null;
   // Test report C6: a retenue de garantie still withheld is not due yet (same figure as the PDF and online payment).
   const retention = invoice?.retention && Number(invoice.retention.amount) > 0 ? invoice.retention : null;
   const retainedAmount = retention && !retention.releasedAt ? Math.round(Number(retention.amount)) : 0;
@@ -854,14 +865,27 @@ export default function InvoiceDetailPage() {
               </section>
 
               <section className="rounded-xl border border-border/70 bg-card p-4">
-                <h2 className="mb-2 font-heading text-base font-semibold">{t.clientInfo}</h2>
-                <dl className="space-y-1.5 text-sm">
+                {/* Client report 16 Dec 2026: the same client block as the PDF — « Facturé à » and the maître d'ouvrage
+                    when the invoice is made out to another party; optional rows only when filled. */}
+                <h2 className="mb-2 font-heading text-base font-semibold">{ownerDisplayName ? t.billedTo : t.clientInfo}</h2>
+                <dl className="space-y-1.5 text-sm" data-testid="invoice-client-info">
                   <div className="flex justify-between gap-3"><dt className="text-muted-foreground">{t.clientName}</dt><dd className="text-right font-medium">{invoice.clientSnapshot.fullName || t.noData}</dd></div>
-                  <div className="flex justify-between gap-3"><dt className="text-muted-foreground">{t.clientCompany}</dt><dd className="text-right font-medium">{invoice.clientSnapshot.companyName || t.noData}</dd></div>
-                  <div className="flex justify-between gap-3"><dt className="text-muted-foreground">{t.phone}</dt><dd className="text-right font-medium">{invoice.clientSnapshot.phone || t.noData}</dd></div>
-                  <div className="flex justify-between gap-3"><dt className="text-muted-foreground">{t.email}</dt><dd className="text-right font-medium">{invoice.clientSnapshot.email || t.noData}</dd></div>
+                  {invoice.clientSnapshot.companyName && invoice.clientSnapshot.companyName !== invoice.clientSnapshot.fullName ? (
+                    <div className="flex justify-between gap-3"><dt className="text-muted-foreground">{t.clientCompany}</dt><dd className="text-right font-medium">{invoice.clientSnapshot.companyName}</dd></div>
+                  ) : null}
                   <div className="flex justify-between gap-3"><dt className="text-muted-foreground">{t.address}</dt><dd className="text-right font-medium whitespace-pre-line">{(hasStructuredAddress(invoice.clientSnapshot.addressDetails) ? formatStructuredAddress(invoice.clientSnapshot.addressDetails) : invoice.clientSnapshot.address) || t.noData}</dd></div>
-                  <div className="flex justify-between gap-3"><dt className="text-muted-foreground">{t.vat}</dt><dd className="text-right font-medium">{invoice.clientSnapshot.vatNumber || t.noData}</dd></div>
+                  {invoice.clientSnapshot.phone ? (
+                    <div className="flex justify-between gap-3"><dt className="text-muted-foreground">{t.phone}</dt><dd className="text-right font-medium">{invoice.clientSnapshot.phone}</dd></div>
+                  ) : null}
+                  {invoice.clientBillingEmail || invoice.clientSnapshot.email ? (
+                    <div className="flex justify-between gap-3"><dt className="text-muted-foreground">{t.email}</dt><dd className="text-right font-medium break-all">{invoice.clientBillingEmail || invoice.clientSnapshot.email}</dd></div>
+                  ) : null}
+                  {invoice.clientSnapshot.vatNumber ? (
+                    <div className="flex justify-between gap-3"><dt className="text-muted-foreground">{t.vat}</dt><dd className="text-right font-medium">{invoice.clientSnapshot.vatNumber}</dd></div>
+                  ) : null}
+                  {ownerDisplayName ? (
+                    <div className="flex justify-between gap-3 border-t border-border/60 pt-1.5" data-testid="invoice-project-owner"><dt className="text-muted-foreground">{t.projectOwner}</dt><dd className="text-right font-medium">{ownerDisplayName}</dd></div>
+                  ) : null}
                 </dl>
               </section>
             </div>
@@ -875,7 +899,7 @@ export default function InvoiceDetailPage() {
                       <th className="px-3 py-2 text-left font-medium">{t.no}</th>
                       <th className="px-3 py-2 text-left font-medium">{t.description}</th>
                       <th className="px-3 py-2 text-right font-medium">{t.qty}</th>
-                      <th className="px-3 py-2 text-left font-medium">{translate(locale, 'quoteStructure.editor.unit')}</th>
+                      {hasLineUnits ? <th className="px-3 py-2 text-left font-medium">{translate(locale, 'quoteStructure.editor.unit')}</th> : null}
                       <th className="px-3 py-2 text-right font-medium">{t.unitExcl}</th>
                       <th className="px-3 py-2 text-right font-medium">{t.discount}</th>
                       <th className="px-3 py-2 text-right font-medium">{t.discountHt}</th>
@@ -888,7 +912,7 @@ export default function InvoiceDetailPage() {
                       if (item.lineType === 'free_text') {
                         return (
                           <tr key={item._id || `free-text-${index}`} className="border-t border-border/60 bg-secondary/10">
-                            <td className="px-3 py-3 font-medium text-muted-foreground" colSpan={9}>
+                            <td className="px-3 py-3 font-medium text-muted-foreground" colSpan={hasLineUnits ? 9 : 8}>
                               {item.name}
                             </td>
                           </tr>
@@ -907,7 +931,7 @@ export default function InvoiceDetailPage() {
                             </span>
                           </td>
                           <td className="px-3 py-2 text-right">{item.quantity}</td>
-                          <td className="px-3 py-2" data-testid="line-unit">{item.unit ?? ''}</td>
+                          {hasLineUnits ? <td className="px-3 py-2" data-testid="line-unit">{item.unit?.trim() || '—'}</td> : null}
                           <td className="px-3 py-2 text-right"><PriceDisplay cents={computed?.baseUnitPriceExcludingTax ?? item.baseUnitPriceExcludingTax} locale={locale === 'fr' ? 'fr-FR' : 'en-GB'} /></td>
                           <td className="px-3 py-2 text-right">{discountPercentText(computed?.discountPercentage ?? item.discountPercentage, locale)}</td>
                           <td className="px-3 py-2 text-right text-destructive">{(computed?.discountAmountExcludingTax ?? item.discountAmountExcludingTax) > 0 ? <>- <PriceDisplay cents={computed?.discountAmountExcludingTax ?? item.discountAmountExcludingTax} locale={locale === 'fr' ? 'fr-FR' : 'en-GB'} /></> : <span className="text-muted-foreground">—</span>}</td>
@@ -929,7 +953,11 @@ export default function InvoiceDetailPage() {
                 </div>
                 <div className="flex items-center justify-between gap-3 border-b border-border/60 py-2 text-sm">
                   <span className="text-muted-foreground">{t.discountAmount}</span>
-                  <span className="whitespace-nowrap text-destructive tabular-nums">- <PriceDisplay cents={derivedTotals?.totalDiscountExcludingTax ?? 0} locale={locale === 'fr' ? 'fr-FR' : 'en-GB'} /></span>
+                  {(derivedTotals?.totalDiscountExcludingTax ?? 0) > 0 ? (
+                    <span className="whitespace-nowrap text-destructive tabular-nums">- <PriceDisplay cents={derivedTotals?.totalDiscountExcludingTax ?? 0} locale={locale === 'fr' ? 'fr-FR' : 'en-GB'} /></span>
+                  ) : (
+                    <span className="text-muted-foreground" data-testid="invoice-no-discount">—</span>
+                  )}
                 </div>
                 <div className="flex items-center justify-between gap-3 border-b border-border/60 py-2 text-sm">
                   <span className="text-muted-foreground">{t.totalNet}</span>

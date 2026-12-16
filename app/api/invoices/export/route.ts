@@ -1,11 +1,16 @@
 import { NextRequest } from "next/server";
 
 import Invoice from "@/db/models/Invoice";
+import Payment from "@/db/models/Payment";
+import Project from "@/db/models/Project";
 import { authorizeCompanyRoute } from "@/lib/company-route-access";
+import { payableTotalOf } from "@/lib/construction/retention";
 import { internalError } from "@/lib/custom-fields/http";
 import { euros, handleListExport, isoDate } from "@/lib/exports/list-export";
 import type { ExportRow } from "@/lib/exports/table-export";
 import { getInvoiceStatusLabel } from "@/lib/i18n/messages";
+import { isCreditNote } from "@/lib/invoices/kind";
+import { scopedFilter } from "@/lib/tenant";
 
 const STATUSES = ["unpaid", "partial_paid", "paid", "overdue"];
 const OBJECT_ID = /^[a-f0-9]{24}$/i;
@@ -36,6 +41,38 @@ export async function GET(request: NextRequest) {
         }
         return out;
       },
+      // Client report 16 Dec 2026: amount paid, remaining to pay and the project (chantier) of every invoice.
+      enrich: async (records, auth) => {
+        const ids = records.map((record) => record._id).filter(Boolean);
+        const projectIds = [...new Set(records.map((record) => (record.projectId ? String(record.projectId) : null)).filter(Boolean))];
+        const [paid, projects] = await Promise.all([
+          ids.length
+            ? Payment.aggregate<{ _id: unknown; total: number }>([
+                { $match: scopedFilter(auth.tenant, "userId", { invoiceId: { $in: ids }, status: "succeeded" }) },
+                { $group: { _id: "$invoiceId", total: { $sum: "$amount" } } },
+              ])
+            : [],
+          projectIds.length
+            ? Project.find({ _id: { $in: projectIds }, companyId: auth.companyId }).select("number name").lean<Array<{ _id: unknown; number?: string; name?: string }>>()
+            : [],
+        ]);
+        const paidById = new Map(paid.map((row) => [String(row._id), Math.max(0, Math.round(row.total ?? 0))]));
+        const projectById = new Map(projects.map((project) => [String(project._id), project]));
+        return records.map((record) => {
+          const project = record.projectId ? projectById.get(String(record.projectId)) : undefined;
+          // A credit note is never paid: no paid / remaining amount.
+          const creditNote = isCreditNote(record);
+          const amountPaid = creditNote ? null : (paidById.get(String(record._id)) ?? 0);
+          return {
+            ...record,
+            exportAmountPaid: amountPaid,
+            // Same "amount due" as the payments route: the retention still withheld is not due yet.
+            exportRemaining: amountPaid === null ? null : Math.max(0, payableTotalOf(record) - amountPaid),
+            exportProjectNumber: project?.number ?? "",
+            exportProjectName: project?.name ?? "",
+          };
+        });
+      },
       columns: (record, locale): ExportRow =>
         locale === "fr"
           ? {
@@ -48,6 +85,10 @@ export async function GET(request: NextRequest) {
               "Total HT (EUR)": euros(record.totalExcludingTax),
               "TVA (EUR)": euros(record.totalVat),
               "Total TTC (EUR)": euros(record.totalIncludingTax),
+              "Montant payé (EUR)": euros(record.exportAmountPaid),
+              "Reste à payer (EUR)": euros(record.exportRemaining),
+              "N° chantier": record.exportProjectNumber ?? "",
+              Chantier: record.exportProjectName ?? "",
             }
           : {
               Number: record.invoiceNumber ?? "",
@@ -59,6 +100,10 @@ export async function GET(request: NextRequest) {
               "Total excl. VAT (EUR)": euros(record.totalExcludingTax),
               "VAT (EUR)": euros(record.totalVat),
               "Total incl. VAT (EUR)": euros(record.totalIncludingTax),
+              "Amount paid (EUR)": euros(record.exportAmountPaid),
+              "Remaining to pay (EUR)": euros(record.exportRemaining),
+              "Project number": record.exportProjectNumber ?? "",
+              Project: record.exportProjectName ?? "",
             },
     });
   } catch (error) {

@@ -37,10 +37,10 @@ type AiExtraction = {
   supplierRef: string | null;
   categoryName: string | null;
   notes: string | null;
-  amountInclVat: number | null;
-  amountExclVat: number | null;
-  vatAmount: number | null;
-  vatRate: number | null;
+  amountInclVat: number | string | null;
+  amountExclVat: number | string | null;
+  vatAmount: number | string | null;
+  vatRate: number | string | null;
   expenseDate: string | null;
   dueDate: string | null;
   expenseType: "supplier_expense" | "manual_expense_note" | null;
@@ -77,27 +77,6 @@ function toDateOrNull(value: unknown) {
 
   const date = new Date(value);
   return Number.isNaN(date.getTime()) ? null : date;
-}
-
-function toMoneyCents(value: unknown) {
-  if (typeof value !== "number" || !Number.isFinite(value)) {
-    return null;
-  }
-
-  return Math.max(0, Math.round(value * 100));
-}
-
-function toVatRate(value: unknown) {
-  if (typeof value !== "number" || !Number.isFinite(value)) {
-    return null;
-  }
-
-  const normalized = Math.round(value * 100) / 100;
-  if (normalized < 0 || normalized > 100) {
-    return null;
-  }
-
-  return normalized;
 }
 
 function toConfidence(value: unknown) {
@@ -272,7 +251,7 @@ async function extractExpenseFieldsWithAi(params: {
             {
               type: "text",
               text:
-                "Extract structured expense data from OCR text. Use only the OCR text provided. Return null for unknown fields. Dates must be ISO 8601 date strings (YYYY-MM-DD). Amounts must be decimal major-unit numbers. expenseType should be supplier_expense for vendor invoices/bills and manual_expense_note for simple receipts or slips.",
+                "Extract structured expense data from OCR text. Use only the OCR text provided. Return null for unknown fields. Dates must be ISO 8601 date strings (YYYY-MM-DD). Amounts must be decimal major-unit numbers (French documents write 4 550,88 for 4550.88). amountInclVat is the total including VAT (Total TTC, Net à payer, Montant TTC); amountExclVat is the total before VAT (Total HT); vatAmount is the VAT (TVA) amount and vatRate its percentage. Never copy the total before VAT into amountInclVat: leave it null when the document does not show it. expenseType should be supplier_expense for vendor invoices/bills and manual_expense_note for simple receipts or slips.",
             },
           ],
         },
@@ -309,36 +288,21 @@ async function extractExpenseFieldsWithAi(params: {
 }
 
 function buildNormalizedSuggestion(aiExtraction: AiExtraction, ocrText: string) {
-  const amountInclVatCents = toMoneyCents(aiExtraction.amountInclVat);
-  const amountExclVatFromAi = toMoneyCents(aiExtraction.amountExclVat);
-  const vatAmountCents = toMoneyCents(aiExtraction.vatAmount);
-  let vatRate = toVatRate(aiExtraction.vatRate);
-  let amountExclVatCents = amountExclVatFromAi;
-
-  if (amountExclVatCents === null && amountInclVatCents !== null && vatAmountCents !== null) {
-    amountExclVatCents = Math.max(0, amountInclVatCents - vatAmountCents);
-  }
-
-  if (amountExclVatCents === null && amountInclVatCents !== null && vatRate !== null) {
-    amountExclVatCents = Math.max(0, Math.round(amountInclVatCents / (1 + vatRate / 100)));
-  }
-
-  if (amountExclVatCents === null && amountInclVatCents !== null) {
-    amountExclVatCents = amountInclVatCents;
-    vatRate = vatRate ?? 0;
-  }
-
-  if (vatRate === null && amountInclVatCents !== null && amountExclVatCents !== null && amountExclVatCents > 0) {
-    vatRate = Math.max(0, Math.round((((amountInclVatCents - amountExclVatCents) / amountExclVatCents) * 100) * 100) / 100);
-  }
+  // Client report 16 Dec 2026, I6: HT / TVA / TTC are reconciled with the receipt's labelled totals when applied
+  // (db/repository/expense-ocr.ts, lib/expenses/ocr-amounts.ts): the TTC is never the net, an unknown rate is not 0 %.
+  const aiAmounts = {
+    amountInclVat: aiExtraction.amountInclVat,
+    amountExclVat: aiExtraction.amountExclVat,
+    vatAmount: aiExtraction.vatAmount,
+    vatRate: aiExtraction.vatRate,
+  };
 
   const notes = toCleanString(aiExtraction.notes)
     || toCleanString(aiExtraction.supplierName)
     || null;
 
   return {
-    amountExclVatCents,
-    vatRate,
+    aiAmounts,
     expenseDate: toDateOrNull(aiExtraction.expenseDate),
     dueDate: toDateOrNull(aiExtraction.dueDate),
     supplierRef: toCleanString(aiExtraction.supplierRef),

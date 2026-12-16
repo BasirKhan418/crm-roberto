@@ -18,7 +18,7 @@ import { DELETE as deleteDocumentRoute, PATCH as patchDocumentRoute } from "@/ap
 import { POST as addVersionRoute } from "@/app/api/documents/[id]/versions/route";
 import { POST as newVersionRoute } from "@/app/api/projects/[id]/completion-reports/[reportId]/new-version/route";
 import { GET as pdfRoute } from "@/app/api/projects/[id]/completion-reports/[reportId]/pdf/route";
-import { PATCH as resolveRoute } from "@/app/api/projects/[id]/completion-reports/[reportId]/reservations/[reservationId]/resolve/route";
+import { DELETE as reopenRoute, PATCH as resolveRoute } from "@/app/api/projects/[id]/completion-reports/[reportId]/reservations/[reservationId]/resolve/route";
 import { GET as getRoute, PATCH as patchRoute } from "@/app/api/projects/[id]/completion-reports/[reportId]/route";
 import { POST as signOnsiteRoute } from "@/app/api/projects/[id]/completion-reports/[reportId]/sign-onsite/route";
 import { GET as listRoute, POST as createRoute } from "@/app/api/projects/[id]/completion-reports/route";
@@ -63,6 +63,9 @@ const newVersion = (tenant: CompletionTenant, reportId: string) => newVersionRou
 const pdf = (tenant: CompletionTenant, reportId: string) => pdfRoute(request(`${base(tenant)}/${reportId}/pdf`), ctxOf({ id: tenant.projectId, reportId }));
 const resolve = (tenant: CompletionTenant, reportId: string, reservationId: string) =>
   resolveRoute(request(`${base(tenant)}/${reportId}/reservations/${reservationId}/resolve`, "PATCH"), ctxOf({ id: tenant.projectId, reportId, reservationId }));
+
+const reopen = (tenant: CompletionTenant, reportId: string, reservationId: string) =>
+  reopenRoute(request(`${base(tenant)}/${reportId}/reservations/${reservationId}/resolve`, "DELETE"), ctxOf({ id: tenant.projectId, reportId, reservationId }));
 
 const signBody = (extra: Record<string, unknown> = {}) => ({ signerName: "Marie Client", signerEmail: "Marie@Customer.test", signatureDataUrl: SIGNATURE_DATA_URL, ...extra });
 
@@ -228,6 +231,9 @@ describe("on-site signature", () => {
     for (const expected of ["Completion report", "Alpha Construction SA", "PRJ-ALP-1", "Alpha Client", "Chape béton", "Peinture", "Extra sockets", "Joint silicone à reprendre", "Rayure sur la porte", "added by the customer", "Signed by Marie Client", "Signed on site", "198.51.100.7", "Vitest/B6", "Page 1 /", "1 200,00 €"]) {
       expect(text, expected).toContain(expected);
     }
+    // Client report 16 Dec 2026: the reception statement and both signature blocks.
+    expect(text).toContain("Acceptance pronounced WITH reservations");
+    for (const expected of ["FOR THE CONTRACTOR", "FOR THE PROJECT OWNER"]) expect(text.toUpperCase(), expected).toContain(expected);
 
     const documents = await DocumentModel.find({ companyId: A.companyId, category: "report" }).lean<Array<{ _id: unknown; projectId: unknown; clientId: unknown; immutable: boolean; versions: Array<{ storageKey: string; sha256: string; size: number }> }>>();
     // M07-D17: one archive carrying both the project and the client.
@@ -447,6 +453,26 @@ describe("versions and reservations", () => {
     expect((await CompletionReport.findOne({ _id: draft._id }).lean<{ pdfSha256: string }>())!.pdfSha256).toBe(hashBefore);
     expect((await resolve(A, draft._id, reservationId)).status).toBe(409);
     expect((await resolve(A, draft._id, String(new mongoose.Types.ObjectId()))).status).toBe(404);
+  });
+
+  it("client report 16 Dec 2026: « Annuler la levée » reopens a lifted reservation (audited); not lifted → 409; technician → 403", async () => {
+    const draft = await createDraft(A);
+    await patch(A, draft._id, { reservations: [{ description: "R1" }] });
+    const reservationId = String(((await json(await get(A, draft._id))).item!.reservations as Array<Record<string, unknown>>)[0]._id);
+    await sign(A, draft._id, signBody());
+    session.user = A.users.manager;
+    expect((await reopen(A, draft._id, reservationId)).status).toBe(409);
+    expect((await resolve(A, draft._id, reservationId)).status).toBe(200);
+    session.user = A.users.technician;
+    expect((await reopen(A, draft._id, reservationId)).status).toBe(403);
+    session.user = A.users.manager;
+    const response = await reopen(A, draft._id, reservationId);
+    expect(response.status).toBe(200);
+    expect(((await json(response)).item!.reservations as Array<Record<string, unknown>>)[0]).toMatchObject({ resolvedAt: null, resolvedBy: null });
+    expect(await AuditLog.countDocuments({ entityType: "completionReport", entityId: draft._id, fieldName: `reservation:${reservationId}` })).toBe(2);
+    // It can be lifted again.
+    expect((await resolve(A, draft._id, reservationId)).status).toBe(200);
+    expect((await reopen(A, draft._id, String(new mongoose.Types.ObjectId()))).status).toBe(404);
   });
 });
 

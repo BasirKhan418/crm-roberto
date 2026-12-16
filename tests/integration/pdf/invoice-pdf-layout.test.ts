@@ -135,7 +135,9 @@ describe("R-01 invoice PDF logo", () => {
     const quoteText = (await extractPdfText(quote)).join("\n");
     expect(quoteText).not.toMatch(/NO LOGO|AUCUN LOGO/);
     expect(quoteText).toContain("DEV-2026-002 · Page 1/1");
-    expect(quoteText).toContain("Devis valable 30 jours.");
+    // Client report 16 Dec 2026: the validity is printed once, in the conditions, no longer in the footer.
+    expect(quoteText).not.toContain("Devis valable 30 jours.");
+    expect(quoteText).toContain("Valable jusqu'au 31/12/2026");
   });
 });
 

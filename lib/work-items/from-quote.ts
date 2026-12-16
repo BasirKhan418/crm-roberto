@@ -41,7 +41,7 @@ export type WorkItemDraft<Id> = {
  * number, sections and items are numbered by position (1, 1.1, 1.2, 2, 2.1…); notes stay unnumbered. A quote with
  * its own numbering keeps it untouched.
  */
-export function autoNumbersOf(lines: readonly QuoteLineForWorkItem[]): Array<string | null> {
+export function autoNumbersOf(lines: ReadonlyArray<Pick<QuoteLineForWorkItem, "kind" | "number" | "level">>): Array<string | null> {
   if (lines.some((line) => (line.number ?? "").trim() !== "")) return lines.map((line) => line.number ?? null);
   const counters: number[] = [];
   const sectionLevels: number[] = [];

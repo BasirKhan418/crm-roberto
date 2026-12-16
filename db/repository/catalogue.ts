@@ -21,6 +21,8 @@ export interface CatalogueRecord {
   /** M03/B6: cents, null when unknown. Stripped by the routes without projectFinancials / catalogue:manage. */
   costPriceExcludingTax?: number | null;
   vatRate: number;
+  /** Client report 16 Dec 2026: the unit a quote line takes when this item is picked (null = none). */
+  unit?: string | null;
   currency: 'EUR';
   attachmentUrl?: string | null;
   attachmentKey?: string | null;

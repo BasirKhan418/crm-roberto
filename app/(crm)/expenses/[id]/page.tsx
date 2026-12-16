@@ -64,6 +64,7 @@ import { useTickets } from '@/hooks/useTickets';
 import { getDefaultCrmLandingPath, hasModuleActionAccess } from '@/lib/route-access';
 import { canPermanentlyDeleteExpense, canRestoreArchivedExpense } from '@/lib/expenses/access';
 import { resolveExpenseCategoryNameByLocale } from '@/lib/expenses/category-i18n';
+import { resolveExpenseDisplayTitle } from '@/lib/expenses/display-label';
 import { isExpenseReadyForPayment } from '@/lib/expenses/payment-readiness';
 import {
   EXPENSE_MAX_FILE_SIZE_BYTES,
@@ -1062,7 +1063,9 @@ export default function ExpenseDetailPage() {
   const isDraftExpense = expense?.status === 'draft';
   const isExpenseArchived = expense?.status === 'archived';
   const isDuplicateCopy = isDuplicatedExpense(expense);
-  const supplierBaseLabel = expense ? resolveEntityLabel(expense.supplierId) : '-';
+  // Client report 16 Dec 2026: a meaningful title (receipt supplier, notes, reference, date) instead of « - ».
+  const expenseTitle = expense ? resolveExpenseDisplayTitle(expense, locale) : null;
+  const supplierBaseLabel = expenseTitle ? expenseTitle.title : '-';
   const supplierDisplayLabel =
     expense && isDuplicateCopy
       ? formatDuplicatedSupplierLabel(supplierBaseLabel, expense.status, locale)
@@ -1727,6 +1730,18 @@ export default function ExpenseDetailPage() {
                   <div className="space-y-1">
                     <div className="flex flex-wrap items-center gap-2">
                       <CardTitle className="text-base">{supplierDisplayLabel}</CardTitle>
+                      {expenseTitle?.unlinkedSupplierName ? (
+                        <span
+                          title={
+                            locale === 'fr'
+                              ? `« ${expenseTitle.unlinkedSupplierName} » a été lu sur le justificatif mais n'existe pas encore dans vos fournisseurs. Cliquez sur Modifier pour le créer en un clic.`
+                              : `"${expenseTitle.unlinkedSupplierName}" was read on the receipt but is not in your suppliers yet. Click Edit to create it in one click.`
+                          }
+                          className="inline-flex items-center rounded-full border border-amber-300/80 bg-amber-50 px-2 py-0.5 text-[10px] font-semibold tracking-wide text-amber-800 dark:border-amber-800/70 dark:bg-amber-950/35 dark:text-amber-200"
+                        >
+                          {locale === 'fr' ? 'Fournisseur à créer' : 'Supplier to create'}
+                        </span>
+                      ) : null}
                       {isDuplicateCopy ? (
                         <span className="inline-flex items-center rounded-full border border-sky-300/70 bg-linear-to-r from-sky-500 to-cyan-500 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-white shadow-xs">
                           {getDuplicateBadgeLabel(locale)}
@@ -2263,7 +2278,15 @@ export default function ExpenseDetailPage() {
                     <div className="rounded-md border border-border/60 p-2">
                       <p className="text-xs text-muted-foreground">{t.supplier}</p>
                       <div className="flex flex-wrap items-center gap-1.5">
-                        <p className="font-medium">{supplierDisplayLabel}</p>
+                        <p className="font-medium">
+                          {expense.supplierId
+                            ? resolveEntityLabel(expense.supplierId)
+                            : expenseTitle?.unlinkedSupplierName
+                              ? `${expenseTitle.unlinkedSupplierName} (${locale === 'fr' ? 'à créer' : 'to create'})`
+                              : locale === 'fr'
+                                ? 'Aucun fournisseur'
+                                : 'No supplier'}
+                        </p>
                         {isDuplicateCopy ? (
                           <span className="inline-flex items-center rounded-full border border-sky-300/70 bg-linear-to-r from-sky-500 to-cyan-500 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-white shadow-xs">
                             {getDuplicateBadgeLabel(locale)}
@@ -2725,6 +2748,8 @@ export default function ExpenseDetailPage() {
           expenseDate={expense.expenseDate || null}
           supplierRef={expense.supplierRef || null}
           receiptAttachment={dialogAttachments[0] ?? null}
+          defaultPaymentMethod={expense.payments?.[0]?.paymentMethod ?? expense.paymentMethod ?? null}
+          defaultPaidBy={expense.payments?.[0]?.paidBy ?? expense.paidBy ?? null}
           blockedReason={paymentBlockedReason}
           onCompleteExpense={() => {
             setSettleExpenseOpen(false);
@@ -2751,6 +2776,8 @@ export default function ExpenseDetailPage() {
           expenseDate={expense.expenseDate || null}
           supplierRef={expense.supplierRef || null}
           receiptAttachment={dialogAttachments[0] ?? null}
+          defaultPaymentMethod={expense.payments?.[0]?.paymentMethod ?? expense.paymentMethod ?? null}
+          defaultPaidBy={expense.payments?.[0]?.paidBy ?? expense.paidBy ?? null}
           blockedReason={paymentBlockedReason}
           onCompleteExpense={() => {
             setSettleExpenseOpen(false);

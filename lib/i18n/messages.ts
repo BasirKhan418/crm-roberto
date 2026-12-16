@@ -11,6 +11,7 @@ import { contactsMessages } from './contacts-messages';
 import { v3Messages } from './v3-messages';
 import { vehicleMessages } from './vehicle-messages';
 import { garageMessages } from './garage-messages';
+import { dailyReportMessages } from './daily-report-messages';
 import { platformMessages } from './platform-messages';
 import { serverMessagesDictionary } from './server-messages-dictionary';
 
@@ -854,6 +855,7 @@ const messages = {
     ...contactsMessages.en,
     ...vehicleMessages.en,
     ...garageMessages.en,
+    ...dailyReportMessages.en,
     ...platformMessages.en,
     ...serverMessagesDictionary.en,
   },
@@ -1692,6 +1694,7 @@ const messages = {
     ...contactsMessages.fr,
     ...vehicleMessages.fr,
     ...garageMessages.fr,
+    ...dailyReportMessages.fr,
     ...platformMessages.fr,
     ...serverMessagesDictionary.fr,
   },

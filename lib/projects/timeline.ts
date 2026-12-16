@@ -42,6 +42,9 @@ export const TIMELINE_TYPES = ["media", "message", "stock", "audit", "progress",
 export type TimelineType = (typeof TIMELINE_TYPES)[number];
 export const TIMELINE_STOCK_TYPES = ["receipt", "consumption"] as const;
 const AUDIT_SUMMARIES = new Set(["created", "updated", "status_changed", "deleted", "linked", "unlinked"]);
+/** Client report 16 Dec 2026: a workflow step change reads « Étape du projet modifiée », not « Activité du projet ». */
+const auditSummaryKey = (action: string, fieldName?: string | null) =>
+  fieldName?.startsWith("dailyReport.") ? "daily_report" : action === "workflow.transition" ? "step_changed" : AUDIT_SUMMARIES.has(action) ? action : "other";
 /** Audit fields whose values are money even though their name is not a money name (project budget object). */
 const MONEY_FIELD_ROOTS = new Set(["budget"]);
 const SUMMARY_MAX = 200;
@@ -353,7 +356,7 @@ async function auditEntries(companyId: ObjectIdT, projectId: ObjectIdT, cursor: 
       at: iso(row.performedAt),
       actor: { id: String(row.performedBy), name: null },
       actorUserId: String(row.performedBy),
-      summary: createI18nKey(`projectMedia.timeline.audit.${AUDIT_SUMMARIES.has(row.action) ? row.action : "other"}`),
+      summary: createI18nKey(`projectMedia.timeline.audit.${auditSummaryKey(row.action, row.fieldName)}`),
       refs: { action: row.action, field: row.fieldName ?? null, ...(from !== undefined ? { from } : {}), ...(to !== undefined ? { to } : {}) },
     };
   });

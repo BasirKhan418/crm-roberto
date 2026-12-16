@@ -254,6 +254,9 @@ const signMessages = {
     unitExclTax: 'Unit excl. tax',
     unitExcl: 'Unit excl.',
     discount: 'Discount',
+    discountPercent: 'Discount %',
+    discountAmount: 'Discount €',
+    totalNet: 'Total excl. tax (net)',
     vat: 'VAT',
     lineTotal: 'Line total',
     description: 'Description',
@@ -403,6 +406,9 @@ const signMessages = {
     unitExclTax: 'Unitaire HT',
     unitExcl: 'Unitaire HT',
     discount: 'Remise',
+    discountPercent: 'Remise\u00a0%',
+    discountAmount: 'Remise\u00a0€',
+    totalNet: 'Total HT (net)',
     vat: 'TVA',
     lineTotal: 'Total ligne',
     description: 'Description',
@@ -834,7 +840,7 @@ export default function SignPage() {
               <div className="mt-3 grid grid-cols-1 gap-2.5 min-[400px]:grid-cols-3 sm:mt-4 sm:gap-3">
                 <div className="min-w-0 rounded-xl border border-slate-200 bg-white p-3 sm:rounded-2xl sm:p-4">
                   <p className="text-[10px] uppercase tracking-wide text-slate-500 sm:text-xs">{t.quote}</p>
-                  <p className="mt-1 truncate text-base font-semibold text-slate-950 sm:mt-2 sm:text-lg">{quote.quoteNumber}</p>
+                  <p className="mt-1 wrap-break-word text-base font-semibold text-slate-950 sm:mt-2 sm:text-lg">{quote.quoteNumber}</p>
                 </div>
                 <div className="min-w-0 rounded-xl border border-slate-200 bg-white p-3 sm:rounded-2xl sm:p-4">
                   <p className="text-[10px] uppercase tracking-wide text-slate-500 sm:text-xs">{t.date}</p>
@@ -1095,7 +1101,8 @@ export default function SignPage() {
                 <div className="mt-3 grid grid-cols-1 gap-2.5 min-[400px]:grid-cols-3 sm:mt-4 sm:gap-3">
                   <div className="min-w-0 rounded-xl border border-slate-200 bg-white p-3 sm:rounded-2xl sm:p-4">
                     <p className="text-[10px] uppercase tracking-wide text-slate-500 sm:text-xs">{t.quote}</p>
-                    <p className="mt-1 truncate text-base font-semibold text-slate-950 sm:mt-2 sm:text-lg">{quote?.quoteNumber}</p>
+                    {/* Client report 16 Dec 2026: a long quote number wraps instead of being cut off. */}
+                    <p className="mt-1 wrap-break-word text-base font-semibold text-slate-950 sm:mt-2 sm:text-lg">{quote?.quoteNumber}</p>
                   </div>
                   <div className="min-w-0 rounded-xl border border-slate-200 bg-white p-3 sm:rounded-2xl sm:p-4">
                     <p className="text-[10px] uppercase tracking-wide text-slate-500 sm:text-xs">{t.date}</p>
@@ -1410,7 +1417,7 @@ export default function SignPage() {
               </div>
             ) : null}
 
-            <div className="grid gap-3 sm:gap-4 lg:grid-cols-[1fr_minmax(0,0.67fr)]">
+            <div className="grid gap-3 sm:gap-4">
               <DisclosureSection
                 title={t.reviewFullQuoteDetails}
                 description={t.reviewFullQuoteDescription}
@@ -1423,7 +1430,7 @@ export default function SignPage() {
                       lines={(quote.lineItems ?? []).map((item) => ({ ...item, vatRate: item.vatRate ?? 0 }))}
                       computed={computedLines}
                       locale={localeKey}
-                      labels={{ no: 'N°', description: t.description, qty: t.qty, unitExcl: t.unitExcl, discount: t.discount, discountHt: t.discount, vatRate: t.vat, lineTotal: t.lineTotal }}
+                      labels={{ no: 'N°', description: t.description, qty: t.qty, unitExcl: t.unitExcl, discount: t.discountPercent, discountHt: t.discountAmount, vatRate: t.vat, lineTotal: t.lineTotal }}
                     />
                   </div>
                 ) : (
@@ -1500,15 +1507,22 @@ export default function SignPage() {
 
                 {/* Totals summary */}
                 <div className="mt-4 grid gap-2.5 rounded-xl border border-slate-200 bg-slate-50 p-3 sm:mt-5 sm:gap-3 sm:rounded-2xl sm:p-4 md:ml-auto md:max-w-sm">
+                  {/* Client report 16 Dec 2026, I12: the same order as the PDF: gross HT, discount, net HT, VAT, TTC. */}
                   <div className="flex items-center justify-between text-xs text-slate-600 sm:text-sm">
                     <span>{t.totalExclTax}</span>
-                    <PriceDisplay cents={quote.totalExcludingTax} locale={locale} />
+                    <PriceDisplay cents={quote.totalExcludingTax + totalDiscount} locale={locale} />
                   </div>
                   {totalDiscount > 0 ? (
-                    <div className="flex items-center justify-between text-xs text-slate-600 sm:text-sm">
-                      <span>{t.discount}</span>
-                      <span>- <PriceDisplay cents={totalDiscount} locale={locale} /></span>
-                    </div>
+                    <>
+                      <div className="flex items-center justify-between text-xs text-slate-600 sm:text-sm">
+                        <span>{t.discount}</span>
+                        <span>- <PriceDisplay cents={totalDiscount} locale={locale} /></span>
+                      </div>
+                      <div className="flex items-center justify-between text-xs font-medium text-slate-700 sm:text-sm">
+                        <span>{t.totalNet}</span>
+                        <PriceDisplay cents={quote.totalExcludingTax} locale={locale} />
+                      </div>
+                    </>
                   ) : null}
                   <div className="flex items-center justify-between text-xs text-slate-600 sm:text-sm">
                     <span>{t.vat}</span>
@@ -1528,7 +1542,7 @@ export default function SignPage() {
                 ) : null}
               </DisclosureSection>
 
-              <div className="min-w-0 space-y-3 sm:space-y-4">
+              <div className="grid min-w-0 gap-3 sm:gap-4 lg:grid-cols-2">
                 <DisclosureSection
                   title={t.companyDetails}
                   description={t.companyDetailsDescription}

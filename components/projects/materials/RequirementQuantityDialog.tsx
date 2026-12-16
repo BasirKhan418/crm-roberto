@@ -16,7 +16,7 @@ import { apiFieldErrors, apiMessageText, sendBusinessRequest } from '@/hooks/bus
 import type { RequirementItem } from '@/hooks/useMaterialRequirements';
 import { translate } from '@/lib/i18n/messages';
 import { STOCK_MOVEMENT_NOTE_MAX } from '@/lib/materials/constants';
-import { formatQuantityWithUnit, parseQuantityText, suggestedConsumeQty, suggestedReserveQty, toDecimalText } from '@/lib/materials/ui-format';
+import { displayUnit, formatQuantityWithUnit, parseQuantityText, suggestedConsumeQty, suggestedReserveQty, toDecimalText } from '@/lib/materials/ui-format';
 import { consumeSchema, releaseSchema, reserveSchema } from '@/validators/material.schema';
 
 import type { RequirementStockAction } from '@/lib/materials/ui-access';
@@ -43,7 +43,7 @@ export function RequirementQuantityDialog({
 }) {
   const { locale } = useLocale();
   const t = (key: string, vars?: Record<string, string | number>) => translate(locale, `materials.ui.${key}`, vars);
-  const unit = requirement.material?.unit ?? '';
+  const unit = displayUnit(requirement.material?.unit);
   const name = requirement.material?.name ?? t('unknownMaterial');
   const initial = action === 'reserve' ? suggestedReserveQty(requirement) : action === 'release' ? requirement.reservedQty : suggestedConsumeQty(requirement);
   const [quantityText, setQuantityText] = useState(initial > 0 ? toDecimalText(initial, locale) : '');
@@ -102,7 +102,7 @@ export function RequirementQuantityDialog({
           </div>
         </dl>
         <div className="space-y-1.5">
-          <Label htmlFor="req-action-quantity">{t('quantityIn', { unit })}</Label>
+          <Label htmlFor="req-action-quantity">{t('quantityIn', { unit }).replace(/\s*\(\)$/, '')}</Label>
           <Input
             id="req-action-quantity"
             inputMode="decimal"

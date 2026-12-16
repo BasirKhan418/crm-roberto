@@ -57,22 +57,22 @@ export default function StructuredLinesTable({ lines, computed, locale, labels }
     number ? translate(locale, 'quoteStructure.subtotalOf', { number }) : translate(locale, 'quoteStructure.subtotal');
 
   return (
-    <table className="min-w-full text-sm" data-testid="quote-structured-lines">
+    <table className="w-full min-w-full text-sm" data-testid="quote-structured-lines">
       <thead className="bg-secondary/30 text-muted-foreground">
         <tr>
-          <th className="px-3 py-2 text-left font-medium">{labels.no}</th>
+          <th className="whitespace-nowrap px-3 py-2 text-left font-medium">{labels.no}</th>
           <th className="px-3 py-2 text-left font-medium">{labels.description}</th>
-          <th className="px-3 py-2 text-left font-medium">{translate(locale, 'quoteStructure.editor.unit')}</th>
-          <th className="px-3 py-2 text-right font-medium">{labels.qty}</th>
-          <th className="px-3 py-2 text-right font-medium">{labels.unitExcl}</th>
+          <th className="whitespace-nowrap px-3 py-2 text-left font-medium">{translate(locale, 'quoteStructure.editor.unit')}</th>
+          <th className="whitespace-nowrap px-3 py-2 text-right font-medium">{labels.qty}</th>
+          <th className="whitespace-nowrap px-3 py-2 text-right font-medium">{labels.unitExcl}</th>
           {showDiscount ? (
             <>
-              <th className="px-3 py-2 text-right font-medium">{labels.discount}</th>
-              <th className="px-3 py-2 text-right font-medium">{labels.discountHt}</th>
+              <th className="whitespace-nowrap px-3 py-2 text-right font-medium">{labels.discount}</th>
+              <th className="whitespace-nowrap px-3 py-2 text-right font-medium">{labels.discountHt}</th>
             </>
           ) : null}
-          <th className="px-3 py-2 text-right font-medium">{labels.vatRate}</th>
-          <th className="px-3 py-2 text-right font-medium">{labels.lineTotal}</th>
+          <th className="whitespace-nowrap px-3 py-2 text-right font-medium">{labels.vatRate}</th>
+          <th className="whitespace-nowrap px-3 py-2 text-right font-medium">{labels.lineTotal}</th>
         </tr>
       </thead>
       <tbody>
@@ -106,21 +106,21 @@ export default function StructuredLinesTable({ lines, computed, locale, labels }
           const lineComputed = computed[row.index];
           return (
               <tr key={line._id || `line-${row.index}`} className="border-t border-border/60" data-row-type="item">
-                <td className="px-3 py-2">{line.number ?? ''}</td>
-                <td className="px-3 py-2 font-medium" style={{ paddingLeft: `${12 + level * 12}px` }}>{line.name}</td>
-                <td className="px-3 py-2">{line.unit ?? ''}</td>
-                <td className="px-3 py-2 text-right">{formatLineQuantity(line.quantity, locale)}</td>
-                <td className="px-3 py-2 text-right"><PriceDisplay cents={lineComputed?.baseUnitPriceExcludingTax ?? 0} locale={priceLocale} /></td>
+                <td className="whitespace-nowrap px-3 py-2">{line.number ?? ''}</td>
+                <td className="min-w-48 wrap-break-word px-3 py-2 font-medium" style={{ paddingLeft: `${12 + level * 12}px` }}>{line.name}</td>
+                <td className="whitespace-nowrap px-3 py-2">{line.unit ?? ''}</td>
+                <td className="whitespace-nowrap px-3 py-2 text-right">{formatLineQuantity(line.quantity, locale)}</td>
+                <td className="whitespace-nowrap px-3 py-2 text-right"><PriceDisplay cents={lineComputed?.baseUnitPriceExcludingTax ?? 0} locale={priceLocale} /></td>
                 {showDiscount ? (
                   <>
-                    <td className="px-3 py-2 text-right">{discountPercentText(lineComputed?.discountPercentage, locale)}</td>
-                    <td className="px-3 py-2 text-right text-destructive">
+                    <td className="whitespace-nowrap px-3 py-2 text-right">{discountPercentText(lineComputed?.discountPercentage, locale)}</td>
+                    <td className="whitespace-nowrap px-3 py-2 text-right text-destructive">
                       {(lineComputed?.discountAmountExcludingTax ?? 0) > 0 ? <>- <PriceDisplay cents={lineComputed?.discountAmountExcludingTax ?? 0} locale={priceLocale} /></> : <span className="text-muted-foreground">—</span>}
                     </td>
                   </>
                 ) : null}
-                <td className="px-3 py-2 text-right">{formatPercentNumber(locale, Number(line.vatRate) || 0)}</td>
-                <td className="px-3 py-2 text-right font-semibold"><PriceDisplay cents={lineComputed?.totalExcludingTax ?? 0} locale={priceLocale} /></td>
+                <td className="whitespace-nowrap px-3 py-2 text-right">{formatPercentNumber(locale, Number(line.vatRate) || 0)}</td>
+                <td className="whitespace-nowrap px-3 py-2 text-right font-semibold"><PriceDisplay cents={lineComputed?.totalExcludingTax ?? 0} locale={priceLocale} /></td>
               </tr>
           );
         })}

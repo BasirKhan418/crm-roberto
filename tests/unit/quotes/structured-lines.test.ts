@@ -242,6 +242,28 @@ describe("buildStructuredRenderRows", () => {
       { type: "line", index: 3 },
     ]);
   });
+
+  it("client report 16 Dec 2026: articles before the first section get a plain subtotal before that section", () => {
+    expect(
+      buildStructuredRenderRows([
+        { kind: "item", totalExcludingTax: 1000 },
+        { kind: "note", totalExcludingTax: 0 },
+        { kind: "item", totalExcludingTax: 250 },
+        { kind: "section", number: "1", level: 0, totalExcludingTax: 0 },
+        { kind: "item", level: 1, totalExcludingTax: 500 },
+      ])
+    ).toEqual([
+      { type: "line", index: 0 },
+      { type: "line", index: 1 },
+      { type: "line", index: 2 },
+      { type: "autoSubtotal", sectionIndex: null, number: null, amount: 1250 },
+      { type: "line", index: 3 },
+      { type: "line", index: 4 },
+      { type: "autoSubtotal", sectionIndex: 3, number: "1", amount: 500 },
+    ]);
+    // Without any section there is no group to close: no subtotal row.
+    expect(buildStructuredRenderRows([{ kind: "item", number: "1", totalExcludingTax: 1000 }]).filter((row) => row.type !== "line")).toEqual([]);
+  });
 });
 
 describe("line maths edge cases (M04/T1: 100 % reachable branches)", () => {

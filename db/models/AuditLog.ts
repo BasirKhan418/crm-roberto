@@ -15,7 +15,9 @@ const AuditLogSchema = new mongoose.Schema(
         // Garage sector (add only): workshop resources, reception reports, insurance claims, tyre sets.
         "workshopResource", "vehicleReception", "insuranceClaim", "tyreSet",
         // Garage sector: customer / insurer portal access links.
-        "portalAccess"],
+        "portalAccess",
+        // Site journal (add only): daily site reports of a project.
+        "dailyReport"],
       required: true,
       index: true,
     },

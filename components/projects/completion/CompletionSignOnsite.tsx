@@ -37,6 +37,7 @@ export function CompletionSignOnsite({
   projectId,
   report,
   locale,
+  defaultSignerName = null,
   onSigned,
 }: {
   open: boolean;
@@ -44,10 +45,13 @@ export function CompletionSignOnsite({
   projectId: string;
   report: CompletionReport;
   locale: TranslationLocale;
+  /** Client report 16 Dec 2026: the maître d'ouvrage's name, prefilled (still editable). */
+  defaultSignerName?: string | null;
   onSigned: () => Promise<unknown> | void;
 }) {
   const t = useCompletionT(locale);
-  const [signerName, setSignerName] = useState('');
+  const prefilledName = (defaultSignerName ?? '').trim().slice(0, COMPLETION_SIGNER_NAME_MAX);
+  const [signerName, setSignerName] = useState(prefilledName);
   const [signerEmail, setSignerEmail] = useState('');
   const [comments, setComments] = useState('');
   const [reservationDraft, setReservationDraft] = useState('');
@@ -60,7 +64,7 @@ export function CompletionSignOnsite({
   const [padHeight, setPadHeight] = useState(signatureHeight);
   const successRef = useRef<HTMLHeadingElement | null>(null);
 
-  const dirty = Boolean(signature || signerName.trim() || signerEmail.trim() || comments.trim() || reservations.length);
+  const dirty = Boolean(signature || (signerName.trim() && signerName.trim() !== prefilledName) || signerEmail.trim() || comments.trim() || reservations.length);
   const guard = open && !signed;
 
   useEffect(() => {

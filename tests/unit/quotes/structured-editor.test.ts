@@ -29,7 +29,8 @@ function section(number: string, level: number, name = `Section ${number}`): Edi
 
 describe("quote editor layout (M04-D32, test report C6/C7)", () => {
   it("fits each line in two levels of 12 columns, with or without the N° column", () => {
-    expect(LINE_GRID).toBe("md:grid-cols-12");
+    // Client report 16 Dec 2026: 24 columns on a wide screen, so the two levels (12 + 12) share one line.
+    expect(LINE_GRID).toBe("md:grid-cols-12 min-[1680px]:grid-cols-24");
     for (const structured of [true, false]) {
       const [first, second] = lineLevels(structured);
       expect(first.reduce((sum, cell) => sum + lineCellSpan(cell, structured), 0)).toBe(12);
@@ -130,6 +131,17 @@ describe("editorSubtotals", () => {
     expect(amounts.get(0)).toBe(3000);
     expect(amounts.get(2)).toBe(3000);
     expect(amounts.get(3)).toBe(99);
+  });
+
+  it("gives no amount to a section without articles or to an orphan stored subtotal (client report 16 Dec 2026)", () => {
+    const subtotalRow = { ...newSectionLine(), kind: "subtotal" as const, name: "" };
+    const lines = [subtotalRow, section("1", 0), { ...newNoteLine(), name: "Conditions" }, subtotalRow, section("2", 0), section("2.1", 1), item("a", 1, 500)];
+    const amounts = editorSubtotals(lines);
+    expect(amounts.has(0)).toBe(false);
+    expect(amounts.has(1)).toBe(false);
+    expect(amounts.has(3)).toBe(false);
+    expect(amounts.get(4)).toBe(500);
+    expect(amounts.get(5)).toBe(500);
   });
 
   it("ignores items before the first section and is empty without sections", () => {

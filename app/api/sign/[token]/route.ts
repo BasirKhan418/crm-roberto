@@ -459,6 +459,11 @@ export async function PATCH(request: NextRequest, { params }: RouteParams) {
   const { token } = await params;
   const body = (await request.json().catch(() => ({}))) as { comment?: string };
   const comment = typeof body.comment === "string" ? body.comment.trim().slice(0, 1000) : null;
+  // Client report 16 Dec 2026: the reason is required, as on the signing page (3 characters at least), so the CRM
+  // never receives a refusal without one.
+  if (!comment || comment.length < 3) {
+    return NextResponse.json({ error: "reason_required" }, { status: 400 });
+  }
 
   const quote = await findQuoteByToken(token);
   if (!quote) {
@@ -512,6 +517,7 @@ export async function PATCH(request: NextRequest, { params }: RouteParams) {
         from: previousStatus,
         to: 'rejected',
         source: 'client_rejection',
+        reason: comment,
       },
     });
   } catch {

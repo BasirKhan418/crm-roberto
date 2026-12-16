@@ -38,12 +38,22 @@ export async function renderInvoicePdf(params: {
 
     const invoice = await Invoice.findOne(scopedFilter(params.tenant, 'userId', { _id: params.invoiceId }))
       .select(
-        `_id userId invoiceNumber quoteNumber date dueDate status lineItems totalExcludingTax totalVat totalIncludingTax depositPercentage notes paymentToken paymentTokenExpiry clientSnapshot ownerSnapshot customFields companyId vehicleId vehicleSnapshot ${PROJECT_BILLING_PDF_FIELDS}`
+        `_id userId invoiceNumber quoteNumber date dueDate status lineItems totalExcludingTax totalVat totalIncludingTax depositPercentage notes paymentToken paymentTokenExpiry clientSnapshot ownerSnapshot creditNoteOfInvoiceId customFields companyId vehicleId vehicleSnapshot ${PROJECT_BILLING_PDF_FIELDS}`
       )
       .lean();
 
     if (!invoice) {
       return null;
+    }
+
+    // Client report 16 Dec 2026: a credit note issued before it carried the maître d'ouvrage prints the original's.
+    let ownerSnapshot = invoice.ownerSnapshot as { fullName?: unknown; companyName?: string | null } | null | undefined;
+    const creditOfId = (invoice as { creditNoteOfInvoiceId?: unknown }).creditNoteOfInvoiceId;
+    if (!ownerSnapshot?.fullName && invoice.invoiceKind === 'credit_note' && creditOfId) {
+      const original = await Invoice.findOne(scopedFilter(params.tenant, 'userId', { _id: creditOfId }))
+        .select('ownerSnapshot')
+        .lean<{ ownerSnapshot?: { fullName?: unknown; companyName?: string | null } | null } | null>();
+      ownerSnapshot = original?.ownerSnapshot ?? null;
     }
 
     const invoiceOwnerId = String(invoice.userId);
@@ -138,7 +148,7 @@ export async function renderInvoicePdf(params: {
         date: invoice.date,
         dueDate: invoice.dueDate ?? null,
         clientSnapshot: extractClientSnapshot(invoice.clientSnapshot),
-        ownerSnapshot: invoice.ownerSnapshot?.fullName ? { fullName: String(invoice.ownerSnapshot.fullName), companyName: invoice.ownerSnapshot.companyName ?? null } : null,
+        ownerSnapshot: ownerSnapshot?.fullName ? { fullName: String(ownerSnapshot.fullName), companyName: ownerSnapshot.companyName ?? null } : null,
         lineItems: computedLineItems,
         totalExcludingTaxBeforeDiscount,
         totalDiscountExcludingTax,

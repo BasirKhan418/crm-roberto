@@ -42,6 +42,7 @@ import { advanceProjectStep } from "@/db/repository/project-auto-step";
 import type { ProjectAccessRow } from "@/lib/projects/access";
 import { buildPagination, type PaginationMeta } from "@/utils/api/query";
 import type { BatchProgressInput, ProgressHistoryQuery, RecordProgressInput } from "@/validators/progress.schema";
+import { withDisplayNumbers } from "@/lib/work-items/display-numbers";
 
 type ObjectIdT = mongoose.Types.ObjectId;
 type IdLike = string | ObjectIdT;
@@ -574,10 +575,12 @@ export async function getProgressSummary(params: { companyId: IdLike; projectId:
   await ConnectDb();
   const companyId = oid(params.companyId);
   const query = projectWorkItemsQuery(companyId, params.projectId);
-  const [rows, amendments] = await Promise.all([
+  const [stored, amendments] = await Promise.all([
     WorkItem.find(query.filter).sort(query.sort).limit(5000).lean<WorkItemRow[]>(),
     Amendment.find({ companyId, projectId: params.projectId, status: "accepted", deletedAt: null }).select("_id status totals.netExclTax").lean<Array<{ _id: ObjectIdT; status: string; totals?: { netExclTax?: number } }>>(),
   ]);
+  // Client report 16 Dec 2026: original works of an older project without numbers show their display numbers.
+  const rows = withDisplayNumbers(stored);
   const financials = computeProjectFinancials({
     workItems: rows.map(toFinanceWorkItem),
     amendments: amendments.map((row) => ({ id: String(row._id), status: row.status, netExclTax: row.totals?.netExclTax ?? 0 })),

@@ -12,6 +12,15 @@ import { CreditNoteDialog } from '@/components/projects/billing/CreditNoteDialog
 import { NewInvoiceWizard, type WizardPrefill } from '@/components/projects/billing/NewInvoiceWizard';
 import { ScheduleEditor } from '@/components/projects/billing/ScheduleEditor';
 import { useLocale } from '@/components/providers/locale-provider';
+import {
+  AlertDialog,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from '@/components/ui/alert-dialog';
 import { Button } from '@/components/ui/button';
 import ErrorMessage from '@/components/ui/ErrorMessage';
 import KpiCards from '@/components/ui/KpiCards';
@@ -153,14 +162,16 @@ function RetentionCard({
 }) {
   const t = (key: string, vars?: Record<string, string | number>) => translate(locale, `billing.ui.retention.${key}`, vars);
   const [releasing, setReleasing] = useState(false);
+  const [confirmOpen, setConfirmOpen] = useState(false);
   const retention = summary.retention;
   if (!retention || (retention.percent <= 0 && retention.total <= 0)) return null;
 
+  // Client report 16 Dec 2026: the CRM's confirmation dialog, not the browser's confirm().
   const release = async () => {
-    if (!window.confirm(t('confirm', { amount: formatCents(locale, retention.withheld) }))) return;
     setReleasing(true);
     const result = await releaseRetention(projectId);
     setReleasing(false);
+    setConfirmOpen(false);
     if (!result.ok) {
       toast.error(apiMessageText(locale, result.message));
       return;
@@ -182,11 +193,25 @@ function RetentionCard({
           </p>
         </div>
         {canRelease && retention.withheld > 0 ? (
-          <Button type="button" variant="outline" className="min-h-11 sm:min-h-9" onClick={() => void release()} disabled={releasing} data-testid="billing-retention-release">
+          <Button type="button" variant="outline" className="min-h-11 sm:min-h-9" onClick={() => setConfirmOpen(true)} disabled={releasing} data-testid="billing-retention-release">
             {t('release')}
           </Button>
         ) : null}
       </div>
+      <AlertDialog open={confirmOpen} onOpenChange={(open) => (releasing ? undefined : setConfirmOpen(open))}>
+        <AlertDialogContent data-testid="billing-retention-release-dialog">
+          <AlertDialogHeader>
+            <AlertDialogTitle>{t('release')}</AlertDialogTitle>
+            <AlertDialogDescription>{t('confirm', { amount: formatCents(locale, retention.withheld) })}</AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel disabled={releasing}>{t('cancel')}</AlertDialogCancel>
+            <Button type="button" onClick={() => void release()} disabled={releasing} data-testid="billing-retention-release-confirm">
+              {t('release')}
+            </Button>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
       <dl className="grid grid-cols-1 gap-1 sm:grid-cols-2">
         <div className="flex justify-between gap-3 sm:block">
           <dt className="text-muted-foreground">{t('withheld')}</dt>

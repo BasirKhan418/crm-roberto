@@ -170,11 +170,15 @@ function buildDocumentEmailTemplate({
 
   const ctaBlock =
     ctaLabel && ctaUrl
-      ? `<p style="margin:24px 0 12px;">
-           <a href="${escapeHtml(ctaUrl)}" style="display:inline-block;background:#000;color:#fff;padding:12px 20px;border-radius:6px;text-decoration:none;font-weight:600;">
-             ${escapeHtml(ctaLabel)}
-           </a>
-         </p>
+      ? // Client report 16 Dec 2026: some mail apps paint links in their own dark blue, which made the label unreadable
+        // on the black button. The colour is set on the cell (bgcolor) and forced on the label itself (span).
+        `<table role="presentation" cellpadding="0" cellspacing="0" style="margin:24px 0 12px;">
+           <tr>
+             <td bgcolor="#1a2e44" style="background:#1a2e44;border-radius:6px;">
+               <a href="${escapeHtml(ctaUrl)}" style="display:inline-block;background:#1a2e44;color:#ffffff !important;padding:12px 20px;border-radius:6px;text-decoration:none;font-weight:600;"><span style="color:#ffffff !important;">${escapeHtml(ctaLabel)}</span></a>
+             </td>
+           </tr>
+         </table>
          ${ctaNote ? `<p style="margin:0;font-size:12px;color:#6b7280;">${escapeHtml(ctaNote)}</p>` : ""}`
       : "";
 

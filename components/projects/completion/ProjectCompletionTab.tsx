@@ -237,7 +237,7 @@ function CompletionTabContent({ projectId }: { projectId: string }) {
       </section>
 
       {dialog === 'onsite' ? (
-        <CompletionSignOnsite open onOpenChange={(open) => (open ? setDialog('onsite') : closeDialog())} projectId={projectId} report={selected} locale={locale} onSigned={() => mutate()} />
+        <CompletionSignOnsite open onOpenChange={(open) => (open ? setDialog('onsite') : closeDialog())} projectId={projectId} report={selected} locale={locale} defaultSignerName={project?.client?.name ?? null} onSigned={() => mutate()} />
       ) : null}
       {dialog === 'send' ? (
         <CompletionSendRemoteDialog open onOpenChange={(open) => (open ? setDialog('send') : closeDialog())} projectId={projectId} report={selected} locale={locale} onSent={() => mutate()} />

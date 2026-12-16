@@ -90,6 +90,8 @@ export type ExpenseDetail = {
   supplierRef?: string | null;
   expenseType?: string;
   notes?: string | null;
+  /** Raw OCR extraction of the receipt (supplierName etc.). */
+  ocrExtraction?: { supplierName?: string | null } | null;
   expenseDate?: string | null;
   projectId?: string | null;
   createdAt?: string | null;

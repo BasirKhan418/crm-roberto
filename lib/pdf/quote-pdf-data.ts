@@ -101,6 +101,8 @@ export function quotePdfCompany(profile: Record<string, unknown> | null): QuoteP
     matriculeNumber: text(profile.matriculeNumber),
     iban: text(profile.iban),
     bankName: text(profile.bankName),
+    // Client report 16 Dec 2026: printed with its label when the profile carries one.
+    bic: text(profile.bic),
     legalIdentifier: text(profile.legalIdentifier),
     logoUrl: text(profile.logoUrl),
     // v3 I17: insurance and qualifications (same mapping as the invoices, lib/pdf/company-data.ts).
