@@ -4,7 +4,6 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 
 import { Trash2Icon } from 'lucide-react';
 
-import { centsToEuros, eurosToCents } from '@/lib/price';
 import { computeQuoteLine, deriveUnitPriceFromDiscount } from '@/lib/quote-calculations';
 import { translate } from '@/lib/i18n/messages';
 import { LINE_GRID, lineCellClass, lineKind, sectionNumberPatch, type LineCell, type StructuredLineFields } from '@/lib/quotes/structured-editor';
@@ -71,14 +70,6 @@ function getEffectiveBaseUnitPrice(row: QuoteLineItem): number {
 function isValidQuantity(text: string): boolean {
   const parsed = parseQuantityInput(text);
   return typeof parsed === 'number' && parsed > 0;
-}
-
-function toEditableNumberString(value: number): string {
-  if (!Number.isFinite(value)) {
-    return '0';
-  }
-
-  return String(value);
 }
 
 export default function LineItemRow({ row, index, products, onChange, onDelete, structured = false, subtotalCents, onPriceTab }: LineItemRowProps) {
@@ -162,10 +153,10 @@ export default function LineItemRow({ row, index, products, onChange, onDelete, 
 
   const discountInputValue = isEditingDiscount
     ? discountInputDraft
-    : toEditableNumberString(Number(computed.discountPercentage.toFixed(2)));
+    : formatDecimalInput(Number(computed.discountPercentage.toFixed(2)), locale, 2);
   const discountAmountInputValue = isEditingDiscountAmount
     ? discountAmountInputDraft
-    : centsToEuros(computed.discountAmountExcludingTax);
+    : formatCentsInput(computed.discountAmountExcludingTax, locale);
   const unitPriceInputValue = isEditingUnitPrice
     ? unitPriceInputDraft
     : formatCentsInput(getEffectiveBaseUnitPrice(row), locale);
@@ -207,7 +198,8 @@ export default function LineItemRow({ row, index, products, onChange, onDelete, 
 
   function handleDiscountChange(value: string) {
     const base = getEffectiveBaseUnitPrice(row);
-    const discount = Math.min(100, Math.max(0, Number(value) || 0));
+    // Accepts "2,5" as well as "2.5" (French decimal comma).
+    const discount = Math.min(100, Math.max(0, Number(value.trim().replace(',', '.')) || 0));
 
     onChange(index, {
       baseUnitPriceExcludingTax: base,
@@ -220,7 +212,8 @@ export default function LineItemRow({ row, index, products, onChange, onDelete, 
     const base = getEffectiveBaseUnitPrice(row);
     const qty = Number(row.quantity) > 0 ? Number(row.quantity) : 1;
     const maxDiscountAmount = base * qty;
-    const requested = eurosToCents(value || 0);
+    // Accepts "12,50" as well as "12.50" (French decimal comma).
+    const requested = parseEuroInputToCents(value) ?? 0;
     const clamped = Math.min(maxDiscountAmount, Math.max(0, requested));
     const discountPercent = maxDiscountAmount > 0 ? (clamped / maxDiscountAmount) * 100 : 0;
 
@@ -525,10 +518,7 @@ export default function LineItemRow({ row, index, products, onChange, onDelete, 
           <Input
             data-testid="quote-line-discount-pct"
             aria-label={`${t.discount} ${lineLabel}`}
-            type="number"
-            min={0}
-            max={100}
-            step="0.01"
+            inputMode="decimal"
             className="text-right"
             value={discountInputValue}
             onFocus={() => {
@@ -547,10 +537,8 @@ export default function LineItemRow({ row, index, products, onChange, onDelete, 
           <p className="mb-1 text-[11px] font-medium uppercase tracking-wide text-muted-foreground md:hidden">{t.discountAmount}</p>
           <Input
             aria-label={`${t.discountAmount} ${lineLabel}`}
-            type="number"
-            min={0}
-            step="0.01"
-            className="text-right text-destructive"
+            inputMode="decimal"
+            className={`text-right ${computed.discountAmountExcludingTax > 0 ? 'text-destructive' : ''}`}
             value={discountAmountInputValue}
             onFocus={() => {
               setIsEditingDiscountAmount(true);

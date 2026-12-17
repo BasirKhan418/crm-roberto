@@ -130,6 +130,8 @@ const translations = {
     dueDate: 'Due date',
     dueInline: 'Due',
     issuerInfo: 'Issuer',
+    bankLabel: 'Bank:',
+    ibanLabel: 'IBAN:',
     clientInfo: 'Client',
     billedTo: 'Billed to',
     ownerLine: 'Project owner',
@@ -193,6 +195,8 @@ const translations = {
     dueDate: '\u00c9ch\u00e9ance',
     dueInline: '\u00c9ch\u00e9ance',
     issuerInfo: '\u00c9metteur',
+    bankLabel: 'Banque\u00a0:',
+    ibanLabel: 'IBAN\u00a0:',
     clientInfo: 'Client',
     billedTo: 'Factur\u00e9 \u00e0',
     ownerLine: "Ma\u00eetre d'ouvrage",
@@ -1081,8 +1085,9 @@ export function InvoicePdfTemplate({ invoice, company, paymentUrl = null, locale
     { value: issuerAddress, always: true },
     { value: company?.phone, always: true },
     { value: company?.businessEmail, always: true },
-    { value: company?.bankName, always: true },
-    { value: company?.iban, always: true },
+    // Browser test 17 Dec 2026 (client report: bank details without labels): labelled, and left out when empty.
+    { value: hasContent(company?.bankName) ? `${t.bankLabel} ${company!.bankName!.trim()}` : null },
+    { value: hasContent(company?.iban) ? `${t.ibanLabel} ${company!.iban!.trim()}` : null },
   ]);
   const clientRows = compactValueRows([
     { value: invoice.clientSnapshot.fullName, always: true },

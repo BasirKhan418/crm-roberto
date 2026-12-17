@@ -75,6 +75,8 @@ interface InvoiceDetail {
   billingSnapshot?: { originalInvoiceNumber?: string | null } | null;
   /** Test report C6: retenue de garantie of a progress / final invoice (null when none). */
   retention?: { percent: number; amount: number; releasedAt?: string | null } | null;
+  /** Progress / final invoices: deposits already invoiced, deducted from the work of the period. */
+  advanceRecovery?: { amountExclTax?: number | null } | null;
   invoiceNumber: string;
   subject?: string | null;
   sentAt?: string | null;
@@ -244,6 +246,7 @@ export default function InvoiceDetailPage() {
       totalNet: 'Total excl. tax (net)',
       totalVat: 'VAT',
       totalIncl: 'Total incl. tax',
+      advanceDeduction: 'Advance deduction',
       retention: 'Retention money {percent} %',
       retentionReleased: 'Retention money {percent} %, released',
       netToPay: 'Net to pay',
@@ -335,6 +338,7 @@ export default function InvoiceDetailPage() {
       totalNet: 'Total HT (net)',
       totalVat: 'TVA',
       totalIncl: 'Total TTC',
+      advanceDeduction: "Déduction d'acompte",
       retention: 'Retenue de garantie {percent} %',
       retentionReleased: 'Retenue de garantie {percent} %, libérée',
       netToPay: 'Net à payer',
@@ -472,6 +476,14 @@ export default function InvoiceDetailPage() {
       lineComputed,
     };
   }, [invoice]);
+
+  // Browser test 17 Dec 2026: a situation / final invoice deducts the deposits already invoiced. Its lines only hold the
+  // work of the period, so the net, VAT and TTC are the invoice's own stored totals (as on the PDF), after the deduction.
+  const advanceRecoveryAmount = Math.max(0, Math.round(Number(invoice?.advanceRecovery?.amountExclTax) || 0));
+  const shownTotals =
+    invoice && derivedTotals && advanceRecoveryAmount > 0
+      ? { totalExcludingTax: invoice.totalExcludingTax, totalVat: invoice.totalVat, totalIncludingTax: invoice.totalIncludingTax }
+      : derivedTotals;
 
   const totalPaidAmount = Math.max(
     0,
@@ -930,7 +942,7 @@ export default function InvoiceDetailPage() {
                               <span>{item.name}</span>
                             </span>
                           </td>
-                          <td className="px-3 py-2 text-right">{item.quantity}</td>
+                          <td className="px-3 py-2 text-right">{new Intl.NumberFormat(locale === 'fr' ? 'fr-FR' : 'en-GB', { maximumFractionDigits: 3 }).format(Number(item.quantity) || 0)}</td>
                           {hasLineUnits ? <td className="px-3 py-2" data-testid="line-unit">{item.unit?.trim() || '—'}</td> : null}
                           <td className="px-3 py-2 text-right"><PriceDisplay cents={computed?.baseUnitPriceExcludingTax ?? item.baseUnitPriceExcludingTax} locale={locale === 'fr' ? 'fr-FR' : 'en-GB'} /></td>
                           <td className="px-3 py-2 text-right">{discountPercentText(computed?.discountPercentage ?? item.discountPercentage, locale)}</td>
@@ -959,17 +971,23 @@ export default function InvoiceDetailPage() {
                     <span className="text-muted-foreground" data-testid="invoice-no-discount">—</span>
                   )}
                 </div>
+                {advanceRecoveryAmount > 0 ? (
+                  <div className="flex items-center justify-between gap-3 border-b border-border/60 py-2 text-sm" data-testid="invoice-advance-deduction">
+                    <span className="text-muted-foreground">{t.advanceDeduction}</span>
+                    <span className="whitespace-nowrap tabular-nums">- <PriceDisplay cents={advanceRecoveryAmount} locale={locale === 'fr' ? 'fr-FR' : 'en-GB'} /></span>
+                  </div>
+                ) : null}
                 <div className="flex items-center justify-between gap-3 border-b border-border/60 py-2 text-sm">
                   <span className="text-muted-foreground">{t.totalNet}</span>
-                  <PriceDisplay cents={derivedTotals?.totalExcludingTax ?? 0} locale={locale === 'fr' ? 'fr-FR' : 'en-GB'} className="whitespace-nowrap tabular-nums" />
+                  <PriceDisplay cents={shownTotals?.totalExcludingTax ?? 0} locale={locale === 'fr' ? 'fr-FR' : 'en-GB'} className="whitespace-nowrap tabular-nums" />
                 </div>
                 <div className="flex items-center justify-between gap-3 border-b border-border/60 py-2 text-sm">
                   <span className="text-muted-foreground">{t.totalVat}</span>
-                  <PriceDisplay cents={derivedTotals?.totalVat ?? 0} locale={locale === 'fr' ? 'fr-FR' : 'en-GB'} className="whitespace-nowrap tabular-nums" />
+                  <PriceDisplay cents={shownTotals?.totalVat ?? 0} locale={locale === 'fr' ? 'fr-FR' : 'en-GB'} className="whitespace-nowrap tabular-nums" />
                 </div>
                 <div className="flex items-center justify-between gap-3 py-2 text-base font-semibold">
                   <span>{t.totalIncl}</span>
-                  <PriceDisplay cents={derivedTotals?.totalIncludingTax ?? 0} locale={locale === 'fr' ? 'fr-FR' : 'en-GB'} className="whitespace-nowrap font-semibold tabular-nums" />
+                  <PriceDisplay cents={shownTotals?.totalIncludingTax ?? 0} locale={locale === 'fr' ? 'fr-FR' : 'en-GB'} className="whitespace-nowrap font-semibold tabular-nums" />
                 </div>
                 {retention ? (
                   <>

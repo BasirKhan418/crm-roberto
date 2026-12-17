@@ -13,7 +13,13 @@ import Quote from "@/db/models/Quote";
 import { clientLinkedRecords, hasClientLinkedRecords } from "@/db/repository/client";
 import { setProjectStatus, updateProject, type ProjectAccess } from "@/db/repository/project";
 import { advanceProjectStep } from "@/db/repository/project-auto-step";
-import { createProjectFromQuote } from "@/db/repository/work-item";
+import { duplicateQuoteById } from "@/db/repository/quote";
+import { createProjectFromQuote, scheduleTypeOfLabel } from "@/db/repository/work-item";
+import { reportAmendment } from "@/db/repository/amendment";
+import { upsertDailyReport } from "@/db/repository/daily-report";
+import { recordProgress } from "@/db/repository/progress";
+import WorkItem from "@/db/models/WorkItem";
+import { upsertDailyReportSchema } from "@/validators/daily-report.schema";
 import { makeCatalogueItem, makeClient, makeQuote, makeWorkflowDefinition, type SeedQuoteLine } from "@/tests/setup/factories";
 import { clearDb, startMongo, stopMongo } from "@/tests/setup/mongo";
 
@@ -57,12 +63,35 @@ describe("B5: payment schedule", () => {
       { $set: { paymentSchedule: [{ label: "À la commande", percent: 30 }, { label: "Mi-chantier", percent: 40 }, { label: "Réception", percent: 30 }], plannedStartDate: new Date("2027-01-04"), plannedEndDate: new Date("2027-03-04") } }
     );
     const id = await create(q._id);
-    const schedule = await InvoiceSchedule.findOne({ projectId: id }).lean<{ entries: Array<{ type: string; mode: string; value: number; label: string; status: string }> }>();
+    const schedule = await InvoiceSchedule.findOne({ projectId: id }).lean<{ entries: Array<{ type: string; mode: string; value: number | null; label: string; status: string }> }>();
+    // The mid-site line is a situation and the reception line the final invoice, so those invoices settle them.
     expect(schedule!.entries.map((e) => [e.type, e.mode, e.value, e.label, e.status])).toEqual([
       ["advance", "percent", 30, "À la commande", "planned"],
-      ["advance", "percent", 40, "Mi-chantier", "planned"],
-      ["advance", "percent", 30, "Réception", "planned"],
+      ["progress", "from_progress", null, "Mi-chantier · 40 %", "planned"],
+      ["final", "from_progress", null, "Réception · 30 %", "planned"],
     ]);
+  });
+
+  it("a duplicated quote keeps the site, the schedule, the retention and the bill-to of its source", async () => {
+    const q = await quote();
+    await Quote.updateOne(
+      { _id: q._id },
+      { $set: { siteAddress: "12 rue du Chantier, 4210 Esch", paymentSchedule: [{ label: "À la commande", percent: 30 }, { label: "Réception", percent: 70 }], retentionPercent: 5, retentionMonths: 12 } }
+    );
+    const result = await duplicateQuoteById(A.scope, String(q._id), A.admin.id, String(A.companyId));
+    if (result.kind !== "ok") throw new Error("duplicate failed");
+    const copy = (await Quote.findById(result.quote._id).lean<{ siteAddress: string; paymentSchedule: Array<{ label: string; percent: number }>; retentionPercent: number; status: string }>())!;
+    expect(copy).toMatchObject({ siteAddress: "12 rue du Chantier, 4210 Esch", retentionPercent: 5, status: "draft" });
+    expect(copy.paymentSchedule.map((line) => [line.label, line.percent])).toEqual([["À la commande", 30], ["Réception", 70]]);
+  });
+
+  it("reads the step type from the quote's wording", () => {
+    expect(scheduleTypeOfLabel("Acompte à la commande")).toBe("advance");
+    expect(scheduleTypeOfLabel("Situation à mi-chantier")).toBe("progress");
+    expect(scheduleTypeOfLabel("Solde à la réception")).toBe("final");
+    expect(scheduleTypeOfLabel("Fin de chantier")).toBe("final");
+    expect(scheduleTypeOfLabel("Balance on completion")).toBe("final");
+    expect(scheduleTypeOfLabel(null)).toBe("advance");
   });
 });
 
@@ -136,6 +165,21 @@ describe("I4: a cancelled project is read-only", () => {
     const result = await updateProject({ companyId: A.companyId, scope: A.scope, access: admin, id: String(id), input: { name: "Renamed" } });
     expect(result).toMatchObject({ success: false, status: 409 });
     expect((await Project.findById(id).lean<{ name: string }>())!.name).not.toBe("Renamed");
+  });
+
+  it("takes no more progress, extra work or daily report", async () => {
+    const q = await quote();
+    const id = await create(q._id);
+    await setProjectStatus({ companyId: A.companyId, scope: A.scope, access: admin, id: String(id), to: "cancelled" });
+    const project = (await Project.findById(id).lean())! as never as Parameters<typeof recordProgress>[0]["project"];
+    const item = (await WorkItem.findOne({ projectId: id, kind: "item" }).lean<{ _id: unknown }>())!;
+    const actor = { userId: A.admin.id, name: "Admin", canManage: true };
+    const progress = await recordProgress({ companyId: A.companyId, project, workItemId: String(item._id), actor, input: { mode: "percent", value: 10 } as never });
+    expect(progress).toMatchObject({ success: false, status: 409 });
+    const extra = await reportAmendment({ companyId: A.companyId, project, actor: { ...actor, canViewFinancials: true }, input: { title: "Extra" } as never });
+    expect(extra).toMatchObject({ success: false, status: 409 });
+    const daily = await upsertDailyReport({ companyId: A.companyId, projectId: String(id), day: "2026-12-01", input: upsertDailyReportSchema.parse({}), actor: { userId: A.admin.id, canManage: true } });
+    expect(daily).toMatchObject({ success: false, status: 409 });
   });
 });
 

@@ -91,7 +91,7 @@ export function StatusBadge({
 const intlLocale = (locale: TranslationLocale) =>
   locale === "fr" ? "fr-FR" : "en-GB";
 
-/** "lundi 15 décembre 2026" of a "YYYY-MM-DD" day (capitalised). */
+/** "lundi 15 décembre 2026" of a "YYYY-MM-DD" day (used inside sentences: « Rapport du lundi… », no capital). */
 export function longDay(locale: TranslationLocale, day: string): string {
   const text = new Intl.DateTimeFormat(intlLocale(locale), {
     timeZone: "UTC",
@@ -100,7 +100,7 @@ export function longDay(locale: TranslationLocale, day: string): string {
     month: "long",
     year: "numeric",
   }).format(new Date(`${day}T00:00:00.000Z`));
-  return text.charAt(0).toUpperCase() + text.slice(1);
+  return text;
 }
 
 /** "lun. 15 déc." of a "YYYY-MM-DD" day. */

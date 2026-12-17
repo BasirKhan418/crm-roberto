@@ -144,6 +144,7 @@ describe("text helpers", () => {
     expect(temperatureText(null, 12)).toBe("12 °C");
     expect(temperatureText(3, 3)).toBe("3 °C");
     expect(temperatureText(null, undefined)).toBeNull();
+    expect(temperatureText(3, 8.5, "fr")).toBe("3 / 8,5 °C");
     expect(dailyReportPdfFileName("PRJ/2026 01", "2026-12-17")).toBe(
       "journal-PRJ-2026-01-2026-12-17.pdf",
     );

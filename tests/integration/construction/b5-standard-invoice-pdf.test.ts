@@ -160,13 +160,14 @@ const STANDARD_VARIANTS: Array<[string, Props]> = [
  * Captured from the pre-M07 template (c4f7dd1) with the system time frozen at 2026-12-04T10:00:00Z; re-captured after
  * the deliberate layout change of Roberto's review (R-01 logo, R-02 legal footer, R-03 payment summary), whose text is
  * checked in tests/integration/pdf/invoice-pdf-layout.test.ts. "structured-paid-fr" re-captured once more for report v3
- * I16 (subtotal rows read "Sous-total section 1"). Any other change to a standard invoice still fails here.
+ * I16 (subtotal rows read "Sous-total section 1"). All four re-captured for the client report of 16 Dec 2026 (bank
+ * details labelled « Banque : / IBAN : » and left out when empty). Any other change to a standard invoice still fails here.
  */
 const EXPECTED_SHA256: Record<string, string> = {
-  "plain-fr": "dce1ba0c9a0631f43aa78a6590f8d7df56d557b7995852deb55273b77d7ad927",
-  "structured-paid-fr": "c704e33b3e4a82c490a33452c69ce32cd1ad028d740fcf59866c7b27fdba93af",
-  "custom-fields-en": "2699782800037727b3e5d07bacd6079f0f37ff2e2ad46ae5a4aa04b721c11e6b",
-  "late-fees-en": "1bf0301d1ef4d1cf7d872e5e22e4c57733b31ea091f663e3de0c8a4f23720c43",
+  "plain-fr": "a96b520bdb6baf9569949fdb3cf4d3affa6ec0476dd7b2418e9928246506ed7b",
+  "structured-paid-fr": "4b0516cf5e900ee772ad62f79165a3a979d056622d8f1f20bfb7395bb936880b",
+  "custom-fields-en": "8a051ac998cbba864110e726610d981ae2a0606f62644df20d043057c88570e9",
+  "late-fees-en": "48e644642f03a63743a46470040ec44b4778f987d8395aa3085e9dbcedef16ee",
 };
 
 async function render(props: Props): Promise<Buffer> {

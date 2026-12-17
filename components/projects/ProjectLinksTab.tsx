@@ -177,7 +177,9 @@ function LinkSection({
             const label = linkLabel(locale, type, row);
             const amount = amountKey ? row[amountKey] : undefined;
             // Client report I1: quote / invoice totals and expense amounts are all stored in cents.
-            const euros = typeof amount === 'number' ? amount / 100 : undefined;
+            // Browser test 17 Dec 2026: a credit note is stored positive but reduces what is owed, so it shows negative.
+            const sign = type === 'invoice' && row.invoiceKind === 'credit_note' ? -1 : 1;
+            const euros = typeof amount === 'number' ? (sign * Math.abs(amount)) / 100 : undefined;
             return (
               <li key={String(row._id)} className="flex items-center justify-between gap-2 px-3 py-2 text-sm">
                 <div className="min-w-0">

@@ -157,14 +157,15 @@ export default function CreditNotesPage() {
                       <Link href={`/invoices/${note._id}`} className="hover:underline">{note.number}</Link>
                     </TableCell>
                     <TableCell className="whitespace-nowrap">{note.date ? dateFormat.format(new Date(note.date)) : '—'}</TableCell>
-                    <TableCell>{note.clientName ?? '—'}</TableCell>
+                    <TableCell className="min-w-32 max-w-48 whitespace-normal">{note.clientName ?? '—'}</TableCell>
                     <TableCell className="whitespace-nowrap">
                       {note.invoice ? <Link href={`/invoices/${note.invoice._id}`} className="hover:underline">{note.invoice.number ?? '—'}</Link> : '—'}
                     </TableCell>
-                    <TableCell>
+                    {/* Browser test 17 Dec 2026: long project names and reasons wrap so the amounts stay on screen. */}
+                    <TableCell className="min-w-40 max-w-64 whitespace-normal">
                       {note.project ? <Link href={`/projects/${note.project._id}`} className="hover:underline">{note.project.number} · {note.project.name}</Link> : '—'}
                     </TableCell>
-                    <TableCell className="max-w-64 truncate" title={note.reason ?? undefined}>{note.reason ?? '—'}</TableCell>
+                    <TableCell className="min-w-32 max-w-56 whitespace-normal break-words" title={note.reason ?? undefined}>{note.reason ?? '—'}</TableCell>
                     <TableCell className="whitespace-nowrap text-right"><Negative cents={note.totalExcludingTax} /></TableCell>
                     <TableCell className="whitespace-nowrap text-right font-medium"><Negative cents={note.totalIncludingTax} /></TableCell>
                   </TableRow>

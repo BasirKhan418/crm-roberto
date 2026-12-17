@@ -147,16 +147,18 @@ export function cleanText(value: string | null | undefined): string | null {
   return text ? text : null;
 }
 
-/** "5 / 12 °C" style temperature text (min / max), or null. */
+/** "5 / 12 °C" style temperature text (min / max), or null. French uses a decimal comma ("8,5 °C"). */
 export function temperatureText(
   min: number | null | undefined,
   max: number | null | undefined,
+  locale: "en" | "fr" = "en",
 ): string | null {
   const hasMin = typeof min === "number" && Number.isFinite(min);
   const hasMax = typeof max === "number" && Number.isFinite(max);
-  if (hasMin && hasMax) return min === max ? `${min} °C` : `${min} / ${max} °C`;
-  if (hasMin) return `${min} °C`;
-  if (hasMax) return `${max} °C`;
+  const n = (value: number) => (locale === "fr" ? String(value).replace(".", ",") : String(value));
+  if (hasMin && hasMax) return min === max ? `${n(min)} °C` : `${n(min)} / ${n(max)} °C`;
+  if (hasMin) return `${n(min)} °C`;
+  if (hasMax) return `${n(max)} °C`;
   return null;
 }
 

@@ -239,7 +239,7 @@ const signMessages = {
     contestLabel: 'Reject',
     rejectQuoteTitle: 'Are you sure you want to reject this quote?',
     rejectQuoteDescription: (companyName: string) =>
-      `${companyName} will be notified and can send you an updated version. You can optionally explain what you would like changed.`,
+      `${companyName} will be notified and can send you an updated version. Please tell them why, so they can adjust the quote.`,
     rejectWarning: 'Once confirmed, this sign link is closed and cannot be used to sign this version later.',
     rejectAcknowledgement: 'I understand this will reject the quote now and I will need a new revised quote to continue.',
     commentOptional: 'Comment (optional)',
@@ -293,7 +293,7 @@ const signMessages = {
     billToLabel: 'Bill to',
     notReadyTitle: 'This quote is not ready to be signed',
     notReadyBody: (companyName: string) => `Its total is 0.00 €. Contact ${companyName}.`,
-    rejectReasonLabel: 'Reason for refusal',
+    rejectReasonLabel: 'Reason for refusal (required)',
     rejectReasonRequired: 'Explain briefly why you refuse this quote.',
     signedByLine: (name: string, date: string | null) => `Signed by ${name}${date ? ` on ${date}` : ''}.`,
     rcs: 'RCS',
@@ -391,7 +391,7 @@ const signMessages = {
     contestLabel: 'Refuser',
     rejectQuoteTitle: 'Voulez-vous vraiment refuser ce devis\u00a0?',
     rejectQuoteDescription: (companyName: string) =>
-      `${companyName} sera inform\u00e9 et pourra vous envoyer une version mise \u00e0 jour. Vous pouvez expliquer en option ce que vous souhaitez modifier.`,
+      `${companyName} sera inform\u00e9 et pourra vous envoyer une version mise \u00e0 jour. Indiquez-lui le motif du refus pour qu\u2019il puisse adapter le devis.`,
     rejectWarning: "Une fois confirm\u00e9, ce lien de signature sera ferm\u00e9 et ne pourra plus \u00eatre utilis\u00e9 pour signer cette version.",
     rejectAcknowledgement: "Je comprends que cela va refuser le devis maintenant et qu'un nouveau devis r\u00e9vis\u00e9 sera n\u00e9cessaire pour continuer.",
     commentOptional: 'Commentaire (optionnel)',
@@ -445,7 +445,7 @@ const signMessages = {
     billToLabel: 'Facturer \u00e0',
     notReadyTitle: "Ce devis n'est pas pr\u00eat \u00e0 \u00eatre sign\u00e9",
     notReadyBody: (companyName: string) => `Son total est de 0,00\u00a0\u20ac. Contactez ${companyName}.`,
-    rejectReasonLabel: 'Motif du refus',
+    rejectReasonLabel: 'Motif du refus (obligatoire)',
     rejectReasonRequired: 'Expliquez en quelques mots pourquoi vous refusez ce devis.',
     signedByLine: (name: string, date: string | null) => `Sign\u00e9 par ${name}${date ? ` le ${date}` : ''}.`,
     rcs: 'RCS',
@@ -837,8 +837,8 @@ export default function SignPage() {
           <div className="min-w-0 rounded-2xl border border-slate-200 bg-slate-50 p-4 sm:rounded-3xl sm:p-5 md:p-6">
             <p className="text-[10px] font-semibold uppercase tracking-[0.2em] text-slate-500 sm:text-xs">{t.recordedReference}</p>
             {quote ? (
-              <div className="mt-3 grid grid-cols-1 gap-2.5 min-[400px]:grid-cols-3 sm:mt-4 sm:gap-3">
-                <div className="min-w-0 rounded-xl border border-slate-200 bg-white p-3 sm:rounded-2xl sm:p-4">
+              <div className="mt-3 grid grid-cols-1 gap-2.5 min-[400px]:grid-cols-2 sm:mt-4 sm:gap-3">
+                <div className="min-w-0 min-[400px]:col-span-2 rounded-xl border border-slate-200 bg-white p-3 sm:rounded-2xl sm:p-4">
                   <p className="text-[10px] uppercase tracking-wide text-slate-500 sm:text-xs">{t.quote}</p>
                   <p className="mt-1 wrap-break-word text-base font-semibold text-slate-950 sm:mt-2 sm:text-lg">{quote.quoteNumber}</p>
                 </div>
@@ -1098,10 +1098,10 @@ export default function SignPage() {
             <div className="grid gap-4 px-4 py-4 sm:px-6 sm:py-6 md:px-8 md:py-8 lg:grid-cols-[1fr_minmax(0,0.82fr)]">
               <div className="min-w-0 rounded-2xl border border-slate-200 bg-slate-50 p-4 sm:rounded-3xl sm:p-5 md:p-6">
                 <p className="text-[10px] font-semibold uppercase tracking-[0.2em] text-slate-500 sm:text-xs">{t.recordedReference}</p>
-                <div className="mt-3 grid grid-cols-1 gap-2.5 min-[400px]:grid-cols-3 sm:mt-4 sm:gap-3">
-                  <div className="min-w-0 rounded-xl border border-slate-200 bg-white p-3 sm:rounded-2xl sm:p-4">
+                <div className="mt-3 grid grid-cols-1 gap-2.5 min-[400px]:grid-cols-2 sm:mt-4 sm:gap-3">
+                  <div className="min-w-0 min-[400px]:col-span-2 rounded-xl border border-slate-200 bg-white p-3 sm:rounded-2xl sm:p-4">
                     <p className="text-[10px] uppercase tracking-wide text-slate-500 sm:text-xs">{t.quote}</p>
-                    {/* Client report 16 Dec 2026: a long quote number wraps instead of being cut off. */}
+                    {/* Client report 16 Dec 2026: the quote number gets a full-width card so it is never cut or split. */}
                     <p className="mt-1 wrap-break-word text-base font-semibold text-slate-950 sm:mt-2 sm:text-lg">{quote?.quoteNumber}</p>
                   </div>
                   <div className="min-w-0 rounded-xl border border-slate-200 bg-white p-3 sm:rounded-2xl sm:p-4">

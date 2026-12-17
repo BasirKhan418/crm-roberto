@@ -945,6 +945,24 @@ export const updateQuoteStatusById = async (
   };
 };
 
+/** Construction terms a duplicated quote keeps from its source (absent fields are left to the model defaults). */
+function duplicatedTermsOf(source: Record<string, unknown>): Record<string, unknown> {
+  const terms: Record<string, unknown> = {};
+  if (typeof source.siteAddress === 'string' && source.siteAddress.trim()) terms.siteAddress = source.siteAddress;
+  if (Array.isArray(source.paymentSchedule) && source.paymentSchedule.length > 0) {
+    terms.paymentSchedule = (source.paymentSchedule as Array<{ label?: unknown; percent?: unknown }>)
+      .filter((line) => typeof line.percent === 'number')
+      .map((line) => ({ label: typeof line.label === 'string' ? line.label : '', percent: line.percent as number }));
+  }
+  if (typeof source.retentionPercent === 'number') terms.retentionPercent = source.retentionPercent;
+  if (typeof source.retentionMonths === 'number') terms.retentionMonths = source.retentionMonths;
+  if (source.billToClientId) {
+    terms.billToClientId = source.billToClientId;
+    terms.billToSnapshot = source.billToSnapshot ?? null;
+  }
+  return terms;
+}
+
 export const duplicateQuoteById = async (
   /** TenantScope (preferred); a legacy user-id scope is converted with `companyId`. */
   scopeOrUsers: TenantScope | UserScope,
@@ -1020,6 +1038,9 @@ export const duplicateQuoteById = async (
         paymentTerms: sourceQuoteRecord.paymentTerms ?? null,
         validityDays: sourceQuoteRecord.validityDays ?? 30,
         subject: sourceQuoteRecord.subject ?? null,
+        // Browser test 17 Dec 2026: the copy keeps the construction terms of the source (site, payment schedule,
+        // retention, « Facturer à »), so a revised quote still carries the schedule into the project (client report B5).
+        ...duplicatedTermsOf(sourceQuote as Record<string, unknown>),
         statusHistory: [{ to: 'draft', changedAt: new Date() }],
         convertedToInvoice: false,
         invoiceId: null,

@@ -807,7 +807,7 @@ export async function getProjectSummary(params: {
       Quote.find({ companyId, projectId }).sort({ date: -1 }).limit(LINK_LIMIT)
         .select("_id quoteNumber status date totalExcludingTax clientId").lean<Array<Record<string, unknown>>>(),
       Invoice.find({ companyId, projectId }).sort({ date: -1 }).limit(LINK_LIMIT)
-        .select("_id invoiceNumber status date dueDate totalExcludingTax clientId").lean<Array<Record<string, unknown>>>(),
+        .select("_id invoiceNumber status date dueDate totalExcludingTax clientId invoiceKind").lean<Array<Record<string, unknown>>>(),
       Expense.find(expenseFilter).sort({ expenseDate: -1 }).limit(LINK_LIMIT)
         .select("_id notes supplierRef expenseDate dueDate paymentStatus amountExclVatCents status").lean<Array<Record<string, unknown>>>(),
       ClientAttachment.find({ companyId, projectId }).sort({ createdAt: -1 }).limit(LINK_LIMIT)

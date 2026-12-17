@@ -129,11 +129,11 @@ export function ValidateDialog({
               </p>
               <div className="flex flex-wrap gap-2">
                 {match ? (
-                  <Button type="button" size="sm" variant="outline" onClick={() => setClientId(match._id)} data-testid="review-validate-use-client">
+                  <Button type="button" size="sm" variant="outline" className="h-auto max-w-full whitespace-normal py-1.5 text-left" onClick={() => setClientId(match._id)} data-testid="review-validate-use-client">
                     {translate(locale, 'tenderInfo.useExisting', { name: match.fullName })}
                   </Button>
                 ) : (
-                  <Button type="button" size="sm" variant="outline" disabled={creatingClient} onClick={() => void createDocumentClient()} data-testid="review-validate-create-client">
+                  <Button type="button" size="sm" variant="outline" className="h-auto max-w-full whitespace-normal py-1.5 text-left" disabled={creatingClient} onClick={() => void createDocumentClient()} data-testid="review-validate-create-client">
                     {creatingClient ? <Loader2Icon className="size-4 animate-spin" aria-hidden /> : null}
                     {translate(locale, 'tenderInfo.createClient', { name: documentName })}
                   </Button>

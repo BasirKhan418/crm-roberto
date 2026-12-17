@@ -139,6 +139,7 @@ export async function renderDailyReportPdf(params: {
       temperatureText(
         report.weather.temperatureMin,
         report.weather.temperatureMax,
+        locale,
       ),
     ]
       .filter(has)

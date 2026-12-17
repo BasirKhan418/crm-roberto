@@ -37,13 +37,14 @@ import { batchProgressSchema } from '@/validators/progress.schema';
  * a sticky save bar. Managers (projectFinancials:view) also see the value columns — only when the API sends them;
  * technicians never get money from the API, so nothing is rendered for them.
  */
-export function ProjectProgressTab({ projectId }: { projectId: string }) {
+/** `locked`: a cancelled chantier (client report I4): history stays readable, nothing new is recorded. */
+export function ProjectProgressTab({ projectId, locked = false }: { projectId: string; locked?: boolean }) {
   const { locale } = useLocale();
   const t = (key: string, vars?: Record<string, string | number>) => translate(locale, `progress.ui.${key}`, vars);
   const { user } = useAuthMe();
   const can = (moduleKey: 'progress' | 'amendments', action: 'create') => hasModuleActionAccess({ role: user?.role, modulePermissions: user?.modulePermissions, moduleKey, action });
-  const canRecord = can('progress', 'create');
-  const canReport = can('amendments', 'create');
+  const canRecord = !locked && can('progress', 'create');
+  const canReport = !locked && can('amendments', 'create');
   const { data, isLoading, error, mutate } = useProjectProgress(projectId);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [historyId, setHistoryId] = useState<string | null>(null);
@@ -318,7 +319,7 @@ function BatchForm({ projectId, items, allowOverrun, onLeave, onSaved }: { proje
       toast.error(`${t('batchFailed')} ${message}`);
       return;
     }
-    toast.success(t('batchSaved', { count: entries.length }));
+    toast.success(entries.length === 1 ? t('batchSavedOne') : t('batchSaved', { count: entries.length }));
     onSaved();
   }
 
@@ -398,7 +399,7 @@ function BatchForm({ projectId, items, allowOverrun, onLeave, onSaved }: { proje
         </Button>
         <Button type="submit" className="min-h-12" disabled={!canSave} data-testid="progress-batch-save">
           {saving ? <Loader2Icon className="size-4 animate-spin" aria-hidden /> : null}
-          {saving ? t('saving') : entries.length > 0 ? t('batchSave', { count: entries.length }) : t('batchNothing')}
+          {saving ? t('saving') : entries.length === 1 ? t('batchSaveOne') : entries.length > 0 ? t('batchSave', { count: entries.length }) : t('batchNothing')}
         </Button>
       </div>
     </form>

@@ -75,7 +75,9 @@ function m07Detail(locale: TranslationLocale, item: TimelineEntry): string | nul
     const net = refNumber(item.refs.netExclTax);
     return [refText(item.refs.number), refText(item.refs.title), net === null ? null : centsText(locale, net)].filter(Boolean).join(' · ') || null;
   }
-  const total = refNumber(item.refs.totalExcludingTax);
+  const stored = refNumber(item.refs.totalExcludingTax);
+  // Browser test 17 Dec 2026: a credit note is stored positive but shows negative, as on its PDF.
+  const total = stored === null ? null : item.refs.kind === 'credit_note' ? -Math.abs(stored) : stored;
   return [refText(item.refs.number), total === null ? null : centsText(locale, total)].filter(Boolean).join(' · ') || null;
 }
 

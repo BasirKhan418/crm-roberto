@@ -603,6 +603,8 @@ export async function reportAmendment(params: {
   featureFlags?: CompanyFeatureFlags;
   ipAddress?: string | null;
 }): Promise<AmendmentResult<AmendmentView>> {
+  // Client report I4: no extra work is reported on a cancelled chantier.
+  if (params.project.status === "cancelled") return fail(409, "projects.cancelledNoWork");
   await ConnectDb();
   const companyId = oid(params.companyId);
   const mediaFailure = await assertMedia(companyId, params.project._id, params.input.mediaIds, "mediaIds");
@@ -631,6 +633,7 @@ export async function reportAmendment(params: {
 
 /** POST …/amendments (amendments:manage): a draft priced by a manager. Lines need projectFinancials:view. */
 export async function createAmendment(params: { companyId: IdLike; project: ProjectAccessRow; actor: AmendmentActor; input: CreateAmendmentInput; ipAddress?: string | null }): Promise<AmendmentResult<AmendmentView>> {
+  if (params.project.status === "cancelled") return fail(409, "projects.cancelledNoWork");
   await ConnectDb();
   const companyId = oid(params.companyId);
   const validity = validUntilOf(params.input.validUntil);

@@ -418,6 +418,8 @@ export async function recordProgress(params: {
   ipAddress?: string | null;
   now?: Date;
 }): Promise<ProgressResult<{ entry: ProgressEntryView; workItem: WorkItemProgressView }>> {
+  // Client report I4: nothing more is recorded on a cancelled chantier.
+  if (params.project.status === "cancelled") return fail(409, "projects.cancelledNoWork");
   await ConnectDb();
   const companyId = oid(params.companyId);
   if (!isId(params.workItemId)) return fail(404, "progress.workItemNotFound");
@@ -459,6 +461,7 @@ export async function recordProgressBatch(params: {
   ipAddress?: string | null;
   now?: Date;
 }): Promise<ProgressResult<{ entries: ProgressEntryView[]; workItems: WorkItemProgressView[] }>> {
+  if (params.project.status === "cancelled") return fail(409, "projects.cancelledNoWork");
   await ConnectDb();
   const companyId = oid(params.companyId);
   const now = params.now ?? new Date();

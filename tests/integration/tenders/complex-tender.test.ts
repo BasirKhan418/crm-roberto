@@ -155,6 +155,9 @@ describe("review and quote", () => {
     expect(option.kind).toBe("note");
     expect(option.name).toContain("(non comprise dans le total)");
     expect(option.name).toMatch(/−?-?\s?10\s?384,80/);
+    // Plain spaces only: the PDF fonts have no narrow no-break space (it printed "-10/384,80 €").
+    expect(option.name).not.toMatch(/[\u00a0\u202f]/);
+    expect(option.name).toContain("10 384,80 €");
     // PM / Inclus lines are at 0 € (no discount); the others carry 3 %, give or take the rounding of the unit price.
     const priced = quote!.lineItems.filter((line) => line.kind === "item" && !["01.3", "01.4"].includes(line.number ?? ""));
     expect(priced.length).toBeGreaterThan(10);

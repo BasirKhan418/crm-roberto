@@ -62,14 +62,17 @@ type View = "list" | "calendar";
 export function ProjectJournalTab({
   projectId,
   users,
+  locked = false,
 }: {
   projectId: string;
   users: UserOption[] | null;
+  /** A cancelled chantier (client report I4): reports stay readable, no new one. */
+  locked?: boolean;
 }) {
   const { locale } = useLocale();
   const t = journalT(locale);
   const { user } = useAuthMe();
-  const canWrite = hasModuleActionAccess({
+  const canWrite = !locked && hasModuleActionAccess({
     role: user?.role,
     modulePermissions: user?.modulePermissions,
     moduleKey: "progress",
@@ -309,6 +312,7 @@ function ReportCard({
   const temperature = temperatureText(
     item.weather.temperatureMin,
     item.weather.temperatureMax,
+    locale,
   );
   return (
     <button

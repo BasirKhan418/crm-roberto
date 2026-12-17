@@ -326,10 +326,21 @@ async function addQuoteProductsToMaterialPlan(params: {
   await MaterialRequirement.insertMany(requirements, { session: params.session });
 }
 
+/** Schedule step type of a quote payment line, from its label (French and English wording). */
+export function scheduleTypeOfLabel(label: string | null | undefined): "advance" | "progress" | "final" {
+  const text = (label ?? "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+  if (/\b(solde|reception|final|finale|achevement|livraison|completion|handover|balance)\b|fin (de|des) (chantier|travaux)/.test(text)) return "final";
+  if (/\b(situation|avancement|intermediaire|progress)\b|mi-chantier|mi chantier|mid-site|midway/.test(text)) return "progress";
+  return "advance";
+}
+
 /**
  * Client report B5: the payment schedule signed on the quote (« 30 % à la commande, 40 %…, 30 %… ») becomes the
- * chantier's billing schedule: one « Acompte, % du marché » step per line with its label, planned from the start
- * date to the end date (spread evenly in between). Skipped when the chantier already has steps.
+ * chantier's billing schedule, one step per line, planned from the start date to the end date (spread evenly in
+ * between). The type comes from the line's label (scheduleTypeOfLabel): a « situation / mi-chantier » line becomes a
+ * situation step and a « solde / réception » line the final invoice (both computed from the progress, so the step is
+ * settled by the matching invoice); any other line is a « % du marché » deposit. The label keeps the signed
+ * percentage. Skipped when the chantier already has steps.
  */
 async function applyQuotePaymentSchedule(params: {
   companyId: ObjectIdT;
@@ -345,15 +356,23 @@ async function applyQuotePaymentSchedule(params: {
   const start = params.startDate ?? new Date();
   const end = params.endDate && params.endDate.getTime() > start.getTime() ? params.endDate : start;
   const span = end.getTime() - start.getTime();
-  const entries = lines.map((line, index) => ({
-    type: "advance",
-    mode: "percent",
-    value: Math.round(Number(line.percent) * 1000) / 1000,
-    label: line.label?.trim() ? line.label.trim().slice(0, 200) : null,
-    plannedDate: new Date(lines.length === 1 ? start.getTime() : start.getTime() + Math.round((span * index) / (lines.length - 1))),
-    status: "planned",
-    autoPropose: true,
-  }));
+  const types = lines.map((line) => scheduleTypeOfLabel(line.label));
+  // One final invoice at most: an earlier « solde » line is billed as a situation.
+  const lastFinal = types.lastIndexOf("final");
+  const entries = lines.map((line, index) => {
+    const percent = Math.round(Number(line.percent) * 1000) / 1000;
+    const type = types[index] === "final" && index !== lastFinal ? "progress" : types[index];
+    const label = line.label?.trim() ? line.label.trim() : null;
+    return {
+      type,
+      mode: type === "advance" ? "percent" : "from_progress",
+      value: type === "advance" ? percent : null,
+      label: type === "advance" ? (label ? label.slice(0, 200) : null) : `${label ?? ""}${label ? " · " : ""}${String(percent).replace(".", ",")} %`.slice(0, 200),
+      plannedDate: new Date(lines.length === 1 ? start.getTime() : start.getTime() + Math.round((span * index) / (lines.length - 1))),
+      status: "planned",
+      autoPropose: true,
+    };
+  });
   const current = await InvoiceSchedule.findOne({ companyId: params.companyId, projectId: params.projectId })
     .select("_id entries")
     .session(params.session)

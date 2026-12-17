@@ -479,8 +479,10 @@ export async function upsertDailyReport(params: {
   await ConnectDb();
   const companyId = oid(params.companyId);
   const projectId = oid(params.projectId);
-  if (!(await Project.exists({ _id: projectId, companyId, deletedAt: null })))
-    return fail(404, "projects.notFound");
+  const project = await Project.findOne({ _id: projectId, companyId, deletedAt: null }).select("status").lean<{ status?: string | null }>();
+  if (!project) return fail(404, "projects.notFound");
+  // Client report I4: no new daily report on a cancelled chantier (existing ones stay readable).
+  if (project.status === "cancelled") return fail(409, "projects.cancelledNoWork");
   const references = await checkReferences(companyId, projectId, params.input);
   if (!references.ok) return references.failure;
 

@@ -578,8 +578,10 @@ export function tenderRowsToQuoteLines(rows: readonly TenderRowRecord[], default
     });
 }
 
-const euros = (cents: number) => new Intl.NumberFormat("fr-FR", { style: "currency", currency: "EUR" }).format(cents / 100);
-const quantityText = (value: number) => new Intl.NumberFormat("fr-FR", { maximumFractionDigits: 3 }).format(value);
+// The narrow no-break space Intl uses in fr-FR is missing from the PDF fonts (it prints "26/880,00 €"): plain spaces.
+const plainSpaces = (text: string) => text.replace(/[\u00a0\u202f]/g, " ");
+const euros = (cents: number) => plainSpaces(new Intl.NumberFormat("fr-FR", { style: "currency", currency: "EUR" }).format(cents / 100));
+const quantityText = (value: number) => plainSpaces(new Intl.NumberFormat("fr-FR", { maximumFractionDigits: 3 }).format(value));
 
 /** "Option : … — 420 m² × 64,00 € = 26 880,00 € HT (non comprise dans le total)". */
 export function optionLineText(row: Pick<TenderRowRecord, "description" | "quantity" | "unit" | "unitPriceExcludingTax">): string {

@@ -31,11 +31,12 @@ import { createAmendmentSchema } from '@/validators/amendment.schema';
  * net amount excl. VAT (only when the API sends it: projectFinancials:view), date. "New amendment" (amendments:manage)
  * creates a draft and opens its page; "Report extra work" (amendments:create, technicians too) opens the field report.
  */
-export function ProjectAmendmentsTab({ projectId }: { projectId: string }) {
+/** `locked`: a cancelled chantier (client report I4): amendments stay readable, no new one. */
+export function ProjectAmendmentsTab({ projectId, locked = false }: { projectId: string; locked?: boolean }) {
   const { locale } = useLocale();
   const t = useAmendmentUiText(locale);
   const { user } = useAuthMe();
-  const can = (action: 'create' | 'manage') => hasModuleActionAccess({ role: user?.role, modulePermissions: user?.modulePermissions, moduleKey: 'amendments', action });
+  const can = (action: 'create' | 'manage') => !locked && hasModuleActionAccess({ role: user?.role, modulePermissions: user?.modulePermissions, moduleKey: 'amendments', action });
   const [status, setStatus] = useState('');
   const [reportOpen, setReportOpen] = useState(false);
   const { items, isLoading, error, mutate } = useProjectAmendments(projectId, status || null);

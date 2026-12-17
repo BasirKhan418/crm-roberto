@@ -12,6 +12,7 @@ import EmptyState from '@/components/ui/EmptyState';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import type { BillingCreditNoteRow, BillingInvoiceRow } from '@/hooks/useProjectBilling';
 import { formatCents, paidStatusKey, type UiLocale } from '@/lib/construction/billing-ui';
+import { retentionAfterCredits } from '@/lib/construction/project-finance';
 import { translate } from '@/lib/i18n/messages';
 import { cn } from '@/lib/utils';
 
@@ -39,6 +40,14 @@ export function formatInvoiceDay(locale: UiLocale, value: string): string {
 }
 
 type Group = { invoice: BillingInvoiceRow; credits: BillingCreditNoteRow[] };
+
+/** Browser test 17 Dec 2026: the retention still withheld shrinks with the credit notes, as in the summary card above. */
+function retentionShown(invoice: BillingInvoiceRow, credits: BillingCreditNoteRow[]): number {
+  const amount = invoice.retention?.amount ?? 0;
+  if (invoice.retention?.releasedAt) return amount;
+  const creditedTtc = credits.reduce((sum, credit) => sum + Math.abs(credit.ttc), 0);
+  return retentionAfterCredits(amount, invoice.ttc, creditedTtc);
+}
 
 function groupRows(invoices: BillingInvoiceRow[], creditNotes: BillingCreditNoteRow[]): { groups: Group[]; orphans: BillingCreditNoteRow[] } {
   const byOriginal = new Map<string, BillingCreditNoteRow[]>();
@@ -169,7 +178,7 @@ export function BillingInvoicesList({
                 {invoice.credited > 0 ? <span className="text-muted-foreground">{t('credited', { amount: formatCents(locale, invoice.credited) })}</span> : null}
                 {invoice.retention && invoice.retention.amount > 0 ? (
                   <span className="text-muted-foreground" data-testid={`billing-invoice-retention-${invoice.id}`}>
-                    {t(invoice.retention.releasedAt ? 'retentionReleased' : 'retentionWithheld', { amount: formatCents(locale, invoice.retention.amount) })}
+                    {t(invoice.retention.releasedAt ? 'retentionReleased' : 'retentionWithheld', { amount: formatCents(locale, retentionShown(invoice, credits)) })}
                   </span>
                 ) : null}
               </div>
@@ -245,7 +254,7 @@ export function BillingInvoicesList({
                     {invoice.credited > 0 ? <span className="text-muted-foreground">{t('credited', { amount: formatCents(locale, invoice.credited) })}</span> : null}
                 {invoice.retention && invoice.retention.amount > 0 ? (
                   <span className="text-muted-foreground" data-testid={`billing-invoice-retention-${invoice.id}`}>
-                    {t(invoice.retention.releasedAt ? 'retentionReleased' : 'retentionWithheld', { amount: formatCents(locale, invoice.retention.amount) })}
+                    {t(invoice.retention.releasedAt ? 'retentionReleased' : 'retentionWithheld', { amount: formatCents(locale, retentionShown(invoice, credits)) })}
                   </span>
                 ) : null}
                   </div>

@@ -386,17 +386,17 @@ export default function ProjectDetailPage() {
           ) : null}
           {available.progress ? (
             <TabsContent value="progress">
-              <ProjectProgressTab projectId={project._id} />
+              <ProjectProgressTab projectId={project._id} locked={project.status === 'cancelled'} />
             </TabsContent>
           ) : null}
           {available.journal ? (
             <TabsContent value="journal">
-              <ProjectJournalTab projectId={project._id} users={decisionUsers} />
+              <ProjectJournalTab projectId={project._id} users={decisionUsers} locked={project.status === 'cancelled'} />
             </TabsContent>
           ) : null}
           {available.amendments ? (
             <TabsContent value="amendments">
-              <ProjectAmendmentsTab projectId={project._id} />
+              <ProjectAmendmentsTab projectId={project._id} locked={project.status === 'cancelled'} />
             </TabsContent>
           ) : null}
           {available.billing ? (

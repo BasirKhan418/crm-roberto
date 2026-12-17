@@ -252,10 +252,15 @@ export function ScheduleEditor({
     const valueId = `schedule-value-${row.key}`;
     const dateId = `schedule-date-${row.key}`;
     const selectClass = 'h-10 w-full min-w-28 rounded-md border border-input bg-background px-2 text-sm disabled:cursor-not-allowed disabled:bg-muted sm:h-9';
-    return {
-      type: locked ? (
-        <span>{t(`type.${row.type}`)}</span>
-      ) : (
+    // Client report B5: the step name signed on the quote (« Acompte à la commande ») stays visible under its type.
+    const caption = row.label ? (
+      <p className="mt-1 text-xs text-muted-foreground" data-testid={`schedule-label-${index}`}>
+        {row.label}
+      </p>
+    ) : null;
+    const typeControl = locked ? (
+      <span>{t(`type.${row.type}`)}</span>
+    ) : (
         wrap(
           <select id={typeId} className={selectClass} value={row.type} aria-label={stacked ? undefined : t('typeLabel', { n })} onChange={(event) => update(row.key, { type: event.target.value as EntryType })} data-testid={`schedule-type-${index}`}>
             {TYPES.map((type) => (
@@ -267,6 +272,13 @@ export function ScheduleEditor({
           t('typeLabel', { n }),
           typeId
         )
+      );
+    return {
+      type: (
+        <>
+          {typeControl}
+          {caption}
+        </>
       ),
       mode:
         locked || modesOf(row.type).length === 1 ? (

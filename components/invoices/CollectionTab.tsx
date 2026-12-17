@@ -387,7 +387,8 @@ export default function CollectionTab({
   const hasMore = pagination ? size < pagination.totalPages : false;
 
   const legalRecoveryShouldFetch = !isInvoicePaid;
-  const canDownloadLegalNotice = !isInvoicePaid;
+  // Client report I10 (browser test 17 Dec 2026): a formal notice only makes sense once the invoice is overdue.
+  const canDownloadLegalNotice = !isInvoicePaid && isOverdue;
   const {
     data: legalRecoveryResp,
     mutate: mutateLegalRecovery,

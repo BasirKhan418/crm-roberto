@@ -326,6 +326,7 @@ export function DailyReportReadView({
   const temperature = temperatureText(
     report.weather.temperatureMin,
     report.weather.temperatureMax,
+    locale,
   );
   return (
     <div className="space-y-4" data-testid="daily-report-read">
