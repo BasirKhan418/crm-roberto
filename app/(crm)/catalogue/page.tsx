@@ -2,9 +2,10 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 
-import { ArrowDown, ArrowUp, ArrowUpDown, Columns3Icon, PlusIcon, SearchIcon } from 'lucide-react';
+import { ArrowDown, ArrowUp, ArrowUpDown, Columns3Icon, PlusIcon, SearchIcon, UploadIcon } from 'lucide-react';
 import { toast } from 'sonner';
 
+import { CatalogueImportDialog } from '@/components/catalogue/CatalogueImportDialog';
 import CatalogueItemModal, { type CatalogueItemFormValue } from '@/components/catalogue/CatalogueItemModal';
 import CatalogueTable, {
   type CatalogueItem,
@@ -18,6 +19,7 @@ import { useLocale } from '@/components/providers/locale-provider';
 import { CustomFieldsFilterBar } from '@/components/custom-fields/CustomFieldsFilterBar';
 import { ListExportMenu } from '@/components/custom-fields/ListExportMenu';
 import { useAuthMe } from '@/hooks/useAuthMe';
+import { useCompanyDefaults } from '@/hooks/useCompanyDefaults';
 import { useCustomFieldFilters } from '@/hooks/useCustomFieldFilters';
 import { resolveTranslatedError } from '@/lib/i18n/messages';
 import { amountInputText, parseLocaleDecimal } from '@/lib/i18n/number-format';
@@ -133,6 +135,7 @@ export default function CataloguePage() {
       heading: 'Products & Services',
       subtitle: 'Manage reusable products and services for fast quote creation.',
       newItem: 'New item',
+      importItems: 'Import',
       loadingError: 'Failed to load catalogue items',
       loadItemFailed: 'Failed to load item details',
       searchPlaceholder: 'Search by name, type or description...',
@@ -210,6 +213,7 @@ export default function CataloguePage() {
       heading: 'Produits & Services',
       subtitle: 'Gérez des produits et services réutilisables pour créer des devis rapidement.',
       newItem: 'Nouvel élément',
+      importItems: 'Importer',
       loadingError: 'Impossible de charger les éléments du catalogue',
       loadItemFailed: 'Impossible de charger le détail de cet élément',
       searchPlaceholder: 'Rechercher par nom, type ou description...',
@@ -323,6 +327,11 @@ export default function CataloguePage() {
     canManageCatalogue ||
     (user?.featureFlags?.businessCenter !== false && hasModuleActionAccess({ role: user?.role, modulePermissions: user?.modulePermissions, moduleKey: 'projectFinancials', action: 'view' }));
   const canExportCatalogue = hasModuleActionAccess({ role: user?.role, modulePermissions: user?.modulePermissions, moduleKey: 'catalogue', action: 'export' });
+  // Client report 17 Dec 2026 (F1): catalogue import (catalogue:create, like POST /api/catalogue/import).
+  const canImportCatalogue = hasModuleActionAccess({ role: user?.role, modulePermissions: user?.modulePermissions, moduleKey: 'catalogue', action: 'create' });
+  const canReadDefaults = hasModuleActionAccess({ role: user?.role, modulePermissions: user?.modulePermissions, moduleKey: 'settings', action: 'view' });
+  const { data: companyDefaults } = useCompanyDefaults(canReadDefaults);
+  const [importOpen, setImportOpen] = useState(false);
   const cfFilters = useCustomFieldFilters();
 
   useEffect(() => {
@@ -753,6 +762,12 @@ export default function CataloguePage() {
             {canExportCatalogue ? (
               <ListExportMenu path="/api/catalogue/export" fileBase="catalogue" buildParams={() => new URLSearchParams(queryString)} />
             ) : null}
+            {canImportCatalogue ? (
+              <Button type="button" variant="outline" className="w-full sm:w-auto h-10" onClick={() => setImportOpen(true)} data-testid="catalogue-import-open">
+                <UploadIcon className="size-4" />
+                {t.importItems}
+              </Button>
+            ) : null}
             {canManageCatalogue ? (
               <Button type="button" data-tour-catalogue-new-item className="w-full sm:w-auto h-10" onClick={() => setCreateOpen(true)}>
                 <PlusIcon className="size-4" />
@@ -1066,6 +1081,12 @@ export default function CataloguePage() {
           </DialogFooter>
         </DialogContent>
       </Dialog>
+      <CatalogueImportDialog
+        open={importOpen}
+        onOpenChange={setImportOpen}
+        defaultVatRate={companyDefaults?.defaults.defaultVatRate ?? 17}
+        onImported={loadItems}
+      />
     </CrmShell>
   );
 }

@@ -163,18 +163,23 @@ async function readXlsx(bytes: Uint8Array): Promise<{ rows: Array<{ row: number;
 }
 
 /** How many headers of a row are known (used to find the header row below a title). */
-function knownHeaderCount(cells: readonly string[]): number {
-  return cells.filter((cell) => matchHeader(cell) !== null).length;
+/** True when a header names a known field (the contact fields by default; F1: the catalogue import passes its own). */
+export type KnownHeader = (header: string) => boolean;
+
+const isContactHeader: KnownHeader = (header) => matchHeader(header) !== null;
+
+function knownHeaderCount(cells: readonly string[], isKnown: KnownHeader): number {
+  return cells.filter((cell) => isKnown(cell)).length;
 }
 
 /** Rows of a file → headers + data rows. The header row is the one, among the first 10 filled rows, with the most known headers. */
-export function toImportTable(rawRows: ReadonlyArray<{ row: number; cells: string[] }>, sheetName: string | null = null): ClientImportTable {
+export function toImportTable(rawRows: ReadonlyArray<{ row: number; cells: string[] }>, sheetName: string | null = null, isKnown: KnownHeader = isContactHeader): ClientImportTable {
   const filled = rawRows.filter((row) => !isEmptyRow(row.cells));
   if (filled.length === 0) throw new ClientImportFileError('empty');
   let headerIndex = 0;
   let best = -1;
   filled.slice(0, 10).forEach((row, index) => {
-    const count = knownHeaderCount(row.cells);
+    const count = knownHeaderCount(row.cells, isKnown);
     if (count > best) {
       best = count;
       headerIndex = index;
@@ -190,13 +195,13 @@ export function toImportTable(rawRows: ReadonlyArray<{ row: number; cells: strin
 }
 
 /** A .csv (";" or ",", UTF-8 with or without BOM, Windows-1252) or .xlsx file → table. */
-export async function parseClientImportFile(bytes: Uint8Array, fileName: string): Promise<ClientImportTable> {
+export async function parseClientImportFile(bytes: Uint8Array, fileName: string, isKnown: KnownHeader = isContactHeader): Promise<ClientImportTable> {
   const kind = fileKind(fileName);
   if (!kind) throw new ClientImportFileError('unsupported');
   if (bytes.byteLength > CLIENT_IMPORT_MAX_BYTES) throw new ClientImportFileError('tooLarge');
-  if (kind === 'csv') return toImportTable(readCsvText(decodeText(bytes)));
+  if (kind === 'csv') return toImportTable(readCsvText(decodeText(bytes)), null, isKnown);
   const sheet = await readXlsx(bytes);
-  return toImportTable(sheet.rows, sheet.sheetName);
+  return toImportTable(sheet.rows, sheet.sheetName, isKnown);
 }
 
 // ---------------------------------------------------------------------------------------------------------------

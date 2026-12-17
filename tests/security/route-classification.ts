@@ -173,6 +173,7 @@ export const ROUTE_CLASSIFICATION: Record<string, RouteClass> = {
   "/api/clients/[id]": "company",
   "/api/clients/export": "company", // M02/B3 list export
   "/api/clients/import": "company", // client report 16 Dec 2026: contact import (clients:create)
+  "/api/catalogue/import": "company", // client report 17 Dec 2026 (F1): catalogue import (catalogue:create)
   "/api/clients/[id]/attachments": "company",
   "/api/clients/[id]/attachments/[attachmentId]": "company",
   "/api/clients/[id]/attachments/[attachmentId]/file": "company",
