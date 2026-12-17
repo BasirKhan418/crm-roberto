@@ -171,7 +171,7 @@ export async function sendPaymentReceiptForSucceededPayment({
   try {
     const invoice = await Invoice.findOne(scopedFilter(tenant, 'userId', { _id: claimedPayment.invoiceId }))
       .select(
-        '_id userId companyId clientId invoiceNumber quoteNumber date dueDate status lineItems totalExcludingTax totalVat totalIncludingTax retention depositPercentage notes clientSnapshot customFields'
+        '_id userId companyId clientId invoiceNumber quoteNumber date dueDate status lineItems totalExcludingTax totalVat totalIncludingTax retention invoiceKind creditedAmountExclTax creditedAmountInclTax totalExcludingTax depositPercentage notes clientSnapshot customFields'
       )
       .lean<(InvoiceForPaymentReceipt & { retention?: InvoiceRetention | null }) | null>();
 
@@ -230,6 +230,7 @@ export async function sendPaymentReceiptForSucceededPayment({
       to: recipientEmail,
       clientName: invoice.clientSnapshot?.fullName || 'Client',
       invoiceNumber: invoice.invoiceNumber,
+      logoUrl: (companyProfile as { logoUrl?: string | null } | null)?.logoUrl ?? null,
       amount: formatEurFromCents(claimedPayment.amount, locale),
       paymentMethod: claimedPayment.method,
       paymentType: claimedPayment.type,

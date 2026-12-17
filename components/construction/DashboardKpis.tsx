@@ -27,7 +27,7 @@ import {
 import { KpiProgressRing, KpiTile } from '@/components/construction/KpiTile';
 import { useLocale } from '@/components/providers/locale-provider';
 import { Skeleton } from '@/components/ui/skeleton';
-import type { DashboardKpis as DashboardKpisData } from '@/lib/construction/dashboard-types';
+import type { DashboardKpis as DashboardKpisData, DashboardStatus } from '@/lib/construction/dashboard-types';
 import {
   buildKpiTiles,
   formatCount,
@@ -49,6 +49,8 @@ export type DashboardKpisProps = {
   upcomingDays?: number;
   /** Optional: the tile action currently applied (rendered aria-pressed). */
   activeAction?: KpiAction | null;
+  /** Client report 17 Dec 2026 (R12): the status filter (the « Marché » / « Facturé » tiles say which chantiers they cover). */
+  statuses?: readonly DashboardStatus[] | null;
 };
 
 const ICON_CLASS = 'size-3.5';
@@ -69,7 +71,7 @@ const ICONS: Record<string, ReactNode> = {
 
 const GRID = 'grid grid-cols-2 gap-2 md:grid-cols-3 xl:grid-cols-6';
 
-export default function DashboardKpis({ kpis, onAction, upcomingDays, activeAction }: DashboardKpisProps) {
+export default function DashboardKpis({ kpis, onAction, upcomingDays, activeAction, statuses }: DashboardKpisProps) {
   const { locale } = useLocale();
   const t = (key: string, vars?: Record<string, string | number>) => translate(locale, `construction.kpi.${key}`, vars);
 
@@ -89,12 +91,15 @@ export default function DashboardKpis({ kpis, onAction, upcomingDays, activeActi
     );
   }
 
-  const rows = buildKpiTiles(kpis);
+  const rows = buildKpiTiles(kpis, statuses);
 
   const renderTile = (model: KpiTileModel) => {
     const label = model.apiKey === 'upcomingCount' ? t('upcomingCount', { days: upcomingDaysOf(upcomingDays) }) : t(model.apiKey);
     const isMoney = model.kind === 'money';
     const footnotes: Array<{ key: string; text: string; testId?: string; rawValue?: number }> = [];
+    if (model.scope) {
+      footnotes.push({ key: 'scope', text: t(`scope.${model.scope}`), testId: `cd-kpi-${model.apiKey}-scope` });
+    }
     if (model.ring !== undefined) {
       footnotes.push({ key: 'ratio', text: t('completedOfContract', { pct: formatPct(locale, model.ring * 100) }) });
     }

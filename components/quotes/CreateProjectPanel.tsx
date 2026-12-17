@@ -9,14 +9,17 @@ import { useMemo, useState } from 'react';
 import { useRouter } from 'next/navigation';
 
 import { toast } from 'sonner';
+import useSWR from 'swr';
 
 import { ResponsivePanel } from '@/components/business/ResponsivePanel';
 import { useLocale } from '@/components/providers/locale-provider';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
+import { CountrySelect } from '@/components/ui/country-select';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { apiFieldErrors, apiMessageText, sendBusinessRequest } from '@/hooks/business-query';
+import { fetchJson } from '@/hooks/useCustomFields';
 import { useCompanyUsers } from '@/hooks/useCompanyUsers';
 import { useAuthMe } from '@/hooks/useAuthMe';
 import { useActiveWorkflow } from '@/hooks/useWorkflows';
@@ -25,6 +28,7 @@ import { statusForStep, stepForStatus } from '@/lib/projects/step-status';
 import { showsConstruction } from '@/lib/industry/modules';
 import { splitSiteAddress } from '@/lib/quotes/terms';
 import { translate } from '@/lib/i18n/messages';
+import { countryCodeOrFallback } from '@/lib/countries';
 import { QUOTE_PROJECT_START_STATUSES } from '@/validators/work-item.schema';
 
 export type QuoteForProject = {
@@ -56,11 +60,17 @@ type FormState = {
   includeMaterialsFromQuote: boolean;
 };
 
+/** Client report 17 Dec 2026 (R14): the quote is signed, so the chantier never starts at « Prospect » (draft). */
+export function isQuoteProjectStartStatus(status: string | null | undefined): status is FormState['status'] {
+  return (QUOTE_PROJECT_START_STATUSES as readonly string[]).includes(status ?? '');
+}
+
 /**
  * Name = the quote's subject, else "<client> · <quote number>"; site = the quote's site address, else the client's
- * address (country only when it is a 2-letter code); dates = the quote's planned dates.
+ * address; dates = the quote's planned dates. Client report 17 Dec 2026 (R15): the country becomes an ISO code
+ * (« Luxembourg » → LU, French / English names, any case or accents), else the company's country, else empty.
  */
-export function initialProjectForm(quote: QuoteForProject): FormState {
+export function initialProjectForm(quote: QuoteForProject, companyCountry?: string | null): FormState {
   const client = quote.clientSnapshot.companyName?.trim() || quote.clientSnapshot.fullName.trim();
   const address = quote.clientSnapshot.addressDetails ?? {};
   const site = splitSiteAddress(quote.siteAddress);
@@ -71,7 +81,7 @@ export function initialProjectForm(quote: QuoteForProject): FormState {
     street: site ? site.street : [address.streetNumber, address.streetName].map((part) => (part ?? '').trim()).filter(Boolean).join(' '),
     postalCode: site ? site.postalCode : (address.postalCode ?? '').trim(),
     city: site ? site.city : (address.city ?? '').trim(),
-    country: /^[A-Za-z]{2}$/.test(country) ? country.toUpperCase() : '',
+    country: countryCodeOrFallback(country, companyCountry) ?? (/^[A-Za-z]{2}$/.test(country) ? country.toUpperCase() : ''),
     startDate: quote.plannedStartDate ? String(quote.plannedStartDate).slice(0, 10) : '',
     endDate: quote.plannedEndDate ? String(quote.plannedEndDate).slice(0, 10) : '',
     supervisorId: '',
@@ -97,6 +107,10 @@ export function CreateProjectPanel({ quote, open, onOpenChange }: { quote: Quote
   const supervisorValue = supervisorTouched || state.supervisorId ? state.supervisorId : meInTeam && me ? me.id : '';
 
   const set = <K extends keyof FormState>(key: K, value: FormState[K]) => setState((prev) => ({ ...prev, [key]: value }));
+  // Client report 17 Dec 2026 (R15): no recognised country on the quote / client → the company's (until changed).
+  const { data: profile } = useSWR<{ profile?: { country?: string | null } }>(open ? '/api/cprofile' : null, fetchJson, { revalidateOnFocus: false });
+  const [countryTouched, setCountryTouched] = useState(false);
+  const countryValue = countryTouched || state.country ? state.country : (countryCodeOrFallback(null, profile?.profile?.country) ?? '');
   // Client report B8: a trade with project steps picks the step people will see (Signé, Préparation, En cours…).
   const { workflow } = useActiveWorkflow('project');
   const stepOptions = useMemo(
@@ -104,10 +118,8 @@ export function CreateProjectPanel({ quote, open, onOpenChange }: { quote: Quote
       workflow
         ? [...workflow.steps]
             .sort((a, b) => a.order - b.order)
-            .filter((step) => {
-              const status = statusForStep(workflow, step.key);
-              return status === 'draft' || status === 'planned' || status === 'in_progress';
-            })
+            // Client report 17 Dec 2026 (R14): « Prospect » (draft) steps are not offered for a signed quote.
+            .filter((step) => isQuoteProjectStartStatus(statusForStep(workflow, step.key)))
         : [],
     [workflow]
   );
@@ -119,7 +131,7 @@ export function CreateProjectPanel({ quote, open, onOpenChange }: { quote: Quote
     event.preventDefault();
     setSaving(true);
     setErrors({});
-    const site = { street: state.street, postalCode: state.postalCode, city: state.city, country: state.country };
+    const site = { street: state.street, postalCode: state.postalCode, city: state.city, country: countryValue };
     const body: Record<string, unknown> = {
       name: state.name,
       status: state.status,
@@ -169,7 +181,7 @@ export function CreateProjectPanel({ quote, open, onOpenChange }: { quote: Quote
                 const key = event.target.value;
                 setChosenStep(key);
                 const status = statusForStep(workflow, key);
-                if (status === 'draft' || status === 'planned' || status === 'in_progress') set('status', status);
+                if (isQuoteProjectStartStatus(status)) set('status', status);
               }}
             >
               {stepOptions.map((step) => (
@@ -211,7 +223,7 @@ export function CreateProjectPanel({ quote, open, onOpenChange }: { quote: Quote
             <Label htmlFor="quote-project-street">{p('street')}</Label>
             <Input id="quote-project-street" data-testid="quote-project-street" value={state.street} maxLength={200} onChange={(event) => set('street', event.target.value)} />
           </div>
-          <div className="grid grid-cols-1 gap-2 sm:grid-cols-[1fr_2fr_0.8fr]">
+          <div className="grid grid-cols-1 gap-2 sm:grid-cols-[1fr_2fr_1.3fr]">
             <div className="space-y-1.5">
               <Label htmlFor="quote-project-postal">{p('postalCode')}</Label>
               <Input id="quote-project-postal" value={state.postalCode} maxLength={20} onChange={(event) => set('postalCode', event.target.value)} />
@@ -222,7 +234,16 @@ export function CreateProjectPanel({ quote, open, onOpenChange }: { quote: Quote
             </div>
             <div className="space-y-1.5">
               <Label htmlFor="quote-project-country">{p('country')}</Label>
-              <Input id="quote-project-country" value={state.country} maxLength={2} onChange={(event) => set('country', event.target.value.toUpperCase())} />
+              <CountrySelect
+                id="quote-project-country"
+                testId="quote-project-country"
+                value={countryValue}
+                locale={locale}
+                onChange={(value) => {
+                  setCountryTouched(true);
+                  set('country', value);
+                }}
+              />
             </div>
           </div>
           {fieldError('siteAddress.country')}

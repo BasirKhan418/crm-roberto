@@ -20,7 +20,7 @@ const footerText: Record<Locale, string> = {
 };
 
 export function authEmailLayout({ title, locale, content }: AuthEmailLayoutOptions): string {
-  const appName = 'ROBY HUB';
+  const appName = 'ROBY-HUB';
   const year = new Date().getFullYear();
 
   return `<!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Transitional//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-transitional.dtd">
@@ -35,6 +35,8 @@ export function authEmailLayout({ title, locale, content }: AuthEmailLayoutOptio
     table { border-spacing:0; border-collapse:collapse; }
     td { padding:0; }
     img { border:0; display:block; }
+    /* Client report 17 Dec 2026 (I17): a visited / hovered button link stays white on the dark button. */
+    a.cta-button, a.cta-button:link, a.cta-button:visited, a.cta-button:hover, a.cta-button:active, a.cta-button span { color:#ffffff !important; text-decoration:none !important; }
     @media screen and (max-width: 600px) {
       .main { width:100% !important; }
       .content-cell { padding:24px 18px !important; }

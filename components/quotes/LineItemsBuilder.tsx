@@ -9,8 +9,8 @@ import LineItemRow, { type CatalogueItemOption, type QuoteLineItem } from '@/com
 import { translate } from '@/lib/i18n/messages';
 import { isStructuredLineList } from '@/lib/quote-calculations';
 import {
-  LINE_GRID,
   lineCellClass,
+  lineGridClass,
   lineLevels,
   type LineCell,
   adjacentPriceIndex,
@@ -331,7 +331,7 @@ export default function LineItemsBuilder({ lineItems, onChange, mode = 'quote', 
         {error && !pickerOpen ? <ErrorMessage message={error} /> : null}
 
         {/* Test report C7: from md up each line is a two-level grid that fits the page width (no sideways scroll,
-            Total TTC always visible), on one line from 1680 px. The header uses the same grid and the same side
+            Total TTC always visible), on one row from xl (client report 17 Dec 2026, R3). The header uses the same grid and the same side
             padding as a line (px-3.5 + 1 px border, client report 16 Dec 2026), so each label sits over its cell. */}
         <HorizontalScrollArea
           arrowsAt="top"
@@ -340,11 +340,11 @@ export default function LineItemsBuilder({ lineItems, onChange, mode = 'quote', 
           contentClassName="space-y-3"
         >
         <div
-          className={`hidden items-center gap-x-2 gap-y-1 rounded-md border border-dashed border-border/70 bg-secondary/30 px-3.5 py-1.5 text-xs font-semibold uppercase text-muted-foreground md:grid ${LINE_GRID}`}
+          className={`hidden items-center gap-x-2 gap-y-1 rounded-md border border-dashed border-border/70 bg-secondary/30 px-3.5 py-1.5 text-xs font-semibold uppercase text-muted-foreground md:grid ${lineGridClass(structured)}`}
           data-testid="quote-lines-header"
         >
           {lineLevels(structured).flat().map((name) => (
-            <span key={name} className={`truncate ${lineCellClass(name, structured)} ${RIGHT_ALIGNED_CELLS.has(name) ? 'text-right' : ''}`}>
+            <span key={name} title={headerLabel(name) || undefined} className={`truncate ${lineCellClass(name, structured)} ${RIGHT_ALIGNED_CELLS.has(name) ? 'text-right' : ''}`}>
               {headerLabel(name)}
             </span>
           ))}

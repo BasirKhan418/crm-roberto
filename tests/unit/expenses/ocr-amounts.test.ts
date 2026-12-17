@@ -80,7 +80,8 @@ describe("projectInText", () => {
   it("no match or several matches give null", () => {
     expect(projectInText("Facture sans référence", projects)).toBeNull();
     expect(projectInText("CH-2026-004 et CH-2026-005", projects)).toBeNull();
-    // A short name ("Rénovation façade") is not specific enough on its own.
-    expect(projectInText("rénovation façade", projects)).toBeNull();
+    // Client report 17 Dec 2026 (R19): a 2-word name ("Rénovation façade") is now enough; a single word is not.
+    expect(projectInText("rénovation façade", projects)).toBe("p1");
+    expect(projectInText("rénovation", projects)).toBeNull();
   });
 });

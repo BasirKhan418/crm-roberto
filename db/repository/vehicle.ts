@@ -589,7 +589,8 @@ export async function vehicleHistory(params: { companyId: ObjectId; scope: Tenan
       .limit(limit)
       .select("quoteNumber subject status date totalIncludingTax vehicleSnapshot")
       .lean<Array<{ _id: ObjectId; quoteNumber: string; subject?: string | null; status: string; date?: Date; totalIncludingTax?: number; vehicleSnapshot?: VehicleSnapshot | null }>>(),
-    Invoice.find(scopedFilter(params.scope, "userId", { vehicleId }))
+    // Client report 17 Dec 2026 (I8): a draft invoice (not numbered yet) is part of the vehicle history too.
+    Invoice.find(scopedFilter(params.scope, "userId", { vehicleId, status: { $in: ["draft", "unpaid", "partial_paid", "paid", "overdue"] } }))
       .sort({ date: -1 })
       .limit(limit)
       .select("invoiceNumber subject status date totalIncludingTax vehicleSnapshot")

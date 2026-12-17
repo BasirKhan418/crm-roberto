@@ -28,10 +28,17 @@ import {
   type ProjectMediaView,
 } from "@/db/repository/project-media";
 import { emitActivityChanged } from "@/lib/activity-events";
-import { businessToday, dayDate } from "@/lib/calendar/view";
-import type {
-  DailyReportStatus,
-  DailyReportWeather,
+import {
+  addDays,
+  businessToday,
+  dayDate,
+  zonedDay,
+  zonedWallTimeToUtc,
+} from "@/lib/calendar/view";
+import {
+  DAILY_REPORT_PDF_ORIGINAL_MAX_BYTES,
+  type DailyReportStatus,
+  type DailyReportWeather,
 } from "@/lib/daily-reports/constants";
 import {
   canDeleteReport,
@@ -137,6 +144,8 @@ export type DailyReportView = {
   visitors: string | null;
   hasProblems: boolean;
   mediaIds: string[];
+  /** Client report 17 Dec 2026 I13/R27: photos of the report = linked media + the project's photos of that day. */
+  photoCount: number;
   status: DailyReportStatus;
   author: Person;
   updatedBy: Person;
@@ -176,7 +185,7 @@ async function enrich(
   const workItemIds = uniqueIds(
     rows.flatMap((row) => row.workItemIds ?? []).map(String),
   );
-  const [users, workItems] = await Promise.all([
+  const [users, workItems, dayPhotos] = await Promise.all([
     userIds.length
       ? User.find({ _id: { $in: userIds.map(oid) }, companyId })
           .select("_id name")
@@ -193,11 +202,17 @@ async function enrich(
             }>
           >()
       : Promise.resolve([]),
+    sameDayPhotosOfRows(companyId, rows, "_id capturedAt createdAt"),
   ]);
   const names = new Map(
     users.map((user) => [String(user._id), user.name ?? ""]),
   );
   const items = new Map(workItems.map((item) => [String(item._id), item]));
+  const photoCountOf = (row: DailyReportRow) =>
+    new Set([
+      ...(row.mediaIds ?? []).map(String),
+      ...(dayPhotos.get(photoGroupKey(row.projectId, dayOf(row.date))) ?? []).map((item) => String(item._id)),
+    ]).size;
   const person = (id: ObjectIdT | null | undefined): Person =>
     id ? { _id: String(id), name: names.get(String(id)) ?? "" } : null;
   return rows.map((row) => {
@@ -240,6 +255,7 @@ async function enrich(
       visitors: row.visitors ?? null,
       hasProblems: hasProblems(row),
       mediaIds: (row.mediaIds ?? []).map(String),
+      photoCount: photoCountOf(row),
       status: row.status,
       author: person(row.authorId),
       updatedBy: person(row.updatedBy),
@@ -352,23 +368,113 @@ async function findRow(
   }).lean<DailyReportRow | null>();
 }
 
+// ── same-day photos (Client report 17 Dec 2026 I13/R27) ──────────────────────
+// A report shows its linked media (mediaIds) AND the project's photos taken that day (capturedAt, else createdAt, in
+// the Luxembourg business day), e.g. added in Documents › Photos. Deduplicated, ordered by time.
+
+type TimedMedia = { _id: ObjectIdT; capturedAt?: Date | null; createdAt?: Date | null };
+
+const photoGroupKey = (projectId: IdLike, day: string) => `${String(projectId)}|${day}`;
+const mediaTime = (item: TimedMedia) =>
+  new Date(item.capturedAt ?? item.createdAt ?? 0).getTime();
+const byTime = (a: TimedMedia, b: TimedMedia) =>
+  mediaTime(a) - mediaTime(b) || String(a._id).localeCompare(String(b._id));
+
+/** UTC bounds [start, end) of Luxembourg days from…to (inclusive). */
+function businessDayBounds(from: string, to: string) {
+  return {
+    start: zonedWallTimeToUtc(from, "00:00"),
+    end: zonedWallTimeToUtc(addDays(to, 1), "00:00"),
+  };
+}
+
+/**
+ * Live photos of a project taken between two Luxembourg days (inclusive). Both branches of the $or use the
+ * { companyId, projectId, capturedAt } index (capturedAt null = an item without a capture date, then createdAt).
+ */
+async function sameDayPhotos<T extends TimedMedia>(
+  companyId: ObjectIdT,
+  projectId: IdLike,
+  from: string,
+  to: string,
+  select?: string,
+): Promise<T[]> {
+  const { start, end } = businessDayBounds(from, to);
+  const query = ProjectMedia.find({
+    companyId,
+    projectId: oid(projectId),
+    kind: "photo",
+    deletedAt: null,
+    $or: [
+      { capturedAt: { $gte: start, $lt: end } },
+      { capturedAt: null, createdAt: { $gte: start, $lt: end } },
+    ],
+  }).sort({ capturedAt: 1, _id: 1 });
+  if (select) query.select(select);
+  return query.lean<T[]>();
+}
+
+/** Same-day photos of report rows, grouped by photoGroupKey(projectId, day). One query per project. */
+async function sameDayPhotosOfRows<T extends TimedMedia>(
+  companyId: ObjectIdT,
+  rows: Array<Pick<DailyReportRow, "projectId" | "date">>,
+  select?: string,
+): Promise<Map<string, T[]>> {
+  const groups = new Map<string, T[]>();
+  const days = new Map<string, { projectId: ObjectIdT; days: string[] }>();
+  for (const row of rows) {
+    const key = String(row.projectId);
+    const entry = days.get(key) ?? { projectId: row.projectId, days: [] };
+    entry.days.push(dayOf(row.date));
+    days.set(key, entry);
+  }
+  await Promise.all(
+    [...days.values()].map(async (entry) => {
+      const sorted = [...entry.days].sort();
+      const wanted = new Set(sorted);
+      const items = await sameDayPhotos<T>(
+        companyId,
+        entry.projectId,
+        sorted[0],
+        sorted[sorted.length - 1],
+        select,
+      );
+      for (const item of items) {
+        const day = zonedDay(new Date(item.capturedAt ?? item.createdAt ?? 0));
+        if (!wanted.has(day)) continue;
+        const key = photoGroupKey(entry.projectId, day);
+        groups.set(key, [...(groups.get(key) ?? []), item]);
+      }
+    }),
+  );
+  return groups;
+}
+
+/** Linked media + same-day photos, without duplicates, ordered by time. */
+function mergePhotos<T extends TimedMedia>(linked: T[], sameDay: T[]): T[] {
+  const byId = new Map<string, T>();
+  for (const item of [...linked, ...sameDay]) byId.set(String(item._id), item);
+  return [...byId.values()].sort(byTime);
+}
+
 async function photosOf(
   companyId: ObjectIdT,
   row: DailyReportRow,
 ): Promise<ProjectMediaView[]> {
   const ids = row.mediaIds ?? [];
-  if (ids.length === 0) return [];
-  const media = await ProjectMedia.find({
-    companyId,
-    projectId: row.projectId,
-    _id: { $in: ids },
-    deletedAt: null,
-  }).lean<ProjectMediaRow[]>();
-  const byId = new Map(media.map((item) => [String(item._id), item]));
-  const ordered = ids
-    .map((id) => byId.get(String(id)))
-    .filter((item): item is ProjectMediaRow => Boolean(item));
-  return serializeMedia(companyId, ordered);
+  const day = dayOf(row.date);
+  const [linked, sameDay] = await Promise.all([
+    ids.length
+      ? ProjectMedia.find({
+          companyId,
+          projectId: row.projectId,
+          _id: { $in: ids },
+          deletedAt: null,
+        }).lean<ProjectMediaRow[]>()
+      : Promise.resolve([] as ProjectMediaRow[]),
+    sameDayPhotos<ProjectMediaRow>(companyId, row.projectId, day, day),
+  ]);
+  return serializeMedia(companyId, mergePhotos(linked, sameDay));
 }
 
 /** The report of one day (with its photos), or null. */
@@ -689,10 +795,42 @@ export type DailyReportPdfSource = {
   };
   reports: Array<
     DailyReportView & {
-      photos: Array<{ displayKey: string | null; name: string }>;
+      photos: Array<{
+        displayKey: string | null;
+        /**
+         * Client report 17 Dec 2026 I13/R27: the original object, when the display rendition is not ready yet and the
+         * original is a JPEG / PNG small enough to embed (DAILY_REPORT_PDF_ORIGINAL_MAX_BYTES). Null otherwise.
+         */
+        fallback: { key: string; mimeType: "image/jpeg" | "image/png" } | null;
+        name: string;
+      }>;
     }
   >;
 };
+
+/**
+ * Client report 17 Dec 2026 I13/R27: the original of a photo can stand in for its display rendition in the PDF when
+ * it is a JPEG / PNG of at most DAILY_REPORT_PDF_ORIGINAL_MAX_BYTES (other formats, e.g. HEIC, need the worker).
+ */
+export function pdfOriginalFallback(
+  original:
+    | { storageKey?: string | null; mimeType?: string | null; sizeBytes?: number | null }
+    | null
+    | undefined,
+): { key: string; mimeType: "image/jpeg" | "image/png" } | null {
+  const key = original?.storageKey;
+  const mime = (original?.mimeType ?? "").toLowerCase();
+  const mimeType =
+    mime === "image/jpeg" || mime === "image/jpg"
+      ? "image/jpeg"
+      : mime === "image/png"
+        ? "image/png"
+        : null;
+  const size = original?.sizeBytes;
+  if (!key || !mimeType) return null;
+  if (typeof size !== "number" || size <= 0 || size > DAILY_REPORT_PDF_ORIGINAL_MAX_BYTES) return null;
+  return { key, mimeType };
+}
 
 /** Reports of the range (oldest first) with their photos' display keys, for the PDF. Range rules as the list. */
 export async function loadDailyReportsForPdf(params: {
@@ -735,36 +873,47 @@ export async function loadDailyReportsForPdf(params: {
   ]);
   if (!project) return fail(404, "projects.notFound");
   if (rows.length === 0) return fail(404, "dailyReports.notFound");
+  type PdfMedia = TimedMedia & {
+    title?: string | null;
+    original?: {
+      originalName?: string | null;
+      storageKey?: string | null;
+      mimeType?: string | null;
+      sizeBytes?: number | null;
+    };
+    display?: { storageKey?: string | null };
+  };
+  const pdfSelect =
+    "_id title original.originalName original.storageKey original.mimeType original.sizeBytes display.storageKey capturedAt createdAt";
   const mediaIds = rows.flatMap((row) => row.mediaIds ?? []);
-  const media = mediaIds.length
-    ? await ProjectMedia.find({
-        companyId,
-        projectId,
-        _id: { $in: mediaIds },
-        kind: "photo",
-        deletedAt: null,
-      })
-        .select("_id title original.originalName display.storageKey")
-        .lean<
-          Array<{
-            _id: ObjectIdT;
-            title?: string | null;
-            original?: { originalName?: string | null };
-            display?: { storageKey?: string | null };
-          }>
-        >()
-    : [];
+  const [media, dayPhotos] = await Promise.all([
+    mediaIds.length
+      ? ProjectMedia.find({
+          companyId,
+          projectId,
+          _id: { $in: mediaIds },
+          kind: "photo",
+          deletedAt: null,
+        })
+          .select(pdfSelect)
+          .lean<PdfMedia[]>()
+      : Promise.resolve([] as PdfMedia[]),
+    sameDayPhotosOfRows<PdfMedia>(companyId, rows, pdfSelect),
+  ]);
   const byId = new Map(media.map((item) => [String(item._id), item]));
   const views = await enrich(companyId, rows, params.actor);
   const reports = views.map((view, index) => ({
     ...view,
-    photos: (rows[index].mediaIds ?? [])
-      .map((id) => byId.get(String(id)))
-      .filter((item): item is NonNullable<typeof item> => Boolean(item))
-      .map((item, position) => ({
-        displayKey: item.display?.storageKey ?? null,
-        name: item.title || item.original?.originalName || `#${position + 1}`,
-      })),
+    photos: mergePhotos(
+      (rows[index].mediaIds ?? [])
+        .map((id) => byId.get(String(id)))
+        .filter((item): item is PdfMedia => Boolean(item)),
+      dayPhotos.get(photoGroupKey(projectId, view.date)) ?? [],
+    ).map((item, position) => ({
+      displayKey: item.display?.storageKey ?? null,
+      fallback: pdfOriginalFallback(item.original),
+      name: item.title || item.original?.originalName || `#${position + 1}`,
+    })),
   }));
   for (const row of rows)
     await audit(row, "exported", params.actor, { fieldName: "pdf" });

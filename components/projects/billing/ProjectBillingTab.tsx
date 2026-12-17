@@ -42,13 +42,16 @@ type DialogState = { kind: 'wizard'; prefill: WizardPrefill | null } | { kind: '
  * notes, the "New invoice" wizard (invoices:create), credit notes (invoices:manage) and the invoicing schedule.
  * Every amount is the server's (summary / previews); issued invoices are immutable (no edit action here).
  */
-export function ProjectBillingTab({ projectId }: { projectId: string }) {
+export function ProjectBillingTab({ projectId, projectStatus = null }: { projectId: string; projectStatus?: string | null }) {
   const { locale } = useLocale();
   const t = (key: string, vars?: Record<string, string | number>) => translate(locale, `billing.ui.${key}`, vars);
   const isMobile = useIsMobile();
   const { user } = useAuthMe();
   const access = (moduleKey: 'invoices', action: 'create' | 'manage') => hasModuleActionAccess({ role: user?.role, modulePermissions: user?.modulePermissions, moduleKey, action });
-  const canIssue = access('invoices', 'create');
+  // Client report 17 Dec 2026 (I4): a cancelled project is no longer invoiced (credit notes stay possible); a closed
+  // project only takes its final invoice (the server refuses the other kinds) and its schedule is frozen.
+  const canIssue = access('invoices', 'create') && projectStatus !== 'cancelled';
+  const scheduleEditable = canIssue && projectStatus !== 'completed';
   const canCreditNote = access('invoices', 'manage');
   const { summary, isLoading, error, mutate } = useProjectBilling(projectId);
   const { project } = useProject(projectId);
@@ -126,16 +129,17 @@ export function ProjectBillingTab({ projectId }: { projectId: string }) {
             key={`${summary.schedule.updatedAt ?? 'none'}:${summary.schedule.entries.map((entry) => `${entry._id}:${entry.status}`).join(',')}`}
             projectId={projectId}
             schedule={summary.schedule}
+            invoiceNumbers={Object.fromEntries(summary.invoices.map((invoice) => [invoice.id, invoice.number]))}
             locale={locale}
             isMobile={isMobile}
-            canEdit={canIssue}
+            canEdit={scheduleEditable}
             onSaved={refresh}
             onReview={(entry) => setDialog({ kind: 'wizard', prefill: { ...wizardPrefillOfEntry(entry, locale), scheduleEntryId: entry._id } })}
           />
         </>
       )}
 
-      {dialog?.kind === 'wizard' ? <NewInvoiceWizard projectId={projectId} locale={locale} defaultRecipient={defaultRecipient} clientHasAddress={billedClientHasAddress} billedClientId={billedClientId} prefill={dialog.prefill} onOpenChange={(open) => (open ? undefined : close())} onIssued={refresh} /> : null}
+      {dialog?.kind === 'wizard' ? <NewInvoiceWizard projectId={projectId} locale={locale} defaultRecipient={defaultRecipient} clientHasAddress={billedClientHasAddress} billedClientId={billedClientId} prefill={dialog.prefill} scheduleEntries={summary?.schedule.entries ?? []} onOpenChange={(open) => (open ? undefined : close())} onIssued={refresh} /> : null}
       {dialog?.kind === 'creditNote' ? (
         <CreditNoteDialog invoiceId={dialog.invoice.id} invoiceNumber={dialog.invoice.number} locale={locale} onOpenChange={(open) => (open ? undefined : close())} onIssued={refresh} />
       ) : null}

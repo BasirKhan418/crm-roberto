@@ -39,6 +39,8 @@ export type DailyReportItem = {
   visitors: string | null;
   hasProblems: boolean;
   mediaIds: string[];
+  /** Client report 17 Dec 2026 I13/R27: linked media + the project's photos of that day. */
+  photoCount: number;
   status: DailyReportStatus;
   author: Person;
   updatedBy: Person;

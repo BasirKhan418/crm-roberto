@@ -131,6 +131,19 @@ const ClientSchema = new mongoose.Schema(
       default: null,
     },
 
+    // Client report 17 Dec 2026 (R24): job title (fonction / poste) and website of the contact.
+    jobTitle: {
+      type: String,
+      trim: true,
+      default: null,
+    },
+
+    website: {
+      type: String,
+      trim: true,
+      default: null,
+    },
+
     firstName: {
       type: String,
       trim: true,

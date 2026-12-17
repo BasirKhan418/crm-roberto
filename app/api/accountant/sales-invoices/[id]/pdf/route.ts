@@ -52,10 +52,11 @@ export async function GET(request: NextRequest, { params }: RouteParams) {
       (sum, item) => sum + item.baseUnitPriceExcludingTax * item.quantity,
       0
     );
+    // Client report 17 Dec 2026 B3/B4: the overall discount of the source quote is part of the discount shown.
     const totalDiscountExcludingTax = invoice.lineItems.reduce(
       (sum, item) => sum + item.discountAmountExcludingTax,
       0
-    );
+    ) + Math.max(0, Number(invoice.globalDiscountExcludingTax ?? 0));
     const depositPercentage = typeof invoice.depositPercentage === "number" ? invoice.depositPercentage : 100;
     const computedLineItems: InvoiceForPdf["lineItems"] = invoice.lineItems.map((item) => ({
       name: item.name,

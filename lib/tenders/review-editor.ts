@@ -8,6 +8,7 @@
  * was added in this session. The server accepts hiding for every row, so no extraction snapshot is needed here.
  */
 import type { TenderRowKind } from "@/lib/tenders/constants";
+import { lotNumberOf, splitNumbering } from "@/lib/tenders/numbering";
 
 export type EditorRow = {
   rowId: string;
@@ -136,7 +137,7 @@ export function importedTotals(rows: readonly EditorRow[]): { totalCents: number
  * v3 I15: display numbers "1.1, 1.2…" for the visible rows that have none, from the open section's number
  * (or the section's position). Rows that carry a number keep it. Pure: the stored rows are not changed.
  */
-export function autoNumbers(rows: readonly Pick<EditorRow, "rowId" | "kind" | "number" | "hidden">[]): Map<string, string> {
+export function autoNumbers(rows: readonly (Pick<EditorRow, "rowId" | "kind" | "number" | "hidden"> & { description?: string })[]): Map<string, string> {
   const numbers = new Map<string, string>();
   let sectionNumber: string | null = null;
   let sectionCount = 0;
@@ -146,7 +147,11 @@ export function autoNumbers(rows: readonly Pick<EditorRow, "rowId" | "kind" | "n
     if (row.kind === "section") {
       sectionCount += 1;
       itemCount = 0;
-      sectionNumber = (row.number ?? "").replace(/[.\s]+$/, "") || String(sectionCount);
+      // Client report 17 Dec 2026 B3/B4: a lot gives its own number (« LOT 03 » / « LOT 03 — FAÇADES » → "03"),
+      // never its position among the sections.
+      const titleLot = !row.number && row.description ? splitNumbering(row.description) : null;
+      const lot = lotNumberOf(row.number) ?? (titleLot && /^LOT/i.test(titleLot.number) ? lotNumberOf(titleLot.number) : null);
+      sectionNumber = lot ?? ((row.number ?? "").replace(/[.\s]+$/, "") || String(sectionCount));
       if (!row.number) numbers.set(row.rowId, sectionNumber);
       continue;
     }

@@ -1,4 +1,5 @@
 import ConnectEmailClient from "@/emails/connectEmailClient";
+import { emailLogoImg, withInlineLogo } from "@/lib/email-logo";
 import { getQuoteEmailTemplate } from "@/emails/quoteEmailTemplate";
 import { formatInvoiceDisplayNumber, getDocumentEmailLanguage, translate, type TranslationLocale } from '@/lib/i18n/messages';
 import { amendmentText, completionText } from '@/lib/garage/additional-work';
@@ -9,6 +10,8 @@ interface BaseSendParams {
   clientName: string;
   companyName: string;
   pdfBuffer?: Buffer;
+  /** Client report 17 Dec 2026 (I16): the company logo, sent as an inline image (never a remote URL). */
+  logoUrl?: string | null;
 }
 
 interface SendSignLinkParams extends BaseSendParams {
@@ -136,10 +139,13 @@ function buildDocumentEmailTemplate({
   links,
   showPdfAttached = true,
   includeGreeting = true,
+  logoUrl = null,
 }: {
   subject: string;
   companyName: string;
   clientName: string;
+  /** Client report 17 Dec 2026 (I16): when set, the header shows the logo (inline attachment, see lib/email-logo). */
+  logoUrl?: string | null;
   documentLabel: string;
   documentNumber: string;
   details: Array<{ label: string; value: string }>;
@@ -175,7 +181,7 @@ function buildDocumentEmailTemplate({
         `<table role="presentation" cellpadding="0" cellspacing="0" style="margin:24px 0 12px;">
            <tr>
              <td bgcolor="#1a2e44" style="background:#1a2e44;border-radius:6px;">
-               <a href="${escapeHtml(ctaUrl)}" style="display:inline-block;background:#1a2e44;color:#ffffff !important;padding:12px 20px;border-radius:6px;text-decoration:none;font-weight:600;"><span style="color:#ffffff !important;">${escapeHtml(ctaLabel)}</span></a>
+               <a href="${escapeHtml(ctaUrl)}" class="cta-button" style="display:inline-block;background:#1a2e44;color:#ffffff !important;padding:12px 20px;border-radius:6px;text-decoration:none;font-weight:600;"><span style="color:#ffffff !important;">${escapeHtml(ctaLabel)}</span></a>
              </td>
            </tr>
          </table>
@@ -202,6 +208,8 @@ function buildDocumentEmailTemplate({
     body { margin:0; padding:0; background:#ebedf0; font-family:Segoe UI, Roboto, Arial, sans-serif; }
     table { border-spacing:0; border-collapse:collapse; }
     img { border:0; }
+    /* Client report 17 Dec 2026 (I17): a visited / hovered button link stays white on the dark button. */
+    a.cta-button, a.cta-button:link, a.cta-button:visited, a.cta-button:hover, a.cta-button:active, a.cta-button span { color:#ffffff !important; text-decoration:none !important; }
     @media screen and (max-width: 600px) {
       .main { width:100% !important; }
       .cell { padding:20px 16px !important; }
@@ -216,6 +224,7 @@ function buildDocumentEmailTemplate({
       </tr>
       <tr>
         <td class="cell" style="padding:24px 28px;border-bottom:1px solid #e2e5e9;">
+          ${logoUrl ? emailLogoImg(safeCompanyName, 'display:block;max-width:180px;max-height:60px;height:auto;margin:0 0 8px;') : ''}
           <div style="font-size:20px;font-weight:700;color:#1a2e44;">${safeCompanyName}</div>
         </td>
       </tr>
@@ -288,11 +297,14 @@ async function sendDocumentEmail({
   pdfBuffer,
   cc,
   replyTo,
+  logoUrl = null,
 }: {
   to: string | string[];
   subject: string;
   html: string;
   text: string;
+  /** Client report 17 Dec 2026 (I16): the logo the HTML shows (inline attachment; removed when it cannot load). */
+  logoUrl?: string | null;
   companyName: string;
   attachmentFilename: string;
   pdfBuffer?: Buffer;
@@ -307,23 +319,27 @@ async function sendDocumentEmail({
   }
 
   const reply = replyAddress(replyTo);
+  const withLogo = await withInlineLogo(html, logoUrl);
   await emailTransporter.sendMail({
     from: `"${senderDisplayName(companyName)}" <${process.env.EMAIL_USER_V2 || process.env.EMAIL_USER}>`,
     to,
     ...(reply ? { replyTo: reply } : {}),
     ...(cc && cc.length > 0 ? { cc } : {}),
     subject,
-    html,
+    html: withLogo.html,
     text,
-    attachments: pdfBuffer
-      ? [
-          {
-            filename: attachmentFilename,
-            content: pdfBuffer,
-            contentType: "application/pdf",
-          },
-        ]
-      : [],
+    attachments: [
+      ...(pdfBuffer
+        ? [
+            {
+              filename: attachmentFilename,
+              content: pdfBuffer,
+              contentType: "application/pdf",
+            },
+          ]
+        : []),
+      ...withLogo.attachments,
+    ],
   });
 }
 
@@ -334,22 +350,26 @@ function plainTextFromHtmlBody(htmlBody: string): string {
     .trim();
 }
 
-function buildReminderEmailHtml({
+export function buildReminderEmailHtml({
   params,
   locale,
   showPdfAttached,
+  formalNotice = false,
 }: {
   params: SendReminderParams;
   locale: TranslationLocale;
   showPdfAttached?: boolean;
+  formalNotice?: boolean;
 }): string {
   return buildDocumentEmailTemplate({
     subject: params.subject,
     companyName: params.companyName,
     clientName: params.clientName,
-    documentLabel: translate(locale, 'email.sendInvoice.documentLabel'),
+    // Client report 17 Dec 2026 (I14): a reminder is titled "Rappel – Facture …" (formal notice: "Mise en demeure").
+    documentLabel: translate(locale, formalNotice ? 'email.reminder.formalNoticeLabel' : 'email.reminder.documentLabel'),
     documentNumber: formatInvoiceDisplayNumber(locale, params.invoiceNumber),
     details: [],
+    logoUrl: params.logoUrl ?? null,
     messageBody: params.htmlBody,
     locale,
     showPdfAttached,
@@ -510,6 +530,7 @@ export async function sendQuoteEmail({
     attachmentFilename: `${quoteNumber}.pdf`,
     pdfBuffer,
     replyTo: replyTo ?? company?.email ?? null,
+    logoUrl: company?.logoUrl ?? null,
   });
 }
 
@@ -518,6 +539,8 @@ export async function sendQuoteEmail({
  * client has signed. One e-mail per recipient (each in the recipient's language is not known: the signing locale).
  */
 export async function sendSignedQuoteCopy(params: {
+  /** Client report 17 Dec 2026 (I16). */
+  logoUrl?: string | null;
   to: string;
   clientName: string;
   companyName: string;
@@ -533,6 +556,7 @@ export async function sendSignedQuoteCopy(params: {
   const date = new Intl.DateTimeFormat(locale === "fr" ? "fr-FR" : "en-GB", { day: "2-digit", month: "2-digit", year: "numeric" }).format(params.signedAt);
   const messageBody = translate(locale, 'email.signedQuoteCopy.body', { quoteNumber: params.quoteNumber, date, signer: params.signerName });
   const html = buildDocumentEmailTemplate({
+    logoUrl: params.logoUrl ?? null,
     subject,
     companyName: params.companyName || "CRM",
     clientName: params.clientName,
@@ -546,6 +570,7 @@ export async function sendSignedQuoteCopy(params: {
     locale,
   });
   return sendDocumentEmail({
+    logoUrl: params.logoUrl ?? null,
     to: params.to,
     subject,
     html,
@@ -587,7 +612,7 @@ export async function sendPurchaseOrder({
 }) {
   const formatDay = (value: Date | string) =>
     new Intl.DateTimeFormat(locale === 'fr' ? 'fr-FR' : 'en-GB', { timeZone: 'Europe/Luxembourg', day: '2-digit', month: '2-digit', year: 'numeric' }).format(new Date(value));
-  const subject = translate(locale, 'purchaseOrders.email.subject', { number: purchaseOrderNumber, company: companyName || 'ROBY HUB' });
+  const subject = translate(locale, 'purchaseOrders.email.subject', { number: purchaseOrderNumber, company: companyName || 'ROBY-HUB' });
   const body = messageBody?.trim() ? messageBody.trim() : translate(locale, 'purchaseOrders.email.body', { number: purchaseOrderNumber });
   const details = [{ label: translate(locale, 'purchaseOrders.email.dateLabel'), value: formatDay(orderDate) }];
   if (expectedDeliveryDate) details.push({ label: translate(locale, 'purchaseOrders.email.expectedLabel'), value: formatDay(expectedDeliveryDate) });
@@ -627,6 +652,7 @@ export async function sendInvoice({
   locale = 'en',
   subject,
   messageBody,
+  logoUrl = null,
 }: SendInvoiceParams) {
   const displayInvoiceNumber = formatInvoiceDisplayNumber(locale, invoiceNumber);
   const resolvedSubject = subject?.trim()
@@ -668,6 +694,7 @@ export async function sendInvoice({
     locale,
     ctaLabel: includeOnlinePayment && paymentUrl ? translate(locale, 'email.sendInvoice.ctaLabel') : undefined,
     ctaUrl: includeOnlinePayment ? paymentUrl ?? undefined : undefined,
+    logoUrl,
   });
 
   const text = textLines.join('\n');
@@ -681,12 +708,14 @@ export async function sendInvoice({
     companyName,
     attachmentFilename: `${displayInvoiceNumber}.pdf`,
     pdfBuffer,
+    logoUrl,
   });
 }
 
 export async function sendInvoiceReminder(params: SendReminderParams): Promise<void> {
   const locale = params.locale ?? 'en';
-  const html = buildReminderEmailHtml({ params, locale, showPdfAttached: Boolean(params.pdfBuffer) });
+  const built = buildReminderEmailHtml({ params, locale, showPdfAttached: Boolean(params.pdfBuffer) });
+  const { html, attachments: logoAttachments } = await withInlineLogo(built, params.logoUrl);
   const text = plainTextFromHtmlBody(params.htmlBody);
 
   const emailTransporter = await ConnectEmailClient();
@@ -700,21 +729,25 @@ export async function sendInvoiceReminder(params: SendReminderParams): Promise<v
     subject: params.subject,
     html,
     text,
-    attachments: params.pdfBuffer
-      ? [
-          {
-            filename: `${formatInvoiceDisplayNumber(locale, params.invoiceNumber)}.pdf`,
-            content: params.pdfBuffer,
-            contentType: 'application/pdf',
-          },
-        ]
-      : [],
+    attachments: [
+      ...(params.pdfBuffer
+        ? [
+            {
+              filename: `${formatInvoiceDisplayNumber(locale, params.invoiceNumber)}.pdf`,
+              content: params.pdfBuffer,
+              contentType: 'application/pdf',
+            },
+          ]
+        : []),
+      ...logoAttachments,
+    ],
   });
 }
 
 export async function sendFormalNotice(params: SendFormalNoticeParams): Promise<void> {
   const locale = params.locale ?? 'en';
-  const html = buildReminderEmailHtml({ params, locale, showPdfAttached: true });
+  const built = buildReminderEmailHtml({ params, locale, showPdfAttached: true, formalNotice: true });
+  const { html, attachments: logoAttachments } = await withInlineLogo(built, params.logoUrl);
   const text = plainTextFromHtmlBody(params.htmlBody);
   const legalNoticeFilenamePrefix = locale === 'fr' ? 'mise-en-demeure' : 'formal-notice';
 
@@ -740,6 +773,7 @@ export async function sendFormalNotice(params: SendFormalNoticeParams): Promise<
         content: params.legalNoticePdfBuffer,
         contentType: 'application/pdf',
       },
+      ...logoAttachments,
     ],
   });
 }
@@ -914,6 +948,7 @@ export async function sendPaymentReceipt({
   remainingAmount,
   isFullyPaid,
   locale = 'en',
+  logoUrl = null,
 }: SendPaymentReceiptParams) {
   const displayInvoiceNumber = formatInvoiceDisplayNumber(locale, invoiceNumber);
   const localizedPaymentMethod = getPaymentMethodLabel(paymentMethod, locale);
@@ -926,6 +961,7 @@ export async function sendPaymentReceipt({
   );
 
   const html = buildDocumentEmailTemplate({
+    logoUrl,
     subject,
     companyName,
     clientName,
@@ -957,6 +993,7 @@ export async function sendPaymentReceipt({
   });
 
   return sendDocumentEmail({
+    logoUrl,
     to,
     subject,
     html,
@@ -1404,7 +1441,7 @@ export async function sendShareLink({
   url: string;
   locale?: TranslationLocale;
 }) {
-  const subject = translate(locale, 'share.email.subject', { company: companyName || 'ROBY HUB', fileName });
+  const subject = translate(locale, 'share.email.subject', { company: companyName || 'ROBY-HUB', fileName });
   const intro = translate(locale, 'share.email.body', { sender: senderName, fileName, expiresAt });
   const messageBody = message ? `${intro}\n\n${message}` : intro;
   const html = buildDocumentEmailTemplate({
@@ -1460,8 +1497,8 @@ export async function sendExternalInviteEmail({
   locale?: TranslationLocale;
 }) {
   const expires = formatDateTime(expiresAt, locale);
-  const subject = translate(locale, 'external.email.invite.subject', { company: companyName || 'ROBY HUB', project: projectName });
-  const messageBody = translate(locale, 'external.email.invite.body', { inviter: inviterName, company: companyName || 'ROBY HUB', project: projectName });
+  const subject = translate(locale, 'external.email.invite.subject', { company: companyName || 'ROBY-HUB', project: projectName });
+  const messageBody = translate(locale, 'external.email.invite.body', { inviter: inviterName, company: companyName || 'ROBY-HUB', project: projectName });
   const html = buildDocumentEmailTemplate({
     subject,
     companyName,
@@ -1512,10 +1549,10 @@ export async function sendExternalDigestEmail({
   moreCount?: number;
   locale?: TranslationLocale;
 }) {
-  const subject = translate(locale, 'external.email.digest.subject', { company: companyName || 'ROBY HUB', project: projectName });
+  const subject = translate(locale, 'external.email.digest.subject', { company: companyName || 'ROBY-HUB', project: projectName });
   const lines = messages.map((message) => `${formatDateTime(message.at, locale)} · ${message.thread} · ${message.author}: ${message.excerpt}`);
   if (moreCount > 0) lines.push(translate(locale, 'external.email.digest.more', { count: moreCount }));
-  const intro = translate(locale, 'external.email.digest.body', { company: companyName || 'ROBY HUB', project: projectName });
+  const intro = translate(locale, 'external.email.digest.body', { company: companyName || 'ROBY-HUB', project: projectName });
   const messageBody = `${intro}\n\n${lines.join('\n')}\n\n${translate(locale, 'external.email.digest.useInviteLink')}`;
   const html = buildDocumentEmailTemplate({
     subject,
@@ -1620,6 +1657,7 @@ export async function sendAmendmentEmail({
   pdfBuffer,
   projectTermLabel = null,
   garage = false,
+  logoUrl = null,
 }: {
   to: string[];
   clientName: string;
@@ -1635,6 +1673,8 @@ export async function sendAmendmentEmail({
   url: string;
   messageBody?: string | null;
   locale?: TranslationLocale;
+  /** Client report 17 Dec 2026 (I16). */
+  logoUrl?: string | null;
   pdfBuffer: Buffer;
 }) {
   const formatDay = (value: Date | string) =>
@@ -1648,6 +1688,7 @@ export async function sendAmendmentEmail({
     { label: translate(locale, 'amendments.email.validUntilLabel'), value: formatDay(validUntil) },
   ];
   const html = buildDocumentEmailTemplate({
+    logoUrl: logoUrl,
     subject,
     companyName,
     clientName,
@@ -1662,6 +1703,7 @@ export async function sendAmendmentEmail({
   });
   const text = [body, '', ...details.map((detail) => `${detail.label}: ${detail.value}`), '', url].join('\n');
   return sendDocumentEmail({
+    logoUrl: logoUrl,
     to: to.join(', '),
     subject,
     html,
@@ -1693,6 +1735,7 @@ export async function sendCompletionEmail({
   attachmentFilename = 'completion-report.pdf',
   locale = 'fr',
   garage = false,
+  logoUrl = null,
 }: {
   kind: 'request' | 'signed';
   to: string[];
@@ -1706,17 +1749,20 @@ export async function sendCompletionEmail({
   pdfBuffer?: Buffer | null;
   attachmentFilename?: string;
   locale?: TranslationLocale;
+  /** Client report 17 Dec 2026 (I16). */
+  logoUrl?: string | null;
   /** Garage trade (§14): « Contrôle et restitution » wording. */
   garage?: boolean;
 }) {
   const ct = (key: string, vars?: Record<string, string | number>) => completionText(locale, `completion.email.${key}`, garage, vars);
-  const vars = { company: companyName || 'ROBY HUB', project: projectName };
+  const vars = { company: companyName || 'ROBY-HUB', project: projectName };
   const subject = ct(kind === 'request' ? 'requestSubject' : 'signedSubject', vars);
   const body = messageBody?.trim() ? messageBody.trim() : ct(kind === 'request' ? 'requestBody' : 'signedBody', vars);
   const day = new Intl.DateTimeFormat(locale === 'fr' ? 'fr-FR' : 'en-GB', { timeZone: 'UTC', day: '2-digit', month: '2-digit', year: 'numeric' }).format(completionDate);
   const details = [{ label: ct('dateLabel'), value: day }];
   if (kind === 'request' && expiresAt) details.push({ label: ct('expiresLabel'), value: formatDateTime(expiresAt, locale) });
   const html = buildDocumentEmailTemplate({
+    logoUrl: logoUrl,
     subject,
     companyName,
     clientName,
@@ -1732,6 +1778,7 @@ export async function sendCompletionEmail({
   });
   const text = [body, '', ...details.map((detail) => `${detail.label}: ${detail.value}`), ...(kind === 'request' && url ? ['', url] : [])].join('\n');
   return sendDocumentEmail({
+    logoUrl: logoUrl,
     to: to.join(', '),
     subject,
     html,
@@ -1795,7 +1842,7 @@ export async function sendLicenceEmail({
     throw new Error('Failed to connect to email service');
   }
   await emailTransporter.sendMail({
-    from: `"ROBY HUB" <${process.env.EMAIL_USER_V2 || process.env.EMAIL_USER}>`,
+    from: `"ROBY-HUB" <${process.env.EMAIL_USER_V2 || process.env.EMAIL_USER}>`,
     to,
     subject,
     html,

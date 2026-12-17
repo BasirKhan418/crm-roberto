@@ -90,6 +90,7 @@ export function ScheduleEditor({
   canEdit,
   onSaved,
   onReview,
+  invoiceNumbers = {},
 }: {
   projectId: string;
   schedule: ScheduleView;
@@ -98,6 +99,8 @@ export function ScheduleEditor({
   canEdit: boolean;
   onSaved: () => void;
   onReview: (entry: ScheduleEntryView) => void;
+  /** Client report 17 Dec 2026 (B5): invoice id → number, to link an issued step to its invoice. */
+  invoiceNumbers?: Record<string, string>;
 }) {
   const t = (key: string, vars?: Record<string, string | number>) => translate(locale, `billing.ui.schedule.${key}`, vars);
   const [initialRows] = useState(() => rowsOf(schedule, locale));
@@ -213,11 +216,22 @@ export function ScheduleEditor({
     onSaved();
   }
 
-  const statusBadge = (row: Row) => (
-    <Badge variant="outline" className={cn('h-auto whitespace-normal', STATUS_STYLES[row.status])} data-status={row.status}>
-      {t(`status.${row.status}`)}
-    </Badge>
-  );
+  const statusBadge = (row: Row) => {
+    const entry = row._id ? byEntryId.get(row._id) : undefined;
+    const invoiceId = row.status === 'issued' ? entry?.invoiceId ?? null : null;
+    return (
+      <span className="inline-flex flex-col items-start gap-0.5">
+        <Badge variant="outline" className={cn('h-auto whitespace-normal', STATUS_STYLES[row.status])} data-status={row.status}>
+          {t(`status.${row.status}`)}
+        </Badge>
+        {invoiceId ? (
+          <a href={`/invoices/${invoiceId}`} className="text-xs font-medium text-primary underline-offset-2 hover:underline" data-testid={`schedule-invoice-${row._id}`}>
+            {invoiceNumbers[invoiceId] ?? (locale === 'fr' ? 'Voir la facture' : 'View invoice')}
+          </a>
+        ) : null}
+      </span>
+    );
+  };
 
   const valueDisplay = (row: Row) => {
     if (row.mode === 'from_progress') return t('noValue');
@@ -350,7 +364,8 @@ export function ScheduleEditor({
     const entry = row._id ? byEntryId.get(row._id) : undefined;
     return (
       <div className="flex flex-wrap justify-end gap-1.5">
-        {canEdit && row.status === 'proposed' && entry ? (
+        {/* Client report 17 Dec 2026 (B5): any open step whose date has come can be reviewed and issued. */}
+        {canEdit && entry && !dirty && (row.status === 'proposed' || (row.status === 'planned' && entry.plannedDate <= today)) ? (
           <Button type="button" size="sm" className="min-h-10 sm:min-h-8" onClick={() => onReview(entry)} aria-label={t('reviewAria', { n })} data-testid={`schedule-review-${row._id}`}>
             <WandSparklesIcon className="size-3.5" aria-hidden />
             {t('review')}

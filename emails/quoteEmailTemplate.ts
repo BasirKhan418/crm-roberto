@@ -1,3 +1,4 @@
+import { emailLogoImg } from '@/lib/email-logo';
 interface QuoteEmailData {
   messageBody: string;
   subject: string;
@@ -119,8 +120,10 @@ export function getQuoteEmailTemplate(data: QuoteEmailData): string {
   ].filter(Boolean).join('\n');
   const preheader = escapeHtml(`${labels.preheader} ${labels.quoteLabel} ${quote.quoteNumber}.`);
 
+  // Client report 17 Dec 2026 (I16): the logo is an inline attachment (cid), never the remote URL; when it cannot be
+  // loaded lib/email-logo removes the block, and the company name below stays.
   const logoBlock = logoUrl
-    ? `<img src="${escapeHtml(logoUrl)}" alt="${companyName}" style="max-width:140px;max-height:48px;height:auto;">`
+    ? `${emailLogoImg(companyName, 'display:block;max-width:180px;max-height:60px;height:auto;margin:0 0 8px;')}<div style="font-size:16px;font-weight:700;color:#1a2e44;letter-spacing:-0.2px;">${companyName}</div>`
     : `<div style="font-size:20px;font-weight:700;color:#1a2e44;letter-spacing:-0.3px;">${companyName}</div>`;
 
   const companyDetailsRows = [
@@ -208,6 +211,10 @@ export function getQuoteEmailTemplate(data: QuoteEmailData): string {
 
     /* Client report 16 Dec 2026: this rule said white background and dark text (#0f172a !important); mail apps
        that keep the class over the inline style drew dark text on the dark button. Same colours as the inline style. */
+    /* Client report 17 Dec 2026 (I17): a visited / hovered link must stay white on the dark button. */
+    a.cta-button, a.cta-button:link, a.cta-button:visited, a.cta-button:hover, a.cta-button:active,
+    a.cta-button span { color: #ffffff !important; text-decoration: none !important; }
+
     .cta-button {
       display: inline-block;
       background: #0f172a;

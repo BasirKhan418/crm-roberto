@@ -26,6 +26,7 @@ export const createActivitySchema = z.object({
     'quote_client_replied',
     'quote_status_changed',
     'invoice_created',
+    'invoice_issued',
     'invoice_payment_received',
     'invoice_payment_updated',
     'invoice_payment_deleted',

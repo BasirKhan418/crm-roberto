@@ -182,7 +182,7 @@ function ConstructionDashboardContent() {
         ) : (
           <>
             <div>
-              <DashboardKpis kpis={data?.kpis} onAction={handleKpiAction} upcomingDays={data?.filters.upcomingDays} activeAction={activeKpiAction(filters)} />
+              <DashboardKpis kpis={data?.kpis} onAction={handleKpiAction} upcomingDays={data?.filters.upcomingDays} statuses={data?.filters.status} activeAction={activeKpiAction(filters)} />
             </div>
             <div>
               <DashboardAlerts alerts={data?.alerts} asOf={data?.asOf} />

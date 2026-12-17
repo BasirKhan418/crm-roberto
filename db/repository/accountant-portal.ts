@@ -766,6 +766,8 @@ export async function getAccountantSalesInvoicePdfData(params: {
     totalExcludingTax: number;
     totalVat: number;
     totalIncludingTax: number;
+    /** Client report 17 Dec 2026 B3/B4: overall discount of the source quote (cents). */
+    globalDiscountExcludingTax?: number | null;
     depositPercentage?: number | null;
     notes?: string | null;
     paymentToken?: string | null;
@@ -790,7 +792,7 @@ export async function getAccountantSalesInvoicePdfData(params: {
   const tenant = await loadTenantScope(params.companyId);
   const invoice = await Invoice.findOne(scopedFilter(tenant, "userId", { _id: toObjectId(params.invoiceId) }))
     .select(
-      "_id companyId invoiceNumber quoteNumber date dueDate status lineItems totalExcludingTax totalVat totalIncludingTax depositPercentage notes paymentToken paymentTokenExpiry clientSnapshot customFields"
+      "_id companyId invoiceNumber quoteNumber date dueDate status lineItems totalExcludingTax totalVat totalIncludingTax globalDiscountExcludingTax depositPercentage notes paymentToken paymentTokenExpiry clientSnapshot customFields"
     )
     .lean<{
       _id: mongoose.Types.ObjectId;

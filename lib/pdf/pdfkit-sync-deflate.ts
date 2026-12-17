@@ -26,7 +26,7 @@ import { Writable } from "stream";
 import zlib from "zlib";
 
 import PDFDocument from "@react-pdf/pdfkit";
-import { renderToBuffer } from "@react-pdf/renderer";
+import { Font, renderToBuffer } from "@react-pdf/renderer";
 
 const INSTALLED = Symbol.for("roby.pdfkit.syncDeflate");
 
@@ -96,8 +96,21 @@ export function installPdfkitSyncDeflate(): boolean {
   return true;
 }
 
+/**
+ * Client report 17 Dec 2026 I13/R27: react-pdf hyphenates long words with its English rules ("intem-péries" in a
+ * French report). Words are kept whole: a line breaks between words only. Global, once per process.
+ */
+let hyphenationDisabled = false;
+
+export function disablePdfHyphenation(): void {
+  if (hyphenationDisabled) return;
+  Font.registerHyphenationCallback((word) => [word]);
+  hyphenationDisabled = true;
+}
+
 /** `renderToBuffer` of @react-pdf/renderer with the synchronous deflate installed first. Every server PDF uses it. */
 export function renderPdfToBuffer(element: Parameters<typeof renderToBuffer>[0]): Promise<Buffer> {
   installPdfkitSyncDeflate();
+  disablePdfHyphenation();
   return renderToBuffer(element);
 }

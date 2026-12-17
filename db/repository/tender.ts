@@ -29,7 +29,6 @@ import { computeTenderStats } from "@/lib/tenders/stats";
 import { autoNumbers } from "@/lib/tenders/review-editor";
 import { scopedFilter, type TenantScope } from "@/lib/tenant";
 import { buildPagination, type PaginationMeta } from "@/utils/api/query";
-import { deriveUnitPriceFromDiscount } from "@/lib/quote-calculations";
 import { createQuoteSchema } from "@/validators/quote.schema";
 import type { TenderListQuery } from "@/validators/tender.schema";
 
@@ -546,11 +545,11 @@ export function quoteTermsFromDocument(info: TenderDocumentInfo | null, defaults
 /**
  * Visible rows → quote lines, 1:1 in review order (prices in cents; empty price = 0, VAT = row or default).
  * v3 I15: sections and articles without a number get the "1, 1.1, 1.2" numbering shown in the review.
+ * Client report 17 Dec 2026 B3/B4: lines keep the document's unit prices (no per-line discount); the document's
+ * commercial discount becomes the quote's overall discount (globalDiscountPercent), so totals match to the cent.
  */
-export function tenderRowsToQuoteLines(rows: readonly TenderRowRecord[], defaultVatRate: number, discountPercent: number | null = null) {
+export function tenderRowsToQuoteLines(rows: readonly TenderRowRecord[], defaultVatRate: number) {
   const numbers = autoNumbers(rows);
-  // Client report B3: the document's commercial discount applies to every article (the quote then matches its total).
-  const discount = typeof discountPercent === "number" && discountPercent > 0 && discountPercent < 100 ? Math.round(discountPercent * 1000) / 1000 : 0;
   return rows
     .filter((row) => !row.hidden)
     .map((row) => {
@@ -561,7 +560,6 @@ export function tenderRowsToQuoteLines(rows: readonly TenderRowRecord[], default
       }
       const item = row.kind === "item";
       const base = item ? Math.max(0, row.unitPriceExcludingTax ?? 0) : 0;
-      const lineDiscount = item && base > 0 ? discount : 0;
       return {
         name: row.description,
         kind: row.kind,
@@ -570,9 +568,9 @@ export function tenderRowsToQuoteLines(rows: readonly TenderRowRecord[], default
         unit: row.unit,
         sourceRowId: row.rowId,
         quantity: item ? (row.quantity ?? 0) : 0,
-        unitPriceExcludingTax: lineDiscount ? deriveUnitPriceFromDiscount(base, lineDiscount) : base,
+        unitPriceExcludingTax: base,
         baseUnitPriceExcludingTax: base,
-        discountPercentage: lineDiscount,
+        discountPercentage: 0,
         vatRate: item ? (row.vatRate ?? defaultVatRate) : 0,
       };
     });
@@ -618,7 +616,7 @@ export async function validateTender(params: {
   scope: TenantScope;
   id: string;
   userId: string;
-  input: { clientId: string; date?: Date; defaultVatRate: number; title?: string | null; projectId?: string | null };
+  input: { clientId: string; date?: Date; defaultVatRate: number; title?: string | null; projectId?: string | null; billToClientId?: string | null };
   quoteDefaults: TenderQuoteDefaults;
   ipAddress?: string | null;
 }): Promise<TenderResult<{ tender: TenderRecord; quote: { _id: string; quoteNumber: string } }>> {
@@ -636,7 +634,10 @@ export async function validateTender(params: {
   if (missing.length > 0) return fail(400, "tenders.review.missingQuantities", "rows", { rowIds: missing });
   const unchecked = rowsToCheck(tender.rows);
   if (unchecked.length > 0) return fail(400, "tenders.review.rowsToCheck", "rows", { rowIds: unchecked });
-  const lines = tenderRowsToQuoteLines(tender.rows, params.input.defaultVatRate, documentDiscountPercent(tender.documentInfo ?? null));
+  const lines = tenderRowsToQuoteLines(tender.rows, params.input.defaultVatRate);
+  // Client report 17 Dec 2026 B3/B4: the document's commercial discount is the quote's overall discount.
+  const discount = documentDiscountPercent(tender.documentInfo ?? null);
+  const globalDiscountPercent = discount !== null && discount > 0 && discount < 100 ? Math.round(discount * 100) / 100 : 0;
   if (lines.length === 0) return fail(400, "tenders.review.noLines", "rows");
 
   const clientId = oid(params.input.clientId);
@@ -656,7 +657,10 @@ export async function validateTender(params: {
     date: params.input.date,
     subject: (params.input.title ?? tender.documentInfo?.subject ?? tender.title).slice(0, 200),
     lineItems: lines,
+    globalDiscountPercent,
     ...quoteTermsFromDocument(tender.documentInfo ?? null, params.quoteDefaults),
+    // Client report 17 Dec 2026 B3/B4: « Facturer à » (the syndic of a copropriété), chosen in the dialog.
+    ...(params.input.billToClientId && params.input.billToClientId !== params.input.clientId ? { billToClientId: params.input.billToClientId } : {}),
   });
   if (!parsed.success) return fail(400, "tenders.review.linesInvalid", "rows");
 

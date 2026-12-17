@@ -1,3 +1,4 @@
+import { remainingDueOf, type PayableInvoiceFields } from '@/lib/construction/retention';
 import dayjs from 'dayjs';
 
 import { formatInvoiceDisplayNumber } from '@/lib/i18n/messages';
@@ -23,7 +24,7 @@ type Locale = 'en' | 'fr';
 const PAYMENT_LINK_VARIABLE_REGEX = /\{\{\s*paymentLink\s*\}\}|\{\s*paymentLink\s*\}/i;
 const PAYMENT_LINK_LINE_REGEX = /^.*(?:\{\{\s*paymentLink\s*\}\}|\{\s*paymentLink\s*\}).*$/gim;
 
-type InvoiceLike = {
+type InvoiceLike = PayableInvoiceFields & {
   invoiceNumber?: string | null;
   date?: Date | string | null;
   dueDate?: Date | string | null;
@@ -103,10 +104,16 @@ function stripPaymentLinkLines(template: string): string {
     .trim();
 }
 
+// Client report 17 Dec 2026 (I14): a line whose late-fee variable is empty ("Pénalités de retard :") is removed.
+const LATE_FEES_LINE_REGEX = /^.*(?:\{\{\s*lateFees\s*\}\}|\{\s*lateFees\s*\}).*(?:\r?\n|$)/gim;
+
 export function substituteVariables(template: string, vars: ReminderVariables): string {
-  const source = !vars.paymentLink && templateIncludesPaymentLinkVariable(template)
+  let source = !vars.paymentLink && templateIncludesPaymentLinkVariable(template)
     ? stripPaymentLinkLines(template)
     : template;
+  if (!String(vars.lateFees ?? '').trim()) {
+    source = source.replace(LATE_FEES_LINE_REGEX, '');
+  }
 
   return source
     .replace(/\{\{\s*([a-zA-Z][\w]*)\s*\}\}|\{\s*([a-zA-Z][\w]*)\s*\}/g, (_full, keyA: string, keyB: string) => {
@@ -149,13 +156,16 @@ export function buildReminderVars(
   invoice: InvoiceLike,
   _settings: unknown,
   companyProfile: CompanyProfileLike | null,
-  locale: Locale
+  locale: Locale,
+  options?: { paidCents?: number | null }
 ): ReminderVariables {
   const dueDate = asDate(invoice.dueDate);
   const invoiceDate = asDate(invoice.date);
   const invoiceTotal = Math.max(0, Math.round(invoice.totalIncludingTax ?? 0));
-  const paidAmount = resolvePaidAmount(invoice);
-  const amountDueCents = Math.max(0, invoiceTotal - paidAmount);
+  // Client report 17 Dec 2026 (I14): the amount due of the e-mail is the invoice's "reste à payer" (TTC − credit
+  // notes − retention withheld − payments received), the same figure as the invoice page and the attached PDF.
+  const paidAmount = typeof options?.paidCents === 'number' ? Math.max(0, Math.round(options.paidCents)) : resolvePaidAmount(invoice);
+  const amountDueCents = remainingDueOf(invoice, paidAmount);
 
   const daysOverdue = dueDate ? Math.max(0, dayjs().diff(dueDate, 'day')) : 0;
 

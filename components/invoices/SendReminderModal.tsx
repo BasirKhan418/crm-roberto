@@ -47,6 +47,11 @@ import { companyText } from '@/lib/i18n/company-text';
 
 type Locale = 'en' | 'fr';
 
+/** Client report 17 Dec 2026 (I14): without late fees, the "Pénalités de retard :" line is not sent (nor previewed). */
+function withoutLateFeesLine(text: string): string {
+  return text.replace(/^.*(?:\{\{\s*lateFees\s*\}\}|\{\s*lateFees\s*\}).*(?:\r?\n|$)/gim, '');
+}
+
 interface SendReminderModalProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -769,7 +774,7 @@ export default function SendReminderModal({
                       <PreviewText tokens={tokenizePreview(subject, previewVariables)} labels={previewVariableLabels} />
                     </p>
                     <p className="mt-2 whitespace-pre-wrap wrap-break-word text-muted-foreground">
-                      <PreviewText tokens={tokenizePreview(body, previewVariables)} labels={previewVariableLabels} />
+                      <PreviewText tokens={tokenizePreview(previewVariables.lateFees ? body : withoutLateFeesLine(body), previewVariables)} labels={previewVariableLabels} />
                     </p>
                   </>
                 )}

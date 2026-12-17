@@ -21,7 +21,7 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
     const auth = await authorizeCompanyRoute({ moduleKey: "materials", action: "view", feature: "construction" });
     if (!auth.success) return auth.response;
     const { id, reqId } = await params;
-    const gate = await projectGate(auth, id);
+    const gate = await projectGate(auth, id, { write: true });
     if (!gate.ok) return gate.response;
     if (!mayConsume(auth, gate)) return forbidden();
     const parsed = consumeSchema.safeParse(await readJson(request));

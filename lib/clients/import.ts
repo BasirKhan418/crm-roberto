@@ -15,6 +15,9 @@ export const CLIENT_IMPORT_FIELDS = [
   'clientType',
   'companyName',
   'title',
+  // Client report 17 Dec 2026 (R24): job title (fonction / poste) and website.
+  'jobTitle',
+  'website',
   'lastName',
   'firstName',
   'fullName',
@@ -58,6 +61,8 @@ export type ClientImportPayload = {
   clientType: 'company' | 'individual';
   companyName?: string;
   title?: string;
+  jobTitle?: string;
+  website?: string;
   firstName?: string;
   lastName?: string;
   email?: string;
@@ -202,6 +207,9 @@ const HEADER_SYNONYMS: Record<ClientImportField, string[]> = {
   clientType: ['type', 'type de client', 'type client', 'client type', 'type de contact', 'contact type', 'particulier societe', 'societe particulier', 'nature', 'forme', 'kind', 'customer type'],
   companyName: ['societe', 'raison sociale', 'entreprise', 'nom de la societe', 'nom societe', 'nom de l entreprise', 'nom entreprise', 'company', 'company name', 'organisation', 'organization', 'business name', 'firme', 'denomination', 'account name'],
   title: ['civilite', 'titre', 'title', 'salutation', 'mr mrs', 'm mme'],
+  // Client report 17 Dec 2026 (R24).
+  jobTitle: ['fonction', 'poste', 'fonction du contact', 'poste occupe', 'intitule du poste', 'job title', 'jobtitle', 'job', 'position', 'occupation', 'profession'],
+  website: ['site web', 'site internet', 'site', 'web', 'website', 'web site', 'url', 'site url', 'adresse du site', 'adresse web', 'adresse internet', 'adresse du site web', 'homepage', 'internet', 'www'],
   lastName: ['nom', 'nom de famille', 'last name', 'lastname', 'surname', 'family name', 'nom du contact'],
   firstName: ['prenom', 'first name', 'firstname', 'given name', 'prenom du contact'],
   fullName: ['nom complet', 'nom et prenom', 'nom prenom', 'prenom nom', 'full name', 'fullname', 'name', 'contact', 'contact name', 'client', 'nom du client', 'customer', 'customer name'],
@@ -240,15 +248,43 @@ export function matchHeader(header: string): ClientImportField | null {
   return inside ? inside[1] : null;
 }
 
-/** Column → field, each field used once (the first column wins). */
-export function guessClientImportMapping(headers: readonly string[]): ClientImportMapping {
+/**
+ * Client report 17 Dec 2026 (R23): a column found as the client type ("Type") holds the type only when its values read
+ * as particulier / société (individual / company); a "Type" column holding "Client", "Fournisseur", "Architecte"…
+ * is the category. Most of the filled values must read as a type; a column without values keeps the type.
+ */
+export function columnHoldsClientTypes(values: ReadonlyArray<string | null | undefined>): boolean {
+  const filled = values.map((value) => clean(value)).filter((value): value is string => value !== undefined);
+  if (filled.length === 0) return true;
+  const types = filled.filter((value) => parseClientType(value) !== null).length;
+  return types * 2 >= filled.length;
+}
+
+/**
+ * Column → field, each field used once (the first column wins; a column named after the field wins over one taken
+ * from the "Type" column). With the data rows, a "Type" column holding categories becomes the category (R23).
+ */
+export function guessClientImportMapping(headers: readonly string[], rows?: ReadonlyArray<{ cells: readonly string[] }>): ClientImportMapping {
+  const fields = headers.map((header) => matchHeader(header));
+  if (rows && rows.length > 0) {
+    fields.forEach((field, column) => {
+      if (field !== 'clientType') return;
+      if (!columnHoldsClientTypes(rows.map((row) => row.cells[column]))) fields[column] = 'category';
+    });
+  }
   const used = new Set<ClientImportField>();
-  return headers.map((header) => {
-    const field = matchHeader(header);
-    if (!field || used.has(field)) return null;
+  // Columns whose header names the category come first, so a real "Catégorie" column keeps the category.
+  const ownCategory = headers.findIndex((header) => matchHeader(header) === 'category');
+  const result: ClientImportMapping = headers.map(() => null);
+  const order = headers.map((_, index) => index);
+  if (ownCategory >= 0) order.sort((a, b) => (a === ownCategory ? -1 : b === ownCategory ? 1 : a - b));
+  for (const column of order) {
+    const field = fields[column];
+    if (!field || used.has(field)) continue;
     used.add(field);
-    return field;
-  });
+    result[column] = field;
+  }
+  return result;
 }
 
 /** Assigns `field` to `column`, freeing the column that held it before. */
@@ -272,7 +308,11 @@ export function rowValues(cells: readonly string[], mapping: ClientImportMapping
 // Row normalisation
 
 const INDIVIDUAL_WORDS = new Set(['particulier', 'particuliers', 'prive', 'privee', 'personne', 'personne physique', 'individual', 'individuel', 'person', 'private', 'consumer', 'b2c', 'p', 'i']);
-const COMPANY_WORDS = new Set(['societe', 'entreprise', 'company', 'business', 'professionnel', 'pro', 'personne morale', 'organisation', 'organization', 'b2b', 's', 'c', 'e']);
+const COMPANY_WORDS = new Set([
+  'societe', 'societes', 'entreprise', 'entreprises', 'company', 'companies', 'business', 'professionnel', 'professionnels', 'pro', 'personne morale', 'organisation', 'organization', 'b2b', 's', 'c', 'e',
+  // Client report 17 Dec 2026 (R23): legal forms also read as a company.
+  'sarl', 'sa', 'sas', 'sasu', 'eurl', 'snc', 'scs', 'sc', 'sprl', 'srl', 'asbl', 'gmbh', 'ltd', 'llc', 'inc', 'corp', 'secs', 'sci',
+]);
 
 export function parseClientType(value: string | null | undefined): 'company' | 'individual' | null {
   const key = normalizeHeader(value ?? '');
@@ -381,6 +421,9 @@ export function normalizeClientImportRow(values: Partial<Record<ClientImportFiel
   if (firstName) payload.firstName = firstName;
   if (lastName) payload.lastName = lastName;
   if (v.title) payload.title = v.title;
+  // Client report 17 Dec 2026 (R24).
+  if (v.jobTitle) payload.jobTitle = v.jobTitle;
+  if (v.website) payload.website = v.website;
 
   const email = firstEmail(v.email);
   if (email) payload.email = email;

@@ -48,6 +48,7 @@ export const ID_PARAMS: Record<string, Record<string, Picker>> = {
   "/api/invoices/[id]/reminders/send": { id: (c) => c.invoices.issued },
   "/api/invoices/[id]/reminders/skip": { id: (c) => c.invoices.issued },
   "/api/invoices/[id]/send": { id: (c) => c.invoices.issued },
+  "/api/invoices/[id]/issue": { id: (c) => c.invoices.issued },
   "/api/notes/[id]": { id: (c) => c.records.note },
   "/api/projects/[id]": { id: (c) => c.projects.draft },
   "/api/projects/[id]/decisions": { id: (c) => c.projects.inProgress },

@@ -19,6 +19,8 @@ export type TenderDocumentInfo = {
   /** Proposed quote subject: the "Projet / Objet" value, else the title without its "Appel d'offres –" prefix. */
   subject: string | null;
   clientName: string | null;
+  /** Client report 17 Dec 2026 B3: the syndic representing a copropriété (« représentée par son syndic X »). */
+  syndicName?: string | null;
   architect: string | null;
   siteAddress: string | null;
   reference: string | null;
@@ -48,13 +50,24 @@ export type TenderDocumentInfo = {
 };
 
 /** `text`: the whole source line, amounts included (a total in the amount column is not in the description). */
-export type DocumentInfoRow = { kind: string; number: string | null; level: number; description: string; text?: string | null; option?: boolean };
+export type DocumentInfoRow = {
+  kind: string;
+  number: string | null;
+  level: number;
+  description: string;
+  text?: string | null;
+  option?: boolean;
+  /** Client report 17 Dec 2026 B4: an article's quantity and price (cents) tell where the price table ends. */
+  quantity?: number | null;
+  unitPriceExcludingTax?: number | null;
+};
 
 export function emptyDocumentInfo(): TenderDocumentInfo {
   return {
     title: null,
     subject: null,
     clientName: null,
+    syndicName: null,
     architect: null,
     siteAddress: null,
     reference: null,
@@ -88,9 +101,10 @@ export function hasDocumentInfo(info: TenderDocumentInfo | null | undefined): bo
 }
 
 const APOSTROPHE = "['’ʼ]";
-type HeaderKey = "clientName" | "architect" | "siteAddress" | "project" | "reference";
+type HeaderKey = "clientName" | "syndicName" | "architect" | "siteAddress" | "project" | "reference";
 const HEADER_LABELS: Array<[HeaderKey, string]> = [
   ["clientName", `ma[iî]tre d${APOSTROPHE}ouvrage|ma[iî]trise d${APOSTROPHE}ouvrage|moa|client|donneur d${APOSTROPHE}ordres?|propri[ée]taire`],
+  ["syndicName", "syndic(?: de (?:la )?copropri[ée]t[ée])?|gestionnaire de l[a']\\s*(?:copropri[ée]t[ée]|immeuble)"],
   ["architect", `ma[iî]tre d${APOSTROPHE}(?:œ|oe)uvre|ma[iî]trise d${APOSTROPHE}(?:œ|oe)uvre|architecte|moe`],
   ["siteAddress", "adresse du chantier|adresse des travaux|adresse|lieu des travaux|lieu du chantier|lieu|localisation|situation"],
   ["project", "projet|objet|op[ée]ration|nature des travaux|intitul[ée]"],
@@ -130,7 +144,30 @@ export function leadingLabel(text: string): Partial<Record<HeaderKey, string>> {
 }
 
 function cleanValue(text: string): string {
-  return text.replace(/\s+/g, " ").replace(/^[\s:–—-]+|[\s.;,]+$/g, "").trim();
+  const clean = text.replace(/\s+/g, " ").replace(/^[\s:–—-]+|[\s.;,]+$/g, "").trim();
+  // A legal form written with dots keeps its last one (« S.à r.l. », « S.A. »).
+  return /(?:^|[\s.])\p{L}{1,2}\.\p{L}{1,2}$/u.test(clean) && /\.\s*$/.test(text.trim()) ? `${clean}.` : clean;
+}
+
+/**
+ * Client report 17 Dec 2026 B3: « Copropriété X, représentée par son syndic Y » → owner X and syndic Y (the owner
+ * alone when no syndic is named).
+ */
+export function splitOwnerAndSyndic(value: string): { owner: string; syndic: string | null } {
+  const match = /^(.*?)[\s,;(–—-]*\b(?:repr[ée]sent[ée]e?s?|agissant)\s+par\s+(?:son|sa|leur|le|la)\s+(?:syndic|gestionnaire)(?:\s+de\s+(?:la\s+)?copropri[ée]t[ée])?\s*:?\s*(.+?)\)?$/iu.exec(value.trim());
+  if (!match || !cleanValue(match[1]) || !cleanValue(match[2])) return { owner: value, syndic: null };
+  return { owner: cleanValue(match[1]), syndic: cleanValue(match[2]) };
+}
+
+/**
+ * Client report 17 Dec 2026 B3: the next cell of the cover printed on the same line (« … façades Instructions et
+ * consignes ») is not part of the subject; a subject is one sentence.
+ */
+export function cleanSubject(value: string | null | undefined): string | null {
+  if (!value) return null;
+  let subject = value.replace(/\s+[\p{Lu}«"][\p{L}'’-]*(?:\s+[\p{L}'’-]+){0,3}?\s+et\s+consignes\b.*$/u, "");
+  subject = subject.replace(/(?<=[^\s.]{3}[.!?])\s+\p{Lu}.*$/u, "");
+  return cleanValue(subject) || null;
 }
 
 const TITLE_PREFIX = new RegExp(
@@ -151,7 +188,8 @@ const TOTAL_LINE = /^(?:(?:total|montant)\b.*\b(?:ht|h\.\s?t\.?|ttc|t\.\s?t\.\s?
 
 const CONDITION_KINDS: Array<[ConditionKind, RegExp]> = [
   ["validity", /^validit[ée]|dur[ée]e de validit[ée]|offre valable/iu],
-  ["payment", /^(?:conditions? de |modalit[ée]s de )?(?:paiement|r[èe]glement)|^acomptes?|^[ée]ch[ée]ancier/iu],
+  // Client report 17 Dec 2026 B3: « Règlement de (la) consultation » is a document of the tender, not a payment term.
+  ["payment", /^(?:conditions? de |modalit[ée]s de )?(?:paiement|r[èe]glement(?!s?\s+(?:de\s+(?:la\s+)?|du\s+)?(?:consultation|concours|particulier|d['’]appel|de\s+l['’]appel)))|^acomptes?|^[ée]ch[ée]ancier/iu],
   ["delay", /^d[ée]lais?\b|^dur[ée]e (?:des travaux|d['’]ex[ée]cution|du chantier)/iu],
   ["start", /^(?:date de )?(?:d[ée]but|d[ée]marrage|commencement)|^date pr[ée]visionnelle de d[ée]but/iu],
   ["end", /^(?:date de )?(?:livraison|fin des travaux|fin pr[ée]vue|ach[èe]vement|r[ée]ception des travaux)/iu],
@@ -252,7 +290,15 @@ const FOOTNOTE = /^(?:\(\d{1,2}\)|\d{1,2}\)|\*{1,3})\s|^(?:nota|n\.\s?b\.?)\s*[:
 const DISCOUNT_LINE = /^(?:remise|rabais|escompte|r[ée]duction)\b/iu;
 /** Totals that are not the offer's total: a lot, the options, a sub-total. */
 const PARTIAL_TOTAL = /\blot\b|\boptions?\b|\bvariantes?\b|\bsous[- ]?total\b|\bpse\b/iu;
-const SIGNATURE_LINE = /^(?:fait [àa]\b|le soussign[ée]|cachet|signature|lu et approuv[ée]|bon pour accord|date et signature)/iu;
+const SIGNATURE_LINE = /^(?:fait [àa]\b|le soussign[ée]|cachet|signature|lu et approuv[ée]|bon pour accord|date et signature|le\s*[….]{2,}|date\s*[:.…])/iu;
+/** Client report 17 Dec 2026 B4: a check box of the conditions (« □ Offre conforme… »). */
+const CHECKBOX_LINE = /^[□☐❏■▢]/u;
+/** Client report 17 Dec 2026 B3: the list of the tender's documents (its rows are never conditions). */
+const DOCUMENTS_LIST = /pi[èe]ces (?:constitutives|contractuelles|du (?:dossier|march[ée]))|liste des (?:pi[èe]ces|documents)|documents (?:contractuels|du dossier)|composition du dossier/iu;
+const ENDS_WITH_DATE = /\b\d{1,2}[/.-]\d{1,2}[/.-]\d{2,4}$/;
+/** Client report 17 Dec 2026 B3: the second line of a wrapped address (« L-9999 Exempleville », « 75001 Paris »). */
+const POSTAL_LINE = /^(?:[A-Z]{1,2}\s*-\s*)?\d{4,5}\s+\p{L}/u;
+const LOT_RECAP = /^lot\b/iu;
 
 /** First group of a numbering as a number ("LOT 01" → 1, "01.2" → 1, "B.3" → "B"); null without one. */
 function numberingRoot(number: string | null): string | null {
@@ -329,23 +375,56 @@ function subjectCandidate(text: string): boolean {
 export function detectDocumentInfo(rows: readonly DocumentInfoRow[]): { info: TenderDocumentInfo; hidden: Map<number, TenderHiddenReason> } {
   const info = emptyDocumentInfo();
   const hidden = new Map<number, TenderHiddenReason>();
-  const lastItem = rows.reduce((last, row, index) => (row.kind === "item" ? index : last), -1);
-  if (lastItem < 0) return { info, hidden };
+  const anyItem = rows.some((row) => row.kind === "item");
+  if (!anyItem) return { info, hidden };
+  // Client report 17 Dec 2026 B4: the price table ends at the last article with a quantity AND a price (an article
+  // without either after it is a date or a signature under the Unité column); a document without prices ends at its
+  // last article with a quantity, else at its last article.
+  const lastWhere = (test: (row: DocumentInfoRow) => boolean) => rows.reduce((last, row, index) => (row.kind === "item" && test(row) ? index : last), -1);
+  const hasQuantity = (row: DocumentInfoRow) => typeof row.quantity === "number";
+  const hasPrice = (row: DocumentInfoRow) => typeof row.unitPriceExcludingTax === "number";
+  const pricedLast = lastWhere((row) => hasQuantity(row) && hasPrice(row));
+  const quantityLast = lastWhere(hasQuantity);
+  const lastItem = pricedLast >= 0 ? pricedLast : quantityLast >= 0 ? quantityLast : lastWhere(() => true);
   const firstItem = rows.findIndex((row) => row.kind === "item");
 
   // ── cover page: everything before the first lot ──
   const start = bodyStart(rows, firstItem);
   const header: Partial<Record<HeaderKey, string>> = {};
   const titles: string[] = [];
+  let inDocumentsList = false;
+  let lastKey: HeaderKey | null = null;
   for (let index = 0; index < start; index += 1) {
     const row = rows[index];
     hidden.set(index, "document_header");
     const text = row.description.trim();
+    const fullText = row.number ? `${row.number} ${text}` : text;
+    // Client report 17 Dec 2026 B3: « L-9999 Exempleville » under « 12, rue des Exemples » continues the address.
+    if (lastKey === "siteAddress" && header.siteAddress && POSTAL_LINE.test(fullText) && !LABEL_PATTERN.test(fullText)) {
+      LABEL_PATTERN.lastIndex = 0;
+      header.siteAddress = cleanValue(`${header.siteAddress} ${fullText}`);
+      lastKey = null;
+      continue;
+    }
+    LABEL_PATTERN.lastIndex = 0;
+    // Client report 17 Dec 2026 B3: the rows of the list of documents (« Règlement de consultation 02/12/2026 ») are
+    // neither conditions nor titles.
+    if (DOCUMENTS_LIST.test(text)) {
+      inDocumentsList = true;
+      lastKey = null;
+      continue;
+    }
+    if (inDocumentsList && (row.number || ENDS_WITH_DATE.test(text) || /^n[°o]\s/iu.test(text))) continue;
+    inDocumentsList = false;
     const values = labelledValues(text);
     const leading = Object.keys(values).length > 0 ? {} : leadingLabel(text);
     const found = { ...leading, ...values };
+    lastKey = null;
     if (Object.keys(found).length > 0) {
-      for (const [key, value] of Object.entries(found) as Array<[HeaderKey, string]>) if (!header[key]) header[key] = value;
+      for (const [key, value] of Object.entries(found) as Array<[HeaderKey, string]>) {
+        if (!header[key]) header[key] = value;
+        lastKey = key;
+      }
       // Text before the first label on the same line ("Appel d'offres – X Maître d'ouvrage : …") is a title.
       const firstLabel = text.search(LABEL_PATTERN);
       LABEL_PATTERN.lastIndex = 0;
@@ -361,19 +440,24 @@ export function detectDocumentInfo(rows: readonly DocumentInfoRow[]): { info: Te
     if (row.kind === "note" && !FOOTNOTE.test(text)) titles.push(cleanValue(text));
   }
   info.title = titles[0]?.slice(0, 200) ?? null;
-  info.clientName = header.clientName ?? null;
+  // Client report 17 Dec 2026 B3: the owner and its syndic are two parties (the syndic is billed).
+  const owner = header.clientName ? splitOwnerAndSyndic(header.clientName) : null;
+  info.clientName = owner?.owner ?? null;
+  info.syndicName = owner?.syndic ?? header.syndicName ?? null;
   info.architect = header.architect ?? null;
   info.siteAddress = header.siteAddress ?? null;
   info.reference = header.reference ?? null;
   // The project / object label; else the first sentence of the cover (not « RÉSIDENCE X », not « Appel d'offres »).
   const sentence = titles.slice(0, 4).find(subjectCandidate) ?? null;
-  info.subject = (header.project ?? sentence ?? subjectFromTitle(info.title))?.slice(0, 200) ?? null;
+  info.subject = cleanSubject(header.project ?? sentence ?? subjectFromTitle(info.title))?.slice(0, 200) ?? null;
 
   // ── between the articles: sub-totals, lot totals and footnotes are not quote lines ──
   for (let index = start; index <= lastItem; index += 1) {
     const row = rows[index];
     if (row.kind === "subtotal") hidden.set(index, "document_subtotal");
     else if (row.kind === "note" && FOOTNOTE.test(row.description.trim())) hidden.set(index, "document_note");
+    // Client report 17 Dec 2026 B4: a date / signature line is never a quote line.
+    else if (!hasQuantity(row) && SIGNATURE_LINE.test(row.description.trim())) hidden.set(index, "document_note");
   }
 
   // ── after the last article: recap, totals, discount, conditions, signature (all hidden) ──
@@ -383,8 +467,18 @@ export function detectDocumentInfo(rows: readonly DocumentInfoRow[]): { info: Te
   for (let index = lastItem + 1; index < rows.length; index += 1) {
     const row = rows[index];
     const text = row.description.trim();
-    if (trailing && row.kind === "note" && !RECAP_SECTION.test(text) && !CONDITIONS_SECTION.test(text) && !DISCOUNT_LINE.test(text) && !TOTAL_LINE.test(text) && !SIGNATURE_LINE.test(text) && !FOOTNOTE.test(text) && !conditionKind(text)) continue;
+    if (trailing && row.kind === "note" && !RECAP_SECTION.test(text) && !CONDITIONS_SECTION.test(text) && !DISCOUNT_LINE.test(text) && !TOTAL_LINE.test(text) && !SIGNATURE_LINE.test(text) && !FOOTNOTE.test(text) && !CHECKBOX_LINE.test(text) && !conditionKind(text)) continue;
     trailing = false;
+    // Client report 17 Dec 2026 B4: the date / signature block and the check boxes of the conditions are hidden,
+    // whatever column they were printed in.
+    if (SIGNATURE_LINE.test(text) && !hasQuantity(row)) {
+      hidden.set(index, "document_note");
+      continue;
+    }
+    if (CHECKBOX_LINE.test(text)) {
+      hidden.set(index, "document_conditions");
+      continue;
+    }
     if (row.kind !== "item" && RECAP_SECTION.test(text) && (isSectionLike(row) || text.length < 80)) {
       block = "totals";
       hidden.set(index, "document_totals");
@@ -413,9 +507,14 @@ export function detectDocumentInfo(rows: readonly DocumentInfoRow[]): { info: Te
       hidden.set(index, "document_totals");
       continue;
     }
-    if (block === "totals" && row.kind !== "item" && !conditionKind(text)) {
+    if ((block === "totals" && row.kind !== "item" && !conditionKind(text)) || (row.kind === "section" && LOT_RECAP.test(`${row.number ?? ""} ${text}`.trim()))) {
       // Recap rows (« LOT 01 — INSTALLATION … 16 630,00 ») are never lots of their own.
       hidden.set(index, "document_totals");
+      continue;
+    }
+    // Client report 17 Dec 2026 B4: after the price table, an « article » without quantity and number is text.
+    if (row.kind === "item" && !hasQuantity(row) && !row.number) {
+      hidden.set(index, "document_note");
       continue;
     }
     if (row.kind === "item") continue;

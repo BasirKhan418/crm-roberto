@@ -14,6 +14,7 @@
  * Notifications: po_pending_approval (submit → purchaseOrders:manage holders except the submitter), po_received (the
  * requester), materials_available (project supervisors, when a delivery makes a requirement "available").
  */
+import { isReadOnlyProjectStatus } from "@/lib/projects/status";
 import mongoose, { type ClientSession } from "mongoose";
 
 import ConnectDb from "@/db/connectDb";
@@ -370,8 +371,8 @@ async function checkSupplier(scope: TenantScope, supplierId: string): Promise<bo
 }
 
 /** projectId must be a live project the actor can reach (field staff: their projects). */
-async function checkProject(companyId: ObjectIdT, actor: PurchaseOrderActor, projectId: string): Promise<{ _id: ObjectIdT; siteAddress?: Record<string, string | null> | null } | null> {
-  const project = await Project.findOne({ _id: oid(projectId), companyId, deletedAt: null }).select("_id siteAddress").lean<{ _id: ObjectIdT; siteAddress?: Record<string, string | null> | null } | null>();
+async function checkProject(companyId: ObjectIdT, actor: PurchaseOrderActor, projectId: string): Promise<{ _id: ObjectIdT; status?: string | null; siteAddress?: Record<string, string | null> | null } | null> {
+  const project = await Project.findOne({ _id: oid(projectId), companyId, deletedAt: null }).select("_id status siteAddress").lean<{ _id: ObjectIdT; status?: string | null; siteAddress?: Record<string, string | null> | null } | null>();
   if (!project) return null;
   if (actor.projectIds && !actor.projectIds.some((id) => String(id) === String(project._id))) return null;
   return project;
@@ -452,6 +453,8 @@ export async function createPurchaseOrder(params: { companyId: IdLike; scope: Te
   if (!(await checkSupplier(params.scope, input.supplierId))) return fail(400, "purchaseOrders.invalidReference", "supplierId");
   const project = input.projectId ? await checkProject(companyId, params.actor, input.projectId) : null;
   if (input.projectId && !project) return fail(400, "purchaseOrders.invalidReference", "projectId");
+  // Client report 17 Dec 2026 (I4): nothing is ordered for a cancelled or closed project.
+  if (project && isReadOnlyProjectStatus(project.status)) return fail(409, "projects.readOnlyClosed", "projectId");
   const built = await buildLines(companyId, project?._id ?? null, input.lines);
   if (!built.ok) return built.failure;
   const created = await insertOrder({
@@ -484,6 +487,7 @@ export async function updatePurchaseOrder(params: { companyId: IdLike; scope: Te
   if (input.projectId !== undefined) {
     const project = input.projectId ? await checkProject(companyId, params.actor, input.projectId) : null;
     if (input.projectId && !project) return fail(400, "purchaseOrders.invalidReference", "projectId");
+    if (project && String(project._id) !== String(existing.projectId ?? "") && isReadOnlyProjectStatus(project.status)) return fail(409, "projects.readOnlyClosed", "projectId");
     projectId = project?._id ?? null;
     if (project && String(project._id) !== String(existing.projectId ?? "")) movedSiteAddress = siteAddressText(project.siteAddress);
   }

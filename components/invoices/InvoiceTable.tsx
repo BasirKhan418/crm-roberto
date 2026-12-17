@@ -10,6 +10,7 @@ import { useWorkflowStepColumn, WorkflowStepCardBadge, WorkflowStepCell, Workflo
 import type { InvoiceListItem } from '@/hooks/useInvoices';
 import { InvoiceStatusBadge } from '@/components/ui/InvoiceStatusBadge';
 import { formatInvoiceDisplayNumber } from '@/lib/i18n/messages';
+import { invoiceSign, isCreditNote } from '@/lib/invoices/kind';
 import { PriceDisplay } from '@/components/ui/PriceDisplay';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
@@ -24,6 +25,7 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 
 const STATUS_ACCENT: Record<InvoiceListItem['status'], string> = {
+  draft: 'var(--color-border)',
   unpaid: 'var(--color-text-secondary)',
   partial_paid: 'var(--color-text-warning)',
   paid: 'var(--color-text-success)',
@@ -31,6 +33,7 @@ const STATUS_ACCENT: Record<InvoiceListItem['status'], string> = {
 };
 
 const STATUS_ROW_BG: Record<InvoiceListItem['status'], string> = {
+  draft: 'transparent',
   unpaid: 'rgba(100, 116, 139, 0.04)',
   partial_paid: 'rgba(245, 158, 11, 0.08)',
   paid: 'rgba(34, 197, 94, 0.05)',
@@ -351,7 +354,8 @@ export default function InvoiceTable({
               {labels.view}
             </Link>
           </DropdownMenuItem>
-          {canManageActions && !invoice.quoteId && !invoice.sentAt && (invoice.invoiceKind || 'standard') === 'standard' && !(Number(invoice.creditedAmountExclTax ?? 0) > 0) ? (
+          {/* Client report 17 Dec 2026 (I8): only a draft is edited (an issued invoice is corrected by a credit note). */}
+          {canManageActions && invoice.status === 'draft' && !invoice.quoteId ? (
             <DropdownMenuItem asChild>
               <Link href={`/invoices/${invoice._id}/edit`}>
                 <PencilIcon className="size-4" />
@@ -360,12 +364,12 @@ export default function InvoiceTable({
             </DropdownMenuItem>
           ) : null}
           {canManageActions ? (
-            <DropdownMenuItem onSelect={() => onSend(invoice)} disabled={invoice.status === 'paid'}>
+            <DropdownMenuItem onSelect={() => onSend(invoice)} disabled={invoice.status === 'draft' || (invoice.status === 'paid' && !isCreditNote(invoice))}>
               <SendIcon className="size-4" />
               {labels.sendInvoice}
             </DropdownMenuItem>
           ) : null}
-          {canManageActions && onSendReminder && invoice.status !== 'paid' ? (
+          {canManageActions && onSendReminder && invoice.status !== 'paid' && invoice.status !== 'draft' ? (
             <DropdownMenuItem onSelect={() => onSendReminder(invoice)}>
               <BellIcon className="size-4" />
               {getReminderActionLabel(invoice, locale)}
@@ -377,7 +381,7 @@ export default function InvoiceTable({
               {labels.createTicket ?? (locale === 'fr' ? 'Créer un ticket' : 'Create ticket')}
             </DropdownMenuItem>
           ) : null}
-          {canManageActions && onRecordPayment && invoice.status !== 'paid' ? (
+          {canManageActions && onRecordPayment && invoice.status !== 'paid' && invoice.status !== 'draft' ? (
             <DropdownMenuItem onSelect={() => onRecordPayment(invoice)}>
               <PlusIcon className="size-4" />
               {labels.recordPayment ?? (locale === 'fr' ? 'Enregistrer un paiement' : 'Record payment')}
@@ -387,7 +391,8 @@ export default function InvoiceTable({
             <DownloadIcon className="size-4" />
             {labels.downloadPdf}
           </DropdownMenuItem>
-          {canManageActions ? (
+                {/* Client report 17 Dec 2026 (I8/I15): only a draft is deleted (no gap in the numbering; never a credit note). */}
+          {canManageActions && invoice.status === 'draft' ? (
             <>
               <DropdownMenuSeparator />
               <DropdownMenuItem variant="destructive" onSelect={() => onDelete(invoice)}>
@@ -428,7 +433,7 @@ export default function InvoiceTable({
               const showDepositSummary =
                 (hasDeposit(invoice) || Boolean(invoice.depositPaidAt)) &&
                 (isVisible('depositAmount') || isVisible('depositPaymentDate'));
-              const showPaymentSummary = isVisible('amountPaid') || isVisible('remainingAmount') || isVisible('paymentProgress');
+              const showPaymentSummary = !isCreditNote(invoice) && (isVisible('amountPaid') || isVisible('remainingAmount') || isVisible('paymentProgress'));
               const amountPaid = getAmountPaid(invoice);
               const remainingAmount = getRemainingAmount(invoice);
               const paymentProgressPercent = getPaymentProgressPercent(invoice);
@@ -470,7 +475,7 @@ export default function InvoiceTable({
                       <div className="mt-1"><CustomFieldCardValues columns={cfColumns} row={invoice} /><WorkflowStepCardBadge workflow={wfColumn} row={invoice} /></div>
                     </div>
                     <div className="flex flex-col items-end gap-1.5 shrink-0">
-                      {isVisible('status') ? <InvoiceStatusBadge status={invoice.status} locale={locale} className="mt-0.5" /> : null}
+                      {isVisible('status') ? <InvoiceStatusBadge status={invoice.status} creditNote={isCreditNote(invoice)} locale={locale} className="mt-0.5" /> : null}
                       <ReminderStateBadge invoice={invoice} locale={locale} compact />
                       {invoice.status === 'partial_paid' ? (
                         <span className="inline-flex items-center gap-1 rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-amber-700 dark:bg-amber-950/30 dark:text-amber-400">
@@ -542,7 +547,7 @@ export default function InvoiceTable({
                   <div className="flex items-center justify-between gap-3 px-4 pb-4.5 pt-3">
                     {isVisible('totalIncludingTax') ? (
                       <PriceDisplay
-                        cents={invoice.totalIncludingTax}
+                        cents={invoiceSign(invoice) * invoice.totalIncludingTax}
                         locale={priceLocale}
                         className="text-base font-semibold tabular-nums text-foreground"
                       />
@@ -694,22 +699,22 @@ export default function InvoiceTable({
                       ) : null}
                       {isVisible('totalIncludingTax') ? (
                         <TableCell className="py-4 align-middle text-right">
-                          <PriceDisplay cents={invoice.totalIncludingTax} locale={priceLocale} className="text-[15px] font-semibold tabular-nums text-foreground" />
+                          <PriceDisplay cents={invoiceSign(invoice) * invoice.totalIncludingTax} locale={priceLocale} className="text-[15px] font-semibold tabular-nums text-foreground" />
                         </TableCell>
                       ) : null}
                       {isVisible('amountPaid') ? (
                         <TableCell className="py-4 align-middle text-right">
-                          <PriceDisplay cents={amountPaid} locale={priceLocale} className="text-sm font-medium tabular-nums text-foreground" />
+                          {isCreditNote(invoice) ? <span className="text-sm text-muted-foreground">—</span> : <PriceDisplay cents={amountPaid} locale={priceLocale} className="text-sm font-medium tabular-nums text-foreground" />}
                         </TableCell>
                       ) : null}
                       {isVisible('remainingAmount') ? (
                         <TableCell className="py-4 align-middle text-right">
-                          <PriceDisplay cents={remainingAmount} locale={priceLocale} className="text-sm font-semibold tabular-nums text-foreground" />
+                          {isCreditNote(invoice) ? <span className="text-sm text-muted-foreground">—</span> : <PriceDisplay cents={remainingAmount} locale={priceLocale} className="text-sm font-semibold tabular-nums text-foreground" />}
                         </TableCell>
                       ) : null}
                       {isVisible('paymentProgress') ? (
                         <TableCell className="py-4 align-middle">
-                          <div className="max-w-28">
+                          {isCreditNote(invoice) ? <span className="text-sm text-muted-foreground">—</span> : <div className="max-w-28">
                             <div className="mb-1 flex items-center justify-between text-[11px]">
                               <span className="text-muted-foreground">{paymentProgressPercent}%</span>
                             </div>
@@ -719,7 +724,7 @@ export default function InvoiceTable({
                                 style={{ width: `${paymentProgressPercent}%` }}
                               />
                             </div>
-                          </div>
+                          </div>}
                         </TableCell>
                       ) : null}
                       {showDepositColumns && isVisible('depositAmount') ? (
@@ -741,7 +746,7 @@ export default function InvoiceTable({
                       {isVisible('status') ? (
                         <TableCell className="py-4 align-middle">
                           <div className="flex flex-col items-start gap-1">
-                            <InvoiceStatusBadge status={invoice.status} locale={locale} />
+                            <InvoiceStatusBadge status={invoice.status} creditNote={isCreditNote(invoice)} locale={locale} />
                             <ReminderStateBadge invoice={invoice} locale={locale} />
                           </div>
                         </TableCell>

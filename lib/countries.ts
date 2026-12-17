@@ -51,3 +51,11 @@ export function countryCodeOf(value: string | null | undefined): string | null {
   }
   return null;
 }
+
+/**
+ * Client report 17 Dec 2026 (R15): the ISO code of an address' country, whatever it was stored as (code or a name in
+ * French / English, accents and case ignored), else the company's own country (also a code or a name), else null.
+ */
+export function countryCodeOrFallback(value: string | null | undefined, fallback: string | null | undefined): string | null {
+  return countryCodeOf(value) ?? countryCodeOf(fallback);
+}

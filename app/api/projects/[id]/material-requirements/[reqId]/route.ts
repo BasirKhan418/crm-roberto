@@ -16,7 +16,7 @@ export async function PATCH(request: NextRequest, { params }: RouteParams) {
     const auth = await authorizeCompanyRoute({ moduleKey: "materials", action: "edit", feature: "construction" });
     if (!auth.success) return auth.response;
     const { id, reqId } = await params;
-    const gate = await projectGate(auth, id);
+    const gate = await projectGate(auth, id, { write: true });
     if (!gate.ok) return gate.response;
     const parsed = updateRequirementSchema.safeParse((await readJson(request)) ?? {});
     if (!parsed.success) return NextResponse.json(buildValidationError(parsed.error), { status: 400 });
@@ -34,7 +34,7 @@ export async function DELETE(request: NextRequest, { params }: RouteParams) {
     const auth = await authorizeCompanyRoute({ moduleKey: "materials", action: "delete", feature: "construction" });
     if (!auth.success) return auth.response;
     const { id, reqId } = await params;
-    const gate = await projectGate(auth, id);
+    const gate = await projectGate(auth, id, { write: true });
     if (!gate.ok) return gate.response;
     const result = await deleteRequirement({ companyId: auth.companyObjectId, projectId: gate.project._id, actorId: auth.user.id, id: reqId, ipAddress: getClientIp(request) });
     if (!result.success) return failureResponse(result);

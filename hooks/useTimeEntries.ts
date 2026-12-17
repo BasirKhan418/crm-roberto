@@ -26,7 +26,13 @@ type ListResponse = {
   success: boolean;
   items: TimeEntryItem[];
   pagination: { page: number; limit: number; total: number; totalPages: number };
-  totals: { hours: number; byUser: Array<{ userId: string; userName: string | null; hours: number }> };
+  /** Client report 17 Dec 2026 (R1): cost / hoursWithoutRate are absent without projectFinancials. */
+  totals: {
+    hours: number;
+    cost?: number;
+    hoursWithoutRate?: number;
+    byUser: Array<{ userId: string; userName: string | null; hours: number; cost?: number; hoursWithoutRate?: number }>;
+  };
 };
 
 /** M03/F1: GET /api/time-entries (projectId, userId=me|id, from, to, page, limit). */

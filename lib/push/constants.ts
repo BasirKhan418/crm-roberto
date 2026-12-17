@@ -77,7 +77,7 @@ function clip(value: unknown, max: number): string {
 export function buildPushPayload(message: PushMessage): PushPayload {
   const tag = clip(message.tag ?? "", PUSH_TAG_MAX);
   return {
-    title: clip(message.title, PUSH_TITLE_MAX) || "ROBY HUB",
+    title: clip(message.title, PUSH_TITLE_MAX) || "ROBY-HUB",
     body: clip(message.body, PUSH_BODY_MAX),
     url: safePushUrl(message.url),
     tag: tag || null,

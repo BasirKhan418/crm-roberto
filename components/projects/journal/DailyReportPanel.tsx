@@ -38,6 +38,7 @@ import { Button } from "@/components/ui/button";
 import ErrorMessage from "@/components/ui/ErrorMessage";
 import { Skeleton } from "@/components/ui/skeleton";
 import { apiMessageText } from "@/hooks/business-query";
+import { dailyReportHeadcountText, translatePlural } from "@/lib/i18n/plural";
 import {
   dailyReportPdfUrl,
   deleteDailyReport,
@@ -388,11 +389,8 @@ export function DailyReportReadView({
           </dt>
           <dd className="flex items-center gap-1.5">
             <UsersIcon className="size-4 shrink-0" aria-hidden />
-            {t("pdf.headcountValue", {
-              total: report.staffCount.total,
-              company: report.staffCount.company,
-              subcontractors: report.staffCount.subcontractors,
-            })}
+            {/* Client report 17 Dec 2026 I13/R27: singular / plural agreement. */}
+            {dailyReportHeadcountText(locale, report.staffCount)}
           </dd>
         </div>
       </dl>
@@ -411,7 +409,12 @@ export function DailyReportReadView({
             <ul className="text-sm">
               {report.subcontractors.map((sub, index) => (
                 <li key={index}>
-                  {sub.name} · {t("pdf.people", { count: sub.headcount })}
+                  {sub.name} ·{" "}
+                  {translatePlural(
+                    locale,
+                    "dailyReports.pdf.people",
+                    sub.headcount,
+                  )}
                 </li>
               ))}
             </ul>

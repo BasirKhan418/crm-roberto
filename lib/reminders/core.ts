@@ -219,19 +219,20 @@ function formatCurrencyText(amountCents: number, locale: 'en' | 'fr'): string {
 
 export function buildFallbackReminderSubject(level: ReminderLevel, invoiceNumber: string, locale: 'en' | 'fr'): string {
   if (locale === 'fr') {
+    // Client report 17 Dec 2026 (I14): reminders are titled "Rappel" at every level (the formal notice keeps its name).
     const label =
       level === 1
-        ? 'Rappel amical'
+        ? 'Rappel'
         : level === 2
-          ? 'Relance de paiement'
+          ? 'Rappel : relance de paiement'
           : level === 3
-            ? 'Dernier rappel avant mise en demeure'
+            ? 'Rappel : dernier avis avant mise en demeure'
             : 'Mise en demeure';
-    return `${label} - facture ${formatInvoiceDisplayNumber(locale, invoiceNumber)}`;
+    return `${label} – facture ${formatInvoiceDisplayNumber(locale, invoiceNumber)}`;
   }
 
-  const label = level === 1 ? 'Soft' : level === 2 ? 'Medium' : level === 3 ? 'Firm' : 'Formal notice';
-  return `${label} reminder - invoice ${formatInvoiceDisplayNumber(locale, invoiceNumber)}`;
+  const label = level === 1 ? 'Reminder' : level === 2 ? 'Reminder: payment follow-up' : level === 3 ? 'Reminder: final notice before formal notice' : 'Formal notice';
+  return `${label} – invoice ${formatInvoiceDisplayNumber(locale, invoiceNumber)}`;
 }
 
 export function getTemplateForLevel(

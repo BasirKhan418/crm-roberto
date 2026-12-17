@@ -55,9 +55,13 @@ export const REVIEW_ROW_HEIGHT = 44;
 export const REVIEW_ROW_NOTE_HEIGHT = 66;
 export const REVIEW_CARD_HEIGHT = 232;
 
-/** Height of one row in the table layout: one line, plus one when it shows alerts or a hidden reason. */
-export function reviewRowHeight(row: Pick<EditorRow, 'issues' | 'hidden'>, missingQuantity: boolean): number {
-  return row.issues.length > 0 || row.hidden || missingQuantity ? REVIEW_ROW_NOTE_HEIGHT : REVIEW_ROW_HEIGHT;
+/**
+ * Height of one row in the table layout: one line, plus one when it shows alerts, a hidden reason or (client report
+ * 17 Dec 2026 R8) the « Option · hors total » badge of an article.
+ */
+export function reviewRowHeight(row: Pick<EditorRow, 'issues' | 'hidden'> & Partial<Pick<EditorRow, 'kind' | 'option'>>, missingQuantity: boolean): number {
+  const option = row.kind === 'item' && Boolean(row.option) && !row.hidden;
+  return row.issues.length > 0 || row.hidden || missingQuantity || option ? REVIEW_ROW_NOTE_HEIGHT : REVIEW_ROW_HEIGHT;
 }
 
 const GRID_COLUMNS = 'grid-cols-[32px_60px_minmax(0,1fr)_104px_72px_92px_56px_96px_36px]';

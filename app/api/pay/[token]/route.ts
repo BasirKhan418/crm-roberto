@@ -34,7 +34,7 @@ interface TokenCheckoutBody {
 
 async function findInvoiceByPaymentToken(token: string) {
   return Invoice.findOne({ paymentToken: token })
-    .select('_id userId companyId invoiceNumber totalIncludingTax retention depositAmount status paymentTokenExpiry')
+    .select('_id userId companyId invoiceNumber totalIncludingTax retention invoiceKind creditedAmountExclTax creditedAmountInclTax totalExcludingTax depositAmount status paymentTokenExpiry')
     .lean<{
       _id: mongoose.Types.ObjectId;
       userId: mongoose.Types.ObjectId;

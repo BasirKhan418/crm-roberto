@@ -72,8 +72,10 @@ function toObjectIdString(value: unknown) {
 }
 
 function normalizeText(value: string) {
+  // Client report 17 Dec 2026 (R17): accents are dropped (« Matériaux » = « MATERIAUX »), not turned into a space.
   return value
     .normalize("NFKD")
+    .replace(/[\u0300-\u036f]/g, "")
     .replace(/[^\w\s]/g, " ")
     .replace(/_/g, " ")
     .replace(/\s+/g, " ")
@@ -162,10 +164,10 @@ async function resolveSupplierId(params: {
 
   if (params.supplierId && isValidObjectId(params.supplierId)) {
     const owned = await Supplier.findOne(scopedFilter(tenant, "user", { _id: new mongoose.Types.ObjectId(params.supplierId) }))
-      .select("_id")
-      .lean<{ _id: mongoose.Types.ObjectId } | null>();
+      .select("_id fullName companyName")
+      .lean<{ _id: mongoose.Types.ObjectId; fullName?: string; companyName?: string } | null>();
     if (owned) {
-      return params.supplierId;
+      return { id: params.supplierId, name: toCleanString(owned.fullName) || toCleanString(owned.companyName) };
     }
   }
 
@@ -179,7 +181,7 @@ async function resolveSupplierId(params: {
     .select("_id fullName companyName contactName")
     .lean<Array<Record<string, unknown>>>();
 
-  let bestMatch: { id: string; score: number } | null = null;
+  let bestMatch: { id: string; score: number; name: string | null } | null = null;
 
   for (const supplier of suppliers) {
     const labels = [supplier.fullName, supplier.companyName, supplier.contactName]
@@ -208,12 +210,14 @@ async function resolveSupplierId(params: {
         bestMatch = {
           id: String(supplier._id),
           score,
+          name: toCleanString(supplier.fullName) || toCleanString(supplier.companyName) || label,
         };
       }
     }
   }
 
-  return bestMatch && bestMatch.score >= 0.75 ? bestMatch.id : null;
+  // Client report 17 Dec 2026 (R17): the stored supplier's name comes back with the id (it wins over the OCR text).
+  return bestMatch && bestMatch.score >= 0.75 ? { id: bestMatch.id, name: bestMatch.name } : null;
 }
 
 async function resolveCategoryId(params: { companyId: string; categoryName?: string | null; categoryId?: string | null }) {
@@ -416,7 +420,7 @@ export async function applyDraftExpenseOcrSuggestion(params: {
   }
 
   const createdBy = toObjectIdString(existing.createdBy) || params.updatedBy;
-  const resolvedSupplierId = !existing.supplierId
+  const resolvedSupplier = !existing.supplierId
     ? await resolveSupplierId({
         companyId: params.companyId,
         createdBy,
@@ -478,8 +482,13 @@ export async function applyDraftExpenseOcrSuggestion(params: {
     updatePayload.dueDate = params.suggestion.dueDate;
   }
 
-  if (!existing.supplierId && resolvedSupplierId) {
-    updatePayload.supplierId = toObjectId(resolvedSupplierId);
+  if (!existing.supplierId && resolvedSupplier) {
+    updatePayload.supplierId = toObjectId(resolvedSupplier.id);
+    // Client report 17 Dec 2026 (R17): a matched supplier keeps its stored name (accents, case) over the OCR text,
+    // in the extraction and in notes that only repeated the name read.
+    if (resolvedSupplier.name && params.suggestion.extraction) {
+      updatePayload.ocrExtraction = { ...params.suggestion.extraction, supplierName: resolvedSupplier.name };
+    }
   }
 
   if (!existing.categoryId && resolvedCategoryId) {
@@ -502,7 +511,10 @@ export async function applyDraftExpenseOcrSuggestion(params: {
   }
 
   if (isBlank(existing.notes) && params.suggestion.notes) {
-    updatePayload.notes = params.suggestion.notes;
+    const notesRepeatSupplierName =
+      Boolean(resolvedSupplier?.name && params.suggestion.supplierName) &&
+      normalizeText(params.suggestion.notes) === normalizeText(params.suggestion.supplierName || "");
+    updatePayload.notes = notesRepeatSupplierName ? resolvedSupplier!.name : params.suggestion.notes;
   }
 
   if (

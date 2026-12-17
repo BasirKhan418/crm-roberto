@@ -61,7 +61,7 @@ export const metadata: Metadata = {
   // M05/B4: installable PWA (app/manifest.ts is linked automatically). iOS home-screen web app + touch icon.
   appleWebApp: {
     capable: true,
-    title: "ROBY HUB",
+    title: "ROBY-HUB",
     statusBarStyle: "default",
   },
   icons: {

@@ -80,6 +80,7 @@ describe("credit notes", () => {
     const strip = (doc: Record<string, unknown> | null) => {
       const copy = { ...(doc ?? {}) };
       delete copy.creditedAmountExclTax;
+      delete copy.creditedAmountInclTax; // client report 17 Dec 2026 (I15): the TTC credited is stored too
       delete copy.updatedAt;
       return copy;
     };
@@ -160,15 +161,16 @@ describe("immutability", () => {
     expect(await Invoice.countDocuments({ companyId: W.companyId })).toBe(2);
     expect((await Invoice.findOne({ _id: advance._id }).lean())?.subject).not.toBe("Changed");
 
-    // A standard (sent) invoice: unchanged pre-M07 answer (403 only unsent manual invoices are editable).
+    // Client report 17 Dec 2026 (I8): an issued standard invoice is locked too (only a draft is edited).
     const standard = await standardInvoice();
     const patchedStandard = await patchInvoiceRoute(request(`/api/invoices/${standard._id}`, "PATCH", { subject: "Changed" }), params({ id: String(standard._id) }));
-    expect(patchedStandard.status).toBe(403);
+    expect(patchedStandard.status).toBe(409);
     // A credited standard invoice is never deleted; an uncredited one still is.
     await credit(String(standard._id), { amountExclTax: 100, reason: "x" });
     expect((await deleteInvoiceRoute(request(`/api/invoices/${standard._id}`, "DELETE"), params({ id: String(standard._id) }))).status).toBe(409);
+    // Client report 17 Dec 2026 (I8): an issued invoice is never deleted, credited or not (no gap in the numbering).
     const plain = await standardInvoice(52);
-    expect((await deleteInvoiceRoute(request(`/api/invoices/${plain._id}`, "DELETE"), params({ id: String(plain._id) }))).status).toBe(200);
+    expect((await deleteInvoiceRoute(request(`/api/invoices/${plain._id}`, "DELETE"), params({ id: String(plain._id) }))).status).toBe(409);
   });
 });
 

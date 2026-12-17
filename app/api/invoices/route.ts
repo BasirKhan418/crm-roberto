@@ -13,7 +13,9 @@ import { authorizeCompanyRoute } from '@/lib/company-route-access';
 import { numberingConflictResponse } from '@/lib/numbering/http';
 import { defaultInvoiceDueDate } from '@/lib/company-settings/server';
 import { getStartOfTomorrow, isInvoiceDueOnOrBeforeToday } from '@/lib/invoices/overdue';
-import { createInvoiceWithUniqueNumber as createInvoiceWithCompanyUniqueNumber } from '@/lib/invoice-number';
+import { isCreditNote, NOT_CREDIT_NOTE_FILTER } from '@/lib/invoices/kind';
+import { payableTotalOf, remainingDueOf, type InvoiceRetention } from '@/lib/construction/retention';
+import { createDraftInvoice } from '@/lib/invoice-number';
 import { normalizeInvoiceNumberSearchTerm } from '@/lib/i18n/messages';
 import { computeQuoteLine, computeQuoteTotalsFromComputedLines } from '@/lib/quote-calculations';
 import { lineStructureOf } from '@/db/repository/quote';
@@ -131,6 +133,9 @@ type InvoiceListQueryResult = {
   /** M07/F3 (additive): the list hides "Edit" on project invoices / credit notes / credited invoices (immutable). */
   invoiceKind?: string | null;
   creditedAmountExclTax?: number | null;
+  creditedAmountInclTax?: number | null;
+  retention?: InvoiceRetention | null;
+  projectId?: mongoose.Types.ObjectId | null;
 };
 
 type PaymentTimelineItem = {
@@ -156,12 +161,8 @@ function getInvoiceDepositTarget(invoice: {
   return Math.min(configuredDeposit, invoiceTotal - 1);
 }
 
-async function createInvoiceWithUniqueNumber(
-  tenant: TenantScope,
-  year: number,
-  payloadFactory: (invoiceNumber: string) => Record<string, unknown>
-): Promise<CreatedInvoiceLike> {
-  const created = await createInvoiceWithCompanyUniqueNumber({ companyId: tenant.companyId, year, payloadFactory });
+async function createDraftInvoiceDoc(tenant: TenantScope, payload: Record<string, unknown>): Promise<CreatedInvoiceLike> {
+  const created = await createDraftInvoice({ companyId: tenant.companyId, payload });
   return created as unknown as CreatedInvoiceLike;
 }
 
@@ -201,6 +202,7 @@ export async function GET(request: NextRequest) {
     const limitParam = Number(request.nextUrl.searchParams.get('limit') ?? '10');
 
     const status =
+      statusParam === 'draft' ||
       statusParam === 'unpaid' ||
       statusParam === 'partial_paid' ||
       statusParam === 'paid' ||
@@ -233,6 +235,11 @@ export async function GET(request: NextRequest) {
       query.clientId = new mongoose.Types.ObjectId(clientIdParam);
     }
 
+    // Client report 17 Dec 2026 (I8): the list shows drafts with the issued invoices ("Tous") and on their own tab.
+    if (!status) {
+      query.status = { $in: ['draft', 'unpaid', 'partial_paid', 'paid', 'overdue'] };
+    }
+
     if (status) {
       if (status === 'overdue') {
         query.$or = [
@@ -244,9 +251,15 @@ export async function GET(request: NextRequest) {
         ];
       } else if (status === 'partial_paid') {
         query.status = 'partial_paid';
+      } else if (status === 'unpaid' && request.nextUrl.searchParams.get('includePartial') === 'true') {
+        // Client report 17 Dec 2026 (I15): the "Impayées" tab counts like the "Impayées" card, partially paid
+        // invoices included (they are still unpaid for their remaining amount).
+        query.status = { $in: ['unpaid', 'partial_paid'] };
       } else {
         query.status = status;
       }
+      // Client report 17 Dec 2026 (I15): a credit note is never a paid (or unpaid) invoice.
+      Object.assign(query, NOT_CREDIT_NOTE_FILTER);
     }
 
     // Sidebar badges opt in to this flag so "unpaid" and "partial_paid" counts
@@ -311,7 +324,7 @@ export async function GET(request: NextRequest) {
     const [items, total] = await Promise.all([
       Invoice.find(scopedQuery)
         .select(
-          '_id invoiceNumber quoteId quoteNumber sentAt date dueDate status totalExcludingTax totalVat totalIncludingTax depositPercentage depositAmount recurrence.isActive reminderState clientId clientSnapshot.fullName clientSnapshot.email customFields workflowStep invoiceKind creditedAmountExclTax'
+          '_id invoiceNumber quoteId quoteNumber sentAt date dueDate status totalExcludingTax totalVat totalIncludingTax depositPercentage depositAmount recurrence.isActive reminderState clientId clientSnapshot.fullName clientSnapshot.email clientSnapshot.address clientSnapshot.addressDetails customFields workflowStep invoiceKind creditedAmountExclTax creditedAmountInclTax retention projectId'
         )
         .sort(sortSpec)
         .skip(skip)
@@ -369,11 +382,17 @@ export async function GET(request: NextRequest) {
       const normalized = withComputedInvoiceStatus(invoice);
       const invoiceId = String(normalized._id);
       const depositTarget = depositTargetByInvoiceId.get(invoiceId) ?? 0;
-      const totalInvoiceAmount = Math.max(0, Math.round(normalized.totalIncludingTax ?? 0));
-      const amountPaid = Math.max(0, totalPaidByInvoiceId.get(invoiceId) ?? 0);
-      const remainingAmount = Math.max(0, totalInvoiceAmount - amountPaid);
-      const paymentProgressPercent =
-        totalInvoiceAmount > 0 ? Math.min(100, Math.round((amountPaid / totalInvoiceAmount) * 100)) : 0;
+      // Client report 17 Dec 2026 (I15): a credit note has nothing to pay (no paid %, no remaining); an invoice owes
+      // TTC − credit notes − retention still withheld − payments (same rule as the invoice page and reminders).
+      const creditNote = isCreditNote(normalized);
+      const payableTotal = payableTotalOf(normalized);
+      const amountPaid = creditNote ? 0 : Math.max(0, totalPaidByInvoiceId.get(invoiceId) ?? 0);
+      const remainingAmount = creditNote ? 0 : remainingDueOf(normalized, amountPaid);
+      const paymentProgressPercent = creditNote
+        ? null
+        : payableTotal > 0
+          ? Math.min(100, Math.round((amountPaid / payableTotal) * 100))
+          : 0;
 
       return {
         ...normalized,
@@ -398,6 +417,7 @@ export async function GET(request: NextRequest) {
             : null,
           isPaused: normalized.reminderState?.isPaused === true,
         },
+        projectId: normalized.projectId ? String(normalized.projectId) : null,
         amountPaid,
         remainingAmount,
         paymentProgressPercent,
@@ -490,16 +510,17 @@ export async function POST(request: NextRequest) {
       const currentYear = new Date().getFullYear();
       const convertedDate = new Date();
       const convertedDueDate = parsed.data.dueDate ?? (await defaultInvoiceDueDate({ companyId: auth.companyId, date: convertedDate }));
-      const invoice = await createInvoiceWithUniqueNumber(auth.tenant, currentYear, (invoiceNumber) => ({
+      // Client report 17 Dec 2026 (I8): the invoice starts as a draft (no number of the series, editable); it gets
+      // its number and is locked when it is issued.
+      void currentYear;
+      const invoice = await createDraftInvoiceDoc(auth.tenant, ({
             userId,
             companyId: sessionCompanyId,
-            invoiceNumber,
             quoteId: quote._id,
             quoteNumber: quote.quoteNumber,
             date: convertedDate,
             dueDate: convertedDueDate,
           subject: parsed.data.subject ?? quote.subject ?? null,
-            status: 'unpaid',
             clientId: billToClient ? billToClient._id : quote.clientId,
             clientSnapshot: billToClient
               ? {
@@ -527,6 +548,10 @@ export async function POST(request: NextRequest) {
             totalExcludingTax: quote.totalExcludingTax,
             totalVat: quote.totalVat,
             totalIncludingTax: quote.totalIncludingTax,
+            // Client report 17 Dec 2026 B3/B4: the quote's overall discount follows it, so the invoice totals and
+            // its PDF (« Remise ») match the quote to the cent.
+            globalDiscountPercent: (quote as { globalDiscountPercent?: number | null }).globalDiscountPercent ?? 0,
+            globalDiscountExcludingTax: (quote as { globalDiscountExcludingTax?: number | null }).globalDiscountExcludingTax ?? 0,
             notes: parsed.data.notes ?? quote.notes ?? null,
             customFields: convertedCustomFields.value,
             // Garage sector: the vehicle and the repair order of the quote follow it to the invoice.
@@ -658,14 +683,14 @@ export async function POST(request: NextRequest) {
     const currentYear = new Date().getFullYear();
     const standaloneDate = parsed.data.date ?? new Date();
     const standaloneDueDate = parsed.data.dueDate ?? (await defaultInvoiceDueDate({ companyId: auth.companyId, date: standaloneDate }));
-    const invoice = await createInvoiceWithUniqueNumber(auth.tenant, currentYear, (invoiceNumber) => ({
+    // Client report 17 Dec 2026 (I8): draft first (see the quote conversion above).
+    void currentYear;
+    const invoice = await createDraftInvoiceDoc(auth.tenant, ({
           userId,
           companyId: sessionCompanyId,
-          invoiceNumber,
           date: standaloneDate,
           dueDate: standaloneDueDate,
           subject: parsed.data.subject ?? null,
-          status: 'unpaid',
           clientId: client._id,
           clientSnapshot: {
             fullName: client.fullName,

@@ -16,6 +16,8 @@ interface QuoteTotalsProps {
     quantity: number;
     vatRate: number;
   }>;
+  /** Client report 17 Dec 2026 B3/B4: overall discount (%), applied after the line discounts. */
+  globalDiscountPercent?: number | null;
 }
 
 function TotalRow({
@@ -40,7 +42,7 @@ function TotalRow({
   );
 }
 
-export default function QuoteTotals({ lineItems }: QuoteTotalsProps) {
+export default function QuoteTotals({ lineItems, globalDiscountPercent = 0 }: QuoteTotalsProps) {
   const { locale } = useLocale();
   const t = {
     en: {
@@ -51,6 +53,8 @@ export default function QuoteTotals({ lineItems }: QuoteTotalsProps) {
       vat: 'VAT',
       totalInclTax: 'TOTAL TTC',
       beforeDiscount: 'Before discount',
+      lineDiscounts: 'Line discounts',
+      globalDiscount: 'Overall discount {percent} %',
     },
     fr: {
       summary: 'Résumé',
@@ -60,10 +64,12 @@ export default function QuoteTotals({ lineItems }: QuoteTotalsProps) {
       vat: 'TVA',
       totalInclTax: 'TOTAL TTC',
       beforeDiscount: 'Avant remise',
+      lineDiscounts: 'Remises par ligne',
+      globalDiscount: 'Remise globale {percent} %',
     },
   }[locale];
 
-  const totals = useMemo(() => computeQuoteTotals(lineItems), [lineItems]);
+  const totals = useMemo(() => computeQuoteTotals(lineItems, globalDiscountPercent ?? 0), [lineItems, globalDiscountPercent]);
   const uniqueVatRates = useMemo(() => {
     return Array.from(new Set(lineItems.filter((item) => isMoneyLine(item.kind)).map((item) => Number(item.vatRate).toFixed(2))));
   }, [lineItems]);
@@ -89,8 +95,30 @@ export default function QuoteTotals({ lineItems }: QuoteTotalsProps) {
   return (
     <div className="rounded-xl border border-border/70 bg-linear-to-b from-background to-secondary/25 p-4 shadow-sm">
       <p className="mb-3 text-xs font-semibold uppercase tracking-wide text-muted-foreground">{t.summary}</p>
-      <TotalRow label={t.totalExclTax} cents={totals.totalExcludingTaxBeforeDiscount} />
-      <TotalRow label={t.discount} cents={totals.totalDiscountExcludingTax} negative={totals.totalDiscountExcludingTax > 0} />
+      {totals.globalDiscountExcludingTax > 0 ? (
+        <>
+          {/* Client report 17 Dec 2026 B3/B4: Total HT · Remise globale x % · Total HT net (as on the tender). */}
+          {totals.totalExcludingTaxBeforeDiscount > totals.linesExcludingTax ? (
+            <>
+              <TotalRow label={t.beforeDiscount} cents={totals.totalExcludingTaxBeforeDiscount} />
+              <TotalRow label={t.lineDiscounts} cents={totals.totalExcludingTaxBeforeDiscount - totals.linesExcludingTax} negative />
+            </>
+          ) : null}
+          <TotalRow label={t.totalExclTax} cents={totals.linesExcludingTax} />
+          <div data-testid="quote-global-discount">
+            <TotalRow
+              label={t.globalDiscount.replace('{percent}', new Intl.NumberFormat(locale === 'fr' ? 'fr-FR' : 'en-GB', { maximumFractionDigits: 2 }).format(totals.globalDiscountPercent))}
+              cents={totals.globalDiscountExcludingTax}
+              negative
+            />
+          </div>
+        </>
+      ) : (
+        <>
+          <TotalRow label={t.totalExclTax} cents={totals.totalExcludingTaxBeforeDiscount} />
+          <TotalRow label={t.discount} cents={totals.totalDiscountExcludingTax} negative={totals.totalDiscountExcludingTax > 0} />
+        </>
+      )}
       <TotalRow label={t.totalExclTaxNet} cents={totals.totalExcludingTax} />
       <TotalRow label={vatLabel} cents={totals.totalVat} />
       <div className="mt-3 rounded-lg border border-(--color-text-info)/25 bg-(--color-background-info) px-3 py-3">

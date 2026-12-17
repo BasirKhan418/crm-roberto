@@ -249,7 +249,7 @@ test.describe("M09 Super Admin licences (own companies)", () => {
       await page.locator("#email").fill(company.email);
       await page.locator("#password").fill("Owner1234!");
       await page.locator('form button[type="submit"]').click();
-      await expectToast(page, /is suspended\. Contact its administrator or ROBY HUB support\./);
+      await expectToast(page, /is suspended\. Contact its administrator or ROBY-HUB support\./);
       await expect(page).toHaveURL(/\/login/);
 
       await openLicence(page, company.companyId);

@@ -215,6 +215,10 @@ describe("quote → sign → invoice → payment chain", () => {
     expect(invoiceResponse.status).toBeLessThan(300);
     const invoice = await Invoice.findOne({ quoteId }).lean<{ _id: mongoose.Types.ObjectId; companyId?: unknown } | null>();
     expect(String(invoice?.companyId)).toBe(String(companyA));
+    // Client report 17 Dec 2026 (I8): the converted invoice is a draft; it is issued before it can be paid.
+    const { POST: issuePost } = await import("@/app/api/invoices/[id]/issue/route");
+    const issued = await issuePost(jsonRequest(`/api/invoices/${invoice!._id}/issue`, { confirmMissingAddress: true }), { params: Promise.resolve({ id: String(invoice!._id) }) });
+    expect(issued.status).toBe(200);
 
     // Manual payment through the session route.
     const { POST: paymentPost } = await import("@/app/api/invoices/[id]/payments/route");

@@ -75,7 +75,7 @@ export const SendForgotPasswordEmail = async ({ email, otp, locale = 'fr', reset
           <p style="margin:0 0 12px;font-size:13px;font-weight:600;color:#374151;">${labels.expiry}</p>
           ${resetUrl ? `
           <p style="margin:0 0 14px;font-size:13px;color:#374151;line-height:1.6;">
-            <a href="${resetUrl}" style="display:inline-block;padding:10px 14px;background:#1a2e44;color:#ffffff;text-decoration:none;border-radius:8px;font-weight:600;">
+            <a href="${resetUrl}" class="cta-button" style="display:inline-block;padding:10px 14px;background:#1a2e44;color:#ffffff;text-decoration:none;border-radius:8px;font-weight:600;">
               ${locale === 'fr' ? 'Continuer la réinitialisation' : 'Continue reset'}
             </a>
           </p>
@@ -85,7 +85,7 @@ export const SendForgotPasswordEmail = async ({ email, otp, locale = 'fr', reset
 
     const fromAddress = process.env.EMAIL_USER_V2 || process.env.EMAIL_USER;
     const info = await emailTransporter.sendMail({
-      from: `"ROBY HUB" <${process.env.EMAIL_USER_V2 || process.env.EMAIL_USER}>`,
+      from: `"ROBY-HUB" <${process.env.EMAIL_USER_V2 || process.env.EMAIL_USER}>`,
       to: email,
       subject: labels.subject,
       html: authEmailLayout({ title: labels.subject, locale, content }),

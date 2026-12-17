@@ -61,7 +61,38 @@ export function autoNumbersOf(lines: ReadonlyArray<Pick<QuoteLineForWorkItem, "k
   });
 }
 
-export function buildWorkItemsFromQuoteLines<Id>(lines: readonly QuoteLineForWorkItem[], newId: () => Id): WorkItemDraft<Id>[] {
+/**
+ * Client report 17 Dec 2026 B3/B4: a quote with an overall discount gives work items at the NET price, so the project
+ * contract equals the quote's total excl. VAT after the discount. Each article's unit price loses the percentage
+ * (rounded to the cent); the rounding left over is put on the largest article of quantity 1 (a lump sum), when there
+ * is one, so the contract adds up to the quote's net total exactly. Mutates the drafts; 0 % changes nothing.
+ */
+export function applyGlobalDiscountToWorkItems<Id>(drafts: WorkItemDraft<Id>[], globalDiscountPercent: number | null | undefined): void {
+  const percent = typeof globalDiscountPercent === "number" && Number.isFinite(globalDiscountPercent) ? Math.min(100, Math.max(0, globalDiscountPercent)) : 0;
+  if (percent <= 0) return;
+  const items = drafts.filter((draft) => draft.kind === "item");
+  const gross = items.reduce((sum, draft) => sum + draft.contractAmountExcludingTax, 0);
+  if (gross <= 0) return;
+  const target = gross - Math.round((gross * percent) / 100);
+  for (const draft of items) {
+    draft.unitPriceExcludingTax = Math.max(0, Math.round(draft.unitPriceExcludingTax * (1 - percent / 100)));
+    draft.contractAmountExcludingTax = Math.round(roundQuantity(draft.contractQuantity) * draft.unitPriceExcludingTax);
+  }
+  const residual = target - items.reduce((sum, draft) => sum + draft.contractAmountExcludingTax, 0);
+  if (residual === 0) return;
+  const lumpSum = items
+    .filter((draft) => draft.contractQuantity === 1 && draft.unitPriceExcludingTax + residual >= 0 && draft.unitPriceExcludingTax > 0)
+    .sort((a, b) => b.unitPriceExcludingTax - a.unitPriceExcludingTax)[0];
+  if (!lumpSum) return;
+  lumpSum.unitPriceExcludingTax += residual;
+  lumpSum.contractAmountExcludingTax = lumpSum.unitPriceExcludingTax;
+}
+
+function roundQuantity(value: number): number {
+  return Math.round(value * 1000) / 1000;
+}
+
+export function buildWorkItemsFromQuoteLines<Id>(lines: readonly QuoteLineForWorkItem[], newId: () => Id, globalDiscountPercent: number | null = null): WorkItemDraft<Id>[] {
   const open: Array<{ level: number; id: Id }> = [];
   const drafts: WorkItemDraft<Id>[] = [];
   const numbers = autoNumbersOf(lines);
@@ -92,6 +123,7 @@ export function buildWorkItemsFromQuoteLines<Id>(lines: readonly QuoteLineForWor
       contractAmountExcludingTax: item ? line.totalExcludingTax : 0,
     });
   }
+  applyGlobalDiscountToWorkItems(drafts, globalDiscountPercent);
   return drafts;
 }
 

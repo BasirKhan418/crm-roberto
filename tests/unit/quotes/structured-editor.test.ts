@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import { computeQuoteTotals, isStructuredLineList } from "@/lib/quote-calculations";
 import {
   LINE_GRID,
+  lineGridClass,
   adjacentPriceIndex,
   applyCatalogueMatches,
   catalogueMatchKey,
@@ -29,15 +30,19 @@ function section(number: string, level: number, name = `Section ${number}`): Edi
 
 describe("quote editor layout (M04-D32, test report C6/C7)", () => {
   it("fits each line in two levels of 12 columns, with or without the N° column", () => {
-    // Client report 16 Dec 2026: 24 columns on a wide screen, so the two levels (12 + 12) share one line.
-    expect(LINE_GRID).toBe("md:grid-cols-12 min-[1680px]:grid-cols-24");
+    // Client report 17 Dec 2026 (R3): two levels of 12 columns from md, one row (a track per cell) from xl.
+    expect(LINE_GRID).toBe("md:grid-cols-12");
     for (const structured of [true, false]) {
       const [first, second] = lineLevels(structured);
       expect(first.reduce((sum, cell) => sum + lineCellSpan(cell, structured), 0)).toBe(12);
       expect(second.reduce((sum, cell) => sum + lineCellSpan(cell, structured), 0)).toBe(12);
       expect(first).toContain("unit");
       expect(second).toContain("totalInclTax");
-      for (const cell of [...first, ...second]) expect(lineCellClass(cell, structured)).toMatch(/^md:col-span-\d+$/);
+      for (const cell of [...first, ...second]) expect(lineCellClass(cell, structured)).toMatch(/^md:col-span-\d+ xl:col-span-1$/);
+      const tracks = /xl:grid-cols-\[(.+)\]/.exec(lineGridClass(structured))?.[1].split("_") ?? [];
+      expect(lineGridClass(structured).startsWith(`${LINE_GRID} `)).toBe(true);
+      expect(tracks).toHaveLength(first.length + second.length);
+      expect(tracks.filter((track) => track.includes("1fr"))).toHaveLength(1);
     }
     expect(lineLevels(true)[0][0]).toBe("number");
     expect(lineLevels(false)[0]).not.toContain("number");
@@ -77,7 +82,8 @@ describe("new rows", () => {
     ["2", 0],
     ["2.3", 1],
     ["2.3.1", 2],
-    ["LOT 02", 1],
+    // Client report 17 Dec 2026 B3/B4: a lot is top level (its sub-sections "02.3" nest under it).
+    ["LOT 02", 0],
     ["", 0],
   ])("section number %j sets level %i", (number, level) => {
     expect(sectionNumberPatch(number).level).toBe(level);

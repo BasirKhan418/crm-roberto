@@ -36,5 +36,10 @@ export const DAILY_REPORT_TEMPERATURE_MAX = 60;
 export const DAILY_REPORT_RANGE_MAX_DAYS = 92;
 /** Photos printed per report in the PDF (the rest are listed by name). */
 export const DAILY_REPORT_PDF_PHOTOS_MAX = 12;
+/**
+ * Client report 17 Dec 2026 I13/R27: largest original (JPEG / PNG) embedded in a PDF when the photo's display
+ * rendition is not ready yet. Larger originals are listed by count only.
+ */
+export const DAILY_REPORT_PDF_ORIGINAL_MAX_BYTES = 8 * 1024 * 1024;
 /** Reports in one range PDF. */
 export const DAILY_REPORT_PDF_REPORTS_MAX = 62;

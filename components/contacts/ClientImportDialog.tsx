@@ -29,7 +29,8 @@ import {
   type ClientImportPayload,
   type ClientImportTable,
 } from '@/lib/clients/import';
-import type { ClientRole } from '@/lib/clients/roles';
+import { CLIENT_ROLES, type ClientRole } from '@/lib/clients/roles';
+import { contactsMessages } from '@/lib/i18n/contacts-messages';
 import { localizeServerMessage } from '@/lib/i18n/client-locale';
 
 type Issue = { field: string; message: string; code?: string };
@@ -75,6 +76,7 @@ const TEXT = {
     nameCol: 'Name',
     emailCol: 'Email',
     typeCol: 'Type',
+    categoryCol: 'Category',
     statusCol: 'Status',
     company: 'Company',
     individual: 'Individual',
@@ -111,6 +113,8 @@ const TEXT = {
       clientType: 'Type (individual / company)',
       companyName: 'Company name',
       title: 'Title',
+      jobTitle: 'Job title',
+      website: 'Website',
       lastName: 'Last name',
       firstName: 'First name',
       fullName: 'Full name',
@@ -158,6 +162,7 @@ const TEXT = {
     nameCol: 'Nom',
     emailCol: 'E-mail',
     typeCol: 'Type',
+    categoryCol: 'Catégorie',
     statusCol: 'Statut',
     company: 'Société',
     individual: 'Particulier',
@@ -194,6 +199,8 @@ const TEXT = {
       clientType: 'Type (particulier / société)',
       companyName: 'Société / Raison sociale',
       title: 'Civilité',
+      jobTitle: 'Fonction / poste',
+      website: 'Site web',
       lastName: 'Nom',
       firstName: 'Prénom',
       fullName: 'Nom complet',
@@ -218,6 +225,8 @@ const PATH_FIELDS: Record<string, ClientImportField> = {
   firstName: 'firstName',
   lastName: 'lastName',
   title: 'title',
+  jobTitle: 'jobTitle',
+  website: 'website',
   email: 'email',
   companyPhone: 'phone',
   privatePhone: 'phone',
@@ -313,7 +322,8 @@ export function ClientImportDialog({ open, onOpenChange, defaultRole, onImported
       const parsed = await parseClientImportFile(new Uint8Array(await file.arrayBuffer()), file.name);
       setFileName(file.name);
       setTable(parsed);
-      setMapping(guessClientImportMapping(parsed.headers));
+      // Client report 17 Dec 2026 (R23): the rows decide whether a "Type" column is the client type or the category.
+      setMapping(guessClientImportMapping(parsed.headers, parsed.rows));
       setStep('mapping');
     } catch (err) {
       setError(err instanceof ClientImportFileError ? t.fileErrors[err.code] : t.fileErrors.unreadable);
@@ -321,6 +331,17 @@ export function ClientImportDialog({ open, onOpenChange, defaultRole, onImported
       setBusy(false);
       if (fileRef.current) fileRef.current.value = '';
     }
+  }
+
+  // Client report 17 Dec 2026 (R25): role labels of the row (an unknown category is shown as typed).
+  const roleLabels = contactsMessages[locale === 'fr' ? 'fr' : 'en'].clientRoles as Record<string, unknown>;
+  function categoryText(payload: ClientImportPayload): string {
+    return (payload.roles ?? [])
+      .map((role) => {
+        const label = (CLIENT_ROLES as readonly string[]).includes(role) ? roleLabels[role] : null;
+        return typeof label === 'string' && label ? label : role;
+      })
+      .join(', ');
   }
 
   const hasName = mapping.some((field) => field === 'companyName' || field === 'lastName' || field === 'fullName' || field === 'firstName');
@@ -528,6 +549,8 @@ export function ClientImportDialog({ open, onOpenChange, defaultRole, onImported
                     <TableHead>{t.nameCol}</TableHead>
                     <TableHead>{t.emailCol}</TableHead>
                     <TableHead>{t.typeCol}</TableHead>
+                    {/* Client report 17 Dec 2026 (R25): the category of each row is shown before the import. */}
+                    <TableHead>{t.categoryCol}</TableHead>
                     <TableHead>{t.statusCol}</TableHead>
                   </TableRow>
                 </TableHeader>
@@ -557,6 +580,7 @@ export function ClientImportDialog({ open, onOpenChange, defaultRole, onImported
                         <TableCell className="max-w-48 truncate font-medium" title={row.name}>{row.name}</TableCell>
                         <TableCell className="max-w-48 truncate">{row.payload.email ?? ''}</TableCell>
                         <TableCell>{row.payload.clientType === 'individual' ? t.individual : t.company}</TableCell>
+                        <TableCell className="max-w-40 truncate" title={categoryText(row.payload)} data-testid="client-import-category">{categoryText(row.payload)}</TableCell>
                         <TableCell className={`text-xs ${tone}`}>
                           <span className="font-semibold">{result ? t[result.status] : ''}</span>
                           {result && result.status !== 'ready' ? <span className="block whitespace-normal">{reasonOf(result, false)}</span> : null}

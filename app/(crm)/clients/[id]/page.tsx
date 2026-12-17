@@ -96,6 +96,9 @@ interface ClientRecord {
   roles?: string[] | null;
   fullName: string;
   title?: string | null;
+  // Client report 17 Dec 2026 (R24): job title and website.
+  jobTitle?: string | null;
+  website?: string | null;
   firstName?: string | null;
   lastName?: string | null;
   email?: string | null;
@@ -247,6 +250,8 @@ export default function ClientDetailPage({ params }: { params: Promise<{ id: str
       companyPhone: 'Company Phone',
       privatePhone: 'Private Phone',
       mobilePhone: 'Mobile Phone',
+      jobTitle: 'Job title',
+      website: 'Website',
       additionalDescription: 'Additional Description',
       name: 'Name',
       email: 'Email',
@@ -340,6 +345,8 @@ export default function ClientDetailPage({ params }: { params: Promise<{ id: str
       companyPhone: 'T\u00e9l\u00e9phone entreprise',
       privatePhone: 'T\u00e9l\u00e9phone priv\u00e9',
       mobilePhone: 'T\u00e9l\u00e9phone mobile',
+      jobTitle: 'Fonction / poste',
+      website: 'Site web',
       additionalDescription: 'Description compl\u00e9mentaire',
       name: 'Nom',
       email: 'E-mail',
@@ -1011,6 +1018,9 @@ export default function ClientDetailPage({ params }: { params: Promise<{ id: str
                         <InfoRow label={t.mobilePhone} value={client.mobilePhone} />
                       </>
                     )}
+                    {/* Client report 17 Dec 2026 (R24): job title and website, shown when filled. */}
+                    {client.jobTitle ? <InfoRow label={t.jobTitle} value={client.jobTitle} /> : null}
+                    {client.website ? <InfoRow label={t.website} value={client.website} href={websiteHref(client.website)} /> : null}
                     {hasStructuredAddress(client.addressDetails)
                       ? <InfoRow label={t.address} value={formatStructuredAddress(client.addressDetails)} multiline />
                       : client.address
@@ -1117,6 +1127,8 @@ export default function ClientDetailPage({ params }: { params: Promise<{ id: str
             companyPhone: client.companyPhone,
             privatePhone: client.privatePhone,
             mobilePhone: client.mobilePhone,
+            jobTitle: client.jobTitle,
+            website: client.website,
             additionalDescription: client.additionalDescription,
             billingAddress: client.billingAddress,
             addressDetails: client.addressDetails,
@@ -1255,11 +1267,30 @@ export default function ClientDetailPage({ params }: { params: Promise<{ id: str
 }
 
 
-function InfoRow({ label, value, multiline }: { label: string; value?: string | null; multiline?: boolean }) {
+/** Client report 17 Dec 2026 (R24): link of a typed website ("www.acme.lu" → https://www.acme.lu); null when not a web address. */
+function websiteHref(value: string): string | null {
+  const text = value.trim();
+  if (!text || /\s/.test(text)) return null;
+  const url = /^https?:\/\//i.test(text) ? text : /^[a-z][a-z0-9+.-]*:/i.test(text) ? null : `https://${text}`;
+  if (!url) return null;
+  try {
+    return new URL(url).protocol.startsWith('http') ? url : null;
+  } catch {
+    return null;
+  }
+}
+
+function InfoRow({ label, value, multiline, href }: { label: string; value?: string | null; multiline?: boolean; href?: string | null }) {
   return (
     <div className="flex items-start gap-3 border-b border-border/30 py-1.5 last:border-0">
       <span className="w-24 shrink-0 text-[11px] font-medium uppercase tracking-wide text-muted-foreground/60">{label}</span>
-      <span className={`min-w-0 flex-1 wrap-break-word text-sm${multiline ? ' whitespace-pre-line' : ''}`}>{value || <span className="text-muted-foreground/30">—</span>}</span>
+      <span className={`min-w-0 flex-1 wrap-break-word text-sm${multiline ? ' whitespace-pre-line' : ''}`}>
+        {value && href ? (
+          <a href={href} target="_blank" rel="noopener noreferrer" className="text-primary hover:underline">{value}</a>
+        ) : (
+          value || <span className="text-muted-foreground/30">—</span>
+        )}
+      </span>
     </div>
   );
 }

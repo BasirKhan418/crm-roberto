@@ -42,6 +42,7 @@ import User from "@/db/models/User";
 import WorkItem from "@/db/models/WorkItem";
 import MaterialRequirement from "@/db/models/MaterialRequirement";
 import { labourCostCentsExpression } from "@/db/repository/profitability";
+import { fallbackCostRateStages } from "@/db/repository/time-entry-rate";
 import { getActiveWorkflow } from "@/db/repository/workflow";
 import { businessToday, dayDate } from "@/lib/calendar/view";
 import {
@@ -426,8 +427,9 @@ export async function getConstructionDashboard(params: {
   const any = projectIds.length > 0;
   const boundaries = progressBoundaries(clock, includeFinancials);
 
-  // Client report B6: a closed chantier leaves the default list, but its invoices are still owed. Its invoiced /
-  // received / outstanding amounts keep counting in the money KPIs (never in the counts, the table or the charts).
+  // Client report B6: a closed chantier leaves the default list, but its invoices are still owed. Its received /
+  // outstanding amounts keep counting in the money KPIs (never in the counts, the table or the charts). Client report
+  // 17 Dec 2026 (R12): its invoiced amount no longer does (same scope as « Marché HT »).
   const collectionOnly: ProjectRow[] =
     includeFinancials && !query.status.includes("completed") && !(params.projectIds && params.projectIds.length === 0)
       ? await loadCollectionOnlyProjects(tenant, dashboardProjectMatch({ companyId, query: { ...query, status: ["completed"] }, projectIds: params.projectIds }))
@@ -506,6 +508,8 @@ export async function getConstructionDashboard(params: {
     any && includeFinancials
       ? TimeEntry.aggregate<{ cents: number }>([
           { $match: { companyId, projectId: { $in: projectIds }, deletedAt: null, date: { $lte: asOfDate } } },
+          // Client report 17 Dec 2026 (R2): an entry without a snapshot uses the worker's current hourly cost rate.
+          ...fallbackCostRateStages(companyId),
           { $group: { _id: "labour", cents: { $sum: labourCostCentsExpression } } },
           {
             $unionWith: {
@@ -691,10 +695,11 @@ export async function getConstructionDashboard(params: {
     };
     const financials = computeProjectDashboardFinancials(inputs, asOf);
     const flows = projectFlowsBetween(inputs, clock.period.startDate, clock.flowEndExclusive);
-    totals.money.invoicedHT += financials.invoicedHT;
+    // Client report 17 Dec 2026 (R12): « Facturé HT » (and its « sur la période » line) keeps the scope of « Marché HT »
+    // (the filtered chantiers): adding the closed chantiers' invoices made the two tiles incomparable. Only the
+    // collection tiles (payments received, left to collect) still include the closed chantiers still owed (B6).
     totals.money.paymentsReceivedToDateTTC += financials.paymentsToDateTTC;
     totals.money.outstandingTTC += financials.outstandingTTC;
-    totals.money.invoicedInPeriodHT += flows.invoicedHT;
     totals.money.paymentsReceivedTTC += flows.paymentsTTC;
   }
   const team = computeTeam(assigned, absent);

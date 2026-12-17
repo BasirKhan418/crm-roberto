@@ -17,6 +17,7 @@
  * - Cancel (reported | draft | sent): a sent amendment's token stops working at once (status cancelled → 410).
  * Public acceptance / refusal / application to the work items live in db/repository/amendment-public.ts.
  */
+import { companyLogoUrlOf } from "@/lib/email-logo";
 import { createHash } from "crypto";
 
 import mongoose from "mongoose";
@@ -949,6 +950,7 @@ export async function sendAmendment(params: {
       to: recipients,
       clientName,
       companyName,
+      logoUrl: await companyLogoUrlOf(companyId), // client report 17 Dec 2026 (I16)
       amendmentNumber: sent.number as string,
       projectName: [params.project.number, params.project.name].filter(Boolean).join(" · "),
       totalInclTax: applied.totals.netInclTax,

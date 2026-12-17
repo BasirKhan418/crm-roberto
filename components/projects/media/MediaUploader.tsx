@@ -1,6 +1,6 @@
 'use client';
 
-import { useMemo, useRef, useState } from 'react';
+import { useEffect, useImperativeHandle, useMemo, useRef, useState, type Ref } from 'react';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useForm, useWatch, type Resolver } from 'react-hook-form';
 
@@ -36,10 +36,22 @@ import {
   uploaderDetailsSchema,
   type UploaderDetails,
 } from '@/lib/media/ui-upload';
+import type { PendingUploadOutcome } from '@/lib/media/pending-uploads';
 import { formatBytes } from '@/lib/usage/format';
 import { cn } from '@/lib/utils';
 
 export type UploaderMode = 'standard' | 'problem';
+
+/**
+ * Client report 17 Dec 2026 I13/R27: lets a parent form (site journal report) upload the files still queued here when
+ * it saves, instead of relying on the uploader's own "Send" button.
+ */
+export type MediaUploaderHandle = {
+  /** Files picked but not uploaded yet (queued or failed). */
+  pendingCount: () => number;
+  /** Uploads every pending file with the details chosen here (phase, category, work item, comment). */
+  uploadPending: () => Promise<PendingUploadOutcome>;
+};
 
 function ChipIcon({ chip }: { chip: UploadChip }) {
   if (chip.status === 'done') return <CheckCircle2Icon className="size-5 shrink-0 text-emerald-700 dark:text-emerald-400" aria-hidden />;
@@ -61,12 +73,21 @@ export function MediaUploader({
   mode = 'standard',
   onDone,
   onUploaded,
+  ref,
+  embedded = false,
+  onPendingChange,
 }: {
   projectId: string;
   mode?: UploaderMode;
   onDone?: () => void;
   /** M07/F1–F2 (additive): ids of the media created by this submit (progress / amendment photos). */
   onUploaded?: (mediaIds: string[]) => void;
+  /** Client report 17 Dec 2026 I13/R27: the parent uploads the pending files through this handle. */
+  ref?: Ref<MediaUploaderHandle>;
+  /** Client report 17 Dec 2026 I13/R27: no own "Send" button, the parent form's save uploads the files. */
+  embedded?: boolean;
+  /** Client report 17 Dec 2026 I13/R27: number of files still to upload, after each change. */
+  onPendingChange?: (count: number) => void;
 }) {
   const { locale } = useLocale();
   const t = (key: string, vars?: Record<string, string | number>) => translate(locale, `projectMedia.ui.uploader.${key}`, vars);
@@ -104,6 +125,37 @@ export function MediaUploader({
 
   const pending = queue.chips.filter((chip) => chip.status !== 'done');
   const busy = queue.running || formState.isSubmitting;
+
+  // Client report 17 Dec 2026 I13/R27: the parent shows how many files its save will upload.
+  const pendingCount = pending.length;
+  useEffect(() => {
+    onPendingChange?.(pendingCount);
+  }, [onPendingChange, pendingCount]);
+
+  /**
+   * Client report 17 Dec 2026 I13/R27: uploads every file not uploaded yet with the details chosen in this uploader.
+   * Files refused by type stay failed and are named; on full success the queue is emptied (nothing stays "queued").
+   */
+  async function uploadPending(): Promise<PendingUploadOutcome> {
+    const targets = queue.chips.filter((chip) => chip.status !== 'done');
+    if (targets.length === 0) return { mediaIds: [], failedNames: [], error: null };
+    const parsed = schema.safeParse(form.getValues());
+    if (!parsed.success) {
+      void form.trigger();
+      return { mediaIds: [], failedNames: targets.map((chip) => chip.name), error: apiMessageText(locale, parsed.error.issues[0]?.message ?? null) };
+    }
+    setFilesError(null);
+    const refused = targets.filter((chip) => chip.status === 'failed' && !isAcceptedMediaType(chip.mimeType));
+    const result = await queue.run(targets, normalizeUploaderDetails(parsed.data, mode, garage), uploadConcurrency(isPhone));
+    if (result.quota) toast.error(t('quotaExceeded', quotaNumbers(result.quota, locale)));
+    if (result.done > 0) notifyProjectMediaChanged(projectId);
+    const failedIds = new Set([...result.failedIds, ...refused.map((chip) => chip.id)]);
+    const failedNames = targets.filter((chip) => failedIds.has(chip.id)).map((chip) => chip.name);
+    if (failedNames.length === 0) queue.clear();
+    return { mediaIds: result.mediaIds, failedNames, error: null };
+  }
+
+  useImperativeHandle(ref, () => ({ pendingCount: () => queue.chips.filter((chip) => chip.status !== 'done').length, uploadPending }));
 
   function pick(files: FileList | null) {
     setFilesError(null);
@@ -180,7 +232,17 @@ export function MediaUploader({
   const submitLabel = pending.length === 0 ? (mode === 'problem' ? t('submitProblem') : t('submitComment')) : mode === 'problem' ? t('submitProblem') : t('submit');
 
   return (
-    <form onSubmit={(event) => void submit(event)} className="space-y-4 pt-2" noValidate data-testid="media-uploader" data-mode={mode}>
+    <form
+      onSubmit={(event) => {
+        // Client report 17 Dec 2026 I13/R27: embedded, the parent's save uploads the files (Enter must not send them).
+        if (embedded) {
+          event.preventDefault();
+          event.stopPropagation();
+          return;
+        }
+        void submit(event);
+      }}
+      className="space-y-4 pt-2" noValidate data-testid="media-uploader" data-mode={mode}>
       <FileDropZone onFiles={(files) => pick(files)} onPick={() => pickerRef.current?.click()} disabled={busy} className="space-y-3 p-3" testId="media-upload-dropzone">
         <UploadCloudIcon className="mx-auto hidden size-8 text-muted-foreground md:block" aria-hidden />
         <p className="hidden md:block">{t('dropHere')}</p>
@@ -374,12 +436,14 @@ export function MediaUploader({
         ) : null}
       </div>
 
-      <div className="flex justify-end border-t pt-4">
-        <Button type="submit" className="min-h-12 w-full sm:min-h-9 sm:w-auto" disabled={busy} data-testid="media-upload-submit">
-          {busy ? <Loader2Icon className="size-4 animate-spin" aria-hidden /> : null}
-          {submitLabel}
-        </Button>
-      </div>
+      {embedded ? null : (
+        <div className="flex justify-end border-t pt-4">
+          <Button type="submit" className="min-h-12 w-full sm:min-h-9 sm:w-auto" disabled={busy} data-testid="media-upload-submit">
+            {busy ? <Loader2Icon className="size-4 animate-spin" aria-hidden /> : null}
+            {submitLabel}
+          </Button>
+        </div>
+      )}
     </form>
   );
 }

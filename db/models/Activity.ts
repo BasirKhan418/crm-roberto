@@ -44,6 +44,7 @@ const ActivityLogSchema = new mongoose.Schema(
         "quote_status_changed", 
         "quote_duplicated",
         "invoice_created",
+        "invoice_issued",
         "invoice_payment_received",
         "invoice_payment_updated",
         "invoice_payment_deleted",

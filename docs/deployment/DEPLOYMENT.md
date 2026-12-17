@@ -137,7 +137,7 @@ Columns:
 | `EXPENSE_OCR_MODEL` | ○ | Default `gpt-4.1-mini`. |
 | `TENDER_AI_MODEL` | ○ | Falls back to `EXPENSE_OCR_MODEL`, then `gpt-4.1-mini`. |
 | `VOICE_PROVIDER` (`openai`), `TRANSCRIPTION_MODEL` (`whisper-1`) | ○ | M06 voice-to-text (paid option `aiTranscription`, uses `OPENAI_API_KEY`). |
-| `EXPENSE_OCR_CONCURRENCY` (1–4, default 1), `EXPENSE_OCR_LANGUAGES` (`eng+fra`), `EXPENSE_OCR_MAX_PDF_PAGES` (5), `EXPENSE_OCR_MAX_TEXT_CHARS` (24000) | ○ | Expense OCR worker tuning. |
+| `EXPENSE_OCR_CONCURRENCY` (1–4, default 1), `EXPENSE_OCR_LANGUAGES` (`fra+eng`), `EXPENSE_OCR_MAX_PDF_PAGES` (5), `EXPENSE_OCR_MAX_TEXT_CHARS` (24000) | ○ | Expense OCR worker tuning. |
 | `EXPENSE_EMAIL_INGEST_SECRET` (legacy `EXPENSE_INGEST_SECRET`) | ○ | Shared secret (header `x-expense-ingest-secret`) of the inbound-email expense endpoint `/api/expenses/email-ingest`. Empty = every call gets 401. |
 
 ### Push / PWA / SMS

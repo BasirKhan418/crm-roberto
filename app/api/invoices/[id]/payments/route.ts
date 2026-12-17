@@ -85,7 +85,7 @@ async function recomputeInvoiceState(tenant: TenantScope, userId: string, invoic
   totalIncludingTax?: number;
   retention?: InvoiceRetention | null;
   dueDate?: Date | null;
-  status: 'paid' | 'partial_paid' | 'unpaid' | 'overdue';
+  status: 'draft' | 'paid' | 'partial_paid' | 'unpaid' | 'overdue';
   paymentToken?: string | null;
   paymentTokenExpiry?: Date | null;
 }) {
@@ -184,13 +184,18 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
 
     await ConnectDb();
 
-    const invoice = await Invoice.findOne(scopedFilter(auth.tenant, 'userId', { _id: id })).select('_id userId companyId invoiceNumber totalIncludingTax retention depositAmount dueDate status paymentToken paymentTokenExpiry');
+    const invoice = await Invoice.findOne(scopedFilter(auth.tenant, 'userId', { _id: id })).select('_id userId companyId invoiceNumber totalIncludingTax retention invoiceKind creditedAmountExclTax creditedAmountInclTax totalExcludingTax depositAmount dueDate status paymentToken paymentTokenExpiry');
     if (!invoice) {
       return NextResponse.json({ success: false, message: createI18nKey("serverMessages.invoiceNotFound") }, { status: 404 });
     }
 
     if (invoice.status === 'paid') {
       return NextResponse.json({ success: false, message: createI18nKey("serverMessages.invoiceIsAlreadyMarkedAsPaid") }, { status: 409 });
+    }
+
+    // Client report 17 Dec 2026 (I8): a draft is not issued yet; nothing can be paid on it.
+    if (invoice.status === 'draft') {
+      return NextResponse.json({ success: false, code: 'invoice_draft', message: createI18nKey("invoices.draft.notIssued") }, { status: 409 });
     }
 
     const amount = typeof body.amount === 'number' && Number.isFinite(body.amount)
@@ -324,7 +329,7 @@ export async function PATCH(request: NextRequest, { params }: RouteParams) {
 
     await ConnectDb();
 
-    const invoice = await Invoice.findOne(scopedFilter(auth.tenant, 'userId', { _id: id })).select('_id userId invoiceNumber totalIncludingTax retention dueDate status paymentToken paymentTokenExpiry');
+    const invoice = await Invoice.findOne(scopedFilter(auth.tenant, 'userId', { _id: id })).select('_id userId invoiceNumber totalIncludingTax retention invoiceKind creditedAmountExclTax creditedAmountInclTax totalExcludingTax dueDate status paymentToken paymentTokenExpiry');
     if (!invoice) {
       return NextResponse.json({ success: false, message: createI18nKey("serverMessages.invoiceNotFound") }, { status: 404 });
     }
@@ -410,7 +415,7 @@ export async function DELETE(request: NextRequest, { params }: RouteParams) {
 
     await ConnectDb();
 
-    const invoice = await Invoice.findOne(scopedFilter(auth.tenant, 'userId', { _id: id })).select('_id userId invoiceNumber totalIncludingTax retention dueDate status paymentToken paymentTokenExpiry');
+    const invoice = await Invoice.findOne(scopedFilter(auth.tenant, 'userId', { _id: id })).select('_id userId invoiceNumber totalIncludingTax retention invoiceKind creditedAmountExclTax creditedAmountInclTax totalExcludingTax dueDate status paymentToken paymentTokenExpiry');
     if (!invoice) {
       return NextResponse.json({ success: false, message: createI18nKey("serverMessages.invoiceNotFound") }, { status: 404 });
     }

@@ -179,8 +179,10 @@ async function resolveReferences(params: {
     const filter: Record<string, unknown> = { _id: oid(params.projectId), companyId: params.companyId, deletedAt: null };
     const visibility = projectVisibilityFilter(params.access.project);
     if (visibility) filter.$and = [visibility];
-    const project = await Project.findOne(filter).select("_id clientId").lean<{ _id: ObjectIdT; clientId: ObjectIdT } | null>();
+    const project = await Project.findOne(filter).select("_id clientId status").lean<{ _id: ObjectIdT; clientId: ObjectIdT; status?: string | null } | null>();
     if (!project) return { ok: false, failure: fail(400, "documents.invalidReference", "projectId") };
+    // Client report 17 Dec 2026 (I4): no new document on a cancelled project (a closed one still takes its closing documents).
+    if (project.status === "cancelled") return { ok: false, failure: fail(409, "projects.cancelledNoWork", "projectId") };
     projectClientId = project.clientId ?? null;
   }
   if (params.clientId) {

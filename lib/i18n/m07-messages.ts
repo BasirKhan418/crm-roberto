@@ -483,7 +483,7 @@ export const m07Messages = {
       },
       email: {
         proposalSubject: 'Invoice ready to issue – {project}',
-        proposalBody: 'The planned invoicing step “{step}” of {date} for the project {project} is ready. ROBY HUB never issues an invoice on its own: open the billing tab to check and issue it.',
+        proposalBody: 'The planned invoicing step “{step}” of {date} for the project {project} is ready. ROBY-HUB never issues an invoice on its own: open the billing tab to check and issue it.',
         proposalDocumentLabel: 'Project',
         proposalStepLabel: 'Step',
         proposalDateLabel: 'Planned date',
@@ -554,7 +554,7 @@ export const m07Messages = {
         wizard: {
           title: 'New invoice',
           reviewTitle: 'Review & issue the planned invoice',
-          description: 'Choose the type, check the preview computed by ROBY HUB, then issue.',
+          description: 'Choose the type, check the preview computed by ROBY-HUB, then issue.',
           stepOf: 'Step {step} of 4: {name}',
           steps: {
             kind: 'Type',
@@ -583,7 +583,7 @@ export const m07Messages = {
           vatHint: 'Empty: the project’s main VAT rate. You can type 12,5 or 12.5.',
           decimalHint: 'You can type 12,5 or 12.5.',
           noParams:
-            'No parameter to enter: ROBY HUB computes this invoice from the project (progress entered on the works items since the last invoice, advances to deduct, retention). Change the progress on the project if the amount is not right.',
+            'No parameter to enter: ROBY-HUB computes this invoice from the project (progress entered on the works items since the last invoice, advances to deduct, retention). Change the progress on the project if the amount is not right.',
           invalidPercent: 'Enter a percentage greater than 0 and at most 100.',
           invalidAmount: 'Enter an amount greater than 0 (2 decimals at most).',
           invalidVat: 'Enter a VAT rate between 0 and 100.',
@@ -663,7 +663,7 @@ export const m07Messages = {
           retentionHint: 'Withheld on each progress and final invoice (usually {usual} %). Leave empty for none.',
           retentionInvalid: 'Enter a retention between 0 and {max} %.',
           title: 'Invoicing schedule',
-          description: 'Plan advances and invoices. On the planned date ROBY HUB proposes the invoice; it is never issued without you.',
+          description: 'Plan advances and invoices. On the planned date ROBY-HUB proposes the invoice; it is never issued without you.',
           region: 'Invoicing schedule entries',
           empty: 'No planned invoice yet.',
           colStep: 'Step',
@@ -1517,7 +1517,7 @@ export const m07Messages = {
       },
       email: {
         proposalSubject: 'Facture prête à émettre – {project}',
-        proposalBody: 'L’échéance de facturation « {step} » du {date} du projet {project} est prête. ROBY HUB n’émet jamais de facture tout seul : ouvrez l’onglet Facturation pour la vérifier et l’émettre.',
+        proposalBody: 'L’échéance de facturation « {step} » du {date} du projet {project} est prête. ROBY-HUB n’émet jamais de facture tout seul : ouvrez l’onglet Facturation pour la vérifier et l’émettre.',
         proposalDocumentLabel: 'Projet',
         proposalStepLabel: 'Échéance',
         proposalDateLabel: 'Date prévue',
@@ -1588,7 +1588,7 @@ export const m07Messages = {
         wizard: {
           title: 'Nouvelle facture',
           reviewTitle: 'Vérifier et émettre la facture planifiée',
-          description: 'Choisissez le type, vérifiez l’aperçu calculé par ROBY HUB, puis émettez.',
+          description: 'Choisissez le type, vérifiez l’aperçu calculé par ROBY-HUB, puis émettez.',
           stepOf: 'Étape {step} sur 4 : {name}',
           steps: {
             kind: 'Type',
@@ -1617,7 +1617,7 @@ export const m07Messages = {
           vatHint: 'Vide : le taux principal du chantier. Vous pouvez saisir 12,5 ou 12.5.',
           decimalHint: 'Vous pouvez saisir 12,5 ou 12.5.',
           noParams:
-            'Aucun paramètre à saisir : ROBY HUB calcule cette facture à partir du chantier (avancement saisi sur les postes depuis la dernière facture, acomptes à déduire, retenue de garantie). Modifiez l’avancement sur le chantier si le montant ne convient pas.',
+            'Aucun paramètre à saisir : ROBY-HUB calcule cette facture à partir du chantier (avancement saisi sur les postes depuis la dernière facture, acomptes à déduire, retenue de garantie). Modifiez l’avancement sur le chantier si le montant ne convient pas.',
           invalidPercent: 'Saisissez un pourcentage supérieur à 0 et au plus 100.',
           invalidAmount: 'Saisissez un montant supérieur à 0 (2 décimales au plus).',
           invalidVat: 'Saisissez un taux de TVA entre 0 et 100.',
@@ -1697,7 +1697,7 @@ export const m07Messages = {
           retentionHint: 'Retenue sur chaque situation et facture finale (en général {usual} %). Laissez vide pour aucune.',
           retentionInvalid: 'Saisissez une retenue entre 0 et {max} %.',
           title: 'Échéancier de facturation',
-          description: 'Planifiez acomptes et factures. À la date prévue ROBY HUB propose la facture ; elle n’est jamais émise sans vous.',
+          description: 'Planifiez acomptes et factures. À la date prévue ROBY-HUB propose la facture ; elle n’est jamais émise sans vous.',
           region: 'Étapes de l’échéancier',
           empty: 'Aucune facture planifiée.',
           colStep: 'Étape',

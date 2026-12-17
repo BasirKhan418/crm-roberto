@@ -99,6 +99,8 @@ export default function EditQuotePage() {
             retentionPercent: (payload.data as QuoteFormData).retentionPercent ?? 0,
             retentionMonths: (payload.data as QuoteFormData).retentionMonths ?? 12,
             billToClientId: (payload.data as QuoteFormData).billToClientId ?? null,
+            // Client report 17 Dec 2026 B3/B4: overall discount.
+            globalDiscountPercent: (payload.data as QuoteFormData).globalDiscountPercent ?? 0,
             lineItems: payload.data.lineItems.map((item) => {
               const base = item.baseUnitPriceExcludingTax > 0
                 ? item.baseUnitPriceExcludingTax

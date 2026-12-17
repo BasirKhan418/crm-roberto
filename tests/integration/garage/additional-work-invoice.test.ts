@@ -105,11 +105,11 @@ describe("invoicing accepted additional work", () => {
     expect((await again.json()).details).toEqual({ invoiceId });
     expect(await Invoice.countDocuments({ companyId: A.companyId })).toBe(1);
 
-    // Deleting the invoice frees the amendment.
+    // Client report 17 Dec 2026 (I8): an issued (numbered) invoice is never deleted; it stays linked to the amendment
+    // and is corrected by a credit note.
     const deleted = await deleteInvoiceRoute(request(`/api/invoices/${invoiceId}`, "DELETE"), { params: Promise.resolve({ id: invoiceId }) });
-    expect(deleted.status).toBe(200);
-    expect((await Amendment.findOne({ _id: amendmentId, companyId: A.companyId }).lean<{ invoiceId: unknown }>())!.invoiceId).toBeNull();
-    expect((await invoice(amendmentId)).status).toBe(201);
+    expect(deleted.status).toBe(409);
+    expect(String((await Amendment.findOne({ _id: amendmentId, companyId: A.companyId }).lean<{ invoiceId: unknown }>())!.invoiceId)).toBe(invoiceId);
   });
 
   it("two concurrent calls create one invoice", async () => {

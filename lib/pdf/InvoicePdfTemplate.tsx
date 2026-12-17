@@ -83,7 +83,7 @@ interface InvoiceData {
   footerText?: string | null;
   /** The company's word for "client", when it uses another one. */
   clientTerm?: { one: string; other: string } | null;
-  status?: 'unpaid' | 'partial_paid' | 'paid' | 'overdue' | 'deposit_paid' | 'initial_paid';
+  status?: 'draft' | 'unpaid' | 'partial_paid' | 'paid' | 'overdue' | 'deposit_paid' | 'initial_paid';
   invoiceNumber: string;
   quoteNumber?: string | null;
   date: string | Date;
@@ -773,6 +773,15 @@ function getStatusPresentation(
   status: InvoiceData['status'],
   localeText: (typeof translations)['en'] | (typeof translations)['fr']
 ): { label: string; backgroundColor: string; color: string } {
+  // Client report 17 Dec 2026 (I8): a draft's PDF says so (it is not an issued invoice).
+  if (status === 'draft') {
+    return {
+      label: localeText === translations.fr ? 'BROUILLON – non émise' : 'DRAFT – not issued',
+      backgroundColor: 'rgba(100, 116, 139, 0.18)',
+      color: '#334155',
+    };
+  }
+
   if (status === 'partial_paid' || status === 'deposit_paid' || status === 'initial_paid') {
     return {
       label: localeText.statusDepositPaid,
@@ -1056,6 +1065,20 @@ function BillingTotals({ invoice, billing, locale }: { invoice: InvoiceData; bil
   );
 }
 
+/**
+ * Client report 17 Dec 2026 (R7): the « Total HT » before discount and the « Remise » rows only print when there is
+ * a discount: on the lines, or the overall discount of the source quote (render-invoice folds it into
+ * totalDiscountExcludingTax; it is also read here in case a caller passes it apart).
+ */
+export function showInvoiceDiscountRows(invoice: { totalDiscountExcludingTax?: number | null; globalDiscountExcludingTax?: number | null }): boolean {
+  return (invoice.totalDiscountExcludingTax ?? 0) > 0 || (invoice.globalDiscountExcludingTax ?? 0) > 0;
+}
+
+/** Client report 17 Dec 2026 (R11): a credit note has nothing to collect, so no « Échéance » (due date). */
+export function showInvoiceDueDate(billingKind: string | null | undefined): boolean {
+  return billingKind !== 'credit_note';
+}
+
 export function InvoicePdfTemplate({ invoice, company, paymentUrl = null, locale = 'en' }: InvoicePdfTemplateProps) {
   const billing = invoice.projectBilling ?? null;
   const bt = billingTranslations[locale];
@@ -1114,10 +1137,12 @@ export function InvoicePdfTemplate({ invoice, company, paymentUrl = null, locale
                 <Text style={styles.label}>{t.date}</Text>
                 <Text style={styles.value}>{formatDate(invoice.date)}</Text>
               </View>
-              <View style={styles.identityMetaCol}>
-                <Text style={styles.label}>{t.dueDate}</Text>
-                <Text style={styles.value}>{invoice.dueDate ? formatLongDate(invoice.dueDate, locale) : '-'}</Text>
-              </View>
+              {showInvoiceDueDate(billing?.kind) ? (
+                <View style={styles.identityMetaCol}>
+                  <Text style={styles.label}>{t.dueDate}</Text>
+                  <Text style={styles.value}>{invoice.dueDate ? formatLongDate(invoice.dueDate, locale) : '-'}</Text>
+                </View>
+              ) : null}
             </View>
           </View>
         </View>
@@ -1290,16 +1315,20 @@ export function InvoicePdfTemplate({ invoice, company, paymentUrl = null, locale
 
           {billing ? <BillingTotals invoice={invoice} billing={billing} locale={locale} /> : (
           <View style={styles.totalsSection}>
+            {showInvoiceDiscountRows(invoice) ? (
+              <>
+                <View style={styles.totalRow}>
+                  <Text style={styles.totalLabel}>{t.totalExcl}</Text>
+                  <Text style={styles.totalValue}>{formatPrice(invoice.totalExcludingTaxBeforeDiscount)}</Text>
+                </View>
+                <View style={styles.totalRow}>
+                  <Text style={styles.totalLabel}>{t.totalDiscount}</Text>
+                  <Text style={styles.totalValue}>- {formatPrice(invoice.totalDiscountExcludingTax)}</Text>
+                </View>
+              </>
+            ) : null}
             <View style={styles.totalRow}>
-              <Text style={styles.totalLabel}>{t.totalExcl}</Text>
-              <Text style={styles.totalValue}>{formatPrice(invoice.totalExcludingTaxBeforeDiscount)}</Text>
-            </View>
-            <View style={styles.totalRow}>
-              <Text style={styles.totalLabel}>{t.totalDiscount}</Text>
-              <Text style={styles.totalValue}>- {formatPrice(invoice.totalDiscountExcludingTax)}</Text>
-            </View>
-            <View style={styles.totalRow}>
-              <Text style={styles.totalLabel}>{t.totalNet}</Text>
+              <Text style={styles.totalLabel}>{showInvoiceDiscountRows(invoice) ? t.totalNet : t.totalExcl}</Text>
               <Text style={styles.totalValue}>{formatPrice(invoice.totalExcludingTax)}</Text>
             </View>
             <PdfSupplySplit split={invoice.supplySplit} locale={locale} formatPrice={formatPrice} />

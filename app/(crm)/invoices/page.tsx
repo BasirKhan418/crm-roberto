@@ -9,6 +9,7 @@ import { toast } from 'sonner';
 
 import InvoiceTable, { type InvoiceTableColumnKey } from '@/components/invoices/InvoiceTable';
 import ManualPaymentModal, { type ManualPaymentType } from '@/components/invoices/ManualPaymentModal';
+import { clientAddressMissing } from '@/lib/invoices/mandatory';
 import SendInvoiceModal from '@/components/invoices/SendInvoiceModal';
 import SendReminderModal from '@/components/invoices/SendReminderModal';
 import { CreateTicketDialog } from '@/components/tickets/create-ticket-dialog';
@@ -37,6 +38,7 @@ import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
 import { useInvoices, type InvoiceListItem, type InvoiceStatusFilter } from '@/hooks/useInvoices';
 import { useInvoicesActionCount } from '@/hooks/useInvoicesActionCount';
+import { invoiceListTotals } from '@/lib/invoices/list-totals';
 import FinancialTotalsBar from '@/components/ui/FinancialTotalsBar';
 import { CustomFieldsFilterBar } from '@/components/custom-fields/CustomFieldsFilterBar';
 import { ListExportMenu } from '@/components/custom-fields/ListExportMenu';
@@ -85,6 +87,7 @@ function InvoicesPageContent() {
       applyColumns: 'Apply',
       cancelColumns: 'Cancel',
       tabAll: 'All',
+      tabDraft: 'Drafts',
       tabUnpaid: 'Unpaid',
       tabInitialPaid: 'Partially paid',
       tabPaid: 'Paid',
@@ -189,6 +192,7 @@ function InvoicesPageContent() {
       applyColumns: 'Appliquer',
       cancelColumns: 'Annuler',
       tabAll: 'Tous',
+      tabDraft: 'Brouillons',
       tabUnpaid: 'Impayées',
       tabInitialPaid: 'Partiellement payées',
       tabPaid: 'Payées',
@@ -308,7 +312,7 @@ function InvoicesPageContent() {
   });
   const cfFilters = useCustomFieldFilters();
   const { invoices, pagination, loading, error, refetch } = useInvoices(status, searchDebounced, sort, page, limit, { extraQuery: cfFilters.appliedKey });
-  const { allCount, unpaidCount, partialPaidCount, paidCount, overdueCount } = useInvoicesActionCount(
+  const { allCount, unpaidCount, partialPaidCount, paidCount, overdueCount, draftCount } = useInvoicesActionCount(
     pagination.total + invoices.length + Number(loading)
   );
   const canViewInvoices = hasModuleActionAccess({ role: user?.role, modulePermissions: user?.modulePermissions, moduleKey: 'invoices', action: 'view' });
@@ -379,7 +383,7 @@ function InvoicesPageContent() {
 
       const nextSearchInput = typeof parsed.searchInput === 'string' ? parsed.searchInput : '';
       const nextStatus: InvoiceStatusFilter =
-        parsed.status === 'unpaid' || parsed.status === 'partial_paid' || parsed.status === 'paid' || parsed.status === 'overdue'
+        parsed.status === 'draft' || parsed.status === 'unpaid' || parsed.status === 'partial_paid' || parsed.status === 'paid' || parsed.status === 'overdue'
           ? parsed.status
           : 'all';
       const nextSort: 'number_desc' | 'number_asc' = parsed.sort === 'number_asc' ? 'number_asc' : 'number_desc';
@@ -582,6 +586,8 @@ function InvoicesPageContent() {
   const currentFilterLabel =
     status === 'all'
       ? t.tabAll
+      : status === 'draft'
+        ? t.tabDraft
       : status === 'unpaid'
         ? t.tabUnpaid
         : status === 'partial_paid'
@@ -591,21 +597,8 @@ function InvoicesPageContent() {
             : t.tabOverdue;
 
   const invoiceMetrics = useMemo(() => {
-    const totalHT = invoices.reduce((sum, invoice) => sum + Math.max(0, Math.round(invoice.totalExcludingTax ?? 0)), 0);
-    const totalTVA = invoices.reduce((sum, invoice) => sum + Math.max(0, Math.round(invoice.totalVat ?? 0)), 0);
-    const totalTTC = invoices.reduce((sum, invoice) => sum + Math.max(0, Math.round(invoice.totalIncludingTax ?? 0)), 0);
-    const totalPaid = invoices.reduce((sum, invoice) => sum + Math.max(0, Math.round(invoice.amountPaid ?? 0)), 0);
-    const totalDue = invoices.reduce(
-      (sum, invoice) =>
-        sum +
-        Math.max(
-          0,
-          Math.round(
-            invoice.remainingAmount ?? Math.max(0, Math.round(invoice.totalIncludingTax ?? 0) - Math.round(invoice.amountPaid ?? 0))
-          )
-        ),
-      0
-    );
+    // Client report 17 Dec 2026 (I15): credit notes count negative (shared with the client profile list).
+    const { totalHT, totalTVA, totalTTC, totalPaid, totalDue } = invoiceListTotals(invoices);
 
     return [
       { key: 'doc-count', label: t.numberOfDocuments, value: invoices.length, kind: 'count' as const },
@@ -899,6 +892,14 @@ function InvoicesPageContent() {
                     {allCount > 99 ? '99+' : allCount}
                   </span>
                 </TabsTrigger>
+                {draftCount > 0 || status === 'draft' ? (
+                  <TabsTrigger value="draft" className="min-h-6 rounded-md border border-border/80 px-3 py-1.5 text-sm font-medium text-foreground/85 hover:bg-muted/60 hover:text-foreground data-active:border-primary/10 data-active:bg-primary data-active:text-primary-foreground data-active:shadow-sm">
+                    <span>{t.tabDraft}</span>
+                    <span className="ml-1.5 inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-slate-400 px-1.5 text-[10px] font-semibold leading-none text-white shadow-sm">
+                      {draftCount > 99 ? '99+' : draftCount}
+                    </span>
+                  </TabsTrigger>
+                ) : null}
                 <TabsTrigger value="unpaid" className="min-h-6 rounded-md border border-border/80 px-3 py-1.5 text-sm font-medium text-foreground/85 hover:bg-muted/60 hover:text-foreground data-active:border-primary/10 data-active:bg-primary data-active:text-primary-foreground data-active:shadow-sm">
                   <span>{t.tabUnpaid}</span>
                   <span className="ml-1.5 inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-slate-500 px-1.5 text-[10px] font-semibold leading-none text-white shadow-sm">
@@ -1246,6 +1247,7 @@ function InvoicesPageContent() {
           invoiceNumber={sendTarget.invoiceNumber}
           clientEmail={sendTarget.clientSnapshot.email}
           clientName={sendTarget.clientSnapshot.fullName}
+          clientAddressMissing={clientAddressMissing(sendTarget.clientSnapshot)}
           locale={locale as 'en' | 'fr'}
           onSent={() => {
             refetch();

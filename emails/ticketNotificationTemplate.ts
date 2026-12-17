@@ -54,9 +54,9 @@ function buildCompanyMonogram(name: string): string {
 const copy = {
   en: {
     subject: {
-      ticket_created: 'ROBY HUB - New Ticket',
-      ticket_replied: 'ROBY HUB - Ticket Updated',
-      ticket_resolved: 'ROBY HUB - Ticket Resolved',
+      ticket_created: 'ROBY-HUB - New Ticket',
+      ticket_replied: 'ROBY-HUB - Ticket Updated',
+      ticket_resolved: 'ROBY-HUB - Ticket Resolved',
     },
     eyebrow: {
       ticket_created: 'New ticket activity',
@@ -69,7 +69,7 @@ const copy = {
       ticket_resolved: 'A ticket was resolved',
     },
     summary: {
-      ticket_created: 'A new ROBY HUB ticket has been created and shared with you.',
+      ticket_created: 'A new ROBY-HUB ticket has been created and shared with you.',
       ticket_replied: 'The ticket conversation was updated with a new message.',
       ticket_resolved: 'The ticket status was updated to resolved.',
     },
@@ -85,11 +85,11 @@ const copy = {
     attachmentCount: (count: number) => `${count} attachment${count > 1 ? 's' : ''} included`,
     openTicket: 'Open Ticket',
     fallbackMessage: {
-      ticket_created: 'A new ticket was created in ROBY HUB.',
+      ticket_created: 'A new ticket was created in ROBY-HUB.',
       ticket_replied: 'A new reply was posted on this ticket.',
       ticket_resolved: 'This ticket was marked as resolved.',
     },
-    footer: 'This is an automated ROBY HUB notification. Please do not reply directly to this email.',
+    footer: 'This is an automated ROBY-HUB notification. Please do not reply directly to this email.',
     plainTextLabel: {
       company: 'Company',
       sender: 'Sender',
@@ -103,9 +103,9 @@ const copy = {
   },
   fr: {
     subject: {
-      ticket_created: 'ROBY HUB - Nouveau ticket',
-      ticket_replied: 'ROBY HUB - Ticket mis à jour',
-      ticket_resolved: 'ROBY HUB - Ticket résolu',
+      ticket_created: 'ROBY-HUB - Nouveau ticket',
+      ticket_replied: 'ROBY-HUB - Ticket mis à jour',
+      ticket_resolved: 'ROBY-HUB - Ticket résolu',
     },
     eyebrow: {
       ticket_created: 'Nouvelle activité ticket',
@@ -118,7 +118,7 @@ const copy = {
       ticket_resolved: 'Un ticket a été résolu',
     },
     summary: {
-      ticket_created: 'Un nouveau ticket ROBY HUB a été créé et partagé avec vous.',
+      ticket_created: 'Un nouveau ticket ROBY-HUB a été créé et partagé avec vous.',
       ticket_replied: 'La conversation du ticket a été mise à jour avec un nouveau message.',
       ticket_resolved: 'Le statut du ticket est passé à « Résolu ».',
     },
@@ -134,11 +134,11 @@ const copy = {
     attachmentCount: (count: number) => `${count} pièce${count > 1 ? 's' : ''} jointe${count > 1 ? 's' : ''}`,
     openTicket: 'Ouvrir le ticket',
     fallbackMessage: {
-      ticket_created: 'Un nouveau ticket a été créé dans ROBY HUB.',
+      ticket_created: 'Un nouveau ticket a été créé dans ROBY-HUB.',
       ticket_replied: 'Une nouvelle réponse a été publiée sur ce ticket.',
       ticket_resolved: 'Ce ticket a été marqué comme résolu.',
     },
-    footer: 'Ceci est une notification automatique ROBY HUB. Merci de ne pas répondre directement à cet e-mail.',
+    footer: 'Ceci est une notification automatique ROBY-HUB. Merci de ne pas répondre directement à cet e-mail.',
     plainTextLabel: {
       company: 'Entreprise',
       sender: 'Expéditeur',
@@ -154,8 +154,8 @@ const copy = {
 
 export function renderTicketNotificationEmail(input: RenderTicketNotificationEmailInput) {
   const labels = copy[input.locale];
-  const safeCompanyName = (input.companyName || 'ROBY HUB').trim() || 'ROBY HUB';
-  const safeSenderName = input.senderName.trim() || 'ROBY HUB';
+  const safeCompanyName = (input.companyName || 'ROBY-HUB').trim() || 'ROBY-HUB';
+  const safeSenderName = input.senderName.trim() || 'ROBY-HUB';
   const safeRecipientName = input.recipientName?.trim() || null;
   const safeTicketTitle = input.ticketTitle.trim() || 'Untitled ticket';
   const safeMessageBody = input.messageBody ? normalizeText(input.messageBody) : '';
@@ -186,6 +186,8 @@ export function renderTicketNotificationEmail(input: RenderTicketNotificationEma
     table { border-spacing:0; border-collapse:collapse; }
     td { padding:0; }
     img { border:0; display:block; }
+    /* Client report 17 Dec 2026 (I17). */
+    a.cta-link, a.cta-link:link, a.cta-link:visited, a.cta-link:hover, a.cta-link:active, a.cta-link span { color:#ffffff !important; text-decoration:none !important; }
     .main-shell { background:#ffffff !important; }
     .brand-card,
     .company-card,
@@ -238,7 +240,7 @@ export function renderTicketNotificationEmail(input: RenderTicketNotificationEma
                       <table cellpadding="0" cellspacing="0">
                         <tr>
                           <td style="padding:8px 10px;border-radius:14px;background:#ffffff;border:1px solid #e2e8f0;vertical-align:middle;">
-                            <img src="${escapeHtml(brandLogoUrl)}" alt="ROBY HUB" width="112" style="width:112px;max-width:112px;height:auto;background:#ffffff;">
+                            <img src="${escapeHtml(brandLogoUrl)}" alt="ROBY-HUB" width="112" style="width:112px;max-width:112px;height:auto;background:#ffffff;">
                           </td>
                           <td style="padding-left:12px;font-family:${fontFamily};color:#475569;font-size:12px;letter-spacing:0.16em;text-transform:uppercase;vertical-align:middle;white-space:nowrap;">
                             CRM platform
@@ -371,7 +373,7 @@ export function renderTicketNotificationEmail(input: RenderTicketNotificationEma
                 <table class="cta-table" cellpadding="0" cellspacing="0" style="margin:0 0 20px;">
                   <tr class="cta-row">
                     <td style="border-radius:16px;background:linear-gradient(135deg,#1d4ed8,#1e3a8a);box-shadow:0 12px 24px rgba(30,64,175,0.20);">
-                      <a class="cta-link" href="${escapeHtml(ticketUrl)}" target="_blank" style="display:inline-block;padding:16px 24px;font-family:${fontFamily};font-size:15px;line-height:20px;font-weight:700;color:#ffffff;text-decoration:none;">
+                      <a class="cta-link" href="${escapeHtml(ticketUrl)}" target="_blank" style="display:inline-block;padding:16px 24px;font-family:${fontFamily};font-size:15px;line-height:20px;font-weight:700;color:#ffffff !important;text-decoration:none;">
                         ${escapeHtml(labels.openTicket)}
                       </a>
                     </td>

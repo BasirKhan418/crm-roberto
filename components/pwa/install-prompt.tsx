@@ -27,7 +27,7 @@ function initialMode(): 'hidden' | 'ios' | 'wait' {
 }
 
 /**
- * M05/F3: "Install ROBY HUB". Android / desktop Chrome: shown when the browser fires beforeinstallprompt, the button
+ * M05/F3: "Install ROBY-HUB". Android / desktop Chrome: shown when the browser fires beforeinstallprompt, the button
  * opens the native prompt. iOS: a "Share → Add to Home Screen" hint. Hidden in the installed app; "dismiss" is
  * remembered per browser (localStorage, wrapped in try/catch).
  */

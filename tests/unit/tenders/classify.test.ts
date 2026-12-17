@@ -79,8 +79,8 @@ describe("kinds from mapped columns", () => {
 
   it("splits a merged title cell in the number column ('LOT 01 - GROS OEUVRE')", () => {
     expect(summary([mapped({ number: "LOT 01 - GROS OEUVRE" }, 1), mapped({ number: "Clauses générales" }, 2)])).toEqual([
-      ["section", "LOT 01", 1, "GROS OEUVRE", null, null, []],
-      ["note", null, 2, "Clauses générales", null, null, []],
+      ["section", "LOT 01", 0, "GROS OEUVRE", null, null, []],
+      ["note", null, 1, "Clauses générales", null, null, []],
     ]);
   });
 

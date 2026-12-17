@@ -22,7 +22,11 @@ describe("legacy lines (no kind)", () => {
   it.each(legacy.quotes.map((quote) => [quote.name, quote] as const))("%s: identical lines and totals to the frozen fixture", (_name, quote) => {
     const lines = quote.lineItems as QuoteLineComputationInput[];
     expect(lines.map((line) => computeQuoteLine(line))).toEqual(quote.computedLines);
-    expect(computeQuoteTotals(lines)).toEqual(quote.totals);
+    // Client report 17 Dec 2026 B3/B4: the totals gained the overall-discount fields; at 0 % the frozen ones are
+    // unchanged and the new ones are neutral.
+    const totals = computeQuoteTotals(lines);
+    expect(totals).toMatchObject(quote.totals);
+    expect(totals).toMatchObject({ globalDiscountPercent: 0, globalDiscountExcludingTax: 0, linesExcludingTax: totals.totalExcludingTax });
   });
 
   it("still treats non-finite and non-positive quantities as 1 (validators refuse them earlier)", () => {

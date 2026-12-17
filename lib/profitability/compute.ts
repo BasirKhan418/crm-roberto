@@ -2,12 +2,20 @@
  * M03/B6: basic project profitability (pure, client-safe). Money in EUR excl. VAT, rounded with lib/money.ts:
  * each labour line once (hours × rate, per entry), then sums once.
  *
- * - Labour: hours × costRateSnapshot. An entry without a rate counts in `hoursWithoutRate` with cost 0, and
- *   `missingRates` is set so the UI can warn.
+ * - Labour: hours × costRateSnapshot. Client report 17 Dec 2026 (R2): a null snapshot falls back to the worker's
+ *   current hourlyCostRate (effectiveCostRate below; the repositories apply it before building LabourLines). An entry
+ *   with neither counts in `hoursWithoutRate` with cost 0, and `missingRates` is set so the UI can warn.
  * - Materials and purchases stay 0 until M06 (inputs exist so M06 only feeds them).
  * - marginPct is null when revenue is 0 (no division by zero); budgetUsedPct is null without a budget.
  */
 import { roundMoney, roundQty, sumMoney } from "@/lib/money";
+
+/** Client report 17 Dec 2026 (R2): the entry's snapshot when numeric, else the worker's current rate, else null. */
+export function effectiveCostRate(snapshot: number | null | undefined, userRate: number | null | undefined): number | null {
+  if (typeof snapshot === "number" && Number.isFinite(snapshot)) return snapshot;
+  if (typeof userRate === "number" && Number.isFinite(userRate)) return userRate;
+  return null;
+}
 
 /**
  * `count` entries of `hours` each at `rate` €/h (null = the user had no cost rate).

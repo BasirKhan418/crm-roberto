@@ -5,8 +5,8 @@
  * entries of anyone. The worker edits/deletes their own entry within 7 days of creating it (M03-D41).
  * The project must be visible to the caller (D7), a task must belong to the same project (or to none),
  * and one user may not exceed 24 h on one day across entries (409 time.dayLimit, re-checked after the write).
- * costRateSnapshot = the user's hourlyCostRate at creation; the routes strip it (and `cost`) without
- * projectFinancials. Writes are audited (entityType "timeEntry").
+ * costRateSnapshot = the user's hourlyCostRate at creation; the routes strip it (and `cost`, totals' costs) without
+ * projectFinancials. Client report 17 Dec 2026 (R2): a null snapshot is costed at the worker's current hourlyCostRate. Writes are audited (entityType "timeEntry").
  */
 import mongoose from "mongoose";
 
@@ -24,6 +24,8 @@ import { dateToDay, dayToDate, exceedsDayLimit, isTooFarInFuture, withinEditWind
 import { buildPagination, type PaginationMeta } from "@/utils/api/query";
 import type { CreateTimeEntryInput, TimeEntryListQuery, UpdateTimeEntryInput } from "@/validators/time-entry.schema";
 import { invalidateConstructionDashboard } from "@/lib/construction/dashboard-cache";
+import { labourCostCentsExpression } from "@/db/repository/profitability";
+import { effectiveCostRate, fallbackCostRateStages } from "@/db/repository/time-entry-rate";
 
 type IdLike = string | mongoose.Types.ObjectId;
 type ObjectIdT = mongoose.Types.ObjectId;
@@ -96,19 +98,25 @@ async function toViews(rows: TimeEntryRow[], access: TimeEntryAccess, now = new 
   const taskIds = [...new Set(rows.filter((row) => row.taskId).map((row) => String(row.taskId)))];
   const companyIds = [...new Set(rows.map((row) => String(row.companyId)))].map(oid);
   const [users, projects, tasks] = await Promise.all([
-    userIds.length ? User.find({ _id: { $in: userIds.map(oid) }, companyId: { $in: companyIds } }).select("_id name").lean<Array<{ _id: ObjectIdT; name: string }>>() : [],
+    userIds.length
+      ? User.find({ _id: { $in: userIds.map(oid) }, companyId: { $in: companyIds } })
+          .select("_id name hourlyCostRate")
+          .lean<Array<{ _id: ObjectIdT; name: string; hourlyCostRate?: number | null }>>()
+      : [],
     projectIds.length
       ? Project.find({ _id: { $in: projectIds.map(oid) }, companyId: { $in: companyIds } }).select("_id number name").lean<Array<{ _id: ObjectIdT; number: string; name: string }>>()
       : [],
     taskIds.length ? Task.find({ _id: { $in: taskIds.map(oid) }, companyId: { $in: companyIds } }).select("_id title").lean<Array<{ _id: ObjectIdT; title: string }>>() : [],
   ]);
   const userName = new Map(users.map((user) => [String(user._id), user.name]));
+  const userRate = new Map(users.map((user) => [String(user._id), user.hourlyCostRate ?? null]));
   const projectOf = new Map(projects.map((project) => [String(project._id), { _id: String(project._id), number: project.number, name: project.name }]));
   const taskOf = new Map(tasks.map((task) => [String(task._id), { _id: String(task._id), title: task.title }]));
   return rows.map((row) => {
     const { deletedAt: _deleted, date, ...rest } = row;
     void _deleted;
-    const rate = typeof row.costRateSnapshot === "number" ? row.costRateSnapshot : null;
+    // Client report 17 Dec 2026 (R2): no snapshot → the worker's current hourly cost rate.
+    const rate = effectiveCostRate(row.costRateSnapshot, userRate.get(String(row.userId)));
     return {
       ...rest,
       date: dateToDay(new Date(date)),
@@ -120,6 +128,17 @@ async function toViews(rows: TimeEntryRow[], access: TimeEntryAccess, now = new 
     };
   });
 }
+
+/**
+ * GET /api/time-entries totals. Client report 17 Dec 2026 (R1): `cost` / `hoursWithoutRate` (euros HT, R2 fallback
+ * rate) are removed by the route without projectFinancials (stripFinancials removes every `cost` key).
+ */
+export type TimeEntryTotals = {
+  hours: number;
+  cost: number;
+  hoursWithoutRate: number;
+  byUser: Array<{ userId: string; userName: string | null; hours: number; cost: number; hoursWithoutRate: number }>;
+};
 
 /** Ids of the projects the caller can see (null = all of the company). */
 async function visibleProjectIds(companyId: ObjectIdT, access: TimeEntryAccess): Promise<ObjectIdT[] | null> {
@@ -133,7 +152,7 @@ export async function listTimeEntries(params: {
   companyId: IdLike;
   access: TimeEntryAccess;
   query: TimeEntryListQuery;
-}): Promise<TimeEntryResult<{ items: TimeEntryView[]; pagination: PaginationMeta; totals: { hours: number; byUser: Array<{ userId: string; userName: string | null; hours: number }> } }>> {
+}): Promise<TimeEntryResult<{ items: TimeEntryView[]; pagination: PaginationMeta; totals: TimeEntryTotals }>> {
   await ConnectDb();
   const companyId = oid(params.companyId);
   const { access, query } = params;
@@ -163,7 +182,19 @@ export async function listTimeEntries(params: {
   const [rows, total, byUser] = await Promise.all([
     TimeEntry.find(filter).sort({ date: -1, createdAt: -1 }).skip(skip).limit(query.limit).lean<TimeEntryRow[]>(),
     TimeEntry.countDocuments(filter),
-    TimeEntry.aggregate<{ _id: ObjectIdT; hours: number }>([{ $match: filter }, { $group: { _id: "$userId", hours: { $sum: "$hours" } } }]),
+    // Client report 17 Dec 2026 (R1): the cost next to the hours (each entry rounded once, R2 fallback rate).
+    TimeEntry.aggregate<{ _id: ObjectIdT; hours: number; cents: number; unrated: number }>([
+      { $match: filter },
+      ...fallbackCostRateStages(companyId),
+      {
+        $group: {
+          _id: "$userId",
+          hours: { $sum: "$hours" },
+          cents: { $sum: labourCostCentsExpression },
+          unrated: { $sum: { $cond: [{ $isNumber: "$costRateSnapshot" }, 0, "$hours"] } },
+        },
+      },
+    ]),
   ]);
   const names = byUser.length
     ? await User.find({ _id: { $in: byUser.map((row) => row._id) }, companyId }).select("_id name").lean<Array<{ _id: ObjectIdT; name: string }>>()
@@ -176,8 +207,16 @@ export async function listTimeEntries(params: {
       pagination: buildPagination(query.page, query.limit, total),
       totals: {
         hours: roundQty(byUser.reduce((sum, row) => sum + row.hours, 0)),
+        cost: roundMoney(byUser.reduce((sum, row) => sum + (Number(row.cents) || 0), 0) / 100),
+        hoursWithoutRate: roundQty(byUser.reduce((sum, row) => sum + (Number(row.unrated) || 0), 0)),
         byUser: byUser
-          .map((row) => ({ userId: String(row._id), userName: nameOf.get(String(row._id)) ?? null, hours: roundQty(row.hours) }))
+          .map((row) => ({
+            userId: String(row._id),
+            userName: nameOf.get(String(row._id)) ?? null,
+            hours: roundQty(row.hours),
+            cost: roundMoney((Number(row.cents) || 0) / 100),
+            hoursWithoutRate: roundQty(Number(row.unrated) || 0),
+          }))
           .sort((a, b) => (a.userName ?? "").localeCompare(b.userName ?? "")),
       },
     },
@@ -209,6 +248,8 @@ export async function createTimeEntry(params: {
 
   const project = await findVisibleProject({ companyId, access: projectAccess(access), id: input.projectId });
   if (!project) return fail(404, "projects.notFound");
+  // Client report 17 Dec 2026 (I4): no hours on a cancelled project.
+  if (project.status === "cancelled") return fail(409, "projects.cancelledNoWork", "projectId");
 
   const worker = await User.findOne({ _id: oid(targetUserId), companyId, account_status: "active", accessRevokedAt: null })
     .select("_id hourlyCostRate")
@@ -262,6 +303,7 @@ async function findChangeable(companyId: ObjectIdT, access: TimeEntryAccess, id:
   if (!access.canManage && String(row.userId) !== access.userId) return fail(404, "time.notFound");
   const project = await findVisibleProject({ companyId, access: projectAccess(access), id: String(row.projectId) });
   if (!project) return fail(404, "time.notFound");
+  if (project.status === "cancelled") return fail(409, "projects.cancelledNoWork"); // client report 17 Dec 2026 (I4)
   if (!canChange(access, row, now)) return fail(403, "time.editWindowClosed");
   return { success: true, data: row };
 }

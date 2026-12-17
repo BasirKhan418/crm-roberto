@@ -20,6 +20,8 @@ import { scopedFilter, type TenantScope } from '@/lib/tenant';
 import { escapeRegex } from "@/lib/custom-fields/values";
 import { assertTrialCapacity, recordTrialUsage } from '@/db/repository/trial';
 import { clientRolesOf, type ClientRole } from '@/lib/clients/roles';
+import { signedByInvoiceKind } from '@/lib/invoices/kind';
+import { payableTotalExpression } from '@/lib/invoices/payable-expression';
 
 export type ClientLastQuoteStatus = 'draft' | 'sent' | 'accepted' | 'refused' | 'rejected';
 
@@ -43,6 +45,9 @@ export interface ClientRecord {
   businessAuthorizationNumber?: string | null;
   matriculeNumber?: string | null;
   title?: string | null;
+  // Client report 17 Dec 2026 (R24): job title and website.
+  jobTitle?: string | null;
+  website?: string | null;
   firstName?: string | null;
   lastName?: string | null;
   bankName?: string | null;
@@ -295,15 +300,17 @@ export const listClients = async (
     },
     {
       $addFields: {
+        // Client report 17 Dec 2026 (I15): what is still due = TTC − credit notes − retention withheld − payments;
+        // a credit note owes nothing and counts negative in the total invoiced.
         remainingAmount: {
-          $max: [{ $subtract: ['$totalIncludingTax', '$paidTotal'] }, 0],
+          $max: [{ $subtract: [payableTotalExpression(), '$paidTotal'] }, 0],
         },
       },
     },
     {
       $group: {
         _id: '$clientId',
-        totalInvoiced: { $sum: '$totalIncludingTax' },
+        totalInvoiced: { $sum: signedByInvoiceKind({ $ifNull: ['$totalIncludingTax', 0] }) },
         totalDue: { $sum: '$remainingAmount' },
         lastInvoiceDate: { $max: '$updatedAt' },
       },
@@ -391,7 +398,7 @@ export const clientLinkedRecords = async (scope: TenantScope, clientId: string):
   const inCompany = companyId ? { companyId } : null;
   const [quotes, invoices, tenders, projects, vehicles, claims] = await Promise.all([
     Quote.countDocuments(scopedFilter(scope, 'user', { $or: [{ clientId: id }, { billToClientId: id }] })),
-    Invoice.countDocuments(scopedFilter(scope, 'userId', { $or: [{ clientId: id }, { ownerClientId: id }] })),
+    Invoice.countDocuments(scopedFilter(scope, 'userId', { $or: [{ clientId: id }, { ownerClientId: id }], status: { $in: ['draft', 'unpaid', 'partial_paid', 'paid', 'overdue'] } })), // I8: a draft blocks deletion too
     inCompany ? TenderDocument.countDocuments({ ...inCompany, clientId: id, deletedAt: null }) : 0,
     inCompany ? Project.countDocuments({ ...inCompany, deletedAt: null, $or: [{ clientId: id }, { billToClientId: id }, { architectClientId: id }] }) : 0,
     inCompany ? Vehicle.countDocuments({ ...inCompany, clientId: id }) : 0,

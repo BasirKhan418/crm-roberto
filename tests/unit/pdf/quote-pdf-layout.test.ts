@@ -1,7 +1,7 @@
 /**
  * Client report 16 Dec 2026: the quote PDF prints the VAT per rate (« TVA 17 % »), labels the bank details, writes the
- * validity once, keeps the signature block with what precedes it, and prints the « Lu et approuvé » mention inside
- * the signature frame.
+ * validity once, keeps the signature block whole (client report 17 Dec 2026 R6: no longer with what precedes it), and
+ * prints the « Lu et approuvé » mention inside the signature frame.
  */
 import { renderToBuffer, type DocumentProps } from "@react-pdf/renderer";
 import React from "react";
@@ -81,13 +81,19 @@ describe("quote PDF (client report 16 Dec 2026)", () => {
     expect(text).toContain("IBAN: LU28");
   });
 
-  it("never prints the signature block alone at the top of a page", async () => {
+  // Client report 17 Dec 2026 (R6): the blocks before the signature no longer move to the next page with it (that
+  // left large blank gaps); only the signature block itself stays whole. It used to assert that the conditions were
+  // always on the signature's page.
+  it("keeps the signature block whole, after the conditions, whatever the number of lines", async () => {
     for (let count = 8; count <= 30; count += 1) {
       const result = await pages(quoteWith(Array.from({ length: count }, (_, index) => line(`Poste ${index + 1}`, 10000))));
       const agreementPage = result.findIndex((page) => page.includes("BON POUR ACCORD"));
+      const conditionsPage = result.findIndex((page) => page.includes("Validit"));
       expect(agreementPage).toBeGreaterThanOrEqual(0);
-      // Whatever page it lands on, the conditions (validity) are printed on it too.
-      expect(result[agreementPage]).toContain("Validit");
+      expect(conditionsPage).toBeGreaterThanOrEqual(0);
+      expect(conditionsPage).toBeLessThanOrEqual(agreementPage);
+      const agreementText = result[agreementPage].slice(result[agreementPage].indexOf("BON POUR ACCORD"));
+      expect(agreementText).toContain("Signature");
     }
   }, 120000);
 

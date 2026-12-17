@@ -26,7 +26,7 @@ import { showsConstruction } from '@/lib/industry/modules';
 import { canAccessCrmPath, hasModuleActionAccess } from '@/lib/route-access';
 import { WorkflowStepControl } from '@/components/workflows/WorkflowStepControl';
 import { formatInvoiceDisplayNumber, getQuoteStatusLabel, resolveTranslatedError, translate } from '@/lib/i18n/messages';
-import { computeQuoteLine, isStructuredLineList } from '@/lib/quote-calculations';
+import { computeQuoteLine, computeQuoteTotalsFromComputedLines, isStructuredLineList } from '@/lib/quote-calculations';
 import { PriceDisplay } from '@/components/ui/PriceDisplay';
 import { Thumbnail } from '@/components/ui/thumbnail';
 import { StatusBadge, type QuoteStatus } from '@/components/ui/StatusBadge';
@@ -121,6 +121,8 @@ interface QuoteDetail {
   paymentSchedule?: Array<{ label: string; percent: number }>;
   retentionPercent?: number;
   retentionMonths?: number;
+  /** Client report 17 Dec 2026 B3/B4: overall discount (%). */
+  globalDiscountPercent?: number;
   clientId?: string | null;
   billToClientId?: string | null;
   billToSnapshot?: { fullName: string; companyName?: string | null } | null;
@@ -610,19 +612,18 @@ function QuoteDetailPageContent() {
       })
     );
 
-    // Always use freshly computed values — never fall back to stale DB totals
-    const sumGross = lineComputed.reduce((sum, item) => sum + item.totalExcludingTaxBeforeDiscount, 0);
-    const sumDiscount = lineComputed.reduce((sum, item) => sum + item.discountAmountExcludingTax, 0);
-    const sumNet = lineComputed.reduce((sum, item) => sum + item.totalExcludingTax, 0);
-    const sumVat = lineComputed.reduce((sum, item) => sum + item.vatAmount, 0);
-    const sumTtc = lineComputed.reduce((sum, item) => sum + item.totalIncludingTax, 0);
+    // Always use freshly computed values — never fall back to stale DB totals. Client report 17 Dec 2026 B3/B4: the
+    // overall discount applies after the line discounts.
+    const totals = computeQuoteTotalsFromComputedLines(lineComputed, quote.globalDiscountPercent ?? 0);
 
     return {
-      totalExcludingTaxBeforeDiscount: sumGross,
-      totalDiscountExcludingTax: sumDiscount,
-      totalExcludingTax: sumNet,
-      totalVat: sumVat,
-      totalIncludingTax: sumTtc,
+      totalExcludingTaxBeforeDiscount: totals.totalExcludingTaxBeforeDiscount,
+      totalDiscountExcludingTax: totals.totalDiscountExcludingTax - totals.globalDiscountExcludingTax,
+      globalDiscountPercent: totals.globalDiscountPercent,
+      globalDiscountExcludingTax: totals.globalDiscountExcludingTax,
+      totalExcludingTax: totals.totalExcludingTax,
+      totalVat: totals.totalVat,
+      totalIncludingTax: totals.totalIncludingTax,
       lineComputed,
     };
   }, [quote]);
@@ -1114,6 +1115,12 @@ function QuoteDetailPageContent() {
                   <span className="text-muted-foreground">{t.discountAmount}</span>
                   {(derivedTotals?.totalDiscountExcludingTax ?? 0) > 0 ? <span className="text-destructive">- <PriceDisplay cents={derivedTotals?.totalDiscountExcludingTax ?? 0} locale={locale === 'fr' ? 'fr-FR' : 'en-GB'} /></span> : <span className="text-muted-foreground">—</span>}
                 </div>
+                {(derivedTotals?.globalDiscountExcludingTax ?? 0) > 0 ? (
+                  <div className="flex items-center justify-between border-b border-border/60 py-2 text-sm" data-testid="quote-global-discount">
+                    <span className="text-muted-foreground">{translate(locale, 'quoteTerms.globalDiscountLine', { percent: formatPercentNumber(locale, derivedTotals?.globalDiscountPercent ?? 0, 2) })}</span>
+                    <span className="text-destructive">- <PriceDisplay cents={derivedTotals?.globalDiscountExcludingTax ?? 0} locale={locale === 'fr' ? 'fr-FR' : 'en-GB'} /></span>
+                  </div>
+                ) : null}
                 <div className="flex items-center justify-between border-b border-border/60 py-2 text-sm">
                   <span className="text-muted-foreground">{t.totalNet}</span>
                   <PriceDisplay cents={derivedTotals?.totalExcludingTax ?? 0} locale={locale === 'fr' ? 'fr-FR' : 'en-GB'} />

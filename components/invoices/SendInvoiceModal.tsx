@@ -33,6 +33,8 @@ interface SendInvoiceModalProps {
   invoiceNumber: string;
   clientEmail: string | null | undefined;
   clientName?: string | null;
+  /** Client report 17 Dec 2026 (I8): the invoice's client has no address (a mandatory mention). */
+  clientAddressMissing?: boolean;
   companyName?: string | null;
   locale: Locale;
   onSent?: () => void;
@@ -106,6 +108,7 @@ export default function SendInvoiceModal({
   invoiceNumber,
   clientEmail,
   clientName,
+  clientAddressMissing = false,
   companyName,
   locale,
   onSent,
@@ -399,7 +402,14 @@ export default function SendInvoiceModal({
                 />
               </div>
 
-              <p className="text-xs text-muted-foreground">{displayInvoiceNumber}</p>
+              {/* R9: the lone invoice number under the message is gone (it is already in the title and subject). */}
+              {clientAddressMissing ? (
+                <p className="rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-xs text-amber-900 dark:border-amber-900/50 dark:bg-amber-950/30 dark:text-amber-200" data-testid="send-invoice-address-missing">
+                  {locale === 'fr'
+                    ? "Attention : ce client n'a pas d'adresse, mention obligatoire de la facture. Complétez la fiche client (un avoir sera nécessaire pour corriger une facture émise)."
+                    : 'Warning: this client has no address, a mandatory mention on an invoice. Complete the client record (an issued invoice can only be corrected by a credit note).'}
+                </p>
+              ) : null}
               <p className="text-xs text-muted-foreground">{t.modeHint}</p>
             </div>
 

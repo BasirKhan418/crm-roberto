@@ -31,7 +31,7 @@ import { useClients } from '@/hooks/useClients';
 import type { TenderDetail } from '@/hooks/useTender';
 import { formatCents } from '@/lib/construction/billing-ui';
 import { translate } from '@/lib/i18n/messages';
-import { documentVatRate } from '@/lib/tenders/document-info';
+import { cleanSubject, documentVatRate } from '@/lib/tenders/document-info';
 import {
   createHistory,
   editorCounts,
@@ -263,6 +263,8 @@ export function ReviewWorkspace({
     }
     const result = await requestJson(`/api/tenders/${tender._id}/validate`, 'POST', {
       clientId: values.clientId,
+      // Client report 17 Dec 2026 B3/B4: the syndic chosen as "Facturer à".
+      billToClientId: values.billToClientId || null,
       date: values.date || undefined,
       defaultVatRate: values.defaultVatRate,
       title: values.title || null,
@@ -476,7 +478,8 @@ export function ReviewWorkspace({
                   <span data-testid="review-totals-discount">
                     {t('totalsDiscount', {
                       percent: new Intl.NumberFormat(locale === 'fr' ? 'fr-FR' : 'en-GB', { maximumFractionDigits: 3 }).format(discountPercent),
-                      amount: formatCents(locale, Math.round(totals.totalCents * (1 - discountPercent / 100))),
+                      // Client report 17 Dec 2026 B3/B4: same rounding as the quote (discount rounded, then subtracted).
+                      amount: formatCents(locale, totals.totalCents - Math.round((totals.totalCents * discountPercent) / 100)),
                     })}
                   </span>
                 ) : null}
@@ -517,7 +520,7 @@ export function ReviewWorkspace({
         <ValidateDialog
           open={validateOpen}
           onOpenChange={setValidateOpen}
-          initial={{ clientId: tender.clientId, projectId: tender.projectId, title: info?.subject ?? tender.title, documentClientName: info?.clientName ?? null }}
+          initial={{ clientId: tender.clientId, projectId: tender.projectId, title: cleanSubject(info?.subject) ?? tender.title, documentClientName: info?.clientName ?? null, documentSyndicName: info?.syndicName ?? null }}
           defaultVatRate={documentVatRate(info) ?? defaultVatRate}
           canViewProjects={canViewProjects}
           busy={validateBusy}

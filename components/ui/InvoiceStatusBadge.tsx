@@ -3,9 +3,14 @@
 import { getInvoiceStatusLabel } from '@/lib/i18n/messages';
 import { cn } from '@/lib/utils';
 
-export type InvoiceStatus = 'unpaid' | 'partial_paid' | 'paid' | 'overdue';
+export type InvoiceStatus = 'draft' | 'unpaid' | 'partial_paid' | 'paid' | 'overdue';
 
 const STATUS_STYLES: Record<InvoiceStatus, { backgroundColor: string; color: string }> = {
+  // Client report 17 Dec 2026 (I8): a draft is not issued yet (dashed, neutral).
+  draft: {
+    backgroundColor: 'transparent',
+    color: '#64748b',
+  },
   unpaid: {
     backgroundColor: 'rgba(100, 116, 139, 0.11)',
     color: '#475569',
@@ -28,9 +33,21 @@ type InvoiceStatusBadgeProps = {
   status: InvoiceStatus;
   locale: 'en' | 'fr';
   className?: string;
+  /** Client report 17 Dec 2026 (I15): a credit note has its own status, never "Payée". */
+  creditNote?: boolean;
 };
 
-export function InvoiceStatusBadge({ status, locale, className }: InvoiceStatusBadgeProps) {
+export function InvoiceStatusBadge({ status, locale, className, creditNote }: InvoiceStatusBadgeProps) {
+  if (creditNote) {
+    return (
+      <span
+        className={cn('inline-block rounded-[10px] px-2.25 py-0.75 text-[11px] font-semibold', className)}
+        style={{ backgroundColor: 'rgba(124, 58, 237, 0.12)', color: '#6d28d9' }}
+      >
+        {locale === 'fr' ? 'Avoir imputé' : 'Credit applied'}
+      </span>
+    );
+  }
   const style = STATUS_STYLES[status];
   const label = getInvoiceStatusLabel(locale, status);
 

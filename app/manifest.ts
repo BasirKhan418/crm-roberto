@@ -9,9 +9,9 @@ import { PWA_BACKGROUND_COLOR, PWA_THEME_COLOR } from "@/lib/pwa/constants";
 export default function manifest(): MetadataRoute.Manifest {
   return {
     id: "/",
-    name: "ROBY HUB",
-    short_name: "ROBY HUB",
-    description: "ROBY HUB: clients, quotes, projects, planning and site checklists.",
+    name: "ROBY-HUB",
+    short_name: "ROBY-HUB",
+    description: "ROBY-HUB: clients, quotes, projects, planning and site checklists.",
     start_url: "/dashboard",
     scope: "/",
     display: "standalone",

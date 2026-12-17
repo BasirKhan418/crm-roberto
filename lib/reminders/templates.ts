@@ -11,17 +11,17 @@ export type ReminderTemplates = Record<'en' | 'fr', ReminderLocaleTemplates>;
 export const DEFAULT_REMINDER_TEMPLATES: ReminderTemplates = {
   en: {
     soft: {
-      subject: 'Friendly reminder - invoice {{invoiceNumber}}',
+      subject: 'Reminder – invoice {{invoiceNumber}}',
       body:
         'Hello {{clientName}},\n\nThis is a friendly reminder that invoice {{invoiceNumber}} dated {{invoiceDate}} has a due date of {{dueDate}}.\n\nAmount due: {{amountDue}}.\nLate fees: {{lateFees}}\n\nIf payment has already been made, please ignore this message. Otherwise, you can use the following payment link: {{paymentLink}}\n\nThank you for your business.\n\nBest regards,\n{{companyName}}',
     },
     medium: {
-      subject: 'Payment follow-up - invoice {{invoiceNumber}}',
+      subject: 'Reminder: payment follow-up – invoice {{invoiceNumber}}',
       body:
         'Hello {{clientName}},\n\nWe are following up regarding invoice {{invoiceNumber}}, which is now {{daysOverdue}} day(s) overdue.\n\nOutstanding balance: {{amountDue}} (original amount: {{amountOriginal}}).\n\nPlease proceed with payment as soon as possible using this link: {{paymentLink}}\n\nIf you have any questions or need support, please contact us.\n\nKind regards,\n{{companyName}}',
     },
     firm: {
-      subject: 'Final reminder before formal notice - invoice {{invoiceNumber}}',
+      subject: 'Reminder: final notice before formal notice – invoice {{invoiceNumber}}',
       body:
         'Hello {{clientName}},\n\nThis is a final reminder for overdue invoice {{invoiceNumber}}.\n\nAmount due: {{amountDue}}.\nLate fees: {{lateFees}}\n\nUnless payment is received promptly, we may proceed with formal recovery steps.\n\nPayment link: {{paymentLink}}\n\nRegards,\n{{companyName}}',
     },
@@ -33,17 +33,17 @@ export const DEFAULT_REMINDER_TEMPLATES: ReminderTemplates = {
   },
   fr: {
     soft: {
-      subject: 'Rappel amical - facture {{invoiceNumber}}',
+      subject: 'Rappel – facture {{invoiceNumber}}',
       body:
         "Bonjour {{clientName}},\n\nNous vous rappelons aimablement que la facture {{invoiceNumber}} du {{invoiceDate}} a pour date d'échéance le {{dueDate}}.\n\nMontant restant dû : {{amountDue}}.\nPénalités de retard : {{lateFees}}\n\nSi le paiement a déjà été effectué, merci d'ignorer ce message. Sinon, vous pouvez régler ici : {{paymentLink}}\n\nCordialement,\n{{companyName}}",
     },
     medium: {
-      subject: 'Relance de paiement - facture {{invoiceNumber}}',
+      subject: 'Rappel : relance de paiement – facture {{invoiceNumber}}',
       body:
         "Bonjour {{clientName}},\n\nNous revenons vers vous concernant la facture {{invoiceNumber}}, en retard de {{daysOverdue}} jour(s).\n\nSolde restant dû : {{amountDue}} (montant initial : {{amountOriginal}}).\n\nNous vous remercions d'effectuer le paiement dans les meilleurs délais via ce lien : {{paymentLink}}\n\nEn cas de question, nous restons à votre disposition.\n\nBien cordialement,\n{{companyName}}",
     },
     firm: {
-      subject: 'Dernier rappel avant mise en demeure - facture {{invoiceNumber}}',
+      subject: 'Rappel : dernier avis avant mise en demeure – facture {{invoiceNumber}}',
       body:
         'Bonjour {{clientName}},\n\nCeci constitue un dernier rappel concernant la facture {{invoiceNumber}} impayée.\n\nMontant dû : {{amountDue}}.\nPénalités de retard : {{lateFees}}\n\nSans régularisation rapide, une procédure de recouvrement formelle pourra être engagée.\n\nLien de paiement : {{paymentLink}}\n\nCordialement,\n{{companyName}}',
     },
@@ -182,14 +182,34 @@ function ensureFrenchSoftLateFeesLine(body: string): string {
   return lines.join('\n');
 }
 
+/**
+ * Client report 17 Dec 2026 (I14): every reminder subject starts with "Rappel" / "Reminder". Companies that still
+ * use the previous default subject get the new one; a subject the company wrote itself is kept.
+ */
+const PREVIOUS_DEFAULT_SUBJECTS: Record<'en' | 'fr', Partial<Record<ReminderTemplateKey, string>>> = {
+  en: {
+    soft: 'Friendly reminder - invoice {{invoiceNumber}}',
+    medium: 'Payment follow-up - invoice {{invoiceNumber}}',
+    firm: 'Final reminder before formal notice - invoice {{invoiceNumber}}',
+  },
+  fr: {
+    soft: 'Rappel amical - facture {{invoiceNumber}}',
+    medium: 'Relance de paiement - facture {{invoiceNumber}}',
+    firm: 'Dernier rappel avant mise en demeure - facture {{invoiceNumber}}',
+  },
+};
+
 function normalizeReminderTemplate(locale: 'en' | 'fr', level: ReminderTemplateKey, template: ReminderTemplate): ReminderTemplate {
   if (locale !== 'fr') {
-    return cloneReminderTemplate(template);
+    const cloned = cloneReminderTemplate(template);
+    if (PREVIOUS_DEFAULT_SUBJECTS.en[level] === cloned.subject.trim()) cloned.subject = DEFAULT_REMINDER_TEMPLATES.en[level].subject;
+    return cloned;
   }
 
-  const repairedSubject = matchesLegacyEnglishFrenchTemplate(level, 'subject', template.subject)
-    ? DEFAULT_REMINDER_TEMPLATES.fr[level].subject
-    : template.subject;
+  const repairedSubject =
+    matchesLegacyEnglishFrenchTemplate(level, 'subject', template.subject) || PREVIOUS_DEFAULT_SUBJECTS.fr[level] === template.subject.trim()
+      ? DEFAULT_REMINDER_TEMPLATES.fr[level].subject
+      : template.subject;
   const repairedBody = matchesLegacyEnglishFrenchTemplate(level, 'body', template.body)
     ? DEFAULT_REMINDER_TEMPLATES.fr[level].body
     : template.body;

@@ -278,6 +278,8 @@ const widgetsEn = {
     paymentsToDate: 'To date (incl. VAT): {amount}',
     margin: 'Margin (excl. VAT): {amount}',
     completedOfContract: '{pct} of contract',
+    // Client report 17 Dec 2026 (R12): which chantiers « Contract » and « Invoiced » cover.
+    scope: { default: 'Ongoing projects', all: 'All projects', custom: 'Filtered projects' },
   },
   alerts: {
     title: 'Alerts',
@@ -352,6 +354,8 @@ const widgetsFr = {
     paymentsToDate: 'À ce jour TTC : {amount}',
     margin: 'Marge HT : {amount}',
     completedOfContract: '{pct} du marché',
+    // Client report 17 Dec 2026 (R12): les chantiers couverts par « Marché HT » et « Facturé HT ».
+    scope: { default: 'Chantiers en cours', all: 'Tous les chantiers', custom: 'Chantiers filtrés' },
   },
   alerts: {
     title: 'Alertes',

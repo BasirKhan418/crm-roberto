@@ -35,8 +35,9 @@ describe("numberingLevel", () => {
     ["1.1.1", 2],
     ["A.1", 1],
     ["1-2-3", 2],
-    ["LOT 02", 1],
-    ["LOT 02.1", 2],
+    // Client report 17 Dec 2026 B3/B4: lots are top level, "02.3" nests under "LOT 02".
+    ["LOT 02", 0],
+    ["LOT 02.1", 1],
     ["1.2.3.4.5.6.7.8", 6],
     [null, 0],
     ["", 0],

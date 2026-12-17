@@ -50,7 +50,7 @@ export async function createJourneyProject(api: APIRequestContext, label: string
     const changed = await api.patch(`/api/quotes/${quoteId}/status`, { data: { to } });
     expect(changed.status(), await changed.text()).toBe(200);
   }
-  const project = await api.post(`/api/quotes/${quoteId}/create-project`, { data: { status: "draft", name: label, supervisorId: users.managerId, teamUserIds: [users.technicianId] } });
+  const project = await api.post(`/api/quotes/${quoteId}/create-project`, { data: { status: "planned", name: label, supervisorId: users.managerId, teamUserIds: [users.technicianId] } });
   const projectText = await project.text();
   expect(project.status(), projectText).toBe(201);
   const projectId = (JSON.parse(projectText) as { project: { _id: string } }).project._id;

@@ -137,11 +137,11 @@ test.describe("work items", () => {
         const changed = await send(request, "PATCH", `/api/quotes/${quoteId}/status`, as(alpha), { to });
         expect(changed.status(), await changed.text()).toBe(200);
       }
-      const response = await send(request, "POST", `/api/quotes/${quoteId}/create-project`, as(alpha), { status: "draft", teamUserIds: [alpha.users.technician!.id] });
+      const response = await send(request, "POST", `/api/quotes/${quoteId}/create-project`, as(alpha), { status: "planned", teamUserIds: [alpha.users.technician!.id] });
       expect(response.status(), await response.text()).toBe(201);
       const body = createdSchema.parse(await response.json());
       projectId = body.project._id;
-      expect(body).toMatchObject({ alreadyExisted: false, workItemCount: 2, project: { status: "draft", sourceQuoteId: quoteId, budget: { amountExclTax: 615 } } });
+      expect(body).toMatchObject({ alreadyExisted: false, workItemCount: 2, project: { status: "planned", sourceQuoteId: quoteId, budget: { amountExclTax: 615 } } });
       const again = await send(request, "POST", `/api/quotes/${quoteId}/create-project`, as(alpha), {});
       expect(again.status()).toBe(200);
       expect((await again.json()).project._id).toBe(projectId);

@@ -138,6 +138,7 @@ export async function PATCH(request: NextRequest, { params }: RouteParams) {
       totalExcludingTax?: number;
       totalVat?: number;
       totalIncludingTax?: number;
+      globalDiscountExcludingTax?: number;
       legalRecoveryCourtLocation?: 'luxembourg' | 'esch_sur_alzette' | 'diekirch' | null;
     } = {};
 
@@ -200,12 +201,15 @@ export async function PATCH(request: NextRequest, { params }: RouteParams) {
         };
       });
 
-      const totals = computeQuoteTotalsFromComputedLines(computedLineItems);
+      // Client report 17 Dec 2026 B3/B4: an invoice converted from a quote keeps its overall discount.
+      const discountSource = await Invoice.findOne({ _id: id, ...userScope }).select('globalDiscountPercent').lean<{ globalDiscountPercent?: number | null } | null>();
+      const totals = computeQuoteTotalsFromComputedLines(computedLineItems, discountSource?.globalDiscountPercent ?? 0);
 
       payload.lineItems = computedLineItems;
       payload.totalExcludingTax = totals.totalExcludingTax;
       payload.totalVat = totals.totalVat;
       payload.totalIncludingTax = totals.totalIncludingTax;
+      payload.globalDiscountExcludingTax = totals.globalDiscountExcludingTax;
     }
     if ('legalRecoveryCourtLocation' in parsed.data) {
       payload.legalRecoveryCourtLocation = parsed.data.legalRecoveryCourtLocation ?? null;
@@ -232,6 +236,11 @@ export async function PATCH(request: NextRequest, { params }: RouteParams) {
 
     const updatesVehicle = parsed.data.vehicleId !== undefined || parsed.data.vehicleMileageKm !== undefined;
     const updatesEditableFields = 'subject' in parsed.data || 'notes' in parsed.data || 'dueDate' in parsed.data || 'lineItems' in parsed.data || updatesVehicle;
+    // Client report 17 Dec 2026 (I8): an issued invoice (numbered) is never edited, whatever its origin; corrections
+    // go through a credit note. Only a draft is editable.
+    if (updatesEditableFields && existing.status !== 'draft') {
+      return NextResponse.json({ success: false, code: 'invoice_issued', message: createI18nKey('billing.immutable') }, { status: 409 });
+    }
     const isQuoteBasedInvoice = Boolean(existing.quoteId);
     const isSentInvoice = Boolean(existing.sentAt);
     const isEditableManualInvoice = !isQuoteBasedInvoice && !isSentInvoice;
@@ -323,7 +332,7 @@ export async function DELETE(_request: NextRequest, { params }: RouteParams) {
     await ConnectDb();
     const userScope = companyScopeFilter({ ...auth.tenant, ownerField: 'userId' });
 
-    const invoice = await Invoice.findOne({ _id: id, ...userScope }).select('_id quoteId invoiceNumber invoiceKind creditedAmountExclTax claimId claimPayer').lean();
+    const invoice = await Invoice.findOne({ _id: id, ...userScope }).select('_id quoteId invoiceNumber invoiceKind creditedAmountExclTax claimId claimPayer status').lean();
     if (!invoice) {
       return NextResponse.json({ success: false, message: createI18nKey("serverMessages.invoiceNotFound") }, { status: 404 });
     }
@@ -333,6 +342,11 @@ export async function DELETE(_request: NextRequest, { params }: RouteParams) {
     const kind = (invoice as { invoiceKind?: string | null }).invoiceKind;
     if ((kind && kind !== 'standard') || Number((invoice as { creditedAmountExclTax?: number | null }).creditedAmountExclTax ?? 0) > 0) {
       return NextResponse.json({ success: false, message: createI18nKey('billing.immutable') }, { status: 409 });
+    }
+
+    // Client report 17 Dec 2026 (I8): a numbered invoice is never deleted (no gap in the series); only a draft is.
+    if ((invoice as { status?: string }).status !== 'draft') {
+      return NextResponse.json({ success: false, code: 'invoice_issued', message: createI18nKey('invoices.draft.issuedNotDeletable') }, { status: 409 });
     }
 
     await Invoice.deleteOne({ _id: invoice._id, ...userScope });

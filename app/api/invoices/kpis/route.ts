@@ -6,6 +6,7 @@ import Payment from '@/db/models/Payment';
 import { authorizeCompanyRoute } from '@/lib/company-route-access';
 import { CREDIT_NOTE_KIND, NOT_CREDIT_NOTE_FILTER, signedByInvoiceKind } from '@/lib/invoices/kind';
 import { getStartOfTomorrow } from '@/lib/invoices/overdue';
+import { payableTotalExpression } from '@/lib/invoices/payable-expression';
 import { scopedFilter } from '@/lib/tenant';
 import { unexpectedErrorMessage } from "@/lib/i18n/server-messages";
 
@@ -18,7 +19,7 @@ export async function GET() {
     await ConnectDb();
 
     const todayStart = new Date(getStartOfTomorrow().getTime() - 24 * 60 * 60 * 1000);
-    // Client report I8: what is still owed on each invoice = TTC − retention still withheld − succeeded payments.
+    // Client report I8 / 17 Dec 2026 I15: still owed = TTC − credit notes − retention withheld − succeeded payments.
     const remainingStages = [
       {
         $lookup: {
@@ -37,15 +38,8 @@ export async function GET() {
             $max: [
               0,
               {
-                $subtract: [
-                  {
-                    $subtract: [
-                      { $ifNull: ['$totalIncludingTax', 0] },
-                      { $cond: [{ $and: [{ $gt: ['$retention.amount', 0] }, { $not: ['$retention.releasedAt'] }] }, '$retention.amount', 0] },
-                    ],
-                  },
-                  { $ifNull: [{ $first: '$paidRows.paid' }, 0] },
-                ],
+                // Client report 17 Dec 2026 (I15): the TTC credited by credit notes is not due either.
+                $subtract: [payableTotalExpression(), { $ifNull: [{ $first: '$paidRows.paid' }, 0] }],
               },
             ],
           },

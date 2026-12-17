@@ -57,7 +57,7 @@ export async function POST(req: NextRequest) {
     await ConnectDb();
 
     const invoice = await Invoice.findOne(scopedFilter(access.tenant, 'userId', { _id: invoiceId }))
-      .select('_id userId invoiceNumber totalIncludingTax retention depositAmount status')
+      .select('_id userId invoiceNumber totalIncludingTax retention invoiceKind creditedAmountExclTax creditedAmountInclTax totalExcludingTax depositAmount status')
       .lean<{
         _id: string;
         userId: string;

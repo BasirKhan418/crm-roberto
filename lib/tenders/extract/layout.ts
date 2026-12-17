@@ -128,6 +128,20 @@ function roleOf(segment: Segment, spans: ColumnSpan[]): ColumnRole | null {
   return best?.role ?? null;
 }
 
+/** Client report 17 Dec 2026 B4: the vocabulary of what follows a price table (recap, conditions, signature). */
+export const TABLE_END_PATTERN =
+  /^(?:r[ée]capitulatif|r[ée]sum[ée] financier|synth[eè]se|conditions?\b|modalit[ée]s\b|fait [àa]\b|le soussign[ée]|signature|cachet|lu et approuv[ée]|bon pour accord|date et signature|[□☐❏■▢])/iu;
+
+/** A line with no number in its quantity / price / total columns whose text opens the recap, the conditions or the signature. */
+function endsTable(segments: readonly Segment[], spans: ColumnSpan[]): boolean {
+  const text = normalizeSpaces(segments.map((segment) => segment.text).join(" "));
+  if (!TABLE_END_PATTERN.test(text)) return false;
+  return !segments.some((segment) => {
+    const role = roleOf(segment, spans);
+    return (role === "quantity" || role === "unitPrice" || role === "total") && /\d/.test(segment.text);
+  });
+}
+
 export type LayoutResult = { lines: RawLine[]; removedHeaders: string[]; headerDetected: boolean; columns: ColumnSpan[] | null };
 
 export function layoutPages(pages: PageItems[]): LayoutResult {
@@ -192,6 +206,9 @@ export function layoutPages(pages: PageItems[]): LayoutResult {
         },
         ...(confidences.length ? { ocrConfidence: confidences.reduce((sum, value) => sum + value, 0) / confidences.length } : {}),
       };
+      // Client report 17 Dec 2026 B4: the table ends at the recap, the conditions or the signature block: from there
+      // on the lines are text again (a « Fait à …, le … » printed under the Unité column is not an article).
+      if (spans && endsTable(line.segments, spans)) spans = null;
       if (spans) {
         const columns: Partial<Record<ColumnRole, string>> = {};
         let descriptionX: number | null = null;

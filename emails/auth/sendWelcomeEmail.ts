@@ -87,7 +87,7 @@ export const sendWelcomeEmail = async ({ email, name, locale = 'fr' }: SendWelco
           <table cellpadding="0" cellspacing="0" style="margin:0 0 24px;">
             <tr>
               <td style="background:#1a2e44;padding:12px 28px;">
-                <a href="${escapeHtml(appUrl)}/dashboard" target="_blank" style="color:#ffffff;text-decoration:none;font-size:14px;font-weight:600;display:block;">
+                <a href="${escapeHtml(appUrl)}/dashboard" target="_blank" class="cta-button" style="color:#ffffff !important;text-decoration:none;font-size:14px;font-weight:600;display:block;">
                   ${labels.cta}
                 </a>
               </td>
@@ -98,7 +98,7 @@ export const sendWelcomeEmail = async ({ email, name, locale = 'fr' }: SendWelco
     `;
 
     await emailTransporter.sendMail({
-      from: `"ROBY HUB" <${process.env.EMAIL_USER_V2}>`,
+      from: `"ROBY-HUB" <${process.env.EMAIL_USER_V2}>`,
       to: email,
       subject: labels.subject,
       html: authEmailLayout({ title: labels.subject, locale, content }),

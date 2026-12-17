@@ -69,7 +69,14 @@ const errorText = (locale: TranslationLocale, result: JsonResult) => {
 let chipCounter = 0;
 
 /** M07/F1–F2 (additive): `mediaIds` = the ProjectMedia ids created by this run (progress / amendment photos attach them). */
-export type QueueRunResult = { done: number; failed: number; quota: QuotaFailure | null; mediaIds: string[] };
+export type QueueRunResult = {
+  done: number;
+  failed: number;
+  quota: QuotaFailure | null;
+  mediaIds: string[];
+  /** Client report 17 Dec 2026 I13/R27 (additive): chip ids of the files that failed in this run. */
+  failedIds: string[];
+};
 
 /**
  * M06/F3: the uploader's file queue. Each file: POST /media/presign → XHR PUT (progress) → POST /media with the
@@ -167,7 +174,7 @@ export function useMediaUploadQueue(params: { projectId: string; locale: Transla
   const run = useCallback(
     async (targets: UploadChip[], details: UploaderDetails, concurrency: number): Promise<QueueRunResult> => {
       const pending = targets.filter((chip) => chip.status === 'queued' || (chip.status === 'failed' && isAcceptedMediaType(chip.mimeType)));
-      const result: QueueRunResult = { done: 0, failed: 0, quota: null, mediaIds: [] };
+      const result: QueueRunResult = { done: 0, failed: 0, quota: null, mediaIds: [], failedIds: [] };
       if (pending.length === 0) return result;
       setRunning(true);
       let next = 0;
@@ -179,6 +186,7 @@ export function useMediaUploadQueue(params: { projectId: string; locale: Transla
           if (result.quota) {
             patch(chip.id, { status: 'failed', error: quotaMessage });
             result.failed += 1;
+            result.failedIds.push(chip.id);
             continue;
           }
           // Any unexpected error marks the file failed (never a chip stuck in "saving").
@@ -190,7 +198,10 @@ export function useMediaUploadQueue(params: { projectId: string; locale: Transla
             result.done += 1;
             if ('mediaId' in outcome && outcome.mediaId) result.mediaIds.push(outcome.mediaId);
           }
-          else result.failed += 1;
+          else {
+            result.failed += 1;
+            result.failedIds.push(chip.id);
+          }
           if (outcome.quota) {
             result.quota = outcome.quota;
             quotaMessage = outcome.message;

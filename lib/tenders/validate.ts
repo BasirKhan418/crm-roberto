@@ -14,10 +14,10 @@
  *  deduplicated); a line covered by nothing becomes a "note" flagged "unassigned".
  * Confidence of an AI row = min(OCR confidence of its lines, its token agreement).
  */
-import { assignLevelsAndIssues, type DraftRow } from "@/lib/tenders/classify";
+import { assignLevelsAndIssues, markOptions, normalizeLotTitles, type DraftRow } from "@/lib/tenders/classify";
 import type { TenderIssueCode, TenderRowKind } from "@/lib/tenders/constants";
 import { normalizeSpaces, type RawLine } from "@/lib/tenders/extract/types";
-import { parseQuantity } from "@/lib/tenders/parse-number";
+import { isIncludedToken, isMemoToken, parseQuantity } from "@/lib/tenders/parse-number";
 
 export const MIN_TOKEN_SIMILARITY = 0.97;
 
@@ -67,7 +67,13 @@ export function descriptionAgreement(row: Pick<AiRow, "description" | "number" |
   const descriptionTokens = new Set(tokens(row.description));
   const sourceTokenList = tokens(sourceText);
   const removable = new Set([...tokens(row.number ?? ""), ...tokens(row.unit ?? "")]);
-  const source = new Set(sourceTokenList.filter((token) => !removable.has(token) || descriptionTokens.has(token)).filter((token) => !isNumeric(token) || descriptionTokens.has(token)));
+  // Client report 17 Dec 2026 B3: « PM » / « Inclus » in the price columns are values, not designation words.
+  const source = new Set(
+    sourceTokenList
+      .filter((token) => !removable.has(token) || descriptionTokens.has(token))
+      .filter((token) => !isNumeric(token) || descriptionTokens.has(token))
+      .filter((token) => !(isMemoToken(token) || isIncludedToken(token)) || descriptionTokens.has(token))
+  );
   const allWordsInSource = [...descriptionTokens].every((token) => sourceTokenList.includes(token));
   let intersection = 0;
   for (const token of descriptionTokens) if (source.has(token)) intersection += 1;
@@ -97,7 +103,11 @@ function chunkIsOrdered(rows: readonly AiRow[], lineCount: number): boolean {
 
 type RowCheck = { ok: true; agreement: number } | { ok: false };
 
-export function checkAiRow(row: AiRow, lines: readonly RawLine[]): RowCheck {
+/**
+ * Client report 17 Dec 2026 B3: `allowNegativePrice` when the deterministic pass read the same lines as an option /
+ * variant (a « moins-value » has a negative price, compared without its sign).
+ */
+export function checkAiRow(row: AiRow, lines: readonly RawLine[], options: { allowNegativePrice?: boolean } = {}): RowCheck {
   const source = sourceTextOf(lines, row.sourceLineIndexes);
   if (!normalizeSpaces(row.description)) return { ok: false };
   const { similarity, allWordsInSource } = descriptionAgreement(row, source);
@@ -109,9 +119,12 @@ export function checkAiRow(row: AiRow, lines: readonly RawLine[]): RowCheck {
     if (!quantitiesIn(source).some((value) => Math.abs(value - row.quantity!) < 1e-9)) return { ok: false };
   }
   if (row.unitPrice !== null && row.unitPrice !== undefined) {
-    if (!Number.isFinite(row.unitPrice) || row.unitPrice < 0) return { ok: false };
-    const amounts = quantitiesIn(source.replace(/€/g, " "));
-    if (!amounts.some((value) => Math.abs(value - row.unitPrice!) < 0.005)) return { ok: false };
+    if (!Number.isFinite(row.unitPrice) || (row.unitPrice < 0 && !options.allowNegativePrice)) return { ok: false };
+    const amounts = quantitiesIn(source.replace(/€/g, " ").replace(/(^|\s)[-−–](?=\d)/g, "$1"));
+    const price = Math.abs(row.unitPrice);
+    // « Inclus » / « PM » is a price of 0 €.
+    const free = price === 0 && tokens(source).some((token) => isMemoToken(token) || isIncludedToken(token));
+    if (!free && !amounts.some((value) => Math.abs(value - price) < 0.005)) return { ok: false };
   }
   return { ok: true, agreement: similarity };
 }
@@ -192,7 +205,8 @@ export function mergeAiRows(params: { lines: readonly RawLine[]; deterministic: 
       if (seenKeys.has(key)) continue;
       seenKeys.add(key);
       if (row.sourceLineIndexes.some((index) => covered.has(index))) continue;
-      const check = checkAiRow(row, lines);
+      const sources = row.sourceLineIndexes.map((index) => deterministicByLine.get(index)).filter((source): source is DraftRow => Boolean(source));
+      const check = checkAiRow(row, lines, { allowNegativePrice: sources.some((source) => source.option || (typeof source.unitPrice === "number" && source.unitPrice < 0)) });
       if (!check.ok) {
         report.mismatchedRows += 1;
         for (const index of row.sourceLineIndexes) mismatchedLines.add(index);
@@ -201,11 +215,19 @@ export function mergeAiRows(params: { lines: readonly RawLine[]; deterministic: 
       const draft = aiDraft(row, lines, check.agreement);
       if (draft.kind === "item") {
         // v3 C11: prices the deterministic pass read on these lines are kept when the AI gave none.
-        const priced = row.sourceLineIndexes.map((index) => deterministicByLine.get(index)).find((source) => source && (source.unitPrice !== null || source.vatRate !== null));
+        const priced = sources.find((source) => source.unitPrice !== null || source.vatRate !== null);
         if (priced) {
           if (draft.unitPrice === null) draft.unitPrice = priced.unitPrice;
           draft.vatRate = priced.vatRate;
         }
+        // Client report 17 Dec 2026 B3: the deterministic « PM » (quantity 1 at 0 €) and option / variant flags stay.
+        const memo = sources.find((source) => source.memo && source.kind === "item");
+        if (memo) {
+          draft.memo = true;
+          if (draft.quantity === null) draft.quantity = memo.quantity ?? 1;
+          if (draft.unitPrice === null) draft.unitPrice = 0;
+        }
+        if (sources.some((source) => source.option)) draft.option = true;
       }
       for (const index of row.sourceLineIndexes) covered.set(index, draft);
       report.acceptedRows += 1;
@@ -238,7 +260,11 @@ export function mergeAiRows(params: { lines: readonly RawLine[]; deterministic: 
 
   output.sort((a, b) => a.first - b.first);
   const rows = output.map((entry) => entry.row);
+  // Client report 17 Dec 2026 B3/B4: lot titles numbered from their title (the AI often gives no number), levels,
+  // then the options again (an article under « OPTIONS ET VARIANTES » is out of the total, positive or negative).
+  normalizeLotTitles(rows);
   assignLevelsAndIssues(rows);
+  markOptions(rows);
   output.forEach((entry) => {
     for (const issue of entry.extraIssues) if (!entry.row.issues.includes(issue)) entry.row.issues.push(issue);
   });

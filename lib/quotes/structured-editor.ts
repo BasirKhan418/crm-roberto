@@ -43,10 +43,27 @@ export type EditorLine = StructuredLineFields & {
  *  - level 2: discount % · discount · VAT % · total excl. VAT · total incl. VAT · delete
  * Test report C6: the unit cell is shown on every quote and invoice (it used to need a structured quote). The N°
  * column and the price-to-price Tab still only appear when `isStructuredLineList` is true (M04-D32).
- * Client report 16 Dec 2026: on a wide screen (1680 px and up) the grid has 24 columns, so both levels sit on one
- * line (the spans of each level add up to 12) and the header reads as a single row.
+ * Client report 16 Dec 2026: the header and the lines use the same grid, so each label sits over its cell
+ * (one row from xl, see lineGridClass).
  */
-export const LINE_GRID = "md:grid-cols-12 min-[1680px]:grid-cols-24";
+export const LINE_GRID = "md:grid-cols-12";
+
+/**
+ * Client report 17 Dec 2026 (R3): on a desktop screen the header (and each line) still wrapped onto two rows below
+ * 1680 px. From xl (1280 px) up, the line is now one row with a column per cell, sized to its content (narrow N°,
+ * unit, %, VAT; wider prices and totals; the description takes the rest). Equal-width columns could not fit the
+ * prices on one row below 1680 px; at lg (1024 px) the page is too narrow for the eleven cells, so the two-level grid
+ * stays there. The tracks follow the order of `lineLevels(structured).flat()`.
+ */
+const SINGLE_ROW_GRID_STRUCTURED =
+  "xl:grid-cols-[2.5rem_minmax(7rem,1fr)_4rem_4rem_5.5rem_3.5rem_5rem_3.5rem_6rem_6.5rem_2.25rem]";
+const SINGLE_ROW_GRID_PLAIN =
+  "xl:grid-cols-[minmax(7rem,1fr)_4rem_4rem_5.5rem_3.5rem_5rem_3.5rem_6rem_6.5rem_2.25rem]";
+
+/** Grid classes of the lines header and of each line (two levels from md, one row from xl). */
+export function lineGridClass(structured: boolean): string {
+  return `${LINE_GRID} ${structured ? SINGLE_ROW_GRID_STRUCTURED : SINGLE_ROW_GRID_PLAIN}`;
+}
 
 export type LineCell = "number" | "product" | "unit" | "quantity" | "unitPrice" | "discountPercent" | "discountAmount" | "vat" | "totalExclTax" | "totalInclTax" | "remove";
 
@@ -80,7 +97,8 @@ export function lineCellSpan(cell: LineCell, structured: boolean): number {
 }
 
 export function lineCellClass(cell: LineCell, structured: boolean): string {
-  return MD_COL_SPAN[lineCellSpan(cell, structured)];
+  // Client report 17 Dec 2026 (R3): one track per cell on the single-row xl grid.
+  return `${MD_COL_SPAN[lineCellSpan(cell, structured)]} xl:col-span-1`;
 }
 
 /** The cells of each level, in order (the N° cell only on a structured list). */

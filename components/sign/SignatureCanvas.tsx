@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 
 import { useLocale } from '@/components/providers/locale-provider';
+import { trimmedSignatureDataUrl } from '@/lib/signature/trim-canvas';
 
 interface SignatureCanvasProps {
   onSignatureChange: (dataUrl: string | null) => void;
@@ -90,7 +91,8 @@ export default function SignatureCanvas({ onSignatureChange, label, height, type
       return;
     }
 
-    onSignatureChangeRef.current(canvas.toDataURL('image/png'));
+    // Client report 17 Dec 2026 (R5): crop the blank edges so the PDF can show the signature at full size.
+    onSignatureChangeRef.current(trimmedSignatureDataUrl(canvas));
   }, []);
 
   const resizeCanvas = useCallback(() => {
@@ -307,7 +309,7 @@ export default function SignatureCanvas({ onSignatureChange, label, height, type
     ctx.fillText(text, width / 2, heightPx / 2, width - 32);
     hasStrokeRef.current = true;
     setHasStroke(true);
-    onSignatureChangeRef.current(canvas.toDataURL('image/png'));
+    onSignatureChangeRef.current(trimmedSignatureDataUrl(canvas));
   }, []);
 
   return (

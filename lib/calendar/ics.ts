@@ -81,7 +81,7 @@ export function buildIcs(params: { calendarName: string; items: IcsItem[]; now: 
   const lines: string[] = [
     "BEGIN:VCALENDAR",
     "VERSION:2.0",
-    "PRODID:-//ROBY HUB//Calendar//EN",
+    "PRODID:-//ROBY-HUB//Calendar//EN",
     "CALSCALE:GREGORIAN",
     "METHOD:PUBLISH",
     `X-WR-CALNAME:${escapeIcsText(params.calendarName)}`,

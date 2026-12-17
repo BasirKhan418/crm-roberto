@@ -6,7 +6,7 @@ import { preferredShareLocale } from '@/lib/share/locale';
 
 /** Garage portal (§18): customer area / insurer-expert claim view behind a magic link (no CRM shell, never indexed). */
 export const metadata: Metadata = {
-  title: 'ROBY HUB',
+  title: 'ROBY-HUB',
   robots: { index: false, follow: false, nocache: true, googleBot: { index: false, follow: false } },
   referrer: 'no-referrer',
 };

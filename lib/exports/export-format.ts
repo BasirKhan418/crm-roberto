@@ -153,13 +153,13 @@ export function effectiveExportStatus<S extends string>(status: S, expiresAt: Da
 
 export function buildReadme(manifest: Pick<ExportManifest, "exportedAt" | "companyId" | "includeFiles" | "schemaVersion">): string {
   return [
-    "ROBY HUB - company data export / Export des données de l'entreprise",
+    "ROBY-HUB - company data export / Export des données de l'entreprise",
     `Schema: ${manifest.schemaVersion}`,
     `Company / Entreprise: ${manifest.companyId}`,
     `Exported at / Exporté le : ${manifest.exportedAt}`,
     "",
     "== English ==",
-    "This archive contains every record of the company stored in ROBY HUB at the export time.",
+    "This archive contains every record of the company stored in ROBY-HUB at the export time.",
     "- data/<collection>.json: the records of one collection, as MongoDB Extended JSON (canonical mode), sorted by _id.",
     "  ObjectIds appear as {\"$oid\": \"...\"} and dates as {\"$date\": ...}; amounts are integer cents where the app stores cents.",
     "- data/companies.json: the company record itself; data/users.json: the company's users.",
@@ -172,7 +172,7 @@ export function buildReadme(manifest: Pick<ExportManifest, "exportedAt" | "compa
     "This file contains personal data (GDPR): store it securely and delete it when it is no longer needed.",
     "",
     "== Français ==",
-    "Cette archive contient toutes les données de l'entreprise enregistrées dans ROBY HUB au moment de l'export.",
+    "Cette archive contient toutes les données de l'entreprise enregistrées dans ROBY-HUB au moment de l'export.",
     "- data/<collection>.json : les enregistrements d'une collection, en MongoDB Extended JSON (mode canonique), triés par _id.",
     "  Les ObjectId apparaissent sous la forme {\"$oid\": \"...\"} et les dates {\"$date\": ...} ; les montants sont en centimes entiers lorsque l'application stocke des centimes.",
     "- data/companies.json : la fiche de l'entreprise ; data/users.json : les utilisateurs de l'entreprise.",

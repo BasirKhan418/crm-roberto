@@ -31,7 +31,7 @@ export async function createOwnProject(request: APIRequestContext, label: string
     const changed = await send(request, "PATCH", `/api/quotes/${quoteId}/status`, as(alpha), { to });
     expect(changed.status(), await changed.text()).toBe(200);
   }
-  const project = await send(request, "POST", `/api/quotes/${quoteId}/create-project`, as(alpha), { status: "draft", teamUserIds: [alpha.users.technician!.id] });
+  const project = await send(request, "POST", `/api/quotes/${quoteId}/create-project`, as(alpha), { status: "planned", teamUserIds: [alpha.users.technician!.id] });
   expect(project.status(), await project.text()).toBe(201);
   const projectId = (await project.json()).project._id as string;
   const items = (await (await send(request, "GET", `/api/projects/${projectId}/work-items`, as(alpha))).json()).items as Array<{ _id: string; number: string | null }>;

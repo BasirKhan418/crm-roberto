@@ -128,6 +128,16 @@ const quoteTermsFields = {
   retentionPercent: z.preprocess(toNumber, z.number().min(0, i18nKey('quoteTerms.validation.retentionRange')).max(10, i18nKey('quoteTerms.validation.retentionRange')).optional()),
   retentionMonths: z.preprocess(toNumber, z.number().int().min(0).max(120).optional()),
   billToClientId: z.preprocess(emptyToNull, objectIdSchema.nullable().optional()),
+  // Client report 17 Dec 2026 B3/B4: overall quote discount (0–100 %, 2 decimals), applied after the line discounts.
+  globalDiscountPercent: z.preprocess(
+    toNumber,
+    z
+      .number()
+      .min(0, i18nKey('quoteTerms.validation.globalDiscountRange'))
+      .max(100, i18nKey('quoteTerms.validation.globalDiscountRange'))
+      .refine((value) => Math.abs(value * 100 - Math.round(value * 100)) < 1e-6, i18nKey('quoteTerms.validation.globalDiscountRange'))
+      .optional()
+  ),
 };
 
 export function refineQuoteTerms(

@@ -275,3 +275,120 @@ export function isInvoiceNumberDuplicateError(error: unknown): boolean {
 
   return message.includes('E11000') && message.includes('invoiceNumber');
 }
+// ── Client report 17 Dec 2026 (I8): draft invoices ─────────────────────────────────────────────────────────────
+
+/** Placeholder number of a draft (not in the legal series; unique per company because the id is). */
+export function draftInvoiceNumber(id: IdLike): string {
+  return `DRAFT-${String(id)}`;
+}
+
+export function isDraftInvoiceNumber(invoiceNumber: string | null | undefined): boolean {
+  return typeof invoiceNumber === 'string' && invoiceNumber.startsWith('DRAFT-');
+}
+
+/**
+ * Creates a draft invoice: no number of the series is used (placeholder DRAFT-<id>), status "draft". It enters the
+ * initial step of the company's invoice workflow like any invoice. The trial quota is checked when it is issued.
+ */
+export async function createDraftInvoice(params: {
+  companyId?: IdLike | null;
+  userId?: IdLike | null;
+  payload: Record<string, unknown>;
+}) {
+  const companyId = await resolveRecordCompanyId({ companyId: params.companyId, userId: params.userId });
+  if (!companyId) {
+    throw new TenantContextError('Company context missing for invoice numbering');
+  }
+  const workflowFields = await initialWorkflowFields({ companyId, entity: 'invoice', userId: params.userId });
+  const { Types } = await import('mongoose');
+  const _id = new Types.ObjectId();
+  return Invoice.create({
+    ...params.payload,
+    ...workflowFields,
+    _id,
+    companyId,
+    status: 'draft',
+    invoiceNumber: draftInvoiceNumber(_id),
+    invoiceNumberYear: null,
+    invoiceNumberSequence: null,
+    invoiceNumberPattern: null,
+  });
+}
+
+export class InvoiceNotDraftError extends Error {
+  readonly code = 'invoice.notDraft';
+  constructor() {
+    super('Only a draft invoice can be issued');
+    this.name = 'InvoiceNotDraftError';
+  }
+}
+
+/**
+ * Issues a draft: allocates the next number of the company's series (same counter, pattern and TEST series as
+ * createInvoiceWithUniqueNumber) and turns the draft into an unpaid invoice, in one transaction (an aborted issue
+ * gives the number back: no gap; two concurrent issues of the same draft: one wins, the other gets
+ * InvoiceNotDraftError). `set` carries the issue date / due date chosen by the caller.
+ */
+export async function issueDraftInvoice(params: {
+  companyId: IdLike;
+  invoiceId: IdLike;
+  set: { date: Date; dueDate: Date | null };
+  now?: Date;
+}): Promise<{ invoiceNumber: string }> {
+  const companyId = await resolveRecordCompanyId({ companyId: params.companyId });
+  if (!companyId) {
+    throw new TenantContextError('Company context missing for invoice numbering');
+  }
+  const year = params.set.date.getFullYear();
+  const { inTransaction } = await import('@/lib/materials/stock-ledger');
+
+  const attempt = async () => {
+    await assertTrialCapacity(companyId, 'invoices');
+    const config = await invoiceNumbering(companyId, year);
+    const renderDate = params.set.date;
+    return inTransaction(async (session) => {
+      const draft = await Invoice.findOne({ _id: params.invoiceId, companyId, status: 'draft' })
+        .select('_id')
+        .session(session)
+        .lean<{ _id: unknown } | null>();
+      if (!draft) throw new InvoiceNotDraftError();
+      const sequence = await nextSequence({ companyId, key: config.key, session });
+      const invoiceNumber = renderNumber(config.pattern, { date: renderDate, seq: sequence, year });
+      try {
+        const updated = await Invoice.updateOne(
+          { _id: params.invoiceId, companyId, status: 'draft' },
+          {
+            $set: {
+              status: 'unpaid',
+              invoiceNumber,
+              invoiceNumberYear: year,
+              invoiceNumberSequence: sequence,
+              invoiceNumberPattern: config.pattern,
+              ...(config.test ? { isTestDocument: true } : {}),
+              date: params.set.date,
+              dueDate: params.set.dueDate,
+              issuedAt: params.now ?? new Date(),
+            },
+          },
+          { session }
+        );
+        if (updated.matchedCount !== 1) throw new InvoiceNotDraftError();
+      } catch (error) {
+        if (isInvoiceNumberDuplicateError(error)) throw new NumberingConflictError('invoice');
+        throw error;
+      }
+      return { invoiceNumber };
+    });
+  };
+
+  let result: { invoiceNumber: string };
+  try {
+    result = await attempt();
+  } catch (error) {
+    if (!isNumberingConflictError(error)) throw error;
+    await healInvoiceSequence({ companyId, year });
+    result = await attempt();
+  }
+  await recordTrialUsage(companyId, 'invoices', String(params.invoiceId));
+  return result;
+}

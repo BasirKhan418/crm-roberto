@@ -6,6 +6,7 @@ import Link from 'next/link';
 import { PlusIcon, SearchIcon } from 'lucide-react';
 import { toast } from 'sonner';
 
+import { clientAddressMissing } from '@/lib/invoices/mandatory';
 import SendInvoiceModal from '@/components/invoices/SendInvoiceModal';
 import InvoiceTable from '@/components/invoices/InvoiceTable';
 import { useLocale } from '@/components/providers/locale-provider';
@@ -29,6 +30,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { useInvoices, type InvoiceListItem, type InvoiceStatusFilter } from '@/hooks/useInvoices';
 import { useInvoicesActionCount } from '@/hooks/useInvoicesActionCount';
+import { invoiceListTotals } from '@/lib/invoices/list-totals';
 import { localizeServerMessage } from "@/lib/i18n/client-locale";
 import { companyText } from '@/lib/i18n/company-text';
 import { labelColon, totalResultsText } from '@/lib/i18n/punctuation';
@@ -218,21 +220,8 @@ export default function ClientInvoicesPanel({ clientId }: ClientInvoicesPanelPro
   );
 
   const invoiceMetrics = useMemo(() => {
-    const totalHT = invoices.reduce((sum, invoice) => sum + Math.max(0, Math.round(invoice.totalExcludingTax ?? 0)), 0);
-    const totalTVA = invoices.reduce((sum, invoice) => sum + Math.max(0, Math.round(invoice.totalVat ?? 0)), 0);
-    const totalTTC = invoices.reduce((sum, invoice) => sum + Math.max(0, Math.round(invoice.totalIncludingTax ?? 0)), 0);
-    const totalPaid = invoices.reduce((sum, invoice) => sum + Math.max(0, Math.round(invoice.amountPaid ?? 0)), 0);
-    const totalDue = invoices.reduce(
-      (sum, invoice) =>
-        sum +
-        Math.max(
-          0,
-          Math.round(
-            invoice.remainingAmount ?? Math.max(0, Math.round(invoice.totalIncludingTax ?? 0) - Math.round(invoice.amountPaid ?? 0))
-          )
-        ),
-      0
-    );
+    // Client report 17 Dec 2026 (I15): credit notes count negative (shared with the client profile list).
+    const { totalHT, totalTVA, totalTTC, totalPaid, totalDue } = invoiceListTotals(invoices);
 
     return [
       { key: 'doc-count', label: t.numberOfDocuments, value: invoices.length, kind: 'count' as const },
@@ -464,6 +453,7 @@ export default function ClientInvoicesPanel({ clientId }: ClientInvoicesPanelPro
           invoiceNumber={sendTarget.invoiceNumber}
           clientEmail={sendTarget.clientSnapshot.email}
           clientName={sendTarget.clientSnapshot.fullName}
+          clientAddressMissing={clientAddressMissing(sendTarget.clientSnapshot)}
           locale={locale as 'en' | 'fr'}
           onSent={() => {
             refetch();

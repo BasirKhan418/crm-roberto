@@ -180,8 +180,8 @@ describe("every write path bumps the dashboard version", () => {
     const { makeInvoice } = await import("@/tests/setup/factories");
     const invoice = await makeInvoice({ userId: W.admin.id, companyId: W.companyId, client: W.client, invoiceNumber: "FAC-2026-777", sequence: 777 } as never);
     const id = String((invoice as { _id: unknown })._id);
-    // An unsent manual invoice is editable (pre-M07 rule of the PATCH route).
-    await (await import("@/db/models/Invoice")).default.updateOne({ _id: id, companyId: W.companyId }, { $set: { sentAt: null } });
+    // Client report 17 Dec 2026 (I8): only a draft is edited or deleted.
+    await (await import("@/db/models/Invoice")).default.collection.updateOne({ _id: (invoice as unknown as { _id: never })._id }, { $set: { sentAt: null, status: "draft", invoiceNumber: `DRAFT-${id}`, invoiceNumberYear: null, invoiceNumberSequence: null } });
     session.user = W.admin;
     expect(
       await bump(async () => {

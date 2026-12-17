@@ -9,11 +9,16 @@ import { internalError } from "@/lib/custom-fields/http";
 import { euros, handleListExport, isoDate } from "@/lib/exports/list-export";
 import type { ExportRow } from "@/lib/exports/table-export";
 import { getInvoiceStatusLabel } from "@/lib/i18n/messages";
-import { isCreditNote } from "@/lib/invoices/kind";
+import { invoiceSign, isCreditNote } from "@/lib/invoices/kind";
 import { scopedFilter } from "@/lib/tenant";
 
 const STATUSES = ["unpaid", "partial_paid", "paid", "overdue"];
 const OBJECT_ID = /^[a-f0-9]{24}$/i;
+
+/** Client report 17 Dec 2026 (I15): amounts of a credit note are exported negative. */
+function signed(record: { invoiceKind?: string | null }, value: unknown): number | null | undefined {
+  return typeof value === "number" ? invoiceSign(record) * value : (value as null | undefined);
+}
 
 /** M02/B3: GET /api/invoices/export?format=csv|xlsx (invoices:export). Status filter uses the stored status. */
 export async function GET(request: NextRequest) {
@@ -81,10 +86,12 @@ export async function GET(request: NextRequest) {
               Échéance: isoDate(record.dueDate),
               Client: record.clientSnapshot?.fullName ?? "",
               Objet: record.subject ?? "",
-              Statut: record.status ? getInvoiceStatusLabel("fr", record.status) : "",
-              "Total HT (EUR)": euros(record.totalExcludingTax),
-              "TVA (EUR)": euros(record.totalVat),
-              "Total TTC (EUR)": euros(record.totalIncludingTax),
+              // Client report 17 Dec 2026 (I15): a credit note is a document of its own type, always negative.
+              Type: isCreditNote(record) ? "Avoir" : "Facture",
+              Statut: isCreditNote(record) ? "Avoir imputé" : record.status ? getInvoiceStatusLabel("fr", record.status) : "",
+              "Total HT (EUR)": euros(signed(record, record.totalExcludingTax)),
+              "TVA (EUR)": euros(signed(record, record.totalVat)),
+              "Total TTC (EUR)": euros(signed(record, record.totalIncludingTax)),
               "Montant payé (EUR)": euros(record.exportAmountPaid),
               "Reste à payer (EUR)": euros(record.exportRemaining),
               "N° chantier": record.exportProjectNumber ?? "",
@@ -96,10 +103,11 @@ export async function GET(request: NextRequest) {
               "Due date": isoDate(record.dueDate),
               Client: record.clientSnapshot?.fullName ?? "",
               Subject: record.subject ?? "",
-              Status: record.status ? getInvoiceStatusLabel("en", record.status) : "",
-              "Total excl. VAT (EUR)": euros(record.totalExcludingTax),
-              "VAT (EUR)": euros(record.totalVat),
-              "Total incl. VAT (EUR)": euros(record.totalIncludingTax),
+              Type: isCreditNote(record) ? "Credit note" : "Invoice",
+              Status: isCreditNote(record) ? "Credit applied" : record.status ? getInvoiceStatusLabel("en", record.status) : "",
+              "Total excl. VAT (EUR)": euros(signed(record, record.totalExcludingTax)),
+              "VAT (EUR)": euros(signed(record, record.totalVat)),
+              "Total incl. VAT (EUR)": euros(signed(record, record.totalIncludingTax)),
               "Amount paid (EUR)": euros(record.exportAmountPaid),
               "Remaining to pay (EUR)": euros(record.exportRemaining),
               "Project number": record.exportProjectNumber ?? "",

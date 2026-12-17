@@ -60,6 +60,7 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
         defaultVatRate: parsed.data.defaultVatRate,
         title: parsed.data.title,
         projectId: parsed.data.projectId,
+        billToClientId: parsed.data.billToClientId,
       },
       quoteDefaults: { ...defaults, customFields: customFields.value },
       ipAddress: getClientIp(request),

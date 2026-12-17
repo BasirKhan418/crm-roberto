@@ -27,7 +27,7 @@ import { quoteSubjectPlaceholder } from '@/lib/industry/quote-subject';
 import { discountPercentText } from '@/components/quotes/StructuredLinesTable';
 import { formatPercentNumber } from '@/lib/i18n/number-format';
 
-type InvoiceStatus = 'unpaid' | 'partial_paid' | 'paid' | 'overdue';
+type InvoiceStatus = 'draft' | 'unpaid' | 'partial_paid' | 'paid' | 'overdue';
 
 interface InvoiceEditData {
   _id: string;
@@ -184,7 +184,8 @@ export default function EditInvoicePage() {
 
         // M07-D19: an immutable invoice (project kind, credit note, or already credited) has no edit page: back to
         // its detail page, which shows the immutability notice and the credit-note path.
-        if ((payload.data.invoiceKind ?? 'standard') !== 'standard' || Number(payload.data.creditedAmountExclTax ?? 0) > 0) {
+        // Client report 17 Dec 2026 (I8): only a draft has an edit page.
+        if (payload.data.status !== 'draft' || (payload.data.invoiceKind ?? 'standard') !== 'standard' || Number(payload.data.creditedAmountExclTax ?? 0) > 0) {
           if (!cancelled) router.replace(`/invoices/${payload.data._id}`);
           return;
         }
@@ -288,7 +289,7 @@ export default function EditInvoicePage() {
     }
   }
 
-  const isEditable = Boolean(invoice && !invoice.quoteId && !invoice.sentAt);
+  const isEditable = Boolean(invoice && invoice.status === 'draft' && !invoice.quoteId);
   const lineComputed = (invoice?.lineItems ?? []).map((item) =>
     computeQuoteLine({
       quantity: item.quantity,

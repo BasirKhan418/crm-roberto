@@ -19,7 +19,7 @@ import { randomUUID } from "crypto";
 import type { TenderRowRecord } from "@/db/repository/tender";
 import type { TenderIssueCode, TenderRowKind } from "@/lib/tenders/constants";
 import { normalizeSpaces, type RawLine, type SourceRef } from "@/lib/tenders/extract/types";
-import { isNumberingGap, numberingLevel, numberingParts, splitNumbering } from "@/lib/tenders/numbering";
+import { isNumberingGap, lotNumberOf, numberingLevel, numberingParts, splitNumbering } from "@/lib/tenders/numbering";
 import { isIncludedToken, isMemoToken, isNumberToken, parseMoney, parsePercent, parseQuantity, parseSignedMoney } from "@/lib/tenders/parse-number";
 import { isUnitToken, normalizeUnit } from "@/lib/tenders/units";
 
@@ -303,18 +303,23 @@ export function priceFields(line: RawLine, quantity: number | null): { unitPrice
   return { unitPrice: unitPrice ?? derived, vatRate };
 }
 
+/**
+ * Client report 17 Dec 2026 B4: a line with a unit cell but no quantity and no price is an article only when it is
+ * numbered and its unit is a real unit (« 4 | Item à chiffrer | ens »): a date or a signature printed under the Unité
+ * column (« Fait à …, le … ») is text.
+ */
 function kindOf(fields: Fields): TenderRowKind {
   if (SUBTOTAL_PATTERN.test(fields.description)) return "subtotal";
-  if (fields.quantity !== null || fields.unit) return "item";
+  if (fields.quantity !== null) return "item";
+  if (fields.unit) {
+    const valued = Boolean(fields.quantityText) || typeof fields.unitPrice === "number" || Boolean(fields.memo);
+    if (valued || (fields.number && normalizeUnit(fields.unit))) return "item";
+  }
   return fields.number ? "section" : "note";
 }
 
-/** A description line that continues the previous one: lowercase / digit / bracket start, or an unfinished sentence. */
-function continuesSentence(previous: string, next: string): boolean {
-  if (/^[\p{Ll}\d(«"'’]/u.test(next)) return true;
-  const open = (previous.match(/\(/g) ?? []).length > (previous.match(/\)/g) ?? []).length;
-  return open || !/[.;:!?)»]$/.test(previous.trim());
-}
+/** Client report 17 Dec 2026 B4: a date / signature block line (« Fait à …, le … », « Signature et cachet »). */
+export const SIGNATURE_PATTERN = /^(?:fait [àa]\b|le soussign[ée]|cachet|signature|lu et approuv[ée]|bon pour accord|date et signature|le\s*[….]{2,}|date\s*[:.…])/iu;
 
 /** Raw lines → draft rows (no ids yet). `hasNumberColumn`: the source maps a numbering column. */
 export function classifyLines(lines: readonly RawLine[], options: { hasNumberColumn?: boolean } = {}): DraftRow[] {
@@ -363,8 +368,10 @@ export function classifyLines(lines: readonly RawLine[], options: { hasNumberCol
       aligned && previous !== undefined && previous.quantity === null && !fields.amountOnly && (line.columns !== undefined || previous.kind !== "note");
     // Client report B4: wrapped designation printed with its quantity on the FIRST line: the next lines only fill the
     // description column and continue the sentence.
+    // Client report 17 Dec 2026 B4: a line that only fills the description column, right under an article (same x,
+    // within the line gap), continues its designation even when it starts with a capital.
     const wrapsAfterQuantity =
-      aligned && previous !== undefined && previous.kind === "item" && previous.quantity !== null && Boolean(fields.descriptionOnly) && continuesSentence(previous.description, description);
+      aligned && previous !== undefined && previous.kind === "item" && previous.quantity !== null && Boolean(fields.descriptionOnly) && !SIGNATURE_PATTERN.test(description);
     const isContinuation = wrapsBeforeQuantity || wrapsAfterQuantity;
 
     if (isContinuation && previous) {
@@ -411,18 +418,50 @@ export function classifyLines(lines: readonly RawLine[], options: { hasNumberCol
     });
   });
 
+  normalizeLotTitles(rows);
   assignLevelsAndIssues(rows);
   markOptions(rows);
   return rows;
 }
 
+/**
+ * Client report 17 Dec 2026 B3/B4: a lot title is a section numbered from its title (« LOT 03 — FAÇADES » → number
+ * « LOT 03 », title « FAÇADES »), also when the number column (or the AI) gave no number; the dash between the
+ * number and the title is not part of the title. Mutates `rows`.
+ */
+export function normalizeLotTitles(rows: DraftRow[]): void {
+  for (const row of rows) {
+    if (row.kind !== "section" && row.kind !== "note") continue;
+    if (!row.number && LOT_TITLE_PATTERN.test(row.description)) {
+      const split = splitNumbering(row.description);
+      if (!split || !split.rest) continue;
+      row.number = split.number;
+      row.description = split.rest;
+      row.kind = "section";
+    }
+    if (row.kind === "section" && lotNumberOf(row.number)) row.description = row.description.replace(/^[—–-]\s*/, "");
+  }
+}
+
+/** First group of a numbering, numbers without their leading zeros ("02.3" → "2", "A.1" → "A"). */
+function numberRoot(number: string): string {
+  const group = number.trim().replace(/^lot\s*/i, "").split(/[.\-\s]/)[0] ?? "";
+  return /^\d+$/.test(group) ? String(Number(group)) : group.toUpperCase();
+}
+
 /** Levels from numbering (unnumbered rows: one below the open section) and the per-row issues. Mutates `rows`. */
 export function assignLevelsAndIssues(rows: DraftRow[]): void {
   let sectionLevel: number | null = null;
+  // Client report 17 Dec 2026 B3/B4: the open lot (« LOT 02 » → "2"). Its rows numbered « 02.x » nest by their
+  // numbering; rows numbered on their own (« 1 », « 1.1 ») sit one level below the lot.
+  let lot: string | null = null;
   const lastSibling = new Map<string, string>();
   for (const row of rows) {
     if (row.number) {
+      const lotNumber = row.kind === "section" ? lotNumberOf(row.number) : null;
+      if (lotNumber) lot = numberRoot(lotNumber);
       row.level = numberingLevel(row.number);
+      if (!lotNumber && lot !== null && numberRoot(row.number) !== lot) row.level = Math.min(6, row.level + 1);
       if (row.kind === "section") sectionLevel = row.level;
     } else {
       row.level = sectionLevel === null ? 0 : Math.min(6, sectionLevel + 1);

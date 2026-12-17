@@ -141,7 +141,8 @@ describe("Invoice M07 extensions", () => {
     const stored = await Invoice.findOne({ _id: invoice._id, companyId: company._id }).lean<Record<string, unknown>>();
     expect(stored?.invoiceKind).toBe("standard");
     expect(stored?.creditedAmountExclTax).toBe(0);
-    const doc = new Invoice({ ...stored, _id: oid(), invoiceKind: "deposit", status: "draft" });
+    // Client report 17 Dec 2026 (I8): "draft" is now a status (an unnumbered invoice); an unknown status is still refused.
+    const doc = new Invoice({ ...stored, _id: oid(), invoiceKind: "deposit", status: "cancelled" });
     expect(await validationPaths(doc)).toEqual(["invoiceKind", "status"]);
   });
 

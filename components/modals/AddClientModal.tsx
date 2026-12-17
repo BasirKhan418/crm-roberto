@@ -95,6 +95,9 @@ interface AddClientModalProps {
     /** What the contact is for the company (lib/clients/roles.ts); several are possible. */
     roles?: string[] | null;
     title?: string | null;
+    // Client report 17 Dec 2026 (R24): job title and website.
+    jobTitle?: string | null;
+    website?: string | null;
     firstName?: string | null;
     lastName?: string | null;
     companyName?: string | null;
@@ -131,6 +134,8 @@ interface AddClientModalProps {
     firstName?: string | null;
     lastName?: string | null;
     title?: string | null;
+    jobTitle?: string | null;
+    website?: string | null;
     rcsNumber?: string | null;
     businessAuthorizationNumber?: string | null;
     matriculeNumber?: string | null;
@@ -161,6 +166,8 @@ interface AddClientModalProps {
     firstName?: string | null;
     lastName?: string | null;
     title?: string | null;
+    jobTitle?: string | null;
+    website?: string | null;
     rcsNumber?: string | null;
     businessAuthorizationNumber?: string | null;
     matriculeNumber?: string | null;
@@ -240,6 +247,8 @@ export default function AddClientModal({
       privatePhone: 'Private Phone',
       mobilePhone: 'Mobile Phone',
       sameAsMain: 'Same as main',
+      jobTitle: 'Job title',
+      website: 'Website',
       additionalDescription: 'Additional Description',
       cancel: 'Cancel',
       saving: 'Saving...',
@@ -288,6 +297,8 @@ export default function AddClientModal({
       privatePhone: 'T\u00e9l\u00e9phone priv\u00e9',
       mobilePhone: 'T\u00e9l\u00e9phone mobile',
       sameAsMain: 'Identique au principal',
+      jobTitle: 'Fonction / poste',
+      website: 'Site web',
       additionalDescription: 'Description compl\u00e9mentaire',
       cancel: 'Annuler',
       saving: 'Enregistrement...',
@@ -328,6 +339,8 @@ export default function AddClientModal({
     companyPhone: '',
     privatePhone: '',
     mobilePhone: '',
+    jobTitle: '',
+    website: '',
     additionalDescription: '',
   });
   const initializedClientIdRef = useRef<string | null>(null);
@@ -379,6 +392,8 @@ export default function AddClientModal({
       companyPhone: initialData.companyPhone || '',
       privatePhone: initialData.privatePhone || '',
       mobilePhone: initialData.mobilePhone || '',
+      jobTitle: initialData.jobTitle || '',
+      website: initialData.website || '',
       additionalDescription: initialData.additionalDescription || '',
     });
   }, [clientId, initialData, isEditMode]);
@@ -459,6 +474,9 @@ export default function AddClientModal({
         companyPhone: form.clientType === 'company' ? valueOr(form.companyPhone, emptyValue) : emptyValue,
         privatePhone: form.clientType === 'individual' ? valueOr(form.privatePhone, emptyValue) : emptyValue,
         mobilePhone: valueOr(form.mobilePhone, emptyValue),
+        // Client report 17 Dec 2026 (R24).
+        jobTitle: valueOr(form.jobTitle, emptyValue),
+        website: valueOr(form.website, emptyValue),
         additionalDescription: valueOr(form.additionalDescription, emptyValue),
         roles,
         billingAddress: isEditMode ? (initialData?.billingAddress ?? null) : undefined,
@@ -489,6 +507,8 @@ export default function AddClientModal({
           firstName?: string | null;
           lastName?: string | null;
           title?: string | null;
+          jobTitle?: string | null;
+          website?: string | null;
           rcsNumber?: string | null;
           businessAuthorizationNumber?: string | null;
           matriculeNumber?: string | null;
@@ -689,6 +709,11 @@ export default function AddClientModal({
                 </div>
               </div>
             )}
+            {/* Client report 17 Dec 2026 (R24): job title (fonction / poste) and website. */}
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <div className="space-y-1.5"><FieldLabel text={t.jobTitle} htmlFor="client-field-jobTitle" /><Input id="client-field-jobTitle" value={form.jobTitle} onChange={(e) => setForm((p) => ({ ...p, jobTitle: e.target.value }))} /></div>
+              <div className="space-y-1.5"><FieldLabel text={t.website} htmlFor="client-field-website" /><Input id="client-field-website" inputMode="url" placeholder="https://" value={form.website} onChange={(e) => setForm((p) => ({ ...p, website: e.target.value }))} /></div>
+            </div>
             <div className="space-y-1.5">
               <FieldLabel text={t.additionalDescription} htmlFor="client-field-additionalDescription" />
               <textarea

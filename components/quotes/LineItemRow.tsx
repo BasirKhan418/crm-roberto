@@ -6,7 +6,7 @@ import { Trash2Icon } from 'lucide-react';
 
 import { computeQuoteLine, deriveUnitPriceFromDiscount } from '@/lib/quote-calculations';
 import { translate } from '@/lib/i18n/messages';
-import { LINE_GRID, lineCellClass, lineKind, sectionNumberPatch, type LineCell, type StructuredLineFields } from '@/lib/quotes/structured-editor';
+import { lineCellClass, lineGridClass, lineKind, sectionNumberPatch, type LineCell, type StructuredLineFields } from '@/lib/quotes/structured-editor';
 import { formatCentsInput, formatDecimalInput, parseEuroInputToCents, parseQuantityInput } from '@/lib/tenders/review-editor';
 import { useLocale } from '@/components/providers/locale-provider';
 import { useAdaptiveDropdownPosition } from '@/hooks/use-adaptive-dropdown-position';
@@ -361,7 +361,7 @@ export default function LineItemRow({ row, index, products, onChange, onDelete, 
 
   return (
     <div data-testid={structured ? `quote-line-${index}` : undefined} data-kind={structured ? kind : undefined} className="rounded-xl border border-border/70 bg-linear-to-b from-background to-secondary/25 p-3 md:p-3.5">
-      <div className={`grid grid-cols-3 items-center gap-x-2 gap-y-2 ${LINE_GRID} md:gap-2`}>
+      <div className={`grid grid-cols-3 items-center gap-x-2 gap-y-2 ${lineGridClass(structured)} md:gap-2`}>
         {structured ? (
           <div className={cell('number')}>
             <p className="mb-1 text-[11px] font-medium uppercase tracking-wide text-muted-foreground md:hidden" aria-hidden="true">{s('number')}</p>

@@ -58,7 +58,7 @@ function CompletionTabContent({ projectId }: { projectId: string }) {
   const onTeam = Boolean(user?.id && project && (project.supervisorId === user.id || (project.teamUserIds ?? []).includes(user.id)));
   const canSignOnsite = canEdit && (canManage || FIELD_STAFF.has(normalizeRole(user?.role)) || onTeam);
 
-  const { reports, isLoading, error, mutate } = useCompletionReports(projectId);
+  const { reports, clientEmail, isLoading, error, mutate } = useCompletionReports(projectId);
   const groups = useCompletionPhotoGroups(reports && reports.length > 0 ? projectId : null);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [dirty, setDirty] = useState(false);
@@ -237,7 +237,7 @@ function CompletionTabContent({ projectId }: { projectId: string }) {
       </section>
 
       {dialog === 'onsite' ? (
-        <CompletionSignOnsite open onOpenChange={(open) => (open ? setDialog('onsite') : closeDialog())} projectId={projectId} report={selected} locale={locale} defaultSignerName={project?.client?.name ?? null} onSigned={() => mutate()} />
+        <CompletionSignOnsite open onOpenChange={(open) => (open ? setDialog('onsite') : closeDialog())} projectId={projectId} report={selected} locale={locale} defaultSignerName={project?.client?.name ?? null} defaultSignerEmail={clientEmail} onSigned={() => mutate()} />
       ) : null}
       {dialog === 'send' ? (
         <CompletionSendRemoteDialog open onOpenChange={(open) => (open ? setDialog('send') : closeDialog())} projectId={projectId} report={selected} locale={locale} onSent={() => mutate()} />

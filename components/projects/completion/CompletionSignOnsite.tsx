@@ -38,6 +38,7 @@ export function CompletionSignOnsite({
   report,
   locale,
   defaultSignerName = null,
+  defaultSignerEmail = null,
   onSigned,
 }: {
   open: boolean;
@@ -47,12 +48,15 @@ export function CompletionSignOnsite({
   locale: TranslationLocale;
   /** Client report 16 Dec 2026: the maître d'ouvrage's name, prefilled (still editable). */
   defaultSignerName?: string | null;
+  /** Client report 17 Dec 2026 (R22): the client's e-mail, prefilled (still editable). */
+  defaultSignerEmail?: string | null;
   onSigned: () => Promise<unknown> | void;
 }) {
   const t = useCompletionT(locale);
   const prefilledName = (defaultSignerName ?? '').trim().slice(0, COMPLETION_SIGNER_NAME_MAX);
   const [signerName, setSignerName] = useState(prefilledName);
-  const [signerEmail, setSignerEmail] = useState('');
+  const prefilledEmail = (defaultSignerEmail ?? '').trim();
+  const [signerEmail, setSignerEmail] = useState(prefilledEmail);
   const [comments, setComments] = useState('');
   const [reservationDraft, setReservationDraft] = useState('');
   const [reservations, setReservations] = useState<string[]>([]);
@@ -64,7 +68,7 @@ export function CompletionSignOnsite({
   const [padHeight, setPadHeight] = useState(signatureHeight);
   const successRef = useRef<HTMLHeadingElement | null>(null);
 
-  const dirty = Boolean(signature || (signerName.trim() && signerName.trim() !== prefilledName) || signerEmail.trim() || comments.trim() || reservations.length);
+  const dirty = Boolean(signature || (signerName.trim() && signerName.trim() !== prefilledName) || (signerEmail.trim() && signerEmail.trim() !== prefilledEmail) || comments.trim() || reservations.length);
   const guard = open && !signed;
 
   useEffect(() => {

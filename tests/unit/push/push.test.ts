@@ -94,7 +94,7 @@ describe("buildPushPayload", () => {
   });
 
   it("falls back to the app name, no tag and /field for unsafe or missing values", () => {
-    expect(buildPushPayload({ title: "  ", body: "", url: "https://evil.test", tag: "" })).toMatchObject({ title: "ROBY HUB", body: "", url: "/field", tag: null });
+    expect(buildPushPayload({ title: "  ", body: "", url: "https://evil.test", tag: "" })).toMatchObject({ title: "ROBY-HUB", body: "", url: "/field", tag: null });
   });
 
   it("serialises under the 4 KB Web Push payload limit even at the maxima", () => {
@@ -165,7 +165,7 @@ describe("validators", () => {
 describe("manifest and public PWA paths", () => {
   it("describes an installable standalone app with 192/512 icons, maskable variants and /dashboard start", () => {
     const value = manifest();
-    expect(value).toMatchObject({ name: "ROBY HUB", short_name: "ROBY HUB", display: "standalone", start_url: "/dashboard", scope: "/" });
+    expect(value).toMatchObject({ name: "ROBY-HUB", short_name: "ROBY-HUB", display: "standalone", start_url: "/dashboard", scope: "/" });
     const sizes = (value.icons ?? []).map((icon) => `${icon.sizes}:${icon.purpose}`);
     expect(sizes).toEqual(expect.arrayContaining(["192x192:any", "512x512:any", "192x192:maskable", "512x512:maskable"]));
     expect(value.theme_color).toMatch(/^#[0-9a-f]{6}$/);

@@ -67,12 +67,17 @@ const ACTION_ICONS = { reserve: PackageCheckIcon, release: MinusCircleIcon, cons
  * (materials:create), Reserve / Release (materials:edit), Consume (materials:edit or field staff on their project),
  * "Create purchase orders for shortages" (purchaseOrders:create). Money totals only when the API returned them.
  */
-export function ProjectMaterialsTab({ projectId }: { projectId: string }) {
+export function ProjectMaterialsTab({ projectId, locked = false }: { projectId: string; locked?: boolean }) {
   const { locale } = useLocale();
   const isMobile = useIsMobile();
   const t = (key: string, vars?: Record<string, string | number>) => translate(locale, `materials.ui.${key}`, vars);
   const { user } = useAuthMe();
-  const access = materialsUiAccess(user);
+  // Client report 17 Dec 2026 (I4): a cancelled or closed project is read-only — no new need, reservation,
+  // consumption or order; a reservation can still be released (it gives the stock back).
+  const baseAccess = materialsUiAccess(user);
+  const access = locked
+    ? { ...baseAccess, canCreate: false, canEdit: false, canDelete: false, canAdjust: false, canReserve: false, canConsume: false, canOrderShortages: false }
+    : baseAccess;
   const canPickSupplier = hasModuleActionAccess({ role: user?.role, modulePermissions: user?.modulePermissions, moduleKey: 'suppliers', action: 'view' });
   const { requirements, totals, isLoading, error, mutate } = useMaterialRequirements(projectId);
   const refresh = useRefreshMaterialRequirements(projectId);
@@ -83,7 +88,9 @@ export function ProjectMaterialsTab({ projectId }: { projectId: string }) {
   };
 
   const actionButtons = (requirement: RequirementItem, mobile: boolean) => {
-    const actions = requirementActionsFor(requirement, access);
+    const actions = locked
+      ? requirementActionsFor(requirement, { canReserve: baseAccess.canReserve, canConsume: false }).filter((action) => action === 'release')
+      : requirementActionsFor(requirement, access);
     const canOrder = access.canOrderShortages && requirement.status !== 'cancelled' && requirement.shortage > 0;
     if (actions.length === 0 && !canOrder) return null;
     return (
@@ -142,6 +149,11 @@ export function ProjectMaterialsTab({ projectId }: { projectId: string }) {
             {translate(locale, 'materials.entityNamePlural')}
           </h2>
           <p className="text-sm text-muted-foreground">{t('tabSubtitle')}</p>
+          {locked ? (
+            <p className="mt-1 text-sm text-amber-800 dark:text-amber-300" data-testid="project-materials-locked">
+              {translate(locale, 'projects.readOnlyClosed')}
+            </p>
+          ) : null}
         </div>
         <div className="flex flex-wrap gap-2">
           {access.canOrderShortages && shortages.length > 0 ? (

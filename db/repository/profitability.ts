@@ -5,7 +5,8 @@
  * - revenue: invoices linked to the project (Invoice.projectId), excl. VAT, except cancelled/credit statuses and
  *   credit notes (M03-D40). A project without any linked invoice uses its ACCEPTED quotes instead
  *   (`revenueEstimated: true`).
- * - labour: TimeEntry hours × costRateSnapshot (per entry, lib/profitability/compute.ts). No rate → hoursWithoutRate.
+ * - labour: TimeEntry hours × costRateSnapshot (per entry, lib/profitability/compute.ts); a null snapshot falls back to the
+ *   worker's current hourlyCostRate (client report 17 Dec 2026, R2). No rate at all → hoursWithoutRate.
  * - expenses: Expense.projectId is a String (M03 §9) → matched on the project id strings, amountExclVatCents / 100.
  * - expenses whose category is « Matériaux » (canonical key / slug, lib/profitability/expense-bucket.ts) count as materials.
  * - materials (M06-D11): Σ per stock consumption of roundMoney(quantity × unitCostExclTax), the material's purchase price
@@ -36,6 +37,7 @@ import { computeProjectProfitability, type LabourLine, type ProfitabilityResult 
 import { isMaterialExpenseCategory, type ExpenseCategoryLike } from "@/lib/profitability/expense-bucket";
 import { roundedCentsExpression, roundQty } from "@/lib/money";
 import { invalidateConstructionDashboard } from "@/lib/construction/dashboard-cache";
+import { fallbackCostRateStages } from "@/db/repository/time-entry-rate";
 import { BUSINESS_TIME_ZONE, zonedMidnight } from "@/lib/tasks/dates";
 import { dayToDate } from "@/lib/time-entries/rules";
 
@@ -96,6 +98,7 @@ const monthOf = (field: string, timezone: string) => ({ $dateToString: { format:
  * M03-D70: one time entry's labour cost in cents, rounded exactly like lib/money.ts roundMoney(hours × rate) with
  * lib/money.ts roundedCentsExpression (half-cent ties round up like roundMoney since M06/T1; checked over 0.25–24 h ×
  * 0.01–10,000.00 €/h in tests/integration/profitability/aggregation.test.ts). 0 without a numeric rate.
+ * Client report 17 Dec 2026 (R2): put fallbackCostRateStages() before it so a null snapshot uses the worker's rate.
  * Summing these per group keeps "each entry rounded once" without one group per (rate, hours) pair.
  */
 export const labourCostCentsExpression = {
@@ -167,6 +170,8 @@ async function collectBuckets(params: {
     // M03-D70: one row per project (and month), with and without a rate; each entry's cost is rounded in the query.
     TimeEntry.aggregate<{ _id: { p: ObjectIdT; m?: string; rated: boolean }; hours: number; cents: number }>([
       { $match: { companyId, projectId: { $in: projectIds }, deletedAt: null, ...(calendarDays ? { date: calendarDays } : {}) } },
+      // Client report 17 Dec 2026 (R2): an entry without a snapshot uses the worker's current hourly cost rate.
+      ...fallbackCostRateStages(companyId),
       {
         $group: {
           _id: { p: "$projectId", ...month("$date", "UTC"), rated: { $isNumber: "$costRateSnapshot" } },
@@ -313,6 +318,8 @@ export async function getProjectProfitability(params: {
     collectBuckets({ companyId, projects: [project], range, byMonth: false }),
     TimeEntry.aggregate<{ _id: { u: ObjectIdT; r: number | null; h: number }; count: number }>([
       { $match: { companyId, projectId: project._id, deletedAt: null, ...(calendarDays ? { date: calendarDays } : {}) } },
+      // Client report 17 Dec 2026 (R2): same fallback per person.
+      ...fallbackCostRateStages(companyId),
       { $group: { _id: { u: "$userId", r: "$costRateSnapshot", h: "$hours" }, count: { $sum: 1 } } },
     ]),
   ]);

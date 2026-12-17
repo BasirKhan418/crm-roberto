@@ -211,7 +211,15 @@ describe("invoice numbering (Counter invoice:<year>)", () => {
     );
     expect(response.status).toBe(201);
     const body = await response.json();
-    expect(body.data.invoiceNumber).toBe(`FAC-${year}-001`);
+    // Client report 17 Dec 2026 (I8): created as a draft; the previewed number is given when it is issued.
+    expect(body.data.invoiceNumber).toMatch(/^DRAFT-/);
+    const { POST: issueInvoiceRoute } = await import("@/app/api/invoices/[id]/issue/route");
+    const issued = await issueInvoiceRoute(
+      new NextRequest(`http://localhost/api/invoices/${body.data._id}/issue`, { method: "POST", body: JSON.stringify({ confirmMissingAddress: true }) }),
+      { params: Promise.resolve({ id: String(body.data._id) }) }
+    );
+    expect(issued.status).toBe(200);
+    expect((await issued.json()).data.invoiceNumber).toBe(`FAC-${year}-001`);
 
     const stored = await Invoice.findOne({ _id: body.data._id, companyId: alpha.companyId }).lean();
     expect(stored?.invoiceNumber).toBe(`FAC-${year}-001`);

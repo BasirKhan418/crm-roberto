@@ -18,13 +18,15 @@ import {
 import { recordConsumption } from "../db/repository/consumption";
 import { assertTrialAiCall, recordAiCall } from "../db/repository/trial";
 import { normalizeOcrImage } from "../lib/media/heic";
+import { tidyOcrSupplierName } from "../lib/expenses/ocr-supplier-name";
 import { getS3Client } from "../utils/s3/s3Client";
 
 loadEnv({ path: ".env.local" });
 loadEnv();
 
 const BUCKET = process.env.AWS_S3_BUCKET || "";
-const OCR_LANGUAGES = process.env.EXPENSE_OCR_LANGUAGES || "eng+fra";
+// Client report 17 Dec 2026 (R17): French first (accents: « Matériaux », « Façade »), English second.
+const OCR_LANGUAGES = process.env.EXPENSE_OCR_LANGUAGES || "fra+eng";
 const OPENAI_MODEL = process.env.EXPENSE_OCR_MODEL || "gpt-4.1-mini";
 const MAX_PDF_PAGES = clampInteger(process.env.EXPENSE_OCR_MAX_PDF_PAGES, 5, 1, 20);
 const MAX_OCR_TEXT_CHARS = clampInteger(process.env.EXPENSE_OCR_MAX_TEXT_CHARS, 24_000, 4_000, 80_000);
@@ -251,7 +253,7 @@ async function extractExpenseFieldsWithAi(params: {
             {
               type: "text",
               text:
-                "Extract structured expense data from OCR text. Use only the OCR text provided. Return null for unknown fields. Dates must be ISO 8601 date strings (YYYY-MM-DD). Amounts must be decimal major-unit numbers (French documents write 4 550,88 for 4550.88). amountInclVat is the total including VAT (Total TTC, Net à payer, Montant TTC); amountExclVat is the total before VAT (Total HT); vatAmount is the VAT (TVA) amount and vatRate its percentage. Never copy the total before VAT into amountInclVat: leave it null when the document does not show it. expenseType should be supplier_expense for vendor invoices/bills and manual_expense_note for simple receipts or slips.",
+                "Extract structured expense data from OCR text. Use only the OCR text provided. Return null for unknown fields. Dates must be ISO 8601 date strings (YYYY-MM-DD). Amounts must be decimal major-unit numbers (French documents write 4 550,88 for 4550.88). amountInclVat is the total including VAT (Total TTC, Net à payer, Montant TTC); amountExclVat is the total before VAT (Total HT); vatAmount is the VAT (TVA) amount and vatRate its percentage. Never copy the total before VAT into amountInclVat: leave it null when the document does not show it. expenseType should be supplier_expense for vendor invoices/bills and manual_expense_note for simple receipts or slips. Write supplierName, categoryName and notes as a person would write them: in normal case (not ALL CAPS, keep legal forms such as SA, SARL, GmbH as written) and with the proper French accents (é, è, à, ç...) even when the OCR text lost them.",
             },
           ],
         },
@@ -297,8 +299,11 @@ function buildNormalizedSuggestion(aiExtraction: AiExtraction, ocrText: string) 
     vatRate: aiExtraction.vatRate,
   };
 
+  // Client report 17 Dec 2026 (R17): a supplier name still in capitals is put in normal case (the stored supplier's
+  // name replaces it when the supplier is matched, see db/repository/expense-ocr.ts).
+  const supplierName = tidyOcrSupplierName(aiExtraction.supplierName);
   const notes = toCleanString(aiExtraction.notes)
-    || toCleanString(aiExtraction.supplierName)
+    || supplierName
     || null;
 
   return {
@@ -307,12 +312,12 @@ function buildNormalizedSuggestion(aiExtraction: AiExtraction, ocrText: string) 
     dueDate: toDateOrNull(aiExtraction.dueDate),
     supplierRef: toCleanString(aiExtraction.supplierRef),
     notes,
-    supplierName: toCleanString(aiExtraction.supplierName),
+    supplierName,
     categoryName: toCleanString(aiExtraction.categoryName),
     expenseType: aiExtraction.expenseType,
     confidence: toConfidence(aiExtraction.confidence),
     extractedText: ocrText,
-    extraction: aiExtraction as unknown as Record<string, unknown>,
+    extraction: { ...aiExtraction, supplierName } as unknown as Record<string, unknown>,
   };
 }
 

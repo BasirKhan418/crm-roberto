@@ -24,7 +24,7 @@ export default function ConstructionKpisBlock() {
           {translate(locale, 'construction.openDashboard')}
         </Link>
       </div>
-      <DashboardKpis kpis={data?.kpis} upcomingDays={data?.filters.upcomingDays} onAction={() => router.push('/construction')} />
+      <DashboardKpis kpis={data?.kpis} upcomingDays={data?.filters.upcomingDays} statuses={data?.filters.status} onAction={() => router.push('/construction')} />
     </section>
   );
 }

@@ -48,7 +48,7 @@ import {
   type ProjectFinancials,
   type VatBreakdown,
 } from "@/lib/construction/project-finance";
-import { computeRetention, normaliseRetentionPercent, retentionTotals, type InvoiceRetention } from "@/lib/construction/retention";
+import { computeRetention, creditedInclTaxOf, normaliseRetentionPercent, remainingDueOf, retentionTotals, type InvoiceRetention } from "@/lib/construction/retention";
 import { getBillingSettings } from "@/lib/construction/settings";
 import { createI18nKey, translate } from "@/lib/i18n/messages";
 import { createInvoiceWithUniqueNumber, healInvoiceSequence, isNumberingConflictError } from "@/lib/invoice-number";
@@ -114,6 +114,7 @@ export type ProjectInvoiceRow = {
   creditNoteOfInvoiceId?: ObjectIdT | null;
   creditNoteReason?: string | null;
   creditedAmountExclTax?: number | null;
+  creditedAmountInclTax?: number | null;
   lineItems?: Array<{ kind?: string | null; vatRate?: number | null; totalExcludingTax?: number | null }>;
   scheduleEntryId?: ObjectIdT | null;
   retention?: InvoiceRetention | null;
@@ -132,7 +133,7 @@ export type ProjectFinanceInputs = {
 const WORK_ITEM_FIELDS =
   "_id kind status source number description unit order contractQuantity originalContractQuantity unitPriceExcludingTax vatRate completedQuantity invoicedQuantity";
 const INVOICE_FIELDS =
-  "_id invoiceNumber invoiceKind date status totalExcludingTax totalVat totalIncludingTax progressLines advanceRecovery creditNoteOfInvoiceId creditNoteReason creditedAmountExclTax lineItems.kind lineItems.vatRate lineItems.totalExcludingTax scheduleEntryId retention";
+  "_id invoiceNumber invoiceKind date status totalExcludingTax totalVat totalIncludingTax progressLines advanceRecovery creditNoteOfInvoiceId creditNoteReason creditedAmountExclTax creditedAmountInclTax lineItems.kind lineItems.vatRate lineItems.totalExcludingTax scheduleEntryId retention";
 
 const byDateThenId = (a: ProjectInvoiceRow, b: ProjectInvoiceRow) =>
   new Date(a.date).getTime() - new Date(b.date).getTime() || String(a._id).localeCompare(String(b._id));
@@ -296,8 +297,39 @@ function serializeSchedule(row: ScheduleRow | null, fallbackMode: AdvanceRecover
   };
 }
 
-export async function getProjectSchedule(params: { companyId: ObjectIdT; projectId: ObjectIdT }): Promise<ScheduleView> {
+/**
+ * Client report 17 Dec 2026 (B5): a step whose date has come is « à émettre » as soon as the schedule is read, without
+ * waiting for the nightly pass (lib/cron/invoice-schedule-pass.ts, which also notifies). Same atomic claim
+ * ({ status: "planned" } → "proposed"); never on a cancelled project.
+ */
+export async function proposeDueScheduleEntries(params: { companyId: ObjectIdT; projectId: ObjectIdT; now?: Date }): Promise<number> {
   await ConnectDb();
+  const now = params.now ?? new Date();
+  const today = dayDate(businessToday(now));
+  const due = { status: "planned", autoPropose: { $ne: false }, plannedDate: { $lte: today } };
+  const schedule = await InvoiceSchedule.findOne({ companyId: params.companyId, projectId: params.projectId, entries: { $elemMatch: due } })
+    .select("_id entries")
+    .lean<{ _id: ObjectIdT; entries: ScheduleEntryRow[] } | null>();
+  if (!schedule) return 0;
+  const project = await Project.findOne({ _id: params.projectId, companyId: params.companyId })
+    .select("status")
+    .lean<{ status?: string | null } | null>();
+  if (!project || project.status === "cancelled") return 0;
+  let proposed = 0;
+  for (const entry of schedule.entries) {
+    if (entry.status !== "planned" || entry.autoPropose === false || new Date(entry.plannedDate).getTime() > today.getTime()) continue;
+    const result = await InvoiceSchedule.updateOne(
+      { _id: schedule._id, companyId: params.companyId, entries: { $elemMatch: { _id: entry._id, status: "planned" } } },
+      { $set: { "entries.$.status": "proposed", "entries.$.proposedAt": now } }
+    );
+    proposed += result.modifiedCount;
+  }
+  return proposed;
+}
+
+export async function getProjectSchedule(params: { companyId: ObjectIdT; projectId: ObjectIdT; now?: Date }): Promise<ScheduleView> {
+  await ConnectDb();
+  await proposeDueScheduleEntries(params);
   const [row, settings] = await Promise.all([
     InvoiceSchedule.findOne({ companyId: params.companyId, projectId: params.projectId }).lean<ScheduleRow | null>(),
     getBillingSettings(params.companyId),
@@ -731,6 +763,22 @@ export function matchingOpenEntry(entries: readonly ScheduleEntryRow[], request:
   return null;
 }
 
+/** Client report 17 Dec 2026 (B5): the earliest open deposit step whose amount equals the invoice's (± 1 cent). */
+export function matchingAdvanceEntryByAmount(
+  entries: readonly ScheduleEntryRow[],
+  amountExclTax: number,
+  amountOf: (entry: ScheduleEntryRow) => number | null
+): ScheduleEntryRow | null {
+  const open = entries
+    .filter((row) => (row.status === "planned" || row.status === "proposed") && requestOfEntry(row).kind === "advance")
+    .sort((a, b) => new Date(a.plannedDate).getTime() - new Date(b.plannedDate).getTime());
+  for (const row of open) {
+    const expected = amountOf(row);
+    if (typeof expected === "number" && Number.isFinite(expected) && Math.abs(expected - amountExclTax) <= 1) return row;
+  }
+  return null;
+}
+
 function requestOfEntry(entry: ScheduleEntryRow): { kind: BillingKind; mode?: "percent" | "fixed"; value?: number } {
   if (entry.type === "progress") return { kind: "progress" };
   if (entry.type === "final") return { kind: "final" };
@@ -832,6 +880,11 @@ export async function issueProjectInvoice(params: {
       const fromEntry = entry ? requestOfEntry(entry) : null;
       const kind = params.request.kind ?? fromEntry?.kind;
       if (!kind) throw new BillingError(400, createI18nKey("billing.validation.invalidKind"), "kind");
+      // Client report 17 Dec 2026 (I4): a cancelled project is no longer invoiced (credit notes, payments and the
+      // retention release stay possible); a closed project only takes its final invoice.
+      const projectState = await Project.findOne({ _id: project._id, companyId }).select("status").session(session).lean<{ status?: string | null } | null>();
+      if (projectState?.status === "cancelled") throw new BillingError(409, createI18nKey("projects.cancelledNoWork"));
+      if (projectState?.status === "completed" && kind !== "final" && kind !== "full") throw new BillingError(409, createI18nKey("projects.readOnlyClosed"));
       const sameKindAsEntry = fromEntry && fromEntry.kind === kind;
       const mode = params.request.mode ?? (sameKindAsEntry ? fromEntry?.mode : undefined);
       const value = params.request.value ?? (sameKindAsEntry ? fromEntry?.value : undefined);
@@ -841,17 +894,26 @@ export async function issueProjectInvoice(params: {
       if (!entry) entry = matchingOpenEntry(schedule?.entries ?? [], { kind, mode, value });
 
       const inputs = await loadProjectFinanceInputs({ companyId, tenant, projectId: project._id, session });
-      const draft = computeBillingDraft({
+      const draftParams = {
         inputs,
-        kind,
-        mode,
-        value,
         vatRate: params.request.vatRate,
         recoveryMode,
         retentionPercent: normaliseRetentionPercent(schedule?.retentionPercent),
         projectName,
         locale: params.locale,
-      });
+      };
+      const draft = computeBillingDraft({ ...draftParams, kind, mode, value });
+      // Client report 17 Dec 2026 (B5): a deposit typed as an amount (or as another percentage form) still settles the
+      // open deposit step it equals: same amount excl. VAT, to the cent.
+      if (!entry && draft.invoiceKind === "advance") {
+        entry = matchingAdvanceEntryByAmount(schedule?.entries ?? [], draft.totals.totalExcludingTax, (row) => {
+          try {
+            return computeBillingDraft({ ...draftParams, kind: "advance", mode: row.mode === "percent" ? "percent" : "fixed", value: row.value ?? Number.NaN }).totals.totalExcludingTax;
+          } catch {
+            return null;
+          }
+        });
+      }
       await params.hooks?.afterCompute?.(draft);
 
       const progressCount = inputs.rows.invoices.filter((row) => row.invoiceKind === "progress").length;
@@ -968,9 +1030,10 @@ type CreditOriginalRow = ProjectInvoiceRow & {
   lineItems?: Array<{ kind?: string | null; vatRate?: number | null; totalExcludingTax?: number | null }>;
   ownerClientId?: ObjectIdT | null;
   ownerSnapshot?: Record<string, unknown> | null;
+  dueDate?: Date | null;
 };
 
-const CREDIT_ORIGINAL_FIELDS = `${INVOICE_FIELDS} userId clientId clientSnapshot projectId ownerHasUnread billingSnapshot ownerClientId ownerSnapshot`;
+const CREDIT_ORIGINAL_FIELDS = `${INVOICE_FIELDS} userId clientId clientSnapshot projectId ownerHasUnread billingSnapshot ownerClientId ownerSnapshot dueDate`;
 
 /** The original invoice of a credit note (null when not in the tenant). Routes use it for the feature gate. */
 export async function findCreditableInvoice(params: { tenant: TenantScope; invoiceId: string }): Promise<{ _id: ObjectIdT; invoiceKind: string; projectId: ObjectIdT | null } | null> {
@@ -1013,6 +1076,8 @@ export async function createCreditNote(params: {
       .lean<CreditOriginalRow | null>();
     if (!original) throw new BillingError(404, "Invoice not found");
     if (original.invoiceKind === "credit_note") throw new BillingError(409, createI18nKey("creditNotes.notCreditable"));
+    // Client report 17 Dec 2026 (I8): a draft is not issued; it is edited or deleted, never credited.
+    if (original.status === "draft") throw new BillingError(409, createI18nKey("invoices.draft.notIssued"));
 
     const previousCredits = await Invoice.find(creditNotesOfFilter(tenant, [original._id]))
       .select("progressLines")
@@ -1087,12 +1152,38 @@ export async function createCreditNote(params: {
 
     // original.creditedAmountExclTax += amount (conditional on the value read; ownerHasUnread left as it was).
     const credited = Number(original.creditedAmountExclTax ?? 0);
+    // Client report 17 Dec 2026 (I14/I15): the TTC credited is stored too and deducted from the amount due; when
+    // nothing is left to pay, the invoice is settled (status "paid": no reminder, no payment link).
+    const creditedInclTax = creditedInclTaxOf(original) + note.totals.totalIncludingTax;
+    const originalAfter = { ...original, creditedAmountExclTax: credited + note.amountExclTax, creditedAmountInclTax: creditedInclTax };
+    const paidRows = await Payment.aggregate<{ paid: number }>([
+      { $match: { invoiceId: original._id, status: "succeeded" } },
+      { $group: { _id: null, paid: { $sum: "$amount" } } },
+    ]).session(session);
+    const settled = original.status !== "draft" && remainingDueOf(originalAfter, paidRows[0]?.paid ?? 0) === 0;
     const updated = await Invoice.updateOne(
       scopedFilter(tenant, "userId", { _id: original._id, creditedAmountExclTax: credited === 0 ? { $in: [0, null] } : credited }),
-      { $set: { creditedAmountExclTax: credited + note.amountExclTax, ownerHasUnread: original.ownerHasUnread ?? false } },
+      {
+        $set: {
+          creditedAmountExclTax: credited + note.amountExclTax,
+          creditedAmountInclTax: creditedInclTax,
+          ownerHasUnread: original.ownerHasUnread ?? false,
+          ...(settled ? { status: "paid", paymentToken: null, paymentTokenExpiry: null } : {}),
+        },
+      },
       { session }
     );
     if (updated.matchedCount !== 1) throw new FinanceError("CREDIT_EXCEEDS_INVOICE", { reason: "concurrent" });
+
+    // Client report 17 Dec 2026 (B5): an invoice cancelled by a credit note for its full amount gives its schedule step
+    // back: the step is « Prévue » again (no invoice), so it can be invoiced anew.
+    if (original.scheduleEntryId && original.projectId && creditedInclTax >= Number(original.totalIncludingTax ?? 0)) {
+      await InvoiceSchedule.updateOne(
+        { companyId, projectId: original.projectId, entries: { $elemMatch: { _id: original.scheduleEntryId, status: "issued", invoiceId: original._id } } },
+        { $set: { "entries.$.status": "planned", "entries.$.invoiceId": null, "entries.$.proposedAt": null } },
+        { session }
+      );
+    }
 
     // M07-D10: quantities credited are invoiced again later (the work stays done).
     for (const reduction of note.quantityReductions) {

@@ -131,6 +131,9 @@ async function buildQuotePayload(quote: QuoteDocument) {
     totalExcludingTax: quote.totalExcludingTax,
     totalVat: quote.totalVat,
     totalIncludingTax: quote.totalIncludingTax,
+    // Client report 17 Dec 2026 B3/B4: overall discount, shown as on the PDF.
+    globalDiscountPercent: (quote as { globalDiscountPercent?: number | null }).globalDiscountPercent ?? 0,
+    globalDiscountExcludingTax: (quote as { globalDiscountExcludingTax?: number | null }).globalDiscountExcludingTax ?? 0,
     notes: quote.notes,
     ...quoteTermsPayload(quote),
     // v3 C11: the page shows "not ready" instead of the signature form.
@@ -426,7 +429,7 @@ async function sendSignedCopies(quote: QuoteDocument, params: { signedAt: Date; 
     if (!scope) return;
     const rendered = await renderQuotePdf({ tenant: scope, companyId: String(scope.companyId), userId: String(quote.user), quoteId: String(quote._id), locale: params.locale });
     if (!rendered) return;
-    const profile = await findQuoteCompanyProfile(quote, { companyName: 1, ownerName: 1, businessEmail: 1 });
+    const profile = await findQuoteCompanyProfile(quote, { companyName: 1, ownerName: 1, businessEmail: 1, logoUrl: 1 });
     const companyName = (profile?.companyName as string | undefined) || (profile?.ownerName as string | undefined) || "CRM";
     const companyEmail = (profile?.businessEmail as string | undefined)?.trim() || null;
     const owner = companyEmail ? null : await User.findOne({ _id: quote.user, companyId: quote.companyId }).select("email").lean<{ email?: string } | null>();
@@ -436,6 +439,7 @@ async function sendSignedCopies(quote: QuoteDocument, params: { signedAt: Date; 
     await withCompanyTerms(quote.companyId, async () => {
       for (const to of recipients) {
         await sendSignedQuoteCopy({
+          logoUrl: (profile?.logoUrl as string | undefined) ?? null,
           to,
           clientName: quote.clientSnapshot?.fullName ?? "",
           companyName,

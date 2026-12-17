@@ -187,3 +187,37 @@ export function QuotePaymentFields({
     </div>
   );
 }
+
+/** Client report 17 Dec 2026 B3/B4: « Remise globale % » of the quote, applied after the line discounts. */
+export function QuoteGlobalDiscountField({
+  value,
+  onChange,
+  errors,
+  locale,
+}: {
+  value: QuoteTermsState;
+  onChange: (next: QuoteTermsState) => void;
+  errors: Record<string, string>;
+  locale: Locale;
+}) {
+  const t = (key: string) => translate(locale, `quoteTerms.${key}`);
+  return (
+    <div className="space-y-1.5 rounded-xl border border-border/70 bg-card p-3">
+      <Label htmlFor="quote-global-discount" className="text-sm">{t('globalDiscount')}</Label>
+      <div className="relative">
+        <Input
+          id="quote-global-discount"
+          inputMode="decimal"
+          value={value.globalDiscountPercent}
+          onChange={(event) => onChange({ ...value, globalDiscountPercent: event.target.value })}
+          aria-invalid={Boolean(errors.globalDiscountPercent)}
+          className="pr-7 text-right"
+          data-testid="quote-global-discount-percent"
+        />
+        <span className="pointer-events-none absolute inset-y-0 right-2.5 flex items-center text-xs text-muted-foreground">%</span>
+      </div>
+      <p className="text-xs text-muted-foreground">{t('globalDiscountHint')}</p>
+      {errors.globalDiscountPercent ? <p className="text-xs text-destructive">{translate(locale, errors.globalDiscountPercent)}</p> : null}
+    </div>
+  );
+}

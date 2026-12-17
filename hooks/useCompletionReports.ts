@@ -73,7 +73,8 @@ export type CompletionReport = {
   updatedAt: string | null;
 };
 
-type ListResponse = { success: boolean; items: CompletionReport[] };
+/** Client report 17 Dec 2026 (R22): `clientEmail` = the project client's e-mail (on-site signer default). */
+type ListResponse = { success: boolean; items: CompletionReport[]; clientEmail?: string | null };
 type ItemResponse = { success: boolean; item: CompletionReport };
 
 export function completionReportsKey(projectId: string): string {
@@ -83,7 +84,7 @@ export function completionReportsKey(projectId: string): string {
 /** Every version of the project's report, newest first (GET /api/projects/[id]/completion-reports). */
 export function useCompletionReports(projectId: string | null) {
   const { data, error, isLoading, mutate } = useSWR<ListResponse>(projectId ? completionReportsKey(projectId) : null, fetchJson, { revalidateOnFocus: false });
-  return { reports: data?.items ?? null, isLoading, error: error as ApiError | undefined, mutate };
+  return { reports: data?.items ?? null, clientEmail: data?.clientEmail ?? null, isLoading, error: error as ApiError | undefined, mutate };
 }
 
 type PhotoPage = { success: boolean; items: MediaItem[]; pagination: { total: number } };

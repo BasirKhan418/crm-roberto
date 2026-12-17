@@ -411,10 +411,26 @@ function EntriesSection({ projectId, canLog, canManage, users }: Omit<Props, 'ca
             {totals.byUser.map((row) => (
               <li key={row.userId} className="flex justify-between gap-2">
                 <span>{row.userName ?? '–'}</span>
-                <span className="tabular-nums">{t('hoursValue', { hours: hoursText(row.hours, locale) })}</span>
+                <span className="flex gap-3 tabular-nums">
+                  <span>{t('hoursValue', { hours: hoursText(row.hours, locale) })}</span>
+                  {/* Client report 17 Dec 2026 (R1): the cost next to the hours; the API omits it without projectFinancials. */}
+                  {typeof row.cost === 'number' ? <MoneyOrHidden euros={row.cost} className="min-w-20 text-right" /> : null}
+                </span>
               </li>
             ))}
+            {typeof totals.cost === 'number' ? (
+              <li className="flex justify-between gap-2 border-t pt-1 font-semibold" data-testid="time-totals-cost">
+                <span>{t('totalAll')}</span>
+                <span className="flex gap-3 tabular-nums">
+                  <span>{t('hoursValue', { hours: hoursText(totals.hours, locale) })}</span>
+                  <MoneyOrHidden euros={totals.cost} className="min-w-20 text-right" />
+                </span>
+              </li>
+            ) : null}
           </ul>
+          {typeof totals.hoursWithoutRate === 'number' && totals.hoursWithoutRate > 0 ? (
+            <p className="mt-2 text-xs text-muted-foreground">{t('costWithoutRate', { hours: hoursText(totals.hoursWithoutRate, locale) })}</p>
+          ) : null}
         </div>
       ) : null}
     </section>

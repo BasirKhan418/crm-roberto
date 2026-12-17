@@ -42,7 +42,7 @@ export async function GET(request: NextRequest, { params }: RouteParams) {
 
     await ConnectDb();
     const invoice = await Invoice.findOne(scopedFilter(auth.tenant, 'userId', { _id: id }))
-      .select('_id userId invoiceNumber dueDate totalIncludingTax retention clientSnapshot.fullName')
+      .select('_id userId invoiceNumber dueDate totalIncludingTax retention invoiceKind creditedAmountExclTax creditedAmountInclTax totalExcludingTax clientSnapshot.fullName')
       .lean();
     if (!invoice) {
       return NextResponse.json({ success: false, message: createI18nKey("serverMessages.invoiceNotFound") }, { status: 404 });

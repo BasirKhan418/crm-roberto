@@ -168,11 +168,16 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
     await ConnectDb();
 
     const invoice = await Invoice.findOne(scopedFilter(access.tenant, 'userId', { _id: id }))
-      .select(`_id userId invoiceNumber quoteNumber date dueDate status lineItems totalExcludingTax totalVat totalIncludingTax retention depositPercentage notes clientSnapshot paymentToken paymentTokenExpiry reminderState companyId customFields ${INVOICE_RECIPIENT_FIELDS}`)
+      .select(`_id userId invoiceNumber quoteNumber date dueDate status lineItems totalExcludingTax totalVat totalIncludingTax retention invoiceKind creditedAmountExclTax creditedAmountInclTax totalExcludingTax depositPercentage notes clientSnapshot paymentToken paymentTokenExpiry reminderState companyId customFields ${INVOICE_RECIPIENT_FIELDS}`)
       .lean<(InvoiceForReminder & InvoiceRecipientSource) | null>();
 
     if (!invoice) {
       return NextResponse.json({ success: false, message: createI18nKey("serverMessages.invoiceNotFound") }, { status: 404 });
+    }
+
+    // Client report 17 Dec 2026 (I8): nothing is chased on a draft (not issued).
+    if ((invoice as { status?: string }).status === 'draft') {
+      return NextResponse.json({ success: false, code: 'invoice_draft', message: createI18nKey("invoices.draft.notIssued") }, { status: 409 });
     }
 
     await Invoice.updateOne(
@@ -247,7 +252,7 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
 
     const vars = mergeLateFeeIntoVariables(
       {
-        ...buildReminderVars(invoice, settings, companyProfile, locale),
+        ...buildReminderVars(invoice, settings, companyProfile, locale, { paidCents: totalPaid }),
         paymentLink,
       },
       lateFeeAmount,
@@ -335,6 +340,7 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
           to: recipientEmail,
           clientName: invoice.clientSnapshot?.fullName || 'Client',
           companyName: companyProfile?.companyName || companyProfile?.ownerName || 'CRM',
+          logoUrl: companyProfile?.logoUrl ?? null,
           invoiceNumber: invoice.invoiceNumber,
           subject,
           htmlBody: renderedBody,
@@ -424,6 +430,7 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
           to: recipientEmail,
           clientName: invoice.clientSnapshot?.fullName || 'Client',
           companyName: companyProfile?.companyName || companyProfile?.ownerName || 'CRM',
+          logoUrl: companyProfile?.logoUrl ?? null,
           invoiceNumber: invoice.invoiceNumber,
           subject,
           htmlBody: renderedBody,

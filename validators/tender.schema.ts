@@ -137,6 +137,8 @@ export const validateTenderSchema = z
     defaultVatRate: z.coerce.number({ message: i18nKey("tenders.validation.vatInvalid") }).min(0, i18nKey("tenders.validation.vatInvalid")).max(100, i18nKey("tenders.validation.vatInvalid")),
     title: optionalText(200, "tenders.validation.titleTooLong"),
     projectId: optionalRef,
+    // Client report 17 Dec 2026 B3/B4: who the quote is billed to (the syndic of a copropriété), when not the client.
+    billToClientId: optionalRef,
     // Required custom fields of quotes, exactly as on POST /api/quotes (checked by customFieldsForCreate).
     customFields: customFieldsInputSchema,
   })

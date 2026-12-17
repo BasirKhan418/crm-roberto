@@ -171,6 +171,9 @@ interface QuoteRecord {
   totalExcludingTax: number;
   totalVat: number;
   totalIncludingTax: number;
+  /** Client report 17 Dec 2026 B3/B4: overall discount (missing on older quotes = 0). */
+  globalDiscountPercent?: number;
+  globalDiscountExcludingTax?: number;
   notes?: string | null;
   paymentTerms?: string | null;
   validityDays?: number;
@@ -287,6 +290,8 @@ function toQuoteRecord(quote: QuoteRecordSource): QuoteRecord {
     clientId: String(quote.clientId),
     invoiceId: stringifyObjectId(quote.invoiceId),
     billToClientId: stringifyObjectId(quote.billToClientId),
+    globalDiscountPercent: quote.globalDiscountPercent ?? 0,
+    globalDiscountExcludingTax: quote.globalDiscountExcludingTax ?? 0,
     lineItems: quote.lineItems.map((item) => ({
       productId: stringifyObjectId(item.productId),
       productImageUrl: item.productImageUrl ?? null,
@@ -661,6 +666,23 @@ export const getQuoteById = async (scope: TenantScope, quoteId: string): Promise
 };
 
 /** v3 I14 / C6 / I23: the optional terms of a create / update payload (only the keys that were sent). */
+/**
+ * Client report 17 Dec 2026 B3/B4: the totals stored on a quote, overall discount included (percent and amount).
+ * Without one (0 %) the stored totals are exactly the sums of the lines, as before.
+ */
+export function totalsForStorage(computedLines: Parameters<typeof computeQuoteTotalsFromComputedLines>[0], globalDiscountPercent: unknown) {
+  const totals = computeQuoteTotalsFromComputedLines(computedLines, globalDiscountPercent);
+  return {
+    totalExcludingTaxBeforeDiscount: totals.totalExcludingTaxBeforeDiscount,
+    totalDiscountExcludingTax: totals.totalDiscountExcludingTax,
+    totalExcludingTax: totals.totalExcludingTax,
+    totalVat: totals.totalVat,
+    totalIncludingTax: totals.totalIncludingTax,
+    globalDiscountPercent: totals.globalDiscountPercent,
+    globalDiscountExcludingTax: totals.globalDiscountExcludingTax,
+  };
+}
+
 function quoteTermsOf(payload: Partial<CreateQuoteDTO>): Record<string, unknown> {
   const terms: Record<string, unknown> = {};
   if (payload.siteAddress !== undefined) terms.siteAddress = payload.siteAddress ?? null;
@@ -759,7 +781,8 @@ export const createQuote = async (
     ...lineStructureOf(item),
   }));
 
-  const totals = computeQuoteTotalsFromComputedLines(computedLines);
+  // Client report 17 Dec 2026 B3/B4: the overall discount applies after the line discounts.
+  const totals = totalsForStorage(computedLines, payload.globalDiscountPercent ?? 0);
   const quoteCompanyId = scope.companyId;
   const billTo = await resolveBillTo(scope, payload.clientId, payload.billToClientId);
   if (billTo === 'not-found') {
@@ -870,8 +893,11 @@ export const updateQuoteById = async (
     quote.markModified('customFields');
   }
 
-  if (payload.lineItems) {
-    const computedLines = payload.lineItems.map((item) =>
+  if (payload.lineItems || payload.globalDiscountPercent !== undefined) {
+    // Client report 17 Dec 2026 B3/B4: a new overall discount (or new lines) recomputes the totals.
+    const globalDiscountPercent = payload.globalDiscountPercent !== undefined ? payload.globalDiscountPercent : (quote.get('globalDiscountPercent') as number | undefined) ?? 0;
+    const lineInputs = payload.lineItems ?? (quote.lineItems as unknown as Array<Parameters<typeof computeQuoteLine>[0] & { productId?: unknown; productImageUrl?: string | null; name: string; number?: string | null; level?: number | null; unit?: string | null; sourceRowId?: string | null }>);
+    const computedLines = lineInputs.map((item) =>
       computeQuoteLine({
         kind: item.kind,
         quantity: item.quantity,
@@ -882,23 +908,27 @@ export const updateQuoteById = async (
       })
     );
 
-    quote.set(
-      'lineItems',
-      payload.lineItems.map((item, index) => ({
-        productId: item.productId ?? null,
-        productImageUrl: item.productImageUrl ?? null,
-        name: item.name,
-        ...computedLines[index],
-        ...lineStructureOf(item),
-      }))
-    );
+    if (payload.lineItems) {
+      quote.set(
+        'lineItems',
+        payload.lineItems.map((item, index) => ({
+          productId: item.productId ?? null,
+          productImageUrl: item.productImageUrl ?? null,
+          name: item.name,
+          ...computedLines[index],
+          ...lineStructureOf(item),
+        }))
+      );
+    }
 
-    const totals = computeQuoteTotalsFromComputedLines(computedLines);
+    const totals = totalsForStorage(computedLines, globalDiscountPercent);
     quote.totalExcludingTaxBeforeDiscount = totals.totalExcludingTaxBeforeDiscount;
     quote.totalDiscountExcludingTax = totals.totalDiscountExcludingTax;
     quote.totalExcludingTax = totals.totalExcludingTax;
     quote.totalVat = totals.totalVat;
     quote.totalIncludingTax = totals.totalIncludingTax;
+    quote.set('globalDiscountPercent', totals.globalDiscountPercent);
+    quote.set('globalDiscountExcludingTax', totals.globalDiscountExcludingTax);
   }
 
   await quote.save();
@@ -1016,8 +1046,9 @@ export const duplicateQuoteById = async (
     };
   });
 
-  // lineItems already contain freshly computed values from above
-  const totals = computeQuoteTotalsFromComputedLines(lineItems);
+  // lineItems already contain freshly computed values from above; the copy keeps the overall discount (client
+  // report 17 Dec 2026 B3/B4).
+  const totals = totalsForStorage(lineItems, sourceQuoteRecord.globalDiscountPercent ?? 0);
   // The copy belongs to the source quote's company (the caller's scope), never to request input.
   const duplicateCompanyId = scope.companyId;
 

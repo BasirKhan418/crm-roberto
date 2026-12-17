@@ -193,11 +193,11 @@ test.describe("mass assignment", () => {
     let projectId: string | null = null;
     try {
       for (const body of [{ supervisorId: beta.users.manager!.id }, { teamUserIds: [beta.users.technician!.id] }]) {
-        const refused = await send(request, "POST", `/api/quotes/${quoteId}/create-project`, as(alpha), { status: "draft", ...body });
+        const refused = await send(request, "POST", `/api/quotes/${quoteId}/create-project`, as(alpha), { status: "planned", ...body });
         expect(refused.status(), await refused.text()).toBe(400);
       }
       const response = await send(request, "POST", `/api/quotes/${quoteId}/create-project`, as(alpha), {
-        status: "draft",
+        status: "planned",
         companyId: beta.id,
         number: "HACK-PRJ",
         sourceQuoteId: alpha.quoteProject.quote,

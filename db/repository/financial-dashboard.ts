@@ -18,6 +18,7 @@ import { NOT_CREDIT_NOTE_FILTER, signedByInvoiceKind } from "@/lib/invoices/kind
 import { hasPermission, normalizeRole } from "@/lib/permissions";
 import { isLegacyScopeFallbackEnabled, scopedFilter, type TenantScope } from "@/lib/tenant";
 import { createI18nKey } from "@/lib/i18n/messages";
+import { payableTotalExpression } from "@/lib/invoices/payable-expression";
 
 type RepositoryErrorResult = {
   success: false;
@@ -415,7 +416,8 @@ async function getIssuedInvoiceTotals(context: FinancialAccessContext, invoiceQu
     ]),
     Invoice.aggregate<{ _id: mongoose.Types.ObjectId; inclCents: number }>([
       { $match: { ...invoiceQuery, status: { $in: UNPAID_INVOICE_STATUSES }, ...NOT_CREDIT_NOTE_FILTER } },
-      { $project: { inclCents: centsExpression("$totalIncludingTax") } },
+      // Client report 17 Dec 2026 (I15): what is due excludes the TTC credited by credit notes and the retention.
+      { $project: { inclCents: payableTotalExpression() } },
     ]),
   ]);
   const paymentTotals = await getInvoicePaymentTotals(context, unpaidRows.map((row) => row._id));

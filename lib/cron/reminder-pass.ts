@@ -339,7 +339,7 @@ export async function runReminderPass(): Promise<ReminderPassTotals> {
       .sort({ _id: 1 })
       .limit(100)
       .select(
-        `_id userId companyId invoiceNumber quoteNumber date dueDate status lineItems totalExcludingTax totalVat totalIncludingTax retention depositPercentage notes paymentToken paymentTokenExpiry clientSnapshot reminderState customFields ${INVOICE_RECIPIENT_FIELDS}`
+        `_id userId companyId invoiceNumber quoteNumber date dueDate status lineItems totalExcludingTax totalVat totalIncludingTax retention invoiceKind creditedAmountExclTax creditedAmountInclTax totalExcludingTax depositPercentage notes paymentToken paymentTokenExpiry clientSnapshot reminderState customFields ${INVOICE_RECIPIENT_FIELDS}`
       )
       .lean<Array<InvoiceReminderCandidate & InvoiceRecipientSource>>();
 
@@ -503,7 +503,7 @@ export async function runReminderPass(): Promise<ReminderPassTotals> {
 
         const vars = mergeLateFeeIntoVariables(
           {
-            ...buildReminderVars(invoice, settings, companyProfile, locale),
+            ...buildReminderVars(invoice, settings, companyProfile, locale, { paidCents: paidTotalFor(paidMap, invoice._id, tenant) }),
             paymentLink,
           },
           lateFeeAmount,
@@ -564,6 +564,7 @@ export async function runReminderPass(): Promise<ReminderPassTotals> {
             to: recipientEmail,
             clientName: invoice.clientSnapshot?.fullName || 'Client',
             companyName: companyProfile?.companyName || companyProfile?.ownerName || 'CRM',
+            logoUrl: companyProfile?.logoUrl ?? null,
             invoiceNumber: invoice.invoiceNumber,
             subject: formalSubject,
             htmlBody: formalBody,
@@ -627,6 +628,7 @@ export async function runReminderPass(): Promise<ReminderPassTotals> {
             to: recipientEmail,
             clientName: invoice.clientSnapshot?.fullName || 'Client',
             companyName: companyProfile?.companyName || companyProfile?.ownerName || 'CRM',
+            logoUrl: companyProfile?.logoUrl ?? null,
             invoiceNumber: invoice.invoiceNumber,
             subject,
             htmlBody: renderedBody,

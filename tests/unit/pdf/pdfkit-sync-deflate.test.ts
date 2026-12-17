@@ -12,12 +12,12 @@
  */
 import zlib from "zlib";
 
-import { renderToBuffer, type DocumentProps } from "@react-pdf/renderer";
+import { Font, renderToBuffer, type DocumentProps } from "@react-pdf/renderer";
 import React from "react";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
 import { QuotePdfTemplate } from "@/lib/pdf/QuotePdfTemplate";
-import { installPdfkitSyncDeflate } from "@/lib/pdf/pdfkit-sync-deflate";
+import { disablePdfHyphenation, installPdfkitSyncDeflate } from "@/lib/pdf/pdfkit-sync-deflate";
 import { renderPdfSpec, type PdfDocumentSpec } from "@/lib/pdf/delivery";
 import { computeQuoteLine } from "@/lib/quote-calculations";
 import dpgf from "@/tests/fixtures/tenders/dpgf-gros-oeuvre.xlsx.expected.json";
@@ -98,6 +98,9 @@ describe("KI-004: pdfkit streams are deflated synchronously", () => {
     // pdfkit puts the creation date in the document info and its file ID: freeze it to compare bytes.
     vi.useFakeTimers({ toFake: ["Date"] });
     vi.setSystemTime(new Date("2026-12-04T10:00:00Z"));
+    // Client report 17 Dec 2026 I13/R27: every server render keeps words whole (renderPdfToBuffer); the stock render
+    // compared below must lay the text out the same way.
+    disablePdfHyphenation();
   });
   afterAll(() => {
     vi.useRealTimers();
@@ -128,6 +131,10 @@ describe("KI-004: pdfkit streams are deflated synchronously", () => {
     expect(pages.length).toBeGreaterThan(1);
     expect(pages.join("\n")).toContain("DEV-2026-042");
     expect(pages.join("\n")).toContain("Sous-total 4");
+  });
+
+  it("Client report 17 Dec 2026 I13/R27: hyphenation is disabled (no 'intem-péries' in a PDF)", () => {
+    expect(Font.getHyphenationCallback()?.("intempéries")).toEqual(["intempéries"]);
   });
 
   it("renderPdfSpec (send routes, document-delivery worker) installs it and renders the same bytes", async () => {

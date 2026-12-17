@@ -6,8 +6,10 @@
 import { dayDate, isDayString, zonedDay } from "@/lib/calendar/view";
 import { formatCents, type UiLocale } from "@/lib/construction/billing-ui";
 import {
+  ALL_DASHBOARD_STATUSES,
   DASHBOARD_DEFAULTS,
   DASHBOARD_STATUSES,
+  DEFAULT_DASHBOARD_STATUSES,
   PROGRESS_BUCKETS,
   type DashboardDelayAlert,
   type DashboardKpis,
@@ -108,7 +110,22 @@ export type KpiTileModel = {
   /** Completed / contract ratio 0…1 (the progress ring of the completed-work tile). */
   ring?: number;
   footnote?: KpiFootnote;
+  /** Client report 17 Dec 2026 (R12): the chantiers the amount covers (i18n construction.kpi.scope.<key>). */
+  scope?: ProjectScopeKey;
 };
+
+/**
+ * Client report 17 Dec 2026 (R12): which chantiers the money tiles cover, from the status filter. « default » =
+ * planned + in progress + on hold (the dashboard's default), « all » = every status but cancelled, else « custom ».
+ */
+export type ProjectScopeKey = "default" | "all" | "custom";
+
+export function projectScopeKey(statuses: readonly DashboardStatus[] | null | undefined): ProjectScopeKey {
+  const same = (a: readonly DashboardStatus[], b: readonly DashboardStatus[]) => a.length === b.length && b.every((status) => a.includes(status));
+  if (!statuses || statuses.length === 0 || same(statuses, DEFAULT_DASHBOARD_STATUSES)) return "default";
+  if (same(statuses, ALL_DASHBOARD_STATUSES)) return "all";
+  return "custom";
+}
 
 export type KpiTileRows = { operational: KpiTileModel[]; money: KpiTileModel[] | null };
 
@@ -126,7 +143,7 @@ export function completedRatio(contractualHT: number, completedHT: number): numb
  * The two tile rows. Row 1 (operational) always; row 2 (money) only when the API sent `kpis.money` — never "€0" or a
  * lock for a caller without projectFinancials (M08 §1, 00-GROUND-RULES §7).
  */
-export function buildKpiTiles(kpis: DashboardKpis): KpiTileRows {
+export function buildKpiTiles(kpis: DashboardKpis, statuses?: readonly DashboardStatus[] | null): KpiTileRows {
   const operational = [
     tile("activeCount", "active", "count", kpis.projects.activeCount),
     tile("upcomingCount", "upcoming", "count", kpis.projects.upcomingCount),
@@ -148,6 +165,9 @@ export function buildKpiTiles(kpis: DashboardKpis): KpiTileRows {
   }
   const invoiced = tile("invoicedHT", "invoiced", "money", money.invoicedHT);
   invoiced.footnote = { apiKey: "invoicedInPeriodHT", labelKey: "invoicedInPeriod", cents: money.invoicedInPeriodHT };
+  // Client report 17 Dec 2026 (R12): both tiles cover the same chantiers (the status filter); the subtitle says which.
+  contract.scope = projectScopeKey(statuses);
+  invoiced.scope = contract.scope;
   const payments = tile("paymentsReceivedTTC", "payments", "money", money.paymentsReceivedTTC);
   payments.footnote = { apiKey: "paymentsReceivedToDateTTC", labelKey: "paymentsToDate", cents: money.paymentsReceivedToDateTTC };
   const outstanding = tile("outstandingTTC", "outstanding", "money", money.outstandingTTC);

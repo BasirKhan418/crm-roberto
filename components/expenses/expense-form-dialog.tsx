@@ -768,7 +768,8 @@ export function ExpenseFormDialog({
       quickAddSupplierSave: 'Save supplier',
       quickAddSupplierSuccess: 'Supplier created and selected',
       addCategoryPlaceholder: 'e.g. Materials, Subcontracting, Fuel, Equipment rental',
-      addCategoryOption: ' New category',
+      // Client report 17 Dec 2026 (R16): same wording as the other "add" options (no stray leading space).
+      addCategoryOption: '+ New category',
       addCategoryInlineAction: 'New category',
       quickAddCategoryTitle: 'Add category',
       quickAddCategoryDescription: 'Create a category without leaving this expense. It will be selected automatically.',
@@ -909,7 +910,8 @@ export function ExpenseFormDialog({
       quickAddSupplierSuccess: 'Fournisseur créé et sélectionné',
       addCategoryPlaceholder: 'Ex. : Matériaux, Sous-traitance, Carburant, Location de matériel',
       addCategoryOption: '+ Nouvelle catégorie',
-      addCategoryInlineAction: '+ Nouvelle catégorie',
+      // Client report 17 Dec 2026 (R16): the button already shows a plus icon, so the label has no "+" of its own.
+      addCategoryInlineAction: 'Nouvelle catégorie',
       quickAddCategoryTitle: 'Ajouter une catégorie',
       quickAddCategoryDescription: 'Créez une catégorie sans quitter cette dépense. Elle sera sélectionnée automatiquement.',
       quickAddCategoryNameLabel: 'Nom de la catégorie',

@@ -1268,8 +1268,20 @@ export async function updateExpense(params: {
     typeof nextData.amountExclVatCents === "number" ? nextData.amountExclVatCents : Number(existing.amountExclVatCents || 0);
   const vatRate = typeof nextData.vatRate === "number" ? nextData.vatRate : Number(existing.vatRate || 0);
 
-  const vatAmountCents = computeVatAmountCents(amountExclVatCents, vatRate);
-  const amountInclVatCents = computeAmountInclVatCents(amountExclVatCents, vatAmountCents);
+  // Client report 17 Dec 2026 (R18): an update that does not touch HT or the rate (e.g. linking the supplier read on
+  // the receipt) keeps the stored VAT and TTC; recomputing them could move an OCR-read TTC by a cent and block the
+  // update of a paid expense as a "financial change".
+  const amountsTouched =
+    typeof payloadWithoutFinancialConfirmation.amountExclVatCents === "number" ||
+    typeof payloadWithoutFinancialConfirmation.vatRate === "number";
+  const storedInclVatCents = Number(existing.amountInclVatCents);
+  const storedVatAmountCents = Number(existing.vatAmountCents);
+  const keepStoredAmounts =
+    !amountsTouched && Number.isFinite(storedInclVatCents) && storedInclVatCents > 0 && Number.isFinite(storedVatAmountCents);
+  const vatAmountCents = keepStoredAmounts ? storedVatAmountCents : computeVatAmountCents(amountExclVatCents, vatRate);
+  const amountInclVatCents = keepStoredAmounts
+    ? storedInclVatCents
+    : computeAmountInclVatCents(amountExclVatCents, vatAmountCents);
 
   const paymentLines = await ensureLegacyPaymentLines({
     companyId: params.companyId,

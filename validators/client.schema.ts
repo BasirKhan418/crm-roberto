@@ -62,6 +62,9 @@ export const createClientSchema = z.object({
   businessAuthorizationNumber: optionalText,
   matriculeNumber: optionalText,
   title: optionalText,
+  // Client report 17 Dec 2026 (R24): job title (fonction / poste) and website.
+  jobTitle: optionalText,
+  website: optionalText,
   firstName: optionalText,
   lastName: optionalText,
   addressDetails: addressCreateSchema,
@@ -115,6 +118,9 @@ export const updateClientSchema = z.object({
   businessAuthorizationNumber: updatableOptionalText,
   matriculeNumber: updatableOptionalText,
   title: updatableOptionalText,
+  // Client report 17 Dec 2026 (R24): job title (fonction / poste) and website.
+  jobTitle: updatableOptionalText,
+  website: updatableOptionalText,
   firstName: updatableOptionalText,
   lastName: updatableOptionalText,
   addressDetails: addressUpdateSchema,

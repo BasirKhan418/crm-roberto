@@ -7,13 +7,24 @@ import { NextResponse } from "next/server";
 
 import type { CompanyRouteAccess } from "@/lib/company-route-access";
 import { canViewMaterialCost } from "@/lib/materials/cost-access";
+import { createI18nKey } from "@/lib/i18n/messages";
+import { isReadOnlyProjectStatus } from "@/lib/projects/status";
 import { accessibleProjectIds, assertProjectAccess, isFieldStaffRole, type ProjectAccessRow } from "@/lib/projects/access";
 
 export type GrantedAccess = Extract<CompanyRouteAccess, { success: true }>;
 
-export async function projectGate(auth: GrantedAccess, projectId: string): Promise<{ ok: true; project: ProjectAccessRow; restricted: boolean } | { ok: false; response: NextResponse }> {
+export async function projectGate(
+  auth: GrantedAccess,
+  projectId: string,
+  options: { write?: boolean } = {}
+): Promise<{ ok: true; project: ProjectAccessRow; restricted: boolean } | { ok: false; response: NextResponse }> {
   const access = await assertProjectAccess({ companyId: auth.companyObjectId, projectId, userId: auth.user.id, role: auth.user.role });
   if (!access.ok) return { ok: false, response: NextResponse.json({ success: false, message: access.message }, { status: access.status }) };
+  // Client report 17 Dec 2026 (I4): a cancelled or closed project is read-only — no new need, reservation,
+  // consumption, order or photo. Reading stays possible.
+  if (options.write && isReadOnlyProjectStatus(access.project.status)) {
+    return { ok: false, response: NextResponse.json({ success: false, code: "project_read_only", message: createI18nKey("projects.readOnlyClosed") }, { status: 409 }) };
+  }
   return { ok: true, project: access.project, restricted: access.restricted };
 }
 

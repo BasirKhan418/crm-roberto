@@ -224,6 +224,7 @@ export const ROUTE_CLASSIFICATION: Record<string, RouteClass> = {
   "/api/invoices/[id]/reminders/send": "company",
   "/api/invoices/[id]/reminders/skip": "company",
   "/api/invoices/[id]/send": "company",
+  "/api/invoices/[id]/issue": "company",
   "/api/invoices/credit-notes": "company",
   "/api/invoices/kpis": "company",
   "/api/invoices/next-number": "company",

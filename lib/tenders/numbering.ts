@@ -1,10 +1,13 @@
 /**
  * M04/B3: BOQ numbering ("1", "1.1", "2.3.1", "A.1", "LOT 02", "1-2", "1.") read VERBATIM from the start of a
- * line. Level = number of separators between groups (+1 for a LOT prefix), clamped to 0–6 (M04 §4.1).
+ * line. Level = number of separators between groups (a LOT prefix adds nothing: lots are top level), clamped to
+ * 0–6 (M04 §4.1).
  * A numbering token must contain a digit, or be a single letter followed by a separator group ("A.1") or by a
  * dash/space and text ("A - Gros oeuvre"); "MUR …" is text, not a number (M04-D9). Pure.
  */
 const NUMBER_PATTERN = /^((?:LOT\s*)?[0-9A-Z]{1,3}(?:[.\-][0-9A-Z]{1,3}){0,5})(\.?)(?=\s|$|[)\-–:])/;
+
+const POSTAL_CODE_START = /^[A-Z]{1,2}\s?-\s?\d{4,5}(?=\s|$|,)/;
 
 export type NumberingMatch = { number: string; rest: string };
 
@@ -15,6 +18,9 @@ function hasDigit(text: string): boolean {
 /** Leading numbering of a text line and the text after it (leading separators "- . : )" removed). */
 export function splitNumbering(text: string): NumberingMatch | null {
   const trimmed = text.trimStart();
+  // Client report 17 Dec 2026 B3/B4: a postal code ("L-9999 Exempleville", "F-75001 Paris", "CH-1200") is not a
+  // numbering, not even its letter alone.
+  if (POSTAL_CODE_START.test(trimmed)) return null;
   const match = NUMBER_PATTERN.exec(trimmed);
   if (!match) return null;
   const core = match[1];
@@ -34,13 +40,21 @@ export function splitNumbering(text: string): NumberingMatch | null {
   return { number, rest };
 }
 
-/** Depth of a numbering: separators between groups (+1 for LOT), 0–6. A trailing dot does not count. */
+/**
+ * Depth of a numbering: separators between groups, 0–6. A trailing dot does not count. Client report 17 Dec 2026
+ * B3/B4: a lot is top level ("LOT 02" = 0, the same as "02"), so its sub-sections "02.3" (level 1) nest under it.
+ */
 export function numberingLevel(number: string | null | undefined): number {
   if (!number) return 0;
   const text = number.trim().replace(/\.$/, "");
-  const isLot = /^LOT/i.test(text);
   const separators = (text.replace(/^LOT\s*/i, "").match(/[.\-]/g) ?? []).length;
-  return Math.min(6, Math.max(0, separators + (isLot ? 1 : 0)));
+  return Math.min(6, Math.max(0, separators));
+}
+
+/** Client report 17 Dec 2026 B3/B4: "LOT 02" → "02" (the lot's own number), null for any other numbering. */
+export function lotNumberOf(number: string | null | undefined): string | null {
+  const match = /^LOT\s*([0-9A-Z]{1,3})\.?$/i.exec((number ?? "").trim());
+  return match ? match[1] : null;
 }
 
 /** "1.2.3" → { parent: "1.2", last: "3" }; null when there is no group. */

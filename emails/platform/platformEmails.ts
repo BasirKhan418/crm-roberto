@@ -1,5 +1,5 @@
 /**
- * Platform emails (ROBY HUB to prospects, companies and Super Admins): registration code, registration decisions,
+ * Platform emails (ROBY-HUB to prospects, companies and Super Admins): registration code, registration decisions,
  * new-registration and subscription-request notices, trial reminders / expiry / deletion warning. Texts come from the
  * `platformEmail` i18n namespace (lib/i18n/platform-messages.ts), EN / FR.
  */
@@ -14,7 +14,7 @@ function escapeHtml(text: string): string {
 }
 
 function sender(): string {
-  return `"ROBY HUB" <${process.env.EMAIL_USER_V2 || process.env.EMAIL_USER}>`;
+  return `"ROBY-HUB" <${process.env.EMAIL_USER_V2 || process.env.EMAIL_USER}>`;
 }
 
 export function appBaseUrlFromEnv(): string {
@@ -62,7 +62,7 @@ export async function sendPlatformEmail(email: PlatformEmail): Promise<void> {
         .join("")}</table>`
     : "";
   const cta = email.cta
-    ? `<table cellpadding="0" cellspacing="0" style="margin:8px 0 8px;"><tr><td style="background:#1a2e44;"><a href="${escapeHtml(email.cta.url)}" style="display:inline-block;padding:12px 22px;font-size:14px;font-weight:600;color:#ffffff;text-decoration:none;">${escapeHtml(ctaLabel)}</a></td></tr></table>`
+    ? `<table cellpadding="0" cellspacing="0" style="margin:8px 0 8px;"><tr><td style="background:#1a2e44;"><a href="${escapeHtml(email.cta.url)}" class="cta-button" style="display:inline-block;padding:12px 22px;font-size:14px;font-weight:600;color:#ffffff !important;text-decoration:none;">${escapeHtml(ctaLabel)}</a></td></tr></table>`
     : "";
   const message = email.message
     ? `<div style="margin:0 0 20px;padding:14px 16px;border:1px solid #e2e5e9;background:#fafbfc;font-size:14px;color:#111827;line-height:1.6;white-space:pre-wrap;">${escapeHtml(email.message)}</div>`

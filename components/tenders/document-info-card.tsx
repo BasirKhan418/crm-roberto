@@ -49,6 +49,8 @@ export function DocumentInfoCard({ info, locale, clientName }: { info: TenderDoc
       <div className="grid gap-2 px-4 pb-4 sm:grid-cols-2 xl:grid-cols-3">
         {info.subject ? <Field label={t('subject')} value={info.subject} target={t('subjectTarget')} testId="tender-info-subject" /> : null}
         {info.clientName ? <Field label={t('client')} value={info.clientName} target={t('clientTarget')} warning={clientWarning} testId="tender-info-client" /> : null}
+        {/* Client report 17 Dec 2026 B3/B4: the syndic is shown apart from the owner. */}
+        {info.syndicName ? <Field label={t('syndic')} value={info.syndicName} target={t('syndicTarget')} testId="tender-info-syndic" /> : null}
         {info.siteAddress ? <Field label={t('siteAddress')} value={info.siteAddress} target={t('siteAddressTarget')} testId="tender-info-address" /> : null}
         {info.validityDays ? <Field label={t('validity')} value={t('validityValue', { days: info.validityDays })} target={t('validityTarget')} testId="tender-info-validity" /> : null}
         {payment ? (

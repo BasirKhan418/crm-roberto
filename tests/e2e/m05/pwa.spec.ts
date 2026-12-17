@@ -41,7 +41,7 @@ test.describe("PWA files (no session)", () => {
     const manifestResponse = await request.get("/manifest.webmanifest", { maxRedirects: 0 });
     expect(manifestResponse.status()).toBe(200);
     const manifest = (await manifestResponse.json()) as { name: string; display: string; start_url: string; scope: string; icons: Array<{ src: string; sizes: string; purpose: string }> };
-    expect(manifest).toMatchObject({ name: "ROBY HUB", display: "standalone", start_url: "/dashboard", scope: "/" });
+    expect(manifest).toMatchObject({ name: "ROBY-HUB", display: "standalone", start_url: "/dashboard", scope: "/" });
     for (const size of ["192x192", "512x512"]) {
       for (const purpose of ["any", "maskable"]) {
         expect(manifest.icons.some((icon) => icon.sizes === size && icon.purpose === purpose), `${size} ${purpose}`).toBe(true);

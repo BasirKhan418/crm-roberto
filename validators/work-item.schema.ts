@@ -5,6 +5,7 @@
  */
 import { z } from "zod";
 
+import { countryCodeOf } from "@/lib/countries";
 import { createI18nKey as i18nKey } from "@/lib/i18n/messages";
 import { WORK_ITEM_INSTRUCTIONS_MAX, WORK_ITEM_STATUSES } from "@/lib/work-items/constants";
 import { customFieldsInputSchema } from "@/validators/custom-field.schema";
@@ -14,8 +15,17 @@ const emptyToNull = (value: unknown) => (typeof value === "string" && value.trim
 const nullableText = (max: number) => z.preprocess(emptyToNull, z.string().trim().max(max).nullable().optional());
 const nullableDate = z.preprocess((value) => (value === "" ? null : value), z.coerce.date({ message: i18nKey("quoteProject.validation.invalidDate") }).nullable().optional());
 
-/** Statuses a project may start with when created from a quote. */
-export const QUOTE_PROJECT_START_STATUSES = ["draft", "planned", "in_progress"] as const;
+/**
+ * Statuses a project may start with when created from a quote. Client report 17 Dec 2026 (R14): the quote is
+ * accepted / signed, so « Prospect » (draft) is no longer offered nor accepted.
+ */
+export const QUOTE_PROJECT_START_STATUSES = ["planned", "in_progress"] as const;
+
+/** Client report 17 Dec 2026 (R15): a country name (FR / EN, any case or accents) becomes its ISO code. */
+const countryInput = (value: unknown) => {
+  const text = emptyToNull(value);
+  return typeof text === "string" ? (countryCodeOf(text) ?? text) : text;
+};
 
 export const createProjectFromQuoteSchema = z
   .object({
@@ -25,7 +35,7 @@ export const createProjectFromQuoteSchema = z
         street: nullableText(200),
         postalCode: nullableText(20),
         city: nullableText(120),
-        country: z.preprocess(emptyToNull, z.string().trim().max(2, i18nKey("quoteProject.validation.countryCode")).nullable().optional()),
+        country: z.preprocess(countryInput, z.string().trim().max(2, i18nKey("quoteProject.validation.countryCode")).nullable().optional()),
         notes: nullableText(1000),
       })
       .strip()

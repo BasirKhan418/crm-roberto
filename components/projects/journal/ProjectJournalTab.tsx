@@ -47,6 +47,7 @@ import {
   temperatureText,
 } from "@/lib/daily-reports/helpers";
 import type { TranslationLocale } from "@/lib/i18n/messages";
+import { translatePlural } from "@/lib/i18n/plural";
 import { hasModuleActionAccess } from "@/lib/route-access";
 import { cn } from "@/lib/utils";
 
@@ -271,10 +272,11 @@ function Indicators({
           ? item.staffCount.total
           : t("ui.staffCount", { count: item.staffCount.total })}
       </span>
-      {!compact && item.mediaIds.length > 0 ? (
+      {/* Client report 17 Dec 2026 I13/R27: linked photos + the project's photos of that day. */}
+      {!compact && item.photoCount > 0 ? (
         <span className="inline-flex items-center gap-1">
           <ImageIcon className="size-3.5" aria-hidden />
-          {t("ui.photosCount", { count: item.mediaIds.length })}
+          {translatePlural(locale, "dailyReports.ui.photosCount", item.photoCount)}
         </span>
       ) : null}
       {item.hasProblems ? (

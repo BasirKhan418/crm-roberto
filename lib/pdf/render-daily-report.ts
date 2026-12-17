@@ -2,6 +2,7 @@
  * Site journal: renders one daily report, or the reports of a date range, to a PDF buffer (server-only). Company block
  * from the company owner's profile (completion-report / vehicle-reception pattern); the reports from
  * loadDailyReportsForPdf (db/repository/daily-report.ts). Photos use the DISPLAY variant (EXIF stripped, ≤ 2048 px),
+ * or, while it is not ready, the JPEG / PNG original (Client report 17 Dec 2026 I13/R27),
  * at most DAILY_REPORT_PDF_PHOTOS_MAX per report (the rest listed by count). Texts in dailyReports.* (EN / FR).
  * A remote logo that fails to load is dropped and the render retried once.
  */
@@ -17,6 +18,7 @@ import { loadTenantScope } from "@/lib/company-scope";
 import { DAILY_REPORT_PDF_PHOTOS_MAX } from "@/lib/daily-reports/constants";
 import { temperatureText } from "@/lib/daily-reports/helpers";
 import { translate, type TranslationLocale } from "@/lib/i18n/messages";
+import { dailyReportHeadcountText, translatePlural } from "@/lib/i18n/plural";
 import {
   DailyReportPdfTemplate,
   type DailyReportPdfData,
@@ -121,13 +123,26 @@ export async function renderDailyReportPdf(params: {
     const photos: DailyReportPdfReport["photos"]["items"] = [];
     let listed = 0;
     for (const photo of report.photos) {
-      const bytes =
-        photos.length < DAILY_REPORT_PDF_PHOTOS_MAX && photo.displayKey
-          ? await readObject(photo.displayKey)
-          : null;
-      if (bytes)
+      if (photos.length >= DAILY_REPORT_PDF_PHOTOS_MAX) {
+        listed += 1;
+        continue;
+      }
+      // Client report 17 Dec 2026 I13/R27: a photo whose display rendition is not ready (or unreadable) falls back to
+      // its JPEG / PNG original (size-capped by the repository) instead of being silently dropped.
+      let image: { bytes: Buffer; mimeType: string } | null = null;
+      if (photo.displayKey) {
+        const bytes = await readObject(photo.displayKey);
+        if (bytes && bytes.length > 0)
+          image = { bytes, mimeType: "image/jpeg" };
+      }
+      if (!image && photo.fallback) {
+        const bytes = await readObject(photo.fallback.key);
+        if (bytes && bytes.length > 0)
+          image = { bytes, mimeType: photo.fallback.mimeType };
+      }
+      if (image)
         photos.push({
-          dataUrl: `data:image/jpeg;base64,${bytes.toString("base64")}`,
+          dataUrl: `data:${image.mimeType};base64,${image.bytes.toString("base64")}`,
           caption: photo.name,
         });
       else listed += 1;
@@ -171,11 +186,8 @@ export async function renderDailyReportPdf(params: {
         { label: t("form.stoppage"), value: stoppage },
         {
           label: t("pdf.headcount"),
-          value: t("pdf.headcountValue", {
-            total: report.staffCount.total,
-            company: report.staffCount.company,
-            subcontractors: report.staffCount.subcontractors,
-          }),
+          // Client report 17 Dec 2026 I13/R27: "1 salarié, 0 sous-traitant" (singular / plural agreement).
+          value: dailyReportHeadcountText(locale, report.staffCount),
         },
       ],
       staff: {
@@ -189,7 +201,7 @@ export async function renderDailyReportPdf(params: {
             : []),
           ...report.subcontractors.map(
             (sub) =>
-              `${sub.name} : ${t("pdf.people", { count: sub.headcount })}`,
+              `${sub.name} : ${translatePlural(locale, "dailyReports.pdf.people", sub.headcount)}`,
           ),
         ],
       },
@@ -206,7 +218,10 @@ export async function renderDailyReportPdf(params: {
       photos: {
         title: t("form.photos"),
         items: photos,
-        more: listed > 0 ? t("pdf.morePhotos", { count: listed }) : null,
+        more:
+          listed > 0
+            ? translatePlural(locale, "dailyReports.pdf.morePhotos", listed)
+            : null,
       },
       signature: [
         report.author?.name

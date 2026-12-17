@@ -62,6 +62,7 @@ describe('quote terms (report v3 I14, I22, I23, C6)', () => {
       paymentSchedule: [{ label: 'Commande', percent: 30 }, { label: 'Fin', percent: 70 }],
       retentionPercent: 5,
       retentionMonths: 120,
+      globalDiscountPercent: 0,
     });
   });
 });

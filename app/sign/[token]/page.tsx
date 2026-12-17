@@ -75,6 +75,9 @@ interface SignQuotePayload {
   totalExcludingTax: number;
   totalVat: number;
   totalIncludingTax: number;
+  /** Client report 17 Dec 2026 B3/B4: overall discount (0 / missing = none). */
+  globalDiscountPercent?: number;
+  globalDiscountExcludingTax?: number;
   notes?: string | null;
   /** v3 I4/I26: terms of the work, as on the PDF. */
   subject?: string | null;
@@ -257,6 +260,7 @@ const signMessages = {
     discountPercent: 'Discount %',
     discountAmount: 'Discount €',
     totalNet: 'Total excl. tax (net)',
+    globalDiscount: 'Overall discount',
     vat: 'VAT',
     lineTotal: 'Line total',
     description: 'Description',
@@ -409,6 +413,7 @@ const signMessages = {
     discountPercent: 'Remise\u00a0%',
     discountAmount: 'Remise\u00a0€',
     totalNet: 'Total HT (net)',
+    globalDiscount: 'Remise globale',
     vat: 'TVA',
     lineTotal: 'Total ligne',
     description: 'Description',
@@ -617,6 +622,8 @@ export default function SignPage() {
 
     return (quote.lineItems ?? []).reduce((sum, item) => sum + (item.discountAmountExcludingTax ?? 0), 0);
   }, [quote]);
+
+  const globalDiscount = Math.max(0, quote?.globalDiscountExcludingTax ?? 0);
 
   const currencyFormatter = useMemo(
     () =>
@@ -1510,19 +1517,26 @@ export default function SignPage() {
                   {/* Client report 16 Dec 2026, I12: the same order as the PDF: gross HT, discount, net HT, VAT, TTC. */}
                   <div className="flex items-center justify-between text-xs text-slate-600 sm:text-sm">
                     <span>{t.totalExclTax}</span>
-                    <PriceDisplay cents={quote.totalExcludingTax + totalDiscount} locale={locale} />
+                    <PriceDisplay cents={quote.totalExcludingTax + totalDiscount + globalDiscount} locale={locale} />
                   </div>
                   {totalDiscount > 0 ? (
-                    <>
-                      <div className="flex items-center justify-between text-xs text-slate-600 sm:text-sm">
-                        <span>{t.discount}</span>
-                        <span>- <PriceDisplay cents={totalDiscount} locale={locale} /></span>
-                      </div>
-                      <div className="flex items-center justify-between text-xs font-medium text-slate-700 sm:text-sm">
-                        <span>{t.totalNet}</span>
-                        <PriceDisplay cents={quote.totalExcludingTax} locale={locale} />
-                      </div>
-                    </>
+                    <div className="flex items-center justify-between text-xs text-slate-600 sm:text-sm">
+                      <span>{t.discount}</span>
+                      <span>- <PriceDisplay cents={totalDiscount} locale={locale} /></span>
+                    </div>
+                  ) : null}
+                  {/* Client report 17 Dec 2026 B3/B4: Total HT · Remise globale 3 % · Total HT net (as on the PDF). */}
+                  {globalDiscount > 0 ? (
+                    <div className="flex items-center justify-between text-xs text-slate-600 sm:text-sm" data-testid="sign-global-discount">
+                      <span>{`${t.globalDiscount} ${new Intl.NumberFormat(locale, { maximumFractionDigits: 2 }).format(quote.globalDiscountPercent ?? 0)} %`}</span>
+                      <span>- <PriceDisplay cents={globalDiscount} locale={locale} /></span>
+                    </div>
+                  ) : null}
+                  {totalDiscount > 0 || globalDiscount > 0 ? (
+                    <div className="flex items-center justify-between text-xs font-medium text-slate-700 sm:text-sm">
+                      <span>{t.totalNet}</span>
+                      <PriceDisplay cents={quote.totalExcludingTax} locale={locale} />
+                    </div>
                   ) : null}
                   <div className="flex items-center justify-between text-xs text-slate-600 sm:text-sm">
                     <span>{t.vat}</span>

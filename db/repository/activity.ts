@@ -119,7 +119,7 @@ export const listClientActivities = async (scope: TenantScope, clientId: string,
   const clientObjectId = new mongoose.Types.ObjectId(clientId);
 
   const [invoiceIds, quoteIds] = await Promise.all([
-    Invoice.find(scopedFilter(scope, 'userId', { clientId: clientObjectId })).distinct('_id'),
+    Invoice.find(scopedFilter(scope, 'userId', { clientId: clientObjectId, status: { $in: ['draft', 'unpaid', 'partial_paid', 'paid', 'overdue'] } })).distinct('_id'),
     Quote.find(scopedFilter(scope, 'user', { clientId: clientObjectId })).distinct('_id'),
   ]);
 

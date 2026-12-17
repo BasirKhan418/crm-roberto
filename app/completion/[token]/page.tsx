@@ -4,7 +4,7 @@ import { PublicCompletionView } from '@/components/projects/completion/public/Pu
 
 /** M07/F4: public completion-report acceptance page (secure link; no CRM shell, no login, never indexed). */
 export const metadata: Metadata = {
-  title: 'ROBY HUB',
+  title: 'ROBY-HUB',
   robots: { index: false, follow: false, nocache: true, googleBot: { index: false, follow: false } },
   referrer: 'no-referrer',
 };

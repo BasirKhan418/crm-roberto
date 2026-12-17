@@ -375,8 +375,8 @@ export default function ProjectDetailPage() {
                 projectId={project._id}
                 testScope="project-documents"
                 permissions={{
-                  canCreate: access('documents', 'create'),
-                  canEdit: access('documents', 'edit'),
+                  canCreate: access('documents', 'create') && project.status !== 'cancelled',
+                  canEdit: access('documents', 'edit') && project.status !== 'cancelled',
                   canDelete: access('documents', 'delete'),
                   canViewProjects: true,
                   canViewClients: access('clients', 'view'),
@@ -401,7 +401,7 @@ export default function ProjectDetailPage() {
           ) : null}
           {available.billing ? (
             <TabsContent value="billing">
-              <ProjectBillingTab projectId={project._id} />
+              <ProjectBillingTab projectId={project._id} projectStatus={project.status} />
             </TabsContent>
           ) : null}
           {available.reception ? (
@@ -432,12 +432,12 @@ export default function ProjectDetailPage() {
           ) : null}
           {available.materials ? (
             <TabsContent value="materials">
-              <ProjectMaterialsTab projectId={project._id} />
+              <ProjectMaterialsTab projectId={project._id} locked={isReadOnlyProjectStatus(project.status)} />
             </TabsContent>
           ) : null}
           {available.photos ? (
             <TabsContent value="photos">
-              <ProjectPhotosTab projectId={project._id} />
+              <ProjectPhotosTab projectId={project._id} locked={project.status === 'cancelled'} />
             </TabsContent>
           ) : null}
           {available.history ? (
@@ -454,7 +454,7 @@ export default function ProjectDetailPage() {
             <ProjectDecisionsTab projectId={project._id} canEdit={canEdit} canViewDocuments={available.documents} users={decisionUsers} />
           </TabsContent>
           <TabsContent value="time">
-            <ProjectTimeTab projectId={project._id} canLog={canEdit} canManage={access('projects', 'manage')} users={decisionUsers} />
+            <ProjectTimeTab projectId={project._id} canLog={canEdit && project.status !== 'cancelled'} canManage={access('projects', 'manage')} users={decisionUsers} />
           </TabsContent>
           {available.finance ? (
             <TabsContent value="finance">

@@ -38,7 +38,7 @@ export async function renderInvoicePdf(params: {
 
     const invoice = await Invoice.findOne(scopedFilter(params.tenant, 'userId', { _id: params.invoiceId }))
       .select(
-        `_id userId invoiceNumber quoteNumber date dueDate status lineItems totalExcludingTax totalVat totalIncludingTax depositPercentage notes paymentToken paymentTokenExpiry clientSnapshot ownerSnapshot creditNoteOfInvoiceId customFields companyId vehicleId vehicleSnapshot ${PROJECT_BILLING_PDF_FIELDS}`
+        `_id userId invoiceNumber quoteNumber date dueDate status lineItems totalExcludingTax totalVat totalIncludingTax globalDiscountExcludingTax depositPercentage notes paymentToken paymentTokenExpiry clientSnapshot ownerSnapshot creditNoteOfInvoiceId customFields companyId vehicleId vehicleSnapshot ${PROJECT_BILLING_PDF_FIELDS}`
       )
       .lean();
 
@@ -109,10 +109,11 @@ export async function renderInvoicePdf(params: {
       (sum, item) => sum + Math.round(item.baseUnitPriceExcludingTax * item.quantity),
       0
     );
+    // Client report 17 Dec 2026 B3/B4: the overall discount of the source quote is part of the discount shown.
     const totalDiscountExcludingTax = computedLineItems.reduce(
       (sum, item) => sum + item.discountAmountExcludingTax,
       0
-    );
+    ) + Math.max(0, Number((invoice as { globalDiscountExcludingTax?: number | null }).globalDiscountExcludingTax ?? 0));
 
     const payments = await Payment.find(
       scopedFilter(params.tenant, 'userId', {

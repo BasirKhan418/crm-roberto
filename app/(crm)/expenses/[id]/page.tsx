@@ -25,6 +25,7 @@ import {
 import CrmShell from '@/components/crm-shell';
 import { AttachmentPreviewDialog } from '@/components/expenses/attachment-preview-dialog';
 import { ExpensePaymentDialog } from '@/components/expenses/expense-payment-dialog';
+import { UnlinkedSupplierActions } from '@/components/expenses/unlinked-supplier-actions';
 import { ExpensePaymentStatusBadge } from '@/components/expenses/expense-payment-status-badge';
 import { ExpenseFormDialog } from '@/components/expenses/expense-form-dialog';
 import { ExpenseMoneyDisplay } from '@/components/expenses/expense-money-display';
@@ -1070,6 +1071,23 @@ export default function ExpenseDetailPage() {
     expense && isDuplicateCopy
       ? formatDuplicatedSupplierLabel(supplierBaseLabel, expense.status, locale)
       : supplierBaseLabel;
+  // Client report 17 Dec 2026 (R18): the supplier read on the receipt can be created or linked in one click.
+  const unlinkedSupplierActions =
+    expense && expenseTitle?.unlinkedSupplierName && canManageExpenses && !isExpenseArchived ? (
+      variant: 'inline' | 'prompt'
+    ) => (
+      <UnlinkedSupplierActions
+        expenseId={expense._id}
+        supplierName={expenseTitle.unlinkedSupplierName as string}
+        suppliers={suppliers}
+        locale={locale}
+        variant={variant}
+        onSupplierCreated={refetchLookups}
+        onLinked={async () => {
+          await Promise.all([refetch(), refetchLookups()]);
+        }}
+      />
+    ) : null;
   const expensePaymentReady = expense ? isExpenseReadyForPayment(expense) : false;
   const paymentBlockedReason =
     expense && !expensePaymentReady && !isExpenseArchived && expense.paymentStatus !== 'paid'
@@ -1734,12 +1752,13 @@ export default function ExpenseDetailPage() {
                         <span
                           title={
                             locale === 'fr'
-                              ? `« ${expenseTitle.unlinkedSupplierName} » a été lu sur le justificatif mais n'existe pas encore dans vos fournisseurs. Cliquez sur Modifier pour le créer en un clic.`
-                              : `"${expenseTitle.unlinkedSupplierName}" was read on the receipt but is not in your suppliers yet. Click Edit to create it in one click.`
+                              ? `« ${expenseTitle.unlinkedSupplierName} » a été lu sur le justificatif mais n'est rattaché à aucun fournisseur. Créez-le ou rattachez-le dans « Liens ».`
+                              : `"${expenseTitle.unlinkedSupplierName}" was read on the receipt but is not linked to a supplier. Create or link it under "Links".`
                           }
                           className="inline-flex items-center rounded-full border border-amber-300/80 bg-amber-50 px-2 py-0.5 text-[10px] font-semibold tracking-wide text-amber-800 dark:border-amber-800/70 dark:bg-amber-950/35 dark:text-amber-200"
                         >
-                          {locale === 'fr' ? 'Fournisseur à créer' : 'Supplier to create'}
+                          {/* Client report 17 Dec 2026 (R18): a neutral hint, the actions are in the Links card. */}
+                          {locale === 'fr' ? 'Fournisseur non rattaché' : 'Supplier not linked'}
                         </span>
                       ) : null}
                       {isDuplicateCopy ? (
@@ -2282,7 +2301,7 @@ export default function ExpenseDetailPage() {
                           {expense.supplierId
                             ? resolveEntityLabel(expense.supplierId)
                             : expenseTitle?.unlinkedSupplierName
-                              ? `${expenseTitle.unlinkedSupplierName} (${locale === 'fr' ? 'à créer' : 'to create'})`
+                              ? expenseTitle.unlinkedSupplierName
                               : locale === 'fr'
                                 ? 'Aucun fournisseur'
                                 : 'No supplier'}
@@ -2293,6 +2312,9 @@ export default function ExpenseDetailPage() {
                           </span>
                         ) : null}
                       </div>
+                      {!expense.supplierId && unlinkedSupplierActions ? (
+                        <div className="mt-2">{unlinkedSupplierActions('inline')}</div>
+                      ) : null}
                     </div>
                     <div className="rounded-md border border-border/60 p-2">
                       <p className="text-xs text-muted-foreground">{t.category}</p>
@@ -2751,6 +2773,7 @@ export default function ExpenseDetailPage() {
           defaultPaymentMethod={expense.payments?.[0]?.paymentMethod ?? expense.paymentMethod ?? null}
           defaultPaidBy={expense.payments?.[0]?.paidBy ?? expense.paidBy ?? null}
           blockedReason={paymentBlockedReason}
+          supplierPrompt={!expense.supplierId && unlinkedSupplierActions ? unlinkedSupplierActions('prompt') : null}
           onCompleteExpense={() => {
             setSettleExpenseOpen(false);
             setAddPaymentOpen(false);
@@ -2779,6 +2802,7 @@ export default function ExpenseDetailPage() {
           defaultPaymentMethod={expense.payments?.[0]?.paymentMethod ?? expense.paymentMethod ?? null}
           defaultPaidBy={expense.payments?.[0]?.paidBy ?? expense.paidBy ?? null}
           blockedReason={paymentBlockedReason}
+          supplierPrompt={!expense.supplierId && unlinkedSupplierActions ? unlinkedSupplierActions('prompt') : null}
           onCompleteExpense={() => {
             setSettleExpenseOpen(false);
             setAddPaymentOpen(false);

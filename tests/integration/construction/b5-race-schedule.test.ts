@@ -146,7 +146,8 @@ describe("schedule", () => {
       { advanceRecoveryMode: "prorata" }
     );
     expect(schedule.entries.map((entry) => [entry.type, entry.status, entry.plannedDate])).toEqual([
-      ["advance", "planned", today],
+      // Client report 17 Dec 2026 (B5): a step dated today is « à émettre » as soon as the schedule is read.
+      ["advance", "proposed", today],
       ["progress", "planned", day(30)],
       ["final", "planned", day(60)],
     ]);

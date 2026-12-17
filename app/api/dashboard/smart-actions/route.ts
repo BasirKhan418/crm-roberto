@@ -639,6 +639,7 @@ async function sendInvoiceReminder(userId: string, invoiceId: string, locale: Lo
     companyName,
     pdfBuffer,
     locale,
+    logoUrl: (profile as { logoUrl?: string | null } | null)?.logoUrl ?? null,
   });
 
   return { ok: true, status: 200, message: createI18nKey("serverMessages.invoiceReminderSent") };

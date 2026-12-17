@@ -50,7 +50,7 @@ test.beforeAll(async ({ request }) => {
   expect(created.status(), await created.text()).toBe(201);
   const quoteId = (await created.json()).data._id;
   for (const to of ["sent", "accepted"]) expect((await send(request, "PATCH", `/api/quotes/${quoteId}/status`, admin(), { to })).status()).toBe(200);
-  const project = await send(request, "POST", `/api/quotes/${quoteId}/create-project`, admin(), { status: "draft" });
+  const project = await send(request, "POST", `/api/quotes/${quoteId}/create-project`, admin(), { status: "planned" });
   expect(project.status(), await project.text()).toBe(201);
   projectId = (await project.json()).project._id;
   await removeOwnQuote(request, quoteId);

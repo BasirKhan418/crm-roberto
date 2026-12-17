@@ -351,7 +351,7 @@ async function deliver(row: ScheduledRow): Promise<Outcome> {
   const stale = await stillApplies(row);
   if (stale) return { status: "cancelled", reason: stale };
 
-  const title = row.payload?.title || "ROBY HUB";
+  const title = row.payload?.title || "ROBY-HUB";
   const body = row.payload?.body ?? "";
   const url = row.payload?.url || "/field";
   const locale = localeOf(user.locale);

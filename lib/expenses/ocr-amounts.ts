@@ -3,7 +3,7 @@
  * VAT apart from the net (HT). The AI sometimes repeats the net as the total and leaves the VAT at 0 %; the receipt's own
  * labelled totals (« Total HT », « TVA 17 % », « Total TTC » / « Net à payer ») are read here and win when they agree.
  * When nothing gives the VAT, the company's default rate is assumed (never 0 %), and the TTC read stays as it is.
- * Also: the project whose number or site address is printed on the invoice (one match only).
+ * Also: the project whose number, site address or name is printed on the invoice (best score, R19).
  */
 import { parseMoney } from "@/lib/tenders/parse-number";
 
@@ -135,21 +135,75 @@ function plain(value: string): string {
   return value.normalize("NFKD").replace(/[̀-ͯ]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
 }
 
+/** The number as letter / digit runs, matched with or without spaces or dashes between them (« PRJ-2026-003 », « PRJ 2026 003 », « PRJ2026003 »). */
+function numberPattern(number: string): RegExp | null {
+  const runs = plain(number).match(/[a-z]+|\d+/g) ?? [];
+  const compact = runs.join("");
+  if (compact.length < 4 || !/\d/.test(compact)) return null;
+  return new RegExp(`(?:^| )${runs.join(" ?")}(?= |$)`);
+}
+
+/** « 12 rue des Tilleuls » → « rue des tilleuls » (the street without its house number). */
+function streetName(street: string): string {
+  return street
+    .split(" ")
+    .filter((token) => !/^\d+[a-z]?$/.test(token))
+    .join(" ");
+}
+
+/** How strongly the receipt text points at this project (0 = not at all). */
+export function projectMatchScore(text: string, project: ProjectCandidate): number {
+  const plainText = plain(text);
+  const haystack = ` ${plainText} `;
+  const has = (needle: string) => needle.length > 0 && haystack.includes(` ${needle} `);
+  let score = 0;
+
+  const number = numberPattern(project.number ?? "");
+  if (number && number.test(plainText)) score += 100;
+
+  const street = plain(project.siteAddress?.street ?? "");
+  const name = streetName(street);
+  const postal = plain(project.siteAddress?.postalCode ?? "");
+  const city = plain(project.siteAddress?.city ?? "");
+  let streetFound = false;
+  if (street.length >= 6 && has(street)) {
+    score += 40;
+    streetFound = true;
+  } else if (name.length >= 6 && name.includes(" ") && has(name)) {
+    // The street name without the house number (« rue des Tilleuls »).
+    score += 30;
+    streetFound = true;
+  }
+  // The postal code or the city only back up a street: on their own they are usually the supplier's address.
+  if (streetFound && postal && has(postal)) score += 15;
+  if (streetFound && city.length >= 3 && has(city)) score += 10;
+
+  const projectName = plain(project.name ?? "");
+  const words = projectName.split(" ").filter(Boolean).length;
+  if (projectName.length >= 6 && words >= 2 && has(projectName)) score += words >= 3 ? 50 : 35;
+
+  return score;
+}
+
 /**
- * I6: the project named on the invoice: its number (« CH-2026-004 »), its site street with the postal code, or its
- * name when it is specific enough (3 words or more). Null unless exactly one project matches.
+ * I6: the project named on the invoice.
+ * Client report 17 Dec 2026 (R19): the matching was too strict. Each project is now scored: its number in any
+ * spacing (« PRJ-2026-003 », « PRJ 2026 003 », « PRJ2026003 »), its site street with or without the house number,
+ * backed by the postal code or the city, and its name from 2 words on. The best score wins; null when nothing matches
+ * or when two projects tie for the best score.
  */
 export function projectInText(text: string, projects: readonly ProjectCandidate[]): string | null {
-  const haystack = ` ${plain(text)} `;
-  const has = (needle: string) => needle.length > 0 && haystack.includes(` ${needle} `);
-  const matches = projects.filter((project) => {
-    const number = plain(project.number ?? "");
-    if (number.length >= 4 && /\d/.test(number) && has(number)) return true;
-    const street = plain(project.siteAddress?.street ?? "");
-    const postal = plain(project.siteAddress?.postalCode ?? "");
-    if (street.length >= 6 && postal && has(street) && has(postal)) return true;
-    const name = plain(project.name ?? "");
-    return name.split(" ").length >= 3 && has(name);
-  });
-  return matches.length === 1 ? matches[0].id : null;
+  let best: { id: string; score: number } | null = null;
+  let tie = false;
+  for (const project of projects) {
+    const score = projectMatchScore(text, project);
+    if (score <= 0) continue;
+    if (!best || score > best.score) {
+      best = { id: project.id, score };
+      tie = false;
+    } else if (score === best.score) {
+      tie = true;
+    }
+  }
+  return best && !tie ? best.id : null;
 }

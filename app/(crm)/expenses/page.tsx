@@ -27,6 +27,7 @@ import {
 
 import CrmShell from '@/components/crm-shell';
 import { ExpensePaymentDialog } from '@/components/expenses/expense-payment-dialog';
+import { UnlinkedSupplierActions } from '@/components/expenses/unlinked-supplier-actions';
 import { ExpensePaymentStatusBadge } from '@/components/expenses/expense-payment-status-badge';
 import { ExpenseFormDialog } from '@/components/expenses/expense-form-dialog';
 import { ExpenseMoneyDisplay } from '@/components/expenses/expense-money-display';
@@ -190,11 +191,12 @@ function getSupplierName(expense: ExpenseListItem, locale: 'en' | 'fr', supplier
 function UnlinkedSupplierBadge({ expense, locale }: { expense: ExpenseListItem; locale: 'en' | 'fr' }) {
   const { unlinkedSupplierName } = resolveExpenseDisplayTitle(expense, locale);
   if (!unlinkedSupplierName) return null;
-  const label = locale === 'fr' ? 'Fournisseur à créer' : 'Supplier to create';
+  // Client report 17 Dec 2026 (R18): a short neutral hint; the expense page offers « Créer le fournisseur » / « Rattacher ».
+  const label = locale === 'fr' ? 'Non rattaché' : 'Not linked';
   const hint =
     locale === 'fr'
-      ? `« ${unlinkedSupplierName} » a été lu sur le justificatif mais n'existe pas encore dans vos fournisseurs. Ouvrez la dépense pour le créer en un clic.`
-      : `"${unlinkedSupplierName}" was read on the receipt but is not in your suppliers yet. Open the expense to create it in one click.`;
+      ? `« ${unlinkedSupplierName} » a été lu sur le justificatif mais n'est rattaché à aucun fournisseur. Ouvrez la dépense pour le créer ou le rattacher.`
+      : `"${unlinkedSupplierName}" was read on the receipt but is not linked to a supplier. Open the expense to create or link it.`;
   return (
     <span
       title={hint}
@@ -393,6 +395,8 @@ export default function ExpensesPage() {
   const [settleExpenseTarget, setSettleExpenseTarget] = useState<ExpenseListItem | null>(null);
   const [addPaymentTarget, setAddPaymentTarget] = useState<ExpenseListItem | null>(null);
   const [paymentExpenseDetail, setPaymentExpenseDetail] = useState<ExpenseDetail | null>(null);
+  // Client report 17 Dec 2026 (R18): expenses whose receipt supplier was just created / linked from the payment dialog.
+  const [supplierLinkedExpenseIds, setSupplierLinkedExpenseIds] = useState<string[]>([]);
   const [paymentLoadingId, setPaymentLoadingId] = useState<string | null>(null);
   const [archiveTarget, setArchiveTarget] = useState<ExpenseListItem | null>(null);
   const [draftDeleteTarget, setDraftDeleteTarget] = useState<ExpenseListItem | null>(null);
@@ -1543,6 +1547,29 @@ export default function ExpensesPage() {
         return null;
       });
     }, 3000);
+  }
+
+  // Client report 17 Dec 2026 (R18): paying an expense whose receipt supplier is not linked offers to create / link it.
+  function renderPaymentSupplierPrompt(target: ExpenseListItem | null) {
+    if (!target || !canManageExpenses || supplierLinkedExpenseIds.includes(target._id)) return null;
+    const source = paymentExpenseDetail && paymentExpenseDetail._id === target._id ? paymentExpenseDetail : target;
+    if (source.supplierId) return null;
+    const { unlinkedSupplierName } = resolveExpenseDisplayTitle({ ...source, supplierId: undefined }, locale);
+    if (!unlinkedSupplierName) return null;
+    return (
+      <UnlinkedSupplierActions
+        expenseId={target._id}
+        supplierName={unlinkedSupplierName}
+        suppliers={suppliers}
+        locale={locale}
+        variant="prompt"
+        onSupplierCreated={refetchLookups}
+        onLinked={async () => {
+          setSupplierLinkedExpenseIds((previous) => [...previous, target._id]);
+          await Promise.all([refetch(), refetchLookups()]);
+        }}
+      />
+    );
   }
 
   function bumpCountsRefresh() {
@@ -3167,6 +3194,7 @@ export default function ExpensesPage() {
         receiptAttachment={paymentExpenseDetail?.attachments?.[0] ?? null}
         defaultPaymentMethod={paymentExpenseDetail?.paymentMethod ?? settleExpenseTarget?.paymentMethod ?? null}
         defaultPaidBy={paymentExpenseDetail?.paidBy ?? settleExpenseTarget?.paidBy ?? null}
+        supplierPrompt={renderPaymentSupplierPrompt(settleExpenseTarget)}
         blockedReason={
           settleExpenseTarget && !isExpenseReadyForPayment(paymentExpenseDetail ?? settleExpenseTarget)
             ? t.completeExpenseFirst
@@ -3206,6 +3234,7 @@ export default function ExpensesPage() {
         receiptAttachment={paymentExpenseDetail?.attachments?.[0] ?? null}
         defaultPaymentMethod={paymentExpenseDetail?.paymentMethod ?? addPaymentTarget?.paymentMethod ?? null}
         defaultPaidBy={paymentExpenseDetail?.paidBy ?? addPaymentTarget?.paidBy ?? null}
+        supplierPrompt={renderPaymentSupplierPrompt(addPaymentTarget)}
         blockedReason={
           addPaymentTarget && !isExpenseReadyForPayment(paymentExpenseDetail ?? addPaymentTarget)
             ? t.completeExpenseFirst

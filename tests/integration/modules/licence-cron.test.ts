@@ -88,7 +88,7 @@ describe("trial end → past_due → grace → suspended", () => {
     const day0 = await runOn(0);
     expect(day0).toMatchObject({ ran: true, totals: { pastDue: 1, grace: 0, suspended: 0, notified: 1, emailed: 1, failed: 0 } });
     expect((await sub(W.companyId)).status).toBe("past_due");
-    expect(mailsTo(W.adminEmail).map((mail) => mail.subject)).toEqual(["Your ROBY HUB trial has ended"]);
+    expect(mailsTo(W.adminEmail).map((mail) => mail.subject)).toEqual(["Your ROBY-HUB trial has ended"]);
     expect(mailsTo(W.adminEmail)[0].text).toContain("10/12/2026");
     expect(await Notification.find({ companyId: W.companyId }).select("type userId link").lean()).toEqual([
       expect.objectContaining({ type: "licence_changed", userId: W.adminId, link: "/settings/modules" }),
@@ -120,7 +120,7 @@ describe("trial end → past_due → grace → suspended", () => {
       ["cron:grace_ended", "grace", "suspended", null],
     ]);
     expect(stored.suspendedUserIds.map(String).sort()).toEqual([String(W.adminId), String(W.managerId)].sort());
-    expect(mailsTo(W.adminEmail).map((mail) => mail.subject)).toEqual(["Your ROBY HUB trial has ended", "Your ROBY HUB licence is in its grace period", "Your ROBY HUB account is suspended"]);
+    expect(mailsTo(W.adminEmail).map((mail) => mail.subject)).toEqual(["Your ROBY-HUB trial has ended", "Your ROBY-HUB licence is in its grace period", "Your ROBY-HUB account is suspended"]);
     expect(await Company.findOne({ _id: W.companyId }).select("status").lean()).toMatchObject({ status: "suspended" });
     expect(await User.countDocuments({ companyId: W.companyId, account_status: "active" })).toBe(0);
     expect((await getCompanyEntitlements(W.companyId))?.suspended).toBe(true);
@@ -172,7 +172,7 @@ describe("renewal reminder and cancelled licences", () => {
     expect((await runOn(3)).totals).toMatchObject({ renewalReminders: 1, emailed: 1 });
     expect((await runOn(3)).totals).toMatchObject({ renewalReminders: 0, emailed: 0 });
     expect((await runOn(9)).totals).toMatchObject({ renewalReminders: 0 });
-    expect(mailsTo(W.adminEmail).map((mail) => mail.subject)).toEqual(["Your ROBY HUB licence renews soon"]);
+    expect(mailsTo(W.adminEmail).map((mail) => mail.subject)).toEqual(["Your ROBY-HUB licence renews soon"]);
     expect(mailsTo(stripe.adminEmail)).toEqual([]);
     expect(await Notification.countDocuments({ companyId: W.companyId, type: "licence_renewal_reminder" })).toBe(1);
     expect((await sub(W.companyId)).lastRenewalReminderFor).toEqual(renewalDate);
@@ -193,7 +193,7 @@ describe("renewal reminder and cancelled licences", () => {
     expect(entitlements).toMatchObject({ expired: true });
     expect(entitlements?.featureFlags.construction).toBe(false);
     expect(entitlements?.modules.clients.entitled).toBe(true);
-    expect(mailsTo(W.adminEmail).map((mail) => mail.subject)).toEqual(["Your ROBY HUB licence has ended"]);
+    expect(mailsTo(W.adminEmail).map((mail) => mail.subject)).toEqual(["Your ROBY-HUB licence has ended"]);
   });
 
   it("a deleted company is skipped", async () => {

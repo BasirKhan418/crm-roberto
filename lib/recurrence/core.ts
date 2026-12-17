@@ -597,6 +597,7 @@ export async function autoSendRecurringInvoiceToClient({
       'CRM',
     pdfBuffer,
     locale,
+    logoUrl: (companyProfile?.logoUrl as string | null | undefined) ?? null,
     includeOnlinePayment: Boolean(paymentUrl),
   });
 }

@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { type ReactNode, useEffect, useState } from 'react';
 
 import { AlertTriangleIcon, ExternalLinkIcon, Loader2Icon } from 'lucide-react';
 import { toast } from 'sonner';
@@ -56,6 +56,8 @@ type ExpensePaymentDialogProps = {
   defaultPaidBy?: string | null;
   onCompleteExpense?: () => void;
   onSaved: () => Promise<void> | void;
+  /** Client report 17 Dec 2026 (R18): offer to create / link the supplier read on the receipt before paying. */
+  supplierPrompt?: ReactNode;
 };
 
 function pickAllowed(value: string | null | undefined, allowed: readonly string[]) {
@@ -101,6 +103,7 @@ export function ExpensePaymentDialog({
   defaultPaidBy,
   onCompleteExpense,
   onSaved,
+  supplierPrompt,
 }: ExpensePaymentDialogProps) {
   const [paymentMethod, setPaymentMethod] = useState('');
   const [paidBy, setPaidBy] = useState('');
@@ -406,6 +409,8 @@ export function ExpensePaymentDialog({
           <DialogTitle>{isSettleMode ? t.titleSettle : t.titleAddPayment}</DialogTitle>
           <DialogDescription>{isSettleMode ? t.descriptionSettle : t.descriptionAddPayment}</DialogDescription>
         </DialogHeader>
+
+        {supplierPrompt ? <div className="shrink-0">{supplierPrompt}</div> : null}
 
         <div
           className={cn(

@@ -38,7 +38,7 @@ export async function PATCH(request: NextRequest, { params }: RouteParams) {
     const auth = await authorizeCompanyRoute({ moduleKey: "projectMedia", action: "edit", feature: "construction" });
     if (!auth.success) return auth.response;
     const { id, mediaId } = await params;
-    const gate = await projectGate(auth, id);
+    const gate = await projectGate(auth, id, { write: true });
     if (!gate.ok) return gate.response;
     if (!(await findProjectMedia({ companyId: auth.companyObjectId, projectId: gate.access.project._id, mediaId }))) return notFound();
     const parsed = updateProjectMediaSchema.safeParse(await readJson(request));
@@ -67,7 +67,7 @@ export async function DELETE(request: NextRequest, { params }: RouteParams) {
     const auth = await authorizeCompanyRoute({ moduleKey: "projectMedia", action: "create", feature: "construction" });
     if (!auth.success) return auth.response;
     const { id, mediaId } = await params;
-    const gate = await projectGate(auth, id);
+    const gate = await projectGate(auth, id, { write: true });
     if (!gate.ok) return gate.response;
     const result = await softDeleteProjectMedia({
       companyId: auth.companyObjectId,

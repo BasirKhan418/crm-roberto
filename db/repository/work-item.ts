@@ -31,6 +31,8 @@ import { emitActivityChanged } from "@/lib/activity-events";
 import { invalidateConstructionDashboard } from "@/lib/construction/dashboard-cache";
 import { normaliseRetentionPercent } from "@/lib/construction/retention";
 import { splitSiteAddress } from "@/lib/quotes/terms";
+import { countryCodeOf, countryCodeOrFallback } from "@/lib/countries";
+import CompanyProfile from "@/db/models/CompanyProfile";
 import { invalidatePlanningCache } from "@/lib/planning/cache";
 import { normalizeQuoteLineKind } from "@/lib/quote-calculations";
 import { MATERIAL_NAME_MAX, MATERIAL_UNIT_MAX } from "@/lib/materials/constants";
@@ -96,6 +98,8 @@ type QuoteForProject = {
   projectId?: ObjectIdT | null;
   tenderDocumentId?: ObjectIdT | null;
   totalExcludingTax: number;
+  /** Client report 17 Dec 2026 B3/B4: overall discount (0 / missing = none). */
+  globalDiscountPercent?: number | null;
   lineItems: Array<QuoteLineForWorkItem & { productId?: ObjectIdT | null }>;
   vehicleId?: ObjectIdT | null;
   vehicleSnapshot?: Record<string, unknown> | null;
@@ -153,13 +157,25 @@ async function clientSiteAddress(scope: TenantScope, clientId: ObjectIdT) {
   if (!client) return undefined;
   const details = client.addressDetails ?? null;
   const street = [details?.streetNumber, details?.streetName].filter((part) => part && part.trim()).join(" ").trim() || client.address || null;
-  const country = details?.country && /^[A-Za-z]{2}$/.test(details.country.trim()) ? details.country.trim().toUpperCase() : undefined;
+  // Client report 17 Dec 2026 (R15): a country stored as a name (« Luxembourg ») becomes its ISO code.
+  const rawCountry = (details?.country ?? "").trim();
+  const country = countryCodeOf(rawCountry) ?? (/^[A-Za-z]{2}$/.test(rawCountry) ? rawCountry.toUpperCase() : undefined);
   return {
     street: street ? street.slice(0, 200) : null,
     postalCode: details?.postalCode ? details.postalCode.slice(0, 20) : null,
     city: details?.city ? details.city.slice(0, 120) : null,
     ...(country ? { country } : {}),
   };
+}
+
+/** Client report 17 Dec 2026 (R15): the address' country as an ISO code, else the company's country (profile). */
+async function withCompanyCountry<T extends { country?: string | null }>(companyId: ObjectIdT, address: T): Promise<T> {
+  const raw = (address.country ?? "").trim();
+  const own = countryCodeOf(raw) ?? (/^[A-Za-z]{2}$/.test(raw) ? raw.toUpperCase() : null);
+  if (own) return own === address.country ? address : { ...address, country: own };
+  const profile = await CompanyProfile.findOne({ companyId }).select("country").lean<{ country?: string | null } | null>();
+  const code = countryCodeOrFallback(address.country, profile?.country);
+  return code ? { ...address, country: code } : address;
 }
 
 async function existingProjectOf(companyId: ObjectIdT, quoteId: ObjectIdT, session: mongoose.ClientSession | null = null) {
@@ -406,7 +422,7 @@ export async function createProjectFromQuote(params: {
   if (!isValidId(params.quoteId)) return fail(404, "quoteProject.quoteNotFound");
   const companyId = oid(params.companyId);
   const quote = await Quote.findOne(scopedFilter(params.scope, "user", { _id: oid(params.quoteId) }))
-    .select("_id quoteNumber status signedStatus clientId clientSnapshot projectId tenderDocumentId totalExcludingTax lineItems vehicleId vehicleSnapshot subject siteAddress plannedStartDate plannedEndDate retentionPercent retentionMonths billToClientId billToSnapshot paymentSchedule")
+    .select("_id quoteNumber status signedStatus clientId clientSnapshot projectId tenderDocumentId totalExcludingTax globalDiscountPercent lineItems vehicleId vehicleSnapshot subject siteAddress plannedStartDate plannedEndDate retentionPercent retentionMonths billToClientId billToSnapshot paymentSchedule")
     .lean<QuoteForProject | null>();
   if (!quote) return fail(404, "quoteProject.quoteNotFound");
 
@@ -454,11 +470,13 @@ export async function createProjectFromQuote(params: {
   const budgetEuros = Math.round(quote.totalExcludingTax) / 100;
   // Test report v3 (I13, C6, I22): the chantier takes the quote's site address, dates, subject, retention and bill-to.
   const quoteSite = splitSiteAddress(quote.siteAddress);
-  const siteAddress =
+  const baseSiteAddress =
     params.input.siteAddress ??
     (quoteSite
       ? { street: quoteSite.street.slice(0, 200) || null, postalCode: quoteSite.postalCode || null, city: quoteSite.city.slice(0, 120) || null, ...(quoteSite.country ? { country: quoteSite.country } : {}) }
       : await clientSiteAddress(params.scope, quote.clientId));
+  // Client report 17 Dec 2026 (R15): a site address without a (recognised) country takes the company's country.
+  const siteAddress = baseSiteAddress ? await withCompanyCountry(companyId, baseSiteAddress) : baseSiteAddress;
   const quoteName = quote.subject?.trim() || `${clientName} · ${quote.quoteNumber}`.trim();
   const billTo = quote.billToClientId && String(quote.billToClientId) !== String(quote.clientId)
     ? { billToClientId: quote.billToClientId, billToSnapshot: quote.billToSnapshot ?? null }
@@ -470,7 +488,8 @@ export async function createProjectFromQuote(params: {
     const workflow = await getActiveWorkflow(companyId, "project");
     const step = workflow ? findStep(workflow, params.input.workflowStep) : null;
     const stepStatus = workflow && step ? statusForStep(workflow, step.key) : null;
-    if (!step || !stepStatus || stepStatus === "completed") return fail(400, "quoteProject.validation.invalidStatus", "workflowStep");
+    // Client report 17 Dec 2026 (R14): a step at « Prospect » (draft) is refused too — the quote is signed.
+    if (!step || !stepStatus || stepStatus === "completed" || stepStatus === "draft") return fail(400, "quoteProject.validation.invalidStatus", "workflowStep");
     chosenStep = step.key;
     status = stepStatus;
   }
@@ -533,7 +552,8 @@ export async function createProjectFromQuote(params: {
         project = { ...created.data, _id: oid(String(created.data._id)), clientId: oid(String(created.data.clientId)) } as Created["project"];
       }
 
-      const drafts = buildWorkItemsFromQuoteLines(quote.lineItems, () => new mongoose.Types.ObjectId());
+      // Client report 17 Dec 2026 B3/B4: the contract is the quote's net total (overall discount included).
+      const drafts = buildWorkItemsFromQuoteLines(quote.lineItems, () => new mongoose.Types.ObjectId(), quote.globalDiscountPercent ?? 0);
       if (drafts.length > 0) {
         await WorkItem.insertMany(
           drafts.map((draft) => ({

@@ -197,11 +197,15 @@ describe("§5.1 worked example through the routes", () => {
     const strip = (doc: Record<string, unknown> | null) => {
       const copy = { ...(doc ?? {}) };
       delete copy.creditedAmountExclTax;
+      delete copy.creditedAmountInclTax; // client report 17 Dec 2026 (I15): the TTC credited is stored too
       delete copy.updatedAt;
       return copy;
     };
     expect(p1After?.creditedAmountExclTax).toBe(20000);
-    expect(strip(p1After as Record<string, unknown>)).toEqual(strip(p1Before as Record<string, unknown>));
+    // Client report 17 Dec 2026 (I15): p1 was paid in full (recorded above without the status recompute); with the
+    // credit note nothing is left to pay, so it is marked paid.
+    expect(p1After?.status).toBe("paid");
+    expect(strip({ ...(p1After as Record<string, unknown>), status: undefined })).toEqual(strip({ ...(p1Before as Record<string, unknown>), status: undefined }));
     const afterCredit = await summary();
     expect(afterCredit).toMatchObject({ I: 1100000, R: 20000, WB: 1100000, W: 1120000, WNI: 20000 });
     expect(afterCredit.creditNotes.map((row) => row.number)).toEqual(["AV-2026-001"]);

@@ -12,7 +12,7 @@ import type { getQuoteById } from '@/db/repository/quote';
 import { extractClientSnapshot } from '@/lib/address';
 import { buildPdfExtras } from '@/lib/custom-fields/pdf-server';
 import type { QuotePdfCompany, QuotePdfQuote } from '@/lib/pdf/QuotePdfTemplate';
-import { computeQuoteLine } from '@/lib/quote-calculations';
+import { computeQuoteLine, computeQuoteTotalsFromComputedLines } from '@/lib/quote-calculations';
 import { scopedFilter, type TenantScope } from '@/lib/tenant';
 import { supplySplitFor } from '@/lib/vehicles/supply-split-server';
 import type { VehicleSnapshot } from '@/lib/vehicles/format';
@@ -25,10 +25,15 @@ export type QuoteTotals = {
   totalExcludingTax: number;
   totalVat: number;
   totalIncludingTax: number;
+  /** Client report 17 Dec 2026 B3/B4: overall discount (percent, amount), Σ line net and the VAT per rate. */
+  globalDiscountPercent: number;
+  globalDiscountExcludingTax: number;
+  linesExcludingTax: number;
+  vatByRate: Array<{ rate: number; base: number; vat: number }>;
 };
 
 /** Lines and totals recomputed from the base data (stored totals are never trusted). */
-export function computeQuotePdfLines(quote: Pick<QuoteForPdf, 'lineItems'>) {
+export function computeQuotePdfLines(quote: Pick<QuoteForPdf, 'lineItems'> & { globalDiscountPercent?: number | null }) {
   const computedLines = quote.lineItems.map((item) =>
     computeQuoteLine({
       kind: item.kind,
@@ -59,16 +64,8 @@ export function computeQuotePdfLines(quote: Pick<QuoteForPdf, 'lineItems'>) {
       unit: item.unit ?? null,
     };
   });
-  const totals = computedLines.reduce<QuoteTotals>(
-    (acc, line) => ({
-      totalExcludingTaxBeforeDiscount: acc.totalExcludingTaxBeforeDiscount + line.totalExcludingTaxBeforeDiscount,
-      totalDiscountExcludingTax: acc.totalDiscountExcludingTax + line.discountAmountExcludingTax,
-      totalExcludingTax: acc.totalExcludingTax + line.totalExcludingTax,
-      totalVat: acc.totalVat + line.vatAmount,
-      totalIncludingTax: acc.totalIncludingTax + line.totalIncludingTax,
-    }),
-    { totalExcludingTaxBeforeDiscount: 0, totalDiscountExcludingTax: 0, totalExcludingTax: 0, totalVat: 0, totalIncludingTax: 0 }
-  );
+  // Client report 17 Dec 2026 B3/B4: same totals as the editor and the stored quote, overall discount included.
+  const totals: QuoteTotals = computeQuoteTotalsFromComputedLines(computedLines, quote.globalDiscountPercent ?? 0);
   return { lineItems, totals };
 }
 

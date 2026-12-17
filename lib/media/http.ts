@@ -6,6 +6,7 @@ import { NextResponse } from "next/server";
 import type { CompanyRouteAccess } from "@/lib/company-route-access";
 import { canViewProjectFinancials } from "@/lib/financials/access";
 import { canViewMaterialCost } from "@/lib/materials/cost-access";
+import { createI18nKey } from "@/lib/i18n/messages";
 import { assertProjectAccess, type ProjectAccessResult } from "@/lib/projects/access";
 import type { TimelineViewer } from "@/lib/projects/timeline";
 import { getEffectiveModulePermissions } from "@/lib/role-matrix";
@@ -14,9 +15,18 @@ import { QuotaExceededError, quotaExceededResponse } from "@/lib/usage/quotas";
 type Granted = Extract<CompanyRouteAccess, { success: true }>;
 
 /** Project gate of every media / timeline route (404 for another company's, a deleted or an unreachable project). */
-export async function projectGate(auth: Granted, projectId: string): Promise<{ ok: true; access: Extract<ProjectAccessResult, { ok: true }> } | { ok: false; response: NextResponse }> {
+export async function projectGate(
+  auth: Granted,
+  projectId: string,
+  options: { write?: boolean } = {}
+): Promise<{ ok: true; access: Extract<ProjectAccessResult, { ok: true }> } | { ok: false; response: NextResponse }> {
   const access = await assertProjectAccess({ companyId: auth.companyObjectId, projectId, userId: auth.user.id, role: auth.user.role });
   if (!access.ok) return { ok: false, response: NextResponse.json({ success: false, message: access.message }, { status: 404 }) };
+  // Client report 17 Dec 2026 (I4): no new photo / change on a cancelled project. A closed (completed) project still
+  // takes photos: lifting the reserves of the completion report needs them.
+  if (options.write && access.project.status === "cancelled") {
+    return { ok: false, response: NextResponse.json({ success: false, code: "project_read_only", message: createI18nKey("projects.cancelledNoWork") }, { status: 409 }) };
+  }
   return { ok: true, access };
 }
 

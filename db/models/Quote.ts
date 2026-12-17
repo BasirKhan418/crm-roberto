@@ -306,6 +306,21 @@ const QuoteSchema = new mongoose.Schema(
       min: 0,
     },
 
+    // Client report 17 Dec 2026 B3/B4: overall quote discount, applied after the line discounts
+    // (lib/quote-calculations.ts computeQuoteTotalsFromComputedLines). 0 = none (every older quote).
+    globalDiscountPercent: {
+      type: Number,
+      min: [0, "Discount cannot be negative"],
+      max: [100, "Discount cannot exceed 100"],
+      default: 0,
+    },
+    // Its amount in cents (excl. VAT), included in totalDiscountExcludingTax.
+    globalDiscountExcludingTax: {
+      type: Number,
+      min: 0,
+      default: 0,
+    },
+
     // ── Optional fields ───────────────────────────────────────────────────────
 
     // Optional comment left by the client when they reject the quote

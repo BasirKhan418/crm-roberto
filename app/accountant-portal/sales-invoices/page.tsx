@@ -96,7 +96,7 @@ const salesCopy = {
     next: 'Next',
     exVat: 'ex VAT',
     ticketAction: 'Create ticket',
-    ticketActionHint: 'Open an invoice-linked thread in ROBY HUB',
+    ticketActionHint: 'Open an invoice-linked thread in ROBY-HUB',
     ticketActionCompact: 'Create ticket',
     pdfAction: 'Open PDF',
     ticketDialogTitle: 'Create invoice ticket',
@@ -156,7 +156,7 @@ const salesCopy = {
     next: 'Suiv',
     exVat: 'HT',
     ticketAction: 'Créer un ticket',
-    ticketActionHint: 'Ouvrir un fil lié à la facture dans ROBY HUB',
+    ticketActionHint: 'Ouvrir un fil lié à la facture dans ROBY-HUB',
     ticketActionCompact: 'Créer un ticket',
     pdfAction: 'Ouvrir PDF',
     ticketDialogTitle: 'Créer un ticket facture',
@@ -188,6 +188,7 @@ const salesCopy = {
 } as const;
 
 const STATUS_ROW_BG: Record<InvoiceStatus, string> = {
+  draft: 'transparent',
   unpaid: 'rgba(100, 116, 139, 0.04)',
   partial_paid: 'rgba(217, 119, 6, 0.06)',
   paid: 'rgba(34, 197, 94, 0.05)',
@@ -195,6 +196,7 @@ const STATUS_ROW_BG: Record<InvoiceStatus, string> = {
 };
 
 const STATUS_ACCENT: Record<InvoiceStatus, string> = {
+  draft: '#94a3b8',
   unpaid: '#475569',
   partial_paid: '#b45309',
   paid: '#15803d',

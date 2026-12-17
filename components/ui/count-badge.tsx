@@ -1,3 +1,4 @@
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { cn } from '@/lib/utils';
 
 export type CountBadgeTone = 'green' | 'orange' | 'red' | 'blue' | 'slate';
@@ -22,6 +23,7 @@ export function CountBadge({
   title,
   className,
   decorative = false,
+  tooltip = false,
 }: {
   count: number;
   tone?: CountBadgeTone;
@@ -29,12 +31,17 @@ export function CountBadge({
   className?: string;
   /** Hidden from assistive technologies when the count is announced elsewhere (e.g. aria-describedby). */
   decorative?: boolean;
+  /**
+   * Client report 17 Dec 2026 (R13): show `title` in a visible tooltip on hover / focus (the native title alone was
+   * not noticed). Needs a TooltipProvider above (the app sidebar has one).
+   */
+  tooltip?: boolean;
 }) {
   if (count <= 0) {
     return null;
   }
 
-  return (
+  const badge = (
     <span
       className={cn(
         'inline-flex h-5 min-w-5 items-center justify-center rounded-full px-1.5 text-[10px] font-bold leading-none text-white',
@@ -44,15 +51,26 @@ export function CountBadge({
       title={title}
       aria-label={decorative ? undefined : title}
       aria-hidden={decorative ? true : undefined}
+      data-tooltip={tooltip && title ? title : undefined}
     >
       {formatBadgeCount(count)}
     </span>
+  );
+  if (!tooltip || !title) return badge;
+  return (
+    <Tooltip>
+      <TooltipTrigger asChild>{badge}</TooltipTrigger>
+      <TooltipContent side="right" sideOffset={6}>
+        {title}
+      </TooltipContent>
+    </Tooltip>
   );
 }
 
 export function CountBadgeRow({
   items,
   className,
+  tooltip = false,
 }: {
   items: Array<{
     count: number;
@@ -60,6 +78,8 @@ export function CountBadgeRow({
     title?: string;
   }>;
   className?: string;
+  /** Client report 17 Dec 2026 (R13): each badge explains itself in a visible tooltip. */
+  tooltip?: boolean;
 }) {
   const visibleItems = items.filter((item) => item.count > 0);
 
@@ -75,6 +95,7 @@ export function CountBadgeRow({
           count={item.count}
           tone={item.tone}
           title={item.title}
+          tooltip={tooltip}
         />
       ))}
     </span>

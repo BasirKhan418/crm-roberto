@@ -806,14 +806,14 @@ export async function getProjectSummary(params: {
     await Promise.all([
       Quote.find({ companyId, projectId }).sort({ date: -1 }).limit(LINK_LIMIT)
         .select("_id quoteNumber status date totalExcludingTax clientId").lean<Array<Record<string, unknown>>>(),
-      Invoice.find({ companyId, projectId }).sort({ date: -1 }).limit(LINK_LIMIT)
+      Invoice.find({ companyId, projectId, status: { $in: ["draft", "unpaid", "partial_paid", "paid", "overdue"] } }).sort({ date: -1 }).limit(LINK_LIMIT)
         .select("_id invoiceNumber status date dueDate totalExcludingTax clientId invoiceKind").lean<Array<Record<string, unknown>>>(),
       Expense.find(expenseFilter).sort({ expenseDate: -1 }).limit(LINK_LIMIT)
         .select("_id notes supplierRef expenseDate dueDate paymentStatus amountExclVatCents status").lean<Array<Record<string, unknown>>>(),
       ClientAttachment.find({ companyId, projectId }).sort({ createdAt: -1 }).limit(LINK_LIMIT)
         .select("_id fileName fileType fileSize createdAt").lean<Array<Record<string, unknown>>>(),
       Quote.countDocuments({ companyId, projectId }),
-      Invoice.countDocuments({ companyId, projectId }),
+      Invoice.countDocuments({ companyId, projectId, status: { $in: ["draft", "unpaid", "partial_paid", "paid", "overdue"] } }), // I8: drafts are linked documents too
       Expense.countDocuments(expenseFilter),
       ClientAttachment.countDocuments({ companyId, projectId }),
       count("documents"),

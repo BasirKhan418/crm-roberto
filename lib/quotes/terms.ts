@@ -13,6 +13,8 @@ export type QuoteTermsSource = {
   retentionPercent?: number | null;
   retentionMonths?: number | null;
   billToClientId?: string | null;
+  /** Client report 17 Dec 2026 B3/B4: overall discount (%). */
+  globalDiscountPercent?: number | null;
 };
 
 export type QuoteTermsState = {
@@ -23,6 +25,7 @@ export type QuoteTermsState = {
   paymentSchedule: Array<{ label: string; percent: string }>;
   retentionPercent: string;
   retentionMonths: string;
+  globalDiscountPercent: string;
 };
 
 export type QuoteTermsPayload = {
@@ -33,6 +36,7 @@ export type QuoteTermsPayload = {
   paymentSchedule: Array<{ label: string; percent: number }>;
   retentionPercent: number;
   retentionMonths: number;
+  globalDiscountPercent: number;
 };
 
 function isoDay(value: string | Date | null | undefined): string {
@@ -54,6 +58,7 @@ export function termsFromQuote(source: QuoteTermsSource | null | undefined): Quo
     paymentSchedule: (source?.paymentSchedule ?? []).map((step) => ({ label: step.label ?? '', percent: percentText(step.percent) })),
     retentionPercent: source?.retentionPercent ? percentText(source.retentionPercent) : '0',
     retentionMonths: String(source?.retentionMonths ?? 12),
+    globalDiscountPercent: source?.globalDiscountPercent ? percentText(source.globalDiscountPercent) : '0',
   };
 }
 
@@ -84,7 +89,18 @@ export function termsErrors(state: QuoteTermsState): Record<string, string> {
   }
   const retention = number(state.retentionPercent || '0');
   if (!Number.isFinite(retention) || retention < 0 || retention > 10) errors.retentionPercent = 'quoteTerms.validation.retentionRange';
+  // Client report 17 Dec 2026 B3/B4: overall discount 0–100 %, 2 decimals.
+  const discount = number(state.globalDiscountPercent || '0');
+  if (!Number.isFinite(discount) || discount < 0 || discount > 100 || Math.abs(discount * 100 - Math.round(discount * 100)) > 1e-6) {
+    errors.globalDiscountPercent = 'quoteTerms.validation.globalDiscountRange';
+  }
   return errors;
+}
+
+/** Client report 17 Dec 2026 B3/B4: the overall discount of the form (0 when empty or invalid). */
+export function globalDiscountOf(state: Pick<QuoteTermsState, 'globalDiscountPercent'>): number {
+  const value = number(state.globalDiscountPercent || '0');
+  return Number.isFinite(value) && value > 0 && value <= 100 ? Math.round(value * 100) / 100 : 0;
 }
 
 export function termsPayload(state: QuoteTermsState): QuoteTermsPayload {
@@ -100,6 +116,7 @@ export function termsPayload(state: QuoteTermsState): QuoteTermsPayload {
       .map((step) => ({ label: step.label.trim().slice(0, 80), percent: number(step.percent) })),
     retentionPercent: Number.isFinite(retention) ? retention : 0,
     retentionMonths: Number.isFinite(months) ? Math.min(120, Math.max(0, months)) : 12,
+    globalDiscountPercent: globalDiscountOf(state),
   };
 }
 

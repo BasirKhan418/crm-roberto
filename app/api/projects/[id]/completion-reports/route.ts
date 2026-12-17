@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 
-import { createCompletionReport, listCompletionReports } from "@/db/repository/completion-report";
+import { completionClientEmail, createCompletionReport, listCompletionReports } from "@/db/repository/completion-report";
 import { authorizeCompanyRoute } from "@/lib/company-route-access";
 import { COMPLETION_MODULE, completionActorOf, completionGate } from "@/lib/construction/completion-http";
 import { canViewProjectFinancials } from "@/lib/financials/access";
@@ -18,8 +18,12 @@ export async function GET(_request: NextRequest, { params }: RouteParams) {
     const { id } = await params;
     const gate = await completionGate(auth, id);
     if (!gate.ok) return gate.response;
-    const items = await listCompletionReports({ companyId: auth.companyObjectId, projectId: gate.project._id, canViewMoney: await canViewProjectFinancials(auth) });
-    return NextResponse.json({ success: true, items });
+    const [items, clientEmail] = await Promise.all([
+      listCompletionReports({ companyId: auth.companyObjectId, projectId: gate.project._id, canViewMoney: await canViewProjectFinancials(auth) }),
+      // Client report 17 Dec 2026 (R22): the on-site signer's e-mail defaults to the client's.
+      completionClientEmail({ companyId: auth.companyObjectId, clientId: gate.project.clientId }),
+    ]);
+    return NextResponse.json({ success: true, items, clientEmail });
   } catch (error) {
     return internalError("GET /api/projects/[id]/completion-reports", error);
   }

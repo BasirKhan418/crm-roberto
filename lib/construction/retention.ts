@@ -62,9 +62,47 @@ export function retainedAmountOf(invoice: { retention?: InvoiceRetention | null 
  * Every "amount due" (payment status, online payment, reminders) uses this, so a progress invoice is paid once its net
  * is paid, and the retention becomes due when it is released.
  */
-export function payableTotalOf(invoice: { totalIncludingTax?: number | null; retention?: InvoiceRetention | null } | null | undefined): number {
+export type PayableInvoiceFields = {
+  totalIncludingTax?: number | null;
+  totalExcludingTax?: number | null;
+  retention?: InvoiceRetention | null;
+  invoiceKind?: string | null;
+  creditedAmountExclTax?: number | null;
+  creditedAmountInclTax?: number | null;
+};
+
+/**
+ * Client report 17 Dec 2026 (I14/I15): TTC already credited on an invoice by its credit notes, cents. Credit notes
+ * written since then store it (creditedAmountInclTax); older ones only stored the amount excluding VAT, so it is
+ * converted at the invoice's own TTC / HT ratio.
+ */
+export function creditedInclTaxOf(invoice: PayableInvoiceFields | null | undefined): number {
   const total = Math.max(0, Math.round(finite(invoice?.totalIncludingTax)));
-  return Math.max(0, total - retainedAmountOf(invoice));
+  const stored = Math.round(finite(invoice?.creditedAmountInclTax));
+  if (stored > 0) return Math.min(total, stored);
+  const creditedExcl = finite(invoice?.creditedAmountExclTax);
+  const totalExcl = finite(invoice?.totalExcludingTax);
+  if (creditedExcl <= 0 || totalExcl <= 0) return 0;
+  return Math.min(total, roundCents((creditedExcl * total) / totalExcl));
+}
+
+/**
+ * What the client still owes on an invoice before payments: TTC − TTC credited by credit notes − retention still
+ * withheld (reduced in proportion to the credit), cents. A credit note itself is never due (0). Client report 17 Dec
+ * 2026 (I14/I15): every "reste à payer" (screen, PDF, reminder e-mail, online payment, lists, exports) uses this.
+ */
+export function payableTotalOf(invoice: PayableInvoiceFields | null | undefined): number {
+  if (invoice?.invoiceKind === "credit_note") return 0;
+  const total = Math.max(0, Math.round(finite(invoice?.totalIncludingTax)));
+  const credited = creditedInclTaxOf(invoice);
+  const retained = retainedAmountOf(invoice);
+  const retainedAfterCredit = retained > 0 ? retentionAfterCredits(retained, total, credited) : 0;
+  return Math.max(0, total - credited - retainedAfterCredit);
+}
+
+/** Client report 17 Dec 2026: what is left to pay once `paid` cents are received (never negative). */
+export function remainingDueOf(invoice: PayableInvoiceFields | null | undefined, paid: number): number {
+  return Math.max(0, payableTotalOf(invoice) - Math.max(0, Math.round(finite(paid))));
 }
 
 /**

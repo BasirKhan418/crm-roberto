@@ -169,11 +169,13 @@ const sidebarMessages = {
       quoteRejected: (n: number) => `${n} declined quote${n === 1 ? '' : 's'} not opened yet`,
       pending: (n: number) => `${n} new pending`,
       rejected: (n: number) => `${n} new rejected`,
-      paid: (n: number) => `${n} new paid`,
-      overdue: (n: number) => `${n} new overdue`,
-      unreadTickets: (n: number) => `${n} unread tickets`,
-      unpaidExpenses: (n: number) => `${n} unpaid expenses`,
-      overdueExpenses: (n: number) => `${n} overdue expenses`,
+      // Client report 17 Dec 2026 (R13): explicit, pluralised texts (shown in the badges' tooltips).
+      paid: (n: number) => `${n} paid invoice${n === 1 ? '' : 's'} not opened yet`,
+      overdue: (n: number) => `${n} overdue invoice${n === 1 ? '' : 's'} not opened yet`,
+      invoicePending: (n: number) => `${n} invoice${n === 1 ? '' : 's'} awaiting payment, not opened yet`,
+      unreadTickets: (n: number) => `${n} unread ticket${n === 1 ? '' : 's'}`,
+      unpaidExpenses: (n: number) => `${n} unpaid expense${n === 1 ? '' : 's'}`,
+      overdueExpenses: (n: number) => `${n} overdue expense${n === 1 ? '' : 's'}`,
     },
     nav: {
       field: "My day",
@@ -205,11 +207,13 @@ const sidebarMessages = {
       quoteRejected: (n: number) => `${n} devis refusé${n > 1 ? 's' : ''} pas encore ouvert${n > 1 ? 's' : ''}`,
       pending: (n: number) => `${n} nouveau(x) en attente`,
       rejected: (n: number) => `${n} nouveau(x) refusé(s)`,
-      paid: (n: number) => `${n} nouvelle(s) payée(s)`,
-      overdue: (n: number) => `${n} nouvelle(s) en retard`,
-      unreadTickets: (n: number) => `${n} ticket(s) non lu(s)`,
-      unpaidExpenses: (n: number) => `${n} dépense(s) impayée(s)`,
-      overdueExpenses: (n: number) => `${n} dépense(s) en retard`,
+      // Client report 17 Dec 2026 (R13): textes explicites et accordés (affichés dans l'infobulle des pastilles).
+      paid: (n: number) => `${n} facture${n > 1 ? 's' : ''} payée${n > 1 ? 's' : ''} pas encore ouverte${n > 1 ? 's' : ''}`,
+      overdue: (n: number) => `${n} facture${n > 1 ? 's' : ''} en retard pas encore ouverte${n > 1 ? 's' : ''}`,
+      invoicePending: (n: number) => `${n} facture${n > 1 ? 's' : ''} en attente de paiement, pas encore ouverte${n > 1 ? 's' : ''}`,
+      unreadTickets: (n: number) => `${n} ticket${n > 1 ? 's' : ''} non lu${n > 1 ? 's' : ''}`,
+      unpaidExpenses: (n: number) => `${n} dépense${n > 1 ? 's' : ''} impayée${n > 1 ? 's' : ''}`,
+      overdueExpenses: (n: number) => `${n} dépense${n > 1 ? 's' : ''} en retard`,
     },
     nav: {
       field: "Ma journée",
@@ -334,7 +338,7 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
         case "invoices":
           return [
             { count: badges.invoices.paid, tone: "green", title: t.badgeTitles.paid(badges.invoices.paid) },
-            { count: badges.invoices.pending, tone: "orange", title: t.badgeTitles.pending(badges.invoices.pending) },
+            { count: badges.invoices.pending, tone: "orange", title: t.badgeTitles.invoicePending(badges.invoices.pending) },
             { count: badges.invoices.overdue, tone: "red", title: t.badgeTitles.overdue(badges.invoices.overdue) },
           ]
         case "tickets":
@@ -483,7 +487,8 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
                           <Link href={entry.url} aria-current={entry.active ? "page" : undefined} data-testid={`nav-${entry.key}`}>
                             {ICONS[entry.key]}
                             <span>{labelOf(entry.key)}</span>
-                            <CountBadgeRow items={entry.badges} />
+                            {/* Client report 17 Dec 2026 (R13): the dots explain themselves on hover / focus. */}
+                            <CountBadgeRow items={entry.badges} tooltip />
                           </Link>
                         </SidebarMenuButton>
                       </SidebarMenuItem>

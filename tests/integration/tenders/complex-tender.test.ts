@@ -58,7 +58,7 @@ describe.each(FILES)("pipeline on $file", ({ file, mimeType }) => {
     const byNumber = (number: string) => rows.find((row) => row.number === number)!;
     expect(byNumber("01.3")).toMatchObject({ quantity: 1, unitPriceExcludingTax: 0, issues: [] });
     expect(byNumber("01.4")).toMatchObject({ quantity: 1, unitPriceExcludingTax: 0, issues: [] });
-    expect(byNumber("VAR-1")).toMatchObject({ unitPriceExcludingTax: -1200, option: true });
+    expect(byNumber("VAR-1")).toMatchObject({ unitPriceExcludingTax: -680, option: true });
     expect(rows.filter((row) => row.option).map((row) => row.number)).toEqual(COMPLEX_EXPECTED.options);
     // VAT of the document on every article (B4: it was empty in the PDF).
     expect(rows.filter((row) => row.kind === "item").every((row) => row.vatRate === COMPLEX_EXPECTED.vatRate)).toBe(true);
@@ -76,11 +76,15 @@ describe.each(FILES)("pipeline on $file", ({ file, mimeType }) => {
       plannedStart: COMPLEX_EXPECTED.plannedStart,
       validityDays: COMPLEX_EXPECTED.validityDays,
     });
-    expect(documentInfo.clientName).toContain("Copropriété Résidence Les Tilleuls");
+    // Client report 17 Dec 2026 B3/B4: the owner and its syndic are read apart.
+    expect(documentInfo.clientName).toBe(COMPLEX_EXPECTED.clientName);
+    expect(documentInfo.syndicName).toBe(COMPLEX_EXPECTED.syndicName);
+    expect(documentInfo.paymentTerms).toBe(COMPLEX_EXPECTED.paymentTerms);
     expect(documentInfo.totals).toMatchObject({
       beforeDiscount: COMPLEX_EXPECTED.totals.beforeDiscount,
       discountPercent: COMPLEX_EXPECTED.totals.discountPercent,
       excludingTax: COMPLEX_EXPECTED.totals.excludingTax,
+      vat: COMPLEX_EXPECTED.totals.vat,
       includingTax: COMPLEX_EXPECTED.totals.includingTax,
       vatRate: COMPLEX_EXPECTED.vatRate,
     });
@@ -141,27 +145,33 @@ describe("review and quote", () => {
       subject: string;
       validityDays: number;
       siteAddress: string | null;
+      globalDiscountPercent: number;
       totalExcludingTax: number;
+      totalDiscountExcludingTax: number;
+      totalVat: number;
+      totalIncludingTax: number;
       lineItems: Array<{ kind: string; name: string; number: string | null; discountPercentage: number }>;
     }>();
     expect(quote!.subject).toBe(COMPLEX_EXPECTED.subject);
     expect(quote!.validityDays).toBe(90);
     expect(quote!.siteAddress).toBe(COMPLEX_EXPECTED.siteAddress);
-    // 3 % applied to every article: the quote matches the document's total after discount, within the rounding of
-    // unit prices to the cent (quote lines store whole-cent unit prices): at most 0.01 % of the total.
-    const net = Math.round(COMPLEX_EXPECTED.totals.excludingTax * 100);
-    expect(Math.abs(quote!.totalExcludingTax - net)).toBeLessThanOrEqual(Math.round(net * 0.0001));
+    // Client report 17 Dec 2026 B3/B4: the 3 % is the overall discount of the quote; the totals match the document
+    // to the cent (no tolerance any more).
+    expect(quote!.globalDiscountPercent).toBe(3);
+    expect(quote!.totalDiscountExcludingTax).toBe(COMPLEX_EXPECTED.quote.globalDiscount);
+    expect(quote!.totalExcludingTax).toBe(COMPLEX_EXPECTED.quote.totalExcludingTax);
+    expect(quote!.totalVat).toBe(COMPLEX_EXPECTED.quote.totalVat);
+    expect(quote!.totalIncludingTax).toBe(COMPLEX_EXPECTED.quote.totalIncludingTax);
     const option = quote!.lineItems.find((line) => line.number === "VAR-1")!;
     expect(option.kind).toBe("note");
     expect(option.name).toContain("(non comprise dans le total)");
-    expect(option.name).toMatch(/−?-?\s?10\s?384,80/);
     // Plain spaces only: the PDF fonts have no narrow no-break space (it printed "-10/384,80 €").
     expect(option.name).not.toMatch(/[\u00a0\u202f]/);
-    expect(option.name).toContain("10 384,80 €");
-    // PM / Inclus lines are at 0 € (no discount); the others carry 3 %, give or take the rounding of the unit price.
-    const priced = quote!.lineItems.filter((line) => line.kind === "item" && !["01.3", "01.4"].includes(line.number ?? ""));
-    expect(priced.length).toBeGreaterThan(10);
-    expect(priced.filter((line) => Math.abs(line.discountPercentage - 3) > 0.1)).toEqual([]);
+    expect(option.name).toContain("5 884,72 €");
+    // The lines keep the document's unit prices: no per-line discount.
+    const items = quote!.lineItems.filter((line) => line.kind === "item");
+    expect(items.length).toBeGreaterThan(10);
+    expect(items.filter((line) => line.discountPercentage !== 0)).toEqual([]);
   });
 
   it("I9: an article without a quantity stays « to check » even when marked checked", async () => {

@@ -131,7 +131,8 @@ describe("claim payment allocation", () => {
     expect((await InsuranceClaim.findById(id).lean<{ status: string }>())!.status).toBe("invoiced");
   });
 
-  it("a deleted invoice frees its payer; the claim goes back to completed", async () => {
+  // Client report 17 Dec 2026 (I8): an issued invoice is never deleted; the claim stays invoiced (a credit note corrects it).
+  it("an issued claim invoice is not deleted; the claim stays invoiced", async () => {
     const id = await newClaim();
     await decide(id, { kind: "approved", repairAmount: 100000, approvedAmount: 100000 });
     // Approved in full without deductible: only the insurer owes something.
@@ -142,11 +143,9 @@ describe("claim payment allocation", () => {
     const invoiceId = (await created.json()).item.invoiceId;
     expect((await InsuranceClaim.findById(id).lean<{ status: string }>())!.status).toBe("invoiced");
 
-    expect((await deleteInvoiceRoute(request(`/api/invoices/${invoiceId}`, "DELETE"), params(invoiceId))).status).toBe(200);
-    const claim = await InsuranceClaim.findById(id).lean<{ status: string; history: Array<{ kind: string; data?: { deleted?: boolean } }> }>();
-    expect(claim!.status).toBe("completed");
-    expect(claim!.history.at(-1)).toMatchObject({ kind: "invoice", data: { deleted: true } });
-    expect((await invoice(id, "insurer")).status).toBe(201);
+    expect((await deleteInvoiceRoute(request(`/api/invoices/${invoiceId}`, "DELETE"), params(invoiceId))).status).toBe(409);
+    const claim = await InsuranceClaim.findById(id).lean<{ status: string }>();
+    expect(claim!.status).toBe("invoiced");
   });
 
   it("customer pays VAT: the insurer invoice has no VAT, the customer pays the VAT on the insurer share", async () => {

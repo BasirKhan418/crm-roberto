@@ -49,8 +49,8 @@ const messages = {
       accountSuspendedIn: 'Your access to {company} is suspended. Contact its administrator.',
       accountRevoked: 'Your access to this company has been revoked. Contact its administrator.',
       accountRevokedIn: 'You no longer have access to {company}. Ask its administrator for a new invitation.',
-      companySuspended: 'This company is suspended. Contact its administrator or ROBY HUB support.',
-      companySuspendedIn: '{company} is suspended. Contact its administrator or ROBY HUB support.',
+      companySuspended: 'This company is suspended. Contact its administrator or ROBY-HUB support.',
+      companySuspendedIn: '{company} is suspended. Contact its administrator or ROBY-HUB support.',
       accountTemporarilyLocked: 'Your account is temporarily locked. Please try again later.',
       invalidPassword: 'Invalid password.',
       loginSuccessful: 'Login successful.',
@@ -203,6 +203,7 @@ const messages = {
       },
       invoice: {
         unpaid: 'Unpaid',
+        draft: 'Draft',
         partial_paid: 'Partially paid',
         paid: 'Paid',
         overdue: 'Overdue',
@@ -239,6 +240,7 @@ const messages = {
         quote_client_replied: 'Client replied',
         quote_status_changed: 'Status changed',
         invoice_created: 'Created',
+        invoice_issued: 'Issued',
         invoice_reminder_sent: 'Reminder sent',
         invoice_reminder_failed: 'Reminder failed',
         invoice_reminder_skipped: 'Reminder skipped',
@@ -319,6 +321,7 @@ const messages = {
           cancelled: 'Quote cancelled',
         },
         invoice_created: 'Invoice created',
+        invoice_issued: 'Invoice issued',
         invoice_reminder_sent: 'Reminder sent',
         invoice_reminder_failed: 'Reminder failed',
         invoice_reminder_skipped: 'Reminder skipped',
@@ -381,6 +384,10 @@ const messages = {
         validity: 'Validity: {count} days',
         signingLink: 'Secure signing link: {signUrl}',
         signingExpiry: 'This link expires in 30 days.',
+      },
+      reminder: {
+        documentLabel: 'Reminder – Invoice',
+        formalNoticeLabel: 'Formal notice – Invoice',
       },
       sendInvoice: {
         subject: 'Invoice {invoiceNumber} - {amount}',
@@ -828,6 +835,12 @@ const messages = {
       lastGenerated: 'Last generated',
     },
     invoices: {
+      draft: {
+        notIssued: 'This invoice is a draft: issue it first.',
+        alreadyIssued: 'This invoice is already issued. Corrections go through a credit note.',
+        missingAddress: "The client has no address: an invoice must state the client's address. Add it to the client, or confirm to issue anyway.",
+        issuedNotDeletable: 'An issued invoice cannot be deleted (continuous numbering). Cancel it with a credit note.',
+      },
       tabs: {
         payments: 'Payments',
       },
@@ -888,8 +901,8 @@ const messages = {
       accountSuspendedIn: 'Votre accès à {company} est suspendu. Contactez son administrateur.',
       accountRevoked: 'Votre accès à cette entreprise a été révoqué. Contactez son administrateur.',
       accountRevokedIn: "Vous n'avez plus accès à {company}. Demandez une nouvelle invitation à son administrateur.",
-      companySuspended: 'Cette entreprise est suspendue. Contactez son administrateur ou le support ROBY HUB.',
-      companySuspendedIn: "L'entreprise {company} est suspendue. Contactez son administrateur ou le support ROBY HUB.",
+      companySuspended: 'Cette entreprise est suspendue. Contactez son administrateur ou le support ROBY-HUB.',
+      companySuspendedIn: "L'entreprise {company} est suspendue. Contactez son administrateur ou le support ROBY-HUB.",
       accountTemporarilyLocked: 'Votre compte est temporairement verrouillé. Réessayez plus tard.',
       invalidPassword: 'Mot de passe invalide.',
       loginSuccessful: 'Connexion réussie.',
@@ -1042,6 +1055,7 @@ const messages = {
       },
       invoice: {
         unpaid: 'Impayée',
+        draft: 'Brouillon',
         partial_paid: 'Partiellement payée',
         paid: 'Payée',
         overdue: 'En retard',
@@ -1078,6 +1092,7 @@ const messages = {
         quote_client_replied: 'Le client a répondu',
         quote_status_changed: 'Statut modifié',
         invoice_created: 'Créée',
+        invoice_issued: 'Émise',
         invoice_reminder_sent: 'Relance envoyée',
         invoice_reminder_failed: 'Échec relance',
         invoice_reminder_skipped: 'Relance ignorée',
@@ -1158,6 +1173,7 @@ const messages = {
           cancelled: 'Devis annulé',
         },
         invoice_created: 'Facture créée',
+        invoice_issued: 'Facture émise',
         invoice_reminder_sent: 'Relance envoyée',
         invoice_reminder_failed: 'Échec de la relance',
         invoice_reminder_skipped: 'Relance ignorée',
@@ -1220,6 +1236,10 @@ const messages = {
         validity: 'Validité : {count} jours',
         signingLink: 'Lien sécurisé pour signer : {signUrl}',
         signingExpiry: 'Ce lien expire dans 30 jours.',
+      },
+      reminder: {
+        documentLabel: 'Rappel – Facture',
+        formalNoticeLabel: 'Mise en demeure – Facture',
       },
       sendInvoice: {
         subject: 'Facture {invoiceNumber} - {amount}',
@@ -1667,6 +1687,12 @@ const messages = {
       lastGenerated: 'Dernière génération',
     },
     invoices: {
+      draft: {
+        notIssued: "Cette facture est un brouillon : émettez-la d'abord.",
+        alreadyIssued: 'Cette facture est déjà émise. Les corrections passent par un avoir.',
+        missingAddress: "Le client n'a pas d'adresse : une facture doit mentionner l'adresse du client. Complétez la fiche client, ou confirmez pour émettre quand même.",
+        issuedNotDeletable: 'Une facture émise ne peut pas être supprimée (numérotation continue). Annulez-la par un avoir.',
+      },
       tabs: {
         payments: 'Paiements',
       },
@@ -1922,6 +1948,10 @@ export function getInvoiceStatusLabel(locale: TranslationLocale, status: string)
 const LEGACY_INVOICE_NUMBER = /^(?:FAC|INV)-\d{4}-\d+$/i;
 
 export function formatInvoiceDisplayNumber(locale: TranslationLocale, invoiceNumber: string): string {
+  // Client report 17 Dec 2026 (I8): a draft has no number yet (placeholder DRAFT-<id>).
+  if (invoiceNumber.startsWith('DRAFT-')) {
+    return locale === 'fr' ? 'Brouillon' : 'Draft';
+  }
   // M02/B5: numbers from a custom company pattern are displayed exactly as issued.
   const parts = LEGACY_INVOICE_NUMBER.test(invoiceNumber.trim()) ? splitInvoiceReference(invoiceNumber) : null;
   if (!parts) {

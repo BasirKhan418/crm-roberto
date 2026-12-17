@@ -4,7 +4,7 @@ import { PublicAmendmentView } from '@/components/projects/amendments/PublicAmen
 
 /** M07/F2: the customer's amendment page (no CRM shell, no login, never indexed; public in proxy.ts). */
 export const metadata: Metadata = {
-  title: 'ROBY HUB',
+  title: 'ROBY-HUB',
   robots: { index: false, follow: false, nocache: true, googleBot: { index: false, follow: false } },
   referrer: 'no-referrer',
 };

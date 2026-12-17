@@ -8,6 +8,8 @@ export interface InvoicesActionCount {
   partialPaidCount: number;
   paidCount: number;
   overdueCount: number;
+  /** Client report 17 Dec 2026 (I8): drafts (not issued yet). */
+  draftCount: number;
 }
 
 interface UseInvoicesActionCountOptions {
@@ -21,6 +23,7 @@ export function useInvoicesActionCount(refreshKey = 0, options?: UseInvoicesActi
     partialPaidCount: 0,
     paidCount: 0,
     overdueCount: 0,
+    draftCount: 0,
   });
 
   useEffect(() => {
@@ -29,12 +32,13 @@ export function useInvoicesActionCount(refreshKey = 0, options?: UseInvoicesActi
     async function fetchCounts() {
       try {
         const clientQuery = options?.clientId ? `&clientId=${encodeURIComponent(options.clientId)}` : '';
-        const [allRes, unpaidRes, partialRes, paidRes, overdueRes] = await Promise.all([
+        const [allRes, unpaidRes, partialRes, paidRes, overdueRes, draftRes] = await Promise.all([
           fetch(`/api/invoices?limit=1${clientQuery}`, { cache: 'no-store' }),
-          fetch(`/api/invoices?status=unpaid&excludeOverdue=true&limit=1${clientQuery}`, { cache: 'no-store' }),
+          fetch(`/api/invoices?status=unpaid&includePartial=true&excludeOverdue=true&limit=1${clientQuery}`, { cache: 'no-store' }),
           fetch(`/api/invoices?status=partial_paid&excludeOverdue=true&limit=1${clientQuery}`, { cache: 'no-store' }),
           fetch(`/api/invoices?status=paid&limit=1${clientQuery}`, { cache: 'no-store' }),
           fetch(`/api/invoices?status=overdue&limit=1${clientQuery}`, { cache: 'no-store' }),
+          fetch(`/api/invoices?status=draft&limit=1${clientQuery}`, { cache: 'no-store' }),
         ]);
 
         if (cancelled) return;
@@ -44,6 +48,7 @@ export function useInvoicesActionCount(refreshKey = 0, options?: UseInvoicesActi
         const partialPayload = partialRes.ok ? ((await partialRes.json()) as { pagination?: { total?: number } }) : null;
         const paidPayload = paidRes.ok ? ((await paidRes.json()) as { pagination?: { total?: number } }) : null;
         const overduePayload = overdueRes.ok ? ((await overdueRes.json()) as { pagination?: { total?: number } }) : null;
+        const draftPayload = draftRes.ok ? ((await draftRes.json()) as { pagination?: { total?: number } }) : null;
 
         if (!cancelled) {
           setCounts({
@@ -52,6 +57,7 @@ export function useInvoicesActionCount(refreshKey = 0, options?: UseInvoicesActi
             partialPaidCount: partialPayload?.pagination?.total ?? 0,
             paidCount: paidPayload?.pagination?.total ?? 0,
             overdueCount: overduePayload?.pagination?.total ?? 0,
+            draftCount: draftPayload?.pagination?.total ?? 0,
           });
         }
       } catch {

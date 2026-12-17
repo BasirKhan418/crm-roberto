@@ -13,7 +13,8 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { apiFieldErrors, apiMessageText } from '@/hooks/business-query';
 import { issueBilling, previewBilling, type BillingDraft, type IssueBody } from '@/hooks/useProjectBilling';
-import { WIZARD_KINDS, wizardRequest, type UiLocale, type WizardKind } from '@/lib/construction/billing-ui';
+import { WIZARD_KINDS, preselectedScheduleStep, scheduleStepsForKind, wizardRequest, type UiLocale, type WizardKind } from '@/lib/construction/billing-ui';
+import type { ScheduleEntryView } from '@/hooks/useProjectBilling';
 import { businessToday } from '@/lib/calendar/view';
 import { translate } from '@/lib/i18n/messages';
 import { cn } from '@/lib/utils';
@@ -37,6 +38,7 @@ export function NewInvoiceWizard({
   clientHasAddress = null,
   billedClientId = null,
   prefill,
+  scheduleEntries = [],
   onOpenChange,
   onIssued,
 }: {
@@ -47,6 +49,8 @@ export function NewInvoiceWizard({
   clientHasAddress?: boolean | null;
   billedClientId?: string | null;
   prefill?: WizardPrefill | null;
+  /** Client report 17 Dec 2026 (B5): the project's schedule, to link the invoice to the step it settles. */
+  scheduleEntries?: ScheduleEntryView[];
   onOpenChange: (open: boolean) => void;
   onIssued: () => void;
 }) {
@@ -67,9 +71,17 @@ export function NewInvoiceWizard({
   const [cc, setCc] = useState<string[]>([]);
   const [issuing, setIssuing] = useState<'issue' | 'send' | null>(null);
   const headingRef = useRef<HTMLHeadingElement | null>(null);
-  const scheduleEntryId = prefill?.scheduleEntryId;
+  // Client report 17 Dec 2026 (B5): the step this invoice settles — chosen on the last step (preselected), or the
+  // entry « Vérifier et émettre » opened the wizard for. "" = the server's own match.
+  const [chosenStepId, setChosenStepId] = useState<string | null>(null);
+  const stepChoices = scheduleStepsForKind(scheduleEntries, kind);
+  const preselectedStepId = preselectedScheduleStep(scheduleEntries, kind, kind ? wizardRequest(kind, valueText, vatText) : null);
+  const scheduleEntryId = prefill?.scheduleEntryId ?? ((chosenStepId ?? preselectedStepId) || undefined);
+  const chosenStep = stepChoices.find((entry) => entry._id === scheduleEntryId) ?? null;
 
   const isAdvance = kind === 'advance_percent' || kind === 'advance_fixed';
+  // Client report 17 Dec 2026 (R10): « Suivant » stays disabled on an error or when the preview has nothing to invoice.
+  const nothingToInvoice = Boolean(draft && draft.totals.totalIncludingTax <= 0 && draft.invoiceKind !== 'final');
 
   async function runPreview(nextKind: WizardKind | null, nextValue: string, nextVat: string): Promise<void> {
     setFormError(null);
@@ -333,7 +345,7 @@ export function NewInvoiceWizard({
             className="space-y-3"
             onSubmit={(event) => {
               event.preventDefault();
-              if (draft) setStep(4);
+              if (draft && !nothingToInvoice && !formError) setStep(4);
             }}
             noValidate
           >
@@ -347,12 +359,17 @@ export function NewInvoiceWizard({
             ) : (
               <BillingPreviewView draft={draft} locale={locale} />
             )}
+            {nothingToInvoice ? (
+              <p className="rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-sm text-amber-900 dark:border-amber-900/50 dark:bg-amber-950/30 dark:text-amber-200" data-testid="billing-wizard-nothing">
+                {locale === 'fr' ? 'Rien à facturer pour le moment : saisissez un avancement ou choisissez un autre type de facture.' : 'Nothing to invoice yet: record progress or choose another invoice type.'}
+              </p>
+            ) : null}
             {formAlert}
             {footer(
               <>
                 {cancelButton}
                 {backButton(isAdvance ? 2 : 1)}
-                <Button type="submit" className="min-h-11 sm:min-h-9" disabled={!draft || previewing} data-testid="billing-wizard-next">
+                <Button type="submit" className="min-h-11 sm:min-h-9" disabled={!draft || previewing || nothingToInvoice || Boolean(formError)} data-testid="billing-wizard-next">
                   {t('wizard.next')}
                 </Button>
               </>
@@ -415,6 +432,39 @@ export function NewInvoiceWizard({
             <EmailChipsInput id="billing-wizard-cc" label={t('issue.ccLabel')} hint={t('issue.ccHint')} value={cc} onChange={setCc} locale={locale} disabled={issuing !== null} testId="billing-cc" />
             {errorText('cc')}
 
+            {!prefill?.scheduleEntryId && stepChoices.length > 0 ? (
+              <div className="space-y-1.5" data-testid="billing-wizard-schedule-step">
+                <Label htmlFor="billing-wizard-step">{locale === 'fr' ? "Étape de l'échéancier" : 'Schedule step'}</Label>
+                <select
+                  id="billing-wizard-step"
+                  className="h-10 w-full rounded-md border border-input bg-background px-2 text-sm sm:h-9"
+                  value={scheduleEntryId ?? ''}
+                  onChange={(event) => setChosenStepId(event.target.value)}
+                  disabled={issuing !== null}
+                >
+                  <option value="">{locale === 'fr' ? 'Aucune étape (rapprochement automatique)' : 'No step (automatic match)'}</option>
+                  {stepChoices.map((entry) => {
+                    const done = entry.status === 'issued' || entry.status === 'skipped';
+                    const name = entry.label?.trim() || translate(locale, `billing.ui.schedule.type.${entry.type}`);
+                    const valueLabel = entry.mode === 'percent' && typeof entry.value === 'number' ? ` ${entry.value} %` : '';
+                    const date = new Intl.DateTimeFormat(locale === 'fr' ? 'fr-FR' : 'en-GB', { timeZone: 'UTC' }).format(new Date(`${entry.plannedDate}T00:00:00Z`));
+                    const state = entry.status === 'issued' ? (locale === 'fr' ? ' — déjà facturée' : ' — already invoiced') : entry.status === 'skipped' ? (locale === 'fr' ? ' — ignorée' : ' — skipped') : '';
+                    return (
+                      <option key={entry._id} value={entry._id} disabled={done}>
+                        {`${name}${valueLabel} · ${date}${state}`}
+                      </option>
+                    );
+                  })}
+                </select>
+                <p className="text-xs text-muted-foreground">
+                  {chosenStep
+                    ? (locale === 'fr' ? "L'étape passera à « Facturée » avec cette facture." : 'The step will be marked « Invoiced » with this invoice.')
+                    : stepChoices.some((entry) => entry.status === 'planned' || entry.status === 'proposed')
+                      ? (locale === 'fr' ? "Aucune étape choisie : l'échéancier ne sera mis à jour que si le montant correspond exactement à une étape." : 'No step chosen: the schedule is only updated when the amount matches a step exactly.')
+                      : (locale === 'fr' ? "Toutes les étapes de ce type sont déjà facturées : cette facture s'ajoute à l'échéancier." : 'Every step of this kind is already invoiced: this invoice comes on top of the schedule.')}
+                </p>
+              </div>
+            ) : null}
             {clientHasAddress === false ? (
               <div className="flex items-start gap-2 rounded-xl border border-red-300 bg-red-50 p-3 text-sm text-red-950 dark:border-red-800 dark:bg-red-950/40 dark:text-red-100" role="alert" data-testid="billing-missing-address-warning">
                 <AlertTriangleIcon className="mt-0.5 size-4 shrink-0" aria-hidden />

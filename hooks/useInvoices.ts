@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { localizeServerMessage } from "@/lib/i18n/client-locale";
 
-export type InvoiceStatus = 'unpaid' | 'partial_paid' | 'paid' | 'overdue';
+export type InvoiceStatus = 'draft' | 'unpaid' | 'partial_paid' | 'paid' | 'overdue';
 export type InvoiceStatusFilter = 'all' | InvoiceStatus;
 export type InvoiceSort = 'number_desc' | 'number_asc' | 'date' | 'amount';
 
@@ -26,7 +26,9 @@ export interface InvoiceListItem {
   depositPaidAt?: string | null;
   amountPaid?: number;
   remainingAmount?: number;
-  paymentProgressPercent?: number;
+  /** null for a credit note (nothing to pay). */
+  paymentProgressPercent?: number | null;
+  projectId?: string | null;
   recurrence?: {
     isActive?: boolean;
   };
@@ -41,10 +43,13 @@ export interface InvoiceListItem {
   clientSnapshot: {
     fullName: string;
     email?: string | null;
+    address?: string | null;
+    addressDetails?: { streetNumber?: string | null; streetName?: string | null; postalCode?: string | null; city?: string | null; country?: string | null } | null;
   };
   /** M07 (additive): absent = standard; project invoices, credit notes and credited invoices are immutable. */
   invoiceKind?: 'standard' | 'advance' | 'progress' | 'final' | 'credit_note' | null;
   creditedAmountExclTax?: number | null;
+  creditedAmountInclTax?: number | null;
 }
 
 interface InvoicesApiResponse {
@@ -108,6 +113,10 @@ export function useInvoices(
     // the list matches the sidebar badges and the "Overdue" tab.
     if (filter === 'unpaid' || filter === 'partial_paid') {
       params.set('excludeOverdue', 'true');
+    }
+    // Client report 17 Dec 2026 (I15): "Impayées" lists what the "Impayées" card counts (partially paid included).
+    if (filter === 'unpaid') {
+      params.set('includePartial', 'true');
     }
 
     const normalizedSearch = search.trim();

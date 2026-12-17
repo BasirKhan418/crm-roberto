@@ -7,7 +7,15 @@ import { normalizeQuoteLineKind, QUOTE_LINE_KINDS } from '@/lib/quote-calculatio
 import { ADVANCE_MODES, CREDIT_NOTE_REASON_MAX, INVOICE_KINDS } from '@/lib/construction/constants';
 import { CLAIM_PAYERS } from '@/lib/garage/claims';
 
-export const INVOICE_STATUS = ["unpaid", "partial_paid", "paid", "overdue"] as const;
+/**
+ * Client report 17 Dec 2026 (I8): "draft" = an invoice being prepared (editable, deletable, placeholder number
+ * DRAFT-<id>, no legal number). Issuing it allocates the next number of the series and locks it; corrections then
+ * go through a credit note.
+ */
+export const INVOICE_STATUS = ["draft", "unpaid", "partial_paid", "paid", "overdue"] as const;
+
+/** Placeholder number of a draft invoice: never in the legal series, unique per company. */
+export const DRAFT_INVOICE_NUMBER_PREFIX = "DRAFT-";
 
 const InvoiceLineItemSchema = new mongoose.Schema(
   {
@@ -424,6 +432,11 @@ const InvoiceSchema = new mongoose.Schema(
       type: Date,
       default: null,
     },
+    /** Client report 17 Dec 2026 (I8): when a draft was issued (number allocated, document locked). */
+    issuedAt: {
+      type: Date,
+      default: null,
+    },
     // Short object/subject label for quick invoice identification.
     subject: {
       type: String,
@@ -436,7 +449,7 @@ const InvoiceSchema = new mongoose.Schema(
       required: true,
       enum: {
         values: INVOICE_STATUS,
-        message: "Status must be unpaid, partial_paid, paid, or overdue",
+        message: "Status must be draft, unpaid, partial_paid, paid, or overdue",
       },
       default: "unpaid",
     },
@@ -482,6 +495,10 @@ const InvoiceSchema = new mongoose.Schema(
       required: true,
       min: 0,
     },
+    // Client report 17 Dec 2026 B3/B4: overall discount of the quote this invoice comes from (0 = none), applied
+    // after the line discounts; its amount (cents) is already deducted from totalExcludingTax.
+    globalDiscountPercent: { type: Number, default: 0, min: 0, max: 100 },
+    globalDiscountExcludingTax: { type: Number, default: 0, min: 0 },
     depositPercentage: {
       type: Number,
       default: 100,
@@ -580,6 +597,8 @@ const InvoiceSchema = new mongoose.Schema(
     claimPayer: { type: String, enum: [...CLAIM_PAYERS, null], default: null },
     creditNoteReason: { type: String, default: null, trim: true, maxlength: CREDIT_NOTE_REASON_MAX },
     creditedAmountExclTax: { type: Number, default: 0, min: 0 },
+    /** Client report 17 Dec 2026 (I14/I15): TTC credited by credit notes, deducted from the amount due. */
+    creditedAmountInclTax: { type: Number, default: 0, min: 0 },
     recipients: { type: [{ type: String, lowercase: true, trim: true }], default: undefined },
     sendHistory: { type: [InvoiceSendHistorySchema], default: undefined },
     scheduleEntryId: { type: mongoose.Schema.Types.ObjectId, default: null },
@@ -631,8 +650,17 @@ InvoiceSchema.pre("validate", function computeDepositAmount() {
   // M07-D6: a credit note is numbered in its own series (Counter "creditNote:<year>", AV-YYYY-NNN). It carries no
   // invoiceNumberYear/Sequence, so the invoice-series unique indexes (partial on numbers) never see it.
   const isCreditNote = (this as { invoiceKind?: string | null }).invoiceKind === 'credit_note';
-  const parsedInvoiceNumber = this.invoiceNumberPattern || isCreditNote ? null : parseInvoiceNumber(this.invoiceNumber);
-  if (isCreditNote) {
+  const isDraft = this.status === 'draft';
+  const parsedInvoiceNumber = this.invoiceNumberPattern || isCreditNote || isDraft ? null : parseInvoiceNumber(this.invoiceNumber);
+  if (isDraft) {
+    // Client report 17 Dec 2026 (I8): a draft never holds a number of the legal series.
+    if (!this.invoiceNumber || !this.invoiceNumber.startsWith(DRAFT_INVOICE_NUMBER_PREFIX)) {
+      this.invalidate('invoiceNumber', 'A draft invoice has a placeholder number only');
+    }
+    this.invoiceNumberYear = null;
+    this.invoiceNumberSequence = null;
+    this.invoiceNumberPattern = null;
+  } else if (isCreditNote) {
     if (!this.invoiceNumber || !this.invoiceNumberPattern) {
       this.invalidate('invoiceNumber', 'A credit note needs its number and numbering pattern');
     }
@@ -691,6 +719,43 @@ preInvoiceHook(["updateOne", "findOneAndUpdate", "updateMany"], function () {
     update.$set = { ...$set, ownerHasUnread: true };
     query.setUpdate(update);
   }
+});
+
+/**
+ * Client report 17 Dec 2026 (I8): a draft is not an issued invoice. Every list, count and aggregation of invoices
+ * (KPIs, dashboards, client totals, exports, reminders, project finance, accountant…) leaves drafts out by default.
+ * A query sees drafts only when it asks for them: a status condition naming "draft" (the invoice list) or an explicit
+ * _id (one or several given invoices). findOne / updates are not filtered (the invoice page, edit, issue, delete).
+ */
+const FIRST_ONLY_STAGES = new Set(["$geoNear", "$search", "$searchMeta", "$collStats", "$indexStats", "$vectorSearch"]);
+
+export function invoiceFilterAsksForDrafts(filter: unknown): boolean {
+  if (!filter || typeof filter !== "object") return false;
+  const record = filter as Record<string, unknown>;
+  if ("_id" in record) return true;
+  if ("status" in record && JSON.stringify(record.status ?? null).includes('"draft"')) return true;
+  for (const key of ["$and", "$or", "$nor"]) {
+    const list = record[key];
+    if (Array.isArray(list) && list.some((entry) => invoiceFilterAsksForDrafts(entry))) return true;
+  }
+  return false;
+}
+
+const NOT_DRAFT = { status: { $ne: "draft" } };
+
+preInvoiceHook(["find", "countDocuments"], function () {
+  const query = this as mongoose.Query<unknown, InvoiceDocument>;
+  if (invoiceFilterAsksForDrafts(query.getFilter())) return;
+  query.and([NOT_DRAFT]);
+});
+
+preInvoiceHook("aggregate", function () {
+  const aggregate = this as mongoose.Aggregate<unknown>;
+  const pipeline = aggregate.pipeline() as unknown as Array<Record<string, unknown>>;
+  const first = pipeline[0];
+  if (first && "$match" in first && invoiceFilterAsksForDrafts(first.$match)) return;
+  const at = first && FIRST_ONLY_STAGES.has(Object.keys(first)[0] ?? "") ? 1 : 0;
+  pipeline.splice(at, 0, { $match: NOT_DRAFT });
 });
 
 // M10/B2 (M10-D2): the per-user uniques unique_user_invoice_number / unique_user_invoice_number_sequence are dropped by

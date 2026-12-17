@@ -1,6 +1,7 @@
 'use client';
 
 import useSWR from 'swr';
+import { clientAddressMissing } from '@/lib/invoices/mandatory';
 
 import { sendBusinessRequest } from '@/hooks/business-query';
 import { fetchJson, type ApiError } from '@/hooks/useCustomFields';
@@ -178,10 +179,8 @@ export function useClientBillingContact(clientId: string | null): { email: strin
   });
   const client = data?.data?.client;
   const email = (client?.billingEmail || client?.email || '').trim().toLowerCase();
-  const details = client?.addressDetails;
-  const hasAddress = client
-    ? Boolean(client.address?.trim() || details?.street?.trim() || details?.streetName?.trim() || (details?.postalCode?.trim() && details?.city?.trim()))
-    : null;
+  // Client report 17 Dec 2026 (I8): one rule for every invoice screen (lib/invoices/mandatory).
+  const hasAddress = client ? !clientAddressMissing(client) : null;
   return { email: email || null, hasAddress };
 }
 

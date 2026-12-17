@@ -20,7 +20,8 @@ import { clientPayloadFromName, sameClientName } from '@/lib/tenders/document-in
 /** Luxembourg standard VAT rate, used when the company has no default (M04/F2). */
 export const FALLBACK_VAT_RATE = 17;
 
-export type ValidateValues = { clientId: string; date: string; defaultVatRate: number; title: string; projectId: string };
+/** Client report 17 Dec 2026 B3/B4: billToClientId carries the syndic the document names (empty = the client). */
+export type ValidateValues = { clientId: string; billToClientId: string; date: string; defaultVatRate: number; title: string; projectId: string };
 
 function todayIso(): string {
   const now = new Date();
@@ -32,6 +33,8 @@ function todayIso(): string {
  * company defaults or 17 %, optional project). The workspace saves pending edits, then POSTs /validate.
  * v3 I14: the subject and VAT rate come from the document when it gives them; when the document names a maître
  * d'ouvrage other than the chosen client, a warning offers to use the matching client or to create it.
+ * Client report 17 Dec 2026 B3/B4: the owner (maître d'ouvrage) and the syndic are shown apart; the syndic is
+ * proposed as "Facturer à" (matching client preselected, or created in one click).
  */
 export function ValidateDialog({
   open,
@@ -45,7 +48,7 @@ export function ValidateDialog({
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  initial: { clientId: string | null; projectId: string | null; title: string; documentClientName?: string | null };
+  initial: { clientId: string | null; projectId: string | null; title: string; documentClientName?: string | null; documentSyndicName?: string | null };
   defaultVatRate: number;
   canViewProjects: boolean;
   busy: boolean;
@@ -59,6 +62,11 @@ export function ValidateDialog({
   const [pickerRefresh, setPickerRefresh] = useState(0);
   const [creatingClient, setCreatingClient] = useState(false);
   const [clientId, setClientId] = useState(initial.clientId ?? '');
+  const syndicName = initial.documentSyndicName?.trim() || null;
+  const syndicMatch = syndicName ? (clients.find((client) => sameClientName(client.fullName, syndicName)) ?? null) : null;
+  const [billToChoice, setBillToChoice] = useState<string | null>(null);
+  // The syndic's client is proposed once the client list has loaded, until the user picks another one.
+  const billToClientId = billToChoice ?? syndicMatch?._id ?? '';
   const [date, setDate] = useState(todayIso);
   const [vat, setVat] = useState(String(defaultVatRate));
   const [title, setTitle] = useState(initial.title);
@@ -74,7 +82,7 @@ export function ValidateDialog({
     if (!Number.isFinite(rate) || rate < 0 || rate > 100 || vat.trim() === '') next.defaultVatRate = translate(locale, 'tenders.validation.vatInvalid');
     setLocalErrors(next);
     if (Object.keys(next).length > 0) return;
-    onSubmit({ clientId, date, defaultVatRate: rate, title: title.trim(), projectId });
+    onSubmit({ clientId, billToClientId: billToClientId && billToClientId !== clientId ? billToClientId : '', date, defaultVatRate: rate, title: title.trim(), projectId });
   }
 
   const documentName = initial.documentClientName?.trim() || null;
@@ -82,24 +90,24 @@ export function ValidateDialog({
   const match = documentName ? (clients.find((client) => sameClientName(client.fullName, documentName)) ?? null) : null;
   const mismatch = documentName !== null && !(chosen && sameClientName(chosen.fullName, documentName));
 
-  async function createDocumentClient() {
-    if (!documentName) return;
+  async function createDocumentClient(name: string | null = documentName, select: (id: string) => void = setClientId) {
+    if (!name) return;
     setCreatingClient(true);
     try {
       const response = await fetch('/api/clients', {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
-        body: JSON.stringify(clientPayloadFromName(documentName)),
+        body: JSON.stringify(clientPayloadFromName(name)),
       });
       const body = (await response.json().catch(() => ({}))) as { data?: { _id?: string }; message?: string };
       if (!response.ok || !body.data?._id) {
         toast.error(body.message ? apiMessageText(locale, body.message) : translate(locale, 'tenderInfo.createFailed'));
         return;
       }
-      setClientId(body.data._id);
+      select(body.data._id);
       setPickerRefresh((value) => value + 1);
       await refetchClients();
-      toast.success(translate(locale, 'tenderInfo.clientCreated', { name: documentName }));
+      toast.success(translate(locale, 'tenderInfo.clientCreated', { name }));
     } catch {
       toast.error(translate(locale, 'tenderInfo.createFailed'));
     } finally {
@@ -142,6 +150,27 @@ export function ValidateDialog({
             </div>
           ) : null}
         </div>
+        {syndicName ? (
+          <div className="space-y-1.5" data-testid="review-validate-bill-to">
+            <Label htmlFor="review-validate-bill-to-input">{t('billTo')}</Label>
+            <p className="text-xs text-muted-foreground">{t('billToHint').replace('{name}', syndicName)}</p>
+            <ClientPicker inputId="review-validate-bill-to-input" value={billToClientId} onChange={setBillToChoice} onClientSelected={() => undefined} inline refreshKey={pickerRefresh} />
+            {!syndicMatch ? (
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                className="h-auto max-w-full whitespace-normal py-1.5 text-left"
+                disabled={creatingClient}
+                onClick={() => void createDocumentClient(syndicName, setBillToChoice)}
+                data-testid="review-validate-create-syndic"
+              >
+                {creatingClient ? <Loader2Icon className="size-4 animate-spin" aria-hidden /> : null}
+                {translate(locale, 'tenderInfo.createClient', { name: syndicName })}
+              </Button>
+            ) : null}
+          </div>
+        ) : null}
         <div className="grid gap-4 sm:grid-cols-2">
           <div className="space-y-1.5">
             <Label htmlFor="review-validate-date">{t('date')}</Label>

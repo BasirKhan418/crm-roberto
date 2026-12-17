@@ -154,3 +154,33 @@ export function paidStatusKey(status: string): "paid" | "partial" | "overdue" | 
   if (status === "overdue") return "overdue";
   return "unpaid";
 }
+
+/**
+ * Client report 17 Dec 2026 (B5): the schedule steps a wizard invoice can settle — the open steps of the same kind —
+ * and the one preselected: for a deposit the step with the same percentage / amount, otherwise the earliest open one.
+ * "" = let the server match (same kind, same amount to the cent).
+ */
+export type ScheduleStepChoice = { _id: string; type: string; mode: string; value: number | null; label: string | null; plannedDate: string; status: string };
+
+export function scheduleStepsForKind<T extends ScheduleStepChoice>(entries: readonly T[], kind: WizardKind | null): T[] {
+  if (!kind) return [];
+  const type = kind === "advance_percent" || kind === "advance_fixed" ? "advance" : kind === "progress" ? "progress" : kind === "final" ? "final" : null;
+  if (!type) return [];
+  return [...entries]
+    .filter((entry) => (type === "advance" ? entry.type === "advance" || entry.type === "fixed" : entry.type === type))
+    .sort((a, b) => a.plannedDate.localeCompare(b.plannedDate));
+}
+
+export function preselectedScheduleStep(entries: readonly ScheduleStepChoice[], kind: WizardKind | null, request: BillingRequest | null): string {
+  const open = scheduleStepsForKind(entries, kind).filter((entry) => entry.status === "planned" || entry.status === "proposed");
+  if (open.length === 0) return "";
+  if (request && request.kind === "advance") {
+    const same = open.find((entry) =>
+      request.mode === "percent"
+        ? entry.mode === "percent" && typeof entry.value === "number" && Math.abs(entry.value - (request.value ?? Number.NaN)) < 0.001
+        : entry.mode !== "percent" && typeof entry.value === "number" && Math.abs(entry.value - (request.value ?? Number.NaN)) <= 1
+    );
+    return same?._id ?? "";
+  }
+  return open[0]._id;
+}

@@ -116,7 +116,7 @@ test.describe("M04 API contract gaps", () => {
     let projectId: string | null = null;
     try {
       for (const to of ["sent", "accepted"]) await expectStatus(await send(request, "PATCH", `/api/quotes/${quoteId}/status`, as(alpha), { to }), 200);
-      const response = await send(request, "POST", `/api/quotes/${quoteId}/create-project`, as(alpha), { status: "draft", teamUserIds: [alpha.users.standard_user!.id] });
+      const response = await send(request, "POST", `/api/quotes/${quoteId}/create-project`, as(alpha), { status: "planned", teamUserIds: [alpha.users.standard_user!.id] });
       expect(response.status(), await response.text()).toBe(201);
       projectId = (await response.json()).project._id as string;
       const list = await send(request, "GET", `/api/projects/${projectId}/work-items`, as(alpha, "standard_user"));

@@ -1,5 +1,5 @@
 /*
- * ROBY HUB service worker (M05/B4). Scope "/" (served with Service-Worker-Allowed: /, Cache-Control: no-cache).
+ * ROBY-HUB service worker (M05/B4). Scope "/" (served with Service-Worker-Allowed: /, Cache-Control: no-cache).
  * No offline mode: there is NO fetch handler, so pages and API responses always come from the network (stale
  * planning or checklist data would be dangerous on a site). Handles Web Push only.
  */
@@ -25,7 +25,7 @@ self.addEventListener("push", (event) => {
   } catch {
     data = { body: event.data ? event.data.text() : "" };
   }
-  const title = data.title || "ROBY HUB";
+  const title = data.title || "ROBY-HUB";
   const options = {
     body: data.body || "",
     icon: data.icon || "/icons/icon-192.png",

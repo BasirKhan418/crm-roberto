@@ -76,13 +76,18 @@ export async function sendInvoiceDocument(params: {
 
   const invoice = await Invoice.findOne(scopedFilter(tenant, 'userId', { _id: params.invoiceId }))
     .select(
-      `_id userId clientId invoiceNumber quoteNumber date dueDate status lineItems totalExcludingTax totalVat totalIncludingTax depositPercentage notes paymentToken paymentTokenExpiry clientSnapshot ownerSnapshot customFields companyId vehicleId vehicleSnapshot ${PROJECT_BILLING_PDF_FIELDS}`
+      `_id userId clientId invoiceNumber quoteNumber date dueDate status lineItems totalExcludingTax totalVat totalIncludingTax globalDiscountExcludingTax depositPercentage notes paymentToken paymentTokenExpiry clientSnapshot ownerSnapshot customFields companyId vehicleId vehicleSnapshot creditedAmountExclTax creditedAmountInclTax ${PROJECT_BILLING_PDF_FIELDS}`
     )
     .lean();
   timer?.mark('load');
 
   if (!invoice) {
     return { ok: false, status: 404, message: createI18nKey("serverMessages.invoiceNotFound") };
+  }
+
+  // Client report 17 Dec 2026 (I8): a draft is issued (numbered, locked) before it can be sent.
+  if (invoice.status === 'draft') {
+    return { ok: false, status: 409, message: createI18nKey("invoices.draft.notIssued") };
   }
 
   const isCreditNote = (invoice as { invoiceKind?: string | null }).invoiceKind === 'credit_note';
@@ -193,10 +198,11 @@ export async function sendInvoiceDocument(params: {
     (sum, item) => sum + item.baseUnitPriceExcludingTax * item.quantity,
     0
   );
+  // Client report 17 Dec 2026 B3/B4: the overall discount of the source quote is part of the discount shown.
   const totalDiscountExcludingTax = computedLineItems.reduce(
     (sum, item) => sum + item.discountAmountExcludingTax,
     0
-  );
+  ) + Math.max(0, Number((invoice as { globalDiscountExcludingTax?: number | null }).globalDiscountExcludingTax ?? 0));
 
   const payments = await Payment.find(
     scopedFilter(tenant, 'userId', {
@@ -318,6 +324,7 @@ export async function sendInvoiceDocument(params: {
       paymentUrl,
       amount,
       companyName,
+      logoUrl: profile?.logoUrl ?? null,
       locale,
       includeOnlinePayment: sendMode === 'online',
       subject: sendMessage.subject,

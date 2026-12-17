@@ -10,7 +10,7 @@ import ClientPicker from '@/components/quotes/ClientPicker';
 import LineItemsBuilder from '@/components/quotes/LineItemsBuilder';
 import type { QuoteLineItem } from '@/components/quotes/LineItemRow';
 import QuoteTotals from '@/components/quotes/QuoteTotals';
-import { QuoteBillToField, QuotePaymentFields, QuoteSiteFields } from '@/components/quotes/QuoteTermsFields';
+import { QuoteBillToField, QuoteGlobalDiscountField, QuotePaymentFields, QuoteSiteFields } from '@/components/quotes/QuoteTermsFields';
 import { useLocale } from '@/components/providers/locale-provider';
 import { useAuthMe } from '@/hooks/useAuthMe';
 import { quoteSubjectPlaceholder } from '@/lib/industry/quote-subject';
@@ -33,7 +33,7 @@ import type { CustomFieldValues } from '@/lib/custom-fields/constants';
 import { localizeServerMessage } from "@/lib/i18n/client-locale";
 import { VehiclePicker, vehiclePayload, type VehiclePickerValue } from '@/components/vehicles/VehiclePicker';
 import { showsSiteWork, usesVehicles } from '@/lib/industry/modules';
-import { termsErrors, termsFromQuote, termsPayload, type QuoteTermsSource, type QuoteTermsState } from '@/lib/quotes/terms';
+import { globalDiscountOf, termsErrors, termsFromQuote, termsPayload, type QuoteTermsSource, type QuoteTermsState } from '@/lib/quotes/terms';
 import type { VehicleSnapshot } from '@/lib/vehicles/format';
 import { companyText } from '@/lib/i18n/company-text';
 
@@ -612,7 +612,8 @@ export default function QuoteForm({ mode, quote, defaultClientId, defaultVehicle
             <ReceiptTextIcon className="size-4 text-muted-foreground" />
             {t.step3}
           </h2>
-          <QuoteTotals lineItems={lineItems} />
+          <QuoteTotals lineItems={lineItems} globalDiscountPercent={globalDiscountOf(terms)} />
+          <QuoteGlobalDiscountField value={terms} onChange={setTerms} errors={termErrors} locale={locale} />
         </aside>
       </div>
 

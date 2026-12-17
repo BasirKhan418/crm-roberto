@@ -98,14 +98,15 @@ function Tile({ item, index, onOpen }: { item: MediaItem; index: number; onOpen:
  * filters phase / category / work item, the uploader (projectMedia:create) and the lightbox (`?media=<id>`, also the
  * History tab's deep link). Pending items show a placeholder and the list polls until they are processed.
  */
-export function ProjectPhotosTab({ projectId }: { projectId: string }) {
+export function ProjectPhotosTab({ projectId, locked = false }: { projectId: string; locked?: boolean }) {
   const { locale } = useLocale();
   const t = (key: string, vars?: Record<string, string | number>) => translate(locale, `projectMedia.ui.${key}`, vars);
   const searchParams = useSearchParams();
   const openId = searchParams?.get('media') ?? null;
   const { user } = useAuthMe();
   const access = (action: 'create' | 'edit' | 'manage') => hasModuleActionAccess({ role: user?.role, modulePermissions: user?.modulePermissions, moduleKey: 'projectMedia', action });
-  const rights: MediaRights = { userId: user?.id ?? null, canCreate: access('create'), canEdit: access('edit'), canManage: access('manage') };
+  // Client report 17 Dec 2026 (I4): no new photo on a cancelled project.
+  const rights: MediaRights = { userId: user?.id ?? null, canCreate: access('create') && !locked, canEdit: access('edit') && !locked, canManage: access('manage') && !locked };
 
   const [filters, setFilters] = useState<MediaFilters>({});
   const [uploaderOpen, setUploaderOpen] = useState(false);

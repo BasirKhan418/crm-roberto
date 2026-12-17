@@ -12,6 +12,7 @@
  * - Responses never contain storage keys or the token hash; money (work line amounts, amendment totals) is removed
  *   without projectFinancials:view, and from the public payload when hideAmountsOnCompletion.
  */
+import { companyLogoUrlOf } from "@/lib/email-logo";
 import { createHash } from "crypto";
 
 import mongoose from "mongoose";
@@ -51,6 +52,7 @@ import { resolveVehicleLink } from "@/db/repository/vehicle";
 import { parseSignatureDataUrl } from "@/lib/signing/signature-image";
 import { getStorageDriver } from "@/lib/storage/driver";
 import { scopedFilter } from "@/lib/tenant";
+import { withDisplayNumbers } from "@/lib/work-items/display-numbers";
 import { advanceProjectStep } from "@/db/repository/project-auto-step";
 import type { CompletionReservationInput, CreateCompletionReportInput, PublicRefuseInput, PublicSignInput, SendRemoteInput, SignOnsiteInput, UpdateCompletionReportInput } from "@/validators/completion-report.schema";
 
@@ -213,13 +215,34 @@ async function latestVersion(companyId: ObjectIdT, projectId: ObjectIdT): Promis
   return row?.version ?? 0;
 }
 
-/** Work items of the project as the snapshot (items only, in quote order, removed items excluded). */
+/**
+ * Work items of the project as the snapshot (items only, in quote order, removed items excluded).
+ * Client report 17 Dec 2026 (R20): every row (sections and removed items included) is read first so the items get
+ * their display numbers (lib/work-items/display-numbers.ts, like the progress tab and the amendments) when the project
+ * was made before work items carried numbers; then only the live items are kept.
+ */
 async function buildWorkSnapshot(companyId: ObjectIdT, projectId: ObjectIdT): Promise<CompletionRow["workSnapshot"]> {
-  const items = await WorkItem.find({ companyId, projectId, kind: "item", status: { $ne: "removed" }, deletedAt: null })
+  const rows = await WorkItem.find({ companyId, projectId, deletedAt: null })
     .sort({ order: 1 })
     .hint({ companyId: 1, projectId: 1, order: 1 })
-    .select("_id number description unit contractQuantity completedQuantity completedPercent contractAmountExcludingTax")
-    .lean<Array<{ _id: ObjectIdT; number?: string | null; description: string; unit?: string | null; contractQuantity?: number; completedQuantity?: number; completedPercent?: number; contractAmountExcludingTax?: number }>>();
+    .select("_id kind level source status number description unit contractQuantity completedQuantity completedPercent contractAmountExcludingTax")
+    .lean<
+      Array<{
+        _id: ObjectIdT;
+        kind?: string | null;
+        level?: number | null;
+        source?: string | null;
+        status?: string | null;
+        number?: string | null;
+        description: string;
+        unit?: string | null;
+        contractQuantity?: number;
+        completedQuantity?: number;
+        completedPercent?: number;
+        contractAmountExcludingTax?: number;
+      }>
+    >();
+  const items = withDisplayNumbers(rows).filter((row) => (row.kind ?? "item") === "item" && row.status !== "removed");
   return items.map((item) => ({
     workItemId: item._id,
     number: item.number ?? null,
@@ -275,8 +298,9 @@ function companyReservations(input: CompletionReservationInput[], existing: Rese
       mediaIds: (reservation.mediaIds ?? []).map((id) => mediaIds.get(id.toLowerCase()) as ObjectIdT),
       dueDate: reservation.dueDate ? dayDate(reservation.dueDate) : null,
       addedBy: previous?.addedBy ?? "company",
-      resolvedAt: null,
-      resolvedBy: null,
+      // Client report 17 Dec 2026 (R21): editing the draft keeps a réserve lifted (copied from the previous version).
+      resolvedAt: previous?.resolvedAt ?? null,
+      resolvedBy: previous?.resolvedBy ?? null,
     };
   });
 }
@@ -412,6 +436,17 @@ async function findClient(report: Pick<CompletionRow, "companyId" | "clientId">,
   return Client.findOne(scopedFilter(scope, "user", { _id: report.clientId })).select(select).lean();
 }
 
+/**
+ * Client report 17 Dec 2026 (R22): the project client's e-mail, the default of the on-site signer's e-mail (the signed
+ * copy goes there). Null without a client or an e-mail.
+ */
+export async function completionClientEmail(params: { companyId: ObjectIdT; clientId: ObjectIdT | null | undefined }): Promise<string | null> {
+  if (!params.clientId) return null;
+  const client = (await findClient({ companyId: params.companyId, clientId: params.clientId }, "email")) as { email?: string | null } | null;
+  const email = client?.email?.trim();
+  return email ? email : null;
+}
+
 async function loadPdfContext(report: CompletionRow): Promise<PdfContext> {
   const companyId = report.companyId;
   const [project, client, media, billing, previous] = await Promise.all([
@@ -530,6 +565,7 @@ export async function sendCompletionRemote(params: {
       to: recipients,
       clientName: context.client.name,
       companyName: await companyName(companyId),
+      logoUrl: await companyLogoUrlOf(companyId), // client report 17 Dec 2026 (I16)
       projectName: projectLabel(context.project),
       completionDate: existing.completionDate,
       url: link,
@@ -591,7 +627,8 @@ export async function createCompletionVersion(params: { companyId: ObjectIdT; pr
             workSnapshot: previous.workSnapshot,
             amendmentSnapshot: previous.amendmentSnapshot,
             mediaIds: previous.mediaIds,
-            reservations: (previous.reservations ?? []).map((reservation) => ({ ...reservation, _id: new mongoose.Types.ObjectId(), resolvedAt: null, resolvedBy: null })),
+            // Client report 17 Dec 2026 (R21): a réserve already lifted stays lifted (resolvedAt / resolvedBy are kept).
+            reservations: (previous.reservations ?? []).map((reservation) => ({ ...reservation, _id: new mongoose.Types.ObjectId() })),
             customerComments: null,
             createdBy: oid(params.actor.userId),
             updatedBy: oid(params.actor.userId),
@@ -846,6 +883,7 @@ async function finalizeSignature(input: FinalizeInput): Promise<CompletionResult
         to: [...new Set(copyTo.map((value) => value.toLowerCase()))],
         clientName: context.client.name,
         companyName: await companyName(companyId),
+        logoUrl: await companyLogoUrlOf(companyId), // client report 17 Dec 2026 (I16)
         projectName: projectLabel(context.project),
         completionDate: report.completionDate,
         pdfBuffer: pdf,

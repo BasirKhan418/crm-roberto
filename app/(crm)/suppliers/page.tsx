@@ -3,7 +3,7 @@
 import Link from 'next/link';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 
-import { Building2, LayoutGrid, List, Mail, MapPin, Phone, PlusIcon, SearchIcon, Truck } from 'lucide-react';
+import { Building2, LayoutGrid, List, Mail, MapPin, Phone, PlusIcon, SearchIcon, Truck, UploadIcon } from 'lucide-react';
 import { toast } from 'sonner';
 
 import { CustomFieldCardValues, CustomFieldCells, CustomFieldHeads, useCustomFieldColumns } from '@/components/custom-fields/customFieldColumns';
@@ -11,6 +11,7 @@ import { useWorkflowStepColumn, WorkflowStepCardBadge, WorkflowStepCell, Workflo
 import { CustomFieldsFilterBar } from '@/components/custom-fields/CustomFieldsFilterBar';
 import { CustomFieldsSection, extractCustomFieldErrors, type CustomFieldErrors } from '@/components/custom-fields/CustomFieldsSection';
 import { ListExportMenu } from '@/components/custom-fields/ListExportMenu';
+import { ClientImportDialog } from '@/components/contacts/ClientImportDialog';
 import { ContactCategoryNav } from '@/components/contacts/ContactCategoryNav';
 import { DuplicateContactNotice } from '@/components/contacts/DuplicateContactNotice';
 import CrmShell from '@/components/crm-shell';
@@ -189,6 +190,7 @@ export default function SuppliersPage() {
       tagImportant: 'Important',
       tagPending: 'Pending',
       tagPartner: 'Partner',
+      importContacts: 'Import',
     },
     fr: {
       fetchFailed: 'Impossible de récupérer les fournisseurs',
@@ -249,6 +251,7 @@ export default function SuppliersPage() {
       tagImportant: 'Important',
       tagPending: 'En attente',
       tagPartner: 'Partenaire',
+      importContacts: 'Importer',
     },
   }[locale];
 
@@ -262,11 +265,16 @@ export default function SuppliersPage() {
   const [viewMode, setViewMode] = useState<'card' | 'list'>('card');
 
   const [isAddOpen, setIsAddOpen] = useState(false);
+  const [isImportOpen, setIsImportOpen] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [customFields, setCustomFields] = useState<CustomFieldValues>({});
   const [customFieldErrors, setCustomFieldErrors] = useState<CustomFieldErrors | null>(null);
   const { user } = useAuthMe();
   const canExportSuppliers = hasModuleActionAccess({ role: user?.role, modulePermissions: user?.modulePermissions, moduleKey: 'suppliers', action: 'export' });
+  // Client report 17 Dec 2026 (R26): the contact import is offered here too (contacts created as suppliers).
+  const canImportSuppliers =
+    hasModuleActionAccess({ role: user?.role, modulePermissions: user?.modulePermissions, moduleKey: 'clients', action: 'create' }) &&
+    hasModuleActionAccess({ role: user?.role, modulePermissions: user?.modulePermissions, moduleKey: 'suppliers', action: 'create' });
   const canViewClients = hasModuleActionAccess({ role: user?.role, modulePermissions: user?.modulePermissions, moduleKey: 'clients', action: 'view' });
   const recordUrl = (supplier: Supplier) => (supplier.clientId && canViewClients ? `/clients/${supplier.clientId}` : `/suppliers/${supplier._id}`);
   const cfFilters = useCustomFieldFilters();
@@ -346,8 +354,9 @@ export default function SuppliersPage() {
     [t.materials, t.logistics, t.other, t.services, t.technology]
   );
 
+  // Client report 17 Dec 2026 (R26): no category badge when none is set ("other" is the default, not a choice).
   const getCategoryLabel = useCallback(
-    (category: SupplierCategory | undefined | null) => categoryLabelByValue[category ?? 'other'],
+    (category: SupplierCategory | undefined | null) => (category && category !== 'other' ? categoryLabelByValue[category] : null),
     [categoryLabelByValue]
   );
 
@@ -459,6 +468,12 @@ export default function SuppliersPage() {
         <div className="flex flex-wrap gap-2">
         {canExportSuppliers ? (
           <ListExportMenu path="/api/suppliers/export" fileBase="suppliers" buildParams={() => new URLSearchParams(query)} />
+        ) : null}
+        {canImportSuppliers ? (
+          <Button variant="outline" className="h-10" onClick={() => setIsImportOpen(true)} data-testid="supplier-import-open">
+            <UploadIcon />
+            {t.importContacts}
+          </Button>
         ) : null}
         <Sheet open={isAddOpen} onOpenChange={setIsAddOpen}>
           <SheetTrigger asChild>
@@ -713,9 +728,13 @@ export default function SuppliersPage() {
                         </TableCell>
                         <TableCell>{supplier.contactName || t.noData}</TableCell>
                         <TableCell>
-                          <span className="inline-flex rounded-full bg-background px-2 py-0.5 text-[11px] font-medium uppercase tracking-wide text-muted-foreground">
-                            {getCategoryLabel(supplier.category)}
-                          </span>
+                          {getCategoryLabel(supplier.category) ? (
+                            <span className="inline-flex rounded-full bg-background px-2 py-0.5 text-[11px] font-medium text-muted-foreground">
+                              {getCategoryLabel(supplier.category)}
+                            </span>
+                          ) : (
+                            <span className="text-xs text-muted-foreground">{t.noData}</span>
+                          )}
                         </TableCell>
                         <TableCell className="max-w-55 truncate">{supplier.email || t.noData}</TableCell>
                         <TableCell>{supplier.phone || t.noData}</TableCell>
@@ -774,9 +793,11 @@ export default function SuppliersPage() {
                           <p className="mt-0.5 text-xs text-muted-foreground/50">{t.noData}</p>
                         )}
                         <div className="mt-1 flex flex-wrap gap-1">
-                          <span className="inline-flex w-fit rounded-full bg-background px-2 py-0.5 text-[10px] font-medium uppercase tracking-wide text-muted-foreground">
-                            {getCategoryLabel(supplier.category)}
-                          </span>
+                          {getCategoryLabel(supplier.category) ? (
+                            <span className="inline-flex w-fit rounded-full bg-background px-2 py-0.5 text-[10px] font-medium text-muted-foreground">
+                              {getCategoryLabel(supplier.category)}
+                            </span>
+                          ) : null}
                           {tags.map((tag) => (
                             <span
                               key={`${supplier._id}-card-${tag}`}
@@ -856,6 +877,18 @@ export default function SuppliersPage() {
           </div>
         </>
       )}
+
+      {canImportSuppliers ? (
+        <ClientImportDialog
+          open={isImportOpen}
+          onOpenChange={setIsImportOpen}
+          defaultRole="supplier"
+          onImported={async () => {
+            setPagination((prev) => ({ ...prev, page: 1 }));
+            await loadSuppliers();
+          }}
+        />
+      ) : null}
     </CrmShell>
   );
 }
