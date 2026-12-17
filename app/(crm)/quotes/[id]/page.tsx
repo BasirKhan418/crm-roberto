@@ -48,6 +48,7 @@ import { localizeServerMessage } from "@/lib/i18n/client-locale";
 import { companyText } from '@/lib/i18n/company-text';
 import { COMPANY_PROFILE_PATH, missingCompanyInfo } from '@/lib/quotes/company-info';
 import { formatPercentNumber } from '@/lib/i18n/number-format';
+import { companyLogoSrc } from '@/lib/storage/public-asset';
 
 type Locale = 'en' | 'fr';
 
@@ -1018,7 +1019,7 @@ function QuoteDetailPageContent() {
                 <h2 className="mb-2 font-heading text-base font-semibold">{t.companyInfo}</h2>
                 {company?.logoUrl ? (
                   // eslint-disable-next-line @next/next/no-img-element
-                  <img src={company.logoUrl} alt={company.companyName || translate(locale, 'common.companyLogo')} className="mb-3 h-14 w-14 rounded-md border border-border/70 object-contain" />
+                  <img src={companyLogoSrc(company.logoUrl) ?? undefined} alt={company.companyName || translate(locale, 'common.companyLogo')} className="mb-3 h-14 w-14 rounded-md border border-border/70 object-contain" />
                 ) : null}
                 <dl className="space-y-1.5 text-sm">
                   <div className="flex justify-between gap-3"><dt className="text-muted-foreground">{t.owner}</dt><dd className="text-right font-medium">{company?.ownerName || t.noData}</dd></div>
@@ -1111,10 +1112,13 @@ function QuoteDetailPageContent() {
                   <span className="text-muted-foreground">{t.totalExcl}</span>
                   <PriceDisplay cents={derivedTotals?.totalExcludingTaxBeforeDiscount ?? 0} locale={locale === 'fr' ? 'fr-FR' : 'en-GB'} />
                 </div>
+                {/* Client report 17 Dec 2026 (B3): with an overall discount, an empty line-discount row ("Remise —") is hidden. */}
+                {(derivedTotals?.totalDiscountExcludingTax ?? 0) > 0 || (derivedTotals?.globalDiscountExcludingTax ?? 0) === 0 ? (
                 <div className="flex items-center justify-between border-b border-border/60 py-2 text-sm">
                   <span className="text-muted-foreground">{t.discountAmount}</span>
                   {(derivedTotals?.totalDiscountExcludingTax ?? 0) > 0 ? <span className="text-destructive">- <PriceDisplay cents={derivedTotals?.totalDiscountExcludingTax ?? 0} locale={locale === 'fr' ? 'fr-FR' : 'en-GB'} /></span> : <span className="text-muted-foreground">—</span>}
                 </div>
+                ) : null}
                 {(derivedTotals?.globalDiscountExcludingTax ?? 0) > 0 ? (
                   <div className="flex items-center justify-between border-b border-border/60 py-2 text-sm" data-testid="quote-global-discount">
                     <span className="text-muted-foreground">{translate(locale, 'quoteTerms.globalDiscountLine', { percent: formatPercentNumber(locale, derivedTotals?.globalDiscountPercent ?? 0, 2) })}</span>

@@ -548,6 +548,7 @@ export const m07Messages = {
             partial: 'Partly paid',
             unpaid: 'Unpaid',
             overdue: 'Overdue',
+            cancelled: 'Cancelled by credit note',
             credit: 'Credit note',
           },
         },
@@ -688,7 +689,7 @@ export const m07Messages = {
           status: {
             planned: 'Planned',
             proposed: 'Ready to issue',
-            issued: 'Issued',
+            issued: 'Invoiced',
             skipped: 'Skipped',
           },
           typeLabel: 'Type of step {n}',
@@ -1582,6 +1583,7 @@ export const m07Messages = {
             partial: 'Partiellement payée',
             unpaid: 'Non payée',
             overdue: 'En retard',
+            cancelled: 'Annulée par avoir',
             credit: 'Avoir',
           },
         },
@@ -1722,7 +1724,8 @@ export const m07Messages = {
           status: {
             planned: 'Planifiée',
             proposed: 'Prête à émettre',
-            issued: 'Émise',
+            // Client report 17 Dec 2026 (B5): a step settled by an invoice reads « Facturée ».
+            issued: 'Facturée',
             skipped: 'Ignorée',
           },
           typeLabel: 'Type de l’étape {n}',

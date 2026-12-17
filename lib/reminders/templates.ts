@@ -26,7 +26,7 @@ export const DEFAULT_REMINDER_TEMPLATES: ReminderTemplates = {
         'Hello {{clientName}},\n\nThis is a final reminder for overdue invoice {{invoiceNumber}}.\n\nAmount due: {{amountDue}}.\nLate fees: {{lateFees}}\n\nUnless payment is received promptly, we may proceed with formal recovery steps.\n\nPayment link: {{paymentLink}}\n\nRegards,\n{{companyName}}',
     },
     formalNotice: {
-      subject: 'Formal notice - invoice {{invoiceNumber}}',
+      subject: 'Reminder: formal notice – invoice {{invoiceNumber}}',
       body:
         'Hello {{clientName}},\n\nPlease find attached the formal notice concerning invoice {{invoiceNumber}}.\n\nAmount due: {{amountDue}}.\nLegal deadline: {{legalDeadline}}.\n\nRegards,\n{{companyName}}',
     },
@@ -48,7 +48,7 @@ export const DEFAULT_REMINDER_TEMPLATES: ReminderTemplates = {
         'Bonjour {{clientName}},\n\nCeci constitue un dernier rappel concernant la facture {{invoiceNumber}} impayée.\n\nMontant dû : {{amountDue}}.\nPénalités de retard : {{lateFees}}\n\nSans régularisation rapide, une procédure de recouvrement formelle pourra être engagée.\n\nLien de paiement : {{paymentLink}}\n\nCordialement,\n{{companyName}}',
     },
     formalNotice: {
-      subject: 'Mise en demeure - facture {{invoiceNumber}}',
+      subject: 'Rappel : mise en demeure – facture {{invoiceNumber}}',
       body:
         "Madame, Monsieur,\n\nSauf erreur de notre part, la facture {{invoiceNumber}} demeure impayée à ce jour, pour un montant de {{amountDue}}.\n\nPar la présente, nous vous mettons en demeure de régler cette somme dans le délai légal indiqué au document joint, soit avant le {{legalDeadline}}.\n\nÀ défaut de paiement dans ce délai, nous nous réserverons le droit d'engager toute procédure utile pour le recouvrement de notre créance, avec application des frais et intérêts prévus par la loi.\n\nNous vous invitons à régulariser votre situation sans délai via le lien de paiement suivant : {{paymentLink}}\n\nCordialement,\n{{companyName}}",
     },
@@ -191,11 +191,13 @@ const PREVIOUS_DEFAULT_SUBJECTS: Record<'en' | 'fr', Partial<Record<ReminderTemp
     soft: 'Friendly reminder - invoice {{invoiceNumber}}',
     medium: 'Payment follow-up - invoice {{invoiceNumber}}',
     firm: 'Final reminder before formal notice - invoice {{invoiceNumber}}',
+    formalNotice: 'Formal notice - invoice {{invoiceNumber}}',
   },
   fr: {
     soft: 'Rappel amical - facture {{invoiceNumber}}',
     medium: 'Relance de paiement - facture {{invoiceNumber}}',
     firm: 'Dernier rappel avant mise en demeure - facture {{invoiceNumber}}',
+    formalNotice: 'Mise en demeure - facture {{invoiceNumber}}',
   },
 };
 

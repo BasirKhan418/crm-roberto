@@ -66,22 +66,31 @@ async function loadLogoBytes(logoUrl: string): Promise<Buffer | null> {
   }
 }
 
-/** The logo as an inline PNG attachment, or null when there is none or it cannot be read. Never throws. */
-export async function loadInlineLogo(logoUrl: string | null | undefined): Promise<InlineAttachment | null> {
+/**
+ * The logo read from storage (any format: SVG, WebP, HEIC…) as a PNG that fits in `box`, or null when there is none
+ * or it cannot be read. Never throws. Used by e-mails and, client report 17 Dec 2026 (I16 follow-up), by every PDF:
+ * neither depends on the bucket being publicly readable.
+ */
+export async function loadLogoPng(logoUrl: string | null | undefined, box: { width: number; height: number }): Promise<Buffer | null> {
   const url = logoUrl?.trim();
   if (!url) return null;
   try {
     const bytes = await loadLogoBytes(url);
     if (!bytes) return null;
     const { default: sharp } = await import("sharp");
-    const png = await sharp(bytes, { density: 200 })
-      .resize({ width: 400, height: 160, fit: "inside", withoutEnlargement: true })
+    return await sharp(bytes, { density: 200 })
+      .resize({ width: box.width, height: box.height, fit: "inside", withoutEnlargement: true })
       .png()
       .toBuffer();
-    return { filename: "logo.png", content: png, contentType: "image/png", cid: EMAIL_LOGO_CID, contentDisposition: "inline" };
   } catch {
     return null;
   }
+}
+
+/** The logo as an inline PNG attachment, or null when there is none or it cannot be read. Never throws. */
+export async function loadInlineLogo(logoUrl: string | null | undefined): Promise<InlineAttachment | null> {
+  const png = await loadLogoPng(logoUrl, { width: 400, height: 160 });
+  return png ? { filename: "logo.png", content: png, contentType: "image/png", cid: EMAIL_LOGO_CID, contentDisposition: "inline" } : null;
 }
 
 /** Removes the logo block of an e-mail (no logo available). */

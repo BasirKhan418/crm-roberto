@@ -148,7 +148,9 @@ export function schedulePercentTotal(entries: ReadonlyArray<{ type: string; mode
 }
 
 /** Paid status of an invoice row: the server's status (paid / partial_paid / unpaid / overdue …) for the badge. */
-export function paidStatusKey(status: string): "paid" | "partial" | "overdue" | "unpaid" {
+export function paidStatusKey(status: string, fullyCredited = false): "paid" | "partial" | "overdue" | "unpaid" | "cancelled" {
+  // Client report 17 Dec 2026 (I15): cancelled by credit notes, nothing collected → « Annulée par avoir ».
+  if (fullyCredited) return "cancelled";
   if (status === "paid") return "paid";
   if (status === "partial_paid" || status === "partially_paid") return "partial";
   if (status === "overdue") return "overdue";
@@ -171,7 +173,13 @@ export function scheduleStepsForKind<T extends ScheduleStepChoice>(entries: read
     .sort((a, b) => a.plannedDate.localeCompare(b.plannedDate));
 }
 
-export function preselectedScheduleStep(entries: readonly ScheduleStepChoice[], kind: WizardKind | null, request: BillingRequest | null): string {
+export function preselectedScheduleStep(
+  entries: readonly ScheduleStepChoice[],
+  kind: WizardKind | null,
+  request: BillingRequest | null,
+  /** The preview's deposit amount excl. VAT and contract total (cents): a deposit typed as an amount equal to a % step. */
+  preview?: { amountExclTax: number; contractTotal: number } | null
+): string {
   const open = scheduleStepsForKind(entries, kind).filter((entry) => entry.status === "planned" || entry.status === "proposed");
   if (open.length === 0) return "";
   if (request && request.kind === "advance") {
@@ -180,7 +188,38 @@ export function preselectedScheduleStep(entries: readonly ScheduleStepChoice[], 
         ? entry.mode === "percent" && typeof entry.value === "number" && Math.abs(entry.value - (request.value ?? Number.NaN)) < 0.001
         : entry.mode !== "percent" && typeof entry.value === "number" && Math.abs(entry.value - (request.value ?? Number.NaN)) <= 1
     );
-    return same?._id ?? "";
+    if (same) return same._id;
+    // Client report 17 Dec 2026 (B5, browser re-test): 66 640,19 € typed for a "30 %" step of a 222 133,96 € contract
+    // is that step (same rule as the server's matchingAdvanceEntryByAmount, ± 1 cent).
+    if (preview && preview.contractTotal > 0) {
+      const byAmount = open.find((entry) => {
+        if (typeof entry.value !== "number") return false;
+        const expected = entry.mode === "percent" ? Math.round((preview.contractTotal * entry.value) / 100) : entry.value;
+        return Math.abs(expected - preview.amountExclTax) <= 1;
+      });
+      if (byAmount) return byAmount._id;
+    }
+    return "";
   }
   return open[0]._id;
+}
+
+/**
+ * Client report 17 Dec 2026 (B5): a deposit whose amount is that of a step already « Facturée » (and of no open step)
+ * would invoice that step a second time: the wizard warns before issuing. Returns the step, or null.
+ */
+export function alreadyInvoicedScheduleStep<T extends ScheduleStepChoice>(
+  entries: readonly T[],
+  kind: WizardKind | null,
+  preview: { amountExclTax: number; contractTotal: number } | null
+): T | null {
+  if (!preview || (kind !== "advance_percent" && kind !== "advance_fixed")) return null;
+  const matches = (entry: T) => {
+    if (typeof entry.value !== "number") return false;
+    const expected = entry.mode === "percent" ? Math.round((preview.contractTotal * entry.value) / 100) : entry.value;
+    return Math.abs(expected - preview.amountExclTax) <= 1;
+  };
+  const steps = scheduleStepsForKind(entries, kind);
+  if (steps.some((entry) => (entry.status === "planned" || entry.status === "proposed") && matches(entry))) return null;
+  return steps.find((entry) => entry.status === "issued" && matches(entry)) ?? null;
 }

@@ -10,7 +10,7 @@ import { useWorkflowStepColumn, WorkflowStepCardBadge, WorkflowStepCell, Workflo
 import type { InvoiceListItem } from '@/hooks/useInvoices';
 import { InvoiceStatusBadge } from '@/components/ui/InvoiceStatusBadge';
 import { formatInvoiceDisplayNumber } from '@/lib/i18n/messages';
-import { invoiceSign, isCreditNote } from '@/lib/invoices/kind';
+import { invoiceSign, isCreditNote, isFullyCredited } from '@/lib/invoices/kind';
 import { PriceDisplay } from '@/components/ui/PriceDisplay';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
@@ -475,7 +475,7 @@ export default function InvoiceTable({
                       <div className="mt-1"><CustomFieldCardValues columns={cfColumns} row={invoice} /><WorkflowStepCardBadge workflow={wfColumn} row={invoice} /></div>
                     </div>
                     <div className="flex flex-col items-end gap-1.5 shrink-0">
-                      {isVisible('status') ? <InvoiceStatusBadge status={invoice.status} creditNote={isCreditNote(invoice)} locale={locale} className="mt-0.5" /> : null}
+                      {isVisible('status') ? <InvoiceStatusBadge status={invoice.status} creditNote={isCreditNote(invoice)} fullyCredited={isFullyCredited(invoice)} locale={locale} className="mt-0.5" /> : null}
                       <ReminderStateBadge invoice={invoice} locale={locale} compact />
                       {invoice.status === 'partial_paid' ? (
                         <span className="inline-flex items-center gap-1 rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-amber-700 dark:bg-amber-950/30 dark:text-amber-400">
@@ -746,7 +746,7 @@ export default function InvoiceTable({
                       {isVisible('status') ? (
                         <TableCell className="py-4 align-middle">
                           <div className="flex flex-col items-start gap-1">
-                            <InvoiceStatusBadge status={invoice.status} creditNote={isCreditNote(invoice)} locale={locale} />
+                            <InvoiceStatusBadge status={invoice.status} creditNote={isCreditNote(invoice)} fullyCredited={isFullyCredited(invoice)} locale={locale} />
                             <ReminderStateBadge invoice={invoice} locale={locale} />
                           </div>
                         </TableCell>

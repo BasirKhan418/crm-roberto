@@ -874,6 +874,8 @@ export async function setProjectLink(params: {
   const companyId = oid(params.companyId);
   const project = await findVisibleProject(params);
   if (!project) return fail(404, "projects.notFound");
+  // Client report 17 Dec 2026 (I4, browser re-test): a cancelled project's links are read-only.
+  if (project.status === "cancelled") return fail(409, "projects.cancelledNoWork");
 
   const target = linkTarget(params.type);
   const recordFilter =

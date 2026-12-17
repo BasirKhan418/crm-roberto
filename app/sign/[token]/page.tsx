@@ -14,6 +14,7 @@ import { formatStructuredAddress as formatAddr } from '@/lib/address';
 import { computeQuoteLine, isStructuredLineList, normalizeQuoteLineKind } from '@/lib/quote-calculations';
 import { localizeServerMessage } from "@/lib/i18n/client-locale";
 import { withClientWord } from "@/lib/terminology-client";
+import { companyLogoSrc } from '@/lib/storage/public-asset';
 
 interface SignQuotePayload {
   state?: 'ready' | 'already_signed' | 'rejected';
@@ -1155,7 +1156,7 @@ export default function SignPage() {
                   <div className="flex min-w-0 items-center gap-2.5 sm:gap-3">
                     {quote.company?.logoUrl ? (
                       <Image
-                        src={quote.company.logoUrl}
+                        src={companyLogoSrc(quote.company.logoUrl) ?? quote.company.logoUrl}
                         alt={companyName}
                         width={128}
                         height={48}

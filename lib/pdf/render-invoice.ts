@@ -38,7 +38,7 @@ export async function renderInvoicePdf(params: {
 
     const invoice = await Invoice.findOne(scopedFilter(params.tenant, 'userId', { _id: params.invoiceId }))
       .select(
-        `_id userId invoiceNumber quoteNumber date dueDate status lineItems totalExcludingTax totalVat totalIncludingTax globalDiscountExcludingTax depositPercentage notes paymentToken paymentTokenExpiry clientSnapshot ownerSnapshot creditNoteOfInvoiceId customFields companyId vehicleId vehicleSnapshot ${PROJECT_BILLING_PDF_FIELDS}`
+        `_id userId invoiceNumber quoteNumber date dueDate status lineItems totalExcludingTax totalVat totalIncludingTax globalDiscountExcludingTax creditedAmountInclTax depositPercentage notes paymentToken paymentTokenExpiry clientSnapshot ownerSnapshot creditNoteOfInvoiceId customFields companyId vehicleId vehicleSnapshot ${PROJECT_BILLING_PDF_FIELDS}`
       )
       .lean();
 
@@ -166,6 +166,12 @@ export async function renderInvoicePdf(params: {
           createdAt: payment.createdAt ?? null,
         })),
         ...(projectBilling ? { projectBilling } : {}),
+        // Client report 17 Dec 2026 (I14/I15): credit notes already issued on this invoice reduce what is left to pay
+        // (same figure as the invoice page, the reminder e-mails and the client totals).
+        ...(Number((invoice as { creditedAmountInclTax?: number | null }).creditedAmountInclTax ?? 0) > 0 &&
+        (invoice as { invoiceKind?: string | null }).invoiceKind !== 'credit_note'
+          ? { creditedAmountInclTax: Number((invoice as { creditedAmountInclTax?: number | null }).creditedAmountInclTax) }
+          : {}),
       },
       company: profile
         ? {

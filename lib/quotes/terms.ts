@@ -143,5 +143,18 @@ export function splitSiteAddress(text: string | null | undefined): { street: str
       country: POSTAL_PREFIX_COUNTRY[prefix] ?? '',
     };
   }
+  // Client report 17 Dec 2026 (browser re-test): "12, rue des Exemples L-9999 Exempleville" (no comma before the
+  // postcode) → street "12, rue des Exemples", postcode 9999, city Exempleville, Luxembourg.
+  const last = parts[parts.length - 1];
+  const inline = /^(.*[A-Za-zÀ-ÿ].*?)\s+(?:([A-Za-z]{1,2})\s*-\s*)?(\d{4,5})\s+([A-Za-zÀ-ÿ][A-Za-zÀ-ÿ' .-]*)$/.exec(last);
+  if (inline) {
+    const prefix = (inline[2] ?? '').toUpperCase();
+    return {
+      street: [...parts.slice(0, -1), inline[1].trim()].join(', '),
+      postalCode: inline[3],
+      city: inline[4].trim(),
+      country: POSTAL_PREFIX_COUNTRY[prefix] ?? '',
+    };
+  }
   return { street: parts.join(', '), postalCode: '', city: '', country: '' };
 }

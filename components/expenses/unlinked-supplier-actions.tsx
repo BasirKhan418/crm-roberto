@@ -53,6 +53,26 @@ const COPY = {
   },
 } as const;
 
+function normalizedSupplierName(value: string | null | undefined): string {
+  return (value || '')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .toLowerCase();
+}
+
+/** The registered supplier whose name (or company name) matches the one read on the receipt. */
+export function findSupplierByName(suppliers: readonly ExpenseLookupSupplier[], name: string): ExpenseLookupSupplier | null {
+  const wanted = normalizedSupplierName(name);
+  if (!wanted) return null;
+  return (
+    suppliers.find(
+      (supplier) => normalizedSupplierName(supplier.fullName) === wanted || normalizedSupplierName(supplier.companyName) === wanted
+    ) ?? null
+  );
+}
+
 async function linkSupplierToExpense(expenseId: string, supplierId: string, fallbackMessage: string) {
   const response = await fetch(`/api/expenses/${expenseId}`, {
     method: 'PATCH',
@@ -83,9 +103,11 @@ export function UnlinkedSupplierActions({
     if (busy) return;
     setBusy('create');
     try {
-      const created = await createInlineExpenseSupplier({ fullName: supplierName });
-      await onSupplierCreated?.();
-      await linkSupplierToExpense(expenseId, created._id, t.failed);
+      // A supplier with the same name (e.g. created by an earlier click whose link failed) is reused, never duplicated.
+      const existing = findSupplierByName(suppliers, supplierName);
+      const supplierId = existing ? existing._id : (await createInlineExpenseSupplier({ fullName: supplierName }))._id;
+      if (!existing) await onSupplierCreated?.();
+      await linkSupplierToExpense(expenseId, supplierId, t.failed);
       toast.success(t.created);
       await onLinked();
     } catch (error) {

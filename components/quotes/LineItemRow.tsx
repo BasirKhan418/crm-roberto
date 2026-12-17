@@ -54,6 +54,11 @@ interface LineItemRowProps {
   subtotalCents?: number;
   /** M04/F3: Tab / Shift+Tab on a price cell; returns true when it moved the focus itself. */
   onPriceTab?: (index: number, backwards: boolean) => boolean;
+  /**
+   * Client report 17 Dec 2026 (B3): the quote's overall discount (%). A line without its own discount shows it, greyed,
+   * in the "Remise %" column so every discounted line reads "3,00 %" like the tender. It is applied once, on the total.
+   */
+  inheritedDiscountPercent?: number;
 }
 
 
@@ -72,7 +77,7 @@ function isValidQuantity(text: string): boolean {
   return typeof parsed === 'number' && parsed > 0;
 }
 
-export default function LineItemRow({ row, index, products, onChange, onDelete, structured = false, subtotalCents, onPriceTab }: LineItemRowProps) {
+export default function LineItemRow({ row, index, products, onChange, onDelete, structured = false, subtotalCents, onPriceTab, inheritedDiscountPercent = 0 }: LineItemRowProps) {
   const { locale } = useLocale();
   const t = {
     en: {
@@ -154,6 +159,10 @@ export default function LineItemRow({ row, index, products, onChange, onDelete, 
   const discountInputValue = isEditingDiscount
     ? discountInputDraft
     : formatDecimalInput(Number(computed.discountPercentage.toFixed(2)), locale, 2);
+  // B3: no own line discount → show the quote's overall discount, greyed (informative; applied once on the total).
+  const showsInheritedDiscount =
+    !isEditingDiscount && inheritedDiscountPercent > 0 && computed.discountPercentage === 0 && computed.totalExcludingTax > 0;
+  const inheritedDiscountLabel = new Intl.NumberFormat(locale === 'fr' ? 'fr-FR' : 'en-GB', { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(inheritedDiscountPercent);
   const discountAmountInputValue = isEditingDiscountAmount
     ? discountAmountInputDraft
     : formatCentsInput(computed.discountAmountExcludingTax, locale);
@@ -519,8 +528,10 @@ export default function LineItemRow({ row, index, products, onChange, onDelete, 
             data-testid="quote-line-discount-pct"
             aria-label={`${t.discount} ${lineLabel}`}
             inputMode="decimal"
-            className="text-right"
-            value={discountInputValue}
+            className={`text-right ${showsInheritedDiscount ? 'italic text-muted-foreground' : ''}`}
+            title={showsInheritedDiscount ? (locale === 'fr' ? 'Remise globale du devis' : 'Overall quote discount') : undefined}
+            data-inherited-discount={showsInheritedDiscount ? 'true' : undefined}
+            value={showsInheritedDiscount ? inheritedDiscountLabel : discountInputValue}
             onFocus={() => {
               setIsEditingDiscount(true);
               setDiscountInputDraft(discountInputValue);

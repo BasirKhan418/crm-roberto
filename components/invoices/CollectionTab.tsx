@@ -130,6 +130,8 @@ interface CollectionTabProps {
   dueDate?: string | Date | null;
   invoiceDate?: string | Date | null;
   amountDue?: number | null;
+  /** Client report 17 Dec 2026 (I14): the invoice total incl. VAT, for {{amountOriginal}}. */
+  amountOriginal?: number | null;
   companyName?: string | null;
   reminderState?: ReminderState | null;
   onInvoiceRefresh: () => Promise<void> | void;
@@ -206,6 +208,7 @@ export default function CollectionTab({
   dueDate,
   invoiceDate,
   amountDue,
+  amountOriginal,
   companyName,
   reminderState,
   onInvoiceRefresh,
@@ -1357,6 +1360,7 @@ export default function CollectionTab({
         dueDate={dueDate}
         invoiceDate={invoiceDate}
         amountDue={amountDue}
+        amountOriginal={amountOriginal}
         companyName={companyName}
         onSent={async () => {
           await Promise.resolve(onInvoiceRefresh());

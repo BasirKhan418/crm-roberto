@@ -32,6 +32,8 @@ type Props = {
   /** projects:manage: sees and filters everyone's entries. */
   canManage: boolean;
   users: UserOption[] | null;
+  /** Client report 17 Dec 2026 (I4): why time cannot be recorded (cancelled project) instead of the role message. */
+  readOnlyReason?: string | null;
 };
 
 const ALL = '__all__';
@@ -53,7 +55,7 @@ function hoursText(value: number, locale: 'en' | 'fr') {
 }
 
 /** M03/F6: project Time tab (weekly grid of my hours, all entries, totals per person). */
-export function ProjectTimeTab({ projectId, canLog, canManage, users }: Props) {
+export function ProjectTimeTab({ projectId, canLog, canManage, users, readOnlyReason = null }: Props) {
   const { locale } = useLocale();
   const t = (key: string, vars?: Record<string, string | number>) => translate(locale, `time.ui.${key}`, vars);
   const today = businessToday();
@@ -82,7 +84,7 @@ export function ProjectTimeTab({ projectId, canLog, canManage, users }: Props) {
             </Button>
           </div>
         </div>
-        <WeekGrid key={days[0]} projectId={projectId} days={days} today={today} canLog={canLog} />
+        <WeekGrid key={days[0]} projectId={projectId} days={days} today={today} canLog={canLog} readOnlyReason={readOnlyReason} />
       </section>
 
       <EntriesSection projectId={projectId} canLog={canLog} canManage={canManage} users={users} />
@@ -90,7 +92,7 @@ export function ProjectTimeTab({ projectId, canLog, canManage, users }: Props) {
   );
 }
 
-function WeekGrid({ projectId, days, today, canLog }: { projectId: string; days: string[]; today: string; canLog: boolean }) {
+function WeekGrid({ projectId, days, today, canLog, readOnlyReason = null }: { projectId: string; days: string[]; today: string; canLog: boolean; readOnlyReason?: string | null }) {
   const { locale } = useLocale();
   const t = (key: string, vars?: Record<string, string | number>) => translate(locale, `time.ui.${key}`, vars);
   const refresh = useRefreshTime(projectId);
@@ -162,7 +164,7 @@ function WeekGrid({ projectId, days, today, canLog }: { projectId: string; days:
 
   return (
     <div className="space-y-3">
-      {!canLog ? <p className="rounded-lg bg-muted px-3 py-2 text-sm text-muted-foreground">{t('readOnly')}</p> : null}
+      {!canLog ? <p className="rounded-lg bg-muted px-3 py-2 text-sm text-muted-foreground">{readOnlyReason ?? t('readOnly')}</p> : null}
       <div className="grid gap-2 md:grid-cols-7">
         {cells.map((cell) => {
           const value = valueOf(cell);

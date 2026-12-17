@@ -547,7 +547,7 @@ export default function QuoteForm({ mode, quote, defaultClientId, defaultVehicle
           <PackageIcon className="size-4 text-muted-foreground" />
           {t.lineItems}
         </h2>
-        <LineItemsBuilder lineItems={lineItems} onChange={setLineItems} defaultVatRate={mode === 'create' ? companyDefaults?.defaults.defaultVatRate : undefined} />
+        <LineItemsBuilder lineItems={lineItems} onChange={setLineItems} defaultVatRate={mode === 'create' ? companyDefaults?.defaults.defaultVatRate : undefined} globalDiscountPercent={globalDiscountOf(terms)} />
         {errors.lineItems ? <p className="mt-2 text-xs text-destructive">{errors.lineItems}</p> : null}
       </section>
 

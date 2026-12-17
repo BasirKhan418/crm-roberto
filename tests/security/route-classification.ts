@@ -450,6 +450,8 @@ export const ROUTE_CLASSIFICATION: Record<string, RouteClass> = {
   "/api/projects/[id]/amendments/[amendmentId]/invoice": "company",
   "/api/projects/[id]/amendments/[amendmentId]/reopen": "company",
   "/api/projects/[id]/amendments/[amendmentId]/pdf": "company",
+  // Client report 17 Dec 2026 (I16): company logos and catalogue files read from storage (public-area keys only).
+  "/api/public/asset/[...key]": "public",
   "/api/public/amendment/[token]": "public-token",
   "/api/public/amendment/[token]/accept": "public-token",
   "/api/public/amendment/[token]/refuse": "public-token",

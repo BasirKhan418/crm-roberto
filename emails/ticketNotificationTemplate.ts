@@ -1,5 +1,6 @@
 import { getTicketStatusLabel, getTicketTypeLabel } from '@/lib/tickets/i18n';
 import type { TicketStatus, TicketType } from '@/lib/tickets/constants';
+import { emailLogoImg } from '@/lib/email-logo';
 
 type Locale = 'en' | 'fr';
 type TicketEmailAction = 'ticket_created' | 'ticket_replied' | 'ticket_resolved';
@@ -260,7 +261,7 @@ export function renderTicketNotificationEmail(input: RenderTicketNotificationEma
                       <table cellpadding="0" cellspacing="0">
                         <tr>
                           <td style="vertical-align:middle;">
-                            ${input.companyLogoUrl ? `<img src="${escapeHtml(input.companyLogoUrl)}" alt="${escapeHtml(safeCompanyName)}" width="42" height="42" style="width:42px;height:42px;border-radius:12px;object-fit:cover;background:#ffffff;border:1px solid #e2e8f0;">` : `<div style="width:42px;height:42px;border-radius:12px;background:linear-gradient(135deg,#1d4ed8,#0f172a);font-family:${fontFamily};color:#fff;font-size:14px;font-weight:700;line-height:42px;text-align:center;">${escapeHtml(companyMonogram)}</div>`}
+                            ${input.companyLogoUrl ? emailLogoImg(escapeHtml(safeCompanyName), "width:42px;height:42px;border-radius:12px;object-fit:contain;background:#ffffff;border:1px solid #e2e8f0;") : `<div style="width:42px;height:42px;border-radius:12px;background:linear-gradient(135deg,#1d4ed8,#0f172a);font-family:${fontFamily};color:#fff;font-size:14px;font-weight:700;line-height:42px;text-align:center;">${escapeHtml(companyMonogram)}</div>`}
                           </td>
                           <td style="padding-left:10px;font-family:${fontFamily};vertical-align:middle;">
                             <div style="font-size:11px;line-height:14px;color:#64748b;text-transform:uppercase;letter-spacing:0.12em;">${escapeHtml(labels.companyLabel)}</div>

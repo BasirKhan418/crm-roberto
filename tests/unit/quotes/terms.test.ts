@@ -76,6 +76,12 @@ describe('splitSiteAddress (report v3 I13)', () => {
     expect(splitSiteAddress('5 avenue Foch\n57000 Metz')).toEqual({ street: '5 avenue Foch', postalCode: '57000', city: 'Metz', country: '' });
   });
 
+  it('splits a postcode written after the street without a comma (client report 17 Dec 2026)', () => {
+    expect(splitSiteAddress('12, rue des Exemples L-9999 Exempleville')).toEqual({ street: '12, rue des Exemples', postalCode: '9999', city: 'Exempleville', country: 'LU' });
+    expect(splitSiteAddress('5 avenue Foch 57000 Metz')).toEqual({ street: '5 avenue Foch', postalCode: '57000', city: 'Metz', country: '' });
+    expect(splitSiteAddress('Route 1234')).toEqual({ street: 'Route 1234', postalCode: '', city: '', country: '' });
+  });
+
   it('keeps an address it cannot place in the street', () => {
     expect(splitSiteAddress('Zone artisanale, lot 4')).toEqual({ street: 'Zone artisanale, lot 4', postalCode: '', city: '', country: '' });
     expect(splitSiteAddress('  ')).toBeNull();

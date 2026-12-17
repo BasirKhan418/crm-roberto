@@ -365,7 +365,7 @@ export function buildReminderEmailHtml({
     subject: params.subject,
     companyName: params.companyName,
     clientName: params.clientName,
-    // Client report 17 Dec 2026 (I14): a reminder is titled "Rappel – Facture …" (formal notice: "Mise en demeure").
+    // Client report 17 Dec 2026 (I14): a reminder is titled "Rappel – Facture …" (formal notice: "Rappel – Mise en demeure – Facture").
     documentLabel: translate(locale, formalNotice ? 'email.reminder.formalNoticeLabel' : 'email.reminder.documentLabel'),
     documentNumber: formatInvoiceDisplayNumber(locale, params.invoiceNumber),
     details: [],

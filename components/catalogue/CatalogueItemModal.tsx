@@ -30,6 +30,7 @@ import { Label } from '@/components/ui/label';
 import { UNIT_DATALIST_ID, UnitDatalist } from '@/components/ui/unit-datalist';
 import { localizeServerMessage } from "@/lib/i18n/client-locale";
 import { companyText } from '@/lib/i18n/company-text';
+import { publicAssetSrc } from '@/lib/storage/public-asset';
 
 type CatalogueType = 'product' | 'service';
 type CatalogueCurrency = 'EUR';
@@ -796,7 +797,7 @@ export default function CatalogueItemModal({ open, mode, item, onClose, onSaved,
                   </div>
                   <div className="grid gap-2 sm:grid-cols-3">
                     <a
-                      href={attachmentUrl}
+                      href={publicAssetSrc(attachmentUrl) ?? attachmentUrl}
                       target="_blank"
                       rel="noreferrer"
                       className="inline-flex h-8 items-center justify-center rounded-md border border-input px-2.5 text-xs hover:bg-muted/60"

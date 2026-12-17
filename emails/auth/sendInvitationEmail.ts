@@ -1,5 +1,6 @@
 import ConnectEmailClient from "../connectEmailClient";
 import { authEmailLayout } from "./authEmailLayout";
+import { emailLogoImg, withInlineLogo } from "@/lib/email-logo";
 
 type Locale = "en" | "fr";
 
@@ -172,7 +173,7 @@ export async function sendInvitationEmail({
     const logoMarkup = companyLogoUrl
       ? `
       <div style="margin:0 0 16px;">
-        <img src="${escapeHtml(companyLogoUrl)}" alt="${escapeHtml(workspaceName)}" style="max-height:56px;width:auto;display:block;border:0;" />
+        ${emailLogoImg(escapeHtml(workspaceName), "max-height:56px;width:auto;display:block;border:0;")}
       </div>
       `
       : "";
@@ -204,11 +205,15 @@ export async function sendInvitationEmail({
       <p style="margin:0;font-size:13px;color:#6b7280;">${escapeHtml(labels.ignore)}</p>
     `;
 
+    // Client report 17 Dec 2026 (I16 follow-up): the workspace logo is attached inline (read from storage), never a
+    // bucket URL the mail app may not load; without a readable logo the block is removed.
+    const sent = await withInlineLogo(authEmailLayout({ title: subject, locale, content }), companyLogoUrl);
     await emailTransporter.sendMail({
       from: `"ROBY-HUB" <${process.env.EMAIL_USER_V2 || process.env.EMAIL_USER}>`,
       to: email,
       subject,
-      html: authEmailLayout({ title: subject, locale, content }),
+      html: sent.html,
+      attachments: sent.attachments,
       text: labels.plainText({
         inviteeName,
         invitationUrl,

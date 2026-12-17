@@ -86,6 +86,38 @@ describe("R17 + R19: OCR suggestion", () => {
 });
 
 describe("R18: link the detected supplier to the expense", () => {
+  it("links a supplier to an active expense that has no category (found in the browser re-test)", async () => {
+    const supplier = await makeSupplier({ userId: A.admin.id, companyId: A.companyId, fullName: "Matériaux Dupont SA" });
+    const expenseId = await expense(A.admin.id, {
+      status: "active",
+      amountExclVatCents: 10000,
+      vatAmountCents: 1700,
+      amountInclVatCents: 11700,
+      categoryId: null,
+      ocrExtraction: { supplierName: "Matériaux Dupont SA" },
+    });
+    const result = await updateExpense({
+      companyId: String(A.companyId),
+      expenseId,
+      updatedBy: A.admin.id,
+      payload: updateExpenseSchema.parse({ supplierId: String(supplier._id) }),
+    });
+    expect(result.success).toBe(true);
+    const saved = await Expense.findById(expenseId).lean<Record<string, unknown>>();
+    expect(String(saved!.supplierId)).toBe(String(supplier._id));
+  });
+
+  it("still refuses to activate a draft without a category", async () => {
+    const expenseId = await expense(A.admin.id, { amountExclVatCents: 10000, vatAmountCents: 1700, amountInclVatCents: 11700 });
+    const result = await updateExpense({
+      companyId: String(A.companyId),
+      expenseId,
+      updatedBy: A.admin.id,
+      payload: updateExpenseSchema.parse({ status: "active" }),
+    });
+    expect(result.success).toBe(false);
+  });
+
   it("links a supplier to a draft expense", async () => {
     const supplier = await makeSupplier({ userId: A.admin.id, companyId: A.companyId, fullName: "Brico Depot SARL" });
     const expenseId = await expense(A.admin.id, { ocrExtraction: { supplierName: "Brico Depot SARL" } });

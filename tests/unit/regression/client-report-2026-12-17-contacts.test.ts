@@ -21,6 +21,14 @@ import { createClientSchema, updateClientSchema } from '@/validators/client.sche
 const rowsOf = (...values: string[][]) => values.map((cells) => ({ cells }));
 
 describe('R23: the "Type" column, decided from its values', () => {
+  it('keeps a category written in a mixed "Type" column as that row\'s category (browser re-test)', () => {
+    const architect = normalizeClientImportRow({ fullName: 'Marc Weber', clientType: 'Architecte' });
+    expect(architect.roles).toEqual(['architect']);
+    const person = normalizeClientImportRow({ fullName: 'Sophie Klein', clientType: 'Particulier' });
+    expect(person.clientType).toBe('individual');
+    expect(person.roles).toBeUndefined();
+  });
+
   it('particulier / société values keep the client type', () => {
     const mapping = guessClientImportMapping(['Type', 'Nom'], rowsOf(['Particulier', 'Dupont'], ['Société', 'ACME'], ['', 'X']));
     expect(mapping).toEqual(['clientType', 'lastName']);

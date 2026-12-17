@@ -9,10 +9,10 @@ import "./globals.css";
 
 // `||`, not `??`: an empty NEXT_PUBLIC_SITE_URL (Docker build arg default, empty dashboard value) made new URL("") fail the build.
 const siteUrl = process.env.NEXT_PUBLIC_SITE_URL?.trim() || "http://localhost:3000";
-const siteName = "Roby";
-const defaultTitle = "Roby | Executive CRM Platform";
+const siteName = "ROBY-HUB";
+const defaultTitle = "ROBY-HUB | Executive CRM Platform";
 const defaultDescription =
-  "Roby helps teams manage clients, suppliers, notes, follow-ups, and operational context in one place.";
+  "ROBY-HUB helps teams manage clients, suppliers, notes, follow-ups, and operational context in one place.";
 
 const poppins = Poppins({
   variable: "--font-poppins",
@@ -34,7 +34,7 @@ export const metadata: Metadata = {
   metadataBase: new URL(siteUrl),
   title: {
     default: defaultTitle,
-    template: "%s | Roby",
+    template: "%s | ROBY-HUB",
   },
   description: defaultDescription,
   applicationName: siteName,
@@ -49,7 +49,7 @@ export const metadata: Metadata = {
   ],
   authors: [{ name: "Roby Team" }],
   creator: "Roby Team",
-  publisher: "Roby",
+  publisher: "ROBY-HUB",
   alternates: {
     canonical: "/",
     languages: {
@@ -95,7 +95,7 @@ export const metadata: Metadata = {
         url: "/opengraph-image",
         width: 1200,
         height: 630,
-        alt: "Roby - Executive CRM Platform",
+        alt: "ROBY-HUB - Executive CRM Platform",
       },
     ],
   },

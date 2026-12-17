@@ -387,7 +387,7 @@ const messages = {
       },
       reminder: {
         documentLabel: 'Reminder – Invoice',
-        formalNoticeLabel: 'Formal notice – Invoice',
+        formalNoticeLabel: 'Reminder – Formal notice – Invoice',
       },
       sendInvoice: {
         subject: 'Invoice {invoiceNumber} - {amount}',
@@ -1239,7 +1239,7 @@ const messages = {
       },
       reminder: {
         documentLabel: 'Rappel – Facture',
-        formalNoticeLabel: 'Mise en demeure – Facture',
+        formalNoticeLabel: 'Rappel – Mise en demeure – Facture',
       },
       sendInvoice: {
         subject: 'Facture {invoiceNumber} - {amount}',

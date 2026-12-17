@@ -1,4 +1,5 @@
 import ConnectDb from "@/db/connectDb";
+import ActivityLog from "@/db/models/Activity";
 import Invoice from "@/db/models/Invoice";
 import { createActivityLog } from "@/db/repository/activity";
 import { type AddressDetails } from "@/lib/address";
@@ -75,6 +76,12 @@ export async function issueInvoice(params: {
       entityId: String(draft._id),
       metadata: { missingClientAddress: clientAddressMissing(draft.clientSnapshot) },
     }).catch(() => undefined);
+    // Client report 17 Dec 2026 (I8, browser re-test): the history logged while the invoice was a draft ("Facture
+    // créée — Brouillon") now names the issued number.
+    await ActivityLog.updateMany(
+      { companyId: params.tenant.companyId, entityType: "invoice", entityId: draft._id, entityName: /^DRAFT-/ },
+      { $set: { entityName: invoiceNumber } }
+    ).catch(() => undefined);
     return { ok: true, invoiceNumber };
   } catch (error) {
     if (error instanceof InvoiceNotDraftError) {

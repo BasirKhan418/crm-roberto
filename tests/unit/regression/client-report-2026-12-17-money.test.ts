@@ -1,8 +1,8 @@
 /**
  * Client report 17 Dec 2026 — money correctness (pure parts).
  *  - I14: the reminder e-mail shows the invoice's "reste à payer" (TTC − credit notes − payments), never the TTC; an
- *    empty "Pénalités de retard" line disappears; the e-mail is titled "Rappel – Facture" (formal notice: "Mise en
- *    demeure – Facture"); every default reminder subject starts with "Rappel" / "Reminder" (levels 1–3).
+ *    empty "Pénalités de retard" line disappears; the e-mail is titled "Rappel – Facture" (formal notice: "Rappel –
+ *    Mise en demeure – Facture"); every default reminder subject starts with "Rappel" / "Reminder" (all 4 levels).
  *  - I15: list totals subtract credit notes; a credit note has nothing to pay; an invoice's remaining is TTC − credited
  *    − paid.
  *  - I8: a client without a street / postcode / town has no address (a country alone is not one).
@@ -60,21 +60,19 @@ describe("I14 reminder e-mail", () => {
     expect(kept).toContain("Pénalités de retard : 40,00 €");
   });
 
-  it("is titled « Rappel – Facture » (EN « Reminder – Invoice »); a formal notice « Mise en demeure – Facture »", () => {
+  it("is titled « Rappel – Facture » (EN « Reminder – Invoice »); a formal notice « Rappel – Mise en demeure – Facture »", () => {
     const params = { to: "c@test.lu", clientName: "Client", companyName: "APPLUX", invoiceNumber: "FAC-2026-007", subject: "Rappel – facture FAC-2026-007", htmlBody: "<p>Bonjour</p>" };
     expect(buildReminderEmailHtml({ params, locale: "fr" })).toContain("Rappel – Facture");
     expect(buildReminderEmailHtml({ params, locale: "en" })).toContain("Reminder – Invoice");
     const notice = buildReminderEmailHtml({ params, locale: "fr", formalNotice: true });
-    expect(notice).toContain("Mise en demeure – Facture");
-    expect(notice).not.toContain("Rappel – Facture");
+    expect(notice).toContain("Rappel – Mise en demeure – Facture");
   });
 
-  it("every default reminder subject before the formal notice starts with « Rappel » / « Reminder »", () => {
+  it("every default reminder subject (all 4 levels) starts with « Rappel » / « Reminder »", () => {
     for (const [locale, word] of [["fr", "Rappel"], ["en", "Reminder"]] as const) {
       const levels = Object.entries(DEFAULT_REMINDER_TEMPLATES[locale]);
       expect(levels.length).toBeGreaterThanOrEqual(4);
       for (const [level, template] of levels) {
-        if (/formal|demeure/i.test(template.subject)) continue;
         expect(template.subject, `${locale}.${level}`).toMatch(new RegExp(`^${word}`));
       }
     }

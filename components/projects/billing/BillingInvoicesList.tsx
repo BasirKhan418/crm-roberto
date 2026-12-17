@@ -21,6 +21,7 @@ const PAID_STYLES: Record<string, string> = {
   partial: 'border-amber-300 bg-amber-50 text-amber-900 dark:border-amber-700 dark:bg-amber-950 dark:text-amber-100',
   overdue: 'border-red-300 bg-red-50 text-red-900 dark:border-red-700 dark:bg-red-950 dark:text-red-100',
   unpaid: 'border-slate-300 bg-white text-slate-800 dark:border-slate-600 dark:bg-slate-900 dark:text-slate-100',
+  cancelled: 'border-slate-300 bg-slate-50 text-slate-700 dark:border-slate-600 dark:bg-slate-900 dark:text-slate-200',
   credit: 'border-rose-300 bg-rose-50 text-rose-900 dark:border-rose-700 dark:bg-rose-950 dark:text-rose-100',
 };
 
@@ -173,7 +174,7 @@ export function BillingInvoicesList({
                 </div>
               </dl>
               <div className="flex flex-wrap items-center gap-2 text-xs">
-                <PaidBadge statusKey={paidStatusKey(invoice.status)} locale={locale} />
+                <PaidBadge statusKey={paidStatusKey(invoice.status, invoice.ht > 0 && invoice.credited >= invoice.ht)} locale={locale} />
                 <span className="text-muted-foreground">{t('paidAmount', { amount: formatCents(locale, invoice.paid) })}</span>
                 {invoice.credited > 0 ? <span className="text-muted-foreground">{t('credited', { amount: formatCents(locale, invoice.credited) })}</span> : null}
                 {invoice.retention && invoice.retention.amount > 0 ? (
@@ -249,7 +250,7 @@ export function BillingInvoicesList({
                 <TableCell className="text-right align-top tabular-nums whitespace-nowrap">{formatCents(locale, invoice.ttc)}</TableCell>
                 <TableCell className="align-top">
                   <div className="flex flex-col items-start gap-1 text-xs">
-                    <PaidBadge statusKey={paidStatusKey(invoice.status)} locale={locale} />
+                    <PaidBadge statusKey={paidStatusKey(invoice.status, invoice.ht > 0 && invoice.credited >= invoice.ht)} locale={locale} />
                     <span className="text-muted-foreground">{t('paidAmount', { amount: formatCents(locale, invoice.paid) })}</span>
                     {invoice.credited > 0 ? <span className="text-muted-foreground">{t('credited', { amount: formatCents(locale, invoice.credited) })}</span> : null}
                 {invoice.retention && invoice.retention.amount > 0 ? (

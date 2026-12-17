@@ -3,6 +3,7 @@
 import { useState, type ComponentType } from 'react';
 import { ImageIcon } from 'lucide-react';
 
+import { publicAssetSrc } from '@/lib/storage/public-asset';
 import { cn } from '@/lib/utils';
 
 /** True when the attachment can be shown as a picture (by MIME type, else by file extension). */
@@ -55,7 +56,9 @@ export function Thumbnail({ src, mimeType, alt, className, fallback = 'tile', ic
       {showImage ? (
         // eslint-disable-next-line @next/next/no-img-element
         <img
-          src={src as string}
+          // Client report 17 Dec 2026 (I16 follow-up): a stored catalogue image / logo is read through the app, not
+          // from the bucket URL (a non-public bucket left a grey tile instead of the product photo).
+          src={publicAssetSrc(src) ?? (src as string)}
           alt={alt}
           loading="lazy"
           className={cn(

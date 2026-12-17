@@ -63,6 +63,8 @@ interface SendReminderModalProps {
   dueDate?: string | Date | null;
   invoiceDate?: string | Date | null;
   amountDue?: number | null;
+  /** Client report 17 Dec 2026 (I14): the invoice's total incl. VAT ({{amountOriginal}}); amountDue is what remains. */
+  amountOriginal?: number | null;
   companyName?: string | null;
   onSent?: () => void;
 }
@@ -307,6 +309,7 @@ export default function SendReminderModal({
   dueDate,
   invoiceDate,
   amountDue,
+  amountOriginal,
   companyName,
   onSent,
 }: SendReminderModalProps) {
@@ -377,7 +380,7 @@ export default function SendReminderModal({
       clientName: clientName?.trim() || (locale === 'fr' ? 'Client' : 'Client'),
       invoiceNumber: displayInvoiceNumber,
       amountDue: formatAmount(totalWithLateFeeCents, locale),
-      amountOriginal: formatAmount(baseAmountDueCents, locale),
+      amountOriginal: formatAmount(Math.max(0, Math.round(amountOriginal ?? baseAmountDueCents)), locale),
       dueDate: formatDate(dueDate, locale) || '-',
       invoiceDate: formatDate(invoiceDate, locale) || '-',
       daysOverdue: String(daysOverdue),
@@ -405,6 +408,7 @@ export default function SendReminderModal({
     legalDeadlineDate,
     locale,
     totalWithLateFeeCents,
+    amountOriginal,
   ]);
 
   const previewVariableLabels = useMemo<Record<string, string>>(() => companyText(REMINDER_VARIABLE_LABELS[locale], locale), [locale]);

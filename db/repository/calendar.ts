@@ -114,7 +114,10 @@ async function validateReferences(params: {
     const filter: Record<string, unknown> = { _id: oid(params.projectId), companyId: params.companyId, deletedAt: null };
     const visibility = projectVisibilityFilter({ userId: params.access.userId, role: params.access.role, canManage: Boolean(params.access.canManageProjects) });
     if (visibility) filter.$and = [visibility];
-    if (!(await Project.exists(filter))) return fail(400, "calendar.invalidReference", "projectId");
+    const project = await Project.findOne(filter).select("status").lean<{ status?: string } | null>();
+    if (!project) return fail(400, "calendar.invalidReference", "projectId");
+    // Client report 17 Dec 2026 (I4, browser re-test): a cancelled project takes no new or changed appointment.
+    if (project.status === "cancelled") return fail(409, "projects.cancelledNoWork", "projectId");
   }
   // Garage: the vehicle of the company (and of the appointment's customer when one is set), an active bay.
   if (params.vehicleId) {

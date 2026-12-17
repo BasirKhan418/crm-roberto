@@ -1357,7 +1357,14 @@ export async function updateExpense(params: {
     categoryId: nextData.categoryId,
   };
 
-  if (status === "active" && !canActivateExpense(activateCandidate)) {
+  // Client report 17 Dec 2026 (R18): the rule guards an activation, or an edit that empties a required field. An
+  // already active expense that lacked a category (older data, deleted category) can still have its supplier linked.
+  const wasComplete = canActivateExpense({
+    amountInclVatCents: toPositiveCents(existing.amountInclVatCents),
+    expenseDate: (existing.expenseDate as Date | null) ?? null,
+    categoryId: existing.categoryId,
+  });
+  if (status === "active" && !canActivateExpense(activateCandidate) && (existingStatus !== "active" || wasComplete)) {
     return {
       success: false as const,
       message: createI18nKey("serverMessages.draftCannotBeActivatedUntilAmountDate"),

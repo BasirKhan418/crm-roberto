@@ -19,6 +19,19 @@ export function isCreditNote(invoice: { invoiceKind?: string | null } | null | u
   return invoice?.invoiceKind === CREDIT_NOTE_KIND;
 }
 
+/**
+ * Client report 17 Dec 2026 (I15, browser re-test): an invoice whose whole amount was cancelled by credit notes is
+ * shown « Annulée par avoir », not « Payée » (nothing was collected).
+ */
+export function isFullyCredited(
+  invoice: { invoiceKind?: string | null; creditedAmountInclTax?: number | null; totalIncludingTax?: number | null } | null | undefined
+): boolean {
+  if (!invoice || isCreditNote(invoice)) return false;
+  const total = Number(invoice.totalIncludingTax ?? 0);
+  const credited = Number(invoice.creditedAmountInclTax ?? 0);
+  return total > 0 && credited >= total;
+}
+
 export function isStandardInvoice(invoice: { invoiceKind?: string | null } | null | undefined): boolean {
   return !invoice?.invoiceKind || invoice.invoiceKind === "standard";
 }

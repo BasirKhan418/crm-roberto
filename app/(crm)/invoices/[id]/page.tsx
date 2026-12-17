@@ -38,6 +38,7 @@ import { hasModuleActionAccess } from '@/lib/route-access';
 import { getPaymentMethodLabel, getPaymentTypeLabel } from '@/lib/payments';
 import { computeQuoteLine, computeQuoteTotalsFromComputedLines } from '@/lib/quote-calculations';
 import { InvoiceStatusBadge, type InvoiceStatus } from '@/components/ui/InvoiceStatusBadge';
+import { isFullyCredited } from '@/lib/invoices/kind';
 import { PriceDisplay } from '@/components/ui/PriceDisplay';
 import { Thumbnail } from '@/components/ui/thumbnail';
 import { Button } from '@/components/ui/button';
@@ -50,6 +51,7 @@ import { companyText } from '@/lib/i18n/company-text';
 import { discountPercentText } from '@/components/quotes/StructuredLinesTable';
 import { formatPercentNumber } from '@/lib/i18n/number-format';
 import { creditedInclTaxOf, remainingDueOf } from '@/lib/construction/retention';
+import { companyLogoSrc } from '@/lib/storage/public-asset';
 
 type Locale = 'en' | 'fr';
 
@@ -877,6 +879,7 @@ export default function InvoiceDetailPage() {
                 dueDate={invoice.dueDate}
                 invoiceDate={invoice.date}
                 amountDue={remainingAmount}
+                amountOriginal={invoice.totalIncludingTax}
                 companyName={company?.companyName ?? company?.ownerName ?? null}
                 reminderState={invoice.reminderState}
                 onInvoiceRefresh={loadData}
@@ -909,7 +912,7 @@ export default function InvoiceDetailPage() {
                     </p>
                   ) : null}
                 </div>
-                <InvoiceStatusBadge status={invoice.status} creditNote={invoiceKind === 'credit_note'} locale={locale as Locale} className="px-3 py-1 text-xs" />
+                <InvoiceStatusBadge status={invoice.status} creditNote={invoiceKind === 'credit_note'} fullyCredited={isFullyCredited(invoice)} locale={locale as Locale} className="px-3 py-1 text-xs" />
               </div>
               <div className="mt-4 grid gap-3 sm:grid-cols-3">
                 <div>
@@ -938,7 +941,7 @@ export default function InvoiceDetailPage() {
                 <h2 className="mb-2 font-heading text-base font-semibold">{t.companyInfo}</h2>
                 {company?.logoUrl ? (
                   // eslint-disable-next-line @next/next/no-img-element
-                  <img src={company.logoUrl} alt={company.companyName || 'Company logo'} className="mb-3 h-14 w-14 rounded-md border border-border/70 object-contain" />
+                  <img src={companyLogoSrc(company.logoUrl) ?? undefined} alt={company.companyName || 'Company logo'} className="mb-3 h-14 w-14 rounded-md border border-border/70 object-contain" />
                 ) : null}
                 <dl className="space-y-1.5 text-sm">
                   <div className="flex justify-between gap-3"><dt className="text-muted-foreground">{t.owner}</dt><dd className="text-right font-medium">{company?.ownerName || t.noData}</dd></div>
@@ -1267,6 +1270,7 @@ export default function InvoiceDetailPage() {
                   dueDate={invoice.dueDate}
                   invoiceDate={invoice.date}
                   amountDue={remainingAmount}
+                amountOriginal={invoice.totalIncludingTax}
                   companyName={company?.companyName ?? company?.ownerName ?? null}
                   reminderState={invoice.reminderState}
                   onInvoiceRefresh={loadData}
@@ -1311,6 +1315,9 @@ export default function InvoiceDetailPage() {
 
       {invoice ? (
         <SendInvoiceModal
+          // Client report 17 Dec 2026 (I8, browser re-test): a draft issued on this page gets its number; the e-mail's
+          // subject and message are rebuilt with it (not « Facture Brouillon »).
+          key={invoice.invoiceNumber}
           open={sendOpen}
           onOpenChange={setSendOpen}
           invoiceId={invoice._id}

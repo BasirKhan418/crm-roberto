@@ -109,6 +109,8 @@ interface InvoiceData {
   depositPercentage?: number;
   notes?: string | null;
   payments?: InvoicePaymentItem[];
+  /** Client report 17 Dec 2026 (I14/I15): TTC of the credit notes issued on this invoice (absent when none). */
+  creditedAmountInclTax?: number;
   /**
    * M07/B5: advance / progress / final invoices and credit notes (title, progress table, advance deduction, contract
    * summary, credited invoice). Absent on standard invoices, whose layout is unchanged (byte-identical PDF).
@@ -187,6 +189,7 @@ const translations = {
     page: 'Page',
     totalDue: 'Total due',
     alreadyPaid: 'Already paid',
+    creditedAmount: 'Credit notes applied',
     balanceDue: 'Balance due',
   },
   fr: {
@@ -252,6 +255,7 @@ const translations = {
     page: 'Page',
     totalDue: 'Total dû',
     alreadyPaid: 'Déjà payé',
+    creditedAmount: 'Avoirs imputés',
     balanceDue: 'Reste à payer',
   },
 } as const;
@@ -1090,7 +1094,8 @@ export function InvoicePdfTemplate({ invoice, company, paymentUrl = null, locale
   const totalPaidAmount = payments.reduce((sum, payment) => sum + Math.max(0, Math.round(payment.amount || 0)), 0);
   // Test report C6: a retenue de garantie still withheld is not due yet (same figure as the online payment and emails).
   const retainedAmount = billing?.retention && !billing.retention.released ? Math.max(0, Math.round(billing.retention.amount)) : 0;
-  const remainingAmount = Math.max(0, grandTotalWithLateFees - retainedAmount - totalPaidAmount);
+  const creditedAmount = Math.max(0, Math.round(invoice.creditedAmountInclTax ?? 0));
+  const remainingAmount = Math.max(0, grandTotalWithLateFees - retainedAmount - creditedAmount - totalPaidAmount);
   const statusPresentation = getStatusPresentation(invoice.status, t);
   const footerText = invoice.footerText?.trim() ?? '';
   const shortFooterText = footerText && footerText.length <= PDF_FOOTER_NOTE_MAX ? footerText : null;
@@ -1299,6 +1304,12 @@ export function InvoicePdfTemplate({ invoice, company, paymentUrl = null, locale
               <View style={styles.paymentLine}>
                 <Text style={styles.paymentLineLabel}>{bt.retentionDueLater}</Text>
                 <Text style={styles.paymentLineAmount}>{`- ${formatPrice(retainedAmount)}`}</Text>
+              </View>
+            ) : null}
+            {creditedAmount > 0 ? (
+              <View style={styles.paymentLine}>
+                <Text style={styles.paymentLineLabel}>{t.creditedAmount}</Text>
+                <Text style={styles.paymentLineAmount}>{`- ${formatPrice(creditedAmount)}`}</Text>
               </View>
             ) : null}
             <View style={styles.paymentLine}>

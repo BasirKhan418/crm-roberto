@@ -13,7 +13,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { apiFieldErrors, apiMessageText } from '@/hooks/business-query';
 import { issueBilling, previewBilling, type BillingDraft, type IssueBody } from '@/hooks/useProjectBilling';
-import { WIZARD_KINDS, preselectedScheduleStep, scheduleStepsForKind, wizardRequest, type UiLocale, type WizardKind } from '@/lib/construction/billing-ui';
+import { WIZARD_KINDS, alreadyInvoicedScheduleStep, preselectedScheduleStep, scheduleStepsForKind, wizardRequest, type UiLocale, type WizardKind } from '@/lib/construction/billing-ui';
 import type { ScheduleEntryView } from '@/hooks/useProjectBilling';
 import { businessToday } from '@/lib/calendar/view';
 import { translate } from '@/lib/i18n/messages';
@@ -75,9 +75,17 @@ export function NewInvoiceWizard({
   // entry « Vérifier et émettre » opened the wizard for. "" = the server's own match.
   const [chosenStepId, setChosenStepId] = useState<string | null>(null);
   const stepChoices = scheduleStepsForKind(scheduleEntries, kind);
-  const preselectedStepId = preselectedScheduleStep(scheduleEntries, kind, kind ? wizardRequest(kind, valueText, vatText) : null);
+  const preselectedStepId = preselectedScheduleStep(
+    scheduleEntries,
+    kind,
+    kind ? wizardRequest(kind, valueText, vatText) : null,
+    draft ? { amountExclTax: draft.totals.totalExcludingTax, contractTotal: draft.after.CT } : null
+  );
   const scheduleEntryId = prefill?.scheduleEntryId ?? ((chosenStepId ?? preselectedStepId) || undefined);
   const chosenStep = stepChoices.find((entry) => entry._id === scheduleEntryId) ?? null;
+  const invoicedTwice = scheduleEntryId
+    ? null
+    : alreadyInvoicedScheduleStep(scheduleEntries, kind, draft ? { amountExclTax: draft.totals.totalExcludingTax, contractTotal: draft.after.CT } : null);
 
   const isAdvance = kind === 'advance_percent' || kind === 'advance_fixed';
   // Client report 17 Dec 2026 (R10): « Suivant » stays disabled on an error or when the preview has nothing to invoice.
@@ -228,7 +236,7 @@ export function NewInvoiceWizard({
   );
 
   return (
-    <BillingDialog open onOpenChange={(open) => (issuing ? undefined : onOpenChange(open))} title={scheduleEntryId ? t('wizard.reviewTitle') : t('wizard.title')} description={t('wizard.description')} testId="billing-wizard">
+    <BillingDialog open onOpenChange={(open) => (issuing ? undefined : onOpenChange(open))} title={prefill?.scheduleEntryId ? t('wizard.reviewTitle') : t('wizard.title')} description={t('wizard.description')} testId="billing-wizard">
       <div className="space-y-4">
         <ol className="grid grid-cols-4 gap-1" aria-label={t('wizard.title')}>
           {STEPS.map((name, index) => (
@@ -462,6 +470,16 @@ export function NewInvoiceWizard({
                     : stepChoices.some((entry) => entry.status === 'planned' || entry.status === 'proposed')
                       ? (locale === 'fr' ? "Aucune étape choisie : l'échéancier ne sera mis à jour que si le montant correspond exactement à une étape." : 'No step chosen: the schedule is only updated when the amount matches a step exactly.')
                       : (locale === 'fr' ? "Toutes les étapes de ce type sont déjà facturées : cette facture s'ajoute à l'échéancier." : 'Every step of this kind is already invoiced: this invoice comes on top of the schedule.')}
+                </p>
+              </div>
+            ) : null}
+            {invoicedTwice ? (
+              <div className="flex items-start gap-2 rounded-xl border border-amber-300 bg-amber-50 p-3 text-sm text-amber-950 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-100" role="alert" data-testid="billing-step-already-invoiced">
+                <AlertTriangleIcon className="mt-0.5 size-4 shrink-0" aria-hidden />
+                <p>
+                  {locale === 'fr'
+                    ? `Ce montant correspond à l'étape « ${invoicedTwice.label?.trim() || translate(locale, `billing.ui.schedule.type.${invoicedTwice.type}`)}${invoicedTwice.mode === 'percent' && typeof invoicedTwice.value === 'number' ? ` ${invoicedTwice.value} %` : ''} », déjà facturée. Vérifiez que vous ne facturez pas cette étape une deuxième fois.`
+                    : `This amount is that of the step « ${invoicedTwice.label?.trim() || translate(locale, `billing.ui.schedule.type.${invoicedTwice.type}`)}${invoicedTwice.mode === 'percent' && typeof invoicedTwice.value === 'number' ? ` ${invoicedTwice.value} %` : ''} », already invoiced. Make sure you are not invoicing this step twice.`}
                 </p>
               </div>
             ) : null}

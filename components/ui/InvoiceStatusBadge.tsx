@@ -35,9 +35,22 @@ type InvoiceStatusBadgeProps = {
   className?: string;
   /** Client report 17 Dec 2026 (I15): a credit note has its own status, never "Payée". */
   creditNote?: boolean;
+  /** Client report 17 Dec 2026 (I15): the whole invoice was cancelled by credit notes (« Annulée par avoir »). */
+  fullyCredited?: boolean;
 };
 
-export function InvoiceStatusBadge({ status, locale, className, creditNote }: InvoiceStatusBadgeProps) {
+export function InvoiceStatusBadge({ status, locale, className, creditNote, fullyCredited }: InvoiceStatusBadgeProps) {
+  if (fullyCredited && !creditNote) {
+    return (
+      <span
+        className={cn('inline-block rounded-[10px] px-2.25 py-0.75 text-[11px] font-semibold', className)}
+        style={{ backgroundColor: 'rgba(100, 116, 139, 0.11)', color: '#475569' }}
+        data-status="credited"
+      >
+        {locale === 'fr' ? 'Annulée par avoir' : 'Cancelled by credit note'}
+      </span>
+    );
+  }
   if (creditNote) {
     return (
       <span

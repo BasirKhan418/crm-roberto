@@ -18,6 +18,7 @@ import { amendmentText } from '@/lib/garage/additional-work';
 import { translate, type TranslationLocale } from '@/lib/i18n/messages';
 import { formatQuantityWithUnit } from '@/lib/materials/ui-format';
 import { publicAcceptAmendmentSchema, publicRefuseAmendmentSchema } from '@/validators/amendment.schema';
+import { companyLogoSrc } from '@/lib/storage/public-asset';
 
 type Payload = {
   garage?: boolean;
@@ -126,7 +127,7 @@ function Ready({ token, data, locale, onDecided, onUnavailable }: { token: strin
         <div className="flex items-start gap-3">
           {data.company.logoUrl ? (
             // eslint-disable-next-line @next/next/no-img-element -- company logo from the profile (public URL)
-            <img src={data.company.logoUrl} alt={data.company.name} className="h-12 w-auto max-w-[8rem] object-contain" />
+            <img src={companyLogoSrc(data.company.logoUrl) ?? undefined} alt={data.company.name} className="h-12 w-auto max-w-[8rem] object-contain" />
           ) : null}
           <div className="min-w-0">
             <p className="font-semibold text-slate-950">{data.company.name}</p>

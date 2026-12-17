@@ -1,7 +1,7 @@
 import { ImageResponse } from "next/og";
 
 export const runtime = "edge";
-export const alt = "Roby - Executive CRM Platform";
+export const alt = "ROBY-HUB - Executive CRM Platform";
 export const size = {
   width: 1200,
   height: 630,
@@ -42,7 +42,7 @@ export default function OpenGraphImage() {
             R
           </div>
           <div style={{ fontSize: "28px", fontWeight: 700, letterSpacing: "0.03em" }}>
-            Roby
+            ROBY-HUB
           </div>
         </div>
 

@@ -356,9 +356,10 @@ export default function ProjectDetailPage() {
                 projectId={project._id}
                 testScope="project-calendar"
                 permissions={{
-                  canCreate: access('calendar', 'create'),
-                  canEdit: access('calendar', 'edit'),
-                  canDelete: access('calendar', 'delete'),
+                  // Client report 17 Dec 2026 (I4, browser re-test): a cancelled project's agenda is read-only.
+                  canCreate: access('calendar', 'create') && project.status !== 'cancelled',
+                  canEdit: access('calendar', 'edit') && project.status !== 'cancelled',
+                  canDelete: access('calendar', 'delete') && project.status !== 'cancelled',
                   canFilterUsers: false,
                   canViewUsers: access('users', 'view'),
                   canViewTasks: access('tasks', 'view'),
@@ -454,7 +455,7 @@ export default function ProjectDetailPage() {
             <ProjectDecisionsTab projectId={project._id} canEdit={canEdit} canViewDocuments={available.documents} users={decisionUsers} />
           </TabsContent>
           <TabsContent value="time">
-            <ProjectTimeTab projectId={project._id} canLog={canEdit && project.status !== 'cancelled'} canManage={access('projects', 'manage')} users={decisionUsers} />
+            <ProjectTimeTab projectId={project._id} canLog={canEdit && project.status !== 'cancelled'} canManage={access('projects', 'manage')} users={decisionUsers} readOnlyReason={project.status === 'cancelled' ? translate(locale, 'projects.cancelledNoWork') : null} />
           </TabsContent>
           {available.finance ? (
             <TabsContent value="finance">
@@ -462,7 +463,7 @@ export default function ProjectDetailPage() {
             </TabsContent>
           ) : null}
           <TabsContent value="links">
-            <ProjectLinksTab project={project} summary={summary} canEdit={canEdit} linkableTypes={linkableTypes} onChanged={mutate} />
+            <ProjectLinksTab project={project} summary={summary} canEdit={canEdit && project.status !== 'cancelled'} linkableTypes={linkableTypes} onChanged={mutate} />
           </TabsContent>
         </Tabs>
       </div>

@@ -5,6 +5,7 @@ import { Building2, Loader2 } from "lucide-react"
 import { useLocale } from "@/components/providers/locale-provider"
 import { Button } from "@/components/ui/button"
 import { translate } from "@/lib/i18n/messages"
+import { companyLogoSrc } from '@/lib/storage/public-asset';
 
 export type OfferedInvitation = {
   id: string
@@ -38,7 +39,7 @@ export function PendingInvitations({
               {invitation.logoUrl ? (
                 // Tenant logos may come from dynamic external URLs not covered by Next image optimizer patterns.
                 // eslint-disable-next-line @next/next/no-img-element
-                <img src={invitation.logoUrl} alt="" loading="lazy" className="absolute inset-0 size-full object-cover" />
+                <img src={companyLogoSrc(invitation.logoUrl) ?? undefined} alt="" loading="lazy" className="absolute inset-0 size-full object-cover" />
               ) : null}
             </span>
             <span className="min-w-0 flex-1">

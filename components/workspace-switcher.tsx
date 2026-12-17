@@ -14,6 +14,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel,
 import { announceWorkspaceSwitch } from '@/lib/auth-refresh';
 import { resolveTranslatedText, translate } from '@/lib/i18n/messages';
 import { cn } from '@/lib/utils';
+import { companyLogoSrc } from '@/lib/storage/public-asset';
 
 type Workspace = { companyId: string; name: string; logoUrl: string | null; role: string; portal: 'crm' | 'accountant'; active: boolean; current: boolean };
 type Invitation = { id: string; companyId: string; name: string; logoUrl: string | null; role: string; portal: 'crm' | 'accountant'; invitedBy: string | null };
@@ -35,7 +36,7 @@ function Logo({ workspace }: { workspace: { logoUrl: string | null } }) {
       <Building2Icon className="size-4 text-slate-500" aria-hidden />
       {/* Tenant logos may come from dynamic external URLs not covered by Next image optimizer patterns. */}
       {/* eslint-disable-next-line @next/next/no-img-element */}
-      {workspace.logoUrl ? <img src={workspace.logoUrl} alt="" loading="lazy" className="absolute inset-0 size-full bg-white object-contain" /> : null}
+      {workspace.logoUrl ? <img src={companyLogoSrc(workspace.logoUrl) ?? undefined} alt="" loading="lazy" className="absolute inset-0 size-full bg-white object-contain" /> : null}
     </span>
   );
 }

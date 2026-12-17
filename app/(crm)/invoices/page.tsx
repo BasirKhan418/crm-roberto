@@ -1265,6 +1265,7 @@ function InvoicesPageContent() {
           dueDate={reminderTarget.dueDate}
           invoiceDate={reminderTarget.date}
           amountDue={reminderTarget.remainingAmount ?? reminderTarget.totalIncludingTax}
+          amountOriginal={reminderTarget.totalIncludingTax}
           locale={locale as 'en' | 'fr'}
           nextLevel={getNextReminderLevel(reminderTarget.reminderState?.level)}
           onSent={() => {

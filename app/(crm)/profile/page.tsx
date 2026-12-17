@@ -29,6 +29,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Skeleton } from '@/components/ui/skeleton';
 import { localizeServerMessage } from "@/lib/i18n/client-locale";
+import { companyLogoSrc } from '@/lib/storage/public-asset';
 
 type StripeConnectStatus = {
   connected: boolean;
@@ -505,7 +506,7 @@ export default function ProfilePage() {
               <div className="relative flex size-24 shrink-0 items-center justify-center overflow-hidden rounded-xl border border-border bg-muted">
                 {logoUrl ? (
                   <Image
-                    src={logoUrl}
+                    src={companyLogoSrc(logoUrl) ?? logoUrl}
                     alt={translate(locale, 'common.companyLogo')}
                     fill
                     className="object-contain p-1"

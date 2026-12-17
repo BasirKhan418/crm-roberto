@@ -23,6 +23,7 @@ import { resetAuthMeCache } from "@/hooks/useAuthMe";
 import { announceWorkspaceSwitch } from "@/lib/auth-refresh";
 import { RegistrationWizard } from "@/components/auth/registration-wizard";
 import { translate } from "@/lib/i18n/messages";
+import { companyLogoSrc } from '@/lib/storage/public-asset';
 
 /**
  * new      = first company: name + new password.
@@ -350,7 +351,7 @@ export default function SignupPage() {
                       // Tenant logos may come from dynamic external URLs not covered by Next image optimizer patterns.
                       // eslint-disable-next-line @next/next/no-img-element
                       <img
-                        src={invitation.companyLogoUrl}
+                        src={companyLogoSrc(invitation.companyLogoUrl) ?? undefined}
                         alt={t.workspaceLogoAlt}
                         loading="lazy"
                         className="absolute inset-0 h-full w-full object-cover"

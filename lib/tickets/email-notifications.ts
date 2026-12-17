@@ -4,6 +4,7 @@ import ConnectEmailClient from "@/emails/connectEmailClient";
 import { renderTicketNotificationEmail } from '@/emails/ticketNotificationTemplate';
 import type { TicketStatus, TicketType } from '@/lib/tickets/constants';
 import { getS3Client } from "@/utils/s3/s3Client";
+import { withInlineLogo } from "@/lib/email-logo";
 
 const MAX_EMAIL_ATTACHMENT_COUNT = 5;
 const MAX_EMAIL_ATTACHMENT_TOTAL_BYTES = 18 * 1024 * 1024;
@@ -135,13 +136,16 @@ export async function sendTicketEmailNotification(input: TicketEmailNotification
     brandLogoUrl: `${appUrl}/logo.png`,
   });
 
+  // Client report 17 Dec 2026 (I16 follow-up): the company logo is attached inline (read from storage), never a
+  // bucket URL the mail app may not load.
+  const sent = await withInlineLogo(html, input.companyLogoUrl);
   await transporter.sendMail({
-    from: `"ROBY CRM" <${process.env.EMAIL_USER_V2 || process.env.EMAIL_USER}>`,
+    from: `"ROBY-HUB" <${process.env.EMAIL_USER_V2 || process.env.EMAIL_USER}>`,
     to: input.to,
     subject,
     text,
-    html,
-    attachments: mailAttachments,
+    html: sent.html,
+    attachments: [...mailAttachments, ...sent.attachments],
   });
 
   return { success: true };

@@ -444,7 +444,10 @@ export function normalizeClientImportRow(values: Partial<Record<ClientImportFiel
   if (v.vatNumber) payload.vatNumber = v.vatNumber.replace(/\s+/g, '').toUpperCase();
   if (v.rcsNumber) payload.rcsNumber = v.rcsNumber.replace(/\s+/g, ' ').toUpperCase();
 
-  const category = parseCategory(v.category);
+  // Client report 17 Dec 2026 (R23): in a "Type" column read as the client type, a value that is not a type
+  // ("Architecte", "Fournisseur"…) is that row's category, never dropped.
+  const typeAsCategory = v.clientType && parseClientType(v.clientType) === null && !v.category ? v.clientType : undefined;
+  const category = parseCategory(v.category ?? typeAsCategory);
   const roles: string[] = [...category.roles, ...category.unknown];
   if (roles.length === 0 && options.defaultRole) roles.push(options.defaultRole);
   if (roles.length > 0) payload.roles = roles;
