@@ -17,7 +17,7 @@ import { formatDay } from '@/lib/business-center/format';
 import { businessToday } from '@/lib/calendar/view';
 import { centsText, decimalText, formatCents, formatPercent, parseEurosToCents, parsePercentText, parseVatRateText, schedulePercentTotal, type UiLocale } from '@/lib/construction/billing-ui';
 import { RETENTION_MAX_PERCENT, RETENTION_USUAL_PERCENT } from '@/lib/construction/retention';
-import { formatInvoiceDisplayNumber, translate } from '@/lib/i18n/messages';
+import { translate } from '@/lib/i18n/messages';
 import { cn } from '@/lib/utils';
 
 type EntryType = ScheduleEntryView['type'];
@@ -234,7 +234,7 @@ export function ScheduleEditor({
           <>
             <span className="text-xs text-muted-foreground" aria-hidden>·</span>
             <a href={`/invoices/${invoiceId}`} className="whitespace-nowrap text-xs font-medium text-primary underline-offset-2 hover:underline" data-testid={`schedule-invoice-${row._id}`}>
-              {invoiceNumber ? formatInvoiceDisplayNumber(locale, invoiceNumber) : (locale === 'fr' ? 'Voir la facture' : 'View invoice')}
+              {invoiceNumber ? invoiceNumber /* same number as the billing table above */ : (locale === 'fr' ? 'Voir la facture' : 'View invoice')}
             </a>
           </>
         ) : null}

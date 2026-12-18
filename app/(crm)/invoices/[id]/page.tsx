@@ -694,7 +694,9 @@ export default function InvoiceDetailPage() {
       if (!response.ok || !payload?.success) {
         throw new Error(localizeServerMessage(payload?.message || 'invoices.draft.notIssued'));
       }
-      toast.success(locale === 'fr' ? `Facture émise : ${payload.data?.invoiceNumber ?? ''}` : `Invoice issued: ${payload.data?.invoiceNumber ?? ''}`);
+      // Same display number as the page (INV- in English, FAC- in French).
+      const issuedNumber = payload.data?.invoiceNumber ? formatInvoiceDisplayNumber(locale as Locale, payload.data.invoiceNumber) : '';
+      toast.success(locale === 'fr' ? `Facture émise : ${issuedNumber}` : `Invoice issued: ${issuedNumber}`);
       setIssueOpen(false);
       await loadData();
     } catch (issueError) {

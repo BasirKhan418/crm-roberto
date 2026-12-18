@@ -407,3 +407,13 @@ describe("I17: the button is readable before and after a click", () => {
     expect(css).toContain("a.cta-button span");
   });
 });
+
+describe("Client report 18 Dec 2026 I14: the payment link of a reminder is a real link", () => {
+  it("wraps URLs of an escaped message in <a>, keeping trailing punctuation outside", async () => {
+    const { linkifyEscapedText } = await import("@/lib/email");
+    const html = linkifyEscapedText("Réglez ici : http://localhost:3100/pay/abc-123. Merci &amp; bonne journée");
+    expect(html).toContain('<a href="http://localhost:3100/pay/abc-123" ');
+    expect(html).toContain(">http://localhost:3100/pay/abc-123</a>. Merci &amp; bonne journée");
+    expect(linkifyEscapedText("Pas de lien.")).toBe("Pas de lien.");
+  });
+});

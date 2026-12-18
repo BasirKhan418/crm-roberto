@@ -128,6 +128,19 @@ export function messageStartsWithGreeting(messageBody: string | null | undefined
   return firstLine.length > 0 && firstLine.length <= 80 && GREETING_START.test(firstLine);
 }
 
+/**
+ * Client report 18 Dec 2026 (I14): the payment link of a reminder (and any URL of a message) is a real link, not
+ * plain text that some mail apps leave unclickable. Works on text that is already HTML-escaped; trailing
+ * punctuation stays outside the link.
+ */
+export function linkifyEscapedText(escaped: string): string {
+  return escaped.replace(/https?:\/\/[^\s<>"']+/g, (match) => {
+    const url = match.replace(/[.,;:!?)]+$/, '');
+    const rest = match.slice(url.length);
+    return `<a href="${url}" style="color:#1a2e44;font-weight:600;text-decoration:underline;word-break:break-all;">${url}</a>${rest}`;
+  });
+}
+
 function buildDocumentEmailTemplate({
   subject,
   companyName,
@@ -177,7 +190,7 @@ function buildDocumentEmailTemplate({
   const safeGreeting = escapeHtml(translate(locale, 'email.greeting', { name: clientName || 'Client' }));
   const safeDocumentLabel = escapeHtml(documentLabel);
   const safeDocumentNumber = escapeHtml(documentNumber);
-  const safeMessageBody = escapeHtml(messageBody).replace(/\n/g, "<br>");
+  const safeMessageBody = linkifyEscapedText(escapeHtml(messageBody)).replace(/\n/g, "<br>");
   const safePdfAttachedLabel = showPdfAttached ? escapeHtml(translate(locale, 'email.pdfAttached')) : '';
 
   const rows = details
@@ -454,7 +467,7 @@ export async function sendSignLink({
   const formattedTotal = new Intl.NumberFormat(locale === "fr" ? "fr-FR" : "en-US", {
     style: "currency",
     currency: "EUR",
-  }).format(totalIncludingTax / 100);
+  }).format(totalIncludingTax / 100).replace(/\u202f/g, "\u00a0"); // Outlook fonts lack U+202F
 
   const messageBody = translate(locale, 'email.sendSignLink.messageBody', { signUrl });
 
@@ -534,7 +547,7 @@ export async function sendQuoteEmail({
   const formattedTotal = new Intl.NumberFormat(locale === "fr" ? "fr-FR" : "en-US", {
     style: "currency",
     currency: "EUR",
-  }).format(totalIncludingTax / 100);
+  }).format(totalIncludingTax / 100).replace(/\u202f/g, "\u00a0"); // Outlook fonts lack U+202F
 
   const html = getQuoteEmailTemplate({
     messageBody: resolvedMessageBody,

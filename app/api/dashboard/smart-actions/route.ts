@@ -314,7 +314,8 @@ async function buildSmartActions(
         ? {
             _id: String(overdueInvoices[0]._id),
             invoiceNumber: overdueInvoices[0].invoiceNumber,
-            status: overdueInvoices[0].status,
+            // Client report 18 Dec 2026 I15: every invoice of this list is past due: « En retard », as the card says.
+            status: 'overdue' as const,
             dueDate: overdueInvoices[0].dueDate ? new Date(overdueInvoices[0].dueDate).toISOString() : null,
             recurrence: {
               isActive: overdueInvoices[0].recurrence?.isActive === true,
@@ -333,7 +334,7 @@ async function buildSmartActions(
       items: overdueInvoices.slice(0, 8).map((invoice) => ({
         _id: String(invoice._id),
         invoiceNumber: invoice.invoiceNumber,
-        status: invoice.status,
+        status: 'overdue' as const,
         dueDate: invoice.dueDate ? new Date(invoice.dueDate).toISOString() : null,
         recurrence: {
           isActive: invoice.recurrence?.isActive === true,
