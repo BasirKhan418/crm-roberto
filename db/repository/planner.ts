@@ -13,7 +13,8 @@ import ProjectAssignment from "@/db/models/ProjectAssignment";
 import User from "@/db/models/User";
 import Vehicle from "@/db/models/Vehicle";
 import { reservingEventFilter } from "@/db/repository/planning-conflicts";
-import { plannableUserFilter } from "@/db/repository/planning";
+import { plannableUserFilter, workItemProgressOf } from "@/db/repository/planning";
+import { projectProgress } from "@/lib/planning/build-planning";
 import { listTeams } from "@/db/repository/team";
 import { listWorkshopResources } from "@/db/repository/workshop";
 import { expandOccurrences } from "@/lib/calendar/recurrence";
@@ -168,7 +169,7 @@ export async function loadPlanningBoard(params: {
 
   const clientIds = [...new Set([...projects.map((row) => row.clientId), ...bookings.map((row) => row.clientId)].filter(Boolean).map(String))];
   const vehicleIds = [...new Set([...projects.map((row) => row.vehicleId), ...bookings.map((row) => row.vehicleId)].filter(Boolean).map(String))];
-  const [clients, vehicles] = await Promise.all([
+  const [clients, vehicles, progressRows] = await Promise.all([
     clientIds.length
       ? Client.find(scopedFilter(params.scope, "user", { _id: { $in: clientIds.map(toId) } }))
           .select("_id companyName fullName")
@@ -177,7 +178,10 @@ export async function loadPlanningBoard(params: {
     vehicleIds.length
       ? Vehicle.find({ _id: { $in: vehicleIds.map(toId) }, companyId }).select("_id plate make model clientId").lean<Array<{ _id: ObjectIdT; plate: string; make?: string | null; model?: string | null; clientId?: ObjectIdT | null }>>()
       : [],
+    // Spec §4 / P01: the project row keeps its progress (average of the work items, no amounts).
+    projects.length ? workItemProgressOf(companyId, projects.map((row) => row._id)) : [],
   ]);
+  const progressOf = new Map(progressRows.map((row) => [row.projectId, row]));
   const clientName = new Map(clients.map((row) => [String(row._id), row.companyName || row.fullName || ""]));
   const vehicleById = new Map(vehicles.map((row) => [String(row._id), row]));
 
@@ -206,6 +210,7 @@ export async function loadPlanningBoard(params: {
     supervisorId: row.supervisorId ? String(row.supervisorId) : null,
     startDate: row.startDate ? dateToDay(row.startDate) : null,
     endDate: row.endDate ? dateToDay(row.endDate) : null,
+    progress: projectProgress(progressOf.get(String(row._id)), false),
     color: projectColor(String(row._id)),
   }));
   const projectById = new Map(projects.map((row) => [String(row._id), row]));
@@ -224,7 +229,7 @@ export async function loadPlanningBoard(params: {
       teamIds: teams.filter((team) => team.memberUserIds.includes(String(row._id)) || team.leaderUserId === String(row._id)).map((team) => team._id),
     })),
     teams: teams.map((team) => ({ id: team._id, name: team.name, color: team.color, memberIds: memberIdsOfTeam.get(team._id) ?? [], departmentKey: team.departmentKey })),
-    resources: resources.map((row) => ({ id: row._id, name: row.name, kind: row.kind, reference: row.reference ?? null, departmentKey: row.departmentKey ?? null, status: row.status })),
+    resources: resources.map((row) => ({ id: row._id, name: row.name, kind: row.kind, reference: row.reference ?? null, departmentKey: row.departmentKey ?? null, status: row.status, assignedUserIds: row.assignedUserIds ?? [] })),
     projects: projectRows,
     vehicles: vehicleRows,
     assignments: assignments

@@ -7,7 +7,7 @@ import Link from 'next/link';
 import { ChevronLeftIcon, ChevronRightIcon, ExpandIcon, Minimize2Icon, MoveIcon, PencilIcon, PlusIcon, SearchIcon, Settings2Icon, Trash2Icon, XIcon } from 'lucide-react';
 import { toast } from 'sonner';
 
-import { absenceText, blockHours, type CardContext } from '@/components/planning/planner/BlockCard';
+import { absenceText, blockHours, cardTexts, type CardContext } from '@/components/planning/planner/BlockCard';
 import { BookingDialog, type BookingDraft, type BookingEdit } from '@/components/planning/planner/BookingDialog';
 import { paletteOf } from '@/components/planning/planner/palette';
 import { DayTimeline, GanttBoard, ListView, MonthGrid, WeekBoard, type ViewProps } from '@/components/planning/planner/PlannerViews';
@@ -48,6 +48,7 @@ import {
   visiblePlannerDays,
   type CellCard,
   type PlannerPeriod,
+  type PlannerRow,
 } from '@/lib/planning/planner-view';
 import { timeOf, type PlanningGrouping } from '@/lib/planning/resources';
 import { PROJECT_STATUSES } from '@/lib/projects/status';
@@ -116,6 +117,8 @@ export function Planner({
   const [filter, setFilter] = useState('');
   const [search, setSearch] = useState('');
   const [selected, setSelected] = useState<CellCard | null>(null);
+  // Spec §4: a click on a row label (project, team, person, equipment) lists what it holds in the period.
+  const [selectedRowId, setSelectedRowId] = useState<string | null>(null);
   const [moving, setMoving] = useState<BoardBlock | null>(null);
   const [dialog, setDialog] = useState<{ draft: BookingDraft | null; edit: BookingEdit | null } | null>(null);
   const [confirmDelete, setConfirmDelete] = useState<string | null>(null);
@@ -192,7 +195,7 @@ export function Planner({
 
   const rows = useMemo(() => {
     if (!board || !settings) return [];
-    const all = plannerRows(effectiveGrouping, { board, departments: settings.planning.departments, labels: { noTeam: '', members: (count) => translate(locale, count === 1 || (locale === 'fr' && count === 0) ? 'planner.cells.member' : 'planner.cells.members', { count }), resourceStatus: { maintenance: translate(locale, 'fleet.statuses.maintenance'), out_of_service: translate(locale, 'fleet.statuses.out_of_service') } } }, shownBlocks);
+    const all = plannerRows(effectiveGrouping, { board, departments: settings.planning.departments, labels: { noTeam: '', dates: (start, end) => rowDates(locale, start, end), workload: (minutes) => translate(locale, 'planner.cells.workload', { hours: new Intl.NumberFormat(locale === 'fr' ? 'fr-FR' : 'en-GB', { maximumFractionDigits: 1 }).format(minutes / 60) }), members: (count) => translate(locale, count === 1 || (locale === 'fr' && count === 0) ? 'planner.cells.member' : 'planner.cells.members', { count }), resourceStatus: { maintenance: translate(locale, 'fleet.statuses.maintenance'), out_of_service: translate(locale, 'fleet.statuses.out_of_service') } } }, shownBlocks);
     const needle = search.trim().toLowerCase();
     const filtered = all.filter((row) => {
       if (filterKind === 'department' && effectiveGrouping === 'resource') {
@@ -202,7 +205,8 @@ export function Planner({
       if (filterKind === 'department' && effectiveGrouping === 'department') return row.id === filterValue;
       if (filterKind && filterKind !== 'department' && effectiveGrouping === 'project') return shownBlocks.some((block) => isWorkBlock(block) && block.projectId === row.id);
       if (!needle) return true;
-      return row.name.toLowerCase().includes(needle) || shownBlocks.some((block) => isWorkBlock(block) && blockInRow(block, effectiveGrouping, row.id, board));
+      // §7.1: the visible name, the identifier / client under it (reference, plate, client) or what the row holds.
+      return [row.name, row.subtitle, row.meta].some((text) => text?.toLowerCase().includes(needle)) || shownBlocks.some((block) => isWorkBlock(block) && blockInRow(block, effectiveGrouping, row.id, board));
     });
     return filtered;
   }, [board, settings, effectiveGrouping, shownBlocks, search, filterKind, filterValue, locale]);
@@ -267,6 +271,7 @@ export function Planner({
   const groupingLabel = (value: PlanningGrouping) => {
     if (value === 'project' && config) return t(`groupings.project_${config.projectVariant}`);
     if (value === 'resource' && config) return t(`groupings.resource_${config.resourceVariant}`);
+    if (value === 'department' && config?.departmentVariant) return t(`groupings.department_${config.departmentVariant}`);
     return t(`groupings.${value}`);
   };
   // Until the sector is known (first load, or an error), the generic word: never an empty counter label.
@@ -364,7 +369,14 @@ export function Planner({
           selectedId: selected?.block.id ?? null,
           onOpen: (card) => {
             if (moving) return;
+            setSelectedRowId(null);
             setSelected(card);
+          },
+          selectedRowId,
+          onOpenRow: (row) => {
+            if (moving) return;
+            setSelected(null);
+            setSelectedRowId((current) => (current === row.id ? null : row.id));
           },
           canMove: permissions.canEdit,
           moving: Boolean(moving),
@@ -418,6 +430,15 @@ export function Planner({
   })();
 
   const selectedBlock = selected?.block ?? null;
+  const selectedRow: PlannerRow | null = (selectedRowId && rows.find((row) => row.id === selectedRowId)) || null;
+  const rowCards =
+    selectedRow && board
+      ? cardsOf(
+          shownBlocks.filter((block) => blockInRow(block, effectiveGrouping, selectedRow.id, board)),
+          effectiveGrouping,
+        ).sort((a, b) => (a.block.day + a.block.start).localeCompare(b.block.day + b.block.start))
+      : [];
+  const rowProject = selectedRow && effectiveGrouping === 'project' ? board?.projects.find((row) => row.id === selectedRow.id) : null;
   const detailRows = selectedBlock && board ? detailsOf(selected!, board, context, t) : [];
 
   return (
@@ -651,6 +672,76 @@ export function Planner({
           <p className="shrink-0 border-t px-3 py-1 text-[11px] text-muted-foreground">{effectiveGrouping === 'person' && permissions.canEdit ? t('footer.drag') : t('footer.click')}</p>
         )}
 
+        {selectedRow && board && !selectedBlock ? (
+          <div className="max-h-[39vh] shrink-0 overflow-auto border-t bg-muted/40 p-3" data-testid="planner-row-details">
+            <div className="flex items-start justify-between gap-2">
+              <div className="min-w-0">
+                <h3 className="truncate text-sm font-semibold">{selectedRow.name}</h3>
+                {selectedRow.subtitle ? <p className="truncate text-xs text-slate-600 dark:text-slate-300">{selectedRow.subtitle}</p> : null}
+              </div>
+              <Button type="button" variant="ghost" size="icon" className="size-11 sm:size-8" aria-label={t('details.close')} onClick={() => setSelectedRowId(null)}>
+                <XIcon className="size-4" aria-hidden />
+              </Button>
+            </div>
+            {rowProject ? (
+              <dl className="mt-2 grid gap-x-4 gap-y-1 text-xs sm:grid-cols-[auto_1fr]">
+                <dt className="text-slate-600 dark:text-slate-300">{t('details.supervisor')}</dt>
+                <dd>{(rowProject.supervisorId && board.people.find((row) => row.id === rowProject.supervisorId)?.name) || t('details.none')}</dd>
+                <dt className="text-slate-600 dark:text-slate-300">{t('details.dates')}</dt>
+                <dd>{rowDates(locale, rowProject.startDate, rowProject.endDate) ?? t('details.none')}</dd>
+                <dt className="text-slate-600 dark:text-slate-300">{t('details.status')}</dt>
+                <dd>{t(`statuses.${simpleStatus(rowProject.status)}`)}</dd>
+                {typeof rowProject.progress === 'number' ? (
+                  <>
+                    <dt className="text-slate-600 dark:text-slate-300">{t('details.progress')}</dt>
+                    <dd>{Math.round(rowProject.progress)} %</dd>
+                  </>
+                ) : null}
+              </dl>
+            ) : selectedRow.meta ? (
+              <p className="mt-2 text-xs">
+                <span className="text-slate-600 dark:text-slate-300">{effectiveGrouping === 'resource' ? t('details.operators') : ''}</span>
+                {effectiveGrouping === 'resource' ? ' ' : ''}
+                {selectedRow.meta}
+              </p>
+            ) : null}
+            <h4 className="mt-3 text-xs font-semibold">{t('details.rowPlanned')}</h4>
+            {rowCards.length ? (
+              <ul className="mt-1 grid gap-1" data-testid="planner-row-items">
+                {rowCards.map((card) => {
+                  const text = cardTexts(card, context);
+                  return (
+                    <li key={card.key}>
+                      <button
+                        type="button"
+                        className="flex w-full min-w-0 items-baseline gap-2 rounded px-1.5 py-1 text-left text-xs hover:bg-background focus-visible:outline-2 focus-visible:outline-ring"
+                        onClick={() => {
+                          setSelectedRowId(null);
+                          setSelected(card);
+                        }}
+                      >
+                        <span className="shrink-0 tabular-nums text-slate-600 dark:text-slate-300">
+                          {rowDates(locale, card.block.day, null)}
+                          {text.line?.includes(text.hours) ? '' : ` · ${text.hours}`}
+                        </span>
+                        <span className="min-w-0 truncate font-medium">{text.heading}</span>
+                        {text.line ? <span className="min-w-0 truncate text-slate-600 dark:text-slate-300">{text.line}</span> : null}
+                      </button>
+                    </li>
+                  );
+                })}
+              </ul>
+            ) : (
+              <p className="mt-1 text-xs text-slate-600 dark:text-slate-300">{t('details.rowNothing')}</p>
+            )}
+            {rowProject ? (
+              <Button asChild size="sm" variant="outline" className="mt-2 h-11 text-xs sm:h-8">
+                <Link href={`/projects/${rowProject.id}`}>{t('details.openProject')}</Link>
+              </Button>
+            ) : null}
+          </div>
+        ) : null}
+
         {selectedBlock && board ? (
           <div className="max-h-[39vh] shrink-0 overflow-auto border-t bg-muted/40 p-3" data-testid="planner-details">
             <div className="flex items-start justify-between gap-2">
@@ -799,3 +890,12 @@ function detailsOf(card: CellCard, board: NonNullable<ReturnType<typeof usePlann
   return rows;
 }
 
+/** « 14 déc. – 18 déc. 2026 » style dates for a project row; one day when the end is missing. */
+function rowDates(locale: 'en' | 'fr', start: string | null, end: string | null): string | null {
+  const format = (day: string, year: boolean) =>
+    new Intl.DateTimeFormat(locale === 'fr' ? 'fr-FR' : 'en-GB', { day: 'numeric', month: 'short', ...(year ? { year: 'numeric' } : {}), timeZone: 'UTC' }).format(new Date(`${day}T00:00:00Z`));
+  if (start && end) return `${format(start, false)} – ${format(end, true)}`;
+  if (start) return format(start, false);
+  if (end) return format(end, true);
+  return null;
+}

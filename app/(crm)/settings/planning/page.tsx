@@ -216,6 +216,7 @@ function GeneralSettings({
         <div>
           <h3 className="font-semibold">{t('departments')}</h3>
           {settings.planning.departmentsSuggested ? <p className="text-sm text-muted-foreground">{t('departmentsHint')}</p> : null}
+          {settings.config.departmentVariant === 'establishments' ? <p className="text-sm text-muted-foreground">{t('departmentsEstablishments')}</p> : null}
         </div>
         <ul className="space-y-2" data-testid="planning-departments">
           {departments.map((department, index) => (

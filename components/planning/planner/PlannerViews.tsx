@@ -23,6 +23,9 @@ export type ViewProps = {
   rowLabel: string;
   selectedId: string | null;
   onOpen: (card: CellCard) => void;
+  /** A click on a row label: the row's details under the grid (spec §4: expand a project / team / resource). */
+  onOpenRow?: (row: PlannerRow) => void;
+  selectedRowId?: string | null;
   /** Person grouping: drag a block (or, in move mode, click a cell) to move / reassign it. */
   canMove: boolean;
   moving: boolean;
@@ -52,20 +55,51 @@ function initials(name: string) {
     .join('');
 }
 
-function RowHeader({ row, height }: { row: PlannerRow; height: number }) {
+/**
+ * The pinned row label. Spec §4: project rows show supervisor · dates and their progress (bar + figure, never colour
+ * alone); a click on the label opens the row's details (its resources and bookings of the period) under the grid.
+ */
+function RowHeader({ row, height, onOpen, selected }: { row: PlannerRow; height: number; onOpen?: (row: PlannerRow) => void; selected?: boolean }) {
   const colors = row.color ? paletteOf(row.color) : null;
-  return (
-    <div className="sticky left-0 z-10 flex items-center gap-2 border-r border-b bg-background px-2 py-1" style={{ minHeight: height }} role="rowheader" data-testid={`planner-row-${row.id}`}>
+  const progress = typeof row.progress === 'number' ? Math.max(0, Math.min(100, Math.round(row.progress))) : null;
+  const body = (
+    <>
       <span
         className={cn('grid size-8 shrink-0 place-items-center rounded-full text-[11px] font-bold', colors ? cn(colors.card) : 'bg-sky-50 text-sky-900 dark:bg-sky-950 dark:text-sky-100')}
         aria-hidden
       >
         {initials(row.name)}
       </span>
-      <span className="min-w-0">
+      <span className="min-w-0 flex-1 text-left">
         <strong className="block truncate text-[13px] font-semibold">{row.name}</strong>
-        {row.subtitle ? <small className="block truncate text-[11px] text-muted-foreground">{row.subtitle}</small> : null}
+        {row.subtitle ? <small className="block truncate text-[11px] text-slate-600 dark:text-slate-300">{row.subtitle}</small> : null}
+        {row.meta ? <small className="block truncate text-[11px] text-slate-600 dark:text-slate-300">{row.meta}</small> : null}
+        {progress !== null ? (
+          <span className="mt-0.5 flex items-center gap-1.5">
+            <span className="h-1 min-w-0 flex-1 overflow-hidden rounded-full bg-muted" aria-hidden>
+              <span className="block h-full rounded-full bg-emerald-600" style={{ width: `${progress}%` }} />
+            </span>
+            <small className="shrink-0 text-[10px] tabular-nums text-slate-600 dark:text-slate-300">{progress} %</small>
+          </span>
+        ) : null}
       </span>
+    </>
+  );
+  return (
+    <div className={cn('sticky left-0 z-10 flex items-center gap-2 border-r border-b bg-background px-2 py-1', selected && 'bg-sky-50 dark:bg-sky-950/40')} style={{ minHeight: height }} role="rowheader" data-testid={`planner-row-${row.id}`}>
+      {onOpen ? (
+        <button
+          type="button"
+          className="-mx-1 flex min-w-0 flex-1 items-center gap-2 rounded px-1 py-0.5 hover:bg-muted/70 focus-visible:outline-2 focus-visible:outline-ring"
+          aria-pressed={Boolean(selected)}
+          onClick={() => onOpen(row)}
+          data-testid={`planner-row-open-${row.id}`}
+        >
+          {body}
+        </button>
+      ) : (
+        body
+      )}
     </div>
   );
 }
@@ -158,7 +192,7 @@ export function WeekBoard(props: ViewProps) {
       </div>
       {rows.map((row) => (
         <div key={row.id} className="contents" role="row">
-          <RowHeader row={row} height={rowHeight} />
+          <RowHeader row={row} height={rowHeight} onOpen={props.onOpenRow} selected={props.selectedRowId === row.id} />
           {days.map((day) => {
             const cellBlocks = blocks.filter((block) => block.day === day && blockInRow(block, grouping, row.id, board));
             const cards = cardsOf(cellBlocks, grouping);
@@ -233,7 +267,7 @@ export function DayTimeline(props: ViewProps & { dayStart: string; dayEnd: strin
         const state = absent ? 'absent' : cards.some((card) => card.block.kind !== 'absence') ? 'assigned' : props.workingDays.includes(isoWeekday(day)) ? 'available' : 'off';
         return (
           <div key={row.id} className="contents" role="row">
-            <RowHeader row={row} height={height} />
+            <RowHeader row={row} height={height} onOpen={props.onOpenRow} selected={props.selectedRowId === row.id} />
             <DropCell
               enabled={dropEnabled}
               moving={props.moving}
@@ -309,7 +343,7 @@ export function GanttBoard(props: ViewProps) {
         const lanes = Math.max(1, ...runs.map((run) => run.lane + 1));
         return (
           <div key={row.id} className="contents" role="row">
-            <RowHeader row={row} height={Math.max(44, 8 + lanes * 32)} />
+            <RowHeader row={row} height={Math.max(44, 8 + lanes * 32)} onOpen={props.onOpenRow} selected={props.selectedRowId === row.id} />
             <div role="gridcell" className="grid gap-y-1 border-b p-1" style={{ gridColumn: `span ${days.length}`, gridTemplateColumns: `repeat(${days.length}, minmax(2.25rem, 1fr))`, gridAutoRows: '28px' }}>
               {runs.map((run) => (
                 <div key={`${run.block.id}-${run.start}`} style={{ gridColumn: `${run.start + 1} / ${run.end + 2}`, gridRow: run.lane + 1 }} className="min-w-0 px-px">

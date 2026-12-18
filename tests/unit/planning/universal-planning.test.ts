@@ -263,6 +263,34 @@ describe("planner view (P02, P05 counters, P06)", () => {
     expect(plannerRows("team", context, board.blocks).map((row) => row.id)).toContain("t1");
   });
 
+  it("rows carry the spec §4 / §5 details: team of a person, supervisor · dates · progress, team workload, operator", () => {
+    const detailed = buildBoard(
+      input({
+        assignments: [assignment()],
+        people: [
+          { id: "u1", name: "Marco", jobTitle: "Mason", departmentKey: null, teamIds: ["t1"] },
+          { id: "u2", name: "Sofia", jobTitle: null, departmentKey: null, teamIds: [] },
+        ],
+        projects: [{ id: "p1", number: "P-1", name: "Villa Bissen", clientName: "Client X", siteCity: null, status: "in_progress", workflowStep: null, supervisorId: "u2", startDate: "2026-12-14", endDate: "2027-01-29", progress: 42, color: "blue" }],
+        resources: [{ id: "r1", name: "Van 1", kind: "vehicle", reference: "LX-1", departmentKey: null, assignedUserIds: ["u1"] }],
+      })
+    );
+    const context = {
+      board: detailed,
+      departments: [],
+      labels: { noTeam: "", members: (count: number) => `${count} members`, workload: (minutes: number) => `${minutes / 60} h`, dates: (start: string | null, end: string | null) => `${start} – ${end}` },
+    };
+    const [marco] = plannerRows("person", context, detailed.blocks);
+    expect(marco.subtitle).toBe("Mason · Team A");
+    const [project] = plannerRows("project", context, detailed.blocks);
+    expect(project).toMatchObject({ subtitle: "P-1 · Client X", meta: "Sofia · 2026-12-14 – 2027-01-29", progress: 42 });
+    // Untimed assignment = the working day 07:30–16:00 = 8.5 h for Marco, the team's only member.
+    const [team] = plannerRows("team", context, detailed.blocks);
+    expect(team).toMatchObject({ subtitle: "1 members · 8.5 h", meta: "Marco" });
+    const [van] = plannerRows("resource", context, detailed.blocks);
+    expect(van).toMatchObject({ subtitle: "LX-1", meta: "Marco" });
+  });
+
   it("counters are computed from the very blocks the grid shows (Olavo 18 Dec: never « 0 assigned » next to a visible entry)", () => {
     const counters = plannerCounters(board.blocks, board.people.length);
     expect(counters.work).toBe(board.blocks.filter((block) => block.kind !== "absence" && block.kind !== "internal").length);

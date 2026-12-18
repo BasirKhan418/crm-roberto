@@ -55,6 +55,11 @@ export type PlanningProfileConfig = {
   /** Label of the "resource" grouping: planning.groupings.resource_<variant>. */
   resourceVariant: "material_vehicles" | "equipment" | "rooms" | "equipment_spaces";
   projectVariant: ProjectRowVariant;
+  /**
+   * Label of the "department" grouping when the sector calls it differently: commerce plans per establishment
+   * (shop, showroom, warehouse), configured as departments in Settings → Planning (§6, no new vertical module).
+   */
+  departmentVariant?: "establishments";
   /** Suggested departments when the company has none yet (labels per locale). */
   suggestedDepartments: ReadonlyArray<{ key: string; label: { en: string; fr: string }; color: PlanningDepartment["color"] }>;
   /** Working hours until the company saves its own (approved garage mockup: 08:00–17:00); else the global default. */
@@ -121,6 +126,7 @@ const PROFILES: Record<PlanningProfile, Omit<PlanningProfileConfig, "projectVari
     defaultPeriod: "week",
     resourceKinds: OFFICE_KINDS,
     resourceVariant: "equipment_spaces",
+    departmentVariant: "establishments",
     suggestedDepartments: [],
   },
   services: {

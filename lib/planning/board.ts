@@ -58,7 +58,8 @@ export type BoardBlock = {
 
 export type BoardPerson = { id: string; name: string; jobTitle: string | null; departmentKey: string | null; teamIds: string[] };
 export type BoardTeam = { id: string; name: string; color: string | null; memberIds: string[]; departmentKey: string | null };
-export type BoardResource = { id: string; name: string; kind: string; reference: string | null; departmentKey: string | null; status?: string };
+/** assignedUserIds: the people the equipment / vehicle is assigned to (its operators, Fleet & equipment). */
+export type BoardResource = { id: string; name: string; kind: string; reference: string | null; departmentKey: string | null; status?: string; assignedUserIds?: string[] };
 export type BoardProject = {
   id: string;
   number: string;
@@ -70,6 +71,8 @@ export type BoardProject = {
   supervisorId?: string | null;
   startDate: string | null;
   endDate: string | null;
+  /** 0–100, average progress of the work items (spec §4 / P01). */
+  progress?: number;
   color: string;
 };
 export type BoardVehicle = { id: string; label: string; plate: string; clientName: string | null };

@@ -50,29 +50,58 @@ export function visiblePlannerDays(range: { from: string; to: string }, options:
   return eachDay(range.from, range.to).filter((day) => options.showWeekend || options.workingDays.includes(isoWeekday(day)) || busy.has(day));
 }
 
-export type PlannerRow = { id: string; name: string; subtitle: string | null; color?: string | null };
+/** meta: a second detail line (project: supervisor · dates); progress: 0–100 bar under a project row. */
+export type PlannerRow = { id: string; name: string; subtitle: string | null; color?: string | null; meta?: string | null; progress?: number | null };
 
 export type RowContext = {
   board: BoardResult;
   departments: PlanningDepartment[];
   /** resourceStatus: text of a resource that cannot be booked (Fleet & equipment: maintenance, out of service). */
-  labels: { noTeam: string; resourceStatus?: Record<string, string>; members?: (count: number) => string };
+  labels: { noTeam: string; resourceStatus?: Record<string, string>; members?: (count: number) => string; workload?: (minutes: number) => string; dates?: (start: string | null, end: string | null) => string | null };
 };
 
 /** Rows of a grouping. Customer vehicles and clients only appear when something is planned for them. */
 export function plannerRows(grouping: PlanningGrouping, context: RowContext, blocks: readonly BoardBlock[]): PlannerRow[] {
   const { board } = context;
+  const personName = new Map(board.people.map((row) => [row.id, row.name]));
+  const teamName = new Map(board.teams.map((row) => [row.id, row.name]));
   switch (grouping) {
     case "person":
-      return board.people.map((row) => ({ id: row.id, name: row.name, subtitle: row.jobTitle }));
+      // Spec §4.1 (« Marco / Team A »): the role and the team(s) under the name.
+      return board.people.map((row) => ({
+        id: row.id,
+        name: row.name,
+        subtitle: [row.jobTitle, row.teamIds.map((id) => teamName.get(id)).filter(Boolean).join(", ")].filter(Boolean).join(" · ") || null,
+      }));
     case "team":
-      return board.teams.map((row) => ({ id: row.id, name: row.name, subtitle: context.labels.members ? context.labels.members(row.memberIds.length) : `${row.memberIds.length}`, color: row.color }));
+      // Spec §5: the team's workload (planned hours of its members in the period) and its employees.
+      return board.teams.map((row) => {
+        const members = new Set(row.memberIds);
+        const minutes = blocks
+          .filter(isWorkBlock)
+          .reduce((total, block) => total + block.userIds.filter((id) => members.has(id)).length * Math.max(0, toMinutes(block.end) - toMinutes(block.start)), 0);
+        return {
+          id: row.id,
+          name: row.name,
+          subtitle: [context.labels.members ? context.labels.members(row.memberIds.length) : `${row.memberIds.length}`, minutes && context.labels.workload ? context.labels.workload(minutes) : null].filter(Boolean).join(" · "),
+          meta: row.memberIds.map((id) => personName.get(id)).filter(Boolean).join(", ") || null,
+          color: row.color,
+        };
+      });
     case "project": {
       const used = new Set(blocks.map((block) => block.projectId).filter(Boolean));
       return board.projects
         .filter((row) => used.has(row.id) || row.status === "in_progress" || row.status === "planned")
         .sort((a, b) => Number(used.has(b.id)) - Number(used.has(a.id)) || a.number.localeCompare(b.number))
-        .map((row) => ({ id: row.id, name: row.name, subtitle: [row.number, row.clientName ?? row.siteCity].filter(Boolean).join(" · "), color: row.color }));
+        .map((row) => ({
+          id: row.id,
+          name: row.name,
+          subtitle: [row.number, row.clientName ?? row.siteCity].filter(Boolean).join(" · "),
+          // Spec §4: supervisor, dates and progress on the project row.
+          meta: [row.supervisorId ? personName.get(row.supervisorId) : null, context.labels.dates?.(row.startDate, row.endDate)].filter(Boolean).join(" · ") || null,
+          progress: typeof row.progress === "number" ? row.progress : null,
+          color: row.color,
+        }));
     }
     case "client": {
       const names = [...new Set(blocks.map((block) => block.clientName).filter((name): name is string => Boolean(name)))].sort((a, b) => a.localeCompare(b));
@@ -83,7 +112,9 @@ export function plannerRows(grouping: PlanningGrouping, context: RowContext, blo
         const blocked = row.status && row.status !== "available" ? (context.labels.resourceStatus?.[row.status] ?? row.status) : null;
         // Approved garage mockup: the department under the equipment (« Mécanique »); else its reference / plate.
         const department = row.departmentKey ? context.departments.find((entry) => entry.key === row.departmentKey)?.label : null;
-        return { id: row.id, name: row.name, subtitle: [blocked, department ?? row.reference].filter(Boolean).join(" · ") || null };
+        // Spec §4: the assigned operator(s) of the equipment / vehicle.
+        const operators = (row.assignedUserIds ?? []).map((id) => personName.get(id)).filter(Boolean).join(", ");
+        return { id: row.id, name: row.name, subtitle: [blocked, department ?? row.reference].filter(Boolean).join(" · ") || null, meta: operators || null };
       });
     case "vehicle": {
       const used = new Set(blocks.map((block) => block.vehicleId).filter(Boolean));
