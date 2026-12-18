@@ -14,6 +14,8 @@ export interface InvoicesActionCount {
 
 interface UseInvoicesActionCountOptions {
   clientId?: string;
+  /** Billed to this contact or sent for its projects to someone else: the filter of the client profile list. */
+  contactId?: string;
 }
 
 export function useInvoicesActionCount(refreshKey = 0, options?: UseInvoicesActionCountOptions): InvoicesActionCount {
@@ -31,7 +33,12 @@ export function useInvoicesActionCount(refreshKey = 0, options?: UseInvoicesActi
 
     async function fetchCounts() {
       try {
-        const clientQuery = options?.clientId ? `&clientId=${encodeURIComponent(options.clientId)}` : '';
+        // Client report 18 Dec 2026 (I15): every counter asks the list API for its bucket (the filters the cards
+        // use), with the same client filter as the list it sits above.
+        const clientQuery =
+          '&countOnly=true' +
+          (options?.clientId ? `&clientId=${encodeURIComponent(options.clientId)}` : '') +
+          (options?.contactId ? `&contactId=${encodeURIComponent(options.contactId)}` : '');
         const [allRes, unpaidRes, partialRes, paidRes, overdueRes, draftRes] = await Promise.all([
           fetch(`/api/invoices?limit=1${clientQuery}`, { cache: 'no-store' }),
           fetch(`/api/invoices?status=unpaid&includePartial=true&excludeOverdue=true&limit=1${clientQuery}`, { cache: 'no-store' }),
@@ -72,7 +79,7 @@ export function useInvoicesActionCount(refreshKey = 0, options?: UseInvoicesActi
       cancelled = true;
       window.clearInterval(intervalId);
     };
-  }, [refreshKey, options?.clientId]);
+  }, [refreshKey, options?.clientId, options?.contactId]);
 
   return counts;
 }

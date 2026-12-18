@@ -3,9 +3,15 @@
  * MEDIA_PROCESSING_MODE=queue (default, production) enqueues a BullMQ job for workers/project-media-worker.ts with a
  * 5 s timeout, so an unreachable Valkey fails fast: the media then becomes "failed" (queueUnavailable) and a manager
  * can retry it (POST …/media/[mediaId]/reprocess). MEDIA_PROCESSING_MODE=inline (tests, local runs without Valkey)
- * runs the same processor in this process right after the response (setImmediate), as the final attempt.
+ * runs the same processor in this process right after the response, as the final attempt.
+ *
+ * Client report 18 Dec 2026 I13: work done in the web process goes through runMediaJobInProcess, which uses Next.js
+ * after() inside a request (a serverless platform keeps the function alive until it ends; a bare setImmediate could be
+ * frozen with the response) and setImmediate outside one (tests, scripts). A "failed / queueUnavailable" item is taken
+ * over by the web process (lib/media/recover.ts): the photo is processed even when the queue or the worker is down.
  */
 import mongoose from "mongoose";
+import { after } from "next/server";
 
 import ProjectMedia from "@/db/models/ProjectMedia";
 import { createI18nKey } from "@/lib/i18n/messages";
@@ -37,14 +43,38 @@ function withTimeout<T>(promise: Promise<T>, ms: number): Promise<T> {
   });
 }
 
+/**
+ * Client report 18 Dec 2026 I13: runs `task` in this process after the response. Never throws; the job is tracked so
+ * tests can wait for it (settleInlineMediaJobs).
+ */
+export function runMediaJobInProcess(mediaId: string, task: () => Promise<unknown>): void {
+  let release: () => void = () => undefined;
+  const job: Promise<unknown> = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  const guarded = async () => {
+    try {
+      await task();
+    } catch (error) {
+      console.error("[project-media:inline]", mediaId, error);
+    } finally {
+      inlineJobs.delete(job);
+      release();
+    }
+  };
+  inlineJobs.add(job);
+  try {
+    after(guarded);
+  } catch {
+    // Outside a request scope (tests, scripts): right after the current tick.
+    setImmediate(() => void guarded());
+  }
+}
+
 /** Starts the processing; false when the job could not be queued (the item is then "failed", retryable). */
 export async function scheduleMediaProcessing(data: MediaProcessJobData): Promise<boolean> {
   if (mediaProcessingMode() === "inline") {
-    const job: Promise<unknown> = new Promise<void>((resolve) => setImmediate(resolve))
-      .then(() => processProjectMedia({ companyId: data.companyId, mediaId: data.mediaId, finalAttempt: true }))
-      .catch((error) => console.error("[project-media:inline]", data.mediaId, error))
-      .finally(() => inlineJobs.delete(job));
-    inlineJobs.add(job);
+    runMediaJobInProcess(data.mediaId, () => processProjectMedia({ companyId: data.companyId, mediaId: data.mediaId, finalAttempt: true }));
     return true;
   }
 

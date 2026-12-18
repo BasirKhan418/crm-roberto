@@ -140,6 +140,7 @@ export async function runVehicleReminderPass(now: Date = new Date()): Promise<Ve
           to: client.email,
           clientName: client.fullName ?? "",
           companyName: company.name ?? "",
+          companyId: company._id, // Client report 18 Dec 2026 (I16): the company logo, inline
           plate: vehicle.plate,
           vehicle: label,
           kind: kindText(locale, reminder),

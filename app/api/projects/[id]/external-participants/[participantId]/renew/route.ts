@@ -20,7 +20,7 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
     const auth = await authorizeCompanyRoute({ moduleKey: CHAT_MODULE, action: "manage", feature: "construction" });
     if (!auth.success) return auth.response;
     const { id, participantId } = await params;
-    const gate = await projectGate(auth, id);
+    const gate = await projectGate(auth, id, { write: true });
     if (!gate.ok) return gate.response;
     const result = await renewParticipant({ companyId: auth.companyObjectId, projectId: gate.project._id, participantId, actorId: auth.user.id, ipAddress: getClientIp(request) });
     if (!result.success) return chatFailure(result);

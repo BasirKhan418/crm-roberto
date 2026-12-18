@@ -27,7 +27,8 @@ import { amendmentPublicUrl } from "@/db/repository/amendment";
 import { payableTotalOf, type InvoiceRetention } from "@/lib/construction/retention";
 import { PORTAL_ACTIVE_MAX, PORTAL_LIST_MAX, portalExpiresAt, portalStatus, portalStepOf, type PortalClaimRecipient, type PortalKind, type PortalStatus } from "@/lib/garage/portal";
 import { createI18nKey } from "@/lib/i18n/messages";
-import { CREDIT_NOTE_KIND } from "@/lib/invoices/kind";
+import { CREDIT_NOTE_KIND, isFullyCredited } from "@/lib/invoices/kind";
+import { isInvoicePastDue } from "@/lib/invoices/overdue";
 import { buildInvoicePayUrl, buildSignUrl } from "@/lib/tokens";
 import { isTestInvoiceNumber } from "@/lib/trial/config";
 
@@ -272,10 +273,10 @@ export async function customerPortalView(access: PortalAccessRow, baseUrl: strin
       .limit(PORTAL_LIST_MAX)
       .lean<Array<{ _id: ObjectId; quoteNumber: string; date?: Date | null; status: string; totalIncludingTax?: number; vehicleId?: ObjectId | null; signatureToken?: string | null; signatureTokenExpiry?: Date | null }>>(),
     Invoice.find({ companyId, clientId })
-      .select("invoiceNumber date dueDate status invoiceKind totalIncludingTax retention vehicleId paymentToken paymentTokenExpiry")
+      .select("invoiceNumber date dueDate status invoiceKind totalIncludingTax totalExcludingTax creditedAmountInclTax creditedAmountExclTax retention vehicleId paymentToken paymentTokenExpiry")
       .sort({ date: -1, _id: -1 })
       .limit(PORTAL_LIST_MAX)
-      .lean<Array<{ _id: ObjectId; invoiceNumber: string; date?: Date | null; dueDate?: Date | null; status: string; invoiceKind?: string | null; totalIncludingTax?: number; retention?: InvoiceRetention | null; vehicleId?: ObjectId | null; paymentToken?: string | null; paymentTokenExpiry?: Date | null }>>(),
+      .lean<Array<{ _id: ObjectId; invoiceNumber: string; date?: Date | null; dueDate?: Date | null; status: string; invoiceKind?: string | null; totalIncludingTax?: number; totalExcludingTax?: number; creditedAmountInclTax?: number | null; creditedAmountExclTax?: number | null; retention?: InvoiceRetention | null; vehicleId?: ObjectId | null; paymentToken?: string | null; paymentTokenExpiry?: Date | null }>>(),
     vehicleIds.length
       ? VehicleReminder.find({ companyId, vehicleId: { $in: vehicleIds }, status: "open" })
           .select("vehicleId kind label dueDate dueMileageKm estimatedDueDate")
@@ -353,17 +354,25 @@ export async function customerPortalView(access: PortalAccessRow, baseUrl: strin
     invoices: invoices.map((invoice) => {
       const creditNote = invoice.invoiceKind === CREDIT_NOTE_KIND;
       const total = Math.max(0, Math.round(invoice.totalIncludingTax ?? 0));
-      const settled = creditNote ? total : (paidOf.get(String(invoice._id)) ?? 0);
-      const outstanding = creditNote ? 0 : Math.max(0, Math.min(total, Math.round(payableTotalOf({ totalIncludingTax: total, retention: invoice.retention ?? null }))) - settled);
+      // Client report 18 Dec 2026 (I15): a credit note is a negative document with nothing to pay; an invoice owes
+      // its total less its credit notes and its payments; an invoice cancelled by a credit note is not « paid ».
+      const settled = creditNote ? 0 : (paidOf.get(String(invoice._id)) ?? 0);
+      const outstanding = creditNote ? 0 : Math.max(0, Math.min(total, Math.round(payableTotalOf({ ...invoice, totalIncludingTax: total }))) - settled);
+      const cancelled = isFullyCredited(invoice);
+      const status = cancelled
+        ? "cancelled"
+        : (invoice.status === "unpaid" || invoice.status === "partial_paid") && outstanding > 0 && isInvoicePastDue(invoice.dueDate ?? null, now)
+          ? "overdue"
+          : invoice.status;
       const payable = !creditNote && outstanding > 0 && invoice.status !== "paid" && invoice.paymentToken && invoice.paymentTokenExpiry && new Date(invoice.paymentTokenExpiry) > now && !isTestInvoiceNumber(invoice.invoiceNumber);
       return {
         _id: String(invoice._id),
         number: invoice.invoiceNumber,
         date: iso(invoice.date),
         dueDate: iso(invoice.dueDate),
-        status: invoice.status,
+        status,
         creditNote,
-        totalInclTax: total,
+        totalInclTax: creditNote ? -total : total,
         paid: settled,
         outstanding,
         plate: plate(invoice.vehicleId),

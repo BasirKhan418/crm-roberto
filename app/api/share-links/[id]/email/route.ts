@@ -45,6 +45,7 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
         to,
         senderName: auth.user.name || prepared.data.companyName,
         companyName: prepared.data.companyName,
+        companyId: auth.companyObjectId, // Client report 18 Dec 2026 (I16): the company logo, inline
         fileName: prepared.data.fileName,
         expiresAt,
         message: parsed.data.message ?? null,

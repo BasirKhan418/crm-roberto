@@ -28,6 +28,7 @@ import {
   type ProjectMediaView,
 } from "@/db/repository/project-media";
 import { emitActivityChanged } from "@/lib/activity-events";
+import { recoverStuckMedia } from "@/lib/media/recover";
 import {
   addDays,
   businessToday,
@@ -110,6 +111,8 @@ export type DailyReportRow = {
   deliveries?: string | null;
   visitors?: string | null;
   mediaIds?: ObjectIdT[];
+  /** Client report 18 Dec 2026 I13: same-day photos the author removed from this report. */
+  excludedMediaIds?: ObjectIdT[];
   status: DailyReportStatus;
   authorId: ObjectIdT;
   updatedBy?: ObjectIdT | null;
@@ -144,6 +147,8 @@ export type DailyReportView = {
   visitors: string | null;
   hasProblems: boolean;
   mediaIds: string[];
+  /** Client report 18 Dec 2026 I13: photos of that day removed from the report in the form (never merged back). */
+  excludedMediaIds: string[];
   /** Client report 17 Dec 2026 I13/R27: photos of the report = linked media + the project's photos of that day. */
   photoCount: number;
   status: DailyReportStatus;
@@ -208,11 +213,15 @@ async function enrich(
     users.map((user) => [String(user._id), user.name ?? ""]),
   );
   const items = new Map(workItems.map((item) => [String(item._id), item]));
-  const photoCountOf = (row: DailyReportRow) =>
-    new Set([
+  const photoCountOf = (row: DailyReportRow) => {
+    const excluded = excludedSet(row);
+    return new Set([
       ...(row.mediaIds ?? []).map(String),
-      ...(dayPhotos.get(photoGroupKey(row.projectId, dayOf(row.date))) ?? []).map((item) => String(item._id)),
+      ...(dayPhotos.get(photoGroupKey(row.projectId, dayOf(row.date))) ?? [])
+        .map((item) => String(item._id))
+        .filter((id) => !excluded.has(id)),
     ]).size;
+  };
   const person = (id: ObjectIdT | null | undefined): Person =>
     id ? { _id: String(id), name: names.get(String(id)) ?? "" } : null;
   return rows.map((row) => {
@@ -255,6 +264,7 @@ async function enrich(
       visitors: row.visitors ?? null,
       hasProblems: hasProblems(row),
       mediaIds: (row.mediaIds ?? []).map(String),
+      excludedMediaIds: (row.excludedMediaIds ?? []).map(String),
       photoCount: photoCountOf(row),
       status: row.status,
       author: person(row.authorId),
@@ -450,10 +460,23 @@ async function sameDayPhotosOfRows<T extends TimedMedia>(
   return groups;
 }
 
-/** Linked media + same-day photos, without duplicates, ordered by time. */
-function mergePhotos<T extends TimedMedia>(linked: T[], sameDay: T[]): T[] {
+/** Client report 18 Dec 2026 I13: ids of the same-day photos removed from a report (a linked id always wins). */
+function excludedSet(row: Pick<DailyReportRow, "mediaIds" | "excludedMediaIds">): Set<string> {
+  const linked = new Set((row.mediaIds ?? []).map(String));
+  return new Set((row.excludedMediaIds ?? []).map(String).filter((id) => !linked.has(id)));
+}
+
+/**
+ * Linked media + same-day photos, without duplicates, ordered by time. Client report 18 Dec 2026 I13: a same-day
+ * photo removed from the report (`excluded`) is not merged back.
+ */
+function mergePhotos<T extends TimedMedia>(linked: T[], sameDay: T[], excluded: ReadonlySet<string> = new Set()): T[] {
   const byId = new Map<string, T>();
-  for (const item of [...linked, ...sameDay]) byId.set(String(item._id), item);
+  for (const item of linked) byId.set(String(item._id), item);
+  for (const item of sameDay) {
+    const id = String(item._id);
+    if (!excluded.has(id) || byId.has(id)) byId.set(id, item);
+  }
   return [...byId.values()].sort(byTime);
 }
 
@@ -474,7 +497,12 @@ async function photosOf(
       : Promise.resolve([] as ProjectMediaRow[]),
     sameDayPhotos<ProjectMediaRow>(companyId, row.projectId, day, day),
   ]);
-  return serializeMedia(companyId, mergePhotos(linked, sameDay));
+  const photos = mergePhotos(linked, sameDay, excludedSet(row));
+  // Client report 18 Dec 2026 I13: photos the worker never processed are taken over by the web process.
+  await recoverStuckMedia({ companyId, rows: photos }).catch((error) =>
+    console.error("[daily-report] media recovery failed", error),
+  );
+  return serializeMedia(companyId, photos);
 }
 
 /** The report of one day (with its photos), or null. */
@@ -616,6 +644,10 @@ export async function upsertDailyReport(params: {
     deliveries: cleanText(input.deliveries),
     visitors: cleanText(input.visitors),
     mediaIds: uniqueIds(input.mediaIds).map(oid),
+    // Client report 18 Dec 2026 I13: photos of that day removed in the form stay removed (a linked id wins).
+    excludedMediaIds: uniqueIds(input.excludedMediaIds ?? [])
+      .filter((id) => !uniqueIds(input.mediaIds).includes(id))
+      .map(oid),
     updatedBy: oid(params.actor.userId),
   };
   const filter = {
@@ -802,6 +834,12 @@ export type DailyReportPdfSource = {
          * original is a JPEG / PNG small enough to embed (DAILY_REPORT_PDF_ORIGINAL_MAX_BYTES). Null otherwise.
          */
         fallback: { key: string; mimeType: "image/jpeg" | "image/png" } | null;
+        /**
+         * Client report 18 Dec 2026 I13: the original image whatever its type or size (HEIC, WebP, large JPEG): the
+         * PDF converts it (lib/pdf/render-daily-report.ts) when neither the rendition nor `fallback` can be embedded,
+         * so a photo is never left out because the worker did not run. Null for a non-image original.
+         */
+        original: { key: string; mimeType: string; sizeBytes: number | null } | null;
         name: string;
       }>;
     }
@@ -830,6 +868,19 @@ export function pdfOriginalFallback(
   if (!key || !mimeType) return null;
   if (typeof size !== "number" || size <= 0 || size > DAILY_REPORT_PDF_ORIGINAL_MAX_BYTES) return null;
   return { key, mimeType };
+}
+
+/** Client report 18 Dec 2026 I13: the original image of a photo, to be converted for the PDF (any image type). */
+export function pdfOriginalSource(
+  original:
+    | { storageKey?: string | null; mimeType?: string | null; sizeBytes?: number | null }
+    | null
+    | undefined,
+): { key: string; mimeType: string; sizeBytes: number | null } | null {
+  const key = original?.storageKey;
+  const mimeType = (original?.mimeType ?? "").toLowerCase();
+  if (!key || !mimeType.startsWith("image/")) return null;
+  return { key, mimeType, sizeBytes: typeof original?.sizeBytes === "number" ? original.sizeBytes : null };
 }
 
 /** Reports of the range (oldest first) with their photos' display keys, for the PDF. Range rules as the list. */
@@ -909,9 +960,11 @@ export async function loadDailyReportsForPdf(params: {
         .map((id) => byId.get(String(id)))
         .filter((item): item is PdfMedia => Boolean(item)),
       dayPhotos.get(photoGroupKey(projectId, view.date)) ?? [],
+      excludedSet(rows[index]),
     ).map((item, position) => ({
       displayKey: item.display?.storageKey ?? null,
       fallback: pdfOriginalFallback(item.original),
+      original: pdfOriginalSource(item.original),
       name: item.title || item.original?.originalName || `#${position + 1}`,
     })),
   }));

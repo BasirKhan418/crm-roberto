@@ -13,20 +13,14 @@ import Notification from '@/db/models/Notification';
 import Payment from '@/db/models/Payment';
 import ReminderLog from '@/db/models/ReminderLog';
 import ReminderSettings from '@/db/models/ReminderSettings';
-import StripeConnect from '@/db/models/StripeConnect';
 import User from '@/db/models/User';
 import { createActivityLog } from '@/db/repository/activity';
 import { sendFormalNotice, sendInvoiceReminder } from '@/lib/email';
-import { buildInvoicePayUrl, generatePaymentToken, generateTokenExpiry, isTokenExpired } from '@/lib/tokens';
 import {
   buildBodyPreview,
-  buildFallbackReminderSubject,
   computeDaysOverdue,
-  computeLateFeeAmountCents,
   computeNextScheduledAt,
-  getReminderLevelKey,
   getTargetReminderLevel,
-  mergeLateFeeIntoVariables,
   normalizeOffsets,
   type LateFeeConfig,
   type ReminderLevel,
@@ -39,11 +33,12 @@ import {
   type InvoiceForPdf,
   type PaymentHistoryItem,
 } from '@/lib/reminders/formal-notice';
-import { buildReminderVars, ensureReminderBodyHasPaymentLink, substituteVariables } from '@/lib/reminders/substitute-variables';
+import { ensureInvoicePaymentLink, resolveReminderCompanyName } from '@/lib/reminders/prepare';
+import { renderReminder } from '@/lib/reminders/render';
 import { normalizeReminderTemplates } from '@/lib/reminders/templates';
 
 import { acquireLock, releaseLock } from './redis-lock';
-import { payableTotalOf, type InvoiceRetention } from '@/lib/construction/retention';
+import type { InvoiceRetention } from '@/lib/construction/retention';
 
 export interface ReminderPassTotals {
   processed: number;
@@ -294,7 +289,6 @@ export async function runReminderPass(): Promise<ReminderPassTotals> {
   const settingsCache = new Map<string, SettingsLike>();
   const profileCache = new Map<string, CompanyProfileForReminder | null>();
   const userLocaleCache = new Map<string, string | null>();
-  const stripeConnectedCache = new Map<string, boolean>();
   // Company-level records (settings, profile, Stripe) are keyed to the company owner.
   const ownerUserIdCache = new Map<string, string>();
   const getOwnerUserId = async (creatorUserId: mongoose.Types.ObjectId) => {
@@ -434,9 +428,12 @@ export async function runReminderPass(): Promise<ReminderPassTotals> {
           const loadedProfile = await CompanyProfile.findOne(scopedFilter(tenant, 'user', { user: await getOwnerUserId(invoice.userId) }))
             .select('companyName ownerName locale address streetNumber streetName postalCode city country phone businessEmail vatNumber rcsNumber businessAuthorizationNumber matriculeNumber iban bankName legalIdentifier logoUrl')
             .lean<CompanyProfileForReminder | null>();
-          companyProfile = loadedProfile;
+          // Client report 18 Dec 2026 (I14): same company name rule as the manual reminder (profile, company, owner).
+          const resolvedName = await resolveReminderCompanyName(loadedProfile, tenant.companyId ?? invoice.companyId ?? null);
+          companyProfile = loadedProfile || resolvedName ? { ...(loadedProfile ?? {}), companyName: loadedProfile?.companyName?.trim() || resolvedName } : null;
           profileCache.set(userId, companyProfile);
         }
+        const companyName = companyProfile?.companyName?.trim() || companyProfile?.ownerName?.trim() || '';
 
         let userLocale = userLocaleCache.get(userId);
         if (userLocale === undefined) {
@@ -451,40 +448,29 @@ export async function runReminderPass(): Promise<ReminderPassTotals> {
           settings.messageLocale === 'en' || settings.messageLocale === 'fr'
             ? settings.messageLocale
             : resolveReminderLocalePreference(userLocale, companyProfile?.locale);
-        const levelKey = getReminderLevelKey(targetLevel);
-        const template = settings.templates?.[locale]?.[levelKey] ?? settings.templates?.fr?.[levelKey] ?? settings.templates?.en?.[levelKey];
-
+        // Client report 18 Dec 2026 (I14): the payment page exists with or without online payment, so every reminder
+        // carries the link; the text is rendered by the function the manual send and its preview use.
+        const paymentLink = await ensureInvoicePaymentLink({
+          invoice,
+          filter: { _id: invoice._id, userId: invoice.userId },
+          appUrl,
+        });
+        const rendered = renderReminder({
+          invoice,
+          level: targetLevel,
+          locale,
+          templates: settings.templates,
+          lateFee: settings.lateFee,
+          legalNoticeDelayDays: settings.legalNotice?.delayDays ?? 8,
+          companyProfile,
+          companyName,
+          paidCents: paidTotalFor(paidMap, invoice._id, tenant),
+          paymentLink,
+          now,
+        });
         // Test report C6: a retenue de garantie still withheld is not chased before it is released.
-        const remainingAmount = Math.max(0, payableTotalOf(invoice) - paidTotalFor(paidMap, invoice._id, tenant));
-        const lateFeeAmount = computeLateFeeAmountCents(remainingAmount, targetLevel, settings.lateFee);
-
-        let stripeConnected = stripeConnectedCache.get(userId);
-        if (stripeConnected === undefined) {
-          const stripeConnect = await StripeConnect.findOne(scopedFilter(tenant, 'userId', { userId: await getOwnerUserId(invoice.userId) }))
-            .select('onboardingComplete chargesEnabled')
-            .lean<{ onboardingComplete?: boolean; chargesEnabled?: boolean } | null>();
-          stripeConnected = Boolean(stripeConnect?.onboardingComplete && stripeConnect?.chargesEnabled);
-          stripeConnectedCache.set(userId, stripeConnected);
-        }
-
-        let paymentLink = '';
-        if (stripeConnected && appUrl) {
-          let paymentToken = typeof invoice.paymentToken === 'string' && invoice.paymentToken.trim() ? invoice.paymentToken.trim() : '';
-          let paymentTokenExpiry = invoice.paymentTokenExpiry ?? null;
-
-          if (!paymentToken || isTokenExpired(paymentTokenExpiry)) {
-            paymentToken = generatePaymentToken();
-            paymentTokenExpiry = generateTokenExpiry(30);
-            await Invoice.updateOne(
-              { _id: invoice._id, userId: invoice.userId },
-              { $set: { paymentToken, paymentTokenExpiry } }
-            );
-            invoice.paymentToken = paymentToken;
-            invoice.paymentTokenExpiry = paymentTokenExpiry;
-          }
-
-          paymentLink = buildInvoicePayUrl(paymentToken, appUrl);
-        }
+        const remainingAmount = rendered.remainingAmountCents;
+        const lateFeeAmount = rendered.lateFeeAmountCents;
 
         // Client report B2: same recipient rule as the manual reminder (last send address, then current client e-mail).
         const recipientEmail = await resolveInvoiceRecipientEmail(invoice);
@@ -501,52 +487,25 @@ export async function runReminderPass(): Promise<ReminderPassTotals> {
           continue;
         }
 
-        const vars = mergeLateFeeIntoVariables(
-          {
-            ...buildReminderVars(invoice, settings, companyProfile, locale, { paidCents: paidTotalFor(paidMap, invoice._id, tenant) }),
-            paymentLink,
-          },
-          lateFeeAmount,
-          locale
-        );
-        const subject = substituteVariables(
-          template?.subject || buildFallbackReminderSubject(targetLevel, invoice.invoiceNumber, locale),
-          vars
-        );
-        const renderedBody = ensureReminderBodyHasPaymentLink({
-          renderedBody: substituteVariables(template?.body || '', vars),
-          paymentLink: vars.paymentLink,
-          locale,
-        });
+        const subject = rendered.subject;
+        const renderedBody = rendered.body;
         const invoicePdfInput = toInvoicePdfInput(invoice);
         const invoicePdfBuffer = await renderInvoicePdfForReminder({
           invoice: invoicePdfInput,
           companyProfile,
           locale,
-          paymentUrl: vars.paymentLink || null,
+          paymentUrl: rendered.paymentLink || null,
           lateFeeAmountCents: lateFeeAmount,
           payments: await loadPaymentHistory(tenant, invoice._id),
         });
 
         if (targetLevel === 4) {
-          const delayDays = settings.legalNotice?.delayDays === 15 ? 15 : 8;
+          const delayDays = rendered.legalNoticeDelayDays;
           const includeInterestClause = settings.legalNotice?.includeInterestClause !== false;
           const customFooter = settings.legalNotice?.customFooter ?? null;
-          const legalNoticeDate = new Date();
-
-          const formalVars = {
-            ...vars,
-            legalDeadline: dayjs(legalNoticeDate).add(delayDays, 'day').format('DD/MM/YYYY'),
-          };
-          const formalBody = ensureReminderBodyHasPaymentLink({
-            renderedBody: substituteVariables(template?.body || '', formalVars),
-            paymentLink: vars.paymentLink,
-            locale,
-          });
-          const formalSubject = substituteVariables(
-            template?.subject || buildFallbackReminderSubject(targetLevel, invoice.invoiceNumber, locale),
-            formalVars
-          );
+          const legalNoticeDate = now;
+          const formalBody = renderedBody;
+          const formalSubject = subject;
 
           const legalNoticeResult = await renderLegalNoticePdfForReminder({
             invoice: invoicePdfInput,
@@ -563,7 +522,7 @@ export async function runReminderPass(): Promise<ReminderPassTotals> {
           await sendFormalNotice({
             to: recipientEmail,
             clientName: invoice.clientSnapshot?.fullName || 'Client',
-            companyName: companyProfile?.companyName || companyProfile?.ownerName || 'CRM',
+            companyName,
             logoUrl: companyProfile?.logoUrl ?? null,
             invoiceNumber: invoice.invoiceNumber,
             subject: formalSubject,
@@ -627,7 +586,7 @@ export async function runReminderPass(): Promise<ReminderPassTotals> {
           await sendInvoiceReminder({
             to: recipientEmail,
             clientName: invoice.clientSnapshot?.fullName || 'Client',
-            companyName: companyProfile?.companyName || companyProfile?.ownerName || 'CRM',
+            companyName,
             logoUrl: companyProfile?.logoUrl ?? null,
             invoiceNumber: invoice.invoiceNumber,
             subject,

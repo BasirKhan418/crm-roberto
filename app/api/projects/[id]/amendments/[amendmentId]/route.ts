@@ -5,6 +5,7 @@ import { authorizeCompanyRoute } from "@/lib/company-route-access";
 import { amendmentActorOf, constructionFailure, constructionProjectGate, financialsOf } from "@/lib/construction/progress-amendment-http";
 import { createI18nKey } from "@/lib/i18n/messages";
 import { failureResponse, internalError, readJson } from "@/lib/projects/http";
+import { isProjectLockedFor } from "@/lib/projects/status";
 import { getClientIp } from "@/utils/api/request";
 import { buildValidationError } from "@/utils/api/validation";
 import { updateAmendmentSchema } from "@/validators/amendment.schema";
@@ -28,6 +29,9 @@ export async function GET(request: NextRequest, { params }: RouteParams) {
     const canViewFinancials = await financialsOf(auth);
     const item = await getAmendment({ companyId: auth.companyObjectId, projectId: gate.project._id, amendmentId, canViewFinancials });
     if (!item) return failureResponse({ status: 404, message: createI18nKey("amendments.notFound") });
+    // Client report 18 Dec 2026 I4: on a cancelled / closed project the amendment is read, not changed — no action is
+    // offered, so the detail page shows no edit / send / cancel / reopen / delete button (the write routes answer 409).
+    if (isProjectLockedFor(gate.project.status)) item.allowedActions = [];
     if (wantsContractPreview(request) && canViewFinancials) {
       return NextResponse.json({ success: true, item, contractPreview: await amendmentContractPreview({ companyId: auth.companyObjectId, projectId: gate.project._id, amendmentId }) });
     }
@@ -48,7 +52,7 @@ export async function PATCH(request: NextRequest, { params }: RouteParams) {
     const auth = await authorizeCompanyRoute({ moduleKey: "amendments", action: "edit", feature: "construction" });
     if (!auth.success) return auth.response;
     const { id, amendmentId } = await params;
-    const gate = await constructionProjectGate(auth, id);
+    const gate = await constructionProjectGate(auth, id, { write: true });
     if (!gate.ok) return gate.response;
     const parsed = updateAmendmentSchema.safeParse(await readJson(request));
     if (!parsed.success) return NextResponse.json(buildValidationError(parsed.error), { status: 400 });
@@ -69,7 +73,7 @@ export async function DELETE(request: NextRequest, { params }: RouteParams) {
     const auth = await authorizeCompanyRoute({ moduleKey: "amendments", action: "delete", feature: "construction" });
     if (!auth.success) return auth.response;
     const { id, amendmentId } = await params;
-    const gate = await constructionProjectGate(auth, id);
+    const gate = await constructionProjectGate(auth, id, { write: true });
     if (!gate.ok) return gate.response;
     const result = await deleteAmendment({ companyId: auth.companyObjectId, projectId: gate.project._id, amendmentId, actor: await amendmentActorOf(auth), ipAddress: getClientIp(request) });
     if (!result.success) return constructionFailure(result);

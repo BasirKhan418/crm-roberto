@@ -295,6 +295,79 @@ export function computeQuoteTotals(lineItems: QuoteLineComputationInput[], globa
   return computeQuoteTotalsFromComputedLines(lineItems.map((item) => computeQuoteLine(item)), globalDiscountPercent);
 }
 
+/**
+ * Client report 18 Dec 2026 B3: the lines AS PRINTED when the quote has an overall discount. The stored lines keep
+ * the document's prices (decision of 17 Dec 2026) and the discount is rounded once on the total; for display, that
+ * discount is spread over the lines to the cent (per VAT rate, largest remainder, ties in line order), so that:
+ *   - every priced line shows the overall percentage in its « Remise » column (« 3,00 % »), or the combined
+ *     percentage when it also has a discount of its own;
+ *   - Σ line discounts = line discounts + overall discount, exactly (6 870,12 € for the tester's document);
+ *   - Σ line totals = the quote's total excl. VAT after discount, so the section sub-totals add up to it.
+ * The unit prices are unchanged. Lines at 0 € (« PM », « Inclus », free lines) and non-article rows are returned as
+ * they are. Without an overall discount the SAME array is returned (nothing changes for the other quotes). Pure.
+ */
+export function applyGlobalDiscountToLines(lines: readonly QuoteLineComputed[], globalDiscountPercent: unknown = 0): QuoteLineComputed[] {
+  const percent = sanitizeGlobalDiscountPercent(globalDiscountPercent);
+  if (percent === 0) return lines as QuoteLineComputed[];
+  const totals = computeQuoteTotalsFromComputedLines([...lines], percent);
+  if (totals.globalDiscountExcludingTax <= 0) return lines as QuoteLineComputed[];
+
+  const parts = new Array<number>(lines.length).fill(0);
+  for (const { rate, base: discountedBase } of totals.vatByRate) {
+    const indexes = lines.map((line, index) => (line.vatRate === rate && line.totalExcludingTax !== 0 ? index : -1)).filter((index) => index >= 0);
+    const gross = indexes.reduce((sum, index) => sum + lines[index].totalExcludingTax, 0);
+    const share = gross - discountedBase;
+    if (share <= 0 || gross <= 0) continue;
+    const exact = indexes.map((index) => (share * lines[index].totalExcludingTax) / gross);
+    let left = share;
+    indexes.forEach((index, position) => {
+      parts[index] = Math.floor(exact[position]);
+      left -= parts[index];
+    });
+    const byRemainder = indexes.map((index, position) => ({ index, remainder: exact[position] - Math.floor(exact[position]) })).sort((a, b) => b.remainder - a.remainder || a.index - b.index);
+    for (const entry of byRemainder) {
+      if (left <= 0) break;
+      parts[entry.index] += 1;
+      left -= 1;
+    }
+  }
+
+  return lines.map((line, index) => {
+    if (line.totalExcludingTax === 0) return line;
+    const part = parts[index];
+    const totalExcludingTax = line.totalExcludingTax - part;
+    const vatAmount = Math.round(totalExcludingTax * (line.vatRate / 100));
+    return {
+      ...line,
+      discountPercentage: line.discountPercentage > 0 ? roundToDecimals(100 - ((100 - line.discountPercentage) * (100 - percent)) / 100, 2) : percent,
+      discountAmountExcludingTax: line.discountAmountExcludingTax + part,
+      totalExcludingTax,
+      vatAmount,
+      totalIncludingTax: totalExcludingTax + vatAmount,
+    };
+  });
+}
+
+/**
+ * Client report 18 Dec 2026 B3: what a tender prints instead of a price on an article: « PM » (pour mémoire) or
+ * « Inclus ». The line is a valid article at 0 €; documents print the word instead of « 0,00 € ».
+ */
+export const LINE_MENTIONS = ['pm', 'included'] as const;
+export type LineMention = (typeof LINE_MENTIONS)[number];
+
+/** The mention a line shows: only an article without a price keeps it (a price typed later wins). */
+export function lineMentionOf(line: { kind?: string | null; mention?: unknown; unitPriceExcludingTax?: number | null; baseUnitPriceExcludingTax?: number | null } | null | undefined): LineMention | null {
+  if (!line || !isMoneyLine(line.kind)) return null;
+  if (line.mention !== 'pm' && line.mention !== 'included') return null;
+  return (line.unitPriceExcludingTax ?? 0) > 0 || (line.baseUnitPriceExcludingTax ?? 0) > 0 ? null : line.mention;
+}
+
+/** « PM » / « Inclus » (« Included » in English). */
+export function lineMentionText(mention: LineMention, locale: string = 'fr'): string {
+  if (mention === 'pm') return 'PM';
+  return locale.toLowerCase().startsWith('fr') ? 'Inclus' : 'Included';
+}
+
 export interface StructuredLineLike {
   kind?: string | null;
   level?: number | null;

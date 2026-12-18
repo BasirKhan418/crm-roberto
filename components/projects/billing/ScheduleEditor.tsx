@@ -17,7 +17,7 @@ import { formatDay } from '@/lib/business-center/format';
 import { businessToday } from '@/lib/calendar/view';
 import { centsText, decimalText, formatCents, formatPercent, parseEurosToCents, parsePercentText, parseVatRateText, schedulePercentTotal, type UiLocale } from '@/lib/construction/billing-ui';
 import { RETENTION_MAX_PERCENT, RETENTION_USUAL_PERCENT } from '@/lib/construction/retention';
-import { translate } from '@/lib/i18n/messages';
+import { formatInvoiceDisplayNumber, translate } from '@/lib/i18n/messages';
 import { cn } from '@/lib/utils';
 
 type EntryType = ScheduleEntryView['type'];
@@ -72,6 +72,7 @@ const STATUS_STYLES: Record<ScheduleEntryView['status'], string> = {
   proposed: 'border-amber-300 bg-amber-50 text-amber-900 dark:border-amber-700 dark:bg-amber-950 dark:text-amber-100',
   issued: 'border-emerald-300 bg-emerald-50 text-emerald-900 dark:border-emerald-700 dark:bg-emerald-950 dark:text-emerald-100',
   skipped: 'border-slate-300 bg-slate-100 text-slate-700 dark:border-slate-600 dark:bg-slate-800 dark:text-slate-200',
+  closed: 'border-slate-300 bg-slate-100 text-slate-700 dark:border-slate-600 dark:bg-slate-800 dark:text-slate-200',
 };
 
 let rowCounter = 0;
@@ -218,16 +219,24 @@ export function ScheduleEditor({
 
   const statusBadge = (row: Row) => {
     const entry = row._id ? byEntryId.get(row._id) : undefined;
-    const invoiceId = row.status === 'issued' ? entry?.invoiceId ?? null : null;
+    // Client report 18 Dec 2026 (B5): « Facturée · FAC-2026-001 » on one line, the number linked to the invoice; a
+    // step closed by the final invoice names that invoice.
+    const invoiceId = row.status === 'issued' ? entry?.invoiceId ?? null : row.status === 'closed' ? entry?.closedByInvoiceId ?? null : null;
+    const invoiceNumber = invoiceId
+      ? (row.status === 'issued' ? entry?.invoiceNumber : entry?.closedByInvoiceNumber) ?? invoiceNumbers[invoiceId] ?? null
+      : null;
     return (
-      <span className="inline-flex flex-col items-start gap-0.5">
-        <Badge variant="outline" className={cn('h-auto whitespace-normal', STATUS_STYLES[row.status])} data-status={row.status}>
+      <span className="inline-flex items-center gap-x-1.5 whitespace-nowrap" data-testid={row._id ? `schedule-status-${row._id}` : undefined}>
+        <Badge variant="outline" className={cn('h-auto', invoiceId ? 'whitespace-nowrap' : 'whitespace-normal', STATUS_STYLES[row.status])} data-status={row.status}>
           {t(`status.${row.status}`)}
         </Badge>
         {invoiceId ? (
-          <a href={`/invoices/${invoiceId}`} className="text-xs font-medium text-primary underline-offset-2 hover:underline" data-testid={`schedule-invoice-${row._id}`}>
-            {invoiceNumbers[invoiceId] ?? (locale === 'fr' ? 'Voir la facture' : 'View invoice')}
-          </a>
+          <>
+            <span className="text-xs text-muted-foreground" aria-hidden>·</span>
+            <a href={`/invoices/${invoiceId}`} className="whitespace-nowrap text-xs font-medium text-primary underline-offset-2 hover:underline" data-testid={`schedule-invoice-${row._id}`}>
+              {invoiceNumber ? formatInvoiceDisplayNumber(locale, invoiceNumber) : (locale === 'fr' ? 'Voir la facture' : 'View invoice')}
+            </a>
+          </>
         ) : null}
       </span>
     );
@@ -387,7 +396,7 @@ export function ScheduleEditor({
             </Button>
           </>
         ) : null}
-        {canEdit && row.status !== 'issued' ? (
+        {canEdit && row.status !== 'issued' && row.status !== 'closed' ? (
           <Button type="button" variant="ghost" size="icon" className="size-10 text-red-700 sm:size-8 dark:text-red-300" onClick={() => setRows((current) => current.filter((entryRow) => entryRow.key !== row.key))} aria-label={t('remove', { n })} data-testid={`schedule-remove-${index}`}>
             <Trash2Icon className="size-4" aria-hidden />
           </Button>

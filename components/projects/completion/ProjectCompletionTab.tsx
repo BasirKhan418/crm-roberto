@@ -37,20 +37,21 @@ const FIELD_STAFF = new Set(['technician', 'standard_user']);
  *    manager or the project's field team, as lib/construction/completion-http.ts canSignOnsite decides), send for remote
  *    signature (completion:manage), new version (completion:manage; sent / refused / signed).
  */
-export function ProjectCompletionTab({ projectId }: { projectId: string }) {
+/** `locked` (client report 18 Dec 2026 I4): a cancelled project — the reports stay readable, nothing is created, sent, signed or lifted. */
+export function ProjectCompletionTab({ projectId, locked = false }: { projectId: string; locked?: boolean }) {
   const { user } = useAuthMe();
   return (
     <CompletionGarageContext.Provider value={usesVehicles(user)}>
-      <CompletionTabContent projectId={projectId} />
+      <CompletionTabContent projectId={projectId} locked={locked} />
     </CompletionGarageContext.Provider>
   );
 }
 
-function CompletionTabContent({ projectId }: { projectId: string }) {
+function CompletionTabContent({ projectId, locked }: { projectId: string; locked: boolean }) {
   const { locale } = useLocale();
   const t = useCompletionT(locale);
   const { user } = useAuthMe();
-  const access = (action: 'create' | 'edit' | 'manage') => hasModuleActionAccess({ role: user?.role, modulePermissions: user?.modulePermissions, moduleKey: 'completion', action });
+  const access = (action: 'create' | 'edit' | 'manage') => !locked && hasModuleActionAccess({ role: user?.role, modulePermissions: user?.modulePermissions, moduleKey: 'completion', action });
   const canCreate = access('create');
   const canEdit = access('edit');
   const canManage = access('manage');

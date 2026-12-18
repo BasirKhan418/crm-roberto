@@ -19,7 +19,7 @@ export async function PATCH(request: NextRequest, { params }: RouteParams) {
     const auth = await authorizeCompanyRoute({ moduleKey: CHAT_MODULE, action: "manage", feature: "construction" });
     if (!auth.success) return auth.response;
     const { id, participantId } = await params;
-    const gate = await projectGate(auth, id);
+    const gate = await projectGate(auth, id, { write: true });
     if (!gate.ok) return gate.response;
     const parsed = updateParticipantSchema.safeParse(await readJson(request));
     if (!parsed.success) return NextResponse.json(buildValidationError(parsed.error), { status: 400 });

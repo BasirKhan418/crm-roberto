@@ -25,6 +25,7 @@ import Payment from "@/db/models/Payment";
 import Project from "@/db/models/Project";
 import WorkItem from "@/db/models/WorkItem";
 import { addDays, businessToday, dayDate } from "@/lib/calendar/view";
+import { loadTenantScope } from "@/lib/company-scope";
 import { defaultInvoiceDueDate } from "@/lib/company-settings/server";
 import type { AdvanceRecoveryMode, ScheduleEntryStatus } from "@/lib/construction/constants";
 import { invalidateConstructionDashboard } from "@/lib/construction/dashboard-cache";
@@ -49,10 +50,11 @@ import {
   type VatBreakdown,
 } from "@/lib/construction/project-finance";
 import { computeRetention, creditedInclTaxOf, normaliseRetentionPercent, remainingDueOf, retentionTotals, type InvoiceRetention } from "@/lib/construction/retention";
+import { planScheduleReconciliation, type ReconcileEntry, type ReconcileInvoice } from "@/lib/construction/schedule-reconcile";
 import { getBillingSettings } from "@/lib/construction/settings";
 import { createI18nKey, translate } from "@/lib/i18n/messages";
 import { createInvoiceWithUniqueNumber, healInvoiceSequence, isNumberingConflictError } from "@/lib/invoice-number";
-import { isInvoiceDueOnOrBeforeToday } from "@/lib/invoices/overdue";
+import { isInvoicePastDue } from "@/lib/invoices/overdue";
 import { inTransaction } from "@/lib/materials/stock-ledger";
 import { roundQty } from "@/lib/money";
 import { scopedFilter, type TenantScope } from "@/lib/tenant";
@@ -242,6 +244,7 @@ type ScheduleEntryRow = {
   proposedAt?: Date | null;
   notifyPending?: boolean;
   invoiceId?: ObjectIdT | null;
+  closedByInvoiceId?: ObjectIdT | null;
   autoPropose?: boolean;
 };
 
@@ -270,12 +273,17 @@ export type ScheduleView = {
     status: ScheduleEntryStatus;
     proposedAt: string | null;
     invoiceId: string | null;
+    /** Client report 18 Dec 2026 (B5): number of the invoice that settled the step (« Facturée · FAC-2026-001 »). */
+    invoiceNumber: string | null;
+    /** The final invoice that closed a step still open (« Clôturée (solde émis) »). */
+    closedByInvoiceId: string | null;
+    closedByInvoiceNumber: string | null;
     autoPropose: boolean;
   }>;
   updatedAt: string | null;
 };
 
-function serializeSchedule(row: ScheduleRow | null, fallbackMode: AdvanceRecoveryMode): ScheduleView {
+function serializeSchedule(row: ScheduleRow | null, fallbackMode: AdvanceRecoveryMode, invoiceNumbers: ReadonlyMap<string, string> = new Map()): ScheduleView {
   return {
     advanceRecoveryMode: row?.advanceRecoveryMode === "final" ? "final" : row?.advanceRecoveryMode === "prorata" ? "prorata" : fallbackMode,
     retentionPercent: normaliseRetentionPercent(row?.retentionPercent),
@@ -292,6 +300,9 @@ function serializeSchedule(row: ScheduleRow | null, fallbackMode: AdvanceRecover
         status: entry.status,
         proposedAt: entry.proposedAt ? new Date(entry.proposedAt).toISOString() : null,
         invoiceId: entry.invoiceId ? String(entry.invoiceId) : null,
+        invoiceNumber: entry.invoiceId ? invoiceNumbers.get(String(entry.invoiceId)) ?? null : null,
+        closedByInvoiceId: entry.status === "closed" && entry.closedByInvoiceId ? String(entry.closedByInvoiceId) : null,
+        closedByInvoiceNumber: entry.status === "closed" && entry.closedByInvoiceId ? invoiceNumbers.get(String(entry.closedByInvoiceId)) ?? null : null,
         autoPropose: entry.autoPropose !== false,
       })),
     updatedAt: row?.updatedAt ? new Date(row.updatedAt).toISOString() : null,
@@ -331,12 +342,111 @@ export async function proposeDueScheduleEntries(params: { companyId: ObjectIdT; 
 
 export async function getProjectSchedule(params: { companyId: ObjectIdT; projectId: ObjectIdT; now?: Date }): Promise<ScheduleView> {
   await ConnectDb();
+  // Client report 18 Dec 2026 (B5): first the steps follow the invoices (an invoiced or closed step is never proposed).
+  await reconcileProjectSchedule(params);
   await proposeDueScheduleEntries(params);
   const [row, settings] = await Promise.all([
     InvoiceSchedule.findOne({ companyId: params.companyId, projectId: params.projectId }).lean<ScheduleRow | null>(),
     getBillingSettings(params.companyId),
   ]);
-  return serializeSchedule(row, settings.advanceRecoveryMode);
+  const invoiceIds = (row?.entries ?? []).flatMap((entry) => [entry.invoiceId, entry.closedByInvoiceId]).filter((id): id is ObjectIdT => Boolean(id));
+  const numbers = invoiceIds.length
+    ? await Invoice.find({ _id: { $in: invoiceIds }, companyId: params.companyId })
+        .select("_id invoiceNumber")
+        .lean<Array<{ _id: ObjectIdT; invoiceNumber: string }>>()
+    : [];
+  return serializeSchedule(row, settings.advanceRecoveryMode, new Map(numbers.map((invoice) => [String(invoice._id), invoice.invoiceNumber])));
+}
+
+type ReconcileInvoiceRow = {
+  _id: ObjectIdT;
+  invoiceKind?: string | null;
+  date: Date;
+  createdAt?: Date | null;
+  issuedAt?: Date | null;
+  totalExcludingTax?: number | null;
+  totalIncludingTax?: number | null;
+  creditedAmountInclTax?: number | null;
+  scheduleEntryId?: ObjectIdT | null;
+  advanceSettings?: { mode?: string | null; value?: number | null; baseContractTotal?: number | null } | null;
+};
+
+/**
+ * Client report 18 Dec 2026 (B5): makes the schedule follow the project's issued invoices (rules in
+ * lib/construction/schedule-reconcile.ts): invoices issued before the link existed, from the Factures module or for a
+ * step of another kind settle their step; a step whose invoice was cancelled is open again; the final invoice closes
+ * the steps still open. Idempotent; every write is conditional on the status read (a concurrent issue wins).
+ * Returns the number of steps changed.
+ */
+export async function reconcileProjectSchedule(params: { companyId: ObjectIdT; projectId: ObjectIdT; session?: ClientSession | null }): Promise<number> {
+  await ConnectDb();
+  const { companyId, projectId } = params;
+  const session = params.session ?? null;
+  const schedule = await InvoiceSchedule.findOne({ companyId, projectId }).select("_id entries").session(session).lean<{ _id: ObjectIdT; entries?: ScheduleEntryRow[] } | null>();
+  if (!schedule?.entries?.length) return 0;
+  const rows = await Invoice.find({ companyId, projectId, status: { $ne: "draft" }, invoiceKind: { $ne: "credit_note" } })
+    .select("_id invoiceKind date createdAt issuedAt totalExcludingTax totalIncludingTax creditedAmountInclTax scheduleEntryId advanceSettings")
+    .session(session)
+    .lean<ReconcileInvoiceRow[]>();
+  const entries: ReconcileEntry[] = schedule.entries.map((entry) => ({
+    id: String(entry._id),
+    type: entry.type,
+    mode: entry.mode,
+    value: entry.value ?? null,
+    plannedDate: new Date(entry.plannedDate),
+    createdAt: entry._id.getTimestamp(),
+    status: entry.status,
+    invoiceId: entry.invoiceId ? String(entry.invoiceId) : null,
+    closedByInvoiceId: entry.closedByInvoiceId ? String(entry.closedByInvoiceId) : null,
+  }));
+  const invoices: ReconcileInvoice[] = rows.map((row) => ({
+    id: String(row._id),
+    kind: row.invoiceKind || "standard",
+    date: new Date(row.date),
+    issuedAt: new Date(row.issuedAt ?? row.createdAt ?? row.date),
+    totalExcludingTax: Math.round(Number(row.totalExcludingTax ?? 0)),
+    totalIncludingTax: Math.round(Number(row.totalIncludingTax ?? 0)),
+    creditedInclTax: Math.round(Number(row.creditedAmountInclTax ?? 0)),
+    scheduleEntryId: row.scheduleEntryId ? String(row.scheduleEntryId) : null,
+    advance: row.advanceSettings
+      ? {
+          mode: row.advanceSettings.mode === "percent" ? "percent" : row.advanceSettings.mode === "fixed" ? "fixed" : null,
+          value: typeof row.advanceSettings.value === "number" ? row.advanceSettings.value : null,
+          baseContractTotal: typeof row.advanceSettings.baseContractTotal === "number" ? row.advanceSettings.baseContractTotal : null,
+        }
+      : null,
+  }));
+
+  let plan = planScheduleReconciliation(entries, invoices, null);
+  if (plan.needsContractTotal) {
+    // Only when an invoice can be matched by its amount against a percentage step: the contract total of the project.
+    const tenant = await loadTenantScope(String(companyId));
+    const contractTotal = getProjectFinancials(await loadProjectFinanceInputs({ companyId, tenant, projectId, session })).CT;
+    plan = planScheduleReconciliation(entries, invoices, contractTotal);
+  }
+  let changed = 0;
+  for (const change of plan.changes) {
+    const result = await InvoiceSchedule.updateOne(
+      { _id: schedule._id, companyId, entries: { $elemMatch: { _id: oid(change.entryId), status: change.from } } },
+      {
+        $set: {
+          "entries.$.status": change.status,
+          "entries.$.invoiceId": change.invoiceId ? oid(change.invoiceId) : null,
+          "entries.$.closedByInvoiceId": change.closedByInvoiceId ? oid(change.closedByInvoiceId) : null,
+          "entries.$.notifyPending": false,
+          ...(change.status === "planned" ? { "entries.$.proposedAt": null } : {}),
+        },
+      },
+      { session: session ?? undefined }
+    );
+    if (result.modifiedCount !== 1) continue;
+    changed += 1;
+    // The invoice remembers its step (a credit note for its full amount gives the step back).
+    if (change.status === "issued" && change.invoiceId) {
+      await Invoice.updateOne({ _id: oid(change.invoiceId), companyId }, { $set: { scheduleEntryId: oid(change.entryId) } }, { session: session ?? undefined });
+    }
+  }
+  return changed;
 }
 
 const sameEntry = (stored: ScheduleEntryRow, input: ScheduleUpdateInput["entries"][number]) =>
@@ -374,7 +484,8 @@ export async function replaceProjectSchedule(params: {
     if (input._id && !previous) throw new BillingError(400, createI18nKey("billing.schedule.entryNotFound"), `entries.${index}._id`);
     if (input._id && seen.has(input._id)) throw new BillingError(400, createI18nKey("billing.schedule.entryNotFound"), `entries.${index}._id`);
     if (input._id) seen.add(input._id);
-    if (previous?.status === "issued") {
+    // Client report 18 Dec 2026 (B5): a step closed by the final invoice is a record too (kept as it is).
+    if (previous?.status === "issued" || previous?.status === "closed") {
       if (!sameEntry(previous, input)) throw new BillingError(409, createI18nKey("billing.schedule.issuedImmutable"), `entries.${index}`);
       next.push(previous);
       continue;
@@ -396,12 +507,13 @@ export async function replaceProjectSchedule(params: {
       proposedAt: status === "proposed" ? previous?.proposedAt ?? null : null,
       notifyPending: status === "proposed" ? previous?.notifyPending === true : false,
       invoiceId: null,
+      closedByInvoiceId: null,
       autoPropose: input.autoPropose ?? (previous ? previous.autoPropose !== false : true),
     });
   }
   // Issued entries are never removed.
   for (const entry of current?.entries ?? []) {
-    if (entry.status === "issued" && !seen.has(String(entry._id))) next.push(entry);
+    if ((entry.status === "issued" || entry.status === "closed") && !seen.has(String(entry._id))) next.push(entry);
   }
   const percentAdvances = next
     .filter((entry) => entry.status !== "skipped" && entry.type === "advance" && entry.mode === "percent")
@@ -494,7 +606,7 @@ export async function releaseProjectRetention(params: {
     const total = Math.max(0, Math.round(row.totalIncludingTax ?? 0));
     const totalPaid = paidById.get(String(row._id)) ?? 0;
     // Same rule as the payments route: paid ≥ due → paid; due date passed → overdue; some paid → partial.
-    const status = totalPaid >= total ? "paid" : isInvoiceDueOnOrBeforeToday(row.dueDate ?? null) ? "overdue" : totalPaid > 0 ? "partial_paid" : "unpaid";
+    const status = totalPaid >= total ? "paid" : isInvoicePastDue(row.dueDate ?? null) ? "overdue" : totalPaid > 0 ? "partial_paid" : "unpaid";
     if (status !== row.status) await Invoice.updateOne(scopedFilter(params.tenant, "userId", { _id: row._id }), { $set: { status } });
   }
   await invalidateConstructionDashboard(params.companyId);
@@ -917,6 +1029,23 @@ export async function issueProjectInvoice(params: {
           }
         });
       }
+      // Client report 18 Dec 2026 (B5): a deposit whose amount is that of a step already « Facturée » (and of no
+      // open step) would invoice that step a second time: refused (the wizard explains what to do instead).
+      if (!entry && draft.invoiceKind === "advance") {
+        const invoicedStep = (schedule?.entries ?? []).find((row) => {
+          if (row.status !== "issued" || !row.invoiceId || requestOfEntry(row).kind !== "advance") return false;
+          try {
+            const expected = computeBillingDraft({ ...draftParams, kind: "advance", mode: row.mode === "percent" ? "percent" : "fixed", value: row.value ?? Number.NaN }).totals.totalExcludingTax;
+            return Math.abs(expected - draft.totals.totalExcludingTax) <= 1;
+          } catch {
+            return false;
+          }
+        });
+        if (invoicedStep) {
+          const invoiced = await Invoice.findOne({ _id: invoicedStep.invoiceId, companyId }).select("invoiceNumber").session(session).lean<{ invoiceNumber?: string } | null>();
+          throw new BillingError(409, createI18nKey("billing.schedule.stepAlreadyInvoiced", { number: invoiced?.invoiceNumber ?? "" }), "scheduleEntryId");
+        }
+      }
       await params.hooks?.afterCompute?.(draft);
 
       const progressCount = inputs.rows.invoices.filter((row) => row.invoiceKind === "progress").length;
@@ -1003,6 +1132,15 @@ export async function issueProjectInvoice(params: {
           { session }
         );
         if (result.modifiedCount !== 1) throw new BillingError(409, createI18nKey("billing.schedule.invalidTransition"), "scheduleEntryId");
+      }
+      // Client report 18 Dec 2026 (B5): the final invoice bills the balance; the steps still open are closed with it
+      // (« Clôturée (solde émis) »), so nothing is proposed for invoicing any more.
+      if (draft.invoiceKind === "final") {
+        await InvoiceSchedule.updateOne(
+          { companyId, projectId: project._id },
+          { $set: { "entries.$[open].status": "closed", "entries.$[open].closedByInvoiceId": created._id, "entries.$[open].notifyPending": false } },
+          { arrayFilters: [{ "open.status": { $in: ["planned", "proposed"] } }], session }
+        );
       }
 
       return { _id: String(created._id), invoiceNumber: String(created.invoiceNumber), invoiceKind: draft.invoiceKind, totals: draft.totals, draft };
@@ -1185,6 +1323,15 @@ export async function createCreditNote(params: {
         { companyId, projectId: original.projectId, entries: { $elemMatch: { _id: original.scheduleEntryId, status: "issued", invoiceId: original._id } } },
         { $set: { "entries.$.status": "planned", "entries.$.invoiceId": null, "entries.$.proposedAt": null, "entries.$.notifyPending": false } },
         { session }
+      );
+    }
+
+    // Client report 18 Dec 2026 (B5): the final invoice cancelled in full reopens the steps it had closed.
+    if (original.projectId && creditedInclTax >= Number(original.totalIncludingTax ?? 0)) {
+      await InvoiceSchedule.updateOne(
+        { companyId, projectId: original.projectId },
+        { $set: { "entries.$[closed].status": "planned", "entries.$[closed].closedByInvoiceId": null, "entries.$[closed].proposedAt": null } },
+        { arrayFilters: [{ "closed.status": "closed", "closed.closedByInvoiceId": original._id }], session }
       );
     }
 

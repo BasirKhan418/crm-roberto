@@ -91,6 +91,26 @@ export function normalizeUnit(unit: string | null | undefined): UnitCode | null 
   return ALIASES[key(unit)] ?? null;
 }
 
+const TIME_UNITS = new Set(["sem", "sem.", "semaine", "semaines", "j", "jr", "jour", "jours", "mois", "h", "heure", "heures", "an", "ans", "week", "weeks", "day", "days", "month", "months"]);
+
+/**
+ * Client report 18 Dec 2026 B3: a known unit per period of time (« m².sem », « m²/mois », « U/j », « ml x sem ») is a
+ * valid unit, kept verbatim: it has no normalised code (no maths on it) but it is not an unknown unit.
+ */
+export function isCompoundUnit(unit: string | null | undefined): boolean {
+  if (typeof unit !== "string") return false;
+  const text = key(unit);
+  if (!text || ALIASES[text]) return false;
+  const match = /^(.+?)[./x×*](.+)$/u.exec(text);
+  if (!match) return false;
+  return Boolean(ALIASES[match[1]]) && TIME_UNITS.has(match[2]);
+}
+
+/** A unit the import accepts without a warning: a known unit or a known unit per period of time. */
+export function isAcceptedUnit(unit: string | null | undefined): boolean {
+  return normalizeUnit(unit) !== null || isCompoundUnit(unit);
+}
+
 /** True when the token reads as a known unit (used to split text-only lines). */
 export function isUnitToken(token: string): boolean {
   return normalizeUnit(token) !== null;

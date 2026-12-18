@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 
 import { Trash2Icon } from 'lucide-react';
 
-import { computeQuoteLine, deriveUnitPriceFromDiscount } from '@/lib/quote-calculations';
+import { computeQuoteLine, deriveUnitPriceFromDiscount, lineMentionOf, lineMentionText } from '@/lib/quote-calculations';
 import { translate } from '@/lib/i18n/messages';
 import { lineCellClass, lineGridClass, lineKind, sectionNumberPatch, type LineCell, type StructuredLineFields } from '@/lib/quotes/structured-editor';
 import { formatCentsInput, formatDecimalInput, parseEuroInputToCents, parseQuantityInput } from '@/lib/tenders/review-editor';
@@ -155,6 +155,8 @@ export default function LineItemRow({ row, index, products, onChange, onDelete, 
     discountPercentage: row.discountPercentage,
     vatRate: row.vatRate,
   });
+
+  const lineMention = lineMentionOf({ kind: row.kind, mention: row.mention, unitPriceExcludingTax: row.unitPriceExcludingTax, baseUnitPriceExcludingTax: row.baseUnitPriceExcludingTax });
 
   const discountInputValue = isEditingDiscount
     ? discountInputDraft
@@ -581,7 +583,12 @@ export default function LineItemRow({ row, index, products, onChange, onDelete, 
         <div className={cell('totalExclTax')}>
           <p className="mb-1 text-[11px] font-medium uppercase tracking-wide text-muted-foreground md:hidden">{t.totalExclTax}</p>
           <div className="flex h-9 items-center justify-end">
-            <PriceDisplay cents={computed.totalExcludingTax} className="whitespace-nowrap text-sm font-semibold" />
+            {/* Client report 18 Dec 2026 B3: a « PM » / « Inclus » article shows that word until a price is typed. */}
+            {lineMention ? (
+              <span className="whitespace-nowrap rounded-md border border-border/70 bg-secondary/40 px-2 py-0.5 text-xs font-semibold" data-testid="quote-line-mention">{lineMentionText(lineMention, locale)}</span>
+            ) : (
+              <PriceDisplay cents={computed.totalExcludingTax} className="whitespace-nowrap text-sm font-semibold" />
+            )}
           </div>
         </div>
 

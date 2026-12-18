@@ -10,7 +10,7 @@ type RouteParams = { params: Promise<{ id: string; date: string }> };
 export async function POST(request: NextRequest, { params }: RouteParams) {
   try {
     const { id, date } = await params;
-    const gate = await dailyReportGate(request, id, "create");
+    const gate = await dailyReportGate(request, id, "create", { write: true });
     if (!gate.ok) return gate.response;
     // Access first (401 / 403 / 404), then the day (400).
     const invalid = invalidDayResponse(date);

@@ -14,9 +14,15 @@ describe("quote e-mail button", () => {
       locale: "fr",
       signLinkUrl: "https://example.test/sign/abc",
     });
-    const rule = html.match(/\.cta-button \{([^}]*)\}/)?.[1] ?? "";
-    expect(rule).toContain("background: #0f172a");
-    expect(rule).toContain("color: #ffffff !important");
-    expect(html).toContain('<span style="color:#ffffff !important;">Consulter et signer le devis</span>');
+    // 18 Dec 2026 (I17): the colour is a plain inline value on the link and on its inner span; a mail app that drops
+    // the stylesheet, or one that ignores "!important" inline (Outlook), still paints white on the dark cell.
+    const anchor = html.match(/<a [^>]*class="cta-button"[^>]*>/)?.[0] ?? "";
+    expect(anchor).toContain("background-color:#0f172a");
+    expect(anchor).toContain("color:#ffffff");
+    expect(anchor).not.toContain("!important");
+    expect(html).toContain('<td bgcolor="#0f172a"');
+    expect(html).toContain('<span style="color:#ffffff;text-decoration:none;">Consulter et signer le devis</span>');
+    expect(html).toMatch(/a\.cta-button:visited[^{]*\{[^}]*color:\s*#ffffff !important/);
+    expect(html).toContain("<v:roundrect");
   });
 });

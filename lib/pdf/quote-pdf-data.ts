@@ -12,7 +12,7 @@ import type { getQuoteById } from '@/db/repository/quote';
 import { extractClientSnapshot } from '@/lib/address';
 import { buildPdfExtras } from '@/lib/custom-fields/pdf-server';
 import type { QuotePdfCompany, QuotePdfQuote } from '@/lib/pdf/QuotePdfTemplate';
-import { computeQuoteLine, computeQuoteTotalsFromComputedLines } from '@/lib/quote-calculations';
+import { applyGlobalDiscountToLines, computeQuoteLine, computeQuoteTotalsFromComputedLines, lineMentionOf } from '@/lib/quote-calculations';
 import { scopedFilter, type TenantScope } from '@/lib/tenant';
 import { supplySplitFor } from '@/lib/vehicles/supply-split-server';
 import type { VehicleSnapshot } from '@/lib/vehicles/format';
@@ -44,9 +44,15 @@ export function computeQuotePdfLines(quote: Pick<QuoteForPdf, 'lineItems'> & { g
       vatRate: item.vatRate,
     })
   );
+  // Client report 18 Dec 2026 B3: with an overall discount the lines print it (« 3,00 % » on each line, net totals
+  // that add up to the quote's total after discount); without one `printed` is `computedLines` itself.
+  const printed = applyGlobalDiscountToLines(computedLines, quote.globalDiscountPercent ?? 0);
   const lineItems = quote.lineItems.map((item, index) => {
-    const computed = computedLines[index];
+    const computed = printed[index];
+    // « PM » / « Inclus » is printed instead of « 0,00 € » on an article without a price.
+    const mention = lineMentionOf({ kind: item.kind, mention: (item as { mention?: unknown }).mention, unitPriceExcludingTax: computed.unitPriceExcludingTax, baseUnitPriceExcludingTax: computed.baseUnitPriceExcludingTax });
     return {
+      ...(mention ? { mention } : {}),
       name: item.name,
       quantity: computed.quantity,
       baseUnitPriceExcludingTax: computed.baseUnitPriceExcludingTax,
@@ -69,9 +75,12 @@ export function computeQuotePdfLines(quote: Pick<QuoteForPdf, 'lineItems'> & { g
   return { lineItems, totals };
 }
 
-/** v3 C11: articles of a quote that have no price (the send dialog warns, the PDF would show 0,00 €). */
+/**
+ * v3 C11: articles of a quote that have no price (the send dialog warns, the PDF would show 0,00 €).
+ * Client report 18 Dec 2026 B3: a « PM » / « Inclus » article is not « without price »: it prints its mention.
+ */
 export function unpricedItemCount(quote: Pick<QuoteForPdf, 'lineItems'>): number {
-  return quote.lineItems.filter((item) => (item.kind ?? 'item') === 'item' && !(item.baseUnitPriceExcludingTax > 0) && !(item.unitPriceExcludingTax > 0)).length;
+  return quote.lineItems.filter((item) => (item.kind ?? 'item') === 'item' && !(item.baseUnitPriceExcludingTax > 0) && !(item.unitPriceExcludingTax > 0) && !lineMentionOf(item)).length;
 }
 
 function text(value: unknown): string | null {

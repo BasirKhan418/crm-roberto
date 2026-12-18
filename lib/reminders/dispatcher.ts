@@ -381,7 +381,7 @@ async function deliver(row: ScheduledRow): Promise<Outcome> {
     if (user.notificationPrefs?.email === false) return { status: "cancelled", reason: "opted_out" };
     if (!user.email) return { status: "cancelled", reason: "no_email" };
     try {
-      await sendConstructionReminder({ to: user.email, recipientName: user.name ?? "", companyName: await companyNameOf(row.companyId), title, body, url: `${appBaseUrl()}${url}`, locale });
+      await sendConstructionReminder({ to: user.email, recipientName: user.name ?? "", companyName: await companyNameOf(row.companyId), companyId: row.companyId, title, body, url: `${appBaseUrl()}${url}`, locale });
       return { status: "sent" };
     } catch (error) {
       return { status: "error", reason: error instanceof Error ? error.message.slice(0, 200) : "email_failed" };

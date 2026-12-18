@@ -17,7 +17,7 @@ export async function POST(_request: NextRequest, { params }: RouteParams) {
     const auth = await authorizeCompanyRoute({ moduleKey: "invoices", action: "create", feature: "construction" });
     if (!auth.success) return auth.response;
     const { id, entryId } = await params;
-    const gate = await billingProjectGate(auth, id);
+    const gate = await billingProjectGate(auth, id, { write: true });
     if (!gate.ok) return gate.response;
     try {
       const item = await skipScheduleEntry({ companyId: auth.companyObjectId, projectId: gate.project._id, entryId, userId: auth.user.id });

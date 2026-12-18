@@ -29,6 +29,7 @@ export async function sendParticipantInvite(params: {
       to: params.participant.email,
       participantName: params.participant.name,
       companyName: company?.name ?? "",
+      companyId: params.companyId, // Client report 18 Dec 2026 (I16): the company logo, inline
       projectName: params.projectName,
       inviterName: params.inviterName,
       url,

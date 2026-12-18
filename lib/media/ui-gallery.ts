@@ -21,6 +21,8 @@ export type MediaItem = {
   thumbnail: { width: number | null; height: number | null } | null;
   hasThumbnail: boolean;
   hasDisplay: boolean;
+  /** Client report 18 Dec 2026 I13: urls.display / urls.thumb show the ORIGINAL (renditions not ready or failed). */
+  preview?: boolean;
   urls: { original: string | null; display: string | null; thumb: string | null };
   processingStatus: MediaProcessingStatus;
   processingError: string | null;
@@ -88,14 +90,30 @@ export function thumbDimensions(item: Pick<MediaItem, 'thumbnail' | 'file'>): { 
 
 export type TileState = 'image' | 'processing' | 'failed' | 'video' | 'document' | 'comment';
 
-/** What a grid tile shows. */
-export function tileState(item: Pick<MediaItem, 'kind' | 'processingStatus' | 'hasThumbnail'>): TileState {
+/**
+ * What a grid tile shows. Client report 18 Dec 2026 I13: a photo whose original can be shown as it is (`preview`) is an
+ * image even while its renditions are pending or failed: never a spinner / warning in place of a visible photo.
+ */
+export function tileState(item: Pick<MediaItem, 'kind' | 'processingStatus' | 'hasThumbnail' | 'preview'>): TileState {
   if (item.kind === 'comment') return 'comment';
+  if (item.kind === 'photo' && item.preview && !item.hasThumbnail) return 'image';
   if (item.processingStatus === 'failed') return 'failed';
   if (item.hasThumbnail) return 'image';
   if (item.processingStatus === 'pending' && item.kind === 'photo') return 'processing';
   if (item.kind === 'video') return 'video';
   return 'document';
+}
+
+/** Client report 18 Dec 2026 I13: the journal stops polling a photo that is still pending this long after its upload. */
+export const PENDING_POLL_MAX_AGE_MS = 15 * 60 * 1000;
+
+/** True while a recent photo of a report still waits for its renditions (the journal then polls and updates its tiles). */
+export function hasRecentPendingPhoto(items: ReadonlyArray<Pick<MediaItem, 'processingStatus' | 'kind' | 'createdAt'>>, now: number): boolean {
+  return items.some((item) => {
+    if (item.kind === 'comment' || item.processingStatus !== 'pending') return false;
+    const created = Date.parse(item.createdAt ?? '');
+    return !Number.isFinite(created) || now - created < PENDING_POLL_MAX_AGE_MS;
+  });
 }
 
 /** True while at least one item still waits for its derivatives (the tab then polls). */

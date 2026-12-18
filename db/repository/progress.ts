@@ -35,6 +35,7 @@ import { financeErrorHttp } from "@/lib/construction/finance-http";
 import { computeProjectFinancials, isFinanceError, normaliseProgress, type FinanceWorkItem, type NormalisedProgress } from "@/lib/construction/project-finance";
 import { getBillingSettings } from "@/lib/construction/settings";
 import { createI18nKey, translate } from "@/lib/i18n/messages";
+import { projectReadOnlyFailure } from "@/lib/projects/write-guard";
 import { notifyUsers } from "@/lib/notifications/notify";
 import { managerIdsFor } from "@/lib/notifications/recipients";
 import { claimNotificationSlot } from "@/lib/notifications/throttle";
@@ -418,8 +419,9 @@ export async function recordProgress(params: {
   ipAddress?: string | null;
   now?: Date;
 }): Promise<ProgressResult<{ entry: ProgressEntryView; workItem: WorkItemProgressView }>> {
-  // Client report I4: nothing more is recorded on a cancelled chantier.
-  if (params.project.status === "cancelled") return fail(409, "projects.cancelledNoWork");
+  // Client report 18 Dec 2026 I4: nothing more is recorded on a cancelled or closed chantier (shared guard).
+  const readOnly = projectReadOnlyFailure(params.project);
+  if (readOnly) return readOnly;
   await ConnectDb();
   const companyId = oid(params.companyId);
   if (!isId(params.workItemId)) return fail(404, "progress.workItemNotFound");
@@ -461,7 +463,8 @@ export async function recordProgressBatch(params: {
   ipAddress?: string | null;
   now?: Date;
 }): Promise<ProgressResult<{ entries: ProgressEntryView[]; workItems: WorkItemProgressView[] }>> {
-  if (params.project.status === "cancelled") return fail(409, "projects.cancelledNoWork");
+  const readOnly = projectReadOnlyFailure(params.project); // client report 18 Dec 2026 I4
+  if (readOnly) return readOnly;
   await ConnectDb();
   const companyId = oid(params.companyId);
   const now = params.now ?? new Date();

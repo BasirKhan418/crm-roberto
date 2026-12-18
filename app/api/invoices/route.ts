@@ -12,13 +12,15 @@ import { ensureInvoiceIndexes } from '@/db/repository/ensureInvoiceIndexes';
 import { authorizeCompanyRoute } from '@/lib/company-route-access';
 import { numberingConflictResponse } from '@/lib/numbering/http';
 import { defaultInvoiceDueDate } from '@/lib/company-settings/server';
-import { getStartOfTomorrow, isInvoiceDueOnOrBeforeToday } from '@/lib/invoices/overdue';
-import { isCreditNote, NOT_CREDIT_NOTE_FILTER } from '@/lib/invoices/kind';
+import { isInvoicePastDue } from '@/lib/invoices/overdue';
+import { projectWriteRefusal } from '@/lib/projects/write-guard';
+import { invoiceBucketFilter, invoiceTotalsStages, readInvoiceTotals, type InvoiceMoneyTotals } from '@/lib/invoices/list-stats';
+import { isCreditNote } from '@/lib/invoices/kind';
 import { payableTotalOf, remainingDueOf, type InvoiceRetention } from '@/lib/construction/retention';
 import { createDraftInvoice } from '@/lib/invoice-number';
+import { quoteToDraftInvoicePayload } from '@/lib/invoices/from-quote';
 import { normalizeInvoiceNumberSearchTerm } from '@/lib/i18n/messages';
 import { computeQuoteLine, computeQuoteTotalsFromComputedLines } from '@/lib/quote-calculations';
-import { lineStructureOf } from '@/db/repository/quote';
 import { sourceProjectIdOf } from '@/db/repository/quote-project';
 import { type TenantScope, scopedFilter } from '@/lib/tenant';
 import { buildValidationError } from '@/utils/api/validation';
@@ -171,7 +173,8 @@ function withComputedInvoiceStatus<T extends { status: string; dueDate?: Date | 
     invoice.status === 'unpaid' ||
     invoice.status === 'partial_paid'
   ) {
-    if (!isInvoiceDueOnOrBeforeToday(invoice.dueDate)) {
+    // Client report 18 Dec 2026 (I15): late from the day after the due date (same rule as the cards).
+    if (!isInvoicePastDue(invoice.dueDate)) {
       return invoice;
     }
 
@@ -228,75 +231,33 @@ export async function GET(request: NextRequest) {
       return NextResponse.json({ success: false, message: createI18nKey("serverMessages.invalidClientId2") }, { status: 400 });
     }
 
-    const tomorrowStart = getStartOfTomorrow();
     const query: Record<string, unknown> = {};
+    const conditions: unknown[] = [];
 
     if (clientIdParam) {
       query.clientId = new mongoose.Types.ObjectId(clientIdParam);
     }
 
-    // Client report 17 Dec 2026 (I8): the list shows drafts with the issued invoices ("Tous") and on their own tab.
-    if (!status) {
-      query.status = { $in: ['draft', 'unpaid', 'partial_paid', 'paid', 'overdue'] };
-    }
-
-    if (status) {
-      if (status === 'overdue') {
-        query.$or = [
-          { status: 'overdue' },
-          {
-            status: { $in: ['unpaid', 'partial_paid'] },
-                    dueDate: { $lt: tomorrowStart },
-          },
-        ];
-      } else if (status === 'partial_paid') {
-        query.status = 'partial_paid';
-      } else if (status === 'unpaid' && request.nextUrl.searchParams.get('includePartial') === 'true') {
-        // Client report 17 Dec 2026 (I15): the "Impayées" tab counts like the "Impayées" card, partially paid
-        // invoices included (they are still unpaid for their remaining amount).
-        query.status = { $in: ['unpaid', 'partial_paid'] };
-      } else {
-        query.status = status;
-      }
-      // Client report 17 Dec 2026 (I15): a credit note is never a paid (or unpaid) invoice.
-      Object.assign(query, NOT_CREDIT_NOTE_FILTER);
-    }
-
-    // Sidebar badges opt in to this flag so "unpaid" and "partial_paid" counts
-    // exclude invoices that are already surfaced in the "overdue" bucket,
-    // keeping the three badges mutually exclusive.
-    const excludeOverdueParam = request.nextUrl.searchParams.get('excludeOverdue');
-    if (
-      excludeOverdueParam === 'true' &&
-      (status === 'unpaid' || status === 'partial_paid')
-    ) {
-      query.$and = [
-        ...((query.$and as unknown[] | undefined) ?? []),
-        {
-          $and: [
-            { status: { $ne: 'overdue' } },
-            { $or: [{ dueDate: null }, { dueDate: { $exists: false } }, { dueDate: { $gte: tomorrowStart } }] },
-          ],
-        },
-      ];
-    }
+    // Client report 18 Dec 2026 (I15): the tab filters are the bucket definitions of lib/invoices/list-stats.ts, the
+    // ones the KPI cards count with, so a tab and its card always show the same number. "Tous" lists every document
+    // (drafts, invoices, credit notes).
+    conditions.push(
+      invoiceBucketFilter(status ?? 'all', {
+        includePartial: request.nextUrl.searchParams.get('includePartial') === 'true',
+        // Sidebar badges and tab counters opt in so "unpaid", "partial" and "overdue" are mutually exclusive.
+        excludeOverdue: request.nextUrl.searchParams.get('excludeOverdue') === 'true',
+      })
+    );
 
     if (searchParam) {
       const normalizedInvoiceSearch = normalizeInvoiceNumberSearchTerm(searchParam);
       const invoiceNumberSearchTerms = Array.from(new Set([searchParam, normalizedInvoiceSearch]));
-      const searchFilter = {
+      conditions.push({
         $or: [
           ...invoiceNumberSearchTerms.map((value) => ({ invoiceNumber: { $regex: escapeRegex(value), $options: 'i' } })),
           { 'clientSnapshot.fullName': { $regex: escapeRegex(searchParam), $options: 'i' } },
         ],
-      };
-
-      if (query.$or) {
-        query.$and = [searchFilter, { $or: query.$or as unknown[] }];
-        delete query.$or;
-      } else {
-        query.$or = searchFilter.$or;
-      }
+      });
     }
 
     const sortSpec: Record<string, 1 | -1> =
@@ -311,26 +272,52 @@ export async function GET(request: NextRequest) {
     const cfFilters = await customFieldListConditions({ companyId: auth.companyId, entity: 'invoice', searchParams: request.nextUrl.searchParams });
     if (!cfFilters.ok) return cfFilters.response;
     if (cfFilters.conditions.length > 0) {
-      query.$and = [...((query.$and as unknown[] | undefined) ?? []), ...cfFilters.conditions];
+      conditions.push(...cfFilters.conditions);
     }
 
     if (contactIdParam) {
       const contactId = new mongoose.Types.ObjectId(contactIdParam);
-      query.$and = [...((query.$and as unknown[] | undefined) ?? []), { $or: [{ clientId: contactId }, { ownerClientId: contactId }] }];
+      conditions.push({ $or: [{ clientId: contactId }, { ownerClientId: contactId }] });
     }
 
+    query.$and = conditions;
+    // Names the statuses it reads (drafts included when asked): see the draft rule of db/models/Invoice.ts.
+    query.status = status === 'draft' ? 'draft' : status ? { $ne: 'draft' } : { $in: ['draft', 'unpaid', 'partial_paid', 'paid', 'overdue'] };
     const scopedQuery = scopedFilter(auth.tenant, 'userId', query);
 
-    const [items, total] = await Promise.all([
-      Invoice.find(scopedQuery)
-        .select(
-          '_id invoiceNumber quoteId quoteNumber sentAt date dueDate status totalExcludingTax totalVat totalIncludingTax depositPercentage depositAmount recurrence.isActive reminderState clientId clientSnapshot.fullName clientSnapshot.email clientSnapshot.address clientSnapshot.addressDetails customFields workflowStep invoiceKind creditedAmountExclTax creditedAmountInclTax retention projectId'
-        )
-        .sort(sortSpec)
-        .skip(skip)
-        .limit(limit)
-        .lean<InvoiceListQueryResult[]>(),
+    // Tab counters (hooks/useInvoicesActionCount.ts) only need the number of documents of a bucket.
+    if (request.nextUrl.searchParams.get('countOnly') === 'true') {
+      const count = await Invoice.countDocuments(scopedQuery);
+      return NextResponse.json({ success: true, data: [], pagination: { page: 1, limit, total: count, totalPages: Math.max(1, Math.ceil(count / limit)) } });
+    }
+
+    const LIST_FIELDS =
+      '_id invoiceNumber quoteId quoteNumber sentAt date dueDate status totalExcludingTax totalVat totalIncludingTax depositPercentage depositAmount recurrence.isActive reminderState clientId clientSnapshot.fullName clientSnapshot.email clientSnapshot.address clientSnapshot.addressDetails customFields workflowStep invoiceKind creditedAmountExclTax creditedAmountInclTax retention projectId';
+    const findPage = (filter: Record<string, unknown>, sortBy: Record<string, 1 | -1>, from: number, count: number) =>
+      count <= 0
+        ? Promise.resolve([] as InvoiceListQueryResult[])
+        : Invoice.find(filter).select(LIST_FIELDS).sort(sortBy).skip(from).limit(count).lean<InvoiceListQueryResult[]>();
+
+    // Client report 18 Dec 2026 (I8): in the default order of « Tous » the drafts (no number yet) come first, newest
+    // first, so a user finds the invoice just created at the top of the list instead of on the last page. Two
+    // index-served queries (drafts, then issued documents) instead of one in-memory sort.
+    const draftsFirst = !status && sort === 'number_desc';
+    const loadItems = async (): Promise<InvoiceListQueryResult[]> => {
+      if (!draftsFirst) return findPage(scopedQuery, sortSpec, skip, limit);
+      const draftsQuery = scopedFilter(auth.tenant, 'userId', { ...query, status: 'draft' });
+      const issuedQuery = scopedFilter(auth.tenant, 'userId', { ...query, status: { $ne: 'draft' } });
+      const draftsTotal = await Invoice.countDocuments(draftsQuery);
+      const drafts = await findPage(draftsQuery, { createdAt: -1, _id: -1 }, skip, skip < draftsTotal ? limit : 0);
+      const issued = await findPage(issuedQuery, sortSpec, Math.max(0, skip - draftsTotal), limit - drafts.length);
+      return [...drafts, ...issued];
+    };
+
+    const [items, total, totalsRows] = await Promise.all([
+      loadItems(),
       Invoice.countDocuments(scopedQuery),
+      // Client report 18 Dec 2026 (I15): totals of the WHOLE filtered list (every page), credit notes negative,
+      // computed by the aggregation the KPI cards use. The page shows them under the table.
+      Invoice.aggregate<InvoiceMoneyTotals>([{ $match: scopedQuery }, ...invoiceTotalsStages()]),
     ]);
 
     const depositTargetByInvoiceId = new Map<string, number>();
@@ -433,6 +420,7 @@ export async function GET(request: NextRequest) {
         total,
         totalPages: Math.max(1, Math.ceil(total / limit)),
       },
+      totals: readInvoiceTotals(totalsRows[0]),
     });
   } catch (error) {
     return NextResponse.json({ success: false, message: unexpectedErrorMessage(error, "Error fetching invoices") }, { status: 500 });
@@ -487,77 +475,32 @@ export async function POST(request: NextRequest) {
         return NextResponse.json({ message: createI18nKey("serverMessages.thisQuoteHasAlreadyBeenConvertedTo") }, { status: 409 });
       }
 
-      const sourceClient = await Client.findOne(scopedFilter(auth.tenant, 'user', { _id: quote.clientId }))
-        .select('billingEmail email')
-        .lean<{ billingEmail?: string | null; email?: string | null } | null>();
-
-      const preferredInvoiceEmail = sourceClient?.billingEmail ?? sourceClient?.email ?? quote.clientSnapshot.email ?? null;
-      // Test report v3 I22: a quote with a bill-to (client facturé) is invoiced to it; the maître d'ouvrage stays as owner.
-      const quoteBillToId = (quote as { billToClientId?: unknown }).billToClientId;
-      const billToClient =
-        quoteBillToId && String(quoteBillToId) !== String(quote.clientId)
-          ? await Client.findOne(scopedFilter(auth.tenant, 'user', { _id: quoteBillToId }))
-              .select('_id fullName email billingEmail phone address addressDetails companyName vatNumber')
-              .lean<{ _id: unknown; fullName: string; email?: string | null; billingEmail?: string | null; phone?: string | null; address?: string | null; addressDetails?: unknown; companyName?: string | null; vatNumber?: string | null } | null>()
-          : null;
-      const quoteClientSnapshot = (typeof (quote.clientSnapshot as { toObject?: () => unknown })?.toObject === 'function'
-        ? (quote.clientSnapshot as unknown as { toObject: () => Record<string, unknown> }).toObject()
-        : (quote.clientSnapshot as unknown as Record<string, unknown>));
+      // Client report 18 Dec 2026 (I4): a quote linked to a cancelled project is no longer invoiced.
+      const quoteProjectRefusal = await projectWriteRefusal(auth.companyObjectId, (quote as { projectId?: mongoose.Types.ObjectId | null }).projectId ?? null, 'finalInvoice');
+      if (quoteProjectRefusal) return quoteProjectRefusal;
 
       const convertedCustomFields = await customFieldsForCreate({ companyId: auth.companyId, entity: 'invoice', input: parsed.data.customFields });
       if (!convertedCustomFields.ok) return convertedCustomFields.response;
 
-      const currentYear = new Date().getFullYear();
       const convertedDate = new Date();
       const convertedDueDate = parsed.data.dueDate ?? (await defaultInvoiceDueDate({ companyId: auth.companyId, date: convertedDate }));
       // Client report 17 Dec 2026 (I8): the invoice starts as a draft (no number of the series, editable); it gets
-      // its number and is locked when it is issued.
-      void currentYear;
-      const invoice = await createDraftInvoiceDoc(auth.tenant, ({
-            userId,
-            companyId: sessionCompanyId,
-            quoteId: quote._id,
-            quoteNumber: quote.quoteNumber,
-            date: convertedDate,
-            dueDate: convertedDueDate,
-          subject: parsed.data.subject ?? quote.subject ?? null,
-            clientId: billToClient ? billToClient._id : quote.clientId,
-            clientSnapshot: billToClient
-              ? {
-                  fullName: billToClient.fullName,
-                  email: billToClient.billingEmail ?? billToClient.email ?? null,
-                  phone: billToClient.phone ?? null,
-                  address: billToClient.address ?? null,
-                  addressDetails: billToClient.addressDetails ?? null,
-                  companyName: billToClient.companyName ?? null,
-                  vatNumber: billToClient.vatNumber ?? null,
-                }
-              : {
-                  ...quoteClientSnapshot,
-                  email: preferredInvoiceEmail,
-                },
-            ...(billToClient ? { ownerClientId: quote.clientId, ownerSnapshot: quoteClientSnapshot } : {}),
-            // M04/B1: lines are copied with their structure (kind, number, level, unit, sourceRowId) in order;
-            // sections/notes are zero-amount lines, so the invoice totals equal the quote totals.
-            lineItems: quote.lineItems.map((line) => {
-              const plain = (typeof (line as { toObject?: () => unknown }).toObject === 'function'
-                ? (line as unknown as { toObject: () => Record<string, unknown> }).toObject()
-                : (line as unknown as Record<string, unknown>));
-              return { ...plain, ...lineStructureOf(plain as Parameters<typeof lineStructureOf>[0]) };
-            }),
-            totalExcludingTax: quote.totalExcludingTax,
-            totalVat: quote.totalVat,
-            totalIncludingTax: quote.totalIncludingTax,
-            // Client report 17 Dec 2026 B3/B4: the quote's overall discount follows it, so the invoice totals and
-            // its PDF (« Remise ») match the quote to the cent.
-            globalDiscountPercent: (quote as { globalDiscountPercent?: number | null }).globalDiscountPercent ?? 0,
-            globalDiscountExcludingTax: (quote as { globalDiscountExcludingTax?: number | null }).globalDiscountExcludingTax ?? 0,
-            notes: parsed.data.notes ?? quote.notes ?? null,
-            customFields: convertedCustomFields.value,
-            // Garage sector: the vehicle and the repair order of the quote follow it to the invoice.
-            ...(quote.vehicleId ? { vehicleId: quote.vehicleId, vehicleSnapshot: quote.vehicleSnapshot ?? null } : {}),
-            ...(quote.projectId ? { projectId: quote.projectId } : {}),
-          }));
+      // its number and is locked when it is issued. Client report 18 Dec 2026 (I8): the payload is built by
+      // lib/invoices/from-quote.ts, shared with the dashboard quick action (same bill-to, discount and structure).
+      const invoice = await createDraftInvoiceDoc(
+        auth.tenant,
+        await quoteToDraftInvoicePayload({
+          tenant: auth.tenant,
+          userId,
+          companyId: sessionCompanyId,
+          quote,
+          date: convertedDate,
+          dueDate: convertedDueDate,
+          subject: parsed.data.subject,
+          notes: parsed.data.notes,
+          customFields: convertedCustomFields.value,
+        })
+      );
 
       quote.convertedToInvoice = true;
       quote.invoiceId = invoice._id;
@@ -631,6 +574,9 @@ export async function POST(request: NextRequest) {
     if (!standaloneVehicle.ok) return standaloneVehicle.response;
     const standaloneProject = await documentProject({ companyId: auth.companyObjectId, clientId: client._id, projectId: parsed.data.projectId });
     if (!standaloneProject.ok) return standaloneProject.response;
+    // Client report 18 Dec 2026 (I4): no new invoice for a cancelled project (a closed one still takes its balance).
+    const projectRefusal = await projectWriteRefusal(auth.companyObjectId, standaloneProject.projectId, 'finalInvoice');
+    if (projectRefusal) return projectRefusal;
 
     const computedLineItems = parsed.data.lineItems.map((item) => {
       if (item.lineType === 'free_text') {

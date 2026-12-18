@@ -13,7 +13,7 @@ import { invalidateConstructionDashboard } from '@/lib/construction/dashboard-ca
 import { companyScopeFilter, scopedFilter } from '@/lib/tenant';
 import { computeQuoteLine, computeQuoteTotalsFromComputedLines } from '@/lib/quote-calculations';
 import { lineStructureOf } from '@/db/repository/quote';
-import { isInvoiceDueOnOrBeforeToday } from '@/lib/invoices/overdue';
+import { isInvoicePastDue } from '@/lib/invoices/overdue';
 import { buildValidationError } from '@/utils/api/validation';
 import { updateInvoiceSchema } from '@/validators/invoice.schema';
 import { documentVehicle, vehicleSet } from '@/lib/vehicles/document-link';
@@ -28,7 +28,7 @@ interface RouteParams {
 function withComputedInvoiceStatus<T extends { status: string; dueDate?: Date | string | null }>(invoice: T): T {
   if (
     (invoice.status === 'unpaid' || invoice.status === 'partial_paid') &&
-    isInvoiceDueOnOrBeforeToday(invoice.dueDate)
+    isInvoicePastDue(invoice.dueDate)
   ) {
     return {
       ...invoice,
@@ -283,13 +283,18 @@ export async function PATCH(request: NextRequest, { params }: RouteParams) {
       );
     }
 
+    // Client report 18 Dec 2026 (I8): the "still a draft" condition is part of the write itself, so an invoice issued
+    // by someone else between the check above and this update is never edited.
     const updated = await Invoice.findOneAndUpdate(
-      { _id: id, ...userScope },
+      { _id: id, ...userScope, ...(updatesEditableFields ? { status: 'draft' } : {}) },
       payload,
       { returnDocument: 'after', runValidators: true }
     ).lean();
 
     if (!updated) {
+      if (updatesEditableFields) {
+        return NextResponse.json({ success: false, code: 'invoice_issued', message: createI18nKey('billing.immutable') }, { status: 409 });
+      }
       return NextResponse.json({ success: false, message: createI18nKey("serverMessages.invoiceNotFound") }, { status: 404 });
     }
     await invalidateConstructionDashboard(auth.companyId); // M08/B3: dashboard version bump (never throws).
@@ -340,8 +345,9 @@ export async function DELETE(_request: NextRequest, { params }: RouteParams) {
     // M07/B5: project-billing invoices, credit notes and credited invoices are legal records tied to work-item
     // quantities and credit notes: never deleted (409). Other standard invoices keep their pre-M07 rule.
     const kind = (invoice as { invoiceKind?: string | null }).invoiceKind;
+    // Client report 18 Dec 2026 (R29): the refusal names the action asked for (delete, not "modify").
     if ((kind && kind !== 'standard') || Number((invoice as { creditedAmountExclTax?: number | null }).creditedAmountExclTax ?? 0) > 0) {
-      return NextResponse.json({ success: false, message: createI18nKey('billing.immutable') }, { status: 409 });
+      return NextResponse.json({ success: false, code: 'invoice_issued', message: createI18nKey('invoices.draft.issuedNotDeletable') }, { status: 409 });
     }
 
     // Client report 17 Dec 2026 (I8): a numbered invoice is never deleted (no gap in the series); only a draft is.
@@ -349,7 +355,11 @@ export async function DELETE(_request: NextRequest, { params }: RouteParams) {
       return NextResponse.json({ success: false, code: 'invoice_issued', message: createI18nKey('invoices.draft.issuedNotDeletable') }, { status: 409 });
     }
 
-    await Invoice.deleteOne({ _id: invoice._id, ...userScope });
+    // Client report 18 Dec 2026 (I8): the delete itself is limited to a draft (an invoice issued meanwhile stays).
+    const removed = await Invoice.deleteOne({ _id: invoice._id, ...userScope, status: 'draft' });
+    if (!removed.deletedCount) {
+      return NextResponse.json({ success: false, code: 'invoice_issued', message: createI18nKey('invoices.draft.issuedNotDeletable') }, { status: 409 });
+    }
     await Payment.deleteMany({ invoiceId: invoice._id, ...userScope });
     await invalidateConstructionDashboard(auth.companyId); // M08/B3: dashboard version bump (never throws).
 

@@ -60,6 +60,8 @@ export type DocumentInfoRow = {
   /** Client report 17 Dec 2026 B4: an article's quantity and price (cents) tell where the price table ends. */
   quantity?: number | null;
   unitPriceExcludingTax?: number | null;
+  /** Client report 18 Dec 2026 B4: a row read from a physical line (PDF, OCR) has a bbox: only those can wrap. */
+  sourceRef?: { bbox?: number[] } | null;
 };
 
 export function emptyDocumentInfo(): TenderDocumentInfo {
@@ -107,7 +109,7 @@ const HEADER_LABELS: Array<[HeaderKey, string]> = [
   ["syndicName", "syndic(?: de (?:la )?copropri[ée]t[ée])?|gestionnaire de l[a']\\s*(?:copropri[ée]t[ée]|immeuble)"],
   ["architect", `ma[iî]tre d${APOSTROPHE}(?:œ|oe)uvre|ma[iî]trise d${APOSTROPHE}(?:œ|oe)uvre|architecte|moe`],
   ["siteAddress", "adresse du chantier|adresse des travaux|adresse|lieu des travaux|lieu du chantier|lieu|localisation|situation"],
-  ["project", "projet|objet|op[ée]ration|nature des travaux|intitul[ée]"],
+  ["project", `projet|objet(?: (?:du|de la|des|de l${APOSTROPHE})\\s?(?:pr[ée]sente? )?(?:march[ée]|consultation|travaux|appel d${APOSTROPHE}offres?))?|op[ée]ration|nature des travaux|intitul[ée]`],
   ["reference", "r[ée]f[ée]rence|r[ée]f\\.?|n[°o] de consultation|consultation"],
 ];
 const LABEL_PATTERN = new RegExp(`(?:^|\\s|[;,·|])(${HEADER_LABELS.map(([, pattern]) => `(?:${pattern})`).join("|")})\\s*:\\s*`, "giu");
@@ -132,16 +134,26 @@ export function labelledValues(text: string): Partial<Record<HeaderKey, string>>
   return values;
 }
 
-const LEADING_LABEL = new RegExp(`^(${HEADER_LABELS.map(([, pattern]) => `(?:${pattern})`).join("|")})\\s*:?\\s+(.+)$`, "iu");
+const LEADING_LABEL = new RegExp(`^(${HEADER_LABELS.map(([, pattern]) => `(?:${pattern})`).join("|")})\\s*(:?)\\s+(.+)$`, "iu");
+/**
+ * Client report 18 Dec 2026 B3 (W2): what follows a label WITHOUT a colon is its value only when it can stand alone.
+ * « Objet et consignes », « Projet de réhabilitation … », « Adresse du maître d'ouvrage » are headings or sentences
+ * that start with the label word: their rest starts with a linking word and is never a value.
+ */
+const LINKING_START = new RegExp(`^(?:(?:et|ou|de|du|des|en|pour|sur|à|au|aux)(?=\\s|$)|[dl]${APOSTROPHE}|[&/])`, "iu");
 
 /** Client report B3: "Maître d'ouvrage  Copropriété …" (a two-column cover table, no colon) → one labelled value. */
 export function leadingLabel(text: string): Partial<Record<HeaderKey, string>> {
   const match = LEADING_LABEL.exec(text.trim());
   if (!match) return {};
   const key = HEADER_LABELS.find(([, pattern]) => new RegExp(`^(?:${pattern})$`, "iu").test(match[1]))?.[0];
-  const value = cleanValue(match[2]);
+  const value = cleanValue(match[3]);
+  if (!match[2] && LINKING_START.test(value)) return {};
   return key && value ? { [key]: value } : {};
 }
+
+/** A cover value cut by a line wrap: it ends with a word that calls for more (« … représentée par son syndic »). */
+const UNFINISHED_VALUE = new RegExp(`(?:\\b(?:par|son|sa|leur|syndic|gestionnaire|de|du|des|et|ou|à|au|aux|chez|pour|le|la|les)|\\b[dl]${APOSTROPHE})$`, "iu");
 
 function cleanValue(text: string): string {
   const clean = text.replace(/\s+/g, " ").replace(/^[\s:–—-]+|[\s.;,]+$/g, "").trim();
@@ -193,7 +205,8 @@ const CONDITION_KINDS: Array<[ConditionKind, RegExp]> = [
   ["delay", /^d[ée]lais?\b|^dur[ée]e (?:des travaux|d['’]ex[ée]cution|du chantier)/iu],
   ["start", /^(?:date de )?(?:d[ée]but|d[ée]marrage|commencement)|^date pr[ée]visionnelle de d[ée]but/iu],
   ["end", /^(?:date de )?(?:livraison|fin des travaux|fin pr[ée]vue|ach[èe]vement|r[ée]ception des travaux)/iu],
-  ["other", /^(?:garantie|p[ée]nalit[ée]s?|assurance|r[ée]vision des prix|retenue|tva|prix|les prix)\b/iu],
+  // Client report 18 Dec 2026 B3 (W6): « Assurances : … » (plural) is a condition like the others.
+  ["other", /^(?:garanties?|p[ée]nalit[ée]s?|assurances?|r[ée]vision des prix|retenues?|tva|prix|les prix)\b/iu],
 ];
 type ConditionKind = "validity" | "payment" | "delay" | "start" | "end" | "other";
 
@@ -292,7 +305,16 @@ const DISCOUNT_LINE = /^(?:remise|rabais|escompte|r[ée]duction)\b/iu;
 const PARTIAL_TOTAL = /\blot\b|\boptions?\b|\bvariantes?\b|\bsous[- ]?total\b|\bpse\b/iu;
 const SIGNATURE_LINE = /^(?:fait [àa]\b|le soussign[ée]|cachet|signature|lu et approuv[ée]|bon pour accord|date et signature|le\s*[….]{2,}|date\s*[:.…])/iu;
 /** Client report 17 Dec 2026 B4: a check box of the conditions (« □ Offre conforme… »). */
-const CHECKBOX_LINE = /^[□☐❏■▢]/u;
+const CHECKBOX_LINE = /^[□☐❏■▢☑☒]/u;
+/**
+ * Client report 18 Dec 2026 B3/B4 (W6, P7): the bullet in front of a condition, as a PDF export prints it: a check
+ * box (« □ »), a round bullet, a Symbol / Wingdings glyph (private use area) or a dash. It is not part of the text.
+ */
+const BULLET_PREFIX = /^(?:[□☐❏■▢☑☒▪▫●○◦•‣⁃∙·\uF000-\uF0FF]\s*|[-–—]\s+(?=\p{L}))/u;
+/** « Label : value » (« Retenue de garantie : 5 % … »). */
+const LABELLED_LINE = /^[^:]{2,60}\S\s*:\s*\S/u;
+/** An unnumbered heading that opens the conditions (« CONDITIONS PARTICULIÈRES », « Modalités »): short, no value. */
+const CONDITIONS_HEADING = /^(?:conditions|modalit[ée]s|clauses|dispositions)\b[^:.\d]{0,60}$/iu;
 /** Client report 17 Dec 2026 B3: the list of the tender's documents (its rows are never conditions). */
 const DOCUMENTS_LIST = /pi[èe]ces (?:constitutives|contractuelles|du (?:dossier|march[ée]))|liste des (?:pi[èe]ces|documents)|documents (?:contractuels|du dossier)|composition du dossier/iu;
 const ENDS_WITH_DATE = /\b\d{1,2}[/.-]\d{1,2}[/.-]\d{2,4}$/;
@@ -335,6 +357,18 @@ function amountOf(row: DocumentInfoRow): number | null {
   return trailingAmount(row.description) ?? (row.text ? trailingAmount(row.text) : null);
 }
 
+/** The label of a condition, folded: « Délai d'exécution : 10 semaines » and « Délai d'exécution 10 semaines » → "delai d execution". */
+function conditionLabel(text: string): string {
+  const colon = text.indexOf(":");
+  const label = colon > 0 ? text.slice(0, colon) : (/^(?:d[ée]lais?|dur[ée]e)(?:\s+(?:des?\s+|du\s+|d['’]\s*)?\p{L}+)?/iu.exec(text)?.[0] ?? text);
+  return label
+    .normalize("NFKD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, " ")
+    .trim();
+}
+
 function applyCondition(info: TenderDocumentInfo, kind: ConditionKind | null, text: string): void {
   const value = valueAfterLabel(text);
   switch (kind) {
@@ -345,10 +379,21 @@ function applyCondition(info: TenderDocumentInfo, kind: ConditionKind | null, te
       info.paymentTerms = info.paymentTerms ? `${info.paymentTerms} ${value}` : value;
       if (info.paymentSchedule.length === 0) info.paymentSchedule = paymentScheduleIn(value);
       break;
-    case "delay":
-      info.delay = value;
-      info.notes.push(cleanValue(text));
+    case "delay": {
+      // Client report 18 Dec 2026 B3 (W6): the cover table and the conditions both give the « Délai d'exécution »:
+      // one note, the most detailed wording.
+      const note = cleanValue(text);
+      const label = conditionLabel(note);
+      const previous = info.notes.findIndex((entry) => conditionKind(entry) === "delay" && conditionLabel(entry) === label);
+      if (previous < 0) {
+        info.delay = value;
+        info.notes.push(note);
+      } else if (note.length >= info.notes[previous].length) {
+        info.delay = value;
+        info.notes[previous] = note;
+      }
       break;
+    }
     case "start":
       info.plannedStart = dateIn(text, "start") ?? info.plannedStart;
       if (!info.plannedStart) info.notes.push(cleanValue(text));
@@ -394,11 +439,25 @@ export function detectDocumentInfo(rows: readonly DocumentInfoRow[]): { info: Te
   const titles: string[] = [];
   let inDocumentsList = false;
   let lastKey: HeaderKey | null = null;
+  // The label whose value was read on the previous row (a wrapped value continues on the next one).
+  let openKey: HeaderKey | null = null;
   for (let index = 0; index < start; index += 1) {
     const row = rows[index];
     hidden.set(index, "document_header");
     const text = row.description.trim();
     const fullText = row.number ? `${row.number} ${text}` : text;
+    // Client report 18 Dec 2026 B4: « … représentée par son syndic » / « Gestion Immo Exemple S.à r.l. » on two lines
+    // of the PDF is one value.
+    const wrappedKey: HeaderKey | null = openKey;
+    openKey = null;
+    if (wrappedKey && header[wrappedKey] && UNFINISHED_VALUE.test(header[wrappedKey] ?? "") && row.kind === "note" && !row.number && !LABEL_PATTERN.test(text) && Object.keys(leadingLabel(text)).length === 0 && !conditionKind(text)) {
+      LABEL_PATTERN.lastIndex = 0;
+      header[wrappedKey] = cleanValue(`${header[wrappedKey]} ${text}`);
+      openKey = wrappedKey;
+      lastKey = null;
+      continue;
+    }
+    LABEL_PATTERN.lastIndex = 0;
     // Client report 17 Dec 2026 B3: « L-9999 Exempleville » under « 12, rue des Exemples » continues the address.
     if (lastKey === "siteAddress" && header.siteAddress && POSTAL_LINE.test(fullText) && !LABEL_PATTERN.test(fullText)) {
       LABEL_PATTERN.lastIndex = 0;
@@ -421,8 +480,12 @@ export function detectDocumentInfo(rows: readonly DocumentInfoRow[]): { info: Te
     const found = { ...leading, ...values };
     lastKey = null;
     if (Object.keys(found).length > 0) {
-      for (const [key, value] of Object.entries(found) as Array<[HeaderKey, string]>) {
-        if (!header[key]) header[key] = value;
+      const entries = Object.entries(found) as Array<[HeaderKey, string]>;
+      for (const [key, value] of entries) {
+        if (!header[key]) {
+          header[key] = value;
+          if (entries.length === 1) openKey = key;
+        }
         lastKey = key;
       }
       // Text before the first label on the same line ("Appel d'offres – X Maître d'ouvrage : …") is a title.
@@ -464,10 +527,22 @@ export function detectDocumentInfo(rows: readonly DocumentInfoRow[]): { info: Te
   let block: "totals" | "conditions" | null = null;
   // Notes right after the last article (« Quincaillerie comprise… ») describe it: they stay until the summary starts.
   let trailing = true;
+  // Client report 18 Dec 2026 B3/B4 (W6, P7): the conditions are collected first (a wrapped line joins the one it
+  // continues), then applied in order.
+  const conditions: string[] = [];
+  let lastConditionRow = -1;
+  const addCondition = (index: number, text: string) => {
+    conditions.push(text);
+    lastConditionRow = index;
+    hidden.set(index, "document_conditions");
+  };
   for (let index = lastItem + 1; index < rows.length; index += 1) {
     const row = rows[index];
-    const text = row.description.trim();
-    if (trailing && row.kind === "note" && !RECAP_SECTION.test(text) && !CONDITIONS_SECTION.test(text) && !DISCOUNT_LINE.test(text) && !TOTAL_LINE.test(text) && !SIGNATURE_LINE.test(text) && !FOOTNOTE.test(text) && !CHECKBOX_LINE.test(text) && !conditionKind(text)) continue;
+    const rawText = row.description.trim();
+    const bulleted = row.kind !== "item" && BULLET_PREFIX.test(rawText);
+    // The bullet glyph (« □ », « • », a Wingdings code) is not part of the condition.
+    const text = bulleted ? rawText.replace(BULLET_PREFIX, "").trim() : rawText;
+    if (trailing && row.kind === "note" && !RECAP_SECTION.test(text) && !CONDITIONS_SECTION.test(text) && !DISCOUNT_LINE.test(text) && !TOTAL_LINE.test(text) && !SIGNATURE_LINE.test(text) && !FOOTNOTE.test(text) && !CHECKBOX_LINE.test(rawText) && !conditionKind(text)) continue;
     trailing = false;
     // Client report 17 Dec 2026 B4: the date / signature block and the check boxes of the conditions are hidden,
     // whatever column they were printed in.
@@ -475,7 +550,37 @@ export function detectDocumentInfo(rows: readonly DocumentInfoRow[]): { info: Te
       hidden.set(index, "document_note");
       continue;
     }
-    if (CHECKBOX_LINE.test(text)) {
+    if (bulleted && (conditionKind(text) || LABELLED_LINE.test(text))) {
+      // « □ Retenue de garantie : 5 % … »: a condition, read like the same line in the Word file.
+      block = "conditions";
+      addCondition(index, text);
+      continue;
+    }
+    if (CHECKBOX_LINE.test(rawText)) {
+      // A box to tick without a « label : value » (« □ Offre conforme… ») says nothing about the quote.
+      hidden.set(index, "document_conditions");
+      continue;
+    }
+    // A condition wrapped on the next physical line (« … solde à la réception » / « des travaux. Paiement à 30 jours
+    // fin de mois. »): no bullet, right after the condition, and either it starts in lower case or the condition was
+    // not finished.
+    if (
+      lastConditionRow === index - 1 &&
+      conditions.length > 0 &&
+      !bulleted &&
+      row.kind === "note" &&
+      !row.number &&
+      Boolean(row.sourceRef?.bbox) &&
+      (/^[\p{Ll}\d(]/u.test(text) || !/[.!?…]$/.test(conditions[conditions.length - 1])) &&
+      !conditionKind(text) &&
+      !LABELLED_LINE.test(text) &&
+      !TOTAL_LINE.test(text) &&
+      !DISCOUNT_LINE.test(text) &&
+      !RECAP_SECTION.test(text) &&
+      !CONDITIONS_HEADING.test(text)
+    ) {
+      conditions[conditions.length - 1] = `${conditions[conditions.length - 1]} ${text}`;
+      lastConditionRow = index;
       hidden.set(index, "document_conditions");
       continue;
     }
@@ -484,7 +589,8 @@ export function detectDocumentInfo(rows: readonly DocumentInfoRow[]): { info: Te
       hidden.set(index, "document_totals");
       continue;
     }
-    if (row.kind !== "item" && CONDITIONS_SECTION.test(text) && isSectionLike(row)) {
+    // Client report 18 Dec 2026 B3 (W6): « CONDITIONS PARTICULIÈRES » opens the conditions even without a number.
+    if (row.kind !== "item" && CONDITIONS_SECTION.test(text) && (isSectionLike(row) || CONDITIONS_HEADING.test(text))) {
       block = "conditions";
       hidden.set(index, "document_conditions");
       continue;
@@ -524,12 +630,20 @@ export function detectDocumentInfo(rows: readonly DocumentInfoRow[]): { info: Te
     }
     const kind = conditionKind(text);
     if (block === "conditions" || kind) {
-      applyCondition(info, kind, text);
-      hidden.set(index, "document_conditions");
+      addCondition(index, text);
       continue;
     }
     hidden.set(index, "document_note");
   }
+  for (const condition of conditions) applyCondition(info, conditionKind(condition), condition);
+  // The same condition written twice (cover and conditions) is one note.
+  const seenNotes = new Set<string>();
+  info.notes = info.notes.filter((note) => {
+    const key = conditionLabel(note.replace(/:/g, " "));
+    if (!key || seenNotes.has(key)) return false;
+    seenNotes.add(key);
+    return true;
+  });
   // A total « after discount » read before the discount line: the first excl. VAT total is the one before it.
   if (info.totals.discountPercent != null || info.totals.discountAmount != null) {
     const gross = info.totals.beforeDiscount;

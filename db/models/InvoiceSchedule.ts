@@ -27,6 +27,8 @@ const ScheduleEntrySchema = new mongoose.Schema(
     /** Proposed when the schedule was read (B5): the nightly pass still owes the managers the notification. */
     notifyPending: { type: Boolean, default: false },
     invoiceId: { type: ObjectId, ref: "Invoice", default: null },
+    /** Client report 18 Dec 2026 (B5): the final invoice that closed this step (status "closed"). */
+    closedByInvoiceId: { type: ObjectId, ref: "Invoice", default: null },
     autoPropose: { type: Boolean, default: true },
   },
   { _id: true }

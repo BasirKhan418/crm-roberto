@@ -26,8 +26,10 @@ import { createI18nKey, translate } from "@/lib/i18n/messages";
 import { ALERT_MEDIA_CATEGORIES, type ProjectMediaCategory, type ProjectMediaKind, type ProjectMediaPhase } from "@/lib/media/constants";
 import { signMediaDraftToken, verifyMediaDraftToken } from "@/lib/media/draft-token";
 import { buildProjectMediaKeys, isProjectMediaOriginalKey } from "@/lib/media/keys";
+import { recoverStuckMedia, recoverUnqueuedMedia } from "@/lib/media/recover";
 import { scheduleMediaProcessing } from "@/lib/media/schedule";
 import {
+  isBrowserImageMimeType,
   MEDIA_PRESIGN_EXPIRES_SECONDS,
   mediaExtensionForMime,
   normalizeMediaSettings,
@@ -74,6 +76,7 @@ export type ProjectMediaRow = {
   display?: { storageKey?: string | null } | null;
   processingStatus: "pending" | "ready" | "failed";
   processingError?: string | null;
+  recoveryAt?: Date | null;
   capturedAt?: Date | null;
   location?: { lat?: number | null; lng?: number | null; accuracyM?: number | null } | null;
   uploadedBy: ObjectIdT;
@@ -99,6 +102,11 @@ export type ProjectMediaView = {
   thumbnail: { width: number | null; height: number | null } | null;
   hasThumbnail: boolean;
   hasDisplay: boolean;
+  /**
+   * Client report 18 Dec 2026 I13: true when urls.display / urls.thumb point to the ORIGINAL of a browser-displayable
+   * photo because its renditions do not exist (not processed yet, worker down, processing failed).
+   */
+  preview: boolean;
   urls: { original: string | null; display: string | null; thumb: string | null };
   processingStatus: "pending" | "ready" | "failed";
   processingError: string | null;
@@ -136,10 +144,17 @@ async function userNames(companyId: ObjectIdT, ids: Array<ObjectIdT | null | und
   return new Map(rows.map((row) => [String(row._id), row.name ?? ""]));
 }
 
+/** Client report 18 Dec 2026 I13: the original of this photo can be shown as it is by a browser (not HEIC / HEIF). */
+export function canPreviewOriginal(row: Pick<ProjectMediaRow, "kind" | "original">): boolean {
+  return row.kind === "photo" && Boolean(row.original?.storageKey) && isBrowserImageMimeType(row.original?.mimeType);
+}
+
 function toView(row: ProjectMediaRow, names: Map<string, string>, settings: MediaSettings): ProjectMediaView {
   const hasOriginal = Boolean(row.original?.storageKey);
   const hasDisplay = Boolean(row.display?.storageKey);
   const hasThumbnail = Boolean(row.thumbnail?.storageKey);
+  // Client report 18 Dec 2026 I13: a JPEG / PNG / WebP photo is shown from its original while a rendition is missing.
+  const previewUrl = canPreviewOriginal(row) ? mediaFileUrl(row.projectId, row._id, "preview") : null;
   const view: ProjectMediaView = {
     _id: String(row._id),
     projectId: String(row.projectId),
@@ -162,10 +177,11 @@ function toView(row: ProjectMediaRow, names: Map<string, string>, settings: Medi
     thumbnail: hasThumbnail ? { width: row.thumbnail?.width ?? null, height: row.thumbnail?.height ?? null } : null,
     hasThumbnail,
     hasDisplay,
+    preview: Boolean(previewUrl) && (!hasDisplay || !hasThumbnail),
     urls: {
       original: hasOriginal ? mediaFileUrl(row.projectId, row._id, "original") : null,
-      display: hasDisplay ? mediaFileUrl(row.projectId, row._id, "display") : null,
-      thumb: hasThumbnail ? mediaFileUrl(row.projectId, row._id, "thumb") : null,
+      display: hasDisplay ? mediaFileUrl(row.projectId, row._id, "display") : previewUrl,
+      thumb: hasThumbnail ? mediaFileUrl(row.projectId, row._id, "thumb") : previewUrl,
     },
     processingStatus: row.processingStatus,
     processingError: row.processingError ?? null,
@@ -389,7 +405,11 @@ export async function createProjectMedia(params: {
     ipAddress: params.ipAddress,
   });
   emitActivityChanged({ userId: params.actor.userId, type: "created" });
-  if (original) await scheduleMediaProcessing({ companyId: String(companyId), mediaId: String(created._id), attempt: 0 });
+  if (original) {
+    const queued = await scheduleMediaProcessing({ companyId: String(companyId), mediaId: String(created._id), attempt: 0 });
+    // Client report 18 Dec 2026 I13: queue unreachable → the web process renders the photo itself (never stuck).
+    if (!queued) await recoverUnqueuedMedia({ companyId, mediaId: String(created._id) }).catch((error) => console.error("[project-media:recover]", String(created._id), error));
+  }
   await notifyAlertCategory({ companyId, project: params.project, media: created, actorId: params.actor.userId, actorName: params.actor.name, featureFlags: params.featureFlags });
   return { success: true, data: (await serializeMedia(companyId, [created], settings))[0] };
 }
@@ -397,7 +417,7 @@ export async function createProjectMedia(params: {
 // ── list / get ───────────────────────────────────────────────────────────────
 
 const LIST_PROJECTION =
-  "_id companyId projectId workItemId kind phase category title comment original thumbnail display processingStatus processingError capturedAt location uploadedBy sharedExternally linkedAmendmentId createdAt updatedAt";
+  "_id companyId projectId workItemId kind phase category title comment original thumbnail display processingStatus processingError recoveryAt capturedAt location uploadedBy sharedExternally linkedAmendmentId createdAt updatedAt";
 
 /**
  * "Is this original already attached?" (M05-D40 rule). The $type clause lets MongoDB use the unique partial index
@@ -440,6 +460,8 @@ export async function listProjectMedia(params: {
     ProjectMedia.countDocuments(filter),
     getMediaSettings(companyId),
   ]);
+  // Client report 18 Dec 2026 I13: photos the worker never processed are taken over by the web process.
+  await recoverStuckMedia({ companyId, rows }).catch((error) => console.error("[project-media:recover]", error));
   return { items: await serializeMedia(companyId, rows, settings), pagination: buildPagination(page, limit, total) };
 }
 
@@ -581,6 +603,13 @@ export async function findMediaFile(params: { companyId: IdLike; projectId: IdLi
   if (params.variant === "original") {
     const key = media.original?.storageKey;
     return key ? { media, key, fileName: name, contentType: media.original?.mimeType || "application/octet-stream", disposition: "attachment" } : null;
+  }
+  if (params.variant === "preview") {
+    // Client report 18 Dec 2026 I13: the display rendition when it exists, else the original shown inline.
+    const displayKey = media.display?.storageKey;
+    if (displayKey) return { media, key: displayKey, fileName: `${base}-display.jpg`, contentType: "image/jpeg", disposition: "inline" };
+    const originalKey = media.original?.storageKey;
+    return originalKey && canPreviewOriginal(media) ? { media, key: originalKey, fileName: name, contentType: String(media.original?.mimeType), disposition: "inline" } : null;
   }
   const key = params.variant === "display" ? media.display?.storageKey : media.thumbnail?.storageKey;
   return key ? { media, key, fileName: `${base}-${params.variant}.jpg`, contentType: "image/jpeg", disposition: "inline" } : null;

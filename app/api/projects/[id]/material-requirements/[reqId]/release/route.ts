@@ -17,7 +17,7 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
     const auth = await authorizeCompanyRoute({ moduleKey: "materials", action: "edit", feature: "construction" });
     if (!auth.success) return auth.response;
     const { id, reqId } = await params;
-    const gate = await projectGate(auth, id);
+    const gate = await projectGate(auth, id, { write: "materialRelease" });
     if (!gate.ok) return gate.response;
     const parsed = releaseSchema.safeParse(await readJson(request));
     if (!parsed.success) return NextResponse.json(buildValidationError(parsed.error), { status: 400 });

@@ -1,5 +1,7 @@
 import { getTicketStatusLabel, getTicketTypeLabel } from '@/lib/tickets/i18n';
 import type { TicketStatus, TicketType } from '@/lib/tickets/constants';
+import { emailButton, emailButtonCss } from '@/emails/shared/button';
+import { platformLogoImg } from '@/emails/shared/platform-logo';
 import { emailLogoImg } from '@/lib/email-logo';
 
 type Locale = 'en' | 'fr';
@@ -18,7 +20,6 @@ export type RenderTicketNotificationEmailInput = {
   messageBody?: string | null;
   attachmentCount?: number;
   ticketUrl: string;
-  brandLogoUrl: string;
 };
 
 function escapeHtml(text: string): string {
@@ -35,10 +36,6 @@ function normalizeMultilineHtml(text: string): string {
 
 function normalizeText(text: string): string {
   return text.replace(/\r\n/g, '\n').trim();
-}
-
-function trimTrailingSlash(value: string): string {
-  return value.replace(/\/+$/, '');
 }
 
 function buildCompanyMonogram(name: string): string {
@@ -164,7 +161,6 @@ export function renderTicketNotificationEmail(input: RenderTicketNotificationEma
   const statusLabel = getTicketStatusLabel(input.status, input.locale);
   const typeLabel = getTicketTypeLabel(input.ticketType, input.locale);
   const subject = labels.subject[input.action];
-  const brandLogoUrl = trimTrailingSlash(input.brandLogoUrl);
   const ticketUrl = input.ticketUrl.trim();
   const companyMonogram = buildCompanyMonogram(safeCompanyName);
   const attachmentsText = attachmentCount > 0 ? labels.attachmentCount(attachmentCount) : labels.attachmentNone;
@@ -187,8 +183,8 @@ export function renderTicketNotificationEmail(input: RenderTicketNotificationEma
     table { border-spacing:0; border-collapse:collapse; }
     td { padding:0; }
     img { border:0; display:block; }
-    /* Client report 17 Dec 2026 (I17). */
-    a.cta-link, a.cta-link:link, a.cta-link:visited, a.cta-link:hover, a.cta-link:active, a.cta-link span { color:#ffffff !important; text-decoration:none !important; }
+    /* Client report 17 Dec 2026 (I17); 18 Dec 2026: the shared button (emails/shared/button). */
+    ${emailButtonCss()}
     .main-shell { background:#ffffff !important; }
     .brand-card,
     .company-card,
@@ -205,8 +201,7 @@ export function renderTicketNotificationEmail(input: RenderTicketNotificationEma
       .company-card,
       .hero-card,
       .meta-card,
-      .message-card,
-      .cta-table {
+      .message-card {
         width:100% !important;
       }
       .hero-card-cell,
@@ -217,7 +212,6 @@ export function renderTicketNotificationEmail(input: RenderTicketNotificationEma
       .hero-title { font-size:24px !important; line-height:31px !important; }
       .hero-summary { font-size:15px !important; line-height:24px !important; }
       .ticket-title { font-size:20px !important; line-height:28px !important; }
-      .cta-link { display:block !important; width:100% !important; }
     }
   </style>
 </head>
@@ -241,7 +235,7 @@ export function renderTicketNotificationEmail(input: RenderTicketNotificationEma
                       <table cellpadding="0" cellspacing="0">
                         <tr>
                           <td style="padding:8px 10px;border-radius:14px;background:#ffffff;border:1px solid #e2e8f0;vertical-align:middle;">
-                            <img src="${escapeHtml(brandLogoUrl)}" alt="ROBY-HUB" width="112" style="width:112px;max-width:112px;height:auto;background:#ffffff;">
+                            ${platformLogoImg(112)}
                           </td>
                           <td style="padding-left:12px;font-family:${fontFamily};color:#475569;font-size:12px;letter-spacing:0.16em;text-transform:uppercase;vertical-align:middle;white-space:nowrap;">
                             CRM platform
@@ -261,7 +255,7 @@ export function renderTicketNotificationEmail(input: RenderTicketNotificationEma
                       <table cellpadding="0" cellspacing="0">
                         <tr>
                           <td style="vertical-align:middle;">
-                            ${input.companyLogoUrl ? emailLogoImg(escapeHtml(safeCompanyName), "width:42px;height:42px;border-radius:12px;object-fit:contain;background:#ffffff;border:1px solid #e2e8f0;") : `<div style="width:42px;height:42px;border-radius:12px;background:linear-gradient(135deg,#1d4ed8,#0f172a);font-family:${fontFamily};color:#fff;font-size:14px;font-weight:700;line-height:42px;text-align:center;">${escapeHtml(companyMonogram)}</div>`}
+                            ${input.companyLogoUrl ? emailLogoImg(escapeHtml(safeCompanyName), "display:block;border:1px solid #e2e8f0;border-radius:12px;background:#ffffff;", { width: 42, height: 42 }) : `<div style="width:42px;height:42px;border-radius:12px;background:linear-gradient(135deg,#1d4ed8,#0f172a);font-family:${fontFamily};color:#fff;font-size:14px;font-weight:700;line-height:42px;text-align:center;">${escapeHtml(companyMonogram)}</div>`}
                           </td>
                           <td style="padding-left:10px;font-family:${fontFamily};vertical-align:middle;">
                             <div style="font-size:11px;line-height:14px;color:#64748b;text-transform:uppercase;letter-spacing:0.12em;">${escapeHtml(labels.companyLabel)}</div>
@@ -371,15 +365,7 @@ export function renderTicketNotificationEmail(input: RenderTicketNotificationEma
                   </tr>
                 </table>
 
-                <table class="cta-table" cellpadding="0" cellspacing="0" style="margin:0 0 20px;">
-                  <tr class="cta-row">
-                    <td style="border-radius:16px;background:linear-gradient(135deg,#1d4ed8,#1e3a8a);box-shadow:0 12px 24px rgba(30,64,175,0.20);">
-                      <a class="cta-link" href="${escapeHtml(ticketUrl)}" target="_blank" style="display:inline-block;padding:16px 24px;font-family:${fontFamily};font-size:15px;line-height:20px;font-weight:700;color:#ffffff !important;text-decoration:none;">
-                        ${escapeHtml(labels.openTicket)}
-                      </a>
-                    </td>
-                  </tr>
-                </table>
+                ${emailButton({ href: ticketUrl, label: labels.openTicket, background: "#1d4ed8", radius: 16, paddingY: 16, paddingX: 24, fontSize: 15, fontWeight: 700, fontFamily, margin: "0 0 20px" })}
 
                 <p style="margin:0 0 18px;font-family:${fontFamily};font-size:13px;line-height:22px;color:#64748b;">
                   ${escapeHtml(ticketUrl)}

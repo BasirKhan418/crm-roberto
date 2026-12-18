@@ -14,6 +14,7 @@ import { documentProject, documentVehicle, vehicleSet, withoutVehicleKeys } from
 import { customFieldListConditions, customFieldsForCreate, withCustomFields } from '@/lib/custom-fields/route-helpers';
 import { createI18nKey } from "@/lib/i18n/messages";
 import { unexpectedErrorMessage } from "@/lib/i18n/server-messages";
+import { projectWriteRefusal } from '@/lib/projects/write-guard';
 import { trialErrorResponse } from '@/lib/trial/http';
 
 export async function GET(request: NextRequest) {
@@ -112,6 +113,11 @@ export async function POST(request: NextRequest) {
     if (!vehicle.ok) return vehicle.response;
     const project = await documentProject({ companyId: auth.companyObjectId, clientId: parsed.data.clientId, projectId: requestedProjectId });
     if (!project.ok) return project.response;
+    {
+      // Client report 18 Dec 2026 I4: no new quote is attached to a cancelled or closed project / repair order.
+      const readOnly = await projectWriteRefusal(auth.companyObjectId, project.projectId ?? null);
+      if (readOnly) return readOnly;
+    }
 
     const result = await createQuote(auth.user.id, withCustomFields(payload, cf.value), auth.tenant, auth.companyId);
     if (result.kind === 'client-not-found') {

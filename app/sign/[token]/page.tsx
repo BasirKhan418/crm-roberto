@@ -11,7 +11,7 @@ import SignatureCanvas from '@/components/sign/SignatureCanvas';
 import StructuredLinesTable from '@/components/quotes/StructuredLinesTable';
 import { PriceDisplay } from '@/components/ui/PriceDisplay';
 import { formatStructuredAddress as formatAddr } from '@/lib/address';
-import { computeQuoteLine, isStructuredLineList, normalizeQuoteLineKind } from '@/lib/quote-calculations';
+import { applyGlobalDiscountToLines, computeQuoteLine, isStructuredLineList, normalizeQuoteLineKind } from '@/lib/quote-calculations';
 import { localizeServerMessage } from "@/lib/i18n/client-locale";
 import { withClientWord } from "@/lib/terminology-client";
 import { companyLogoSrc } from '@/lib/storage/public-asset';
@@ -72,6 +72,8 @@ interface SignQuotePayload {
     number?: string | null;
     level?: number | null;
     unit?: string | null;
+    /** Client report 18 Dec 2026 B3: « PM » / « Inclus » printed instead of a price. */
+    mention?: string | null;
   }>;
   totalExcludingTax: number;
   totalVat: number;
@@ -654,6 +656,8 @@ export default function SignPage() {
       ),
     [quote?.lineItems]
   );
+  // Client report 18 Dec 2026 B3: the lines as printed on the quote and its PDF: the overall discount on each line.
+  const displayedLines = useMemo(() => applyGlobalDiscountToLines(computedLines, quote?.globalDiscountPercent ?? 0), [computedLines, quote?.globalDiscountPercent]);
   const formatDay = (value?: string | null) =>
     value ? new Intl.DateTimeFormat(locale, { day: '2-digit', month: '2-digit', year: 'numeric' }).format(new Date(value)) : null;
   const formatPercent = (value: number) =>
@@ -1436,7 +1440,7 @@ export default function SignPage() {
                   <div className="overflow-x-auto">
                     <StructuredLinesTable
                       lines={(quote.lineItems ?? []).map((item) => ({ ...item, vatRate: item.vatRate ?? 0 }))}
-                      computed={computedLines}
+                      computed={displayedLines}
                       locale={localeKey}
                       labels={{ no: 'N°', description: t.description, qty: t.qty, unitExcl: t.unitExcl, discount: t.discountPercent, discountHt: t.discountAmount, vatRate: t.vat, lineTotal: t.lineTotal }}
                     />
@@ -1445,10 +1449,11 @@ export default function SignPage() {
                 <>
                 <div className="space-y-3 md:hidden">
                   {(quote.lineItems ?? []).map((item, index) => {
-                    const discountPct = item.discountPercentage ?? 0;
-                    const discountAmount = item.discountAmountExcludingTax ?? 0;
+                    const shown = globalDiscount > 0 ? displayedLines[index] : undefined;
+                    const discountPct = shown?.discountPercentage ?? item.discountPercentage ?? 0;
+                    const discountAmount = shown?.discountAmountExcludingTax ?? item.discountAmountExcludingTax ?? 0;
                     const vatRate = item.vatRate ?? 0;
-                    const lineTotal = item.totalIncludingTax ?? item.totalExcludingTax;
+                    const lineTotal = shown?.totalIncludingTax ?? item.totalIncludingTax ?? item.totalExcludingTax;
                     const discountLabel =
                       discountPct > 0 || discountAmount > 0
                         ? `${discountPct.toFixed(2)}%${discountAmount > 0 ? ` (-${currencyFormatter.format(discountAmount / 100)})` : ''}`
@@ -1483,10 +1488,11 @@ export default function SignPage() {
                     </thead>
                     <tbody>
                       {(quote.lineItems ?? []).map((item, index) => {
-                        const discountPct = item.discountPercentage ?? 0;
-                        const discountAmount = item.discountAmountExcludingTax ?? 0;
+                        const shown = globalDiscount > 0 ? displayedLines[index] : undefined;
+                        const discountPct = shown?.discountPercentage ?? item.discountPercentage ?? 0;
+                        const discountAmount = shown?.discountAmountExcludingTax ?? item.discountAmountExcludingTax ?? 0;
                         const vatRate = item.vatRate ?? 0;
-                        const lineTotal = item.totalIncludingTax ?? item.totalExcludingTax;
+                        const lineTotal = shown?.totalIncludingTax ?? item.totalIncludingTax ?? item.totalExcludingTax;
 
                         return (
                           <tr key={item._id ?? `${item.name}-${index}`} className="border-b border-slate-200 last:border-b-0">

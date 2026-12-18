@@ -75,6 +75,7 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
       await sendClaimDocumentsEmail({
         to,
         companyName,
+        companyId: auth.companyObjectId, // Client report 18 Dec 2026 (I16): the company logo, inline
         senderName: auth.user.name || companyName,
         claimNumber: claim.number,
         claimReference: claim.claimReference ?? null,

@@ -62,7 +62,24 @@ interface InvoicesApiResponse {
     total: number;
     totalPages: number;
   };
+  totals?: Partial<InvoiceListTotals>;
 }
+
+/**
+ * Client report 18 Dec 2026 (I15): totals of the WHOLE filtered list (every page), computed by the server with the
+ * aggregation of the KPI cards. Credit notes count negative; drafts are in no amount.
+ */
+export interface InvoiceListTotals {
+  documents: number;
+  invoices: number;
+  totalHT: number;
+  totalVat: number;
+  totalTTC: number;
+  totalPaid: number;
+  totalDue: number;
+}
+
+const initialTotals: InvoiceListTotals = { documents: 0, invoices: 0, totalHT: 0, totalVat: 0, totalTTC: 0, totalPaid: 0, totalDue: 0 };
 
 interface InvoicesPagination {
   page: number;
@@ -96,6 +113,7 @@ export function useInvoices(
 ) {
   const [invoices, setInvoices] = useState<InvoiceListItem[]>([]);
   const [pagination, setPagination] = useState<InvoicesPagination>(initialPagination);
+  const [totals, setTotals] = useState<InvoiceListTotals>(initialTotals);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -151,9 +169,11 @@ export function useInvoices(
 
       setInvoices(payload.data ?? []);
       setPagination(payload.pagination ?? { ...initialPagination, page, limit });
+      setTotals({ ...initialTotals, ...(payload.totals ?? {}) });
     } catch (fetchError) {
       setInvoices([]);
       setPagination((prev) => ({ ...prev, total: 0, totalPages: 0 }));
+      setTotals(initialTotals);
       setError(fetchError instanceof Error ? fetchError.message : 'Failed to load invoices');
     } finally {
       setLoading(false);
@@ -167,6 +187,7 @@ export function useInvoices(
   return {
     invoices,
     pagination,
+    totals,
     loading,
     error,
     refetch: fetchInvoices,

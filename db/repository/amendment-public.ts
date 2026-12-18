@@ -57,6 +57,7 @@ import { renderAmendmentPdf } from "@/lib/pdf/render-amendment";
 import { parseSignatureDataUrl } from "@/lib/signing/signature-image";
 import { getStorageDriver } from "@/lib/storage/driver";
 import type { PublicAcceptAmendmentInput, PublicRefuseAmendmentInput } from "@/validators/amendment.schema";
+import { projectWriteFailure } from "@/lib/projects/write-guard";
 
 type ObjectIdT = mongoose.Types.ObjectId;
 
@@ -310,6 +311,11 @@ export async function acceptPublicAmendment(params: {
   if (!context) return notFound();
   const state = publicAmendmentState(context.amendment, now);
   if (state !== "open") return stateFailure(state, context.company.name);
+  {
+    // Client report 18 Dec 2026 I4: the customer cannot add work to a cancelled or closed project by signing an old link.
+    const readOnly = await projectWriteFailure(context.amendment.companyId, context.amendment.projectId);
+    if (readOnly) return { success: false, status: 409, message: readOnly.message, error: "not_applicable", companyName: context.company.name };
+  }
   const signature = await parseSignatureDataUrl(params.input.signatureDataUrl);
   if (!signature.ok) return { success: false, status: 400, message: createI18nKey("amendments.public.invalidSignature"), error: "invalid_signature", field: "signatureDataUrl" };
 

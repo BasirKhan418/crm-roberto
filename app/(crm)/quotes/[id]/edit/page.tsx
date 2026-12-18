@@ -37,6 +37,7 @@ interface QuoteApiResponse {
       level?: number | null;
       unit?: string | null;
       sourceRowId?: string | null;
+      mention?: string | null;
     }>;
   };
 }

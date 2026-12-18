@@ -14,7 +14,7 @@ import type { VehicleSnapshot } from '@/lib/vehicles/format';
 import { insuranceLines } from '@/lib/pdf/company-data';
 import { PDF_FOOTER_NOTE_MAX, PDF_PAGE_FOOTER_RESERVE, PdfPageFooter } from '@/lib/pdf/PdfPageFooter';
 import { formatPdfPercent } from '@/lib/pdf/pdf-format';
-import { StructuredLineRows } from '@/lib/pdf/StructuredLineRows';
+import { formatPdfDiscountPercent, StructuredLineRows } from '@/lib/pdf/StructuredLineRows';
 import { isStructuredLineList } from '@/lib/quote-calculations';
 import { hasStructuredAddress } from '@/lib/address';
 import type { AddressDetails as SharedAddressDetails } from '@/lib/address';
@@ -74,6 +74,8 @@ interface QuoteLineItem {
   number?: string | null;
   level?: number | null;
   unit?: string | null;
+  /** Client report 18 Dec 2026 B3: « PM » / « Inclus » printed instead of a price. */
+  mention?: string | null;
 }
 
 export interface QuotePdfQuote {
@@ -986,7 +988,15 @@ export function QuotePdfTemplate({ quote, company, locale = 'en' }: QuotePdfTemp
             </View>
 
             {isStructuredLineList(quote.lineItems) ? (
-              <StructuredLineRows lines={quote.lineItems} styles={styles} locale={locale} formatPrice={formatPrice} lastRowPresenceAhead={TOTALS_PRESENCE} />
+              <StructuredLineRows
+                lines={quote.lineItems}
+                styles={styles}
+                locale={locale}
+                formatPrice={formatPrice}
+                lastRowPresenceAhead={TOTALS_PRESENCE}
+                // Client report 18 Dec 2026 B3: with an overall discount each line prints it as « 3,00 % ».
+                discountDecimals={globalDiscount > 0 ? 2 : undefined}
+              />
             ) : (
               quote.lineItems.map((item, index) => {
               const isLast = index === quote.lineItems.length - 1;
@@ -1022,7 +1032,7 @@ export function QuotePdfTemplate({ quote, company, locale = 'en' }: QuotePdfTemp
                   <Text style={[styles.cell, styles.colUnitName]}>{item.unit ?? ''}</Text>
                   <Text style={[styles.cell, styles.colUnit, styles.right]}>{formatPrice(item.baseUnitPriceExcludingTax)}</Text>
                   <Text style={[styles.cell, styles.colDiscount, styles.right]}>
-                    {item.discountAmountExcludingTax > 0 ? formatPdfPercent(item.discountPercentage, locale) : '\u2014'}
+                    {item.discountAmountExcludingTax > 0 ? formatPdfDiscountPercent(item.discountPercentage, locale, globalDiscount > 0 ? 2 : undefined) : '\u2014'}
                   </Text>
                   <Text style={[styles.cell, styles.colVat, styles.right]}>{formatPdfPercent(item.vatRate, locale)}</Text>
                   <Text style={[styles.cell, styles.colTotal, styles.right]}>{formatPrice(item.totalExcludingTax)}</Text>

@@ -1,5 +1,5 @@
 import ConnectEmailClient from "../connectEmailClient";
-import { authEmailLayout } from "./authEmailLayout";
+import { authEmailAttachments, authEmailLayout } from "./authEmailLayout";
 
 type Locale = 'en' | 'fr';
 
@@ -68,11 +68,13 @@ export const sendOtpEmail = async ({ email, otp, locale = 'fr' }: SendOtpEmailPa
           <p style="margin:0;font-size:13px;color:#6b7280;">${labels.ignore}</p>
     `;
 
+    const html = authEmailLayout({ title: labels.subject, locale, content });
     await emailTransporter.sendMail({
       from: `"ROBY-HUB" <${process.env.EMAIL_USER_V2}>`,
       to: email,
       subject: labels.subject,
-      html: authEmailLayout({ title: labels.subject, locale, content }),
+      html,
+      attachments: authEmailAttachments(html),
       text: labels.plainText(otp),
     });
 

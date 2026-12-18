@@ -25,6 +25,7 @@ import { emitActivityChanged } from "@/lib/activity-events";
 import type { CustomFieldValues } from "@/lib/custom-fields/constants";
 import { escapeRegex } from "@/lib/custom-fields/values";
 import { createI18nKey, translate } from "@/lib/i18n/messages";
+import { projectWriteFailure } from "@/lib/projects/write-guard";
 import {
   canAssignTaskTo,
   canEditComment,
@@ -384,6 +385,9 @@ export async function createTask(params: {
   await ConnectDb();
   const companyId = oid(params.companyId);
   const input = params.input;
+  // Client report 18 Dec 2026 I4: no new task on a cancelled or closed project.
+  const readOnly = await projectWriteFailure(companyId, input.projectId, "write", "projectId");
+  if (readOnly) return readOnly;
   const relatedType = input.relatedType && input.relatedId ? input.relatedType : null;
   const relatedId = relatedType ? (input.relatedId as string) : null;
   const refError = await validateReferences({
@@ -576,6 +580,9 @@ export async function updateTask(params: {
   const existing = await findVisibleTask(params);
   if (!existing) return fail(404, "tasks.notFound");
   const input = params.input;
+  // Client report 18 Dec 2026 I4: a task of a cancelled or closed project is frozen, and none can be moved onto one.
+  const readOnly = (await projectWriteFailure(companyId, existing.projectId)) ?? (input.projectId ? await projectWriteFailure(companyId, input.projectId, "write", "projectId") : null);
+  if (readOnly) return readOnly;
 
   const assigneeChanges = input.assigneeId !== undefined && (input.assigneeId ?? null) !== (existing.assigneeId ? String(existing.assigneeId) : null);
   const projectChanges = input.projectId !== undefined && (input.projectId ?? null) !== (existing.projectId ? String(existing.projectId) : null);
@@ -651,6 +658,12 @@ export async function setTaskStatus(params: {
   const existing = await findVisibleTask(params);
   if (!existing) return fail(404, "tasks.notFound");
   if (existing.status === params.to) return fail(409, "tasks.sameStatus", "to");
+  // Client report 18 Dec 2026 I4: on a cancelled / closed project a task can only be cancelled (clearing the to-do
+  // lists of its people), never worked on.
+  if (params.to !== "cancelled") {
+    const readOnly = await projectWriteFailure(companyId, existing.projectId);
+    if (readOnly) return readOnly;
+  }
   const now = params.now ?? new Date();
 
   // Optimistic: only moves when nobody changed the status in between.
@@ -690,6 +703,10 @@ export async function delegateTask(params: {
   const companyId = oid(params.companyId);
   const existing = await findVisibleTask(params);
   if (!existing) return fail(404, "tasks.notFound");
+  {
+    const readOnly = await projectWriteFailure(companyId, existing.projectId); // client report 18 Dec 2026 I4
+    if (readOnly) return readOnly;
+  }
   const currentAssignee = existing.assigneeId ? String(existing.assigneeId) : null;
   if (!params.access.canManage && currentAssignee !== params.access.userId) return fail(403, "tasks.delegateNotAllowed");
   if (params.toUserId === currentAssignee) return fail(400, "tasks.delegateSameUser", "toUserId");
@@ -741,6 +758,10 @@ export async function addTaskComment(params: {
   const companyId = oid(params.companyId);
   const existing = await findVisibleTask(params);
   if (!existing) return fail(404, "tasks.notFound");
+  {
+    const readOnly = await projectWriteFailure(companyId, existing.projectId); // client report 18 Dec 2026 I4
+    if (readOnly) return readOnly;
+  }
   const now = params.now ?? new Date();
   const comment = { _id: new mongoose.Types.ObjectId(), authorId: oid(params.access.userId), body: params.body, createdAt: now, editedAt: null, deletedAt: null };
   // The size guard is part of the filter so concurrent comments never exceed the limit.
@@ -778,6 +799,10 @@ export async function editTaskComment(params: {
   const companyId = oid(params.companyId);
   const existing = await findVisibleTask(params);
   if (!existing) return fail(404, "tasks.notFound");
+  {
+    const readOnly = await projectWriteFailure(companyId, existing.projectId); // client report 18 Dec 2026 I4
+    if (readOnly) return readOnly;
+  }
   const comment = (existing.comments ?? []).find((entry) => String(entry._id) === params.commentId);
   if (!comment) return fail(404, "tasks.commentNotFound");
   const now = params.now ?? new Date();
@@ -817,6 +842,10 @@ export async function deleteTaskComment(params: {
   const companyId = oid(params.companyId);
   const existing = await findVisibleTask(params);
   if (!existing) return fail(404, "tasks.notFound");
+  {
+    const readOnly = await projectWriteFailure(companyId, existing.projectId); // client report 18 Dec 2026 I4
+    if (readOnly) return readOnly;
+  }
   const comment = (existing.comments ?? []).find((entry) => String(entry._id) === params.commentId);
   if (!comment) return fail(404, "tasks.commentNotFound");
   if (comment.deletedAt) return fail(409, "tasks.commentDeleted");
@@ -846,6 +875,10 @@ export async function softDeleteTask(params: { companyId: IdLike; access: TaskAc
   const companyId = oid(params.companyId);
   const existing = await findVisibleTask(params);
   if (!existing) return fail(404, "tasks.notFound");
+  {
+    const readOnly = await projectWriteFailure(companyId, existing.projectId); // client report 18 Dec 2026 I4
+    if (readOnly) return readOnly;
+  }
   const result = await Task.updateOne({ _id: existing._id, companyId, deletedAt: null }, { $set: { deletedAt: new Date(), updatedBy: oid(params.access.userId) } });
   if (result.modifiedCount !== 1) return fail(404, "tasks.notFound");
   await recordAuditLog({

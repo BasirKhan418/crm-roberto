@@ -13,12 +13,49 @@ export const LOGO_END = "<!--/company-logo-->";
 
 export type InlineAttachment = { filename: string; content: Buffer; contentType: string; cid: string; contentDisposition: "inline" };
 
-const MAX_LOGO_BYTES = 5 * 1024 * 1024;
+// Client report 18 Dec 2026 (I16): a big logo is downscaled, not dropped. This is only a safety cap on what is read;
+// what is sent is always a small PNG.
+const MAX_LOGO_BYTES = 25 * 1024 * 1024;
 const LOAD_TIMEOUT_MS = 5000;
 
-/** The <img> of the logo, inside its markers (the src is the inline attachment). */
-export function emailLogoImg(alt: string, style: string): string {
-  return `${LOGO_START}<img src="cid:${EMAIL_LOGO_CID}" alt="${alt}" style="${style}">${LOGO_END}`;
+/** Where a logo is drawn: it is scaled to fit in this box (CSS pixels), never enlarged. */
+export type LogoBox = { width: number; height: number };
+/** Client report 18 Dec 2026 (I16): at most 200 px wide, so Outlook never draws the image at its natural size. */
+export const EMAIL_LOGO_MAX_WIDTH = 200;
+export const DEFAULT_LOGO_BOX: LogoBox = { width: 180, height: 60 };
+
+function boxSizing(box: LogoBox): string {
+  return `max-width:${box.width}px;max-height:${box.height}px;width:auto;height:auto;`;
+}
+
+/**
+ * The <img> of the logo, inside its markers (the src is the inline attachment). `style` carries everything but the
+ * size (display, margin, border…). The size comes from `box`: until the logo is loaded the image is only limited by
+ * CSS; withInlineLogo then writes the exact width / height attributes (Outlook ignores max-width / max-height).
+ */
+export function emailLogoImg(alt: string, style: string, box: LogoBox = DEFAULT_LOGO_BOX): string {
+  const fitted = { width: Math.min(EMAIL_LOGO_MAX_WIDTH, Math.max(1, Math.round(box.width))), height: Math.max(1, Math.round(box.height)) };
+  const base = style.trim() && !style.trim().endsWith(";") ? `${style.trim()};` : style.trim();
+  return `${LOGO_START}<img src="cid:${EMAIL_LOGO_CID}" alt="${alt}" data-logo-box="${fitted.width}x${fitted.height}" style="${base}${boxSizing(fitted)}">${LOGO_END}`;
+}
+
+/** Width and height of an image of `natural` size drawn inside `box` (ratio kept, never enlarged). */
+export function fitLogo(natural: { width: number; height: number }, box: LogoBox): { width: number; height: number } {
+  if (!(natural.width > 0) || !(natural.height > 0)) return { width: box.width, height: box.height };
+  const scale = Math.min(box.width / natural.width, box.height / natural.height, 1);
+  return { width: Math.max(1, Math.round(natural.width * scale)), height: Math.max(1, Math.round(natural.height * scale)) };
+}
+
+const LOGO_IMG_PATTERN = new RegExp(`<img src="cid:${EMAIL_LOGO_CID}"([^>]*?) data-logo-box="(\\d+)x(\\d+)" style="([^"]*)">`, "g");
+
+/** Writes the real width / height (attributes and style) on every logo <img> of the HTML. */
+export function sizeEmailLogo(html: string, natural: { width: number; height: number }): string {
+  return html.replace(LOGO_IMG_PATTERN, (_tag, before: string, boxWidth: string, boxHeight: string, style: string) => {
+    const box = { width: Number(boxWidth), height: Number(boxHeight) };
+    const size = fitLogo(natural, box);
+    const base = style.replace(boxSizing(box), "");
+    return `<img src="cid:${EMAIL_LOGO_CID}"${before} width="${size.width}" height="${size.height}" style="${base}width:${size.width}px;height:auto;max-width:100%;">`;
+  });
 }
 
 /** Storage key of a public object URL built by buildPublicObjectUrl (null for any other URL). */
@@ -34,6 +71,34 @@ export function storageKeyOfLogoUrl(logoUrl: string): string | null {
   }
 }
 
+/**
+ * Client report 18 Dec 2026 (I16): every storage key a stored logo URL may stand for, most likely first. The URL can
+ * be our bucket's public URL, the app's own asset route (/api/public/asset/<key>), or the URL of another bucket (a
+ * company moved from another environment: the object usually has the same key in ours).
+ */
+export function candidateStorageKeysOfLogoUrl(logoUrl: string): string[] {
+  const keys: string[] = [];
+  const add = (key: string | null | undefined) => {
+    const value = (key ?? "").replace(/^\/+/, "");
+    if (!value || value.includes("\0") || value.split("/").some((segment) => segment === "" || segment === "." || segment === "..")) return;
+    if (!keys.includes(value)) keys.push(value);
+  };
+  add(storageKeyOfLogoUrl(logoUrl));
+  try {
+    const url = new URL(logoUrl, "http://app.invalid");
+    const path = decodeURIComponent(url.pathname);
+    const route = "/api/public/asset/";
+    if (path.startsWith(route)) add(path.slice(route.length));
+    if (/\.amazonaws\.com$/i.test(url.hostname)) {
+      if (/^s3[.-]/i.test(url.hostname)) add(path.replace(/^\/+/, "").split("/").slice(1).join("/")); // path style: /<bucket>/<key>
+      else add(path);
+    }
+  } catch {
+    // not a URL: no key
+  }
+  return keys;
+}
+
 async function readStream(stream: NodeJS.ReadableStream): Promise<Buffer> {
   const chunks: Buffer[] = [];
   let size = 0;
@@ -47,18 +112,21 @@ async function readStream(stream: NodeJS.ReadableStream): Promise<Buffer> {
 }
 
 async function loadLogoBytes(logoUrl: string): Promise<Buffer | null> {
-  const key = storageKeyOfLogoUrl(logoUrl);
-  if (key) {
+  for (const key of candidateStorageKeysOfLogoUrl(logoUrl)) {
     try {
-      return await readStream(await getStorageDriver().getObjectStream(key));
+      const bytes = await readStream(await getStorageDriver().getObjectStream(key));
+      if (bytes.length > 0) return bytes;
     } catch {
-      // fall back to the URL
+      // next key, then the URL
     }
   }
   if (!/^https?:\/\//i.test(logoUrl)) return null;
   try {
+    // Bounded: 5 s, and never more than MAX_LOGO_BYTES read.
     const response = await fetch(logoUrl, { signal: AbortSignal.timeout(LOAD_TIMEOUT_MS) });
     if (!response.ok) return null;
+    const declared = Number(response.headers?.get?.("content-length") ?? 0);
+    if (declared > MAX_LOGO_BYTES) return null;
     const bytes = Buffer.from(await response.arrayBuffer());
     return bytes.length > 0 && bytes.length <= MAX_LOGO_BYTES ? bytes : null;
   } catch {
@@ -89,8 +157,25 @@ export async function loadLogoPng(logoUrl: string | null | undefined, box: { wid
 
 /** The logo as an inline PNG attachment, or null when there is none or it cannot be read. Never throws. */
 export async function loadInlineLogo(logoUrl: string | null | undefined): Promise<InlineAttachment | null> {
-  const png = await loadLogoPng(logoUrl, { width: 400, height: 160 });
-  return png ? { filename: "logo.png", content: png, contentType: "image/png", cid: EMAIL_LOGO_CID, contentDisposition: "inline" } : null;
+  return (await loadSizedInlineLogo(logoUrl))?.attachment ?? null;
+}
+
+/** The inline logo with the pixel size of the PNG sent (twice the display box at most, for sharp screens). */
+export async function loadSizedInlineLogo(logoUrl: string | null | undefined): Promise<{ attachment: InlineAttachment; width: number; height: number } | null> {
+  const png = await loadLogoPng(logoUrl, { width: EMAIL_LOGO_MAX_WIDTH * 2, height: 160 });
+  if (!png) return null;
+  try {
+    const { default: sharp } = await import("sharp");
+    const meta = await sharp(png).metadata();
+    if (!meta.width || !meta.height) return null;
+    return {
+      attachment: { filename: "logo.png", content: png, contentType: "image/png", cid: EMAIL_LOGO_CID, contentDisposition: "inline" },
+      width: meta.width,
+      height: meta.height,
+    };
+  } catch {
+    return null;
+  }
 }
 
 /** Removes the logo block of an e-mail (no logo available). */
@@ -107,12 +192,18 @@ export function stripEmailLogo(html: string): string {
 
 /**
  * The HTML and the attachment to send: the inline logo when the HTML asks for it and it loads; otherwise the HTML
- * without its logo block.
+ * without its logo block. Client report 18 Dec 2026 (I16): without a logo URL the logo of `companyId`'s profile is
+ * used, so a sender only has to know the company; the <img> gets its exact width and height.
  */
-export async function withInlineLogo(html: string, logoUrl: string | null | undefined): Promise<{ html: string; attachments: InlineAttachment[] }> {
+export async function withInlineLogo(
+  html: string,
+  logoUrl: string | null | undefined,
+  companyId?: unknown
+): Promise<{ html: string; attachments: InlineAttachment[] }> {
   if (!html.includes(LOGO_START)) return { html, attachments: [] };
-  const logo = await loadInlineLogo(logoUrl);
-  return logo ? { html, attachments: [logo] } : { html: stripEmailLogo(html), attachments: [] };
+  const url = logoUrl?.trim() || (await companyLogoUrlOf(companyId));
+  const logo = await loadSizedInlineLogo(url);
+  return logo ? { html: sizeEmailLogo(html, logo), attachments: [logo.attachment] } : { html: stripEmailLogo(html), attachments: [] };
 }
 
 /** The company's logo URL (its profile), or null. Never throws. */

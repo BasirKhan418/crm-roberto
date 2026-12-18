@@ -61,7 +61,7 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
     if (input.send && to) {
       const locale = input.locale ?? (auth.user.locale === "en" ? "en" : "fr");
       const companyName = await companyNameOf(auth.companyObjectId);
-      await sendPortalAccessEmail({ to, kind: "customer", companyName, senderName: auth.user.name || companyName, recipientName: customer.name || null, url, expiresAt: formatPortalExpiry(access.expiresAt, locale), message: input.message ?? null, locale });
+      await sendPortalAccessEmail({ to, kind: "customer", companyName, companyId: auth.companyObjectId, senderName: auth.user.name || companyName, recipientName: customer.name || null, url, expiresAt: formatPortalExpiry(access.expiresAt, locale), message: input.message ?? null, locale });
       access = (await markPortalEmailed({ companyId: auth.companyObjectId, accessId: access._id, userId: auth.user.id, to, ip })) ?? access;
     }
     return NextResponse.json({ success: true, item: access, url }, { status: 201 });

@@ -33,6 +33,7 @@ import {
 import { useLocale } from '@/components/providers/locale-provider';
 import { CountBadgeRow } from '@/components/ui/count-badge';
 import { useAdminSidebarBadges } from '@/hooks/useAdminSidebarBadges';
+import { BuildVersion } from '@/components/build-version';
 
 const adminNavItems = [
   { key: 'dashboard', url: '/admin', icon: <LayoutGrid /> },
@@ -225,6 +226,7 @@ export function AdminSidebar({ ...props }: React.ComponentProps<typeof Sidebar>)
             </SidebarMenuButton>
           </SidebarMenuItem>
         </SidebarMenu>
+        <BuildVersion />
       </SidebarFooter>
     </Sidebar>
   );

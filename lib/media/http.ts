@@ -6,9 +6,10 @@ import { NextResponse } from "next/server";
 import type { CompanyRouteAccess } from "@/lib/company-route-access";
 import { canViewProjectFinancials } from "@/lib/financials/access";
 import { canViewMaterialCost } from "@/lib/materials/cost-access";
-import { createI18nKey } from "@/lib/i18n/messages";
 import { assertProjectAccess, type ProjectAccessResult } from "@/lib/projects/access";
+import type { ProjectWriteAction } from "@/lib/projects/status";
 import type { TimelineViewer } from "@/lib/projects/timeline";
+import { projectReadOnlyResponse } from "@/lib/projects/write-guard";
 import { getEffectiveModulePermissions } from "@/lib/role-matrix";
 import { QuotaExceededError, quotaExceededResponse } from "@/lib/usage/quotas";
 
@@ -18,14 +19,15 @@ type Granted = Extract<CompanyRouteAccess, { success: true }>;
 export async function projectGate(
   auth: Granted,
   projectId: string,
-  options: { write?: boolean } = {}
+  options: { write?: boolean | ProjectWriteAction } = {}
 ): Promise<{ ok: true; access: Extract<ProjectAccessResult, { ok: true }> } | { ok: false; response: NextResponse }> {
   const access = await assertProjectAccess({ companyId: auth.companyObjectId, projectId, userId: auth.user.id, role: auth.user.role });
   if (!access.ok) return { ok: false, response: NextResponse.json({ success: false, message: access.message }, { status: 404 }) };
-  // Client report 17 Dec 2026 (I4): no new photo / change on a cancelled project. A closed (completed) project still
-  // takes photos: lifting the reserves of the completion report needs them.
-  if (options.write && access.project.status === "cancelled") {
-    return { ok: false, response: NextResponse.json({ success: false, code: "project_read_only", message: createI18nKey("projects.cancelledNoWork") }, { status: 409 }) };
+  // Client report 18 Dec 2026 I4: no new photo, caption change, deletion or reprocessing on a cancelled or closed
+  // project (shared assertProjectWritable). The completion report picks its photos among the existing ones.
+  if (options.write) {
+    const refusal = projectReadOnlyResponse(access.project, options.write === true ? "write" : options.write);
+    if (refusal) return { ok: false, response: refusal };
   }
   return { ok: true, access };
 }

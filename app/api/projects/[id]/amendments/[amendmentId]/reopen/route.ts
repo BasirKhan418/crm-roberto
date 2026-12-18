@@ -17,7 +17,7 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
     const auth = await authorizeCompanyRoute({ moduleKey: "amendments", action: "manage", feature: "construction" });
     if (!auth.success) return auth.response;
     const { id, amendmentId } = await params;
-    const gate = await constructionProjectGate(auth, id);
+    const gate = await constructionProjectGate(auth, id, { write: true });
     if (!gate.ok) return gate.response;
     const result = await reopenAmendment({ companyId: auth.companyObjectId, projectId: gate.project._id, amendmentId, actor: await amendmentActorOf(auth), ipAddress: getClientIp(request) });
     if (!result.success) return constructionFailure(result);

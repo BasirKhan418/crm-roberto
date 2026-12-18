@@ -38,7 +38,7 @@ export async function PATCH(request: NextRequest, { params }: RouteParams) {
     const auth = await authorizeCompanyRoute({ moduleKey: COMPLETION_MODULE, action: "edit", feature: "construction" });
     if (!auth.success) return auth.response;
     const { id, reportId } = await params;
-    const gate = await completionGate(auth, id);
+    const gate = await completionGate(auth, id, { write: "reservation" });
     if (!gate.ok) return gate.response;
     const parsed = updateCompletionReportSchema.safeParse((await readJson(request)) ?? {});
     if (!parsed.success) return NextResponse.json(buildValidationError(parsed.error), { status: 400 });

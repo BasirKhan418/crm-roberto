@@ -17,6 +17,7 @@ import { PROJECT_TRANSCRIPTION_QUEUE_NAME, processTranscriptionJob, type Transcr
 import { createBullMqConnection } from "../lib/expenses/ocr-queue";
 import { processProjectMedia } from "../lib/media/process";
 import { isFinalAttempt, MEDIA_PROCESS_JOB, PROJECT_MEDIA_QUEUE_NAME, type MediaProcessJobData } from "../lib/media/queue";
+import { logBuildStamp } from "../lib/build-stamp";
 
 loadEnv({ path: ".env.local" });
 loadEnv();
@@ -70,6 +71,8 @@ export async function startProjectMediaWorkers(): Promise<Worker> {
   process.on("SIGTERM", () => void shutdown("SIGTERM"));
 
   console.log(`[project-media] worker started on queue ${PROJECT_MEDIA_QUEUE_NAME} (jobs: ${Object.keys(PROJECT_MEDIA_PROCESSORS).join(", ")}; concurrency ${CONCURRENCY}) and ${PROJECT_TRANSCRIPTION_QUEUE_NAME}`);
+
+  logBuildStamp("project-media"); // Client report 18 Dec 2026: which commit this worker runs
   return worker;
 }
 

@@ -1,3 +1,5 @@
+import { execSync } from 'node:child_process';
+
 import cron from 'node-cron';
 import dotenv from 'dotenv';
 
@@ -31,6 +33,18 @@ if (!CRON_SECRET) {
   console.error('[cron-reminders] Missing CRON_SECRET. Aborting scheduler startup.');
   process.exit(1);
 }
+
+// Client report 18 Dec 2026 (deployment): which commit this scheduler runs (same id as lib/build-stamp.ts).
+function buildId() {
+  const fromEnv = (process.env.BUILD_ID || '').trim();
+  if (fromEnv) return fromEnv.slice(0, 8);
+  try {
+    return execSync('git rev-parse --short=8 HEAD', { stdio: ['ignore', 'pipe', 'ignore'], timeout: 5000 }).toString().trim() || 'dev';
+  } catch {
+    return 'dev';
+  }
+}
+console.info(`[cron-reminders] build ${buildId()}`);
 
 async function triggerReminderCron(sourceLabel) {
   const startedAt = new Date().toISOString();

@@ -109,7 +109,8 @@ export async function POST(request: NextRequest) {
     });
 
     if (!created.success) {
-      return NextResponse.json(created, { status: 400 });
+      // Client report 18 Dec 2026 I4: a cancelled / closed project takes no new cost (409, code project_read_only).
+      return NextResponse.json(created, { status: "code" in created && created.code === "project_read_only" ? 409 : 400 });
     }
 
     return NextResponse.json(

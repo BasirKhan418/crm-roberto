@@ -33,7 +33,15 @@ export type EditorRow = {
   verified?: boolean;
   /** Client report B3: option / variant « non comprise dans le total »: a text line of the quote, out of the total. */
   option?: boolean;
+  /** Client report 18 Dec 2026 B3: « PM » / « Inclus » printed instead of a price (a valid article at 0 €). */
+  mention?: "pm" | "included" | null;
 };
+
+/** The mention an article shows: « PM » / « Inclus » while it has no price of its own. */
+export function rowMention(row: Pick<EditorRow, "kind" | "mention" | "unitPriceExcludingTax">): "pm" | "included" | null {
+  if (row.kind !== "item" || !row.mention) return null;
+  return typeof row.unitPriceExcludingTax === "number" && row.unitPriceExcludingTax !== 0 ? null : row.mention;
+}
 
 /** Body row of PATCH /api/tenders/[id]/rows. Non-item rows never carry quantity or prices. */
 export type RowEditPayload = {
@@ -48,6 +56,8 @@ export type RowEditPayload = {
   hidden: boolean;
   verified: boolean;
   option: boolean;
+  /** Sent only for rows that carry a mention field (null removes it). */
+  mention?: "pm" | "included" | null;
 };
 
 export function toRowEdits(rows: readonly EditorRow[]): RowEditPayload[] {
@@ -65,13 +75,15 @@ export function toRowEdits(rows: readonly EditorRow[]): RowEditPayload[] {
       hidden: row.hidden,
       verified: Boolean(row.verified),
       option: item && Boolean(row.option),
+      ...(row.mention !== undefined ? { mention: rowMention(row) } : {}),
     };
   });
 }
 
 /** rowIds of the visible items that cannot become quote lines (same rule as the server's itemsMissingQuantity). */
 export function missingQuantityRowIds(rows: readonly EditorRow[]): string[] {
-  return rows.filter((row) => !row.hidden && row.kind === "item" && !row.option && !(typeof row.quantity === "number" && row.quantity > 0)).map((row) => row.rowId);
+  // Client report 18 Dec 2026 B3: a « PM » / « Inclus » article needs no quantity.
+  return rows.filter((row) => !row.hidden && row.kind === "item" && !row.option && !rowMention(row) && !(typeof row.quantity === "number" && row.quantity > 0)).map((row) => row.rowId);
 }
 
 export type EditorCounts = { items: number; sections: number; issues: number; hidden: number };
@@ -99,7 +111,7 @@ export function uncheckedRowIds(rows: readonly EditorRow[]): string[] {
 
 /** Client report I9: the « Vérifié » badge only for a row that is complete (an article needs its quantity). */
 export function isVerifiedComplete(row: EditorRow): boolean {
-  return Boolean(row.verified) && !(row.kind === "item" && !row.option && !(typeof row.quantity === "number" && row.quantity > 0));
+  return Boolean(row.verified) && !(row.kind === "item" && !row.option && !rowMention(row) && !(typeof row.quantity === "number" && row.quantity > 0));
 }
 
 /** v3 I15: total excl. VAT of an article in cents (quantity × unit price), null when either is missing. */
@@ -126,7 +138,8 @@ export function importedTotals(rows: readonly EditorRow[]): { totalCents: number
       optionsCents += total ?? (typeof row.unitPriceExcludingTax === "number" ? row.unitPriceExcludingTax : 0);
       continue;
     }
-    if (total === null) unpriced += 1;
+    // Client report 18 Dec 2026 B3: a « PM » / « Inclus » article is priced (0 €), with or without a quantity.
+    if (total === null) unpriced += rowMention(row) ? 0 : 1;
     else totalCents += total;
     if (row.vatRate === null || row.vatRate === undefined) withoutVat += 1;
   }
@@ -170,7 +183,7 @@ export function updateRow(rows: readonly EditorRow[], rowId: string, patch: Part
 export function setRowKind(rows: readonly EditorRow[], rowId: string, kind: TenderRowKind): EditorRow[] {
   return rows.map((row) => {
     if (row.rowId !== rowId || row.kind === kind) return row;
-    return kind === "item" ? { ...row, kind } : { ...row, kind, quantity: null, unitPriceExcludingTax: null, vatRate: null };
+    return kind === "item" ? { ...row, kind } : { ...row, kind, quantity: null, unitPriceExcludingTax: null, vatRate: null, ...(row.mention !== undefined ? { mention: null } : {}) };
   });
 }
 
@@ -259,6 +272,7 @@ export function mergeWithNext(rows: readonly EditorRow[], rowId: string, session
           quantity: absorbed.quantity,
           unitPriceExcludingTax: first.unitPriceExcludingTax ?? absorbed.unitPriceExcludingTax,
           vatRate: first.vatRate ?? absorbed.vatRate,
+          ...(absorbed.mention ? { mention: absorbed.mention } : {}),
         }
       : {}),
   };

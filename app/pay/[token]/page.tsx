@@ -21,6 +21,12 @@ interface PaymentLinkData {
   totalPaid: number;
   remainingAmount: number;
   canPay: boolean;
+  /** Client report 18 Dec 2026 (I14): card payment available (Stripe); otherwise the page shows the bank details. */
+  onlinePayment?: boolean;
+  dueDate?: string | null;
+  companyName?: string;
+  bank?: { holder?: string | null; iban?: string | null; bankName?: string | null } | null;
+  contact?: { email?: string | null; phone?: string | null } | null;
 }
 
 type ConfirmedPaymentData = PaymentLinkData;
@@ -86,6 +92,20 @@ export default function PayByTokenPage() {
       tryAgain: 'Try again',
       backToPayment: 'Back to payment',
       poweredBy: 'Powered by',
+      pageTitleTransfer: 'Invoice payment',
+      transferSubtitle: 'Payment by bank transfer',
+      transferTitle: 'Pay by bank transfer',
+      transferIntro: 'Please transfer the amount due to the account below and quote the reference.',
+      transferHolder: 'Account holder',
+      transferIban: 'IBAN',
+      transferBank: 'Bank',
+      transferReference: 'Reference to quote',
+      transferAmount: 'Amount',
+      transferDue: 'Due date',
+      transferNoBank: 'Please contact us to receive our bank details.',
+      transferContact: 'A question? Contact us:',
+      copy: 'Copy',
+      copied: 'Copied',
     },
     fr: {
       invalidLink: 'Lien de paiement invalide ou expiré',
@@ -125,6 +145,20 @@ export default function PayByTokenPage() {
       tryAgain: 'Réessayer',
       backToPayment: 'Retour au paiement',
       poweredBy: 'Propulsé par',
+      pageTitleTransfer: 'Règlement de la facture',
+      transferSubtitle: 'Paiement par virement bancaire',
+      transferTitle: 'Régler par virement bancaire',
+      transferIntro: 'Merci de virer le montant restant dû sur le compte ci-dessous en indiquant la référence.',
+      transferHolder: 'Titulaire du compte',
+      transferIban: 'IBAN',
+      transferBank: 'Banque',
+      transferReference: 'Référence à indiquer',
+      transferAmount: 'Montant',
+      transferDue: 'Échéance',
+      transferNoBank: 'Merci de nous contacter pour recevoir nos coordonnées bancaires.',
+      transferContact: 'Une question ? Contactez-nous :',
+      copy: 'Copier',
+      copied: 'Copié',
     },
   }[locale];
 
@@ -276,6 +310,9 @@ export default function PayByTokenPage() {
 
   const displayInvoiceNumber = formatInvoiceDisplayNumber(locale, data.invoiceNumber);
   const canSubmit = data.canPay && selectedAmountCents > 0 && !amountError;
+  // Older API answers had no flag: they were Stripe-only.
+  const onlinePayment = data.onlinePayment !== false;
+  const dueDateLabel = data.dueDate ? new Intl.DateTimeFormat(priceLocale, { day: '2-digit', month: '2-digit', year: 'numeric' }).format(new Date(data.dueDate)) : null;
 
   return (
     <main className="min-h-dvh bg-linear-to-b from-background via-background to-muted/30">
@@ -286,15 +323,17 @@ export default function PayByTokenPage() {
               <ShieldCheck className="h-5 w-5" aria-hidden />
             </div>
             <div className="leading-tight">
-              <p className="text-sm font-semibold">{t.pageTitle}</p>
+              <p className="text-sm font-semibold">{onlinePayment ? t.pageTitle : data.companyName || t.pageTitleTransfer}</p>
               <p className="flex items-center gap-1 text-[11px] text-muted-foreground">
-                <Lock className="h-3 w-3" aria-hidden /> {t.secureHosted}
+                <Lock className="h-3 w-3" aria-hidden /> {onlinePayment ? t.secureHosted : t.transferSubtitle}
               </p>
             </div>
           </div>
-          <div className="hidden items-center text-xs font-medium text-muted-foreground sm:flex">
-            <span>{`${t.poweredBy} Stripe`}</span>
-          </div>
+          {onlinePayment ? (
+            <div className="hidden items-center text-xs font-medium text-muted-foreground sm:flex">
+              <span>{`${t.poweredBy} Stripe`}</span>
+            </div>
+          ) : null}
         </div>
       </header>
 
@@ -333,7 +372,42 @@ export default function PayByTokenPage() {
           </div>
         </section>
 
-        {data.canPay && token ? (
+        {data.canPay && !onlinePayment ? (
+          <section className="mt-4 overflow-hidden rounded-2xl border border-border/70 bg-card shadow-sm" data-testid="bank-transfer">
+            <div className="px-4 py-4 sm:px-5 sm:py-5">
+              <div className="flex items-center gap-2">
+                <Wallet className="h-4 w-4 text-muted-foreground" aria-hidden />
+                <h2 className="text-sm font-semibold">{t.transferTitle}</h2>
+              </div>
+              {data.bank?.iban ? (
+                <>
+                  <p className="mt-2 text-sm text-muted-foreground">{t.transferIntro}</p>
+                  <dl className="mt-4 divide-y divide-border/60 rounded-xl border border-border/70 text-sm">
+                    {data.bank.holder ? <TransferRow label={t.transferHolder} value={data.bank.holder} /> : null}
+                    <TransferRow label={t.transferIban} value={data.bank.iban} mono copyLabel={t.copy} copiedLabel={t.copied} />
+                    {data.bank.bankName ? <TransferRow label={t.transferBank} value={data.bank.bankName} /> : null}
+                    <TransferRow label={t.transferReference} value={displayInvoiceNumber} mono copyLabel={t.copy} copiedLabel={t.copied} />
+                    <div className="flex items-center justify-between gap-3 px-3.5 py-2.5">
+                      <dt className="text-muted-foreground">{t.transferAmount}</dt>
+                      <dd><PriceDisplay cents={data.remainingAmount} locale={priceLocale} className="font-semibold tabular-nums" /></dd>
+                    </div>
+                    {dueDateLabel ? <TransferRow label={t.transferDue} value={dueDateLabel} /> : null}
+                  </dl>
+                </>
+              ) : (
+                <p className="mt-2 text-sm text-muted-foreground">{t.transferNoBank}</p>
+              )}
+              {data.contact?.email || data.contact?.phone ? (
+                <p className="mt-4 text-xs text-muted-foreground">
+                  {t.transferContact}{' '}
+                  {data.contact?.email ? <a className="font-medium text-foreground underline" href={`mailto:${data.contact.email}`}>{data.contact.email}</a> : null}
+                  {data.contact?.email && data.contact?.phone ? ' · ' : null}
+                  {data.contact?.phone ? <a className="font-medium text-foreground underline" href={`tel:${data.contact.phone}`}>{data.contact.phone}</a> : null}
+                </p>
+              ) : null}
+            </div>
+          </section>
+        ) : data.canPay && token ? (
           <section className="mt-4 overflow-hidden rounded-2xl border border-border/70 bg-card shadow-sm">
             <div className="px-4 py-4 sm:px-5 sm:py-5">
               <div className="flex items-center gap-2">
@@ -440,12 +514,14 @@ export default function PayByTokenPage() {
           </section>
         )}
 
-        <p className="mt-6 flex items-center justify-center gap-1.5 text-[11px] text-muted-foreground sm:hidden">
-          <Lock className="h-3 w-3" aria-hidden /> {t.secureHosted}
-        </p>
+        {onlinePayment ? (
+          <p className="mt-6 flex items-center justify-center gap-1.5 text-[11px] text-muted-foreground sm:hidden">
+            <Lock className="h-3 w-3" aria-hidden /> {t.secureHosted}
+          </p>
+        ) : null}
       </div>
 
-      {data.canPay && token ? (
+      {data.canPay && onlinePayment && token ? (
         <div className="fixed inset-x-0 bottom-0 z-20 border-t border-border/70 bg-background/95 px-4 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] shadow-[0_-6px_20px_-10px_rgba(0,0,0,0.15)] backdrop-blur supports-backdrop-filter:bg-background/80 sm:hidden">
           <div className="mb-2 flex items-center justify-between gap-3">
             <span className="text-xs text-muted-foreground">{t.amountPaid}</span>
@@ -468,6 +544,32 @@ export default function PayByTokenPage() {
         </div>
       ) : null}
     </main>
+  );
+}
+
+function TransferRow({ label, value, mono, copyLabel, copiedLabel }: { label: string; value: string; mono?: boolean; copyLabel?: string; copiedLabel?: string }) {
+  const [copied, setCopied] = useState(false);
+  return (
+    <div className="flex items-center justify-between gap-3 px-3.5 py-2.5">
+      <dt className="shrink-0 text-muted-foreground">{label}</dt>
+      <dd className="flex min-w-0 items-center gap-2">
+        <span className={`min-w-0 break-all text-right font-medium ${mono ? 'font-mono text-[13px]' : ''}`}>{value}</span>
+        {copyLabel ? (
+          <button
+            type="button"
+            className="shrink-0 rounded-md border border-border/70 px-2 py-1 text-[11px] font-medium text-muted-foreground hover:bg-muted/50"
+            onClick={() => {
+              void navigator.clipboard?.writeText(value).then(() => {
+                setCopied(true);
+                setTimeout(() => setCopied(false), 1500);
+              });
+            }}
+          >
+            {copied ? copiedLabel : copyLabel}
+          </button>
+        ) : null}
+      </dd>
+    </div>
   );
 }
 

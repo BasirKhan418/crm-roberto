@@ -17,7 +17,9 @@ export function projectAccessOf(auth: Granted, canManage = auth.permissions.canM
 
 /** Repository failure → JSON response (validation-like shape when the failure names a field). */
 /** `details`: extra payload of the failure (e.g. the existing record of a 409 duplicate). */
-export function failureResponse(failure: { status: number; message: string; field?: string; details?: Record<string, unknown> }): NextResponse {
+/** `code` (client report 18 Dec 2026 I4): "project_read_only" of the shared project write guard reaches the body. */
+export function failureResponse(failure: { status: number; message: string; field?: string; code?: string; details?: Record<string, unknown> }): NextResponse {
+  const code = typeof (failure as { code?: unknown }).code === "string" ? { code: (failure as { code: string }).code } : {};
   if (failure.field && failure.status === 400) {
     return NextResponse.json(
       {
@@ -30,7 +32,7 @@ export function failureResponse(failure: { status: number; message: string; fiel
       { status: 400 }
     );
   }
-  return NextResponse.json({ success: false, message: failure.message, ...(failure.field ? { field: failure.field } : {}), ...(failure.details ?? {}) }, { status: failure.status });
+  return NextResponse.json({ success: false, message: failure.message, ...code, ...(failure.field ? { field: failure.field } : {}), ...(failure.details ?? {}) }, { status: failure.status });
 }
 
 export function internalError(label: string, error: unknown): NextResponse {

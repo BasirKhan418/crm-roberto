@@ -88,7 +88,8 @@ function Preview({ item, title }: { item: MediaItem; title: string }) {
   const { locale } = useLocale();
   const t = (key: string) => translate(locale, `projectMedia.ui.lightbox.${key}`);
   if (item.kind === 'comment') return null;
-  if (item.processingStatus === 'failed') {
+  // Client report 18 Dec 2026 I13: a photo whose original can be shown stays visible when its processing failed.
+  if (item.processingStatus === 'failed' && !(item.kind === 'photo' && item.preview && item.urls.display)) {
     return (
       <p className="rounded-lg border border-amber-700 bg-amber-50 p-3 text-sm text-amber-900 dark:bg-amber-950 dark:text-amber-100" data-testid="media-lightbox-failed">
         {t('failed')}

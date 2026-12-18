@@ -110,7 +110,9 @@ export const projectMediaListQuerySchema = z
   .refine((value) => !value.from || !value.to || value.from <= value.to, { message: i18nKey("projectMedia.validation.invalidRange"), path: ["to"] });
 export type ProjectMediaListQuery = z.infer<typeof projectMediaListQuerySchema>;
 
-export const MEDIA_FILE_VARIANTS = ["original", "display", "thumb"] as const;
+// Client report 18 Dec 2026 I13: "preview" = the best image that exists now (display rendition, else the original of a
+// browser-displayable photo), served inline: a photo is visible even before / without the processing worker.
+export const MEDIA_FILE_VARIANTS = ["original", "display", "thumb", "preview"] as const;
 export type MediaFileVariant = (typeof MEDIA_FILE_VARIANTS)[number];
 export const mediaFileQuerySchema = z
   .object({ variant: z.enum(MEDIA_FILE_VARIANTS, { message: i18nKey("projectMedia.validation.invalidVariant") }).default("original") })

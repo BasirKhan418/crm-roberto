@@ -4,6 +4,8 @@ import { NextRequest, NextResponse } from 'next/server';
 import ConnectDb from '@/db/connectDb';
 import Invoice from '@/db/models/Invoice';
 import Payment from '@/db/models/Payment';
+import Company from '@/db/models/Company';
+import CompanyProfile from '@/db/models/CompanyProfile';
 import StripeConnect from '@/db/models/StripeConnect';
 import { resolveCompanyOwnerUserId } from '@/db/repository/company-owner';
 import { resolveInvoiceTenantScope } from '@/lib/payments/invoice-tenant';
@@ -34,7 +36,7 @@ interface TokenCheckoutBody {
 
 async function findInvoiceByPaymentToken(token: string) {
   return Invoice.findOne({ paymentToken: token })
-    .select('_id userId companyId invoiceNumber totalIncludingTax retention invoiceKind creditedAmountExclTax creditedAmountInclTax totalExcludingTax depositAmount status paymentTokenExpiry')
+    .select('_id userId companyId invoiceNumber totalIncludingTax retention invoiceKind creditedAmountExclTax creditedAmountInclTax totalExcludingTax depositAmount status dueDate paymentTokenExpiry')
     .lean<{
       _id: mongoose.Types.ObjectId;
       userId: mongoose.Types.ObjectId;
@@ -44,6 +46,7 @@ async function findInvoiceByPaymentToken(token: string) {
       retention?: InvoiceRetention | null;
       depositAmount?: number;
       status?: string;
+      dueDate?: Date | null;
       paymentTokenExpiry?: Date | null;
     } | null>();
 }
@@ -77,10 +80,30 @@ export async function GET(_request: NextRequest, { params }: RouteParams) {
   if (!invoice || !tenant || isTokenExpired(invoice.paymentTokenExpiry ?? null)) {
     return NextResponse.json({ message: createI18nKey("serverMessages.invalidOrExpiredPaymentLink") }, { status: 404 });
   }
-  // Free trial: test invoices are never paid online.
-  if (isTestInvoiceNumber(invoice.invoiceNumber) || (await isTrialFeatureBlocked(invoice.companyId, 'onlinePayments'))) {
+  // Client report 18 Dec 2026 (I14): every reminder carries this link, so the page answers for every issued invoice.
+  // Online card payment needs Stripe (and is never offered for a draft, a test invoice or a trial company);
+  // otherwise the page shows how to pay by bank transfer (company bank details, reference = invoice number).
+  if (invoice.status === 'draft') {
     return NextResponse.json({ message: createI18nKey("serverMessages.invalidOrExpiredPaymentLink") }, { status: 404 });
   }
+  const ownerUserId = await resolveCompanyOwnerUserId({ userId: invoice.userId, companyId: tenant.companyId });
+  const onlineBlocked = isTestInvoiceNumber(invoice.invoiceNumber) || (await isTrialFeatureBlocked(invoice.companyId, 'onlinePayments'));
+  const connect = onlineBlocked
+    ? null
+    : await StripeConnect.findOne(scopedFilter(tenant, 'userId', { userId: ownerUserId }))
+        .select('stripeAccountId chargesEnabled')
+        .lean<{ stripeAccountId?: string; chargesEnabled?: boolean } | null>();
+  const onlinePayment = Boolean(connect?.chargesEnabled && connect?.stripeAccountId);
+
+  const profile = await CompanyProfile.findOne(scopedFilter(tenant, 'user', { user: ownerUserId }))
+    .select('companyName ownerName iban bankName businessEmail phone')
+    .lean<{ companyName?: string | null; ownerName?: string | null; iban?: string | null; bankName?: string | null; businessEmail?: string | null; phone?: string | null } | null>();
+  let companyName = profile?.companyName?.trim() || '';
+  if (!companyName && tenant.companyId) {
+    const company = await Company.findOne({ _id: tenant.companyId }).select('name').lean<{ name?: string | null } | null>();
+    companyName = company?.name?.trim() || '';
+  }
+  if (!companyName) companyName = profile?.ownerName?.trim() || '';
 
   const { totalPaid, totalAmount, remainingAmount } = await computePaidAndRemaining(
     tenant,
@@ -100,6 +123,15 @@ export async function GET(_request: NextRequest, { params }: RouteParams) {
       totalPaid,
       remainingAmount,
       canPay: remainingAmount > 0 && invoice.status !== 'paid',
+      onlinePayment,
+      dueDate: invoice.dueDate ? new Date(invoice.dueDate).toISOString() : null,
+      companyName,
+      bank: {
+        holder: companyName,
+        iban: profile?.iban?.trim() || null,
+        bankName: profile?.bankName?.trim() || null,
+      },
+      contact: { email: profile?.businessEmail?.trim() || null, phone: profile?.phone?.trim() || null },
     },
   });
 }
@@ -113,6 +145,11 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
     const tenant = invoice ? await resolveInvoiceTenantScope(invoice) : null;
     if (!invoice || !tenant || isTokenExpired(invoice.paymentTokenExpiry ?? null)) {
       return NextResponse.json({ message: createI18nKey("serverMessages.invalidOrExpiredPaymentLink") }, { status: 404 });
+    }
+
+    // Free trial: test invoices are never paid online.
+    if (isTestInvoiceNumber(invoice.invoiceNumber) || (await isTrialFeatureBlocked(invoice.companyId, 'onlinePayments'))) {
+      return NextResponse.json({ message: createI18nKey("serverMessages.paymentsAreNotAvailableForThisInvoice") }, { status: 422 });
     }
 
     const body = (await request.json().catch(() => ({}))) as TokenCheckoutBody;

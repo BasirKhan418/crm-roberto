@@ -82,7 +82,9 @@ describe("POST /api/feedback", () => {
     expect(mail.subject).toContain("Problème bloquant");
     expect(mail.text).toContain("The calendar popup has no close button.");
     expect(mail.text).toContain(A.technician.email);
-    expect(mail.attachments).toEqual([expect.objectContaining({ filename: "screen.png", contentType: "image/png", size: 8 })]);
+    // 18 Dec 2026 (I16): the platform logo travels inline with the e-mail, next to the screenshot.
+    expect(mail.attachments.filter((file) => !file.cid)).toEqual([expect.objectContaining({ filename: "screen.png", contentType: "image/png", size: 8 })]);
+    expect(mail.attachments.filter((file) => file.cid)).toEqual([expect.objectContaining({ cid: "platform-logo", contentType: "image/png" })]);
   });
 
   it("refuses a screenshot of another company and an invalid request", async () => {

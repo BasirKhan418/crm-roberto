@@ -17,7 +17,7 @@ export async function PATCH(request: NextRequest, { params }: RouteParams) {
     const auth = await authorizeCompanyRoute({ moduleKey: COMPLETION_MODULE, action: "manage", feature: "construction" });
     if (!auth.success) return auth.response;
     const { id, reportId, reservationId } = await params;
-    const gate = await completionGate(auth, id);
+    const gate = await completionGate(auth, id, { write: "reservation" });
     if (!gate.ok) return gate.response;
     const result = await resolveCompletionReservation({ companyId: auth.companyObjectId, project: gate.project, reportId, reservationId, actor: await completionActorOf(auth, request) });
     if (!result.success) return failureResponse(result);
@@ -36,7 +36,7 @@ export async function DELETE(request: NextRequest, { params }: RouteParams) {
     const auth = await authorizeCompanyRoute({ moduleKey: COMPLETION_MODULE, action: "manage", feature: "construction" });
     if (!auth.success) return auth.response;
     const { id, reportId, reservationId } = await params;
-    const gate = await completionGate(auth, id);
+    const gate = await completionGate(auth, id, { write: "reservation" });
     if (!gate.ok) return gate.response;
     const result = await reopenCompletionReservation({ companyId: auth.companyObjectId, project: gate.project, reportId, reservationId, actor: await completionActorOf(auth, request) });
     if (!result.success) return failureResponse(result);

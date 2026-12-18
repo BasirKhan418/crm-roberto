@@ -44,6 +44,8 @@ export const TenderRowSchema = new mongoose.Schema(
     verified: { type: Boolean, default: false },
     // Client report B3: option / variant, out of the total; becomes a text line of the quote.
     option: { type: Boolean, default: false },
+    // Client report 18 Dec 2026 B3: « PM » / « Inclus » printed instead of a price (a valid article at 0 €).
+    mention: { type: String, enum: ["pm", "included", null], default: null },
   },
   { _id: false }
 );

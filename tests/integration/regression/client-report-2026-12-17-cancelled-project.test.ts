@@ -63,7 +63,8 @@ describe("I4: materials of a cancelled / closed project", () => {
 
       const add = await createRequirementRoute(request(`/api/projects/${W.projectA}/material-requirements`, "POST", { materialId: material._id, requiredQty: 1 }), idParams(W.projectA));
       expect(add.status).toBe(409);
-      expect((await add.json()).message).toBe("__i18n__:projects.readOnlyClosed");
+      // 18 Dec 2026 (I4): one message per status, shared by every write of the project.
+      expect((await add.json()).message).toBe(status === "cancelled" ? "__i18n__:projects.readOnlyCancelled" : "__i18n__:projects.readOnlyCompleted");
       expect((await reserveRoute(request("/x", "POST", { quantity: 1 }), reqParams(W.projectA, requirement._id))).status).toBe(409);
       expect((await consumeRoute(request("/x", "POST", { quantity: 1 }), reqParams(W.projectA, requirement._id))).status).toBe(409);
       expect((await fromShortagesRoute(request("/api/purchase-orders/from-shortages", "POST", { projectId: W.projectA }))).status).toBe(409);

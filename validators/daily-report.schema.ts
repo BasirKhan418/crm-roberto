@@ -7,6 +7,7 @@ import { z } from "zod";
 
 import {
   DAILY_REPORT_HEADCOUNT_MAX,
+  DAILY_REPORT_EXCLUDED_MEDIA_MAX,
   DAILY_REPORT_MEDIA_MAX,
   DAILY_REPORT_NAME_MAX,
   DAILY_REPORT_STAFF_MAX,
@@ -177,6 +178,14 @@ export const upsertDailyReportSchema = z
       .array(objectId)
       .max(
         DAILY_REPORT_MEDIA_MAX,
+        i18nKey("dailyReports.validation.tooManyMedia"),
+      )
+      .default([]),
+    // Client report 18 Dec 2026 I13: photos of that day removed from the report (kept out of the same-day merge).
+    excludedMediaIds: z
+      .array(objectId)
+      .max(
+        DAILY_REPORT_EXCLUDED_MEDIA_MAX,
         i18nKey("dailyReports.validation.tooManyMedia"),
       )
       .default([]),

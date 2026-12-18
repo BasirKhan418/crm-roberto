@@ -24,7 +24,9 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
     const auth = await authorizeCompanyRoute({ moduleKey: "invoices", action: "create" });
     if (!auth.success) return auth.response;
     const { id, amendmentId } = await params;
-    const gate = await constructionProjectGate(auth, id);
+    // Client report 18 Dec 2026 I4: billing the accepted additional work of a closed repair order is part of its final
+    // invoicing ("finalInvoice": possible on a closed order, refused on a cancelled one).
+    const gate = await constructionProjectGate(auth, id, { write: "finalInvoice" });
     if (!gate.ok) return gate.response;
     const parsed = bodySchema.safeParse((await readJson(request)) ?? {});
     if (!parsed.success) return NextResponse.json(buildValidationError(parsed.error), { status: 400 });

@@ -26,6 +26,7 @@ function createMemoryTransporter() {
     const attachments = (Array.isArray(mail.attachments) ? mail.attachments : []).map((attachment) => ({
       filename: attachment.filename ? String(attachment.filename) : undefined,
       contentType: attachment.contentType,
+      ...(attachment.cid ? { cid: String(attachment.cid) } : {}),
       size: Buffer.isBuffer(attachment.content)
         ? attachment.content.length
         : typeof attachment.content === 'string'

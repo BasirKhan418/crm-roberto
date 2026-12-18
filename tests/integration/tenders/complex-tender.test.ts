@@ -49,6 +49,10 @@ describe.each(FILES)("pipeline on $file", ({ file, mimeType }) => {
     expect(visible.find((row) => row.number === "02.3.4")?.description).toBe("Ligne de vie conforme EN 795 type C, y compris note de calcul et contrôle");
     expect(visible.find((row) => row.number === "03.4")?.description).toBe("Peinture des garde-corps métalliques (dégraissage, primaire, 2 couches de finition)");
     expect(visible.find((row) => row.number === "LOT 04")?.description).toBe("OPTIONS ET VARIANTES (non comprises dans le total de l'offre)");
+    // Client report 18 Dec 2026 B3/B4: every designation is whole, every lot title is its title only.
+    expect(visible.filter((row) => row.kind === "item").map((row) => ({ number: row.number, description: row.description }))).toEqual(COMPLEX_EXPECTED.articles);
+    expect(visible.filter((row) => row.kind === "section" && /^LOT/.test(row.number ?? "")).map((row) => ({ number: row.number, description: row.description }))).toEqual(COMPLEX_EXPECTED.lotTitles);
+    expect(visible.find((row) => row.kind === "note")?.description).toBe(COMPLEX_EXPECTED.lotNote);
     // Nothing is flagged "numbering interrupted" by a recap that recreates a lot.
     expect(visible.filter((row) => row.issues.includes("numbering_gap"))).toEqual([]);
   });
@@ -56,8 +60,10 @@ describe.each(FILES)("pipeline on $file", ({ file, mimeType }) => {
   it("reads PM / Inclus at 0 €, the negative variant and marks the options (B3)", async () => {
     const { rows } = await pipeline(file, mimeType);
     const byNumber = (number: string) => rows.find((row) => row.number === number)!;
-    expect(byNumber("01.3")).toMatchObject({ quantity: 1, unitPriceExcludingTax: 0, issues: [] });
-    expect(byNumber("01.4")).toMatchObject({ quantity: 1, unitPriceExcludingTax: 0, issues: [] });
+    // Client report 18 Dec 2026 B3: « PM » (unit « — ») and « Inclus » are articles at 0 € that keep their mention.
+    expect(byNumber(COMPLEX_EXPECTED.memo)).toMatchObject({ quantity: 1, unitPriceExcludingTax: 0, unit: null, mention: "pm", issues: [] });
+    expect(byNumber(COMPLEX_EXPECTED.included)).toMatchObject({ quantity: 1, unitPriceExcludingTax: 0, mention: "included", issues: [] });
+    expect(rows.filter((row) => !row.hidden && row.issues.length > 0)).toEqual([]);
     expect(byNumber("VAR-1")).toMatchObject({ unitPriceExcludingTax: -680, option: true });
     expect(rows.filter((row) => row.option).map((row) => row.number)).toEqual(COMPLEX_EXPECTED.options);
     // VAT of the document on every article (B4: it was empty in the PDF).

@@ -158,19 +158,36 @@ export function paidStatusKey(status: string, fullyCredited = false): "paid" | "
 }
 
 /**
- * Client report 17 Dec 2026 (B5): the schedule steps a wizard invoice can settle — the open steps of the same kind —
- * and the one preselected: for a deposit the step with the same percentage / amount, otherwise the earliest open one.
- * "" = let the server match (same kind, same amount to the cent).
+ * Client report 17 Dec 2026 (B5): the schedule steps a wizard invoice can settle, and the one preselected.
+ * Client report 18 Dec 2026 (B5): an invoice of ANY kind can settle ANY open step (a balance invoice for a step
+ * planned as a deposit, a single invoice for the first step…): the list holds every step, those of the invoice's own
+ * kind first. Only a sure match is preselected: for a deposit the step with the same percentage / amount, for a
+ * progress or final invoice the earliest open step of that kind. "" = let the server match (same kind, same amount).
  */
 export type ScheduleStepChoice = { _id: string; type: string; mode: string; value: number | null; label: string | null; plannedDate: string; status: string };
 
+function stepTypeOfKind(kind: WizardKind | null): "advance" | "progress" | "final" | null {
+  if (kind === "advance_percent" || kind === "advance_fixed") return "advance";
+  if (kind === "progress") return "progress";
+  if (kind === "final" || kind === "full") return "final";
+  return null;
+}
+
+const sameStepType = (entry: { type: string }, type: "advance" | "progress" | "final" | null) =>
+  type === "advance" ? entry.type === "advance" || entry.type === "fixed" : entry.type === type;
+
+/** The steps of the invoice's own kind (the ones a sure match is looked for in). */
 export function scheduleStepsForKind<T extends ScheduleStepChoice>(entries: readonly T[], kind: WizardKind | null): T[] {
+  const type = stepTypeOfKind(kind);
+  if (!kind || !type) return [];
+  return [...entries].filter((entry) => sameStepType(entry, type)).sort((a, b) => a.plannedDate.localeCompare(b.plannedDate));
+}
+
+/** Every step of the schedule for the wizard's list: the invoice's own kind first, then the others, by date. */
+export function scheduleStepChoices<T extends ScheduleStepChoice>(entries: readonly T[], kind: WizardKind | null): T[] {
   if (!kind) return [];
-  const type = kind === "advance_percent" || kind === "advance_fixed" ? "advance" : kind === "progress" ? "progress" : kind === "final" ? "final" : null;
-  if (!type) return [];
-  return [...entries]
-    .filter((entry) => (type === "advance" ? entry.type === "advance" || entry.type === "fixed" : entry.type === type))
-    .sort((a, b) => a.plannedDate.localeCompare(b.plannedDate));
+  const type = stepTypeOfKind(kind);
+  return [...entries].sort((a, b) => Number(sameStepType(b, type)) - Number(sameStepType(a, type)) || a.plannedDate.localeCompare(b.plannedDate));
 }
 
 export function preselectedScheduleStep(

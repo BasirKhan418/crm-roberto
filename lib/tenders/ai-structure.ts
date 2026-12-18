@@ -1,7 +1,8 @@
 /**
  * M04/B4: optional AI structuring of extracted lines. Used only when the company has aiTenderImport AND (the source
- * is a scan, a photo or a Word document, OR the deterministic pass left more than 10 % of its rows with issues, OR
- * no table header was detected). Lines are sent in chunks of at most 250 with 10 lines of overlap through
+ * is a scan or a photo, OR the deterministic pass left more than 10 % of its rows with issues, OR no table header
+ * was detected). Client report 18 Dec 2026 B3: a Word document with a clean price table is read like a text PDF,
+ * without the AI step (the same path in production as in the tests, and the same result for Word and PDF). Lines are sent in chunks of at most 250 with 10 lines of overlap through
  * callOpenAIJson (AI_MOCK=1 → tests/fixtures/ai/tender_rows.json). The answer is never trusted as is:
  * lib/tenders/validate.ts merges it with the deterministic rows.
  */
@@ -22,7 +23,7 @@ export function tenderAiModel(): string {
 
 export function shouldUseAi(params: { aiEnabled: boolean; sourceType: TenderSourceType; drafts: readonly DraftRow[]; headerDetected: boolean }): boolean {
   if (!params.aiEnabled) return false;
-  if (params.sourceType === "pdf_scan" || params.sourceType === "image" || params.sourceType === "docx") return true;
+  if (params.sourceType === "pdf_scan" || params.sourceType === "image") return true;
   if (!params.headerDetected) return true;
   const withIssues = params.drafts.filter((row) => row.issues.length > 0).length;
   return params.drafts.length > 0 && withIssues / params.drafts.length > AI_ISSUE_RATIO;

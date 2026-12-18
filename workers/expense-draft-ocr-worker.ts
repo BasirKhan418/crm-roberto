@@ -20,6 +20,7 @@ import { assertTrialAiCall, recordAiCall } from "../db/repository/trial";
 import { normalizeOcrImage } from "../lib/media/heic";
 import { tidyOcrSupplierName } from "../lib/expenses/ocr-supplier-name";
 import { getS3Client } from "../utils/s3/s3Client";
+import { logBuildStamp } from "../lib/build-stamp";
 
 loadEnv({ path: ".env.local" });
 loadEnv();
@@ -438,6 +439,8 @@ async function main() {
   });
 
   console.log(`[expense-ocr] worker started on queue ${EXPENSE_DRAFT_OCR_QUEUE_NAME}`);
+
+  logBuildStamp("expense-ocr"); // Client report 18 Dec 2026: which commit this worker runs
 }
 
 void main().catch(async (error) => {

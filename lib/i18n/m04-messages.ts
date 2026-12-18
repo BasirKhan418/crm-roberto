@@ -311,7 +311,8 @@ export const m04Messages = {
           unmarkOption: 'Count in the total',
           totalsBeforeDiscount: 'Document total excl. VAT before discount: {amount}',
           // Client report 17 Dec 2026 B3/B4: the document discount becomes the overall discount of the quote.
-          totalsDiscount: 'Discount {percent} %: overall discount of the quote (net excl. VAT {amount})',
+          // Client report 18 Dec 2026 B3: the quote shows it on each line (« 3,00 % »), to the cent.
+          totalsDiscount: 'Discount {percent} %: overall discount of the quote, shown on each line (net excl. VAT {amount})',
           totalsOptions: '{count} option(s) not in the total: {amount}',
           gapTitle: 'The totals do not match',
           gapBody: 'The imported total ({imported}) differs from the document ({document}) by {amount}. Check the lines before creating the quote, or create it anyway.',
@@ -752,7 +753,8 @@ export const m04Messages = {
           unmarkOption: 'Compter dans le total',
           totalsBeforeDiscount: 'Total HT du document avant remise : {amount}',
           // Client report 17 Dec 2026 B3/B4: the document discount becomes the overall discount of the quote.
-          totalsDiscount: 'Remise {percent} % : remise globale du devis (total HT net {amount})',
+          // Client report 18 Dec 2026 B3: the quote shows it on each line (« 3,00 % »), to the cent.
+          totalsDiscount: 'Remise {percent} % : remise globale du devis, affichée sur chaque ligne (total HT net {amount})',
           totalsOptions: '{count} option(s) hors total : {amount}',
           gapTitle: 'Les totaux ne correspondent pas',
           gapBody: "Le total importé ({imported}) diffère du document ({document}) de {amount}. Vérifiez les lignes avant de créer le devis, ou créez-le quand même.",

@@ -8,6 +8,7 @@ import { runAfterResponse } from "@/lib/reminders/http";
 import { rescheduleScope } from "@/lib/reminders/schedule-construction";
 import { buildValidationError } from "@/utils/api/validation";
 import { putProjectReminderRulesSchema, type ReminderRuleInput } from "@/validators/reminder.schema";
+import { projectWriteRefusal } from "@/lib/projects/write-guard";
 
 type RouteParams = { params: Promise<{ id: string }> };
 
@@ -40,6 +41,10 @@ export async function PUT(request: NextRequest, { params }: RouteParams) {
     if (!parsed.success) return NextResponse.json(buildValidationError(parsed.error), { status: 400 });
     const { id } = await params;
     if (!(await projectInCompany(auth.companyObjectId, id))) return notFound();
+    {
+      const readOnly = await projectWriteRefusal(auth.companyObjectId, id); // client report 18 Dec 2026 I4
+      if (readOnly) return readOnly;
+    }
     const rules = parsed.data.rules.filter((rule): rule is ReminderRuleInput => !("inherit" in rule));
     const inherit = parsed.data.rules.filter((rule) => "inherit" in rule).map((rule) => rule.event);
     await saveRules({ companyId: auth.companyObjectId, projectId: id, actorId: auth.user.id, rules, inherit });

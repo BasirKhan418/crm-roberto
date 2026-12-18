@@ -38,7 +38,6 @@ import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
 import { useInvoices, type InvoiceListItem, type InvoiceStatusFilter } from '@/hooks/useInvoices';
 import { useInvoicesActionCount } from '@/hooks/useInvoicesActionCount';
-import { invoiceListTotals } from '@/lib/invoices/list-totals';
 import FinancialTotalsBar from '@/components/ui/FinancialTotalsBar';
 import { CustomFieldsFilterBar } from '@/components/custom-fields/CustomFieldsFilterBar';
 import { ListExportMenu } from '@/components/custom-fields/ListExportMenu';
@@ -311,7 +310,7 @@ function InvoicesPageContent() {
     failed: 0,
   });
   const cfFilters = useCustomFieldFilters();
-  const { invoices, pagination, loading, error, refetch } = useInvoices(status, searchDebounced, sort, page, limit, { extraQuery: cfFilters.appliedKey });
+  const { invoices, pagination, totals: listTotals, loading, error, refetch } = useInvoices(status, searchDebounced, sort, page, limit, { extraQuery: cfFilters.appliedKey });
   const { allCount, unpaidCount, partialPaidCount, paidCount, overdueCount, draftCount } = useInvoicesActionCount(
     pagination.total + invoices.length + Number(loading)
   );
@@ -597,18 +596,17 @@ function InvoicesPageContent() {
             : t.tabOverdue;
 
   const invoiceMetrics = useMemo(() => {
-    // Client report 17 Dec 2026 (I15): credit notes count negative (shared with the client profile list).
-    const { totalHT, totalTVA, totalTTC, totalPaid, totalDue } = invoiceListTotals(invoices);
-
+    // Client report 18 Dec 2026 (I15): totals of the whole filtered list (every page, not the rows on screen),
+    // computed by the server with the calculation of the cards. Credit notes negative; drafts in no amount.
     return [
-      { key: 'doc-count', label: t.numberOfDocuments, value: invoices.length, kind: 'count' as const },
-      { key: 'total-ht', label: t.totalHT, value: totalHT, kind: 'currency' as const },
-      { key: 'total-tva', label: t.totalTVA, value: totalTVA, kind: 'currency' as const },
-      { key: 'total-ttc', label: t.totalTTC, value: totalTTC, kind: 'currency' as const },
-      { key: 'total-paid', label: t.totalPaid, value: totalPaid, kind: 'currency' as const, tone: 'success' as const },
-      { key: 'total-due', label: t.totalDue, value: totalDue, kind: 'currency' as const, tone: 'danger' as const },
+      { key: 'doc-count', label: t.numberOfDocuments, value: pagination.total, kind: 'count' as const },
+      { key: 'total-ht', label: t.totalHT, value: listTotals.totalHT, kind: 'currency' as const },
+      { key: 'total-tva', label: t.totalTVA, value: listTotals.totalVat, kind: 'currency' as const },
+      { key: 'total-ttc', label: t.totalTTC, value: listTotals.totalTTC, kind: 'currency' as const },
+      { key: 'total-paid', label: t.totalPaid, value: listTotals.totalPaid, kind: 'currency' as const, tone: 'success' as const },
+      { key: 'total-due', label: t.totalDue, value: listTotals.totalDue, kind: 'currency' as const, tone: 'danger' as const },
     ];
-  }, [invoices, t.numberOfDocuments, t.totalDue, t.totalHT, t.totalPaid, t.totalTTC, t.totalTVA]);
+  }, [listTotals, pagination.total, t.numberOfDocuments, t.totalDue, t.totalHT, t.totalPaid, t.totalTTC, t.totalTVA]);
 
   const selectedInvoices = useMemo(
     () => invoices.filter((invoice) => selectedInvoiceIds.includes(invoice._id)),

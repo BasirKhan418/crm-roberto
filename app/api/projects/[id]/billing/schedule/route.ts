@@ -34,7 +34,7 @@ export async function PUT(request: NextRequest, { params }: RouteParams) {
     const auth = await authorizeCompanyRoute({ moduleKey: "invoices", action: "create", feature: "construction" });
     if (!auth.success) return auth.response;
     const { id } = await params;
-    const gate = await billingProjectGate(auth, id);
+    const gate = await billingProjectGate(auth, id, { write: true });
     if (!gate.ok) return gate.response;
     const parsed = scheduleUpdateSchema.safeParse(await readJson(request));
     if (!parsed.success) return NextResponse.json(buildValidationError(parsed.error), { status: 400 });

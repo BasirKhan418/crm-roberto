@@ -20,6 +20,7 @@ import { findVisibleProject, projectVisibilityFilter, type ProjectAccess } from 
 import { emitActivityChanged } from "@/lib/activity-events";
 import { createI18nKey } from "@/lib/i18n/messages";
 import { roundMoney, roundQty } from "@/lib/money";
+import { projectReadOnlyFailure } from "@/lib/projects/write-guard";
 import { dateToDay, dayToDate, exceedsDayLimit, isTooFarInFuture, withinEditWindow } from "@/lib/time-entries/rules";
 import { buildPagination, type PaginationMeta } from "@/utils/api/query";
 import type { CreateTimeEntryInput, TimeEntryListQuery, UpdateTimeEntryInput } from "@/validators/time-entry.schema";
@@ -248,8 +249,9 @@ export async function createTimeEntry(params: {
 
   const project = await findVisibleProject({ companyId, access: projectAccess(access), id: input.projectId });
   if (!project) return fail(404, "projects.notFound");
-  // Client report 17 Dec 2026 (I4): no hours on a cancelled project.
-  if (project.status === "cancelled") return fail(409, "projects.cancelledNoWork", "projectId");
+  // Client report 18 Dec 2026 I4: no hours on a cancelled or closed project (shared guard).
+  const readOnly = projectReadOnlyFailure(project, "write", "projectId");
+  if (readOnly) return readOnly;
 
   const worker = await User.findOne({ _id: oid(targetUserId), companyId, account_status: "active", accessRevokedAt: null })
     .select("_id hourlyCostRate")
@@ -303,7 +305,8 @@ async function findChangeable(companyId: ObjectIdT, access: TimeEntryAccess, id:
   if (!access.canManage && String(row.userId) !== access.userId) return fail(404, "time.notFound");
   const project = await findVisibleProject({ companyId, access: projectAccess(access), id: String(row.projectId) });
   if (!project) return fail(404, "time.notFound");
-  if (project.status === "cancelled") return fail(409, "projects.cancelledNoWork"); // client report 17 Dec 2026 (I4)
+  const readOnly = projectReadOnlyFailure(project); // client report 18 Dec 2026 I4: no change, no deletion either
+  if (readOnly) return readOnly;
   if (!canChange(access, row, now)) return fail(403, "time.editWindowClosed");
   return { success: true, data: row };
 }

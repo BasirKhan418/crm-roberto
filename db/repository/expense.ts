@@ -38,6 +38,7 @@ import type {
 import { listAuditLogsForEntity, recordAuditLog, recordEntityFieldDiff } from "@/db/repository/audit";
 import { invalidateConstructionDashboard } from "@/lib/construction/dashboard-cache";
 import { createI18nKey } from "@/lib/i18n/messages";
+import { projectWriteFailure } from "@/lib/projects/write-guard";
 
 type ExpenseListResult = {
   items: Array<Record<string, unknown>>;
@@ -582,6 +583,17 @@ async function validateExpenseReferences(
   return found.every(Boolean) ? null : INVALID_EXPENSE_REFERENCE_MESSAGE;
 }
 
+/**
+ * Client report 18 Dec 2026 I4: no new cost on a cancelled or closed project. An expense cannot be created on, or
+ * moved to, a read-only project; the ones it already carries stay payable and correctable (supplier invoices).
+ * Returns the refusal ({ success: false, code: "project_read_only", message }) or null.
+ */
+async function expenseProjectReadOnly(companyId: string, projectId: unknown): Promise<{ success: false; message: string; code: "project_read_only" } | null> {
+  if (typeof projectId !== "string" || !/^[a-f0-9]{24}$/i.test(projectId.trim())) return null;
+  const failure = await projectWriteFailure(companyId, projectId.trim());
+  return failure ? { success: false as const, message: failure.message, code: failure.code } : null;
+}
+
 export async function createDraftFromAttachment(params: {
   companyId: string;
   createdBy: string;
@@ -706,6 +718,8 @@ export async function createManualExpense(params: {
   if (referenceError) {
     return { success: false as const, message: referenceError };
   }
+  const projectReadOnly = await expenseProjectReadOnly(params.companyId, params.payload.projectId);
+  if (projectReadOnly) return projectReadOnly;
 
   const vatAmountCents = computeVatAmountCents(params.payload.amountExclVatCents, params.payload.vatRate);
   const amountInclVatCents = computeAmountInclVatCents(params.payload.amountExclVatCents, vatAmountCents);
@@ -1257,6 +1271,12 @@ export async function updateExpense(params: {
   if (updateReferenceError) {
     return { success: false as const, message: updateReferenceError };
   }
+  // Client report 18 Dec 2026 I4: only a CHANGE of project is checked (see expenseProjectReadOnly).
+  const nextProjectId = payloadWithoutFinancialConfirmation.projectId;
+  if (typeof nextProjectId === "string" && nextProjectId.trim() !== String(existing.projectId ?? "").trim()) {
+    const projectReadOnly = await expenseProjectReadOnly(params.companyId, nextProjectId);
+    if (projectReadOnly) return projectReadOnly;
+  }
 
   const nextData: Record<string, unknown> = {
     ...existing,
@@ -1751,7 +1771,8 @@ export async function duplicateExpense(params: {
     expenseType: source.expenseType,
     notes: source.notes,
     clientId: source.clientId,
-    projectId: source.projectId,
+    // Client report 18 Dec 2026 I4: the copy of an expense of a cancelled / closed project is not charged to it.
+    projectId: (await expenseProjectReadOnly(params.companyId, source.projectId)) ? null : source.projectId,
     invoiceId: source.invoiceId,
     createdBy: params.duplicatedBy,
     updatedBy: params.duplicatedBy,

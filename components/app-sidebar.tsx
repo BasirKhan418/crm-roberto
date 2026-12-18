@@ -28,6 +28,7 @@ import { useSidebarBadges } from "@/hooks/useSidebarBadges"
 import { CountBadge, CountBadgeRow, type CountBadgeTone } from "@/components/ui/count-badge"
 import { useBusinessCenterNav } from "@/hooks/useBusinessCenterNav"
 import { useContactCategories } from "@/hooks/useContactCategories"
+import { BuildVersion } from "@/components/build-version"
 import { ALL_CONTACTS_URL, CONTACT_CATEGORY_URLS, isContactCategory } from "@/lib/contacts/categories"
 import { translate } from "@/lib/i18n/messages"
 import { isFieldServiceUser, showsSiteWork, usesVehicles } from "@/lib/industry/modules"
@@ -522,6 +523,7 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
             </SidebarMenuButton>
           </SidebarMenuItem>
         </SidebarMenu>
+        <BuildVersion />
       </SidebarFooter>
     </Sidebar>
   )

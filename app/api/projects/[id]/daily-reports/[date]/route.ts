@@ -46,7 +46,7 @@ export async function GET(request: NextRequest, { params }: RouteParams) {
 export async function PUT(request: NextRequest, { params }: RouteParams) {
   try {
     const { id, date } = await params;
-    const gate = await dailyReportGate(request, id, "create");
+    const gate = await dailyReportGate(request, id, "create", { write: true });
     if (!gate.ok) return gate.response;
     // Access first (401 / 403 / 404), then the day (400).
     const invalid = invalidDayResponse(date);
@@ -79,7 +79,7 @@ export async function PUT(request: NextRequest, { params }: RouteParams) {
 export async function DELETE(request: NextRequest, { params }: RouteParams) {
   try {
     const { id, date } = await params;
-    const gate = await dailyReportGate(request, id, "create");
+    const gate = await dailyReportGate(request, id, "create", { write: true });
     if (!gate.ok) return gate.response;
     // Access first (401 / 403 / 404), then the day (400).
     const invalid = invalidDayResponse(date);

@@ -23,6 +23,7 @@ import { Label } from '@/components/ui/label';
 import { UNIT_DATALIST_ID } from '@/components/ui/unit-datalist';
 import { translate } from '@/lib/i18n/messages';
 import { formatCents } from '@/lib/construction/billing-ui';
+import { lineMentionText } from '@/lib/quote-calculations';
 import type { TenderRowKind } from '@/lib/tenders/constants';
 import {
   autoNumbers,
@@ -36,6 +37,7 @@ import {
   parseQuantityInput,
   parseVatInput,
   removeRow,
+  rowMention,
   rowTotalCents,
   setRowKind,
   splitPoint,
@@ -154,6 +156,10 @@ const ReviewRow = memo(function ReviewRow(props: RowProps) {
   const indent = Math.min(row.level, 6) * 12;
   const id = (field: string) => `review-${field}-${row.rowId}`;
   const total = rowTotalCents(row);
+  // Client report 18 Dec 2026 B3: a « PM » / « Inclus » article shows that word instead of « 0,00 € », until a price
+  // is typed on it.
+  const mention = rowMention(row);
+  const mentionText = mention ? lineMentionText(mention, locale) : null;
   const openUnitList = () => {
     const input = document.getElementById(id('unit')) as (HTMLInputElement & { showPicker?: () => void }) | null;
     if (!input) return;
@@ -258,7 +264,8 @@ const ReviewRow = memo(function ReviewRow(props: RowProps) {
     <NumberCell
       id={id('price')}
       className={cn(inputClass, 'text-right tabular-nums')}
-      value={row.unitPriceExcludingTax}
+      value={mention ? null : row.unitPriceExcludingTax}
+      placeholder={mentionText ?? undefined}
       locale={locale}
       format={formatCentsInput}
       parse={parseEuroInputToCents}
@@ -284,8 +291,12 @@ const ReviewRow = memo(function ReviewRow(props: RowProps) {
   ) : null;
 
   const totalCell = item ? (
-    <span className={cn('block truncate text-right text-sm font-semibold tabular-nums', total === null && 'font-normal text-muted-foreground')} data-testid={`review-row-total-${row.rowId}`}>
-      {total === null ? '—' : formatCents(locale, total)}
+    <span
+      className={cn('block truncate text-right text-sm font-semibold tabular-nums', total === null && !mentionText && 'font-normal text-muted-foreground')}
+      data-testid={`review-row-total-${row.rowId}`}
+      data-mention={mention ?? undefined}
+    >
+      {mentionText ?? (total === null ? '—' : formatCents(locale, total))}
     </span>
   ) : null;
 

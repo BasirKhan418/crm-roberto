@@ -99,8 +99,9 @@ async function loadResource(params: {
     if (!quote) return null;
     return { kind: "quote_pdf", recordId: quote._id, fileName: `${quote.quoteNumber ?? "quote"}.pdf`, mimeType: "application/pdf", size: null };
   }
-  const invoice = await Invoice.findOne(scopedFilter(params.scope, "userId", { _id: oid(params.resourceId) })).select("_id invoiceNumber").lean<{ _id: ObjectIdT; invoiceNumber?: string } | null>();
-  if (!invoice) return null;
+  const invoice = await Invoice.findOne(scopedFilter(params.scope, "userId", { _id: oid(params.resourceId) })).select("_id invoiceNumber status").lean<{ _id: ObjectIdT; invoiceNumber?: string; status?: string } | null>();
+  // Client report 18 Dec 2026 (I8): a draft is not an invoice yet; it is never shared (nor served by an old link).
+  if (!invoice || invoice.status === "draft") return null;
   const number = invoice.invoiceNumber ? formatInvoiceDisplayNumber(params.locale ?? "fr", invoice.invoiceNumber) : "invoice";
   return { kind: "invoice_pdf", recordId: invoice._id, fileName: `${number}.pdf`, mimeType: "application/pdf", size: null };
 }

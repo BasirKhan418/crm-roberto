@@ -29,7 +29,8 @@ import type { CustomFieldValues } from "@/lib/custom-fields/constants";
 import { escapeRegex } from "@/lib/custom-fields/values";
 import { createI18nKey, translate } from "@/lib/i18n/messages";
 import { DEFAULT_PROJECT_NUMBERING_PATTERN, renderNumber, validatePattern, type ResetPolicy } from "@/lib/numbering/pattern";
-import { canDeleteProject, canTransitionProjectStatus, isReadOnlyProjectStatus, type ProjectStatusValue } from "@/lib/projects/status";
+import { canDeleteProject, canTransitionProjectStatus, type ProjectStatusValue } from "@/lib/projects/status";
+import { projectReadOnlyFailure } from "@/lib/projects/write-guard";
 import { projectStep, statusForStep, stepForStatus } from "@/lib/projects/step-status";
 import { scopedFilter, type TenantScope } from "@/lib/tenant";
 import { buildPagination, type PaginationMeta } from "@/utils/api/query";
@@ -569,7 +570,10 @@ export async function updateProject(params: {
   const existing = await findVisibleProject(params);
   if (!existing) return fail(404, "projects.notFound");
   // Client report I4: a cancelled or closed chantier is read-only (reopen it through its status first).
-  if (isReadOnlyProjectStatus(existing.status)) return fail(409, "projects.readOnlyClosed", "status");
+  {
+    const readOnly = projectReadOnlyFailure(existing, "write", "status"); // client report 18 Dec 2026 I4: shared guard
+    if (readOnly) return readOnly;
+  }
   const input = params.input;
 
   const clientChanges = input.clientId !== undefined && input.clientId !== String(existing.clientId);
@@ -874,8 +878,9 @@ export async function setProjectLink(params: {
   const companyId = oid(params.companyId);
   const project = await findVisibleProject(params);
   if (!project) return fail(404, "projects.notFound");
-  // Client report 17 Dec 2026 (I4, browser re-test): a cancelled project's links are read-only.
-  if (project.status === "cancelled") return fail(409, "projects.cancelledNoWork");
+  // Client report 18 Dec 2026 I4: the links of a cancelled or closed project are read-only (shared guard).
+  const linkReadOnly = projectReadOnlyFailure(project);
+  if (linkReadOnly) return linkReadOnly;
 
   const target = linkTarget(params.type);
   const recordFilter =

@@ -87,6 +87,11 @@ export type TenderRowRecord = {
   verified?: boolean;
   /** Client report B3: option / variant « non comprise dans le total »: out of the total, a text line of the quote. */
   option?: boolean;
+  /**
+   * Client report 18 Dec 2026 B3: the article is printed « PM » (pour mémoire) or « Inclus » instead of a price: a
+   * valid line at 0 € that shows that word on the review screen, the quote and its PDF.
+   */
+  mention?: "pm" | "included" | null;
 };
 
 export type TenderRecord = {
@@ -549,6 +554,37 @@ export function quoteTermsFromDocument(info: TenderDocumentInfo | null, defaults
  * commercial discount becomes the quote's overall discount (globalDiscountPercent), so totals match to the cent.
  */
 export function tenderRowsToQuoteLines(rows: readonly TenderRowRecord[], defaultVatRate: number) {
+  const lines = tenderRowsToQuoteLinesOnly(rows, defaultVatRate);
+  // Client report 18 Dec 2026 B3: the quote repeats the document's « options hors total » sum (25 495,36 € HT)
+  // under the last option, the same figure as the import screen. Text only: it never enters the quote's total.
+  const options = rows.filter((row) => !row.hidden && row.kind === "item" && row.option);
+  if (options.length < 2) return lines;
+  const optionsCents = options.reduce((sum, row) => {
+    const price = row.unitPriceExcludingTax;
+    if (typeof price !== "number") return sum;
+    return sum + (typeof row.quantity === "number" ? Math.round(row.quantity * price) : price);
+  }, 0);
+  const lastOptionId = options[options.length - 1].rowId;
+  const at = lines.findIndex((line) => line.sourceRowId === lastOptionId);
+  if (at < 0) return lines;
+  const level = lines[at].level;
+  const summary = {
+    name: `Total des options et variantes (${options.length}) : ${euros(optionsCents)} HT (non comprises dans le total)`,
+    kind: "note" as const,
+    number: null,
+    level,
+    unit: null,
+    sourceRowId: null,
+    quantity: 0,
+    unitPriceExcludingTax: 0,
+    baseUnitPriceExcludingTax: 0,
+    discountPercentage: 0,
+    vatRate: 0,
+  };
+  return [...lines.slice(0, at + 1), summary, ...lines.slice(at + 1)];
+}
+
+function tenderRowsToQuoteLinesOnly(rows: readonly TenderRowRecord[], defaultVatRate: number) {
   const numbers = autoNumbers(rows);
   return rows
     .filter((row) => !row.hidden)
@@ -559,7 +595,9 @@ export function tenderRowsToQuoteLines(rows: readonly TenderRowRecord[], default
         return { name: optionLineText(row).slice(0, 4000), kind: "note" as const, number, level: row.level, unit: null, sourceRowId: row.rowId, quantity: 0, unitPriceExcludingTax: 0, baseUnitPriceExcludingTax: 0, discountPercentage: 0, vatRate: 0 };
       }
       const item = row.kind === "item";
-      const base = item ? Math.max(0, row.unitPriceExcludingTax ?? 0) : 0;
+      // Client report 18 Dec 2026 B3: a « PM » / « Inclus » line is an article at 0 € that keeps its mention.
+      const mention = item && (row.mention === "pm" || row.mention === "included") && !(row.unitPriceExcludingTax ?? 0) ? row.mention : null;
+      const base = item && !mention ? Math.max(0, row.unitPriceExcludingTax ?? 0) : 0;
       return {
         name: row.description,
         kind: row.kind,
@@ -567,11 +605,12 @@ export function tenderRowsToQuoteLines(rows: readonly TenderRowRecord[], default
         level: row.level,
         unit: row.unit,
         sourceRowId: row.rowId,
-        quantity: item ? (row.quantity ?? 0) : 0,
+        quantity: item ? (mention && !(typeof row.quantity === "number" && row.quantity > 0) ? 1 : (row.quantity ?? 0)) : 0,
         unitPriceExcludingTax: base,
         baseUnitPriceExcludingTax: base,
         discountPercentage: 0,
         vatRate: item ? (row.vatRate ?? defaultVatRate) : 0,
+        ...(mention ? { mention } : {}),
       };
     });
 }

@@ -68,7 +68,8 @@ export async function POST(req: NextRequest) {
         status?: string;
       } | null>();
 
-    if (!invoice) {
+    // Client report 18 Dec 2026 (I8): a draft has no number and is not payable.
+    if (!invoice || invoice.status === 'draft') {
       return NextResponse.json({ message: createI18nKey("serverMessages.invoiceNotFound") }, { status: 404 });
     }
 

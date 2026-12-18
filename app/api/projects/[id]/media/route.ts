@@ -4,6 +4,7 @@ import { createProjectMedia, listProjectMedia } from "@/db/repository/project-me
 import { authorizeCompanyRoute } from "@/lib/company-route-access";
 import { mediaActorOf, projectGate, quotaResponseOrThrow } from "@/lib/media/http";
 import { failureResponse, internalError, readJson } from "@/lib/projects/http";
+import { projectReadOnlyResponse } from "@/lib/projects/write-guard";
 import { getClientIp } from "@/utils/api/request";
 import { buildValidationError } from "@/utils/api/validation";
 import { createProjectMediaSchema, projectMediaListQuerySchema } from "@/validators/project-media.schema";
@@ -40,10 +41,17 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
     const auth = await authorizeCompanyRoute({ moduleKey: "projectMedia", action: "create", feature: "construction" });
     if (!auth.success) return auth.response;
     const { id } = await params;
-    const gate = await projectGate(auth, id, { write: true });
+    // Client report 18 Dec 2026 I4: see the presign route — only a delivery note (`?purpose=delivery` AND category
+    // "delivery") is accepted on a cancelled / closed project.
+    const delivery = request.nextUrl.searchParams.get("purpose") === "delivery";
+    const gate = await projectGate(auth, id, { write: delivery ? "orderReceipt" : true });
     if (!gate.ok) return gate.response;
     const parsed = createProjectMediaSchema.safeParse(await readJson(request));
     if (!parsed.success) return NextResponse.json(buildValidationError(parsed.error), { status: 400 });
+    if (delivery && parsed.data.category !== "delivery") {
+      const refusal = projectReadOnlyResponse(gate.access.project);
+      if (refusal) return refusal;
+    }
     try {
       const result = await createProjectMedia({
         companyId: auth.companyObjectId,

@@ -1,9 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { overdueInvoiceMongoFilter } from '@/lib/invoices/overdue';
 import mongoose from 'mongoose';
-import React from 'react';
-import type { DocumentProps } from '@react-pdf/renderer';
-import { renderPdfToBuffer } from '@/lib/pdf/pdfkit-sync-deflate';
 
 import ConnectDb from '@/db/connectDb';
 import Client from '@/db/models/Client';
@@ -11,20 +8,21 @@ import Invoice from '@/db/models/Invoice';
 import Note from '@/db/models/Note';
 import Quote from '@/db/models/Quote';
 import { resolveCompanyOwnerUserId } from '@/db/repository/company-owner';
-import { getCompanyProfileByUserId } from '@/db/repository/cprofile';
 import { quoteIdsWithSourceProject, sourceProjectIdOf } from '@/db/repository/quote-project';
 import { listTicketsWithoutReplyForReminder } from '@/db/repository/ticket';
-import { extractClientSnapshot } from '@/lib/address';
-import { sendInvoice } from '@/lib/email';
 import { resolveLocaleFromRequest } from '@/lib/i18n/locale';
 import { authorizeCompanyRoute, authorizeSelfRoute } from '@/lib/company-route-access';
-import { createInvoiceWithUniqueNumber } from '@/lib/invoice-number';
-import { InvoicePdfTemplate } from '@/lib/pdf/InvoicePdfTemplate';
+import { createDraftInvoice } from '@/lib/invoice-number';
+import { quoteToDraftInvoicePayload, type QuoteForInvoice } from '@/lib/invoices/from-quote';
+import { projectWriteFailure } from '@/lib/projects/write-guard';
+import { defaultInvoiceDueDate } from '@/lib/company-settings/server';
+import { appBaseUrl } from '@/lib/app-url';
+import type { ReminderLevel } from '@/lib/reminders/core';
+import { sendManualReminder } from '@/lib/reminders/send-manual';
 import { NOT_CREDIT_NOTE_FILTER } from '@/lib/invoices/kind';
 import { scopedFilter, type TenantScope } from '@/lib/tenant';
 import { createI18nKey } from "@/lib/i18n/messages";
 import { unexpectedErrorMessage } from "@/lib/i18n/server-messages";
-import { watermarkTestInvoicePdf } from '@/lib/trial/watermark';
 import { recordTrialEmails, trialEmailPrecheck } from '@/db/repository/trial';
 import { trialErrorResponse } from '@/lib/trial/http';
 
@@ -377,42 +375,7 @@ async function createInvoiceFromQuote(userId: string, quoteId: string, tenant: T
     return { ok: false, status: 404, message: createI18nKey("serverMessages.quoteNotFound") };
   }
 
-  const quoteDoc = quote as {
-    _id: mongoose.Types.ObjectId;
-    quoteNumber: string;
-    date: Date;
-    status: string;
-    invoiceId?: mongoose.Types.ObjectId | null;
-    clientId: mongoose.Types.ObjectId;
-    clientSnapshot: {
-      fullName: string;
-      email?: string | null;
-      phone?: string | null;
-      address?: string | null;
-      companyName?: string | null;
-      vatNumber?: string | null;
-    };
-    lineItems: Array<{
-      productId?: mongoose.Types.ObjectId | null;
-      productImageUrl?: string | null;
-      name: string;
-      quantity: number;
-      unitPriceExcludingTax: number;
-      baseUnitPriceExcludingTax: number;
-      discountPercentage: number;
-      vatRate: number;
-      totalExcludingTaxBeforeDiscount: number;
-      discountAmountExcludingTax: number;
-      totalExcludingTax: number;
-      vatAmount: number;
-      totalIncludingTax: number;
-    }>;
-    totalExcludingTax: number;
-    totalVat: number;
-    totalIncludingTax: number;
-    notes?: string | null;
-    companyId?: mongoose.Types.ObjectId | null;
-  };
+  const quoteDoc = quote as unknown as QuoteForInvoice & { _id: mongoose.Types.ObjectId; status: string; invoiceId?: mongoose.Types.ObjectId | null };
 
   if (quoteDoc.status !== 'accepted') {
     return { ok: false, status: 400, message: createI18nKey("serverMessages.onlyAcceptedQuotesCanBeInvoiced") };
@@ -442,30 +405,18 @@ async function createInvoiceFromQuote(userId: string, quoteId: string, tenant: T
     };
   }
 
-  const date = new Date();
-  const dueDate = new Date(date.getTime() + 30 * DAY_IN_MS);
+  // Client report 18 Dec 2026 (I4): a quote linked to a cancelled project is no longer invoiced.
+  const projectRefusal = await projectWriteFailure(tenant.companyId, (quoteDoc as { projectId?: mongoose.Types.ObjectId | null }).projectId ?? null, 'finalInvoice');
+  if (projectRefusal) return { ok: false, status: 409, message: projectRefusal.message };
 
-  const created = await createInvoiceWithUniqueNumber({
+  // Client report 18 Dec 2026 (I8): like every invoice a user creates, this one starts as a DRAFT (no number of the
+  // series, editable, deletable) and is numbered when it is issued. It used to take a definitive number at once.
+  const date = new Date();
+  const dueDate = await defaultInvoiceDueDate({ companyId: String(tenant.companyId), date });
+  const created = await createDraftInvoice({
     companyId: tenant.companyId,
-    year: date.getFullYear(),
-    payloadFactory: (invoiceNumber) => ({
-      invoiceNumber,
-      quoteId: quoteDoc._id,
-      quoteNumber: quoteDoc.quoteNumber,
-      date,
-      dueDate,
-      status: 'unpaid',
-      clientId: quoteDoc.clientId,
-      clientSnapshot: quoteDoc.clientSnapshot,
-      lineItems: quoteDoc.lineItems,
-      totalExcludingTax: quoteDoc.totalExcludingTax,
-      totalVat: quoteDoc.totalVat,
-      totalIncludingTax: quoteDoc.totalIncludingTax,
-      depositPercentage: 100,
-      notes: quoteDoc.notes ?? null,
-      userId: toObjectId(userId),
-      companyId: tenant.companyId,
-    }),
+    userId,
+    payload: await quoteToDraftInvoicePayload({ tenant, userId: toObjectId(userId), companyId: tenant.companyId, quote: quoteDoc, date, dueDate }),
   });
 
   await Quote.updateOne(
@@ -482,166 +433,52 @@ async function createInvoiceFromQuote(userId: string, quoteId: string, tenant: T
   };
 }
 
-async function sendInvoiceReminder(userId: string, invoiceId: string, locale: Locale, tenant: TenantScope) {
+/**
+ * Client report 18 Dec 2026 (I14): the dashboard "Envoyer rappel" sends a real reminder (next level of the invoice,
+ * never the formal notice from a one-click action) through lib/reminders/send-manual.ts: same template, same amounts,
+ * same title and same payment link as the reminder dialog and its preview. It used to re-send the invoice e-mail with
+ * the full total as amount due.
+ */
+async function sendInvoiceReminder(params: {
+  userId: string;
+  userLocale?: string | null;
+  invoiceId: string;
+  locale: Locale;
+  tenant: TenantScope;
+  companyId: mongoose.Types.ObjectId | string | null | undefined;
+  appUrl: string;
+}) {
   await ConnectDb();
 
-  if (!mongoose.Types.ObjectId.isValid(invoiceId)) {
+  if (!mongoose.Types.ObjectId.isValid(params.invoiceId)) {
     return { ok: false, status: 400, message: createI18nKey("serverMessages.invalidInvoiceId") };
   }
 
-  const invoice = await Invoice.findOne(scopedFilter(tenant, 'userId', { _id: invoiceId }))
-    .select(
-      '_id invoiceNumber quoteNumber date dueDate status lineItems totalExcludingTax totalVat totalIncludingTax depositPercentage notes stripePaymentLinkId stripeDepositLinkId clientId clientSnapshot'
-    )
-    .lean();
-
+  const invoice = await Invoice.findOne(scopedFilter(params.tenant, 'userId', { _id: params.invoiceId }))
+    .select('_id reminderState')
+    .lean<{ _id: mongoose.Types.ObjectId; reminderState?: { level?: number | null } | null } | null>();
   if (!invoice) {
     return { ok: false, status: 404, message: createI18nKey("serverMessages.invoiceNotFound") };
   }
 
-  const invoiceDoc = invoice as {
-    _id: mongoose.Types.ObjectId;
-    clientId: mongoose.Types.ObjectId;
-    invoiceNumber: string;
-    quoteNumber?: string | null;
-    date?: Date | null;
-    dueDate?: Date | null;
-    status: string;
-    lineItems: Array<{
-      name: string;
-      quantity: number;
-      baseUnitPriceExcludingTax: number;
-      discountPercentage: number;
-      discountAmountExcludingTax: number;
-      vatRate: number;
-      totalExcludingTax: number;
-    }>;
-    totalExcludingTax: number;
-    totalVat: number;
-    totalIncludingTax: number;
-    depositPercentage?: number;
-    notes?: string | null;
-    stripePaymentLinkId?: string | null;
-    stripeDepositLinkId?: string | null;
-    clientSnapshot: {
-      fullName: string;
-      companyName?: string | null;
-      phone?: string | null;
-      address?: string | null;
-      email?: string | null;
-      vatNumber?: string | null;
-    };
-  };
+  const currentLevel = Math.max(0, Math.min(4, Math.round(Number(invoice.reminderState?.level ?? 0)) || 0));
+  const level = Math.max(1, Math.min(3, currentLevel + 1)) as ReminderLevel;
+  const ownerUserId = await resolveCompanyOwnerUserId({ userId: params.userId, companyId: params.companyId ? String(params.companyId) : undefined });
 
-  if (invoiceDoc.status === 'paid') {
-    return { ok: false, status: 400, message: createI18nKey("serverMessages.invoiceIsAlreadyPaid") };
-  }
-
-  const clientDoc = await Client.findOne(scopedFilter(tenant, 'user', { _id: invoiceDoc.clientId }))
-    .select('billingEmail')
-    .lean<{ billingEmail?: string | null } | null>();
-
-  const recipient = clientDoc?.billingEmail?.trim() || invoiceDoc.clientSnapshot.email?.trim();
-  if (!recipient) {
-    return { ok: false, status: 400, message: createI18nKey("serverMessages.clientEmailIsRequiredForReminder") };
-  }
-
-  const appUrl = process.env.NEXT_PUBLIC_APP_URL || 'http://localhost:3000';
-  const depositPercentage = typeof invoiceDoc.depositPercentage === 'number' ? invoiceDoc.depositPercentage : 100;
-  const paymentUrl = depositPercentage < 100
-    ? invoiceDoc.stripeDepositLinkId
-    : invoiceDoc.stripePaymentLinkId;
-  const fallbackPaymentUrl = paymentUrl
-    ? `${appUrl}/invoices`
-    : `${appUrl}/invoices`;
-
-  const amount = new Intl.NumberFormat(locale === 'fr' ? 'fr-FR' : 'en-GB', {
-    style: 'currency',
-    currency: 'EUR',
-  }).format(invoiceDoc.totalIncludingTax / 100);
-
-  // M01: company profile reads are company-scoped.
-  const companyResult = await getCompanyProfileByUserId(
-    tenant,
-    await resolveCompanyOwnerUserId({ userId, companyId: tenant.companyId })
-  );
-  const profile = companyResult.success
-    ? (companyResult.profile as {
-        companyName?: string | null;
-        ownerName?: string | null;
-        address?: string | null;
-        streetNumber?: string | null;
-        streetName?: string | null;
-        postalCode?: string | null;
-        city?: string | null;
-        country?: string | null;
-        phone?: string | null;
-        businessEmail?: string | null;
-        vatNumber?: string | null;
-        logoUrl?: string | null;
-      })
-    : null;
-  const companyName = profile?.companyName || profile?.ownerName || 'CRM';
-
-  const totalExcludingTaxBeforeDiscount = invoiceDoc.lineItems.reduce(
-    (sum, item) => sum + item.baseUnitPriceExcludingTax * item.quantity,
-    0
-  );
-  const totalDiscountExcludingTax = invoiceDoc.lineItems.reduce(
-    (sum, item) => sum + item.discountAmountExcludingTax,
-    0
-  );
-
-  const invoicePdf = React.createElement(InvoicePdfTemplate, {
-    invoice: {
-      invoiceNumber: invoiceDoc.invoiceNumber,
-      quoteNumber: invoiceDoc.quoteNumber ?? null,
-      date: invoiceDoc.date ?? new Date(),
-      dueDate: invoiceDoc.dueDate ?? null,
-      clientSnapshot: extractClientSnapshot(invoiceDoc.clientSnapshot),
-      lineItems: invoiceDoc.lineItems,
-      totalExcludingTaxBeforeDiscount,
-      totalDiscountExcludingTax,
-      totalExcludingTax: invoiceDoc.totalExcludingTax,
-      totalVat: invoiceDoc.totalVat,
-      totalIncludingTax: invoiceDoc.totalIncludingTax,
-      depositPercentage,
-      notes: invoiceDoc.notes ?? null,
-    },
-    company: profile
-      ? {
-          companyName: profile.companyName ?? profile.ownerName ?? 'CRM',
-          ownerName: profile.ownerName ?? null,
-          address: profile.address ?? null,
-          streetNumber: profile.streetNumber ?? null,
-          streetName: profile.streetName ?? null,
-          postalCode: profile.postalCode ?? null,
-          city: profile.city ?? null,
-          country: profile.country ?? null,
-          phone: profile.phone ?? null,
-          businessEmail: profile.businessEmail ?? null,
-          vatNumber: profile.vatNumber ?? null,
-          logoUrl: profile.logoUrl ?? null,
-        }
-      : null,
-    paymentUrl: fallbackPaymentUrl,
-    locale,
-  }) as unknown as React.ReactElement<DocumentProps>;
-
-  const pdfBuffer = await watermarkTestInvoicePdf(invoiceDoc.invoiceNumber, await renderPdfToBuffer(invoicePdf));
-
-  await sendInvoice({
-    to: recipient,
-    clientName: invoiceDoc.clientSnapshot.fullName,
-    invoiceNumber: invoiceDoc.invoiceNumber,
-    paymentUrl: fallbackPaymentUrl,
-    amount,
-    companyName,
-    pdfBuffer,
-    locale,
-    logoUrl: (profile as { logoUrl?: string | null } | null)?.logoUrl ?? null,
+  const result = await sendManualReminder({
+    tenant: params.tenant,
+    companyId: params.companyId,
+    actorUserId: params.userId,
+    ownerUserId: String(ownerUserId),
+    userLocale: params.userLocale,
+    invoiceId: params.invoiceId,
+    input: { level, locale: params.locale },
+    appUrl: params.appUrl,
   });
 
+  if (result.status !== 200) {
+    return { ok: false, status: result.status, message: (result.body.message as string) ?? createI18nKey("serverMessages.invoiceNotFound") };
+  }
   return { ok: true, status: 200, message: createI18nKey("serverMessages.invoiceReminderSent") };
 }
 
@@ -698,7 +535,15 @@ export async function POST(request: NextRequest) {
 
       const trialLimited = await trialEmailPrecheck(auth.companyId);
       if (trialLimited) return trialLimited;
-      const result = await sendInvoiceReminder(auth.user.id, invoiceId, locale, auth.tenant);
+      const result = await sendInvoiceReminder({
+        userId: auth.user.id,
+        userLocale: auth.user.locale,
+        invoiceId,
+        locale,
+        tenant: auth.tenant,
+        companyId: auth.companyId,
+        appUrl: appBaseUrl(request.nextUrl.origin),
+      });
       if (result.ok) await recordTrialEmails(auth.companyId);
       return NextResponse.json({ success: result.ok, message: result.message }, { status: result.status });
     }

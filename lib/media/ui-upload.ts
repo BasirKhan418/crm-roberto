@@ -159,7 +159,7 @@ export function normalizeUploaderDetails(raw: { phase?: unknown; category?: unkn
  */
 export function buildCreateMediaBody(
   details: UploaderDetails,
-  file: { kind: UploadFileKind; storageKey: string; mediaDraftToken: string; capturedAt?: string } | null
+  file: { kind: UploadFileKind; storageKey: string; mediaDraftToken: string; capturedAt?: string; location?: { lat: number; lng: number } | null } | null
 ): { ok: true; body: CreateProjectMediaInput } | { ok: false; errors: Record<string, string> } {
   const raw = {
     kind: file ? file.kind : 'comment',
@@ -167,7 +167,9 @@ export function buildCreateMediaBody(
     category: details.category,
     workItemId: details.workItemId || null,
     comment: (details.comment ?? '').trim() || null,
-    ...(file ? { storageKey: file.storageKey, mediaDraftToken: file.mediaDraftToken, ...(file.capturedAt ? { capturedAt: file.capturedAt } : {}) } : {}),
+    // Client report 18 Dec 2026 I13: a photo made lighter in the browser lost its EXIF block; its GPS position (kept by
+    // the server only when the company stores GPS) travels as the location hint instead.
+    ...(file ? { storageKey: file.storageKey, mediaDraftToken: file.mediaDraftToken, ...(file.capturedAt ? { capturedAt: file.capturedAt } : {}), ...(file.location ? { location: file.location } : {}) } : {}),
   };
   const parsed = createProjectMediaSchema.safeParse(raw);
   if (parsed.success) return { ok: true, body: parsed.data };

@@ -20,8 +20,8 @@ import type { TenderRowRecord } from "@/db/repository/tender";
 import type { TenderIssueCode, TenderRowKind } from "@/lib/tenders/constants";
 import { normalizeSpaces, type RawLine, type SourceRef } from "@/lib/tenders/extract/types";
 import { isNumberingGap, lotNumberOf, numberingLevel, numberingParts, splitNumbering } from "@/lib/tenders/numbering";
-import { isIncludedToken, isMemoToken, isNumberToken, parseMoney, parsePercent, parseQuantity, parseSignedMoney } from "@/lib/tenders/parse-number";
-import { isUnitToken, normalizeUnit } from "@/lib/tenders/units";
+import { isIncludedToken, isMemoToken, isNumberToken, isPlaceholderToken, parseMoney, parsePercent, parseQuantity, parseSignedMoney } from "@/lib/tenders/parse-number";
+import { isAcceptedUnit, isUnitToken, normalizeUnit } from "@/lib/tenders/units";
 
 export const LOW_OCR_CONFIDENCE = 0.75;
 /** Horizontal tolerance (page units) for a wrapped continuation line to align with the description. */
@@ -67,9 +67,16 @@ export type DraftRow = {
   vatRate: number | null;
   /** Client report B3: « PM » line (pour mémoire): quantity 1 at 0 €, never flagged. */
   memo?: boolean;
+  /**
+   * Client report 18 Dec 2026 B3: what the document prints instead of a price: « PM » (pour mémoire) or « Inclus ».
+   * The line is a valid article at 0 € that shows that word, never a line « without price ».
+   */
+  mention?: TenderLineMention;
   /** Client report B3: option / variant, out of the total (becomes a text line of the quote). */
   option?: boolean;
 };
+
+export type TenderLineMention = "pm" | "included";
 
 type Fields = {
   number: string | null;
@@ -82,6 +89,7 @@ type Fields = {
   unitPrice?: number | null;
   vatRate?: number | null;
   memo?: boolean;
+  mention?: TenderLineMention;
   /** The line only fills the description column (a wrapped designation, a title, a note). */
   descriptionOnly?: boolean;
   /** The line carries an amount (price or total column) without a quantity: a total, a recap row. */
@@ -189,8 +197,8 @@ export function cleanOcrDescription(text: string): string {
   );
 }
 
-function readFields(line: RawLine, hasNumberColumn: boolean): Fields {
-  const fields = readRawFields(line, hasNumberColumn);
+function readFields(line: RawLine, hasNumberColumn: boolean, inTable: boolean): Fields {
+  const fields = readRawFields(line, hasNumberColumn, inTable);
   if (typeof line.ocrConfidence !== "number") return fields;
   const quantityText = cleanOcrQuantity(fields.quantityText);
   return {
@@ -203,7 +211,7 @@ function readFields(line: RawLine, hasNumberColumn: boolean): Fields {
   };
 }
 
-function readRawFields(line: RawLine, hasNumberColumn: boolean): Fields {
+function readRawFields(line: RawLine, hasNumberColumn: boolean, inTable: boolean): Fields {
   if (line.columns) {
     const columns = line.columns;
     let number = columns.number ? normalizeSpaces(columns.number) : null;
@@ -235,29 +243,43 @@ function readRawFields(line: RawLine, hasNumberColumn: boolean): Fields {
     }
     // "LOT 01 | — INSTALLATION" in two cells: the dash between the number and the title is not part of the title.
     if (number) description = description.replace(/^[—–-]\s+/, "");
-    const quantityText = columns.quantity ? normalizeSpaces(columns.quantity) : null;
-    // Client report B3: « PM » (pour mémoire) is a valid line at 0 €: quantity 1, price 0.
-    const memo = isMemoToken(quantityText) || (!quantityText && isMemoToken(columns.total ?? null) && Boolean(columns.unit));
-    const quantity = memo ? 1 : typeof line.quantityValue === "number" ? parseQuantity(line.quantityValue) : parseQuantity(quantityText);
-    const unit = columns.unit ? normalizeSpaces(columns.unit) : null;
+    // Client report 18 Dec 2026 B3: a cell that only holds a dash (« — ») is empty.
+    const cellText = (value: string | undefined): string | null => {
+      const clean = value ? normalizeSpaces(value) : "";
+      return clean && !isPlaceholderToken(clean) ? clean : null;
+    };
+    const quantityText = cellText(columns.quantity);
+    const unit = cellText(columns.unit);
+    const priceText = cellText(columns.unitPrice);
+    const totalText = cellText(columns.total);
+    // Client report B3 + 18 Dec 2026 B3: « PM » (pour mémoire) or « Inclus », in the quantity, price or total cell of
+    // an article (a number, a unit or a quantity), is a valid line at 0 €: quantity as written (else 1), price 0.
+    const valueCells = [quantityText, priceText, totalText];
+    const numericQuantity = typeof line.quantityValue === "number" ? parseQuantity(line.quantityValue) : parseQuantity(quantityText);
+    const article = Boolean(number || unit || numericQuantity !== null);
+    const mention: TenderLineMention | null = !article ? null : valueCells.some(isMemoToken) ? "pm" : valueCells.some(isIncludedToken) ? "included" : null;
+    const quantity = mention ? numericQuantity ?? 1 : numericQuantity;
     const prices = priceFields(line, quantity);
-    const roles = Object.keys(columns);
     return {
       number,
       description,
       unit,
       quantity,
-      quantityText,
+      quantityText: mention && numericQuantity === null ? null : quantityText,
       descriptionX: line.x ?? null,
       ...prices,
-      ...(memo ? { memo: true, unitPrice: 0 } : {}),
-      descriptionOnly: roles.every((role) => role === "description"),
-      amountOnly: !quantityText && !unit && Boolean(columns.total || columns.unitPrice),
+      ...(mention ? { mention, unitPrice: 0, ...(mention === "pm" ? { memo: true } : {}) } : {}),
+      // Only a designation: nothing in the number, unit, quantity and price cells (a text that sat in the number
+      // column without being a numbering is a designation too).
+      descriptionOnly: Boolean(description) && !number && !unit && !quantityText && !priceText && !totalText && !columns.vat,
+      amountOnly: !quantityText && !unit && Boolean(totalText || priceText),
     };
   }
 
   const text = normalizeSpaces(line.text);
-  const split = splitNumbering(text);
+  // Client report 18 Dec 2026 B3/B4: « Lot 01 — … » in mixed case is a lot inside the table; above the table it is
+  // the title of the document (text), as before.
+  const split = splitNumbering(text, { upperCaseLotOnly: !inTable });
   let rest = split ? split.rest : text;
   const number = split ? split.number : null;
   let unit: string | null = null;
@@ -310,6 +332,7 @@ export function priceFields(line: RawLine, quantity: number | null): { unitPrice
  */
 function kindOf(fields: Fields): TenderRowKind {
   if (SUBTOTAL_PATTERN.test(fields.description)) return "subtotal";
+  if (fields.mention) return "item";
   if (fields.quantity !== null) return "item";
   if (fields.unit) {
     const valued = Boolean(fields.quantityText) || typeof fields.unitPrice === "number" || Boolean(fields.memo);
@@ -321,11 +344,33 @@ function kindOf(fields: Fields): TenderRowKind {
 /** Client report 17 Dec 2026 B4: a date / signature block line (« Fait à …, le … », « Signature et cachet »). */
 export const SIGNATURE_PATTERN = /^(?:fait [àa]\b|le soussign[ée]|cachet|signature|lu et approuv[ée]|bon pour accord|date et signature|le\s*[….]{2,}|date\s*[:.…])/iu;
 
+/** A title that reads as finished: parentheses closed, no dangling comma, dash or linking word at its end. */
+function isClosedTitle(title: string): boolean {
+  const text = title.trim();
+  if (!text) return false;
+  if ((text.match(/\(/g) ?? []).length !== (text.match(/\)/g) ?? []).length) return false;
+  if (/[,;:(\-–—/&]$/.test(text)) return false;
+  return !/(?:^|[\s'’])(?:de|du|des|d|et|ou|à|au|aux|en|pour|sur|sous|avec|par|la|le|les|l|un|une|of|and|the|for|with)$/iu.test(text);
+}
+
+/**
+ * Client report 18 Dec 2026 B4: a remark printed under a lot / section title (« Surface de toiture mesurée sur
+ * plans : 865,40 m². … » under « LOT 02 — ÉTANCHÉITÉ TOITURE-TERRASSE ») is not the end of that title: the title is
+ * a finished heading in capitals and the line starts a sentence of its own.
+ */
+function startsRemarkUnderTitle(previous: DraftRow, description: string, fields: Fields): boolean {
+  if (previous.kind !== "section" || fields.quantity !== null || fields.unit) return false;
+  const heading = Boolean(lotNumberOf(previous.number)) || !/\p{Ll}/u.test(previous.description);
+  return heading && isClosedTitle(previous.description) && /^\p{Lu}[\p{Ll}'’]/u.test(description);
+}
+
 /** Raw lines → draft rows (no ids yet). `hasNumberColumn`: the source maps a numbering column. */
 export function classifyLines(lines: readonly RawLine[], options: { hasNumberColumn?: boolean } = {}): DraftRow[] {
   const rows: DraftRow[] = [];
+  let inTable = false;
   lines.forEach((line, index) => {
-    const fields = readFields(line, Boolean(options.hasNumberColumn));
+    if (line.columns) inTable = true;
+    const fields = readFields(line, Boolean(options.hasNumberColumn), inTable);
     const description = fields.description || normalizeSpaces(line.text);
     const previous = rows[rows.length - 1];
     const page = line.sourceRef.page ?? null;
@@ -365,7 +410,12 @@ export function classifyLines(lines: readonly RawLine[], options: { hasNumberCol
     // Wrapped designation printed with its quantity on the LAST line (the row has no quantity yet). Outside a table
     // (no columns) two text lines are two paragraphs, and an amount alone (a recap row) is never a continuation.
     const wrapsBeforeQuantity =
-      aligned && previous !== undefined && previous.quantity === null && !fields.amountOnly && (line.columns !== undefined || previous.kind !== "note");
+      aligned &&
+      previous !== undefined &&
+      previous.quantity === null &&
+      !fields.amountOnly &&
+      (line.columns !== undefined || previous.kind !== "note") &&
+      !startsRemarkUnderTitle(previous, description, fields);
     // Client report B4: wrapped designation printed with its quantity on the FIRST line: the next lines only fill the
     // description column and continue the sentence.
     // Client report 17 Dec 2026 B4: a line that only fills the description column, right under an article (same x,
@@ -415,6 +465,7 @@ export function classifyLines(lines: readonly RawLine[], options: { hasNumberCol
       unitPrice: fields.unitPrice ?? null,
       vatRate: fields.vatRate ?? null,
       ...(fields.memo ? { memo: true } : {}),
+      ...(fields.mention ? { mention: fields.mention } : {}),
     });
   });
 
@@ -433,7 +484,8 @@ export function normalizeLotTitles(rows: DraftRow[]): void {
   for (const row of rows) {
     if (row.kind !== "section" && row.kind !== "note") continue;
     if (!row.number && LOT_TITLE_PATTERN.test(row.description)) {
-      const split = splitNumbering(row.description);
+      // A text line « Lot 03 - … » (mixed case) stays the text it was read as; a section title is a lot in any case.
+      const split = splitNumbering(row.description, { upperCaseLotOnly: row.kind === "note" });
       if (!split || !split.rest) continue;
       row.number = split.number;
       row.description = split.rest;
@@ -478,10 +530,15 @@ export function assignLevelsAndIssues(rows: DraftRow[]): void {
       }
     }
     row.unitNormalized = normalizeUnit(row.unit);
+    // Client report 18 Dec 2026 B3: « m².sem » (a known unit per period) is a valid unit; a « PM » / « Inclus » line
+    // needs neither a unit nor a quantity, so it is never flagged for them.
+    const acceptedUnit = isAcceptedUnit(row.unit);
     if (row.kind === "item") {
-      if (!row.unit || !row.unitNormalized) issues.add("unit_unknown");
-      if (row.quantity === null) issues.add("qty_unparsed");
-    } else if (row.unit && !row.unitNormalized) {
+      if (!row.mention) {
+        if (!row.unit || !acceptedUnit) issues.add("unit_unknown");
+        if (row.quantity === null) issues.add("qty_unparsed");
+      }
+    } else if (row.unit && !acceptedUnit) {
       issues.add("unit_unknown");
     }
     if ((row.quantityText && row.quantity === null) || row.ambiguousQuantity) issues.add("qty_unparsed");
@@ -544,6 +601,7 @@ export function finalizeRows(drafts: readonly DraftRow[], makeId: () => string =
       unitPriceExcludingTax: draft.kind === "item" && typeof draft.unitPrice === "number" ? Math.round(draft.unitPrice * 100) : null,
       vatRate: draft.kind === "item" && typeof draft.vatRate === "number" ? draft.vatRate : null,
       ...(draft.kind === "item" && draft.option ? { option: true } : {}),
+      ...(draft.kind === "item" && draft.mention ? { mention: draft.mention } : {}),
       sourceRef,
       confidence: Math.round(draft.confidence * 1000) / 1000,
       issues: draft.issues,

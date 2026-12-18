@@ -1,7 +1,16 @@
 import type { NextConfig } from "next";
 import path from "path";
 
+import { computeBuildStamp } from "./lib/build-stamp";
+
+// Client report 18 Dec 2026 (deployment): the commit and date of this build, shown in the app and in /api/health.
+const buildStamp = computeBuildStamp();
+
 const nextConfig: NextConfig = {
+  env: {
+    NEXT_PUBLIC_BUILD_ID: buildStamp.id,
+    NEXT_PUBLIC_BUILD_DATE: buildStamp.date,
+  },
   turbopack: {
     root: path.join(__dirname),
   },

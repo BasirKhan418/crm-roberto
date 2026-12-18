@@ -1,4 +1,6 @@
 import mongoose from 'mongoose';
+import { isCreditNote, isFullyCredited } from '@/lib/invoices/kind';
+import { isInvoicePastDue } from '@/lib/invoices/overdue';
 import { NextResponse } from 'next/server';
 
 import ConnectDb from '@/db/connectDb';
@@ -75,8 +77,8 @@ export async function GET() {
         .select('_id status createdAt updatedAt')
         .lean<Array<{ _id: mongoose.Types.ObjectId; status?: string; createdAt?: Date | null; updatedAt?: Date | null }>>(),
       Invoice.find(scopedFilter(tenant, 'userId'))
-        .select('_id status dueDate createdAt updatedAt')
-        .lean<Array<{ _id: mongoose.Types.ObjectId; status?: string; dueDate?: Date | null; createdAt?: Date | null; updatedAt?: Date | null }>>(),
+        .select('_id status dueDate createdAt updatedAt invoiceKind totalIncludingTax creditedAmountInclTax')
+        .lean<Array<{ _id: mongoose.Types.ObjectId; status?: string; dueDate?: Date | null; createdAt?: Date | null; updatedAt?: Date | null; invoiceKind?: string | null; totalIncludingTax?: number | null; creditedAmountInclTax?: number | null }>>(),
       Ticket.countDocuments({
         companyId: auth.companyObjectId,
         archivedAt: null,
@@ -104,17 +106,18 @@ export async function GET() {
       return [{ id: String(quote._id), bucket, updatedAt: touchedAt.toISOString() }];
     });
 
-    const invoices: InvoiceSidebarItem[] = invoiceDocs.map((invoice) => {
-      const dueDate = invoice.dueDate ? new Date(invoice.dueDate) : null;
+    // Client report 18 Dec 2026 (I15): the badges follow the rules of the invoice tabs and cards: a credit note and
+    // an invoice cancelled by credit notes are in no bucket; late = due before today.
+    const invoices: InvoiceSidebarItem[] = invoiceDocs.flatMap((invoice) => {
+      if (isCreditNote(invoice) || isFullyCredited(invoice)) return [];
       const isOverdue =
-        (invoice.status === 'unpaid' || invoice.status === 'partial_paid') &&
-        Boolean(dueDate && Number.isFinite(dueDate.getTime()) && dueDate.getTime() < now.getTime());
+        invoice.status === 'overdue' || ((invoice.status === 'unpaid' || invoice.status === 'partial_paid') && isInvoicePastDue(invoice.dueDate ?? null, now));
 
       const bucket: InvoiceSidebarItem['bucket'] =
         invoice.status === 'paid' ? 'paid' : isOverdue ? 'overdue' : 'pending';
 
       const touchedAt = invoice.updatedAt ?? invoice.createdAt ?? now;
-      return { id: String(invoice._id), bucket, updatedAt: touchedAt.toISOString() };
+      return [{ id: String(invoice._id), bucket, updatedAt: touchedAt.toISOString() }];
     });
 
     const tickets: TicketSidebarMeta = {

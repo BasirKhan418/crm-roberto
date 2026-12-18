@@ -49,7 +49,7 @@ export const v3Messages: { en: Record<string, Tree>; fr: Record<string, Tree> } 
       },
       // Client report 17 Dec 2026 B3/B4: overall quote discount.
       globalDiscount: 'Overall discount (%)',
-      globalDiscountHint: 'Applied to the total excl. VAT, after the line discounts.',
+      globalDiscountHint: 'Applied to the total excl. VAT, after the line discounts. The quote and its PDF show it on each line.',
       globalDiscountLine: 'Overall discount {percent}',
       totalBeforeGlobalDiscount: 'Total excl. VAT',
       totalAfterGlobalDiscount: 'Net total excl. VAT',
@@ -133,7 +133,7 @@ export const v3Messages: { en: Record<string, Tree>; fr: Record<string, Tree> } 
       },
       // Client report 17 Dec 2026 B3/B4: remise globale du devis.
       globalDiscount: 'Remise globale (%)',
-      globalDiscountHint: 'Appliquée au total HT, après les remises par ligne.',
+      globalDiscountHint: 'Appliquée au total HT, après les remises par ligne. Le devis et son PDF l’affichent sur chaque ligne.',
       globalDiscountLine: 'Remise globale {percent}',
       totalBeforeGlobalDiscount: 'Total HT',
       totalAfterGlobalDiscount: 'Total HT net',

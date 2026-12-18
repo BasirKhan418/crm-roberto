@@ -4,7 +4,7 @@ import { CustomFieldValuesList } from '@/components/custom-fields/CustomFieldVal
 import { VehicleSnapshotCard } from '@/components/vehicles/VehicleSnapshotCard';
 import type { VehicleSnapshot } from '@/lib/vehicles/format';
 import { WorkflowStepControl } from '@/components/workflows/WorkflowStepControl';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useParams, useRouter } from 'next/navigation';
 
@@ -36,7 +36,7 @@ import {
 import { formatInvoiceDisplayNumber, getInvoiceStatusLabel, translate } from '@/lib/i18n/messages';
 import { hasModuleActionAccess } from '@/lib/route-access';
 import { getPaymentMethodLabel, getPaymentTypeLabel } from '@/lib/payments';
-import { computeQuoteLine, computeQuoteTotalsFromComputedLines } from '@/lib/quote-calculations';
+import { computeQuoteLine, computeQuoteTotalsFromComputedLines, lineMentionOf, lineMentionText } from '@/lib/quote-calculations';
 import { InvoiceStatusBadge, type InvoiceStatus } from '@/components/ui/InvoiceStatusBadge';
 import { isFullyCredited } from '@/lib/invoices/kind';
 import { PriceDisplay } from '@/components/ui/PriceDisplay';
@@ -522,6 +522,18 @@ export default function InvoiceDetailPage() {
   const canSendToClient = Boolean(invoice && !isDraft && (invoice.status !== 'paid' || invoiceKind === 'credit_note'));
   const canCreditNote = Boolean(invoice && !isDraft && invoiceKind !== 'credit_note' && creditedAmount < (invoice?.totalIncludingTax ?? 0));
   const addressMissing = invoice ? clientAddressMissing(invoice.clientSnapshot) : false;
+  // Client report 18 Dec 2026 (I8): « Émettre » and « Créer un avoir » of the list menu open this page with the
+  // dialog of the action (one confirmation step, the same as the buttons of this page). Read once per invoice.
+  const listActionHandledFor = useRef<string | null>(null);
+  useEffect(() => {
+    if (!invoice?._id || listActionHandledFor.current === invoice._id) return;
+    listActionHandledFor.current = invoice._id;
+    const action = new URLSearchParams(window.location.search).get('action');
+    if (!action) return;
+    if (action === 'issue' && isDraft) setIssueOpen(true);
+    if (action === 'credit' && canCreditNote) setCreditOpen(true);
+    window.history.replaceState(null, '', window.location.pathname);
+  }, [invoice?._id, isDraft, canCreditNote]);
   const canManageTickets = hasModuleActionAccess({
     role: user?.role,
     modulePermissions: user?.modulePermissions,
@@ -792,7 +804,9 @@ export default function InvoiceDetailPage() {
                 <DownloadIcon className="size-3.5" />
                 {t.download}
               </Button>
-              <ShareLinkButton resourceType="invoice" resourceId={invoice._id} name={displayInvoiceNumber} className="h-10 w-full justify-start sm:h-9 sm:w-auto sm:justify-center" />
+{!isDraft ? (
+                              <ShareLinkButton resourceType="invoice" resourceId={invoice._id} name={displayInvoiceNumber} className="h-10 w-full justify-start sm:h-9 sm:w-auto sm:justify-center" />
+              ) : null}
               {canCreditNote ? (
                 <Button type="button" variant="outline" size="sm" className="h-10 w-full justify-start sm:h-9 sm:w-auto sm:justify-center" onClick={() => setCreditOpen(true)} data-testid="invoice-credit-note">
                   <FileMinusIcon className="size-3.5" />
@@ -819,9 +833,13 @@ export default function InvoiceDetailPage() {
             <div className="flex flex-wrap items-center gap-2 rounded-xl border border-dashed border-border bg-muted/20 px-3.5 py-2.5 text-sm print:hidden" data-testid="invoice-draft-notice">
               <InvoiceStatusBadge status="draft" locale={locale as Locale} />
               <span className="text-muted-foreground">
-                {locale === 'fr'
-                  ? "Brouillon : modifiable, sans numéro. Le numéro définitif est attribué à l'émission ; la facture ne peut ensuite plus être modifiée ni supprimée."
-                  : 'Draft: editable, no number yet. The final number is given when it is issued; the invoice can then no longer be edited or deleted.'}
+                {invoice.quoteId
+                  ? locale === 'fr'
+                    ? "Brouillon issu d'un devis signé : sans numéro, il reprend les lignes du devis et peut encore être supprimé. Le numéro définitif est attribué à l'émission ; la facture ne peut ensuite plus être modifiée ni supprimée."
+                    : 'Draft from a signed quote: no number yet, it carries the lines of the quote and can still be deleted. The final number is given when it is issued; the invoice can then no longer be edited or deleted.'
+                  : locale === 'fr'
+                    ? "Brouillon : modifiable, sans numéro. Le numéro définitif est attribué à l'émission ; la facture ne peut ensuite plus être modifiée ni supprimée."
+                    : 'Draft: editable, no number yet. The final number is given when it is issued; the invoice can then no longer be edited or deleted.'}
               </span>
             </div>
           ) : null}
@@ -1008,6 +1026,8 @@ export default function InvoiceDetailPage() {
                       }
 
                       const computed = derivedTotals?.lineComputed[index] ?? null;
+                      // Client report 18 Dec 2026 B3: « PM » / « Inclus » of an imported article (from its quote).
+                      const lineMention = lineMentionOf(item as { kind?: string | null; mention?: unknown; baseUnitPriceExcludingTax?: number | null });
 
                       return (
                         <tr key={item._id || `${item.name}-${index}`} className="border-t border-border/60 odd:bg-background even:bg-secondary/10">
@@ -1020,11 +1040,11 @@ export default function InvoiceDetailPage() {
                           </td>
                           <td className="px-3 py-2 text-right">{new Intl.NumberFormat(locale === 'fr' ? 'fr-FR' : 'en-GB', { maximumFractionDigits: 3 }).format(Number(item.quantity) || 0)}</td>
                           {hasLineUnits ? <td className="px-3 py-2" data-testid="line-unit">{item.unit?.trim() || '—'}</td> : null}
-                          <td className="px-3 py-2 text-right"><PriceDisplay cents={computed?.baseUnitPriceExcludingTax ?? item.baseUnitPriceExcludingTax} locale={locale === 'fr' ? 'fr-FR' : 'en-GB'} /></td>
+                          <td className="px-3 py-2 text-right">{lineMention ? <span data-testid="line-mention">{lineMentionText(lineMention, locale)}</span> : <PriceDisplay cents={computed?.baseUnitPriceExcludingTax ?? item.baseUnitPriceExcludingTax} locale={locale === 'fr' ? 'fr-FR' : 'en-GB'} />}</td>
                           <td className="px-3 py-2 text-right">{discountPercentText(computed?.discountPercentage ?? item.discountPercentage, locale)}</td>
                           <td className="px-3 py-2 text-right text-destructive">{(computed?.discountAmountExcludingTax ?? item.discountAmountExcludingTax) > 0 ? <>- <PriceDisplay cents={computed?.discountAmountExcludingTax ?? item.discountAmountExcludingTax} locale={locale === 'fr' ? 'fr-FR' : 'en-GB'} /></> : <span className="text-muted-foreground">—</span>}</td>
                           <td className="px-3 py-2 text-right">{formatPercentNumber(locale, Number(item.vatRate) || 0)}</td>
-                          <td className="px-3 py-2 text-right font-semibold"><PriceDisplay cents={computed?.totalExcludingTax ?? item.totalExcludingTax} locale={locale === 'fr' ? 'fr-FR' : 'en-GB'} /></td>
+                          <td className="px-3 py-2 text-right font-semibold">{lineMention ? lineMentionText(lineMention, locale) : <PriceDisplay cents={computed?.totalExcludingTax ?? item.totalExcludingTax} locale={locale === 'fr' ? 'fr-FR' : 'en-GB'} />}</td>
                         </tr>
                       );
                     })}

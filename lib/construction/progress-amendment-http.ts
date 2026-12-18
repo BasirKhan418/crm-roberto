@@ -10,14 +10,25 @@ import { canViewProjectFinancials } from "@/lib/financials/access";
 import { createI18nKey } from "@/lib/i18n/messages";
 import { assertProjectAccess, type ProjectAccessRow } from "@/lib/projects/access";
 import { failureResponse } from "@/lib/projects/http";
+import type { ProjectWriteAction } from "@/lib/projects/status";
+import { projectReadOnlyResponse } from "@/lib/projects/write-guard";
 import { consumeRateLimit } from "@/lib/rate-limit";
 
 export type Granted = Extract<CompanyRouteAccess, { success: true }>;
 
 /** assertProjectAccess (M06-D6: field staff only on their projects) → the project row, or the 404 response. */
-export async function constructionProjectGate(auth: Granted, projectId: string): Promise<{ ok: true; project: ProjectAccessRow } | { ok: false; response: NextResponse }> {
+/** `write` — client report 18 Dec 2026 I4: no progress, extra work or amendment change on a cancelled / closed project (409). */
+export async function constructionProjectGate(
+  auth: Granted,
+  projectId: string,
+  options: { write?: boolean | ProjectWriteAction } = {}
+): Promise<{ ok: true; project: ProjectAccessRow } | { ok: false; response: NextResponse }> {
   const access = await assertProjectAccess({ companyId: auth.companyObjectId, projectId, userId: auth.user.id, role: auth.user.role });
   if (!access.ok) return { ok: false, response: NextResponse.json({ success: false, message: access.message }, { status: 404 }) };
+  if (options.write) {
+    const refusal = projectReadOnlyResponse(access.project, options.write === true ? "write" : options.write);
+    if (refusal) return { ok: false, response: refusal };
+  }
   return { ok: true, project: access.project };
 }
 

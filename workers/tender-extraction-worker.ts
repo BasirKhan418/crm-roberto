@@ -11,6 +11,7 @@ import { Worker } from "bullmq";
 import { createBullMqConnection } from "../lib/expenses/ocr-queue";
 import { processTenderExtraction } from "../lib/tenders/process";
 import { TENDER_EXTRACTION_QUEUE_NAME, type TenderExtractionJobData } from "../lib/tenders/queue";
+import { logBuildStamp } from "../lib/build-stamp";
 
 loadEnv({ path: ".env.local" });
 loadEnv();
@@ -43,6 +44,7 @@ async function main() {
   process.on("SIGINT", () => void shutdown());
   process.on("SIGTERM", () => void shutdown());
   console.log(`[tender-extraction] worker started on queue ${TENDER_EXTRACTION_QUEUE_NAME} (concurrency ${CONCURRENCY})`);
+  logBuildStamp("tender-extraction"); // Client report 18 Dec 2026: which commit this worker runs
 }
 
 void main().catch((error) => {

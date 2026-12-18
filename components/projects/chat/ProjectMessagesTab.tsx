@@ -29,6 +29,7 @@ const ProjectMessagesWorkspace = dynamic(() => import('@/components/projects/cha
   loading: MessagesLoading,
 });
 
-export function ProjectMessagesTab({ projectId }: { projectId: string }) {
-  return <ProjectMessagesWorkspace projectId={projectId} />;
+/** `readOnly` (client report 18 Dec 2026 I4): a cancelled or closed project — the conversations are read, nothing is posted or changed. */
+export function ProjectMessagesTab({ projectId, readOnly = false }: { projectId: string; readOnly?: boolean }) {
+  return <ProjectMessagesWorkspace projectId={projectId} readOnly={readOnly} />;
 }

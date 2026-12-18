@@ -228,11 +228,11 @@ export function buildFallbackReminderSubject(level: ReminderLevel, invoiceNumber
           : level === 3
             ? 'Rappel : dernier avis avant mise en demeure'
             : 'Rappel : mise en demeure';
-    return `${label} – facture ${formatInvoiceDisplayNumber(locale, invoiceNumber)}`;
+    return `${label} – ${level === 1 ? 'Facture' : 'facture'} ${formatInvoiceDisplayNumber(locale, invoiceNumber)}`;
   }
 
   const label = level === 1 ? 'Reminder' : level === 2 ? 'Reminder: payment follow-up' : level === 3 ? 'Reminder: final notice before formal notice' : 'Reminder: formal notice';
-  return `${label} – invoice ${formatInvoiceDisplayNumber(locale, invoiceNumber)}`;
+  return `${label} – ${level === 1 ? 'Invoice' : 'invoice'} ${formatInvoiceDisplayNumber(locale, invoiceNumber)}`;
 }
 
 export function getTemplateForLevel(
@@ -261,16 +261,18 @@ export function buildBodyPreview(text: string): string {
   return text.slice(0, 280);
 }
 
+/**
+ * Client report 18 Dec 2026 (I14): {{amountDue}} stays the invoice's remaining amount (the figure of the invoice page
+ * and of the PDF); the late fee goes on its own line ({{lateFees}}) and {{totalDue}} is their sum.
+ */
 export function mergeLateFeeIntoVariables(vars: ReminderVariables, lateFeeAmountCents: number, locale: 'en' | 'fr'): ReminderVariables {
   const baseAmountDueCents =
     typeof vars.__amountDueCents === 'number' ? Math.max(0, Math.round(vars.__amountDueCents)) : null;
+  const fee = Math.max(0, Math.round(lateFeeAmountCents));
 
   return {
     ...vars,
-    amountDue:
-      baseAmountDueCents === null
-        ? vars.amountDue
-        : formatCurrencyText(baseAmountDueCents + Math.max(0, lateFeeAmountCents), locale),
-    lateFees: formatLateFeeText(lateFeeAmountCents, locale),
+    totalDue: baseAmountDueCents === null ? vars.amountDue : formatCurrencyText(baseAmountDueCents + fee, locale),
+    lateFees: formatLateFeeText(fee, locale),
   };
 }

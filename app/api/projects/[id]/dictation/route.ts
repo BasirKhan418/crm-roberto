@@ -13,6 +13,7 @@ import { internalError } from "@/lib/projects/http";
 import { getStorageDriver } from "@/lib/storage/driver";
 import { buildCompanyStorageKey } from "@/lib/storage/keys";
 import { assertQuota, normalizeQuotas, QuotaExceededError, recordUsage } from "@/lib/usage/quotas";
+import { projectWriteRefusal } from "@/lib/projects/write-guard";
 
 export const runtime = "nodejs";
 export const maxDuration = 60;
@@ -37,6 +38,10 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
     if (!auth.success) return auth.response;
     const { id } = await params;
     if (!mongoose.isValidObjectId(id)) return fail(404, "serverMessages.notFound");
+    {
+      const readOnly = await projectWriteRefusal(auth.companyObjectId, id, "reservation"); // client report 18 Dec 2026 I4: helper of the restitution report (possible on a closed order)
+      if (readOnly) return readOnly;
+    }
     const projectIds = await accessibleProjectIds({ companyId: auth.companyObjectId, userId: auth.user.id, role: auth.user.role });
     if (projectIds && !projectIds.some((projectId) => String(projectId) === id)) return fail(404, "serverMessages.notFound");
     if (!(await Project.exists({ _id: id, companyId: auth.companyObjectId, deletedAt: null }))) return fail(404, "serverMessages.notFound");

@@ -8,7 +8,7 @@ import type {
   DailyReportStatus,
   DailyReportWeather,
 } from "@/lib/daily-reports/constants";
-import type { MediaItem } from "@/lib/media/ui-gallery";
+import { hasRecentPendingPhoto, type MediaItem } from "@/lib/media/ui-gallery";
 import type { UpsertDailyReportBody } from "@/validators/daily-report.schema";
 
 /**
@@ -39,6 +39,8 @@ export type DailyReportItem = {
   visitors: string | null;
   hasProblems: boolean;
   mediaIds: string[];
+  /** Client report 18 Dec 2026 I13: photos of that day removed from the report. */
+  excludedMediaIds?: string[];
   /** Client report 17 Dec 2026 I13/R27: linked media + the project's photos of that day. */
   photoCount: number;
   status: DailyReportStatus;
@@ -95,12 +97,23 @@ async function fetchDay(url: string): Promise<DailyReportDetailItem | null> {
   }
 }
 
+/** Poll interval of a day whose photos are still being processed. */
+export const DAILY_REPORT_PENDING_POLL_MS = 5000;
+
 export function useDailyReport(projectId: string | null, day: string | null) {
   const { data, error, isLoading, mutate } =
     useSWR<DailyReportDetailItem | null>(
       dailyReportKey(projectId, day),
       fetchDay,
-      { revalidateOnFocus: false },
+      {
+        revalidateOnFocus: false,
+        // Client report 18 Dec 2026 I13: while a photo of the report is still being processed, the day is re-read so
+        // its tile updates by itself (and a photo stuck without a worker is taken over by the server on that read).
+        refreshInterval: (latest) =>
+          latest && hasRecentPendingPhoto(latest.photos, Date.now())
+            ? DAILY_REPORT_PENDING_POLL_MS
+            : 0,
+      },
     );
   return {
     item: data ?? null,

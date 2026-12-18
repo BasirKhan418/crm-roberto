@@ -46,6 +46,8 @@ const ProjectMediaSchema = new mongoose.Schema(
     },
     processingStatus: { type: String, enum: MEDIA_PROCESSING_STATUSES, default: "pending" },
     processingError: { type: String, default: null },
+    // Client report 18 Dec 2026 I13: when the web process last took over a stuck item (lib/media/recover.ts claim).
+    recoveryAt: { type: Date, default: null },
     capturedAt: { type: Date, default: null },
     location: {
       lat: { type: Number, default: null },

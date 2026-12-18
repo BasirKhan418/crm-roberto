@@ -19,7 +19,7 @@ type RouteParams = { params: Promise<{ token: string; threadId: string }> };
 export async function POST(request: NextRequest, { params }: RouteParams) {
   try {
     const { token, threadId } = await params;
-    const guard = await externalGuard(request, token);
+    const guard = await externalGuard(request, token, { write: true });
     if (!guard.ok) return guard.response;
     const { participant, company } = guard.ctx;
     const thread = await findExternalThread({ companyId: participant.companyId, projectId: participant.projectId, participantId: participant._id, threadId });

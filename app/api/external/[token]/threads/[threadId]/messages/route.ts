@@ -49,7 +49,7 @@ export async function GET(request: NextRequest, { params }: RouteParams) {
 export async function POST(request: NextRequest, { params }: RouteParams) {
   try {
     const { token, threadId } = await params;
-    const guard = await externalGuard(request, token, { messagePost: true });
+    const guard = await externalGuard(request, token, { messagePost: true, write: true });
     if (!guard.ok) return guard.response;
     const { participant, company, project } = guard.ctx;
     const thread = await findExternalThread({ companyId: participant.companyId, projectId: participant.projectId, participantId: participant._id, threadId });

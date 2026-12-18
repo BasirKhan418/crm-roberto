@@ -130,6 +130,9 @@ const LineItemSchema = new mongoose.Schema(
     level: { type: Number, default: 0, min: [0, "Level cannot be negative"], max: [6, "Level cannot exceed 6"] },
     unit: { type: String, default: null, trim: true, maxlength: [20, "Unit cannot exceed 20 characters"] },
     sourceRowId: { type: String, default: null },
+    // Client report 18 Dec 2026 B3: « PM » (pour mémoire) / « Inclus » printed instead of « 0,00 € » on an article
+    // without a price. Absent on every other line (no default: older quotes are unchanged).
+    mention: { type: String, enum: { values: ["pm", "included"], message: "Line mention must be pm or included" } },
   },
   { _id: true } 
 );

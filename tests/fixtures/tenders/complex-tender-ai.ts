@@ -3,6 +3,8 @@
  * complex tender, used to mock callOpenAIJson. Built from the deterministic reading of the same lines, with what the
  * AI got wrong for the tester: lot titles as sections WITHOUT a number (« LOT 01 — INSTALLATION DE CHANTIER »), no
  * option flag (the AI schema has none), a « PM » line without quantity and the moins-value with its negative price.
+ * Client report 18 Dec 2026 B3/B4: an « Inclus » line has no quantity and no price either (the AI schema has no
+ * mention), so the tests prove the mention comes from the document, not from the AI.
  */
 import { classifyLines } from "@/lib/tenders/classify";
 import type { RawLine } from "@/lib/tenders/extract/types";
@@ -24,8 +26,8 @@ export function complexTenderAiRows(lines: readonly RawLine[]): AiRow[] {
       description: draft.description,
       unit: item ? draft.unit : null,
       // « PM » (pour mémoire): the AI gives no quantity.
-      quantity: item && !draft.memo ? draft.quantity : null,
-      unitPrice: item && !draft.memo ? draft.unitPrice : null,
+      quantity: item && !draft.memo && !draft.mention ? draft.quantity : null,
+      unitPrice: item && !draft.memo && !draft.mention ? draft.unitPrice : null,
     };
   });
 }

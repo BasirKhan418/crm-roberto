@@ -19,7 +19,7 @@ export async function PATCH(request: NextRequest, { params }: RouteParams) {
     const auth = await authorizeCompanyRoute({ moduleKey: CHAT_MODULE, action: "edit", feature: "construction" });
     if (!auth.success) return auth.response;
     const { id, threadId, messageId } = await params;
-    const gate = await threadGate(auth, id, threadId);
+    const gate = await threadGate(auth, id, threadId, { write: true });
     if (!gate.ok) return gate.response;
     const parsed = editMessageSchema.safeParse(await readJson(request));
     if (!parsed.success) return NextResponse.json(buildValidationError(parsed.error), { status: 400 });
@@ -40,7 +40,7 @@ export async function DELETE(request: NextRequest, { params }: RouteParams) {
     const auth = await authorizeCompanyRoute({ moduleKey: CHAT_MODULE, action: "edit", feature: "construction" });
     if (!auth.success) return auth.response;
     const { id, threadId, messageId } = await params;
-    const gate = await threadGate(auth, id, threadId);
+    const gate = await threadGate(auth, id, threadId, { write: true });
     if (!gate.ok) return gate.response;
     const result = await deleteMessage({ companyId: auth.companyObjectId, thread: gate.thread, messageId, userId: auth.user.id, canManage: auth.permissions.canManage, ipAddress: getClientIp(request) });
     if (!result.success) return chatFailure(result);

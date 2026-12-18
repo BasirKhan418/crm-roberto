@@ -5,7 +5,7 @@ import Link from 'next/link';
 import { useParams, useRouter, useSearchParams } from 'next/navigation';
 import { useEffect, useState } from 'react';
 
-import { ArrowLeftIcon, FileTextIcon, PencilIcon, ReceiptTextIcon, Trash2Icon } from 'lucide-react';
+import { ArrowLeftIcon, FileTextIcon, LockIcon, PencilIcon, ReceiptTextIcon, Trash2Icon } from 'lucide-react';
 import { toast } from 'sonner';
 
 import { CalendarWorkspace } from '@/components/calendar/CalendarWorkspace';
@@ -64,7 +64,7 @@ import { showsConstruction, showsSiteWork, usesVehicles } from '@/lib/industry/m
 import { translate } from '@/lib/i18n/messages';
 import { cn } from '@/lib/utils';
 import type { PermissionModuleKey } from '@/lib/permissions';
-import { canDeleteProject, isReadOnlyProjectStatus } from '@/lib/projects/status';
+import { canDeleteProject, isProjectLockedFor } from '@/lib/projects/status';
 import { PROJECT_TABS, projectTabGroups, type ProjectTab } from '@/lib/projects/tab-groups';
 import { canAccessCrmPath, getDefaultCrmLandingPath, hasModuleActionAccess } from '@/lib/route-access';
 
@@ -223,6 +223,14 @@ export default function ProjectDetailPage() {
   }
   if (!canView) return null;
 
+  // Client report 18 Dec 2026 I4: ONE read-only flag for the whole page. A cancelled or closed ("clôturé") project is
+  // consulted, not changed: every tab below receives this flag and hides its add / edit / order / delete / upload /
+  // send buttons. Two narrower flags follow the server rule (lib/projects/status.ts): a closed project keeps its
+  // completion report and reservations, and (garage) the invoice of the repair order; a cancelled one keeps neither.
+  const readOnly = isProjectLockedFor(project?.status);
+  const completionLocked = isProjectLockedFor(project?.status, 'reservation');
+  const invoicingLocked = isProjectLockedFor(project?.status, 'finalInvoice');
+
   if (!project) {
     return (
       <CrmShell title={termOr(translate(locale, 'projects.entityName'), 'project')}>
@@ -259,7 +267,7 @@ export default function ProjectDetailPage() {
           </div>
           <div className="flex flex-wrap gap-2">
             {/* Garage: the repair order's quote / invoice, prefilled with its customer, vehicle and link. */}
-            {usesVehicles(user) && access('quotes', 'create') ? (
+            {usesVehicles(user) && access('quotes', 'create') && !readOnly ? (
               <Button type="button" variant="outline" asChild data-testid="project-new-quote">
                 <Link href={`/quotes/new?${documentQuery(project)}`}>
                   <ReceiptTextIcon className="size-4" aria-hidden />
@@ -267,7 +275,7 @@ export default function ProjectDetailPage() {
                 </Link>
               </Button>
             ) : null}
-            {usesVehicles(user) && access('invoices', 'create') ? (
+            {usesVehicles(user) && access('invoices', 'create') && !invoicingLocked ? (
               <Button type="button" variant="outline" asChild data-testid="project-new-invoice">
                 <Link href={`/invoices/new?${documentQuery(project)}`}>
                   <FileTextIcon className="size-4" aria-hidden />
@@ -275,7 +283,7 @@ export default function ProjectDetailPage() {
                 </Link>
               </Button>
             ) : null}
-            {canEdit && !isReadOnlyProjectStatus(project.status) ? (
+            {canEdit && !readOnly ? (
               <Button type="button" variant="outline" onClick={() => setFormOpen(true)} data-testid="project-edit">
                 <PencilIcon className="size-4" aria-hidden />
                 {t('edit')}
@@ -289,6 +297,21 @@ export default function ProjectDetailPage() {
             ) : null}
           </div>
         </div>
+
+        {readOnly ? (
+          <div
+            role="status"
+            data-testid="project-read-only-banner"
+            data-status={project.status}
+            className="flex items-start gap-2 rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-sm text-amber-900 dark:border-amber-500/40 dark:bg-amber-500/10 dark:text-amber-200"
+          >
+            <LockIcon className="mt-0.5 size-4 shrink-0" aria-hidden />
+            <div className="min-w-0">
+              <p className="font-semibold">{termLabel(translate(locale, `projects.readOnlyBanner.${project.status === 'cancelled' ? 'cancelledTitle' : 'completedTitle'}`), 'project')}</p>
+              <p>{termLabel(translate(locale, `projects.readOnlyBanner.${project.status === 'cancelled' ? 'cancelledBody' : 'completedBody'}`), 'project')}</p>
+            </div>
+          </div>
+        ) : null}
 
         <Tabs value={tab} onValueChange={selectTab} className="gap-4">
           <div className="sticky top-0 z-10 -mx-1 space-y-1.5 bg-background/95 px-1 py-1 backdrop-blur supports-backdrop-filter:bg-background/80">
@@ -330,8 +353,8 @@ export default function ProjectDetailPage() {
             <TabsContent value="workItems">
               <WorkItemsTab
                 projectId={project._id}
-                canEdit={canEdit}
-                canAdd={canEdit && !sourceQuoteId && project.status !== 'completed' && project.status !== 'cancelled'}
+                canEdit={canEdit && !readOnly}
+                canAdd={canEdit && !sourceQuoteId && !readOnly}
                 canSetPrices={canViewFinancials && access('projects', 'manage')}
               />
             </TabsContent>
@@ -341,10 +364,10 @@ export default function ProjectDetailPage() {
               <TaskWorkspace
                 projectId={project._id}
                 userId={user?.id}
-                canEdit={access('tasks', 'edit')}
-                canCreate={access('tasks', 'create')}
+                canEdit={access('tasks', 'edit') && !readOnly}
+                canCreate={access('tasks', 'create') && !readOnly}
                 canViewProjects={false}
-                canAssignOthers={access('tasks', 'manage')}
+                canAssignOthers={access('tasks', 'manage') && !readOnly}
                 onOpenTask={(taskId) => setQueryParam('task', taskId)}
                 testScope="project-tasks"
               />
@@ -357,9 +380,9 @@ export default function ProjectDetailPage() {
                 testScope="project-calendar"
                 permissions={{
                   // Client report 17 Dec 2026 (I4, browser re-test): a cancelled project's agenda is read-only.
-                  canCreate: access('calendar', 'create') && project.status !== 'cancelled',
-                  canEdit: access('calendar', 'edit') && project.status !== 'cancelled',
-                  canDelete: access('calendar', 'delete') && project.status !== 'cancelled',
+                  canCreate: access('calendar', 'create') && !readOnly,
+                  canEdit: access('calendar', 'edit') && !readOnly,
+                  canDelete: access('calendar', 'delete') && !readOnly,
                   canFilterUsers: false,
                   canViewUsers: access('users', 'view'),
                   canViewTasks: access('tasks', 'view'),
@@ -376,9 +399,9 @@ export default function ProjectDetailPage() {
                 projectId={project._id}
                 testScope="project-documents"
                 permissions={{
-                  canCreate: access('documents', 'create') && project.status !== 'cancelled',
-                  canEdit: access('documents', 'edit') && project.status !== 'cancelled',
-                  canDelete: access('documents', 'delete'),
+                  canCreate: access('documents', 'create') && !readOnly,
+                  canEdit: access('documents', 'edit') && !readOnly,
+                  canDelete: access('documents', 'delete') && !readOnly,
                   canViewProjects: true,
                   canViewClients: access('clients', 'view'),
                 }}
@@ -387,17 +410,17 @@ export default function ProjectDetailPage() {
           ) : null}
           {available.progress ? (
             <TabsContent value="progress">
-              <ProjectProgressTab projectId={project._id} locked={project.status === 'cancelled'} />
+              <ProjectProgressTab projectId={project._id} locked={readOnly} />
             </TabsContent>
           ) : null}
           {available.journal ? (
             <TabsContent value="journal">
-              <ProjectJournalTab projectId={project._id} users={decisionUsers} locked={project.status === 'cancelled'} />
+              <ProjectJournalTab projectId={project._id} users={decisionUsers} locked={readOnly} />
             </TabsContent>
           ) : null}
           {available.amendments ? (
             <TabsContent value="amendments">
-              <ProjectAmendmentsTab projectId={project._id} locked={project.status === 'cancelled'} />
+              <ProjectAmendmentsTab projectId={project._id} locked={readOnly} />
             </TabsContent>
           ) : null}
           {available.billing ? (
@@ -409,6 +432,7 @@ export default function ProjectDetailPage() {
             <TabsContent value="reception">
               <ReceptionTab
                 projectId={project._id}
+                readOnly={readOnly}
                 defaults={{
                   arrivalAt: project.repairOrder?.arrivalAt ?? null,
                   expectedPickupAt: project.repairOrder?.pickupAt ?? project.repairOrder?.expectedCompletionAt ?? null,
@@ -421,24 +445,24 @@ export default function ProjectDetailPage() {
             <TabsContent value="claims">
               <ClaimsList
                 scope={{ projectId: project._id }}
-                canCreate={access('projects', 'create')}
+                canCreate={access('projects', 'create') && !invoicingLocked}
                 createDefaults={{ clientId: String(project.clientId), vehicleId: project.vehicleId ? String(project.vehicleId) : null, projectId: project._id }}
               />
             </TabsContent>
           ) : null}
           {available.completion ? (
             <TabsContent value="completion">
-              <ProjectCompletionTab projectId={project._id} />
+              <ProjectCompletionTab projectId={project._id} locked={completionLocked} />
             </TabsContent>
           ) : null}
           {available.materials ? (
             <TabsContent value="materials">
-              <ProjectMaterialsTab projectId={project._id} locked={isReadOnlyProjectStatus(project.status)} />
+              <ProjectMaterialsTab projectId={project._id} locked={readOnly} />
             </TabsContent>
           ) : null}
           {available.photos ? (
             <TabsContent value="photos">
-              <ProjectPhotosTab projectId={project._id} locked={project.status === 'cancelled'} />
+              <ProjectPhotosTab projectId={project._id} locked={readOnly} />
             </TabsContent>
           ) : null}
           {available.history ? (
@@ -448,14 +472,14 @@ export default function ProjectDetailPage() {
           ) : null}
           {available.messages ? (
             <TabsContent value="messages">
-              <ProjectMessagesTab projectId={project._id} />
+              <ProjectMessagesTab projectId={project._id} readOnly={readOnly} />
             </TabsContent>
           ) : null}
           <TabsContent value="decisions">
-            <ProjectDecisionsTab projectId={project._id} canEdit={canEdit} canViewDocuments={available.documents} users={decisionUsers} />
+            <ProjectDecisionsTab projectId={project._id} canEdit={canEdit && !readOnly} canViewDocuments={available.documents} users={decisionUsers} />
           </TabsContent>
           <TabsContent value="time">
-            <ProjectTimeTab projectId={project._id} canLog={canEdit && project.status !== 'cancelled'} canManage={access('projects', 'manage')} users={decisionUsers} readOnlyReason={project.status === 'cancelled' ? translate(locale, 'projects.cancelledNoWork') : null} />
+            <ProjectTimeTab projectId={project._id} canLog={canEdit && !readOnly} canManage={access('projects', 'manage')} users={decisionUsers} readOnlyReason={readOnly ? translate(locale, project.status === 'cancelled' ? 'projects.readOnlyCancelled' : 'projects.readOnlyCompleted') : null} />
           </TabsContent>
           {available.finance ? (
             <TabsContent value="finance">
@@ -463,7 +487,7 @@ export default function ProjectDetailPage() {
             </TabsContent>
           ) : null}
           <TabsContent value="links">
-            <ProjectLinksTab project={project} summary={summary} canEdit={canEdit && project.status !== 'cancelled'} linkableTypes={linkableTypes} onChanged={mutate} />
+            <ProjectLinksTab project={project} summary={summary} canEdit={canEdit && !readOnly} linkableTypes={linkableTypes} onChanged={mutate} />
           </TabsContent>
         </Tabs>
       </div>
@@ -473,9 +497,9 @@ export default function ProjectDetailPage() {
           key={openTaskId}
           taskId={openTaskId}
           userId={user?.id}
-          canEdit={access('tasks', 'edit')}
-          canDelete={access('tasks', 'delete')}
-          canManage={access('tasks', 'manage')}
+          canEdit={access('tasks', 'edit') && !readOnly}
+          canDelete={access('tasks', 'delete') && !readOnly}
+          canManage={access('tasks', 'manage') && !readOnly}
           onClose={() => setQueryParam('task', null)}
           onChanged={async () => {
             await Promise.all([refreshTasks(), mutate()]);

@@ -5,6 +5,7 @@ import { renderTicketNotificationEmail } from '@/emails/ticketNotificationTempla
 import type { TicketStatus, TicketType } from '@/lib/tickets/constants';
 import { getS3Client } from "@/utils/s3/s3Client";
 import { withInlineLogo } from "@/lib/email-logo";
+import { platformLogoAttachments } from "@/emails/shared/platform-logo";
 
 const MAX_EMAIL_ATTACHMENT_COUNT = 5;
 const MAX_EMAIL_ATTACHMENT_TOTAL_BYTES = 18 * 1024 * 1024;
@@ -118,7 +119,6 @@ export async function sendTicketEmailNotification(input: TicketEmailNotification
     };
   }
 
-  const appUrl = (process.env.NEXT_PUBLIC_APP_URL || process.env.NEXTAUTH_URL || 'https://roberto.devsomeware.com').trim().replace(/\/+$/, '');
   const mailAttachments = await resolveTicketEmailAttachments(input.attachments);
   const { subject, html, text } = renderTicketNotificationEmail({
     action: input.action,
@@ -133,11 +133,11 @@ export async function sendTicketEmailNotification(input: TicketEmailNotification
     messageBody: input.messageBody,
     attachmentCount: input.attachmentCount,
     ticketUrl: input.ticketUrl,
-    brandLogoUrl: `${appUrl}/logo.png`,
   });
 
   // Client report 17 Dec 2026 (I16 follow-up): the company logo is attached inline (read from storage), never a
   // bucket URL the mail app may not load.
+  // Client report 18 Dec 2026 (I16): the ROBY-HUB logo of the header too is inline (it was a remote <app>/logo.png).
   const sent = await withInlineLogo(html, input.companyLogoUrl);
   await transporter.sendMail({
     from: `"ROBY-HUB" <${process.env.EMAIL_USER_V2 || process.env.EMAIL_USER}>`,
@@ -145,7 +145,7 @@ export async function sendTicketEmailNotification(input: TicketEmailNotification
     subject,
     text,
     html: sent.html,
-    attachments: [...mailAttachments, ...sent.attachments],
+    attachments: [...mailAttachments, ...sent.attachments, ...platformLogoAttachments(sent.html)],
   });
 
   return { success: true };

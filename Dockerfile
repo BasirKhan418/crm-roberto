@@ -17,6 +17,11 @@ ARG NEXT_PUBLIC_APP_URL=""
 ARG NEXT_PUBLIC_SITE_URL=""
 ARG NEXT_PUBLIC_VAPID_PUBLIC_KEY=""
 ARG NEXT_PUBLIC_ENABLE_SW=""
+# Build stamp (client report 18 Dec 2026): the image has no .git, so pass the commit, e.g.
+#   docker build --build-arg BUILD_ID=$(git rev-parse --short=8 HEAD) .
+# It is shown in the app's sidebar and in GET /api/health ("dev" when omitted).
+ARG BUILD_ID=""
+ENV BUILD_ID=$BUILD_ID
 ENV NEXT_PUBLIC_APP_URL=$NEXT_PUBLIC_APP_URL \
     NEXT_PUBLIC_SITE_URL=$NEXT_PUBLIC_SITE_URL \
     NEXT_PUBLIC_VAPID_PUBLIC_KEY=$NEXT_PUBLIC_VAPID_PUBLIC_KEY \
@@ -27,9 +32,12 @@ RUN npm run build && rm -rf .next/cache
 
 FROM node:${NODE_VERSION}-bookworm-slim AS runtime
 WORKDIR /app
+# The workers and the scheduler log the same build id at start.
+ARG BUILD_ID=""
 ENV NODE_ENV=production \
     NEXT_TELEMETRY_DISABLED=1 \
-    PORT=3000
+    PORT=3000 \
+    BUILD_ID=$BUILD_ID
 # Non-root user. The workers run TypeScript sources through tsx, so the sources and node_modules (incl. dev tools)
 # ship in the image; tests, docs and env files are excluded by .dockerignore.
 RUN groupadd --system --gid 1001 roby && useradd --system --uid 1001 --gid roby --home-dir /app roby

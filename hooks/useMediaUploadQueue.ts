@@ -1,9 +1,10 @@
 'use client';
 
-import { useCallback, useState } from 'react';
+import { useCallback, useRef, useState } from 'react';
 
 import { apiMessageText } from '@/hooks/business-query';
 import type { TranslationLocale } from '@/lib/i18n/messages';
+import { prepareImageForUpload, type PreparedUpload } from '@/lib/media/downscale';
 import {
   buildCreateMediaBody,
   canReuseDraft,
@@ -29,6 +30,11 @@ export type UploadChip = {
   progress: number;
   /** Translated error of the last attempt. */
   error: string | null;
+  /**
+   * Client report 18 Dec 2026 I13: the file actually uploaded (a lighter JPEG made in the browser, or the original),
+   * kept for a retry so the photo is prepared once.
+   */
+  prepared?: PreparedUpload | null;
   /** Presign result kept for a retry of the finalisation only (canReuseDraft). */
   draft: { storageKey: string; mediaDraftToken: string; signedAt: number; uploaded: boolean } | null;
 };
@@ -80,24 +86,52 @@ export type QueueRunResult = {
 
 /**
  * M06/F3: the uploader's file queue. Each file: POST /media/presign → XHR PUT (progress) → POST /media with the
- * shared details. Files run `concurrency` at a time (1 on phones, 2 on desktop), originals are sent as they are.
+ * shared details. Files run `concurrency` at a time (1 on phones, 2 on desktop).
  * A 402 stops the batch (every remaining file would fail the same way) and is returned for one clear toast.
+ *
+ * Client report 18 Dec 2026 I13:
+ *  - large photos are made lighter in the browser before the upload (lib/media/downscale.ts); a file the browser
+ *    cannot decode is sent as it is;
+ *  - the chips live in a ref (the state only mirrors it), so `read()` always gives the latest statuses, also right
+ *    after an await (a parent form decides to save from them);
+ *  - `settle()` waits for every run still in flight (a per-file retry) and gives the media those runs created, so a
+ *    save can never overtake an upload that is still running.
  */
 export function useMediaUploadQueue(params: { projectId: string; locale: TranslationLocale; notAcceptedText: string; uploadFailedText: string }) {
   const { projectId, locale, notAcceptedText, uploadFailedText } = params;
   const [chips, setChips] = useState<UploadChip[]>([]);
   const [running, setRunning] = useState(false);
+  const chipsRef = useRef<UploadChip[]>([]);
+  const inFlight = useRef(new Set<Promise<QueueRunResult>>());
 
-  const patch = useCallback((id: string, next: Partial<UploadChip>) => {
-    setChips((current) => current.map((chip) => (chip.id === id ? { ...chip, ...next } : chip)));
+  /** The ref is the source of truth (synchronous); the state re-renders the list. */
+  const apply = useCallback((update: (current: UploadChip[]) => UploadChip[]) => {
+    const next = update(chipsRef.current);
+    chipsRef.current = next;
+    setChips(next);
+  }, []);
+
+  const patch = useCallback(
+    (id: string, next: Partial<UploadChip>) => {
+      apply((current) => current.map((chip) => (chip.id === id ? { ...chip, ...next } : chip)));
+    },
+    [apply]
+  );
+
+  /**
+   * Hands the latest chips (not the render snapshot) to `use`. A callback, not a return value: the React Compiler
+   * refuses a memoized function that returns the content of a ref.
+   */
+  const read = useCallback((use: (latest: UploadChip[]) => void): void => {
+    use(chipsRef.current);
   }, []);
 
   const addFiles = useCallback(
     (files: FileList | File[] | null | undefined) => {
       const list = Array.from(files ?? []);
       if (list.length === 0) return;
-      setChips((current) => [
-        ...current,
+      apply((existing) => [
+        ...existing,
         ...list.map((file): UploadChip => {
           const mimeType = mediaMimeType(file);
           const accepted = isAcceptedMediaType(mimeType);
@@ -117,19 +151,28 @@ export function useMediaUploadQueue(params: { projectId: string; locale: Transla
         }),
       ]);
     },
-    [notAcceptedText]
+    [apply, notAcceptedText]
   );
 
-  const remove = useCallback((id: string) => setChips((current) => current.filter((chip) => chip.id !== id || chip.status === 'uploading' || chip.status === 'saving')), []);
-  const clear = useCallback(() => setChips([]), []);
+  const remove = useCallback((id: string) => apply((existing) => existing.filter((chip) => chip.id !== id || chip.status === 'uploading' || chip.status === 'saving')), [apply]);
+  /** Empties the list, except files whose upload is still running (they must not vanish half-way). */
+  const clear = useCallback(() => apply((existing) => existing.filter((chip) => chip.status === 'uploading' || chip.status === 'saving')), [apply]);
 
   /** One file, end to end. */
   const processOne = useCallback(
     async (chip: UploadChip, details: UploaderDetails): Promise<{ ok: boolean; quota: QuotaFailure | null; message: string | null; mediaId?: string | null }> => {
       let draft = canReuseDraft(chip.draft, Date.now()) ? chip.draft : null;
+      // Client report 18 Dec 2026 I13: photos are made lighter once, before the first upload attempt.
+      let prepared = chip.prepared ?? null;
+      if (!prepared) {
+        patch(chip.id, { status: 'uploading', progress: 0, error: null });
+        prepared = chip.kind === 'photo' ? await prepareImageForUpload(chip.file, chip.mimeType) : { file: chip.file, mimeType: chip.mimeType, changed: false, location: null };
+        patch(chip.id, { prepared, ...(prepared.changed ? { name: prepared.file.name || chip.name, sizeBytes: prepared.file.size, mimeType: prepared.mimeType } : {}) });
+      }
+      const upload = { file: prepared.file, name: prepared.changed ? prepared.file.name || chip.name : chip.name, mimeType: prepared.mimeType, sizeBytes: prepared.file.size };
       if (!draft) {
         patch(chip.id, { status: 'uploading', progress: 0, error: null, draft: null });
-        const signed = await postJson(`/api/projects/${projectId}/media/presign`, { fileName: chip.name.slice(0, 200), mimeType: chip.mimeType, sizeBytes: chip.sizeBytes, kind: chip.kind });
+        const signed = await postJson(`/api/projects/${projectId}/media/presign`, { fileName: upload.name.slice(0, 200), mimeType: upload.mimeType, sizeBytes: upload.sizeBytes, kind: chip.kind });
         if (signed.status === 402) {
           const message = errorText(locale, signed);
           patch(chip.id, { status: 'failed', error: message });
@@ -142,7 +185,7 @@ export function useMediaUploadQueue(params: { projectId: string; locale: Transla
           return { ok: false, quota: null, message };
         }
         const signedAt = Date.now();
-        const stored = await putWithProgress(item.uploadUrl, chip.file, chip.mimeType, (progress) => patch(chip.id, { progress }));
+        const stored = await putWithProgress(item.uploadUrl, upload.file, upload.mimeType, (progress) => patch(chip.id, { progress }));
         if (!stored) {
           patch(chip.id, { status: 'failed', error: uploadFailedText });
           return { ok: false, quota: null, message: uploadFailedText };
@@ -150,7 +193,7 @@ export function useMediaUploadQueue(params: { projectId: string; locale: Transla
         draft = { storageKey: item.storageKey, mediaDraftToken: item.mediaDraftToken, signedAt, uploaded: true };
       }
       patch(chip.id, { status: 'saving', progress: 100, draft });
-      const body = buildCreateMediaBody(details, { kind: chip.kind, storageKey: draft.storageKey, mediaDraftToken: draft.mediaDraftToken, capturedAt: captureHint(chip.file, chip.kind, Date.now()) });
+      const body = buildCreateMediaBody(details, { kind: chip.kind, storageKey: draft.storageKey, mediaDraftToken: draft.mediaDraftToken, capturedAt: captureHint(upload.file, chip.kind, Date.now()), location: prepared.location });
       if (!body.ok) {
         const message = apiMessageText(locale, Object.values(body.errors)[0]);
         patch(chip.id, { status: 'failed', error: message });
@@ -171,12 +214,17 @@ export function useMediaUploadQueue(params: { projectId: string; locale: Transla
   );
 
   /** Uploads `targets` (queued or failed chips) with at most `concurrency` in flight. */
-  const run = useCallback(
+  const runNow = useCallback(
     async (targets: UploadChip[], details: UploaderDetails, concurrency: number): Promise<QueueRunResult> => {
-      const pending = targets.filter((chip) => chip.status === 'queued' || (chip.status === 'failed' && isAcceptedMediaType(chip.mimeType)));
+      // Latest status of each target: a file another run already took (uploading / saving / done) is not sent twice.
+      const latest = new Map(chipsRef.current.map((chip) => [chip.id, chip]));
+      const pending = targets
+        .map((chip) => latest.get(chip.id))
+        .filter((chip): chip is UploadChip => Boolean(chip) && (chip!.status === 'queued' || (chip!.status === 'failed' && isAcceptedMediaType(chip!.mimeType))));
       const result: QueueRunResult = { done: 0, failed: 0, quota: null, mediaIds: [], failedIds: [] };
       if (pending.length === 0) return result;
-      setRunning(true);
+      // Claimed synchronously (before any await): a second run started in the same tick skips these files.
+      for (const chip of pending) patch(chip.id, { status: 'uploading', progress: 0, error: null });
       let next = 0;
       let quotaMessage: string | null = null;
       const worker = async () => {
@@ -209,11 +257,38 @@ export function useMediaUploadQueue(params: { projectId: string; locale: Transla
         }
       };
       await Promise.all(Array.from({ length: Math.max(1, Math.min(concurrency, pending.length)) }, worker));
-      setRunning(false);
       return result;
     },
     [patch, processOne, uploadFailedText]
   );
 
-  return { chips, running, addFiles, remove, clear, run };
+  const run = useCallback(
+    (targets: UploadChip[], details: UploaderDetails, concurrency: number): Promise<QueueRunResult> => {
+      setRunning(true);
+      const job: Promise<QueueRunResult> = runNow(targets, details, concurrency)
+        .catch((): QueueRunResult => ({ done: 0, failed: 0, quota: null, mediaIds: [], failedIds: [] }))
+        .finally(() => {
+          inFlight.current.delete(job);
+          if (inFlight.current.size === 0) setRunning(false);
+        });
+      inFlight.current.add(job);
+      return job;
+    },
+    [runNow]
+  );
+
+  /**
+   * Client report 18 Dec 2026 I13: waits for every run still in flight (e.g. a per-file retry started just before the
+   * parent form's save) and returns the media ids those runs created.
+   */
+  const settle = useCallback(async (): Promise<string[]> => {
+    const mediaIds: string[] = [];
+    while (inFlight.current.size > 0) {
+      const results = await Promise.all([...inFlight.current]);
+      for (const result of results) mediaIds.push(...result.mediaIds);
+    }
+    return [...new Set(mediaIds)];
+  }, []);
+
+  return { chips, running, addFiles, remove, clear, run, read, settle };
 }

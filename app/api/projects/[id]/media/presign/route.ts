@@ -19,7 +19,9 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
     const auth = await authorizeCompanyRoute({ moduleKey: "projectMedia", action: "create", feature: "construction" });
     if (!auth.success) return auth.response;
     const { id } = await params;
-    const gate = await projectGate(auth, id, { write: true });
+    // Client report 18 Dec 2026 I4: no upload on a cancelled / closed project, except the delivery note of goods
+    // already ordered (`?purpose=delivery`, the receipt dialog) — the receipt itself stays possible.
+    const gate = await projectGate(auth, id, { write: request.nextUrl.searchParams.get("purpose") === "delivery" ? "orderReceipt" : true });
     if (!gate.ok) return gate.response;
     const parsed = mediaPresignSchema.safeParse(await readJson(request));
     if (!parsed.success) return NextResponse.json(buildValidationError(parsed.error), { status: 400 });

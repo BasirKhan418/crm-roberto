@@ -5,7 +5,9 @@
  * A numbering token must contain a digit, or be a single letter followed by a separator group ("A.1") or by a
  * dash/space and text ("A - Gros oeuvre"); "MUR …" is text, not a number (M04-D9). Pure.
  */
-const NUMBER_PATTERN = /^((?:LOT\s*)?[0-9A-Z]{1,3}(?:[.\-][0-9A-Z]{1,3}){0,5})(\.?)(?=\s|$|[)\-–:])/;
+// Client report 18 Dec 2026 B3/B4: « Lot 01 » / « lot 01 » is a lot like « LOT 01 » (kept as written), and the dash
+// after a number may be an em dash (« LOT 01 — INSTALLATION »).
+const NUMBER_PATTERN = /^((?:(?:LOT|Lot|lot)\s*)?[0-9A-Z]{1,3}(?:[.\-][0-9A-Z]{1,3}){0,5})(\.?)(?=\s|$|[)\-–—:])/;
 
 const POSTAL_CODE_START = /^[A-Z]{1,2}\s?-\s?\d{4,5}(?=\s|$|,)/;
 
@@ -15,17 +17,22 @@ function hasDigit(text: string): boolean {
   return /\d/.test(text);
 }
 
-/** Leading numbering of a text line and the text after it (leading separators "- . : )" removed). */
-export function splitNumbering(text: string): NumberingMatch | null {
+/**
+ * Leading numbering of a text line and the text after it (leading separators "- . : )" removed).
+ * `upperCaseLotOnly`: « Lot 03 - Menuiseries » is text, only « LOT 03 » is a lot (a title paragraph printed above
+ * the table names the document, it is not a section of the table).
+ */
+export function splitNumbering(text: string, options: { upperCaseLotOnly?: boolean } = {}): NumberingMatch | null {
   const trimmed = text.trimStart();
+  if (options.upperCaseLotOnly && /^(?:Lot|lot)\b/.test(trimmed)) return null;
   // Client report 17 Dec 2026 B3/B4: a postal code ("L-9999 Exempleville", "F-75001 Paris", "CH-1200") is not a
   // numbering, not even its letter alone.
   if (POSTAL_CODE_START.test(trimmed)) return null;
   const match = NUMBER_PATTERN.exec(trimmed);
   if (!match) return null;
   const core = match[1];
-  const isLot = /^LOT/.test(core);
-  const withoutLot = core.replace(/^LOT\s*/, "");
+  const isLot = /^LOT/i.test(core);
+  const withoutLot = core.replace(/^LOT\s*/i, "");
   // "LOT" alone (followed by a word) is text: a LOT number needs its own group ("LOT 02", "LOT A").
   if (isLot && !withoutLot) return null;
   const groups = withoutLot.split(/[.\-]/);
@@ -36,7 +43,7 @@ export function splitNumbering(text: string): NumberingMatch | null {
   }
   if (isLot && !hasDigit(core) && groups.every((group) => /^[A-Z]{2,3}$/.test(group))) return null;
   const number = `${core}${match[2]}`;
-  const rest = trimmed.slice(number.length).replace(/^\s*[-–:)]?\s*/, "");
+  const rest = trimmed.slice(number.length).replace(/^\s*[-–—:)]?\s*/, "");
   return { number, rest };
 }
 

@@ -17,6 +17,7 @@ import { usesVehiclesCompany } from "@/lib/industry/company-industry";
 import { accessibleProjectIds } from "@/lib/projects/access";
 import { internalError, readJson } from "@/lib/projects/http";
 import { consumeRateLimit } from "@/lib/rate-limit";
+import { projectWriteRefusal } from "@/lib/projects/write-guard";
 
 type RouteParams = { params: Promise<{ id: string }> };
 type ObjectId = mongoose.Types.ObjectId;
@@ -38,6 +39,10 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
     if (!garageAiAvailable(auth.company.featureFlags)) return fail(403, "garage.assist.errors.optionOff");
     const { id } = await params;
     if (!mongoose.isValidObjectId(id)) return fail(404, "serverMessages.notFound");
+    {
+      const readOnly = await projectWriteRefusal(auth.companyObjectId, id, "reservation"); // client report 18 Dec 2026 I4: helper of the restitution report (possible on a closed order)
+      if (readOnly) return readOnly;
+    }
     const projectIds = await accessibleProjectIds({ companyId: auth.companyObjectId, userId: auth.user.id, role: auth.user.role });
     if (projectIds && !projectIds.some((projectId) => String(projectId) === id)) return fail(404, "serverMessages.notFound");
     const parsed = bodySchema.safeParse((await readJson(request)) ?? {});

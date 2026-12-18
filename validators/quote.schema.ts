@@ -43,6 +43,8 @@ export const structuredLineFields = {
   level: z.preprocess(toNumber, z.number().int().min(0).max(6).optional()),
   unit: z.preprocess(emptyToNull, z.string().trim().max(20).nullable().optional()),
   sourceRowId: z.preprocess(emptyToNull, z.string().trim().max(64).nullable().optional()),
+  // Client report 18 Dec 2026 B3: « PM » / « Inclus » printed instead of a price (articles at 0 € only).
+  mention: z.preprocess(emptyToNull, z.enum(['pm', 'included']).nullable().optional()),
 };
 
 /**

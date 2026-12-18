@@ -31,6 +31,7 @@ import {
 import { createI18nKey } from "@/lib/i18n/messages";
 import { buildPagination, type PaginationMeta } from "@/utils/api/query";
 import type { ClaimDecisionInput, ClaimListQuery, CreateClaimInput, UpdateClaimInput } from "@/validators/insurance-claim.schema";
+import { projectReadOnlyFailure } from "@/lib/projects/write-guard";
 
 type ObjectId = mongoose.Types.ObjectId;
 type Failure = { success: false; status: number; message: string; field?: string; details?: Record<string, unknown> };
@@ -294,12 +295,16 @@ async function checkContact(companyId: ObjectId, id: string | null | undefined, 
   return exists ? null : fail(400, "garage.claims.errors.contactNotFound", field);
 }
 
-async function checkProject(companyId: ObjectId, actor: ClaimActor, projectId: string | null | undefined, clientId: ObjectId, vehicleId: ObjectId): Promise<Failure | null> {
+async function checkProject(companyId: ObjectId, actor: ClaimActor, projectId: string | null | undefined, clientId: ObjectId, vehicleId: ObjectId, alreadyAttached = false): Promise<Failure | null> {
   if (!projectId) return null;
   const filter: Record<string, unknown> = { _id: toId(projectId), companyId, deletedAt: null };
   if (actor.projectIds) filter._id = { $eq: toId(projectId), $in: actor.projectIds };
-  const project = await Project.findOne(filter).select("clientId vehicleId").lean<{ clientId: ObjectId; vehicleId?: ObjectId | null } | null>();
+  const project = await Project.findOne(filter).select("clientId vehicleId status").lean<{ clientId: ObjectId; vehicleId?: ObjectId | null; status?: string | null } | null>();
   if (!project) return fail(400, "garage.claims.errors.projectNotFound", "projectId");
+  // Client report 18 Dec 2026 I4: no insurance claim is attached to a cancelled repair order. A closed one still takes
+  // it: the insurer's file is the billing of the finished repair ("finalInvoice" of the shared guard).
+  const readOnly = alreadyAttached ? null : projectReadOnlyFailure(project, "finalInvoice", "projectId");
+  if (readOnly) return readOnly;
   if (String(project.clientId) !== String(clientId) || (project.vehicleId && String(project.vehicleId) !== String(vehicleId))) return fail(400, "garage.claims.errors.projectMismatch", "projectId");
   return null;
 }
@@ -430,7 +435,7 @@ export async function updateClaim(params: { companyId: ObjectId; actor: ClaimAct
   }
   if (input.projectId !== undefined) {
     if (actor.projectIds && !input.projectId) return fail(400, "garage.claims.errors.projectRequired", "projectId");
-    const failure = await checkProject(companyId, actor, input.projectId, row.clientId, row.vehicleId);
+    const failure = await checkProject(companyId, actor, input.projectId, row.clientId, row.vehicleId, String(input.projectId ?? "") === String(row.projectId ?? ""));
     if (failure) return failure;
     set.projectId = input.projectId ? toId(input.projectId) : null;
     changed.push("projectId");

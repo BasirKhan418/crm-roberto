@@ -36,7 +36,7 @@ import {
   uploaderDetailsSchema,
   type UploaderDetails,
 } from '@/lib/media/ui-upload';
-import type { PendingUploadOutcome } from '@/lib/media/pending-uploads';
+import { uploadAllPending, type PendingUploadOutcome } from '@/lib/media/pending-uploads';
 import { formatBytes } from '@/lib/usage/format';
 import { cn } from '@/lib/utils';
 
@@ -76,6 +76,7 @@ export function MediaUploader({
   ref,
   embedded = false,
   onPendingChange,
+  disabled = false,
 }: {
   projectId: string;
   mode?: UploaderMode;
@@ -88,6 +89,8 @@ export function MediaUploader({
   embedded?: boolean;
   /** Client report 17 Dec 2026 I13/R27: number of files still to upload, after each change. */
   onPendingChange?: (count: number) => void;
+  /** Client report 18 Dec 2026 I13: the parent is saving: no file can be added, removed or retried meanwhile. */
+  disabled?: boolean;
 }) {
   const { locale } = useLocale();
   const t = (key: string, vars?: Record<string, string | number>) => translate(locale, `projectMedia.ui.uploader.${key}`, vars);
@@ -124,7 +127,7 @@ export function MediaUploader({
   }, [workItemQuery, workItems, workItemId]);
 
   const pending = queue.chips.filter((chip) => chip.status !== 'done');
-  const busy = queue.running || formState.isSubmitting;
+  const busy = queue.running || formState.isSubmitting || disabled;
 
   // Client report 17 Dec 2026 I13/R27: the parent shows how many files its save will upload.
   const pendingCount = pending.length;
@@ -134,28 +137,43 @@ export function MediaUploader({
 
   /**
    * Client report 17 Dec 2026 I13/R27: uploads every file not uploaded yet with the details chosen in this uploader.
-   * Files refused by type stay failed and are named; on full success the queue is emptied (nothing stays "queued").
+   * Client report 18 Dec 2026 I13: an upload already running (a "Retry" clicked just before "Save") is awaited first,
+   * the statuses are read from the queue itself (never a render snapshot), any file still not uploaded afterwards is
+   * named and blocks the save, and nothing is removed from the list here: the uploaded files stay shown as done until
+   * the report is saved.
    */
-  async function uploadPending(): Promise<PendingUploadOutcome> {
-    const targets = queue.chips.filter((chip) => chip.status !== 'done');
-    if (targets.length === 0) return { mediaIds: [], failedNames: [], error: null };
-    const parsed = schema.safeParse(form.getValues());
-    if (!parsed.success) {
-      void form.trigger();
-      return { mediaIds: [], failedNames: targets.map((chip) => chip.name), error: apiMessageText(locale, parsed.error.issues[0]?.message ?? null) };
-    }
-    setFilesError(null);
-    const refused = targets.filter((chip) => chip.status === 'failed' && !isAcceptedMediaType(chip.mimeType));
-    const result = await queue.run(targets, normalizeUploaderDetails(parsed.data, mode, garage), uploadConcurrency(isPhone));
-    if (result.quota) toast.error(t('quotaExceeded', quotaNumbers(result.quota, locale)));
-    if (result.done > 0) notifyProjectMediaChanged(projectId);
-    const failedIds = new Set([...result.failedIds, ...refused.map((chip) => chip.id)]);
-    const failedNames = targets.filter((chip) => failedIds.has(chip.id)).map((chip) => chip.name);
-    if (failedNames.length === 0) queue.clear();
-    return { mediaIds: result.mediaIds, failedNames, error: null };
+  /** Latest chips of the queue (never the render snapshot). */
+  function latestChips(): UploadChip[] {
+    let latest: UploadChip[] = [];
+    queue.read((chips) => {
+      latest = chips;
+    });
+    return latest;
   }
 
-  useImperativeHandle(ref, () => ({ pendingCount: () => queue.chips.filter((chip) => chip.status !== 'done').length, uploadPending }));
+  function uploadPending(): Promise<PendingUploadOutcome> {
+    return uploadAllPending<UploadChip>({
+      settleInFlight: () => queue.settle(),
+      chips: latestChips,
+      invalidDetails: () => {
+        const parsed = schema.safeParse(form.getValues());
+        if (parsed.success) return null;
+        void form.trigger();
+        return apiMessageText(locale, parsed.error.issues[0]?.message ?? null);
+      },
+      run: async (targets) => {
+        setFilesError(null);
+        const parsed = schema.safeParse(form.getValues());
+        const details = normalizeUploaderDetails(parsed.success ? parsed.data : form.getValues(), mode, garage);
+        const result = await queue.run(targets, details, uploadConcurrency(isPhone));
+        if (result.quota) toast.error(t('quotaExceeded', quotaNumbers(result.quota, locale)));
+        if (result.done > 0) notifyProjectMediaChanged(projectId);
+        return result;
+      },
+    });
+  }
+
+  useImperativeHandle(ref, () => ({ pendingCount: () => latestChips().filter((chip) => chip.status !== 'done').length, uploadPending }));
 
   function pick(files: FileList | null) {
     setFilesError(null);
@@ -222,7 +240,9 @@ export function MediaUploader({
       if (result.quota) toast.error(t('quotaExceeded', quotaNumbers(result.quota, locale)));
       if (result.done > 0) {
         notifyProjectMediaChanged(projectId);
-        if (othersDone) await finish(result.done, result.mediaIds);
+        // Client report 18 Dec 2026 I13: embedded in a form, a retried file stays in the list (done) and its media is
+        // handed to the form; the list is never emptied behind the form's back.
+        if (othersDone && !embedded) await finish(result.done, result.mediaIds);
         else if (result.mediaIds.length > 0) onUploaded?.(result.mediaIds);
       }
     })();

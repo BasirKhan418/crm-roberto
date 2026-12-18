@@ -28,6 +28,8 @@ export const DAILY_REPORT_SUBCONTRACTORS_MAX = 30;
 export const DAILY_REPORT_HEADCOUNT_MAX = 500;
 export const DAILY_REPORT_WORK_ITEMS_MAX = 100;
 export const DAILY_REPORT_MEDIA_MAX = 30;
+/** Client report 18 Dec 2026 I13: same-day photos one report may leave out. */
+export const DAILY_REPORT_EXCLUDED_MEDIA_MAX = 200;
 /** A weather stoppage is at most one working day. */
 export const DAILY_REPORT_STOPPAGE_HOURS_MAX = 24;
 export const DAILY_REPORT_TEMPERATURE_MIN = -50;

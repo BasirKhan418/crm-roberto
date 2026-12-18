@@ -98,6 +98,7 @@ export async function sendExternalDigests(params: {
           to: participant.email,
           participantName: participant.name,
           companyName: params.company.name,
+          companyId: params.companyId, // Client report 18 Dec 2026 (I16): the company logo, inline
           projectName: params.project.name,
           messages: rows.reverse().map((row) => ({ author: row.author?.displayName || params.company.name, thread: titles.get(String(row.threadId)) ?? "", excerpt: excerptOf(row.body, row.kind, locale), at: row.createdAt })),
           moreCount: Math.max(0, total - rows.length),

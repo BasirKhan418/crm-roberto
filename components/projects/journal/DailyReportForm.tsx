@@ -1,11 +1,19 @@
 "use client";
 
-import { useCallback, useId, useMemo, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useId,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 
 import { ImageIcon, Loader2Icon, PlusIcon, XIcon } from "lucide-react";
 import { toast } from "sonner";
 
 import {
+  ReportPhotoImage,
   journalT,
   weatherIconOf,
 } from "@/components/projects/journal/journal-shared";
@@ -34,7 +42,10 @@ import {
 import { zonedDay } from "@/lib/calendar/view";
 import { staffCount } from "@/lib/daily-reports/helpers";
 import { translatePlural } from "@/lib/i18n/plural";
-import { uploadPendingThenSave } from "@/lib/media/pending-uploads";
+import {
+  unsavedPhotoCount,
+  uploadPendingThenSave,
+} from "@/lib/media/pending-uploads";
 import { cn } from "@/lib/utils";
 import {
   upsertDailyReportSchema,
@@ -56,7 +67,12 @@ const numberText = (value: number | null | undefined) =>
  * Client report 17 Dec 2026 I13/R27: the uploader sits OUTSIDE the report <form> (no nested forms) and has no "Send"
  * button of its own: "Save the report" first uploads every file still queued (with the phase / category / work item
  * chosen in the uploader), then saves with the new media ids. A file that fails blocks the save with an error naming
- * it. The report also shows the project's photos of that day (Documents › Photos), which cannot be removed here.
+ * it. The report also shows the project's photos of that day (Documents › Photos).
+ *
+ * Client report 18 Dec 2026 I13: every photo of the report can be removed here; a removed photo of the day is
+ * remembered (excludedMediaIds), so it does not come back. A photo is shown from its original while its thumbnail is
+ * not ready. The save waits for an upload still running (a retry), no file can be added / removed during the save, and
+ * the panel is told how many photos are not saved yet (it asks before closing).
  */
 export function DailyReportForm({
   projectId,
@@ -64,12 +80,15 @@ export function DailyReportForm({
   initial,
   users,
   onSaved,
+  onUnsavedPhotosChange,
 }: {
   projectId: string;
   day: string;
   initial: DailyReportDetailItem | null;
   users: UserOption[] | null;
   onSaved: (item: DailyReportItem) => void;
+  /** Client report 18 Dec 2026 I13: photos picked or uploaded here that the saved report does not hold yet. */
+  onUnsavedPhotosChange?: (count: number) => void;
 }) {
   const { locale } = useLocale();
   const t = journalT(locale);
@@ -115,6 +134,13 @@ export function DailyReportForm({
   const [deliveries, setDeliveries] = useState(initial?.deliveries ?? "");
   const [visitors, setVisitors] = useState(initial?.visitors ?? "");
   const [mediaIds, setMediaIds] = useState<string[]>(initial?.mediaIds ?? []);
+  // Client report 18 Dec 2026 I13: photos of the day removed from this report (sent back with every save).
+  const [excludedIds, setExcludedIds] = useState<string[]>(
+    initial?.excludedMediaIds ?? [],
+  );
+  const [savedMediaIds, setSavedMediaIds] = useState<string[]>(
+    initial?.mediaIds ?? [],
+  );
   const [showUploader, setShowUploader] = useState(false);
   // Client report 17 Dec 2026 I13/R27: once opened, the uploader stays mounted (hidden) so its queue is never lost.
   const [uploaderMounted, setUploaderMounted] = useState(false);
@@ -170,8 +196,25 @@ export function DailyReportForm({
     Boolean(photo.capturedAt) &&
     zonedDay(new Date(photo.capturedAt as string)) === day;
   const existingPhotos = (initial?.photos ?? []).filter(
-    (photo) => mediaIds.includes(photo._id) || isSameDay(photo),
+    (photo) =>
+      mediaIds.includes(photo._id) ||
+      (isSameDay(photo) && !excludedIds.includes(photo._id)),
   );
+  const removePhoto = (photo: { _id: string; capturedAt: string | null }) => {
+    setMediaIds((list) => list.filter((id) => id !== photo._id));
+    if (isSameDay(photo))
+      setExcludedIds((list) => [...new Set([...list, photo._id])]);
+  };
+  // Client report 18 Dec 2026 I13: what would be lost if the panel closed now.
+  const unsavedPhotos = unsavedPhotoCount({
+    pendingFiles: pendingPhotos,
+    mediaIds,
+    savedMediaIds,
+  });
+  useEffect(() => {
+    onUnsavedPhotosChange?.(unsavedPhotos);
+  }, [onUnsavedPhotosChange, unsavedPhotos]);
+  useEffect(() => () => onUnsavedPhotosChange?.(0), [onUnsavedPhotosChange]);
   const newPhotoCount = mediaIds.filter(
     (id) => !(initial?.photos ?? []).some((photo) => photo._id === id),
   ).length;
@@ -204,6 +247,7 @@ export function DailyReportForm({
     deliveries,
     visitors,
     mediaIds: ids,
+    excludedMediaIds: excludedIds.filter((id) => !ids.includes(id)),
   });
 
   /** Shows the schema issues of a body; true when the body is valid. */
@@ -231,7 +275,17 @@ export function DailyReportForm({
     // Client report 17 Dec 2026 I13/R27: the queued photos are uploaded first, then the report is saved with them.
     const outcome = await uploadPendingThenSave({
       mediaIds,
-      uploadPending: uploader ? () => uploader.uploadPending() : null,
+      // Client report 18 Dec 2026 I13: the created media are kept in the form at once, whatever happens next.
+      uploadPending: uploader
+        ? async () => {
+            const uploaded = await uploader.uploadPending();
+            if (uploaded.mediaIds.length > 0)
+              setMediaIds((current) => [
+                ...new Set([...current, ...uploaded.mediaIds]),
+              ]);
+            return uploaded;
+          }
+        : null,
       save: async (ids) => {
         setUploading(false);
         const body = bodyWith(ids);
@@ -271,6 +325,8 @@ export function DailyReportForm({
       );
       return;
     }
+    setSavedMediaIds(outcome.mediaIds);
+    onUnsavedPhotosChange?.(0);
     toast.success(t("ui.saved"));
     onSaved(result.data.item);
   }
@@ -647,34 +703,17 @@ export function DailyReportForm({
                 }
                 data-testid="daily-report-photo"
               >
-                {photo.urls.thumb ? (
-                  // eslint-disable-next-line @next/next/no-img-element -- presigned private thumbnail (302), lazy
-                  <img
-                    src={photo.urls.thumb}
-                    alt={photo.title ?? ""}
-                    loading="lazy"
-                    decoding="async"
-                    className="size-full object-cover"
-                  />
-                ) : (
-                  <span className="flex size-full items-center justify-center text-muted-foreground">
-                    <ImageIcon className="size-5" aria-hidden />
-                  </span>
-                )}
-                {isSameDay(photo) ? null : (
-                  <button
-                    type="button"
-                    className="absolute top-1 right-1 flex size-8 items-center justify-center rounded-full bg-background/90 shadow focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none"
-                    aria-label={f("removePhoto")}
-                    onClick={() =>
-                      setMediaIds((list) =>
-                        list.filter((id) => id !== photo._id),
-                      )
-                    }
-                  >
-                    <XIcon className="size-4" aria-hidden />
-                  </button>
-                )}
+                <ReportPhotoImage photo={photo} locale={locale} />
+                <button
+                  type="button"
+                  className="absolute top-1 right-1 flex size-8 items-center justify-center rounded-full bg-background/90 shadow focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none disabled:opacity-50"
+                  aria-label={f("removePhoto")}
+                  disabled={saving}
+                  onClick={() => removePhoto(photo)}
+                  data-testid="daily-report-photo-remove"
+                >
+                  <XIcon className="size-4" aria-hidden />
+                </button>
               </li>
             ))}
           </ul>
@@ -699,7 +738,7 @@ export function DailyReportForm({
               className="text-sm text-muted-foreground"
               data-testid="daily-report-new-photos"
             >
-              {plural("newPhotos", newPhotoCount)}
+              {plural("uploadedNotSaved", newPhotoCount)}
             </span>
           ) : null}
         </div>
@@ -709,6 +748,7 @@ export function DailyReportForm({
               ref={uploaderRef}
               embedded
               projectId={projectId}
+              disabled={saving}
               onPendingChange={onPendingChange}
               onUploaded={(ids) =>
                 setMediaIds((current) => [...new Set([...current, ...ids])])

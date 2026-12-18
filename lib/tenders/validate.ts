@@ -213,6 +213,28 @@ export function mergeAiRows(params: { lines: readonly RawLine[]; deterministic: 
         continue;
       }
       const draft = aiDraft(row, lines, check.agreement);
+      // Client report 18 Dec 2026 B3/B4: in a table whose columns were mapped, the rule-based reading decides the
+      // structure (kind, number, unit, quantity, price, « PM » / « Inclus », option); the AI only tells which
+      // wrapped lines belong together. It never merges two articles / titles the columns keep apart.
+      const lineSet = new Set(row.sourceLineIndexes);
+      const columnMapped = row.sourceLineIndexes.every((index) => lines[index]?.columns !== undefined);
+      const inside = [...new Set(sources)].filter((source) => source.sourceLineIndexes.every((index) => lineSet.has(index)));
+      if (columnMapped && inside.filter((source) => source.kind !== "note").length > 1) continue;
+      const main = columnMapped ? inside.find((source) => source.sourceLineIndexes[0] === row.sourceLineIndexes[0]) : undefined;
+      if (main) {
+        draft.kind = main.kind;
+        draft.number = main.number;
+        draft.unit = main.unit;
+        draft.quantity = main.quantity;
+        draft.quantityText = main.quantityText;
+        draft.ambiguousQuantity = main.ambiguousQuantity;
+        draft.unitPrice = main.unitPrice;
+        draft.vatRate = main.vatRate;
+        if (main.memo) draft.memo = true;
+        if (main.mention) draft.mention = main.mention;
+        if (main.option) draft.option = true;
+        if (inside.length === 1 && main.sourceLineIndexes.length === row.sourceLineIndexes.length) draft.description = main.description;
+      }
       if (draft.kind === "item") {
         // v3 C11: prices the deterministic pass read on these lines are kept when the AI gave none.
         const priced = sources.find((source) => source.unitPrice !== null || source.vatRate !== null);
@@ -226,6 +248,13 @@ export function mergeAiRows(params: { lines: readonly RawLine[]; deterministic: 
           draft.memo = true;
           if (draft.quantity === null) draft.quantity = memo.quantity ?? 1;
           if (draft.unitPrice === null) draft.unitPrice = 0;
+        }
+        // Client report 18 Dec 2026 B3: « PM » / « Inclus » stays a mention at 0 €.
+        const mentioned = sources.find((source) => source.mention && source.kind === "item");
+        if (mentioned && !draft.mention && !(typeof draft.unitPrice === "number" && draft.unitPrice !== 0)) {
+          draft.mention = mentioned.mention;
+          if (draft.quantity === null) draft.quantity = mentioned.quantity ?? 1;
+          draft.unitPrice = 0;
         }
         if (sources.some((source) => source.option)) draft.option = true;
       }

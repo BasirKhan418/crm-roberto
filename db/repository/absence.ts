@@ -219,6 +219,7 @@ async function notifyRequesterOfReview(companyId: ObjectIdT, row: AbsenceRow, ac
       to: recipient.email,
       recipientName: recipient.name ?? "",
       companyName: company?.name ?? "",
+      companyId,
       typeLabel: typeLabel(locale, row.type),
       period: periodOf(row),
       statusLabel: statusLabel(locale, row.status),

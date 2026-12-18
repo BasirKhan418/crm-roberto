@@ -36,16 +36,18 @@ type DialogState = { mode: 'create' } | { mode: 'settings'; threadId: string } |
  * kept in the URL (?thread=<id>, deep links from notifications). projectChat:manage users also get the
  * "Participants" panel (external participants: invite, revoke, renew, copy link).
  */
-export function ProjectMessagesWorkspace({ projectId }: { projectId: string }) {
+export function ProjectMessagesWorkspace({ projectId, readOnly = false }: { projectId: string; readOnly?: boolean }) {
   const { locale } = useLocale();
   const t = (key: string, vars?: Record<string, string | number>) => translate(locale, `projectChat.ui.${key}`, vars);
   const { user, loading: authLoading } = useAuthMe();
   const access = (moduleKey: PermissionModuleKey, action: 'view' | 'create' | 'edit' | 'manage') =>
     hasModuleActionAccess({ role: user?.role, modulePermissions: user?.modulePermissions, moduleKey, action });
-  const canCreate = access('projectChat', 'create');
-  const canEdit = access('projectChat', 'edit');
+  // Client report 18 Dec 2026 I4: on a cancelled / closed project nobody posts, creates a conversation, changes its
+  // settings or shares a photo. A manager still sees the guests (to revoke a link), but cannot invite or edit them.
+  const canCreate = !readOnly && access('projectChat', 'create');
+  const canEdit = !readOnly && access('projectChat', 'edit');
   const canManage = access('projectChat', 'manage');
-  const canShareExternally = access('projectMedia', 'manage');
+  const canShareExternally = !readOnly && access('projectMedia', 'manage');
   const isMobile = useIsMobile();
   const searchParams = useSearchParams();
   const [section, setSection] = useState<Section>('threads');
@@ -198,7 +200,7 @@ export function ProjectMessagesWorkspace({ projectId }: { projectId: string }) {
       ) : null}
 
       {section === 'participants' && canManage ? (
-        <ParticipantsPanel projectId={projectId} locale={locale} externalThreads={externalThreads} onThreadsChanged={() => void mutate()} />
+        <ParticipantsPanel projectId={projectId} locale={locale} externalThreads={externalThreads} onThreadsChanged={() => void mutate()} readOnly={readOnly} />
       ) : isMobile ? (
         activeThread ? (
           // data-fullscreen-view: app/globals.css opens toasts below this view's header (Back, Settings) on phones.

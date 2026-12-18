@@ -1,5 +1,6 @@
 import ConnectEmailClient from "../connectEmailClient";
-import { authEmailLayout } from "./authEmailLayout";
+import { authEmailAttachments, authEmailLayout } from "./authEmailLayout";
+import { emailButton } from "../shared/button";
 
 type Locale = 'en' | 'fr';
 
@@ -84,24 +85,18 @@ export const sendWelcomeEmail = async ({ email, name, locale = 'fr' }: SendWelco
             ${featureRows}
           </table>
 
-          <table cellpadding="0" cellspacing="0" style="margin:0 0 24px;">
-            <tr>
-              <td style="background:#1a2e44;padding:12px 28px;">
-                <a href="${escapeHtml(appUrl)}/dashboard" target="_blank" class="cta-button" style="color:#ffffff !important;text-decoration:none;font-size:14px;font-weight:600;display:block;">
-                  ${labels.cta}
-                </a>
-              </td>
-            </tr>
-          </table>
+          ${emailButton({ href: `${appUrl}/dashboard`, label: labels.cta, radius: 0, paddingY: 12, paddingX: 28, margin: '0 0 24px' })}
 
           <p style="margin:0;font-size:13px;color:#6b7280;">${labels.help}</p>
     `;
 
+    const html = authEmailLayout({ title: labels.subject, locale, content });
     await emailTransporter.sendMail({
       from: `"ROBY-HUB" <${process.env.EMAIL_USER_V2}>`,
       to: email,
       subject: labels.subject,
-      html: authEmailLayout({ title: labels.subject, locale, content }),
+      html,
+      attachments: authEmailAttachments(html),
       text: labels.plainText(name, appUrl),
     });
 

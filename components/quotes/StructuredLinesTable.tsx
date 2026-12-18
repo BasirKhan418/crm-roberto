@@ -7,7 +7,7 @@
 import { PriceDisplay } from '@/components/ui/PriceDisplay';
 import { translate } from '@/lib/i18n/messages';
 import { formatPercentNumber } from '@/lib/i18n/number-format';
-import { buildStructuredRenderRows, formatLineQuantity, normalizeQuoteLineKind, sectionNumberLabel, type QuoteLineComputed } from '@/lib/quote-calculations';
+import { buildStructuredRenderRows, formatLineQuantity, lineMentionOf, lineMentionText, normalizeQuoteLineKind, sectionNumberLabel, type QuoteLineComputed } from '@/lib/quote-calculations';
 
 /** v3 I16: "—" for no discount, otherwise "5,00 %" / "5.00%". */
 export function discountPercentText(value: number | null | undefined, locale: 'en' | 'fr'): string {
@@ -24,6 +24,8 @@ export interface StructuredDetailLine {
   number?: string | null;
   level?: number | null;
   unit?: string | null;
+  /** Client report 18 Dec 2026 B3: « PM » / « Inclus » printed instead of a price. */
+  mention?: string | null;
 }
 
 export interface StructuredLinesLabels {
@@ -39,6 +41,10 @@ export interface StructuredLinesLabels {
 
 interface StructuredLinesTableProps {
   lines: StructuredDetailLine[];
+  /**
+   * The lines as printed: with an overall discount, lib/quote-calculations applyGlobalDiscountToLines spreads it over
+   * the lines (client report 18 Dec 2026 B3: « 3,00 % » on each line, the line discounts add up to the discount).
+   */
   computed: QuoteLineComputed[];
   locale: 'en' | 'fr';
   labels: StructuredLinesLabels;
@@ -104,6 +110,28 @@ export default function StructuredLinesTable({ lines, computed, locale, labels }
             );
           }
           const lineComputed = computed[row.index];
+          // Client report 18 Dec 2026 B3: a « PM » / « Inclus » article prints that word, never « 0,00 € ».
+          const mention = lineMentionOf({ kind: line.kind, mention: line.mention, unitPriceExcludingTax: lineComputed?.unitPriceExcludingTax, baseUnitPriceExcludingTax: lineComputed?.baseUnitPriceExcludingTax });
+          if (mention) {
+            const dash = <span className="text-muted-foreground">—</span>;
+            return (
+              <tr key={line._id || `line-${row.index}`} className="border-t border-border/60" data-row-type="item" data-line-mention={mention}>
+                <td className="whitespace-nowrap px-3 py-2">{line.number ?? ''}</td>
+                <td className="min-w-48 wrap-break-word px-3 py-2 font-medium" style={{ paddingLeft: `${12 + level * 12}px` }}>{line.name}</td>
+                <td className="whitespace-nowrap px-3 py-2">{line.unit || dash}</td>
+                <td className="whitespace-nowrap px-3 py-2 text-right">{line.unit ? formatLineQuantity(line.quantity, locale) : dash}</td>
+                <td className="whitespace-nowrap px-3 py-2 text-right">{dash}</td>
+                {showDiscount ? (
+                  <>
+                    <td className="whitespace-nowrap px-3 py-2 text-right">{dash}</td>
+                    <td className="whitespace-nowrap px-3 py-2 text-right">{dash}</td>
+                  </>
+                ) : null}
+                <td className="whitespace-nowrap px-3 py-2 text-right">{dash}</td>
+                <td className="whitespace-nowrap px-3 py-2 text-right font-semibold" data-testid="line-mention">{lineMentionText(mention, locale)}</td>
+              </tr>
+            );
+          }
           return (
               <tr key={line._id || `line-${row.index}`} className="border-t border-border/60" data-row-type="item">
                 <td className="whitespace-nowrap px-3 py-2">{line.number ?? ''}</td>

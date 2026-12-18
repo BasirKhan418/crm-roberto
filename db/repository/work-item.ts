@@ -38,6 +38,7 @@ import { normalizeQuoteLineKind } from "@/lib/quote-calculations";
 import { MATERIAL_NAME_MAX, MATERIAL_UNIT_MAX } from "@/lib/materials/constants";
 import type { CustomFieldValues } from "@/lib/custom-fields/constants";
 import { createI18nKey } from "@/lib/i18n/messages";
+import { projectReadOnlyFailure } from "@/lib/projects/write-guard";
 import type { ProjectStatusValue } from "@/lib/projects/status";
 import { scopedFilter, type TenantScope } from "@/lib/tenant";
 import { buildWorkItemsFromQuoteLines, materialsPlanFromQuoteLines, type QuoteLineForWorkItem } from "@/lib/work-items/from-quote";
@@ -721,7 +722,10 @@ export async function createManualWorkItem(params: {
   const project = await findVisibleProject({ companyId, access: params.access, id: params.projectId });
   if (!project) return fail(404, "projects.notFound");
   if (project.sourceQuoteId) return fail(409, "workItems.manualNotForQuoteProject");
-  if (project.status === "completed" || project.status === "cancelled") return fail(409, "workItems.projectClosed");
+  {
+    const readOnly = projectReadOnlyFailure(project); // client report 18 Dec 2026 I4: shared guard
+    if (readOnly) return readOnly;
+  }
 
   const existing = await WorkItem.find({ companyId, projectId: project._id, deletedAt: null })
     .select("order number level")
@@ -794,7 +798,13 @@ export async function updateWorkItem(params: {
   const companyId = oid(params.companyId);
   const current = await WorkItem.findOne({ _id: oid(params.id), companyId, deletedAt: null }).lean<WorkItemRecord | null>();
   if (!current) return fail(404, "workItems.notFound");
-  if (!(await findVisibleProject({ companyId, access: params.access, id: String(current.projectId) }))) return fail(404, "workItems.notFound");
+  const project = await findVisibleProject({ companyId, access: params.access, id: String(current.projectId) });
+  if (!project) return fail(404, "workItems.notFound");
+  {
+    // Client report 18 Dec 2026 I4: the work items of a cancelled / closed project are frozen.
+    const readOnly = projectReadOnlyFailure(project);
+    if (readOnly) return readOnly;
+  }
 
   const input = params.input;
   const set: Record<string, unknown> = {};

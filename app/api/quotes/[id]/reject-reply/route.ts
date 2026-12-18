@@ -99,6 +99,9 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
       to: clientEmail,
       clientName: quote.clientSnapshot.fullName,
       companyName,
+      // Client report 18 Dec 2026 (I16): the company logo, inline.
+      logoUrl: (company?.logoUrl as string | null | undefined) ?? null,
+      companyId: access.companyId,
       quoteNumber: quote.quoteNumber,
       messageBody: message,
       quoteAdminUrl: signPageUrl,

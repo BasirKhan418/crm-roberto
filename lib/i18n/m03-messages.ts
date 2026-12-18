@@ -15,6 +15,15 @@ export const m03Messages = {
       concurrentChange: 'The project was changed by someone else. Reload and try again.',
       deleteNotAllowed: 'Only draft or cancelled projects can be deleted.',
       readOnlyClosed: 'A cancelled or closed project is read-only: nothing can be added or changed on it.',
+      // Client report 18 Dec 2026 I4: the one refusal of every write on a cancelled / closed project, and its banner.
+      readOnlyCancelled: 'This project is cancelled: it is read-only.',
+      readOnlyCompleted: 'This project is closed: it is read-only.',
+      readOnlyBanner: {
+        cancelledTitle: 'Cancelled project – read-only',
+        cancelledBody: 'Nothing can be added, changed, ordered or sent any more. Payments, credit notes and the release of reserved stock or retention stay possible.',
+        completedTitle: 'Closed project – read-only',
+        completedBody: 'Nothing can be added, changed, ordered or sent any more. The final invoice, payments, credit notes and lifting the reservations stay possible. An administrator can reopen the project.',
+      },
       cancelledNoWork: 'This project is cancelled and read-only: no more progress, extra work, daily report, hours, photo, document, material, order or invoice can be added.',
       clientLocked: 'The client cannot change while quotes, invoices, expenses or files are linked.',
       linkNotFound: 'Record not found.',
@@ -905,6 +914,15 @@ export const m03Messages = {
       concurrentChange: 'Le projet a été modifié par quelqu’un d’autre. Rechargez et réessayez.',
       deleteNotAllowed: 'Seuls les projets en brouillon ou annulés peuvent être supprimés.',
       readOnlyClosed: 'Un chantier annulé ou clôturé est en lecture seule : plus rien ne peut y être ajouté ni modifié.',
+      // Rapport client du 18 déc. 2026 I4 : le refus unique de toute écriture sur un chantier annulé / clôturé, et son bandeau.
+      readOnlyCancelled: 'Ce chantier est annulé : il est en lecture seule.',
+      readOnlyCompleted: 'Ce chantier est clôturé : il est en lecture seule.',
+      readOnlyBanner: {
+        cancelledTitle: 'Chantier annulé – lecture seule',
+        cancelledBody: 'Plus rien ne peut être ajouté, modifié, commandé ni envoyé. L’enregistrement d’un paiement, l’avoir et la libération du stock réservé ou de la retenue de garantie restent possibles.',
+        completedTitle: 'Chantier clôturé – lecture seule',
+        completedBody: 'Plus rien ne peut être ajouté, modifié, commandé ni envoyé. La facture de solde, les paiements, les avoirs et la levée des réserves restent possibles. Un administrateur peut rouvrir le chantier.',
+      },
       cancelledNoWork: 'Ce chantier est annulé et en lecture seule : plus aucun avancement, travail supplémentaire, rapport journalier, heure, photo, document, matériel, commande ni facture ne peut être ajouté.',
       clientLocked: 'Le client ne peut pas changer tant que des devis, factures, dépenses ou fichiers sont liés.',
       linkNotFound: 'Élément introuvable.',

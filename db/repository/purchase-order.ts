@@ -14,7 +14,7 @@
  * Notifications: po_pending_approval (submit → purchaseOrders:manage holders except the submitter), po_received (the
  * requester), materials_available (project supervisors, when a delivery makes a requirement "available").
  */
-import { isReadOnlyProjectStatus } from "@/lib/projects/status";
+import { projectReadOnlyFailure, projectWriteFailure } from "@/lib/projects/write-guard";
 import mongoose, { type ClientSession } from "mongoose";
 
 import ConnectDb from "@/db/connectDb";
@@ -453,8 +453,9 @@ export async function createPurchaseOrder(params: { companyId: IdLike; scope: Te
   if (!(await checkSupplier(params.scope, input.supplierId))) return fail(400, "purchaseOrders.invalidReference", "supplierId");
   const project = input.projectId ? await checkProject(companyId, params.actor, input.projectId) : null;
   if (input.projectId && !project) return fail(400, "purchaseOrders.invalidReference", "projectId");
-  // Client report 17 Dec 2026 (I4): nothing is ordered for a cancelled or closed project.
-  if (project && isReadOnlyProjectStatus(project.status)) return fail(409, "projects.readOnlyClosed", "projectId");
+  // Client report 18 Dec 2026 I4: nothing is ordered for a cancelled or closed project (shared guard).
+  const readOnly = projectReadOnlyFailure(project, "write", "projectId");
+  if (readOnly) return readOnly;
   const built = await buildLines(companyId, project?._id ?? null, input.lines);
   if (!built.ok) return built.failure;
   const created = await insertOrder({
@@ -480,6 +481,12 @@ export async function updatePurchaseOrder(params: { companyId: IdLike; scope: Te
   const state = nextPurchaseOrderStatus(existing.status, "edit");
   if (!state.ok) return transitionFailure(state.reason);
   const input = params.input;
+  {
+    // Client report 18 Dec 2026 I4: the draft order of a cancelled / closed project cannot be changed (it can still be
+    // deleted or cancelled, and what was already ordered can still be received).
+    const readOnly = await projectWriteFailure(companyId, existing.projectId);
+    if (readOnly) return readOnly;
+  }
   if (input.supplierId && !(await checkSupplier(params.scope, input.supplierId))) return fail(400, "purchaseOrders.invalidReference", "supplierId");
   let projectId = existing.projectId ?? null;
   // Test report v3 I6: a draft moved to another chantier is delivered there unless an address is given.
@@ -487,7 +494,8 @@ export async function updatePurchaseOrder(params: { companyId: IdLike; scope: Te
   if (input.projectId !== undefined) {
     const project = input.projectId ? await checkProject(companyId, params.actor, input.projectId) : null;
     if (input.projectId && !project) return fail(400, "purchaseOrders.invalidReference", "projectId");
-    if (project && String(project._id) !== String(existing.projectId ?? "") && isReadOnlyProjectStatus(project.status)) return fail(409, "projects.readOnlyClosed", "projectId");
+    const targetReadOnly = project && String(project._id) !== String(existing.projectId ?? "") ? projectReadOnlyFailure(project, "write", "projectId") : null;
+    if (targetReadOnly) return targetReadOnly;
     projectId = project?._id ?? null;
     if (project && String(project._id) !== String(existing.projectId ?? "")) movedSiteAddress = siteAddressText(project.siteAddress);
   }
@@ -664,6 +672,12 @@ export async function transitionPurchaseOrder(params: {
     hasReceipts: (existing.receipts ?? []).length > 0,
   });
   if (!state.ok) return transitionFailure(state.reason);
+  {
+    // Client report 18 Dec 2026 I4: an order of a cancelled / closed project is neither submitted nor approved; it can
+    // be rejected or cancelled ("orderCancel").
+    const readOnly = await projectWriteFailure(companyId, existing.projectId, params.action === "submit" || params.action === "approve" ? "write" : "orderCancel");
+    if (readOnly) return readOnly;
+  }
   const actor = oid(params.actor.userId);
   const now = new Date();
   const set: Record<string, unknown> = { status: state.status, updatedBy: actor };
@@ -739,6 +753,10 @@ export async function sendPurchaseOrderToSupplier(params: {
   const action: PurchaseOrderAction = existing.status === "sent" ? "resend" : "send";
   const state = nextPurchaseOrderStatus(existing.status, action);
   if (!state.ok) return transitionFailure(state.reason);
+  {
+    const readOnly = await projectWriteFailure(companyId, existing.projectId); // client report 18 Dec 2026 I4: nothing is sent to the supplier
+    if (readOnly) return readOnly;
+  }
 
   const supplier = await Supplier.findOne(scopedFilter(params.scope, "user", { _id: existing.supplierId }))
     .select("_id fullName companyName contactName email phone streetNumber streetName address postalCode city country vatNumber")
@@ -784,6 +802,7 @@ export async function sendPurchaseOrderToSupplier(params: {
       to: recipients,
       supplierName: supplier ? supplierName(supplier) : "",
       companyName,
+      companyId, // Client report 18 Dec 2026 (I16): the company logo, inline
       purchaseOrderNumber: existing.number,
       orderDate: existing.createdAt ?? claimedAt,
       expectedDeliveryDate: existing.expectedDeliveryDate ?? null,

@@ -16,6 +16,8 @@ import type { CompanyRouteAccess } from "@/lib/company-route-access";
 import { createI18nKey } from "@/lib/i18n/messages";
 import { assertProjectAccess, type ProjectAccessRow } from "@/lib/projects/access";
 import { failureResponse } from "@/lib/projects/http";
+import type { ProjectWriteAction } from "@/lib/projects/status";
+import { projectReadOnlyResponse, projectWriteFailure } from "@/lib/projects/write-guard";
 import { consumeRateLimit } from "@/lib/rate-limit";
 import type { CompanyQuotas } from "@/lib/media/constants";
 import { getCompanyQuotas, quotaExceededResponse, type QuotaExceededError } from "@/lib/usage/quotas";
@@ -39,15 +41,29 @@ export function chatAccessOf(auth: Granted): ChatAccess {
 }
 
 /** assertProjectAccess (M06-D6) → the project row, or the 404 response. */
-export async function projectGate(auth: Granted, projectId: string): Promise<{ ok: true; project: ProjectAccessRow } | { ok: false; response: NextResponse }> {
+/** `write` — client report 18 Dec 2026 I4: a cancelled or closed project takes no new thread, message or guest (409). */
+export async function projectGate(
+  auth: Granted,
+  projectId: string,
+  options: { write?: boolean | ProjectWriteAction } = {}
+): Promise<{ ok: true; project: ProjectAccessRow } | { ok: false; response: NextResponse }> {
   const access = await assertProjectAccess({ companyId: auth.companyId, projectId, userId: auth.user.id, role: auth.user.role });
   if (!access.ok) return { ok: false, response: NextResponse.json({ success: false, message: access.message }, { status: access.status }) };
+  if (options.write) {
+    const refusal = projectReadOnlyResponse(access.project, options.write === true ? "write" : options.write);
+    if (refusal) return { ok: false, response: refusal };
+  }
   return { ok: true, project: access.project };
 }
 
 /** Project gate + visible thread (M06-D10) → 404 otherwise (another company's or a hidden thread looks unknown). */
-export async function threadGate(auth: Granted, projectId: string, threadId: string): Promise<{ ok: true; project: ProjectAccessRow; thread: ThreadRow } | { ok: false; response: NextResponse }> {
-  const gate = await projectGate(auth, projectId);
+export async function threadGate(
+  auth: Granted,
+  projectId: string,
+  threadId: string,
+  options: { write?: boolean | ProjectWriteAction } = {}
+): Promise<{ ok: true; project: ProjectAccessRow; thread: ThreadRow } | { ok: false; response: NextResponse }> {
+  const gate = await projectGate(auth, projectId, options);
   if (!gate.ok) return gate;
   const thread = await findVisibleThread({ companyId: auth.companyObjectId, projectId: gate.project._id, threadId, access: chatAccessOf(auth) });
   if (!thread) return { ok: false, response: NextResponse.json({ success: false, message: createI18nKey("projectChat.threadNotFound") }, { status: 404 }) };
@@ -97,7 +113,7 @@ function tooManyRequests(retryAfterSeconds: number): NextResponse {
  * 20 message posts / minute per IP on POST; then the token → participant / company / project resolution (404
  * otherwise) and the throttled lastSeenAt write. NO session is read: the company comes only from the participant.
  */
-export async function externalGuard(request: NextRequest, rawToken: string, options: { messagePost?: boolean } = {}): Promise<{ ok: true; ctx: ExternalContext; token: string } | { ok: false; response: NextResponse }> {
+export async function externalGuard(request: NextRequest, rawToken: string, options: { messagePost?: boolean; write?: boolean } = {}): Promise<{ ok: true; ctx: ExternalContext; token: string } | { ok: false; response: NextResponse }> {
   const token = safeDecode(rawToken);
   const perToken = await consumeRateLimit({ key: `external:token:${hashExternalToken(token)}`, limit: EXTERNAL_TOKEN_RATE_LIMIT.limit, windowSeconds: EXTERNAL_TOKEN_RATE_LIMIT.windowSeconds });
   if (!perToken.allowed) return { ok: false, response: tooManyRequests(perToken.retryAfterSeconds) };
@@ -110,6 +126,11 @@ export async function externalGuard(request: NextRequest, rawToken: string, opti
   const ctx = await resolveExternalToken(token, now);
   if (!ctx) return { ok: false, response: externalNotFound() };
   await touchParticipantLastSeen(ctx.participant, now);
+  if (options.write) {
+    // Client report 18 Dec 2026 I4: a guest reads the conversations of a cancelled / closed project but posts nothing.
+    const readOnly = await projectWriteFailure(ctx.participant.companyId, ctx.participant.projectId);
+    if (readOnly) return { ok: false, response: externalJson({ success: false, code: readOnly.code, message: readOnly.message }, 409) };
+  }
   return { ok: true, ctx, token };
 }
 

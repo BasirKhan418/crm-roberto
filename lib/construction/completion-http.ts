@@ -23,6 +23,8 @@ import { canViewProjectFinancials } from "@/lib/financials/access";
 import { createI18nKey } from "@/lib/i18n/messages";
 import { assertProjectAccess, type ProjectAccessRow } from "@/lib/projects/access";
 import { failureResponse } from "@/lib/projects/http";
+import type { ProjectWriteAction } from "@/lib/projects/status";
+import { projectReadOnlyResponse } from "@/lib/projects/write-guard";
 import { consumeRateLimit } from "@/lib/rate-limit";
 import { getClientIp } from "@/utils/api/request";
 
@@ -32,9 +34,21 @@ export const COMPLETION_MODULE = "completion" as const;
 export const COMPLETION_PUBLIC_TOKEN_RATE_LIMIT = { limit: 20, windowSeconds: 60 } as const;
 export const COMPLETION_PUBLIC_POST_IP_RATE_LIMIT = { limit: 30, windowSeconds: 60 } as const;
 
-export async function completionGate(auth: Granted, projectId: string): Promise<{ ok: true; project: ProjectAccessRow; restricted: boolean } | { ok: false; response: NextResponse }> {
+/**
+ * `write` — client report 18 Dec 2026 I4: the completion report (reception, its reservations, their lifting and the
+ * signatures) is the "reservation" action: possible on a closed project, refused on a cancelled one (409).
+ */
+export async function completionGate(
+  auth: Granted,
+  projectId: string,
+  options: { write?: boolean | ProjectWriteAction } = {}
+): Promise<{ ok: true; project: ProjectAccessRow; restricted: boolean } | { ok: false; response: NextResponse }> {
   const access = await assertProjectAccess({ companyId: auth.companyObjectId, projectId, userId: auth.user.id, role: auth.user.role });
   if (!access.ok) return { ok: false, response: NextResponse.json({ success: false, message: access.message }, { status: 404 }) };
+  if (options.write) {
+    const refusal = projectReadOnlyResponse(access.project, options.write === true ? "reservation" : options.write);
+    if (refusal) return { ok: false, response: refusal };
+  }
   return { ok: true, project: access.project, restricted: access.restricted };
 }
 

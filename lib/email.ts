@@ -1,5 +1,7 @@
 import ConnectEmailClient from "@/emails/connectEmailClient";
 import { emailLogoImg, withInlineLogo } from "@/lib/email-logo";
+import { emailButton, emailButtonCss } from "@/emails/shared/button";
+import { platformLogoAttachments, platformLogoImg } from "@/emails/shared/platform-logo";
 import { getQuoteEmailTemplate } from "@/emails/quoteEmailTemplate";
 import { formatInvoiceDisplayNumber, getDocumentEmailLanguage, translate, type TranslationLocale } from '@/lib/i18n/messages';
 import { amendmentText, completionText } from '@/lib/garage/additional-work';
@@ -12,6 +14,8 @@ interface BaseSendParams {
   pdfBuffer?: Buffer;
   /** Client report 17 Dec 2026 (I16): the company logo, sent as an inline image (never a remote URL). */
   logoUrl?: string | null;
+  /** Client report 18 Dec 2026 (I16): without `logoUrl`, the logo of this company's profile is used. */
+  companyId?: unknown;
 }
 
 interface SendSignLinkParams extends BaseSendParams {
@@ -140,12 +144,21 @@ function buildDocumentEmailTemplate({
   showPdfAttached = true,
   includeGreeting = true,
   logoUrl = null,
+  showLogo,
+  platformLogo = false,
 }: {
   subject: string;
   companyName: string;
   clientName: string;
   /** Client report 17 Dec 2026 (I16): when set, the header shows the logo (inline attachment, see lib/email-logo). */
   logoUrl?: string | null;
+  /**
+   * Client report 18 Dec 2026 (I16): the header has the logo block even when the URL is not known here (the sender
+   * resolves it from the company and removes the block when there is no logo). Default: only when `logoUrl` is set.
+   */
+  showLogo?: boolean;
+  /** A message of ROBY-HUB itself (licence notices): the platform logo instead of a company's. */
+  platformLogo?: boolean;
   documentLabel: string;
   documentNumber: string;
   details: Array<{ label: string; value: string }>;
@@ -177,14 +190,8 @@ function buildDocumentEmailTemplate({
   const ctaBlock =
     ctaLabel && ctaUrl
       ? // Client report 16 Dec 2026: some mail apps paint links in their own dark blue, which made the label unreadable
-        // on the black button. The colour is set on the cell (bgcolor) and forced on the label itself (span).
-        `<table role="presentation" cellpadding="0" cellspacing="0" style="margin:24px 0 12px;">
-           <tr>
-             <td bgcolor="#1a2e44" style="background:#1a2e44;border-radius:6px;">
-               <a href="${escapeHtml(ctaUrl)}" class="cta-button" style="display:inline-block;background:#1a2e44;color:#ffffff !important;padding:12px 20px;border-radius:6px;text-decoration:none;font-weight:600;"><span style="color:#ffffff !important;">${escapeHtml(ctaLabel)}</span></a>
-             </td>
-           </tr>
-         </table>
+        // on the black button. Client report 18 Dec 2026 (I17): one shared button for every e-mail (emails/shared/button).
+        `${emailButton({ href: ctaUrl, label: ctaLabel, background: "#1a2e44", radius: 6, paddingY: 12, paddingX: 20, margin: "24px 0 12px" })}
          ${ctaNote ? `<p style="margin:0;font-size:12px;color:#6b7280;">${escapeHtml(ctaNote)}</p>` : ""}`
       : "";
 
@@ -209,7 +216,7 @@ function buildDocumentEmailTemplate({
     table { border-spacing:0; border-collapse:collapse; }
     img { border:0; }
     /* Client report 17 Dec 2026 (I17): a visited / hovered button link stays white on the dark button. */
-    a.cta-button, a.cta-button:link, a.cta-button:visited, a.cta-button:hover, a.cta-button:active, a.cta-button span { color:#ffffff !important; text-decoration:none !important; }
+    ${emailButtonCss()}
     @media screen and (max-width: 600px) {
       .main { width:100% !important; }
       .cell { padding:20px 16px !important; }
@@ -224,7 +231,7 @@ function buildDocumentEmailTemplate({
       </tr>
       <tr>
         <td class="cell" style="padding:24px 28px;border-bottom:1px solid #e2e5e9;">
-          ${logoUrl ? emailLogoImg(safeCompanyName, 'display:block;max-width:180px;max-height:60px;height:auto;margin:0 0 8px;') : ''}
+          ${platformLogo ? platformLogoImg(112, 'margin:0 0 8px;') : (showLogo ?? Boolean(logoUrl)) ? emailLogoImg(safeCompanyName, 'display:block;border:0;margin:0 0 8px;') : ''}
           <div style="font-size:20px;font-weight:700;color:#1a2e44;">${safeCompanyName}</div>
         </td>
       </tr>
@@ -298,6 +305,7 @@ async function sendDocumentEmail({
   cc,
   replyTo,
   logoUrl = null,
+  companyId = null,
 }: {
   to: string | string[];
   subject: string;
@@ -305,6 +313,8 @@ async function sendDocumentEmail({
   text: string;
   /** Client report 17 Dec 2026 (I16): the logo the HTML shows (inline attachment; removed when it cannot load). */
   logoUrl?: string | null;
+  /** Client report 18 Dec 2026 (I16): the company whose profile logo is used when `logoUrl` is not given. */
+  companyId?: unknown;
   companyName: string;
   attachmentFilename: string;
   pdfBuffer?: Buffer;
@@ -319,7 +329,7 @@ async function sendDocumentEmail({
   }
 
   const reply = replyAddress(replyTo);
-  const withLogo = await withInlineLogo(html, logoUrl);
+  const withLogo = await withInlineLogo(html, logoUrl, companyId);
   await emailTransporter.sendMail({
     from: `"${senderDisplayName(companyName)}" <${process.env.EMAIL_USER_V2 || process.env.EMAIL_USER}>`,
     to,
@@ -340,6 +350,46 @@ async function sendDocumentEmail({
         : []),
       ...withLogo.attachments,
     ],
+  });
+}
+
+/**
+ * Client report 18 Dec 2026 (I16): sends a layout e-mail that has no document attached (reminders to staff, links,
+ * invitations…) with the company's logo inline. The logo block of the HTML is removed when there is no logo, so the
+ * company name stays as text and no e-mail ever shows a broken image.
+ */
+async function sendLayoutEmail({
+  companyName,
+  to,
+  subject,
+  html,
+  text,
+  logoUrl = null,
+  companyId = null,
+  attachments = [],
+}: {
+  companyName: string;
+  to: string;
+  subject: string;
+  html: string;
+  text: string;
+  logoUrl?: string | null;
+  companyId?: unknown;
+  attachments?: Array<{ filename: string; content: Buffer; contentType: string }>;
+}) {
+  const emailTransporter = await ConnectEmailClient();
+  if (!emailTransporter) {
+    throw new Error('Failed to connect to email service');
+  }
+  const withLogo = await withInlineLogo(html, logoUrl, companyId);
+  const all = [...attachments, ...withLogo.attachments];
+  await emailTransporter.sendMail({
+    from: `"${companyName || 'CRM'}" <${process.env.EMAIL_USER_V2 || process.env.EMAIL_USER}>`,
+    to,
+    subject,
+    html: withLogo.html,
+    text,
+    ...(all.length ? { attachments: all } : {}),
   });
 }
 
@@ -389,6 +439,8 @@ export async function sendSignLink({
   locale = "en",
   company = null,
   pdfBuffer,
+  logoUrl = null,
+  companyId = null,
 }: SendSignLinkParams) {
   const subject =
     translate(locale, 'email.sendSignLink.subject', { quoteNumber });
@@ -407,6 +459,8 @@ export async function sendSignLink({
   const messageBody = translate(locale, 'email.sendSignLink.messageBody', { signUrl });
 
   const html = buildDocumentEmailTemplate({
+    showLogo: true,
+    logoUrl: logoUrl ?? company?.logoUrl ?? null,
     subject,
     companyName: company?.companyName || companyName || "CRM",
     clientName,
@@ -430,6 +484,8 @@ export async function sendSignLink({
   const text = messageBody;
 
   return sendDocumentEmail({
+    logoUrl: logoUrl ?? company?.logoUrl ?? null,
+    companyId,
     to,
     subject,
     html,
@@ -598,6 +654,8 @@ export async function sendPurchaseOrder({
   messageBody = null,
   locale = 'fr',
   pdfBuffer,
+  logoUrl = null,
+  companyId = null,
 }: {
   to: string[];
   supplierName: string;
@@ -609,6 +667,9 @@ export async function sendPurchaseOrder({
   messageBody?: string | null;
   locale?: TranslationLocale;
   pdfBuffer: Buffer;
+  /** Client report 18 Dec 2026 (I16): the company logo (inline image): its URL, or the company to read it from. */
+  logoUrl?: string | null;
+  companyId?: unknown;
 }) {
   const formatDay = (value: Date | string) =>
     new Intl.DateTimeFormat(locale === 'fr' ? 'fr-FR' : 'en-GB', { timeZone: 'Europe/Luxembourg', day: '2-digit', month: '2-digit', year: 'numeric' }).format(new Date(value));
@@ -618,6 +679,8 @@ export async function sendPurchaseOrder({
   if (expectedDeliveryDate) details.push({ label: translate(locale, 'purchaseOrders.email.expectedLabel'), value: formatDay(expectedDeliveryDate) });
   if (deliveryAddress) details.push({ label: translate(locale, 'purchaseOrders.email.deliveryAddressLabel'), value: deliveryAddress });
   const html = buildDocumentEmailTemplate({
+    showLogo: true,
+    logoUrl,
     subject,
     companyName,
     clientName: supplierName,
@@ -629,6 +692,8 @@ export async function sendPurchaseOrder({
   });
   const text = [body, '', ...details.map((detail) => `${detail.label}: ${detail.value}`)].join('\n');
   return sendDocumentEmail({
+    logoUrl,
+    companyId,
     to: to.join(', '),
     subject,
     html,
@@ -787,6 +852,8 @@ export async function sendQuoteRejectionNotification({
   rejectionComment,
   quoteDetailUrl,
   locale = 'en',
+  logoUrl = null,
+  companyId = null,
 }: {
   to: string;
   adminName: string;
@@ -796,6 +863,9 @@ export async function sendQuoteRejectionNotification({
   rejectionComment: string | null;
   quoteDetailUrl: string;
   locale?: TranslationLocale;
+  /** Client report 18 Dec 2026 (I16): the company logo (inline image): its URL, or the company to read it from. */
+  logoUrl?: string | null;
+  companyId?: unknown;
 }) {
   const subject = translate(locale, 'email.rejection.subject', { quoteNumber, clientName });
 
@@ -810,6 +880,8 @@ export async function sendQuoteRejectionNotification({
   });
 
   const html = buildDocumentEmailTemplate({
+    showLogo: true,
+    logoUrl,
     subject,
     companyName,
     clientName: adminName,
@@ -829,6 +901,8 @@ export async function sendQuoteRejectionNotification({
   const text = messageBody;
 
   return sendDocumentEmail({
+    logoUrl,
+    companyId,
     to,
     subject,
     html,
@@ -846,6 +920,8 @@ export async function sendRejectionReplyToClient({
   messageBody,
   quoteAdminUrl,
   locale = 'en',
+  logoUrl = null,
+  companyId = null,
 }: {
   to: string;
   clientName: string;
@@ -854,10 +930,15 @@ export async function sendRejectionReplyToClient({
   messageBody: string;
   quoteAdminUrl?: string;
   locale?: TranslationLocale;
+  /** Client report 18 Dec 2026 (I16): the company logo (inline image): its URL, or the company to read it from. */
+  logoUrl?: string | null;
+  companyId?: unknown;
 }) {
   const subject = translate(locale, 'email.rejectionReply.subject', { quoteNumber });
 
   const html = buildDocumentEmailTemplate({
+    showLogo: true,
+    logoUrl,
     subject,
     companyName,
     clientName,
@@ -876,6 +957,8 @@ export async function sendRejectionReplyToClient({
   const text = messageBody;
 
   return sendDocumentEmail({
+    logoUrl,
+    companyId,
     to,
     subject,
     html,
@@ -894,6 +977,8 @@ export async function sendClientReplyNotificationToAdmin({
   messageBody,
   quoteDetailUrl,
   locale = 'en',
+  logoUrl = null,
+  companyId = null,
 }: {
   to: string;
   adminName: string;
@@ -903,10 +988,15 @@ export async function sendClientReplyNotificationToAdmin({
   messageBody: string;
   quoteDetailUrl?: string;
   locale?: TranslationLocale;
+  /** Client report 18 Dec 2026 (I16): the company logo (inline image): its URL, or the company to read it from. */
+  logoUrl?: string | null;
+  companyId?: unknown;
 }) {
   const subject = translate(locale, 'email.clientReply.subject', { quoteNumber });
 
   const html = buildDocumentEmailTemplate({
+    showLogo: true,
+    logoUrl,
     subject,
     companyName,
     clientName: adminName,
@@ -924,6 +1014,8 @@ export async function sendClientReplyNotificationToAdmin({
   const text = messageBody;
 
   return sendDocumentEmail({
+    logoUrl,
+    companyId,
     to,
     subject,
     html,
@@ -1018,6 +1110,8 @@ export async function sendCalendarReminder({
   location,
   url,
   locale = 'fr',
+  logoUrl = null,
+  companyId = null,
 }: {
   to: string;
   recipientName: string;
@@ -1029,6 +1123,9 @@ export async function sendCalendarReminder({
   location?: string | null;
   url: string;
   locale?: TranslationLocale;
+  /** Client report 18 Dec 2026 (I16): the company logo (inline image): its URL, or the company to read it from. */
+  logoUrl?: string | null;
+  companyId?: unknown;
 }) {
   const subject = startsIn
     ? translate(locale, 'calendar.email.subjectTimed', { title, startsIn: startsIn.short })
@@ -1042,6 +1139,8 @@ export async function sendCalendarReminder({
     ? translate(locale, 'calendar.email.bodyTimed', { title, when, phrase: startsIn.phrase })
     : translate(locale, 'calendar.email.body', { title, when });
   const html = buildDocumentEmailTemplate({
+    showLogo: true,
+    logoUrl,
     subject,
     companyName,
     clientName: recipientName,
@@ -1054,17 +1153,7 @@ export async function sendCalendarReminder({
     showPdfAttached: false,
     locale,
   });
-  const emailTransporter = await ConnectEmailClient();
-  if (!emailTransporter) {
-    throw new Error('Failed to connect to email service');
-  }
-  await emailTransporter.sendMail({
-    from: `"${companyName || 'CRM'}" <${process.env.EMAIL_USER_V2 || process.env.EMAIL_USER}>`,
-    to,
-    subject,
-    html,
-    text: `${messageBody}\n${url}`,
-  });
+  await sendLayoutEmail({ companyName, to, subject, html, text: `${messageBody}\n${url}`, logoUrl, companyId });
 }
 
 /**
@@ -1082,6 +1171,8 @@ export async function sendVehicleReminderEmail({
   dueDate,
   dueMileage,
   locale = 'fr',
+  logoUrl = null,
+  companyId = null,
 }: {
   to: string;
   clientName: string;
@@ -1092,6 +1183,9 @@ export async function sendVehicleReminderEmail({
   dueDate: string;
   dueMileage?: string | null;
   locale?: TranslationLocale;
+  /** Client report 18 Dec 2026 (I16): the company logo (inline image): its URL, or the company to read it from. */
+  logoUrl?: string | null;
+  companyId?: unknown;
 }) {
   const subject = translate(locale, 'vehicles.reminders.email.subject', { kind, plate });
   const messageBody = translate(locale, 'vehicles.reminders.email.body', {
@@ -1102,6 +1196,8 @@ export async function sendVehicleReminderEmail({
     mileage: dueMileage ? translate(locale, 'vehicles.reminders.email.mileage', { km: dueMileage }) : '',
   });
   const html = buildDocumentEmailTemplate({
+    showLogo: true,
+    logoUrl,
     subject,
     companyName,
     clientName,
@@ -1115,17 +1211,7 @@ export async function sendVehicleReminderEmail({
     showPdfAttached: false,
     locale,
   });
-  const emailTransporter = await ConnectEmailClient();
-  if (!emailTransporter) {
-    throw new Error('Failed to connect to email service');
-  }
-  await emailTransporter.sendMail({
-    from: `"${companyName || 'CRM'}" <${process.env.EMAIL_USER_V2 || process.env.EMAIL_USER}>`,
-    to,
-    subject,
-    html,
-    text: messageBody,
-  });
+  await sendLayoutEmail({ companyName, to, subject, html, text: messageBody, logoUrl, companyId });
 }
 
 /**
@@ -1141,6 +1227,8 @@ export async function sendAppointmentConfirmationEmail({
   intervention,
   location,
   locale = 'fr',
+  logoUrl = null,
+  companyId = null,
 }: {
   to: string;
   clientName: string;
@@ -1150,6 +1238,9 @@ export async function sendAppointmentConfirmationEmail({
   intervention?: string | null;
   location?: string | null;
   locale?: TranslationLocale;
+  /** Client report 18 Dec 2026 (I16): the company logo (inline image): its URL, or the company to read it from. */
+  logoUrl?: string | null;
+  companyId?: unknown;
 }) {
   const subject = translate(locale, 'garage.appointments.email.subject', { company: companyName || 'CRM', when });
   const messageBody = translate(locale, 'garage.appointments.email.body', { when, vehicle: vehicle || '—' });
@@ -1160,6 +1251,8 @@ export async function sendAppointmentConfirmationEmail({
     ...(location ? [{ label: translate(locale, 'garage.appointments.email.locationLabel'), value: location }] : []),
   ];
   const html = buildDocumentEmailTemplate({
+    showLogo: true,
+    logoUrl,
     subject,
     companyName,
     clientName,
@@ -1170,17 +1263,7 @@ export async function sendAppointmentConfirmationEmail({
     showPdfAttached: false,
     locale,
   });
-  const emailTransporter = await ConnectEmailClient();
-  if (!emailTransporter) {
-    throw new Error('Failed to connect to email service');
-  }
-  await emailTransporter.sendMail({
-    from: `"${companyName || 'CRM'}" <${process.env.EMAIL_USER_V2 || process.env.EMAIL_USER}>`,
-    to,
-    subject,
-    html,
-    text: messageBody,
-  });
+  await sendLayoutEmail({ companyName, to, subject, html, text: messageBody, logoUrl, companyId });
 }
 
 /**
@@ -1201,6 +1284,8 @@ export async function sendPortalAccessEmail({
   expiresAt,
   message,
   locale = 'fr',
+  logoUrl = null,
+  companyId = null,
 }: {
   to: string;
   kind: 'customer' | 'claim';
@@ -1213,6 +1298,9 @@ export async function sendPortalAccessEmail({
   expiresAt: string;
   message?: string | null;
   locale?: TranslationLocale;
+  /** Client report 18 Dec 2026 (I16): the company logo (inline image): its URL, or the company to read it from. */
+  logoUrl?: string | null;
+  companyId?: unknown;
 }) {
   const subject = translate(locale, `garage.portal.email.${kind}Subject`, { company: companyName || 'CRM', claim: claimNumber || '' });
   const intro = translate(locale, `garage.portal.email.${kind}Body`, { sender: senderName, company: companyName || 'CRM', expiresAt });
@@ -1224,6 +1312,8 @@ export async function sendPortalAccessEmail({
   ];
   const links = [{ label: translate(locale, 'garage.portal.email.open'), url }];
   const html = buildDocumentEmailTemplate({
+    showLogo: true,
+    logoUrl,
     subject,
     companyName,
     clientName: recipientName || to,
@@ -1236,17 +1326,7 @@ export async function sendPortalAccessEmail({
     includeGreeting: Boolean(recipientName),
     locale,
   });
-  const emailTransporter = await ConnectEmailClient();
-  if (!emailTransporter) {
-    throw new Error('Failed to connect to email service');
-  }
-  await emailTransporter.sendMail({
-    from: `"${companyName || 'CRM'}" <${process.env.EMAIL_USER_V2 || process.env.EMAIL_USER}>`,
-    to,
-    subject,
-    html,
-    text: `${messageBody}\n\n${links[0].label}: ${url}`,
-  });
+  await sendLayoutEmail({ companyName, to, subject, html, text: `${messageBody}\n\n${links[0].label}: ${url}`, logoUrl, companyId });
 }
 
 export async function sendClaimDocumentsEmail({
@@ -1261,6 +1341,8 @@ export async function sendClaimDocumentsEmail({
   links,
   attachments,
   locale = 'fr',
+  logoUrl = null,
+  companyId = null,
 }: {
   to: string;
   companyName: string;
@@ -1273,6 +1355,9 @@ export async function sendClaimDocumentsEmail({
   links: Array<{ label: string; url: string; note?: string | null }>;
   attachments?: Array<{ filename: string; content: Buffer; contentType: string }>;
   locale?: TranslationLocale;
+  /** Client report 18 Dec 2026 (I16): the company logo (inline image): its URL, or the company to read it from. */
+  logoUrl?: string | null;
+  companyId?: unknown;
 }) {
   const reference = claimReference || claimNumber;
   const subject = translate(locale, 'garage.claims.send.email.subject', { company: companyName || 'CRM', reference, vehicle: vehicle || '' }).replace(/\s+[–-]\s*$/, '');
@@ -1285,6 +1370,8 @@ export async function sendClaimDocumentsEmail({
     { label: translate(locale, 'share.email.expiresLabel'), value: expiresAt },
   ];
   const html = buildDocumentEmailTemplate({
+    showLogo: true,
+    logoUrl,
     subject,
     companyName,
     clientName: to,
@@ -1297,18 +1384,7 @@ export async function sendClaimDocumentsEmail({
     includeGreeting: false,
     locale,
   });
-  const emailTransporter = await ConnectEmailClient();
-  if (!emailTransporter) {
-    throw new Error('Failed to connect to email service');
-  }
-  await emailTransporter.sendMail({
-    from: `"${companyName || 'CRM'}" <${process.env.EMAIL_USER_V2 || process.env.EMAIL_USER}>`,
-    to,
-    subject,
-    html,
-    text: `${messageBody}\n\n${links.map((link) => `${link.label}: ${link.url}`).join('\n')}`,
-    ...(attachments?.length ? { attachments } : {}),
-  });
+  await sendLayoutEmail({ companyName, to, subject, html, text: `${messageBody}\n\n${links.map((link) => `${link.label}: ${link.url}`).join('\n')}`, logoUrl, companyId, attachments });
 }
 
 /**
@@ -1324,6 +1400,8 @@ export async function sendConstructionReminder({
   body,
   url,
   locale = 'fr',
+  logoUrl = null,
+  companyId = null,
 }: {
   to: string;
   recipientName: string;
@@ -1332,9 +1410,14 @@ export async function sendConstructionReminder({
   body: string;
   url: string;
   locale?: TranslationLocale;
+  /** Client report 18 Dec 2026 (I16): the company logo (inline image): its URL, or the company to read it from. */
+  logoUrl?: string | null;
+  companyId?: unknown;
 }) {
   const subject = translate(locale, 'siteReminders.email.subject', { title });
   const html = buildDocumentEmailTemplate({
+    showLogo: true,
+    logoUrl,
     subject,
     companyName,
     clientName: recipientName,
@@ -1347,17 +1430,7 @@ export async function sendConstructionReminder({
     showPdfAttached: false,
     locale,
   });
-  const emailTransporter = await ConnectEmailClient();
-  if (!emailTransporter) {
-    throw new Error('Failed to connect to email service');
-  }
-  await emailTransporter.sendMail({
-    from: `"${companyName || 'CRM'}" <${process.env.EMAIL_USER_V2 || process.env.EMAIL_USER}>`,
-    to,
-    subject,
-    html,
-    text: `${title}\n${body}\n${url}`,
-  });
+  await sendLayoutEmail({ companyName, to, subject, html, text: `${title}\n${body}\n${url}`, logoUrl, companyId });
 }
 
 /**
@@ -1374,6 +1447,8 @@ export async function sendAbsenceReviewEmail({
   note,
   url,
   locale = 'fr',
+  logoUrl = null,
+  companyId = null,
 }: {
   to: string;
   recipientName: string;
@@ -1384,6 +1459,9 @@ export async function sendAbsenceReviewEmail({
   note?: string | null;
   url: string;
   locale?: TranslationLocale;
+  /** Client report 18 Dec 2026 (I16): the company logo (inline image): its URL, or the company to read it from. */
+  logoUrl?: string | null;
+  companyId?: unknown;
 }) {
   const subject = translate(locale, 'absences.email.subject', { status: statusLabel, type: typeLabel });
   const details = [
@@ -1393,6 +1471,8 @@ export async function sendAbsenceReviewEmail({
   if (note) details.push({ label: translate(locale, 'absences.email.noteLabel'), value: note });
   const messageBody = translate(locale, 'absences.email.body', { type: typeLabel, period, status: statusLabel });
   const html = buildDocumentEmailTemplate({
+    showLogo: true,
+    logoUrl,
     subject,
     companyName,
     clientName: recipientName,
@@ -1405,17 +1485,7 @@ export async function sendAbsenceReviewEmail({
     showPdfAttached: false,
     locale,
   });
-  const emailTransporter = await ConnectEmailClient();
-  if (!emailTransporter) {
-    throw new Error('Failed to connect to email service');
-  }
-  await emailTransporter.sendMail({
-    from: `"${companyName || 'CRM'}" <${process.env.EMAIL_USER_V2 || process.env.EMAIL_USER}>`,
-    to,
-    subject,
-    html,
-    text: `${messageBody}\n${url}`,
-  });
+  await sendLayoutEmail({ companyName, to, subject, html, text: `${messageBody}\n${url}`, logoUrl, companyId });
 }
 
 /**
@@ -1431,6 +1501,8 @@ export async function sendShareLink({
   message,
   url,
   locale = 'fr',
+  logoUrl = null,
+  companyId = null,
 }: {
   to: string;
   senderName: string;
@@ -1440,11 +1512,16 @@ export async function sendShareLink({
   message?: string | null;
   url: string;
   locale?: TranslationLocale;
+  /** Client report 18 Dec 2026 (I16): the company logo (inline image): its URL, or the company to read it from. */
+  logoUrl?: string | null;
+  companyId?: unknown;
 }) {
   const subject = translate(locale, 'share.email.subject', { company: companyName || 'ROBY-HUB', fileName });
   const intro = translate(locale, 'share.email.body', { sender: senderName, fileName, expiresAt });
   const messageBody = message ? `${intro}\n\n${message}` : intro;
   const html = buildDocumentEmailTemplate({
+    showLogo: true,
+    logoUrl,
     subject,
     companyName,
     clientName: to,
@@ -1457,17 +1534,7 @@ export async function sendShareLink({
     showPdfAttached: false,
     locale,
   });
-  const emailTransporter = await ConnectEmailClient();
-  if (!emailTransporter) {
-    throw new Error('Failed to connect to email service');
-  }
-  await emailTransporter.sendMail({
-    from: `"${companyName || 'CRM'}" <${process.env.EMAIL_USER_V2 || process.env.EMAIL_USER}>`,
-    to,
-    subject,
-    html,
-    text: `${messageBody}\n${url}`,
-  });
+  await sendLayoutEmail({ companyName, to, subject, html, text: `${messageBody}\n${url}`, logoUrl, companyId });
 }
 
 // ── M06/B6: project chat emails ───────────────────────────────────
@@ -1486,6 +1553,8 @@ export async function sendExternalInviteEmail({
   url,
   expiresAt,
   locale = 'fr',
+  logoUrl = null,
+  companyId = null,
 }: {
   to: string;
   participantName: string;
@@ -1495,11 +1564,16 @@ export async function sendExternalInviteEmail({
   url: string;
   expiresAt: Date;
   locale?: TranslationLocale;
+  /** Client report 18 Dec 2026 (I16): the company logo (inline image): its URL, or the company to read it from. */
+  logoUrl?: string | null;
+  companyId?: unknown;
 }) {
   const expires = formatDateTime(expiresAt, locale);
   const subject = translate(locale, 'external.email.invite.subject', { company: companyName || 'ROBY-HUB', project: projectName });
   const messageBody = translate(locale, 'external.email.invite.body', { inviter: inviterName, company: companyName || 'ROBY-HUB', project: projectName });
   const html = buildDocumentEmailTemplate({
+    showLogo: true,
+    logoUrl,
     subject,
     companyName,
     clientName: participantName,
@@ -1513,17 +1587,7 @@ export async function sendExternalInviteEmail({
     showPdfAttached: false,
     locale,
   });
-  const emailTransporter = await ConnectEmailClient();
-  if (!emailTransporter) {
-    throw new Error('Failed to connect to email service');
-  }
-  await emailTransporter.sendMail({
-    from: `"${companyName || 'CRM'}" <${process.env.EMAIL_USER_V2 || process.env.EMAIL_USER}>`,
-    to,
-    subject,
-    html,
-    text: `${messageBody}\n${url}`,
-  });
+  await sendLayoutEmail({ companyName, to, subject, html, text: `${messageBody}\n${url}`, logoUrl, companyId });
 }
 
 /**
@@ -1540,6 +1604,8 @@ export async function sendExternalDigestEmail({
   messages,
   moreCount = 0,
   locale = 'fr',
+  logoUrl = null,
+  companyId = null,
 }: {
   to: string;
   participantName: string;
@@ -1548,6 +1614,9 @@ export async function sendExternalDigestEmail({
   messages: Array<{ author: string; thread: string; excerpt: string; at: Date }>;
   moreCount?: number;
   locale?: TranslationLocale;
+  /** Client report 18 Dec 2026 (I16): the company logo (inline image): its URL, or the company to read it from. */
+  logoUrl?: string | null;
+  companyId?: unknown;
 }) {
   const subject = translate(locale, 'external.email.digest.subject', { company: companyName || 'ROBY-HUB', project: projectName });
   const lines = messages.map((message) => `${formatDateTime(message.at, locale)} · ${message.thread} · ${message.author}: ${message.excerpt}`);
@@ -1555,6 +1624,8 @@ export async function sendExternalDigestEmail({
   const intro = translate(locale, 'external.email.digest.body', { company: companyName || 'ROBY-HUB', project: projectName });
   const messageBody = `${intro}\n\n${lines.join('\n')}\n\n${translate(locale, 'external.email.digest.useInviteLink')}`;
   const html = buildDocumentEmailTemplate({
+    showLogo: true,
+    logoUrl,
     subject,
     companyName,
     clientName: participantName,
@@ -1565,17 +1636,7 @@ export async function sendExternalDigestEmail({
     showPdfAttached: false,
     locale,
   });
-  const emailTransporter = await ConnectEmailClient();
-  if (!emailTransporter) {
-    throw new Error('Failed to connect to email service');
-  }
-  await emailTransporter.sendMail({
-    from: `"${companyName || 'CRM'}" <${process.env.EMAIL_USER_V2 || process.env.EMAIL_USER}>`,
-    to,
-    subject,
-    html,
-    text: messageBody,
-  });
+  await sendLayoutEmail({ companyName, to, subject, html, text: messageBody, logoUrl, companyId });
 }
 
 // M07/B5
@@ -1593,6 +1654,8 @@ export async function sendInvoiceProposalEmail({
   plannedDate,
   link,
   locale = 'fr',
+  logoUrl = null,
+  companyId = null,
 }: {
   to: string;
   recipientName: string;
@@ -1602,6 +1665,9 @@ export async function sendInvoiceProposalEmail({
   plannedDate: string;
   link: string;
   locale?: TranslationLocale;
+  /** Client report 18 Dec 2026 (I16): the company logo (inline image): its URL, or the company to read it from. */
+  logoUrl?: string | null;
+  companyId?: unknown;
 }) {
   const subject = translate(locale, 'billing.email.proposalSubject', { project: projectLabel });
   const messageBody = translate(locale, 'billing.email.proposalBody', { step: stepLabel, date: plannedDate, project: projectLabel });
@@ -1610,6 +1676,8 @@ export async function sendInvoiceProposalEmail({
     { label: translate(locale, 'billing.email.proposalDateLabel'), value: plannedDate },
   ];
   const html = buildDocumentEmailTemplate({
+    showLogo: true,
+    logoUrl,
     subject,
     companyName,
     clientName: recipientName,
@@ -1623,17 +1691,7 @@ export async function sendInvoiceProposalEmail({
     showPdfAttached: false,
   });
   const text = [messageBody, '', ...details.map((detail) => `${detail.label}: ${detail.value}`), '', `${translate(locale, 'billing.email.openLabel')}: ${link}`].join('\n');
-  const emailTransporter = await ConnectEmailClient();
-  if (!emailTransporter) {
-    throw new Error('Failed to connect to email service');
-  }
-  await emailTransporter.sendMail({
-    from: `"${companyName || 'CRM'}" <${process.env.EMAIL_USER_V2 || process.env.EMAIL_USER}>`,
-    to,
-    subject,
-    html,
-    text,
-  });
+  await sendLayoutEmail({ companyName, to, subject, html, text, logoUrl, companyId });
 }
 // end M07/B5
 
@@ -1824,6 +1882,8 @@ export async function sendLicenceEmail({
   const details = [{ label: translate(locale, 'adminCommercial.licence.dateLabel'), value: date }];
   if (planLabel) details.push({ label: translate(locale, 'adminCommercial.licence.planLabel'), value: planLabel });
   const html = buildDocumentEmailTemplate({
+    // Client report 18 Dec 2026 (I16): a message of ROBY-HUB itself carries the platform logo, inline.
+    platformLogo: true,
     subject,
     companyName,
     clientName: recipientName,
@@ -1847,6 +1907,7 @@ export async function sendLicenceEmail({
     subject,
     html,
     text,
+    attachments: platformLogoAttachments(html),
   });
 }
 // end M09/B4

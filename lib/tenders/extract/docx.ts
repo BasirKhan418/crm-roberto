@@ -33,7 +33,15 @@ export function htmlBlocks(html: string): Block[] {
     if (match[0].toLowerCase().startsWith("<table")) {
       const rows: string[][] = [];
       for (const row of match[0].match(/<tr[\s\S]*?<\/tr>/gi) ?? []) {
-        rows.push((row.match(/<t[dh][\s\S]*?<\/t[dh]>/gi) ?? []).map((cell) => textOf(cell)));
+        // Client report 18 Dec 2026 B3: a merged cell (« TOTAL LOT 01 HT » over five columns, a lot title over the whole
+        // table) fills its first column and leaves the others empty, so the cells after it stay under their header.
+        const cells: string[] = [];
+        for (const cell of row.match(/<t[dh][\s\S]*?<\/t[dh]>/gi) ?? []) {
+          const span = Number(/^<t[dh][^>]*\scolspan\s*=\s*["']?(\d+)/i.exec(cell)?.[1] ?? 1);
+          cells.push(textOf(cell));
+          for (let extra = 1; extra < Math.min(Math.max(1, span), 50); extra += 1) cells.push("");
+        }
+        rows.push(cells);
       }
       blocks.push({ kind: "table", rows });
     } else {

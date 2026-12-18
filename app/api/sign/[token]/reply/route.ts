@@ -107,6 +107,7 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
           to: adminEmail,
           adminName,
           companyName,
+          companyId: tenant.companyId,
           clientName: quote.clientSnapshot?.fullName ?? 'Client',
           quoteNumber: quote.quoteNumber,
           messageBody: message,

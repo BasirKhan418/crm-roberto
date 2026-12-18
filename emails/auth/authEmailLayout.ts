@@ -1,3 +1,7 @@
+import { emailButtonCss } from '@/emails/shared/button';
+import { platformLogoAttachments, platformLogoImg } from '@/emails/shared/platform-logo';
+import type { InlineAttachment } from '@/lib/email-logo';
+
 type Locale = 'en' | 'fr';
 
 function escapeHtml(text: string): string {
@@ -36,7 +40,7 @@ export function authEmailLayout({ title, locale, content }: AuthEmailLayoutOptio
     td { padding:0; }
     img { border:0; display:block; }
     /* Client report 17 Dec 2026 (I17): a visited / hovered button link stays white on the dark button. */
-    a.cta-button, a.cta-button:link, a.cta-button:visited, a.cta-button:hover, a.cta-button:active, a.cta-button span { color:#ffffff !important; text-decoration:none !important; }
+    ${emailButtonCss()}
     @media screen and (max-width: 600px) {
       .main { width:100% !important; }
       .content-cell { padding:24px 18px !important; }
@@ -53,9 +57,16 @@ export function authEmailLayout({ title, locale, content }: AuthEmailLayoutOptio
         <td style="height:4px;background:#1a2e44;font-size:0;line-height:0;">&nbsp;</td>
       </tr>
 
+      <!-- Client report 18 Dec 2026 (I16): the ROBY-HUB logo, sent inline (see authEmailAttachments) -->
+      <tr>
+        <td class="content-cell" style="padding:24px 32px 0;">
+          ${platformLogoImg(112)}
+        </td>
+      </tr>
+
       <!-- Content -->
       <tr>
-        <td class="content-cell" style="padding:36px 32px 32px;">
+        <td class="content-cell" style="padding:24px 32px 32px;">
           ${content}
         </td>
       </tr>
@@ -83,4 +94,12 @@ export function authEmailLayout({ title, locale, content }: AuthEmailLayoutOptio
   </center>
 </body>
 </html>`;
+}
+
+/**
+ * Client report 18 Dec 2026 (I16): the inline images a message built with authEmailLayout needs (the ROBY-HUB logo).
+ * Every sender passes them to sendMail, so the logo is never a remote image a mail app may block.
+ */
+export function authEmailAttachments(html: string): InlineAttachment[] {
+  return platformLogoAttachments(html);
 }

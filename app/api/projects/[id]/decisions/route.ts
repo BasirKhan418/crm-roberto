@@ -7,6 +7,7 @@ import { failureResponse, internalError, projectAccessOf, readJson } from "@/lib
 import { getClientIp } from "@/utils/api/request";
 import { buildValidationError } from "@/utils/api/validation";
 import { createDecisionSchema, decisionListQuerySchema } from "@/validators/document.schema";
+import { projectWriteRefusal } from "@/lib/projects/write-guard";
 
 type RouteParams = { params: Promise<{ id: string }> };
 
@@ -32,6 +33,10 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
     const auth = await authorizeCompanyRoute({ moduleKey: "projects", action: "edit", feature: "businessCenter" });
     if (!auth.success) return auth.response;
     const { id } = await params;
+    {
+      const readOnly = await projectWriteRefusal(auth.companyObjectId, id); // client report 18 Dec 2026 I4
+      if (readOnly) return readOnly;
+    }
     const parsed = createDecisionSchema.safeParse(await readJson(request));
     if (!parsed.success) return NextResponse.json(buildValidationError(parsed.error), { status: 400 });
     const result = await createDecision({ companyId: auth.companyObjectId, access: projectAccessOf(auth), projectId: id, input: parsed.data, ipAddress: getClientIp(request) });

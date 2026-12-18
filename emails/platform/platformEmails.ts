@@ -4,7 +4,8 @@
  * `platformEmail` i18n namespace (lib/i18n/platform-messages.ts), EN / FR.
  */
 import ConnectEmailClient from "@/emails/connectEmailClient";
-import { authEmailLayout } from "@/emails/auth/authEmailLayout";
+import { authEmailAttachments, authEmailLayout } from "@/emails/auth/authEmailLayout";
+import { emailButton } from "@/emails/shared/button";
 import { translate, type TranslationLocale } from "@/lib/i18n/messages";
 
 type Params = Record<string, string | number | null | undefined>;
@@ -62,7 +63,7 @@ export async function sendPlatformEmail(email: PlatformEmail): Promise<void> {
         .join("")}</table>`
     : "";
   const cta = email.cta
-    ? `<table cellpadding="0" cellspacing="0" style="margin:8px 0 8px;"><tr><td style="background:#1a2e44;"><a href="${escapeHtml(email.cta.url)}" class="cta-button" style="display:inline-block;padding:12px 22px;font-size:14px;font-weight:600;color:#ffffff !important;text-decoration:none;">${escapeHtml(ctaLabel)}</a></td></tr></table>`
+    ? emailButton({ href: email.cta.url, label: ctaLabel, radius: 0, paddingY: 12, paddingX: 22, margin: "8px 0 8px" })
     : "";
   const message = email.message
     ? `<div style="margin:0 0 20px;padding:14px 16px;border:1px solid #e2e5e9;background:#fafbfc;font-size:14px;color:#111827;line-height:1.6;white-space:pre-wrap;">${escapeHtml(email.message)}</div>`
@@ -90,6 +91,7 @@ export async function sendPlatformEmail(email: PlatformEmail): Promise<void> {
     html,
     text,
     ...(email.replyTo ? { replyTo: email.replyTo } : {}),
-    ...(email.attachments?.length ? { attachments: email.attachments } : {}),
+    // Client report 18 Dec 2026 (I16): the ROBY-HUB logo of the layout, inline.
+    attachments: [...(email.attachments ?? []), ...authEmailAttachments(html)],
   });
 }

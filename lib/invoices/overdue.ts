@@ -34,10 +34,21 @@ export function getInvoiceDaysOverdue(value?: string | Date | null, now = new Da
   return Math.max(0, getInvoiceDueDayOffset(value, now) ?? 0);
 }
 
-export function isInvoiceDueOnOrBeforeToday(value?: string | Date | null, now = new Date()): boolean {
+/**
+ * Client report 18 Dec 2026 (I15, choice 3): THE "late" rule of the whole application. An invoice is late from the
+ * day after its due date; an invoice due today is not late yet. Lists, tabs, cards, dashboards, reminders and exports
+ * all use this (or overdueInvoiceMongoFilter / getStartOfToday for database filters).
+ */
+export function isInvoicePastDue(value?: string | Date | null, now = new Date()): boolean {
   const dueDayOffset = getInvoiceDueDayOffset(value, now);
-  return dueDayOffset !== null && dueDayOffset >= 0;
+  return dueDayOffset !== null && dueDayOffset > 0;
 }
+
+/** Start of the current day: a due date strictly before it is late (`dueDate: { $lt: getStartOfToday() }`). */
+export function getStartOfToday(now = new Date()): Date {
+  return startOfDay(now);
+}
+
 /**
  * Client report B6: the ONE "overdue invoice" rule for Mongo queries (dashboard alert, KPI card): not fully paid and
  * the due date is before today (an invoice due today is not late yet). Credit notes are excluded by the caller.

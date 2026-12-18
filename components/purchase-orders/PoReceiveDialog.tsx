@@ -32,11 +32,13 @@ function newReceiptId(): string {
 /**
  * Delivery-note photo through the project media API (presign → PUT → create with category "delivery"); returns the
  * media id for deliveryNoteMediaId.
+ * `?purpose=delivery` (client report 18 Dec 2026 I4): goods already ordered are still received on a cancelled / closed
+ * project, so their delivery note is the one upload the server keeps accepting there.
  */
 async function uploadDeliveryNote(projectId: string, file: File): Promise<{ ok: true; mediaId: string } | { ok: false; message: string }> {
   const mimeType = fileMimeType(file);
   const kind = mimeType === 'application/pdf' ? 'document' : 'photo';
-  const signed = await sendBusinessRequest<{ item: { uploadUrl: string; storageKey: string; mediaDraftToken: string } }>(`/api/projects/${projectId}/media/presign`, 'POST', {
+  const signed = await sendBusinessRequest<{ item: { uploadUrl: string; storageKey: string; mediaDraftToken: string } }>(`/api/projects/${projectId}/media/presign?purpose=delivery`, 'POST', {
     fileName: file.name,
     mimeType,
     sizeBytes: file.size,
@@ -49,7 +51,7 @@ async function uploadDeliveryNote(projectId: string, file: File): Promise<{ ok: 
   } catch {
     return { ok: false, message: 'common.genericErrorRefresh' };
   }
-  const created = await sendBusinessRequest<{ item: { _id: string } }>(`/api/projects/${projectId}/media`, 'POST', {
+  const created = await sendBusinessRequest<{ item: { _id: string } }>(`/api/projects/${projectId}/media?purpose=delivery`, 'POST', {
     kind,
     storageKey: signed.data.item.storageKey,
     mediaDraftToken: signed.data.item.mediaDraftToken,

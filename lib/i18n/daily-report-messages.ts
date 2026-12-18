@@ -90,6 +90,14 @@ export const dailyReportMessages = {
         deleteTitle: "Delete this draft?",
         deleteDescription:
           "The report of {date} will be deleted. The action is logged.",
+        // Client report 18 Dec 2026 I13: closing the panel with photos not saved in the report.
+        closeUnsavedTitle: "Close without saving the photos?",
+        closeUnsavedDescription: {
+          one: "{count} photo is not saved in the report yet. If you close now, it will not be attached to this report.",
+          other: "{count} photos are not saved in the report yet. If you close now, they will not be attached to this report.",
+        },
+        closeUnsavedStay: "Back to the report",
+        closeUnsavedConfirm: "Close anyway",
         saved: "Report saved.",
         validatedToast: "Report validated.",
         unlockedToast: "Report unlocked.",
@@ -143,6 +151,14 @@ export const dailyReportMessages = {
         uploadFailed:
           "These files could not be uploaded: {names}. Retry or remove them, then save again.",
         removePhoto: "Remove this photo from the report",
+        // Client report 18 Dec 2026 I13
+        photoProcessing: "Processing…",
+        photoNoPreview: "Preview not available yet",
+        openPhoto: "Open the photo {name}",
+        uploadedNotSaved: {
+          one: "{count} photo is uploaded. Save the report to attach it.",
+          other: "{count} photos are uploaded. Save the report to attach them.",
+        },
         save: "Save the report",
         saving: "Saving…",
       },
@@ -266,6 +282,14 @@ export const dailyReportMessages = {
         deleteTitle: "Supprimer ce brouillon ?",
         deleteDescription:
           "Le rapport du {date} sera supprimé. L’action est tracée.",
+        // Client report 18 Dec 2026 I13: closing the panel with photos not saved in the report.
+        closeUnsavedTitle: "Fermer sans enregistrer les photos ?",
+        closeUnsavedDescription: {
+          one: "{count} photo n’est pas encore enregistrée dans le rapport. Si vous fermez maintenant, elle ne sera pas jointe à ce rapport.",
+          other: "{count} photos ne sont pas encore enregistrées dans le rapport. Si vous fermez maintenant, elles ne seront pas jointes à ce rapport.",
+        },
+        closeUnsavedStay: "Revenir au rapport",
+        closeUnsavedConfirm: "Fermer quand même",
         saved: "Rapport enregistré.",
         validatedToast: "Rapport validé.",
         unlockedToast: "Rapport déverrouillé.",
@@ -322,6 +346,14 @@ export const dailyReportMessages = {
         uploadFailed:
           "Ces fichiers n’ont pas pu être envoyés : {names}. Réessayez ou retirez-les, puis enregistrez à nouveau.",
         removePhoto: "Retirer cette photo du rapport",
+        // Client report 18 Dec 2026 I13
+        photoProcessing: "Traitement en cours…",
+        photoNoPreview: "Aperçu pas encore disponible",
+        openPhoto: "Ouvrir la photo {name}",
+        uploadedNotSaved: {
+          one: "{count} photo est envoyée. Enregistrez le rapport pour la joindre.",
+          other: "{count} photos sont envoyées. Enregistrez le rapport pour les joindre.",
+        },
         save: "Enregistrer le rapport",
         saving: "Enregistrement…",
       },

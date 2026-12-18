@@ -12,6 +12,7 @@
  */
 import { detectHeaderRow } from "@/lib/tenders/extract/header";
 import { normalizeSpaces, type ColumnRole, type RawLine } from "@/lib/tenders/extract/types";
+import { splitNumbering } from "@/lib/tenders/numbering";
 
 export const LINE_TOLERANCE = 2;
 export const REPEATED_HEADER_RATIO = 0.6;
@@ -119,6 +120,38 @@ function columnSpans(header: Segment[], roles: Partial<Record<ColumnRole, number
   return spans;
 }
 
+/**
+ * Client report 18 Dec 2026 B4: a header cell centred over a wide column (« Désignation » as Word exports it) sits far
+ * right of the text below it, so the midpoint between « N° » and « Désignation » cuts through the designations: a
+ * short wrapped line (« électricité », « mm », « 2 couches de finition) ») fell into the number column. The rows of
+ * the table tell where the designations really start: the left edge of the text right after a numbering (« 01.1 »),
+ * seen on at least two rows. The number column ends just before it. Pure.
+ */
+function refineNumberColumn(spans: ColumnSpan[], rows: readonly PhysicalLine[]): ColumnSpan[] {
+  if (spans.length < 2 || spans[0].role !== "number" || spans[1].role !== "description") return spans;
+  const starts = new Map<number, number>();
+  for (const row of rows) {
+    const [first, second] = row.segments;
+    if (!first || !second || row.segments.length < 3) continue;
+    const numbering = splitNumbering(first.text);
+    if (!numbering || numbering.rest) continue;
+    const x = Math.round(second.x);
+    starts.set(x, (starts.get(x) ?? 0) + 1);
+  }
+  let best: { x: number; count: number } | null = null;
+  for (const [x, count] of starts) if (!best || count > best.count) best = { x, count };
+  if (!best || best.count < 2) return spans;
+  const boundary = best.x - 1;
+  if (boundary >= spans[1].left) return spans;
+  return spans.map((span, index) => (index === 0 ? { ...span, right: boundary } : index === 1 ? { ...span, left: boundary } : span));
+}
+
+/** Same header printed again (next page): the spans start and end at the same places. */
+function sameSpans(a: readonly ColumnSpan[], b: readonly ColumnSpan[]): boolean {
+  const close = (x: number, y: number) => x === y || Math.abs(x - y) <= 3;
+  return a.length === b.length && a.every((span, index) => span.role === b[index].role && close(span.left, b[index].left) && close(span.right, b[index].right));
+}
+
 function roleOf(segment: Segment, spans: ColumnSpan[]): ColumnRole | null {
   let best: { role: ColumnRole; overlap: number } | null = null;
   for (const span of spans) {
@@ -168,13 +201,25 @@ export function layoutPages(pages: PageItems[]): LayoutResult {
   let spans: ColumnSpan[] | null = null;
   let firstSpans: ColumnSpan[] | null = null;
   let headerDetected = false;
+  // The lines that follow each header, up to the next one (over the page breaks), to place the number column.
+  const allLines = pageLines.flat();
+  const headerFlags = allLines.map((line) => detectHeaderRow(line.segments.map((segment) => segment.text)) !== null);
+  let position = -1;
+  let lastRefined: { base: ColumnSpan[]; refined: ColumnSpan[] } | null = null;
   pageLines.forEach((physicalLines) => {
     let lineNumber = 0;
     for (const line of physicalLines) {
       lineNumber += 1;
+      position += 1;
       const headerRoles = detectHeaderRow(line.segments.map((segment) => segment.text));
       if (headerRoles) {
-        spans = columnSpans(line.segments, headerRoles);
+        const base = columnSpans(line.segments, headerRoles);
+        let next = position + 1;
+        while (next < allLines.length && !headerFlags[next]) next += 1;
+        let refined = refineNumberColumn(base, allLines.slice(position + 1, next));
+        if (refined === base && lastRefined && sameSpans(base, lastRefined.base)) refined = lastRefined.refined;
+        lastRefined = { base, refined };
+        spans = refined;
         firstSpans = firstSpans ?? spans;
         headerDetected = true;
         continue;

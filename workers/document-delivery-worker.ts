@@ -13,6 +13,7 @@ import { Worker } from "bullmq";
 import { createBullMqConnection } from "../lib/expenses/ocr-queue";
 import { DOCUMENT_DELIVERY_QUEUE_NAME, type DocumentDeliveryJobData } from "../lib/pdf/delivery";
 import { processDocumentDelivery } from "../lib/pdf/delivery-job";
+import { logBuildStamp } from "../lib/build-stamp";
 
 loadEnv({ path: ".env.local" });
 loadEnv();
@@ -44,6 +45,8 @@ export async function startDocumentDeliveryWorker(): Promise<Worker<DocumentDeli
   process.on("SIGTERM", () => void shutdown("SIGTERM"));
 
   console.log(`[document-delivery] worker started on queue ${DOCUMENT_DELIVERY_QUEUE_NAME} (concurrency ${CONCURRENCY})`);
+
+  logBuildStamp("document-delivery"); // Client report 18 Dec 2026: which commit this worker runs
   return worker;
 }
 

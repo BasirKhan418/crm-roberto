@@ -5,7 +5,7 @@ import { authorizeCompanyRoute } from "@/lib/company-route-access";
 import { createI18nKey } from "@/lib/i18n/messages";
 import { costVisible, purchaseOrderActor } from "@/lib/materials/api";
 import { assertProjectAccess } from "@/lib/projects/access";
-import { isReadOnlyProjectStatus } from "@/lib/projects/status";
+import { projectReadOnlyResponse } from "@/lib/projects/write-guard";
 import { M06_MONEY_PATHS, stripMoney } from "@/lib/projects/financial-mask";
 import { failureResponse, internalError, readJson } from "@/lib/projects/http";
 import { getClientIp } from "@/utils/api/request";
@@ -26,7 +26,9 @@ export async function POST(request: NextRequest) {
     const access = await assertProjectAccess({ companyId: auth.companyObjectId, projectId: parsed.data.projectId, userId: auth.user.id, role: auth.user.role });
     if (!access.ok) return failureResponse({ status: 400, message: createI18nKey("purchaseOrders.invalidReference"), field: "projectId" });
     // Client report 17 Dec 2026 (I4): nothing is ordered for a cancelled or closed project.
-    if (isReadOnlyProjectStatus(access.project.status)) return failureResponse({ status: 409, message: createI18nKey("projects.readOnlyClosed"), field: "projectId" });
+    // Client report 18 Dec 2026 I4: shared guard (409, code project_read_only).
+    const readOnly = projectReadOnlyResponse(access.project);
+    if (readOnly) return readOnly;
     const result = await createFromShortages({
       companyId: auth.companyObjectId,
       scope: auth.tenant,

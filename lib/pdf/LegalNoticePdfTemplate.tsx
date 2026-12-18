@@ -179,7 +179,10 @@ function getBodyParagraphs(props: LegalNoticePdfProps): string[] {
   if (props.locale === 'fr') {
     return [
       `Madame, Monsieur,`,
-      `Sauf erreur de notre part, la facture ${props.invoiceNumber}, émise le ${props.invoiceDate} et arrivée à échéance le ${props.dueDate}, demeure impayée à ce jour depuis ${props.daysOverdue} jour(s).`,
+      // Client report 18 Dec 2026 (I14 / R30): no "depuis 0 jour(s)" when the due date has not passed yet.
+      Number(props.daysOverdue) > 0
+        ? `Sauf erreur de notre part, la facture ${props.invoiceNumber}, émise le ${props.invoiceDate} et arrivée à échéance le ${props.dueDate}, demeure impayée à ce jour depuis ${props.daysOverdue} ${Number(props.daysOverdue) === 1 ? 'jour' : 'jours'}.`
+        : `Sauf erreur de notre part, la facture ${props.invoiceNumber}, émise le ${props.invoiceDate}, dont l'échéance est fixée au ${props.dueDate}, demeure impayée à ce jour.`,
       `Le montant initial de cette facture est de ${props.amountOriginal}. Le montant exigible à ce jour est de ${props.amountDue}${props.lateFees ? `, incluant des pénalités de retard de ${props.lateFees}` : ''}.`,
       `Par la présente, nous vous mettons formellement en demeure de régler l'intégralité des sommes dues dans un délai de ${props.delayDays} jours calendaires à compter de la réception de ce courrier, soit au plus tard le ${props.legalDeadline}.`,
       `À défaut de régularisation dans ce délai, nous nous réserverons le droit d'engager toute procédure utile de recouvrement, avec application des frais et intérêts prévus par les dispositions légales en vigueur.`,
@@ -188,7 +191,9 @@ function getBodyParagraphs(props: LegalNoticePdfProps): string[] {
 
   return [
     `Dear Sir or Madam,`,
-    `Unless otherwise advised, invoice ${props.invoiceNumber}, issued on ${props.invoiceDate} and due on ${props.dueDate}, remains unpaid and is now ${props.daysOverdue} day(s) overdue.`,
+    Number(props.daysOverdue) > 0
+      ? `Unless otherwise advised, invoice ${props.invoiceNumber}, issued on ${props.invoiceDate} and due on ${props.dueDate}, remains unpaid and is now ${props.daysOverdue} ${Number(props.daysOverdue) === 1 ? 'day' : 'days'} overdue.`
+      : `Unless otherwise advised, invoice ${props.invoiceNumber}, issued on ${props.invoiceDate} and due on ${props.dueDate}, remains unpaid.`,
     `The original amount of the invoice is ${props.amountOriginal}. The amount currently due is ${props.amountDue}${props.lateFees ? `, including late fees of ${props.lateFees}` : ''}.`,
     `By this formal notice, you are required to settle all outstanding sums within ${props.delayDays} calendar days from receipt of this letter, no later than ${props.legalDeadline}.`,
     `Failing payment within this deadline, we reserve the right to initiate all appropriate recovery proceedings, including legal fees and statutory interest where applicable.`,

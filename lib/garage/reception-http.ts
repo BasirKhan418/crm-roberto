@@ -8,6 +8,7 @@ import { NextRequest, NextResponse } from "next/server";
 import type { ReceptionActor, ReceptionProject } from "@/db/repository/vehicle-reception";
 import { authorizeCompanyRoute, type CompanyRouteAccess } from "@/lib/company-route-access";
 import { createI18nKey } from "@/lib/i18n/messages";
+import { projectReadOnlyResponse } from "@/lib/projects/write-guard";
 import { usesVehiclesCompany } from "@/lib/industry/company-industry";
 import { assertProjectAccess } from "@/lib/projects/access";
 import { getClientIp } from "@/utils/api/request";
@@ -24,6 +25,9 @@ export async function receptionGate(
   if (!(await usesVehiclesCompany(auth.companyObjectId))) return { ok: false, response: notFound() };
   const access = await assertProjectAccess({ companyId: auth.companyObjectId, projectId, userId: auth.user.id, role: auth.user.role });
   if (!access.ok) return { ok: false, response: notFound() };
+  // Client report 18 Dec 2026 I4: the reception report of a cancelled or closed repair order is read-only.
+  const readOnly = action === "edit" ? projectReadOnlyResponse(access.project) : null;
+  if (readOnly) return { ok: false, response: readOnly };
   return { ok: true, auth, project: access.project as ReceptionProject };
 }
 

@@ -3,7 +3,7 @@
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 
-import { ArrowDownIcon, ArrowUpIcon, BellIcon, DownloadIcon, EllipsisVerticalIcon, EyeIcon, MessageSquarePlusIcon, PencilIcon, PlusIcon, SendIcon, Trash2Icon } from 'lucide-react';
+import { ArrowDownIcon, ArrowUpIcon, BellIcon, CheckCircle2Icon, DownloadIcon, FileMinusIcon, EllipsisVerticalIcon, EyeIcon, MessageSquarePlusIcon, PencilIcon, PlusIcon, SendIcon, Trash2Icon } from 'lucide-react';
 
 import { CustomFieldCardValues, CustomFieldCells, CustomFieldHeads, useCustomFieldColumns } from '@/components/custom-fields/customFieldColumns';
 import { useWorkflowStepColumn, WorkflowStepCardBadge, WorkflowStepCell, WorkflowStepHead } from '@/components/workflows/WorkflowStepColumn';
@@ -363,13 +363,22 @@ export default function InvoiceTable({
               </Link>
             </DropdownMenuItem>
           ) : null}
+          {/* Client report 18 Dec 2026 (I8): a draft is issued from the list too (confirmation on the invoice page). */}
+          {canManageActions && invoice.status === 'draft' ? (
+            <DropdownMenuItem asChild>
+              <Link href={`/invoices/${invoice._id}?action=issue`} data-testid="invoice-row-issue">
+                <CheckCircle2Icon className="size-4" />
+                {locale === 'fr' ? 'Émettre la facture' : 'Issue invoice'}
+              </Link>
+            </DropdownMenuItem>
+          ) : null}
           {canManageActions ? (
             <DropdownMenuItem onSelect={() => onSend(invoice)} disabled={invoice.status === 'draft' || (invoice.status === 'paid' && !isCreditNote(invoice))}>
               <SendIcon className="size-4" />
               {labels.sendInvoice}
             </DropdownMenuItem>
           ) : null}
-          {canManageActions && onSendReminder && invoice.status !== 'paid' && invoice.status !== 'draft' ? (
+          {canManageActions && onSendReminder && invoice.status !== 'paid' && invoice.status !== 'draft' && !isCreditNote(invoice) && !isFullyCredited(invoice) ? (
             <DropdownMenuItem onSelect={() => onSendReminder(invoice)}>
               <BellIcon className="size-4" />
               {getReminderActionLabel(invoice, locale)}
@@ -381,7 +390,7 @@ export default function InvoiceTable({
               {labels.createTicket ?? (locale === 'fr' ? 'Créer un ticket' : 'Create ticket')}
             </DropdownMenuItem>
           ) : null}
-          {canManageActions && onRecordPayment && invoice.status !== 'paid' && invoice.status !== 'draft' ? (
+          {canManageActions && onRecordPayment && invoice.status !== 'paid' && invoice.status !== 'draft' && !isCreditNote(invoice) && !isFullyCredited(invoice) ? (
             <DropdownMenuItem onSelect={() => onRecordPayment(invoice)}>
               <PlusIcon className="size-4" />
               {labels.recordPayment ?? (locale === 'fr' ? 'Enregistrer un paiement' : 'Record payment')}
@@ -391,6 +400,15 @@ export default function InvoiceTable({
             <DownloadIcon className="size-4" />
             {labels.downloadPdf}
           </DropdownMenuItem>
+          {/* Client report 18 Dec 2026 (I8/R29): an issued invoice is never deleted; its correction is a credit note. */}
+          {canManageActions && invoice.status !== 'draft' && !isCreditNote(invoice) && !isFullyCredited(invoice) ? (
+            <DropdownMenuItem asChild>
+              <Link href={`/invoices/${invoice._id}?action=credit`} data-testid="invoice-row-credit-note">
+                <FileMinusIcon className="size-4" />
+                {locale === 'fr' ? 'Créer un avoir' : 'Create credit note'}
+              </Link>
+            </DropdownMenuItem>
+          ) : null}
                 {/* Client report 17 Dec 2026 (I8/I15): only a draft is deleted (no gap in the numbering; never a credit note). */}
           {canManageActions && invoice.status === 'draft' ? (
             <>

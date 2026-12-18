@@ -199,22 +199,29 @@ export async function createInvoiceWithUniqueNumber(params: {
     }
   }
 
+  // Client report 18 Dec 2026 (I8, continuous numbering): the number and the invoice are written in ONE transaction.
+  // When the insert fails for any reason (validation, a unique index of the caller, a crash), the transaction is
+  // aborted and the counter goes back: no number is ever used without its invoice. This covers every caller that
+  // numbers at once (recurring invoices, garage additional work and claims).
+  const { inTransaction } = await import('@/lib/materials/stock-ledger');
   for (let attempt = 0; attempt < maxAttempts; attempt += 1) {
-    const sequence = await nextSequence({ companyId, key });
-    const invoiceNumber = renderNumber(config.pattern, { date: renderDate, seq: sequence, year: params.year });
-    const payload = {
-      ...params.payloadFactory(invoiceNumber),
-      ...workflowFields,
-      companyId,
-      invoiceNumber,
-      invoiceNumberYear: params.year,
-      invoiceNumberSequence: sequence,
-      invoiceNumberPattern: config.pattern,
-      ...testFields,
-    };
-
     try {
-      const created = await Invoice.create(payload);
+      const created = await inTransaction(async (session) => {
+        const sequence = await nextSequence({ companyId, key, session });
+        const invoiceNumber = renderNumber(config.pattern, { date: renderDate, seq: sequence, year: params.year });
+        const payload = {
+          ...params.payloadFactory(invoiceNumber),
+          ...workflowFields,
+          companyId,
+          invoiceNumber,
+          invoiceNumberYear: params.year,
+          invoiceNumberSequence: sequence,
+          invoiceNumberPattern: config.pattern,
+          ...testFields,
+        };
+        const [doc] = await Invoice.create([payload], { session });
+        return doc;
+      });
       await recordTrialUsage(companyId, 'invoices', String(created._id));
       return created;
     } catch (creationError) {

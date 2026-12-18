@@ -548,6 +548,7 @@ export async function PATCH(request: NextRequest, { params }: RouteParams) {
         to: adminEmail,
         adminName,
         companyName,
+        companyId: quote.companyId,
         quoteNumber: quote.quoteNumber,
         clientName: quote.clientSnapshot?.fullName ?? "Client",
         rejectionComment: comment,

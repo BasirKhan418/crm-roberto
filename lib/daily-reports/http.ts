@@ -15,6 +15,7 @@ import {
 import { isDayString } from "@/lib/calendar/view";
 import { createI18nKey } from "@/lib/i18n/messages";
 import type { ProjectAccessRow } from "@/lib/projects/access";
+import type { ProjectWriteAction } from "@/lib/projects/status";
 import { getClientIp } from "@/utils/api/request";
 
 export type DailyReportGate =
@@ -30,6 +31,8 @@ export async function dailyReportGate(
   request: NextRequest,
   projectId: string,
   action: "view" | "create",
+  // Client report 18 Dec 2026 I4: writes of the site journal are refused on a cancelled / closed project (409).
+  options: { write?: boolean | ProjectWriteAction } = {},
 ): Promise<DailyReportGate> {
   const auth = await authorizeCompanyRoute({
     moduleKey: "progress",
@@ -37,7 +40,7 @@ export async function dailyReportGate(
     feature: "construction",
   });
   if (!auth.success) return { ok: false, response: auth.response };
-  const gate = await constructionProjectGate(auth, projectId);
+  const gate = await constructionProjectGate(auth, projectId, options);
   if (!gate.ok) return gate;
   return {
     ok: true,

@@ -114,11 +114,15 @@ describe("AI step rules", () => {
     ]);
   });
 
-  it("runs only with the feature on and for scans, photos, Word, files without a header or > 10 % rows with issues", () => {
+  it("runs only with the feature on and for scans, photos, files without a header or > 10 % rows with issues", () => {
     const clean = deterministic.map((row) => ({ ...row, issues: [] }));
     const noisy = clean.map((row, index) => ({ ...row, issues: index === 0 ? (["unit_unknown"] as never[]) : [] }));
     expect(shouldUseAi({ aiEnabled: false, sourceType: "image", drafts: clean, headerDetected: false })).toBe(false);
-    for (const sourceType of ["pdf_scan", "image", "docx"] as const) expect(shouldUseAi({ aiEnabled: true, sourceType, drafts: clean, headerDetected: true })).toBe(true);
+    for (const sourceType of ["pdf_scan", "image"] as const) expect(shouldUseAi({ aiEnabled: true, sourceType, drafts: clean, headerDetected: true })).toBe(true);
+    // Client report 18 Dec 2026 B3: a Word file with a clean price table is read like a text PDF, without the AI.
+    expect(shouldUseAi({ aiEnabled: true, sourceType: "docx", drafts: clean, headerDetected: true })).toBe(false);
+    expect(shouldUseAi({ aiEnabled: true, sourceType: "docx", drafts: clean, headerDetected: false })).toBe(true);
+    expect(shouldUseAi({ aiEnabled: true, sourceType: "docx", drafts: noisy, headerDetected: true })).toBe(true);
     expect(shouldUseAi({ aiEnabled: true, sourceType: "xlsx", drafts: clean, headerDetected: true })).toBe(false);
     expect(shouldUseAi({ aiEnabled: true, sourceType: "xlsx", drafts: clean, headerDetected: false })).toBe(true);
     expect(shouldUseAi({ aiEnabled: true, sourceType: "pdf_text", drafts: noisy, headerDetected: true })).toBe(true);

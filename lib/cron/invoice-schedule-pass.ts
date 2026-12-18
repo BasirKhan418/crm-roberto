@@ -16,6 +16,7 @@ import { findCompaniesWithFeature } from "@/lib/modules/entitlements";
 import InvoiceSchedule from "@/db/models/InvoiceSchedule";
 import Project from "@/db/models/Project";
 import User from "@/db/models/User";
+import { reconcileProjectSchedule } from "@/db/repository/project-billing";
 import { businessToday, dayDate } from "@/lib/calendar/view";
 import type { CompanyFeatureFlags } from "@/lib/company-features";
 import { withOptionalLock } from "@/lib/cron/optional-lock";
@@ -90,7 +91,15 @@ export async function runInvoiceSchedulePassForCompany(params: {
     if (!project || project.status === "cancelled") continue;
     const projectLabel = [project.number, project.name].filter(Boolean).join(" – ");
 
-    for (const entry of schedule.entries) {
+    // Client report 18 Dec 2026 (B5): the steps follow the invoices first; a step already invoiced, or closed by the
+    // final invoice, is never proposed (the entries are read again when something changed).
+    const reconciled = await reconcileProjectSchedule({ companyId, projectId: schedule.projectId }).catch((error) => {
+      console.error("[invoice-schedule] reconciliation failed", { companyId: String(companyId), projectId: String(schedule.projectId), error: error instanceof Error ? error.message : String(error) });
+      return 0;
+    });
+    const entries = reconciled > 0 ? (await InvoiceSchedule.findOne({ _id: schedule._id, companyId }).select("entries").lean<ScheduleRow | null>())?.entries ?? [] : schedule.entries;
+
+    for (const entry of entries) {
       const isDue = entry.status === "planned" && entry.autoPropose !== false && new Date(entry.plannedDate).getTime() <= today.getTime();
       const isOwed = entry.status === "proposed" && entry.notifyPending === true;
       if (!isDue && !isOwed) continue;
@@ -136,6 +145,7 @@ export async function runInvoiceSchedulePassForCompany(params: {
             to: recipient.email,
             recipientName: recipient.name ?? "",
             companyName: params.companyName ?? "ROBY",
+            companyId,
             projectLabel,
             stepLabel: stepOf(locale),
             plannedDate: formatDay(entry.plannedDate, locale),

@@ -40,6 +40,8 @@ export type TenderRowEdit = {
   verified?: boolean;
   /** Client report B3: option / variant, out of the total. */
   option?: boolean;
+  /** Client report 18 Dec 2026 B3: « PM » / « Inclus » instead of a price; omitted = unchanged, null = removed. */
+  mention?: "pm" | "included" | null;
 };
 
 export type RowEditFailureCode = "duplicateRowId" | "sourceRowDeleted" | "rowIdReserved" | "tooManyRows";
@@ -76,10 +78,21 @@ function editedRow(base: TenderRowRecord, edit: TenderRowEdit, isNew: boolean): 
   const content = isNew || contentChanged(base, edit);
   const verified = edit.verified === undefined ? Boolean(base.verified) : Boolean(edit.verified);
   const option = item && (edit.option === undefined ? Boolean(base.option) : Boolean(edit.option));
+  // Client report 18 Dec 2026 B3: « PM » / « Inclus » stays on the article until a price is typed on it.
+  const price = item ? nullable(edit.unitPriceExcludingTax) : null;
+  const requestedMention = edit.mention === undefined ? (base.mention ?? null) : edit.mention;
+  const mention = item && requestedMention && !(typeof price === "number" && price !== 0) ? requestedMention : null;
   const changed =
-    content || pricingChanged(base, edit) || Boolean(base.hidden) !== Boolean(edit.hidden) || Boolean(base.verified) !== verified || Boolean(base.option) !== option;
+    content ||
+    pricingChanged(base, edit) ||
+    Boolean(base.hidden) !== Boolean(edit.hidden) ||
+    Boolean(base.verified) !== verified ||
+    Boolean(base.option) !== option ||
+    (base.mention ?? null) !== mention;
+  const { mention: _previousMention, ...rest } = base;
+  void _previousMention;
   const row: TenderRowRecord = {
-    ...base,
+    ...rest,
     rowId: edit.rowId,
     kind: edit.kind,
     number: nullable(edit.number),
@@ -94,6 +107,7 @@ function editedRow(base: TenderRowRecord, edit: TenderRowEdit, isNew: boolean): 
     hiddenReason: edit.hidden ? (base.hiddenReason ?? null) : null,
     verified,
     option,
+    ...(mention ? { mention } : {}),
     editedByUser: base.editedByUser || changed,
   };
   if (content) {
@@ -210,6 +224,8 @@ export function recomputeTenderRows(rows: readonly TenderRowRecord[]): TenderRow
     ambiguousQuantity: false,
     unitPrice: null,
     vatRate: null,
+    // Client report 18 Dec 2026 B3: a « PM » / « Inclus » article is never flagged for its unit or quantity.
+    ...(row.kind === "item" && row.mention ? { mention: row.mention } : {}),
   }));
   assignLevelsAndIssues(drafts);
 
@@ -265,8 +281,9 @@ export function resetRowFromSnapshot(params: {
 }
 
 /** An article that cannot become a quote line yet (quantity missing or 0); an option becomes a text line. */
-export function lacksQuantity(row: Pick<TenderRowRecord, "hidden" | "kind" | "quantity" | "option">): boolean {
-  return !row.hidden && row.kind === "item" && !row.option && !(typeof row.quantity === "number" && row.quantity > 0);
+export function lacksQuantity(row: Pick<TenderRowRecord, "hidden" | "kind" | "quantity" | "option" | "mention">): boolean {
+  // Client report 18 Dec 2026 B3: a « PM » / « Inclus » article needs no quantity (the quote line takes 1).
+  return !row.hidden && row.kind === "item" && !row.option && !row.mention && !(typeof row.quantity === "number" && row.quantity > 0);
 }
 
 /**

@@ -43,6 +43,12 @@ export function isMediaImageMimeType(mimeType: string | null | undefined): boole
   return (MEDIA_IMAGE_MIME_TYPES as readonly string[]).includes(lower(mimeType));
 }
 
+/** Client report 18 Dec 2026 I13: image types every browser shows as they are (HEIC / HEIF need a conversion). */
+export const MEDIA_BROWSER_IMAGE_MIME_TYPES = ["image/jpeg", "image/png", "image/webp"] as const;
+export function isBrowserImageMimeType(mimeType: string | null | undefined): boolean {
+  return (MEDIA_BROWSER_IMAGE_MIME_TYPES as readonly string[]).includes(lower(mimeType));
+}
+
 export function isMediaVideoMimeType(mimeType: string | null | undefined): boolean {
   return (MEDIA_VIDEO_MIME_TYPES as readonly string[]).includes(lower(mimeType));
 }

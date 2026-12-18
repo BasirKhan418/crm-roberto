@@ -1,3 +1,4 @@
+import { emailButton, emailButtonCss } from '@/emails/shared/button';
 import { emailLogoImg } from '@/lib/email-logo';
 interface QuoteEmailData {
   messageBody: string;
@@ -123,7 +124,7 @@ export function getQuoteEmailTemplate(data: QuoteEmailData): string {
   // Client report 17 Dec 2026 (I16): the logo is an inline attachment (cid), never the remote URL; when it cannot be
   // loaded lib/email-logo removes the block, and the company name below stays.
   const logoBlock = logoUrl
-    ? `${emailLogoImg(companyName, 'display:block;max-width:180px;max-height:60px;height:auto;margin:0 0 8px;')}<div style="font-size:16px;font-weight:700;color:#1a2e44;letter-spacing:-0.2px;">${companyName}</div>`
+    ? `${emailLogoImg(companyName, 'display:block;border:0;margin:0 0 8px;')}<div style="font-size:16px;font-weight:700;color:#1a2e44;letter-spacing:-0.2px;">${companyName}</div>`
     : `<div style="font-size:20px;font-weight:700;color:#1a2e44;letter-spacing:-0.3px;">${companyName}</div>`;
 
   const companyDetailsRows = [
@@ -212,8 +213,8 @@ export function getQuoteEmailTemplate(data: QuoteEmailData): string {
     /* Client report 16 Dec 2026: this rule said white background and dark text (#0f172a !important); mail apps
        that keep the class over the inline style drew dark text on the dark button. Same colours as the inline style. */
     /* Client report 17 Dec 2026 (I17): a visited / hovered link must stay white on the dark button. */
-    a.cta-button, a.cta-button:link, a.cta-button:visited, a.cta-button:hover, a.cta-button:active,
-    a.cta-button span { color: #ffffff !important; text-decoration: none !important; }
+    /* Client report 18 Dec 2026 (I17): the shared button rules (emails/shared/button). */
+    ${emailButtonCss()}
 
     .cta-button {
       display: inline-block;
@@ -475,15 +476,7 @@ export function getQuoteEmailTemplate(data: QuoteEmailData): string {
           ${signLinkUrl
             ? `<tr>
                 <td class="section-pad" align="left" style="padding:16px 32px 4px;">
-                  <!--[if mso]>
-                  <v:roundrect xmlns:v="urn:schemas-microsoft-com:vml" xmlns:w="urn:schemas-microsoft-com:office:word" href="${signLinkUrl}" style="height:48px;v-text-anchor:middle;width:260px;" arcsize="50%" fillcolor="#0f172a">
-                    <w:anchorlock/>
-                    <center style="color:#ffffff;font-family:'Segoe UI',Roboto,Arial,sans-serif;font-size:15px;font-weight:700;">${labels.ctaLabel}</center>
-                  </v:roundrect>
-                  <![endif]-->
-                  <!--[if !mso]><!-->
-                  <a href="${signLinkUrl}" class="cta-button" style="display:inline-block;background:#0f172a;color:#ffffff !important;padding:15px 28px;border-radius:999px;text-decoration:none;font-size:15px;font-weight:700;text-align:center;min-width:200px;-webkit-text-size-adjust:none;"><span style="color:#ffffff !important;">${labels.ctaLabel}</span></a>
-                  <!--<![endif]-->
+                  ${emailButton({ href: data.signLinkUrl ?? '', label: labels.ctaLabel, background: '#0f172a', radius: 999, paddingY: 15, paddingX: 28, fontSize: 15, fontWeight: 700, minWidth: 256 })}
                   <p style="margin:10px 0 0;font-size:12px;color:#64748b;">${labels.ctaNote}</p>
                   <p class="fallback-url" style="margin:6px 0 0;font-size:12px;line-height:1.6;color:#64748b;word-break:break-all;overflow-wrap:break-word;">
                     ${labels.fallbackLabel} <a href="${signLinkUrl}" style="color:#0f172a;text-decoration:underline;">${signLinkUrl}</a>

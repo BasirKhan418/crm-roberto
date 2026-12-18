@@ -44,7 +44,9 @@ export const ADVANCE_RECOVERY_MODES = ["prorata", "final"] as const;
 export type AdvanceRecoveryMode = (typeof ADVANCE_RECOVERY_MODES)[number];
 export const SCHEDULE_ENTRY_TYPES = ["advance", "progress", "final", "fixed"] as const;
 export const SCHEDULE_ENTRY_MODES = ["percent", "fixed", "from_progress"] as const;
-export const SCHEDULE_ENTRY_STATUSES = ["planned", "proposed", "issued", "skipped"] as const;
+// Client report 18 Dec 2026 (B5): "closed" = still open when the final invoice (the balance) was issued; nothing is
+// left to invoice for it (« Clôturée (solde émis) »).
+export const SCHEDULE_ENTRY_STATUSES = ["planned", "proposed", "issued", "skipped", "closed"] as const;
 export type ScheduleEntryStatus = (typeof SCHEDULE_ENTRY_STATUSES)[number];
 export const ADVANCE_MODES = ["percent", "fixed"] as const;
 

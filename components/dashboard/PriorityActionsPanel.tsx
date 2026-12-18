@@ -411,7 +411,7 @@ export default function PriorityActionsPanel({
       statusUnpaid: 'Unpaid',
       statusPartial: 'Partial paid',
       statusOverdue: 'Overdue',
-      invoiceCreated: 'Invoice created from accepted quote',
+      invoiceCreated: 'Draft invoice created from the accepted quote. Check it, then issue it to give it its number.',
       invoiceReminderSent: 'Invoice reminder sent',
       smartActionFailed: 'Smart action failed',
       followUpSubject: (quoteNumber: string) => `Follow-up on quote ${quoteNumber}`,
@@ -497,7 +497,7 @@ export default function PriorityActionsPanel({
       statusUnpaid: 'Impayée',
       statusPartial: 'Partiellement payée',
       statusOverdue: 'En retard',
-      invoiceCreated: 'Facture cr\u00e9\u00e9e depuis le devis accept\u00e9',
+      invoiceCreated: 'Brouillon de facture cr\u00e9\u00e9 depuis le devis accept\u00e9. V\u00e9rifiez-le puis \u00e9mettez-le pour lui donner son num\u00e9ro.',
       invoiceReminderSent: 'Rappel de facture envoy\u00e9',
       smartActionFailed: "Impossible d'ex\u00e9cuter l'action",
       followUpSubject: (quoteNumber: string) => `Relance devis ${quoteNumber}`,
@@ -564,13 +564,18 @@ export default function PriorityActionsPanel({
         body: JSON.stringify(payload),
       });
 
-      const body = (await response.json()) as { success?: boolean; message?: string };
+      const body = (await response.json()) as { success?: boolean; message?: string; invoiceId?: string };
       if (!response.ok || !body.success) {
         throw new Error(localizeServerMessage(body.message || fallbackError));
       }
 
       toast.success(successMessage);
       onActionSuccess?.();
+      // Client report 18 Dec 2026 (I8): the quick action creates a draft; the user lands on it to check and issue it.
+      if (payload.action === 'create-invoice-from-quote' && body.invoiceId) {
+        router.push(`/invoices/${body.invoiceId}`);
+        return;
+      }
 
       await refreshSmartActions();
     } catch (error) {

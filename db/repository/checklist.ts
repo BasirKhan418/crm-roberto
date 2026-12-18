@@ -27,6 +27,7 @@ import {
 } from "@/lib/checklists/constants";
 import type { CompanyFeatureFlags } from "@/lib/company-features";
 import { createI18nKey, translate } from "@/lib/i18n/messages";
+import { projectWriteFailure } from "@/lib/projects/write-guard";
 import { notifyUsers } from "@/lib/notifications/notify";
 import { managerIdsFor } from "@/lib/notifications/recipients";
 import { dateToDay, dayToDate } from "@/lib/planning/constants";
@@ -343,6 +344,11 @@ export async function createProjectChecklist(params: {
   const date = dayToDate(params.input.date);
   const existing = await ProjectChecklist.findOne({ companyId, projectId: project._id, date }).select(CHECKLIST_FIELDS).lean<ChecklistRow | null>();
   if (existing) return { success: true, data: { item: (await serializeChecklists(companyId, [existing]))[0], created: false } };
+  {
+    // Client report 18 Dec 2026 I4: an existing checklist stays readable (above); a cancelled / closed project gets no new one.
+    const readOnly = await projectWriteFailure(companyId, project._id);
+    if (readOnly) return readOnly;
+  }
 
   let template: TemplateRow | null;
   if (params.input.templateId) {
@@ -408,6 +414,11 @@ export async function updateChecklistItem(params: {
   if (!checklist) return fail(404, "checklists.errors.notFound");
   if (!(await canWorkOnChecklist(companyId, checklist, params.actor))) return fail(403, "checklists.errors.notAllowed");
   if (checklist.status === "completed") return fail(409, "checklists.errors.completed", { code: "checklist_completed" });
+  {
+    // Client report 18 Dec 2026 I4: the checklists of a cancelled / closed project are frozen.
+    const readOnly = await projectWriteFailure(companyId, checklist.projectId);
+    if (readOnly) return readOnly;
+  }
   const current = checklist.items.find((item) => item.itemId === params.itemId);
   if (!current) return fail(404, "checklists.errors.itemNotFound");
   const input = params.input;
@@ -466,6 +477,11 @@ export async function completeChecklist(params: {
   if (!checklist) return fail(404, "checklists.errors.notFound");
   if (!(await canWorkOnChecklist(companyId, checklist, params.actor))) return fail(403, "checklists.errors.notAllowed");
   if (checklist.status === "completed") return fail(409, "checklists.errors.completed", { code: "checklist_completed" });
+  {
+    // Client report 18 Dec 2026 I4: the checklists of a cancelled / closed project are frozen.
+    const readOnly = await projectWriteFailure(companyId, checklist.projectId);
+    if (readOnly) return readOnly;
+  }
   const missing = missingRequiredItems(checklist.items.map((item) => ({ ...item, required: item.required !== false, confirmed: Boolean(item.confirmed) })));
   if (missing.length > 0) {
     return fail(409, "checklists.errors.incomplete", { code: "checklist_incomplete", missing: missing.map((item) => ({ itemId: item.itemId, label: item.label })) });

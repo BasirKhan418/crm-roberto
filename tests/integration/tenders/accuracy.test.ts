@@ -18,7 +18,10 @@ import type { TenderRowRecord } from "@/db/repository/tender";
 import type { TenderSourceType } from "@/lib/tenders/constants";
 import { normalizeSpaces } from "@/lib/tenders/extract/types";
 import { detectTenderSource } from "@/lib/tenders/inspect";
-import { runTenderPipeline } from "@/lib/tenders/pipeline";
+import { structureWithAi } from "@/lib/tenders/ai-structure";
+import { classifyLines } from "@/lib/tenders/classify";
+import { runEngine, runTenderPipeline } from "@/lib/tenders/pipeline";
+import { mergeAiRows } from "@/lib/tenders/validate";
 import type { ExpectedRow } from "@/tests/fixtures/tenders/build-fixtures";
 
 const DIR = path.join(process.cwd(), "tests", "fixtures", "tenders");
@@ -148,9 +151,16 @@ describe("tender extraction accuracy", () => {
   }
 
   it("the AI answer is accepted where it matches the source (DOCX) and refused elsewhere (scan → deterministic rows)", async () => {
+    // Client report 18 Dec 2026 B3: a Word file with a clean price table is read without the AI step, like a text
+    // PDF; the AI answer for it is still accepted row for row when the step runs.
     const docx = await run(FIXTURES[2]);
-    expect(docx.result.method).toContain("ai_structure");
-    expect(docx.result.aiReport).toMatchObject({ acceptedRows: 14, rejectedChunks: 0, mismatchedRows: 0, unassignedLines: 0 });
+    expect(docx.result.method).not.toContain("ai_structure");
+    expect(docx.result.aiModel).toBeNull();
+    const bytes = await fs.readFile(path.join(DIR, FIXTURES[2].file));
+    const engine = await runEngine({ sourceType: "docx", mimeType: FIXTURES[2].mimeType, fileName: FIXTURES[2].file, bytes, aiEnabled: true });
+    const ai = await structureWithAi(engine.lines);
+    const merged = mergeAiRows({ lines: engine.lines, deterministic: classifyLines(engine.lines, { hasNumberColumn: engine.lines.some((line) => line.columns?.number !== undefined) }), chunks: ai.chunks });
+    expect(merged.report).toMatchObject({ acceptedRows: 14, rejectedChunks: 0, mismatchedRows: 0, unassignedLines: 0 });
     const xlsx = await run(FIXTURES[0]);
     expect(xlsx.result.method).not.toContain("ai_structure");
     expect(xlsx.result.aiModel).toBeNull();

@@ -10,7 +10,9 @@ import {
   computeQuoteLine,
   computeSectionSubtotals,
   deriveUnitPriceFromDiscount,
+  lineMentionOf,
   normalizeQuoteLineKind,
+  type LineMention,
   type QuoteLineKind,
 } from "@/lib/quote-calculations";
 import { numberingLevel } from "@/lib/tenders/numbering";
@@ -22,6 +24,8 @@ export type StructuredLineFields = {
   level?: number;
   unit?: string | null;
   sourceRowId?: string | null;
+  /** Client report 18 Dec 2026 B3: « PM » / « Inclus » printed instead of a price (articles at 0 € only). */
+  mention?: LineMention | null;
 };
 
 export type EditorLine = StructuredLineFields & {
@@ -110,8 +114,20 @@ export function lineLevels(structured: boolean): [LineCell[], LineCell[]] {
 }
 
 /** Copies only the structure fields of an API line (kind normalised, empty strings → null). */
-export function structureFieldsOf(line: { kind?: string | null; number?: string | null; level?: number | null; unit?: string | null; sourceRowId?: string | null }): Required<StructuredLineFields> {
+export function structureFieldsOf(line: {
+  kind?: string | null;
+  number?: string | null;
+  level?: number | null;
+  unit?: string | null;
+  sourceRowId?: string | null;
+  mention?: string | null;
+  unitPriceExcludingTax?: number | null;
+  baseUnitPriceExcludingTax?: number | null;
+}): Required<Omit<StructuredLineFields, "mention">> & Pick<StructuredLineFields, "mention"> {
+  // Client report 18 Dec 2026 B3: the mention travels through an edit (only on lines that have one).
+  const mention = lineMentionOf(line);
   return {
+    ...(mention ? { mention } : {}),
     kind: normalizeQuoteLineKind(line.kind),
     number: typeof line.number === "string" && line.number.trim() !== "" ? line.number : null,
     level: typeof line.level === "number" && Number.isFinite(line.level) ? Math.min(6, Math.max(0, Math.trunc(line.level))) : 0,

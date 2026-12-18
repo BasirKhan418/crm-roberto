@@ -134,7 +134,8 @@ describe("I13: PDF photos whose display rendition is not ready", () => {
     const pdf = await loadDailyReportsForPdf({ companyId: W.A.companyId, projectId: W.projectA, from: day, to: day, actor, limit: 10 });
     expect(pdf.success).toBe(true);
     if (!pdf.success) return;
-    expect(pdf.data.reports[0].photos).toEqual([
+    // Client report 18 Dec 2026 I13: each photo also carries its `original` (converted for the PDF when needed).
+    expect(pdf.data.reports[0].photos).toMatchObject([
       { displayKey: null, fallback: { key, mimeType: "image/png" }, name: "pending" },
       { displayKey: null, fallback: null, name: "heic" },
     ]);

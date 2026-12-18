@@ -68,6 +68,8 @@ const ProjectDailyReportSchema = new mongoose.Schema(
     },
     visitors: { type: String, default: null, maxlength: DAILY_REPORT_TEXT_MAX },
     mediaIds: { type: [{ type: ObjectId, ref: "ProjectMedia" }], default: [] },
+    // Client report 18 Dec 2026 I13: same-day project photos the author removed from this report.
+    excludedMediaIds: { type: [{ type: ObjectId, ref: "ProjectMedia" }], default: [] },
     status: { type: String, enum: DAILY_REPORT_STATUSES, default: "draft" },
     authorId: { type: ObjectId, ref: "User", required: true },
     updatedBy: { type: ObjectId, ref: "User", default: null },

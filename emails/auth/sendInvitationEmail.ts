@@ -1,5 +1,6 @@
 import ConnectEmailClient from "../connectEmailClient";
-import { authEmailLayout } from "./authEmailLayout";
+import { authEmailAttachments, authEmailLayout } from "./authEmailLayout";
+import { emailButton } from "../shared/button";
 import { emailLogoImg, withInlineLogo } from "@/lib/email-logo";
 
 type Locale = "en" | "fr";
@@ -173,7 +174,7 @@ export async function sendInvitationEmail({
     const logoMarkup = companyLogoUrl
       ? `
       <div style="margin:0 0 16px;">
-        ${emailLogoImg(escapeHtml(workspaceName), "max-height:56px;width:auto;display:block;border:0;")}
+        ${emailLogoImg(escapeHtml(workspaceName), "display:block;border:0;", { width: 180, height: 56 })}
       </div>
       `
       : "";
@@ -188,15 +189,7 @@ export async function sendInvitationEmail({
 
       ${detailRows.join("")}
 
-      <table cellpadding="0" cellspacing="0" style="margin:18px 0 20px;">
-        <tr>
-          <td style="background:#1a2e44;padding:12px 28px;">
-            <a href="${escapeHtml(invitationUrl)}" target="_blank" class="cta-button" style="color:#ffffff !important;text-decoration:none;font-size:14px;font-weight:600;display:block;">
-              ${escapeHtml(labels.cta)}
-            </a>
-          </td>
-        </tr>
-      </table>
+      ${emailButton({ href: invitationUrl, label: labels.cta, radius: 0, paddingY: 12, paddingX: 28, margin: "18px 0 20px" })}
 
       <p style="margin:0 0 8px;font-size:13px;color:#6b7280;">${escapeHtml(labels.fallback)}</p>
       <p style="margin:0 0 18px;font-size:12px;word-break:break-all;color:#1f2937;">${escapeHtml(invitationUrl)}</p>
@@ -213,7 +206,7 @@ export async function sendInvitationEmail({
       to: email,
       subject,
       html: sent.html,
-      attachments: sent.attachments,
+      attachments: [...sent.attachments, ...authEmailAttachments(sent.html)],
       text: labels.plainText({
         inviteeName,
         invitationUrl,

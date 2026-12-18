@@ -56,6 +56,7 @@ type SalesInvoiceItem = {
   invoiceKind?: 'standard' | 'advance' | 'progress' | 'final' | 'credit_note';
   creditNoteOfInvoiceId?: string | null;
   creditNoteOfInvoiceNumber?: string | null;
+  fullyCredited?: boolean;
 };
 
 type SalesInvoiceResponse = {
@@ -492,7 +493,7 @@ export default function AccountantPortalSalesInvoicesPage() {
                           <p className="text-sm font-medium text-slate-800">{item.clientName}</p>
                           {item.clientCompanyName ? <p className="text-xs text-muted-foreground">{item.clientCompanyName}</p> : null}
                         </div>
-                        <InvoiceStatusBadge status={item.status} locale={locale} />
+                        <InvoiceStatusBadge status={item.status} creditNote={item.invoiceKind === 'credit_note'} fullyCredited={Boolean(item.fullyCredited)} locale={locale} />
                       </div>
 
                       <div className="grid gap-3 sm:grid-cols-2">
@@ -591,7 +592,6 @@ export default function AccountantPortalSalesInvoicesPage() {
                         <div className="space-y-1 whitespace-normal">
                           <p className="font-semibold text-slate-950 dark:text-slate-50">{item.invoiceNumber}</p>
                           {renderKind(item)}
-                          <p className="text-[11px] text-muted-foreground">{item.status.replace('_', ' ')}</p>
                         </div>
                       </TableCell>
                       <TableCell className="align-top whitespace-normal">
@@ -607,7 +607,7 @@ export default function AccountantPortalSalesInvoicesPage() {
                         </div>
                       </TableCell>
                       <TableCell className="align-top">
-                        <InvoiceStatusBadge status={item.status} locale={locale} />
+                        <InvoiceStatusBadge status={item.status} creditNote={item.invoiceKind === 'credit_note'} fullyCredited={Boolean(item.fullyCredited)} locale={locale} />
                       </TableCell>
                       <TableCell className="align-top whitespace-normal">
                         <div className="space-y-1.5 text-xs">

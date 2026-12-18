@@ -13,9 +13,11 @@ import { mediaFileQuerySchema } from "@/validators/project-media.schema";
 type RouteParams = { params: Promise<{ id: string; mediaId: string }> };
 
 /**
- * GET /api/projects/[id]/media/[mediaId]/file?variant=original|display|thumb (projectMedia:view, project access):
- * 302 to a presigned GET (≤ 300 s). A variant the item does not have (video thumbnail, comment, not yet processed)
- * → 404. Original downloads are audited (like document downloads).
+ * GET /api/projects/[id]/media/[mediaId]/file?variant=original|display|thumb|preview (projectMedia:view, project
+ * access): 302 to a presigned GET (≤ 300 s). A variant the item does not have (video thumbnail, comment, not yet
+ * processed) → 404. Original downloads are audited (like document downloads).
+ * Client report 18 Dec 2026 I13: "preview" = the display rendition, else the original of a JPEG / PNG / WebP photo shown
+ * inline (not audited as a download): a photo is visible before, and without, the processing worker.
  */
 export async function GET(request: NextRequest, { params }: RouteParams) {
   try {

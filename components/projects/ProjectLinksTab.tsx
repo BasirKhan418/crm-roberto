@@ -27,7 +27,8 @@ type Row = Record<string, unknown>;
 /** Display label of a linked record (number, else supplier reference / note, else its date). */
 export function linkLabel(locale: 'en' | 'fr', type: LinkType | 'client_attachment', row: Row): string {
   if (type === 'quote') return String(row.quoteNumber ?? '');
-  if (type === 'invoice') return String(row.invoiceNumber ?? '');
+  // Client report 18 Dec 2026 (I8): a draft shows « Brouillon », never its technical placeholder number.
+  if (type === 'invoice') return row.status === 'draft' || String(row.invoiceNumber ?? '').startsWith('DRAFT-') ? (locale === 'fr' ? 'Brouillon' : 'Draft') : String(row.invoiceNumber ?? '');
   if (type === 'client_attachment') return String(row.fileName ?? '');
   const text = [row.supplierRef, row.notes].find((value) => typeof value === 'string' && value.trim());
   return text ? String(text) : translate(locale, 'projects.ui.links.expenseFallback', { date: formatDay(locale, row.expenseDate as string) });

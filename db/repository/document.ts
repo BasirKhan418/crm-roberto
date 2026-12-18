@@ -22,6 +22,7 @@ import { emitActivityChanged } from "@/lib/activity-events";
 import { escapeRegex } from "@/lib/custom-fields/values";
 import { DOCUMENT_HASH_MAX_BYTES, MAX_DOCUMENT_VERSIONS, fileNameFromStorageKey, guessDocumentMimeType, type DocumentCategory } from "@/lib/documents/constants";
 import { createI18nKey } from "@/lib/i18n/messages";
+import { projectReadOnlyFailure, projectWriteFailure } from "@/lib/projects/write-guard";
 import { DEFAULT_PRESIGN_EXPIRES_SECONDS, getStorageDriver } from "@/lib/storage/driver";
 import { buildCompanyStorageKey, isCompanyStorageKey } from "@/lib/storage/keys";
 import { validateUpload } from "@/lib/storage/limits";
@@ -181,8 +182,10 @@ async function resolveReferences(params: {
     if (visibility) filter.$and = [visibility];
     const project = await Project.findOne(filter).select("_id clientId status").lean<{ _id: ObjectIdT; clientId: ObjectIdT; status?: string | null } | null>();
     if (!project) return { ok: false, failure: fail(400, "documents.invalidReference", "projectId") };
-    // Client report 17 Dec 2026 (I4): no new document on a cancelled project (a closed one still takes its closing documents).
-    if (project.status === "cancelled") return { ok: false, failure: fail(409, "projects.cancelledNoWork", "projectId") };
+    // Client report 18 Dec 2026 I4: no new document on a cancelled or closed project (shared guard). The documents the
+    // application files itself (signed reports…) go through createLinkedDocument and are not concerned.
+    const readOnly = projectReadOnlyFailure(project, "write", "projectId");
+    if (readOnly) return { ok: false, failure: readOnly };
     projectClientId = project.clientId ?? null;
   }
   if (params.clientId) {
@@ -347,6 +350,11 @@ export async function addDocumentVersion(params: {
   const existing = await findVisibleDocument(params);
   if (!existing) return fail(404, "documents.notFound");
   if (existing.immutable) return fail(409, IMMUTABLE_KEY);
+  {
+    // Client report 18 Dec 2026 I4: the documents of a cancelled / closed project are frozen (no version, change or deletion).
+    const readOnly = await projectWriteFailure(companyId, existing.projectId);
+    if (readOnly) return readOnly;
+  }
   const count = existing.versions.length;
   if (count >= MAX_DOCUMENT_VERSIONS) return fail(409, "documents.tooManyVersions");
   const stored = await inspectUploadedObject({ companyId, storageKey: params.input.storageKey, fileName: params.input.fileName, mimeType: params.input.mimeType });
@@ -668,6 +676,11 @@ export async function updateDocument(params: {
   const existing = await findVisibleDocument(params);
   if (!existing) return fail(404, "documents.notFound");
   if (existing.immutable) return fail(409, IMMUTABLE_KEY);
+  {
+    // Client report 18 Dec 2026 I4: the documents of a cancelled / closed project are frozen (no version, change or deletion).
+    const readOnly = await projectWriteFailure(companyId, existing.projectId);
+    if (readOnly) return readOnly;
+  }
   const input = params.input;
   const linksChanged = input.projectId !== undefined || input.clientId !== undefined || input.supplierId !== undefined;
   const set: Record<string, unknown> = { updatedBy: oid(params.access.userId) };
@@ -709,6 +722,11 @@ export async function softDeleteDocument(params: {
   const existing = await findVisibleDocument(params);
   if (!existing) return fail(404, "documents.notFound");
   if (existing.immutable) return fail(409, IMMUTABLE_KEY);
+  {
+    // Client report 18 Dec 2026 I4: the documents of a cancelled / closed project are frozen (no version, change or deletion).
+    const readOnly = await projectWriteFailure(companyId, existing.projectId);
+    if (readOnly) return readOnly;
+  }
   const deletedAt = new Date();
   const result = await DocumentModel.updateOne(
     { _id: existing._id, companyId, deletedAt: null, ...MUTABLE },

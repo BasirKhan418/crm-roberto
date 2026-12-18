@@ -91,12 +91,13 @@ function payloadOf(draft: Draft) {
  * Garage repair order → "Reception" tab (automotive requirements §6): the vehicle reception report, mobile first.
  * Draft saved on demand; the customer signs on this device (full-screen dialog); the signed PDF is then archived.
  */
-export function ReceptionTab({ projectId, defaults }: { projectId: string; defaults?: ReceptionDefaults }) {
+/** `readOnly` (client report 18 Dec 2026 I4): a cancelled or closed repair order — the report is shown, nothing is saved or signed. */
+export function ReceptionTab({ projectId, defaults, readOnly = false }: { projectId: string; defaults?: ReceptionDefaults; readOnly?: boolean }) {
   const { locale } = useLocale();
   const { user } = useAuthMe();
   const t = (key: string, vars?: Record<string, string | number>) => translate(locale, `garage.reception.${key}`, vars);
   const { reception, mutate } = useVehicleReception(projectId);
-  const canEdit = hasModuleActionAccess({ role: user?.role, modulePermissions: user?.modulePermissions, moduleKey: 'projects', action: 'edit' });
+  const canEdit = !readOnly && hasModuleActionAccess({ role: user?.role, modulePermissions: user?.modulePermissions, moduleKey: 'projects', action: 'edit' });
   // Kept here: saving before the signature reloads the reception, which remounts the form (key = updatedAt).
   const [signOpen, setSignOpen] = useState(false);
 

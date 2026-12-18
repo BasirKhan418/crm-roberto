@@ -9,10 +9,11 @@ import { internalError } from "@/lib/custom-fields/http";
 import { euros, handleListExport, isoDate } from "@/lib/exports/list-export";
 import type { ExportRow } from "@/lib/exports/table-export";
 import { getInvoiceStatusLabel } from "@/lib/i18n/messages";
-import { invoiceSign, isCreditNote } from "@/lib/invoices/kind";
+import { invoiceSign, isCreditNote, isFullyCredited } from "@/lib/invoices/kind";
+import { invoiceBucketFilter, type InvoiceBucket } from "@/lib/invoices/list-stats";
 import { scopedFilter } from "@/lib/tenant";
 
-const STATUSES = ["unpaid", "partial_paid", "paid", "overdue"];
+const STATUSES = ["draft", "unpaid", "partial_paid", "paid", "overdue"];
 const OBJECT_ID = /^[a-f0-9]{24}$/i;
 
 /** Client report 17 Dec 2026 (I15): amounts of a credit note are exported negative. */
@@ -37,7 +38,10 @@ export async function GET(request: NextRequest) {
         const status = params.get("status");
         if (status) {
           if (!STATUSES.includes(status)) return { error: "status" };
-          out.status = status;
+          // Client report 18 Dec 2026 (I15/I8): the export of a tab holds what the tab lists (same bucket rules as
+          // the list and the cards); the « Brouillons » tab exports its drafts.
+          out.$and = [invoiceBucketFilter(status as InvoiceBucket, { includePartial: status === "unpaid", excludeOverdue: true })];
+          out.status = status === "draft" ? "draft" : { $ne: "draft" };
         }
         const clientId = params.get("clientId");
         if (clientId) {
@@ -81,14 +85,14 @@ export async function GET(request: NextRequest) {
       columns: (record, locale): ExportRow =>
         locale === "fr"
           ? {
-              Numéro: record.invoiceNumber ?? "",
+              Numéro: record.status === "draft" ? "Brouillon" : (record.invoiceNumber ?? ""),
               Date: isoDate(record.date),
               Échéance: isoDate(record.dueDate),
               Client: record.clientSnapshot?.fullName ?? "",
               Objet: record.subject ?? "",
               // Client report 17 Dec 2026 (I15): a credit note is a document of its own type, always negative.
               Type: isCreditNote(record) ? "Avoir" : "Facture",
-              Statut: isCreditNote(record) ? "Avoir imputé" : record.status ? getInvoiceStatusLabel("fr", record.status) : "",
+              Statut: isCreditNote(record) ? "Avoir imputé" : isFullyCredited(record) ? "Annulée par avoir" : record.status ? getInvoiceStatusLabel("fr", record.status) : "",
               "Total HT (EUR)": euros(signed(record, record.totalExcludingTax)),
               "TVA (EUR)": euros(signed(record, record.totalVat)),
               "Total TTC (EUR)": euros(signed(record, record.totalIncludingTax)),
@@ -98,13 +102,13 @@ export async function GET(request: NextRequest) {
               Chantier: record.exportProjectName ?? "",
             }
           : {
-              Number: record.invoiceNumber ?? "",
+              Number: record.status === "draft" ? "Draft" : (record.invoiceNumber ?? ""),
               Date: isoDate(record.date),
               "Due date": isoDate(record.dueDate),
               Client: record.clientSnapshot?.fullName ?? "",
               Subject: record.subject ?? "",
               Type: isCreditNote(record) ? "Credit note" : "Invoice",
-              Status: isCreditNote(record) ? "Credit applied" : record.status ? getInvoiceStatusLabel("en", record.status) : "",
+              Status: isCreditNote(record) ? "Credit applied" : isFullyCredited(record) ? "Cancelled by credit note" : record.status ? getInvoiceStatusLabel("en", record.status) : "",
               "Total excl. VAT (EUR)": euros(signed(record, record.totalExcludingTax)),
               "VAT (EUR)": euros(signed(record, record.totalVat)),
               "Total incl. VAT (EUR)": euros(signed(record, record.totalIncludingTax)),

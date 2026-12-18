@@ -1,7 +1,10 @@
+import mongoose from "mongoose";
+
 import ConnectDb from "@/db/connectDb";
 import ActivityLog from "@/db/models/Activity";
 import Invoice from "@/db/models/Invoice";
 import { createActivityLog } from "@/db/repository/activity";
+import { reconcileProjectSchedule } from "@/db/repository/project-billing";
 import { type AddressDetails } from "@/lib/address";
 import { clientAddressMissing } from "@/lib/invoices/mandatory";
 
@@ -9,6 +12,7 @@ export { clientAddressMissing };
 import { invalidateConstructionDashboard } from "@/lib/construction/dashboard-cache";
 import { createI18nKey } from "@/lib/i18n/messages";
 import { InvoiceNotDraftError, issueDraftInvoice } from "@/lib/invoice-number";
+import { projectWriteFailure } from "@/lib/projects/write-guard";
 import { scopedFilter, type TenantScope } from "@/lib/tenant";
 
 /**
@@ -21,7 +25,7 @@ import { scopedFilter, type TenantScope } from "@/lib/tenant";
  */
 export type IssueInvoiceResult =
   | { ok: true; invoiceNumber: string }
-  | { ok: false; status: number; code: "not_found" | "not_draft" | "missing_client_address"; message: string };
+  | { ok: false; status: number; code: "not_found" | "not_draft" | "missing_client_address" | "project_read_only"; message: string };
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
@@ -46,7 +50,7 @@ export async function issueInvoice(params: {
   await ConnectDb();
   const now = params.now ?? new Date();
   const draft = await Invoice.findOne(scopedFilter(params.tenant, "userId", { _id: params.invoiceId }))
-    .select("_id status date dueDate clientSnapshot.address clientSnapshot.addressDetails companyId")
+    .select("_id status date dueDate clientSnapshot.address clientSnapshot.addressDetails companyId projectId")
     .lean<{
       _id: unknown;
       status: string;
@@ -54,9 +58,13 @@ export async function issueInvoice(params: {
       dueDate?: Date | null;
       clientSnapshot?: { address?: string | null; addressDetails?: AddressDetails | null } | null;
       companyId?: unknown;
+      projectId?: mongoose.Types.ObjectId | null;
     } | null>();
   if (!draft) return { ok: false, status: 404, code: "not_found", message: createI18nKey("serverMessages.invoiceNotFound") };
   if (draft.status !== "draft") return { ok: false, status: 409, code: "not_draft", message: createI18nKey("invoices.draft.alreadyIssued") };
+  // Client report 18 Dec 2026 (I4): a draft prepared for a project that was cancelled since is not issued.
+  const projectRefusal = await projectWriteFailure(params.tenant.companyId, draft.projectId, "finalInvoice");
+  if (projectRefusal) return { ok: false, status: 409, code: "project_read_only", message: projectRefusal.message };
   if (clientAddressMissing(draft.clientSnapshot) && !params.confirmMissingAddress) {
     return { ok: false, status: 422, code: "missing_client_address", message: createI18nKey("invoices.draft.missingAddress") };
   }
@@ -69,6 +77,13 @@ export async function issueInvoice(params: {
       now,
     });
     await invalidateConstructionDashboard(params.tenant.companyId);
+    // Client report 18 Dec 2026 (B5): an invoice of the Factures module made for a project settles the step of the
+    // invoicing schedule it stands for (same amount excl. VAT), like an invoice issued from the project.
+    if (draft.projectId) {
+      await reconcileProjectSchedule({ companyId: new mongoose.Types.ObjectId(String(params.tenant.companyId)), projectId: draft.projectId }).catch((error) => {
+        console.error("[invoice-issue] schedule reconciliation failed", { invoiceId: String(draft._id), error: error instanceof Error ? error.message : String(error) });
+      });
+    }
     await createActivityLog(params.userId, {
       action: "invoice_issued",
       entityType: "invoice",

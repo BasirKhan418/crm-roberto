@@ -7,6 +7,8 @@ import {
   CloudRainIcon,
   CloudSnowIcon,
   CloudSunIcon,
+  ImageIcon,
+  Loader2Icon,
   SnowflakeIcon,
   SunIcon,
   ThermometerSunIcon,
@@ -20,6 +22,7 @@ import type {
   DailyReportWeather,
 } from "@/lib/daily-reports/constants";
 import { translate, type TranslationLocale } from "@/lib/i18n/messages";
+import type { MediaItem } from "@/lib/media/ui-gallery";
 import { cn } from "@/lib/utils";
 
 /** Translator of the dailyReports namespace. */
@@ -145,4 +148,50 @@ export function instantText(
     dateStyle: "short",
     timeStyle: "short",
   }).format(new Date(iso));
+}
+
+/**
+ * Client report 18 Dec 2026 I13: the picture of a report photo (read view and edit form). The server gives the
+ * thumbnail, or the original itself while the thumbnail does not exist (photo not processed yet, worker down), so a
+ * JPEG / PNG / WebP is always visible. A photo that cannot be shown yet (e.g. an iPhone HEIC being converted) shows
+ * its file name and what is happening: never an anonymous grey square that looks like a lost photo.
+ */
+export function ReportPhotoImage({
+  photo,
+  locale,
+}: {
+  photo: Pick<MediaItem, "urls" | "title" | "file" | "processingStatus">;
+  locale: TranslationLocale;
+}) {
+  const t = journalT(locale);
+  const name = photo.title || photo.file?.originalName || "";
+  if (photo.urls.thumb)
+    return (
+      // eslint-disable-next-line @next/next/no-img-element -- presigned private image (302), lazy
+      <img
+        src={photo.urls.thumb}
+        alt={name}
+        loading="lazy"
+        decoding="async"
+        className="size-full object-cover"
+        data-testid="daily-report-photo-image"
+      />
+    );
+  const pending = photo.processingStatus === "pending";
+  return (
+    <span
+      className="flex size-full flex-col items-center justify-center gap-1 p-1 text-center text-[11px] leading-tight text-muted-foreground"
+      data-testid="daily-report-photo-placeholder"
+    >
+      {pending ? (
+        <Loader2Icon className="size-5 animate-spin" aria-hidden />
+      ) : (
+        <ImageIcon className="size-5" aria-hidden />
+      )}
+      <span className="line-clamp-2 break-all text-foreground">{name}</span>
+      <span>
+        {pending ? t("form.photoProcessing") : t("form.photoNoPreview")}
+      </span>
+    </span>
+  );
 }

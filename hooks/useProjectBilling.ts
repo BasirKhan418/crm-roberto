@@ -19,9 +19,13 @@ export type ScheduleEntryView = {
   value: number | null;
   label: string | null;
   plannedDate: string;
-  status: 'planned' | 'proposed' | 'issued' | 'skipped';
+  /** Client report 18 Dec 2026 (B5): 'closed' = still open when the final invoice was issued (nothing left to invoice). */
+  status: 'planned' | 'proposed' | 'issued' | 'skipped' | 'closed';
   proposedAt: string | null;
   invoiceId: string | null;
+  invoiceNumber?: string | null;
+  closedByInvoiceId?: string | null;
+  closedByInvoiceNumber?: string | null;
   autoPropose: boolean;
 };
 

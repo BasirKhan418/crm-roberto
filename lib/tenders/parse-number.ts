@@ -99,6 +99,14 @@ export function isMemoToken(input: string | null | undefined): boolean {
   return typeof input === "string" && /^\(?\s*(?:p\.?\s?m\.?|pour m[ée]moire)\s*\)?$/iu.test(input.trim());
 }
 
+/**
+ * Client report 18 Dec 2026 B3: a cell filled with a dash (« — », « – », « - », « / », « … ») holds nothing: the unit
+ * of a « PM » line, the price of an « Inclus » line.
+ */
+export function isPlaceholderToken(input: string | null | undefined): boolean {
+  return typeof input === "string" && /^[\s—–\-−/.…_]+$/u.test(input) && input.trim() !== "";
+}
+
 /** Client report B3: « Inclus », « compris », « offert » in a price cell: the line is free (0 €). */
 export function isIncludedToken(input: string | null | undefined): boolean {
   return typeof input === "string" && /^\(?\s*(?:inclus|incluse?s?|compris(?:e|es)?|offerte?s?|included)\s*\)?$/iu.test(input.trim());

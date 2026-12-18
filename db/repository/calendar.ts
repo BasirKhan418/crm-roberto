@@ -31,6 +31,7 @@ import {
   type RecurrenceFrequency,
 } from "@/lib/planning/resources";
 import { createI18nKey } from "@/lib/i18n/messages";
+import { projectReadOnlyFailure, projectWriteFailure } from "@/lib/projects/write-guard";
 import { scopedFilter, type TenantScope } from "@/lib/tenant";
 import type { CreateCalendarEventInput, UpdateCalendarEventInput } from "@/validators/calendar.schema";
 
@@ -161,8 +162,9 @@ async function validateReferences(params: {
     if (visibility) filter.$and = [visibility];
     const project = await Project.findOne(filter).select("status").lean<{ status?: string } | null>();
     if (!project) return fail(400, "calendar.invalidReference", "projectId");
-    // Client report 17 Dec 2026 (I4, browser re-test): a cancelled project takes no new or changed appointment.
-    if (project.status === "cancelled") return fail(409, "projects.cancelledNoWork", "projectId");
+    // Client report 18 Dec 2026 I4: a cancelled or closed project takes no new appointment (shared guard).
+    const readOnly = projectReadOnlyFailure(project, "write", "projectId");
+    if (readOnly) return readOnly;
   }
   // Garage: the vehicle of the company (and of the appointment's customer when one is set), an active bay.
   if (params.vehicleId) {
@@ -378,6 +380,12 @@ export async function updateCalendarEvent(params: {
   if (!existing) return fail(404, "calendar.notFound");
   if (!params.access.canManage && String(existing.createdBy) !== params.access.userId) return fail(403, "calendar.notOwner");
   const input = params.input;
+  {
+    // Client report 18 Dec 2026 I4: the appointments of a cancelled / closed project cannot be changed. Deleting one
+    // stays possible (softDeleteCalendarEvent): it only clears the agenda of the people who were planned.
+    const readOnly = await projectWriteFailure(companyId, existing.projectId);
+    if (readOnly) return readOnly;
+  }
 
   const refError = await validateReferences({
     companyId,

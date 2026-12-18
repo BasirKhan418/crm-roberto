@@ -84,6 +84,7 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
         to,
         kind: "claim",
         companyName,
+        companyId: auth.companyObjectId, // Client report 18 Dec 2026 (I16): the company logo, inline
         senderName: auth.user.name || companyName,
         recipientName: contact?.companyName || contact?.fullName || null,
         claimNumber: claim.claimReference ? `${claim.number} · ${claim.claimReference}` : claim.number,

@@ -13,6 +13,7 @@ import { Worker } from "bullmq";
 import { createBullMqConnection } from "../lib/expenses/ocr-queue";
 import { runCompanyExport } from "../lib/exports/company-export";
 import { COMPANY_EXPORT_QUEUE_NAME, type CompanyExportJobData } from "../lib/exports/company-export-queue";
+import { logBuildStamp } from "../lib/build-stamp";
 
 loadEnv({ path: ".env.local" });
 loadEnv();
@@ -47,6 +48,8 @@ export async function startCompanyExportWorker(): Promise<Worker<CompanyExportJo
   process.on("SIGTERM", () => void shutdown("SIGTERM"));
 
   console.log(`[company-export] worker started on queue ${COMPANY_EXPORT_QUEUE_NAME} (concurrency ${CONCURRENCY})`);
+
+  logBuildStamp("company-export"); // Client report 18 Dec 2026: which commit this worker runs
   return worker;
 }
 

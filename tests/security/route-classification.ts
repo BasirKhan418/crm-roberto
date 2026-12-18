@@ -223,6 +223,8 @@ export const ROUTE_CLASSIFICATION: Record<string, RouteClass> = {
   "/api/invoices/[id]/reminders/pause": "company",
   "/api/invoices/[id]/reminders/resume": "company",
   "/api/invoices/[id]/reminders/send": "company",
+  // Client report 18 Dec 2026 (I14): the reminder exactly as it will be sent (same access as the send route).
+  "/api/invoices/[id]/reminders/preview": "company",
   "/api/invoices/[id]/reminders/skip": "company",
   "/api/invoices/[id]/send": "company",
   "/api/invoices/[id]/issue": "company",

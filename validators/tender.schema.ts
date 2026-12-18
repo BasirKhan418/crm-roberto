@@ -113,6 +113,8 @@ export const tenderRowInputSchema = z
     verified: z.boolean().optional(),
     // Client report B3: option / variant « non comprise dans le total ».
     option: z.boolean().optional(),
+    // Client report 18 Dec 2026 B3: « PM » / « Inclus » instead of a price (null clears it).
+    mention: z.enum(["pm", "included"]).nullable().optional(),
   })
   .strip()
   .superRefine((row, context) => {

@@ -26,7 +26,7 @@ import { showsConstruction } from '@/lib/industry/modules';
 import { canAccessCrmPath, hasModuleActionAccess } from '@/lib/route-access';
 import { WorkflowStepControl } from '@/components/workflows/WorkflowStepControl';
 import { formatInvoiceDisplayNumber, getQuoteStatusLabel, resolveTranslatedError, translate } from '@/lib/i18n/messages';
-import { computeQuoteLine, computeQuoteTotalsFromComputedLines, isStructuredLineList } from '@/lib/quote-calculations';
+import { applyGlobalDiscountToLines, computeQuoteLine, computeQuoteTotalsFromComputedLines, isStructuredLineList } from '@/lib/quote-calculations';
 import { PriceDisplay } from '@/components/ui/PriceDisplay';
 import { Thumbnail } from '@/components/ui/thumbnail';
 import { StatusBadge, type QuoteStatus } from '@/components/ui/StatusBadge';
@@ -92,6 +92,8 @@ interface QuoteDetail {
     totalExcludingTax: number;
     vatAmount: number;
     totalIncludingTax: number;
+    /** Client report 18 Dec 2026 B3: « PM » / « Inclus » printed instead of a price. */
+    mention?: string | null;
     kind?: string | null;
     number?: string | null;
     level?: number | null;
@@ -626,6 +628,9 @@ function QuoteDetailPageContent() {
       totalVat: totals.totalVat,
       totalIncludingTax: totals.totalIncludingTax,
       lineComputed,
+      // Client report 18 Dec 2026 B3: the lines as printed: the overall discount shown on each line (« 3,00 % »),
+      // line discounts adding up to it to the cent. Same array as lineComputed without an overall discount.
+      lineDisplayed: applyGlobalDiscountToLines(lineComputed, quote.globalDiscountPercent ?? 0),
     };
   }, [quote]);
 
@@ -1057,7 +1062,7 @@ function QuoteDetailPageContent() {
                 {structuredLines && derivedTotals ? (
                   <StructuredLinesTable
                     lines={quote.lineItems}
-                    computed={derivedTotals.lineComputed}
+                    computed={derivedTotals.lineDisplayed}
                     locale={locale as Locale}
                     labels={{ no: t.no, description: t.description, qty: t.qty, unitExcl: t.unitExcl, discount: t.discount, discountHt: t.discountHt, vatRate: t.vatRate, lineTotal: t.lineTotal }}
                   />
@@ -1079,7 +1084,7 @@ function QuoteDetailPageContent() {
                   <tbody>
                     {quote.lineItems.map((item, index) => (
                       (() => {
-                        const computed = derivedTotals?.lineComputed[index] ?? null;
+                        const computed = derivedTotals?.lineDisplayed[index] ?? null;
                         return (
                       <tr key={item._id || `${item.name}-${index}`} className="border-t border-border/60 odd:bg-background even:bg-secondary/10">
                         <td className="px-3 py-2">{index + 1}</td>

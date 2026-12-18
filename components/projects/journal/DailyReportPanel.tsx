@@ -1,11 +1,10 @@
 "use client";
 
-import { useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 
 import {
   CheckCheckIcon,
   FileDownIcon,
-  ImageIcon,
   LockIcon,
   LockOpenIcon,
   PencilIcon,
@@ -17,6 +16,7 @@ import { toast } from "sonner";
 import { ResponsivePanel } from "@/components/business/ResponsivePanel";
 import { DailyReportForm } from "@/components/projects/journal/DailyReportForm";
 import {
+  ReportPhotoImage,
   StatusBadge,
   WeatherIcon,
   instantText,
@@ -56,6 +56,9 @@ type UserOption = { _id: string; name: string };
  * Site journal: the panel of one day (bottom drawer on phones, side sheet on desktop). A day with a report opens on its
  * read view (actions: edit, validate, unlock for managers, delete a draft, PDF); a day without one opens the form
  * directly (when the caller may write). A validated report is read-only.
+ *
+ * Client report 18 Dec 2026 I13: closing the panel (X, click outside, Escape, swipe down) while the form holds photos
+ * that are not saved in the report asks for a confirmation first; leaving the page warns the same way.
  */
 export function DailyReportPanel({
   projectId,
@@ -76,28 +79,87 @@ export function DailyReportPanel({
 }) {
   const { locale } = useLocale();
   const t = journalT(locale);
+  const [unsavedPhotos, setUnsavedPhotos] = useState(0);
+  const [confirmClose, setConfirmClose] = useState(false);
+  const reportUnsaved = useCallback(
+    (count: number) => setUnsavedPhotos(count),
+    [],
+  );
+  const requestOpenChange = (open: boolean) => {
+    if (!open && unsavedPhotos > 0) {
+      setConfirmClose(true);
+      return;
+    }
+    onOpenChange(open);
+  };
+  useEffect(() => {
+    if (!day || unsavedPhotos === 0) return;
+    const warn = (event: BeforeUnloadEvent) => {
+      event.preventDefault();
+      event.returnValue = "";
+    };
+    window.addEventListener("beforeunload", warn);
+    return () => window.removeEventListener("beforeunload", warn);
+  }, [day, unsavedPhotos]);
   return (
-    <ResponsivePanel
-      open={Boolean(day)}
-      onOpenChange={onOpenChange}
-      title={
-        day ? t("ui.reportOf", { date: longDay(locale, day) }) : t("entityName")
-      }
-      testId="daily-report-panel"
-    >
-      {day ? (
-        <DayContent
-          key={day}
-          projectId={projectId}
-          day={day}
-          canWrite={canWrite}
-          isFuture={isFuture}
-          users={users}
-          onChanged={onChanged}
-          onClose={() => onOpenChange(false)}
-        />
-      ) : null}
-    </ResponsivePanel>
+    <>
+      <ResponsivePanel
+        open={Boolean(day)}
+        onOpenChange={requestOpenChange}
+        title={
+          day
+            ? t("ui.reportOf", { date: longDay(locale, day) })
+            : t("entityName")
+        }
+        testId="daily-report-panel"
+      >
+        {day ? (
+          <DayContent
+            key={day}
+            projectId={projectId}
+            day={day}
+            canWrite={canWrite}
+            isFuture={isFuture}
+            users={users}
+            onChanged={onChanged}
+            onClose={() => onOpenChange(false)}
+            onUnsavedPhotosChange={reportUnsaved}
+          />
+        ) : null}
+      </ResponsivePanel>
+      <AlertDialog
+        open={confirmClose}
+        onOpenChange={(open) => (open ? null : setConfirmClose(false))}
+      >
+        <AlertDialogContent data-testid="daily-report-close-confirm">
+          <AlertDialogHeader>
+            <AlertDialogTitle>{t("ui.closeUnsavedTitle")}</AlertDialogTitle>
+            <AlertDialogDescription>
+              {translatePlural(
+                locale,
+                "dailyReports.ui.closeUnsavedDescription",
+                unsavedPhotos,
+              )}
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel data-testid="daily-report-close-stay">
+              {t("ui.closeUnsavedStay")}
+            </AlertDialogCancel>
+            <AlertDialogAction
+              onClick={() => {
+                setConfirmClose(false);
+                setUnsavedPhotos(0);
+                onOpenChange(false);
+              }}
+              data-testid="daily-report-close-discard"
+            >
+              {t("ui.closeUnsavedConfirm")}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+    </>
   );
 }
 
@@ -109,6 +171,7 @@ function DayContent({
   users,
   onChanged,
   onClose,
+  onUnsavedPhotosChange,
 }: {
   projectId: string;
   day: string;
@@ -117,6 +180,7 @@ function DayContent({
   users: UserOption[] | null;
   onChanged: () => void;
   onClose: () => void;
+  onUnsavedPhotosChange: (count: number) => void;
 }) {
   const { locale } = useLocale();
   const t = journalT(locale);
@@ -142,6 +206,7 @@ function DayContent({
         day={day}
         initial={item}
         users={users}
+        onUnsavedPhotosChange={onUnsavedPhotosChange}
         onSaved={async () => {
           setEditing(false);
           await mutate();
@@ -473,20 +538,8 @@ export function DailyReportReadView({
                   rel="noopener"
                   className="block size-full"
                 >
-                  {photo.urls.thumb ? (
-                    // eslint-disable-next-line @next/next/no-img-element -- presigned private thumbnail (302), lazy
-                    <img
-                      src={photo.urls.thumb}
-                      alt={photo.title ?? ""}
-                      loading="lazy"
-                      decoding="async"
-                      className="size-full object-cover"
-                    />
-                  ) : (
-                    <span className="flex size-full items-center justify-center text-muted-foreground">
-                      <ImageIcon className="size-5" aria-hidden />
-                    </span>
-                  )}
+                  {/* Client report 18 Dec 2026 I13: the original is shown while the thumbnail is not ready. */}
+                  <ReportPhotoImage photo={photo} locale={locale} />
                 </a>
               </li>
             ))}

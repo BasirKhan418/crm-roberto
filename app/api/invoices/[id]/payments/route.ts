@@ -9,7 +9,7 @@ import { syncClaimOfInvoice } from '@/db/repository/claim-billing';
 import { authorizeCompanyRoute } from '@/lib/company-route-access';
 import { invalidateConstructionDashboard } from '@/lib/construction/dashboard-cache';
 import { payableTotalOf, type InvoiceRetention } from '@/lib/construction/retention';
-import { isInvoiceDueOnOrBeforeToday } from '@/lib/invoices/overdue';
+import { isInvoicePastDue } from '@/lib/invoices/overdue';
 import { sendPaymentReceiptForSucceededPayment } from '@/lib/payments/sendPaymentReceiptForSucceededPayment';
 import { resolveStoredPaymentMethod } from '@/lib/payments';
 import { type TenantScope, scopedFilter } from '@/lib/tenant';
@@ -59,7 +59,7 @@ function computeInvoiceStatus(invoiceTotal: number, totalPaid: number, dueDate?:
     return 'paid';
   }
 
-  if (isInvoiceDueOnOrBeforeToday(dueDate)) {
+  if (isInvoicePastDue(dueDate)) {
     return 'overdue';
   }
 

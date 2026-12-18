@@ -455,6 +455,7 @@ export const m07Messages = {
         advancesOver100: 'The percentage advances add up to more than 100 %.',
         conflict: 'The schedule was changed meanwhile. Reload it and try again.',
         invalidTransition: 'This step is already invoiced or skipped.',
+        stepAlreadyInvoiced: 'This amount is that of a step already invoiced ({number}). To invoice it again, cancel that invoice with a credit note or add a step to the schedule.',
       },
       validation: {
         invalidId: 'Invalid identifier.',
@@ -691,6 +692,7 @@ export const m07Messages = {
             proposed: 'Ready to issue',
             issued: 'Invoiced',
             skipped: 'Skipped',
+            closed: 'Closed (final invoice issued)',
           },
           typeLabel: 'Type of step {n}',
           modeLabel: 'Mode of step {n}',
@@ -1490,6 +1492,7 @@ export const m07Messages = {
         advancesOver100: 'Les acomptes en pourcentage dépassent 100 %.',
         conflict: 'L’échéancier a été modifié entre-temps. Rechargez-le et réessayez.',
         invalidTransition: 'Cette échéance est déjà facturée ou ignorée.',
+        stepAlreadyInvoiced: 'Ce montant correspond à une étape déjà facturée ({number}). Pour la facturer à nouveau, annulez cette facture par un avoir ou ajoutez une étape à l’échéancier.',
       },
       validation: {
         invalidId: 'Identifiant invalide.',
@@ -1727,6 +1730,7 @@ export const m07Messages = {
             // Client report 17 Dec 2026 (B5): a step settled by an invoice reads « Facturée ».
             issued: 'Facturée',
             skipped: 'Ignorée',
+            closed: 'Clôturée (solde émis)',
           },
           typeLabel: 'Type de l’étape {n}',
           modeLabel: 'Mode de l’étape {n}',

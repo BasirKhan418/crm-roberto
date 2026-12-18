@@ -11,7 +11,7 @@ import { counterKey, renderNumber } from '@/lib/numbering/pattern';
 import { loadTenantScope } from '@/lib/company-scope';
 import { scopedFilter, type TenantScope } from '@/lib/tenant';
 import mongoose from 'mongoose';
-import { computeQuoteLine, computeQuoteTotalsFromComputedLines, normalizeQuoteLineKind, type QuoteLineKind } from '@/lib/quote-calculations';
+import { computeQuoteLine, computeQuoteTotalsFromComputedLines, lineMentionOf, normalizeQuoteLineKind, type LineMention, type QuoteLineKind } from '@/lib/quote-calculations';
 import type { AddressDetails } from '@/lib/address';
 import type { CreateQuoteDTO, UpdateQuoteDTO, UpdateQuoteStatusDTO } from '@/validators/quote.schema';
 import { escapeRegex } from "@/lib/custom-fields/values";
@@ -165,6 +165,8 @@ interface QuoteRecord {
     level?: number;
     unit?: string | null;
     sourceRowId?: string | null;
+    /** Client report 18 Dec 2026 B3: « PM » / « Inclus » instead of a price (only present on such lines). */
+    mention?: LineMention;
   }>;
   totalExcludingTaxBeforeDiscount: number;
   totalDiscountExcludingTax: number;
@@ -317,11 +319,17 @@ type LineStructureInput = {
   level?: number | null;
   unit?: string | null;
   sourceRowId?: string | null;
+  mention?: unknown;
+  unitPriceExcludingTax?: number | null;
+  baseUnitPriceExcludingTax?: number | null;
 };
 
 /** M04/B1: the structure fields of a quote line as stored / returned (missing kind → "item"). */
 export function lineStructureOf(item: LineStructureInput) {
+  // Client report 18 Dec 2026 B3: « PM » / « Inclus » stays only on an article without a price.
+  const mention = lineMentionOf(item);
   return {
+    ...(mention ? { mention } : {}),
     kind: normalizeQuoteLineKind(item.kind),
     number: typeof item.number === 'string' && item.number.trim() !== '' ? item.number.trim() : null,
     level: typeof item.level === 'number' && Number.isFinite(item.level) ? Math.min(6, Math.max(0, Math.trunc(item.level))) : 0,

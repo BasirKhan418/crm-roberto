@@ -2,11 +2,8 @@ import { NextResponse } from 'next/server';
 
 import ConnectDb from '@/db/connectDb';
 import Invoice from '@/db/models/Invoice';
-import Payment from '@/db/models/Payment';
 import { authorizeCompanyRoute } from '@/lib/company-route-access';
-import { CREDIT_NOTE_KIND, NOT_CREDIT_NOTE_FILTER, signedByInvoiceKind } from '@/lib/invoices/kind';
-import { getStartOfTomorrow } from '@/lib/invoices/overdue';
-import { payableTotalExpression } from '@/lib/invoices/payable-expression';
+import { invoiceBucketFilter, invoiceTotalsStages, netOfCreditsExpression, readInvoiceTotals, remainingAmountStages, type InvoiceMoneyTotals } from '@/lib/invoices/list-stats';
 import { scopedFilter } from '@/lib/tenant';
 import { unexpectedErrorMessage } from "@/lib/i18n/server-messages";
 
@@ -18,131 +15,44 @@ export async function GET() {
 
     await ConnectDb();
 
-    const todayStart = new Date(getStartOfTomorrow().getTime() - 24 * 60 * 60 * 1000);
-    // Client report I8 / 17 Dec 2026 I15: still owed = TTC − credit notes − retention withheld − succeeded payments.
-    const remainingStages = [
-      {
-        $lookup: {
-          from: Payment.collection.name,
-          let: { invoiceId: '$_id' },
-          pipeline: [
-            { $match: { $expr: { $eq: ['$invoiceId', '$$invoiceId'] }, status: 'succeeded' } },
-            { $group: { _id: null, paid: { $sum: '$amount' } } },
-          ],
-          as: 'paidRows',
-        },
-      },
-      {
-        $set: {
-          remainingTTC: {
-            $max: [
-              0,
-              {
-                // Client report 17 Dec 2026 (I15): the TTC credited by credit notes is not due either.
-                $subtract: [payableTotalExpression(), { $ifNull: [{ $first: '$paidRows.paid' }, 0] }],
-              },
-            ],
-          },
-        },
-      },
+    // Client report 18 Dec 2026 (I15): the cards use the bucket filters and the totals aggregation of
+    // lib/invoices/list-stats.ts, the ones the tabs, the list and its footer use. Drafts are in no card.
+    const remainingStages = remainingAmountStages();
+    const countAndRemaining = [
+      ...remainingStages,
+      { $group: { _id: null, count: { $sum: 1 }, totalTTC: { $sum: '$remainingTTC' } } },
     ];
 
     const [result] = await Invoice.aggregate<{
-      all: Array<{ count: number; totalTTC: number }>;
       unpaid: Array<{ count: number; totalTTC: number }>;
       paid: Array<{ count: number; totalTTC: number }>;
       overdue: Array<{ count: number; totalTTC: number }>;
-      totals: Array<{ totalHT: number; totalVat: number; totalTTC: number }>;
+      totals: InvoiceMoneyTotals[];
     }>([
-      { $match: scopedFilter(auth.tenant, 'userId') },
+      { $match: scopedFilter(auth.tenant, 'userId', { status: { $ne: 'draft' } }) },
       {
         $facet: {
-          // M07/B7: counts are of invoices (credit notes excluded); amounts are net (credit notes negative).
-          all: [
-            {
-              $group: {
-                _id: null,
-                count: { $sum: { $cond: [{ $eq: ['$invoiceKind', CREDIT_NOTE_KIND] }, 0, 1] } },
-                totalTTC: { $sum: signedByInvoiceKind({ $ifNull: ['$totalIncludingTax', 0] }) },
-              },
-            },
-          ],
-          unpaid: [
-            {
-              $match: {
-                // Client report I8: a partially paid invoice is still unpaid for its remaining amount.
-                status: { $in: ['unpaid', 'partial_paid'] },
-                ...NOT_CREDIT_NOTE_FILTER,
-                // Exclude invoices already counted as overdue so the KPI
-                // buckets (unpaid / overdue) are mutually exclusive.
-                $or: [
-                  { dueDate: null },
-                  { dueDate: { $exists: false } },
-                  { dueDate: { $gte: todayStart } },
-                ],
-              },
-            },
-            ...remainingStages,
-            {
-              $group: {
-                _id: null,
-                count: { $sum: 1 },
-                totalTTC: { $sum: '$remainingTTC' },
-              },
-            },
-          ],
+          // Client report I8: a partially paid invoice is still unpaid for its remaining amount; late ones are only
+          // in "overdue", so the two cards never count the same invoice.
+          unpaid: [{ $match: invoiceBucketFilter('unpaid', { includePartial: true, excludeOverdue: true }) }, ...countAndRemaining],
           paid: [
-            { $match: { status: 'paid', ...NOT_CREDIT_NOTE_FILTER } },
-            {
-              $group: {
-                _id: null,
-                count: { $sum: 1 },
-                totalTTC: { $sum: { $ifNull: ['$totalIncludingTax', 0] } },
-              },
-            },
+            { $match: invoiceBucketFilter('paid') },
+            // Net of credit notes: an invoice partly cancelled by a credit note is paid for the rest only.
+            { $group: { _id: null, count: { $sum: 1 }, totalTTC: { $sum: netOfCreditsExpression() } } },
           ],
-          overdue: [
-            {
-              $match: {
-                ...NOT_CREDIT_NOTE_FILTER,
-                // Client report B6/I8: late = not paid and due before today (same rule as the dashboard).
-                $or: [
-                  { status: 'overdue' },
-                  {
-                    status: { $in: ['unpaid', 'partial_paid'] },
-                    dueDate: { $lt: todayStart },
-                  },
-                ],
-              },
-            },
-            ...remainingStages,
-            {
-              $group: {
-                _id: null,
-                count: { $sum: 1 },
-                totalTTC: { $sum: '$remainingTTC' },
-              },
-            },
-          ],
-          totals: [
-            {
-              $group: {
-                _id: null,
-                totalHT: { $sum: signedByInvoiceKind({ $ifNull: ['$totalExcludingTax', 0] }) },
-                totalVat: { $sum: signedByInvoiceKind({ $ifNull: ['$totalVat', 0] }) },
-                totalTTC: { $sum: signedByInvoiceKind({ $ifNull: ['$totalIncludingTax', 0] }) },
-              },
-            },
-          ],
+          // Client report B6/I8: late = not paid and due before today (same rule as the dashboard).
+          overdue: [{ $match: invoiceBucketFilter('overdue') }, ...countAndRemaining],
+          // M07/B7: counts are of invoices (credit notes excluded); amounts are net (credit notes negative).
+          totals: invoiceTotalsStages(),
         },
       },
     ]);
 
-    const all = result?.all[0] ?? { count: 0, totalTTC: 0 };
+    const totals = readInvoiceTotals(result?.totals[0]);
+    const all = { count: totals.invoices, totalTTC: totals.totalTTC };
     const unpaid = result?.unpaid[0] ?? { count: 0, totalTTC: 0 };
     const paid = result?.paid[0] ?? { count: 0, totalTTC: 0 };
     const overdue = result?.overdue[0] ?? { count: 0, totalTTC: 0 };
-    const totals = result?.totals[0] ?? { totalHT: 0, totalVat: 0, totalTTC: 0 };
 
     return NextResponse.json({
       success: true,

@@ -6,6 +6,8 @@ export type OutboxAttachment = {
   filename?: string;
   contentType?: string;
   size?: number;
+  /** Client report 18 Dec 2026 (I16): Content-ID of an inline image (the logo), so tests can check it is embedded. */
+  cid?: string;
 };
 
 export type OutboxMessage = {

@@ -60,6 +60,7 @@ import { getBillingSettings } from "@/lib/construction/settings";
 import { sendAmendmentEmail } from "@/lib/email";
 import { usesVehiclesCompany } from "@/lib/industry/company-industry";
 import { createI18nKey, translate } from "@/lib/i18n/messages";
+import { projectReadOnlyFailure } from "@/lib/projects/write-guard";
 import { notifyUsers } from "@/lib/notifications/notify";
 import { managerIdsFor } from "@/lib/notifications/recipients";
 import { renderAmendmentPdf } from "@/lib/pdf/render-amendment";
@@ -604,8 +605,9 @@ export async function reportAmendment(params: {
   featureFlags?: CompanyFeatureFlags;
   ipAddress?: string | null;
 }): Promise<AmendmentResult<AmendmentView>> {
-  // Client report I4: no extra work is reported on a cancelled chantier.
-  if (params.project.status === "cancelled") return fail(409, "projects.cancelledNoWork");
+  // Client report 18 Dec 2026 I4: no extra work is reported on a cancelled or closed chantier (shared guard).
+  const readOnly = projectReadOnlyFailure(params.project);
+  if (readOnly) return readOnly;
   await ConnectDb();
   const companyId = oid(params.companyId);
   const mediaFailure = await assertMedia(companyId, params.project._id, params.input.mediaIds, "mediaIds");
@@ -634,7 +636,8 @@ export async function reportAmendment(params: {
 
 /** POST …/amendments (amendments:manage): a draft priced by a manager. Lines need projectFinancials:view. */
 export async function createAmendment(params: { companyId: IdLike; project: ProjectAccessRow; actor: AmendmentActor; input: CreateAmendmentInput; ipAddress?: string | null }): Promise<AmendmentResult<AmendmentView>> {
-  if (params.project.status === "cancelled") return fail(409, "projects.cancelledNoWork");
+  const readOnly = projectReadOnlyFailure(params.project); // client report 18 Dec 2026 I4
+  if (readOnly) return readOnly;
   await ConnectDb();
   const companyId = oid(params.companyId);
   const validity = validUntilOf(params.input.validUntil);

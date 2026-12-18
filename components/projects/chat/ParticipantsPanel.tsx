@@ -40,7 +40,20 @@ const STATUS_TONE: Record<ParticipantItem['status'], string> = {
  * M06/F4: "Participants" panel of the Messages tab (projectChat:manage): invite, list with last seen, revoke, renew
  * the link, copy / share the link returned once by the invite or the renewal.
  */
-export function ParticipantsPanel({ projectId, locale, externalThreads, onThreadsChanged }: { projectId: string; locale: UiLocale; externalThreads: ThreadItem[]; onThreadsChanged: () => void }) {
+/** `readOnly` (client report 18 Dec 2026 I4): cancelled / closed project — no invitation, no renewal; a link can still be revoked. */
+export function ParticipantsPanel({
+  projectId,
+  locale,
+  externalThreads,
+  onThreadsChanged,
+  readOnly = false,
+}: {
+  projectId: string;
+  locale: UiLocale;
+  externalThreads: ThreadItem[];
+  onThreadsChanged: () => void;
+  readOnly?: boolean;
+}) {
   const t = (key: string, vars?: Record<string, string | number>) => translate(locale, `projectChat.ui.${key}`, vars);
   const { participants, isLoading, error, mutate } = useProjectParticipants(projectId);
   const [inviteOpen, setInviteOpen] = useState(false);
@@ -90,10 +103,12 @@ export function ParticipantsPanel({ projectId, locale, externalThreads, onThread
           </h3>
           <p className="text-sm text-muted-foreground">{t('participantsDescription')}</p>
         </div>
-        <Button ref={inviteButtonRef} type="button" onClick={() => setInviteOpen(true)} data-testid="ext-invite-open">
-          <UserPlusIcon className="size-4" aria-hidden />
-          {t('invite')}
-        </Button>
+        {readOnly ? null : (
+          <Button ref={inviteButtonRef} type="button" onClick={() => setInviteOpen(true)} data-testid="ext-invite-open">
+            <UserPlusIcon className="size-4" aria-hidden />
+            {t('invite')}
+          </Button>
+        )}
       </div>
 
       {error && !participants ? (
@@ -142,18 +157,20 @@ export function ParticipantsPanel({ projectId, locale, externalThreads, onThread
                     </dl>
                   </div>
                   <div className="flex w-full flex-wrap gap-2 sm:w-auto">
-                    <Button
-                      type="button"
-                      variant="outline"
-                      size="sm"
-                      disabled={busy}
-                      onClick={(event) => void renew(participant, event.currentTarget)}
-                      data-testid={`ext-renew-${participant._id}`}
-                      aria-label={t('renewFor', { name: participant.name })}
-                    >
-                      {busy ? <Loader2Icon className="size-4 animate-spin" aria-hidden /> : <RefreshCwIcon className="size-4" aria-hidden />}
-                      {participant.status === 'active' ? t('renewLink') : t('reactivate')}
-                    </Button>
+                    {readOnly ? null : (
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        disabled={busy}
+                        onClick={(event) => void renew(participant, event.currentTarget)}
+                        data-testid={`ext-renew-${participant._id}`}
+                        aria-label={t('renewFor', { name: participant.name })}
+                      >
+                        {busy ? <Loader2Icon className="size-4 animate-spin" aria-hidden /> : <RefreshCwIcon className="size-4" aria-hidden />}
+                        {participant.status === 'active' ? t('renewLink') : t('reactivate')}
+                      </Button>
+                    )}
                     {participant.status !== 'revoked' ? (
                       <Button
                         type="button"

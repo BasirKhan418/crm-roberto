@@ -8,6 +8,7 @@ import { failureResponse, internalError, readJson } from "@/lib/projects/http";
 import { buildValidationError } from "@/utils/api/validation";
 import { getClientIp } from "@/utils/api/request";
 import { assignmentListQuerySchema, createAssignmentSchema } from "@/validators/planning.schema";
+import { projectWriteRefusal } from "@/lib/projects/write-guard";
 
 type RouteParams = { params: Promise<{ id: string }> };
 
@@ -40,6 +41,10 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
     const parsed = createAssignmentSchema.safeParse(await readJson(request));
     if (!parsed.success) return NextResponse.json(buildValidationError(parsed.error), { status: 400 });
     const { id } = await params;
+    {
+      const readOnly = await projectWriteRefusal(auth.companyObjectId, id); // client report 18 Dec 2026 I4
+      if (readOnly) return readOnly;
+    }
     const result = await createAssignment({ companyId: auth.companyObjectId, projectId: id, actorId: auth.user.id, input: parsed.data, ipAddress: getClientIp(request), locale: userLocale(auth) });
     if (!result.success) return failureResponse(result);
     return NextResponse.json({ success: true, item: result.data.assignment, warnings: result.data.warnings }, { status: 201 });

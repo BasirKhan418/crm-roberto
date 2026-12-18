@@ -77,7 +77,7 @@ import { chatCompanyOf } from "@/lib/chat/http";
 import { newQuoteDefaults } from "@/lib/company-settings/server";
 import type { CompanyFeatureFlags } from "@/lib/company-feature-keys";
 import { invalidateConstructionDashboard } from "@/lib/construction/dashboard-cache";
-import { isInvoiceDueOnOrBeforeToday } from "@/lib/invoices/overdue";
+import { isInvoicePastDue } from "@/lib/invoices/overdue";
 import { resolvedFeatureFlagsOf } from "@/lib/modules/entitlements";
 import { settleInlineMediaJobs } from "@/lib/media/schedule";
 import { assertProjectAccess, type ProjectAccessRow } from "@/lib/projects/access";
@@ -304,7 +304,7 @@ async function recordManualPayment(ctx: Ctx, invoiceId: string, amount: number |
   });
   await invalidateConstructionDashboard(ctx.companyId);
   const totalPaid = paid + value;
-  invoice.status = totalPaid >= total ? "paid" : isInvoiceDueOnOrBeforeToday(invoice.dueDate ?? null) ? "overdue" : totalPaid > 0 ? "partial_paid" : "unpaid";
+  invoice.status = totalPaid >= total ? "paid" : isInvoicePastDue(invoice.dueDate ?? null) ? "overdue" : totalPaid > 0 ? "partial_paid" : "unpaid";
   if (invoice.status === "paid") {
     invoice.paymentToken = null;
     invoice.paymentTokenExpiry = null;

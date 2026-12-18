@@ -2,7 +2,8 @@
  * Site journal: renders one daily report, or the reports of a date range, to a PDF buffer (server-only). Company block
  * from the company owner's profile (completion-report / vehicle-reception pattern); the reports from
  * loadDailyReportsForPdf (db/repository/daily-report.ts). Photos use the DISPLAY variant (EXIF stripped, ≤ 2048 px),
- * or, while it is not ready, the JPEG / PNG original (Client report 17 Dec 2026 I13/R27),
+ * or, while it is not ready, the JPEG / PNG original (Client report 17 Dec 2026 I13/R27) or a JPEG converted from any
+ * other original image (HEIC, WebP, large files: Client report 18 Dec 2026 I13),
  * at most DAILY_REPORT_PDF_PHOTOS_MAX per report (the rest listed by count). Texts in dailyReports.* (EN / FR).
  * A remote logo that fails to load is dropped and the render retried once.
  */
@@ -85,6 +86,53 @@ async function readObject(key: string): Promise<Buffer | null> {
   }
 }
 
+/** Originals larger than this are not decoded for a PDF (same ceiling as the media processor). */
+const PDF_ORIGINAL_DECODE_MAX_BYTES = 60 * 1024 * 1024;
+const PDF_PHOTO_MAX_PX = 1600;
+
+/**
+ * Client report 18 Dec 2026 I13: JPEG (longest side ≤ 1600 px, EXIF orientation applied, no metadata) of an original
+ * image of any supported type; HEIC / HEIF goes through lib/media/heic.ts first (sharp's libvips cannot decode it).
+ * Null when the object is missing, too large or not decodable (the photo is then listed by count). Never throws.
+ * sharp / heic-convert are loaded with dynamic imports (no native module at the top level of a route).
+ */
+export async function convertOriginalForPdf(original: {
+  key: string;
+  mimeType: string;
+  sizeBytes: number | null;
+}): Promise<Buffer | null> {
+  try {
+    if (
+      typeof original.sizeBytes === "number" &&
+      original.sizeBytes > PDF_ORIGINAL_DECODE_MAX_BYTES
+    )
+      return null;
+    const bytes = await readObject(original.key);
+    if (!bytes || bytes.length === 0 || bytes.length > PDF_ORIGINAL_DECODE_MAX_BYTES)
+      return null;
+    const mime = original.mimeType.toLowerCase();
+    const decodable =
+      mime === "image/heic" || mime === "image/heif"
+        ? await (await import("@/lib/media/heic")).convertHeicToJpeg(bytes)
+        : bytes;
+    const sharp = (await import("sharp")).default;
+    return await sharp(decodable, { failOn: "error" })
+      .rotate()
+      .resize({
+        width: PDF_PHOTO_MAX_PX,
+        height: PDF_PHOTO_MAX_PX,
+        fit: "inside",
+        withoutEnlargement: true,
+      })
+      .flatten({ background: "#ffffff" })
+      .jpeg({ quality: 82 })
+      .toBuffer();
+  } catch (error) {
+    console.error("[daily-report:pdf] original not convertible", original.key, error);
+    return null;
+  }
+}
+
 export async function renderDailyReportPdf(params: {
   locale: TranslationLocale;
   companyId: mongoose.Types.ObjectId;
@@ -139,6 +187,12 @@ export async function renderDailyReportPdf(params: {
         const bytes = await readObject(photo.fallback.key);
         if (bytes && bytes.length > 0)
           image = { bytes, mimeType: photo.fallback.mimeType };
+      }
+      // Client report 18 Dec 2026 I13: any other original image (HEIC / HEIF, WebP, a large JPEG / PNG) is converted
+      // here to a JPEG that fits the page, so a photo the worker never processed is still printed.
+      if (!image && photo.original) {
+        const converted = await convertOriginalForPdf(photo.original);
+        if (converted) image = { bytes: converted, mimeType: "image/jpeg" };
       }
       if (image)
         photos.push({

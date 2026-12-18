@@ -10,7 +10,7 @@ import type { Style } from '@react-pdf/types';
 import React from 'react';
 
 import { formatPdfPercent } from '@/lib/pdf/pdf-format';
-import { buildStructuredRenderRows, formatLineQuantity, normalizeQuoteLineKind, sectionNumberLabel } from '@/lib/quote-calculations';
+import { buildStructuredRenderRows, formatLineQuantity, lineMentionOf, lineMentionText, normalizeQuoteLineKind, sectionNumberLabel } from '@/lib/quote-calculations';
 
 export type StructuredPdfLine = {
   name: string;
@@ -25,7 +25,16 @@ export type StructuredPdfLine = {
   number?: string | null;
   level?: number | null;
   unit?: string | null;
+  /** Client report 18 Dec 2026 B3: « PM » / « Inclus » printed instead of a price (absent on every other line). */
+  mention?: string | null;
 };
+
+/** Client report 18 Dec 2026 B3: a discount with fixed decimals (« 3,00 % » / "3.00%"), as the quote page prints it. */
+export function formatPdfDiscountPercent(value: number, locale: 'en' | 'fr', decimals?: number): string {
+  if (decimals === undefined) return formatPdfPercent(value, locale);
+  const text = (Number.isFinite(value) ? value : 0).toFixed(decimals);
+  return locale === 'fr' ? `${text.replace('.', ',')} %` : `${text}%`;
+}
 
 type TableStyles = {
   tableRow: Style;
@@ -108,6 +117,7 @@ export function StructuredLineRows({
   locale,
   formatPrice,
   lastRowPresenceAhead,
+  discountDecimals,
 }: {
   lines: StructuredPdfLine[];
   styles: TableStyles;
@@ -115,6 +125,8 @@ export function StructuredLineRows({
   formatPrice: (cents: number) => string;
   /** v3 I27: keeps the last row on the page of what follows it in the same parent (the totals). */
   lastRowPresenceAhead?: number;
+  /** Client report 18 Dec 2026 B3: fixed decimals of the discount column (quotes with an overall discount: 2). */
+  discountDecimals?: number;
 }) {
   const labels = LABELS[locale] ?? LABELS.en;
   const rows = buildStructuredRenderRows(lines);
@@ -163,6 +175,27 @@ export function StructuredLineRows({
         }
 
         const quantity = formatLineQuantity(item.quantity, locale);
+        // Client report 18 Dec 2026 B3: a « PM » / « Inclus » article prints that word, never « 0,00 € ».
+        const mention = lineMentionOf({ kind: item.kind, mention: item.mention, baseUnitPriceExcludingTax: item.baseUnitPriceExcludingTax });
+        if (mention) {
+          return (
+            <View key={`item-${row.index}`} wrap={false} style={[styles.tableRow, ...(row.index % 2 === 1 ? [styles.rowAlt] : []), ...last]} {...presence}>
+              <Text style={[styles.cell, styles.colDesc]}>{withNumber(item.number, item.name)}</Text>
+              {styles.colUnitName ? (
+                <>
+                  <Text style={[styles.cell, styles.colQty, styles.right]}>{item.unit ? quantity : '\u2014'}</Text>
+                  <Text style={[styles.cell, styles.colUnitName]}>{item.unit ?? '\u2014'}</Text>
+                </>
+              ) : (
+                <Text style={[styles.cell, styles.colQty, styles.right]}>{item.unit ? `${quantity} ${item.unit}` : '\u2014'}</Text>
+              )}
+              <Text style={[styles.cell, styles.colUnit, styles.right]}>{'\u2014'}</Text>
+              <Text style={[styles.cell, styles.colDiscount, styles.right]}>{'\u2014'}</Text>
+              <Text style={[styles.cell, styles.colVat, styles.right]}>{'\u2014'}</Text>
+              <Text style={[styles.cell, styles.colTotal, styles.right]}>{lineMentionText(mention, locale)}</Text>
+            </View>
+          );
+        }
         return (
           <View
             key={`item-${row.index}`}
@@ -183,8 +216,8 @@ export function StructuredLineRows({
             <Text style={[styles.cell, styles.colDiscount, styles.right]}>
               {item.discountAmountExcludingTax > 0
                 ? styles.colUnitName
-                  ? formatPdfPercent(item.discountPercentage, locale)
-                  : `${formatPdfPercent(item.discountPercentage, locale)} (- ${formatPrice(item.discountAmountExcludingTax)})`
+                  ? formatPdfDiscountPercent(item.discountPercentage, locale, discountDecimals)
+                  : `${formatPdfDiscountPercent(item.discountPercentage, locale, discountDecimals)} (- ${formatPrice(item.discountAmountExcludingTax)})`
                 : '\u2014'}
             </Text>
             <Text style={[styles.cell, styles.colVat, styles.right]}>{formatPdfPercent(item.vatRate, locale)}</Text>

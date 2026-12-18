@@ -118,6 +118,26 @@ Columns:
 | `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY` | ✅ | IAM user limited to the bucket. |
 | `AWS_S3_BUCKET` | ✅ | Private bucket name. |
 
+**Bucket CORS (required).** The browser sends files straight to the bucket with a presigned `PUT` (site photos,
+journal photos, documents, logos, expenses, tickets). Without a CORS rule for the app's origin every upload fails
+with "upload failed", although the server is healthy. Local and test storage never exercise this, so check it on each
+new bucket. S3 → bucket → Permissions → CORS:
+
+```json
+[
+  {
+    "AllowedOrigins": ["https://<domain>"],
+    "AllowedMethods": ["PUT", "GET", "HEAD"],
+    "AllowedHeaders": ["*"],
+    "ExposeHeaders": ["ETag"],
+    "MaxAgeSeconds": 3000
+  }
+]
+```
+
+List every origin the app is opened from (production, staging). Test: add a photo to a daily site report from a
+browser on that domain; it must appear in the report.
+
 ### Payments
 | Variable | Req. | Purpose |
 |---|---|---|
@@ -224,12 +244,28 @@ Update:
 git pull && npm ci && npm run build && pm2 reload ecosystem.config.cjs
 ```
 
+**After every release (client report 18 Dec 2026).** A release is live only when the web app **and** every worker
+run the new commit. The workers and the scheduler run from the same checkout but keep the old code in memory until
+they are restarted: the tender import, the photo processing and the quote / invoice e-mails would otherwise stay on
+the previous version.
+1. `git pull` on `main`, then `npm ci`.
+2. `npm run build`.
+3. `pm2 reload ecosystem.config.cjs && pm2 ls`: all seven processes (web, five workers, scheduler) are `online` with a
+   fresh uptime. When the web runs on Vercel, promote the deployment of the same commit there (§5.1).
+4. Check the build: `curl https://<domain>/api/health` returns `"build":{"id":"<commit>","date":"…"}`, and the sidebar
+   shows `Version <commit> · <date>`. `<commit>` must be `git rev-parse --short=8 HEAD`. A `+` after the commit means
+   tracked files were modified on the host. `pm2 logs --lines 5` shows `[…] build <commit>` for each worker.
+5. Import again any tender imported before the release: an import keeps the rows read by the version that read it.
+
 - The web process runs `next start --keepAliveTimeout 65000`. Keep the load balancer's idle timeout **below** 65 s (AWS ALB default 60 s), otherwise the ALB reuses connections Node already closed and returns 502s (M05-D37).
 - Health check path: `/api/health`.
 
 ### 5.3 Docker
 - `Dockerfile`: multi-stage, Node 22, non-root user `roby` (uid 1001), `HEALTHCHECK` on `/api/health`.
 - The image includes the OCR language files (`eng.traineddata`, `fra.traineddata`) and the vendored pdf.js worker (`public/vendor/pdf.worker.min.mjs`). The build fails if any of them is missing.
+- The image has no `.git`: pass the commit as `--build-arg BUILD_ID=$(git rev-parse --short=8 HEAD)` so the sidebar,
+  `/api/health` and the worker logs show the build (they show `dev` without it). After a release, recreate every
+  container (web, five workers, scheduler), not only the web.
 - The build needs no secret. The `NEXT_PUBLIC_*` values are build args (`NEXT_PUBLIC_APP_URL`, `NEXT_PUBLIC_SITE_URL`, `NEXT_PUBLIC_VAPID_PUBLIC_KEY`, optional `NEXT_PUBLIC_ENABLE_SW`). Put the same values in `.env.production` too: the workers and the scheduler read them at runtime.
 - `.env.production` is a copy of `.env.example` filled in with §4 (never commit it; `.dockerignore` keeps every `.env*` file except `.env.example` out of the image).
 
@@ -260,7 +296,7 @@ compose file sets `VALKEY_URL=redis://valkey:6379` for every service):
 - Changing the VAPID pair invalidates every existing subscription: users tap "Enable notifications" again.
 
 ## 7. Post-deploy smoke checklist (5 minutes)
-1. `GET https://<domain>/api/health` → `{"status":"ok","db":"up"}`.
+1. `GET https://<domain>/api/health` → `{"status":"ok","db":"up","build":{"id":"<commit>","date":"…"}}`. The commit is the one just released (§5.2 "After every release").
 2. `https://<domain>/login` loads. Log in as an administrator.
 3. Open a quote PDF. It downloads (PDF rendering + S3).
 4. Upload a document on a project. It appears and downloads (S3 presign).

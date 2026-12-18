@@ -62,6 +62,7 @@ export async function sendAppointmentConfirmation(params: { companyId: ObjectId;
       to: client.email,
       clientName: client.fullName ?? "",
       companyName: company?.name ?? "",
+      companyId: params.companyId, // Client report 18 Dec 2026 (I16): the company logo, inline
       when: appointmentWhen(new Date(event.start), Boolean(event.allDay)),
       vehicle: label,
       intervention: event.interventionType ?? null,

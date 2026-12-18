@@ -19,6 +19,7 @@ vi.mock("@/lib/storage/driver", () => ({
   }),
 }));
 
+import { getQuoteEmailTemplate } from "@/emails/quoteEmailTemplate";
 import { buildReminderEmailHtml } from "@/lib/email";
 import { LOGO_START, loadInlineLogo, storageKeyOfLogoUrl, withInlineLogo } from "@/lib/email-logo";
 
@@ -74,11 +75,23 @@ describe("I16 inline company logo", () => {
 
 describe("I17 call-to-action readable after a click", () => {
   it("keeps the button text white in every link state", () => {
-    const html = buildReminderEmailHtml({
-      params: { to: "c@test.lu", clientName: "Client", companyName: "APPLUX", invoiceNumber: "FAC-2026-007", subject: "Rappel", htmlBody: "<p>Bonjour</p>" },
+    // 18 Dec 2026: checked on an e-mail that really has a button (the reminder had none, so the old check proved little).
+    const html = getQuoteEmailTemplate({
+      messageBody: "Bonjour",
+      subject: "Devis DEV-2026-001",
+      company: { companyName: "APPLUX", ownerName: "", address: "", phone: "", email: "", vatNumber: "", logoUrl: null },
+      client: { fullName: "Client", companyName: null, email: "c@test.lu" },
+      quote: { quoteNumber: "DEV-2026-001", date: "17/12/2026", totalIncludingTax: "1 170,00 €", validityDays: 30 },
       locale: "fr",
+      signLinkUrl: "https://example.test/sign/abc",
     });
-    expect(html).toMatch(/a\.cta-button:visited[^{]*\{[^}]*color:\s*#fff/i);
+    for (const state of ["link", "visited", "hover", "active"]) {
+      expect(html).toMatch(new RegExp(`a\\.cta-button:${state}[^{]*\\{[^}]*color:\\s*#ffffff !important`, "i"));
+    }
+    const anchor = html.match(/<a [^>]*class="cta-button"[^>]*>/)?.[0] ?? "";
+    expect(anchor).toMatch(/[;"]color:#ffffff;/);
+    expect(anchor).not.toContain("!important");
+    expect(html).toMatch(/<span style="color:#ffffff;[^"]*">Consulter et signer le devis<\/span>/);
   });
 });
 

@@ -10,7 +10,10 @@ import Payment from "@/db/models/Payment";
 import Supplier from "@/db/models/Supplier";
 import Ticket from "@/db/models/Ticket";
 import User from "@/db/models/User";
-import { invoiceSign, isCreditNote } from "@/lib/invoices/kind";
+import { invoiceSign, isCreditNote, isFullyCredited } from "@/lib/invoices/kind";
+import { invoiceBucketFilter, invoiceTotalsStages, readInvoiceTotals, type InvoiceBucket, type InvoiceMoneyTotals } from "@/lib/invoices/list-stats";
+import { payableTotalOf, type InvoiceRetention } from "@/lib/construction/retention";
+import { isInvoicePastDue } from "@/lib/invoices/overdue";
 import { listExpenses } from "@/db/repository/expense";
 import { listExpenseCategories } from "@/db/repository/expenseCategory";
 import { createTicket } from "@/db/repository/ticket";
@@ -137,6 +140,8 @@ type AccountantSalesInvoiceItem = {
   invoiceKind: "standard" | "advance" | "progress" | "final" | "credit_note";
   creditNoteOfInvoiceId: string | null;
   creditNoteOfInvoiceNumber: string | null;
+  /** Client report 18 Dec 2026 (I15): entirely cancelled by credit notes (« Annulée par avoir », nothing to collect). */
+  fullyCredited: boolean;
 };
 
 type AccountantSalesInvoicesData = {
@@ -215,13 +220,8 @@ function normalizeInvoiceStatus(status: unknown, dueDate: unknown) {
     return normalizedStatus as AccountantSalesInvoiceItem["status"];
   }
 
-  const due = dueDate ? new Date(String(dueDate)) : null;
-  if (
-    due &&
-    Number.isFinite(due.getTime()) &&
-    (normalizedStatus === "unpaid" || normalizedStatus === "partial_paid") &&
-    due.getTime() < Date.now()
-  ) {
+  // Late from the day after the due date (same rule as the invoices page).
+  if ((normalizedStatus === "unpaid" || normalizedStatus === "partial_paid") && isInvoicePastDue(dueDate ? new Date(String(dueDate)) : null)) {
     return "overdue";
   }
 
@@ -519,18 +519,10 @@ export async function listAccountantSalesInvoices(params: {
     };
   }
 
+  // Client report 18 Dec 2026 (I15): the status filter is the bucket of the invoices page (late from the day after
+  // the due date; a credit note or an invoice cancelled by a credit note is in no payment status).
   if (params.status) {
-    if (params.status === "overdue") {
-      query.$or = [
-        { status: "overdue" },
-        {
-          status: { $in: ["unpaid", "partial_paid"] },
-          dueDate: { $lt: new Date() },
-        },
-      ];
-    } else {
-      query.status = params.status;
-    }
+    query.$and = [invoiceBucketFilter(params.status as InvoiceBucket, { excludeOverdue: true })];
   }
 
   if (params.search) {
@@ -549,9 +541,9 @@ export async function listAccountantSalesInvoices(params: {
 
   const scopedQuery = scopedFilter(tenant, "userId", query);
 
-  const [items, total] = await Promise.all([
+  const [items, total, totalsRows] = await Promise.all([
     Invoice.find(scopedQuery)
-      .select("_id invoiceNumber date dueDate status accountantProcessed totalExcludingTax totalVat totalIncludingTax clientSnapshot invoiceKind creditNoteOfInvoiceId")
+      .select("_id invoiceNumber date dueDate status accountantProcessed totalExcludingTax totalVat totalIncludingTax clientSnapshot invoiceKind creditNoteOfInvoiceId creditedAmountExclTax creditedAmountInclTax retention")
       .sort({ [sortBy]: direction })
       .skip(skip)
       .limit(limit)
@@ -568,8 +560,12 @@ export async function listAccountantSalesInvoices(params: {
         clientSnapshot?: { fullName?: string; companyName?: string | null };
         invoiceKind?: string | null;
         creditNoteOfInvoiceId?: mongoose.Types.ObjectId | null;
+        creditedAmountExclTax?: number | null;
+        creditedAmountInclTax?: number | null;
+        retention?: InvoiceRetention | null;
       }>>(),
     Invoice.countDocuments(scopedQuery),
+    Invoice.aggregate<InvoiceMoneyTotals>([{ $match: scopedQuery }, ...invoiceTotalsStages()]),
   ]);
 
   // M07/B7: numbers of the invoices credited by the credit notes of this page (one batched query).
@@ -605,8 +601,8 @@ export async function listAccountantSalesInvoices(params: {
   const paidByInvoiceId = new Map(payments.map((payment) => [String(payment._id), toCents(payment.totalPaidCents)]));
 
   const normalizedItems = items.map((invoice) => {
-    const amountPaidCents = paidByInvoiceId.get(String(invoice._id)) || 0;
     const creditNote = isCreditNote(invoice);
+    const amountPaidCents = creditNote ? 0 : paidByInvoiceId.get(String(invoice._id)) || 0;
     const sign = invoiceSign(invoice);
     const totalIncludingTaxCents = sign * toCents(invoice.totalIncludingTax);
 
@@ -623,8 +619,9 @@ export async function listAccountantSalesInvoices(params: {
       totalVatCents: sign * toCents(invoice.totalVat),
       totalIncludingTaxCents,
       amountPaidCents,
-      // A credit note has nothing to collect.
-      amountRemainingCents: creditNote ? 0 : Math.max(0, totalIncludingTaxCents - amountPaidCents),
+      // A credit note has nothing to collect; an invoice owes its total less its credit notes and its payments.
+      amountRemainingCents: creditNote ? 0 : Math.max(0, payableTotalOf(invoice) - amountPaidCents),
+      fullyCredited: isFullyCredited(invoice),
       pdfDownloadUrl: `/api/accountant/sales-invoices/${String(invoice._id)}/pdf`,
       invoiceKind: (invoice.invoiceKind || "standard") as AccountantSalesInvoiceItem["invoiceKind"],
       creditNoteOfInvoiceId: invoice.creditNoteOfInvoiceId ? String(invoice.creditNoteOfInvoiceId) : null,
@@ -632,18 +629,14 @@ export async function listAccountantSalesInvoices(params: {
     } satisfies AccountantSalesInvoiceItem;
   });
 
-  const totals = normalizedItems.reduce(
-    (accumulator, item) => ({
-      totalIncludingTaxCents: accumulator.totalIncludingTaxCents + item.totalIncludingTaxCents,
-      totalPaidCents: accumulator.totalPaidCents + item.amountPaidCents,
-      totalRemainingCents: accumulator.totalRemainingCents + item.amountRemainingCents,
-    }),
-    {
-      totalIncludingTaxCents: 0,
-      totalPaidCents: 0,
-      totalRemainingCents: 0,
-    }
-  );
+  // Client report 18 Dec 2026 (I15): totals of the whole filtered list (not of the page), credit notes negative,
+  // with the aggregation of the invoices page.
+  const listTotals = readInvoiceTotals(totalsRows[0]);
+  const totals = {
+    totalIncludingTaxCents: listTotals.totalTTC,
+    totalPaidCents: listTotals.totalPaid,
+    totalRemainingCents: listTotals.totalDue,
+  };
 
   return {
     success: true,

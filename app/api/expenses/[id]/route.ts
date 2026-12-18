@@ -115,6 +115,7 @@ export async function PATCH(request: NextRequest, { params }: RouteParams) {
     });
 
     if (!updated.success) {
+      if ("code" in updated && updated.code === "project_read_only") return NextResponse.json(updated, { status: 409 }); // client report 18 Dec 2026 I4
       return NextResponse.json(updated, { status: messageMatchText(updated.message).includes("not found") ? 404 : 400 });
     }
 

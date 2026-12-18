@@ -1,17 +1,15 @@
 'use client';
 
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 
 import useSWR from 'swr';
-import dayjs from 'dayjs';
 import { ChevronDownIcon, ChevronUpIcon, ExternalLinkIcon, InfoIcon, Loader2Icon, RotateCcwIcon, SendIcon } from 'lucide-react';
 import { toast } from 'sonner';
 
-import { getInvoiceDaysOverdue, getInvoiceDueDayOffset } from '@/lib/invoices/overdue';
-import { formatInvoiceDisplayNumber, resolveTranslatedError, translate } from '@/lib/i18n/messages';
+import { getInvoiceDueDayOffset } from '@/lib/invoices/overdue';
+import { resolveTranslatedError, translate } from '@/lib/i18n/messages';
 import {
-  computeLateFeeAmountCents,
   getReminderLevelKey,
   normalizeLateFeeStages,
   type LateFeeConfig,
@@ -47,9 +45,26 @@ import { companyText } from '@/lib/i18n/company-text';
 
 type Locale = 'en' | 'fr';
 
-/** Client report 17 Dec 2026 (I14): without late fees, the "Pénalités de retard :" line is not sent (nor previewed). */
-function withoutLateFeesLine(text: string): string {
-  return text.replace(/^.*(?:\{\{\s*lateFees\s*\}\}|\{\s*lateFees\s*\}).*(?:\r?\n|$)/gim, '');
+/**
+ * Client report 18 Dec 2026 (I14): the preview is the server's answer (POST /api/invoices/[id]/reminders/preview),
+ * rendered by the same function as the e-mail. This dialog computes no amount, date, name or link on its own.
+ */
+interface ReminderPreviewData {
+  level: number;
+  heading: string;
+  subject: string;
+  body: string;
+  variables: Record<string, string>;
+  remainingAmountCents: number;
+  totalIncludingTaxCents: number;
+  lateFeeAmountCents: number;
+  totalWithLateFeeCents: number;
+  lateFeeConfigured: boolean;
+  daysOverdue: number;
+  overdue: boolean;
+  daysUntilDue: number;
+  legalDeadline: string | null;
+  paymentLink: string;
 }
 
 interface SendReminderModalProps {
@@ -95,23 +110,6 @@ interface ReminderSettingsResponse {
   message?: string;
 }
 
-function formatDate(value: string | Date | null | undefined, locale: Locale): string {
-  if (!value) {
-    return '';
-  }
-
-  const date = new Date(value);
-  if (!Number.isFinite(date.getTime())) {
-    return '';
-  }
-
-  return new Intl.DateTimeFormat(locale === 'fr' ? 'fr-FR' : 'en-GB', {
-    day: '2-digit',
-    month: '2-digit',
-    year: 'numeric',
-  }).format(date);
-}
-
 function formatAmount(cents: number | null | undefined, locale: Locale): string {
   const normalized = Number.isFinite(cents) ? Number(cents) : 0;
   return new Intl.NumberFormat(locale === 'fr' ? 'fr-FR' : 'en-GB', {
@@ -119,17 +117,6 @@ function formatAmount(cents: number | null | undefined, locale: Locale): string 
     currency: 'EUR',
   }).format(normalized / 100);
 }
-
-function computeDaysOverdue(value: string | Date | null | undefined): number {
-  return getInvoiceDaysOverdue(value);
-}
-
-const VARIABLE_TOKEN_REGEX = /(\{\{\s*[a-zA-Z][\w]*\s*\}\}|\{\s*[a-zA-Z][\w]*\s*\})/g;
-const VARIABLE_NAME_REGEX = /^\{\{?\s*([a-zA-Z][\w]*)\s*\}?\}$/;
-
-type PreviewToken =
-  | { kind: 'text'; value: string }
-  | { kind: 'var'; name: string; value: string; isEmpty: boolean };
 
 type ReminderVariableName =
   | 'clientName'
@@ -142,7 +129,8 @@ type ReminderVariableName =
   | 'amountOriginal'
   | 'lateFees'
   | 'paymentLink'
-  | 'legalDeadline';
+  | 'legalDeadline'
+  | 'totalDue';
 
 const EDITABLE_TEMPLATE_VARIABLE_REGEX = /\{\{\s*([a-zA-Z][\w]*)\s*\}\}|\{\s*([a-zA-Z][\w]*)\s*\}/g;
 
@@ -159,6 +147,7 @@ const REMINDER_VARIABLE_LABELS: Record<Locale, Record<ReminderVariableName, stri
     lateFees: 'Late fees',
     paymentLink: 'Payment link',
     legalDeadline: 'Legal deadline',
+    totalDue: 'Total with late fees',
   },
   fr: {
     clientName: 'Nom du client',
@@ -172,6 +161,7 @@ const REMINDER_VARIABLE_LABELS: Record<Locale, Record<ReminderVariableName, stri
     lateFees: 'Pénalités de retard',
     paymentLink: 'Lien de paiement',
     legalDeadline: 'Date limite légale',
+    totalDue: 'Total avec pénalités',
   },
 };
 
@@ -218,37 +208,6 @@ function rebuildTemplateFromEditable(
   return rebuilt + remainder;
 }
 
-function tokenizePreview(template: string, variables: Record<string, string>): PreviewToken[] {
-  if (!template) {
-    return [];
-  }
-
-  const parts = template.split(VARIABLE_TOKEN_REGEX);
-  const tokens: PreviewToken[] = [];
-
-  for (const part of parts) {
-    if (!part) {
-      continue;
-    }
-    const varMatch = part.match(VARIABLE_NAME_REGEX);
-    if (varMatch) {
-      const name = varMatch[1];
-      const resolved = variables[name];
-      const hasValue = resolved !== undefined && resolved !== null && String(resolved).trim().length > 0;
-      tokens.push({
-        kind: 'var',
-        name,
-        value: hasValue ? String(resolved) : '',
-        isEmpty: !hasValue,
-      });
-    } else {
-      tokens.push({ kind: 'text', value: part });
-    }
-  }
-
-  return tokens;
-}
-
 function mapLevelToKey(level: ReminderLevel): ReminderLevelKey {
   return getReminderLevelKey(level);
 }
@@ -266,57 +225,23 @@ const fetcher = async (url: string): Promise<ReminderSettingsResponse> => {
   return payload;
 };
 
-function PreviewText({ tokens, labels }: { tokens: PreviewToken[]; labels: Record<string, string> }) {
-  return (
-    <>
-      {tokens.map((token, idx) => {
-        if (token.kind === 'text') {
-          return <span key={idx}>{token.value}</span>;
-        }
-        if (token.isEmpty) {
-          return (
-            <span
-              key={idx}
-              title={buildLockedMarker(token.name, labels)}
-              className="rounded bg-amber-100 px-1 py-0.5 text-[11px] font-medium text-amber-800 dark:bg-amber-900/40 dark:text-amber-200"
-            >
-              {buildLockedMarker(token.name, labels)}
-            </span>
-          );
-        }
-        return (
-          <span
-            key={idx}
-            title={buildLockedMarker(token.name, labels)}
-            className="rounded bg-primary/10 px-0.5 font-medium text-foreground"
-          >
-            {token.value}
-          </span>
-        );
-      })}
-    </>
-  );
-}
-
 export default function SendReminderModal({
   open,
   onOpenChange,
   invoiceId,
   locale,
   nextLevel,
-  clientName,
-  invoiceNumber,
   dueDate,
-  invoiceDate,
-  amountDue,
-  amountOriginal,
-  companyName,
   onSent,
 }: SendReminderModalProps) {
   const [level, setLevel] = useState<ReminderLevel>(nextLevel);
   const [subject, setSubject] = useState('');
   const [body, setBody] = useState('');
-  const [previewOpen, setPreviewOpen] = useState(false);
+  const [previewOpen, setPreviewOpen] = useState(true);
+  const [preview, setPreview] = useState<ReminderPreviewData | null>(null);
+  const [previewLoading, setPreviewLoading] = useState(false);
+  const [previewError, setPreviewError] = useState<string | null>(null);
+  const previewRequest = useRef(0);
   const [sending, setSending] = useState(false);
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [subjectTouched, setSubjectTouched] = useState(false);
@@ -343,73 +268,17 @@ export default function SendReminderModal({
     [settings?.data?.lateFee]
   );
 
-  const baseAmountDueCents = Math.max(0, Math.round(amountDue ?? 0));
-
-  const lateFeeAmountCents = useMemo(
-    () => computeLateFeeAmountCents(baseAmountDueCents, level, settings?.data?.lateFee),
-    [baseAmountDueCents, level, settings?.data?.lateFee]
-  );
-
-  const totalWithLateFeeCents = baseAmountDueCents + lateFeeAmountCents;
+  const lateFeeAmountCents = preview?.lateFeeAmountCents ?? 0;
+  const totalWithLateFeeCents = preview?.totalWithLateFeeCents ?? 0;
   const currentStageConfig = normalizedLateFeeStages[mapLevelToKey(level)];
 
-  const daysOverdue = useMemo(() => computeDaysOverdue(dueDate), [dueDate]);
   // Formal notice is always available. When the invoice is not yet overdue we surface a
   // non-blocking warning so the user stays in control (parity with reminders 1–3).
+  // Client report 18 Dec 2026: an invoice is late from the day after its due date.
   const dueDayOffset = useMemo(() => getInvoiceDueDayOffset(dueDate), [dueDate]);
-  const isInvoiceOverdue = dueDayOffset !== null && dueDayOffset >= 0;
-  const daysUntilDue = dueDayOffset !== null && dueDayOffset < 0 ? Math.abs(dueDayOffset) : 0;
-  const showFormalNoticeNotOverdueWarning = level === 4 && !isInvoiceOverdue && dueDayOffset !== null;
-
-  const legalDeadlineDate = useMemo(() => {
-    if (level !== 4) {
-      return null;
-    }
-    const delayDays = settings?.data?.legalNotice?.delayDays === 15 ? 15 : 8;
-    return dayjs().add(delayDays, 'day').toDate();
-  }, [level, settings?.data?.legalNotice?.delayDays]);
-
-  const displayInvoiceNumber = useMemo(
-    () => (invoiceNumber?.trim() ? formatInvoiceDisplayNumber(locale, invoiceNumber.trim()) : '-'),
-    [invoiceNumber, locale]
-  );
-
-  const previewVariables = useMemo<Record<string, string>>(() => {
-    const lateFeesText = lateFeeAmountCents > 0 ? formatAmount(lateFeeAmountCents, locale) : '';
-    return {
-      clientName: clientName?.trim() || (locale === 'fr' ? 'Client' : 'Client'),
-      invoiceNumber: displayInvoiceNumber,
-      amountDue: formatAmount(totalWithLateFeeCents, locale),
-      amountOriginal: formatAmount(Math.max(0, Math.round(amountOriginal ?? baseAmountDueCents)), locale),
-      dueDate: formatDate(dueDate, locale) || '-',
-      invoiceDate: formatDate(invoiceDate, locale) || '-',
-      daysOverdue: String(daysOverdue),
-      lateFees: lateFeesText,
-      companyName: companyName?.trim() || '-',
-      paymentLink: t('reminders.collection.sendModal.paymentLinkPlaceholder'),
-      legalDeadline: legalDeadlineDate
-        ? new Intl.DateTimeFormat(locale === 'fr' ? 'fr-FR' : 'en-GB', {
-            day: '2-digit',
-            month: '2-digit',
-            year: 'numeric',
-          }).format(legalDeadlineDate)
-        : '',
-    };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [
-    baseAmountDueCents,
-    clientName,
-    companyName,
-    daysOverdue,
-    displayInvoiceNumber,
-    dueDate,
-    invoiceDate,
-    lateFeeAmountCents,
-    legalDeadlineDate,
-    locale,
-    totalWithLateFeeCents,
-    amountOriginal,
-  ]);
+  const isInvoiceOverdue = preview ? preview.overdue : dueDayOffset !== null && dueDayOffset > 0;
+  const daysUntilDue = preview ? preview.daysUntilDue : dueDayOffset !== null && dueDayOffset < 0 ? Math.abs(dueDayOffset) : 0;
+  const showFormalNoticeNotOverdueWarning = level === 4 && !isInvoiceOverdue && (preview !== null || dueDayOffset !== null);
 
   const previewVariableLabels = useMemo<Record<string, string>>(() => companyText(REMINDER_VARIABLE_LABELS[locale], locale), [locale]);
 
@@ -468,13 +337,54 @@ export default function SendReminderModal({
     if (!open) {
       setSubjectTouched(false);
       setBodyTouched(false);
-      setPreviewOpen(false);
+      setPreviewOpen(true);
       setConfirmOpen(false);
     }
   }, [open]);
 
+  // Server preview, refreshed (debounced) whenever the level or the edited text changes.
+  useEffect(() => {
+    if (!open) {
+      setPreview(null);
+      setPreviewError(null);
+      return;
+    }
+    if (!subject.trim() && !body.trim()) {
+      return;
+    }
+    const requestId = ++previewRequest.current;
+    setPreviewLoading(true);
+    const timer = setTimeout(async () => {
+      try {
+        const response = await fetch(`/api/invoices/${invoiceId}/reminders/preview`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          cache: 'no-store',
+          body: JSON.stringify({ level, locale, subject: subject.trim() || undefined, body: body.trim() || undefined }),
+        });
+        const payload = (await response.json().catch(() => null)) as { success?: boolean; data?: ReminderPreviewData; message?: string } | null;
+        if (requestId !== previewRequest.current) return;
+        if (!response.ok || !payload?.success || !payload.data) {
+          setPreview(null);
+          setPreviewError(localizeServerMessage(payload?.message || translate(locale, 'reminders.collection.sendModal.previewFailed')));
+          return;
+        }
+        setPreview(payload.data);
+        setPreviewError(null);
+      } catch {
+        if (requestId !== previewRequest.current) return;
+        setPreview(null);
+        setPreviewError(translate(locale, 'reminders.collection.sendModal.previewFailed'));
+      } finally {
+        if (requestId === previewRequest.current) setPreviewLoading(false);
+      }
+    }, 350);
+    return () => clearTimeout(timer);
+  }, [open, invoiceId, level, locale, subject, body]);
+
   const selectedTemplateExists = Boolean(templateByLevel?.[mapLevelToKey(level)]);
-  const canSubmit = subject.trim().length > 0 && body.trim().length > 0;
+  // The reminder can only be sent once its preview is on screen: what is sent is what was shown.
+  const canSubmit = subject.trim().length > 0 && body.trim().length > 0 && preview !== null && !previewLoading && !previewError;
   const previewToggleLabel =
     locale === 'fr'
       ? previewOpen
@@ -644,12 +554,12 @@ export default function SendReminderModal({
             <div className="rounded-lg border bg-muted/20 p-3 text-xs text-muted-foreground">
               <p>
                 {t('reminders.collection.sendModal.lateFeeSummary', {
-                  amount: formatAmount(lateFeeAmountCents, locale),
+                  amount: preview ? formatAmount(lateFeeAmountCents, locale) : '…',
                 })}
               </p>
               <p className="mt-1">
                 {t('reminders.collection.sendModal.amountWithFees', {
-                  amount: formatAmount(totalWithLateFeeCents, locale),
+                  amount: preview ? formatAmount(totalWithLateFeeCents, locale) : '…',
                 })}
               </p>
             </div>
@@ -747,48 +657,55 @@ export default function SendReminderModal({
             </Button>
 
             {previewOpen ? (
-              <div className="border-t px-3 pb-3 pt-3">
-                <div className="mb-3 flex flex-wrap gap-1.5 border-b pb-2">
-                  {Object.entries(previewVariables).map(([name, value]) => {
-                    const isEmpty = !value || !String(value).trim();
-                    return (
-                      <span
-                        key={name}
-                        className={
-                          isEmpty
-                            ? 'inline-flex items-center gap-1 rounded bg-amber-100 px-1.5 py-0.5 text-[10px] text-amber-900 dark:bg-amber-900/40 dark:text-amber-100'
-                            : 'inline-flex items-center gap-1 rounded bg-primary/10 px-1.5 py-0.5 text-[10px] text-foreground'
-                        }
-                        title={buildLockedMarker(name, previewVariableLabels)}
-                      >
-                        <span className="font-mono text-[10px] opacity-70">{previewVariableLabels[name] ?? name}</span>
-                        <span className="font-medium">
-                          {isEmpty ? t('reminders.collection.sendModal.emptyValue') : String(value)}
-                        </span>
-                      </span>
-                    );
-                  })}
-                </div>
-
-                {settingsLoading ? (
+              <div className="border-t px-3 pb-3 pt-3" data-testid="reminder-preview">
+                {previewError ? (
+                  <p className="text-xs text-destructive" role="alert">{previewError}</p>
+                ) : !preview ? (
                   <p className="text-xs text-muted-foreground">{t('reminders.collection.sendModal.loadingTemplates')}</p>
                 ) : (
-                  <>
-                    <p className="font-medium wrap-break-word">
-                      <PreviewText tokens={tokenizePreview(subject, previewVariables)} labels={previewVariableLabels} />
-                    </p>
-                    <p className="mt-2 whitespace-pre-wrap wrap-break-word text-muted-foreground">
-                      <PreviewText tokens={tokenizePreview(previewVariables.lateFees ? body : withoutLateFeesLine(body), previewVariables)} labels={previewVariableLabels} />
-                    </p>
-                  </>
+                  <div className={previewLoading ? 'opacity-60 transition-opacity' : 'transition-opacity'} aria-busy={previewLoading}>
+                    <div className="mb-3 flex flex-wrap gap-1.5 border-b pb-2">
+                      {Object.entries(preview.variables)
+                        .filter(([name]) => name in previewVariableLabels)
+                        .map(([name, value]) => {
+                          const isEmpty = !value || !String(value).trim();
+                          // An empty late fee or legal deadline is normal (not configured / not a formal notice).
+                          const optional = name === 'lateFees' || name === 'legalDeadline';
+                          return (
+                            <span
+                              key={name}
+                              className={
+                                isEmpty && !optional
+                                  ? 'inline-flex items-center gap-1 rounded bg-amber-100 px-1.5 py-0.5 text-[10px] text-amber-900 dark:bg-amber-900/40 dark:text-amber-100'
+                                  : 'inline-flex items-center gap-1 rounded bg-primary/10 px-1.5 py-0.5 text-[10px] text-foreground'
+                              }
+                              title={buildLockedMarker(name, previewVariableLabels)}
+                            >
+                              <span className="font-mono text-[10px] opacity-70">{previewVariableLabels[name] ?? name}</span>
+                              <span className="max-w-64 truncate font-medium">
+                                {isEmpty ? (optional ? '—' : t('reminders.collection.sendModal.emptyValue')) : String(value)}
+                              </span>
+                            </span>
+                          );
+                        })}
+                    </div>
+
+                    <p className="text-[11px] uppercase tracking-wide text-muted-foreground">{t('reminders.collection.sendModal.previewSubject')}</p>
+                    <p className="font-medium wrap-break-word" data-testid="reminder-preview-subject">{preview.subject}</p>
+                    <p className="mt-3 text-[11px] uppercase tracking-wide text-muted-foreground">{t('reminders.collection.sendModal.previewEmail')}</p>
+                    <div className="mt-1 rounded-md border bg-background p-3">
+                      <p className="border-b pb-2 text-sm font-semibold" data-testid="reminder-preview-heading">{preview.heading}</p>
+                      <p className="mt-2 whitespace-pre-wrap wrap-break-word text-muted-foreground" data-testid="reminder-preview-body">{preview.body}</p>
+                    </div>
+                    {level === 4 && preview.variables.legalDeadline ? (
+                      <p className="mt-3 border-t pt-2 text-[11px] italic text-muted-foreground">
+                        {t('reminders.collection.sendModal.legalDeadlinePreview', {
+                          date: preview.variables.legalDeadline,
+                        })}
+                      </p>
+                    ) : null}
+                  </div>
                 )}
-                {level === 4 && legalDeadlineDate ? (
-                  <p className="mt-3 border-t pt-2 text-[11px] italic text-muted-foreground">
-                    {t('reminders.collection.sendModal.legalDeadlinePreview', {
-                      date: previewVariables.legalDeadline,
-                    })}
-                  </p>
-                ) : null}
               </div>
             ) : null}
           </div>
