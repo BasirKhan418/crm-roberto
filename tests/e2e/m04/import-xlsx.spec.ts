@@ -13,6 +13,7 @@ import path from "path";
 import type { Page } from "@playwright/test";
 
 import { authFile, expect, expectNoHorizontalScroll, expectToast, isMobileProject, readOutbox, test } from "../fixtures";
+import { removeOwnProject, removeOwnQuote } from "../../api/m07/m07-cleanup";
 import { TENDER_FIXTURES } from "./helpers";
 
 const XLSX = "dpgf-gros-oeuvre.xlsx";
@@ -21,8 +22,12 @@ const CLIENT_NAME = "Alpha Bâtiment Client 1";
 const CLIENT_EMAIL = "client1@alpha-clients.test";
 type ExpectedRow = { kind: string; number: string | null; description: string; unit: string | null; quantity: number | null };
 const expected = (JSON.parse(readFileSync(path.join(TENDER_FIXTURES, `${XLSX}.expected.json`), "utf8")) as { rows: ExpectedRow[] }).rows;
-/** Test report v3 I14: the document's title (first row) is kept hidden in the review and does not become a quote line. */
-const quoteRows = expected.slice(1);
+/**
+ * Test report v3 I14: the document's title (first row) is kept hidden in the review and does not become a quote line.
+ * Client report 16 Dec 2026 (B4): neither do the 4 « Sous-total » rows nor the footnote after the last article
+ * (lib/tenders/document-info.ts: document_subtotal / document_note).
+ */
+const quoteRows = expected.slice(1).filter((row, index, rows) => row.kind !== "subtotal" && !(index === rows.length - 1 && row.kind === "note"));
 
 async function drawSignature(page: Page) {
   const canvas = page.getByLabel("Signature canvas");
@@ -157,32 +162,34 @@ test.describe("tender xlsx → quote → signature → project (administrator)",
       await expect(button).toHaveAttribute("data-state", "create");
       await button.click();
       const panel = page.getByTestId("quote-project-panel");
-      // Draft, so the test can delete the project afterwards.
-      await panel.getByTestId("quote-project-status").selectOption("draft");
+      // Client report 17 Dec 2026: a project made from a quote starts planned (or in progress); the cleanup cancels it, then deletes it.
+      await panel.getByTestId("quote-project-status").selectOption("planned");
       const createdProject = page.waitForResponse((response) => response.url().endsWith(`/api/quotes/${quoteId}/create-project`));
       await panel.getByTestId("quote-project-submit").click();
       const projectResponse = await createdProject;
       expect(projectResponse.status(), await projectResponse.text()).toBe(201);
       const body = (await projectResponse.json()) as { project: { _id: string }; workItemCount: number };
       projectId = body.project._id;
-      // Every line but the 4 subtotal rows becomes a work item.
-      expect(body.workItemCount).toBe(quoteRows.filter((row) => row.kind !== "subtotal").length);
+      // Client report 16 Dec 2026: workItemCount counts the real items only; the tab keeps the quote's structure
+      // (sections, items and notes, in order).
+      expect(body.workItemCount).toBe(quoteRows.filter((row) => row.kind === "item").length);
       await expect(page).toHaveURL(new RegExp(`/projects/${projectId}`));
       await page.getByTestId("project-group-followUp").click();
       await page.getByTestId("project-tab-workItems").click();
-      const items = page.getByTestId("work-items-tab").locator('[data-testid^="work-item-"][data-kind]');
-      await expect(items).toHaveCount(body.workItemCount);
-      const inOrder = quoteRows.filter((row) => row.kind !== "subtotal");
+      const tab = page.getByTestId("work-items-tab");
+      const lines = tab.locator('[data-testid^="work-item-"][data-kind]');
+      await expect(lines).toHaveCount(quoteRows.length);
+      await expect(tab.locator('[data-testid^="work-item-"][data-kind="item"]')).toHaveCount(body.workItemCount);
       for (let index = 0; index < 6; index += 1) {
-        await expect(items.nth(index)).toHaveAttribute("data-kind", inOrder[index].kind);
-        await expect(items.nth(index)).toContainText(inOrder[index].description);
+        await expect(lines.nth(index)).toHaveAttribute("data-kind", quoteRows[index].kind);
+        await expect(lines.nth(index)).toContainText(quoteRows[index].description);
       }
       await expect(page.getByTestId("work-items-tab").getByTestId("work-items-total")).toContainText("562.20");
       if (mobile) await expectNoHorizontalScroll(page);
     } finally {
-      if (projectId) expect((await page.request.delete(`/api/projects/${projectId}`)).status()).toBe(200);
+      await removeOwnProject(page.request, projectId);
       // Alpha's quote list is shared (the M00 mobile list expects the seeded quotes on page 1).
-      if (quoteId) expect((await page.request.delete(`/api/quotes/${quoteId}`)).status()).toBe(200);
+      await removeOwnQuote(page.request, quoteId);
       if (tenderId && !quoteId) expect([200, 404]).toContain((await page.request.delete(`/api/tenders/${tenderId}`)).status());
     }
   });

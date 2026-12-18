@@ -56,7 +56,7 @@ export type RowContext = {
   board: BoardResult;
   departments: PlanningDepartment[];
   /** resourceStatus: text of a resource that cannot be booked (Fleet & equipment: maintenance, out of service). */
-  labels: { noTeam: string; resourceStatus?: Record<string, string> };
+  labels: { noTeam: string; resourceStatus?: Record<string, string>; members?: (count: number) => string };
 };
 
 /** Rows of a grouping. Customer vehicles and clients only appear when something is planned for them. */
@@ -66,7 +66,7 @@ export function plannerRows(grouping: PlanningGrouping, context: RowContext, blo
     case "person":
       return board.people.map((row) => ({ id: row.id, name: row.name, subtitle: row.jobTitle }));
     case "team":
-      return board.teams.map((row) => ({ id: row.id, name: row.name, subtitle: `${row.memberIds.length}`, color: row.color }));
+      return board.teams.map((row) => ({ id: row.id, name: row.name, subtitle: context.labels.members ? context.labels.members(row.memberIds.length) : `${row.memberIds.length}`, color: row.color }));
     case "project": {
       const used = new Set(blocks.map((block) => block.projectId).filter(Boolean));
       return board.projects
@@ -81,7 +81,9 @@ export function plannerRows(grouping: PlanningGrouping, context: RowContext, blo
     case "resource":
       return board.resources.map((row) => {
         const blocked = row.status && row.status !== "available" ? (context.labels.resourceStatus?.[row.status] ?? row.status) : null;
-        return { id: row.id, name: row.name, subtitle: [blocked, row.reference].filter(Boolean).join(" · ") || null };
+        // Approved garage mockup: the department under the equipment (« Mécanique »); else its reference / plate.
+        const department = row.departmentKey ? context.departments.find((entry) => entry.key === row.departmentKey)?.label : null;
+        return { id: row.id, name: row.name, subtitle: [blocked, department ?? row.reference].filter(Boolean).join(" · ") || null };
       });
     case "vehicle": {
       const used = new Set(blocks.map((block) => block.vehicleId).filter(Boolean));
@@ -127,12 +129,16 @@ export function cardsOf(blocks: readonly BoardBlock[], grouping: PlanningGroupin
   if (grouping === "person") return blocks.map((block) => ({ key: block.id, block, blocks: [block], userIds: block.userIds }));
   const cards = new Map<string, CellCard>();
   for (const block of blocks) {
-    const key = [block.kind, block.projectId ?? block.recordId, block.vehicleId ?? "", block.task, block.start, block.end].join("|");
+    // Team rows: the members on the same site at the same hours are one card (« Villa Bissen · 2 employees »).
+    // One booking saved together (people + equipment) is one card outside the person rows.
+    const key = block.batchId
+      ? ["batch", block.batchId, block.start, block.end].join("|")
+      : [block.kind, block.projectId ?? block.recordId, block.vehicleId ?? "", grouping === "team" ? "" : block.task, block.start, block.end].join("|");
     const card = cards.get(key);
     if (card) {
       card.blocks.push(block);
       card.userIds = [...new Set([...card.userIds, ...block.userIds])];
-      card.block = card.block.conflict ? card.block : block.conflict ? block : card.block;
+      card.block = card.block.conflict ? card.block : block.conflict || (card.block.kind !== "assignment" && block.kind === "assignment") ? block : card.block;
     } else {
       cards.set(key, { key: `${key}|${block.day}`, block, blocks: [block], userIds: [...block.userIds] });
     }
@@ -172,6 +178,16 @@ export const isWorkBlock = (block: BoardBlock) => block.kind === "assignment" ||
 export type PlannerCounters = { people: number; projects: number; work: number; vehicles: number; inProgress: number; conflicts: number };
 
 /** Counters of the status line, from exactly the blocks the grid shows. */
+/**
+ * Counters of what the grid shows (P05, Olavo 18 Dec): the cards of every row and day; a card shared by several
+ * people (« 2 employees ») counts one assignment per person, a card without people (equipment) counts one.
+ */
+export function plannerCountersOfCards(cards: readonly CellCard[], peopleCount: number): PlannerCounters {
+  const base = plannerCounters(cards.flatMap((card) => card.blocks), peopleCount);
+  const work = cards.filter((card) => isWorkBlock(card.block)).reduce((sum, card) => sum + Math.max(1, card.userIds.length), 0);
+  return { ...base, work };
+}
+
 export function plannerCounters(blocks: readonly BoardBlock[], peopleCount: number): PlannerCounters {
   const work = blocks.filter(isWorkBlock);
   const conflictRecords = new Set(blocks.filter((block) => block.conflict).map((block) => `${block.kind}:${block.recordId}:${block.day}`));

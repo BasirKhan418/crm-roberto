@@ -45,8 +45,12 @@ test.describe("numbering settings", () => {
         },
       });
       expect(created.status(), await created.text()).toBe(201);
-      const body = (await created.json()) as { invoiceNumber?: string; data?: { invoiceNumber?: string } };
-      expect(body.data?.invoiceNumber ?? body.invoiceNumber).toBe(expected);
+      // Client report 17 Dec 2026 (I8): a new invoice is a draft; the number of the series is given when it is issued.
+      const draftId = ((await created.json()) as { data: { _id: string } }).data._id;
+      const issued = await page.request.post(`/api/invoices/${draftId}/issue`, { data: { confirmMissingAddress: true } });
+      expect(issued.status(), await issued.text()).toBe(200);
+      const body = (await issued.json()) as { data?: { invoiceNumber?: string } };
+      expect(body.data?.invoiceNumber).toBe(expected);
 
       // Switching the reset rule after issuing this year is refused with a clear explanation.
       await page.reload();

@@ -10,6 +10,7 @@ import { expect, test } from "@playwright/test";
 import { z } from "zod";
 
 import { alpha, as, beta, expectStatus, expectValidationError, send, UNKNOWN_ID } from "../helpers";
+import { removeOwnProject } from "../m07/m07-cleanup";
 
 const MONEY_KEYS = ["unitPriceExcludingTax", "vatRate", "contractAmountExcludingTax"];
 const workItemSchema = z
@@ -119,7 +120,8 @@ test.describe("work items", () => {
     await expectValidationError(await send(request, "POST", `/api/quotes/${alpha.quoteProject.quote}/create-project`, as(alpha), { status: "completed" }), "status");
 
     const existing = createdSchema.parse(await (await send(request, "POST", `/api/quotes/${alpha.quoteProject.quote}/create-project`, as(alpha), {})).json());
-    expect(existing).toMatchObject({ alreadyExisted: true, workItemCount: 6, project: { _id: project } });
+    // Client report 16 Dec 2026: the count is the real work items (1.1, 1.2, 2.1), never sections or notes.
+    expect(existing).toMatchObject({ alreadyExisted: true, workItemCount: 3, project: { _id: project } });
 
     const created = await send(request, "POST", "/api/quotes", as(alpha), {
       clientId: alpha.clients[0],
@@ -141,7 +143,8 @@ test.describe("work items", () => {
       expect(response.status(), await response.text()).toBe(201);
       const body = createdSchema.parse(await response.json());
       projectId = body.project._id;
-      expect(body).toMatchObject({ alreadyExisted: false, workItemCount: 2, project: { status: "planned", sourceQuoteId: quoteId, budget: { amountExclTax: 615 } } });
+      // One real work item (1.1); the section « 1 » is listed but not counted (client report 16 Dec 2026).
+      expect(body).toMatchObject({ alreadyExisted: false, workItemCount: 1, project: { status: "planned", sourceQuoteId: quoteId, budget: { amountExclTax: 615 } } });
       const again = await send(request, "POST", `/api/quotes/${quoteId}/create-project`, as(alpha), {});
       expect(again.status()).toBe(200);
       expect((await again.json()).project._id).toBe(projectId);
@@ -151,7 +154,8 @@ test.describe("work items", () => {
         ["1.1", "m²", 20.5],
       ]);
     } finally {
-      if (projectId) await expectStatus(await send(request, "DELETE", `/api/projects/${projectId}`, as(alpha)), 200);
+      // A planned project is cancelled before its soft delete (canDeleteProject: draft or cancelled only).
+      await removeOwnProject(request, projectId);
       await send(request, "DELETE", `/api/quotes/${quoteId}`, as(alpha));
     }
   });

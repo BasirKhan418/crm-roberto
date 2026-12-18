@@ -48,7 +48,7 @@ import { createActivityLog } from "@/db/repository/activity";
 import { createAbsence, reviewAbsence } from "@/db/repository/absence";
 import { acceptPublicAmendment } from "@/db/repository/amendment-public";
 import { reportAmendment, sendAmendment, updateAmendment } from "@/db/repository/amendment";
-import { createAssignment } from "@/db/repository/assignment";
+import { createAssignment, listProjectAssignments, updateAssignment } from "@/db/repository/assignment";
 import { completeChecklist, createProjectChecklist, updateChecklistItem } from "@/db/repository/checklist";
 import { createClient } from "@/db/repository/client";
 import { acceptCompanyInvitation, createCompanyInvitation } from "@/db/repository/company";
@@ -169,7 +169,12 @@ type Ctx = {
 type Failure = { success: false; status?: number; message?: string; field?: string };
 
 function must<T>(result: { success: true; data: T } | Failure, label: string): T {
-  if (!result.success) throw new DemoSeedError(`${label} failed: ${result.status ?? ""} ${result.message ?? ""}${result.field ? ` (${result.field})` : ""}`);
+  if (!result.success) {
+    // A planning refusal names what is already booked (P05), so a broken demo plan is easy to fix.
+    const conflicts = (result as { details?: { conflicts?: Array<{ resourceName: string; label: string; start: string; end: string }> } }).details?.conflicts ?? [];
+    const detail = conflicts.map((row) => `${row.resourceName} — ${row.label} (${row.start} → ${row.end})`).join("; ");
+    throw new DemoSeedError(`${label} failed: ${result.status ?? ""} ${result.message ?? ""}${result.field ? ` (${result.field})` : ""}${detail ? ` [${detail}]` : ""}`);
+  }
   return result.data;
 }
 
@@ -612,17 +617,23 @@ export async function seedDemo(options: { password: string; baseUrl?: string; lo
   log("[seed-demo] 3 projects: in progress / finished (to complete) / upcoming");
 
   // ── 4. Planning: assignments on the 3 projects + absences ──
-  const assign = async (projectId: string, userKey: UserKey, role: "supervisor" | "worker", startDate: string, endDate: string, instructions?: string) =>
-    must(
-      await createAssignment({ companyId, projectId, actorId: users.manager.id, input: { userId: users[userKey].id, role, startDate, endDate, startTime: "07:30", ...(instructions ? { instructions } : {}) } as never }),
-      `assignment ${userKey}`
-    );
+  // The project team is already planned when the project is created (createAssignmentsForProjectTeam): a second row for
+  // the same person would be a double booking (Universal Planning, P05), so that row is updated instead.
+  const assign = async (projectId: string, userKey: UserKey, role: "supervisor" | "worker", startDate: string, endDate: string, instructions?: string) => {
+    const input = { role, startDate, endDate, startTime: "07:30", ...(instructions ? { instructions } : {}) };
+    const existing = (await listProjectAssignments({ companyId, projectId }))?.find((row) => row.userId === users[userKey].id);
+    return existing
+      ? must(await updateAssignment({ companyId, projectId, assignmentId: existing._id, actorId: users.manager.id, input: input as never }), `assignment ${userKey}`)
+      : must(await createAssignment({ companyId, projectId, actorId: users.manager.id, input: { userId: users[userKey].id, ...input } as never }), `assignment ${userKey}`);
+  };
   await assign(mainProjectId, "supervisor1", "supervisor", mainStart, mainEnd, "Réunion de chantier le lundi 8 h avec le syndic.");
   await assign(mainProjectId, "worker1", "worker", mainStart, mainEnd);
-  await assign(mainProjectId, "worker2", "worker", mainStart, mainEnd);
+  // No double booking (P05), one site at a time: worker1 goes from the finished project to Les Glycines (day -35 to
+  // -15) and then to the main site; worker2 moves to the upcoming project when it starts.
+  await assign(mainProjectId, "worker2", "worker", mainStart, addDays(upcomingStart, -1));
   await assign(mainProjectId, "worker3", "worker", addDays(today, -7), mainEnd);
   await assign(finishedProjectId, "supervisor2", "supervisor", addDays(today, -60), addDays(today, -10));
-  await assign(finishedProjectId, "worker1", "worker", addDays(today, -60), addDays(today, -10));
+  await assign(finishedProjectId, "worker1", "worker", addDays(today, -60), addDays(today, -36));
   await assign(upcomingProjectId, "supervisor2", "supervisor", upcomingStart, addDays(today, 40));
   await assign(upcomingProjectId, "worker2", "worker", upcomingStart, addDays(today, 40));
 
@@ -847,14 +858,14 @@ export async function seedDemo(options: { password: string; baseUrl?: string; lo
   const liveProjectId = await projectFromQuote(ctx, liveQuoteId, {
     name: "Résidence Les Glycines - Réfection étanchéité terrasse",
     siteAddress: { street: "27 avenue de la Liberté", postalCode: "L-4602", city: "Differdange", country: "LU", notes: "Terrasse du 5e étage, accès par la trappe du local technique." },
-    startDate: day(addDays(today, -21)),
-    endDate: day(addDays(today, -1)),
+    startDate: day(addDays(today, -35)),
+    endDate: day(addDays(today, -15)),
     supervisorId: users.supervisor1.id,
     teamUserIds: [users.worker1.id, users.worker2.id],
     status: "in_progress",
   });
-  await assign(liveProjectId, "supervisor1", "supervisor", addDays(today, -21), addDays(today, -1));
-  await assign(liveProjectId, "worker1", "worker", addDays(today, -21), addDays(today, -1));
+  await assign(liveProjectId, "supervisor1", "supervisor", addDays(today, -35), addDays(today, -15));
+  await assign(liveProjectId, "worker1", "worker", addDays(today, -35), addDays(today, -15));
   const liveRow = await projectRow(ctx, liveProjectId, "supervisor1");
   const liveItems = await WorkItem.find({ companyId, projectId: oid(liveProjectId), kind: "item", deletedAt: null }).select("_id").lean<Array<{ _id: mongoose.Types.ObjectId }>>();
   for (const item of liveItems) {
@@ -867,7 +878,7 @@ export async function seedDemo(options: { password: string; baseUrl?: string; lo
   must(await setProjectStatus({ companyId, scope: ctx.tenant, access: { userId: users.manager.id, role: "manager", canManage: true }, id: liveProjectId, to: "completed" }), "live-completion project completed");
   const liveActor = { userId: users.supervisor1.id, name: users.supervisor1.name, locale: "fr" as const, canManage: true, canViewMoney: false, ip: "127.0.0.1", userAgent: "ROBY demo seed" };
   const liveReport = must(
-    await createCompletionReport({ companyId, project: (await projectRow(ctx, liveProjectId, "supervisor1")) as never, actor: liveActor, input: { completionDate: addDays(today, -1), summary: "Réfection complète de l’étanchéité de la terrasse : bicouche SBS, relevés, naissances EP. Prêt pour la réception." } }),
+    await createCompletionReport({ companyId, project: (await projectRow(ctx, liveProjectId, "supervisor1")) as never, actor: liveActor, input: { completionDate: addDays(today, -15), summary: "Réfection complète de l’étanchéité de la terrasse : bicouche SBS, relevés, naissances EP. Prêt pour la réception." } }),
     "live completion report (draft)"
   );
   const liveReportId = String(liveReport._id);

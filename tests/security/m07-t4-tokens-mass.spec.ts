@@ -283,7 +283,8 @@ test("standard invoice mass assignment: project-billing fields (invoiceKind, pro
     const check = async () => {
       const stored = (await (await send(request, "GET", `/api/invoices/${invoiceId}`, as(alpha))).json()).data as Record<string, unknown>;
       expect(stored.invoiceKind ?? "standard").toBe("standard");
-      expect(stored).toMatchObject({ status: "unpaid", totalExcludingTax: 10000, companyId: alpha.id });
+      // Client report 17 Dec 2026 (I8): a new invoice is a draft (no number) until it is issued; the forged "paid" is ignored.
+      expect(stored).toMatchObject({ status: "draft", totalExcludingTax: 10000, companyId: alpha.id });
       expect(stored.invoiceNumber).not.toBe("FAC-1999-999");
       expect(stored.paymentToken).not.toBe("forged");
       // projectId is a real field of a standard invoice since the garage sector (a repair order): it is kept when the

@@ -20,6 +20,8 @@ export type CardContext = {
   colorOf: (block: BoardBlock) => string;
   dayStart: string;
   dayEnd: string;
+  /** People booked together with a machine (operator, spec §4 « Material & vehicle »). */
+  operatorsOf?: (block: BoardBlock) => string[];
 };
 
 const range = (block: Pick<BoardBlock, 'start' | 'end'>) => `${block.start}–${block.end === '24:00' ? '24:00' : block.end}`;
@@ -35,28 +37,60 @@ export function absenceText(block: BoardBlock, locale: 'en' | 'fr'): string {
 
 export function blockHours(block: BoardBlock, context: Pick<CardContext, 'dayStart' | 'dayEnd'>): string {
   if (block.kind === 'absence' && block.allDay) return `${context.dayStart}–${context.dayEnd}`;
+  // A half day is shown within the working day: « 11:45–16:00 », never « 11:45–24:00 ».
+  if (block.kind === 'absence') return `${block.start === '00:00' ? context.dayStart : block.start}–${block.end === '24:00' ? context.dayEnd : block.end}`;
   if (block.allDay || (block.start === '00:00' && block.end === '24:00')) return `${context.dayStart}–${context.dayEnd}`;
   return range(block);
 }
 
-/** Heading and detail line of a card (mockups: project first, then « hours · task »; garage: vehicle first). */
-export function cardTexts(card: CellCard, context: CardContext): { heading: string; detail: string; status: string | null } {
+/**
+ * The lines of a card, as in the approved mockups: the name (project / vehicle / « Congé »), then the hours and the
+ * task (« 07:30–16:00 · Gros œuvre »); the garage adds the status (« VW Golf 8 / Révision · 08:00–10:00 / En cours »).
+ */
+export function cardTexts(card: CellCard, context: CardContext): { heading: string; line: string | null; meta: string; hours: string } {
   const { block } = card;
   const t = (key: string, vars?: Record<string, string | number>) => translate(context.locale, key, vars);
-  if (block.kind === 'absence') return { heading: absenceText(block, context.locale), detail: blockHours(block, context), status: null };
-  if (block.kind === 'internal') return { heading: block.title, detail: blockHours(block, context), status: null };
-  const people = card.userIds.length > 1 ? t('planner.cells.people', { count: card.userIds.length }) : card.userIds.length === 1 ? (context.names.get(card.userIds[0]) ?? '') : '';
+  const wholeDay = block.allDay || (block.start === '00:00' && block.end === '24:00');
+  if (block.kind === 'absence') {
+    const typed = Boolean(block.absenceType);
+    // Approved mockup: « Congé / 07:30–16:00 » on a hatched cell; colleagues read « Indisponible » (A04).
+    const when = blockHours(block, context);
+    const line = [when, block.half ? t(`planner.cells.${block.half}`) : null, block.pending ? t('planner.cells.pending') : null].filter(Boolean).join(' · ');
+    return {
+      heading: typed ? t(`absences.types.${block.absenceType}`) : t('planner.cells.unavailable'),
+      line,
+      meta: '',
+      hours: wholeDay && !block.half ? t('planner.cells.allDay') : when,
+    };
+  }
+  if (block.kind === 'internal') {
+    const when = wholeDay ? t('planner.cells.allDay') : blockHours(block, context);
+    return { heading: block.title, line: [when, block.task].filter(Boolean).join(' · '), meta: '', hours: when };
+  }
+  const userIds = card.userIds.length || context.grouping !== 'resource' || !context.operatorsOf ? card.userIds : context.operatorsOf(block);
+  const people = userIds.length > 1 ? t('planner.cells.people', { count: userIds.length }) : userIds.length === 1 ? (context.names.get(userIds[0]) ?? '') : '';
   let heading = block.title;
-  let extra = context.grouping === 'person' ? block.task : people || block.task;
+  let line = context.grouping === 'person' ? block.task : context.grouping === 'resource' ? [block.task, people].filter(Boolean).join(' · ') : userIds.length > 1 ? people : block.task || people;
   if (context.grouping === 'project' || (context.grouping === 'vehicle' && context.workshop)) {
     heading = block.task || block.title;
-    extra = people;
+    line = people;
   }
   const status = simpleStatus(block.status);
+  const statusText = context.workshop && status !== 'planned' ? t(`planner.statuses.${status}`) : null;
+  const hours = blockHours(block, context);
+  if (context.workshop) {
+    // Approved garage mockup: « VW Golf 8 / Révision 60 000 km · 08:00–10:00 / En cours »; on vehicle rows
+    // « Révision 60 000 km / Ricardo Silva · 08:00–10:00 / En cours ». The status line only when there is one.
+    if (context.grouping === 'vehicle') return { heading: block.task || block.title || '—', line: [people, hours].filter(Boolean).join(' · '), meta: statusText ?? '', hours };
+    const operation = block.task && block.task !== block.title ? block.task : null;
+    return { heading: block.title || block.task || '—', line: [operation, hours].filter(Boolean).join(' · '), meta: statusText ?? '', hours };
+  }
+  // Approved construction mockup: « Villa Bissen / 07:30–16:00 · Gros œuvre » — two lines.
   return {
     heading: heading || block.task || '—',
-    detail: [blockHours(block, context), extra].filter(Boolean).join(' · '),
-    status: context.workshop && status !== 'planned' ? t(`planner.statuses.${status}`) : null,
+    line: [hours, line].filter(Boolean).join(' · '),
+    meta: '',
+    hours,
   };
 }
 
@@ -68,6 +102,7 @@ export function BlockCard({
   draggable = false,
   onDragStart,
   compact = false,
+  bare = false,
   className,
   style,
   selected = false,
@@ -78,6 +113,8 @@ export function BlockCard({
   draggable?: boolean;
   onDragStart?: (event: DragEvent<HTMLButtonElement>, card: CellCard) => void;
   compact?: boolean;
+  /** Gantt bars: the name only (hours and task in the tooltip and the details). */
+  bare?: boolean;
   className?: string;
   style?: React.CSSProperties;
   selected?: boolean;
@@ -86,7 +123,7 @@ export function BlockCard({
   const texts = cardTexts(card, context);
   const unavailable = block.kind === 'absence' || block.kind === 'internal';
   const colors = paletteOf(unavailable ? 'slate' : context.colorOf(block));
-  const label = [texts.heading, texts.detail, texts.status, block.conflict ? translate(context.locale, 'planner.cells.conflict') : null].filter(Boolean).join(' · ');
+  const label = [texts.heading, texts.line, texts.meta, block.conflict ? translate(context.locale, 'planner.cells.conflict') : null].filter(Boolean).join(' · ');
   return (
     <button
       type="button"
@@ -94,7 +131,6 @@ export function BlockCard({
       onDragStart={draggable && onDragStart ? (event) => onDragStart(event, card) : undefined}
       onClick={() => onOpen(card)}
       title={label}
-      aria-label={label}
       aria-pressed={selected}
       data-testid={`planner-block-${block.kind}`}
       data-block-id={block.id}
@@ -115,15 +151,19 @@ export function BlockCard({
     >
       <span className="flex min-w-0 items-center gap-1">
         <strong className="truncate text-[12px] font-semibold">{texts.heading}</strong>
+        {compact && !bare ? <span className="ml-auto shrink-0 text-[10px] opacity-80">{texts.hours}</span> : null}
         {block.conflict ? (
-          <span className="ml-auto inline-flex shrink-0 items-center gap-0.5 rounded bg-red-600 px-1 text-[10px] font-semibold text-white">
+          // Compact cards keep the name readable: the badge is the icon alone (the word stays in the label and tooltip).
+          <span className={cn('inline-flex shrink-0 items-center gap-0.5 rounded bg-red-600 px-1 text-[10px] font-semibold text-white', !compact && 'ml-auto')}>
             <AlertTriangleIcon className="size-3" aria-hidden />
-            {translate(context.locale, 'planner.cells.conflict')}
+            {compact ? <span className="sr-only">{translate(context.locale, 'planner.cells.conflict')}</span> : translate(context.locale, 'planner.cells.conflict')}
           </span>
         ) : null}
       </span>
-      {!compact ? <span className="truncate text-[11px] opacity-90">{texts.detail}</span> : null}
-      {!compact && texts.status ? <span className="truncate text-[10px] font-semibold">{texts.status}</span> : null}
+      {!compact && texts.line ? <span className="truncate text-[11px] opacity-90">{texts.line}</span> : null}
+      {!compact && texts.meta ? <span className={cn('truncate text-[10.5px] opacity-80', context.workshop && 'font-semibold')}>{texts.meta}</span> : null}
+      {/* The name read aloud starts with the visible text (WCAG 2.5.3); what a compact card hides follows it. */}
+      {compact && (texts.line || texts.meta) ? <span className="sr-only">{`, ${[texts.line, texts.meta].filter(Boolean).join(', ')}`}</span> : null}
     </button>
   );
 }

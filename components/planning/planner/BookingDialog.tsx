@@ -15,6 +15,7 @@ import { apiFieldErrors, apiMessageText, sendBusinessRequest } from '@/hooks/bus
 import { businessToday } from '@/lib/calendar/view';
 import { translate } from '@/lib/i18n/messages';
 import type { BoardBlock, BoardResult } from '@/lib/planning/board';
+import { formatConflict } from '@/lib/planning/conflict-text';
 import type { PlanningConflict } from '@/lib/planning/conflicts';
 
 export type BookingDraft = { day: string; userId?: string | null; resourceId?: string | null; projectId?: string | null; teamId?: string | null };
@@ -36,12 +37,6 @@ type State = {
 };
 
 const selectClass = 'h-11 w-full rounded-md border bg-background px-2 text-sm sm:h-9';
-
-function formatConflict(conflict: PlanningConflict, locale: 'en' | 'fr') {
-  const fmt = (iso: string) =>
-    new Intl.DateTimeFormat(locale === 'fr' ? 'fr-FR' : 'en-GB', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Luxembourg' }).format(new Date(iso));
-  return `${conflict.resourceName} — ${conflict.label || translate(locale, `planner.conflictSources.${conflict.source}`)} (${fmt(conflict.start)} → ${fmt(conflict.end)})`;
-}
 
 /**
  * Universal Planning spec §4.4 / P04 / P05: book several employees, a team and equipment in one go, or edit / move /

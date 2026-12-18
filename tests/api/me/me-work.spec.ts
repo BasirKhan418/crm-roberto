@@ -86,7 +86,8 @@ test.describe("GET /api/me/work*", () => {
           expect(work.construction, `${company.key} ${role}`).toBe(company.key === "alpha");
           const moneyKeys = keysOf(json).filter((key) => MONEY_KEY.test(key.split(".").pop() ?? ""));
           expect(moneyKeys, `${company.key} ${role} ${url}`).toEqual([]);
-          if (company.key === "beta") expect([work.assignments, work.checklists, work.absences].every((list) => list.length === 0)).toBe(true);
+          // Universal Planning (18 Dec 2026): assignments and absences reach every sector; site checklists stay construction-only.
+          if (company.key === "beta") expect(work.checklists, `${company.key} ${role} ${url}`).toEqual([]);
         }
       }
     }

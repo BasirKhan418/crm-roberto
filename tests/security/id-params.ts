@@ -223,6 +223,53 @@ export const ID_PARAMS: Record<string, Record<string, Picker>> = {
   "/api/admin/companies/[id]/exports": { id: (c) => c.id },
   "/api/admin/companies/[id]/exports/[exportId]/download": { id: (c) => c.id, exportId: () => "64b0000000000000000e1001" },
   // end M10/B4
+  // Garage sector (a758fd3a) and construction daily reports (b5f2a8e0): real records of the company
+  // (SeedCompany.isolation and the existing seed), so a 403 / 404 proves the company scoping.
+  "/api/calendar/[id]/repair-order": { id: (c) => c.calendar.appointment },
+  "/api/claims/[id]": { id: (c) => c.isolation.claim },
+  "/api/claims/[id]/billing": { id: (c) => c.isolation.claim },
+  "/api/claims/[id]/decision": { id: (c) => c.isolation.claim },
+  "/api/claims/[id]/documents": { id: (c) => c.isolation.claim },
+  "/api/claims/[id]/documents/[documentId]": { id: (c) => c.isolation.claim, documentId: (c) => c.isolation.claimDocument },
+  "/api/claims/[id]/documents/upload-url": { id: (c) => c.isolation.claim },
+  "/api/claims/[id]/emails": { id: (c) => c.isolation.claim },
+  "/api/claims/[id]/invoices": { id: (c) => c.isolation.claim },
+  "/api/claims/[id]/media": { id: (c) => c.isolation.claim },
+  "/api/claims/[id]/notes": { id: (c) => c.isolation.claim },
+  "/api/claims/[id]/portal": { id: (c) => c.isolation.claim },
+  "/api/claims/[id]/portal/[accessId]": { id: (c) => c.isolation.claim, accessId: (c) => c.isolation.claimPortalAccess },
+  "/api/claims/[id]/send": { id: (c) => c.isolation.claim },
+  "/api/claims/[id]/status": { id: (c) => c.isolation.claim },
+  "/api/clients/[id]/fleet": { id: (c) => c.clients[0] },
+  "/api/clients/[id]/portal": { id: (c) => c.clients[0] },
+  "/api/clients/[id]/portal/[accessId]": { id: (c) => c.clients[0], accessId: (c) => c.isolation.customerPortalAccess },
+  "/api/tyres/[id]": { id: (c) => c.isolation.tyreSet },
+  "/api/tyres/[id]/actions": { id: (c) => c.isolation.tyreSet },
+  "/api/workshop/resources/[id]": { id: (c) => c.isolation.fleetResource },
+  "/api/projects/[id]/amendments/[amendmentId]/invoice": { id: (c) => c.m07.multiVatProject, amendmentId: (c) => c.m07.reportedAmendment },
+  "/api/projects/[id]/assisted-report": { id: (c) => c.projects.inProgress },
+  "/api/projects/[id]/dictation": { id: (c) => c.projects.inProgress },
+  "/api/projects/[id]/reception": { id: (c) => c.projects.completed },
+  "/api/projects/[id]/reception/pdf": { id: (c) => c.projects.completed },
+  "/api/projects/[id]/reception/sign": { id: (c) => c.projects.completed },
+  "/api/projects/[id]/daily-reports": { id: (c) => c.projects.completed },
+  "/api/projects/[id]/daily-reports/pdf": { id: (c) => c.projects.completed },
+  "/api/projects/[id]/daily-reports/[date]": { id: (c) => c.projects.completed, date: (c) => c.isolation.dailyReportDay },
+  "/api/projects/[id]/daily-reports/[date]/pdf": { id: (c) => c.projects.completed, date: (c) => c.isolation.dailyReportDay },
+  "/api/projects/[id]/daily-reports/[date]/unlock": { id: (c) => c.projects.completed, date: (c) => c.isolation.dailyReportDay },
+  "/api/projects/[id]/daily-reports/[date]/validate": { id: (c) => c.projects.completed, date: (c) => c.isolation.dailyReportDay },
+  "/api/purchase-orders/[id]/supplier-invoices": { id: (c) => c.purchaseOrders.sent },
+  // end garage / daily reports
+  // Universal Planning and Fleet & equipment (spec 18 Dec 2026).
+  "/api/planning/bookings/[ref]": { ref: (c) => `assignment:${c.planning.technicianToday}` },
+  "/api/settings/users/[id]/planning-profile": { id: (c) => c.users.technician?.id ?? "" },
+  "/api/teams/[id]": { id: (c) => c.isolation.team },
+  "/api/fleet/[id]": { id: (c) => c.isolation.fleetResource },
+  "/api/fleet/[id]/documents": { id: (c) => c.isolation.fleetResource },
+  "/api/fleet/[id]/documents/[documentId]": { id: (c) => c.isolation.fleetResource, documentId: (c) => c.isolation.fleetDocument },
+  "/api/fleet/[id]/documents/[documentId]/download": { id: (c) => c.isolation.fleetResource, documentId: (c) => c.isolation.fleetDocument },
+  "/api/fleet/[id]/documents/upload-url": { id: (c) => c.isolation.fleetResource },
+  // end Universal Planning
 };
 
 /** Param names in a URL template, e.g. "/api/clients/[id]/notes" → ["id"]. */

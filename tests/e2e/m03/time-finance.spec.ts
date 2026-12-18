@@ -15,7 +15,12 @@ import { authFile, expect, expectNoHorizontalScroll, expectToast, isMobileProjec
 
 const alpha = seedIds().companies.alpha;
 const MANAGER_ID = alpha.users.manager!.id;
-const STANDARD_ID = alpha.users.standard_user!.id;
+/**
+ * The user whose hourly cost is set and cleared: the secretary (no rate, no time entry). Not the standard user, whose
+ * seeded entry without a rate is what the in-progress project's « missing rates » warning (m03/journeys) relies on
+ * while this spec runs in parallel.
+ */
+const RATE_USER_ID = alpha.users.secretary!.id;
 
 /** Monday of last week (Europe/Luxembourg is never more than 2 h from UTC, so the UTC day is safe at noon). */
 function lastWeekDay(offset: number): string {
@@ -150,24 +155,24 @@ test.describe("profitability and cost settings (administrator)", () => {
     test.skip(testInfo.project.name !== "desktop-chrome", "Settings → Users is saved for the whole company");
     const rateOf = async () => {
       const body = (await (await page.request.get("/api/settings/users")).json()) as { users: Array<{ _id: string; hourlyCostRate?: number | null }> };
-      return body.users.find((user) => user._id === STANDARD_ID)?.hourlyCostRate ?? null;
+      return body.users.find((user) => user._id === RATE_USER_ID)?.hourlyCostRate ?? null;
     };
     try {
       await page.goto("/settings/users");
-      const input = page.getByTestId(`user-cost-rate-${STANDARD_ID}`);
+      const input = page.getByTestId(`user-cost-rate-${RATE_USER_ID}`);
       await expect(input).toHaveValue("");
       await input.fill("52.5");
-      await page.getByTestId(`user-cost-rate-save-${STANDARD_ID}`).click();
+      await page.getByTestId(`user-cost-rate-save-${RATE_USER_ID}`).click();
       await expectToast(page, "Hourly cost saved.");
-      await expect(page.getByTestId(`user-cost-rate-save-${STANDARD_ID}`)).toHaveCount(0);
+      await expect(page.getByTestId(`user-cost-rate-save-${RATE_USER_ID}`)).toHaveCount(0);
       expect(await rateOf()).toBe(52.5);
 
       await input.fill("");
       await input.press("Enter");
-      await expect(page.getByTestId(`user-cost-rate-save-${STANDARD_ID}`)).toHaveCount(0);
+      await expect(page.getByTestId(`user-cost-rate-save-${RATE_USER_ID}`)).toHaveCount(0);
       await expect.poll(rateOf).toBeNull();
     } finally {
-      await page.request.patch(`/api/settings/users/${STANDARD_ID}/cost-rate`, { data: { hourlyCostRate: null } });
+      await page.request.patch(`/api/settings/users/${RATE_USER_ID}/cost-rate`, { data: { hourlyCostRate: null } });
     }
   });
 

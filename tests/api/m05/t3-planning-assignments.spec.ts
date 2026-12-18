@@ -260,13 +260,15 @@ test.describe("assignments", () => {
   test("400 with the offending field (body and query)", async ({ request }) => {
     const projectId = await draftProject(request);
     const url = `/api/projects/${projectId}/assignments`;
-    const valid = { userId: alpha.users.secretary!.id, startDate: D1, endDate: D1 };
+    // A day of its own: the secretary is already planned on D1 by an earlier test, and a double booking is now refused (P05).
+    const DAY = "2044-05-16";
+    const valid = { userId: alpha.users.secretary!.id, startDate: DAY, endDate: DAY };
     const cases: Array<[Record<string, unknown>, string]> = [
       [{ ...valid, userId: "nope" }, "userId"],
       [{ ...valid, userId: undefined }, "userId"],
       [{ ...valid, startDate: "07/03/2044" }, "startDate"],
-      [{ ...valid, endDate: "2044-03-06" }, "endDate"],
-      [{ ...valid, endDate: "2045-03-08" }, "endDate"],
+      [{ ...valid, endDate: "2044-05-15" }, "endDate"],
+      [{ ...valid, endDate: "2045-05-17" }, "endDate"],
       [{ ...valid, startTime: "25:00" }, "startTime"],
       [{ ...valid, departureTime: "7h" }, "departureTime"],
       [{ ...valid, role: "boss" }, "role"],

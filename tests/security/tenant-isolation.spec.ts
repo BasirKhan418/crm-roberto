@@ -215,6 +215,9 @@ const ID_BODIES: Record<string, Record<string, unknown>> = {
   "PATCH /api/workflows/[id]": { name: { en: "Cross-company rename", fr: "Renommage croisé" } },
   "POST /api/tickets/[id]/messages": { body: "Cross-company reply" },
   "POST /api/expenses/[id]/actions": { action: "archive" },
+  // Fleet & equipment (spec 18 Dec 2026): valid bodies, so the answer comes from the resource lookup, not the validation.
+  "POST /api/fleet/[id]/documents/upload-url": { fileName: "registration.pdf", mimeType: "application/pdf", size: 1024 },
+  "POST /api/fleet/[id]/documents": { storageKey: `companies/${beta.id}/fleet/2026/12/00000000-0000-4000-8000-000000000000-registration.pdf`, fileName: "registration.pdf", mimeType: "application/pdf" },
   "POST /api/expenses/[id]/attachments": {
     attachment: {
       originalName: "receipt.pdf",

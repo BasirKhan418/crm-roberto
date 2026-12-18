@@ -17,6 +17,7 @@ import {
   seedIds,
   test,
 } from "../fixtures";
+import { removeOwnProject, removeOwnQuote } from "../../api/m07/m07-cleanup";
 import { createTender, csvFile } from "./helpers";
 
 const alpha = seedIds().companies.alpha;
@@ -106,8 +107,8 @@ test.describe("accepted quote → project (administrator)", () => {
       await expect(panel.getByTestId("quote-project-status")).toHaveValue(
         "planned",
       );
-      // Draft, so the test can delete the project afterwards (canDeleteProject: draft | cancelled).
-      await panel.getByTestId("quote-project-status").selectOption("draft");
+      // Client report 17 Dec 2026: a project made from a quote starts planned (or in progress); the cleanup cancels it, then deletes it.
+      await panel.getByTestId("quote-project-status").selectOption("planned");
       const name = `F4 project ${randomUUID().slice(0, 8)}`;
       await panel.getByTestId("quote-project-name").fill(name);
       await panel
@@ -197,13 +198,8 @@ test.describe("accepted quote → project (administrator)", () => {
       ).toHaveText(name);
     } finally {
       // Alpha's quote list is shared (the M00 mobile list expects the seeded quotes on page 1): remove what we made.
-      expect(
-        (await page.request.delete(`/api/quotes/${quote._id}`)).status(),
-      ).toBe(200);
-      if (projectId)
-        expect(
-          (await page.request.delete(`/api/projects/${projectId}`)).status(),
-        ).toBe(200);
+      await removeOwnProject(page.request, projectId);
+      await removeOwnQuote(page.request, quote._id);
     }
   });
 

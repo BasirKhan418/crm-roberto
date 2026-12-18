@@ -23,6 +23,7 @@ import {
   creditNotesOfFilter,
   issueProjectInvoice,
   projectInvoicesFilter,
+  proposeDueScheduleEntries,
   projectPaymentsFilter,
   replaceProjectSchedule,
   skipScheduleEntry,
@@ -224,6 +225,27 @@ describe("schedule", () => {
     expect(a.totals.proposed + b.totals.proposed).toBe(1);
     expect(await Notification.countDocuments({ type: "invoice_proposal_ready" })).toBe(6);
     expect(await Invoice.countDocuments({})).toBe(invoicesBefore);
+  });
+
+  it("a step proposed when the schedule is read (B5) is still notified by the pass, exactly once", async () => {
+    const due = new mongoose.Types.ObjectId();
+    await makeInvoiceSchedule({
+      companyId: W.companyId,
+      projectId: W.projectId,
+      entries: [{ _id: due, type: "advance", mode: "percent", value: 30, label: "Acompte 30 %", plannedDate: dayDate(today) }],
+    });
+    // Someone opens the billing tab before the nightly pass: the step is « à émettre » at once, nobody notified yet.
+    expect(await proposeDueScheduleEntries({ companyId: W.companyId, projectId: W.projectId, now: NOW })).toBe(1);
+    expect(await Notification.countDocuments({ type: "invoice_proposal_ready" })).toBe(0);
+
+    const first = await runInvoiceSchedulePass({ now: NOW });
+    expect(first.totals).toMatchObject({ proposed: 0, notified: 2, emailed: 2 }); // admin + manager
+    const notifications = await Notification.find({ companyId: W.companyId, type: "invoice_proposal_ready" }).lean();
+    expect(notifications.map((row) => row.link)).toEqual([proposalLink(String(W.projectId), String(due)), proposalLink(String(W.projectId), String(due))]);
+    const again = await runInvoiceSchedulePass({ now: NOW });
+    expect(again.totals).toMatchObject({ proposed: 0, notified: 0, emailed: 0 });
+    expect(await Notification.countDocuments({ type: "invoice_proposal_ready" })).toBe(2);
+    expect(await Invoice.countDocuments({})).toBe(0);
   });
 
   it("the pass skips companies without construction and deleted projects", async () => {

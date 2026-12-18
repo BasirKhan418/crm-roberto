@@ -64,6 +64,16 @@ test.describe("workflows feature off", () => {
   }
 });
 
+// Universal Planning (18 Dec 2026): planning, assignments and absences are open to every sector with businessCenter,
+// construction or not. Reads only: Beta's seeded rows stay untouched.
+const PLANNING_CALLS: Array<[method: "GET", url: string]> = [
+  ["GET", "/api/planning?from=2026-12-01&to=2026-12-07&granularity=week"],
+  ["GET", "/api/planning/board?from=2026-12-01&to=2026-12-07"],
+  ["GET", `/api/projects/${beta.projects.inProgress}/assignments`],
+  ["GET", "/api/absences"],
+  ["GET", "/api/absences?scope=team"],
+];
+
 // ── M03: businessCenter feature off (kept in this serial file: Beta's flags are toggled here only) ──
 const BUSINESS_CENTER_CALLS: Array<[method: "GET" | "POST" | "PATCH" | "DELETE", url: string]> = [
   ["GET", "/api/projects"],
@@ -120,6 +130,10 @@ const BUSINESS_CENTER_CALLS: Array<[method: "GET" | "POST" | "PATCH" | "DELETE",
   ["GET", "/api/dashboard/today-tasks"],
   ["GET", "/api/dashboard/upcoming"],
   ["GET", `/api/clients/${beta.clients[2]}/projects`],
+  // Universal Planning (18 Dec 2026): planning, assignments and absences follow businessCenter.
+  ...PLANNING_CALLS,
+  ["POST", `/api/projects/${beta.projects.inProgress}/assignments`],
+  ["POST", "/api/absences"],
 ];
 
 test.describe("businessCenter feature off", () => {
@@ -187,21 +201,8 @@ const CONSTRUCTION_CALLS: Array<["GET" | "POST" | "PUT" | "PATCH" | "DELETE", st
   ["POST", `/api/quotes/${beta.quoteProject.quote}/create-project`],
   ["GET", `/api/projects/${beta.quoteProject.project}/work-items`],
   ["PATCH", `/api/work-items/${beta.quoteProject.workItems[1]}`],
-  // M05/B1
-  ["GET", "/api/planning?from=2026-12-01&to=2026-12-07&granularity=week"],
-  ["GET", `/api/projects/${beta.projects.inProgress}/assignments`],
-  ["POST", `/api/projects/${beta.projects.inProgress}/assignments`],
-  ["PATCH", `/api/projects/${beta.projects.inProgress}/assignments/${beta.planning.technicianToday}`],
-  ["DELETE", `/api/projects/${beta.projects.inProgress}/assignments/${beta.planning.technicianToday}`],
-  // M05/B2
-  ["GET", "/api/absences"],
-  ["GET", "/api/absences?scope=team"],
-  ["POST", "/api/absences"],
-  ["POST", "/api/absences/upload-presign"],
-  ["POST", `/api/absences/${beta.absences.pending}/approve`],
-  ["POST", `/api/absences/${beta.absences.pending}/reject`],
-  ["POST", `/api/absences/${beta.absences.pending}/cancel`],
-  ["GET", `/api/absences/${beta.absences.sickNote}/attachment`],
+  // M05/B1 – B2: planning and absences left this list (Universal Planning spec, 18 Dec 2026): they belong to
+  // businessCenter for every sector, see PLANNING_CALLS below.
   // M05/B3
   ["GET", "/api/checklists/templates"],
   ["POST", "/api/checklists/templates"],
@@ -324,6 +325,15 @@ const CONSTRUCTION_CALLS: Array<["GET" | "POST" | "PUT" | "PATCH" | "DELETE", st
   ["GET", "/api/construction/dashboard"],
   // end M08/B3
 ];
+
+test.describe("construction feature off (Beta): planning and absences stay open", () => {
+  for (const [method, url] of PLANNING_CALLS) {
+    test(`${method} ${url} → 200 without the construction module`, async ({ request }) => {
+      const response = await send(request, method, url, as(beta), {});
+      expect(response.status(), await response.text()).toBe(200);
+    });
+  }
+});
 
 test.describe("construction feature off (Beta)", () => {
   for (const [method, url] of CONSTRUCTION_CALLS) {

@@ -17,14 +17,22 @@ import mongoose from "mongoose";
 import sharp from "sharp";
 
 import ConnectDb from "@/db/connectDb";
+import DocumentModel from "@/db/models/Document";
+import InsuranceClaim from "@/db/models/InsuranceClaim";
+import PortalAccess from "@/db/models/PortalAccess";
+import ProjectDailyReport from "@/db/models/ProjectDailyReport";
+import Team from "@/db/models/Team";
+import TyreSet from "@/db/models/TyreSet";
 import Vehicle from "@/db/models/Vehicle";
+import VehicleReception from "@/db/models/VehicleReception";
+import WorkshopResource from "@/db/models/WorkshopResource";
 import VehicleReminder from "@/db/models/VehicleReminder";
 import { hashFeedToken } from "@/db/repository/calendar";
 import { ensureDefaultTemplate } from "@/db/repository/checklist";
 import { ensureSequenceAtLeast } from "@/db/repository/counter";
 import { ensureDefaultExpenseCategories } from "@/db/repository/expenseCategory";
 import { deadlineDay } from "@/lib/calendar/feed-rules";
-import { addDays, businessToday, zonedDay, zonedTime } from "@/lib/calendar/view";
+import { addDays, businessToday, dayDate, zonedDay, zonedTime } from "@/lib/calendar/view";
 import { buildPurchaseOrderPdfKey } from "@/lib/materials/keys";
 import { buildProjectMediaKeys } from "@/lib/media/keys";
 import { formatPurchaseOrderNumber, purchaseOrderCounterKey } from "@/lib/numbering/purchase-order";
@@ -164,6 +172,24 @@ export type SeedCompany = {
   timeEntries: { technician: string; manager: string; noRate: string };
   /** Garage sector: a vehicle of client 1 with one open servicing reminder in 90 days (isolation matrix). Empty for Gamma. */
   vehicles: { car: string; reminder: string };
+  /**
+   * Security matrix (tests/security/id-params.ts): one record of each garage / planning type, so every id route is
+   * called with a REAL id of the company. Kept out of the screens on purpose: the team and the fleet resource are
+   * archived, the claim / tyre set / portal accesses carry « SEED » numbers outside the counters, the daily report and
+   * the reception sit on the completed project, 300 days ago. Empty for Gamma.
+   */
+  isolation: {
+    team: string;
+    fleetResource: string;
+    fleetDocument: string;
+    claim: string;
+    claimDocument: string;
+    claimPortalAccess: string;
+    customerPortalAccess: string;
+    tyreSet: string;
+    reception: string;
+    dailyReportDay: string;
+  };
   /**
    * M04/B2: tenders. review: "Seed DPGF" in status review, a CSV original (bytes written when STORAGE_DRIVER=local)
    * and 6 rows (section 1, items 1.1 / 1.2 with units m² / ml, section 2, item 2.1 in U, a note), linked to client 1.
@@ -395,6 +421,7 @@ async function seedCompany(def: (typeof COMPANY_DEFS)[number]): Promise<SeedComp
     share: { active: "", activeToken: "", expired: "", expiredToken: "" },
     timeEntries: { technician: "", manager: "", noRate: "" },
     vehicles: { car: "", reminder: "" },
+    isolation: { team: "", fleetResource: "", fleetDocument: "", claim: "", claimDocument: "", claimPortalAccess: "", customerPortalAccess: "", tyreSet: "", reception: "", dailyReportDay: "" },
     tenders: { review: "" },
     quoteProject: { quote: "", project: "", workItems: [] },
     planning: { technicianToday: "" },
@@ -943,6 +970,64 @@ async function seedCompany(def: (typeof COMPANY_DEFS)[number]): Promise<SeedComp
     { upsert: true, new: true, setDefaultsOnInsert: true }
   );
   result.vehicles = { car: String(car._id), reminder: String(carReminder._id) };
+
+  // Security matrix: one real record per garage / planning type (see SeedCompany.isolation). Upserts, idempotent.
+  const isolationId = (label: string) => seedObjectId(`isolation:${def.key}:${label}`);
+  const upsert = <T,>(model: mongoose.Model<T>, _id: mongoose.Types.ObjectId, fields: Record<string, unknown>) =>
+    model.findOneAndUpdate({ _id, companyId }, { $set: { companyId, ...fields } }, { upsert: true, new: true, setDefaultsOnInsert: true });
+  const archivedAt = lux(-1);
+  const team = await upsert(Team, isolationId("team"), { name: "Seed team (archived)", memberUserIds: [], archivedAt, createdBy: ownerId });
+  const fleetResource = await upsert(WorkshopResource, isolationId("fleet"), { name: "Seed trailer (archived)", kind: "vehicle", archivedAt, createdBy: ownerId });
+  const isolationDocument = async (label: string, name: string, resourceId: mongoose.Types.ObjectId | null) => {
+    const _id = isolationId(`document:${label}`);
+    if (!(await DocumentModel.exists({ _id }))) {
+      await makeDocument({
+        _id,
+        companyId,
+        createdBy: ownerId,
+        name,
+        category: "other",
+        versions: [{ storageKey: seedStorageKey(companyId, "documents", label, `${label}.pdf`), fileName: `${label}.pdf` }],
+      });
+    }
+    if (resourceId) await DocumentModel.updateOne({ _id }, { $set: { resourceId } });
+    return _id;
+  };
+  const fleetDocument = await isolationDocument("fleet", "Seed trailer registration", fleetResource._id);
+  const claimDocument = await isolationDocument("claim", "Seed accident report", null);
+  const claim = await upsert(InsuranceClaim, isolationId("claim"), {
+    number: `SIN-SEED-${def.key.toUpperCase()}`,
+    type: "glass",
+    clientId: result.clients[0],
+    vehicleId: car._id,
+    documents: [{ documentId: claimDocument, kind: "accident_report", addedBy: ownerId, addedAt: lux(-2) }],
+    createdBy: ownerId,
+  });
+  const portalAccess = (label: string, fields: Record<string, unknown>) =>
+    upsert(PortalAccess, isolationId(`portal:${label}`), {
+      tokenHash: createHash("sha256").update(`seed-portal:${def.key}:${label}`).digest("hex"),
+      expiresAt: lux(30),
+      createdBy: ownerId,
+      ...fields,
+    });
+  const claimPortalAccess = await portalAccess("claim", { kind: "claim", claimId: claim._id, recipient: "insurer" });
+  const customerPortalAccess = await portalAccess("customer", { kind: "customer", clientId: result.clients[0] });
+  const tyreSet = await upsert(TyreSet, isolationId("tyres"), { number: `PNE-SEED-${def.key.toUpperCase()}`, clientId: result.clients[0], vehicleId: car._id, season: "winter", createdBy: ownerId });
+  const reception = await upsert(VehicleReception, isolationId("reception"), { projectId: completedProject._id, clientId: completedProject.clientId, vehicleId: car._id, createdBy: ownerId });
+  const dailyReportDay = dayOf(-300);
+  await upsert(ProjectDailyReport, isolationId("daily-report"), { projectId: completedProject._id, date: dayDate(dailyReportDay), authorId: ownerId });
+  result.isolation = {
+    team: String(team._id),
+    fleetResource: String(fleetResource._id),
+    fleetDocument: String(fleetDocument),
+    claim: String(claim._id),
+    claimDocument: String(claimDocument),
+    claimPortalAccess: String(claimPortalAccess._id),
+    customerPortalAccess: String(customerPortalAccess._id),
+    tyreSet: String(tyreSet._id),
+    reception: String(reception._id),
+    dailyReportDay,
+  };
 
   // M04/B2: one tender in review (CSV original + extracted rows).
   const tenderCsv = Buffer.from(

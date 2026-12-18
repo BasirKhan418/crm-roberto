@@ -11,6 +11,7 @@ import { expect, test, type APIRequestContext } from "@playwright/test";
 import { z } from "zod";
 
 import { alpha, as, beta, expectStatus, send, UNKNOWN_ID, type Role } from "../helpers";
+import { removeOwnProject } from "../m07/m07-cleanup";
 
 const MONEY_KEYS = ["unitPriceExcludingTax", "vatRate", "contractAmountExcludingTax"];
 const retryResponse = z.object({ success: z.literal(true), tender: z.object({ id: z.string(), status: z.enum(["queued", "failed"]) }).strict() }).strict();
@@ -134,7 +135,8 @@ test.describe("M04 API contract gaps", () => {
       const manager = await (await send(request, "GET", `/api/projects/${projectId}/work-items`, as(alpha, "manager"))).json();
       expect(manager.items[0]).toMatchObject({ status: "in_progress", unitPriceExcludingTax: 5000, contractAmountExcludingTax: 10000 });
     } finally {
-      if (projectId) await expectStatus(await send(request, "DELETE", `/api/projects/${projectId}`, as(alpha)), 200);
+      // A planned project is cancelled before its soft delete (canDeleteProject: draft or cancelled only).
+      await removeOwnProject(request, projectId);
       await expectStatus(await send(request, "DELETE", `/api/quotes/${quoteId}`, as(alpha)), 200);
     }
   });

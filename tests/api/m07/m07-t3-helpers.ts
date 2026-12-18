@@ -45,6 +45,8 @@ const viewBase = {
   signedPdfUrl: z.string().nullable(),
   appliedAt: iso.nullable(),
   cancelledAt: iso.nullable(),
+  // Garage sector: the invoice of accepted additional work, once invoiced.
+  invoiceId: z.string().nullable(),
   createdBy: person,
   createdAt: iso.nullable(),
   updatedAt: iso.nullable(),

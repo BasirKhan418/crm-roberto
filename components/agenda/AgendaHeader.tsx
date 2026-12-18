@@ -38,15 +38,16 @@ export function AgendaHeader({
   ];
   const tabClass = (on: boolean) =>
     cn(
-      'inline-flex min-h-11 items-center rounded-md px-3 text-sm font-semibold whitespace-nowrap transition-colors sm:min-h-8',
-      on ? 'bg-primary text-primary-foreground' : 'text-muted-foreground hover:bg-muted hover:text-foreground'
+      // Mockup: text tabs, the active one in the navy accent and underlined.
+      'inline-flex min-h-11 items-center border-b-2 px-1.5 text-sm font-semibold whitespace-nowrap transition-colors sm:min-h-8',
+      on ? 'border-primary text-primary' : 'border-transparent text-muted-foreground hover:text-foreground'
     );
 
   return (
     <div className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-1">
       <h1 className="font-heading text-xl font-bold tracking-tight">{t('title')}</h1>
       {tabs.length > 1 ? (
-        <nav aria-label={t('title')} className="-mx-1 flex max-w-full gap-1 overflow-x-auto px-1" data-testid="agenda-tabs">
+        <nav aria-label={t('title')} className="-mx-1 flex max-w-full gap-3 overflow-x-auto px-1" data-testid="agenda-tabs">
           {tabs.map((tab) => {
             const on = tab.key === active;
             if (tab.key !== 'planning' && onAgendaTab) {

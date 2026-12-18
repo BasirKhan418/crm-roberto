@@ -100,7 +100,8 @@ test("schedule: 403 by role, 404 other company, PUT validation and rules, skip",
   ).item;
   expect(saved.advanceRecoveryMode).toBe("final");
   expect(saved.entries.map((entry) => [entry.type, entry.status, entry.invoiceId, entry.autoPropose])).toEqual([
-    ["advance", "planned", null, true],
+    // Client report 17 Dec 2026 (B5): a step dated today is « à émettre » as soon as the schedule is read.
+    ["advance", "proposed", null, true],
     ["fixed", "planned", null, false],
     ["progress", "planned", null, true],
   ]);
@@ -120,7 +121,8 @@ test("cron: 401 without the secret; the due entry is proposed once, the admin no
     await expectStatus(await send(request, method, CRON, admin()), 401, "Unauthorized");
   }
   const due = scheduleSchema.parse(await (await send(request, "GET", schedule(), admin())).json()).item.entries.find((entry) => entry.type === "advance");
-  expect(due?.status).toBe("planned");
+  // Already proposed by the read (B5): the pass still owes, and sends, the managers' notification — once.
+  expect(due?.status).toBe("proposed");
 
   const first = cronSchema.parse(await (await send(request, "GET", CRON, { authorization: `Bearer ${TEST_CRON_SECRET}` })).json());
   expect(first.ran).toBe(true);

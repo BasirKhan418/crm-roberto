@@ -162,7 +162,8 @@ test.describe("manager planning journey (desktop)", () => {
       await expect(track).toHaveAttribute("data-state", "absent");
       await expect(track.getByTestId("planner-block-absence")).toContainText("Holiday");
       // The assignment planned before the approval is flagged, never silently removed.
-      await expect(track.locator(`[data-record="${assignmentId}"]`)).toHaveAttribute("aria-label", /Conflict/);
+      // The card's name is its own text (WCAG 2.5.3): « Conflict » is in it, visible or for screen readers.
+      await expect(track.locator(`[data-record="${assignmentId}"]`)).toContainText(/Conflict/);
       await page.reload();
       await expect(page.getByTestId(`planner-track-${EMPLOYEE.id}`)).toHaveAttribute("data-state", "absent");
     } finally {

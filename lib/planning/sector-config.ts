@@ -57,6 +57,8 @@ export type PlanningProfileConfig = {
   projectVariant: ProjectRowVariant;
   /** Suggested departments when the company has none yet (labels per locale). */
   suggestedDepartments: ReadonlyArray<{ key: string; label: { en: string; fr: string }; color: PlanningDepartment["color"] }>;
+  /** Working hours until the company saves its own (approved garage mockup: 08:00–17:00); else the global default. */
+  defaultHours?: { dayStart: string; dayEnd: string };
 };
 
 const ALL_PERIODS = ["day", "week", "month", "list"] as const;
@@ -89,6 +91,7 @@ const PROFILES: Record<PlanningProfile, Omit<PlanningProfileConfig, "projectVari
     resourceKinds: WORKSHOP_KINDS,
     resourceVariant: "equipment",
     suggestedDepartments: GARAGE_DEPARTMENTS,
+    defaultHours: { dayStart: "08:00", dayEnd: "17:00" },
   },
   it_projects: {
     profile: "it_projects",

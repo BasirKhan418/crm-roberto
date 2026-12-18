@@ -240,6 +240,7 @@ type ScheduleEntryRow = {
   plannedDate: Date;
   status: ScheduleEntryStatus;
   proposedAt?: Date | null;
+  notifyPending?: boolean;
   invoiceId?: ObjectIdT | null;
   autoPropose?: boolean;
 };
@@ -320,7 +321,8 @@ export async function proposeDueScheduleEntries(params: { companyId: ObjectIdT; 
     if (entry.status !== "planned" || entry.autoPropose === false || new Date(entry.plannedDate).getTime() > today.getTime()) continue;
     const result = await InvoiceSchedule.updateOne(
       { _id: schedule._id, companyId: params.companyId, entries: { $elemMatch: { _id: entry._id, status: "planned" } } },
-      { $set: { "entries.$.status": "proposed", "entries.$.proposedAt": now } }
+      // The nightly pass sends the managers' notification for it (notifyPending), exactly once.
+      { $set: { "entries.$.status": "proposed", "entries.$.proposedAt": now, "entries.$.notifyPending": true } }
     );
     proposed += result.modifiedCount;
   }
@@ -392,6 +394,7 @@ export async function replaceProjectSchedule(params: {
       plannedDate: dayDate(input.plannedDate),
       status,
       proposedAt: status === "proposed" ? previous?.proposedAt ?? null : null,
+      notifyPending: status === "proposed" ? previous?.notifyPending === true : false,
       invoiceId: null,
       autoPropose: input.autoPropose ?? (previous ? previous.autoPropose !== false : true),
     });
@@ -1180,7 +1183,7 @@ export async function createCreditNote(params: {
     if (original.scheduleEntryId && original.projectId && creditedInclTax >= Number(original.totalIncludingTax ?? 0)) {
       await InvoiceSchedule.updateOne(
         { companyId, projectId: original.projectId, entries: { $elemMatch: { _id: original.scheduleEntryId, status: "issued", invoiceId: original._id } } },
-        { $set: { "entries.$.status": "planned", "entries.$.invoiceId": null, "entries.$.proposedAt": null } },
+        { $set: { "entries.$.status": "planned", "entries.$.invoiceId": null, "entries.$.proposedAt": null, "entries.$.notifyPending": false } },
         { session }
       );
     }

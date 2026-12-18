@@ -55,7 +55,9 @@ test.describe("site photos from the phone (technician) → manager's Photos and 
     try {
       projectId = await createDraftProject(admin, { name: `T5 photos ${tag}`, clientId: alpha.clients[0], supervisorId: MANAGER.id, teamUserIds: [TECHNICIAN.id] });
       const today = luxembourgDayAndTime(new Date()).day;
-      const assignment = await itemOf<{ _id: string }>(await admin.post(`/api/projects/${projectId}/assignments`, { data: { userId: TECHNICIAN.id, startDate: today, endDate: today } }), 201);
+      // A free early slot: double bookings are refused since the 18 Dec 2026 spec, and the seed already books the
+      // technician during the working day.
+      const assignment = await itemOf<{ _id: string }>(await admin.post(`/api/projects/${projectId}/assignments`, { data: { userId: TECHNICIAN.id, startDate: today, endDate: today, startTime: "05:00", endTime: "06:00" } }), 201);
 
       // 1. "Before" photo from the project's Photos tab.
       await page.goto(`/projects/${projectId}?tab=photos`);

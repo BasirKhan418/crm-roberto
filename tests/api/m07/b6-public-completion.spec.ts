@@ -24,6 +24,9 @@ test.describe.configure({ mode: "serial" });
 const publicItemSchema = z
   .object({
     company: z.object({ name: z.string() }).strict(),
+    // Garage sector (§14): « Contrôle et restitution » wording and block; false / null elsewhere.
+    garage: z.boolean(),
+    restitution: z.object({ finalMileageKm: z.number().nullable(), testDrive: z.boolean().nullable(), testDriveNotes: z.string().nullable(), recommendations: z.string().nullable() }).strict().nullable(),
     project: z.object({ number: z.string().nullable(), name: z.string().nullable(), city: z.string().nullable() }).strict(),
     client: z.object({ name: z.string() }).strict(),
     version: z.number(),

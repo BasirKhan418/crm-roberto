@@ -20,7 +20,8 @@ test.describe("calendar: administrator", () => {
 
   test("shows the seeded appointment; views and navigation; accessible day cells", async ({ page }, testInfo) => {
     await page.goto("/calendar");
-    await expect(page.getByText("Appointments, deadlines and reminders in one place.")).toBeVisible();
+    // Compact Agenda header (approved mockup, 18 Dec 2026): the General / Internal / All tabs replace the subtitle.
+    await expect(page.getByTestId("agenda-tabs")).toBeVisible();
     const mobile = isMobileProject(testInfo.project.name);
     // Agenda is the default below 640 px, month otherwise.
     await expect(page.getByTestId(mobile ? "cal-view-agenda" : "cal-view-month")).toHaveAttribute("aria-pressed", "true");

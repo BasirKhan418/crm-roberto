@@ -32,13 +32,15 @@ import { useActiveWorkflow } from '@/hooks/useWorkflows';
 import { businessToday, dayDate, isDayString } from '@/lib/calendar/view';
 import { translate } from '@/lib/i18n/messages';
 import { toMinutes, type BoardBlock } from '@/lib/planning/board';
+import { formatConflict } from '@/lib/planning/conflict-text';
 import type { PlanningConflict } from '@/lib/planning/conflicts';
 import {
   blockInRow,
+  cardsOf,
   isPlannerPeriod,
   isWorkBlock,
   matchesSearch,
-  plannerCounters,
+  plannerCountersOfCards,
   plannerRange,
   plannerRows,
   shiftPlannerAnchor,
@@ -149,7 +151,12 @@ export function Planner({
   );
   const dayStart = settings?.planning.dayStart ?? '07:30';
   const dayEnd = settings?.planning.dayEnd ?? '16:00';
-  const context: CardContext = { locale, grouping: effectiveGrouping, workshop, names, colorOf, dayStart, dayEnd };
+  // Equipment / vehicle rows: the operator is the person booked with the machine (same booking, same day).
+  const operatorsOf = useCallback(
+    (block: BoardBlock) => (block.batchId && board ? [...new Set(board.blocks.filter((row) => row.batchId === block.batchId && row.day === block.day).flatMap((row) => row.userIds))] : []),
+    [board]
+  );
+  const context: CardContext = { locale, grouping: effectiveGrouping, workshop, names, colorOf, dayStart, dayEnd, operatorsOf };
 
   // One filter (mockups) carrying the former ones: « kind:value » = project, supervisor, status, journey step or
   // department. Absences and internal events stay on the person rows.
@@ -185,7 +192,7 @@ export function Planner({
 
   const rows = useMemo(() => {
     if (!board || !settings) return [];
-    const all = plannerRows(effectiveGrouping, { board, departments: settings.planning.departments, labels: { noTeam: '', resourceStatus: { maintenance: translate(locale, 'fleet.statuses.maintenance'), out_of_service: translate(locale, 'fleet.statuses.out_of_service') } } }, shownBlocks);
+    const all = plannerRows(effectiveGrouping, { board, departments: settings.planning.departments, labels: { noTeam: '', members: (count) => translate(locale, count === 1 || (locale === 'fr' && count === 0) ? 'planner.cells.member' : 'planner.cells.members', { count }), resourceStatus: { maintenance: translate(locale, 'fleet.statuses.maintenance'), out_of_service: translate(locale, 'fleet.statuses.out_of_service') } } }, shownBlocks);
     const needle = search.trim().toLowerCase();
     const filtered = all.filter((row) => {
       if (filterKind === 'department' && effectiveGrouping === 'resource') {
@@ -200,10 +207,22 @@ export function Planner({
     return filtered;
   }, [board, settings, effectiveGrouping, shownBlocks, search, filterKind, filterValue, locale]);
 
-  const counters = plannerCounters(
-    shownBlocks.filter((block) => rows.some((row) => board && blockInRow(block, effectiveGrouping, row.id, board)) || effectiveGrouping === 'person'),
-    board?.people.length ?? 0
+  // P05 (Olavo, 18 Dec): the counters count exactly what the rows show, e.g. a machine reserved with a person is
+  // one card in the person view, not two.
+  const visibleCards = useMemo(
+    () =>
+      board
+        ? rows.flatMap((row) => days.flatMap((day) => cardsOf(shownBlocks.filter((block) => block.day === day && blockInRow(block, effectiveGrouping, row.id, board)), effectiveGrouping).map((card) => ({ day, card }))))
+        : [],
+    [board, rows, days, shownBlocks, effectiveGrouping]
   );
+  const counters = useMemo(() => plannerCountersOfCards(visibleCards.map((row) => row.card), board?.people.length ?? 0), [visibleCards, board]);
+  // Month cells use the same count as the counters (one per person of each displayed card).
+  const dayCounts = useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const { day, card } of visibleCards) if (isWorkBlock(card.block)) counts.set(day, (counts.get(day) ?? 0) + Math.max(1, card.userIds.length));
+    return counts;
+  }, [visibleCards]);
 
   // Fit to screen: rows share the grid's height (55–96 px), « Comfort » keeps 76 px.
   const rootRef = useRef<HTMLDivElement | null>(null);
@@ -213,8 +232,20 @@ export function Planner({
   useLayoutEffect(() => {
     const update = () => {
       if (!rootRef.current) return;
-      const top = focus ? 0 : rootRef.current.getBoundingClientRect().top + window.scrollY;
-      setHeight(Math.max(520, window.innerHeight - (focus ? 0 : Math.min(top, 260)) - (focus ? 0 : 16)));
+      // Mockups: the grid scrolls, never the page. The planner takes the window height minus what is above it and
+      // what the page puts below it (card and page padding), measured rather than guessed.
+      const rect = rootRef.current.getBoundingClientRect();
+      const top = focus ? 0 : rect.top + window.scrollY;
+      let below = 0;
+      if (!focus) {
+        for (let element = rootRef.current.parentElement; element && element !== document.body; element = element.parentElement) {
+          const style = getComputedStyle(element);
+          below += (parseFloat(style.paddingBottom) || 0) + (parseFloat(style.borderBottomWidth) || 0) + (parseFloat(style.marginBottom) || 0);
+        }
+      }
+      // On a phone the toolbar is tall: the grid still keeps at least 360 px under it (the page scrolls to it).
+      const toolbar = gridRef.current ? gridRef.current.getBoundingClientRect().top - rect.top : 0;
+      setHeight(Math.max(520, window.innerHeight - Math.min(top, 260) - Math.min(below, 96), toolbar + 360));
       if (gridRef.current) setGridHeight(gridRef.current.clientHeight);
     };
     update();
@@ -238,14 +269,22 @@ export function Planner({
     if (value === 'resource' && config) return t(`groupings.resource_${config.resourceVariant}`);
     return t(`groupings.${value}`);
   };
-  const projectsWord = config ? t(`groupings.project_${config.projectVariant}`).toLowerCase() : '';
+  // Until the sector is known (first load, or an error), the generic word: never an empty counter label.
+  const projectsWord = (config ? t(`groupings.project_${config.projectVariant}`) : t('groupings.project')).toLowerCase();
+  // French uses the singular for 0 and 1 (« 0 conflit », « 1 chantier »), English for 1 only.
+  const singular = (count: number) => (locale === 'fr' ? count <= 1 : count === 1);
+  const counted = (key: string, count: number, extra: Record<string, string | number> = {}) => t(singular(count) ? `counters.${key}_one` : `counters.${key}`, { count, ...extra });
+  const projectsCounted = (count: number) => t('counters.projects', { count, items: singular(count) ? projectsWord.replace(/s$/, '') : projectsWord });
 
   const periodLabel = (() => {
     const fmt = (options: Intl.DateTimeFormatOptions, day: string) => new Intl.DateTimeFormat(locale === 'fr' ? 'fr-FR' : 'en-GB', { ...options, timeZone: 'UTC' }).format(dayDate(day));
     if (effectivePeriod === 'day') return fmt({ weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }, anchor);
     if (effectivePeriod === 'month' || effectivePeriod === 'gantt') return fmt({ month: 'long', year: 'numeric' }, `${anchor.slice(0, 7)}-01`);
     const visible = allDays.length ? allDays : [range.from, range.to];
-    return `${fmt({ day: 'numeric', month: 'short' }, visible[0])} – ${fmt({ day: 'numeric', month: 'short', year: 'numeric' }, visible[visible.length - 1])}`;
+    const [first, last] = [visible[0], visible[visible.length - 1]];
+    // Approved mockup: « 14 déc. – 18 déc. 2026 »; across years « 28 déc. 2026 – 3 janv. 2027 ».
+    if (first.slice(0, 4) === last.slice(0, 4)) return `${fmt({ day: 'numeric', month: 'short' }, first)} – ${fmt({ day: 'numeric', month: 'short', year: 'numeric' }, last)}`;
+    return `${fmt({ day: 'numeric', month: 'short', year: 'numeric' }, first)} – ${fmt({ day: 'numeric', month: 'short', year: 'numeric' }, last)}`;
   })();
 
   /** Reference a move / edit / delete applies to. */
@@ -275,7 +314,7 @@ export function Planner({
     setMoving(null);
     if (!result.ok) {
       const conflicts = (result.payload as { conflicts?: PlanningConflict[] } | undefined)?.conflicts ?? [];
-      toast.error(apiMessageText(locale, result.message), { description: conflicts.slice(0, 3).map((row) => `${row.resourceName} — ${row.label}`).join('\n') || undefined });
+      toast.error(apiMessageText(locale, result.message), { description: conflicts.slice(0, 3).map((row) => formatConflict(row, locale)).join('\n') || undefined });
       return;
     }
     toast.success(t('details.moved'));
@@ -346,7 +385,7 @@ export function Planner({
   })();
 
   const groupButtons = (
-    <div className="flex flex-wrap gap-1" role="group" aria-label={t('groupingsLabel')} data-testid="planner-groupings">
+    <div className="flex gap-1 max-sm:-mx-1 max-sm:w-[calc(100%+0.5rem)] max-sm:overflow-x-auto max-sm:px-1 sm:flex-wrap" role="group" aria-label={t('groupingsLabel')} data-testid="planner-groupings">
       {groupings.map((value) => (
         <Button
           key={value}
@@ -354,7 +393,7 @@ export function Planner({
           size="sm"
           variant={effectiveGrouping === value ? 'default' : 'outline'}
           aria-pressed={effectiveGrouping === value}
-          className="h-11 px-2.5 text-xs sm:h-8"
+          className="h-11 shrink-0 px-2.5 text-xs sm:h-8"
           onClick={() => {
             setGrouping(value);
             setSelected(null);
@@ -371,7 +410,7 @@ export function Planner({
     if (settingsError || error) return <ErrorMessage message={(settingsError ?? error)!.message} />;
     if (!viewProps || (isLoading && !board)) return <Skeleton className="h-full min-h-80 w-full rounded-lg" />;
     if (effectivePeriod === 'list') return <ListView blocks={shownBlocks} context={context} onOpen={viewProps.onOpen} selectedId={viewProps.selectedId} grouping={effectiveGrouping} />;
-    if (effectivePeriod === 'month') return <MonthGrid days={allDays} blocks={shownBlocks} context={context} today={today} onShowDay={viewProps.onShowDay} showWeekend={weekend} />;
+    if (effectivePeriod === 'month') return <MonthGrid days={allDays} blocks={shownBlocks} counts={dayCounts} context={context} today={today} onShowDay={viewProps.onShowDay} showWeekend={weekend} />;
     if (rows.length === 0) return <p className="p-6 text-center text-sm text-muted-foreground">{t('cells.noRows')}</p>;
     if (effectivePeriod === 'day') return <DayTimeline {...viewProps} dayStart={dayStart} dayEnd={dayEnd} />;
     if (effectivePeriod === 'gantt') return <GanttBoard {...viewProps} />;
@@ -394,7 +433,15 @@ export function Planner({
       <div className="flex shrink-0 flex-wrap items-center gap-x-4 gap-y-1">
         {head}
         <div className="ml-auto flex flex-wrap items-center gap-1.5">
-          <Button type="button" size="sm" variant={fit ? 'secondary' : 'outline'} aria-pressed={fit} className="h-11 text-xs sm:h-8" onClick={() => setFit(!fit)} data-testid="planner-fit">
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            aria-pressed={fit}
+            className={cn('h-11 text-xs max-sm:hidden sm:h-8', fit && 'border-sky-200 bg-sky-100 font-semibold text-sky-900 hover:bg-sky-100/80 dark:border-sky-900 dark:bg-sky-950 dark:text-sky-100')}
+            onClick={() => setFit(!fit)}
+            data-testid="planner-fit"
+          >
             {fit ? t('actions.fit') : t('actions.comfort')}
           </Button>
           <Button type="button" size="sm" variant="outline" aria-pressed={focus} className="h-11 text-xs sm:h-8" onClick={() => onFocusChange(!focus)} data-testid="planner-focus">
@@ -421,7 +468,7 @@ export function Planner({
         <div className="flex shrink-0 flex-col gap-1.5 border-b px-2.5 py-1.5">
           <div className="flex flex-wrap items-center gap-2">
             {groupButtons}
-            <div className="ml-auto flex flex-wrap items-center gap-1.5">
+            <div className="ml-auto flex items-center gap-1.5 max-sm:grid max-sm:w-full max-sm:grid-cols-2 sm:flex-wrap">
               <label className="relative">
                 <span className="sr-only">{t('actions.search')}</span>
                 <SearchIcon className="pointer-events-none absolute top-1/2 left-2 size-3.5 -translate-y-1/2 text-muted-foreground" aria-hidden />
@@ -430,13 +477,13 @@ export function Planner({
                   value={search}
                   onChange={(event) => setSearch(event.target.value)}
                   placeholder={t('actions.search')}
-                  className="h-11 w-44 rounded-md border bg-background pr-2 pl-7 text-xs sm:h-8 lg:w-56"
+                  className="h-11 w-full rounded-md border bg-background pr-2 pl-7 text-xs sm:h-8 sm:w-44 lg:w-56"
                   data-testid="planner-search"
                 />
               </label>
               <select
                 aria-label={t('filters.label')}
-                className="h-11 max-w-52 rounded-md border bg-background px-2 text-xs sm:h-8"
+                className="h-11 w-full rounded-md border bg-background px-2 text-xs sm:h-8 sm:w-auto sm:max-w-52"
                 value={filter}
                 onChange={(event) => setFilter(event.target.value)}
                 data-testid="planner-filter"
@@ -512,17 +559,17 @@ export function Planner({
               type="date"
               value={anchor}
               onChange={(event) => (isDayString(event.target.value) ? changeAnchor(event.target.value) : undefined)}
-              className="h-11 w-36 rounded-md border bg-background px-2 text-xs sm:h-8"
+              className="h-11 w-36 rounded-md border bg-background px-2 text-xs max-sm:hidden sm:h-8"
               data-testid="planner-date"
             />
-            <div className="ml-auto flex flex-wrap items-center gap-1">
+            <div className="ml-auto flex flex-wrap items-center gap-1 max-sm:w-full">
               {effectivePeriod !== 'day' ? (
                 <label className="mr-1 flex items-center gap-1 text-xs text-muted-foreground">
                   <input type="checkbox" className="size-4" checked={weekend} onChange={(event) => setShowWeekend(event.target.checked)} data-testid="planner-weekend" />
                   {t('actions.weekend')}
                 </label>
               ) : null}
-              <div className="flex flex-wrap gap-1" role="group" aria-label={t('periodsLabel')}>
+              <div className="flex gap-1 max-sm:w-full sm:flex-wrap" role="group" aria-label={t('periodsLabel')}>
                 {(['day', 'week', 'month', 'list', 'gantt'] as const).map((value) => (
                   <Button
                     key={value}
@@ -530,7 +577,7 @@ export function Planner({
                     size="sm"
                     variant={effectivePeriod === value ? 'default' : 'outline'}
                     aria-pressed={effectivePeriod === value}
-                    className="h-11 px-2.5 text-xs sm:h-8"
+                    className="h-11 px-2.5 text-xs max-sm:flex-1 max-sm:px-1 sm:h-8"
                     onClick={() => {
                       setPeriod(value);
                       setSelected(null);
@@ -556,20 +603,20 @@ export function Planner({
             <p className="flex flex-wrap items-center gap-x-3 gap-y-0.5" data-testid="planner-counters">
               {workshop ? (
                 <>
-                  <span data-testid="planner-count-work">{counterText(t('counters.interventions', { count: counters.work }))}</span>
-                  <span>{counterText(t('counters.vehicles', { count: counters.vehicles }))}</span>
+                  <span data-testid="planner-count-work">{counterText(counted('interventions', counters.work))}</span>
+                  <span>{counterText(counted('vehicles', counters.vehicles))}</span>
                   <span>{counterText(t('counters.inProgress', { count: counters.inProgress }))}</span>
                 </>
               ) : (
                 <>
-                  <span>{counterText(t('counters.people', { count: counters.people }))}</span>
-                  <span>{counterText(t('counters.projects', { count: counters.projects, items: projectsWord }))}</span>
-                  <span data-testid="planner-count-work">{counterText(t('counters.assignments', { count: counters.work }))}</span>
+                  <span>{counterText(counted('people', counters.people))}</span>
+                  <span>{counterText(projectsCounted(counters.projects))}</span>
+                  <span data-testid="planner-count-work">{counterText(counted('assignments', counters.work))}</span>
                 </>
               )}
               <span className="inline-flex items-center gap-1" data-testid="planner-count-conflicts">
                 <span className={cn('size-2 rounded-full', counters.conflicts ? 'bg-red-500' : 'bg-emerald-500')} aria-hidden />
-                {counterText(t(counters.conflicts === 1 ? 'counters.conflict' : 'counters.conflicts', { count: counters.conflicts }))}
+                {counterText(t(singular(counters.conflicts) ? 'counters.conflict' : 'counters.conflicts', { count: counters.conflicts }))}
               </span>
             </p>
             <ul className="hidden flex-wrap items-center gap-x-3 gap-y-0.5 sm:flex" aria-label="legend" data-testid="planner-legend">
@@ -588,7 +635,8 @@ export function Planner({
           </div>
         </div>
 
-        <div ref={gridRef} className="min-h-0 flex-1 overflow-auto overscroll-contain [--planner-label-w:9rem] sm:[--planner-label-w:13rem]" data-testid="planner-grid">
+        {/* A focusable region: the keyboard can scroll the grid even on a day with nothing to tab to (WCAG 2.1.1). */}
+        <div ref={gridRef} className="min-h-0 flex-1 overflow-auto overscroll-contain [--planner-label-w:9rem] focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring sm:[--planner-label-w:13rem]" role="region" aria-label={t('gridLabel')} tabIndex={0} data-testid="planner-grid">
           {content}
         </div>
 
@@ -626,7 +674,7 @@ export function Planner({
                     <PencilIcon className="size-3.5" aria-hidden />
                     {t('details.edit')}
                   </Button>
-                  {selectedBlock.batchId ? (
+                  {selectedBlock.batchId && board.blocks.filter((row) => row.batchId === selectedBlock.batchId && row.day === selectedBlock.day).length > 1 ? (
                     <Button type="button" size="sm" variant="outline" className="h-11 text-xs sm:h-8" onClick={() => setDialog({ draft: null, edit: { ref: refOf(selectedBlock, true), block: selectedBlock } })}>
                       <PencilIcon className="size-3.5" aria-hidden />
                       {t('details.wholeBooking', { count: board.blocks.filter((row) => row.batchId === selectedBlock.batchId && row.day === selectedBlock.day).length })}
@@ -723,7 +771,10 @@ function detailsOf(card: CellCard, board: NonNullable<ReturnType<typeof usePlann
   const block = card.block;
   const project = block.projectId ? board.projects.find((row) => row.id === block.projectId) : null;
   const vehicle = block.vehicleId ? board.vehicles.find((row) => row.id === block.vehicleId) : null;
-  const resources = block.resourceIds.map((id) => board.resources.find((row) => row.id === id)?.name ?? '').filter(Boolean);
+  // Everything saved with this block (same booking, same day): the people and the equipment of the whole booking.
+  const together = block.batchId ? board.blocks.filter((row) => row.batchId === block.batchId && row.day === block.day) : card.blocks;
+  const resourceIds = [...new Set([...card.blocks, ...together].flatMap((row) => row.resourceIds))];
+  const resources = resourceIds.map((id) => board.resources.find((row) => row.id === id)?.name ?? '').filter(Boolean);
   const day = new Intl.DateTimeFormat(context.locale === 'fr' ? 'fr-FR' : 'en-GB', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'UTC' }).format(dayDate(block.day));
   const span = block.spanStart && block.spanEnd && block.spanStart !== block.spanEnd ? ` (${block.spanStart} → ${block.spanEnd})` : '';
   const rows: Array<{ label: string; value: string }> = [];
@@ -734,9 +785,11 @@ function detailsOf(card: CellCard, board: NonNullable<ReturnType<typeof usePlann
     rows.push({ label: t('details.status'), value: block.kind === 'absence' ? t('details.absence') : t('details.internal') });
     return rows;
   }
-  rows.push({ label: t('details.project'), value: project ? `${project.number} · ${project.name}` : block.title || '—' });
+  // A workshop booking without a repair order has none to show (its title is the vehicle, listed below).
+  if (project || !vehicle) rows.push({ label: t('details.project'), value: project ? `${project.number} · ${project.name}` : block.title || '—' });
   if (block.clientName) rows.push({ label: t('details.client'), value: block.clientName });
-  rows.push({ label: t('details.people'), value: card.userIds.map((id) => context.names.get(id) ?? '').filter(Boolean).join(', ') || '—' });
+  const people = [...new Set([...card.userIds, ...together.flatMap((row) => row.userIds)])];
+  rows.push({ label: t('details.people'), value: people.map((id) => context.names.get(id) ?? '').filter(Boolean).join(', ') || '—' });
   rows.push({ label: t('details.hours'), value: blockHours(block, context) });
   rows.push({ label: t('details.date'), value: `${day}${span}` });
   rows.push({ label: t('details.resources'), value: resources.join(', ') || t('details.notReserved') });

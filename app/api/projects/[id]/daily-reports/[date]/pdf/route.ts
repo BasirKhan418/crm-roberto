@@ -16,10 +16,11 @@ type RouteParams = { params: Promise<{ id: string; date: string }> };
 export async function GET(request: NextRequest, { params }: RouteParams) {
   try {
     const { id, date } = await params;
-    const invalid = invalidDayResponse(date);
-    if (invalid) return invalid;
     const gate = await dailyReportGate(request, id, "view");
     if (!gate.ok) return gate.response;
+    // Access first (401 / 403 / 404), then the day (400).
+    const invalid = invalidDayResponse(date);
+    if (invalid) return invalid;
     const source = await loadDailyReportsForPdf({
       companyId: gate.auth.companyObjectId,
       projectId: gate.project._id,

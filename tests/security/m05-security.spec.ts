@@ -1,7 +1,8 @@
 /**
  * M05/T4: planning, absences, checklists, reminders and push security checks not already covered by the generic suites
  * (auth baseline, tenant-isolation matrix over id-params / ID_BODIES with Beta roles, suspended company, findById scan):
- * - every M05 route is classified as declared (company + feature "construction", company-self, cron) and its source
+ * - every M05 route is classified as declared (company + feature "businessCenter" for planning / assignments / absences
+ *   since the 18 Dec 2026 spec, "construction" for checklists and reminders; company-self; cron) and its source
  *   uses the matching guard; every M05 id route resolves to seeded ids of both companies;
  * - Alpha (construction ON) never reaches Beta's assignments, absences (incl. the private sick note), templates,
  *   checklists (incl. item photos) or project reminder rules: 404 and no Beta id / name / storage key in the body or a
@@ -29,6 +30,10 @@ import { ROUTES } from "./route-manifest";
 
 const M05_ROUTES: Record<string, "company" | "company-self" | "cron"> = {
   "/api/planning": "company",
+  "/api/planning/board": "company",
+  "/api/planning/bookings": "company",
+  "/api/planning/bookings/[ref]": "company",
+  "/api/planning/conflicts": "company",
   "/api/projects/[id]/assignments": "company",
   "/api/projects/[id]/assignments/[assignmentId]": "company",
   "/api/absences": "company",
@@ -55,6 +60,13 @@ const M05_ROUTES: Record<string, "company" | "company-self" | "cron"> = {
   "/api/cron/construction-reminders": "cron",
 };
 
+/**
+ * Universal Planning (spec 18 Dec 2026, decision « unlock for all »): planning, assignments and absences are guarded by the
+ * Business Center module for every sector; checklists and site reminders stay with Construction.
+ */
+const BUSINESS_CENTER_PREFIXES = ["/api/planning", "/api/absences", "/api/projects/[id]/assignments"];
+const featureOf = (url: string) => (BUSINESS_CENTER_PREFIXES.some((prefix) => url === prefix || url.startsWith(`${prefix}/`)) ? "businessCenter" : "construction");
+
 const M05_PREFIXES = ["/api/planning", "/api/absences", "/api/checklists", "/api/reminder-rules", "/api/push", "/api/me/work", "/api/me/notification-prefs", "/api/cron/construction-reminders"];
 const M05_PROJECT_SUBROUTES = /^\/api\/projects\/\[id\]\/(assignments|checklists|reminder-rules)(\/|$)/;
 
@@ -68,11 +80,12 @@ test.describe("classification", () => {
       const source = readFileSync(path.join(process.cwd(), route.file), "utf8");
       const handlers = route.methods.length;
       if (expected === "company") {
+        const feature = `feature: "${featureOf(route.url)}"`;
         const guards = [...source.matchAll(/authorizeCompanyRoute\(([^)]*)\)/g)];
-        const constGuard = /const AUTH = \{[^}]*feature: "construction"[^}]*\}/.test(source);
+        const constGuard = new RegExp(`const AUTH = \\{[^}]*${feature}[^}]*\\}`).test(source);
         expect(guards.length, `${route.url}: one authorizeCompanyRoute per handler`).toBeGreaterThanOrEqual(handlers);
         for (const guard of guards) {
-          expect(guard[1].includes('feature: "construction"') || (guard[1].trim() === "AUTH" && constGuard), `${route.url}: ${guard[0]}`).toBe(true);
+          expect(guard[1].includes(feature) || (guard[1].trim() === "AUTH" && constGuard), `${route.url}: ${guard[0]}`).toBe(true);
         }
         expect(source, route.url).not.toContain("authorizeSelfRoute");
       } else if (expected === "company-self") {

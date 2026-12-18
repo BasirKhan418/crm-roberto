@@ -14,7 +14,7 @@ import { clearDb, startMongo, stopMongo } from "@/tests/setup/mongo";
 import { createCustomFieldSchema } from "@/validators/custom-field.schema";
 import { createWorkflowSchema } from "@/validators/workflow.schema";
 
-const KEYS = ["construction", "retail", "graphic_design", "it_services", "cleaning", "professional_services", "electrician", "plumber", "painter", "garage", "carpenter", "gardener"];
+const KEYS = ["construction", "retail", "graphic_design", "it_services", "cleaning", "professional_services", "electrician", "plumber", "painter", "garage", "carpenter", "gardener", "architecture"];
 
 beforeAll(async () => {
   await startMongo();

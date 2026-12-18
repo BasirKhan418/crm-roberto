@@ -19,6 +19,7 @@ import { randomUUID } from "crypto";
 import { expect, test, type APIRequestContext } from "@playwright/test";
 
 import { alpha, as, beta, expectStatus, expectValidationError, send, UNKNOWN_ID } from "../api/helpers";
+import { removeOwnProject } from "../api/m07/m07-cleanup";
 
 const CSV = (marker: string) => `N°;Désignation;Unité;Quantité\n1;TERRASSEMENTS;;\n1.1;Décapage;m²;12,5\n1.2;Remblai;m3;4\n${marker}\n`;
 const MB30 = 30 * 1024 * 1024;
@@ -239,7 +240,8 @@ test.describe("mass assignment", () => {
         contractAmountExcludingTax: 6000,
       });
     } finally {
-      if (projectId) await expectStatus(await send(request, "DELETE", `/api/projects/${projectId}`, as(alpha)), 200);
+      // A planned project is cancelled before it is deleted (client report 17 Dec 2026).
+      await removeOwnProject(request, projectId);
       await expectStatus(await send(request, "DELETE", `/api/quotes/${quoteId}`, as(alpha)), 200);
     }
   });

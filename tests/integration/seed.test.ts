@@ -272,7 +272,9 @@ describe("scripts/seed-test.ts", () => {
 
   it("seeds a two-version document and two decisions on the in-progress project per full company (M03/B4)", async () => {
     for (const company of [first.companies.alpha, first.companies.beta]) {
-      const documents = await DocumentModel.find({ companyId: company.id }).lean();
+      // The security matrix's fleet and claim documents (SeedCompany.isolation) are not project documents.
+      const isolationDocuments = [company.isolation.fleetDocument, company.isolation.claimDocument];
+      const documents = await DocumentModel.find({ companyId: company.id, _id: { $nin: isolationDocuments } }).lean();
       expect(documents.map((row) => String(row._id))).toEqual([company.documents.sitePlan]);
       const plan = documents[0];
       expect(String(plan.projectId)).toBe(company.projects.inProgress);

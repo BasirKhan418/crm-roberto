@@ -41,6 +41,8 @@ const viewBase = {
   signedPdfUrl: z.string().nullable(),
   appliedAt: iso.nullable(),
   cancelledAt: iso.nullable(),
+  // Garage sector: the invoice of accepted additional work, once invoiced.
+  invoiceId: z.string().nullable(),
   createdBy: person,
   createdAt: iso.nullable(),
   updatedAt: iso.nullable(),
@@ -62,6 +64,8 @@ const publicSchema = z
   .object({
     success: z.literal(true),
     state: z.enum(["open", "accepted", "refused"]),
+    // Garage sector: the page reads « travaux supplémentaires » wording.
+    garage: z.boolean(),
     company: z.object({ name: z.string(), logoUrl: z.string().nullable(), rows: z.array(z.string()) }).strict(),
     project: z.object({ number: z.string().nullable(), name: z.string().nullable() }).strict(),
     amendment: z

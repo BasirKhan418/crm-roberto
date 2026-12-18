@@ -66,12 +66,13 @@ export async function invoiceAcceptedAmendment(params: {
   await ConnectDb();
   const { companyId, projectId } = params;
   if (!isId(params.amendmentId)) return amendmentFail(404, "amendments.notFound");
-  if (!(await isFieldServiceCompany(companyId))) return amendmentFail(409, "garage.additionalWork.errors.notFieldService");
 
+  // The amendment is looked up first (company + project scoped): an unknown or foreign id is a 404 whatever the trade.
   const amendment = await Amendment.findOne({ _id: params.amendmentId, companyId, projectId, deletedAt: null })
     .select("_id number title status lines invoiceId")
     .lean<{ _id: ObjectIdT; number?: string | null; title: string; status: string; lines: Array<{ action: string; description: string; unit?: string | null; quantityDelta: number; unitPriceExclTax: number; vatRate: number }>; invoiceId?: ObjectIdT | null } | null>();
   if (!amendment) return amendmentFail(404, "amendments.notFound");
+  if (!(await isFieldServiceCompany(companyId))) return amendmentFail(409, "garage.additionalWork.errors.notFieldService");
   if (amendment.status !== "accepted") return amendmentFail(409, "garage.additionalWork.errors.notAccepted");
 
   if (amendment.invoiceId) {

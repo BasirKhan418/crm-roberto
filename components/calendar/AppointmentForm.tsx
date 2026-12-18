@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, type FormEvent } from 'react';
+import { useEffect, useMemo, useState, type FormEvent } from 'react';
 
 import { useRouter } from 'next/navigation';
 
@@ -33,7 +33,10 @@ import { hasModuleActionAccess } from '@/lib/route-access';
 import type { CalendarFeedItem } from '@/hooks/useCalendar';
 import { CALENDAR_EVENT_TYPES } from '@/lib/calendar/feed-rules';
 import { zonedDay, zonedTime, zonedWallTimeToUtc } from '@/lib/calendar/view';
+import { cn } from '@/lib/utils';
 import { translate } from '@/lib/i18n/messages';
+import { formatConflict } from '@/lib/planning/conflict-text';
+import type { PlanningConflict } from '@/lib/planning/conflicts';
 
 export const REMINDER_PRESETS = [0, 5, 15, 30, 60, 120, 1440, 2880] as const;
 
@@ -172,6 +175,53 @@ export function AppointmentForm({
   const canCreateOrders = hasModuleActionAccess({ role: me?.role, modulePermissions: me?.modulePermissions, moduleKey: 'projects', action: 'create' });
   const [creatingOrder, setCreatingOrder] = useState(false);
   const [conflicts, setConflicts] = useState<string[]>([]);
+  // Spec P05 / §3: the dialog says what is already booked before saving. A booking that reserves (equipment, customer
+  // vehicle, reservation) is refused on save; an ordinary appointment only warns (the person may still attend).
+  const busyKey = JSON.stringify([
+    state.attendeeUserIds,
+    garage ? [...new Set([state.garage.resourceId, ...state.garage.extraResourceIds].filter(Boolean))] : [],
+    garage && state.clientId ? state.garage.vehicleId || null : null,
+    state.startDate,
+    state.endDate,
+    state.startTime,
+    state.endTime,
+    state.allDay,
+    item?.recordId ?? null,
+  ]);
+  const busyRequest = useMemo(() => {
+    const [userIds, resourceIds, vehicleId, startDate, endDate, startTime, endTime, allDay, recordId] = JSON.parse(busyKey) as [string[], string[], string | null, string, string, string, string, boolean, string | null];
+    if (readOnly || !startDate || (userIds.length === 0 && resourceIds.length === 0 && !vehicleId)) return null;
+    const lastDay = endDate || startDate;
+    const start = zonedWallTimeToUtc(startDate, allDay ? '00:00' : startTime || '00:00');
+    const end = zonedWallTimeToUtc(lastDay, allDay ? '23:59' : endTime || startTime || '00:00');
+    if (end.getTime() <= start.getTime() || lastDay < startDate) return null;
+    return {
+      key: busyKey,
+      reserving: resourceIds.length > 0 || Boolean(vehicleId),
+      body: { userIds, resourceIds, vehicleId, startDate, endDate: lastDay, start: start.toISOString(), end: end.toISOString(), exclude: recordId ? { eventIds: [recordId] } : undefined },
+    };
+  }, [busyKey, readOnly]);
+  const [busyResult, setBusyResult] = useState<{ key: string; conflicts: PlanningConflict[] } | null>(null);
+  useEffect(() => {
+    if (!busyRequest) return;
+    const controller = new AbortController();
+    const timer = setTimeout(async () => {
+      try {
+        const response = await fetch('/api/planning/conflicts', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(busyRequest.body), signal: controller.signal });
+        if (!response.ok) return;
+        const json = (await response.json()) as { conflicts?: PlanningConflict[] };
+        setBusyResult({ key: busyRequest.key, conflicts: json.conflicts ?? [] });
+      } catch {
+        // Aborted or offline: the server check on save still applies.
+      }
+    }, 350);
+    return () => {
+      clearTimeout(timer);
+      controller.abort();
+    };
+  }, [busyRequest]);
+  const busy = busyRequest && busyResult?.key === busyRequest.key ? busyResult.conflicts : [];
+  const reserving = state.type === 'reservation' || Boolean(busyRequest?.reserving);
   const eventMeta = (item?.event ?? null) as { clientId?: string | null; projectId?: string | null; confirmationSentAt?: string | null } | null;
   const tg = (key: string, vars?: Record<string, string>) => translate(locale, `garage.appointments.${key}`, vars);
 
@@ -245,8 +295,8 @@ export function AppointmentForm({
       }
       setErrors(mapped);
       // Universal Planning spec P05: a double booking is refused with the list of what is already booked.
-      const conflicts = (result.payload as { conflicts?: Array<{ resourceName: string; label: string }> } | undefined)?.conflicts ?? [];
-      setConflicts(conflicts.map((row) => `${row.resourceName} — ${row.label}`));
+      const conflicts = (result.payload as { conflicts?: PlanningConflict[] } | undefined)?.conflicts ?? [];
+      setConflicts(conflicts.map((row) => formatConflict(row, locale)));
       toast.error(apiMessageText(locale, result.message));
       return;
     }
@@ -513,6 +563,26 @@ export function AppointmentForm({
           </fieldset>
         </fieldset>
 
+        {!conflicts.length && busy.length ? (
+          <div
+            className={cn(
+              'rounded-md border p-2 text-sm',
+              reserving
+                ? 'border-red-200 bg-red-50 text-red-900 dark:border-red-900 dark:bg-red-950 dark:text-red-100'
+                : 'border-amber-200 bg-amber-50 text-amber-950 dark:border-amber-900 dark:bg-amber-950 dark:text-amber-100'
+            )}
+            role={reserving ? 'alert' : 'status'}
+            data-testid="appointment-busy"
+          >
+            <p className="font-semibold">{translate(locale, reserving ? 'planner.dialog.conflictsTitle' : 'agenda.ui.busyTitle')}</p>
+            <ul className="mt-1 list-disc space-y-0.5 pl-5 text-xs">
+              {busy.map((row, index) => (
+                <li key={`${row.source}-${row.sourceId}-${index}`}>{formatConflict(row, locale)}</li>
+              ))}
+            </ul>
+            {reserving ? null : <p className="mt-1 text-xs">{translate(locale, 'agenda.ui.busyHint')}</p>}
+          </div>
+        ) : null}
         {conflicts.length ? (
           <div className="rounded-md border border-red-200 bg-red-50 p-2 text-sm text-red-900 dark:border-red-900 dark:bg-red-950 dark:text-red-100" role="alert" data-testid="appointment-conflicts">
             <p className="font-semibold">{translate(locale, 'planner.dialog.conflictsTitle')}</p>
@@ -544,7 +614,7 @@ export function AppointmentForm({
               {t('cancel')}
             </Button>
             {!readOnly ? (
-              <Button type="submit" className="min-h-11 sm:min-h-9" disabled={saving} data-testid="appointment-submit">
+              <Button type="submit" className="min-h-11 sm:min-h-9" disabled={saving || (reserving && busy.length > 0)} data-testid="appointment-submit">
                 {saving ? <Loader2Icon className="size-4 animate-spin" aria-hidden /> : null}
                 {isEdit ? t('save') : t('create')}
               </Button>

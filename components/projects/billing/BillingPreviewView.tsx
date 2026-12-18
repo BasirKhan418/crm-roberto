@@ -66,7 +66,8 @@ export function BillingPreviewView({ draft, locale }: { draft: BillingDraft; loc
       ) : null}
 
       {hasProgress ? (
-        <div className="max-h-72 overflow-auto rounded-xl border" role="region" aria-label={t('progressRegion')} tabIndex={0}>
+        <div className="max-h-72 overflow-auto rounded-xl border [&>[data-slot=table-container]]:overflow-visible" role="region" aria-label={t('progressRegion')} tabIndex={0}>
+          {/* This focusable region does the scrolling (both ways): the table's own wrapper must not scroll, or the keyboard can't reach it. */}
           <Table className="text-xs">
             <TableHeader>
               <TableRow>
@@ -110,7 +111,9 @@ export function BillingPreviewView({ draft, locale }: { draft: BillingDraft; loc
       )}
 
       {hasProgress || draft.advanceRecovery.amountExclTax > 0 ? (
-        <dl className="space-y-1 rounded-xl border p-3 text-sm">
+        // A <dl> holds only dt / dd groups (axe definition-list): the hint sits under it, in the same box.
+        <div className="space-y-1 rounded-xl border p-3 text-sm">
+          <dl className="space-y-1">
           {hasProgress ? (
             <div className="flex justify-between gap-3">
               <dt>{t('workBilled')}</dt>
@@ -123,8 +126,9 @@ export function BillingPreviewView({ draft, locale }: { draft: BillingDraft; loc
               <dd className="tabular-nums">−{formatCents(locale, draft.advanceRecovery.amountExclTax)}</dd>
             </div>
           ) : null}
+          </dl>
           <p className="text-xs text-muted-foreground">{t(`recoveryMode.${draft.recoveryMode}`)}</p>
-        </dl>
+        </div>
       ) : null}
 
       <TotalsBlock
@@ -136,7 +140,8 @@ export function BillingPreviewView({ draft, locale }: { draft: BillingDraft; loc
       />
 
       {draft.retention ? (
-        <dl className="space-y-1 rounded-xl border p-3 text-sm" data-testid="billing-preview-retention">
+        <div className="space-y-1 rounded-xl border p-3 text-sm" data-testid="billing-preview-retention">
+          <dl className="space-y-1">
           <div className="flex justify-between gap-3">
             <dt>{t('retention', { percent: formatPercent(locale, draft.retention.percent) })}</dt>
             <dd className="tabular-nums">−{formatCents(locale, draft.retention.amount)}</dd>
@@ -147,8 +152,9 @@ export function BillingPreviewView({ draft, locale }: { draft: BillingDraft; loc
               {formatCents(locale, draft.retention.netToPay)}
             </dd>
           </div>
+          </dl>
           <p className="text-xs text-muted-foreground">{t('retentionHint')}</p>
-        </dl>
+        </div>
       ) : null}
 
       <section className="rounded-xl border p-3 text-sm" aria-labelledby="billing-preview-contract">

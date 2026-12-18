@@ -102,7 +102,7 @@ export default function AuthLayout({
         </aside>
 
         {/* Right — form area */}
-        <main className="relative flex min-h-0 flex-1 flex-col bg-white lg:bg-[#f8fafc]">
+        <main className="relative flex min-h-0 min-w-0 flex-1 flex-col bg-white lg:bg-[#f8fafc]">
           <div className="hidden lg:block absolute top-5 right-6 z-20">
             <LanguageThemeToggle />
           </div>

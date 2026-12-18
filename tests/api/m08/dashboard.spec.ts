@@ -282,14 +282,16 @@ test.describe.serial("cache and freshness", () => {
     expect(second.kpis).toEqual(first.kpis);
   });
 
-  test("after a progress POST the next call is fresh with the new completed value (own Alpha draft project)", async ({ request }) => {
+  test("after a progress POST the next call is fresh with the new completed value (own Alpha planned project)", async ({ request }) => {
     own = await createOwnProject(request, "M08 dashboard freshness");
     const number = (await (await send(request, "GET", `/api/projects/${own.projectId}`, as(alpha))).json()).item.number as string;
-    const url = `${BASE}?status=draft&search=${encodeURIComponent(number)}&asOf=${encodeURIComponent(asOf)}`;
+    // createOwnProject (m07/b34-fixtures) creates the project as « planned » since the client report of 17 Dec 2026;
+    // recording progress may start it, so the row is found by its number alone.
+    const url = `${BASE}?search=${encodeURIComponent(number)}&asOf=${encodeURIComponent(asOf)}`;
 
     const rowOf = (body: Dashboard) => body.projects.items.find((item) => item.projectId === own!.projectId);
     const before = await dashboard(request, url, as(alpha));
-    expect(rowOf(before)).toMatchObject({ status: "draft", contractualHT: 1_096_000, completedHT: 0 });
+    expect(rowOf(before)).toMatchObject({ status: "planned", contractualHT: 1_096_000, completedHT: 0 });
     // (No cached=true assertion on Alpha: other specs write Alpha concurrently and legitimately bump its version.)
 
     const progress = await send(request, "POST", `/api/projects/${own.projectId}/work-items/${own.wi1}/progress`, as(alpha), { mode: "quantity", value: 40 });

@@ -79,7 +79,8 @@ const SCENARIOS: Scenario[] = [
   {
     name: "Schedule editor with an added step (not saved)",
     open: async (page) => {
-      await openBilling(page, SEEDED_PROJECT);
+      // The seeded project is completed: its schedule is frozen (client report 17 Dec 2026, I4). The own one is planned.
+      await openBilling(page, ownProjectId);
       await page.getByTestId("schedule-add-entry").click();
       await expect(page.getByTestId("schedule-save")).toBeEnabled();
     },

@@ -24,6 +24,8 @@ const ScheduleEntrySchema = new mongoose.Schema(
     plannedDate: { type: Date, required: true },
     status: { type: String, enum: SCHEDULE_ENTRY_STATUSES, default: "planned" },
     proposedAt: { type: Date, default: null },
+    /** Proposed when the schedule was read (B5): the nightly pass still owes the managers the notification. */
+    notifyPending: { type: Boolean, default: false },
     invoiceId: { type: ObjectId, ref: "Invoice", default: null },
     autoPropose: { type: Boolean, default: true },
   },

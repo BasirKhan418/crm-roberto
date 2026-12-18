@@ -48,8 +48,9 @@ export type EffectivePlanningSettings = PlanningSettings & {
 
 export function mergePlanningSettings(stored: StoredPlanning, config: PlanningProfileConfig, locale: "en" | "fr"): EffectivePlanningSettings {
   const workingDays = (stored?.workingDays ?? []).filter((day): day is Weekday => (WEEKDAYS as readonly number[]).includes(day));
-  const dayStart = stored?.dayStart && Number.isFinite(minutesOf(stored.dayStart)) ? stored.dayStart : DEFAULT_PLANNING_SETTINGS.dayStart;
-  const dayEnd = stored?.dayEnd && Number.isFinite(minutesOf(stored.dayEnd)) && minutesOf(stored.dayEnd) > minutesOf(dayStart) ? stored.dayEnd : DEFAULT_PLANNING_SETTINGS.dayEnd;
+  const defaults = config.defaultHours ?? DEFAULT_PLANNING_SETTINGS;
+  const dayStart = stored?.dayStart && Number.isFinite(minutesOf(stored.dayStart)) ? stored.dayStart : defaults.dayStart;
+  const dayEnd = stored?.dayEnd && Number.isFinite(minutesOf(stored.dayEnd)) && minutesOf(stored.dayEnd) > minutesOf(dayStart) ? stored.dayEnd : defaults.dayEnd;
   const saved = Array.isArray(stored?.departments) ? stored.departments : null;
   const departments: PlanningDepartment[] = saved
     ? saved.map((row) => ({
@@ -61,7 +62,7 @@ export function mergePlanningSettings(stored: StoredPlanning, config: PlanningPr
   return {
     workingDays: workingDays.length ? [...new Set(workingDays)].sort() : [...DEFAULT_PLANNING_SETTINGS.workingDays],
     dayStart,
-    dayEnd: minutesOf(dayEnd) > minutesOf(dayStart) ? dayEnd : DEFAULT_PLANNING_SETTINGS.dayEnd,
+    dayEnd: minutesOf(dayEnd) > minutesOf(dayStart) ? dayEnd : defaults.dayEnd,
     showWeekend: typeof stored?.showWeekend === "boolean" ? stored.showWeekend : DEFAULT_PLANNING_SETTINGS.showWeekend,
     departments,
     departmentsSuggested: !saved,

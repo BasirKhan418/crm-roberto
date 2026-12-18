@@ -102,7 +102,7 @@ function DropCell({
   return (
     <div
       role="gridcell"
-      aria-label={label}
+      data-label={label}
       data-testid={testId}
       data-state={state}
       className={cn('min-w-0 border-r border-b', over && 'bg-sky-50 outline-2 -outline-offset-2 outline-sky-500 outline-dashed dark:bg-sky-950/40', moving && enabled && 'cursor-pointer hover:bg-sky-50 dark:hover:bg-sky-950/30', className)}
@@ -128,6 +128,8 @@ function DropCell({
       }
       onClick={moving && enabled ? () => onDrop(null) : undefined}
     >
+      {/* Read first (who and when), then what the cell shows: the visible text stays part of the name (WCAG 2.5.3). */}
+      <span className="sr-only">{label}</span>
       {children}
     </div>
   );
@@ -140,21 +142,20 @@ export function WeekBoard(props: ViewProps) {
   const dropEnabled = props.canMove && grouping === 'person';
   return (
     <div role="grid" aria-rowcount={rows.length + 1} className="grid min-w-max sm:min-w-0" style={{ gridTemplateColumns: columns }} data-testid="planner-week">
-      <div className="sticky top-0 left-0 z-30 border-r border-b bg-muted px-2 py-1.5 text-[11px] font-medium text-muted-foreground" role="columnheader">
-        {props.rowLabel}
+      <div className="contents" role="row">
+        <div className="sticky top-0 left-0 z-30 border-r border-b bg-muted px-2 py-1.5 text-[11px] font-medium text-slate-600 dark:text-slate-300" role="columnheader">
+          {props.rowLabel}
+        </div>
+        {days.map((day) => (
+          <div key={day} role="columnheader" className={cn('sticky top-0 z-20 border-r border-b bg-muted text-center text-[11px]', day === today && 'bg-sky-100 text-sky-900 dark:bg-sky-950 dark:text-sky-100')}>
+            <button type="button" onClick={() => props.onShowDay(day)} className="size-full px-2 py-1.5 hover:bg-muted/70" data-testid={`planner-day-${day}`}>
+              <span className="inline-block first-letter:uppercase">{weekdayLabel(context.locale, day, { weekday: 'short' })}</span> <b className="text-[13px]">{weekdayLabel(context.locale, day, { day: 'numeric' })}</b>{' '}
+              {/* Mockup: « Lun. 14 »; the month stays for screen readers. */}
+              <span className="sr-only">{weekdayLabel(context.locale, day, { month: 'short' })}</span>
+            </button>
+          </div>
+        ))}
       </div>
-      {days.map((day) => (
-        <button
-          type="button"
-          key={day}
-          role="columnheader"
-          onClick={() => props.onShowDay(day)}
-          className={cn('sticky top-0 z-20 border-r border-b bg-muted px-2 py-1.5 text-center text-[11px] hover:bg-muted/70', day === today && 'bg-sky-100 text-sky-900 dark:bg-sky-950 dark:text-sky-100')}
-          data-testid={`planner-day-${day}`}
-        >
-          <span className="first-letter:uppercase">{weekdayLabel(context.locale, day, { weekday: 'short' })}</span> <b className="text-[13px]">{weekdayLabel(context.locale, day, { day: 'numeric' })}</b>
-        </button>
-      ))}
       {rows.map((row) => (
         <div key={row.id} className="contents" role="row">
           <RowHeader row={row} height={rowHeight} />
@@ -183,13 +184,13 @@ export function WeekBoard(props: ViewProps) {
                     context={context}
                     onOpen={props.onOpen}
                     selected={props.selectedId === card.block.id}
-                    compact={cards.length > 2}
+                    compact={cards.length > 1}
                     draggable={dropEnabled && card.block.kind === 'assignment'}
                     onDragStart={dragStart}
                   />
                 ))}
                 {cards.length === 0 && grouping === 'person' && working ? (
-                  <span className="text-center text-[11px] text-muted-foreground">{translate(context.locale, 'planner.cells.available')}</span>
+                  <span className="text-center text-[11px] text-slate-600 dark:text-slate-300">{translate(context.locale, 'planner.cells.available')}</span>
                 ) : null}
               </DropCell>
             );
@@ -207,18 +208,20 @@ export function DayTimeline(props: ViewProps & { dayStart: string; dayEnd: strin
   const { start, end, hours } = timelineHours(props.dayStart, props.dayEnd);
   const span = end - start;
   const dropEnabled = props.canMove && grouping === 'person';
-  const laneHeight = Math.max(46, Math.min(64, rowHeight - 10));
+  const laneHeight = Math.max(52, Math.min(64, rowHeight - 10));
   return (
     <div role="grid" className="grid min-w-[52rem]" style={{ gridTemplateColumns: `${LABEL_WIDTH} minmax(0, 1fr)` }} data-testid="planner-day">
-      <div className="sticky top-0 left-0 z-30 border-r border-b bg-muted px-2 py-1.5 text-[11px] font-medium text-muted-foreground" role="columnheader">
-        {props.rowLabel}
-      </div>
-      <div className="sticky top-0 z-20 grid border-b bg-muted" style={{ gridTemplateColumns: `repeat(${hours.length}, minmax(0, 1fr))` }} role="columnheader">
-        {hours.map((hour) => (
-          <span key={hour} className="border-l px-1 py-1.5 text-[11px] text-muted-foreground first:border-l-0">
-            {String(hour).padStart(2, '0')}:00
-          </span>
-        ))}
+      <div className="contents" role="row">
+        <div className="sticky top-0 left-0 z-30 border-r border-b bg-muted px-2 py-1.5 text-[11px] font-medium text-slate-600 dark:text-slate-300" role="columnheader">
+          {props.rowLabel}
+        </div>
+        <div className="sticky top-0 z-20 grid border-b bg-muted" style={{ gridTemplateColumns: `repeat(${hours.length}, minmax(0, 1fr))` }} role="columnheader">
+          {hours.map((hour) => (
+            <span key={hour} className="border-l px-1 py-1.5 text-[11px] text-slate-600 dark:text-slate-300 first:border-l-0">
+              {String(hour).padStart(2, '0')}:00
+            </span>
+          ))}
+        </div>
       </div>
       {rows.map((row) => {
         const rowBlocks = blocks.filter((block) => block.day === day && blockInRow(block, grouping, row.id, board));
@@ -247,7 +250,7 @@ export function DayTimeline(props: ViewProps & { dayStart: string; dayEnd: strin
               }}
             >
               {laid.length === 0 && grouping === 'person' ? (
-                <span className="absolute inset-0 grid place-items-center text-[11px] text-muted-foreground">{translate(context.locale, 'planner.cells.available')}</span>
+                <span className="absolute inset-0 grid place-items-center text-[11px] text-slate-600 dark:text-slate-300">{translate(context.locale, 'planner.cells.available')}</span>
               ) : null}
               {laid.map(({ item, lane }) => {
                 const from = Math.max(start, toMinutes(item.start));
@@ -279,30 +282,38 @@ export function DayTimeline(props: ViewProps & { dayStart: string; dayEnd: strin
 export function GanttBoard(props: ViewProps) {
   const { rows, days, blocks, grouping, board, context, today } = props;
   return (
-    <div role="grid" className="grid min-w-max" style={{ gridTemplateColumns: `${LABEL_WIDTH} repeat(${days.length}, minmax(2.25rem, 1fr))` }} data-testid="planner-gantt">
-      <div className="sticky top-0 left-0 z-30 border-r border-b bg-muted px-2 py-1.5 text-[11px] font-medium text-muted-foreground">{props.rowLabel}</div>
-      {days.map((day) => (
-        <button
-          type="button"
-          key={day}
-          onClick={() => props.onShowDay(day)}
-          className={cn('sticky top-0 z-20 border-r border-b bg-muted px-0.5 py-1.5 text-center text-[10px]', day === today && 'bg-sky-100 text-sky-900 dark:bg-sky-950 dark:text-sky-100')}
-        >
-          <span className="block">{weekdayLabel(context.locale, day, { weekday: 'narrow' })}</span>
-          <b className="text-[12px]">{weekdayLabel(context.locale, day, { day: 'numeric' })}</b>
-        </button>
-      ))}
+    <div
+      role="grid"
+      className="grid"
+      // Each day keeps at least 2.25rem: the month fits a desktop screen; long labels are clipped, never widen a day.
+      style={{ gridTemplateColumns: `${LABEL_WIDTH} repeat(${days.length}, minmax(2.25rem, 1fr))`, minWidth: `calc(${LABEL_WIDTH} + ${days.length} * 2.25rem)` }}
+      data-testid="planner-gantt"
+    >
+      <div className="contents" role="row">
+        <div className="sticky top-0 left-0 z-30 border-r border-b bg-muted px-2 py-1.5 text-[11px] font-medium text-slate-600 dark:text-slate-300" role="columnheader">
+          {props.rowLabel}
+        </div>
+        {days.map((day) => (
+          <div key={day} role="columnheader" className={cn('sticky top-0 z-20 border-r border-b bg-muted text-center text-[10px]', day === today && 'bg-sky-100 text-sky-900 dark:bg-sky-950 dark:text-sky-100')}>
+            <button type="button" onClick={() => props.onShowDay(day)} className="size-full px-0.5 py-1.5">
+              <span className="block">{weekdayLabel(context.locale, day, { weekday: 'narrow' })}</span>
+              <b className="text-[12px]">{weekdayLabel(context.locale, day, { day: 'numeric' })}</b>
+              <span className="sr-only">{weekdayLabel(context.locale, day, { weekday: 'long', day: 'numeric', month: 'long' })}</span>
+            </button>
+          </div>
+        ))}
+      </div>
       {rows.map((row) => {
         const perDay = days.map((day) => blocks.filter((block) => block.day === day && blockInRow(block, grouping, row.id, board)));
         const runs = ganttRuns(perDay);
         const lanes = Math.max(1, ...runs.map((run) => run.lane + 1));
         return (
-          <div key={row.id} className="contents">
+          <div key={row.id} className="contents" role="row">
             <RowHeader row={row} height={Math.max(44, 8 + lanes * 32)} />
-            <div className="grid gap-y-1 border-b p-1" style={{ gridColumn: `span ${days.length}`, gridTemplateColumns: `repeat(${days.length}, minmax(2.25rem, 1fr))`, gridAutoRows: '28px' }}>
+            <div role="gridcell" className="grid gap-y-1 border-b p-1" style={{ gridColumn: `span ${days.length}`, gridTemplateColumns: `repeat(${days.length}, minmax(2.25rem, 1fr))`, gridAutoRows: '28px' }}>
               {runs.map((run) => (
                 <div key={`${run.block.id}-${run.start}`} style={{ gridColumn: `${run.start + 1} / ${run.end + 2}`, gridRow: run.lane + 1 }} className="min-w-0 px-px">
-                  <BlockCard card={{ key: run.block.id, block: run.block, blocks: [run.block], userIds: run.block.userIds }} context={context} onOpen={props.onOpen} compact className="h-full justify-center" />
+                  <BlockCard card={{ key: run.block.id, block: run.block, blocks: [run.block], userIds: run.block.userIds }} context={context} onOpen={props.onOpen} compact bare className="h-full justify-center" />
                 </div>
               ))}
             </div>
@@ -314,7 +325,7 @@ export function GanttBoard(props: ViewProps) {
 }
 
 /** Month: a calendar of the month with the number of planned items per day; a day opens the day view (mockup). */
-export function MonthGrid(props: Pick<ViewProps, 'days' | 'blocks' | 'context' | 'today' | 'onShowDay'> & { showWeekend: boolean }) {
+export function MonthGrid(props: Pick<ViewProps, 'days' | 'blocks' | 'context' | 'today' | 'onShowDay'> & { showWeekend: boolean; counts: ReadonlyMap<string, number> }) {
   const { days, blocks, context, today } = props;
   const columns = props.showWeekend ? 7 : 5;
   const visible = days.filter((day) => props.showWeekend || isoWeekday(day) <= 5);
@@ -325,17 +336,17 @@ export function MonthGrid(props: Pick<ViewProps, 'days' | 'blocks' | 'context' |
         <div key={`blank-${index}`} className="min-h-16 border-r border-b bg-muted/30" />
       ))}
       {visible.map((day) => {
-        const work = blocks.filter((block) => block.day === day && block.kind !== 'absence' && block.kind !== 'internal');
+        const work = props.counts.get(day) ?? 0;
         const absent = new Set(blocks.filter((block) => block.day === day && block.kind === 'absence' && !block.pending).flatMap((block) => block.userIds)).size;
         return (
           <div key={day} className={cn('flex min-h-16 flex-col gap-1 border-r border-b p-1.5', day === today && 'bg-sky-50 dark:bg-sky-950/30')}>
             <strong className="text-[12px]">
-              <span className="font-normal text-muted-foreground first-letter:uppercase">{weekdayLabel(context.locale, day, { weekday: 'short' })} </span>
+              <span className="inline-block font-normal text-slate-600 dark:text-slate-300 first-letter:uppercase">{weekdayLabel(context.locale, day, { weekday: 'short' })} </span>
               {weekdayLabel(context.locale, day, { day: 'numeric' })}
             </strong>
-            {work.length ? (
+            {work ? (
               <button type="button" onClick={() => props.onShowDay(day)} className="rounded bg-sky-50 px-1.5 py-1 text-left text-[11px] font-medium text-sky-900 hover:bg-sky-100 dark:bg-sky-950 dark:text-sky-100" data-testid={`planner-month-${day}`}>
-                {translate(context.locale, 'planner.cells.dayCount', { count: work.length })}
+                {translate(context.locale, work === 1 ? 'planner.cells.dayCount_one' : 'planner.cells.dayCount', { count: work })}
               </button>
             ) : null}
             {absent ? (
@@ -353,7 +364,9 @@ export function MonthGrid(props: Pick<ViewProps, 'days' | 'blocks' | 'context' |
 /** List: everything of the week in time order (date, hours, card, people). */
 export function ListView(props: Pick<ViewProps, 'blocks' | 'context' | 'onOpen' | 'selectedId'> & { grouping: PlanningGrouping }) {
   const { blocks, context } = props;
-  const cards = cardsOf(blocks, 'project');
+  // Grouped day by day (one entry per job and day), never across days.
+  const listDays = [...new Set(blocks.map((block) => block.day))].sort();
+  const cards = listDays.flatMap((day) => cardsOf(blocks.filter((block) => block.day === day), 'project'));
   if (cards.length === 0) return <p className="p-6 text-center text-sm text-muted-foreground">{translate(context.locale, 'planner.cells.nothing')}</p>;
   const sorted = [...cards].sort((a, b) => (a.block.day === b.block.day ? toMinutes(a.block.start) - toMinutes(b.block.start) : a.block.day < b.block.day ? -1 : 1));
   return (
@@ -366,7 +379,7 @@ export function ListView(props: Pick<ViewProps, 'blocks' | 'context' | 'onOpen' 
               {card.block.start}–{card.block.end}
             </small>
           </span>
-          <BlockCard card={card} context={{ ...context, grouping: 'project' }} onOpen={props.onOpen} selected={props.selectedId === card.block.id} />
+          <BlockCard card={card} context={{ ...context, grouping: 'person' }} onOpen={props.onOpen} selected={props.selectedId === card.block.id} />
           <span className="col-start-2 truncate text-[12px] text-muted-foreground sm:col-start-auto">{card.userIds.map((id) => context.names.get(id) ?? '').filter(Boolean).join(', ') || '—'}</span>
         </li>
       ))}

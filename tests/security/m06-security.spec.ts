@@ -62,6 +62,7 @@ const M06_ROUTES: Record<string, M06Class> = {
   "/api/purchase-orders/[id]/send": "company",
   "/api/purchase-orders/[id]/pdf": "company",
   "/api/purchase-orders/[id]/receipts": "company",
+  "/api/purchase-orders/[id]/supplier-invoices": "company",
   "/api/purchase-orders/[id]/close-short": "company",
   "/api/cron/delivery-risks": "cron",
   "/api/projects/[id]/media": "company",
@@ -93,6 +94,8 @@ const M06_PREFIXES = ["/api/materials", "/api/purchase-orders", "/api/cron/deliv
 const M06_PROJECT_SUBROUTES = /^\/api\/projects\/\[id\]\/(material-requirements|materials|media|timeline|threads|external-participants)(\/|$)/;
 /** Company routes without the construction feature (company settings, every plan). */
 const NO_FEATURE = new Set(["/api/settings/usage"]);
+/** Garage sector §19: the supplier invoices scanned from an order are expenses, guarded by the Expenses authorizer (any sector). */
+const EXPENSE_GUARDED = new Set(["/api/purchase-orders/[id]/supplier-invoices"]);
 
 const read = (file: string) => readFileSync(path.join(process.cwd(), file), "utf8");
 const m06Routes = () => ROUTES.filter((route) => M06_PREFIXES.some((prefix) => route.url === prefix || route.url.startsWith(`${prefix}/`)) || M06_PROJECT_SUBROUTES.test(route.url));
@@ -107,7 +110,11 @@ test.describe("registration", () => {
       expect(route.methods.length, `${route.url} exports no handler`).toBeGreaterThan(0);
       const source = read(route.file);
       expect(source, `${route.url} must never read the company from the request`).not.toMatch(/companyId:\s*(body|parsed\.data|input|request|searchParams)/);
-      if (expected === "company") {
+      if (expected === "company" && EXPENSE_GUARDED.has(route.url)) {
+        expect((source.match(/authorizeExpenseRoute\("view"\)/g) ?? []).length, `${route.url}: one authorizeExpenseRoute per handler`).toBe(route.methods.length);
+        expect(source, route.url).toMatch(/PurchaseOrder\.exists\(\{ _id: id, companyId/);
+        expect(source, route.url).not.toContain("getAdminSession");
+      } else if (expected === "company") {
         const guards = [...source.matchAll(/authorizeCompanyRoute\(([^)]*)\)/g)];
         expect(guards.length, `${route.url}: one authorizeCompanyRoute per handler`).toBe(route.methods.length);
         for (const guard of guards) {
@@ -153,7 +160,7 @@ test.describe("registration", () => {
     const idBodies = new Set([...bodies.matchAll(/"(GET|POST|PUT|PATCH|DELETE) (\/api\/[^"]+)":/g)].map((match) => `${match[1]} ${match[2]}`));
     const missingFeatureOff: string[] = [];
     const missingBodies: string[] = [];
-    for (const route of m06Routes().filter((entry) => M06_ROUTES[entry.url] === "company" && !NO_FEATURE.has(entry.url))) {
+    for (const route of m06Routes().filter((entry) => M06_ROUTES[entry.url] === "company" && !NO_FEATURE.has(entry.url) && !EXPENSE_GUARDED.has(entry.url))) {
       const source = read(route.file);
       for (const method of route.methods) {
         if (!hasFeatureOffRow(method, route.url)) missingFeatureOff.push(`${method} ${route.url}`);

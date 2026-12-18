@@ -10,7 +10,9 @@ import { expandOccurrences } from "@/lib/calendar/recurrence";
 import { zonedWallTimeToUtc } from "@/lib/calendar/view";
 import { buildBoard, markConflicts, type BoardBlock, type BoardInput } from "@/lib/planning/board";
 import { absenceIntervals, assignmentIntervals, conflictsOf, occupiedDays, overlaps, REPAIR_STEPS_NOT_RESERVING, type BusyEntry } from "@/lib/planning/conflicts";
-import { cardsOf, plannerCounters, plannerRange, plannerRows, shiftPlannerAnchor, visiblePlannerDays } from "@/lib/planning/planner-view";
+import { formatConflict } from "@/lib/planning/conflict-text";
+import { cardsOf, plannerCounters, plannerCountersOfCards, plannerRange, plannerRows, shiftPlannerAnchor, visiblePlannerDays } from "@/lib/planning/planner-view";
+import { mergePlanningSettings } from "@/db/repository/planning-settings";
 import { PLANNING_GROUPINGS } from "@/lib/planning/resources";
 import { PLANNING_SECTOR_KEYS, planningGroupingsFor, planningProfileFor, suggestedDepartments } from "@/lib/planning/sector-config";
 
@@ -276,6 +278,17 @@ describe("planner view (P02, P05 counters, P06)", () => {
     expect(cardsOf(sameRow, "person")).toHaveLength(2);
   });
 
+  it("the counters read the cards on screen: the same number of assignments whatever the grouping", () => {
+    const work = board.blocks.filter((block) => block.kind === "assignment");
+    const perPerson = plannerCountersOfCards(cardsOf(work, "person"), board.people.length);
+    const perProject = plannerCountersOfCards(cardsOf(work, "project"), board.people.length);
+    expect(perPerson.work).toBe(2);
+    expect(perProject.work).toBe(perPerson.work);
+    // An equipment card without people still counts one booking.
+    const equipment = board.blocks.filter((block) => block.kind === "booking");
+    expect(plannerCountersOfCards(cardsOf(equipment, "resource"), 0).work).toBe(equipment.length ? 1 : 0);
+  });
+
   it("periods: week Mon–Fri without the weekend unless asked, month and Gantt over the month, navigation by period", () => {
     expect(plannerRange("week", "2026-12-23")).toEqual({ from: "2026-12-21", to: "2026-12-27" });
     expect(plannerRange("month", "2026-12-23")).toEqual({ from: "2026-12-01", to: "2026-12-31" });
@@ -312,5 +325,36 @@ describe("13 sectors (P07)", () => {
   it("an unknown sector falls back to services (or field service with the construction licence)", () => {
     expect(planningProfileFor("unknown").profile).toBe("services");
     expect(planningProfileFor(null, { construction: true }).profile).toBe("field_service");
+  });
+});
+
+describe("conflict wording (P05: name the resource and the period)", () => {
+  const conflict = (start: Date, end: Date) => ({
+    resourceType: "person" as const,
+    resourceId: "u1",
+    resourceName: "Lucas",
+    source: "absence" as const,
+    sourceId: "x",
+    label: "Indisponible",
+    start: start.toISOString(),
+    end: end.toISOString(),
+  });
+
+  it("hours on one day, a half day ending at midnight as 24:00, a whole day as « toute la journée »", () => {
+    expect(formatConflict(conflict(at("2026-12-17", "07:30"), at("2026-12-17", "16:00")), "fr")).toBe("Lucas — Indisponible (jeu. 17 déc., 07:30–16:00)");
+    expect(formatConflict(conflict(at("2026-12-18", "11:45"), at("2026-12-19", "00:00")), "fr")).toBe("Lucas — Indisponible (ven. 18 déc., 11:45–24:00)");
+    expect(formatConflict(conflict(at("2026-12-18", "00:00"), at("2026-12-19", "00:00")), "en")).toBe("Lucas — Indisponible (Fri 18 Dec, all day)");
+    expect(formatConflict(conflict(at("2026-12-17", "00:00"), at("2026-12-19", "00:00")), "fr")).toBe("Lucas — Indisponible (jeu. 17 déc. → ven. 18 déc., toute la journée)");
+  });
+});
+
+describe("working time per sector", () => {
+  it("the garage opens 08:00–17:00 by default, field service 07:30–16:00; saved hours always win", () => {
+    const garage = mergePlanningSettings(null, planningProfileFor("garage"), "fr");
+    expect([garage.dayStart, garage.dayEnd]).toEqual(["08:00", "17:00"]);
+    const site = mergePlanningSettings(null, planningProfileFor("construction"), "fr");
+    expect([site.dayStart, site.dayEnd]).toEqual(["07:30", "16:00"]);
+    const saved = mergePlanningSettings({ dayStart: "06:00", dayEnd: "14:00" }, planningProfileFor("garage"), "fr");
+    expect([saved.dayStart, saved.dayEnd]).toEqual(["06:00", "14:00"]);
   });
 });

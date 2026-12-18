@@ -65,6 +65,8 @@ const reportSchema = z
     pdfSha256: z.string().regex(/^[a-f\d]{64}$/).nullable(),
     pdfUrl: z.string().nullable(),
     archivedDocumentIds: z.object({ project: id.nullable(), client: id.nullable() }).strict(),
+    // Garage sector (§14): final mileage, test drive and recommendations; null elsewhere.
+    garage: z.object({ finalMileageKm: z.number().nullable(), testDrive: z.boolean().nullable(), testDriveNotes: z.string().nullable(), recommendations: z.string().nullable() }).strict().nullable(),
     createdBy: id,
     updatedBy: id.nullable(),
     createdAt: z.string(),
@@ -72,7 +74,8 @@ const reportSchema = z
   })
   .strict();
 const itemResponse = z.object({ success: z.literal(true), item: reportSchema }).strict();
-const listResponse = z.object({ success: z.literal(true), items: z.array(reportSchema) }).strict();
+// Client report 17 Dec 2026 (R22): the list also returns the client's e-mail (default on-site signer address).
+const listResponse = z.object({ success: z.literal(true), items: z.array(reportSchema), clientEmail: z.string().nullable() }).strict();
 
 const technician = alpha.users.technician!;
 let projectId = "";

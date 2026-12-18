@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 
 import { ChevronLeftIcon, ChevronRightIcon, PlusIcon, RssIcon, UsersIcon } from 'lucide-react';
 
@@ -253,7 +253,37 @@ export function CalendarWorkspace({
     return `${fmt({ day: 'numeric', month: 'short' }, days[0])} – ${fmt({ day: 'numeric', month: 'short', year: 'numeric' }, days[days.length - 1])}`;
   })();
 
-  const common = { locale, today, days, byDay, onOpenEvent: openEvent, onCreateAt: permissions.canCreate ? openCreate : null };
+  // Client UX rule « scroll the grid, not the page » (approved mockups): from tablet width up, the grid is capped to the
+  // height left under the toolbar and scrolls inside; phones keep the natural page scroll. Not on a project's tab.
+  const viewRef = useRef<HTMLDivElement>(null);
+  const [fitHeight, setFitHeight] = useState<number | null>(null);
+  useEffect(() => {
+    if (projectId) return;
+    const measure = () => {
+      const element = viewRef.current;
+      if (!element || window.innerWidth < 768) {
+        setFitHeight(null);
+        return;
+      }
+      const top = element.getBoundingClientRect().top + window.scrollY;
+      let below = 0;
+      for (let parent = element.parentElement; parent && parent !== document.body; parent = parent.parentElement) {
+        const style = getComputedStyle(parent);
+        below += (parseFloat(style.paddingBottom) || 0) + (parseFloat(style.borderBottomWidth) || 0) + (parseFloat(style.marginBottom) || 0);
+      }
+      setFitHeight(Math.max(320, Math.floor(window.innerHeight - Math.min(top, 480) - Math.min(below, 96))));
+    };
+    measure();
+    const observer = new ResizeObserver(measure);
+    if (viewRef.current?.parentElement) observer.observe(viewRef.current.parentElement);
+    window.addEventListener('resize', measure);
+    return () => {
+      observer.disconnect();
+      window.removeEventListener('resize', measure);
+    };
+  }, [projectId]);
+
+  const common = { locale, today, days, byDay, onOpenEvent: openEvent, onCreateAt: permissions.canCreate ? openCreate : null, fitHeight };
 
   return (
     <div className="space-y-3" data-testid={`${testScope}-workspace`}>
@@ -286,7 +316,7 @@ export function CalendarWorkspace({
         </div>
       ) : null}
       <div className="flex flex-col gap-2 lg:flex-row lg:items-center lg:justify-between">
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex shrink-0 flex-wrap items-center gap-2">
           <div className="flex items-center gap-1">
             <Button type="button" variant="outline" size="icon" className="size-11 sm:size-9" aria-label={t('previous')} onClick={() => update(view, shiftAnchor(view, anchor, -1))} data-testid="cal-prev">
               <ChevronLeftIcon className="size-4" aria-hidden />
@@ -298,11 +328,11 @@ export function CalendarWorkspace({
               <ChevronRightIcon className="size-4" aria-hidden />
             </Button>
           </div>
-          <h2 className="text-base font-semibold first-letter:uppercase" aria-live="polite" data-testid="cal-period">
+          <h2 className="text-base font-semibold whitespace-nowrap first-letter:uppercase" aria-live="polite" data-testid="cal-period">
             {periodLabel}
           </h2>
         </div>
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2 lg:flex-nowrap lg:justify-end">
           <div className="inline-flex max-w-full overflow-x-auto rounded-lg border bg-background p-1" role="group" aria-label={t('viewLabel')}>
             {(['month', 'week', 'day', 'agenda'] as const).map((value) => (
               <Button
@@ -343,15 +373,24 @@ export function CalendarWorkspace({
             </Button>
           ) : null}
           {!projectId ? (
-            <Button type="button" variant="outline" className="min-h-11 sm:min-h-9" onClick={() => setSubscribeOpen(true)} data-testid="cal-subscribe">
+            // Icon only below 2xl (the label stays its name and tooltip), so the toolbar keeps one line.
+            <Button
+              type="button"
+              variant="outline"
+              className="min-h-11 sm:min-h-9"
+              onClick={() => setSubscribeOpen(true)}
+              aria-label={t('subscribe.button')}
+              title={t('subscribe.button')}
+              data-testid="cal-subscribe"
+            >
               <RssIcon className="size-4" aria-hidden />
-              {t('subscribe.button')}
+              <span className="lg:sr-only 2xl:not-sr-only">{t('subscribe.button')}</span>
             </Button>
           ) : null}
         </div>
       </div>
 
-      <div className="flex flex-wrap items-center gap-2">
+      <div className="flex flex-wrap items-center gap-2 sm:gap-1.5">
         <span className="text-xs font-medium text-muted-foreground">{t('sourcesLabel')}</span>
         {availableFilters.map((filter) => {
           const active = !hidden.includes(filter);
@@ -364,7 +403,7 @@ export function CalendarWorkspace({
               aria-pressed={active}
               onClick={() => toggleFilter(filter)}
               className={cn(
-                'inline-flex min-h-11 items-center gap-1.5 rounded-full border px-3 text-xs font-medium transition sm:min-h-8',
+                'inline-flex min-h-11 items-center gap-1.5 rounded-full border px-3 text-xs font-medium transition sm:min-h-8 sm:px-2.5',
                 active ? colors.chip : 'border-dashed bg-background text-muted-foreground line-through'
               )}
               data-testid={`cal-source-${filter}`}
@@ -376,7 +415,8 @@ export function CalendarWorkspace({
           );
         })}
         {internalMode && categoriesInRange.length > 0 ? (
-          <div className="flex w-full flex-wrap items-center gap-2" data-testid="cal-categories">
+          // Same line as the sources (one filter line, more room for the grid); it wraps only on narrow screens.
+          <div className="flex flex-wrap items-center gap-2 sm:gap-1.5 sm:border-l sm:pl-2" data-testid="cal-categories">
             <span className="text-xs font-medium text-muted-foreground">{translate(locale, 'agenda.ui.categoriesLabel')}</span>
             {categoriesInRange.map((category) => {
               const active = !hiddenCategories.includes(category);
@@ -388,7 +428,7 @@ export function CalendarWorkspace({
                   aria-pressed={active}
                   onClick={() => toggleCategory(category)}
                   className={cn(
-                    'inline-flex min-h-11 items-center gap-1.5 rounded-full border px-3 text-xs font-medium transition sm:min-h-8',
+                    'inline-flex min-h-11 items-center gap-1.5 rounded-full border px-3 text-xs font-medium transition sm:min-h-8 sm:px-2.5',
                     active ? colors.chip : 'border-dashed bg-background text-muted-foreground line-through'
                   )}
                   data-testid={`cal-category-${category}`}
@@ -401,10 +441,11 @@ export function CalendarWorkspace({
           </div>
         ) : null}
         {permissions.canFilterUsers && users && users.length > 0 ? (
+          // Compact so it stays on the filter line (more room for the grid); the label remains its accessible name.
           <label className="ml-auto flex items-center gap-2 text-xs font-medium text-muted-foreground">
-            {t('userFilter')}
+            <span className="lg:sr-only 2xl:not-sr-only">{t('userFilter')}</span>
             <select
-              className="h-11 rounded-md border bg-background px-2 text-sm text-foreground sm:h-8"
+              className="h-11 max-w-44 rounded-md border bg-background px-2 text-sm text-foreground sm:h-8"
               value={userId}
               onChange={(event) => setUserId(event.target.value)}
               data-testid="cal-user-filter"
@@ -421,6 +462,7 @@ export function CalendarWorkspace({
       </div>
 
       {error ? <ErrorMessage message={error.message} /> : null}
+      <div ref={viewRef} className={cn(fitHeight && view === 'agenda' && 'overflow-y-auto')} style={fitHeight && view === 'agenda' ? { maxHeight: fitHeight } : undefined}>
       {isLoading && items.length === 0 ? (
         <div role="status" aria-busy="true" aria-label={t('loading')}>
           <Skeleton className="h-96 w-full rounded-xl" />
@@ -432,6 +474,7 @@ export function CalendarWorkspace({
       ) : (
         <TimeGridView {...common} />
       )}
+      </div>
 
       {panelOpen && internalPanel ? (
         <InternalEventForm

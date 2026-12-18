@@ -7,6 +7,7 @@
  */
 import { authFile, expect, expectNoHorizontalScroll, isMobileProject, readOutbox, seedIds, test } from "../fixtures";
 import { useFrench } from "../m08/helpers";
+import { removeOwnProject, removeOwnQuote } from "../../api/m07/m07-cleanup";
 import { createTender, fixtureFile } from "./helpers";
 
 const alpha = seedIds().companies.alpha;
@@ -63,7 +64,8 @@ test.describe("report v3: Word tender → priced quote → signature → chantie
       expect(stored.lineItems.map((line) => line.name).join(" | ")).not.toMatch(/Maître d'ouvrage|TVA|TTC|Validité|Paiement/i);
 
       // ── send ─────────────────────────────────────────────────────────────
-      await page.goto(`/quotes/${quoteId}`);
+      // The validation opens the new quote by itself: wait for it (a second navigation to the same URL is cancelled by WebKit).
+      await page.waitForURL(new RegExp(`/quotes/${quoteId}$`));
       await expect(page.getByTestId("quote-structured-lines")).toBeVisible();
       await shot("3-quote");
       await page.getByRole("button", { name: "Envoyer pour signature" }).first().click();
@@ -119,19 +121,21 @@ test.describe("report v3: Word tender → priced quote → signature → chantie
       const panel = page.getByTestId("quote-project-panel");
       const subject = stored.subject;
       await expect(panel.getByTestId("quote-project-name")).toHaveValue(subject);
-      await panel.getByTestId("quote-project-status").selectOption("draft");
+      // Client report 17 Dec 2026: a project made from a quote starts planned (or in progress); the cleanup cancels it, then deletes it.
+      await panel.getByTestId("quote-project-status").selectOption("planned");
       const created = page.waitForResponse((response) => response.url().endsWith(`/api/quotes/${quoteId}/create-project`));
       await panel.getByTestId("quote-project-submit").click();
       const createdResponse = await created;
       expect(createdResponse.status(), await createdResponse.text()).toBe(201);
       projectId = ((await createdResponse.json()) as { project: { _id: string } }).project._id;
-      await page.goto(`/projects/${projectId}`);
+      // The panel opens the new project by itself (same reason).
+      await page.waitForURL(new RegExp(`/projects/${projectId}`));
       await expect(page.getByTestId("project-title")).toHaveText(subject);
       await shot("6-chantier");
     } finally {
       await page.unrouteAll({ behavior: "ignoreErrors" });
-      if (projectId) expect((await page.request.delete(`/api/projects/${projectId}`)).status()).toBe(200);
-      if (quoteId) expect((await page.request.delete(`/api/quotes/${quoteId}`)).status()).toBe(200);
+      await removeOwnProject(page.request, projectId);
+      await removeOwnQuote(page.request, quoteId);
     }
   });
 });

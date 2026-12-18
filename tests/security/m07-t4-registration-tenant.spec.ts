@@ -48,6 +48,8 @@ const M07_ROUTES: Record<string, Declared> = {
   "/api/projects/[id]/amendments/[amendmentId]/send": { kind: "company", gate: AMEND, handlers: { POST: g("amendments", "manage") } },
   "/api/projects/[id]/amendments/[amendmentId]/cancel": { kind: "company", gate: AMEND, handlers: { POST: g("amendments", "manage") } },
   "/api/projects/[id]/amendments/[amendmentId]/reopen": { kind: "company", gate: AMEND, handlers: { POST: g("amendments", "manage") } },
+  // Garage sector §8: the invoice of an accepted additional-work amendment (invoices:create, no feature, project gate).
+  "/api/projects/[id]/amendments/[amendmentId]/invoice": { kind: "company", gate: AMEND, handlers: { POST: g("invoices", "create", false) } },
   "/api/projects/[id]/amendments/[amendmentId]/pdf": { kind: "company", gate: AMEND, handlers: { GET: g("amendments", "view") } },
   "/api/public/amendment/[token]": { kind: "public-token", limiter: "amendmentTokenRateLimited", methods: ["GET"] },
   "/api/public/amendment/[token]/accept": { kind: "public-token", limiter: "amendmentTokenRateLimited", methods: ["POST"] },

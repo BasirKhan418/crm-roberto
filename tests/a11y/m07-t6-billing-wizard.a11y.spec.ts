@@ -72,6 +72,9 @@ const SCENARIOS: Scenario[] = [
       await wizard.getByTestId("billing-kind-full").check();
       await wizard.getByTestId("billing-wizard-next").click();
       await expect(wizard.getByTestId("billing-wizard-step")).toHaveAttribute("data-step", "3");
+      // Scan the loaded preview: while it loads, Back and Next are disabled and fading (opacity transition).
+      await expect(wizard.getByTestId("billing-preview-total")).toBeVisible();
+      await expect(wizard.getByTestId("billing-wizard-back")).toBeEnabled();
     },
   },
   {

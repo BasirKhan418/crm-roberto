@@ -32,6 +32,11 @@ export type ViewCommonProps = {
   onOpenEvent: (item: CalendarFeedItem) => void;
   /** Empty-slot click (null when the user cannot create appointments). */
   onCreateAt: ((day: string, time: string | null) => void) | null;
+  /**
+   * Client UX rule « scroll the grid, not the page »: the height left under the toolbar, measured by the workspace.
+   * The grid is capped to it and its body scrolls; null = the grid takes its natural height.
+   */
+  fitHeight?: number | null;
 };
 
 const HOUR_PX = 48;
@@ -115,19 +120,26 @@ export function CalendarChip({
   );
 }
 
-export function MonthView({ locale, today, days, byDay, onOpenEvent, onCreateAt, focusMonth, onShowDay }: ViewCommonProps & { focusMonth: string; onShowDay: (day: string) => void }) {
+export function MonthView({ locale, today, days, byDay, onOpenEvent, onCreateAt, focusMonth, onShowDay, fitHeight }: ViewCommonProps & { focusMonth: string; onShowDay: (day: string) => void }) {
   const weeks = Array.from({ length: days.length / 7 }, (_, index) => days.slice(index * 7, index * 7 + 7));
   const monthLabel = new Intl.DateTimeFormat(intl(locale), { month: 'long', year: 'numeric', timeZone: 'UTC' }).format(dayDate(`${focusMonth}-01`));
   return (
-    <div role="grid" aria-label={monthLabel} className="overflow-hidden rounded-xl border bg-card" data-testid="cal-month">
-      <div role="row" className="grid grid-cols-7 border-b bg-muted/40">
+    <div
+      role="grid"
+      aria-label={monthLabel}
+      className={cn('overflow-hidden rounded-xl border bg-card', fitHeight && 'flex flex-col')}
+      style={fitHeight ? { maxHeight: fitHeight } : undefined}
+      data-testid="cal-month"
+    >
+      <div role="row" className="grid shrink-0 grid-cols-7 border-b bg-muted/40">
         {weeks[0].map((day) => (
-          <div role="columnheader" key={day} className="px-1 py-1.5 text-center text-xs font-semibold text-muted-foreground">
+          <div role="columnheader" key={day} className="px-1 py-1.5 text-center text-xs font-semibold text-muted-foreground first-letter:uppercase">
             <span aria-hidden>{dayLabel(locale, day, { weekday: 'short' })}</span>
             <span className="sr-only">{dayLabel(locale, day, { weekday: 'long' })}</span>
           </div>
         ))}
       </div>
+      <div role="rowgroup" className={cn(fitHeight && 'min-h-0 flex-1 overflow-y-auto')} data-testid="cal-month-body">
       {weeks.map((week) => (
         <div role="row" key={week[0]} className="grid grid-cols-7 border-b last:border-b-0">
           {week.map((day) => {
@@ -184,6 +196,7 @@ export function MonthView({ locale, today, days, byDay, onOpenEvent, onCreateAt,
           })}
         </div>
       ))}
+      </div>
     </div>
   );
 }
@@ -292,7 +305,7 @@ function TimedEventBlock({
   );
 }
 
-export function TimeGridView({ locale, today, days, byDay, onOpenEvent, onCreateAt }: ViewCommonProps) {
+export function TimeGridView({ locale, today, days, byDay, onOpenEvent, onCreateAt, fitHeight }: ViewCommonProps) {
   const hours = gridHours();
   const columns = { gridTemplateColumns: `3.5rem repeat(${days.length}, minmax(0, 1fr))` };
   const gridHeight = hours.length * HOUR_PX;
@@ -327,9 +340,13 @@ export function TimeGridView({ locale, today, days, byDay, onOpenEvent, onCreate
   }, [periodKey, nowTop, firstTop]);
 
   return (
-    <div className="overflow-hidden rounded-xl border bg-card" data-testid="cal-timegrid">
-      <div role="grid" aria-label={days.length === 1 ? dayLabel(locale, days[0]) : `${dayLabel(locale, days[0])} – ${dayLabel(locale, days[days.length - 1])}`}>
-        <div role="row" className="grid border-b bg-muted/30" style={columns}>
+    <div className={cn('overflow-hidden rounded-xl border bg-card', fitHeight && 'flex flex-col')} style={fitHeight ? { maxHeight: fitHeight } : undefined} data-testid="cal-timegrid">
+      <div
+        role="grid"
+        className={cn(fitHeight && 'flex min-h-0 flex-1 flex-col')}
+        aria-label={days.length === 1 ? dayLabel(locale, days[0]) : `${dayLabel(locale, days[0])} – ${dayLabel(locale, days[days.length - 1])}`}
+      >
+        <div role="row" className="grid shrink-0 border-b bg-muted/30" style={columns}>
           <div role="columnheader" className="px-1 py-2 text-xs text-muted-foreground">
             <span className="sr-only">{translate(locale, 'calendar.ui.allDay')}</span>
           </div>
@@ -353,7 +370,7 @@ export function TimeGridView({ locale, today, days, byDay, onOpenEvent, onCreate
             );
           })}
         </div>
-        <div role="row" className="grid border-b" style={columns}>
+        <div role="row" className="grid shrink-0 border-b" style={columns}>
           <div role="rowheader" className="flex items-center justify-end px-1.5 py-1 text-[11px] leading-tight text-muted-foreground">
             {translate(locale, 'calendar.ui.allDay')}
           </div>
@@ -370,7 +387,12 @@ export function TimeGridView({ locale, today, days, byDay, onOpenEvent, onCreate
             );
           })}
         </div>
-        <div ref={scrollRef} role="rowgroup" className="max-h-[max(20rem,calc(100dvh-22rem))] overflow-x-hidden overflow-y-auto" data-testid="cal-timegrid-body">
+        <div
+          ref={scrollRef}
+          role="rowgroup"
+          className={cn('overflow-x-hidden overflow-y-auto', fitHeight ? 'min-h-0 flex-1' : 'max-h-[max(20rem,calc(100dvh-22rem))]')}
+          data-testid="cal-timegrid-body"
+        >
           <div role="row" className="grid" style={{ ...columns, paddingTop: GRID_PAD_PX, paddingBottom: GRID_PAD_PX }}>
             <div role="rowheader" className="relative" style={{ height: gridHeight }}>
               {/* QA A-05: each label is centred on the line of its hour (07:00 … 20:00). */}
