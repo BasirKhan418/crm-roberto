@@ -29,6 +29,10 @@ export type ConstructionNotificationType = Extract<
   | "licence_changed" | "licence_renewal_reminder"
   // Garage sector
   | "vehicle_reminder"
+  // Universal Planning
+  | "assignment_changed" | "assignment_cancelled"
+  // Fleet & equipment
+  | "fleet_deadline"
 >;
 
 export type NotifyRecipient = { _id: ObjectIdT; name?: string | null; email?: string | null; locale?: string | null; notificationPrefs?: { push?: boolean; email?: boolean; sms?: boolean } | null };
@@ -45,7 +49,9 @@ export type NotifyInput = {
     // M09/B4: licence notices (bell opens the company Modules / licence page)
     | "subscription"
     // Garage sector: maintenance reminders (bell opens the vehicle page)
-    | "vehicle";
+    | "vehicle"
+    // Fleet & equipment: deadline reminders (bell opens the resource page)
+    | "fleet";
   entityId: ObjectIdT | string;
   entityName: string;
   metadata?: Record<string, unknown>;

@@ -19,7 +19,7 @@ import {
 import { useOpenFeedback } from "@/components/feedback/feedback-dialog"
 import { Skeleton } from "@/components/ui/skeleton"
 import { WorkspaceSwitcher } from "@/components/workspace-switcher"
-import { ActivityIcon, BadgeCheckIcon, BellRingIcon, ClipboardPenIcon, FileQuestionIcon, ScaleIcon, ScanSearchIcon, BoxesIcon, Building2Icon, CarFrontIcon, ChevronRightIcon, LifeBuoyIcon, CalendarIcon, CalendarClockIcon, CalendarOffIcon, ClipboardCheckIcon, CalendarRangeIcon, ClipboardListIcon, CompassIcon, DiscIcon, DraftingCompassIcon, HandshakeIcon, HardHatIcon, KeyRoundIcon, SearchCheckIcon, ShieldCheckIcon, CheckSquareIcon, FileDownIcon, FileSpreadsheetIcon, FileMinusIcon, FilesIcon, FileTextIcon, FolderKanbanIcon, LandmarkIcon, LayoutDashboardIcon, LayoutGridIcon, MessageSquareIcon, NotebookPenIcon, PackageSearchIcon, ReceiptTextIcon, SettingsIcon, ShieldAlertIcon, SunriseIcon, TruckIcon, UserPlusIcon, UsersIcon, WalletCardsIcon, WrenchIcon } from "lucide-react"
+import { ActivityIcon, ForkliftIcon, BadgeCheckIcon, BellRingIcon, ClipboardPenIcon, FileQuestionIcon, ScaleIcon, ScanSearchIcon, BoxesIcon, Building2Icon, CarFrontIcon, ChevronRightIcon, LifeBuoyIcon, CalendarIcon, CalendarClockIcon, CalendarOffIcon, ClipboardCheckIcon, CalendarRangeIcon, ClipboardListIcon, CompassIcon, DiscIcon, DraftingCompassIcon, HandshakeIcon, HardHatIcon, KeyRoundIcon, SearchCheckIcon, ShieldCheckIcon, CheckSquareIcon, FileDownIcon, FileSpreadsheetIcon, FileMinusIcon, FilesIcon, FileTextIcon, FolderKanbanIcon, LandmarkIcon, LayoutDashboardIcon, LayoutGridIcon, MessageSquareIcon, NotebookPenIcon, PackageSearchIcon, ReceiptTextIcon, SettingsIcon, ShieldAlertIcon, SunriseIcon, TruckIcon, UserPlusIcon, UsersIcon, WalletCardsIcon, WrenchIcon } from "lucide-react"
 import { useLocale } from "@/components/providers/locale-provider"
 import { useAuthMe } from "@/hooks/useAuthMe"
 import { canAccessCrmPath, getSettingsLandingPath, isNavPathHidden } from "@/lib/route-access"
@@ -78,6 +78,7 @@ const ICONS: Record<NavEntryKey, React.ReactNode> = {
   documents: <FilesIcon />,
   tickets: <MessageSquareIcon />,
   absences: <CalendarOffIcon />,
+  fleet: <ForkliftIcon />,
   notes: <NotebookPenIcon />,
   exports: <FileDownIcon />,
   settings: <SettingsIcon />,
@@ -109,6 +110,8 @@ const PATH_ENTRIES: ReadonlyArray<{ key: NavEntryKey; url: string }> = [
   { key: "tenders", url: "/tenders" },
   { key: "planning", url: "/planning" },
   { key: "absences", url: "/team/absences" },
+  // Fleet & equipment (client request 18 Dec 2026): every sector, planning:view.
+  { key: "fleet", url: "/fleet" },
   { key: "quotes", url: "/quotes" },
   { key: "invoices", url: "/invoices" },
   // Client report 16 Dec 2026: every credit note in one place.
@@ -186,6 +189,7 @@ const sidebarMessages = {
       tenders: "Tenders",
       planning: "Planning",
       absences: "Absences",
+      fleet: "Fleet & equipment",
       quotes: "Quotes",
       notes: "Notes",
       expenses: "Expenses",
@@ -224,6 +228,7 @@ const sidebarMessages = {
       tenders: "Appels d'offres",
       planning: "Planning",
       absences: "Absences",
+      fleet: "Flotte & matériel",
       quotes: "Devis",
       notes: "Notes",
       expenses: "Dépenses",

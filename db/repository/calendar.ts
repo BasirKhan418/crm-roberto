@@ -17,14 +17,26 @@ import WorkshopResource from "@/db/models/WorkshopResource";
 import { recordAuditLog, recordEntityFieldDiff } from "@/db/repository/audit";
 import { projectVisibilityFilter } from "@/db/repository/project";
 import { emitActivityChanged } from "@/lib/activity-events";
-import { seesAllCalendarEvents, type CalendarEventType, type CalendarReminderChannel } from "@/lib/calendar/feed-rules";
+import { seesAllCalendarEvents, type CalendarEventScope, type CalendarEventType, type CalendarReminderChannel } from "@/lib/calendar/feed-rules";
+import Team from "@/db/models/Team";
+import { loadCompanyPlanningContext } from "@/db/repository/planning-settings";
+import { teamIdsOfUser } from "@/db/repository/team";
+import { invalidatePlanningCache } from "@/lib/planning/cache";
+import { eventInterval, findPlanningConflicts } from "@/db/repository/planning-conflicts";
+import type { PlanningConflict } from "@/lib/planning/conflicts";
+import {
+  INTERNAL_CATEGORY_DEFAULTS,
+  isBuiltInCategory,
+  type InternalEventVisibility,
+  type RecurrenceFrequency,
+} from "@/lib/planning/resources";
 import { createI18nKey } from "@/lib/i18n/messages";
 import { scopedFilter, type TenantScope } from "@/lib/tenant";
 import type { CreateCalendarEventInput, UpdateCalendarEventInput } from "@/validators/calendar.schema";
 
 type IdLike = string | mongoose.Types.ObjectId;
 type ObjectIdT = mongoose.Types.ObjectId;
-type Failure = { success: false; status: number; message: string; field?: string };
+type Failure = { success: false; status: number; message: string; field?: string; details?: { conflicts: PlanningConflict[] } };
 export type CalendarResult<T> = { success: true; data: T } | Failure;
 
 export type CalendarAccess = {
@@ -56,6 +68,18 @@ export type CalendarEventRow = {
   interventionType?: string | null;
   confirmationSentAt?: Date | null;
   reminders: CalendarReminder[];
+  /** Universal Planning spec (18 Dec 2026): General / Internal agenda, participants, availability, repeats, bookings. */
+  scope?: CalendarEventScope | null;
+  category?: string | null;
+  teamIds?: ObjectIdT[];
+  allStaff?: boolean;
+  visibility?: InternalEventVisibility | null;
+  blocksAvailability?: boolean;
+  recurrence?: { frequency: RecurrenceFrequency; interval?: number; until?: Date | null } | null;
+  resourceIds?: ObjectIdT[];
+  departmentKey?: string | null;
+  estimatedMinutes?: number | null;
+  batchId?: string | null;
   createdBy: ObjectIdT;
   updatedBy?: ObjectIdT | null;
   deletedAt?: Date | null;
@@ -73,19 +97,37 @@ function isValidId(value: unknown): value is string {
   return typeof value === "string" && /^[a-f0-9]{24}$/i.test(value);
 }
 
-/** null = every event; otherwise the caller's events (attendee or creator). */
-export function eventVisibilityFilter(access: CalendarAccess): Record<string, unknown> | null {
+/**
+ * null = every event; otherwise the caller's events (attendee or creator) and, Universal Planning spec §3 / §7.2, the
+ * internal events they may see: company-wide ones, and "participants" ones that invite all staff or one of their teams
+ * (`myTeamIds`). "managers" internal events: their attendees, creator and the calendar managers only.
+ */
+export function eventVisibilityFilter(access: CalendarAccess, myTeamIds: readonly ObjectIdT[] = []): Record<string, unknown> | null {
   if (seesAllCalendarEvents(access.role, access.canManage)) return null;
   if (!isValidId(access.userId)) return { _id: { $exists: false } };
   const me = oid(access.userId);
-  return { $or: [{ attendeeUserIds: me }, { createdBy: me }] };
+  return {
+    $or: [
+      { attendeeUserIds: me },
+      { createdBy: me },
+      { scope: "internal", visibility: "company" },
+      { scope: "internal", visibility: "participants", allStaff: true },
+      ...(myTeamIds.length ? [{ scope: "internal", visibility: "participants", teamIds: { $in: [...myTeamIds] } }] : []),
+    ],
+  };
+}
+
+/** The visibility filter with the caller's teams loaded (null = every event). */
+export async function eventVisibilityFilterFor(companyId: IdLike, access: CalendarAccess): Promise<Record<string, unknown> | null> {
+  if (seesAllCalendarEvents(access.role, access.canManage)) return null;
+  return eventVisibilityFilter(access, await teamIdsOfUser(oid(companyId), access.userId));
 }
 
 export async function findVisibleEvent(params: { companyId: IdLike; access: CalendarAccess; id: string }): Promise<CalendarEventRow | null> {
   if (!isValidId(params.id)) return null;
   await ConnectDb();
   const filter: Record<string, unknown> = { _id: oid(params.id), companyId: oid(params.companyId), deletedAt: null };
-  const visibility = eventVisibilityFilter(params.access);
+  const visibility = await eventVisibilityFilterFor(params.companyId, params.access);
   if (visibility) filter.$and = [visibility];
   return CalendarEvent.findOne(filter).lean<CalendarEventRow | null>();
 }
@@ -99,6 +141,9 @@ async function validateReferences(params: {
   projectId?: string | null;
   vehicleId?: string | null;
   resourceId?: string | null;
+  resourceIds?: string[];
+  teamIds?: string[];
+  category?: string | null;
   /** The appointment's customer after the save (the vehicle must be theirs). */
   ownerClientId?: string | null;
 }): Promise<Failure | null> {
@@ -129,7 +174,63 @@ async function validateReferences(params: {
   if (params.resourceId && !(await WorkshopResource.exists({ _id: oid(params.resourceId), companyId: params.companyId, archivedAt: null }))) {
     return fail(400, "garage.resources.errors.notFound", "resourceId");
   }
+  const resources = [...new Set(params.resourceIds ?? [])];
+  if (resources.length > 0) {
+    const found = await WorkshopResource.countDocuments({ _id: { $in: resources.map(oid) }, companyId: params.companyId, archivedAt: null });
+    if (found !== resources.length) return fail(400, "garage.resources.errors.notFound", "resourceIds");
+  }
+  const teams = [...new Set(params.teamIds ?? [])];
+  if (teams.length > 0) {
+    const found = await Team.countDocuments({ _id: { $in: teams.map(oid) }, companyId: params.companyId, archivedAt: null });
+    if (found !== teams.length) return fail(400, "planner.errors.teamNotFound", "teamIds");
+  }
+  if (params.category && !isBuiltInCategory(params.category)) {
+    const context = await loadCompanyPlanningContext(params.companyId);
+    if (!context.agenda.customCategories.some((row) => row.key === params.category)) return fail(400, "agenda.validation.invalidCategory", "category");
+  }
   return null;
+}
+
+/** Defaults of an internal category (built-in or the company's own). */
+async function categoryDefaults(companyId: ObjectIdT, category: string | null | undefined): Promise<{ blocks: boolean; allStaff: boolean; visibility: InternalEventVisibility }> {
+  if (category && isBuiltInCategory(category)) {
+    const defaults = INTERNAL_CATEGORY_DEFAULTS[category];
+    return { blocks: defaults.blocks, allStaff: defaults.allStaff, visibility: "company" };
+  }
+  if (category) {
+    const custom = (await loadCompanyPlanningContext(companyId)).agenda.customCategories.find((row) => row.key === category);
+    if (custom) return { blocks: custom.blocks, allStaff: false, visibility: custom.visibility };
+  }
+  return { blocks: false, allStaff: false, visibility: "company" };
+}
+
+/** resourceId (the first one, read by the garage screens) and resourceIds always agree. */
+function resourcesOf(resourceId: string | null | undefined, resourceIds: string[] | undefined): ObjectIdT[] {
+  return [...new Set([...(resourceId ? [resourceId] : []), ...(resourceIds ?? [])])].filter(isValidId).map(oid);
+}
+
+/**
+ * Universal Planning spec P05: a booking (resource, customer vehicle, reservation or planner booking) is refused when
+ * one of its people, resources or its vehicle is already taken at those hours. An ordinary appointment (no resource,
+ * no vehicle) and an internal event are never blocked: they only show in the agenda.
+ */
+async function bookingConflictFailure(params: {
+  companyId: ObjectIdT;
+  event: { type?: string | null; start: Date; end: Date; allDay?: boolean | null; attendeeUserIds: string[]; resourceIds: string[]; vehicleId: string | null; batchId?: string | null; projectId?: string | null };
+  excludeEventId?: string | null;
+  locale?: "en" | "fr";
+}): Promise<Failure | null> {
+  const { event } = params;
+  const reserving = event.type === "reservation" || event.resourceIds.length > 0 || Boolean(event.vehicleId) || Boolean(event.batchId);
+  if (!reserving) return null;
+  const conflicts = await findPlanningConflicts({
+    companyId: params.companyId,
+    candidate: { intervals: [eventInterval(event)], userIds: event.attendeeUserIds, resourceIds: event.resourceIds, vehicleId: event.vehicleId },
+    exclude: { eventIds: params.excludeEventId ? [params.excludeEventId] : [], batchId: event.batchId ?? null, repairOrderProjectId: event.projectId ?? null },
+    locale: params.locale,
+  });
+  if (conflicts.length === 0) return null;
+  return { success: false, status: 409, message: createI18nKey("planner.errors.conflict"), details: { conflicts } };
 }
 
 function normalizeReminders(reminders: Array<{ minutesBefore: number; channels: CalendarReminderChannel[] }> | undefined): CalendarReminder[] {
@@ -142,6 +243,11 @@ export async function createCalendarEvent(params: {
   access: CalendarAccess;
   input: CreateCalendarEventInput;
   ipAddress?: string | null;
+  /** Universal Planning spec: the booking this reservation belongs to (planning multi-resource booking). */
+  batchId?: string | null;
+  locale?: "en" | "fr";
+  /** The caller already checked the whole booking (planner bookings). */
+  skipConflictCheck?: boolean;
 }): Promise<CalendarResult<CalendarEventRow>> {
   await ConnectDb();
   const companyId = oid(params.companyId);
@@ -155,9 +261,33 @@ export async function createCalendarEvent(params: {
     projectId: input.projectId ?? null,
     vehicleId: input.vehicleId ?? null,
     resourceId: input.resourceId ?? null,
+    resourceIds: input.resourceIds,
+    teamIds: input.teamIds,
+    category: input.scope === "internal" ? (input.category ?? null) : null,
   });
   if (refError) return refError;
   const actor = oid(params.access.userId);
+  const internal = input.scope === "internal";
+  const defaults = internal ? await categoryDefaults(companyId, input.category) : null;
+  const resources = internal ? [] : resourcesOf(input.resourceId, input.resourceIds);
+  if (!internal && !params.skipConflictCheck) {
+    const conflict = await bookingConflictFailure({
+      companyId,
+      event: {
+        type: input.type ?? "appointment",
+        start: input.start,
+        end: input.end,
+        allDay: input.allDay,
+        attendeeUserIds: [...new Set(input.attendeeUserIds ?? [])],
+        resourceIds: resources.map(String),
+        vehicleId: input.vehicleId ?? null,
+        batchId: params.batchId ?? null,
+        projectId: input.projectId ?? null,
+      },
+      locale: params.locale,
+    });
+    if (conflict) return conflict;
+  }
   const created = (
     await CalendarEvent.create({
       companyId,
@@ -171,10 +301,21 @@ export async function createCalendarEvent(params: {
       attendeeUserIds: [...new Set(input.attendeeUserIds ?? [])].map(oid),
       clientId: input.clientId ? oid(input.clientId) : null,
       projectId: input.projectId ? oid(input.projectId) : null,
-      vehicleId: input.vehicleId ? oid(input.vehicleId) : null,
-      resourceId: input.resourceId ? oid(input.resourceId) : null,
-      interventionType: input.interventionType ?? null,
+      vehicleId: !internal && input.vehicleId ? oid(input.vehicleId) : null,
+      resourceId: resources[0] ?? null,
+      resourceIds: resources,
+      interventionType: internal ? null : (input.interventionType ?? null),
       reminders: normalizeReminders(input.reminders),
+      scope: internal ? "internal" : "general",
+      category: internal ? (input.category ?? "other") : null,
+      teamIds: [...new Set(input.teamIds ?? [])].map(oid),
+      allStaff: internal ? (input.allStaff ?? defaults?.allStaff ?? false) : false,
+      visibility: internal ? (input.visibility ?? defaults?.visibility ?? "company") : "company",
+      blocksAvailability: internal ? (input.blocksAvailability ?? defaults?.blocks ?? false) : false,
+      recurrence: internal && input.recurrence ? { frequency: input.recurrence.frequency, interval: input.recurrence.interval ?? 1, until: input.recurrence.until ?? null } : null,
+      departmentKey: input.departmentKey ?? null,
+      estimatedMinutes: input.estimatedMinutes ?? null,
+      batchId: params.batchId ?? null,
       createdBy: actor,
       updatedBy: actor,
     })
@@ -185,9 +326,10 @@ export async function createCalendarEvent(params: {
     companyId: String(companyId),
     action: "created",
     performedBy: params.access.userId,
-    newValue: { title: created.title, start: created.start.toISOString(), end: created.end.toISOString() },
+    newValue: { title: created.title, start: created.start.toISOString(), end: created.end.toISOString(), scope: created.scope ?? "general" },
     ipAddress: params.ipAddress,
   });
+  await invalidatePlanningCache(companyId);
   emitActivityChanged({ userId: params.access.userId, type: "created" });
   return { success: true, data: created };
 }
@@ -208,6 +350,15 @@ function auditable(row: CalendarEventRow): Record<string, unknown> {
     resourceId: row.resourceId ? String(row.resourceId) : null,
     interventionType: row.interventionType ?? null,
     reminders: (row.reminders ?? []).map((reminder) => ({ minutesBefore: reminder.minutesBefore, channels: reminder.channels })),
+    category: row.category ?? null,
+    teamIds: (row.teamIds ?? []).map(String),
+    allStaff: Boolean(row.allStaff),
+    visibility: row.visibility ?? "company",
+    blocksAvailability: Boolean(row.blocksAvailability),
+    recurrence: row.recurrence ? { frequency: row.recurrence.frequency, interval: row.recurrence.interval ?? 1, until: row.recurrence.until ? new Date(row.recurrence.until).toISOString() : null } : null,
+    resourceIds: (row.resourceIds ?? []).map(String),
+    departmentKey: row.departmentKey ?? null,
+    estimatedMinutes: row.estimatedMinutes ?? null,
   };
 }
 
@@ -218,6 +369,9 @@ export async function updateCalendarEvent(params: {
   id: string;
   input: UpdateCalendarEventInput;
   ipAddress?: string | null;
+  locale?: "en" | "fr";
+  /** The caller already checked the whole booking (planner bookings). */
+  skipConflictCheck?: boolean;
 }): Promise<CalendarResult<CalendarEventRow>> {
   const companyId = oid(params.companyId);
   const existing = await findVisibleEvent(params);
@@ -236,9 +390,16 @@ export async function updateCalendarEvent(params: {
     vehicleId:
       input.vehicleId !== undefined ? input.vehicleId ?? null : input.clientId !== undefined && existing.vehicleId ? String(existing.vehicleId) : null,
     resourceId: input.resourceId !== undefined && (input.resourceId ?? null) !== (existing.resourceId ? String(existing.resourceId) : null) ? input.resourceId : null,
+    resourceIds: input.resourceIds?.filter((id) => !(existing.resourceIds ?? []).some((old) => String(old) === id)),
+    teamIds: input.teamIds?.filter((id) => !(existing.teamIds ?? []).some((old) => String(old) === id)),
+    category: existing.scope === "internal" && input.category !== undefined && input.category !== existing.category ? input.category : null,
     ownerClientId: input.clientId !== undefined ? input.clientId ?? null : existing.clientId ? String(existing.clientId) : null,
   });
   if (refError) return refError;
+  const internal = existing.scope === "internal";
+  if (internal && ((input.vehicleId ?? null) !== null || (input.resourceId ?? null) !== null || (input.resourceIds?.length ?? 0) > 0)) {
+    return fail(400, "agenda.validation.notForInternal", input.vehicleId ? "vehicleId" : "resourceIds");
+  }
 
   const set: Record<string, unknown> = { updatedBy: oid(params.access.userId) };
   if (input.title !== undefined) set.title = input.title;
@@ -252,12 +413,65 @@ export async function updateCalendarEvent(params: {
   if (input.clientId !== undefined) set.clientId = input.clientId ? oid(input.clientId) : null;
   if (input.projectId !== undefined) set.projectId = input.projectId ? oid(input.projectId) : null;
   if (input.vehicleId !== undefined) set.vehicleId = input.vehicleId ? oid(input.vehicleId) : null;
-  if (input.resourceId !== undefined) set.resourceId = input.resourceId ? oid(input.resourceId) : null;
+  if (input.resourceId !== undefined || input.resourceIds !== undefined) {
+    // One list: an explicit resourceIds wins; a resourceId alone (the garage form) replaces the first resource.
+    const resources =
+      input.resourceIds !== undefined
+        ? resourcesOf(input.resourceId !== undefined ? input.resourceId : null, input.resourceIds)
+        : resourcesOf(input.resourceId ?? null, (existing.resourceIds ?? []).map(String).filter((id) => id !== String(existing.resourceId ?? "")));
+    set.resourceIds = resources;
+    set.resourceId = resources[0] ?? null;
+  }
   if (input.interventionType !== undefined) set.interventionType = input.interventionType ?? null;
+  // Universal Planning spec: the scope of an event never changes (General ↔ Internal = a new event).
+  if (internal) {
+    if (input.category !== undefined) set.category = input.category ?? "other";
+    if (input.allStaff !== undefined) set.allStaff = input.allStaff;
+    if (input.visibility !== undefined) set.visibility = input.visibility;
+    if (input.blocksAvailability !== undefined) set.blocksAvailability = input.blocksAvailability;
+    if (input.recurrence !== undefined) set.recurrence = input.recurrence ? { frequency: input.recurrence.frequency, interval: input.recurrence.interval ?? 1, until: input.recurrence.until ?? null } : null;
+  }
+  if (input.teamIds !== undefined) set.teamIds = [...new Set(input.teamIds)].map(oid);
+  if (input.departmentKey !== undefined) set.departmentKey = input.departmentKey ?? null;
+  if (input.estimatedMinutes !== undefined) set.estimatedMinutes = input.estimatedMinutes ?? null;
 
   const start = (set.start ?? existing.start) as Date;
   const end = (set.end ?? existing.end) as Date;
   if (new Date(end).getTime() < new Date(start).getTime()) return fail(400, "calendar.validation.endBeforeStart", "end");
+
+  if (!internal && !params.skipConflictCheck) {
+    const attendees = ((set.attendeeUserIds ?? existing.attendeeUserIds ?? []) as unknown[]).map(String);
+    const resources = ((set.resourceIds ?? existing.resourceIds ?? (existing.resourceId ? [existing.resourceId] : [])) as unknown[]).map(String);
+    const vehicle = set.vehicleId !== undefined ? (set.vehicleId ? String(set.vehicleId) : null) : existing.vehicleId ? String(existing.vehicleId) : null;
+    // Only a change of time, people, resources or vehicle is checked (an old overlap never blocks editing a note).
+    const changed =
+      new Date(start).getTime() !== new Date(existing.start).getTime() ||
+      new Date(end).getTime() !== new Date(existing.end).getTime() ||
+      (set.allDay !== undefined && set.allDay !== existing.allDay) ||
+      attendees.some((id) => !(existing.attendeeUserIds ?? []).map(String).includes(id)) ||
+      resources.some((id) => !(existing.resourceIds ?? []).map(String).includes(id) && id !== String(existing.resourceId ?? "")) ||
+      vehicle !== (existing.vehicleId ? String(existing.vehicleId) : null) ||
+      (set.type !== undefined && set.type !== existing.type);
+    if (changed) {
+      const conflict = await bookingConflictFailure({
+        companyId,
+        event: {
+          type: (set.type ?? existing.type) as string,
+          start: new Date(start),
+          end: new Date(end),
+          allDay: (set.allDay ?? existing.allDay) as boolean,
+          attendeeUserIds: attendees,
+          resourceIds: resources,
+          vehicleId: vehicle,
+          batchId: existing.batchId ?? null,
+          projectId: set.projectId !== undefined ? (set.projectId ? String(set.projectId) : null) : existing.projectId ? String(existing.projectId) : null,
+        },
+        excludeEventId: String(existing._id),
+        locale: params.locale,
+      });
+      if (conflict) return conflict;
+    }
+  }
 
   // New reminders, or a moved start, re-arm every reminder (they are relative to the start).
   const startMoved = input.start !== undefined && new Date(input.start).getTime() !== new Date(existing.start).getTime();
@@ -275,6 +489,7 @@ export async function updateCalendarEvent(params: {
     next: auditable(updated),
     ipAddress: params.ipAddress,
   });
+  await invalidatePlanningCache(companyId);
   emitActivityChanged({ userId: params.access.userId, type: "updated" });
   return { success: true, data: updated };
 }
@@ -295,6 +510,7 @@ export async function softDeleteCalendarEvent(params: { companyId: IdLike; acces
     oldValue: { title: existing.title, start: new Date(existing.start).toISOString() },
     ipAddress: params.ipAddress,
   });
+  await invalidatePlanningCache(companyId);
   emitActivityChanged({ userId: params.access.userId, type: "deleted" });
   return { success: true, data: { _id: String(existing._id) } };
 }

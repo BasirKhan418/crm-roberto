@@ -160,6 +160,11 @@ function buildActivityPath(item: ActivityItem): string | null {
     return '/settings/modules';
   }
 
+  // Fleet & equipment: deadline reminders open the resource.
+  if (item.entityType === 'fleet') {
+    return item.entityId ? `/fleet/${encodeURIComponent(item.entityId)}` : '/fleet';
+  }
+
   const basePathByEntity: Record<string, string> = {
     quote: 'quotes',
     invoice: 'invoices',

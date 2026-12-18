@@ -137,6 +137,16 @@ const UserSchema = new mongoose.Schema({
       type: String,
       default: null,
     },
+    // Universal Planning spec (18 Dec 2026): department (Settings → Planning) and birth date (internal agenda:
+    // day and month only, shown per the company's birthday setting; the year is never displayed).
+    departmentKey: {
+      type: String,
+      default: null,
+    },
+    birthDate: {
+      type: Date,
+      default: null,
+    },
     notificationPrefs: {
       push: { type: Boolean, default: true },
       email: { type: Boolean, default: true },

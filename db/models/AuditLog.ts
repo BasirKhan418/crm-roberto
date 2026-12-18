@@ -17,7 +17,9 @@ const AuditLogSchema = new mongoose.Schema(
         // Garage sector: customer / insurer portal access links.
         "portalAccess",
         // Site journal (add only): daily site reports of a project.
-        "dailyReport"],
+        "dailyReport",
+        // Universal Planning spec (18 Dec 2026): teams.
+        "team"],
       required: true,
       index: true,
     },

@@ -101,13 +101,18 @@ const ActivityLogSchema = new mongoose.Schema(
         "licence_renewal_reminder",
         // Garage sector (append only)
         "vehicle_reminder",
+        // Universal Planning (append only)
+        "assignment_changed",
+        "assignment_cancelled",
+        // Fleet & equipment (append only)
+        "fleet_deadline",
       ],
     },
 
     entityType: {
       type: String,
       // M03 appends project, task, calendar.
-      enum: ["client", "supplier", "note", "product", "quote", "invoice", "reminder", "recurrence", "ticket", "project", "task", "calendar", "assignment", "absence", "checklist", "material", "purchaseOrder", "media", "thread", "progress", "amendment", "invoiceSchedule", "completionReport", "subscription", "vehicle"],
+      enum: ["client", "supplier", "note", "product", "quote", "invoice", "reminder", "recurrence", "ticket", "project", "task", "calendar", "assignment", "absence", "checklist", "material", "purchaseOrder", "media", "thread", "progress", "amendment", "invoiceSchedule", "completionReport", "subscription", "vehicle", "fleet"],
       required: true,
     },
 

@@ -228,13 +228,13 @@ async function hashStream(stream: Readable): Promise<{ ok: true; size: number; s
   return { ok: true, size, sha256: hash.digest("hex") };
 }
 
-type StoredVersion = { storageKey: string; fileName: string; mimeType: string; size: number; sha256: string };
+export type StoredVersion = { storageKey: string; fileName: string; mimeType: string; size: number; sha256: string };
 
 /**
  * The key must be one of the company's document keys (else 400), not yet used by another version (409), and the
  * object must exist in storage (else 400). Size and sha256 come from the stored bytes, never from the client.
  */
-async function inspectUploadedObject(params: {
+export async function inspectUploadedObject(params: {
   companyId: ObjectIdT;
   storageKey: string;
   fileName?: string;

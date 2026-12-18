@@ -35,6 +35,7 @@ const MODULE_PATHS: ReadonlyArray<readonly [string, string]> = [
   ["/tenders", "tenders"],
   ["/planning", "planning"],
   ["/team", "absences"],
+  ["/fleet", "planning"],
   ["/materials", "materials"],
   ["/purchase-orders", "purchaseOrders"],
   ["/notes", "notes"],

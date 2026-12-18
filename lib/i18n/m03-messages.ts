@@ -636,6 +636,9 @@ export const m03Messages = {
         follow_up: 'Follow-ups',
         project_start: 'Project start',
         project_end: 'Project end',
+        internal_event: 'Internal events',
+        absence: 'Absences',
+        birthday: 'Birthdays',
       },
       types: {
         appointment: 'Appointment',
@@ -643,6 +646,7 @@ export const m03Messages = {
         meeting: 'Meeting',
         reminder: 'Reminder',
         other: 'Other',
+        reservation: 'Reservation',
       },
       notification: {
         reminderTitle: 'Reminder: {title}',
@@ -1522,6 +1526,9 @@ export const m03Messages = {
         follow_up: 'Relances',
         project_start: 'Début de projet',
         project_end: 'Fin de projet',
+        internal_event: 'Événements internes',
+        absence: 'Absences',
+        birthday: 'Anniversaires',
       },
       types: {
         appointment: 'Rendez-vous',
@@ -1529,6 +1536,7 @@ export const m03Messages = {
         meeting: 'Réunion',
         reminder: 'Rappel',
         other: 'Autre',
+        reservation: 'Réservation',
       },
       notification: {
         reminderTitle: 'Rappel : {title}',

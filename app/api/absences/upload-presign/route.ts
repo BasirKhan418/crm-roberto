@@ -9,13 +9,13 @@ import { buildValidationError } from "@/utils/api/validation";
 import { absencePresignSchema } from "@/validators/absence.schema";
 
 /**
- * POST /api/absences/upload-presign (absences:create, feature construction): checks the declared file (PDF, JPEG,
+ * POST /api/absences/upload-presign (absences:create, feature businessCenter): checks the declared file (PDF, JPEG,
  * PNG, HEIC; ≤ 10 MB) and returns a presigned PUT (≤ 300 s) for companies/<companyId>/absences/<yyyy>/<mm>/<uuid>-<name>.
  * The key is then sent as attachment.storageKey with POST /api/absences. The company comes from the session only.
  */
 export async function POST(request: NextRequest) {
   try {
-    const auth = await authorizeCompanyRoute({ moduleKey: "absences", action: "create", feature: "construction" });
+    const auth = await authorizeCompanyRoute({ moduleKey: "absences", action: "create", feature: "businessCenter" });
     if (!auth.success) return auth.response;
     const parsed = absencePresignSchema.safeParse(await readJson(request));
     if (!parsed.success) return NextResponse.json(buildValidationError(parsed.error), { status: 400 });

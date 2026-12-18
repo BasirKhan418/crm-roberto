@@ -343,6 +343,24 @@ export const ROUTE_CLASSIFICATION: Record<string, RouteClass> = {
   "/api/projects/[id]/work-items": "company",
   // M05/B1: planning + dated assignments (feature construction)
   "/api/planning": "company",
+  // Universal Planning spec (18 Dec 2026): planner board, multi-resource bookings, conflict pre-check, teams,
+  // Settings → Planning and the planning profile of a member.
+  "/api/planning/board": "company",
+  "/api/planning/bookings": "company",
+  "/api/planning/bookings/[ref]": "company",
+  "/api/planning/conflicts": "company",
+  "/api/teams": "company",
+  "/api/teams/[id]": "company",
+  "/api/settings/planning": "company",
+  "/api/settings/planning/people": "company",
+  "/api/settings/users/[id]/planning-profile": "company",
+  // Fleet & equipment (client request 18 Dec 2026).
+  "/api/fleet": "company",
+  "/api/fleet/[id]": "company",
+  "/api/fleet/[id]/documents": "company",
+  "/api/fleet/[id]/documents/[documentId]": "company",
+  "/api/fleet/[id]/documents/[documentId]/download": "company",
+  "/api/fleet/[id]/documents/upload-url": "company",
   "/api/projects/[id]/assignments": "company",
   "/api/projects/[id]/assignments/[assignmentId]": "company",
   // M05/B2: absence requests (feature construction; the attachment is private to its owner and absences:manage)

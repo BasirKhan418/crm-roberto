@@ -273,6 +273,7 @@ describe("company routes", () => {
       "garage",
       "carpenter",
       "gardener",
+      "architecture",
     ]);
     expect(body.items[0]).toMatchObject({ icon: "HardHat", version: 1, counts: { customFields: 7, workflows: 1, terminology: 4, productUnits: 9, dashboardWidgets: 4 } });
     expect(body.current).toEqual({ industryKey: null, appliedTemplates: [] });

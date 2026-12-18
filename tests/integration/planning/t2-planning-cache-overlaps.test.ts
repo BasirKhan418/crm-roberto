@@ -3,8 +3,8 @@
  *  - planning cache invalidation (x-planning-cache) by every absence transition (create, approve, reject, cancel) and
  *    by assignment PATCH / DELETE: the next GET is a miss AND shows the change; only the writer's company is dropped;
  *    rejected / cancelled absences never reach the planning;
- *  - double_booked warnings table: adjacent days (no overlap), same-day boundary, same project, deleted, another
- *    person, several overlaps, PATCH moving into / out of an overlap;
+ *  - double bookings (Universal Planning P05): adjacent days allowed, overlapping days refused (409 naming every
+ *    conflicting assignment), other hours of the same day allowed with a warning, PATCH into / out of an overlap;
  *  - absence overlap 409 table: pending / approved block, adjacent days and rejected / cancelled do not, half days of
  *    the same date still overlap, re-request after cancel / reject.
  */
@@ -13,6 +13,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vites
 
 import AbsenceRequest from "@/db/models/AbsenceRequest";
 import Company from "@/db/models/Company";
+import ProjectAssignment from "@/db/models/ProjectAssignment";
 import { memoryPlanningCacheSize, planningCacheKey, writePlanningCache } from "@/lib/planning/cache";
 import { makeAbsence, makeAssignment, makeClient, makeProject, makeUser } from "@/tests/setup/factories";
 import { clearDb, startMongo, stopMongo } from "@/tests/setup/mongo";
@@ -192,49 +193,78 @@ describe("planning cache invalidation through the routes", () => {
   });
 });
 
-describe("double_booked warnings", () => {
-  const post = async (projectId: string, body: Record<string, unknown>) => {
+describe("double bookings (Universal Planning P05: refused at overlapping hours, informative warning otherwise)", () => {
+  const send = async (projectId: string, body: Record<string, unknown>) => {
     session.user = A.admin;
-    const response = await createAssignmentRoute(request(`/api/projects/${projectId}/assignments`, "POST", { userId: A.technician.id, ...body }), idParams(projectId));
+    return createAssignmentRoute(request(`/api/projects/${projectId}/assignments`, "POST", { userId: A.technician.id, ...body }), idParams(projectId));
+  };
+  const post = async (projectId: string, body: Record<string, unknown>) => {
+    const response = await send(projectId, body);
     expect(response.status).toBe(201);
     return (await response.json()) as { item: { _id: string }; warnings: Array<{ code: string; assignmentId: string; startDate: string; endDate: string }> };
   };
+  const refused = async (projectId: string, body: Record<string, unknown>) => {
+    const response = await send(projectId, body);
+    expect(response.status).toBe(409);
+    const payload = (await response.json()) as { message: string; conflicts: Array<{ resourceType: string; resourceId: string; source: string; sourceId: string }> };
+    expect(payload.message).toBe("__i18n__:planner.errors.conflict");
+    return payload.conflicts;
+  };
 
   it.each([
-    ["the day before the existing one (adjacent, no overlap)", "2026-12-07", "2026-12-09", 0],
-    ["the day after the existing one (adjacent, no overlap)", "2026-12-16", "2026-12-20", 0],
-    ["ending on its first day (same-day boundary)", "2026-12-01", "2026-12-10", 1],
-    ["starting on its last day (same-day boundary)", "2026-12-15", "2026-12-15", 1],
-    ["inside it", "2026-12-11", "2026-12-12", 1],
-    ["around it", "2026-12-01", "2026-12-31", 1],
-  ])("on another site %s → %i warning(s)", async (_label, startDate, endDate, count) => {
-    const existing = await makeAssignment({ companyId: A.companyId, projectId: otherProjectA, userId: A.technician.id, createdBy: A.admin.id, startDate: "2026-12-10", endDate: "2026-12-15" });
-    const { warnings } = await post(projectA, { startDate, endDate });
-    expect(warnings).toHaveLength(count);
-    if (count) expect(warnings[0]).toMatchObject({ code: "double_booked", assignmentId: String(existing._id), startDate: "2026-12-10", endDate: "2026-12-15" });
+    ["the day before the existing one (adjacent, no overlap)", "2026-12-07", "2026-12-09"],
+    ["the day after the existing one (adjacent, no overlap)", "2026-12-16", "2026-12-20"],
+  ])("on another site %s → 201 without warning", async (_label, startDate, endDate) => {
+    await makeAssignment({ companyId: A.companyId, projectId: otherProjectA, userId: A.technician.id, createdBy: A.admin.id, startDate: "2026-12-10", endDate: "2026-12-15" });
+    expect((await post(projectA, { startDate, endDate })).warnings).toEqual([]);
   });
 
-  it("no warning for the same site, a deleted assignment, another person or another company's records", async () => {
-    await makeAssignment({ companyId: A.companyId, projectId: projectA, userId: A.technician.id, createdBy: A.admin.id, startDate: "2026-12-10", endDate: "2026-12-10" });
+  it.each([
+    ["ending on its first day (same-day boundary)", "2026-12-01", "2026-12-10"],
+    ["starting on its last day (same-day boundary)", "2026-12-15", "2026-12-15"],
+    ["inside it", "2026-12-11", "2026-12-12"],
+    ["around it", "2026-12-01", "2026-12-31"],
+  ])("on another site %s → 409 naming the existing assignment, nothing saved", async (_label, startDate, endDate) => {
+    const existing = await makeAssignment({ companyId: A.companyId, projectId: otherProjectA, userId: A.technician.id, createdBy: A.admin.id, startDate: "2026-12-10", endDate: "2026-12-15" });
+    const conflicts = await refused(projectA, { startDate, endDate });
+    expect(conflicts).toEqual([expect.objectContaining({ resourceType: "person", resourceId: A.technician.id, source: "assignment", sourceId: String(existing._id) })]);
+    expect(await ProjectAssignment.countDocuments({ projectId: projectA })).toBe(0);
+  });
+
+  it("the same day at other hours → 201 with an informative warning", async () => {
+    const existing = await makeAssignment({ companyId: A.companyId, projectId: otherProjectA, userId: A.technician.id, createdBy: A.admin.id, startDate: "2026-12-10", endDate: "2026-12-10", startTime: "07:00" });
+    await ProjectAssignment.updateOne({ _id: existing._id }, { $set: { endTime: "11:00" } });
+    const { warnings } = await post(projectA, { startDate: "2026-12-10", endDate: "2026-12-10", startTime: "13:00", endTime: "16:00" });
+    expect(warnings).toEqual([expect.objectContaining({ code: "double_booked", assignmentId: String(existing._id) })]);
+  });
+
+  it("a deleted assignment, another person or another company's records never block", async () => {
     await makeAssignment({ companyId: A.companyId, projectId: otherProjectA, userId: A.technician.id, createdBy: A.admin.id, startDate: "2026-12-10", endDate: "2026-12-10", deletedAt: new Date() });
     await makeAssignment({ companyId: A.companyId, projectId: otherProjectA, userId: A.admin.id, createdBy: A.admin.id, startDate: "2026-12-10", endDate: "2026-12-10" });
     expect((await post(projectA, { startDate: "2026-12-10", endDate: "2026-12-10" })).warnings).toEqual([]);
   });
 
-  it("lists every overlapping assignment on other sites", async () => {
-    await makeAssignment({ companyId: A.companyId, projectId: otherProjectA, userId: A.technician.id, createdBy: A.admin.id, startDate: "2026-12-08", endDate: "2026-12-08" });
-    await makeAssignment({ companyId: A.companyId, projectId: otherProjectA, userId: A.technician.id, createdBy: A.admin.id, startDate: "2026-12-11", endDate: "2026-12-12" });
-    const { warnings } = await post(projectA, { startDate: "2026-12-07", endDate: "2026-12-11" });
-    expect(warnings.map((warning) => warning.startDate).sort()).toEqual(["2026-12-08", "2026-12-11"]);
+  it("the same person twice on the same site at the same hours is refused too", async () => {
+    await makeAssignment({ companyId: A.companyId, projectId: projectA, userId: A.technician.id, createdBy: A.admin.id, startDate: "2026-12-10", endDate: "2026-12-10" });
+    expect(await refused(projectA, { startDate: "2026-12-10", endDate: "2026-12-10" })).toHaveLength(1);
   });
 
-  it("PATCH reports the warnings of the new dates and never warns about the assignment itself", async () => {
+  it("lists every overlapping assignment", async () => {
+    const first = await makeAssignment({ companyId: A.companyId, projectId: otherProjectA, userId: A.technician.id, createdBy: A.admin.id, startDate: "2026-12-08", endDate: "2026-12-08" });
+    const second = await makeAssignment({ companyId: A.companyId, projectId: otherProjectA, userId: A.technician.id, createdBy: A.admin.id, startDate: "2026-12-11", endDate: "2026-12-12" });
+    const conflicts = await refused(projectA, { startDate: "2026-12-07", endDate: "2026-12-11" });
+    expect([...new Set(conflicts.map((conflict) => conflict.sourceId))].sort()).toEqual([String(first._id), String(second._id)].sort());
+  });
+
+  it("PATCH into an overlap is refused (the assignment keeps its dates), out of it is accepted", async () => {
     await makeAssignment({ companyId: A.companyId, projectId: otherProjectA, userId: A.technician.id, createdBy: A.admin.id, startDate: "2026-12-20", endDate: "2026-12-21" });
     const { item, warnings } = await post(projectA, { startDate: "2026-12-07", endDate: "2026-12-08" });
     expect(warnings).toEqual([]);
     const into = await patchAssignmentRoute(request(`/api/projects/${projectA}/assignments/${item._id}`, "PATCH", { endDate: "2026-12-20" }), pairParams(projectA, item._id));
-    expect((await into.json()).warnings).toHaveLength(1);
+    expect(into.status).toBe(409);
+    expect((await ProjectAssignment.findById(item._id).lean<{ endDate: Date }>())!.endDate.toISOString().slice(0, 10)).toBe("2026-12-08");
     const out = await patchAssignmentRoute(request(`/api/projects/${projectA}/assignments/${item._id}`, "PATCH", { endDate: "2026-12-19" }), pairParams(projectA, item._id));
+    expect(out.status).toBe(200);
     expect((await out.json()).warnings).toEqual([]);
   });
 });

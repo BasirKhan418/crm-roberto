@@ -6,7 +6,11 @@ import type { CompanyFeatureFlags, CompanyFeatureKey } from "@/lib/company-featu
 import { BUSINESS_TIME_ZONE, zonedParts } from "@/lib/tasks/dates";
 
 /** Manual entry types and reminder channels (CalendarEvent, M03 §4.3). */
-export const CALENDAR_EVENT_TYPES = ["appointment", "site_visit", "meeting", "reminder", "other"] as const;
+/** Append-only. "reservation": equipment / vehicles reserved from the planning (shown in the planning, not the agenda). */
+export const CALENDAR_EVENT_TYPES = ["appointment", "site_visit", "meeting", "reminder", "other", "reservation"] as const;
+/** Universal Planning spec §3: the General agenda (client appointments, bookings) and the Internal one. */
+export const CALENDAR_EVENT_SCOPES = ["general", "internal"] as const;
+export type CalendarEventScope = (typeof CALENDAR_EVENT_SCOPES)[number];
 export type CalendarEventType = (typeof CALENDAR_EVENT_TYPES)[number];
 export const CALENDAR_REMINDER_CHANNELS = ["in_app", "email"] as const;
 export type CalendarReminderChannel = (typeof CALENDAR_REMINDER_CHANNELS)[number];
@@ -20,8 +24,25 @@ export const CALENDAR_SOURCES = [
   "follow_up",
   "project_start",
   "project_end",
+  // Universal Planning spec (18 Dec 2026, §3): the Internal agenda. Internal events (meetings, training, closures…),
+  // the staff's absences (read from the absence requests, never copied) and birthdays.
+  "internal_event",
+  "absence",
+  "birthday",
 ] as const;
 export type CalendarSource = (typeof CALENDAR_SOURCES)[number];
+
+/** Agenda modes (§3.1): General = the sources that existed before; Internal = staff events; All = both. */
+export const GENERAL_CALENDAR_SOURCES = ["event", "quote_expiry", "invoice_due", "task_due", "supplier_payment_due", "follow_up", "project_start", "project_end"] as const satisfies readonly CalendarSource[];
+export const INTERNAL_CALENDAR_SOURCES = ["internal_event", "absence", "birthday"] as const satisfies readonly CalendarSource[];
+export const AGENDA_MODES = ["general", "internal", "all"] as const;
+export type AgendaMode = (typeof AGENDA_MODES)[number];
+
+export function sourcesOfMode(mode: AgendaMode): CalendarSource[] {
+  if (mode === "general") return [...GENERAL_CALENDAR_SOURCES];
+  if (mode === "internal") return [...INTERNAL_CALENDAR_SOURCES];
+  return [...CALENDAR_SOURCES];
+}
 
 export type CalendarModuleKey = "calendar" | "quotes" | "invoices" | "tasks" | "expenses" | "clients" | "projects";
 
@@ -35,6 +56,10 @@ export const SOURCE_MODULE: Record<CalendarSource, CalendarModuleKey> = {
   follow_up: "clients",
   project_start: "projects",
   project_end: "projects",
+  // Every member who sees the agenda sees who is unavailable; the absence TYPE is masked (lib/absences/privacy.ts).
+  internal_event: "calendar",
+  absence: "calendar",
+  birthday: "calendar",
 };
 
 /** Company feature a source needs on top of the module permission. */
@@ -44,6 +69,9 @@ export const SOURCE_FEATURE: Partial<Record<CalendarSource, CompanyFeatureKey>> 
   project_start: "businessCenter",
   project_end: "businessCenter",
   supplier_payment_due: "expenses",
+  internal_event: "businessCenter",
+  absence: "businessCenter",
+  birthday: "businessCenter",
 };
 
 /** Default colour token per source (UI maps them to Tailwind classes; text label always shown too). */
@@ -56,6 +84,9 @@ export const SOURCE_COLOR: Record<CalendarSource, string> = {
   follow_up: "cyan",
   project_start: "slate",
   project_end: "slate",
+  internal_event: "indigo",
+  absence: "orange",
+  birthday: "pink",
 };
 
 export const CALENDAR_MAX_RANGE_DAYS = 92;
@@ -65,13 +96,16 @@ export function isCalendarSource(value: unknown): value is CalendarSource {
   return typeof value === "string" && (CALENDAR_SOURCES as readonly string[]).includes(value);
 }
 
-/** Sources the caller may see: requested (or all) ∩ module view permission ∩ enabled feature. */
+/**
+ * Sources the caller may see: requested (or the General ones: dashboards and the Google / Outlook subscription keep
+ * exactly what they showed before the Internal agenda) ∩ module view permission ∩ enabled feature.
+ */
 export function allowedCalendarSources(params: {
   requested?: readonly CalendarSource[] | null;
   canView: (module: CalendarModuleKey) => boolean;
   featureFlags: Partial<CompanyFeatureFlags>;
 }): CalendarSource[] {
-  const wanted = params.requested && params.requested.length > 0 ? params.requested : CALENDAR_SOURCES;
+  const wanted: readonly CalendarSource[] = params.requested && params.requested.length > 0 ? params.requested : GENERAL_CALENDAR_SOURCES;
   return CALENDAR_SOURCES.filter((source) => {
     if (!wanted.includes(source)) return false;
     const feature = SOURCE_FEATURE[source];

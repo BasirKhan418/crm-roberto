@@ -301,8 +301,10 @@ describe("company scoping", () => {
     expect((await AbsenceRequest.findOne({ _id: foreign._id }).lean<{ status: string }>())!.status).toBe("pending");
   });
 
-  it("feature off → 403 Feature disabled", async () => {
+  it("open without the Construction module (Universal Planning: every sector); Business Center off → 403 Feature disabled", async () => {
     await Company.updateOne({ _id: A.companyId }, { $set: { "featureFlags.construction": false } });
+    expect((await list()).status).toBe(200);
+    await Company.updateOne({ _id: A.companyId }, { $set: { "featureFlags.businessCenter": false } });
     const response = await list();
     expect(response.status).toBe(403);
     expect((await response.json()).message).toBe("Feature disabled");

@@ -9,13 +9,13 @@ import { getClientIp } from "@/utils/api/request";
 import { absenceListQuerySchema, createAbsenceSchema } from "@/validators/absence.schema";
 
 /**
- * GET /api/absences?scope=mine|team&status&type&from&to&userId&page&limit (absences:view, feature construction).
+ * GET /api/absences?scope=mine|team&status&type&from&to&userId&page&limit (absences:view, feature businessCenter).
  * "mine" = the caller's own requests; "team" needs absences:manage or view-only access (M05-D2), else 403.
  * Pending first, then by start date (newest first).
  */
 export async function GET(request: NextRequest) {
   try {
-    const auth = await authorizeCompanyRoute({ moduleKey: "absences", action: "view", feature: "construction" });
+    const auth = await authorizeCompanyRoute({ moduleKey: "absences", action: "view", feature: "businessCenter" });
     if (!auth.success) return auth.response;
     const parsed = absenceListQuerySchema.safeParse(Object.fromEntries(request.nextUrl.searchParams));
     if (!parsed.success) return NextResponse.json(buildValidationError(parsed.error), { status: 400 });
@@ -31,13 +31,13 @@ export async function GET(request: NextRequest) {
 }
 
 /**
- * POST /api/absences (absences:create, feature construction): requests an absence for the caller, or (absences:manage)
+ * POST /api/absences (absences:create, feature businessCenter): requests an absence for the caller, or (absences:manage)
  * for another member via `userId`. A manager may record someone's sickness as approved directly (status "approved");
  * any other status in the body is ignored. Overlapping pending/approved request of the same person → 409 absence_overlap.
  */
 export async function POST(request: NextRequest) {
   try {
-    const auth = await authorizeCompanyRoute({ moduleKey: "absences", action: "create", feature: "construction" });
+    const auth = await authorizeCompanyRoute({ moduleKey: "absences", action: "create", feature: "businessCenter" });
     if (!auth.success) return auth.response;
     const parsed = createAbsenceSchema.safeParse(await readJson(request));
     if (!parsed.success) return NextResponse.json(buildValidationError(parsed.error), { status: 400 });

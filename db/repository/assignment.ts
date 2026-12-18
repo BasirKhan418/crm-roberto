@@ -16,12 +16,15 @@ import { createI18nKey, translate } from "@/lib/i18n/messages";
 import { notifyUsers } from "@/lib/notifications/notify";
 import { invalidateConstructionDashboard } from "@/lib/construction/dashboard-cache";
 import { invalidatePlanningCache } from "@/lib/planning/cache";
+import { assignmentCandidate, findPlanningConflicts } from "@/db/repository/planning-conflicts";
+import { loadCompanyPlanningContext } from "@/db/repository/planning-settings";
+import type { PlanningConflict } from "@/lib/planning/conflicts";
 import { addDays, ASSIGNMENT_MAX_DAYS, dateToDay, dayToDate, type AssignmentRole } from "@/lib/planning/constants";
 import type { CreateAssignmentInput, UpdateAssignmentInput } from "@/validators/planning.schema";
 
 type ObjectIdT = mongoose.Types.ObjectId;
 type IdLike = string | ObjectIdT;
-type Failure = { success: false; status: number; message: string; field?: string };
+type Failure = { success: false; status: number; message: string; field?: string; details?: { conflicts: PlanningConflict[] } };
 export type AssignmentResult<T> = { success: true; data: T } | Failure;
 
 export type AssignmentRow = {
@@ -34,6 +37,10 @@ export type AssignmentRow = {
   endDate: Date;
   startTime: string | null;
   departureTime: string | null;
+  endTime?: string | null;
+  intervention?: string;
+  teamId?: ObjectIdT | null;
+  batchId?: string | null;
   instructions: string;
   createdBy: ObjectIdT;
   updatedBy?: ObjectIdT | null;
@@ -52,6 +59,10 @@ export type AssignmentView = {
   endDate: string;
   startTime: string | null;
   departureTime: string | null;
+  endTime: string | null;
+  intervention: string;
+  teamId: string | null;
+  batchId: string | null;
   instructions: string;
   createdAt: string | null;
   updatedAt: string | null;
@@ -79,7 +90,7 @@ export function isValidId(value: unknown): value is string {
 }
 
 const CLOSED_PROJECT_STATUSES = new Set(["completed", "cancelled"]);
-const ASSIGNMENT_FIELDS = "_id companyId projectId userId role startDate endDate startTime departureTime instructions createdBy updatedBy deletedAt createdAt updatedAt";
+const ASSIGNMENT_FIELDS = "_id companyId projectId userId role startDate endDate startTime departureTime endTime intervention teamId batchId instructions createdBy updatedBy deletedAt createdAt updatedAt";
 
 type ProjectRef = { _id: ObjectIdT; number: string; name: string; status: string };
 
@@ -115,6 +126,10 @@ export function serializeAssignment(row: AssignmentRow, names: Map<string, strin
     endDate: dateToDay(row.endDate),
     startTime: row.startTime ?? null,
     departureTime: row.departureTime ?? null,
+    endTime: row.endTime ?? null,
+    intervention: row.intervention ?? "",
+    teamId: row.teamId ? String(row.teamId) : null,
+    batchId: row.batchId ?? null,
     instructions: row.instructions ?? "",
     createdAt: row.createdAt ? new Date(row.createdAt).toISOString() : null,
     updatedAt: row.updatedAt ? new Date(row.updatedAt).toISOString() : null,
@@ -225,6 +240,30 @@ async function notifyAssigned(params: { companyId: ObjectIdT; project: ProjectRe
   });
 }
 
+/**
+ * Universal Planning spec §7: the planned person is told when a confirmed assignment is changed, moved or cancelled
+ * (not when they did it themselves).
+ */
+async function notifyChange(params: { companyId: ObjectIdT; project: ProjectRef; assignment: AssignmentRow; actorId: string; kind: "changed" | "cancelled" }) {
+  const from = dateToDay(params.assignment.startDate);
+  const to = dateToDay(params.assignment.endDate);
+  const hours = params.assignment.startTime ? ` ${params.assignment.startTime}${params.assignment.endTime ? `–${params.assignment.endTime}` : ""}` : "";
+  await notifyUsers({
+    companyId: params.companyId,
+    userIds: [params.assignment.userId],
+    excludeUserId: params.actorId,
+    type: params.kind === "changed" ? "assignment_changed" : "assignment_cancelled",
+    entityType: "assignment",
+    entityId: params.assignment._id,
+    entityName: `${params.project.number} · ${params.project.name}`,
+    metadata: { projectId: String(params.project._id), startDate: from, endDate: to },
+    link: "/planning",
+    title: (locale) => translate(locale, params.kind === "changed" ? "planner.notification.changedTitle" : "planner.notification.cancelledTitle", { name: params.project.name }),
+    message: (locale) => translate(locale, "planner.notification.message", { name: params.project.name, from, to, hours }),
+    push: true,
+  });
+}
+
 function auditable(row: AssignmentRow): Record<string, unknown> {
   return {
     projectId: String(row.projectId),
@@ -234,8 +273,38 @@ function auditable(row: AssignmentRow): Record<string, unknown> {
     endDate: dateToDay(row.endDate),
     startTime: row.startTime ?? null,
     departureTime: row.departureTime ?? null,
+    endTime: row.endTime ?? null,
+    intervention: row.intervention ?? "",
+    teamId: row.teamId ? String(row.teamId) : null,
     instructions: row.instructions ?? "",
   };
+}
+
+/**
+ * Universal Planning spec P05: the person must be free on those days and hours (other assignments, bookings,
+ * approved absences, blocking internal events). Returns the 409 failure, or null when the save may go on.
+ */
+async function conflictFailure(params: {
+  companyId: ObjectIdT;
+  userId: string;
+  startDay: string;
+  endDay: string;
+  startTime: string | null;
+  endTime: string | null;
+  excludeAssignmentId?: string | null;
+  batchId?: string | null;
+  locale?: "en" | "fr";
+}): Promise<Failure | null> {
+  const settings = (await loadCompanyPlanningContext(params.companyId)).planning;
+  const conflicts = await findPlanningConflicts({
+    companyId: params.companyId,
+    candidate: assignmentCandidate({ userId: params.userId, startDay: params.startDay, endDay: params.endDay, startTime: params.startTime, endTime: params.endTime }, settings),
+    exclude: { assignmentIds: params.excludeAssignmentId ? [params.excludeAssignmentId] : [], batchId: params.batchId ?? null },
+    locale: params.locale,
+    settings,
+  });
+  if (conflicts.length === 0) return null;
+  return { success: false, status: 409, message: createI18nKey("planner.errors.conflict"), details: { conflicts } };
 }
 
 // ── CRUD ─────────────────────────────────────────────────────────────────────
@@ -246,6 +315,11 @@ export async function createAssignment(params: {
   actorId: string;
   input: CreateAssignmentInput;
   ipAddress?: string | null;
+  /** Universal Planning: the booking this row belongs to (several people / resources saved together). */
+  batchId?: string | null;
+  locale?: "en" | "fr";
+  /** The caller already checked the whole booking (planner bookings). */
+  skipConflictCheck?: boolean;
 }): Promise<AssignmentResult<{ assignment: AssignmentView; warnings: AssignmentWarning[] }>> {
   await ConnectDb();
   const companyId = oid(params.companyId);
@@ -257,6 +331,19 @@ export async function createAssignment(params: {
 
   const startDate = dayToDate(params.input.startDate);
   const endDate = dayToDate(params.input.endDate);
+  if (!params.skipConflictCheck) {
+    const conflict = await conflictFailure({
+      companyId,
+      userId: String(user._id),
+      startDay: params.input.startDate,
+      endDay: params.input.endDate,
+      startTime: params.input.startTime ?? null,
+      endTime: params.input.endTime ?? null,
+      batchId: params.batchId ?? null,
+      locale: params.locale,
+    });
+    if (conflict) return conflict;
+  }
   const created = (
     await ProjectAssignment.create({
       companyId,
@@ -267,6 +354,10 @@ export async function createAssignment(params: {
       endDate,
       startTime: params.input.startTime ?? null,
       departureTime: params.input.departureTime ?? null,
+      endTime: params.input.endTime ?? null,
+      intervention: params.input.intervention ?? "",
+      teamId: params.input.teamId && isValidId(params.input.teamId) ? oid(params.input.teamId) : null,
+      batchId: params.batchId ?? null,
       instructions: params.input.instructions ?? "",
       createdBy: oid(params.actorId),
       updatedBy: oid(params.actorId),
@@ -301,6 +392,9 @@ export async function updateAssignment(params: {
   actorId: string;
   input: UpdateAssignmentInput;
   ipAddress?: string | null;
+  locale?: "en" | "fr";
+  /** The caller already checked the whole booking (planner bookings). */
+  skipConflictCheck?: boolean;
 }): Promise<AssignmentResult<{ assignment: AssignmentView; warnings: AssignmentWarning[] }>> {
   await ConnectDb();
   const companyId = oid(params.companyId);
@@ -320,6 +414,28 @@ export async function updateAssignment(params: {
   if (input.startTime !== undefined) set.startTime = input.startTime;
   if (input.departureTime !== undefined) set.departureTime = input.departureTime;
   if (input.instructions !== undefined) set.instructions = input.instructions;
+  if (input.endTime !== undefined) set.endTime = input.endTime;
+  if (input.intervention !== undefined) set.intervention = input.intervention;
+  if (input.teamId !== undefined) set.teamId = input.teamId && isValidId(input.teamId) ? oid(input.teamId) : null;
+  const startTime = input.startTime !== undefined ? input.startTime ?? null : current.startTime ?? null;
+  const endTime = input.endTime !== undefined ? input.endTime ?? null : current.endTime ?? null;
+  if (startTime && endTime && endTime <= startTime) return fail(400, "planner.validation.endBeforeStart", "endTime");
+  // Only a change of days or hours is checked: an old overlap does not block editing the instructions.
+  const moved = startDay !== dateToDay(current.startDate) || endDay !== dateToDay(current.endDate) || startTime !== (current.startTime ?? null) || endTime !== (current.endTime ?? null);
+  if (moved && !params.skipConflictCheck) {
+    const conflict = await conflictFailure({
+      companyId,
+      userId: String(current.userId),
+      startDay,
+      endDay,
+      startTime,
+      endTime,
+      excludeAssignmentId: String(current._id),
+      batchId: current.batchId ?? null,
+      locale: params.locale,
+    });
+    if (conflict) return conflict;
+  }
 
   const updated = await ProjectAssignment.findOneAndUpdate({ _id: current._id, companyId, deletedAt: null }, { $set: set }, { returnDocument: "after" })
     .select(ASSIGNMENT_FIELDS)
@@ -340,7 +456,7 @@ export async function updateAssignment(params: {
       newValue: Object.fromEntries(changed.map((key) => [key, after[key]])),
       ipAddress: params.ipAddress,
     });
-    await notifyAssigned({ companyId, project, assignment: updated, actorId: params.actorId });
+    await notifyChange({ companyId, project, assignment: updated, actorId: params.actorId, kind: "changed" });
   }
   await afterChange(companyId, { kind: "updated", assignment: updated });
   const warnings = await findAssignmentWarnings({ companyId, userId: updated.userId, projectId: project._id, startDate: updated.startDate, endDate: updated.endDate, excludeId: updated._id });
@@ -353,6 +469,8 @@ export async function deleteAssignment(params: {
   assignmentId: string;
   actorId: string;
   ipAddress?: string | null;
+  /** No "cancelled" notification (a reassignment notifies the new person instead). */
+  silent?: boolean;
 }): Promise<AssignmentResult<{ _id: string }>> {
   await ConnectDb();
   const companyId = oid(params.companyId);
@@ -372,6 +490,7 @@ export async function deleteAssignment(params: {
     oldValue: auditable(current),
     ipAddress: params.ipAddress,
   });
+  if (!params.silent) await notifyChange({ companyId, project, assignment: current, actorId: params.actorId, kind: "cancelled" });
   await afterChange(companyId, { kind: "deleted", assignment: { ...current, deletedAt } });
   emitActivityChanged({ userId: params.actorId, type: "deleted" });
   return { success: true, data: { _id: String(current._id) } };

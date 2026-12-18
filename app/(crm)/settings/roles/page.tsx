@@ -33,7 +33,7 @@ type RoleMatrixRow = {
 };
 
 /** Rows that only exist with the construction module; hidden rows keep their saved permissions. */
-const CONSTRUCTION_ROWS = new Set<PermissionModuleKey>(['tenders', 'planning', 'absences', 'checklists', 'materials', 'purchaseOrders', 'projectMedia', 'projectChat', 'progress', 'amendments', 'completion', 'constructionDashboard']);
+const CONSTRUCTION_ROWS = new Set<PermissionModuleKey>(['tenders', 'checklists', 'materials', 'purchaseOrders', 'projectMedia', 'projectChat', 'progress', 'amendments', 'completion', 'constructionDashboard']);
 
 const editableRoles = COMPANY_ASSIGNABLE_ROLES;
 const permissionKeys = ['canView', 'canCreate', 'canEdit', 'canDelete', 'canExport', 'canManage'] as const;

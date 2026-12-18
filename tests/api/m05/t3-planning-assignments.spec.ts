@@ -2,7 +2,8 @@
  * M05/T3: GET /api/planning and the dated assignments (GET|POST /api/projects/[id]/assignments, PATCH|DELETE
  * …/[assignmentId]) on Alpha (construction ON): full response shapes (strict Zod), money absent for every role
  * (recursive key scan + the documented KPI `totals`), the 30 s cache (miss → hit, x-no-cache, invalidation on an
- * assignment write), 400 field paths, 404 for unknown / Beta / mismatched ids, double-booking warnings, soft delete.
+ * assignment write), 400 field paths, 404 for unknown / Beta / mismatched ids, double bookings refused (409 with the
+ * conflicts, Universal Planning P05) while two jobs the same day at different hours stay allowed, soft delete.
  * Role matrix + 401: t3-role-matrix.spec.ts; Beta feature off: m02-feature-flags.spec.ts.
  * Uses two draft projects of its own (deleted afterwards) and far-future days (2044); never the seeded assignment.
  */
@@ -75,6 +76,10 @@ const assignmentSchema = z
     endDate: day,
     startTime: z.string().regex(/^\d{2}:\d{2}$/).nullable(),
     departureTime: z.string().regex(/^\d{2}:\d{2}$/).nullable(),
+    endTime: z.string().regex(/^\d{2}:\d{2}$/).nullable(),
+    intervention: z.string(),
+    teamId: z.string().nullable(),
+    batchId: z.string().nullable(),
     instructions: z.string(),
     createdAt: iso.nullable(),
     updatedAt: iso.nullable(),
@@ -229,14 +234,26 @@ test.describe("assignments", () => {
     expect(listSchema.parse(await (await send(request, "GET", `/api/projects/${projectId}/assignments`, manager())).json()).items).toEqual([]);
   });
 
-  test("the same person on two sites the same days → 201 with a double_booked warning (never an error)", async ({ request }) => {
+  test("the same person on two sites at the same hours → 409 with the conflicts; different hours the same day → 201", async ({ request }) => {
     const first = await draftProject(request);
     const second = await draftProject(request);
-    const a = await assign(request, first, { userId: alpha.users.secretary!.id, startDate: "2044-04-04", endDate: "2044-04-06" });
-    const b = await assign(request, second, { userId: alpha.users.secretary!.id, startDate: "2044-04-06", endDate: "2044-04-08" });
-    expect(b.warnings).toEqual([expect.objectContaining({ code: "double_booked", assignmentId: a.item._id, projectId: first, startDate: "2044-04-04", endDate: "2044-04-06" })]);
-    // Moving the second one away removes the warning.
-    const moved = writeSchema.parse(await (await send(request, "PATCH", `/api/projects/${second}/assignments/${b.item._id}`, manager(), { startDate: "2044-04-07", endDate: "2044-04-08" })).json());
+    const user = alpha.users.secretary!;
+    const a = await assign(request, first, { userId: user.id, startDate: "2044-04-04", endDate: "2044-04-06" });
+    // Whole working days overlapping on the 6th: refused, nothing created, the conflict names the person and the site.
+    const refused = await send(request, "POST", `/api/projects/${second}/assignments`, manager(), { userId: user.id, startDate: "2044-04-06", endDate: "2044-04-08" });
+    await expectStatus(refused, 409, "__i18n__:planner.errors.conflict");
+    const conflicts = ((await refused.json()) as { conflicts: Array<Record<string, string>> }).conflicts;
+    expect(conflicts).toEqual([expect.objectContaining({ resourceType: "person", resourceId: user.id, resourceName: user.name, source: "assignment", sourceId: a.item._id })]);
+    expect(listSchema.parse(await (await send(request, "GET", `/api/projects/${second}/assignments`, manager())).json()).items).toEqual([]);
+
+    // Morning on the first site, afternoon on the second, the same day: allowed (P05), with an informative warning.
+    const morning = await assign(request, first, { userId: alpha.users.technician!.id, startDate: "2044-04-11", endDate: "2044-04-11", startTime: "08:00", endTime: "12:00" });
+    expect(morning.warnings).toEqual([]);
+    const afternoon = await assign(request, second, { userId: alpha.users.technician!.id, startDate: "2044-04-11", endDate: "2044-04-11", startTime: "13:00", endTime: "16:00" });
+    expect(afternoon.warnings).toEqual([expect.objectContaining({ code: "double_booked", assignmentId: morning.item._id, projectId: first })]);
+    // Moving the afternoon over the morning is refused too; moving it to another day removes the warning.
+    await expectStatus(await send(request, "PATCH", `/api/projects/${second}/assignments/${afternoon.item._id}`, manager(), { startTime: "11:00" }), 409, "__i18n__:planner.errors.conflict");
+    const moved = writeSchema.parse(await (await send(request, "PATCH", `/api/projects/${second}/assignments/${afternoon.item._id}`, manager(), { startDate: "2044-04-12", endDate: "2044-04-12" })).json());
     expect(moved.warnings).toEqual([]);
   });
 

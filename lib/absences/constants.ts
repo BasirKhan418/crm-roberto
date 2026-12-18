@@ -1,7 +1,8 @@
 /**
  * M05 §4.2: absence request constants (pure, client-safe).
  */
-export const ABSENCE_TYPES = ["holiday", "sickness", "training", "unpaid", "other"] as const;
+/** Append-only. "recovery" (récupération) and "personal" (personal leave) come from the Universal Planning spec §3.2. */
+export const ABSENCE_TYPES = ["holiday", "sickness", "training", "unpaid", "other", "recovery", "personal"] as const;
 export type AbsenceType = (typeof ABSENCE_TYPES)[number];
 
 export const ABSENCE_STATUSES = ["pending", "approved", "rejected", "cancelled"] as const;

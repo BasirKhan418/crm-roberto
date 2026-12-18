@@ -57,7 +57,7 @@ type FormState = {
   garage: AppointmentGarageValue;
 };
 
-export type AppointmentDraft = { day: string; time: string | null; projectId?: string | null };
+export type AppointmentDraft = { day: string; time: string | null; projectId?: string | null; resourceId?: string | null; userId?: string | null; endTime?: string | null };
 
 const pad = (value: number) => String(value).padStart(2, '0');
 
@@ -80,6 +80,9 @@ function initialState(item: CalendarFeedItem | null, draft: AppointmentDraft | n
       reminders?: Array<{ minutesBefore: number; channels: string[] }>;
       vehicleId?: string | null;
       resourceId?: string | null;
+      resourceIds?: string[];
+      departmentKey?: string | null;
+      estimatedMinutes?: number | null;
       interventionType?: string | null;
     };
     return {
@@ -100,7 +103,15 @@ function initialState(item: CalendarFeedItem | null, draft: AppointmentDraft | n
         inApp: reminder.channels.includes('in_app'),
         email: reminder.channels.includes('email'),
       })),
-      garage: { vehicleId: event.vehicleId ?? '', resourceId: event.resourceId ?? '', interventionType: event.interventionType ?? '', notifyCustomer: false },
+      garage: {
+        vehicleId: event.vehicleId ?? '',
+        resourceId: event.resourceId ?? '',
+        extraResourceIds: (event.resourceIds ?? []).filter((id) => id !== event.resourceId),
+        interventionType: event.interventionType ?? '',
+        notifyCustomer: false,
+        departmentKey: event.departmentKey ?? '',
+        estimatedMinutes: event.estimatedMinutes ? String(event.estimatedMinutes) : '',
+      },
     };
   }
   const day = draft?.day ?? new Date().toISOString().slice(0, 10);
@@ -112,14 +123,14 @@ function initialState(item: CalendarFeedItem | null, draft: AppointmentDraft | n
     startDate: day,
     startTime: time,
     endDate: day,
-    endTime: plusOneHour(time),
+    endTime: draft?.endTime && draft.endTime > time ? draft.endTime : plusOneHour(time),
     location: '',
     description: '',
-    attendeeUserIds: [],
+    attendeeUserIds: draft?.userId ? [draft.userId] : [],
     clientId: '',
     projectId: draft?.projectId ?? '',
     reminders: [],
-    garage: emptyAppointmentGarage,
+    garage: { ...emptyAppointmentGarage, resourceId: draft?.resourceId ?? '' },
   };
 }
 
@@ -160,6 +171,7 @@ export function AppointmentForm({
   const garage = usesVehicles(me);
   const canCreateOrders = hasModuleActionAccess({ role: me?.role, modulePermissions: me?.modulePermissions, moduleKey: 'projects', action: 'create' });
   const [creatingOrder, setCreatingOrder] = useState(false);
+  const [conflicts, setConflicts] = useState<string[]>([]);
   const eventMeta = (item?.event ?? null) as { clientId?: string | null; projectId?: string | null; confirmationSentAt?: string | null } | null;
   const tg = (key: string, vars?: Record<string, string>) => translate(locale, `garage.appointments.${key}`, vars);
 
@@ -218,6 +230,9 @@ export function AppointmentForm({
     if (garage) {
       body.vehicleId = state.clientId ? state.garage.vehicleId || null : null;
       body.resourceId = state.garage.resourceId || null;
+      body.resourceIds = state.garage.resourceId ? [state.garage.resourceId, ...state.garage.extraResourceIds.filter((id) => id !== state.garage.resourceId)] : state.garage.extraResourceIds;
+      body.departmentKey = state.garage.departmentKey || null;
+      body.estimatedMinutes = state.garage.estimatedMinutes ? Number(state.garage.estimatedMinutes) : null;
       body.interventionType = state.garage.interventionType;
       if (state.garage.notifyCustomer && state.clientId) body.notifyCustomer = true;
     }
@@ -229,9 +244,13 @@ export function AppointmentForm({
         mapped[field.startsWith('reminders.') ? field.split('.').slice(0, 2).join('.') : field.split('.')[0]] = message;
       }
       setErrors(mapped);
+      // Universal Planning spec P05: a double booking is refused with the list of what is already booked.
+      const conflicts = (result.payload as { conflicts?: Array<{ resourceName: string; label: string }> } | undefined)?.conflicts ?? [];
+      setConflicts(conflicts.map((row) => `${row.resourceName} — ${row.label}`));
       toast.error(apiMessageText(locale, result.message));
       return;
     }
+    setConflicts([]);
     toast.success(isEdit ? t('saved') : t('created'));
     const confirmation = result.data.confirmation;
     if (confirmation) (confirmation === 'sent' ? toast.success : toast.warning)(tg(`outcomes.${confirmation}`));
@@ -312,7 +331,7 @@ export function AppointmentForm({
                 onChange={(event) => set('type', event.target.value)}
                 data-testid="appointment-type"
               >
-                {CALENDAR_EVENT_TYPES.map((type) => (
+                {CALENDAR_EVENT_TYPES.filter((type) => type !== 'reservation' || state.type === 'reservation').map((type) => (
                   <option key={type} value={type}>
                     {translate(locale, `calendar.types.${type}`)}
                   </option>
@@ -411,6 +430,7 @@ export function AppointmentForm({
               attendeeUserIds={state.attendeeUserIds}
               eventId={item?.recordId ?? null}
               confirmationSentAt={eventMeta?.confirmationSentAt ?? null}
+              onAddPeople={users ? (ids) => set('attendeeUserIds', [...new Set([...state.attendeeUserIds, ...ids])]) : undefined}
             />
           ) : null}
 
@@ -492,6 +512,17 @@ export function AppointmentForm({
             ) : null}
           </fieldset>
         </fieldset>
+
+        {conflicts.length ? (
+          <div className="rounded-md border border-red-200 bg-red-50 p-2 text-sm text-red-900 dark:border-red-900 dark:bg-red-950 dark:text-red-100" role="alert" data-testid="appointment-conflicts">
+            <p className="font-semibold">{translate(locale, 'planner.dialog.conflictsTitle')}</p>
+            <ul className="mt-1 list-disc space-y-0.5 pl-5 text-xs">
+              {conflicts.map((line, index) => (
+                <li key={`${line}-${index}`}>{line}</li>
+              ))}
+            </ul>
+          </div>
+        ) : null}
 
         <div className="flex flex-wrap justify-between gap-2 border-t pt-4">
           {isEdit && !readOnly && canDelete ? (

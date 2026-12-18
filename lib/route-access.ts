@@ -117,6 +117,15 @@ export function canAccessCrmPath(
     return featureFlags?.construction === true && hasModuleActionAccess({ role, modulePermissions, moduleKey: "tenders", action: "view" });
   }
 
+  // Universal Planning spec 18 Dec 2026: Settings → Planning (working time, departments, teams, internal agenda), every
+  // sector: settings administrators or planning managers (Business Center).
+  if (matchesRoutePrefix(pathname, "/settings/planning")) {
+    return (
+      isFeatureEnabled(featureFlags, "businessCenter") &&
+      (hasModuleActionAccess({ role, modulePermissions, moduleKey: "settings", action: "view" }) || hasModuleActionAccess({ role, modulePermissions, moduleKey: "planning", action: "manage" }))
+    );
+  }
+
   // M05/F4: construction settings: site reminders (planning:manage) and checklist templates (checklists:view).
   if (matchesRoutePrefix(pathname, "/settings/site-reminders")) {
     return featureFlags?.construction === true && hasModuleActionAccess({ role, modulePermissions, moduleKey: "planning", action: "manage" });
@@ -125,9 +134,10 @@ export function canAccessCrmPath(
     return featureFlags?.construction === true && hasModuleActionAccess({ role, modulePermissions, moduleKey: "checklists", action: "view" });
   }
 
-  // M05/F1: planning needs the construction feature explicitly ON AND planning:view (M04-D29 pattern).
+  // M05/F1 + Universal Planning spec 18 Dec 2026 (§6): every sector plans its people and resources, so planning needs
+  // the Business Center (not the construction licence) AND planning:view.
   if (matchesRoutePrefix(pathname, "/planning")) {
-    return featureFlags?.construction === true && hasModuleActionAccess({ role, modulePermissions, moduleKey: "planning", action: "view" });
+    return isFeatureEnabled(featureFlags, "businessCenter") && hasModuleActionAccess({ role, modulePermissions, moduleKey: "planning", action: "view" });
   }
 
   // M05/F3: /field (my day) is every company member's own space (self API), for construction companies.
@@ -135,9 +145,15 @@ export function canAccessCrmPath(
     return featureFlags?.construction === true;
   }
 
-  // M05/F2: team absences (my requests + team requests) need the construction feature AND absences:view.
+  // Fleet & equipment (client request 18 Dec 2026): every sector's vehicles, machinery, equipment and tools, read with
+  // the planning (Business Center AND planning:view); changes need planning:manage or settings:manage (APIs).
+  if (matchesRoutePrefix(pathname, "/fleet")) {
+    return isFeatureEnabled(featureFlags, "businessCenter") && hasModuleActionAccess({ role, modulePermissions, moduleKey: "planning", action: "view" });
+  }
+
+  // M05/F2: team absences (my requests + team requests): Business Center AND absences:view (Universal Planning §3, every sector).
   if (matchesRoutePrefix(pathname, "/team")) {
-    return featureFlags?.construction === true && hasModuleActionAccess({ role, modulePermissions, moduleKey: "absences", action: "view" });
+    return isFeatureEnabled(featureFlags, "businessCenter") && hasModuleActionAccess({ role, modulePermissions, moduleKey: "absences", action: "view" });
   }
 
   // M06/F1–F2: materials catalogue and purchase orders need the construction feature explicitly ON AND the module's
@@ -241,6 +257,7 @@ const NAV_PATH_MODULES: ReadonlyArray<readonly [string, string]> = [
   ["/settings/workflows", "workflows"],
   ["/settings/roles", "advancedRoles"],
   ["/settings/expenses", "expenses"],
+  ["/settings/planning", "businessCenter"],
   ["/settings/site-reminders", "construction"],
   ["/settings/checklists", "construction"],
   ["/settings/users", "users"],
@@ -252,8 +269,9 @@ const NAV_PATH_MODULES: ReadonlyArray<readonly [string, string]> = [
   ["/construction", "construction"],
   ["/field", "construction"],
   ["/tenders", "construction"],
-  ["/planning", "construction"],
-  ["/team", "construction"],
+  ["/planning", "businessCenter"],
+  ["/team", "businessCenter"],
+  ["/fleet", "businessCenter"],
   ["/materials", "construction"],
   ["/purchase-orders", "construction"],
   ["/projects", "businessCenter"],

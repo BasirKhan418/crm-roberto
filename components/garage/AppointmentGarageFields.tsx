@@ -6,6 +6,7 @@ import { nativeSelectClass } from '@/components/vehicles/VehicleFormDialog';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { usePlanningSettings, useTeams } from '@/hooks/usePlanningSettings';
 import { useVehicles } from '@/hooks/useVehicles';
 import { useWorkshopResources } from '@/hooks/useWorkshop';
 import { toLocalInput } from '@/lib/garage/repair-order';
@@ -13,9 +14,27 @@ import { translate } from '@/lib/i18n/messages';
 import { vehicleLabel } from '@/lib/vehicles/format';
 import { BUSINESS_TIME_ZONE } from '@/lib/business-center/format';
 
-export type AppointmentGarageValue = { vehicleId: string; resourceId: string; interventionType: string; notifyCustomer: boolean };
+export type AppointmentGarageValue = {
+  vehicleId: string;
+  resourceId: string;
+  /** Universal Planning spec §5: further equipment booked with the main bay (diagnostic station, tyre machine…). */
+  extraResourceIds: string[];
+  interventionType: string;
+  notifyCustomer: boolean;
+  departmentKey: string;
+  /** Estimated duration in minutes ('' = not given). */
+  estimatedMinutes: string;
+};
 
-export const emptyAppointmentGarage: AppointmentGarageValue = { vehicleId: '', resourceId: '', interventionType: '', notifyCustomer: false };
+export const emptyAppointmentGarage: AppointmentGarageValue = {
+  vehicleId: '',
+  resourceId: '',
+  extraResourceIds: [],
+  interventionType: '',
+  notifyCustomer: false,
+  departmentKey: '',
+  estimatedMinutes: '',
+};
 
 /**
  * Garage block of the appointment form (automotive requirements §5): the customer's vehicle, the intervention, the bay /
@@ -30,6 +49,7 @@ export function AppointmentGarageFields({
   attendeeUserIds,
   eventId,
   confirmationSentAt,
+  onAddPeople,
 }: {
   value: AppointmentGarageValue;
   onChange: (next: AppointmentGarageValue) => void;
@@ -40,11 +60,17 @@ export function AppointmentGarageFields({
   attendeeUserIds: readonly string[];
   eventId?: string | null;
   confirmationSentAt?: string | null;
+  /** Picking a team adds its members to the attendees of the appointment. */
+  onAddPeople?: (userIds: string[]) => void;
 }) {
   const { locale } = useLocale();
   const t = (key: string, vars?: Record<string, string>) => translate(locale, `garage.appointments.${key}`, vars);
   const { vehicles } = useVehicles({ clientId: clientId || null });
   const { resources } = useWorkshopResources(true, true);
+  const tp = (key: string) => translate(locale, `planner.dialog.${key}`);
+  const { settings } = usePlanningSettings();
+  const { teams } = useTeams(Boolean(onAddPeople));
+  const departments = settings?.planning.departments ?? [];
   const set = (patch: Partial<AppointmentGarageValue>) => onChange({ ...value, ...patch });
   const activeResources = (resources ?? []).filter((resource) => !resource.archivedAt || resource._id === value.resourceId);
   const suggestions = t('suggestions').split('|');
@@ -84,6 +110,78 @@ export function AppointmentGarageFields({
             ))}
           </select>
         </div>
+      </div>
+      {activeResources.length > 1 ? (
+        <fieldset className="space-y-1.5">
+          <legend className="text-sm font-medium">{tp('moreResources')}</legend>
+          <div className="grid max-h-32 gap-1 overflow-y-auto rounded-md border p-1 sm:grid-cols-2">
+            {activeResources
+              .filter((resource) => resource._id !== value.resourceId)
+              .map((resource) => (
+                <label key={resource._id} className="flex min-h-11 items-center gap-2 rounded px-1 text-sm hover:bg-muted/50 sm:min-h-8">
+                  <Checkbox
+                    checked={value.extraResourceIds.includes(resource._id)}
+                    onCheckedChange={(next) =>
+                      set({ extraResourceIds: next === true ? [...value.extraResourceIds, resource._id] : value.extraResourceIds.filter((id) => id !== resource._id) })
+                    }
+                    data-testid={`appointment-extra-resource-${resource._id}`}
+                  />
+                  <span className="truncate">{resource.name}</span>
+                </label>
+              ))}
+          </div>
+        </fieldset>
+      ) : null}
+      <div className="grid gap-3 sm:grid-cols-3">
+        {departments.length ? (
+          <div className="space-y-1.5">
+            <Label htmlFor="appointment-department">{tp('department')}</Label>
+            <select id="appointment-department" className={nativeSelectClass} value={value.departmentKey} onChange={(event) => set({ departmentKey: event.target.value })} data-testid="appointment-department">
+              <option value="">{tp('noDepartment')}</option>
+              {departments.map((department) => (
+                <option key={department.key} value={department.key}>
+                  {department.label}
+                </option>
+              ))}
+            </select>
+          </div>
+        ) : null}
+        <div className="space-y-1.5">
+          <Label htmlFor="appointment-estimate">{tp('estimatedMinutes')}</Label>
+          <Input
+            id="appointment-estimate"
+            type="number"
+            inputMode="numeric"
+            min={0}
+            max={100000}
+            step={15}
+            value={value.estimatedMinutes}
+            onChange={(event) => set({ estimatedMinutes: event.target.value })}
+            data-testid="appointment-estimate"
+          />
+        </div>
+        {onAddPeople && (teams ?? []).length ? (
+          <div className="space-y-1.5">
+            <Label htmlFor="appointment-team">{tp('team')}</Label>
+            <select
+              id="appointment-team"
+              className={nativeSelectClass}
+              value=""
+              onChange={(event) => {
+                const team = (teams ?? []).find((row) => row._id === event.target.value);
+                if (team) onAddPeople([...new Set([...(team.leaderUserId ? [team.leaderUserId] : []), ...team.memberUserIds])]);
+              }}
+              data-testid="appointment-team"
+            >
+              <option value="">{tp('addTeam')}</option>
+              {(teams ?? []).map((team) => (
+                <option key={team._id} value={team._id}>
+                  {team.name}
+                </option>
+              ))}
+            </select>
+          </div>
+        ) : null}
       </div>
       <div className="space-y-1.5">
         <Label htmlFor="appointment-intervention">{t('interventionType')}</Label>

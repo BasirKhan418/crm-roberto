@@ -94,14 +94,17 @@ describe("assignment routes", () => {
     expect(await Notification.countDocuments({ userId: A.admin.id, type: "assignment_created" })).toBe(0);
   });
 
-  it("warns (never refuses) when the person is already planned on another project on the same days", async () => {
+  it("refuses (409) a person already planned on another project at the same hours (Universal Planning P05)", async () => {
     const clientA = await makeClient({ userId: A.admin.id, companyId: A.companyId });
     const other = await makeProject({ companyId: A.companyId, createdBy: A.admin.id, clientId: clientA._id, number: "PRJ-A-2", name: "Other site", status: "planned" });
     const existing = await makeAssignment({ companyId: A.companyId, projectId: other._id, userId: A.technician.id, createdBy: A.admin.id, startDate: "2026-12-10", endDate: "2026-12-15" });
     const response = await createAssignmentRoute(request(`/api/projects/${projectA}/assignments`, "POST", body()), idParams(projectA));
-    expect(response.status).toBe(201);
-    const { warnings } = await response.json();
-    expect(warnings).toEqual([{ code: "double_booked", assignmentId: String(existing._id), projectId: String(other._id), projectNumber: "PRJ-A-2", projectName: "Other site", startDate: "2026-12-10", endDate: "2026-12-15" }]);
+    expect(response.status).toBe(409);
+    const payload = await response.json();
+    expect(payload.message).toBe("__i18n__:planner.errors.conflict");
+    expect(payload.conflicts).toEqual(expect.arrayContaining([expect.objectContaining({ resourceType: "person", resourceId: A.technician.id, source: "assignment", sourceId: String(existing._id), label: "Other site" })]));
+    expect(await ProjectAssignment.countDocuments({ projectId: projectA })).toBe(0);
+    expect(await Notification.countDocuments({ userId: A.technician.id, type: "assignment_created" })).toBe(0);
   });
 
   it("refuses another company's project (404), another company's user (400) and invalid bodies (400)", async () => {
@@ -141,8 +144,10 @@ describe("assignment routes", () => {
     }
   });
 
-  it("returns 403 Feature disabled when construction is off", async () => {
+  it("stays open without the Construction module (every sector); returns 403 Feature disabled when Business Center is off", async () => {
     await Company.updateOne({ _id: A.companyId }, { $set: { "featureFlags.construction": false } });
+    expect((await listAssignments(request(`/api/projects/${projectA}/assignments`), idParams(projectA))).status).toBe(200);
+    await Company.updateOne({ _id: A.companyId }, { $set: { "featureFlags.businessCenter": false } });
     const response = await listAssignments(request(`/api/projects/${projectA}/assignments`), idParams(projectA));
     expect(response.status).toBe(403);
     expect((await response.json()).message).toBe("Feature disabled");

@@ -47,6 +47,11 @@ export const NOTIFICATION_TYPES = [
   // end M09/B4
   // Garage sector: vehicle maintenance reminder due (append only)
   'vehicle_reminder',
+  // Universal Planning spec (18 Dec 2026) §7: a confirmed assignment / booking was changed, moved or cancelled.
+  'assignment_changed',
+  'assignment_cancelled',
+  // Fleet & equipment (client request 18 Dec 2026): a maintenance / inspection / insurance deadline is near.
+  'fleet_deadline',
 ] as const;
 
 const NotificationSchema = new mongoose.Schema(

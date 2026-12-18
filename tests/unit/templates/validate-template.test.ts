@@ -112,7 +112,7 @@ describe("validateTemplate", () => {
   });
 
   it("every seeded template validates against the M02 schemas", () => {
-    expect(INDUSTRY_TEMPLATE_SEEDS).toHaveLength(12);
+    expect(INDUSTRY_TEMPLATE_SEEDS).toHaveLength(13);
     const templates = validatedIndustryTemplateSeeds();
     expect(templates.map((template) => template.key)).toEqual([
       "construction",
@@ -127,6 +127,7 @@ describe("validateTemplate", () => {
       "garage",
       "carpenter",
       "gardener",
+      "architecture",
     ]);
     const construction = templates[0];
     expect(construction.terminology.project).toEqual({ en: "Job site", fr: "Chantier" });

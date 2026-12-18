@@ -4,7 +4,7 @@ import { useRouter } from 'next/navigation';
 import { Suspense, useEffect } from 'react';
 
 import CrmShell from '@/components/crm-shell';
-import { WorkshopBoard } from '@/components/garage/WorkshopBoard';
+import { PlanningScreen } from '@/components/agenda/PlanningScreen';
 import { useLocale } from '@/components/providers/locale-provider';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useAuthMe } from '@/hooks/useAuthMe';
@@ -12,7 +12,7 @@ import { translate } from '@/lib/i18n/messages';
 import { usesVehicles } from '@/lib/industry/modules';
 import { canAccessCrmPath, getDefaultCrmLandingPath } from '@/lib/route-access';
 
-/** Garage sector (§5): the workshop board (planning:view, trades with vehicles only). */
+/** Garage sector: the workshop day (Universal Planning spec §5) — the planner by bay / equipment, hour by hour. */
 function WorkshopBoardPageContent() {
   const router = useRouter();
   const { locale } = useLocale();
@@ -34,7 +34,7 @@ function WorkshopBoardPageContent() {
   if (!allowed) return null;
   return (
     <CrmShell title={title}>
-      <WorkshopBoard />
+      <PlanningScreen initialGrouping="resource" initialPeriod="day" />
     </CrmShell>
   );
 }

@@ -107,7 +107,8 @@ export type AuditEntity =
   | "tyreSet"
   | "portalAccess"
   // Site journal (add only)
-  | "dailyReport";
+  | "dailyReport"
+  | "team";
 
 type AuditSource = "ui" | "api" | "system";
 

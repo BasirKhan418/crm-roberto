@@ -1,16 +1,34 @@
 'use client';
 
 import { useRouter, useSearchParams } from 'next/navigation';
-import { Suspense, useEffect } from 'react';
+import { Suspense, useEffect, useState } from 'react';
 
+import { AgendaHeader } from '@/components/agenda/AgendaHeader';
 import { CalendarWorkspace } from '@/components/calendar/CalendarWorkspace';
 import CrmShell from '@/components/crm-shell';
 import { useLocale } from '@/components/providers/locale-provider';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useAuthMe } from '@/hooks/useAuthMe';
+import { AGENDA_MODES, type AgendaMode } from '@/lib/calendar/feed-rules';
 import { translate } from '@/lib/i18n/messages';
+import { usesVehicles } from '@/lib/industry/modules';
 import type { PermissionModuleKey } from '@/lib/permissions';
-import { getDefaultCrmLandingPath, hasModuleActionAccess } from '@/lib/route-access';
+import { replaceQueryParam } from '@/hooks/business-query';
+import { canAccessCrmPath, getDefaultCrmLandingPath, hasModuleActionAccess } from '@/lib/route-access';
+
+const MODE_KEY = 'crm.calendar.mode.v1';
+
+/** ?tab= first, then the last agenda tab of this browser. */
+function initialMode(tab: string | null | undefined): AgendaMode {
+  if ((AGENDA_MODES as readonly string[]).includes(String(tab))) return tab as AgendaMode;
+  try {
+    const stored = window.localStorage.getItem(MODE_KEY);
+    if ((AGENDA_MODES as readonly string[]).includes(String(stored))) return stored as AgendaMode;
+  } catch {
+    // Storage unavailable.
+  }
+  return 'general';
+}
 
 /** Roles that see every appointment (M03-D23), so they get the person filter. */
 const SEE_ALL_EVENT_ROLES = new Set(['super_admin', 'administrator', 'manager']);
@@ -23,6 +41,22 @@ function CalendarPageContent() {
   const access = (moduleKey: PermissionModuleKey, action: 'view' | 'create' | 'edit' | 'delete' | 'manage') =>
     hasModuleActionAccess({ role: user?.role, modulePermissions: user?.modulePermissions, moduleKey, action });
   const canView = access('calendar', 'view');
+  const canPlan = canAccessCrmPath('/planning', user?.role, user?.modulePermissions, user?.featureFlags);
+  const [mode, setMode] = useState<AgendaMode>(() => (typeof window !== 'undefined' ? initialMode(searchParams?.get('tab')) : 'general'));
+
+  useEffect(() => {
+    if (searchParams?.get('tab') === 'planning') router.replace('/planning');
+  }, [router, searchParams]);
+
+  function changeMode(next: AgendaMode) {
+    setMode(next);
+    replaceQueryParam('tab', next);
+    try {
+      window.localStorage.setItem(MODE_KEY, next);
+    } catch {
+      // Storage unavailable: the tab still applies for this visit.
+    }
+  }
 
   useEffect(() => {
     if (!authLoading && !canView) router.replace(getDefaultCrmLandingPath(user?.role, user?.modulePermissions, user?.featureFlags, user?.hiddenModules));
@@ -40,12 +74,10 @@ function CalendarPageContent() {
 
   return (
     <CrmShell title={title}>
-      <div className="space-y-4">
-        <div>
-          <h1 className="font-heading text-2xl font-bold tracking-tight">{title}</h1>
-          <p className="mt-0.5 text-sm text-muted-foreground">{translate(locale, 'calendar.ui.subtitle')}</p>
-        </div>
+      <div className="space-y-3">
+        <AgendaHeader locale={locale} active={mode} showAgenda showPlanning={canPlan} workshop={usesVehicles(user)} onAgendaTab={changeMode} />
         <CalendarWorkspace
+          mode={mode}
           syncQuery
           initialView={searchParams?.get('view') ?? null}
           initialDate={searchParams?.get('date') ?? null}

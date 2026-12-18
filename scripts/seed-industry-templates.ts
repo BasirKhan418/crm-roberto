@@ -1,7 +1,7 @@
 /**
  * M09/B6: idempotent seed of the published industry templates (`npx tsx scripts/seed-industry-templates.ts`): construction, retail,
  * graphic_design, it_services, cleaning, professional_services, electrician, plumber, painter, garage, carpenter,
- * gardener (EN / FR). A missing template is inserted; one nobody edited is brought to the content below (new version
+ * gardener and architecture (EN / FR; architecture: Universal Planning spec 18 Dec 2026). A missing template is inserted; one nobody edited is brought to the content below (new version
  * when a company already applied it); a template a Super Admin edited is never touched. Never deletes anything.
  * Every template is validated with lib/templates/validate-template.ts (the M02 custom-field and workflow schemas)
  * before it is written: an invalid seed throws instead of storing something the app cannot render.
@@ -640,6 +640,57 @@ export const INDUSTRY_TEMPLATE_SEEDS: Array<Record<string, unknown>> = [
     ],
     productUnits: [unit("m2", "m²", "m²"), unit("h", "h", "h"), unit("visit", "visit", "passage"), unit("m3", "m³", "m³"), unit("lump_sum", "lump sum", "forfait")],
     dashboardWidgets: widgets("operations.overview", "tasks.mine", "recurrences.upcoming", "financial.overview"),
+    defaults: NO_DEFAULTS,
+  },
+  // Universal Planning spec (18 Dec 2026, §6): the 13th sector offered by ROBY-HUB. An office trade (files and design
+  // phases, meetings, site visits), planned like professional services with sites where applicable.
+  {
+    key: "architecture",
+    name: L("Architecture & engineering", "Architecture et ingénierie"),
+    description: L("Design files, project phases, site visits and meetings.", "Dossiers, phases d'études, visites de chantier et réunions."),
+    icon: "DraftingCompass",
+    sortOrder: 130,
+    suggestedPlanKey: "pro",
+    moduleKeys: ["businessCenter", "financialDashboard"],
+    terminology: {
+      project: L("File", "Dossier"),
+      projects: L("Files", "Dossiers"),
+      task: L("Assignment", "Mission"),
+      tasks: L("Assignments", "Missions"),
+    },
+    customFields: [
+      field("project", "project_phase", "list", L("Phase", "Phase"), {
+        showInList: true,
+        options: options([
+          ["sketch", "Sketch design", "Esquisse"],
+          ["preliminary", "Preliminary design", "Avant-projet"],
+          ["permit", "Building permit", "Autorisation de bâtir"],
+          ["tender", "Tender documents", "Dossier d'appel d'offres"],
+          ["site", "Site supervision", "Suivi de chantier"],
+          ["handover", "Handover", "Réception"],
+        ]),
+      }),
+      field("project", "site_address_known", "boolean", L("Site visit required", "Visite de chantier requise")),
+      field("project", "floor_area_m2", "amount_unit", L("Floor area", "Surface de plancher"), { unit: "m²" }),
+      field("client", "client_type", "list", L("Client type", "Type de maître d'ouvrage"), {
+        options: options([
+          ["private", "Private", "Privé"],
+          ["public", "Public", "Public"],
+          ["developer", "Developer", "Promoteur"],
+        ]),
+      }),
+    ],
+    workflows: [
+      workflow("project", L("File", "Dossier"), [
+        ["study", "Study", "Études", "blue"],
+        ["permit", "Permit", "Autorisation", "amber"],
+        ["tender", "Tender", "Appel d'offres", "purple"],
+        ["site", "Site", "Chantier", "amber"],
+        ["done", "Done", "Terminé", "green"],
+      ], [], [followUp("permit", L("Check the permit application", "Vérifier la demande d'autorisation"), 7), notifyManagers("done")]),
+    ],
+    productUnits: [unit("h", "h", "h"), unit("day", "day", "jour"), unit("m2", "m²", "m²"), unit("lump_sum", "lump sum", "forfait")],
+    dashboardWidgets: widgets("operations.overview", "tasks.mine", "financial.overview"),
     defaults: NO_DEFAULTS,
   },
 ];

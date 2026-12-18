@@ -4,6 +4,8 @@ import { describe, expect, it } from "vitest";
 import {
   allowedCalendarSources,
   CALENDAR_SOURCES,
+  GENERAL_CALENDAR_SOURCES,
+  INTERNAL_CALENDAR_SOURCES,
   checkCalendarRange,
   deadlineDay,
   quoteExpiryDate,
@@ -24,14 +26,23 @@ const allModules = (value: boolean): Record<CalendarModuleKey, boolean> => ({
 const on = { businessCenter: true, expenses: true };
 
 describe("allowedCalendarSources", () => {
-  it("everything when every module is visible and features are on", () => {
+  // Universal Planning spec (18 Dec 2026) §3 / §8: without a request the feed is the General agenda (so the ICS feed
+  // to Google / Outlook is unchanged); the internal sources come only when the Internal / All agenda asks for them.
+  it("every General source when every module is visible and features are on (no request = General agenda)", () => {
     const view = allModules(true);
-    expect(allowedCalendarSources({ canView: (module) => view[module], featureFlags: on })).toEqual([...CALENDAR_SOURCES]);
+    expect(allowedCalendarSources({ canView: (module) => view[module], featureFlags: on })).toEqual([...GENERAL_CALENDAR_SOURCES]);
+    expect(allowedCalendarSources({ canView: (module) => view[module], featureFlags: on })).not.toEqual(expect.arrayContaining([...INTERNAL_CALENDAR_SOURCES]));
+  });
+
+  it("the Internal / All agenda gets the internal sources when it asks for them", () => {
+    const view = allModules(true);
+    expect(allowedCalendarSources({ requested: [...INTERNAL_CALENDAR_SOURCES], canView: (module) => view[module], featureFlags: on })).toEqual([...INTERNAL_CALENDAR_SOURCES]);
+    expect(allowedCalendarSources({ requested: [...CALENDAR_SOURCES], canView: (module) => view[module], featureFlags: on })).toEqual([...CALENDAR_SOURCES]);
   });
 
   it.each(Object.entries(SOURCE_MODULE))("drops %s without view on %s", (source, module) => {
     const view = { ...allModules(true), [module]: false };
-    expect(allowedCalendarSources({ canView: (key) => view[key], featureFlags: on })).not.toContain(source);
+    expect(allowedCalendarSources({ requested: [...CALENDAR_SOURCES], canView: (key) => view[key], featureFlags: on })).not.toContain(source);
   });
 
   it("drops business-center sources when the feature is off, and supplier payments without expenses", () => {
@@ -45,10 +56,10 @@ describe("allowedCalendarSources", () => {
     expect(allowedCalendarSources({ canView: (key) => view[key], featureFlags: { businessCenter: true, expenses: false } })).not.toContain("supplier_payment_due");
   });
 
-  it("intersects with the requested sources (empty request = all)", () => {
+  it("intersects with the requested sources (empty request = the General agenda)", () => {
     const view = { ...allModules(true), invoices: false };
     expect(allowedCalendarSources({ requested: ["invoice_due", "task_due"], canView: (key) => view[key], featureFlags: on })).toEqual(["task_due"]);
-    expect(allowedCalendarSources({ requested: [], canView: () => true, featureFlags: on })).toHaveLength(CALENDAR_SOURCES.length);
+    expect(allowedCalendarSources({ requested: [], canView: () => true, featureFlags: on })).toHaveLength(GENERAL_CALENDAR_SOURCES.length);
   });
 
   it("a technician with the default rights (calendar, tasks, projects; no quotes/invoices/expenses/clients)", () => {

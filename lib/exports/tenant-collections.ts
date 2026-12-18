@@ -26,6 +26,7 @@ import TyreSet from "@/db/models/TyreSet";
 import Vehicle from "@/db/models/Vehicle";
 import VehicleReminder from "@/db/models/VehicleReminder";
 import WorkshopResource from "@/db/models/WorkshopResource";
+import Team from "@/db/models/Team";
 import VehicleReception from "@/db/models/VehicleReception";
 import InsuranceClaim from "@/db/models/InsuranceClaim";
 import Company from "@/db/models/Company";
@@ -118,6 +119,8 @@ export const TENANT_COLLECTIONS: TenantCollectionEntry[] = [
   entry(Vehicle),
   entry(VehicleReminder),
   entry(WorkshopResource),
+  // Universal Planning (18 Dec 2026): teams of the planner.
+  entry(Team),
   entry(VehicleReception),
   entry(InsuranceClaim),
   entry(TyreSet),

@@ -47,7 +47,7 @@ export async function contactOverviewAccess(auth: Granted): Promise<OverviewAcce
     permissions('projects', 'businessCenter'),
     permissions('tasks', 'businessCenter'),
     permissions('calendar', 'businessCenter'),
-    permissions('planning', 'construction'),
+    permissions('planning', 'businessCenter'),
     permissions('quotes'),
     permissions('invoices'),
     permissions('purchaseOrders', 'construction'),

@@ -78,6 +78,7 @@ export async function POST(request: NextRequest) {
       access: await calendarAccessOf(auth),
       input: parsed.data,
       ipAddress: getClientIp(request),
+      locale: userLocale(auth),
     });
     if (!result.success) return failureResponse(result);
     // Garage (automotive requirements §5): optional confirmation email to the appointment's customer.

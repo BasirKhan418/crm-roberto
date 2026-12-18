@@ -50,7 +50,10 @@ export type MyWorkAbsence = { _id: string; type: string; status: string; startDa
 export type MyWork = {
   range: { from: string; to: string };
   today: string;
-  /** False when the company has no construction module: assignments, checklists and absences stay empty. */
+  /**
+   * False when the company has no construction module: checklists stay empty. Assignments and absences belong to
+   * every sector since the Universal Planning spec (18 Dec 2026, §6).
+   */
   construction: boolean;
   assignments: MyWorkAssignment[];
   checklists: MyWorkChecklist[];
@@ -83,20 +86,17 @@ export async function buildMyWork(params: { companyId: ObjectIdT; userId: string
   const userId = new mongoose.Types.ObjectId(params.userId);
 
   const [assignments, tasks, absences, unreadNotifications] = await Promise.all([
-    construction
-      ? ProjectAssignment.find({ companyId, userId, deletedAt: null, startDate: { $lte: dayToDate(to) }, endDate: { $gte: dayToDate(from) } })
+    ProjectAssignment.find({ companyId, userId, deletedAt: null, startDate: { $lte: dayToDate(to) }, endDate: { $gte: dayToDate(from) } })
           .select("projectId role startDate endDate startTime departureTime instructions")
           .sort({ startDate: 1, _id: 1 })
           .limit(200)
-          .lean<AssignmentRow[]>()
-      : Promise.resolve([] as AssignmentRow[]),
+          .lean<AssignmentRow[]>(),
     Task.find({ companyId, assigneeId: userId, deletedAt: null, status: { $in: OPEN_TASK_STATUSES } })
       .select("title status priority dueDate projectId")
       .sort({ dueDate: 1, _id: 1 })
       .limit(MY_WORK_TASKS_LIMIT)
       .lean<Array<{ _id: ObjectIdT; title: string; status: string; priority?: string; dueDate?: Date | null; projectId?: ObjectIdT | null }>>(),
-    construction
-      ? AbsenceRequest.find({
+    AbsenceRequest.find({
           companyId,
           userId,
           $or: [{ status: "pending" }, { status: "approved", endDate: { $gte: dayToDate(from) }, startDate: { $lte: dayToDate(addDays(to, 60)) } }],
@@ -104,8 +104,7 @@ export async function buildMyWork(params: { companyId: ObjectIdT; userId: string
           .select("type status startDate endDate halfDayStart halfDayEnd")
           .sort({ startDate: 1, _id: 1 })
           .limit(MY_WORK_ABSENCES_LIMIT)
-          .lean<Array<{ _id: ObjectIdT; type: string; status: string; startDate: Date; endDate: Date; halfDayStart?: boolean; halfDayEnd?: boolean }>>()
-      : Promise.resolve([]),
+          .lean<Array<{ _id: ObjectIdT; type: string; status: string; startDate: Date; endDate: Date; halfDayStart?: boolean; halfDayEnd?: boolean }>>(),
     Notification.countDocuments({ companyId, userId, isRead: false }),
   ]);
 

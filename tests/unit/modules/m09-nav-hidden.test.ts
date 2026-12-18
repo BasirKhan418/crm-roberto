@@ -17,8 +17,11 @@ describe("moduleKeyForNavPath", () => {
     ["/construction", "construction"],
     ["/field", "construction"],
     ["/tenders/abc/review", "construction"],
-    ["/planning", "construction"],
-    ["/team/absences", "construction"],
+    // Universal Planning spec (18 Dec 2026): planning, absences and fleet are Business Center (every sector).
+    ["/planning", "businessCenter"],
+    ["/team/absences", "businessCenter"],
+    ["/fleet", "businessCenter"],
+    ["/settings/planning", "businessCenter"],
     ["/materials", "construction"],
     ["/purchase-orders/1", "construction"],
     ["/projects", "businessCenter"],

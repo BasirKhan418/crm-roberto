@@ -47,6 +47,8 @@ export const PROTECTED_ROUTE_PREFIXES = [
   '/planning',
   '/team',
   '/field',
+  // Fleet & equipment (client request 18 Dec 2026).
+  '/fleet',
   // M06: materials catalogue and purchase orders.
   '/materials',
   '/purchase-orders',

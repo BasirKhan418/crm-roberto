@@ -12,6 +12,8 @@ import mongoose from "mongoose";
 
 import ConnectDb from "@/db/connectDb";
 import CalendarEvent from "@/db/models/CalendarEvent";
+import Team from "@/db/models/Team";
+import { expandOccurrences } from "@/lib/calendar/recurrence";
 import Company from "@/db/models/Company";
 import Notification from "@/db/models/Notification";
 import Task from "@/db/models/Task";
@@ -24,6 +26,7 @@ import { getManyCompanyEntitlements } from "@/lib/modules/entitlements";
 import { withOptionalLock } from "@/lib/cron/optional-lock";
 import { timeUntil, timeUntilTexts } from "@/lib/calendar/time-until";
 import { sendCalendarReminder } from "@/lib/email";
+import { runFleetDeadlinePass } from "@/lib/fleet/deadline-pass";
 import { runVehicleReminderPass } from "@/lib/vehicles/reminder-pass";
 import { translate } from "@/lib/i18n/messages";
 import { OPEN_TASK_STATUSES } from "@/lib/tasks/constants";
@@ -40,6 +43,7 @@ export type CalendarReminderTotals = {
   dueSoon: number;
   overdue: number;
   vehicleReminders?: number;
+  fleetDeadlines?: number;
   failed: number;
 };
 
@@ -78,11 +82,13 @@ async function sendEventReminders(now: Date, totals: CalendarReminderTotals) {
   const candidates = await CalendarEvent.find({
     deletedAt: null,
     "reminders.sentAt": null,
+    // Repeating internal events are handled per occurrence below.
+    recurrence: null,
     start: { $gte: new Date(now.getTime() - 24 * HOUR_MS), $lte: new Date(now.getTime() + MAX_LEAD_MINUTES * 60 * 1000) },
   })
     .sort({ start: 1 })
     .limit(BATCH)
-    .select("_id companyId title location start allDay attendeeUserIds createdBy reminders")
+    .select("_id companyId title location start end allDay attendeeUserIds createdBy reminders scope teamIds allStaff")
     .lean<CalendarEventRow[]>();
   const companies = await enabledCompanies(uniqueIds(candidates.map((event) => event.companyId)));
 
@@ -104,11 +110,65 @@ async function sendEventReminders(now: Date, totals: CalendarReminderTotals) {
       await deliverEventReminder(event, reminder.channels ?? [], companyName, totals, now);
     }
   }
+  await sendRecurringEventReminders(now, totals);
+}
+
+/**
+ * Universal Planning spec (18 Dec 2026): repeating internal events. Each reminder remembers the START of the occurrence
+ * it was last sent for (`sentAt` = that start), so every occurrence is reminded once, and a run that lost the claim
+ * (the value changed) never sends it twice.
+ */
+async function sendRecurringEventReminders(now: Date, totals: CalendarReminderTotals) {
+  const candidates = await CalendarEvent.find({
+    deletedAt: null,
+    "recurrence.frequency": { $type: "string" },
+    "reminders.0": { $exists: true },
+    start: { $lte: new Date(now.getTime() + MAX_LEAD_MINUTES * 60 * 1000) },
+    $or: [{ "recurrence.until": null }, { "recurrence.until": { $gte: new Date(now.getTime() - 48 * HOUR_MS) } }],
+  })
+    .limit(BATCH)
+    .select("_id companyId title location start end allDay attendeeUserIds createdBy reminders scope teamIds allStaff recurrence")
+    .lean<CalendarEventRow[]>();
+  if (candidates.length === 0) return;
+  const companies = await enabledCompanies(uniqueIds(candidates.map((event) => event.companyId)));
+  for (const event of candidates) {
+    const companyName = companies.get(String(event.companyId));
+    if (companyName === undefined) continue;
+    const occurrences = expandOccurrences(
+      { start: new Date(event.start), end: new Date(event.end ?? event.start), allDay: Boolean(event.allDay), recurrence: event.recurrence ?? null },
+      new Date(now.getTime() - 24 * HOUR_MS),
+      new Date(now.getTime() + MAX_LEAD_MINUTES * 60 * 1000)
+    );
+    for (const [index, reminder] of (event.reminders ?? []).entries()) {
+      const lastSent = reminder.sentAt ? new Date(reminder.sentAt).getTime() : null;
+      // The latest occurrence whose reminder time has come and that was not reminded yet.
+      const due = occurrences.filter((occurrence) => occurrence.start.getTime() - reminder.minutesBefore * 60 * 1000 <= now.getTime() && (lastSent === null || occurrence.start.getTime() > lastSent)).pop();
+      if (!due) continue;
+      const claim = await CalendarEvent.updateOne(
+        { _id: event._id, companyId: event.companyId, deletedAt: null, [`reminders.${index}.sentAt`]: reminder.sentAt ? new Date(reminder.sentAt) : { $type: "null" } },
+        { $set: { [`reminders.${index}.sentAt`]: due.start } }
+      );
+      if (claim.modifiedCount !== 1) continue;
+      totals.eventReminders += 1;
+      await deliverEventReminder({ ...event, start: due.start, end: due.end }, reminder.channels ?? [], companyName, totals, now);
+    }
+  }
+}
+
+/** Attendees and creator; for internal events also the members of the invited teams, or every member (all staff). */
+async function reminderRecipientIds(event: CalendarEventRow): Promise<ObjectIdT[]> {
+  const ids: unknown[] = [...(event.attendeeUserIds ?? []), event.createdBy];
+  if (event.scope === "internal" && (event.teamIds ?? []).length > 0) {
+    const teams = await Team.find({ _id: { $in: event.teamIds }, companyId: event.companyId }).select("memberUserIds leaderUserId").lean<Array<{ memberUserIds?: ObjectIdT[]; leaderUserId?: ObjectIdT | null }>>();
+    for (const team of teams) ids.push(...(team.memberUserIds ?? []), team.leaderUserId);
+  }
+  return uniqueIds(ids);
 }
 
 async function deliverEventReminder(event: CalendarEventRow, channels: string[], companyName: string, totals: CalendarReminderTotals, sentAt: Date) {
+  const everyone = event.scope === "internal" && event.allStaff;
   const recipients = await User.find({
-    _id: { $in: uniqueIds([...(event.attendeeUserIds ?? []), event.createdBy]) },
+    ...(everyone ? { role: { $nin: ["external_accountant", "super_admin"] } } : { _id: { $in: await reminderRecipientIds(event) } }),
     companyId: event.companyId,
     account_status: { $ne: "suspended" },
     accessRevokedAt: null,
@@ -205,6 +265,10 @@ export async function runCalendarReminderPass(now: Date = new Date()): Promise<C
     const vehicles = await runVehicleReminderPass(now);
     totals.vehicleReminders = vehicles.company + vehicles.customer;
     totals.failed += vehicles.failed;
+    // Fleet & equipment: maintenance / inspection / insurance deadlines (bell to assigned employees and managers).
+    const fleet = await runFleetDeadlinePass(now);
+    totals.fleetDeadlines = fleet.notified;
+    totals.failed += fleet.failed;
   });
   if (!outcome.ran) totals.skippedLocked = true;
   else totals.locked = outcome.locked;

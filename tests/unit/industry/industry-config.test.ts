@@ -13,10 +13,10 @@ import { validatedIndustryTemplateSeeds } from "@/scripts/seed-industry-template
 const templates = validatedIndustryTemplateSeeds();
 const BUILDING_TRADES = ["construction", "electrician", "plumber", "painter", "carpenter"];
 
-describe("the 12 industry templates", () => {
+describe("the 13 industry templates", () => {
   it("are all valid and distinct", () => {
-    expect(templates).toHaveLength(12);
-    expect(new Set(templates.map((template) => template.key)).size).toBe(12);
+    expect(templates).toHaveLength(13);
+    expect(new Set(templates.map((template) => template.key)).size).toBe(13);
   });
 
   it("only the building trades ask for the construction family", () => {

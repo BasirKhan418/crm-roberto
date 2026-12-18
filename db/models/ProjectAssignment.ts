@@ -20,6 +20,13 @@ const ProjectAssignmentSchema = new mongoose.Schema(
     endDate: { type: Date, required: true },
     startTime: { type: String, default: null },
     departureTime: { type: String, default: null },
+    // Universal Planning spec (18 Dec 2026, §4): end of the working hours ("HH:mm", default = the company's day end),
+    // the task / intervention of the block, the team it was booked through and the booking it belongs to (one
+    // booking of several people and resources = one batchId on every row and on the resource reservation event).
+    endTime: { type: String, default: null },
+    intervention: { type: String, default: "", maxlength: 120 },
+    teamId: { type: ObjectId, ref: "Team", default: null },
+    batchId: { type: String, default: null, maxlength: 40 },
     instructions: { type: String, default: "", maxlength: ASSIGNMENT_INSTRUCTIONS_MAX },
     createdBy: { type: ObjectId, ref: "User", required: true },
     updatedBy: { type: ObjectId, ref: "User", default: null },

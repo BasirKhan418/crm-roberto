@@ -16,7 +16,16 @@ import Project from "@/db/models/Project";
 import Quote from "@/db/models/Quote";
 import Supplier from "@/db/models/Supplier";
 import Task from "@/db/models/Task";
+import AbsenceRequest from "@/db/models/AbsenceRequest";
+import User from "@/db/models/User";
 import { eventVisibilityFilter, type CalendarEventRow } from "@/db/repository/calendar";
+import { loadCompanyPlanningContext } from "@/db/repository/planning-settings";
+import { plannableUserFilter } from "@/db/repository/planning";
+import { teamIdsOfUser } from "@/db/repository/team";
+import { absenceVisibleTo, visibleAbsenceType } from "@/lib/absences/privacy";
+import { canSeeTeamAbsences } from "@/lib/absences/rules";
+import { expandOccurrences } from "@/lib/calendar/recurrence";
+import { INTERNAL_CATEGORY_DEFAULTS, isBuiltInCategory } from "@/lib/planning/resources";
 import { projectVisibilityFilter } from "@/db/repository/project";
 import type { CompanyFeatureFlags } from "@/lib/company-features";
 import { translate } from "@/lib/i18n/messages";
@@ -66,7 +75,25 @@ export type CalendarItem = {
     confirmationSentAt?: string | null;
     reminders: Array<{ minutesBefore: number; channels: string[] }>;
     createdBy: string;
+    /** Universal Planning spec (18 Dec 2026): internal events and bookings. */
+    scope?: "general" | "internal";
+    category?: string | null;
+    teamIds?: string[];
+    allStaff?: boolean;
+    visibility?: string;
+    blocksAvailability?: boolean;
+    recurrence?: { frequency: string; interval: number; until: string | null } | null;
+    resourceIds?: string[];
+    departmentKey?: string | null;
+    estimatedMinutes?: number | null;
+    /** Repeating internal events: the series' first start / end (an occurrence is edited through its series). */
+    seriesStart?: string;
+    seriesEnd?: string;
   };
+  /** Internal agenda: the category of an internal event (colour, filter chip). */
+  category?: string | null;
+  /** Absence items: the person, the half days and whether the viewer may see the type. */
+  absence?: { userId: string; status: string; type: string | null; halfDayStart: boolean; halfDayEnd: boolean };
 };
 
 export type CalendarAccessContext = {
@@ -74,6 +101,8 @@ export type CalendarAccessContext = {
   manage: Record<CalendarModuleKey, boolean>;
   /** Follow-ups of a supplier without a contact record. */
   viewSuppliers?: boolean;
+  /** Universal Planning spec §3.2 / A04: sees the TYPE of others' absences (absences:manage or a read-only observer). */
+  seeAbsenceTypes?: boolean;
 };
 
 const MODULES: CalendarModuleKey[] = ["calendar", "quotes", "invoices", "tasks", "expenses", "clients", "projects"];
@@ -93,8 +122,11 @@ export async function resolveCalendarAccess(params: { companyId: string; role: s
     view[moduleKey] = Boolean(permissions.canView);
     manage[moduleKey] = Boolean(permissions.canManage);
   }
-  const suppliers = await getEffectiveModulePermissions({ companyId: params.companyId, role: params.role, moduleKey: "suppliers", featureFlags: params.featureFlags });
-  return { view, manage, viewSuppliers: Boolean(suppliers.canView) };
+  const [suppliers, absences] = await Promise.all([
+    getEffectiveModulePermissions({ companyId: params.companyId, role: params.role, moduleKey: "suppliers", featureFlags: params.featureFlags }),
+    getEffectiveModulePermissions({ companyId: params.companyId, role: params.role, moduleKey: "absences", featureFlags: params.featureFlags }),
+  ]);
+  return { view, manage, viewSuppliers: Boolean(suppliers.canView), seeAbsenceTypes: canSeeTeamAbsences(absences) };
 }
 
 type Ctx = {
@@ -110,6 +142,10 @@ type Ctx = {
   /** M03-D59: only items of this (visible) project; sources without a project link are skipped. */
   projectId: ObjectIdT | null;
   locale: "en" | "fr";
+  /** Internal agenda: the caller's teams (participants visibility), the company's categories and birthday setting. */
+  myTeamIds: ObjectIdT[];
+  customCategories: Array<{ key: string; color: string }>;
+  birthdays: "everyone" | "managers" | "off";
 };
 
 /** M03-D59: sources that carry a project link (follow-ups have none). */
@@ -156,7 +192,9 @@ export function shortName(name: string): string {
 }
 
 async function eventItems(ctx: Ctx): Promise<CalendarItem[]> {
-  const filter: Record<string, unknown> = { companyId: ctx.companyId, deletedAt: null, start: { $lt: ctx.to }, end: { $gte: ctx.from } };
+  // The General agenda: client appointments and bookings. Internal events have their own source; equipment
+  // reservations made in the planning stay in the planning (Universal Planning spec §2: no duplicate entries).
+  const filter: Record<string, unknown> = { companyId: ctx.companyId, deletedAt: null, start: { $lt: ctx.to }, end: { $gte: ctx.from }, scope: { $ne: "internal" }, type: { $ne: "reservation" } };
   if (ctx.projectId) filter.projectId = ctx.projectId;
   const and: Record<string, unknown>[] = [];
   const canManage = ctx.access.manage.calendar;
@@ -170,7 +208,7 @@ async function eventItems(ctx: Ctx): Promise<CalendarItem[]> {
   const rows = await CalendarEvent.find(filter)
     .sort({ start: 1 })
     .limit(SOURCE_LIMIT)
-    .select("_id title description location type start end allDay attendeeUserIds clientId projectId vehicleId resourceId interventionType confirmationSentAt reminders createdBy")
+    .select("_id title description location type start end allDay attendeeUserIds clientId projectId vehicleId resourceId resourceIds teamIds departmentKey estimatedMinutes interventionType confirmationSentAt reminders createdBy")
     .lean<CalendarEventRow[]>();
   return rows.map((row) => ({
     id: `event-${String(row._id)}`,
@@ -196,8 +234,173 @@ async function eventItems(ctx: Ctx): Promise<CalendarItem[]> {
       confirmationSentAt: row.confirmationSentAt ? new Date(row.confirmationSentAt).toISOString() : null,
       reminders: (row.reminders ?? []).map((reminder) => ({ minutesBefore: reminder.minutesBefore, channels: [...reminder.channels] })),
       createdBy: String(row.createdBy),
+      scope: "general",
+      resourceIds: (row.resourceIds ?? []).map(String),
+      teamIds: (row.teamIds ?? []).map(String),
+      departmentKey: row.departmentKey ?? null,
+      estimatedMinutes: row.estimatedMinutes ?? null,
     },
   }));
+}
+
+// ── Internal agenda (Universal Planning spec 18 Dec 2026, §3) ────────────────
+
+/** Colour token of an internal category (built-in default, the company's own, else slate). */
+function categoryColor(category: string | null | undefined, custom: ReadonlyArray<{ key: string; color: string }>): string {
+  if (category && isBuiltInCategory(category)) return INTERNAL_CATEGORY_DEFAULTS[category].color;
+  return custom.find((row) => row.key === category)?.color ?? "slate";
+}
+
+async function internalEventItems(ctx: Ctx): Promise<CalendarItem[]> {
+  // A repeating event may have started long before the range: its repeats are bounded by `until` (or open).
+  const filter: Record<string, unknown> = {
+    companyId: ctx.companyId,
+    deletedAt: null,
+    scope: "internal",
+    start: { $lt: ctx.to },
+    $or: [{ end: { $gte: ctx.from } }, { "recurrence.frequency": { $type: "string" }, $or: [{ "recurrence.until": null }, { "recurrence.until": { $gte: new Date(ctx.from.getTime() - DAY_MS) } }] }],
+  };
+  const and: Record<string, unknown>[] = [];
+  const canManage = ctx.access.manage.calendar;
+  const visibility = eventVisibilityFilter({ userId: ctx.userId, role: ctx.role, canManage }, ctx.myTeamIds);
+  if (visibility) and.push(visibility);
+  else if (ctx.filterUserId) {
+    const user = new mongoose.Types.ObjectId(ctx.filterUserId);
+    const teams = await teamIdsOfUser(ctx.companyId, ctx.filterUserId);
+    and.push({ $or: [{ attendeeUserIds: user }, { createdBy: user }, { allStaff: true }, ...(teams.length ? [{ teamIds: { $in: teams } }] : [])] });
+  }
+  if (and.length) filter.$and = and;
+  const rows = await CalendarEvent.find(filter)
+    .sort({ start: 1 })
+    .limit(SOURCE_LIMIT)
+    .select("_id title description location type start end allDay attendeeUserIds clientId projectId reminders createdBy scope category teamIds allStaff visibility blocksAvailability recurrence")
+    .lean<CalendarEventRow[]>();
+  const items: CalendarItem[] = [];
+  for (const row of rows) {
+    const occurrences = expandOccurrences({ start: new Date(row.start), end: new Date(row.end), allDay: Boolean(row.allDay), recurrence: row.recurrence ?? null }, ctx.from, ctx.to);
+    for (const occurrence of occurrences) {
+      items.push({
+        // One record = one id; a repeat adds its day so every occurrence stays distinct (the record id stays the same).
+        id: row.recurrence ? `internal_event-${String(row._id)}-${occurrence.day}` : `internal_event-${String(row._id)}`,
+        source: "internal_event",
+        title: row.title,
+        start: iso(occurrence.start),
+        end: iso(occurrence.end),
+        allDay: Boolean(row.allDay),
+        link: `/calendar?event=${String(row._id)}`,
+        color: categoryColor(row.category, ctx.customCategories),
+        readOnly: !(canManage || String(row.createdBy) === ctx.userId),
+        recordId: String(row._id),
+        category: row.category ?? "other",
+        event: {
+          type: row.type,
+          description: row.description ?? null,
+          location: row.location ?? null,
+          attendeeUserIds: (row.attendeeUserIds ?? []).map(String),
+          clientId: row.clientId ? String(row.clientId) : null,
+          projectId: row.projectId ? String(row.projectId) : null,
+          reminders: (row.reminders ?? []).map((reminder) => ({ minutesBefore: reminder.minutesBefore, channels: [...reminder.channels] })),
+          createdBy: String(row.createdBy),
+          scope: "internal",
+          category: row.category ?? "other",
+          teamIds: (row.teamIds ?? []).map(String),
+          allStaff: Boolean(row.allStaff),
+          visibility: row.visibility ?? "company",
+          blocksAvailability: Boolean(row.blocksAvailability),
+          // The series' own dates: an occurrence is edited through its series.
+          seriesStart: iso(new Date(row.start)),
+          seriesEnd: iso(new Date(row.end)),
+          recurrence: row.recurrence
+            ? { frequency: row.recurrence.frequency, interval: row.recurrence.interval ?? 1, until: row.recurrence.until ? new Date(row.recurrence.until).toISOString().slice(0, 10) : null }
+            : null,
+        },
+      });
+    }
+  }
+  return items;
+}
+
+/**
+ * The staff's absences, READ from the absence requests (never copied): approved ones for everyone, pending ones for
+ * the person and the reviewers; rejected and cancelled ones disappear. The type is masked (« Indisponible ») for
+ * whoever may not see it; reason, note and attachment are never read here (A04).
+ */
+async function absenceItems(ctx: Ctx): Promise<CalendarItem[]> {
+  const filter: Record<string, unknown> = {
+    companyId: ctx.companyId,
+    status: { $in: ["approved", "pending"] },
+    startDate: { $lt: ctx.to },
+    // Stored at 00:00 UTC of its last day, an absence still covers that whole day.
+    endDate: { $gte: new Date(ctx.from.getTime() - DAY_MS) },
+  };
+  if (ctx.filterUserId) filter.userId = new mongoose.Types.ObjectId(ctx.filterUserId);
+  const rows = await AbsenceRequest.find(filter)
+    .sort({ startDate: 1 })
+    .limit(SOURCE_LIMIT)
+    .select("_id userId type status startDate endDate halfDayStart halfDayEnd")
+    .lean<Array<{ _id: ObjectIdT; userId: ObjectIdT; type: string; status: string; startDate: Date; endDate: Date; halfDayStart?: boolean; halfDayEnd?: boolean }>>();
+  const viewer = { userId: ctx.userId, canSeeTeamAbsences: Boolean(ctx.access.seeAbsenceTypes) };
+  const visible = rows.filter((row) => absenceVisibleTo(viewer, { userId: String(row.userId), status: row.status }));
+  const userIds = [...new Set(visible.map((row) => String(row.userId)))].map((id) => new mongoose.Types.ObjectId(id));
+  const users = userIds.length ? await User.find({ _id: { $in: userIds }, companyId: ctx.companyId }).select("_id name").lean<Array<{ _id: ObjectIdT; name?: string }>>() : [];
+  const names = new Map(users.map((user) => [String(user._id), user.name ?? ""]));
+  return visible
+    .filter((row) => names.has(String(row.userId)))
+    .filter((row) => new Date(row.endDate).getTime() + DAY_MS > ctx.from.getTime())
+    .map((row) => {
+      const type = visibleAbsenceType(viewer, { userId: String(row.userId), type: row.type });
+      const what = type ? translate(ctx.locale, `absences.types.${type}`) : translate(ctx.locale, "agenda.items.unavailable");
+      const half = row.halfDayStart || row.halfDayEnd ? ` (${translate(ctx.locale, "agenda.items.halfDay")})` : "";
+      const pending = row.status === "pending" ? ` · ${translate(ctx.locale, "absences.statuses.pending")}` : "";
+      return {
+        id: `absence-${String(row._id)}`,
+        source: "absence" as const,
+        title: `${names.get(String(row.userId))} – ${what}${half}${pending}`,
+        start: iso(new Date(row.startDate)),
+        end: iso(new Date(row.endDate)),
+        allDay: true,
+        link: "/team/absences",
+        color: SOURCE_COLOR.absence,
+        readOnly: true,
+        recordId: String(row._id),
+        absence: { userId: String(row.userId), status: row.status, type, halfDayStart: Boolean(row.halfDayStart), halfDayEnd: Boolean(row.halfDayEnd) },
+      };
+    });
+}
+
+/** Birthdays (day and month only, never the year), per the company setting: everyone, managers only or off. */
+async function birthdayItems(ctx: Ctx): Promise<CalendarItem[]> {
+  if (ctx.birthdays === "off") return [];
+  if (ctx.birthdays === "managers" && !(ctx.access.manage.calendar || ctx.access.seeAbsenceTypes)) return [];
+  const filter: Record<string, unknown> = { ...plannableUserFilter(ctx.companyId), birthDate: { $type: "date" } };
+  if (ctx.filterUserId) filter._id = new mongoose.Types.ObjectId(ctx.filterUserId);
+  const users = await User.find(filter).select("_id name birthDate").limit(SOURCE_LIMIT).lean<Array<{ _id: ObjectIdT; name?: string; birthDate: Date }>>();
+  const items: CalendarItem[] = [];
+  const firstYear = ctx.from.getUTCFullYear();
+  const lastYear = ctx.to.getUTCFullYear();
+  for (const user of users) {
+    const birth = new Date(user.birthDate);
+    const month = birth.getUTCMonth();
+    const date = birth.getUTCDate();
+    for (let year = firstYear; year <= lastYear; year += 1) {
+      const lastOfMonth = new Date(Date.UTC(year, month + 1, 0)).getUTCDate();
+      const day = new Date(Date.UTC(year, month, Math.min(date, lastOfMonth)));
+      if (day.getTime() + DAY_MS <= ctx.from.getTime() || day.getTime() >= ctx.to.getTime()) continue;
+      items.push({
+        id: `birthday-${String(user._id)}-${year}`,
+        source: "birthday",
+        title: translate(ctx.locale, "agenda.items.birthday", { name: user.name ?? "" }),
+        start: iso(day),
+        end: iso(day),
+        allDay: true,
+        link: "/calendar",
+        color: SOURCE_COLOR.birthday,
+        readOnly: true,
+        recordId: String(user._id),
+      });
+    }
+  }
+  return items;
 }
 
 async function quoteExpiryItems(ctx: Ctx): Promise<CalendarItem[]> {
@@ -342,8 +545,17 @@ export async function buildCalendarFeed(params: {
     filterUserId: params.userFilter && /^[a-f0-9]{24}$/i.test(params.userFilter) ? params.userFilter : null,
     projectId,
     locale: params.locale === "en" ? "en" : "fr",
+    myTeamIds: [],
+    customCategories: [],
+    birthdays: "everyone",
   };
   const wanted = new Set(sources);
+  if (wanted.has("internal_event") || wanted.has("birthday")) {
+    const [teams, context] = await Promise.all([teamIdsOfUser(ctx.companyId, ctx.userId), loadCompanyPlanningContext(ctx.companyId)]);
+    ctx.myTeamIds = teams;
+    ctx.customCategories = context.agenda.customCategories;
+    ctx.birthdays = context.agenda.birthdays;
+  }
   // Test report v3 I13: the texts in the company's own words (« Début du chantier », not « du projet »). The jobs start
   // inside the terms context so every translate() they make sees it.
   const items = await withCompanyTerms(ctx.companyId, async () => {
@@ -355,6 +567,9 @@ export async function buildCalendarFeed(params: {
     if (wanted.has("supplier_payment_due")) jobs.push(supplierPaymentItems(ctx));
     if (wanted.has("follow_up")) jobs.push(followUpItems(ctx));
     if (wanted.has("project_start") || wanted.has("project_end")) jobs.push(projectItems(ctx, wanted));
+    if (wanted.has("internal_event")) jobs.push(internalEventItems(ctx));
+    if (wanted.has("absence")) jobs.push(absenceItems(ctx));
+    if (wanted.has("birthday")) jobs.push(birthdayItems(ctx));
     return (await Promise.all(jobs)).flat();
   });
   items.sort((a, b) => compareAscii(a.start, b.start) || compareAscii(a.source, b.source) || compareAscii(a.id, b.id));

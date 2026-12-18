@@ -3,7 +3,8 @@
  */
 import { z } from "zod";
 
-import { CALENDAR_EVENT_TYPES, CALENDAR_REMINDER_CHANNELS, CALENDAR_SOURCES } from "@/lib/calendar/feed-rules";
+import { CALENDAR_EVENT_SCOPES, CALENDAR_EVENT_TYPES, CALENDAR_REMINDER_CHANNELS, CALENDAR_SOURCES } from "@/lib/calendar/feed-rules";
+import { INTERNAL_EVENT_VISIBILITIES, RECURRENCE_FREQUENCIES } from "@/lib/planning/resources";
 
 const objectId = z.string().trim().regex(/^[0-9a-fA-F]{24}$/, "calendar.validation.invalidId");
 const emptyToNull = (value: unknown) => (typeof value === "string" && value.trim() === "" ? null : value);
@@ -35,7 +36,44 @@ const baseFields = {
   interventionType: nullableText(120, "garage.validation.interventionTooLong"),
   /** Not stored: email the appointment's customer a confirmation after saving. */
   notifyCustomer: z.boolean().optional(),
+  // ── Universal Planning spec (18 Dec 2026) ──
+  scope: z.enum(CALENDAR_EVENT_SCOPES, { message: "agenda.validation.invalidScope" }).optional(),
+  category: z.preprocess(emptyToNull, z.string().trim().max(60).regex(/^(custom:)?[a-z0-9_-]+$/, "agenda.validation.invalidCategory").nullable().optional()),
+  teamIds: z.array(objectId).max(50, "calendar.validation.tooManyAttendees").optional(),
+  allStaff: z.boolean().optional(),
+  visibility: z.enum(INTERNAL_EVENT_VISIBILITIES, { message: "agenda.validation.invalidVisibility" }).optional(),
+  blocksAvailability: z.boolean().optional(),
+  recurrence: z.preprocess(
+    (value) => (value === "" ? null : value),
+    z
+      .object({
+        frequency: z.enum(RECURRENCE_FREQUENCIES, { message: "agenda.validation.invalidRecurrence" }),
+        interval: z.coerce.number().int().min(1, "agenda.validation.invalidRecurrence").max(52, "agenda.validation.invalidRecurrence").default(1),
+        until: z.preprocess(emptyToNull, z.coerce.date({ message: "calendar.validation.invalidDate" }).nullable().optional()),
+      })
+      .strip()
+      .nullable()
+      .optional()
+  ),
+  resourceIds: z.array(objectId).max(20, "agenda.validation.tooManyResources").optional(),
+  departmentKey: z.preprocess(emptyToNull, z.string().trim().max(40).regex(/^[a-z0-9_:-]+$/, "agenda.validation.invalidCategory").nullable().optional()),
+  estimatedMinutes: z.preprocess(emptyToNull, z.coerce.number().int().min(0).max(100000).nullable().optional()),
 };
+
+/** Internal events never carry garage booking fields; a repeat needs an end after the start. */
+function internalRules(value: Record<string, unknown>, context: z.RefinementCtx) {
+  if (value.scope === "internal") {
+    for (const field of ["vehicleId", "resourceId", "resourceIds", "interventionType"] as const) {
+      const present = Array.isArray(value[field]) ? (value[field] as unknown[]).length > 0 : value[field] !== undefined && value[field] !== null;
+      if (present) context.addIssue({ code: "custom", path: [field], message: "agenda.validation.notForInternal" });
+    }
+  }
+  const recurrence = value.recurrence as { until?: Date | null } | null | undefined;
+  const start = value.start as Date | undefined;
+  if (recurrence?.until && start && recurrence.until.getTime() < new Date(start.toISOString().slice(0, 10) + "T00:00:00Z").getTime()) {
+    context.addIssue({ code: "custom", path: ["recurrence", "until"], message: "agenda.validation.untilBeforeStart" });
+  }
+}
 
 function endAfterStart(value: { start?: Date; end?: Date }, context: z.RefinementCtx) {
   if (value.start && value.end && value.end.getTime() < value.start.getTime()) {
@@ -44,7 +82,13 @@ function endAfterStart(value: { start?: Date; end?: Date }, context: z.Refinemen
 }
 
 /** Create: companyId, createdBy, reminder sentAt… are never accepted (stripped). */
-export const createCalendarEventSchema = z.object(baseFields).strip().superRefine(endAfterStart);
+export const createCalendarEventSchema = z
+  .object(baseFields)
+  .strip()
+  .superRefine((value, context) => {
+    endAfterStart(value, context);
+    internalRules(value as Record<string, unknown>, context);
+  });
 
 export const updateCalendarEventSchema = z
   .object({
@@ -54,7 +98,10 @@ export const updateCalendarEventSchema = z
     end: requiredDate.optional(),
   })
   .strip()
-  .superRefine((value, context) => endAfterStart(value as { start?: Date; end?: Date }, context));
+  .superRefine((value, context) => {
+    endAfterStart(value as { start?: Date; end?: Date }, context);
+    internalRules(value as Record<string, unknown>, context);
+  });
 
 /** GET /api/calendar?from&to&sources (repeated or comma list)&userId. Range ≤ 92 days is checked by the route. */
 export const calendarFeedQuerySchema = z

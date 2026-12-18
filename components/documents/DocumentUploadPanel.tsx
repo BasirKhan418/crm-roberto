@@ -23,7 +23,7 @@ export function fileMimeType(file: File): string {
 }
 
 /** PUT to the presigned URL with upload progress (fetch has no upload progress). */
-function putWithProgress(url: string, file: File, contentType: string, onProgress: (percent: number) => void): Promise<boolean> {
+export function putWithProgress(url: string, file: File, contentType: string, onProgress: (percent: number) => void): Promise<boolean> {
   return new Promise((resolve) => {
     const request = new XMLHttpRequest();
     request.open('PUT', url);

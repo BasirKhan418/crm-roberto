@@ -1,6 +1,6 @@
 'use client';
 
-import { BriefcaseMedicalIcon, CircleHelpIcon, GraduationCapIcon, PalmtreeIcon, WalletIcon } from 'lucide-react';
+import { BriefcaseMedicalIcon, CircleHelpIcon, GraduationCapIcon, HourglassIcon, PalmtreeIcon, UserRoundIcon, WalletIcon } from 'lucide-react';
 
 import { initials } from '@/components/business/UserAvatarStack';
 import { dayDate } from '@/lib/calendar/view';
@@ -9,7 +9,7 @@ import { cn } from '@/lib/utils';
 
 /** M05/F1: small pieces shared by the planning grids and the mobile agenda. */
 
-const ABSENCE_TYPES = new Set(['holiday', 'sickness', 'training', 'unpaid', 'other']);
+const ABSENCE_TYPES = new Set(['holiday', 'sickness', 'training', 'unpaid', 'other', 'recovery', 'personal']);
 
 /** Icon of an absence type (static switch: the react-hooks lint forbids components picked during render). */
 export function AbsenceIcon({ type, className }: { type: string | null | undefined; className?: string }) {
@@ -22,12 +22,17 @@ export function AbsenceIcon({ type, className }: { type: string | null | undefin
       return <GraduationCapIcon className={className} aria-hidden />;
     case 'unpaid':
       return <WalletIcon className={className} aria-hidden />;
+    case 'recovery':
+      return <HourglassIcon className={className} aria-hidden />;
+    case 'personal':
+      return <UserRoundIcon className={className} aria-hidden />;
     default:
       return <CircleHelpIcon className={className} aria-hidden />;
   }
 }
 
 export function absenceTypeLabel(locale: TranslationLocale, type: string | null | undefined): string {
+  if (type === 'unavailable') return translate(locale, 'agenda.items.unavailable');
   return translate(locale, `absences.types.${type && ABSENCE_TYPES.has(type) ? type : 'other'}`);
 }
 

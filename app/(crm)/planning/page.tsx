@@ -3,22 +3,23 @@
 import { useRouter, useSearchParams } from 'next/navigation';
 import { Suspense, useEffect } from 'react';
 
+import { PlanningScreen } from '@/components/agenda/PlanningScreen';
 import CrmShell from '@/components/crm-shell';
-import { PlanningWorkspace } from '@/components/planning/planning-workspace';
 import { useLocale } from '@/components/providers/locale-provider';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useAuthMe } from '@/hooks/useAuthMe';
 import { translate } from '@/lib/i18n/messages';
-import { canAccessCrmPath, getDefaultCrmLandingPath, hasModuleActionAccess } from '@/lib/route-access';
+import { isPlannerPeriod } from '@/lib/planning/planner-view';
+import { isPlanningGrouping } from '@/lib/planning/resources';
+import { canAccessCrmPath, getDefaultCrmLandingPath } from '@/lib/route-access';
 
+/** Universal Planning (spec 18 Dec 2026): the « Planning métier » tab of the Agenda, one planner for every sector. */
 function PlanningPageContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const { locale } = useLocale();
   const { user, loading: authLoading } = useAuthMe();
   const canView = canAccessCrmPath('/planning', user?.role, user?.modulePermissions, user?.featureFlags);
-  const access = (moduleKey: 'planning' | 'users' | 'tasks', action: 'view' | 'create') =>
-    hasModuleActionAccess({ role: user?.role, modulePermissions: user?.modulePermissions, moduleKey, action });
 
   useEffect(() => {
     if (!authLoading && !canView) router.replace(getDefaultCrmLandingPath(user?.role, user?.modulePermissions, user?.featureFlags, user?.hiddenModules));
@@ -34,18 +35,17 @@ function PlanningPageContent() {
   }
   if (!canView) return null;
 
+  // Former links keep working: ?mode=people|sites → grouping, ?view=day|week|month → period.
+  const legacyMode = searchParams?.get('mode');
+  const group = searchParams?.get('group') ?? (legacyMode === 'people' ? 'person' : legacyMode === 'sites' ? 'project' : null);
+  const view = searchParams?.get('view');
   return (
     <CrmShell title={title}>
-      <div className="space-y-4">
-        <div>
-          <h1 className="font-heading text-2xl font-bold tracking-tight">{title}</h1>
-          <p className="mt-0.5 text-sm text-muted-foreground">{translate(locale, 'planning.ui.subtitle')}</p>
-        </div>
-        <PlanningWorkspace
-          initialQuery={{ view: searchParams?.get('view') ?? null, date: searchParams?.get('date') ?? null, mode: searchParams?.get('mode') ?? null }}
-          permissions={{ canAssign: access('planning', 'create'), canViewUsers: access('users', 'view'), canViewTasks: access('tasks', 'view') }}
-        />
-      </div>
+      <PlanningScreen
+        initialGrouping={isPlanningGrouping(group) ? group : null}
+        initialPeriod={isPlannerPeriod(view) ? view : null}
+        initialDate={searchParams?.get('date') ?? null}
+      />
     </CrmShell>
   );
 }

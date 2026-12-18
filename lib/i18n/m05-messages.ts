@@ -106,7 +106,7 @@ export const m05Messages = {
       },
     },
     absences: {
-      types: { holiday: 'Holiday', sickness: 'Sickness', training: 'Training', unpaid: 'Unpaid leave', other: 'Other' },
+      types: { holiday: 'Holiday', sickness: 'Sickness', training: 'Training', unpaid: 'Unpaid leave', other: 'Other', recovery: 'Time off in lieu', personal: 'Personal leave' },
       statuses: { pending: 'Pending', approved: 'Approved', rejected: 'Refused', cancelled: 'Cancelled' },
       validation: {
         invalidId: 'Invalid identifier.',
@@ -552,7 +552,7 @@ export const m05Messages = {
       },
     },
     absences: {
-      types: { holiday: 'Congés', sickness: 'Maladie', training: 'Formation', unpaid: 'Congé sans solde', other: 'Autre' },
+      types: { holiday: 'Congés', sickness: 'Maladie', training: 'Formation', unpaid: 'Congé sans solde', other: 'Autre', recovery: 'Récupération', personal: 'Congé personnel' },
       statuses: { pending: 'En attente', approved: 'Approuvée', rejected: 'Refusée', cancelled: 'Annulée' },
       validation: {
         invalidId: 'Identifiant invalide.',

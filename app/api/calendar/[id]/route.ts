@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 
 import { softDeleteCalendarEvent, updateCalendarEvent } from "@/db/repository/calendar";
-import { calendarAccessOf } from "@/lib/calendar/http";
+import { calendarAccessOf, userLocale } from "@/lib/calendar/http";
 import { sendAppointmentConfirmation } from "@/lib/garage/appointments";
 import { authorizeCompanyRoute } from "@/lib/company-route-access";
 import { failureResponse, internalError, readJson } from "@/lib/projects/http";
@@ -26,6 +26,7 @@ export async function PATCH(request: NextRequest, { params }: RouteParams) {
       id,
       input: parsed.data as UpdateCalendarEventInput,
       ipAddress: getClientIp(request),
+      locale: userLocale(auth),
     });
     if (!result.success) return failureResponse(result);
     // Garage (automotive requirements §5): optional (re)confirmation email to the appointment's customer.

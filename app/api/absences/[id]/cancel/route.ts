@@ -11,13 +11,13 @@ import { reviewAbsenceSchema } from "@/validators/absence.schema";
 type RouteParams = { params: Promise<{ id: string }> };
 
 /**
- * POST /api/absences/[id]/cancel {note?} (absences:create, feature construction): the owner while pending, or a
+ * POST /api/absences/[id]/cancel {note?} (absences:create, feature businessCenter): the owner while pending, or a
  * manager (absences:manage) while pending or approved (a note is required for an approved one). Others: 403 when
  * they can see the request, 404 otherwise; rejected / cancelled → 409.
  */
 export async function POST(request: NextRequest, { params }: RouteParams) {
   try {
-    const auth = await authorizeCompanyRoute({ moduleKey: "absences", action: "create", feature: "construction" });
+    const auth = await authorizeCompanyRoute({ moduleKey: "absences", action: "create", feature: "businessCenter" });
     if (!auth.success) return auth.response;
     const parsed = reviewAbsenceSchema.safeParse((await readJson(request)) ?? {});
     if (!parsed.success) return NextResponse.json(buildValidationError(parsed.error), { status: 400 });

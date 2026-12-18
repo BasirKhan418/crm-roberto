@@ -78,7 +78,7 @@ export function CalendarChip({
   const time = item.allDay ? null : zonedTime(new Date(item.start));
   const sourceLabel = translate(locale, filterOfSource(item.source) === 'project' ? 'projects.entityName' : `calendar.sources.${item.source}`);
   // QA A-02: a locked appointment says why it is locked (tooltip on hover / keyboard focus, same text for screen readers).
-  const locked = item.readOnly && item.source === 'event';
+  const locked = item.readOnly && (item.source === 'event' || item.source === 'internal_event');
   const lockedHint = locked ? translate(locale, 'calendar.ui.lockedHint') : null;
   const content = (
     <>
@@ -99,7 +99,7 @@ export function CalendarChip({
     colors.chip,
     className
   );
-  if (item.source === 'event') {
+  if (item.source === 'event' || item.source === 'internal_event') {
     return withLockTooltip(
       <button type="button" className={classes} style={style} onClick={() => onOpenEvent(item)} data-testid={`cal-event-${item.id}`} title={locked ? undefined : item.title}>
         {content}
@@ -239,7 +239,7 @@ function TimedEventBlock({
   const end = zonedTime(new Date(Math.max(new Date(item.end).getTime(), new Date(item.start).getTime())));
   const location = typeof item.event?.location === 'string' && item.event.location ? item.event.location : null;
   const sourceLabel = translate(locale, filterOfSource(item.source) === 'project' ? 'projects.entityName' : `calendar.sources.${item.source}`);
-  const locked = item.readOnly && item.source === 'event';
+  const locked = item.readOnly && (item.source === 'event' || item.source === 'internal_event');
   const lockedHint = locked ? translate(locale, 'calendar.ui.lockedHint') : null;
   const tall = heightPx >= 38;
   const range = start === end ? start : `${start} – ${end}`;
@@ -276,7 +276,7 @@ function TimedEventBlock({
       {locked ? <LockIcon className="absolute top-1 right-1 hidden size-3 opacity-60 @[4.5rem]/event:block" aria-hidden data-testid="cal-event-lock" /> : null}
     </>
   );
-  if (item.source === 'event') {
+  if (item.source === 'event' || item.source === 'internal_event') {
     return withLockTooltip(
       <button type="button" className={classes} style={style} onClick={() => onOpenEvent(item)} data-testid={`cal-event-${item.id}`} title={locked ? undefined : `${item.title} (${range})`}>
         {content}

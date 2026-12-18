@@ -134,7 +134,7 @@ describe("repair-order block", () => {
 });
 
 describe("availability", () => {
-  it("reports overlapping repair orders, appointments and absences, never the edited order nor other companies", async () => {
+  it("reports overlapping repair orders (bay only), appointments and absences, never the edited order nor other companies", async () => {
     const lift = await resource("Pont 1");
     const booked = await repairOrder({
       teamUserIds: [A.technician.id],
@@ -160,8 +160,9 @@ describe("availability", () => {
     const range = `from=${at("2026-12-17T09:00:00Z")}&to=${at("2026-12-17T10:30:00Z")}`;
     const busy = await availability(range);
     expect(busy.resources).toEqual([{ resourceId: lift._id, items: [expect.objectContaining({ kind: "repair_order", id: booked._id })] }]);
-    const technician = busy.users.find((user) => user.userId === A.technician.id);
-    expect(technician?.items.map((item) => item.kind)).toEqual(["repair_order"]);
+    // Universal Planning spec §5.2: a repair order reserves its bay, never its mechanics on its own (they are planned
+    // through workshop bookings), so the order's team is not busy.
+    expect(busy.users.some((user) => user.userId === A.technician.id)).toBe(false);
     const admin = busy.users.find((user) => user.userId === A.admin.id);
     expect(admin?.items.map((item) => item.kind).sort()).toEqual(["absence", "appointment"]);
     expect(busy.users.some((user) => user.userId === B.technician.id)).toBe(false);

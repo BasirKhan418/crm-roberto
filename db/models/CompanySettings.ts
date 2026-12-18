@@ -144,6 +144,50 @@ const CompanySettingsSchema = new mongoose.Schema(
       // validated with the company's Luxembourg accountant.
       claimVatTreatment: { type: String, enum: CLAIM_VAT_TREATMENTS, default: "insurer_pays_vat" },
     },
+    // Universal Planning spec (18 Dec 2026, §3.2 / §5.2 / §7.2): the company's working time and departments
+    // (garage: mechanics, bodywork…; never hard-coded), read by the planner and the conflict check. Absent = defaults
+    // (lib/planning/resources.ts DEFAULT_PLANNING_SETTINGS).
+    planning: {
+      type: new mongoose.Schema(
+        {
+          workingDays: { type: [Number], default: undefined },
+          dayStart: { type: String, default: null },
+          dayEnd: { type: String, default: null },
+          showWeekend: { type: Boolean, default: null },
+          departments: {
+            type: [new mongoose.Schema({ key: { type: String, required: true }, label: { type: String, required: true }, color: { type: String, default: "slate" } }, { _id: false })],
+            default: undefined,
+          },
+        },
+        { _id: false }
+      ),
+      default: null,
+    },
+    // Internal agenda (§3.2): the company's own internal event categories and who sees birthdays.
+    agenda: {
+      type: new mongoose.Schema(
+        {
+          customCategories: {
+            type: [
+              new mongoose.Schema(
+                {
+                  key: { type: String, required: true },
+                  label: { type: String, required: true },
+                  color: { type: String, default: "slate" },
+                  blocks: { type: Boolean, default: false },
+                  visibility: { type: String, default: "company" },
+                },
+                { _id: false }
+              ),
+            ],
+            default: undefined,
+          },
+          birthdays: { type: String, default: null },
+        },
+        { _id: false }
+      ),
+      default: null,
+    },
     updatedBy: { type: mongoose.Schema.Types.ObjectId, ref: "User", default: null },
   },
   { timestamps: true }

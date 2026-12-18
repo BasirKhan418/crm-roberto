@@ -6,11 +6,30 @@
 export const REPAIR_PRIORITIES = ["low", "normal", "high", "urgent"] as const;
 export type RepairPriority = (typeof REPAIR_PRIORITIES)[number];
 
-/** Workshop resources planned with the mechanics (§5): bays, lifts, workstations. */
-export const WORKSHOP_RESOURCE_KINDS = ["bay", "lift", "workstation", "other"] as const;
+/**
+ * Bookable resources (append-only). Garage (§5): bays, lifts, workstations, paint booths, tyre and diagnostic stations.
+ * Universal Planning spec (18 Dec 2026, §4 / §6): every sector books its equipment, machines, tools, company vehicles,
+ * rooms and spaces in the same collection (WorkshopResource), so one planner shows them all.
+ */
+export const WORKSHOP_RESOURCE_KINDS = [
+  "bay",
+  "lift",
+  "workstation",
+  "other",
+  "paint_booth",
+  "tyre_station",
+  "diagnostic_station",
+  "machine",
+  "equipment",
+  "tool",
+  "company_vehicle",
+  "room",
+  "space",
+] as const;
 export type WorkshopResourceKind = (typeof WORKSHOP_RESOURCE_KINDS)[number];
 
-export const WORKSHOP_RESOURCE_MAX = 100;
+/** Bays, machines, company vehicles, tools… (Fleet & equipment lists them all). */
+export const WORKSHOP_RESOURCE_MAX = 300;
 
 // ── vehicle reception report (§6) ────────────────────────────────────────────
 

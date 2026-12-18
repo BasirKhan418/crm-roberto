@@ -26,6 +26,7 @@ export const QUOTE_SUBJECT_EXAMPLES: Record<string, Localized> = {
   garage: { en: 'e.g. Servicing, brake pad replacement', fr: 'Ex. : vidange, plaquettes de frein' },
   carpenter: { en: 'e.g. Fitted wardrobe, staircase', fr: 'Ex. : placard sur mesure, escalier' },
   gardener: { en: 'e.g. Hedge trimming, lawn care', fr: 'Ex. : taille de haies, entretien pelouse' },
+  architecture: { en: 'e.g. Permit file, house extension', fr: 'Ex. : dossier d’autorisation, extension' },
 };
 
 type TerminologyLike = Record<string, { en?: string | null; fr?: string | null } | null | undefined> | null | undefined;

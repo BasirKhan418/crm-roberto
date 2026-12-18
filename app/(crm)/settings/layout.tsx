@@ -5,7 +5,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
-import { BellIcon, BellRingIcon, CarFrontIcon, ChevronLeftIcon, ChevronRightIcon, BlocksIcon, ClipboardCheckIcon, CreditCardIcon, FileTextIcon, HashIcon, LayoutGridIcon, ListPlusIcon, ReceiptTextIcon, ShieldCheckIcon, SparklesIcon, UsersIcon, WorkflowIcon, WrenchIcon } from 'lucide-react';
+import { BellIcon, BellRingIcon, CalendarRangeIcon, CarFrontIcon, ChevronLeftIcon, ChevronRightIcon, BlocksIcon, ClipboardCheckIcon, CreditCardIcon, FileTextIcon, HashIcon, LayoutGridIcon, ListPlusIcon, ReceiptTextIcon, ShieldCheckIcon, SparklesIcon, UsersIcon, WorkflowIcon, WrenchIcon } from 'lucide-react';
 
 import CrmShell from '@/components/crm-shell';
 import { useLocale } from '@/components/providers/locale-provider';
@@ -16,14 +16,14 @@ import { canAccessCrmPath, canManageRoleMatrix, getDefaultCrmLandingPath, getSet
 import { cn } from '@/lib/utils';
 
 type SettingsNavItem = {
-  key: 'overview' | 'reminders' | 'stripe' | 'users' | 'expenses' | 'roles' | 'customFields' | 'numbering' | 'workflows' | 'companyDefaults' | 'siteReminders' | 'checklists' | 'maintenance' | 'workshop' | 'modules' | 'subscription';
+  key: 'overview' | 'planning' | 'reminders' | 'stripe' | 'users' | 'expenses' | 'roles' | 'customFields' | 'numbering' | 'workflows' | 'companyDefaults' | 'siteReminders' | 'checklists' | 'maintenance' | 'workshop' | 'modules' | 'subscription';
   href: string;
   icon: ReactNode;
   testId?: string;
 };
 
 /** M02/F1: company configuration pages; access (permission AND feature) comes from canAccessCrmPath. */
-const CONFIGURATION_KEYS = new Set<SettingsNavItem['key']>(['customFields', 'numbering', 'workflows', 'companyDefaults', 'siteReminders', 'checklists']);
+const CONFIGURATION_KEYS = new Set<SettingsNavItem['key']>(['planning', 'customFields', 'numbering', 'workflows', 'companyDefaults', 'siteReminders', 'checklists']);
 
 const settingsNavItems: SettingsNavItem[] = [
   {
@@ -79,6 +79,13 @@ const settingsNavItems: SettingsNavItem[] = [
     href: '/settings/company-defaults',
     icon: <FileTextIcon className="size-4" />,
     testId: 'settings-nav-company-defaults',
+  },
+  // Universal Planning spec 18 Dec 2026: working time, departments, teams, internal agenda (every sector).
+  {
+    key: 'planning',
+    href: '/settings/planning',
+    icon: <CalendarRangeIcon className="size-4" />,
+    testId: 'settings-nav-planning',
   },
   // M05/F4: construction settings (canAccessCrmPath: construction ON + planning:manage / checklists:view).
   {
@@ -141,6 +148,7 @@ const settingsMessages = {
       numbering: 'Numbering',
       workflows: 'Workflows',
       companyDefaults: 'Company defaults',
+      planning: 'Planning',
       siteReminders: 'Reminders (sites)',
       siteRemindersGarage: 'Reminders (team)',
       checklists: 'Checklists',
@@ -167,6 +175,7 @@ const settingsMessages = {
       numbering: 'Numérotation',
       workflows: 'Flux de validation',
       companyDefaults: 'Paramètres par défaut',
+      planning: 'Planning',
       siteReminders: 'Rappels (chantiers)',
       siteRemindersGarage: 'Rappels (équipe)',
       checklists: 'Check-lists',

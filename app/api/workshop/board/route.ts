@@ -16,7 +16,7 @@ import { workshopBoardQuerySchema } from "@/validators/workshop.schema";
  */
 export async function GET(request: NextRequest) {
   try {
-    const auth = await authorizeCompanyRoute({ moduleKey: "planning", action: "view", feature: "construction" });
+    const auth = await authorizeCompanyRoute({ moduleKey: "planning", action: "view", feature: "businessCenter" });
     if (!auth.success) return auth.response;
     if (!(await usesVehiclesCompany(auth.companyObjectId))) return NextResponse.json({ success: false, message: createI18nKey("projects.notFound") }, { status: 404 });
     const parsed = workshopBoardQuerySchema.safeParse(Object.fromEntries(request.nextUrl.searchParams));

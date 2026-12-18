@@ -22,7 +22,10 @@ const day = z.string().trim().refine(isDayString, { message: i18nKey("planning.v
 const emptyToNull = (value: unknown) => (typeof value === "string" && value.trim() === "" ? null : value);
 const time = z.preprocess(emptyToNull, z.string().trim().refine(isTimeString, { message: i18nKey("planning.validation.invalidTime") }).nullable().optional());
 
-function checkRange(value: { startDate?: string; endDate?: string }, context: z.RefinementCtx) {
+function checkRange(value: { startDate?: string; endDate?: string; startTime?: string | null; endTime?: string | null }, context: z.RefinementCtx) {
+  if (value.startTime && value.endTime && value.endTime <= value.startTime) {
+    context.addIssue({ code: "custom", path: ["endTime"], message: i18nKey("planner.validation.endBeforeStart") });
+  }
   if (!value.startDate || !value.endDate) return;
   if (value.endDate < value.startDate) {
     context.addIssue({ code: "custom", path: ["endDate"], message: i18nKey("planning.validation.endBeforeStart") });
@@ -40,6 +43,10 @@ export const createAssignmentSchema = z
     startTime: time,
     departureTime: time,
     instructions: z.preprocess((value) => (value === null ? "" : value), z.string().max(ASSIGNMENT_INSTRUCTIONS_MAX, i18nKey("planning.validation.instructionsTooLong")).optional()),
+    // Universal Planning spec (18 Dec 2026) §4: end of the hours, the task of the block and the team it came from.
+    endTime: time,
+    intervention: z.preprocess((value) => (value === null ? "" : value), z.string().trim().max(120, i18nKey("planning.validation.instructionsTooLong")).optional()),
+    teamId: z.preprocess(emptyToNull, objectId.nullable().optional()),
   })
   .strip()
   .superRefine(checkRange);
@@ -54,6 +61,10 @@ export const updateAssignmentSchema = z
     startTime: time,
     departureTime: time,
     instructions: z.preprocess((value) => (value === null ? "" : value), z.string().max(ASSIGNMENT_INSTRUCTIONS_MAX, i18nKey("planning.validation.instructionsTooLong")).optional()),
+    // Universal Planning spec (18 Dec 2026) §4: end of the hours, the task of the block and the team it came from.
+    endTime: time,
+    intervention: z.preprocess((value) => (value === null ? "" : value), z.string().trim().max(120, i18nKey("planning.validation.instructionsTooLong")).optional()),
+    teamId: z.preprocess(emptyToNull, objectId.nullable().optional()),
   })
   .strip()
   .superRefine(checkRange);

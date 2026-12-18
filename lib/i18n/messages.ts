@@ -11,6 +11,8 @@ import { contactsMessages } from './contacts-messages';
 import { v3Messages } from './v3-messages';
 import { vehicleMessages } from './vehicle-messages';
 import { garageMessages } from './garage-messages';
+import { agendaPlanningMessages } from './agenda-planning-messages';
+import { fleetMessages } from './fleet-messages';
 import { dailyReportMessages } from './daily-report-messages';
 import { platformMessages } from './platform-messages';
 import { serverMessagesDictionary } from './server-messages-dictionary';
@@ -296,6 +298,9 @@ const messages = {
         licence_changed: 'Licence update',
         licence_renewal_reminder: 'Licence renewal soon',
         vehicle_reminder: 'Vehicle maintenance due',
+        assignment_changed: 'Your planning was changed',
+        assignment_cancelled: 'A planned assignment was cancelled',
+        fleet_deadline: 'Fleet deadline due',
         client_created: 'Client added',
         client_updated: 'Client updated',
         client_deleted: 'Client removed',
@@ -868,6 +873,8 @@ const messages = {
     ...contactsMessages.en,
     ...vehicleMessages.en,
     ...garageMessages.en,
+    ...agendaPlanningMessages.en,
+    ...fleetMessages.en,
     ...dailyReportMessages.en,
     ...platformMessages.en,
     ...serverMessagesDictionary.en,
@@ -1148,6 +1155,9 @@ const messages = {
         licence_changed: 'Mise à jour de la licence',
         licence_renewal_reminder: 'Renouvellement de la licence bientôt',
         vehicle_reminder: 'Entretien de véhicule à prévoir',
+        assignment_changed: 'Votre planning a été modifié',
+        assignment_cancelled: 'Une affectation planifiée a été annulée',
+        fleet_deadline: 'Échéance flotte à prévoir',
         client_created: 'Client ajouté',
         client_updated: 'Client mis à jour',
         client_deleted: 'Client supprimé',
@@ -1720,6 +1730,8 @@ const messages = {
     ...contactsMessages.fr,
     ...vehicleMessages.fr,
     ...garageMessages.fr,
+    ...agendaPlanningMessages.fr,
+    ...fleetMessages.fr,
     ...dailyReportMessages.fr,
     ...platformMessages.fr,
     ...serverMessagesDictionary.fr,

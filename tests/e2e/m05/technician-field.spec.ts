@@ -5,7 +5,7 @@
  *    hidden camera input) → completes it → completed + read-only after a reload;
  *  - requests a holiday (far-future, unique per browser project) → the manager approves it in a second, desktop
  *    browser context → the technician sees "Approved" and the in-app notification on /field; cancelled afterwards;
- *  - the manager's planning month view on the phone renders the agenda without horizontal scroll.
+ *  - the manager's planning (day, week one day at a time, month) fits the phone without horizontal scroll.
  *
  * checklists.today is shared by both phone projects and may only be completed by this journey (one seed = one
  * completion). Both projects take a file lock (atomic `wx` create, keyed by port + seed file mtime) around the
@@ -211,19 +211,25 @@ test.describe("technician field journey (phone)", () => {
     });
   });
 
-  test.describe("planning month on the phone (manager)", () => {
+  test.describe("planning on the phone (manager)", () => {
     test.use({ storageState: authFile("alpha", "manager") });
 
-    test("the month view renders the agenda without horizontal scroll", async ({ page }) => {
-      await page.goto("/planning");
-      await expect(page.getByTestId("planning-view-day")).toHaveAttribute("aria-pressed", "true");
-      await page.getByTestId("planning-view-month").click();
-      await expect(page.getByTestId("planning-view-month")).toHaveAttribute("aria-pressed", "true");
-      await expect(page).toHaveURL(/view=month/);
-      const agenda = page.getByTestId("planning-agenda");
-      await expect(agenda).toBeVisible();
-      await expect(agenda.getByTestId(`planning-site-${alpha.projects.inProgress}`).first()).toBeVisible();
-      await expect(page.getByTestId("planning-sites-grid")).toHaveCount(0);
+    test("day, week (one day at a time) and month fit the phone without horizontal scroll", async ({ page }) => {
+      await page.goto("/planning?view=day&group=person");
+      await expect(page.getByTestId("planner-period-day")).toHaveAttribute("aria-pressed", "true");
+      await expect(page.getByTestId("planner-day")).toBeVisible();
+      await expectNoHorizontalScroll(page);
+
+      // Week on the phone: day chips pick the one day shown (no 7-column grid to scroll sideways).
+      await page.getByTestId("planner-period-week").click();
+      await expect(page.getByTestId("planner-period-week")).toHaveAttribute("aria-pressed", "true");
+      await expect(page.getByTestId("planner-mobile-days")).toBeVisible();
+      await expect(page.getByTestId("planner-week").getByRole("columnheader")).toHaveCount(2);
+      await expectNoHorizontalScroll(page);
+
+      await page.getByTestId("planner-period-month").click();
+      await expect(page.getByTestId("planner-period-month")).toHaveAttribute("aria-pressed", "true");
+      await expect(page.getByTestId("planner-month")).toBeVisible();
       await expectNoHorizontalScroll(page);
     });
   });

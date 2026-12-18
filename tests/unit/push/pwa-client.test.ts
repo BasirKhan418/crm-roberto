@@ -105,11 +105,15 @@ describe("/field access and the technician landing (M05/F3)", () => {
     }
   });
 
-  it("gates /planning and /team on construction + the module's view", () => {
+  // Universal Planning spec (18 Dec 2026) §6: /planning and /team no longer need the construction licence; the
+  // Business Center feature AND the module's view decide (every sector).
+  it("gates /planning and /team on the Business Center + the module's view (not on construction)", () => {
     expect(canAccessCrmPath("/planning", "technician", null, on)).toBe(true);
-    expect(canAccessCrmPath("/planning", "technician", null, off)).toBe(false);
+    expect(canAccessCrmPath("/planning", "technician", null, off)).toBe(true);
+    expect(canAccessCrmPath("/planning", "technician", null, { construction: false, businessCenter: false })).toBe(false);
     expect(canAccessCrmPath("/team/absences", "technician", null, on)).toBe(true);
     expect(canAccessCrmPath("/team/absences", "read_only", null, on)).toBe(true);
-    expect(canAccessCrmPath("/team/absences", "administrator", null, off)).toBe(false);
+    expect(canAccessCrmPath("/team/absences", "administrator", null, off)).toBe(true);
+    expect(canAccessCrmPath("/team/absences", "administrator", null, { businessCenter: false })).toBe(false);
   });
 });

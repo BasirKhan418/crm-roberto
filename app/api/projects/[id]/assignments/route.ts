@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 
 import { createAssignment, listProjectAssignments } from "@/db/repository/assignment";
+import { userLocale } from "@/lib/calendar/http";
 import { authorizeCompanyRoute } from "@/lib/company-route-access";
 import { createI18nKey } from "@/lib/i18n/messages";
 import { failureResponse, internalError, readJson } from "@/lib/projects/http";
@@ -10,10 +11,10 @@ import { assignmentListQuerySchema, createAssignmentSchema } from "@/validators/
 
 type RouteParams = { params: Promise<{ id: string }> };
 
-/** GET /api/projects/[id]/assignments?from&to (planning:view, feature construction): the project's dated assignments. */
+/** GET /api/projects/[id]/assignments?from&to (planning:view, feature businessCenter): the project's dated assignments. */
 export async function GET(request: NextRequest, { params }: RouteParams) {
   try {
-    const auth = await authorizeCompanyRoute({ moduleKey: "planning", action: "view", feature: "construction" });
+    const auth = await authorizeCompanyRoute({ moduleKey: "planning", action: "view", feature: "businessCenter" });
     if (!auth.success) return auth.response;
     const parsed = assignmentListQuerySchema.safeParse(Object.fromEntries(request.nextUrl.searchParams));
     if (!parsed.success) return NextResponse.json(buildValidationError(parsed.error), { status: 400 });
@@ -27,17 +28,19 @@ export async function GET(request: NextRequest, { params }: RouteParams) {
 }
 
 /**
- * POST /api/projects/[id]/assignments (planning:create, feature construction): plans a company member on the project.
- * 201 { item, warnings[] }: a warning (never an error) when the person is already planned elsewhere on the same days.
+ * POST /api/projects/[id]/assignments (planning:create, feature businessCenter): plans a company member on the project.
+ * 201 { item, warnings[] }. Universal Planning spec P05: 409 { conflicts[] } when the person is already taken at those
+ * days and hours (another assignment or booking, an approved absence, a blocking internal event). Same day at other
+ * hours stays allowed; `warnings` still lists the other projects of those days.
  */
 export async function POST(request: NextRequest, { params }: RouteParams) {
   try {
-    const auth = await authorizeCompanyRoute({ moduleKey: "planning", action: "create", feature: "construction" });
+    const auth = await authorizeCompanyRoute({ moduleKey: "planning", action: "create", feature: "businessCenter" });
     if (!auth.success) return auth.response;
     const parsed = createAssignmentSchema.safeParse(await readJson(request));
     if (!parsed.success) return NextResponse.json(buildValidationError(parsed.error), { status: 400 });
     const { id } = await params;
-    const result = await createAssignment({ companyId: auth.companyObjectId, projectId: id, actorId: auth.user.id, input: parsed.data, ipAddress: getClientIp(request) });
+    const result = await createAssignment({ companyId: auth.companyObjectId, projectId: id, actorId: auth.user.id, input: parsed.data, ipAddress: getClientIp(request), locale: userLocale(auth) });
     if (!result.success) return failureResponse(result);
     return NextResponse.json({ success: true, item: result.data.assignment, warnings: result.data.warnings }, { status: 201 });
   } catch (error) {

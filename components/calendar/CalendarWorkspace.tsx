@@ -2,11 +2,12 @@
 
 import { useEffect, useMemo, useState } from 'react';
 
-import { ChevronLeftIcon, ChevronRightIcon, PlusIcon, RssIcon } from 'lucide-react';
+import { ChevronLeftIcon, ChevronRightIcon, PlusIcon, RssIcon, UsersIcon } from 'lucide-react';
 
 import { AppointmentForm, type AppointmentDraft } from '@/components/calendar/AppointmentForm';
 import { AgendaView, dayLabel, MonthView, TimeGridView } from '@/components/calendar/CalendarViews';
-import { filterColor, filterOfSource, SOURCE_FILTERS, SOURCE_ICON, sourceLabelKey, type SourceFilter } from '@/components/calendar/source-style';
+import { colorClasses, filterColor, filterInMode, filterOfSource, SOURCE_FILTERS, SOURCE_ICON, sourceLabelKey, type SourceFilter } from '@/components/calendar/source-style';
+import { InternalEventForm, type InternalEventDraft } from '@/components/calendar/InternalEventForm';
 import { SubscribeDialog } from '@/components/calendar/SubscribeDialog';
 import { useLocale } from '@/components/providers/locale-provider';
 import { Button } from '@/components/ui/button';
@@ -16,7 +17,9 @@ import { replaceQueryParam } from '@/hooks/business-query';
 import { prefetchCalendar, useCalendar, type CalendarFeedItem } from '@/hooks/useCalendar';
 import { useCompanyUsers } from '@/hooks/useCompanyUsers';
 import { useProjects } from '@/hooks/useProjects';
+import { usePlanningSettings, useTeams } from '@/hooks/usePlanningSettings';
 import { useTaskAssignees } from '@/hooks/useTasks';
+import { AGENDA_MODES, sourcesOfMode, type AgendaMode } from '@/lib/calendar/feed-rules';
 import {
   businessToday,
   dayDate,
@@ -29,9 +32,12 @@ import {
   type CalendarView,
 } from '@/lib/calendar/view';
 import { translate } from '@/lib/i18n/messages';
+import { INTERNAL_CATEGORY_DEFAULTS, isBuiltInCategory } from '@/lib/planning/resources';
 import { cn } from '@/lib/utils';
 
 const HIDDEN_SOURCES_KEY = 'crm.calendar.hiddenSources.v1';
+const MODE_KEY = 'crm.calendar.mode.v1';
+const HIDDEN_CATEGORIES_KEY = 'crm.calendar.hiddenCategories.v1';
 const MOBILE_QUERY = '(max-width: 639px)';
 
 function readHidden(): SourceFilter[] {
@@ -41,6 +47,32 @@ function readHidden(): SourceFilter[] {
     return Array.isArray(parsed) ? parsed.filter((value): value is SourceFilter => (SOURCE_FILTERS as readonly string[]).includes(String(value))) : [];
   } catch {
     return [];
+  }
+}
+
+function readMode(): AgendaMode {
+  try {
+    const raw = window.localStorage.getItem(MODE_KEY);
+    return (AGENDA_MODES as readonly string[]).includes(String(raw)) ? (raw as AgendaMode) : 'general';
+  } catch {
+    return 'general';
+  }
+}
+
+function readHiddenCategories(): string[] {
+  try {
+    const parsed = JSON.parse(window.localStorage.getItem(HIDDEN_CATEGORIES_KEY) ?? '[]') as unknown;
+    return Array.isArray(parsed) ? parsed.map(String).slice(0, 50) : [];
+  } catch {
+    return [];
+  }
+}
+
+function store(key: string, value: unknown) {
+  try {
+    window.localStorage.setItem(key, typeof value === 'string' ? value : JSON.stringify(value));
+  } catch {
+    // Storage unavailable: the choice still applies for this visit.
   }
 }
 
@@ -69,6 +101,7 @@ export function CalendarWorkspace({
   initialDate = null,
   openEventId = null,
   testScope = 'cal',
+  mode: controlledMode,
 }: {
   permissions: CalendarPermissions;
   projectId?: string | null;
@@ -77,6 +110,8 @@ export function CalendarWorkspace({
   initialDate?: string | null;
   openEventId?: string | null;
   testScope?: string;
+  /** Set by the Agenda page tabs (General / Internal / Show all): the in-panel switch is then hidden. */
+  mode?: AgendaMode;
 }) {
   const { locale } = useLocale();
   const t = (key: string, vars?: Record<string, string | number>) => translate(locale, `calendar.ui.${key}`, vars);
@@ -94,6 +129,15 @@ export function CalendarWorkspace({
   const [draft, setDraft] = useState<AppointmentDraft | null>(null);
   const [subscribeOpen, setSubscribeOpen] = useState(false);
   const [dismissedEventId, setDismissedEventId] = useState<string | null>(null);
+  // Universal Planning spec §3: General / Internal / Show all (per browser). The project tab stays General.
+  const [storedMode, setMode] = useState<AgendaMode>(() => (projectId ? 'general' : typeof window !== 'undefined' ? readMode() : 'general'));
+  const mode: AgendaMode = projectId ? 'general' : (controlledMode ?? storedMode);
+  const [hiddenCategories, setHiddenCategories] = useState<string[]>(() => (typeof window !== 'undefined' ? readHiddenCategories() : []));
+  const [internalDraft, setInternalDraft] = useState<InternalEventDraft | null>(null);
+  const internalMode = mode !== 'general';
+  const { teams } = useTeams(internalMode && !projectId);
+  const { settings: planningSettings } = usePlanningSettings(internalMode && !projectId);
+  const customCategories = planningSettings?.agenda.customCategories ?? [];
 
   const { users: companyUsers } = useCompanyUsers(permissions.canViewUsers);
   const assignees = useTaskAssignees(!permissions.canViewUsers && permissions.canViewTasks);
@@ -102,27 +146,67 @@ export function CalendarWorkspace({
 
   const range = fetchRange(view, anchor);
   // locale in the key: deadline titles are translated by the server, so a language switch refetches them (QA group 1).
-  const query = { ...range, userId: permissions.canFilterUsers && userId ? userId : null, projectId, locale };
-  const { items, sources, isLoading, error, mutate } = useCalendar(query);
+  const sources = projectId ? undefined : sourcesOfMode(mode);
+  const query = { ...range, sources: mode === 'general' ? undefined : sources, userId: permissions.canFilterUsers && userId ? userId : null, projectId, locale };
+  const { items, sources: allowedSources, isLoading, error, mutate } = useCalendar(query);
 
   // Warm the next period (M03 §6 F4).
   const nextAnchor = shiftAnchor(view, anchor, 1);
   useEffect(() => {
-    prefetchCalendar({ ...fetchRange(view, nextAnchor), userId: query.userId, projectId, locale });
-  }, [view, nextAnchor, query.userId, projectId, locale]);
+    prefetchCalendar({ ...fetchRange(view, nextAnchor), sources: query.sources, userId: query.userId, projectId, locale });
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- query.sources follows `mode`
+  }, [view, nextAnchor, query.userId, projectId, locale, mode]);
 
   const days = useMemo(() => visibleDays(view, anchor), [view, anchor]);
-  const visibleItems = useMemo(() => items.filter((item) => !hidden.includes(filterOfSource(item.source))), [items, hidden]);
+  const visibleItems = useMemo(
+    () =>
+      items.filter(
+        (item) =>
+          filterInMode(filterOfSource(item.source), mode) &&
+          !hidden.includes(filterOfSource(item.source)) &&
+          !(item.source === 'internal_event' && hiddenCategories.includes(String((item as { category?: string }).category ?? 'other')))
+      ),
+    [items, hidden, hiddenCategories, mode]
+  );
+  // Category chips (Internal / Show all): the categories present in the period, built-in first.
+  const categoriesInRange = useMemo(() => {
+    const keys = new Set(items.filter((item) => item.source === 'internal_event').map((item) => String((item as { category?: string }).category ?? 'other')));
+    return [...keys].sort((a, b) => Number(isBuiltInCategory(b)) - Number(isBuiltInCategory(a)) || a.localeCompare(b));
+  }, [items]);
   const byDay = useMemo(() => itemsByDay(visibleItems, days), [visibleItems, days]);
-  const availableFilters = SOURCE_FILTERS.filter((filter) =>
-    filter === 'project' ? sources.includes('project_start') || sources.includes('project_end') : sources.includes(filter)
+  const availableFilters = SOURCE_FILTERS.filter(
+    (filter) =>
+      filterInMode(filter, mode) && (filter === 'project' ? allowedSources.includes('project_start') || allowedSources.includes('project_end') : allowedSources.includes(filter))
   );
 
   // Deep link `?event=<id>` (calendar item links, reminder notifications) opens the appointment once loaded.
   const deepLinkItem =
-    openEventId && dismissedEventId !== openEventId ? (items.find((item) => item.source === 'event' && item.recordId === openEventId) ?? null) : null;
+    openEventId && dismissedEventId !== openEventId ? (items.find((item) => (item.source === 'event' || item.source === 'internal_event') && item.recordId === openEventId) ?? null) : null;
   const panelOpen = formOpen || Boolean(deepLinkItem);
   const panelItem = formOpen ? editing : deepLinkItem;
+  const internalPanel = Boolean(internalDraft) || panelItem?.source === 'internal_event';
+
+  function changeMode(next: AgendaMode) {
+    setMode(next);
+    store(MODE_KEY, next);
+  }
+
+  function toggleCategory(category: string) {
+    const next = hiddenCategories.includes(category) ? hiddenCategories.filter((value) => value !== category) : [...hiddenCategories, category];
+    setHiddenCategories(next);
+    store(HIDDEN_CATEGORIES_KEY, next);
+  }
+
+  function openCreateInternal(day: string, time: string | null) {
+    setEditing(null);
+    setDraft(null);
+    setInternalDraft({ day, time });
+    setFormOpen(true);
+  }
+
+  const categoryLabel = (key: string) =>
+    isBuiltInCategory(key) ? translate(locale, `agenda.ui.categories.${key}`) : (customCategories.find((row) => row.key === key)?.label ?? key);
+  const categoryColor = (key: string) => (isBuiltInCategory(key) ? INTERNAL_CATEGORY_DEFAULTS[key].color : (customCategories.find((row) => row.key === key)?.color ?? 'slate'));
 
   function update(nextView: CalendarView, nextAnchor: string) {
     setView(nextView);
@@ -144,6 +228,11 @@ export function CalendarWorkspace({
   }
 
   function openCreate(day: string, time: string | null) {
+    if (mode === 'internal') {
+      openCreateInternal(day, time);
+      return;
+    }
+    setInternalDraft(null);
     setEditing(null);
     setDraft({ day, time, projectId });
     setFormOpen(true);
@@ -152,6 +241,7 @@ export function CalendarWorkspace({
   function openEvent(item: CalendarFeedItem) {
     setEditing(item);
     setDraft(null);
+    setInternalDraft(null);
     setFormOpen(true);
     if (syncQuery) replaceQueryParam('event', item.recordId);
   }
@@ -167,6 +257,34 @@ export function CalendarWorkspace({
 
   return (
     <div className="space-y-3" data-testid={`${testScope}-workspace`}>
+      {!projectId && controlledMode ? (
+        <p className="text-xs text-muted-foreground" data-testid="cal-mode-hint">
+          {translate(locale, `agenda.ui.modeHints.${mode}`)}
+        </p>
+      ) : null}
+      {!projectId && !controlledMode ? (
+        <div className="flex flex-col gap-1 sm:flex-row sm:items-center sm:gap-3">
+          <div className="inline-flex max-w-full overflow-x-auto rounded-lg border bg-background p-1" role="group" aria-label={translate(locale, 'agenda.ui.modesLabel')}>
+            {AGENDA_MODES.map((value) => (
+              <Button
+                key={value}
+                type="button"
+                size="sm"
+                variant={mode === value ? 'default' : 'ghost'}
+                aria-pressed={mode === value}
+                className="min-h-11 sm:min-h-8"
+                onClick={() => changeMode(value)}
+                data-testid={`cal-mode-${value}`}
+              >
+                {translate(locale, `agenda.ui.modes.${value}`)}
+              </Button>
+            ))}
+          </div>
+          <p className="text-xs text-muted-foreground" data-testid="cal-mode-hint">
+            {translate(locale, `agenda.ui.modeHints.${mode}`)}
+          </p>
+        </div>
+      ) : null}
       <div className="flex flex-col gap-2 lg:flex-row lg:items-center lg:justify-between">
         <div className="flex flex-wrap items-center gap-2">
           <div className="flex items-center gap-1">
@@ -201,10 +319,27 @@ export function CalendarWorkspace({
               </Button>
             ))}
           </div>
-          {permissions.canCreate ? (
-            <Button type="button" className="min-h-11 sm:min-h-9" onClick={() => openCreate(anchor < today && view !== 'day' ? today : anchor, '09:00')} data-testid="cal-create">
+          {permissions.canCreate && mode !== 'internal' ? (
+            <Button
+              type="button"
+              variant={mode === 'all' ? 'outline' : 'default'}
+              className="min-h-11 sm:min-h-9"
+              onClick={() => {
+                setInternalDraft(null);
+                setEditing(null);
+                setDraft({ day: anchor < today && view !== 'day' ? today : anchor, time: '09:00', projectId });
+                setFormOpen(true);
+              }}
+              data-testid="cal-create"
+            >
               <PlusIcon className="size-4" aria-hidden />
               {t('newAppointment')}
+            </Button>
+          ) : null}
+          {permissions.canCreate && internalMode && !projectId ? (
+            <Button type="button" className="min-h-11 sm:min-h-9" onClick={() => openCreateInternal(anchor < today && view !== 'day' ? today : anchor, '09:00')} data-testid="cal-create-internal">
+              <UsersIcon className="size-4" aria-hidden />
+              {translate(locale, 'agenda.ui.newInternal')}
             </Button>
           ) : null}
           {!projectId ? (
@@ -240,6 +375,31 @@ export function CalendarWorkspace({
             </button>
           );
         })}
+        {internalMode && categoriesInRange.length > 0 ? (
+          <div className="flex w-full flex-wrap items-center gap-2" data-testid="cal-categories">
+            <span className="text-xs font-medium text-muted-foreground">{translate(locale, 'agenda.ui.categoriesLabel')}</span>
+            {categoriesInRange.map((category) => {
+              const active = !hiddenCategories.includes(category);
+              const colors = colorClasses(categoryColor(category));
+              return (
+                <button
+                  key={category}
+                  type="button"
+                  aria-pressed={active}
+                  onClick={() => toggleCategory(category)}
+                  className={cn(
+                    'inline-flex min-h-11 items-center gap-1.5 rounded-full border px-3 text-xs font-medium transition sm:min-h-8',
+                    active ? colors.chip : 'border-dashed bg-background text-muted-foreground line-through'
+                  )}
+                  data-testid={`cal-category-${category}`}
+                >
+                  <span className={cn('size-2 rounded-full', active ? colors.dot : 'bg-muted-foreground/40')} aria-hidden />
+                  {categoryLabel(category)}
+                </button>
+              );
+            })}
+          </div>
+        ) : null}
         {permissions.canFilterUsers && users && users.length > 0 ? (
           <label className="ml-auto flex items-center gap-2 text-xs font-medium text-muted-foreground">
             {t('userFilter')}
@@ -273,7 +433,28 @@ export function CalendarWorkspace({
         <TimeGridView {...common} />
       )}
 
-      {panelOpen ? (
+      {panelOpen && internalPanel ? (
+        <InternalEventForm
+          key={panelItem?.id ?? `new-internal-${internalDraft?.day}-${internalDraft?.time}`}
+          open={panelOpen}
+          onOpenChange={(next) => {
+            setFormOpen(next);
+            if (!next) {
+              setInternalDraft(null);
+              setDismissedEventId(openEventId);
+              if (syncQuery) replaceQueryParam('event', null);
+            }
+          }}
+          item={panelItem}
+          draft={formOpen ? internalDraft : null}
+          users={users}
+          teams={teams}
+          customCategories={customCategories}
+          canEdit={permissions.canEdit}
+          canDelete={permissions.canDelete}
+          onSaved={() => mutate()}
+        />
+      ) : panelOpen ? (
         <AppointmentForm
           key={panelItem?.id ?? `new-${draft?.day}-${draft?.time}`}
           open={panelOpen}

@@ -19,7 +19,10 @@ import { recordAuditLog } from "@/db/repository/audit";
 import type { RepairPriority, WorkshopResourceKind } from "@/lib/garage/constants";
 import { GARAGE_DONE_STEPS, WORKSHOP_RESOURCE_MAX } from "@/lib/garage/constants";
 import { createI18nKey } from "@/lib/i18n/messages";
-import type { RepairOrderInput, WorkshopResourceInput } from "@/validators/workshop.schema";
+import { invalidatePlanningCache } from "@/lib/planning/cache";
+import { REPAIR_STEPS_NOT_RESERVING } from "@/lib/planning/conflicts";
+import type { FleetDeadline, FleetDeadlineKind, FleetStatus } from "@/lib/fleet/constants";
+import type { FleetDeadlineInput, RepairOrderInput, WorkshopResourceInput } from "@/validators/workshop.schema";
 
 type ObjectId = mongoose.Types.ObjectId;
 type Failure = { success: false; status: number; message: string; field?: string };
@@ -38,9 +41,34 @@ export type WorkshopResourceRow = {
   notes: string | null;
   order: number;
   archivedAt: string | null;
+  reference: string | null;
+  departmentKey: string | null;
+  status: FleetStatus;
+  location: string | null;
+  brand: string | null;
+  model: string | null;
+  assignedUserIds: string[];
+  deadlines: FleetDeadline[];
 };
 
-type ResourceDoc = { _id: ObjectId; name: string; kind: WorkshopResourceKind; notes?: string | null; order?: number; archivedAt?: Date | null };
+type DeadlineDoc = { _id: ObjectId; kind: FleetDeadlineKind; label?: string | null; dueDate: Date; leadDays?: number; intervalMonths?: number; notes?: string | null; notifiedAt?: Date | null };
+
+type ResourceDoc = {
+  _id: ObjectId;
+  name: string;
+  kind: WorkshopResourceKind;
+  notes?: string | null;
+  order?: number;
+  archivedAt?: Date | null;
+  reference?: string | null;
+  departmentKey?: string | null;
+  status?: FleetStatus | null;
+  location?: string | null;
+  brand?: string | null;
+  model?: string | null;
+  assignedUserIds?: ObjectId[];
+  deadlines?: DeadlineDoc[];
+};
 
 const resourceRow = (doc: ResourceDoc): WorkshopResourceRow => ({
   _id: String(doc._id),
@@ -49,7 +77,57 @@ const resourceRow = (doc: ResourceDoc): WorkshopResourceRow => ({
   notes: doc.notes ?? null,
   order: doc.order ?? 0,
   archivedAt: doc.archivedAt ? new Date(doc.archivedAt).toISOString() : null,
+  reference: doc.reference ?? null,
+  departmentKey: doc.departmentKey ?? null,
+  status: doc.status ?? "available",
+  location: doc.location ?? null,
+  brand: doc.brand ?? null,
+  model: doc.model ?? null,
+  assignedUserIds: (doc.assignedUserIds ?? []).map(String),
+  deadlines: [...(doc.deadlines ?? [])]
+    .sort((a, b) => new Date(a.dueDate).getTime() - new Date(b.dueDate).getTime())
+    .map((row) => ({
+      _id: String(row._id),
+      kind: row.kind,
+      label: row.label ?? null,
+      dueDate: new Date(row.dueDate).toISOString().slice(0, 10),
+      leadDays: row.leadDays ?? 30,
+      intervalMonths: row.intervalMonths ?? 0,
+      notes: row.notes ?? null,
+      notifiedAt: row.notifiedAt ? new Date(row.notifiedAt).toISOString() : null,
+    })),
 });
+
+/** Assigned employees must be members of the company. */
+async function checkAssigned(companyId: ObjectId, ids: string[] | undefined): Promise<Failure | null> {
+  const unique = [...new Set(ids ?? [])];
+  if (unique.length === 0) return null;
+  const found = await User.countDocuments({ _id: { $in: unique.map(toId) }, companyId });
+  return found === unique.length ? null : fail(400, "fleet.validation.unknownUser", "assignedUserIds");
+}
+
+/**
+ * Deadlines are sent as the whole list. A deadline keeps its id (and its « reminded » mark) while its due date and
+ * lead time are unchanged; a new date (e.g. the next inspection) is reminded again.
+ */
+function deadlineDocs(input: FleetDeadlineInput[], previous: DeadlineDoc[]): Array<Record<string, unknown>> {
+  const before = new Map(previous.map((row) => [String(row._id), row]));
+  return input.map((row) => {
+    const old = row._id ? before.get(row._id) : undefined;
+    const dueDate = new Date(`${row.dueDate}T00:00:00.000Z`);
+    const same = old && new Date(old.dueDate).getTime() === dueDate.getTime() && (old.leadDays ?? 30) === row.leadDays;
+    return {
+      _id: old ? old._id : new mongoose.Types.ObjectId(),
+      kind: row.kind,
+      label: row.label ?? null,
+      dueDate,
+      leadDays: row.leadDays,
+      intervalMonths: row.intervalMonths,
+      notes: row.notes ?? null,
+      notifiedAt: same ? (old.notifiedAt ?? null) : null,
+    };
+  });
+}
 
 export async function listWorkshopResources(params: { companyId: ObjectId; includeArchived?: boolean }): Promise<WorkshopResourceRow[]> {
   await ConnectDb();
@@ -64,11 +142,21 @@ export async function createWorkshopResource(params: { companyId: ObjectId; user
   const count = await WorkshopResource.countDocuments({ companyId: params.companyId, archivedAt: null });
   if (count >= WORKSHOP_RESOURCE_MAX) return fail(409, "garage.resources.errors.tooMany");
   const order = params.input.order ?? count;
+  const assigned = await checkAssigned(params.companyId, params.input.assignedUserIds);
+  if (assigned) return assigned;
   const doc = await WorkshopResource.create({
     companyId: params.companyId,
     name: params.input.name,
     kind: params.input.kind,
     notes: params.input.notes ?? null,
+    reference: params.input.reference ?? null,
+    departmentKey: params.input.departmentKey ?? null,
+    status: params.input.status ?? "available",
+    location: params.input.location ?? null,
+    brand: params.input.brand ?? null,
+    model: params.input.model ?? null,
+    assignedUserIds: [...new Set(params.input.assignedUserIds ?? [])].map(toId),
+    deadlines: deadlineDocs(params.input.deadlines ?? [], []),
     order,
     createdBy: toId(params.userId),
     updatedBy: toId(params.userId),
@@ -81,6 +169,7 @@ export async function createWorkshopResource(params: { companyId: ObjectId; user
     entityId: String(doc._id),
     newValue: { name: doc.name, kind: doc.kind },
   });
+  await invalidatePlanningCache(params.companyId);
   return { success: true, data: resourceRow(doc.toObject() as ResourceDoc) };
 }
 
@@ -97,7 +186,23 @@ export async function updateWorkshopResource(params: {
   if (params.input.kind !== undefined) set.kind = params.input.kind;
   if (params.input.notes !== undefined) set.notes = params.input.notes ?? null;
   if (params.input.order !== undefined) set.order = params.input.order;
+  if (params.input.reference !== undefined) set.reference = params.input.reference ?? null;
+  if (params.input.departmentKey !== undefined) set.departmentKey = params.input.departmentKey ?? null;
   if (params.input.archived !== undefined) set.archivedAt = params.input.archived ? new Date() : null;
+  if (params.input.status !== undefined) set.status = params.input.status;
+  if (params.input.location !== undefined) set.location = params.input.location ?? null;
+  if (params.input.brand !== undefined) set.brand = params.input.brand ?? null;
+  if (params.input.model !== undefined) set.model = params.input.model ?? null;
+  if (params.input.assignedUserIds !== undefined) {
+    const assigned = await checkAssigned(params.companyId, params.input.assignedUserIds);
+    if (assigned) return assigned;
+    set.assignedUserIds = [...new Set(params.input.assignedUserIds)].map(toId);
+  }
+  if (params.input.deadlines !== undefined) {
+    const current = await WorkshopResource.findOne({ _id: toId(params.id), companyId: params.companyId }).select("deadlines").lean<{ deadlines?: DeadlineDoc[] } | null>();
+    if (!current) return fail(404, "garage.resources.errors.notFound");
+    set.deadlines = deadlineDocs(params.input.deadlines, current.deadlines ?? []);
+  }
   const doc = await WorkshopResource.findOneAndUpdate({ _id: toId(params.id), companyId: params.companyId }, { $set: set }, { returnDocument: "after" }).lean<ResourceDoc | null>();
   if (!doc) return fail(404, "garage.resources.errors.notFound");
   await recordAuditLog({
@@ -106,8 +211,16 @@ export async function updateWorkshopResource(params: {
     action: params.input.archived === true ? "archived" : "updated",
     entityType: "workshopResource",
     entityId: String(doc._id),
-    newValue: { name: doc.name, kind: doc.kind, archived: Boolean(doc.archivedAt) },
+    newValue: {
+      name: doc.name,
+      kind: doc.kind,
+      archived: Boolean(doc.archivedAt),
+      status: doc.status ?? "available",
+      ...(params.input.deadlines !== undefined ? { deadlines: (doc.deadlines ?? []).map((row) => `${row.kind}:${new Date(row.dueDate).toISOString().slice(0, 10)}`) } : {}),
+      ...(params.input.assignedUserIds !== undefined ? { assignedUserIds: (doc.assignedUserIds ?? []).map(String) } : {}),
+    },
   });
+  await invalidatePlanningCache(params.companyId);
   return { success: true, data: resourceRow(doc) };
 }
 
@@ -191,7 +304,7 @@ type ProjectBusyDoc = {
   repairOrder?: { arrivalAt?: Date | null; expectedCompletionAt?: Date | null; pickupAt?: Date | null; resourceId?: ObjectId | null } | null;
 };
 
-type EventBusyDoc = { _id: ObjectId; title: string; start: Date; end: Date; attendeeUserIds?: ObjectId[]; resourceId?: ObjectId | null };
+type EventBusyDoc = { _id: ObjectId; title: string; start: Date; end: Date; attendeeUserIds?: ObjectId[]; resourceId?: ObjectId | null; resourceIds?: ObjectId[] };
 type AbsenceBusyDoc = { _id: ObjectId; userId: ObjectId; startDate: Date; endDate: Date };
 
 /**
@@ -211,6 +324,8 @@ export async function workshopAvailability(params: {
     companyId,
     deletedAt: null,
     status: { $in: ACTIVE_PROJECT_STATUSES },
+    // Universal Planning spec §5.2: waiting for parts / insurance (or ready) frees the bay.
+    workflowStep: { $nin: [...REPAIR_STEPS_NOT_RESERVING] },
     "repairOrder.arrivalAt": { $ne: null, $lte: to },
     $or: [
       { "repairOrder.expectedCompletionAt": { $gte: from } },
@@ -224,7 +339,7 @@ export async function workshopAvailability(params: {
 
   const [projects, events, absences] = await Promise.all([
     Project.find(projectFilter).select("number name supervisorId teamUserIds vehicleSnapshot.plate repairOrder").limit(500).lean<ProjectBusyDoc[]>(),
-    CalendarEvent.find(eventFilter).select("title start end attendeeUserIds resourceId").limit(500).lean<EventBusyDoc[]>(),
+    CalendarEvent.find(eventFilter).select("title start end attendeeUserIds resourceId resourceIds").limit(500).lean<EventBusyDoc[]>(),
     AbsenceRequest.find({ companyId, status: "approved", startDate: { $lte: to }, endDate: { $gte: new Date(from.getTime() - 24 * HOUR) } })
       .select("userId startDate endDate")
       .limit(500)
@@ -242,12 +357,11 @@ export async function workshopAvailability(params: {
     const plate = project.vehicleSnapshot?.plate ? ` · ${project.vehicleSnapshot.plate}` : "";
     const item: BusyItem = { kind: "repair_order", id: String(project._id), label: `${project.number}${plate}`, start: new Date(ro.arrivalAt).toISOString(), end: end.toISOString() };
     if (ro.resourceId) push(resources, String(ro.resourceId), item);
-    const people = new Set([project.supervisorId, ...(project.teamUserIds ?? [])].filter(Boolean).map(String));
-    for (const userId of people) push(users, userId, item);
+    // A repair order never reserves its mechanics by itself (spec §5.2): only their bookings and assignments do.
   }
   for (const event of events) {
     const item: BusyItem = { kind: "appointment", id: String(event._id), label: event.title, start: new Date(event.start).toISOString(), end: new Date(event.end).toISOString() };
-    if (event.resourceId) push(resources, String(event.resourceId), item);
+    for (const resourceId of new Set([...(event.resourceIds ?? []), ...(event.resourceId ? [event.resourceId] : [])].map(String))) push(resources, resourceId, item);
     for (const userId of new Set((event.attendeeUserIds ?? []).map(String))) push(users, userId, item);
   }
   for (const absence of absences) {
