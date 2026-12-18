@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { cookies } from "next/headers";
 
 import { companyIndustry } from "@/lib/industry/company-industry";
+import { hiddenModulesForTrade } from "@/lib/industry/modules";
 import ConnectDb from "@/db/connectDb";
 import CompanySettings from "@/db/models/CompanySettings";
 import Account from "@/db/models/Account";
@@ -220,6 +221,8 @@ export async function GET(request: NextRequest) {
             success: true,
             user: {
                 ...me.user,
+                // Garage QA report 18 Dec 2026 (G1): a licensed vehicle trade always shows its workshop.
+                hiddenModules: hiddenModulesForTrade((me.user as { hiddenModules?: string[] | null }).hiddenModules, industry.industryModules, (me.user as { featureFlags?: { construction?: boolean } | null }).featureFlags?.construction === true),
                 modulePermissions,
                 terminology,
                 trial,

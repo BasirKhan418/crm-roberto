@@ -65,9 +65,26 @@ type WorkspaceUser = {
   industryModules?: ReadonlyArray<string> | null;
 } | null | undefined;
 
+/**
+ * Garage QA report 18 Dec 2026 (G1): the workshop of a vehicle trade (reception, repair tracking, quality control and
+ * delivery, claims, photos, parts). It is the core of the trade: it follows the licence only, never the "hidden"
+ * list, so the menu entries (shown with the licence) and their pages always agree. A garage created with the first
+ * garage template had "construction" hidden: its menus opened the dashboard.
+ */
+export function showsWorkshop(user: WorkspaceUser): boolean {
+  return user?.featureFlags?.construction === true && usesVehicles(user);
+}
+
+/** The hidden list a user sees: a licensed vehicle trade never hides its workshop ("construction"), see showsWorkshop. */
+export function hiddenModulesForTrade(hidden: ReadonlyArray<string> | null | undefined, industryModules: ReadonlyArray<string>, constructionLicensed: boolean): string[] {
+  const list = [...(hidden ?? [])];
+  return constructionLicensed && industryModules.includes(VEHICLES_CAPABILITY) ? list.filter((key) => key !== "construction") : list;
+}
+
 /** The construction screens belong to this workspace: licensed AND not hidden (by the industry or by the company). */
 export function showsConstruction(user: WorkspaceUser): boolean {
-  return user?.featureFlags?.construction === true && !(user.hiddenModules ?? []).includes("construction");
+  if (showsWorkshop(user)) return true;
+  return user?.featureFlags?.construction === true && !(user?.hiddenModules ?? []).includes("construction");
 }
 
 /**

@@ -13,7 +13,7 @@ export type TyreSetItem = {
   _id: string;
   number: string;
   client: Ref;
-  vehicle: { _id: string; plate: string; label: string | null } | null;
+  vehicle: { _id: string; plate: string; label: string | null; mileageKm?: number | null } | null;
   season: TyreSeason;
   brand: string | null;
   model: string | null;
@@ -29,8 +29,10 @@ export type TyreSetItem = {
   location: string | null;
   storedAt: string | null;
   storageFeeCents: number | null;
+  /** Garage report 18 Dec 2026 (FG3): the invoice of the current storage period. */
+  storageInvoice?: { _id: string; invoiceNumber: string; status: string } | null;
   notes: string | null;
-  history: Array<{ _id: string; kind: TyreHistoryKind; at: string; by: Ref; from: string | null; to: string | null; location: string | null; mileageKm: number | null; project: { _id: string; number: string } | null; note: string | null }>;
+  history: Array<{ _id: string; kind: TyreHistoryKind; at: string; by: Ref; from: string | null; to: string | null; location: string | null; mileageKm: number | null; project: { _id: string; number: string } | null; note: string | null; treadDepthsMm?: number[] }>;
   updatedAt: string | null;
 };
 
@@ -81,5 +83,8 @@ export const createTyreSet = (body: TyreSetInput) => sendBusinessRequest<Write>(
 export const updateTyreSet = (id: string, body: TyreSetInput) => sendBusinessRequest<Write>(`/api/tyres/${id}`, 'PATCH', body);
 export const deleteTyreSet = (id: string) => sendBusinessRequest(`/api/tyres/${id}`, 'DELETE');
 export const tyreAction = (id: string, body: TyreActionInput) => sendBusinessRequest<Write>(`/api/tyres/${id}/actions`, 'POST', body);
+/** FG3: draft invoice of the current storage period (409 when already invoiced). */
+export const invoiceTyreStorage = (id: string) =>
+  sendBusinessRequest<{ data: { invoiceId: string; invoiceNumber: string; status: string } }>(`/api/tyres/${id}/storage-invoice`, 'POST', {});
 export const swapTyres = (body: { vehicleId: string; mountId: string; location: string; mileageKm?: number | null; reminderDate?: string | null; notifyCustomer?: boolean }) =>
   sendBusinessRequest<{ mounted: TyreSetItem; stored: TyreSetItem | null; reminderId: string | null; sharedLocation: string[] }>('/api/tyres/swap', 'POST', body);

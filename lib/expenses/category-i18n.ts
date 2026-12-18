@@ -53,13 +53,30 @@ export const DEFAULT_EXPENSE_CATEGORY_DEFINITIONS: ExpenseCategoryDefinition[] =
   { key: "miscellaneous", nameEn: "Miscellaneous", nameFr: "Divers", aliases: ["other", "autre", "misc"] },
 ];
 
+/**
+ * Garage report 18 Dec 2026 (G9): a garage also gets its own trade categories (added next to the defaults, never
+ * replacing a category the company already has).
+ */
+export const GARAGE_EXPENSE_CATEGORY_DEFINITIONS: ExpenseCategoryDefinition[] = [
+  { key: "spare-parts", nameEn: "Spare parts", nameFr: "Pièces détachées", aliases: ["pieces", "pieces-detachees", "parts", "auto-parts"] },
+  { key: "tyres", nameEn: "Tyres", nameFr: "Pneumatiques", aliases: ["pneus", "pneu", "tires", "tyre", "tire"] },
+  { key: "oils-lubricants", nameEn: "Oils & lubricants", nameFr: "Huiles et lubrifiants", aliases: ["huiles", "huile", "oil", "lubrifiants"] },
+  {
+    key: "bodywork-subcontracting",
+    nameEn: "Bodywork subcontracting",
+    nameFr: "Sous-traitance carrosserie",
+    aliases: ["carrosserie", "bodywork"],
+  },
+  { key: "tools", nameEn: "Tools", nameFr: "Outillage", aliases: ["outils", "outil", "tooling"] },
+];
+
 const DEFAULT_CATEGORY_BY_KEY = new Map(
-  DEFAULT_EXPENSE_CATEGORY_DEFINITIONS.map((category) => [category.key, category])
+  [...DEFAULT_EXPENSE_CATEGORY_DEFINITIONS, ...GARAGE_EXPENSE_CATEGORY_DEFINITIONS].map((category) => [category.key, category])
 );
 
 const CATEGORY_ALIAS_TO_KEY = new Map<string, string>();
 
-for (const category of DEFAULT_EXPENSE_CATEGORY_DEFINITIONS) {
+for (const category of [...DEFAULT_EXPENSE_CATEGORY_DEFINITIONS, ...GARAGE_EXPENSE_CATEGORY_DEFINITIONS]) {
   const aliasCandidates = [
     category.key,
     category.nameEn,

@@ -54,6 +54,24 @@ const TyreSetSchema = new mongoose.Schema(
     storedAt: { type: Date, default: null },
     /** Seasonal storage fee in cents excl. VAT (the garage's storage service), informative for quotes and invoices. */
     storageFeeCents: { type: Number, default: null, min: 0 },
+    /**
+     * Garage report 18 Dec 2026 (FG3): storage periods already invoiced (periodStart = storedAt of that storage), so
+     * the same season is never billed twice.
+     */
+    storageInvoices: {
+      type: [
+        new mongoose.Schema(
+          {
+            periodStart: { type: Date, required: true },
+            invoiceId: { type: ObjectId, ref: "Invoice", required: true },
+            at: { type: Date, required: true },
+            by: { type: ObjectId, ref: "User", default: null },
+          },
+          { _id: false }
+        ),
+      ],
+      default: [],
+    },
     notes: { type: String, default: null, maxlength: 2000 },
     history: { type: [HistorySchema], default: [] },
     createdBy: { type: ObjectId, ref: "User", required: true },

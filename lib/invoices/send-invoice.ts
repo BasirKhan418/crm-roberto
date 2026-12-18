@@ -24,7 +24,7 @@ import { extractClientSnapshot } from '@/lib/address';
 import { resolveSendMessage } from '@/lib/company-settings/server';
 import { buildPdfExtras } from '@/lib/custom-fields/pdf-server';
 import type { StageTimer } from '@/lib/diagnostics/stage-timer';
-import { formatInvoiceDisplayNumber } from '@/lib/i18n/messages';
+import { formatInvoiceDisplayNumber, translate } from '@/lib/i18n/messages';
 import { enqueueDocumentDelivery, pdfRenderMode, PdfRenderError, renderPdfSpec, type DeliveryEmail, type DocumentDeliveryJobData, type PdfDocumentSpec } from '@/lib/pdf/delivery';
 import { recordDelivery, sendDeliveryEmail } from '@/lib/pdf/delivery-job';
 import { PROJECT_BILLING_PDF_FIELDS, projectBillingPdfDataOf } from '@/lib/pdf/project-billing-pdf';
@@ -34,6 +34,7 @@ import { buildInvoicePayUrl, generatePaymentToken, generateTokenExpiry, isTokenE
 import { createI18nKey } from "@/lib/i18n/messages";
 import { supplySplitFor } from '@/lib/vehicles/supply-split-server';
 import { payableTotalOf, type InvoiceRetention } from '@/lib/construction/retention';
+import { loadAttentionLine } from '@/lib/clients/attention-server';
 
 export type InvoiceSendMode = 'normal' | 'online';
 
@@ -76,7 +77,7 @@ export async function sendInvoiceDocument(params: {
 
   const invoice = await Invoice.findOne(scopedFilter(tenant, 'userId', { _id: params.invoiceId }))
     .select(
-      `_id userId clientId invoiceNumber quoteNumber date dueDate status lineItems totalExcludingTax totalVat totalIncludingTax globalDiscountExcludingTax depositPercentage notes paymentToken paymentTokenExpiry clientSnapshot ownerSnapshot customFields companyId vehicleId vehicleSnapshot creditedAmountExclTax creditedAmountInclTax ${PROJECT_BILLING_PDF_FIELDS}`
+      `_id userId clientId invoiceNumber quoteNumber subject claimId date dueDate status lineItems totalExcludingTax totalVat totalIncludingTax globalDiscountExcludingTax depositPercentage notes paymentToken paymentTokenExpiry clientSnapshot ownerSnapshot customFields companyId vehicleId vehicleSnapshot creditedAmountExclTax creditedAmountInclTax ${PROJECT_BILLING_PDF_FIELDS}`
     )
     .lean();
   timer?.mark('load');
@@ -91,11 +92,11 @@ export async function sendInvoiceDocument(params: {
   }
 
   const isCreditNote = (invoice as { invoiceKind?: string | null }).invoiceKind === 'credit_note';
-  if (invoice.status === 'paid' && !isCreditNote) {
-    return { ok: false, status: 403, message: createI18nKey("serverMessages.cannotSendAPaidInvoice") };
-  }
-  // A credit note has nothing to collect: never a payment link.
-  const sendMode: InvoiceSendMode = isCreditNote ? 'normal' : input.sendMode;
+  // Garage report 18 Dec 2026 (RG12): a paid invoice can be sent again as a paid copy (« copie acquittée »): the PDF
+  // with its payments, never a payment link.
+  const paidCopy = invoice.status === 'paid' && !isCreditNote;
+  // A credit note or a paid invoice has nothing to collect: never a payment link.
+  const sendMode: InvoiceSendMode = isCreditNote || paidCopy ? 'normal' : input.sendMode;
 
   const invoiceOwnerId = String(invoice.userId);
 
@@ -268,8 +269,11 @@ export async function sendInvoiceDocument(params: {
         quoteNumber: invoice.quoteNumber ?? null,
         date: invoice.date,
         dueDate: invoice.dueDate ?? null,
-        clientSnapshot: extractClientSnapshot(invoice.clientSnapshot),
+        clientSnapshot: { ...extractClientSnapshot(invoice.clientSnapshot), attention: await loadAttentionLine(invoice.companyId, invoice.clientId, locale) },
         ownerSnapshot: invoice.ownerSnapshot?.fullName ? { fullName: String(invoice.ownerSnapshot.fullName), companyName: invoice.ownerSnapshot.companyName ?? null } : null,
+        // Garage QA report 18 Dec 2026 (G9, RG14): who the owner line is, and the subject.
+        ownerRole: (invoice as { claimId?: unknown }).claimId ? 'insured' : invoice.vehicleId ? 'client' : 'owner',
+        subject: (invoice as { subject?: string | null }).subject ?? null,
         lineItems: computedLineItems,
         totalExcludingTaxBeforeDiscount,
         totalDiscountExcludingTax,
@@ -294,8 +298,17 @@ export async function sendInvoiceDocument(params: {
     },
   };
 
+  // RG12: a paid copy says so (unless the user typed their own subject / message).
+  const paidCopyText = paidCopy
+    ? {
+        subject: translate(locale, 'serverMessages.paidCopySubject', { number: formatInvoiceDisplayNumber(locale, invoice.invoiceNumber) }),
+        body: translate(locale, 'serverMessages.paidCopyBody', { client: invoice.clientSnapshot?.fullName ?? '', number: formatInvoiceDisplayNumber(locale, invoice.invoiceNumber), amount: new Intl.NumberFormat(locale === 'fr' ? 'fr-FR' : 'en-GB', { style: 'currency', currency: 'EUR' }).format((invoice.totalIncludingTax ?? 0) / 100) }),
+      }
+    : null;
   // M02/B6: company email template (used when the subject / message is empty; link always kept).
-  const sendMessage = await resolveSendMessage({
+  const sendMessage = paidCopyText
+    ? { subject: customSubject?.trim() || paidCopyText.subject, messageBody: customMessageBody?.trim() || paidCopyText.body }
+    : await resolveSendMessage({
     companyId: params.companyId,
     kind: 'invoiceSend',
     locale,

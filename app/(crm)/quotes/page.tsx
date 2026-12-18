@@ -39,7 +39,7 @@ import { getDefaultCrmLandingPath, hasModuleActionAccess } from '@/lib/route-acc
 import { localizeServerMessage } from "@/lib/i18n/client-locale";
 import { companyText } from '@/lib/i18n/company-text';
 import { translate } from '@/lib/i18n/messages';
-import { showsConstruction } from '@/lib/industry/modules';
+import { showsConstruction, showsSiteWork } from '@/lib/industry/modules';
 import { labelColon, totalResultsText } from '@/lib/i18n/punctuation';
 
 const COLUMN_STORAGE_KEY = 'crm.quote.visibleColumns.v1';
@@ -261,7 +261,8 @@ function QuotesPageContent() {
   const canExportQuotes = hasModuleActionAccess({ role: user?.role, modulePermissions: user?.modulePermissions, moduleKey: 'quotes', action: 'export' });
   const cfFilters = useCustomFieldFilters();
   // Report v3 I18: building trades follow the quote into a chantier, not straight into an invoice.
-  const siteWork = showsConstruction(user);
+  // Garage QA report 18 Dec 2026 (RG15): garages convert to an invoice and see its number, like other trades.
+  const siteWork = showsSiteWork(user);
 
   useEffect(() => {
     if (authLoading || canViewQuotes) {

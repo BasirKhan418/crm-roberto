@@ -148,13 +148,38 @@ export async function getClaimBilling(params: { companyId: ObjectId; actor: Clai
 
 // ── invoice one payer ────────────────────────────────────────────────────────
 
-export async function invoiceClaimPayer(params: {
-  companyId: ObjectId;
-  actor: ClaimActor;
-  claimId: string;
-  payer: ClaimPayer;
-  locale: TranslationLocale;
-}): Promise<ClaimResult<{ invoiceId: string; invoiceNumber: string; claim: ClaimView }>> {
+type PreparedClaimInvoice = {
+  claim: ClaimRow;
+  vatRate: number;
+  billed: ClientRow;
+  owner: ClientRow | null;
+  vehicle: { _id: ObjectId; plate: string; make?: string | null; model?: string | null; vin?: string | null; firstRegistration?: Date | null; mileageKm?: number | null } | null;
+  lineItems: Array<{
+    lineType: "custom";
+    productId: null;
+    productImageUrl: null;
+    name: string;
+    quantity: number;
+    unitPriceExcludingTax: number;
+    baseUnitPriceExcludingTax: number;
+    discountPercentage: number;
+    vatRate: number;
+    totalExcludingTaxBeforeDiscount: number;
+    discountAmountExcludingTax: number;
+    totalExcludingTax: number;
+    vatAmount: number;
+    totalIncludingTax: number;
+    unit: null;
+  }>;
+  totals: ReturnType<typeof computeQuoteTotalsFromComputedLines>;
+  date: Date;
+  dueDate: Date | null;
+  subject: string;
+  notes: string | null;
+};
+
+/** Everything the payer's invoice will hold, checked; shared by the preview (G8) and the creation. Writes nothing. */
+async function prepareClaimInvoice(params: { companyId: ObjectId; actor: ClaimActor; claimId: string; payer: ClaimPayer; locale: TranslationLocale }): Promise<ClaimResult<PreparedClaimInvoice>> {
   await ConnectDb();
   if (!params.actor.canViewMoney) return fail(403, "garage.claims.errors.moneyRequired");
   const claim = await loadClaim(params.companyId, params.actor, params.claimId);
@@ -174,7 +199,7 @@ export async function invoiceClaimPayer(params: {
   const [billed, owner, vehicle] = await Promise.all([
     Client.findOne({ _id: billedId, companyId: params.companyId }).select(CLIENT_FIELDS).lean<ClientRow | null>(),
     params.payer === "insurer" ? Client.findOne({ _id: claim.clientId, companyId: params.companyId }).select(CLIENT_FIELDS).lean<ClientRow | null>() : null,
-    Vehicle.findOne({ _id: claim.vehicleId, companyId: params.companyId }).select("plate make model vin firstRegistration mileageKm").lean<{ _id: ObjectId; plate: string; make?: string | null; model?: string | null; vin?: string | null; firstRegistration?: Date | null; mileageKm?: number | null } | null>(),
+    Vehicle.findOne({ _id: claim.vehicleId, companyId: params.companyId }).select("plate make model vin firstRegistration mileageKm").lean<PreparedClaimInvoice["vehicle"]>(),
   ]);
   if (!billed) return fail(404, "serverMessages.clientNotFound");
 
@@ -204,6 +229,55 @@ export async function invoiceClaimPayer(params: {
   const dueDate = await defaultInvoiceDueDate({ companyId: String(params.companyId), date });
   const subject = translate(params.locale, `garage.claims.billing.subject.${params.payer}`, { reference }).slice(0, 200);
   const notes = params.payer === "insurer" && claim.policyNumber ? translate(params.locale, "garage.claims.billing.policyNote", { policy: claim.policyNumber }) : null;
+  return { success: true, data: { claim, vatRate, billed, owner: owner ?? null, vehicle: vehicle ?? null, lineItems, totals, date, dueDate: dueDate ?? null, subject, notes } };
+}
+
+export type ClaimInvoicePreview = {
+  payer: ClaimPayer;
+  recipient: { name: string; address: string | null; email: string | null; vatNumber: string | null };
+  insured: string | null;
+  vehicle: string | null;
+  subject: string;
+  dueDate: string | null;
+  lines: Array<{ name: string; totalExcludingTax: number; vatRate: number; vatAmount: number; totalIncludingTax: number }>;
+  totals: { totalExcludingTax: number; totalVat: number; totalIncludingTax: number };
+  notes: string | null;
+};
+
+/**
+ * Garage QA report 18 Dec 2026 (G8): what « Facturer » will create for this payer (recipient, lines, VAT, total, due
+ * date), shown before the user confirms. No number is reserved and nothing is written.
+ */
+export async function previewClaimInvoice(params: { companyId: ObjectId; actor: ClaimActor; claimId: string; payer: ClaimPayer; locale: TranslationLocale }): Promise<ClaimResult<ClaimInvoicePreview>> {
+  const prepared = await prepareClaimInvoice(params);
+  if (!prepared.success) return prepared;
+  const { billed, owner, vehicle, lineItems, totals, dueDate, subject, notes } = prepared.data;
+  return {
+    success: true,
+    data: {
+      payer: params.payer,
+      recipient: { name: billed.companyName || billed.fullName, address: billed.address ?? null, email: billed.billingEmail ?? billed.email ?? null, vatNumber: billed.vatNumber ?? null },
+      insured: owner ? owner.companyName || owner.fullName : null,
+      vehicle: vehicle ? [vehicle.plate, [vehicle.make, vehicle.model].filter(Boolean).join(" ")].filter(Boolean).join(" · ") : null,
+      subject,
+      dueDate: dueDate ? dueDate.toISOString() : null,
+      lines: lineItems.map((line) => ({ name: line.name, totalExcludingTax: line.totalExcludingTax, vatRate: line.vatRate, vatAmount: line.vatAmount, totalIncludingTax: line.totalIncludingTax })),
+      totals: { totalExcludingTax: totals.totalExcludingTax, totalVat: totals.totalVat, totalIncludingTax: totals.totalIncludingTax },
+      notes,
+    },
+  };
+}
+
+export async function invoiceClaimPayer(params: {
+  companyId: ObjectId;
+  actor: ClaimActor;
+  claimId: string;
+  payer: ClaimPayer;
+  locale: TranslationLocale;
+}): Promise<ClaimResult<{ invoiceId: string; invoiceNumber: string; claim: ClaimView }>> {
+  const prepared = await prepareClaimInvoice(params);
+  if (!prepared.success) return prepared;
+  const { claim, vatRate, billed, owner, vehicle, lineItems, totals, date, dueDate, subject, notes } = prepared.data;
 
   let invoice: { _id: ObjectId; invoiceNumber: string };
   try {
@@ -281,15 +355,35 @@ export async function syncClaimSettlement(companyId: ObjectId, claim: Pick<Claim
   const allPaid = invoices.length > 0 && invoices.every((invoice) => invoice.status === "paid");
   const to = claim.status === "invoiced" && allPaid ? "settled" : claim.status === "settled" && !allPaid && invoices.length > 0 ? "invoiced" : null;
   if (!to) return null;
-  return appendClaimHistory({ companyId, claimId: claim._id, actor, entry: { kind: "payment", from: claim.status, to }, set: { status: to }, auditAction: "status_changed", expectStatus: claim.status });
+  // Garage report 18 Dec 2026 (RG9): the automatic move is a status change of its own (« Réglé » set automatically).
+  return appendClaimHistory({ companyId, claimId: claim._id, actor, entry: { kind: "status", from: claim.status, to, data: { automatic: true } }, set: { status: to }, auditAction: "status_changed", expectStatus: claim.status });
 }
 
 /** After a payment on an invoice: settles its claim when all the claim's invoices are paid. */
-export async function syncClaimOfInvoice(companyId: ObjectId, invoiceId: ObjectId | string, userId: string) {
-  const invoice = await Invoice.findOne({ _id: invoiceId, companyId }).select("claimId").lean<{ claimId?: ObjectId | null } | null>();
+export async function syncClaimOfInvoice(
+  companyId: ObjectId,
+  invoiceId: ObjectId | string,
+  userId: string,
+  /** Garage report 18 Dec 2026 (RG9): the payment written, logged in the claim's history (one line per payment). */
+  payment?: { action: "recorded" | "updated" | "deleted"; amount: number; previousAmount?: number | null } | null
+) {
+  const invoice = await Invoice.findOne({ _id: invoiceId, companyId }).select("claimId invoiceNumber claimPayer").lean<{ claimId?: ObjectId | null; invoiceNumber?: string | null; claimPayer?: string | null } | null>();
   if (!invoice?.claimId) return;
   const claim = await InsuranceClaim.findOne({ _id: invoice.claimId, companyId, deletedAt: null }).select("_id status").lean<Pick<ClaimRow, "_id" | "status"> | null>();
-  if (claim) await syncClaimSettlement(companyId, claim, { userId });
+  if (!claim) return;
+  if (payment) {
+    await appendClaimHistory({
+      companyId,
+      claimId: claim._id,
+      actor: { userId },
+      entry: {
+        kind: "payment",
+        note: invoice.invoiceNumber ?? null,
+        data: { action: payment.action, amount: payment.amount, previousAmount: payment.previousAmount ?? null, invoiceId: String(invoiceId), payer: invoice.claimPayer ?? null },
+      },
+    });
+  }
+  await syncClaimSettlement(companyId, claim, { userId });
 }
 
 /** DELETE /api/invoices/[id]: the payer can be invoiced again; an "invoiced" claim goes back to "completed". */

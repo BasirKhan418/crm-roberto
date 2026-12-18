@@ -5,7 +5,8 @@
 import { z } from "zod";
 
 import { CLAIM_DECISION_STATUSES, CLAIM_DOCUMENT_KINDS, CLAIM_PAYERS, CLAIM_STAGE_KEYS, CLAIM_STATUSES, CLAIM_TEXT_MAX, CLAIM_TYPES, CLAIM_VAT_TREATMENTS } from "@/lib/garage/claims";
-import { SHARE_DEFAULT_EXPIRY_HOURS, SHARE_MAX_EMAIL_RECIPIENTS, SHARE_MAX_EXPIRY_HOURS } from "@/lib/share/token";
+import { SHARE_MAX_EMAIL_RECIPIENTS, SHARE_MAX_EXPIRY_HOURS } from "@/lib/share/token";
+import { PORTAL_CLAIM_DEFAULT_DAYS } from "@/lib/garage/portal";
 
 const objectId = z.string().trim().regex(/^[0-9a-fA-F]{24}$/, "garage.validation.invalidId");
 const emptyToNull = (value: unknown) => (typeof value === "string" && value.trim() === "" ? null : value);
@@ -137,7 +138,7 @@ export const claimSendSchema = z
       .max(SHARE_MAX_EMAIL_RECIPIENTS, "garage.claims.validation.tooManyRecipients"),
     documentIds: z.array(objectId, { message: "garage.claims.validation.documentsRequired" }).min(1, "garage.claims.validation.documentsRequired").max(30, "garage.claims.validation.tooManyDocuments"),
     message: nullableText(2000),
-    expiresInHours: z.coerce.number({ message: "share.validation.invalidExpiry" }).int("share.validation.invalidExpiry").min(1, "share.validation.invalidExpiry").max(SHARE_MAX_EXPIRY_HOURS, "share.validation.invalidExpiry").default(SHARE_DEFAULT_EXPIRY_HOURS),
+    expiresInHours: z.coerce.number({ message: "share.validation.invalidExpiry" }).int("share.validation.invalidExpiry").min(1, "share.validation.invalidExpiry").max(SHARE_MAX_EXPIRY_HOURS, "share.validation.invalidExpiry").default(PORTAL_CLAIM_DEFAULT_DAYS * 24), // RG10: same default as a portal link
     attach: z.boolean().default(false),
     locale: z.enum(["en", "fr"]).optional(),
   })

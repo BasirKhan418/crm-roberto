@@ -38,7 +38,7 @@ export type CompletionPdfReport = {
   reservations: Array<{ description: string; addedBy?: string | null; dueDate?: Date | null }>;
   customerComments?: string | null;
   /** Garage sector (§14): restitution data of a repair order. */
-  garage?: { finalMileageKm?: number | null; testDrive?: boolean | null; testDriveNotes?: string | null; recommendations?: string | null } | null;
+  garage?: { finalMileageKm?: number | null; testDrive?: boolean | null; testDriveNotes?: string | null; keysHandedOver?: boolean | null; recommendations?: string | null } | null;
 };
 
 export type CompletionPdfPhoto = { displayKey: string | null; name: string; phase: string };
@@ -155,6 +155,8 @@ export async function renderCompletionReportPdf(params: {
           { label: g("finalMileage"), value: report.garage?.finalMileageKm != null ? `${String(report.garage.finalMileageKm).replace(/\B(?=(\d{3})+(?!\d))/g, " ")} km` : g("none") },
           { label: g("testDrive"), value: report.garage?.testDrive == null ? g("none") : report.garage.testDrive ? g("yes") : g("no") },
           ...(report.garage?.testDriveNotes?.trim() ? [{ label: g("testDriveNotes"), value: report.garage.testDriveNotes.trim() }] : []),
+          // Garage QA report 18 Dec 2026 (G1): keys handed back.
+          { label: g("keysHandedOver"), value: report.garage?.keysHandedOver == null ? g("none") : report.garage.keysHandedOver ? g("keysYes") : g("keysNo") },
         ],
         recommendationsTitle: g("recommendations"),
         recommendations: report.garage?.recommendations?.trim() || null,

@@ -32,7 +32,8 @@ export function ProjectSelect({
 }: {
   id?: string;
   value: string;
-  onChange: (value: string) => void;
+  /** `project` = the chosen project (its client), when it is one of the listed projects. */
+  onChange: (value: string, project?: { _id: string; clientId?: string | null } | null) => void;
   noneLabel: string;
   /** Shown for a stored value that is not in the list; defaults to the value itself. */
   currentLabel?: string;
@@ -49,7 +50,7 @@ export function ProjectSelect({
       id={id}
       className={cn('h-10 w-full rounded-lg border border-input bg-background px-2.5 text-sm', className)}
       value={value}
-      onChange={(event) => onChange(event.target.value)}
+      onChange={(event) => onChange(event.target.value, (projects ?? []).find((project) => project._id === event.target.value) ?? null)}
       data-testid={testId}
     >
       <option value="">{noneLabel}</option>

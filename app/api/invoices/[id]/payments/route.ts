@@ -14,6 +14,7 @@ import { sendPaymentReceiptForSucceededPayment } from '@/lib/payments/sendPaymen
 import { resolveStoredPaymentMethod } from '@/lib/payments';
 import { type TenantScope, scopedFilter } from '@/lib/tenant';
 import { createI18nKey } from "@/lib/i18n/messages";
+import { resolveLocaleFromRequest } from "@/lib/i18n/locale";
 import { unexpectedErrorMessage } from "@/lib/i18n/server-messages";
 
 interface RouteParams {
@@ -81,6 +82,7 @@ function serializePayment(payment: Record<string, unknown>) {
 }
 
 async function recomputeInvoiceState(tenant: TenantScope, userId: string, invoice: {
+  invoiceNumber?: string | null;
   _id: mongoose.Types.ObjectId;
   totalIncludingTax?: number;
   retention?: InvoiceRetention | null;
@@ -88,7 +90,7 @@ async function recomputeInvoiceState(tenant: TenantScope, userId: string, invoic
   status: 'draft' | 'paid' | 'partial_paid' | 'unpaid' | 'overdue';
   paymentToken?: string | null;
   paymentTokenExpiry?: Date | null;
-}) {
+}, paymentEvent?: { action: 'recorded' | 'updated' | 'deleted'; amount: number; previousAmount?: number | null }) {
   // M08/B3: every payment write of this route (POST / PATCH / DELETE) recomputes here → dashboard version bump.
   await invalidateConstructionDashboard(tenant.companyId);
   const totals = await Payment.aggregate<{ _id: null; paidTotal: number }>([
@@ -116,8 +118,9 @@ async function recomputeInvoiceState(tenant: TenantScope, userId: string, invoic
   // Only the payment fields change. The invoice is loaded with a few fields, so a full save() would re-run the
   // number and deposit checks without the fields they need (a TEST- or custom-pattern number failed them).
   await Invoice.updateOne(scopedFilter(tenant, 'userId', { _id: invoice._id }), { $set: changes });
-  // Garage sector (§15): an insurance claim whose invoices are all paid is settled.
-  await syncClaimOfInvoice(tenant.companyId, invoice._id, userId);
+  // Garage sector (§15): an insurance claim whose invoices are all paid is settled. Garage report 18 Dec 2026 (RG9):
+  // each payment write is also written in the claim's history, with its amount.
+  await syncClaimOfInvoice(tenant.companyId, invoice._id, userId, paymentEvent ?? null);
 
   return {
     totalPaid,
@@ -125,6 +128,12 @@ async function recomputeInvoiceState(tenant: TenantScope, userId: string, invoic
     remainingAmount: Math.max(0, payableTotal - totalPaid),
     invoiceStatus: invoice.status,
   };
+}
+
+/** "351,00 €" / "€351.00" for the messages of G7. */
+function formatEurCents(cents: number, request: NextRequest): string {
+  const locale = resolveLocaleFromRequest(request);
+  return new Intl.NumberFormat(locale === 'en' ? 'en-GB' : 'fr-FR', { style: 'currency', currency: 'EUR' }).format(cents / 100);
 }
 
 export async function GET(_request: NextRequest, { params }: RouteParams) {
@@ -223,17 +232,36 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
     const finalInvoiceTotal = payableTotalOf(invoice);
     const configuredDeposit = Math.max(0, Math.round(invoice.depositAmount ?? 0));
     const remainingBeforePayment = Math.max(0, finalInvoiceTotal - alreadyPaid);
-    const normalizedAmount = Math.min(amount, remainingBeforePayment || amount);
+    // Garage QA report 18 Dec 2026 (G7): an amount above what remains is refused (it used to be cut to the remaining
+    // amount and saved as a full payment without a word); the amount and type are recorded as entered.
+    if (amount > remainingBeforePayment) {
+      return NextResponse.json(
+        {
+          success: false,
+          code: 'payment_above_remaining',
+          message: createI18nKey("serverMessages.paymentAboveRemaining", { amount: formatEurCents(amount, request), remaining: formatEurCents(remainingBeforePayment, request) }),
+          field: 'amount',
+          details: { amount, remaining: remainingBeforePayment },
+        },
+        { status: 400 }
+      );
+    }
+    const normalizedAmount = amount;
     const isSettlingAll = normalizedAmount >= remainingBeforePayment;
     const isExactConfiguredDeposit =
       alreadyPaid === 0 &&
       configuredDeposit > 0 &&
       normalizedAmount === Math.min(configuredDeposit, remainingBeforePayment);
-    const recordedPaymentType: 'deposit' | 'full' | 'remaining_balance' = isSettlingAll
-      ? 'full'
-      : isExactConfiguredDeposit
-        ? 'deposit'
-        : 'remaining_balance';
+    const recordedPaymentType: 'deposit' | 'full' | 'remaining_balance' =
+      body.paymentType === 'partial'
+        ? isExactConfiguredDeposit
+          ? 'deposit'
+          : 'remaining_balance'
+        : isSettlingAll
+          ? 'full'
+          : isExactConfiguredDeposit
+            ? 'deposit'
+            : 'remaining_balance';
 
     const payment = await Payment.create({
       userId: invoiceOwnerId,
@@ -250,7 +278,7 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
       paidAt: new Date(),
     });
 
-    const invoiceSnapshot = await recomputeInvoiceState(auth.tenant, auth.user.id, invoice);
+    const invoiceSnapshot = await recomputeInvoiceState(auth.tenant, auth.user.id, invoice, { action: 'recorded', amount: normalizedAmount });
 
     await createActivityLog(auth.user.id, {
       action: 'invoice_payment_received',
@@ -356,13 +384,33 @@ export async function PATCH(request: NextRequest, { params }: RouteParams) {
       paidAt: payment.paidAt,
     };
 
+    // Garage QA report 18 Dec 2026 (G7): an edited payment cannot bring the payments above what the invoice asks.
+    const others = await Payment.aggregate<{ _id: null; paidTotal: number }>([
+      { $match: scopedFilter(auth.tenant, 'userId', { invoiceId: invoice._id, status: 'succeeded', _id: { $ne: payment._id } }) },
+      { $group: { _id: null, paidTotal: { $sum: '$amount' } } },
+    ]);
+    const remainingForThisPayment = Math.max(0, payableTotalOf(invoice) - Math.max(0, Math.round(others[0]?.paidTotal ?? 0)));
+    if (nextAmount > remainingForThisPayment) {
+      return NextResponse.json(
+        {
+          success: false,
+          code: 'payment_above_remaining',
+          message: createI18nKey("serverMessages.paymentAboveRemaining", { amount: formatEurCents(nextAmount, request), remaining: formatEurCents(remainingForThisPayment, request) }),
+          field: 'amount',
+          details: { amount: nextAmount, remaining: remainingForThisPayment },
+        },
+        { status: 400 }
+      );
+    }
+
+    const previousAmount = Math.max(0, Math.round(payment.amount ?? 0));
     payment.amount = nextAmount;
     payment.method = resolvedMethod.value;
     payment.paidAt = nextPaidAt;
     payment.source = 'manual';
     await payment.save();
 
-    const invoiceSnapshot = await recomputeInvoiceState(auth.tenant, auth.user.id, invoice);
+    const invoiceSnapshot = await recomputeInvoiceState(auth.tenant, auth.user.id, invoice, { action: 'updated', amount: nextAmount, previousAmount });
 
     await createActivityLog(auth.user.id, {
       action: 'invoice_payment_updated',
@@ -445,7 +493,7 @@ export async function DELETE(request: NextRequest, { params }: RouteParams) {
     };
 
     await payment.deleteOne();
-    const invoiceSnapshot = await recomputeInvoiceState(auth.tenant, auth.user.id, invoice);
+    const invoiceSnapshot = await recomputeInvoiceState(auth.tenant, auth.user.id, invoice, { action: 'deleted', amount: removedPayment.amount });
 
     await createActivityLog(auth.user.id, {
       action: 'invoice_payment_deleted',

@@ -106,7 +106,7 @@ export type CompletionRow = {
   reservations: ReservationRow[];
   customerComments: string | null;
   /** Garage sector (§14): final mileage, test drive and recommendations. */
-  garage?: { finalMileageKm?: number | null; testDrive?: boolean | null; testDriveNotes?: string | null; recommendations?: string | null } | null;
+  garage?: { finalMileageKm?: number | null; testDrive?: boolean | null; testDriveNotes?: string | null; keysHandedOver?: boolean | null; recommendations?: string | null } | null;
   signature: SignatureRow;
   sentAt: Date | null;
   sentTo: string[];
@@ -177,7 +177,7 @@ export function serializeCompletionReport(row: CompletionRow, canViewMoney: bool
     })),
     customerComments: row.customerComments ?? null,
     garage: row.garage
-      ? { finalMileageKm: row.garage.finalMileageKm ?? null, testDrive: row.garage.testDrive ?? null, testDriveNotes: row.garage.testDriveNotes ?? null, recommendations: row.garage.recommendations ?? null }
+      ? { finalMileageKm: row.garage.finalMileageKm ?? null, testDrive: row.garage.testDrive ?? null, testDriveNotes: row.garage.testDriveNotes ?? null, keysHandedOver: row.garage.keysHandedOver ?? null, recommendations: row.garage.recommendations ?? null }
       : null,
     signature: {
       method: signature.method ?? null,
@@ -399,7 +399,7 @@ export async function updateCompletionReport(params: {
     const current = existing.garage ?? {};
     const merged = { ...current } as Record<string, unknown>;
     for (const [key, value] of Object.entries(input.garage)) if (value !== undefined) merged[key] = value;
-    set.garage = { finalMileageKm: merged.finalMileageKm ?? null, testDrive: merged.testDrive ?? null, testDriveNotes: merged.testDriveNotes ?? null, recommendations: merged.recommendations ?? null };
+    set.garage = { finalMileageKm: merged.finalMileageKm ?? null, testDrive: merged.testDrive ?? null, testDriveNotes: merged.testDriveNotes ?? null, keysHandedOver: merged.keysHandedOver ?? null, recommendations: merged.recommendations ?? null };
   }
   const referenced = [...(input.mediaIds ?? []), ...(input.reservations ?? []).flatMap((reservation) => reservation.mediaIds ?? [])];
   const media = await validMediaIds(companyId, project._id, referenced);
@@ -1030,7 +1030,7 @@ export async function publicCompletionView(ctx: PublicCompletionContext, token: 
     /** Garage trade (§14): the page reads the « Contrôle et restitution » wording and shows the restitution block. */
     garage,
     restitution: garage && report.garage
-      ? { finalMileageKm: report.garage.finalMileageKm ?? null, testDrive: report.garage.testDrive ?? null, testDriveNotes: report.garage.testDriveNotes ?? null, recommendations: report.garage.recommendations ?? null }
+      ? { finalMileageKm: report.garage.finalMileageKm ?? null, testDrive: report.garage.testDrive ?? null, testDriveNotes: report.garage.testDriveNotes ?? null, keysHandedOver: report.garage.keysHandedOver ?? null, recommendations: report.garage.recommendations ?? null }
       : null,
     project: { number: ctx.project.number ?? null, name: ctx.project.name ?? null, city: site?.city ?? null },
     client: { name: client?.companyName || client?.fullName || "" },

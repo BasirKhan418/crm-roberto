@@ -21,6 +21,8 @@ import { dayBounds } from "@/lib/tasks/dates";
 
 type ObjectId = mongoose.Types.ObjectId;
 const DAY_MS = 24 * 60 * 60 * 1000;
+/** First step of the repair-order workflow (GARAGE_REPAIR_ORDER_STEPS). */
+const GARAGE_FIRST_STEP = "scheduled";
 
 export type GarageDashboard = {
   orders: {
@@ -59,12 +61,23 @@ export async function garageDashboard(params: {
 
   const orders = async (): Promise<GarageDashboard["orders"]> => {
     if (!can.projects) return null;
-    const [steps, expectedToday, late] = await Promise.all([
-      Project.aggregate<{ _id: string | null; count: number }>([{ $match: projectScope }, { $group: { _id: "$workflowStep", count: { $sum: 1 } } }]),
+    // Garage report 18 Dec 2026 (G10): the step cards and chips count exactly like the « Activité » block
+    // (dashboard-operations pipelineFor): every order that is not cancelled, by its step, an order without a step
+    // being at the first one. So « Prêt à récupérer » shows the same number everywhere.
+    const stepScope: Record<string, unknown> = { companyId, deletedAt: null, status: { $ne: "cancelled" } };
+    if (params.projectIds) stepScope._id = { $in: params.projectIds };
+    const [rawSteps, expectedToday, late] = await Promise.all([
+      Project.aggregate<{ _id: string | null; count: number }>([{ $match: stepScope }, { $group: { _id: "$workflowStep", count: { $sum: 1 } } }]),
       Project.countDocuments({ ...projectScope, "repairOrder.arrivalAt": { $gte: todayStart, $lt: todayEnd } }),
       Project.countDocuments({ ...projectScope, "repairOrder.expectedCompletionAt": { $ne: null, $lt: now }, workflowStep: { $nin: [...GARAGE_DONE_STEPS] } }),
     ]);
-    const count = (step: string) => steps.find((row) => row._id === step)?.count ?? 0;
+    const merged = new Map<string, number>();
+    for (const row of rawSteps) {
+      const key = row._id || GARAGE_FIRST_STEP;
+      merged.set(key, (merged.get(key) ?? 0) + row.count);
+    }
+    const steps = [...merged.entries()].map(([step, total]) => ({ _id: step, count: total }));
+    const count = (step: string) => merged.get(step) ?? 0;
     const inWorkshop = GARAGE_IN_WORKSHOP_STEPS.reduce((sum, step) => sum + count(step), 0);
     return {
       expectedToday,

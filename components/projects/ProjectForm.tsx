@@ -22,7 +22,7 @@ import { apiFieldErrors, apiMessageText, sendBusinessRequest } from '@/hooks/bus
 import { useCompanyUsers } from '@/hooks/useCompanyUsers';
 import { useProjects, type ProjectListItem } from '@/hooks/useProjects';
 import { useAuthMe } from '@/hooks/useAuthMe';
-import { showsConstruction, usesVehicles } from '@/lib/industry/modules';
+import { showsConstruction, showsSiteWork, usesVehicles } from '@/lib/industry/modules';
 import { VehiclePicker, vehiclePayload, type VehiclePickerValue } from '@/components/vehicles/VehiclePicker';
 import { RepairOrderFields, repairOrderFormValue, repairOrderPayload, type RepairOrderFormValue } from '@/components/garage/RepairOrderFields';
 import type { CustomFieldValues } from '@/lib/custom-fields/constants';
@@ -150,7 +150,7 @@ export function ProjectForm({
     const out: Record<string, string> = {};
     if (!state.name.trim()) out.name = translate(locale, 'projects.validation.nameRequired');
     if (!state.clientId) out.clientId = translate(locale, 'projects.clientNotFound');
-    if (state.startDate && state.endDate && state.startDate > state.endDate) out.endDate = translate(locale, 'projects.validation.endBeforeStart');
+    if (!vehiclesOn && state.startDate && state.endDate && state.startDate > state.endDate) out.endDate = translate(locale, 'projects.validation.endBeforeStart');
     for (const key of ['budgetAmount', 'budgetHours'] as const) {
       const value = numberOrNull(state[key]);
       if (value !== null && Number.isNaN(value)) out[key] = translate(locale, 'projects.validation.invalidNumber');
@@ -179,7 +179,16 @@ export function ProjectForm({
       customFields: state.customFields,
       ...vehiclePayload(vehiclesOn, state.vehicle),
     };
-    if (vehiclesOn) body.repairOrder = repairOrderPayload(state.repairOrder);
+    if (vehiclesOn) {
+      body.repairOrder = repairOrderPayload(state.repairOrder);
+      // Garage report 18 Dec 2026 (RG3): one set of dates. A repair order's start / end are its arrival and its
+      // expected completion (or collection), so lists, planning and lateness keep working without a second entry.
+      // The local wall-clock day of the inputs ("YYYY-MM-DDTHH:mm"), so a late-evening time keeps its day.
+      const day = (value: string) => (/^\d{4}-\d{2}-\d{2}/.test(value) ? value.slice(0, 10) : '');
+      const ro = state.repairOrder;
+      body.startDate = day(ro.arrivalAt) || state.startDate || null;
+      body.endDate = day(ro.expectedCompletionAt) || day(ro.pickupAt) || state.endDate || null;
+    }
     if (showsConstruction(me)) {
       body.billToClientId = state.billToClientId && state.billToClientId !== state.clientId ? state.billToClientId : null;
       body.architectClientId = state.architectClientId || null;
@@ -227,7 +236,7 @@ export function ProjectForm({
         <p className="text-xs text-muted-foreground" data-testid="project-form-required-legend">
           <RequiredMark /> {t('requiredLegend')}
         </p>
-        {!isEdit && showsConstruction(me) ? (
+        {!isEdit && showsSiteWork(me) ? (
           // Test report C4: say before creation that the work items, progress and contract total come from a quote.
           <div className="flex gap-2 rounded-lg border border-sky-200 bg-sky-50 p-3 text-sm text-sky-900 dark:border-sky-900 dark:bg-sky-950/40 dark:text-sky-100" data-testid="project-form-quote-notice">
             <InfoIcon className="mt-0.5 size-4 shrink-0" aria-hidden />
@@ -312,7 +321,7 @@ export function ProjectForm({
         {/* Garage: the work happens in the workshop; the address block only shows when one was already entered. */}
         {!vehiclesOn || state.street || state.city ? (
         <fieldset className="space-y-3">
-          <legend className="text-sm font-semibold">{t(showsConstruction(me) ? 'siteAddressConstruction' : 'siteAddress')}</legend>
+          <legend className="text-sm font-semibold">{t(showsSiteWork(me) ? 'siteAddressConstruction' : 'siteAddress')}</legend>
           <div className="space-y-1.5">
             <Label htmlFor="project-form-street">{t('street')}</Label>
             <Input id="project-form-street" {...noAutofill('site-street')} value={state.street} maxLength={200} onChange={(event) => set('street', event.target.value)} />
@@ -338,6 +347,7 @@ export function ProjectForm({
         </fieldset>
         ) : null}
 
+        {vehiclesOn ? null : (
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
           <div className="space-y-1.5">
             <Label htmlFor="project-form-start">{t('startDate')}</Label>
@@ -357,6 +367,7 @@ export function ProjectForm({
             {fieldError('endDate')}
           </div>
         </div>
+        )}
 
         {users ? (
           <>
@@ -422,7 +433,7 @@ export function ProjectForm({
             </div>
           ) : null}
           <div className="space-y-1.5">
-            <Label htmlFor="project-form-budget-hours">{t('budgetHours')}</Label>
+            <Label htmlFor="project-form-budget-hours">{vehiclesOn ? translate(locale, 'garage.repairOrder.estimatedHours') : t('budgetHours')}</Label>
             <Input
               id="project-form-budget-hours"
               inputMode="decimal"

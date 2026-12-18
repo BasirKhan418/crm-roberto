@@ -7,7 +7,7 @@ import type { ProjectListItem } from '@/hooks/useProjects';
 
 export type ProjectSummary = {
   project: ProjectListItem;
-  counts: { quotes: number; invoices: number; expenses: number; documents: number; openTasks: number; upcomingEvents: number };
+  counts: { quotes: number; invoices: number; expenses: number; documents: number; openTasks: number; upcomingEvents: number; tasks?: number };
   links: { quotes: Array<Record<string, unknown>>; invoices: Array<Record<string, unknown>>; expenses: Array<Record<string, unknown>>; attachments: Array<Record<string, unknown>> };
   /** Absent without projectFinancials. */
   totals?: { quotesExclTax: number; invoicesExclTax: number; expensesExclTax: number };

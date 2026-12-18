@@ -572,7 +572,7 @@ export async function POST(request: NextRequest) {
     // Garage sector: the vehicle and the repair order must be this client's (checked before the invoice is written).
     const standaloneVehicle = await documentVehicle({ companyId: auth.companyObjectId, clientId: client._id, input: parsed.data, source: { kind: 'invoice' } });
     if (!standaloneVehicle.ok) return standaloneVehicle.response;
-    const standaloneProject = await documentProject({ companyId: auth.companyObjectId, clientId: client._id, projectId: parsed.data.projectId });
+    const standaloneProject = await documentProject({ companyId: auth.companyObjectId, clientId: client._id, projectId: parsed.data.projectId, vehicleId: parsed.data.vehicleId ?? null });
     if (!standaloneProject.ok) return standaloneProject.response;
     // Client report 18 Dec 2026 (I4): no new invoice for a cancelled project (a closed one still takes its balance).
     const projectRefusal = await projectWriteRefusal(auth.companyObjectId, standaloneProject.projectId, 'finalInvoice');

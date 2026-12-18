@@ -1,7 +1,8 @@
 'use client';
 
-import { ArrowLeftRightIcon, MapPinIcon, PencilIcon, PlusIcon, SearchIcon, Trash2Icon } from 'lucide-react';
+import { ArrowLeftRightIcon, FileTextIcon, MapPinIcon, PencilIcon, PlusIcon, SearchIcon, Trash2Icon } from 'lucide-react';
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import { useEffect, useState } from 'react';
 import { toast } from 'sonner';
 
@@ -17,7 +18,7 @@ import { Input } from '@/components/ui/input';
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/components/ui/sheet';
 import { Skeleton } from '@/components/ui/skeleton';
 import { apiMessageText } from '@/hooks/business-query';
-import { deleteTyreSet, useTyreSet, useTyreSets, type TyreSetItem } from '@/hooks/useTyres';
+import { deleteTyreSet, invoiceTyreStorage, useTyreSet, useTyreSets, type TyreSetItem } from '@/hooks/useTyres';
 import { formatCents } from '@/lib/construction/billing-ui';
 import { TYRE_SEASONS, TYRE_SET_STATUSES, TYRE_TRANSITIONS, type TyreAction } from '@/lib/garage/tyres';
 import { BUSINESS_TIME_ZONE } from '@/lib/business-center/format';
@@ -137,6 +138,8 @@ function TyreDetailSheet({ id, rights, onOpenChange, onChanged }: { id: string |
   const [editOpen, setEditOpen] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [swapOpen, setSwapOpen] = useState(false);
+  const [invoicing, setInvoicing] = useState(false);
+  const router = useRouter();
   const dateFormat = new Intl.DateTimeFormat(locale === 'fr' ? 'fr-FR' : 'en-GB', { dateStyle: 'medium', timeZone: BUSINESS_TIME_ZONE });
   const dateTimeFormat = new Intl.DateTimeFormat(locale === 'fr' ? 'fr-FR' : 'en-GB', { dateStyle: 'medium', timeStyle: 'short', timeZone: BUSINESS_TIME_ZONE });
 
@@ -145,6 +148,22 @@ function TyreDetailSheet({ id, rights, onOpenChange, onChanged }: { id: string |
     else void mutate();
     onChanged();
   };
+
+  // Garage report 18 Dec 2026 (FG3): draft invoice of the current storage period, then open it to check and issue.
+  async function invoiceStorage() {
+    if (!set || invoicing) return;
+    setInvoicing(true);
+    const result = await invoiceTyreStorage(set._id);
+    setInvoicing(false);
+    if (!result.ok) {
+      toast.error(apiMessageText(locale, result.message));
+      void mutate();
+      return;
+    }
+    toast.success(t('storageInvoice.created'));
+    onChanged();
+    router.push(`/invoices/${result.data.data.invoiceId}/edit`);
+  }
 
   async function remove() {
     if (!set) return;
@@ -203,6 +222,14 @@ function TyreDetailSheet({ id, rights, onOpenChange, onChanged }: { id: string |
                 {row(t('fields.tread'), <TreadDepths depths={set.treadDepthsMm} locale={locale} />)}
                 {set.dot ? row(t('fields.dot'), set.dot) : null}
                 {set.storageFeeCents != null ? row(t('fields.storageFee'), formatCents(locale === 'en' ? 'en' : 'fr', set.storageFeeCents)) : null}
+                {set.storageInvoice ? (
+                  row(
+                    t('storageInvoice.action'),
+                    <Link href={`/invoices/${set.storageInvoice._id}`} className="text-primary hover:underline" data-testid="tyre-storage-invoiced">
+                      {t('storageInvoice.invoiced', { number: set.storageInvoice.invoiceNumber })}
+                    </Link>
+                  )
+                ) : null}
                 {set.notes ? row(t('fields.notes'), <span className="whitespace-pre-line">{set.notes}</span>) : null}
               </dl>
 
@@ -217,6 +244,21 @@ function TyreDetailSheet({ id, rights, onOpenChange, onChanged }: { id: string |
                     <Button type="button" size="sm" variant="secondary" className="min-h-9" onClick={() => setSwapOpen(true)} data-testid="tyre-detail-swap">
                       <ArrowLeftRightIcon className="size-4" aria-hidden />
                       {t('actions.swap')}
+                    </Button>
+                  ) : null}
+                  {set.status === 'stored' && set.storedAt && !set.storageInvoice ? (
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="secondary"
+                      className="min-h-9"
+                      disabled={invoicing || !set.storageFeeCents}
+                      title={!set.storageFeeCents ? t('storageInvoice.noFee') : undefined}
+                      onClick={() => void invoiceStorage()}
+                      data-testid="tyre-invoice-storage"
+                    >
+                      <FileTextIcon className="size-4" aria-hidden />
+                      {invoicing ? t('storageInvoice.creating') : t('storageInvoice.action')}
                     </Button>
                   ) : null}
                   <Button type="button" size="sm" variant="outline" className="min-h-9" onClick={() => setEditOpen(true)}>
@@ -247,6 +289,11 @@ function TyreDetailSheet({ id, rights, onOpenChange, onChanged }: { id: string |
                         <div className="text-xs text-muted-foreground">
                           {[dateTimeFormat.format(new Date(entry.at)), entry.by?.name, entry.mileageKm != null ? `${entry.mileageKm.toLocaleString(locale)} km` : null, entry.project?.number].filter(Boolean).join(' · ')}
                         </div>
+                        {entry.treadDepthsMm && entry.treadDepthsMm.length > 0 ? (
+                          <div className="text-xs" data-testid="tyre-history-tread">
+                            <TreadDepths depths={entry.treadDepthsMm} locale={locale} />
+                          </div>
+                        ) : null}
                         {entry.note ? <div className="text-xs whitespace-pre-line">{entry.note}</div> : null}
                       </li>
                     ))}

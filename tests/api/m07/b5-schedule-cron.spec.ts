@@ -24,9 +24,13 @@ const entrySchema = z
     value: z.number().nullable(),
     label: z.string().nullable(),
     plannedDate: z.string(),
-    status: z.enum(["planned", "proposed", "issued", "skipped"]),
+    status: z.enum(["planned", "proposed", "issued", "skipped", "closed"]),
     proposedAt: z.string().nullable(),
     invoiceId: z.string().nullable(),
+    // Client report 18 Dec 2026 (B5): invoice numbers of the step.
+    invoiceNumber: z.string().nullable(),
+    closedByInvoiceId: z.string().nullable(),
+    closedByInvoiceNumber: z.string().nullable(),
     autoPropose: z.boolean(),
   })
   .strict();

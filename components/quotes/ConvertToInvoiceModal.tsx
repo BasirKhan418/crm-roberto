@@ -18,6 +18,9 @@ import {
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { localizeServerMessage } from "@/lib/i18n/client-locale";
+import { useAuthMe } from '@/hooks/useAuthMe';
+import { addDaysIso, useCompanyDefaults } from '@/hooks/useCompanyDefaults';
+import { hasModuleActionAccess } from '@/lib/module-access';
 
 type Locale = 'en' | 'fr';
 
@@ -37,6 +40,7 @@ const translations = {
     description: 'Set due date and notes before converting this signed quote.',
     dueDateLabel: 'Due date',
     dueDateRequired: 'Due date is mandatory',
+    dueDateProposed: (days: number) => `Proposed from your payment terms (${days} days after today).`,
     notesLabel: 'Notes / terms',
     notesPlaceholder: 'Add invoice notes or payment terms...',
     cancel: 'Cancel',
@@ -50,6 +54,7 @@ const translations = {
     description: "Définissez l'échéance et les notes avant la conversion du devis signé.",
     dueDateLabel: '\u00c9ch\u00e9ance',
     dueDateRequired: "L'échéance est obligatoire",
+    dueDateProposed: (days: number) => `Proposée selon vos conditions de paiement (${days} jours après aujourd’hui).`,
     notesLabel: 'Notes / conditions',
     notesPlaceholder: 'Ajoutez des notes de facture ou conditions de paiement...',
     cancel: 'Annuler',
@@ -72,6 +77,20 @@ export default function ConvertToInvoiceModal({
   const t = translations[locale];
 
   const [dueDate, setDueDate] = useState('');
+  // Garage report 18 Dec 2026 (RG13): the due date is proposed from the company's payment terms (today + N days,
+  // 30 without settings access), like a new invoice; the user can change it.
+  const { user } = useAuthMe();
+  const canReadDefaults = hasModuleActionAccess({ role: user?.role, modulePermissions: user?.modulePermissions, moduleKey: 'settings', action: 'view' });
+  const { data: companyDefaults } = useCompanyDefaults(open && canReadDefaults);
+  const termsDays = companyDefaults?.defaults.paymentTermsDays ?? 30;
+  const [dueDateTouched, setDueDateTouched] = useState(false);
+  const todayIso = () => {
+    const now = new Date();
+    return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+  };
+  useEffect(() => {
+    if (open && !dueDateTouched) setDueDate(addDaysIso(todayIso(), termsDays));
+  }, [open, dueDateTouched, termsDays]);
   const [notes, setNotes] = useState(initialNotes?.trim() || '');
   const [dueDateError, setDueDateError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
@@ -89,7 +108,7 @@ export default function ConvertToInvoiceModal({
     }
     initializedSessionKeyRef.current = sessionKey;
 
-    setDueDate('');
+    setDueDateTouched(false);
     setNotes(initialNotes?.trim() || '');
     setDueDateError(null);
   }, [open, initialNotes, quoteId]);
@@ -160,6 +179,7 @@ export default function ConvertToInvoiceModal({
               value={dueDate}
               onChange={(event) => {
                 const nextValue = event.target.value;
+                setDueDateTouched(true);
                 setDueDate(nextValue);
                 if (nextValue.trim()) {
                   setDueDateError(null);
@@ -168,7 +188,7 @@ export default function ConvertToInvoiceModal({
               disabled={submitting}
               aria-invalid={Boolean(dueDateError)}
             />
-            {dueDateError ? <p className="text-xs text-destructive">{dueDateError}</p> : null}
+            {dueDateError ? <p className="text-xs text-destructive">{dueDateError}</p> : !dueDateTouched ? <p className="text-xs text-muted-foreground" data-testid="convert-due-date-proposed">{t.dueDateProposed(termsDays)}</p> : null}
           </div>
 
           <div className="space-y-1.5">

@@ -42,6 +42,9 @@ export function ClaimFormDialog({ open, onOpenChange, defaults }: { open: boolea
   const [circumstances, setCircumstances] = useState('');
   const [claimReference, setClaimReference] = useState('');
   const [insurerId, setInsurerId] = useState('');
+  // Garage report 18 Dec 2026 (RG8): the vehicle's insurer and policy number are shown prefilled (and editable).
+  const [policyNumber, setPolicyNumber] = useState('');
+  const [insurerFromVehicle, setInsurerFromVehicle] = useState<{ _id: string; name: string } | null>(null);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [apiError, setApiError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
@@ -49,6 +52,28 @@ export function ClaimFormDialog({ open, onOpenChange, defaults }: { open: boolea
   const { vehicles } = useVehicles({ contactId: clientId || null, enabled: Boolean(clientId) });
   const { projects } = useProjects({ clientId: clientId || undefined, limit: 50 }, Boolean(clientId));
   const orders = projects.filter((project) => !vehicleId || !project.vehicleId || project.vehicleId === vehicleId);
+
+  // A vehicle given by the caller (vehicle page, repair order) is prefilled once its list has loaded (adjusted during
+  // render, once per vehicle).
+  const [prefilledFor, setPrefilledFor] = useState<string | null>(null);
+  const preselected = vehicleId && prefilledFor !== vehicleId ? (vehicles ?? []).find((item) => item._id === vehicleId) : undefined;
+  if (preselected) {
+    setPrefilledFor(vehicleId);
+    if (!insurerId && preselected.insurer) {
+      setInsurerFromVehicle(preselected.insurer);
+      setInsurerId(preselected.insurer._id);
+    }
+    if (!policyNumber && preselected.insurancePolicyNumber) setPolicyNumber(preselected.insurancePolicyNumber);
+  }
+
+  function chooseVehicle(id: string) {
+    setPrefilledFor(id);
+    setVehicleId(id);
+    const vehicle = (vehicles ?? []).find((item) => item._id === id) ?? null;
+    setInsurerFromVehicle(vehicle?.insurer ?? null);
+    setInsurerId(vehicle?.insurer?._id ?? '');
+    setPolicyNumber(vehicle?.insurancePolicyNumber ?? '');
+  }
 
   async function submit() {
     const next: Record<string, string> = {};
@@ -67,7 +92,8 @@ export function ClaimFormDialog({ open, onOpenChange, defaults }: { open: boolea
       accidentPlace: accidentPlace || null,
       circumstances: circumstances || null,
       claimReference: claimReference || null,
-      ...(insurerId ? { insurerId } : {}),
+      insurerId: insurerId || null,
+      policyNumber: policyNumber.trim() || null,
     });
     setPending(false);
     if (!result.ok) {
@@ -123,7 +149,7 @@ export function ClaimFormDialog({ open, onOpenChange, defaults }: { open: boolea
           {field(
             'claim-vehicle',
             t('fields.vehicle'),
-            <select id="claim-vehicle" className={nativeSelectClass} value={vehicleId} onChange={(event) => setVehicleId(event.target.value)} disabled={!clientId} data-testid="claim-vehicle">
+            <select id="claim-vehicle" className={nativeSelectClass} value={vehicleId} onChange={(event) => chooseVehicle(event.target.value)} disabled={!clientId} data-testid="claim-vehicle">
               <option value="">—</option>
               {(vehicles ?? []).map((vehicle) => (
                 <option key={vehicle._id} value={vehicle._id}>
@@ -162,7 +188,8 @@ export function ClaimFormDialog({ open, onOpenChange, defaults }: { open: boolea
           {field('claim-accident-date', t('fields.accidentDate'), <Input id="claim-accident-date" type="date" value={accidentDate} onChange={(event) => setAccidentDate(event.target.value)} />, errors.accidentDate)}
           {field('claim-accident-place', t('fields.accidentPlace'), <Input id="claim-accident-place" value={accidentPlace} maxLength={200} onChange={(event) => setAccidentPlace(event.target.value)} />, errors.accidentPlace)}
           {field('claim-reference', t('fields.claimReference'), <Input id="claim-reference" value={claimReference} maxLength={80} onChange={(event) => setClaimReference(event.target.value)} />, errors.claimReference)}
-          {field('claim-insurer', t('fields.insurer'), <ContactSelect id="claim-insurer" role="insurer" value={insurerId} onChange={setInsurerId} current={null} />, errors.insurerId)}
+          {field('claim-insurer', t('fields.insurer'), <ContactSelect id="claim-insurer" role="insurer" value={insurerId} onChange={setInsurerId} current={insurerFromVehicle} />, errors.insurerId)}
+          {field('claim-policy', t('fields.policyNumber'), <Input id="claim-policy" value={policyNumber} maxLength={80} onChange={(event) => setPolicyNumber(event.target.value)} data-testid="claim-policy" />, errors.policyNumber)}
           <div className="sm:col-span-2">
             {field(
               'claim-circumstances',

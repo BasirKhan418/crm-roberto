@@ -40,6 +40,8 @@ export interface QuoteListItemRecord {
     fullName: string;
     email?: string | null;
   };
+  vehicleId?: string | null;
+  vehicleSnapshot?: { plate: string; make: string | null; model: string | null } | null;
 }
 
 export interface QuoteListResult {
@@ -597,7 +599,7 @@ export const listQuotes = async (
     .sort(sortOptions)
     .skip(skip)
     .limit(limit)
-    .select('_id quoteNumber date status signedStatus convertedToInvoice invoiceId rejectionAcknowledgedAt signedAt updatedAt clientId clientSnapshot.fullName clientSnapshot.email totalExcludingTax totalVat totalIncludingTax statusHistory.to statusHistory.changedAt subject customFields workflowStep')
+    .select('_id quoteNumber date status signedStatus convertedToInvoice invoiceId rejectionAcknowledgedAt signedAt updatedAt clientId clientSnapshot.fullName clientSnapshot.email totalExcludingTax totalVat totalIncludingTax statusHistory.to statusHistory.changedAt subject customFields workflowStep vehicleId vehicleSnapshot.plate vehicleSnapshot.make vehicleSnapshot.model')
     .lean();
 
   const items = (quotes as (QuoteListQueryRecord & { subject?: string | null })[]).map((quote) => {
@@ -629,6 +631,12 @@ export const listQuotes = async (
       fullName: quote.clientSnapshot.fullName,
       email: quote.clientSnapshot.email ?? null,
     },
+    // Garage report 18 Dec 2026 (RG6): the vehicle of the quote in the list.
+    vehicleId: (quote as { vehicleId?: unknown }).vehicleId ? String((quote as { vehicleId?: unknown }).vehicleId) : null,
+    vehicleSnapshot: (() => {
+      const snapshot = (quote as { vehicleSnapshot?: { plate?: string | null; make?: string | null; model?: string | null } | null }).vehicleSnapshot;
+      return snapshot?.plate ? { plate: snapshot.plate, make: snapshot.make ?? null, model: snapshot.model ?? null } : null;
+    })(),
   };
   });
 

@@ -157,6 +157,7 @@ export const ROUTE_CLASSIFICATION: Record<string, RouteClass> = {
   "/api/tyres/swap": "company",
   "/api/tyres/[id]": "company",
   "/api/tyres/[id]/actions": "company",
+  "/api/tyres/[id]/storage-invoice": "company",
   "/api/claims/[id]": "company",
   "/api/claims/settings": "company",
   "/api/claims/[id]/status": "company",
@@ -170,6 +171,7 @@ export const ROUTE_CLASSIFICATION: Record<string, RouteClass> = {
   "/api/claims/[id]/send": "company",
   "/api/claims/[id]/billing": "company",
   "/api/claims/[id]/invoices": "company",
+  "/api/claims/[id]/invoices/preview": "company",
   "/api/clients/[id]": "company",
   "/api/clients/export": "company", // M02/B3 list export
   "/api/clients/import": "company", // client report 16 Dec 2026: contact import (clients:create)

@@ -51,7 +51,7 @@ test.describe("registration", () => {
       if (expected === "company") {
         const guards = [...source.matchAll(/authorizeCompanyRoute\(\{ moduleKey: COMPLETION_MODULE, action: "(view|create|edit|manage)", feature: "construction" \}\)/g)];
         expect(guards.length, `${route.url}: one completion guard per handler`).toBe(route.methods.length);
-        expect(source, route.url).toContain("completionGate(auth, id)");
+        expect(source, route.url).toMatch(/completionGate\(auth, id[,)]/); // I4 (18 Dec): `{ write: … }` options after the id
       } else {
         expect(source, route.url).not.toMatch(/authorizeCompanyRoute|useMe|getMe|cookies\(/);
         expect([...source.matchAll(/completionPublicGuard\(request, token/g)].length, route.url).toBe(route.methods.length);

@@ -233,6 +233,7 @@ const ID_BODIES: Record<string, Record<string, unknown>> = {
   "POST /api/invoices/[id]/recurrence": { frequency: "monthly", nextOccurrenceAt: "2027-01-15" },
   "POST /api/invoices/[id]/reminders/legal-recovery/sent-to-court": { registeredMailNumber: "RR123456789LU", registeredMailDate: "2026-11-30" },
   "POST /api/invoices/[id]/reminders/send": { level: 1 },
+  "POST /api/invoices/[id]/reminders/preview": { level: 1 },
   "POST /api/quotes/[id]/reject-reply": { message: "Cross-company reply", locale: "en" },
 };
 

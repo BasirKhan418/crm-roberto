@@ -12,11 +12,13 @@ import mongoose from "mongoose";
 
 import ConnectDb from "@/db/connectDb";
 import Client from "@/db/models/Client";
+import CompletionReport from "@/db/models/CompletionReport";
 import CompanySettings from "@/db/models/CompanySettings";
 import Invoice from "@/db/models/Invoice";
 import Project from "@/db/models/Project";
 import Quote from "@/db/models/Quote";
 import Vehicle from "@/db/models/Vehicle";
+import VehicleReception from "@/db/models/VehicleReception";
 import VehicleReminder from "@/db/models/VehicleReminder";
 import { createI18nKey } from "@/lib/i18n/messages";
 import { scopedFilter, type TenantScope } from "@/lib/tenant";
@@ -571,6 +573,9 @@ export type VehicleHistory = {
   projects: Array<{ _id: string; number: string; name: string; status: string; workflowStep: string | null; startDate: string | null; createdAt: string | null; mileageKm: number | null }>;
   quotes: Array<{ _id: string; quoteNumber: string; subject: string | null; status: string; date: string | null; totalIncludingTax: number; mileageKm: number | null }>;
   invoices: Array<{ _id: string; invoiceNumber: string; subject: string | null; status: string; date: string | null; totalIncludingTax: number; mileageKm: number | null }>;
+  /** Garage QA report 18 Dec 2026 (G1): the reception report and the quality control & delivery report of each order. */
+  receptions: Array<{ _id: string; projectId: string; projectNumber: string; status: string; date: string | null; mileageKm: number | null }>;
+  deliveries: Array<{ _id: string; projectId: string; projectNumber: string; status: string; version: number; date: string | null; mileageKm: number | null }>;
 };
 
 /** Repair orders, quotes and invoices of the vehicle (newest first). */
@@ -596,7 +601,39 @@ export async function vehicleHistory(params: { companyId: ObjectId; scope: Tenan
       .select("invoiceNumber subject status date totalIncludingTax vehicleSnapshot")
       .lean<Array<{ _id: ObjectId; invoiceNumber: string; subject?: string | null; status: string; date?: Date; totalIncludingTax?: number; vehicleSnapshot?: VehicleSnapshot | null }>>(),
   ]);
+  const projectIds = projects.map((row) => row._id);
+  const numberOf = new Map(projects.map((row) => [String(row._id), row.number]));
+  const [receptions, deliveries] = projectIds.length
+    ? await Promise.all([
+        VehicleReception.find({ companyId: params.companyId, projectId: { $in: projectIds } })
+          .select("projectId status arrivalAt mileageKm signature.signedAt createdAt")
+          .lean<Array<{ _id: ObjectId; projectId: ObjectId; status: string; arrivalAt?: Date | null; mileageKm?: number | null; signature?: { signedAt?: Date | null }; createdAt?: Date }>>(),
+        CompletionReport.find({ companyId: params.companyId, projectId: { $in: projectIds }, status: { $ne: "superseded" } })
+          .sort({ version: -1 })
+          .select("projectId status version completionDate garage.finalMileageKm signature.signedAt")
+          .lean<Array<{ _id: ObjectId; projectId: ObjectId; status: string; version: number; completionDate?: Date | null; garage?: { finalMileageKm?: number | null } | null; signature?: { signedAt?: Date | null } }>>(),
+      ])
+    : [[], []];
+  const latestDelivery = new Map<string, (typeof deliveries)[number]>();
+  for (const row of deliveries) if (!latestDelivery.has(String(row.projectId))) latestDelivery.set(String(row.projectId), row);
   return {
+    receptions: receptions.map((row) => ({
+      _id: String(row._id),
+      projectId: String(row.projectId),
+      projectNumber: numberOf.get(String(row.projectId)) ?? "",
+      status: row.status,
+      date: iso(row.signature?.signedAt ?? row.arrivalAt ?? row.createdAt),
+      mileageKm: row.mileageKm ?? null,
+    })),
+    deliveries: [...latestDelivery.values()].map((row) => ({
+      _id: String(row._id),
+      projectId: String(row.projectId),
+      projectNumber: numberOf.get(String(row.projectId)) ?? "",
+      status: row.status,
+      version: row.version,
+      date: iso(row.signature?.signedAt ?? row.completionDate),
+      mileageKm: row.garage?.finalMileageKm ?? null,
+    })),
     projects: projects.map((row) => ({
       _id: String(row._id),
       number: row.number,
@@ -740,8 +777,8 @@ export async function createVehicleReminder(params: { companyId: ObjectId; userI
 
 /**
  * Edit, complete, cancel or reopen a reminder. Completing a recurring reminder creates the next one: due
- * `intervalMonths` after the completion date (or the due date when completed early… the later of both), and
- * `intervalKm` after the completion mileage. Returns the updated reminder and the next one when created.
+ * `intervalMonths` after the completion date and `intervalKm` after the completion mileage (garage QA report
+ * 18 Dec 2026, G5: a service done early used to keep the old due date as the base and pushed the next one a year late). Returns the updated reminder and the next one when created.
  */
 export async function updateVehicleReminder(params: {
   companyId: ObjectId;
@@ -779,7 +816,7 @@ export async function updateVehicleReminder(params: {
       await resolveVehicleLink({ companyId: params.companyId, clientId: reminder.clientId, vehicleId: String(reminder.vehicleId), mileageKm: completedMileageKm, now });
     }
     if (reminder.intervalMonths || reminder.intervalKm) {
-      const base = reminder.dueDate > now ? reminder.dueDate : now;
+      const base = now;
       const created = await VehicleReminder.create({
         companyId: reminder.companyId,
         vehicleId: reminder.vehicleId,

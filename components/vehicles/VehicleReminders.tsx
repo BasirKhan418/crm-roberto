@@ -2,7 +2,7 @@
 
 import { useState } from 'react';
 
-import { BellRingIcon, CheckIcon, Loader2Icon, MailCheckIcon, PencilIcon, PlusIcon, RepeatIcon, RotateCcwIcon, Trash2Icon, XIcon } from 'lucide-react';
+import { BellRingIcon, CheckIcon, Loader2Icon, MailCheckIcon, MailIcon, PencilIcon, PlusIcon, RepeatIcon, RotateCcwIcon, Trash2Icon, XIcon } from 'lucide-react';
 import { toast } from 'sonner';
 
 import { useLocale } from '@/components/providers/locale-provider';
@@ -160,6 +160,12 @@ export function VehicleReminders({ vehicle, reminders, canEdit, onChanged }: { v
               <span className="inline-flex items-center gap-1">
                 <MailCheckIcon className="size-3" aria-hidden />
                 {t('customerNotified')}
+              </span>
+            ) : isOpen && reminder.notifyCustomer ? (
+              // Garage report 18 Dec 2026 (RG18): the line says the customer will be e-mailed.
+              <span className="inline-flex items-center gap-1 text-foreground/80" data-testid={`reminder-customer-email-${reminder._id}`}>
+                <MailIcon className="size-3" aria-hidden />
+                {t('customerWillBeEmailed', { days: reminder.leadDays })}
               </span>
             ) : null}
           </div>

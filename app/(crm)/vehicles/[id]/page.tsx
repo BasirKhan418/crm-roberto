@@ -101,12 +101,16 @@ function VehiclePageContent() {
   const claimsOn = canAccessCrmPath('/claims', user?.role, user?.modulePermissions, user?.featureFlags);
   const canArchive = access('clients', 'delete') && !vehicle.archivedAt;
   const query = new URLSearchParams({ clientId: vehicle.clientId, vehicleId: vehicle._id }).toString();
+  // Garage report 18 Dec 2026 (G4): a quote / invoice made here joins the vehicle's repair order when it has exactly
+  // one open order (the server applies the same rule).
+  const openOrders = (history?.projects ?? []).filter((row) => ['draft', 'planned', 'in_progress', 'on_hold'].includes(row.status));
+  const documentQuery = openOrders.length === 1 ? `${query}&projectId=${encodeURIComponent(openOrders[0]._id)}` : query;
   const actions = [
     access('projects', 'create') && user?.featureFlags?.businessCenter
       ? { href: `/projects?new=1&${query}`, label: t('history.newRepairOrder'), icon: <WrenchIcon className="size-4" aria-hidden />, testId: 'vehicle-new-project' }
       : null,
-    access('quotes', 'create') ? { href: `/quotes/new?${query}`, label: t('history.newQuote'), icon: <ReceiptTextIcon className="size-4" aria-hidden />, testId: 'vehicle-new-quote' } : null,
-    access('invoices', 'create') ? { href: `/invoices/new?${query}`, label: t('history.newInvoice'), icon: <FileTextIcon className="size-4" aria-hidden />, testId: 'vehicle-new-invoice' } : null,
+    access('quotes', 'create') ? { href: `/quotes/new?${documentQuery}`, label: t('history.newQuote'), icon: <ReceiptTextIcon className="size-4" aria-hidden />, testId: 'vehicle-new-quote' } : null,
+    access('invoices', 'create') ? { href: `/invoices/new?${documentQuery}`, label: t('history.newInvoice'), icon: <FileTextIcon className="size-4" aria-hidden />, testId: 'vehicle-new-invoice' } : null,
   ].filter((action): action is NonNullable<typeof action> => Boolean(action));
 
   async function archive() {
@@ -227,7 +231,12 @@ function VehiclePageContent() {
 
 function Overview({ vehicle }: { vehicle: VehicleItem }) {
   const { locale } = useLocale();
+  const { user } = useAuthMe();
+  const { termOr } = useTermFor(user?.terminology);
   const t = (key: string) => translate(locale, `vehicles.${key}`);
+  // Garage QA report 18 Dec 2026 (RG2): the next reminder is listed once, not again when it is the next service or inspection.
+  const sameDay = (a?: string | null, b?: string | null) => Boolean(a && b && a.slice(0, 10) === b.slice(0, 10));
+  const nextReminderRepeats = Boolean(vehicle.nextReminder && (sameDay(vehicle.nextReminder.dueDate, vehicle.nextService?.dueDate) || sameDay(vehicle.nextReminder.dueDate, vehicle.nextInspection?.dueDate)));
   const readings = [...vehicle.mileageHistory].sort((a, b) => b.at.localeCompare(a.at));
   const dash = (value: string | number | null | undefined) => (value == null || value === '' ? '—' : value);
   const contact = (ref: VehicleItem['insurer']) =>
@@ -321,7 +330,7 @@ function Overview({ vehicle }: { vehicle: VehicleItem }) {
           <dl className="space-y-3">
             <Info label={t('fields.nextInspection')}>{vehicle.nextInspection ? <ReminderDueBadge dueDate={vehicle.nextInspection.dueDate} /> : '—'}</Info>
             <Info label={t('fields.nextService')}>{vehicle.nextService ? <ReminderDueBadge dueDate={vehicle.nextService.dueDate} /> : '—'}</Info>
-            <Info label={t('fields.nextReminder')}>{reminder(vehicle.nextReminder)}</Info>
+            {nextReminderRepeats ? null : <Info label={t('fields.nextReminder')}>{reminder(vehicle.nextReminder)}</Info>}
           </dl>
         </section>
         <section className="space-y-2 rounded-2xl border bg-card p-4" aria-labelledby="vehicle-mileage-title">
@@ -336,7 +345,7 @@ function Overview({ vehicle }: { vehicle: VehicleItem }) {
                 <li key={`${reading.at}-${index}`} className="flex items-center justify-between gap-2 py-1.5">
                   <span className="tabular-nums">{formatMileage(reading.km, locale)}</span>
                   <span className="text-xs text-muted-foreground">
-                    {t(`history.sources.${reading.source}`)} · {formatDay(locale, reading.at)}
+                    {reading.source === 'project' ? termOr(t('history.sources.project'), 'project') : t(`history.sources.${reading.source}`)} · {formatDay(locale, reading.at)}
                   </span>
                 </li>
               ))}
@@ -363,6 +372,29 @@ function History({ vehicle, history }: { vehicle: VehicleItem; history: VehicleH
       number: row.number,
       title: row.name,
       status: projectStatusLabel(locale, row.status as ProjectStatus),
+      mileageKm: row.mileageKm,
+      amount: null,
+    })),
+    // Garage QA report 18 Dec 2026 (G1): the reception and the quality control & delivery of each repair order.
+    ...(history?.receptions ?? []).map((row) => ({
+      key: `r-${row._id}`,
+      date: row.date,
+      kind: t('history.receptions'),
+      href: `/projects/${row.projectId}?tab=reception`,
+      number: row.projectNumber,
+      title: null,
+      status: t(`history.reportStatus.${row.status === 'signed' ? 'signed' : 'draft'}`),
+      mileageKm: row.mileageKm,
+      amount: null,
+    })),
+    ...(history?.deliveries ?? []).map((row) => ({
+      key: `d-${row._id}`,
+      date: row.date,
+      kind: t('history.deliveries'),
+      href: `/projects/${row.projectId}?tab=completion`,
+      number: row.projectNumber,
+      title: null,
+      status: t(`history.reportStatus.${['draft', 'sent', 'signed', 'refused'].includes(row.status) ? row.status : 'draft'}`),
       mileageKm: row.mileageKm,
       amount: null,
     })),

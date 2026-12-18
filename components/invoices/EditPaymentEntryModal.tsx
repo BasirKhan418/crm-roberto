@@ -4,6 +4,7 @@ import { useMemo, useState } from 'react';
 
 import { CalendarDaysIcon, WalletCardsIcon } from 'lucide-react';
 
+import { enteredCents } from '@/components/invoices/ManualPaymentModal';
 import { Button } from '@/components/ui/button';
 import {
   Dialog,
@@ -86,6 +87,8 @@ export default function EditPaymentEntryModal({
       saving: 'Saving...',
       amountPlaceholder: '250.00',
       remainingAfter: 'Remaining after correction',
+      overpaid: (entered: string, remaining: string) => `The amount entered (${entered}) is higher than what the invoice allows for this payment (${remaining}). Correct the amount: an overpayment is not recorded on the invoice.`,
+      useRemaining: (remaining: string) => `Enter ${remaining}`,
     },
     fr: {
       title: 'Corriger une ligne de paiement',
@@ -108,10 +111,14 @@ export default function EditPaymentEntryModal({
       saving: 'Enregistrement...',
       amountPlaceholder: '250,00',
       remainingAfter: 'Reste après correction',
+      overpaid: (entered: string, remaining: string) => `Le montant saisi (${entered}) est supérieur à ce que la facture permet pour ce paiement (${remaining}). Corrigez le montant : un trop-perçu n’est pas enregistré sur la facture.`,
+      useRemaining: (remaining: string) => `Saisir ${remaining}`,
     },
   }[locale];
 
-  const [amountInput, setAmountInput] = useState((amount / 100).toFixed(2));
+  // Garage QA report 18 Dec 2026 (RG22): French decimal comma.
+  const decimal = (cents: number) => (locale === 'fr' ? (cents / 100).toFixed(2).replace('.', ',') : (cents / 100).toFixed(2));
+  const [amountInput, setAmountInput] = useState(decimal(amount));
   const [selectedMethod, setSelectedMethod] = useState<'cash' | 'bank_transfer' | 'card' | 'check' | 'other'>(
     normalizeEditableMethod(method)
   );
@@ -129,15 +136,16 @@ export default function EditPaymentEntryModal({
 
   const requiresCustomMethod = !['cash', 'bank_transfer', 'card', 'check'].includes(selectedMethod);
   const normalizedMethod = requiresCustomMethod ? 'other' : selectedMethod;
-  const parsedAmount = Number(amountInput.replace(',', '.'));
-  const nextAmount = Number.isFinite(parsedAmount) ? Math.round(parsedAmount * 100) : 0;
+  const nextAmount = enteredCents(amountInput);
+  // Garage QA report 18 Dec 2026 (G7): above what remains, say so and refuse; never change the amount silently.
+  const overpaid = nextAmount > remainingBaseAmount;
   const nextPaidAt = paidAtInput ? new Date(`${paidAtInput}T12:00:00.000Z`) : null;
   const isValidDate = Boolean(nextPaidAt && Number.isFinite(nextPaidAt.getTime()));
-  const canSubmit = nextAmount > 0 && isValidDate && (!requiresCustomMethod || customMethod.trim().length > 0) && !loading;
+  const canSubmit = nextAmount > 0 && !overpaid && isValidDate && (!requiresCustomMethod || customMethod.trim().length > 0) && !loading;
 
   function handleOpenChange(nextOpen: boolean) {
     if (nextOpen) {
-      setAmountInput((amount / 100).toFixed(2));
+      setAmountInput(decimal(amount));
       const normalizedMethod = normalizeEditableMethod(method);
       setSelectedMethod(normalizedMethod);
       setCustomMethod(normalizedMethod === 'other' ? method : '');
@@ -186,8 +194,17 @@ export default function EditPaymentEntryModal({
               onChange={(event) => setAmountInput(event.target.value)}
               placeholder={t.amountPlaceholder}
               inputMode="decimal"
+              aria-invalid={overpaid ? true : undefined}
             />
             <p className="text-xs text-muted-foreground">{t.amountHint}</p>
+            {overpaid ? (
+              <div role="alert" className="space-y-2 rounded-md border border-destructive/40 bg-destructive/5 p-2 text-sm text-destructive" data-testid="payment-edit-overpaid">
+                <p>{t.overpaid(formatter.format(nextAmount / 100), formatter.format(remainingBaseAmount / 100))}</p>
+                <Button type="button" size="sm" variant="outline" onClick={() => setAmountInput(decimal(remainingBaseAmount))}>
+                  {t.useRemaining(formatter.format(remainingBaseAmount / 100))}
+                </Button>
+              </div>
+            ) : null}
           </div>
 
           <div className="grid gap-3 sm:grid-cols-2">

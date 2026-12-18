@@ -7,9 +7,10 @@
 import { countUpcomingProjectEvents } from "@/db/repository/calendar";
 import { countProjectDocuments } from "@/db/repository/document";
 import { registerProjectSummaryCount } from "@/db/repository/project";
-import { countOpenProjectTasks } from "@/db/repository/task";
+import { countOpenProjectTasks, countProjectTasks } from "@/db/repository/task";
 
 registerProjectSummaryCount("openTasks", countOpenProjectTasks);
+registerProjectSummaryCount("tasks", countProjectTasks);
 registerProjectSummaryCount("upcomingEvents", countUpcomingProjectEvents);
 registerProjectSummaryCount("documents", countProjectDocuments);
 

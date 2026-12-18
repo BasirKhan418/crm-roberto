@@ -111,7 +111,8 @@ export function ClaimDetail({ id, rights, extraTabs = () => [] }: { id: string; 
       <section className="flex flex-wrap items-start gap-2" aria-label={t('status.change')}>
         {rights.canEdit ? <StatusControl claim={claim} onDone={apply} /> : null}
         {rights.canEdit && moneyVisible ? <DecisionDialog claim={claim} onDone={apply} /> : null}
-        {rights.canDelete && !['invoiced', 'settled'].includes(claim.status) ? (
+        {/* Garage QA report 18 Dec 2026 (G6): an invoiced claim is never deleted, whatever its status. */}
+        {rights.canDelete && !['invoiced', 'settled'].includes(claim.status) && (claim.invoiceNumbers ?? []).length === 0 ? (
           <AlertDialog>
             <AlertDialogTrigger asChild>
               <Button type="button" variant="outline" className="min-h-11 text-destructive" data-testid="claim-delete">
@@ -236,7 +237,25 @@ function DecisionDialog({ claim, onDone }: { claim: ClaimItem; onDone: (item: Cl
   const [open, setOpen] = useState(false);
   const [kind, setKind] = useState<ClaimDecision>(claim.decision?.kind ?? 'approved');
   const [repair, setRepair] = useState(formatCentsInput(claim.repairAmount ?? null, locale));
-  const [approved, setApproved] = useState(formatCentsInput(claim.decision?.approvedAmount ?? null, locale));
+  // Garage report 18 Dec 2026 (G11): an "Approved" decision starts with the repair amount as the approved amount,
+  // and follows the repair amount until the user types an approved amount of their own.
+  const prefillApproved = !claim.decision;
+  const [approved, setApprovedState] = useState(
+    formatCentsInput(claim.decision?.approvedAmount ?? (prefillApproved && (claim.decision?.kind ?? 'approved') === 'approved' ? (claim.repairAmount ?? null) : null), locale)
+  );
+  const [approvedTouched, setApprovedTouched] = useState(Boolean(claim.decision?.approvedAmount != null));
+  const setApproved = (value: string) => {
+    setApprovedTouched(true);
+    setApprovedState(value);
+  };
+  const changeRepair = (value: string) => {
+    setRepair(value);
+    if (!approvedTouched && kind === 'approved') setApprovedState(value);
+  };
+  const changeKind = (value: ClaimDecision) => {
+    setKind(value);
+    if (value === 'approved' && !approvedTouched && !approved.trim()) setApprovedState(repair);
+  };
   const [deductible, setDeductible] = useState(formatCentsInput(claim.decision?.deductibleAmount ?? null, locale));
   const [reason, setReason] = useState(claim.decision?.reason ?? '');
   const [errors, setErrors] = useState<Record<string, string>>({});
@@ -295,7 +314,7 @@ function DecisionDialog({ claim, onDone }: { claim: ClaimItem; onDone: (item: Cl
         <div className="space-y-3">
           <div className="space-y-1.5">
             <Label htmlFor="claim-decision-kind">{t('decision.kind')}</Label>
-            <select id="claim-decision-kind" className={nativeSelectClass} value={kind} onChange={(event) => setKind(event.target.value as ClaimDecision)} data-testid="claim-decision-kind">
+            <select id="claim-decision-kind" className={nativeSelectClass} value={kind} onChange={(event) => changeKind(event.target.value as ClaimDecision)} data-testid="claim-decision-kind">
               {CLAIM_DECISION_STATUSES.map((value) => (
                 <option key={value} value={value}>
                   {t(`decision.kinds.${value}`)}
@@ -304,10 +323,18 @@ function DecisionDialog({ claim, onDone }: { claim: ClaimItem; onDone: (item: Cl
             </select>
           </div>
           <div className="grid gap-3 sm:grid-cols-3">
-            {money('claim-decision-repair', t('fields.repairAmount'), repair, setRepair, 'repairAmount')}
+            {money('claim-decision-repair', t('fields.repairAmount'), repair, changeRepair, 'repairAmount')}
             {money('claim-decision-approved', t('decision.approvedAmount'), approved, setApproved, 'approvedAmount', kind === 'refused')}
             {money('claim-decision-deductible', t('decision.deductibleAmount'), deductible, setDeductible, 'deductibleAmount', kind === 'refused')}
           </div>
+          {kind === 'approved' && !approvedTouched && approved.trim() ? (
+            <p className="text-xs text-muted-foreground" data-testid="claim-decision-approved-prefilled">{t('decision.approvedPrefillHint')}</p>
+          ) : null}
+          {kind !== 'refused' && preview.insurerAmount === 0 && cents(repair) ? (
+            <p role="alert" className="rounded-md border border-amber-300 bg-amber-50 p-2 text-xs text-amber-900 dark:border-amber-700 dark:bg-amber-950 dark:text-amber-100" data-testid="claim-decision-zero-insurer">
+              {t('decision.zeroInsurerWarning')}
+            </p>
+          ) : null}
           <dl className="grid grid-cols-2 gap-2 rounded-lg bg-muted/50 p-3 text-sm" data-testid="claim-decision-preview">
             <dt className="text-muted-foreground">{t('decision.insurerAmount')}</dt>
             <dd className="text-right font-semibold tabular-nums">{formatCents(locale, preview.insurerAmount)}</dd>
@@ -550,6 +577,12 @@ function History({ claim, canEdit, onSaved }: { claim: ClaimItem; canEdit: boole
 
   const docKind = (value: string | null) => (value ? t(`documents.kinds.${value}`) : '—');
   const label = (value: string | null) => (value ? (CLAIM_STATUSES as readonly string[]).includes(value) ? t(`statuses.${value}`) : value : '—');
+  const FIELD_KEYS: Record<string, string> = { insurerId: 'insurer', expertId: 'expert', projectId: 'repairOrder', thirdParty: 'thirdParty' };
+  const fieldLabel = (key: string) => {
+    const name = FIELD_KEYS[key] ?? key;
+    const text = t(`fields.${name}`);
+    return text.endsWith(`fields.${name}`) ? key : text;
+  };
 
   return (
     <div className="space-y-4" data-testid="claim-history">
@@ -575,6 +608,21 @@ function History({ claim, canEdit, onSaved }: { claim: ClaimItem; canEdit: boole
                   <span className="font-normal">
                     {' '}
                     {label(entry.from)} → {label(entry.to)}
+                    {entry.data?.automatic ? ` ${t('history.automatic')}` : ''}
+                  </span>
+                ) : null}
+                {/* Garage report 18 Dec 2026 (RG9): one line per payment, with its amount; the fields changed. */}
+                {entry.kind === 'payment' && typeof entry.data?.amount === 'number' ? (
+                  <span className="font-normal" data-testid="claim-history-payment">
+                    {' '}
+                    {entry.data.action === 'updated' && typeof entry.data.previousAmount === 'number'
+                      ? t('history.paymentChanged', { from: formatCents(locale, entry.data.previousAmount as number), to: formatCents(locale, entry.data.amount as number) })
+                      : t('history.paymentLine', { amount: formatCents(locale, entry.data.amount as number), action: t(`history.paymentActions.${String(entry.data.action ?? 'recorded')}`) })}
+                  </span>
+                ) : null}
+                {entry.kind === 'updated' && Array.isArray(entry.data?.fields) && (entry.data.fields as string[]).length > 0 ? (
+                  <span className="block text-xs font-normal text-muted-foreground" data-testid="claim-history-fields">
+                    {t('history.changedFields', { fields: (entry.data.fields as string[]).map(fieldLabel).join(', ') })}
                   </span>
                 ) : null}
                 {entry.kind === 'document' && entry.data?.kindChanged ? (

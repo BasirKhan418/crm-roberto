@@ -38,6 +38,8 @@ interface SendInvoiceModalProps {
   companyName?: string | null;
   locale: Locale;
   onSent?: () => void;
+  /** Garage report 18 Dec 2026 (RG12): nothing to collect (paid copy, credit note): no online payment button. */
+  noOnlinePayment?: boolean;
 }
 
 const translations = {
@@ -112,6 +114,7 @@ export default function SendInvoiceModal({
   companyName,
   locale,
   onSent,
+  noOnlinePayment = false,
 }: SendInvoiceModalProps) {
   const t = companyText(translations[locale], locale);
   const displayInvoiceNumber = formatInvoiceDisplayNumber(locale, invoiceNumber);
@@ -427,6 +430,7 @@ export default function SendInvoiceModal({
                 {sendingMode === 'normal' ? <Loader2Icon className="size-4 animate-spin" /> : null}
                 <span className="text-center leading-tight">{t.sendNormal}</span>
               </Button>
+              {noOnlinePayment ? null : (
               <Button
                 type="button"
                 className="h-auto min-h-10 w-full py-2 text-sm sm:h-auto sm:min-h-9 sm:col-span-2"
@@ -436,6 +440,7 @@ export default function SendInvoiceModal({
                 {sendingMode === 'online' ? <Loader2Icon className="size-4 animate-spin" /> : null}
                 <span className="text-center leading-tight">{t.sendOnline}</span>
               </Button>
+              )}
             </DialogFooter>
           </>
         )}

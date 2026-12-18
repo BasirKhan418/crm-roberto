@@ -16,6 +16,9 @@ import { resolveVehicleLink, type VehicleLink } from "@/db/repository/vehicle";
 import { createI18nKey } from "@/lib/i18n/messages";
 import { failureResponse } from "@/lib/projects/http";
 
+/** Statuses of a repair order still open for new documents (same set as the workshop board). */
+const OPEN_ORDER_STATUSES = ["draft", "planned", "in_progress", "on_hold"];
+
 type Input = { vehicleId?: string | null; vehicleMileageKm?: number | null };
 
 export type DocumentVehicle = { kind: "unchanged" } | { kind: "set"; link: VehicleLink };
@@ -69,8 +72,28 @@ export async function documentProject(params: {
   companyId: mongoose.Types.ObjectId;
   clientId: string | mongoose.Types.ObjectId;
   projectId: string | null | undefined;
+  /**
+   * Garage report 18 Dec 2026 (G4): the vehicle of the new document. Without a repair order in the request, the
+   * document joins the vehicle's repair order when this client's vehicle has exactly ONE open order (a quote made
+   * from the vehicle page lands in its file). Several or none: nothing is guessed.
+   */
+  vehicleId?: string | null;
 }): Promise<{ ok: true; projectId: mongoose.Types.ObjectId | null } | { ok: false; response: NextResponse }> {
-  if (!params.projectId) return { ok: true, projectId: null };
+  if (!params.projectId) {
+    if (!params.vehicleId || !mongoose.Types.ObjectId.isValid(params.vehicleId)) return { ok: true, projectId: null };
+    await ConnectDb();
+    const open = await Project.find({
+      companyId: params.companyId,
+      clientId: new mongoose.Types.ObjectId(String(params.clientId)),
+      vehicleId: new mongoose.Types.ObjectId(params.vehicleId),
+      deletedAt: null,
+      status: { $in: OPEN_ORDER_STATUSES },
+    })
+      .select("_id")
+      .limit(2)
+      .lean<Array<{ _id: mongoose.Types.ObjectId }>>();
+    return { ok: true, projectId: open.length === 1 ? open[0]._id : null };
+  }
   await ConnectDb();
   const project = await Project.findOne({ _id: new mongoose.Types.ObjectId(params.projectId), companyId: params.companyId, deletedAt: null })
     .select("_id clientId")

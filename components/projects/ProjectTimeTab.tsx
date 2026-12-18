@@ -17,6 +17,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Skeleton } from '@/components/ui/skeleton';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { apiMessageText, sendBusinessRequest } from '@/hooks/business-query';
+import { useTasks } from '@/hooks/useTasks';
 import { useTimeEntries, type TimeEntryItem } from '@/hooks/useTimeEntries';
 import { formatDay } from '@/lib/business-center/format';
 import { addDays, businessToday } from '@/lib/calendar/view';
@@ -100,6 +101,9 @@ function WeekGrid({ projectId, days, today, canLog, readOnlyReason = null }: { p
   const [drafts, setDrafts] = useState<Record<string, string>>({});
   const [note, setNote] = useState('');
   const [saving, setSaving] = useState(false);
+  // Garage report 18 Dec 2026 (FG4): the hours can be attached to one task of the file (workshop task).
+  const { tasks } = useTasks({ projectId, limit: 100 }, canLog);
+  const [taskId, setTaskId] = useState('');
 
   const cells = buildDayCells(days, entries, today);
   const weekTotal = cells.reduce((sum, cell) => sum + cell.hours, 0);
@@ -157,8 +161,9 @@ function WeekGrid({ projectId, days, today, canLog, readOnlyReason = null }: { p
   }
 
   function run(operation: CellOperation, noteValue: string | undefined) {
-    if (operation.kind === 'create') return sendBusinessRequest('/api/time-entries', 'POST', { projectId, date: operation.day, hours: operation.hours, note: noteValue });
-    if (operation.kind === 'update') return sendBusinessRequest(`/api/time-entries/${operation.entryId}`, 'PATCH', { hours: operation.hours, ...(noteValue ? { note: noteValue } : {}) });
+    const task = taskId ? { taskId } : {};
+    if (operation.kind === 'create') return sendBusinessRequest('/api/time-entries', 'POST', { projectId, date: operation.day, hours: operation.hours, note: noteValue, ...task });
+    if (operation.kind === 'update') return sendBusinessRequest(`/api/time-entries/${operation.entryId}`, 'PATCH', { hours: operation.hours, ...(noteValue ? { note: noteValue } : {}), ...task });
     return sendBusinessRequest(`/api/time-entries/${operation.entryId}`, 'DELETE');
   }
 
@@ -241,6 +246,26 @@ function WeekGrid({ projectId, days, today, canLog, readOnlyReason = null }: { p
         </p>
         {canLog ? (
           <div className="flex flex-col gap-2 md:flex-row md:items-end">
+            {tasks.length > 0 ? (
+              <div className="space-y-1">
+                <Label htmlFor="time-task">{t('taskOptional')}</Label>
+                <Select value={taskId || ALL} onValueChange={(value) => setTaskId(value === ALL ? '' : value)}>
+                  <SelectTrigger id="time-task" className="h-11 md:h-9 md:w-56" data-testid="time-task">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value={ALL}>{t('noTask')}</SelectItem>
+                    {tasks
+                      .filter((task) => task.status !== 'cancelled')
+                      .map((task) => (
+                        <SelectItem key={task._id} value={task._id}>
+                          {task.title}
+                        </SelectItem>
+                      ))}
+                  </SelectContent>
+                </Select>
+              </div>
+            ) : null}
             <div className="space-y-1">
               <Label htmlFor="time-note">{t('note')}</Label>
               <Input id="time-note" className="h-11 md:h-9 md:w-72" maxLength={500} value={note} placeholder={t('notePlaceholder')} onChange={(event) => setNote(event.target.value)} data-testid="time-note" />
@@ -365,7 +390,7 @@ function EntriesSection({ projectId, canLog, canManage, users }: Omit<Props, 'ca
                     <TableCell className="max-w-64 truncate">{entry.note ?? ''}</TableCell>
                     {showCost ? (
                       <TableCell className="text-right">
-                        <MoneyOrHidden euros={entry.cost} fallback="–" />
+                        <MoneyOrHidden euros={entry.cost} fallback={<RateMissing locale={locale} />} />
                       </TableCell>
                     ) : null}
                     <TableCell>{deleteButton(entry)}</TableCell>
@@ -384,7 +409,7 @@ function EntriesSection({ projectId, canLog, canManage, users }: Omit<Props, 'ca
                   <p className="text-muted-foreground">{entry.userName ?? '–'}</p>
                   {entry.task?.title ? <p className="truncate">{entry.task.title}</p> : null}
                   {entry.note ? <p className="break-words text-muted-foreground">{entry.note}</p> : null}
-                  {showCost ? <MoneyOrHidden euros={entry.cost} fallback="–" /> : null}
+                  {showCost ? <MoneyOrHidden euros={entry.cost} fallback={<RateMissing locale={locale} />} /> : null}
                 </div>
                 {deleteButton(entry)}
               </li>
@@ -416,7 +441,13 @@ function EntriesSection({ projectId, canLog, canManage, users }: Omit<Props, 'ca
                 <span className="flex gap-3 tabular-nums">
                   <span>{t('hoursValue', { hours: hoursText(row.hours, locale) })}</span>
                   {/* Client report 17 Dec 2026 (R1): the cost next to the hours; the API omits it without projectFinancials. */}
-                  {typeof row.cost === 'number' ? <MoneyOrHidden euros={row.cost} className="min-w-20 text-right" /> : null}
+                  {typeof row.cost === 'number' ? (
+                    (row.hoursWithoutRate ?? 0) > 0 && (row.hoursWithoutRate ?? 0) >= row.hours ? (
+                      <RateMissing locale={locale} className="min-w-20 text-right" />
+                    ) : (
+                      <MoneyOrHidden euros={row.cost} className="min-w-20 text-right" />
+                    )
+                  ) : null}
                 </span>
               </li>
             ))}
@@ -436,5 +467,14 @@ function EntriesSection({ projectId, canLog, canManage, users }: Omit<Props, 'ca
         </div>
       ) : null}
     </section>
+  );
+}
+
+/** Garage report 18 Dec 2026 (FG4): an entry without an hourly cost rate says so instead of "–". */
+function RateMissing({ locale, className = '' }: { locale: 'en' | 'fr'; className?: string }) {
+  return (
+    <span className={`text-xs text-amber-700 dark:text-amber-300 ${className}`} title={translate(locale, 'time.ui.rateMissingHint')} data-testid="time-rate-missing">
+      {translate(locale, 'time.ui.rateMissing')}
+    </span>
   );
 }

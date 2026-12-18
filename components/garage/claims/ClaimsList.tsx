@@ -94,7 +94,7 @@ export function ClaimsList({
       ) : isLoading && !claims ? (
         <Skeleton className="h-40 w-full rounded-xl" />
       ) : !claims || claims.length === 0 ? (
-        <EmptyState message={search ? t('emptySearch') : t('empty')} />
+        <EmptyState message={search ? t('emptySearch') : status === 'pending' ? t('emptyPending') : status ? t('emptyStatus') : t('empty')} />
       ) : isMobile ? (
         <ul className="space-y-2">
           {claims.map((claim) => (

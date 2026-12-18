@@ -25,7 +25,7 @@ import { useAuthMe } from '@/hooks/useAuthMe';
 import { useActiveWorkflow } from '@/hooks/useWorkflows';
 import { localizedName } from '@/components/workflows/workflow-ui';
 import { statusForStep, stepForStatus } from '@/lib/projects/step-status';
-import { showsConstruction } from '@/lib/industry/modules';
+import { showsSiteWork } from '@/lib/industry/modules';
 import { splitSiteAddress } from '@/lib/quotes/terms';
 import { translate } from '@/lib/i18n/messages';
 import { countryCodeOrFallback } from '@/lib/countries';
@@ -209,7 +209,7 @@ export function CreateProjectPanel({ quote, open, onOpenChange }: { quote: Quote
         </div>
 
         <fieldset className="space-y-2">
-          <legend className="text-sm font-medium">{t(showsConstruction(me) ? 'siteAddressConstruction' : 'siteAddress')}</legend>
+          <legend className="text-sm font-medium">{t(showsSiteWork(me) ? 'siteAddressConstruction' : 'siteAddress')}</legend>
           <p className="text-xs text-muted-foreground">{t('siteHint')}</p>
           {!quote.siteAddress?.trim() ? (
             // Client report I7: say where the prefilled address comes from when the quote has no site address.

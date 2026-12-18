@@ -70,6 +70,8 @@ interface SendQuoteEmailParams extends BaseSendParams {
   clientCompanyName?: string | null;
   /** v3 I25: the quote's subject (e-mail subject and summary). */
   quoteSubject?: string | null;
+  /** Garage report 18 Dec 2026 (RG6): the vehicle of the quote ("AB-123-CD · Peugeot 308"). */
+  quoteVehicle?: string | null;
   /** v3 I25: replies go to the company (the sender address is the platform's). */
   replyTo?: string | null;
 }
@@ -525,6 +527,7 @@ export async function sendQuoteEmail({
   clientCompanyName = null,
   pdfBuffer,
   quoteSubject = null,
+  quoteVehicle = null,
   replyTo = null,
 }: SendQuoteEmailParams) {
   const topic = quoteSubject?.trim() || null;
@@ -572,6 +575,7 @@ export async function sendQuoteEmail({
       totalIncludingTax: formattedTotal,
       validityDays,
       subject: topic,
+      vehicle: quoteVehicle?.trim() || null,
     },
     locale,
     signLinkUrl: signUrl,
@@ -582,6 +586,7 @@ export async function sendQuoteEmail({
     resolvedMessageBody,
     '',
     translate(locale, 'email.sendQuote.reference', { quoteNumber }),
+    quoteVehicle?.trim() ? `${locale === 'fr' ? 'Véhicule' : 'Vehicle'}: ${quoteVehicle.trim()}` : '',
     `Date: ${formattedDate}`,
     translate(locale, 'email.sendQuote.totalInclTax', { amount: formattedTotal }),
     translate(locale, 'email.sendQuote.validity', { count: validityDays }),

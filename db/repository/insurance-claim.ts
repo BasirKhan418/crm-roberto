@@ -8,7 +8,7 @@ import mongoose from "mongoose";
 import ConnectDb from "@/db/connectDb";
 import Client from "@/db/models/Client";
 import InsuranceClaim from "@/db/models/InsuranceClaim";
-import Invoice from "@/db/models/Invoice";
+import Invoice, { INVOICE_STATUS } from "@/db/models/Invoice";
 import Project from "@/db/models/Project";
 import User from "@/db/models/User";
 import Vehicle from "@/db/models/Vehicle";
@@ -88,6 +88,8 @@ export type ClaimView = {
   } | null;
   /** Decision kind without the money (users without projectFinancials:view). */
   decisionKind?: ClaimDecision | null;
+  /** Garage QA report 18 Dec 2026 (G6): numbers of the claim's invoices; an invoiced claim is never deleted. */
+  invoiceNumbers?: string[];
 };
 
 export type ClaimListItem = Pick<ClaimView, "_id" | "number" | "type" | "status" | "client" | "vehicle" | "project" | "insurer" | "claimReference" | "accidentDate" | "updatedAt">;
@@ -243,7 +245,17 @@ export async function loadClaim(companyId: ObjectId, actor: ClaimActor, id: stri
 }
 
 export async function viewOfClaim(row: ClaimRow, canViewMoney: boolean): Promise<ClaimView> {
-  return claimView(row, await namesFor(row.companyId, [row], true), canViewMoney);
+  const [names, invoiceNumbers] = await Promise.all([namesFor(row.companyId, [row], true), claimInvoiceNumbers(row.companyId, row._id)]);
+  return { ...claimView(row, names, canViewMoney), invoiceNumbers };
+}
+
+/** Garage QA report 18 Dec 2026 (G6): every invoice of the claim (drafts included), oldest first. */
+export async function claimInvoiceNumbers(companyId: ObjectId, claimId: ObjectId): Promise<string[]> {
+  const rows = await Invoice.find({ companyId, claimId, status: { $in: [...INVOICE_STATUS] } })
+    .sort({ createdAt: 1 })
+    .select("invoiceNumber")
+    .lean<Array<{ invoiceNumber?: string | null }>>();
+  return rows.map((row) => row.invoiceNumber ?? "").filter(Boolean);
 }
 
 /** Appends one history entry (capped, oldest dropped) and audits it. */
@@ -461,8 +473,17 @@ export async function updateClaim(params: { companyId: ObjectId; actor: ClaimAct
 export async function deleteClaim(params: { companyId: ObjectId; actor: ClaimActor; id: string }): Promise<ClaimResult<{ _id: string }>> {
   const row = await loadClaim(params.companyId, params.actor, params.id);
   if (!row) return fail(404, "garage.claims.errors.notFound");
-  // Invoiced claims are accounting records: never deleted.
-  if (["invoiced", "settled"].includes(row.status)) return fail(409, "garage.claims.errors.invoicedNotDeletable");
+  // Invoiced claims are accounting records: never deleted, whatever their status (garage QA report 18 Dec 2026, G6:
+  // a "closed" claim with two paid invoices could be deleted). The message names the invoices.
+  const invoices = await claimInvoiceNumbers(params.companyId, row._id);
+  if (invoices.length > 0 || ["invoiced", "settled"].includes(row.status)) {
+    return {
+      success: false,
+      status: 409,
+      message: invoices.length > 0 ? createI18nKey("garage.claims.errors.invoicedNotDeletableList", { invoices: invoices.join(", ") }) : createI18nKey("garage.claims.errors.invoicedNotDeletable"),
+      details: { invoices },
+    };
+  }
   await InsuranceClaim.updateOne({ _id: row._id, companyId: params.companyId }, { $set: { deletedAt: new Date(), updatedBy: toId(params.actor.userId) } });
   await recordAuditLog({ entityType: "insuranceClaim", entityId: String(row._id), companyId: String(params.companyId), action: "deleted", performedBy: params.actor.userId, oldValue: { number: row.number }, ipAddress: params.actor.ip ?? null });
   return { success: true, data: { _id: String(row._id) } };

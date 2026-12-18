@@ -10,6 +10,8 @@ import { buildValidationError } from "@/utils/api/validation";
 import { getClientIp } from "@/utils/api/request";
 import { createI18nKey } from "@/lib/i18n/messages";
 import { unexpectedErrorMessage } from "@/lib/i18n/server-messages";
+import Project from "@/db/models/Project";
+import { usesVehiclesCompany } from "@/lib/industry/company-industry";
 
 export async function GET(request: NextRequest) {
   try {
@@ -101,10 +103,18 @@ export async function POST(request: NextRequest) {
       return NextResponse.json(buildValidationError(parsed.error), { status: 400 });
     }
 
+    // Garage report 18 Dec 2026 (RG20): an expense put on a project / repair order without a client takes its client.
+    const payload = { ...parsed.data };
+    const companyIdText = auth.context.user.companyId || "";
+    if (payload.projectId && !payload.clientId && /^[a-f0-9]{24}$/i.test(String(payload.projectId)) && /^[a-f0-9]{24}$/i.test(companyIdText) && (await usesVehiclesCompany(companyIdText))) {
+      const project = await Project.findOne({ _id: String(payload.projectId), companyId: companyIdText, deletedAt: null }).select("clientId").lean<{ clientId?: unknown } | null>();
+      if (project?.clientId) payload.clientId = String(project.clientId);
+    }
+
     const created = await createManualExpense({
-      companyId: auth.context.user.companyId || "",
+      companyId: companyIdText,
       createdBy: auth.context.user.id,
-      payload: parsed.data,
+      payload,
       ipAddress: getClientIp(request),
     });
 

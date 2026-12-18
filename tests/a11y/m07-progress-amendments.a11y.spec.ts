@@ -84,7 +84,8 @@ const SCENARIOS: Scenario[] = [
     open: async (page) => {
       await page.goto(`/projects/${MULTI}/amendments/${REPORTED}`);
       await expect(page.getByTestId("amendment-detail")).toBeVisible();
-      await expect(page.getByTestId("amendment-line-add")).toBeVisible();
+      // Client report 18 Dec 2026 (I4): the seeded multi-VAT project is completed, so its amendments are read-only.
+      await expect(page.getByTestId("amendment-line-add")).toHaveCount(0);
       await expect(page.getByTestId("amendment-contract-impact")).toBeVisible();
     },
   },
@@ -92,7 +93,8 @@ const SCENARIOS: Scenario[] = [
     name: "Report extra work (project tab)",
     role: "manager",
     open: async (page) => {
-      await page.goto(`/projects/${MULTI}?tab=amendments`);
+      // I4: extra work is reported on a running project (the completed multi-VAT one is read-only).
+      await page.goto(`/projects/${JOURNEY}?tab=amendments`);
       await page.getByTestId("amendments-report-extra").click();
       await expect(page.getByTestId("amendment-report-panel").getByTestId("amendment-report-submit")).toBeVisible();
     },

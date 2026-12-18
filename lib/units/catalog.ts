@@ -25,8 +25,22 @@ export const UNIT_OPTIONS: readonly UnitOption[] = [
   { code: "rlx", fr: "rouleau", en: "roll" },
 ];
 
-export function unitLabels(locale: "en" | "fr"): string[] {
-  return UNIT_OPTIONS.map((option) => option[locale]);
+/**
+ * Garage QA report 18 Dec 2026 (G9): the units of a garage (parts, labour hours, packages, fluids); the building
+ * units (m², m³, truckload, bag, roll…) are not offered. The field stays free text.
+ */
+export const GARAGE_UNIT_OPTIONS: readonly UnitOption[] = [
+  { code: "u", fr: "pièce", en: "piece" },
+  { code: "h", fr: "heure", en: "hour" },
+  { code: "fft", fr: "forfait", en: "lump sum" },
+  { code: "l", fr: "litre", en: "litre" },
+  { code: "kg", fr: "kg", en: "kg" },
+  { code: "ens", fr: "jeu", en: "set" },
+  { code: "m", fr: "m", en: "m" },
+];
+
+export function unitLabels(locale: "en" | "fr", trade: "building" | "garage" = "building"): string[] {
+  return (trade === "garage" ? GARAGE_UNIT_OPTIONS : UNIT_OPTIONS).map((option) => option[locale]);
 }
 
 /** True when the text looks like a quantity typed in the unit field ("30", "12,5"): v3 I6. */

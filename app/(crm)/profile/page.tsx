@@ -28,6 +28,8 @@ import { CountrySelect } from '@/components/ui/country-select';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Skeleton } from '@/components/ui/skeleton';
+import { useAuthMe } from '@/hooks/useAuthMe';
+import { showsSiteWork } from '@/lib/industry/modules';
 import { localizeServerMessage } from "@/lib/i18n/client-locale";
 import { companyLogoSrc } from '@/lib/storage/public-asset';
 
@@ -95,6 +97,10 @@ const emptyForm: ProfileForm = {
 
 export default function ProfilePage() {
   const { locale } = useLocale();
+  // Garage QA report 18 Dec 2026 (G9): the ten-year (décennale) insurance and the Qualibat / RGE example belong to
+  // building trades; other trades keep their liability insurance and their own qualifications.
+  const { user } = useAuthMe();
+  const buildingTrade = showsSiteWork(user);
   const t = {
     en: {
       loadFailed: 'Failed to load profile',
@@ -109,6 +115,7 @@ export default function ProfilePage() {
       validUntil: 'Valid until',
       qualifications: 'Qualifications and approvals',
       qualificationsPlaceholder: 'e.g. Qualibat 3311, RGE…',
+      qualificationsPlaceholderOther: 'e.g. master mechatronics technician, air-conditioning approval…',
       saveFailed: 'Failed to save profile',
       saved: 'Company profile saved',
       shellTitle: 'Company profile',
@@ -178,6 +185,7 @@ export default function ProfilePage() {
       validUntil: 'Valable jusqu’au',
       qualifications: 'Qualifications et agréments',
       qualificationsPlaceholder: 'ex. Qualibat 3311, RGE…',
+      qualificationsPlaceholderOther: 'ex. brevet de maîtrise mécatronicien automobile, agrément climatisation…',
       saveFailed: "Impossible d'enregistrer le profil",
       saved: "Profil d'entreprise enregistr\u00e9",
       shellTitle: "Profil d'entreprise",
@@ -733,7 +741,7 @@ export default function ProfilePage() {
                 {([
                   ['decennale', t.decennale, 'decennaleInsurer', 'decennalePolicyNumber', 'decennaleValidUntil'],
                   ['rc', t.rc, 'rcInsurer', 'rcPolicyNumber', 'rcValidUntil'],
-                ] as const).map(([key, label, insurer, policy, until]) => (
+                ] as const).filter(([key]) => buildingTrade || key !== 'decennale' || Boolean(form.decennaleInsurer || form.decennalePolicyNumber)).map(([key, label, insurer, policy, until]) => (
                   <div key={key} className="grid grid-cols-1 gap-3 rounded-lg border border-border/70 p-3 md:grid-cols-3">
                     <p className="text-sm font-medium md:col-span-3">{label}</p>
                     <div className="space-y-1.5">
@@ -752,7 +760,7 @@ export default function ProfilePage() {
                 ))}
                 <div className="space-y-1.5">
                   <Label htmlFor="profile-qualifications">{t.qualifications}</Label>
-                  <Input id="profile-qualifications" disabled={!canEdit} value={form.qualifications} maxLength={500} placeholder={t.qualificationsPlaceholder} onChange={(e) => setForm((p) => ({ ...p, qualifications: e.target.value }))} />
+                  <Input id="profile-qualifications" disabled={!canEdit} value={form.qualifications} maxLength={500} placeholder={buildingTrade ? t.qualificationsPlaceholder : t.qualificationsPlaceholderOther} onChange={(e) => setForm((p) => ({ ...p, qualifications: e.target.value }))} />
                 </div>
               </fieldset>
             </div>

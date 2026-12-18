@@ -16,6 +16,7 @@ import { applyGlobalDiscountToLines, computeQuoteLine, computeQuoteTotalsFromCom
 import { scopedFilter, type TenantScope } from '@/lib/tenant';
 import { supplySplitFor } from '@/lib/vehicles/supply-split-server';
 import type { VehicleSnapshot } from '@/lib/vehicles/format';
+import { loadAttentionLine } from '@/lib/clients/attention-server';
 
 export type QuoteForPdf = NonNullable<Awaited<ReturnType<typeof getQuoteById>>>;
 
@@ -156,7 +157,7 @@ export async function buildQuotePdfProps(params: {
     quoteNumber: quote.quoteNumber,
     date: quote.date,
     status: quote.status,
-    clientSnapshot: extractClientSnapshot(quote.clientSnapshot),
+    clientSnapshot: { ...extractClientSnapshot(quote.clientSnapshot), attention: await loadAttentionLine(params.companyId, quote.clientId, locale) },
     lineItems,
     ...totals,
     signedStatus: quote.signedStatus ?? 'not_signed',

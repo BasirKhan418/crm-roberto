@@ -103,6 +103,8 @@ export interface QuotePdfQuote {
     email?: string | null;
     phone?: string | null;
     vatNumber?: string | null;
+    /** Garage report 18 Dec 2026 (FG1): « À l'attention de M. Jean Dupont, Gestionnaire de flotte » (company clients). */
+    attention?: string | null;
   };
   lineItems: QuoteLineItem[];
   totalExcludingTaxBeforeDiscount: number;
@@ -880,6 +882,7 @@ export function QuotePdfTemplate({ quote, company, locale = 'en' }: QuotePdfTemp
   const insurance = insuranceLines(company, locale);
   const clientRows = compactValueRows([
     { value: quote.clientSnapshot.fullName, always: true },
+    { value: quote.clientSnapshot.attention },
     { value: clientAddress, always: true },
     { value: quote.clientSnapshot.phone },
     { value: quote.clientSnapshot.email },

@@ -179,7 +179,7 @@ const summarySchema = z
     item: z
       .object({
         project: projectSchema,
-        counts: z.object({ quotes: z.number(), invoices: z.number(), expenses: z.number(), documents: z.number(), openTasks: z.number(), upcomingEvents: z.number() }).strict(),
+        counts: z.object({ quotes: z.number(), invoices: z.number(), expenses: z.number(), documents: z.number(), openTasks: z.number(), upcomingEvents: z.number(), tasks: z.number() }).strict(), // garage report 18 Dec 2026 (RG4): tasks
         links: z.object({ quotes: z.array(z.record(z.string(), z.unknown())), invoices: z.array(z.record(z.string(), z.unknown())), expenses: z.array(z.record(z.string(), z.unknown())), attachments: z.array(z.record(z.string(), z.unknown())) }).strict(),
         totals: z.object({ quotesExclTax: z.number(), invoicesExclTax: z.number(), expensesExclTax: z.number() }).strict().optional(),
       })

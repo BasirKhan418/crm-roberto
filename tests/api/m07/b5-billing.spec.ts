@@ -257,7 +257,8 @@ test("preview consumes nothing; advance → progress without progress 409 → fi
 
   // Issued project invoices are immutable.
   await expectStatus(await send(request, "PATCH", `/api/invoices/${final._id}`, admin(), { subject: "Changed" }), 409, "__i18n__:billing.immutable");
-  await expectStatus(await send(request, "DELETE", `/api/invoices/${final._id}`, admin()), 409, "__i18n__:billing.immutable");
+  // Client report 17/18 Dec 2026 (I8, R29): a numbered invoice is never deleted, and the refusal names the delete.
+  await expectStatus(await send(request, "DELETE", `/api/invoices/${final._id}`, admin()), 409, "__i18n__:invoices.draft.issuedNotDeletable");
 
   // Credit note on the final invoice: by quantities (10 m²) → 201; over what is left → 409; bad lines → 400.
   await expectStatus(await send(request, "POST", `/api/invoices/${final._id}/credit-note`, admin(), { amountExclTax: 700001, reason: "Trop" }), 409, "__i18n__:creditNotes.exceedsInvoice");

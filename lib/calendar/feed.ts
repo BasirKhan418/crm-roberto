@@ -16,6 +16,7 @@ import Project from "@/db/models/Project";
 import Quote from "@/db/models/Quote";
 import Supplier from "@/db/models/Supplier";
 import Task from "@/db/models/Task";
+import WorkshopResource from "@/db/models/WorkshopResource";
 import AbsenceRequest from "@/db/models/AbsenceRequest";
 import User from "@/db/models/User";
 import { eventVisibilityFilter, type CalendarEventRow } from "@/db/repository/calendar";
@@ -484,8 +485,8 @@ async function followUpItems(ctx: Ctx): Promise<CalendarItem[]> {
 
 async function projectItems(ctx: Ctx, sources: Set<CalendarSource>): Promise<CalendarItem[]> {
   const or: Record<string, unknown>[] = [];
-  if (sources.has("project_start")) or.push({ startDate: inRange(ctx) });
-  if (sources.has("project_end")) or.push({ endDate: inRange(ctx) });
+  if (sources.has("project_start")) or.push({ startDate: inRange(ctx) }, { "repairOrder.arrivalAt": inRange(ctx) });
+  if (sources.has("project_end")) or.push({ endDate: inRange(ctx) }, { "repairOrder.expectedCompletionAt": inRange(ctx) }, { "repairOrder.pickupAt": inRange(ctx) });
   const filter: Record<string, unknown> = { companyId: ctx.companyId, deletedAt: null, status: { $ne: "cancelled" } };
   if (ctx.projectId) filter._id = ctx.projectId;
   const and: Record<string, unknown>[] = [{ $or: or }];
@@ -494,11 +495,40 @@ async function projectItems(ctx: Ctx, sources: Set<CalendarSource>): Promise<Cal
   filter.$and = and;
   const rows = await Project.find(filter)
     .limit(SOURCE_LIMIT)
-    .select("_id number name startDate endDate")
-    .lean<Array<{ _id: ObjectIdT; number: string; name: string; startDate?: Date | null; endDate?: Date | null }>>();
+    .select("_id number name startDate endDate repairOrder.arrivalAt repairOrder.expectedCompletionAt repairOrder.pickupAt repairOrder.resourceId vehicleSnapshot.plate")
+    .lean<
+      Array<{
+        _id: ObjectIdT;
+        number: string;
+        name: string;
+        startDate?: Date | null;
+        endDate?: Date | null;
+        repairOrder?: { arrivalAt?: Date | null; expectedCompletionAt?: Date | null; pickupAt?: Date | null; resourceId?: ObjectIdT | null } | null;
+        vehicleSnapshot?: { plate?: string | null } | null;
+      }>
+    >();
   const items: CalendarItem[] = [];
   const within = (date?: Date | null) => Boolean(date) && new Date(date as Date) >= ctx.from && new Date(date as Date) < ctx.to;
+  // Garage QA report 18 Dec 2026 (G3): the repair order's arrival, planned end and pickup (with the bay booked).
+  const resourceIds = [...new Set(rows.map((row) => row.repairOrder?.resourceId).filter(Boolean).map(String))].map((id) => new mongoose.Types.ObjectId(id));
+  const bays = resourceIds.length
+    ? new Map((await WorkshopResource.find({ companyId: ctx.companyId, _id: { $in: resourceIds } }).select("_id name").lean<Array<{ _id: ObjectIdT; name: string }>>()).map((bay) => [String(bay._id), bay.name]))
+    : new Map<string, string>();
+  const timed = (source: CalendarSource, key: string, row: (typeof rows)[number], title: string, at: Date, hint: string): CalendarItem => {
+    const start = new Date(at);
+    return { id: `${source}-${key}-${String(row._id)}`, source, title, start: iso(start), end: iso(new Date(start.getTime() + 30 * 60 * 1000)), allDay: false, link: `/projects/${String(row._id)}`, color: SOURCE_COLOR[source], readOnly: true, recordId: String(row._id), hint };
+  };
   for (const row of rows) {
+    const order = row.repairOrder;
+    if (order && (order.arrivalAt || order.expectedCompletionAt || order.pickupAt)) {
+      const bay = order.resourceId ? bays.get(String(order.resourceId)) ?? null : null;
+      const label = shortName(row.vehicleSnapshot?.plate ? `${row.vehicleSnapshot.plate} · ${row.name || row.number}` : row.name || row.number);
+      const hint = [row.number, row.name, bay].filter(Boolean).join(" · ");
+      const withBay = (text: string) => (bay ? `${text} (${bay})` : text);
+      if (sources.has("project_start") && within(order.arrivalAt)) items.push(timed("project_start", "arrival", row, withBay(translate(ctx.locale, "calendar.items.vehicleArrival", { name: label })), order.arrivalAt as Date, hint));
+      if (sources.has("project_end") && within(order.expectedCompletionAt)) items.push(timed("project_end", "expected", row, withBay(translate(ctx.locale, "calendar.items.repairExpectedEnd", { name: label })), order.expectedCompletionAt as Date, hint));
+      if (sources.has("project_end") && within(order.pickupAt)) items.push(timed("project_end", "pickup", row, translate(ctx.locale, "calendar.items.vehiclePickup", { name: label }), order.pickupAt as Date, hint));
+    }
     // Test report v3 I13: a short name in the chip (« Début du chantier : Toiture Muller »), the number and full name
     // in the tooltip.
     const label = shortName(row.name || row.number);

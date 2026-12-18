@@ -53,7 +53,7 @@ export type CompletionReport = {
   reservations: CompletionReservation[];
   customerComments: string | null;
   /** Garage sector (§14): restitution data. */
-  garage?: { finalMileageKm: number | null; testDrive: boolean | null; testDriveNotes: string | null; recommendations: string | null } | null;
+  garage?: { finalMileageKm: number | null; testDrive: boolean | null; testDriveNotes: string | null; keysHandedOver?: boolean | null; recommendations: string | null } | null;
   signature: {
     method: 'onsite' | 'remote' | null;
     signerName: string | null;
@@ -138,7 +138,7 @@ export const completionApi = {
 export type PublicCompletion = {
   company: { name: string };
   garage?: boolean;
-  restitution?: { finalMileageKm: number | null; testDrive: boolean | null; testDriveNotes: string | null; recommendations: string | null } | null;
+  restitution?: { finalMileageKm: number | null; testDrive: boolean | null; testDriveNotes: string | null; keysHandedOver?: boolean | null; recommendations: string | null } | null;
   project: { number: string | null; name: string | null; city: string | null };
   client: { name: string };
   version: number;

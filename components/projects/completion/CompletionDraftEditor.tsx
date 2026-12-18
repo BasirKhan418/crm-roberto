@@ -23,7 +23,7 @@ import { translate, type TranslationLocale } from '@/lib/i18n/messages';
 import { usesVehicles } from '@/lib/industry/modules';
 import { updateCompletionReportSchema } from '@/validators/completion-report.schema';
 
-type GarageState = { finalMileageKm: string; testDrive: '' | 'yes' | 'no'; testDriveNotes: string; recommendations: string };
+type GarageState = { finalMileageKm: string; testDrive: '' | 'yes' | 'no'; testDriveNotes: string; keysHandedOver: '' | 'yes' | 'no'; recommendations: string };
 type FormState = { completionDate: string; summary: string; customerComments: string; mediaIds: string[]; reservations: ReservationDraft[]; garage: GarageState | null };
 
 function initialState(report: CompletionReport, garage: boolean): FormState {
@@ -33,6 +33,7 @@ function initialState(report: CompletionReport, garage: boolean): FormState {
           finalMileageKm: report.garage?.finalMileageKm != null ? String(report.garage.finalMileageKm) : '',
           testDrive: report.garage?.testDrive == null ? '' : report.garage.testDrive ? 'yes' : 'no',
           testDriveNotes: report.garage?.testDriveNotes ?? '',
+          keysHandedOver: report.garage?.keysHandedOver == null ? '' : report.garage.keysHandedOver ? 'yes' : 'no',
           recommendations: report.garage?.recommendations ?? '',
         }
       : null,
@@ -63,6 +64,7 @@ function bodyOf(state: FormState) {
             finalMileageKm: state.garage.finalMileageKm.trim() === '' ? null : Number(state.garage.finalMileageKm.replace(/\s/g, '')),
             testDrive: state.garage.testDrive === '' ? null : state.garage.testDrive === 'yes',
             testDriveNotes: state.garage.testDriveNotes,
+            keysHandedOver: state.garage.keysHandedOver === '' ? null : state.garage.keysHandedOver === 'yes',
             recommendations: state.garage.recommendations,
           },
         }
@@ -247,6 +249,21 @@ export function CompletionDraftEditor({
             <div className="space-y-1 sm:col-span-2">
               <Label htmlFor="completion-test-drive-notes">{tg('testDriveNotes')}</Label>
               <Input id="completion-test-drive-notes" maxLength={2000} value={state.garage.testDriveNotes} onChange={(event) => change({ garage: { ...state.garage!, testDriveNotes: event.target.value } })} />
+            </div>
+            {/* Garage QA report 18 Dec 2026 (G1): keys handed back to the customer. */}
+            <div className="space-y-1">
+              <Label htmlFor="completion-keys">{tg('keysHandedOver')}</Label>
+              <select
+                id="completion-keys"
+                className="h-12 w-full rounded-md border bg-background px-2 text-sm md:h-9"
+                value={state.garage.keysHandedOver}
+                onChange={(event) => change({ garage: { ...state.garage!, keysHandedOver: event.target.value as GarageState['keysHandedOver'] } })}
+                data-testid="completion-keys"
+              >
+                <option value="">{tg('testDriveUnknown')}</option>
+                <option value="yes">{tg('keysYes')}</option>
+                <option value="no">{tg('keysNo')}</option>
+              </select>
             </div>
             <div className="space-y-1 sm:col-span-2">
               <div className="flex items-center justify-between gap-2">

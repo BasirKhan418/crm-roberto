@@ -5,6 +5,7 @@ import CompanyProfile from "@/db/models/CompanyProfile";
 import { resolveCompanyOwnerUserId } from "@/db/repository/company-owner";
 import { resolveQuoteTenantScope } from "@/db/repository/quote";
 import { scopedFilter } from "@/lib/tenant";
+import { vehicleLabel } from "@/lib/vehicles/format";
 import Quote from "@/db/models/Quote";
 import QuoteSignature from "@/db/models/QuoteSignature";
 import { createActivityLog } from '@/db/repository/activity';
@@ -64,6 +65,7 @@ function quoteTermsPayload(quote: QuoteDocument) {
     billToSnapshot?: { fullName?: string; companyName?: string | null } | null;
     billToClientId?: unknown;
     clientId?: unknown;
+    vehicleSnapshot?: { plate?: string | null; make?: string | null; model?: string | null; mileageKm?: number | null } | null;
   };
   const billTo = q.billToSnapshot && q.billToClientId && String(q.billToClientId) !== String(q.clientId) ? q.billToSnapshot : null;
   return {
@@ -77,6 +79,10 @@ function quoteTermsPayload(quote: QuoteDocument) {
     retentionMonths: q.retentionMonths ?? 12,
     validityDays: q.validityDays ?? 30,
     billTo: billTo ? { fullName: billTo.fullName ?? "", companyName: billTo.companyName ?? null } : null,
+    // Garage report 18 Dec 2026 (RG6): the vehicle, as printed on the PDF the customer receives (plate · make model).
+    vehicle: q.vehicleSnapshot?.plate
+      ? { plate: q.vehicleSnapshot.plate, label: vehicleLabel(q.vehicleSnapshot) || null, mileageKm: q.vehicleSnapshot.mileageKm ?? null }
+      : null,
   };
 }
 

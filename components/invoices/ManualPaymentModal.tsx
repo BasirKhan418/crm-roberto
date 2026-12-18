@@ -19,6 +19,12 @@ import { companyText } from '@/lib/i18n/company-text';
 
 export type ManualPaymentType = 'full' | 'partial';
 
+/** "1 170,50" / "1170.5" → cents (0 when not a number). Pure. */
+export function enteredCents(text: string): number {
+  const parsed = Number(text.replace(/[\s\u00a0\u202f]/g, '').replace(',', '.'));
+  return Number.isFinite(parsed) ? Math.max(0, Math.round(parsed * 100)) : 0;
+}
+
 interface ManualPaymentModalProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -65,6 +71,8 @@ export default function ManualPaymentModal({
       summaryTotal: 'Total invoice amount',
       summaryPaid: 'Total paid',
       summaryRemaining: 'Remaining amount',
+      overpaid: (entered: string, remaining: string) => `The amount entered (${entered}) is higher than the amount remaining (${remaining}). Correct the amount: an overpayment is not recorded on the invoice.`,
+      useRemaining: (remaining: string) => `Enter ${remaining}`,
     },
     fr: {
       title: 'Enregistrer un paiement',
@@ -90,6 +98,8 @@ export default function ManualPaymentModal({
       summaryTotal: 'Montant total de la facture',
       summaryPaid: 'Total payé',
       summaryRemaining: 'Montant restant',
+      overpaid: (entered: string, remaining: string) => `Le montant saisi (${entered}) est supérieur au montant restant (${remaining}). Corrigez le montant : un trop-perçu n’est pas enregistré sur la facture.`,
+      useRemaining: (remaining: string) => `Saisir ${remaining}`,
     },
   }[locale], locale);
 
@@ -132,10 +142,9 @@ export default function ManualPaymentModal({
       };
     }
 
-    const parsed = Number(amountInput.replace(',', '.'));
-    const amount = Number.isFinite(parsed)
-      ? Math.max(0, Math.min(remainingAmount, Math.round(parsed * 100)))
-      : 0;
+    // Garage QA report 18 Dec 2026 (G7): the amount entered is never changed silently; above the remaining amount the
+    // dialog says so and refuses to save (see `overpaid`).
+    const amount = enteredCents(amountInput);
 
     return {
       amount,
@@ -148,7 +157,9 @@ export default function ManualPaymentModal({
   const preview = computePayload();
   const requiresCustomMethod = method === 'custom';
   const hasValidCustomMethod = !requiresCustomMethod || customMethod.trim().length > 0;
-  const canSubmit = !loading && remainingAmount > 0 && preview.amount > 0 && hasValidCustomMethod;
+  const overpaid = paymentType === 'partial' && preview.amount > remainingAmount;
+  const canSubmit = !loading && remainingAmount > 0 && preview.amount > 0 && !overpaid && hasValidCustomMethod;
+  const decimal = (cents: number) => (locale === 'fr' ? (cents / 100).toFixed(2).replace('.', ',') : (cents / 100).toFixed(2));
 
   async function handleSubmit() {
     if (!canSubmit) {
@@ -204,13 +215,23 @@ export default function ManualPaymentModal({
             <Label htmlFor={paymentAmountInputId}>{t.amountPaid}</Label>
             <Input
               id={paymentAmountInputId}
-              value={paymentType === 'full' ? (remainingAmount / 100).toFixed(2) : amountInput}
+              value={paymentType === 'full' ? decimal(remainingAmount) : amountInput}
               onChange={(event) => setAmountInput(event.target.value)}
               placeholder={t.amountPlaceholder}
               inputMode="decimal"
               disabled={paymentType === 'full'}
+              aria-invalid={overpaid ? true : undefined}
+              data-testid="manual-payment-amount"
             />
             <p className="text-xs text-muted-foreground">{t.amountHint}</p>
+            {overpaid ? (
+              <div role="alert" className="space-y-2 rounded-md border border-destructive/40 bg-destructive/5 p-2 text-sm text-destructive" data-testid="manual-payment-overpaid">
+                <p>{t.overpaid(formatter.format(preview.amount / 100), formatter.format(remainingAmount / 100))}</p>
+                <Button type="button" size="sm" variant="outline" onClick={() => setAmountInput(decimal(remainingAmount))} data-testid="manual-payment-use-remaining">
+                  {t.useRemaining(formatter.format(remainingAmount / 100))}
+                </Button>
+              </div>
+            ) : null}
           </div>
 
           <div className="space-y-1.5">

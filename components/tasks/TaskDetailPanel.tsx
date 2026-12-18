@@ -41,6 +41,8 @@ type ChecklistItem = { label: string; done: boolean };
 
 const RELATED_PATHS: Record<string, string> = { client: '/clients', supplier: '/suppliers', quote: '/quotes', invoice: '/invoices', project: '/projects', task: '/tasks?task=' };
 
+type TaskHistoryEntry = { at: string; by: string | null; action: string; field: string | null; from: string | null; to: string | null };
+
 function relatedHref(type: string, id: string): string | null {
   const base = RELATED_PATHS[type];
   if (!base) return null;
@@ -77,6 +79,18 @@ export function TaskDetailPanel({
   const { locale } = useLocale();
   const statusText = useTaskStatusLabel();
   const t = (key: string, vars?: Record<string, string | number>) => translate(locale, `tasks.ui.detail.${key}`, vars);
+  /** One recorded change in words: "Status: To do → Done", "Checklist: 2/3", "Due date changed". */
+  function historyText(entry: TaskHistoryEntry): string {
+    const field = entry.field ?? '';
+    const known = ['status', 'title', 'priority', 'dueDate', 'startDate', 'assigneeId', 'projectId', 'checklist', 'description', 'customFields', 'workflowStep'];
+    const label = known.includes(field) ? t(`historyFields.${field}`) : field || t('historyFields.other');
+    if (field === 'status') return `${label} : ${entry.from ? statusText(entry.from as TaskStatus) : '—'} → ${entry.to ? statusText(entry.to as TaskStatus) : '—'}`;
+    if (field === 'priority') return `${label} : ${entry.from ? translate(locale, `tasks.priorities.${entry.from}`) : '—'} → ${entry.to ? translate(locale, `tasks.priorities.${entry.to}`) : '—'}`;
+    if (field === 'checklist') return `${label} : ${entry.to ?? '0/0'}`;
+    if (field === 'dueDate' || field === 'startDate') return `${label} : ${entry.to ? formatDateTime(locale, entry.to) : '—'}`;
+    if (field === 'title') return `${label} : ${entry.to ?? '—'}`;
+    return t('historyChanged', { field: label });
+  }
   const { task, isLoading, error, mutate } = useTask(taskId);
   const assignees = useTaskAssignees(canEdit);
   const [draft, setDraft] = useState<Record<string, unknown> | null>(null);
@@ -89,6 +103,8 @@ export function TaskDetailPanel({
   const [comment, setComment] = useState('');
   const [editing, setEditing] = useState<{ id: string; body: string } | null>(null);
   const [confirmDelete, setConfirmDelete] = useState(false);
+  // Garage report 18 Dec 2026 (RG7): finishing a task with unchecked checklist items asks first.
+  const [confirmDoneOpen, setConfirmDoneOpen] = useState(false);
   const [busy, setBusy] = useState(false);
 
   // allSettled: SWR's mutate() rejects when the revalidation fails (e.g. 404 once the task is delegated away).
@@ -187,6 +203,10 @@ export function TaskDetailPanel({
               disabled={!canEdit || busy}
               onChange={(event) => {
                 const to = event.target.value as TaskStatus;
+                if (to === 'done' && checklist.some((item) => !item.done)) {
+                  setConfirmDoneOpen(true);
+                  return;
+                }
                 void run(`/api/tasks/${task._id}/status`, 'POST', { to }, t('statusChanged', { status: statusText(to) }));
               }}
             >
@@ -421,6 +441,12 @@ export function TaskDetailPanel({
               </li>
             ))}
             {task.completedAt ? <li>{t('activityCompleted', { date: formatDateTime(locale, task.completedAt as string) })}</li> : null}
+            {/* Garage report 18 Dec 2026 (RG7): every recorded change, newest first. */}
+            {((task.history ?? []) as TaskHistoryEntry[]).map((entry, index) => (
+              <li key={`${entry.at}-${index}`} data-testid="task-activity-change">
+                {historyText(entry)} · {entry.by ?? t('someone')} · {formatDateTime(locale, entry.at)}
+              </li>
+            ))}
           </ul>
         </section>
 
@@ -485,6 +511,28 @@ export function TaskDetailPanel({
           </form>
         </DialogContent>
       </Dialog>
+
+      <AlertDialog open={confirmDoneOpen} onOpenChange={setConfirmDoneOpen}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>{t('doneWithOpenChecklistTitle')}</AlertDialogTitle>
+            <AlertDialogDescription>
+              {t('doneWithOpenChecklistDescription', { open: checklist.filter((item) => !item.done).length, total: checklist.length })}
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>{t('cancel')}</AlertDialogCancel>
+            <AlertDialogAction
+              data-testid="task-done-confirm"
+              onClick={() => {
+                void run(`/api/tasks/${task._id}/status`, 'POST', { to: 'done' }, t('statusChanged', { status: statusText('done') }));
+              }}
+            >
+              {t('doneWithOpenChecklistConfirm')}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
 
       <AlertDialog open={confirmDelete} onOpenChange={setConfirmDelete}>
         <AlertDialogContent>

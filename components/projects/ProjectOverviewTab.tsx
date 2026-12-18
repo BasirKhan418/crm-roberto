@@ -14,10 +14,10 @@ import type { ProjectListItem } from '@/hooks/useProjects';
 import { useAuthMe } from '@/hooks/useAuthMe';
 import { VehicleSnapshotCard } from '@/components/vehicles/VehicleSnapshotCard';
 import { RepairOrderSummary } from '@/components/garage/RepairOrderSummary';
-import { showsConstruction, usesVehicles } from '@/lib/industry/modules';
+import { showsSiteWork, usesVehicles } from '@/lib/industry/modules';
 import { formatDay, mapsUrl } from '@/lib/business-center/format';
 import { countryName } from '@/lib/countries';
-import { translate } from '@/lib/i18n/messages';
+import { getQuoteStatusLabel, translate } from '@/lib/i18n/messages';
 
 function Info({ label, children }: { label: string; children: React.ReactNode }) {
   return (
@@ -55,7 +55,7 @@ export function ProjectOverviewTab({
           {t('keyInfo')}
         </h2>
         <dl className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-          <Info label={t(showsConstruction(me) ? 'projectOwner' : 'client')}>
+          <Info label={t(showsSiteWork(me) ? 'projectOwner' : 'client')}>
             {project.client ? (
               <Link href={`/clients/${project.client._id}`} className="font-medium hover:text-primary">
                 {project.client.name}
@@ -97,7 +97,7 @@ export function ProjectOverviewTab({
               )}
             </Info>
           ) : null}
-          <Info label={t('budgetHours')}>{project.budget?.hours != null ? t('hoursValue', { hours: project.budget.hours }) : notSet}</Info>
+          <Info label={usesVehicles(me) ? translate(locale, 'garage.repairOrder.estimatedHours') : t('budgetHours')}>{project.budget?.hours != null ? t('hoursValue', { hours: project.budget.hours }) : notSet}</Info>
           <Info label={t('tags')}>{project.tags && project.tags.length > 0 ? project.tags.join(', ') : notSet}</Info>
         </dl>
         <VehicleSnapshotCard vehicleId={project.vehicleId} snapshot={project.vehicleSnapshot} />
@@ -109,6 +109,24 @@ export function ProjectOverviewTab({
 
       <div className="space-y-4">
         {usesVehicles(me) ? <RepairOrderSummary repairOrder={project.repairOrder} /> : null}
+        {/* Garage report 18 Dec 2026 (FG2): the quote(s) of the repair order, one click away. */}
+        {usesVehicles(me) && summary && summary.links.quotes.length > 0 ? (
+          <section className="space-y-2 rounded-2xl border bg-card p-4" aria-labelledby="project-linked-quotes" data-testid="repair-order-quotes">
+            <h2 id="project-linked-quotes" className="text-base font-semibold">
+              {translate(locale, 'garage.repairOrder.linkedQuotes')}
+            </h2>
+            <ul className="space-y-1 text-sm">
+              {summary.links.quotes.map((quote) => (
+                <li key={String(quote._id)} className="flex items-center justify-between gap-2">
+                  <Link href={`/quotes/${String(quote._id)}`} className="font-medium text-(--color-text-info) hover:underline">
+                    {String(quote.quoteNumber ?? '')}
+                  </Link>
+                  <span className="text-xs text-muted-foreground">{getQuoteStatusLabel(locale, String(quote.status))}</span>
+                </li>
+              ))}
+            </ul>
+          </section>
+        ) : null}
         <section className="space-y-2 rounded-2xl border bg-card p-4" aria-labelledby="project-team">
           <h2 id="project-team" className="text-base font-semibold">
             {t('team')}
@@ -131,7 +149,7 @@ export function ProjectOverviewTab({
         {!usesVehicles(me) || (site && (site.street || site.city)) ? (
         <section className="space-y-2 rounded-2xl border bg-card p-4" aria-labelledby="project-site">
           <h2 id="project-site" className="text-base font-semibold">
-            {t(showsConstruction(me) ? 'siteAddressConstruction' : 'siteAddress')}
+            {t(showsSiteWork(me) ? 'siteAddressConstruction' : 'siteAddress')}
           </h2>
           {site && (site.street || site.city) ? (
             <>

@@ -16,6 +16,7 @@ import { Button } from '@/components/ui/button';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
+import { vehicleLabel } from '@/lib/vehicles/format';
 
 export interface QuoteListItem {
   _id: string;
@@ -40,6 +41,11 @@ export interface QuoteListItem {
   subject?: string | null;
   customFields?: Record<string, unknown> | null;
   workflowStep?: string | null;
+  /** Garage report 18 Dec 2026 (RG6): the vehicle of the quote. */
+  vehicleId?: string | null;
+  vehicleSnapshot?: { plate?: string | null; make?: string | null; model?: string | null } | null;
+  /** Garage report 18 Dec 2026 (RG15): number of the invoice made from the quote (null while it is a draft). */
+  invoiceNumber?: string | null;
 }
 
 interface QuoteTableProps {
@@ -245,7 +251,7 @@ export default function QuoteTable({ items, loading, visibleColumns, labels, lin
           void openInvoice(quote.invoiceId!);
         }}
       >
-        {labels.invoiced}
+        {quote.invoiceNumber ? <span className="font-mono" data-testid="quote-row-invoice-number">{quote.invoiceNumber}</span> : labels.invoiced}
       </Link>
     ) : (
       <span className="text-muted-foreground">—</span>
@@ -430,6 +436,12 @@ export default function QuoteTable({ items, loading, visibleColumns, labels, lin
                         {quote.clientSnapshot.fullName}
                       </Link>
                     ) : null}
+                    {quote.vehicleSnapshot?.plate ? (
+                      <p className="mt-0.5 text-[11px] text-muted-foreground">
+                        <span className="font-mono">{quote.vehicleSnapshot.plate}</span>
+                        {vehicleLabel(quote.vehicleSnapshot) ? ` · ${vehicleLabel(quote.vehicleSnapshot)}` : ''}
+                      </p>
+                    ) : null}
                     {isVisible('subject') && quote.subject ? (
                       <p className="mt-0.5 line-clamp-2 text-[12px] text-foreground/80">{quote.subject}</p>
                     ) : null}
@@ -546,6 +558,12 @@ export default function QuoteTable({ items, loading, visibleColumns, labels, lin
                         >
                           {quote.clientSnapshot.fullName}
                         </Link>
+                        {quote.vehicleSnapshot?.plate ? (
+                          <span className="mt-0.5 block text-xs text-muted-foreground" data-testid="quote-row-vehicle">
+                            <span className="font-mono">{quote.vehicleSnapshot.plate}</span>
+                            {vehicleLabel(quote.vehicleSnapshot) ? ` · ${vehicleLabel(quote.vehicleSnapshot)}` : ''}
+                          </span>
+                        ) : null}
                       </TableCell>
                     ) : null}
 

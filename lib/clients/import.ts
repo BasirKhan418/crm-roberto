@@ -217,7 +217,7 @@ const HEADER_SYNONYMS: Record<ClientImportField, string[]> = {
   website: ['site web', 'site internet', 'site', 'web', 'website', 'web site', 'url', 'site url', 'adresse du site', 'adresse web', 'adresse internet', 'adresse du site web', 'homepage', 'internet', 'www'],
   lastName: ['nom', 'nom de famille', 'last name', 'lastname', 'surname', 'family name', 'nom du contact'],
   firstName: ['prenom', 'first name', 'firstname', 'given name', 'prenom du contact'],
-  fullName: ['nom complet', 'nom et prenom', 'nom prenom', 'prenom nom', 'full name', 'fullname', 'name', 'contact', 'contact name', 'client', 'nom du client', 'customer', 'customer name'],
+  fullName: ['nom complet', 'nom et prenom', 'nom prenom', 'prenom nom', 'full name', 'fullname', 'name', 'contact', 'contact name', 'client', 'nom du client', 'customer', 'customer name', 'interlocuteur', 'personne de contact', 'contact principal', 'gestionnaire de flotte', 'contact person', 'fleet manager'],
   email: ['e mail', 'email', 'mail', 'courriel', 'adresse e mail', 'adresse email', 'adresse mail', 'email address', 'e mail address'],
   phone: ['telephone', 'tel', 'phone', 'phone number', 'numero de telephone', 'n telephone', 'telephone fixe', 'tel fixe', 'telephone bureau', 'office phone', 'business phone', 'landline', 'work phone'],
   mobilePhone: ['mobile', 'portable', 'gsm', 'telephone mobile', 'telephone portable', 'tel mobile', 'tel portable', 'cell', 'cellphone', 'cell phone', 'mobile phone', 'natel'],
@@ -415,6 +415,9 @@ export function normalizeClientImportRow(values: Partial<Record<ClientImportFiel
         firstName = undefined;
         lastName = undefined;
       }
+    } else if (!firstName && !lastName && v.fullName && v.fullName !== companyName) {
+      // Garage report 18 Dec 2026 (FG1): a company with a « Contact » column keeps that person (fleet manager…).
+      ({ firstName, lastName } = splitPersonName(v.fullName));
     }
   } else if (!firstName && !lastName && v.fullName) {
     ({ firstName, lastName } = splitPersonName(v.fullName));

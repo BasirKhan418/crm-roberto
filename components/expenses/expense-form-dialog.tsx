@@ -61,6 +61,8 @@ import { formatInvoiceDisplayNumber } from '@/lib/i18n/messages';
 import { cn } from '@/lib/utils';
 import { localizeServerMessage } from "@/lib/i18n/client-locale";
 import { companyText } from '@/lib/i18n/company-text';
+import { useAuthMe } from '@/hooks/useAuthMe';
+import { usesVehicles } from '@/lib/industry/modules';
 
 type Mode = 'create' | 'edit';
 
@@ -663,7 +665,9 @@ export function ExpenseFormDialog({
     };
   }, [debouncedInvoiceSearch, invoices, open]);
 
-  const t = companyText({
+  const { user: authUser } = useAuthMe();
+  const garageTrade = usesVehicles(authUser);
+  const baseText = companyText({
     en: {
       createTitle: 'Create Expense',
       editTitle: initialExpense?.status === 'draft' ? 'Edit Draft Expense' : 'Edit Expense',
@@ -947,6 +951,25 @@ export function ExpenseFormDialog({
       selectedTypeLabel: 'Type sélectionné',
     },
   }[locale], locale);
+  // Garage report 18 Dec 2026 (G9): a garage sees examples from its own trade, not building ones.
+  const t = garageTrade
+    ? {
+        ...baseText,
+        ...(locale === 'fr'
+          ? {
+              categoryRequiredHint:
+                'De quel type de dépense s’agit-il ? Exemples : Pièces détachées, Pneumatiques, Huiles et lubrifiants, Sous-traitance carrosserie, Outillage. Obligatoire pour finaliser un brouillon.',
+              addCategoryPlaceholder: 'Ex. : Pièces détachées, Pneumatiques, Huiles et lubrifiants',
+              categorySelectPlaceholder: 'Choisir (Pièces détachées, Pneumatiques, Outillage…)',
+            }
+          : {
+              categoryRequiredHint:
+                'What kind of spending is it? Examples: Spare parts, Tyres, Oils & lubricants, Bodywork subcontracting, Tools. Required to finalize a draft.',
+              addCategoryPlaceholder: 'e.g. Spare parts, Tyres, Oils & lubricants',
+              categorySelectPlaceholder: 'Choose (Spare parts, Tyres, Tools…)',
+            }),
+      }
+    : baseText;
 
   const amountInclVat = toTwoDecimals(toNonNegativeNumber(values.amountInclVat));
   const vatRate = toNonNegativeNumber(values.vatRate);
@@ -2176,7 +2199,14 @@ export function ExpenseFormDialog({
               <ProjectSelect
                 id="expense-project"
                 value={values.projectId}
-                onChange={(value) => updateField('projectId', value)}
+                onChange={(value, project) => {
+                  // Garage report 18 Dec 2026 (RG20): the expense of a file takes the file's client when none is set.
+                  setValues((previous) => ({
+                    ...previous,
+                    projectId: value,
+                    ...(project?.clientId && !previous.clientId ? { clientId: String(project.clientId) } : {}),
+                  }));
+                }}
                 noneLabel={t.noneOption}
                 enabled={open}
                 testId="expense-project"

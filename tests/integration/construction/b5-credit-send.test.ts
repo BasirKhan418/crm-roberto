@@ -202,13 +202,13 @@ describe("sending", () => {
     expect(await legacy.json()).toEqual({ success: true, message: "__i18n__:serverMessages.invoiceSentSuccessfully" });
     expect(getOutbox().filter((mail) => mail.text?.includes(legacyMarker)).map((mail) => mail.to)).toEqual([["client@billing.test"]]);
 
-    // Validation: 11 recipients / a bad address → 400; a paid standard invoice → 403 as before.
+    // Validation: 11 recipients / a bad address → 400. Garage QA report 18 Dec 2026 (RG12): a paid invoice can be sent
+    // again as a copy (was 403 cannotSendAPaidInvoice).
     expect((await sendRoute(request(`/api/invoices/${standard._id}/send`, "POST", sendBody({ to: Array.from({ length: 11 }, (_, i) => `x${i}@billing.test`) })), params({ id: String(standard._id) }))).status).toBe(400);
     expect((await sendRoute(request(`/api/invoices/${standard._id}/send`, "POST", sendBody({ to: ["not-an-email"] })), params({ id: String(standard._id) }))).status).toBe(400);
     const paid = await makeInvoice({ userId: W.admin.id, companyId: W.companyId, client: W.client, sequence: 70, status: "paid" });
     const paidResponse = await sendRoute(request(`/api/invoices/${paid._id}/send`, "POST", sendBody({})), params({ id: String(paid._id) }));
-    expect(paidResponse.status).toBe(403);
-    expect((await paidResponse.json()).message).toBe("__i18n__:serverMessages.cannotSendAPaidInvoice");
+    expect(paidResponse.status).toBe(200);
   });
 
   it("a credit note (status paid) is sendable as a document, never with a payment link", async () => {

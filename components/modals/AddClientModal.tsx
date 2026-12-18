@@ -248,6 +248,8 @@ export default function AddClientModal({
       mobilePhone: 'Mobile Phone',
       sameAsMain: 'Same as main',
       jobTitle: 'Job title',
+      contactPerson: 'Contact person',
+      contactPersonHint: 'Optional: the person you deal with at this company (e.g. fleet manager). Printed as "Attn:" on quotes and invoices; their e-mail is the main e-mail and their phone the mobile below.',
       website: 'Website',
       additionalDescription: 'Additional Description',
       cancel: 'Cancel',
@@ -298,6 +300,8 @@ export default function AddClientModal({
       mobilePhone: 'T\u00e9l\u00e9phone mobile',
       sameAsMain: 'Identique au principal',
       jobTitle: 'Fonction / poste',
+      contactPerson: 'Personne de contact',
+      contactPersonHint: 'Facultatif : votre interlocuteur dans la société (ex. gestionnaire de flotte). Imprimé « À l’attention de » sur les devis et factures ; son e-mail est l’e-mail responsable et son téléphone le mobile ci-dessous.',
       website: 'Site web',
       additionalDescription: 'Description compl\u00e9mentaire',
       cancel: 'Annuler',
@@ -452,9 +456,11 @@ export default function AddClientModal({
             ? form.companyName.trim()
             : `${form.firstName} ${form.lastName}`.trim(),
         companyName: form.clientType === 'company' ? valueOr(form.companyName, emptyValue) : emptyValue,
-        title: form.clientType === 'individual' ? valueOr(form.title, emptyValue) : emptyValue,
-        firstName: form.clientType === 'individual' ? valueOr(form.firstName, emptyValue) : emptyValue,
-        lastName: form.clientType === 'individual' ? valueOr(form.lastName, emptyValue) : emptyValue,
+        // Garage report 18 Dec 2026 (FG1): a company keeps its contact person (civility, first / last name).
+        title:
+          form.clientType === 'individual' || form.firstName.trim() || form.lastName.trim() ? valueOr(form.title, emptyValue) : emptyValue,
+        firstName: valueOr(form.firstName, emptyValue),
+        lastName: valueOr(form.lastName, emptyValue),
         vatNumber: form.clientType === 'company' ? valueOr(form.vatNumber, emptyValue) : emptyValue,
         rcsNumber: form.clientType === 'company' ? valueOr(form.rcsNumber, emptyValue) : emptyValue,
         businessAuthorizationNumber:
@@ -608,6 +614,33 @@ export default function AddClientModal({
               <div className="space-y-1.5"><FieldLabel text={t.businessAuthorizationNumber} htmlFor="client-field-businessAuthorizationNumber" /><Input id="client-field-businessAuthorizationNumber" value={form.businessAuthorizationNumber} onChange={(e) => setForm((p) => ({ ...p, businessAuthorizationNumber: e.target.value }))} /></div>
               <div className="space-y-1.5"><FieldLabel text={t.matriculeNumber} htmlFor="client-field-matriculeNumber" /><Input id="client-field-matriculeNumber" value={form.matriculeNumber} onChange={(e) => setForm((p) => ({ ...p, matriculeNumber: e.target.value }))} /></div>
             </div>
+            {/* Garage report 18 Dec 2026 (FG1): the person to contact at the company (fleet manager…), printed on
+                documents as « À l'attention de ». Their e-mail is the « E-mail responsable », their phone the mobile. */}
+            <fieldset className="space-y-3 rounded-lg border p-3" data-testid="client-contact-person">
+              <legend className="px-1 text-sm font-medium">{t.contactPerson}</legend>
+              <p className="text-xs text-muted-foreground">{t.contactPersonHint}</p>
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+                <div className="space-y-1.5">
+                  <FieldLabel text={t.titleLabel} htmlFor="client-field-contact-title" />
+                  <Select value={titleSelection} onValueChange={(value) => handleTitleSelectionChange(value as TitleSelectValue)}>
+                    <SelectTrigger id="client-field-contact-title" className="w-full"><SelectValue /></SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="Mr">Mr</SelectItem>
+                      <SelectItem value="Mrs">Mrs</SelectItem>
+                      <SelectItem value="Other">{t.otherTitle}</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </div>
+                <div className="space-y-1.5"><FieldLabel text={t.firstName} htmlFor="client-field-contact-firstName" /><Input id="client-field-contact-firstName" {...noAutofill('client-contact-firstName')} value={form.firstName} onChange={(e) => setForm((p) => ({ ...p, firstName: e.target.value }))} data-testid="client-contact-firstName" /></div>
+                <div className="space-y-1.5"><FieldLabel text={t.lastName} htmlFor="client-field-contact-lastName" /><Input id="client-field-contact-lastName" {...noAutofill('client-contact-lastName')} value={form.lastName} onChange={(e) => setForm((p) => ({ ...p, lastName: e.target.value }))} data-testid="client-contact-lastName" /></div>
+              </div>
+              {showCustomTitleField ? (
+                <div className="space-y-1.5">
+                  <FieldLabel text={t.customTitle} htmlFor="client-field-contact-customTitle" />
+                  <Input id="client-field-contact-customTitle" value={customTitle} placeholder={t.customTitlePlaceholder} onChange={handleCustomTitleChange} />
+                </div>
+              ) : null}
+            </fieldset>
           </>
         ) : null}
 

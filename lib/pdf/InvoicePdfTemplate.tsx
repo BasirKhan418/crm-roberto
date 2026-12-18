@@ -96,9 +96,18 @@ interface InvoiceData {
     email?: string | null;
     phone?: string | null;
     vatNumber?: string | null;
+    /** Garage report 18 Dec 2026 (FG1): « À l'attention de M. Jean Dupont, Gestionnaire de flotte » (company clients). */
+    attention?: string | null;
   };
   /** Test report v3 I22: the maître d'ouvrage of an invoice made out to a bill-to (null otherwise). */
   ownerSnapshot?: { fullName: string; companyName?: string | null } | null;
+  /**
+   * Garage QA report 18 Dec 2026 (G9): who ownerSnapshot is. "insured" = claim invoice to the insurer, "client" =
+   * garage invoice to a bill-to (fleet, leasing), "owner" (default) = the building trades' maître d'ouvrage.
+   */
+  ownerRole?: 'owner' | 'insured' | 'client';
+  /** Garage QA report 18 Dec 2026 (RG14): the invoice subject, printed under the parties. */
+  subject?: string | null;
   lineItems: InvoiceLineItem[];
   totalExcludingTaxBeforeDiscount: number;
   totalDiscountExcludingTax: number;
@@ -137,6 +146,10 @@ const translations = {
     clientInfo: 'Client',
     billedTo: 'Billed to',
     ownerLine: 'Project owner',
+    insuredLine: 'Insured',
+    vehicleOwnerLine: 'Customer',
+    subjectLine: 'Subject',
+    quoteRef: 'Quote',
     name: 'Name',
     company: 'Company',
     phone: 'Phone',
@@ -203,6 +216,10 @@ const translations = {
     clientInfo: 'Client',
     billedTo: 'Factur\u00e9 \u00e0',
     ownerLine: "Ma\u00eetre d'ouvrage",
+    insuredLine: 'Assur\u00e9',
+    vehicleOwnerLine: 'Client',
+    subjectLine: 'Objet',
+    quoteRef: 'Devis',
     name: 'Nom',
     company: 'Soci\u00e9t\u00e9',
     phone: 'T\u00e9l\u00e9phone',
@@ -1119,6 +1136,7 @@ export function InvoicePdfTemplate({ invoice, company, paymentUrl = null, locale
   ]);
   const clientRows = compactValueRows([
     { value: invoice.clientSnapshot.fullName, always: true },
+    { value: invoice.clientSnapshot.attention },
     { value: clientAddress, always: true },
     { value: invoice.clientSnapshot.phone },
     { value: invoice.clientSnapshot.email },
@@ -1178,12 +1196,20 @@ export function InvoicePdfTemplate({ invoice, company, paymentUrl = null, locale
               ))}
               {ownerName ? (
                 <View style={[styles.infoRow, styles.infoRowLast]}>
-                  <Text style={styles.infoValueFull}>{`${t.ownerLine}${locale === 'fr' ? '\u00a0:' : ':'} ${ownerName}`}</Text>
+                  <Text style={styles.infoValueFull}>{`${invoice.ownerRole === 'insured' ? t.insuredLine : invoice.ownerRole === 'client' ? t.vehicleOwnerLine : t.ownerLine}${locale === 'fr' ? '\u00a0:' : ':'} ${ownerName}`}</Text>
                 </View>
               ) : null}
             </View>
           </View>
         </View>
+
+        {/* Garage QA report 18 Dec 2026 (RG14): the subject and the quote it comes from. */}
+        {invoice.subject?.trim() || invoice.quoteNumber ? (
+          <View style={styles.notesSection} wrap={false}>
+            {invoice.subject?.trim() ? <Text style={styles.infoValueFull}>{`${t.subjectLine}${locale === 'fr' ? '\u00a0:' : ':'} ${invoice.subject.trim()}`}</Text> : null}
+            {invoice.quoteNumber ? <Text style={styles.infoValueFull}>{`${t.quoteRef}${locale === 'fr' ? '\u00a0:' : ':'} ${invoice.quoteNumber}`}</Text> : null}
+          </View>
+        ) : null}
 
         <PdfVehicleBlock vehicle={invoice.vehicleSnapshot} locale={locale} />
 

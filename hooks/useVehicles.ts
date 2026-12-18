@@ -77,6 +77,8 @@ export type VehicleHistoryItem = {
   projects: Array<{ _id: string; number: string; name: string; status: string; workflowStep: string | null; startDate: string | null; createdAt: string | null; mileageKm: number | null }>;
   quotes: Array<{ _id: string; quoteNumber: string; subject: string | null; status: string; date: string | null; totalIncludingTax: number; mileageKm: number | null }>;
   invoices: Array<{ _id: string; invoiceNumber: string; subject: string | null; status: string; date: string | null; totalIncludingTax: number; mileageKm: number | null }>;
+  receptions?: Array<{ _id: string; projectId: string; projectNumber: string; status: string; date: string | null; mileageKm: number | null }>;
+  deliveries?: Array<{ _id: string; projectId: string; projectNumber: string; status: string; version: number; date: string | null; mileageKm: number | null }>;
 };
 
 

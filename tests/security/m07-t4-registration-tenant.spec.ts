@@ -141,9 +141,10 @@ test.describe("registration", () => {
         if (guard.feature) expect(calls[0], label).toContain('feature: "construction"');
         else expect(calls[0], label).not.toContain("feature:");
         if (declared.gate) {
-          expect(chunk, label).toContain(`${declared.gate}(auth, id)`);
+          // Client report 18 Dec 2026 (I4): write handlers pass options (`{ write: true }`) after the project id.
+          expect(chunk, label).toMatch(new RegExp(`${declared.gate}\\(auth, id[,)]`));
           // The gate runs before the handler touches the body.
-          const gateAt = chunk.indexOf(`${declared.gate}(auth, id)`);
+          const gateAt = chunk.search(new RegExp(`${declared.gate}\\(auth, id[,)]`));
           const bodyAt = chunk.search(/readJson\(request\)|request\.json\(\)/);
           if (bodyAt >= 0) expect(gateAt, `${label}: gate before body`).toBeLessThan(bodyAt);
         }
@@ -244,7 +245,11 @@ test.describe("tenant matrix: Alpha (construction ON) never reaches Beta's M07 r
       test(`${method} ${route.url}: Alpha's project + Beta's child ids → 404`, async ({ request }) => {
         const url = route.url.replace(/\[([^\]]+)\]/g, (_whole, name: string) => (name === "id" ? alpha.m07.multiVatProject : ID_PARAMS[route.url][name](beta)));
         const response = await send(request, method, url, as(alpha), BODIES[`${method} ${route.url}`]);
-        expect(response.status(), `${method} ${url}: ${await response.text()}`).toBe(404);
+        // Client report 18 Dec 2026 (I4): Alpha's seeded project is completed, so a write is refused on Alpha's OWN
+        // project (409 project_read_only) before any child lookup; reads still answer 404. Neither reaches Beta.
+        const body = await response.text();
+        if (response.status() === 409) expect(JSON.parse(body).code, `${method} ${url}: ${body}`).toBe("project_read_only");
+        else expect(response.status(), `${method} ${url}: ${body}`).toBe(404);
         await expectNoBetaData(response, `${method} ${url}`);
       });
     }

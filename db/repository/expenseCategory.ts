@@ -5,10 +5,12 @@ import Expense from "@/db/models/Expense";
 import ExpenseCategory from "@/db/models/ExpenseCategory";
 import {
   DEFAULT_EXPENSE_CATEGORY_DEFINITIONS,
+  GARAGE_EXPENSE_CATEGORY_DEFINITIONS,
   resolveExpenseCategoryCanonicalKey,
   toExpenseCategorySlug,
 } from "@/lib/expenses/category-i18n";
 import { createI18nKey } from "@/lib/i18n/messages";
+import { usesVehiclesCompany } from "@/lib/industry/company-industry";
 
 type CreateExpenseCategoryInput = {
   name?: string;
@@ -106,7 +108,16 @@ export async function ensureDefaultExpenseCategories(companyId: string) {
     return { success: false as const, message: createI18nKey("serverMessages.invalidCompany") };
   }
 
-  for (const [index, categoryDefinition] of DEFAULT_EXPENSE_CATEGORY_DEFINITIONS.entries()) {
+  // Garage report 18 Dec 2026 (G9): a garage's trade categories come first in its list.
+  const garage = await usesVehiclesCompany(companyId);
+  const definitions = garage
+    ? [
+        ...GARAGE_EXPENSE_CATEGORY_DEFINITIONS.map((definition, index) => ({ definition, sortOrder: index - GARAGE_EXPENSE_CATEGORY_DEFINITIONS.length })),
+        ...DEFAULT_EXPENSE_CATEGORY_DEFINITIONS.map((definition, index) => ({ definition, sortOrder: index })),
+      ]
+    : DEFAULT_EXPENSE_CATEGORY_DEFINITIONS.map((definition, index) => ({ definition, sortOrder: index }));
+
+  for (const { definition: categoryDefinition, sortOrder: index } of definitions) {
     const canonicalKey = categoryDefinition.key;
     const slug = toExpenseCategorySlug(canonicalKey) || toExpenseCategorySlug(categoryDefinition.nameEn);
 

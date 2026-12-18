@@ -27,7 +27,7 @@ import { useDashboard } from '@/hooks/useDashboard';
 import { useAuthMe } from '@/hooks/useAuthMe';
 import { BUSINESS_TIME_ZONE } from '@/lib/business-center/format';
 import { defaultDashboardPrefs, isCustomLegacyLayout, normalizeDashboardPrefs, type DashboardBlockKey } from '@/lib/dashboard/blocks';
-import { showsConstruction, usesVehicles } from '@/lib/industry/modules';
+import { showsConstruction, showsSiteWork, usesVehicles } from '@/lib/industry/modules';
 import { translate } from '@/lib/i18n/messages';
 import { canAccessCrmPath, getDefaultCrmLandingPath, hasModuleActionAccess } from '@/lib/route-access';
 
@@ -276,7 +276,7 @@ function DashboardPageContent() {
                   loading={loading}
                   error={followUpsError}
                   onActionSuccess={handleQuickAddSuccess}
-                  siteWork={showsConstruction(user)}
+                  siteWork={showsSiteWork(user)}
                 />
               </div>
             );

@@ -100,6 +100,8 @@ interface InvoiceDetail {
   /** Garage sector: the vehicle printed on the document. */
   vehicleId?: string | null;
   vehicleSnapshot?: VehicleSnapshot | null;
+  /** Garage: the insurance claim this invoice bills (G9: owner shown as "Assuré"). */
+  claimId?: string | null;
   workflowStep?: string | null;
   workflowHistory?: Array<{ from?: string | null; to: string; by?: string | null; at?: string; comment?: string | null }>;
   notes?: string | null;
@@ -231,6 +233,8 @@ export default function InvoiceDetailPage() {
       clientInfo: 'Client info',
       billedTo: 'Billed to',
       projectOwner: 'Project owner',
+      insuredOwner: 'Insured',
+      vehicleOwner: 'Customer',
       owner: 'Owner',
       clientName: 'Name',
       clientCompany: 'Company',
@@ -323,6 +327,8 @@ export default function InvoiceDetailPage() {
       clientInfo: 'Informations client',
       billedTo: 'Factur\u00e9 \u00e0',
       projectOwner: "Ma\u00eetre d'ouvrage",
+      insuredOwner: 'Assur\u00e9',
+      vehicleOwner: 'Client',
       owner: 'Responsable',
       clientName: 'Nom',
       clientCompany: 'Entreprise',
@@ -519,7 +525,8 @@ export default function InvoiceDetailPage() {
   const isImmutableRecord = !isDraft;
   const canEdit = Boolean(invoice && isDraft && !invoice.quoteId);
   const canRecordPayment = Boolean(invoice && !isDraft && invoice.status !== 'paid' && remainingAmount > 0);
-  const canSendToClient = Boolean(invoice && !isDraft && (invoice.status !== 'paid' || invoiceKind === 'credit_note'));
+  // Garage report 18 Dec 2026 (RG12): a paid invoice can be sent again as a paid copy (no payment link).
+  const canSendToClient = Boolean(invoice && !isDraft);
   const canCreditNote = Boolean(invoice && !isDraft && invoiceKind !== 'credit_note' && creditedAmount < (invoice?.totalIncludingTax ?? 0));
   const addressMissing = invoice ? clientAddressMissing(invoice.clientSnapshot) : false;
   // Client report 18 Dec 2026 (I8): « Émettre » and « Créer un avoir » of the list menu open this page with the
@@ -992,7 +999,7 @@ export default function InvoiceDetailPage() {
                     <div className="flex justify-between gap-3"><dt className="text-muted-foreground">{t.vat}</dt><dd className="text-right font-medium">{invoice.clientSnapshot.vatNumber}</dd></div>
                   ) : null}
                   {ownerDisplayName ? (
-                    <div className="flex justify-between gap-3 border-t border-border/60 pt-1.5" data-testid="invoice-project-owner"><dt className="text-muted-foreground">{t.projectOwner}</dt><dd className="text-right font-medium">{ownerDisplayName}</dd></div>
+                    <div className="flex justify-between gap-3 border-t border-border/60 pt-1.5" data-testid="invoice-project-owner"><dt className="text-muted-foreground">{invoice.claimId ? t.insuredOwner : invoice.vehicleId ? t.vehicleOwner : t.projectOwner}</dt><dd className="text-right font-medium">{ownerDisplayName}</dd></div>
                   ) : null}
                 </dl>
               </section>
@@ -1350,6 +1357,7 @@ export default function InvoiceDetailPage() {
           companyName={company?.companyName ?? company?.ownerName ?? null}
           locale={locale as 'en' | 'fr'}
           onSent={loadData}
+          noOnlinePayment={invoice.status === 'paid' || invoiceKind === 'credit_note'}
         />
       ) : null}
 

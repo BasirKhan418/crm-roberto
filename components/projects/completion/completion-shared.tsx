@@ -176,7 +176,7 @@ export function CompletionSection({ title, id, children, actions }: { title: str
   );
 }
 
-type Restitution = { finalMileageKm?: number | null; testDrive?: boolean | null; testDriveNotes?: string | null; recommendations?: string | null };
+type Restitution = { finalMileageKm?: number | null; testDrive?: boolean | null; testDriveNotes?: string | null; keysHandedOver?: boolean | null; recommendations?: string | null };
 
 /** Garage « Restitution » block (§14): final mileage, test drive, recommendations (internal view and public page). */
 export function CompletionRestitution({ restitution, locale, idPrefix, testId }: { restitution: Restitution; locale: TranslationLocale; idPrefix: string; testId: string }) {
@@ -194,6 +194,10 @@ export function CompletionRestitution({ restitution, locale, idPrefix, testId }:
             {restitution.testDrive == null ? '—' : g(restitution.testDrive ? 'testDriveDone' : 'testDriveNotDone')}
             {restitution.testDriveNotes ? <span className="block text-xs font-normal text-muted-foreground">{restitution.testDriveNotes}</span> : null}
           </dd>
+        </div>
+        <div>
+          <dt className="text-xs text-muted-foreground">{g('keysHandedOver')}</dt>
+          <dd className="font-medium">{restitution.keysHandedOver == null ? '—' : g(restitution.keysHandedOver ? 'keysYes' : 'keysNo')}</dd>
         </div>
         {restitution.recommendations ? (
           <div className="sm:col-span-2">

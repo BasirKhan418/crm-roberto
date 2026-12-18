@@ -24,6 +24,8 @@ interface QuoteEmailData {
     validityDays: number;
     /** v3 I25: the quote's subject, shown in the summary. */
     subject?: string | null;
+    /** Garage report 18 Dec 2026 (RG6): the vehicle (plate · make model), shown in the summary. */
+    vehicle?: string | null;
   };
   locale: 'en' | 'fr';
   signLinkUrl?: string | null;
@@ -50,6 +52,7 @@ const t = {
     fallbackLabel: 'If the button does not work, open this link:',
     pdfNote: 'The quote is attached to this e-mail as a PDF.',
     subjectLabel: 'Subject',
+    vehicleLabel: 'Vehicle',
     colon: ':',
     replyNote: 'You can reply directly to this e-mail.',
     sentBy: 'Sent by',
@@ -72,6 +75,7 @@ const t = {
     fallbackLabel: 'Si le bouton ne fonctionne pas, ouvrez ce lien\u00a0:',
     pdfNote: 'Le devis est joint à cet e-mail au format PDF.',
     subjectLabel: 'Objet',
+    vehicleLabel: 'Véhicule',
     colon: '\u00a0:',
     replyNote: 'Vous pouvez répondre directement à cet e-mail.',
     sentBy: 'Envoyé par',
@@ -115,6 +119,7 @@ export function getQuoteEmailTemplate(data: QuoteEmailData): string {
   const summaryRows = [
     summaryRow(labels.quoteLabel, escapeHtml(quote.quoteNumber)),
     quote.subject ? summaryRow(labels.subjectLabel, escapeHtml(quote.subject)) : '',
+    quote.vehicle ? summaryRow(labels.vehicleLabel, escapeHtml(quote.vehicle)) : '',
     summaryRow(labels.dateLabel, escapeHtml(quote.date)),
     summaryRow(labels.amountLabel, escapeHtml(quote.totalIncludingTax)),
     summaryRow(labels.validityLabel, `${quote.validityDays} ${labels.days}`),

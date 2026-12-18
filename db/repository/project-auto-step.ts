@@ -23,21 +23,25 @@ import type { WorkflowDefinitionLike } from "@/lib/workflows/constants";
 type ObjectIdT = mongoose.Types.ObjectId;
 type IdLike = string | ObjectIdT;
 
-export type AutoStepTarget = "in_progress" | "acceptance";
+export type AutoStepTarget = "in_progress" | "task_progress" | "acceptance";
 
-/** Step keys of the trade templates that mean "work received by the customer". */
-const ACCEPTANCE_KEYS = ["acceptance", "reception", "handover"];
+/**
+ * Step keys of the trade templates that mean "work received by the customer". Garage QA report 18 Dec 2026 (G1): a
+ * signed quality control & delivery report puts a garage repair order on « Restitué » ("delivered").
+ */
+const ACCEPTANCE_KEYS = ["acceptance", "reception", "handover", "delivered"];
 
 const RANK: Partial<Record<ProjectStatusValue, number>> = { draft: 0, planned: 1, in_progress: 2, completed: 3 };
 
 const AUTO_COMMENT: Record<AutoStepTarget, string> = {
   in_progress: "Automatique : premier avancement saisi / first progress entered",
+  task_progress: "Automatique : tâche commencée ou terminée / task started or finished",
   acceptance: "Automatique : PV de réception signé / reception report signed",
 };
 
 /** The step to reach for this event, or null when the trade has none. Pure. */
 export function autoStepFor(def: Pick<WorkflowDefinitionLike, "steps">, target: AutoStepTarget): string | null {
-  if (target === "in_progress") return stepForStatus(def, "in_progress");
+  if (target === "in_progress" || target === "task_progress") return stepForStatus(def, "in_progress");
   const step = (def.steps ?? []).find((item) => ACCEPTANCE_KEYS.includes(item.key));
   return step?.key ?? null;
 }
@@ -73,7 +77,7 @@ export async function advanceProjectStep(params: { companyId: IdLike; projectId:
       set = { workflowStep: to, ...(status ? { status } : {}) };
     } else {
       // No project steps: only "planned → in progress" has a meaning.
-      if (params.target !== "in_progress" || (project.status !== "planned" && project.status !== "draft")) return;
+      if (params.target === "acceptance" || (project.status !== "planned" && project.status !== "draft")) return;
       set = { status: "in_progress" };
     }
 

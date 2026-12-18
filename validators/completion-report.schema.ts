@@ -60,6 +60,7 @@ export const updateCompletionReportSchema = z
       .object({
         finalMileageKm: z.preprocess((value) => (value === "" ? null : value), z.number().int(i18nKey("garage.validation.invalidNumber")).min(0, i18nKey("garage.validation.invalidNumber")).max(5_000_000, i18nKey("garage.validation.invalidNumber")).nullable().optional()),
         testDrive: z.boolean().nullable().optional(),
+        keysHandedOver: z.boolean().nullable().optional(),
         testDriveNotes: z.preprocess(emptyToNull, z.string().trim().max(2000, i18nKey("completion.validation.textTooLong")).nullable().optional()),
         recommendations: longText,
       })

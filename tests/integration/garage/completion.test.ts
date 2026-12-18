@@ -83,7 +83,7 @@ describe("garage quality control and restitution", () => {
     expect(first.status, JSON.stringify(await first.clone().json())).toBe(200);
     await patch(reportId, { garage: { recommendations: "Prévoir pneus arrière" } });
     const item = (await (await getRoute(request(`${base()}/${reportId}`), ctx({ reportId }))).json()).item;
-    expect(item.garage).toEqual({ finalMileageKm: 40120, testDrive: true, testDriveNotes: null, recommendations: "Prévoir pneus arrière" });
+    expect(item.garage).toEqual({ finalMileageKm: 40120, testDrive: true, testDriveNotes: null, recommendations: "Prévoir pneus arrière", keysHandedOver: null }); // G1: keys handed over (not answered yet)
 
     expect((await patch(reportId, { garage: { finalMileageKm: -5 } })).status).toBe(400);
   });

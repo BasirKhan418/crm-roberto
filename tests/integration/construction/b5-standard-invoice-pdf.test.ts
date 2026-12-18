@@ -162,12 +162,13 @@ const STANDARD_VARIANTS: Array<[string, Props]> = [
  * checked in tests/integration/pdf/invoice-pdf-layout.test.ts. "structured-paid-fr" re-captured once more for report v3
  * I16 (subtotal rows read "Sous-total section 1"). All four re-captured for the client report of 16 Dec 2026 (bank
  * details labelled « Banque : / IBAN : » and left out when empty). The three without a discount re-captured for the
- * client report of 17 Dec 2026 (R7: no « Total HT » before discount nor « Remise » row when the discount is 0). Any
- * other change to a standard invoice still fails here.
+ * client report of 17 Dec 2026 (R7: no « Total HT » before discount nor « Remise » row when the discount is 0).
+ * "structured-paid-fr" re-captured for the garage QA report of 18 Dec 2026 (RG14: the invoice converted from a quote
+ * prints « Devis : DEV-2026-004 » under the customer). Any other change to a standard invoice still fails here.
  */
 const EXPECTED_SHA256: Record<string, string> = {
   "plain-fr": "37c85ca814a9e37619802ca5ef82f1afe2b9061df55e0d04d95e794b0b3954ba",
-  "structured-paid-fr": "653fda9ab92145830ed66ba1f6fc49e828a2608eb4bb5602ffebd7ea7e810b6f",
+  "structured-paid-fr": "539024201dfc258b1ce94d755329d3551c48a16f967c678ad0fe247367ae1d78",
   "custom-fields-en": "8a051ac998cbba864110e726610d981ae2a0606f62644df20d043057c88570e9",
   "late-fees-en": "ce527f3bb043260c853586961f38a80bb8401cb20e83f9fa818ee90b07c17820",
 };

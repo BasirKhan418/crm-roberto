@@ -5,6 +5,7 @@ import Quote from '@/db/models/Quote';
 import { resolveCompanyOwnerUserId } from '@/db/repository/company-owner';
 import { getCompanyProfileByUserId } from '@/db/repository/cprofile';
 import { getQuoteById, updateQuoteStatusById } from '@/db/repository/quote';
+import { vehicleLabel } from '@/lib/vehicles/format';
 import { createActivityLog } from '@/db/repository/activity';
 import { trialEmailGate, trialQuotaGate } from '@/db/repository/trial';
 import { authorizeCompanyRoute } from '@/lib/company-route-access';
@@ -19,6 +20,13 @@ import { createI18nKey } from "@/lib/i18n/messages";
 import { unexpectedErrorMessage } from "@/lib/i18n/server-messages";
 
 export const runtime = 'nodejs';
+
+/** "AB-123-CD · Peugeot 308", or null without a vehicle. */
+function quoteVehicleText(snapshot: { plate?: string | null; make?: string | null; model?: string | null } | null | undefined): string | null {
+  if (!snapshot?.plate) return null;
+  const label = vehicleLabel(snapshot);
+  return label ? `${snapshot.plate} · ${label}` : snapshot.plate;
+}
 
 interface RouteParams {
   params: Promise<{ id: string }>;
@@ -238,6 +246,8 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
       clientCompanyName: quote.clientSnapshot.companyName ?? null,
       // v3 I25: the quote's subject in the e-mail subject and summary; replies go to the company.
       quoteSubject: quote.subject ?? null,
+      // Garage report 18 Dec 2026 (RG6): the vehicle in the e-mail summary, as on the PDF.
+      quoteVehicle: quoteVehicleText((quote as { vehicleSnapshot?: { plate?: string | null; make?: string | null; model?: string | null } | null }).vehicleSnapshot),
       replyTo: baseCompanyData?.businessEmail || null,
     };
 

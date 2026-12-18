@@ -17,7 +17,7 @@ export type TyreSetStatus = (typeof TYRE_SET_STATUSES)[number];
 export const TYRE_ACTIONS = ["store", "mount", "return", "dispose", "inspect"] as const;
 export type TyreAction = (typeof TYRE_ACTIONS)[number];
 
-export const TYRE_HISTORY_KINDS = ["created", "updated", "stored", "mounted", "returned", "disposed", "inspected", "moved"] as const;
+export const TYRE_HISTORY_KINDS = ["created", "updated", "stored", "mounted", "returned", "disposed", "inspected", "moved", "storage_invoiced"] as const;
 export type TyreHistoryKind = (typeof TYRE_HISTORY_KINDS)[number];
 
 /** Allowed moves: action → statuses it can start from, and the status it leads to. */

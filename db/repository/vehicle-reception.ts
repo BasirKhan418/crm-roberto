@@ -330,7 +330,8 @@ async function afterSignature(params: { companyId: ObjectIdT; report: ReceptionR
       }
       await Project.updateOne({ _id: report.projectId, companyId }, { $set: set });
     }
-    if (order.workflowStep === "scheduled") {
+    // Garage QA report 18 Dec 2026 (G1): an order without a step yet (older than the workflow) is moved as well.
+    if (!order.workflowStep || order.workflowStep === "scheduled") {
       const moved = await transitionRecord({
         companyId,
         entity: "project",

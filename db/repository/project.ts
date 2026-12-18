@@ -28,7 +28,8 @@ import { workItemProgressOf } from "@/db/repository/planning";
 import type { CustomFieldValues } from "@/lib/custom-fields/constants";
 import { escapeRegex } from "@/lib/custom-fields/values";
 import { createI18nKey, translate } from "@/lib/i18n/messages";
-import { DEFAULT_PROJECT_NUMBERING_PATTERN, renderNumber, validatePattern, type ResetPolicy } from "@/lib/numbering/pattern";
+import { usesVehiclesCompany } from "@/lib/industry/company-industry";
+import { DEFAULT_PROJECT_NUMBERING_PATTERN, GARAGE_PROJECT_NUMBERING_PATTERN, renderNumber, validatePattern, type ResetPolicy } from "@/lib/numbering/pattern";
 import { canDeleteProject, canTransitionProjectStatus, type ProjectStatusValue } from "@/lib/projects/status";
 import { projectReadOnlyFailure } from "@/lib/projects/write-guard";
 import { projectStep, statusForStep, stepForStatus } from "@/lib/projects/step-status";
@@ -211,7 +212,9 @@ export async function getProjectNumberingConfig(companyId: IdLike): Promise<{ pa
   const settings = await getCompanySettings(companyId);
   const configured = settings.numbering?.project;
   const resetPolicy: ResetPolicy = configured?.resetPolicy === "never" ? "never" : "yearly";
-  const pattern = configured?.pattern && validatePattern(configured.pattern, resetPolicy).ok ? configured.pattern : DEFAULT_PROJECT_NUMBERING_PATTERN;
+  let pattern = configured?.pattern && validatePattern(configured.pattern, resetPolicy).ok ? configured.pattern : DEFAULT_PROJECT_NUMBERING_PATTERN;
+  // Garage QA report 18 Dec 2026 (G9): a garage still on the default pattern numbers repair orders « OR-… ».
+  if (pattern === DEFAULT_PROJECT_NUMBERING_PATTERN && (await usesVehiclesCompany(companyId))) pattern = GARAGE_PROJECT_NUMBERING_PATTERN;
   return { pattern, resetPolicy };
 }
 
@@ -770,7 +773,7 @@ export async function softDeleteProject(params: {
 
 export type ProjectSummary = {
   project: ProjectView;
-  counts: { quotes: number; invoices: number; expenses: number; documents: number; openTasks: number; upcomingEvents: number };
+  counts: { quotes: number; invoices: number; expenses: number; documents: number; openTasks: number; upcomingEvents: number; /** Garage report 18 Dec 2026 (RG4): every live task of the project. */ tasks: number };
   links: {
     quotes: Array<Record<string, unknown>>;
     invoices: Array<Record<string, unknown>>;
@@ -786,8 +789,8 @@ export type ProjectSummary = {
  * their repositories so this file does not import them (no cycles); missing providers count 0.
  */
 type CountProvider = (companyId: mongoose.Types.ObjectId, projectId: mongoose.Types.ObjectId) => Promise<number>;
-const summaryCountProviders: Partial<Record<"documents" | "openTasks" | "upcomingEvents", CountProvider>> = {};
-export function registerProjectSummaryCount(key: "documents" | "openTasks" | "upcomingEvents", provider: CountProvider) {
+const summaryCountProviders: Partial<Record<"documents" | "openTasks" | "upcomingEvents" | "tasks", CountProvider>> = {};
+export function registerProjectSummaryCount(key: "documents" | "openTasks" | "upcomingEvents" | "tasks", provider: CountProvider) {
   summaryCountProviders[key] = provider;
 }
 
@@ -806,7 +809,7 @@ export async function getProjectSummary(params: {
   const expenseFilter = { companyId, projectId: String(projectId), deletedAt: null };
 
   const count = (key: keyof typeof summaryCountProviders) => summaryCountProviders[key]?.(companyId, projectId) ?? Promise.resolve(0);
-  const [quotes, invoices, expenses, attachments, quoteCount, invoiceCount, expenseCount, attachmentCount, documents, openTasks, upcomingEvents] =
+  const [quotes, invoices, expenses, attachments, quoteCount, invoiceCount, expenseCount, attachmentCount, documents, openTasks, upcomingEvents, tasks] =
     await Promise.all([
       Quote.find({ companyId, projectId }).sort({ date: -1 }).limit(LINK_LIMIT)
         .select("_id quoteNumber status date totalExcludingTax clientId").lean<Array<Record<string, unknown>>>(),
@@ -823,6 +826,7 @@ export async function getProjectSummary(params: {
       count("documents"),
       count("openTasks"),
       count("upcomingEvents"),
+      count("tasks"),
     ]);
 
   const sum = (rows: Array<Record<string, unknown>>, key: string, divisor = 1) =>
@@ -830,7 +834,7 @@ export async function getProjectSummary(params: {
 
   return {
     project,
-    counts: { quotes: quoteCount, invoices: invoiceCount, expenses: expenseCount, documents: documents + attachmentCount, openTasks, upcomingEvents },
+    counts: { quotes: quoteCount, invoices: invoiceCount, expenses: expenseCount, documents: documents + attachmentCount, openTasks, upcomingEvents, tasks },
     links: { quotes, invoices, expenses, attachments },
     totals: {
       quotesExclTax: sum(quotes, "totalExcludingTax", 100),

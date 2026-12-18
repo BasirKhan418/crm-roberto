@@ -9,7 +9,7 @@ export function BuildVersion() {
   const info = buildInfo()
   return (
     <p
-      className="truncate px-3 pb-2 text-[11px] leading-4 text-muted-foreground/80 group-data-[collapsible=icon]:hidden"
+      className="truncate px-3 pb-2 text-[11px] leading-4 text-muted-foreground group-data-[collapsible=icon]:hidden"
       title={`Version ${buildLabel(info)}`}
       data-testid="build-version"
       data-build-id={info.id}

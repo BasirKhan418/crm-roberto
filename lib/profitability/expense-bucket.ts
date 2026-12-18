@@ -17,6 +17,16 @@ const MATERIAL_CATEGORY_KEYS = new Set([
   "construction-materials",
   "materiaux-de-construction",
   "materiaux-construction",
+  // Garage report 18 Dec 2026 (RG20): parts bought for a repair are the garage's purchases (materials).
+  "spare-parts",
+  "pieces-detachees",
+  "pieces",
+  "parts",
+  "tyres",
+  "pneumatiques",
+  "pneus",
+  "oils-lubricants",
+  "huiles-et-lubrifiants",
 ]);
 
 export type ExpenseCategoryLike = {

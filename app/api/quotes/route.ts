@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 
 import { createActivityLog } from '@/db/repository/activity';
+import Invoice, { INVOICE_STATUS } from '@/db/models/Invoice';
 import Quote from '@/db/models/Quote';
 import { createQuote, listQuotes, type QuoteStatus } from '@/db/repository/quote';
 import { sourceProjectIdsByQuote } from '@/db/repository/quote-project';
@@ -67,10 +68,21 @@ export async function GET(request: NextRequest) {
     // Test report C5: the project created from each quote, so the list menu offers "Create project" or not and
     // hides "Convert to invoice" once the work is billed from the project.
     const projects = await sourceProjectIdsByQuote(auth.companyObjectId, result.items.map((item) => item._id));
+    // Garage report 18 Dec 2026 (RG15): the invoice NUMBER of each converted quote (drafts included: no number yet).
+    const invoiceIds = result.items.map((item) => (item as { invoiceId?: unknown }).invoiceId).filter(Boolean);
+    const invoiceNumbers = new Map(
+      invoiceIds.length
+        ? (
+            await Invoice.find({ _id: { $in: invoiceIds }, companyId: auth.companyObjectId, status: { $in: [...INVOICE_STATUS] } })
+              .select('_id invoiceNumber status')
+              .lean<Array<{ _id: unknown; invoiceNumber?: string | null; status?: string }>>()
+          ).map((row) => [String(row._id), row.status === 'draft' ? null : row.invoiceNumber ?? null])
+        : []
+    );
 
     return NextResponse.json({
       success: true,
-      data: result.items.map((item) => ({ ...item, sourceProjectId: projects.get(String(item._id)) ?? null })),
+      data: result.items.map((item) => ({ ...item, sourceProjectId: projects.get(String(item._id)) ?? null, invoiceNumber: invoiceNumbers.get(String((item as { invoiceId?: unknown }).invoiceId)) ?? null })),
       pagination: {
         page: result.page,
         limit: result.limit,
@@ -111,7 +123,7 @@ export async function POST(request: NextRequest) {
     // Garage sector: the vehicle is checked before the quote is written.
     const vehicle = await documentVehicle({ companyId: auth.companyObjectId, clientId: parsed.data.clientId, input: parsed.data, source: { kind: 'quote' } });
     if (!vehicle.ok) return vehicle.response;
-    const project = await documentProject({ companyId: auth.companyObjectId, clientId: parsed.data.clientId, projectId: requestedProjectId });
+    const project = await documentProject({ companyId: auth.companyObjectId, clientId: parsed.data.clientId, projectId: requestedProjectId, vehicleId: parsed.data.vehicleId ?? null });
     if (!project.ok) return project.response;
     {
       // Client report 18 Dec 2026 I4: no new quote is attached to a cancelled or closed project / repair order.

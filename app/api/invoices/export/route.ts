@@ -12,6 +12,8 @@ import { getInvoiceStatusLabel } from "@/lib/i18n/messages";
 import { invoiceSign, isCreditNote, isFullyCredited } from "@/lib/invoices/kind";
 import { invoiceBucketFilter, type InvoiceBucket } from "@/lib/invoices/list-stats";
 import { scopedFilter } from "@/lib/tenant";
+import { loadTerminologySources } from "@/db/repository/industry-templates";
+import { resolveTermOverride } from "@/lib/terminology";
 
 const STATUSES = ["draft", "unpaid", "partial_paid", "paid", "overdue"];
 const OBJECT_ID = /^[a-f0-9]{24}$/i;
@@ -54,6 +56,13 @@ export async function GET(request: NextRequest) {
       enrich: async (records, auth) => {
         const ids = records.map((record) => record._id).filter(Boolean);
         const projectIds = [...new Set(records.map((record) => (record.projectId ? String(record.projectId) : null)).filter(Boolean))];
+        // Garage report 18 Dec 2026 (G9): the project columns use the company's word (« Ordre de réparation » for a
+        // garage); a company without its own word keeps « Chantier » / "Project".
+        const sources = await loadTerminologySources(auth.companyId);
+        const exportProjectTerm = {
+          en: resolveTermOverride(sources, "project", "en") ?? "Project",
+          fr: resolveTermOverride(sources, "project", "fr") ?? "Chantier",
+        };
         const [paid, projects] = await Promise.all([
           ids.length
             ? Payment.aggregate<{ _id: unknown; total: number }>([
@@ -79,6 +88,7 @@ export async function GET(request: NextRequest) {
             exportRemaining: amountPaid === null ? null : Math.max(0, payableTotalOf(record) - amountPaid),
             exportProjectNumber: project?.number ?? "",
             exportProjectName: project?.name ?? "",
+            exportProjectTerm,
           };
         });
       },
@@ -98,8 +108,8 @@ export async function GET(request: NextRequest) {
               "Total TTC (EUR)": euros(signed(record, record.totalIncludingTax)),
               "Montant payé (EUR)": euros(record.exportAmountPaid),
               "Reste à payer (EUR)": euros(record.exportRemaining),
-              "N° chantier": record.exportProjectNumber ?? "",
-              Chantier: record.exportProjectName ?? "",
+              [`N° ${(record.exportProjectTerm?.fr ?? "Chantier").toLowerCase()}`]: record.exportProjectNumber ?? "",
+              [record.exportProjectTerm?.fr ?? "Chantier"]: record.exportProjectName ?? "",
             }
           : {
               Number: record.status === "draft" ? "Draft" : (record.invoiceNumber ?? ""),
@@ -114,8 +124,8 @@ export async function GET(request: NextRequest) {
               "Total incl. VAT (EUR)": euros(signed(record, record.totalIncludingTax)),
               "Amount paid (EUR)": euros(record.exportAmountPaid),
               "Remaining to pay (EUR)": euros(record.exportRemaining),
-              "Project number": record.exportProjectNumber ?? "",
-              Project: record.exportProjectName ?? "",
+              [`${record.exportProjectTerm?.en ?? "Project"} number`]: record.exportProjectNumber ?? "",
+              [record.exportProjectTerm?.en ?? "Project"]: record.exportProjectName ?? "",
             },
     });
   } catch (error) {

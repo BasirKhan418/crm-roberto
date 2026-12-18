@@ -50,7 +50,7 @@ export const CLAIM_DONE_STATUSES = ["refused", "settled", "closed"] as const sat
 export const CLAIM_DOCUMENT_KINDS = ["photo", "accident_report", "expert_report", "quotation", "correspondence", "invoice", "other"] as const;
 export type ClaimDocumentKind = (typeof CLAIM_DOCUMENT_KINDS)[number];
 
-export const CLAIM_HISTORY_KINDS = ["created", "updated", "status", "decision", "document", "email_import", "sent", "note", "invoice", "payment"] as const;
+export const CLAIM_HISTORY_KINDS = ["created", "updated", "status", "decision", "document", "email_import", "sent", "note", "invoice", "payment", "link_revoked"] as const;
 export type ClaimHistoryKind = (typeof CLAIM_HISTORY_KINDS)[number];
 
 /** Who pays the VAT of the insurer's share (company default, per-claim override). */

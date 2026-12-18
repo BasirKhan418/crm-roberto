@@ -9,7 +9,7 @@ import { resolveLocaleFromValue } from '@/lib/i18n/locale';
 import { authorizeCompanyRoute } from '@/lib/company-route-access';
 import { scopedFilter } from '@/lib/tenant';
 import { previewSendEmailTemplate } from '@/lib/company-settings/server';
-import { formatInvoiceDisplayNumber } from '@/lib/i18n/messages';
+import { formatInvoiceDisplayNumber, translate } from '@/lib/i18n/messages';
 import { createStageTimer } from '@/lib/diagnostics/stage-timer';
 import { sendInvoiceDocument, type InvoiceSendMode } from '@/lib/invoices/send-invoice';
 import { buildValidationError } from '@/utils/api/validation';
@@ -42,7 +42,7 @@ export async function GET(request: NextRequest, { params }: RouteParams) {
 
     await ConnectDb();
     const invoice = await Invoice.findOne(scopedFilter(auth.tenant, 'userId', { _id: id }))
-      .select('_id userId invoiceNumber dueDate totalIncludingTax retention invoiceKind creditedAmountExclTax creditedAmountInclTax totalExcludingTax clientSnapshot.fullName')
+      .select('_id userId status invoiceNumber dueDate totalIncludingTax retention invoiceKind creditedAmountExclTax creditedAmountInclTax totalExcludingTax clientSnapshot.fullName')
       .lean();
     if (!invoice) {
       return NextResponse.json({ success: false, message: createI18nKey("serverMessages.invoiceNotFound") }, { status: 404 });
@@ -61,6 +61,16 @@ export async function GET(request: NextRequest, { params }: RouteParams) {
     );
     const profile = companyResult.success ? (companyResult.profile as { companyName?: string | null; ownerName?: string | null }) : null;
 
+    // Garage report 18 Dec 2026 (RG12): a paid invoice is sent as a paid copy, with its own wording.
+    if ((invoice as { status?: string }).status === 'paid' && (invoice as { invoiceKind?: string | null }).invoiceKind !== 'credit_note') {
+      const number = formatInvoiceDisplayNumber(locale, invoice.invoiceNumber);
+      const amount = new Intl.NumberFormat(locale === 'fr' ? 'fr-FR' : 'en-GB', { style: 'currency', currency: 'EUR' }).format((invoice.totalIncludingTax ?? 0) / 100);
+      return NextResponse.json({
+        success: true,
+        subject: translate(locale, 'serverMessages.paidCopySubject', { number }),
+        body: translate(locale, 'serverMessages.paidCopyBody', { client: invoice.clientSnapshot?.fullName ?? '', number, amount }),
+      });
+    }
     const preview = await previewSendEmailTemplate({
       companyId: auth.companyId,
       kind: 'invoiceSend',

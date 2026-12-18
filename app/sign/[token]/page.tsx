@@ -84,6 +84,8 @@ interface SignQuotePayload {
   notes?: string | null;
   /** v3 I4/I26: terms of the work, as on the PDF. */
   subject?: string | null;
+  /** Garage report 18 Dec 2026 (RG6): the vehicle of the quote. */
+  vehicle?: { plate: string; label: string | null; mileageKm: number | null } | null;
   siteAddress?: string | null;
   plannedStartDate?: string | null;
   plannedEndDate?: string | null;
@@ -288,6 +290,7 @@ const signMessages = {
     downloadPdf: 'Download the PDF',
     termsTitle: 'Terms',
     subjectLabel: 'Subject',
+    vehicleLabel: 'Vehicle',
     siteAddressLabel: 'Site address',
     plannedDatesLabel: 'Planned dates',
     datesRange: (start: string | null, end: string | null) => [start ? `from ${start}` : '', end ? `to ${end}` : ''].filter(Boolean).join(' '),
@@ -441,6 +444,7 @@ const signMessages = {
     downloadPdf: 'T\u00e9l\u00e9charger le PDF',
     termsTitle: 'Conditions',
     subjectLabel: 'Objet',
+    vehicleLabel: 'Véhicule',
     siteAddressLabel: 'Adresse du chantier',
     plannedDatesLabel: 'Dates pr\u00e9vues',
     datesRange: (start: string | null, end: string | null) => [start ? `du ${start}` : '', end ? `au ${end}` : ''].filter(Boolean).join(' '),
@@ -666,6 +670,12 @@ export default function SignPage() {
   const termRows: TermRow[] = quote
     ? ([
         quote.subject ? { label: t.subjectLabel, value: quote.subject } : null,
+        quote.vehicle
+          ? {
+              label: t.vehicleLabel,
+              value: [quote.vehicle.plate, quote.vehicle.label, quote.vehicle.mileageKm != null ? `${new Intl.NumberFormat(locale).format(quote.vehicle.mileageKm)} km` : null].filter(Boolean).join(' · '),
+            }
+          : null,
         quote.siteAddress ? { label: t.siteAddressLabel, value: quote.siteAddress } : null,
         quote.plannedStartDate || quote.plannedEndDate
           ? { label: t.plannedDatesLabel, value: t.datesRange(formatDay(quote.plannedStartDate), formatDay(quote.plannedEndDate)) }

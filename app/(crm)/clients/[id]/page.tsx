@@ -88,6 +88,7 @@ import { canAccessCrmPath, hasModuleActionAccess, isNavPathHidden } from '@/lib/
 import type { PermissionModuleKey } from '@/lib/permissions';
 import { companyText } from '@/lib/i18n/company-text';
 import { BUSINESS_TIME_ZONE } from '@/lib/business-center/format';
+import { contactPersonName } from '@/lib/clients/attention';
 
 
 interface ClientRecord {
@@ -251,6 +252,7 @@ export default function ClientDetailPage({ params }: { params: Promise<{ id: str
       privatePhone: 'Private Phone',
       mobilePhone: 'Mobile Phone',
       jobTitle: 'Job title',
+      contactPerson: 'Contact person',
       website: 'Website',
       additionalDescription: 'Additional Description',
       name: 'Name',
@@ -346,6 +348,7 @@ export default function ClientDetailPage({ params }: { params: Promise<{ id: str
       privatePhone: 'T\u00e9l\u00e9phone priv\u00e9',
       mobilePhone: 'T\u00e9l\u00e9phone mobile',
       jobTitle: 'Fonction / poste',
+      contactPerson: 'Personne de contact',
       website: 'Site web',
       additionalDescription: 'Description compl\u00e9mentaire',
       name: 'Nom',
@@ -1013,6 +1016,10 @@ export default function ClientDetailPage({ params }: { params: Promise<{ id: str
                         <InfoRow label={t.companyNameLabel} value={client.companyName} />
                         <InfoRow label={t.vatNumber} value={client.vatNumber} />
                         <InfoRow label={t.rcsNumber} value={client.rcsNumber} />
+                        {/* Garage report 18 Dec 2026 (FG1): the company's contact person. */}
+                        {client.firstName || client.lastName ? (
+                          <InfoRow label={t.contactPerson} value={contactPersonName(client, locale === 'en' ? 'en' : 'fr')} />
+                        ) : null}
                         <InfoRow label={t.responsibleEmail} value={client.responsibleEmail || client.email} />
                         <InfoRow label={t.companyPhone} value={client.companyPhone || client.phone} />
                         <InfoRow label={t.mobilePhone} value={client.mobilePhone} />

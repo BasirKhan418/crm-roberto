@@ -39,7 +39,8 @@ export function TyreActionDialog({ set, action, onOpenChange, onDone }: { set: T
   const { locale } = useLocale();
   const t = tyreText(locale);
   const [location, setLocation] = useState(set.location ?? '');
-  const [mileage, setMileage] = useState('');
+  // Garage report 18 Dec 2026 (RG19): the vehicle's last mileage is prefilled (as for maintenance).
+  const [mileage, setMileage] = useState(set.vehicle?.mileageKm != null ? String(set.vehicle.mileageKm) : '');
   const [tread, setTread] = useState<string[]>([]);
   const [condition, setCondition] = useState<TyreCondition>(set.condition);
   const [note, setNote] = useState('');
@@ -154,7 +155,10 @@ export function TyreSwapDialog({ vehicleId, open, onOpenChange, onDone, initialM
   const candidates = (sets ?? []).filter((set) => set.status === 'stored');
   const [mountId, setMountId] = useState(initialMountId);
   const [location, setLocation] = useState('');
-  const [mileage, setMileage] = useState('');
+  // Garage report 18 Dec 2026 (RG19): the vehicle's last mileage is proposed until the user types one.
+  const [typedMileage, setMileage] = useState<string | null>(null);
+  const vehicleKm = (sets ?? []).find((item) => item.vehicle?.mileageKm != null)?.vehicle?.mileageKm ?? null;
+  const mileage = typedMileage ?? (vehicleKm != null ? String(vehicleKm) : '');
   const [reminderDate, setReminderDate] = useState('');
   const [notifyCustomer, setNotifyCustomer] = useState(false);
   const [errors, setErrors] = useState<Record<string, string>>({});

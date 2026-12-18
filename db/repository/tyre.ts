@@ -13,6 +13,7 @@ import mongoose from "mongoose";
 
 import ConnectDb from "@/db/connectDb";
 import Client from "@/db/models/Client";
+import Invoice from "@/db/models/Invoice";
 import Project from "@/db/models/Project";
 import TyreSet from "@/db/models/TyreSet";
 import User from "@/db/models/User";
@@ -62,6 +63,7 @@ export type TyreSetRow = {
   location?: string | null;
   storedAt?: Date | null;
   storageFeeCents?: number | null;
+  storageInvoices?: Array<{ periodStart: Date; invoiceId: ObjectId; at: Date }>;
   notes?: string | null;
   history?: HistoryRow[];
   createdAt?: Date;
@@ -74,7 +76,8 @@ export type TyreSetView = {
   _id: string;
   number: string;
   client: Ref;
-  vehicle: { _id: string; plate: string; label: string | null } | null;
+  /** Garage report 18 Dec 2026 (RG19): mileageKm = the vehicle's last reading, prefilled in the seasonal change. */
+  vehicle: { _id: string; plate: string; label: string | null; mileageKm: number | null } | null;
   season: TyreSeason;
   brand: string | null;
   model: string | null;
@@ -90,8 +93,10 @@ export type TyreSetView = {
   location: string | null;
   storedAt: string | null;
   storageFeeCents: number | null;
+  /** Garage report 18 Dec 2026 (FG3): the invoice of the current storage period (null = not invoiced yet). */
+  storageInvoice: { _id: string; invoiceNumber: string; status: string } | null;
   notes: string | null;
-  history: Array<{ _id: string; kind: TyreHistoryKind; at: string; by: Ref; from: string | null; to: string | null; location: string | null; mileageKm: number | null; project: { _id: string; number: string } | null; note: string | null }>;
+  history: Array<{ _id: string; kind: TyreHistoryKind; at: string; by: Ref; from: string | null; to: string | null; location: string | null; mileageKm: number | null; project: { _id: string; number: string } | null; note: string | null; treadDepthsMm: number[] }>;
   updatedAt: string | null;
 };
 
@@ -104,14 +109,22 @@ async function viewsOf(companyId: ObjectId, rows: TyreSetRow[], withHistory: boo
   const history = withHistory ? rows.flatMap((row) => row.history ?? []) : [];
   const userIds = ids(history.map((entry) => entry.by));
   const projectIds = ids(history.map((entry) => entry.projectId));
-  const [clients, vehicles, users, projects] = await Promise.all([
+  const periodInvoiceId = (row: TyreSetRow) => {
+    if (!row.storedAt) return null;
+    const entry = (row.storageInvoices ?? []).find((item) => new Date(item.periodStart).getTime() === new Date(row.storedAt as Date).getTime());
+    return entry ? String(entry.invoiceId) : null;
+  };
+  const invoiceIds = ids(rows.map(periodInvoiceId));
+  const [clients, vehicles, users, projects, invoices] = await Promise.all([
     clientIds.length ? Client.find({ _id: { $in: clientIds }, companyId }).select("fullName companyName").lean<Array<{ _id: ObjectId; fullName?: string; companyName?: string | null }>>() : [],
-    vehicleIds.length ? Vehicle.find({ _id: { $in: vehicleIds }, companyId }).select("plate make model").lean<Array<{ _id: ObjectId; plate: string; make?: string | null; model?: string | null }>>() : [],
+    vehicleIds.length ? Vehicle.find({ _id: { $in: vehicleIds }, companyId }).select("plate make model mileageKm").lean<Array<{ _id: ObjectId; plate: string; make?: string | null; model?: string | null; mileageKm?: number | null }>>() : [],
     userIds.length ? User.find({ _id: { $in: userIds }, companyId }).select("name").lean<Array<{ _id: ObjectId; name?: string }>>() : [],
     projectIds.length ? Project.find({ _id: { $in: projectIds }, companyId }).select("number").lean<Array<{ _id: ObjectId; number: string }>>() : [],
+    invoiceIds.length ? Invoice.find({ _id: { $in: invoiceIds }, companyId }).select("invoiceNumber status").lean<Array<{ _id: ObjectId; invoiceNumber: string; status: string }>>() : [],
   ]);
+  const invoiceOf = new Map(invoices.map((row) => [String(row._id), { _id: String(row._id), invoiceNumber: row.invoiceNumber, status: row.status }]));
   const clientName = new Map(clients.map((row) => [String(row._id), row.companyName || row.fullName || ""]));
-  const vehicleOf = new Map(vehicles.map((row) => [String(row._id), { _id: String(row._id), plate: row.plate, label: [row.make, row.model].filter(Boolean).join(" ") || null }]));
+  const vehicleOf = new Map(vehicles.map((row) => [String(row._id), { _id: String(row._id), plate: row.plate, label: [row.make, row.model].filter(Boolean).join(" ") || null, mileageKm: row.mileageKm ?? null }]));
   const userName = new Map(users.map((row) => [String(row._id), row.name ?? ""]));
   const projectNumber = new Map(projects.map((row) => [String(row._id), row.number]));
   const ref = (map: Map<string, string>, id: unknown): Ref => (id && map.has(String(id)) ? { _id: String(id), name: map.get(String(id)) as string } : null);
@@ -135,6 +148,7 @@ async function viewsOf(companyId: ObjectId, rows: TyreSetRow[], withHistory: boo
     location: row.location ?? null,
     storedAt: iso(row.storedAt),
     storageFeeCents: row.storageFeeCents ?? null,
+    storageInvoice: invoiceOf.get(periodInvoiceId(row) ?? "") ?? null,
     notes: row.notes ?? null,
     history: withHistory
       ? [...(row.history ?? [])]
@@ -150,6 +164,8 @@ async function viewsOf(companyId: ObjectId, rows: TyreSetRow[], withHistory: boo
             mileageKm: entry.mileageKm ?? null,
             project: entry.projectId && projectNumber.has(String(entry.projectId)) ? { _id: String(entry.projectId), number: projectNumber.get(String(entry.projectId)) as string } : null,
             note: entry.note ?? null,
+            // RG19: the tread values measured, shown in the history.
+            treadDepthsMm: Array.isArray((entry.data as { treadDepthsMm?: unknown } | null)?.treadDepthsMm) ? ((entry.data as { treadDepthsMm: number[] }).treadDepthsMm) : [],
           }))
       : [],
     updatedAt: iso(row.updatedAt),

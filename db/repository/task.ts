@@ -8,6 +8,7 @@
 import mongoose from "mongoose";
 
 import ConnectDb from "@/db/connectDb";
+import AuditLog from "@/db/models/AuditLog";
 import Client from "@/db/models/Client";
 import Expense from "@/db/models/Expense";
 import Invoice from "@/db/models/Invoice";
@@ -20,6 +21,7 @@ import User from "@/db/models/User";
 import { createActivityLog } from "@/db/repository/activity";
 import { recordAuditLog, recordEntityFieldDiff } from "@/db/repository/audit";
 import { projectVisibilityFilter } from "@/db/repository/project";
+import { advanceProjectStep } from "@/db/repository/project-auto-step";
 import { applyInitialWorkflowStep } from "@/db/repository/workflow";
 import { emitActivityChanged } from "@/lib/activity-events";
 import type { CustomFieldValues } from "@/lib/custom-fields/constants";
@@ -99,6 +101,11 @@ export type TaskDetail = TaskView & {
   related: { type: TaskRelatedType; _id: string; label: string } | null;
   /** Names of every user referenced by comments and delegations. */
   users: Record<string, string>;
+  /**
+   * Garage report 18 Dec 2026 (RG7): every recorded change of the task (status, title, dates, assignee, checklist…),
+   * newest first, from the audit log. Checklist values are summarised ("2/3").
+   */
+  history: Array<{ at: string; by: string | null; action: string; field: string | null; from: string | null; to: string | null }>;
 };
 
 const fail = (status: number, key: string, field?: string): Failure => ({
@@ -306,9 +313,14 @@ async function detail(companyId: ObjectIdT, scope: TenantScope, row: TaskRow, no
     ...(row.comments ?? []).map((comment) => comment.authorId),
     ...(row.delegation ?? []).flatMap((entry) => [entry.fromUserId, entry.toUserId, entry.byUserId]),
   ];
-  const [names, relatedRow] = await Promise.all([
+  const [names, relatedRow, logs] = await Promise.all([
     userNames(companyId, ids),
     row.relatedType && row.relatedId ? loadRelated(scope, row.relatedType, String(row.relatedId)) : Promise.resolve(null),
+    AuditLog.find({ companyId: String(companyId), entityType: "task", entityId: String(row._id), action: { $ne: "created" } })
+      .sort({ performedAt: -1 })
+      .limit(50)
+      .populate("performedBy", "name")
+      .lean<Array<{ performedAt?: Date; performedBy?: { name?: string } | null; action: string; fieldName?: string | null; oldValue?: unknown; newValue?: unknown }>>(),
   ]);
   return {
     ...view,
@@ -317,7 +329,35 @@ async function detail(companyId: ObjectIdT, scope: TenantScope, row: TaskRow, no
         ? { type: row.relatedType, _id: String(row.relatedId), label: relatedRow ? relatedLabel(row.relatedType, relatedRow) : "" }
         : null,
     users: Object.fromEntries(names),
+    history: logs.map((log) => ({
+      at: (log.performedAt ?? new Date(0)).toISOString(),
+      by: log.performedBy?.name ?? null,
+      action: log.action,
+      field: log.fieldName ?? null,
+      from: historyValue(log.oldValue),
+      to: historyValue(log.newValue),
+    })),
   };
+}
+
+/** A logged value as short text: dates as ISO, a checklist as "done/total", objects left out. */
+function historyValue(value: unknown): string | null {
+  if (value === null || value === undefined || value === "") return null;
+  // Field diffs store objects as JSON (lib/audit.ts normalizeValue).
+  if (typeof value === "string" && /^[[{]/.test(value)) {
+    try {
+      return historyValue(JSON.parse(value));
+    } catch {
+      return null;
+    }
+  }
+  if (Array.isArray(value)) {
+    const items = value as Array<{ done?: boolean }>;
+    return `${items.filter((item) => item?.done).length}/${items.length}`;
+  }
+  if (value instanceof Date) return value.toISOString();
+  if (typeof value === "object") return null;
+  return String(value).slice(0, 200);
 }
 
 // ── notifications ────────────────────────────────────────────────────────────
@@ -685,6 +725,11 @@ export async function setTaskStatus(params: {
     newValue: params.to,
     ipAddress: params.ipAddress,
   });
+  // Garage report 18 Dec 2026 (RG4): work started or finished on a task moves its project / repair order out of
+  // « Planifié » (forward only, never a finished, on-hold or cancelled one; never fails the status change).
+  if (existing.projectId && (params.to === "in_progress" || params.to === "done")) {
+    await advanceProjectStep({ companyId, projectId: existing.projectId, target: "task_progress", userId: params.access.userId });
+  }
   emitActivityChanged({ userId: params.access.userId, type: "updated" });
   return { success: true, data: await detail(companyId, params.scope, updated, now) };
 }
@@ -976,6 +1021,11 @@ export async function getTaskSupervision(params: { companyId: IdLike; from?: Dat
     unassignedOpen: facets.unassigned[0]?.n ?? 0,
     overdue: await enrich(companyId, facets.overdue as unknown as TaskRow[], now),
   };
+}
+
+/** Live (not cancelled) tasks of a project (project summary counter, garage report 18 Dec 2026 RG4). */
+export async function countProjectTasks(companyId: ObjectIdT, projectId: ObjectIdT): Promise<number> {
+  return Task.countDocuments({ companyId, projectId, deletedAt: null, status: { $ne: "cancelled" } });
 }
 
 /** Open tasks of a project (project summary counter, registered in lib/business-center/summary-counts.ts). */

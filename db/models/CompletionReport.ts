@@ -80,6 +80,8 @@ const GarageRestitutionSchema = new mongoose.Schema(
     finalMileageKm: { type: Number, default: null, min: 0, max: 5_000_000 },
     testDrive: { type: Boolean, default: null },
     testDriveNotes: { type: String, default: null, maxlength: 2000 },
+    /** Garage QA report 18 Dec 2026 (G1): keys handed back to the customer. */
+    keysHandedOver: { type: Boolean, default: null },
     recommendations: { type: String, default: null, maxlength: COMPLETION_TEXT_MAX },
   },
   { _id: false }

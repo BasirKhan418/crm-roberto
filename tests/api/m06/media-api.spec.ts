@@ -23,6 +23,7 @@ const sha = (body: Buffer) => createHash("sha256").update(body).digest("hex");
 const PHASE = z.enum(["before", "during", "after"]);
 const CATEGORY = z.enum(["progress", "defect", "incident", "unexpected", "delivery", "document", "other"]);
 const fileUrl = z.string().regex(/^\/api\/projects\/[a-f0-9]{24}\/media\/[a-f0-9]{24}\/file\?variant=(original|display|thumb)$/);
+const previewUrl = z.string().regex(/^\/api\/projects\/[a-f0-9]{24}\/media\/[a-f0-9]{24}\/file\?variant=preview$/);
 const mediaSchema = z
   .object({
     _id: z.string().regex(/^[a-f0-9]{24}$/),
@@ -47,7 +48,9 @@ const mediaSchema = z
     thumbnail: z.object({ width: z.number().int().nullable(), height: z.number().int().nullable() }).strict().nullable(),
     hasThumbnail: z.boolean(),
     hasDisplay: z.boolean(),
-    urls: z.object({ original: fileUrl.nullable(), display: fileUrl.nullable(), thumb: fileUrl.nullable() }).strict(),
+    /** Client report 18 Dec 2026 (I13): display / thumb point to the original (variant=preview) until processed. */
+    preview: z.boolean(),
+    urls: z.object({ original: fileUrl.nullable(), display: fileUrl.or(previewUrl).nullable(), thumb: fileUrl.or(previewUrl).nullable() }).strict(),
     processingStatus: z.enum(["pending", "ready", "failed"]),
     processingError: z.string().nullable(),
     capturedAt: z.string().datetime().nullable(),

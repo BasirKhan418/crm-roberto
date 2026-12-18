@@ -44,6 +44,8 @@ export type ClaimItem = ClaimListItem & {
   repairAmount?: number | null;
   decision?: { kind: ClaimDecision; decidedAt: string; decidedBy: Ref; approvedAmount: number | null; deductibleAmount: number | null; insurerAmount: number; customerAmount: number; reason: string | null } | null;
   decisionKind?: ClaimDecision | null;
+  /** Garage QA report 18 Dec 2026 (G6): the claim's invoices; an invoiced claim cannot be deleted. */
+  invoiceNumbers?: string[];
 };
 
 export type ClaimInput = {
@@ -176,6 +178,27 @@ export type ClaimBilling = {
 export function useClaimBilling(id: string | null) {
   const query = useSWR<{ success: boolean; item: ClaimBilling }>(id ? `/api/claims/${id}/billing` : null, fetchJson, { revalidateOnFocus: true });
   return { billing: query.data?.item ?? null, isLoading: query.isLoading, error: query.error as ApiError | undefined, mutate: query.mutate };
+}
+/** Garage QA report 18 Dec 2026 (G8): what « Facturer » will create (GET /api/claims/[id]/invoices/preview). */
+export type ClaimInvoicePreview = {
+  payer: 'insurer' | 'customer';
+  recipient: { name: string; address: string | null; email: string | null; vatNumber: string | null };
+  insured: string | null;
+  vehicle: string | null;
+  subject: string;
+  dueDate: string | null;
+  lines: Array<{ name: string; totalExcludingTax: number; vatRate: number; vatAmount: number; totalIncludingTax: number }>;
+  totals: { totalExcludingTax: number; totalVat: number; totalIncludingTax: number };
+  notes: string | null;
+};
+export async function previewClaimInvoice(id: string, payer: 'insurer' | 'customer', locale: 'en' | 'fr'): Promise<{ ok: true; item: ClaimInvoicePreview } | { ok: false; message: string }> {
+  try {
+    const response = await fetch(`/api/claims/${id}/invoices/preview?${new URLSearchParams({ payer, locale })}`);
+    const payload = (await response.json().catch(() => ({}))) as { item?: ClaimInvoicePreview; message?: string };
+    return response.ok && payload.item ? { ok: true, item: payload.item } : { ok: false, message: payload.message ?? `HTTP ${response.status}` };
+  } catch {
+    return { ok: false, message: 'common.genericErrorRefresh' };
+  }
 }
 export const invoiceClaimPayer = (id: string, payer: 'insurer' | 'customer', locale?: 'en' | 'fr') =>
   sendBusinessRequest<{ item: { invoiceId: string; invoiceNumber: string; claim: ClaimItem } }>(`/api/claims/${id}/invoices`, 'POST', { payer, locale });

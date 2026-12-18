@@ -409,6 +409,16 @@ async function applyQuotePaymentSchedule(params: {
  * index {companyId, sourceQuoteId}: an existing project is returned with alreadyExisted: true, also when two
  * calls race (the loser's transaction aborts on the index).
  */
+/** Hours of the quote lines priced by the hour (unit h / heure / hour), null when none. Pure. */
+export function labourHoursOf(lines: unknown): number | null {
+  const items = Array.isArray(lines) ? (lines as Array<{ unit?: string | null; quantity?: number | null; lineType?: string | null }>) : [];
+  const HOUR_UNITS = new Set(["h", "hr", "hrs", "heure", "heures", "hour", "hours"]);
+  const hours = items
+    .filter((line) => line.lineType !== "free_text" && HOUR_UNITS.has(String(line.unit ?? "").trim().toLowerCase().replace(/\.$/, "")))
+    .reduce((sum, line) => sum + (Number.isFinite(Number(line.quantity)) ? Number(line.quantity) : 0), 0);
+  return hours > 0 ? Math.round(hours * 100) / 100 : null;
+}
+
 export async function createProjectFromQuote(params: {
   companyId: IdLike;
   scope: TenantScope;
@@ -534,7 +544,8 @@ export async function createProjectFromQuote(params: {
             endDate: params.input.endDate !== undefined ? params.input.endDate : quote.plannedEndDate ?? null,
             supervisorId: supervisorId ?? null,
             teamUserIds: params.input.teamUserIds ?? [],
-            budget: { amountExclTax: budgetEuros, hours: null },
+            // Garage report 18 Dec 2026 (FG2): a repair order's planned time = the labour hours of its quote.
+            budget: { amountExclTax: budgetEuros, hours: quote.vehicleId ? labourHoursOf(quote.lineItems) : null },
           },
           customFields: params.customFields,
           session,

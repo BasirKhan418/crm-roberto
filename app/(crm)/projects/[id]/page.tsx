@@ -21,6 +21,7 @@ import { ProjectStatusControl } from '@/components/projects/ProjectStatusControl
 import { ProjectTimeTab } from '@/components/projects/ProjectTimeTab';
 import { SubmittedQuoteEntry, type SubmittedQuote } from '@/components/projects/SubmittedQuoteEntry';
 import { WorkItemsTab } from '@/components/projects/work-items-tab';
+import { RepairOrderNextStepHint } from '@/components/garage/RepairOrderNextStepHint';
 import { TaskDetailPanel } from '@/components/tasks/TaskDetailPanel';
 import { TaskWorkspace } from '@/components/tasks/TaskWorkspace';
 import { useLocale } from '@/components/providers/locale-provider';
@@ -311,6 +312,19 @@ export default function ProjectDetailPage() {
               <p>{termLabel(translate(locale, `projects.readOnlyBanner.${project.status === 'cancelled' ? 'cancelledBody' : 'completedBody'}`), 'project')}</p>
             </div>
           </div>
+        ) : null}
+
+        {usesVehicles(user) && !readOnly ? (
+          <RepairOrderNextStepHint
+            projectId={project._id}
+            status={project.status}
+            step={project.workflowStep}
+            issuedInvoices={(summary?.links.invoices ?? []).filter((row) => row.status !== 'draft' && row.invoiceKind !== 'credit_note').length}
+            openTasks={summary?.counts.openTasks ?? 0}
+            tasks={summary?.counts.tasks ?? 0}
+            canEdit={canEdit}
+            onChanged={mutate}
+          />
         ) : null}
 
         <Tabs value={tab} onValueChange={selectTab} className="gap-4">

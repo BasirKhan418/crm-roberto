@@ -22,6 +22,7 @@ import { withProjectTermLabel } from '@/lib/pdf/project-billing-terms';
 import { scopedFilter, type TenantScope } from '@/lib/tenant';
 import { buildInvoicePayUrl, isTokenExpired } from '@/lib/tokens';
 import { supplySplitFor } from '@/lib/vehicles/supply-split-server';
+import { loadAttentionLine } from '@/lib/clients/attention-server';
 
 export type RenderedPdf = { buffer: Buffer; fileName: string };
 
@@ -38,7 +39,7 @@ export async function renderInvoicePdf(params: {
 
     const invoice = await Invoice.findOne(scopedFilter(params.tenant, 'userId', { _id: params.invoiceId }))
       .select(
-        `_id userId invoiceNumber quoteNumber date dueDate status lineItems totalExcludingTax totalVat totalIncludingTax globalDiscountExcludingTax creditedAmountInclTax depositPercentage notes paymentToken paymentTokenExpiry clientSnapshot ownerSnapshot creditNoteOfInvoiceId customFields companyId vehicleId vehicleSnapshot ${PROJECT_BILLING_PDF_FIELDS}`
+        `_id userId clientId invoiceNumber quoteNumber subject claimId date dueDate status lineItems totalExcludingTax totalVat totalIncludingTax globalDiscountExcludingTax creditedAmountInclTax depositPercentage notes paymentToken paymentTokenExpiry clientSnapshot ownerSnapshot creditNoteOfInvoiceId customFields companyId vehicleId vehicleSnapshot ${PROJECT_BILLING_PDF_FIELDS}`
       )
       .lean();
 
@@ -148,8 +149,11 @@ export async function renderInvoicePdf(params: {
         quoteNumber: invoice.quoteNumber ?? null,
         date: invoice.date,
         dueDate: invoice.dueDate ?? null,
-        clientSnapshot: extractClientSnapshot(invoice.clientSnapshot),
+        clientSnapshot: { ...extractClientSnapshot(invoice.clientSnapshot), attention: await loadAttentionLine(invoice.companyId, invoice.clientId, locale) },
         ownerSnapshot: ownerSnapshot?.fullName ? { fullName: String(ownerSnapshot.fullName), companyName: ownerSnapshot.companyName ?? null } : null,
+        // Garage QA report 18 Dec 2026 (G9, RG14): who the owner line is, and the subject.
+        ownerRole: (invoice as { claimId?: unknown }).claimId ? 'insured' : invoice.vehicleId ? 'client' : 'owner',
+        subject: (invoice as { subject?: string | null }).subject ?? null,
         lineItems: computedLineItems,
         totalExcludingTaxBeforeDiscount,
         totalDiscountExcludingTax,

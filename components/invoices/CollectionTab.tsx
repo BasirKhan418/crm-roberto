@@ -291,10 +291,15 @@ export default function CollectionTab({
   // « Actif » next to « Non planifié ».
   const dueDayOffset = getInvoiceDueDayOffset(dueDate ?? null);
   const isOverdue = dueDayOffset !== null && dueDayOffset > 0;
-  const awaitingDueDate = !isDisabled && dueDayOffset !== null && dueDayOffset <= 0 && currentLevel < 1;
+  // Garage report 18 Dec 2026 (RG12): a paid invoice has no reminder to wait for: they are stopped.
+  const awaitingDueDate = !isDisabled && !isInvoicePaid && dueDayOffset !== null && dueDayOffset <= 0 && currentLevel < 1;
   const dueDateLabel = dueDate ? formatSentDate(dueDate) : '';
 
-  const statusLabel = isDisabled
+  const statusLabel = isInvoicePaid
+    ? locale === 'fr'
+      ? 'Arrêtées (facture payée)'
+      : 'Stopped (invoice paid)'
+    : isDisabled
     ? t('reminders.simpleStatus.inactive')
     : awaitingDueDate
       ? locale === 'fr'
@@ -302,7 +307,7 @@ export default function CollectionTab({
         : 'Waiting for the due date'
       : t('reminders.simpleStatus.active');
 
-  const statusBadgeClass = isDisabled
+  const statusBadgeClass = isDisabled || isInvoicePaid
     ? 'bg-slate-100 text-slate-700'
     : 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-300';
 
@@ -325,6 +330,9 @@ export default function CollectionTab({
   }, [currentLevel, formatSentDate, reminderState?.formalNoticeSentAt, reminderState?.lastSentAt, t]);
 
   const nextScheduledLabel = useMemo(() => {
+    if (isInvoicePaid) {
+      return locale === 'fr' ? 'La facture est payée : aucune relance ne sera envoyée.' : 'The invoice is paid: no reminder will be sent.';
+    }
     if (isDisabled) {
       return t('reminders.simpleStatus.disabledDescription');
     }
@@ -344,8 +352,19 @@ export default function CollectionTab({
     }
 
     const diffDays = Math.max(0, Math.ceil((nextDate.getTime() - Date.now()) / 86400000));
-    return t('reminders.nextScheduled', { days: diffDays });
-  }, [awaitingDueDate, currentLevel, dueDateLabel, isDisabled, locale, reminderState?.nextScheduledAt, t]);
+    // Garage report 18 Dec 2026 (RG17): the rule, explicitly: reminder N = due date + its delay (Settings → Reminders).
+    const due = dueDate ? new Date(dueDate) : null;
+    const offsetDays = due && Number.isFinite(due.getTime()) ? Math.round((nextDate.getTime() - due.getTime()) / 86400000) : null;
+    const level = Math.min(4, currentLevel + 1);
+    const nextLabel = formatSentDate(nextDate);
+    const rule =
+      offsetDays !== null && dueDateLabel
+        ? locale === 'fr'
+          ? ` — le ${nextLabel} : relance ${level} = échéance (${dueDateLabel}) + ${offsetDays} jour${offsetDays > 1 ? 's' : ''}`
+          : ` — on ${nextLabel}: reminder ${level} = due date (${dueDateLabel}) + ${offsetDays} day${offsetDays === 1 ? '' : 's'}`
+        : '';
+    return `${t('reminders.nextScheduled', { days: diffDays })}${rule}`;
+  }, [awaitingDueDate, currentLevel, dueDate, dueDateLabel, formatSentDate, isDisabled, isInvoicePaid, locale, reminderState?.nextScheduledAt, t]);
 
   const statusDetailsNode = (
     <div className="min-w-0 space-y-1">

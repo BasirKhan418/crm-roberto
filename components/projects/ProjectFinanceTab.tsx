@@ -69,8 +69,15 @@ export function ProjectFinanceTab({ projectId }: { projectId: string }) {
       key: 'budget',
       label: p('budgetUsedPct'),
       value: profitability.budgetExclTax === null ? p('ui.noBudget') : percentText(profitability.budgetUsedPct, locale, empty),
+      // Garage report 18 Dec 2026 (RG21): the basis of the percentage, written out (total cost ÷ budget excl. VAT).
+      hint:
+        profitability.budgetExclTax === null ? null : (
+          <span data-testid="finance-budget-basis">
+            <MoneyOrHidden euros={profitability.totalCost} /> / <MoneyOrHidden euros={profitability.budgetExclTax} /> {locale === 'fr' ? 'HT (coût total ÷ budget)' : 'excl. VAT (total cost ÷ budget)'}
+          </span>
+        ),
     },
-  ];
+  ] as Array<{ key: string; label: string; value: React.ReactNode; badge?: boolean; hint?: React.ReactNode }>;
 
   const chartData = BREAKDOWN.map((item) => ({ key: item.key, label: p(item.key), value: profitability[item.key], fill: item.color }));
   const chartConfig = Object.fromEntries(chartData.map((item) => [item.key, { label: item.label, color: item.fill }])) satisfies ChartConfig;
@@ -100,6 +107,7 @@ export function ProjectFinanceTab({ projectId }: { projectId: string }) {
               ) : null}
             </p>
             <p className="mt-1 text-xl font-semibold tabular-nums">{kpi.value}</p>
+            {kpi.hint ? <p className="mt-0.5 text-[11px] text-muted-foreground tabular-nums">{kpi.hint}</p> : null}
           </div>
         ))}
       </div>

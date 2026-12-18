@@ -7,6 +7,7 @@
  * - maintenance reminders: completing a recurring one creates the next (months and km), archiving cancels them;
  * - vehicle documents are client attachments tagged with the vehicle and a category.
  */
+import { addMonths } from "@/lib/vehicles/format";
 import mongoose from "mongoose";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -204,7 +205,7 @@ describe("documents with a vehicle", () => {
 });
 
 describe("maintenance reminders", () => {
-  it("completing a recurring reminder creates the next one (months from the due date, km from the reading)", async () => {
+  it("completing a recurring reminder creates the next one (months from the day it was done, km from the reading: garage report G5)", async () => {
     const clio = await newVehicle({ clientId: martin, plate: "AB-123-CD", mileageKm: 58000 });
     const created = await createReminderRoute(
       request(`/api/vehicles/${clio._id}/reminders`, "POST", { kind: "service", dueDate: "2027-03-15", dueMileageKm: 60000, intervalMonths: 12, intervalKm: 15000, notifyCustomer: true }),
@@ -219,7 +220,8 @@ describe("maintenance reminders", () => {
     const result = await done.json();
     expect(result.item).toMatchObject({ status: "done", completedMileageKm: 59800 });
     expect(result.next).toMatchObject({ kind: "service", status: "open", dueMileageKm: 74800, intervalMonths: 12, notifyCustomer: true });
-    expect(result.next.dueDate.slice(0, 10)).toBe("2028-03-15");
+    // Garage report 18 Dec 2026 (G5): done early (before 2027-03-15) → next = completion day + 12 months.
+    expect(result.next.dueDate.slice(0, 10)).toBe(addMonths(new Date(), 12).toISOString().slice(0, 10));
     expect((await Vehicle.findById(clio._id).lean<{ mileageKm: number }>())!.mileageKm).toBe(59800);
 
     // A closed reminder cannot be completed twice.

@@ -15,6 +15,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Textarea } from '@/components/ui/textarea';
 import { apiFieldErrors, apiMessageText } from '@/hooks/business-query';
 import { sendClaimDocuments, type ClaimDocumentItem, type ClaimItem, type ClaimSendBody } from '@/hooks/useClaims';
+import { PORTAL_CLAIM_DEFAULT_DAYS } from '@/lib/garage/portal';
 
 const EXPIRY_DAYS = [3, 7, 14, 30] as const;
 type Recipient = ClaimSendBody['recipient'];
@@ -34,7 +35,8 @@ export function ClaimSendDialog({ claim, documents, onSent }: { claim: ClaimItem
   const [to, setTo] = useState('');
   const [selected, setSelected] = useState<string[]>([]);
   const [message, setMessage] = useState('');
-  const [days, setDays] = useState<number>(7);
+  // Garage report 18 Dec 2026 (RG10): same default duration as « Nouveau lien » (PORTAL_CLAIM_DEFAULT_DAYS).
+  const [days, setDays] = useState<number>(PORTAL_CLAIM_DEFAULT_DAYS);
   const [attach, setAttach] = useState(false);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [sending, setSending] = useState(false);
@@ -44,7 +46,7 @@ export function ClaimSendDialog({ claim, documents, onSent }: { claim: ClaimItem
     setTo(emailOf(claim, initialRecipient));
     setSelected(documents.map((document) => document._id));
     setMessage('');
-    setDays(7);
+    setDays(PORTAL_CLAIM_DEFAULT_DAYS);
     setAttach(false);
     setErrors({});
   }
