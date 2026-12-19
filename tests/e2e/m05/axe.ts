@@ -32,6 +32,8 @@ export async function expectNoSeriousViolations(page: Page, label: string, inclu
 /** Presses Tab until `testId` has the focus (max `limit` presses). */
 export async function tabUntilFocused(page: Page, testId: string, limit = 30): Promise<boolean> {
   const target = page.getByTestId(testId);
+  // A dialog may already have put the focus on the field (first field focused on open): that counts as reached.
+  if (await target.evaluate((element) => element === document.activeElement).catch(() => false)) return true;
   for (let presses = 0; presses < limit; presses += 1) {
     await page.keyboard.press("Tab");
     if (await target.evaluate((element) => element === document.activeElement).catch(() => false)) return true;

@@ -427,6 +427,25 @@ export async function createClaim(params: { companyId: ObjectId; actor: ClaimAct
 
 const UPDATABLE = ["type", "policyNumber", "claimReference", "accidentDate", "accidentPlace", "circumstances", "thirdParty", "expertReference", "expertiseAt", "vatTreatment"] as const;
 
+/**
+ * Garage browser re-test 19 Dec 2026 (RG9): the history names only the fields whose value really changed (the details
+ * form sends every field). Dates, ids and small objects (third party) are compared by value.
+ */
+function sameClaimValue(before: unknown, after: unknown): boolean {
+  const norm = (value: unknown): unknown => {
+    if (value === undefined || value === null || value === "") return null;
+    if (value instanceof Date) return value.getTime();
+    if (typeof value === "string" && /^\d{4}-\d{2}-\d{2}/.test(value) && !Number.isNaN(Date.parse(value))) return Date.parse(value);
+    if (typeof value === "object" && value !== null && "toHexString" in value) return String(value);
+    if (typeof value === "object") {
+      const entries = Object.entries(value as Record<string, unknown>).filter(([key]) => key !== "_id").map(([key, inner]) => [key, norm(inner)] as const).filter(([, inner]) => inner !== null);
+      return entries.length === 0 ? null : JSON.stringify(Object.fromEntries(entries.sort(([a], [b]) => a.localeCompare(b))));
+    }
+    return value;
+  };
+  return norm(before) === norm(after);
+}
+
 export async function updateClaim(params: { companyId: ObjectId; actor: ClaimActor; id: string; input: UpdateClaimInput }): Promise<ClaimResult<ClaimView>> {
   const { companyId, actor, input } = params;
   const row = await loadClaim(companyId, actor, params.id);
@@ -434,18 +453,18 @@ export async function updateClaim(params: { companyId: ObjectId; actor: ClaimAct
   const set: Record<string, unknown> = {};
   const changed: string[] = [];
   for (const key of UPDATABLE) {
-    if (input[key] === undefined) continue;
+    if (input[key] === undefined || sameClaimValue((row as Record<string, unknown>)[key], input[key])) continue;
     set[key] = input[key] ?? null;
     changed.push(key);
   }
   for (const key of ["insurerId", "expertId"] as const) {
-    if (input[key] === undefined) continue;
+    if (input[key] === undefined || sameClaimValue(row[key] ? String(row[key]) : null, input[key])) continue;
     const failure = await checkContact(companyId, input[key], key);
     if (failure) return failure;
     set[key] = input[key] ? toId(input[key] as string) : null;
     changed.push(key);
   }
-  if (input.projectId !== undefined) {
+  if (input.projectId !== undefined && !sameClaimValue(row.projectId ? String(row.projectId) : null, input.projectId)) {
     if (actor.projectIds && !input.projectId) return fail(400, "garage.claims.errors.projectRequired", "projectId");
     const failure = await checkProject(companyId, actor, input.projectId, row.clientId, row.vehicleId, String(input.projectId ?? "") === String(row.projectId ?? ""));
     if (failure) return failure;

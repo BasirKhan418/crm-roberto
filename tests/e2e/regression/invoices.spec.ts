@@ -40,7 +40,10 @@ test.describe("invoices (regression)", () => {
       });
       await page.goto(`/pay/${seed.alphaPayToken}`);
       await expect(page.getByText(INVOICE_1).filter({ visible: true }).first()).toBeVisible();
-      await expect(page.getByRole("button", { name: "Pay securely" })).toBeVisible();
+      // Client report 18 Dec 2026 (dc2bb824): without a Stripe account (the seed company has none) the link opens the
+      // bank transfer page: IBAN and reference, no card button and no call to Stripe.
+      await expect(page.getByRole("heading", { name: "Pay by bank transfer" })).toBeVisible();
+      await expect(page.getByRole("button", { name: "Pay securely" })).toHaveCount(0);
       expect(stripeCalls).toEqual([]);
     });
 

@@ -56,6 +56,13 @@ export function ClaimFormDialog({ open, onOpenChange, defaults }: { open: boolea
   // A vehicle given by the caller (vehicle page, repair order) is prefilled once its list has loaded (adjusted during
   // render, once per vehicle).
   const [prefilledFor, setPrefilledFor] = useState<string | null>(null);
+  // Garage browser re-test 19 Dec 2026: a customer with exactly one vehicle gets it selected (with its insurer and
+  // policy), so the user does not have to pick the only choice. Done once per customer.
+  const [autoPickedFor, setAutoPickedFor] = useState<string | null>(null);
+  if (clientId && !vehicleId && autoPickedFor !== clientId && vehicles && vehicles.length === 1) {
+    setAutoPickedFor(clientId);
+    setVehicleId(vehicles[0]._id);
+  }
   const preselected = vehicleId && prefilledFor !== vehicleId ? (vehicles ?? []).find((item) => item._id === vehicleId) : undefined;
   if (preselected) {
     setPrefilledFor(vehicleId);

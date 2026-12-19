@@ -79,8 +79,14 @@ export function ProjectOverviewTab({
             </Info>
           ) : null}
           <Info label={t('manager')}>{project.supervisor?.name ?? notSet}</Info>
-          <Info label={t('startDate')}>{formatDay(locale, project.startDate) || notSet}</Info>
-          <Info label={t('endDate')}>{formatDay(locale, project.endDate) || notSet}</Info>
+          {/* Garage browser re-test 19 Dec 2026 (RG3): a repair order shows its arrival / expected end / pickup
+              (repair order summary below), not a second set of dates. */}
+          {usesVehicles(me) ? null : (
+            <>
+              <Info label={t('startDate')}>{formatDay(locale, project.startDate) || notSet}</Info>
+              <Info label={t('endDate')}>{formatDay(locale, project.endDate) || notSet}</Info>
+            </>
+          )}
           {project.budget?.amountExclTax !== undefined ? (
             <Info label={t('budgetAmount')}>
               {typeof project.budget?.amountExclTax === 'number' && project.budget.amendmentsExclTax ? (

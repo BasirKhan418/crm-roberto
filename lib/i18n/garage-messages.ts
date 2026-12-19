@@ -765,6 +765,7 @@ const en = {
         invoiced: 'Storage invoiced: {number}',
         noFee: 'Enter the storage fee per season to invoice it.',
         line: 'Tyre storage {season} ({number}{details}) since {date}',
+        subject: 'Tyre storage {season} – {number}',
       },
       swap: {
         title: 'Seasonal swap',
@@ -1798,6 +1799,7 @@ const fr: typeof en = {
         invoiced: 'Stockage facturé : {number}',
         noFee: 'Indiquez les frais de stockage par saison pour pouvoir le facturer.',
         line: 'Gardiennage pneumatiques {season} ({number}{details}) depuis le {date}',
+        subject: 'Gardiennage pneumatiques {season} – {number}',
       },
       swap: {
         title: 'Changement saisonnier',

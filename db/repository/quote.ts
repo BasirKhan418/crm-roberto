@@ -599,7 +599,7 @@ export const listQuotes = async (
     .sort(sortOptions)
     .skip(skip)
     .limit(limit)
-    .select('_id quoteNumber date status signedStatus convertedToInvoice invoiceId rejectionAcknowledgedAt signedAt updatedAt clientId clientSnapshot.fullName clientSnapshot.email totalExcludingTax totalVat totalIncludingTax statusHistory.to statusHistory.changedAt subject customFields workflowStep vehicleId vehicleSnapshot.plate vehicleSnapshot.make vehicleSnapshot.model')
+    .select('_id quoteNumber date status signedStatus convertedToInvoice invoiceId rejectionAcknowledgedAt signedAt updatedAt clientId clientSnapshot.fullName clientSnapshot.email totalExcludingTax totalVat totalIncludingTax statusHistory.to statusHistory.changedAt subject customFields workflowStep projectId vehicleId vehicleSnapshot.plate vehicleSnapshot.make vehicleSnapshot.model')
     .lean();
 
   const items = (quotes as (QuoteListQueryRecord & { subject?: string | null })[]).map((quote) => {
@@ -633,6 +633,8 @@ export const listQuotes = async (
     },
     // Garage report 18 Dec 2026 (RG6): the vehicle of the quote in the list.
     vehicleId: (quote as { vehicleId?: unknown }).vehicleId ? String((quote as { vehicleId?: unknown }).vehicleId) : null,
+    // Garage browser re-test 19 Dec 2026: the order the quote was made for (the list opens it instead of « create »).
+    projectId: (quote as { projectId?: unknown }).projectId ? String((quote as { projectId?: unknown }).projectId) : null,
     vehicleSnapshot: (() => {
       const snapshot = (quote as { vehicleSnapshot?: { plate?: string | null; make?: string | null; model?: string | null } | null }).vehicleSnapshot;
       return snapshot?.plate ? { plate: snapshot.plate, make: snapshot.make ?? null, model: snapshot.model ?? null } : null;

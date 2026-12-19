@@ -56,6 +56,7 @@ export function VehiclePicker({
   idPrefix = 'doc',
   currentLabel,
   className,
+  autoSelectSingle = false,
 }: {
   clientId: string | null | undefined;
   value: VehiclePickerValue;
@@ -65,6 +66,8 @@ export function VehiclePicker({
   /** Label of the document's current vehicle when it is no longer listed (archived): kept selectable. */
   currentLabel?: string | null;
   className?: string;
+  /** New document: a customer with exactly one vehicle gets it selected (with its mileage), once per customer. */
+  autoSelectSingle?: boolean;
 }) {
   const { locale } = useLocale();
   const { user } = useAuthMe();
@@ -90,6 +93,16 @@ export function VehiclePicker({
     previousClient.current = clientId;
     if (hadClient && value.vehicleId) onChange(emptyVehicleValue);
   }, [clientId, value.vehicleId, onChange]);
+
+  // Garage browser re-test 19 Dec 2026 (RG3): the only vehicle of the customer is proposed by default.
+  const autoPickedFor = useRef<string | null>(null);
+  useEffect(() => {
+    if (!autoSelectSingle || !clientId || value.vehicleId || autoPickedFor.current === clientId) return;
+    if (!vehicles || vehicles.length !== 1) return;
+    autoPickedFor.current = clientId;
+    const only = vehicles[0];
+    onChange({ vehicleId: only._id, mileageKm: only.mileageKm != null ? String(only.mileageKm) : '' });
+  }, [autoSelectSingle, clientId, value.vehicleId, vehicles, onChange]);
 
   if (!enabled) return null;
   const selected = vehicles?.find((vehicle) => vehicle._id === value.vehicleId) ?? null;

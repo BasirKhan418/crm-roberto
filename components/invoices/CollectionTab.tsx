@@ -709,7 +709,7 @@ export default function CollectionTab({
             size="sm"
             variant="outline"
             className="h-8 w-full sm:w-auto"
-            disabled={updatingState || isDisabled || currentLevel >= 3}
+            disabled={updatingState || isDisabled || isInvoicePaid || currentLevel >= 3}
             onClick={() => void skipNextReminder()}
           >
             <ForwardIcon className="size-3.5" />
@@ -759,7 +759,7 @@ export default function CollectionTab({
             type="button"
             variant="outline"
             className="w-full sm:w-auto"
-            disabled={updatingState || isDisabled || currentLevel >= 3}
+            disabled={updatingState || isDisabled || isInvoicePaid || currentLevel >= 3}
             onClick={() => void skipNextReminder()}
           >
             <ForwardIcon className="size-4" />

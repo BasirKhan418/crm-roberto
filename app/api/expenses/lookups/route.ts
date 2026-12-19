@@ -6,7 +6,7 @@ import Client from "@/db/models/Client";
 import Invoice from "@/db/models/Invoice";
 import Supplier from "@/db/models/Supplier";
 import { createSupplier } from "@/db/repository/supplier";
-import { listExpenseCategories } from "@/db/repository/expenseCategory";
+import { ensureDefaultExpenseCategories, listExpenseCategories } from "@/db/repository/expenseCategory";
 import {
   createExpenseInlineSupplierSchema,
   expenseLookupQuerySchema,
@@ -79,7 +79,9 @@ export async function GET(request: NextRequest) {
     }
     const tenant = await loadTenantScope(companyId);
 
-    const categoriesPromise = listExpenseCategories(auth.context.user.companyId || "", false);
+    // Garage browser re-test 19 Dec 2026 (G9): the form's first load also gets the default (and garage) categories,
+    // like GET /api/expenses/categories; before, a company whose categories were never listed saw an empty list.
+    const categoriesPromise = ensureDefaultExpenseCategories(auth.context.user.companyId || "").then(() => listExpenseCategories(auth.context.user.companyId || "", false));
 
     const suppliersPromise = Supplier.find(scopedFilter(tenant, "user", {
       ...(search

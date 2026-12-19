@@ -17,6 +17,7 @@ import { Label } from '@/components/ui/label';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Textarea } from '@/components/ui/textarea';
 import { apiFieldErrors, apiMessageText, sendBusinessRequest } from '@/hooks/business-query';
+import { useProject } from '@/hooks/useProject';
 import { useAuthMe } from '@/hooks/useAuthMe';
 import { useVehicleReception, type ReceptionDamage, type VehicleReceptionItem } from '@/hooks/useVehicleReception';
 import { RECEPTION_ACCESSORIES, RECEPTION_DAMAGE_KINDS, RECEPTION_WARNING_LIGHTS, RECEPTION_ZONES } from '@/lib/garage/constants';
@@ -97,6 +98,8 @@ export function ReceptionTab({ projectId, defaults, readOnly = false }: { projec
   const { user } = useAuthMe();
   const t = (key: string, vars?: Record<string, string | number>) => translate(locale, `garage.reception.${key}`, vars);
   const { reception, mutate } = useVehicleReception(projectId);
+  // Garage browser re-test 19 Dec 2026 (step 4): signing moves the order to « Véhicule reçu »; the header step is reloaded.
+  const { mutate: mutateProject } = useProject(projectId);
   const canEdit = !readOnly && hasModuleActionAccess({ role: user?.role, modulePermissions: user?.modulePermissions, moduleKey: 'projects', action: 'edit' });
   // Kept here: saving before the signature reloads the reception, which remounts the form (key = updatedAt).
   const [signOpen, setSignOpen] = useState(false);
@@ -109,7 +112,7 @@ export function ReceptionTab({ projectId, defaults, readOnly = false }: { projec
   return (
     <>
       <ReceptionForm key={reception?.updatedAt ?? 'new'} projectId={projectId} reception={reception ?? null} defaults={defaults} canEdit={canEdit} onSaved={() => mutate()} onSign={() => setSignOpen(true)} />
-      {signOpen ? <ReceptionSignDialog projectId={projectId} open={signOpen} onOpenChange={setSignOpen} onSigned={() => mutate()} /> : null}
+      {signOpen ? <ReceptionSignDialog projectId={projectId} open={signOpen} onOpenChange={setSignOpen} onSigned={() => Promise.all([mutate(), mutateProject()])} /> : null}
     </>
   );
 }

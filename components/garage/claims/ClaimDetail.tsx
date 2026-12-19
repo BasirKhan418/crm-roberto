@@ -262,6 +262,23 @@ function DecisionDialog({ claim, onDone }: { claim: ClaimItem; onDone: (item: Cl
   const [pending, setPending] = useState(false);
   const locked = ['invoiced', 'settled', 'closed'].includes(claim.status);
 
+  // Garage browser re-test 19 Dec 2026 (G11): the dialog stays mounted with the page, so each opening starts again
+  // from the claim as it is now (a repair amount saved in the details form after the page loaded is used).
+  const openWith = (next: boolean) => {
+    if (next) {
+      const repairText = formatCentsInput(claim.repairAmount ?? null, locale);
+      const startKind = claim.decision?.kind ?? 'approved';
+      setKind(startKind);
+      setRepair(repairText);
+      setApprovedState(formatCentsInput(claim.decision?.approvedAmount ?? (!claim.decision && startKind === 'approved' ? (claim.repairAmount ?? null) : null), locale));
+      setApprovedTouched(claim.decision?.approvedAmount != null);
+      setDeductible(formatCentsInput(claim.decision?.deductibleAmount ?? null, locale));
+      setReason(claim.decision?.reason ?? '');
+      setErrors({});
+    }
+    setOpen(next);
+  };
+
   const cents = (text: string) => parseEuroInputToCents(text);
   const preview = claimAllocation({ decision: kind, repairAmount: cents(repair) ?? null, approvedAmount: cents(approved) ?? null, deductibleAmount: cents(deductible) ?? null });
 
@@ -300,7 +317,7 @@ function DecisionDialog({ claim, onDone }: { claim: ClaimItem; onDone: (item: Cl
   );
 
   return (
-    <Dialog open={open} onOpenChange={setOpen}>
+    <Dialog open={open} onOpenChange={openWith}>
       <DialogTrigger asChild>
         <Button type="button" variant="outline" className="min-h-11" disabled={locked} data-testid="claim-decision-open">
           {t('decision.record')}

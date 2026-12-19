@@ -39,7 +39,7 @@ import { getDefaultCrmLandingPath, hasModuleActionAccess } from '@/lib/route-acc
 import { localizeServerMessage } from "@/lib/i18n/client-locale";
 import { companyText } from '@/lib/i18n/company-text';
 import { translate } from '@/lib/i18n/messages';
-import { showsConstruction, showsSiteWork } from '@/lib/industry/modules';
+import { showsConstruction, showsSiteWork, usesVehicles } from '@/lib/industry/modules';
 import { labelColon, totalResultsText } from '@/lib/i18n/punctuation';
 
 const COLUMN_STORAGE_KEY = 'crm.quote.visibleColumns.v1';
@@ -819,6 +819,7 @@ function QuotesPageContent() {
             <div data-tour-quotes-table>
             <QuoteTable
               items={quotes}
+              attachedProjectCounts={usesVehicles(user)}
               loading={loading}
               visibleColumns={visibleColumns}
               formatDate={formatDate}

@@ -38,6 +38,9 @@ export async function GET(_request: NextRequest, { params }: RouteParams) {
       reminders,
       history: {
         projects: projects && auth.company.featureFlags.businessCenter ? history.projects : [],
+        // Garage QA report 18 Dec 2026 (G1): reception and quality control & delivery reports (same right as the orders).
+        receptions: projects && auth.company.featureFlags.businessCenter ? history.receptions : [],
+        deliveries: projects && auth.company.featureFlags.businessCenter ? history.deliveries : [],
         quotes: quotes ? history.quotes : [],
         invoices: invoices ? history.invoices : [],
       },

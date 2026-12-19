@@ -15,7 +15,7 @@ import { recordAuditLog } from "@/db/repository/audit";
 import { resolveVehicleLink } from "@/db/repository/vehicle";
 import { defaultInvoiceDueDate } from "@/lib/company-settings/server";
 import { TYRE_HISTORY_MAX, type TyreSeason } from "@/lib/garage/tyres";
-import { createI18nKey, translate, type TranslationLocale } from "@/lib/i18n/messages";
+import { createI18nKey, formatInvoiceDisplayNumber, translate, type TranslationLocale } from "@/lib/i18n/messages";
 import { createDraftInvoice } from "@/lib/invoice-number";
 import { computeQuoteLine, computeQuoteTotalsFromComputedLines } from "@/lib/quote-calculations";
 
@@ -74,7 +74,8 @@ export async function invoiceTyreStorage(params: { companyId: ObjectId; userId: 
   const periodStart = new Date(row.storedAt);
 
   const existing = await currentStorageInvoice(companyId, row);
-  if (existing) return fail(409, "garage.tyres.errors.storageAlreadyInvoiced", { number: existing.invoiceNumber });
+  // A draft has no number yet: the message says « Brouillon » (garage browser re-test 19 Dec 2026).
+  if (existing) return fail(409, "garage.tyres.errors.storageAlreadyInvoiced", { number: formatInvoiceDisplayNumber(params.locale, existing.invoiceNumber) });
 
   const client = await Client.findOne({ _id: row.clientId, companyId })
     .select("fullName email billingEmail phone address addressDetails companyName vatNumber")
@@ -139,7 +140,8 @@ export async function invoiceTyreStorage(params: { companyId: ObjectId; userId: 
         userId: new mongoose.Types.ObjectId(params.userId),
         date,
         dueDate,
-        subject: translate(params.locale, "garage.tyres.storageInvoice.action").slice(0, 200),
+        // Garage browser re-test 19 Dec 2026 (FG3): a subject that says what is billed, not the button label.
+        subject: translate(params.locale, "garage.tyres.storageInvoice.subject", { season: translate(params.locale, `garage.tyres.seasons.${row.season}`).toLowerCase(), number: row.number }).slice(0, 200),
         clientId: client._id,
         clientSnapshot: {
           fullName: client.fullName,

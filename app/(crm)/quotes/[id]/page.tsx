@@ -22,7 +22,7 @@ import StructuredLinesTable, { discountPercentText } from '@/components/quotes/S
 import { CreateProjectPanel } from '@/components/quotes/CreateProjectPanel';
 import { useAuthMe } from '@/hooks/useAuthMe';
 import { fetchJson } from '@/hooks/useCustomFields';
-import { showsConstruction } from '@/lib/industry/modules';
+import { showsConstruction, usesVehicles } from '@/lib/industry/modules';
 import { canAccessCrmPath, hasModuleActionAccess } from '@/lib/route-access';
 import { WorkflowStepControl } from '@/components/workflows/WorkflowStepControl';
 import { formatInvoiceDisplayNumber, getQuoteStatusLabel, resolveTranslatedError, translate } from '@/lib/i18n/messages';
@@ -649,13 +649,16 @@ function QuoteDetailPageContent() {
     fetchJson,
     { revalidateOnFocus: false, shouldRetryOnError: false }
   );
+  // Garage browser re-test 19 Dec 2026: a garage quote made from a repair order belongs to that order (open it, do
+  // not create a second one).
+  const garageOrder = usesVehicles(authUser) && Boolean(linkedProject.data?.item);
   const ownProjectId =
-    linkedProject.data?.item && quote && String(linkedProject.data.item.sourceQuoteId ?? '') === quote._id
+    linkedProject.data?.item && quote && (garageOrder || String(linkedProject.data.item.sourceQuoteId ?? '') === quote._id)
       ? linkedProject.data.item._id
       : quote?.sourceProjectId && constructionOn && projectAccess('view')
         ? quote.sourceProjectId
         : null;
-  const canCreateProject = Boolean(quote && quoteAccepted && constructionOn && projectAccess('create') && !quote.sourceProjectId);
+  const canCreateProject = Boolean(quote && quoteAccepted && constructionOn && projectAccess('create') && !quote.sourceProjectId && !garageOrder);
   // Test report C5: for an accepted quote, "Create project" is the main action (works are billed by deposits and
   // progress invoices from the project); "Convert to invoice" stays as a plain button for one-off jobs.
   const projectIsPrimary = canCreateProject && !ownProjectId;

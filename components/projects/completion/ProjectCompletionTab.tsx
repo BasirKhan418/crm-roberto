@@ -55,7 +55,7 @@ function CompletionTabContent({ projectId, locked }: { projectId: string; locked
   const canCreate = access('create');
   const canEdit = access('edit');
   const canManage = access('manage');
-  const { project } = useProject(projectId);
+  const { project, mutate: mutateProject } = useProject(projectId);
   const onTeam = Boolean(user?.id && project && (project.supervisorId === user.id || (project.teamUserIds ?? []).includes(user.id)));
   const canSignOnsite = canEdit && (canManage || FIELD_STAFF.has(normalizeRole(user?.role)) || onTeam);
 
@@ -237,8 +237,9 @@ function CompletionTabContent({ projectId, locked }: { projectId: string; locked
         )}
       </section>
 
+      {/* Garage browser re-test 19 Dec 2026 (step 8): signing moves the order to « Restitué »; the header step is reloaded. */}
       {dialog === 'onsite' ? (
-        <CompletionSignOnsite open onOpenChange={(open) => (open ? setDialog('onsite') : closeDialog())} projectId={projectId} report={selected} locale={locale} defaultSignerName={project?.client?.name ?? null} defaultSignerEmail={clientEmail} onSigned={() => mutate()} />
+        <CompletionSignOnsite open onOpenChange={(open) => (open ? setDialog('onsite') : closeDialog())} projectId={projectId} report={selected} locale={locale} defaultSignerName={project?.client?.name ?? null} defaultSignerEmail={clientEmail} onSigned={() => Promise.all([mutate(), mutateProject()])} />
       ) : null}
       {dialog === 'send' ? (
         <CompletionSendRemoteDialog open onOpenChange={(open) => (open ? setDialog('send') : closeDialog())} projectId={projectId} report={selected} locale={locale} onSent={() => mutate()} />

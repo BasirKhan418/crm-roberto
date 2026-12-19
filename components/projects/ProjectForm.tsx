@@ -284,20 +284,23 @@ export function ProjectForm({
                 onClientSelected={() => undefined}
                 inline
               />
-              <p className="text-xs text-muted-foreground">{translate(locale, 'quoteTerms.billToHint')}</p>
+              <p className="text-xs text-muted-foreground">{translate(locale, vehiclesOn ? 'quoteTerms.billToHintGarage' : 'quoteTerms.billToHint')}</p>
               {fieldError('billToClientId')}
             </div>
-            <div className="space-y-1.5" data-testid="project-form-architect">
-              <Label htmlFor="project-form-architect-input">{translate(locale, 'quoteTerms.architect')}</Label>
-              <ClientPicker
-                inputId="project-form-architect-input"
-                value={state.architectClientId}
-                onChange={(clientId) => set('architectClientId', clientId)}
-                onClientSelected={() => undefined}
-                inline
-              />
-              {fieldError('architectClientId')}
-            </div>
+            {/* Garage browser re-test 19 Dec 2026 (G9): no architect on a repair order. */}
+            {vehiclesOn ? null : (
+              <div className="space-y-1.5" data-testid="project-form-architect">
+                <Label htmlFor="project-form-architect-input">{translate(locale, 'quoteTerms.architect')}</Label>
+                <ClientPicker
+                  inputId="project-form-architect-input"
+                  value={state.architectClientId}
+                  onChange={(clientId) => set('architectClientId', clientId)}
+                  onClientSelected={() => undefined}
+                  inline
+                />
+                {fieldError('architectClientId')}
+              </div>
+            )}
           </div>
         ) : null}
 
@@ -306,7 +309,7 @@ export function ProjectForm({
           <Textarea id="project-form-description" value={state.description} maxLength={5000} rows={3} onChange={(event) => set('description', event.target.value)} />
         </div>
 
-        <VehiclePicker clientId={state.clientId} value={state.vehicle} onChange={setVehicle} idPrefix="project-form" currentLabel={project?.vehicleSnapshot?.plate ?? null} />
+        <VehiclePicker clientId={state.clientId} value={state.vehicle} onChange={setVehicle} idPrefix="project-form" currentLabel={project?.vehicleSnapshot?.plate ?? null} autoSelectSingle={!project} />
 
         {vehiclesOn ? (
           <RepairOrderFields

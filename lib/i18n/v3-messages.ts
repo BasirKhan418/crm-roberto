@@ -35,6 +35,8 @@ export const v3Messages: { en: Record<string, Tree>; fr: Record<string, Tree> } 
       billTo: 'Bill to',
       billToSame: 'Same as the client',
       billToHint: 'Who receives the invoices, when it is not the client (project owner, general contractor, property manager…).',
+      // Garage browser re-test 19 Dec 2026 (G9): no building words on a repair order.
+      billToHintGarage: 'Who receives the invoices, when it is not the client (insurer, leasing company, fleet manager…).',
       architect: 'Architect / project manager',
       validity: 'Validity (days)',
       validUntil: 'Valid until {date}',
@@ -119,6 +121,8 @@ export const v3Messages: { en: Record<string, Tree>; fr: Record<string, Tree> } 
       billTo: 'Facturer à',
       billToSame: 'Le client',
       billToHint: "Qui reçoit les factures, quand ce n'est pas le client (maître d'ouvrage, entreprise générale, syndic…).",
+      // Garage browser re-test 19 Dec 2026 (G9): no building words on a repair order.
+      billToHintGarage: "Qui reçoit les factures, quand ce n'est pas le client (assureur, société de leasing, gestionnaire de flotte…).",
       architect: "Maître d'œuvre / Architecte",
       validity: 'Validité (jours)',
       validUntil: "Valable jusqu'au {date}",

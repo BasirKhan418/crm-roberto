@@ -533,10 +533,12 @@ async function projectItems(ctx: Ctx, sources: Set<CalendarSource>): Promise<Cal
     // in the tooltip.
     const label = shortName(row.name || row.number);
     const hint = `${row.number} · ${row.name}`;
-    if (sources.has("project_start") && within(row.startDate)) {
+    // Garage browser re-test 19 Dec 2026 (G3): an order with garage dates shows its arrival / expected end / pickup,
+    // not a second plain « start / end » item on the same day.
+    if (sources.has("project_start") && within(row.startDate) && !order?.arrivalAt) {
       items.push({ ...deadlineItem("project_start", row._id, translate(ctx.locale, "calendar.items.projectStart", { name: label }), row.startDate as Date, `/projects/${String(row._id)}`), hint });
     }
-    if (sources.has("project_end") && within(row.endDate)) {
+    if (sources.has("project_end") && within(row.endDate) && !order?.expectedCompletionAt && !order?.pickupAt) {
       items.push({ ...deadlineItem("project_end", row._id, translate(ctx.locale, "calendar.items.projectEnd", { name: label }), row.endDate as Date, `/projects/${String(row._id)}`), hint });
     }
   }

@@ -142,7 +142,7 @@ function VehiclePageContent() {
               {vehicle.archivedAt ? <span className="rounded-full border px-2 py-0.5 text-xs text-muted-foreground">{t('archived')}</span> : null}
             </div>
             <p className="text-sm text-muted-foreground">
-              {t('client')}:{' '}
+              {t('client')}{locale === 'fr' ? ' :' : ':'}{' '}
               <Link href={`/clients/${vehicle.clientId}`} className="font-medium text-foreground hover:underline">
                 {vehicle.clientName ?? '—'}
               </Link>
@@ -330,7 +330,7 @@ function Overview({ vehicle }: { vehicle: VehicleItem }) {
           <dl className="space-y-3">
             <Info label={t('fields.nextInspection')}>{vehicle.nextInspection ? <ReminderDueBadge dueDate={vehicle.nextInspection.dueDate} /> : '—'}</Info>
             <Info label={t('fields.nextService')}>{vehicle.nextService ? <ReminderDueBadge dueDate={vehicle.nextService.dueDate} /> : '—'}</Info>
-            {nextReminderRepeats ? null : <Info label={t('fields.nextReminder')}>{reminder(vehicle.nextReminder)}</Info>}
+            {nextReminderRepeats || !vehicle.nextReminder ? null : <Info label={t('fields.nextReminder')}>{reminder(vehicle.nextReminder)}</Info>}
           </dl>
         </section>
         <section className="space-y-2 rounded-2xl border bg-card p-4" aria-labelledby="vehicle-mileage-title">

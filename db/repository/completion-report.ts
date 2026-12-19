@@ -26,6 +26,7 @@ import CompletionReport from "@/db/models/CompletionReport";
 import DocumentModel from "@/db/models/Document";
 import Project from "@/db/models/Project";
 import ProjectMedia from "@/db/models/ProjectMedia";
+import Quote from "@/db/models/Quote";
 import User from "@/db/models/User";
 import WorkItem from "@/db/models/WorkItem";
 import { recordAuditLog, type AuditAction } from "@/db/repository/audit";
@@ -243,6 +244,7 @@ async function buildWorkSnapshot(companyId: ObjectIdT, projectId: ObjectIdT): Pr
       }>
     >();
   const items = withDisplayNumbers(rows).filter((row) => (row.kind ?? "item") === "item" && row.status !== "removed");
+  if (items.length === 0 && (await usesVehiclesCompany(companyId))) return acceptedQuoteSnapshot(companyId, projectId);
   return items.map((item) => ({
     workItemId: item._id,
     number: item.number ?? null,
@@ -253,6 +255,36 @@ async function buildWorkSnapshot(companyId: ObjectIdT, projectId: ObjectIdT): Pr
     completedPercent: item.completedPercent ?? 0,
     contractAmountExclTax: typeof item.contractAmountExcludingTax === "number" ? item.contractAmountExcludingTax : null,
   }));
+}
+
+/**
+ * Garage browser re-test 19 Dec 2026 (step 8): a repair order has no site work items; the work done is the lines of
+ * its accepted quotes (oldest first), shown as done on the quality control & delivery report.
+ */
+async function acceptedQuoteSnapshot(companyId: ObjectIdT, projectId: ObjectIdT): Promise<CompletionRow["workSnapshot"]> {
+  const quotes = await Quote.find({ companyId, projectId, status: "accepted" })
+    .sort({ createdAt: 1 })
+    .select("_id lineItems._id lineItems.kind lineItems.number lineItems.name lineItems.description lineItems.unit lineItems.quantity lineItems.totalExcludingTax")
+    .lean<
+      Array<{
+        _id: ObjectIdT;
+        lineItems?: Array<{ _id?: ObjectIdT; kind?: string | null; number?: string | null; name?: string | null; description?: string | null; unit?: string | null; quantity?: number; totalExcludingTax?: number }>;
+      }>
+    >();
+  return quotes.flatMap((quote) =>
+    (quote.lineItems ?? [])
+      .filter((line) => (line.kind ?? "item") === "item")
+      .map((line) => ({
+        workItemId: line._id ?? quote._id,
+        number: line.number ?? null,
+        description: (line.name ?? line.description ?? "").slice(0, 4000),
+        unit: line.unit ?? null,
+        contractQuantity: line.quantity ?? 0,
+        completedQuantity: line.quantity ?? 0,
+        completedPercent: 100,
+        contractAmountExclTax: typeof line.totalExcludingTax === "number" ? line.totalExcludingTax : null,
+      }))
+  );
 }
 
 /** Accepted amendments, oldest first. */

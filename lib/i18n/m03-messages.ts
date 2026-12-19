@@ -939,15 +939,17 @@ export const m03Messages = {
       reopenAdminOnly: 'Seul un administrateur peut rouvrir un projet terminé.',
       concurrentChange: 'Le projet a été modifié par quelqu’un d’autre. Rechargez et réessayez.',
       deleteNotAllowed: 'Seuls les projets en brouillon ou annulés peuvent être supprimés.',
-      readOnlyClosed: 'Un chantier annulé ou clôturé est en lecture seule : plus rien ne peut y être ajouté ni modifié.',
+      readOnlyClosed: 'Un projet annulé ou clôturé est en lecture seule : plus rien ne peut y être ajouté ni modifié.',
       // Rapport client du 18 déc. 2026 I4 : le refus unique de toute écriture sur un chantier annulé / clôturé, et son bandeau.
-      readOnlyCancelled: 'Ce chantier est annulé : il est en lecture seule.',
-      readOnlyCompleted: 'Ce chantier est clôturé : il est en lecture seule.',
+      // Re-test garage du 19 déc. 2026 : écrit avec « projet » (le mot par défaut) pour prendre le terme de l’entreprise
+      // (« chantier », « ordre de réparation »…).
+      readOnlyCancelled: 'Ce projet est annulé : il est en lecture seule.',
+      readOnlyCompleted: 'Ce projet est clôturé : il est en lecture seule.',
       readOnlyBanner: {
-        cancelledTitle: 'Chantier annulé – lecture seule',
+        cancelledTitle: 'Projet annulé – lecture seule',
         cancelledBody: 'Plus rien ne peut être ajouté, modifié, commandé ni envoyé. L’enregistrement d’un paiement, l’avoir et la libération du stock réservé ou de la retenue de garantie restent possibles.',
-        completedTitle: 'Chantier clôturé – lecture seule',
-        completedBody: 'Plus rien ne peut être ajouté, modifié, commandé ni envoyé. La facture de solde, les paiements, les avoirs et la levée des réserves restent possibles. Un administrateur peut rouvrir le chantier.',
+        completedTitle: 'Projet clôturé – lecture seule',
+        completedBody: 'Plus rien ne peut être ajouté, modifié, commandé ni envoyé. La facture de solde, les paiements, les avoirs et la levée des réserves restent possibles. Un administrateur peut rouvrir le projet.',
       },
       cancelledNoWork: 'Ce chantier est annulé et en lecture seule : plus aucun avancement, travail supplémentaire, rapport journalier, heure, photo, document, matériel, commande ni facture ne peut être ajouté.',
       clientLocked: 'Le client ne peut pas changer tant que des devis, factures, dépenses ou fichiers sont liés.',

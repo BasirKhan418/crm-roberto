@@ -21,6 +21,7 @@ import { apiMessageText } from '@/hooks/business-query';
 import { deleteTyreSet, invoiceTyreStorage, useTyreSet, useTyreSets, type TyreSetItem } from '@/hooks/useTyres';
 import { formatCents } from '@/lib/construction/billing-ui';
 import { TYRE_SEASONS, TYRE_SET_STATUSES, TYRE_TRANSITIONS, type TyreAction } from '@/lib/garage/tyres';
+import { formatInvoiceDisplayNumber } from '@/lib/i18n/messages';
 import { BUSINESS_TIME_ZONE } from '@/lib/business-center/format';
 
 export type TyreRights = { canEdit: boolean; canDelete: boolean };
@@ -226,7 +227,7 @@ function TyreDetailSheet({ id, rights, onOpenChange, onChanged }: { id: string |
                   row(
                     t('storageInvoice.action'),
                     <Link href={`/invoices/${set.storageInvoice._id}`} className="text-primary hover:underline" data-testid="tyre-storage-invoiced">
-                      {t('storageInvoice.invoiced', { number: set.storageInvoice.invoiceNumber })}
+                      {t('storageInvoice.invoiced', { number: formatInvoiceDisplayNumber(locale === 'en' ? 'en' : 'fr', set.storageInvoice.invoiceNumber) })}
                     </Link>
                   )
                 ) : null}
@@ -294,7 +295,7 @@ function TyreDetailSheet({ id, rights, onOpenChange, onChanged }: { id: string |
                             <TreadDepths depths={entry.treadDepthsMm} locale={locale} />
                           </div>
                         ) : null}
-                        {entry.note ? <div className="text-xs whitespace-pre-line">{entry.note}</div> : null}
+                        {entry.note ? <div className="text-xs whitespace-pre-line">{entry.note.startsWith('DRAFT-') ? formatInvoiceDisplayNumber(locale === 'en' ? 'en' : 'fr', entry.note) : entry.note}</div> : null}
                       </li>
                     ))}
                   </ol>

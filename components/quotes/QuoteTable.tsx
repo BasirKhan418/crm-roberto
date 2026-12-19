@@ -34,6 +34,8 @@ export interface QuoteListItem {
   signedStatus?: 'not_signed' | 'signed';
   /** Test report C5: the project created from this quote (GET /api/quotes), billed from the project. */
   sourceProjectId?: string | null;
+  /** The project the quote was made for (quote created from a project / repair order). */
+  projectId?: string | null;
   convertedToInvoice?: boolean;
   invoiceId?: string | null;
   rejectionAcknowledgedAt?: string | Date | null;
@@ -97,6 +99,11 @@ interface QuoteTableProps {
   onConvert: (quote: QuoteListItem) => void;
   /** Given when the user may create projects from quotes (construction family, projects:create). */
   onCreateProject?: (quote: QuoteListItem) => void;
+  /**
+   * Garage browser re-test 19 Dec 2026: a garage quote made from a repair order belongs to it, so the list offers to
+   * open that order instead of creating a second one (it stays convertible to an invoice).
+   */
+  attachedProjectCounts?: boolean;
   onAcknowledge: (quote: QuoteListItem) => Promise<void>;
   duplicatingId?: string | null;
   acknowledgingId?: string | null;
@@ -106,7 +113,8 @@ interface QuoteTableProps {
 
 export type QuoteTableColumnKey = 'quoteNumber' | 'client' | 'subject' | 'date' | 'totalIncludingTax' | 'status' | 'invoiceLink';
 
-export default function QuoteTable({ items, loading, visibleColumns, labels, linkColumn = 'invoice', locale, formatDate, onDelete, onDownload, onDuplicate, onSend, onConvert, onCreateProject, onAcknowledge, duplicatingId, acknowledgingId, numberSortOrder = 'desc', onToggleNumberSort }: QuoteTableProps) {
+export default function QuoteTable({ items, loading, visibleColumns, labels, linkColumn = 'invoice', locale, formatDate, onDelete, onDownload, onDuplicate, onSend, onConvert, onCreateProject, attachedProjectCounts = false, onAcknowledge, duplicatingId, acknowledgingId, numberSortOrder = 'desc', onToggleNumberSort }: QuoteTableProps) {
+  const projectOf = (quote: QuoteListItem): string | null => quote.sourceProjectId ?? (attachedProjectCounts ? (quote.projectId ?? null) : null);
   const router = useRouter();
   const [historyTarget, setHistoryTarget] = useState<QuoteListItem | null>(null);
   const priceLocale = locale === 'fr' ? 'fr-FR' : 'en-GB';
@@ -201,8 +209,9 @@ export default function QuoteTable({ items, loading, visibleColumns, labels, lin
       return actionButton(labels.followUp, <SendIcon className="size-3.5" />, () => onSend(quote), 'follow-up');
     }
     if (accepted) {
-      if (quote.sourceProjectId && labels.openProject) {
-        return actionLink(labels.openProject, <FolderKanbanIcon className="size-3.5" />, `/projects/${quote.sourceProjectId}`, 'open-project');
+      const orderId = projectOf(quote);
+      if (orderId && labels.openProject) {
+        return actionLink(labels.openProject, <FolderKanbanIcon className="size-3.5" />, `/projects/${orderId}`, 'open-project');
       }
       if (onCreateProject && labels.createProject) {
         return actionButton(labels.createProject, <FolderKanbanIcon className="size-3.5" />, () => onCreateProject(quote), 'create-project');
@@ -276,7 +285,7 @@ export default function QuoteTable({ items, loading, visibleColumns, labels, lin
       !quote.invoiceId &&
       !quote.sourceProjectId;
     const accepted = quote.status === 'accepted' || quote.signedStatus === 'signed';
-    const canCreateProject = Boolean(onCreateProject && labels.createProject && accepted && !quote.sourceProjectId);
+    const canCreateProject = Boolean(onCreateProject && labels.createProject && accepted && !projectOf(quote));
     const deleteLocked = quote.signedStatus === 'signed' || Boolean(quote.sourceProjectId);
     const moreActionsLabel = locale === 'fr' ? 'Plus d\'actions' : 'More actions';
 
@@ -325,9 +334,9 @@ export default function QuoteTable({ items, loading, visibleColumns, labels, lin
             </DropdownMenuItem>
           ) : null}
 
-          {quote.sourceProjectId && labels.openProject ? (
+          {projectOf(quote) && labels.openProject ? (
             <DropdownMenuItem asChild>
-              <Link href={`/projects/${quote.sourceProjectId}`}>
+              <Link href={`/projects/${projectOf(quote)}`}>
                 <FolderKanbanIcon className="size-4" />
                 {labels.openProject}
               </Link>
