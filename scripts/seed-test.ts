@@ -1694,6 +1694,8 @@ async function seedM07(ctx: {
     },
     { upsert: true },
   );
+  // The next real request gets DP-<year>-002, not the seeded number again.
+  await ensureSequenceAtLeast({ companyId, key: `price-request:${today.slice(0, 4)}`, value: 1 });
   result.m07.priceRequest = String(priceRequestId);
   result.m07.poReceipt = String(id("po-receipt"));
 
