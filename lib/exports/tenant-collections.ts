@@ -56,6 +56,8 @@ import ClientProgressReport from "@/db/models/ClientProgressReport";
 import LoadingSlip from "@/db/models/LoadingSlip";
 import DocumentCategoryModel from "@/db/models/DocumentCategory";
 import FleetAssignment from "@/db/models/FleetAssignment";
+import PriceRequest from "@/db/models/PriceRequest";
+import SupplierCatalogueItem from "@/db/models/SupplierCatalogueItem";
 import StatementTemplate from "@/db/models/StatementTemplate";
 import DocumentSend from "@/db/models/DocumentSend";
 import Notification from "@/db/models/Notification";
@@ -157,6 +159,8 @@ export const TENANT_COLLECTIONS: TenantCollectionEntry[] = [
   entry(LoadingSlip),
   entry(DocumentCategoryModel),
   entry(FleetAssignment),
+  entry(PriceRequest),
+  entry(SupplierCatalogueItem),
   entry(StatementTemplate),
   entry(DocumentSend),
   entry(Notification),

@@ -26,6 +26,10 @@ export type CompanyDefaultsResponse = {
   emailTemplates: {
     quoteSend: { subject: Localized; body: Localized };
     invoiceSend: { subject: Localized; body: Localized };
+    priceRequest: { subject: Localized; body: Localized };
+    offerAccepted: { subject: Localized; body: Localized };
+    offerDeclined: { subject: Localized; body: Localized };
+    purchaseOrder: { subject: Localized; body: Localized };
   };
   variables: string[];
 };

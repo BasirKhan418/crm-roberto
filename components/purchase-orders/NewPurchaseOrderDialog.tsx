@@ -38,6 +38,9 @@ export function NewPurchaseOrderDialog({ onOpenChange }: { onOpenChange: (open: 
   const canPickProject = useCanPickProject();
   const [projectId, setProjectId] = useState('');
   const [address, setAddress] = useState('');
+  // Client spec 21 Dec 2026 §5.4: « Livrer à » the depot (company address) or the site (address + site lead).
+  const [target, setTarget] = useState<'depot' | 'project'>('depot');
+  const effectiveTarget = projectId ? target : 'depot';
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [formError, setFormError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
@@ -53,6 +56,7 @@ export function NewPurchaseOrderDialog({ onOpenChange }: { onOpenChange: (open: 
       expectedDeliveryDate: expected,
       projectId: projectId || null,
       deliveryAddress: address,
+      deliveryTarget: effectiveTarget,
     };
     const check = createPurchaseOrderSchema.safeParse(body);
     if (!check.success) {
@@ -123,10 +127,44 @@ export function NewPurchaseOrderDialog({ onOpenChange }: { onOpenChange: (open: 
         {canPickProject ? (
           <div className="space-y-1.5">
             <Label htmlFor="po-new-project">{t('project')}</Label>
-            <ProjectSelect id="po-new-project" value={projectId} onChange={setProjectId} noneLabel={t('noProject')} testId="po-new-project" />
+            <ProjectSelect
+              id="po-new-project"
+              value={projectId}
+              onChange={(value) => {
+                setProjectId(value);
+                // A site picked: deliver to the site by default (the user can still choose the depot).
+                setTarget(value ? 'project' : 'depot');
+              }}
+              noneLabel={t('noProject')}
+              testId="po-new-project"
+            />
             {error('projectId', 'po-new-project-error')}
           </div>
         ) : null}
+        <fieldset className="space-y-1.5">
+          <legend className="text-sm font-medium">{translate(locale, 'purchasing.delivery.deliverTo')}</legend>
+          <div className="grid grid-cols-2 gap-2" role="radiogroup" data-testid="po-new-target">
+            {(['depot', 'project'] as const).map((value) => (
+              <label
+                key={value}
+                className={`flex min-h-11 cursor-pointer items-center gap-2 rounded-lg border px-3 text-sm ${effectiveTarget === value ? 'border-primary bg-primary/5 font-medium' : ''} ${value === 'project' && !projectId ? 'cursor-not-allowed opacity-50' : ''}`}
+              >
+                <input
+                  type="radio"
+                  name="po-new-target"
+                  value={value}
+                  checked={effectiveTarget === value}
+                  disabled={value === 'project' && !projectId}
+                  onChange={() => setTarget(value)}
+                  data-testid={`po-new-target-${value}`}
+                />
+                {translate(locale, value === 'depot' ? 'purchasing.delivery.depot' : 'purchasing.delivery.site')}
+              </label>
+            ))}
+          </div>
+          <p className="text-xs text-muted-foreground">{translate(locale, effectiveTarget === 'depot' ? 'purchasing.delivery.depotHint' : 'purchasing.delivery.siteHint')}</p>
+          {error('deliveryTarget', 'po-new-target-error')}
+        </fieldset>
         <div className="space-y-1.5">
           <Label htmlFor="po-new-address">{t('deliveryAddress')}</Label>
           <Textarea

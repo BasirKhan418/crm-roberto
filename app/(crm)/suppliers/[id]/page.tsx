@@ -28,6 +28,7 @@ import { profileSections } from '@/lib/contacts/profile-tabs';
 import { resolveTranslatedError, translate } from '@/lib/i18n/messages';
 import { labelColon } from '@/lib/i18n/punctuation';
 import { showsSiteWork } from '@/lib/industry/modules';
+import { SupplierCataloguePanel } from '@/components/purchasing/SupplierCataloguePanel';
 import type { PermissionModuleKey } from '@/lib/permissions';
 import { hasModuleActionAccess, isNavPathHidden } from '@/lib/route-access';
 import { hasStructuredAddress, formatStructuredAddress } from '@/lib/address';
@@ -560,6 +561,16 @@ export default function SupplierDetailPage({ params }: { params: Promise<{ id: s
       count: interactions.length,
       content: <InteractionsPanel interactions={interactions} dateFormatter={dateFormatter} onAdd={allowed('suppliers', 'edit') ? () => setIsInteractionOpen(true) : undefined} onDelete={setDeletingInteractionId} />,
     },
+    // Client spec 21 Dec 2026 §5.1: the supplier's catalogue (import of its price list, negotiated prices).
+    ...(supplier
+      ? [
+          {
+            value: 'catalogue',
+            label: translate(locale, 'purchasing.catalogue.tab'),
+            content: <SupplierCataloguePanel supplierId={supplier._id} canEdit={allowed('suppliers', 'edit')} />,
+          },
+        ]
+      : []),
     ...sections.map((section) => ({
       value: section,
       label: activityLabels.plural(section),

@@ -23,6 +23,7 @@ import { applyMovement, applyRequirementMovement, LedgerError, type RequirementQ
 import { roundQty } from "@/lib/money";
 
 export * from "@/lib/materials/ledger-rules";
+import { notifyThresholdCrossings } from "@/lib/materials/threshold-alert";
 
 type ObjectIdT = mongoose.Types.ObjectId;
 type IdLike = string | ObjectIdT;
@@ -262,6 +263,8 @@ export async function auditMovement(recorded: RecordedMovement, params: { compan
   } catch (error) {
     console.error("[stock-ledger] audit failed", error);
   }
+  // Client spec 21 Dec 2026 §5.2: under the minimum → managers notified (only on the crossing, never throws).
+  await notifyThresholdCrossings(params.companyId, [{ materialId: movement.materialId, before: recorded.before, after: recorded.stock }]);
 }
 
 /**

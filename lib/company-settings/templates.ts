@@ -4,11 +4,17 @@
  * Unknown variables are rejected by the validator; substitution never evaluates anything.
  */
 
-export const EMAIL_TEMPLATE_VARIABLES = ["clientName", "documentNumber", "amount", "dueDate", "companyName", "link"] as const;
+export const EMAIL_TEMPLATE_VARIABLES = ["clientName", "documentNumber", "amount", "dueDate", "companyName", "link", "supplierName", "projectName"] as const;
 export type EmailTemplateVariable = (typeof EMAIL_TEMPLATE_VARIABLES)[number];
 export type EmailTemplateValues = Partial<Record<EmailTemplateVariable, string | null | undefined>>;
 
-export const EMAIL_TEMPLATE_KINDS = ["quoteSend", "invoiceSend"] as const;
+/**
+ * Client spec 21 Dec 2026 §5.3: the purchasing e-mails are editable too — price request to the suppliers, offer
+ * accepted (with the purchase order PDF), offer declined (short), purchase order sent.
+ */
+export const EMAIL_TEMPLATE_KINDS = ["quoteSend", "invoiceSend", "priceRequest", "offerAccepted", "offerDeclined", "purchaseOrder"] as const;
+export const PURCHASING_TEMPLATE_KINDS = ["priceRequest", "offerAccepted", "offerDeclined", "purchaseOrder"] as const;
+export type PurchasingTemplateKind = (typeof PURCHASING_TEMPLATE_KINDS)[number];
 export type EmailTemplateKind = (typeof EMAIL_TEMPLATE_KINDS)[number];
 
 const VARIABLE_PATTERN = /\{\{\s*([^{}]*?)\s*\}\}/g;

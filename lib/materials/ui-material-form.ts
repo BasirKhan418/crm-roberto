@@ -17,6 +17,12 @@ export type MaterialFormValues = {
   purchasePriceExclTax: string;
   vatRate: string;
   reorderLevel: string;
+  /** Client spec 21 Dec 2026 §5.2: the minimum is typed in the base unit or in packs. */
+  reorderUnit: "base" | "pack";
+  packLabel: string;
+  packContent: string;
+  wastagePercent: string;
+  location: string;
   isActive: boolean;
 };
 
@@ -30,6 +36,9 @@ export type MaterialLike = {
   purchasePriceExclTax?: number;
   vatRate: number;
   reorderLevel: number;
+  packaging?: { label: string; contentQty: number } | null;
+  wastagePercent?: number;
+  location?: string | null;
   isActive: boolean;
 };
 
@@ -44,6 +53,11 @@ export function materialFormDefaults(material: MaterialLike | null, locale: UiLo
     purchasePriceExclTax: material && typeof material.purchasePriceExclTax === "number" ? toDecimalText(material.purchasePriceExclTax, locale) : "",
     vatRate: material ? toDecimalText(material.vatRate, locale) : "",
     reorderLevel: material && material.reorderLevel > 0 ? toDecimalText(material.reorderLevel, locale) : "",
+    reorderUnit: "base",
+    packLabel: material?.packaging?.label ?? "",
+    packContent: material?.packaging?.contentQty ? toDecimalText(material.packaging.contentQty, locale) : "",
+    wastagePercent: material?.wastagePercent ? toDecimalText(material.wastagePercent, locale) : "",
+    location: material?.location ?? "",
     isActive: material?.isActive ?? true,
   };
 }
@@ -69,7 +83,18 @@ export function materialFormToBody(values: MaterialFormValues, options: { canVie
     description: values.description,
     defaultSupplierId: values.defaultSupplierId,
     reorderLevel: decimalField(values.reorderLevel, 3) ?? 0,
+    location: values.location,
   };
+  // §5.2: optional pack (« Palette » of 24). Label and content go together; both empty = no pack.
+  const packContent = decimalField(values.packContent ?? "", 3);
+  const packLabel = (values.packLabel ?? "").trim();
+  body.packaging = packLabel || packContent !== undefined ? { label: packLabel, contentQty: packContent ?? "" } : null;
+  const wastage = decimalField(values.wastagePercent ?? "", 2);
+  body.wastagePercent = wastage ?? 0;
+  // A minimum typed in packs is stored in the base unit (stock is always counted in the base unit).
+  if (values.reorderUnit === "pack" && typeof body.reorderLevel === "number" && typeof packContent === "number" && packContent > 0) {
+    body.reorderLevel = Math.round(body.reorderLevel * packContent * 1000) / 1000;
+  }
   const vat = decimalField(values.vatRate, 2);
   if (vat !== undefined) body.vatRate = vat;
   if (options.canViewCost) {

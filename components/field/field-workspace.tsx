@@ -11,6 +11,7 @@ import { ChecklistSheet } from '@/components/field/checklist-sheet';
 import { FieldMediaActions, useCanCreateProjectMedia } from '@/components/field/m06-field-media-actions';
 import { FieldReportExtraWork, useCanReportExtraWork } from '@/components/field/m07-field-report-extra';
 import { LoadingSlipButtons } from '@/components/loading-slips/LoadingSlipsPanel';
+import { GoodsReceiptButton } from '@/components/purchasing/GoodsReceiptButton';
 import { useAuthMe } from '@/hooks/useAuthMe';
 import { materialsUiAccess } from '@/lib/materials/ui-access';
 import { formatPlanningDay } from '@/components/planning/planning-shared';
@@ -165,6 +166,7 @@ function AssignmentCard({
       {canReportExtraWork && project ? <FieldReportExtraWork projectId={project._id} projectLabel={`${project.number} ${project.name}`} online={online} /> : null}
       {/* Client spec 21 Dec 2026 §3.5: « Bon de chargement » / « Retour au dépôt » from the phone. */}
       {canLoadMaterials && project ? <LoadingSlipButtons projectId={project._id} projectLabel={`${project.number} ${project.name}`} disabled={!online} /> : null}
+      {canLoadMaterials && project ? <GoodsReceiptButton projectId={project._id} disabled={!online} /> : null}
     </li>
   );
 }

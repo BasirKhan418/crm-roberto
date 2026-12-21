@@ -28,6 +28,8 @@ export type MaterialItem = {
   packaging?: { label: string; contentQty: number } | null;
   wastagePercent?: number;
   location?: string | null;
+  /** Client spec 21 Dec 2026 §5.3: every supplier offer on this article (newest first); prices absent without the cost right. */
+  priceHistory?: Array<{ supplierId: string; supplierName: string; unitPriceExclTax?: number; deliveryDate: string | null; leadDays: number | null; accepted: boolean; priceRequestId: string | null; at: string | null }>;
   stockOnHand: number;
   stockReserved: number;
   available: number;
@@ -56,12 +58,13 @@ export type MovementItem = {
 };
 
 type ListResponse<T> = { success: boolean; items: T[]; pagination: Pagination };
+export type MaterialFilterOptions = { categories: string[]; suppliers: Array<{ _id: string; name: string }> };
 
 /** M06/F1: GET /api/materials (search, category, supplierId, isActive, lowStock, page, limit). */
 export function useMaterials(params: Record<string, QueryValue>, enabled = true) {
   const key = enabled ? buildKey('/api/materials', params) : null;
-  const { data, error, isLoading, mutate } = useSWR<ListResponse<MaterialItem>>(key, fetchJson, { revalidateOnFocus: false, keepPreviousData: true });
-  return { materials: data?.items ?? [], pagination: data?.pagination ?? null, isLoading, error: error as ApiError | undefined, mutate };
+  const { data, error, isLoading, mutate } = useSWR<ListResponse<MaterialItem> & { filters?: MaterialFilterOptions }>(key, fetchJson, { revalidateOnFocus: false, keepPreviousData: true });
+  return { materials: data?.items ?? [], pagination: data?.pagination ?? null, filters: data?.filters ?? null, isLoading, error: error as ApiError | undefined, mutate };
 }
 
 /** M06/F1: GET /api/materials/[id]/movements (newest first, paginated). */

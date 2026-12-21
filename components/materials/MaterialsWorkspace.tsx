@@ -2,13 +2,16 @@
 
 import { useEffect, useState } from 'react';
 
-import { HistoryIcon, PencilIcon, PlusIcon, SearchIcon, SlidersHorizontalIcon } from 'lucide-react';
+import { CoinsIcon, HistoryIcon, PackagePlusIcon, PencilIcon, PlusIcon, ScaleIcon, SearchIcon, ShoppingCartIcon, SlidersHorizontalIcon } from 'lucide-react';
 
 import { MoneyOrHidden } from '@/components/business/MoneyOrHidden';
 import { AdjustStockDialog } from '@/components/materials/AdjustStockDialog';
 import { LowStockBadge } from '@/components/materials/material-badges';
 import { MaterialFormPanel } from '@/components/materials/MaterialFormPanel';
 import { MovementsPanel } from '@/components/materials/MovementsPanel';
+import { NewPriceRequestDialog } from '@/components/purchasing/NewPriceRequestDialog';
+import { PriceHistoryDialog } from '@/components/purchasing/PriceHistoryDialog';
+import { QuickOrderDialog } from '@/components/purchasing/QuickOrderDialog';
 import { useLocale } from '@/components/providers/locale-provider';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
@@ -22,23 +25,39 @@ import { useIsMobile } from '@/hooks/use-mobile';
 import { useMaterials, useRefreshMaterials, type MaterialItem } from '@/hooks/useMaterials';
 import { translate } from '@/lib/i18n/messages';
 import type { MaterialsUiAccess } from '@/lib/materials/ui-access';
+import { formatPackBreakdown, hasPack, suggestedRefill } from '@/lib/materials/packs';
 import { formatQuantity, formatQuantityWithUnit } from '@/lib/materials/ui-format';
 import { cn } from '@/lib/utils';
 import { looksLikeQuantity } from '@/lib/units/catalog';
 
 const PAGE_SIZE = 20;
 
-type Dialog = { kind: 'create'; name?: string } | { kind: 'edit'; material: MaterialItem } | { kind: 'adjust'; material: MaterialItem } | { kind: 'movements'; material: MaterialItem } | null;
+type Dialog =
+  | { kind: 'create'; name?: string }
+  | { kind: 'edit'; material: MaterialItem }
+  | { kind: 'adjust'; material: MaterialItem }
+  | { kind: 'receive'; material: MaterialItem }
+  | { kind: 'movements'; material: MaterialItem }
+  | { kind: 'order'; material: MaterialItem }
+  | { kind: 'priceRequest'; material: MaterialItem }
+  | { kind: 'history'; material: MaterialItem }
+  | null;
+type SortKey = 'name' | 'supplier' | 'category' | 'available';
 
 /**
  * M06/F1: the materials catalogue (GET /api/materials): search, low-stock and active filters, a table on desktop and
  * cards on phones, create / edit (Sheet), "Adjust stock" (materials:manage) and "Movements" (ledger drawer).
  * The purchase price column exists only when the API returned prices (M06-D5).
  */
-export function MaterialsWorkspace({ access, canPickSupplier }: { access: MaterialsUiAccess; canPickSupplier: boolean }) {
+export function MaterialsWorkspace({ access, canPickSupplier, canOrder = false }: { access: MaterialsUiAccess; canPickSupplier: boolean; canOrder?: boolean }) {
   const { locale } = useLocale();
   const isMobile = useIsMobile();
   const t = (key: string, vars?: Record<string, string | number>) => translate(locale, `materials.ui.${key}`, vars);
+  const p = (key: string, vars?: Record<string, string | number>) => translate(locale, `purchasing.stock.${key}`, vars);
+  const lang = locale === 'fr' ? 'fr' : 'en';
+  const [supplierFilter, setSupplierFilter] = useState('');
+  const [categoryFilter, setCategoryFilter] = useState('');
+  const [sort, setSort] = useState<SortKey>('name');
   const [searchInput, setSearchInput] = useState('');
   const [search, setSearch] = useState('');
   const [lowStock, setLowStock] = useState(false);
@@ -46,6 +65,11 @@ export function MaterialsWorkspace({ access, canPickSupplier }: { access: Materi
   const [page, setPage] = useState(1);
   const [dialog, setDialog] = useState<Dialog>(null);
   const refresh = useRefreshMaterials();
+
+  // The low-stock notification links to /materials?lowStock=true: open the list on that filter.
+  useEffect(() => {
+    if (new URLSearchParams(window.location.search).get('lowStock') === 'true') setLowStock(true);
+  }, []);
 
   useEffect(() => {
     const timer = window.setTimeout(() => {
@@ -55,13 +79,30 @@ export function MaterialsWorkspace({ access, canPickSupplier }: { access: Materi
     return () => window.clearTimeout(timer);
   }, [searchInput]);
 
-  const { materials, pagination, isLoading, error, mutate } = useMaterials({ search, lowStock: lowStock ? 'true' : '', isActive: activeFilter, page, limit: PAGE_SIZE });
+  const { materials, pagination, filters, isLoading, error, mutate } = useMaterials({
+    search,
+    lowStock: lowStock ? 'true' : '',
+    isActive: activeFilter,
+    supplierId: supplierFilter,
+    category: categoryFilter,
+    sort: sort === 'name' ? '' : sort,
+    page,
+    limit: PAGE_SIZE,
+  });
   const showPrice = materials.some((material) => typeof material.purchasePriceExclTax === 'number');
-  const hasFilters = Boolean(search || lowStock || activeFilter !== 'true');
+  const hasFilters = Boolean(search || lowStock || activeFilter !== 'true' || supplierFilter || categoryFilter);
+  // Client spec 21 Dec 2026 §5.2: « 50 tubes · 2 palettes + 2 tubes » when the article has a pack.
+  const stockText = (material: MaterialItem, value: number) => (hasPack(material.packaging) ? formatPackBreakdown(value, material.unit, material.packaging, lang) : formatQuantity(locale, value));
+  const suggestion = (material: MaterialItem) => {
+    const refill = suggestedRefill({ available: material.available, reorderLevel: material.reorderLevel, packaging: material.packaging });
+    return refill > 0 ? refill : null;
+  };
 
   const availableCell = (material: MaterialItem) => (
     <span className="inline-flex flex-wrap items-center gap-1.5">
-      <span className={cn('font-semibold tabular-nums', material.lowStock && 'text-red-700 dark:text-red-300')}>{formatQuantity(locale, material.available)}</span>
+      <span className={cn('font-semibold tabular-nums', material.lowStock && 'text-red-700 dark:text-red-300')} data-testid={`materials-available-${material._id}`}>
+        {stockText(material, material.available)}
+      </span>
       {material.lowStock ? <LowStockBadge locale={locale} testId={`materials-low-${material._id}`} /> : null}
     </span>
   );
@@ -74,10 +115,42 @@ export function MaterialsWorkspace({ access, canPickSupplier }: { access: Materi
           {mobile ? t('edit') : null}
         </Button>
       ) : null}
+      {access.canEdit ? (
+        <Button type="button" variant="outline" size="sm" className="min-h-11 sm:min-h-8" onClick={() => setDialog({ kind: 'receive', material })} data-testid={`materials-receive-${material._id}`}>
+          <PackagePlusIcon className="size-4" aria-hidden />
+          {p('receive')}
+        </Button>
+      ) : null}
       {access.canAdjust ? (
         <Button type="button" variant="outline" size="sm" className="min-h-11 sm:min-h-8" onClick={() => setDialog({ kind: 'adjust', material })} data-testid={`materials-adjust-${material._id}`}>
           <SlidersHorizontalIcon className="size-4" aria-hidden />
           {t('adjustStock')}
+        </Button>
+      ) : null}
+      {/* Client spec 21 Dec 2026 §5.3: « Commander » (known supplier → order) and « Demander un prix » next to the stock. */}
+      {canOrder && material.supplier ? (
+        <Button
+          type="button"
+          variant={material.lowStock ? 'default' : 'outline'}
+          size="sm"
+          className="min-h-11 sm:min-h-8"
+          onClick={() => setDialog({ kind: 'order', material })}
+          data-testid={`materials-order-${material._id}`}
+        >
+          <ShoppingCartIcon className="size-4" aria-hidden />
+          {p('order')}
+        </Button>
+      ) : null}
+      {canOrder && canPickSupplier ? (
+        <Button type="button" variant="outline" size="sm" className="min-h-11 sm:min-h-8" onClick={() => setDialog({ kind: 'priceRequest', material })} data-testid={`materials-price-request-${material._id}`}>
+          <ScaleIcon className="size-4" aria-hidden />
+          {p('requestPrice')}
+        </Button>
+      ) : null}
+      {(material.priceHistory?.length ?? 0) > 0 ? (
+        <Button type="button" variant="ghost" size="sm" className="min-h-11 sm:min-h-8" onClick={() => setDialog({ kind: 'history', material })} data-testid={`materials-history-${material._id}`}>
+          <CoinsIcon className="size-4" aria-hidden />
+          {p('history')}
         </Button>
       ) : null}
       <Button type="button" variant="outline" size="sm" className="min-h-11 sm:min-h-8" onClick={() => setDialog({ kind: 'movements', material })} data-testid={`materials-movements-${material._id}`}>
@@ -124,6 +197,65 @@ export function MaterialsWorkspace({ access, canPickSupplier }: { access: Materi
             <option value="true">{t('activeOnly')}</option>
             <option value="false">{t('inactiveOnly')}</option>
             <option value="">{t('allMaterials')}</option>
+          </select>
+        </div>
+        <div className="space-y-1.5 sm:w-48">
+          <Label htmlFor="materials-supplier-filter">{t('supplier')}</Label>
+          <select
+            id="materials-supplier-filter"
+            className="h-10 w-full rounded-md border bg-background px-2 text-sm"
+            value={supplierFilter}
+            onChange={(event) => {
+              setSupplierFilter(event.target.value);
+              setPage(1);
+            }}
+            data-testid="materials-supplier-filter"
+          >
+            <option value="">{p('allSuppliers')}</option>
+            {(filters?.suppliers ?? []).map((supplier) => (
+              <option key={supplier._id} value={supplier._id}>
+                {supplier.name}
+              </option>
+            ))}
+          </select>
+        </div>
+        <div className="space-y-1.5 sm:w-48">
+          <Label htmlFor="materials-category-filter">{t('fieldCategory')}</Label>
+          <select
+            id="materials-category-filter"
+            className="h-10 w-full rounded-md border bg-background px-2 text-sm"
+            value={categoryFilter}
+            onChange={(event) => {
+              setCategoryFilter(event.target.value);
+              setPage(1);
+            }}
+            data-testid="materials-category-filter"
+          >
+            <option value="">{p('allCategories')}</option>
+            {(filters?.categories ?? []).map((category) => (
+              <option key={category} value={category}>
+                {category}
+              </option>
+            ))}
+          </select>
+        </div>
+        <div className="space-y-1.5 sm:w-44">
+          <Label htmlFor="materials-sort">{p('sortBy')}</Label>
+          <select
+            id="materials-sort"
+            className="h-10 w-full rounded-md border bg-background px-2 text-sm"
+            value={sort}
+            onChange={(event) => {
+              setSort(event.target.value as SortKey);
+              setPage(1);
+            }}
+            data-testid="materials-sort"
+          >
+            {(['name', 'supplier', 'category', 'available'] as const).map((value) => (
+              <option key={value} value={value}>
+                {p(`sort.${value}`)}
+              </option>
+            ))}
           </select>
         </div>
         <div className="flex min-h-10 items-center gap-2">
@@ -181,7 +313,7 @@ export function MaterialsWorkspace({ access, canPickSupplier }: { access: Materi
                     </div>
                     <div>
                       <dt className="text-muted-foreground">{t('available')}</dt>
-                      <dd className={cn('font-semibold', material.lowStock && 'text-red-700 dark:text-red-300')}>{formatQuantityWithUnit(locale, material.available, material.unit)}</dd>
+                      <dd className={cn('font-semibold', material.lowStock && 'text-red-700 dark:text-red-300')}>{hasPack(material.packaging) ? stockText(material, material.available) : formatQuantityWithUnit(locale, material.available, material.unit)}</dd>
                     </div>
                   </dl>
                   <dl className="space-y-1 text-xs">
@@ -189,6 +321,18 @@ export function MaterialsWorkspace({ access, canPickSupplier }: { access: Materi
                       <dt className="text-muted-foreground">{t('supplier')}</dt>
                       <dd className="truncate">{material.supplier?.name ?? t('noSupplier')}</dd>
                     </div>
+                    {material.location ? (
+                      <div className="flex justify-between gap-2">
+                        <dt className="text-muted-foreground">{p('location')}</dt>
+                        <dd className="truncate">{material.location}</dd>
+                      </div>
+                    ) : null}
+                    {material.lowStock && suggestion(material) ? (
+                      <div className="flex justify-between gap-2">
+                        <dt className="text-muted-foreground">{p('suggested')}</dt>
+                        <dd className="font-semibold">{stockText(material, suggestion(material) as number)}</dd>
+                      </div>
+                    ) : null}
                     {typeof material.purchasePriceExclTax === 'number' ? (
                       <div className="flex justify-between gap-2">
                         <dt className="text-muted-foreground">{t('purchasePrice')}</dt>
@@ -223,8 +367,15 @@ export function MaterialsWorkspace({ access, canPickSupplier }: { access: Materi
                     <TableRow key={material._id} data-testid={`materials-row-${material._id}`}>
                       <TableCell className="max-w-64">
                         <span className="block truncate font-semibold">{material.name}</span>
-                        {material.category || !material.isActive ? (
-                          <span className="block truncate text-xs text-muted-foreground">{[material.category, material.isActive ? null : t('inactive')].filter(Boolean).join(' · ')}</span>
+                        {material.category || material.location || !material.isActive ? (
+                          <span className="block truncate text-xs text-muted-foreground">
+                            {[material.category, material.location ? p('locationShort', { location: material.location }) : null, material.isActive ? null : t('inactive')].filter(Boolean).join(' · ')}
+                          </span>
+                        ) : null}
+                        {material.lowStock && suggestion(material) ? (
+                          <span className="block text-xs font-medium text-red-700 dark:text-red-300" data-testid={`materials-suggested-${material._id}`}>
+                            {p('suggestedOrder', { quantity: stockText(material, suggestion(material) as number) })}
+                          </span>
                         ) : null}
                       </TableCell>
                       <TableCell className="text-xs">{material.sku ?? '–'}</TableCell>
@@ -291,6 +442,22 @@ export function MaterialsWorkspace({ access, canPickSupplier }: { access: Materi
         />
       ) : null}
       {dialog?.kind === 'adjust' ? <AdjustStockDialog material={dialog.material} onOpenChange={(open) => (open ? null : setDialog(null))} onDone={() => void refresh()} /> : null}
+      {dialog?.kind === 'receive' ? <AdjustStockDialog mode="receive" material={dialog.material} onOpenChange={(open) => (open ? null : setDialog(null))} onDone={() => void refresh()} /> : null}
+      {dialog?.kind === 'order' ? <QuickOrderDialog material={dialog.material} onOpenChange={(open) => (open ? null : setDialog(null))} /> : null}
+      {dialog?.kind === 'history' ? <PriceHistoryDialog material={dialog.material} onOpenChange={(open) => (open ? null : setDialog(null))} /> : null}
+      {dialog?.kind === 'priceRequest' ? (
+        <NewPriceRequestDialog
+          open
+          onOpenChange={(open) => (open ? null : setDialog(null))}
+          prefill={{
+            materialId: dialog.material._id,
+            description: dialog.material.name,
+            quantity: suggestion(dialog.material) ?? null,
+            unit: dialog.material.unit,
+            supplier: dialog.material.supplier ? { id: dialog.material.supplier._id, label: dialog.material.supplier.name, email: null } : null,
+          }}
+        />
+      ) : null}
       {dialog?.kind === 'movements' ? <MovementsPanel material={dialog.material} canViewPurchaseOrders={access.canViewPurchaseOrders} onOpenChange={(open) => (open ? null : setDialog(null))} /> : null}
     </div>
   );

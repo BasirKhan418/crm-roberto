@@ -185,7 +185,7 @@ export default function CompanyDefaultsPage() {
     const value = form.emailTemplates[kind][part][lang] ?? '';
     const unknown = findUnknownVariables(value);
     const path = `emailTemplates.${kind}.${part}.${lang}`;
-    const id = `email-${kind === 'quoteSend' ? 'quote' : 'invoice'}-${part}-${lang}`;
+    const id = `email-${kind === 'quoteSend' ? 'quote' : kind === 'invoiceSend' ? 'invoice' : kind}-${part}-${lang}`;
     const max = part === 'subject' ? MAX_SUBJECT : MAX_BODY;
     const serverError = errorFor(path);
     const common = {
@@ -465,6 +465,23 @@ export default function CompanyDefaultsPage() {
             </p>
           </div>
           {(['quoteSend', 'invoiceSend'] as const).map((kind) => (
+            <Card key={kind}>
+              <CardHeader>
+                <CardTitle className="text-base">{t(kind)}</CardTitle>
+                <CardDescription className="sr-only">{t('linkNote')}</CardDescription>
+              </CardHeader>
+              <CardContent className="space-y-4">
+                <div className="grid gap-3 sm:grid-cols-2">{(['en', 'fr'] as const).map((lang) => templateField(kind, 'subject', lang))}</div>
+                <div className="grid gap-3 sm:grid-cols-2">{(['en', 'fr'] as const).map((lang) => templateField(kind, 'body', lang))}</div>
+              </CardContent>
+            </Card>
+          ))}
+          {/* Client spec 21 Dec 2026 §5.3: the purchasing e-mails, editable like the quote / invoice ones. */}
+          <div className="space-y-1 pt-2" data-testid="email-purchasing-section">
+            <h2 className="text-base font-semibold">{t('purchasingTitle')}</h2>
+            <p className="text-xs text-muted-foreground">{t('purchasingHint')}</p>
+          </div>
+          {(['priceRequest', 'offerAccepted', 'offerDeclined', 'purchaseOrder'] as const).map((kind) => (
             <Card key={kind}>
               <CardHeader>
                 <CardTitle className="text-base">{t(kind)}</CardTitle>

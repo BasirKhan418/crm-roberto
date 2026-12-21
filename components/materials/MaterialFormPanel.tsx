@@ -24,7 +24,14 @@ import { MATERIAL_CATEGORY_MAX, MATERIAL_DESCRIPTION_MAX, MATERIAL_NAME_MAX, MAT
 import { materialFormDefaults, materialFormToBody, type MaterialFormValues } from '@/lib/materials/ui-material-form';
 import { createMaterialSchema, updateMaterialSchema } from '@/validators/material.schema';
 
-const FIELDS: ReadonlyArray<keyof MaterialFormValues> = ['name', 'sku', 'unit', 'category', 'description', 'defaultSupplierId', 'purchasePriceExclTax', 'vatRate', 'reorderLevel', 'isActive'];
+const FIELDS: ReadonlyArray<keyof MaterialFormValues> = ['name', 'sku', 'unit', 'category', 'description', 'defaultSupplierId', 'purchasePriceExclTax', 'vatRate', 'reorderLevel', 'packLabel', 'packContent', 'wastagePercent', 'location', 'isActive'];
+
+/** API / schema path → form field (the pack is one object in the body, two inputs in the form). */
+function formField(path: ReadonlyArray<PropertyKey>): keyof MaterialFormValues | null {
+  const [first, second] = path.map(String);
+  if (first === 'packaging') return second === 'contentQty' ? 'packContent' : 'packLabel';
+  return FIELDS.includes(first as keyof MaterialFormValues) ? (first as keyof MaterialFormValues) : null;
+}
 
 /**
  * M06/F1: create / edit a material (Sheet on desktop, Drawer on phones). react-hook-form keeps the typed text; the
@@ -65,8 +72,8 @@ export function MaterialFormPanel({
     if (parsed.success) return { values, errors: {} };
     const errors: FieldErrors<MaterialFormValues> = {};
     for (const issue of parsed.error.issues) {
-      const field = String(issue.path[0] ?? '') as keyof MaterialFormValues;
-      if (FIELDS.includes(field) && !errors[field]) errors[field] = { type: 'validate', message: issue.message };
+      const field = formField(issue.path);
+      if (field && !errors[field]) errors[field] = { type: 'validate', message: issue.message };
     }
     return { values: {}, errors };
   };
@@ -75,7 +82,10 @@ export function MaterialFormPanel({
     resolver,
     defaultValues: { ...materialFormDefaults(material, locale), ...(material ? {} : { name: initialName ?? '' }) },
   });
-  const { register, handleSubmit, control, setError, formState } = form;
+  const { register, handleSubmit, control, setError, formState, watch } = form;
+  const p = (key: string, vars?: Record<string, string | number>) => translate(locale, `purchasing.stock.${key}`, vars);
+  const packLabel = watch('packLabel');
+  const reorderUnit = watch('reorderUnit');
   const errorText = (field: keyof MaterialFormValues) => {
     const message = formState.errors[field]?.message;
     return message ? apiMessageText(locale, String(message)) : null;
@@ -99,9 +109,10 @@ export function MaterialFormPanel({
     if (!result.ok) {
       const fields = apiFieldErrors(locale, result.errors);
       let mapped = false;
-      for (const [field, message] of Object.entries(fields)) {
-        if (FIELDS.includes(field as keyof MaterialFormValues)) {
-          setError(field as keyof MaterialFormValues, { type: 'server', message });
+      for (const [path, message] of Object.entries(fields)) {
+        const field = formField(path.split('.'));
+        if (field) {
+          setError(field, { type: 'server', message });
           mapped = true;
         }
       }
@@ -222,6 +233,45 @@ export function MaterialFormPanel({
             {fieldError('reorderLevel')}
           </div>
         </div>
+        {/* Client spec 21 Dec 2026 §5.2: pack, wastage, depot location; the minimum in units or in packs. */}
+        <fieldset className="space-y-3 rounded-lg border p-3" data-testid="material-pack-fields">
+          <legend className="px-1 text-sm font-medium">{p('packTitle')}</legend>
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <div className="space-y-1.5">
+              <Label htmlFor="material-pack-label">{p('packLabel')}</Label>
+              <Input id="material-pack-label" maxLength={40} placeholder={p('packLabelPlaceholder')} aria-invalid={Boolean(formState.errors.packLabel)} aria-describedby={describedBy('packLabel')} {...register('packLabel')} data-testid="material-pack-label" />
+              {fieldError('packLabel')}
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="material-pack-content">{p('packContent', { unit: watch('unit') || t('fieldUnit') })}</Label>
+              <Input id="material-pack-content" inputMode="decimal" autoComplete="off" placeholder="24" aria-invalid={Boolean(formState.errors.packContent)} aria-describedby={describedBy('packContent')} {...register('packContent')} data-testid="material-pack-content" />
+              {fieldError('packContent')}
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="material-wastage">{p('wastage')}</Label>
+              <Input id="material-wastage" inputMode="decimal" autoComplete="off" placeholder="10" aria-invalid={Boolean(formState.errors.wastagePercent)} aria-describedby={describedBy('wastagePercent')} {...register('wastagePercent')} data-testid="material-wastage" />
+              {fieldError('wastagePercent')}
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="material-location">{p('location')}</Label>
+              <Input id="material-location" maxLength={120} placeholder={p('locationPlaceholder')} aria-invalid={Boolean(formState.errors.location)} aria-describedby={describedBy('location')} {...register('location')} data-testid="material-location" />
+              {fieldError('location')}
+            </div>
+          </div>
+          {packLabel.trim() ? (
+            <div className="space-y-1.5">
+              <span className="text-xs text-muted-foreground">{p('minimumIn')}</span>
+              <div className="flex gap-2" role="radiogroup" aria-label={p('minimumIn')}>
+                {(['base', 'pack'] as const).map((value) => (
+                  <label key={value} className={`flex min-h-10 cursor-pointer items-center gap-2 rounded-lg border px-3 text-sm ${reorderUnit === value ? 'border-primary bg-primary/5 font-medium' : ''}`}>
+                    <input type="radio" value={value} {...register('reorderUnit')} data-testid={`material-reorder-unit-${value}`} />
+                    {value === 'pack' ? packLabel.trim() : watch('unit') || t('fieldUnit')}
+                  </label>
+                ))}
+              </div>
+            </div>
+          ) : null}
+        </fieldset>
         <div className="space-y-1.5">
           <Label htmlFor="material-description">{t('fieldDescription')}</Label>
           <Textarea id="material-description" rows={3} maxLength={MATERIAL_DESCRIPTION_MAX} aria-invalid={Boolean(formState.errors.description)} aria-describedby={describedBy('description')} {...register('description')} />

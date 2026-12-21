@@ -28,6 +28,8 @@ import TyreSet from "@/db/models/TyreSet";
 import Vehicle from "@/db/models/Vehicle";
 import VehicleReception from "@/db/models/VehicleReception";
 import WorkshopResource from "@/db/models/WorkshopResource";
+import PriceRequest from "@/db/models/PriceRequest";
+import SupplierCatalogueItem from "@/db/models/SupplierCatalogueItem";
 import VehicleReminder from "@/db/models/VehicleReminder";
 import { hashFeedToken } from "@/db/repository/calendar";
 import { ensureDefaultTemplate } from "@/db/repository/checklist";
@@ -305,6 +307,11 @@ export type SeedCompany = {
     clientReport: string;
     /** Client spec 21 Dec 2026 §3.7: a company document category (custom, empty). */
     documentCategory: string;
+    /** Client spec 21 Dec 2026 §5.1/§5.3: an article in suppliers[0]'s catalogue, a price request sent to suppliers[0]. */
+    supplierCatalogueItem: string;
+    priceRequest: string;
+    /** A receipt id of the sent purchase order (not recorded: the receipt file routes answer 404 for everyone). */
+    poReceipt: string;
   };
 };
 export type SeedIds = {
@@ -467,6 +474,9 @@ async function seedCompany(def: (typeof COMPANY_DEFS)[number]): Promise<SeedComp
       completionReservation: "",
       clientReport: "",
       documentCategory: "",
+      supplierCatalogueItem: "",
+      priceRequest: "",
+      poReceipt: "",
     },
   };
 
@@ -1657,6 +1667,35 @@ async function seedM07(ctx: {
     { upsert: true },
   );
   result.m07.documentCategory = String(documentCategoryId);
+
+  // Client spec 21 Dec 2026 §5.1/§5.3: supplier catalogue article + price request (tenant isolation of their routes).
+  const catalogueSupplier = new mongoose.Types.ObjectId(result.suppliers[0]);
+  const supplierItemId = id("supplier-catalogue-item");
+  await SupplierCatalogueItem.updateOne(
+    { _id: supplierItemId },
+    { $set: { companyId, supplierId: catalogueSupplier, reference: `${def.key.toUpperCase()}-SBS-4`, name: "Membrane SBS 4 mm", unit: "m²", packaging: { label: "Rouleau", contentQty: 10 }, listPriceExclTax: 8.4, category: "Étanchéité", priceHistory: [] } },
+    { upsert: true },
+  );
+  result.m07.supplierCatalogueItem = String(supplierItemId);
+  const priceRequestId = id("price-request");
+  await PriceRequest.updateOne(
+    { _id: priceRequestId },
+    {
+      $set: {
+        companyId,
+        number: `DP-${today.slice(0, 4)}-001`,
+        projectId: null,
+        neededBy: dayAtUtc(addDays(today, 10)),
+        items: [{ _id: id("price-request-item"), supplierItemId, description: "Membrane SBS 4 mm", quantity: 250, unit: "m²" }],
+        suppliers: [{ supplierId: catalogueSupplier, name: "Fournisseur", email: `offers@${def.key}-supplier.test`, status: "sent", sentAt: seedNow, offer: null, offerFile: null }],
+        status: "sent",
+        createdBy: new mongoose.Types.ObjectId(manager),
+      },
+    },
+    { upsert: true },
+  );
+  result.m07.priceRequest = String(priceRequestId);
+  result.m07.poReceipt = String(id("po-receipt"));
 
   if (def.key === "beta") {
     // A sent amendment with a known token: cross-tenant and feature-off checks of the public amendment link.

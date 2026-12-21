@@ -4,7 +4,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 
-import { ArrowLeftIcon, CheckIcon, ExternalLinkIcon, Loader2Icon, PackageOpenIcon, SendIcon, Trash2Icon, XCircleIcon } from 'lucide-react';
+import { ArrowLeftIcon, CheckIcon, ExternalLinkIcon, Loader2Icon, PackageCheckIcon, PackageOpenIcon, SendIcon, Trash2Icon, XCircleIcon } from 'lucide-react';
 import { toast } from 'sonner';
 
 import { MoneyOrHidden } from '@/components/business/MoneyOrHidden';
@@ -15,6 +15,7 @@ import { PoReasonDialog, type PoReasonAction } from '@/components/purchase-order
 import { PoReceiveDialog } from '@/components/purchase-orders/PoReceiveDialog';
 import { PoSupplierInvoices } from '@/components/purchase-orders/PoSupplierInvoices';
 import { PoSendDialog } from '@/components/purchase-orders/PoSendDialog';
+import { GoodsReceiptDialog } from '@/components/purchasing/GoodsReceiptDialog';
 import { useLocale } from '@/components/providers/locale-provider';
 import { Button } from '@/components/ui/button';
 import { DialogFooter } from '@/components/ui/dialog';
@@ -28,7 +29,7 @@ import type { PurchaseOrdersUiAccess } from '@/lib/materials/ui-access';
 import { formatQuantityWithUnit, remainingLineQty } from '@/lib/materials/ui-format';
 import { availablePoActions, canEditPoLines, type PoBarAction } from '@/lib/materials/ui-po';
 
-type Dialog = { kind: 'reason'; action: PoReasonAction } | { kind: 'send' } | { kind: 'receive' } | { kind: 'delete' } | null;
+type Dialog = { kind: 'reason'; action: PoReasonAction } | { kind: 'send' } | { kind: 'receive' } | { kind: 'goodsReceipt' } | { kind: 'delete' } | null;
 
 /** Read-only lines (every status but an editable draft). Money only when the API returned it. */
 function LinesTable({ locale, order }: { locale: TranslationLocale; order: PurchaseOrderItem }) {
@@ -137,7 +138,38 @@ function ReceiptsTimeline({ locale, order, canViewMedia }: { locale: Translation
                   );
                 })}
               </ul>
+              {receipt.condition ? (
+                <span
+                  className={`mt-1 inline-block rounded-full border px-2 py-0.5 text-xs font-medium ${
+                    receipt.condition === 'complete'
+                      ? 'border-emerald-600 text-emerald-800 dark:text-emerald-200'
+                      : receipt.condition === 'missing'
+                        ? 'border-amber-600 text-amber-800 dark:text-amber-200'
+                        : 'border-red-600 text-red-800 dark:text-red-200'
+                  }`}
+                  data-testid={`po-receipt-condition-${receipt._id}`}
+                >
+                  {translate(locale, `purchasing.receipt.conditions.${receipt.condition}`)}
+                </span>
+              ) : null}
               {receipt.note ? <p className="mt-1 text-xs whitespace-pre-line">{receipt.note}</p> : null}
+              {receipt.photoUrl || receipt.signatureUrl ? (
+                <div className="mt-1 flex flex-wrap items-end gap-3">
+                  {receipt.photoUrl ? (
+                    <a href={receipt.photoUrl} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 text-xs font-medium underline underline-offset-2" data-testid={`po-receipt-photo-${receipt._id}`}>
+                      <ExternalLinkIcon className="size-3" aria-hidden />
+                      {t('openDeliveryNote')}
+                    </a>
+                  ) : null}
+                  {receipt.signatureUrl ? (
+                    <figure className="space-y-0.5">
+                      {/* eslint-disable-next-line @next/next/no-img-element -- private, auth-checked file route */}
+                      <img src={receipt.signatureUrl} alt={translate(locale, 'purchasing.goodsReceipt.signatureAlt')} className="h-12 w-auto rounded border bg-white" data-testid={`po-receipt-signature-${receipt._id}`} />
+                      {receipt.signedByName ? <figcaption className="text-[11px] text-muted-foreground">{receipt.signedByName}</figcaption> : null}
+                    </figure>
+                  ) : null}
+                </div>
+              ) : null}
               {receipt.deliveryNoteMediaId && order.projectId && canViewMedia ? (
                 <a
                   href={`/api/projects/${order.projectId}/media/${receipt.deliveryNoteMediaId}/file?variant=original`}
@@ -237,6 +269,8 @@ export function PurchaseOrderDetail({ id, access, userId, role, canViewMedia }: 
     role,
     rights: { canEdit: access.canEdit, canManage: access.canManage, canDelete: access.canDelete },
   });
+  // Client spec 21 Dec 2026 §5.5: the mobile receipt (photo + condition + signature) on every order still to deliver.
+  const canGoodsReceipt = access.canEdit && (order.status === 'sent' || order.status === 'partially_received');
   const approveBlocked = actions.find((entry) => entry.action === 'approve')?.disabledReason === 'approver_is_requester';
 
   async function runDirect(action: 'submit' | 'approve') {
@@ -317,9 +351,20 @@ export function PurchaseOrderDetail({ id, access, userId, role, canViewMedia }: 
             <dd data-testid="po-expected-date">{order.expectedDeliveryDate ? formatDay(locale, order.expectedDeliveryDate) : t('notSet')}</dd>
           </div>
           <div className="sm:col-span-3">
-            <dt className="text-xs text-muted-foreground">{t('deliveryAddress')}</dt>
+            <dt className="text-xs text-muted-foreground">{translate(locale, 'purchasing.delivery.deliverTo')}</dt>
             <dd className="whitespace-pre-line" data-testid="po-delivery-address">
+              {order.deliveryTarget ? (
+                <span className="font-medium" data-testid="po-delivery-target">
+                  {translate(locale, order.deliveryTarget === 'depot' ? 'purchasing.delivery.depot' : 'purchasing.delivery.site')}
+                  {' · '}
+                </span>
+              ) : null}
               {order.deliveryAddress || t('notSet')}
+              {order.deliveryContact ? (
+                <span className="block text-xs text-muted-foreground" data-testid="po-delivery-contact">
+                  {translate(locale, 'purchasing.delivery.siteLead', { name: order.deliveryContact.name ?? '–', phone: order.deliveryContact.phone ?? '–' })}
+                </span>
+              ) : null}
             </dd>
           </div>
           <div>
@@ -363,9 +408,15 @@ export function PurchaseOrderDetail({ id, access, userId, role, canViewMedia }: 
         ) : null}
       </header>
 
-      {actions.length > 0 ? (
+      {actions.length > 0 || canGoodsReceipt ? (
         <div className="space-y-2" data-testid="po-action-bar">
           <div className="flex flex-wrap gap-2">
+            {canGoodsReceipt ? (
+              <Button type="button" className="min-h-11 flex-1 sm:min-h-9 sm:flex-none" disabled={busy !== null} onClick={() => setDialog({ kind: 'goodsReceipt' })} data-testid="po-goods-receipt-open">
+                <PackageCheckIcon className="size-4" aria-hidden />
+                {translate(locale, 'purchasing.goodsReceipt.open')}
+              </Button>
+            ) : null}
             {actions.map(({ action, disabledReason }) => {
               const Icon = BAR_ICONS[action];
               const primary = action === 'submit' || action === 'approve' || action === 'send' || action === 'receive';
@@ -416,6 +467,18 @@ export function PurchaseOrderDetail({ id, access, userId, role, canViewMedia }: 
       {dialog?.kind === 'reason' ? <PoReasonDialog order={order} action={dialog.action} onOpenChange={close} onDone={applyOrder} /> : null}
       {dialog?.kind === 'send' ? <PoSendDialog order={order} onOpenChange={close} onDone={applyOrder} /> : null}
       {dialog?.kind === 'receive' ? <PoReceiveDialog order={order} canManage={access.canManage} canAttachDeliveryNote={access.canAttachDeliveryNote} onOpenChange={close} onDone={applyOrder} /> : null}
+      {dialog?.kind === 'goodsReceipt' ? (
+        <GoodsReceiptDialog
+          open
+          onOpenChange={close}
+          orderId={order._id}
+          projectId={order.projectId}
+          onDone={() => {
+            void mutate();
+            void refreshAll();
+          }}
+        />
+      ) : null}
       {dialog?.kind === 'delete' ? (
         <StateDialog open onOpenChange={close} title={t('confirm.delete', { number: order.number })} description={t('confirmDescription.delete')} testId="po-delete-dialog">
           <DialogFooter>

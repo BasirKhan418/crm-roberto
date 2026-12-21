@@ -16,6 +16,7 @@ import { invalidateConstructionDashboard } from "@/lib/construction/dashboard-ca
 import { createI18nKey } from "@/lib/i18n/messages";
 import { ledgerFailure, type HttpFailure } from "@/lib/materials/http";
 import { inTransaction, isLedgerError, recordMovementInSession } from "@/lib/materials/stock-ledger";
+import { notifyThresholdCrossings, type StockCrossing } from "@/lib/materials/threshold-alert";
 import { roundQty } from "@/lib/money";
 import type { CreateLoadingSlipInput } from "@/validators/loading-slip.schema";
 
@@ -122,8 +123,10 @@ export async function createLoadingSlip(params: { companyId: IdLike; projectId: 
   const type = params.input.direction === "out" ? "consumption" : "return";
   const note = params.input.note?.trim() || null;
   let slip: SlipRow;
+  const crossings: StockCrossing[] = [];
   try {
     slip = await inTransaction(async (session) => {
+      crossings.length = 0;
       const last = await LoadingSlip.findOne({ companyId }).sort({ number: -1 }).select("number").session(session).lean<{ number: number } | null>();
       const stored: Array<SlipRow["lines"][number] & { movementId: ObjectIdT }> = [];
       for (const [index, line] of lines.entries()) {
@@ -137,6 +140,7 @@ export async function createLoadingSlip(params: { companyId: IdLike; projectId: 
           userId: params.actorId,
           idempotencyKey: `loading-slip:${slipId}:${index}`,
         });
+        crossings.push({ materialId: line.material._id, before: recorded.before, after: recorded.stock });
         stored.push({ materialId: line.material._id, name: line.material.name, unit: line.material.unit, quantity: line.quantity, unitInput: line.unitInput, packCount: line.packCount, movementId: recorded.movement._id });
       }
       const [created] = await LoadingSlip.create(
@@ -167,6 +171,8 @@ export async function createLoadingSlip(params: { companyId: IdLike; projectId: 
     throw error;
   }
   await invalidateConstructionDashboard(companyId);
+  // Client spec 21 Dec 2026 §5.2: a loading slip that takes an article under its minimum alerts the managers.
+  await notifyThresholdCrossings(companyId, crossings);
   await recordAuditLog({
     companyId: String(companyId),
     performedBy: params.actorId,

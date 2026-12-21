@@ -1,0 +1,74 @@
+'use client';
+
+import useSWR, { useSWRConfig } from 'swr';
+
+import { buildKey, type QueryValue } from '@/hooks/business-query';
+import { fetchJson, type ApiError } from '@/hooks/useCustomFields';
+import type { Pagination } from '@/hooks/useMaterials';
+
+/** Client spec 21 Dec 2026 §5.3: a price request as db/repository/price-request.ts PriceRequestView returns it. */
+export type PriceRequestOffer = {
+  /** Absent without the material cost right. */
+  unitPrices?: Array<number | null>;
+  totalExclTax?: number | null;
+  deliveryDate: string | null;
+  validUntil: string | null;
+  leadDays: number | null;
+  note: string | null;
+  source: 'ocr' | 'manual';
+  enteredAt: string | null;
+};
+
+export type PriceRequestSupplier = {
+  supplierId: string;
+  name: string;
+  email: string | null;
+  status: 'sent' | 'answered' | 'accepted' | 'declined';
+  sentAt: string | null;
+  offer: PriceRequestOffer | null;
+  offerFile: { name: string; url: string; size: number } | null;
+  decidedAt: string | null;
+  purchaseOrder: { _id: string; number: string } | null;
+  badges: { fastest: boolean; cheapest: boolean; tooLate: boolean; complete: boolean; total?: number | null };
+};
+
+export type PriceRequestItem = {
+  _id: string;
+  number: string;
+  status: 'sent' | 'accepted' | 'closed' | 'cancelled';
+  project: { _id: string; number: string; name: string } | null;
+  neededBy: string | null;
+  subject: string | null;
+  message: string | null;
+  items: Array<{ _id: string; materialId: string | null; supplierItemId: string | null; description: string; quantity: number; unit: string }>;
+  suppliers: PriceRequestSupplier[];
+  answered: number;
+  createdBy: { _id: string; name: string } | null;
+  createdAt: string | null;
+};
+
+export type OfferProposal = {
+  unitPrices: Array<number | null>;
+  totalExclTax: number | null;
+  deliveryDate: string | null;
+  leadDays: number | null;
+  validUntil: string | null;
+  method: string[];
+  excerpt: string;
+};
+
+export function usePriceRequests(params: Record<string, QueryValue>, enabled = true) {
+  const key = enabled ? buildKey('/api/price-requests', params) : null;
+  const { data, error, isLoading, mutate } = useSWR<{ items: PriceRequestItem[]; pagination: Pagination }>(key, fetchJson, { revalidateOnFocus: false, keepPreviousData: true });
+  return { requests: data?.items ?? [], pagination: data?.pagination ?? null, isLoading, error: error as ApiError | undefined, mutate };
+}
+
+export function usePriceRequest(id: string | null) {
+  const { data, error, isLoading, mutate } = useSWR<{ item: PriceRequestItem; withPrices: boolean }>(id ? `/api/price-requests/${id}` : null, fetchJson, { revalidateOnFocus: false });
+  return { request: data?.item ?? null, withPrices: data?.withPrices ?? false, isLoading, error: error as ApiError | undefined, mutate };
+}
+
+export function useRefreshPriceRequests() {
+  const { mutate } = useSWRConfig();
+  return () => mutate((key) => typeof key === 'string' && (key.startsWith('/api/price-requests') || key.startsWith('/api/materials')));
+}

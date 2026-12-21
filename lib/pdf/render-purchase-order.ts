@@ -21,6 +21,9 @@ export type PurchaseOrderPdfInput = {
   createdAt: Date;
   expectedDeliveryDate: Date | null;
   deliveryAddress: string | null;
+  /** Client spec 21 Dec 2026 §5.4 « Livrer à »: depot or site, and the site lead to call on delivery. */
+  deliveryTarget?: "depot" | "project" | null;
+  deliveryContact?: { name?: string | null; phone?: string | null } | null;
   notes: string | null;
   project: { number?: string | null; name?: string | null } | null;
   supplier: { name: string; contactName?: string | null; email?: string | null; phone?: string | null; address?: string | null; vatNumber?: string | null };
@@ -34,6 +37,10 @@ const LABEL_KEYS: Array<keyof PurchaseOrderPdfLabels> = [
   "orderedBy",
   "supplier",
   "deliveryAddress",
+  "deliverTo",
+  "deliverToDepot",
+  "deliverToSite",
+  "siteLead",
   "project",
   "lines",
   "description",
@@ -99,6 +106,8 @@ export async function renderPurchaseOrderPdf(params: {
       rows: [order.supplier.contactName, order.supplier.address, order.supplier.phone, order.supplier.email, order.supplier.vatNumber ? `TVA ${order.supplier.vatNumber}` : null].filter(has),
     },
     deliveryAddress: order.deliveryAddress,
+    deliveryTarget: order.deliveryTarget === "depot" ? labels.deliverToDepot : order.deliveryTarget === "project" ? labels.deliverToSite : null,
+    deliveryContact: order.deliveryContact && (order.deliveryContact.name || order.deliveryContact.phone) ? [order.deliveryContact.name, order.deliveryContact.phone].filter(has).join(" – ") : null,
     project: order.project ? [order.project.number, order.project.name].filter(has).join(" · ") || null : null,
     lines: order.lines.map((line, index) => ({
       description: line.description || labels.none,

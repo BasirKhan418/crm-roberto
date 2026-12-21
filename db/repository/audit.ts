@@ -108,7 +108,9 @@ export type AuditEntity =
   | "portalAccess"
   // Site journal (add only)
   | "dailyReport"
-  | "team";
+  | "team"
+  // Client spec 21 Dec 2026 §5.3
+  | "priceRequest";
 
 type AuditSource = "ui" | "api" | "system";
 

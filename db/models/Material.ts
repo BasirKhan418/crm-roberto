@@ -43,6 +43,28 @@ const MaterialSchema = new mongoose.Schema(
     wastagePercent: { type: Number, default: 0, min: 0, max: 100 },
     /** §5.2: where it is stored at the depot (aisle, shelf…). */
     location: { type: String, default: null, trim: true, maxlength: 120 },
+    /**
+     * §5.3: price and delivery of each supplier offer for this article (price requests), newest last, at most 50.
+     * Purchase money (euros excl. VAT): hidden like purchasePriceExclTax from users without the cost right.
+     */
+    priceHistory: {
+      type: [
+        new mongoose.Schema(
+          {
+            supplierId: { type: mongoose.Schema.Types.ObjectId, ref: "Supplier", required: true },
+            supplierName: { type: String, default: "" },
+            unitPriceExclTax: { type: Number, required: true, min: 0 },
+            deliveryDate: { type: Date, default: null },
+            leadDays: { type: Number, default: null },
+            accepted: { type: Boolean, default: false },
+            priceRequestId: { type: mongoose.Schema.Types.ObjectId, ref: "PriceRequest", default: null },
+            at: { type: Date, default: () => new Date() },
+          },
+          { _id: false }
+        ),
+      ],
+      default: [],
+    },
     externalRef: {
       provider: { type: String, default: null },
       id: { type: String, default: null },

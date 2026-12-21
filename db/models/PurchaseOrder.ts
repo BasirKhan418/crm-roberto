@@ -38,6 +38,18 @@ const PurchaseOrderReceiptSchema = new mongoose.Schema(
     receivedBy: { type: ObjectId, ref: "User", required: true },
     note: { type: String, default: null },
     deliveryNoteMediaId: { type: ObjectId, ref: "ProjectMedia", default: null },
+    /**
+     * Client spec 21 Dec 2026 §5.5 (mobile goods receipt): photo of the supplier's signed delivery note (filed with the
+     * order for the supplier invoice check), complete / missing / damaged + remark, the receiver's finger signature.
+     */
+    condition: { type: String, enum: ["complete", "missing", "damaged", null], default: null },
+    remark: { type: String, default: null, maxlength: 1000 },
+    photo: {
+      type: new mongoose.Schema({ storageKey: { type: String, required: true }, fileName: { type: String, default: "bon-de-livraison.jpg" }, mimeType: { type: String, default: "image/jpeg" } }, { _id: false }),
+      default: null,
+    },
+    signatureKey: { type: String, default: null },
+    signedByName: { type: String, default: null, maxlength: 200 },
     lines: [
       new mongoose.Schema({ lineId: { type: ObjectId, required: true }, quantity: { type: Number, required: true } }, { _id: false }),
     ],
@@ -58,6 +70,17 @@ const PurchaseOrderSchema = new mongoose.Schema(
     totalInclTax: { type: Number, default: 0 },
     expectedDeliveryDate: { type: Date, default: null },
     deliveryAddress: { type: String, default: null },
+    /**
+     * Client spec 21 Dec 2026 §5.4 « Livrer à »: the depot (company profile address) or a site (project address + name
+     * and phone of the site lead, copied when the order is written and printed on the PDF). Null = legacy order.
+     */
+    deliveryTarget: { type: String, enum: ["depot", "project", null], default: null },
+    deliveryContact: {
+      type: new mongoose.Schema({ name: { type: String, default: null }, phone: { type: String, default: null } }, { _id: false }),
+      default: null,
+    },
+    /** §5.3: the price request whose accepted offer created this order. */
+    priceRequestId: { type: ObjectId, ref: "PriceRequest", default: null },
     notes: { type: String, default: null, maxlength: PURCHASE_ORDER_NOTES_MAX },
     requestedBy: { type: ObjectId, ref: "User", default: null },
     submittedBy: { type: ObjectId, ref: "User", default: null },

@@ -79,6 +79,30 @@ const materialFields = {
   vatRate: vatRateSchema.optional(),
   reorderLevel: nonNegativeQuantity.optional(),
   isActive: z.boolean({ message: i18nKey("materials.validation.invalidBoolean") }).optional(),
+  /** Client spec 21 Dec 2026 §5.2: optional pack (« palette » of 24…), wastage % for purchases, depot location. */
+  packaging: z
+    .preprocess(
+      // Label and content both empty = no pack; one without the other is reported on that field.
+      (value) => {
+        if (!value || typeof value !== "object") return value;
+        const pack = value as { label?: unknown; contentQty?: unknown };
+        const noLabel = !String(pack.label ?? "").trim();
+        const noContent = pack.contentQty === undefined || pack.contentQty === null || pack.contentQty === "";
+        return noLabel && noContent ? null : value;
+      },
+      z
+        .object({
+          label: z.string().trim().min(1, i18nKey("materials.validation.packLabelRequired")).max(40, i18nKey("materials.validation.packLabelTooLong")),
+          contentQty: quantitySchema,
+        })
+        .nullable()
+    )
+    .optional(),
+  wastagePercent: z
+    .number({ message: i18nKey("materials.validation.invalidWastage") })
+    .refine((value) => Number.isFinite(value) && value >= 0 && value <= 100 && roundMoney(value) === value, { message: i18nKey("materials.validation.invalidWastage") })
+    .optional(),
+  location: optionalText(120, "materials.validation.locationTooLong"),
 };
 
 export const createMaterialSchema = z.object(materialFields).strip();
@@ -98,6 +122,8 @@ export const materialListQuerySchema = z
     supplierId: materialObjectId.optional(),
     isActive: booleanParam.optional(),
     lowStock: booleanParam.optional(),
+    /** §5.1: « filtrer et trier par fournisseur et par catégorie ». */
+    sort: z.enum(["name", "supplier", "category", "available"]).optional(),
     page,
     limit,
   })
@@ -116,6 +142,7 @@ export type MovementListQuery = z.infer<typeof movementListQuerySchema>;
 export const adjustStockSchema = z
   .object({
     quantity: signedQuantitySchema,
+    unitInput: z.enum(["base", "pack"]).optional(),
     reason: z.string().trim().min(1, i18nKey("materials.validation.reasonRequired")).max(STOCK_MOVEMENT_NOTE_MAX, i18nKey("materials.validation.noteTooLong")),
   })
   .strip();
@@ -124,6 +151,8 @@ export type AdjustStockInput = z.infer<typeof adjustStockSchema>;
 export const receiveStockSchema = z
   .object({
     quantity: quantitySchema,
+    /** §5.2: the quantity is typed in packs (« 3 palettes ») or in the base unit (default). */
+    unitInput: z.enum(["base", "pack"]).optional(),
     unitCostExclTax: moneySchema.optional(),
     note: optionalText(STOCK_MOVEMENT_NOTE_MAX, "materials.validation.noteTooLong"),
   })

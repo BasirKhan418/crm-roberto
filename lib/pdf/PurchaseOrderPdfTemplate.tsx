@@ -13,6 +13,10 @@ export type PurchaseOrderPdfLabels = Record<
   | "orderedBy"
   | "supplier"
   | "deliveryAddress"
+  | "deliverTo"
+  | "deliverToDepot"
+  | "deliverToSite"
+  | "siteLead"
   | "project"
   | "lines"
   | "description"
@@ -36,6 +40,10 @@ export type PurchaseOrderPdfData = {
   company: { name: string; rows: string[]; logoUrl: string | null };
   supplier: { name: string; rows: string[] };
   deliveryAddress: string | null;
+  /** « Dépôt » / « Chantier » (§5.4), null for an order written before « Livrer à ». */
+  deliveryTarget?: string | null;
+  /** « Jean Dupont – +352 621 000 000 »: the site lead to call on delivery. */
+  deliveryContact?: string | null;
   project: string | null;
   lines: Array<{ description: string; quantity: string; unit: string; unitPrice: string; vat: string; total: string }>;
   totals: { totalExclTax: string; totalVat: string; totalInclTax: string };
@@ -93,7 +101,12 @@ function PartyBox({ title, rows }: { title: string; rows: string[] }) {
 
 export function PurchaseOrderPdfTemplate({ data }: { data: PurchaseOrderPdfData }) {
   const t = data.labels;
-  const deliveryRows = [data.deliveryAddress ?? t.none, ...(data.project ? [`${t.project}: ${data.project}`] : [])];
+  const deliveryRows = [
+    ...(data.deliveryTarget ? [data.deliveryTarget] : []),
+    data.deliveryAddress ?? t.none,
+    ...(data.project ? [`${t.project}: ${data.project}`] : []),
+    ...(data.deliveryContact ? [`${t.siteLead}: ${data.deliveryContact}`] : []),
+  ];
   return (
     <Document title={data.number}>
       <Page size="A4" style={styles.page}>
@@ -119,7 +132,7 @@ export function PurchaseOrderPdfTemplate({ data }: { data: PurchaseOrderPdfData 
           <View style={styles.partyRow}>
             <PartyBox title={t.orderedBy} rows={[data.company.name, ...data.company.rows]} />
             <PartyBox title={t.supplier} rows={[data.supplier.name, ...data.supplier.rows]} />
-            <PartyBox title={t.deliveryAddress} rows={deliveryRows} />
+            <PartyBox title={data.deliveryTarget ? t.deliverTo : t.deliveryAddress} rows={deliveryRows} />
           </View>
         </View>
 

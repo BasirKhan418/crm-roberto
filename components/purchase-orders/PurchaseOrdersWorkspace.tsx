@@ -3,7 +3,7 @@
 import Link from 'next/link';
 import { useState } from 'react';
 
-import { PlusIcon } from 'lucide-react';
+import { PlusIcon, ScaleIcon } from 'lucide-react';
 
 import { MoneyOrHidden } from '@/components/business/MoneyOrHidden';
 import { SupplierCombobox } from '@/components/materials/pickers';
@@ -72,12 +72,21 @@ export function PurchaseOrdersWorkspace({ access, canPickSupplier, initialStatus
           <h1 className="font-heading text-2xl font-bold tracking-tight">{translate(locale, 'purchaseOrders.entityNamePlural')}</h1>
           <p className="mt-0.5 text-sm text-muted-foreground">{t('subtitle')}</p>
         </div>
-        {access.canCreate && canPickSupplier ? (
-          <Button type="button" className="min-h-11 sm:min-h-9" onClick={() => setCreating(true)} data-testid="po-create">
-            <PlusIcon className="size-4" aria-hidden />
-            {t('newOrder')}
+        <div className="flex flex-wrap gap-2">
+          {/* Client spec 21 Dec 2026 §5.3: the supplier price requests (comparison in cards). */}
+          <Button asChild variant="outline" className="min-h-11 sm:min-h-9" data-testid="po-price-requests-link">
+            <Link href="/purchase-orders/price-requests">
+              <ScaleIcon className="size-4" aria-hidden />
+              {translate(locale, 'purchasing.requests.listTitle')}
+            </Link>
           </Button>
-        ) : null}
+          {access.canCreate && canPickSupplier ? (
+            <Button type="button" className="min-h-11 sm:min-h-9" onClick={() => setCreating(true)} data-testid="po-create">
+              <PlusIcon className="size-4" aria-hidden />
+              {t('newOrder')}
+            </Button>
+          ) : null}
+        </div>
       </div>
 
       <div className="space-y-3">

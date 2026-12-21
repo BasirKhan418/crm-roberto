@@ -38,6 +38,7 @@ export default function MaterialsPage() {
       <MaterialsWorkspace
         access={materialsUiAccess(user)}
         canPickSupplier={hasModuleActionAccess({ role: user.role, modulePermissions: user.modulePermissions, moduleKey: 'suppliers', action: 'view' })}
+        canOrder={hasModuleActionAccess({ role: user.role, modulePermissions: user.modulePermissions, moduleKey: 'purchaseOrders', action: 'create' })}
       />
     </CrmShell>
   );

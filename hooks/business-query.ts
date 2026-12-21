@@ -44,6 +44,18 @@ export async function sendBusinessRequest<T = Record<string, unknown>>(url: stri
   }
 }
 
+/** Multipart request (file uploads); same result shape as sendBusinessRequest. */
+export async function sendFormRequest<T = Record<string, unknown>>(url: string, form: FormData, method: 'POST' | 'PUT' = 'POST'): Promise<BusinessRequestResult<T>> {
+  try {
+    const response = await fetch(url, { method, body: form });
+    const payload = (await response.json().catch(() => ({}))) as T & { message?: string; errors?: Array<{ field: string; message: string }> };
+    if (!response.ok) return { ok: false, status: response.status, message: payload.message ?? `HTTP ${response.status}`, errors: payload.errors, payload: payload as Record<string, unknown> };
+    return { ok: true, status: response.status, data: payload };
+  } catch {
+    return { ok: false, status: 0, message: 'common.genericErrorRefresh' };
+  }
+}
+
 const BARE_KEY = /^[a-zA-Z][a-zA-Z0-9]*(\.[a-zA-Z0-9_]+)+$/;
 
 /**

@@ -78,6 +78,10 @@ const emailTemplateSchema = z.object({
 export const emailTemplatesSchema = z.object({
   quoteSend: emailTemplateSchema.optional(),
   invoiceSend: emailTemplateSchema.optional(),
+  priceRequest: emailTemplateSchema.optional(),
+  offerAccepted: emailTemplateSchema.optional(),
+  offerDeclined: emailTemplateSchema.optional(),
+  purchaseOrder: emailTemplateSchema.optional(),
 });
 
 export const updateCompanySettingsSchema = z

@@ -16,8 +16,10 @@ export type CatalogueHit = {
   name: string;
   description: string | null;
   unit: string | null;
-  /** Sale price excl. VAT in cents (own catalogue) / list price (supplier); null when hidden. */
+  /** Sale price excl. VAT in cents (own catalogue only); null when hidden. A supplier article never prefills the sale price. */
   unitPriceExclTax: number | null;
+  /** Supplier articles: the negotiated / list purchase price in cents, shown as a hint only (§5.1); null when hidden. */
+  purchasePriceExclTax?: number | null;
   vatRate: number | null;
   reference: string | null;
   supplierId: string | null;
@@ -31,7 +33,7 @@ export function registerSupplierCatalogueSearch(search: SupplierSearch) {
   supplierSearch = search;
 }
 
-export async function searchCatalogue(params: { scope: TenantScope; q: string; limit?: number; withPrices: boolean; includeSuppliers?: boolean }): Promise<CatalogueHit[]> {
+export async function searchCatalogue(params: { scope: TenantScope; q: string; limit?: number; withPrices: boolean; withPurchasePrices?: boolean; includeSuppliers?: boolean }): Promise<CatalogueHit[]> {
   await ConnectDb();
   const limit = Math.max(1, Math.min(CATALOGUE_SEARCH_LIMIT, params.limit ?? CATALOGUE_SEARCH_LIMIT));
   const q = params.q.trim().slice(0, 100);
@@ -54,7 +56,7 @@ export async function searchCatalogue(params: { scope: TenantScope; q: string; l
     supplierName: null,
   }));
   if (params.includeSuppliers !== false && supplierSearch && q) {
-    hits.push(...(await supplierSearch({ scope: params.scope, q, limit, withPrices: params.withPrices })));
+    hits.push(...(await supplierSearch({ scope: params.scope, q, limit, withPrices: params.withPurchasePrices === true })));
   }
   return hits.slice(0, limit * 2);
 }

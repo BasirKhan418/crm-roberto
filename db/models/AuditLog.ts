@@ -19,7 +19,9 @@ const AuditLogSchema = new mongoose.Schema(
         // Site journal (add only): daily site reports of a project.
         "dailyReport",
         // Universal Planning spec (18 Dec 2026): teams.
-        "team"],
+        "team",
+        // Client spec 21 Dec 2026 §5.3: supplier price requests.
+        "priceRequest"],
       required: true,
       index: true,
     },

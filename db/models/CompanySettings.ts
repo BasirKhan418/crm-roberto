@@ -82,6 +82,11 @@ const CompanySettingsSchema = new mongoose.Schema(
     emailTemplates: {
       quoteSend: { type: EmailTemplateSchema, default: () => ({}) },
       invoiceSend: { type: EmailTemplateSchema, default: () => ({}) },
+      // Client spec 21 Dec 2026 §5.3: purchasing e-mails.
+      priceRequest: { type: EmailTemplateSchema, default: () => ({}) },
+      offerAccepted: { type: EmailTemplateSchema, default: () => ({}) },
+      offerDeclined: { type: EmailTemplateSchema, default: () => ({}) },
+      purchaseOrder: { type: EmailTemplateSchema, default: () => ({}) },
     },
     // M05/B5: optional SMS reminders are a paid option switched on by ROBY (no UI for companies; default off).
     smsEnabled: { type: Boolean, default: false },
@@ -230,6 +235,10 @@ export interface CompanySettingsDocument {
   emailTemplates: {
     quoteSend: { subject: LocalizedText; body: LocalizedText };
     invoiceSend: { subject: LocalizedText; body: LocalizedText };
+    priceRequest?: { subject: LocalizedText; body: LocalizedText };
+    offerAccepted?: { subject: LocalizedText; body: LocalizedText };
+    offerDeclined?: { subject: LocalizedText; body: LocalizedText };
+    purchaseOrder?: { subject: LocalizedText; body: LocalizedText };
   };
   billing?: {
     advanceRecoveryMode?: "prorata" | "final";

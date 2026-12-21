@@ -21,7 +21,9 @@ import { createI18nKey } from "@/lib/i18n/messages";
 import type { StockMovementType } from "@/lib/materials/constants";
 import { ledgerFailure, type HttpFailure } from "@/lib/materials/http";
 import { isLedgerError, recordMovement, type StockMovementRow } from "@/lib/materials/stock-ledger";
+import { packsToBase } from "@/lib/materials/packs";
 import { roundQty } from "@/lib/money";
+import { dateToDay } from "@/lib/planning/constants";
 import { scopedFilter, type TenantScope } from "@/lib/tenant";
 import { buildPagination, type PaginationMeta } from "@/utils/api/query";
 import type { AdjustStockInput, CreateMaterialInput, MaterialListQuery, MovementListQuery, ReceiveStockInput, UpdateMaterialInput } from "@/validators/material.schema";
@@ -52,6 +54,7 @@ export type MaterialRow = {
   packaging?: { label?: string | null; contentQty?: number | null } | null;
   wastagePercent?: number;
   location?: string | null;
+  priceHistory?: Array<{ supplierId: ObjectIdT; supplierName?: string; unitPriceExclTax: number; deliveryDate?: Date | null; leadDays?: number | null; accepted?: boolean; priceRequestId?: ObjectIdT | null; at?: Date }>;
   externalRef?: { provider?: string | null; id?: string | null } | null;
   isActive?: boolean;
   deletedAt?: Date | null;
@@ -79,6 +82,8 @@ export type MaterialView = {
   packaging: { label: string; contentQty: number } | null;
   wastagePercent: number;
   location: string | null;
+  /** §5.3: offers of the price requests (newest first); purchase money, stripped without the cost right. */
+  priceHistory: Array<{ supplierId: string; supplierName: string; unitPriceExclTax?: number; deliveryDate: string | null; leadDays: number | null; accepted: boolean; priceRequestId: string | null; at: string | null }>;
   lowStock: boolean;
   isActive: boolean;
   externalRef: { provider: string | null; id: string | null };
@@ -103,7 +108,7 @@ export type MovementView = {
   occurredAt: string;
 };
 
-const MATERIAL_FIELDS = "_id companyId sku name description unit category catalogueItemId defaultSupplierId purchasePriceExclTax vatRate reorderLevel stockOnHand stockReserved packaging wastagePercent location externalRef isActive deletedAt createdAt updatedAt";
+const MATERIAL_FIELDS = "_id companyId sku name description unit category catalogueItemId defaultSupplierId purchasePriceExclTax vatRate reorderLevel stockOnHand stockReserved packaging wastagePercent location priceHistory externalRef isActive deletedAt createdAt updatedAt";
 const iso = (value: Date | string | null | undefined) => (value ? new Date(value).toISOString() : null);
 const idOrNull = (value: unknown) => (value ? String(value) : null);
 
@@ -139,6 +144,18 @@ export function serializeMaterial(row: MaterialRow, suppliers: Map<string, strin
     packaging: row.packaging?.label && (row.packaging.contentQty ?? 0) > 0 ? { label: row.packaging.label, contentQty: row.packaging.contentQty as number } : null,
     wastagePercent: row.wastagePercent ?? 0,
     location: row.location ?? null,
+    priceHistory: [...(row.priceHistory ?? [])]
+      .reverse()
+      .map((entry) => ({
+        supplierId: String(entry.supplierId),
+        supplierName: entry.supplierName ?? "",
+        unitPriceExclTax: entry.unitPriceExclTax,
+        deliveryDate: entry.deliveryDate ? dateToDay(entry.deliveryDate) : null,
+        leadDays: entry.leadDays ?? null,
+        accepted: entry.accepted === true,
+        priceRequestId: idOrNull(entry.priceRequestId),
+        at: iso(entry.at),
+      })),
     lowStock: (row.reorderLevel ?? 0) > 0 && available < (row.reorderLevel ?? 0),
     isActive: row.isActive !== false,
     externalRef: { provider: row.externalRef?.provider ?? null, id: row.externalRef?.id ?? null },
@@ -188,11 +205,46 @@ export async function listMaterials(params: { companyId: IdLike; scope: TenantSc
   }
   if (query.lowStock) filter.$expr = { $and: [{ $gt: ["$reorderLevel", 0] }, { $lt: [{ $subtract: ["$stockOnHand", "$stockReserved"] }, "$reorderLevel"] }] };
   const skip = (query.page - 1) * query.limit;
+  // Client spec 21 Dec 2026 §5.1: sort by supplier or category (then name), or by available stock (lowest first).
+  if (query.sort === "supplier" || query.sort === "available") {
+    const pipeline: mongoose.PipelineStage[] = [{ $match: filter }];
+    if (query.sort === "supplier") {
+      pipeline.push(
+        { $lookup: { from: Supplier.collection.name, localField: "defaultSupplierId", foreignField: "_id", as: "_supplier", pipeline: [{ $project: { companyName: 1, fullName: 1 } }] } },
+        { $addFields: { _supplierName: { $toLower: { $ifNull: [{ $first: "$_supplier.companyName" }, { $ifNull: [{ $first: "$_supplier.fullName" }, "\uffff"] }] } } } },
+        { $sort: { _supplierName: 1, name: 1, _id: 1 } }
+      );
+    } else {
+      pipeline.push({ $addFields: { _available: { $subtract: [{ $ifNull: ["$stockOnHand", 0] }, { $ifNull: ["$stockReserved", 0] }] } } }, { $sort: { _available: 1, name: 1, _id: 1 } });
+    }
+    pipeline.push({ $skip: skip }, { $limit: query.limit });
+    const [rows, total] = await Promise.all([Material.aggregate<MaterialRow>(pipeline), Material.countDocuments(filter)]);
+    return { items: await serializeMaterials(params.scope, companyId, rows), pagination: buildPagination(query.page, query.limit, total) };
+  }
+  const listQuery = Material.find(filter).select(MATERIAL_FIELDS);
+  // The name order stays the index order (material_list); the category order compares French text case-insensitively.
+  if (query.sort === "category") listQuery.sort({ category: 1, name: 1, _id: 1 }).collation({ locale: "fr", strength: 1 });
+  else listQuery.sort({ name: 1, _id: 1 });
   const [rows, total] = await Promise.all([
-    Material.find(filter).select(MATERIAL_FIELDS).sort({ name: 1, _id: 1 }).skip(skip).limit(query.limit).lean<MaterialRow[]>(),
+    listQuery.skip(skip).limit(query.limit).lean<MaterialRow[]>(),
     Material.countDocuments(filter),
   ]);
   return { items: await serializeMaterials(params.scope, companyId, rows), pagination: buildPagination(query.page, query.limit, total) };
+}
+
+/** §5.1: the categories and default suppliers the company's materials use (filters of the materials list). */
+export async function materialFilterOptions(params: { companyId: IdLike; scope: TenantScope }): Promise<{ categories: string[]; suppliers: Array<{ _id: string; name: string }> }> {
+  await ConnectDb();
+  const companyId = oid(params.companyId);
+  const [categories, supplierIds] = await Promise.all([
+    Material.distinct("category", { companyId, deletedAt: null, category: { $type: "string", $ne: "" } }) as Promise<string[]>,
+    Material.distinct("defaultSupplierId", { companyId, deletedAt: null, defaultSupplierId: { $ne: null } }) as Promise<ObjectIdT[]>,
+  ]);
+  const labels = await supplierLabels(params.scope, companyId, supplierIds);
+  return {
+    categories: [...new Set(categories.map((value) => value.trim()).filter(Boolean))].sort((a, b) => a.localeCompare(b, "fr")),
+    suppliers: [...labels.entries()].map(([_id, name]) => ({ _id, name })).sort((a, b) => a.name.localeCompare(b.name, "fr")),
+  };
 }
 
 export async function getMaterial(params: { companyId: IdLike; scope: TenantScope; id: string }): Promise<MaterialView | null> {
@@ -224,6 +276,9 @@ export async function createMaterial(params: { companyId: IdLike; scope: TenantS
         ...(input.purchasePriceExclTax !== undefined ? { purchasePriceExclTax: input.purchasePriceExclTax } : {}),
         ...(input.vatRate !== undefined ? { vatRate: input.vatRate } : {}),
         reorderLevel: input.reorderLevel ?? 0,
+        packaging: input.packaging ?? null,
+        wastagePercent: input.wastagePercent ?? 0,
+        location: input.location ?? null,
         isActive: input.isActive ?? true,
         createdBy: oid(params.actorId),
         updatedBy: oid(params.actorId),
@@ -246,13 +301,13 @@ export async function createMaterial(params: { companyId: IdLike; scope: TenantS
   return { success: true, data: (await serializeMaterials(params.scope, companyId, [created]))[0] };
 }
 
-const AUDITED_FIELDS = ["sku", "name", "description", "unit", "category", "catalogueItemId", "defaultSupplierId", "purchasePriceExclTax", "vatRate", "reorderLevel", "isActive"] as const;
+const AUDITED_FIELDS = ["sku", "name", "description", "unit", "category", "catalogueItemId", "defaultSupplierId", "purchasePriceExclTax", "vatRate", "reorderLevel", "packaging", "wastagePercent", "location", "isActive"] as const;
 
 function auditable(row: Partial<MaterialRow>): Record<string, unknown> {
   const out: Record<string, unknown> = {};
   for (const key of AUDITED_FIELDS) {
     const value = row[key as keyof MaterialRow];
-    out[key] = value instanceof mongoose.Types.ObjectId ? String(value) : (value ?? null);
+    out[key] = value instanceof mongoose.Types.ObjectId ? String(value) : key === "packaging" && value ? `${(value as { contentQty?: number }).contentQty ?? ""} / ${(value as { label?: string }).label ?? ""}` : (value ?? null);
   }
   return out;
 }
@@ -397,12 +452,20 @@ async function stockChange(params: {
   }
 }
 
+/** Packs → base units; null when the material has no pack. */
+function packedQuantity(material: MaterialRow, packs: number): number | null {
+  const packaging = material.packaging?.label && (material.packaging.contentQty ?? 0) > 0 ? { label: material.packaging.label, contentQty: material.packaging.contentQty as number } : null;
+  return packaging ? packsToBase(packs, packaging) : null;
+}
+
 /** POST /api/materials/[id]/adjust (materials:manage): signed correction of the stock on hand, the reason is required. */
 export async function adjustStock(params: { companyId: IdLike; scope: TenantScope; actorId: string; id: string; input: AdjustStockInput; ipAddress?: string | null }): Promise<MaterialResult<StockChange>> {
   const companyId = oid(params.companyId);
   const material = await findMaterial(companyId, params.id);
   if (!material) return fail(404, "materials.notFound");
-  return stockChange({ companyId, scope: params.scope, actorId: params.actorId, materialId: material._id, type: "adjustment", quantity: params.input.quantity, note: params.input.reason, ipAddress: params.ipAddress });
+  const quantity = params.input.unitInput === "pack" ? packedQuantity(material, params.input.quantity) : params.input.quantity;
+  if (quantity === null) return fail(400, "materials.validation.noPack", "unitInput");
+  return stockChange({ companyId, scope: params.scope, actorId: params.actorId, materialId: material._id, type: "adjustment", quantity, note: params.input.reason, ipAddress: params.ipAddress });
 }
 
 /** POST /api/materials/[id]/receive (materials:edit): receipt without a purchase order (e.g. counter purchase). */
@@ -410,13 +473,16 @@ export async function receiveStock(params: { companyId: IdLike; scope: TenantSco
   const companyId = oid(params.companyId);
   const material = await findMaterial(companyId, params.id);
   if (!material) return fail(404, "materials.notFound");
+  // Client spec 21 Dec 2026 §5.2: « 3 palettes » → 72 tubes (stock always in the base unit).
+  const quantity = params.input.unitInput === "pack" ? packedQuantity(material, params.input.quantity) : params.input.quantity;
+  if (quantity === null) return fail(400, "materials.validation.noPack", "unitInput");
   return stockChange({
     companyId,
     scope: params.scope,
     actorId: params.actorId,
     materialId: material._id,
     type: "receipt",
-    quantity: params.input.quantity,
+    quantity,
     unitCostExclTax: params.input.unitCostExclTax ?? null,
     note: params.input.note ?? null,
     ipAddress: params.ipAddress,

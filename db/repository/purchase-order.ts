@@ -34,7 +34,11 @@ import { emitActivityChanged } from "@/lib/activity-events";
 import { invalidateConstructionDashboard } from "@/lib/construction/dashboard-cache";
 import { businessToday, dayDate } from "@/lib/calendar/view";
 import type { CompanyFeatureFlags } from "@/lib/company-features";
-import { sendPurchaseOrder } from "@/lib/email";
+import { sendDocumentToRecipients } from "@/lib/email";
+import { markDocumentSend, prepareDocumentSend } from "@/db/repository/document-send";
+import { companyBlock } from "@/lib/pdf/company-block";
+import { purchasingEmail } from "@/lib/purchasing/email-templates";
+import { checkRecipients } from "@/lib/send/recipients";
 import { createI18nKey, translate } from "@/lib/i18n/messages";
 import type { MaterialRequirementStatus, PurchaseOrderRiskFlag, PurchaseOrderStatus } from "@/lib/materials/constants";
 import { ledgerFailure, type HttpFailure } from "@/lib/materials/http";
@@ -43,11 +47,15 @@ import { requirementShortage } from "@/lib/materials/overview";
 import { nextPurchaseOrderStatus, type PurchaseOrderAction, type TransitionFailure } from "@/lib/materials/po-state";
 import { computeLineTotals, computeOrderTotals, isFullyReceived, remainingOnLine } from "@/lib/materials/po-totals";
 import { auditMovement, deriveRequirementStatus, inTransaction, isLedgerError, recordMovementInSession, remainingNeed, type RecordedMovement, type RequirementRow } from "@/lib/materials/stock-ledger";
+import { purchaseQuantity } from "@/lib/materials/packs";
 import { roundQty } from "@/lib/money";
 import { notifyUsers } from "@/lib/notifications/notify";
 import { managerIdsFor } from "@/lib/notifications/recipients";
 import { allocatePurchaseOrderNumber } from "@/lib/numbering/purchase-order";
 import { renderPurchaseOrderPdf } from "@/lib/pdf/render-purchase-order";
+import { resolveCompanyOwnerUserId } from "@/db/repository/company-owner";
+import { getCompanyProfileByUserId } from "@/db/repository/cprofile";
+import { formatStructuredAddress } from "@/lib/address";
 import { dateToDay, dayToDate } from "@/lib/planning/constants";
 import { getStorageDriver } from "@/lib/storage/driver";
 import { scopedFilter, type TenantScope } from "@/lib/tenant";
@@ -103,7 +111,19 @@ type LineRow = {
   vatAmount?: number;
   totalInclTax?: number;
 };
-type ReceiptRow = { _id: ObjectIdT; receivedAt: Date; receivedBy: ObjectIdT; note?: string | null; deliveryNoteMediaId?: ObjectIdT | null; lines: Array<{ lineId: ObjectIdT; quantity: number }> };
+type ReceiptRow = {
+  _id: ObjectIdT;
+  receivedAt: Date;
+  receivedBy: ObjectIdT;
+  note?: string | null;
+  deliveryNoteMediaId?: ObjectIdT | null;
+  condition?: "complete" | "missing" | "damaged" | null;
+  remark?: string | null;
+  photo?: { storageKey: string; fileName?: string; mimeType?: string } | null;
+  signatureKey?: string | null;
+  signedByName?: string | null;
+  lines: Array<{ lineId: ObjectIdT; quantity: number }>;
+};
 export type PurchaseOrderRow = {
   _id: ObjectIdT;
   companyId: ObjectIdT;
@@ -117,6 +137,9 @@ export type PurchaseOrderRow = {
   totalInclTax?: number;
   expectedDeliveryDate?: Date | null;
   deliveryAddress?: string | null;
+  deliveryTarget?: "depot" | "project" | null;
+  deliveryContact?: { name?: string | null; phone?: string | null } | null;
+  priceRequestId?: ObjectIdT | null;
   notes?: string | null;
   requestedBy?: ObjectIdT | null;
   submittedBy?: ObjectIdT | null;
@@ -166,6 +189,10 @@ export type PurchaseOrderView = {
   totalInclTax: number;
   expectedDeliveryDate: string | null;
   deliveryAddress: string | null;
+  /** Client spec 21 Dec 2026 §5.4 « Livrer à ». */
+  deliveryTarget: "depot" | "project" | null;
+  deliveryContact: { name: string | null; phone: string | null } | null;
+  priceRequestId: string | null;
   notes: string | null;
   requestedBy: Person;
   submittedBy: Person;
@@ -177,7 +204,20 @@ export type PurchaseOrderView = {
   sentTo: string[];
   hasPdf: boolean;
   pdfUrl: string | null;
-  receipts: Array<{ _id: string; receivedAt: string; receivedBy: Person; note: string | null; deliveryNoteMediaId: string | null; lines: Array<{ lineId: string; quantity: number }> }>;
+  receipts: Array<{
+    _id: string;
+    receivedAt: string;
+    receivedBy: Person;
+    note: string | null;
+    deliveryNoteMediaId: string | null;
+    /** §5.5 mobile goods receipt. */
+    condition: "complete" | "missing" | "damaged" | null;
+    remark: string | null;
+    photoUrl: string | null;
+    signatureUrl: string | null;
+    signedByName: string | null;
+    lines: Array<{ lineId: string; quantity: number }>;
+  }>;
   riskFlags: PurchaseOrderRiskFlag[];
   cancelledAt: string | null;
   cancelReason: string | null;
@@ -245,6 +285,9 @@ async function serializeOrders(companyId: ObjectIdT, scope: TenantScope | null, 
       totalInclTax: row.totalInclTax ?? 0,
       expectedDeliveryDate: row.expectedDeliveryDate ? dateToDay(row.expectedDeliveryDate) : null,
       deliveryAddress: row.deliveryAddress ?? null,
+      deliveryTarget: row.deliveryTarget ?? null,
+      deliveryContact: row.deliveryContact && (row.deliveryContact.name || row.deliveryContact.phone) ? { name: row.deliveryContact.name ?? null, phone: row.deliveryContact.phone ?? null } : null,
+      priceRequestId: idOrNull(row.priceRequestId),
       notes: row.notes ?? null,
       requestedBy: person(row.requestedBy),
       submittedBy: person(row.submittedBy),
@@ -262,6 +305,11 @@ async function serializeOrders(companyId: ObjectIdT, scope: TenantScope | null, 
         receivedBy: person(receipt.receivedBy),
         note: receipt.note ?? null,
         deliveryNoteMediaId: idOrNull(receipt.deliveryNoteMediaId),
+        condition: receipt.condition ?? null,
+        remark: receipt.remark ?? null,
+        photoUrl: receipt.photo?.storageKey ? `/api/purchase-orders/${String(row._id)}/receipts/${String(receipt._id)}/photo` : null,
+        signatureUrl: receipt.signatureKey ? `/api/purchase-orders/${String(row._id)}/receipts/${String(receipt._id)}/signature` : null,
+        signedByName: receipt.signedByName ?? null,
         lines: receipt.lines.map((line) => ({ lineId: String(line.lineId), quantity: line.quantity })),
       })),
       riskFlags: [...(row.riskFlags ?? [])],
@@ -381,6 +429,37 @@ async function checkProject(companyId: ObjectIdT, actor: PurchaseOrderActor, pro
 const siteAddressText = (address?: Record<string, string | null> | null) =>
   address ? [address.street, [address.postalCode, address.city].filter(Boolean).join(" "), address.country].filter((part) => part && String(part).trim()).join(", ") || null : null;
 
+/**
+ * Client spec 21 Dec 2026 §5.4 « Livrer à »: the depot = the company profile address; a site = the project address and
+ * the name + phone of its site lead (Project.supervisorId), copied onto the order and printed on the PDF.
+ */
+export async function resolveDelivery(params: {
+  companyId: ObjectIdT;
+  scope: TenantScope;
+  actorId: string;
+  target: "depot" | "project";
+  project: { _id: ObjectIdT; siteAddress?: Record<string, string | null> | null } | null;
+}): Promise<{ deliveryTarget: "depot" | "project"; deliveryAddress: string | null; deliveryContact: { name: string | null; phone: string | null } | null }> {
+  if (params.target === "project" && params.project) {
+    const project = await Project.findOne({ _id: params.project._id, companyId: params.companyId }).select("supervisorId siteAddress").lean<{ supervisorId?: ObjectIdT | null; siteAddress?: Record<string, string | null> | null } | null>();
+    const lead = project?.supervisorId
+      ? await User.findOne({ _id: project.supervisorId, companyId: params.companyId }).select("name phone").lean<{ name?: string | null; phone?: string | null } | null>()
+      : null;
+    return {
+      deliveryTarget: "project",
+      deliveryAddress: siteAddressText(project?.siteAddress ?? params.project.siteAddress),
+      deliveryContact: lead && (lead.name || lead.phone) ? { name: lead.name ?? null, phone: lead.phone ?? null } : null,
+    };
+  }
+  const owner = await resolveCompanyOwnerUserId({ userId: params.actorId, companyId: String(params.companyId) });
+  const profileResult = await getCompanyProfileByUserId(params.scope, owner);
+  const profile = (profileResult.success ? profileResult.profile : null) as Record<string, string | null | undefined> | null;
+  const address = profile
+    ? (formatStructuredAddress({ streetNumber: profile.streetNumber, streetName: profile.streetName, postalCode: profile.postalCode, city: profile.city, country: profile.country }) ?? profile.address ?? null)
+    : null;
+  return { deliveryTarget: "depot", deliveryAddress: address, deliveryContact: null };
+}
+
 async function audit(companyId: ObjectIdT, entityId: unknown, actorId: string, action: Parameters<typeof recordAuditLog>[0]["action"], values: { oldValue?: unknown; newValue?: unknown; fieldName?: string }, ipAddress?: string | null) {
   // M08/B3: every purchase-order write (create / update / delete / transitions / send / receipts / close) audits here.
   await invalidateConstructionDashboard(companyId);
@@ -397,6 +476,9 @@ type InsertOrderParams = {
   lines: Array<Omit<LineRow, "_id"> & { _id: ObjectIdT }>;
   expectedDeliveryDate: Date | null;
   deliveryAddress: string | null;
+  deliveryTarget?: "depot" | "project" | null;
+  deliveryContact?: { name: string | null; phone: string | null } | null;
+  priceRequestId?: ObjectIdT | null;
   notes: string | null;
   /**
    * From shortages (M06/T2 fix): inside the transaction, every linked requirement must still be short by at least its
@@ -405,6 +487,8 @@ type InsertOrderParams = {
    * and stops: a shortage is never ordered twice.
    */
   requireShortage?: boolean;
+  /** requirementId → the shortage the line was computed from (the line may be more: wastage + whole packs, §5.2). */
+  expectedShortage?: Map<string, number>;
 };
 
 async function insertOrder(params: InsertOrderParams & { requireShortage: true }): Promise<PurchaseOrderRow | null>;
@@ -417,7 +501,8 @@ async function insertOrder(params: InsertOrderParams): Promise<PurchaseOrderRow 
       for (const line of params.lines) {
         if (!line.requirementId) continue;
         const current = await MaterialRequirement.findOne({ _id: line.requirementId, companyId: params.companyId, deletedAt: null }).session(session).lean<RequirementRow | null>();
-        if (!current || requirementShortage(current) < line.quantity) return null;
+        const expected = params.expectedShortage?.get(String(line.requirementId)) ?? line.quantity;
+        if (!current || requirementShortage(current) < Math.min(expected, line.quantity)) return null;
       }
     }
     const totals = computeOrderTotals(params.lines.map((line) => ({ totalExclTax: line.totalExclTax ?? 0, vatAmount: line.vatAmount ?? 0, totalInclTax: line.totalInclTax ?? 0 })));
@@ -433,6 +518,9 @@ async function insertOrder(params: InsertOrderParams): Promise<PurchaseOrderRow 
           ...totals,
           expectedDeliveryDate: params.expectedDeliveryDate,
           deliveryAddress: params.deliveryAddress,
+          deliveryTarget: params.deliveryTarget ?? null,
+          deliveryContact: params.deliveryContact ?? null,
+          priceRequestId: params.priceRequestId ?? null,
           notes: params.notes,
           requestedBy: oid(params.actorId),
           createdBy: oid(params.actorId),
@@ -458,6 +546,10 @@ export async function createPurchaseOrder(params: { companyId: IdLike; scope: Te
   if (readOnly) return readOnly;
   const built = await buildLines(companyId, project?._id ?? null, input.lines);
   if (!built.ok) return built.failure;
+  // §5.4 « Livrer à »: a site needs its project; without a choice, a project's order goes to its site, else the depot.
+  const target = input.deliveryTarget ?? (project ? "project" : "depot");
+  if (target === "project" && !project) return fail(400, "purchaseOrders.validation.deliverySiteRequired", "projectId");
+  const delivery = await resolveDelivery({ companyId, scope: params.scope, actorId: params.actor.userId, target, project });
   const created = await insertOrder({
     companyId,
     actorId: params.actor.userId,
@@ -465,7 +557,9 @@ export async function createPurchaseOrder(params: { companyId: IdLike; scope: Te
     projectId: project?._id ?? null,
     lines: built.lines,
     expectedDeliveryDate: input.expectedDeliveryDate ? dayToDate(input.expectedDeliveryDate) : null,
-    deliveryAddress: input.deliveryAddress ?? siteAddressText(project?.siteAddress),
+    deliveryAddress: input.deliveryAddress ?? delivery.deliveryAddress,
+    deliveryTarget: delivery.deliveryTarget,
+    deliveryContact: delivery.deliveryContact,
     notes: input.notes ?? null,
   });
   await audit(companyId, created._id, params.actor.userId, "created", { newValue: { number: created.number, supplierId: input.supplierId, projectId: input.projectId ?? null, lines: created.lines.length, totalExclTax: created.totalExclTax } }, params.ipAddress);
@@ -511,7 +605,20 @@ export async function updatePurchaseOrder(params: { companyId: IdLike; scope: Te
   const set: Record<string, unknown> = { updatedBy: oid(params.actor.userId), projectId };
   if (input.supplierId) set.supplierId = oid(input.supplierId);
   if (input.expectedDeliveryDate !== undefined) set.expectedDeliveryDate = input.expectedDeliveryDate ? dayToDate(input.expectedDeliveryDate) : null;
+  // §5.4 « Livrer à »: a new choice (or a draft moved to another site) recomputes the address and the site lead.
+  const projectMoved = String(projectId ?? "") !== String(existing.projectId ?? "");
+  const nextTarget = input.deliveryTarget ?? (projectMoved ? (projectId ? "project" : "depot") : undefined);
+  let resolvedAddress: string | null | undefined;
+  if (nextTarget !== undefined) {
+    if (nextTarget === "project" && !projectId) return fail(400, "purchaseOrders.validation.deliverySiteRequired", "projectId");
+    const projectRow = projectId ? await Project.findOne({ _id: projectId, companyId }).select("_id siteAddress").lean<{ _id: ObjectIdT; siteAddress?: Record<string, string | null> | null } | null>() : null;
+    const delivery = await resolveDelivery({ companyId, scope: params.scope, actorId: params.actor.userId, target: nextTarget, project: projectRow });
+    set.deliveryTarget = delivery.deliveryTarget;
+    set.deliveryContact = delivery.deliveryContact;
+    resolvedAddress = delivery.deliveryAddress;
+  }
   if (input.deliveryAddress !== undefined && input.deliveryAddress !== null) set.deliveryAddress = input.deliveryAddress;
+  else if (resolvedAddress !== undefined) set.deliveryAddress = resolvedAddress;
   else if (movedSiteAddress !== undefined) set.deliveryAddress = movedSiteAddress;
   else if (input.deliveryAddress === null) set.deliveryAddress = null;
   if (input.notes !== undefined) set.notes = input.notes ?? null;
@@ -590,8 +697,8 @@ export async function createFromShortages(params: {
   const short = requirements.map((row) => ({ row, shortage: requirementShortage(row) })).filter((entry) => entry.shortage > 0);
   if (short.length === 0) return fail(409, "purchaseOrders.nothingToOrder");
   const materials = await Material.find({ _id: { $in: [...new Set(short.map((entry) => String(entry.row.materialId)))].map((id) => oid(id)) }, companyId })
-    .select("_id name unit purchasePriceExclTax vatRate defaultSupplierId")
-    .lean<MaterialRow[]>();
+    .select("_id name unit purchasePriceExclTax vatRate defaultSupplierId packaging wastagePercent")
+    .lean<Array<MaterialRow & { packaging?: { label: string; contentQty: number } | null; wastagePercent?: number }>>();
   const materialMap = new Map(materials.map((row) => [String(row._id), row]));
   const supplierIds = [...new Set(materials.map((row) => row.defaultSupplierId).filter(Boolean).map(String))].map((id) => oid(id));
   const validSuppliers = new Set(
@@ -612,11 +719,16 @@ export async function createFromShortages(params: {
   }
 
   const created: PurchaseOrderRow[] = [];
+  const delivery = await resolveDelivery({ companyId, scope: params.scope, actorId: params.actor.userId, target: "project", project: { _id: params.projectId, siteAddress: params.siteAddress as Record<string, string | null> | null } });
   for (const [supplierId, entries] of groups) {
+    // Client spec 21 Dec 2026 §5.2: what is ordered = ceil(shortage × (1 + wastage %) / pack content) whole packs.
     const built = await buildLines(
       companyId,
       params.projectId,
-      entries.map((entry) => ({ materialId: String(entry.material._id), requirementId: String(entry.row._id), quantity: entry.shortage }))
+      entries.map((entry) => {
+        const material = entry.material as MaterialRow & { packaging?: { label: string; contentQty: number } | null; wastagePercent?: number };
+        return { materialId: String(material._id), requirementId: String(entry.row._id), quantity: purchaseQuantity(entry.shortage, material.wastagePercent ?? 0, material.packaging ?? null).baseQty };
+      })
     );
     if (!built.ok) return built.failure;
     const order = await insertOrder({
@@ -626,9 +738,12 @@ export async function createFromShortages(params: {
       projectId: params.projectId,
       lines: built.lines,
       expectedDeliveryDate: null,
-      deliveryAddress: siteAddressText(params.siteAddress as Record<string, string | null> | null),
+      deliveryAddress: delivery.deliveryAddress,
+      deliveryTarget: delivery.deliveryTarget,
+      deliveryContact: delivery.deliveryContact,
       notes: null,
       requireShortage: true,
+      expectedShortage: new Map(entries.map((entry) => [String(entry.row._id), entry.shortage])),
     });
     // A concurrent run ordered (part of) these shortages first: this supplier's draft is not created.
     if (!order) continue;
@@ -726,7 +841,7 @@ export async function transitionPurchaseOrder(params: {
 // ── send ─────────────────────────────────────────────────────────────────────
 
 /** The company's language for outgoing documents: its owner's locale (M05-D13). */
-async function companyLocale(companyId: ObjectIdT): Promise<"en" | "fr"> {
+export async function companyLocale(companyId: ObjectIdT): Promise<"en" | "fr"> {
   const company = await Company.findOne({ _id: companyId }).select("ownerUserId name").lean<{ ownerUserId?: ObjectIdT | null } | null>();
   if (!company?.ownerUserId) return "fr";
   const owner = await User.findOne({ _id: company.ownerUserId, companyId }).select("locale").lean<{ locale?: string | null } | null>();
@@ -744,6 +859,8 @@ export async function sendPurchaseOrderToSupplier(params: {
   actor: PurchaseOrderActor;
   id: string;
   input: SendPurchaseOrderInput;
+  /** §5.3: an accepted supplier offer sends the order with the « Offre acceptée » e-mail. */
+  emailKind?: "purchaseOrder" | "offerAccepted";
   ipAddress?: string | null;
 }): Promise<PurchaseOrderResult<PurchaseOrderView>> {
   const companyId = oid(params.companyId);
@@ -761,8 +878,13 @@ export async function sendPurchaseOrderToSupplier(params: {
   const supplier = await Supplier.findOne(scopedFilter(params.scope, "user", { _id: existing.supplierId }))
     .select("_id fullName companyName contactName email phone streetNumber streetName address postalCode city country vatNumber")
     .lean<SupplierRow | null>();
-  const recipients = params.input.recipients ?? (supplier?.email ? [String(supplier.email).toLowerCase()] : []);
-  if (recipients.length === 0) return fail(400, "purchaseOrders.recipientsRequired", "recipients");
+  // Client spec 21 Dec 2026 §1.3: one main recipient + Cc (shared send window); the old `recipients` list still works
+  // (first = main recipient), and without any the supplier's e-mail.
+  const legacy = params.input.recipients ?? (supplier?.email ? [String(supplier.email).toLowerCase()] : []);
+  const checked = params.input.to ? checkRecipients({ to: params.input.to, cc: params.input.cc ?? [] }) : legacy.length ? checkRecipients({ to: legacy[0], cc: legacy.slice(1) }) : null;
+  if (!checked) return fail(400, "purchaseOrders.recipientsRequired", "recipients");
+  if (!checked.ok) return fail(400, checked.messageKey, checked.field);
+  const recipients = [checked.value.to, ...checked.value.cc];
 
   const claimedAt = new Date();
   const claim = await PurchaseOrder.findOneAndUpdate(
@@ -775,42 +897,10 @@ export async function sendPurchaseOrderToSupplier(params: {
   let updated: PurchaseOrderRow | null;
   try {
     const locale = await companyLocale(companyId);
-    const project = existing.projectId ? await Project.findOne({ _id: existing.projectId, companyId }).select("number name").lean<{ number?: string; name?: string } | null>() : null;
-    const address = supplier
-      ? [[supplier.streetNumber, supplier.streetName].filter(Boolean).join(" ") || supplier.address, [supplier.postalCode, supplier.city].filter(Boolean).join(" "), supplier.country].filter((part) => part && String(part).trim()).join(", ")
-      : "";
-    const pdf = await renderPurchaseOrderPdf({
-      tenant: params.scope,
-      companyId: String(companyId),
-      userId: params.actor.userId,
-      locale,
-      order: {
-        number: existing.number,
-        createdAt: existing.createdAt ?? new Date(),
-        expectedDeliveryDate: existing.expectedDeliveryDate ?? null,
-        deliveryAddress: existing.deliveryAddress ?? null,
-        notes: existing.notes ?? null,
-        project,
-        supplier: { name: supplier ? supplierName(supplier) : "", contactName: supplier?.contactName, email: supplier?.email, phone: supplier?.phone, address: address || null, vatNumber: supplier?.vatNumber },
-        lines: existing.lines.map((line) => ({ description: line.description ?? "", unit: line.unit ?? "", quantity: line.quantity, unitPriceExclTax: line.unitPriceExclTax ?? 0, vatRate: line.vatRate ?? 0 })),
-      },
-    });
+    const pdf = await renderOrderPdf({ companyId, scope: params.scope, actorId: params.actor.userId, order: existing, supplier, locale });
     const key = buildPurchaseOrderPdfKey({ companyId, purchaseOrderId: existing._id, number: existing.number });
     await getStorageDriver().putObject({ key, body: pdf, contentType: "application/pdf" });
-    const companyName = String(((await Company.findOne({ _id: companyId }).select("name").lean<{ name?: string } | null>()) ?? {}).name ?? "");
-    await sendPurchaseOrder({
-      to: recipients,
-      supplierName: supplier ? supplierName(supplier) : "",
-      companyName,
-      companyId, // Client report 18 Dec 2026 (I16): the company logo, inline
-      purchaseOrderNumber: existing.number,
-      orderDate: existing.createdAt ?? claimedAt,
-      expectedDeliveryDate: existing.expectedDeliveryDate ?? null,
-      deliveryAddress: existing.deliveryAddress ?? null,
-      messageBody: params.input.message ?? null,
-      locale,
-      pdfBuffer: pdf,
-    });
+    await emailOrder({ companyId, actorId: params.actor.userId, order: existing, supplier, locale, recipients: checked.value, subject: params.input.subject ?? null, message: params.input.message ?? null, pdf, kind: params.emailKind ?? "purchaseOrder" });
     updated = await PurchaseOrder.findOneAndUpdate({ _id: existing._id, companyId }, { $set: { pdfStorageKey: key } }, { returnDocument: "after" }).lean<PurchaseOrderRow | null>();
   } catch (error) {
     await PurchaseOrder.updateOne(
@@ -822,6 +912,107 @@ export async function sendPurchaseOrderToSupplier(params: {
   await audit(companyId, existing._id, params.actor.userId, "emailed", { fieldName: "status", oldValue: existing.status, newValue: { status: "sent", sentTo: recipients, resend: action === "resend" } }, params.ipAddress);
   emitActivityChanged({ userId: params.actor.userId, type: "updated" });
   return { success: true, data: await serializeOrder(companyId, params.scope, updated as PurchaseOrderRow) };
+}
+
+/** The order's PDF (supplier block from the supplier record, « Livrer à » with the site lead, §5.4). */
+export async function renderOrderPdf(params: { companyId: ObjectIdT; scope: TenantScope; actorId: string; order: PurchaseOrderRow; supplier: SupplierRow | null; locale: "en" | "fr" }): Promise<Buffer> {
+  const { order, supplier } = params;
+  const project = order.projectId ? await Project.findOne({ _id: order.projectId, companyId: params.companyId }).select("number name").lean<{ number?: string; name?: string } | null>() : null;
+  const address = supplier
+    ? [[supplier.streetNumber, supplier.streetName].filter(Boolean).join(" ") || supplier.address, [supplier.postalCode, supplier.city].filter(Boolean).join(" "), supplier.country].filter((part) => part && String(part).trim()).join(", ")
+    : "";
+  return renderPurchaseOrderPdf({
+    tenant: params.scope,
+    companyId: String(params.companyId),
+    userId: params.actorId,
+    locale: params.locale,
+    order: {
+      number: order.number,
+      createdAt: order.createdAt ?? new Date(),
+      expectedDeliveryDate: order.expectedDeliveryDate ?? null,
+      deliveryAddress: order.deliveryAddress ?? null,
+      deliveryTarget: order.deliveryTarget ?? null,
+      deliveryContact: order.deliveryContact ?? null,
+      notes: order.notes ?? null,
+      project,
+      supplier: { name: supplier ? supplierName(supplier) : "", contactName: supplier?.contactName, email: supplier?.email, phone: supplier?.phone, address: address || null, vatNumber: supplier?.vatNumber },
+      lines: order.lines.map((line) => ({ description: line.description ?? "", unit: line.unit ?? "", quantity: line.quantity, unitPriceExclTax: line.unitPriceExclTax ?? 0, vatRate: line.vatRate ?? 0 })),
+    },
+  });
+}
+
+/**
+ * E-mails the order PDF to À + Cc (shared send: history per recipient, a copy says who the main recipient is) with the
+ * company's « Bon de commande » or « Offre acceptée » template (§5.3), unless the user wrote the subject / message.
+ */
+export async function emailOrder(params: {
+  companyId: ObjectIdT;
+  actorId: string;
+  order: PurchaseOrderRow;
+  supplier: SupplierRow | null;
+  locale: "en" | "fr";
+  recipients: { to: string; cc: string[] };
+  subject: string | null;
+  message: string | null;
+  pdf: Buffer;
+  kind: "purchaseOrder" | "offerAccepted";
+  dueDate?: Date | null;
+}): Promise<{ sendId: string | null }> {
+  const { order, locale } = params;
+  const company = await companyBlock(params.companyId);
+  const project = order.projectId ? await Project.findOne({ _id: order.projectId, companyId: params.companyId }).select("number name").lean<{ number?: string; name?: string } | null>() : null;
+  const formatDay = (value: Date) => new Intl.DateTimeFormat(locale === "fr" ? "fr-FR" : "en-GB", { timeZone: "Europe/Luxembourg", day: "2-digit", month: "2-digit", year: "numeric" }).format(value);
+  const template = await purchasingEmail(params.companyId, params.kind, locale, {
+    supplierName: params.supplier ? supplierName(params.supplier) : "",
+    documentNumber: order.number,
+    dueDate: (params.dueDate ?? order.expectedDeliveryDate) ? formatDay((params.dueDate ?? order.expectedDeliveryDate) as Date) : "",
+    projectName: project ? [project.number, project.name].filter(Boolean).join(" · ") : "",
+    companyName: company.name,
+  });
+  const subject = params.subject?.trim() || template.subject;
+  const details = [{ label: translate(locale, "purchaseOrders.email.dateLabel"), value: formatDay(order.createdAt ?? new Date()) }];
+  if (order.expectedDeliveryDate) details.push({ label: translate(locale, "purchaseOrders.email.expectedLabel"), value: formatDay(order.expectedDeliveryDate) });
+  if (order.deliveryAddress || order.deliveryTarget) {
+    const where = order.deliveryTarget ? translate(locale, order.deliveryTarget === "depot" ? "purchaseOrders.pdf.deliverToDepot" : "purchaseOrders.pdf.deliverToSite") : null;
+    details.push({ label: translate(locale, order.deliveryTarget ? "purchaseOrders.pdf.deliverTo" : "purchaseOrders.email.deliveryAddressLabel"), value: [where, order.deliveryAddress].filter(Boolean).join(" – ") });
+  }
+  if (order.deliveryContact?.name || order.deliveryContact?.phone) {
+    details.push({ label: translate(locale, "purchaseOrders.pdf.siteLead"), value: [order.deliveryContact.name, order.deliveryContact.phone].filter(Boolean).join(" – ") });
+  }
+  const prepared = await prepareDocumentSend({
+    companyId: params.companyId,
+    docType: "purchase_order",
+    docId: order._id,
+    docNumber: order.number,
+    sentBy: params.actorId,
+    subject,
+    recipients: params.recipients,
+    attachments: [{ name: `${order.number}.pdf`, kind: "pdf" }],
+  });
+  try {
+    await sendDocumentToRecipients({
+      to: params.recipients.to,
+      cc: params.recipients.cc,
+      pixelUrls: prepared.pixelUrls,
+      subject,
+      companyName: company.name,
+      clientName: params.supplier ? supplierName(params.supplier) : "",
+      documentLabel: translate(locale, "purchaseOrders.pdf.title"),
+      documentNumber: order.number,
+      details,
+      messageBody: params.message?.trim() || template.body,
+      locale,
+      logoUrl: company.logoUrl,
+      companyId: params.companyId,
+      replyTo: company.email,
+      attachments: [{ filename: `${order.number}.pdf`, content: params.pdf, contentType: "application/pdf" }],
+    });
+  } catch (error) {
+    await markDocumentSend(prepared.sendId, "failed").catch(() => undefined);
+    throw error;
+  }
+  await markDocumentSend(prepared.sendId, "sent");
+  return { sendId: prepared.sendId ? String(prepared.sendId) : null };
 }
 
 /** GET …/pdf: the stored PDF key of a visible order (never returned to the client), or null → 404. */
@@ -854,12 +1045,22 @@ export type ReceiptOutcome = { order: PurchaseOrderView; duplicate: boolean };
  * (400 lines.<i>.quantity) unless allowOverDelivery AND purchaseOrders:manage. Same receiptId twice → the order as it
  * is (nothing recorded twice).
  */
+export type ReceiptExtras = {
+  condition: "complete" | "missing" | "damaged";
+  remark: string | null;
+  photo: { storageKey: string; fileName: string; mimeType: string };
+  signatureKey: string;
+  signedByName: string | null;
+};
+
 export async function recordReceipt(params: {
   companyId: IdLike;
   scope: TenantScope;
   actor: PurchaseOrderActor;
   id: string;
   input: ReceiptInput;
+  /** Client spec 21 Dec 2026 §5.5: the mobile goods receipt (photo of the delivery note, condition, signature). */
+  extras?: ReceiptExtras;
   ipAddress?: string | null;
 }): Promise<PurchaseOrderResult<ReceiptOutcome>> {
   const companyId = oid(params.companyId);
@@ -946,7 +1147,19 @@ export async function recordReceipt(params: {
         { _id: current._id, companyId, status: current.status, receipts: { $size: (current.receipts ?? []).length } },
         {
           $set: { lines, status: next.ok ? next.status : current.status, updatedBy: oid(params.actor.userId) },
-          $push: { receipts: { _id: receiptId, receivedAt: new Date(), receivedBy: oid(params.actor.userId), note: input.note ?? null, deliveryNoteMediaId: input.deliveryNoteMediaId ? oid(input.deliveryNoteMediaId) : null, lines: input.lines.map((entry) => ({ lineId: oid(entry.lineId), quantity: entry.quantity })) } },
+          $push: {
+            receipts: {
+              _id: receiptId,
+              receivedAt: new Date(),
+              receivedBy: oid(params.actor.userId),
+              note: input.note ?? null,
+              deliveryNoteMediaId: input.deliveryNoteMediaId ? oid(input.deliveryNoteMediaId) : null,
+              ...(params.extras
+                ? { condition: params.extras.condition, remark: params.extras.remark, photo: params.extras.photo, signatureKey: params.extras.signatureKey, signedByName: params.extras.signedByName }
+                : {}),
+              lines: input.lines.map((entry) => ({ lineId: oid(entry.lineId), quantity: entry.quantity })),
+            },
+          },
         },
         { returnDocument: "after", session }
       ).lean<PurchaseOrderRow | null>();

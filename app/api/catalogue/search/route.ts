@@ -3,6 +3,9 @@ import { NextRequest, NextResponse } from "next/server";
 import { searchCatalogue } from "@/lib/catalogue/search";
 import { authorizeCompanyRoute } from "@/lib/company-route-access";
 import { canViewProjectFinancials, userMaySeePrices } from "@/lib/financials/access";
+import { costVisible } from "@/lib/materials/api";
+// Registers the supplier catalogues in the search (§5.1).
+import "@/db/repository/supplier-catalogue";
 import { unexpectedErrorMessage } from "@/lib/i18n/server-messages";
 
 /**
@@ -23,7 +26,9 @@ export async function GET(request: NextRequest) {
     const withPrices = (await userMaySeePrices(auth.user.id)) && (viaCatalogue || (await canViewProjectFinancials(auth)));
     const q = request.nextUrl.searchParams.get("q") ?? "";
     const limit = Number(request.nextUrl.searchParams.get("limit") ?? "") || undefined;
-    const items = await searchCatalogue({ scope: auth.tenant, q, limit, withPrices });
+    // Supplier purchase prices follow the material cost right (M06-D5), and never show when « voir les prix » is off.
+    const withPurchasePrices = (await userMaySeePrices(auth.user.id)) && (await costVisible(auth));
+    const items = await searchCatalogue({ scope: auth.tenant, q, limit, withPrices, withPurchasePrices });
     return NextResponse.json({ success: true, data: { items, withPrices } });
   } catch (error) {
     return NextResponse.json({ success: false, message: unexpectedErrorMessage(error, "Error searching the catalogue") }, { status: 500 });

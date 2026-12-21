@@ -35,6 +35,12 @@ export type PurchaseOrderReceipt = {
   note: string | null;
   deliveryNoteMediaId: string | null;
   lines: Array<{ lineId: string; quantity: number }>;
+  /** Client spec 21 Dec 2026 §5.5 (mobile goods receipt): condition, remark, delivery-note photo, signature. */
+  condition?: 'complete' | 'missing' | 'damaged' | null;
+  remark?: string | null;
+  photoUrl?: string | null;
+  signatureUrl?: string | null;
+  signedByName?: string | null;
 };
 
 export type PurchaseOrderItem = {
@@ -51,6 +57,10 @@ export type PurchaseOrderItem = {
   totalInclTax?: number;
   expectedDeliveryDate: string | null;
   deliveryAddress: string | null;
+  /** Client spec 21 Dec 2026 §5.4: « Livrer à » the depot or the site (+ the site lead printed on the order). */
+  deliveryTarget?: 'depot' | 'project' | null;
+  deliveryContact?: { name: string | null; phone: string | null } | null;
+  priceRequestId?: string | null;
   notes: string | null;
   requestedBy: Person;
   submittedBy: Person;

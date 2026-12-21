@@ -2,7 +2,7 @@
 
 import { useState } from 'react';
 
-import { MinusCircleIcon, PackageCheckIcon, PlusIcon, ShoppingCartIcon, WrenchIcon } from 'lucide-react';
+import { MinusCircleIcon, PackageCheckIcon, PlusIcon, ShoppingCartIcon, TruckIcon, WrenchIcon } from 'lucide-react';
 
 import { MoneyOrHidden } from '@/components/business/MoneyOrHidden';
 import { RequirementStatusBadge } from '@/components/materials/material-badges';
@@ -11,6 +11,8 @@ import { RequirementQuantityDialog } from '@/components/projects/materials/Requi
 import { ShortageOrdersDialog } from '@/components/projects/materials/ShortageOrdersDialog';
 import { PoRiskBadges } from '@/components/purchase-orders/po-badges';
 import { LoadingSlipsPanel } from '@/components/loading-slips/LoadingSlipsPanel';
+import { GoodsReceiptDialog } from '@/components/purchasing/GoodsReceiptDialog';
+import { MaterialCheckPanel } from '@/components/purchasing/MaterialCheckPanel';
 import { useLocale } from '@/components/providers/locale-provider';
 import { Button } from '@/components/ui/button';
 import EmptyState from '@/components/ui/EmptyState';
@@ -27,7 +29,7 @@ import { displayUnit, formatQuantity, formatQuantityWithUnit, requirementProgres
 import { hasModuleActionAccess } from '@/lib/route-access';
 import { cn } from '@/lib/utils';
 
-type Dialog = { kind: 'add' } | { kind: 'shortages' } | { kind: 'order'; requirement: RequirementItem } | { kind: RequirementStockAction; requirement: RequirementItem } | null;
+type Dialog = { kind: 'add' } | { kind: 'shortages' } | { kind: 'goodsReceipt' } | { kind: 'order'; requirement: RequirementItem } | { kind: RequirementStockAction; requirement: RequirementItem } | null;
 
 /** The five quantities of a requirement as labelled chips (text, never colour only). */
 function ProgressChips({ locale, requirement }: { locale: TranslationLocale; requirement: RequirementItem }) {
@@ -80,6 +82,8 @@ export function ProjectMaterialsTab({ projectId, locked = false, projectLabel }:
     ? { ...baseAccess, canCreate: false, canEdit: false, canDelete: false, canAdjust: false, canReserve: false, canConsume: false, canOrderShortages: false }
     : baseAccess;
   const canPickSupplier = hasModuleActionAccess({ role: user?.role, modulePermissions: user?.modulePermissions, moduleKey: 'suppliers', action: 'view' });
+  // Client spec 21 Dec 2026 §5.5: office (purchase orders) or the site team (field) receive the deliveries of the site.
+  const canReceive = !locked && (hasModuleActionAccess({ role: user?.role, modulePermissions: user?.modulePermissions, moduleKey: 'purchaseOrders', action: 'edit' }) || access.canConsume);
   const { requirements, totals, isLoading, error, mutate } = useMaterialRequirements(projectId);
   const refresh = useRefreshMaterialRequirements(projectId);
   const [dialog, setDialog] = useState<Dialog>(null);
@@ -157,6 +161,12 @@ export function ProjectMaterialsTab({ projectId, locked = false, projectLabel }:
           ) : null}
         </div>
         <div className="flex flex-wrap gap-2">
+          {canReceive ? (
+            <Button type="button" variant="outline" className="min-h-11 flex-1 sm:min-h-9 sm:flex-none" onClick={() => setDialog({ kind: 'goodsReceipt' })} data-testid="project-goods-receipt-open">
+              <TruckIcon className="size-4" aria-hidden />
+              {translate(locale, 'purchasing.goodsReceipt.open')}
+            </Button>
+          ) : null}
           {access.canOrderShortages && shortages.length > 0 ? (
             <Button type="button" variant="outline" className="min-h-11 flex-1 sm:min-h-9 sm:flex-none" onClick={() => setDialog({ kind: 'shortages' })} data-testid="req-create-pos">
               <ShoppingCartIcon className="size-4" aria-hidden />
@@ -282,6 +292,9 @@ export function ProjectMaterialsTab({ projectId, locked = false, projectLabel }:
       {dialog && (dialog.kind === 'reserve' || dialog.kind === 'release' || dialog.kind === 'consume') ? (
         <RequirementQuantityDialog projectId={projectId} requirement={dialog.requirement} action={dialog.kind} onOpenChange={close} onDone={() => void refresh()} />
       ) : null}
+      {dialog?.kind === 'goodsReceipt' ? <GoodsReceiptDialog open onOpenChange={close} projectId={projectId} onDone={() => void refresh()} /> : null}
+      {/* Client spec 21 Dec 2026 §5.6: planned / ordered / delivered / installed per article. */}
+      <MaterialCheckPanel projectId={projectId} />
       {/* Client spec 21 Dec 2026 §3.5: loading slips (depot → site, returns). */}
       <LoadingSlipsPanel projectId={projectId} projectLabel={projectLabel ?? ''} canRecord={access.canConsume} />
     </section>

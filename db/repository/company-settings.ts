@@ -260,6 +260,10 @@ function toView(settings: CompanySettingsDocument): CompanySettingsView {
     emailTemplates: {
       quoteSend: template(settings.emailTemplates?.quoteSend),
       invoiceSend: template(settings.emailTemplates?.invoiceSend),
+      priceRequest: template(settings.emailTemplates?.priceRequest),
+      offerAccepted: template(settings.emailTemplates?.offerAccepted),
+      offerDeclined: template(settings.emailTemplates?.offerDeclined),
+      purchaseOrder: template(settings.emailTemplates?.purchaseOrder),
     },
   };
 }

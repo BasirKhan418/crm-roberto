@@ -43,6 +43,8 @@ const orderFields = {
   lines,
   expectedDeliveryDate: z.preprocess(emptyToNull, day.nullable().optional()),
   deliveryAddress: optionalText(PURCHASE_ORDER_ADDRESS_MAX, "purchaseOrders.validation.addressTooLong"),
+  /** Client spec 21 Dec 2026 §5.4 « Livrer à »: the depot or the site (projectId). Default: site when a project is set. */
+  deliveryTarget: z.enum(["depot", "project"], { message: i18nKey("purchaseOrders.validation.invalidDeliveryTarget") }).optional(),
   notes: optionalText(PURCHASE_ORDER_NOTES_MAX, "purchaseOrders.validation.notesTooLong"),
 };
 
@@ -87,6 +89,10 @@ export const sendPurchaseOrderSchema = z
       .min(1, i18nKey("purchaseOrders.validation.invalidEmail"))
       .max(PURCHASE_ORDER_RECIPIENTS_MAX, i18nKey("purchaseOrders.validation.tooManyRecipients"))
       .optional(),
+    /** Client spec 21 Dec 2026 §1.3/§5.4: shared send window — one main recipient + Cc (wins over `recipients`). */
+    to: z.string().trim().toLowerCase().email(i18nKey("purchaseOrders.validation.invalidEmail")).optional(),
+    cc: z.array(z.string().trim().toLowerCase().email(i18nKey("purchaseOrders.validation.invalidEmail"))).max(50).optional(),
+    subject: optionalText(300, "purchaseOrders.validation.messageTooLong"),
     message: optionalText(PURCHASE_ORDER_MESSAGE_MAX, "purchaseOrders.validation.messageTooLong"),
     resend: z.boolean().optional(),
   })

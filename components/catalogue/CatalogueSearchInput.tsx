@@ -154,6 +154,11 @@ export function CatalogueSearchInput({
                 </span>
                 {hit.reference ? <span>{t('reference', { reference: hit.reference })}</span> : null}
                 {hit.unit ? <span>{hit.unit}</span> : null}
+                {hit.source === 'supplier' && typeof hit.purchasePriceExclTax === 'number' ? (
+                  <span className="tabular-nums" data-testid={testId ? `${testId}-purchase-hint` : undefined}>
+                    {t('purchaseHint', { price: formatEuros(hit.purchasePriceExclTax) })}
+                  </span>
+                ) : null}
               </div>
             </li>
           ))}
