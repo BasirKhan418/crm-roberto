@@ -7,6 +7,7 @@ import { MoneyOrHidden } from '@/components/business/MoneyOrHidden';
 import { UserAvatarStack } from '@/components/business/UserAvatarStack';
 import { CustomFieldValuesList } from '@/components/custom-fields/CustomFieldValuesList';
 import { ProjectKeyFigures } from '@/components/projects/ProjectKeyFigures';
+import { SiteSheetCard } from '@/components/projects/SiteSheetCard';
 import { useLocale } from '@/components/providers/locale-provider';
 import { Skeleton } from '@/components/ui/skeleton';
 import type { ProjectSummary } from '@/hooks/useProject';
@@ -15,6 +16,7 @@ import { useAuthMe } from '@/hooks/useAuthMe';
 import { VehicleSnapshotCard } from '@/components/vehicles/VehicleSnapshotCard';
 import { RepairOrderSummary } from '@/components/garage/RepairOrderSummary';
 import { showsSiteWork, usesVehicles } from '@/lib/industry/modules';
+import { hasModuleActionAccess } from '@/lib/module-access';
 import { formatDay, mapsUrl } from '@/lib/business-center/format';
 import { countryName } from '@/lib/countries';
 import { getQuoteStatusLabel, translate } from '@/lib/i18n/messages';
@@ -49,6 +51,10 @@ export function ProjectOverviewTab({
   return (
     <div className="space-y-4">
       <ProjectKeyFigures project={project} canViewFinancials={canViewFinancials} />
+      {/* Client spec 21 Dec 2026 §3.5: the site sheet (no prices) for the site lead. */}
+      {showsSiteWork(me) && hasModuleActionAccess({ role: me?.role, modulePermissions: me?.modulePermissions, moduleKey: 'progress', action: 'view' }) ? (
+        <SiteSheetCard projectId={project._id} locked={project.status === 'cancelled' || project.status === 'completed'} />
+      ) : null}
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
       <section className="space-y-4 rounded-2xl border bg-card p-4 lg:col-span-2" aria-labelledby="project-key-info">
         <h2 id="project-key-info" className="text-base font-semibold">

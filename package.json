@@ -38,6 +38,7 @@
     "migrate:template-fields": "tsx scripts/migrations/20261216-template-fields.ts",
     "migrate:garage-steps": "tsx scripts/migrations/20261217-garage-repair-order-steps.ts",
     "migrate:garage-legacy": "tsx scripts/migrations/20261219-garage-legacy-alignment.ts",
+    "migrate:document-categories": "tsx scripts/migrations/20261222-document-categories.ts",
     "backup:json": "tsx scripts/export-mongodb-json.ts --checksums",
     "restore:json": "tsx scripts/restore-mongodb-json.ts",
     "seed:demo": "tsx scripts/seed-demo.ts",

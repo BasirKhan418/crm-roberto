@@ -31,6 +31,18 @@ const MaterialSchema = new mongoose.Schema(
     reorderLevel: { type: Number, default: 0, min: 0 },
     stockOnHand: { type: Number, default: 0 },
     stockReserved: { type: Number, default: 0 },
+    /**
+     * Client spec 21 Dec 2026 §5.2: stock is kept in the base unit (`unit`); a pack (palette, roll, bucket…) holds
+     * `contentQty` base units — « 3 palettes » received = 3 × contentQty. Null = no pack.
+     */
+    packaging: {
+      type: new mongoose.Schema({ label: { type: String, trim: true, maxlength: 40, required: true }, contentQty: { type: Number, required: true, min: 0.001 } }, { _id: false }),
+      default: null,
+    },
+    /** §5.2: wastage added when a quote quantity becomes a purchase (10 → 250 m² ordered as 275 m²). */
+    wastagePercent: { type: Number, default: 0, min: 0, max: 100 },
+    /** §5.2: where it is stored at the depot (aisle, shelf…). */
+    location: { type: String, default: null, trim: true, maxlength: 120 },
     externalRef: {
       provider: { type: String, default: null },
       id: { type: String, default: null },

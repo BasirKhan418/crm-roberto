@@ -814,7 +814,7 @@ export const m07Messages = {
       // M07/B6
       alreadyExists: 'This project already has a completion report. Create a new version instead.',
       latestOnly: 'Only the latest version can be changed.',
-      signNotAllowed: 'Only the project supervisor, its assigned team or a manager can have the report signed on site.',
+      signNotAllowed: 'Only the site lead, the project’s assigned team or a manager can have the report signed on site.',
       notSigned: 'The signed PDF exists only once the report is signed.',
       pdfPending: 'The signed PDF is not available yet. Try again in a moment.',
       pdfIntegrity: 'The signed PDF failed its integrity check. The incident was recorded.',
@@ -1872,7 +1872,7 @@ export const m07Messages = {
       // M07/B6
       alreadyExists: 'Ce projet a déjà un procès-verbal de réception. Créez plutôt une nouvelle version.',
       latestOnly: 'Seule la dernière version peut être modifiée.',
-      signNotAllowed: 'Seuls le chef de chantier, l’équipe affectée au projet ou un responsable peuvent faire signer le procès-verbal sur place.',
+      signNotAllowed: 'Seuls le responsable du chantier, l’équipe affectée au projet ou un gestionnaire peuvent faire signer le procès-verbal sur place.',
       notSigned: 'Le PDF signé n’existe qu’une fois le procès-verbal signé.',
       pdfPending: 'Le PDF signé n’est pas encore disponible. Réessayez dans un instant.',
       pdfIntegrity: 'Le PDF signé a échoué au contrôle d’intégrité. L’incident a été enregistré.',

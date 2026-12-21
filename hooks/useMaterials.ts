@@ -25,6 +25,9 @@ export type MaterialItem = {
   purchasePriceExclTax?: number;
   vatRate: number;
   reorderLevel: number;
+  packaging?: { label: string; contentQty: number } | null;
+  wastagePercent?: number;
+  location?: string | null;
   stockOnHand: number;
   stockReserved: number;
   available: number;

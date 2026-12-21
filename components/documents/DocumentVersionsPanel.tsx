@@ -20,14 +20,17 @@ import {
 } from '@/components/ui/alert-dialog';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
+import { Label } from '@/components/ui/label';
 import ErrorMessage from '@/components/ui/ErrorMessage';
 import { Skeleton } from '@/components/ui/skeleton';
 import { apiMessageText, sendBusinessRequest } from '@/hooks/business-query';
+import { useDocumentCategories } from '@/hooks/useDocumentCategories';
 import { useDocument } from '@/hooks/useDocuments';
 import { formatDateTime } from '@/lib/business-center/format';
 import { formatFileSize } from '@/lib/documents/format';
 import { translate } from '@/lib/i18n/messages';
 
+import { DocumentCategorySelect } from './DocumentCategoryTabs';
 import { DocumentUploadPanel } from './DocumentUploadPanel';
 
 /** M03/F5: every version of a document (who / when / note / size) with download, share and "new version". */
@@ -53,6 +56,21 @@ export function DocumentVersionsPanel({
   const [share, setShare] = useState<ShareResource | null>(null);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const versions = [...(document?.versions ?? [])].sort((a, b) => b.version - a.version);
+  // Client spec 21 Dec 2026 §3.7: the document's category (of its area: company / site).
+  const { categories, mutate: mutateCategories } = useDocumentCategories(document?.projectId ? 'project' : 'company', null, Boolean(document));
+  const [savingCategory, setSavingCategory] = useState(false);
+
+  async function changeCategory(categoryId: string) {
+    setSavingCategory(true);
+    const result = await sendBusinessRequest(`/api/documents/${documentId}`, 'PATCH', { categoryId: categoryId || null });
+    setSavingCategory(false);
+    if (!result.ok) {
+      toast.error(apiMessageText(locale, result.message));
+      return;
+    }
+    toast.success(translate(locale, 'documentCategories.ui.categoryChanged'));
+    await Promise.all([mutate(), onChanged(), mutateCategories()]);
+  }
 
   async function remove() {
     const result = await sendBusinessRequest(`/api/documents/${documentId}`, 'DELETE');
@@ -93,6 +111,17 @@ export function DocumentVersionsPanel({
                 {t('delete')}
               </Button>
             ) : null}
+          </div>
+          <div className="max-w-sm space-y-1.5">
+            <Label htmlFor="doc-category-change">{translate(locale, 'documentCategories.ui.category')}</Label>
+            {canEdit && !document.immutable ? (
+              <DocumentCategorySelect id="doc-category-change" categories={categories} value={document.categoryId ?? ''} onChange={(value) => void changeCategory(value)} testId="doc-category-change" />
+            ) : (
+              <p id="doc-category-change" className="text-sm">
+                {categories.find((row) => row._id === document.categoryId)?.label ?? translate(locale, 'documentCategories.ui.others')}
+              </p>
+            )}
+            {savingCategory ? <p className="text-xs text-muted-foreground">…</p> : null}
           </div>
           <ol className="space-y-2">
             {versions.map((version) => (

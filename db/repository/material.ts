@@ -49,6 +49,9 @@ export type MaterialRow = {
   reorderLevel?: number;
   stockOnHand?: number;
   stockReserved?: number;
+  packaging?: { label?: string | null; contentQty?: number | null } | null;
+  wastagePercent?: number;
+  location?: string | null;
   externalRef?: { provider?: string | null; id?: string | null } | null;
   isActive?: boolean;
   deletedAt?: Date | null;
@@ -72,6 +75,10 @@ export type MaterialView = {
   stockOnHand: number;
   stockReserved: number;
   available: number;
+  /** Client spec 21 Dec 2026 §5.2. */
+  packaging: { label: string; contentQty: number } | null;
+  wastagePercent: number;
+  location: string | null;
   lowStock: boolean;
   isActive: boolean;
   externalRef: { provider: string | null; id: string | null };
@@ -96,7 +103,7 @@ export type MovementView = {
   occurredAt: string;
 };
 
-const MATERIAL_FIELDS = "_id companyId sku name description unit category catalogueItemId defaultSupplierId purchasePriceExclTax vatRate reorderLevel stockOnHand stockReserved externalRef isActive deletedAt createdAt updatedAt";
+const MATERIAL_FIELDS = "_id companyId sku name description unit category catalogueItemId defaultSupplierId purchasePriceExclTax vatRate reorderLevel stockOnHand stockReserved packaging wastagePercent location externalRef isActive deletedAt createdAt updatedAt";
 const iso = (value: Date | string | null | undefined) => (value ? new Date(value).toISOString() : null);
 const idOrNull = (value: unknown) => (value ? String(value) : null);
 
@@ -129,6 +136,9 @@ export function serializeMaterial(row: MaterialRow, suppliers: Map<string, strin
     stockOnHand: onHand,
     stockReserved: reserved,
     available,
+    packaging: row.packaging?.label && (row.packaging.contentQty ?? 0) > 0 ? { label: row.packaging.label, contentQty: row.packaging.contentQty as number } : null,
+    wastagePercent: row.wastagePercent ?? 0,
+    location: row.location ?? null,
     lowStock: (row.reorderLevel ?? 0) > 0 && available < (row.reorderLevel ?? 0),
     isActive: row.isActive !== false,
     externalRef: { provider: row.externalRef?.provider ?? null, id: row.externalRef?.id ?? null },

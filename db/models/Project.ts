@@ -1,6 +1,7 @@
 import mongoose, { type Model } from "mongoose";
 import { vehicleLinkFields } from "./vehicle-snapshot";
 
+import { CLIENT_REPORT_EVERY_DAYS_MAX, CLIENT_REPORT_FREQUENCIES } from "@/lib/client-reports/constants";
 import { REPAIR_PRIORITIES } from "@/lib/garage/constants";
 import { PROJECT_STATUSES } from "@/lib/projects/status";
 
@@ -78,6 +79,20 @@ const ProjectSchema = new mongoose.Schema(
       default: [],
     },
     equipmentPlan: { type: [{ _id: false, description: String, note: String }], default: [] },
+    // Client spec 21 Dec 2026 §3.3: how often to report to the client (a reminder to the team, never an automatic
+    // send); lastDueNotice = the due day already reminded (once per due day).
+    clientReport: {
+      frequency: { type: String, enum: CLIENT_REPORT_FREQUENCIES, default: "never" },
+      everyDays: { type: Number, default: null, min: 1, max: CLIENT_REPORT_EVERY_DAYS_MAX },
+      lastDueNotice: { type: String, default: null },
+    },
+    // Client spec 21 Dec 2026 §3.5: the site sheet (no prices) sent to the site lead the evening before the start, at
+    // `time` (Europe/Luxembourg, "HH:mm"); sentFor = the start day it was already sent for (once per start day).
+    siteSheetAutoSend: {
+      enabled: { type: Boolean, default: false },
+      time: { type: String, default: "16:00" },
+      sentFor: { type: String, default: null },
+    },
     tags: { type: [String], default: [] },
     customFields: { type: mongoose.Schema.Types.Mixed, default: {} },
     color: { type: String, default: null },

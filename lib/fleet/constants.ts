@@ -73,3 +73,8 @@ export function nextDueDate(dueDate: string, intervalMonths: number): string {
 }
 
 export const ALL_RESOURCE_KINDS = WORKSHOP_RESOURCE_KINDS;
+
+/** Client spec 21 Dec 2026 §3.6: the record kinds shown as a vehicle (plate, MOT and insurance dates). */
+export function isVehicleKind(kind: string | null | undefined): boolean {
+  return FLEET_CATEGORY_KINDS.vehicles.includes(kind as never) || FLEET_CATEGORY_KINDS.machinery.includes(kind as never);
+}

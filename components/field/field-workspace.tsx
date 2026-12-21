@@ -10,6 +10,9 @@ import { toast } from 'sonner';
 import { ChecklistSheet } from '@/components/field/checklist-sheet';
 import { FieldMediaActions, useCanCreateProjectMedia } from '@/components/field/m06-field-media-actions';
 import { FieldReportExtraWork, useCanReportExtraWork } from '@/components/field/m07-field-report-extra';
+import { LoadingSlipButtons } from '@/components/loading-slips/LoadingSlipsPanel';
+import { useAuthMe } from '@/hooks/useAuthMe';
+import { materialsUiAccess } from '@/lib/materials/ui-access';
 import { formatPlanningDay } from '@/components/planning/planning-shared';
 import { InstallPrompt } from '@/components/pwa/install-prompt';
 import { PushEnableCard } from '@/components/pwa/push-enable';
@@ -38,6 +41,7 @@ function AssignmentCard({
   canCreateChecklist,
   canCreateMedia,
   canReportExtraWork = false,
+  canLoadMaterials = false,
   today,
   onOpenChecklist,
 }: {
@@ -49,6 +53,7 @@ function AssignmentCard({
   canCreateMedia: boolean;
   /** M07/F2: "Report extra work" (amendments:create + construction). */
   canReportExtraWork?: boolean;
+  canLoadMaterials?: boolean;
   today: string;
   onOpenChecklist: (checklistId: string) => void;
 }) {
@@ -158,6 +163,8 @@ function AssignmentCard({
       ) : null}
       {canCreateMedia && project ? <FieldMediaActions projectId={project._id} projectLabel={`${project.number} ${project.name}`} online={online} /> : null}
       {canReportExtraWork && project ? <FieldReportExtraWork projectId={project._id} projectLabel={`${project.number} ${project.name}`} online={online} /> : null}
+      {/* Client spec 21 Dec 2026 §3.5: « Bon de chargement » / « Retour au dépôt » from the phone. */}
+      {canLoadMaterials && project ? <LoadingSlipButtons projectId={project._id} projectLabel={`${project.number} ${project.name}`} disabled={!online} /> : null}
     </li>
   );
 }
@@ -175,6 +182,8 @@ export function FieldWorkspace({ userName, permissions }: { userName: string; pe
   const [checklistId, setChecklistId] = useState<string | null>(null);
   const canCreateMedia = useCanCreateProjectMedia();
   const canReportExtraWork = useCanReportExtraWork();
+  const { user: me } = useAuthMe();
+  const canLoadMaterials = materialsUiAccess(me).canConsume;
   const { data: activity } = useSWR<{ success: boolean; data?: ActivityItem[]; unreadCount?: number }>('/api/activity?sortBy=createdAt&sortOrder=desc&limit=5&isRead=false', fetchJson, {
     revalidateOnFocus: true,
   });
@@ -230,6 +239,7 @@ export function FieldWorkspace({ userName, permissions }: { userName: string; pe
                 canCreateChecklist={permissions.canCreateChecklist}
                 canCreateMedia={canCreateMedia && work.construction}
                 canReportExtraWork={canReportExtraWork && work.construction}
+                canLoadMaterials={canLoadMaterials && work.construction}
                 today={work.today}
                 onOpenChecklist={setChecklistId}
               />

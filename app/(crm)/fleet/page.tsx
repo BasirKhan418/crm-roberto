@@ -188,6 +188,14 @@ function FleetPageContent() {
                         {[translate(locale, `garage.resources.kinds.${item.kind}`), item.reference, [item.brand, item.model].filter(Boolean).join(' ')].filter(Boolean).join(' · ')}
                       </p>
                       {item.inUse ? <p className="truncate text-xs">{t('list.usedBy', { label: item.inUse.label })}</p> : null}
+                      {/* Client spec 21 Dec 2026 §3.6: current assignment (employee + phone, or site). No link inside the card link. */}
+                      {item.assignment ? (
+                        <p className="truncate text-xs" data-testid={`fleet-item-assignment-${item._id}`}>
+                          {item.assignment.target === 'project'
+                            ? translate(locale, 'fleetAssignment.toProject', { project: item.assignment.project?.label ?? '—' })
+                            : [item.assignment.user?.name, item.assignment.user?.phone].filter(Boolean).join(' · ')}
+                        </p>
+                      ) : null}
                       <div className="flex flex-wrap gap-x-3 gap-y-0.5 text-xs text-muted-foreground">
                         {item.location ? (
                           <span className="inline-flex items-center gap-1">

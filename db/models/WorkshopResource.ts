@@ -27,6 +27,19 @@ const WorkshopResourceSchema = new mongoose.Schema(
     brand: { type: String, default: null, maxlength: 60, trim: true },
     model: { type: String, default: null, maxlength: 60, trim: true },
     assignedUserIds: { type: [{ type: ObjectId, ref: "User" }], default: [] },
+    // Client spec 21 Dec 2026 §3.6: the current assignment (copy of the open FleetAssignment, for the lists).
+    currentAssignment: {
+      type: new mongoose.Schema(
+        {
+          target: { type: String, enum: ["user", "project"], required: true },
+          userId: { type: ObjectId, ref: "User", default: null },
+          projectId: { type: ObjectId, ref: "Project", default: null },
+          since: { type: Date, required: true },
+        },
+        { _id: false }
+      ),
+      default: null,
+    },
     deadlines: {
       type: [
         new mongoose.Schema(

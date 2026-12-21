@@ -314,6 +314,8 @@ export const ROUTE_CLASSIFICATION: Record<string, RouteClass> = {
   "/api/calendar/[id]/repair-order": "company",
   "/api/calendar/feed-token": "company",
   // M03/B4: documents + project decision log
+  "/api/document-categories": "company",
+  "/api/document-categories/[id]": "company",
   "/api/documents": "company",
   "/api/documents/upload-url": "company",
   "/api/documents/[id]": "company",
@@ -372,6 +374,7 @@ export const ROUTE_CLASSIFICATION: Record<string, RouteClass> = {
   // Fleet & equipment (client request 18 Dec 2026).
   "/api/fleet": "company",
   "/api/fleet/[id]": "company",
+  "/api/fleet/[id]/assignments": "company",
   "/api/fleet/[id]/documents": "company",
   "/api/fleet/[id]/documents/[documentId]": "company",
   "/api/fleet/[id]/documents/[documentId]/download": "company",
@@ -468,6 +471,15 @@ export const ROUTE_CLASSIFICATION: Record<string, RouteClass> = {
   "/api/projects/[id]/progress/batch": "company",
   "/api/projects/[id]/progress/summary": "company",
   // Site journal (daily site reports): progress permissions + project gate.
+  "/api/projects/[id]/client-reports": "company",
+  "/api/projects/[id]/client-reports/settings": "company",
+  "/api/projects/[id]/client-reports/[reportId]": "company",
+  "/api/projects/[id]/client-reports/[reportId]/pdf": "company",
+  "/api/projects/[id]/client-reports/[reportId]/send": "company",
+  "/api/projects/[id]/loading-slips": "company",
+  "/api/projects/[id]/site-sheet": "company",
+  "/api/projects/[id]/site-sheet/pdf": "company",
+  "/api/projects/[id]/site-sheet/send": "company",
   "/api/projects/[id]/daily-reports": "company",
   "/api/projects/[id]/daily-reports/pdf": "company",
   "/api/projects/[id]/daily-reports/[date]": "company",

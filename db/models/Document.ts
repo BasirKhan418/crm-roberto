@@ -29,6 +29,8 @@ const DocumentSchema = new mongoose.Schema(
     companyId: { type: ObjectId, ref: "Company", required: true, index: true },
     name: { type: String, required: true, maxlength: 200, trim: true },
     category: { type: String, enum: DOCUMENT_CATEGORIES, default: "other" },
+    /** Client spec 21 Dec 2026 §3.7: the company's own category (null = by the legacy `category`, else « Autres »). */
+    categoryId: { type: ObjectId, ref: "DocumentCategory", default: null },
     projectId: { type: ObjectId, ref: "Project", default: null },
     clientId: { type: ObjectId, ref: "Client", default: null },
     supplierId: { type: ObjectId, ref: "Supplier", default: null },
@@ -57,6 +59,7 @@ const DocumentSchema = new mongoose.Schema(
 DocumentSchema.index({ companyId: 1, projectId: 1, updatedAt: -1 });
 DocumentSchema.index({ companyId: 1, clientId: 1, updatedAt: -1 });
 DocumentSchema.index({ companyId: 1, category: 1 });
+DocumentSchema.index({ companyId: 1, categoryId: 1 }, { partialFilterExpression: { categoryId: { $type: "objectId" } } });
 DocumentSchema.index({ companyId: 1, claimId: 1, updatedAt: -1 }, { partialFilterExpression: { claimId: { $type: "objectId" } } });
 DocumentSchema.index({ companyId: 1, resourceId: 1, updatedAt: -1 }, { partialFilterExpression: { resourceId: { $type: "objectId" } } });
 // Client spec 21 Dec 2026 §2.6: expiry reminders of the company documents.

@@ -4,7 +4,9 @@
  * never stops the calendar reminders nor the other passes. The CRM never SENDS a document by itself except the site
  * sheet the company scheduled (§3.5); everything else is a reminder to a person. Server-only.
  */
+import { runClientReportDuePass } from "@/lib/client-reports/due-pass";
 import { runDocumentExpiryPass } from "@/lib/documents/expiry-pass";
+import { runSiteSheetAutoSendPass } from "@/lib/site-sheets/auto-send-pass";
 import { runTenderDeadlinePass } from "@/lib/tenders/deadline-pass";
 
 export type EtancheitePassTotals = Record<string, number>;
@@ -16,6 +18,10 @@ const PASSES: Pass[] = [
   { name: "tenderDeadlines", run: runTenderDeadlinePass },
   // §2.6: company administrative documents (30 days and 7 days before expiry).
   { name: "documentExpiry", run: runDocumentExpiryPass },
+  // §3.3: « Il est temps d'envoyer un compte rendu à votre client » (never sends anything).
+  { name: "clientReportsDue", run: runClientReportDuePass },
+  // §3.5: the site sheet to the site lead the evening before the start (only when switched on for the project).
+  { name: "siteSheets", run: runSiteSheetAutoSendPass },
 ];
 
 export async function runEtancheitePasses(now: Date = new Date()): Promise<EtancheitePassTotals> {

@@ -10,6 +10,7 @@ import { AddRequirementDialog } from '@/components/projects/materials/AddRequire
 import { RequirementQuantityDialog } from '@/components/projects/materials/RequirementQuantityDialog';
 import { ShortageOrdersDialog } from '@/components/projects/materials/ShortageOrdersDialog';
 import { PoRiskBadges } from '@/components/purchase-orders/po-badges';
+import { LoadingSlipsPanel } from '@/components/loading-slips/LoadingSlipsPanel';
 import { useLocale } from '@/components/providers/locale-provider';
 import { Button } from '@/components/ui/button';
 import EmptyState from '@/components/ui/EmptyState';
@@ -67,7 +68,7 @@ const ACTION_ICONS = { reserve: PackageCheckIcon, release: MinusCircleIcon, cons
  * (materials:create), Reserve / Release (materials:edit), Consume (materials:edit or field staff on their project),
  * "Create purchase orders for shortages" (purchaseOrders:create). Money totals only when the API returned them.
  */
-export function ProjectMaterialsTab({ projectId, locked = false }: { projectId: string; locked?: boolean }) {
+export function ProjectMaterialsTab({ projectId, locked = false, projectLabel }: { projectId: string; locked?: boolean; projectLabel?: string }) {
   const { locale } = useLocale();
   const isMobile = useIsMobile();
   const t = (key: string, vars?: Record<string, string | number>) => translate(locale, `materials.ui.${key}`, vars);
@@ -281,6 +282,8 @@ export function ProjectMaterialsTab({ projectId, locked = false }: { projectId: 
       {dialog && (dialog.kind === 'reserve' || dialog.kind === 'release' || dialog.kind === 'consume') ? (
         <RequirementQuantityDialog projectId={projectId} requirement={dialog.requirement} action={dialog.kind} onOpenChange={close} onDone={() => void refresh()} />
       ) : null}
+      {/* Client spec 21 Dec 2026 §3.5: loading slips (depot → site, returns). */}
+      <LoadingSlipsPanel projectId={projectId} projectLabel={projectLabel ?? ''} canRecord={access.canConsume} />
     </section>
   );
 }

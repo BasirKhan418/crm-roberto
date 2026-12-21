@@ -133,6 +133,35 @@ export async function convertOriginalForPdf(original: {
   }
 }
 
+/** A photo source for a PDF: the display rendition, else the JPEG / PNG original, else any original converted. */
+export type PdfPhotoSource = {
+  displayKey: string | null;
+  fallback: { key: string; mimeType: "image/jpeg" | "image/png" } | null;
+  original: { key: string; mimeType: string; sizeBytes: number | null } | null;
+};
+
+/**
+ * The bytes to embed for one photo, or null (then it is listed by count). Client report 17 Dec 2026 I13/R27: a photo
+ * whose display rendition is not ready (or unreadable) falls back to its JPEG / PNG original (size-capped by the
+ * repository); 18 Dec 2026 I13: any other original image (HEIC / HEIF, WebP, a large JPEG / PNG) is converted to a
+ * JPEG that fits the page. Shared by the site journal and the client progress report (§3.3).
+ */
+export async function loadPdfPhoto(photo: PdfPhotoSource): Promise<{ bytes: Buffer; mimeType: string } | null> {
+  if (photo.displayKey) {
+    const bytes = await readObject(photo.displayKey);
+    if (bytes && bytes.length > 0) return { bytes, mimeType: "image/jpeg" };
+  }
+  if (photo.fallback) {
+    const bytes = await readObject(photo.fallback.key);
+    if (bytes && bytes.length > 0) return { bytes, mimeType: photo.fallback.mimeType };
+  }
+  if (photo.original) {
+    const converted = await convertOriginalForPdf(photo.original);
+    if (converted) return { bytes: converted, mimeType: "image/jpeg" };
+  }
+  return null;
+}
+
 export async function renderDailyReportPdf(params: {
   locale: TranslationLocale;
   companyId: mongoose.Types.ObjectId;
@@ -175,25 +204,7 @@ export async function renderDailyReportPdf(params: {
         listed += 1;
         continue;
       }
-      // Client report 17 Dec 2026 I13/R27: a photo whose display rendition is not ready (or unreadable) falls back to
-      // its JPEG / PNG original (size-capped by the repository) instead of being silently dropped.
-      let image: { bytes: Buffer; mimeType: string } | null = null;
-      if (photo.displayKey) {
-        const bytes = await readObject(photo.displayKey);
-        if (bytes && bytes.length > 0)
-          image = { bytes, mimeType: "image/jpeg" };
-      }
-      if (!image && photo.fallback) {
-        const bytes = await readObject(photo.fallback.key);
-        if (bytes && bytes.length > 0)
-          image = { bytes, mimeType: photo.fallback.mimeType };
-      }
-      // Client report 18 Dec 2026 I13: any other original image (HEIC / HEIF, WebP, a large JPEG / PNG) is converted
-      // here to a JPEG that fits the page, so a photo the worker never processed is still printed.
-      if (!image && photo.original) {
-        const converted = await convertOriginalForPdf(photo.original);
-        if (converted) image = { bytes: converted, mimeType: "image/jpeg" };
-      }
+      const image = await loadPdfPhoto(photo);
       if (image)
         photos.push({
           dataUrl: `data:${image.mimeType};base64,${image.bytes.toString("base64")}`,

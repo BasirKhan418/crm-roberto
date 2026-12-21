@@ -17,6 +17,7 @@ import Project from "@/db/models/Project";
 import Supplier from "@/db/models/Supplier";
 import User from "@/db/models/User";
 import { recordAuditLog, recordEntityFieldDiff } from "@/db/repository/audit";
+import { areaMatch, categoriesOfCompany, categoryCondition, effectiveCategoryId, resolveDocumentCategory } from "@/db/repository/document-category";
 import { projectVisibilityFilter, type ProjectAccess } from "@/db/repository/project";
 import { emitActivityChanged } from "@/lib/activity-events";
 import { escapeRegex } from "@/lib/custom-fields/values";
@@ -68,6 +69,7 @@ export type DocumentRow = {
   companyId: ObjectIdT;
   name: string;
   category: DocumentCategory;
+  categoryId?: ObjectIdT | null;
   projectId?: ObjectIdT | null;
   clientId?: ObjectIdT | null;
   supplierId?: ObjectIdT | null;
@@ -91,7 +93,8 @@ type Label = { _id: string; label: string };
 type NameRow = { _id: ObjectIdT; name?: string; fullName?: string; companyName?: string; number?: string };
 
 /** Detail view: versions carry the uploader's name; storage keys are never returned. */
-export type DocumentView = Omit<DocumentRow, "deletedAt" | "versions"> & {
+export type DocumentView = Omit<DocumentRow, "deletedAt" | "versions" | "categoryId"> & {
+  categoryId: string | null;
   source: "document";
   versions: Array<Omit<DocumentVersionRow, "storageKey"> & { uploadedByName: string | null; downloadUrl: string }>;
   project: Label | null;
@@ -106,6 +109,8 @@ export type DocumentListItem = {
   source: "document" | "client_attachment";
   name: string;
   category: DocumentCategory;
+  /** Client spec 21 Dec 2026 §3.7: the company category shown (own or by the legacy category); null = « Autres ». */
+  categoryId: string | null;
   projectId: string | null;
   clientId: string | null;
   supplierId: string | null;
@@ -149,7 +154,7 @@ const versionDownloadUrl = (documentId: unknown, versionId: unknown) => `/api/do
  * null = every document; otherwise documents without a project or in a project the caller can see.
  * Restricted users see few projects (team / supervisor / creator), so their ids are loaded once.
  */
-async function projectScopeCondition(companyId: ObjectIdT, access: DocumentAccess): Promise<Record<string, unknown> | null> {
+export async function projectScopeCondition(companyId: ObjectIdT, access: DocumentAccess): Promise<Record<string, unknown> | null> {
   const visibility = projectVisibilityFilter(access.project);
   if (!visibility) return null;
   const visible = await Project.find({ companyId, deletedAt: null, $and: [visibility] }).select("_id").lean<Array<{ _id: ObjectIdT }>>();
@@ -313,6 +318,9 @@ export async function createDocument(params: {
   const input = params.input;
   const refs = await resolveReferences({ companyId, scope: params.scope, access: params.access, projectId: input.projectId, clientId: input.clientId, supplierId: input.supplierId });
   if (!refs.ok) return refs.failure;
+  // Client spec 21 Dec 2026 §3.7: a category of the document's area (company / site).
+  const categoryRef = await resolveDocumentCategory(companyId, input.categoryId, refs.refs.projectId ? "project" : "company");
+  if (!categoryRef.ok) return categoryRef.failure;
   const stored = await inspectUploadedObject({ companyId, storageKey: input.storageKey, fileName: input.fileName, mimeType: input.mimeType });
   if (!stored.ok) return stored.failure;
 
@@ -323,6 +331,7 @@ export async function createDocument(params: {
       companyId,
       name: input.name,
       category: input.category ?? "other",
+      categoryId: categoryRef.id,
       ...refs.refs,
       versions: [{ version: 1, ...stored.version, uploadedBy: actor, uploadedAt: now, note: input.note ?? null }],
       currentVersion: 1,
@@ -449,8 +458,11 @@ async function enrichDocument(companyId: ObjectIdT, scope: TenantScope | null, r
   });
   const { deletedAt: _deleted, versions, ...rest } = row;
   void _deleted;
+  const categories = await categoriesOfCompany(companyId);
   return {
     ...rest,
+    // Client spec 21 Dec 2026 §3.7: the category shown (own, or the default of its legacy category).
+    categoryId: effectiveCategoryId(categories, row),
     source: "document",
     versions: [...versions]
       .sort((a, b) => b.version - a.version)
@@ -507,6 +519,8 @@ type AggregatedItem = {
   source: "document" | "client_attachment";
   name: string;
   category?: DocumentCategory | null;
+  categoryId?: ObjectIdT | null;
+  immutable?: boolean | null;
   projectId?: ObjectIdT | null;
   clientId?: ObjectIdT | null;
   supplierId?: ObjectIdT | null;
@@ -549,6 +563,15 @@ export async function listDocuments(params: {
   }
   if (search) documentMatch.name = search;
   if (projectScope) documentMatch.$and = [projectScope];
+  // Client spec 21 Dec 2026 §3.7: area + category tab.
+  const categories = await categoriesOfCompany(companyId);
+  if (query.area) {
+    if (query.area === "company") documentMatch.projectId = null;
+    else if (!query.projectId) Object.assign(documentMatch, areaMatch("project"));
+    if (query.categoryId) {
+      documentMatch.$and = [...((documentMatch.$and as unknown[]) ?? []), categoryCondition(categories.filter((row) => row.scope === query.area), query.area, query.categoryId)];
+    }
+  }
   if (params.contact) {
     const { clientId, supplierId, projectIds } = params.contact;
     const anyOf: Record<string, unknown>[] = [{ projectId: { $in: [...projectIds] } }];
@@ -558,9 +581,10 @@ export async function listDocuments(params: {
   }
 
   // A contact's own attachments have their list on the profile; a supplier record never has any.
-  const includeLegacy = params.access.canViewClients && !query.category && !query.supplierId && !params.contact && !query.adminOnly;
+  const includeLegacy = params.access.canViewClients && !query.category && !query.supplierId && !params.contact && !query.adminOnly && query.area !== "company" && (!query.categoryId || query.categoryId === "none");
   const legacyExtra: Record<string, unknown> = {};
   if (query.projectId) legacyExtra.projectId = oid(query.projectId);
+  else if (query.area === "project") legacyExtra.projectId = { $ne: null };
   if (query.clientId) legacyExtra.clientId = oid(query.clientId);
   if (search) legacyExtra.fileName = search;
   const legacyMatch = scopedFilter(params.scope, "user", legacyExtra) as Record<string, unknown>;
@@ -574,6 +598,8 @@ export async function listDocuments(params: {
         source: { $literal: "document" },
         name: 1,
         category: 1,
+        categoryId: 1,
+        immutable: 1,
         projectId: 1,
         clientId: 1,
         supplierId: 1,
@@ -618,7 +644,7 @@ export async function listDocuments(params: {
           },
         ]
       : []),
-    { $sort: { updatedAt: -1, _id: -1 } },
+    { $sort: query.sort === "name" ? { name: 1, _id: 1 } : query.sort === "oldest" ? { updatedAt: 1, _id: 1 } : { updatedAt: -1, _id: -1 } },
     { $facet: { items: [{ $skip: skip }, { $limit: query.limit }], total: [{ $count: "n" }] } },
   ]);
 
@@ -641,6 +667,7 @@ export async function listDocuments(params: {
       source: row.source,
       name: row.name,
       category: (row.category ?? "other") as DocumentCategory,
+      categoryId: legacy ? null : effectiveCategoryId(categories, row),
       projectId: row.projectId ? String(row.projectId) : null,
       clientId: row.clientId ? String(row.clientId) : null,
       supplierId: row.supplierId ? String(row.supplierId) : null,
@@ -676,6 +703,7 @@ function auditable(row: DocumentRow): Record<string, unknown> {
   return {
     name: row.name,
     category: row.category,
+    categoryId: row.categoryId ? String(row.categoryId) : null,
     projectId: row.projectId ? String(row.projectId) : null,
     clientId: row.clientId ? String(row.clientId) : null,
     supplierId: row.supplierId ? String(row.supplierId) : null,
@@ -722,6 +750,19 @@ export async function updateDocument(params: {
     const refs = await resolveReferences({ companyId, scope: params.scope, access: params.access, projectId, clientId, supplierId: pick("supplierId") });
     if (!refs.ok) return refs.failure;
     Object.assign(set, refs.refs);
+  }
+  {
+    // Client spec 21 Dec 2026 §3.7: the category must belong to the document's area; moving a document between
+    // the company and a site drops a category of the other area (« Autres »).
+    const scope = ("projectId" in set ? set.projectId : existing.projectId) ? "project" : "company";
+    if (input.categoryId !== undefined) {
+      const categoryRef = await resolveDocumentCategory(companyId, input.categoryId, scope);
+      if (!categoryRef.ok) return categoryRef.failure;
+      set.categoryId = categoryRef.id;
+    } else if (existing.categoryId && linksChanged) {
+      const kept = await resolveDocumentCategory(companyId, String(existing.categoryId), scope);
+      if (!kept.ok) set.categoryId = null;
+    }
   }
   const updated = await DocumentModel.findOneAndUpdate({ _id: existing._id, companyId, deletedAt: null, ...MUTABLE }, { $set: set }, { returnDocument: "after" }).lean<DocumentRow | null>();
   if (!updated) return fail(404, "documents.notFound");

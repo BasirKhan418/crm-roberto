@@ -2,7 +2,7 @@
 
 import { useRef, useState, type FormEvent } from 'react';
 
-import { Loader2Icon, UploadCloudIcon } from 'lucide-react';
+import { CameraIcon, Loader2Icon, UploadCloudIcon } from 'lucide-react';
 import { toast } from 'sonner';
 
 import { ResponsivePanel } from '@/components/business/ResponsivePanel';
@@ -13,9 +13,12 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { apiFieldErrors, apiMessageText, sendBusinessRequest } from '@/hooks/business-query';
-import { USER_DOCUMENT_CATEGORIES, guessDocumentMimeType } from '@/lib/documents/constants';
+import { useDocumentCategories } from '@/hooks/useDocumentCategories';
+import { guessDocumentMimeType } from '@/lib/documents/constants';
 import { formatFileSize } from '@/lib/documents/format';
 import { translate } from '@/lib/i18n/messages';
+
+import { DocumentCategorySelect } from './DocumentCategoryTabs';
 
 /** Browsers do not report a type for DWG/DXF and some Office files: fall back to the extension. */
 export function fileMimeType(file: File): string {
@@ -51,7 +54,10 @@ export function DocumentUploadPanel({
   supplierId = null,
   projects,
   onUploaded,
+  categoryId: initialCategoryId = '',
 }: {
+  /** Client spec 21 Dec 2026 §3.7: category pre-selected (the open tab). */
+  categoryId?: string;
   open: boolean;
   onOpenChange: (open: boolean) => void;
   /** Set for "Upload a new version". */
@@ -69,8 +75,13 @@ export function DocumentUploadPanel({
   const inputRef = useRef<HTMLInputElement>(null);
   const [file, setFile] = useState<File | null>(null);
   const [name, setName] = useState('');
-  const [category, setCategory] = useState<string>('other');
   const [project, setProject] = useState<string>(projectId ?? '');
+  // Client spec 21 Dec 2026 §3.7: the category of the document's area (site when a project is chosen, else company).
+  const categoryScope = (projectId || project) ? 'project' : 'company';
+  const { categories } = useDocumentCategories(categoryScope, null, open && !documentId);
+  const [categoryChoice, setCategoryChoice] = useState<{ scope: string; id: string }>({ scope: categoryScope, id: initialCategoryId });
+  const categoryId = categoryChoice.scope === categoryScope ? categoryChoice.id : '';
+  const scanRef = useRef<HTMLInputElement>(null);
   const [note, setNote] = useState('');
   const [progress, setProgress] = useState<number | null>(null);
   const [errors, setErrors] = useState<Record<string, string>>({});
@@ -119,7 +130,7 @@ export function DocumentUploadPanel({
       : await sendBusinessRequest<{ item: { currentVersion: number } }>('/api/documents', 'POST', {
           storageKey: signed.data.item.storageKey,
           name: name.trim(),
-          category,
+          categoryId: categoryId || null,
           projectId: project || null,
           supplierId,
           fileName: file.name,
@@ -172,6 +183,12 @@ export function DocumentUploadPanel({
           <p id="doc-upload-hint" className="mt-1 text-xs text-muted-foreground">
             {t('fileHint')}
           </p>
+          {/* Client spec 21 Dec 2026 §3.7: « au scan » — a photo of the paper document from the phone camera. */}
+          <Button type="button" variant="outline" size="sm" className="mt-2 min-h-11 sm:min-h-8" disabled={busy} onClick={() => scanRef.current?.click()} data-testid="doc-upload-scan">
+            <CameraIcon className="size-4" aria-hidden />
+            {translate(locale, 'documentCategories.ui.scan')}
+          </Button>
+          <input ref={scanRef} type="file" className="sr-only" accept="image/*" capture="environment" tabIndex={-1} aria-hidden onChange={(event) => pick(event.target.files?.[0] ?? null)} />
           {file ? (
             <p className="mt-2 text-sm font-medium break-all" data-testid="doc-upload-selected">
               {t('selectedFile', { name: file.name, size: formatFileSize(locale, file.size) })}
@@ -189,14 +206,8 @@ export function DocumentUploadPanel({
             </div>
             <div className="grid gap-4 sm:grid-cols-2">
               <div className="space-y-1.5">
-                <Label htmlFor="doc-upload-category">{t('category')}</Label>
-                <select id="doc-upload-category" className="h-11 w-full rounded-md border bg-background px-2 text-sm sm:h-9" value={category} onChange={(event) => setCategory(event.target.value)} data-testid="doc-upload-category">
-                  {USER_DOCUMENT_CATEGORIES.map((value) => (
-                    <option key={value} value={value}>
-                      {translate(locale, `documents.categories.${value}`)}
-                    </option>
-                  ))}
-                </select>
+                <Label htmlFor="doc-upload-category">{translate(locale, 'documentCategories.ui.category')}</Label>
+                <DocumentCategorySelect id="doc-upload-category" categories={categories} value={categoryId} onChange={(id) => setCategoryChoice({ scope: categoryScope, id })} testId="doc-upload-category" />
               </div>
               {projects && !projectId ? (
                 <div className="space-y-1.5">

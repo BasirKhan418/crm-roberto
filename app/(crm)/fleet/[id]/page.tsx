@@ -11,6 +11,7 @@ import { toast } from 'sonner';
 
 import CrmShell from '@/components/crm-shell';
 import { fileMimeType, putWithProgress } from '@/components/documents/DocumentUploadPanel';
+import { FleetAssignmentLine, FleetAssignmentSection } from '@/components/fleet/FleetAssignmentSection';
 import { FleetForm } from '@/components/fleet/FleetForm';
 import { FleetStatusBadge } from '@/components/fleet/FleetStatusBadge';
 import { BookingDialog } from '@/components/planning/planner/BookingDialog';
@@ -37,7 +38,7 @@ import { usePlanningBoard } from '@/hooks/usePlanningBoard';
 import { usePlanningSettings } from '@/hooks/usePlanningSettings';
 import { addDays, businessToday, dayDate } from '@/lib/calendar/view';
 import { formatFileSize } from '@/lib/documents/format';
-import { deadlineState, FLEET_DEADLINE_KINDS, FLEET_DEADLINES_MAX, FLEET_LEAD_DAYS_DEFAULT, nextDueDate, type FleetDeadline } from '@/lib/fleet/constants';
+import { deadlineState, FLEET_DEADLINE_KINDS, isVehicleKind, FLEET_DEADLINES_MAX, FLEET_LEAD_DAYS_DEFAULT, nextDueDate, type FleetDeadline } from '@/lib/fleet/constants';
 import { translate } from '@/lib/i18n/messages';
 import { canAccessCrmPath, getDefaultCrmLandingPath, hasModuleActionAccess } from '@/lib/route-access';
 import { cn } from '@/lib/utils';
@@ -124,6 +125,33 @@ function FleetDetailContent({ id }: { id: string }) {
                   {[translate(locale, `garage.resources.kinds.${item.kind}`), item.reference, [item.brand, item.model].filter(Boolean).join(' ')].filter(Boolean).join(' · ')}
                 </p>
                 <dl className="flex flex-wrap gap-x-6 gap-y-1 pt-1 text-sm">
+                  {/* Client spec 21 Dec 2026 §3.6: vehicle record — plate, model, MOT (CT) and insurance dates. */}
+                  {isVehicleKind(item.kind) ? (
+                    <>
+                      <div>
+                        <dt className="text-xs text-muted-foreground">{translate(locale, 'fleetAssignment.vehicle.plate')}</dt>
+                        <dd data-testid="fleet-detail-plate">{item.reference || '—'}</dd>
+                      </div>
+                      {(['inspection', 'insurance'] as const).map((kind) => {
+                        const deadline = item.deadlines.find((row) => row.kind === kind);
+                        const state = deadline ? deadlineState(deadline, today) : null;
+                        return (
+                          <div key={kind}>
+                            <dt className="text-xs text-muted-foreground">{translate(locale, `fleetAssignment.vehicle.${kind}`)}</dt>
+                            <dd className={state === 'overdue' ? 'font-medium text-rose-700' : state === 'due' ? 'font-medium text-amber-700' : undefined} data-testid={`fleet-detail-${kind}`}>
+                              {deadline ? new Intl.DateTimeFormat(locale === 'fr' ? 'fr-FR' : 'en-GB', { timeZone: 'UTC' }).format(new Date(`${deadline.dueDate.slice(0, 10)}T00:00:00Z`)) : '—'}
+                            </dd>
+                          </div>
+                        );
+                      })}
+                    </>
+                  ) : null}
+                  <div>
+                    <dt className="text-xs text-muted-foreground">{translate(locale, 'fleetAssignment.title')}</dt>
+                    <dd>
+                      <FleetAssignmentLine assignment={item.assignment} locale={locale} />
+                    </dd>
+                  </div>
                   {item.location ? (
                     <div>
                       <dt className="text-xs text-muted-foreground">{t('form.location')}</dt>
@@ -205,6 +233,16 @@ function FleetDetailContent({ id }: { id: string }) {
 
               <DeadlinesSection key={JSON.stringify(item.deadlines)} item={item} canManage={canManage && !item.archivedAt} locale={locale} onSaved={() => mutate()} />
             </div>
+
+            {/* Client spec 21 Dec 2026 §3.6: assignment to an employee (phone shown) or to a site, with its history. */}
+            <FleetAssignmentSection
+              resourceId={item._id}
+              current={item.assignment}
+              people={(peopleData?.items ?? []).map((row) => ({ id: row._id, name: row.name }))}
+              canManage={canManage && !item.archivedAt}
+              locale={locale}
+              onChanged={() => void mutate()}
+            />
 
             <DocumentsSection id={id} documents={data!.documents} canManage={canManage && !item.archivedAt} locale={locale} onChanged={() => mutate()} />
           </>

@@ -13,15 +13,16 @@ import { Input } from '@/components/ui/input';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { useClients } from '@/hooks/useClients';
+import { useDocumentCategories, type DocumentCategoryScope } from '@/hooks/useDocumentCategories';
 import { useDocuments, type DocumentListItem } from '@/hooks/useDocuments';
 import { useIsMobile } from '@/hooks/use-mobile';
 import { useProjects } from '@/hooks/useProjects';
 import { formatDateTime } from '@/lib/business-center/format';
-import { DOCUMENT_CATEGORIES } from '@/lib/documents/constants';
 import { fileKind, type FileKind } from '@/lib/documents/format';
 import { translate } from '@/lib/i18n/messages';
 import { cn } from '@/lib/utils';
 
+import { DocumentCategoryTabs, selectedCategoryParam, type CategorySelection } from './DocumentCategoryTabs';
 import { DocumentUploadPanel } from './DocumentUploadPanel';
 import { DocumentVersionsPanel } from './DocumentVersionsPanel';
 
@@ -65,7 +66,11 @@ export function DocumentsWorkspace({ projectId = null, permissions, testScope = 
   const t = (key: string, vars?: Record<string, string | number>) => translate(locale, `documents.ui.${key}`, vars);
   const isMobile = useIsMobile();
   const [search, setSearch] = useState('');
-  const [category, setCategory] = useState('');
+  // Client spec 21 Dec 2026 §3.7: two separate areas (company / site documents), category tabs, sort.
+  const [areaChoice, setAreaChoice] = useState<DocumentCategoryScope>('company');
+  const area: DocumentCategoryScope = projectId ? 'project' : areaChoice;
+  const [selection, setSelection] = useState<CategorySelection>({ root: null, child: null });
+  const [sort, setSort] = useState<'recent' | 'oldest' | 'name'>('recent');
   const [project, setProject] = useState('');
   const [client, setClient] = useState('');
   const [view, setView] = useState<'list' | 'grid'>(() => {
@@ -78,9 +83,20 @@ export function DocumentsWorkspace({ projectId = null, permissions, testScope = 
   const [uploadOpen, setUploadOpen] = useState(false);
   const [openId, setOpenId] = useState<string | null>(null);
   const { projects } = useProjects({ limit: 100, sortBy: 'number', sortOrder: 'desc' }, permissions.canViewProjects && !projectId);
-  const params = { projectId: projectId ?? (project || undefined), clientId: client || undefined, category: category || undefined, search: search.trim() || undefined, limit: 100 };
-  const { documents, pagination, isLoading, error, mutate } = useDocuments(params);
-  const filtered = Boolean(params.clientId || params.category || params.search || (!projectId && params.projectId));
+  const effectiveProject = projectId ?? (area === 'project' ? project || undefined : undefined);
+  const categoryParam = selectedCategoryParam(selection);
+  const params = { area, projectId: effectiveProject, clientId: client || undefined, categoryId: categoryParam || undefined, sort, search: search.trim() || undefined, limit: 100 };
+  const { documents, pagination, isLoading, error, mutate: mutateDocuments } = useDocuments(params);
+  const { categories, uncategorised, total, mutate: mutateCategories } = useDocumentCategories(area, effectiveProject ?? null);
+  const mutate = () => Promise.all([mutateDocuments(), mutateCategories()]);
+  const categoryLabel = (item: DocumentListItem) => categories.find((row) => row._id === item.categoryId)?.label ?? translate(locale, 'documentCategories.ui.others');
+  const filtered = Boolean(params.clientId || params.categoryId || params.search || (!projectId && params.projectId));
+
+  function changeArea(next: DocumentCategoryScope) {
+    setAreaChoice(next);
+    setSelection({ root: null, child: null });
+    setProject('');
+  }
   const projectOptions = permissions.canViewProjects ? projects.map((row) => ({ _id: row._id, number: row.number, name: row.name })) : null;
 
   function changeView(next: 'list' | 'grid') {
@@ -131,6 +147,36 @@ export function DocumentsWorkspace({ projectId = null, permissions, testScope = 
 
   return (
     <div className="space-y-3" data-testid={`${testScope}-workspace`}>
+      {!projectId ? (
+        <div className="inline-flex rounded-lg border bg-background p-1" role="tablist" aria-label={translate(locale, 'documentCategories.ui.areaLabel')}>
+          {(['company', 'project'] as const).map((value) => (
+            <Button
+              key={value}
+              type="button"
+              role="tab"
+              size="sm"
+              variant={area === value ? 'default' : 'ghost'}
+              aria-selected={area === value}
+              className="min-h-11 sm:min-h-8"
+              onClick={() => changeArea(value)}
+              data-testid={`doc-area-${value}`}
+            >
+              {translate(locale, value === 'company' ? 'documentCategories.ui.areaCompany' : 'documentCategories.ui.areaProjects')}
+            </Button>
+          ))}
+        </div>
+      ) : null}
+      <DocumentCategoryTabs
+        scope={area}
+        categories={categories}
+        uncategorised={uncategorised}
+        total={total}
+        selection={selection}
+        onSelect={setSelection}
+        onChanged={() => void mutate()}
+        permissions={{ canCreate: permissions.canCreate, canEdit: permissions.canEdit, canDelete: permissions.canDelete }}
+        testScope={testScope}
+      />
       <div className="flex flex-col gap-2 md:flex-row md:flex-wrap md:items-end">
         <label className="flex min-w-0 flex-1 flex-col gap-1 text-xs font-medium text-muted-foreground">
           <span className="sr-only">{t('searchPlaceholder')}</span>
@@ -140,17 +186,14 @@ export function DocumentsWorkspace({ projectId = null, permissions, testScope = 
           </span>
         </label>
         <label className="flex flex-col gap-1 text-xs font-medium text-muted-foreground">
-          {t('category')}
-          <select className="h-11 rounded-md border bg-background px-2 text-sm text-foreground sm:h-9" value={category} onChange={(event) => setCategory(event.target.value)} data-testid="doc-filter-category">
-            <option value="">{t('allCategories')}</option>
-            {DOCUMENT_CATEGORIES.map((value) => (
-              <option key={value} value={value}>
-                {translate(locale, `documents.categories.${value}`)}
-              </option>
-            ))}
+          {translate(locale, 'documentCategories.ui.sort')}
+          <select className="h-11 rounded-md border bg-background px-2 text-sm text-foreground sm:h-9" value={sort} onChange={(event) => setSort(event.target.value as typeof sort)} data-testid="doc-sort">
+            <option value="recent">{translate(locale, 'documentCategories.ui.sortRecent')}</option>
+            <option value="oldest">{translate(locale, 'documentCategories.ui.sortOldest')}</option>
+            <option value="name">{translate(locale, 'documentCategories.ui.sortName')}</option>
           </select>
         </label>
-        {!projectId && projectOptions ? (
+        {!projectId && area === 'project' && projectOptions ? (
           <label className="flex flex-col gap-1 text-xs font-medium text-muted-foreground">
             {t('project')}
             <select className="h-11 rounded-md border bg-background px-2 text-sm text-foreground sm:h-9" value={project} onChange={(event) => setProject(event.target.value)} data-testid="doc-filter-project">
@@ -163,7 +206,7 @@ export function DocumentsWorkspace({ projectId = null, permissions, testScope = 
             </select>
           </label>
         ) : null}
-        {!projectId && permissions.canViewClients ? <ClientFilter value={client} onChange={setClient} label={t('client')} allLabel={t('allClients')} /> : null}
+        {!projectId && area === 'project' && permissions.canViewClients ? <ClientFilter value={client} onChange={setClient} label={t('client')} allLabel={t('allClients')} /> : null}
         <div className="flex gap-2 md:ml-auto">
           {!isMobile ? (
             <div className="inline-flex rounded-lg border bg-background p-1" role="group" aria-label={t('viewMode')}>
@@ -203,7 +246,7 @@ export function DocumentsWorkspace({ projectId = null, permissions, testScope = 
                   {tenderBadge(item)}
                 </div>
                 <p className="text-xs text-muted-foreground">
-                  {translate(locale, `documents.categories.${item.category ?? 'other'}`)}
+                  {categoryLabel(item)}
                   {item.source === 'document' ? ` · ${t('versionShort', { version: item.currentVersion ?? 1 })}` : ''}
                 </p>
                 {linked(item) ? <p className="truncate text-xs text-muted-foreground">{linked(item)}</p> : null}
@@ -239,7 +282,7 @@ export function DocumentsWorkspace({ projectId = null, permissions, testScope = 
                   {tenderBadge(item)}
                     </div>
                   </TableCell>
-                  <TableCell>{translate(locale, `documents.categories.${item.category ?? 'other'}`)}</TableCell>
+                  <TableCell>{categoryLabel(item)}</TableCell>
                   <TableCell className="max-w-56 truncate">{linked(item)}</TableCell>
                   <TableCell>{item.source === 'document' ? t('versionShort', { version: item.currentVersion ?? 1 }) : '—'}</TableCell>
                   <TableCell className="text-xs text-muted-foreground">{updated(item)}</TableCell>
@@ -253,7 +296,14 @@ export function DocumentsWorkspace({ projectId = null, permissions, testScope = 
       {pagination && pagination.total > documents.length ? <p className="text-xs text-muted-foreground">{t('more')}</p> : null}
 
       {uploadOpen ? (
-        <DocumentUploadPanel open={uploadOpen} onOpenChange={setUploadOpen} projectId={projectId} projects={projectOptions} onUploaded={() => mutate()} />
+        <DocumentUploadPanel
+          open={uploadOpen}
+          onOpenChange={setUploadOpen}
+          projectId={projectId ?? (area === 'project' && project ? project : null)}
+          projects={area === 'project' ? projectOptions : null}
+          categoryId={categoryParam && categoryParam !== 'none' ? categoryParam : ''}
+          onUploaded={() => mutate()}
+        />
       ) : null}
       {openId ? (
         <DocumentVersionsPanel

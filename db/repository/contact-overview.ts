@@ -361,7 +361,7 @@ async function documentsOf(refs: ContactRefs): Promise<OverviewList> {
     companyId: refs.scope.companyId,
     scope: refs.scope,
     access: refs.access.documents!,
-    query: { page: 1, limit: OVERVIEW_SECTION_LIMIT },
+    query: { page: 1, limit: OVERVIEW_SECTION_LIMIT, sort: "recent" },
     contact: { clientId: refs.clientId ? String(refs.clientId) : null, supplierId: refs.supplierId ? String(refs.supplierId) : null, projectIds: refs.ownProjects },
   });
   return {

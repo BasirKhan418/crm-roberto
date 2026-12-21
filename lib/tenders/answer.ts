@@ -10,8 +10,6 @@ import React from "react";
 import ConnectDb from "@/db/connectDb";
 import Client from "@/db/models/Client";
 import TenderDocument from "@/db/models/TenderDocument";
-import { resolveCompanyOwnerUserId } from "@/db/repository/company-owner";
-import { getCompanyProfileByUserId } from "@/db/repository/cprofile";
 import { markDocumentSend, prepareDocumentSend } from "@/db/repository/document-send";
 import { recordAuditLog } from "@/db/repository/audit";
 import { fail, getTender, type TenderRecord, type TenderResult, type TenderStoredFile } from "@/db/repository/tender";
@@ -19,9 +17,9 @@ import { markTenderPricing } from "@/db/repository/tender-response";
 import { finalizeCompanyPdf } from "@/db/repository/trial-documents";
 import { emitActivityChanged } from "@/lib/activity-events";
 import { formatStructuredAddress } from "@/lib/address";
-import { loadTenantScope } from "@/lib/company-scope";
 import { sendDocumentToRecipients } from "@/lib/email";
 import { translate, type TranslationLocale } from "@/lib/i18n/messages";
+import { companyBlock } from "@/lib/pdf/company-block";
 import { renderPdfToBuffer } from "@/lib/pdf/pdfkit-sync-deflate";
 import { TenderOfferLetterPdf, type OfferLetterPdfData } from "@/lib/pdf/TenderOfferLetterPdf";
 import { readStoredObject } from "@/lib/chat/storage";
@@ -178,22 +176,6 @@ export function offerLetterData(params: {
     closing: t("closing"),
     signature: params.company.name,
     footer: [params.company.name, ...params.company.rows].join(" · "),
-  };
-}
-
-async function companyBlock(companyId: IdLike) {
-  const scope = await loadTenantScope(companyId);
-  const owner = await resolveCompanyOwnerUserId({ userId: String(companyId), companyId: oid(companyId) });
-  const result = await getCompanyProfileByUserId(scope, owner);
-  const profile = (result.success ? result.profile : null) as Record<string, string | null | undefined> | null;
-  const address =
-    formatStructuredAddress({ streetNumber: profile?.streetNumber, streetName: profile?.streetName, postalCode: profile?.postalCode, city: profile?.city, country: profile?.country }) ?? profile?.address ?? null;
-  return {
-    name: profile?.companyName || "",
-    rows: [address, profile?.phone, profile?.businessEmail, profile?.vatNumber ? `TVA ${profile.vatNumber}` : null].filter(has),
-    logoUrl: profile?.logoUrl || null,
-    city: profile?.city || null,
-    email: profile?.businessEmail || null,
   };
 }
 

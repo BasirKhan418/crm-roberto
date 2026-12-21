@@ -53,6 +53,8 @@ export const createDocumentSchema = z
     tags: tags.optional(),
     adminType,
     expiresAt,
+    // Client spec 21 Dec 2026 §3.7: the company's category (null = « Autres »).
+    categoryId: optionalRef,
   })
   .strip();
 
@@ -63,7 +65,7 @@ export const addDocumentVersionSchema = z
 
 /** PATCH /api/documents/[id]: rename, category, links, tags. */
 export const updateDocumentSchema = z
-  .object({ name: name.optional(), category: userCategory.optional(), projectId: optionalRef, clientId: optionalRef, supplierId: optionalRef, tags: tags.optional(), adminType, expiresAt })
+  .object({ name: name.optional(), category: userCategory.optional(), categoryId: optionalRef, projectId: optionalRef, clientId: optionalRef, supplierId: optionalRef, tags: tags.optional(), adminType, expiresAt })
   .strip();
 
 export const documentListQuerySchema = z
@@ -75,6 +77,10 @@ export const documentListQuerySchema = z
     search: z.string().trim().max(100, "documents.validation.searchTooLong").optional(),
     // §2.6: only the company administrative documents.
     adminOnly: z.preprocess((value) => value === "1" || value === "true" || value === true, z.boolean()).optional(),
+    // Client spec 21 Dec 2026 §3.7: area (company documents = no project; site documents), category tab, sort.
+    area: z.enum(["company", "project"]).optional(),
+    categoryId: z.union([objectId, z.literal("none")]).optional(),
+    sort: z.enum(["recent", "oldest", "name"]).default("recent"),
     page: z.coerce.number().int().min(1).default(1),
     limit: z.coerce.number().int().min(1).default(20).transform((value) => Math.min(value, 100)),
   })

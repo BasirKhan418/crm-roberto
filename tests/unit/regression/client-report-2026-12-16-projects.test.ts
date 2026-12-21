@@ -55,7 +55,7 @@ describe("History: audited fields in words", () => {
     expect(auditChangeLine(audit({ field: "status", from: "planned", to: "in_progress" }), options)).toBe("Statut : Planifié → En cours");
     expect(auditChangeLine(audit({ field: "startDate", from: null, to: "2026-12-07T00:00:00.000Z" }), { locale: "en" })).toBe("Start date: – → 7 Dec 2026");
     expect(auditChangeLine(audit({ field: "tags", from: "[]", to: '["toit","urgent"]' }), { locale: "en" })).toBe("Tags: – → toit, urgent");
-    expect(auditChangeLine(audit({ field: "supervisorId", from: "64b7f0c2a1b2c3d4e5f60718", to: null }), options)).toBe("Chef de chantier");
+    expect(auditChangeLine(audit({ field: "supervisorId", from: "64b7f0c2a1b2c3d4e5f60718", to: null }), options)).toBe("Responsable"); // spec 21 Dec 2026 §3.5: « Chef de chantier » is now « Responsable »
     expect(auditChangeLine(audit({ field: "budget" }), options)).toBe("Budget");
     expect(auditChangeLine(audit({ field: "thread:64b7f0c2a1b2c3d4e5f60718" }), { locale: "en" })).toBe("Conversation");
   });

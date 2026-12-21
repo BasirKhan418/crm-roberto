@@ -17,6 +17,8 @@ import mongoose from "mongoose";
 import sharp from "sharp";
 
 import ConnectDb from "@/db/connectDb";
+import ClientProgressReport from "@/db/models/ClientProgressReport";
+import DocumentCategoryModel from "@/db/models/DocumentCategory";
 import DocumentModel from "@/db/models/Document";
 import InsuranceClaim from "@/db/models/InsuranceClaim";
 import PortalAccess from "@/db/models/PortalAccess";
@@ -299,6 +301,10 @@ export type SeedCompany = {
     /** Draft completion report v1 on the multi-VAT (completed) project with one open reservation (never sign it). */
     completionReport: string;
     completionReservation: string;
+    /** Client spec 21 Dec 2026 §3.3: a draft client progress report on the multi-VAT project. */
+    clientReport: string;
+    /** Client spec 21 Dec 2026 §3.7: a company document category (custom, empty). */
+    documentCategory: string;
   };
 };
 export type SeedIds = {
@@ -459,6 +465,8 @@ async function seedCompany(def: (typeof COMPANY_DEFS)[number]): Promise<SeedComp
       sentAmendmentToken: "",
       completionReport: "",
       completionReservation: "",
+      clientReport: "",
+      documentCategory: "",
     },
   };
 
@@ -1631,6 +1639,24 @@ async function seedM07(ctx: {
   });
   result.m07.completionReport = String(report._id);
   result.m07.completionReservation = String(reservationId);
+
+  // Client spec 21 Dec 2026 §3.3: a draft client progress report (tenant isolation of its routes).
+  const clientReportId = id("client-report");
+  await ClientProgressReport.updateOne(
+    { _id: clientReportId },
+    { $set: { companyId, projectId: new mongoose.Types.ObjectId(multiVatProject), number: 1, status: "draft", periodTo: dayAtUtc(today), globalPercent: 0, createdBy: new mongoose.Types.ObjectId(manager), deletedAt: null } },
+    { upsert: true },
+  );
+  result.m07.clientReport = String(clientReportId);
+
+  // Client spec 21 Dec 2026 §3.7: a custom company document category (tenant isolation of its routes).
+  const documentCategoryId = id("document-category");
+  await DocumentCategoryModel.updateOne(
+    { _id: documentCategoryId },
+    { $set: { companyId, scope: "company", name: "Déclarations", systemKey: null, parentId: null, order: 50, deletedAt: null } },
+    { upsert: true },
+  );
+  result.m07.documentCategory = String(documentCategoryId);
 
   if (def.key === "beta") {
     // A sent amendment with a known token: cross-tenant and feature-off checks of the public amendment link.

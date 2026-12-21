@@ -25,7 +25,10 @@ export type FleetItem = {
   inUse: FleetUse | null;
   photoUrl: string | null;
   assignedNames: Record<string, string>;
+  /** Client spec 21 Dec 2026 §3.6. */
+  assignment: FleetCurrentAssignment | null;
 };
+export type FleetCurrentAssignment = { target: 'user' | 'project'; user: { _id: string; name: string; phone: string | null } | null; project: { _id: string; label: string } | null; since: string };
 export type FleetDocument = { _id: string; name: string; fileName: string; mimeType: string; size: number; downloadUrl: string; isImage: boolean; addedAt: string };
 
 export const fleetListKey = (archived: boolean) => (archived ? '/api/fleet?archived=true' : '/api/fleet');

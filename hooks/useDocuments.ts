@@ -15,6 +15,7 @@ export type DocumentListItem = {
   readOnly: boolean;
   name: string;
   category?: string | null;
+  categoryId?: string | null;
   projectId?: string | null;
   clientId?: string | null;
   currentVersion?: number;
@@ -37,6 +38,9 @@ export type DocumentDetail = {
   _id: string;
   name: string;
   category: string;
+  /** Client spec 21 Dec 2026 §3.7 (null = « Autres »). */
+  categoryId: string | null;
+  immutable?: boolean;
   projectId: string | null;
   clientId: string | null;
   currentVersion: number;

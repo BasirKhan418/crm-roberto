@@ -16,6 +16,7 @@ import { loadBusyEntries } from "@/db/repository/planning-conflicts";
 import { loadCompanyPlanningContext } from "@/db/repository/planning-settings";
 import { listWorkshopResources, type WorkshopResourceRow } from "@/db/repository/workshop";
 import { emitActivityChanged } from "@/lib/activity-events";
+import { currentAssignments, type CurrentAssignment } from "@/lib/fleet/assignments";
 import { FLEET_DOCUMENTS_MAX } from "@/lib/fleet/constants";
 import { createI18nKey } from "@/lib/i18n/messages";
 import { DEFAULT_PRESIGN_EXPIRES_SECONDS, getStorageDriver } from "@/lib/storage/driver";
@@ -33,7 +34,19 @@ const toId = (value: string) => new mongoose.Types.ObjectId(value);
 const NOT_FOUND = "garage.resources.errors.notFound";
 
 export type FleetUse = { source: string; label: string; start: string; end: string };
-export type FleetListItem = WorkshopResourceRow & { inUse: FleetUse | null; photoUrl: string | null; assignedNames: Record<string, string> };
+export type FleetListItem = WorkshopResourceRow & {
+  inUse: FleetUse | null;
+  photoUrl: string | null;
+  assignedNames: Record<string, string>;
+  /** Client spec 21 Dec 2026 §3.6: current assignment (employee with phone, or site). */
+  assignment: CurrentAssignment | null;
+};
+
+async function assignmentsOf(companyId: ObjectIdT, ids: string[]): Promise<Map<string, CurrentAssignment>> {
+  if (ids.length === 0) return new Map();
+  const rows = await WorkshopResource.find({ companyId, _id: { $in: ids.map(toId) } }).select("_id currentAssignment").lean<Array<{ _id: ObjectIdT; currentAssignment?: { target: "user" | "project"; userId?: ObjectIdT | null; projectId?: ObjectIdT | null; since: Date } | null }>>();
+  return currentAssignments(companyId, rows.map((row) => ({ _id: String(row._id), currentAssignment: row.currentAssignment ?? null })));
+}
 export type FleetDocument = { _id: string; name: string; fileName: string; mimeType: string; size: number; downloadUrl: string; isImage: boolean; addedAt: string };
 
 /** Bookings of the resources between two instants (planning busy entries, the manual status excluded). */
@@ -77,10 +90,11 @@ export async function listFleet(params: { companyId: ObjectIdT; includeArchived?
   const now = params.now ?? new Date();
   const rows = await listWorkshopResources({ companyId: params.companyId, includeArchived: params.includeArchived });
   const active = rows.filter((row) => !row.archivedAt).map((row) => row._id);
-  const [uses, photos, names] = await Promise.all([
+  const [uses, photos, names, assignments] = await Promise.all([
     usesOf(params.companyId, active, now, new Date(now.getTime() + 60_000), params.locale),
     coverPhotos(params.companyId, rows.map((row) => row._id)),
     namesOf(params.companyId, rows),
+    assignmentsOf(params.companyId, rows.map((row) => row._id)),
   ]);
   const useOf = new Map<string, FleetUse>();
   for (const entry of uses) {
@@ -91,6 +105,7 @@ export async function listFleet(params: { companyId: ObjectIdT; includeArchived?
     inUse: useOf.get(row._id) ?? null,
     photoUrl: photos.get(row._id) ?? null,
     assignedNames: Object.fromEntries(row.assignedUserIds.filter((id) => names[id]).map((id) => [id, names[id]])),
+    assignment: assignments.get(row._id) ?? null,
   }));
 }
 
@@ -101,10 +116,11 @@ export async function getFleetItem(params: { companyId: ObjectIdT; id: string; l
   const rows = await listWorkshopResources({ companyId: params.companyId, includeArchived: true });
   const row = rows.find((item) => item._id === params.id);
   if (!row) return fail(404, NOT_FOUND);
-  const [uses, documents, assignedNames] = await Promise.all([
+  const [uses, documents, assignedNames, assignments] = await Promise.all([
     usesOf(params.companyId, [row._id], now, new Date(now.getTime() + 60 * DAY_MS), params.locale),
     listFleetDocuments(params.companyId, row._id),
     namesOf(params.companyId, [row]),
+    assignmentsOf(params.companyId, [row._id]),
   ]);
   const current = uses.find((entry) => entry.start.getTime() <= now.getTime() && entry.end.getTime() > now.getTime());
   const toUse = (entry: (typeof uses)[number]): FleetUse => ({ source: entry.source, label: entry.label, start: entry.start.toISOString(), end: entry.end.toISOString() });
@@ -112,7 +128,7 @@ export async function getFleetItem(params: { companyId: ObjectIdT; id: string; l
   return {
     success: true,
     data: {
-      item: { ...row, inUse: current ? toUse(current) : null, photoUrl: photo ? `${photo.downloadUrl}?inline=1` : null, assignedNames },
+      item: { ...row, inUse: current ? toUse(current) : null, photoUrl: photo ? `${photo.downloadUrl}?inline=1` : null, assignedNames, assignment: assignments.get(row._id) ?? null },
       upcoming: uses.slice(0, 40).map(toUse),
       documents,
     },

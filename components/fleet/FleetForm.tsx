@@ -14,7 +14,7 @@ import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { apiFieldErrors, apiMessageText, sendBusinessRequest } from '@/hooks/business-query';
 import type { FleetItem } from '@/hooks/useCompanyFleet';
-import { FLEET_CATEGORIES, FLEET_CATEGORY_KINDS, FLEET_STATUSES, type FleetStatus } from '@/lib/fleet/constants';
+import { FLEET_CATEGORIES, FLEET_CATEGORY_KINDS, FLEET_STATUSES, isVehicleKind, type FleetStatus } from '@/lib/fleet/constants';
 import { translate } from '@/lib/i18n/messages';
 import type { PlanningDepartment } from '@/lib/planning/resources';
 
@@ -31,6 +31,9 @@ type State = {
   departmentKey: string;
   assignedUserIds: string[];
   notes: string;
+  /** Client spec 21 Dec 2026 §3.6: MOT (CT) and insurance dates of a vehicle (YYYY-MM-DD, "" = none). */
+  inspectionDate: string;
+  insuranceDate: string;
 };
 
 /** Fleet & equipment: create or edit a record (name, type, reference, brand / model, location, status, people, notes). */
@@ -65,6 +68,8 @@ export function FleetForm({
     departmentKey: item?.departmentKey ?? '',
     assignedUserIds: item?.assignedUserIds ?? [],
     notes: item?.notes ?? '',
+    inspectionDate: item?.deadlines.find((row) => row.kind === 'inspection')?.dueDate?.slice(0, 10) ?? '',
+    insuranceDate: item?.deadlines.find((row) => row.kind === 'insurance')?.dueDate?.slice(0, 10) ?? '',
   }));
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [saving, setSaving] = useState(false);
@@ -78,6 +83,18 @@ export function FleetForm({
   async function submit(event: FormEvent) {
     event.preventDefault();
     await save();
+  }
+
+  /** The record's deadlines with the MOT / insurance dates of the form (the first one of each kind; others kept). */
+  function vehicleDeadlines() {
+    const rows: Array<{ _id?: string; kind: string; label: string | null; dueDate: string; leadDays: number; intervalMonths: number; notes: string | null }> = (item?.deadlines ?? []).map((row) => ({ _id: row._id, kind: row.kind, label: row.label, dueDate: row.dueDate.slice(0, 10), leadDays: row.leadDays, intervalMonths: row.intervalMonths, notes: row.notes }));
+    for (const [kind, date] of [['inspection', state.inspectionDate], ['insurance', state.insuranceDate]] as const) {
+      const index = rows.findIndex((row) => row.kind === kind);
+      if (index >= 0 && !date) rows.splice(index, 1);
+      else if (index >= 0) rows[index] = { ...rows[index], dueDate: date };
+      else if (date) rows.push({ kind, label: null, dueDate: date, leadDays: 30, intervalMonths: 12, notes: null });
+    }
+    return rows;
   }
 
   async function save(): Promise<boolean> {
@@ -97,6 +114,7 @@ export function FleetForm({
       departmentKey: state.departmentKey || null,
       assignedUserIds: state.assignedUserIds,
       notes: state.notes,
+      ...(isVehicleKind(state.kind) ? { deadlines: vehicleDeadlines() } : {}),
     };
     const result = item
       ? await sendBusinessRequest<{ item: { _id: string } }>(`/api/workshop/resources/${item._id}`, 'PATCH', body)
@@ -151,7 +169,7 @@ export function FleetForm({
               </select>
             </div>
             <div className="space-y-1.5">
-              <Label htmlFor="fleet-reference">{t('reference')}</Label>
+              <Label htmlFor="fleet-reference">{isVehicleKind(state.kind) ? translate(locale, 'fleetAssignment.vehicle.plate') : t('reference')}</Label>
               <Input id="fleet-reference" value={state.reference} maxLength={60} onChange={(event) => set('reference', event.target.value)} data-testid="fleet-reference" />
             </div>
             <div className="space-y-1.5">
@@ -166,6 +184,19 @@ export function FleetForm({
               <Label htmlFor="fleet-model">{t('model')}</Label>
               <Input id="fleet-model" value={state.model} maxLength={60} onChange={(event) => set('model', event.target.value)} />
             </div>
+            {isVehicleKind(state.kind) ? (
+              <>
+                <div className="space-y-1.5">
+                  <Label htmlFor="fleet-inspection">{translate(locale, 'fleetAssignment.vehicle.inspection')}</Label>
+                  <Input id="fleet-inspection" type="date" value={state.inspectionDate} onChange={(event) => set('inspectionDate', event.target.value)} data-testid="fleet-inspection" />
+                </div>
+                <div className="space-y-1.5">
+                  <Label htmlFor="fleet-insurance">{translate(locale, 'fleetAssignment.vehicle.insurance')}</Label>
+                  <Input id="fleet-insurance" type="date" value={state.insuranceDate} onChange={(event) => set('insuranceDate', event.target.value)} data-testid="fleet-insurance" />
+                </div>
+                <p className="text-xs text-muted-foreground sm:col-span-2">{translate(locale, 'fleetAssignment.vehicle.datesHint')}</p>
+              </>
+            ) : null}
             {departments.length ? (
               <div className="space-y-1.5">
                 <Label htmlFor="fleet-department">{t('department')}</Label>

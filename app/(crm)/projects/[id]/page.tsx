@@ -50,6 +50,7 @@ const ProjectHistoryTab = dynamic(() => import('@/components/projects/media/Proj
 // M07: progress, amendments, billing, completion tabs (lazy, like M06-D13).
 const ProjectProgressTab = dynamic(() => import('@/components/projects/progress/ProjectProgressTab').then((module) => module.ProjectProgressTab), { ssr: false, loading: tabFallback });
 // Site journal: the daily site reports (lazy, like the M07 tabs).
+const ProjectClientReportsTab = dynamic(() => import('@/components/projects/client-reports/ProjectClientReportsTab').then((module) => module.ProjectClientReportsTab), { ssr: false, loading: tabFallback });
 const ProjectJournalTab = dynamic(() => import('@/components/projects/journal/ProjectJournalTab').then((module) => module.ProjectJournalTab), { ssr: false, loading: tabFallback });
 const ProjectAmendmentsTab = dynamic(() => import('@/components/projects/amendments/ProjectAmendmentsTab').then((module) => module.ProjectAmendmentsTab), { ssr: false, loading: tabFallback });
 const ProjectBillingTab = dynamic(() => import('@/components/projects/billing/ProjectBillingTab').then((module) => module.ProjectBillingTab), { ssr: false, loading: tabFallback });
@@ -86,6 +87,7 @@ const M06_TAB_LABELS: Partial<Record<ProjectTab, string>> = {
   messages: 'projectChat.messagesTab',
   progress: 'progress.tabLabel',
   journal: 'dailyReports.tabLabel',
+  clientReports: 'clientReports.tabLabel',
   amendments: 'amendments.tabLabel',
   billing: 'billing.tabLabel',
   completion: 'completion.tabLabel',
@@ -145,6 +147,8 @@ export default function ProjectDetailPage() {
     progress: siteWorkOn && access('progress', 'view'),
     // Site journal: same permission as the progress (daily site reports of building trades).
     journal: siteWorkOn && access('progress', 'view'),
+    // Client spec 21 Dec 2026 §3.3: client progress reports, same permission as the progress.
+    clientReports: siteWorkOn && access('progress', 'view'),
     amendments: (siteWorkOn || garage) && access('amendments', 'view'),
     billing: siteWorkOn && canViewFinancials,
     completion: (siteWorkOn || garage) && access('completion', 'view'),
@@ -435,6 +439,11 @@ export default function ProjectDetailPage() {
               <ProjectJournalTab projectId={project._id} users={decisionUsers} locked={readOnly} />
             </TabsContent>
           ) : null}
+          {available.clientReports ? (
+            <TabsContent value="clientReports">
+              <ProjectClientReportsTab projectId={project._id} locked={readOnly} />
+            </TabsContent>
+          ) : null}
           {available.amendments ? (
             <TabsContent value="amendments">
               <ProjectAmendmentsTab projectId={project._id} locked={readOnly} />
@@ -474,7 +483,7 @@ export default function ProjectDetailPage() {
           ) : null}
           {available.materials ? (
             <TabsContent value="materials">
-              <ProjectMaterialsTab projectId={project._id} locked={readOnly} />
+              <ProjectMaterialsTab projectId={project._id} locked={readOnly} projectLabel={`${project.number} ${project.name}`} />
             </TabsContent>
           ) : null}
           {available.photos ? (
