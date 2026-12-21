@@ -8,6 +8,7 @@ import CompanySettings from "@/db/models/CompanySettings";
 import Account from "@/db/models/Account";
 import User from "@/db/models/User";
 import { createI18nKey as i18nKey, messageMatchText } from "@/lib/i18n/messages";
+import { userMaySeePrices } from "@/lib/financials/access";
 import { getEffectiveModulePermissions } from "@/lib/role-matrix";
 import type { ModulePermissionsMap, PermissionModuleKey } from "@/lib/permissions";
 import { denyIfCompanyInactive } from "@/lib/company-route-access";
@@ -215,6 +216,11 @@ export async function GET(request: NextRequest) {
             industryFor(me.user.companyId),
         ]);
         const modulePermissions = Object.fromEntries(modulePermissionEntries) as ModulePermissionsMap;
+        // Client spec 21 Dec 2026 §3.4: « voir les prix » switched off for this user → no project money in the UI either.
+        const meId = String((me.user as { id?: string; _id?: unknown }).id ?? (me.user as { _id?: unknown })._id ?? "");
+        if (modulePermissions.projectFinancials?.canView && meId && !(await userMaySeePrices(meId))) {
+            modulePermissions.projectFinancials = { ...modulePermissions.projectFinancials, canView: false, canCreate: false, canEdit: false, canDelete: false, canExport: false, canManage: false };
+        }
 
         return NextResponse.json({
             message: me.message || i18nKey("serverMessages.userDataFetchedSuccessfully"),

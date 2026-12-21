@@ -34,6 +34,8 @@ export type DailyReportItem = {
   staffCount: { company: number; subcontractors: number; total: number };
   workDone: string | null;
   workItems: Array<{ _id: string; number: string | null; description: string }>;
+  /** Client spec 21 Dec 2026 §3.2. */
+  progressLines?: Array<{ workItemId: string; quantity: number | null; completed: boolean }>;
   problems: string | null;
   deliveries: string | null;
   visitors: string | null;

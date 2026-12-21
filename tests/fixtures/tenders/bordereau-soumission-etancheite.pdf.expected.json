@@ -1,0 +1,178 @@
+{
+  "rows": [
+    {
+      "kind": "section",
+      "number": "8",
+      "description": "ÉTANCHÉITÉ TOITURE-TERRASSE",
+      "unit": null,
+      "quantity": null
+    },
+    {
+      "kind": "item",
+      "number": "8.1",
+      "description": "Pare-vapeur en bitume élastomère soudé en plein sur dalle béton, y compris primaire d’accrochage. Le prix comprend : la fourniture et la mise en œuvre du primaire, du pare-vapeur et des renforts d’angle, les recouvrements de 10 cm minimum. Ainsi que toutes les sujétions de mise en œuvre au droit des émergences, des acrotères et des joints de dilatation.",
+      "unit": "m²",
+      "quantity": 865.4,
+      "proposedProduct": true
+    },
+    {
+      "kind": "item",
+      "number": "8.2",
+      "description": "Isolation thermique en panneaux PIR épaisseur 140 mm, posés à joints décalés. Le prix comprend : la fixation mécanique des panneaux, les découpes et les chutes.",
+      "unit": "m²",
+      "quantity": 865.4,
+      "proposedProduct": true
+    },
+    {
+      "kind": "subtotal",
+      "number": null,
+      "description": "À REPORTER :",
+      "unit": null,
+      "quantity": null,
+      "carry": "carry_forward"
+    },
+    {
+      "kind": "subtotal",
+      "number": null,
+      "description": "REPORT :",
+      "unit": null,
+      "quantity": null,
+      "carry": "carried"
+    },
+    {
+      "kind": "item",
+      "number": "8.3",
+      "description": "Étanchéité bicouche bitume élastomère SBS, première couche soudée, seconde couche autoprotégée ardoisée. Le prix comprend : les deux couches d’étanchéité, les recouvrements soudés, l’équerre de renfort en pied de relevé. Le prix comprend également le contrôle des soudures et la remise du rapport d’autocontrôle.",
+      "unit": "m²",
+      "quantity": 865.4,
+      "proposedProduct": true
+    },
+    {
+      "kind": "item",
+      "number": "8.4",
+      "description": "Relevés d’étanchéité sur acrotère hauteur 30 cm avec protection aluminium. Le prix comprend : les bandes de renfort, la protection en tête et les fixations.",
+      "unit": "ml",
+      "quantity": 142.5
+    },
+    {
+      "kind": "subtotal",
+      "number": null,
+      "description": "À REPORTER :",
+      "unit": null,
+      "quantity": null,
+      "carry": "carry_forward"
+    },
+    {
+      "kind": "subtotal",
+      "number": null,
+      "description": "REPORT :",
+      "unit": null,
+      "quantity": null,
+      "carry": "carried"
+    },
+    {
+      "kind": "item",
+      "number": "8.5",
+      "description": "Naissance d’eaux pluviales en EPDM diamètre 100 mm avec crapaudine. Le prix comprend : le raccordement à la descente existante et l’essai d’étanchéité.",
+      "unit": "pce",
+      "quantity": 6,
+      "proposedProduct": true
+    },
+    {
+      "kind": "subtotal",
+      "number": null,
+      "description": "À REPORTER :",
+      "unit": null,
+      "quantity": null,
+      "carry": "carry_forward"
+    },
+    {
+      "kind": "subtotal",
+      "number": null,
+      "description": "REPORT :",
+      "unit": null,
+      "quantity": null,
+      "carry": "carried"
+    },
+    {
+      "kind": "item",
+      "number": "8.6",
+      "description": "Trop-plein en EPDM diamètre 63 mm.",
+      "unit": "pce",
+      "quantity": 4
+    },
+    {
+      "kind": "subtotal",
+      "number": null,
+      "description": "TOTAL HT :",
+      "unit": null,
+      "quantity": null
+    }
+  ],
+  "zonesByPosition": {
+    "8.1": [
+      "unit_price",
+      "line_total",
+      "proposed_product",
+      "price_in_words"
+    ],
+    "8.2": [
+      "unit_price",
+      "line_total",
+      "proposed_product",
+      "price_in_words"
+    ],
+    "8.3": [
+      "unit_price",
+      "line_total",
+      "proposed_product",
+      "price_in_words"
+    ],
+    "8.4": [
+      "unit_price",
+      "line_total",
+      "price_in_words"
+    ],
+    "8.5": [
+      "unit_price",
+      "line_total",
+      "proposed_product",
+      "price_in_words"
+    ],
+    "8.6": [
+      "unit_price",
+      "line_total",
+      "price_in_words"
+    ]
+  },
+  "carryZones": [
+    {
+      "page": 1,
+      "kind": "carry_forward"
+    },
+    {
+      "page": 2,
+      "kind": "carried"
+    },
+    {
+      "page": 2,
+      "kind": "carry_forward"
+    },
+    {
+      "page": 3,
+      "kind": "carried"
+    },
+    {
+      "page": 3,
+      "kind": "carry_forward"
+    },
+    {
+      "page": 4,
+      "kind": "carried"
+    },
+    {
+      "page": 4,
+      "kind": "total"
+    }
+  ]
+}

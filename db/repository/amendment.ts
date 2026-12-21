@@ -129,7 +129,7 @@ export type AmendmentRow = {
   origin: string;
   reportedBy?: ObjectIdT | null;
   reportMediaIds?: ObjectIdT[];
-  suggestedLines?: Array<{ description: string; unit?: string | null; quantity?: number | null }>;
+  suggestedLines?: SuggestedLineRow[];
   status: AmendmentStatus;
   lines: AmendmentLineRow[];
   invoiceId?: ObjectIdT | null;
@@ -193,7 +193,7 @@ export type AmendmentView = {
   status: AmendmentStatus;
   reportedBy: Person;
   reportMediaIds: string[];
-  suggestedLines: Array<{ description: string; unit: string | null; quantity: number | null }>;
+  suggestedLines: SuggestedLineView[];
   lines: AmendmentLineView[];
   validUntil: string | null;
   sentAt: string | null;
@@ -241,7 +241,7 @@ export function amendmentView(row: AmendmentRow, options: { canViewFinancials: b
     status: row.status,
     reportedBy: person(row.reportedBy),
     reportMediaIds: (row.reportMediaIds ?? []).map(String),
-    suggestedLines: (row.suggestedLines ?? []).map((line) => ({ description: line.description, unit: line.unit ?? null, quantity: line.quantity ?? null })),
+    suggestedLines: (row.suggestedLines ?? []).map((line) => suggestedLineView(line, options.canViewFinancials)),
     lines: (row.lines ?? []).map((line) => {
       const out: AmendmentLineView = {
         _id: String(line._id),
@@ -289,6 +289,21 @@ export function amendmentView(row: AmendmentRow, options: { canViewFinancials: b
     view.contractTotalsAfter = { exclTax: row.contractTotalsAfter?.exclTax ?? null, inclTax: row.contractTotalsAfter?.inclTax ?? null };
   }
   return view;
+}
+
+type SuggestedLineRow = { description: string; unit?: string | null; quantity?: number | null; unitPriceExclTax?: number | null; catalogueItemId?: ObjectIdT | null; workItemId?: ObjectIdT | null };
+export type SuggestedLineView = { description: string; unit: string | null; quantity: number | null; unitPriceExclTax?: number | null; catalogueItemId: string | null; workItemId: string | null };
+
+/** Client spec 21 Dec 2026 §3.4: the price of a suggested line only for a viewer who may see prices. */
+function suggestedLineView(line: SuggestedLineRow, canViewFinancials: boolean): SuggestedLineView {
+  return {
+    description: line.description,
+    unit: line.unit ?? null,
+    quantity: line.quantity ?? null,
+    ...(canViewFinancials ? { unitPriceExclTax: line.unitPriceExclTax ?? null } : {}),
+    catalogueItemId: line.catalogueItemId ? String(line.catalogueItemId) : null,
+    workItemId: line.workItemId ? String(line.workItemId) : null,
+  };
 }
 
 async function viewOf(row: AmendmentRow, canViewFinancials: boolean): Promise<AmendmentView> {
@@ -622,7 +637,15 @@ export async function reportAmendment(params: {
     origin: "field_report",
     reportedBy: oid(params.actor.userId),
     reportMediaIds: [...new Set((params.input.mediaIds ?? []).map((id) => id.toLowerCase()))].map(oid),
-    suggestedLines: (params.input.suggestedLines ?? []).map((line) => ({ description: line.description, unit: line.unit ?? null, quantity: line.quantity ?? null })),
+    // Client spec 21 Dec 2026 §3.4: a price typed by someone who may not see prices is never kept.
+    suggestedLines: (params.input.suggestedLines ?? []).map((line) => ({
+      description: line.description,
+      unit: line.unit ?? null,
+      quantity: line.quantity ?? null,
+      unitPriceExclTax: params.actor.canViewFinancials && typeof line.unitPriceExclTax === "number" ? line.unitPriceExclTax : null,
+      catalogueItemId: line.catalogueItemId ? oid(line.catalogueItemId) : null,
+      workItemId: line.workItemId ? oid(line.workItemId) : null,
+    })),
     status: "reported",
     lines: [],
     createdBy: oid(params.actor.userId),

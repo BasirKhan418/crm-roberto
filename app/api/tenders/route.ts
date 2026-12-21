@@ -2,6 +2,8 @@ import { NextRequest, NextResponse } from "next/server";
 
 import TenderDocument from "@/db/models/TenderDocument";
 import { createTender, listTenders } from "@/db/repository/tender";
+import { attachmentRecord, responseInfoForCreate } from "@/db/repository/tender-response";
+import { checkTenderAttachments } from "@/lib/tenders/attachments-server";
 import { authorizeCompanyRoute } from "@/lib/company-route-access";
 import { createI18nKey } from "@/lib/i18n/messages";
 import { failureResponse, internalError, readJson } from "@/lib/projects/http";
@@ -77,6 +79,10 @@ export async function POST(request: NextRequest) {
     }
     if (!detected) return invalidField("mimeType", "tenders.validation.fileTypeNotAllowed");
 
+    // Client spec 21 Dec 2026 §2.2: the attachments typed with the tender (uploaded under the company's tenders area).
+    const checkedAttachments = await checkTenderAttachments(auth.companyId, input.attachments ?? []);
+    if (!checkedAttachments.ok) return invalidField(`attachments.${checkedAttachments.index}`, checkedAttachments.messageKey);
+
     // Free trial: the AI tender imports quota.
     const trialLimited = await trialQuotaPrecheck(auth.companyId, "aiTenderImports");
     if (trialLimited) return trialLimited;
@@ -97,6 +103,10 @@ export async function POST(request: NextRequest) {
       },
       sourceType: detected.sourceType,
       ipAddress: getClientIp(request),
+      response: responseInfoForCreate(
+        input.response,
+        checkedAttachments.attachments.map((attachment) => attachmentRecord(attachment, auth.user.id))
+      ),
     });
     if (!created.success) return failureResponse(created);
 

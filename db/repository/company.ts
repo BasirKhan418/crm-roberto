@@ -271,7 +271,7 @@ export async function listCompanyUsers(companyId: string) {
 
   const users = await User.find({ companyId: companyObjectId })
     .select(
-      "name email role account_status invitationStatus isEmailVerified createdAt lastLoginAt accessRevokedAt hourlyCostRate"
+      "name email role account_status invitationStatus isEmailVerified createdAt lastLoginAt accessRevokedAt hourlyCostRate canSeePrices"
     )
     .sort({ createdAt: -1 })
     .lean();

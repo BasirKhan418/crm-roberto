@@ -112,19 +112,62 @@ export function parseRecipients(text: string): { ok: true; emails: string[] } | 
   return { ok: true, emails: [...new Set(parts)] };
 }
 
-export type SuggestedLineText = { key: string; description: string; unit: string; quantityText: string };
+export type SuggestedLineText = {
+  key: string;
+  description: string;
+  unit: string;
+  quantityText: string;
+  /** Client spec 21 Dec 2026 §3.4: PU HT as typed ("24,50"); empty when unknown or hidden. */
+  priceText?: string;
+  catalogueItemId?: string | null;
+  workItemId?: string | null;
+};
 
-/** Report form: suggested lines with a description (quantity optional, comma accepted); blank rows are skipped. */
-export function suggestedLineBodies(lines: readonly SuggestedLineText[]): { ok: true; lines: Array<{ description: string; unit?: string; quantity?: number }> } | { ok: false; index: number } {
-  const out: Array<{ description: string; unit?: string; quantity?: number }> = [];
+export type SuggestedLineBody = { description: string; unit?: string; quantity?: number; unitPriceExclTax?: number; catalogueItemId?: string; workItemId?: string };
+
+/** Report form: suggested lines with a description (quantity / price optional, comma accepted); blank rows are skipped. */
+export function suggestedLineBodies(lines: readonly SuggestedLineText[], options: { withPrices?: boolean } = {}): { ok: true; lines: SuggestedLineBody[] } | { ok: false; index: number } {
+  const out: SuggestedLineBody[] = [];
   for (const [index, line] of lines.entries()) {
     const description = line.description.trim();
-    if (!description && !line.unit.trim() && !line.quantityText.trim()) continue;
+    const priceText = options.withPrices ? (line.priceText ?? "").trim() : "";
+    if (!description && !line.unit.trim() && !line.quantityText.trim() && !priceText) continue;
     const quantity = parseDecimalInput(line.quantityText, 3);
-    if (!description || quantity === undefined) return { ok: false, index };
-    out.push({ description, ...(line.unit.trim() ? { unit: line.unit.trim() } : {}), ...(quantity === null ? {} : { quantity }) });
+    const price = priceText ? parseDecimalInput(priceText, 2) : null;
+    if (!description || quantity === undefined || price === undefined || (typeof price === "number" && price < 0)) return { ok: false, index };
+    out.push({
+      description,
+      ...(line.unit.trim() ? { unit: line.unit.trim() } : {}),
+      ...(quantity === null ? {} : { quantity }),
+      ...(typeof price === "number" ? { unitPriceExclTax: Math.round(price * 100) } : {}),
+      ...(line.catalogueItemId ? { catalogueItemId: line.catalogueItemId } : {}),
+      ...(line.workItemId ? { workItemId: line.workItemId } : {}),
+    });
   }
   return { ok: true, lines: out };
+}
+
+/** §3.4: line total in cents (PU × qty, rounded half away from zero); null when either is missing or invalid. */
+export function suggestedLineTotal(line: Pick<SuggestedLineText, "quantityText" | "priceText">): number | null {
+  const quantity = parseDecimalInput(line.quantityText, 3);
+  const price = parseDecimalInput(line.priceText ?? "", 2);
+  if (typeof quantity !== "number" || typeof price !== "number") return null;
+  const cents = price * 100 * quantity;
+  return Math.sign(cents) * Math.round(Math.abs(cents));
+}
+
+/**
+ * §3.4 « Transformer en avenant »: the report's lines as amendment lines. A line tied to a contract line (an overrun)
+ * adds quantity to it at the contract price; any other line is new work at its suggested price (0 when not priced).
+ */
+export function amendmentLinesFromReport(lines: ReadonlyArray<{ description: string; unit: string | null; quantity: number | null; unitPriceExclTax?: number | null; workItemId: string | null }>) {
+  return lines
+    .filter((line) => typeof line.quantity === "number" && line.quantity > 0)
+    .map((line) =>
+      line.workItemId
+        ? { action: "modify_quantity" as const, workItemId: line.workItemId, quantityDelta: line.quantity as number }
+        : { action: "add" as const, description: line.description, unit: line.unit ?? undefined, quantityDelta: line.quantity as number, unitPriceExclTax: line.unitPriceExclTax ?? 0 }
+    );
 }
 
 /** The action bar's buttons: the API's allowedActions intersected with what the caller may do. */

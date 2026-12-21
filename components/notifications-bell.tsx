@@ -139,7 +139,8 @@ function buildActivityPath(item: ActivityItem): string | null {
   }
   if (item.entityType === 'material' || item.entityType === 'media' || item.entityType === 'thread') {
     const projectId = item.metadata?.projectId;
-    if (typeof projectId !== 'string' || !projectId) return null;
+    // Client spec 21 Dec 2026 §5.2: a depot material (stock below the minimum) has no project: the materials page.
+    if (typeof projectId !== 'string' || !projectId) return item.entityType === 'material' ? '/materials' : null;
     const tab = item.entityType === 'material' ? 'materials' : item.entityType === 'media' ? 'photos' : 'messages';
     return `/projects/${projectId}?tab=${tab}`;
   }
@@ -158,6 +159,12 @@ function buildActivityPath(item: ActivityItem): string | null {
   // M09/B4: licence notices (trial ended, grace, suspension, expiry, renewal) open the company Modules / licence page.
   if (item.entityType === 'subscription') {
     return '/settings/modules';
+  }
+
+  // Client spec 21 Dec 2026: tenders, company documents, client reports and price requests open metadata.link.
+  if (item.entityType === 'tender' || item.entityType === 'document' || item.entityType === 'clientReport' || item.entityType === 'priceRequest') {
+    const link = item.metadata?.link;
+    return typeof link === 'string' && link.startsWith('/') && !link.startsWith('//') ? link : null;
   }
 
   // Fleet & equipment: deadline reminders open the resource.

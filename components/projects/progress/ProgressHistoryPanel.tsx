@@ -11,7 +11,7 @@ import EmptyState from '@/components/ui/EmptyState';
 import ErrorMessage from '@/components/ui/ErrorMessage';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useProgressHistory } from '@/hooks/useProjectProgress';
-import type { ProgressSummaryRow } from '@/lib/construction/ui-progress';
+import { historyDeltas, type ProgressSummaryRow } from '@/lib/construction/ui-progress';
 import { translate } from '@/lib/i18n/messages';
 import { formatQuantity, formatQuantityWithUnit } from '@/lib/materials/ui-format';
 
@@ -52,12 +52,20 @@ function HistoryList({ projectId, item }: { projectId: string; item: ProgressSum
     );
   }
   if (!items || items.length === 0) return <EmptyState message={t('historyEmpty')} />;
+  // Client spec 21 Dec 2026 §3.1: each entry shows what was added that day (« +30 m² »), next to the running total.
+  const deltas = historyDeltas(items, !hasMore);
   return (
     <div className="space-y-3 pt-2">
       <ol className="space-y-2" data-testid="progress-history-list">
-        {items.map((entry) => (
+        {items.map((entry, index) => (
           <li key={entry._id} className="rounded-lg border p-3 text-sm" data-testid={`progress-history-entry-${entry._id}`}>
             <div className="flex flex-wrap items-center gap-2">
+              {deltas[index] !== null && deltas[index] !== 0 && item.contractQuantity > 0 ? (
+                <span className="rounded bg-muted px-1.5 py-0.5 font-semibold tabular-nums" data-testid={`progress-history-delta-${entry._id}`}>
+                  {(deltas[index] as number) > 0 ? '+' : '−'}
+                  {formatQuantityWithUnit(locale, Math.abs(deltas[index] as number), item.unit)}
+                </span>
+              ) : null}
               <span className="font-semibold tabular-nums">{t('historyValue', { percent: formatQuantity(locale, entry.cumulativePercent), quantity: formatQuantityWithUnit(locale, entry.cumulativeQuantity, item.unit) })}</span>
               {entry.isCorrection ? (
                 <Badge variant="outline" className="border-sky-300 bg-sky-50 text-sky-900">

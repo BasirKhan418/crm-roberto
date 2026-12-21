@@ -13,12 +13,13 @@
 import { detectHeaderRow } from "@/lib/tenders/extract/header";
 import { normalizeSpaces, type ColumnRole, type RawLine } from "@/lib/tenders/extract/types";
 import { splitNumbering } from "@/lib/tenders/numbering";
+import { PRICE_IN_WORDS_PATTERN, PROPOSED_PRODUCT_PATTERN, subtotalKindOf } from "@/lib/tenders/zones";
 
 export const LINE_TOLERANCE = 2;
 export const REPEATED_HEADER_RATIO = 0.6;
 
 export type PositionedItem = { text: string; x: number; y: number; width: number; height: number; confidence?: number };
-export type PageItems = { page: number; items: PositionedItem[] };
+export type PageItems = { page: number; items: PositionedItem[]; width?: number; height?: number };
 
 type Segment = { text: string; x: number; right: number; top: number; bottom: number; confidence: number | null };
 type PhysicalLine = { page: number; top: number; bottom: number; segments: Segment[]; text: string };
@@ -175,6 +176,12 @@ function endsTable(segments: readonly Segment[], spans: ColumnSpan[]): boolean {
   });
 }
 
+/** Client spec 21 Dec 2026 §2.3: a carry-over or a fill-in line of a bordereau (kept even when repeated). */
+export function isFillInLine(text: string): boolean {
+  const kind = subtotalKindOf(text);
+  return kind === "carry_forward" || kind === "carried" || PRICE_IN_WORDS_PATTERN.test(text) || PROPOSED_PRODUCT_PATTERN.test(text);
+}
+
 export type LayoutResult = { lines: RawLine[]; removedHeaders: string[]; headerDetected: boolean; columns: ColumnSpan[] | null };
 
 export function layoutPages(pages: PageItems[]): LayoutResult {
@@ -225,7 +232,9 @@ export function layoutPages(pages: PageItems[]): LayoutResult {
         continue;
       }
       const key = repeatKey(line);
-      if (repeated.has(key)) {
+      // Client spec 21 Dec 2026 §2.3: « À REPORTER » / « REPORT » sit at the same place on every page, and the fill-in
+      // lines (« P.u.e.t.l. », « Marque et produit proposé ») repeat word for word: never page headers / footers.
+      if (repeated.has(key) && !isFillInLine(line.text)) {
         if (!reported.has(key)) {
           reported.add(key);
           removedHeaders.push(line.text);
@@ -237,6 +246,7 @@ export function layoutPages(pages: PageItems[]): LayoutResult {
         text: line.text,
         cells: line.segments.map((segment) => segment.text),
         cellX: line.segments.map((segment) => Math.round(segment.x * 10) / 10),
+        cellBoxes: line.segments.map((segment) => [segment.x, segment.top, segment.right - segment.x, segment.bottom - segment.top].map((value) => Math.round(value * 10) / 10)),
         x: line.segments[0]?.x ?? null,
         physical: true,
         sourceRef: {
@@ -264,6 +274,13 @@ export function layoutPages(pages: PageItems[]): LayoutResult {
         }
         raw.columns = columns;
         if (descriptionX !== null) raw.x = descriptionX;
+        const roleSpans: Partial<Record<ColumnRole, [number, number | null]>> = {};
+        for (const span of spans) {
+          if (span.role === "unitPrice" || span.role === "total" || span.role === "quantity") {
+            roleSpans[span.role] = [Number.isFinite(span.left) ? Math.round(span.left * 10) / 10 : 0, Number.isFinite(span.right) ? Math.round(span.right * 10) / 10 : null];
+          }
+        }
+        raw.roleSpans = roleSpans;
       }
       lines.push(raw);
     }

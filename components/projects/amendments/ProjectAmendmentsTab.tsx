@@ -61,6 +61,10 @@ export function ProjectAmendmentsTab({ projectId, locked = false }: { projectId:
               </option>
             ))}
           </select>
+          {/* Client spec 21 Dec 2026 §3.4: the field reports waiting for a price, in one click. */}
+          <Button type="button" variant={status === 'reported' ? 'default' : 'outline'} size="sm" className="min-h-11 sm:ml-2" aria-pressed={status === 'reported'} onClick={() => setStatus(status === 'reported' ? '' : 'reported')} data-testid="amendments-filter-to-price">
+            {t('toPrice')}
+          </Button>
         </div>
         <div className="flex flex-wrap gap-2">
           {can('create') ? (

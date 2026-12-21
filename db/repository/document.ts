@@ -20,7 +20,7 @@ import { recordAuditLog, recordEntityFieldDiff } from "@/db/repository/audit";
 import { projectVisibilityFilter, type ProjectAccess } from "@/db/repository/project";
 import { emitActivityChanged } from "@/lib/activity-events";
 import { escapeRegex } from "@/lib/custom-fields/values";
-import { DOCUMENT_HASH_MAX_BYTES, MAX_DOCUMENT_VERSIONS, fileNameFromStorageKey, guessDocumentMimeType, type DocumentCategory } from "@/lib/documents/constants";
+import { DOCUMENT_HASH_MAX_BYTES, MAX_DOCUMENT_VERSIONS, fileNameFromStorageKey, guessDocumentMimeType, type AdminDocumentType, type DocumentCategory } from "@/lib/documents/constants";
 import { createI18nKey } from "@/lib/i18n/messages";
 import { projectReadOnlyFailure, projectWriteFailure } from "@/lib/projects/write-guard";
 import { DEFAULT_PRESIGN_EXPIRES_SECONDS, getStorageDriver } from "@/lib/storage/driver";
@@ -76,6 +76,10 @@ export type DocumentRow = {
   tags: string[];
   /** M07/B6: archived signed document (completion report / amendment): no version, edit or delete (409). */
   immutable?: boolean;
+  /** Client spec 21 Dec 2026 §2.6: company administrative document and its expiry date. */
+  adminType?: AdminDocumentType | null;
+  expiresAt?: Date | null;
+  expiryReminders?: string[];
   createdBy: ObjectIdT;
   updatedBy?: ObjectIdT | null;
   deletedAt?: Date | null;
@@ -118,6 +122,9 @@ export type DocumentListItem = {
   supplier: Label | null;
   readOnly: boolean;
   downloadUrl: string | null;
+  /** Client spec 21 Dec 2026 §2.6. */
+  adminType: AdminDocumentType | null;
+  expiresAt: string | null;
 };
 
 /** M07/B6: archived signed documents (Document.immutable) refuse every change through the document routes. */
@@ -320,6 +327,8 @@ export async function createDocument(params: {
       versions: [{ version: 1, ...stored.version, uploadedBy: actor, uploadedAt: now, note: input.note ?? null }],
       currentVersion: 1,
       tags: [...new Set(input.tags ?? [])],
+      adminType: input.adminType ?? null,
+      expiresAt: input.expiresAt ? new Date(`${input.expiresAt}T00:00:00.000Z`) : null,
       createdBy: actor,
       updatedBy: actor,
     })
@@ -507,6 +516,8 @@ type AggregatedItem = {
   updatedBy?: ObjectIdT | null;
   updatedAt?: Date | null;
   createdAt?: Date | null;
+  adminType?: string | null;
+  expiresAt?: Date | null;
 };
 
 /**
@@ -532,6 +543,10 @@ export async function listDocuments(params: {
   if (query.clientId) documentMatch.clientId = oid(query.clientId);
   if (query.supplierId) documentMatch.supplierId = oid(query.supplierId);
   if (query.category) documentMatch.category = query.category;
+  if (query.adminOnly) {
+    documentMatch.adminType = { $type: "string" };
+    documentMatch.projectId = null;
+  }
   if (search) documentMatch.name = search;
   if (projectScope) documentMatch.$and = [projectScope];
   if (params.contact) {
@@ -543,7 +558,7 @@ export async function listDocuments(params: {
   }
 
   // A contact's own attachments have their list on the profile; a supplier record never has any.
-  const includeLegacy = params.access.canViewClients && !query.category && !query.supplierId && !params.contact;
+  const includeLegacy = params.access.canViewClients && !query.category && !query.supplierId && !params.contact && !query.adminOnly;
   const legacyExtra: Record<string, unknown> = {};
   if (query.projectId) legacyExtra.projectId = oid(query.projectId);
   if (query.clientId) legacyExtra.clientId = oid(query.clientId);
@@ -570,6 +585,8 @@ export async function listDocuments(params: {
         updatedBy: 1,
         updatedAt: 1,
         createdAt: 1,
+        adminType: 1,
+        expiresAt: 1,
       },
     },
     { $project: { "current.storageKey": 0, "current.sha256": 0, "current.note": 0 } },
@@ -646,6 +663,8 @@ export async function listDocuments(params: {
         : row.current?._id
           ? versionDownloadUrl(row._id, row.current._id)
           : null,
+      adminType: (row.adminType ?? null) as AdminDocumentType | null,
+      expiresAt: row.expiresAt ? new Date(row.expiresAt).toISOString().slice(0, 10) : null,
     };
   });
   return { items, pagination: buildPagination(query.page, query.limit, total) };
@@ -687,6 +706,13 @@ export async function updateDocument(params: {
   if (input.name !== undefined) set.name = input.name;
   if (input.category !== undefined) set.category = input.category;
   if (input.tags !== undefined) set.tags = [...new Set(input.tags)];
+  if (input.adminType !== undefined) set.adminType = input.adminType;
+  if (input.expiresAt !== undefined) {
+    const next = input.expiresAt ? new Date(`${input.expiresAt}T00:00:00.000Z`) : null;
+    set.expiresAt = next;
+    // A new expiry date gets its own reminders.
+    if ((existing.expiresAt ? new Date(existing.expiresAt).getTime() : null) !== (next ? next.getTime() : null)) set.expiryReminders = [];
+  }
   if (linksChanged) {
     const pick = (key: "projectId" | "clientId" | "supplierId") =>
       input[key] !== undefined ? input[key] : existing[key] ? String(existing[key]) : null;

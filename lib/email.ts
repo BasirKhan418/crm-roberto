@@ -345,6 +345,7 @@ async function sendDocumentEmail({
   logoUrl = null,
   companyId = null,
   trackingPixelUrl = null,
+  extraAttachments = [],
 }: {
   to: string | string[];
   subject: string;
@@ -363,6 +364,8 @@ async function sendDocumentEmail({
   replyTo?: string | null;
   /** Client spec 21 Dec 2026 §1.3 (G3): the recipient's "opened" image (send history). */
   trackingPixelUrl?: string | null;
+  /** Client spec 21 Dec 2026 §2.4: more files (priced bordereau, cover letter, datasheets, company documents). */
+  extraAttachments?: Array<{ filename: string; content: Buffer; contentType: string }>;
 }) {
   const emailTransporter = await ConnectEmailClient();
   if (!emailTransporter) {
@@ -389,9 +392,67 @@ async function sendDocumentEmail({
             },
           ]
         : []),
+      ...extraAttachments,
       ...withLogo.attachments,
     ],
   });
+}
+
+/**
+ * Client spec 21 Dec 2026 §1.3 (G3): a document e-mail to a main recipient and copies, one e-mail per address (each
+ * with its own "opened" image for the send history), all with the same files. Used by the documents of the spec that
+ * have no signing link: tender answer (§2.4), client progress report (§3.3), site sheet (§3.5), price request
+ * (§5.3), release of the retention (§4.1), progress statement (§4.2), purchase order (§5.4).
+ */
+export async function sendDocumentToRecipients(params: {
+  to: string;
+  cc?: string[];
+  pixelUrls?: Record<string, string>;
+  subject: string;
+  companyName: string;
+  clientName: string;
+  documentLabel: string;
+  documentNumber: string;
+  details?: Array<{ label: string; value: string }>;
+  messageBody: string;
+  locale?: TranslationLocale;
+  logoUrl?: string | null;
+  companyId?: unknown;
+  replyTo?: string | null;
+  attachments: Array<{ filename: string; content: Buffer; contentType: string }>;
+}) {
+  const locale = params.locale ?? 'fr';
+  const recipients = [params.to, ...(params.cc ?? []).filter((email) => email !== params.to)];
+  for (const recipient of recipients) {
+    // A copy says who the main recipient is (same line as the quote copies, lib/email.ts sendQuoteEmail).
+    const messageBody = recipient === params.to ? params.messageBody : `${translate(locale, 'sendDialog.copyNotice', { to: params.to })}\n\n${params.messageBody}`;
+    const html = buildDocumentEmailTemplate({
+      logoUrl: params.logoUrl ?? null,
+      subject: params.subject,
+      companyName: params.companyName,
+      clientName: params.clientName,
+      documentLabel: params.documentLabel,
+      documentNumber: params.documentNumber,
+      details: params.details ?? [],
+      messageBody,
+      locale,
+      showPdfAttached: params.attachments.length > 0,
+    });
+    const text = [messageBody, '', ...(params.details ?? []).map((detail) => `${detail.label}: ${detail.value}`)].join('\n');
+    await sendDocumentEmail({
+      to: recipient,
+      subject: params.subject,
+      html,
+      text,
+      companyName: params.companyName,
+      attachmentFilename: '',
+      extraAttachments: params.attachments,
+      logoUrl: params.logoUrl ?? null,
+      companyId: params.companyId ?? null,
+      replyTo: params.replyTo ?? null,
+      trackingPixelUrl: params.pixelUrls?.[recipient] ?? null,
+    });
+  }
 }
 
 /**

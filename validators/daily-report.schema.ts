@@ -171,6 +171,27 @@ export const upsertDailyReportSchema = z
         i18nKey("dailyReports.validation.tooManyWorkItems"),
       )
       .default([]),
+    // Client spec 21 Dec 2026 §3.2: today's quantity (≥ 0, 3 decimals) or « terminé » per work item.
+    progressLines: z
+      .array(
+        z
+          .object({
+            workItemId: objectId,
+            quantity: z.preprocess(
+              (value) => (value === "" || value === undefined ? null : typeof value === "string" ? Number(value.trim().replace(/\s/g, "").replace(",", ".")) : value),
+              z
+                .number({ message: i18nKey("dailyReports.validation.invalidProgressQuantity") })
+                .finite(i18nKey("dailyReports.validation.invalidProgressQuantity"))
+                .min(0, i18nKey("dailyReports.validation.invalidProgressQuantity"))
+                .max(1_000_000_000, i18nKey("dailyReports.validation.invalidProgressQuantity"))
+                .nullable(),
+            ),
+            completed: z.boolean().default(false),
+          })
+          .strip(),
+      )
+      .max(DAILY_REPORT_WORK_ITEMS_MAX, i18nKey("dailyReports.validation.tooManyWorkItems"))
+      .default([]),
     problems: text.default(null),
     deliveries: text.default(null),
     visitors: text.default(null),

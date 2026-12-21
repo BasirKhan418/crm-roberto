@@ -66,6 +66,8 @@ export async function GET() {
           _id: String(user._id),
           companyId: undefined,
           hourlyCostRate: (user as { hourlyCostRate?: number | null }).hourlyCostRate ?? null,
+          // Client spec 21 Dec 2026 §3.4: the « voir les prix » switch (null = the role decides).
+          canSeePrices: (user as { canSeePrices?: boolean | null }).canSeePrices ?? null,
           createdAt: user.createdAt ? new Date(user.createdAt).toISOString() : null,
           lastLoginAt: user.lastLoginAt ? new Date(user.lastLoginAt).toISOString() : null,
           accessRevokedAt: user.accessRevokedAt ? new Date(user.accessRevokedAt).toISOString() : null,

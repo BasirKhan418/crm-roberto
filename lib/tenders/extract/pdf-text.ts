@@ -22,7 +22,7 @@ export async function readPdfTextItems(bytes: Uint8Array, onPage?: (page: number
         const height = item.height || Math.hypot(c, d) || 10;
         items.push({ text: item.str, x: e, y: viewport.height - f - height, width: item.width, height });
       }
-      pages.push({ page: pageNumber, items });
+      pages.push({ page: pageNumber, items, width: viewport.width, height: viewport.height });
       page.cleanup();
       await onPage?.(pageNumber, document.numPages);
     }
@@ -33,7 +33,8 @@ export async function readPdfTextItems(bytes: Uint8Array, onPage?: (page: number
 }
 
 export async function extractPdfText(bytes: Uint8Array, onPage?: (page: number, total: number) => Promise<void> | void): Promise<EngineResult> {
-  const layout = layoutPages(await readPdfTextItems(bytes, onPage));
+  const pages = await readPdfTextItems(bytes, onPage);
+  const layout = layoutPages(pages);
   return {
     lines: layout.lines,
     columnMap: layout.columns ? { columns: layout.columns } : null,
@@ -41,5 +42,7 @@ export async function extractPdfText(bytes: Uint8Array, onPage?: (page: number, 
     headerDetected: layout.headerDetected,
     ocrMeanConfidence: null,
     method: ["native_pdf"],
+    // Client spec 21 Dec 2026 §2.3: page sizes for the price zones (PDF points).
+    pages: pages.map((page) => ({ page: page.page, width: page.width ?? 595.28, height: page.height ?? 841.89 })),
   };
 }

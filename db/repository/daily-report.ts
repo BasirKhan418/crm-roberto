@@ -53,6 +53,10 @@ import {
 } from "@/lib/daily-reports/helpers";
 import { createI18nKey } from "@/lib/i18n/messages";
 import type { UpsertDailyReportInput } from "@/validators/daily-report.schema";
+import { recordProgressBatch } from "@/db/repository/progress";
+import { planReportProgress } from "@/lib/daily-reports/progress-sync";
+import type { ProjectAccessRow } from "@/lib/projects/access";
+import type { CompanyFeatureFlags } from "@/lib/company-feature-keys";
 
 type ObjectIdT = mongoose.Types.ObjectId;
 type IdLike = string | ObjectIdT;
@@ -107,6 +111,8 @@ export type DailyReportRow = {
   subcontractors?: Array<{ name: string; headcount: number }>;
   workDone?: string | null;
   workItemIds?: ObjectIdT[];
+  progressLines?: Array<{ workItemId: ObjectIdT; quantity?: number | null; completed?: boolean }>;
+  appliedProgress?: Array<{ workItemId: ObjectIdT; quantity?: number; completed?: boolean; previousPercent?: number | null }>;
   problems?: string | null;
   deliveries?: string | null;
   visitors?: string | null;
@@ -142,6 +148,8 @@ export type DailyReportView = {
   staffCount: { company: number; subcontractors: number; total: number };
   workDone: string | null;
   workItems: Array<{ _id: string; number: string | null; description: string }>;
+  /** Client spec 21 Dec 2026 §3.2: today's quantity / « terminé » per work item (applied to progress at validation). */
+  progressLines: Array<{ workItemId: string; quantity: number | null; completed: boolean }>;
   problems: string | null;
   deliveries: string | null;
   visitors: string | null;
@@ -259,6 +267,11 @@ async function enrich(
           number: item.number ?? null,
           description: item.description ?? "",
         })),
+      progressLines: (row.progressLines ?? []).map((line) => ({
+        workItemId: String(line.workItemId),
+        quantity: typeof line.quantity === "number" ? line.quantity : null,
+        completed: Boolean(line.completed),
+      })),
       problems: row.problems ?? null,
       deliveries: row.deliveries ?? null,
       visitors: row.visitors ?? null,
@@ -531,7 +544,7 @@ async function checkReferences(
   | { ok: false; failure: DailyReportFailure }
 > {
   const staffIds = uniqueIds(input.staffUserIds);
-  const workItemIds = uniqueIds(input.workItemIds);
+  const workItemIds = reportWorkItemIds(input);
   const mediaIds = uniqueIds(input.mediaIds);
   const [users, workItemCount, mediaCount] = await Promise.all([
     staffIds.length
@@ -592,6 +605,22 @@ async function checkReferences(
   };
 }
 
+/** §3.2: lines that say something (a quantity > 0 or « terminé »), one per work item (the last one wins). */
+function activeProgressLines(input: Pick<UpsertDailyReportInput, "progressLines">) {
+  const byItem = new Map<string, { workItemId: string; quantity: number | null; completed: boolean }>();
+  for (const line of input.progressLines ?? []) {
+    const quantity = typeof line.quantity === "number" && line.quantity > 0 ? line.quantity : null;
+    if (!line.completed && quantity === null) continue;
+    byItem.set(line.workItemId.toLowerCase(), { workItemId: line.workItemId.toLowerCase(), quantity, completed: Boolean(line.completed) });
+  }
+  return [...byItem.values()];
+}
+
+/** Linked work items: those ticked + those with a progress line. */
+function reportWorkItemIds(input: Pick<UpsertDailyReportInput, "workItemIds" | "progressLines">) {
+  return uniqueIds([...input.workItemIds, ...activeProgressLines(input).map((line) => line.workItemId)]);
+}
+
 const isDuplicateKey = (error: unknown) =>
   (error as { code?: number } | null)?.code === 11000;
 
@@ -639,7 +668,8 @@ export async function upsertDailyReport(params: {
       headcount: sub.headcount,
     })),
     workDone: cleanText(input.workDone),
-    workItemIds: uniqueIds(input.workItemIds).map(oid),
+    workItemIds: reportWorkItemIds(input).map(oid),
+    progressLines: activeProgressLines(input).map((line) => ({ workItemId: oid(line.workItemId), quantity: line.completed ? null : line.quantity, completed: line.completed })),
     problems: cleanText(input.problems),
     deliveries: cleanText(input.deliveries),
     visitors: cleanText(input.visitors),
@@ -694,6 +724,64 @@ export async function upsertDailyReport(params: {
   });
   const [view] = await enrich(companyId, [row], params.actor);
   return { success: true, data: { created, report: view } };
+}
+
+/**
+ * Client spec 21 Dec 2026 §3.2: before a report is validated, its « Travaux réalisés » lines go into the project's
+ * progress (one batch, all-or-nothing: an invalid line — overrun refused, below the invoiced quantity — keeps the
+ * report a draft and answers its message). What was counted is remembered on the report (appliedProgress), so
+ * validating again after an unlock writes only the difference. Recorded on the report's day when the actor may
+ * backdate, otherwise now (the note names the day).
+ */
+export async function applyDailyReportProgress(params: {
+  companyId: IdLike;
+  project: ProjectAccessRow;
+  day: string;
+  actor: DailyReportActor & { name: string };
+  note: string;
+  featureFlags?: CompanyFeatureFlags;
+  now?: Date;
+}): Promise<DailyReportResult<{ entries: number }>> {
+  await ConnectDb();
+  const companyId = oid(params.companyId);
+  const projectId = oid(String(params.project._id));
+  const row = await findRow(companyId, projectId, params.day);
+  if (!row) return fail(404, "dailyReports.notFound");
+  if (row.status !== "draft") return fail(409, "dailyReports.alreadyValidated");
+  const lines = (row.progressLines ?? []).map((line) => ({ workItemId: String(line.workItemId), quantity: typeof line.quantity === "number" ? line.quantity : null, completed: Boolean(line.completed) }));
+  const applied = (row.appliedProgress ?? []).map((line) => ({ workItemId: String(line.workItemId), quantity: line.quantity ?? 0, completed: Boolean(line.completed), previousPercent: typeof line.previousPercent === "number" ? line.previousPercent : null }));
+  if (lines.length === 0 && applied.length === 0) return { success: true, data: { entries: 0 } };
+  const ids = uniqueIds([...lines, ...applied].map((line) => line.workItemId));
+  const items = await WorkItem.find({ _id: { $in: ids.map(oid) }, companyId, projectId, deletedAt: null, kind: "item" })
+    .select("_id contractQuantity completedQuantity completedPercent")
+    .lean<Array<{ _id: ObjectIdT; contractQuantity?: number; completedQuantity?: number; completedPercent?: number }>>();
+  const plan = planReportProgress({
+    lines,
+    applied,
+    items: new Map(items.map((item) => [String(item._id), { contractQuantity: item.contractQuantity ?? 0, completedQuantity: item.completedQuantity ?? 0, completedPercent: item.completedPercent ?? 0 }])),
+  });
+  if (plan.entries.length > 0) {
+    const now = params.now ?? new Date();
+    const record = (recordedAt: string | undefined) =>
+      recordProgressBatch({
+        companyId,
+        project: params.project,
+        actor: { userId: params.actor.userId, name: params.actor.name, canManage: params.actor.canManage },
+        input: { entries: plan.entries, recordedAt, note: params.note },
+        featureFlags: params.featureFlags,
+        ipAddress: params.actor.ipAddress ?? null,
+        now,
+      });
+    const backdate = params.day !== businessToday(now) && params.actor.canManage;
+    let result = await record(backdate ? params.day : undefined);
+    if (!result.success && backdate && result.message === createI18nKey("progress.backdateNotAllowed")) result = await record(undefined);
+    if (!result.success) return { success: false, status: result.status, message: result.message, field: "progressLines" };
+  }
+  await ProjectDailyReport.updateOne(
+    { _id: row._id, companyId, status: "draft" },
+    { $set: { appliedProgress: plan.applied.map((line) => ({ ...line, workItemId: oid(line.workItemId) })) } },
+  );
+  return { success: true, data: { entries: plan.entries.length } };
 }
 
 /** draft → validated (locked). Missing → 404; already validated → 409. */

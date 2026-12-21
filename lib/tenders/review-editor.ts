@@ -35,6 +35,12 @@ export type EditorRow = {
   option?: boolean;
   /** Client report 18 Dec 2026 B3: « PM » / « Inclus » printed instead of a price (a valid article at 0 €). */
   mention?: "pm" | "included" | null;
+  /** Client spec 21 Dec 2026 §2.4: « Variante » (an option), « Marque et produit proposé », special line. */
+  variant?: boolean;
+  proposedProduct?: string | null;
+  requiresDatasheet?: boolean;
+  subtotalKind?: string | null;
+  addedByUser?: boolean;
 };
 
 /** The mention an article shows: « PM » / « Inclus » while it has no price of its own. */
@@ -58,6 +64,9 @@ export type RowEditPayload = {
   option: boolean;
   /** Sent only for rows that carry a mention field (null removes it). */
   mention?: "pm" | "included" | null;
+  /** Client spec 21 Dec 2026 §2.4 (sent only when the row carries the field). */
+  variant?: boolean;
+  proposedProduct?: string | null;
 };
 
 export function toRowEdits(rows: readonly EditorRow[]): RowEditPayload[] {
@@ -76,6 +85,8 @@ export function toRowEdits(rows: readonly EditorRow[]): RowEditPayload[] {
       verified: Boolean(row.verified),
       option: item && Boolean(row.option),
       ...(row.mention !== undefined ? { mention: rowMention(row) } : {}),
+      ...(item && row.variant !== undefined ? { variant: Boolean(row.variant) } : {}),
+      ...(item && row.proposedProduct !== undefined ? { proposedProduct: row.proposedProduct?.trim() || null } : {}),
     };
   });
 }

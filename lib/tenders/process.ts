@@ -91,6 +91,9 @@ export async function processTenderExtraction(params: {
           rows: result.rows,
           rowsOriginal: result.rows,
           documentInfo: result.documentInfo,
+          // Client spec 21 Dec 2026 §2.3.
+          zones: result.zones,
+          zonesDetectedAt: finishedAt,
           stats: computeTenderStats(result.rows),
           "extraction.method": result.method,
           "extraction.columnMap": result.columnMap,

@@ -6,6 +6,17 @@ import { z } from "zod";
 
 import { createI18nKey as i18nKey } from "@/lib/i18n/messages";
 import { TENDER_ALLOWED_MIME_TYPES, TENDER_ROW_KINDS, TENDER_STATUSES } from "@/lib/tenders/constants";
+import {
+  TENDER_ACCEPT_CHANNELS,
+  TENDER_ATTACHMENT_KINDS,
+  TENDER_ATTACHMENT_MAX_BYTES,
+  TENDER_ATTACHMENT_MIME_TYPES,
+  TENDER_ATTACHMENTS_MAX,
+  TENDER_CC_MAX,
+  TENDER_RESPONSE_STATUSES,
+} from "@/lib/tenders/response";
+import { SEND_CC_MAX } from "@/lib/send/recipients";
+import { TENDER_ZONE_KINDS, TENDER_ZONES_MAX } from "@/lib/tenders/zones";
 import { customFieldsInputSchema } from "@/validators/custom-field.schema";
 import { hasAtMostThreeDecimals } from "@/validators/quote.schema";
 
@@ -31,6 +42,95 @@ const sizeBytes = z.coerce
 /** POST /api/tenders/upload-presign */
 export const tenderPresignSchema = z.object({ fileName, mimeType, sizeBytes }).strip();
 
+// ── Client spec 21 Dec 2026 §2.2: information typed at import ─────────────────
+
+const email = z.string().trim().toLowerCase().email(i18nKey("tenderResponse.validation.invalidEmail")).max(254);
+const optionalEmail = z.preprocess(emptyToNull, email.nullable().optional());
+const optionalShort = (max: number) => z.preprocess(emptyToNull, z.string().trim().max(max, i18nKey("tenderResponse.validation.textTooLong")).nullable().optional());
+const optionalDay = z.preprocess(emptyToNull, z.string().regex(/^\d{4}-\d{2}-\d{2}$/, i18nKey("tenderResponse.validation.invalidDate")).nullable().optional());
+
+export const tenderResponseInfoSchema = z
+  .object({
+    senderEmail: optionalEmail,
+    ccEmails: z
+      .array(email)
+      .max(TENDER_CC_MAX, i18nKey("tenderResponse.validation.tooManyCc"))
+      .refine((list) => new Set(list).size === list.length, i18nKey("tenderResponse.validation.duplicateEmail"))
+      .optional(),
+    contact: z
+      .object({ name: optionalShort(120), email: optionalEmail, phone: optionalShort(40) })
+      .strip()
+      .optional(),
+    projectReference: optionalShort(120),
+    siteLocation: optionalShort(200),
+    lot: optionalShort(120),
+    submissionDeadline: optionalDay,
+    plannedStartDate: optionalDay,
+  })
+  .strip();
+export type TenderResponseInfoInput = z.infer<typeof tenderResponseInfoSchema>;
+
+/** An attachment uploaded with the tender (plans, specifications, datasheets). */
+export const tenderAttachmentInputSchema = z
+  .object({
+    storageKey: z.string().trim().min(1).max(1024),
+    fileName,
+    mimeType: z.string().trim().toLowerCase().pipe(z.enum(TENDER_ATTACHMENT_MIME_TYPES, { message: i18nKey("tenders.validation.fileTypeNotAllowed") })),
+    sizeBytes: sizeBytes.max(TENDER_ATTACHMENT_MAX_BYTES, i18nKey("validation.fileTooLarge")),
+    kind: z.enum(TENDER_ATTACHMENT_KINDS).optional(),
+    rowId: z.preprocess(emptyToNull, z.string().trim().max(64).nullable().optional()),
+  })
+  .strip();
+export type TenderAttachmentInput = z.infer<typeof tenderAttachmentInputSchema>;
+
+/** POST /api/tenders/upload-presign with purpose "attachment". */
+export const tenderAttachmentPresignSchema = z
+  .object({
+    purpose: z.literal("attachment"),
+    fileName,
+    mimeType: tenderAttachmentInputSchema.shape.mimeType,
+    sizeBytes: tenderAttachmentInputSchema.shape.sizeBytes,
+  })
+  .strip();
+
+/** PATCH /api/tenders/[id]: title, client, project and the §2.2 information (all optional). */
+export const updateTenderInfoSchema = z
+  .object({
+    title: z.string().trim().min(1, i18nKey("tenders.validation.titleRequired")).max(200, i18nKey("tenders.validation.titleTooLong")).optional(),
+    clientId: optionalRef,
+    projectId: optionalRef,
+    response: tenderResponseInfoSchema.optional(),
+  })
+  .strip();
+export type UpdateTenderInfoInput = z.infer<typeof updateTenderInfoSchema>;
+
+/** POST /api/tenders/[id]/attachments */
+export const addTenderAttachmentsSchema = z.object({ attachments: z.array(tenderAttachmentInputSchema).min(1).max(TENDER_ATTACHMENTS_MAX) }).strip();
+
+/** POST /api/tenders/[id]/response-status (§2.5): manual status moves, acceptance and refusal. */
+export const tenderResponseStatusSchema = z
+  .object({
+    status: z.enum(TENDER_RESPONSE_STATUSES, { message: i18nKey("tenders.validation.invalidStatus") }),
+    reason: z.preprocess(emptyToNull, z.string().trim().max(2000, i18nKey("tenderResponse.validation.textTooLong")).nullable().optional()),
+    acceptance: z
+      .object({
+        channel: z.enum(TENDER_ACCEPT_CHANNELS, { message: i18nKey("tenderResponse.validation.acceptChannelRequired") }),
+        date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, i18nKey("tenderResponse.validation.invalidDate")),
+        contactName: optionalShort(120),
+        note: optionalShort(2000),
+        attachment: tenderAttachmentInputSchema.nullable().optional(),
+      })
+      .strip()
+      .optional(),
+  })
+  .strip()
+  .superRefine((input, context) => {
+    if (input.status === "accepted" && !input.acceptance) {
+      context.addIssue({ code: "custom", path: ["acceptance", "channel"], message: i18nKey("tenderResponse.validation.acceptChannelRequired") });
+    }
+  });
+export type TenderResponseStatusInput = z.infer<typeof tenderResponseStatusSchema>;
+
 /** POST /api/tenders: registers an uploaded original and queues its extraction. */
 export const createTenderSchema = z
   .object({
@@ -49,6 +149,9 @@ export const createTenderSchema = z
     sizeBytes,
     clientId: optionalRef,
     projectId: optionalRef,
+    // Client spec 21 Dec 2026 §2.2.
+    response: tenderResponseInfoSchema.optional(),
+    attachments: z.array(tenderAttachmentInputSchema).max(TENDER_ATTACHMENTS_MAX).optional(),
   })
   .strip();
 
@@ -115,6 +218,9 @@ export const tenderRowInputSchema = z
     option: z.boolean().optional(),
     // Client report 18 Dec 2026 B3: « PM » / « Inclus » instead of a price (null clears it).
     mention: z.enum(["pm", "included"]).nullable().optional(),
+    // Client spec 21 Dec 2026 §2.4: « Variante » (an option) and « Marque et produit proposé ».
+    variant: z.boolean().optional(),
+    proposedProduct: z.string().trim().max(300, i18nKey("tenderResponse.validation.productTooLong")).nullable().optional(),
   })
   .strip()
   .superRefine((row, context) => {
@@ -135,7 +241,7 @@ export const resetTenderRowSchema = z.object({ rowId: z.string().trim().min(1).m
 export const validateTenderSchema = z
   .object({
     clientId: objectId,
-    date: z.preprocess((value) => (value === "" ? undefined : value), z.coerce.date({ message: i18nKey("tenders.validation.invalidDate") }).optional()),
+    date: z.preprocess((value) => (value === "" ? undefined : value), z.coerce.date({ message: i18nKey("tenderResponse.validation.invalidDate") }).optional()),
     defaultVatRate: z.coerce.number({ message: i18nKey("tenders.validation.vatInvalid") }).min(0, i18nKey("tenders.validation.vatInvalid")).max(100, i18nKey("tenders.validation.vatInvalid")),
     title: optionalText(200, "tenders.validation.titleTooLong"),
     projectId: optionalRef,
@@ -149,3 +255,72 @@ export const validateTenderSchema = z
 export type TenderRowInput = z.infer<typeof tenderRowInputSchema>;
 export type UpdateTenderRowsInput = z.infer<typeof updateTenderRowsSchema>;
 export type ValidateTenderInput = z.infer<typeof validateTenderSchema>;
+
+// ── Client spec 21 Dec 2026 §2.4: the response screen ─────────────────────────────────────────────────────────
+
+const zoneBox = z.tuple([z.number().finite(), z.number().finite(), z.number().finite(), z.number().finite()]);
+
+/** PUT /api/tenders/[id]/zones: the whole zone list (moved, resized, added or removed by the user). */
+export const tenderZonesSchema = z
+  .object({
+    zones: z
+      .array(
+        z
+          .object({
+            zoneId: z.string().trim().min(1).max(64),
+            rowId: z.string().trim().min(1).max(64).nullable(),
+            kind: z.enum(TENDER_ZONE_KINDS, { message: i18nKey("tenderResponse.validation.zoneKind") }),
+            page: z.number().int().min(1).max(5000),
+            bbox: zoneBox.refine(([, , width, height]) => width > 0 && height > 0, { message: i18nKey("tenderResponse.validation.zoneBox") }),
+            userPlaced: z.boolean().default(true),
+            fontSize: z.number().min(4).max(24).nullable().default(null),
+            text: z.preprocess(emptyToNull, z.string().trim().max(300).nullable().default(null)),
+          })
+          .strip()
+      )
+      .max(TENDER_ZONES_MAX, i18nKey("tenderResponse.validation.tooManyZones")),
+  })
+  .strip()
+  .superRefine((input, context) => {
+    const seen = new Set<string>();
+    input.zones.forEach((zone, index) => {
+      if (seen.has(zone.zoneId)) context.addIssue({ code: "custom", path: ["zones", index, "zoneId"], message: i18nKey("tenderResponse.validation.zoneDuplicate") });
+      seen.add(zone.zoneId);
+      if (zone.kind !== "free_text" && zone.kind !== "carry_forward" && zone.kind !== "carried" && zone.kind !== "total" && !zone.rowId) {
+        context.addIssue({ code: "custom", path: ["zones", index, "rowId"], message: i18nKey("tenderResponse.validation.zoneRowRequired") });
+      }
+    });
+  });
+
+/** PUT /api/tenders/[id]/pricing: global percentage (discount < 0, mark-up > 0), VAT and the cover letter terms. */
+export const tenderPricingSettingsSchema = z
+  .object({
+    adjustmentPercent: z.number({ message: i18nKey("tenderResponse.validation.percentInvalid") }).min(-100, i18nKey("tenderResponse.validation.percentInvalid")).max(1000, i18nKey("tenderResponse.validation.percentInvalid")).optional(),
+    vatRate: z.number({ message: i18nKey("tenders.validation.vatInvalid") }).min(0, i18nKey("tenders.validation.vatInvalid")).max(100, i18nKey("tenders.validation.vatInvalid")).optional(),
+    validityDays: z.number({ message: i18nKey("tenderResponse.validation.validityInvalid") }).int(i18nKey("tenderResponse.validation.validityInvalid")).min(1, i18nKey("tenderResponse.validation.validityInvalid")).max(730, i18nKey("tenderResponse.validation.validityInvalid")).optional(),
+    leadTime: z.preprocess(emptyToNull, z.string().trim().max(300, i18nKey("tenderResponse.validation.textTooLong")).nullable().optional()),
+    reservations: z.preprocess(emptyToNull, z.string().trim().max(4000, i18nKey("tenderResponse.validation.textTooLong")).nullable().optional()),
+  })
+  .strip();
+
+/** POST /api/tenders/[id]/answer: the e-mail to the general contractor and the files chosen. */
+export const tenderAnswerSchema = z
+  .object({
+    to: z.string().trim().min(1, i18nKey("sendDialog.errors.toRequired")).max(254),
+    cc: z.array(z.string().trim().max(254)).max(SEND_CC_MAX, i18nKey("sendDialog.errors.tooMany")).default([]),
+    subject: z.string().trim().min(1, i18nKey("tenderResponse.validation.subjectRequired")).max(300, i18nKey("tenderResponse.validation.textTooLong")),
+    message: z.string().trim().min(1, i18nKey("tenderResponse.validation.messageRequired")).max(10000, i18nKey("tenderResponse.validation.textTooLong")),
+    attachments: z
+      .object({
+        pricedFile: z.boolean().default(true),
+        offerLetter: z.boolean().default(true),
+        attachmentIds: z.array(z.string().trim().min(1).max(64)).max(TENDER_ATTACHMENTS_MAX).default([]),
+        companyDocumentIds: z.array(objectId).max(30).default([]),
+      })
+      .strip(),
+  })
+  .strip();
+
+export type TenderZonesInput = z.infer<typeof tenderZonesSchema>;
+export type TenderPricingSettingsInput = z.infer<typeof tenderPricingSettingsSchema>;
+export type TenderAnswerInput = z.infer<typeof tenderAnswerSchema>;

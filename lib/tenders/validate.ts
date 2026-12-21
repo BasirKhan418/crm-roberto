@@ -194,6 +194,11 @@ export function mergeAiRows(params: { lines: readonly RawLine[]; deterministic: 
   const seenKeys = new Set<string>();
   const deterministicByLine = new Map<number, DraftRow>();
   for (const draft of deterministic) for (const index of draft.sourceLineIndexes) deterministicByLine.set(index, draft);
+  // Client spec 21 Dec 2026 §2.3: the fill-in lines of a « Bordereau de soumission » (« P.u.e.t.l. », « Marque et
+  // produit proposé … à joindre) ») belong to their position's zones, and « À reporter » / « Report » are carry-overs:
+  // the rule-based reading decides them, the AI never turns them into text lines.
+  const fillInLines = new Set<number>();
+  for (const draft of deterministic) for (const index of draft.consumedLines ?? []) fillInLines.add(index);
 
   for (const chunk of chunks) {
     if (!chunkIsOrdered(chunk.rows, lines.length)) {
@@ -206,6 +211,7 @@ export function mergeAiRows(params: { lines: readonly RawLine[]; deterministic: 
       seenKeys.add(key);
       if (row.sourceLineIndexes.some((index) => covered.has(index))) continue;
       const sources = row.sourceLineIndexes.map((index) => deterministicByLine.get(index)).filter((source): source is DraftRow => Boolean(source));
+      if (row.sourceLineIndexes.some((index) => fillInLines.has(index)) || sources.some((source) => source.subtotalKind)) continue;
       const check = checkAiRow(row, lines, { allowNegativePrice: sources.some((source) => source.option || (typeof source.unitPrice === "number" && source.unitPrice < 0)) });
       if (!check.ok) {
         report.mismatchedRows += 1;
@@ -257,6 +263,14 @@ export function mergeAiRows(params: { lines: readonly RawLine[]; deterministic: 
           draft.unitPrice = 0;
         }
         if (sources.some((source) => source.option)) draft.option = true;
+        // Client spec 21 Dec 2026 §2.3: the position keeps its fill-in fields (zones, proposed product, datasheet).
+        const filled = sources.find((source) => source.kind === "item" && (source.zoneLines?.length || source.consumedLines?.length || source.proposedProduct || source.requiresDatasheet));
+        if (filled) {
+          draft.zoneLines = [...(filled.zoneLines ?? [])];
+          draft.consumedLines = [...(filled.consumedLines ?? [])];
+          if (filled.proposedProduct) draft.proposedProduct = filled.proposedProduct;
+          if (filled.requiresDatasheet) draft.requiresDatasheet = true;
+        }
       }
       for (const index of row.sourceLineIndexes) covered.set(index, draft);
       report.acceptedRows += 1;
@@ -273,6 +287,7 @@ export function mergeAiRows(params: { lines: readonly RawLine[]; deterministic: 
     void index;
   }
   for (const index of covered.keys()) usedLines.add(index);
+  for (const index of fillInLines) usedLines.add(index);
 
   for (const draft of deterministic) {
     if (draft.sourceLineIndexes.some((index) => covered.has(index))) continue;

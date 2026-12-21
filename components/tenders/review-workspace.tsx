@@ -4,7 +4,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type KeyboardEvent, type PointerEvent } from 'react';
 
-import { AlertTriangleIcon, ArrowLeftIcon, CheckCheckIcon, CheckCircle2Icon, Loader2Icon, Redo2Icon, Undo2Icon } from 'lucide-react';
+import { AlertTriangleIcon, ArrowLeftIcon, CheckCheckIcon, CheckCircle2Icon, Loader2Icon, Redo2Icon, SendIcon, Undo2Icon } from 'lucide-react';
 import { toast } from 'sonner';
 
 import { useUnsavedChangesGuard } from '@/hooks/useUnsavedChangesGuard';
@@ -90,6 +90,7 @@ export function ReviewWorkspace({
   canViewProjects,
   defaultVatRate,
   onReload,
+  respondHref,
 }: {
   tender: TenderDetail;
   locale: Locale;
@@ -98,6 +99,8 @@ export function ReviewWorkspace({
   canViewProjects: boolean;
   defaultVatRate: number;
   onReload: () => Promise<void>;
+  /** Client spec 21 Dec 2026 §2.1: when set, « Répondre à l'AO » is the main action and the direct quote is secondary. */
+  respondHref?: string;
 }) {
   const router = useRouter();
   const t = (key: string, vars?: Record<string, string | number>) => translate(locale, `tenders.review.ui.${key}`, vars);
@@ -507,6 +510,7 @@ export function ReviewWorkspace({
             {canValidate ? (
               <Button
                 type="button"
+                variant={respondHref ? 'outline' : 'default'}
                 className="min-h-11 sm:min-h-9"
                 disabled={blockReason !== null || validateBusy}
                 aria-describedby={blockReason ? 'review-validate-reason' : undefined}
@@ -515,6 +519,14 @@ export function ReviewWorkspace({
                 data-testid="review-validate-open"
               >
                 {t('validateOpen')}
+              </Button>
+            ) : null}
+            {respondHref ? (
+              <Button asChild className="min-h-11 sm:min-h-9">
+                <Link href={respondHref} data-testid="review-respond-footer">
+                  <SendIcon className="size-4" aria-hidden />
+                  {translate(locale, 'tenderResponse.respond.title')}
+                </Link>
               </Button>
             ) : null}
           </div>

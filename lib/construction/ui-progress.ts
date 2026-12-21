@@ -67,33 +67,70 @@ export function parseProgressText(mode: ProgressMode, text: string): number | nu
   return parseDecimalInput(text, mode === "percent" ? 2 : 3);
 }
 
+/**
+ * Client spec 21 Dec 2026 §3.1 (CH1): how progress is typed. "today" (default for measured lines) = « + quantité du
+ * jour », added to what is done; "quantity" = the total done to date (a correction); "percent" = lump-sum lines.
+ * The server only knows percent / cumulative quantity: "today" is sent as the new cumulative quantity.
+ */
+export type ProgressInputMode = ProgressMode | "today";
+
 export type ProgressCheck =
   | { state: "empty" }
   | { state: "invalid"; messageKey: string; vars?: Record<string, string | number> }
-  | { state: "ok"; value: number; cumulativeQuantity: number; cumulativePercent: number; overrun: boolean };
+  | { state: "ok"; value: number; cumulativeQuantity: number; cumulativePercent: number; overrun: boolean; send: { mode: ProgressMode; value: number } };
+
+const roundQuantity = (value: number) => Math.round(value * 1000) / 1000;
+
+/** §3.1: a line priced as a lump sum (« forfait », « ens », no quantity) is followed in %, never in quantity. */
+export function isLumpSum(unit: string | null | undefined, contractQuantity: number): boolean {
+  if (!(contractQuantity > 0)) return true;
+  return /^(ft|fft|forf|forfait|ens|ensemble|gf|global|globalement|pm)\.?$/i.test((unit ?? "").trim());
+}
+
+/** §3.1: « Prévu 120 m² · Fait à ce jour 30 m² · Reste 90 m² · 25 % » (no prices). Remaining never below 0. */
+export function progressFigures(item: Pick<ProgressSummaryRow, "unit" | "contractQuantity" | "completedQuantity" | "completedPercent">) {
+  const planned = Math.max(0, item.contractQuantity);
+  const done = Math.max(0, item.completedQuantity);
+  return {
+    planned,
+    done,
+    remaining: roundQuantity(Math.max(0, planned - done)),
+    percent: item.completedPercent,
+    lumpSum: isLumpSum(item.unit, planned),
+    overrun: planned > 0 && done > planned,
+  };
+}
+
+/** The input mode a line opens with: today's quantity for a measured line, % for a lump sum. */
+export function defaultInputMode(item: Pick<ProgressSummaryRow, "unit" | "contractQuantity">): ProgressInputMode {
+  return isLumpSum(item.unit, item.contractQuantity) ? "percent" : "today";
+}
 
 export function checkProgressInput(input: {
-  mode: ProgressMode;
+  mode: ProgressInputMode;
   text: string;
   contractQuantity: number;
   completedQuantity: number;
   invoicedQuantity: number;
   allowOverrun: boolean;
 }): ProgressCheck {
-  const value = parseProgressText(input.mode, input.text);
+  const value = parseProgressText(input.mode === "percent" ? "percent" : "quantity", input.text);
   if (value === null) return { state: "empty" };
   if (value === undefined) return { state: "invalid", messageKey: "progress.validation.invalidValue" };
   if (input.mode === "percent" && value > MAX_OVERRUN_PERCENT) return { state: "invalid", messageKey: "progress.percentOutOfRange" };
+  // « + 0 » today changes nothing: nothing to send.
+  if (input.mode === "today" && value === 0) return { state: "empty" };
+  const send = input.mode === "today" ? { mode: "quantity" as const, value: roundQuantity(Math.max(0, input.completedQuantity) + value) } : { mode: input.mode, value };
   try {
     const normalised = normaliseProgress({
-      mode: input.mode,
-      inputValue: value,
+      mode: send.mode,
+      inputValue: send.value,
       contractQuantity: input.contractQuantity,
       previousCumulative: input.completedQuantity,
       invoicedQuantity: input.invoicedQuantity,
       allowOverrun: input.allowOverrun,
     });
-    return { state: "ok", value, cumulativeQuantity: normalised.cumulativeQuantity, cumulativePercent: normalised.cumulativePercent, overrun: normalised.overrun };
+    return { state: "ok", value, cumulativeQuantity: normalised.cumulativeQuantity, cumulativePercent: normalised.cumulativePercent, overrun: normalised.overrun, send };
   } catch (error) {
     if (!isFinanceError(error)) throw error;
     if (error.code === "OVERRUN_NOT_ALLOWED") return { state: "invalid", messageKey: "progress.ui.overrunBlocked" };
@@ -111,7 +148,7 @@ export function batchEntries(rows: ReadonlyArray<{ workItemId: string; check: Pr
   const entries: Array<{ workItemId: string; mode: ProgressMode; value: number }> = [];
   const invalidIds: string[] = [];
   for (const row of rows) {
-    if (row.check.state === "ok") entries.push({ workItemId: row.workItemId, mode: "percent", value: row.check.value });
+    if (row.check.state === "ok") entries.push({ workItemId: row.workItemId, mode: row.check.send.mode, value: row.check.send.value });
     else if (row.check.state === "invalid") invalidIds.push(row.workItemId);
   }
   return { entries, invalidIds };
@@ -122,4 +159,16 @@ export function batchErrorWorkItem(field: string | undefined, entries: ReadonlyA
   const match = /^entries\.(\d+)\./.exec(field ?? "");
   if (!match) return null;
   return entries[Number(match[1])]?.workItemId ?? null;
+}
+
+/**
+ * §3.1 history: what each entry added (« +30 m² ») from the cumulative values, newest first. The oldest loaded entry
+ * of an incomplete list (more pages to load) has no known predecessor: null.
+ */
+export function historyDeltas(entries: ReadonlyArray<{ cumulativeQuantity: number }>, complete: boolean): Array<number | null> {
+  return entries.map((entry, index) => {
+    const previous = entries[index + 1];
+    if (previous) return roundQuantity(entry.cumulativeQuantity - previous.cumulativeQuantity);
+    return complete ? roundQuantity(entry.cumulativeQuantity) : null;
+  });
 }

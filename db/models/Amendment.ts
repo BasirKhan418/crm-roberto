@@ -93,6 +93,11 @@ const AmendmentSchema = new mongoose.Schema(
             description: { type: String, required: true, maxlength: 4000 },
             unit: { type: String, default: null, maxlength: 20 },
             quantity: { type: Number, default: null, min: 0 },
+            // Client spec 21 Dec 2026 §3.4: price excl. VAT (cents) when the reporter may see prices, else filled by
+            // the office; the catalogue item it came from; the contract line it extends (overrun).
+            unitPriceExclTax: { type: Number, default: null, min: 0 },
+            catalogueItemId: { type: ObjectId, default: null },
+            workItemId: { type: ObjectId, default: null },
           },
           { _id: false }
         ),

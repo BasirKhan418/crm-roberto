@@ -59,7 +59,7 @@ describe("parseProgressText / checkProgressInput", () => {
   });
 
   it("percent and quantity normalise like the server (54 of 120 m² = 45 %), corrections allowed", () => {
-    expect(checkProgressInput({ ...base, mode: "percent", text: "45" })).toEqual({ state: "ok", value: 45, cumulativeQuantity: 54, cumulativePercent: 45, overrun: false });
+    expect(checkProgressInput({ ...base, mode: "percent", text: "45" })).toEqual({ state: "ok", value: 45, cumulativeQuantity: 54, cumulativePercent: 45, overrun: false, send: { mode: "percent", value: 45 } });
     expect(checkProgressInput({ ...base, mode: "quantity", text: "54" })).toMatchObject({ state: "ok", cumulativePercent: 45 });
     expect(checkProgressInput({ ...base, mode: "quantity", text: "10" })).toMatchObject({ state: "ok", cumulativeQuantity: 10 });
   });

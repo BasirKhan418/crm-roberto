@@ -21,13 +21,21 @@ import type { TenderIssueCode, TenderRowKind } from "@/lib/tenders/constants";
 import { normalizeSpaces, type RawLine, type SourceRef } from "@/lib/tenders/extract/types";
 import { isNumberingGap, lotNumberOf, numberingLevel, numberingParts, splitNumbering } from "@/lib/tenders/numbering";
 import { isIncludedToken, isMemoToken, isNumberToken, isPlaceholderToken, parseMoney, parsePercent, parseQuantity, parseSignedMoney } from "@/lib/tenders/parse-number";
+import { DATASHEET_PATTERN, isDottedField, PRICE_IN_WORDS_PATTERN, PROPOSED_PRODUCT_PATTERN, subtotalKindOf, type TenderSubtotalKind } from "@/lib/tenders/zones";
 import { isAcceptedUnit, isUnitToken, normalizeUnit } from "@/lib/tenders/units";
 
 export const LOW_OCR_CONFIDENCE = 0.75;
 /** Horizontal tolerance (page units) for a wrapped continuation line to align with the description. */
 export const WRAP_X_TOLERANCE = 6;
 
-const SUBTOTAL_PATTERN = /^(sous[- ]?total|total|report)\b/i;
+// Client spec 21 Dec 2026 §2.3: « À REPORTER » (bottom of a page) is a carry-over too, like « REPORT ».
+const SUBTOTAL_PATTERN = /^(sous[- ]?total|total|report|[àa]\s+reporter)\b/i;
+
+/**
+ * Client spec 21 Dec 2026 §2.3: « Le prix comprend : … » under a position (often several paragraphs): it belongs to
+ * that position and is never a line of its own.
+ */
+export const PRICE_CLAUSE_PATTERN = /^(?:(?:le|ce)\s+prix\s+(?:unitaire\s+)?comprend|prix\s+comprenant|y\s+compris\s*:|comprenant\s*:)/iu;
 /** Client report B3/B4: a footnote of the BOQ ("(1) …", "* …", "Nota : …"). */
 export const FOOTNOTE_PATTERN = /^(?:\(\d{1,2}\)|\d{1,2}\)|\*{1,3})\s|^(?:nota|n\.\s?b\.?)\s*[:.]/iu;
 /** Client report B4: a lot title ("LOT 03 — FAÇADES") even when it runs across the columns. */
@@ -74,6 +82,19 @@ export type DraftRow = {
   mention?: TenderLineMention;
   /** Client report B3: option / variant, out of the total (becomes a text line of the quote). */
   option?: boolean;
+  /** Client spec 21 Dec 2026 §2.3: « Marque et produit proposé » (text typed in the document, if any). */
+  proposedProduct?: string | null;
+  requiresDatasheet?: boolean;
+  /** §2.3: « À reporter » / « Report » / « TOTAL » row. */
+  subtotalKind?: TenderSubtotalKind | null;
+  /** §2.3: lines kept for the zones of this position only (« P.u.e.t.l. », « Marque et produit proposé »). */
+  zoneLines?: Array<{ index: number; kind: "price_in_words" | "proposed_product" }>;
+  /** §2.3: every fill-in line this position consumed (zone lines + the wrapped end of « … à joindre) »): never text. */
+  consumedLines?: number[];
+  /** §2.3: a « Le prix comprend » clause is being read into this position. */
+  clauseOpen?: boolean;
+  /** §2.3: « Marque et produit proposé : …… (fiche technique à » whose end wraps to the next line. */
+  openProductText?: string | null;
 };
 
 export type TenderLineMention = "pm" | "included";
@@ -364,6 +385,28 @@ function startsRemarkUnderTitle(previous: DraftRow, description: string, fields:
   return heading && isClosedTitle(previous.description) && /^\p{Lu}[\p{Ll}'’]/u.test(description);
 }
 
+/**
+ * Client spec 21 Dec 2026 §2.3: what a « Marque et produit proposé » line says (a product already typed, the
+ * « fiche technique à joindre » flag). A parenthesis left open waits for the end of the sentence on the next line.
+ */
+function readProposedProduct(row: DraftRow, text: string): void {
+  const open = (text.match(/\(/g) ?? []).length > (text.match(/\)/g) ?? []).length;
+  row.openProductText = open ? text : null;
+  const typed = text
+    .replace(PROPOSED_PRODUCT_PATTERN, "")
+    .replace(/\(\s*fiche\s+technique[^)]*\)?/iu, "")
+    .replace(/[.…_·]{3,}/g, " ")
+    .trim();
+  row.proposedProduct = typed && !isDottedField(typed) ? typed.slice(0, 300) : null;
+  row.requiresDatasheet = DATASHEET_PATTERN.test(text) || /fiche\s+technique/iu.test(text);
+}
+
+/** Client spec 21 Dec 2026 §2.3: « À reporter » / « Report » (page carry-overs of a bordereau). */
+export function isCarryOver(text: string): boolean {
+  const kind = subtotalKindOf(text);
+  return kind === "carry_forward" || kind === "carried";
+}
+
 /** Raw lines → draft rows (no ids yet). `hasNumberColumn`: the source maps a numbering column. */
 export function classifyLines(lines: readonly RawLine[], options: { hasNumberColumn?: boolean } = {}): DraftRow[] {
   const rows: DraftRow[] = [];
@@ -371,11 +414,52 @@ export function classifyLines(lines: readonly RawLine[], options: { hasNumberCol
   lines.forEach((line, index) => {
     if (line.columns) inTable = true;
     const fields = readFields(line, Boolean(options.hasNumberColumn), inTable);
-    const description = fields.description || normalizeSpaces(line.text);
+    const fallback = normalizeSpaces(line.text);
+    // Client spec 21 Dec 2026 §2.3: « À REPORTER : …… » / « TOTAL HT : …… »: the dots are the fill-in field, not text.
+    const description = fields.description || (SUBTOTAL_PATTERN.test(fallback) ? normalizeSpaces(fallback.replace(/(^|\s)[.…_·]{2,}(?=\s|$)/gu, " ")) : fallback);
     const previous = rows[rows.length - 1];
     const page = line.sourceRef.page ?? null;
     const lineNumber = line.sourceRef.line ?? null;
     const confidence = typeof line.ocrConfidence === "number" ? Math.max(0, Math.min(1, line.ocrConfidence)) : 1;
+
+    // Client spec 21 Dec 2026 §2.3 (« Bordereau de soumission »): lines that belong to the position above.
+    const lastItem = previous && previous.kind === "item" ? previous : undefined;
+    const wholeText = normalizeSpaces(line.text);
+    if (lastItem?.openProductText && !fields.number && fields.quantity === null && !PRICE_IN_WORDS_PATTERN.test(wholeText) && wholeText.length <= 60) {
+      // The end of a wrapped « Marque et produit proposé … (fiche technique à » line: « joindre) ».
+      readProposedProduct(lastItem, `${lastItem.openProductText} ${wholeText}`);
+      (lastItem.consumedLines ??= []).push(index);
+      return;
+    }
+    if (lastItem) lastItem.openProductText = null;
+    if (lastItem && !fields.number && fields.quantity === null && PRICE_IN_WORDS_PATTERN.test(wholeText)) {
+      // « P.u.e.t.l. : …… »: the place of the unit price in words. Not text of the designation.
+      (lastItem.zoneLines ??= []).push({ index, kind: "price_in_words" });
+      (lastItem.consumedLines ??= []).push(index);
+      lastItem.clauseOpen = false;
+      return;
+    }
+    if (lastItem && !fields.number && fields.quantity === null && PROPOSED_PRODUCT_PATTERN.test(wholeText)) {
+      // « Marque et produit proposé : …… (fiche technique à joindre) »: what the company proposes, typed later.
+      (lastItem.zoneLines ??= []).push({ index, kind: "proposed_product" });
+      (lastItem.consumedLines ??= []).push(index);
+      lastItem.clauseOpen = false;
+      readProposedProduct(lastItem, wholeText);
+      return;
+    }
+    const clauseLine = !fields.number && fields.quantity === null && !fields.unit && !fields.amountOnly && !SUBTOTAL_PATTERN.test(description) && !LOT_TITLE_PATTERN.test(description);
+    if (lastItem && clauseLine && (PRICE_CLAUSE_PATTERN.test(description) || (lastItem.clauseOpen && !isDottedField(description)))) {
+      // « Le prix comprend : … » and its following paragraphs (no number, unit or quantity) complete the position.
+      lastItem.description = normalizeSpaces(`${lastItem.description} ${description}`);
+      lastItem.sourceLineIndexes.push(index);
+      lastItem.lastLine = lineNumber;
+      lastItem.page = page;
+      lastItem.lastTop = line.sourceRef.bbox?.[1] ?? null;
+      lastItem.lastHeight = line.sourceRef.bbox?.[3] ?? null;
+      lastItem.clauseOpen = true;
+      return;
+    }
+    if (lastItem) lastItem.clauseOpen = false;
 
     const top = line.sourceRef.bbox?.[1] ?? null;
     const height = line.sourceRef.bbox?.[3] ?? null;
@@ -466,6 +550,8 @@ export function classifyLines(lines: readonly RawLine[], options: { hasNumberCol
       vatRate: fields.vatRate ?? null,
       ...(fields.memo ? { memo: true } : {}),
       ...(fields.mention ? { mention: fields.mention } : {}),
+      // Only the carry-overs are marked: a « Sous-total » / « Total » row keeps its meaning (a quote subtotal).
+      ...(isCarryOver(description) ? { subtotalKind: subtotalKindOf(description) } : {}),
     });
   });
 
@@ -602,6 +688,10 @@ export function finalizeRows(drafts: readonly DraftRow[], makeId: () => string =
       vatRate: draft.kind === "item" && typeof draft.vatRate === "number" ? draft.vatRate : null,
       ...(draft.kind === "item" && draft.option ? { option: true } : {}),
       ...(draft.kind === "item" && draft.mention ? { mention: draft.mention } : {}),
+      // Client spec 21 Dec 2026 §2.3.
+      ...(draft.kind === "item" && draft.proposedProduct ? { proposedProduct: draft.proposedProduct } : {}),
+      ...(draft.kind === "item" && draft.requiresDatasheet ? { requiresDatasheet: true } : {}),
+      ...(draft.kind === "subtotal" && draft.subtotalKind ? { subtotalKind: draft.subtotalKind } : {}),
       sourceRef,
       confidence: Math.round(draft.confidence * 1000) / 1000,
       issues: draft.issues,

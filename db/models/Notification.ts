@@ -52,6 +52,16 @@ export const NOTIFICATION_TYPES = [
   'assignment_cancelled',
   // Fleet & equipment (client request 18 Dec 2026): a maintenance / inspection / insurance deadline is near.
   'fleet_deadline',
+  // Client spec 21 Dec 2026 (waterproofing): tender deadline, admin documents, client report, overrun, retention,
+  // bank guarantee, stock threshold, materials arrived (append only).
+  'tender_deadline',
+  'company_document_expiry',
+  'client_report_due',
+  'progress_overrun',
+  'retention_release_due',
+  'bank_guarantee_expiry',
+  'stock_below_threshold',
+  'materials_arrived',
 ] as const;
 
 const NotificationSchema = new mongoose.Schema(

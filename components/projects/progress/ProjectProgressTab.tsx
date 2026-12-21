@@ -6,7 +6,7 @@ import { ClipboardListIcon, HistoryIcon, Loader2Icon, MegaphoneIcon } from 'luci
 import { toast } from 'sonner';
 
 import { CentsOrHidden, formatDateTime } from '@/components/projects/amendments/amendment-shared';
-import { ReportExtraWorkPanel } from '@/components/projects/amendments/ReportExtraWorkPanel';
+import { ReportExtraWorkPanel, type ExtraWorkPrefill } from '@/components/projects/amendments/ReportExtraWorkPanel';
 import { ProgressEntryPanel } from '@/components/projects/progress/ProgressEntryPanel';
 import { ProgressHistoryPanel } from '@/components/projects/progress/ProgressHistoryPanel';
 import { useLocale } from '@/components/providers/locale-provider';
@@ -22,7 +22,7 @@ import { apiMessageText } from '@/hooks/business-query';
 import { useAuthMe } from '@/hooks/useAuthMe';
 import { notifyProjectMediaChanged } from '@/hooks/useProjectMedia';
 import { recordProgressBatch, useProjectProgress } from '@/hooks/useProjectProgress';
-import { batchEntries, batchErrorWorkItem, checkProgressInput, groupProgressItems, type ProgressSummaryRow } from '@/lib/construction/ui-progress';
+import { batchEntries, batchErrorWorkItem, checkProgressInput, defaultInputMode, groupProgressItems, progressFigures, type ProgressSummaryRow } from '@/lib/construction/ui-progress';
 import { translate, type TranslationLocale } from '@/lib/i18n/messages';
 import { formatQuantity, formatQuantityWithUnit } from '@/lib/materials/ui-format';
 import { hasModuleActionAccess } from '@/lib/route-access';
@@ -50,6 +50,12 @@ export function ProjectProgressTab({ projectId, locked = false }: { projectId: s
   const [historyId, setHistoryId] = useState<string | null>(null);
   const [batch, setBatch] = useState(false);
   const [reportOpen, setReportOpen] = useState(false);
+  // Client spec 21 Dec 2026 §3.1: an overrun opens the report pre-filled with the line and the extra quantity.
+  const [reportPrefill, setReportPrefill] = useState<ExtraWorkPrefill | null>(null);
+  const openReport = (item: ProgressSummaryRow | null, extraQuantity: number | null) => {
+    setReportPrefill(item ? { description: [item.number, item.description].filter(Boolean).join(' '), unit: item.unit, quantity: extraQuantity && extraQuantity > 0 ? extraQuantity : null, workItemId: item._id } : null);
+    setReportOpen(true);
+  };
 
   const items = useMemo(() => data?.items ?? [], [data]);
   const groups = useMemo(() => groupProgressItems(items), [items]);
@@ -79,7 +85,7 @@ export function ProjectProgressTab({ projectId, locked = false }: { projectId: s
 
   const totals = data?.totals;
   const reportButton = canReport ? (
-    <Button type="button" variant="outline" className="min-h-11" onClick={() => setReportOpen(true)} data-testid="progress-report-extra">
+    <Button type="button" variant="outline" className="min-h-11" onClick={() => openReport(null, null)} data-testid="progress-report-extra">
       <MegaphoneIcon className="size-4" aria-hidden />
       {t('reportExtraWork')}
     </Button>
@@ -141,7 +147,15 @@ export function ProjectProgressTab({ projectId, locked = false }: { projectId: s
                   <h3 className="text-sm font-semibold">{group.title ? [group.number, group.title].filter(Boolean).join(' ') : t('otherWork')}</h3>
                   <ul className="space-y-2">
                     {group.items.map((item) => (
-                      <ProgressRow key={item._id} item={item} locale={locale} canRecord={canRecord} onOpen={() => setSelectedId(item._id)} onHistory={() => setHistoryId(item._id)} />
+                      <ProgressRow
+                        key={item._id}
+                        item={item}
+                        locale={locale}
+                        canRecord={canRecord}
+                        onOpen={() => setSelectedId(item._id)}
+                        onHistory={() => setHistoryId(item._id)}
+                        onReportOverrun={canReport ? () => openReport(item, Math.max(0, item.completedQuantity - item.contractQuantity)) : null}
+                      />
                     ))}
                   </ul>
                 </div>
@@ -165,9 +179,9 @@ export function ProjectProgressTab({ projectId, locked = false }: { projectId: s
         }}
         onReportExtraWork={
           canReport
-            ? () => {
+            ? (item, extraQuantity) => {
                 setSelectedId(null);
-                setReportOpen(true);
+                openReport(item, extraQuantity);
               }
             : null
         }
@@ -179,7 +193,7 @@ export function ProjectProgressTab({ projectId, locked = false }: { projectId: s
           if (!open) setHistoryId(null);
         }}
       />
-      {canReport ? <ReportExtraWorkPanel open={reportOpen} onOpenChange={setReportOpen} projectId={projectId} onReported={() => notifyProjectMediaChanged(projectId)} /> : null}
+      {canReport ? <ReportExtraWorkPanel open={reportOpen} onOpenChange={setReportOpen} projectId={projectId} prefill={reportPrefill} onReported={() => notifyProjectMediaChanged(projectId)} /> : null}
     </div>
   );
 }
@@ -199,12 +213,31 @@ function ProgressLine({ percent, label, text }: { percent: number; label: string
   );
 }
 
-function ProgressRow({ item, locale, canRecord, onOpen, onHistory }: { item: ProgressSummaryRow; locale: TranslationLocale; canRecord: boolean; onOpen: () => void; onHistory: () => void }) {
+function ProgressRow({
+  item,
+  locale,
+  canRecord,
+  onOpen,
+  onHistory,
+  onReportOverrun,
+}: {
+  item: ProgressSummaryRow;
+  locale: TranslationLocale;
+  canRecord: boolean;
+  onOpen: () => void;
+  onHistory: () => void;
+  onReportOverrun: (() => void) | null;
+}) {
   const t = (key: string, vars?: Record<string, string | number>) => translate(locale, `progress.ui.${key}`, vars);
   const removed = item.status === 'removed';
   const name = [item.number, item.description].filter(Boolean).join(' ');
   const percentText = `${formatQuantity(locale, item.completedPercent)} %`;
-  const quantityText = t('progressOf', { done: formatQuantity(locale, item.completedQuantity), total: formatQuantityWithUnit(locale, item.contractQuantity, item.unit) });
+  // Client spec 21 Dec 2026 §3.1: « Prévu 120 m² · Fait à ce jour 30 m² · Reste 90 m² · 25 % » — a lump sum in %.
+  const figures = progressFigures(item);
+  const qty = (value: number) => formatQuantityWithUnit(locale, value, item.unit);
+  const quantityText = figures.lumpSum
+    ? t('lumpSumLine', { percent: percentText })
+    : t('figuresLine', { planned: qty(figures.planned), done: qty(figures.done), remaining: qty(figures.remaining), percent: percentText });
   const hasMoney = item.contractValue !== undefined || item.completedValue !== undefined || item.notInvoicedValue !== undefined;
 
   const main = (
@@ -222,7 +255,6 @@ function ProgressRow({ item, locale, canRecord, onOpen, onHistory }: { item: Pro
           </Badge>
         ) : null}
       </span>
-      <span className="block text-xs text-muted-foreground">{t('contract', { quantity: formatQuantityWithUnit(locale, item.contractQuantity, item.unit) })}</span>
       <span className="mt-2 flex items-center gap-2">
         <span className="h-2.5 flex-1 overflow-hidden rounded-full bg-muted" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.max(0, Math.min(100, item.completedPercent))} aria-valuetext={`${percentText} · ${quantityText}`} aria-label={name}>
           <span className={cn('block h-full rounded-full', item.completedPercent > 100 ? 'bg-amber-600' : 'bg-emerald-600')} style={{ width: `${Math.max(0, Math.min(100, item.completedPercent))}%` }} />
@@ -230,7 +262,9 @@ function ProgressRow({ item, locale, canRecord, onOpen, onHistory }: { item: Pro
         <span className="shrink-0 text-sm font-semibold tabular-nums">{percentText}</span>
       </span>
       <span className="mt-1 flex flex-wrap justify-between gap-x-3 text-xs text-muted-foreground">
-        <span className="tabular-nums">{quantityText}</span>
+        <span className="font-medium text-foreground tabular-nums" data-testid={`progress-figures-${item._id}`}>
+          {quantityText}
+        </span>
         <span>{item.lastProgressAt ? t('lastUpdate', { date: formatDateTime(locale, item.lastProgressAt) }) : t('noUpdate')}</span>
       </span>
     </>
@@ -247,6 +281,16 @@ function ProgressRow({ item, locale, canRecord, onOpen, onHistory }: { item: Pro
           {main}
         </div>
       )}
+      {figures.overrun ? (
+        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900 dark:border-amber-900 dark:bg-amber-950/40 dark:text-amber-100" role="status" data-testid={`progress-overrun-${item._id}`}>
+          <span className="font-medium">{t('overrunDone', { done: qty(figures.done), planned: qty(figures.planned) })}</span>
+          {onReportOverrun ? (
+            <Button type="button" variant="outline" size="sm" className="min-h-11 bg-white dark:bg-transparent" onClick={onReportOverrun} data-testid={`progress-overrun-report-${item._id}`}>
+              {t('reportExtraWork')}
+            </Button>
+          ) : null}
+        </div>
+      ) : null}
       <div className="flex flex-wrap items-center justify-between gap-2 border-t px-3 py-1.5">
         {hasMoney ? (
           <dl className="grid flex-1 grid-cols-3 gap-2 text-xs" data-testid={`progress-money-${item._id}`}>
@@ -293,7 +337,9 @@ function BatchForm({ projectId, items, allowOverrun, onLeave, onSaved }: { proje
 
   const rows = active.map((item) => ({
     item,
-    check: checkProgressInput({ mode: 'percent', text: values[item._id] ?? '', contractQuantity: item.contractQuantity, completedQuantity: item.completedQuantity, invoicedQuantity: item.invoicedQuantity, allowOverrun }),
+    // Client spec 21 Dec 2026 §3.1: today's quantity for a measured line, % for a lump sum.
+    mode: defaultInputMode(item),
+    check: checkProgressInput({ mode: defaultInputMode(item), text: values[item._id] ?? '', contractQuantity: item.contractQuantity, completedQuantity: item.completedQuantity, invoicedQuantity: item.invoicedQuantity, allowOverrun }),
   }));
   const { entries, invalidIds } = batchEntries(rows.map((row) => ({ workItemId: row.item._id, check: row.check })));
   const canSave = entries.length > 0 && invalidIds.length === 0 && !saving;
@@ -338,7 +384,7 @@ function BatchForm({ projectId, items, allowOverrun, onLeave, onSaved }: { proje
         <p className="text-sm text-muted-foreground">{t('batchHint')}</p>
       </div>
       <ul className="space-y-2" aria-label={t('batchRegion')}>
-        {rows.map(({ item, check }) => {
+        {rows.map(({ item, mode, check }) => {
           const inputId = `progress-batch-${item._id}`;
           const invalid = check.state === 'invalid' || failedId === item._id;
           const message =
@@ -348,16 +394,26 @@ function BatchForm({ projectId, items, allowOverrun, onLeave, onSaved }: { proje
                 ? failure
                 : null;
           return (
-            <li key={item._id} className={cn('grid grid-cols-[1fr_6.5rem] items-center gap-3 rounded-lg border p-3', invalid && 'border-destructive')} data-testid={`progress-batch-row-${item._id}`}>
+            <li key={item._id} className={cn('grid grid-cols-[1fr_8rem] items-center gap-3 rounded-lg border p-3', invalid && 'border-destructive')} data-testid={`progress-batch-row-${item._id}`}>
               <div className="min-w-0">
                 <Label htmlFor={inputId} className="block font-medium break-words">
-                  {t('batchInput', { number: item.number ?? '', description: item.description })}
+                  {t(mode === 'today' ? 'batchInputToday' : 'batchInput', { number: item.number ?? '', description: item.description })}
                 </Label>
                 <p className="text-xs text-muted-foreground tabular-nums">
-                  {formatQuantity(locale, item.completedPercent)} % · {t('progressOf', { done: formatQuantity(locale, item.completedQuantity), total: formatQuantityWithUnit(locale, item.contractQuantity, item.unit) })}
+                  {mode === 'today'
+                    ? t('figuresLine', {
+                        planned: formatQuantityWithUnit(locale, item.contractQuantity, item.unit),
+                        done: formatQuantityWithUnit(locale, item.completedQuantity, item.unit),
+                        remaining: formatQuantityWithUnit(locale, Math.max(0, item.contractQuantity - item.completedQuantity), item.unit),
+                        percent: `${formatQuantity(locale, item.completedPercent)} %`,
+                      })
+                    : t('lumpSumLine', { percent: `${formatQuantity(locale, item.completedPercent)} %` })}
                 </p>
+                {check.state === 'ok' && mode === 'today' ? (
+                  <p className="text-xs text-emerald-800 tabular-nums dark:text-emerald-200">{t('afterSave', { done: formatQuantityWithUnit(locale, check.cumulativeQuantity, item.unit), remaining: formatQuantityWithUnit(locale, Math.max(0, item.contractQuantity - check.cumulativeQuantity), item.unit), percent: formatQuantity(locale, check.cumulativePercent) })}</p>
+                ) : null}
                 {item.invoicedQuantity > 0 ? <p className="text-xs text-muted-foreground">{t('alreadyInvoiced', { quantity: formatQuantityWithUnit(locale, item.invoicedQuantity, item.unit) })}</p> : null}
-                {check.state === 'ok' && check.overrun ? <p className="text-xs text-amber-900">{t('overrunWarning', { quantity: formatQuantityWithUnit(locale, item.contractQuantity, item.unit) })}</p> : null}
+                {check.state === 'ok' && check.overrun ? <p className="text-xs text-amber-900">{t('overrunDone', { done: formatQuantityWithUnit(locale, check.cumulativeQuantity, item.unit), planned: formatQuantityWithUnit(locale, item.contractQuantity, item.unit) })}</p> : null}
                 {message ? (
                   <p id={`${inputId}-error`} className="text-xs text-destructive" role="alert">
                     {message}
@@ -370,7 +426,7 @@ function BatchForm({ projectId, items, allowOverrun, onLeave, onSaved }: { proje
                   inputMode="decimal"
                   autoComplete="off"
                   className="min-h-12 text-right text-lg"
-                  placeholder={formatQuantity(locale, item.completedPercent)}
+                  placeholder={mode === 'today' ? '0' : formatQuantity(locale, item.completedPercent)}
                   value={values[item._id] ?? ''}
                   onChange={(event) => {
                     const value = event.target.value;
@@ -381,8 +437,8 @@ function BatchForm({ projectId, items, allowOverrun, onLeave, onSaved }: { proje
                   aria-describedby={message ? `${inputId}-error` : undefined}
                   data-testid={`progress-batch-input-${item._id}`}
                 />
-                <span aria-hidden className="text-sm text-muted-foreground">
-                  %
+                <span aria-hidden className="min-w-6 text-sm text-muted-foreground">
+                  {mode === 'today' ? (item.unit ?? '') : '%'}
                 </span>
               </div>
             </li>

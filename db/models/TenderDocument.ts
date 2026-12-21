@@ -1,6 +1,8 @@
 import mongoose, { type Model } from "mongoose";
 
 import { TENDER_ROW_KINDS, TENDER_SOURCE_TYPES, TENDER_STATUSES } from "@/lib/tenders/constants";
+import { TENDER_ACCEPT_CHANNELS, TENDER_ATTACHMENT_KINDS, TENDER_RESPONSE_STATUSES } from "@/lib/tenders/response";
+import { TENDER_SUBTOTAL_KINDS, TENDER_ZONE_KINDS } from "@/lib/tenders/zones";
 
 /**
  * M04 §4.1: an imported tender / bill of quantities (DPGF, DQE, bordereau). The ORIGINAL file is never modified
@@ -46,6 +48,58 @@ export const TenderRowSchema = new mongoose.Schema(
     option: { type: Boolean, default: false },
     // Client report 18 Dec 2026 B3: « PM » / « Inclus » printed instead of a price (a valid article at 0 €).
     mention: { type: String, enum: ["pm", "included", null], default: null },
+    // Client spec 21 Dec 2026 §2.4: an option is printed « Variante » instead of « Option » (both out of the total).
+    variant: { type: Boolean, default: false },
+    // §2.3: « Marque et produit proposé : …… (fiche technique à joindre) » under the position.
+    proposedProduct: { type: String, default: null, trim: true, maxlength: 300 },
+    requiresDatasheet: { type: Boolean, default: false },
+    // §2.3: « À REPORTER » (bottom of a page) / « REPORT » (top of the next page) / « TOTAL »: never a quote line.
+    subtotalKind: { type: String, enum: [...TENDER_SUBTOTAL_KINDS, null], default: null },
+    // §2.4: special line added by the user on the response screen (not in the original document).
+    addedByUser: { type: Boolean, default: false },
+  },
+  { _id: false }
+);
+
+/** Client spec 21 Dec 2026 §2.3 / §2.4: a place on a page of the original PDF where a value is written. */
+const TenderZoneSchema = new mongoose.Schema(
+  {
+    zoneId: { type: String, required: true },
+    rowId: { type: String, default: null },
+    kind: { type: String, enum: TENDER_ZONE_KINDS, required: true },
+    page: { type: Number, required: true, min: 1 },
+    // [x, y, width, height] in PDF points, origin at the TOP-LEFT corner of the page (like the screen).
+    bbox: { type: [Number], required: true },
+    userPlaced: { type: Boolean, default: false },
+    fontSize: { type: Number, default: null, min: 4, max: 24 },
+    // Free text of a zone with no row (e.g. a date or a signature place the user added).
+    text: { type: String, default: null, maxlength: 300 },
+  },
+  { _id: false }
+);
+
+const TenderAttachmentSchema = new mongoose.Schema(
+  {
+    attachmentId: { type: String, required: true },
+    storageKey: { type: String, required: true },
+    fileName: { type: String, required: true, maxlength: 255 },
+    mimeType: { type: String, required: true },
+    sizeBytes: { type: Number, required: true, min: 0 },
+    kind: { type: String, enum: TENDER_ATTACHMENT_KINDS, default: "plan" },
+    rowId: { type: String, default: null },
+    uploadedAt: { type: Date, default: null },
+    uploadedBy: { type: ObjectId, ref: "User", default: null },
+  },
+  { _id: false }
+);
+
+const TenderStoredFileSchema = new mongoose.Schema(
+  {
+    storageKey: { type: String, required: true },
+    fileName: { type: String, required: true },
+    mimeType: { type: String, required: true },
+    sizeBytes: { type: Number, default: 0 },
+    generatedAt: { type: Date, default: null },
   },
   { _id: false }
 );
@@ -85,6 +139,62 @@ const TenderDocumentSchema = new mongoose.Schema(
     rowsOriginal: { type: [TenderRowSchema], default: [] },
     stats: { rowCount: Number, itemCount: Number, sectionCount: Number, issueCount: Number },
     quoteId: { type: ObjectId, ref: "Quote", default: null },
+    // ── Client spec 21 Dec 2026 §2 (AO): the answer to the general contractor ───────────────────────────────────
+    responseStatus: { type: String, enum: TENDER_RESPONSE_STATUSES, default: "received" },
+    // §2.2: typed by the user at import (nothing is read from the e-mail).
+    response: {
+      senderEmail: { type: String, default: null, trim: true, lowercase: true, maxlength: 254 },
+      ccEmails: { type: [String], default: [] },
+      contact: {
+        name: { type: String, default: null, trim: true, maxlength: 120 },
+        email: { type: String, default: null, trim: true, lowercase: true, maxlength: 254 },
+        phone: { type: String, default: null, trim: true, maxlength: 40 },
+      },
+      projectReference: { type: String, default: null, trim: true, maxlength: 120 },
+      siteLocation: { type: String, default: null, trim: true, maxlength: 200 },
+      lot: { type: String, default: null, trim: true, maxlength: 120 },
+      submissionDeadline: { type: Date, default: null },
+      plannedStartDate: { type: Date, default: null },
+      attachments: { type: [TenderAttachmentSchema], default: [] },
+      // Reminders already sent for the current deadline ("3", "1"); cleared when the deadline changes.
+      deadlineReminders: { type: [String], default: [] },
+    },
+    // §2.3 / §2.4: the places where the prices are written on the original PDF.
+    zones: { type: [TenderZoneSchema], default: [] },
+    zonesDetectedAt: { type: Date, default: null },
+    // §2.4: global percentage under the TOTAL (negative = discount, positive = mark-up) and the cover letter.
+    pricing: {
+      adjustmentPercent: { type: Number, default: 0, min: -100, max: 1000 },
+      vatRate: { type: Number, default: 17, min: 0, max: 100 },
+      validityDays: { type: Number, default: 90, min: 1, max: 730 },
+      leadTime: { type: String, default: null, maxlength: 300 },
+      reservations: { type: String, default: null, maxlength: 4000 },
+      updatedAt: { type: Date, default: null },
+    },
+    pricedFile: { type: TenderStoredFileSchema, default: null },
+    offerLetter: { type: TenderStoredFileSchema, default: null },
+    answeredAt: { type: Date, default: null },
+    answerSendId: { type: ObjectId, ref: "DocumentSend", default: null },
+    // §2.5 « Marquer comme accepté ».
+    acceptance: {
+      channel: { type: String, enum: [...TENDER_ACCEPT_CHANNELS, null], default: null },
+      date: { type: Date, default: null },
+      contactName: { type: String, default: null, maxlength: 120 },
+      note: { type: String, default: null, maxlength: 2000 },
+      attachmentId: { type: String, default: null },
+      recordedAt: { type: Date, default: null },
+      recordedBy: { type: ObjectId, ref: "User", default: null },
+    },
+    // §2.5 « Refusé » / « Sans suite » with an optional reason.
+    closure: {
+      reason: { type: String, default: null, maxlength: 2000 },
+      at: { type: Date, default: null },
+      by: { type: ObjectId, ref: "User", default: null },
+    },
+    responseHistory: {
+      type: [new mongoose.Schema({ status: String, at: Date, by: { type: ObjectId, ref: "User" } }, { _id: false })],
+      default: [],
+    },
     validatedAt: { type: Date, default: null },
     validatedBy: { type: ObjectId, ref: "User", default: null },
     createdBy: { type: ObjectId, ref: "User", required: true },
@@ -101,6 +211,8 @@ TenderDocumentSchema.index({ companyId: 1, "original.sha256": 1 });
 // M04-D5 (additive): the unfiltered list (newest first) and the per-client filter.
 TenderDocumentSchema.index({ companyId: 1, createdAt: -1, _id: -1 });
 TenderDocumentSchema.index({ companyId: 1, clientId: 1, createdAt: -1, _id: -1 });
+// Client spec 21 Dec 2026 §2.2: the daily deadline reminder pass.
+TenderDocumentSchema.index({ "response.submissionDeadline": 1, responseStatus: 1 }, { partialFilterExpression: { "response.submissionDeadline": { $type: "date" } } });
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 const TenderDocument: Model<any> = mongoose.models.TenderDocument || mongoose.model("TenderDocument", TenderDocumentSchema);

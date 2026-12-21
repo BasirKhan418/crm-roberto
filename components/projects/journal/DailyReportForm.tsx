@@ -48,6 +48,8 @@ import {
   uploadPendingThenSave,
 } from "@/lib/media/pending-uploads";
 import { cn } from "@/lib/utils";
+import { isLumpSum } from "@/lib/construction/ui-progress";
+import { formatQuantityWithUnit } from "@/lib/materials/ui-format";
 import {
   upsertDailyReportSchema,
   type UpsertDailyReportBody,
@@ -131,6 +133,17 @@ export function DailyReportForm({
     initial?.workItems.map((item) => item._id) ?? [],
   );
   const [workItemQuery, setWorkItemQuery] = useState("");
+  // Client spec 21 Dec 2026 §3.2: today's quantity / « terminé » per work item (counted in the progress at validation).
+  const [progress, setProgress] = useState<Record<string, { quantityText: string; completed: boolean }>>(() =>
+    Object.fromEntries(
+      (initial?.progressLines ?? []).map((line) => [
+        line.workItemId,
+        { quantityText: typeof line.quantity === "number" ? String(line.quantity).replace(".", ",") : "", completed: line.completed },
+      ]),
+    ),
+  );
+  const setProgressLine = (id: string, patch: Partial<{ quantityText: string; completed: boolean }>) =>
+    setProgress((current) => ({ ...current, [id]: { ...(current[id] ?? { quantityText: "", completed: false }), ...patch } }));
   const [problems, setProblems] = useState(initial?.problems ?? "");
   const [deliveries, setDeliveries] = useState(initial?.deliveries ?? "");
   const [visitors, setVisitors] = useState(initial?.visitors ?? "");
@@ -244,6 +257,9 @@ export function DailyReportForm({
       .map((sub) => ({ name: sub.name, headcount: sub.headcount })),
     workDone,
     workItemIds,
+    progressLines: workItemIds
+      .map((id) => ({ workItemId: id, quantity: progress[id]?.completed ? null : (progress[id]?.quantityText ?? "").trim() || null, completed: Boolean(progress[id]?.completed) }))
+      .filter((line) => line.completed || line.quantity !== null),
     problems,
     deliveries,
     visitors,
@@ -608,14 +624,12 @@ export function DailyReportForm({
           />
           {fieldError("workDone")}
           {(workItems ?? []).some((item) => item.kind === "item") ? (
-            <details
-              className="rounded-md border p-2"
-              open={workItemIds.length > 0}
-            >
+            <details className="rounded-md border p-2" open>
               <summary className="min-h-9 cursor-pointer text-sm">
                 {f("workItems")}{" "}
                 {workItemIds.length > 0 ? `(${workItemIds.length})` : ""}
               </summary>
+              <p className="pt-1 text-xs text-muted-foreground">{f("progressHint")}</p>
               <div className="space-y-2 pt-2">
                 <Input
                   type="search"
@@ -631,28 +645,67 @@ export function DailyReportForm({
                       {f("noWorkItems")}
                     </li>
                   ) : null}
-                  {selectableWorkItems.map((item) => (
-                    <li key={item._id}>
-                      <label className="flex min-h-10 cursor-pointer items-center gap-2 rounded px-1 text-sm hover:bg-accent">
-                        <input
-                          type="checkbox"
-                          className="size-4"
-                          checked={workItemIds.includes(item._id)}
-                          onChange={() =>
-                            setWorkItemIds((list) => toggle(list, item._id))
-                          }
-                        />
-                        <span className="min-w-0">
-                          {item.number ? (
-                            <span className="font-mono text-xs text-muted-foreground">
-                              {item.number}{" "}
-                            </span>
-                          ) : null}
-                          {item.description}
-                        </span>
-                      </label>
-                    </li>
-                  ))}
+                  {selectableWorkItems.map((item) => {
+                    const linked = workItemIds.includes(item._id);
+                    const lumpSum = isLumpSum(item.unit, item.contractQuantity);
+                    const line = progress[item._id] ?? { quantityText: "", completed: false };
+                    return (
+                      <li key={item._id} className={cn("rounded", linked && "bg-muted/40")}>
+                        <label className="flex min-h-10 cursor-pointer items-center gap-2 rounded px-1 text-sm hover:bg-accent">
+                          <input
+                            type="checkbox"
+                            className="size-4"
+                            checked={linked}
+                            onChange={() =>
+                              setWorkItemIds((list) => toggle(list, item._id))
+                            }
+                          />
+                          <span className="min-w-0">
+                            {item.number ? (
+                              <span className="font-mono text-xs text-muted-foreground">
+                                {item.number}{" "}
+                              </span>
+                            ) : null}
+                            {item.description}
+                          </span>
+                        </label>
+                        {linked ? (
+                          <div className="flex flex-wrap items-center gap-x-3 gap-y-1 px-1 pb-2 pl-7 text-sm" data-testid={`daily-report-progress-${item._id}`}>
+                            {!lumpSum ? (
+                              <label className="flex items-center gap-1.5">
+                                <span className="text-muted-foreground">{f("progressToday")}</span>
+                                <Input
+                                  inputMode="decimal"
+                                  className="h-10 w-24 text-right tabular-nums"
+                                  value={line.quantityText}
+                                  disabled={line.completed}
+                                  onChange={(event) => setProgressLine(item._id, { quantityText: event.target.value })}
+                                  aria-label={f("progressTodayFor", { item: item.number ?? item.description })}
+                                  data-testid={`daily-report-progress-qty-${item._id}`}
+                                />
+                                <span className="text-muted-foreground">{item.unit ?? ""}</span>
+                              </label>
+                            ) : null}
+                            <label className="flex min-h-10 items-center gap-1.5">
+                              <input
+                                type="checkbox"
+                                className="size-4"
+                                checked={line.completed}
+                                onChange={(event) => setProgressLine(item._id, { completed: event.target.checked })}
+                                data-testid={`daily-report-progress-done-${item._id}`}
+                              />
+                              {f("progressCompleted")}
+                            </label>
+                            {!lumpSum ? (
+                              <span className="text-xs text-muted-foreground tabular-nums">
+                                {f("progressSoFar", { done: formatQuantityWithUnit(locale, item.completedQuantity, item.unit), planned: formatQuantityWithUnit(locale, item.contractQuantity, item.unit) })}
+                              </span>
+                            ) : null}
+                          </div>
+                        ) : null}
+                      </li>
+                    );
+                  })}
                 </ul>
               </div>
             </details>

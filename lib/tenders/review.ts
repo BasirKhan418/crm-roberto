@@ -42,6 +42,10 @@ export type TenderRowEdit = {
   option?: boolean;
   /** Client report 18 Dec 2026 B3: « PM » / « Inclus » instead of a price; omitted = unchanged, null = removed. */
   mention?: "pm" | "included" | null;
+  /** Client spec 21 Dec 2026 §2.4: an option printed « Variante » (always an option: out of the total). */
+  variant?: boolean;
+  /** §2.3 / §2.4: « Marque et produit proposé »; omitted = unchanged, null = removed. */
+  proposedProduct?: string | null;
 };
 
 export type RowEditFailureCode = "duplicateRowId" | "sourceRowDeleted" | "rowIdReserved" | "tooManyRows";
@@ -77,7 +81,9 @@ function editedRow(base: TenderRowRecord, edit: TenderRowEdit, isNew: boolean): 
   const item = edit.kind === "item";
   const content = isNew || contentChanged(base, edit);
   const verified = edit.verified === undefined ? Boolean(base.verified) : Boolean(edit.verified);
-  const option = item && (edit.option === undefined ? Boolean(base.option) : Boolean(edit.option));
+  const variant = item && (edit.variant === undefined ? Boolean(base.variant) : Boolean(edit.variant));
+  const option = item && (variant || (edit.option === undefined ? Boolean(base.option) : Boolean(edit.option)));
+  const proposedProduct = item ? (edit.proposedProduct === undefined ? (base.proposedProduct ?? null) : edit.proposedProduct?.trim() || null) : null;
   // Client report 18 Dec 2026 B3: « PM » / « Inclus » stays on the article until a price is typed on it.
   const price = item ? nullable(edit.unitPriceExcludingTax) : null;
   const requestedMention = edit.mention === undefined ? (base.mention ?? null) : edit.mention;
@@ -88,6 +94,8 @@ function editedRow(base: TenderRowRecord, edit: TenderRowEdit, isNew: boolean): 
     Boolean(base.hidden) !== Boolean(edit.hidden) ||
     Boolean(base.verified) !== verified ||
     Boolean(base.option) !== option ||
+    Boolean(base.variant) !== variant ||
+    (base.proposedProduct ?? null) !== proposedProduct ||
     (base.mention ?? null) !== mention;
   const { mention: _previousMention, ...rest } = base;
   void _previousMention;
@@ -107,6 +115,8 @@ function editedRow(base: TenderRowRecord, edit: TenderRowEdit, isNew: boolean): 
     hiddenReason: edit.hidden ? (base.hiddenReason ?? null) : null,
     verified,
     option,
+    variant,
+    proposedProduct,
     ...(mention ? { mention } : {}),
     editedByUser: base.editedByUser || changed,
   };
@@ -186,6 +196,8 @@ export function applyRowEdits(params: {
         issues: [],
         editedByUser: true,
         hidden: false,
+        // Client spec 21 Dec 2026 §2.4: a special line (Option / Variante / PM) not in the original document.
+        addedByUser: true,
       };
       const { row } = editedRow(base, edit, true);
       row.order = index;

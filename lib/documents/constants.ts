@@ -10,6 +10,14 @@ export const USER_DOCUMENT_CATEGORIES = ["contract", "plan", "photo", "quote", "
 export const DOCUMENT_CATEGORIES = [...USER_DOCUMENT_CATEGORIES, "tender_original"] as const;
 export type DocumentCategory = (typeof DOCUMENT_CATEGORIES)[number];
 
+/**
+ * Client spec 21 Dec 2026 §2.6: the company's administrative documents (RC / decennial insurance, AED / ACD / CCSS
+ * certificates…), with an expiry date: reminded 30 and 7 days before, attached to a tender answer in one click.
+ */
+export const ADMIN_DOCUMENT_TYPES = ["insurance_rc", "insurance_decennale", "cert_vat_aed", "cert_tax_acd", "cert_social_ccss", "other"] as const;
+export type AdminDocumentType = (typeof ADMIN_DOCUMENT_TYPES)[number];
+export const ADMIN_DOCUMENT_REMINDER_DAYS = [30, 7] as const;
+
 /** Versions are append-only; a document keeps at most this many (M03 §4.4). */
 export const MAX_DOCUMENT_VERSIONS = 100;
 

@@ -364,6 +364,7 @@ export const m04Messages = {
       ui: {
         create: 'Create project',
         open: 'Open project',
+        viewProgress: 'View progress',
         title: 'Create a project from this quote',
         description: 'Customer, budget, work items and the original tender come from the quote. Check the address and the team.',
         name: 'Project name',
@@ -806,6 +807,7 @@ export const m04Messages = {
       ui: {
         create: 'Créer le projet',
         open: 'Ouvrir le projet',
+        viewProgress: 'Voir l’avancement',
         title: 'Créer un projet à partir de ce devis',
         description: "Le client, le budget, les ouvrages et l'appel d'offres d'origine viennent du devis. Vérifiez l'adresse et l'équipe.",
         name: 'Nom du projet',

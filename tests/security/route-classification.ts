@@ -131,6 +131,7 @@ export const ROUTE_CLASSIFICATION: Record<string, RouteClass> = {
   "/api/activity/read-all": "company",
   "/api/catalogue": "company",
   "/api/catalogue/[id]": "company",
+  "/api/catalogue/search": "company",
   "/api/catalogue/export": "company", // M02/B3 list export
   "/api/clients": "company",
   // Garage sector: customer vehicles and maintenance reminders (clients permissions).
@@ -328,6 +329,7 @@ export const ROUTE_CLASSIFICATION: Record<string, RouteClass> = {
   "/api/time-entries": "company",
   "/api/time-entries/[id]": "company",
   "/api/settings/users/[id]/cost-rate": "company",
+  "/api/settings/users/[id]/price-visibility": "company",
   "/api/projects/[id]/profitability": "company",
   "/api/profitability": "company",
   // M04/B2: tenders (bills of quantities)
@@ -342,6 +344,15 @@ export const ROUTE_CLASSIFICATION: Record<string, RouteClass> = {
   "/api/tenders/[id]/rows": "company",
   "/api/tenders/[id]/reset-row": "company",
   "/api/tenders/[id]/validate": "company",
+  // Client spec 21 Dec 2026 §2 (AO): attachments and the answer status.
+  "/api/tenders/[id]/attachments": "company",
+  "/api/tenders/[id]/attachments/[attachmentId]": "company",
+  "/api/tenders/[id]/response-status": "company",
+  "/api/tenders/[id]/zones": "company",
+  "/api/tenders/[id]/pricing": "company",
+  "/api/tenders/[id]/priced-file": "company",
+  "/api/tenders/[id]/offer-letter": "company",
+  "/api/tenders/[id]/answer": "company",
   // M04/B6: accepted quote → project, work items
   "/api/quotes/[id]/create-project": "company",
   "/api/projects/[id]/work-items": "company",

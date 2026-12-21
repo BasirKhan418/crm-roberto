@@ -30,6 +30,12 @@ export type RawLine = {
   x?: number | null;
   /** Left edge of each cell (same order as `cells`), physical lines only. */
   cellX?: number[];
+  /**
+   * Client spec 21 Dec 2026 §2.3: box of each cell ([x, y, width, height], same order as `cells`, top-left origin, page
+   * units) and the x range of the price columns under the current header, to place the price zones of the original.
+   */
+  cellBoxes?: number[][];
+  roleSpans?: Partial<Record<ColumnRole, [number, number | null]>>;
   /** Physical line (PDF/OCR) vs logical row (XLSX/CSV/DOCX table): only physical lines can wrap. */
   physical?: boolean;
   sourceRef: SourceRef;
@@ -48,6 +54,8 @@ export type EngineResult = {
   headerDetected: boolean;
   ocrMeanConfidence: number | null;
   method: string[];
+  /** Client spec 21 Dec 2026 §2.3: size of each page in PDF points (PDFs with a text layer only). */
+  pages?: Array<{ page: number; width: number; height: number }>;
 };
 
 /** Whitespace normalisation only (M04 §9: never change source text): trims and collapses runs of spaces. */

@@ -6,7 +6,7 @@ import { useState } from 'react';
 
 import { useUnsavedChangesGuard } from '@/hooks/useUnsavedChangesGuard';
 
-import { ArrowLeftIcon, DownloadIcon, FileTextIcon, Loader2Icon, RotateCcwIcon, Trash2Icon, XCircleIcon } from 'lucide-react';
+import { ArrowLeftIcon, DownloadIcon, FilePenLineIcon, FileTextIcon, Loader2Icon, RotateCcwIcon, Trash2Icon, XCircleIcon } from 'lucide-react';
 import { toast } from 'sonner';
 
 import { AmendmentInvoiceAction } from '@/components/garage/AmendmentInvoiceAction';
@@ -34,9 +34,10 @@ import { Textarea } from '@/components/ui/textarea';
 import { apiFieldErrors, apiMessageText } from '@/hooks/business-query';
 import { amendmentAction, deleteAmendment, patchAmendment, useAmendment, type AmendmentView, type ContractPreview } from '@/hooks/useProjectAmendments';
 import { useProjectProgress } from '@/hooks/useProjectProgress';
-import { amendmentActionButtons } from '@/lib/construction/ui-amendments';
+import { amendmentActionButtons, amendmentLinesFromReport } from '@/lib/construction/ui-amendments';
 import { translate, type TranslationLocale } from '@/lib/i18n/messages';
 import { formatQuantityWithUnit } from '@/lib/materials/ui-format';
+import { formatEuros } from '@/lib/tenders/pricing';
 import { updateAmendmentSchema } from '@/validators/amendment.schema';
 
 export type AmendmentRights = { canEdit: boolean; canManage: boolean; canDelete: boolean; canViewFinancials: boolean; canViewProgress: boolean; canViewMedia: boolean };
@@ -87,6 +88,21 @@ export function AmendmentDetail({ projectId, amendmentId, rights }: { projectId:
 
   function applyServer(next: AmendmentView, preview: ContractPreview | undefined) {
     void mutate({ success: true, item: next, ...(preview !== undefined ? { contractPreview: preview } : {}) }, { revalidate: false });
+  }
+
+  // Client spec 21 Dec 2026 §3.4: « Transformer en avenant » — the report's lines (with their prices and photos) become
+  // the amendment's lines; the server moves it reported → draft, then the usual « Envoyer pour signature ».
+  const canConvertReport = item.status === 'reported' && editableLines && item.lines.length === 0 && amendmentLinesFromReport(item.suggestedLines).length > 0;
+  async function convertReport() {
+    setBusy('convert');
+    const result = await patchAmendment(projectId, amendmentId, { lines: amendmentLinesFromReport(item!.suggestedLines) });
+    setBusy(null);
+    if (!result.ok) {
+      toast.error(apiMessageText(locale, result.errors?.[0]?.message ?? result.message));
+      return;
+    }
+    applyServer(result.data.item, result.data.contractPreview);
+    toast.success(t('reportConverted'));
   }
 
   async function runAction(action: 'cancel' | 'reopen') {
@@ -210,9 +226,19 @@ export function AmendmentDetail({ projectId, amendmentId, rights }: { projectId:
                   <li key={index}>
                     {line.description}
                     {line.quantity !== null ? ` · ${formatQuantityWithUnit(locale, line.quantity, line.unit)}` : ''}
+                    {rights.canViewFinancials && typeof line.unitPriceExclTax === 'number' ? ` · ${t('suggestedPrice', { price: formatEuros(line.unitPriceExclTax) })}` : ''}
                   </li>
                 ))}
               </ul>
+            </div>
+          ) : null}
+          {canConvertReport ? (
+            <div className="flex flex-wrap items-center gap-2 pt-1">
+              <Button type="button" className="min-h-11" disabled={busy !== null} onClick={() => void convertReport()} data-testid="amendment-convert-report">
+                {busy === 'convert' ? <Loader2Icon className="size-4 animate-spin" aria-hidden /> : <FilePenLineIcon className="size-4" aria-hidden />}
+                {t('convertReport')}
+              </Button>
+              <p className="text-xs text-muted-foreground">{t('convertReportHint')}</p>
             </div>
           ) : null}
         </section>

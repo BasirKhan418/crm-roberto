@@ -4,6 +4,8 @@
  * (lib/tenders/validate.ts) → rows in the SOURCE order (ids, original order, parents). Pure with respect to the
  * database: the job runner (lib/tenders/process.ts) loads the tender, calls this and stores the result.
  */
+import { randomUUID } from "crypto";
+
 import type { TenderRowRecord } from "@/db/repository/tender";
 import { shouldUseAi, structureWithAi } from "@/lib/tenders/ai-structure";
 import { classifyLines, finalizeRows } from "@/lib/tenders/classify";
@@ -14,6 +16,8 @@ import { extractCsv } from "@/lib/tenders/extract/csv";
 import { extractDocx } from "@/lib/tenders/extract/docx";
 import { extractOcr } from "@/lib/tenders/extract/ocr";
 import { extractPdfText } from "@/lib/tenders/extract/pdf-text";
+import type { TenderZone } from "@/lib/tenders/zones";
+import { detectZones } from "@/lib/tenders/zones-detect";
 import type { EngineResult } from "@/lib/tenders/extract/types";
 import { extractXlsx } from "@/lib/tenders/extract/xlsx";
 import { mergeAiRows, type ValidationReport } from "@/lib/tenders/validate";
@@ -40,6 +44,8 @@ export type PipelineResult = {
   aiReport?: ValidationReport & { failedChunks: number };
   /** v3 I14: header / totals / conditions found in the document (their rows are hidden). */
   documentInfo: TenderDocumentInfo;
+  /** Client spec 21 Dec 2026 §2.3: price zones on the pages of the original (PDFs with a text layer). */
+  zones: TenderZone[];
 };
 
 /**
@@ -117,9 +123,11 @@ export async function runTenderPipeline(input: PipelineInput): Promise<PipelineR
   await input.onProgress?.(95);
   const sourceTexts = drafts.map((draft) => draft.sourceLineIndexes.map((index) => engine.lines[index]?.text ?? "").join(" ") || null);
   const { rows, documentInfo } = applyDocumentInfo(finalizeRows(drafts), sourceTexts);
+  const zones = engine.pages?.length ? detectZones({ lines: engine.lines, drafts, rowIds: rows.map((row) => row.rowId), pages: engine.pages, makeId: randomUUID }) : [];
   return {
     rows,
     documentInfo,
+    zones,
     method,
     columnMap: engine.columnMap,
     removedHeaders: engine.removedHeaders,

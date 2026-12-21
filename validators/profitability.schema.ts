@@ -39,3 +39,10 @@ export const costRateSchema = z
   .strip();
 
 export type ProfitabilityQuery = z.infer<typeof profitabilityQuerySchema>;
+
+/** Client spec 21 Dec 2026 §3.4: PATCH /api/settings/users/[id]/price-visibility — false hides prices, null = role. */
+export const priceVisibilitySchema = z
+  .object({
+    canSeePrices: z.boolean({ message: "profitability.validation.invalidPriceVisibility" }).nullable(),
+  })
+  .strip();

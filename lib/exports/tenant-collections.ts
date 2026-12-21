@@ -52,6 +52,7 @@ import InvoiceSchedule from "@/db/models/InvoiceSchedule";
 import Material from "@/db/models/Material";
 import MaterialRequirement from "@/db/models/MaterialRequirement";
 import Note from "@/db/models/Note";
+import DocumentSend from "@/db/models/DocumentSend";
 import Notification from "@/db/models/Notification";
 import NotificationThrottle from "@/db/models/NotificationThrottle";
 import Payment from "@/db/models/Payment";
@@ -147,6 +148,7 @@ export const TENANT_COLLECTIONS: TenantCollectionEntry[] = [
   entry(Material),
   entry(MaterialRequirement),
   entry(Note),
+  entry(DocumentSend),
   entry(Notification),
   entry(NotificationThrottle),
   entry(Payment),

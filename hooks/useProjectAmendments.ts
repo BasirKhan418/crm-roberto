@@ -42,7 +42,7 @@ export type AmendmentView = {
   status: AmendmentStatus;
   reportedBy: { _id: string; name: string } | null;
   reportMediaIds: string[];
-  suggestedLines: Array<{ description: string; unit: string | null; quantity: number | null }>;
+  suggestedLines: Array<{ description: string; unit: string | null; quantity: number | null; unitPriceExclTax?: number | null; catalogueItemId: string | null; workItemId: string | null }>;
   lines: AmendmentLineView[];
   validUntil: string | null;
   sentAt: string | null;
@@ -82,7 +82,7 @@ export function useAmendment(projectId: string | null, amendmentId: string | nul
   return { item: data?.item ?? null, contractPreview: data?.contractPreview, isLoading, error: error as ApiError | undefined, mutate };
 }
 
-export function reportAmendment(projectId: string, body: { title: string; description?: string | null; mediaIds?: string[]; suggestedLines?: Array<{ description: string; unit?: string; quantity?: number }> }) {
+export function reportAmendment(projectId: string, body: { title: string; description?: string | null; mediaIds?: string[]; suggestedLines?: Array<{ description: string; unit?: string; quantity?: number; unitPriceExclTax?: number; catalogueItemId?: string; workItemId?: string }> }) {
   return sendBusinessRequest<{ item: AmendmentView }>(`/api/projects/${projectId}/amendments/report`, 'POST', body);
 }
 

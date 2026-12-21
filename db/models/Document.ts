@@ -1,6 +1,6 @@
 import mongoose, { type Model } from "mongoose";
 
-import { DOCUMENT_CATEGORIES } from "@/lib/documents/constants";
+import { ADMIN_DOCUMENT_TYPES, DOCUMENT_CATEGORIES } from "@/lib/documents/constants";
 
 /**
  * M03 §4.4: a logical file with append-only versions (max 100). Bytes live in private storage under
@@ -42,6 +42,11 @@ const DocumentSchema = new mongoose.Schema(
     // M07/B6: archived signed documents (signed completion report / amendment) are immutable: no new version, no
     // rename, no delete (document routes answer 409 documents.immutable).
     immutable: { type: Boolean, default: false },
+    // Client spec 21 Dec 2026 §2.6: a company administrative document (insurance, certificate) and its expiry date.
+    adminType: { type: String, enum: [...ADMIN_DOCUMENT_TYPES, null], default: null },
+    expiresAt: { type: Date, default: null },
+    // Expiry reminders already sent for the current date ("30", "7"); cleared when the date changes.
+    expiryReminders: { type: [String], default: [] },
     createdBy: { type: ObjectId, ref: "User", required: true },
     updatedBy: { type: ObjectId, ref: "User", default: null },
     deletedAt: { type: Date, default: null },
@@ -54,6 +59,8 @@ DocumentSchema.index({ companyId: 1, clientId: 1, updatedAt: -1 });
 DocumentSchema.index({ companyId: 1, category: 1 });
 DocumentSchema.index({ companyId: 1, claimId: 1, updatedAt: -1 }, { partialFilterExpression: { claimId: { $type: "objectId" } } });
 DocumentSchema.index({ companyId: 1, resourceId: 1, updatedAt: -1 }, { partialFilterExpression: { resourceId: { $type: "objectId" } } });
+// Client spec 21 Dec 2026 §2.6: expiry reminders of the company documents.
+DocumentSchema.index({ expiresAt: 1 }, { partialFilterExpression: { adminType: { $type: "string" }, deletedAt: null } });
 // M03-D29 (additive): the global Documents list (sorted by updatedAt) and the "storage key used once" check.
 DocumentSchema.index({ companyId: 1, updatedAt: -1 });
 DocumentSchema.index({ companyId: 1, "versions.storageKey": 1 });

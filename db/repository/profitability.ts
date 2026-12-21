@@ -511,3 +511,36 @@ export async function setUserHourlyCostRate(params: {
   return { success: true, data: { _id: String(existing._id), name: existing.name, hourlyCostRate: params.hourlyCostRate } };
 }
 
+/**
+ * Client spec 21 Dec 2026 §3.4: Settings › Users « Voir les prix ». false = the user never sees project prices
+ * (extra-work report, progress values, amendments…), null = the role decides. Audited.
+ */
+export async function setUserPriceVisibility(params: {
+  companyId: IdLike;
+  actorId: string;
+  userId: string;
+  canSeePrices: boolean | null;
+  ipAddress?: string | null;
+}): Promise<ProfitabilityRepoResult<{ _id: string; name: string; canSeePrices: boolean | null }>> {
+  if (!isValidId(params.userId)) return fail(404, "users.userNotFound");
+  await ConnectDb();
+  const companyId = oid(params.companyId);
+  const existing = await User.findOne({ _id: oid(params.userId), companyId }).select("_id name canSeePrices").lean<{ _id: ObjectIdT; name: string; canSeePrices?: boolean | null } | null>();
+  if (!existing) return fail(404, "users.userNotFound");
+  const previous = typeof existing.canSeePrices === "boolean" ? existing.canSeePrices : null;
+  if (previous !== params.canSeePrices) {
+    await User.updateOne({ _id: existing._id, companyId }, { $set: { canSeePrices: params.canSeePrices } });
+    await recordAuditLog({
+      entityType: "user",
+      entityId: String(existing._id),
+      companyId: String(companyId),
+      action: "updated",
+      fieldName: "canSeePrices",
+      oldValue: previous,
+      newValue: params.canSeePrices,
+      performedBy: params.actorId,
+      ipAddress: params.ipAddress ?? null,
+    });
+  }
+  return { success: true, data: { _id: String(existing._id), name: existing.name, canSeePrices: params.canSeePrices } };
+}

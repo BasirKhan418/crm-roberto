@@ -16,6 +16,8 @@ import { escapeRegex } from "@/lib/custom-fields/values";
 import { createI18nKey } from "@/lib/i18n/messages";
 import type { TenderSourceType, TenderStatus } from "@/lib/tenders/constants";
 import type { TenderDocumentInfo } from "@/lib/tenders/document-info";
+import type { TenderAcceptChannel, TenderAttachmentKind, TenderResponseStatus } from "@/lib/tenders/response";
+import type { TenderSubtotalKind, TenderZone } from "@/lib/tenders/zones";
 import {
   applyRowEdits,
   itemsMissingQuantity,
@@ -34,10 +36,10 @@ import type { TenderListQuery } from "@/validators/tender.schema";
 
 type IdLike = string | mongoose.Types.ObjectId;
 type ObjectIdT = mongoose.Types.ObjectId;
-type Failure = { success: false; status: number; message: string; field?: string; details?: Record<string, unknown> };
+export type Failure = { success: false; status: number; message: string; field?: string; details?: Record<string, unknown> };
 export type TenderResult<T> = { success: true; data: T } | Failure;
 
-const fail = (status: number, key: string, field?: string, details?: Record<string, unknown>): Failure => ({
+export const fail = (status: number, key: string, field?: string, details?: Record<string, unknown>): Failure => ({
   success: false,
   status,
   message: createI18nKey(key),
@@ -92,9 +94,59 @@ export type TenderRowRecord = {
    * valid line at 0 € that shows that word on the review screen, the quote and its PDF.
    */
   mention?: "pm" | "included" | null;
+  /** Client spec 21 Dec 2026 §2.4: an option printed « Variante ». */
+  variant?: boolean;
+  /** §2.3: « Marque et produit proposé » text and its « fiche technique à joindre » flag. */
+  proposedProduct?: string | null;
+  requiresDatasheet?: boolean;
+  /** §2.3: « À reporter » / « Report » / « TOTAL » rows (kind subtotal), never quote lines. */
+  subtotalKind?: TenderSubtotalKind | null;
+  /** §2.4: special line added on the response screen. */
+  addedByUser?: boolean;
 };
 
-export type TenderRecord = {
+export type TenderAttachmentRecord = {
+  attachmentId: string;
+  storageKey: string;
+  fileName: string;
+  mimeType: string;
+  sizeBytes: number;
+  kind: TenderAttachmentKind;
+  rowId: string | null;
+  uploadedAt: Date | null;
+  uploadedBy: ObjectIdT | null;
+};
+
+export type TenderStoredFile = { storageKey: string; fileName: string; mimeType: string; sizeBytes: number; generatedAt: Date | null };
+
+/** Client spec 21 Dec 2026 §2 (AO): the answer to the general contractor (absent on older tenders). */
+export type TenderResponseFields = {
+  responseStatus?: TenderResponseStatus | null;
+  response?: {
+    senderEmail?: string | null;
+    ccEmails?: string[];
+    contact?: { name?: string | null; email?: string | null; phone?: string | null } | null;
+    projectReference?: string | null;
+    siteLocation?: string | null;
+    lot?: string | null;
+    submissionDeadline?: Date | null;
+    plannedStartDate?: Date | null;
+    attachments?: TenderAttachmentRecord[];
+    deadlineReminders?: string[];
+  } | null;
+  zones?: TenderZone[];
+  zonesDetectedAt?: Date | null;
+  pricing?: { adjustmentPercent?: number; vatRate?: number; validityDays?: number; leadTime?: string | null; reservations?: string | null; updatedAt?: Date | null } | null;
+  pricedFile?: TenderStoredFile | null;
+  offerLetter?: TenderStoredFile | null;
+  answeredAt?: Date | null;
+  answerSendId?: ObjectIdT | null;
+  acceptance?: { channel?: TenderAcceptChannel | null; date?: Date | null; contactName?: string | null; note?: string | null; attachmentId?: string | null; recordedAt?: Date | null; recordedBy?: ObjectIdT | null } | null;
+  closure?: { reason?: string | null; at?: Date | null; by?: ObjectIdT | null } | null;
+  responseHistory?: Array<{ status: TenderResponseStatus; at: Date; by: ObjectIdT | null }>;
+};
+
+export type TenderRecord = TenderResponseFields & {
   _id: ObjectIdT;
   companyId: ObjectIdT;
   projectId: ObjectIdT | null;
@@ -137,12 +189,12 @@ export type TenderListItem = Omit<TenderRecord, "rows" | "rowsOriginal" | "delet
 
 /** Fields returned by the list (never the rows, the snapshot or the storage key). */
 const LIST_PROJECTION =
-  "_id companyId projectId clientId title original.fileName original.mimeType original.sizeBytes original.pageCount sourceType status extraction.progress extraction.error extraction.attempts stats quoteId validatedAt createdBy createdAt updatedAt";
+  "_id companyId projectId clientId title original.fileName original.mimeType original.sizeBytes original.pageCount sourceType status extraction.progress extraction.error extraction.attempts stats quoteId validatedAt createdBy createdAt updatedAt responseStatus response.submissionDeadline response.projectReference response.lot response.siteLocation answeredAt";
 
 // ── references ───────────────────────────────────────────────────────────────
 
 /** clientId / projectId must belong to the company; a project's client is used when no client is given. */
-async function resolveReferences(params: {
+export async function resolveReferences(params: {
   companyId: ObjectIdT;
   scope: TenantScope;
   clientId?: string | null;
@@ -183,6 +235,8 @@ export async function createTender(params: {
   original: TenderOriginal;
   sourceType: TenderSourceType;
   ipAddress?: string | null;
+  /** Client spec 21 Dec 2026 §2.2: information typed at import, and the attachments (already checked). */
+  response?: TenderResponseFields["response"];
 }): Promise<TenderResult<{ tender: TenderRecord; duplicateOf: string | null }>> {
   await ConnectDb();
   const companyId = oid(params.companyId);
@@ -203,6 +257,9 @@ export async function createTender(params: {
       original: params.original,
       sourceType: params.sourceType,
       status: "queued",
+      responseStatus: "received",
+      ...(params.response ? { response: params.response } : {}),
+      responseHistory: [{ status: "received", at: new Date(), by: oid(params.createdBy) }],
       createdBy: oid(params.createdBy),
     })
   ).toObject() as TenderRecord;
@@ -584,10 +641,21 @@ export function tenderRowsToQuoteLines(rows: readonly TenderRowRecord[], default
   return [...lines.slice(0, at + 1), summary, ...lines.slice(at + 1)];
 }
 
+/** Client spec 21 Dec 2026 §2.4: a mark-up of the answer (percentage > 0) applied to every priced article. */
+export function applyMarkUp<T extends { kind: string; unitPriceExcludingTax: number; baseUnitPriceExcludingTax: number }>(lines: T[], percent: number): T[] {
+  if (!(percent > 0)) return lines;
+  return lines.map((line) => {
+    if (line.kind !== "item" || !line.unitPriceExcludingTax) return line;
+    const price = Math.round((line.unitPriceExcludingTax * (100 + percent)) / 100);
+    return { ...line, unitPriceExcludingTax: price, baseUnitPriceExcludingTax: price };
+  });
+}
+
 function tenderRowsToQuoteLinesOnly(rows: readonly TenderRowRecord[], defaultVatRate: number) {
   const numbers = autoNumbers(rows);
   return rows
-    .filter((row) => !row.hidden)
+    // Client spec 21 Dec 2026 §2.3: « À reporter » / « Report » / « TOTAL » of the bordereau are never quote lines.
+    .filter((row) => !row.hidden && !(row.kind === "subtotal" && row.subtotalKind))
     .map((row) => {
       const number = row.number ?? numbers.get(row.rowId) ?? null;
       if (row.kind === "item" && row.option) {
@@ -621,7 +689,7 @@ const euros = (cents: number) => plainSpaces(new Intl.NumberFormat("fr-FR", { st
 const quantityText = (value: number) => plainSpaces(new Intl.NumberFormat("fr-FR", { maximumFractionDigits: 3 }).format(value));
 
 /** "Option : … — 420 m² × 64,00 € = 26 880,00 € HT (non comprise dans le total)". */
-export function optionLineText(row: Pick<TenderRowRecord, "description" | "quantity" | "unit" | "unitPriceExcludingTax">): string {
+export function optionLineText(row: Pick<TenderRowRecord, "description" | "quantity" | "unit" | "unitPriceExcludingTax"> & { variant?: boolean }): string {
   const price = row.unitPriceExcludingTax;
   const quantity = row.quantity;
   const amount =
@@ -630,7 +698,9 @@ export function optionLineText(row: Pick<TenderRowRecord, "description" | "quant
       : typeof price === "number"
         ? ` — ${euros(price)} HT`
         : "";
-  return `${row.description}${amount} (non comprise dans le total)`;
+  // Client spec 21 Dec 2026 §2.4: a « Variante » says so on the quote.
+  const label = row.variant && !/^variante\b/i.test(row.description.trim()) ? `Variante : ${row.description}` : row.description;
+  return `${label}${amount} (non comprise dans le total)`;
 }
 
 /** Client report B3: the document's discount as a percentage (« Remise 3 % », or its amount over the gross total). */
@@ -673,9 +743,12 @@ export async function validateTender(params: {
   if (missing.length > 0) return fail(400, "tenders.review.missingQuantities", "rows", { rowIds: missing });
   const unchecked = rowsToCheck(tender.rows);
   if (unchecked.length > 0) return fail(400, "tenders.review.rowsToCheck", "rows", { rowIds: unchecked });
-  const lines = tenderRowsToQuoteLines(tender.rows, params.input.defaultVatRate);
+  // Client spec 21 Dec 2026 §2.4 / §2.5: the global percentage of the answer goes with the prices to the quote — a
+  // discount (negative) becomes its overall discount, a mark-up (positive) is in the unit prices.
+  const adjustment = Number(tender.pricing?.adjustmentPercent ?? 0);
+  const lines = applyMarkUp(tenderRowsToQuoteLines(tender.rows, params.input.defaultVatRate), adjustment > 0 ? adjustment : 0);
   // Client report 17 Dec 2026 B3/B4: the document's commercial discount is the quote's overall discount.
-  const discount = documentDiscountPercent(tender.documentInfo ?? null);
+  const discount = adjustment < 0 ? -adjustment : documentDiscountPercent(tender.documentInfo ?? null);
   const globalDiscountPercent = discount !== null && discount > 0 && discount < 100 ? Math.round(discount * 100) / 100 : 0;
   if (lines.length === 0) return fail(400, "tenders.review.noLines", "rows");
 

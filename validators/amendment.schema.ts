@@ -79,6 +79,11 @@ export const reportAmendmentSchema = z
             description: z.string({ message: i18nKey("amendments.validation.descriptionRequired") }).trim().min(1, i18nKey("amendments.validation.descriptionRequired")).max(4000, i18nKey("amendments.validation.descriptionTooLong")),
             unit: z.preprocess(emptyToNull, z.string().trim().max(20, i18nKey("amendments.validation.unitTooLong")).nullable().optional()),
             quantity: z.preprocess((value) => decimal(emptyToNull(value)), z.number({ message: i18nKey("amendments.validation.invalidQuantity") }).finite().min(0, i18nKey("amendments.validation.invalidQuantity")).max(1_000_000_000, i18nKey("amendments.validation.invalidQuantity")).nullable().optional()),
+            // Client spec 21 Dec 2026 §3.4: price excl. VAT in cents (kept only from a caller who may see prices),
+            // the catalogue item it came from, and the contract line it extends (an overrun).
+            unitPriceExclTax: z.number({ message: i18nKey("amendments.validation.invalidPrice") }).int(i18nKey("amendments.validation.invalidPrice")).min(0, i18nKey("amendments.validation.invalidPrice")).max(100_000_000_000, i18nKey("amendments.validation.invalidPrice")).nullable().optional(),
+            catalogueItemId: z.preprocess(emptyToNull, objectId.nullable().optional()),
+            workItemId: z.preprocess(emptyToNull, objectId.nullable().optional()),
           })
           .strip()
       )

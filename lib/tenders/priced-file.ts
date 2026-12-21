@@ -1,0 +1,366 @@
+/**
+ * Client spec 21 Dec 2026 §2.4: the priced bordereau, built from a COPY of the original document (the original stays
+ * untouched in storage):
+ *  - PDF: each zone's value is drawn at its place on the page (pdf-lib). Zones the extraction found on dotted fields
+ *    are first covered with white (the dots), zones the user placed are not (they may overlap printed text). Amounts
+ *    are right-aligned, words and products left-aligned; the text shrinks to fit the zone.
+ *  - Image (photo / scan sent as JPG / PNG): a PDF page of the image's size, then the same stamping.
+ *  - Excel (.xlsx / .xlsm): the unit price and the line total are written into the cells of the price columns, by
+ *    editing the sheet XML (styles, formulas, merged cells and the other sheets are kept). .xls / .csv: rewritten
+ *    through SheetJS in the same format.
+ *  - Word (.docx): the empty / dotted price cells of the tables are filled, rows matched by their position number.
+ * Server only.
+ */
+import JSZip from "jszip";
+import { PDFDocument, rgb, StandardFonts, type PDFFont } from "pdf-lib";
+import * as XLSX from "xlsx";
+
+import { computeTenderPricing, formatEuros, zoneText, type PricingRow, type PricingSettings } from "@/lib/tenders/pricing";
+import { isDottedField, type TenderZone } from "@/lib/tenders/zones";
+
+export type PricedFileInput = {
+  bytes: Uint8Array;
+  mimeType: string;
+  fileName: string;
+  rows: readonly (PricingRow & { sourceRef?: { page?: number | null; sheet?: string | null; cell?: string | null; line?: number | null } | null })[];
+  zones: readonly TenderZone[];
+  settings?: PricingSettings;
+  columnMap?: unknown;
+};
+
+export type PricedFile = { bytes: Buffer; mimeType: string; fileName: string; written: number; skipped: number };
+
+const XLSX_MIME = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
+const DOCX_MIME = "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
+const NUMERIC_ZONES = new Set(["unit_price", "line_total", "carry_forward", "carried", "total"]);
+
+export function pricedFileName(fileName: string, extension?: string): string {
+  const dot = fileName.lastIndexOf(".");
+  const base = dot > 0 ? fileName.slice(0, dot) : fileName;
+  const ext = extension ?? (dot > 0 ? fileName.slice(dot + 1) : "pdf");
+  return `${base} - chiffré.${ext}`;
+}
+
+function extensionOf(fileName: string): string {
+  return fileName.toLowerCase().split(".").pop() ?? "";
+}
+
+export async function buildPricedFile(input: PricedFileInput): Promise<PricedFile> {
+  const ext = extensionOf(input.fileName);
+  if (input.mimeType === "application/pdf" || ext === "pdf") return stampPdf(input);
+  if (input.mimeType.startsWith("image/")) return stampImage(input);
+  if (ext === "xlsx" || ext === "xlsm" || input.mimeType === XLSX_MIME) return fillXlsx(input);
+  if (ext === "xls" || ext === "csv" || input.mimeType === "text/csv" || input.mimeType === "application/vnd.ms-excel") return fillSheetJs(input, ext === "csv" ? "csv" : "xls");
+  if (ext === "docx" || input.mimeType === DOCX_MIME) return fillDocx(input);
+  throw new Error("unsupported_priced_format");
+}
+
+// ── PDF ──────────────────────────────────────────────────────────────────────────────────────────────────────────
+
+/** Characters the standard font cannot draw are replaced (no crash on « ≥ », emoji, narrow spaces…). */
+export function safeText(font: PDFFont, text: string): string {
+  const supported = new Set(font.getCharacterSet());
+  return Array.from(text.replace(/[\u00a0\u202f\u2009]/g, " "))
+    .map((char) => (supported.has(char.codePointAt(0) ?? 0) ? char : "?"))
+    .join("");
+}
+
+/** The font size that fits the text in the zone (from the zone's own size, at most 10 pt, at least 4 pt). */
+export function fitFontSize(font: PDFFont, text: string, width: number, height: number, preferred?: number | null): number {
+  let size = Math.min(preferred ?? 10, Math.max(4, height * 0.8), 14);
+  while (size > 4 && font.widthOfTextAtSize(text, size) > width - 2) size -= 0.25;
+  return Math.max(4, size);
+}
+
+type Placement = { pageIndex: number; zone: TenderZone; text: string };
+
+function zonePlacements(input: PricedFileInput): { placements: Placement[]; skipped: number } {
+  const pricing = computeTenderPricing(input.rows, input.zones, input.settings);
+  const rowById = new Map(input.rows.map((row) => [row.rowId, row] as const));
+  const placements: Placement[] = [];
+  let skipped = 0;
+  for (const zone of input.zones) {
+    const text = zoneText(zone, rowById, pricing);
+    if (!text) {
+      skipped += 1;
+      continue;
+    }
+    placements.push({ pageIndex: zone.page - 1, zone, text });
+  }
+  return { placements, skipped };
+}
+
+async function stampDocument(document: PDFDocument, input: PricedFileInput): Promise<{ written: number; skipped: number }> {
+  const font = await document.embedFont(StandardFonts.Helvetica);
+  const pages = document.getPages();
+  const { placements, skipped } = zonePlacements(input);
+  let written = 0;
+  let outside = 0;
+  for (const { pageIndex, zone, text } of placements) {
+    const page = pages[pageIndex];
+    if (!page) {
+      outside += 1;
+      continue;
+    }
+    const crop = page.getCropBox();
+    const [x, top, width, height] = zone.bbox;
+    // The zone is measured from the top-left corner of the visible page; pdf-lib draws from the bottom-left.
+    const left = crop.x + x;
+    const bottom = crop.y + crop.height - top - height;
+    if (!zone.userPlaced) page.drawRectangle({ x: left, y: bottom, width, height, color: rgb(1, 1, 1) });
+    const clean = safeText(font, text);
+    const size = fitFontSize(font, clean, width, height, zone.fontSize);
+    const textWidth = font.widthOfTextAtSize(clean, size);
+    const drawX = NUMERIC_ZONES.has(zone.kind) ? left + Math.max(1, width - textWidth - 1) : left + 1;
+    const drawY = bottom + Math.max(0.5, (height - size * 0.72) / 2);
+    page.drawText(clean, { x: drawX, y: drawY, size, font, color: rgb(0.05, 0.1, 0.35) });
+    written += 1;
+  }
+  return { written, skipped: skipped + outside };
+}
+
+async function stampPdf(input: PricedFileInput): Promise<PricedFile> {
+  const document = await PDFDocument.load(input.bytes, { ignoreEncryption: true, updateMetadata: false });
+  const { written, skipped } = await stampDocument(document, input);
+  return { bytes: Buffer.from(await document.save()), mimeType: "application/pdf", fileName: pricedFileName(input.fileName, "pdf"), written, skipped };
+}
+
+async function stampImage(input: PricedFileInput): Promise<PricedFile> {
+  const document = await PDFDocument.create();
+  const image = input.mimeType === "image/png" ? await document.embedPng(input.bytes) : await document.embedJpg(input.bytes);
+  const page = document.addPage([image.width, image.height]);
+  page.drawImage(image, { x: 0, y: 0, width: image.width, height: image.height });
+  const { written, skipped } = await stampDocument(document, input);
+  return { bytes: Buffer.from(await document.save()), mimeType: "application/pdf", fileName: pricedFileName(input.fileName, "pdf"), written, skipped };
+}
+
+// ── Excel ────────────────────────────────────────────────────────────────────────────────────────────────────────
+
+type CellWrite = { sheet: string; cell: string; value: number | string };
+
+function sheetColumns(columnMap: unknown, sheet: string): { unitPrice?: string; total?: string } {
+  if (!columnMap || typeof columnMap !== "object") return {};
+  const entry = (columnMap as Record<string, unknown>)[sheet];
+  if (!entry || typeof entry !== "object") return {};
+  const map = entry as Record<string, unknown>;
+  return {
+    unitPrice: typeof map.unitPrice === "string" ? map.unitPrice : undefined,
+    total: typeof map.total === "string" ? map.total : undefined,
+  };
+}
+
+/** The cells to write: unit price and line total of every priced article, in the columns the extraction found. */
+export function sheetCellWrites(input: PricedFileInput): { writes: CellWrite[]; skipped: number } {
+  const pricing = computeTenderPricing(input.rows, input.zones, input.settings);
+  const writes: CellWrite[] = [];
+  let skipped = 0;
+  for (const row of input.rows) {
+    if (row.kind !== "item" || row.hidden || row.addedByUser) continue;
+    const sheet = row.sourceRef?.sheet;
+    const line = row.sourceRef?.line;
+    if (!sheet || !line) {
+      skipped += 1;
+      continue;
+    }
+    const columns = sheetColumns(input.columnMap, sheet);
+    const mention = row.mention === "pm" ? "PM" : row.mention === "included" ? "Inclus" : null;
+    const unit = mention ?? (typeof row.unitPriceExcludingTax === "number" ? row.unitPriceExcludingTax / 100 : null);
+    const total = mention ?? (typeof pricing.lineTotals[row.rowId] === "number" ? (pricing.lineTotals[row.rowId] as number) / 100 : null);
+    if (unit === null || (!columns.unitPrice && !columns.total)) {
+      skipped += 1;
+      continue;
+    }
+    if (columns.unitPrice) writes.push({ sheet, cell: `${columns.unitPrice}${line}`, value: unit });
+    if (columns.total && total !== null) writes.push({ sheet, cell: `${columns.total}${line}`, value: total });
+  }
+  return { writes, skipped };
+}
+
+function escapeXml(value: string): string {
+  return value.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+}
+
+function columnIndex(cell: string): number {
+  const letters = /^[A-Z]+/.exec(cell)?.[0] ?? "A";
+  return Array.from(letters).reduce((total, char) => total * 26 + (char.charCodeAt(0) - 64), 0);
+}
+
+function cellXml(ref: string, value: number | string, style: string | null): string {
+  const s = style ? ` s="${style}"` : "";
+  return typeof value === "number"
+    ? `<c r="${ref}"${s}><v>${Math.round(value * 100) / 100}</v></c>`
+    : `<c r="${ref}"${s} t="inlineStr"><is><t>${escapeXml(value)}</t></is></c>`;
+}
+
+/** Writes one value into a sheet's XML: replaces the cell (keeping its style) or inserts it in column order. */
+export function writeSheetCell(xml: string, ref: string, value: number | string): string {
+  const rowNumber = /\d+$/.exec(ref)?.[0] ?? "1";
+  const cellPattern = new RegExp(`<c r="${ref}"(\\s[^>]*)?(/>|>[\\s\\S]*?</c>)`);
+  const existing = cellPattern.exec(xml);
+  if (existing) {
+    const style = /\ss="(\d+)"/.exec(existing[1] ?? "")?.[1] ?? null;
+    return xml.replace(cellPattern, cellXml(ref, value, style));
+  }
+  const rowPattern = new RegExp(`<row r="${rowNumber}"(\\s[^>]*)?(/>|>([\\s\\S]*?)</row>)`);
+  const row = rowPattern.exec(xml);
+  if (!row) {
+    // No row element yet: insert one before the first row with a higher number (or at the end of sheetData).
+    const rows = [...xml.matchAll(/<row r="(\d+)"/g)];
+    const next = rows.find((match) => Number(match[1]) > Number(rowNumber));
+    const element = `<row r="${rowNumber}">${cellXml(ref, value, null)}</row>`;
+    if (next?.index !== undefined) return xml.slice(0, next.index) + element + xml.slice(next.index);
+    return xml.replace(/<\/sheetData>/, `${element}</sheetData>`).replace(/<sheetData\/>/, `<sheetData>${element}</sheetData>`);
+  }
+  const attributes = row[1] ?? "";
+  const inner = row[3] ?? "";
+  const cells = [...inner.matchAll(/<c r="([A-Z]+)\d+"/g)];
+  const after = cells.find((match) => columnIndex(match[1]) > columnIndex(ref));
+  const insertion = cellXml(ref, value, null);
+  const newInner = after?.index !== undefined ? inner.slice(0, after.index) + insertion + inner.slice(after.index) : inner + insertion;
+  return xml.replace(rowPattern, `<row r="${rowNumber}"${attributes}>${newInner}</row>`);
+}
+
+async function fillXlsx(input: PricedFileInput): Promise<PricedFile> {
+  const zip = await JSZip.loadAsync(input.bytes);
+  const workbook = (await zip.file("xl/workbook.xml")?.async("string")) ?? "";
+  const rels = (await zip.file("xl/_rels/workbook.xml.rels")?.async("string")) ?? "";
+  const targets = new Map<string, string>();
+  for (const match of rels.matchAll(/<Relationship\s[^>]*>/g)) {
+    const id = /\sId="([^"]+)"/.exec(match[0])?.[1];
+    const target = /\sTarget="([^"]+)"/.exec(match[0])?.[1];
+    if (id && target) targets.set(id, target.startsWith("/") ? target.slice(1) : `xl/${target}`);
+  }
+  const sheetPaths = new Map<string, string>();
+  for (const match of workbook.matchAll(/<sheet\s[^>]*>/g)) {
+    const name = /\sname="([^"]+)"/.exec(match[0])?.[1];
+    const id = /\sr:id="([^"]+)"/.exec(match[0])?.[1];
+    const path = id ? targets.get(id) : undefined;
+    if (name && path) sheetPaths.set(name.replace(/&amp;/g, "&").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"'), path);
+  }
+  const { writes, skipped } = sheetCellWrites(input);
+  const bySheet = new Map<string, CellWrite[]>();
+  for (const write of writes) bySheet.set(write.sheet, [...(bySheet.get(write.sheet) ?? []), write]);
+  let written = 0;
+  for (const [sheet, sheetWrites] of bySheet) {
+    const path = sheetPaths.get(sheet);
+    const file = path ? zip.file(path) : null;
+    if (!path || !file) continue;
+    let xml = await file.async("string");
+    for (const write of sheetWrites) {
+      xml = writeSheetCell(xml, write.cell, write.value);
+      written += 1;
+    }
+    zip.file(path, xml);
+  }
+  // Formulas depending on the new values are recalculated when the file is opened.
+  const calc = await zip.file("xl/workbook.xml")?.async("string");
+  if (calc && !/fullCalcOnLoad/.test(calc)) {
+    zip.file("xl/workbook.xml", /<calcPr\b/.test(calc) ? calc.replace(/<calcPr\b/, '<calcPr fullCalcOnLoad="1"') : calc.replace(/<\/workbook>/, '<calcPr fullCalcOnLoad="1"/></workbook>'));
+  }
+  const bytes = await zip.generateAsync({ type: "nodebuffer", compression: "DEFLATE" });
+  return { bytes, mimeType: input.mimeType === "application/octet-stream" ? XLSX_MIME : input.mimeType, fileName: pricedFileName(input.fileName), written, skipped };
+}
+
+async function fillSheetJs(input: PricedFileInput, bookType: "xls" | "csv"): Promise<PricedFile> {
+  const workbook = XLSX.read(input.bytes, { type: "array", cellStyles: true });
+  const { writes, skipped } = sheetCellWrites(input);
+  let written = 0;
+  for (const write of writes) {
+    const sheet = workbook.Sheets[write.sheet];
+    if (!sheet) continue;
+    XLSX.utils.sheet_add_aoa(sheet, [[write.value]], { origin: write.cell });
+    written += 1;
+  }
+  const bytes = Buffer.from(XLSX.write(workbook, { type: "buffer", bookType }) as Buffer);
+  return { bytes, mimeType: bookType === "csv" ? "text/csv" : "application/vnd.ms-excel", fileName: pricedFileName(input.fileName), written, skipped };
+}
+
+// ── Word ─────────────────────────────────────────────────────────────────────────────────────────────────────────
+
+function cellText(cellXmlValue: string): string {
+  return [...cellXmlValue.matchAll(/<w:t(?:\s[^>]*)?>([^<]*)<\/w:t>/g)]
+    .map((match) => match[1])
+    .join("")
+    .replace(/&amp;/g, "&")
+    .replace(/&lt;/g, "<")
+    .replace(/&gt;/g, ">")
+    .trim();
+}
+
+function setCellText(cellXmlValue: string, value: string): string {
+  const paragraph = /<w:p(?:\s[^>]*)?>[\s\S]*?<\/w:p>|<w:p\s*\/>/.exec(cellXmlValue);
+  const run = `<w:r><w:t xml:space="preserve">${escapeXml(value)}</w:t></w:r>`;
+  if (!paragraph) return cellXmlValue.replace(/<\/w:tc>$/, `<w:p>${run}</w:p></w:tc>`);
+  const pPr = /<w:pPr>[\s\S]*?<\/w:pPr>/.exec(paragraph[0])?.[0] ?? "";
+  const open = /^<w:p(?:\s[^>/]*)?/.exec(paragraph[0])?.[0] ?? "<w:p";
+  const rPr = /<w:rPr>[\s\S]*?<\/w:rPr>/.exec(paragraph[0].replace(pPr, ""))?.[0] ?? "";
+  const runWithStyle = `<w:r>${rPr}<w:t xml:space="preserve">${escapeXml(value)}</w:t></w:r>`;
+  return cellXmlValue.replace(paragraph[0], `${open}>${pPr}${rPr ? runWithStyle : run}</w:p>`);
+}
+
+const EMPTY_OR_DOTS = (text: string) => text === "" || isDottedField(text) || /^[.…\s_€]+$/.test(text);
+
+/** Fills the price cells of the Word tables: rows found by their position number (first cells of the row). */
+export function fillDocumentXml(xml: string, input: PricedFileInput): { xml: string; written: number } {
+  const pricing = computeTenderPricing(input.rows, input.zones, input.settings);
+  const byNumber = new Map<string, PricingRow>();
+  for (const row of input.rows) if (row.kind === "item" && !row.hidden && row.number) byNumber.set(row.number.trim().replace(/\.$/, ""), row);
+  let written = 0;
+  const result = xml.replace(/<w:tbl>[\s\S]*?<\/w:tbl>/g, (table) => {
+    const rows = [...table.matchAll(/<w:tr[\s>][\s\S]*?<\/w:tr>/g)].map((match) => match[0]);
+    // Header row: the columns named « P.U. / Prix unitaire » and « Montant / Prix total / Total ».
+    let unitColumn = -1;
+    let totalColumn = -1;
+    for (const row of rows) {
+      const texts = [...row.matchAll(/<w:tc[\s>][\s\S]*?<\/w:tc>/g)].map((cell) => cellText(cell[0]).toLowerCase());
+      const unit = texts.findIndex((text) => /p\.?\s?u\.?\b|prix\s+unit/.test(text));
+      const total = texts.findIndex((text, index) => index !== unit && /montant|prix\s+total|\btotal\b/.test(text));
+      if (unit >= 0 || total >= 0) {
+        unitColumn = unit;
+        totalColumn = total;
+        break;
+      }
+    }
+    let newTable = table;
+    for (const row of rows) {
+      const cells = [...row.matchAll(/<w:tc[\s>][\s\S]*?<\/w:tc>/g)].map((cell) => cell[0]);
+      const texts = cells.map(cellText);
+      const numberCell = texts.slice(0, 2).find((text) => byNumber.has(text.replace(/\.$/, "")));
+      const tenderRow = numberCell ? byNumber.get(numberCell.replace(/\.$/, "")) : undefined;
+      if (!tenderRow) continue;
+      const mention = tenderRow.mention === "pm" ? "PM" : tenderRow.mention === "included" ? "Inclus" : null;
+      const unitText = mention ?? (typeof tenderRow.unitPriceExcludingTax === "number" ? formatEuros(tenderRow.unitPriceExcludingTax) : null);
+      const totalCents = pricing.lineTotals[tenderRow.rowId];
+      const totalText = mention ?? (typeof totalCents === "number" ? formatEuros(totalCents) : null);
+      if (!unitText) continue;
+      let targets: number[] = [];
+      if (unitColumn >= 0 || totalColumn >= 0) targets = [unitColumn, totalColumn];
+      else {
+        const empty = texts.map((text, index) => (index > 1 && EMPTY_OR_DOTS(text) ? index : -1)).filter((index) => index >= 0);
+        targets = empty.length >= 2 ? empty.slice(-2) : [-1, empty[0] ?? -1];
+      }
+      let newRow = row;
+      const values = [unitText, totalText];
+      targets.forEach((column, position) => {
+        const value = values[position];
+        if (column < 0 || !value || !cells[column]) return;
+        newRow = newRow.replace(cells[column], setCellText(cells[column], value));
+        written += 1;
+      });
+      newTable = newTable.replace(row, newRow);
+    }
+    return newTable;
+  });
+  return { xml: result, written };
+}
+
+async function fillDocx(input: PricedFileInput): Promise<PricedFile> {
+  const zip = await JSZip.loadAsync(input.bytes);
+  const document = await zip.file("word/document.xml")?.async("string");
+  if (!document) throw new Error("unsupported_priced_format");
+  const { xml, written } = fillDocumentXml(document, input);
+  zip.file("word/document.xml", xml);
+  const bytes = await zip.generateAsync({ type: "nodebuffer", compression: "DEFLATE" });
+  const items = input.rows.filter((row) => row.kind === "item" && !row.hidden && !row.addedByUser).length;
+  return { bytes, mimeType: DOCX_MIME, fileName: pricedFileName(input.fileName), written, skipped: Math.max(0, items - Math.ceil(written / 2)) };
+}

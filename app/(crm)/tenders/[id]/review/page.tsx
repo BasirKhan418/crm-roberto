@@ -4,7 +4,7 @@ import Link from 'next/link';
 import { useParams, useRouter } from 'next/navigation';
 import { useEffect, useState } from 'react';
 
-import { ArrowLeftIcon, DownloadIcon, Loader2Icon, RotateCcwIcon, Trash2Icon } from 'lucide-react';
+import { ArrowLeftIcon, DownloadIcon, Loader2Icon, RotateCcwIcon, SendIcon, Trash2Icon } from 'lucide-react';
 import { toast } from 'sonner';
 
 import CrmShell from '@/components/crm-shell';
@@ -214,7 +214,18 @@ export default function TenderReviewPage() {
 
   return (
     <CrmShell title={title}>
-      {deleteButton ? <div className="mb-2 flex justify-end">{deleteButton}</div> : null}
+      <div className="mb-2 flex flex-wrap justify-end gap-2">
+        {/* Client spec 21 Dec 2026 §2.1: the answer to the general contractor comes before the quote. */}
+        {tender.status === 'review' ? (
+          <Button asChild className="min-h-11 sm:min-h-9">
+            <Link href={`/tenders/${tender._id}/respond`} data-testid="review-respond">
+              <SendIcon className="size-4" aria-hidden />
+              {translate(locale, 'tenderResponse.respond.title')}
+            </Link>
+          </Button>
+        ) : null}
+        {deleteButton}
+      </div>
       {deleteDialog}
       {tender.status === 'validated' ? (
         <div className="mb-3 flex flex-col gap-2 rounded-2xl border border-emerald-200 bg-emerald-50 p-4 sm:flex-row sm:items-center sm:justify-between dark:border-emerald-900 dark:bg-emerald-950/40" data-testid="review-validated">
@@ -237,6 +248,7 @@ export default function TenderReviewPage() {
         canValidate={access('tenders', 'create') && access('quotes', 'create')}
         canViewProjects={access('projects', 'view')}
         defaultVatRate={defaults?.defaults.defaultVatRate ?? FALLBACK_VAT_RATE}
+        respondHref={tender.status === 'review' ? `/tenders/${tender._id}/respond` : undefined}
         onReload={async () => {
           await mutate();
           setReloads((value) => value + 1);

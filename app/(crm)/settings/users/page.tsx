@@ -26,6 +26,7 @@ import { resolveTranslatedError, resolveTranslatedText } from '@/lib/i18n/messag
 import { hasModuleActionAccess } from '@/lib/route-access';
 import { COMPANY_ASSIGNABLE_ROLES } from '@/lib/permissions';
 import { UserCostRateCell } from '@/components/settings/UserCostRateCell';
+import { UserPriceVisibilityCell } from '@/components/settings/UserPriceVisibilityCell';
 import { localizeServerMessage } from "@/lib/i18n/client-locale";
 
 type CompanyUser = {
@@ -41,6 +42,7 @@ type CompanyUser = {
   accessRevokedAt?: string | null;
   /** M03/F6: EUR/h, sent only with projectFinancials:view (M03-D42). */
   hourlyCostRate?: number | null;
+  canSeePrices?: boolean | null;
 };
 
 type InviteFormState = {
@@ -110,6 +112,7 @@ const texts = {
     statusColumn: 'Status',
     invitationColumn: 'Invitation',
     hourlyCostColumn: 'Hourly cost',
+    pricesColumn: 'Sees prices',
     actionsColumn: 'Actions',
     suspend: 'Suspend',
     activate: 'Activate',
@@ -171,6 +174,7 @@ const texts = {
     statusColumn: 'Statut',
     invitationColumn: 'Invitation',
     hourlyCostColumn: 'Coût horaire',
+    pricesColumn: 'Voir les prix',
     actionsColumn: 'Actions',
     suspend: 'Suspendre',
     activate: 'Activer',
@@ -543,6 +547,7 @@ export default function SettingsUsersPage() {
                     <th className="px-2 py-2">{t.statusColumn}</th>
                     <th className="px-2 py-2">{t.invitationColumn}</th>
                     {canEditCostRates ? <th className="px-2 py-2">{t.hourlyCostColumn}</th> : null}
+                    {canEditCostRates ? <th className="px-2 py-2">{t.pricesColumn}</th> : null}
                     <th className="px-2 py-2 text-right">{t.actionsColumn}</th>
                   </tr>
                 </thead>
@@ -583,6 +588,18 @@ export default function SettingsUsersPage() {
                               value={companyUser.hourlyCostRate}
                               onSaved={(rate) =>
                                 setUsers((current) => current.map((row) => (row._id === companyUser._id ? { ...row, hourlyCostRate: rate } : row)))
+                              }
+                            />
+                          </td>
+                        ) : null}
+                        {canEditCostRates ? (
+                          <td className="px-2 py-3">
+                            <UserPriceVisibilityCell
+                              userId={companyUser._id}
+                              name={companyUser.name || companyUser.email}
+                              value={companyUser.canSeePrices}
+                              onSaved={(value) =>
+                                setUsers((current) => current.map((row) => (row._id === companyUser._id ? { ...row, canSeePrices: value } : row)))
                               }
                             />
                           </td>

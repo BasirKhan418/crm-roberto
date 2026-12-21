@@ -14,8 +14,7 @@ import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { apiFieldErrors, apiMessageText } from '@/hooks/business-query';
 import { recordProgress } from '@/hooks/useProjectProgress';
-import type { ProgressMode } from '@/lib/construction/constants';
-import { QUICK_PERCENTS, checkProgressInput, type ProgressSummaryRow } from '@/lib/construction/ui-progress';
+import { QUICK_PERCENTS, checkProgressInput, defaultInputMode, isLumpSum, type ProgressInputMode, type ProgressSummaryRow } from '@/lib/construction/ui-progress';
 import { translate } from '@/lib/i18n/messages';
 import { formatQuantity, formatQuantityWithUnit, toDecimalText } from '@/lib/materials/ui-format';
 import { cn } from '@/lib/utils';
@@ -41,7 +40,8 @@ export function ProgressEntryPanel({
   allowOverrun: boolean;
   onOpenChange: (open: boolean) => void;
   onSaved: () => void;
-  onReportExtraWork: (() => void) | null;
+  /** Client spec 21 Dec 2026 §3.1: the overrun opens the extra-work report for this line (pre-filled). */
+  onReportExtraWork: ((item: ProgressSummaryRow, extraQuantity: number | null) => void) | null;
 }) {
   const { locale } = useLocale();
   const title = translate(locale, 'progress.ui.recordTitle');
@@ -52,10 +52,13 @@ export function ProgressEntryPanel({
   );
 }
 
-function EntryForm({ projectId, item, allowOverrun, onSaved, onReportExtraWork }: { projectId: string; item: ProgressSummaryRow; allowOverrun: boolean; onSaved: () => void; onReportExtraWork: (() => void) | null }) {
+function EntryForm({ projectId, item, allowOverrun, onSaved, onReportExtraWork }: { projectId: string; item: ProgressSummaryRow; allowOverrun: boolean; onSaved: () => void; onReportExtraWork: ((item: ProgressSummaryRow, extraQuantity: number | null) => void) | null }) {
   const { locale } = useLocale();
   const t = (key: string, vars?: Record<string, string | number>) => translate(locale, `progress.ui.${key}`, vars);
-  const [mode, setMode] = useState<ProgressMode>('percent');
+  // Client spec 21 Dec 2026 §3.1: « + quantité du jour » by default; a lump-sum line in %.
+  const lumpSum = isLumpSum(item.unit, item.contractQuantity);
+  const modes: ProgressInputMode[] = lumpSum ? ['percent'] : ['today', 'quantity', 'percent'];
+  const [mode, setMode] = useState<ProgressInputMode>(() => defaultInputMode(item));
   const [text, setText] = useState('');
   const [note, setNote] = useState('');
   const [mediaIds, setMediaIds] = useState<string[]>([]);
@@ -70,17 +73,20 @@ function EntryForm({ projectId, item, allowOverrun, onSaved, onReportExtraWork }
   const errorText = serverError ?? checkMessage;
   const overrunBlocked = check.state === 'invalid' && check.messageKey === 'progress.ui.overrunBlocked';
 
-  function switchMode(next: ProgressMode) {
+  function switchMode(next: ProgressInputMode) {
     if (next === mode) return;
     setServerError(null);
     // Keep the typed amount meaningful: convert the current valid value to the other mode.
-    if (check.state === 'ok') setText(toDecimalText(next === 'percent' ? check.cumulativePercent : check.cumulativeQuantity, locale));
+    if (check.state === 'ok') {
+      const converted = next === 'percent' ? check.cumulativePercent : next === 'quantity' ? check.cumulativeQuantity : Math.max(0, check.cumulativeQuantity - item.completedQuantity);
+      setText(toDecimalText(converted, locale));
+    }
     setMode(next);
   }
 
   async function save() {
     if (check.state !== 'ok') return;
-    const body = { mode, value: check.value, note: note.trim() || null, ...(mediaIds.length > 0 ? { mediaIds } : {}) };
+    const body = { mode: check.send.mode, value: check.send.value, note: note.trim() || null, ...(mediaIds.length > 0 ? { mediaIds } : {}) };
     const parsed = recordProgressSchema.safeParse(body);
     if (!parsed.success) {
       setServerError(apiMessageText(locale, parsed.error.issues[0]?.message));
@@ -117,8 +123,8 @@ function EntryForm({ projectId, item, allowOverrun, onSaved, onReportExtraWork }
           <span id="progress-mode-label" className="text-sm font-medium">
             {t('modeLabel')}
           </span>
-          <div role="group" aria-labelledby="progress-mode-label" className="grid grid-cols-2 gap-1 rounded-lg border bg-muted p-1">
-            {(['percent', 'quantity'] as const).map((value) => (
+          <div role="group" aria-labelledby="progress-mode-label" className={cn('grid gap-1 rounded-lg border bg-muted p-1', modes.length === 3 ? 'grid-cols-3' : 'grid-cols-1')}>
+            {modes.map((value) => (
               <button
                 key={value}
                 type="button"
@@ -127,13 +133,15 @@ function EntryForm({ projectId, item, allowOverrun, onSaved, onReportExtraWork }
                 className={cn('min-h-11 rounded-md text-sm font-medium focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none', mode === value ? 'bg-primary text-primary-foreground shadow-sm' : 'bg-background text-foreground hover:bg-accent')}
                 data-testid={`progress-mode-${value}`}
               >
-                {value === 'percent' ? t('modePercent') : t('modeQuantity')}
+                {value === 'percent' ? t('modePercent') : value === 'today' ? t('modeToday') : t('modeTotal')}
               </button>
             ))}
           </div>
         </div>
         <div className="space-y-1.5">
-          <Label htmlFor="progress-drawer-input">{mode === 'percent' ? t('valuePercent') : unit ? t('valueQuantity', { unit }) : t('valueQuantityNoUnit')}</Label>
+          <Label htmlFor="progress-drawer-input">
+            {mode === 'percent' ? t('valuePercent') : mode === 'today' ? (unit ? t('valueToday', { unit }) : t('valueTodayNoUnit')) : unit ? t('valueQuantity', { unit }) : t('valueQuantityNoUnit')}
+          </Label>
           <Input
             id="progress-drawer-input"
             inputMode="decimal"
@@ -155,10 +163,21 @@ function EntryForm({ projectId, item, allowOverrun, onSaved, onReportExtraWork }
                 {t('alreadyInvoiced', { quantity: qty(item.invoicedQuantity) })}
               </p>
             ) : null}
-            {check.state === 'ok' && check.overrun ? (
-              <p className="rounded-md border border-amber-300 bg-amber-50 p-2 text-sm text-amber-900" data-testid="progress-drawer-overrun-warning">
-                {t('overrunWarning', { quantity: qty(item.contractQuantity) })}
+            {check.state === 'ok' && mode !== 'percent' ? (
+              <p className="text-sm text-muted-foreground tabular-nums" data-testid="progress-drawer-after">
+                {t('afterSave', { done: qty(check.cumulativeQuantity), remaining: qty(Math.max(0, item.contractQuantity - check.cumulativeQuantity)), percent: formatQuantity(locale, check.cumulativePercent) })}
               </p>
+            ) : null}
+            {check.state === 'ok' && check.overrun ? (
+              <div className="space-y-2 rounded-md border border-amber-300 bg-amber-50 p-2 text-sm text-amber-900" data-testid="progress-drawer-overrun-warning">
+                <p className="font-medium">{t('overrunDone', { done: qty(check.cumulativeQuantity), planned: qty(item.contractQuantity) })}</p>
+                <p>{t('overrunWarning', { quantity: qty(item.contractQuantity) })}</p>
+                {onReportExtraWork ? (
+                  <Button type="button" variant="outline" size="sm" className="min-h-11 bg-white" onClick={() => onReportExtraWork(item, Math.max(0, check.cumulativeQuantity - item.contractQuantity))} data-testid="progress-drawer-overrun-report">
+                    {t('reportExtraWork')}
+                  </Button>
+                ) : null}
+              </div>
             ) : null}
           </div>
           {errorText ? (
@@ -167,7 +186,7 @@ function EntryForm({ projectId, item, allowOverrun, onSaved, onReportExtraWork }
                 {errorText}
               </p>
               {overrunBlocked && onReportExtraWork ? (
-                <Button type="button" variant="outline" size="sm" className="min-h-11" onClick={onReportExtraWork} data-testid="progress-drawer-report-extra">
+                <Button type="button" variant="outline" size="sm" className="min-h-11" onClick={() => onReportExtraWork(item, null)} data-testid="progress-drawer-report-extra">
                   {t('reportExtraWork')}
                 </Button>
               ) : null}

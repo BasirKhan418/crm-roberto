@@ -7,7 +7,7 @@ import { Suspense, useCallback, useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { useParams, useRouter, useSearchParams } from 'next/navigation';
 
-import { CopyIcon, DownloadIcon, FileSpreadsheetIcon, FileTextIcon, FolderKanbanIcon, InfoIcon, PencilIcon, SendIcon, Trash2Icon } from 'lucide-react';
+import { ActivityIcon, CopyIcon, DownloadIcon, FileSpreadsheetIcon, FileTextIcon, FolderKanbanIcon, InfoIcon, PencilIcon, SendIcon, Trash2Icon } from 'lucide-react';
 import useSWR from 'swr';
 import { toast } from 'sonner';
 
@@ -866,6 +866,17 @@ function QuoteDetailPageContent() {
                   <Link href={`/projects/${ownProjectId}`} data-testid="quote-create-project" data-state="open">
                     <FolderKanbanIcon className="size-3.5" />
                     {translate(locale, 'quoteProject.ui.open')}
+                  </Link>
+                </Button>
+              </div>
+            ) : null}
+            {/* Client spec 21 Dec 2026 §3.1: « Voir l'avancement » — the project's progress per quote line. */}
+            {ownProjectId ? (
+              <div className="w-full sm:w-auto">
+                <Button type="button" variant="outline" size="sm" className={actionButtonClass} asChild>
+                  <Link href={`/projects/${ownProjectId}?tab=progress`} data-testid="quote-view-progress">
+                    <ActivityIcon className="size-3.5" />
+                    {translate(locale, 'quoteProject.ui.viewProgress')}
                   </Link>
                 </Button>
               </div>

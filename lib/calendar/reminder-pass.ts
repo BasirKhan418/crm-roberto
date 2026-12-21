@@ -26,6 +26,7 @@ import { getManyCompanyEntitlements } from "@/lib/modules/entitlements";
 import { withOptionalLock } from "@/lib/cron/optional-lock";
 import { timeUntil, timeUntilTexts } from "@/lib/calendar/time-until";
 import { sendCalendarReminder } from "@/lib/email";
+import { runEtancheitePasses } from "@/lib/etancheite/daily-passes";
 import { runFleetDeadlinePass } from "@/lib/fleet/deadline-pass";
 import { runVehicleReminderPass } from "@/lib/vehicles/reminder-pass";
 import { translate } from "@/lib/i18n/messages";
@@ -44,6 +45,8 @@ export type CalendarReminderTotals = {
   overdue: number;
   vehicleReminders?: number;
   fleetDeadlines?: number;
+  // Client spec 21 Dec 2026: counts of the waterproofing reminder passes (lib/etancheite/daily-passes.ts).
+  etancheite?: Record<string, number>;
   failed: number;
 };
 
@@ -270,6 +273,10 @@ export async function runCalendarReminderPass(now: Date = new Date()): Promise<C
     const fleet = await runFleetDeadlinePass(now);
     totals.fleetDeadlines = fleet.notified;
     totals.failed += fleet.failed;
+    // Client spec 21 Dec 2026: tender deadlines, company documents, client reports, retention, site sheets…
+    const etancheite = await runEtancheitePasses(now);
+    totals.etancheite = etancheite;
+    totals.failed += etancheite.failed ?? 0;
   });
   if (!outcome.ran) totals.skippedLocked = true;
   else totals.locked = outcome.locked;

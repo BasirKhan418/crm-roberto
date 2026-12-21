@@ -1,5 +1,6 @@
 'use client';
 
+import type { TenderResponseStatus } from '@/lib/tenders/response';
 import useSWR from 'swr';
 
 import { buildKey, type QueryValue } from '@/hooks/business-query';
@@ -22,6 +23,9 @@ export type TenderListItem = {
   validatedAt: string | null;
   createdAt: string;
   updatedAt: string;
+  /** Client spec 21 Dec 2026 §2.1 / §2.2 (missing on imports made before it). */
+  responseStatus?: TenderResponseStatus | null;
+  response?: { submissionDeadline?: string | null; projectReference?: string | null; lot?: string | null; siteLocation?: string | null } | null;
 };
 
 type ListResponse = { success: boolean; items: TenderListItem[]; pagination: { page: number; limit: number; total: number; totalPages: number } };

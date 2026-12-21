@@ -6,6 +6,8 @@ import { fetchJson, type ApiError } from '@/hooks/useCustomFields';
 import { isTenderPolling, TENDER_POLL_MS } from '@/hooks/useTenders';
 import type { TenderIssueCode, TenderRowKind, TenderSourceType, TenderStatus } from '@/lib/tenders/constants';
 import type { TenderDocumentInfo } from '@/lib/tenders/document-info';
+import type { TenderZone } from '@/lib/tenders/zones';
+import type { TenderResponseView } from '@/db/repository/tender-response';
 
 /** One line of a tender, as returned by GET /api/tenders/[id] (prices in integer cents, M04-D20). */
 export type TenderRow = {
@@ -31,6 +33,14 @@ export type TenderRow = {
   hiddenReason?: string | null;
   /** v3 I24: alerts checked by a person. */
   verified?: boolean;
+  option?: boolean;
+  mention?: 'pm' | 'included' | null;
+  /** Client spec 21 Dec 2026 §2.3 / §2.4. */
+  variant?: boolean;
+  proposedProduct?: string | null;
+  requiresDatasheet?: boolean;
+  subtotalKind?: 'carry_forward' | 'carried' | 'total' | null;
+  addedByUser?: boolean;
 };
 
 /** GET /api/tenders/[id] (toTenderView: no storage key, no extraction snapshot). */
@@ -59,7 +69,15 @@ export type TenderDetail = {
   validatedAt: string | null;
   createdAt: string;
   updatedAt: string;
+  /** Client spec 21 Dec 2026 §2 (AO): the answer to the general contractor. */
+  responseView?: TenderResponseView;
+  zones?: TenderZone[];
+  pricing?: { adjustmentPercent?: number; vatRate?: number; validityDays?: number; leadTime?: string | null; reservations?: string | null; updatedAt?: string | null } | null;
+  pricedFile?: TenderGeneratedFile | null;
+  offerLetter?: TenderGeneratedFile | null;
 };
+
+export type TenderGeneratedFile = { fileName: string; mimeType: string; sizeBytes: number; generatedAt: string | null };
 
 type StatusResponse = {
   success: boolean;

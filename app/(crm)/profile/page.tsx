@@ -8,6 +8,7 @@ import Image from 'next/image';
 import Link from 'next/link';
 import { toast } from 'sonner';
 
+import { CompanyAdminDocuments } from '@/components/profile/CompanyAdminDocuments';
 import CrmShell from '@/components/crm-shell';
 import { useLocale } from '@/components/providers/locale-provider';
 import { resolveTranslatedError, translate } from '@/lib/i18n/messages';
@@ -784,6 +785,9 @@ export default function ProfilePage() {
           ) : null}
         </CardContent>
       </Card>
+
+      {/* Client spec 21 Dec 2026 §2.6: insurance and certificates with their expiry date. */}
+      <CompanyAdminDocuments canEdit={canEdit} />
 
       {/* Test report v3 I17: password, notifications and the tour are personal: they live on « Mon compte ». */}
       <p className="text-sm text-muted-foreground" data-testid="profile-account-link">

@@ -127,6 +127,12 @@ const UserSchema = new mongoose.Schema({
       default: null,
       min: 0,
     },
+    // Client spec 21 Dec 2026 §3.4: « voir les prix » per user. null = the role decides (projectFinancials:view);
+    // false = this user never sees project prices (field staff), whatever the role allows. Never grants more.
+    canSeePrices: {
+      type: Boolean,
+      default: null,
+    },
     // M05 §4.5: E.164 phone (optional SMS reminders, supervisor call button), job title (planning) and the
     // channels the user accepts for construction reminders.
     phone: {

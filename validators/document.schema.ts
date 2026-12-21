@@ -4,7 +4,7 @@
  */
 import { z } from "zod";
 
-import { DOCUMENT_CATEGORIES, USER_DOCUMENT_CATEGORIES } from "@/lib/documents/constants";
+import { ADMIN_DOCUMENT_TYPES, DOCUMENT_CATEGORIES, USER_DOCUMENT_CATEGORIES } from "@/lib/documents/constants";
 
 const objectId = z.string().trim().regex(/^[0-9a-fA-F]{24}$/, "documents.validation.invalidId");
 const emptyToNull = (value: unknown) => (typeof value === "string" && value.trim() === "" ? null : value);
@@ -18,6 +18,12 @@ const name = z.string({ message: "documents.validation.nameRequired" }).trim().m
 const category = z.enum(DOCUMENT_CATEGORIES, { message: "documents.validation.invalidCategory" });
 /** M04-D22: uploads and edits cannot claim a server-only category ("tender_original"); the list may filter by it. */
 const userCategory = z.enum(USER_DOCUMENT_CATEGORIES, { message: "documents.validation.invalidCategory" });
+// Client spec 21 Dec 2026 §2.6: company administrative documents.
+const adminType = z.enum(ADMIN_DOCUMENT_TYPES, { message: "documents.validation.invalidAdminType" }).nullable().optional();
+const expiresAt = z.preprocess(
+  (value) => (value === "" ? null : value),
+  z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "documents.validation.invalidExpiry").nullable().optional()
+);
 const tags = z.array(z.string().trim().min(1).max(40, "documents.validation.tagTooLong")).max(20, "documents.validation.tooManyTags");
 
 /** POST /api/documents/upload-url: declared file + the records it will be linked to (checked before signing). */
@@ -45,6 +51,8 @@ export const createDocumentSchema = z
     fileName: fileName.optional(),
     mimeType: mimeType.optional(),
     tags: tags.optional(),
+    adminType,
+    expiresAt,
   })
   .strip();
 
@@ -55,7 +63,7 @@ export const addDocumentVersionSchema = z
 
 /** PATCH /api/documents/[id]: rename, category, links, tags. */
 export const updateDocumentSchema = z
-  .object({ name: name.optional(), category: userCategory.optional(), projectId: optionalRef, clientId: optionalRef, supplierId: optionalRef, tags: tags.optional() })
+  .object({ name: name.optional(), category: userCategory.optional(), projectId: optionalRef, clientId: optionalRef, supplierId: optionalRef, tags: tags.optional(), adminType, expiresAt })
   .strip();
 
 export const documentListQuerySchema = z
@@ -65,6 +73,8 @@ export const documentListQuerySchema = z
     supplierId: objectId.optional(),
     category: category.optional(),
     search: z.string().trim().max(100, "documents.validation.searchTooLong").optional(),
+    // §2.6: only the company administrative documents.
+    adminOnly: z.preprocess((value) => value === "1" || value === "true" || value === true, z.boolean()).optional(),
     page: z.coerce.number().int().min(1).default(1),
     limit: z.coerce.number().int().min(1).default(20).transform((value) => Math.min(value, 100)),
   })

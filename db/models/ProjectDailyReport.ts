@@ -60,6 +60,32 @@ const ProjectDailyReportSchema = new mongoose.Schema(
     },
     workDone: { type: String, default: null, maxlength: DAILY_REPORT_TEXT_MAX },
     workItemIds: { type: [{ type: ObjectId, ref: "WorkItem" }], default: [] },
+    // Client spec 21 Dec 2026 §3.2: « Travaux réalisés » per quote line — today's quantity or « terminé ». Applied to
+    // the project's progress when the report is validated (appliedProgress = what is already counted, so validating
+    // again after an unlock writes only the difference, as a correction when it went down).
+    progressLines: {
+      type: [
+        {
+          _id: false,
+          workItemId: { type: ObjectId, ref: "WorkItem", required: true },
+          quantity: { type: Number, default: null, min: 0 },
+          completed: { type: Boolean, default: false },
+        },
+      ],
+      default: [],
+    },
+    appliedProgress: {
+      type: [
+        {
+          _id: false,
+          workItemId: { type: ObjectId, ref: "WorkItem", required: true },
+          quantity: { type: Number, default: 0 },
+          completed: { type: Boolean, default: false },
+          previousPercent: { type: Number, default: null },
+        },
+      ],
+      default: [],
+    },
     problems: { type: String, default: null, maxlength: DAILY_REPORT_TEXT_MAX },
     deliveries: {
       type: String,

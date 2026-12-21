@@ -8,6 +8,7 @@ import { DownloadIcon, PlusIcon, SearchIcon } from 'lucide-react';
 
 import CrmShell from '@/components/crm-shell';
 import { useLocale } from '@/components/providers/locale-provider';
+import { TenderDeadlineBadge, TenderResponseBadge } from '@/components/tenders/TenderResponseBadge';
 import { TenderSourceLabel, TenderStatusBadge } from '@/components/tenders/TenderStatusBadge';
 import { TenderUploadDialog } from '@/components/tenders/tender-upload-dialog';
 import { Button } from '@/components/ui/button';
@@ -24,12 +25,25 @@ import { formatDay } from '@/lib/business-center/format';
 import { translate } from '@/lib/i18n/messages';
 import { canAccessCrmPath, getDefaultCrmLandingPath, hasModuleActionAccess } from '@/lib/route-access';
 import { TENDER_STATUSES, type TenderStatus } from '@/lib/tenders/constants';
+import { effectiveResponseStatus, type TenderResponseStatus } from '@/lib/tenders/response';
 
 const PAGE_SIZE = 20;
 
-/** Where a tender row leads: its quote once validated, otherwise the review screen (also shows progress / failure). */
+/**
+ * Where a tender row leads: its quote once validated; « Répondre à l'AO » once the positions are read (client spec
+ * 21 Dec 2026 §2.1: two steps, the answer before the quote); otherwise the review screen (progress / failure).
+ */
 function tenderHref(tender: TenderListItem): string {
-  return tender.status === 'validated' && tender.quoteId ? `/quotes/${tender.quoteId}` : `/tenders/${tender._id}/review`;
+  if (tender.status === 'validated' && tender.quoteId) return `/quotes/${tender.quoteId}`;
+  return canRespond(tender) ? `/tenders/${tender._id}/respond` : `/tenders/${tender._id}/review`;
+}
+
+function canRespond(tender: TenderListItem): boolean {
+  return tender.status === 'review' && (tender.stats?.itemCount ?? 1) > 0;
+}
+
+function responseStatusOf(tender: TenderListItem): TenderResponseStatus {
+  return effectiveResponseStatus({ responseStatus: tender.responseStatus ?? null, quoteId: tender.quoteId });
 }
 
 export default function TendersPage() {
@@ -37,6 +51,14 @@ export default function TendersPage() {
   const { locale } = useLocale();
   const isMobile = useIsMobile();
   const t = (key: string, vars?: Record<string, string | number>) => translate(locale, `tenders.ui.${key}`, vars);
+  // Client spec 21 Dec 2026 §2.1 / §2.2: where the answer stands, and the deadline while it is still open.
+  const responseBadges = (tender: TenderListItem) =>
+    tender.status === 'review' || tender.status === 'validated' ? (
+      <span className="flex flex-wrap gap-1">
+        <TenderResponseBadge status={responseStatusOf(tender)} />
+        <TenderDeadlineBadge deadline={tender.response?.submissionDeadline ? tender.response.submissionDeadline.slice(0, 10) : null} status={responseStatusOf(tender)} />
+      </span>
+    ) : null;
   const { user, loading: authLoading } = useAuthMe();
   const canView = canAccessCrmPath('/tenders', user?.role, user?.modulePermissions, user?.featureFlags);
   const canCreate = canView && hasModuleActionAccess({ role: user?.role, modulePermissions: user?.modulePermissions, moduleKey: 'tenders', action: 'create' });
@@ -164,7 +186,10 @@ export default function TendersPage() {
                         <p className="truncate text-sm font-semibold">{tender.title}</p>
                         <p className="truncate text-xs text-muted-foreground">{tender.client?.name || tender.original.fileName}</p>
                       </Link>
-                      <TenderStatusBadge status={tender.status} progress={tender.extraction?.progress} stats={tender.stats ?? null} testId={`tender-status-${tender._id}`} />
+                      <div className="flex shrink-0 flex-col items-end gap-1">
+                        <TenderStatusBadge status={tender.status} progress={tender.extraction?.progress} stats={tender.stats ?? null} testId={`tender-status-${tender._id}`} />
+                        {responseBadges(tender)}
+                      </div>
                     </div>
                     <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
                       <TenderSourceLabel sourceType={tender.sourceType} />
@@ -174,7 +199,7 @@ export default function TendersPage() {
                     </div>
                     <div className="flex gap-2">
                       <Button asChild variant="outline" size="sm" className="min-h-11 flex-1">
-                        <Link href={tenderHref(tender)}>{tender.status === 'validated' && tender.quoteId ? t('openQuote') : t('openReview')}</Link>
+                        <Link href={tenderHref(tender)}>{tender.status === 'validated' && tender.quoteId ? t('openQuote') : canRespond(tender) ? translate(locale, 'tenderResponse.respond.title') : t('openReview')}</Link>
                       </Button>
                       {originalLink(tender)}
                     </div>
@@ -209,7 +234,10 @@ export default function TendersPage() {
                           <TenderSourceLabel sourceType={tender.sourceType} />
                         </TableCell>
                         <TableCell>
-                          <TenderStatusBadge status={tender.status} progress={tender.extraction?.progress} stats={tender.stats ?? null} testId={`tender-status-${tender._id}`} />
+                          <div className="flex flex-col items-start gap-1">
+                            <TenderStatusBadge status={tender.status} progress={tender.extraction?.progress} stats={tender.stats ?? null} testId={`tender-status-${tender._id}`} />
+                            {responseBadges(tender)}
+                          </div>
                         </TableCell>
                         <TableCell className="whitespace-nowrap text-xs">
                           {rowsText(tender)}
@@ -218,7 +246,7 @@ export default function TendersPage() {
                         <TableCell className="whitespace-nowrap text-xs">{formatDay(locale, tender.createdAt)}</TableCell>
                         <TableCell className="text-right whitespace-nowrap">
                           <Button asChild variant="outline" size="sm">
-                            <Link href={tenderHref(tender)}>{tender.status === 'validated' && tender.quoteId ? t('openQuote') : t('openReview')}</Link>
+                            <Link href={tenderHref(tender)}>{tender.status === 'validated' && tender.quoteId ? t('openQuote') : canRespond(tender) ? translate(locale, 'tenderResponse.respond.title') : t('openReview')}</Link>
                           </Button>
                           {originalLink(tender)}
                         </TableCell>

@@ -72,6 +72,15 @@ export const ID_PARAMS: Record<string, Record<string, Picker>> = {
   "/api/tenders/[id]/rows": { id: (c) => c.tenders.review },
   "/api/tenders/[id]/reset-row": { id: (c) => c.tenders.review },
   "/api/tenders/[id]/validate": { id: (c) => c.tenders.review },
+  // Client spec 21 Dec 2026 §2 (AO). The tender of the other company answers 404 before the attachment is looked up.
+  "/api/tenders/[id]/attachments": { id: (c) => c.tenders.review },
+  "/api/tenders/[id]/attachments/[attachmentId]": { id: (c) => c.tenders.review, attachmentId: () => "00000000-0000-4000-8000-000000000000" },
+  "/api/tenders/[id]/response-status": { id: (c) => c.tenders.review },
+  "/api/tenders/[id]/zones": { id: (c) => c.tenders.review },
+  "/api/tenders/[id]/pricing": { id: (c) => c.tenders.review },
+  "/api/tenders/[id]/priced-file": { id: (c) => c.tenders.review },
+  "/api/tenders/[id]/offer-letter": { id: (c) => c.tenders.review },
+  "/api/tenders/[id]/answer": { id: (c) => c.tenders.review },
   // M04/B6
   "/api/quotes/[id]/create-project": { id: (c) => c.quoteProject.quote },
   "/api/projects/[id]/work-items": { id: (c) => c.quoteProject.project },
@@ -167,6 +176,7 @@ export const ID_PARAMS: Record<string, Record<string, Picker>> = {
   // end M07/B6
   "/api/projects/[id]/profitability": { id: (c) => c.projects.inProgress },
   "/api/settings/users/[id]/cost-rate": { id: (c) => c.users.technician!.id },
+  "/api/settings/users/[id]/price-visibility": { id: (c) => c.users.technician!.id },
   "/api/calendar/[id]": { id: (c) => c.calendar.appointment },
   "/api/tasks/[id]": { id: (c) => c.tasks.overdue },
   "/api/tasks/[id]/comments": { id: (c) => c.tasks.overdue },

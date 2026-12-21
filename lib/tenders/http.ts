@@ -5,18 +5,31 @@
 import { NextResponse } from "next/server";
 
 import type { TenderRecord } from "@/db/repository/tender";
+import { tenderResponseView, type TenderResponseView } from "@/db/repository/tender-response";
 import { createI18nKey } from "@/lib/i18n/messages";
 
-export type TenderView = Omit<TenderRecord, "rowsOriginal" | "deletedAt" | "original"> & {
+type StoredFileView = { fileName: string; mimeType: string; sizeBytes: number; generatedAt: Date | null } | null;
+
+export type TenderView = Omit<
+  TenderRecord,
+  "rowsOriginal" | "deletedAt" | "original" | "response" | "pricedFile" | "offerLetter" | "acceptance" | "closure" | "responseHistory" | "answerSendId" | "responseStatus"
+> & {
   original: Omit<TenderRecord["original"], "storageKey">;
+  /** Client spec 21 Dec 2026 §2 (AO): the answer, without any storage key. */
+  responseView: TenderResponseView;
+  pricedFile: StoredFileView;
+  offerLetter: StoredFileView;
 };
+
+const storedFileView = (file: TenderRecord["pricedFile"]): StoredFileView =>
+  file?.storageKey ? { fileName: file.fileName, mimeType: file.mimeType, sizeBytes: file.sizeBytes ?? 0, generatedAt: file.generatedAt ?? null } : null;
 
 export function toTenderView(tender: TenderRecord): TenderView {
   // eslint-disable-next-line @typescript-eslint/no-unused-vars
-  const { rowsOriginal, deletedAt, original, ...rest } = tender;
+  const { rowsOriginal, deletedAt, original, response, pricedFile, offerLetter, acceptance, closure, responseHistory, answerSendId, responseStatus, ...rest } = tender;
   // eslint-disable-next-line @typescript-eslint/no-unused-vars
   const { storageKey, ...publicOriginal } = original;
-  return { ...rest, original: publicOriginal };
+  return { ...rest, original: publicOriginal, responseView: tenderResponseView(tender), pricedFile: storedFileView(pricedFile), offerLetter: storedFileView(offerLetter) };
 }
 
 export function tenderNotFound(): NextResponse {

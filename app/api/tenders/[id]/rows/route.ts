@@ -1,6 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
 
-import { updateTenderRows } from "@/db/repository/tender";
+import { getTender, updateTenderRows } from "@/db/repository/tender";
+import { markTenderPricing } from "@/db/repository/tender-response";
+import { effectiveResponseStatus } from "@/lib/tenders/response";
 import { authorizeCompanyRoute } from "@/lib/company-route-access";
 import { internalError, readJson } from "@/lib/projects/http";
 import { tenderFailureResponse, toTenderView } from "@/lib/tenders/http";
@@ -31,6 +33,12 @@ export async function PATCH(request: NextRequest, { params }: RouteParams) {
       ipAddress: getClientIp(request),
     });
     if (!result.success) return tenderFailureResponse(result);
+    // Client spec 21 Dec 2026 §2.1: a received tender is « En chiffrage » as soon as a price is typed.
+    if (effectiveResponseStatus(result.data) === "received" && parsed.data.rows.some((row) => typeof row.unitPriceExcludingTax === "number" || row.mention)) {
+      await markTenderPricing({ companyId: auth.companyObjectId, tenderId: result.data._id, actorId: auth.user.id });
+      const fresh = await getTender({ companyId: auth.companyObjectId, id });
+      if (fresh) return NextResponse.json({ success: true, tender: toTenderView(fresh) });
+    }
     return NextResponse.json({ success: true, tender: toTenderView(result.data) });
   } catch (error) {
     return internalError("PATCH /api/tenders/[id]/rows", error);
