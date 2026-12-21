@@ -119,7 +119,9 @@ describe("CH3 — client progress report", () => {
     const second = await generate();
     expect(second.status).toBe(201);
     expect(second.body.item.number).toBe(2);
-    expect(second.body.item.periodFrom).toBe(addDays(today, 1));
+    // Browser re-test 22 Dec 2026: a second report on the day of the first covers that day (never « du 22 au 21 »).
+    expect(second.body.item.periodFrom).toBe(today);
+    expect(second.body.item.periodTo).toBe(today);
   });
 
   it("frequency → one reminder per due day (never a send); outsider 404", async () => {

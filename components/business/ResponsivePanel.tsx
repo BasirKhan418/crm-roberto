@@ -23,6 +23,7 @@ export function ResponsivePanel({
   children,
   className,
   testId,
+  initialFocusSelector,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -31,6 +32,8 @@ export function ResponsivePanel({
   children: ReactNode;
   className?: string;
   testId?: string;
+  /** Element focused on open instead of the first field (e.g. the submit button when everything is pre-filled). */
+  initialFocusSelector?: string;
 }) {
   const isMobile = useIsMobile();
   const { locale } = useLocale();
@@ -38,8 +41,21 @@ export function ResponsivePanel({
   // focused when the panel opens (the opener) gets the focus back when it closes.
   const returnFocusRef = useRef<HTMLElement | null>(null);
   const focusHandlers = {
-    onOpenAutoFocus: () => {
+    // Browser re-test 22 Dec 2026: Escape in an open suggestion list (catalogue search…) closes that list only, never
+    // the whole panel with what was typed in it.
+    onEscapeKeyDown: (event: KeyboardEvent) => {
+      const target = event.target instanceof Element ? event.target : null;
+      if (target?.closest('[role="combobox"][aria-expanded="true"]')) event.preventDefault();
+    },
+    onOpenAutoFocus: (event: Event) => {
       returnFocusRef.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+      if (!initialFocusSelector) return;
+      const content = event.currentTarget instanceof HTMLElement ? event.currentTarget : null;
+      const target = content?.querySelector<HTMLElement>(initialFocusSelector);
+      if (target) {
+        event.preventDefault();
+        target.focus();
+      }
     },
     onCloseAutoFocus: (event: Event) => {
       const target = returnFocusRef.current;

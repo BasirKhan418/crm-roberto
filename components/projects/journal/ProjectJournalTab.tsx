@@ -43,6 +43,7 @@ import {
   monthBounds,
   monthLeadingBlanks,
   monthOf,
+  reportWorkItemLabel,
   shiftMonth,
   temperatureText,
 } from "@/lib/daily-reports/helpers";
@@ -345,6 +346,18 @@ function ReportCard({
         {item.workDone ? (
           <span className="line-clamp-2 block text-sm text-muted-foreground">
             {item.workDone}
+          </span>
+        ) : item.workItems.length > 0 ? (
+          // Browser re-test 22 Dec 2026: the quote lines recorded that day, with their quantities.
+          <span className="line-clamp-2 block text-sm text-muted-foreground">
+            {item.workItems
+              .map((workItem) =>
+                reportWorkItemLabel(workItem, item.progressLines, {
+                  locale,
+                  doneLabel: t("form.progressCompleted"),
+                }),
+              )
+              .join(" ; ")}
           </span>
         ) : (
           <span className="block text-sm text-muted-foreground italic">

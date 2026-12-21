@@ -166,8 +166,10 @@ export function offerLetterData(params: {
     placeAndDate: params.company.city ? t("placeAndDate", { city: params.company.city, date }) : date,
     facts,
     subject: t("subject", { title: tender.title }),
-    paragraphs: [t("greeting"), t("body"), ...options],
+    paragraphs: [t("greeting"), t("body")],
     totals,
+    // After the amounts table: « Notre offre s'élève à : » must be followed by the table (browser re-test 22 Dec).
+    afterTotals: options,
     conditions: [
       { label: t("validity"), value: t("validityDays", { days: tender.pricing?.validityDays ?? 90 }) },
       ...(has(tender.pricing?.leadTime) ? [{ label: t("leadTime"), value: tender.pricing!.leadTime!.trim() }] : []),

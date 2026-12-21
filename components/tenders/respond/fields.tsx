@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, type CSSProperties } from 'react';
+import { useCallback, useState, type CSSProperties } from 'react';
 
 import { formatCentsInput, formatDecimalInput, parseEuroInputToCents, parseQuantityInput } from '@/lib/tenders/review-editor';
 import { cn } from '@/lib/utils';
@@ -145,6 +145,7 @@ export function TextCommitInput({
   maxLength = 300,
   testId,
   onFocus,
+  autoFocusSelect = false,
 }: {
   value: string | null;
   onCommit: (text: string | null) => void;
@@ -156,9 +157,21 @@ export function TextCommitInput({
   maxLength?: number;
   testId?: string;
   onFocus?: () => void;
+  /** Focus on mount with the text selected, so typing replaces a default label (new special line). */
+  autoFocusSelect?: boolean;
 }) {
   const [draft, setDraft] = useState<string | null>(null);
   const text = draft ?? value ?? '';
+  const selectOnMount = useCallback(
+    (node: HTMLInputElement | null) => {
+      if (!node || !autoFocusSelect) return;
+      node.focus();
+      node.select();
+    },
+    // Only on mount: a re-render must not steal the focus back.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [],
+  );
 
   function commit() {
     if (draft === null) return;
@@ -169,6 +182,7 @@ export function TextCommitInput({
 
   return (
     <input
+      ref={selectOnMount}
       type="text"
       autoComplete="off"
       aria-label={label}
@@ -177,6 +191,7 @@ export function TextCommitInput({
       maxLength={maxLength}
       value={text}
       data-testid={testId}
+      data-autofocus-select={autoFocusSelect ? 'true' : undefined}
       style={style}
       className={cn('w-full rounded-md border bg-background px-2 outline-none focus-visible:ring-2 focus-visible:ring-ring', className)}
       onFocus={onFocus}
@@ -188,6 +203,62 @@ export function TextCommitInput({
           commit();
         }
         if (event.key === 'Escape') setDraft(null);
+      }}
+    />
+  );
+}
+
+const DECIMAL_DRAFT = /^-?\d*(?:[.,]\d*)?$/;
+
+/**
+ * Decimal field (percent, VAT rate) that keeps what is being typed: a controlled `type="number"` turns a lone « - »
+ * into 0, so a discount could not be typed (browser re-test 22 Dec). Accepts « , » or « . »; values outside
+ * [min, max] are not committed.
+ */
+export function DecimalDraftInput({
+  id,
+  value,
+  onValueChange,
+  min,
+  max,
+  allowNegative = false,
+  locale,
+  className,
+  disabled,
+}: {
+  id?: string;
+  value: number;
+  onValueChange: (value: number) => void;
+  min: number;
+  max: number;
+  allowNegative?: boolean;
+  locale: Locale;
+  className?: string;
+  disabled?: boolean;
+}) {
+  const [draft, setDraft] = useState<string | null>(null);
+  const shown = draft ?? (locale === 'fr' ? String(value).replace('.', ',') : String(value));
+
+  return (
+    <input
+      id={id}
+      type="text"
+      inputMode="decimal"
+      autoComplete="off"
+      disabled={disabled}
+      value={shown}
+      className={cn('rounded-md border bg-background px-2 text-right tabular-nums outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50', className)}
+      onChange={(event) => {
+        const next = event.target.value.trim();
+        if (!DECIMAL_DRAFT.test(next) || (!allowNegative && next.startsWith('-'))) return;
+        setDraft(next);
+        if (next === '' || next === '-') return;
+        const parsed = Number(next.replace(',', '.'));
+        if (Number.isFinite(parsed) && parsed >= min && parsed <= max) onValueChange(parsed);
+      }}
+      onBlur={() => {
+        if (draft !== null && (draft === '' || draft === '-')) onValueChange(0);
+        setDraft(null);
       }}
     />
   );

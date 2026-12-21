@@ -47,7 +47,7 @@ import {
   validateDailyReport,
   type DailyReportDetailItem,
 } from "@/hooks/useDailyReports";
-import { temperatureText } from "@/lib/daily-reports/helpers";
+import { reportWorkItemLabel, temperatureText } from "@/lib/daily-reports/helpers";
 import type { TranslationLocale } from "@/lib/i18n/messages";
 
 type UserOption = { _id: string; name: string };
@@ -490,7 +490,8 @@ export function DailyReportReadView({
       <Section
         title={t("form.workDone")}
         text={report.workDone}
-        empty={t("ui.nothing")}
+        // Browser re-test 22 Dec 2026: no « Rien à signaler » above the quote lines recorded that day.
+        empty={report.workItems.length > 0 ? "" : t("ui.nothing")}
       />
       {report.workItems.length > 0 ? (
         <ul className="-mt-2 flex flex-wrap gap-1.5">
@@ -498,8 +499,12 @@ export function DailyReportReadView({
             <li
               key={item._id}
               className="rounded-full border px-2 py-0.5 text-xs"
+              data-testid={`daily-report-work-item-${item._id}`}
             >
-              {[item.number, item.description].filter(Boolean).join(" ")}
+              {reportWorkItemLabel(item, report.progressLines, {
+                locale,
+                doneLabel: t("form.progressCompleted"),
+              })}
             </li>
           ))}
         </ul>

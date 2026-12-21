@@ -8,6 +8,7 @@ import { CheckCircle2Icon, ChevronDownIcon, DownloadIcon, FileTextIcon, ListChec
 import { toast } from 'sonner';
 
 import { AcceptDialog, AnswerSendDialog, CloseDialog } from '@/components/tenders/respond/AnswerDialogs';
+import { DecimalDraftInput } from '@/components/tenders/respond/fields';
 import { PositionsTable, type SpecialKind } from '@/components/tenders/respond/PositionsTable';
 import { ZonePages } from '@/components/tenders/respond/ZonePages';
 import { TenderDeadlineBadge, TenderResponseBadge } from '@/components/tenders/TenderResponseBadge';
@@ -91,6 +92,10 @@ export function RespondWorkspace({
   const t = useCallback((key: string, vars?: Record<string, string | number>) => translate(locale, `tenderResponse.respond.${key}`, vars), [locale]);
   const wide = useMediaQuery('(min-width: 1280px)');
   const status: TenderResponseStatus = tender.responseView?.responseStatus ?? 'received';
+  const statusRef = useRef(status);
+  useEffect(() => {
+    statusRef.current = status;
+  }, [status]);
   const closed = TENDER_CLOSED_STATUSES.includes(status) && status !== 'accepted';
   const editable = canEdit && tender.status === 'review' && !closed;
   const negotiable = status === 'accepted';
@@ -176,6 +181,8 @@ export function RespondWorkspace({
       setSaved(next);
       setSaving(false);
       setSaveFailed(!ok);
+      // The first save moves « Reçu » to « En chiffrage » on the server: reload so the badge shows it.
+      if (ok && statusRef.current === 'received') void onReload();
       return ok;
     })();
     inFlight.current = run;
@@ -184,7 +191,7 @@ export function RespondWorkspace({
     } finally {
       if (inFlight.current === run) inFlight.current = null;
     }
-  }, [locale, saved, tender._id]);
+  }, [locale, saved, tender._id, onReload]);
 
   useUnsavedChangesGuard({ isDirty: dirty && editable, onSave: save, enabled: editable });
 
@@ -472,16 +479,16 @@ export function RespondWorkspace({
               <span className="block text-[11px] text-muted-foreground">{t('adjustmentHint')}</span>
             </dt>
             <dd className="flex items-center gap-1">
-              <Input
+              <DecimalDraftInput
                 id="respond-adjustment"
-                type="number"
-                step="0.01"
                 min={-100}
                 max={1000}
-                className="h-8 w-24 text-right"
+                allowNegative
+                locale={locale}
+                className="h-8 w-24"
                 disabled={!editable}
-                value={String(settings.adjustmentPercent)}
-                onChange={(event) => setSettings((value) => ({ ...value, adjustmentPercent: Number(event.target.value) || 0 }))}
+                value={settings.adjustmentPercent}
+                onValueChange={(next) => setSettings((value) => ({ ...value, adjustmentPercent: next }))}
               />
               <span className="text-sm">%</span>
             </dd>
@@ -499,7 +506,7 @@ export function RespondWorkspace({
           <div className="flex items-center justify-between gap-2">
             <dt className="flex items-center gap-1">
               <Label htmlFor="respond-vat">{t('vat')}</Label>
-              <Input id="respond-vat" type="number" step="0.01" min={0} max={100} className="h-7 w-16 text-right" disabled={!editable} value={String(settings.vatRate)} onChange={(event) => setSettings((value) => ({ ...value, vatRate: Number(event.target.value) || 0 }))} />
+              <DecimalDraftInput id="respond-vat" min={0} max={100} locale={locale} className="h-7 w-16" disabled={!editable} value={settings.vatRate} onValueChange={(next) => setSettings((value) => ({ ...value, vatRate: next }))} />
               <span className="text-xs">%</span>
             </dt>
             <dd className="tabular-nums">{formatEuros(pricing.vatCents)}</dd>

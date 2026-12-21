@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
+import { useEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent } from 'react';
 import useSWR from 'swr';
 
 import { Loader2Icon, PlusIcon, Trash2Icon, ZoomInIcon, ZoomOutIcon } from 'lucide-react';
@@ -176,11 +176,32 @@ export function ZonePages({ url, kind, ...layer }: ZoneLayerProps & { url: strin
   );
 }
 
+const MIN_HIT_PX = 14;
+const TYPING_HEIGHT_PX = 26;
+
+/** Box of a zone input: at least MIN_HIT_PX high to be clickable, and a comfortable size while it is being typed in
+ * (price zones keep their right edge, text zones their left edge, both stay centred on the dotted line). */
+function inputBox(style: { left: number; top: number; width: number; height: number }, fontSize: number, numeric: boolean, typing: boolean): CSSProperties {
+  const height = Math.max(style.height, typing ? TYPING_HEIGHT_PX : MIN_HIT_PX);
+  const width = typing ? Math.max(style.width, numeric ? 104 : 220) : style.width;
+  return {
+    position: 'absolute',
+    left: numeric ? style.left + style.width - width : style.left,
+    top: style.top + (style.height - height) / 2,
+    width,
+    height,
+    fontSize: typing ? 13 : fontSize,
+    zIndex: typing ? 30 : undefined,
+  };
+}
+
 function PageWithZones({ page, size, scale, layer, children }: { page: number; size: PageSize; scale: number; layer: ZoneLayerProps; children: React.ReactNode }) {
   const { zones, onZonesChange, rowsById, pricing, itemRows, editable, editZones, selectedRowId, onSelectRow, onPrice, onProduct, locale, t } = layer;
   const pageZones = useMemo(() => zones.filter((zone) => zone.page === page), [zones, page]);
   const [drag, setDrag] = useState<(Drag & { bbox: [number, number, number, number]; live: [number, number, number, number] }) | null>(null);
   const [selectedZoneId, setSelectedZoneId] = useState<string | null>(null);
+  // The zone being typed in grows to a comfortable size: at 100 % a dotted field is only ~6 px high (browser re-test 22 Dec).
+  const [typingZoneId, setTypingZoneId] = useState<string | null>(null);
   const [adding, setAdding] = useState<{ x: number; y: number } | null>(null);
   const overlayRef = useRef<HTMLDivElement>(null);
 
@@ -301,11 +322,15 @@ function PageWithZones({ page, size, scale, layer, children }: { page: number; s
               </div>
             );
           }
-          const shared = { position: 'absolute' as const, ...style, fontSize };
+          const shared = inputBox(style, fontSize, zone.kind === 'unit_price', typingZoneId === zone.zoneId);
+          const typing = {
+            onBlurCapture: () => setTypingZoneId((current) => (current === zone.zoneId ? null : current)),
+            onFocusCapture: () => setTypingZoneId(zone.zoneId),
+          };
           if (zone.kind === 'unit_price' && row && !row.mention) {
             return (
+              <span key={zone.zoneId} className="contents" {...typing}>
               <MoneyInput
-                key={zone.zoneId}
                 value={row.unitPriceExcludingTax}
                 onCommit={(cents) => onPrice(row.rowId, cents)}
                 locale={locale}
@@ -316,12 +341,13 @@ function PageWithZones({ page, size, scale, layer, children }: { page: number; s
                 testId={`zone-input-${row.rowId}`}
                 onFocus={() => onSelectRow(row.rowId)}
               />
+              </span>
             );
           }
           if (zone.kind === 'proposed_product' && row) {
             return (
+              <span key={zone.zoneId} className="contents" {...typing}>
               <TextCommitInput
-                key={zone.zoneId}
                 value={row.proposedProduct ?? null}
                 onCommit={(text) => onProduct(row.rowId, text)}
                 label={t('productLabel', { number: row.number ?? '' })}
@@ -331,12 +357,13 @@ function PageWithZones({ page, size, scale, layer, children }: { page: number; s
                 className={cn('h-auto rounded-[2px] border-blue-500 bg-blue-50/90 px-0.5 py-0 leading-none text-blue-950 dark:bg-blue-950/80 dark:text-blue-50', highlighted && 'ring-2 ring-amber-500')}
                 onFocus={() => onSelectRow(row.rowId)}
               />
+              </span>
             );
           }
           if (zone.kind === 'free_text') {
             return (
+              <span key={zone.zoneId} className="contents" {...typing}>
               <TextCommitInput
-                key={zone.zoneId}
                 value={zone.text}
                 onCommit={(text) => replaceZone(zone.zoneId, { text })}
                 label={t('zoneKinds.free_text')}
@@ -344,6 +371,7 @@ function PageWithZones({ page, size, scale, layer, children }: { page: number; s
                 style={shared}
                 className="h-auto rounded-[2px] border-blue-500 bg-blue-50/90 px-0.5 py-0 leading-none text-blue-950 dark:bg-blue-950/80 dark:text-blue-50"
               />
+              </span>
             );
           }
           const text = zoneText(zone, rowsById, pricing);
@@ -416,9 +444,16 @@ function AddZonePopover({
   const valid = needsRow ? Boolean(rowId) : kind !== 'free_text' || text.trim().length > 0;
   const left = Math.min(at.x * scale, size.width * scale - 260);
   const top = Math.min(at.y * scale + 8, size.height * scale - 200);
+  // Zoomed in, the page is wider than the viewer: bring the whole popover into view and focus its first field.
+  const boxRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    boxRef.current?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+    boxRef.current?.querySelector<HTMLSelectElement>('select')?.focus({ preventScroll: true });
+  }, []);
 
   return (
     <div
+      ref={boxRef}
       className="absolute z-10 w-64 space-y-2 rounded-lg border bg-popover p-3 text-popover-foreground shadow-lg"
       style={{ left: Math.max(0, left), top: Math.max(0, top) }}
       role="dialog"

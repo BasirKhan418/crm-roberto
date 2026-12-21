@@ -163,6 +163,9 @@ export function importedTotals(rows: readonly EditorRow[]): { totalCents: number
  */
 export function autoNumbers(rows: readonly (Pick<EditorRow, "rowId" | "kind" | "number" | "hidden"> & { description?: string })[]): Map<string, string> {
   const numbers = new Map<string, string>();
+  // Browser re-test 22 Dec: a special line added between 8.5 and 8.6 was numbered « 8.6 » too. An invented number
+  // never repeats one the document already gives; such a line simply stays without number.
+  const taken = new Set(rows.filter((row) => !row.hidden && row.number).map((row) => (row.number ?? "").trim().replace(/[.\s]+$/, "")));
   let sectionNumber: string | null = null;
   let sectionCount = 0;
   let itemCount = 0;
@@ -181,7 +184,8 @@ export function autoNumbers(rows: readonly (Pick<EditorRow, "rowId" | "kind" | "
     }
     if (row.kind !== "item") continue;
     itemCount += 1;
-    if (!row.number) numbers.set(row.rowId, sectionNumber ? `${sectionNumber}.${itemCount}` : String(itemCount));
+    const auto = sectionNumber ? `${sectionNumber}.${itemCount}` : String(itemCount);
+    if (!row.number && !taken.has(auto)) numbers.set(row.rowId, auto);
   }
   return numbers;
 }

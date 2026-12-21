@@ -1,5 +1,6 @@
 'use client';
 
+import { useState } from 'react';
 import useSWR from 'swr';
 
 import { fetchJson, type ApiError } from '@/hooks/useCustomFields';
@@ -89,8 +90,16 @@ type StatusResponse = {
  * 2 s; when the status leaves those states the full tender is reloaded once (rows appear) and polling stops.
  */
 export function useTender(id: string | null) {
-  const detail = useSWR<{ success: boolean; tender: TenderDetail }>(id ? `/api/tenders/${id}` : null, fetchJson, { revalidateOnFocus: false });
+  // dedupingInterval 0: opening the review or the response screen always refetches, even right after the other one.
+  const detail = useSWR<{ success: boolean; tender: TenderDetail }>(id ? `/api/tenders/${id}` : null, fetchJson, { revalidateOnFocus: false, dedupingInterval: 0 });
   const tender = detail.data?.tender ?? null;
+  // The editors copy the rows once: they must start from data fetched after this screen opened, not from the cache
+  // left by the other screen (stale negotiated prices could be saved back — browser re-test 22 Dec).
+  // initial → validating → fresh, adjusted during render; once fresh it stays fresh (a later reload keeps the editor).
+  const [loadPhase, setLoadPhase] = useState<'initial' | 'validating' | 'fresh'>('initial');
+  if (loadPhase === 'initial' && detail.isValidating) setLoadPhase('validating');
+  else if (loadPhase === 'validating' && !detail.isValidating) setLoadPhase('fresh');
+  const fresh = loadPhase === 'fresh';
   const polling = isTenderPolling(tender?.status);
   const status = useSWR<StatusResponse>(id && polling ? `/api/tenders/${id}/status` : null, fetchJson, {
     refreshInterval: TENDER_POLL_MS,
@@ -106,6 +115,8 @@ export function useTender(id: string | null) {
     liveStatus: live?.status ?? tender?.status ?? null,
     progress: live?.progress ?? tender?.extraction.progress ?? 0,
     isLoading: detail.isLoading,
+    /** True once data fetched since this screen opened has arrived (never the previous screen's cached copy). */
+    fresh,
     error: detail.error as ApiError | undefined,
     mutate: detail.mutate,
   };

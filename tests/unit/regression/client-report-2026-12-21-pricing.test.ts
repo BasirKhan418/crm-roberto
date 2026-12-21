@@ -63,7 +63,7 @@ describe("AO4 pricing maths", () => {
     expect(formatEuros(123456)).toBe("1 234,56 €");
     expect(zoneText(zone("1", "unit_price", 29, "a"), byId, pricing)).toBe("24,50 €");
     expect(zoneText(zone("2", "line_total", 29, "a"), byId, pricing)).toBe("2 940,00 €");
-    expect(zoneText(zone("3", "price_in_words", 29, "a"), byId, pricing)).toBe("vingt-quatre euros et cinquante centimes");
+    expect(zoneText(zone("3", "price_in_words", 29, "a"), byId, pricing)).toBe("vingt-quatre euros cinquante centimes");
     expect(zoneText(zone("4", "unit_price", 30, "d"), byId, pricing)).toBe("PM");
     expect(zoneText(zone("5", "unit_price", 31, "f"), byId, pricing)).toBeNull();
     expect(zoneText(zone("6", "carry_forward", 29), byId, pricing)).toBe("2 940,00 €");

@@ -9,7 +9,8 @@ import { useLocale } from '@/components/providers/locale-provider';
 import { RecipientsField } from '@/components/send/RecipientsField';
 import { SendHistoryPanel, useSendPrefill } from '@/components/send/SendHistoryPanel';
 import { Badge } from '@/components/ui/badge';
-import { Button } from '@/components/ui/button';
+import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from '@/components/ui/alert-dialog';
+import { Button, buttonVariants } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import EmptyState from '@/components/ui/EmptyState';
 import ErrorMessage from '@/components/ui/ErrorMessage';
@@ -21,6 +22,7 @@ import { apiFieldErrors, apiMessageText, sendBusinessRequest } from '@/hooks/bus
 import { useAuthMe } from '@/hooks/useAuthMe';
 import { useClientReports, type ClientReportItem, type ClientReportSettings } from '@/hooks/useClientReports';
 import { useDirtySnapshot, useUnsavedChangesGuard } from '@/hooks/useUnsavedChangesGuard';
+import { businessToday } from '@/lib/calendar/view';
 import { CLIENT_REPORT_FREQUENCIES, type ClientReportFrequency } from '@/lib/client-reports/constants';
 import { dayText } from '@/lib/client-reports/helpers';
 import { translate } from '@/lib/i18n/messages';
@@ -177,7 +179,7 @@ function SettingsCard({ projectId, settings, canEdit, onSaved, t, locale }: { pr
           </Button>
         ) : null}
       </div>
-      <p className="mt-2 text-xs text-muted-foreground">{settings.frequency === 'never' ? t('frequencyNeverHint') : settings.nextDue ? t('nextDue', { date: dayText(settings.nextDue) }) : t('frequencyHint')}</p>
+      <p className="mt-2 text-xs text-muted-foreground">{settings.frequency === 'never' ? t('frequencyNeverHint') : settings.nextDue ? t(settings.nextDue <= businessToday() ? 'overdue' : 'nextDue', { date: dayText(settings.nextDue) }) : t('frequencyHint')}</p>
     </section>
   );
 }
@@ -212,6 +214,7 @@ function DraftEditor({ projectId, report, canWrite, onChanged, t, locale }: { pr
   const [state, setState] = useState<DraftState>(() => stateOf(report));
   const [saving, setSaving] = useState(false);
   const [deleting, setDeleting] = useState(false);
+  const [confirmDelete, setConfirmDelete] = useState(false);
   const [sendOpen, setSendOpen] = useState(false);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const snapshot = useDirtySnapshot(state, report._id);
@@ -405,13 +408,35 @@ function DraftEditor({ projectId, report, canWrite, onChanged, t, locale }: { pr
               <SendIcon className="size-4" aria-hidden />
               {t('send')}
             </Button>
-            <Button type="button" variant="ghost" className="min-h-11 text-rose-700" onClick={() => void remove()} disabled={deleting || saving} data-testid="client-report-delete">
+            <Button type="button" variant="ghost" className="min-h-11 text-rose-700" onClick={() => setConfirmDelete(true)} disabled={deleting || saving} data-testid="client-report-delete">
               {deleting ? <Loader2Icon className="size-4 animate-spin" aria-hidden /> : <Trash2Icon className="size-4" aria-hidden />}
               {t('deleteDraft')}
             </Button>
           </>
         ) : null}
       </div>
+      {/* Browser re-test 22 Dec 2026: deleting a draft (and what was edited in it) asks first. */}
+      <AlertDialog open={confirmDelete} onOpenChange={setConfirmDelete}>
+        <AlertDialogContent data-testid="client-report-delete-confirm">
+          <AlertDialogHeader>
+            <AlertDialogTitle>{t('deleteDraftTitle')}</AlertDialogTitle>
+            <AlertDialogDescription>{t('deleteDraftBody')}</AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>{t('deleteDraftNo')}</AlertDialogCancel>
+            <AlertDialogAction
+              className={buttonVariants({ variant: 'destructive' })}
+              onClick={() => {
+                setConfirmDelete(false);
+                void remove();
+              }}
+              data-testid="client-report-delete-yes"
+            >
+              {t('deleteDraft')}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
       {sendOpen ? <SendDialog open={sendOpen} onOpenChange={setSendOpen} projectId={projectId} report={report} onSent={onChanged} t={t} locale={locale} /> : null}
     </section>
   );

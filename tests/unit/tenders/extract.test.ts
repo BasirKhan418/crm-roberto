@@ -173,8 +173,9 @@ describe("XLSX", () => {
     const result = extractXlsx(bytes);
     expect(result.headerDetected).toBe(true);
     expect(result.columnMap).toEqual({
-      "Lot 01": { number: "A", description: "B", unit: "C", quantity: "D", unitPrice: "E", total: "F" },
-      "Lot 02": { number: "A", description: "B", unit: "C", quantity: "D" },
+      // Header line and last used column: the priced Excel adds missing price columns after them (22 Dec 2026).
+      "Lot 01": { number: "A", description: "B", unit: "C", quantity: "D", unitPrice: "E", total: "F", headerLine: 3, lastColumn: "F" },
+      "Lot 02": { number: "A", description: "B", unit: "C", quantity: "D", headerLine: 1, lastColumn: "D" },
     });
     expect(result.lines.map((line) => [line.sourceRef.sheet, line.sourceRef.cell, line.columns?.description ?? line.text, line.quantityValue ?? null])).toEqual([
       ["Lot 01", "A1", "DPGF - Lot 01", null],

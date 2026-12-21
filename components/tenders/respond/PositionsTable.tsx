@@ -74,15 +74,21 @@ export function PositionsTable({
   t: T;
 }) {
   const bodyRef = useRef<HTMLTableSectionElement>(null);
+  const addedSpecialRef = useRef(false);
   const visible = rows.filter(
     (row) => !row.hidden && !(row.kind === "subtotal" && row.subtotalKind),
   );
 
   useEffect(() => {
     if (!selectedRowId) return;
-    bodyRef.current
-      ?.querySelector(`[data-row-id="${CSS.escape(selectedRowId)}"]`)
-      ?.scrollIntoView({ block: "nearest" });
+    // Scroll only the table's own box: scrollIntoView would also scroll the page and move the PDF away (browser re-test 22 Dec).
+    const row = bodyRef.current?.querySelector<HTMLElement>(`[data-row-id="${CSS.escape(selectedRowId)}"]`);
+    const box = row?.closest<HTMLElement>("[data-positions-scroll]");
+    if (!row || !box) return;
+    const rowTop = row.getBoundingClientRect().top - box.getBoundingClientRect().top + box.scrollTop;
+    const head = box.querySelector("thead")?.getBoundingClientRect().height ?? 0;
+    if (rowTop - head < box.scrollTop) box.scrollTop = rowTop - head;
+    else if (rowTop + row.offsetHeight > box.scrollTop + box.clientHeight) box.scrollTop = rowTop + row.offsetHeight - box.clientHeight;
   }, [selectedRowId]);
 
   return (
@@ -118,21 +124,33 @@ export function PositionsTable({
                 {t("addSpecial")}
               </Button>
             </DropdownMenuTrigger>
-            <DropdownMenuContent align="end">
+            <DropdownMenuContent
+              align="end"
+              // The new line focuses its description: the menu must not give the focus back to its button.
+              onCloseAutoFocus={(event) => {
+                if (!addedSpecialRef.current) return;
+                addedSpecialRef.current = false;
+                event.preventDefault();
+                // Its mount-time focus was lost inside the open menu: focus the new line's description now.
+                const field = bodyRef.current?.querySelector<HTMLInputElement>('input[data-autofocus-select="true"]');
+                field?.focus();
+                field?.select();
+              }}
+            >
               <DropdownMenuItem
-                onSelect={() => onAddSpecial("option")}
+                onSelect={() => { addedSpecialRef.current = true; onAddSpecial("option"); }}
                 data-testid="respond-add-option"
               >
                 {t("specialOption")}
               </DropdownMenuItem>
               <DropdownMenuItem
-                onSelect={() => onAddSpecial("variant")}
+                onSelect={() => { addedSpecialRef.current = true; onAddSpecial("variant"); }}
                 data-testid="respond-add-variant"
               >
                 {t("specialVariant")}
               </DropdownMenuItem>
               <DropdownMenuItem
-                onSelect={() => onAddSpecial("pm")}
+                onSelect={() => { addedSpecialRef.current = true; onAddSpecial("pm"); }}
                 data-testid="respond-add-pm"
               >
                 {t("specialPm")}
@@ -141,7 +159,7 @@ export function PositionsTable({
           </DropdownMenu>
         ) : null}
       </div>
-      <div className="min-h-0 flex-1 overflow-auto">
+      <div className="min-h-0 flex-1 overflow-auto" data-positions-scroll>
         <table
           className="w-full min-w-[560px] border-collapse text-sm"
           data-testid="respond-positions"
@@ -230,6 +248,7 @@ export function PositionsTable({
                           label={t("specialDescription")}
                           className="h-8 text-sm"
                           maxLength={4000}
+                          autoFocusSelect={row.rowId === selectedRowId}
                         />
                         <Button
                           type="button"

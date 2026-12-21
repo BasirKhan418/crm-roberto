@@ -23,6 +23,7 @@ import { apiFieldErrors, apiMessageText } from '@/hooks/business-query';
 import { useAuthMe } from '@/hooks/useAuthMe';
 import { createAmendment, useProjectAmendments } from '@/hooks/useProjectAmendments';
 import { AMENDMENT_STATUSES } from '@/lib/construction/constants';
+import { suggestedReportTotal } from '@/lib/construction/ui-amendments';
 import { translate } from '@/lib/i18n/messages';
 import { hasModuleActionAccess } from '@/lib/route-access';
 import { createAmendmentSchema } from '@/validators/amendment.schema';
@@ -109,7 +110,16 @@ export function ProjectAmendmentsTab({ projectId, locked = false }: { projectId:
                   <span className="block font-medium break-words">{item.title}</span>
                   <span className="flex flex-wrap gap-x-3 text-xs text-muted-foreground">
                     <span>{t('createdOn', { date: formatDay(locale, item.createdAt) })}</span>
-                    {item.totals ? (
+                    {item.status === 'reported' && item.lines.length === 0 ? (
+                      (() => {
+                        const estimate = suggestedReportTotal(item.suggestedLines);
+                        return estimate !== null ? (
+                          <span className="font-medium text-foreground" data-testid={`amendment-estimate-${item._id}`}>
+                            {t('reportEstimate')} <CentsOrHidden cents={estimate} locale={locale} /> {t('exclTax')}
+                          </span>
+                        ) : null;
+                      })()
+                    ) : item.totals ? (
                       <span className="font-medium text-foreground" data-testid={`amendment-amount-${item._id}`}>
                         <CentsOrHidden cents={item.totals.netExclTax} locale={locale} /> {t('exclTax')}
                       </span>

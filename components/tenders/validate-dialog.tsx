@@ -123,7 +123,10 @@ export function ValidateDialog({
     ) : null;
 
   return (
-    <ResponsivePanel open={open} onOpenChange={(next) => (busy ? undefined : onOpenChange(next))} title={t('validateTitle')} description={t('validateDescription')} testId="review-validate-panel">
+    <ResponsivePanel open={open} onOpenChange={(next) => (busy ? undefined : onOpenChange(next))} title={t('validateTitle')} description={t('validateDescription')} testId="review-validate-panel"
+      // Client already known (tender import): focusing its picker would open the list over it and hide the name.
+      initialFocusSelector={initial.clientId ? '[data-testid="review-validate-submit"]' : undefined}
+    >
       <form onSubmit={submit} className="space-y-4 pt-2" noValidate>
         <div className="space-y-1.5">
           <Label htmlFor="review-validate-client-input">{t('client')}</Label>

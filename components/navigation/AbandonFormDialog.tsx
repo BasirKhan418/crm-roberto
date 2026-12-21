@@ -18,7 +18,7 @@ import { buttonVariants } from '@/components/ui/button';
 import { useLocale } from '@/components/providers/locale-provider';
 import { translate } from '@/lib/i18n/messages';
 
-export type AbandonDocumentKind = 'quote' | 'invoice' | 'amendment';
+export type AbandonDocumentKind = 'quote' | 'invoice' | 'amendment' | 'extraWork';
 
 export function AbandonFormDialog({
   open,

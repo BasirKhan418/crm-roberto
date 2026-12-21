@@ -25,6 +25,7 @@ type Row = {
   name: string;
   number?: string;
   startDate?: Date | null;
+  createdAt?: Date | null;
   supervisorId?: ObjectIdT | null;
   createdBy: ObjectIdT;
   clientReport: { frequency: ClientReportFrequency; everyDays?: number | null; lastDueNotice?: string | null };
@@ -34,7 +35,7 @@ export async function runClientReportDuePass(now: Date = new Date()): Promise<{ 
   const totals = { notified: 0, failed: 0 };
   const today = businessToday(now);
   const projects = await Project.find({ deletedAt: null, status: { $in: ["planned", "in_progress"] }, "clientReport.frequency": { $in: ["weekly", "biweekly", "monthly", "custom"] } })
-    .select("_id companyId name number startDate supervisorId createdBy clientReport")
+    .select("_id companyId name number startDate createdAt supervisorId createdBy clientReport")
     .limit(BATCH)
     .lean<Row[]>();
   if (projects.length === 0) return totals;
@@ -51,12 +52,13 @@ export async function runClientReportDuePass(now: Date = new Date()): Promise<{ 
       .sort({ number: -1 })
       .select("sentAt periodTo")
       .lean<{ sentAt?: Date | null; periodTo: Date } | null>();
-    const lastDay = last ? new Date(last.sentAt ?? last.periodTo).toISOString().slice(0, 10) : null;
+    const lastDay = last ? (last.sentAt ? businessToday(new Date(last.sentAt)) : new Date(last.periodTo).toISOString().slice(0, 10)) : null;
     const due = nextReportDue({
       frequency: project.clientReport.frequency,
       everyDays: project.clientReport.everyDays,
       lastSentDay: lastDay,
       startDay: project.startDate ? new Date(project.startDate).toISOString().slice(0, 10) : null,
+      createdDay: project.createdAt ? businessToday(new Date(project.createdAt)) : null,
     });
     if (!due || due > today || project.clientReport.lastDueNotice === due) continue;
     const claimed = await Project.updateOne(

@@ -147,7 +147,7 @@ export type DailyReportView = {
   subcontractors: Array<{ name: string; headcount: number }>;
   staffCount: { company: number; subcontractors: number; total: number };
   workDone: string | null;
-  workItems: Array<{ _id: string; number: string | null; description: string }>;
+  workItems: Array<{ _id: string; number: string | null; description: string; unit: string | null }>;
   /** Client spec 21 Dec 2026 §3.2: today's quantity / « terminé » per work item (applied to progress at validation). */
   progressLines: Array<{ workItemId: string; quantity: number | null; completed: boolean }>;
   problems: string | null;
@@ -206,12 +206,13 @@ async function enrich(
       : Promise.resolve([]),
     workItemIds.length
       ? WorkItem.find({ _id: { $in: workItemIds.map(oid) }, companyId })
-          .select("_id number description")
+          .select("_id number description unit")
           .lean<
             Array<{
               _id: ObjectIdT;
               number?: string | null;
               description?: string;
+              unit?: string | null;
             }>
           >()
       : Promise.resolve([]),
@@ -266,6 +267,7 @@ async function enrich(
           _id: String(item._id),
           number: item.number ?? null,
           description: item.description ?? "",
+          unit: item.unit ?? null,
         })),
       progressLines: (row.progressLines ?? []).map((line) => ({
         workItemId: String(line.workItemId),

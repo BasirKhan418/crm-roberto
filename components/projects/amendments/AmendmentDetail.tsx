@@ -58,6 +58,7 @@ export function AmendmentDetail({ projectId, amendmentId, rights }: { projectId:
   const { data: progress } = useProjectProgress(rights.canViewProgress ? projectId : null);
   const [saveState, setSaveState] = useState<'idle' | 'saving' | 'saved' | 'error'>('idle');
   const [busy, setBusy] = useState<string | null>(null);
+  const [linesVersion, setLinesVersion] = useState(0);
   const backHref = `/projects/${projectId}?tab=amendments`;
 
   if (error && !item) {
@@ -102,6 +103,8 @@ export function AmendmentDetail({ projectId, amendmentId, rights }: { projectId:
       return;
     }
     applyServer(result.data.item, result.data.contractPreview);
+    // Browser re-test 22 Dec 2026: the line editor keeps its own state; it starts again from the converted lines.
+    setLinesVersion((value) => value + 1);
     toast.success(t('reportConverted'));
   }
 
@@ -245,7 +248,7 @@ export function AmendmentDetail({ projectId, amendmentId, rights }: { projectId:
       ) : null}
 
       {editableLines ? (
-        <AmendmentLineEditor key={`lines-${item._id}`} projectId={projectId} amendment={item} workItems={progress?.items ?? []} onServer={applyServer} onStateChange={setSaveState} />
+        <AmendmentLineEditor key={`lines-${item._id}-${linesVersion}`} projectId={projectId} amendment={item} workItems={progress?.items ?? []} onServer={applyServer} onStateChange={setSaveState} />
       ) : (
         <ReadOnlyLines item={item} locale={locale} />
       )}

@@ -18,7 +18,7 @@ const items = (a: Partial<ProgressItemState> = {}, b: Partial<ProgressItemState>
 describe("CH2 — journal → progress", () => {
   it("first validation: +20 m² on top of 10 → cumulative 30", () => {
     const plan = planReportProgress({ lines: [{ workItemId: A, quantity: 20, completed: false }], applied: [], items: items() });
-    expect(plan.entries).toEqual([{ workItemId: A, mode: "quantity", value: 30 }]);
+    expect(plan.entries).toEqual([{ workItemId: A, mode: "quantity", value: 30, correction: false }]);
     expect(plan.applied).toEqual([{ workItemId: A, quantity: 20, completed: false, previousPercent: null }]);
   });
 
@@ -30,23 +30,29 @@ describe("CH2 — journal → progress", () => {
 
   it("corrected after an unlock 20 → 15: a -5 correction (30 → 25)", () => {
     const plan = planReportProgress({ lines: [{ workItemId: A, quantity: 15, completed: false }], applied: [{ workItemId: A, quantity: 20, completed: false, previousPercent: null }], items: items({ completedQuantity: 30 }) });
-    expect(plan.entries).toEqual([{ workItemId: A, mode: "quantity", value: 25 }]);
+    expect(plan.entries).toEqual([{ workItemId: A, mode: "quantity", value: 25, correction: true }]);
+  });
+
+  // Browser re-test 22 Dec 2026: 5 → 8 after an unlock is a +3 « Correction », not new work.
+  it("corrected upwards after an unlock 20 → 23: +3, flagged as a correction", () => {
+    const plan = planReportProgress({ lines: [{ workItemId: A, quantity: 23, completed: false }], applied: [{ workItemId: A, quantity: 20, completed: false, previousPercent: null }], items: items({ completedQuantity: 30 }) });
+    expect(plan.entries).toEqual([{ workItemId: A, mode: "quantity", value: 33, correction: true }]);
   });
 
   it("a line removed after it was counted is taken back", () => {
     const plan = planReportProgress({ lines: [], applied: [{ workItemId: A, quantity: 20, completed: false, previousPercent: null }], items: items({ completedQuantity: 30 }) });
-    expect(plan.entries).toEqual([{ workItemId: A, mode: "quantity", value: 10 }]);
+    expect(plan.entries).toEqual([{ workItemId: A, mode: "quantity", value: 10, correction: true }]);
     expect(plan.applied).toEqual([]);
   });
 
   it("« terminé » → 100 %, remembered with the percent before; un-ticked → back to it", () => {
     const done = planReportProgress({ lines: [{ workItemId: B, quantity: null, completed: true }], applied: [], items: items() });
-    expect(done.entries).toEqual([{ workItemId: B, mode: "percent", value: 100 }]);
+    expect(done.entries).toEqual([{ workItemId: B, mode: "percent", value: 100, correction: false }]);
     expect(done.applied).toEqual([{ workItemId: B, quantity: 0, completed: true, previousPercent: 40 }]);
     const again = planReportProgress({ lines: [{ workItemId: B, quantity: null, completed: true }], applied: done.applied, items: items({}, { completedPercent: 100 }) });
     expect(again.entries).toEqual([]);
     const undone = planReportProgress({ lines: [], applied: done.applied, items: items({}, { completedPercent: 100 }) });
-    expect(undone.entries).toEqual([{ workItemId: B, mode: "percent", value: 40 }]);
+    expect(undone.entries).toEqual([{ workItemId: B, mode: "percent", value: 40, correction: true }]);
   });
 
   it("unknown / deleted work items are ignored", () => {

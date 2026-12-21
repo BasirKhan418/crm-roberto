@@ -19,9 +19,10 @@ export function frequencyDays(frequency: ClientReportFrequency, everyDays?: numb
 const addDays = (day: string, days: number) => new Date(Date.parse(`${day}T00:00:00.000Z`) + days * DAY_MS).toISOString().slice(0, 10);
 
 /** The day the next report is due ("YYYY-MM-DD"), or null when the project has no frequency / no reference day. */
-export function nextReportDue(params: { frequency: ClientReportFrequency; everyDays?: number | null; lastSentDay: string | null; startDay: string | null }): string | null {
+export function nextReportDue(params: { frequency: ClientReportFrequency; everyDays?: number | null; lastSentDay: string | null; startDay: string | null; createdDay?: string | null }): string | null {
   const days = frequencyDays(params.frequency, params.everyDays);
-  const reference = params.lastSentDay ?? params.startDay;
+  // Browser re-test 22 Dec 2026: a project without a start date still gets its first reminder (counted from its creation).
+  const reference = params.lastSentDay ?? params.startDay ?? params.createdDay ?? null;
   if (!days || !reference) return null;
   return addDays(reference, days);
 }

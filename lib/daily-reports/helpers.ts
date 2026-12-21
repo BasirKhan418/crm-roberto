@@ -174,3 +174,21 @@ export function dailyReportPdfFileName(
       .replace(/^-+|-+$/g, "") || "projet";
   return `journal-${project}-${to && to !== from ? `${from}_${to}` : from}.pdf`;
 }
+
+/**
+ * Client spec 21 Dec 2026 §3.2 (browser re-test 22 Dec): a quote line recorded in the report, with what was done that
+ * day: "1.2 Relevés d’étanchéité · +5 ml" or "… · Terminé" (`doneLabel` is the translated « Terminé »).
+ */
+export function reportWorkItemLabel(
+  item: { _id: string; number: string | null; description: string; unit?: string | null },
+  lines: ReadonlyArray<{ workItemId: string; quantity: number | null; completed: boolean }> | null | undefined,
+  options: { locale: "fr" | "en"; doneLabel: string },
+): string {
+  const name = [item.number, item.description].filter(Boolean).join(" ");
+  const line = (lines ?? []).find((entry) => entry.workItemId === item._id);
+  if (!line) return name;
+  if (line.completed) return `${name} · ${options.doneLabel}`;
+  if (typeof line.quantity !== "number") return name;
+  const quantity = new Intl.NumberFormat(options.locale === "fr" ? "fr-FR" : "en-GB", { maximumFractionDigits: 3 }).format(line.quantity);
+  return `${name} · +${quantity}${item.unit ? ` ${item.unit}` : ""}`;
+}

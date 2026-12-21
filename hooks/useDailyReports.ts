@@ -33,7 +33,7 @@ export type DailyReportItem = {
   subcontractors: Array<{ name: string; headcount: number }>;
   staffCount: { company: number; subcontractors: number; total: number };
   workDone: string | null;
-  workItems: Array<{ _id: string; number: string | null; description: string }>;
+  workItems: Array<{ _id: string; number: string | null; description: string; unit?: string | null }>;
   /** Client spec 21 Dec 2026 §3.2. */
   progressLines?: Array<{ workItemId: string; quantity: number | null; completed: boolean }>;
   problems: string | null;

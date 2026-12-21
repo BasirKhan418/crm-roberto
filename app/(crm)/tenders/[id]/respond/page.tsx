@@ -34,7 +34,7 @@ export default function TenderRespondPage() {
   const access = (moduleKey: 'tenders' | 'quotes' | 'projects' | 'settings', action: 'view' | 'create' | 'edit') =>
     hasModuleActionAccess({ role: user?.role, modulePermissions: user?.modulePermissions, moduleKey, action });
   const canView = canAccessCrmPath('/tenders', user?.role, user?.modulePermissions, user?.featureFlags);
-  const { tender, isLoading, error, mutate } = useTender(canView && !authLoading ? id : null);
+  const { tender, isLoading, fresh, error, mutate } = useTender(canView && !authLoading ? id : null);
   const { data: defaults } = useCompanyDefaults(canView && access('settings', 'view'));
 
   useEffect(() => {
@@ -49,7 +49,7 @@ export default function TenderRespondPage() {
     </Link>
   );
 
-  if (authLoading || (canView && isLoading && !tender)) {
+  if (authLoading || (canView && ((isLoading && !tender) || (tender && !fresh && !error)))) {
     return (
       <CrmShell title={title}>
         <div className="space-y-3" aria-busy="true">

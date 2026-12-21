@@ -53,7 +53,7 @@ export function ProjectProgressTab({ projectId, locked = false }: { projectId: s
   // Client spec 21 Dec 2026 §3.1: an overrun opens the report pre-filled with the line and the extra quantity.
   const [reportPrefill, setReportPrefill] = useState<ExtraWorkPrefill | null>(null);
   const openReport = (item: ProgressSummaryRow | null, extraQuantity: number | null) => {
-    setReportPrefill(item ? { description: [item.number, item.description].filter(Boolean).join(' '), unit: item.unit, quantity: extraQuantity && extraQuantity > 0 ? extraQuantity : null, workItemId: item._id } : null);
+    setReportPrefill(item ? { description: [item.number, item.description].filter(Boolean).join(' '), unit: item.unit, quantity: extraQuantity && extraQuantity > 0 ? extraQuantity : null, workItemId: item._id, unitPriceExclTax: contractUnitPrice(item) } : null);
     setReportOpen(true);
   };
 
@@ -139,6 +139,7 @@ export function ProjectProgressTab({ projectId, locked = false }: { projectId: s
                 void mutate();
                 setBatch(false);
               }}
+              onReportExtraWork={canReport ? (item, extra) => openReport(item, extra) : null}
             />
           ) : (
             <section className="space-y-4" aria-label={t('regionLabel')}>
@@ -196,6 +197,12 @@ export function ProjectProgressTab({ projectId, locked = false }: { projectId: s
       {canReport ? <ReportExtraWorkPanel open={reportOpen} onOpenChange={setReportOpen} projectId={projectId} prefill={reportPrefill} onReported={() => notifyProjectMediaChanged(projectId)} /> : null}
     </div>
   );
+}
+
+/** The contract unit price of a line (cents), when the caller may see prices; null otherwise. */
+function contractUnitPrice(item: ProgressSummaryRow): number | null {
+  if (typeof item.contractValue !== 'number' || item.contractQuantity <= 0) return null;
+  return Math.round(item.contractValue / item.contractQuantity);
 }
 
 function ProgressLine({ percent, label, text }: { percent: number; label: string; text: string }) {
@@ -325,7 +332,21 @@ function ProgressRow({
   );
 }
 
-function BatchForm({ projectId, items, allowOverrun, onLeave, onSaved }: { projectId: string; items: ProgressSummaryRow[]; allowOverrun: boolean; onLeave: () => void; onSaved: () => void }) {
+function BatchForm({
+  projectId,
+  items,
+  allowOverrun,
+  onLeave,
+  onSaved,
+  onReportExtraWork,
+}: {
+  projectId: string;
+  items: ProgressSummaryRow[];
+  allowOverrun: boolean;
+  onLeave: () => void;
+  onSaved: () => void;
+  onReportExtraWork: ((item: ProgressSummaryRow, extraQuantity: number) => void) | null;
+}) {
   const { locale } = useLocale();
   const t = (key: string, vars?: Record<string, string | number>) => translate(locale, `progress.ui.${key}`, vars);
   const active = items.filter((item) => item.status !== 'removed');
@@ -340,6 +361,13 @@ function BatchForm({ projectId, items, allowOverrun, onLeave, onSaved }: { proje
     // Client spec 21 Dec 2026 §3.1: today's quantity for a measured line, % for a lump sum.
     mode: defaultInputMode(item),
     check: checkProgressInput({ mode: defaultInputMode(item), text: values[item._id] ?? '', contractQuantity: item.contractQuantity, completedQuantity: item.completedQuantity, invoicedQuantity: item.invoicedQuantity, allowOverrun }),
+    // Client spec 21 Dec 2026 §3.1 (browser re-test 22 Dec): when overruns are not allowed, the line still says how
+    // much that would make (« 110 m² réalisés pour 100 prévus ») and offers to report the extra work, pre-filled.
+    blockedOverrun: (() => {
+      if (allowOverrun) return null;
+      const probe = checkProgressInput({ mode: defaultInputMode(item), text: values[item._id] ?? '', contractQuantity: item.contractQuantity, completedQuantity: item.completedQuantity, invoicedQuantity: item.invoicedQuantity, allowOverrun: true });
+      return probe.state === 'ok' && probe.overrun ? probe.cumulativeQuantity : null;
+    })(),
   }));
   const { entries, invalidIds } = batchEntries(rows.map((row) => ({ workItemId: row.item._id, check: row.check })));
   const canSave = entries.length > 0 && invalidIds.length === 0 && !saving;
@@ -384,7 +412,7 @@ function BatchForm({ projectId, items, allowOverrun, onLeave, onSaved }: { proje
         <p className="text-sm text-muted-foreground">{t('batchHint')}</p>
       </div>
       <ul className="space-y-2" aria-label={t('batchRegion')}>
-        {rows.map(({ item, mode, check }) => {
+        {rows.map(({ item, mode, check, blockedOverrun }) => {
           const inputId = `progress-batch-${item._id}`;
           const invalid = check.state === 'invalid' || failedId === item._id;
           const message =
@@ -414,10 +442,20 @@ function BatchForm({ projectId, items, allowOverrun, onLeave, onSaved }: { proje
                 ) : null}
                 {item.invoicedQuantity > 0 ? <p className="text-xs text-muted-foreground">{t('alreadyInvoiced', { quantity: formatQuantityWithUnit(locale, item.invoicedQuantity, item.unit) })}</p> : null}
                 {check.state === 'ok' && check.overrun ? <p className="text-xs text-amber-900">{t('overrunDone', { done: formatQuantityWithUnit(locale, check.cumulativeQuantity, item.unit), planned: formatQuantityWithUnit(locale, item.contractQuantity, item.unit) })}</p> : null}
+                {blockedOverrun !== null ? (
+                  <p className="text-xs font-medium text-destructive tabular-nums" data-testid={`progress-batch-overrun-${item._id}`}>
+                    {t('overrunDone', { done: formatQuantityWithUnit(locale, blockedOverrun, item.unit), planned: formatQuantityWithUnit(locale, item.contractQuantity, item.unit) })}
+                  </p>
+                ) : null}
                 {message ? (
                   <p id={`${inputId}-error`} className="text-xs text-destructive" role="alert">
                     {message}
                   </p>
+                ) : null}
+                {blockedOverrun !== null && onReportExtraWork ? (
+                  <Button type="button" variant="outline" size="sm" className="mt-1 min-h-11" onClick={() => onReportExtraWork(item, blockedOverrun - item.contractQuantity)} data-testid={`progress-batch-overrun-report-${item._id}`}>
+                    {t('reportExtraWork')}
+                  </Button>
                 ) : null}
               </div>
               <div className="flex items-center gap-1">

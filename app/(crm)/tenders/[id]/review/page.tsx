@@ -43,7 +43,7 @@ export default function TenderReviewPage() {
   const access = (moduleKey: 'tenders' | 'quotes' | 'projects' | 'settings', action: 'view' | 'create' | 'edit' | 'delete') =>
     hasModuleActionAccess({ role: user?.role, modulePermissions: user?.modulePermissions, moduleKey, action });
   const canView = canAccessCrmPath('/tenders', user?.role, user?.modulePermissions, user?.featureFlags);
-  const { tender, liveStatus, progress, isLoading, error, mutate } = useTender(canView && !authLoading ? id : null);
+  const { tender, liveStatus, progress, isLoading, fresh, error, mutate } = useTender(canView && !authLoading ? id : null);
   const { data: defaults } = useCompanyDefaults(canView && access('settings', 'view'));
   const [reloads, setReloads] = useState(0);
   const [retrying, setRetrying] = useState(false);
@@ -55,7 +55,7 @@ export default function TenderReviewPage() {
   }, [authLoading, canView, router, user?.featureFlags, user?.hiddenModules, user?.modulePermissions, user?.role]);
 
   const title = tender?.title ?? translate(locale, 'tenders.entityName');
-  if (authLoading || (canView && isLoading && !tender)) {
+  if (authLoading || (canView && ((isLoading && !tender) || (tender && !fresh && !error)))) {
     return (
       <CrmShell title={title}>
         <div className="space-y-3" aria-busy="true">

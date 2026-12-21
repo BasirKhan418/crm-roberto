@@ -646,7 +646,8 @@ export async function listDocuments(params: {
       : []),
     { $sort: query.sort === "name" ? { name: 1, _id: 1 } : query.sort === "oldest" ? { updatedAt: 1, _id: 1 } : { updatedAt: -1, _id: -1 } },
     { $facet: { items: [{ $skip: skip }, { $limit: query.limit }], total: [{ $count: "n" }] } },
-  ]);
+    // Browser / integration re-test 22 Dec 2026: « Tri par nom » ignores accents and case (« Déclaration » before « Divers »).
+  ]).collation({ locale: "fr", strength: 1 });
 
   const rows = result?.items ?? [];
   const total = result?.total[0]?.n ?? 0;

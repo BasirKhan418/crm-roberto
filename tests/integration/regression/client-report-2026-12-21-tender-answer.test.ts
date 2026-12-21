@@ -172,7 +172,7 @@ describe("AO1–AO5 answer to the general contractor", () => {
     expect(Buffer.compare(await readAll(stored.original.storageKey), BYTES)).toBe(0);
     const text = (await readPdfTextItems(new Uint8Array(stamped))).map((page) => page.items.map((item) => item.text).join(" ")).join(" ");
     expect(text).toContain("24,50 €");
-    expect(text).toContain("vingt-quatre euros et cinquante centimes");
+    expect(text).toContain("vingt-quatre euros cinquante centimes");
     expect(text).toContain("Strassen, le 10/01/2027");
 
     // Offer letter.

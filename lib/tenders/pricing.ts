@@ -135,9 +135,9 @@ export function formatEuros(cents: number): string {
   return `${value} €`;
 }
 
-/** Client spec §2.4: the unit price in words (« P.u.e.t.l. »), e.g. « vingt-quatre euros et cinquante centimes ». */
+/** P.u.e.t.l. in the spec's wording (§2.3): 24,50 → « vingt-quatre euros cinquante centimes » (no « et », unlike reminder letters). */
 export function priceInWords(cents: number): string {
-  return amountCentsToWords(cents, "fr");
+  return amountCentsToWords(cents, "fr").replace(/ (euros?) et /, " $1 ");
 }
 
 /** The text written in a zone, or null when there is nothing to write yet (no price typed). */

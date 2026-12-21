@@ -72,9 +72,10 @@ describe("CH6 — vehicles", () => {
     const detail = await json(await itemRoute(request("http://localhost/x"), params(van)));
     const item = detail.item as { reference: string; model: string; deadlines: Array<{ kind: string; dueDate: string }> };
     expect(item).toMatchObject({ reference: "AB 1234", model: "Master" });
+    // Listed by due date (the next deadline first), as on the card.
     expect(item.deadlines.map((row) => [row.kind, row.dueDate.slice(0, 10)])).toEqual([
-      ["inspection", "2027-03-15"],
       ["insurance", "2027-01-01"],
+      ["inspection", "2027-03-15"],
     ]);
   });
 

@@ -15,6 +15,8 @@ export type OfferLetterPdfData = {
   facts: Array<{ label: string; value: string }>;
   subject: string;
   paragraphs: string[];
+  /** Notes printed right under the amounts (options and variants not included in the total). */
+  afterTotals?: string[];
   totals: Array<{ label: string; value: string; strong?: boolean }>;
   conditions: Array<{ label: string; value: string }>;
   reservations: { title: string; text: string } | null;
@@ -112,6 +114,11 @@ export function TenderOfferLetterPdf({ data }: { data: OfferLetterPdfData }) {
             </View>
           ))}
         </View>
+        {(data.afterTotals ?? []).map((note, index) => (
+          <Text key={index} style={styles.paragraph}>
+            {note}
+          </Text>
+        ))}
 
         <View style={styles.conditions}>
           {data.conditions.map((row, index) => (

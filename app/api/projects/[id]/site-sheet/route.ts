@@ -13,7 +13,7 @@ type Row = { startDate?: Date | null; supervisorId?: mongoose.Types.ObjectId | n
 
 async function view(companyId: mongoose.Types.ObjectId, projectId: mongoose.Types.ObjectId) {
   const project = await Project.findOne({ _id: projectId, companyId }).select("startDate supervisorId siteSheetAutoSend").lean<Row | null>();
-  const lead = project?.supervisorId ? await User.findById(project.supervisorId).select("name email phone").lean<{ name?: string; email?: string | null; phone?: string | null } | null>() : null;
+  const lead = project?.supervisorId ? await User.findOne({ _id: project.supervisorId, companyId }).select("name email phone").lean<{ name?: string; email?: string | null; phone?: string | null } | null>() : null;
   return {
     startDate: project?.startDate ? new Date(project.startDate).toISOString().slice(0, 10) : null,
     siteLead: lead ? { name: lead.name ?? "", email: lead.email ?? null, phone: lead.phone ?? null } : null,

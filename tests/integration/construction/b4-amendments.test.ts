@@ -159,7 +159,8 @@ describe("field report", () => {
     const stored = await Amendment.findOne({ _id: item._id }).lean<{ companyId: mongoose.Types.ObjectId; totals: { netExclTax: number }; suggestedLines: Array<Record<string, unknown>> }>();
     expect(String(stored!.companyId)).toBe(String(W.A.companyId));
     expect(stored!.totals.netExclTax).toBe(0);
-    expect(stored!.suggestedLines[0]).not.toHaveProperty("unitPriceExclTax");
+    // Client spec 21 Dec 2026 §3.4: the line has a price field now, but a user without « voir les prix » never sets it.
+    expect(stored!.suggestedLines[0].unitPriceExclTax ?? null).toBeNull();
     expect((await ProjectMedia.findOne({ _id: photo._id }).lean<{ linkedAmendmentId: mongoose.Types.ObjectId }>())!.linkedAmendmentId.toString()).toBe(item._id);
     const notified = await Notification.find({ type: "amendment_reported" }).lean<Array<{ userId: mongoose.Types.ObjectId }>>();
     expect(notified.map((row) => String(row.userId)).sort()).toEqual([W.A.admin.id, W.manager.id].sort());

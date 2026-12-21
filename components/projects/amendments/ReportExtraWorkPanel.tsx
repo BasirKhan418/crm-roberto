@@ -1,6 +1,6 @@
 'use client';
 
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { Controller, useFieldArray, useForm, useWatch, type Resolver } from 'react-hook-form';
 
@@ -8,9 +8,10 @@ import { AlertTriangleIcon, ImageIcon, Loader2Icon, PlusIcon, Trash2Icon } from 
 import { toast } from 'sonner';
 
 import { ResponsivePanel } from '@/components/business/ResponsivePanel';
+import { AbandonFormDialog } from '@/components/navigation/AbandonFormDialog';
 import { CatalogueSearchInput } from '@/components/catalogue/CatalogueSearchInput';
 import { useLocale } from '@/components/providers/locale-provider';
-import { MediaUploader } from '@/components/projects/media/MediaUploader';
+import { MediaUploader, type MediaUploaderHandle } from '@/components/projects/media/MediaUploader';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -18,9 +19,12 @@ import { Textarea } from '@/components/ui/textarea';
 import { apiFieldErrors, apiMessageText } from '@/hooks/business-query';
 import { reportAmendment } from '@/hooks/useProjectAmendments';
 import { useAuthMe } from '@/hooks/useAuthMe';
+import { useUnsavedChangesGuard } from '@/hooks/useUnsavedChangesGuard';
 import { newLineKey, suggestedLineBodies, suggestedLineTotal, type SuggestedLineText } from '@/lib/construction/ui-amendments';
 import { useAmendmentUiText } from '@/components/projects/amendments/amendment-shared';
 import { translate } from '@/lib/i18n/messages';
+import { translatePlural } from '@/lib/i18n/plural';
+import { uploadPendingThenSave } from '@/lib/media/pending-uploads';
 import { toDecimalText } from '@/lib/materials/ui-format';
 import { hasModuleActionAccess } from '@/lib/route-access';
 import { formatEuros } from '@/lib/tenders/pricing';
@@ -32,7 +36,7 @@ const formSchema = reportAmendmentSchema.pick({ title: true, description: true }
 type FormValues = { title: string; description: string | null; lines: SuggestedLineText[] };
 
 /** Client spec 21 Dec 2026 §3.1: an overrun opens the report with its line (description, unit, extra quantity). */
-export type ExtraWorkPrefill = { description: string; unit: string | null; quantity: number | null; workItemId: string | null };
+export type ExtraWorkPrefill = { description: string; unit: string | null; quantity: number | null; workItemId: string | null; unitPriceExclTax?: number | null };
 
 /**
  * M07/F2: "Report extra work" (from /field and from the project's Progress / Amendments tabs): title,
@@ -59,23 +63,48 @@ export function ReportExtraWorkPanel({
 }) {
   const { locale } = useLocale();
   const t = useAmendmentUiText(locale);
+  // Browser re-test 22 Dec 2026: closing a started report (X, Escape, click outside) asks first; nothing typed is lost
+  // silently.
+  const [dirty, setDirty] = useState(false);
+  const [confirmClose, setConfirmClose] = useState(false);
+  const requestOpenChange = (next: boolean) => {
+    if (!next && dirty) {
+      setConfirmClose(true);
+      return;
+    }
+    if (!next) setDirty(false);
+    onOpenChange(next);
+  };
   return (
-    <ResponsivePanel open={open} onOpenChange={onOpenChange} title={t('reportTitle')} description={projectLabel ? `${projectLabel} · ${t('reportDescription')}` : t('reportDescription')} testId="amendment-report-panel">
+    <>
+    <ResponsivePanel open={open} onOpenChange={requestOpenChange} title={t('reportTitle')} description={projectLabel ? `${projectLabel} · ${t('reportDescription')}` : t('reportDescription')} testId="amendment-report-panel">
       {open ? (
         <ReportForm
           projectId={projectId}
           prefill={prefill ?? null}
+          onDirtyChange={setDirty}
           onDone={() => {
+            setDirty(false);
             onReported?.();
             onOpenChange(false);
           }}
         />
       ) : null}
     </ResponsivePanel>
+    <AbandonFormDialog
+      open={confirmClose}
+      onOpenChange={setConfirmClose}
+      documentKind="extraWork"
+      onConfirm={() => {
+        setDirty(false);
+        onOpenChange(false);
+      }}
+    />
+    </>
   );
 }
 
-function ReportForm({ projectId, prefill, onDone }: { projectId: string; prefill: ExtraWorkPrefill | null; onDone: () => void }) {
+function ReportForm({ projectId, prefill, onDone, onDirtyChange }: { projectId: string; prefill: ExtraWorkPrefill | null; onDone: () => void; onDirtyChange: (dirty: boolean) => void }) {
   const { locale } = useLocale();
   const t = useAmendmentUiText(locale);
   const { user } = useAuthMe();
@@ -83,6 +112,11 @@ function ReportForm({ projectId, prefill, onDone }: { projectId: string; prefill
   const withPrices = hasModuleActionAccess({ role: user?.role, modulePermissions: user?.modulePermissions, moduleKey: 'projectFinancials', action: 'view' });
   const [mediaIds, setMediaIds] = useState<string[]>([]);
   const [showUploader, setShowUploader] = useState(false);
+  // Browser re-test 22 Dec 2026: the photos picked here are uploaded by « Envoyer le signalement » itself (as in the
+  // site journal, I13): a photo still waiting in the uploader is never lost. The uploader stays mounted once opened.
+  const [uploaderMounted, setUploaderMounted] = useState(false);
+  const [pendingPhotos, setPendingPhotos] = useState(0);
+  const uploaderRef = useRef<MediaUploaderHandle>(null);
   const [formError, setFormError] = useState<string | null>(null);
   const form = useForm<FormValues>({
     resolver: zodResolver(formSchema) as unknown as Resolver<FormValues>,
@@ -90,7 +124,7 @@ function ReportForm({ projectId, prefill, onDone }: { projectId: string; prefill
       ? {
           title: translate(locale, 'amendments.ui.overrunTitle', { description: prefill.description }),
           description: '',
-          lines: [{ key: newLineKey(), description: prefill.description, unit: prefill.unit ?? '', quantityText: prefill.quantity ? toDecimalText(prefill.quantity, locale) : '', priceText: '', catalogueItemId: null, workItemId: prefill.workItemId }],
+          lines: [{ key: newLineKey(), description: prefill.description, unit: prefill.unit ?? '', quantityText: prefill.quantity ? toDecimalText(prefill.quantity, locale) : '', priceText: typeof prefill.unitPriceExclTax === 'number' ? toDecimalText(prefill.unitPriceExclTax / 100, locale) : '', catalogueItemId: null, workItemId: prefill.workItemId }],
         }
       : { title: '', description: '', lines: [{ key: newLineKey(), description: '', unit: '', quantityText: '', priceText: '', catalogueItemId: null, workItemId: null }] },
   });
@@ -104,29 +138,73 @@ function ReportForm({ projectId, prefill, onDone }: { projectId: string; prefill
     return message ? apiMessageText(locale, String(message)) : null;
   };
 
-  const submit = handleSubmit(async (values) => {
+  const started = formState.isDirty || mediaIds.length > 0 || pendingPhotos > 0;
+  useEffect(() => {
+    onDirtyChange(started);
+  }, [onDirtyChange, started]);
+  // Client spec 21 Dec 2026 §1.1 (G1): leaving with a started report asks first.
+  const guard = useUnsavedChangesGuard({
+    isDirty: started,
+    onSave: async () => {
+      let saved = false;
+      await handleSubmit(async (values) => {
+        saved = await send(values);
+      })();
+      return saved;
+    },
+  });
+  async function send(values: FormValues): Promise<boolean> {
     setFormError(null);
     const suggested = suggestedLineBodies(getValues('lines'), { withPrices });
     if (!suggested.ok) {
       setFormError(translate(locale, 'amendments.validation.invalidQuantity'));
-      return;
+      return false;
     }
-    const body = { title: values.title, description: values.description || null, mediaIds, ...(suggested.lines.length > 0 ? { suggestedLines: suggested.lines } : {}) };
-    const parsed = reportAmendmentSchema.safeParse(body);
+    const bodyWith = (ids: string[]) => ({ title: values.title, description: values.description || null, mediaIds: ids, ...(suggested.lines.length > 0 ? { suggestedLines: suggested.lines } : {}) });
+    const parsed = reportAmendmentSchema.safeParse(bodyWith(mediaIds));
     if (!parsed.success) {
       setFormError(apiMessageText(locale, parsed.error.issues[0]?.message));
-      return;
+      return false;
     }
-    const result = await reportAmendment(projectId, body);
+    const uploader = uploaderRef.current;
+    const outcome = await uploadPendingThenSave({
+      mediaIds,
+      uploadPending: uploader
+        ? async () => {
+            const uploaded = await uploader.uploadPending();
+            if (uploaded.mediaIds.length > 0) setMediaIds((current) => [...new Set([...current, ...uploaded.mediaIds])]);
+            return uploaded;
+          }
+        : null,
+      save: (ids) => reportAmendment(projectId, bodyWith(ids)),
+    }).catch(() => null);
+    if (!outcome) {
+      setFormError(apiMessageText(locale, null));
+      return false;
+    }
+    setMediaIds(outcome.mediaIds);
+    if (outcome.status === 'uploadFailed') {
+      setShowUploader(true);
+      setFormError(outcome.failedNames.length > 0 ? translate(locale, 'dailyReports.form.uploadFailed', { names: outcome.failedNames.join(', ') }) : apiMessageText(locale, outcome.error));
+      return false;
+    }
+    const result = outcome.result;
     if (!result.ok) {
       const fields = apiFieldErrors(locale, result.errors);
       if (fields.title) setError('title', { message: fields.title });
       setFormError(Object.values(fields)[0] ?? apiMessageText(locale, result.message));
-      return;
+      return false;
     }
+    guard.allowLeave();
     toast.success(t('reported'));
     onDone();
-  });
+    return true;
+  }
+  // Built on submit (not during render): `send` reads the uploader's ref.
+  const submit = (event: FormEvent<HTMLFormElement>) =>
+    handleSubmit(async (values) => {
+      await send(values);
+    })(event);
 
   return (
     <div className="space-y-4 pt-2">
@@ -154,8 +232,9 @@ function ReportForm({ projectId, prefill, onDone }: { projectId: string; prefill
           {lines.fields.map((field, index) => {
             const total = lineTotals[index] ?? null;
             return (
-              <div key={field.fieldKey} className={cn('grid grid-cols-2 gap-2 rounded-lg border p-2', withPrices ? 'sm:grid-cols-[1fr_4.5rem_5rem_6rem_6rem_auto]' : 'sm:grid-cols-[1fr_5rem_6rem_auto]')} data-testid={`amendment-report-line-${index}`}>
-                <div className="col-span-2 space-y-1 sm:col-span-1">
+              <div key={field.fieldKey} className={cn('grid grid-cols-2 gap-2 rounded-lg border p-2', withPrices ? 'sm:grid-cols-[5rem_6rem_7rem_1fr_auto]' : 'sm:grid-cols-[5rem_6rem_1fr_auto]')} data-testid={`amendment-report-line-${index}`}>
+                {/* Browser re-test 22 Dec 2026: the description takes its own full row so the site lead can read it. */}
+                <div className="col-span-full space-y-1">
                   <Label htmlFor={`amendment-report-line-${index}-description`}>{t('lineDescription')}</Label>
                   <Controller
                     control={control}
@@ -194,7 +273,18 @@ function ReportForm({ projectId, prefill, onDone }: { projectId: string; prefill
                   <>
                     <div className="space-y-1">
                       <Label htmlFor={`amendment-report-line-${index}-price`}>{t('linePrice')}</Label>
-                      <Input id={`amendment-report-line-${index}-price`} className="min-h-11 text-right" inputMode="decimal" autoComplete="off" {...register(`lines.${index}.priceText` as const)} data-testid={`amendment-report-line-${index}-price`} />
+                      {/* Browser re-test 22 Dec 2026: an overrun of a contract line is priced at the contract price (the
+                          amendment adds quantity to that line), so its price is shown but cannot be changed here. */}
+                      <Input
+                        id={`amendment-report-line-${index}-price`}
+                        className="min-h-11 text-right read-only:bg-muted"
+                        inputMode="decimal"
+                        autoComplete="off"
+                        readOnly={Boolean(watched?.[index]?.workItemId)}
+                        title={watched?.[index]?.workItemId ? t('contractPriceHint') : undefined}
+                        {...register(`lines.${index}.priceText` as const)}
+                        data-testid={`amendment-report-line-${index}-price`}
+                      />
                     </div>
                     <div className="space-y-1">
                       <span className="block text-sm font-medium">{t('lineTotal')}</span>
@@ -204,17 +294,27 @@ function ReportForm({ projectId, prefill, onDone }: { projectId: string; prefill
                     </div>
                   </>
                 ) : null}
-                <div className="col-span-2 flex items-end justify-end sm:col-span-1">
+                <div className={cn('flex items-end justify-end', withPrices ? 'col-span-2 sm:col-span-1' : 'col-span-1 sm:col-span-2')}>
                   <Button type="button" variant="ghost" size="sm" className="min-h-11" onClick={() => lines.remove(index)} aria-label={t('removeSuggestedLine', { index: index + 1 })}>
                     <Trash2Icon className="size-4" aria-hidden />
                     <span className="sr-only">{t('removeSuggestedLine', { index: index + 1 })}</span>
                   </Button>
                 </div>
+                {withPrices && watched?.[index]?.workItemId ? (
+                  <p className="col-span-full text-xs text-muted-foreground" data-testid={`amendment-report-line-${index}-contract-price`}>
+                    {t('contractPriceHint')}
+                  </p>
+                ) : null}
               </div>
             );
           })}
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <Button type="button" variant="outline" size="sm" className="min-h-11" onClick={() => lines.append({ key: newLineKey(), description: '', unit: '', quantityText: '', priceText: '', catalogueItemId: null, workItemId: null })} data-testid="amendment-report-add-line">
+            <Button type="button" variant="outline" size="sm" className="min-h-11" onClick={() => {
+                const index = lines.fields.length;
+                lines.append({ key: newLineKey(), description: '', unit: '', quantityText: '', priceText: '', catalogueItemId: null, workItemId: null }, { shouldFocus: false });
+                // The new line starts on its description (catalogue search), not on the unit.
+                requestAnimationFrame(() => document.getElementById(`amendment-report-line-${index}-description`)?.focus());
+              }} data-testid="amendment-report-add-line">
               <PlusIcon className="size-4" aria-hidden />
               {t('addSuggestedLine')}
             </Button>
@@ -231,7 +331,17 @@ function ReportForm({ projectId, prefill, onDone }: { projectId: string; prefill
 
       <section className="space-y-2" aria-label={t('photos')}>
         <div className="flex flex-wrap items-center gap-2">
-          <Button type="button" variant="outline" className="min-h-11" onClick={() => setShowUploader((value) => !value)} aria-expanded={showUploader} data-testid="amendment-report-photos-toggle">
+          <Button
+            type="button"
+            variant="outline"
+            className="min-h-11"
+            onClick={() => {
+              setUploaderMounted(true);
+              setShowUploader((value) => !value);
+            }}
+            aria-expanded={showUploader}
+            data-testid="amendment-report-photos-toggle"
+          >
             <ImageIcon className="size-4" aria-hidden />
             {showUploader ? t('hidePhotos') : t('addPhotos')}
           </Button>
@@ -241,18 +351,28 @@ function ReportForm({ projectId, prefill, onDone }: { projectId: string; prefill
             </span>
           ) : null}
         </div>
-        {mediaIds.length === 0 ? (
+        {pendingPhotos > 0 ? (
+          <p className="text-sm text-muted-foreground" data-testid="amendment-report-pending-photos">
+            {translatePlural(locale, 'dailyReports.form.pendingPhotos', pendingPhotos)}
+          </p>
+        ) : null}
+        {mediaIds.length === 0 && pendingPhotos === 0 ? (
           <p className="flex items-center gap-1.5 text-sm text-amber-800 dark:text-amber-200" data-testid="amendment-report-photo-hint">
             <AlertTriangleIcon className="size-4 shrink-0" aria-hidden />
             {t('photoRecommended')}
           </p>
         ) : null}
-        {showUploader ? (
-          <MediaUploader
-            projectId={projectId}
-            onUploaded={(ids) => setMediaIds((current) => [...new Set([...current, ...ids])])}
-            onDone={() => setShowUploader(false)}
-          />
+        {uploaderMounted ? (
+          <div className={cn(!showUploader && 'hidden')}>
+            <MediaUploader
+              ref={uploaderRef}
+              projectId={projectId}
+              embedded
+              disabled={formState.isSubmitting}
+              onPendingChange={setPendingPhotos}
+              onUploaded={(ids) => setMediaIds((current) => [...new Set([...current, ...ids])])}
+            />
+          </div>
         ) : null}
       </section>
 

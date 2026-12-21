@@ -157,6 +157,20 @@ export function suggestedLineTotal(line: Pick<SuggestedLineText, "quantityText" 
 }
 
 /**
+ * Browser re-test 22 Dec 2026: a reported (not yet converted) amendment has no lines, so its list row showed 0,00 €.
+ * The row shows the site team's estimate instead: Σ quantity × suggested price of the priced lines (cents), or null
+ * when no line is priced.
+ */
+export function suggestedReportTotal(lines: ReadonlyArray<{ quantity: number | null; unitPriceExclTax?: number | null }>): number | null {
+  let total: number | null = null;
+  for (const line of lines) {
+    if (typeof line.quantity !== "number" || typeof line.unitPriceExclTax !== "number") continue;
+    total = (total ?? 0) + Math.round(line.quantity * line.unitPriceExclTax);
+  }
+  return total;
+}
+
+/**
  * §3.4 « Transformer en avenant »: the report's lines as amendment lines. A line tied to a contract line (an overrun)
  * adds quantity to it at the contract price; any other line is new work at its suggested price (0 when not priced).
  */

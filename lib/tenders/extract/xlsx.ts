@@ -32,9 +32,12 @@ export function extractXlsx(bytes: Uint8Array): EngineResult {
     const grid = gridToLines(rows);
     if (grid.header) {
       headerDetected = true;
-      columnMap[sheetName] = Object.fromEntries(
-        Object.entries(grid.header.columns).map(([role, column]) => [role, XLSX.utils.encode_col(range.s.c + (column as number))])
-      );
+      columnMap[sheetName] = {
+        ...Object.fromEntries(Object.entries(grid.header.columns).map(([role, column]) => [role, XLSX.utils.encode_col(range.s.c + (column as number))])),
+        // Client spec 21 Dec 2026 §2.4: where to add the price columns of a sheet that has none (priced-file.ts).
+        headerLine: rows[grid.header.rowIndex]?.sourceRef.line ?? null,
+        lastColumn: XLSX.utils.encode_col(range.e.c),
+      };
     }
     lines.push(...grid.lines);
   }

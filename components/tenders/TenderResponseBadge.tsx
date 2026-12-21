@@ -4,6 +4,7 @@ import { useLocale } from '@/components/providers/locale-provider';
 import { translate } from '@/lib/i18n/messages';
 import { daysUntil, type TenderResponseStatus } from '@/lib/tenders/response';
 import { cn } from '@/lib/utils';
+import { businessToday } from '@/lib/calendar/view';
 
 const STYLES: Record<TenderResponseStatus, string> = {
   received: 'bg-slate-100 text-slate-800 dark:bg-slate-800 dark:text-slate-100',
@@ -28,7 +29,7 @@ export function TenderResponseBadge({ status, className }: { status: TenderRespo
 export function TenderDeadlineBadge({ deadline, status, now = new Date() }: { deadline: string | null; status: TenderResponseStatus; now?: Date }) {
   const { locale } = useLocale();
   if (!deadline || (status !== 'received' && status !== 'pricing')) return null;
-  const days = daysUntil(now.toISOString().slice(0, 10), deadline);
+  const days = daysUntil(businessToday(now), deadline);
   const t = (key: string, vars?: Record<string, string | number>) => translate(locale, `tenderResponse.deadline.${key}`, vars);
   const text = days < 0 ? t('badgePast') : days === 0 ? t('badgeToday') : t('badgeDays', { days });
   const tone = days < 0 ? 'bg-rose-100 text-rose-900 dark:bg-rose-900/60 dark:text-rose-100' : days <= 3 ? 'bg-amber-100 text-amber-900 dark:bg-amber-900/60 dark:text-amber-100' : 'bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-200';

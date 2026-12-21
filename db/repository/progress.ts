@@ -225,7 +225,8 @@ async function assertProjectMedia(companyId: ObjectIdT, projectId: ObjectIdT, id
   return count === unique.length ? null : fail(400, "progress.validation.invalidMedia", field);
 }
 
-type PlannedEntry = { workItemId: string; mode: ProgressMode; value: number; field: string };
+/** `correction`: the caller knows this entry corrects an earlier one (a site journal validated again, §3.2). */
+type PlannedEntry = { workItemId: string; mode: ProgressMode; value: number; field: string; correction?: boolean };
 
 /**
  * One transaction: loads the items (in the session), normalises every value, inserts the entries, updates the caches.
@@ -312,7 +313,7 @@ async function writeEntriesInSession(
       recordedBy: oid(params.actor.userId),
       note: params.note,
       mediaIds: params.mediaIds,
-      isCorrection: normalised.isCorrection,
+      isCorrection: normalised.isCorrection || planned.correction === true,
       overrun: normalised.overrun,
     });
     updates.push({ row, normalised, recordedAt });
@@ -458,7 +459,8 @@ export async function recordProgressBatch(params: {
   companyId: IdLike;
   project: ProjectAccessRow;
   actor: ProgressActor;
-  input: BatchProgressInput;
+  /** Internal callers may flag an entry as a correction (never read from the request body: the schema strips it). */
+  input: Omit<BatchProgressInput, "entries"> & { entries: Array<BatchProgressInput["entries"][number] & { correction?: boolean }> };
   featureFlags?: CompanyFeatureFlags;
   ipAddress?: string | null;
   now?: Date;
@@ -478,7 +480,7 @@ export async function recordProgressBatch(params: {
       companyId,
       projectId: params.project._id,
       actor: params.actor,
-      planned: params.input.entries.map((entry, index) => ({ workItemId: entry.workItemId, mode: entry.mode, value: entry.value, field: `entries.${index}.value` })),
+      planned: params.input.entries.map((entry, index) => ({ workItemId: entry.workItemId, mode: entry.mode, value: entry.value, field: `entries.${index}.value`, correction: entry.correction === true })),
       recordedAt: at.at,
       explicitDate: at.explicit,
       note: params.input.note ?? null,

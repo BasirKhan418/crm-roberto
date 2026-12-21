@@ -138,21 +138,32 @@ async function stampImage(input: PricedFileInput): Promise<PricedFile> {
 
 type CellWrite = { sheet: string; cell: string; value: number | string };
 
-function sheetColumns(columnMap: unknown, sheet: string): { unitPrice?: string; total?: string } {
+function columnLetters(index: number): string {
+  let letters = "";
+  for (let rest = index; rest > 0; rest = Math.floor((rest - 1) / 26)) letters = String.fromCharCode(65 + ((rest - 1) % 26)) + letters;
+  return letters;
+}
+
+function sheetColumns(columnMap: unknown, sheet: string): { unitPrice?: string; total?: string; headerLine?: number; added?: boolean } {
   if (!columnMap || typeof columnMap !== "object") return {};
   const entry = (columnMap as Record<string, unknown>)[sheet];
   if (!entry || typeof entry !== "object") return {};
   const map = entry as Record<string, unknown>;
-  return {
-    unitPrice: typeof map.unitPrice === "string" ? map.unitPrice : undefined,
-    total: typeof map.total === "string" ? map.total : undefined,
-  };
+  const unitPrice = typeof map.unitPrice === "string" ? map.unitPrice : undefined;
+  const total = typeof map.total === "string" ? map.total : undefined;
+  // A quantities-only sheet (no price column): the prices go in the two columns after the last one, with a header.
+  if (!unitPrice && !total && typeof map.lastColumn === "string") {
+    const last = columnIndex(map.lastColumn);
+    return { unitPrice: columnLetters(last + 1), total: columnLetters(last + 2), headerLine: typeof map.headerLine === "number" ? map.headerLine : undefined, added: true };
+  }
+  return { unitPrice, total };
 }
 
 /** The cells to write: unit price and line total of every priced article, in the columns the extraction found. */
 export function sheetCellWrites(input: PricedFileInput): { writes: CellWrite[]; skipped: number } {
   const pricing = computeTenderPricing(input.rows, input.zones, input.settings);
   const writes: CellWrite[] = [];
+  const headed = new Set<string>();
   let skipped = 0;
   for (const row of input.rows) {
     if (row.kind !== "item" || row.hidden || row.addedByUser) continue;
@@ -172,6 +183,10 @@ export function sheetCellWrites(input: PricedFileInput): { writes: CellWrite[]; 
     }
     if (columns.unitPrice) writes.push({ sheet, cell: `${columns.unitPrice}${line}`, value: unit });
     if (columns.total && total !== null) writes.push({ sheet, cell: `${columns.total}${line}`, value: total });
+    if (columns.added && columns.headerLine && !headed.has(sheet)) {
+      headed.add(sheet);
+      writes.push({ sheet, cell: `${columns.unitPrice}${columns.headerLine}`, value: PRICE_HEADERS[0] }, { sheet, cell: `${columns.total}${columns.headerLine}`, value: PRICE_HEADERS[1] });
+    }
   }
   return { writes, skipped };
 }
@@ -299,6 +314,13 @@ function setCellText(cellXmlValue: string, value: string): string {
 }
 
 const EMPTY_OR_DOTS = (text: string) => text === "" || isDottedField(text) || /^[.…\s_€]+$/.test(text);
+/** A price cell that may be (re)written: empty, dotted, or holding an amount / « PM » / « Inclus » from an earlier export. */
+const WRITABLE_PRICE_CELL = (text: string) => EMPTY_OR_DOTS(text) || /^-?[\d\s\u00a0\u202f.,]+\s*€?$/.test(text) || /^(pm|inclus)$/i.test(text);
+const PRICE_HEADERS = ["P.U. HT", "Montant HT"] as const;
+const PRICE_COLUMN_WIDTH = 1400;
+const PRICE_GRID_COLUMN = `<w:gridCol w:w="${PRICE_COLUMN_WIDTH}"/>`;
+const priceCell = (value: string) =>
+  `<w:tc><w:tcPr><w:tcW w:w="${PRICE_COLUMN_WIDTH}" w:type="dxa"/></w:tcPr><w:p><w:pPr><w:jc w:val="right"/></w:pPr>${value ? `<w:r><w:t xml:space="preserve">${escapeXml(value)}</w:t></w:r>` : ""}</w:p></w:tc>`;
 
 /** Fills the price cells of the Word tables: rows found by their position number (first cells of the row). */
 export function fillDocumentXml(xml: string, input: PricedFileInput): { xml: string; written: number } {
@@ -306,49 +328,69 @@ export function fillDocumentXml(xml: string, input: PricedFileInput): { xml: str
   const byNumber = new Map<string, PricingRow>();
   for (const row of input.rows) if (row.kind === "item" && !row.hidden && row.number) byNumber.set(row.number.trim().replace(/\.$/, ""), row);
   let written = 0;
+  const numberOf = (texts: string[]) => texts.slice(0, 2).find((text) => byNumber.has(text.replace(/\.$/, "")));
   const result = xml.replace(/<w:tbl>[\s\S]*?<\/w:tbl>/g, (table) => {
     const rows = [...table.matchAll(/<w:tr[\s>][\s\S]*?<\/w:tr>/g)].map((match) => match[0]);
-    // Header row: the columns named « P.U. / Prix unitaire » and « Montant / Prix total / Total ».
+    const cellsOf = (row: string) => [...row.matchAll(/<w:tc[\s>][\s\S]*?<\/w:tc>/g)].map((cell) => cell[0]);
+    const firstItem = rows.findIndex((row) => numberOf(cellsOf(row).map(cellText)) !== undefined);
+    if (firstItem < 0) return table;
+    // Header row: the columns named « P.U. / Prix unitaire » and « Montant / Prix total / Total », searched ABOVE the
+    // first position only, among short label cells — browser re-test 22 Dec: « … comprise dans les prix unitaires »
+    // and « Sous-total lot 03 » further down were read as headers and the prices overwrote the descriptions.
     let unitColumn = -1;
     let totalColumn = -1;
-    for (const row of rows) {
-      const texts = [...row.matchAll(/<w:tc[\s>][\s\S]*?<\/w:tc>/g)].map((cell) => cellText(cell[0]).toLowerCase());
-      const unit = texts.findIndex((text) => /p\.?\s?u\.?\b|prix\s+unit/.test(text));
-      const total = texts.findIndex((text, index) => index !== unit && /montant|prix\s+total|\btotal\b/.test(text));
+    let headerRow = -1;
+    for (let index = 0; index < firstItem; index += 1) {
+      const texts = cellsOf(rows[index]).map((cell) => cellText(cell).toLowerCase());
+      const unit = texts.findIndex((text) => text.length <= 40 && /^(p\.?\s?u\.?\b|prix\s+unit)/.test(text));
+      const total = texts.findIndex((text, column) => column !== unit && text.length <= 40 && /^(montant|prix\s+total|total)\b/.test(text));
+      if (texts.filter(Boolean).length >= 2 && headerRow < 0) headerRow = index;
       if (unit >= 0 || total >= 0) {
         unitColumn = unit;
         totalColumn = total;
+        headerRow = index;
         break;
       }
     }
+    const itemRows = rows.filter((row) => numberOf(cellsOf(row).map(cellText)) !== undefined);
+    const hasEmptyPriceCells = itemRows.some((row) => cellsOf(row).map(cellText).some((text, column) => column > 1 && EMPTY_OR_DOTS(text)));
+    // No price column at all (a quantities-only DPGF): two columns are added on the right, so the same file goes back.
+    const appendColumns = unitColumn < 0 && totalColumn < 0 && !hasEmptyPriceCells;
     let newTable = table;
-    for (const row of rows) {
-      const cells = [...row.matchAll(/<w:tc[\s>][\s\S]*?<\/w:tc>/g)].map((cell) => cell[0]);
+    for (const [index, row] of rows.entries()) {
+      const cells = cellsOf(row);
       const texts = cells.map(cellText);
-      const numberCell = texts.slice(0, 2).find((text) => byNumber.has(text.replace(/\.$/, "")));
+      const numberCell = numberOf(texts);
       const tenderRow = numberCell ? byNumber.get(numberCell.replace(/\.$/, "")) : undefined;
-      if (!tenderRow) continue;
-      const mention = tenderRow.mention === "pm" ? "PM" : tenderRow.mention === "included" ? "Inclus" : null;
-      const unitText = mention ?? (typeof tenderRow.unitPriceExcludingTax === "number" ? formatEuros(tenderRow.unitPriceExcludingTax) : null);
-      const totalCents = pricing.lineTotals[tenderRow.rowId];
-      const totalText = mention ?? (typeof totalCents === "number" ? formatEuros(totalCents) : null);
-      if (!unitText) continue;
+      const mention = tenderRow?.mention === "pm" ? "PM" : tenderRow?.mention === "included" ? "Inclus" : null;
+      const unitText = tenderRow ? (mention ?? (typeof tenderRow.unitPriceExcludingTax === "number" ? formatEuros(tenderRow.unitPriceExcludingTax) : null)) : null;
+      const totalCents = tenderRow ? pricing.lineTotals[tenderRow.rowId] : undefined;
+      const totalText = tenderRow ? (mention ?? (typeof totalCents === "number" ? formatEuros(totalCents) : null)) : null;
+      if (appendColumns) {
+        const values = index === headerRow ? [PRICE_HEADERS[0], PRICE_HEADERS[1]] : [unitText ?? "", totalText ?? ""];
+        if (tenderRow && unitText) written += totalText ? 2 : 1;
+        newTable = newTable.replace(row, row.replace(/<\/w:tr>$/, `${values.map(priceCell).join("")}</w:tr>`));
+        continue;
+      }
+      if (!tenderRow || !unitText) continue;
       let targets: number[] = [];
       if (unitColumn >= 0 || totalColumn >= 0) targets = [unitColumn, totalColumn];
       else {
-        const empty = texts.map((text, index) => (index > 1 && EMPTY_OR_DOTS(text) ? index : -1)).filter((index) => index >= 0);
+        const empty = texts.map((text, column) => (column > 1 && EMPTY_OR_DOTS(text) ? column : -1)).filter((column) => column >= 0);
         targets = empty.length >= 2 ? empty.slice(-2) : [-1, empty[0] ?? -1];
       }
       let newRow = row;
       const values = [unitText, totalText];
       targets.forEach((column, position) => {
         const value = values[position];
-        if (column < 0 || !value || !cells[column]) return;
+        // Never overwrite text: only an empty / dotted cell, or a price written by an earlier export.
+        if (column < 0 || !value || !cells[column] || !WRITABLE_PRICE_CELL(texts[column])) return;
         newRow = newRow.replace(cells[column], setCellText(cells[column], value));
         written += 1;
       });
       newTable = newTable.replace(row, newRow);
     }
+    if (appendColumns) newTable = newTable.replace(/<\/w:tblGrid>/, `${PRICE_GRID_COLUMN}${PRICE_GRID_COLUMN}</w:tblGrid>`);
     return newTable;
   });
   return { xml: result, written };

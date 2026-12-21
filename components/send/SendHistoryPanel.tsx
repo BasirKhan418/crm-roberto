@@ -25,8 +25,8 @@ export function sendHistoryKey(docType: SendDocType, docId: string | null | unde
 }
 
 export function useSendHistory(docType: SendDocType, docId: string | null | undefined) {
-  const { data, error, isLoading, mutate } = useSWR<{ items: DocumentSendView[] }>(sendHistoryKey(docType, docId), getJson);
-  return { items: data?.items ?? [], error, isLoading, mutate };
+  const { data, error, isLoading, isValidating, mutate } = useSWR<{ items: DocumentSendView[] }>(sendHistoryKey(docType, docId), getJson);
+  return { items: data?.items ?? [], error, isLoading, isValidating, mutate };
 }
 
 /** Pre-filled recipients of the send window (loaded while it is open). */
@@ -42,7 +42,7 @@ export function useSendPrefill(docType: SendDocType, docId: string | null | unde
 export function SendHistoryPanel({ docType, docId, className }: { docType: SendDocType; docId: string; className?: string }) {
   const { locale } = useLocale();
   const t = (key: string, vars?: Record<string, string | number>) => translate(locale, `sendDialog.history.${key}`, vars);
-  const { items, isLoading } = useSendHistory(docType, docId);
+  const { items, isLoading, isValidating } = useSendHistory(docType, docId);
   const dateTime = new Intl.DateTimeFormat(locale === 'fr' ? 'fr-FR' : 'en-GB', { dateStyle: 'short', timeStyle: 'short' });
 
   return (
@@ -51,7 +51,7 @@ export function SendHistoryPanel({ docType, docId, className }: { docType: SendD
         <MailIcon className="size-4 text-muted-foreground" aria-hidden />
         {t('title')}
       </h3>
-      {isLoading ? (
+      {isLoading || (isValidating && items.length === 0) ? (
         <Skeleton className="h-16 w-full" />
       ) : items.length === 0 ? (
         <p className="text-sm text-muted-foreground">{t('empty')}</p>

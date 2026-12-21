@@ -34,6 +34,8 @@ type ObjectIdT = mongoose.Types.ObjectId;
 const oid = (value: IdLike) => new mongoose.Types.ObjectId(String(value));
 const iso = (value: Date | null | undefined) => (value ? new Date(value).toISOString() : null);
 const day = (value: Date | null | undefined) => (value ? new Date(value).toISOString().slice(0, 10) : null);
+/** Business day (Europe/Luxembourg) of the last send: `sentAt` is a timestamp, `periodTo` a UTC-midnight day. */
+const sentDayOf = (row: { sentAt?: Date | null; periodTo: Date }) => (row.sentAt ? businessToday(new Date(row.sentAt)) : day(row.periodTo));
 
 export type ClientReportFailure = { success: false; status: number; message: string; field?: string };
 export type ClientReportResult<T> = { success: true; data: T } | ClientReportFailure;
@@ -109,14 +111,14 @@ export function clientReportView(row: ReportRow): ClientReportView {
   };
 }
 
-type ProjectSettingsRow = { _id: ObjectIdT; startDate?: Date | null; endDate?: Date | null; clientReport?: { frequency?: ClientReportFrequency; everyDays?: number | null } | null };
+type ProjectSettingsRow = { _id: ObjectIdT; startDate?: Date | null; endDate?: Date | null; createdAt?: Date | null; clientReport?: { frequency?: ClientReportFrequency; everyDays?: number | null } | null };
 
 export type ClientReportSettingsView = { frequency: ClientReportFrequency; everyDays: number | null; nextDue: string | null };
 
 function settingsView(project: ProjectSettingsRow, lastSentDay: string | null): ClientReportSettingsView {
   const frequency = project.clientReport?.frequency ?? "never";
   const everyDays = project.clientReport?.everyDays ?? null;
-  return { frequency, everyDays, nextDue: nextReportDue({ frequency, everyDays, lastSentDay, startDay: day(project.startDate) }) };
+  return { frequency, everyDays, nextDue: nextReportDue({ frequency, everyDays, lastSentDay, startDay: day(project.startDate), createdDay: project.createdAt ? businessToday(new Date(project.createdAt)) : null }) };
 }
 
 /** Photos taken in the period (newest first), the candidates of a draft. */
@@ -178,7 +180,7 @@ export async function listClientReports(params: { companyId: IdLike; projectId: 
   const projectId = oid(params.projectId);
   const [rows, project, sends] = await Promise.all([
     ClientProgressReport.find({ companyId, projectId, deletedAt: null }).sort({ number: -1 }).limit(200).lean<ReportRow[]>(),
-    Project.findOne({ _id: projectId, companyId }).select("startDate endDate clientReport").lean<ProjectSettingsRow | null>(),
+    Project.findOne({ _id: projectId, companyId }).select("startDate endDate createdAt clientReport").lean<ProjectSettingsRow | null>(),
     listDocumentSends(companyId, ["client_report"], projectId, 200),
   ]);
   const sendById = new Map(sends.map((send) => [send._id, send]));
@@ -193,7 +195,7 @@ export async function listClientReports(params: { companyId: IdLike; projectId: 
       ...(row.status === "draft" ? { candidatePhotoIds: candidateIds } : {}),
       send: row.sendId ? (sendById.get(String(row.sendId)) ?? null) : null,
     })),
-    settings: settingsView(project ?? { _id: projectId }, last ? day(last.sentAt ?? last.periodTo) : null),
+    settings: settingsView(project ?? { _id: projectId }, last ? sentDayOf(last) : null),
   };
 }
 
@@ -215,7 +217,8 @@ export async function generateClientReport(params: { companyId: IdLike; project:
   const today = businessToday(now);
   const periodTo = new Date(`${today}T00:00:00.000Z`);
   const previous = await lastSent(companyId, projectId);
-  const periodFrom = previous ? new Date(new Date(previous.periodTo).getTime() + 86_400_000) : (params.project.startDate ?? null);
+  // Day after the previous report, never after today (a second report on the same day covers that day).
+  const periodFrom = previous ? new Date(Math.min(new Date(previous.periodTo).getTime() + 86_400_000, periodTo.getTime())) : (params.project.startDate ?? null);
   const [summary, photos, weatherStopDays, extraWorks, reservations] = await Promise.all([
     getProgressSummary({ companyId, projectId, canViewFinancials: true }),
     periodPhotos(companyId, projectId, previous ? periodFrom : null, periodTo),
@@ -347,9 +350,9 @@ export async function updateClientReportSettings(params: { companyId: IdLike; pr
     { $set: { "clientReport.frequency": params.input.frequency, "clientReport.everyDays": everyDays, "clientReport.lastDueNotice": null } },
     { returnDocument: "after" },
   )
-    .select("startDate endDate clientReport")
+    .select("startDate endDate createdAt clientReport")
     .lean<ProjectSettingsRow | null>();
   if (!project) return fail(404, "projects.notFound");
   const previous = await lastSent(companyId, projectId);
-  return { success: true, data: settingsView(project, previous ? day(previous.sentAt ?? previous.periodTo) : null) };
+  return { success: true, data: settingsView(project, previous ? sentDayOf(previous) : null) };
 }

@@ -17,7 +17,7 @@ import { finalizeCompanyPdf } from "@/db/repository/trial-documents";
 import { formatStructuredAddress } from "@/lib/address";
 import { loadTenantScope } from "@/lib/company-scope";
 import { DAILY_REPORT_PDF_PHOTOS_MAX } from "@/lib/daily-reports/constants";
-import { temperatureText } from "@/lib/daily-reports/helpers";
+import { reportWorkItemLabel, temperatureText } from "@/lib/daily-reports/helpers";
 import { translate, type TranslationLocale } from "@/lib/i18n/messages";
 import { dailyReportHeadcountText, translatePlural } from "@/lib/i18n/plural";
 import {
@@ -232,7 +232,12 @@ export async function renderDailyReportPdf(params: {
         : t("pdf.stoppageYes")
       : t("pdf.stoppageNo");
     const workItems = report.workItems
-      .map((item) => [item.number, item.description].filter(has).join(" "))
+      .map((item) =>
+        reportWorkItemLabel(item, report.progressLines, {
+          locale,
+          doneLabel: t("form.progressCompleted"),
+        }),
+      )
       .filter(has);
     const workText = [
       report.workDone,

@@ -99,6 +99,12 @@ export function SiteSheetCard({ projectId, locked }: { projectId: string; locked
         {data?.autoSend.enabled ? (data.startDate ? t('autoHint', { time: data.autoSend.time }) : t('autoNoStart')) : t('autoOffHint')}
         {data?.autoSend.enabled && !data.siteLead?.email ? ` ${t('autoNoLead')}` : ''}
       </p>
+      {/* Browser re-test 22 Dec 2026: the card says when the scheduled send went out. */}
+      {data?.autoSend.sentFor ? (
+        <p className="text-xs text-emerald-800 dark:text-emerald-200" data-testid="site-sheet-auto-sent">
+          {t('autoSentFor', { date: data.autoSend.sentFor.slice(0, 10).split('-').reverse().join('/') })}
+        </p>
+      ) : null}
       {sendOpen ? <SiteSheetSendDialog projectId={projectId} open={sendOpen} onOpenChange={setSendOpen} t={t} locale={locale} /> : null}
     </section>
   );

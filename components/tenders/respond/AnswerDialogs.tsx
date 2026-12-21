@@ -21,6 +21,7 @@ import { translate } from '@/lib/i18n/messages';
 import { TENDER_ACCEPT_CHANNELS, type TenderAcceptChannel } from '@/lib/tenders/response';
 import { uploadTenderAttachment } from '@/lib/tenders/upload-client';
 import { cn } from '@/lib/utils';
+import { businessToday } from '@/lib/calendar/view';
 
 type Locale = 'en' | 'fr';
 type T = (key: string, vars?: Record<string, string | number>) => string;
@@ -39,7 +40,7 @@ export function useCompanyDocuments(enabled: boolean) {
   return { documents: data?.items ?? [], isLoading };
 }
 
-const today = () => new Date().toISOString().slice(0, 10);
+const today = () => businessToday();
 
 /**
  * Client spec 21 Dec 2026 §2.4: « Envoyer la réponse ». The shared recipients field (À = the sender of the tender,
