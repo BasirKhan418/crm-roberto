@@ -5,6 +5,7 @@ import Company from "@/db/models/Company";
 import Expense from "@/db/models/Expense";
 import ExpenseAttachment from "@/db/models/ExpenseAttachment";
 import Invoice from "@/db/models/Invoice";
+import { buildVatRateBreakdown, invoiceVatByRate, type VatPart, type VatRateRow } from "@/lib/accounting/vat-rates";
 import { invoiceSign } from "@/lib/invoices/kind";
 import { recordAuditLog } from "@/db/repository/audit";
 import { resolveFinancialPeriod, type FinancialPeriodSelection } from "@/lib/financial-periods";
@@ -110,6 +111,8 @@ type RawAccountingRow = {
   excludingVatCents: number;
   vatCents: number;
   includingVatCents: number;
+  /** Client spec 21 Dec 2026 §4.3: the same amounts split by VAT rate (signed like the row). */
+  vatByRate?: VatPart[];
 };
 
 const MAX_EXPORT_ROWS = 5000;
@@ -540,7 +543,7 @@ export async function loadRawAccountingRows(params: {
     }
 
     const expenses = await Expense.find(expenseQuery)
-      .select("_id expenseDate supplierRef paymentStatus amountExclVatCents vatAmountCents amountInclVatCents supplierId categoryId")
+      .select("_id expenseDate supplierRef paymentStatus amountExclVatCents vatAmountCents amountInclVatCents vatRate supplierId categoryId")
       .populate("supplierId", "fullName companyName")
       .populate("categoryId", "name nameEn nameFr")
       .sort({ expenseDate: 1, createdAt: 1 })
@@ -553,6 +556,7 @@ export async function loadRawAccountingRows(params: {
         amountExclVatCents?: number;
         vatAmountCents?: number;
         amountInclVatCents?: number;
+        vatRate?: number | null;
         supplierId?: { fullName?: string; companyName?: string | null } | null;
         categoryId?: { name?: string | null; nameEn?: string | null; nameFr?: string | null } | null;
       }>>();
@@ -569,6 +573,11 @@ export async function loadRawAccountingRows(params: {
         excludingVatCents: toCents(expense.amountExclVatCents),
         vatCents: toCents(expense.vatAmountCents),
         includingVatCents: toCents(expense.amountInclVatCents),
+        vatByRate: invoiceVatByRate({
+          lines: [{ vatRate: expense.vatRate ?? null, excl: toCents(expense.amountExclVatCents) }],
+          totalExcl: toCents(expense.amountExclVatCents),
+          totalVat: toCents(expense.vatAmountCents),
+        }),
       });
     }
   }
@@ -600,7 +609,7 @@ export async function loadRawAccountingRows(params: {
     }
 
     const invoices = await Invoice.find(scopedFilter(tenant, "userId", invoiceQuery))
-      .select("_id invoiceNumber date dueDate status totalExcludingTax totalVat totalIncludingTax clientSnapshot invoiceKind")
+      .select("_id invoiceNumber date dueDate status totalExcludingTax totalVat totalIncludingTax clientSnapshot invoiceKind lineItems.vatRate lineItems.totalExcludingTax")
       .sort({ date: 1, createdAt: 1 })
       .limit(MAX_EXPORT_ROWS)
       .lean<Array<{
@@ -614,6 +623,7 @@ export async function loadRawAccountingRows(params: {
         totalIncludingTax?: number;
         clientSnapshot?: { fullName?: string | null; companyName?: string | null };
         invoiceKind?: string | null;
+        lineItems?: Array<{ vatRate?: number | null; totalExcludingTax?: number | null }>;
       }>>();
 
     for (const invoice of invoices) {
@@ -630,6 +640,11 @@ export async function loadRawAccountingRows(params: {
         excludingVatCents: sign * toCents(invoice.totalExcludingTax),
         vatCents: sign * toCents(invoice.totalVat),
         includingVatCents: sign * toCents(invoice.totalIncludingTax),
+        vatByRate: invoiceVatByRate({
+          lines: (invoice.lineItems ?? []).map((line) => ({ vatRate: line.vatRate ?? null, excl: line.totalExcludingTax ?? 0 })),
+          totalExcl: toCents(invoice.totalExcludingTax),
+          totalVat: toCents(invoice.totalVat),
+        }).map((part) => ({ rate: part.rate, excl: sign * part.excl, vat: sign * part.vat })),
       });
     }
   }
@@ -811,6 +826,23 @@ function buildVatSummaryExportRows(rows: VatSummaryRow[], locale: ExportLocale):
     };
     return exportRow;
   });
+}
+
+/** §4.3: per-rate rows appended to the CSV / Excel summary (same columns: section, entries, HT, VAT, TTC). */
+function buildVatRateExportRows(rows: VatRateRow[], locale: ExportLocale): ExportRow[] {
+  const fr = locale === "fr";
+  const rateText = (rate: number) => `${String(rate).replace(".", fr ? "," : ".")} %`;
+  return rows.flatMap((row) =>
+    [
+      { section: fr ? `${rateText(row.rate)} · TVA collectée` : `${rateText(row.rate)} · Collected VAT`, base: row.salesBase, vat: row.collected },
+      { section: fr ? `${rateText(row.rate)} · TVA déductible` : `${rateText(row.rate)} · Deductible VAT`, base: row.purchaseBase, vat: row.deductible },
+      { section: fr ? `${rateText(row.rate)} · Solde` : `${rateText(row.rate)} · Balance`, base: row.salesBase - row.purchaseBase, vat: row.balance },
+    ].map((line): ExportRow =>
+      fr
+        ? { "Rubrique": line.section, "Nb écritures": "", "HT": formatMoney(line.base), "TVA": formatMoney(line.vat), "TTC": formatMoney(line.base + line.vat) }
+        : { "Section": line.section, "Entries": "", "Net": formatMoney(line.base), "VAT": formatMoney(line.vat), "Gross": formatMoney(line.base + line.vat) }
+    )
+  );
 }
 
 export function buildGeneralLedgerRows(rows: RawAccountingRow[], locale: ExportLocale): GeneralLedgerRow[] {
@@ -1145,7 +1177,10 @@ export async function buildVatSummaryExport(params: {
     return rowsResult;
   }
 
-  const rows = buildVatSummaryExportRows(buildVatSummaryRows(rowsResult.data, params.locale), params.locale);
+  const rows = [
+    ...buildVatSummaryExportRows(buildVatSummaryRows(rowsResult.data, params.locale), params.locale),
+    ...buildVatRateExportRows(buildVatRateBreakdown(rowsResult.data), params.locale),
+  ];
   const fileName = await buildExportFileName({
     companyId: params.companyId,
     kind: "vatSummary",

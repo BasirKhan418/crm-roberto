@@ -377,14 +377,17 @@ const QuoteSchema = new mongoose.Schema(
           _id: false,
           label: { type: String, trim: true, default: "", maxlength: 120 },
           percent: { type: Number, required: true, min: 0, max: 100 },
+          // Client spec 21 Dec 2026 §4.1: Acompte / Situation / Solde (null on older quotes: guessed from the label).
+          type: { type: String, enum: ["advance", "progress", "final", null], default: null },
         },
       ],
       default: [],
     },
     // v3 C6: retenue de garantie announced on the quote (percent of each situation incl. VAT, 0 = none) and how long
     // it is held; copied to the chantier's billing schedule (lib/construction/retention.ts).
-    retentionPercent: { type: Number, default: 0, min: 0, max: 10 },
-    retentionMonths: { type: Number, default: 12, min: 0, max: 120 },
+    // Client spec 21 Dec 2026 §4.1: « % libre » and « durée libre en mois ».
+    retentionPercent: { type: Number, default: 0, min: 0, max: 100 },
+    retentionMonths: { type: Number, default: 12, min: 0, max: 600 },
     // v3 I22: who the invoices go to when it is not the maître d'ouvrage (null = the client itself).
     billToClientId: { type: mongoose.Schema.Types.ObjectId, ref: "Client", default: null },
     billToSnapshot: { type: ClientSnapshotSchema, default: null },

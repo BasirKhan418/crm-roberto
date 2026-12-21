@@ -8,7 +8,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useParams, useRouter } from 'next/navigation';
 
-import { CheckCircle2Icon, DownloadIcon, FileMinusIcon, MessageSquarePlusIcon, PencilIcon, ReceiptTextIcon, SendIcon, SquarePenIcon, Trash2Icon } from 'lucide-react';
+import { CheckCircle2Icon, DownloadIcon, FileInputIcon, FileMinusIcon, MessageSquarePlusIcon, PencilIcon, ReceiptTextIcon, SendIcon, SquarePenIcon, Trash2Icon } from 'lucide-react';
 import { CreditNoteDialog } from '@/components/projects/billing/CreditNoteDialog';
 import { clientAddressMissing } from '@/lib/invoices/mandatory';
 import { toast } from 'sonner';
@@ -78,7 +78,7 @@ interface InvoiceDetail {
   creditedAmountExclTax?: number | null;
   creditedAmountInclTax?: number | null;
   creditNoteOfInvoiceId?: string | null;
-  billingSnapshot?: { originalInvoiceNumber?: string | null } | null;
+  billingSnapshot?: { originalInvoiceNumber?: string | null; sequence?: number | null } | null;
   /** Test report C6: retenue de garantie of a progress / final invoice (null when none). */
   retention?: { percent: number; amount: number; releasedAt?: string | null } | null;
   /** Progress / final invoices: deposits already invoiced, deducted from the work of the period. */
@@ -816,6 +816,15 @@ export default function InvoiceDetailPage() {
 {!isDraft ? (
                               <ShareLinkButton resourceType="invoice" resourceId={invoice._id} name={displayInvoiceNumber} className="h-10 w-full justify-start sm:h-9 sm:w-auto sm:justify-center" />
               ) : null}
+              {invoiceKind === 'progress' && !isDraft ? (
+                // Client spec 21 Dec 2026 §4.2: the general contractor's own statement template.
+                <Button asChild variant="outline" size="sm" className="h-10 w-full justify-start sm:h-9 sm:w-auto sm:justify-center">
+                  <Link href={`/invoices/${invoice._id}/statement-template`} data-testid="invoice-statement-template">
+                    <FileInputIcon className="size-3.5" />
+                    {locale === 'fr' ? 'Remplir le modèle de l’entreprise générale' : 'Fill in the general contractor’s template'}
+                  </Link>
+                </Button>
+              ) : null}
               {canCreditNote ? (
                 <Button type="button" variant="outline" size="sm" className="h-10 w-full justify-start sm:h-9 sm:w-auto sm:justify-center" onClick={() => setCreditOpen(true)} data-testid="invoice-credit-note">
                   <FileMinusIcon className="size-3.5" />
@@ -1358,6 +1367,7 @@ export default function InvoiceDetailPage() {
           locale={locale as 'en' | 'fr'}
           onSent={loadData}
           noOnlinePayment={invoice.status === 'paid' || invoiceKind === 'credit_note'}
+          statementNumber={invoiceKind === 'progress' ? invoice.billingSnapshot?.sequence ?? null : null}
         />
       ) : null}
 

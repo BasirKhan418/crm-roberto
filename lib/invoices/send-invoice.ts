@@ -259,7 +259,16 @@ export async function sendInvoiceDocument(params: {
   timer?.mark('extras');
 
   // M09/B7: company terminology on the "project" label (project invoices only).
-  const projectBilling = await withProjectTermLabel(projectBillingPdfDataOf(invoice as Parameters<typeof projectBillingPdfDataOf>[0]), params.companyId, locale);
+  // Client spec 21 Dec 2026 §4.2: « Envoyer comme décompte » — only a situation; same PDF titled « Décompte n° X ».
+  const asStatement = input.historyDocType === 'decompte';
+  if (asStatement && (invoice as { invoiceKind?: string | null }).invoiceKind !== 'progress') {
+    return { ok: false, status: 400, message: createI18nKey('billing.validation.statementOnlyProgress') };
+  }
+  const projectBilling = await withProjectTermLabel(projectBillingPdfDataOf(invoice as Parameters<typeof projectBillingPdfDataOf>[0]), params.companyId, locale, {
+    invoiceId: (invoice as { _id?: unknown })._id as never,
+    projectId: (invoice as { projectId?: unknown }).projectId as never,
+    asStatement,
+  });
   const pdf: PdfDocumentSpec = {
     template: 'invoice',
     props: {

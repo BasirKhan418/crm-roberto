@@ -50,6 +50,8 @@ export const ID_PARAMS: Record<string, Record<string, Picker>> = {
   "/api/invoices/[id]/reminders/send": { id: (c) => c.invoices.issued },
   "/api/invoices/[id]/reminders/skip": { id: (c) => c.invoices.issued },
   "/api/invoices/[id]/send": { id: (c) => c.invoices.issued },
+  "/api/invoices/[id]/statement-template": { id: (c) => c.invoices.issued },
+  "/api/invoices/[id]/statement-template/fill": { id: (c) => c.invoices.issued },
   "/api/invoices/[id]/issue": { id: (c) => c.invoices.issued },
   "/api/notes/[id]": { id: (c) => c.records.note },
   "/api/projects/[id]": { id: (c) => c.projects.draft },
@@ -212,6 +214,7 @@ export const ID_PARAMS: Record<string, Record<string, Picker>> = {
   "/api/projects/[id]/billing/schedule": { id: (c) => c.m07.multiVatProject },
   "/api/projects/[id]/billing/schedule/[entryId]/skip": { id: (c) => c.m07.multiVatProject, entryId: (c) => c.m07.scheduleEntries[0] },
   "/api/projects/[id]/billing/retention/release": { id: (c) => c.m07.multiVatProject },
+  "/api/projects/[id]/billing/retention/request-release": { id: (c) => c.m07.multiVatProject },
   "/api/invoices/[id]/credit-note": { id: (c) => c.invoices.issued },
   // end M07/B5
   // M07/F3: the credit-note dialog's read-only preview on an issued invoice.

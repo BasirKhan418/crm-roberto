@@ -209,6 +209,7 @@ export const ROUTE_CLASSIFICATION: Record<string, RouteClass> = {
   "/api/exports/general-ledger": "company",
   "/api/exports/lookups": "company",
   "/api/exports/vat-summary": "company",
+  "/api/exports/vat-summary/file": "company",
   "/api/invoices": "company",
   "/api/invoices/[id]": "company",
   "/api/invoices/export": "company", // M02/B3 list export
@@ -230,6 +231,8 @@ export const ROUTE_CLASSIFICATION: Record<string, RouteClass> = {
   "/api/invoices/[id]/reminders/preview": "company",
   "/api/invoices/[id]/reminders/skip": "company",
   "/api/invoices/[id]/send": "company",
+  "/api/invoices/[id]/statement-template": "company",
+  "/api/invoices/[id]/statement-template/fill": "company",
   "/api/invoices/[id]/issue": "company",
   "/api/invoices/credit-notes": "company",
   "/api/invoices/kpis": "company",
@@ -526,6 +529,7 @@ export const ROUTE_CLASSIFICATION: Record<string, RouteClass> = {
   "/api/projects/[id]/billing/schedule/[entryId]/skip": "company",
   // Test report C6: release of the retenue de garantie.
   "/api/projects/[id]/billing/retention/release": "company",
+  "/api/projects/[id]/billing/retention/request-release": "company",
   "/api/invoices/[id]/credit-note": "company",
   "/api/cron/invoice-schedule": "cron",
   // end M07/B5

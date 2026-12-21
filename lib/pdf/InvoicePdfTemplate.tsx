@@ -872,6 +872,10 @@ const billingTranslations = {
     retentionReleased: 'Retention money {percent}, released',
     netToPay: 'Net to pay',
     retentionDueLater: 'Retention, due when released',
+    statementNumbered: 'STATEMENT N° {n}',
+    statement: 'STATEMENT',
+    overallProgress: 'Overall progress of the works',
+    retentionCumulative: 'Retentions withheld to date (this one included)',
   },
   fr: {
     advance: "FACTURE D'ACOMPTE",
@@ -909,6 +913,10 @@ const billingTranslations = {
     retentionReleased: 'Retenue de garantie {percent}, libérée',
     netToPay: 'Net à payer',
     retentionDueLater: 'Retenue de garantie, due à la libération',
+    statementNumbered: 'DÉCOMPTE N° {n}',
+    statement: 'DÉCOMPTE',
+    overallProgress: 'Avancement global des travaux',
+    retentionCumulative: 'Cumul des retenues de garantie (celle-ci incluse)',
   },
 } as const;
 
@@ -943,6 +951,8 @@ function billingTitle(billing: ProjectBillingPdfData, locale: 'en' | 'fr'): stri
   if (billing.kind === 'advance') return bt.advance;
   if (billing.kind === 'final') return bt.final;
   if (billing.kind === 'credit_note') return bt.creditNote;
+  // Client spec 21 Dec 2026 §4.2: « Envoyer comme décompte » → same document, titled « Décompte n° X ».
+  if (billing.asStatement) return billing.sequence ? bt.statementNumbered.replace('{n}', String(billing.sequence)) : bt.statement;
   return billing.sequence ? bt.progressNumbered.replace('{n}', String(billing.sequence)) : bt.progress;
 }
 
@@ -1031,6 +1041,19 @@ function ContractSummary({ billing, locale }: { billing: ProjectBillingPdfData; 
           <Text style={strong ? [styles.value, billingStyles.summaryStrong] : styles.value}>{formatPrice(value)}</Text>
         </View>
       ))}
+      {/* Client spec 21 Dec 2026 §4.2: overall % progress and the retentions withheld to date. */}
+      {typeof billing.overallPercent === 'number' ? (
+        <View style={billingStyles.summaryRow}>
+          <Text style={[styles.value, billingStyles.summaryStrong]}>{bt.overallProgress}</Text>
+          <Text style={[styles.value, billingStyles.summaryStrong]}>{formatPercent(billing.overallPercent, locale)}</Text>
+        </View>
+      ) : null}
+      {typeof billing.retentionCumulative === 'number' && billing.retentionCumulative > 0 ? (
+        <View style={billingStyles.summaryRow}>
+          <Text style={styles.value}>{bt.retentionCumulative}</Text>
+          <Text style={styles.value}>{formatPrice(billing.retentionCumulative)}</Text>
+        </View>
+      ) : null}
     </View>
   );
 }

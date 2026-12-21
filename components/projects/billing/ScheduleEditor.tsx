@@ -2,21 +2,24 @@
 
 import { useState, type ReactNode } from 'react';
 
-import { ArrowDownIcon, ArrowUpIcon, Loader2Icon, PlusIcon, SkipForwardIcon, Trash2Icon, WandSparklesIcon } from 'lucide-react';
+import { ArrowDownIcon, ArrowUpIcon, CalendarRangeIcon, FileTextIcon, Loader2Icon, PaperclipIcon, PlusIcon, SkipForwardIcon, Trash2Icon, WandSparklesIcon } from 'lucide-react';
 import { toast } from 'sonner';
 
 import { Badge } from '@/components/ui/badge';
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
 import EmptyState from '@/components/ui/EmptyState';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { apiFieldErrors, apiMessageText } from '@/hooks/business-query';
-import { saveSchedule, skipScheduleEntry, type ScheduleEntryInput, type ScheduleEntryView, type ScheduleView } from '@/hooks/useProjectBilling';
+import { saveSchedule, skipScheduleEntry, type BankGuaranteeInput, type RetentionMode, type ScheduleEntryInput, type ScheduleEntryView, type ScheduleView } from '@/hooks/useProjectBilling';
 import { formatDay } from '@/lib/business-center/format';
 import { businessToday } from '@/lib/calendar/view';
 import { centsText, decimalText, formatCents, formatPercent, parseEurosToCents, parsePercentText, parseVatRateText, schedulePercentTotal, type UiLocale } from '@/lib/construction/billing-ui';
-import { RETENTION_MAX_PERCENT, RETENTION_USUAL_PERCENT } from '@/lib/construction/retention';
+import { monthlySituations, monthsBetween } from '@/lib/construction/monthly-schedule';
+import { RETENTION_ADVISED_MAX_PERCENT, RETENTION_MAX_PERCENT, RETENTION_MONTHS_MAX, RETENTION_USUAL_PERCENT, retentionReleaseInfo } from '@/lib/construction/retention';
+import { uploadDocumentFile } from '@/lib/documents/upload-document-client';
 import { translate } from '@/lib/i18n/messages';
 import { cn } from '@/lib/utils';
 
@@ -110,7 +113,23 @@ export function ScheduleEditor({
   // Test report C6: retenue de garantie (percent of each progress / final invoice incl. VAT) and its planned release.
   const initialRetentionText = schedule.retentionPercent ? decimalText(schedule.retentionPercent, locale) : '';
   const [retentionText, setRetentionText] = useState(initialRetentionText);
-  const [retentionDate, setRetentionDate] = useState(schedule.retentionReleaseDate ?? '');
+  // Client spec 21 Dec 2026 §4.1: duration in months after the PV de réception, or a bank guarantee instead.
+  const initialMonthsText = schedule.retentionMonths === null || schedule.retentionMonths === undefined ? '' : String(schedule.retentionMonths);
+  const [monthsText, setMonthsText] = useState(initialMonthsText);
+  const initialMode: RetentionMode = schedule.retentionMode === 'bank_guarantee' ? 'bank_guarantee' : 'retention';
+  const [mode, setMode] = useState<RetentionMode>(initialMode);
+  const initialGuarantee = {
+    number: schedule.bankGuarantee?.number ?? '',
+    bank: schedule.bankGuarantee?.bank ?? '',
+    amountText: schedule.bankGuarantee?.amount ? centsText(schedule.bankGuarantee.amount, locale) : '',
+    expiryDate: schedule.bankGuarantee?.expiryDate ?? '',
+    documentId: schedule.bankGuarantee?.documentId ?? '',
+    documentName: schedule.bankGuarantee?.documentName ?? '',
+    documentUrl: schedule.bankGuarantee?.documentUrl ?? '',
+  };
+  const [guarantee, setGuarantee] = useState(initialGuarantee);
+  const [uploading, setUploading] = useState(false);
+  const [monthlyOpen, setMonthlyOpen] = useState(false);
   const [saving, setSaving] = useState(false);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [formError, setFormError] = useState<string | null>(null);
@@ -120,7 +139,9 @@ export function ScheduleEditor({
   const dirty =
     recoveryMode !== schedule.advanceRecoveryMode ||
     retentionText !== initialRetentionText ||
-    retentionDate !== (schedule.retentionReleaseDate ?? '') ||
+    monthsText !== initialMonthsText ||
+    mode !== initialMode ||
+    JSON.stringify(guarantee) !== JSON.stringify(initialGuarantee) ||
     comparable(rows) !== comparable(initialRows);
   /** The typed retention: '' → 0; 0–RETENTION_MAX_PERCENT with 2 decimals; undefined when invalid. */
   const retentionValue = (): number | undefined => {
@@ -128,6 +149,20 @@ export function ScheduleEditor({
     if (parsed === null) return 0;
     return parsed !== undefined && parsed <= RETENTION_MAX_PERCENT ? parsed : undefined;
   };
+  /** The typed duration: '' → null (no duration); whole months 0–RETENTION_MONTHS_MAX; undefined when invalid. */
+  const monthsValue = (): number | null | undefined => {
+    const text = monthsText.trim();
+    if (!text) return null;
+    const value = Number(text);
+    return Number.isInteger(value) && value >= 0 && value <= RETENTION_MONTHS_MAX ? value : undefined;
+  };
+  const typedPercent = parseVatRateText(retentionText);
+  const typedMonths = monthsValue();
+  const release = retentionReleaseInfo({
+    months: typedMonths === undefined ? null : typedMonths,
+    receptionDay: schedule.receptionDate ?? null,
+    legacyReleaseDay: schedule.retentionReleaseDate ?? null,
+  });
   const percentTotal = schedulePercentTotal(rows.map((row) => ({ type: row.type, mode: row.mode, status: row.status, value: row.mode === 'percent' ? (parsePercentText(row.valueText) ?? 0) : null })));
   const byEntryId = new Map(schedule.entries.map((entry) => [entry._id, entry]));
 
@@ -165,6 +200,40 @@ export function ScheduleEditor({
     setRows((current) => [...current, { key: `new-${rowCounter}`, type: 'advance', mode: 'percent', valueText: '', label: null, plannedDate: today, status: 'planned', autoPropose: true }]);
   }
 
+  /** §4.1: « Générer des situations mensuelles » — adds one situation per month (unsaved until « Enregistrer »). */
+  function addMonthly(from: string, to: string): number {
+    const situations = rows.filter((row) => row.type === 'progress' && row.status !== 'skipped');
+    const generated = monthlySituations({
+      from,
+      to,
+      existingSituations: situations.length,
+      takenMonths: situations.map((row) => row.plannedDate.slice(0, 7)),
+      locale,
+    });
+    if (generated.length === 0) return 0;
+    setRows((current) => [
+      ...current,
+      ...generated.map((entry) => {
+        rowCounter += 1;
+        return { key: `new-${rowCounter}`, type: entry.type, mode: entry.mode, valueText: '', label: entry.label, plannedDate: entry.plannedDate, status: 'planned' as const, autoPropose: true };
+      }),
+    ]);
+    setErrors({});
+    return generated.length;
+  }
+
+  async function attachGuaranteeDocument(file: File | null) {
+    if (!file) return;
+    setUploading(true);
+    const uploaded = await uploadDocumentFile({ file, name: t('guaranteeDocumentName', { number: guarantee.number || '' }).trim(), projectId });
+    setUploading(false);
+    if (!uploaded.ok) {
+      toast.error(apiMessageText(locale, uploaded.message));
+      return;
+    }
+    setGuarantee((current) => ({ ...current, documentId: uploaded.id, documentName: uploaded.name, documentUrl: uploaded.downloadUrl ?? '' }));
+  }
+
   async function save() {
     setFormError(null);
     const nextErrors: Record<string, string> = {};
@@ -177,6 +246,20 @@ export function ScheduleEditor({
     });
     const retentionPercent = retentionValue();
     if (retentionPercent === undefined) nextErrors.retention = t('retentionInvalid', { max: RETENTION_MAX_PERCENT });
+    const retentionMonths = monthsValue();
+    if (retentionMonths === undefined) nextErrors.retentionMonths = t('retentionMonthsInvalid', { max: RETENTION_MONTHS_MAX });
+    let bankGuarantee: BankGuaranteeInput | undefined;
+    if (mode === 'bank_guarantee') {
+      const amount = guarantee.amountText.trim() ? parseEurosToCents(guarantee.amountText) : null;
+      if (amount === undefined || (typeof amount === 'number' && amount < 0)) nextErrors.guaranteeAmount = t('guaranteeAmountInvalid');
+      bankGuarantee = {
+        number: guarantee.number.trim() || null,
+        bank: guarantee.bank.trim() || null,
+        amount: typeof amount === 'number' ? amount : null,
+        expiryDate: guarantee.expiryDate || null,
+        documentId: guarantee.documentId || null,
+      };
+    }
     if (Object.keys(nextErrors).length > 0) {
       setErrors(nextErrors);
       return;
@@ -185,7 +268,9 @@ export function ScheduleEditor({
     const result = await saveSchedule(projectId, {
       advanceRecoveryMode: recoveryMode,
       retentionPercent: retentionPercent ?? 0,
-      retentionReleaseDate: retentionDate || null,
+      retentionMonths: retentionMonths ?? null,
+      retentionMode: mode,
+      ...(bankGuarantee ? { bankGuarantee } : {}),
       entries,
     });
     setSaving(false);
@@ -197,6 +282,8 @@ export function ScheduleEditor({
         const row = match ? rows[Number(match[1])] : undefined;
         if (row) mapped[`${row.key}.${match?.[2] === 'plannedDate' ? 'plannedDate' : 'value'}`] = message;
         else if (field === 'retentionPercent' || field === 'retentionReleaseDate') mapped.retention = message;
+        else if (field === 'retentionMonths') mapped.retentionMonths = message;
+        else if (field.startsWith('bankGuarantee')) mapped.guaranteeAmount = message;
       }
       setErrors(mapped);
       setFormError(Object.keys(mapped).length === 0 ? apiMessageText(locale, result.message) : null);
@@ -431,54 +518,182 @@ export function ScheduleEditor({
             <option value="final">{t('recovery.final')}</option>
           </select>
         </div>
-        <div className="space-y-1">
-          <Label htmlFor="schedule-retention">{t('retentionLabel')}</Label>
-          <div className="flex items-center gap-1.5">
-            <Input
-              id="schedule-retention"
-              inputMode="decimal"
-              autoComplete="off"
-              className="h-10 w-20 sm:h-9"
-              placeholder="0"
-              value={retentionText}
-              onChange={(event) => {
-                setRetentionText(event.target.value);
-                setErrors({});
-              }}
-              disabled={!canEdit}
-              aria-invalid={Boolean(errors.retention)}
-              aria-describedby={errors.retention ? 'schedule-retention-error' : 'schedule-retention-hint'}
-              data-testid="schedule-retention-percent"
-            />
-            <span className="text-sm text-muted-foreground">%</span>
-          </div>
-        </div>
-        <div className="space-y-1">
-          <Label htmlFor="schedule-retention-release">{t('retentionReleaseLabel')}</Label>
-          <Input
-            id="schedule-retention-release"
-            type="date"
-            className="h-10 min-w-36 sm:h-9"
-            value={retentionDate}
-            onChange={(event) => setRetentionDate(event.target.value)}
-            disabled={!canEdit}
-            data-testid="schedule-retention-release"
-          />
-        </div>
         <p className={cn('rounded-md border px-2 py-1 text-xs font-medium', over ? 'border-red-300 bg-red-50 text-red-800 dark:border-red-800 dark:bg-red-950/40 dark:text-red-200' : 'text-foreground')} data-testid="schedule-percent-total" data-over={over}>
           {t(over ? 'totalOver' : 'totalPercent', { percent: formatPercent(locale, percentTotal) })}
         </p>
       </div>
 
-      {errors.retention ? (
-        <p id="schedule-retention-error" className="text-xs text-red-700 dark:text-red-300" role="alert">
-          {errors.retention}
-        </p>
-      ) : (
-        <p id="schedule-retention-hint" className="text-xs text-muted-foreground">
-          {t('retentionHint', { usual: RETENTION_USUAL_PERCENT })}
-        </p>
-      )}
+      {/* Client spec 21 Dec 2026 §4.1: retenue de garantie (% libre + durée en mois après le PV) or a bank guarantee. */}
+      <fieldset className="space-y-3 rounded-lg border p-3" data-testid="schedule-retention-block">
+        <legend className="px-1 text-sm font-semibold">{t('retentionTitle')}</legend>
+        <div className="flex flex-wrap gap-2" role="radiogroup" aria-label={t('retentionTitle')}>
+          {(['retention', 'bank_guarantee'] as const).map((value) => (
+            <button
+              key={value}
+              type="button"
+              role="radio"
+              aria-checked={mode === value}
+              disabled={!canEdit}
+              onClick={() => {
+                setMode(value);
+                setErrors({});
+              }}
+              className={cn(
+                'min-h-10 rounded-md border px-3 text-sm font-medium transition-colors disabled:cursor-not-allowed sm:min-h-9',
+                mode === value ? 'border-primary bg-primary text-primary-foreground' : 'bg-background hover:bg-muted'
+              )}
+              data-testid={`schedule-retention-mode-${value}`}
+            >
+              {t(`retentionMode.${value}`)}
+            </button>
+          ))}
+        </div>
+
+        {mode === 'retention' ? (
+          <div className="space-y-2">
+            <div className="flex flex-wrap items-end gap-3">
+              <div className="space-y-1">
+                <Label htmlFor="schedule-retention">{t('retentionLabel')}</Label>
+                <div className="flex items-center gap-1.5">
+                  <Input
+                    id="schedule-retention"
+                    inputMode="decimal"
+                    autoComplete="off"
+                    className="h-10 w-20 sm:h-9"
+                    placeholder="0"
+                    value={retentionText}
+                    onChange={(event) => {
+                      setRetentionText(event.target.value);
+                      setErrors({});
+                    }}
+                    disabled={!canEdit}
+                    aria-invalid={Boolean(errors.retention)}
+                    aria-describedby={errors.retention ? 'schedule-retention-error' : 'schedule-retention-hint'}
+                    data-testid="schedule-retention-percent"
+                  />
+                  <span className="text-sm text-muted-foreground">%</span>
+                </div>
+              </div>
+              <div className="space-y-1">
+                <Label htmlFor="schedule-retention-months">{t('retentionMonthsLabel')}</Label>
+                <div className="flex items-center gap-1.5">
+                  <Input
+                    id="schedule-retention-months"
+                    type="number"
+                    inputMode="numeric"
+                    min={0}
+                    max={RETENTION_MONTHS_MAX}
+                    step={1}
+                    className="h-10 w-24 sm:h-9"
+                    placeholder="12"
+                    value={monthsText}
+                    onChange={(event) => {
+                      setMonthsText(event.target.value);
+                      setErrors({});
+                    }}
+                    disabled={!canEdit}
+                    aria-invalid={Boolean(errors.retentionMonths)}
+                    data-testid="schedule-retention-months"
+                  />
+                  <span className="text-sm text-muted-foreground">{t('monthsUnit')}</span>
+                </div>
+              </div>
+            </div>
+            <p className="text-sm" data-testid="schedule-retention-release-info">
+              {release.basis === 'reception' && release.releaseDay
+                ? t('releaseFromReception', { date: formatDay(locale, release.releaseDay), pvDate: formatDay(locale, schedule.receptionDate ?? ''), months: typedMonths ?? 0 })
+                : release.basis === 'awaitingReception'
+                  ? t('releaseAwaitingReception', { months: typedMonths ?? 0 })
+                  : release.basis === 'fixedDate' && release.releaseDay
+                    ? t('releaseFixedDate', { date: formatDay(locale, release.releaseDay) })
+                    : t('releaseNone')}
+            </p>
+            {typeof typedPercent === 'number' && typedPercent > RETENTION_ADVISED_MAX_PERCENT ? (
+              <p className="text-xs text-amber-800 dark:text-amber-200" role="note" data-testid="schedule-retention-advice">
+                {t('retentionAboveAdvised', { max: RETENTION_ADVISED_MAX_PERCENT })}
+              </p>
+            ) : null}
+            {errors.retention ? (
+              <p id="schedule-retention-error" className="text-xs text-red-700 dark:text-red-300" role="alert">
+                {errors.retention}
+              </p>
+            ) : (
+              <p id="schedule-retention-hint" className="text-xs text-muted-foreground">
+                {t('retentionHint', { usual: RETENTION_USUAL_PERCENT })}
+              </p>
+            )}
+            {errors.retentionMonths ? (
+              <p className="text-xs text-red-700 dark:text-red-300" role="alert">
+                {errors.retentionMonths}
+              </p>
+            ) : null}
+          </div>
+        ) : (
+          <div className="space-y-2" data-testid="schedule-bank-guarantee">
+            <p className="text-xs text-muted-foreground">{t('guaranteeHint')}</p>
+            <div className="grid gap-3 sm:grid-cols-2">
+              <div className="space-y-1">
+                <Label htmlFor="schedule-guarantee-number">{t('guaranteeNumber')}</Label>
+                <Input id="schedule-guarantee-number" className="h-10 sm:h-9" maxLength={120} value={guarantee.number} disabled={!canEdit} onChange={(event) => setGuarantee((current) => ({ ...current, number: event.target.value }))} data-testid="schedule-guarantee-number" />
+              </div>
+              <div className="space-y-1">
+                <Label htmlFor="schedule-guarantee-bank">{t('guaranteeBank')}</Label>
+                <Input id="schedule-guarantee-bank" className="h-10 sm:h-9" maxLength={200} value={guarantee.bank} disabled={!canEdit} onChange={(event) => setGuarantee((current) => ({ ...current, bank: event.target.value }))} data-testid="schedule-guarantee-bank" />
+              </div>
+              <div className="space-y-1">
+                <Label htmlFor="schedule-guarantee-amount">{t('guaranteeAmount')}</Label>
+                <div className="flex items-center gap-1.5">
+                  <Input
+                    id="schedule-guarantee-amount"
+                    inputMode="decimal"
+                    className="h-10 sm:h-9"
+                    value={guarantee.amountText}
+                    disabled={!canEdit}
+                    aria-invalid={Boolean(errors.guaranteeAmount)}
+                    onChange={(event) => {
+                      setGuarantee((current) => ({ ...current, amountText: event.target.value }));
+                      setErrors({});
+                    }}
+                    data-testid="schedule-guarantee-amount"
+                  />
+                  <span className="text-sm text-muted-foreground">€</span>
+                </div>
+                {errors.guaranteeAmount ? <p className="text-xs text-red-700 dark:text-red-300">{errors.guaranteeAmount}</p> : null}
+              </div>
+              <div className="space-y-1">
+                <Label htmlFor="schedule-guarantee-expiry">{t('guaranteeExpiry')}</Label>
+                <Input id="schedule-guarantee-expiry" type="date" className="h-10 sm:h-9" value={guarantee.expiryDate} disabled={!canEdit} onChange={(event) => setGuarantee((current) => ({ ...current, expiryDate: event.target.value }))} data-testid="schedule-guarantee-expiry" />
+              </div>
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              {guarantee.documentId && guarantee.documentUrl ? (
+                <a href={guarantee.documentUrl} className="inline-flex items-center gap-1.5 text-sm font-medium text-primary hover:underline" data-testid="schedule-guarantee-document">
+                  <FileTextIcon className="size-4" aria-hidden />
+                  {guarantee.documentName || t('guaranteeDocument')}
+                </a>
+              ) : (
+                <span className="text-sm text-muted-foreground">{t('guaranteeNoDocument')}</span>
+              )}
+              {canEdit ? (
+                <label className={cn('inline-flex min-h-10 cursor-pointer items-center gap-1.5 rounded-md border px-3 text-sm font-medium hover:bg-muted sm:min-h-9', uploading && 'pointer-events-none opacity-60')}>
+                  {uploading ? <Loader2Icon className="size-4 animate-spin" aria-hidden /> : <PaperclipIcon className="size-4" aria-hidden />}
+                  {guarantee.documentId ? t('guaranteeReplaceDocument') : t('guaranteeAttachDocument')}
+                  <input
+                    type="file"
+                    className="sr-only"
+                    accept="application/pdf,image/*"
+                    onChange={(event) => {
+                      void attachGuaranteeDocument(event.target.files?.[0] ?? null);
+                      event.target.value = '';
+                    }}
+                    data-testid="schedule-guarantee-file"
+                  />
+                </label>
+              ) : null}
+            </div>
+          </div>
+        )}
+      </fieldset>
 
       {rows.length === 0 ? (
         <EmptyState message={t('empty')} />
@@ -545,10 +760,16 @@ export function ScheduleEditor({
 
       {canEdit ? (
         <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:justify-between">
-          <Button type="button" variant="outline" className="min-h-11 sm:min-h-9" onClick={addRow} data-testid="schedule-add-entry">
-            <PlusIcon className="size-4" aria-hidden />
-            {t('add')}
-          </Button>
+          <div className="flex flex-col gap-2 sm:flex-row">
+            <Button type="button" variant="outline" className="min-h-11 sm:min-h-9" onClick={addRow} data-testid="schedule-add-entry">
+              <PlusIcon className="size-4" aria-hidden />
+              {t('add')}
+            </Button>
+            <Button type="button" variant="outline" className="min-h-11 sm:min-h-9" onClick={() => setMonthlyOpen(true)} data-testid="schedule-monthly-open">
+              <CalendarRangeIcon className="size-4" aria-hidden />
+              {t('monthly.open')}
+            </Button>
+          </div>
           <div className="flex flex-col gap-2 sm:flex-row">
             {dirty ? (
               <Button
@@ -559,7 +780,9 @@ export function ScheduleEditor({
                   setRows(initialRows);
                   setRecoveryMode(schedule.advanceRecoveryMode);
                   setRetentionText(initialRetentionText);
-                  setRetentionDate(schedule.retentionReleaseDate ?? '');
+                  setMonthsText(initialMonthsText);
+                  setMode(initialMode);
+                  setGuarantee(initialGuarantee);
                   setErrors({});
                   setFormError(null);
                 }}
@@ -575,6 +798,77 @@ export function ScheduleEditor({
           </div>
         </div>
       ) : null}
+      <MonthlySituationsDialog
+        key={monthlyOpen ? 'open' : 'closed'}
+        open={monthlyOpen}
+        onOpenChange={setMonthlyOpen}
+        currentMonth={today.slice(0, 7)}
+        locale={locale}
+        onGenerate={(from, to) => {
+          const added = addMonthly(from, to);
+          if (added > 0) {
+            toast.success(t('monthly.added', { count: added }));
+            setMonthlyOpen(false);
+          }
+          return added;
+        }}
+      />
     </section>
+  );
+}
+
+/** §4.1 « Générer des situations mensuelles du mois X au mois Y ». */
+function MonthlySituationsDialog(props: {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  currentMonth: string;
+  locale: UiLocale;
+  onGenerate: (from: string, to: string) => number;
+}) {
+  const t = (key: string, vars?: Record<string, string | number>) => translate(props.locale, `billing.ui.schedule.${key}`, vars);
+  const [from, setFrom] = useState(props.currentMonth);
+  const [to, setTo] = useState('');
+  const [error, setError] = useState<string | null>(null);
+  const count = from && to ? monthsBetween(from, to).length : 0;
+
+  function submit() {
+    if (!from || !to || from < props.currentMonth) return setError(t('monthly.invalidRange'));
+    if (count === 0) return setError(t('monthly.invalidRange'));
+    const added = props.onGenerate(from, to);
+    if (added === 0) setError(t('monthly.nothingToAdd'));
+  }
+
+  return (
+    <Dialog
+      open={props.open}
+      onOpenChange={props.onOpenChange}
+    >
+      <DialogContent className="sm:max-w-md" data-testid="schedule-monthly-dialog">
+        <DialogHeader>
+          <DialogTitle>{t('monthly.title')}</DialogTitle>
+          <DialogDescription>{t('monthly.description')}</DialogDescription>
+        </DialogHeader>
+        <div className="grid gap-3 sm:grid-cols-2">
+          <div className="space-y-1">
+            <Label htmlFor="schedule-monthly-from">{t('monthly.from')}</Label>
+            <Input id="schedule-monthly-from" type="month" min={props.currentMonth} value={from} onChange={(event) => { setFrom(event.target.value); setError(null); }} className="h-10" data-testid="schedule-monthly-from" />
+          </div>
+          <div className="space-y-1">
+            <Label htmlFor="schedule-monthly-to">{t('monthly.to')}</Label>
+            <Input id="schedule-monthly-to" type="month" min={from || props.currentMonth} value={to} onChange={(event) => { setTo(event.target.value); setError(null); }} className="h-10" data-testid="schedule-monthly-to" />
+          </div>
+        </div>
+        {count > 0 && !error ? <p className="text-sm text-muted-foreground" data-testid="schedule-monthly-count">{t('monthly.count', { count })}</p> : null}
+        {error ? <p className="text-sm text-red-700 dark:text-red-300" role="alert" data-testid="schedule-monthly-error">{error}</p> : null}
+        <DialogFooter className="flex-col gap-2 sm:flex-row">
+          <Button type="button" variant="outline" className="min-h-11 sm:min-h-9" onClick={() => props.onOpenChange(false)}>
+            {t('monthly.cancel')}
+          </Button>
+          <Button type="button" className="min-h-11 sm:min-h-9" onClick={submit} data-testid="schedule-monthly-submit">
+            {t('monthly.submit')}
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
   );
 }

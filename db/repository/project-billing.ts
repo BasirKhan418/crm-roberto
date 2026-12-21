@@ -19,6 +19,9 @@ import mongoose, { type ClientSession } from "mongoose";
 import ConnectDb from "@/db/connectDb";
 import Amendment from "@/db/models/Amendment";
 import Client from "@/db/models/Client";
+import CompletionReport from "@/db/models/CompletionReport";
+import DocumentModel from "@/db/models/Document";
+import { defaultCategoryId } from "@/db/repository/document-category";
 import Invoice from "@/db/models/Invoice";
 import InvoiceSchedule from "@/db/models/InvoiceSchedule";
 import Payment from "@/db/models/Payment";
@@ -49,7 +52,7 @@ import {
   type ProjectFinancials,
   type VatBreakdown,
 } from "@/lib/construction/project-finance";
-import { computeRetention, creditedInclTaxOf, normaliseRetentionPercent, remainingDueOf, retentionTotals, type InvoiceRetention } from "@/lib/construction/retention";
+import { computeRetention, creditedInclTaxOf, effectiveRetentionPercent, normaliseRetentionPercent, remainingDueOf, retentionReleaseInfo, retentionTotals, type InvoiceRetention, type RetentionMode } from "@/lib/construction/retention";
 import { planScheduleReconciliation, type ReconcileEntry, type ReconcileInvoice } from "@/lib/construction/schedule-reconcile";
 import { getBillingSettings } from "@/lib/construction/settings";
 import { createI18nKey, translate } from "@/lib/i18n/messages";
@@ -248,11 +251,16 @@ type ScheduleEntryRow = {
   autoPropose?: boolean;
 };
 
+type BankGuaranteeRow = { number?: string | null; bank?: string | null; amount?: number | null; expiryDate?: Date | null; documentId?: ObjectIdT | null };
+
 type ScheduleRow = {
   _id: ObjectIdT;
   advanceRecoveryMode?: AdvanceRecoveryMode | null;
   retentionPercent?: number | null;
   retentionReleaseDate?: Date | null;
+  retentionMonths?: number | null;
+  retentionMode?: RetentionMode | null;
+  bankGuarantee?: BankGuaranteeRow | null;
   entries?: ScheduleEntryRow[];
   updatedAt?: Date;
 };
@@ -263,6 +271,14 @@ export type ScheduleView = {
   retentionPercent: number;
   /** Planned release of the retention (YYYY-MM-DD), informative; null when not set. */
   retentionReleaseDate: string | null;
+  /** Client spec 21 Dec 2026 §4.1: duration in months after the PV de réception (null = the fixed date above). */
+  retentionMonths: number | null;
+  retentionMode: RetentionMode;
+  bankGuarantee: { number: string | null; bank: string | null; amount: number | null; expiryDate: string | null; documentId: string | null; documentName: string | null; documentUrl: string | null } | null;
+  /** Date of the signed PV de réception (YYYY-MM-DD), null before. */
+  receptionDate: string | null;
+  /** When the retention is released: PV + months, « à la réception + X mois », or the fixed date. */
+  retentionRelease: { releaseDay: string | null; basis: "reception" | "awaitingReception" | "fixedDate" | "none" };
   entries: Array<{
     _id: string;
     type: ScheduleEntryRow["type"];
@@ -283,11 +299,33 @@ export type ScheduleView = {
   updatedAt: string | null;
 };
 
-function serializeSchedule(row: ScheduleRow | null, fallbackMode: AdvanceRecoveryMode, invoiceNumbers: ReadonlyMap<string, string> = new Map()): ScheduleView {
+function serializeSchedule(
+  row: ScheduleRow | null,
+  fallbackMode: AdvanceRecoveryMode,
+  invoiceNumbers: ReadonlyMap<string, string> = new Map(),
+  extra: { receptionDay?: string | null; guaranteeDocumentName?: string | null; guaranteeDocumentUrl?: string | null } = {}
+): ScheduleView {
+  const legacyReleaseDay = row?.retentionReleaseDate ? new Date(row.retentionReleaseDate).toISOString().slice(0, 10) : null;
+  const guarantee = row?.bankGuarantee ?? null;
   return {
     advanceRecoveryMode: row?.advanceRecoveryMode === "final" ? "final" : row?.advanceRecoveryMode === "prorata" ? "prorata" : fallbackMode,
     retentionPercent: normaliseRetentionPercent(row?.retentionPercent),
-    retentionReleaseDate: row?.retentionReleaseDate ? new Date(row.retentionReleaseDate).toISOString().slice(0, 10) : null,
+    retentionReleaseDate: legacyReleaseDay,
+    retentionMonths: typeof row?.retentionMonths === "number" ? row.retentionMonths : null,
+    retentionMode: row?.retentionMode === "bank_guarantee" ? "bank_guarantee" : "retention",
+    bankGuarantee: guarantee
+      ? {
+          number: guarantee.number ?? null,
+          bank: guarantee.bank ?? null,
+          amount: typeof guarantee.amount === "number" ? guarantee.amount : null,
+          expiryDate: guarantee.expiryDate ? new Date(guarantee.expiryDate).toISOString().slice(0, 10) : null,
+          documentId: guarantee.documentId ? String(guarantee.documentId) : null,
+          documentName: guarantee.documentId ? extra.guaranteeDocumentName ?? null : null,
+          documentUrl: guarantee.documentId ? extra.guaranteeDocumentUrl ?? null : null,
+        }
+      : null,
+    receptionDate: extra.receptionDay ?? null,
+    retentionRelease: retentionReleaseInfo({ months: row?.retentionMonths, receptionDay: extra.receptionDay ?? null, legacyReleaseDay }),
     entries: [...(row?.entries ?? [])]
       .sort((a, b) => new Date(a.plannedDate).getTime() - new Date(b.plannedDate).getTime() || String(a._id).localeCompare(String(b._id)))
       .map((entry) => ({
@@ -345,17 +383,47 @@ export async function getProjectSchedule(params: { companyId: ObjectIdT; project
   // Client report 18 Dec 2026 (B5): first the steps follow the invoices (an invoiced or closed step is never proposed).
   await reconcileProjectSchedule(params);
   await proposeDueScheduleEntries(params);
-  const [row, settings] = await Promise.all([
+  const [row, settings, receptionDay] = await Promise.all([
     InvoiceSchedule.findOne({ companyId: params.companyId, projectId: params.projectId }).lean<ScheduleRow | null>(),
     getBillingSettings(params.companyId),
+    projectReceptionDay(params.companyId, params.projectId),
   ]);
+  const guaranteeDocumentId = row?.bankGuarantee?.documentId ?? null;
+  const guaranteeDocument = guaranteeDocumentId
+    ? await DocumentModel.findOne({ _id: guaranteeDocumentId, companyId: params.companyId, deletedAt: null }).select("name currentVersion versions._id versions.version").lean<{ _id: ObjectIdT; name?: string | null; currentVersion?: number; versions?: Array<{ _id: ObjectIdT; version: number }> } | null>()
+    : null;
   const invoiceIds = (row?.entries ?? []).flatMap((entry) => [entry.invoiceId, entry.closedByInvoiceId]).filter((id): id is ObjectIdT => Boolean(id));
   const numbers = invoiceIds.length
     ? await Invoice.find({ _id: { $in: invoiceIds }, companyId: params.companyId })
         .select("_id invoiceNumber")
         .lean<Array<{ _id: ObjectIdT; invoiceNumber: string }>>()
     : [];
-  return serializeSchedule(row, settings.advanceRecoveryMode, new Map(numbers.map((invoice) => [String(invoice._id), invoice.invoiceNumber])));
+  return serializeSchedule(row, settings.advanceRecoveryMode, new Map(numbers.map((invoice) => [String(invoice._id), invoice.invoiceNumber])), {
+    receptionDay,
+    guaranteeDocumentName: guaranteeDocument?.name ?? null,
+    guaranteeDocumentUrl: guaranteeVersionUrl(guaranteeDocument),
+  });
+}
+
+/**
+ * Client spec 21 Dec 2026 §4.1: the date of the project's PV de réception (the latest signed one), YYYY-MM-DD; the
+ * retention's release is counted from it.
+ */
+/** Download URL of the current version of the bank guarantee document (§4.1). */
+function guaranteeVersionUrl(document: { _id: ObjectIdT; currentVersion?: number; versions?: Array<{ _id: ObjectIdT; version: number }> } | null): string | null {
+  if (!document) return null;
+  const versions = document.versions ?? [];
+  const current = versions.find((version) => version.version === (document.currentVersion ?? 1)) ?? versions.at(-1);
+  return current ? `/api/documents/${String(document._id)}/versions/${String(current._id)}/download` : null;
+}
+
+export async function projectReceptionDay(companyId: ObjectIdT, projectId: ObjectIdT): Promise<string | null> {
+  const report = await CompletionReport.findOne({ companyId, projectId, status: "signed" })
+    .sort({ completionDate: -1, _id: -1 })
+    .select("completionDate signedAt")
+    .lean<{ completionDate?: Date | null; signedAt?: Date | null } | null>();
+  const date = report?.completionDate ?? report?.signedAt ?? null;
+  return date ? new Date(date).toISOString().slice(0, 10) : null;
 }
 
 type ReconcileInvoiceRow = {
@@ -521,12 +589,44 @@ export async function replaceProjectSchedule(params: {
   if (percentAdvances > 100 + 1e-9) throw new BillingError(400, createI18nKey("billing.schedule.advancesOver100"), "entries");
 
   const releaseDateInput = params.input.retentionReleaseDate;
+  // Client spec 21 Dec 2026 §4.1: the guarantee's document must be one of the company's documents.
+  const guaranteeInput = params.input.bankGuarantee;
+  if (guaranteeInput?.documentId) {
+    const document = await DocumentModel.findOne({ _id: oid(guaranteeInput.documentId), companyId, deletedAt: null })
+      .select("_id projectId categoryId")
+      .lean<{ _id: ObjectIdT; projectId?: ObjectIdT | null; categoryId?: ObjectIdT | null } | null>();
+    if (!document || (document.projectId && String(document.projectId) !== String(projectId))) {
+      throw new BillingError(400, createI18nKey("billing.validation.invalidId"), "bankGuarantee.documentId");
+    }
+    // Filed with the site's documents, in « Garanties » (§3.7) when it has no category yet.
+    if (!document.projectId || !document.categoryId) {
+      const guarantees = document.categoryId ? null : await defaultCategoryId(companyId, "project", "guarantees");
+      await DocumentModel.updateOne(
+        { _id: document._id, companyId },
+        { $set: { projectId, ...(guarantees ? { categoryId: guarantees } : {}) } }
+      );
+    }
+  }
   const set = {
     entries: next,
     advanceRecoveryMode: params.input.advanceRecoveryMode ?? current?.advanceRecoveryMode ?? settings.advanceRecoveryMode,
     // Test report C6: omitted = unchanged. A new percentage applies to the invoices issued from now on.
     retentionPercent: params.input.retentionPercent !== undefined ? normaliseRetentionPercent(params.input.retentionPercent) : normaliseRetentionPercent(current?.retentionPercent),
     retentionReleaseDate: releaseDateInput === undefined ? current?.retentionReleaseDate ?? null : releaseDateInput === null ? null : dayDate(releaseDateInput),
+    retentionMonths: params.input.retentionMonths === undefined ? current?.retentionMonths ?? null : params.input.retentionMonths,
+    retentionMode: params.input.retentionMode ?? current?.retentionMode ?? "retention",
+    bankGuarantee:
+      guaranteeInput === undefined
+        ? current?.bankGuarantee ?? null
+        : guaranteeInput === null
+          ? null
+          : {
+              number: guaranteeInput.number ?? null,
+              bank: guaranteeInput.bank ?? null,
+              amount: guaranteeInput.amount ?? null,
+              expiryDate: guaranteeInput.expiryDate ? dayDate(guaranteeInput.expiryDate) : null,
+              documentId: guaranteeInput.documentId ? oid(guaranteeInput.documentId) : null,
+            },
     updatedBy: oid(params.userId),
   };
   if (current) {
@@ -644,7 +744,18 @@ export type BillingSummary = Omit<ProjectFinancials, "perWorkItem"> & {
   creditNotes: Array<{ id: string; number: string; date: string; ht: number; ttc: number; originalInvoiceId: string | null; reason: string | null }>;
   schedule: ScheduleView;
   /** Test report C6: the project's retenue de garantie (cents): still withheld, released, and both. */
-  retention: { percent: number; releaseDate: string | null; withheld: number; released: number; total: number };
+  retention: {
+    percent: number;
+    releaseDate: string | null;
+    withheld: number;
+    released: number;
+    total: number;
+    /** Client spec 21 Dec 2026 §4.1. */
+    months: number | null;
+    basis: ScheduleView["retentionRelease"]["basis"];
+    mode: RetentionMode;
+    receptionDate: string | null;
+  };
 };
 
 export async function getBillingSummary(params: { companyId: ObjectIdT; tenant: TenantScope; projectId: ObjectIdT }): Promise<BillingSummary> {
@@ -679,7 +790,15 @@ export async function getBillingSummary(params: { companyId: ObjectIdT; tenant: 
     })),
     schedule,
     // Client report 16 Dec 2026: a credit note reduces the retention base of the invoice it credits.
-    retention: { percent: schedule.retentionPercent, releaseDate: schedule.retentionReleaseDate, ...retentionTotals(inputs.rows.invoices, inputs.rows.creditNotes) },
+    retention: {
+      percent: schedule.retentionPercent,
+      releaseDate: schedule.retentionRelease.releaseDay,
+      ...retentionTotals(inputs.rows.invoices, inputs.rows.creditNotes),
+      months: schedule.retentionMonths,
+      basis: schedule.retentionRelease.basis,
+      mode: schedule.retentionMode,
+      receptionDate: schedule.receptionDate,
+    },
   };
 }
 
@@ -833,14 +952,15 @@ async function scheduleSettingsOf(
 ): Promise<{ recoveryMode: AdvanceRecoveryMode; retentionPercent: number }> {
   const [row, settings] = await Promise.all([
     InvoiceSchedule.findOne({ companyId, projectId })
-      .select("advanceRecoveryMode retentionPercent")
+      .select("advanceRecoveryMode retentionPercent retentionMode")
       .session(session)
-      .lean<{ advanceRecoveryMode?: AdvanceRecoveryMode | null; retentionPercent?: number | null } | null>(),
+      .lean<{ advanceRecoveryMode?: AdvanceRecoveryMode | null; retentionPercent?: number | null; retentionMode?: RetentionMode | null } | null>(),
     getBillingSettings(companyId),
   ]);
   return {
     recoveryMode: row?.advanceRecoveryMode === "final" || row?.advanceRecoveryMode === "prorata" ? row.advanceRecoveryMode : settings.advanceRecoveryMode,
-    retentionPercent: normaliseRetentionPercent(row?.retentionPercent),
+    // Client spec 21 Dec 2026 §4.1: a bank guarantee replaces the retention (nothing withheld on the invoices).
+    retentionPercent: effectiveRetentionPercent(row?.retentionMode, row?.retentionPercent),
   };
 }
 
@@ -1013,7 +1133,8 @@ export async function issueProjectInvoice(params: {
         inputs,
         vatRate: params.request.vatRate,
         recoveryMode,
-        retentionPercent: normaliseRetentionPercent(schedule?.retentionPercent),
+        // Client spec 21 Dec 2026 §4.1: a bank guarantee replaces the retention (nothing withheld).
+        retentionPercent: effectiveRetentionPercent(schedule?.retentionMode, schedule?.retentionPercent),
         projectName,
         locale: params.locale,
       };

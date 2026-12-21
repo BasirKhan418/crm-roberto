@@ -33,6 +33,8 @@ export async function renderInvoicePdf(params: {
   locale: 'en' | 'fr';
   /** Base URL of the payment link printed on the PDF. */
   appUrl: string;
+  /** Client spec 21 Dec 2026 §4.2: a situation printed as « Décompte n° X ». */
+  asStatement?: boolean;
 }): Promise<RenderedPdf | null> {
     const locale = params.locale;
     await ConnectDb();
@@ -135,7 +137,11 @@ export async function renderInvoicePdf(params: {
 
     // M07/B5: advance / progress / final / credit-note layout (absent on standard invoices: unchanged PDF).
     // M09/B7: company terminology on the "project" label (project invoices only).
-    const projectBilling = await withProjectTermLabel(projectBillingPdfDataOf(invoice as Parameters<typeof projectBillingPdfDataOf>[0]), params.companyId, locale);
+    const projectBilling = await withProjectTermLabel(projectBillingPdfDataOf(invoice as Parameters<typeof projectBillingPdfDataOf>[0]), params.companyId, locale, {
+      invoiceId: invoice._id as never,
+      projectId: (invoice as { projectId?: unknown }).projectId as never,
+      asStatement: params.asStatement === true,
+    });
     // A credit note never shows a payment link (it has nothing to collect).
     const pdfPaymentUrl = projectBilling?.kind === 'credit_note' ? null : paymentUrl;
 
@@ -212,7 +218,9 @@ export async function renderInvoicePdf(params: {
       isTestDocument: (invoice as { isTestDocument?: boolean | null }).isTestDocument ?? false,
       pdf: await renderPdfToBuffer(invoicePdf),
     });
-    const attachmentFilename = `${formatInvoiceDisplayNumber(locale, invoice.invoiceNumber)}.pdf`;
+    const attachmentFilename = projectBilling?.asStatement && projectBilling.sequence
+      ? `${locale === 'fr' ? 'Decompte' : 'Statement'}-${projectBilling.sequence}-${formatInvoiceDisplayNumber(locale, invoice.invoiceNumber)}.pdf`
+      : `${formatInvoiceDisplayNumber(locale, invoice.invoiceNumber)}.pdf`;
 
     return { buffer: pdfBuffer, fileName: attachmentFilename };
 }

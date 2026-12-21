@@ -25,6 +25,10 @@ export const v3Messages: { en: Record<string, Tree>; fr: Record<string, Tree> } 
       stepLabel: 'Step {n}',
       stepPercent: 'Percentage of step {n}',
       stepLabelPlaceholder: 'e.g. on order',
+      // Client spec 21 Dec 2026 §4.1: the type of each step is kept in the project's invoicing schedule.
+      stepType: 'Type of step {n}',
+      stepTypes: { advance: 'Advance', progress: 'Progress invoice', final: 'Final invoice' },
+      retentionAboveAdvised: 'Above {max} %: check that the contract allows it (usual legal maximum).',
       scheduleTotal: 'Total: {total}',
       retention: 'Retention',
       retentionPercent: 'Retention (%)',
@@ -46,7 +50,8 @@ export const v3Messages: { en: Record<string, Tree>; fr: Record<string, Tree> } 
         schedulePercent: 'Each step needs a percentage between 0 and 100.',
         scheduleTotal: 'The steps of the payment schedule must add up to 100 %.',
         endBeforeStart: 'The planned end cannot be before the planned start.',
-        retentionRange: 'The retention is between 0 and 10 %.',
+        retentionRange: 'The retention is between 0 and 100 %.',
+        retentionMonthsRange: 'The duration is a whole number of months between 0 and 600.',
         globalDiscountRange: 'The overall discount is between 0 and 100 % (2 decimals).',
       },
       // Client report 17 Dec 2026 B3/B4: overall quote discount.
@@ -111,6 +116,10 @@ export const v3Messages: { en: Record<string, Tree>; fr: Record<string, Tree> } 
       stepLabel: 'Étape {n}',
       stepPercent: "Pourcentage de l'étape {n}",
       stepLabelPlaceholder: 'ex. à la commande',
+      // Client spec 21 Dec 2026 §4.1 : le type de chaque étape est repris dans l’échéancier du chantier.
+      stepType: 'Type de l’étape {n}',
+      stepTypes: { advance: 'Acompte', progress: 'Situation', final: 'Solde' },
+      retentionAboveAdvised: 'Au-delà de {max} % : vérifiez que le contrat le permet (maximum légal habituel).',
       scheduleTotal: 'Total : {total}',
       retention: 'Retenue de garantie',
       retentionPercent: 'Retenue de garantie (%)',
@@ -132,7 +141,8 @@ export const v3Messages: { en: Record<string, Tree>; fr: Record<string, Tree> } 
         schedulePercent: 'Chaque étape doit avoir un pourcentage entre 0 et 100.',
         scheduleTotal: "Les étapes de l'échéancier doivent faire 100 % au total.",
         endBeforeStart: 'La fin prévue ne peut pas être avant le début prévu.',
-        retentionRange: 'La retenue de garantie est comprise entre 0 et 10 %.',
+        retentionRange: 'La retenue de garantie est comprise entre 0 et 100 %.',
+        retentionMonthsRange: 'La durée est un nombre entier de mois entre 0 et 600.',
         globalDiscountRange: 'La remise globale est comprise entre 0 et 100 % (2 décimales).',
       },
       // Client report 17 Dec 2026 B3/B4: remise globale du devis.

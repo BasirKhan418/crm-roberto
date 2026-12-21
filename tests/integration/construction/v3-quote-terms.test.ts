@@ -65,9 +65,12 @@ describe("chantier from a signed quote", () => {
     });
     expect((project?.startDate as Date).toISOString()).toBe("2027-03-01T00:00:00.000Z");
     expect((project?.endDate as Date).toISOString()).toBe("2027-04-30T00:00:00.000Z");
-    const schedule = await InvoiceSchedule.findOne({ companyId: W.companyId, projectId: result.data.project._id }).lean<{ retentionPercent: number; retentionReleaseDate: Date | null }>();
+    const schedule = await InvoiceSchedule.findOne({ companyId: W.companyId, projectId: result.data.project._id }).lean<{ retentionPercent: number; retentionMonths: number | null; retentionReleaseDate: Date | null }>();
     expect(schedule?.retentionPercent).toBe(5);
-    expect(schedule?.retentionReleaseDate?.toISOString()).toBe("2028-04-30T00:00:00.000Z");
+    // Client spec 21 Dec 2026 §4.1: the release is counted from the PV de réception (+ the quote's months), not from
+    // the planned end: no fixed date until the PV is signed.
+    expect(schedule?.retentionMonths).toBe(12);
+    expect(schedule?.retentionReleaseDate ?? null).toBeNull();
   });
 
   it("keeps the client name and number when the quote has no subject, and no retention", async () => {

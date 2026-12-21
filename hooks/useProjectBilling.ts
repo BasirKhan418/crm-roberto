@@ -34,9 +34,20 @@ export type ScheduleView = {
   /** Test report C6: retenue de garantie (percent of each progress / final invoice incl. VAT, 0 = none). */
   retentionPercent?: number;
   retentionReleaseDate?: string | null;
+  /** Client spec 21 Dec 2026 §4.1: duration after the PV de réception, mode, bank guarantee, computed release. */
+  retentionMonths?: number | null;
+  retentionMode?: RetentionMode;
+  bankGuarantee?: BankGuaranteeView | null;
+  receptionDate?: string | null;
+  retentionRelease?: { releaseDay: string | null; basis: RetentionReleaseBasis };
   entries: ScheduleEntryView[];
   updatedAt: string | null;
 };
+
+export type RetentionMode = 'retention' | 'bank_guarantee';
+export type RetentionReleaseBasis = 'reception' | 'awaitingReception' | 'fixedDate' | 'none';
+export type BankGuaranteeView = { number: string | null; bank: string | null; amount: number | null; expiryDate: string | null; documentId: string | null; documentName: string | null; documentUrl: string | null };
+export type BankGuaranteeInput = { number: string | null; bank: string | null; amount: number | null; expiryDate: string | null; documentId: string | null };
 
 export type BillingInvoiceRow = {
   id: string;
@@ -72,7 +83,17 @@ export type BillingSummary = {
   creditNotes: BillingCreditNoteRow[];
   schedule: ScheduleView;
   /** Test report C6: the project's retenue de garantie (cents). */
-  retention?: { percent: number; releaseDate: string | null; withheld: number; released: number; total: number };
+  retention?: {
+    percent: number;
+    releaseDate: string | null;
+    withheld: number;
+    released: number;
+    total: number;
+    months?: number | null;
+    basis?: RetentionReleaseBasis;
+    mode?: RetentionMode;
+    receptionDate?: string | null;
+  };
 };
 
 export type BillingProgressLine = {
@@ -212,7 +233,15 @@ export type ScheduleEntryInput = { _id?: string; type: ScheduleEntryView['type']
 
 export function saveSchedule(
   projectId: string,
-  body: { advanceRecoveryMode?: 'prorata' | 'final'; retentionPercent?: number; retentionReleaseDate?: string | null; entries: ScheduleEntryInput[] }
+  body: {
+    advanceRecoveryMode?: 'prorata' | 'final';
+    retentionPercent?: number;
+    retentionReleaseDate?: string | null;
+    retentionMonths?: number | null;
+    retentionMode?: RetentionMode;
+    bankGuarantee?: BankGuaranteeInput | null;
+    entries: ScheduleEntryInput[];
+  }
 ) {
   return sendBusinessRequest<{ success: boolean; item: ScheduleView }>(`/api/projects/${projectId}/billing/schedule`, 'PUT', body);
 }
@@ -224,4 +253,9 @@ export function skipScheduleEntry(projectId: string, entryId: string) {
 /** Test report C6: releases the project's retenue de garantie (it becomes due on its invoices). */
 export function releaseRetention(projectId: string) {
   return sendBusinessRequest<{ success: boolean; item: { released: number; amount: number; invoiceIds: string[] } }>(`/api/projects/${projectId}/billing/retention/release`, 'POST');
+}
+
+/** Client spec 21 Dec 2026 §4.1: « Demander la libération » — the prepared e-mail to the client (À + Cc). */
+export function requestRetentionRelease(projectId: string, body: { to: string; cc: string[]; subject: string; message: string }) {
+  return sendBusinessRequest<{ success: boolean; item: { sendId: string } }>(`/api/projects/${projectId}/billing/retention/request-release`, 'POST', body);
 }

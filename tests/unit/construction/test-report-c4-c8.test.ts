@@ -10,10 +10,12 @@ import { scheduleUpdateSchema } from "@/validators/project-billing.schema";
 import { createWorkItemSchema } from "@/validators/work-item.schema";
 
 describe("C6 retenue de garantie", () => {
-  it("normalises the percentage to 0–10 with 2 decimals", () => {
+  // Client spec 21 Dec 2026 §4.1: « % libre » (10 % stays a warning in the UI), clamped to 0–100.
+  it("normalises the percentage to 0–100 with 2 decimals", () => {
     expect(normaliseRetentionPercent(5)).toBe(5);
     expect(normaliseRetentionPercent(5.125)).toBe(5.13);
-    expect(normaliseRetentionPercent(25)).toBe(10);
+    expect(normaliseRetentionPercent(25)).toBe(25);
+    expect(normaliseRetentionPercent(250)).toBe(100);
     expect(normaliseRetentionPercent(-1)).toBe(0);
     expect(normaliseRetentionPercent("5")).toBe(0);
     expect(normaliseRetentionPercent(Number.NaN)).toBe(0);
@@ -58,12 +60,13 @@ describe("C6 retenue de garantie", () => {
     ).toEqual({ withheld: 1_000, released: 2_000, total: 3_000 });
   });
 
-  it("accepts a retention of 0 to 10 % and a release date on the schedule", () => {
+  it("accepts a retention of 0 to 100 % and a release date on the schedule", () => {
     expect(scheduleUpdateSchema.safeParse({ entries: [], retentionPercent: 5, retentionReleaseDate: "2027-06-30" }).success).toBe(true);
     expect(scheduleUpdateSchema.safeParse({ entries: [], retentionPercent: 5.1 }).success).toBe(true);
     expect(scheduleUpdateSchema.safeParse({ entries: [], retentionPercent: 0, retentionReleaseDate: null }).success).toBe(true);
     expect(scheduleUpdateSchema.safeParse({ entries: [] }).success).toBe(true);
-    expect(scheduleUpdateSchema.safeParse({ entries: [], retentionPercent: 12 }).success).toBe(false);
+    expect(scheduleUpdateSchema.safeParse({ entries: [], retentionPercent: 12 }).success).toBe(true);
+    expect(scheduleUpdateSchema.safeParse({ entries: [], retentionPercent: 101 }).success).toBe(false);
     expect(scheduleUpdateSchema.safeParse({ entries: [], retentionPercent: -1 }).success).toBe(false);
     expect(scheduleUpdateSchema.safeParse({ entries: [], retentionPercent: 5.123 }).success).toBe(false);
   });

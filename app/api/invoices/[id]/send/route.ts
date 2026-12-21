@@ -123,7 +123,8 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
       companyId: auth.companyId,
       userId: auth.user.id,
       invoiceId: id,
-      input: { email, subject, message, locale, sendMode, to: recipients.data.to, cc: recipients.data.cc },
+      // Client spec 21 Dec 2026 §4.2: « Envoyer comme décompte » (situations only).
+      input: { email, subject, message, locale, sendMode, to: recipients.data.to, cc: recipients.data.cc, historyDocType: (body as { asStatement?: unknown })?.asStatement === true ? 'decompte' : 'invoice' },
       appUrl: process.env.NEXT_PUBLIC_APP_URL || request.nextUrl.origin,
       timer,
     });

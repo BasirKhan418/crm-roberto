@@ -8,13 +8,14 @@ import { z } from "zod";
 
 import { SEND_CC_MAX } from "@/lib/send/recipients";
 import { ADVANCE_MODES, ADVANCE_RECOVERY_MODES, CREDIT_NOTE_REASON_MAX, INVOICE_RECIPIENTS_MAX, SCHEDULE_ENTRY_MODES, SCHEDULE_ENTRY_TYPES } from "@/lib/construction/constants";
-import { RETENTION_MAX_PERCENT } from "@/lib/construction/retention";
+import { RETENTION_MAX_PERCENT, RETENTION_MODES, RETENTION_MONTHS_MAX } from "@/lib/construction/retention";
 import { createI18nKey as i18nKey } from "@/lib/i18n/messages";
 import { isDayString } from "@/lib/planning/constants";
 
 export const BILLING_KINDS = ["advance", "progress", "final", "full"] as const;
 export type BillingKind = (typeof BILLING_KINDS)[number];
-export const SCHEDULE_ENTRIES_MAX = 50;
+// Client spec 21 Dec 2026 §4.1: « nombre d'étapes illimité » (technical cap: 40 years of monthly situations).
+export const SCHEDULE_ENTRIES_MAX = 500;
 export const CREDIT_NOTE_LINES_MAX = 300;
 export const SEND_MESSAGE_MAX = 5000;
 
@@ -149,9 +150,37 @@ export const scheduleUpdateSchema = z
       .refine((value) => Math.abs(Math.round(value * 100) - value * 100) < 1e-6, { message: i18nKey("billing.validation.invalidRetention") })
       .optional(),
     retentionReleaseDate: z.preprocess(emptyToNull, day.nullable().optional()),
+    // Client spec 21 Dec 2026 §4.1: duration in months after the PV de réception (null = none / the date above).
+    retentionMonths: z.preprocess(
+      (value) => (value === "" ? null : value),
+      z.number({ message: i18nKey("billing.validation.invalidRetentionMonths") }).int(i18nKey("billing.validation.invalidRetentionMonths")).min(0, i18nKey("billing.validation.invalidRetentionMonths")).max(RETENTION_MONTHS_MAX, i18nKey("billing.validation.invalidRetentionMonths")).nullable().optional()
+    ),
+    retentionMode: z.enum(RETENTION_MODES, { message: i18nKey("billing.validation.invalidValue") }).optional(),
+    bankGuarantee: z
+      .object({
+        number: z.preprocess(emptyToNull, z.string().trim().max(120, i18nKey("billing.validation.labelTooLong")).nullable().optional()),
+        bank: z.preprocess(emptyToNull, z.string().trim().max(200, i18nKey("billing.validation.labelTooLong")).nullable().optional()),
+        amount: z.preprocess((value) => (value === "" ? null : value), finiteNumber.int(i18nKey("billing.validation.invalidValue")).min(0, i18nKey("billing.validation.invalidValue")).nullable().optional()),
+        expiryDate: z.preprocess(emptyToNull, day.nullable().optional()),
+        documentId: z.preprocess(emptyToNull, objectId.nullable().optional()),
+      })
+      .strip()
+      .nullable()
+      .optional(),
   })
   .strip();
 export type ScheduleUpdateInput = z.infer<typeof scheduleUpdateSchema>;
+
+/** POST …/billing/retention/request-release: the prepared e-mail asking the client to release the retention (§4.1). */
+export const retentionReleaseRequestSchema = z
+  .object({
+    to: z.string().trim().min(1, i18nKey("sendDialog.errors.toRequired")).max(254),
+    cc: z.array(z.string().trim().max(254)).max(SEND_CC_MAX, i18nKey("sendDialog.errors.tooMany")).default([]),
+    subject: z.string().trim().min(1, i18nKey("billing.validation.subjectRequired")).max(300, i18nKey("billing.validation.labelTooLong")),
+    message: z.string().trim().min(1, i18nKey("billing.validation.messageRequired")).max(SEND_MESSAGE_MAX, i18nKey("billing.validation.labelTooLong")),
+  })
+  .strip();
+export type RetentionReleaseRequestInput = z.infer<typeof retentionReleaseRequestSchema>;
 
 /** POST /api/invoices/[id]/send: the M07 multi-recipient keys (all optional; omitted = the pre-M07 behaviour). */
 export const invoiceSendRecipientsSchema = z

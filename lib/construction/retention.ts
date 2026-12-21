@@ -12,8 +12,17 @@
  */
 import { creditedIncludingTaxByInvoice, retentionAfterCredits, roundCents } from "@/lib/construction/project-finance";
 
-export const RETENTION_MAX_PERCENT = 10;
+/**
+ * Client spec 21 Dec 2026 §4.1: « % libre ». The percentage is free (technical cap RETENTION_MAX_PERCENT); above
+ * RETENTION_ADVISED_MAX_PERCENT (the usual legal ceiling) the screens warn, they never block.
+ */
+export const RETENTION_MAX_PERCENT = 100;
+export const RETENTION_ADVISED_MAX_PERCENT = 10;
 export const RETENTION_USUAL_PERCENT = 5;
+/** §4.1: « durée libre en mois » (1, 2, 6, 12, 24, 36…); technical cap 50 years. */
+export const RETENTION_MONTHS_MAX = 600;
+export const RETENTION_MODES = ["retention", "bank_guarantee"] as const;
+export type RetentionMode = (typeof RETENTION_MODES)[number];
 
 export type InvoiceRetention = {
   /** Percentage of the amount including VAT withheld (0 < percent ≤ RETENTION_MAX_PERCENT, 2 decimals). */
@@ -124,4 +133,37 @@ export function retentionTotals(
     else withheld += amount;
   }
   return { withheld, released, total: withheld + released };
+}
+
+/** YYYY-MM-DD + `months` calendar months; the 31st of a shorter month becomes its last day (31 Jan + 1 → 28/29 Feb). */
+export function addMonthsToDay(day: string, months: number): string {
+  const [year, month, date] = day.split("-").map(Number);
+  const target = new Date(Date.UTC(year, month - 1 + Math.trunc(months), 1));
+  const lastDay = new Date(Date.UTC(target.getUTCFullYear(), target.getUTCMonth() + 1, 0)).getUTCDate();
+  target.setUTCDate(Math.min(date, lastDay));
+  return target.toISOString().slice(0, 10);
+}
+
+/**
+ * Client spec 21 Dec 2026 §4.1: when the retention is released. With a duration in months, the release date is
+ * computed from the date of the PV de réception (« à la réception + X mois » until it is signed). Without a duration
+ * (schedules set up before), the date typed then stays the release date.
+ */
+export function retentionReleaseInfo(params: {
+  months: number | null | undefined;
+  receptionDay: string | null | undefined;
+  legacyReleaseDay?: string | null;
+}): { releaseDay: string | null; basis: "reception" | "awaitingReception" | "fixedDate" | "none" } {
+  const months = typeof params.months === "number" && Number.isFinite(params.months) && params.months >= 0 ? Math.round(params.months) : null;
+  if (months !== null) {
+    if (params.receptionDay) return { releaseDay: addMonthsToDay(params.receptionDay, months), basis: "reception" };
+    return { releaseDay: null, basis: "awaitingReception" };
+  }
+  if (params.legacyReleaseDay) return { releaseDay: params.legacyReleaseDay, basis: "fixedDate" };
+  return { releaseDay: null, basis: "none" };
+}
+
+/** §4.1: with a bank guarantee instead of the retention, invoices withhold nothing. */
+export function effectiveRetentionPercent(mode: string | null | undefined, percent: unknown): number {
+  return mode === "bank_guarantee" ? 0 : normaliseRetentionPercent(percent);
 }

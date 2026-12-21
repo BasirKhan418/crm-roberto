@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { DownloadIcon, FileSpreadsheetIcon, FileTextIcon, Loader2 } from 'lucide-react';
+import { DownloadIcon, FileSpreadsheetIcon, FileTextIcon, FolderInputIcon, Loader2 } from 'lucide-react';
 import { toast } from 'sonner';
 
 import { FinancialPeriodSelector } from '@/components/dashboard/financial-period-selector';
@@ -78,7 +78,12 @@ const copy = {
     accountingRows: 'Accounting rows',
     accountingRowsHelp: 'Detailed purchase and sales rows with counterparty, reference, category, and VAT amounts.',
     vatSummary: 'VAT summary',
-    vatSummaryHelp: 'Collected VAT, deductible VAT, and net balance for the selected period.',
+    vatSummaryHelp: 'Collected VAT, deductible VAT and balance for the selected period, broken down by rate (17, 14, 8, 3, 0 %).',
+    pdf: 'PDF',
+    fileVat: 'File in Documents › VAT',
+    filing: 'Filing…',
+    filed: 'Filed in {path}.',
+    openDocuments: 'Open',
     generalLedger: 'General ledger',
     generalLedgerHelp: 'Journal-style debit and credit rows built from purchase and sales documents.',
     csv: 'CSV',
@@ -100,7 +105,12 @@ const copy = {
     accountingRows: 'Écritures comptables',
     accountingRowsHelp: 'Lignes détaillées achats et ventes avec tiers, référence, catégorie et TVA.',
     vatSummary: 'Résumé TVA',
-    vatSummaryHelp: 'TVA collectée, TVA déductible et solde net pour la période choisie.',
+    vatSummaryHelp: 'TVA collectée, TVA déductible et solde pour la période choisie, ventilés par taux (17, 14, 8, 3, 0 %).',
+    pdf: 'PDF',
+    fileVat: 'Classer dans Documents › TVA',
+    filing: 'Classement…',
+    filed: 'Classé dans {path}.',
+    openDocuments: 'Ouvrir',
     generalLedger: 'Grand livre',
     generalLedgerHelp: 'Lignes débit et crédit de style journal à partir des achats et ventes.',
     csv: 'CSV',
@@ -202,7 +212,33 @@ export function AccountingExportsPage({ sessionEndpoint, lookupsEndpoint, downlo
     return () => controller.abort();
   }, [exportsEnabled, lookupsEndpoint]);
 
-  async function handleDownload(dataset: 'accounting-rows' | 'vat-summary' | 'general-ledger', format: 'csv' | 'xlsx') {
+  function exportParams(format: 'csv' | 'xlsx' | 'pdf') {
+    const params = buildFinancialPeriodSearchParams(period);
+    params.set('format', format);
+    params.set('type', scope);
+    params.set('locale', locale);
+    if (status !== 'all') params.set('status', status);
+    if (categoryId !== 'all' && scope !== 'sale') params.set('categoryId', categoryId);
+    return params;
+  }
+
+  // Client spec 21 Dec 2026 §4.3: « Classer dans Documents › TVA » (company app only, not the accountant portal).
+  const canFileVat = downloadBasePath === '/api/exports';
+  async function handleFileVat() {
+    setDownloadingKey('vat-summary-file');
+    try {
+      const response = await fetch(`/api/exports/vat-summary/file?${exportParams('pdf').toString()}`, { method: 'POST' });
+      const payload = (await response.json().catch(() => null)) as { message?: string; item?: { categoryLabel: string } } | null;
+      if (!response.ok || !payload?.item) throw new Error(localizeServerMessage(payload?.message || 'Export failed'));
+      toast.success(t.filed.replace('{path}', payload.item.categoryLabel), { action: { label: t.openDocuments, onClick: () => window.location.assign('/documents') } });
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : 'Export failed');
+    } finally {
+      setDownloadingKey(null);
+    }
+  }
+
+  async function handleDownload(dataset: 'accounting-rows' | 'vat-summary' | 'general-ledger', format: 'csv' | 'xlsx' | 'pdf') {
     const key = `${dataset}-${format}`;
     setDownloadingKey(key);
 
@@ -316,7 +352,7 @@ export function AccountingExportsPage({ sessionEndpoint, lookupsEndpoint, downlo
                 </div>
                 <CardDescription>{item.description}</CardDescription>
               </CardHeader>
-              <CardContent className="flex gap-3">
+              <CardContent className="flex flex-wrap gap-3">
                 <Button
                   type="button"
                   variant="outline"
@@ -336,7 +372,35 @@ export function AccountingExportsPage({ sessionEndpoint, lookupsEndpoint, downlo
                   {downloadingKey === `${item.id}-xlsx` ? <Loader2 className="size-4 animate-spin" /> : <FileSpreadsheetIcon className="size-4" />}
                   {downloadingKey === `${item.id}-xlsx` ? t.preparing : t.xlsx}
                 </Button>
+                {item.id === 'vat-summary' ? (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    className={cn('shadow-sm', tone.button)}
+                    onClick={() => void handleDownload('vat-summary', 'pdf')}
+                    disabled={downloadingKey !== null}
+                    data-testid="vat-summary-pdf"
+                  >
+                    {downloadingKey === 'vat-summary-pdf' ? <Loader2 className="size-4 animate-spin" /> : <FileTextIcon className="size-4" />}
+                    {downloadingKey === 'vat-summary-pdf' ? t.preparing : t.pdf}
+                  </Button>
+                ) : null}
               </CardContent>
+              {item.id === 'vat-summary' && canFileVat ? (
+                <CardContent className="pt-0">
+                  <Button
+                    type="button"
+                    variant="outline"
+                    className={cn('w-full shadow-sm sm:w-auto', tone.button)}
+                    onClick={() => void handleFileVat()}
+                    disabled={downloadingKey !== null}
+                    data-testid="vat-summary-file"
+                  >
+                    {downloadingKey === 'vat-summary-file' ? <Loader2 className="size-4 animate-spin" /> : <FolderInputIcon className="size-4" />}
+                    {downloadingKey === 'vat-summary-file' ? t.filing : t.fileVat}
+                  </Button>
+                </CardContent>
+              ) : null}
             </Card>
           );
         })}

@@ -5,6 +5,7 @@
  * sheet the company scheduled (§3.5); everything else is a reminder to a person. Server-only.
  */
 import { runClientReportDuePass } from "@/lib/client-reports/due-pass";
+import { runRetentionReminderPass } from "@/lib/construction/retention-reminder-pass";
 import { runDocumentExpiryPass } from "@/lib/documents/expiry-pass";
 import { runSiteSheetAutoSendPass } from "@/lib/site-sheets/auto-send-pass";
 import { runTenderDeadlinePass } from "@/lib/tenders/deadline-pass";
@@ -22,6 +23,8 @@ const PASSES: Pass[] = [
   { name: "clientReportsDue", run: runClientReportDuePass },
   // §3.5: the site sheet to the site lead the evening before the start (only when switched on for the project).
   { name: "siteSheets", run: runSiteSheetAutoSendPass },
+  // §4.1: retenue de garantie releasable (PV de réception + months) and bank guarantee expiry (30 days before).
+  { name: "retentionReminders", run: runRetentionReminderPass },
 ];
 
 export async function runEtancheitePasses(now: Date = new Date()): Promise<EtancheitePassTotals> {

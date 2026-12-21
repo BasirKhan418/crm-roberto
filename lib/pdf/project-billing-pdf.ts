@@ -31,6 +31,14 @@ export type ProjectBillingPdfData = {
   projectLabel?: string | null;
   /** Test report C6: retenue de garantie withheld on a progress / final invoice (null when none). */
   retention?: { percent: number; amount: number; released: boolean } | null;
+  /**
+   * Client spec 21 Dec 2026 §4.2: overall progress of the works at this situation (value done to date / contract
+   * value of its lines, %), and the retentions withheld on the project's situations up to this one (this one included).
+   */
+  overallPercent?: number | null;
+  retentionCumulative?: number | null;
+  /** §4.2 « Envoyer comme décompte »: the same document titled « Décompte n° X ». */
+  asStatement?: boolean;
 };
 
 type StoredInvoice = {
@@ -57,7 +65,21 @@ const num = (value: unknown): number => (typeof value === "number" && Number.isF
 const text = (value: unknown): string | null => (typeof value === "string" && value ? value : null);
 
 /** Fields to add to the Invoice `.select()` of a PDF render. */
-export const PROJECT_BILLING_PDF_FIELDS = "invoiceKind progressLines advanceRecovery creditNoteReason billingSnapshot retention";
+export const PROJECT_BILLING_PDF_FIELDS = "invoiceKind progressLines advanceRecovery creditNoteReason billingSnapshot retention projectId";
+
+/** §4.2: Σ(cumulative % × contract value) / Σ contract value of the situation's lines; null when no value. */
+export function overallProgressPercent(lines: ReadonlyArray<Record<string, unknown>>): number | null {
+  let contract = 0;
+  let done = 0;
+  for (const line of lines) {
+    const value = num(line.contractQuantity) * num(line.unitPriceExclTax);
+    if (value <= 0) continue;
+    contract += value;
+    done += (value * Math.max(0, num(line.cumulativePercent))) / 100;
+  }
+  if (contract <= 0) return null;
+  return Math.round((done / contract) * 10000) / 100;
+}
 
 export function projectBillingPdfDataOf(invoice: StoredInvoice): ProjectBillingPdfData | undefined {
   const kind = invoice.invoiceKind;
@@ -101,6 +123,7 @@ export function projectBillingPdfDataOf(invoice: StoredInvoice): ProjectBillingP
       : null,
     originalInvoiceNumber: text(snapshot?.originalInvoiceNumber),
     creditNoteReason: text(invoice.creditNoteReason),
+    overallPercent: kind === "progress" || kind === "final" ? overallProgressPercent(invoice.progressLines ?? []) : null,
     retention:
       (kind === "progress" || kind === "final") && invoice.retention && num(invoice.retention.amount) > 0
         ? { percent: num(invoice.retention.percent), amount: num(invoice.retention.amount), released: Boolean(invoice.retention.releasedAt) }

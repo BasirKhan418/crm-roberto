@@ -6,6 +6,7 @@ import {
   SCHEDULE_ENTRY_STATUSES,
   SCHEDULE_ENTRY_TYPES,
 } from "@/lib/construction/constants";
+import { RETENTION_MODES, RETENTION_MONTHS_MAX } from "@/lib/construction/retention";
 
 /**
  * M07 §4.2: the invoicing plan of a project (one per project). The schedule pass (cron /api/cron/invoice-schedule)
@@ -43,6 +44,26 @@ const InvoiceScheduleSchema = new mongoose.Schema(
     // including VAT, 0 = none) and the planned release date (end of the guarantee period, informative).
     retentionPercent: { type: Number, default: 0, min: 0, max: 100 },
     retentionReleaseDate: { type: Date, default: null },
+    // Client spec 21 Dec 2026 §4.1: duration in months after the PV de réception (null = the date above, typed before).
+    retentionMonths: { type: Number, default: null, min: 0, max: RETENTION_MONTHS_MAX },
+    // « Garantie bancaire » instead of the retention: invoices then withhold nothing.
+    retentionMode: { type: String, enum: RETENTION_MODES, default: "retention" },
+    bankGuarantee: {
+      type: new mongoose.Schema(
+        {
+          number: { type: String, default: null, maxlength: 120 },
+          bank: { type: String, default: null, maxlength: 200 },
+          amount: { type: Number, default: null, min: 0 },
+          expiryDate: { type: Date, default: null },
+          documentId: { type: ObjectId, ref: "Document", default: null },
+        },
+        { _id: false }
+      ),
+      default: null,
+    },
+    // Reminders already given (idempotent daily pass): the release day / the guarantee expiry they were sent for.
+    retentionReminderSentFor: { type: String, default: null },
+    bankGuaranteeReminderSentFor: { type: String, default: null },
     entries: { type: [ScheduleEntrySchema], default: [] },
     updatedBy: { type: ObjectId, ref: "User", default: null },
   },

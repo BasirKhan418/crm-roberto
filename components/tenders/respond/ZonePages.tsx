@@ -63,6 +63,8 @@ export type ZoneLayerProps = {
   onProduct: (rowId: string, text: string | null) => void;
   locale: Locale;
   t: T;
+  /** Kinds offered by « Ajouter une zone » (default: all). The GC statement template (§4.2) only uses free text. */
+  zoneKinds?: readonly TenderZoneKind[];
 };
 
 function PageCanvas({ pdf, page, scale }: { pdf: PdfDocument; page: number; scale: number }) {
@@ -402,6 +404,7 @@ function PageWithZones({ page, size, scale, layer, children }: { page: number; s
             size={size}
             itemRows={itemRows}
             defaultRowId={selectedRowId}
+            kinds={layer.zoneKinds ?? TENDER_ZONE_KINDS}
             t={t}
             onCancel={() => setAdding(null)}
             onAdd={(zone) => {
@@ -423,6 +426,7 @@ function AddZonePopover({
   size,
   itemRows,
   defaultRowId,
+  kinds,
   t,
   onCancel,
   onAdd,
@@ -433,11 +437,12 @@ function AddZonePopover({
   size: PageSize;
   itemRows: PricingRow[];
   defaultRowId: string | null;
+  kinds: readonly TenderZoneKind[];
   t: T;
   onCancel: () => void;
   onAdd: (zone: TenderZone) => void;
 }) {
-  const [kind, setKind] = useState<TenderZoneKind>('unit_price');
+  const [kind, setKind] = useState<TenderZoneKind>(kinds[0] ?? 'unit_price');
   const [rowId, setRowId] = useState<string>(defaultRowId && itemRows.some((row) => row.rowId === defaultRowId) ? defaultRowId : (itemRows[0]?.rowId ?? ''));
   const [text, setText] = useState('');
   const needsRow = (ROW_ZONE_KINDS as readonly string[]).includes(kind);
@@ -467,7 +472,7 @@ function AddZonePopover({
           {t('zoneKind')}
         </Label>
         <select id="add-zone-kind" className="h-9 w-full rounded-md border bg-background px-2 text-sm" value={kind} onChange={(event) => setKind(event.target.value as TenderZoneKind)}>
-          {TENDER_ZONE_KINDS.map((value) => (
+          {kinds.map((value) => (
             <option key={value} value={value}>
               {t(`zoneKinds.${value}`)}
             </option>

@@ -4,12 +4,13 @@ import { useState } from 'react';
 
 import { toast } from 'sonner';
 
-import { FilePlus2Icon, InfoIcon, ShieldCheckIcon, TriangleAlertIcon } from 'lucide-react';
+import { FilePlus2Icon, FileTextIcon, InfoIcon, MailIcon, ShieldCheckIcon, TriangleAlertIcon } from 'lucide-react';
 
 import { BillingInvoicesList } from '@/components/projects/billing/BillingInvoicesList';
 import { BillingKpis } from '@/components/projects/billing/BillingKpis';
 import { CreditNoteDialog } from '@/components/projects/billing/CreditNoteDialog';
 import { NewInvoiceWizard, type WizardPrefill } from '@/components/projects/billing/NewInvoiceWizard';
+import { RetentionReleaseRequestDialog } from '@/components/projects/billing/RetentionReleaseRequestDialog';
 import { ScheduleEditor } from '@/components/projects/billing/ScheduleEditor';
 import { useLocale } from '@/components/providers/locale-provider';
 import {
@@ -31,8 +32,11 @@ import { useAuthMe } from '@/hooks/useAuthMe';
 import { useProject } from '@/hooks/useProject';
 import { releaseRetention, useClientBillingContact, useProjectBilling, type BillingInvoiceRow, type BillingSummary } from '@/hooks/useProjectBilling';
 import { formatCents, formatPercent, wizardPrefillOfEntry, type UiLocale } from '@/lib/construction/billing-ui';
+import { formatDay } from '@/lib/business-center/format';
+import { businessToday } from '@/lib/calendar/view';
 import { translate } from '@/lib/i18n/messages';
 import { hasModuleActionAccess } from '@/lib/route-access';
+import { cn } from '@/lib/utils';
 
 type DialogState = { kind: 'wizard'; prefill: WizardPrefill | null } | { kind: 'creditNote'; invoice: BillingInvoiceRow } | null;
 
@@ -105,7 +109,7 @@ export function ProjectBillingTab({ projectId, projectStatus = null }: { project
             </p>
           ) : null}
 
-          <RetentionCard projectId={projectId} summary={summary} locale={locale} canRelease={canCreditNote} onReleased={refresh} />
+          <RetentionCard projectId={projectId} projectName={project?.name ?? ''} summary={summary} locale={locale} canRelease={canCreditNote} onReleased={refresh} />
 
           <section className="space-y-2" aria-labelledby="billing-invoices-title">
             <h3 id="billing-invoices-title" className="text-base font-semibold">
@@ -153,12 +157,14 @@ export function ProjectBillingTab({ projectId, projectStatus = null }: { project
  */
 function RetentionCard({
   projectId,
+  projectName,
   summary,
   locale,
   canRelease,
   onReleased,
 }: {
   projectId: string;
+  projectName: string;
   summary: BillingSummary;
   locale: UiLocale;
   canRelease: boolean;
@@ -167,8 +173,23 @@ function RetentionCard({
   const t = (key: string, vars?: Record<string, string | number>) => translate(locale, `billing.ui.retention.${key}`, vars);
   const [releasing, setReleasing] = useState(false);
   const [confirmOpen, setConfirmOpen] = useState(false);
+  const [requestOpen, setRequestOpen] = useState(false);
   const retention = summary.retention;
-  if (!retention || (retention.percent <= 0 && retention.total <= 0)) return null;
+  if (!retention) return null;
+  // Client spec 21 Dec 2026 §4.1: a bank guarantee replaces the retention — nothing is withheld, its details show.
+  const guarantee = retention.mode === 'bank_guarantee' ? summary.schedule.bankGuarantee : null;
+  if (retention.mode === 'bank_guarantee' && retention.total <= 0) return <BankGuaranteeCard guarantee={guarantee} locale={locale} />;
+  if (retention.percent <= 0 && retention.total <= 0) return null;
+  const dayText = (day: string) => formatDay(locale, day);
+  const releaseText =
+    retention.basis === 'reception' && retention.releaseDate && retention.receptionDate
+      ? t('releaseFromReception', { date: dayText(retention.releaseDate), pvDate: dayText(retention.receptionDate), months: retention.months ?? 0 })
+      : retention.basis === 'awaitingReception'
+        ? t('releaseAwaitingReception', { months: retention.months ?? 0 })
+        : retention.releaseDate
+          ? t('releaseDate', { date: dayText(retention.releaseDate) })
+          : t('noReleaseDate');
+  const releaseDue = Boolean(retention.releaseDate && retention.releaseDate <= businessToday());
 
   // Client report 16 Dec 2026: the CRM's confirmation dialog, not the browser's confirm().
   const release = async () => {
@@ -192,16 +213,35 @@ function RetentionCard({
             <ShieldCheckIcon className="size-4 shrink-0" aria-hidden />
             {t('title', { percent: formatPercent(locale, retention.percent) })}
           </h3>
-          <p className="text-xs text-muted-foreground">
-            {retention.releaseDate ? t('releaseDate', { date: new Date(`${retention.releaseDate}T00:00:00`).toLocaleDateString(locale === 'fr' ? 'fr-FR' : 'en-GB') }) : t('noReleaseDate')}
+          <p className={cn('text-xs', releaseDue && retention.withheld > 0 ? 'font-medium text-amber-800 dark:text-amber-200' : 'text-muted-foreground')} data-testid="billing-retention-release-date">
+            {releaseText}
+            {releaseDue && retention.withheld > 0 ? ` · ${t('releaseDue')}` : ''}
           </p>
         </div>
         {canRelease && retention.withheld > 0 ? (
-          <Button type="button" variant="outline" className="min-h-11 sm:min-h-9" onClick={() => setConfirmOpen(true)} disabled={releasing} data-testid="billing-retention-release">
-            {t('release')}
-          </Button>
+          <div className="flex flex-col gap-2 sm:flex-row">
+            <Button type="button" variant="outline" className="min-h-11 sm:min-h-9" onClick={() => setRequestOpen(true)} data-testid="billing-retention-request">
+              <MailIcon className="size-4" aria-hidden />
+              {t('requestRelease')}
+            </Button>
+            <Button type="button" variant="outline" className="min-h-11 sm:min-h-9" onClick={() => setConfirmOpen(true)} disabled={releasing} data-testid="billing-retention-release">
+              {t('release')}
+            </Button>
+          </div>
         ) : null}
       </div>
+      {requestOpen ? (
+        <RetentionReleaseRequestDialog
+          open={requestOpen}
+          onOpenChange={setRequestOpen}
+          projectId={projectId}
+          projectName={projectName}
+          amount={retention.withheld}
+          receptionDate={retention.receptionDate ?? null}
+          months={retention.months ?? null}
+          locale={locale}
+        />
+      ) : null}
       <AlertDialog open={confirmOpen} onOpenChange={(open) => (releasing ? undefined : setConfirmOpen(open))}>
         <AlertDialogContent data-testid="billing-retention-release-dialog">
           <AlertDialogHeader>
@@ -230,6 +270,49 @@ function RetentionCard({
           </dd>
         </div>
       </dl>
+    </section>
+  );
+}
+
+/** §4.1: the bank guarantee given instead of a retenue de garantie (number, bank, amount, expiry, document). */
+function BankGuaranteeCard({ guarantee, locale }: { guarantee: BillingSummary['schedule']['bankGuarantee']; locale: UiLocale }) {
+  const t = (key: string, vars?: Record<string, string | number>) => translate(locale, `billing.ui.retention.${key}`, vars);
+  const today = businessToday();
+  const expired = Boolean(guarantee?.expiryDate && guarantee.expiryDate < today);
+  return (
+    <section className="space-y-2 rounded-xl border p-3 text-sm" aria-labelledby="billing-guarantee-title" data-testid="billing-bank-guarantee">
+      <h3 id="billing-guarantee-title" className="flex items-center gap-1.5 text-base font-semibold">
+        <ShieldCheckIcon className="size-4 shrink-0" aria-hidden />
+        {t('guaranteeTitle')}
+      </h3>
+      <p className="text-xs text-muted-foreground">{t('guaranteeNoRetention')}</p>
+      <dl className="grid grid-cols-1 gap-1 sm:grid-cols-2">
+        <div className="flex justify-between gap-3 sm:block">
+          <dt className="text-muted-foreground">{t('guaranteeNumber')}</dt>
+          <dd className="font-medium">{guarantee?.number || '–'}</dd>
+        </div>
+        <div className="flex justify-between gap-3 sm:block">
+          <dt className="text-muted-foreground">{t('guaranteeBank')}</dt>
+          <dd className="font-medium">{guarantee?.bank || '–'}</dd>
+        </div>
+        <div className="flex justify-between gap-3 sm:block">
+          <dt className="text-muted-foreground">{t('guaranteeAmount')}</dt>
+          <dd className="tabular-nums font-medium">{typeof guarantee?.amount === 'number' ? formatCents(locale, guarantee.amount) : '–'}</dd>
+        </div>
+        <div className="flex justify-between gap-3 sm:block">
+          <dt className="text-muted-foreground">{t('guaranteeExpiry')}</dt>
+          <dd className={cn('font-medium', expired && 'text-red-700 dark:text-red-300')} data-testid="billing-guarantee-expiry">
+            {guarantee?.expiryDate ? formatDay(locale, guarantee.expiryDate) : '–'}
+            {expired ? ` · ${t('guaranteeExpired')}` : ''}
+          </dd>
+        </div>
+      </dl>
+      {guarantee?.documentUrl ? (
+        <a href={guarantee.documentUrl} className="inline-flex items-center gap-1.5 text-sm font-medium text-primary hover:underline" data-testid="billing-guarantee-document">
+          <FileTextIcon className="size-4" aria-hidden />
+          {guarantee.documentName || t('guaranteeDocument')}
+        </a>
+      ) : null}
     </section>
   );
 }

@@ -42,6 +42,8 @@ interface SendInvoiceModalProps {
   onSent?: () => void;
   /** Garage report 18 Dec 2026 (RG12): nothing to collect (paid copy, credit note): no online payment button. */
   noOnlinePayment?: boolean;
+  /** Client spec 21 Dec 2026 §4.2: the situation's number — offers « Envoyer comme décompte » (situations only). */
+  statementNumber?: number | null;
 }
 
 const translations = {
@@ -60,6 +62,10 @@ const translations = {
     modeHint: 'Normal send includes the PDF only. Online payment adds a secure pay button in the email and PDF.',
     emailRequired: 'Client email is required',
     successNormal: 'Invoice sent successfully',
+    asStatement: 'Send as a statement',
+    asStatementHint: 'The same PDF, titled « Statement no. {n} », sent on its own.',
+    statementSubject: (n: number, invoiceNumber: string) => `Statement no. ${n} – ${invoiceNumber}`,
+    statementSent: 'Statement sent',
     successOnline: 'Invoice with online payment sent successfully',
     error: 'Failed to send invoice',
     stripeErrorTitle: 'Stripe is not connected',
@@ -89,6 +95,10 @@ const translations = {
     modeHint: 'Envoi normal: PDF uniquement. Paiement en ligne: ajoute un bouton de paiement sécurisé dans l’e-mail et le PDF.',
     emailRequired: "L'e-mail du client est requis",
     successNormal: 'Facture envoy\u00e9e avec succ\u00e8s',
+    asStatement: 'Envoyer comme d\u00e9compte',
+    asStatementHint: 'Le m\u00eame PDF, intitul\u00e9 \u00ab D\u00e9compte n\u00b0 {n} \u00bb, envoy\u00e9 seul.',
+    statementSubject: (n: number, invoiceNumber: string) => `D\u00e9compte n\u00b0 ${n} \u2013 ${invoiceNumber}`,
+    statementSent: 'D\u00e9compte envoy\u00e9',
     successOnline: 'Facture envoy\u00e9e avec paiement en ligne',
     error: "Impossible d'envoyer la facture",
     stripeErrorTitle: "Stripe n'est pas connect\u00e9",
@@ -117,6 +127,7 @@ export default function SendInvoiceModal({
   locale,
   onSent,
   noOnlinePayment = false,
+  statementNumber = null,
 }: SendInvoiceModalProps) {
   const t = companyText(translations[locale], locale);
   const displayInvoiceNumber = formatInvoiceDisplayNumber(locale, invoiceNumber);
@@ -142,6 +153,7 @@ export default function SendInvoiceModal({
   const [subject, setSubject] = useState(getInitialSubject);
   const [message, setMessage] = useState(getInitialMessage);
   const [sendingMode, setSendingMode] = useState<InvoiceSendMode | null>(null);
+  const [asStatement, setAsStatement] = useState(false);
   const [showStripeError, setShowStripeError] = useState(false);
   // M07/B5–F3: optional extra recipients + cc (collapsed by default: the one-click send stays as before).
   // M02/F5: prefill subject / message from the company template (only until the user edits them).
@@ -241,6 +253,7 @@ export default function SendInvoiceModal({
           sendMode: mode,
           to: [checked.value.to],
           cc: checked.value.cc,
+          asStatement: statementNumber ? asStatement : false,
         }),
       });
 
@@ -254,7 +267,7 @@ export default function SendInvoiceModal({
         throw new Error(resolvedMessage);
       }
 
-      toast.success(mode === 'online' ? t.successOnline : t.successNormal);
+      toast.success(statementNumber && asStatement ? t.statementSent : mode === 'online' ? t.successOnline : t.successNormal);
       void mutateHistory();
       onSent?.();
       onOpenChange(false);
@@ -336,6 +349,29 @@ export default function SendInvoiceModal({
                   testId="invoice-send-recipients"
                 />
 
+                {statementNumber ? (
+                  <label className="flex items-start gap-2 rounded-md border p-2.5" data-testid="invoice-send-as-statement">
+                    <input
+                      type="checkbox"
+                      className="mt-0.5 size-4 accent-primary"
+                      checked={asStatement}
+                      disabled={sending}
+                      onChange={(event) => {
+                        const next = event.target.checked;
+                        setAsStatement(next);
+                        // The default subject follows the choice (a typed subject is kept).
+                        const defaultInvoice = t.defaultSubject(displayInvoiceNumber);
+                        const defaultStatement = t.statementSubject(statementNumber, displayInvoiceNumber);
+                        if (subject === defaultInvoice || subject === defaultStatement) setSubject(next ? defaultStatement : defaultInvoice);
+                      }}
+                    />
+                    <span className="space-y-0.5">
+                      <span className="block text-sm font-medium">{t.asStatement}</span>
+                      <span className="block text-xs text-muted-foreground">{t.asStatementHint.replace('{n}', String(statementNumber))}</span>
+                    </span>
+                  </label>
+                ) : null}
+
                 <div className="space-y-1.5">
                   <Label htmlFor="send-invoice-subject" className="text-xs">{t.subjectLabel}</Label>
                   <Input
@@ -376,6 +412,7 @@ export default function SendInvoiceModal({
               ) : null}
               <p className="text-xs text-muted-foreground">{t.modeHint}</p>
               <SendHistoryPanel docType="invoice" docId={invoiceId} className="border-t pt-3" />
+              {statementNumber ? <SendHistoryPanel docType="decompte" docId={invoiceId} className="border-t pt-3" /> : null}
             </div>
 
             <DialogFooter className="grid grid-cols-1 gap-2 border-t pt-3 sm:grid-cols-2">

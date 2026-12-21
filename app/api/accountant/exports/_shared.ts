@@ -4,11 +4,17 @@ import { accountantExportQuerySchema, type AccountantExportQueryDTO } from "@/va
 import { buildValidationError } from "@/utils/api/validation";
 import { parseFinancialPeriodSearchParams } from "@/lib/financial-periods";
 
-export function parseAccountantExportRequest(request: NextRequest):
-  | { success: true; data: AccountantExportQueryDTO & { period: ReturnType<typeof parseFinancialPeriodSearchParams> | null } }
+/**
+ * Client spec 21 Dec 2026 §4.3: `format=pdf` is accepted only where the caller allows it (the VAT summary); it comes
+ * back as `pdf: true` with no `format`, so the CSV / Excel exports keep their csv | xlsx type.
+ */
+export function parseAccountantExportRequest(request: NextRequest, options: { allowPdf?: boolean } = {}):
+  | { success: true; data: AccountantExportQueryDTO & { period: ReturnType<typeof parseFinancialPeriodSearchParams> | null; pdf: boolean } }
   | { success: false; response: NextResponse } {
+  const rawFormat = request.nextUrl.searchParams.get("format") || undefined;
+  const pdf = rawFormat === "pdf" && options.allowPdf === true;
   const parsed = accountantExportQuerySchema.safeParse({
-    format: request.nextUrl.searchParams.get("format") || undefined,
+    format: pdf ? undefined : rawFormat,
     type: request.nextUrl.searchParams.get("type") || undefined,
     locale: request.nextUrl.searchParams.get("locale") || undefined,
     status: request.nextUrl.searchParams.get("status") || undefined,
@@ -30,6 +36,7 @@ export function parseAccountantExportRequest(request: NextRequest):
     success: true,
     data: {
       ...parsed.data,
+      pdf,
       period: hasPeriod ? parseFinancialPeriodSearchParams(request.nextUrl.searchParams) : null,
     },
   };

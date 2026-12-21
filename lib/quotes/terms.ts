@@ -5,11 +5,28 @@
  */
 import { parseLocaleDecimal } from '@/lib/i18n/number-format';
 
+/** Client spec 21 Dec 2026 §4.1: the type of a payment step, kept when the quote becomes a project schedule. */
+export const PAYMENT_STEP_TYPES = ['advance', 'progress', 'final'] as const;
+export type PaymentStepType = (typeof PAYMENT_STEP_TYPES)[number];
+/** §4.1: « nombre d'étapes illimité » (technical cap). */
+export const PAYMENT_STEPS_MAX = 500;
+export const QUOTE_RETENTION_MAX = 100;
+export const QUOTE_RETENTION_ADVISED_MAX = 10;
+export const QUOTE_RETENTION_MONTHS_MAX = 600;
+
+/** The type a step gets when none was chosen (quotes saved before): guessed from its name. */
+export function paymentStepTypeOfLabel(label: string | null | undefined): PaymentStepType {
+  const text = (label ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+  if (/\b(solde|reception|final|finale|achevement|livraison|completion|handover|balance)\b|fin (de|des) (chantier|travaux)/.test(text)) return 'final';
+  if (/\b(situation|avancement|intermediaire|progress)\b|mi-chantier|mi chantier|mid-site|midway/.test(text)) return 'progress';
+  return 'advance';
+}
+
 export type QuoteTermsSource = {
   siteAddress?: string | null;
   plannedStartDate?: string | Date | null;
   plannedEndDate?: string | Date | null;
-  paymentSchedule?: Array<{ label?: string | null; percent: number }> | null;
+  paymentSchedule?: Array<{ label?: string | null; percent: number; type?: PaymentStepType | null }> | null;
   retentionPercent?: number | null;
   retentionMonths?: number | null;
   billToClientId?: string | null;
@@ -22,7 +39,8 @@ export type QuoteTermsState = {
   plannedStartDate: string;
   plannedEndDate: string;
   billToClientId: string;
-  paymentSchedule: Array<{ label: string; percent: string }>;
+  /** `type` absent = guessed from the label (older states). */
+  paymentSchedule: Array<{ label: string; percent: string; type?: PaymentStepType }>;
   retentionPercent: string;
   retentionMonths: string;
   globalDiscountPercent: string;
@@ -33,7 +51,7 @@ export type QuoteTermsPayload = {
   plannedStartDate: string | null;
   plannedEndDate: string | null;
   billToClientId: string | null;
-  paymentSchedule: Array<{ label: string; percent: number }>;
+  paymentSchedule: Array<{ label: string; percent: number; type: PaymentStepType }>;
   retentionPercent: number;
   retentionMonths: number;
   globalDiscountPercent: number;
@@ -55,7 +73,7 @@ export function termsFromQuote(source: QuoteTermsSource | null | undefined): Quo
     plannedStartDate: isoDay(source?.plannedStartDate),
     plannedEndDate: isoDay(source?.plannedEndDate),
     billToClientId: source?.billToClientId ?? '',
-    paymentSchedule: (source?.paymentSchedule ?? []).map((step) => ({ label: step.label ?? '', percent: percentText(step.percent) })),
+    paymentSchedule: (source?.paymentSchedule ?? []).map((step) => ({ label: step.label ?? '', percent: percentText(step.percent), type: step.type ?? paymentStepTypeOfLabel(step.label) })),
     retentionPercent: source?.retentionPercent ? percentText(source.retentionPercent) : '0',
     retentionMonths: String(source?.retentionMonths ?? 12),
     globalDiscountPercent: source?.globalDiscountPercent ? percentText(source.globalDiscountPercent) : '0',
@@ -88,7 +106,10 @@ export function termsErrors(state: QuoteTermsState): Record<string, string> {
     errors.paymentSchedule = 'quoteTerms.validation.scheduleTotal';
   }
   const retention = number(state.retentionPercent || '0');
-  if (!Number.isFinite(retention) || retention < 0 || retention > 10) errors.retentionPercent = 'quoteTerms.validation.retentionRange';
+  // Client spec 21 Dec 2026 §4.1: « % libre » (above 10 % the form warns, it does not block).
+  if (!Number.isFinite(retention) || retention < 0 || retention > QUOTE_RETENTION_MAX) errors.retentionPercent = 'quoteTerms.validation.retentionRange';
+  const months = number(state.retentionMonths || '0');
+  if (!Number.isFinite(months) || months < 0 || months > QUOTE_RETENTION_MONTHS_MAX || !Number.isInteger(months)) errors.retentionMonths = 'quoteTerms.validation.retentionMonthsRange';
   // Client report 17 Dec 2026 B3/B4: overall discount 0–100 %, 2 decimals.
   const discount = number(state.globalDiscountPercent || '0');
   if (!Number.isFinite(discount) || discount < 0 || discount > 100 || Math.abs(discount * 100 - Math.round(discount * 100)) > 1e-6) {
@@ -113,9 +134,9 @@ export function termsPayload(state: QuoteTermsState): QuoteTermsPayload {
     billToClientId: state.billToClientId || null,
     paymentSchedule: state.paymentSchedule
       .filter((step) => step.label.trim() || step.percent.trim())
-      .map((step) => ({ label: step.label.trim().slice(0, 80), percent: number(step.percent) })),
+      .map((step) => ({ label: step.label.trim().slice(0, 80), percent: number(step.percent), type: step.type ?? paymentStepTypeOfLabel(step.label) })),
     retentionPercent: Number.isFinite(retention) ? retention : 0,
-    retentionMonths: Number.isFinite(months) ? Math.min(120, Math.max(0, months)) : 12,
+    retentionMonths: Number.isFinite(months) ? Math.min(QUOTE_RETENTION_MONTHS_MAX, Math.max(0, months)) : 12,
     globalDiscountPercent: globalDiscountOf(state),
   };
 }

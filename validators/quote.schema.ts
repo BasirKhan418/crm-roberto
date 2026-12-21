@@ -1,6 +1,7 @@
 import { z } from 'zod';
 
 import { createI18nKey as i18nKey } from '@/lib/i18n/messages';
+import { PAYMENT_STEP_TYPES, PAYMENT_STEPS_MAX, QUOTE_RETENTION_MAX, QUOTE_RETENTION_MONTHS_MAX } from '@/lib/quotes/terms';
 import { customFieldsInputSchema } from "@/validators/custom-field.schema";
 import { vehicleLinkInputSchema } from "@/validators/vehicle.schema";
 
@@ -118,6 +119,8 @@ const nullableDateSchema = z.preprocess((value) => (value === '' ? null : value)
 /** v3 I14: one step of the payment schedule; the steps add up to 100 % (checked by refinePaymentSchedule). */
 const paymentStepSchema = z.object({
   label: z.string().trim().max(120).default(''),
+  // Client spec 21 Dec 2026 §4.1: Acompte / Situation / Solde (omitted on older clients: guessed from the label).
+  type: z.enum(PAYMENT_STEP_TYPES).optional(),
   percent: z.preprocess(toNumber, z.number().gt(0, i18nKey('quoteTerms.validation.schedulePercent')).max(100, i18nKey('quoteTerms.validation.schedulePercent'))),
 });
 
@@ -126,9 +129,9 @@ const quoteTermsFields = {
   siteAddress: z.preprocess(emptyToNull, z.string().trim().max(300, i18nKey('quoteTerms.validation.siteAddressMax')).nullable().optional()),
   plannedStartDate: nullableDateSchema,
   plannedEndDate: nullableDateSchema,
-  paymentSchedule: z.array(paymentStepSchema).max(12).optional(),
-  retentionPercent: z.preprocess(toNumber, z.number().min(0, i18nKey('quoteTerms.validation.retentionRange')).max(10, i18nKey('quoteTerms.validation.retentionRange')).optional()),
-  retentionMonths: z.preprocess(toNumber, z.number().int().min(0).max(120).optional()),
+  paymentSchedule: z.array(paymentStepSchema).max(PAYMENT_STEPS_MAX).optional(),
+  retentionPercent: z.preprocess(toNumber, z.number().min(0, i18nKey('quoteTerms.validation.retentionRange')).max(QUOTE_RETENTION_MAX, i18nKey('quoteTerms.validation.retentionRange')).optional()),
+  retentionMonths: z.preprocess(toNumber, z.number().int(i18nKey('quoteTerms.validation.retentionMonthsRange')).min(0, i18nKey('quoteTerms.validation.retentionMonthsRange')).max(QUOTE_RETENTION_MONTHS_MAX, i18nKey('quoteTerms.validation.retentionMonthsRange')).optional()),
   billToClientId: z.preprocess(emptyToNull, objectIdSchema.nullable().optional()),
   // Client report 17 Dec 2026 B3/B4: overall quote discount (0–100 %, 2 decimals), applied after the line discounts.
   globalDiscountPercent: z.preprocess(

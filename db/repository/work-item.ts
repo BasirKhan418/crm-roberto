@@ -112,7 +112,7 @@ type QuoteForProject = {
   retentionMonths?: number | null;
   billToClientId?: ObjectIdT | null;
   billToSnapshot?: Record<string, unknown> | null;
-  paymentSchedule?: Array<{ label?: string | null; percent?: number | null }> | null;
+  paymentSchedule?: Array<{ label?: string | null; percent?: number | null; type?: "advance" | "progress" | "final" | null }> | null;
 };
 
 export type QuoteProjectOutcome = { project: ProjectView; alreadyExisted: boolean; workItemCount: number };
@@ -237,7 +237,8 @@ export async function advanceLinkedProjectOnAcceptance(params: { companyId: IdLi
 
 /**
  * Test report v3 C6: the retention agreed on the quote becomes the chantier's billing-schedule retention (unless one
- * is already set), released `retentionMonths` after the planned end when that is known.
+ * is already set). Client spec 21 Dec 2026 §4.1: its duration is kept in months and the release date is computed from
+ * the PV de réception once signed (« à la réception + X mois » until then), no longer from the planned end.
  */
 async function applyQuoteRetention(params: {
   companyId: ObjectIdT;
@@ -250,22 +251,17 @@ async function applyQuoteRetention(params: {
   const percent = normaliseRetentionPercent(params.quote.retentionPercent);
   if (percent <= 0) return;
   const months = Math.max(0, Math.round(Number(params.quote.retentionMonths ?? 12)));
-  let releaseDate: Date | null = null;
-  if (params.endDate) {
-    releaseDate = new Date(params.endDate);
-    releaseDate.setUTCMonth(releaseDate.getUTCMonth() + months);
-  }
   const current = await InvoiceSchedule.findOne({ companyId: params.companyId, projectId: params.projectId })
     .select("_id retentionPercent")
     .session(params.session)
     .lean<{ _id: ObjectIdT; retentionPercent?: number | null } | null>();
   if (current) {
     if (Number(current.retentionPercent ?? 0) > 0) return;
-    await InvoiceSchedule.updateOne({ _id: current._id }, { $set: { retentionPercent: percent, retentionReleaseDate: releaseDate, updatedBy: oid(params.userId) } }, { session: params.session });
+    await InvoiceSchedule.updateOne({ _id: current._id }, { $set: { retentionPercent: percent, retentionMonths: months, retentionReleaseDate: null, updatedBy: oid(params.userId) } }, { session: params.session });
     return;
   }
   await InvoiceSchedule.create(
-    [{ companyId: params.companyId, projectId: params.projectId, entries: [], retentionPercent: percent, retentionReleaseDate: releaseDate, updatedBy: oid(params.userId) }],
+    [{ companyId: params.companyId, projectId: params.projectId, entries: [], retentionPercent: percent, retentionMonths: months, retentionReleaseDate: null, updatedBy: oid(params.userId) }],
     { session: params.session }
   );
 }
@@ -373,7 +369,8 @@ async function applyQuotePaymentSchedule(params: {
   const start = params.startDate ?? new Date();
   const end = params.endDate && params.endDate.getTime() > start.getTime() ? params.endDate : start;
   const span = end.getTime() - start.getTime();
-  const types = lines.map((line) => scheduleTypeOfLabel(line.label));
+  // Client spec 21 Dec 2026 §4.1: the type chosen on the quote (Acompte / Situation / Solde); older quotes: guessed.
+  const types = lines.map((line) => (line.type === "advance" || line.type === "progress" || line.type === "final" ? line.type : scheduleTypeOfLabel(line.label)));
   // One final invoice at most: an earlier « solde » line is billed as a situation.
   const lastFinal = types.lastIndexOf("final");
   const entries = lines.map((line, index) => {

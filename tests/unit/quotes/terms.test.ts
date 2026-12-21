@@ -35,14 +35,16 @@ describe('quote terms (report v3 I14, I22, I23, C6)', () => {
     expect(scheduleTotal({ paymentSchedule: [{ label: '', percent: 'x' }, { label: '', percent: '50' }] })).toBe(50);
   });
 
-  it('refuses a schedule that is not 100 %, a bad percentage, dates out of order and a retention over 10 %', () => {
+  // Client spec 21 Dec 2026 §4.1: « % libre » — 10 % is advice (warning), the limit is 100 %.
+  it('refuses a schedule that is not 100 %, a bad percentage, dates out of order and a retention over 100 %', () => {
     const base = termsFromQuote(null);
     expect(termsErrors({ ...base, paymentSchedule: [{ label: 'a', percent: '30' }, { label: 'b', percent: '40' }] })).toEqual({
       paymentSchedule: 'quoteTerms.validation.scheduleTotal',
     });
     expect(termsErrors({ ...base, paymentSchedule: [{ label: 'a', percent: '0' }] })).toEqual({ paymentSchedule: 'quoteTerms.validation.schedulePercent' });
     expect(termsErrors({ ...base, plannedStartDate: '2027-05-01', plannedEndDate: '2027-04-01' })).toEqual({ plannedEndDate: 'quoteTerms.validation.endBeforeStart' });
-    expect(termsErrors({ ...base, retentionPercent: '12' })).toEqual({ retentionPercent: 'quoteTerms.validation.retentionRange' });
+    expect(termsErrors({ ...base, retentionPercent: '12' })).toEqual({});
+    expect(termsErrors({ ...base, retentionPercent: '101' })).toEqual({ retentionPercent: 'quoteTerms.validation.retentionRange' });
     expect(termsErrors({ ...base, siteAddress: 'x'.repeat(301) })).toEqual({ siteAddress: 'quoteTerms.validation.siteAddressMax' });
   });
 
@@ -59,9 +61,10 @@ describe('quote terms (report v3 I14, I22, I23, C6)', () => {
       plannedStartDate: null,
       plannedEndDate: null,
       billToClientId: null,
-      paymentSchedule: [{ label: 'Commande', percent: 30 }, { label: 'Fin', percent: 70 }],
+      // §4.1: each step carries its type (guessed from the label when none was chosen); the duration is free.
+      paymentSchedule: [{ label: 'Commande', percent: 30, type: 'advance' }, { label: 'Fin', percent: 70, type: 'advance' }],
       retentionPercent: 5,
-      retentionMonths: 120,
+      retentionMonths: 200,
       globalDiscountPercent: 0,
     });
   });

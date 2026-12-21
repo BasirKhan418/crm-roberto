@@ -12,7 +12,8 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { formatPercentNumber } from '@/lib/i18n/number-format';
 import { translate } from '@/lib/i18n/messages';
-import { scheduleTotal, type QuoteTermsState } from '@/lib/quotes/terms';
+import { PAYMENT_STEP_TYPES, PAYMENT_STEPS_MAX, QUOTE_RETENTION_ADVISED_MAX, paymentStepTypeOfLabel, scheduleTotal, type PaymentStepType, type QuoteTermsState } from '@/lib/quotes/terms';
+import { parseLocaleDecimal } from '@/lib/i18n/number-format';
 import { cn } from '@/lib/utils';
 import { noAutofill } from '@/lib/no-autofill';
 
@@ -93,7 +94,7 @@ export function QuotePaymentFields({
 }) {
   const t = (key: string, vars?: Record<string, string | number>) => translate(locale, `quoteTerms.${key}`, vars);
   const total = scheduleTotal(value);
-  const setStep = (index: number, patch: Partial<{ label: string; percent: string }>) =>
+  const setStep = (index: number, patch: Partial<{ label: string; percent: string; type: PaymentStepType }>) =>
     onChange({ ...value, paymentSchedule: value.paymentSchedule.map((step, position) => (position === index ? { ...step, ...patch } : step)) });
 
   return (
@@ -102,13 +103,32 @@ export function QuotePaymentFields({
         <legend className="text-sm font-medium">{t('paymentSchedule')}</legend>
         <p className="text-xs text-muted-foreground">{t('paymentScheduleHint')}</p>
         {value.paymentSchedule.map((step, index) => (
-          <div key={index} className="grid grid-cols-[minmax(0,1fr)_6rem_2.25rem] items-center gap-2">
+          <div key={index} className="grid grid-cols-[minmax(0,1fr)_6rem_2.25rem] items-center gap-2 sm:grid-cols-[8.5rem_minmax(0,1fr)_6rem_2.25rem]">
+            {/* Client spec 21 Dec 2026 §4.1: the step's type is kept on the project schedule (not everything « Acompte »). */}
+            <select
+              aria-label={t('stepType', { n: index + 1 })}
+              className="col-span-3 h-9 rounded-md border border-input bg-background px-2 text-sm sm:col-span-1"
+              value={step.type ?? paymentStepTypeOfLabel(step.label)}
+              onChange={(event) => setStep(index, { type: event.target.value as PaymentStepType })}
+              data-testid={`quote-payment-step-type-${index}`}
+            >
+              {PAYMENT_STEP_TYPES.map((type) => (
+                <option key={type} value={type}>
+                  {t(`stepTypes.${type}`)}
+                </option>
+              ))}
+            </select>
             <Input
               aria-label={t('stepLabel', { n: index + 1 })}
               value={step.label}
               maxLength={80}
               placeholder={t('stepLabelPlaceholder')}
-              onChange={(event) => setStep(index, { label: event.target.value })}
+              onChange={(event) => {
+                // A name that says its type (« Solde à la réception », « Situation n° 2 ») sets it; the select can still change it.
+                const label = event.target.value;
+                const guessed = paymentStepTypeOfLabel(label);
+                setStep(index, guessed !== 'advance' && guessed !== paymentStepTypeOfLabel(step.label) ? { label, type: guessed } : { label });
+              }}
             />
             <div className="relative">
               <Input
@@ -137,8 +157,8 @@ export function QuotePaymentFields({
             type="button"
             variant="outline"
             size="sm"
-            disabled={value.paymentSchedule.length >= 12}
-            onClick={() => onChange({ ...value, paymentSchedule: [...value.paymentSchedule, { label: '', percent: '' }] })}
+            disabled={value.paymentSchedule.length >= PAYMENT_STEPS_MAX}
+            onClick={() => onChange({ ...value, paymentSchedule: [...value.paymentSchedule, { label: '', percent: '', type: value.paymentSchedule.length === 0 ? 'advance' : 'progress' }] })}
             data-testid="quote-add-payment-step"
           >
             <PlusIcon className="size-4" aria-hidden />
@@ -174,14 +194,20 @@ export function QuotePaymentFields({
                 id="quote-retention-months"
                 type="number"
                 min={0}
-                max={120}
+                max={600}
                 value={value.retentionMonths}
                 onChange={(event) => onChange({ ...value, retentionMonths: event.target.value })}
               />
             </div>
           </div>
           <p className="text-xs text-muted-foreground">{t('retentionHint')}</p>
+          {(parseLocaleDecimal(value.retentionPercent || '0') ?? 0) > QUOTE_RETENTION_ADVISED_MAX ? (
+            <p className="text-xs text-amber-800 dark:text-amber-200" role="note" data-testid="quote-retention-advice">
+              {t('retentionAboveAdvised', { max: QUOTE_RETENTION_ADVISED_MAX })}
+            </p>
+          ) : null}
           {errors.retentionPercent ? <p className="text-xs text-destructive">{translate(locale, errors.retentionPercent)}</p> : null}
+          {errors.retentionMonths ? <p className="text-xs text-destructive">{translate(locale, errors.retentionMonths)}</p> : null}
         </fieldset>
       ) : null}
     </div>
