@@ -7,6 +7,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore
 import { AlertTriangleIcon, ArrowLeftIcon, CheckCheckIcon, CheckCircle2Icon, Loader2Icon, Redo2Icon, Undo2Icon } from 'lucide-react';
 import { toast } from 'sonner';
 
+import { useUnsavedChangesGuard } from '@/hooks/useUnsavedChangesGuard';
 import { DocumentInfoCard } from '@/components/tenders/document-info-card';
 import { OriginalViewer } from '@/components/tenders/original-viewer';
 import { RowsEditor } from '@/components/tenders/rows-editor';
@@ -216,6 +217,10 @@ export function ReviewWorkspace({
     const timer = window.setTimeout(() => void save(), AUTOSAVE_MS);
     return () => window.clearTimeout(timer);
   }, [conflict, dirty, editable, failedJson, payloadJson, save]);
+
+  // Client spec 21 Dec 2026 §1.1 (G1): a tender being worked on is never lost by clicking the menu before the
+  // autosave went through (or after it failed). « Enregistrer et quitter » saves at once.
+  useUnsavedChangesGuard({ isDirty: editable && dirty, onSave: () => flush(), enabled: editable });
 
   /** Saves pending edits now (before validating or resetting a row). */
   async function flush(): Promise<boolean> {

@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useMemo, useRef, useState, type ChangeEvent } from 'react';
+import { useDirtySnapshot, useUnsavedChangesGuard } from '@/hooks/useUnsavedChangesGuard';
 
 import { CustomFieldsSection, extractCustomFieldErrors, type CustomFieldErrors } from '@/components/custom-fields/CustomFieldsSection';
 import type { CustomFieldValues } from '@/lib/custom-fields/constants';
@@ -453,9 +454,17 @@ export default function CatalogueItemModal({ open, mode, item, onClose, onSaved,
     setErrors((prev) => ({ ...prev, attachment: undefined }));
   }
 
-  async function handleSubmit() {
+  // Client spec 21 Dec 2026 §1.1 (G1): closing the product sheet (or leaving the page) with changes asks first.
+  const snapshot = useDirtySnapshot(
+    { name, type, priceInput, costInput, vatRate, currency, attachmentKey, description, unit, customFields },
+    open ? `${mode}:${item?._id ?? 'new'}` : null,
+  );
+  const leaveGuard = useUnsavedChangesGuard({ isDirty: open && snapshot.dirty, onSave: () => handleSubmit() });
+  const requestClose = () => leaveGuard.requestLeave(onClose);
+
+  async function handleSubmit(): Promise<boolean> {
     if (submittingRef.current) {
-      return;
+      return false;
     }
     setErrors({});
     setApiError(null);
@@ -467,7 +476,7 @@ export default function CatalogueItemModal({ open, mode, item, onClose, onSaved,
         priceInput: !priceInput.trim() ? t.requiredPrice : undefined,
         vatRate: !vatRate.trim() ? t.requiredVat : undefined,
       });
-      return;
+      return false;
     }
 
     const priceCents = eurosToCents(priceInput);
@@ -477,7 +486,7 @@ export default function CatalogueItemModal({ open, mode, item, onClose, onSaved,
         priceInput: !Number.isFinite(priceCents) || priceCents < 0 ? t.invalidAmount : undefined,
         costInput: costCents !== null && (!Number.isFinite(costCents) || costCents < 0) ? t.invalidAmount : undefined,
       });
-      return;
+      return false;
     }
 
     const payload = {
@@ -511,7 +520,7 @@ export default function CatalogueItemModal({ open, mode, item, onClose, onSaved,
         }
       }
       setErrors(nextErrors);
-      return;
+      return false;
     }
 
     submittingRef.current = true;
@@ -564,6 +573,8 @@ export default function CatalogueItemModal({ open, mode, item, onClose, onSaved,
     }
 
     if (saved) {
+      snapshot.markClean();
+      leaveGuard.allowLeave();
       // The item exists now: close even if the list refresh fails, so it cannot be saved twice.
       onClose();
       try {
@@ -572,10 +583,11 @@ export default function CatalogueItemModal({ open, mode, item, onClose, onSaved,
         // The list reloads on its next fetch.
       }
     }
+    return saved;
   }
 
   return (
-    <Dialog open={open} onOpenChange={(next) => (!next ? onClose() : undefined)}>
+    <Dialog open={open} onOpenChange={(next) => (!next ? requestClose() : undefined)}>
       <DialogContent className="flex w-[calc(100vw-1rem)] max-w-2xl max-h-[calc(100dvh-1rem-var(--app-safe-area-top)-var(--app-safe-area-bottom))] flex-col gap-2.5 overflow-hidden p-3.5 [&_input[data-slot=input]]:focus-visible:ring-2 [&_input[data-slot=input]]:focus-visible:ring-inset [&_select]:focus-visible:ring-2 [&_select]:focus-visible:ring-inset [&_textarea]:focus-visible:ring-2 [&_textarea]:focus-visible:ring-inset sm:max-h-[calc(100dvh-2rem-var(--app-safe-area-top)-var(--app-safe-area-bottom))] sm:p-5">
         <DialogHeader className="gap-1 px-1">
           <DialogTitle className="pr-8 text-base sm:text-lg">{title}</DialogTitle>
@@ -861,7 +873,7 @@ export default function CatalogueItemModal({ open, mode, item, onClose, onSaved,
         </div>
 
         <DialogFooter className="border-t border-border/70 bg-popover px-1 pt-2.5 flex-col gap-2 sm:flex-row sm:justify-end">
-          <Button type="button" variant="outline" size="sm" className="w-full sm:w-auto" onClick={onClose} disabled={saving}>
+          <Button type="button" variant="outline" size="sm" className="w-full sm:w-auto" onClick={requestClose} disabled={saving}>
             {t.cancel}
           </Button>
           <Button type="button" size="sm" className="w-full sm:w-auto" onClick={handleSubmit} disabled={saving}>

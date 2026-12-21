@@ -18,6 +18,7 @@ import { Readable } from "stream";
 import mongoose from "mongoose";
 
 import ConnectDb from "@/db/connectDb";
+import { recordMainRecipientOpen } from "@/db/repository/document-send";
 import Amendment from "@/db/models/Amendment";
 import Company from "@/db/models/Company";
 import DocumentModel from "@/db/models/Document";
@@ -195,6 +196,8 @@ export async function getPublicAmendment(token: string, now: Date = new Date()):
   if (!context) return notFound();
   const state = publicAmendmentState(context.amendment, now);
   if (state === "expired" || state === "cancelled") return stateFailure(state, context.company.name);
+  // Client spec 21 Dec 2026 §1.3 (G3): the main recipient opened the signing link (send history).
+  await recordMainRecipientOpen(context.amendment.companyId, "amendment", context.amendment._id).catch(() => undefined);
   return { success: true, data: await publicPayload(context, context.amendment) };
 }
 

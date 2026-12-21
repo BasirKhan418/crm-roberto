@@ -11,6 +11,7 @@ import {
 
 import { ImageIcon, Loader2Icon, PlusIcon, XIcon } from "lucide-react";
 import { toast } from "sonner";
+import { useDirtySnapshot, useUnsavedChangesGuard } from "@/hooks/useUnsavedChangesGuard";
 
 import {
   ReportPhotoImage,
@@ -264,9 +265,16 @@ export function DailyReportForm({
     return false;
   }
 
-  async function save() {
-    if (saving) return;
-    if (!checkBody(bodyWith(mediaIds))) return;
+  // Client spec 21 Dec 2026 §1.1 (G1): any change not saved yet (text, lists, photos) is protected.
+  const snapshot = useDirtySnapshot(bodyWith(mediaIds), day);
+  useUnsavedChangesGuard({
+    isDirty: snapshot.dirty || pendingPhotos > 0,
+    onSave: () => save(),
+  });
+
+  async function save(): Promise<boolean> {
+    if (saving) return false;
+    if (!checkBody(bodyWith(mediaIds))) return false;
     setErrors({});
     setFormError(null);
     setSaving(true);
@@ -297,7 +305,7 @@ export function DailyReportForm({
     setUploading(false);
     if (!outcome) {
       setFormError(apiMessageText(locale, null));
-      return;
+      return false;
     }
     // The media already uploaded stay attached, even when another file or the save failed.
     setMediaIds(outcome.mediaIds);
@@ -313,22 +321,24 @@ export function DailyReportForm({
           .filter(Boolean)
           .join(" "),
       );
-      return;
+      return false;
     }
     const result = outcome.result;
-    if (!result) return;
+    if (!result) return false;
     if (!result.ok) {
       const fields = apiFieldErrors(locale, result.errors);
       setErrors(fields);
       setFormError(
         Object.values(fields)[0] ?? apiMessageText(locale, result.message),
       );
-      return;
+      return false;
     }
     setSavedMediaIds(outcome.mediaIds);
     onUnsavedPhotosChange?.(0);
     toast.success(t("ui.saved"));
+    snapshot.markClean(bodyWith(outcome.mediaIds));
     onSaved(result.data.item);
+    return true;
   }
 
   return (

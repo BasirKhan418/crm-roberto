@@ -23,6 +23,7 @@ import { createHash } from "crypto";
 import mongoose from "mongoose";
 
 import ConnectDb from "@/db/connectDb";
+import { markDocumentSend, prepareDocumentSend } from "@/db/repository/document-send";
 import Amendment from "@/db/models/Amendment";
 import AuditLog from "@/db/models/AuditLog";
 import Client from "@/db/models/Client";
@@ -854,6 +855,8 @@ export async function sendAmendment(params: {
   const defaultEmail = client?.billingEmail?.trim() || client?.email?.trim() || "";
   if (recipients.length === 0 && defaultEmail) recipients = [defaultEmail.toLowerCase()];
   if (recipients.length === 0) return fail(400, "amendments.noRecipient", "recipients");
+  // Client spec 21 Dec 2026 §1.3 (G3): recipients[0] signs; the others and `cc` are copies (PDF only).
+  const copies = [...new Set([...recipients.slice(1), ...(params.input.cc ?? [])])].filter((email) => email !== recipients[0]);
 
   // Validity: body → stored (if not past) → today + amendmentValidityDays.
   const today = businessToday(now);
@@ -908,7 +911,7 @@ export async function sendAmendment(params: {
             contractTotalsAfter: after,
             validUntil,
             sentAt: now,
-            sentTo: recipients,
+            sentTo: [recipients[0], ...copies],
             signing: { tokenHash, tokenExpiresAt, usedAt: null, decision: null, signerName: null, signatureStorageKey: null, signedAt: null, ip: null, userAgent: null, refusalReason: null },
             updatedBy: oid(params.actor.userId),
           },
@@ -926,6 +929,7 @@ export async function sendAmendment(params: {
   const sent = claimed as unknown as AmendmentRow;
 
   let updated: AmendmentRow | null;
+  let preparedSendId: string | null = null;
   try {
     const locale = await companyLocaleOf(companyId);
     const pdf = await renderAmendmentPdf({
@@ -949,8 +953,21 @@ export async function sendAmendment(params: {
     const key = amendmentStorageKey({ companyId, projectId, amendmentId: sent._id, file: "amendment.pdf" });
     await getStorageDriver().putObject({ key, body: pdf, contentType: "application/pdf" });
     const companyName = String(((await Company.findOne({ _id: companyId }).select("name").lean<{ name?: string } | null>()) ?? {}).name ?? "");
+    const prepared = await prepareDocumentSend({
+      companyId,
+      docType: "amendment",
+      docId: sent._id,
+      docNumber: sent.number ?? null,
+      sentBy: params.actor.userId,
+      subject: sent.title ?? null,
+      recipients: { to: recipients[0], cc: copies },
+      attachments: [{ name: `${sent.number}.pdf`, kind: "amendment" }],
+    });
+    preparedSendId = prepared.sendId;
     await sendAmendmentEmail({
-      to: recipients,
+      to: [recipients[0]],
+      cc: copies,
+      pixelUrls: prepared.pixelUrls,
       clientName,
       companyName,
       logoUrl: await companyLogoUrlOf(companyId), // client report 17 Dec 2026 (I16)
@@ -966,8 +983,10 @@ export async function sendAmendment(params: {
       projectTermLabel: resolveTermOverride(await loadTerminologySources(companyId), "project", locale),
       garage: await usesVehiclesCompany(companyId),
     });
+    await markDocumentSend(prepared.sendId, "sent");
     updated = await Amendment.findOneAndUpdate({ _id: sent._id, companyId, projectId }, { $set: { pdfStorageKey: key, pdfSha256: sha256(pdf) } }, { returnDocument: "after" }).lean<AmendmentRow | null>();
   } catch (error) {
+    await markDocumentSend(preparedSendId, "failed", error instanceof Error ? error.message : null).catch(() => undefined);
     // Back to draft (the number stays allocated to this amendment); the link never worked.
     await Amendment.updateOne(
       { _id: sent._id, companyId, projectId, status: "sent", sentAt: now },

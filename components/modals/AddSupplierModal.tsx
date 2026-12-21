@@ -1,6 +1,7 @@
 'use client';
 
 import { useState } from 'react';
+import { useDirtySnapshot, useUnsavedChangesGuard } from '@/hooks/useUnsavedChangesGuard';
 
 import { toast } from 'sonner';
 
@@ -89,10 +90,15 @@ export default function AddSupplierModal({ onClose, onSuccess }: AddSupplierModa
     notes: '',
   });
 
-  async function handleSave() {
+  // Client spec 21 Dec 2026 §1.1 (G1): closing the sheet (or leaving the page) with changes asks first.
+  const snapshot = useDirtySnapshot({ form }, 'open');
+  const leaveGuard = useUnsavedChangesGuard({ isDirty: snapshot.dirty, onSave: () => handleSave() });
+  const requestClose = () => leaveGuard.requestLeave(onClose);
+
+  async function handleSave(): Promise<boolean> {
     if (!form.fullName.trim()) {
       toast.error(t.nameRequired);
-      return;
+      return false;
     }
 
     setLoading(true);
@@ -123,9 +129,12 @@ export default function AddSupplierModal({ onClose, onSuccess }: AddSupplierModa
 
       toast.success(t.created);
       onSuccess?.();
+      leaveGuard.allowLeave();
       onClose();
+      return true;
     } catch (error) {
       toast.error(resolveTranslatedError(locale, error, t.failedCreate));
+      return false;
     } finally {
       setLoading(false);
     }
@@ -135,7 +144,7 @@ export default function AddSupplierModal({ onClose, onSuccess }: AddSupplierModa
     <BaseAddModal
       title={t.title}
       description={t.description}
-      onClose={onClose}
+      onClose={requestClose}
     >
       <div className="space-y-3">
         <div className="space-y-1.5">
@@ -194,7 +203,7 @@ export default function AddSupplierModal({ onClose, onSuccess }: AddSupplierModa
       </div>
 
       <div className="mt-4 flex justify-end gap-2">
-        <Button variant="outline" onClick={onClose}>{t.cancel}</Button>
+        <Button variant="outline" onClick={requestClose}>{t.cancel}</Button>
         <Button onClick={handleSave} disabled={loading}>{loading ? t.saving : t.save}</Button>
       </div>
     </BaseAddModal>

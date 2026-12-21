@@ -319,8 +319,14 @@ describe("send", () => {
     const ok = await send(draft._id, { recipients: ["Site@Customer.test", "boss@customer.test"], message: "Merci de valider", validUntil: addDays(businessToday(), 5) });
     expect(ok.status, ok.text).toBe(200);
     expect(ok.body.item).toMatchObject({ number: `AVN-${year}-001`, sentTo: ["site@customer.test", "boss@customer.test"], validUntil: addDays(businessToday(), 5) });
-    expect(getOutbox().at(-1)!.to).toEqual(["site@customer.test, boss@customer.test"].flatMap((value) => value.split(", ")));
-    expect(getOutbox().at(-1)!.text).toContain("Merci de valider");
+    // Client spec 21 Dec 2026 §1.3 (G3): the first address signs (link), the other gets a copy without the link.
+    const [mainMail, copyMail] = getOutbox().slice(-2);
+    expect(mainMail.to).toEqual(["site@customer.test"]);
+    expect(mainMail.text).toContain("Merci de valider");
+    expect(mainMail.text).toMatch(/\/amendment\/[A-Za-z0-9_-]+/);
+    expect(copyMail.to).toEqual(["boss@customer.test"]);
+    expect(copyMail.text).toContain("Merci de valider");
+    expect(copyMail.text).not.toMatch(/\/amendment\/[A-Za-z0-9_-]+/);
   });
 });
 

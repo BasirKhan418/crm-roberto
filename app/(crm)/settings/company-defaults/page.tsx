@@ -1,6 +1,7 @@
 'use client';
 
 import { useRef, useState } from 'react';
+import { useUnsavedChangesGuard } from '@/hooks/useUnsavedChangesGuard';
 
 import { ExternalLinkIcon, InfoIcon, PlusIcon, XIcon } from 'lucide-react';
 import { toast } from 'sonner';
@@ -79,8 +80,11 @@ export default function CompanyDefaultsPage() {
 
   const errorFor = (path: string) => (errors[path] ? resolveTranslatedText(locale, errors[path]) : null);
 
-  async function save() {
-    if (!form) return;
+  // Client spec 21 Dec 2026 §1.1 (G1).
+  useUnsavedChangesGuard({ isDirty: dirty && canManage, onSave: () => save() });
+
+  async function save(): Promise<boolean> {
+    if (!form) return false;
     const parsed = updateCompanySettingsSchema.safeParse(form);
     if (!parsed.success) {
       const next: Record<string, string> = {};
@@ -90,7 +94,7 @@ export default function CompanyDefaultsPage() {
       }
       setErrors(next);
       toast.error(t('saveFailed'));
-      return;
+      return false;
     }
     setSaving(true);
     setErrors({});
@@ -109,12 +113,14 @@ export default function CompanyDefaultsPage() {
         for (const item of payload.errors ?? []) if (!next[item.field]) next[item.field] = item.message;
         setErrors(next);
         toast.error(resolveTranslatedText(locale, payload.message, t('saveFailed')));
-        return;
+        return false;
       }
       await mutate();
       toast.success(t('saved'));
+      return true;
     } catch {
       toast.error(t('saveFailed'));
+      return false;
     } finally {
       setSaving(false);
     }

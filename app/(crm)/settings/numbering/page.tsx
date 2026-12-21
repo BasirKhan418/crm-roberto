@@ -1,6 +1,7 @@
 'use client';
 
 import { useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useUnsavedChangesGuard } from '@/hooks/useUnsavedChangesGuard';
 
 import { AlertTriangleIcon, LockIcon } from 'lucide-react';
 import { toast } from 'sonner';
@@ -211,10 +212,13 @@ export default function NumberingSettingsPage() {
   }, [data, drafts]);
   const hasClientErrors = drafts ? changed.some((doc) => !validatePattern(drafts[doc].pattern, drafts[doc].resetPolicy).ok) : false;
 
-  async function save() {
+  // Client spec 21 Dec 2026 §1.1 (G1): leaving with unsaved changes asks first.
+  useUnsavedChangesGuard({ isDirty: changed.length > 0, onSave: () => save() });
+
+  async function save(): Promise<boolean> {
     if (!drafts || changed.length === 0) {
       toast.info(t('noChanges'));
-      return;
+      return false;
     }
     setSaving(true);
     setServerErrors({});
@@ -237,13 +241,15 @@ export default function NumberingSettingsPage() {
           )
         );
         toast.error(resolveTranslatedText(locale, result.message, t('saveFailed')));
-        return;
+        return false;
       }
       setLocked({});
       await mutate(result.data, { revalidate: false });
       toast.success(t('saved'));
+      return true;
     } catch {
       toast.error(t('saveFailed'));
+      return false;
     } finally {
       setSaving(false);
     }

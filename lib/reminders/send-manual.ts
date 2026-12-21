@@ -13,7 +13,8 @@ import { createActivityLog } from '@/db/repository/activity';
 import { sendFormalNotice, sendInvoiceReminder } from '@/lib/email';
 import { createI18nKey } from '@/lib/i18n/messages';
 import { unexpectedErrorMessage } from '@/lib/i18n/server-messages';
-import { resolveInvoiceRecipientEmail } from '@/lib/invoices/recipient';
+import { resolveInvoiceRecipients } from '@/lib/invoices/recipient';
+import { markDocumentSend, prepareDocumentSend } from '@/db/repository/document-send';
 import { buildBodyPreview, computeNextScheduledAt, type ReminderLevel } from '@/lib/reminders/core';
 import {
   renderInvoicePdfForReminder,
@@ -128,7 +129,9 @@ export async function sendManualReminder(params: {
   );
 
   // Client report B2: same recipient as the invoice send (or the client's current e-mail), not only the frozen snapshot.
-  const recipientEmail = await resolveInvoiceRecipientEmail(invoice, params.input.email);
+  // Client spec 21 Dec 2026 §1.3 (G3): the reminder goes back to the same main recipient and copies.
+  const reminderRecipients = await resolveInvoiceRecipients(invoice, params.input.email);
+  const recipientEmail = reminderRecipients.to;
   if (!recipientEmail) {
     return { status: 400, body: { success: false, code: 'recipient_email_required', message: createI18nKey("serverMessages.clientEmailIsRequiredToSendReminder") } };
   }
@@ -167,9 +170,12 @@ export async function sendManualReminder(params: {
       customFooter,
     });
 
+    const reminderSend = await prepareReminderSend(invoice, reminderRecipients, subject, params.actorUserId);
     try {
       await sendFormalNotice({
         to: recipientEmail,
+        cc: reminderRecipients.cc,
+        pixelUrls: reminderSend?.pixelUrls,
         clientName: invoice.clientSnapshot?.fullName || 'Client',
         companyName,
         logoUrl: companyProfile?.logoUrl ?? null,
@@ -181,6 +187,7 @@ export async function sendManualReminder(params: {
         locale,
       });
     } catch (sendError) {
+      await markDocumentSend(reminderSend?.sendId, 'failed', String(sendError));
       await ReminderLog.create({
         userId: invoice.userId,
         invoiceId: invoice._id,
@@ -250,9 +257,12 @@ export async function sendManualReminder(params: {
       },
     });
   } else {
+    const reminderSend = await prepareReminderSend(invoice, reminderRecipients, subject, params.actorUserId);
     try {
       await sendInvoiceReminder({
         to: recipientEmail,
+        cc: reminderRecipients.cc,
+        pixelUrls: reminderSend?.pixelUrls,
         clientName: invoice.clientSnapshot?.fullName || 'Client',
         companyName,
         logoUrl: companyProfile?.logoUrl ?? null,
@@ -263,6 +273,7 @@ export async function sendManualReminder(params: {
         locale,
       });
     } catch (sendError) {
+      await markDocumentSend(reminderSend?.sendId, 'failed', String(sendError));
       await ReminderLog.create({
         userId: invoice.userId,
         invoiceId: invoice._id,
@@ -337,4 +348,30 @@ export async function sendManualReminder(params: {
   }
 
   return { status: 200, body: { success: true, log: log.toObject() } };
+}
+
+/** Client spec 21 Dec 2026 §1.3 (G3): the reminder in the invoice's send history (null when it cannot be recorded). */
+async function prepareReminderSend(
+  invoice: { _id: unknown; companyId?: unknown; invoiceNumber?: string | null },
+  recipients: { to: string; cc: string[] },
+  subject: string,
+  actorUserId: string | null | undefined
+) {
+  if (!invoice.companyId) return null;
+  try {
+    const prepared = await prepareDocumentSend({
+      companyId: String(invoice.companyId),
+      docType: 'reminder',
+      docId: String(invoice._id),
+      docNumber: invoice.invoiceNumber ?? null,
+      sentBy: actorUserId ?? null,
+      subject,
+      recipients: { to: recipients.to.toLowerCase(), cc: recipients.cc },
+    });
+    // Marked sent at once: a failure below marks it failed.
+    await markDocumentSend(prepared.sendId, 'sent');
+    return prepared;
+  } catch {
+    return null;
+  }
 }

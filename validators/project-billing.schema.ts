@@ -6,6 +6,7 @@
  */
 import { z } from "zod";
 
+import { SEND_CC_MAX } from "@/lib/send/recipients";
 import { ADVANCE_MODES, ADVANCE_RECOVERY_MODES, CREDIT_NOTE_REASON_MAX, INVOICE_RECIPIENTS_MAX, SCHEDULE_ENTRY_MODES, SCHEDULE_ENTRY_TYPES } from "@/lib/construction/constants";
 import { RETENTION_MAX_PERCENT } from "@/lib/construction/retention";
 import { createI18nKey as i18nKey } from "@/lib/i18n/messages";
@@ -30,9 +31,10 @@ export const recipientListSchema = z
   .min(1, i18nKey("billing.validation.recipientsRequired"))
   .max(INVOICE_RECIPIENTS_MAX, i18nKey("billing.validation.tooManyRecipients"))
   .transform((list) => [...new Set(list)]);
+// Client spec 21 Dec 2026 §1.3 (G3): copies are not limited to 10 (technical cap SEND_CC_MAX).
 const ccListSchema = z
   .array(email)
-  .max(INVOICE_RECIPIENTS_MAX, i18nKey("billing.validation.tooManyRecipients"))
+  .max(SEND_CC_MAX, i18nKey("billing.validation.tooManyRecipients"))
   .transform((list) => [...new Set(list)]);
 
 const billingFields = {

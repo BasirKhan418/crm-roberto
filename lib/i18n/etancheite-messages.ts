@@ -1,0 +1,111 @@
+/**
+ * Client spec 21 Dec 2026 "Évolutions métier Étanchéité". New top-level namespaces only (the merge in
+ * messages.ts is shallow). `fr: typeof en` keeps EN and FR in step.
+ */
+const en = {
+  sendDialog: {
+    to: 'To (main recipient)',
+    toHintSign: 'The only person who can sign. The first signature locks the document.',
+    toHint: 'Main recipient.',
+    cc: 'Cc',
+    ccHint: 'Copies: they receive the PDF, without a signing link. Press Enter, comma or semicolon after each address.',
+    ccHintNoSign: 'Copies: they receive the same e-mail and PDF. Press Enter, comma or semicolon after each address.',
+    searchPlaceholder: 'Search a contact or type an e-mail',
+    suggestions: 'Suggestions',
+    noMatch: 'No contact found. Type the full e-mail address.',
+    removeChip: 'Remove {email}',
+    addAll: 'Add all',
+    sources: { client: 'Client', billTo: 'Bill to', tenderSender: 'Tender sender', tenderCc: 'Tender recipient', tenderContact: 'Tender contact', project: 'Project', supplier: 'Supplier', supervisor: 'Site lead', lastSend: 'Last send', contact: 'Contact' },
+    history: {
+      title: 'Sends',
+      empty: 'Not sent yet.',
+      sentBy: 'by {name}',
+      opened: 'Opened {date}',
+      notOpened: 'Not opened',
+      roleTo: 'To',
+      roleCc: 'Cc',
+      failed: 'Failed',
+      pending: 'Sending…',
+      openedCount: 'opened {count}×',
+    },
+    copyNotice: 'Copy for information. Main recipient: {to}.',
+    errors: {
+      toRequired: 'Enter the main recipient.',
+      invalid: 'Invalid e-mail address: {email}',
+      duplicate: 'This address is already in the list: {email}',
+      tooMany: 'Too many recipients.',
+      badRequest: 'Invalid request.',
+    },
+  },
+  unsavedGuard: {
+    title: 'Unsaved changes',
+    description: 'You have unsaved changes. If you leave, they will be lost.',
+    saveAndLeave: 'Save and leave',
+    leaveWithoutSaving: 'Leave without saving',
+    stay: 'Stay on the page',
+  },
+  abandonForm: {
+    cancel: 'Cancel',
+    yes: 'Yes',
+    no: 'No',
+    quote: 'Do you really want to abandon this quote? Nothing will be saved.',
+    invoice: 'Do you really want to abandon this invoice? Nothing will be saved.',
+    amendment: 'Do you really want to abandon this amendment? Nothing will be saved.',
+    title: 'Abandon?',
+  },
+};
+
+const fr: typeof en = {
+  sendDialog: {
+    to: 'À (destinataire principal)',
+    toHintSign: 'La seule personne qui peut signer. La première signature verrouille le document.',
+    toHint: 'Destinataire principal.',
+    cc: 'Cc',
+    ccHint: 'Copies : elles reçoivent le PDF, sans lien de signature. Appuyez sur Entrée, virgule ou point-virgule après chaque adresse.',
+    ccHintNoSign: 'Copies : elles reçoivent le même e-mail et le PDF. Appuyez sur Entrée, virgule ou point-virgule après chaque adresse.',
+    searchPlaceholder: 'Rechercher un contact ou saisir une adresse e-mail',
+    suggestions: 'Suggestions',
+    noMatch: 'Aucun contact trouvé. Saisissez l’adresse e-mail complète.',
+    removeChip: 'Retirer {email}',
+    addAll: 'Tout ajouter',
+    sources: { client: 'Client', billTo: 'Facturer à', tenderSender: 'Expéditeur de l’AO', tenderCc: 'Destinataire de l’AO', tenderContact: 'Contact de l’AO', project: 'Chantier', supplier: 'Fournisseur', supervisor: 'Responsable', lastSend: 'Dernier envoi', contact: 'Contact' },
+    history: {
+      title: 'Envois',
+      empty: 'Pas encore envoyé.',
+      sentBy: 'par {name}',
+      opened: 'Ouvert le {date}',
+      notOpened: 'Non ouvert',
+      roleTo: 'À',
+      roleCc: 'Cc',
+      failed: 'Échec',
+      pending: 'Envoi en cours…',
+      openedCount: 'ouvert {count} fois',
+    },
+    copyNotice: 'Copie pour information. Destinataire principal : {to}.',
+    errors: {
+      toRequired: 'Saisissez le destinataire principal.',
+      invalid: 'Adresse e-mail invalide : {email}',
+      duplicate: 'Cette adresse est déjà dans la liste : {email}',
+      tooMany: 'Trop de destinataires.',
+      badRequest: 'Requête invalide.',
+    },
+  },
+  unsavedGuard: {
+    title: 'Modifications non enregistrées',
+    description: 'Vous avez des modifications non enregistrées. Si vous quittez, elles seront perdues.',
+    saveAndLeave: 'Enregistrer et quitter',
+    leaveWithoutSaving: 'Quitter sans enregistrer',
+    stay: 'Rester sur la page',
+  },
+  abandonForm: {
+    cancel: 'Annuler',
+    yes: 'Oui',
+    no: 'Non',
+    quote: 'Voulez-vous vraiment abandonner ce devis ? Rien ne sera enregistré.',
+    invoice: 'Voulez-vous vraiment abandonner cette facture ? Rien ne sera enregistré.',
+    amendment: 'Voulez-vous vraiment abandonner cet avenant ? Rien ne sera enregistré.',
+    title: 'Abandonner ?',
+  },
+};
+
+export const etancheiteMessages = { en, fr };

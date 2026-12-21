@@ -21,7 +21,9 @@ import { useLocale } from '@/components/providers/locale-provider';
 import { useAuthMe } from '@/hooks/useAuthMe';
 import { addDaysIso, useCompanyDefaults, type CompanyDefaultsResponse } from '@/hooks/useCompanyDefaults';
 import { hasModuleActionAccess } from '@/lib/route-access';
-import { formatInvoiceDisplayNumber } from '@/lib/i18n/messages';
+import { formatInvoiceDisplayNumber, translate } from '@/lib/i18n/messages';
+import { AbandonFormDialog } from '@/components/navigation/AbandonFormDialog';
+import { useUnsavedChangesGuard } from '@/hooks/useUnsavedChangesGuard';
 import { Button } from '@/components/ui/button';
 import ErrorMessage from '@/components/ui/ErrorMessage';
 import { Input } from '@/components/ui/input';
@@ -222,9 +224,20 @@ export default function InvoiceForm({ defaultClientId, defaultQuoteId, defaultDu
     return Object.keys(nextErrors).length === 0;
   }
 
-  async function handleSubmit() {
+  // Client spec 21 Dec 2026 §1.1 (G1) + §1.2 (G2): leaving with typed data asks first; « Annuler » abandons.
+  const isDirty =
+    Boolean(subject.trim()) ||
+    lineItems.length > 0 ||
+    Boolean(notes.trim()) ||
+    Boolean(clientId && clientId !== (defaultClientId ?? '')) ||
+    Object.keys(customFields).length > 0;
+  const leaveGuard = useUnsavedChangesGuard({ isDirty, onSave: () => handleSubmit(true) });
+  const [abandonOpen, setAbandonOpen] = useState(false);
+
+  /** `leaving`: called by « Enregistrer et quitter » — the guard then goes where the user clicked. */
+  async function handleSubmit(leaving = false): Promise<boolean> {
     if (!validate()) {
-      return;
+      return false;
     }
 
     setSubmitting(true);
@@ -270,13 +283,17 @@ export default function InvoiceForm({ defaultClientId, defaultQuoteId, defaultDu
 
       const createdId = result._id || result.data?._id;
       toast.success(t.createSuccess);
+      leaveGuard.allowLeave();
+      if (leaving) return true;
       if (createdId) {
         router.push(`/invoices/${createdId}`);
       } else {
         router.push('/invoices');
       }
+      return true;
     } catch (error) {
       setApiError(error instanceof Error ? error.message : t.createFailed);
+      return false;
     } finally {
       setSubmitting(false);
     }
@@ -290,7 +307,7 @@ export default function InvoiceForm({ defaultClientId, defaultQuoteId, defaultDu
             <button
               type="button"
               className="mb-1 inline-flex items-center gap-1.5 text-xs text-muted-foreground hover:text-foreground"
-              onClick={() => router.push('/invoices')}
+              onClick={() => leaveGuard.guardedPush('/invoices')}
             >
               <FileTextIcon className="size-3" />
               {t.backToInvoices}
@@ -416,10 +433,22 @@ export default function InvoiceForm({ defaultClientId, defaultQuoteId, defaultDu
 
         <aside className="space-y-4 lg:sticky lg:top-20 lg:self-start">
           <div data-tour-invoice-create-action className="rounded-xl border border-border/70 bg-background/95 p-4 shadow-sm">
-            <Button type="button" data-tour-invoice-create-button className="h-11 w-full rounded-xl text-sm font-semibold" disabled={submitting} onClick={handleSubmit}>
+            <Button type="button" data-tour-invoice-create-button className="h-11 w-full rounded-xl text-sm font-semibold" disabled={submitting} onClick={() => void handleSubmit()}>
               {submitting ? t.creating : t.createInvoice}
             </Button>
+            <Button type="button" variant="ghost" className="mt-2 h-10 w-full rounded-xl text-sm" disabled={submitting} onClick={() => setAbandonOpen(true)} data-testid="invoice-form-cancel">
+              {translate(locale, 'abandonForm.cancel')}
+            </Button>
           </div>
+          <AbandonFormDialog
+            open={abandonOpen}
+            onOpenChange={setAbandonOpen}
+            documentKind="invoice"
+            onConfirm={() => {
+              leaveGuard.allowLeave();
+              router.push(defaultProjectId ? `/projects/${defaultProjectId}` : '/invoices');
+            }}
+          />
 
           {!convertFromQuote ? (
             <div data-tour-invoice-totals-step>

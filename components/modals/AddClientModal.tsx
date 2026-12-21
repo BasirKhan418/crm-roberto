@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useState, type ChangeEvent, type ReactNode } from 'react';
+import { useDirtySnapshot, useUnsavedChangesGuard } from '@/hooks/useUnsavedChangesGuard';
 
 import { toast } from 'sonner';
 
@@ -419,22 +420,27 @@ export default function AddClientModal({
     }));
   }
 
-  async function handleSave() {
+  // Client spec 21 Dec 2026 §1.1 (G1): closing the sheet (or leaving the page) with changes asks first.
+  const snapshot = useDirtySnapshot({ form, customFields, titleSelection, customTitle }, 'open');
+  const leaveGuard = useUnsavedChangesGuard({ isDirty: snapshot.dirty, onSave: () => handleSave() });
+  const requestClose = () => leaveGuard.requestLeave(onClose);
+
+  async function handleSave(): Promise<boolean> {
     if (!form.clientType) {
       toast.error(t.typeRequired);
-      return;
+      return false;
     }
     if (form.clientType === 'company' && !form.companyName.trim()) {
       toast.error(t.companyNameRequired);
-      return;
+      return false;
     }
     if (form.clientType === 'individual' && !form.firstName.trim()) {
       toast.error(t.firstNameRequired);
-      return;
+      return false;
     }
     if (form.clientType === 'individual' && !form.lastName.trim()) {
       toast.error(t.lastNameRequired);
-      return;
+      return false;
     }
 
     setLoading(true);
@@ -550,9 +556,12 @@ export default function AddClientModal({
         }
       }
       onSuccess?.();
+      leaveGuard.allowLeave();
       onClose();
+      return true;
     } catch (error) {
       toast.error(resolveTranslatedError(locale, error, isEditMode ? t.failedUpdate : t.failedCreate));
+      return false;
     } finally {
       setLoading(false);
     }
@@ -566,7 +575,7 @@ export default function AddClientModal({
     <BaseAddModal
       title={isEditMode ? t.editTitle : (createTitle ?? t.addTitle)}
       description={isEditMode ? t.editDescription : t.addDescription}
-      onClose={onClose}
+      onClose={requestClose}
       panelClassName="max-w-3xl"
     >
       <div className="mx-auto w-full max-w-2xl space-y-4">
@@ -764,7 +773,7 @@ export default function AddClientModal({
       </div>
 
       <div className="mx-auto mt-5 flex w-full max-w-2xl flex-col-reverse items-stretch justify-center gap-2 sm:flex-row sm:justify-end">
-        <Button className="w-full sm:w-auto" variant="outline" onClick={onClose}>{t.cancel}</Button>
+        <Button className="w-full sm:w-auto" variant="outline" onClick={requestClose}>{t.cancel}</Button>
         <Button className="w-full sm:w-auto" onClick={handleSave} disabled={loading}>{loading ? t.saving : isEditMode ? t.saveEdit : t.saveCreate}</Button>
       </div>
     </BaseAddModal>

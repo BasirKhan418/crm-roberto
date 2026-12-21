@@ -187,10 +187,9 @@ describe("sending", () => {
     expect(response.status, JSON.stringify(body)).toBe(200);
     expect(body).toEqual({ success: true, message: "__i18n__:serverMessages.invoiceSentSuccessfully", recipients: { to: ["a@billing.test", "b@billing.test", "c@billing.test"], cc: ["boss@billing.test"] } });
     const mails = getOutbox().filter((mail) => mail.text?.includes(marker));
-    expect(mails).toHaveLength(1);
-    expect(mails[0].to).toEqual(["a@billing.test", "b@billing.test", "c@billing.test"]);
-    expect(mails[0].cc).toEqual(["boss@billing.test"]);
-    expect(mails[0].attachments[0]).toMatchObject({ filename: `${progress.invoiceNumber}.pdf`, contentType: "application/pdf" });
+    // Client spec 21 Dec 2026 §1.3 (G3): one e-mail per address (per-recipient "opened" in the send history).
+    expect(mails.map((mail) => mail.to)).toEqual([["a@billing.test"], ["b@billing.test"], ["c@billing.test"], ["boss@billing.test"]]);
+    for (const mail of mails) expect(mail.attachments[0]).toMatchObject({ filename: `${progress.invoiceNumber}.pdf`, contentType: "application/pdf" });
     const stored = await Invoice.findOne({ _id: progress._id }).lean();
     expect(stored?.sentAt).toBeTruthy();
     expect(stored?.sendHistory?.[0]).toMatchObject({ to: ["a@billing.test", "b@billing.test", "c@billing.test"], cc: ["boss@billing.test"], sentBy: new mongoose.Types.ObjectId(W.admin.id) });
@@ -232,7 +231,7 @@ describe("sending", () => {
     const body = await response.json();
     expect(response.status, JSON.stringify(body)).toBe(201);
     expect(body.send).toMatchObject({ ok: true, delivery: "sent", to: ["one@billing.test", "two@billing.test"] });
-    expect(getOutbox().filter((mail) => mail.text?.includes(marker)).map((mail) => mail.to)).toEqual([["one@billing.test", "two@billing.test"]]);
+    expect(getOutbox().filter((mail) => mail.text?.includes(marker)).map((mail) => mail.to)).toEqual([["one@billing.test"], ["two@billing.test"]]);
   });
 });
 

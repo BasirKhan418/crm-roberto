@@ -3,6 +3,7 @@
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useDirtySnapshot, useUnsavedChangesGuard } from '@/hooks/useUnsavedChangesGuard';
 
 import { PencilIcon, PhoneCallIcon, PlusIcon, Trash2Icon } from 'lucide-react';
 import { toast } from 'sonner';
@@ -356,9 +357,14 @@ export default function SupplierDetailPage({ params }: { params: Promise<{ id: s
     loadDetails();
   }, [loadDetails]);
 
-  async function saveSupplier() {
+  // Client spec 21 Dec 2026 §1.1 (G1): the supplier edit sheet asks before closing / leaving with changes.
+  const editSnapshot = useDirtySnapshot({ editForm, customFields }, isEditOpen ? 'edit' : null);
+  const editGuard = useUnsavedChangesGuard({ isDirty: isEditOpen && editSnapshot.dirty, onSave: () => saveSupplier() });
+  const requestCloseEdit = () => editGuard.requestLeave(() => setIsEditOpen(false));
+
+  async function saveSupplier(): Promise<boolean> {
     if (!supplier) {
-      return;
+      return false;
     }
 
     setIsSaving(true);
@@ -377,10 +383,13 @@ export default function SupplierDetailPage({ params }: { params: Promise<{ id: s
       setCustomFieldErrors(null);
 
       toast.success(t.updated);
+      editGuard.allowLeave();
       setIsEditOpen(false);
       await loadDetails();
+      return true;
     } catch (err) {
       toast.error(resolveTranslatedError(locale, err, t.updateFailed));
+      return false;
     } finally {
       setIsSaving(false);
     }
@@ -637,7 +646,7 @@ export default function SupplierDetailPage({ params }: { params: Promise<{ id: s
                   <CustomFieldValuesList entity="supplier" values={supplier.customFields} className="border-t pt-3" />
 
               <div data-tour-supplier-actions className="flex flex-wrap gap-2 pt-3">
-                <Sheet open={isEditOpen} onOpenChange={setIsEditOpen}>
+                <Sheet open={isEditOpen} onOpenChange={(next) => (next ? setIsEditOpen(true) : requestCloseEdit())}>
                   <SheetTrigger asChild>
                     <Button variant="outline" size="sm"><PencilIcon />{t.edit}</Button>
                   </SheetTrigger>
@@ -754,7 +763,7 @@ export default function SupplierDetailPage({ params }: { params: Promise<{ id: s
                       <CustomFieldsSection entity="supplier" value={customFields} onChange={setCustomFields} errors={customFieldErrors} disabled={isSaving} />
                     </div>
                     <SheetFooter>
-                      <Button variant="outline" onClick={() => setIsEditOpen(false)}>{t.cancel}</Button>
+                      <Button variant="outline" onClick={requestCloseEdit}>{t.cancel}</Button>
                       <Button onClick={saveSupplier} disabled={isSaving}>{isSaving ? t.saving : t.saveChanges}</Button>
                     </SheetFooter>
                   </SheetContent>

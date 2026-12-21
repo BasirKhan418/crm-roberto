@@ -8,6 +8,7 @@ import { ChevronRightIcon, Loader2Icon, MegaphoneIcon, PlusIcon } from 'lucide-r
 import { toast } from 'sonner';
 
 import { AmendmentStatusBadge, CentsOrHidden, formatDay, useAmendmentUiText } from '@/components/projects/amendments/amendment-shared';
+import { AbandonFormDialog } from '@/components/navigation/AbandonFormDialog';
 import { ReportExtraWorkPanel } from '@/components/projects/amendments/ReportExtraWorkPanel';
 import { useLocale } from '@/components/providers/locale-provider';
 import { Button } from '@/components/ui/button';
@@ -132,6 +133,16 @@ function NewAmendmentDialog({ projectId }: { projectId: string }) {
   const [description, setDescription] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+  // Client spec 21 Dec 2026 §1.2 (G2): « Annuler » asks before throwing away what was typed.
+  const [abandonOpen, setAbandonOpen] = useState(false);
+  const typed = Boolean(title.trim() || description.trim());
+
+  function close() {
+    setOpen(false);
+    setTitle('');
+    setDescription('');
+    setError(null);
+  }
 
   async function submit() {
     const body = { title: title.trim(), description: description.trim() || null, origin: 'manager' as const };
@@ -153,15 +164,16 @@ function NewAmendmentDialog({ projectId }: { projectId: string }) {
   }
 
   return (
+    <>
     <Dialog
       open={open}
       onOpenChange={(next) => {
-        setOpen(next);
-        if (!next) {
-          setTitle('');
-          setDescription('');
-          setError(null);
+        if (next) {
+          setOpen(true);
+          return;
         }
+        if (typed) setAbandonOpen(true);
+        else close();
       }}
     >
       <DialogTrigger asChild>
@@ -199,7 +211,7 @@ function NewAmendmentDialog({ projectId }: { projectId: string }) {
           ) : null}
         </form>
         <DialogFooter>
-          <Button type="button" variant="outline" className="min-h-11" onClick={() => setOpen(false)}>
+          <Button type="button" variant="outline" className="min-h-11" onClick={() => (typed ? setAbandonOpen(true) : close())} data-testid="amendment-create-cancel">
             {t('cancel')}
           </Button>
           <Button type="submit" form="amendment-create-form" className="min-h-11" disabled={saving} data-testid="amendment-create-submit">
@@ -209,5 +221,7 @@ function NewAmendmentDialog({ projectId }: { projectId: string }) {
         </DialogFooter>
       </DialogContent>
     </Dialog>
+    <AbandonFormDialog open={abandonOpen} onOpenChange={setAbandonOpen} documentKind="amendment" onConfirm={close} />
+    </>
   );
 }

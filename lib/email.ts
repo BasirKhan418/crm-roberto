@@ -47,6 +47,11 @@ interface SendInvoiceParams extends BaseSendParams {
   locale?: TranslationLocale;
   subject?: string;
   messageBody?: string;
+  /**
+   * Client spec 21 Dec 2026 §1.3 (G3): per recipient, the "opened" image URL. When given, every recipient gets their
+   * own e-mail (so the history knows who opened it); copies carry a line naming the main recipient.
+   */
+  pixelUrls?: Record<string, string>;
 }
 
 interface SendQuoteEmailParams extends BaseSendParams {
@@ -74,6 +79,13 @@ interface SendQuoteEmailParams extends BaseSendParams {
   quoteVehicle?: string | null;
   /** v3 I25: replies go to the company (the sender address is the platform's). */
   replyTo?: string | null;
+  /**
+   * Client spec 21 Dec 2026 §1.3 (G3): copies. Each Cc gets its own e-mail with the PDF and NO signing link (only the
+   * main recipient « À » can sign), with a line naming the main recipient.
+   */
+  cc?: string[];
+  /** Client spec 21 Dec 2026 §1.3 (G3): per recipient, the "opened" image URL (DocumentSend). */
+  pixelUrls?: Record<string, string>;
 }
 
 interface SendPaymentReceiptParams extends BaseSendParams {
@@ -94,6 +106,10 @@ export interface SendReminderParams extends BaseSendParams {
   subject: string;
   htmlBody: string;
   locale?: TranslationLocale;
+  /** Client spec 21 Dec 2026 §1.3 (G3): reminders go back to the same copies as the invoice (one e-mail each). */
+  cc?: string[];
+  /** Client spec 21 Dec 2026 §1.3 (G3): per recipient, the "opened" image URL. */
+  pixelUrls?: Record<string, string>;
 }
 
 export interface SendFormalNoticeParams extends Omit<SendReminderParams, 'pdfBuffer'> {
@@ -309,6 +325,13 @@ export function senderDisplayName(companyName: string | null | undefined): strin
   return (companyName ?? "").replace(/["\r\n\\]/g, "").trim() || "CRM";
 }
 
+/** Client spec 21 Dec 2026 §1.3 (G3): a 1×1 "opened" image at the end of the e-mail (send history). */
+export function withTrackingPixel(html: string, url: string | null | undefined): string {
+  if (!url) return html;
+  const tag = `<img src="${escapeHtml(url)}" width="1" height="1" alt="" style="display:block;width:1px;height:1px;border:0;opacity:0" />`;
+  return html.includes("</body>") ? html.replace("</body>", `${tag}</body>`) : `${html}${tag}`;
+}
+
 async function sendDocumentEmail({
   to,
   subject,
@@ -321,6 +344,7 @@ async function sendDocumentEmail({
   replyTo,
   logoUrl = null,
   companyId = null,
+  trackingPixelUrl = null,
 }: {
   to: string | string[];
   subject: string;
@@ -337,6 +361,8 @@ async function sendDocumentEmail({
   cc?: string[];
   /** v3 I25: the company's own address, so the client's answer reaches the company. */
   replyTo?: string | null;
+  /** Client spec 21 Dec 2026 §1.3 (G3): the recipient's "opened" image (send history). */
+  trackingPixelUrl?: string | null;
 }) {
   const emailTransporter = await ConnectEmailClient();
   if (!emailTransporter) {
@@ -344,7 +370,7 @@ async function sendDocumentEmail({
   }
 
   const reply = replyAddress(replyTo);
-  const withLogo = await withInlineLogo(html, logoUrl, companyId);
+  const withLogo = await withInlineLogo(withTrackingPixel(html, trackingPixelUrl), logoUrl, companyId);
   await emailTransporter.sendMail({
     from: `"${senderDisplayName(companyName)}" <${process.env.EMAIL_USER_V2 || process.env.EMAIL_USER}>`,
     to,
@@ -511,7 +537,7 @@ export async function sendSignLink({
   });
 }
 
-export async function sendQuoteEmail({
+async function sendQuoteEmailOne({
   to,
   clientName,
   quoteNumber,
@@ -529,7 +555,8 @@ export async function sendQuoteEmail({
   quoteSubject = null,
   quoteVehicle = null,
   replyTo = null,
-}: SendQuoteEmailParams) {
+  trackingPixelUrl = null,
+}: Omit<SendQuoteEmailParams, "cc" | "pixelUrls"> & { trackingPixelUrl?: string | null }) {
   const topic = quoteSubject?.trim() || null;
   const resolvedSubject = subject?.trim()
     ? subject.trim()
@@ -605,7 +632,23 @@ export async function sendQuoteEmail({
     pdfBuffer,
     replyTo: replyTo ?? company?.email ?? null,
     logoUrl: company?.logoUrl ?? null,
+    trackingPixelUrl,
   });
+}
+
+/**
+ * Sends a quote: the main recipient gets the signing link; each Cc (client spec 21 Dec 2026 §1.3) gets its own copy
+ * with the PDF, no signing link, and a line naming the main recipient.
+ */
+export async function sendQuoteEmail(params: SendQuoteEmailParams) {
+  const { cc = [], pixelUrls = {}, ...base } = params;
+  await sendQuoteEmailOne({ ...base, trackingPixelUrl: pixelUrls[base.to] ?? null });
+  const locale = base.locale ?? "en";
+  for (const email of cc) {
+    const notice = translate(locale, "sendDialog.copyNotice", { to: base.to });
+    const body = base.messageBody?.trim() ? `${notice}\n\n${base.messageBody.trim()}` : `${notice}\n\n${translate(locale, "email.sendQuote.defaultBody", { quoteNumber: base.quoteNumber })}`;
+    await sendQuoteEmailOne({ ...base, to: email, signUrl: null, messageBody: body, trackingPixelUrl: pixelUrls[email] ?? null });
+  }
 }
 
 /**
@@ -736,6 +779,7 @@ export async function sendInvoice({
   subject,
   messageBody,
   logoUrl = null,
+  pixelUrls,
 }: SendInvoiceParams) {
   const displayInvoiceNumber = formatInvoiceDisplayNumber(locale, invoiceNumber);
   const resolvedSubject = subject?.trim()
@@ -782,6 +826,31 @@ export async function sendInvoice({
 
   const text = textLines.join('\n');
 
+  if (pixelUrls) {
+    // Client spec 21 Dec 2026 §1.3 (G3): one e-mail per recipient (opened or not, per recipient).
+    const main = recipients && recipients.to.length > 0 ? recipients.to[0] : to;
+    const copies = recipients ? [...recipients.to.slice(1), ...(recipients.cc ?? [])] : [];
+    await sendDocumentEmail({ to: main, subject: resolvedSubject, html, text, companyName, attachmentFilename: `${displayInvoiceNumber}.pdf`, pdfBuffer, logoUrl, trackingPixelUrl: pixelUrls[main] ?? null });
+    for (const copy of copies) {
+      const notice = translate(locale, 'sendDialog.copyNotice', { to: main });
+      const copyHtml = buildDocumentEmailTemplate({
+        subject: resolvedSubject,
+        companyName,
+        clientName,
+        documentLabel: translate(locale, 'email.sendInvoice.documentLabel'),
+        documentNumber: displayInvoiceNumber,
+        details: invoiceDetails,
+        messageBody: `${notice}\n\n${resolvedMessageBody}`,
+        locale,
+        ctaLabel: includeOnlinePayment && paymentUrl ? translate(locale, 'email.sendInvoice.ctaLabel') : undefined,
+        ctaUrl: includeOnlinePayment ? paymentUrl ?? undefined : undefined,
+        logoUrl,
+      });
+      await sendDocumentEmail({ to: copy, subject: resolvedSubject, html: copyHtml, text: `${notice}\n\n${text}`, companyName, attachmentFilename: `${displayInvoiceNumber}.pdf`, pdfBuffer, logoUrl, trackingPixelUrl: pixelUrls[copy] ?? null });
+    }
+    return;
+  }
+
   return sendDocumentEmail({
     to: recipients && recipients.to.length > 0 ? recipients.to : to,
     ...(recipients?.cc && recipients.cc.length > 0 ? { cc: recipients.cc } : {}),
@@ -798,7 +867,7 @@ export async function sendInvoice({
 export async function sendInvoiceReminder(params: SendReminderParams): Promise<void> {
   const locale = params.locale ?? 'en';
   const built = buildReminderEmailHtml({ params, locale, showPdfAttached: Boolean(params.pdfBuffer) });
-  const { html, attachments: logoAttachments } = await withInlineLogo(built, params.logoUrl);
+  const { html: baseHtml, attachments: logoAttachments } = await withInlineLogo(built, params.logoUrl);
   const text = plainTextFromHtmlBody(params.htmlBody);
 
   const emailTransporter = await ConnectEmailClient();
@@ -806,31 +875,34 @@ export async function sendInvoiceReminder(params: SendReminderParams): Promise<v
     throw new Error('Failed to connect to email service');
   }
 
-  await emailTransporter.sendMail({
-    from: `"${params.companyName || 'CRM'}" <${process.env.EMAIL_USER_V2 || process.env.EMAIL_USER}>`,
-    to: params.to,
-    subject: params.subject,
-    html,
-    text,
-    attachments: [
-      ...(params.pdfBuffer
-        ? [
-            {
-              filename: `${formatInvoiceDisplayNumber(locale, params.invoiceNumber)}.pdf`,
-              content: params.pdfBuffer,
-              contentType: 'application/pdf',
-            },
-          ]
-        : []),
-      ...logoAttachments,
-    ],
-  });
+  for (const recipient of [params.to, ...(params.cc ?? []).filter((email) => email !== params.to)]) {
+    const html = withTrackingPixel(baseHtml, params.pixelUrls?.[recipient] ?? null);
+    await emailTransporter.sendMail({
+      from: `"${params.companyName || 'CRM'}" <${process.env.EMAIL_USER_V2 || process.env.EMAIL_USER}>`,
+      to: recipient,
+      subject: params.subject,
+      html,
+      text,
+      attachments: [
+        ...(params.pdfBuffer
+          ? [
+              {
+                filename: `${formatInvoiceDisplayNumber(locale, params.invoiceNumber)}.pdf`,
+                content: params.pdfBuffer,
+                contentType: 'application/pdf',
+              },
+            ]
+          : []),
+        ...logoAttachments,
+      ],
+    });
+  }
 }
 
 export async function sendFormalNotice(params: SendFormalNoticeParams): Promise<void> {
   const locale = params.locale ?? 'en';
   const built = buildReminderEmailHtml({ params, locale, showPdfAttached: true, formalNotice: true });
-  const { html, attachments: logoAttachments } = await withInlineLogo(built, params.logoUrl);
+  const { html: baseHtml, attachments: logoAttachments } = await withInlineLogo(built, params.logoUrl);
   const text = plainTextFromHtmlBody(params.htmlBody);
   const legalNoticeFilenamePrefix = locale === 'fr' ? 'mise-en-demeure' : 'formal-notice';
 
@@ -839,26 +911,29 @@ export async function sendFormalNotice(params: SendFormalNoticeParams): Promise<
     throw new Error('Failed to connect to email service');
   }
 
-  await emailTransporter.sendMail({
-    from: `"${params.companyName || 'CRM'}" <${process.env.EMAIL_USER_V2 || process.env.EMAIL_USER}>`,
-    to: params.to,
-    subject: params.subject,
-    html,
-    text,
-    attachments: [
-      {
-        filename: `${formatInvoiceDisplayNumber(locale, params.invoiceNumber)}.pdf`,
-        content: params.pdfBuffer,
-        contentType: 'application/pdf',
-      },
-      {
-        filename: `${legalNoticeFilenamePrefix}-${formatInvoiceDisplayNumber(locale, params.invoiceNumber)}.pdf`,
-        content: params.legalNoticePdfBuffer,
-        contentType: 'application/pdf',
-      },
-      ...logoAttachments,
-    ],
-  });
+  for (const recipient of [params.to, ...(params.cc ?? []).filter((email) => email !== params.to)]) {
+    const html = withTrackingPixel(baseHtml, params.pixelUrls?.[recipient] ?? null);
+    await emailTransporter.sendMail({
+      from: `"${params.companyName || 'CRM'}" <${process.env.EMAIL_USER_V2 || process.env.EMAIL_USER}>`,
+      to: recipient,
+      subject: params.subject,
+      html,
+      text,
+      attachments: [
+        {
+          filename: `${formatInvoiceDisplayNumber(locale, params.invoiceNumber)}.pdf`,
+          content: params.pdfBuffer,
+          contentType: 'application/pdf',
+        },
+        {
+          filename: `${legalNoticeFilenamePrefix}-${formatInvoiceDisplayNumber(locale, params.invoiceNumber)}.pdf`,
+          content: params.legalNoticePdfBuffer,
+          contentType: 'application/pdf',
+        },
+        ...logoAttachments,
+      ],
+    });
+  }
 }
 
 export async function sendQuoteRejectionNotification({
@@ -1734,8 +1809,14 @@ export async function sendAmendmentEmail({
   projectTermLabel = null,
   garage = false,
   logoUrl = null,
+  cc = [],
+  pixelUrls = {},
 }: {
+  /** Client spec 21 Dec 2026 §1.3 (G3): the first address is the main recipient (the only one with the signing link). */
   to: string[];
+  /** Copies: the PDF, no signing link (one e-mail each). */
+  cc?: string[];
+  pixelUrls?: Record<string, string>;
   clientName: string;
   companyName: string;
   amendmentNumber: string;
@@ -1763,31 +1844,34 @@ export async function sendAmendmentEmail({
     { label: translate(locale, 'amendments.email.amountLabel'), value: formattedTotal },
     { label: translate(locale, 'amendments.email.validUntilLabel'), value: formatDay(validUntil) },
   ];
-  const html = buildDocumentEmailTemplate({
-    logoUrl: logoUrl,
-    subject,
-    companyName,
-    clientName,
-    documentLabel: amendmentText(locale, 'amendments.email.documentLabel', garage),
-    documentNumber: amendmentNumber,
-    details,
-    messageBody: body,
-    locale,
-    ctaLabel: amendmentText(locale, 'amendments.email.ctaLabel', garage),
-    ctaUrl: url,
-    ctaNote: translate(locale, 'amendments.email.ctaNote'),
-  });
-  const text = [body, '', ...details.map((detail) => `${detail.label}: ${detail.value}`), '', url].join('\n');
-  return sendDocumentEmail({
-    logoUrl: logoUrl,
-    to: to.join(', '),
-    subject,
-    html,
-    text,
-    companyName,
-    attachmentFilename: `${amendmentNumber}.pdf`,
-    pdfBuffer,
-  });
+  const build = (withLink: boolean, notice: string | null) => {
+    const message = notice ? `${notice}\n\n${body}` : body;
+    const html = buildDocumentEmailTemplate({
+      logoUrl: logoUrl,
+      subject,
+      companyName,
+      clientName,
+      documentLabel: amendmentText(locale, 'amendments.email.documentLabel', garage),
+      documentNumber: amendmentNumber,
+      details,
+      messageBody: message,
+      locale,
+      ...(withLink
+        ? { ctaLabel: amendmentText(locale, 'amendments.email.ctaLabel', garage), ctaUrl: url, ctaNote: translate(locale, 'amendments.email.ctaNote') }
+        : {}),
+    });
+    const text = [message, '', ...details.map((detail) => `${detail.label}: ${detail.value}`), ...(withLink ? ['', url] : [])].join('\n');
+    return { html, text };
+  };
+  // Client spec 21 Dec 2026 §1.3 (G3): only the main recipient can sign; copies get the PDF without the link.
+  const [main, ...legacyCopies] = to;
+  const copies = [...new Set([...legacyCopies, ...cc])].filter((email) => email !== main);
+  const mainMail = build(true, null);
+  await sendDocumentEmail({ logoUrl, to: main, subject, html: mainMail.html, text: mainMail.text, companyName, attachmentFilename: `${amendmentNumber}.pdf`, pdfBuffer, trackingPixelUrl: pixelUrls[main] ?? null });
+  for (const copy of copies) {
+    const copyMail = build(false, translate(locale, 'sendDialog.copyNotice', { to: main }));
+    await sendDocumentEmail({ logoUrl, to: copy, subject, html: copyMail.html, text: copyMail.text, companyName, attachmentFilename: `${amendmentNumber}.pdf`, pdfBuffer, trackingPixelUrl: pixelUrls[copy] ?? null });
+  }
 }
 // end M07/B4
 

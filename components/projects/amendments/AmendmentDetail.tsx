@@ -4,6 +4,8 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 
+import { useUnsavedChangesGuard } from '@/hooks/useUnsavedChangesGuard';
+
 import { ArrowLeftIcon, DownloadIcon, FileTextIcon, Loader2Icon, RotateCcwIcon, Trash2Icon, XCircleIcon } from 'lucide-react';
 import { toast } from 'sonner';
 
@@ -366,13 +368,15 @@ function DetailsForm({ projectId, item, onSaved }: { projectId: string; item: Am
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const dirty = title !== item.title || description !== (item.description ?? '') || validUntil !== (item.validUntil ?? '');
+  // Client spec 21 Dec 2026 §1.1 (G1).
+  useUnsavedChangesGuard({ isDirty: dirty, onSave: () => save() });
 
-  async function save() {
+  async function save(): Promise<boolean> {
     const body = { title: title.trim(), description: description.trim() || null, validUntil: validUntil || null };
     const parsed = updateAmendmentSchema.safeParse(body);
     if (!parsed.success) {
       setError(apiMessageText(locale, parsed.error.issues[0]?.message));
-      return;
+      return false;
     }
     setSaving(true);
     setError(null);
@@ -380,10 +384,11 @@ function DetailsForm({ projectId, item, onSaved }: { projectId: string; item: Am
     setSaving(false);
     if (!result.ok) {
       setError(Object.values(apiFieldErrors(locale, result.errors))[0] ?? apiMessageText(locale, result.message));
-      return;
+      return false;
     }
     toast.success(t('saved'));
     onSaved(result.data.item, result.data.contractPreview);
+    return true;
   }
 
   return (

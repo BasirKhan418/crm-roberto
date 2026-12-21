@@ -1,6 +1,7 @@
 'use client';
 
 import { useState, type FormEvent } from 'react';
+import { useDirtySnapshot, useUnsavedChangesGuard } from '@/hooks/useUnsavedChangesGuard';
 
 import { Loader2Icon } from 'lucide-react';
 import { toast } from 'sonner';
@@ -69,11 +70,20 @@ export function FleetForm({
   const [saving, setSaving] = useState(false);
   const set = <K extends keyof State>(key: K, value: State[K]) => setState((prev) => ({ ...prev, [key]: value }));
 
+  // Client spec 21 Dec 2026 §1.1 (G1): closing the panel (or leaving the page) with changes asks first.
+  const snapshot = useDirtySnapshot(state, open ? (item?._id ?? 'new') : null);
+  const leaveGuard = useUnsavedChangesGuard({ isDirty: open && snapshot.dirty, onSave: () => save() });
+  const requestOpenChange = (next: boolean) => (next ? onOpenChange(true) : leaveGuard.requestLeave(() => onOpenChange(false)));
+
   async function submit(event: FormEvent) {
     event.preventDefault();
+    await save();
+  }
+
+  async function save(): Promise<boolean> {
     if (!state.name.trim()) {
       setErrors({ name: translate(locale, 'garage.validation.nameRequired') });
-      return;
+      return false;
     }
     setSaving(true);
     const body = {
@@ -95,17 +105,19 @@ export function FleetForm({
     if (!result.ok) {
       setErrors(Object.fromEntries(Object.entries(apiFieldErrors(locale, result.errors)).map(([field, message]) => [field.split('.')[0], message])));
       toast.error(apiMessageText(locale, result.message));
-      return;
+      return false;
     }
     toast.success(item ? t('saved') : t('created'));
     await onSaved(result.data.item);
+    leaveGuard.allowLeave();
     onOpenChange(false);
+    return true;
   }
 
   const error = (key: string) => (errors[key] ? <p className="text-xs text-destructive" role="alert">{errors[key]}</p> : null);
 
   return (
-    <ResponsivePanel open={open} onOpenChange={onOpenChange} title={item ? item.name : t('newTitle')} testId="fleet-form">
+    <ResponsivePanel open={open} onOpenChange={requestOpenChange} title={item ? item.name : t('newTitle')} testId="fleet-form">
       <form onSubmit={(event) => void submit(event)} className="space-y-4 pt-2" noValidate>
         <fieldset disabled={saving} className="space-y-4">
           <div className="space-y-1.5">
@@ -191,7 +203,7 @@ export function FleetForm({
           </div>
         </fieldset>
         <div className="flex justify-end gap-2 border-t pt-4">
-          <Button type="button" variant="outline" className="min-h-11 sm:min-h-9" onClick={() => onOpenChange(false)}>
+          <Button type="button" variant="outline" className="min-h-11 sm:min-h-9" onClick={() => requestOpenChange(false)}>
             {t('cancel')}
           </Button>
           <Button type="submit" className="min-h-11 sm:min-h-9" disabled={saving} data-testid="fleet-submit">

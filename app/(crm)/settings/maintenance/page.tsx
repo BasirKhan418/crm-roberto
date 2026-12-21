@@ -1,6 +1,7 @@
 'use client';
 
 import { useState } from 'react';
+import { useDirtySnapshot, useUnsavedChangesGuard } from '@/hooks/useUnsavedChangesGuard';
 
 import { InfoIcon, Loader2Icon } from 'lucide-react';
 import { toast } from 'sonner';
@@ -63,8 +64,12 @@ function PresetsForm({ presets, canManage, onSaved }: { presets: MaintenancePres
   const set = (kind: string, patch: Partial<Row>) => setRows((current) => ({ ...current, [kind]: { ...current[kind], ...patch } }));
   const numberOrNull = (value: string) => (value.trim() === '' ? null : Number(value));
 
-  async function save(event: React.FormEvent) {
-    event.preventDefault();
+  // Client spec 21 Dec 2026 §1.1 (G1).
+  const rowsSnapshot = useDirtySnapshot(rows, 'loaded');
+  useUnsavedChangesGuard({ isDirty: canManage && rowsSnapshot.dirty, onSave: () => save() });
+
+  async function save(event?: React.FormEvent): Promise<boolean> {
+    event?.preventDefault();
     const body = {
       presets: VEHICLE_REMINDER_KIND_ORDER.map((kind) => ({ kind, ...rows[kind] }))
         .filter((row) => row.intervalMonths.trim() !== '' || row.intervalKm.trim() !== '')
@@ -76,11 +81,13 @@ function PresetsForm({ presets, canManage, onSaved }: { presets: MaintenancePres
     if (!result.ok) {
       setErrors(apiFieldErrors(locale, result.errors));
       toast.error(apiMessageText(locale, result.message));
-      return;
+      return false;
     }
     setErrors({});
+    rowsSnapshot.markClean();
     toast.success(t('saved'));
     await onSaved();
+    return true;
   }
 
   return (

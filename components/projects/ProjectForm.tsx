@@ -1,6 +1,7 @@
 'use client';
 
 import { useCallback, useMemo, useState, type FormEvent } from 'react';
+import { useDirtySnapshot, useUnsavedChangesGuard } from '@/hooks/useUnsavedChangesGuard';
 
 import Link from 'next/link';
 
@@ -159,11 +160,20 @@ export function ProjectForm({
     return out;
   }
 
+  // Client spec 21 Dec 2026 §1.1 (G1): closing the panel (or leaving the page) with changes asks first.
+  const snapshot = useDirtySnapshot(state, open ? (project?._id ?? 'new') : null);
+  const leaveGuard = useUnsavedChangesGuard({ isDirty: open && snapshot.dirty, onSave: () => save() });
+  const requestOpenChange = (next: boolean) => (next ? onOpenChange(true) : leaveGuard.requestLeave(() => onOpenChange(false)));
+
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    await save();
+  }
+
+  async function save(): Promise<boolean> {
     const local = validate();
     setErrors(local);
-    if (Object.keys(local).length > 0) return;
+    if (Object.keys(local).length > 0) return false;
     setSaving(true);
     const budget: Record<string, number | null> = { hours: numberOrNull(state.budgetHours) };
     if (canViewFinancials) budget.amountExclTax = numberOrNull(state.budgetAmount);
@@ -214,12 +224,14 @@ export function ProjectForm({
       setErrors(mapped);
       setCfErrors(Object.keys(cf).length > 0 ? cf : null);
       toast.error(apiMessageText(locale, result.message));
-      return;
+      return false;
     }
     const saved = result.data.item;
     toast.success(isEdit ? t('saved') : t('created', { number: saved.number }));
     await onSaved(saved);
+    leaveGuard.allowLeave();
     onOpenChange(false);
+    return true;
   }
 
   const fieldError = (key: string) =>
@@ -230,7 +242,7 @@ export function ProjectForm({
     ) : null;
 
   return (
-    <ResponsivePanel open={open} onOpenChange={onOpenChange} title={isEdit ? t('editProject') : t('newProject')} testId="project-form">
+    <ResponsivePanel open={open} onOpenChange={requestOpenChange} title={isEdit ? t('editProject') : t('newProject')} testId="project-form">
       <form onSubmit={(event) => void submit(event)} className="space-y-5 pt-2" noValidate>
         {/* Test report v3 I8: required fields are marked. */}
         <p className="text-xs text-muted-foreground" data-testid="project-form-required-legend">
@@ -467,7 +479,7 @@ export function ProjectForm({
         <CustomFieldsSection entity="project" value={state.customFields} onChange={(next) => set('customFields', next)} errors={cfErrors} disabled={saving} />
 
         <div className="flex flex-col-reverse gap-2 border-t pt-4 sm:flex-row sm:justify-end">
-          <Button type="button" variant="outline" onClick={() => onOpenChange(false)} disabled={saving}>
+          <Button type="button" variant="outline" onClick={() => requestOpenChange(false)} disabled={saving}>
             {t('cancel')}
           </Button>
           <Button type="submit" data-testid="project-form-submit" disabled={saving}>

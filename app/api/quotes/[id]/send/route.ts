@@ -12,6 +12,8 @@ import { authorizeCompanyRoute } from '@/lib/company-route-access';
 import { previewSendEmailTemplate, resolveSendMessage } from '@/lib/company-settings/server';
 import { scopedFilter } from '@/lib/tenant';
 import { sendQuoteEmail } from '@/lib/email';
+import { markDocumentSend, prepareDocumentSend } from '@/db/repository/document-send';
+import { checkRecipients } from '@/lib/send/recipients';
 import { missingCompanyInfo, type CompanyInfoSource } from '@/lib/quotes/company-info';
 import { enqueueDocumentDelivery, pdfRenderMode, renderPdfSpec, type PdfDocumentSpec } from '@/lib/pdf/delivery';
 import { buildQuotePdfProps, computeQuotePdfLines, unpricedItemCount } from '@/lib/pdf/quote-pdf-data';
@@ -105,8 +107,10 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
     timer.mark('auth');
 
     const body = await request.json();
-    const { email, subject, message, locale: rawLocale } = body as {
+    const { email, recipients: rawRecipients, subject, message, locale: rawLocale } = body as {
       email?: string;
+      /** Client spec 21 Dec 2026 §1.3 (G3): 1 main recipient (signs) + any number of copies (PDF only). */
+      recipients?: { to?: string; cc?: string[] };
       subject?: string;
       message?: string;
       locale?: string;
@@ -132,19 +136,23 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
       return NextResponse.json({ success: false, message: createI18nKey('quoteSend.zeroTotal') }, { status: 400 });
     }
 
-    const recipientEmail = typeof email === 'string' && email.trim()
-      ? email.trim()
-      : quote.clientSnapshot.email?.trim() ?? '';
-
-    if (!recipientEmail) {
+    const legacyTo = typeof email === 'string' && email.trim() ? email.trim() : quote.clientSnapshot.email?.trim() ?? '';
+    if (!(rawRecipients?.to ?? legacyTo)) {
       return NextResponse.json({ success: false, message: createI18nKey("serverMessages.clientEmailIsRequired") }, { status: 400 });
     }
-
-    // Basic email format validation
-    const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-    if (!emailRegex.test(recipientEmail)) {
-      return NextResponse.json({ success: false, message: createI18nKey("serverMessages.invalidEmailAddress") }, { status: 400 });
+    const checked = checkRecipients({ to: rawRecipients?.to ?? legacyTo, cc: rawRecipients?.cc ?? [] });
+    if (!checked.ok) {
+      return NextResponse.json(
+        {
+          success: false,
+          message: createI18nKey(checked.messageKey, checked.email ? { email: checked.email } : undefined),
+          errors: [{ field: `recipients.${checked.field}`, message: createI18nKey(checked.messageKey, checked.email ? { email: checked.email } : undefined) }],
+        },
+        { status: 400 }
+      );
     }
+    const recipients = checked.value;
+    const recipientEmail = recipients.to;
 
     // Trial: the PDF counts as a generated document (once per quote) and the send as an email.
     const trialLimited = (await trialQuotaGate(auth.companyId, 'documents', `quote:${String(quote._id)}`)) ?? (await trialEmailGate(auth.companyId));
@@ -222,8 +230,22 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
     });
 
     timer.mark('token');
+    // Client spec 21 Dec 2026 §1.3 (G3): the send is recorded per recipient (who, when, opened or not).
+    const prepared = await prepareDocumentSend({
+      companyId: auth.companyId,
+      docType: 'quote',
+      docId: quote._id,
+      docNumber: quote.quoteNumber,
+      sentBy: auth.user.id,
+      subject: sendMessage.subject ?? null,
+      recipients,
+      attachments: [{ name: `${quote.quoteNumber}.pdf`, kind: 'quote' }],
+      baseUrl,
+    });
     const emailParams = {
       to: recipientEmail,
+      cc: recipients.cc,
+      pixelUrls: prepared.pixelUrls,
       clientName: quote.clientSnapshot.fullName,
       quoteNumber: quote.quoteNumber,
       quoteDate: quote.date,
@@ -263,6 +285,7 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
           quoteId: String(quote._id),
           markSent: quote.status === 'draft' || quote.status === 'rejected',
           activity: { sentTo: recipientEmail, signatureTokenExpiry: signatureTokenExpiry.toISOString() },
+          sendId: prepared.sendId,
         },
       });
       if (enqueued) {
@@ -280,7 +303,13 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
       }
     }
 
-    await sendQuoteEmail({ ...emailParams, pdfBuffer: pdfBuffer ?? undefined });
+    try {
+      await sendQuoteEmail({ ...emailParams, pdfBuffer: pdfBuffer ?? undefined });
+    } catch (sendError) {
+      await markDocumentSend(prepared.sendId, 'failed', sendError instanceof Error ? sendError.message : null);
+      throw sendError;
+    }
+    await markDocumentSend(prepared.sendId, 'sent');
     timer.mark('email');
 
 
@@ -297,6 +326,7 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
       entityId: quote._id,
       metadata: {
         sentTo: recipientEmail,
+        sentCc: recipients.cc,
         quoteEmailSent: true,
         signLinkGenerated: true,
         signatureTokenExpiry: signatureTokenExpiry.toISOString(),

@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 
+import { recordMainRecipientOpen } from "@/db/repository/document-send";
 import ConnectDb from "@/db/connectDb";
 import CompanyProfile from "@/db/models/CompanyProfile";
 import { resolveCompanyOwnerUserId } from "@/db/repository/company-owner";
@@ -287,6 +288,10 @@ export async function GET(_request: NextRequest, { params }: RouteParams) {
   if (quote.signedStatus === "signed") {
     return NextResponse.json(await buildAlreadySignedPayload(quote));
   }
+
+  // Client spec 21 Dec 2026 §1.3 (G3): the main recipient opened the signing link (send history: "opened").
+  const companyId = (quote as { companyId?: unknown }).companyId;
+  if (companyId) await recordMainRecipientOpen(String(companyId), "quote", String(quote._id)).catch(() => undefined);
 
   return NextResponse.json(payload);
 }

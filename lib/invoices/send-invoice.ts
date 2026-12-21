@@ -27,6 +27,7 @@ import type { StageTimer } from '@/lib/diagnostics/stage-timer';
 import { formatInvoiceDisplayNumber, translate } from '@/lib/i18n/messages';
 import { enqueueDocumentDelivery, pdfRenderMode, PdfRenderError, renderPdfSpec, type DeliveryEmail, type DocumentDeliveryJobData, type PdfDocumentSpec } from '@/lib/pdf/delivery';
 import { recordDelivery, sendDeliveryEmail } from '@/lib/pdf/delivery-job';
+import { markDocumentSend, prepareDocumentSend } from '@/db/repository/document-send';
 import { PROJECT_BILLING_PDF_FIELDS, projectBillingPdfDataOf } from '@/lib/pdf/project-billing-pdf';
 import { withProjectTermLabel } from '@/lib/pdf/project-billing-terms';
 import { scopedFilter, type TenantScope } from '@/lib/tenant';
@@ -47,6 +48,8 @@ export type InvoiceSendInput = {
   /** M07/B5: explicit recipients (already validated, 1–10). */
   to?: string[];
   cc?: string[];
+  /** Client spec 21 Dec 2026 §4.2: a situation sent as « Décompte n° X » is kept in the history as such. */
+  historyDocType?: 'invoice' | 'decompte';
 };
 
 export type InvoiceSendResult =
@@ -327,11 +330,24 @@ export async function sendInvoiceDocument(params: {
   });
 
   const explicitRecipients = Boolean(input.to && input.to.length > 0);
+  // Client spec 21 Dec 2026 §1.3 (G3): the send is recorded per recipient (first address = main recipient).
+  const prepared = await prepareDocumentSend({
+    companyId: params.companyId,
+    docType: input.historyDocType ?? 'invoice',
+    docId: invoice._id,
+    docNumber: invoice.invoiceNumber,
+    sentBy: params.userId,
+    subject: sendMessage.subject ?? null,
+    recipients: { to: to[0].toLowerCase(), cc: [...new Set([...to.slice(1), ...cc].map((entry) => entry.toLowerCase()))].filter((entry) => entry !== to[0].toLowerCase()) },
+    attachments: [{ name: `${invoice.invoiceNumber}.pdf`, kind: 'invoice' }],
+    baseUrl: params.appUrl,
+  });
   const email: DeliveryEmail = {
     kind: 'invoice',
     params: {
       to: explicitRecipients ? to.join(', ') : to[0],
-      ...(explicitRecipients ? { recipients: { to, cc } } : {}),
+      recipients: { to, cc },
+      pixelUrls: prepared.pixelUrls,
       clientName: invoice.clientSnapshot?.fullName ?? 'Client',
       invoiceNumber: invoice.invoiceNumber,
       paymentUrl,
@@ -350,7 +366,7 @@ export async function sendInvoiceDocument(params: {
     record: { type: 'invoice', id: String(invoice._id), number: invoice.invoiceNumber },
     pdf: JSON.parse(JSON.stringify(pdf)) as PdfDocumentSpec,
     email,
-    after: { kind: 'invoice', invoiceId: String(invoice._id), sendHistory: { sentBy: params.userId, to, cc } },
+    after: { kind: 'invoice', invoiceId: String(invoice._id), sendHistory: { sentBy: params.userId, to, cc }, sendId: prepared.sendId },
   };
 
   if (pdfRenderMode() === 'queue' && (await enqueueDocumentDelivery(job))) {
@@ -367,7 +383,12 @@ export async function sendInvoiceDocument(params: {
   }
   timer?.mark('pdf');
 
-  await sendDeliveryEmail(email, pdfBuffer);
+  try {
+    await sendDeliveryEmail(email, pdfBuffer);
+  } catch (error) {
+    await markDocumentSend(prepared.sendId, 'failed', error instanceof Error ? error.message : null);
+    throw error;
+  }
   timer?.mark('email');
 
   await recordDelivery({ tenant, companyId: params.companyId, userId: params.userId, record: job.record, after: job.after });

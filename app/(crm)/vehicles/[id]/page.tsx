@@ -3,6 +3,7 @@
 import Link from 'next/link';
 import { useParams, useRouter, useSearchParams } from 'next/navigation';
 import { Suspense, useEffect, useState } from 'react';
+import { useNavigationGuard } from '@/components/navigation/NavigationGuardProvider';
 
 import { ArchiveIcon, ArrowLeftIcon, CarFrontIcon, FileTextIcon, PencilIcon, ReceiptTextIcon, WrenchIcon } from 'lucide-react';
 import { toast } from 'sonner';
@@ -49,6 +50,7 @@ function Info({ label, children }: { label: string; children: React.ReactNode })
 
 /** Garage sector: one customer vehicle — details, maintenance history, reminders, documents and photos. */
 function VehiclePageContent() {
+  const navigationGuard = useNavigationGuard();
   const params = useParams<{ id: string }>();
   const id = params?.id ?? null;
   const router = useRouter();
@@ -172,7 +174,7 @@ function VehiclePageContent() {
           </div>
         </div>
 
-        <Tabs value={tab} onValueChange={(next) => replaceQueryParam('tab', next === 'overview' ? null : next)} className="gap-4">
+        <Tabs value={tab} onValueChange={(next) => navigationGuard.requestLeave(() => replaceQueryParam('tab', next === 'overview' ? null : next))} className="gap-4">
           <div className="-mx-1 overflow-x-auto px-1">
             <TabsList className="w-max">
               {TABS.filter((value) => value !== 'claims' || claimsOn).map((value) => (

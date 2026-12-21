@@ -20,6 +20,9 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
+import { RecipientsField } from '@/components/send/RecipientsField';
+import { SendHistoryPanel, useSendHistory, useSendPrefill } from '@/components/send/SendHistoryPanel';
+import { checkRecipients, type SendRecipients } from '@/lib/send/recipients';
 import { Label } from '@/components/ui/label';
 import { localizeServerMessage } from "@/lib/i18n/client-locale";
 import { companyText } from '@/lib/i18n/company-text';
@@ -170,7 +173,15 @@ export default function SendQuoteModal({
     [initialMessage, t, quoteNumber, clientName, companyName, topic, senderName]
   );
 
-  const [email, setEmail] = useState(clientEmail || '');
+  // Client spec 21 Dec 2026 §1.3 (G3): 1 main recipient (signs) + unlimited Cc (PDF only), pre-filled.
+  const [recipients, setRecipients] = useState<SendRecipients>({ to: (clientEmail || '').trim().toLowerCase(), cc: [] });
+  const [recipientsEdited, setRecipientsEdited] = useState(false);
+  const { prefill } = useSendPrefill('quote', quoteId, open);
+  const [appliedPrefill, setAppliedPrefill] = useState<typeof prefill>(null);
+  if (prefill && prefill !== appliedPrefill) {
+    setAppliedPrefill(prefill);
+    if (!recipientsEdited && prefill.to) setRecipients({ to: prefill.to, cc: prefill.cc });
+  }
   const [subject, setSubject] = useState(getInitialSubject);
   const [message, setMessage] = useState(getInitialMessage);
   const [sending, setSending] = useState(false);
@@ -203,7 +214,8 @@ export default function SendQuoteModal({
 
   const handleOpenChange = (nextOpen: boolean) => {
     if (nextOpen) {
-      setEmail(clientEmail || '');
+      setRecipients(appliedPrefill?.to ? { to: appliedPrefill.to, cc: appliedPrefill.cc } : { to: (clientEmail || '').trim().toLowerCase(), cc: [] });
+      setRecipientsEdited(false);
       setSubject(appliedTemplate?.subject || getInitialSubject());
       setMessage(appliedTemplate?.body || getInitialMessage());
       setEdited(false);
@@ -215,9 +227,9 @@ export default function SendQuoteModal({
   };
 
   async function handleSend() {
-    const trimmedEmail = email.trim();
-    if (!trimmedEmail) {
-      toast.error(t.emailRequired);
+    const checked = checkRecipients(recipients);
+    if (!checked.ok) {
+      toast.error(checked.messageKey === 'sendDialog.errors.toRequired' ? t.emailRequired : translate(locale, checked.messageKey, { email: checked.email ?? '' }));
       return;
     }
 
@@ -227,7 +239,7 @@ export default function SendQuoteModal({
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          email: trimmedEmail,
+          recipients: checked.value,
           subject: subject.trim(),
           message: message.trim(),
           locale,
@@ -242,6 +254,7 @@ export default function SendQuoteModal({
 
       setSignUrl(payload.signUrl ?? null);
       setShowSuccessState(true);
+      void mutateHistory();
       onSent?.();
       toast.success(t.success);
     } catch (error) {
@@ -251,12 +264,13 @@ export default function SendQuoteModal({
     }
   }
 
+  const { mutate: mutateHistory } = useSendHistory('quote', quoteId);
   const isResend = wasSent;
   const successDescription = isResend ? t.resendSuccessDescription : t.successDescription;
 
   return (
     <Dialog open={open} onOpenChange={handleOpenChange}>
-      <DialogContent className="flex w-[calc(100vw-1rem)] max-w-md max-h-[calc(100dvh-1rem-var(--app-safe-area-top)-var(--app-safe-area-bottom))] flex-col gap-2.5 scroll-pb-24 p-3.5 pb-3.5 [&_button[data-slot=button]]:focus-visible:ring-inset [&_input[data-slot=input]]:focus-visible:ring-inset [&_textarea]:focus-visible:ring-inset [&_textarea]:focus-visible:ring-offset-0 sm:max-h-[calc(100dvh-2rem-var(--app-safe-area-top)-var(--app-safe-area-bottom))] sm:p-4 sm:pb-4">
+      <DialogContent className="flex w-[calc(100vw-1rem)] max-w-lg max-h-[calc(100dvh-1rem-var(--app-safe-area-top)-var(--app-safe-area-bottom))] flex-col gap-2.5 scroll-pb-24 p-3.5 pb-3.5 [&_button[data-slot=button]]:focus-visible:ring-inset [&_input[data-slot=input]]:focus-visible:ring-inset [&_textarea]:focus-visible:ring-inset [&_textarea]:focus-visible:ring-offset-0 sm:max-h-[calc(100dvh-2rem-var(--app-safe-area-top)-var(--app-safe-area-bottom))] sm:p-4 sm:pb-4">
         <DialogHeader className="gap-1 pr-8">
           <DialogTitle className="flex items-center gap-2 text-base sm:text-lg">
             <SendIcon className="size-4" />
@@ -317,18 +331,17 @@ export default function SendQuoteModal({
                 </div>
               ) : null}
               <div className="grid gap-3">
-                <div className="space-y-1.5">
-                  <Label htmlFor="send-quote-email" className="text-xs">{t.emailLabel}</Label>
-                  <Input
-                    id="send-quote-email"
-                    type="email"
-                    className="h-9 text-sm"
-                    value={email}
-                    onChange={(e) => setEmail(e.target.value)}
-                    placeholder={t.emailPlaceholder}
-                    disabled={sending}
-                  />
-                </div>
+                <RecipientsField
+                  value={recipients}
+                  onChange={(next) => {
+                    setRecipientsEdited(true);
+                    setRecipients(next);
+                  }}
+                  suggestions={appliedPrefill?.suggestions ?? []}
+                  canSign
+                  disabled={sending}
+                  testId="send-quote-recipients"
+                />
 
                 <div className="space-y-1.5">
                   <Label htmlFor="send-quote-subject" className="text-xs">{t.subjectLabel}</Label>
@@ -361,6 +374,7 @@ export default function SendQuoteModal({
               </div>
             </div>
           )}
+          <SendHistoryPanel docType="quote" docId={quoteId} className="mt-4 border-t pt-3" />
         </div>
 
         <DialogFooter className="border-t pt-3">

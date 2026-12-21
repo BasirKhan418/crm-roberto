@@ -13,7 +13,10 @@ import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { apiFieldErrors, apiMessageText } from '@/hooks/business-query';
 import { sendAmendment, type AmendmentView } from '@/hooks/useProjectAmendments';
-import { parseRecipients } from '@/lib/construction/ui-amendments';
+import { RecipientsField } from '@/components/send/RecipientsField';
+import { SendHistoryPanel, useSendPrefill } from '@/components/send/SendHistoryPanel';
+import { translate } from '@/lib/i18n/messages';
+import { checkRecipients, type SendRecipients } from '@/lib/send/recipients';
 import { useAmendmentUiText } from '@/components/projects/amendments/amendment-shared';
 import { sendAmendmentSchema } from '@/validators/amendment.schema';
 
@@ -26,7 +29,15 @@ export function AmendmentSendDialog({ projectId, amendment, disabled, onSent }: 
   const { locale } = useLocale();
   const t = useAmendmentUiText(locale);
   const [open, setOpen] = useState(false);
-  const [recipients, setRecipients] = useState('');
+  // Client spec 21 Dec 2026 §1.3 (G3): 1 main recipient (signs) + unlimited Cc (PDF only), pre-filled.
+  const [recipients, setRecipients] = useState<SendRecipients>({ to: '', cc: [] });
+  const [recipientsEdited, setRecipientsEdited] = useState(false);
+  const { prefill } = useSendPrefill('amendment', amendment._id, open);
+  const [appliedPrefill, setAppliedPrefill] = useState<typeof prefill>(null);
+  if (prefill && prefill !== appliedPrefill) {
+    setAppliedPrefill(prefill);
+    if (!recipientsEdited && prefill.to) setRecipients({ to: prefill.to, cc: prefill.cc });
+  }
   const [message, setMessage] = useState('');
   const [validUntil, setValidUntil] = useState(amendment.validUntil ?? '');
   const [error, setError] = useState<string | null>(null);
@@ -34,12 +45,17 @@ export function AmendmentSendDialog({ projectId, amendment, disabled, onSent }: 
 
   async function submit() {
     setError(null);
-    const parsedRecipients = parseRecipients(recipients);
-    if (!parsedRecipients.ok) {
-      setError(`${t('invalidRecipients')} ${parsedRecipients.invalid.join(', ')}`);
+    // An empty main recipient = the client's e-mail, decided by the server (as before).
+    const checked = recipients.to ? checkRecipients(recipients) : null;
+    if (checked && !checked.ok) {
+      setError(translate(locale, checked.messageKey, { email: checked.email ?? '' }));
       return;
     }
-    const body = { ...(parsedRecipients.emails.length > 0 ? { recipients: parsedRecipients.emails } : {}), message: message.trim() || null, validUntil: validUntil || null };
+    const body = {
+      ...(checked?.ok ? { recipients: [checked.value.to], cc: checked.value.cc } : {}),
+      message: message.trim() || null,
+      validUntil: validUntil || null,
+    };
     const parsed = sendAmendmentSchema.safeParse(body);
     if (!parsed.success) {
       setError(apiMessageText(locale, parsed.error.issues[0]?.message));
@@ -71,7 +87,7 @@ export function AmendmentSendDialog({ projectId, amendment, disabled, onSent }: 
           {t('send')}
         </Button>
       </DialogTrigger>
-      <DialogContent data-testid="amendment-send-dialog">
+      <DialogContent className="max-h-[calc(100dvh-2rem)] overflow-y-auto sm:max-w-lg" data-testid="amendment-send-dialog">
         <DialogHeader>
           <DialogTitle>{t('sendTitle')}</DialogTitle>
           <DialogDescription>{t('sendDescription')}</DialogDescription>
@@ -85,13 +101,17 @@ export function AmendmentSendDialog({ projectId, amendment, disabled, onSent }: 
             void submit();
           }}
         >
-          <div className="space-y-1.5">
-            <Label htmlFor="amendment-send-recipients">{t('recipients')}</Label>
-            <Input id="amendment-send-recipients" className="min-h-11" type="text" inputMode="email" autoComplete="off" value={recipients} onChange={(event) => setRecipients(event.target.value)} aria-describedby="amendment-send-recipients-hint" data-testid="amendment-send-recipients" />
-            <p id="amendment-send-recipients-hint" className="text-xs text-muted-foreground">
-              {t('recipientsHint')}
-            </p>
-          </div>
+          <RecipientsField
+            value={recipients}
+            onChange={(next) => {
+              setRecipientsEdited(true);
+              setRecipients(next);
+            }}
+            suggestions={appliedPrefill?.suggestions ?? []}
+            canSign
+            disabled={sending}
+            testId="amendment-send-recipients"
+          />
           <div className="space-y-1.5">
             <Label htmlFor="amendment-send-valid-until">{t('validUntil')}</Label>
             <Input id="amendment-send-valid-until" className="min-h-11" type="date" value={validUntil} onChange={(event) => setValidUntil(event.target.value)} data-testid="amendment-send-valid-until" />
@@ -106,6 +126,7 @@ export function AmendmentSendDialog({ projectId, amendment, disabled, onSent }: 
             </p>
           ) : null}
         </form>
+        <SendHistoryPanel docType="amendment" docId={amendment._id} className="border-t pt-3" />
         <DialogFooter>
           <Button type="button" variant="outline" className="min-h-11" onClick={() => setOpen(false)} data-testid="amendment-send-cancel">
             {t('cancel')}

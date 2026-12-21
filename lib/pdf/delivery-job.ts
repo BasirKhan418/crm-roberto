@@ -12,6 +12,7 @@ import mongoose from "mongoose";
 import ConnectDb from "@/db/connectDb";
 import Invoice from "@/db/models/Invoice";
 import { createActivityLog } from "@/db/repository/activity";
+import { markDocumentSend } from "@/db/repository/document-send";
 import { updateQuoteStatusById } from "@/db/repository/quote";
 import { loadTenantScope } from "@/lib/company-scope";
 import { sendInvoice, sendQuoteEmail } from "@/lib/email";
@@ -27,6 +28,8 @@ export async function sendDeliveryEmail(email: DeliveryEmail, pdfBuffer: Buffer)
 export async function recordDelivery(params: { tenant: TenantScope; companyId: string; userId: string; record: DocumentDeliveryJobData["record"]; after: DeliveryAfter; sentAt?: Date }): Promise<void> {
   await ConnectDb();
   const sentAt = params.sentAt ?? new Date();
+  // Client spec 21 Dec 2026 §1.3 (G3): the per-recipient send history.
+  await markDocumentSend(params.after.sendId, "sent");
   if (params.after.kind === "invoice") {
     const history = params.after.sendHistory;
     await Invoice.updateOne(scopedFilter(params.tenant, "userId", { _id: new mongoose.Types.ObjectId(params.after.invoiceId) }), {
@@ -53,6 +56,7 @@ export async function processDocumentDelivery(data: DocumentDeliveryJobData, opt
     await recordDelivery({ tenant, companyId: data.companyId, userId: data.userId, record: data.record, after: data.after });
     return { bytes: pdfBuffer.length };
   } catch (error) {
+    if (options.finalAttempt) await markDocumentSend(data.after.sendId, "failed", error instanceof Error ? error.message : null).catch(() => undefined);
     console.error(`[document-delivery] ${options.finalAttempt ? "FAILED (last attempt)" : "failed, will retry"}`, {
       record: data.record,
       companyId: data.companyId,

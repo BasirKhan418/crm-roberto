@@ -57,8 +57,8 @@ export type DeliveryEmail = { kind: "quote"; params: QuoteEmailParams } | { kind
 
 /** What the worker records once the email left (the inline path does the same in the route). */
 export type DeliveryAfter =
-  | { kind: "quote"; quoteId: string; markSent: boolean; activity: { sentTo: string; signatureTokenExpiry: string } }
-  | { kind: "invoice"; invoiceId: string; sendHistory: { sentBy: string | null; to: string[]; cc: string[] } };
+  | { kind: "quote"; quoteId: string; markSent: boolean; activity: { sentTo: string; signatureTokenExpiry: string }; sendId?: string | null }
+  | { kind: "invoice"; invoiceId: string; sendHistory: { sentBy: string | null; to: string[]; cc: string[] }; sendId?: string | null };
 
 export type DocumentDeliveryJobData = {
   companyId: string;

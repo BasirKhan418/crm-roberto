@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
+import { useDirtySnapshot, useUnsavedChangesGuard } from '@/hooks/useUnsavedChangesGuard';
 
 import { ArrowUpRightIcon, BanknoteIcon, BuildingIcon, CreditCardIcon, SaveIcon, ShieldCheckIcon, Trash2Icon, UploadIcon } from 'lucide-react';
 import Image from 'next/image';
@@ -455,7 +456,11 @@ export default function ProfilePage() {
     }
   }
 
-  async function saveProfile() {
+  // Client spec 21 Dec 2026 §1.1 (G1): leaving the profile with unsaved changes asks first.
+  const formSnapshot = useDirtySnapshot(form, loading ? null : 'loaded');
+  useUnsavedChangesGuard({ isDirty: formSnapshot.dirty, onSave: () => saveProfile() });
+
+  async function saveProfile(): Promise<boolean> {
     setSaving(true);
 
     try {
@@ -471,9 +476,12 @@ export default function ProfilePage() {
       }
 
       setExists(true);
+      formSnapshot.markClean();
       toast.success(t.saved);
+      return true;
     } catch (err) {
       toast.error(resolveTranslatedError(locale, err, t.saveFailed));
+      return false;
     } finally {
       setSaving(false);
     }

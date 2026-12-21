@@ -8,6 +8,8 @@
  */
 import { z } from "zod";
 
+import { SEND_CC_MAX } from "@/lib/send/recipients";
+
 import { AMENDMENT_DESCRIPTION_MAX, AMENDMENT_LINE_ACTIONS, AMENDMENT_STATUSES, AMENDMENT_TITLE_MAX } from "@/lib/construction/constants";
 import { createI18nKey as i18nKey } from "@/lib/i18n/messages";
 import { isDayString } from "@/lib/planning/constants";
@@ -117,6 +119,8 @@ export const sendAmendmentSchema = z
       .min(1, i18nKey("amendments.validation.recipientsRequired"))
       .max(AMENDMENT_RECIPIENTS_MAX, i18nKey("amendments.validation.tooManyRecipients"))
       .optional(),
+    // Client spec 21 Dec 2026 §1.3 (G3): copies (PDF only, no signing link); `recipients[0]` is the main recipient.
+    cc: z.array(z.string().trim().toLowerCase().email(i18nKey("amendments.validation.invalidEmail"))).max(SEND_CC_MAX, i18nKey("amendments.validation.tooManyRecipients")).optional(),
     message: z.preprocess(emptyToNull, z.string().trim().max(AMENDMENT_MESSAGE_MAX, i18nKey("amendments.validation.messageTooLong")).nullable().optional()),
     validUntil: z.preprocess(emptyToNull, day.nullable().optional()),
   })

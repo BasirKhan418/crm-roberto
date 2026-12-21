@@ -2,7 +2,8 @@ import dayjs from 'dayjs';
 import mongoose from 'mongoose';
 
 import { NOT_CREDIT_NOTE_FILTER } from '@/lib/invoices/kind';
-import { INVOICE_RECIPIENT_FIELDS, resolveInvoiceRecipientEmail, type InvoiceRecipientSource } from '@/lib/invoices/recipient';
+import { INVOICE_RECIPIENT_FIELDS, resolveInvoiceRecipients, type InvoiceRecipientSource } from '@/lib/invoices/recipient';
+import { markDocumentSend, prepareDocumentSend } from '@/db/repository/document-send';
 import ConnectDb from '@/db/connectDb';
 import CompanyProfile from '@/db/models/CompanyProfile';
 import { resolveCompanyOwnerUserId } from '@/db/repository/company-owner';
@@ -473,7 +474,9 @@ export async function runReminderPass(): Promise<ReminderPassTotals> {
         const lateFeeAmount = rendered.lateFeeAmountCents;
 
         // Client report B2: same recipient rule as the manual reminder (last send address, then current client e-mail).
-        const recipientEmail = await resolveInvoiceRecipientEmail(invoice);
+        // Client spec 21 Dec 2026 §1.3 (G3): back to the same main recipient and copies as the invoice.
+        const reminderRecipients = await resolveInvoiceRecipients(invoice);
+        const recipientEmail = reminderRecipients.to;
         if (!recipientEmail) {
           await buildSkipLog({
             userId: invoice.userId,
@@ -519,8 +522,11 @@ export async function runReminderPass(): Promise<ReminderPassTotals> {
             customFooter,
           });
 
+          const reminderSend = await prepareCronReminderSend(invoice, reminderRecipients, formalSubject);
           await sendFormalNotice({
             to: recipientEmail,
+            cc: reminderRecipients.cc,
+            pixelUrls: reminderSend?.pixelUrls,
             clientName: invoice.clientSnapshot?.fullName || 'Client',
             companyName,
             logoUrl: companyProfile?.logoUrl ?? null,
@@ -583,8 +589,11 @@ export async function runReminderPass(): Promise<ReminderPassTotals> {
             invoiceNumber: invoice.invoiceNumber,
           });
         } else {
+          const reminderSend = await prepareCronReminderSend(invoice, reminderRecipients, subject);
           await sendInvoiceReminder({
             to: recipientEmail,
+            cc: reminderRecipients.cc,
+            pixelUrls: reminderSend?.pixelUrls,
             clientName: invoice.clientSnapshot?.fullName || 'Client',
             companyName,
             logoUrl: companyProfile?.logoUrl ?? null,
@@ -677,4 +686,23 @@ export async function runReminderPass(): Promise<ReminderPassTotals> {
   }
 
   return totals;
+}
+
+/** Client spec 21 Dec 2026 §1.3 (G3): the automatic reminder in the invoice's send history (null when it cannot be recorded). */
+async function prepareCronReminderSend(invoice: { _id: unknown; companyId?: unknown; invoiceNumber?: string | null }, recipients: { to: string; cc: string[] }, subject: string) {
+  if (!invoice.companyId) return null;
+  try {
+    const prepared = await prepareDocumentSend({
+      companyId: String(invoice.companyId),
+      docType: 'reminder',
+      docId: String(invoice._id),
+      docNumber: invoice.invoiceNumber ?? null,
+      subject,
+      recipients: { to: recipients.to.toLowerCase(), cc: recipients.cc },
+    });
+    await markDocumentSend(prepared.sendId, 'sent');
+    return prepared;
+  } catch {
+    return null;
+  }
 }

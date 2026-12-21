@@ -40,6 +40,7 @@ import EmptyState from '@/components/ui/EmptyState';
 import ErrorMessage from '@/components/ui/ErrorMessage';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { useNavigationGuard } from '@/components/navigation/NavigationGuardProvider';
 
 // M06-D13: the M06 tabs load on demand, so they add nothing to the project page's first-load JS (Messages lazy-loads inside).
 const tabFallback = () => <Skeleton className="h-40 w-full" />;
@@ -102,6 +103,7 @@ export default function ProjectDetailPage() {
   const id = params?.id ?? null;
   const router = useRouter();
   const searchParams = useSearchParams();
+  const navigationGuard = useNavigationGuard();
   const { locale } = useLocale();
   const t = (key: string, vars?: Record<string, string | number>) => translate(locale, `projects.ui.${key}`, vars);
   const { user, loading: authLoading } = useAuthMe();
@@ -179,7 +181,8 @@ export default function ProjectDetailPage() {
   const setQueryParam = replaceQueryParam;
   const openTaskId = searchParams?.get('task') ?? null;
 
-  const selectTab = (next: string) => replaceQueryParam('tab', next === 'overview' ? null : next);
+  // Client spec 21 Dec 2026 §1.1 (G1): changing tab with unsaved changes in the current one asks first.
+  const selectTab = (next: string) => navigationGuard.requestLeave(() => replaceQueryParam('tab', next === 'overview' ? null : next));
 
   const linkableTypes: LinkType[] = (
     [

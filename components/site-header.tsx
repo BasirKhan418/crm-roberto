@@ -26,6 +26,7 @@ import {
 import { Separator } from "@/components/ui/separator"
 import { SidebarTrigger } from "@/components/ui/sidebar"
 import { useAuthMe } from "@/hooks/useAuthMe"
+import { useNavigationGuard } from "@/components/navigation/NavigationGuardProvider"
 import { userInitials as initialsOf } from "@/lib/user-initials"
 
 const NAVIGATION_STACK_KEY = "crm-navigation-stack"
@@ -101,6 +102,7 @@ function getBackFallbackHref(pathname: string): string {
 export function SiteHeader({ title = "Documents" }: { title?: string }) {
   const pathname = usePathname()
   const router = useRouter()
+  const navigationGuard = useNavigationGuard()
   const { user } = useAuthMe()
   const { locale } = useLocale()
   const t = headerMessages[locale]
@@ -137,6 +139,11 @@ export function SiteHeader({ title = "Documents" }: { title?: string }) {
   }, [pathname])
 
   function handleBack() {
+    // Client spec 21 Dec 2026 §1.1: the Back button asks first when the screen has unsaved changes.
+    navigationGuard.requestLeave(goBack)
+  }
+
+  function goBack() {
     const stack = readNavigationStack()
 
     if (stack.length > 1) {

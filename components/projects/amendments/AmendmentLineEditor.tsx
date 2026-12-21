@@ -2,6 +2,8 @@
 
 import { useRef, useState } from 'react';
 
+import { useUnsavedChangesGuard } from '@/hooks/useUnsavedChangesGuard';
+
 import { CheckIcon, Loader2Icon, PlusIcon, Trash2Icon } from 'lucide-react';
 
 import { SignedCents, useAmendmentUiText } from '@/components/projects/amendments/amendment-shared';
@@ -67,32 +69,44 @@ export function AmendmentLineEditor({
     onStateChange(next);
   }
 
-  async function save(next: EditorLine[], run: number) {
+  async function save(next: EditorLine[], run: number): Promise<boolean> {
     const bodies = toLineBodies(next);
-    if (!bodies.ok) return;
+    if (!bodies.ok) return false;
     const body = { lines: bodies.lines };
     const parsed = updateAmendmentSchema.safeParse(body);
     if (!parsed.success) {
       const issue = parsed.error.issues[0];
       setLineError({ index: Number(issue?.path[1] ?? 0), field: String(issue?.path[2] ?? ''), message: apiMessageText(locale, issue?.message) });
       report('error');
-      return;
+      return false;
     }
     const result = await patchAmendment(projectId, amendment._id, body);
-    if (run !== sequence.current) return; // a newer edit is on its way
+    if (run !== sequence.current) return true; // a newer edit is on its way
     if (!result.ok) {
       const first = result.errors?.[0];
       const field = first?.field ?? '';
       const match = /^lines\.(\d+)\.(\w+)/.exec(field);
       setLineError({ index: match ? Number(match[1]) : -1, field: match ? match[2] : '', message: apiMessageText(locale, first?.message ?? result.message) });
       report('error');
-      return;
+      return false;
     }
     setLineError(null);
     setServerLines(result.data.item.lines);
     onServer(result.data.item, result.data.contractPreview);
     report('saved');
+    return true;
   }
+
+  // Client spec 21 Dec 2026 §1.1 (G1): lines are autosaved; leaving before the save went through asks first,
+  // and « Enregistrer et quitter » saves at once.
+  useUnsavedChangesGuard({
+    isDirty: state === 'saving' || state === 'error',
+    onSave: () => {
+      if (timer.current) clearTimeout(timer.current);
+      sequence.current += 1;
+      return save(lines, sequence.current);
+    },
+  });
 
   function update(next: EditorLine[]) {
     setLines(next);

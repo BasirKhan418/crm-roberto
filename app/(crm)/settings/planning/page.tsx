@@ -1,6 +1,7 @@
 'use client';
 
 import { useMemo, useState, type FormEvent } from 'react';
+import { useDirtySnapshot, useUnsavedChangesGuard } from '@/hooks/useUnsavedChangesGuard';
 
 import Link from 'next/link';
 import useSWR from 'swr';
@@ -142,8 +143,12 @@ function GeneralSettings({
   const [saving, setSaving] = useState(false);
   const disabled = !canManage || saving;
 
-  async function save(event: FormEvent) {
-    event.preventDefault();
+  // Client spec 21 Dec 2026 §1.1 (G1).
+  const generalSnapshot = useDirtySnapshot({ workingDays, dayStart, dayEnd, showWeekend, departments, birthdays, categories }, 'loaded');
+  useUnsavedChangesGuard({ isDirty: canManage && generalSnapshot.dirty, onSave: () => save() });
+
+  async function save(event?: FormEvent): Promise<boolean> {
+    event?.preventDefault();
     setSaving(true);
     const result = await sendBusinessRequest(PLANNING_SETTINGS_KEY, 'PATCH', {
       workingDays: [...workingDays].sort(),
@@ -158,11 +163,13 @@ function GeneralSettings({
     if (!result.ok) {
       setErrors(Object.fromEntries(Object.entries(apiFieldErrors(locale, result.errors)).map(([field, message]) => [field.split('.')[0], message])));
       toast.error(apiMessageText(locale, result.message));
-      return;
+      return false;
     }
     setErrors({});
+    generalSnapshot.markClean();
     toast.success(t('saved'));
     await onSaved();
+    return true;
   }
 
   const error = (key: string) => (errors[key] ? <p className="text-xs text-destructive" role="alert">{errors[key]}</p> : null);
@@ -524,17 +531,20 @@ function PersonRow({ person, departments, onChanged }: { person: Person; departm
   const [error, setError] = useState<string | null>(null);
   const dirty = jobTitle !== (person.jobTitle ?? '') || department !== (person.departmentKey ?? '') || birthDate !== (person.birthDate ?? '');
 
-  async function save() {
+  useUnsavedChangesGuard({ isDirty: dirty, onSave: () => save() });
+
+  async function save(): Promise<boolean> {
     setPending(true);
     const result = await sendBusinessRequest(`/api/settings/users/${person._id}/planning-profile`, 'PATCH', { jobTitle, departmentKey: department || null, birthDate: birthDate || null });
     setPending(false);
     if (!result.ok) {
       const fields = apiFieldErrors(locale, result.errors);
       setError(fields.birthDate ?? fields.jobTitle ?? apiMessageText(locale, result.message));
-      return;
+      return false;
     }
     toast.success(t('saved'));
     await onChanged();
+    return true;
   }
 
   return (

@@ -62,3 +62,30 @@ export async function resolveInvoiceRecipientEmail(invoice: InvoiceRecipientSour
 export function isValidRecipientEmail(value: string | null | undefined): boolean {
   return Boolean(clean(value));
 }
+
+/**
+ * Client spec 21 Dec 2026 §1.3 (G3): reminders go back to the same recipients as the invoice — the main recipient
+ * and the copies of the last send (shared send window history, else the invoice's own send history). An address
+ * typed for this reminder replaces the main recipient; the copies are kept.
+ */
+export async function resolveInvoiceRecipients(
+  invoice: InvoiceRecipientSource & { _id?: mongoose.Types.ObjectId | string | null },
+  override?: string | null
+): Promise<{ to: string; cc: string[] }> {
+  let last: { to: string; cc: string[] } | null = null;
+  if (invoice._id && invoice.companyId) {
+    const { lastSendRecipients } = await import('@/db/repository/document-send');
+    last = await lastSendRecipients(String(invoice.companyId), ['invoice', 'reminder'], String(invoice._id));
+  }
+  if (!last) {
+    const history = [...(invoice.sendHistory ?? [])].sort((a, b) => new Date(b.sentAt ?? 0).getTime() - new Date(a.sentAt ?? 0).getTime());
+    const entry = history.find((item) => (item.to ?? []).some((email) => clean(email))) as { to?: string[] | null; cc?: string[] | null } | undefined;
+    if (entry) {
+      const to = (entry.to ?? []).map(clean).filter(Boolean);
+      last = { to: to[0], cc: [...to.slice(1), ...(entry.cc ?? []).map(clean).filter(Boolean)] };
+    }
+  }
+  const to = clean(override) || last?.to || (await resolveInvoiceRecipientEmail(invoice));
+  const cc = [...new Set((last?.cc ?? []).map((email) => email.toLowerCase()))].filter((email) => email && email !== to.toLowerCase());
+  return { to, cc };
+}

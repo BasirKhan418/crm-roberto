@@ -3,6 +3,7 @@
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
+import { useNavigationGuard } from '@/components/navigation/NavigationGuardProvider';
 
 import { ArrowLeftIcon, Loader2Icon, Trash2Icon } from 'lucide-react';
 import { toast } from 'sonner';
@@ -48,6 +49,7 @@ const MOVABLE = CLAIM_STATUSES.filter((status) => !(CLAIM_DECISION_STATUSES as r
  * chronological history with internal notes. Documents and billing come as extra tabs.
  */
 export function ClaimDetail({ id, rights, extraTabs = () => [] }: { id: string; rights: ClaimRights; extraTabs?: (claim: ClaimItem, refresh: () => void) => ClaimExtraTab[] }) {
+  const navigationGuard = useNavigationGuard();
   const { locale } = useLocale();
   const t = claimText(locale);
   const router = useRouter();
@@ -138,7 +140,7 @@ export function ClaimDetail({ id, rights, extraTabs = () => [] }: { id: string; 
 
       <DecisionSummary claim={claim} locale={locale} />
 
-      <Tabs value={tab} onValueChange={setTab}>
+      <Tabs value={tab} onValueChange={(next) => navigationGuard.requestLeave(() => setTab(next as typeof tab))}>
         <div className="overflow-x-auto">
           <TabsList className="h-auto! w-max">
             {[{ value: 'overview', label: t('tabs.overview') }, ...extra.map(({ value, label }) => ({ value, label })), { value: 'history', label: t('tabs.history') }].map((item) => (

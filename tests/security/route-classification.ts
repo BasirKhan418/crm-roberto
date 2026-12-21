@@ -475,6 +475,10 @@ export const ROUTE_CLASSIFICATION: Record<string, RouteClass> = {
   "/api/projects/[id]/amendments/[amendmentId]/pdf": "company",
   // Client report 17 Dec 2026 (I16): company logos and catalogue files read from storage (public-area keys only).
   "/api/public/asset/[...key]": "public",
+  // Client spec 21 Dec 2026 §1.3 (G3): shared send window — history, pre-fill, per-recipient "opened" image.
+  "/api/document-sends": "company",
+  "/api/send/prefill": "company",
+  "/api/public/mail-open/[token]": "public-token",
   "/api/public/amendment/[token]": "public-token",
   "/api/public/amendment/[token]/accept": "public-token",
   "/api/public/amendment/[token]/refuse": "public-token",

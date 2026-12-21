@@ -13,6 +13,7 @@ import { TrialUpsellListener } from '@/components/trial/trial-upsell-listener';
 import { CrmWorkspaceGuard } from '@/components/workspace-guard';
 import FirstVisitGuide from '@/components/onboarding/first-visit-guide';
 import { SiteHeader } from '@/components/site-header';
+import { NavigationGuardProvider } from '@/components/navigation/NavigationGuardProvider';
 import { SidebarInset, SidebarProvider } from '@/components/ui/sidebar';
 import { cn } from '@/lib/utils';
 
@@ -75,6 +76,8 @@ export function CrmFrame({ children, page }: { children: ReactNode; page?: CrmPa
 
   return (
     <CrmFrameContext.Provider value={reportPage}>
+      {/* Client spec 21 Dec 2026 §1.1: unsaved changes are protected on every way out of a screen. */}
+      <NavigationGuardProvider>
       <CompanyTerms />
       <CrmWorkspaceGuard />
       <FeedbackProvider>
@@ -113,6 +116,7 @@ export function CrmFrame({ children, page }: { children: ReactNode; page?: CrmPa
         </SidebarInset>
       </SidebarProvider>
       </FeedbackProvider>
+      </NavigationGuardProvider>
     </CrmFrameContext.Provider>
   );
 }

@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 
-import { AlertTriangleIcon, ArrowLeftIcon, NotebookTextIcon, PackageIcon, ReceiptTextIcon, TagIcon, UserRoundIcon } from 'lucide-react';
+import { ArrowLeftIcon, NotebookTextIcon, PackageIcon, ReceiptTextIcon, TagIcon, UserRoundIcon } from 'lucide-react';
 import { toast } from 'sonner';
 
 import ClientPicker from '@/components/quotes/ClientPicker';
@@ -17,14 +17,9 @@ import { quoteSubjectPlaceholder } from '@/lib/industry/quote-subject';
 import { useCompanyDefaults, type CompanyDefaultsResponse } from '@/hooks/useCompanyDefaults';
 import { hasModuleActionAccess } from '@/lib/route-access';
 import { Button } from '@/components/ui/button';
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from '@/components/ui/dialog';
+import { AbandonFormDialog } from '@/components/navigation/AbandonFormDialog';
+import { useUnsavedChangesGuard } from '@/hooks/useUnsavedChangesGuard';
+import { translate } from '@/lib/i18n/messages';
 import ErrorMessage from '@/components/ui/ErrorMessage';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -186,11 +181,7 @@ export default function QuoteForm({ mode, quote, defaultClientId, defaultVehicle
   const [appliedDefaults, setAppliedDefaults] = useState<CompanyDefaultsResponse | null>(null);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [apiError, setApiError] = useState<string | null>(null);
-  const [leaveDialogOpen, setLeaveDialogOpen] = useState(false);
-  const [pendingNavUrl, setPendingNavUrl] = useState('/quotes');
 
-  const savedRef = useRef(false);
-  const isDirtyRef = useRef(false);
   const initialStateRef = useRef({
     clientId: quote?.clientId ?? defaultClientId ?? '',
     subject: quote?.subject ?? '',
@@ -310,47 +301,12 @@ export default function QuoteForm({ mode, quote, defaultClientId, defaultVehicle
     return false;
   }, [clientId, subject, lineItems, notes, paymentTerms, validityDaysInput, customFields, vehicle, terms]);
 
-  // Keep isDirtyRef in sync so event listeners always read latest value
-  useEffect(() => {
-    isDirtyRef.current = isDirty;
-  }, [isDirty]);
-
-  // Block browser tab close / refresh when there are unsaved changes
-  useEffect(() => {
-    function handleBeforeUnload(e: BeforeUnloadEvent) {
-      if (!isDirtyRef.current || savedRef.current) return;
-      e.preventDefault();
-      e.returnValue = '';
-    }
-    window.addEventListener('beforeunload', handleBeforeUnload);
-    return () => window.removeEventListener('beforeunload', handleBeforeUnload);
-  }, []);
-
-  // Intercept the browser back button
-  useEffect(() => {
-    window.history.pushState({ __quoteGuard: true }, '');
-
-    function handlePopState() {
-      if (isDirtyRef.current && !savedRef.current) {
-        // Re-push the guard entry so the URL stays the same
-        window.history.pushState({ __quoteGuard: true }, '');
-        setPendingNavUrl('/quotes');
-        setLeaveDialogOpen(true);
-      }
-    }
-
-    window.addEventListener('popstate', handlePopState);
-    return () => window.removeEventListener('popstate', handlePopState);
-  }, []);
+  // Client spec 21 Dec 2026 §1.1 (G1): the CRM-wide guard protects every way out of the form.
+  const leaveGuard = useUnsavedChangesGuard({ isDirty, onSave: () => saveQuote(false, true) });
+  const [abandonOpen, setAbandonOpen] = useState(false);
 
   function requestNavigate(url: string) {
-    if (isDirty) {
-      setPendingNavUrl(url);
-      setLeaveDialogOpen(true);
-    } else {
-      savedRef.current = true;
-      router.push(url);
-    }
+    leaveGuard.guardedPush(url);
   }
 
   function validate() {
@@ -392,9 +348,10 @@ export default function QuoteForm({ mode, quote, defaultClientId, defaultVehicle
       .map(([field, key]) => [field.slice('terms.'.length), key])
   );
 
-  async function saveQuote(sendAfterSave: boolean) {
+  /** `leaving`: called by « Enregistrer et quitter » — save only, the guard then goes where the user clicked. */
+  async function saveQuote(sendAfterSave: boolean, leaving = false): Promise<boolean> {
     if (!validate()) {
-      return;
+      return false;
     }
 
     setApiError(null);
@@ -442,20 +399,20 @@ export default function QuoteForm({ mode, quote, defaultClientId, defaultVehicle
 
       if (sendAfterSave && quoteId) {
         toast.success(t.saveAndSendSuccess);
-        savedRef.current = true;
-        setLeaveDialogOpen(false);
+        leaveGuard.allowLeave();
         router.push(`/quotes/${quoteId}?send=1`);
-        return;
+        return true;
       }
 
       const successMessage = mode === 'edit' ? t.saveChangesSuccess : t.saveDraftSuccess;
 
       toast.success(successMessage);
-      savedRef.current = true;
-      setLeaveDialogOpen(false);
-      router.push('/quotes');
+      leaveGuard.allowLeave();
+      if (!leaving) router.push('/quotes');
+      return true;
     } catch (saveError) {
       setApiError(saveError instanceof Error ? saveError.message : t.saveFailed);
+      return false;
     } finally {
       setSubmitting(false);
     }
@@ -636,6 +593,10 @@ export default function QuoteForm({ mode, quote, defaultClientId, defaultVehicle
           </>
         ) : (
           <>
+            {/* Client spec 21 Dec 2026 §1.2 (G2): « Annuler » next to the save buttons. */}
+            <Button type="button" variant="ghost" className={saveButtonClass} disabled={submitting} onClick={() => setAbandonOpen(true)} data-testid="quote-form-cancel">
+              {translate(locale, 'abandonForm.cancel')}
+            </Button>
             <Button type="button" variant="outline" className={saveButtonClass} disabled={submitting} onClick={() => saveQuote(false)}>
               {submitting ? t.saving : t.saveDraft}
             </Button>
@@ -646,50 +607,15 @@ export default function QuoteForm({ mode, quote, defaultClientId, defaultVehicle
         )}
       </div>
 
-      <Dialog open={leaveDialogOpen} onOpenChange={setLeaveDialogOpen}>
-        <DialogContent className="sm:max-w-sm">
-          <DialogHeader>
-            <DialogTitle className="flex items-center gap-2">
-              <AlertTriangleIcon className="size-5 text-amber-500" />
-              {t.unsavedTitle}
-            </DialogTitle>
-            <DialogDescription>{t.unsavedDescription}</DialogDescription>
-          </DialogHeader>
-          <DialogFooter className="flex flex-col gap-2">
-            <Button
-              type="button"
-              className="w-full"
-              disabled={submitting}
-              onClick={() => {
-                setLeaveDialogOpen(false);
-                saveQuote(false);
-              }}
-            >
-              {submitting ? t.saving : t.unsavedSaveDraft}
-            </Button>
-            <Button
-              type="button"
-              variant="outline"
-              className="w-full"
-              onClick={() => setLeaveDialogOpen(false)}
-            >
-              {t.unsavedStay}
-            </Button>
-            <Button
-              type="button"
-              variant="ghost"
-              className="w-full text-destructive hover:text-destructive"
-              onClick={() => {
-                savedRef.current = true;
-                setLeaveDialogOpen(false);
-                router.push(pendingNavUrl);
-              }}
-            >
-              {t.unsavedLeave}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+      <AbandonFormDialog
+        open={abandonOpen}
+        onOpenChange={setAbandonOpen}
+        documentKind="quote"
+        onConfirm={() => {
+          leaveGuard.allowLeave();
+          router.push(mode === 'edit' && quote?._id ? `/quotes/${quote._id}` : '/quotes');
+        }}
+      />
     </section>
   );
 }

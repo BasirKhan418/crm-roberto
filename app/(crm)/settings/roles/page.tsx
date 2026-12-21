@@ -1,6 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useDirtySnapshot, useUnsavedChangesGuard } from '@/hooks/useUnsavedChangesGuard';
 import { Loader2, RefreshCcw, Save } from 'lucide-react';
 import { toast } from 'sonner';
 
@@ -208,7 +209,11 @@ export default function SettingsRolesPage() {
     }
   }, [authLoading, loadMatrix, role, user?.featureFlags?.advancedRoles]);
 
-  async function saveMatrix() {
+  const rolesSnapshot = useDirtySnapshot(rows, loading ? null : role);
+  // Client spec 21 Dec 2026 §1.1 (G1): leaving with unsaved changes asks first.
+  const rolesGuard = useUnsavedChangesGuard({ isDirty: rolesSnapshot.dirty, onSave: () => saveMatrix() });
+
+  async function saveMatrix(): Promise<boolean> {
     setSaving(true);
     try {
       const response = await fetch('/api/settings/role-matrix', {
@@ -222,9 +227,12 @@ export default function SettingsRolesPage() {
       }
 
       broadcastAuthRefresh();
+      rolesSnapshot.markClean();
       toast.success(t.saveSuccess);
+      return true;
     } catch (error) {
       toast.error(error instanceof Error ? error.message : t.saveError);
+      return false;
     } finally {
       setSaving(false);
     }
@@ -256,7 +264,7 @@ export default function SettingsRolesPage() {
         <CardContent className="space-y-4">
           <div className="max-w-sm space-y-1.5">
             <Label>{t.role}</Label>
-            <Select value={role} onValueChange={(value) => setRole(value as (typeof editableRoles)[number])}>
+            <Select value={role} onValueChange={(value) => rolesGuard.requestLeave(() => setRole(value as (typeof editableRoles)[number]))}>
               <SelectTrigger>
                 <SelectValue placeholder={t.role} />
               </SelectTrigger>

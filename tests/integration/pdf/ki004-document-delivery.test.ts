@@ -154,8 +154,9 @@ describe("invoice send", () => {
     expect((await Invoice.findOne({ _id: invoice._id }).lean())?.sentAt).toBeNull();
 
     await processDocumentDelivery(queued[0]);
-    expect(getOutbox()[0]).toMatchObject({ to: ["a@delivery.test", "b@delivery.test"] });
-    expect(getOutbox()[0].attachments[0]).toMatchObject({ filename: "FAC-2026-007.pdf", contentType: "application/pdf" });
+    // Client spec 21 Dec 2026 §1.3 (G3): one e-mail per address (per-recipient "opened" in the send history).
+    expect(getOutbox().map((mail) => mail.to)).toEqual([["a@delivery.test"], ["b@delivery.test"]]);
+    for (const mail of getOutbox()) expect(mail.attachments[0]).toMatchObject({ filename: "FAC-2026-007.pdf", contentType: "application/pdf" });
     const stored = await Invoice.findOne({ _id: invoice._id }).lean();
     expect(stored?.sentAt).toBeTruthy();
     expect(stored?.sendHistory?.[0]).toMatchObject({ to: ["a@delivery.test", "b@delivery.test"], cc: [] });
