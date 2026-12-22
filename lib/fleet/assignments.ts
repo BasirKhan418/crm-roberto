@@ -78,6 +78,12 @@ export async function currentAssignments(companyIdLike: IdLike, rows: Array<{ _i
   );
 }
 
+/** The vehicle / equipment belongs to the caller's company (another company's id, or an unknown one, answers 404). */
+export async function fleetResourceExists(companyIdLike: IdLike, resourceId: string): Promise<boolean> {
+  if (!isId(resourceId)) return false;
+  return Boolean(await WorkshopResource.exists({ _id: oid(resourceId), companyId: oid(companyIdLike) }));
+}
+
 export async function listFleetAssignments(companyIdLike: IdLike, resourceId: string): Promise<FleetAssignmentView[]> {
   if (!isId(resourceId)) return [];
   const companyId = oid(companyIdLike);

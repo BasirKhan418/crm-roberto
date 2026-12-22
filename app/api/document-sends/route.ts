@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import mongoose from "mongoose";
 
 import { listDocumentSends } from "@/db/repository/document-send";
-import { authorizeCompanyRoute } from "@/lib/company-route-access";
+import { authorizeCompanyRoute, authorizeSelfRoute } from "@/lib/company-route-access";
 import { createI18nKey } from "@/lib/i18n/messages";
 import { internalError } from "@/lib/projects/http";
 import { SEND_DOC_MODULE, SEND_HISTORY_GROUP } from "@/lib/send/doc-modules";
@@ -14,6 +14,9 @@ import { SEND_DOC_TYPES, type SendDocType } from "@/lib/send/recipients";
  */
 export async function GET(request: NextRequest) {
   try {
+    // Signed in and company active first (401 / 403), then the parameters, then the document's module right.
+    const session = await authorizeSelfRoute();
+    if (!session.success) return session.response;
     const docType = request.nextUrl.searchParams.get("docType") as SendDocType | null;
     const docId = request.nextUrl.searchParams.get("docId") ?? "";
     if (!docType || !SEND_DOC_TYPES.includes(docType) || !mongoose.isValidObjectId(docId)) {

@@ -39,9 +39,12 @@ export function offerComplete(offer: OfferInput["offer"], quantities: readonly n
 }
 
 export function offerBadges(entries: readonly OfferInput[], quantities: readonly number[], neededBy: string | null): Map<string, OfferBadges> {
-  const answered = entries.filter((entry) => entry.offer && entry.status !== "declined");
-  const totals = new Map(answered.map((entry) => [entry.supplierId, offerTotal(entry.offer, quantities)]));
-  const complete = new Map(answered.map((entry) => [entry.supplierId, offerComplete(entry.offer, quantities)]));
+  // Every card keeps its own figures (a refused offer still shows its price); only the comparison
+  // badges leave refused offers out.
+  const withOffer = entries.filter((entry) => entry.offer);
+  const answered = withOffer.filter((entry) => entry.status !== "declined");
+  const totals = new Map(withOffer.map((entry) => [entry.supplierId, offerTotal(entry.offer, quantities)]));
+  const complete = new Map(withOffer.map((entry) => [entry.supplierId, offerComplete(entry.offer, quantities)]));
   const priced = answered.filter((entry) => typeof totals.get(entry.supplierId) === "number" && complete.get(entry.supplierId));
   const dated = answered.filter((entry) => entry.offer?.deliveryDate);
   // Badges need a comparison: one offer alone is neither « le plus rapide » nor « le moins cher ».
@@ -63,7 +66,7 @@ export function offerBadges(entries: readonly OfferInput[], quantities: readonly
 }
 
 /** « Envoyée (1/3 réponses) »: a supplier has answered when its card holds an offer (PDF read or typed in). */
-export function answeredCount(entries: ReadonlyArray<{ offer: unknown }>): number {
+export function answeredCount(entries: ReadonlyArray<{ offer?: unknown }>): number {
   return entries.filter((entry) => Boolean(entry.offer)).length;
 }
 

@@ -78,8 +78,8 @@ export async function renderSendEmailTemplate(params: {
 }): Promise<{ subject: string | null; body: string | null }> {
   const { emailTemplates } = await loadCompanySettingsView(params.companyId);
   const template = emailTemplates[params.kind];
-  const subject = localizedOrNull(template.subject, params.locale);
-  const body = localizedOrNull(template.body, params.locale);
+  const subject = localizedOrNull(template?.subject, params.locale);
+  const body = localizedOrNull(template?.body, params.locale);
   return {
     subject: subject ? substituteTemplate(subject, params.values).replace(/\s*\n\s*/g, " ").trim() : null,
     body: body
@@ -123,8 +123,8 @@ export async function previewSendEmailTemplate(params: {
 }): Promise<{ subject: string | null; body: string | null }> {
   const { emailTemplates } = await loadCompanySettingsView(params.companyId);
   const template = emailTemplates[params.kind];
-  const subject = localizedOrNull(template.subject, params.locale);
-  const body = localizedOrNull(template.body, params.locale);
+  const subject = localizedOrNull(template?.subject, params.locale);
+  const body = localizedOrNull(template?.body, params.locale);
   const values = { ...params.values, link: "{{link}}" };
   return {
     subject: subject ? substituteTemplate(subject, values).replace(/\s*\n\s*/g, " ").trim() : null,

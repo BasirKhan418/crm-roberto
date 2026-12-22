@@ -62,6 +62,8 @@ const M07_ROUTES: Record<string, Declared> = {
   "/api/projects/[id]/billing/schedule/[entryId]/skip": { kind: "company", gate: "billingProjectGate", handlers: { POST: g("invoices", "create") } },
   // Test report C6: release of the retenue de garantie.
   "/api/projects/[id]/billing/retention/release": { kind: "company", gate: "billingProjectGate", handlers: { POST: g("invoices", "manage") } },
+  // Client spec 21 Dec 2026 §4.1: « Demander la libération » (the prepared e-mail to the client).
+  "/api/projects/[id]/billing/retention/request-release": { kind: "company", gate: "billingProjectGate", handlers: { POST: g("invoices", "manage") } },
   "/api/invoices/[id]/credit-note": { kind: "company", gate: null, handlers: { POST: g("invoices", "manage", false) } },
   "/api/invoices/[id]/credit-note/preview": { kind: "company", gate: null, handlers: { GET: g("invoices", "manage", false), POST: g("invoices", "manage", false) } },
   "/api/cron/invoice-schedule": { kind: "cron", methods: ["GET", "POST"] },

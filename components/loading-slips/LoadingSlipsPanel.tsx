@@ -10,6 +10,7 @@ import { useLocale } from '@/components/providers/locale-provider';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { translate } from '@/lib/i18n/messages';
+import { quantityWithUnit } from '@/lib/materials/packs';
 
 export type LoadingSlipItem = {
   _id: string;
@@ -97,7 +98,7 @@ export function LoadingSlipsPanel({ projectId, projectLabel, canRecord }: { proj
           <ul className="mt-1 flex flex-wrap gap-2" data-testid="loading-slips-on-site">
             {data!.onSite.map((row) => (
               <li key={row.materialId} className="rounded-lg border px-2 py-1 text-sm">
-                {row.name} · <span className="font-medium tabular-nums">{qtyText(row.quantity, locale)}</span> {row.unit}
+                {row.name} · <span className="font-medium tabular-nums">{quantityWithUnit(row.quantity, row.unit, locale === 'fr' ? 'fr' : 'en')}</span>
               </li>
             ))}
           </ul>
@@ -119,7 +120,7 @@ export function LoadingSlipsPanel({ projectId, projectLabel, canRecord }: { proj
               </div>
               <p className="text-muted-foreground">
                 {slip.lines
-                  .map((line) => `${line.name} : ${qtyText(line.quantity, locale)} ${line.unit}${line.unitInput === 'pack' && line.packCount ? ` (${t('packsCount', { count: qtyText(line.packCount, locale) })})` : ''}`)
+                  .map((line) => `${line.name} : ${quantityWithUnit(line.quantity, line.unit, locale === 'fr' ? 'fr' : 'en')}${line.unitInput === 'pack' && line.packCount ? ` (${t('packsCount', { count: qtyText(line.packCount, locale) })})` : ''}`)
                   .join(' · ')}
               </p>
               {slip.note ? <p className="text-xs text-muted-foreground">{slip.note}</p> : null}

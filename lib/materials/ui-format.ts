@@ -3,6 +3,7 @@
  * the English way ("12,5" and "12.5"), quantity formatting, requirement progress and stock badges.
  * Quantities carry at most 3 decimals (roundQty), money at most 2 (euros).
  */
+import { pluralUnit } from "@/lib/materials/packs";
 import { roundQty } from "@/lib/money";
 import { parseDecimalInput } from "@/lib/tenders/review-editor";
 import { looksLikeQuantity } from "@/lib/units/catalog";
@@ -63,7 +64,8 @@ export function displayUnit(unit: string | null | undefined): string {
 /** "12,5 m²": quantity and unit. */
 export function formatQuantityWithUnit(locale: UiLocale, value: number | null | undefined, unit: string | null | undefined): string {
   const quantity = formatQuantity(locale, value);
-  return unit ? `${quantity} ${unit}` : quantity;
+  // « 48 tubes », not « 48 tube » (client spec 21 Dec 2026 re-test); m², ml, kg… never change.
+  return unit ? `${quantity} ${pluralUnit(unit, Number(value) || 0, locale)}` : quantity;
 }
 
 /** Remaining quantity of a purchase-order line (never negative; an over-delivery leaves 0). */

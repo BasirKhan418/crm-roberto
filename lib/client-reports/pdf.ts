@@ -11,7 +11,6 @@ import Client from "@/db/models/Client";
 import Project from "@/db/models/Project";
 import { clientReportPhotos, type ClientReportView } from "@/db/repository/client-progress-report";
 import { finalizeCompanyPdf } from "@/db/repository/trial-documents";
-import { formatStructuredAddress } from "@/lib/address";
 import { dayText } from "@/lib/client-reports/helpers";
 import { translate, type TranslationLocale } from "@/lib/i18n/messages";
 import { ClientProgressReportPdf, type ClientReportPdfData } from "@/lib/pdf/ClientProgressReportPdf";

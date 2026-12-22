@@ -1,7 +1,7 @@
 'use client';
 
 import { useRouter } from 'next/navigation';
-import { useEffect, useState, type FormEvent } from 'react';
+import { useState, type FormEvent } from 'react';
 
 import { Loader2Icon, PlusIcon, SendIcon, Trash2Icon, XIcon } from 'lucide-react';
 import { toast } from 'sonner';
@@ -66,11 +66,9 @@ export function NewPriceRequestDialog({ open, onOpenChange, prefill, projectId: 
   const { data: template } = useSWR<{ template: { subject: string; body: string } }>(open ? `/api/price-requests/email-template?locale=${lang}` : null, fetchJson, { revalidateOnFocus: false });
   const [subject, setSubject] = useState<string | null>(null);
   const [message, setMessage] = useState<string | null>(null);
-  useEffect(() => {
-    // The company's « Demande de prix » text, editable here before sending.
-    if (template?.template && subject === null) setSubject(template.template.subject);
-    if (template?.template && message === null) setMessage(template.template.body);
-  }, [template, subject, message]);
+  // The company's « Demande de prix » text, shown until the user edits it.
+  const subjectText = subject ?? template?.template?.subject ?? '';
+  const messageText = message ?? template?.template?.body ?? '';
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [saving, setSaving] = useState(false);
 
@@ -100,8 +98,8 @@ export function NewPriceRequestDialog({ open, onOpenChange, prefill, projectId: 
         };
       }),
       suppliers: suppliers.map((entry) => ({ supplierId: entry.supplierId, email: entry.email })),
-      subject,
-      message,
+      subject: subjectText,
+      message: messageText,
     };
     const check = createPriceRequestSchema.safeParse(body);
     if (!check.success) {
@@ -273,11 +271,11 @@ export function NewPriceRequestDialog({ open, onOpenChange, prefill, projectId: 
 
           <div className="space-y-1.5">
             <Label htmlFor="pr-subject">{t('subject')}</Label>
-            <Input id="pr-subject" maxLength={300} value={subject ?? ''} onChange={(event) => setSubject(event.target.value)} data-testid="price-request-subject" />
+            <Input id="pr-subject" maxLength={300} value={subjectText} onChange={(event) => setSubject(event.target.value)} data-testid="price-request-subject" />
           </div>
           <div className="space-y-1.5">
             <Label htmlFor="pr-message">{t('message')}</Label>
-            <Textarea id="pr-message" rows={6} maxLength={5000} value={message ?? ''} onChange={(event) => setMessage(event.target.value)} data-testid="price-request-message" />
+            <Textarea id="pr-message" rows={6} maxLength={5000} value={messageText} onChange={(event) => setMessage(event.target.value)} data-testid="price-request-message" />
             <p className="text-xs text-muted-foreground">{t('messageHint')}</p>
           </div>
           {errors.form ? (

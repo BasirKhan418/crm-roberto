@@ -25,7 +25,7 @@ import { useIsMobile } from '@/hooks/use-mobile';
 import { useMaterials, useRefreshMaterials, type MaterialItem } from '@/hooks/useMaterials';
 import { translate } from '@/lib/i18n/messages';
 import type { MaterialsUiAccess } from '@/lib/materials/ui-access';
-import { formatPackBreakdown, hasPack, suggestedRefill } from '@/lib/materials/packs';
+import { formatPackBreakdown, hasPack, packsText, quantityWithUnit, suggestedRefill } from '@/lib/materials/packs';
 import { formatQuantity, formatQuantityWithUnit } from '@/lib/materials/ui-format';
 import { cn } from '@/lib/utils';
 import { looksLikeQuantity } from '@/lib/units/catalog';
@@ -60,16 +60,13 @@ export function MaterialsWorkspace({ access, canPickSupplier, canOrder = false }
   const [sort, setSort] = useState<SortKey>('name');
   const [searchInput, setSearchInput] = useState('');
   const [search, setSearch] = useState('');
-  const [lowStock, setLowStock] = useState(false);
+  // The low-stock notification links to /materials?lowStock=true: open the list on that filter (the workspace mounts
+  // in the browser, once the user is loaded).
+  const [lowStock, setLowStock] = useState(() => typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('lowStock') === 'true');
   const [activeFilter, setActiveFilter] = useState<'true' | 'false' | ''>('true');
   const [page, setPage] = useState(1);
   const [dialog, setDialog] = useState<Dialog>(null);
   const refresh = useRefreshMaterials();
-
-  // The low-stock notification links to /materials?lowStock=true: open the list on that filter.
-  useEffect(() => {
-    if (new URLSearchParams(window.location.search).get('lowStock') === 'true') setLowStock(true);
-  }, []);
 
   useEffect(() => {
     const timer = window.setTimeout(() => {
@@ -93,6 +90,12 @@ export function MaterialsWorkspace({ access, canPickSupplier, canOrder = false }
   const hasFilters = Boolean(search || lowStock || activeFilter !== 'true' || supplierFilter || categoryFilter);
   // Client spec 21 Dec 2026 §5.2: « 50 tubes · 2 palettes + 2 tubes » when the article has a pack.
   const stockText = (material: MaterialItem, value: number) => (hasPack(material.packaging) ? formatPackBreakdown(value, material.unit, material.packaging, lang) : formatQuantity(locale, value));
+  // A suggested order is whole packs: « 1 palette (24 tubes) » reads better than « 24 tubes · 1 palette + 0 tube ».
+  const orderText = (material: MaterialItem, value: number) => {
+    const pack = material.packaging;
+    if (!hasPack(pack) || value % pack.contentQty !== 0) return stockText(material, value);
+    return `${packsText(value / pack.contentQty, pack, lang)} (${quantityWithUnit(value, material.unit, lang)})`;
+  };
   const suggestion = (material: MaterialItem) => {
     const refill = suggestedRefill({ available: material.available, reorderLevel: material.reorderLevel, packaging: material.packaging });
     return refill > 0 ? refill : null;
@@ -330,7 +333,7 @@ export function MaterialsWorkspace({ access, canPickSupplier, canOrder = false }
                     {material.lowStock && suggestion(material) ? (
                       <div className="flex justify-between gap-2">
                         <dt className="text-muted-foreground">{p('suggested')}</dt>
-                        <dd className="font-semibold">{stockText(material, suggestion(material) as number)}</dd>
+                        <dd className="font-semibold">{orderText(material, suggestion(material) as number)}</dd>
                       </div>
                     ) : null}
                     {typeof material.purchasePriceExclTax === 'number' ? (
@@ -374,7 +377,7 @@ export function MaterialsWorkspace({ access, canPickSupplier, canOrder = false }
                         ) : null}
                         {material.lowStock && suggestion(material) ? (
                           <span className="block text-xs font-medium text-red-700 dark:text-red-300" data-testid={`materials-suggested-${material._id}`}>
-                            {p('suggestedOrder', { quantity: stockText(material, suggestion(material) as number) })}
+                            {p('suggestedOrder', { quantity: orderText(material, suggestion(material) as number) })}
                           </span>
                         ) : null}
                       </TableCell>
@@ -393,7 +396,7 @@ export function MaterialsWorkspace({ access, canPickSupplier, canOrder = false }
                       <TableCell className="max-w-48 truncate text-xs">{material.supplier?.name ?? '–'}</TableCell>
                       {showPrice ? (
                         <TableCell className="text-right whitespace-nowrap">
-                          <MoneyOrHidden euros={material.purchasePriceExclTax} />
+                          {typeof material.purchasePriceExclTax === 'number' ? <MoneyOrHidden euros={material.purchasePriceExclTax} /> : '–'}
                         </TableCell>
                       ) : null}
                       <TableCell className="text-right whitespace-nowrap">{actions(material, false)}</TableCell>

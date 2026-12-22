@@ -71,11 +71,11 @@ async function issueProgress(schedule: Record<string, unknown>) {
 describe("FA1 — retention from the PV de réception, bank guarantee, reminder, release request", () => {
   it("no release date before the PV; PV date + months once it is signed", async () => {
     await InvoiceSchedule.create({ companyId: W.companyId, projectId: W.projectId, entries: [], retentionPercent: 5, retentionMonths: 12 });
-    const before = await getProjectSchedule({ companyId: W.companyId, tenant: W.tenant, projectId: W.projectId });
+    const before = await getProjectSchedule({ companyId: W.companyId, projectId: W.projectId });
     expect(before.retentionRelease).toEqual({ releaseDay: null, basis: "awaitingReception" });
 
     await makeCompletionReport({ companyId: W.companyId, projectId: W.projectId, clientId: W.client._id, createdBy: W.admin.id, status: "signed", completionDate: new Date("2027-01-15T00:00:00.000Z") });
-    const after = await getProjectSchedule({ companyId: W.companyId, tenant: W.tenant, projectId: W.projectId });
+    const after = await getProjectSchedule({ companyId: W.companyId, projectId: W.projectId });
     expect(after.receptionDate).toBe("2027-01-15");
     expect(after.retentionRelease).toEqual({ releaseDay: "2028-01-15", basis: "reception" });
   });

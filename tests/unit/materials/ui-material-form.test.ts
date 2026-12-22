@@ -17,6 +17,11 @@ const values = (patch: Partial<MaterialFormValues> = {}): MaterialFormValues => 
   purchasePriceExclTax: "7,50",
   vatRate: "17",
   reorderLevel: "12,5",
+  reorderUnit: "base",
+  packLabel: "",
+  packContent: "",
+  wastagePercent: "",
+  location: "",
   isActive: true,
   ...patch,
 });

@@ -64,6 +64,11 @@ const M06_ROUTES: Record<string, M06Class> = {
   "/api/purchase-orders/[id]/receipts": "company",
   "/api/purchase-orders/[id]/supplier-invoices": "company",
   "/api/purchase-orders/[id]/close-short": "company",
+  // Client spec 21 Dec 2026 §5.5: goods receipt (office or the site lead on their own site).
+  "/api/purchase-orders/[id]/goods-receipt": "company",
+  "/api/purchase-orders/[id]/receipts/[receiptId]/photo": "company",
+  "/api/purchase-orders/[id]/receipts/[receiptId]/signature": "company",
+  "/api/purchase-orders/open-for-receipt": "company",
   "/api/cron/delivery-risks": "cron",
   "/api/projects/[id]/media": "company",
   "/api/projects/[id]/media/presign": "company",
@@ -96,6 +101,9 @@ const M06_PROJECT_SUBROUTES = /^\/api\/projects\/\[id\]\/(material-requirements|
 const NO_FEATURE = new Set(["/api/settings/usage"]);
 /** Garage sector §19: the supplier invoices scanned from an order are expenses, guarded by the Expenses authorizer (any sector). */
 const EXPENSE_GUARDED = new Set(["/api/purchase-orders/[id]/supplier-invoices"]);
+/** §5.5: the goods-receipt routes share authorizeGoodsReceipt (lib/purchasing/receipt-access.ts): authorizeCompanyRoute
+ * purchaseOrders:edit, or materials:view for a field role limited to its own sites — both with the construction feature. */
+const RECEIPT_GUARDED = new Set(["/api/purchase-orders/[id]/goods-receipt", "/api/purchase-orders/[id]/receipts/[receiptId]/photo", "/api/purchase-orders/[id]/receipts/[receiptId]/signature", "/api/purchase-orders/open-for-receipt"]);
 
 const read = (file: string) => readFileSync(path.join(process.cwd(), file), "utf8");
 const m06Routes = () => ROUTES.filter((route) => M06_PREFIXES.some((prefix) => route.url === prefix || route.url.startsWith(`${prefix}/`)) || M06_PROJECT_SUBROUTES.test(route.url));
@@ -113,6 +121,14 @@ test.describe("registration", () => {
       if (expected === "company" && EXPENSE_GUARDED.has(route.url)) {
         expect((source.match(/authorizeExpenseRoute\("view"\)/g) ?? []).length, `${route.url}: one authorizeExpenseRoute per handler`).toBe(route.methods.length);
         expect(source, route.url).toMatch(/PurchaseOrder\.exists\(\{ _id: id, companyId/);
+        expect(source, route.url).not.toContain("getAdminSession");
+      } else if (expected === "company" && RECEIPT_GUARDED.has(route.url)) {
+        expect((source.match(/authorizeGoodsReceipt\(\)/g) ?? []).length, `${route.url}: one authorizeGoodsReceipt per handler`).toBe(route.methods.length);
+        const guard = read("lib/purchasing/receipt-access.ts");
+        const calls = [...guard.matchAll(/authorizeCompanyRoute\(([^)]*)\)/g)];
+        expect(calls.length, "authorizeGoodsReceipt").toBe(2);
+        for (const call of calls) expect(call[1], "authorizeGoodsReceipt").toContain('feature: "construction"');
+        expect(guard, "a field role only on its own sites").toContain("isFieldStaffRole");
         expect(source, route.url).not.toContain("getAdminSession");
       } else if (expected === "company") {
         const guards = [...source.matchAll(/authorizeCompanyRoute\(([^)]*)\)/g)];

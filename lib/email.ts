@@ -41,6 +41,8 @@ interface SendInvoiceParams extends BaseSendParams {
   /** M07/B5 (optional, backward compatible): several recipients (+ cc). When given, `to` is ignored. */
   recipients?: { to: string[]; cc?: string[] } | null;
   invoiceNumber: string;
+  /** Client spec 21 Dec 2026 §4.2: the PDF's file name when it is not « <number>.pdf » (« Decompte-1-FAC-… .pdf »). */
+  attachmentName?: string | null;
   paymentUrl?: string | null;
   amount: string;
   includeOnlinePayment?: boolean;
@@ -841,8 +843,10 @@ export async function sendInvoice({
   messageBody,
   logoUrl = null,
   pixelUrls,
+  attachmentName = null,
 }: SendInvoiceParams) {
   const displayInvoiceNumber = formatInvoiceDisplayNumber(locale, invoiceNumber);
+  const pdfFileName = attachmentName?.trim() || `${displayInvoiceNumber}.pdf`;
   const resolvedSubject = subject?.trim()
     ? subject.trim()
     : translate(locale, 'email.sendInvoice.subject', { invoiceNumber: displayInvoiceNumber, amount });
@@ -891,7 +895,7 @@ export async function sendInvoice({
     // Client spec 21 Dec 2026 §1.3 (G3): one e-mail per recipient (opened or not, per recipient).
     const main = recipients && recipients.to.length > 0 ? recipients.to[0] : to;
     const copies = recipients ? [...recipients.to.slice(1), ...(recipients.cc ?? [])] : [];
-    await sendDocumentEmail({ to: main, subject: resolvedSubject, html, text, companyName, attachmentFilename: `${displayInvoiceNumber}.pdf`, pdfBuffer, logoUrl, trackingPixelUrl: pixelUrls[main] ?? null });
+    await sendDocumentEmail({ to: main, subject: resolvedSubject, html, text, companyName, attachmentFilename: pdfFileName, pdfBuffer, logoUrl, trackingPixelUrl: pixelUrls[main] ?? null });
     for (const copy of copies) {
       const notice = translate(locale, 'sendDialog.copyNotice', { to: main });
       const copyHtml = buildDocumentEmailTemplate({
@@ -907,7 +911,7 @@ export async function sendInvoice({
         ctaUrl: includeOnlinePayment ? paymentUrl ?? undefined : undefined,
         logoUrl,
       });
-      await sendDocumentEmail({ to: copy, subject: resolvedSubject, html: copyHtml, text: `${notice}\n\n${text}`, companyName, attachmentFilename: `${displayInvoiceNumber}.pdf`, pdfBuffer, logoUrl, trackingPixelUrl: pixelUrls[copy] ?? null });
+      await sendDocumentEmail({ to: copy, subject: resolvedSubject, html: copyHtml, text: `${notice}\n\n${text}`, companyName, attachmentFilename: pdfFileName, pdfBuffer, logoUrl, trackingPixelUrl: pixelUrls[copy] ?? null });
     }
     return;
   }
@@ -919,7 +923,7 @@ export async function sendInvoice({
     html,
     text,
     companyName,
-    attachmentFilename: `${displayInvoiceNumber}.pdf`,
+    attachmentFilename: pdfFileName,
     pdfBuffer,
     logoUrl,
   });

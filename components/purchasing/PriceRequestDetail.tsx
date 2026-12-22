@@ -5,10 +5,11 @@ import { useState, type DragEvent, type FormEvent } from 'react';
 
 import { ArrowLeftIcon, CheckIcon, ExternalLinkIcon, FileUpIcon, Loader2Icon, PencilIcon, XIcon } from 'lucide-react';
 import { toast } from 'sonner';
+import { mutate as globalMutate } from 'swr';
 
 import { MoneyOrHidden } from '@/components/business/MoneyOrHidden';
 import { useLocale } from '@/components/providers/locale-provider';
-import { SendHistoryPanel } from '@/components/send/SendHistoryPanel';
+import { SendHistoryPanel, sendHistoryKey } from '@/components/send/SendHistoryPanel';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
@@ -259,7 +260,7 @@ function SupplierCard({
           </span>
         </div>
         {supplier.email ? <p className="truncate text-xs text-muted-foreground">{supplier.email}</p> : null}
-        <div className="flex flex-wrap gap-1.5" data-testid={`offer-badges-${supplier.supplierId}`}>
+        <div className="flex min-h-6 flex-wrap gap-1.5" data-testid={`offer-badges-${supplier.supplierId}`}>
           {supplier.badges.fastest ? (
             <Badge tone="green" testId={`badge-fastest-${supplier.supplierId}`}>
               {t('badgeFastest')}
@@ -421,6 +422,8 @@ export function PriceRequestDetail({ id, canEdit, canAccept }: { id: string; can
   const apply = (item: PriceRequestItem) => {
     void mutate({ item, withPrices }, { revalidate: false });
     void refreshAll();
+    // The refusal e-mails just sent belong in « Envois ».
+    void globalMutate(sendHistoryKey('price_request', item._id));
   };
 
   if (error) {

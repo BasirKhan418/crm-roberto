@@ -339,6 +339,11 @@ export async function sendInvoiceDocument(params: {
   });
 
   const explicitRecipients = Boolean(input.to && input.to.length > 0);
+  // §4.2: a décompte travels as « Decompte-<n>-<number>.pdf », like its title « Décompte n° <n> ».
+  const statementSequence = (projectBilling as { sequence?: number | null } | null)?.sequence ?? null;
+  const attachmentName = asStatement && statementSequence
+    ? `${locale === 'fr' ? 'Decompte' : 'Statement'}-${statementSequence}-${formatInvoiceDisplayNumber(locale, invoice.invoiceNumber)}.pdf`
+    : null;
   // Client spec 21 Dec 2026 §1.3 (G3): the send is recorded per recipient (first address = main recipient).
   const prepared = await prepareDocumentSend({
     companyId: params.companyId,
@@ -348,7 +353,7 @@ export async function sendInvoiceDocument(params: {
     sentBy: params.userId,
     subject: sendMessage.subject ?? null,
     recipients: { to: to[0].toLowerCase(), cc: [...new Set([...to.slice(1), ...cc].map((entry) => entry.toLowerCase()))].filter((entry) => entry !== to[0].toLowerCase()) },
-    attachments: [{ name: `${invoice.invoiceNumber}.pdf`, kind: 'invoice' }],
+    attachments: [{ name: attachmentName ?? `${invoice.invoiceNumber}.pdf`, kind: 'invoice' }],
     baseUrl: params.appUrl,
   });
   const email: DeliveryEmail = {
@@ -367,6 +372,7 @@ export async function sendInvoiceDocument(params: {
       includeOnlinePayment: sendMode === 'online',
       subject: sendMessage.subject,
       messageBody: sendMessage.messageBody,
+      attachmentName,
     },
   };
   const job: DocumentDeliveryJobData = {

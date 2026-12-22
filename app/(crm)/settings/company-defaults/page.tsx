@@ -485,7 +485,6 @@ export default function CompanyDefaultsPage() {
             <Card key={kind}>
               <CardHeader>
                 <CardTitle className="text-base">{t(kind)}</CardTitle>
-                <CardDescription className="sr-only">{t('linkNote')}</CardDescription>
               </CardHeader>
               <CardContent className="space-y-4">
                 <div className="grid gap-3 sm:grid-cols-2">{(['en', 'fr'] as const).map((lang) => templateField(kind, 'subject', lang))}</div>

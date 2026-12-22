@@ -77,7 +77,7 @@ export function FinancialPeriodSelector({ value, onChange }: FinancialPeriodSele
       month: 'Mois',
       quarter: 'Trimestre',
       year: 'Année',
-      custom: 'Personnalisee',
+      custom: 'Personnalisée',
       yearLabel: 'Année',
       quarterLabel: 'Trimestre',
       startDate: 'Date début',

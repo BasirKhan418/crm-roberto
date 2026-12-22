@@ -57,7 +57,8 @@ export function suggestedRefill(material: { available: number; reorderLevel: num
   return roundUpToPacks(missing, material.packaging);
 }
 
-function plural(word: string, count: number, locale: "en" | "fr"): string {
+/** « tube » → « tubes » from 2 in French (from 0 in English); symbols and abbreviations (m², ml, kg, ft) never change. */
+export function pluralUnit(word: string, count: number, locale: "en" | "fr"): string {
   const trimmed = word.trim();
   // French: 0 and 1 stay singular; English: only 1. Symbols and abbreviations (m², ml, kg, u., ft) never change.
   const many = locale === "fr" ? Math.abs(count) >= 2 : Math.abs(count) !== 1;
@@ -75,13 +76,13 @@ function numberText(value: number, locale: "en" | "fr"): string {
 /** « 22 tubes » — the quantity with its unit, the unit in the plural when it is a word. */
 export function quantityWithUnit(quantity: number, unit: string | null | undefined, locale: "en" | "fr"): string {
   const label = (unit ?? "").trim();
-  return label ? `${numberText(quantity, locale)} ${plural(label, quantity, locale)}` : numberText(quantity, locale);
+  return label ? `${numberText(quantity, locale)} ${pluralUnit(label, quantity, locale)}` : numberText(quantity, locale);
 }
 
 /** « 3 palettes » */
 export function packsText(packs: number, packaging: Packaging, locale: "en" | "fr"): string {
   if (!hasPack(packaging)) return numberText(packs, locale);
-  return `${numberText(packs, locale)} ${plural(packaging.label, packs, locale)}`;
+  return `${numberText(packs, locale)} ${pluralUnit(packaging.label, packs, locale)}`;
 }
 
 /** « 50 tubes · 2 palettes + 2 tubes »; without a pack only « 50 tubes ». */

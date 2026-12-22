@@ -16,8 +16,8 @@ import { apiFieldErrors, apiMessageText, sendBusinessRequest } from '@/hooks/bus
 import type { MaterialItem } from '@/hooks/useMaterials';
 import { translate } from '@/lib/i18n/messages';
 import { STOCK_MOVEMENT_NOTE_MAX } from '@/lib/materials/constants';
-import { formatPackBreakdown, hasPack, packsToBase } from '@/lib/materials/packs';
-import { formatQuantityWithUnit, parseQuantityText, parseSignedQuantityText } from '@/lib/materials/ui-format';
+import { formatPackBreakdown, hasPack, packsToBase, quantityWithUnit } from '@/lib/materials/packs';
+import { parseQuantityText, parseSignedQuantityText } from '@/lib/materials/ui-format';
 import { roundQty } from '@/lib/money';
 import { adjustStockSchema, receiveStockSchema } from '@/validators/material.schema';
 
@@ -92,16 +92,16 @@ export function AdjustStockDialog({ material, mode = 'adjust', onOpenChange, onD
         <dl className="grid grid-cols-3 gap-2 text-sm">
           <div className="rounded-lg border p-2">
             <dt className="text-xs text-muted-foreground">{t('onHand')}</dt>
-            <dd className="font-semibold">{formatQuantityWithUnit(locale, material.stockOnHand, material.unit)}</dd>
+            <dd className="font-semibold">{quantityWithUnit(material.stockOnHand, material.unit, lang)}</dd>
           </div>
           <div className="rounded-lg border p-2">
             <dt className="text-xs text-muted-foreground">{t('reserved')}</dt>
-            <dd className="font-semibold">{formatQuantityWithUnit(locale, material.stockReserved, material.unit)}</dd>
+            <dd className="font-semibold">{quantityWithUnit(material.stockReserved, material.unit, lang)}</dd>
           </div>
           <div className="rounded-lg border p-2">
             <dt className="text-xs text-muted-foreground">{t('afterAdjustment')}</dt>
             <dd className="font-semibold" aria-live="polite" data-testid="materials-adjust-result">
-              {nextOnHand === null ? '–' : packaging ? formatPackBreakdown(nextOnHand, material.unit, packaging, lang) : formatQuantityWithUnit(locale, nextOnHand, material.unit)}
+              {nextOnHand === null ? '–' : packaging ? formatPackBreakdown(nextOnHand, material.unit, packaging, lang) : quantityWithUnit(nextOnHand, material.unit, lang)}
             </dd>
           </div>
         </dl>
@@ -110,20 +110,21 @@ export function AdjustStockDialog({ material, mode = 'adjust', onOpenChange, onD
             {(['pack', 'base'] as const).map((value) => (
               <label key={value} className={`flex min-h-11 cursor-pointer items-center gap-2 rounded-lg border px-3 text-sm ${unitInput === value ? 'border-primary bg-primary/5 font-medium' : ''}`}>
                 <input type="radio" name="materials-unit-input" value={value} checked={unitInput === value} onChange={() => setUnitInput(value)} data-testid={`materials-unit-input-${value}`} />
-                {value === 'pack' ? p('inPacks', { pack: packaging.label, content: packaging.contentQty, unit: material.unit }) : p('inBase', { unit: material.unit })}
+                {value === 'pack' ? p('inPacks', { pack: packaging.label, content: quantityWithUnit(packaging.contentQty, material.unit, lang) }) : p('inBase', { unit: material.unit })}
               </label>
             ))}
           </div>
         ) : null}
         {unitInput === 'pack' && packaging && baseDelta !== null ? (
           <p className="text-sm font-medium" aria-live="polite" data-testid="materials-pack-conversion">
-            {p('conversion', { quantity: quantityText, pack: packaging.label, base: formatQuantityWithUnit(locale, Math.abs(baseDelta), material.unit) })}
+            {p('conversion', { quantity: quantityText, pack: packaging.label, base: quantityWithUnit(Math.abs(baseDelta), material.unit, lang) })}
           </p>
         ) : null}
         <div className="space-y-1.5">
           <Label htmlFor="materials-adjust-quantity">{quantityLabel}</Label>
           <Input
             id="materials-adjust-quantity"
+            autoFocus
             inputMode="decimal"
             autoComplete="off"
             placeholder={receive ? '' : t('adjustQuantityPlaceholder')}

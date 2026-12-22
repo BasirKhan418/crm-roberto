@@ -108,6 +108,12 @@ const idRoutes = companyRoutes.filter((route) => paramNames(route.url).length > 
  * Key "<METHOD> <url template>". Any route not listed gets `{}`.
  */
 const ID_BODIES: Record<string, Record<string, unknown>> = {
+  // Client spec 21 Dec 2026: valid bodies, so the answer is about the foreign id (403 / 404), not the input (400).
+  "PATCH /api/document-categories/[id]": { name: "Cross-company rename" },
+  "POST /api/fleet/[id]/assignments": { target: "none" },
+  "PATCH /api/settings/users/[id]/price-visibility": { canSeePrices: false },
+  "POST /api/suppliers/[id]/catalogue": { name: "Cross-company item" },
+  "POST /api/suppliers/[id]/catalogue/import": { rows: [{ row: 2, body: { name: "Cross-company item" } }], dryRun: true },
   "PATCH /api/catalogue/[id]": { name: "Cross-company rename" },
   "PATCH /api/custom-fields/[id]": { showInList: true },
   "PATCH /api/expenses/[id]": { notes: "Cross-company edit" },

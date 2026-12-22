@@ -183,7 +183,8 @@ describe("money rule (M06-D5)", () => {
     expect(created.status).toBe(201);
     const item = (await body(created)).item;
     expect(item).not.toHaveProperty("purchasePriceExclTax");
-    expect((await Material.findOne({ _id: item._id }).lean<{ purchasePriceExclTax: number }>())?.purchasePriceExclTax).toBe(0);
+    // The 99 sent is ignored: no price is stored (null since the 21 Dec 2026 spec §5.2, « – » on screen).
+    expect((await Material.findOne({ _id: item._id }).lean<{ purchasePriceExclTax: number | null }>())?.purchasePriceExclTax).toBeNull();
 
     as(W.A.admin);
     await patchMaterialRoute(request("/x", "PATCH", { purchasePriceExclTax: 7 }), idParams(item._id));

@@ -8,8 +8,7 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { fetchJson } from '@/hooks/useCustomFields';
 import { translate } from '@/lib/i18n/messages';
-import { formatPackBreakdown } from '@/lib/materials/packs';
-import { formatQuantityWithUnit } from '@/lib/materials/ui-format';
+import { formatPackBreakdown, quantityWithUnit } from '@/lib/materials/packs';
 import { cn } from '@/lib/utils';
 
 type CheckRow = {
@@ -36,7 +35,8 @@ export function MaterialCheckPanel({ projectId }: { projectId: string }) {
   const t = (key: string, vars?: Record<string, string | number>) => translate(locale, `purchasing.materialCheck.${key}`, vars);
   const { data, isLoading, error } = useSWR<{ items: CheckRow[] }>(`/api/projects/${projectId}/material-check`, fetchJson, { revalidateOnFocus: false });
   const rows = data?.items ?? [];
-  const qty = (row: CheckRow, value: number) => (row.packaging ? formatPackBreakdown(value, row.unit, row.packaging, lang) : formatQuantityWithUnit(locale, value, row.unit));
+  // Nothing planned / ordered reads « – », not « 0 tube · 0 palette + 0 tube ».
+  const qty = (row: CheckRow, value: number) => (value === 0 ? '–' : row.packaging ? formatPackBreakdown(value, row.unit, row.packaging, lang) : quantityWithUnit(value, row.unit, lang));
 
   return (
     <section className="space-y-3 rounded-2xl border bg-card p-4" aria-labelledby="material-check-title" data-testid="material-check">
@@ -71,9 +71,9 @@ export function MaterialCheckPanel({ projectId }: { projectId: string }) {
             <TableBody>
               {rows.map((row) => {
                 const gaps = [
-                  row.gaps.toOrder > 0 ? t('gapToOrder', { quantity: formatQuantityWithUnit(locale, row.gaps.toOrder, row.unit) }) : null,
-                  row.gaps.notDelivered > 0 ? t('gapNotDelivered', { quantity: formatQuantityWithUnit(locale, row.gaps.notDelivered, row.unit) }) : null,
-                  row.gaps.installedOverDelivered > 0 ? t('gapInstalledOver', { quantity: formatQuantityWithUnit(locale, row.gaps.installedOverDelivered, row.unit) }) : null,
+                  row.gaps.toOrder > 0 ? t('gapToOrder', { quantity: quantityWithUnit(row.gaps.toOrder, row.unit, lang) }) : null,
+                  row.gaps.notDelivered > 0 ? t('gapNotDelivered', { quantity: quantityWithUnit(row.gaps.notDelivered, row.unit, lang) }) : null,
+                  row.gaps.installedOverDelivered > 0 ? t('gapInstalledOver', { quantity: quantityWithUnit(row.gaps.installedOverDelivered, row.unit, lang) }) : null,
                 ].filter((entry): entry is string => Boolean(entry));
                 const red = 'font-semibold text-red-700 dark:text-red-300';
                 return (
@@ -85,7 +85,7 @@ export function MaterialCheckPanel({ projectId }: { projectId: string }) {
                     <TableCell className={cn('text-right text-sm whitespace-nowrap tabular-nums', row.gaps.toOrder > 0 && red)}>{qty(row, row.ordered)}</TableCell>
                     <TableCell className={cn('text-right text-sm whitespace-nowrap tabular-nums', (row.gaps.notDelivered > 0 || row.gaps.installedOverDelivered > 0) && red)}>
                       {qty(row, row.delivered)}
-                      {row.fromDepot > 0 ? <span className="block text-[11px] font-normal text-muted-foreground">{t('fromDepot', { quantity: formatQuantityWithUnit(locale, row.fromDepot, row.unit) })}</span> : null}
+                      {row.fromDepot > 0 ? <span className="block text-[11px] font-normal text-muted-foreground">{t('fromDepot', { quantity: quantityWithUnit(row.fromDepot, row.unit, lang) })}</span> : null}
                     </TableCell>
                     <TableCell className={cn('text-right text-sm whitespace-nowrap tabular-nums', row.gaps.installedOverDelivered > 0 && red)}>{row.installed === null ? '–' : qty(row, row.installed)}</TableCell>
                     <TableCell className="text-xs">

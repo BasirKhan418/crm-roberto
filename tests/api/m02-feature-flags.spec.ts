@@ -254,6 +254,11 @@ const CONSTRUCTION_CALLS: Array<["GET" | "POST" | "PUT" | "PATCH" | "DELETE", st
   ["GET", `/api/purchase-orders/${beta.purchaseOrders.draft}/pdf`],
   ["POST", `/api/purchase-orders/${beta.purchaseOrders.draft}/receipts`],
   ["POST", `/api/purchase-orders/${beta.purchaseOrders.draft}/close-short`],
+  // Client spec 21 Dec 2026 §5.5: goods receipt (mobile), its photo / signature, the orders awaiting delivery.
+  ["POST", `/api/purchase-orders/${beta.purchaseOrders.draft}/goods-receipt`],
+  ["GET", `/api/purchase-orders/${beta.purchaseOrders.draft}/receipts/${beta.purchaseOrders.draft}/photo`],
+  ["GET", `/api/purchase-orders/${beta.purchaseOrders.draft}/receipts/${beta.purchaseOrders.draft}/signature`],
+  ["GET", "/api/purchase-orders/open-for-receipt"],
   // end M06/B4
   // M06/B5
   ["GET", `/api/projects/${beta.projects.inProgress}/media`],

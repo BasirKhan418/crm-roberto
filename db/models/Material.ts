@@ -26,7 +26,8 @@ const MaterialSchema = new mongoose.Schema(
     category: { type: String, default: null, maxlength: MATERIAL_CATEGORY_MAX },
     catalogueItemId: { type: ObjectId, ref: "CatalogueItem", default: null },
     defaultSupplierId: { type: ObjectId, ref: "Supplier", default: null },
-    purchasePriceExclTax: { type: Number, default: 0, min: 0 },
+    // Client spec 21 Dec 2026 §5.2: depot stock without a mandatory price — null = no price typed (shown « – »).
+    purchasePriceExclTax: { type: Number, default: null, min: 0 },
     vatRate: { type: Number, default: DEFAULT_MATERIAL_VAT_RATE, min: 0, max: 100 },
     reorderLevel: { type: Number, default: 0, min: 0 },
     stockOnHand: { type: Number, default: 0 },

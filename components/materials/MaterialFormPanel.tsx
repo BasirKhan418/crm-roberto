@@ -3,7 +3,7 @@
 import { useState } from 'react';
 
 import { Loader2Icon } from 'lucide-react';
-import { Controller, useForm, type FieldErrors, type Resolver } from 'react-hook-form';
+import { Controller, useForm, useWatch, type FieldErrors, type Resolver } from 'react-hook-form';
 import { toast } from 'sonner';
 
 import { ResponsivePanel } from '@/components/business/ResponsivePanel';
@@ -82,10 +82,9 @@ export function MaterialFormPanel({
     resolver,
     defaultValues: { ...materialFormDefaults(material, locale), ...(material ? {} : { name: initialName ?? '' }) },
   });
-  const { register, handleSubmit, control, setError, formState, watch } = form;
+  const { register, handleSubmit, control, setError, formState } = form;
   const p = (key: string, vars?: Record<string, string | number>) => translate(locale, `purchasing.stock.${key}`, vars);
-  const packLabel = watch('packLabel');
-  const reorderUnit = watch('reorderUnit');
+  const [packLabel, reorderUnit, unitValue] = useWatch({ control, name: ['packLabel', 'reorderUnit', 'unit'] });
   const errorText = (field: keyof MaterialFormValues) => {
     const message = formState.errors[field]?.message;
     return message ? apiMessageText(locale, String(message)) : null;
@@ -243,7 +242,7 @@ export function MaterialFormPanel({
               {fieldError('packLabel')}
             </div>
             <div className="space-y-1.5">
-              <Label htmlFor="material-pack-content">{p('packContent', { unit: watch('unit') || t('fieldUnit') })}</Label>
+              <Label htmlFor="material-pack-content">{p('packContent', { unit: unitValue || t('fieldUnit') })}</Label>
               <Input id="material-pack-content" inputMode="decimal" autoComplete="off" placeholder="24" aria-invalid={Boolean(formState.errors.packContent)} aria-describedby={describedBy('packContent')} {...register('packContent')} data-testid="material-pack-content" />
               {fieldError('packContent')}
             </div>
@@ -265,7 +264,7 @@ export function MaterialFormPanel({
                 {(['base', 'pack'] as const).map((value) => (
                   <label key={value} className={`flex min-h-10 cursor-pointer items-center gap-2 rounded-lg border px-3 text-sm ${reorderUnit === value ? 'border-primary bg-primary/5 font-medium' : ''}`}>
                     <input type="radio" value={value} {...register('reorderUnit')} data-testid={`material-reorder-unit-${value}`} />
-                    {value === 'pack' ? packLabel.trim() : watch('unit') || t('fieldUnit')}
+                    {value === 'pack' ? packLabel.trim() : unitValue || t('fieldUnit')}
                   </label>
                 ))}
               </div>

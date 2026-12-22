@@ -46,7 +46,7 @@ export type MaterialRow = {
   category?: string | null;
   catalogueItemId?: ObjectIdT | null;
   defaultSupplierId?: ObjectIdT | null;
-  purchasePriceExclTax?: number;
+  purchasePriceExclTax?: number | null;
   vatRate?: number;
   reorderLevel?: number;
   stockOnHand?: number;
@@ -72,7 +72,7 @@ export type MaterialView = {
   catalogueItemId: string | null;
   defaultSupplierId: string | null;
   supplier: { _id: string; name: string } | null;
-  purchasePriceExclTax: number;
+  purchasePriceExclTax: number | null;
   vatRate: number;
   reorderLevel: number;
   stockOnHand: number;
@@ -135,7 +135,7 @@ export function serializeMaterial(row: MaterialRow, suppliers: Map<string, strin
     catalogueItemId: idOrNull(row.catalogueItemId),
     defaultSupplierId: supplierId,
     supplier: supplierId && suppliers.has(supplierId) ? { _id: supplierId, name: suppliers.get(supplierId) as string } : null,
-    purchasePriceExclTax: row.purchasePriceExclTax ?? 0,
+    purchasePriceExclTax: typeof row.purchasePriceExclTax === "number" ? row.purchasePriceExclTax : null,
     vatRate: row.vatRate ?? 17,
     reorderLevel: row.reorderLevel ?? 0,
     stockOnHand: onHand,

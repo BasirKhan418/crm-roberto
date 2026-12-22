@@ -54,6 +54,8 @@ export const UPLOAD_LIMITS: Record<StorageArea, UploadLimit> = {
   chat: { allowedContentTypes: CHAT_ALLOWED_MIME_TYPES, maxBytes: MEDIA_MAX_UPLOAD_BYTES },
   // M06/B4: purchase-order PDFs rendered by the server (private; downloads through /api/purchase-orders/[id]/pdf).
   "purchase-orders": { allowedContentTypes: ["application/pdf"], maxBytes: 10 * 1024 * 1024 },
+  // Client spec 21 Dec 2026 §5.3: supplier offers (PDF or a photo of it), read on the price request card.
+  "price-requests": { allowedContentTypes: ["application/pdf", "image/jpeg", "image/png", "image/webp", "image/heic"], maxBytes: 20 * 1024 * 1024 },
   // M07/B4, B6: amendment and completion-report PDFs and signature images, written by the server only (private;
   // keys from lib/construction/keys.ts, downloads through the amendment / completion routes, 302 ≤ 300 s).
   amendments: { allowedContentTypes: ["application/pdf", "image/png"], maxBytes: 20 * 1024 * 1024 },

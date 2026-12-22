@@ -33,7 +33,7 @@ export type MaterialLike = {
   category: string | null;
   description: string | null;
   defaultSupplierId: string | null;
-  purchasePriceExclTax?: number;
+  purchasePriceExclTax?: number | null;
   vatRate: number;
   reorderLevel: number;
   packaging?: { label: string; contentQty: number } | null;

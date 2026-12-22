@@ -22,7 +22,7 @@ export type MaterialItem = {
   catalogueItemId: string | null;
   defaultSupplierId: string | null;
   supplier: { _id: string; name: string } | null;
-  purchasePriceExclTax?: number;
+  purchasePriceExclTax?: number | null;
   vatRate: number;
   reorderLevel: number;
   packaging?: { label: string; contentQty: number } | null;

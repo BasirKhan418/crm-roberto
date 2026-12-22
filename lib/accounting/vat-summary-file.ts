@@ -8,6 +8,7 @@ import mongoose from "mongoose";
 import DocumentCategoryModel from "@/db/models/DocumentCategory";
 import { createDocument, type DocumentAccess } from "@/db/repository/document";
 import { createDocumentCategory, defaultCategoryId } from "@/db/repository/document-category";
+import { companyLocale } from "@/db/repository/purchase-order";
 import { renderVatSummaryPdf } from "@/lib/accounting/vat-summary-pdf";
 import type { FinancialPeriodSelection } from "@/lib/financial-periods";
 import { translate, type TranslationLocale } from "@/lib/i18n/messages";
@@ -21,18 +22,22 @@ type ObjectIdT = mongoose.Types.ObjectId;
 const sameName = (a: string | null | undefined, b: string) => (a ?? "").trim().localeCompare(b.trim(), "fr", { sensitivity: "base" }) === 0;
 
 /** « TVA › Déclarations {year} »: the year's sub-category, created when missing; the TVA id itself when it cannot be. */
-async function yearCategory(params: { companyId: ObjectIdT; vatId: ObjectIdT; year: number; actorId: string; locale: TranslationLocale; ipAddress?: string | null }): Promise<ObjectIdT> {
-  const name = translate(params.locale, "vatSummary.file.subCategory", { year: params.year });
+async function yearCategory(params: { companyId: ObjectIdT; vatId: ObjectIdT; year: number; actorId: string; locale: TranslationLocale; ipAddress?: string | null }): Promise<{ id: ObjectIdT; name: string | null }> {
+  // One folder per year whatever the language of the user filing it: « Déclarations 2026 » and « Returns 2026 » are
+  // the same folder. A new one is named in the company's language (the owner's), like the default categories.
+  const names = (["fr", "en"] as const).map((locale) => translate(locale, "vatSummary.file.subCategory", { year: params.year }));
   const find = async () => {
     const children = await DocumentCategoryModel.find({ companyId: params.companyId, scope: "company", parentId: params.vatId, deletedAt: null }).select("_id name").lean<Array<{ _id: ObjectIdT; name?: string | null }>>();
-    return children.find((child) => sameName(child.name, name) || sameName(child.name, String(params.year)))?._id ?? null;
+    const match = children.find((child) => names.some((name) => sameName(child.name, name)) || sameName(child.name, String(params.year)));
+    return match ? { id: match._id, name: match.name ?? null } : null;
   };
   const existing = await find();
   if (existing) return existing;
+  const name = translate(await companyLocale(params.companyId), "vatSummary.file.subCategory", { year: params.year });
   const created = await createDocumentCategory({ companyId: params.companyId, scope: "company", name, parentId: String(params.vatId), actorId: params.actorId, locale: params.locale, ipAddress: params.ipAddress });
-  if (created.success) return new mongoose.Types.ObjectId(created.item._id);
+  if (created.success) return { id: new mongoose.Types.ObjectId(created.item._id), name };
   // Created meanwhile (duplicate) → use it; too many categories → file in TVA itself.
-  return (await find()) ?? params.vatId;
+  return (await find()) ?? { id: params.vatId, name: null };
 }
 
 export async function fileVatSummary(params: {
@@ -53,7 +58,8 @@ export async function fileVatSummary(params: {
   await getStorageDriver().putObject({ key: storageKey, body: pdf, contentType: "application/pdf" });
 
   const vatId = await defaultCategoryId(params.companyId, "company", "vat");
-  const categoryId = vatId ? await yearCategory({ companyId: params.companyId, vatId, year, actorId: params.access.userId, locale: params.locale, ipAddress: params.ipAddress }) : null;
+  const folder = vatId ? await yearCategory({ companyId: params.companyId, vatId, year, actorId: params.access.userId, locale: params.locale, ipAddress: params.ipAddress }) : null;
+  const categoryId = folder?.id ?? null;
   const name = translate(params.locale, "vatSummary.file.documentName", { period: periodLabel });
   const created = await createDocument({
     companyId: params.companyId,
@@ -67,7 +73,7 @@ export async function fileVatSummary(params: {
     return created;
   }
   const categoryLabel = vatId
-    ? translate(params.locale, "vatSummary.file.categoryPath", { year: translate(params.locale, "vatSummary.file.subCategory", { year }) })
+    ? translate(params.locale, "vatSummary.file.categoryPath", { year: folder?.name ?? translate(params.locale, "vatSummary.file.subCategory", { year }) })
     : translate(params.locale, "vatSummary.file.categoryOther");
   return { success: true, data: { documentId: String(created.data._id), name, categoryLabel } };
 }

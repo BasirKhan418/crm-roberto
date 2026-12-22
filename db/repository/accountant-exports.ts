@@ -4,6 +4,9 @@ import ConnectDb from "@/db/connectDb";
 import Company from "@/db/models/Company";
 import Expense from "@/db/models/Expense";
 import ExpenseAttachment from "@/db/models/ExpenseAttachment";
+// populate() needs these models registered even on a route that never loaded them (VAT PDF / « Classer dans TVA »).
+import "@/db/models/ExpenseCategory";
+import "@/db/models/Supplier";
 import Invoice from "@/db/models/Invoice";
 import { buildVatRateBreakdown, invoiceVatByRate, type VatPart, type VatRateRow } from "@/lib/accounting/vat-rates";
 import { invoiceSign } from "@/lib/invoices/kind";

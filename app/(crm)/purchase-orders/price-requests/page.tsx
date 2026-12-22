@@ -9,6 +9,7 @@ import { PriceRequestsList } from '@/components/purchasing/PriceRequestsList';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useAuthMe } from '@/hooks/useAuthMe';
 import { translate } from '@/lib/i18n/messages';
+import type { PermissionModuleKey } from '@/lib/permissions';
 import { canAccessCrmPath, getDefaultCrmLandingPath, hasModuleActionAccess } from '@/lib/route-access';
 
 /** Client spec 21 Dec 2026 §5.3: supplier price requests (construction feature + purchaseOrders:view). */
@@ -31,7 +32,7 @@ export default function PriceRequestsPage() {
     );
   }
   if (!canAccess) return null;
-  const can = (moduleKey: string, action: 'view' | 'create') => hasModuleActionAccess({ role: user.role, modulePermissions: user.modulePermissions, moduleKey, action });
+  const can = (moduleKey: PermissionModuleKey, action: 'view' | 'create') => hasModuleActionAccess({ role: user.role, modulePermissions: user.modulePermissions, moduleKey, action });
   return (
     <CrmShell title={title}>
       <PriceRequestsList canCreate={can('purchaseOrders', 'create') && can('suppliers', 'view')} />
