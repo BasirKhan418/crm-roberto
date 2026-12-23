@@ -86,6 +86,7 @@ type EventDoc = {
   resourceId?: ObjectIdT | null;
   resourceIds?: ObjectIdT[];
   vehicleId?: ObjectIdT | null;
+  projectId?: ObjectIdT | null;
   batchId?: string | null;
   teamIds?: ObjectIdT[];
   allStaff?: boolean;
@@ -158,7 +159,7 @@ export async function loadBusyEntries(params: {
             ...eventExclusion,
           ],
         })
-          .select("_id title start end allDay attendeeUserIds resourceId resourceIds vehicleId batchId")
+          .select("_id title start end allDay attendeeUserIds resourceId resourceIds vehicleId batchId projectId")
           .limit(2000)
           .lean<EventDoc[]>()
       : [],
@@ -181,15 +182,21 @@ export async function loadBusyEntries(params: {
       : [],
   ]);
 
-  // Assignments: project names as labels.
+  // Assignments: project names as labels. A cancelled project holds nobody and nothing (client list 23 Dec 2026 §6).
   const projectNames = new Map<string, string>();
-  if (assignments.length) {
-    const projects = await Project.find({ _id: { $in: [...new Set(assignments.map((row) => String(row.projectId)))].map(toId) }, companyId })
-      .select("_id name")
-      .lean<Array<{ _id: ObjectIdT; name: string }>>();
-    for (const project of projects) projectNames.set(String(project._id), project.name);
+  const cancelled = new Set<string>();
+  const projectIds = [...new Set([...assignments.map((row) => row.projectId), ...events.map((row) => row.projectId)].filter(Boolean).map(String))];
+  if (projectIds.length) {
+    const projects = await Project.find({ _id: { $in: projectIds.map(toId) }, companyId })
+      .select("_id name status")
+      .lean<Array<{ _id: ObjectIdT; name: string; status?: string }>>();
+    for (const project of projects) {
+      projectNames.set(String(project._id), project.name);
+      if (project.status === "cancelled") cancelled.add(String(project._id));
+    }
   }
   for (const row of assignments) {
+    if (cancelled.has(String(row.projectId))) continue;
     for (const interval of assignmentIntervals({ startDay: dateToDay(row.startDate), endDay: dateToDay(row.endDate), startTime: row.startTime, endTime: row.endTime }, settings)) {
       entries.push({ ...interval, resourceType: "person", resourceId: String(row.userId), source: "assignment", sourceId: String(row._id), label: projectNames.get(String(row.projectId)) ?? "" });
     }
@@ -197,6 +204,7 @@ export async function loadBusyEntries(params: {
 
   const wanted = { users: new Set(userIds), resources: new Set(resourceIds), vehicles: new Set(vehicleIds) };
   for (const event of events) {
+    if (event.projectId && cancelled.has(String(event.projectId))) continue;
     const interval = eventInterval(event);
     const base = { ...interval, source: "booking" as const, sourceId: String(event._id), label: event.title };
     for (const id of new Set((event.attendeeUserIds ?? []).map(String))) if (wanted.users.has(id)) entries.push({ ...base, resourceType: "person", resourceId: id });

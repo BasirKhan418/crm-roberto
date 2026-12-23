@@ -11,6 +11,7 @@ import User from "@/db/models/User";
 import WorkshopResource from "@/db/models/WorkshopResource";
 import { recordAuditLog } from "@/db/repository/audit";
 import { createI18nKey } from "@/lib/i18n/messages";
+import { projectWriteBlock } from "@/lib/projects/status";
 
 type ObjectIdT = mongoose.Types.ObjectId;
 type IdLike = string | ObjectIdT;
@@ -126,7 +127,10 @@ export async function assignFleetResource(params: {
     if (!isId(params.userId) || !(await User.exists({ _id: oid(params.userId), companyId }))) return fail(400, "fleetAssignment.validation.unknownUser", "userId");
     userId = oid(params.userId);
   } else if (params.target === "project") {
-    if (!isId(params.projectId) || !(await Project.exists({ _id: oid(params.projectId), companyId, deletedAt: null }))) return fail(400, "fleetAssignment.validation.unknownProject", "projectId");
+    const project = isId(params.projectId) ? await Project.findOne({ _id: oid(params.projectId), companyId, deletedAt: null }).select("status").lean<{ status?: string } | null>() : null;
+    if (!project || !isId(params.projectId)) return fail(400, "fleetAssignment.validation.unknownProject", "projectId");
+    const blocked = projectWriteBlock(project.status);
+    if (blocked) return fail(409, blocked, "projectId");
     projectId = oid(params.projectId);
   }
   const current = resource.currentAssignment;

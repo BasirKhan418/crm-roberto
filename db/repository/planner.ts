@@ -18,7 +18,7 @@ import { projectProgress } from "@/lib/planning/build-planning";
 import { listTeams } from "@/db/repository/team";
 import { listWorkshopResources } from "@/db/repository/workshop";
 import { expandOccurrences } from "@/lib/calendar/recurrence";
-import { addDays, zonedWallTimeToUtc } from "@/lib/calendar/view";
+import { addDays, businessToday, zonedWallTimeToUtc } from "@/lib/calendar/view";
 import { buildBoard, projectColor, type BoardInput, type BoardResult } from "@/lib/planning/board";
 import { dateToDay, dayToDate, PLANNING_ACTIVE_STATUSES } from "@/lib/planning/constants";
 import type { PlanningSettings } from "@/lib/planning/resources";
@@ -41,6 +41,7 @@ type ProjectDoc = {
   endDate?: Date | null;
   vehicleId?: ObjectIdT | null;
   vehicleSnapshot?: { plate?: string | null; make?: string | null; model?: string | null } | null;
+  cancelledAt?: Date | null;
   repairOrder?: { arrivalAt?: Date | null; expectedCompletionAt?: Date | null; pickupAt?: Date | null; resourceId?: ObjectIdT | null } | null;
 };
 
@@ -147,10 +148,12 @@ export async function loadPlanningBoard(params: {
       .select("_id")
       .limit(500)
       .lean<Array<{ _id: ObjectIdT }>>(),
-    Project.find({ companyId, deletedAt: null, status: { $in: [...PLANNING_ACTIVE_STATUSES] }, $or: [{ endDate: null }, { endDate: { $gte: dayToDate(from) } }] })
+    // Client list 23 Dec 2026 §6: every project that can be planned, whatever its dates or the displayed period: a
+    // project created by hand starts as « Prospect » and was in neither the filter nor the booking dialog.
+    Project.find({ companyId, deletedAt: null, status: { $nin: ["completed", "cancelled"] } })
       .select("_id number name")
-      .sort({ startDate: 1, number: 1 })
-      .limit(300)
+      .sort({ createdAt: -1, _id: -1 })
+      .limit(1000)
       .lean<Array<{ _id: ObjectIdT; number: string; name: string }>>(),
   ]);
 
@@ -162,10 +165,25 @@ export async function loadPlanningBoard(params: {
   ]);
   const projects = projectIds.size
     ? await Project.find({ _id: { $in: [...projectIds].map(toId) }, companyId, deletedAt: null })
-        .select("_id number name status workflowStep clientId siteAddress.city startDate endDate supervisorId vehicleId vehicleSnapshot repairOrder")
+        .select("_id number name status workflowStep clientId siteAddress.city startDate endDate supervisorId vehicleId vehicleSnapshot repairOrder cancelledAt")
         .lean<ProjectDoc[]>()
     : [];
   const liveProjects = new Set(projects.map((row) => String(row._id)));
+  // Client list 23 Dec 2026 §6: a cancelled project keeps what was done until that moment and holds nothing after it.
+  const cancelledAt = new Map(projects.filter((row) => row.status === "cancelled").map((row) => [String(row._id), row.cancelledAt ? new Date(row.cancelledAt) : new Date()]));
+  const keptAssignments = assignments.flatMap((row) => {
+    const at = cancelledAt.get(String(row.projectId));
+    if (!at) return [row];
+    const lastDay = dayToDate(businessToday(at));
+    if (new Date(row.startDate).getTime() > lastDay.getTime()) return [];
+    return [new Date(row.endDate).getTime() > lastDay.getTime() ? { ...row, endDate: lastDay } : row];
+  });
+  const keptBookings = bookings.flatMap((row) => {
+    const at = row.projectId ? cancelledAt.get(String(row.projectId)) : undefined;
+    if (!at) return [row];
+    if (new Date(row.start).getTime() > at.getTime()) return [];
+    return [new Date(row.end).getTime() > at.getTime() ? { ...row, end: row.allDay ? dayToDate(businessToday(at)) : at } : row];
+  });
 
   const clientIds = [...new Set([...projects.map((row) => row.clientId), ...bookings.map((row) => row.clientId)].filter(Boolean).map(String))];
   const vehicleIds = [...new Set([...projects.map((row) => row.vehicleId), ...bookings.map((row) => row.vehicleId)].filter(Boolean).map(String))];
@@ -232,7 +250,7 @@ export async function loadPlanningBoard(params: {
     resources: resources.map((row) => ({ id: row._id, name: row.name, kind: row.kind, reference: row.reference ?? null, departmentKey: row.departmentKey ?? null, status: row.status, assignedUserIds: row.assignedUserIds ?? [] })),
     projects: projectRows,
     vehicles: vehicleRows,
-    assignments: assignments
+    assignments: keptAssignments
       .filter((row) => liveProjects.has(String(row.projectId)))
       .map((row) => ({
         id: String(row._id),
@@ -246,7 +264,7 @@ export async function loadPlanningBoard(params: {
         teamId: row.teamId ? String(row.teamId) : null,
         batchId: row.batchId ?? null,
       })),
-    bookings: bookings.map((row) => {
+    bookings: keptBookings.map((row) => {
       const resourceIds = [...new Set([...(row.resourceIds ?? []), ...(row.resourceId ? [row.resourceId] : [])].map(String))];
       return {
         id: String(row._id),

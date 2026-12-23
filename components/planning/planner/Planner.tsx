@@ -165,6 +165,12 @@ export function Planner({
   // department. Absences and internal events stay on the person rows.
   const { workflow: journey } = useActiveWorkflow('project');
   const journeySteps = useMemo(() => [...(journey?.steps ?? [])].sort((a, b) => a.order - b.order), [journey]);
+  // Client list 23 Dec 2026 §6: every open project, then the closed ones that still have blocks in the period.
+  const filterProjects = useMemo(() => {
+    const open = board?.assignableProjects ?? [];
+    const known = new Set(open.map((row) => row.id));
+    return [...open, ...(board?.projects ?? []).filter((row) => !known.has(row.id))];
+  }, [board]);
   const [filterKind, filterValue] = filter ? (filter.split(':') as [string, string]) : ['', ''];
   const blocks = useMemo(() => {
     if (!board) return [];
@@ -192,6 +198,8 @@ export function Planner({
   // Phones: one day of the week at a time, chosen with the day chips (mockups).
   const days = isMobile && effectivePeriod === 'week' ? allDays.filter((day) => day === anchor).concat(allDays.includes(anchor) ? [] : allDays.slice(0, 1)) : allDays;
   const shownBlocks = useMemo(() => blocks.filter((block) => days.includes(block.day)), [blocks, days]);
+
+  const nothingPlannedFor = board && filterKind === 'project' && !shownBlocks.some((block) => isWorkBlock(block)) ? (filterProjects.find((row) => row.id === filterValue) ?? null) : null;
 
   const rows = useMemo(() => {
     if (!board || !settings) return [];
@@ -519,9 +527,9 @@ export function Planner({
                     ))}
                   </optgroup>
                 ) : null}
-                {(board?.projects ?? []).length ? (
+                {filterProjects.length ? (
                   <optgroup label={config ? t(`groupings.project_${config.projectVariant}`) : t('groupings.project')}>
-                    {(board?.projects ?? []).map((row) => (
+                    {filterProjects.map((row) => (
                       <option key={row.id} value={`project:${row.id}`}>
                         {row.number} · {row.name}
                       </option>
@@ -619,6 +627,11 @@ export function Planner({
                 </Button>
               ))}
             </div>
+          ) : null}
+          {nothingPlannedFor ? (
+            <p className="rounded-md bg-muted/60 px-3 py-2 text-xs" role="status" data-testid="planner-filter-empty">
+              {t('filters.nothingPlanned', { name: `${nothingPlannedFor.number} · ${nothingPlannedFor.name}` })}
+            </p>
           ) : null}
           <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 text-[11px] text-muted-foreground">
             <p className="flex flex-wrap items-center gap-x-3 gap-y-0.5" data-testid="planner-counters">

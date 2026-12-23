@@ -112,6 +112,7 @@ describe("CH6 — vehicles", () => {
     expect((await assign({ target: "project", projectId: project })).status).toBe(403);
     session.user = B.admin;
     expect((await assign({ target: "project", projectId: bProject })).status).toBe(404);
-    expect((await json(await historyRoute(request("http://localhost/x"), params(van)))).items).toEqual([]);
+    // Another company's vehicle does not exist for them.
+    expect((await historyRoute(request("http://localhost/x"), params(van))).status).toBe(404);
   });
 });

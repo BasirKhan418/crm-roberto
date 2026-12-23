@@ -140,7 +140,7 @@ const en = {
       resource_equipment_spaces: 'Equipment & spaces',
       department_establishments: 'Establishments',
     },
-    filters: { allProjects: 'All {items}', allDepartments: 'All departments', label: 'Filter' },
+    filters: { allProjects: 'All {items}', allDepartments: 'All departments', label: 'Filter', nothingPlanned: 'Nothing is planned for {name} in this period.' },
     counters: {
       people: '{count} employees',
       projects: '{count} {items}',
@@ -441,7 +441,7 @@ const fr: typeof en = {
       resource_equipment_spaces: 'Équipements & espaces',
       department_establishments: 'Établissements',
     },
-    filters: { allProjects: 'Tous les {items}', allDepartments: 'Tous les départements', label: 'Filtre' },
+    filters: { allProjects: 'Tous les {items}', allDepartments: 'Tous les départements', label: 'Filtre', nothingPlanned: 'Rien n’est planifié pour {name} sur cette période.' },
     counters: {
       people: '{count} salariés',
       projects: '{count} {items}',

@@ -163,7 +163,7 @@ export async function findAssignmentWarnings(params: {
   if (params.excludeId) filter._id = { $ne: params.excludeId };
   const others = await ProjectAssignment.find(filter).select("_id projectId startDate endDate").limit(50).lean<Array<Pick<AssignmentRow, "_id" | "projectId" | "startDate" | "endDate">>>();
   if (others.length === 0) return [];
-  const projects = await Project.find({ _id: { $in: [...new Set(others.map((row) => String(row.projectId)))].map(oid) }, companyId: params.companyId, deletedAt: null })
+  const projects = await Project.find({ _id: { $in: [...new Set(others.map((row) => String(row.projectId)))].map(oid) }, companyId: params.companyId, deletedAt: null, status: { $ne: "cancelled" } })
     .select("_id number name")
     .lean<Array<{ _id: ObjectIdT; number: string; name: string }>>();
   const byId = new Map(projects.map((row) => [String(row._id), row]));
@@ -494,6 +494,40 @@ export async function deleteAssignment(params: {
   await afterChange(companyId, { kind: "deleted", assignment: { ...current, deletedAt } });
   emitActivityChanged({ userId: params.actorId, type: "deleted" });
   return { success: true, data: { _id: String(current._id) } };
+}
+
+/**
+ * Client list 23 Dec 2026 §6: ends a running assignment on `day` (its project was cancelled), whatever the project's
+ * status: updateAssignment refuses closed projects. True when the end date moved; the reminders are re-planned anyway.
+ */
+export async function endAssignment(params: { companyId: IdLike; projectId: string; assignmentId: string; day: string; actorId: string; ipAddress?: string | null }): Promise<boolean> {
+  await ConnectDb();
+  const companyId = oid(params.companyId);
+  const project = await findProject(companyId, params.projectId);
+  const current = project ? await findAssignment(companyId, project._id, params.assignmentId) : null;
+  if (!project || !current || dateToDay(current.startDate) > params.day) return false;
+  const moves = dateToDay(current.endDate) > params.day;
+  const updated = moves
+    ? await ProjectAssignment.findOneAndUpdate({ _id: current._id, companyId, deletedAt: null }, { $set: { endDate: dayToDate(params.day), updatedBy: oid(params.actorId) } }, { returnDocument: "after" })
+        .select(ASSIGNMENT_FIELDS)
+        .lean<AssignmentRow | null>()
+    : current;
+  if (!updated) return false;
+  if (moves) {
+    await recordAuditLog({
+      entityType: "assignment",
+      entityId: String(updated._id),
+      companyId: String(companyId),
+      action: "updated",
+      performedBy: params.actorId,
+      oldValue: { endDate: dateToDay(current.endDate) },
+      newValue: { endDate: params.day },
+      ipAddress: params.ipAddress,
+    });
+    await notifyChange({ companyId, project, assignment: updated, actorId: params.actorId, kind: "changed" });
+  }
+  await afterChange(companyId, { kind: "updated", assignment: updated });
+  return moves;
 }
 
 /** Assignments of one project (null = project absent / deleted / another company → 404), optionally limited to a range. */

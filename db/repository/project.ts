@@ -733,6 +733,15 @@ export async function setProjectStatus(params: {
     newValue: String(set.status),
     ipAddress: params.ipAddress,
   });
+  if (params.to === "cancelled") {
+    // Client list 23 Dec 2026 §6. The status is committed: whatever is left is ignored by the planning anyway.
+    try {
+      const { releaseProjectPlanning } = await import("@/db/repository/project-release");
+      await releaseProjectPlanning({ companyId, projectId: existing._id, actorId: params.access.userId, ipAddress: params.ipAddress, now });
+    } catch (error) {
+      console.error("[projects] planning release failed", { projectId: String(existing._id), error });
+    }
+  }
   emitActivityChanged({ userId: params.access.userId, type: "updated" });
   await invalidatePlanningCache(companyId); // M05/B1: planning shows project status, dates and progress.
   await invalidateConstructionDashboard(companyId); // M08/B3: dashboard version bump (never throws).

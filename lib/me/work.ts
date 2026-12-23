@@ -85,13 +85,15 @@ export async function buildMyWork(params: { companyId: ObjectIdT; userId: string
   const { companyId, from, to, today, construction } = params;
   const userId = new mongoose.Types.ObjectId(params.userId);
 
+  // Client list 23 Dec 2026 §6: nothing is left to do on a cancelled project (its past days stay visible).
+  const cancelledIds = await Project.distinct("_id", { companyId, status: "cancelled" });
   const [assignments, tasks, absences, unreadNotifications] = await Promise.all([
-    ProjectAssignment.find({ companyId, userId, deletedAt: null, startDate: { $lte: dayToDate(to) }, endDate: { $gte: dayToDate(from) } })
+    ProjectAssignment.find({ companyId, userId, deletedAt: null, startDate: { $lte: dayToDate(to) }, endDate: { $gte: dayToDate(from) }, $or: [{ projectId: { $nin: cancelledIds } }, { endDate: { $lt: dayToDate(today) } }] })
           .select("projectId role startDate endDate startTime departureTime instructions")
           .sort({ startDate: 1, _id: 1 })
           .limit(200)
           .lean<AssignmentRow[]>(),
-    Task.find({ companyId, assigneeId: userId, deletedAt: null, status: { $in: OPEN_TASK_STATUSES } })
+    Task.find({ companyId, assigneeId: userId, deletedAt: null, status: { $in: OPEN_TASK_STATUSES }, projectId: { $nin: cancelledIds } })
       .select("title status priority dueDate projectId")
       .sort({ dueDate: 1, _id: 1 })
       .limit(MY_WORK_TASKS_LIMIT)
