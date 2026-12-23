@@ -6,7 +6,7 @@
 import { readFileSync } from "fs";
 import path from "path";
 
-import { expect, test as base, type APIRequestContext, type Page } from "@playwright/test";
+import { expect, test as base, type APIRequestContext, type Locator, type Page } from "@playwright/test";
 
 import type { SeedIds } from "../../scripts/seed-test";
 
@@ -144,3 +144,14 @@ export const test = base.extend<Fixtures>({
 });
 
 export { expect };
+
+/** Recipient picker of every send window (client spec 21 Dec 2026 §1.3): the prefilled address is replaced by `email`. */
+export async function chooseMainRecipient(dialog: Locator, testId: string, email: string) {
+  const chip = dialog.getByTestId(`${testId}-to-chip`);
+  // The prefilled address arrives a moment after the window (none for a customer without an e-mail).
+  await chip.waitFor({ state: "visible", timeout: 5_000 }).catch(() => undefined);
+  if (await chip.count()) await chip.getByRole("button").click();
+  await dialog.getByTestId(`${testId}-to-input`).fill(email, { timeout: 10_000 });
+  await dialog.getByTestId(`${testId}-to-input`).press("Enter");
+  await expect(chip).toContainText(email);
+}

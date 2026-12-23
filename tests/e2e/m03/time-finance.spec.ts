@@ -90,7 +90,8 @@ test.describe("time and finance (manager)", () => {
     await page.getByTestId("project-group-finances").click();
     await page.getByTestId("project-tab-finance").click();
     await expect(page.getByTestId("finance-kpi-cost")).toContainText("€450.00");
-    await expect(page.getByTestId("finance-kpi-margin")).toContainText("450.00");
+    // Client list 23 Dec 2026 §5: no actual margin before the first invoice.
+    await expect(page.getByTestId("finance-kpi-margin")).toContainText("Nothing invoiced yet");
     await expect(page.getByTestId(`finance-user-${MANAGER_ID}`)).toContainText("€450.00");
     await expect(page.getByTestId("finance-breakdown")).toContainText("Labour");
     await expectNoHorizontalScroll(page);

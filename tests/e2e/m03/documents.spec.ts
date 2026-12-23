@@ -19,14 +19,18 @@ function pdf(label: string) {
 test.describe("documents", () => {
   test.use({ storageState: authFile("alpha", "administrator") });
 
-  test("lists the seeded site plan and the legacy client attachment", async ({ page }, testInfo) => {
+  test("lists the seeded site plan; a client attachment without a project stays on the client record", async ({ page }, testInfo) => {
     await page.goto("/documents");
     await expect(page.getByText("Plans, contracts and photos with every version kept.")).toBeVisible();
+    // Client spec 21 Dec 2026 §3.7: company and site documents are two areas, categories are tabs.
+    await page.getByTestId("doc-area-project").click();
     const row = page.getByTestId(`doc-row-${alpha.documents.sitePlan}`);
     await expect(row).toContainText("Site plan");
     await expect(row).toContainText("v2");
-    await expect(page.getByTestId(`doc-legacy-${alpha.attachments.client}`)).toHaveText("Legacy");
-    await page.getByTestId("doc-filter-category").selectOption("plan");
+    await expect(page.getByTestId(`doc-legacy-${alpha.attachments.client}`)).toHaveCount(0);
+    const unscoped = (await (await page.request.get("/api/documents?limit=100")).json()) as { items: Array<{ _id: string }> };
+    expect(unscoped.items.map((item) => item._id)).toContain(alpha.attachments.client);
+    await page.getByRole("tab", { name: /plans/i }).or(page.getByRole("button", { name: /plans/i })).first().click();
     await expect(row).toBeVisible();
     await expect(page.getByTestId(`doc-legacy-${alpha.attachments.client}`)).toHaveCount(0);
     if (isMobileProject(testInfo.project.name)) await expectNoHorizontalScroll(page);
@@ -40,7 +44,7 @@ test.describe("documents", () => {
     await page.getByTestId("doc-upload-input").setInputFiles(pdf(`${label} v1`));
     await expect(page.getByTestId("doc-upload-name")).toHaveValue(`${label} v1`);
     await page.getByTestId("doc-upload-name").fill(label);
-    await page.getByTestId("doc-upload-category").selectOption("report");
+    await page.getByTestId("doc-upload-category").selectOption({ label: "Administrative" });
     const created = page.waitForResponse((response) => response.url().endsWith("/api/documents") && response.request().method() === "POST");
     await page.getByTestId("doc-upload-submit").click();
     const createdResponse = await created;

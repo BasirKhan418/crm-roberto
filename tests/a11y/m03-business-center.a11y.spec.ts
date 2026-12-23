@@ -166,6 +166,7 @@ const SCENARIOS: Scenario[] = [
     name: "documents",
     open: async (page) => {
       await page.goto("/documents");
+      await page.getByTestId("doc-area-project").click();
       await expect(page.getByTestId(`doc-row-${alpha.documents.sitePlan}`)).toBeVisible();
     },
   },

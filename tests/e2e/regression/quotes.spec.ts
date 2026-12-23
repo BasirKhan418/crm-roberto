@@ -1,7 +1,7 @@
 import type { Page } from "@playwright/test";
 
 import { computeQuoteTotals } from "../../../lib/quote-calculations";
-import { authFile, expect, expectNoHorizontalScroll, isMobileProject, readOutbox, seedIds, expectToast, test } from "../fixtures";
+import { authFile, chooseMainRecipient, expect, expectNoHorizontalScroll, isMobileProject, readOutbox, seedIds, expectToast, test } from "../fixtures";
 
 test.use({ storageState: authFile("alpha", "administrator") });
 
@@ -78,7 +78,7 @@ test.describe("quotes (regression)", () => {
 
     const sendDialog = page.getByRole("dialog", { name: "Send quote by email" });
     await expect(sendDialog).toBeVisible();
-    await sendDialog.locator("#send-quote-email").fill(clientEmail);
+    await chooseMainRecipient(sendDialog, "send-quote-recipients", clientEmail);
     await sendDialog.getByTestId("send-quote-submit").click();
     await expectToast(page, "Quote sent successfully");
 

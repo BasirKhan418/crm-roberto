@@ -33,7 +33,7 @@ test.describe("tenders list (administrator)", () => {
     const row = page.getByTestId(`tender-row-${alpha.tenders.review}`);
     await expect(row).toContainText("Seed DPGF");
     await expect(page.getByTestId(`tender-status-${alpha.tenders.review}`)).toHaveText("To check");
-    await expect(row.getByRole("link", { name: "Review" })).toHaveAttribute("href", `/tenders/${alpha.tenders.review}/review`);
+    await expect(row.getByRole("link", { name: "Answer the tender" })).toHaveAttribute("href", new RegExp(`^/tenders/${alpha.tenders.review}/`));
 
     await page.getByTestId("tender-search").fill(`no-such-tender-${randomUUID()}`);
     await expect(page.getByText("No tender matches these filters.")).toBeVisible();

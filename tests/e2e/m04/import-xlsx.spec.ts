@@ -12,7 +12,7 @@ import path from "path";
 
 import type { Page } from "@playwright/test";
 
-import { authFile, expect, expectNoHorizontalScroll, expectToast, isMobileProject, readOutbox, test } from "../fixtures";
+import { authFile, chooseMainRecipient, expect, expectNoHorizontalScroll, expectToast, isMobileProject, readOutbox, test } from "../fixtures";
 import { removeOwnProject, removeOwnQuote } from "../../api/m07/m07-cleanup";
 import { TENDER_FIXTURES } from "./helpers";
 
@@ -127,7 +127,7 @@ test.describe("tender xlsx → quote → signature → project (administrator)",
       await page.getByRole("button", { name: "Send for signing" }).first().click();
       const sendDialog = page.getByRole("dialog", { name: "Send quote by email" });
       await expect(sendDialog).toBeVisible();
-      await sendDialog.locator("#send-quote-email").fill(CLIENT_EMAIL);
+      await chooseMainRecipient(sendDialog, "send-quote-recipients", CLIENT_EMAIL);
       await sendDialog.getByTestId("send-quote-submit").click();
       await expectToast(page, "Quote sent successfully");
       let signUrl = "";

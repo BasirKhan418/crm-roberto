@@ -5,7 +5,7 @@
  * approuvé » and signs → the chantier, named after the quote's subject.
  * The quote and the project are deleted at the end.
  */
-import { authFile, expect, expectNoHorizontalScroll, isMobileProject, readOutbox, seedIds, test } from "../fixtures";
+import { authFile, chooseMainRecipient, expect, expectNoHorizontalScroll, isMobileProject, readOutbox, seedIds, test } from "../fixtures";
 import { useFrench } from "../m08/helpers";
 import { removeOwnProject, removeOwnQuote } from "../../api/m07/m07-cleanup";
 import { createTender, fixtureFile } from "./helpers";
@@ -69,7 +69,7 @@ test.describe("report v3: Word tender → priced quote → signature → chantie
       await expect(page.getByTestId("quote-structured-lines")).toBeVisible();
       await shot("3-quote");
       await page.getByRole("button", { name: "Envoyer pour signature" }).first().click();
-      await page.locator("#send-quote-email").fill(CLIENT_EMAIL);
+      await chooseMainRecipient(page.getByRole("dialog"), "send-quote-recipients", CLIENT_EMAIL);
       await page.getByTestId("send-quote-submit").click();
       let html = "";
       let signUrl = "";

@@ -17,6 +17,7 @@ export function StateDialog({
   children,
   className,
   testId,
+  initialFocusSelector,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -25,6 +26,8 @@ export function StateDialog({
   children: ReactNode;
   className?: string;
   testId?: string;
+  /** Field focused on open. Never `autoFocus` inside: it takes the focus before the opener is remembered. */
+  initialFocusSelector?: string;
 }) {
   const returnFocusRef = useRef<HTMLElement | null>(null);
   return (
@@ -32,8 +35,14 @@ export function StateDialog({
       <DialogContent
         className={cn('sm:max-w-md', className)}
         data-testid={testId}
-        onOpenAutoFocus={() => {
+        onOpenAutoFocus={(event) => {
           returnFocusRef.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+          const content = event.currentTarget instanceof HTMLElement ? event.currentTarget : null;
+          const field = initialFocusSelector ? content?.querySelector<HTMLElement>(initialFocusSelector) : null;
+          if (field) {
+            event.preventDefault();
+            field.focus();
+          }
         }}
         onCloseAutoFocus={(event) => {
           const target = returnFocusRef.current;

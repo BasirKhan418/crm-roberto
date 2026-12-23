@@ -153,9 +153,9 @@ test.describe("materials → purchase order → delivery → consumption (deskto
       await expect(page.getByTestId("po-status")).toHaveAttribute("data-status", "approved");
       await page.getByTestId("po-send-open").click();
       const send = page.getByTestId("po-send-dialog");
-      await expect(send.getByTestId("po-send-recipients").locator("li")).toHaveCount(1);
-      await send.getByTestId("po-send-recipient").fill(extraRecipient);
-      await send.getByTestId("po-send-add-recipient").click();
+      await expect(send.getByTestId("po-send-recipients-to-chip")).toHaveCount(1);
+      await send.getByTestId("po-send-recipients-cc-input").fill(extraRecipient);
+      await send.getByTestId("po-send-recipients-cc-input").press("Enter");
       await expect(send.getByTestId("po-send-recipients")).toContainText(extraRecipient);
       await send.getByTestId("po-send-message").fill(`Please deliver to the site (T5 ${tag}).`);
       // The PDF is rendered and emailed inside the request (M06 decision, maxDuration 60): wait for the answer.

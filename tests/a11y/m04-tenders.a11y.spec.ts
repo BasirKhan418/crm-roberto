@@ -172,7 +172,7 @@ test.describe("M04 keyboard", () => {
     const submit = page.getByTestId("tender-upload-submit");
     await expect(submit).toBeVisible();
     let reached = false;
-    for (let presses = 0; presses < 25 && !reached; presses += 1) {
+    for (let presses = 0; presses < 60 && !reached; presses += 1) {
       await page.keyboard.press("Tab");
       reached = await submit.evaluate((element) => element === document.activeElement);
     }

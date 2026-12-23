@@ -19,7 +19,7 @@ import path from "path";
 
 import { devices, type Page } from "@playwright/test";
 
-import { authFile, expect, expectNoHorizontalScroll, expectToast, isMobileProject, seedIds, test } from "../fixtures";
+import { authFile, chooseMainRecipient, expect, expectNoHorizontalScroll, expectToast, isMobileProject, seedIds, test } from "../fixtures";
 import { allKeys } from "../m06/helpers";
 import {
   amendmentTokenFor,
@@ -186,9 +186,9 @@ test.describe("M07 money journey (§5.1): advance → progress → amendment →
         await tech.goto(`/projects/${projectId}?tab=progress`);
         await expect(tech.getByTestId(`progress-item-${wi1}`)).toBeVisible();
         await expectNoMoneyForTechnician(tech, projectId);
-        await recordProgress(tech, wi1, "percent", "40", { percent: "40 %", quantity: "40 / 100 m²" });
+        await recordProgress(tech, wi1, "percent", "40", { percent: "40 %", quantity: "Done to date 40 m²" });
         await tech.reload();
-        await expect(tech.getByTestId(`progress-item-${wi1}`)).toContainText("40 / 100 m²");
+        await expect(tech.getByTestId(`progress-item-${wi1}`)).toContainText("Planned 100 m² · Done to date 40 m²");
         await expectNoMoneyForTechnician(tech, projectId);
         await expectNoHorizontalScroll(tech);
       });
@@ -234,8 +234,7 @@ test.describe("M07 money journey (§5.1): advance → progress → amendment →
         await panel.getByTestId("amendment-report-photos-toggle").click();
         await panel.getByTestId("media-upload-input").setInputFiles({ name: `drain-${tag}.jpg`, mimeType: "image/jpeg", buffer: PHOTO });
         await expect(panel.getByTestId("media-upload-chip")).toHaveAttribute("data-status", "queued");
-        await panel.getByTestId("media-upload-submit").click();
-        await expect(panel.getByTestId("amendment-report-photo-count")).toBeVisible();
+        // The photo goes up with the report (no upload button of its own).
         await expect(panel).not.toContainText(MONEY_TEXT);
         await panel.getByTestId("amendment-report-submit").click();
         await expectToast(tech, "Extra work reported. The managers are notified.");
@@ -275,7 +274,7 @@ test.describe("M07 money journey (§5.1): advance → progress → amendment →
         await expect(page.getByTestId("amendment-total-excl")).toHaveText(eur(120_000));
         await page.getByTestId("amendment-send-open").click();
         const dialog = page.getByTestId("amendment-send-dialog");
-        await dialog.getByTestId("amendment-send-recipients").fill(customerEmail);
+        await chooseMainRecipient(dialog, "amendment-send-recipients", customerEmail);
         await dialog.getByTestId("amendment-send-confirm").click();
         await expectToast(page, "Amendment sent.");
         await expect(dialog).toBeHidden();
@@ -329,10 +328,10 @@ test.describe("M07 money journey (§5.1): advance → progress → amendment →
       await test.step("8. technician records WI-1 at 75 % and WI-2 at 9 units (quantity mode)", async () => {
         await tech.goto(`/projects/${projectId}?tab=progress`);
         await expect(tech.getByTestId(`progress-item-${wi2!._id}`)).toContainText("Extra drainage");
-        await recordProgress(tech, wi1, "percent", "75", { percent: "75 %", quantity: "75 / 100 m²" });
-        await recordProgress(tech, wi2!._id, "quantity", "9", { percent: "75 %", quantity: "9 / 12 u" });
+        await recordProgress(tech, wi1, "percent", "75", { percent: "75 %", quantity: "Done to date 75 m²" });
+        await recordProgress(tech, wi2!._id, "quantity", "9", { percent: "75 %", quantity: "Done to date 9 u" });
         await tech.reload();
-        await expect(tech.getByTestId(`progress-item-${wi2!._id}`)).toContainText("9 / 12 u");
+        await expect(tech.getByTestId(`progress-item-${wi2!._id}`)).toContainText("Done to date 9 u");
         await expectNoMoneyForTechnician(tech, projectId);
         await expectNoHorizontalScroll(tech);
       });
@@ -466,6 +465,7 @@ test.describe("M07 money journey (§5.1): advance → progress → amendment →
         const clientName = client.data?.client?.fullName ?? "";
         expect(clientName).not.toBe("");
         await page.goto("/documents");
+        await page.getByTestId("doc-area-project").click();
         await page.getByTestId("doc-filter-client").selectOption(CLIENT_ID);
         const clientRow = page.getByTestId(`doc-row-${documentId}`);
         await expect(clientRow).toContainText("Completion report v1");

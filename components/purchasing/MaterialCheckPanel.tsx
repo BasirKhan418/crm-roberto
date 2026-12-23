@@ -57,7 +57,7 @@ export function MaterialCheckPanel({ projectId }: { projectId: string }) {
         </p>
       ) : (
         <div className="overflow-x-auto">
-          <Table>
+          <Table scrollLabel={t('title')}>
             <TableHeader>
               <TableRow>
                 <TableHead>{t('colMaterial')}</TableHead>

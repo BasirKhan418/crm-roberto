@@ -47,7 +47,7 @@ test.describe("M07 technician: no money on the Progress tab", () => {
       await drawer.getByTestId("progress-save").click();
       await expectToast(page, "Progress saved.");
       await expect(drawer).toBeHidden();
-      await expect(row).toContainText("12.5 / 100 m²");
+      await expect(row).toContainText("Planned 100 m² · Done to date 12.5 m²");
       await expect(tab).not.toContainText(MONEY_TEXT);
       if (onPhone) await expectNoHorizontalScroll(page);
 
@@ -78,7 +78,7 @@ test.describe("M07 technician: no money on the Progress tab", () => {
 
       // Persisted, and the payload carries no money.
       await page.reload();
-      await expect(row).toContainText("12.5 / 100 m²");
+      await expect(row).toContainText("Planned 100 m² · Done to date 12.5 m²");
       await expect(tab).not.toContainText(MONEY_TEXT);
       const summary = await page.request.get(`/api/projects/${own.projectId}/progress/summary?include=settings`);
       expect(summary.status()).toBe(200);

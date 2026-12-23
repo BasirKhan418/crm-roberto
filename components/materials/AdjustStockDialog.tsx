@@ -87,6 +87,7 @@ export function AdjustStockDialog({ material, mode = 'adjust', onOpenChange, onD
       title={receive ? p('receiveTitle', { name: material.name }) : t('adjustTitle', { name: material.name })}
       description={receive ? p('receiveDescription') : t('adjustDescription')}
       testId={receive ? 'materials-receive-dialog' : 'materials-adjust-dialog'}
+      initialFocusSelector="#materials-adjust-quantity"
     >
       <form className="space-y-3" onSubmit={submit} noValidate>
         <dl className="grid grid-cols-3 gap-2 text-sm">
@@ -124,7 +125,6 @@ export function AdjustStockDialog({ material, mode = 'adjust', onOpenChange, onD
           <Label htmlFor="materials-adjust-quantity">{quantityLabel}</Label>
           <Input
             id="materials-adjust-quantity"
-            autoFocus
             inputMode="decimal"
             autoComplete="off"
             placeholder={receive ? '' : t('adjustQuantityPlaceholder')}
