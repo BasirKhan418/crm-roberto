@@ -73,7 +73,10 @@ test.describe("M07 technician: no money on the Progress tab", () => {
       await panel.getByTestId("amendment-report-add-line").click();
       await expect(panel).not.toContainText(MONEY_TEXT);
       await expect(panel.getByLabel(/price/i)).toHaveCount(0);
+      // A started report asks before closing; nothing typed is lost silently.
+      await panel.locator("#amendment-report-line-0-description").fill("a");
       await page.keyboard.press("Escape");
+      await page.getByTestId("abandon-form-dialog").getByTestId("abandon-yes").click();
       await expect(panel).toBeHidden();
 
       // Persisted, and the payload carries no money.
