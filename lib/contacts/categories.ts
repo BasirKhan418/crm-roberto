@@ -40,7 +40,7 @@ const CATEGORY_ROLES: Record<Exclude<ContactCategory, 'suppliers'>, ReadonlyArra
   prospects: ['prospect'],
   clients: ['client', 'bill_to'],
   owners: ['owner'],
-  project_managers: ['project_manager'],
+  project_managers: ['project_manager', 'engineering_office'],
   architects: ['architect'],
   insurers: ['insurer'],
   experts: ['automotive_expert'],

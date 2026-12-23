@@ -1518,7 +1518,7 @@ export async function makeExternalParticipant(params: {
   token: string;
   name: string;
   email: string;
-  role?: "customer" | "supplier" | "architect" | "subcontractor" | "other";
+  role?: "customer" | "owner" | "project_manager" | "engineering_office" | "supplier" | "architect" | "subcontractor" | "other";
   tokenExpiresAt?: Date;
   revokedAt?: Date | null;
   permissions?: { canPost?: boolean; canUpload?: boolean; canSeeSharedMedia?: boolean };

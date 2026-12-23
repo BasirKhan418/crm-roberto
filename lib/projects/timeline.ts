@@ -16,7 +16,10 @@
  *
  * M07/B3–B4: two more sources, each index-served and ending with _id: -1 (pinned with hint(), M06 trap):
  * progress entries (with progress:view; at = recordedAt) and amendments (with amendments:view; at = createdAt, the
- * summary names the current status; refs.netExclTax only with projectFinancials:view).
+ * refs.netExclTax only with projectFinancials:view).
+ *
+ * Client list 23 Dec 2026 §7: lib/projects/timeline-events.ts adds work orders, documents, planned people, the
+ * reception report, payments and the later dates of an amendment. One record may give several entries (refs.event).
  */
 import mongoose from "mongoose";
 
@@ -32,19 +35,42 @@ import ProjectThread from "@/db/models/ProjectThread";
 import StockMovement from "@/db/models/StockMovement";
 import User from "@/db/models/User";
 import WorkItem from "@/db/models/WorkItem";
+import { taskVisibilityFilter, type TaskAccess } from "@/db/repository/task";
 import { isMoneyKey } from "@/lib/financials/strip";
 import { createI18nKey } from "@/lib/i18n/messages";
 import { M06_MONEY_PATHS, stripMoney } from "@/lib/projects/financial-mask";
+import { amendmentEvents, assignmentEvents, completionEvents, documentEvents, paymentEvents, taskEvents, TIMELINE_EVENT_TYPES, type EventSource } from "@/lib/projects/timeline-events";
 
 type ObjectIdT = mongoose.Types.ObjectId;
 
-export const TIMELINE_TYPES = ["media", "message", "stock", "audit", "progress", "amendment", "invoice"] as const;
+export const TIMELINE_TYPES = ["media", "message", "stock", "audit", "progress", "amendment", "invoice", ...TIMELINE_EVENT_TYPES] as const;
 export type TimelineType = (typeof TIMELINE_TYPES)[number];
 export const TIMELINE_STOCK_TYPES = ["receipt", "consumption"] as const;
 const AUDIT_SUMMARIES = new Set(["created", "updated", "status_changed", "deleted", "linked", "unlinked"]);
 /** Client report 16 Dec 2026: a workflow step change reads « Étape du projet modifiée », not « Activité du projet ». */
-const auditSummaryKey = (action: string, fieldName?: string | null) =>
-  fieldName?.startsWith("dailyReport.") ? "daily_report" : action === "workflow.transition" ? "step_changed" : AUDIT_SUMMARIES.has(action) ? action : "other";
+/**
+ * Client list 23 Dec 2026 §7: records filed on the project under a field name of their own ("clientReport",
+ * "thread:<id>", …). The label names the record: « Chantier créé » is only the creation of the project itself.
+ */
+const AUDIT_RECORDS: Record<string, readonly string[]> = {
+  clientReport: ["created", "deleted", "emailed"],
+  loadingSlip: ["created"],
+  retentionReleaseRequest: ["emailed"],
+  thread: ["created", "updated", "archived", "restored"],
+  externalParticipant: ["created", "updated", "revoked"],
+  message: ["updated", "deleted"],
+  planningRelease: ["updated"],
+};
+export function auditSummaryKey(action: string, fieldName?: string | null): string {
+  const root = fieldName?.split(/[:.]/)[0] ?? "";
+  if (root === "dailyReport") return "daily_report";
+  const known = AUDIT_RECORDS[root];
+  if (known) return known.includes(action) ? `${root}_${action}` : "other";
+  if (action === "workflow.transition") return "step_changed";
+  // Creating or deleting the project never carries a field name: with one, something else was created or deleted.
+  if (fieldName && (action === "created" || action === "deleted")) return "other";
+  return AUDIT_SUMMARIES.has(action) ? action : "other";
+}
 /** Audit fields whose values are money even though their name is not a money name (project budget object). */
 const MONEY_FIELD_ROOTS = new Set(["budget"]);
 const SUMMARY_MAX = 200;
@@ -80,6 +106,14 @@ export type TimelineViewer = {
   canViewAmendments?: boolean;
   /** M07/B7: invoices:view AND projectFinancials:view (issued project invoices and credit notes). Missing = false. */
   canViewInvoices?: boolean;
+  /** tasks:view + the tasks the caller may see. Missing / null = none. */
+  tasks?: TaskAccess | null;
+  /** documents:view. Missing = false. */
+  canViewDocuments?: boolean;
+  /** planning:view (who is planned on the project). Missing = false. */
+  canViewPlanning?: boolean;
+  /** completion:view (reception report). Missing = false. */
+  canViewCompletion?: boolean;
 };
 
 export type TimelineCursor = { at: Date; id: ObjectIdT };
@@ -115,7 +149,10 @@ export function compareTimelineItems(a: { at: string; id: string }, b: { at: str
 /** Merges per-source lists (each already sorted, each holding at most limit + 1 items) into one page. */
 export function mergeTimeline<T extends { at: string; id: string }>(lists: T[][], limit: number): { items: T[]; hasMore: boolean } {
   const all = lists.flat().sort(compareTimelineItems);
-  return { items: all.slice(0, limit), hasMore: all.length > limit };
+  // Two events of one record at the same instant share the cursor (at, id): they stay on the same page.
+  let end = Math.min(limit, all.length);
+  while (end > 0 && end < all.length && all[end].at === all[end - 1].at && all[end].id === all[end - 1].id) end += 1;
+  return { items: all.slice(0, end), hasMore: all.length > end };
 }
 
 /** Query condition "strictly after the cursor" in (field, _id) desc order. */
@@ -446,8 +483,10 @@ async function amendmentEntries(companyId: ObjectIdT, projectId: ObjectIdT, curs
       at: iso(row.createdAt),
       actor: { id: actorId, name: null },
       actorUserId: actorId,
-      summary: createI18nKey(`amendments.timeline.${row.status}`),
+      // The later steps (sent, answered, cancelled) have their own entry at their own date.
+      summary: createI18nKey(`amendments.timeline.${row.reportedBy ? "reported" : "draft"}`),
       refs: {
+        event: "created",
         amendmentId: String(row._id),
         number: row.number ?? null,
         title: truncate(row.title),
@@ -512,7 +551,9 @@ export async function getProjectTimeline(params: {
   const projectId = new mongoose.Types.ObjectId(String(params.projectId));
   const take = params.limit + 1;
   const threads = await visibleThreads({ companyId, projectId, viewer: params.viewer });
-  const [media, messages, stock, audit, progress, amendments, invoices] = await Promise.all([
+  const source: EventSource = { companyId, projectId, take, after: (field) => (params.cursor ? afterCursor(field, params.cursor) : { [field]: { $type: "date" } }) };
+  const viewer = params.viewer;
+  const lists = await Promise.all<Entry[]>([
     mediaEntries(companyId, projectId, params.cursor, take),
     messageEntries(companyId, projectId, params.cursor, take, threads),
     params.viewer.canViewStock ? stockEntries(companyId, projectId, params.cursor, take) : Promise.resolve([]),
@@ -520,8 +561,14 @@ export async function getProjectTimeline(params: {
     params.viewer.canViewProgress ? progressEntries(companyId, projectId, params.cursor, take) : Promise.resolve([]),
     params.viewer.canViewAmendments ? amendmentEntries(companyId, projectId, params.cursor, take, params.viewer.canViewProjectFinancials) : Promise.resolve([]),
     params.viewer.canViewInvoices && params.viewer.canViewProjectFinancials ? invoiceEntries(companyId, projectId, params.cursor, take) : Promise.resolve([]),
+    viewer.canViewAmendments ? amendmentEvents(source, viewer.canViewProjectFinancials) : [],
+    viewer.tasks ? taskVisibilityFilter(companyId, viewer.tasks).then((visibility) => taskEvents(source, visibility)) : [],
+    viewer.canViewDocuments ? documentEvents(source) : [],
+    viewer.canViewPlanning ? assignmentEvents(source) : [],
+    viewer.canViewCompletion ? completionEvents(source) : [],
+    viewer.canViewInvoices && viewer.canViewProjectFinancials ? paymentEvents(source) : [],
   ]);
-  const page = mergeTimeline<Entry>([media, messages, stock, audit, progress, amendments, invoices], params.limit);
+  const page = mergeTimeline<Entry>(lists, params.limit);
 
   const userIds = [...new Set(page.items.map((item) => item.actorUserId).filter((id): id is string => Boolean(id)))];
   const users = userIds.length

@@ -46,7 +46,7 @@ export function quotaResponseOrThrow(error: unknown): NextResponse {
 /** What the caller may see on the timeline (module permissions with role-matrix overrides, M06-D5, M06-D10). */
 export async function timelineViewerOf(auth: Granted): Promise<TimelineViewer> {
   const base = { companyId: auth.companyId, role: auth.user.role, featureFlags: auth.company.featureFlags };
-  const [chat, materials, projects, materialCost, financials, progress, amendments, invoices] = await Promise.all([
+  const [chat, materials, projects, materialCost, financials, progress, amendments, invoices, tasks, documents, planning, completion] = await Promise.all([
     getEffectiveModulePermissions({ ...base, moduleKey: "projectChat" }),
     getEffectiveModulePermissions({ ...base, moduleKey: "materials" }),
     getEffectiveModulePermissions({ ...base, moduleKey: "projects" }),
@@ -57,6 +57,11 @@ export async function timelineViewerOf(auth: Granted): Promise<TimelineViewer> {
     getEffectiveModulePermissions({ ...base, moduleKey: "amendments" }),
     // M07/B7 (lead): issued project invoices and credit notes (invoices:view AND projectFinancials:view).
     getEffectiveModulePermissions({ ...base, moduleKey: "invoices" }),
+    // Client list 23 Dec 2026 §7: work orders, documents, planned people and the reception report.
+    getEffectiveModulePermissions({ ...base, moduleKey: "tasks" }),
+    getEffectiveModulePermissions({ ...base, moduleKey: "documents" }),
+    getEffectiveModulePermissions({ ...base, moduleKey: "planning" }),
+    getEffectiveModulePermissions({ ...base, moduleKey: "completion" }),
   ]);
   return {
     userId: auth.user.id,
@@ -69,5 +74,9 @@ export async function timelineViewerOf(auth: Granted): Promise<TimelineViewer> {
     canViewProgress: progress.canView,
     canViewAmendments: amendments.canView,
     canViewInvoices: invoices.canView && financials,
+    tasks: tasks.canView ? { userId: auth.user.id, role: auth.user.role ?? "", canManage: tasks.canManage } : null,
+    canViewDocuments: documents.canView,
+    canViewPlanning: planning.canView,
+    canViewCompletion: completion.canView,
   };
 }

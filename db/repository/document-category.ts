@@ -100,9 +100,13 @@ export function effectiveCategoryId(
   return match ? String(match._id) : null;
 }
 
-/** Live categories of both scopes (list rows show their category whatever the area). */
+/**
+ * Live categories of both scopes (list rows show their category whatever the area). Client list 23 Dec 2026 §8: the
+ * defaults are created here too. The documents and the categories load at the same time, and the first visit showed
+ * the original BOQ under « Autres » because its category did not exist yet.
+ */
 export async function categoriesOfCompany(companyIdLike: IdLike): Promise<CategoryRow[]> {
-  await ConnectDb();
+  await Promise.all([ensureDefaultCategories(companyIdLike, "company"), ensureDefaultCategories(companyIdLike, "project")]);
   return DocumentCategoryModel.find({ companyId: oid(companyIdLike), deletedAt: null }).lean<CategoryRow[]>();
 }
 

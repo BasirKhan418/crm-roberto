@@ -33,7 +33,7 @@ describe('contact roles', () => {
   });
 
   it('offers the building roles to building trades only, and the supplier roles to those who may create suppliers', () => {
-    expect(offeredClientRoles({ buildingTrade: true, canUseSuppliers: true })).toEqual(['prospect', 'client', 'bill_to', 'owner', 'project_manager', 'architect', 'supplier', 'subcontractor', 'general_contractor', 'partner']);
+    expect(offeredClientRoles({ buildingTrade: true, canUseSuppliers: true })).toEqual(['prospect', 'client', 'bill_to', 'owner', 'project_manager', 'architect', 'engineering_office', 'supplier', 'subcontractor', 'general_contractor', 'partner']);
     expect(offeredClientRoles({ buildingTrade: false, canUseSuppliers: true })).toEqual(['prospect', 'client', 'supplier', 'subcontractor', 'partner']);
     expect(offeredClientRoles({ buildingTrade: false, canUseSuppliers: false })).toEqual(['prospect', 'client', 'partner']);
     // A role the contact already has is never hidden.

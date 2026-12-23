@@ -43,6 +43,7 @@ export function timelineTarget(item: TimelineEntry, rights: { canViewMessages: b
     const purchaseOrderId = item.refs.purchaseOrderId;
     return rights.canViewPurchaseOrders && isId(purchaseOrderId) ? { kind: 'href', href: `/purchase-orders/${purchaseOrderId}` } : null;
   }
+  if (item.type === 'payment' && isId(item.refs.invoiceId)) return { kind: 'href', href: `/invoices/${item.refs.invoiceId}` };
   return null;
 }
 
@@ -79,7 +80,6 @@ export function stockQuantityLine(item: TimelineEntry, locale: 'en' | 'fr'): str
  * Client report 16 Dec 2026: how the History tab shows an audited project field.
  *  - step / status / date / text / list: "Label : from → to" with the values in words;
  *  - label: the label only (ids, addresses, budgets and other structured values mean nothing as raw text).
- * Prefixed fields ("message:<id>", "thread:<id>", "externalParticipant:<id>") use the prefix.
  */
 type AuditFieldKind = 'step' | 'status' | 'date' | 'text' | 'list' | 'label';
 const AUDIT_FIELD_KINDS: Record<string, AuditFieldKind> = {
@@ -101,14 +101,15 @@ const AUDIT_FIELD_KINDS: Record<string, AuditFieldKind> = {
   customFields: 'label',
   repairOrder: 'label',
   processingStatus: 'label',
-  message: 'label',
-  thread: 'label',
-  externalParticipant: 'label',
   quote: 'label',
   invoice: 'label',
   expense: 'label',
   client_attachment: 'label',
 };
+
+/** Records filed on the project: the summary already names them (« Rapport client créé »), so no field line. */
+const AUDIT_RECORD_FIELDS = new Set(['clientReport', 'loadingSlip', 'retentionReleaseRequest', 'planningRelease', 'thread', 'externalParticipant', 'message']);
+
 
 export type AuditLineOptions = {
   locale: 'en' | 'fr';
@@ -159,11 +160,9 @@ export function auditChangeLine(item: TimelineEntry, options?: AuditLineOptions)
     const event = field.endsWith('.validated') ? 'validated' : 'created';
     return translate(options.locale, `projectMedia.ui.history.dailyReport_${event}`, { date: auditValueText('date', item.refs.to, options) });
   }
-  const kind = AUDIT_FIELD_KINDS[root];
-  if (!kind) {
-    // A field this screen does not know yet: its key, without values that may be technical.
-    return field;
-  }
+  const kind = AUDIT_RECORD_FIELDS.has(root) ? undefined : AUDIT_FIELD_KINDS[root];
+  // A field this screen does not know yet: nothing (client list 23 Dec 2026 §7: a storage key is never shown).
+  if (!kind) return null;
   const label = translate(options.locale, `projectMedia.ui.history.fields.${root}`);
   if (kind === 'label' || (!hasFrom && !hasTo)) return label;
   return translate(options.locale, 'projectMedia.ui.history.change', {
@@ -173,13 +172,18 @@ export function auditChangeLine(item: TimelineEntry, options?: AuditLineOptions)
   });
 }
 
-/** Flattens SWR-infinite pages into one list without duplicates (by type + id), keeping order. */
+/** One record may have several entries (created, completed…): type + event + id is unique. */
+export function timelineEntryKey(item: TimelineEntry): string {
+  return [item.type, str(item.refs.event), item.id].filter(Boolean).join('-');
+}
+
+/** Flattens SWR-infinite pages into one list without duplicates (by type + event + id), keeping order. */
 export function flattenTimelinePages(pages: ReadonlyArray<TimelinePage | undefined> | undefined): TimelineEntry[] {
   const seen = new Set<string>();
   const out: TimelineEntry[] = [];
   for (const page of pages ?? []) {
     for (const item of page?.items ?? []) {
-      const key = `${item.type}:${item.id}`;
+      const key = timelineEntryKey(item);
       if (seen.has(key)) continue;
       seen.add(key);
       out.push(item);

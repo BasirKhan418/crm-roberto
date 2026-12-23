@@ -13,7 +13,7 @@ import { alpha, as, beta, expectStatus, expectValidationError, send, UNKNOWN_ID 
 
 const itemSchema = z
   .object({
-    type: z.enum(["media", "message", "stock", "audit"]),
+    type: z.enum(["media", "message", "stock", "audit", "progress", "amendment", "invoice", "task", "document", "assignment", "completion", "payment"]),
     id: z.string().regex(/^[a-f0-9]{24}$/),
     at: z.string().datetime(),
     actor: z.object({ id: z.string().nullable(), name: z.string().nullable() }).strict(),

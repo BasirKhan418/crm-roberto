@@ -15,6 +15,7 @@ import ExternalParticipant from "@/db/models/ExternalParticipant";
 import Project from "@/db/models/Project";
 import Supplier from "@/db/models/Supplier";
 import { recordAuditLog } from "@/db/repository/audit";
+import { findContactByEmail } from "@/db/repository/contact";
 import { emitActivityChanged } from "@/lib/activity-events";
 import { LAST_SEEN_THROTTLE_MS } from "@/lib/chat/constants";
 import {
@@ -174,6 +175,12 @@ export async function createParticipant(params: {
   if (input.supplierId && !(await Supplier.exists(scopedFilter(params.tenant, "user", { _id: oid(input.supplierId) })))) {
     return fail(400, "projectChat.errors.invalidSupplier", "supplierId");
   }
+  // Client list 23 Dec 2026 §9: one person, one access per project; a lost or expired link is renewed, not doubled.
+  if (await ExternalParticipant.exists({ companyId, projectId, email: input.email, revokedAt: null })) {
+    return fail(409, "projectChat.errors.participantExists", "email");
+  }
+  // The person is already in the contacts: the access is linked to that record (only when there is no doubt which).
+  const known = input.clientId || input.supplierId ? null : await findContactByEmail({ scope: params.tenant, email: input.email });
   const now = params.now ?? new Date();
   const token = generateExternalToken();
   const created = (
@@ -184,8 +191,8 @@ export async function createParticipant(params: {
       name: input.name,
       email: input.email,
       phone: input.phone ?? null,
-      clientId: input.clientId ? oid(input.clientId) : null,
-      supplierId: input.supplierId ? oid(input.supplierId) : null,
+      clientId: input.clientId ? oid(input.clientId) : (known?.clientId ?? null),
+      supplierId: input.supplierId ? oid(input.supplierId) : (known?.supplierId ?? null),
       tokenHash: hashExternalToken(token),
       tokenExpiresAt: externalTokenExpiresAt(now),
       revokedAt: null,

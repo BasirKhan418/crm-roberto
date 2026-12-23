@@ -19,7 +19,7 @@ const participantSchema = z
   .object({
     _id: z.string(),
     projectId: z.string(),
-    role: z.enum(["customer", "supplier", "architect", "subcontractor", "other"]),
+    role: z.enum(["customer", "owner", "project_manager", "architect", "engineering_office", "supplier", "subcontractor", "other"]),
     name: z.string(),
     email: z.string().email(),
     phone: z.string().nullable(),

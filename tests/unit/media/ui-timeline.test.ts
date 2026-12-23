@@ -64,6 +64,22 @@ describe("stockQuantityLine", () => {
   });
 });
 
+describe("client list 23 Dec 2026 §7: records filed on the project", () => {
+  it("never shows a storage key; a known field keeps its name", () => {
+    for (const field of ["clientReport", "loadingSlip", "thread:64b7f0c2a1b2c3d4e5f60718", "planningRelease", "somethingNew"]) {
+      expect(auditChangeLine(entry({ refs: { action: "created", field, to: "x" } }), { locale: "fr" }), field).toBeNull();
+    }
+    expect(auditChangeLine(entry({ refs: { field: "name", from: "A", to: "B" } }), { locale: "fr" })).toBe("Nom : A → B");
+  });
+  it("keeps the two events of one record when pages are joined", () => {
+    const items = [entry({ type: "task", refs: { event: "done" } }), entry({ type: "task", refs: { event: "created" } }), entry({ type: "task", refs: { event: "created" } })];
+    expect(flattenTimelinePages([{ success: true, items, nextCursor: null }]).map((item) => item.refs.event)).toEqual(["done", "created"]);
+  });
+  it("a payment leads to its invoice", () => {
+    expect(timelineTarget(entry({ type: "payment", refs: { invoiceId: ID2 } }), all)).toEqual({ kind: "href", href: `/invoices/${ID2}` });
+  });
+});
+
 describe("auditChangeLine", () => {
   it("field with from → to when the API returned values", () => {
     expect(auditChangeLine(entry({ refs: { field: "status", from: "planned", to: "in_progress" } }))).toBe("status: planned → in_progress");

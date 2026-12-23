@@ -10,6 +10,7 @@ export const CLIENT_ROLES = [
   'owner',
   'project_manager',
   'architect',
+  'engineering_office',
   'supplier',
   'subcontractor',
   'general_contractor',
@@ -22,7 +23,7 @@ export const CLIENT_ROLES = [
 export type ClientRole = (typeof CLIENT_ROLES)[number];
 
 /** Roles that only exist on building jobs. */
-const SITE_ROLES: ReadonlyArray<ClientRole> = ['bill_to', 'owner', 'project_manager', 'architect', 'general_contractor'];
+const SITE_ROLES: ReadonlyArray<ClientRole> = ['bill_to', 'owner', 'project_manager', 'architect', 'engineering_office', 'general_contractor'];
 
 /** Roles that only exist in the garage trade (insurance claims, leasing, fleets). */
 const GARAGE_ROLES: ReadonlyArray<ClientRole> = ['insurer', 'automotive_expert', 'leasing_company', 'fleet_manager'];

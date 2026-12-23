@@ -76,7 +76,7 @@ export const MESSAGE_BODY_MAX = 8000;
 export const TRANSCRIPT_STATUSES = ["none", "pending", "ready", "failed"] as const;
 export type TranscriptStatus = (typeof TRANSCRIPT_STATUSES)[number];
 
-export const EXTERNAL_PARTICIPANT_ROLES = ["customer", "supplier", "architect", "subcontractor", "other"] as const;
+export const EXTERNAL_PARTICIPANT_ROLES = ["customer", "owner", "project_manager", "architect", "engineering_office", "supplier", "subcontractor", "other"] as const;
 export type ExternalParticipantRole = (typeof EXTERNAL_PARTICIPANT_ROLES)[number];
 export const EXTERNAL_PARTICIPANT_NAME_MAX = 140;
 /** A magic link is valid for 90 days, renewable (M06 §4.3). */

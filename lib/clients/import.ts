@@ -343,7 +343,7 @@ const ROLE_WORDS: Map<string, ClientRole> = (() => {
   for (const role of CLIENT_ROLES) words.set(normalizeHeader(role), role);
   const extra: Array<[string, ClientRole]> = [
     ['customer', 'client'], ['customers', 'client'], ['partenaire', 'partner'], ['partenaires', 'partner'], ['partner', 'partner'],
-    ['fournisseurs', 'supplier'], ['soustraitant', 'subcontractor'], ['sous traitants', 'subcontractor'], ['moa', 'owner'], ['moe', 'project_manager'],
+    ['fournisseurs', 'supplier'], ['soustraitant', 'subcontractor'], ['sous traitants', 'subcontractor'], ['moa', 'owner'], ['moe', 'project_manager'], ['bet', 'engineering_office'],
     ['assureur', 'insurer'], ['expert', 'automotive_expert'], ['leasing', 'leasing_company'], ['architecte', 'architect'],
   ];
   for (const [word, role] of extra) words.set(word, role);

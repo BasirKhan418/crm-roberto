@@ -15,7 +15,7 @@ import { useAuthMe } from '@/hooks/useAuthMe';
 import { useProjectTimeline } from '@/hooks/useProjectTimeline';
 import { translate } from '@/lib/i18n/messages';
 import { groupByLuxembourgDay } from '@/lib/media/ui-gallery';
-import { projectTabSearch, timelineTarget } from '@/lib/media/ui-timeline';
+import { projectTabSearch, timelineEntryKey, timelineTarget } from '@/lib/media/ui-timeline';
 import { hasModuleActionAccess } from '@/lib/route-access';
 
 /** Switches the project page to another tab with deep-link params in one history entry replacement (see replaceQueryParam). */
@@ -88,7 +88,7 @@ export function ProjectHistoryTab({ projectId }: { projectId: string }) {
           </h3>
           <ol className="relative space-y-1 before:absolute before:top-2 before:bottom-2 before:left-[1.625rem] before:w-px before:bg-border">
             {group.items.map((item) => (
-              <TimelineItem key={`${item.type}-${item.id}`} item={item} target={timelineTarget(item, rights)} onOpenTab={(tab, params) => openProjectTab(tab, params)} />
+              <TimelineItem key={timelineEntryKey(item)} item={item} target={timelineTarget(item, rights)} onOpenTab={(tab, params) => openProjectTab(tab, params)} />
             ))}
           </ol>
         </div>

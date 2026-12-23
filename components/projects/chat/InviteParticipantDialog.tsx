@@ -4,10 +4,11 @@ import { useState, type RefObject } from 'react';
 
 import { zodResolver } from '@hookform/resolvers/zod';
 import { Loader2Icon } from 'lucide-react';
-import { useForm } from 'react-hook-form';
+import { useForm, useWatch } from 'react-hook-form';
 import { toast } from 'sonner';
 import type { z } from 'zod';
 
+import { ContactLinkField, type ContactLinkValue, type LinkableContact } from '@/components/contacts/ContactLinkField';
 import { toastChatFailure } from '@/components/projects/chat/chat-feedback';
 import { CheckboxList } from '@/components/projects/chat/CheckboxList';
 import { Button } from '@/components/ui/button';
@@ -19,7 +20,7 @@ import { chatRequest } from '@/hooks/chat-request';
 import type { UiLocale } from '@/lib/chat/ui-format';
 import type { ParticipantItem, ThreadItem } from '@/lib/chat/ui-types';
 import { translate } from '@/lib/i18n/messages';
-import { EXTERNAL_PARTICIPANT_NAME_MAX, EXTERNAL_PARTICIPANT_ROLES } from '@/lib/media/constants';
+import { EXTERNAL_PARTICIPANT_NAME_MAX, EXTERNAL_PARTICIPANT_ROLES, type ExternalParticipantRole } from '@/lib/media/constants';
 import { createParticipantSchema } from '@/validators/project-chat.schema';
 
 type FormInput = z.input<typeof createParticipantSchema>;
@@ -27,6 +28,12 @@ type FormOutput = z.output<typeof createParticipantSchema>;
 
 const FIELDS = ['role', 'name', 'email', 'phone'] as const;
 const PERMISSIONS = ['canPost', 'canUpload', 'canSeeSharedMedia'] as const;
+
+/** What the contact is in the contacts list says what they are on the project. */
+function participantRoleOf(contact: LinkableContact): ExternalParticipantRole | null {
+  const role = EXTERNAL_PARTICIPANT_ROLES.find((entry) => (contact.roles as string[]).includes(entry));
+  return role ?? (contact.kind === 'supplier' ? 'supplier' : null);
+}
 
 export type InviteResult = { participant: ParticipantItem; inviteUrl: string; emailSent: boolean };
 
@@ -55,11 +62,28 @@ export function InviteParticipantDialog({
     register,
     handleSubmit,
     setError,
-    formState: { errors, isSubmitting },
+    setValue,
+    getValues,
+    control,
+    formState: { errors, isSubmitting, dirtyFields },
   } = useForm<FormInput, unknown, FormOutput>({
     resolver: zodResolver(createParticipantSchema),
     defaultValues: { role: 'customer', name: '', email: '', phone: '', permissions: { canPost: true, canUpload: true, canSeeSharedMedia: true } },
   });
+
+  const [link, setLink] = useState<ContactLinkValue>(null);
+  const [typedName, typedEmail] = useWatch({ control, name: ['name', 'email'] });
+
+  /** An existing contact: its details fill what is still empty, and the access is linked to its record. */
+  function applyContact(contact: LinkableContact) {
+    const { name, email, phone } = getValues();
+    if (!name.trim()) setValue('name', contact.name.slice(0, EXTERNAL_PARTICIPANT_NAME_MAX), { shouldValidate: true });
+    if (!email.includes('@') && contact.email) setValue('email', contact.email, { shouldValidate: true });
+    if (!String(phone ?? '').trim() && contact.phone) setValue('phone', contact.phone.slice(0, 40));
+    const role = participantRoleOf(contact);
+    if (role && !dirtyFields.role) setValue('role', role);
+    setLink({ kind: contact.kind, id: contact._id, name: contact.name });
+  }
 
   const fieldError = (name: (typeof FIELDS)[number]) => {
     const message = errors[name]?.message;
@@ -71,7 +95,11 @@ export function InviteParticipantDialog({
   };
 
   async function submit(values: FormOutput) {
-    const result = await chatRequest<{ item: ParticipantItem; inviteUrl: string; emailSent: boolean }>(`/api/projects/${projectId}/external-participants`, 'POST', values);
+    const result = await chatRequest<{ item: ParticipantItem; inviteUrl: string; emailSent: boolean }>(`/api/projects/${projectId}/external-participants`, 'POST', {
+      ...values,
+      clientId: link?.kind === 'client' ? link.id : null,
+      supplierId: link?.kind === 'supplier' ? link.id : null,
+    });
     if (!result.ok) {
       const fields = apiFieldErrors(locale, result.errors);
       let shown = false;
@@ -160,10 +188,12 @@ export function InviteParticipantDialog({
               aria-invalid={errors.email ? true : undefined}
               aria-describedby={describedBy('email')}
               data-testid="ext-invite-email"
-              {...register('email')}
+              // Another address is another person: the link no longer holds.
+              {...register('email', { onChange: () => setLink(null) })}
             />
             {fieldError('email')}
           </div>
+          <ContactLinkField email={typedEmail ?? ''} name={typedName ?? ''} linked={link} onLink={applyContact} onUnlink={() => setLink(null)} disabled={isSubmitting} testId="ext-invite-link" />
           <div className="space-y-1.5">
             <Label htmlFor="ext-invite-phone">{t('participantPhone')}</Label>
             <Input id="ext-invite-phone" type="tel" inputMode="tel" autoComplete="off" aria-invalid={errors.phone ? true : undefined} aria-describedby={describedBy('phone')} {...register('phone')} />

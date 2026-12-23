@@ -32,7 +32,7 @@ const oid = (value: unknown) => new mongoose.Types.ObjectId(String(value));
 const today = businessToday();
 const day = (offset: number) => addDays(today, offset);
 const HOUR = 3600_000;
-const SETTINGS = { dayStart: "08:00", dayEnd: "17:00", workingDays: [0, 1, 2, 3, 4, 5, 6] };
+const SETTINGS = { dayStart: "08:00", dayEnd: "17:00", workingDays: [1, 2, 3, 4, 5, 6, 7] as Array<1 | 2 | 3 | 4 | 5 | 6 | 7> };
 
 let A: Tenant;
 let worker: string;

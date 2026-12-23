@@ -12,6 +12,7 @@ const ROLE_STYLES: Record<ClientRole, string> = {
   owner: 'bg-indigo-100 text-indigo-900 dark:bg-indigo-900/50 dark:text-indigo-100',
   project_manager: 'bg-violet-100 text-violet-900 dark:bg-violet-900/50 dark:text-violet-100',
   architect: 'bg-violet-100 text-violet-900 dark:bg-violet-900/50 dark:text-violet-100',
+  engineering_office: 'bg-violet-100 text-violet-900 dark:bg-violet-900/50 dark:text-violet-100',
   supplier: 'bg-teal-100 text-teal-900 dark:bg-teal-900/50 dark:text-teal-100',
   subcontractor: 'bg-teal-100 text-teal-900 dark:bg-teal-900/50 dark:text-teal-100',
   general_contractor: 'bg-slate-200 text-slate-900 dark:bg-slate-700 dark:text-slate-100',

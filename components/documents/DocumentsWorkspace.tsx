@@ -87,9 +87,9 @@ export function DocumentsWorkspace({ projectId = null, permissions, testScope = 
   const categoryParam = selectedCategoryParam(selection);
   const params = { area, projectId: effectiveProject, clientId: client || undefined, categoryId: categoryParam || undefined, sort, search: search.trim() || undefined, limit: 100 };
   const { documents, pagination, isLoading, error, mutate: mutateDocuments } = useDocuments(params);
-  const { categories, uncategorised, total, mutate: mutateCategories } = useDocumentCategories(area, effectiveProject ?? null);
+  const { categories, uncategorised, total, isLoading: categoriesLoading, mutate: mutateCategories } = useDocumentCategories(area, effectiveProject ?? null);
   const mutate = () => Promise.all([mutateDocuments(), mutateCategories()]);
-  const categoryLabel = (item: DocumentListItem) => categories.find((row) => row._id === item.categoryId)?.label ?? translate(locale, 'documentCategories.ui.others');
+  const categoryLabel = (item: DocumentListItem) => categories.find((row) => row._id === item.categoryId)?.label ?? (categoriesLoading ? '…' : translate(locale, 'documentCategories.ui.others'));
   const filtered = Boolean(params.clientId || params.categoryId || params.search || (!projectId && params.projectId));
 
   function changeArea(next: DocumentCategoryScope) {

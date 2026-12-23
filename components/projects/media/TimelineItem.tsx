@@ -6,7 +6,10 @@ import type { ReactNode } from 'react';
 
 import {
   AlertTriangleIcon,
+  BanknoteIcon,
   ChevronRightIcon,
+  ClipboardCheckIcon,
+  FileCheckIcon,
   FileIcon,
   FilePenLineIcon,
   HistoryIcon,
@@ -17,12 +20,14 @@ import {
   PackageMinusIcon,
   ReceiptTextIcon,
   TrendingUpIcon,
+  UserCheckIcon,
   VideoIcon,
 } from 'lucide-react';
 
 import { useLocale } from '@/components/providers/locale-provider';
 import { useProjectPath } from '@/hooks/useProjectPath';
 import { apiMessageText } from '@/hooks/business-query';
+import { formatDay } from '@/lib/business-center/format';
 import { zonedTime } from '@/lib/calendar/view';
 import { translate, type TranslationLocale } from '@/lib/i18n/messages';
 import { formatQuantity, formatQuantityWithUnit } from '@/lib/materials/ui-format';
@@ -45,6 +50,28 @@ const ICONS: Record<TimelineIcon, typeof ImageIcon> = {
 // project invoices / credit notes. Money (amendment netExclTax, invoice totalExcludingTax, cents) is only in `refs` for
 // viewers with projectFinancials (the API strips it otherwise; invoices are not sent at all): shown only when present.
 const M07_ICONS = { progress: TrendingUpIcon, amendment: FilePenLineIcon, invoice: ReceiptTextIcon } as const;
+/** Client list 23 Dec 2026 §7: events read from the records themselves (lib/projects/timeline-events.ts). */
+const EVENT_ICONS = { task: ClipboardCheckIcon, document: FileIcon, assignment: UserCheckIcon, completion: FileCheckIcon, payment: BanknoteIcon } as const;
+const isEventType = (type: string): type is keyof typeof EVENT_ICONS => type in EVENT_ICONS;
+
+function eventDetail(locale: TranslationLocale, item: TimelineEntry): string | null {
+  if (item.type === 'assignment') {
+    const start = refText(item.refs.startDate);
+    const end = refText(item.refs.endDate);
+    const days = start && end ? [...new Set([formatDay(locale, start), formatDay(locale, end)])].join(' – ') : null;
+    return [refText(item.refs.personName), days].filter(Boolean).join(' · ') || null;
+  }
+  if (item.type === 'payment') {
+    const amount = refNumber(item.refs.amountInclTax);
+    return [refText(item.refs.number), amount === null ? null : centsText(locale, amount)].filter(Boolean).join(' · ') || null;
+  }
+  if (item.type === 'completion') {
+    const version = refNumber(item.refs.version);
+    return version !== null && version > 1 ? translate(locale, 'projectMedia.ui.history.version', { version }) : null;
+  }
+  return refText(item.refs.title);
+}
+
 type M07Type = keyof typeof M07_ICONS;
 const isM07Type = (type: string): type is M07Type => type === 'progress' || type === 'amendment' || type === 'invoice';
 const refText = (value: unknown): string | null => (typeof value === 'string' && value.trim() !== '' ? value : null);
@@ -113,7 +140,10 @@ export function TimelineItem({ item, target: givenTarget, onOpenTab }: { item: T
   const m07 = isM07Type(item.type) ? item.type : null;
   const target = givenTarget ?? (m07 ? m07Target(item, typeof routeParams?.id === 'string' ? routeParams.id : null) : null);
   const icon = timelineIcon(item);
-  const Icon = m07 ? M07_ICONS[m07] : ICONS[icon];
+  const Icon = m07 ? M07_ICONS[m07] : isEventType(item.type) ? EVENT_ICONS[item.type] : ICONS[icon];
+  // The later events of one record (sent, done…) carry their event in the id, so every row stays unique.
+  const event = refText(item.refs.event);
+  const testId = `timeline-item-${item.id}${event && event !== 'created' ? `-${event}` : ''}`;
   const at = new Date(item.at);
   const time = Number.isNaN(at.getTime()) ? '' : zonedTime(at);
   const thumbUrl = item.type === 'media' && typeof item.refs.thumbUrl === 'string' ? item.refs.thumbUrl : null;
@@ -121,13 +151,15 @@ export function TimelineItem({ item, target: givenTarget, onOpenTab }: { item: T
   const phase = item.type === 'media' && typeof item.refs.phase === 'string' ? translate(locale, `projectMedia.ui.phases.${item.refs.phase}`) : null;
   const detail = m07
     ? m07Detail(locale, item)
-    : item.type === 'message' && typeof item.refs.threadTitle === 'string'
-      ? t('inThread', { thread: item.refs.threadTitle })
-      : item.type === 'stock'
-        ? stockQuantityLine(item, locale)
-        : item.type === 'audit'
-          ? auditChangeLine(item, { locale, stepLabel: (key) => path?.label(locale, key) ?? null })
-          : [phase, category].filter(Boolean).join(' · ') || null;
+    : isEventType(item.type)
+      ? eventDetail(locale, item)
+      : item.type === 'message' && typeof item.refs.threadTitle === 'string'
+        ? t('inThread', { thread: item.refs.threadTitle })
+        : item.type === 'stock'
+          ? stockQuantityLine(item, locale)
+          : item.type === 'audit'
+            ? auditChangeLine(item, { locale, stepLabel: (key) => path?.label(locale, key) ?? null })
+            : [phase, category].filter(Boolean).join(' · ') || null;
 
   // Client report 16 Dec 2026: the day's note typed in « Avancement du jour » shows in the project history too.
   const progressNote = item.type === 'progress' ? refText(item.refs.note) : null;
@@ -152,7 +184,7 @@ export function TimelineItem({ item, target: givenTarget, onOpenTab }: { item: T
             {translate(locale, 'progress.timeline.note', { note: progressNote })}
           </span>
         ) : null}
-        <span className="block text-xs text-muted-foreground">{t('byline', { name: item.actor.name || t('unknownActor'), time })}</span>
+        <span className="block text-xs text-muted-foreground">{item.actor.name || item.actor.id ? t('byline', { name: item.actor.name || t('unknownActor'), time }) : time}</span>
       </span>
       {thumbUrl ? (
         // eslint-disable-next-line @next/next/no-img-element -- presigned private thumbnail (302), explicit size, lazy
@@ -167,15 +199,15 @@ export function TimelineItem({ item, target: givenTarget, onOpenTab }: { item: T
   return (
     <li className="relative" data-type={item.type}>
       {target?.kind === 'href' ? (
-        <Link href={target.href} className={cn(rowClass, interactive)} data-testid={`timeline-item-${item.id}`}>
+        <Link href={target.href} className={cn(rowClass, interactive)} data-testid={testId}>
           {body}
         </Link>
       ) : target?.kind === 'tab' ? (
-        <button type="button" className={cn(rowClass, interactive)} onClick={() => onOpenTab(target.tab, target.params)} data-testid={`timeline-item-${item.id}`}>
+        <button type="button" className={cn(rowClass, interactive)} onClick={() => onOpenTab(target.tab, target.params)} data-testid={testId}>
           {body}
         </button>
       ) : (
-        <div className={rowClass} data-testid={`timeline-item-${item.id}`}>
+        <div className={rowClass} data-testid={testId}>
           {body}
         </div>
       )}

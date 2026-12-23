@@ -610,7 +610,8 @@ describe("lists, timeline and indexes", () => {
     await sentDraft();
     const timeline = await call(timelineRoute, "/x?limit=50", "GET", undefined, { id: W.projectA });
     const events = timeline.body.items.filter((entry: { type: string }) => entry.type === "amendment");
-    expect(events).toHaveLength(1);
+    // Client list 23 Dec 2026 §7: one entry per date (created, then sent), not one entry that changes its name.
+    expect(events.map((entry: { summary: string }) => entry.summary)).toEqual(["__i18n__:amendments.timeline.sent", "__i18n__:amendments.timeline.draft"]);
     expect(events[0]).toMatchObject({ summary: "__i18n__:amendments.timeline.sent", refs: { number: `AVN-${year}-001`, status: "sent", netExclTax: 120000 } });
     as(W.technician);
     const technician = await call(timelineRoute, "/x?limit=50", "GET", undefined, { id: W.projectA });
