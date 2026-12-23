@@ -94,6 +94,8 @@ export default function EditQuotePage() {
             vehicleSnapshot: (payload.data as { vehicleSnapshot?: QuoteFormData['vehicleSnapshot'] }).vehicleSnapshot ?? null,
             // v3 I23: terms of the work (site address, dates, bill-to, schedule, retention).
             siteAddress: (payload.data as QuoteFormData).siteAddress ?? null,
+            tenderReference: (payload.data as QuoteFormData).tenderReference ?? null,
+            tenderLot: (payload.data as QuoteFormData).tenderLot ?? null,
             plannedStartDate: (payload.data as QuoteFormData).plannedStartDate ?? null,
             plannedEndDate: (payload.data as QuoteFormData).plannedEndDate ?? null,
             paymentSchedule: (payload.data as QuoteFormData).paymentSchedule ?? [],

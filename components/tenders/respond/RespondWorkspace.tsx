@@ -52,7 +52,7 @@ function settingsOf(tender: TenderDetail, defaultVatRate: number): Settings {
   return {
     adjustmentPercent: tender.pricing?.adjustmentPercent ?? 0,
     vatRate: tender.pricing?.vatRate ?? defaultVatRate,
-    validityDays: tender.pricing?.validityDays ?? 90,
+    validityDays: (tender.pricing?.updatedAt ? tender.pricing.validityDays : null) ?? tender.documentInfo?.validityDays ?? tender.pricing?.validityDays ?? 90,
     leadTime: tender.pricing?.leadTime ?? '',
     reservations: tender.pricing?.reservations ?? '',
   };

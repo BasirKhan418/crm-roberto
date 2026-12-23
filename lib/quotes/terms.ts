@@ -4,6 +4,7 @@
  * validators/quote.schema.ts refineQuoteTerms, with the same message keys.
  */
 import { parseLocaleDecimal } from '@/lib/i18n/number-format';
+import { roundToDecimals } from '@/lib/money';
 
 /** Client spec 21 Dec 2026 §4.1: the type of a payment step, kept when the quote becomes a project schedule. */
 export const PAYMENT_STEP_TYPES = ['advance', 'progress', 'final'] as const;
@@ -13,6 +14,23 @@ export const PAYMENT_STEPS_MAX = 500;
 export const QUOTE_RETENTION_MAX = 100;
 export const QUOTE_RETENTION_ADVISED_MAX = 10;
 export const QUOTE_RETENTION_MONTHS_MAX = 600;
+
+/** Client list 23 Dec 2026 §2: same maximum as the validity of a tender's answer. */
+export const QUOTE_VALIDITY_MAX_DAYS = 730;
+
+/** Quote expiry = quote date + validityDays (30 when none is stored). */
+export function quoteExpiryDate(date: Date | string, validityDays: number | null | undefined): Date {
+  const days = typeof validityDays === 'number' && Number.isFinite(validityDays) ? validityDays : 30;
+  return new Date(new Date(date).getTime() + days * 86_400_000);
+}
+
+/** Amount incl. VAT (cents) of each step of a payment schedule; the last step takes the rounding. */
+export function scheduleAmounts(totalInclTax: number, percents: readonly number[]): number[] {
+  const sum = percents.reduce((total, percent) => total + percent, 0);
+  const amounts = percents.map((percent) => roundToDecimals((totalInclTax * percent) / 100, 0));
+  if (amounts.length > 0 && Math.abs(sum - 100) <= 0.01) amounts[amounts.length - 1] += totalInclTax - amounts.reduce((total, amount) => total + amount, 0);
+  return amounts;
+}
 
 /** The type a step gets when none was chosen (quotes saved before): guessed from its name. */
 export function paymentStepTypeOfLabel(label: string | null | undefined): PaymentStepType {
@@ -24,6 +42,9 @@ export function paymentStepTypeOfLabel(label: string | null | undefined): Paymen
 
 export type QuoteTermsSource = {
   siteAddress?: string | null;
+  /** Client list 23 Dec 2026 §2: references of the tender this quote answers. */
+  tenderReference?: string | null;
+  tenderLot?: string | null;
   plannedStartDate?: string | Date | null;
   plannedEndDate?: string | Date | null;
   paymentSchedule?: Array<{ label?: string | null; percent: number; type?: PaymentStepType | null }> | null;
@@ -36,6 +57,8 @@ export type QuoteTermsSource = {
 
 export type QuoteTermsState = {
   siteAddress: string;
+  tenderReference: string;
+  tenderLot: string;
   plannedStartDate: string;
   plannedEndDate: string;
   billToClientId: string;
@@ -48,6 +71,8 @@ export type QuoteTermsState = {
 
 export type QuoteTermsPayload = {
   siteAddress: string | null;
+  tenderReference: string | null;
+  tenderLot: string | null;
   plannedStartDate: string | null;
   plannedEndDate: string | null;
   billToClientId: string | null;
@@ -70,6 +95,8 @@ function percentText(value: number): string {
 export function termsFromQuote(source: QuoteTermsSource | null | undefined): QuoteTermsState {
   return {
     siteAddress: source?.siteAddress ?? '',
+    tenderReference: source?.tenderReference ?? '',
+    tenderLot: source?.tenderLot ?? '',
     plannedStartDate: isoDay(source?.plannedStartDate),
     plannedEndDate: isoDay(source?.plannedEndDate),
     billToClientId: source?.billToClientId ?? '',
@@ -129,6 +156,8 @@ export function termsPayload(state: QuoteTermsState): QuoteTermsPayload {
   const months = Math.round(number(state.retentionMonths || '12'));
   return {
     siteAddress: state.siteAddress.trim() || null,
+    tenderReference: state.tenderReference.trim() || null,
+    tenderLot: state.tenderLot.trim() || null,
     plannedStartDate: state.plannedStartDate || null,
     plannedEndDate: state.plannedEndDate || null,
     billToClientId: state.billToClientId || null,

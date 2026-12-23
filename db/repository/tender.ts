@@ -602,15 +602,23 @@ export type TenderQuoteDefaults = {
   customFields?: Record<string, unknown>;
 };
 
+/** Validity of the offer: typed on the answer, else read in the document, else the answer's default (90 days). */
+export function tenderValidityDays(pricing: TenderRecord["pricing"] | undefined, info: { validityDays?: number | null } | null | undefined): number | undefined {
+  return (pricing?.updatedAt ? pricing.validityDays : undefined) ?? info?.validityDays ?? pricing?.validityDays ?? undefined;
+}
+
 /**
  * v3 I14: the quote terms a tender's document gives (validity, payment terms and schedule, planned dates, site
  * address, other conditions as notes); the company defaults fill what the document does not say.
  */
-export function quoteTermsFromDocument(info: TenderDocumentInfo | null, defaults: TenderQuoteDefaults) {
+export function quoteTermsFromDocument(info: TenderDocumentInfo | null, defaults: TenderQuoteDefaults, answer?: Pick<TenderRecord, "pricing" | "response"> | null) {
   const notes = info?.notes.filter(Boolean).join("\n").slice(0, 2000) || null;
   return {
     paymentTerms: info?.paymentTerms ?? defaults.paymentTerms,
-    validityDays: info?.validityDays ?? defaults.validityDays,
+    // Client list 23 Dec 2026 §2: the validity of the answer (90 days on its screen) goes to the quote, not the company's 30.
+    validityDays: tenderValidityDays(answer?.pricing, info) ?? defaults.validityDays,
+    ...(answer?.response?.projectReference ? { tenderReference: answer.response.projectReference } : {}),
+    ...(answer?.response?.lot ? { tenderLot: answer.response.lot } : {}),
     ...(notes ? { notes } : {}),
     ...(info?.siteAddress ? { siteAddress: info.siteAddress.slice(0, 300) } : {}),
     ...(info?.plannedStart ? { plannedStartDate: info.plannedStart } : {}),
@@ -785,7 +793,7 @@ export async function validateTender(params: {
     subject: (params.input.title ?? tender.documentInfo?.subject ?? tender.title).slice(0, 200),
     lineItems: lines,
     globalDiscountPercent,
-    ...quoteTermsFromDocument(tender.documentInfo ?? null, params.quoteDefaults),
+    ...quoteTermsFromDocument(tender.documentInfo ?? null, params.quoteDefaults, tender),
     // Client report 17 Dec 2026 B3/B4: « Facturer à » (the syndic of a copropriété), chosen in the dialog.
     ...(params.input.billToClientId && params.input.billToClientId !== params.input.clientId ? { billToClientId: params.input.billToClientId } : {}),
   });

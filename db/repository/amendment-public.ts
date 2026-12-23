@@ -357,7 +357,8 @@ export async function acceptPublicAmendment(params: {
       }
       await Amendment.updateOne(
         { _id: claimed._id, companyId: claimed.companyId },
-        { $set: { lines: storedLines(applied.lines), totals: applied.totals, appliedAt: now } },
+        // The client signs the amounts it was shown: only another net amount replaces them.
+        { $set: { lines: storedLines(applied.lines), totals: claimed.totals?.netExclTax === applied.totals.netExclTax ? claimed.totals : applied.totals, appliedAt: now } },
         { session }
       );
     });

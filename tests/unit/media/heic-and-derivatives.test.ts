@@ -65,8 +65,8 @@ describe("T8 regression: the expense OCR path converts HEIC through lib/media/he
     expect(worker).toContain('import { normalizeOcrImage } from "../lib/media/heic";');
     expect(worker).toMatch(/await normalizeOcrImage\(params\.buffer, params\.mimeType\)/);
     expect(worker).not.toContain("heic-convert");
-    const tender = readFileSync(path.join(process.cwd(), "lib", "tenders", "extract", "ocr.ts"), "utf8");
-    expect(tender).toContain('import { convertHeicToPng } from "@/lib/media/heic";');
+    const tender = readFileSync(path.join(process.cwd(), "lib", "tenders", "original-image.ts"), "utf8");
+    expect(tender).toContain('import { convertHeicToPng, isHeicMimeType } from "@/lib/media/heic";');
     expect(tender).not.toMatch(/from "heic-convert"/);
     const users = walk(path.join(process.cwd(), "lib"))
       .concat(walk(path.join(process.cwd(), "workers")), walk(path.join(process.cwd(), "app")), walk(path.join(process.cwd(), "db")))

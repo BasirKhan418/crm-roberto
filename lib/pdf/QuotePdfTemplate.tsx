@@ -15,6 +15,8 @@ import { insuranceLines } from '@/lib/pdf/company-data';
 import { PDF_FOOTER_NOTE_MAX, PDF_PAGE_FOOTER_RESERVE, PdfPageFooter } from '@/lib/pdf/PdfPageFooter';
 import { formatPdfPercent } from '@/lib/pdf/pdf-format';
 import { formatPdfDiscountPercent, StructuredLineRows } from '@/lib/pdf/StructuredLineRows';
+import { vatOfCents } from '@/lib/money';
+import { quoteExpiryDate, scheduleAmounts } from '@/lib/quotes/terms';
 import { isStructuredLineList } from '@/lib/quote-calculations';
 import { hasStructuredAddress } from '@/lib/address';
 import type { AddressDetails as SharedAddressDetails } from '@/lib/address';
@@ -130,6 +132,8 @@ export interface QuotePdfQuote {
   /** v3 I27: terms of the work, printed only when set. */
   subject?: string | null;
   siteAddress?: string | null;
+  tenderReference?: string | null;
+  tenderLot?: string | null;
   plannedStartDate?: string | Date | null;
   plannedEndDate?: string | Date | null;
   paymentSchedule?: Array<{ label: string; percent: number }>;
@@ -204,6 +208,8 @@ const translations = {
     signedOn: 'Signed on',
     work: 'Work',
     subject: 'Subject',
+    tenderReference: 'Tender ref.',
+    tenderLot: 'Lot',
     siteAddress: 'Site address',
     plannedDates: 'Planned dates',
     datesFrom: 'from',
@@ -212,6 +218,9 @@ const translations = {
     conditions: 'Terms',
     paymentTerms: 'Payment',
     schedule: 'Payment schedule',
+    scheduleStep: 'Step',
+    scheduleShare: 'Share',
+    scheduleAmount: 'Amount incl. VAT',
     retention: 'Retention',
     retentionReleased: 'released after',
     months: 'months',
@@ -278,6 +287,8 @@ const translations = {
     signedOn: 'Sign\u00e9 le',
     work: 'Travaux',
     subject: 'Objet',
+    tenderReference: "R\u00e9f. appel d'offres",
+    tenderLot: 'Lot',
     siteAddress: 'Adresse du chantier',
     plannedDates: 'Dates pr\u00e9vues',
     datesFrom: 'du',
@@ -285,7 +296,10 @@ const translations = {
     billTo: 'Facturer \u00e0',
     conditions: 'Conditions',
     paymentTerms: 'Paiement',
-    schedule: '\u00c9ch\u00e9ancier',
+    schedule: '\u00c9ch\u00e9ancier de paiement',
+    scheduleStep: '\u00c9tape',
+    scheduleShare: 'Part',
+    scheduleAmount: 'Montant TTC',
     retention: 'Retenue de garantie',
     retentionReleased: 'lib\u00e9r\u00e9e apr\u00e8s',
     months: 'mois',
@@ -307,7 +321,13 @@ const TOTALS_PRESENCE = 120;
  * whole blocks to the next page and left large blank gaps. Only the signature block stays unbreakable; a section
  * title keeps at least its first row with it (TITLE_PRESENCE).
  */
-const TITLE_PRESENCE = 24;
+const TITLE_PRESENCE = 44;
+/**
+ * Client list 23 Dec 2026 §2: the « Bon pour accord » never ends up alone on the last page. Only a SHORT block just
+ * before it moves with it (a long one would leave the blank gap of report R6).
+ */
+const AGREEMENT_PRESENCE = 230;
+const SHORT_NOTES = 400;
 
 const styles = StyleSheet.create({
   page: {
@@ -677,9 +697,11 @@ function formatPrice(cents: number): string {
 
 
 /** v3 I27: the work rows printed under the parties (subject, site address, dates, bill-to); empty rows are left out. */
-export function quoteWorkRows(quote: QuotePdfQuote, t: { subject: string; siteAddress: string; plannedDates: string; datesFrom: string; datesTo: string; billTo: string }): Array<{ label: string; value: string }> {
+export function quoteWorkRows(quote: QuotePdfQuote, t: { subject: string; tenderReference: string; tenderLot: string; siteAddress: string; plannedDates: string; datesFrom: string; datesTo: string; billTo: string }): Array<{ label: string; value: string }> {
   const rows: Array<{ label: string; value: string }> = [];
   if (hasContent(quote.subject)) rows.push({ label: t.subject, value: quote.subject.trim() });
+  if (hasContent(quote.tenderReference)) rows.push({ label: t.tenderReference, value: quote.tenderReference.trim() });
+  if (hasContent(quote.tenderLot)) rows.push({ label: t.tenderLot, value: quote.tenderLot.trim() });
   if (hasContent(quote.siteAddress)) rows.push({ label: t.siteAddress, value: quote.siteAddress.trim() });
   const start = quote.plannedStartDate ? formatDate(quote.plannedStartDate) : '';
   const end = quote.plannedEndDate ? formatDate(quote.plannedEndDate) : '';
@@ -691,42 +713,42 @@ export function quoteWorkRows(quote: QuotePdfQuote, t: { subject: string; siteAd
   return rows;
 }
 
-/** v3 I27: payment terms, schedule, retention and validity printed after the totals; empty rows are left out. */
+/** Client list 23 Dec 2026 §2: the payment schedule, one row per step with its amount incl. VAT. */
+export function quoteScheduleRows(quote: Pick<QuotePdfQuote, 'paymentSchedule' | 'totalIncludingTax'>, locale: 'en' | 'fr'): Array<{ label: string; percent: string; amount: string }> {
+  const steps = (quote.paymentSchedule ?? []).filter((step) => step.percent > 0);
+  const amounts = scheduleAmounts(quote.totalIncludingTax, steps.map((step) => step.percent));
+  return steps.map((step, index) => ({ label: hasContent(step.label) ? step.label.trim() : String(index + 1), percent: formatPdfPercent(step.percent, locale), amount: formatPrice(amounts[index]) }));
+}
+
+/** v3 I27: payment terms, retention and validity printed after the totals; empty rows are left out. */
 export function quoteConditionRows(
   quote: QuotePdfQuote,
   locale: 'en' | 'fr',
-  t: { paymentTerms: string; schedule: string; retention: string; retentionReleased: string; months: string; validity: string; validUntil: string }
+  t: { paymentTerms: string; retention: string; retentionReleased: string; months: string; validity: string; validUntil: string }
 ): Array<{ label: string; value: string }> {
   const rows: Array<{ label: string; value: string }> = [];
   if (hasContent(quote.paymentTerms)) rows.push({ label: t.paymentTerms, value: quote.paymentTerms.trim() });
-  const schedule = (quote.paymentSchedule ?? []).filter((step) => step.percent > 0);
-  if (schedule.length > 0) {
-    rows.push({
-      label: t.schedule,
-      value: schedule.map((step) => `${formatPdfPercent(step.percent, locale)}${hasContent(step.label) ? ` ${step.label.trim()}` : ''}`).join(' \u00b7 '),
-    });
-  }
   if ((quote.retentionPercent ?? 0) > 0) {
     rows.push({ label: t.retention, value: `${formatPdfPercent(quote.retentionPercent ?? 0, locale)}, ${t.retentionReleased} ${quote.retentionMonths ?? 12} ${t.months}` });
   }
-  const validUntil = new Date(new Date(quote.date).getTime() + (quote.validityDays ?? 30) * 24 * 60 * 60 * 1000);
+  const validUntil = quoteExpiryDate(quote.date, quote.validityDays);
   rows.push({ label: t.validity, value: `${t.validUntil} ${formatDate(validUntil)}` });
   return rows;
 }
 
 /**
- * Client report 16 Dec 2026: the VAT of the totals block, one entry per rate (ascending), from the priced articles.
- * Their sum is the quote's VAT (each line's VAT is already rounded). Empty when no article has an amount.
+ * The VAT of the totals block, one entry per rate (ascending). Client list 23 Dec 2026 §2: `vatByRate` is the quote's
+ * own breakdown and adds up to its VAT; without it, the VAT is computed once per rate on the priced articles.
  */
-export function quoteVatRows(lines: ReadonlyArray<Pick<QuoteLineItem, 'kind' | 'lineType' | 'vatRate' | 'vatAmount' | 'totalExcludingTax'>>): Array<{ rate: number; vatAmount: number }> {
+export function quoteVatRows(quote: { vatByRate?: QuotePdfQuote['vatByRate']; lineItems: ReadonlyArray<Pick<QuoteLineItem, 'kind' | 'lineType' | 'vatRate' | 'totalExcludingTax'>> }): Array<{ rate: number; vatAmount: number }> {
+  if (quote.vatByRate?.length) return quote.vatByRate.map((row) => ({ rate: row.rate, vatAmount: row.vat }));
   const byRate = new Map<number, number>();
-  for (const line of lines) {
-    if ((line.kind ?? 'item') !== 'item' || line.lineType === 'free_text') continue;
-    if (!(line.totalExcludingTax > 0) && !(line.vatAmount > 0)) continue;
+  for (const line of quote.lineItems) {
+    if ((line.kind ?? 'item') !== 'item' || line.lineType === 'free_text' || !(line.totalExcludingTax > 0)) continue;
     const rate = Number.isFinite(line.vatRate) ? Math.round(line.vatRate * 100) / 100 : 0;
-    byRate.set(rate, (byRate.get(rate) ?? 0) + (Number.isFinite(line.vatAmount) ? line.vatAmount : 0));
+    byRate.set(rate, (byRate.get(rate) ?? 0) + line.totalExcludingTax);
   }
-  return [...byRate.entries()].sort(([a], [b]) => a - b).map(([rate, vatAmount]) => ({ rate, vatAmount }));
+  return [...byRate.entries()].sort(([a], [b]) => a - b).map(([rate, base]) => ({ rate, vatAmount: vatOfCents(base, rate) }));
 }
 
 function notEmpty(value?: string | null): string {
@@ -875,11 +897,16 @@ export function QuotePdfTemplate({ quote, company, locale = 'en' }: QuotePdfTemp
   const conditionRows = quoteConditionRows(quote, locale, t);
   // Client report 17 Dec 2026 B3/B4: with an overall discount the VAT is computed per rate on the discounted base.
   const globalDiscount = Math.max(0, quote.globalDiscountExcludingTax ?? 0);
-  const vatRows = globalDiscount > 0 && quote.vatByRate?.length ? quote.vatByRate.map((row) => ({ rate: row.rate, vatAmount: row.vat })) : quoteVatRows(quote.lineItems);
+  const vatRows = quoteVatRows(quote);
+  const scheduleRows = quoteScheduleRows(quote, locale);
   const lineDiscount = Math.max(0, quote.totalDiscountExcludingTax - globalDiscount);
   const hasDiscount = lineDiscount > 0;
   const hasTerms = hasContent(quote.termsText);
   const insurance = insuranceLines(company, locale);
+  const shortNotes = hasContent(quote.notes) && quote.notes.length <= SHORT_NOTES && quote.notes.split('\n').length <= 8;
+  // The block printed just before the « Bon pour accord ».
+  const lastBlock =
+    hasTerms || (quoteFooterText && !shortFooterText) ? 'text' : quote.legalMentions ? 'legal' : insurance.lines.length > 0 ? 'insurance' : quote.notes ? 'notes' : 'conditions';
   const clientRows = compactValueRows([
     { value: quote.clientSnapshot.fullName, always: true },
     { value: quote.clientSnapshot.attention },
@@ -905,7 +932,7 @@ export function QuotePdfTemplate({ quote, company, locale = 'en' }: QuotePdfTemp
               <View style={styles.quoteMetaCol}>
                 <Text style={styles.label}>{isSigned && signedDate ? t.signedOn : t.validUntil}</Text>
                 <Text style={styles.value}>
-                  {isSigned && signedDate ? signedDate : formatDate(new Date(new Date(quote.date).getTime() + (quote.validityDays ?? 30) * 24 * 60 * 60 * 1000))}
+                  {isSigned && signedDate ? signedDate : formatDate(quoteExpiryDate(quote.date, quote.validityDays))}
                 </Text>
               </View>
             </View>
@@ -1100,9 +1127,30 @@ export function QuotePdfTemplate({ quote, company, locale = 'en' }: QuotePdfTemp
           </View>
         </View>
 
+        {scheduleRows.length > 0 ? (
+          <>
+            {/* A title directly on the page: inside its block, react-pdf cannot move it to the next page with its rows. */}
+            <Text style={styles.sectionTitle} minPresenceAhead={scheduleRows.length > 12 ? TITLE_PRESENCE : 30 + scheduleRows.length * 20}>{t.schedule}</Text>
+            <View style={styles.sectionCompact} wrap={scheduleRows.length > 12}>
+              <View style={styles.infoRow} wrap={false}>
+                <Text style={[styles.infoKey, { width: '56%' }]}>{t.scheduleStep}</Text>
+                <Text style={[styles.infoKey, { width: '16%', textAlign: 'right' }]}>{t.scheduleShare}</Text>
+                <Text style={[styles.infoKey, { width: '28%', textAlign: 'right' }]}>{t.scheduleAmount}</Text>
+              </View>
+              {scheduleRows.map((row, index) => (
+                <View key={`schedule-${index}`} wrap={false} style={index === scheduleRows.length - 1 ? [styles.infoRow, styles.infoRowLast] : styles.infoRow}>
+                  <Text style={[styles.infoValue, { width: '56%', textAlign: 'left' }]}>{row.label}</Text>
+                  <Text style={[styles.infoValue, { width: '16%' }]}>{row.percent}</Text>
+                  <Text style={[styles.infoValue, { width: '28%' }]}>{row.amount}</Text>
+                </View>
+              ))}
+            </View>
+          </>
+        ) : null}
+
         {conditionRows.length > 0 ? (
-          <View style={styles.sectionCompact}>
-            <Text style={styles.sectionTitle} minPresenceAhead={TITLE_PRESENCE}>{t.conditions}</Text>
+          <View style={styles.sectionCompact} wrap={false} minPresenceAhead={lastBlock === 'conditions' ? AGREEMENT_PRESENCE : undefined}>
+            <Text style={styles.sectionTitle}>{t.conditions}</Text>
             {conditionRows.map((row, index) => (
               <View key={`condition-${index}`} style={index === conditionRows.length - 1 ? [styles.infoRow, styles.infoRowLast] : styles.infoRow}>
                 <Text style={styles.infoKey}>{row.label}</Text>
@@ -1112,18 +1160,25 @@ export function QuotePdfTemplate({ quote, company, locale = 'en' }: QuotePdfTemp
           </View>
         ) : null}
 
-        {quote.notes ? (
-          <View style={styles.sectionCompact}>
-            <Text style={styles.sectionTitle} minPresenceAhead={TITLE_PRESENCE}>{t.notes}</Text>
+        {quote.notes && shortNotes ? (
+          <View style={styles.sectionCompact} wrap={false} minPresenceAhead={lastBlock === 'notes' ? AGREEMENT_PRESENCE : undefined}>
+            <Text style={styles.sectionTitle}>{t.notes}</Text>
             <View style={styles.notesBox}>
               <Text style={styles.notesText}>{quote.notes}</Text>
             </View>
           </View>
+        ) : quote.notes ? (
+          <>
+            <Text style={styles.sectionTitle} minPresenceAhead={TITLE_PRESENCE}>{t.notes}</Text>
+            <View style={[styles.notesBox, { marginBottom: 8 }]}>
+              <Text style={styles.notesText}>{quote.notes}</Text>
+            </View>
+          </>
         ) : null}
 
         {/* v3 I17: the company's insurance (décennale, civil liability) and qualifications, when set. */}
         {insurance.lines.length > 0 ? (
-          <View style={styles.legalSection} wrap={false} data-testid="pdf-insurance">
+          <View style={styles.legalSection} wrap={false} minPresenceAhead={lastBlock === 'insurance' ? AGREEMENT_PRESENCE : undefined} data-testid="pdf-insurance">
             <Text style={styles.legalTitle}>{insurance.title}</Text>
             {insurance.lines.map((line) => (
               <Text key={line} style={styles.legalText}>
@@ -1135,7 +1190,7 @@ export function QuotePdfTemplate({ quote, company, locale = 'en' }: QuotePdfTemp
 
         {/* M02/B4: company document texts (B6), printed only when provided. R-02: legal mentions as small print. */}
         {quote.legalMentions ? (
-          <View style={styles.legalSection} wrap={false}>
+          <View style={styles.legalSection} wrap={false} minPresenceAhead={lastBlock === 'legal' && quote.legalMentions.length <= SHORT_NOTES ? AGREEMENT_PRESENCE : undefined}>
             <Text style={styles.legalTitle}>{t.legalMentions}</Text>
             <Text style={styles.legalText}>{quote.legalMentions}</Text>
           </View>

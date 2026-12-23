@@ -36,7 +36,7 @@ import {
 import { formatInvoiceDisplayNumber, getInvoiceStatusLabel, translate } from '@/lib/i18n/messages';
 import { hasModuleActionAccess } from '@/lib/route-access';
 import { getPaymentMethodLabel, getPaymentTypeLabel } from '@/lib/payments';
-import { computeQuoteLine, computeQuoteTotalsFromComputedLines, lineMentionOf, lineMentionText } from '@/lib/quote-calculations';
+import { computeQuoteLine, computeQuoteTotalsFromComputedLines, keepIssuedTotals, lineMentionOf, lineMentionText } from '@/lib/quote-calculations';
 import { InvoiceStatusBadge, type InvoiceStatus } from '@/components/ui/InvoiceStatusBadge';
 import { isFullyCredited } from '@/lib/invoices/kind';
 import { PriceDisplay } from '@/components/ui/PriceDisplay';
@@ -478,7 +478,8 @@ export default function InvoiceDetailPage() {
     );
 
     // Client report 17 Dec 2026 B3/B4: an invoice converted from a quote keeps the quote's overall discount.
-    const totals = computeQuoteTotalsFromComputedLines(lineComputed, (invoice as { globalDiscountPercent?: number | null }).globalDiscountPercent ?? 0);
+    // Client list 23 Dec 2026 §2: an invoice shows the VAT it was issued with (or took over from its quote).
+    const totals = keepIssuedTotals(computeQuoteTotalsFromComputedLines(lineComputed, (invoice as { globalDiscountPercent?: number | null }).globalDiscountPercent ?? 0), invoice, lineComputed.length);
 
     return {
       totalExcludingTaxBeforeDiscount: totals.totalExcludingTaxBeforeDiscount,

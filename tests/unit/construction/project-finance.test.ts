@@ -722,7 +722,7 @@ describe("amendments", () => {
     expect(applied.newItems).toEqual([{ lineIndex: 0, number: "A1.1", description: "x", unit: "u", contractQuantity: 1.5, unitPriceExclTax: 0, vatRate: 17 }]);
     const noNumber = applyAmendment({ workItems: [], lines: [{ action: "add", description: "y", quantityDelta: 1, unitPriceExclTax: Number.NaN, vatRate: 3 }] });
     expect(noNumber.newItems[0]).toEqual(expect.objectContaining({ number: null, unit: null, unitPriceExclTax: 0 }));
-    expect(amendmentTotals([{ totalExclTax: 100, vatAmount: 17 }, { totalExclTax: Number.NaN, vatAmount: Number.NaN }])).toEqual({ netExclTax: 100, vat: 17, netInclTax: 117 });
+    expect(amendmentTotals([{ totalExclTax: 100, vatRate: 17 }, { totalExclTax: Number.NaN, vatRate: Number.NaN }])).toEqual({ netExclTax: 100, vat: 17, netInclTax: 117 });
     expect(amendmentWorkItemNumber(1, 0)).toBe("A1.1");
     expect(amendmentWorkItemNumber(0, -3)).toBe("A1.1");
     expect(amendmentWorkItemNumber(12.7, 2)).toBe("A12.3");

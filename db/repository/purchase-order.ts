@@ -505,7 +505,7 @@ async function insertOrder(params: InsertOrderParams): Promise<PurchaseOrderRow 
         if (!current || requirementShortage(current) < Math.min(expected, line.quantity)) return null;
       }
     }
-    const totals = computeOrderTotals(params.lines.map((line) => ({ totalExclTax: line.totalExclTax ?? 0, vatAmount: line.vatAmount ?? 0, totalInclTax: line.totalInclTax ?? 0 })));
+    const totals = computeOrderTotals(params.lines.map((line) => ({ totalExclTax: line.totalExclTax, vatRate: line.vatRate })));
     const [created] = await PurchaseOrder.create(
       [
         {
@@ -624,7 +624,7 @@ export async function updatePurchaseOrder(params: { companyId: IdLike; scope: Te
   if (input.notes !== undefined) set.notes = input.notes ?? null;
   if (lines) {
     set.lines = lines;
-    Object.assign(set, computeOrderTotals(lines.map((line) => ({ totalExclTax: line.totalExclTax ?? 0, vatAmount: line.vatAmount ?? 0, totalInclTax: line.totalInclTax ?? 0 }))));
+    Object.assign(set, computeOrderTotals(lines.map((line) => ({ totalExclTax: line.totalExclTax, vatRate: line.vatRate }))));
   }
   const updated = await inTransaction(async (session) => {
     const row = await PurchaseOrder.findOneAndUpdate({ _id: existing._id, companyId, deletedAt: null, status: "draft", updatedAt: existing.updatedAt }, { $set: set }, { returnDocument: "after", session }).lean<PurchaseOrderRow | null>();
@@ -934,6 +934,10 @@ export async function renderOrderPdf(params: { companyId: ObjectIdT; scope: Tena
       deliveryTarget: order.deliveryTarget ?? null,
       deliveryContact: order.deliveryContact ?? null,
       notes: order.notes ?? null,
+      issuedTotals:
+        order.status !== "draft" && typeof order.totalExclTax === "number" && typeof order.totalVat === "number" && typeof order.totalInclTax === "number"
+          ? { totalExclTax: order.totalExclTax, totalVat: order.totalVat, totalInclTax: order.totalInclTax }
+          : null,
       project,
       supplier: { name: supplier ? supplierName(supplier) : "", contactName: supplier?.contactName, email: supplier?.email, phone: supplier?.phone, address: address || null, vatNumber: supplier?.vatNumber },
       lines: order.lines.map((line) => ({ description: line.description ?? "", unit: line.unit ?? "", quantity: line.quantity, unitPriceExclTax: line.unitPriceExclTax ?? 0, vatRate: line.vatRate ?? 0 })),

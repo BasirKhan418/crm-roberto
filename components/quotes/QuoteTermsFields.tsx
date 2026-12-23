@@ -64,6 +64,15 @@ export function QuoteSiteFields({
         />
         {errors.plannedEndDate ? <p className="text-xs text-destructive">{translate(locale, errors.plannedEndDate)}</p> : null}
       </div>
+      {/* Client list 23 Dec 2026 §2: printed on the PDF. */}
+      <div className="space-y-1.5">
+        <Label htmlFor="quote-tender-reference">{t('tenderReference')}</Label>
+        <Input id="quote-tender-reference" {...noAutofill('quote-tender-reference')} value={value.tenderReference} maxLength={120} onChange={(event) => onChange({ ...value, tenderReference: event.target.value })} data-testid="quote-tender-reference" />
+      </div>
+      <div className="space-y-1.5 sm:col-span-2">
+        <Label htmlFor="quote-tender-lot">{t('tenderLot')}</Label>
+        <Input id="quote-tender-lot" {...noAutofill('quote-tender-lot')} value={value.tenderLot} maxLength={120} onChange={(event) => onChange({ ...value, tenderLot: event.target.value })} data-testid="quote-tender-lot" />
+      </div>
     </div>
   );
 }

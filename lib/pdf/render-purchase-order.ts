@@ -25,6 +25,8 @@ export type PurchaseOrderPdfInput = {
   deliveryTarget?: "depot" | "project" | null;
   deliveryContact?: { name?: string | null; phone?: string | null } | null;
   notes: string | null;
+  /** Stored amounts of an order that is no longer a draft. */
+  issuedTotals?: { totalExclTax: number; totalVat: number; totalInclTax: number } | null;
   project: { number?: string | null; name?: string | null } | null;
   supplier: { name: string; contactName?: string | null; email?: string | null; phone?: string | null; address?: string | null; vatNumber?: string | null };
   lines: Array<{ description: string; unit: string; quantity: number; unitPriceExclTax: number; vatRate: number }>;
@@ -90,7 +92,8 @@ export async function renderPurchaseOrderPdf(params: {
     formatStructuredAddress({ streetNumber: profile?.streetNumber, streetName: profile?.streetName, postalCode: profile?.postalCode, city: profile?.city, country: profile?.country }) ?? profile?.address ?? null;
 
   const lineTotals = order.lines.map((line) => computeLineTotals(line));
-  const totals = computeOrderTotals(lineTotals);
+  // An order already sent keeps its stored amounts (client list 23 Dec 2026 §2).
+  const totals = order.issuedTotals ?? computeOrderTotals(order.lines.map((line, index) => ({ totalExclTax: lineTotals[index].totalExclTax, vatRate: line.vatRate })));
   const labels = Object.fromEntries(LABEL_KEYS.map((key) => [key, translate(locale, `purchaseOrders.pdf.${key}`)])) as PurchaseOrderPdfLabels;
   const data = (logoUrl: string | null): PurchaseOrderPdfData => ({
     number: order.number,

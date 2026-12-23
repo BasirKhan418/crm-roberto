@@ -150,21 +150,23 @@ describe("line totals: half-cent ties round half away from zero, once per line",
   });
 });
 
+const withRate = (row: Parameters<typeof computeLineTotals>[0]) => ({ ...computeLineTotals(row), vatRate: row.vatRate });
+
 describe("order totals", () => {
   it("1,000 identical tie lines sum without drift (each line rounded once: 1,000 × 49.98, not 2,500 × 19.99)", () => {
-    const lines = Array.from({ length: 1000 }, () => computeLineTotals(line(2.5, 19.99, 17)));
-    expect(computeOrderTotals(lines)).toEqual({ totalExclTax: 49_980, totalVat: 8_500, totalInclTax: 58_480 });
+    const lines = Array.from({ length: 1000 }, () => withRate(line(2.5, 19.99, 17)));
+    expect(computeOrderTotals(lines)).toEqual({ totalExclTax: 49_980, totalVat: 8_496.6, totalInclTax: 58_476.6 });
     expect(2.5 * 1000 * 19.99).not.toBe(49_980); // 49,975 rounded once would differ
   });
 
-  it("mixed VAT rates 0 / 3 / 8 / 17 and 0-price lines: totals are sums of the rounded lines and incl. = excl. + VAT", () => {
+  it("mixed VAT rates 0 / 3 / 8 / 17 and 0-price lines: net = sum of the rounded lines, VAT once per rate and incl. = excl. + VAT", () => {
     const priced = [line(2.5, 19.99, 17), line(1, 139.5, 3), line(1, 12.34, 8), line(3, 33.33, 0), line(7, 0, 17), line(0.001, 0.01, 8)];
-    const totals = computeOrderTotals(priced.map(computeLineTotals));
+    const totals = computeOrderTotals(priced.map(withRate));
     expect(totals).toEqual({ totalExclTax: 301.81, totalVat: 13.68, totalInclTax: 315.49 });
     expect(Math.round((totals.totalExclTax + totals.totalVat) * 100)).toBe(Math.round(totals.totalInclTax * 100));
   });
 
-  it("seeded random orders: incl. = excl. + VAT to the cent and every total equals the integer sum of the lines", () => {
+  it("seeded random orders: incl. = excl. + VAT to the cent and the VAT is rounded once per rate (client list 23 Dec 2026 §2)", () => {
     let seed = 12345;
     const random = () => {
       seed = (seed * 1103515245 + 12345) % 2147483648;
@@ -172,10 +174,14 @@ describe("order totals", () => {
     };
     for (let order = 0; order < 200; order += 1) {
       const raw = Array.from({ length: 1 + Math.floor(random() * 40) }, () => ({ qm: 1 + Math.floor(random() * 50_000), pc: Math.floor(random() * 500_000), rate: [0, 3, 8, 17][Math.floor(random() * 4)] }));
-      const totals = computeOrderTotals(raw.map(({ qm, pc, rate }) => computeLineTotals(line(qm / 1000, pc / 100, rate))));
+      const totals = computeOrderTotals(raw.map(({ qm, pc, rate }) => withRate(line(qm / 1000, pc / 100, rate))));
       const expected = raw.map(({ qm, pc, rate }) => reference(qm, pc, rate * 100));
       const cents = (pick: (row: (typeof expected)[number]) => number) => expected.reduce((sum, row) => sum + Math.round(pick(row) * 100), 0) / 100;
-      expect(totals).toEqual({ totalExclTax: cents((row) => row.totalExclTax), totalVat: cents((row) => row.vatAmount), totalInclTax: cents((row) => row.totalInclTax) });
+      const vatCents = [3, 8, 17].reduce((sum, rate) => {
+        const base = expected.reduce((total, row, index) => total + (raw[index].rate === rate ? Math.round(row.totalExclTax * 100) : 0), 0);
+        return sum + Math.floor((base * rate + 50) / 100);
+      }, 0);
+      expect(totals).toEqual({ totalExclTax: cents((row) => row.totalExclTax), totalVat: vatCents / 100, totalInclTax: (Math.round(cents((row) => row.totalExclTax) * 100) + vatCents) / 100 });
     }
   });
 });

@@ -26,7 +26,8 @@ import { showsConstruction, usesVehicles } from '@/lib/industry/modules';
 import { canAccessCrmPath, hasModuleActionAccess } from '@/lib/route-access';
 import { WorkflowStepControl } from '@/components/workflows/WorkflowStepControl';
 import { formatInvoiceDisplayNumber, getQuoteStatusLabel, resolveTranslatedError, translate } from '@/lib/i18n/messages';
-import { applyGlobalDiscountToLines, computeQuoteLine, computeQuoteTotalsFromComputedLines, isStructuredLineList } from '@/lib/quote-calculations';
+import { quoteExpiryDate, scheduleAmounts } from '@/lib/quotes/terms';
+import { applyGlobalDiscountToLines, computeQuoteLine, computeQuoteTotalsFromComputedLines, isStructuredLineList, keepIssuedTotals } from '@/lib/quote-calculations';
 import { PriceDisplay } from '@/components/ui/PriceDisplay';
 import { Thumbnail } from '@/components/ui/thumbnail';
 import { StatusBadge, type QuoteStatus } from '@/components/ui/StatusBadge';
@@ -116,6 +117,8 @@ interface QuoteDetail {
   workflowHistory?: Array<{ from?: string | null; to: string; by?: string | null; at?: string; comment?: string | null }>;
   paymentTerms?: string | null;
   validityDays?: number;
+  tenderReference?: string | null;
+  tenderLot?: string | null;
   /** v3 I14/I16/I22/C6: subject and terms of the work. */
   subject?: string | null;
   siteAddress?: string | null;
@@ -617,7 +620,9 @@ function QuoteDetailPageContent() {
 
     // Always use freshly computed values — never fall back to stale DB totals. Client report 17 Dec 2026 B3/B4: the
     // overall discount applies after the line discounts.
-    const totals = computeQuoteTotalsFromComputedLines(lineComputed, quote.globalDiscountPercent ?? 0);
+    const computedTotals = computeQuoteTotalsFromComputedLines(lineComputed, quote.globalDiscountPercent ?? 0);
+    // Client list 23 Dec 2026 §2: the amounts of a quote already sent do not move.
+    const totals = quote.status === 'draft' ? computedTotals : keepIssuedTotals(computedTotals, quote, lineComputed.length);
 
     return {
       totalExcludingTaxBeforeDiscount: totals.totalExcludingTaxBeforeDiscount,
@@ -1159,9 +1164,17 @@ function QuoteDetailPageContent() {
               </div>
             </section>
 
-            {(quote.paymentTerms || quote.validityDays || quote.siteAddress || quote.plannedStartDate || quote.plannedEndDate || quote.paymentSchedule?.length || quote.retentionPercent || billTo) ? (
+            {(quote.paymentTerms || quote.validityDays || quote.tenderReference || quote.tenderLot || quote.siteAddress || quote.plannedStartDate || quote.plannedEndDate || quote.paymentSchedule?.length || quote.retentionPercent || billTo) ? (
               <section className="mb-4 rounded-xl border border-border/70 bg-card p-4" data-testid="quote-terms">
                 <dl className="space-y-2 text-sm">
+                  {([['tenderReference', quote.tenderReference], ['tenderLot', quote.tenderLot]] as const).map(([key, value]) =>
+                    value ? (
+                      <div key={key} className="flex justify-between gap-3">
+                        <dt className="text-muted-foreground">{translate(locale, `quoteTerms.${key}`)}</dt>
+                        <dd className="text-right font-medium" data-testid={`quote-${key}`}>{value}</dd>
+                      </div>
+                    ) : null
+                  )}
                   {quote.siteAddress ? (
                     <div className="flex justify-between gap-3">
                       <dt className="text-muted-foreground">{translate(locale, 'quoteTerms.siteAddress')}</dt>
@@ -1186,7 +1199,12 @@ function QuoteDetailPageContent() {
                     <div className="flex justify-between gap-3">
                       <dt className="text-muted-foreground">{translate(locale, 'quoteTerms.paymentSchedule')}</dt>
                       <dd className="text-right font-medium" data-testid="quote-payment-schedule">
-                        {quote.paymentSchedule.map((step) => `${formatPercentNumber(locale as Locale, step.percent, 2)}${step.label ? ` ${step.label}` : ''}`).join(' · ')}
+                        {quote.paymentSchedule.map((step, index) => (
+                          <span key={index} className="block">
+                            {`${formatPercentNumber(locale as Locale, step.percent, 2)}${step.label ? ` ${step.label}` : ''} · `}
+                            <PriceDisplay cents={scheduleAmounts(derivedTotals?.totalIncludingTax ?? 0, (quote.paymentSchedule ?? []).map((entry) => entry.percent))[index] ?? 0} locale={locale === 'fr' ? 'fr-FR' : 'en-GB'} />
+                          </span>
+                        ))}
                       </dd>
                     </div>
                   ) : null}
@@ -1205,7 +1223,7 @@ function QuoteDetailPageContent() {
                     </div>
                   ) : null}
                   {quote.validityDays ? (() => {
-                    const expiryDate = new Date(new Date(quote.date).getTime() + quote.validityDays! * 86400000);
+                    const expiryDate = quoteExpiryDate(quote.date, quote.validityDays);
                     const isExpired = new Date() > expiryDate && quote.status === 'sent';
                     const formattedExpiry = formatDate(expiryDate.toISOString(), locale as Locale);
                     return (

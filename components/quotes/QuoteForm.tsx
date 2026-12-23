@@ -28,7 +28,7 @@ import type { CustomFieldValues } from '@/lib/custom-fields/constants';
 import { localizeServerMessage } from "@/lib/i18n/client-locale";
 import { VehiclePicker, vehiclePayload, type VehiclePickerValue } from '@/components/vehicles/VehiclePicker';
 import { showsSiteWork, usesVehicles } from '@/lib/industry/modules';
-import { globalDiscountOf, termsErrors, termsFromQuote, termsPayload, type QuoteTermsSource, type QuoteTermsState } from '@/lib/quotes/terms';
+import { QUOTE_VALIDITY_MAX_DAYS, globalDiscountOf, termsErrors, termsFromQuote, termsPayload, type QuoteTermsSource, type QuoteTermsState } from '@/lib/quotes/terms';
 import type { VehicleSnapshot } from '@/lib/vehicles/format';
 import { companyText } from '@/lib/i18n/company-text';
 
@@ -214,7 +214,7 @@ export default function QuoteForm({ mode, quote, defaultClientId, defaultVehicle
     if (!Number.isFinite(parsed)) {
       return 30;
     }
-    return Math.min(365, Math.max(1, Math.round(parsed)));
+    return Math.min(QUOTE_VALIDITY_MAX_DAYS, Math.max(1, Math.round(parsed)));
   }
 
   useEffect(() => {
@@ -537,7 +537,7 @@ export default function QuoteForm({ mode, quote, defaultClientId, defaultVehicle
                   id="quote-validity-days"
                   type="number"
                   min={1}
-                  max={365}
+                  max={QUOTE_VALIDITY_MAX_DAYS}
                   value={validityDaysInput}
                   onChange={(event) => setValidityDaysInput(event.target.value)}
                   onBlur={() => setValidityDaysInput(String(normalizeValidityDays(validityDaysInput)))}

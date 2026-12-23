@@ -10,10 +10,13 @@ import { NextRequest } from "next/server";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 import Company from "@/db/models/Company";
+import Quote from "@/db/models/Quote";
 import TenderDocument from "@/db/models/TenderDocument";
 import { findContactByEmail, findContactMatches } from "@/db/repository/contact";
 import { createTender, getTender } from "@/db/repository/tender";
 import { responseInfoForCreate, tenderResponseView } from "@/db/repository/tender-response";
+import { getQuoteById } from "@/db/repository/quote";
+import { buildQuotePdfProps } from "@/lib/pdf/quote-pdf-data";
 import { getStorageDriver } from "@/lib/storage/driver";
 import { buildCompanyStorageKey } from "@/lib/storage/keys";
 import { processTenderExtraction } from "@/lib/tenders/process";
@@ -30,6 +33,7 @@ vi.mock("@/utils/middlewares/useMe", () => {
 });
 
 import { POST as pricedFileRoute } from "@/app/api/tenders/[id]/priced-file/route";
+import { POST as validateRoute } from "@/app/api/tenders/[id]/validate/route";
 import { PATCH as tenderRoute } from "@/app/api/tenders/[id]/route";
 
 let A: Tenant;
@@ -98,6 +102,26 @@ describe("priced file", () => {
     expect(response.status).toBe(409);
     expect(JSON.stringify(await response.json())).toContain("tenderResponse.answer.noPrices");
     expect((await getTender({ companyId: A.companyId, id }))?.pricedFile?.storageKey ?? null).toBeNull();
+  });
+});
+
+describe("tender → quote", () => {
+  it("the quote takes the validity of the answer (90 days, not the company's 30), the references and the same total", async () => {
+    const client = await makeClient({ userId: A.admin.id, companyId: A.companyId, email: "eg@batiment.lu" });
+    const id = await importedId({ projectReference: "TIL-2026-08", lot: "Lot 03" });
+    await price(id);
+    await TenderDocument.collection.updateOne({ _id: new mongoose.Types.ObjectId(id) }, { $set: { "rows.$[].verified": true } });
+    const response = await validateRoute(request("POST", { clientId: String(client._id), date: "2026-12-23", defaultVatRate: 17 }), ctx(id));
+    const body = await response.json();
+    expect(response.status, JSON.stringify(body)).toBe(201);
+    const quote = await Quote.findById(body.quote._id).lean<Record<string, unknown>>();
+    expect(quote).toMatchObject({ validityDays: 90, tenderReference: "TIL-2026-08", tenderLot: "Lot 03" });
+    const net = Number(quote!.totalExcludingTax);
+    expect(quote!.totalVat).toBe(Math.round(net * 0.17));
+    // An older quote (no reference stored) reads them on its tender for the PDF.
+    await Quote.collection.updateOne({ _id: new mongoose.Types.ObjectId(String(body.quote._id)) }, { $set: { tenderReference: null, tenderLot: null } });
+    const props = await buildQuotePdfProps({ tenant: A.scope, companyId: String(A.companyId), userId: A.admin.id, quote: (await getQuoteById(A.scope, String(body.quote._id)))!, locale: "fr", profile: null });
+    expect(props.quote).toMatchObject({ validityDays: 90, tenderReference: "TIL-2026-08", tenderLot: "Lot 03" });
   });
 });
 

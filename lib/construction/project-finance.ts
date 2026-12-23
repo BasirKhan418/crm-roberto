@@ -772,10 +772,12 @@ export function applyAmendment(input: { workItems: readonly FinanceWorkItem[]; l
   return { lines, totals: amendmentTotals(lines), updates, newItems };
 }
 
-/** Signed totals of priced lines (Σ of the per-line rounded amounts). */
-export function amendmentTotals(lines: ReadonlyArray<{ totalExclTax: number; vatAmount: number }>): AppliedAmendment["totals"] {
+/** Signed totals of priced lines: Σ of the net amounts, VAT once per rate (client list 23 Dec 2026 §2). */
+export function amendmentTotals(lines: ReadonlyArray<{ totalExclTax: number; vatRate: number }>): AppliedAmendment["totals"] {
   const netExclTax = lines.reduce((sum, line) => sum + finiteOr(line.totalExclTax, 0), 0);
-  const vat = lines.reduce((sum, line) => sum + finiteOr(line.vatAmount, 0), 0);
+  const byRate = new Map<number, number>();
+  for (const line of lines) byRate.set(finiteOr(line.vatRate, 0), (byRate.get(finiteOr(line.vatRate, 0)) ?? 0) + finiteOr(line.totalExclTax, 0));
+  const vat = [...byRate.entries()].reduce((sum, [rate, base]) => sum + vatOf(base, rate), 0);
   return { netExclTax, vat, netInclTax: netExclTax + vat };
 }
 

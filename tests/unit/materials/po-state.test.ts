@@ -82,8 +82,8 @@ describe("PO money and deliveries", () => {
     expect(computeLineTotals(line)).toEqual(expected);
   });
 
-  it("order totals are sums of the rounded lines", () => {
-    const lines = [computeLineTotals({ quantity: 3, unitPriceExclTax: 0.335, vatRate: 17 }), computeLineTotals({ quantity: 3, unitPriceExclTax: 0.335, vatRate: 17 })];
+  it("order totals: sum of the rounded net amounts, VAT once per rate", () => {
+    const lines = [1, 2].map(() => ({ ...computeLineTotals({ quantity: 3, unitPriceExclTax: 0.335, vatRate: 17 }), vatRate: 17 }));
     // Per line 1.01 + 1.01 = 2.02 (not 6 × 0.335 = 2.01 rounded once).
     expect(computeOrderTotals(lines)).toEqual({ totalExclTax: 2.02, totalVat: 0.34, totalInclTax: 2.36 });
     expect(computeOrderTotals([])).toEqual({ totalExclTax: 0, totalVat: 0, totalInclTax: 0 });

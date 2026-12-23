@@ -184,6 +184,9 @@ interface QuoteRecord {
   rejectionComment?: string | null;
   subject?: string | null;
   siteAddress?: string | null;
+  tenderReference?: string | null;
+  tenderDocumentId?: unknown;
+  tenderLot?: string | null;
   plannedStartDate?: Date | null;
   plannedEndDate?: Date | null;
   paymentSchedule?: Array<{ label: string; percent: number }>;
@@ -701,12 +704,44 @@ export function totalsForStorage(computedLines: Parameters<typeof computeQuoteTo
   };
 }
 
+/**
+ * Client list 23 Dec 2026 §2: a draft saved before the VAT was rounded once per rate takes the current amounts when it
+ * leaves the company, so the PDF, the e-mail, the signing page and the invoice all show the same total.
+ */
+export async function refreshDraftTotals(scope: TenantScope, quoteId: string): Promise<void> {
+  if (!isValidObjectId(quoteId)) return;
+  const quote = await Quote.findOne(quoteFilter(scope, { _id: quoteId, status: 'draft' }));
+  if (!quote) return;
+  applyCurrentTotals(quote);
+  if (quote.isModified()) await quote.save();
+}
+
+function applyCurrentTotals(quote: { lineItems: unknown; get: (path: string) => unknown; set: (path: string, value: unknown) => unknown }) {
+  const lines = (quote.lineItems as Array<Parameters<typeof computeQuoteLine>[0]>).map((item) =>
+    computeQuoteLine({
+      kind: item.kind,
+      quantity: item.quantity,
+      unitPriceExcludingTax: item.unitPriceExcludingTax,
+      baseUnitPriceExcludingTax: item.baseUnitPriceExcludingTax,
+      discountPercentage: item.discountPercentage,
+      vatRate: item.vatRate,
+    })
+  );
+  const totals = totalsForStorage(lines, quote.get('globalDiscountPercent') ?? 0);
+  // Only the rounding of the VAT: a total that differs otherwise is left to the editor.
+  if (totals.totalExcludingTax !== quote.get('totalExcludingTax')) return;
+  quote.set('totalVat', totals.totalVat);
+  quote.set('totalIncludingTax', totals.totalIncludingTax);
+}
+
 function quoteTermsOf(payload: Partial<CreateQuoteDTO>): Record<string, unknown> {
   const terms: Record<string, unknown> = {};
+  if (payload.tenderReference !== undefined) terms.tenderReference = payload.tenderReference ?? null;
+  if (payload.tenderLot !== undefined) terms.tenderLot = payload.tenderLot ?? null;
   if (payload.siteAddress !== undefined) terms.siteAddress = payload.siteAddress ?? null;
   if (payload.plannedStartDate !== undefined) terms.plannedStartDate = payload.plannedStartDate ?? null;
   if (payload.plannedEndDate !== undefined) terms.plannedEndDate = payload.plannedEndDate ?? null;
-  if (payload.paymentSchedule !== undefined) terms.paymentSchedule = payload.paymentSchedule.map((step) => ({ label: step.label ?? '', percent: step.percent }));
+  if (payload.paymentSchedule !== undefined) terms.paymentSchedule = payload.paymentSchedule.map((step) => ({ label: step.label ?? '', percent: step.percent, ...(step.type ? { type: step.type } : {}) }));
   if (payload.retentionPercent !== undefined) terms.retentionPercent = normaliseRetentionPercent(payload.retentionPercent);
   if (payload.retentionMonths !== undefined) terms.retentionMonths = payload.retentionMonths;
   return terms;
@@ -981,6 +1016,7 @@ export const updateQuoteStatusById = async (
     return { kind: 'invalid-transition', from, to };
   }
 
+  if (from === 'draft') applyCurrentTotals(quote);
   quote.status = to;
   quote.statusHistory.push({ from, to, changedAt: new Date() });
   await quote.save();
@@ -996,6 +1032,8 @@ export const updateQuoteStatusById = async (
 /** Construction terms a duplicated quote keeps from its source (absent fields are left to the model defaults). */
 function duplicatedTermsOf(source: Record<string, unknown>): Record<string, unknown> {
   const terms: Record<string, unknown> = {};
+  if (typeof source.tenderReference === 'string' && source.tenderReference.trim()) terms.tenderReference = source.tenderReference;
+  if (typeof source.tenderLot === 'string' && source.tenderLot.trim()) terms.tenderLot = source.tenderLot;
   if (typeof source.siteAddress === 'string' && source.siteAddress.trim()) terms.siteAddress = source.siteAddress;
   if (Array.isArray(source.paymentSchedule) && source.paymentSchedule.length > 0) {
     terms.paymentSchedule = (source.paymentSchedule as Array<{ label?: unknown; percent?: unknown }>)

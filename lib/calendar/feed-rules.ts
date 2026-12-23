@@ -137,8 +137,5 @@ export function deadlineDay(date: Date, timeZone = BUSINESS_TIME_ZONE): Date {
   return new Date(Date.UTC(parts.year, parts.month - 1, parts.day));
 }
 
-/** Quote expiry = quote date + validityDays (days). */
-export function quoteExpiryDate(date: Date, validityDays: number | null | undefined): Date {
-  const days = typeof validityDays === "number" && Number.isFinite(validityDays) ? validityDays : 30;
-  return new Date(new Date(date).getTime() + days * DAY_MS);
-}
+/** Quote expiry = quote date + validityDays (days): one rule for the calendar, the PDF, the e-mail and the pages. */
+export { quoteExpiryDate } from "@/lib/quotes/terms";

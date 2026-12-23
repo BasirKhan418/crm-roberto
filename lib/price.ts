@@ -1,5 +1,6 @@
 
 import { parseLocaleDecimal } from '@/lib/i18n/number-format';
+import { vatOfCents } from '@/lib/money';
 
 /** Euros (number, or text with a decimal comma or point: "12,50", "1 234.5") → cents; NaN when not a number. */
 export function eurosToCents(euros: string | number): number {
@@ -34,7 +35,7 @@ export function formatCurrencyFromCents(
 
 export function calcLineItem(unitPriceCents: number, quantity: number, vatRate: number) {
   const totalExclTax = unitPriceCents * quantity;
-  const vatAmount = Math.round(totalExclTax * (vatRate / 100));
+  const vatAmount = vatOfCents(totalExclTax, vatRate);
   const totalInclTax = totalExclTax + vatAmount;
 
   return { totalExclTax, vatAmount, totalInclTax };
@@ -45,17 +46,18 @@ export function calcQuoteTotals(
   lineItems: Array<{ unitPriceExcludingTax: number; quantity: number; vatRate: number }>
 ) {
   let totalExcludingTax = 0;
-  let totalVat = 0;
+  const byRate = new Map<number, number>();
 
   for (const item of lineItems) {
-    const { totalExclTax, vatAmount } = calcLineItem(
+    const { totalExclTax } = calcLineItem(
       item.unitPriceExcludingTax,
       item.quantity,
       item.vatRate
     );
     totalExcludingTax += totalExclTax;
-    totalVat += vatAmount;
+    byRate.set(item.vatRate, (byRate.get(item.vatRate) ?? 0) + totalExclTax);
   }
+  const totalVat = [...byRate.entries()].reduce((sum, [rate, base]) => sum + vatOfCents(base, rate), 0);
 
   return {
     totalExcludingTax,

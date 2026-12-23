@@ -96,6 +96,9 @@ const local = StyleSheet.create({
   },
 });
 
+const SUBTOTAL_ROOM = 20;
+const SECTION_ROOM = 22;
+
 const LABELS = {
   en: { subtotal: 'Subtotal', subtotalOf: 'Subtotal section' },
   fr: { subtotal: 'Sous-total', subtotalOf: 'Sous-total section' },
@@ -130,13 +133,45 @@ export function StructuredLineRows({
 }) {
   const labels = LABELS[locale] ?? LABELS.en;
   const rows = buildStructuredRenderRows(lines);
+  const isSubtotal = (position: number) => rows[position]?.type === 'autoSubtotal' || rows[position]?.type === 'storedSubtotal';
+  const isSection = (position: number) => {
+    const row = rows[position];
+    return Boolean(row) && row.type !== 'autoSubtotal' && row.type !== 'storedSubtotal' && normalizeQuoteLineKind(lines[row.index].kind) === 'section';
+  };
+  /**
+   * Client list 23 Dec 2026 §2: room a row needs below it, so that a section title stays with its first article and a
+   * subtotal (then the totals) with the last article above it.
+   */
+  const presenceAfter = (position: number): number => {
+    let room = 0;
+    let next = position + 1;
+    if (isSection(position)) {
+      while (isSection(next)) {
+        room += SECTION_ROOM;
+        next += 1;
+      }
+      const following = rows[next];
+      if (!following) return 0;
+      const name = following.type === 'autoSubtotal' ? '' : lines[following.index].name;
+      // An article is never split, so the title needs room for all its lines (about 28 characters each).
+      const textLines = name.split('\n').reduce((sum, part) => sum + Math.max(1, Math.ceil(part.length / 28)), 0);
+      // …and for what that article itself keeps with it (its subtotal, the totals).
+      return room + Math.min(300, 14 + textLines * 13) + presenceAfter(next);
+    }
+    while (next < rows.length && isSubtotal(next)) {
+      room += SUBTOTAL_ROOM;
+      next += 1;
+    }
+    return next === rows.length ? room + (lastRowPresenceAhead ?? 0) : room;
+  };
 
   return (
     <>
       {rows.map((row, position) => {
         const isLast = position === rows.length - 1;
         const last = isLast ? [styles.rowLast] : [];
-        const presence = isLast && lastRowPresenceAhead ? { minPresenceAhead: lastRowPresenceAhead } : {};
+        const room = presenceAfter(position);
+        const presence = room > 0 ? { minPresenceAhead: room } : {};
 
         if (row.type === 'autoSubtotal' || row.type === 'storedSubtotal') {
           const label =

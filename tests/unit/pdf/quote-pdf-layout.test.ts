@@ -55,11 +55,11 @@ async function pages(quote: QuotePdfQuote, locale: "fr" | "en" = "fr"): Promise<
 
 describe("quote PDF (client report 16 Dec 2026)", () => {
   it("groups the VAT per rate, ascending, from the priced articles only", () => {
-    expect(quoteVatRows([line("a", 10000, 17), line("b", 5000, 8), line("c", 2000, 17), { ...line("titre", 0, 0), kind: "section" }])).toEqual([
+    expect(quoteVatRows({ lineItems: [line("a", 10000, 17), line("b", 5000, 8), line("c", 2000, 17), { ...line("titre", 0, 0), kind: "section" }] })).toEqual([
       { rate: 8, vatAmount: 400 },
       { rate: 17, vatAmount: 2040 },
     ]);
-    expect(quoteVatRows([])).toEqual([]);
+    expect(quoteVatRows({ lineItems: [] })).toEqual([]);
   });
 
   it("prints « TVA 17 % » per rate, labelled bank details and the validity once", async () => {

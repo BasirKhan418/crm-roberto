@@ -32,6 +32,14 @@ export function roundQty(value: number): number {
   return roundTo(value, 3);
 }
 
+/**
+ * VAT of an amount in cents. Client list 23 Dec 2026 §2: one rule for every document (tender, quote, invoice, order,
+ * amendment): the VAT is computed once per rate, on the total of that rate, never added up line by line.
+ */
+export function vatOfCents(baseCents: number, rate: number): number {
+  return roundTo((baseCents * rate) / 100, 0);
+}
+
 /** Sums money amounts and rounds the total once to 2 decimals. Callers round each line first (per-line rounding). */
 export function sumMoney(values: readonly number[]): number {
   let total = 0;

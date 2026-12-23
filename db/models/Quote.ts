@@ -366,6 +366,9 @@ const QuoteSchema = new mongoose.Schema(
     },
 
     // Test report v3 I23 / I14: address of the works (building trades), printed on the quote and the signing page.
+    // Client list 23 Dec 2026 §2: reference and lot of the tender this quote answers (printed on the PDF).
+    tenderReference: { type: String, trim: true, default: null, maxlength: 120 },
+    tenderLot: { type: String, trim: true, default: null, maxlength: 120 },
     siteAddress: { type: String, trim: true, default: null, maxlength: [300, "Site address cannot exceed 300 characters"] },
     // v3 I14: planned dates of the works (from the tender's conditions or typed), copied to the chantier.
     plannedStartDate: { type: Date, default: null },

@@ -1,4 +1,4 @@
-import { roundQty, roundToDecimals } from '@/lib/money';
+import { roundQty, roundToDecimals, vatOfCents } from '@/lib/money';
 
 /**
  * M04 §4.2: structured quote lines. Lines without `kind` (every quote created before M04) are items.
@@ -199,7 +199,7 @@ export function computeQuoteLine(input: QuoteLineComputationInput): QuoteLineCom
   const totalExcludingTaxBeforeDiscount = roundCents(baseUnitPriceExcludingTax * quantity);
   const totalExcludingTax = roundCents(effectiveUnitPrice * quantity);
   const discountAmountExcludingTax = Math.max(0, totalExcludingTaxBeforeDiscount - totalExcludingTax);
-  const vatAmount = Math.round(totalExcludingTax * (vatRate / 100));
+  const vatAmount = vatOfCents(totalExcludingTax, vatRate);
   const totalIncludingTax = totalExcludingTax + vatAmount;
 
   return {
@@ -217,8 +217,8 @@ export function computeQuoteLine(input: QuoteLineComputationInput): QuoteLineCom
 }
 
 /**
- * Totals of computed lines. Without an overall discount (every quote before 17 Dec 2026): sums of the lines, VAT =
- * Σ line VAT (unchanged). Client report 17 Dec 2026 B3/B4: with `globalDiscountPercent` > 0 the discount is
+ * Totals of computed lines. The VAT is computed once per rate on the total of its lines (client list 23 Dec 2026 §2:
+ * adding up the VAT of each line gave a few cents of difference with the tender). Client report 17 Dec 2026 B3/B4: with `globalDiscountPercent` > 0 the discount is
  * round(Σ line net × % ) cents, split across the VAT rates pro rata of their bases (largest remainder, so the parts
  * add up exactly), and the VAT of each rate is computed once on its discounted base: with one rate,
  * VAT = round(net × rate).
@@ -227,37 +227,29 @@ export function computeQuoteTotalsFromComputedLines(lineItems: QuoteLineComputed
   let totalExcludingTaxBeforeDiscount = 0;
   let lineDiscounts = 0;
   let linesExcludingTax = 0;
-  let lineVat = 0;
   const baseByRate = new Map<number, number>();
 
   for (const item of lineItems) {
     totalExcludingTaxBeforeDiscount += item.totalExcludingTaxBeforeDiscount;
     lineDiscounts += item.discountAmountExcludingTax;
     linesExcludingTax += item.totalExcludingTax;
-    lineVat += item.vatAmount;
     if (item.totalExcludingTax !== 0) baseByRate.set(item.vatRate, (baseByRate.get(item.vatRate) ?? 0) + item.totalExcludingTax);
   }
 
   const percent = sanitizeGlobalDiscountPercent(globalDiscountPercent);
   if (percent === 0 || linesExcludingTax <= 0) {
-    const vatByRate = new Map<number, { base: number; vat: number }>();
-    for (const item of lineItems) {
-      if (item.totalExcludingTax === 0 && item.vatAmount === 0) continue;
-      const entry = vatByRate.get(item.vatRate) ?? { base: 0, vat: 0 };
-      entry.base += item.totalExcludingTax;
-      entry.vat += item.vatAmount;
-      vatByRate.set(item.vatRate, entry);
-    }
+    const vatByRate = [...baseByRate.entries()].sort((a, b) => a[0] - b[0]).map(([rate, base]) => ({ rate, base, vat: vatOfCents(base, rate) }));
+    const totalVat = vatByRate.reduce((sum, row) => sum + row.vat, 0);
     return {
       totalExcludingTaxBeforeDiscount,
       totalDiscountExcludingTax: lineDiscounts,
       totalExcludingTax: linesExcludingTax,
-      totalVat: lineVat,
-      totalIncludingTax: linesExcludingTax + lineVat,
+      totalVat,
+      totalIncludingTax: linesExcludingTax + totalVat,
       globalDiscountPercent: percent,
       globalDiscountExcludingTax: 0,
       linesExcludingTax,
-      vatByRate: [...vatByRate.entries()].sort((a, b) => a[0] - b[0]).map(([rate, entry]) => ({ rate, ...entry })),
+      vatByRate,
     };
   }
 
@@ -274,7 +266,7 @@ export function computeQuoteTotalsFromComputedLines(lineItems: QuoteLineComputed
     share.part += 1;
     left -= 1;
   }
-  const vatByRate = shares.map((share) => ({ rate: share.rate, base: share.base - share.part, vat: Math.round((share.base - share.part) * (share.rate / 100)) }));
+  const vatByRate = shares.map((share) => ({ rate: share.rate, base: share.base - share.part, vat: vatOfCents(share.base - share.part, share.rate) }));
   const totalVat = vatByRate.reduce((sum, row) => sum + row.vat, 0);
   const totalExcludingTax = linesExcludingTax - globalDiscountExcludingTax;
 
@@ -289,6 +281,26 @@ export function computeQuoteTotalsFromComputedLines(lineItems: QuoteLineComputed
     linesExcludingTax,
     vatByRate,
   };
+}
+
+/**
+ * Client list 23 Dec 2026 §2: the amounts of a document already given to the client never move. Its stored VAT is kept
+ * when the lines still add up to the stored net amount and only the rounding of the VAT differs (documents made
+ * before the VAT was rounded once per rate); anything else is a stale total and is recomputed.
+ */
+export function keepIssuedTotals<T extends QuoteTotalsComputed>(
+  computed: T,
+  stored: { totalExcludingTax?: number | null; totalVat?: number | null; totalIncludingTax?: number | null },
+  lineCount: number
+): T {
+  const vat = Number(stored.totalVat);
+  if (stored.totalVat == null || !Number.isInteger(vat) || vat === computed.totalVat) return computed;
+  if (stored.totalExcludingTax !== computed.totalExcludingTax || stored.totalIncludingTax !== computed.totalExcludingTax + vat) return computed;
+  const difference = vat - computed.totalVat;
+  if (Math.abs(difference) > Math.max(1, lineCount)) return computed;
+  // The difference goes to the rate with the largest base, so the printed VAT rows add up to the total.
+  const main = computed.vatByRate.reduce((best, row, index) => (row.base > (computed.vatByRate[best]?.base ?? 0) ? index : best), 0);
+  return { ...computed, totalVat: vat, totalIncludingTax: computed.totalExcludingTax + vat, vatByRate: computed.vatByRate.map((row, index) => (index === main ? { ...row, vat: row.vat + difference } : row)) };
 }
 
 export function computeQuoteTotals(lineItems: QuoteLineComputationInput[], globalDiscountPercent: unknown = 0): QuoteTotalsComputed {
@@ -336,7 +348,7 @@ export function applyGlobalDiscountToLines(lines: readonly QuoteLineComputed[], 
     if (line.totalExcludingTax === 0) return line;
     const part = parts[index];
     const totalExcludingTax = line.totalExcludingTax - part;
-    const vatAmount = Math.round(totalExcludingTax * (line.vatRate / 100));
+    const vatAmount = vatOfCents(totalExcludingTax, line.vatRate);
     return {
       ...line,
       discountPercentage: line.discountPercentage > 0 ? roundToDecimals(100 - ((100 - line.discountPercentage) * (100 - percent)) / 100, 2) : percent,

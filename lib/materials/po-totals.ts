@@ -1,7 +1,7 @@
 /**
  * M06/B4: purchase-order money (euros) and delivery maths, pure. Each line is rounded once (roundMoney): total excl.
- * VAT = quantity × unit price, VAT = total × rate / 100, total incl. VAT = the two rounded amounts; order totals are
- * the sums of the rounded line amounts (00-GROUND-RULES §6). Totals are always recomputed server-side.
+ * VAT = quantity × unit price, VAT = total × rate / 100, total incl. VAT = the two rounded amounts; order totals:
+ * the sum of the rounded net amounts, and the VAT once per rate on its base (client list 23 Dec 2026 §2). Totals are always recomputed server-side.
  */
 import { roundMoney, roundQty } from "@/lib/money";
 
@@ -15,12 +15,12 @@ export function computeLineTotals(line: PricedLine): LineTotals {
   return { totalExclTax, vatAmount, totalInclTax: roundMoney(totalExclTax + vatAmount) };
 }
 
-export function computeOrderTotals(lines: readonly LineTotals[]): OrderTotals {
-  return {
-    totalExclTax: roundMoney(lines.reduce((sum, line) => sum + line.totalExclTax, 0)),
-    totalVat: roundMoney(lines.reduce((sum, line) => sum + line.vatAmount, 0)),
-    totalInclTax: roundMoney(lines.reduce((sum, line) => sum + line.totalInclTax, 0)),
-  };
+export function computeOrderTotals(lines: ReadonlyArray<{ totalExclTax?: number | null; vatRate: number | null | undefined }>): OrderTotals {
+  const byRate = new Map<number, number>();
+  for (const line of lines) byRate.set(line.vatRate ?? 0, (byRate.get(line.vatRate ?? 0) ?? 0) + (line.totalExclTax ?? 0));
+  const totalExclTax = roundMoney([...byRate.values()].reduce((sum, base) => sum + base, 0));
+  const totalVat = roundMoney([...byRate.entries()].reduce((sum, [rate, base]) => sum + roundMoney((roundMoney(base) * rate) / 100), 0));
+  return { totalExclTax, totalVat, totalInclTax: roundMoney(totalExclTax + totalVat) };
 }
 
 /** Still to deliver on a line (never negative, over-deliveries included). */

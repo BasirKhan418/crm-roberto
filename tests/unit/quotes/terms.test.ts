@@ -58,6 +58,8 @@ describe('quote terms (report v3 I14, I22, I23, C6)', () => {
     });
     expect(payload).toEqual({
       siteAddress: 'Chantier Dupont',
+      tenderReference: null,
+      tenderLot: null,
       plannedStartDate: null,
       plannedEndDate: null,
       billToClientId: null,

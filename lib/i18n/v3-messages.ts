@@ -15,6 +15,9 @@ export const v3Messages: { en: Record<string, Tree>; fr: Record<string, Tree> } 
     quoteTerms: {
       siteAddress: 'Site address',
       siteAddressPlaceholder: 'Street, town',
+      tenderReference: 'Tender reference',
+      tenderLot: 'Lot',
+      amount: '{amount} incl. VAT',
       plannedStart: 'Planned start',
       plannedEnd: 'Planned end',
       plannedDates: 'Planned dates',
@@ -106,6 +109,9 @@ export const v3Messages: { en: Record<string, Tree>; fr: Record<string, Tree> } 
     quoteTerms: {
       siteAddress: 'Adresse du chantier',
       siteAddressPlaceholder: 'Rue, ville',
+      tenderReference: 'Réf. appel d’offres',
+      tenderLot: 'Lot',
+      amount: '{amount} TTC',
       plannedStart: 'Début prévu',
       plannedEnd: 'Fin prévue',
       plannedDates: 'Dates prévues',

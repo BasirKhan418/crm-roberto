@@ -1,7 +1,7 @@
 import { z } from 'zod';
 
 import { createI18nKey as i18nKey } from '@/lib/i18n/messages';
-import { PAYMENT_STEP_TYPES, PAYMENT_STEPS_MAX, QUOTE_RETENTION_MAX, QUOTE_RETENTION_MONTHS_MAX } from '@/lib/quotes/terms';
+import { PAYMENT_STEP_TYPES, PAYMENT_STEPS_MAX, QUOTE_RETENTION_MAX, QUOTE_RETENTION_MONTHS_MAX, QUOTE_VALIDITY_MAX_DAYS } from '@/lib/quotes/terms';
 import { customFieldsInputSchema } from "@/validators/custom-field.schema";
 import { vehicleLinkInputSchema } from "@/validators/vehicle.schema";
 
@@ -127,6 +127,9 @@ const paymentStepSchema = z.object({
 /** v3 I14 / C6 / I22 / I23: terms shared by create and update (all optional). */
 const quoteTermsFields = {
   siteAddress: z.preprocess(emptyToNull, z.string().trim().max(300, i18nKey('quoteTerms.validation.siteAddressMax')).nullable().optional()),
+  // Client list 23 Dec 2026 §2: references of the tender, printed on the PDF.
+  tenderReference: z.preprocess(emptyToNull, z.string().trim().max(120, i18nKey('tenderResponse.validation.textTooLong')).nullable().optional()),
+  tenderLot: z.preprocess(emptyToNull, z.string().trim().max(120, i18nKey('tenderResponse.validation.textTooLong')).nullable().optional()),
   plannedStartDate: nullableDateSchema,
   plannedEndDate: nullableDateSchema,
   paymentSchedule: z.array(paymentStepSchema).max(PAYMENT_STEPS_MAX).optional(),
@@ -170,7 +173,7 @@ export const createQuoteSchema = z.object({
   lineItems: z.array(lineItemSchema).min(1, i18nKey('validation.lineItemsRequired')),
   notes: z.preprocess(emptyToNull, z.string().trim().max(2000, i18nKey('validation.notesMax2000')).nullable().optional()),
   paymentTerms: z.preprocess(emptyToNull, z.string().trim().max(500, i18nKey('validation.paymentTermsMax500')).nullable().optional()),
-  validityDays: z.preprocess(toNumber, z.number().min(1, i18nKey('validation.validityMin')).max(365).optional()),
+  validityDays: z.preprocess(toNumber, z.number().min(1, i18nKey('validation.validityMin')).max(QUOTE_VALIDITY_MAX_DAYS).optional()),
   ...quoteTermsFields,
 }).superRefine(refineQuoteTerms);
 
@@ -184,7 +187,7 @@ export const updateQuoteSchema = z
     lineItems: z.array(lineItemSchema).min(1, i18nKey('validation.lineItemsRequired')).optional(),
     notes: z.preprocess(emptyToNull, z.string().trim().max(2000, i18nKey('validation.notesMax2000')).nullable().optional()),
     paymentTerms: z.preprocess(emptyToNull, z.string().trim().max(500, i18nKey('validation.paymentTermsMax500')).nullable().optional()),
-    validityDays: z.preprocess(toNumber, z.number().min(1, i18nKey('validation.validityMin')).max(365).optional()),
+    validityDays: z.preprocess(toNumber, z.number().min(1, i18nKey('validation.validityMin')).max(QUOTE_VALIDITY_MAX_DAYS).optional()),
     ...quoteTermsFields,
   })
   .superRefine(refineQuoteTerms)

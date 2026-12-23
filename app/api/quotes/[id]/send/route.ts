@@ -4,7 +4,8 @@ import { createStageTimer } from '@/lib/diagnostics/stage-timer';
 import Quote from '@/db/models/Quote';
 import { resolveCompanyOwnerUserId } from '@/db/repository/company-owner';
 import { getCompanyProfileByUserId } from '@/db/repository/cprofile';
-import { getQuoteById, updateQuoteStatusById } from '@/db/repository/quote';
+import { quoteExpiryDate } from '@/lib/quotes/terms';
+import { getQuoteById, refreshDraftTotals, updateQuoteStatusById } from '@/db/repository/quote';
 import { vehicleLabel } from '@/lib/vehicles/format';
 import { createActivityLog } from '@/db/repository/activity';
 import { trialEmailGate, trialQuotaGate } from '@/db/repository/trial';
@@ -65,7 +66,7 @@ export async function GET(request: NextRequest, { params }: RouteParams) {
     const companyResult = await getCompanyProfileByUserId(auth.tenant, await resolveCompanyOwnerUserId({ userId: auth.user.id, companyId: auth.companyId }));
     const company = companyResult.success ? (companyResult.profile as { companyName?: string | null; ownerName?: string | null }) : null;
     const total = computeQuotePdfLines(quote).totals.totalIncludingTax;
-    const validUntil = new Date(new Date(quote.date).getTime() + (quote.validityDays ?? 30) * 24 * 60 * 60 * 1000);
+    const validUntil = quoteExpiryDate(new Date(quote.date), quote.validityDays);
 
     const preview = await previewSendEmailTemplate({
       companyId: auth.companyId,
@@ -118,6 +119,7 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
 
     const locale: 'en' | 'fr' = rawLocale === 'fr' ? 'fr' : 'en';
     const { id } = await params;
+    await refreshDraftTotals(auth.tenant, id);
     const quote = await getQuoteById(auth.tenant, id);
     timer.mark('load');
     if (!quote) {
@@ -210,7 +212,7 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
     }
 
     // M02/B6: company email template (used when the subject / message is empty; link always kept).
-    const validUntil = new Date(new Date(quote.date).getTime() + (quote.validityDays ?? 30) * 24 * 60 * 60 * 1000);
+    const validUntil = quoteExpiryDate(new Date(quote.date), quote.validityDays);
     const sendMessage = await resolveSendMessage({
       companyId: auth.companyId,
       kind: 'quoteSend',

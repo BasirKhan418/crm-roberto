@@ -12,7 +12,7 @@ import Client from "@/db/models/Client";
 import TenderDocument from "@/db/models/TenderDocument";
 import { markDocumentSend, prepareDocumentSend } from "@/db/repository/document-send";
 import { recordAuditLog } from "@/db/repository/audit";
-import { fail, getTender, type TenderRecord, type TenderResult, type TenderStoredFile } from "@/db/repository/tender";
+import { fail, getTender, tenderValidityDays, type TenderRecord, type TenderResult, type TenderStoredFile } from "@/db/repository/tender";
 import { markTenderPricing } from "@/db/repository/tender-response";
 import { finalizeCompanyPdf } from "@/db/repository/trial-documents";
 import { emitActivityChanged } from "@/lib/activity-events";
@@ -183,7 +183,7 @@ export function offerLetterData(params: {
     // After the amounts table: « Notre offre s'élève à : » must be followed by the table (browser re-test 22 Dec).
     afterTotals: options,
     conditions: [
-      { label: t("validity"), value: t("validityDays", { days: tender.pricing?.validityDays ?? 90 }) },
+      { label: t("validity"), value: t("validityDays", { days: tenderValidityDays(tender.pricing, tender.documentInfo) ?? 90 }) },
       ...(has(tender.pricing?.leadTime) ? [{ label: t("leadTime"), value: tender.pricing!.leadTime!.trim() }] : []),
     ],
     reservations: has(tender.pricing?.reservations) ? { title: t("reservations"), text: tender.pricing!.reservations!.trim() } : null,

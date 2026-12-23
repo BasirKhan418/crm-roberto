@@ -5,6 +5,7 @@
  * address, dates, payment schedule, retention), and the signature once signed.
  */
 import QuoteSignature from '@/db/models/QuoteSignature';
+import TenderDocument from '@/db/models/TenderDocument';
 import { resolveCompanyOwnerUserId } from '@/db/repository/company-owner';
 import { getCompanyProfileByUserId } from '@/db/repository/cprofile';
 import { insuranceFields } from '@/lib/pdf/company-data';
@@ -12,7 +13,7 @@ import type { getQuoteById } from '@/db/repository/quote';
 import { extractClientSnapshot } from '@/lib/address';
 import { buildPdfExtras } from '@/lib/custom-fields/pdf-server';
 import type { QuotePdfCompany, QuotePdfQuote } from '@/lib/pdf/QuotePdfTemplate';
-import { applyGlobalDiscountToLines, computeQuoteLine, computeQuoteTotalsFromComputedLines, lineMentionOf } from '@/lib/quote-calculations';
+import { applyGlobalDiscountToLines, computeQuoteLine, computeQuoteTotalsFromComputedLines, keepIssuedTotals, lineMentionOf } from '@/lib/quote-calculations';
 import { scopedFilter, type TenantScope } from '@/lib/tenant';
 import { supplySplitFor } from '@/lib/vehicles/supply-split-server';
 import type { VehicleSnapshot } from '@/lib/vehicles/format';
@@ -33,8 +34,8 @@ export type QuoteTotals = {
   vatByRate: Array<{ rate: number; base: number; vat: number }>;
 };
 
-/** Lines and totals recomputed from the base data (stored totals are never trusted). */
-export function computeQuotePdfLines(quote: Pick<QuoteForPdf, 'lineItems'> & { globalDiscountPercent?: number | null }) {
+/** Lines and totals recomputed from the base data (a stale stored total is never printed). */
+export function computeQuotePdfLines(quote: Pick<QuoteForPdf, 'lineItems'> & Partial<Pick<QuoteForPdf, 'status' | 'totalExcludingTax' | 'totalVat' | 'totalIncludingTax'>> & { globalDiscountPercent?: number | null }) {
   const computedLines = quote.lineItems.map((item) =>
     computeQuoteLine({
       kind: item.kind,
@@ -72,7 +73,9 @@ export function computeQuotePdfLines(quote: Pick<QuoteForPdf, 'lineItems'> & { g
     };
   });
   // Client report 17 Dec 2026 B3/B4: same totals as the editor and the stored quote, overall discount included.
-  const totals: QuoteTotals = computeQuoteTotalsFromComputedLines(computedLines, quote.globalDiscountPercent ?? 0);
+  // A quote that left the company keeps the VAT it was sent with (client list 23 Dec 2026 §2).
+  const computedTotals = computeQuoteTotalsFromComputedLines(computedLines, quote.globalDiscountPercent ?? 0);
+  const totals: QuoteTotals = quote.status && quote.status !== 'draft' ? keepIssuedTotals(computedTotals, quote, computedLines.length) : computedTotals;
   return { lineItems, totals };
 }
 
@@ -82,6 +85,15 @@ export function computeQuotePdfLines(quote: Pick<QuoteForPdf, 'lineItems'> & { g
  */
 export function unpricedItemCount(quote: Pick<QuoteForPdf, 'lineItems'>): number {
   return quote.lineItems.filter((item) => (item.kind ?? 'item') === 'item' && !(item.baseUnitPriceExcludingTax > 0) && !(item.unitPriceExcludingTax > 0) && !lineMentionOf(item)).length;
+}
+
+/** Client list 23 Dec 2026 §2: stored on the quote; an older quote made from a tender reads them on the tender. */
+async function tenderReferences(companyId: string, quote: QuoteForPdf): Promise<{ tenderReference: string | null; tenderLot: string | null }> {
+  if (quote.tenderReference || quote.tenderLot || !quote.tenderDocumentId) return { tenderReference: quote.tenderReference ?? null, tenderLot: quote.tenderLot ?? null };
+  const tender = await TenderDocument.findOne({ _id: quote.tenderDocumentId, companyId })
+    .select('response.projectReference response.lot')
+    .lean<{ response?: { projectReference?: string | null; lot?: string | null } | null } | null>();
+  return { tenderReference: text(tender?.response?.projectReference), tenderLot: text(tender?.response?.lot) };
 }
 
 function text(value: unknown): string | null {
@@ -169,6 +181,7 @@ export async function buildQuotePdfProps(params: {
     notes: quote.notes ?? null,
     paymentTerms: quote.paymentTerms ?? null,
     validityDays: quote.validityDays ?? 30,
+    ...(await tenderReferences(params.companyId, quote)),
     subject: quote.subject ?? null,
     siteAddress: quote.siteAddress ?? null,
     plannedStartDate: quote.plannedStartDate ?? null,

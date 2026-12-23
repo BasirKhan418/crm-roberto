@@ -26,6 +26,7 @@ import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
 import { Switch } from '@/components/ui/switch';
 import { Textarea } from '@/components/ui/textarea';
 import { localizeServerMessage } from "@/lib/i18n/client-locale";
+import { vatOfCents } from '@/lib/money';
 
 type Locale = 'en' | 'fr';
 type RecurrenceFrequency = 'monthly' | 'quarterly' | 'yearly' | 'custom';
@@ -290,7 +291,7 @@ export default function SetupRecurrenceModal({
           const totalGross = baseUnit * qty;
           const totalNet = unit * qty;
           const discountAmount = Math.max(0, totalGross - totalNet);
-          const vatAmount = Math.round(totalNet * (vatRate / 100));
+          const vatAmount = vatOfCents(totalNet, vatRate);
           return {
             productId: item.productId ?? null,
             productImageUrl: item.productImageUrl ?? null,

@@ -8,6 +8,8 @@ import { toast } from 'sonner';
 
 import { useLocale } from '@/components/providers/locale-provider';
 import SignatureCanvas from '@/components/sign/SignatureCanvas';
+import { quoteExpiryDate, scheduleAmounts } from '@/lib/quotes/terms';
+import { translate } from '@/lib/i18n/messages';
 import StructuredLinesTable from '@/components/quotes/StructuredLinesTable';
 import { PriceDisplay } from '@/components/ui/PriceDisplay';
 import { formatStructuredAddress as formatAddr } from '@/lib/address';
@@ -94,6 +96,8 @@ interface SignQuotePayload {
   retentionPercent?: number;
   retentionMonths?: number;
   validityDays?: number;
+  tenderReference?: string | null;
+  tenderLot?: string | null;
   billTo?: { fullName: string; companyName?: string | null } | null;
   /** v3 C11: total 0 € → no signature form. */
   notReady?: boolean;
@@ -667,6 +671,12 @@ export default function SignPage() {
   const formatPercent = (value: number) =>
     localeKey === 'fr' ? `${String(Math.round(value * 100) / 100).replace('.', ',')}\u00a0%` : `${Math.round(value * 100) / 100}%`;
   type TermRow = { label: string; value: string };
+  const scheduleText = (source: NonNullable<typeof quote>) => {
+    const steps = source.paymentSchedule ?? [];
+    const amounts = scheduleAmounts(source.totalIncludingTax, steps.map((step) => step.percent));
+    const euros = new Intl.NumberFormat(localeKey === 'fr' ? 'fr-FR' : 'en-GB', { style: 'currency', currency: 'EUR' });
+    return steps.map((step, index) => `${formatPercent(step.percent)}${step.label ? ` ${step.label}` : ''} (${euros.format((amounts[index] ?? 0) / 100)})`).join(' · ');
+  };
   const termRows: TermRow[] = quote
     ? ([
         quote.subject ? { label: t.subjectLabel, value: quote.subject } : null,
@@ -676,6 +686,8 @@ export default function SignPage() {
               value: [quote.vehicle.plate, quote.vehicle.label, quote.vehicle.mileageKm != null ? `${new Intl.NumberFormat(locale).format(quote.vehicle.mileageKm)} km` : null].filter(Boolean).join(' · '),
             }
           : null,
+        quote.tenderReference ? { label: translate(localeKey, 'quoteTerms.tenderReference'), value: quote.tenderReference } : null,
+        quote.tenderLot ? { label: translate(localeKey, 'quoteTerms.tenderLot'), value: quote.tenderLot } : null,
         quote.siteAddress ? { label: t.siteAddressLabel, value: quote.siteAddress } : null,
         quote.plannedStartDate || quote.plannedEndDate
           ? { label: t.plannedDatesLabel, value: t.datesRange(formatDay(quote.plannedStartDate), formatDay(quote.plannedEndDate)) }
@@ -683,7 +695,7 @@ export default function SignPage() {
         quote.billTo ? { label: t.billToLabel, value: quote.billTo.companyName || quote.billTo.fullName } : null,
         quote.paymentTerms ? { label: t.paymentLabel, value: quote.paymentTerms } : null,
         quote.paymentSchedule && quote.paymentSchedule.length > 0
-          ? { label: t.scheduleLabel, value: quote.paymentSchedule.map((step) => `${formatPercent(step.percent)}${step.label ? ` ${step.label}` : ''}`).join(' · ') }
+          ? { label: t.scheduleLabel, value: scheduleText(quote) }
           : null,
         (quote.retentionPercent ?? 0) > 0
           ? { label: t.retentionLabel, value: t.retentionValue(formatPercent(quote.retentionPercent ?? 0), quote.retentionMonths ?? 12) }
@@ -691,7 +703,7 @@ export default function SignPage() {
         quote.date
           ? {
               label: t.validityLabel,
-              value: t.validityValue(formatDay(new Date(new Date(quote.date).getTime() + (quote.validityDays ?? 30) * 86_400_000).toISOString()) ?? ''),
+              value: t.validityValue(formatDay(quoteExpiryDate(quote.date, quote.validityDays).toISOString()) ?? ''),
             }
           : null,
       ] as Array<TermRow | null>).filter((row): row is TermRow => row !== null)
