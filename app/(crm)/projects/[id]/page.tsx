@@ -7,6 +7,7 @@ import { useEffect, useState } from 'react';
 
 import { ArrowLeftIcon, FileTextIcon, LockIcon, PencilIcon, ReceiptTextIcon, Trash2Icon } from 'lucide-react';
 import { toast } from 'sonner';
+import { useSWRConfig } from 'swr';
 
 import { CalendarWorkspace } from '@/components/calendar/CalendarWorkspace';
 import CrmShell from '@/components/crm-shell';
@@ -119,6 +120,9 @@ export default function ProjectDetailPage() {
   const canViewFinancials = access('projectFinancials', 'view');
   const { project, summary, isLoading, error, mutate } = useProject(!authLoading && canView ? id : null);
   const [formOpen, setFormOpen] = useState(false);
+  // « Saisir le budget de coûts » opens the form on that field.
+  const [formFocus, setFormFocus] = useState<string | undefined>(undefined);
+  const { mutate: mutateKeys } = useSWRConfig();
   const refreshTasks = useRefreshTasks();
   const [confirmDelete, setConfirmDelete] = useState(false);
   const { users: companyUsers } = useCompanyUsers(!authLoading && access('users', 'view'));
@@ -300,7 +304,10 @@ export default function ProjectDetailPage() {
               </Button>
             ) : null}
             {canEdit && !readOnly ? (
-              <Button type="button" variant="outline" onClick={() => setFormOpen(true)} data-testid="project-edit">
+              <Button type="button" variant="outline" onClick={() => {
+                setFormFocus(undefined);
+                setFormOpen(true);
+              }} data-testid="project-edit">
                 <PencilIcon className="size-4" aria-hidden />
                 {t('edit')}
               </Button>
@@ -518,7 +525,10 @@ export default function ProjectDetailPage() {
           </TabsContent>
           {available.finance ? (
             <TabsContent value="finance">
-              <ProjectFinanceTab projectId={project._id} onEditBudget={canEdit && !readOnly ? () => setFormOpen(true) : undefined} />
+              <ProjectFinanceTab projectId={project._id} cancelled={project.status === 'cancelled'} onEditBudget={canEdit && !readOnly ? () => {
+                setFormFocus('project-form-budget-cost');
+                setFormOpen(true);
+              } : undefined} />
             </TabsContent>
           ) : null}
           <TabsContent value="links">
@@ -543,7 +553,10 @@ export default function ProjectDetailPage() {
       ) : null}
 
       {formOpen ? (
-        <ProjectForm open={formOpen} onOpenChange={setFormOpen} project={project} canViewFinancials={canViewFinancials} onSaved={() => mutate()} />
+        <ProjectForm open={formOpen} onOpenChange={setFormOpen} project={project} canViewFinancials={canViewFinancials} focusFieldId={formFocus} onSaved={async () => {
+          // The margins and the cost budget come from their own request: they follow the saved project at once.
+          await Promise.all([mutate(), mutateKeys(`/api/projects/${project._id}/profitability`)]);
+        }} />
       ) : null}
 
       <AlertDialog open={confirmDelete} onOpenChange={setConfirmDelete}>

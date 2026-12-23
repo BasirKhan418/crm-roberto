@@ -46,6 +46,12 @@ describe("computeProjectProfitability", () => {
     expect(result.budgetUsedPct).toBeNull();
   });
 
+  it("has no actual margin before the first cost: an advance invoice is not a 100 % margin", () => {
+    const base = { labour: [], forecasts: [{ contractExclTax: 28857, estimatedCostExclTax: 20000 }] };
+    expect(computeProjectProfitability({ ...base, revenueExclTax: 8657.1, expensesExclTax: 0 })).toMatchObject({ invoiced: true, margin: null, marginPct: null, projectedMargin: 8857 });
+    expect(computeProjectProfitability({ ...base, revenueExclTax: 8657.1, expensesExclTax: 657.1 })).toMatchObject({ margin: 8000 });
+  });
+
   it("returns a negative margin when costs exceed revenue", () => {
     const result = computeProjectProfitability({ revenueExclTax: 1000, labour: [], expensesExclTax: 1250, materialsExclTax: 100, purchasesExclTax: 50 });
     expect(result).toMatchObject({ totalCost: 1400, margin: -400, marginPct: -40 });

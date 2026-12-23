@@ -20,7 +20,9 @@ export function ProjectKeyFigures({ project, canViewFinancials }: { project: Pro
   }
   if (profitability) {
     const costDefined = profitability.estimatedCost !== null;
-    figures.push({
+    // A cancelled project has no forecast: only its actual margin stays.
+    const cancelled = project.status === 'cancelled';
+    if (!cancelled) figures.push({
       key: 'budget',
       label: t('figures.budgetUsed'),
       value: costDefined ? formatProfitabilityPercent(locale, profitability.budgetUsedPct) : t('figures.costNotDefined'),
@@ -35,11 +37,12 @@ export function ProjectKeyFigures({ project, canViewFinancials }: { project: Pro
       ['projected-margin', profitability.projectedMargin, profitability.projectedMarginPct],
       ['margin', profitability.margin, profitability.marginPct],
     ] as const) {
+      if (cancelled && key === 'projected-margin') continue;
       figures.push({
         key,
         label: t(key === 'margin' ? 'figures.actualMargin' : 'figures.projectedMargin'),
         value: <MoneyOrHidden euros={margin} fallback="–" className={margin !== null && margin < 0 ? 'text-destructive' : undefined} />,
-        hint: percent !== null ? formatProfitabilityPercent(locale, percent) : key === 'margin' && !profitability.invoiced ? t('figures.notInvoiced') : null,
+        hint: percent !== null ? formatProfitabilityPercent(locale, percent) : key === 'margin' ? t(profitability.invoiced ? 'figures.noCostYet' : 'figures.notInvoiced') : null,
       });
     }
   }

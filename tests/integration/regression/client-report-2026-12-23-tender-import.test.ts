@@ -108,14 +108,14 @@ describe("priced file", () => {
 describe("tender → quote", () => {
   it("the quote takes the validity of the answer (90 days, not the company's 30), the references and the same total", async () => {
     const client = await makeClient({ userId: A.admin.id, companyId: A.companyId, email: "eg@batiment.lu" });
-    const id = await importedId({ projectReference: "TIL-2026-08", lot: "Lot 03" });
+    const id = await importedId({ projectReference: "TIL-2026-08", lot: "Lot 03", siteLocation: "12 rue du Chantier, Esch" });
     await price(id);
     await TenderDocument.collection.updateOne({ _id: new mongoose.Types.ObjectId(id) }, { $set: { "rows.$[].verified": true } });
     const response = await validateRoute(request("POST", { clientId: String(client._id), date: "2026-12-23", defaultVatRate: 17 }), ctx(id));
     const body = await response.json();
     expect(response.status, JSON.stringify(body)).toBe(201);
     const quote = await Quote.findById(body.quote._id).lean<Record<string, unknown>>();
-    expect(quote).toMatchObject({ validityDays: 90, tenderReference: "TIL-2026-08", tenderLot: "Lot 03" });
+    expect(quote).toMatchObject({ validityDays: 90, tenderReference: "TIL-2026-08", tenderLot: "Lot 03", siteAddress: "12 rue du Chantier, Esch" });
     const net = Number(quote!.totalExcludingTax);
     expect(quote!.totalVat).toBe(Math.round(net * 0.17));
     // An older quote (no reference stored) reads them on its tender for the PDF.

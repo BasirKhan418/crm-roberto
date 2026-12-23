@@ -147,7 +147,7 @@ export default function ProfitabilityPage() {
       {percent !== null || note ? <span className="block text-xs text-muted-foreground tabular-nums">{percent !== null ? percentText(percent, locale) : note}</span> : null}
     </>
   );
-  const actualCell = (row: ProfitabilityResult) => marginCell(row.margin, row.marginPct, row.invoiced ? null : p('ui.notInvoicedShort'));
+  const actualCell = (row: ProfitabilityResult) => marginCell(row.margin, row.marginPct, !row.invoiced ? p('ui.notInvoicedShort') : row.margin === null ? p('ui.noCostShort') : null);
   const projectedCell = (row: ProfitabilityResult & { projectCount: number }) => (
     <>
       {marginCell(row.projectedMargin, row.projectedMarginPct, row.contractValue !== null ? p('ui.costNotDefined') : null)}

@@ -53,7 +53,7 @@ export type ProfitabilityResult = {
   materials: number;
   purchases: number;
   totalCost: number;
-  /** Actual margin: invoiced − recorded costs; null while nothing is invoiced. */
+  /** Actual margin: invoiced − recorded costs; null while nothing is invoiced or no cost is recorded. */
   margin: number | null;
   marginPct: number | null;
   contractValue: number | null;
@@ -104,7 +104,8 @@ export function computeProjectProfitability(input: ProfitabilityInput): Profitab
   const purchases = roundMoney(finite(input.purchasesExclTax));
   const totalCost = sumMoney([labourCost, expenses, materials, purchases]);
   const invoiced = input.invoiced ?? revenue !== 0;
-  const margin = invoiced ? roundMoney(revenue - totalCost) : null;
+  // An advance invoice before any cost would read « 100 % »: no better than the 99,3 % of the client list.
+  const margin = invoiced && totalCost !== 0 ? roundMoney(revenue - totalCost) : null;
 
   const forecasts = input.forecasts ?? [];
   const contracts = forecasts.map((item) => positive(item.contractExclTax)).filter((value): value is number => value !== null);

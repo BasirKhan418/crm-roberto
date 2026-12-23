@@ -386,11 +386,25 @@ async function withLineNumbers(companyId: ObjectIdT, row: AmendmentRow): Promise
   };
 }
 
-/** Contract totals of the current work items (§5: Σ active lineValue(contract), and the same incl. VAT per item). */
-export function contractTotalsOf(items: readonly FinanceWorkItem[]): { exclTax: number; inclTax: number } {
+type SignedAmendment = { lines?: ReadonlyArray<{ vatRate?: number | null; totalExclTax?: number | null }> | null; totals?: { netExclTax?: number | null; netInclTax?: number | null } | null };
+
+/**
+ * Contract totals of the current work items (§5). Incl. VAT = what the customer signed: the original contract with its
+ * VAT computed once per rate, like the quote (client list 23 Dec 2026 §2: it was 0,02 € higher), plus the signed total
+ * of every accepted amendment. So « avant » + the amendment = « après », and that is the next amendment's « avant ».
+ */
+export function contractTotalsOf(items: readonly FinanceWorkItem[], accepted: readonly SignedAmendment[] = []): { exclTax: number; inclTax: number } {
   const exclTax = contractTotalFromWorkItems(items);
-  const vat = items.filter(isBillableItem).reduce((sum, wi) => sum + vatOf(lineValue(wi.unitPriceExclTax, wi.contractQuantity), wi.vatRate), 0);
-  return { exclTax, inclTax: exclTax + vat };
+  const originalByRate = new Map<number, number>();
+  const add = (rate: number, amount: number) => originalByRate.set(rate, (originalByRate.get(rate) ?? 0) + amount);
+  for (const wi of items.filter(isBillableItem)) add(wi.vatRate, lineValue(wi.unitPriceExclTax, wi.contractQuantity));
+  let amendmentsVat = 0;
+  for (const amendment of accepted) {
+    for (const line of amendment.lines ?? []) add(line.vatRate ?? 0, -(line.totalExclTax ?? 0));
+    amendmentsVat += (amendment.totals?.netInclTax ?? 0) - (amendment.totals?.netExclTax ?? 0);
+  }
+  const originalVat = [...originalByRate.entries()].reduce((sum, [rate, base]) => sum + vatOf(base, rate), 0);
+  return { exclTax, inclTax: exclTax + originalVat + amendmentsVat };
 }
 
 /**
@@ -399,10 +413,11 @@ export function contractTotalsOf(items: readonly FinanceWorkItem[]): { exclTax: 
  * customer sees the original agreement and what the additional work adds to it.
  */
 export async function projectContractTotals(companyId: ObjectIdT, projectId: ObjectIdT, items: readonly FinanceWorkItem[]): Promise<{ exclTax: number; inclTax: number }> {
-  if (items.length > 0) return contractTotalsOf(items);
+  const signed = Amendment.find({ companyId, projectId, status: "accepted", deletedAt: null }).select("totals lines.vatRate lines.totalExclTax").lean<SignedAmendment[]>();
+  if (items.length > 0) return contractTotalsOf(items, await signed);
   const [quotes, accepted] = await Promise.all([
     Quote.find({ companyId, projectId, status: "accepted" }).select("totalExcludingTax totalIncludingTax").lean<Array<{ totalExcludingTax?: number | null; totalIncludingTax?: number | null }>>(),
-    Amendment.find({ companyId, projectId, status: "accepted", deletedAt: null }).select("totals").lean<Array<{ totals?: { netExclTax?: number | null; netInclTax?: number | null } | null }>>(),
+    signed,
   ]);
   return {
     exclTax: quotes.reduce((sum, quote) => sum + (quote.totalExcludingTax ?? 0), 0) + accepted.reduce((sum, row) => sum + (row.totals?.netExclTax ?? 0), 0),

@@ -113,6 +113,7 @@ export function ProjectForm({
   canViewFinancials,
   onSaved,
   defaults,
+  focusFieldId,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -120,6 +121,8 @@ export function ProjectForm({
   canViewFinancials: boolean;
   onSaved: (project: ProjectListItem) => void | Promise<void>;
   defaults?: ProjectFormDefaults;
+  /** The field to show and focus when the form opens (default: the first one). */
+  focusFieldId?: string;
 }) {
   const { locale } = useLocale();
   const { user: me } = useAuthMe();
@@ -248,7 +251,7 @@ export function ProjectForm({
     ) : null;
 
   return (
-    <ResponsivePanel open={open} onOpenChange={requestOpenChange} title={isEdit ? t('editProject') : t('newProject')} testId="project-form">
+    <ResponsivePanel open={open} onOpenChange={requestOpenChange} title={isEdit ? t('editProject') : t('newProject')} testId="project-form" initialFocusSelector={focusFieldId ? `#${focusFieldId}` : undefined}>
       <form onSubmit={(event) => void submit(event)} className="space-y-5 pt-2" noValidate>
         {/* Test report v3 I8: required fields are marked. */}
         <p className="text-xs text-muted-foreground" data-testid="project-form-required-legend">

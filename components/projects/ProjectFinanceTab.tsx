@@ -29,7 +29,7 @@ function euroText(value: number, locale: 'en' | 'fr') {
 }
 
 /** M03/F6: project Finance tab (projectFinancials:view only; the page does not render it otherwise). */
-export function ProjectFinanceTab({ projectId, onEditBudget }: { projectId: string; /** Opens the project form (cost budget); absent when it cannot be edited. */ onEditBudget?: () => void }) {
+export function ProjectFinanceTab({ projectId, cancelled = false, onEditBudget }: { projectId: string; /** A cancelled project has no forecast (its budgets are not « undefined »). */ cancelled?: boolean; /** Opens the project form (cost budget); absent when it cannot be edited. */ onEditBudget?: () => void }) {
   const { locale } = useLocale();
   const p = (key: string, vars?: Record<string, string | number>) => translate(locale, `profitability.${key}`, vars);
   const { profitability, isLoading, error, mutate } = useProjectProfitability(projectId);
@@ -67,7 +67,7 @@ export function ProjectFinanceTab({ projectId, onEditBudget }: { projectId: stri
   const actual: Kpi[] = [
     { key: 'revenue', label: p('revenue'), value: amount(profitability.revenue) },
     { key: 'cost', label: p('totalCost'), value: amount(profitability.totalCost) },
-    { key: 'margin', label: p('margin'), value: amount(profitability.margin), hint: profitability.invoiced ? p('ui.actualBasis') : p('ui.notInvoiced') },
+    { key: 'margin', label: p('margin'), value: amount(profitability.margin), hint: !profitability.invoiced ? p('ui.notInvoiced') : profitability.margin === null ? p('ui.noCostYet') : p('ui.actualBasis') },
     { key: 'margin-pct', label: p('marginPct'), value: percentText(profitability.marginPct, locale, empty) },
   ];
   const projected: Kpi[] = [
@@ -110,12 +110,13 @@ export function ProjectFinanceTab({ projectId, onEditBudget }: { projectId: stri
 
       {[
         { key: 'actual', title: p('ui.actualTitle'), items: actual },
-        { key: 'projected', title: p('ui.projectedTitle'), items: projected },
+        { key: 'projected', title: p('ui.projectedTitle'), items: cancelled ? [] : projected },
       ].map((group) => (
         <section key={group.key} className="space-y-2" aria-labelledby={`finance-${group.key}-title`} data-testid={`finance-${group.key}`}>
           <h3 id={`finance-${group.key}-title`} className="text-sm font-semibold">
             {group.title}
           </h3>
+          {group.items.length === 0 ? <p className="text-sm text-muted-foreground">{p('ui.noForecastCancelled')}</p> : null}
           <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
             {group.items.map((kpi) => (
               <div key={kpi.key} className="rounded-xl border bg-card p-3" data-testid={`finance-kpi-${kpi.key}`}>

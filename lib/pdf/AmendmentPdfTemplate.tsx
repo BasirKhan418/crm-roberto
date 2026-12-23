@@ -99,8 +99,8 @@ const styles = StyleSheet.create({
   totalRow: { flexDirection: "row", justifyContent: "space-between", paddingVertical: 2 },
   totalStrong: { fontSize: 10.5, fontWeight: 700, color: "#0b1f5d" },
   impactHeader: { flexDirection: "row", justifyContent: "space-between", paddingBottom: 2, borderBottomWidth: 1, borderBottomColor: "#e2e8f0", marginBottom: 2 },
-  impactLabel: { width: "50%" },
-  impactValue: { width: "25%", textAlign: "right" },
+  impactLabel: { width: "40%", paddingRight: 6 },
+  impactValue: { width: "30%", textAlign: "right" },
   photos: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
   photo: { width: 150, height: 112, objectFit: "cover", borderRadius: 4, borderWidth: 1, borderColor: "#e2e8f0" },
   signatureBox: { marginTop: 12, borderWidth: 1, borderColor: "#cbd5e1", borderRadius: 8, paddingHorizontal: 12, paddingVertical: 10 },
@@ -210,7 +210,7 @@ export function AmendmentPdfTemplate({ data }: { data: AmendmentPdfData }) {
                 <Text style={styles.totalStrong}>{data.totals.inclTax}</Text>
               </View>
             </View>
-            <View style={styles.totals}>
+            <View style={[styles.totals, { flex: 1.6 }]}>
               <Text style={styles.sectionTitle}>{t.contractImpact}</Text>
               <View style={styles.impactHeader}>
                 <Text style={styles.impactLabel}> </Text>

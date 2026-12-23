@@ -613,6 +613,8 @@ export function tenderValidityDays(pricing: TenderRecord["pricing"] | undefined,
  */
 export function quoteTermsFromDocument(info: TenderDocumentInfo | null, defaults: TenderQuoteDefaults, answer?: Pick<TenderRecord, "pricing" | "response"> | null) {
   const notes = info?.notes.filter(Boolean).join("\n").slice(0, 2000) || null;
+  const siteAddress = answer?.response?.siteLocation || info?.siteAddress || null;
+  const plannedStart = answer?.response?.plannedStartDate ? answer.response.plannedStartDate.toISOString().slice(0, 10) : (info?.plannedStart ?? null);
   return {
     paymentTerms: info?.paymentTerms ?? defaults.paymentTerms,
     // Client list 23 Dec 2026 §2: the validity of the answer (90 days on its screen) goes to the quote, not the company's 30.
@@ -620,9 +622,10 @@ export function quoteTermsFromDocument(info: TenderDocumentInfo | null, defaults
     ...(answer?.response?.projectReference ? { tenderReference: answer.response.projectReference } : {}),
     ...(answer?.response?.lot ? { tenderLot: answer.response.lot } : {}),
     ...(notes ? { notes } : {}),
-    ...(info?.siteAddress ? { siteAddress: info.siteAddress.slice(0, 300) } : {}),
-    ...(info?.plannedStart ? { plannedStartDate: info.plannedStart } : {}),
-    ...(info?.plannedEnd && (!info.plannedStart || info.plannedEnd >= info.plannedStart) ? { plannedEndDate: info.plannedEnd } : {}),
+    // Typed on the tender first (site address, planned start), else what was read in the document.
+    ...(siteAddress ? { siteAddress: siteAddress.slice(0, 300) } : {}),
+    ...(plannedStart ? { plannedStartDate: plannedStart } : {}),
+    ...(info?.plannedEnd && (!plannedStart || info.plannedEnd >= plannedStart) ? { plannedEndDate: info.plannedEnd } : {}),
     ...(info?.paymentSchedule.length ? { paymentSchedule: info.paymentSchedule } : {}),
   };
 }

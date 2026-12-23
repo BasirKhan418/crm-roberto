@@ -139,7 +139,8 @@ export async function renderAmendmentPdf(input: AmendmentPdfInput): Promise<Buff
     const quantities = storedLineQuantities(line);
     if (!quantities) return null;
     const quantity = (value: number) => [formatQuantity(value, locale), line.unit].filter(Boolean).join(" ");
-    const part = (key: string, value: string) => `${translate(locale, `amendments.quantities.${key}`)} : ${value}`;
+    // The PDF font has no « − » (U+2212): it printed « (+/) ».
+    const part = (key: string, value: string) => `${translate(locale, `amendments.quantities.${key}`)} : ${value}`.replace(/\u2212/g, "-");
     return [
       part("original", quantity(quantities.original)),
       ...(showsCurrentQuantity(quantities) ? [part("current", quantity(quantities.before))] : []),
